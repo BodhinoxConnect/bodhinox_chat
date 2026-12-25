@@ -4,7 +4,7 @@
 // switches (suggested replies, summaries, lead scoring, auto-labelling,
 // translation with the team language, Polish with its brand tone and saved
 // prompts while the deployment offers it, voice note transcripts likewise, route to
-// staff, business insights),
+// staff, AI orders for goods that ship while the deployment offers them, business insights),
 // the monthly token budget group (used of limit, state, reset date, limit
 // presets, "pause the AI when the budget is used up") and where this month's
 // tokens went. Saves through PUT /api/ai/settings; reads GET /api/ai/budget.
@@ -15,7 +15,7 @@ import { Fragment, useCallback, useEffect, useState } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import {
-  BarChart3, FileText, Globe, Loader2, MessageSquare, Mic, Pencil, ShieldCheck, Star, Tag, Wand2,
+  BarChart3, FileText, Globe, MessageSquare, Mic, Pencil, ShieldCheck, ShoppingBag, Star, Tag, Wand2,
 } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
@@ -51,6 +51,8 @@ interface SettingsView {
   rewrite_available?: boolean;
   /** VOICE_TRANSCRIPTS_ENABLED is on and a speech-to-text provider is set up. */
   transcripts_available?: boolean;
+  /** AI_ORDER_TAKING_ENABLED is on for this deployment (left-d). */
+  goods_orders_available?: boolean;
 }
 
 interface BudgetView {
@@ -62,7 +64,8 @@ interface BudgetView {
 const ICONS: Record<FeatureKey, { icon: typeof Tag; tone: TileTone }> = {
   suggest: { icon: MessageSquare, tone: 'blue' }, summary: { icon: FileText, tone: 'indigo' }, assess: { icon: Star, tone: 'orange' },
   label: { icon: Tag, tone: 'purple' }, translate: { icon: Globe, tone: 'teal' }, rewrite: { icon: Wand2, tone: 'pink' },
-  transcribe: { icon: Mic, tone: 'red' }, route: { icon: ShieldCheck, tone: 'green' }, insights: { icon: BarChart3, tone: 'brown' },
+  transcribe: { icon: Mic, tone: 'red' }, route: { icon: ShieldCheck, tone: 'green' }, goodsOrders: { icon: ShoppingBag, tone: 'gray' },
+  insights: { icon: BarChart3, tone: 'brown' },
 };
 /** Colours for the biggest modes in Where tokens went, biggest first. */
 const USAGE_TONES: TileTone[] = ['blue', 'indigo', 'orange', 'teal', 'pink'];
@@ -138,7 +141,7 @@ export function FeaturesPanel({ onOpenSetup }: { onOpenSetup: () => void }) {
   if (!view) return <PageLoading rows={5} />;
 
   const s = view.settings;
-  const features = visibleFeatures(view.rewrite_available === true, view.transcripts_available === true);
+  const features = visibleFeatures(view.rewrite_available === true, view.transcripts_available === true, view.goods_orders_available === true);
   const onCount = features.filter((f) => s[f.setting]).length;
   const pct = budget ? usedPct(budget.used, budget.limit) : 0;
   const stateDot = { ok: 'bg-[var(--tile-green)]', warn: 'bg-[var(--tile-orange)]', over: 'bg-[var(--tile-red)]', none: 'bg-[var(--tile-gray)]' } as const;

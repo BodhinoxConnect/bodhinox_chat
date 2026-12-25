@@ -145,7 +145,7 @@ describe('the footer', () => {
     }
   });
   it('leaves nothing outside the parts a page without header and footer takes away', () => {
-    const before = (raw: Raw) => draw(raw).replace(/<header[\s\S]*<\/header>/, '').replace(/<footer[\s\S]*<\/footer>/, '').replace(/ style="[^"]*"/, '').replace(/<style[\s\S]*?<\/style>|<link[^>]*>/g, '').replace(/ shop[-_a-zA-Z0-9]*|_[-_a-zA-Z0-9]*/g, '');
+    const before = (raw: Raw) => draw(raw).replace(/<header[\s\S]*<\/header>/, '').replace(/<footer[\s\S]*<\/footer>/, '').replace(/ style="[^"]*"/, '').split(/<style[\s\S]*?<\/style>|<link[^>]*>/).join('').replace(/ shop[-_a-zA-Z0-9]*|_[-_a-zA-Z0-9]*/g, '');
     expect(before({ content: { menu, footer }, theme: { design: { header: { tools: 'words', cartCount: 'dot', phoneMenu: 'right', phoneRow: true, rowFill: '#112233', logoHome: 'hide' } } } })).toBe(before({}));
   });
 });

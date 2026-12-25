@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { useTranslations } from 'next-intl';
 import { GroupedListRow } from '@/components/ui/grouped-list';
+import { forgetPlaces } from '@/components/inbox/saved-places';
 
 /** "Sign out of all devices" (this one included): the last row of "Where you're signed in", with its confirm dialog. */
 export function SignOutAllRow() {
@@ -35,6 +36,7 @@ export function SignOutAllRow() {
         toast.error(t('signOutFailed', { message: error.message }));
         return;
       }
+      forgetPlaces();
       window.location.href = '/login';
     } catch (err) {
       const msg = err instanceof Error ? err.message : t('unknownError');

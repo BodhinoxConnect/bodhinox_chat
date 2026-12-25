@@ -17,12 +17,15 @@ import { useSettingsDraft } from './settings-draft';
 import { SettingsPanelHead } from './settings-panel-head';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsRow } from './settings-row';
 import { WorkingHoursCard } from './inbox/working-hours-card';
+import { HoursExceptionsCard } from './inbox/hours-exceptions-card';
 import { AssignmentModeCard } from './inbox/assignment-mode-card';
 import { RoutingRulesCard } from './inbox/routing-rules-card';
 import { VisibilityCard } from './inbox/visibility-card';
 import { AutomationPauseCard } from './inbox/automation-pause-card';
 import { HandoffReminderCard } from './inbox/handoff-reminder-card';
 import { ReadReceiptsCard } from './inbox/read-receipts-card';
+import { DeletedMessagesCard } from './inbox/deleted-messages-card';
+import { ResolveCard } from './inbox/resolve-card';
 import { SpamProtectionCard } from './inbox/spam-protection-card';
 
 /**
@@ -36,6 +39,8 @@ export function InboxHoursPanel() {
     <div className="space-y-8" data-support-area="settings.inbox">
       <SettingsPanelHead title={t('hoursTitle')} description={t('hoursDescription')} />
       <div id="working-hours" className="scroll-mt-4" data-support-area="settings.inbox.working-hours"><WorkingHoursCard canEdit={canEditSettings} /></div>
+      {/* v3.0-c: renders nothing (its own #holidays wrapper included) while WORKING_HOURS_V2_ENABLED is off. */}
+      <HoursExceptionsCard canEdit={canEditSettings} />
       <div id="reply-target" className="scroll-mt-4"><InboxSettings /></div>
     </div>
   );
@@ -58,6 +63,10 @@ export function InboxAssignmentPanel() {
       <div id="handoff-reminder" className="scroll-mt-4"><HandoffReminderCard canEdit={canEditSettings} /></div>
       {/* v1.3-q: renders nothing (its own #read-receipts wrapper included) while READ_RECEIPTS_ENABLED is off. */}
       <ReadReceiptsCard canEdit={canEditSettings} />
+      {/* left-c: the same, while WHATSAPP_MESSAGE_DELETE_ENABLED is off. */}
+      <DeletedMessagesCard canEdit={canEditSettings} />
+      {/* v3.0-a: renders nothing while RESOLVE_HANDBACK_ENABLED and RESOLVE_SUMMARY_ENABLED are both off. */}
+      <ResolveCard canEdit={canEditSettings} />
       {/* spam-a: renders nothing for agents, and for everyone while WHATSAPP_SPAM_PROTECTION_ENABLED is off. */}
       {canEditSettings && <SpamProtectionCard />}
     </div>

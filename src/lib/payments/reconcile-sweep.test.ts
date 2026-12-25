@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   link: vi.fn<(...args: unknown[]) => Promise<string>>(async () => 'unchanged'),
   refund: vi.fn<(...args: unknown[]) => Promise<string>>(async () => 'unchanged'),
   verify: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({ kind: 'not_captured', paymentId: null })),
+  remind: vi.fn<(...args: unknown[]) => Promise<number>>(async () => 0),
   providers: ['razorpay'] as string[],
   values: [] as unknown[][],
 }));
@@ -29,6 +30,7 @@ function fakeTx() {
 
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => 'worker' }));
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_c: unknown, op: (tx: unknown) => unknown) => op(fakeTx()) }));
+vi.mock('./link-reminders', () => ({ schedulePaymentReminders: h.remind }));
 vi.mock('./providers', () => ({ connectedLinkProviders: async () => h.providers }));
 vi.mock('./links', () => ({ reconcilePaymentLink: h.link, STALE_CREATING_MS: 120_000 }));
 vi.mock('./refunds', () => ({ reconcileRefund: h.refund, RefundError: class extends Error {}, STALE_SENDING_MS: 120_000 }));
@@ -44,6 +46,24 @@ describe('runReconcileSweep fairness (C11)', () => {
     h.sql = []; h.values = []; h.providers = ['razorpay']; h.link.mockClear(); h.refund.mockClear(); h.verify.mockReset();
     h.verify.mockResolvedValue({ kind: 'not_captured', paymentId: null });
     h.rows = { unclearLinks: [], liveLinks: [], paidLinks: [], unclearRefunds: [], pendingRefunds: [], requests: [] };
+  });
+
+  it('looks for payment reminders only with the switch on, and goes on when that fails', async () => {
+    h.remind.mockClear();
+    await runReconcileSweep(ACCOUNT);
+    expect(h.remind).not.toHaveBeenCalled();
+    vi.stubEnv('PAYMENT_REMINDERS_ENABLED', 'true');
+    try {
+      h.rows.paidLinks = [{ id: 'paid-link' }];
+      h.remind.mockRejectedValueOnce(new Error('down'));
+      expect(await runReconcileSweep(ACCOUNT)).toMatchObject({ links: 1, failures: 1 });
+      expect(h.remind).toHaveBeenCalledWith(ACCOUNT);
+      h.providers = [];
+      await runReconcileSweep(ACCOUNT);
+      expect(h.remind).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('reconciles an unknown refund and a paid link even behind full batches of stuck rows', async () => {

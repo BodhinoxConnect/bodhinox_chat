@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
 import { createPost, listPosts, parsePostInput } from '@/lib/commerce/shop-posts';
+import { readPostBody } from '@/lib/commerce/shop-post-body';
 import { storeErrorResponse } from '@/lib/commerce/store-settings';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
@@ -25,7 +26,7 @@ export async function POST(request: Request) {
     const ctx = await requireRole('admin');
     const limit = await checkRateLimit(`commerce:posts:${ctx.userId}`, RATE_LIMITS.adminAction);
     if (!limit.success) return rateLimitResponse(limit);
-    const input = parsePostInput(await request.json().catch(() => null));
+    const input = parsePostInput(await readPostBody(request));
     return NextResponse.json({ post: await createPost({ ...tenantOf(ctx), userId: ctx.userId }, input) });
   } catch (error) {
     return storeErrorResponse(error);

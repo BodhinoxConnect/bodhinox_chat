@@ -3,7 +3,16 @@
 // in the browser (a zero denominator gives "-", never a fake 0), and the
 // platform order and colours of the split.
 
+import { isCurrencyCode } from '@/lib/commerce/money';
+import { canonicalAmount, canonicalInputText } from '@/lib/format/money-input';
 import { activeRegion } from '@/lib/format/region';
+
+/**
+ * Whether an ad made here can be the start of a new one. An edit or A/B variant that was not made cannot: it belongs
+ * in an ad set that already runs, and as a new ad it would get a second campaign and budget (getAdDraftSetup refuses it too).
+ */
+export const startsNewAd = (d: { status: string; variantOf: string | null; replacesAdId: string | null }) =>
+  d.status === 'created' || (d.status !== 'discarded' && !d.variantOf && !d.replacesAdId);
 
 export type RangePreset = 'last_7d' | 'last_30d' | 'last_90d' | 'custom';
 
@@ -69,6 +78,26 @@ export function formatMoneyValue(value: number | null, currency: string | null, 
     }
   }
   return new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
+}
+
+/** A typed amount as "1234.50" for saving or counting; '' when it is not clearly one amount. */
+export function plainAmount(typed: string, currency: string | null): string {
+  if (!currency || !isCurrencyCode(currency)) return /^\d+(\.\d*)?$/.test(typed.trim()) ? typed.trim() : '';
+  try {
+    return canonicalAmount(typed, currency);
+  } catch {
+    return '';
+  }
+}
+
+/** A "1234.50" amount as this region types it. Any other text stays as it is, for the field to judge. */
+export function amountText(plain: string, currency: string | null): string {
+  if (!currency || !isCurrencyCode(currency) || !/^\d+(\.\d+)?$/.test(plain)) return plain;
+  try {
+    return canonicalInputText(plain, currency);
+  } catch {
+    return plain;
+  }
 }
 
 export const formatNumber = (value: number | null | undefined) => (value == null ? '-' : value.toLocaleString());

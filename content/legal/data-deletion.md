@@ -1,6 +1,6 @@
 # Data deletion
 
-*Last updated: 1 December 2026*
+*Last updated: 23 December 2026*
 
 This page explains how to have your data deleted from Bodhinox Connect. The [Privacy policy](/privacy) explains what we keep and for how long.
 
@@ -27,4 +27,4 @@ For any other deletion request, write to the address on our [Contact page](/cont
 
 ## Business details
 
-Bodhinox Connect is operated by Bodhinox. Udyam registration number: UDYAM-AP-09-0078130. Registered address: Boddavalasa, 19-124 Kondaveeti Sanakararao Narasannapeta 1, Narasannapeta, Andhra Pradesh 532421, India. Phone: +91 76758 16040. Email: [contact@bodhinoxconnect.in](mailto:contact@bodhinoxconnect.in).
+Bodhinox Connect is operated by Bodhinox. Udyam registration number: UDYAM-AP-09-0078130. Registered address: J9-2, Jagananna Colony, Jammu, Narasannapeta Mandal, Srikakulam District, Andhra Pradesh 532421, India. Phone: +91 76758 16040. Email: [contact@bodhinoxconnect.in](mailto:contact@bodhinoxconnect.in).

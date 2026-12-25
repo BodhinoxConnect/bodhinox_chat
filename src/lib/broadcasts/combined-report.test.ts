@@ -47,6 +47,15 @@ describe('buildCombined', () => {
   });
 });
 
+describe('our own skips', () => {
+  it('have a reason but no code, on screen and in the CSV', () => {
+    const report = buildCombined([], [{ code: -4701, uncertain: false, count: 2 }, { code: -4702, uncertain: false, count: 1 }], noone, false);
+    expect(report.reasons.map((r) => [r.code, r.count])).toEqual([[null, 2], [null, 1]]);
+    expect(new Set(report.reasons.map((r) => r.reason)).size).toBe(2);
+    expect(combinedReportCsv(report)).not.toContain('-470');
+  });
+});
+
 describe('combinedReportCsv', () => {
   it('is a BOM and CRLF table that neutralises formulas in campaign names', () => {
     const csv = combinedReportCsv(buildCombined(

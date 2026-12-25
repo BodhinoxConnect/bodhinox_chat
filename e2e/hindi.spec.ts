@@ -62,12 +62,12 @@ test('campaigns and the new-campaign wizard are in Hindi', async ({ page }) => {
   await page.goto('/broadcasts');
   await settled(page);
   await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
-  await expect(page.getByRole('button', { name: 'नया ब्रॉडकास्ट' }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'कैंपेन जोड़ें' }).first()).toBeVisible();
   await noKeyPaths(page);
 
   await page.goto('/broadcasts/new');
   await settled(page);
-  await expect(page.getByRole('heading', { name: 'नया ब्रॉडकास्ट' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'कैंपेन जोड़ें' })).toBeVisible();
   const steps = page.locator('[data-support-area="campaigns.new-broadcast.steps"]');
   for (const title of ['टेम्पलेट', 'ऑडियंस', 'पर्सनलाइज़ करें', 'भेजें']) await expect(steps.getByText(title, { exact: true })).toBeVisible();
   await noKeyPaths(page);
@@ -83,7 +83,7 @@ test('automation is in Hindi and the starter flows, which customers receive, sta
   await settled(page);
   await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
   await noKeyPaths(page);
-  await page.getByRole('button', { name: 'नया ऑटोमेशन' }).first().click();
+  await page.getByRole('button', { name: 'ऑटोमेशन जोड़ें' }).first().click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('button', { name: /शुरू से बनाएँ/ })).toBeVisible();
   await noKeyPaths(page);

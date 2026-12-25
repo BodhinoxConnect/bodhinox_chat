@@ -6,26 +6,68 @@
  * reaches the webhook or opens the 24-hour window). Reply buttons plus link
  * buttons stay within Instagram's 3 per message. Shown only in an Instagram
  * flow; a WhatsApp flow never carries them.
+ * left-c: a link can be filled from one of the workspace's live web forms (NEXT_PUBLIC_WEB_FORMS_ENABLED).
  */
+
+import { useEffect, useState } from "react";
 
 import { Plus, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { OptionSelect } from "@/components/ui/option-select";
+import { listWebForms, type WebFormSummary } from "@/components/web-forms/web-form-api";
+import { webFormsUiEnabled } from "@/lib/web-forms/config";
 import { INSTAGRAM_LIMITS, validHttpsUrl } from "@/lib/instagram/graph-limits";
 import { addLinkButton, canAddButton, clipChars, MAX_BUTTONS, readLinkButtons, type LinkButton } from "./ig-node-config";
 
-export function IgLinkButtons({ value, replyButtons, onChange, removeLabel }: {
+type PickableForm = Pick<WebFormSummary, "id" | "name"> & { url: string };
+
+/** The forms a visitor can open now. */
+export const pickableForms = (forms: readonly WebFormSummary[]): PickableForm[] =>
+  forms.flatMap((f) => (f.status === "live" && f.url ? [{ id: f.id, name: f.name, url: f.url }] : []));
+
+/** Link `index` opens the form; its name becomes the title only when there is none yet. */
+export const withWebForm = (links: readonly LinkButton[], index: number, form: PickableForm): LinkButton[] =>
+  links.map((l, j) => (j === index ? { title: l.title.trim() ? l.title : clipChars(form.name, INSTAGRAM_LIMITS.buttonTitleChars), url: form.url } : l));
+
+/** The workspace's live forms, read once; empty (no picker) with the switch off or when they cannot be read. */
+function usePickableForms(wanted: boolean): PickableForm[] {
+  const [forms, setForms] = useState<PickableForm[]>([]);
+  useEffect(() => {
+    if (!wanted) return;
+    let live = true;
+    listWebForms().then((all) => { if (live) setForms(pickableForms(all)); }, () => undefined);
+    return () => { live = false; };
+  }, [wanted]);
+  return forms;
+}
+
+/** "Insert a web form" under one link; nothing without forms. */
+export function WebFormPicker({ forms, onPick }: { forms: readonly PickableForm[]; onPick: (form: PickableForm) => void }) {
+  const t = useTranslations("Flows.nodes.buttons");
+  if (!forms.length) return null;
+  return (
+    <OptionSelect fit value="" aria-label={t("insertWebForm")}
+      onValueChange={(id) => { const form = forms.find((f) => f.id === id); if (form) onPick(form); }}
+      options={[{ value: "", label: t("insertWebForm") }, ...forms.map((f) => ({ value: f.id, label: f.name }))]} />
+  );
+}
+
+export function IgLinkButtons({ value, replyButtons, onChange, onPickForm, removeLabel }: {
   value: unknown;
   /** How many reply buttons the step has (they share the 3-button limit). */
   replyButtons: number;
   onChange: (links: LinkButton[] | undefined) => void;
+  /** A web form was inserted (the step then counts taps, which is what makes the link personal). */
+  onPickForm?: () => void;
   removeLabel: string;
 }) {
   const tb = useTranslations("Flows.nodes.buttons");
   const tc = useTranslations("Flows.nodes.card");
   const links = readLinkButtons(value);
+  const forms = usePickableForms(webFormsUiEnabled() && links.length > 0);
   const set = (next: LinkButton[]) => onChange(next.length ? next : undefined);
   return (
     <fieldset>
@@ -42,6 +84,11 @@ export function IgLinkButtons({ value, replyButtons, onChange, removeLabel }: {
                   aria-invalid={bad || undefined} maxLength={INSTAGRAM_LIMITS.urlChars}
                   onChange={(e) => set(links.map((l, j) => (j === i ? { ...l, url: e.target.value.trim() } : l)))} />
                 {bad && <p className="mt-1 text-[10px] text-amber-700 dark:text-amber-400">{tc("urlInvalid")}</p>}
+                {forms.length > 0 && (
+                  <div className="mt-1">
+                    <WebFormPicker forms={forms} onPick={(form) => { set(withWebForm(links, i, form)); onPickForm?.(); }} />
+                  </div>
+                )}
               </div>
               <Button type="button" variant="ghost" size="sm" aria-label={removeLabel} onClick={() => set(links.filter((_, j) => j !== i))}
                 className="text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300">

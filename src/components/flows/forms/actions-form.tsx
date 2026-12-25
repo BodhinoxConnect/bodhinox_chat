@@ -33,7 +33,7 @@ import { emailToolsUiEnabled } from "@/lib/integrations/email-tools/config";
 import { useFlowEditor } from "../flow-editor-state";
 import type { BuilderNode } from "../shared";
 import { NextNodeRow, TextRow } from "./fields";
-import { useConversionEventTypes, useCustomFields, useFlowList, usePipelines, usePipelineStages, useSequences, useUserTags } from "./use-pickers";
+import { useConversionEventTypes, useCustomFields, useFlowList, usePipelines, usePipelineStages, useSequences, useUserTags, startableFlows } from "./use-pickers";
 import { useWorkspaceFields } from "./variable-picker";
 
 type Patch = (patch: Record<string, unknown>) => void;
@@ -113,15 +113,15 @@ export function moveItem<T>(list: readonly T[], i: number, dir: -1 | 1): T[] {
 
 /**
  * The actions an author may add on this channel, grouped for the picker. `recordConsent`: a WhatsApp flow with the v1.1-i switch on.
- * `emailTools`: v2.4-g's "Add to Mailchimp list" (NEXT_PUBLIC_EMAIL_TOOLS_ENABLED), not in Instagram-only flows (an Instagram quick reply
- * is not linked to the message it answers, so the step's tap proof never passes there); one already in the flow is shown either way.
+ * `emailTools`: v2.4-g's "Add to Mailchimp list" (NEXT_PUBLIC_EMAIL_TOOLS_ENABLED), since left-c in Instagram flows too (the tap is proved
+ * there by the button's id and title); one already in the flow is shown either way.
  */
 export function actionPickerGroups(instagram: boolean, recordConsent = false, emailTools = emailToolsUiEnabled()): Array<{ group: FlowActionGroup; types: FlowActionType[] }> {
   return ACTION_GROUP_ORDER.map((group) => ({
     group,
     types: FLOW_ACTION_TYPES.filter((type) => FLOW_ACTION_GROUPS[type] === group
       && (instagram || !INSTAGRAM_ONLY_ACTIONS.has(type)) && (type !== "set_channel_consent" || instagram || recordConsent)
-      && (type !== "add_to_email_list" || (emailTools && !instagram))),
+      && (type !== "add_to_email_list" || emailTools)),
   })).filter((g) => g.types.length > 0);
 }
 
@@ -215,7 +215,7 @@ function ActionFields({ id, action, onChange, allNodes, currentKey }: {
   const workspaceFields = useWorkspaceFields();
   const pipelines = usePipelines();
   const stages = usePipelineStages();
-  const { flow } = useFlowEditor();
+  const { flow, channelScope } = useFlowEditor();
   const picker = (value: string, options: Array<{ id: string; name: string }>, onPick: (v: string) => void, placeholder: string) => (
     <Select value={value} onValueChange={(v) => onPick(v ?? "")}>
       <SelectTrigger id={`${id}-pick`} aria-label={placeholder} className="bg-muted"><SelectValue placeholder={placeholder}>{(v: string) => (v ? options.find((o) => o.id === v)?.name ?? v : placeholder)}</SelectValue></SelectTrigger>
@@ -293,7 +293,7 @@ function ActionFields({ id, action, onChange, allNodes, currentKey }: {
     case "stop_flow":
       return (
         <div>
-          {picker(action.flow_id, flows.filter((f) => f.id !== flow.id).map((f) => ({ id: f.id, name: f.name })),
+          {picker(action.flow_id, startableFlows(flows, channelScope, action.flow_id).filter((f) => f.id !== flow.id).map((f) => ({ id: f.id, name: f.name })),
             (flow_id) => onChange({ ...action, flow_id }), t(`types.${action.type}`))}
           {action.flow_id === flow.id ? <p className="mt-1 text-[10px] text-amber-700 dark:text-amber-400">{t("selfFlow")}</p> : <p className={help}>{t("selfFlow")}</p>}
         </div>

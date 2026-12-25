@@ -28,6 +28,7 @@ import { downloadCsv } from './csv';
 import { useBucketLabels, useDelta, usePercent } from './format';
 import { Empty, Loadable, MiniToggle, SortableTable, type Column } from './parts';
 import { ChatReviewCard, SalesTargetsCard } from '../preview/reports-preview';
+import { ReplyMeasureControl } from './reply-measure';
 
 interface TeamResponse {
   range: { startDay: string; endDay: string; days: number; timezone: string };
@@ -42,6 +43,15 @@ interface TeamResponse {
 type Ranked = 'resolved' | 'handled' | 'msgs';
 
 const sum = (rows: TeamMemberRow[], key: Ranked) => rows.reduce((a, r) => a + r[key], 0);
+/** A member's median first reply and how many waits it covers, in clock time or business hours. */
+const speedOf = (r: TeamMemberRow, open: boolean) =>
+  (open ? { median: r.frtOpenMedian, count: r.frtOpenCount } : { median: r.frtMedian, count: r.frtCount });
+/** Members' median business-hours first replies weighted by how many each measured (the server sends the team's own median in clock time only). */
+function weightedOpenReply(rows: TeamMemberRow[]): number | null {
+  const measured = rows.map((r) => speedOf(r, true)).filter((r) => r.median != null && r.count > 0);
+  const w = measured.reduce((a, r) => a + r.count, 0);
+  return w ? measured.reduce((a, r) => a + r.median! * r.count, 0) / w : null;
+}
 
 const presenceClass: Record<Presence, string> = {
   online: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400',
@@ -60,8 +70,11 @@ export function TeamTab() {
   const format = useFormatter();
   const duration = useDuration();
   const delta = useDelta();
+  const tm = useTranslations('Analytics.insights.replyMeasure');
   const percent = usePercent();
-  const { query, compare, setShown } = useAnalyticsFilters();
+  const { query, compare, setShown, measure, measuring } = useAnalyticsFilters();
+  const byOpen = measure === 'open';
+  const named = (label: string) => (byOpen ? tm('named', { name: label }) : label);
   const team = useReport<TeamResponse>('team', query, true, true);
   const [rank, setRank] = useState<Ranked>('resolved');
   const [search, setSearch] = useState('');
@@ -79,7 +92,8 @@ export function TeamTab() {
   const previous = data?.previous ?? [];
   const q = search.trim().toLowerCase();
   const rows = members.filter((m) => !q || name(m).toLowerCase().includes(q) || role(m.role).toLowerCase().includes(q));
-  const firstReply = data?.firstReply ?? null;
+  const firstReply = byOpen ? weightedOpenReply(members) : data?.firstReply ?? null;
+  const firstReplyBefore = byOpen ? weightedOpenReply(previous) : data?.previousFirstReply ?? null;
   const change = (current: number | null, before: number | null, lowerIsBetter = false) =>
     data && compare ? delta(current, before, lowerIsBetter) : null;
   const total = (key: Ranked, label: string): Metric => ({
@@ -89,7 +103,7 @@ export function TeamTab() {
   const stats: Metric[] = [
     total('handled', t('stats.handled')),
     total('resolved', t('stats.resolved')),
-    { key: 'frt', label: t('stats.firstResponse'), value: data ? duration(firstReply) : '–', delta: change(firstReply, data?.previousFirstReply ?? null, true) },
+    { key: 'frt', label: named(t('stats.firstResponse')), value: data ? duration(firstReply) : '–', delta: change(firstReply, firstReplyBefore, true) },
     total('msgs', t('stats.messages')),
     { key: 'online', label: t('stats.online'), value: data ? t('onlineOf', { online: members.filter((m) => m.presence === 'online').length, total: members.length }) : '–' },
   ];
@@ -99,8 +113,9 @@ export function TeamTab() {
   });
   const ranked = [...members].sort((a, b) => b[rank] - a[rank]).map((m) => ({ ...person(m, m[rank], n(m[rank])), share: percent(m[rank], sum(members, rank)) }));
   // A median of one or two waits says little about a person, so they are named but not ranked.
-  const timed = (m: TeamMemberRow) => m.frtCount >= MIN_MEMBER && m.frtMedian != null;
-  const fastest = members.filter(timed).sort((a, b) => a.frtMedian! - b.frtMedian!).map((m) => ({ ...person(m, m.frtMedian!, duration(m.frtMedian)), lead: undefined }));
+  const speed = (m: TeamMemberRow) => speedOf(m, byOpen);
+  const timed = (m: TeamMemberRow) => speed(m).count >= MIN_MEMBER && speed(m).median != null;
+  const fastest = members.filter(timed).sort((a, b) => speed(a).median! - speed(b).median!).map((m) => ({ ...person(m, speed(m).median!, duration(speed(m).median)), lead: undefined }));
   const untimed = members.filter((m) => !timed(m)).map(name);
 
   const columns: Column<TeamMemberRow>[] = [
@@ -121,27 +136,29 @@ export function TeamTab() {
     { key: 'msgs', label: t('cols.messages'), numeric: true, sort: (r) => r.msgs, cell: (r) => n(r.msgs) },
     { key: 'resolved', label: t('cols.resolved'), numeric: true, sort: (r) => r.resolved, cell: (r) => n(r.resolved) },
     { key: 'frt', label: t('cols.firstResponse'), numeric: true, sort: (r) => r.frtMedian ?? Number.MAX_SAFE_INTEGER, cell: (r) => duration(r.frtMedian) },
+    ...(measuring ? [{ key: 'frtOpen', label: tm('column'), numeric: true, sort: (r: TeamMemberRow) => r.frtOpenMedian ?? Number.MAX_SAFE_INTEGER, cell: (r: TeamMemberRow) => duration(r.frtOpenMedian) }] : []),
     {
       key: 'presence', label: t('cols.status'), numeric: true, sort: (r) => ({ online: 0, away: 1, offline: 2 })[r.presence],
       cell: (r) => <span className={cn('inline-flex rounded-full px-2 py-0.5 text-xs font-medium', presenceClass[r.presence])}>{t(`presence.${r.presence}`)}</span>,
     },
   ];
   const exportTeam = () => downloadCsv(`${t('fileName')} ${data?.range.startDay ?? ''} ${data?.range.endDay ?? ''}`,
-    [t('cols.member'), t('cols.role'), t('cols.handled'), t('cols.messages'), t('cols.resolved'), t('cols.firstResponseSeconds'), t('cols.status')],
-    members.map((m) => [name(m), role(m.role), m.handled, m.msgs, m.resolved, m.frtMedian ?? '', t(`presence.${m.presence}`)]));
+    [t('cols.member'), t('cols.role'), t('cols.handled'), t('cols.messages'), t('cols.resolved'), t('cols.firstResponseSeconds'), ...(measuring ? [tm('seconds')] : []), t('cols.status')],
+    members.map((m) => [name(m), role(m.role), m.handled, m.msgs, m.resolved, m.frtMedian ?? '', ...(measuring ? [m.frtOpenMedian ?? ''] : []), t(`presence.${m.presence}`)]));
 
   const state = { loading: team.loading, refreshing: team.refreshing, error: team.error, onRetry: team.retry };
 
   return (
     <div className="space-y-7" data-support-area="analytics.team">
+      <ReplyMeasureControl />
       <MetricStrip items={stats} loading={team.loading} refreshing={team.refreshing} />
       <PageGrid>
-        <Block title={t('rankTitle')} span={7} height="h-48" {...state}
+        <Block picture title={t('rankTitle')} span={7} height="h-48" {...state}
           tools={<MiniToggle label={t('rankMode')} value={rank} onChange={setRank}
             options={[['resolved', t('rank.resolved')], ['handled', t('rank.handled')], ['msgs', t('rank.msgs')]]} />}>
           {members.length ? <BarList label={t('rankTitle')} rows={ranked} /> : <Empty title={t('noMembers')} />}
         </Block>
-        <Block title={t('speedTitle')} sub={t('speedSub')} span={5} height="h-48" {...state}>
+        <Block picture title={named(t('speedTitle'))} sub={t('speedSub')} span={5} height="h-48" {...state}>
           {fastest.length > 0 && <BarList label={t('speedTitle')} rows={fastest} />}
           {untimed.length > 0 ? (
             <div className={cn('text-[13px] text-muted-foreground', fastest.length > 0 && 'mt-3 border-t border-separator pt-3')}>

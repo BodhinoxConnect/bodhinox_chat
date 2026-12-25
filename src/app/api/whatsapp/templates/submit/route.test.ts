@@ -12,8 +12,8 @@ let callerRole = 'admin'
 
 interface Op { table: string; kind: string; values?: Record<string, unknown>; filters: [string, unknown][] }
 const ops: Op[] = []
-let draftRow: { id: string; meta_template_id: string | null } | null = null
-let clashRow: { id: string; meta_template_id?: string | null } | null = null
+let draftRow: { id: string; meta_template_id?: string | null; archived_at?: string | null; delete_requested_at?: string | null } | null = null
+let clashRow: { id: string; meta_template_id?: string | null; archived_at?: string | null; delete_requested_at?: string | null } | null = null
 // Simulates a concurrent submit linking the row between the read and the write.
 let linkedBeforeWrite = false
 // The workspace's numbers; one by default, as before multi-number.
@@ -246,6 +246,25 @@ describe('POST /api/whatsapp/templates/submit', () => {
     expect(update.filters).toEqual([['id', DRAFT_ID], ['account_id', ACCOUNT], ['is:meta_template_id', null]])
   })
 
+  it('v3.1-d: refuses a draft waiting to be deleted before Meta, by id or by name', async () => {
+    draftRow = { id: DRAFT_ID, meta_template_id: null, delete_requested_at: '2027-03-21T00:00:00Z' }
+    const byId = await submit({ ...CAROUSEL, id: DRAFT_ID })
+    expect(byId.status).toBe(409)
+    expect((await byId.json()).code).toBe('template_being_deleted')
+    clashRow = draftRow
+    expect((await submit(CAROUSEL)).status).toBe(409)
+    expect(meta.submit).not.toHaveBeenCalled()
+    expect(ops.some((o) => o.kind !== 'select')).toBe(false)
+  })
+
+  it('v3.1-d: lists an archived draft again when a submit adopts it', async () => {
+    clashRow = { id: DRAFT_ID, meta_template_id: null, archived_at: '2027-03-21T00:00:00Z', delete_requested_at: null }
+    expect((await submit(CAROUSEL)).status).toBe(200)
+    const update = ops.find((o) => o.kind === 'update')!
+    expect(update.filters).toContainEqual(['id', DRAFT_ID])
+    expect(update.values).toMatchObject({ archived_at: null, archived_by: null, delete_error: null })
+  })
+
   it('refuses agents before any Meta call', async () => {
     callerRole = 'agent'
     expect((await submit(CAROUSEL)).status).toBe(403)
@@ -342,5 +361,39 @@ describe('delivery time limit (TEMPLATE_TTL_ENABLED)', () => {
     expect((await submit({ ...UTILITY, message_send_ttl_seconds: 'x' })).status).toBe(200)
     expect(sent()).not.toHaveProperty('message_send_ttl_seconds')
     expect(stored().message_send_ttl_seconds).toBeNull()
+  })
+})
+
+describe('WhatsApp call button (left-a)', () => {
+  afterEach(() => vi.unstubAllEnvs())
+  const withCall = {
+    name: 'call_us', category: 'Utility', language: 'en_US', body_text: 'Questions about your order?', buttons: [{ type: 'VOICE_CALL', text: 'Call now' }],
+  }
+
+  it('is refused before Meta while its switch is off, and submitted while it is on', async () => {
+    vi.stubEnv('WHATSAPP_CALLING_ENABLED', 'true')
+    vi.stubEnv('WHATSAPP_CALL_HOURS_ENABLED', '')
+    expect((await submit(withCall)).status).toBe(400)
+    expect(meta.submit).not.toHaveBeenCalled()
+    vi.stubEnv('WHATSAPP_CALL_HOURS_ENABLED', 'true')
+    expect((await submit(withCall)).status).toBe(200)
+    expect(JSON.stringify(meta.submit.mock.calls[0])).toContain('voice_call')
+  })
+})
+
+describe('one-tap login codes (v3.1-d)', () => {
+  afterEach(() => vi.unstubAllEnvs())
+  const oneTap = {
+    name: 'otp', category: 'Authentication', language: 'en_US', template_kind: 'authentication', body_text: '',
+    auth_options: { otp_type: 'ONE_TAP', supported_apps: [{ package_name: 'com.example.app', signature_hash: 'K8a/AINcGX7' }] },
+  }
+
+  it('are refused before Meta while the switch is off, and submitted while it is on', async () => {
+    vi.stubEnv('TEMPLATE_ONE_TAP_ENABLED', '')
+    expect((await submit(oneTap)).status).toBe(400)
+    expect(meta.submit).not.toHaveBeenCalled()
+    vi.stubEnv('TEMPLATE_ONE_TAP_ENABLED', 'true')
+    expect((await submit(oneTap)).status).toBe(200)
+    expect(JSON.stringify(meta.submit.mock.calls[0])).toContain('com.example.app')
   })
 })

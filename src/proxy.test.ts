@@ -34,6 +34,11 @@ describe('proxy cookie protections', () => {
       expect(response.headers.get('location')).toContain('/login');
     }
   });
+  it('a signed-out visitor to a ticket comes back to the tickets page after signing in (v2.2-e)', async () => {
+    const response = await proxy(new NextRequest('https://crm.test/tickets?ticket=t1'));
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe('https://crm.test/login?next=%2Ftickets');
+  });
   it('allows a refresh-cookie shell without rotating tokens in a GET', async () => {
     const response = await proxy(
       new NextRequest('https://crm.test/dashboard', {
@@ -176,6 +181,74 @@ describe('old Automation links (?kind=)', () => {
     for (const query of ['', '?channel=whatsapp', '?kind=flow']) expect((await open(query)).headers.get('location'), query).toBeNull();
     mocks.resolve.mockResolvedValue(null);
     expect((await open('?kind=rule')).headers.get('location')).toBe('https://crm.test/login?next=%2Fautomation');
+  });
+});
+
+describe('pages that moved into the Automation section (fix-e)', () => {
+  const open = (path: string, method = 'GET', cookie: string | null = 'bnx_access=jwt') =>
+    proxy(new NextRequest(`https://crm.test${path}`, { method, headers: cookie ? { cookie } : {} }));
+  const moved = [
+    ['/whatsapp/automations', '/automation?channel=whatsapp'],
+    ['/instagram/automations', '/automation?channel=instagram'],
+    ['/instagram/basics', '/automation/basic?channel=instagram'],
+  ];
+  it.each(moved.flatMap(([from, to]) => ['', '?x=1&channel=whatsapp', '?_rsc=abc'].map((query) => [from + query, to])))(
+    '%s answers a real redirect and drops the query',
+    async (path, to) => {
+      mocks.resolve.mockResolvedValue({ userId: 'user' });
+      const response = await open(path);
+      expect(response.status).toBe(307);
+      expect(response.headers.get('location')).toBe(`https://crm.test${to}`);
+    }
+  );
+  it.each([
+    '/instagram/automations/new',
+    '/whatsapp/automations/new',
+    '/instagram/automations/abc/edit',
+    '/instagram/automations/abc/logs',
+    '/instagram/basics/x',
+    '/instagram/sequences',
+    '/automation',
+    '/automation/basic?channel=instagram',
+  ])('%s still renders', async (path) => {
+    mocks.resolve.mockResolvedValue({ userId: 'user' });
+    const response = await open(path);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('location')).toBeNull();
+  });
+  it('checks sign-in first', async () => {
+    const signedOut = await open('/instagram/basics?x=1', 'GET', null);
+    expect(signedOut.status).toBe(307);
+    const login = new URL(signedOut.headers.get('location')!);
+    expect(login.pathname).toBe('/login');
+    expect(login.searchParams.get('next')).toBe('/instagram/basics');
+
+    const shell = await open('/instagram/automations', 'GET', 'bnx_refresh=opaque');
+    expect(shell.status).toBe(307);
+    expect(shell.headers.get('location')).toBe('https://crm.test/automation?channel=instagram');
+    expect(shell.headers.get('set-cookie')).toBeNull();
+
+    mocks.enrollment.mockResolvedValue({ userId: 'user', enrollmentOnly: true });
+    expect((await open('/whatsapp/automations')).headers.get('location')).toContain('/mfa?next=');
+  });
+  it('redirects page loads only', async () => {
+    mocks.resolve.mockResolvedValue({ userId: 'user' });
+    expect((await open('/instagram/automations', 'POST')).headers.get('location')).toBeNull();
+    const head = await open('/instagram/automations', 'HEAD');
+    expect(head.status).toBe(307);
+    expect(head.headers.get('location')).toBe('https://crm.test/automation?channel=instagram');
+  });
+  it.each([
+    '/inbox',
+    '/inbox?filter=unassigned',
+    '/inbox?c=11111111-2222-4333-8444-555555555555',
+    '/whatsapp/inbox?c=x',
+    '/instagram/inbox?c=x',
+  ])('%s is left to its page, which reads the database', async (path) => {
+    mocks.resolve.mockResolvedValue({ userId: 'user' });
+    expect((await open(path)).headers.get('location')).toBeNull();
+    expect(mocks.resolve).toHaveBeenCalledTimes(1);
+    expect(mocks.gate).not.toHaveBeenCalled();
   });
 });
 
@@ -355,6 +428,14 @@ describe('website chat widget and frame (v1.2-w4)', () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it('answers 404 for the loader while the switch is off and passes it through while on', async () => {
+    // v2.2-f: the pop-up script needs both switches.
+    for (const [chat, popups, exists] of [['true', '', false], ['', 'true', false], ['true', 'true', true]] as const) {
+      vi.stubEnv('WEBCHAT_ENABLED', chat);
+      vi.stubEnv('WEBCHAT_POPUPS_ENABLED', popups);
+      const response = await proxy(new NextRequest('https://crm.test/widget/popups-v1.js'));
+      expect(response.status === 404, `${chat}/${popups}`).toBe(!exists);
+      if (exists) expect(response.headers.get('location')).toBeNull();
+    }
     vi.stubEnv('WEBCHAT_ENABLED', '');
     const off = await proxy(new NextRequest('https://crm.test/widget/v1.js'));
     expect(off.status).toBe(404);

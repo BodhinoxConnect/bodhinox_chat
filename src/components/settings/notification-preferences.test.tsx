@@ -6,8 +6,11 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ accountId: null }) }));
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 
+// The admin card draws nothing until its own request answered: a marker stands in for it.
+vi.mock('./member-alert-defaults-card', () => ({ MemberAlertDefaultsCard: () => 'member-defaults' }));
+
 import en from '../../../messages/en.json';
-import { preferencesBody, preferencesDirty, PushPreviewGroup } from './notification-preferences';
+import { MessageSoundSection, preferencesBody, preferencesDirty, PushPreviewGroup, toLoaded } from './notification-preferences';
 
 const T = en.PushPreview;
 const view = { available: true, enabled: false, forbidden: false, can_manage: false };
@@ -17,6 +20,25 @@ const render = (preview: typeof view, checked = false) => renderToStaticMarkup(
   </NextIntlClientProvider>);
 /** The opening tag of the switch with this label. */
 const switchTag = (html: string, label: string) => html.match(new RegExp(`<[^>]*aria-label="${label}"[^>]*>`))?.[0] ?? '';
+
+describe('message sound and default alerts (v3.0-g)', () => {
+  const section = (sound?: { enabled: boolean; volume: number }) => renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={en}><MessageSoundSection sound={sound} /></NextIntlClientProvider>);
+
+  it('draws neither card while the answer has no message_sound (switch off)', () => {
+    expect(section()).toBe('');
+    const html = section({ enabled: false, volume: 40 });
+    expect(html).toContain(en.MessageSound.toggle);
+    expect(html).toContain('member-defaults');
+  });
+
+  it('takes message_sound from the answer, and nothing when it is absent', () => {
+    const answer = { preferences: [], email_available: true, push_available: true, push_preview: view,
+      quiet_hours: { enabled: false, start: '22:00', end: '07:00', time_zone: 'UTC', allow_mentions: true } };
+    expect(toLoaded(answer).message_sound).toBeUndefined();
+    expect(toLoaded({ ...answer, message_sound: { enabled: true, volume: 70 } }).message_sound).toEqual({ enabled: true, volume: 70 });
+  });
+});
 
 describe('names and messages in alerts', () => {
   it('renders nothing while previews are not available', () => {

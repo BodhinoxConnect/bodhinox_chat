@@ -71,8 +71,11 @@ import {
   sendInstagramAiReply,
   type PreparedInstagramAiReply,
 } from './instagram-send'
+import { sendWebchatAiReply, WebchatAiRefusal, webchatAiReady, webchatInputTooLong } from './webchat-send'
+import { webchatAiEnabled, webchatFlowsEnabled } from '@/lib/webchat/config'
+import { limitWebchatAi } from '@/lib/webchat/limits'
 import { toInstagramText } from './whatsapp-format'
-import { dispatchOnce } from '@/lib/jobs/dispatch'
+import { dispatchOnce, NotDispatchedError } from '@/lib/jobs/dispatch'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
 import { PlanLimitError } from '@/lib/billing/entitlements'
 import { getWorkerPrisma } from '@/lib/db/prisma'
@@ -108,6 +111,8 @@ export type FlowAiUnavailableReason =
   | 'turn_uncertain'
   /** v1.1-c: the owner answered this chat from the phone app; the step waits (AI_ON_PHONE_APP_NUMBERS_ENABLED). */
   | 'phone_app_reply'
+  /** left-e: a person is assigned to this website chat, so its AI answer would be refused: none is generated. */
+  | 'person_assigned'
 
 export type FlowAiHandoffReason =
   | Exclude<ConfidenceReason, 'answered'>
@@ -151,6 +156,7 @@ interface ConversationRow {
   ai_autoreply_disabled: boolean
   ai_reply_count: number
   channel?: string | null
+  assigned_agent_id?: string | null
   last_customer_message_at: string | null
 }
 
@@ -171,14 +177,16 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
   }
 
   const readConversation = async (): Promise<ConversationRow | FlowAiUnavailableReason> => {
-    const columns = 'bot_paused, ai_autoreply_disabled, ai_reply_count, last_customer_message_at, channel'
+    const columns = 'bot_paused, ai_autoreply_disabled, ai_reply_count, last_customer_message_at, channel, assigned_agent_id'
     const { data, error } = await db.from('conversations')
       .select(spamProtectionEnabled() ? `${columns}, spam_at` : columns)
       .eq('id', conversationId).eq('account_id', accountId).eq('contact_id', contactId).maybeSingle()
     if (error || !data) return 'conversation_unavailable'
     const row = data as ConversationRow & { spam_at?: string | null }
-    // WhatsApp, or (Stage 2) Instagram through the Instagram sender; a legacy null channel is WhatsApp.
-    if (row.channel != null && row.channel !== 'whatsapp' && row.channel !== 'instagram') return 'conversation_unavailable'
+    // WhatsApp, (Stage 2) Instagram through the Instagram sender, or (left-e) website chat while its flows and its AI are on;
+    // a legacy null channel is WhatsApp.
+    const webchatOn = row.channel === 'webchat' && webchatFlowsEnabled() && webchatAiEnabled()
+    if (row.channel != null && row.channel !== 'whatsapp' && row.channel !== 'instagram' && !webchatOn) return 'conversation_unavailable'
     // spam-a: a chat in Spam counts as paused.
     if (row.bot_paused || (spamProtectionEnabled() && row.spam_at)) return 'bot_paused'
     if (row.ai_autoreply_disabled) return 'ai_disabled_for_conversation'
@@ -231,19 +239,23 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
     } else {
       const conversation = await readConversation()
       if (typeof conversation === 'string') return unavailable(await pausedAs(conversation))
+      // left-e: a website chat has no number: its widget must serve and have AI replies on (its own switch and daily cap).
+      const webchat = conversation.channel === 'webchat' ? await webchatAiReady(accountId, conversationId) : null
+      if (conversation.channel === 'webchat' && !webchat) return unavailable('conversation_unavailable')
       // A disconnected number (or Instagram account) refuses replies; never send from another one.
       if (conversation.channel === 'instagram') {
         const refused = await instagramUnavailable(accountId, conversationId)
         if (refused) return unavailable(refused)
-      } else if (await conversationNumberDisconnected(db, accountId, conversationId)) return unavailable('number_disconnected')
+      } else if (!webchat && await conversationNumberDisconnected(db, accountId, conversationId)) return unavailable('number_disconnected')
       if ((conversation.ai_reply_count ?? 0) >= config.autoReplyMaxPerConversation) return unavailable('reply_cap')
 
-      // Instagram shows no formatting: the model is told so and the reply is cleaned below.
-      const instagram = conversation.channel === 'instagram'
+      // Instagram and the website chat show no formatting: the model is told so and the reply is cleaned below.
+      const plain = conversation.channel === 'instagram' || webchat !== null
       const messages = await readHistory()
       transcript = messages
       const question = latestUserMessage(messages)
       if (!messages.length || !question.trim()) return unavailable('no_question')
+      if (webchat && webchatInputTooLong(messages)) return unavailable('no_question')
 
       const profile = await loadProfile(accountId)
       const rules = profile?.handoff_rules ?? DEFAULT_HANDOFF_RULES
@@ -258,6 +270,10 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
         return { kind: 'handoff', reason: 'sensitive_topic', score: 0, citations: [] }
       }
 
+      // The website chat send refuses once a person is assigned: leave by the hand-over port before anything is counted or paid.
+      if (webchat && conversation.assigned_agent_id) return unavailable('person_assigned')
+      // An anonymous visitor cannot spend the workspace's AI: the same visitor, widget and daily limits as the inbox AI.
+      if (webchat && await limitWebchatAi(webchat.widgetId, conversationId, webchat.dailyCap)) return unavailable('rate_limited')
       // Shared with the inbox auto-reply: bounds a burst on the account's key.
       if (!(await checkRateLimit(`ai-autoreply:${accountId}`, RATE_LIMITS.aiAutoReplyAccount)).success) return unavailable('rate_limited')
       // The plan's AI messages and tokens, and the workspace's own monthly
@@ -300,7 +316,7 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
         knowledge: knowledge.excerpts,
         noAnswerRule: lowScoreHandsOff,
         context,
-        channel: instagram ? 'instagram' : 'whatsapp',
+        channel: webchat ? 'webchat' : plain ? 'instagram' : 'whatsapp',
       })
 
       // Generation, billing, the decision and the reply slot are one
@@ -339,8 +355,8 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
           // Output guards: no medical advice, no claim that a payment, refund,
           // attendance, shipment or delivery happened, no unreadable script for
           // a health-type workspace, and only allowed links. Withheld, never sent.
-          // Instagram: plain text (markdown marks removed) before the guards check it.
-          const replyText = instagram ? toInstagramText(confidence.text) : confidence.text
+          // Instagram and website chat: plain text (markdown marks removed) before the guards check it.
+          const replyText = plain ? toInstagramText(confidence.text) : confidence.text
           const health = hasUncoveredScript(replyText) ? await healthWorkspace(accountId, profile) : false
           const allow = urlAllowlist({
             citations: knowledge.citations.map((c) => ({ chunk_id: '', document_id: c.document_id, source_id: null, title: c.title, source_url: c.url })),
@@ -388,6 +404,18 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
       const current = await readConversation()
       if (typeof current === 'string') throw new Error('AI flow reply eligibility changed before sending')
     }
+    // left-e: the website chat reply is a row of ours, so a refusal is a certain "not sent": the intent ends 'failed', not
+    // 'unknown'. It also refuses once a person owns the chat, so an AI step after an assign step answers nothing.
+    const sendWebchat = async () => {
+      if (typeof await readConversation() === 'string') throw new NotDispatchedError('AI flow reply eligibility changed before storing')
+      try {
+        await sendWebchatAiReply({ accountId, conversationId, contactId, text, key: args.intentKey })
+      } catch (error) {
+        if (error instanceof WebchatAiRefusal) throw new NotDispatchedError(error.message)
+        throw error
+      }
+      return { whatsapp_message_id: args.intentKey }
+    }
     const { text, score, citations } = decision
     // Instagram: the window, the account and the 1000-byte limit are checked
     // before the send intent is claimed, so a refusal is a certain "not sent".
@@ -405,6 +433,7 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
       const sent = await dispatchOnce(accountId, args.intentKey, async (): Promise<SentTurn> => ({
         ...(instagramReply
           ? await sendInstagramAiReply(instagramReply, { beforeSend })
+          : ready.channel === 'webchat' ? await sendWebchat()
           : await engineSendText({
             accountId,
             userId: args.userId,

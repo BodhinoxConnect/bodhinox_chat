@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { FormRow, FormRows } from "@/components/ui/form-rows";
-import { fetchLists, fetchSegments, type ListSummary, type SegmentSummary } from "@/lib/audience/client";
+import { fetchLists, fetchSegments, pickableLists, type ListSummary, type SegmentSummary } from "@/lib/audience/client";
 import { createClient } from "@/lib/data/client";
 import { templateSendNeeds } from "@/lib/whatsapp/template-send-params";
 import { templateKindOf } from "@/lib/whatsapp/template-validators";
@@ -46,7 +46,7 @@ export function NewArrivalsDialog({ open, onOpenChange, productIds, onDone }: {
     createClient().from("message_templates").select("*").eq("status", "APPROVED").order("created_at", { ascending: false })
       .then(({ data }: { data: MessageTemplate[] | null }) => setTemplates((data ?? []).filter((x) => templateKindOf(x) === "carousel")), () => setTemplates([]));
     fetchSegments().then(setSegments).catch(() => setSegments([]));
-    fetchLists().then(setLists).catch(() => setLists([]));
+    fetchLists().then((all) => setLists(pickableLists(all))).catch(() => setLists([]));
   }, [open]);
 
   const usable = useMemo(() => (templates ?? []).filter((x) => (x.cards?.length ?? 0) === productIds.length), [templates, productIds.length]);

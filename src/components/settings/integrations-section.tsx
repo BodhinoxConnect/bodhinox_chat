@@ -7,7 +7,7 @@
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
-import { Contact, FileSpreadsheet, Mail, Megaphone, ShoppingBag, ShoppingCart, Truck, Video, Webhook, Workflow } from 'lucide-react';
+import { Contact, FileSpreadsheet, Mail, Megaphone, ShoppingBag, ShoppingCart, Store, Truck, Video, Webhook, Workflow } from 'lucide-react';
 
 import { useAuth } from '@/hooks/use-auth';
 import { FeatureLocked } from '@/components/billing/feature-locked';
@@ -22,6 +22,7 @@ import { EmailToolsCard, loadConnection as loadMailchimp } from './integrations/
 import { emailToolsUiEnabled } from '@/lib/integrations/email-tools/config';
 import { GoogleSheetsCard } from './integrations/google-sheets-card';
 import { IntegrationHealthCard, useIntegrationHealth } from './integrations/health-card';
+import { IndiamartCard, loadIndiamartSettings } from './integrations/indiamart-card';
 import { AppList, useOpenApp, type SettingsApp } from './app-list';
 import { SettingsAdvanced } from './settings-row';
 import { SettingsPanelHead } from './settings-panel-head';
@@ -43,7 +44,7 @@ export function stateFor(rows: IntegrationHealthRow[] | null, kind: IntegrationK
 }
 
 export type IntegrationApp = 'shopify' | 'woocommerce' | 'zoom' | 'shiprocket' | 'delhivery' | 'shipway' | 'meta-ads' | 'sheets'
-  | 'crm' | 'mailchimp' | 'incomingHooks' | 'automationTools';
+  | 'crm' | 'mailchimp' | 'indiamart' | 'incomingHooks' | 'automationTools';
 
 /** The page that shows a stored connection (pure); null for one that lives in another section. */
 export function appForRow(row: Pick<IntegrationHealthRow, 'kind' | 'label'>): IntegrationApp | null {
@@ -56,11 +57,13 @@ export function appForRow(row: Pick<IntegrationHealthRow, 'kind' | 'label'>): In
   }
 }
 
-/** Google Sheets' and Mailchimp's own state: the health list does not hold them. */
-function useOtherStates() {
+/** Google Sheets', Mailchimp's and IndiaMART's own state: the health list does not hold them. */
+function useOtherStates(admin: boolean) {
   const [sheets, setSheets] = useState<HealthState | null | undefined>();
   // Mailchimp hides itself (undefined) while its server switch is off, and for people who are not admins.
   const [mailchimp, setMailchimp] = useState<HealthState | null | undefined>();
+  // ie-g: the same for IndiaMART (INDIAMART_ENABLED, admins only).
+  const [indiamart, setIndiamart] = useState<HealthState | null | undefined>();
   useEffect(() => {
     let live = true;
     void authFetch('/api/integrations/google-sheets', { cache: 'no-store' })
@@ -74,9 +77,14 @@ function useOtherStates() {
         if (live && connection !== undefined) setMailchimp(connection === null ? null : connection.status === 'key_invalid' ? 'attention' : 'ok');
       });
     }
+    if (admin) {
+      void loadIndiamartSettings().then((settings) => {
+        if (live && settings !== undefined) setIndiamart(settings.connection === null ? null : settings.connection.status === 'key_invalid' ? 'attention' : 'ok');
+      });
+    }
     return () => { live = false; };
-  }, []);
-  return { sheets, mailchimp };
+  }, [admin]);
+  return { sheets, mailchimp, indiamart };
 }
 
 export function IntegrationsSection({ focus, onOpenSection, onOpenApp }: {
@@ -116,6 +124,8 @@ export function IntegrationsSection({ focus, onOpenSection, onOpenApp }: {
       case 'crm': return crm.providers && page(app, t('apps.crm.name'), <CrmCard providers={crm.providers} canEdit={canEditSettings} onChanged={crm.reload} />);
       // v2.4-g: Mailchimp, behind NEXT_PUBLIC_EMAIL_TOOLS_ENABLED.
       case 'mailchimp': return emailToolsUiEnabled() && page(app, 'Mailchimp', <EmailToolsCard />);
+      // ie-g: IndiaMART enquiries, admins only; the card shows itself only while INDIAMART_ENABLED is on.
+      case 'indiamart': return canEditSettings && page(app, 'IndiaMART', <IndiamartCard />);
       case 'incomingHooks': return incomingHooksUiEnabled() && page(app, t('apps.incomingHooks.name'), <IncomingHooksCard />);
       case 'automationTools': return automationTools && page(app, t('apps.automationTools.name'),
         <AutomationToolsCard data={automationTools} onOpenApiKeys={() => onOpenSection?.('api')} />);
@@ -125,16 +135,16 @@ export function IntegrationsSection({ focus, onOpenSection, onOpenApp }: {
 
   return (
     <div data-support-area="settings.integrations" key={accountId}>
-      {open() || <IntegrationList crm={!!crm.providers} automationTools={!!automationTools} onOpen={onOpenApp} />}
+      {open() || <IntegrationList crm={!!crm.providers} automationTools={!!automationTools} admin={canEditSettings} onOpen={onOpenApp} />}
     </div>
   );
 }
 
-function IntegrationList({ crm, automationTools, onOpen }: { crm: boolean; automationTools: boolean; onOpen: (app: IntegrationApp) => void }) {
+function IntegrationList({ crm, automationTools, admin, onOpen }: { crm: boolean; automationTools: boolean; admin: boolean; onOpen: (app: IntegrationApp) => void }) {
   const t = useTranslations('SettingsRedesign.integrations');
   const tHealth = useTranslations('Settings.integrationHealth');
   const health = useIntegrationHealth();
-  const { sheets, mailchimp } = useOtherStates();
+  const { sheets, mailchimp, indiamart } = useOtherStates(admin);
 
   type App = SettingsApp<IntegrationApp>;
   /** An app whose state the health list holds: the worst of its connections, and the account of the only one. */
@@ -162,6 +172,7 @@ function IntegrationList({ crm, automationTools, onOpen }: { crm: boolean; autom
     { id: 'sheets', name: t('apps.sheets.name'), text: t('apps.sheets.text'), icon: FileSpreadsheet, state: sheets },
     ...(crm ? [stored('crm', t('apps.crm.name'), Contact, t('apps.crm.text'))] : []),
     ...(mailchimp !== undefined ? [{ id: 'mailchimp' as const, name: 'Mailchimp', text: t('apps.mailchimp.text'), icon: Mail, state: mailchimp }] : []),
+    ...(indiamart !== undefined ? [{ id: 'indiamart' as const, name: 'IndiaMART', icon: Store, state: indiamart }] : []),
   ];
   const tools: App[] = [
     ...(incomingHooksUiEnabled() ? [{ id: 'incomingHooks' as const, name: t('apps.incomingHooks.name'), text: t('apps.incomingHooks.text'), icon: Webhook }] : []),

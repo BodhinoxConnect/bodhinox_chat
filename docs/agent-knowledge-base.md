@@ -1,6 +1,6 @@
 # Give the agent business knowledge
 
-1. Open **AI Agents → Setup → Knowledge base → Add document**.
+1. Open **Khaga AI → Knowledge → Add document**.
 2. Enter a clear title and approved business facts. Use question-and-answer pairs
    for FAQs, and separate documents for policies, products, prices, and services.
 3. Click **Save document**. Saving creates searchable text chunks immediately.

@@ -138,7 +138,8 @@ export function PasswordForm() {
             required
           />
         </SettingsRow>
-        {mfa?.enabled ? (
+        {/* Also shown when the state could not be read: the server may still ask for the code. */}
+        {mfa?.enabled !== false ? (
           <SettingsRow label={t('twoStepCode')} hint={t('twoStepCodeHint')} htmlFor="password-mfa">
             <Input id="password-mfa" value={mfaCode} onChange={event => setMfaCode(event.target.value)} autoComplete="one-time-code" disabled={saving} />
             <EmailCodeButton />

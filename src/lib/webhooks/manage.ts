@@ -9,9 +9,11 @@ import { apiLogsEnabled } from '@/lib/api/logs-config';
 import type { DataClient } from '@/lib/data/types';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { encrypt } from '@/lib/whatsapp/encryption';
-import { endpointChannels, isCrmWebhookEvent, normalizeEvents, normalizeWebhookChannels, webhookCrmEventsEnabled } from '@/lib/webhooks/events';
+import { CALL_WEBHOOK_EVENTS, endpointChannels, isCrmWebhookEvent, isSourceWebhookEvent, isTicketWebhookEvent, normalizeEvents, normalizeWebhookChannels, webhookCrmEventsEnabled, webhookSourceEnabled } from '@/lib/webhooks/events';
+import { customerTicketsEnabled } from '@/lib/customer-tickets/flag';
 import { failedPayloadStates } from '@/lib/webhooks/failed-payloads';
 import { webchatEnabled } from '@/lib/webchat/config';
+import { callingEnabled } from '@/lib/whatsapp/calling/flag';
 import {
   WEBHOOK_PUBLIC_COLUMNS,
   generateWebhookSecret,
@@ -29,6 +31,11 @@ const EVENTS_INVALID = "'events' must be a non-empty array of known event names"
 const channelsInvalid = () => webchatEnabled()
   ? "'channels' must be a non-empty array of 'whatsapp', 'instagram' and/or 'webchat'"
   : "'channels' must be a non-empty array of 'whatsapp' and/or 'instagram'";
+
+const isCallEvent = (event: string) => (CALL_WEBHOOK_EVENTS as readonly string[]).includes(event);
+/** An event of a feature that is off (calling, customer tickets, comment webhooks): it cannot be added, and nothing is sent for it. */
+const isOffEvent = (event: string) => (!callingEnabled() && isCallEvent(event)) || (!customerTicketsEnabled() && isTicketWebhookEvent(event))
+  || (!webhookSourceEnabled() && isSourceWebhookEvent(event));
 
 function asBody(input: unknown): Record<string, unknown> {
   if (!input || typeof input !== 'object' || Array.isArray(input))
@@ -63,7 +70,7 @@ export async function createWebhook(
   const url = normalizeWebhookUrl(body.url);
   if (!url) throw new WebhookInputError(URL_INVALID);
   const events = normalizeEvents(body.events, { crmEvents: webhookCrmEventsEnabled() });
-  if (!events) throw new WebhookInputError(EVENTS_INVALID);
+  if (!events || events.some(isOffEvent)) throw new WebhookInputError(EVENTS_INVALID);
   // Omitted: the column default, WhatsApp only (what every endpoint received before Instagram).
   const channels = body.channels === undefined ? ['whatsapp'] : normalizeWebhookChannels(body.channels, webchatEnabled());
   if (!channels) throw new WebhookInputError(channelsInvalid());
@@ -97,11 +104,17 @@ export async function updateWebhook(
     if (!events && !webhookCrmEventsEnabled()) {
       const kept = normalizeEvents(body.events, { crmEvents: true });
       if (kept) {
-        const stored = await storedCrmEvents(db, accountId, id);
+        const stored = await storedEvents(db, accountId, id);
         if (kept.every((event) => !isCrmWebhookEvent(event) || stored.includes(event))) events = kept;
       }
     }
     if (!events) throw new WebhookInputError(EVENTS_INVALID);
+    // Calling, customer tickets or comment webhooks off (never on, or a rollback): the events of it an endpoint already has may stay on any
+    // edit; only adding one is refused. Nothing is sent for them while the feature is off.
+    if (events.some(isOffEvent)) {
+      const stored = await storedEvents(db, accountId, id);
+      if (events.some((event) => isOffEvent(event) && !stored.includes(event))) throw new WebhookInputError(EVENTS_INVALID);
+    }
     updates.events = events;
   }
   if ('channels' in body) {
@@ -141,11 +154,11 @@ async function storedWebchatOptIn(db: DataClient, accountId: string, id: string)
   return endpointChannels((data as { channels?: unknown } | null)?.channels).includes('webchat');
 }
 
-async function storedCrmEvents(db: DataClient, accountId: string, id: string): Promise<string[]> {
+async function storedEvents(db: DataClient, accountId: string, id: string): Promise<string[]> {
   const { data, error } = await db.from('webhook_endpoints').select('events').eq('id', id).eq('account_id', accountId).maybeSingle();
   if (error) throw storeError('update', error);
   const events = (data as { events?: unknown } | null)?.events;
-  return Array.isArray(events) ? events.filter(isCrmWebhookEvent) : [];
+  return Array.isArray(events) ? events.filter((event): event is string => typeof event === 'string') : [];
 }
 
 /** One logged delivery attempt (codes and status only, never the payload). */

@@ -25,6 +25,7 @@ import { InlineError } from "@/components/ui/inline-error";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PageHeader } from "@/components/ui/page-header";
 import { WebFormStatusBadge } from "@/components/web-forms/web-form-builder";
+import { AnswerRetention } from "@/components/web-forms/answer-retention";
 import { createWebForm, deleteWebForm, listWebForms, type WebFormSummary } from "@/components/web-forms/web-form-api";
 
 export default function WebFormsPage() {
@@ -172,6 +173,8 @@ export default function WebFormsPage() {
           </Table>
         </GroupedList>
       )}
+
+      <AnswerRetention canManage={canManage} />
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent>

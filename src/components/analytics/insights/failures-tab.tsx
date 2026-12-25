@@ -101,7 +101,7 @@ export function FailuresView({ report: f, bucket = 'day', loading, refreshing = 
       <MetricStrip items={stats} loading={loading} refreshing={refreshing} />
       <PageGrid>
         <Trend report={f} bucket={bucket} {...state} />
-        <Block span={6} title={t('groupsTitle')} sub={t('groupsSub')} height="h-40" {...state}
+        <Block picture span={6} title={t('groupsTitle')} sub={t('groupsSub')} height="h-40" {...state}
           tools={
             <>
               <Link href={FAILED_CHATS_HREF} className={buttonVariants({ size: 'sm', variant: 'outline' })}>{t('openFailed')}</Link>
@@ -139,7 +139,7 @@ function Trend({ report: f, bucket, ...state }: {
     { key: 'campaign', name: t('stats.campaign'), color: 'color-mix(in srgb, var(--destructive) 55%, var(--grouped-surface))', values: points.map((p) => p.campaign) },
   ];
   return (
-    <Block title={t('trendTitle')} height="h-[220px]" {...state}
+    <Block picture title={t('trendTitle')} height="h-[220px]" {...state}
       tools={drawn && <Legend series={series} hidden={hidden} onToggle={(k) => setHidden((h) => { const next = new Set(h); if (next.has(k)) next.delete(k); else next.add(k); return next; })} />}
       table={drawn ? (
         <DataTable caption={t('trendTitle')} columns={[labels.word(bucket), t('stats.chat'), t('stats.campaign'), t('stats.total')]}

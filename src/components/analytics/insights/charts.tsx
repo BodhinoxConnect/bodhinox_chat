@@ -149,6 +149,7 @@ export function Tooltip({ x, y, width, title, rows, foot, pinned }: { x: number;
   return (
     <div
       aria-hidden
+      data-no-picture=""
       className="pointer-events-none absolute z-10 grid gap-0.5 rounded-xl border border-border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-lg"
       style={{ left, top: pinned ? 0 : Math.max(0, y - 12), width: w, transform: pinned ? undefined : 'translateY(-100%)' }}
     >

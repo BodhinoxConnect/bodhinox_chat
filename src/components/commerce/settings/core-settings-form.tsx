@@ -17,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useApprovedTemplates } from "@/components/flows/forms/use-pickers";
-import { minorToDecimalString, parseMoney } from "@/lib/commerce/money";
+import { moneyInputText, parseMoneyInput } from "@/lib/format/money-input";
 import { useReportDirty } from "./section-dirty";
 import { Field, bpsToPercent, percentToBps, useErrorText } from "./settings-fields";
 import { storeApi, type StoreSettings, type StoreSettingsInput } from "./settings-api";
@@ -31,7 +31,7 @@ function draftFrom(initial: StoreSettings): Draft {
   return {
     s: initial,
     tax: bpsToPercent(initial.default_tax_rate_bps),
-    codFee: initial.currency && initial.cod_fee_minor ? minorToDecimalString(initial.cod_fee_minor, initial.currency) : "",
+    codFee: initial.currency && initial.cod_fee_minor ? moneyInputText(initial.cod_fee_minor, initial.currency) : "",
     abandonedMinutes: initial.abandoned_cart_delay_minutes === null ? "" : String(initial.abandoned_cart_delay_minutes),
     abandonedOn: initial.abandoned_cart_delay_minutes !== null,
   };
@@ -63,7 +63,7 @@ export function CoreSettingsForm({ part, initial, canEdit, onSaved }: {
   const codFeeMinor = (() => {
     if (!codFee.trim()) return 0;
     try {
-      return s.currency ? parseMoney(codFee.trim(), s.currency.toUpperCase()) : NaN;
+      return s.currency ? parseMoneyInput(codFee.trim(), s.currency.toUpperCase()) : NaN;
     } catch {
       return NaN;
     }

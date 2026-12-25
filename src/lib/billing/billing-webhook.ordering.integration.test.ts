@@ -234,9 +234,11 @@ describe.skipIf(!db)('[BIL-02] Razorpay billing webhooks: duplicates and reorder
     const results = await Promise.all(Array.from({ length: 5 }, () => startCheckout({ accountId, userId, plan, interval: 'month' }, provider)));
     expect(provider.created - before).toBe(1);
     expect((await owner.query("SELECT status FROM billing_intents WHERE account_id=$1 AND kind='checkout'", [accountId])).rows).toEqual([{ status: 'created' }]);
-    // One caller got the checkout; the others were told it is in progress, never a second subscription.
-    expect(results.filter((r) => r.state === 'ready')).toHaveLength(1);
-    expect(results.filter((r) => r.state === 'pending')).toHaveLength(4);
+    // At least one caller got the checkout; the others were told it is in progress, or (arriving after it was made) got the same one.
+    const ready = results.filter((r) => r.state === 'ready');
+    expect(ready.length).toBeGreaterThanOrEqual(1);
+    expect(new Set(ready.map((r) => r.subscriptionId)).size).toBe(1);
+    expect(results.every((r) => r.state === 'ready' || r.state === 'pending')).toBe(true);
     // Once created, a retry reuses it.
     expect(await startCheckout({ accountId, userId, plan, interval: 'month' }, provider)).toMatchObject({ state: 'ready' });
     expect(provider.created - before).toBe(1);

@@ -24,6 +24,11 @@ import { cn } from '@/lib/utils';
 
 export type PhoneChannel = 'whatsapp' | 'instagram';
 
+/** The line under the business name, a Flows.builder.preview key. A website chat flow is previewed in the WhatsApp handset. */
+export const phoneSubtitleKey = (scope: string) =>
+  scope === 'instagram' ? 'phoneSubtitleInstagram' : scope === 'webchat' ? 'phoneSubtitleWebchat' : 'phoneSubtitleWhatsapp';
+
+
 /** Each chat's colours, light first, then dark (the app's mode). */
 export const PHONE_SKIN = {
   whatsapp: {

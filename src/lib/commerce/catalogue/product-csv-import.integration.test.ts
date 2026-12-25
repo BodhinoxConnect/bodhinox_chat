@@ -115,6 +115,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('store plan phase 4: product
     expect(JSON.stringify(audits)).not.toMatch(/Tee|Hat|CSV-/);
   });
 
+  it('reports a price with a decimal comma as invalid and writes nothing for it', async () => {
+    const result = await importInline(asAdmin, csv([{ sku: 'CSV-COMMA', name: 'Comma', price: '12,50' }]));
+    expect(result).toMatchObject({ created: 0, updated: 0, error_count: 1, errors: [{ row: 2, field: 'price', code: 'invalid' }] });
+    expect(await count("SELECT count(*) AS n FROM shop_products WHERE account_id=$1 AND name='Comma'", [accountA])).toBe(0);
+    expect(await count("SELECT count(*) AS n FROM shop_variants WHERE account_id=$1 AND sku='CSV-COMMA'", [accountA])).toBe(0);
+  });
+
   it('matches SKUs inside one workspace only: a same-SKU product in another workspace is never read or changed', async () => {
     const file = csv([{ sku: 'CSV-SHARED', name: 'A version', price: '1.00' }]);
     const prepared = await withTenant(asAdmin, (tx) => prepareImport(tx, accountA, file));

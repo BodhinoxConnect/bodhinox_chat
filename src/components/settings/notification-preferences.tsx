@@ -9,25 +9,28 @@ import { useAuth } from '@/hooks/use-auth';
 import { authFetch } from '@/lib/auth/client';
 import type { NotificationPreference } from '@/lib/notifications/preferences';
 import { currentPushSubscription, disablePush, enablePush, pushSupported, type PushStatus } from '@/lib/notifications/push-client';
+import { publishQuietHours, type MessageSoundView } from '@/lib/notifications/message-sound-store';
 import { QUIET_HOURS_EVENT } from '@/lib/notifications/quiet-hours-store';
 import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
+import type { AlertChannel } from './alert-channel-table';
 import { BrowserNotificationRows } from './browser-notifications-card';
 import { FailureSummaryCard } from './failure-summary-card';
 import { InstantAlertsCard } from './instant-alerts-card';
+import { MemberAlertDefaultsCard } from './member-alert-defaults-card';
+import { MessageSoundCard } from './message-sound-card';
 import { SettingsPanelHead } from './settings-panel-head';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsLoading, SettingsSwitchRow } from './settings-row';
 import { useSettingsDraft } from './settings-draft';
 import { TimePicker } from '@/components/ui/date-picker';
 
 const ENDPOINT = '/api/notifications/preferences';
-type Channel = 'in_app' | 'email' | 'push';
-const CHANNELS: Channel[] = ['in_app', 'email', 'push'];
 
 type GroupKey = 'chats' | 'campaigns' | 'bookings' | 'workspace';
 /** One card per topic. An event not named here lands in the last card, so a new one is never hidden. */
+const CHANNELS: AlertChannel[] = ['in_app', 'email', 'push'];
 const GROUPS: { key: GroupKey; events: NotificationPreference['event'][] }[] = [
   { key: 'chats', events: ['assigned_message', 'mention', 'sla_breach'] },
   { key: 'campaigns', events: ['campaign_finished', 'template_rejected', 'number_quality'] },
@@ -60,6 +63,7 @@ interface Loaded extends Omit<Draft, 'push_preview'> {
   preview: PreviewView;
   instant_alerts: boolean;
   failure_summary: boolean;
+  message_sound?: MessageSoundView;
 }
 interface Answer {
   preferences: NotificationPreference[];
@@ -69,13 +73,14 @@ interface Answer {
   push_preview: PreviewView;
   instant_alerts?: boolean;
   failure_summary?: boolean;
+  message_sound?: MessageSoundView;
 }
 
 const NO_PREVIEW: PreviewView = { available: false, enabled: false, forbidden: false, can_manage: false };
-const toLoaded = (data: Answer): Loaded => ({
+export const toLoaded = (data: Answer): Loaded => ({
   preferences: data.preferences, quiet: data.quiet_hours, preview: data.push_preview ?? NO_PREVIEW,
   email_available: data.email_available, push_available: data.push_available, instant_alerts: data.instant_alerts === true,
-  failure_summary: data.failure_summary === true,
+  failure_summary: data.failure_summary === true, message_sound: data.message_sound,
 });
 const toDraft = (loaded: Loaded): Draft => ({ preferences: loaded.preferences, quiet: loaded.quiet, push_preview: loaded.preview.enabled });
 
@@ -100,6 +105,17 @@ const browserZone = () => {
 /** The quiet-hours field error for a draft, or null (pure). */
 export function quietHoursError(quiet: QuietView): 'sameTimes' | null {
   return quiet.enabled && (!quiet.start || !quiet.end || quiet.start === quiet.end) ? 'sameTimes' : null;
+}
+
+/** The two v3.0-g cards. The answer has no message_sound while MESSAGE_SOUND_ENABLED is off: then nothing is drawn or asked. */
+export function MessageSoundSection({ sound }: { sound: MessageSoundView | undefined }) {
+  if (!sound) return null;
+  return (
+    <>
+      <MessageSoundCard initial={sound} />
+      <MemberAlertDefaultsCard />
+    </>
+  );
 }
 
 /** Names and messages in push alerts: the member's own switch, and for admins the workspace rule over it. */
@@ -134,9 +150,9 @@ export function PushPreviewGroup({ preview, checked, saving, policyBusy, onChang
  */
 export function NotificationPreferences({ className }: { className?: string }) {
   const t = useTranslations('NotificationPreferences');
+  const events = useTranslations('NotificationEvents');
   const tr = useTranslations('SettingsRedesign.notifications');
   const tp = useTranslations('PushPreview');
-  const events = useTranslations('NotificationEvents');
   const { accountId } = useAuth();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -209,7 +225,9 @@ export function NotificationPreferences({ className }: { className?: string }) {
         body: JSON.stringify(preferencesBody(draft, { ...quiet, time_zone: browserZone() }, Boolean(loaded?.preview.available))),
       });
       if (!response.ok) throw new Error('save');
-      apply(toLoaded((await response.json()) as Answer));
+      const stored = toLoaded((await response.json()) as Answer);
+      apply(stored);
+      publishQuietHours(stored.quiet);
       setShowErrors(false);
       toast.success(tr('saved'));
       return true;
@@ -228,7 +246,7 @@ export function NotificationPreferences({ className }: { className?: string }) {
 
   useSettingsDraft('notifications', { dirty, saving, save, discard });
 
-  const toggle = (event: NotificationPreference['event'], channel: Channel, value: boolean) =>
+  const toggle = (event: NotificationPreference['event'], channel: AlertChannel, value: boolean) =>
     setDraft((d) => (d ? { ...d, preferences: d.preferences.map((p) => (p.event === event ? { ...p, [channel]: value } : p)) } : d));
   const setQuiet = (patch: Partial<QuietView>) =>
     setDraft((d) => (d ? { ...d, quiet: { ...d.quiet, ...patch } } : d));
@@ -293,7 +311,7 @@ export function NotificationPreferences({ className }: { className?: string }) {
     }
   };
 
-  const columnLabel = (channel: Channel) => (channel === 'in_app' ? events('inApp') : channel === 'email' ? events('email') : tr('push'));
+  const columnLabel = (channel: AlertChannel) => (channel === 'in_app' ? events('inApp') : channel === 'email' ? events('email') : tr('push'));
   // A column nobody can use is left out; email stays while one is still on, so it can be switched off.
   const columns = loaded && draft
     ? CHANNELS.filter((channel) => channel === 'in_app' || (channel === 'push' ? loaded.push_available : loaded.email_available || loaded.preferences.some((p) => p.email)))
@@ -378,6 +396,8 @@ export function NotificationPreferences({ className }: { className?: string }) {
 
           <PushPreviewGroup preview={loaded.preview} checked={draft.push_preview} saving={saving} policyBusy={policyBusy}
             onChange={(push_preview) => setDraft((d) => (d ? { ...d, push_preview } : d))} onForbid={(value) => void setForbidden(value)} />
+
+          <MessageSoundSection sound={loaded.message_sound} />
 
           {loaded.instant_alerts && <InstantAlertsCard />}
           {loaded.failure_summary && <FailureSummaryCard />}

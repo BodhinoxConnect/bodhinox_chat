@@ -100,7 +100,7 @@ export function WorkspaceExportCard() {
     <SettingsGroup
       icon={FileArchive}
       title={t('title')}
-      footer={configured ? t('summary') : t('notConfigured')}
+      footer={configured ? <><p>{t('description')}</p><p className="mt-1">{t('note')}</p></> : t('notConfigured')}
       action={configured ? (
         <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={request} disabled={busy || pending || (mfa?.enabled === true && !code)}>
           {busy ? <Loader2 className="size-4 animate-spin" /> : null}

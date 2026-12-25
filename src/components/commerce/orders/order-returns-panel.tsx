@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { MoneyError, parseMoney } from "@/lib/commerce/money";
+import { MoneyError } from "@/lib/commerce/money";
+import { parseMoneyInput } from "@/lib/format/money-input";
 import { canStartReturn } from "@/lib/commerce/order-state";
 import {
   createOrderReturn, moveReturn, refundReturn, type ApiResult, type OrderDetail, type OrderReturn, type ReturnAction,
@@ -88,7 +89,7 @@ export function OrderReturnsPanel({ order, returns, canAct, canAdmin, onChanged 
   async function refund(r: OrderReturn) {
     let minor: number;
     try {
-      minor = parseMoney(amount[r.id] ?? "", order.currency);
+      minor = parseMoneyInput(amount[r.id] ?? "", order.currency);
     } catch (error) {
       if (error instanceof MoneyError) return toast.error(t("badAmount"));
       throw error;

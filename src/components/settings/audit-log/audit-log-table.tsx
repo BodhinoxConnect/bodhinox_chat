@@ -164,6 +164,9 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
     return m ? m.full_name || m.email || m.user_id : id;
   };
   const set = <K extends keyof AuditFilters>(key: K, value: AuditFilters[K]) => setFilters((f) => ({ ...f, [key]: value }));
+  /** Everything the entry holds, ids included, as the row's tooltip. */
+  const rawDetails = (entry: Entry) =>
+    Object.entries(entry.metadata).map(([key, value]) => `${key}: ${value === null ? "-" : String(value)}`).join(" · ") || entry.resource_id || undefined;
   /** The second line: the category, then the details in words. Raw ids stay in the export. */
   const details = (entry: Entry) => [
     ...(categoryFor(entry.action) ? [tr(`chips.${categoryFor(entry.action)}`)] : []),
@@ -291,7 +294,7 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
                 <li key={entry.id} className="grid grid-cols-1 gap-2 px-4 py-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,12rem)] sm:items-center sm:gap-4">
                   <div className="min-w-0">
                     <p title={entry.action} className="truncate text-sm font-medium text-foreground">{auditWords(entry.action)}</p>
-                    <p className="text-[13px] break-words text-muted-foreground">
+                    <p title={rawDetails(entry)} className="text-[13px] break-words text-muted-foreground">
                       {details(entry)}{entry.ip ? <>{details(entry) ? " · " : ""}<bdi dir="ltr">{entry.ip}</bdi></> : null}
                     </p>
                   </div>

@@ -18,7 +18,9 @@ type Intent = 'open' | 'close' | 'toggle';
 type Handler = (count?: number) => void;
 interface Api { open(): void; close(): void; toggle(): void; identify(visitor: Partial<WidgetIdentity>): void;
   /** 'ready', 'open', 'close' or 'unread' (with the count); answers a function that stops listening. */
-  on(event: string, handler: Handler): () => void; __v: 1 }
+  on(event: string, handler: Handler): () => void;
+  /** v2.2-f: for the pop-up script, which may arrive after the chat opened. */
+  isOpen(): boolean; __v: 1 }
 
 const OPEN_HASH = '#bodhinox-chat=open';
 const MAX_HANDLERS = 10;
@@ -193,7 +195,7 @@ const write = (name: string, value: string): boolean => {
         if (!Array.isArray(list) || typeof handler !== 'function' || list.length >= MAX_HANDLERS) return () => {};
         list.push(handler);
         return () => { const at = list.indexOf(handler); if (at >= 0) list.splice(at, 1); };
-      }, __v: 1 };
+      }, isOpen: () => isOpen, __v: 1 };
 
     // The page's own buttons. Where there is no widget (rules, switched off, refused) the click is left alone,
     // so a link with the attribute still works as a link.
@@ -283,6 +285,15 @@ const write = (name: string, value: string): boolean => {
       if (devices !== 'all' || (pages.mode !== 'all' && pages.patterns.length)) {
         win.addEventListener('popstate', check);
         recheck = setInterval(() => { if (location.pathname !== path || dom?.isMobile() !== small) check(); }, RECHECK_MS);
+      }
+      // v2.2-f: the pop-ups are a script of their own, so a site without one loads nothing more.
+      if (loaded.popups && script.getAttribute('data-bodhinox-popups') !== 'off') {
+        const tag = doc.createElement('script');
+        tag.async = true;
+        tag.src = `${appOrigin}/widget/popups-v1.js`;
+        tag.setAttribute('data-bodhinox-widget', key);
+        if (script.nonce) tag.nonce = script.nonce;
+        doc.head.appendChild(tag);
       }
       const intent = pending;
       pending = null;

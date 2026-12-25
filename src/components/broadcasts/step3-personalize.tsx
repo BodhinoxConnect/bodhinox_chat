@@ -5,6 +5,7 @@ import { createClient } from '@/lib/data/client';
 import { CustomField, MessageTemplate } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import {
   Select,
   SelectContent,
@@ -16,7 +17,11 @@ import { ChevronLeft, ArrowRight, ImageIcon, MapPin, TicketPercent } from 'lucid
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { fromZonedInput, toZonedInput } from '@/lib/time/workspace-time';
-import { trackedButtonIndex, validTrackedUrl } from '@/lib/broadcasts/tracking';
+import { applyUtm, trackedButtonIndex, UTM_MAX, validTrackedUrl } from '@/lib/broadcasts/tracking';
+import type { LinkTags } from '@/lib/broadcast-create';
+import type { MissingValueMode } from '@/lib/broadcasts/personalise-flag';
+import { MEDIA_HEADER_SPECS } from '@/lib/whatsapp/media-header-types';
+import { templateKindOf } from '@/lib/whatsapp/template-validators';
 import { BookingPageLinkPicker } from '@/components/appointments/booking-page-link-picker';
 import {
   COUPON_CODE_MAX_LENGTH,
@@ -32,6 +37,8 @@ type VariableType = 'static' | 'field' | 'custom_field' | 'csv_column';
 interface VariableMapping {
   type: VariableType;
   value: string;
+  /** Used when a person has no value (v3.1-a). */
+  fallback?: string;
 }
 
 interface Step3Props {
@@ -46,9 +53,23 @@ interface Step3Props {
   /** Destination for a click-tracked link button (only asked for trackable templates). */
   trackedUrl?: string;
   onTrackedUrlChange?: (url: string) => void;
+  /** Link tags for the tracked link (ie-b); the fields show only with utmEnabled. */
+  utmEnabled?: boolean;
+  utm?: LinkTags;
+  onUtmChange?: (utm: LinkTags) => void;
   /** Location, offer end and coupon code: one value for every recipient. */
   sendExtras?: CampaignSendExtras;
   onSendExtrasChange?: (extras: CampaignSendExtras) => void;
+  /** Fallback texts and the missing-value choice (v3.1-a); nothing new shows without it. */
+  fallbackEnabled?: boolean;
+  missingValues?: MissingValueMode;
+  onMissingValuesChange?: (mode: MissingValueMode) => void;
+  /** An A/B test never skips people, so it offers fallback texts only. */
+  hideMissingChoice?: boolean;
+  /** A picture or file per person from a CSV column (v3.1-a); '' = the same for everyone. */
+  mediaPerPersonEnabled?: boolean;
+  headerMediaColumn?: string;
+  onHeaderMediaColumnChange?: (column: string) => void;
   onNext: () => void;
   onBack: () => void;
 }
@@ -75,6 +96,12 @@ const contactFields = [
   { value: 'email', labelKey: 'email' },
 ];
 
+const UTM_FIELDS = [
+  { key: 'source', placeholder: 'whatsapp' },
+  { key: 'medium', placeholder: 'campaign' },
+  { key: 'campaign', placeholder: 'diwali_sale' },
+] as const;
+
 export function Step3Personalize({
   template,
   variables,
@@ -84,8 +111,18 @@ export function Step3Personalize({
   csvColumns = [],
   trackedUrl = '',
   onTrackedUrlChange,
+  utmEnabled = false,
+  utm = {},
+  onUtmChange,
   sendExtras = {},
   onSendExtrasChange,
+  fallbackEnabled = false,
+  missingValues = 'skip',
+  onMissingValuesChange,
+  hideMissingChoice = false,
+  mediaPerPersonEnabled = false,
+  headerMediaColumn = '',
+  onHeaderMediaColumnChange,
   onNext,
   onBack,
 }: Step3Props) {
@@ -94,6 +131,8 @@ export function Step3Personalize({
   useEffect(() => setOrigin(window.location.origin), []);
   const tracked = origin ? trackedButtonIndex(template, origin) >= 0 : false;
   const trackedInvalid = tracked && !validTrackedUrl(trackedUrl.trim());
+  const trimmedUtm: LinkTags = { source: utm.source?.trim(), medium: utm.medium?.trim(), campaign: utm.campaign?.trim() };
+  const taggedUrl = utmEnabled ? applyUtm(trackedUrl.trim(), trimmedUtm) : '';
   const t = useTranslations('Broadcasts.wizard');
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
   const [loadingFields, setLoadingFields] = useState(true);
@@ -182,13 +221,20 @@ export function Step3Personalize({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mediaHeaderType, template.header_media_url]);
 
+  // A picture or file per person (v3.1-a): "one per person" stays open until its column is picked.
+  const canPickColumn = mediaPerPersonEnabled && csvColumns.length > 0 && !!mediaHeaderType && templateKindOf(template) === 'standard'
+    && template.status === 'APPROVED';
+  const [perPersonOpen, setPerPersonOpen] = useState(false);
+  const perPerson = canPickColumn && (perPersonOpen || !!headerMediaColumn);
+
   const headerMediaError = useMemo<'missing' | 'invalid' | null>(() => {
     if (!mediaHeaderType) return null;
+    if (perPerson) return headerMediaColumn ? null : 'missing';
     const value = headerMediaUrl.trim();
     if (!value) return 'missing';
     if (!isValidHttpUrl(value)) return 'invalid';
     return null;
-  }, [mediaHeaderType, headerMediaUrl]);
+  }, [mediaHeaderType, headerMediaUrl, perPerson, headerMediaColumn]);
 
   /**
    * A placeholder is "unmapped" if the user hasn't picked either a
@@ -207,6 +253,12 @@ export function Step3Personalize({
     }
     return missing;
   }, [slots, variables, csvColumns]);
+
+  // Someone can still be without a value: a per-person variable has no fallback text.
+  const showMissingChoice = fallbackEnabled && !hideMissingChoice && slots.some(({ key }) => {
+    const mapping = variables[key];
+    return !!mapping && mapping.type !== 'static' && !mapping.fallback?.trim();
+  });
 
   function updateVariable(key: string, patch: Partial<VariableMapping>) {
     const current = variables[key] ?? { type: 'static' as VariableType, value: '' };
@@ -231,6 +283,46 @@ export function Step3Personalize({
               {mediaHeaderType}
             </span>
           </div>
+          {canPickColumn && (
+            <RadioGroup
+              className="mb-3 gap-0"
+              aria-label={t('personalize.headerImage')}
+              value={perPerson ? 'own' : 'same'}
+              onValueChange={(value) => { setPerPersonOpen(value === 'own'); if (value !== 'own') onHeaderMediaColumnChange?.(''); }}
+            >
+              <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm text-foreground">
+                <RadioGroupItem value="same" />
+                {t('personalize.mediaSame')}
+              </label>
+              <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm text-foreground">
+                <RadioGroupItem value="own" />
+                {t('personalize.mediaPerPerson')}
+              </label>
+            </RadioGroup>
+          )}
+          {perPerson ? (
+            <div>
+              <label htmlFor="header-media-column" className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                {t('personalize.mediaColumnLabel')}
+              </label>
+              <Select value={headerMediaColumn || undefined} onValueChange={(val) => onHeaderMediaColumnChange?.(val || '')}>
+                <SelectTrigger id="header-media-column" className="w-full border-border bg-muted text-foreground">
+                  <SelectValue placeholder={t('personalize.selectCsvColumn')} />
+                </SelectTrigger>
+                <SelectContent className="border-border bg-popover">
+                  {csvColumns.map((column) => (
+                    <SelectItem key={column} value={column}>{column}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                {t('personalize.mediaColumnHint', {
+                  formats: MEDIA_HEADER_SPECS[mediaHeaderType].formats,
+                  max: MEDIA_HEADER_SPECS[mediaHeaderType].maxBytes / 1024 / 1024,
+                })}
+              </p>
+            </div>
+          ) : (<>
           <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
             {t('personalize.imageUrl')}
           </label>
@@ -258,6 +350,7 @@ export function Step3Personalize({
                 : t('personalize.mediaUrlInvalid')}
             </p>
           )}
+          </>)}
         </div>
       )}
 
@@ -360,6 +453,7 @@ export function Step3Personalize({
                         updateVariable(key, {
                           type: val as VariableType,
                           value: '',
+                          fallback: undefined,
                         })
                       }
                     >
@@ -453,9 +547,46 @@ export function Step3Personalize({
                     )}
                   </div>
                 </div>
+                {fallbackEnabled && mapping.type !== 'static' && (
+                  <div className="mt-3">
+                    <label htmlFor={`fallback-${key}`} className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                      {t('personalize.fallbackLabel')}
+                    </label>
+                    <Input
+                      id={`fallback-${key}`}
+                      value={mapping.fallback ?? ''}
+                      maxLength={1024}
+                      onChange={(e) => updateVariable(key, { fallback: e.target.value || undefined })}
+                      className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
+                    />
+                    <p className="mt-1.5 text-xs text-muted-foreground">{t('personalize.fallbackHint')}</p>
+                  </div>
+                )}
               </div>
             );
           })}
+        </div>
+      )}
+
+      {showMissingChoice && (
+        <div className="rounded-xl border border-border bg-card p-4">
+          <p className="mb-1 text-sm font-medium text-foreground">{t('personalize.missingTitle')}</p>
+          <RadioGroup
+            className="gap-0"
+            aria-label={t('personalize.missingTitle')}
+            value={missingValues}
+            onValueChange={(value) => onMissingValuesChange?.(value as MissingValueMode)}
+          >
+            <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm text-foreground">
+              <RadioGroupItem value="skip" />
+              {t('personalize.missingSkip')}
+            </label>
+            <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm text-foreground">
+              <RadioGroupItem value="send_empty" />
+              {t('personalize.missingSendEmpty')}
+            </label>
+          </RadioGroup>
+          <p className="mt-1.5 text-xs text-muted-foreground">{t('personalize.missingHint')}</p>
         </div>
       )}
 
@@ -474,6 +605,29 @@ export function Step3Personalize({
             {trackedUrl.trim() && trackedInvalid ? t('personalize.trackedUrlInvalid') : t('personalize.trackedUrlHint')}
           </p>
           <BookingPageLinkPicker value={trackedUrl} onPick={(url) => onTrackedUrlChange?.(url)} />
+          {utmEnabled && (
+            <div className="space-y-1.5 pt-2">
+              <p className="text-sm font-medium text-foreground">{t('personalize.utm.title')}</p>
+              <div className="grid gap-2 sm:grid-cols-3">
+                {UTM_FIELDS.map(({ key, placeholder }) => (
+                  <label key={key} className="block space-y-1 text-xs text-muted-foreground">
+                    {t(`personalize.utm.${key}`)}
+                    <Input
+                      maxLength={UTM_MAX}
+                      value={utm[key] ?? ''}
+                      onChange={(e) => onUtmChange?.({ ...utm, [key]: e.target.value })}
+                      placeholder={placeholder}
+                      className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
+                    />
+                  </label>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">{t('personalize.utm.hint')}</p>
+              {!trackedInvalid && UTM_FIELDS.some(({ key }) => trimmedUtm[key]) && (
+                <p className="truncate text-xs text-muted-foreground" title={taggedUrl}>{t('personalize.utm.preview', { url: taggedUrl })}</p>
+              )}
+            </div>
+          )}
         </div>
       )}
 

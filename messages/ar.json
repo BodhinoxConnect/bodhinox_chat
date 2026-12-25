@@ -7,7 +7,10 @@
     "deliveryHint": "أرسل رسالة اختبار واحدة إلى عنوان بريد حسابك للتأكد من وصول رسائل التحقق. لا يغيّر هذا كلمة مرورك ولا صلاحيات الفريق.",
     "show": "إظهار كلمة المرور",
     "hide": "إخفاء كلمة المرور",
-    "requirements": "8 أحرف على الأقل، منها حرف إنجليزي كبير ورقم ورمز خاص."
+    "requirements": "8 أحرف على الأقل، منها حرف إنجليزي كبير ورقم ورمز خاص.",
+    "deliveryTitle": "اختبار بريد التحقق",
+    "deliveryShortHint": "يرسل رسالة اختبار واحدة إلى بريدك الإلكتروني.",
+    "deliverySend": "إرسال اختبار"
   },
   "LoginPage": {
     "titleAccept": "سجّل الدخول لقبول الدعوة",
@@ -53,7 +56,44 @@
     "sendNewCode": "إرسال رمز جديد",
     "ipNotAllowed": "لا يمكن فتح مساحة العمل هذه إلا من عناوين IP معتمدة. اتصل من شبكة معتمدة أو تواصل مع مالك مساحة العمل.",
     "whatsappCodeSent": "أرسلنا رمزًا من 6 أرقام إلى واتساب لديك. يعمل لمدة 10 دقائق. يمكنك أيضًا استخدام رمز استرداد.",
-    "codeNotDelivered": "لم يتم تسليم الرمز. استخدم رمز استرداد أو حاول مرة أخرى بعد دقيقة."
+    "codeNotDelivered": "لم يتم تسليم الرمز. استخدم رمز استرداد أو حاول مرة أخرى بعد دقيقة.",
+    "scene": {
+      "headline": "حوّل محادثات WhatsApp وInstagram إلى مبيعات",
+      "business": "Blossom Studio",
+      "online": "متصل",
+      "price": "₹2,499",
+      "offerItem": "حقيبة جلدية",
+      "offer": "وصل حديثًا: الحقيبة الجلدية، ₹2,499",
+      "question": "أريد شراء هذه",
+      "answer": "اختيار رائع. إنها متوفرة. ادفع هنا لتأكيد طلبك.",
+      "pay": "دفع ₹2,499",
+      "confirmed": "تم تأكيد الطلب. سيصل يوم الجمعة.",
+      "leadTitle": "أُضيف عميل محتمل",
+      "leadDetail": "Priya، WhatsApp",
+      "orderTitle": "تم تقديم الطلب",
+      "orderDetail": "Priya، ₹2,499",
+      "processing": "جارٍ المعالجة...",
+      "paid": "تم الدفع بنجاح",
+      "likes": "{count} إعجاب",
+      "commentFirst": "جميلة جدًا",
+      "comment": "هل تتوفر باللون الأزرق؟",
+      "commentReply": "نعم. أرسلت إليك التفاصيل.",
+      "answeredTitle": "تم الرد على التعليق",
+      "answeredDetail": "بواسطة Khaga AI",
+      "directOffer": "ها هي باللون الأزرق، ₹2,499",
+      "directReply": "أعجبتني، سآخذها",
+      "directDetail": "Meera، ₹2,499",
+      "salesTitle": "مبيعات اليوم",
+      "salesHint": "آخر 7 أيام",
+      "ask1": "هل الدفع عند الاستلام متاح؟",
+      "ask2": "كم السعر؟",
+      "ask3": "ما حالة طلبي؟",
+      "ask4": "هل تشحنون إلى Pune؟",
+      "ask5": "حجز الساعة 5 مساءً؟",
+      "ask6": "هل يتوفر مقاس M؟",
+      "pause": "إيقاف الحركة مؤقتًا",
+      "play": "تشغيل الحركة"
+    }
   },
   "Sidebar": {
     "availability": {
@@ -75,7 +115,7 @@
     "workspaces": "مساحات العمل",
     "contacts": "جهات الاتصال",
     "pipelines": "مسارات المبيعات",
-    "broadcasts": "الرسائل الجماعية",
+    "broadcasts": "الحملات",
     "automations": "الأتمتة",
     "flows": "التدفقات",
     "aiAgents": "Khaga AI",
@@ -103,7 +143,6 @@
     "payments": "المدفوعات",
     "analytics": "التحليلات",
     "ads": "Khaga Ads Manager",
-    "adsBar": "Ads Manager",
     "appointments": "المواعيد",
     "tasks": "المهام",
     "catalogue": "الكتالوج",
@@ -139,9 +178,8 @@
     "onlineStore": "المتجر الإلكتروني",
     "reviews": "التقييمات",
     "shopReports": "تقارير المتجر",
-    "people": "الأشخاص",
+    "people": "كل جهات الاتصال",
     "segments": "الشرائح",
-    "callHistory": "سجل المكالمات",
     "customFields": "الحقول المخصصة",
     "whatsappSync": "مزامنة WhatsApp",
     "analyticsOverview": "نظرة عامة",
@@ -158,11 +196,19 @@
     "myAutomations": "عمليات الأتمتة الخاصة بي",
     "keywords": "الكلمات المفتاحية",
     "support": "الدعم",
+    "adsBar": "Ads Manager",
+    "more": "المزيد",
+    "leads": "العملاء المحتملون",
+    "allCampaigns": "كل الحملات",
+    "allProducts": "كل المنتجات",
+    "alwaysOn": "ردود تعمل دائمًا",
     "discounts": "الخصومات",
     "abandonedCarts": "السلات المتروكة",
     "shopCustomers": "العملاء",
     "shopFiles": "الملفات",
-    "shopBlog": "المدونة"
+    "shopBlog": "المدونة",
+    "analyticsCustom": "لوحات المعلومات الخاصة بي",
+    "callHistory": "سجل المكالمات"
   },
   "Header": {
     "notificationsUnread": "{count, plural, zero {الإشعارات، لا شيء غير مقروء} one {الإشعارات، واحد غير مقروء} two {الإشعارات، اثنان غير مقروءين} few {الإشعارات، # غير مقروءة} many {الإشعارات، # غير مقروء} other {الإشعارات، # غير مقروء}}",
@@ -171,7 +217,7 @@
     "notifications": "الإشعارات",
     "contacts": "جهات الاتصال",
     "pipelines": "مسارات المبيعات",
-    "broadcasts": "الرسائل الجماعية",
+    "broadcasts": "الحملات",
     "automations": "الأتمتة",
     "settings": "الإعدادات",
     "openMenu": "فتح القائمة",
@@ -240,13 +286,18 @@
       "heroDescription": "محادثاتك وعلاقاتك وفرصك في مكان واحد.",
       "openInbox": "فتح صندوق الوارد",
       "aiLabel": "BODHINOX / الذكاء",
-      "greeting": "مرحبًا، {name}"
+      "greeting": "مرحبًا {name}، أهلًا بك في Bodhinox",
+      "seeAnalytics": "عرض التحليلات",
+      "channels": "القنوات",
+      "workspace": "مساحة العمل",
+      "help": "المساعدة والتحليلات",
+      "setupGuide": "دليل الإعداد"
     },
     "quickActions": {
-      "newContact": "جهة اتصال جديدة",
-      "newDeal": "عميل محتمل جديد",
-      "newBroadcast": "رسالة جماعية جديدة",
-      "newAutomation": "أتمتة جديدة",
+      "newContact": "إضافة جهة اتصال",
+      "newDeal": "إضافة عميل محتمل",
+      "newBroadcast": "إضافة حملة",
+      "newAutomation": "إضافة أتمتة",
       "instagramHome": "الصفحة الرئيسية لـ Instagram"
     },
     "activityFeed": {
@@ -281,7 +332,7 @@
       }
     },
     "conversationsChart": {
-      "title": "المحادثات بمرور الوقت",
+      "title": "الرسائل بمرور الوقت",
       "noActivity": "لا رسائل في هذه الفترة",
       "incoming": "واردة",
       "outgoing": "صادرة"
@@ -341,11 +392,11 @@
       "topFailingFlow": "التدفق الأكثر فشلًا: {name}",
       "automations": "الأتمتة",
       "flows": "التدفقات",
-      "latestBroadcast": "أحدث رسالة جماعية",
+      "latestBroadcast": "أحدث حملة",
       "delivered": "تم التسليم",
       "read": "مقروءة",
       "replied": "تم الرد",
-      "broadcastEmpty": "لا رسائل جماعية بعد.",
+      "broadcastEmpty": "لا حملات بعد.",
       "health": {
         "connected": "متصل",
         "disconnected": "غير متصل",
@@ -360,8 +411,21 @@
           "YELLOW": "متوسطة",
           "RED": "منخفضة",
           "UNKNOWN": "غير معروف"
-        }
-      }
+        },
+        "connectHint": "اربط رقم نشاطك التجاري لبدء المحادثات.",
+        "connect": "ربط",
+        "manage": "إدارة",
+        "qualityLabel": "تقييم الجودة",
+        "limitLabel": "حد المراسلة",
+        "attention": "يحتاج إلى انتباه",
+        "notConnected": "غير مرتبط",
+        "instagramHint": "اربط حسابًا للرد على الرسائل والتعليقات.",
+        "apiStatus": "WhatsApp Business API:",
+        "live": "يعمل",
+        "currentPlan": "الباقة الحالية:",
+        "viewPlans": "عرض الباقات"
+      },
+      "period": "كل القنوات، عدد الأيام الأخيرة: {count}"
     },
     "onboarding": {
       "progress": "اكتمل {done} من {total}",
@@ -369,7 +433,7 @@
       "steps": {
         "whatsapp": "ربط رقم WhatsApp",
         "contacts": "إضافة جهات اتصال أو استيرادها",
-        "templates": "إنشاء قالب رسالة",
+        "templates": "إضافة قالب رسالة",
         "automation": "إنشاء تدفق أو أتمتة",
         "team": "دعوة زميل"
       },
@@ -378,7 +442,46 @@
         "allowMessages": "فعّل «السماح بالوصول إلى الرسائل» في Instagram",
         "firstCommentAutomation": "أنشئ أول أتمتة للتعليقات"
       },
-      "channel": "القناة"
+      "channel": "القناة",
+      "done": "تم",
+      "hints": {
+        "whatsapp": "اربط الرقم الذي يراسلك عليه عملاؤك لتصل المحادثات إلى هنا.",
+        "contacts": "أضف الأشخاص واحدًا تلو الآخر، أو استورد ملفًا.",
+        "templates": "يشترط WhatsApp قالبًا معتمدًا قبل أن تبدأ أنت المراسلة.",
+        "instagramConnect": "عندها تصل رسائل Instagram وتعليقاته إلى صندوق الوارد.",
+        "instagramAllowMessages": "إنه مفتاح في تطبيق Instagram. من دونه لا تصل الرسائل إلى صندوق الوارد.",
+        "instagramCommentAutomation": "رد على التعليق تلقائيًا وتابع في رسالة خاصة.",
+        "automation": "دع الأسئلة الشائعة تُجاب أثناء غيابك.",
+        "team": "شاركوا صندوق الوارد وأسندوا المحادثات بعضكم إلى بعض."
+      },
+      "actions": {
+        "whatsapp": "ربط",
+        "contacts": "إضافة جهات اتصال",
+        "templates": "إضافة قالب",
+        "instagramConnect": "ربط",
+        "instagramAllowMessages": "فتح الإعدادات",
+        "instagramCommentAutomation": "إضافة أتمتة",
+        "automation": "إضافة أتمتة",
+        "team": "دعوة"
+      },
+      "titles": {
+        "whatsapp": "إعداد حسابك على WhatsApp Business",
+        "instagram": "إعداد حسابك على Instagram"
+      },
+      "left": "{count, plural, zero {لا خطوات متبقية} one {بقيت خطوة واحدة} two {بقيت خطوتان} few {بقيت # خطوات} many {بقيت # خطوة} other {بقيت # خطوة}}",
+      "allSteps": "كل الخطوات",
+      "guide": "دليل الإعداد",
+      "need": "ما تحتاج إليه:",
+      "needs": {
+        "whatsapp": "رقم هاتف لنشاطك التجاري وحساب دخول على Facebook.",
+        "contacts": "أسماء مع أرقام هواتفها، أو ملف CSV.",
+        "templates": "النص الذي تريد إرساله، ثم يراجعه WhatsApp.",
+        "instagramConnect": "حساب Instagram احترافي وبيانات تسجيل دخوله.",
+        "instagramAllowMessages": "الهاتف الذي عليه تطبيق Instagram.",
+        "instagramCommentAutomation": "كلمة للبحث عنها والرد الذي سيُرسل.",
+        "automation": "سؤال يطرحه عملاؤك كثيرًا، وإجابته.",
+        "team": "البريد الإلكتروني لزميلك."
+      }
     },
     "nextMoves": {
       "title": "الخطوات التالية",
@@ -401,11 +504,58 @@
       "adSpendNone": "اربط إعلانات Meta لعرض الإنفاق",
       "aiHandled": "ما أنجزه Khaga AI اليوم",
       "aiHandledSub": "{week} في 7 أيام، أُغلقت دون تدخل بشري",
-      "failed": "لم تُحمَّل أرقام النشاط التجاري."
+      "failed": "لم تُحمَّل أرقام النشاط التجاري.",
+      "title": "نشاطك التجاري",
+      "profile": "عرض ملف النشاط التجاري",
+      "settings": "إعدادات مساحة العمل"
     },
     "templates": {
       "seeAll": "عرض الكل",
       "title": "ابدأ من قالب"
+    },
+    "usage": {
+      "title": "استخدام الباقة",
+      "seeAll": "عرض الكل",
+      "upgrade": "ترقية الباقة"
+    },
+    "tools": {
+      "title": "الأدوات",
+      "link": {
+        "title": "رابط WhatsApp ورمز QR",
+        "sub": "شاركه في أي مكان لبدء محادثة."
+      },
+      "website": {
+        "title": "زر المحادثة للموقع",
+        "sub": "أتح للزوار مراسلتك من موقعك."
+      },
+      "store": {
+        "title": "المتجر الإلكتروني",
+        "sub": "بِع من صفحة متجرك الخاصة."
+      }
+    },
+    "promos": {
+      "campaign": {
+        "title": "أرسل رسالة إلى عملاء كثيرين",
+        "sub": "شارك عرضًا أو خبرًا مع مجموعة تختارها على WhatsApp.",
+        "action": "إضافة حملة",
+        "message": "وصل حديثًا: الحقيبة الجلدية",
+        "cta": "تسوّق الآن",
+        "reply": "أريد شراء هذه",
+        "reply2": "هل هي متوفرة؟",
+        "reply3": "هل توجد ألوان أخرى؟"
+      },
+      "ads": {
+        "title": "إعلانات تفتح محادثة WhatsApp",
+        "sub": "ينقر الناس على إعلانك في Facebook أو Instagram ويراسلونك.",
+        "action": "فتح الإعلانات",
+        "sponsored": "إعلان ممول",
+        "cta": "الدردشة على WhatsApp",
+        "business": "نشاطك التجاري",
+        "ask": "مرحبًا، رأيت إعلانك. هل المنتج متوفر؟",
+        "answer": "نعم، متوفر. هل تريد رؤية المزيد من الصور؟"
+      },
+      "pause": "إيقاف الحركة مؤقتًا",
+      "play": "تشغيل الحركة"
     }
   },
   "Inbox": {
@@ -424,7 +574,9 @@
     },
     "page": {
       "whatsappNotConnected": "WhatsApp® غير متصل. انتقل إلى الإعدادات لربط حسابك.",
-      "openConversationFailed": "تعذّر فتح هذه المحادثة. حاول مرة أخرى."
+      "openConversationFailed": "تعذّر فتح هذه المحادثة. حاول مرة أخرى.",
+      "moreBanners": "{count} أخرى",
+      "fewerBanners": "عرض أقل"
     },
     "conversationList": {
       "viewingDot": "هذه المحادثة مفتوحة لدى أحد الزملاء",
@@ -456,7 +608,7 @@
       "slaDueIn": "الرد خلال {value} {unit, select, m {د} h {س} other {ي}}",
       "slaOverdue": "متأخر {value} {unit, select, m {د} h {س} other {ي}}",
       "filterMyTeam": "فريقي",
-      "addFilter": "تصفية",
+      "addFilter": "عوامل التصفية",
       "filterStatus": "الحالة",
       "saveAsView": "حفظ كعرض",
       "saveView": "حفظ",
@@ -534,7 +686,8 @@
       "bulkConfirmMatching": "يغيّر هذا كل محادثة تطابق التصفية، بما فيها التي لم تُحمَّل بعد.",
       "bulkConfirmResolve": "تخرج المحادثات المحلولة من عرض المفتوحة.",
       "loadingMore": "جارٍ تحميل المزيد",
-      "websiteVisitor": "زائر الموقع"
+      "websiteVisitor": "زائر الموقع",
+      "olderInHistory": "لا رسائل خلال آخر 24 ساعة. المحادثات الأقدم موجودة في السجل."
     },
     "messageThread": {
       "backToConversations": "العودة إلى المحادثات",
@@ -581,8 +734,8 @@
       "resolveFailed": "تعذّر تحديث المحادثة. حاول مرة أخرى.",
       "senderAi": "Khaga AI",
       "senderAutomation": "الأتمتة",
-      "senderBroadcast": "رسالة جماعية",
-      "senderBroadcastNamed": "رسالة جماعية · {name}",
+      "senderBroadcast": "حملة",
+      "senderBroadcastNamed": "حملة · {name}",
       "senderTeam": "فريقك",
       "senderPhoneApp": "أُرسلت من تطبيق الهاتف",
       "senderFormerMember": "عضو سابق",
@@ -643,7 +796,7 @@
       "sessionExpiredHint": "انتهت جلسة 24 ساعة. استخدم قالبًا لإعادة التواصل.",
       "templates": "القوالب",
       "readOnlyPlaceholder": "للقراءة فقط: يمكن للمشاهدين التصفح دون الرد",
-      "sessionExpiredPlaceholder": "النافذة مغلقة: أرسل قالبًا للتواصل معه",
+      "sessionExpiredPlaceholder": "أرسل قالبًا للتواصل معه",
       "typeMessagePlaceholder": "اكتب رسالة، أو / للردود السريعة",
       "readOnlyTitle": "للقراءة فقط: دورك لا يسمح بإرسال الرسائل",
       "recording": "جارٍ التسجيل… {current} / {max}",
@@ -654,16 +807,16 @@
       "video": "فيديو",
       "document": "مستند",
       "voiceNote": "رسالة صوتية",
-      "sendTemplate": "إرسال قالب",
+      "sendTemplate": "قالب",
       "menuSend": "إرسال",
       "menuCompose": "كتابة",
       "menuFollowUp": "متابعة",
-      "menuCreate": "إنشاء",
+      "menuCreate": "إضافة",
       "createOrder": "طلب",
       "createQuote": "عرض سعر",
       "createDeal": "عميل محتمل",
       "createBooking": "حجز",
-      "aiNotConfigured": "لم يُعدّ الذكاء الاصطناعي بعد. فعّله من الإعدادات ← مساعد الذكاء الاصطناعي.",
+      "aiNotConfigured": "لم يُعدّ الذكاء الاصطناعي بعد. فعّله من الإعدادات ← إعداد الذكاء الاصطناعي.",
       "draftFailed": "تعذّرت صياغة رد.",
       "draftEmpty": "لم يقدّم المساعد ردًا.",
       "aiUnreachable": "تعذّر الوصول إلى Khaga. حاول مرة أخرى بعد قليل.",
@@ -688,7 +841,7 @@
       "quickReplyNamePrompt": "سمِّ هذا الرد السريع:",
       "quickReplySaved": "حُفظ كرد سريع.",
       "quickReplySaveError": "تعذّر حفظ الرد السريع.",
-      "fileTooLarge": "حجم الملف {size} ميغابايت، والحد الأقصى لنوع {kind} هو {max} ميغابايت.",
+      "fileTooLarge": "حجم الملف {size} ميغابايت. الحد الأقصى لنوع {kind} هو {max} ميغابايت.",
       "mediaKind": {
         "image": "صورة",
         "video": "فيديو",
@@ -696,11 +849,11 @@
         "audio": "صوت"
       },
       "uploadFailed": "فشل الرفع.",
-      "sendForm": "إرسال نموذج",
-      "sendProducts": "إرسال منتجات",
-      "sendPaymentLink": "إرسال رابط دفع",
+      "sendForm": "نموذج",
+      "sendProducts": "منتجات",
+      "sendPaymentLink": "رابط دفع",
       "mediaLibrary": "مكتبة الوسائط",
-      "sendStorefrontLink": "إرسال رابط المتجر",
+      "sendStorefrontLink": "رابط المتجر",
       "newLineHint": "Shift+Enter لسطر جديد",
       "emoji": "الرموز التعبيرية",
       "quickRepliesLoading": "جارٍ تحميل الردود السريعة…",
@@ -713,9 +866,9 @@
       "notePlaceholder": "اكتب ملاحظة لفريقك (لا يراها العميل أبدًا)",
       "location": "الموقع",
       "addNote": "إضافة ملاحظة",
-      "newOrder": "طلب جديد",
-      "newQuote": "عرض سعر جديد",
-      "newDeal": "عميل محتمل جديد",
+      "newOrder": "إضافة طلب",
+      "newQuote": "إضافة عرض سعر",
+      "newDeal": "إضافة عميل محتمل",
       "windowClosedShort": "خارج نافذة 24 ساعة",
       "useTemplate": "استخدام قالب",
       "windowOpen": "بقي {time} من نافذة 24 ساعة",
@@ -885,7 +1038,7 @@
       "notSet": "غير محدد",
       "addAddress": "إضافة حقل عنوان",
       "manageTags": "إدارة الوسوم",
-      "noAvailableTags": "أنشئ وسومًا أولًا من الإعدادات ← الحقول والوسوم.",
+      "noAvailableTags": "لا وسوم بعد. أضفها من جهات الاتصال، ضمن الوسوم.",
       "flowAnswers": "إجابات التدفقات",
       "flowAnswersHint": "إجابات حديثة جمعتها التدفقات. لا تستبدل هذه تفاصيل جهة الاتصال.",
       "flow": "التدفق",
@@ -955,7 +1108,7 @@
       "title": "إرسال نموذج",
       "form": "النموذج",
       "pickForm": "اختر نموذجًا منشورًا",
-      "noForms": "لا نماذج منشورة بعد. أنشئ نموذجًا وانشره من قسم النماذج.",
+      "noForms": "لا نماذج منشورة بعد. أضف نموذجًا وانشره من قسم النماذج.",
       "header": "الترويسة (اختياري، حتى {max} حرفًا)",
       "body": "الرسالة (حتى {max} حرفًا)",
       "footer": "التذييل (اختياري، حتى {max} حرفًا)",
@@ -1026,7 +1179,6 @@
       "views": "طرق العرض",
       "empty": "لا طرق عرض محفوظة بعد",
       "saveCurrent": "حفظ العرض الحالي…",
-      "pickFirst": "اختر عوامل التصفية التي تريدها أولًا، ثم اضغط + لحفظها كطريقة عرض.",
       "manage": "إدارة طرق العرض…",
       "dialogTitle": "طرق العرض المحفوظة",
       "dialogDescription": "احفظ عوامل التصفية الحالية باسم لإعادة فتحها بنقرة واحدة. لا يرى طرق العرض الخاصة بك أحد سواك.",
@@ -1041,7 +1193,8 @@
       "apply": "إظهار «{name}»",
       "deleteTitle": "حذف العرض المحفوظ؟",
       "deleteBody": "سيُزال «{name}» من طرق العرض المحفوظة.",
-      "deleteConfirm": "حذف"
+      "deleteConfirm": "حذف",
+      "pickFirst": "اختر عوامل التصفية التي تريدها أولًا، ثم اضغط + لحفظها كطريقة عرض."
     },
     "quickReplyFavourites": {
       "add": "إضافة {title} إلى المفضلة",
@@ -1054,7 +1207,10 @@
       "startedFromAd": "بدأت من إعلان: {headline}",
       "startedFromAdNoHeadline": "بدأت من إعلان",
       "startedFromPost": "بدأت من منشور على Facebook أو Instagram",
-      "viewAd": "عرض الإعلان"
+      "viewAd": "عرض الإعلان",
+      "freeWindowOpen": "مجاني لمدة {hours} س {minutes} د",
+      "freeWindowReplyBy": "ردّ خلال {hours} س {minutes} د لفتح 72 ساعة مجانية",
+      "freeWindowHint": "تقدير. عندما ترد خلال 24 ساعة على شخص جاء من إعلان، تجعل Meta الرسائل المرسلة إليه مجانية لمدة 72 ساعة. لا تُحتسب المحادثات التي بدأت من الكمبيوتر."
     },
     "chatSource": {
       "cameFrom": "جاء من: {name}"
@@ -1147,7 +1303,6 @@
     "scheduled": {
       "title": "الردود المجدولة",
       "schedule": "جدولة الإرسال",
-      "message": "الرسالة",
       "sendAt": "وقت الإرسال",
       "confirm": "جدولة",
       "scheduledFor": "مجدولة في {when}",
@@ -1192,7 +1347,8 @@
         "failed": "تعذّرت جدولة الرد. حاول مرة أخرى.",
         "forbidden": "دورك لا يسمح بجدولة الردود.",
         "demo_workspace": "هذه مساحة عمل تجريبية، لذا لا يُرسل هذا."
-      }
+      },
+      "message": "الرسالة"
     },
     "pause": {
       "running": "التدفقات وردود الذكاء الاصطناعي تعمل",
@@ -1252,13 +1408,14 @@
       "mine": "محادثاتي",
       "unassigned": "غير مسندة",
       "favourites": "المفضلة",
-      "history": "السجل",
-      "historyHint": "لم يكتب العميل منذ 24 ساعة. على WhatsApp، أرسل قالبًا لاستئناف المحادثة.",
       "reminders": "التذكيرات",
       "labels": "التصنيفات",
       "failed": "فشلت",
       "title": "المجلدات",
-      "spam": "الرسائل المزعجة"
+      "spam": "الرسائل المزعجة",
+      "fromAds": "من الإعلانات",
+      "history": "السجل",
+      "historyHint": "لم يكتب العميل منذ 24 ساعة. على WhatsApp، أرسل قالبًا لاستئناف المحادثة."
     },
     "history": {
       "title": "سجل المحادثة",
@@ -1296,9 +1453,9 @@
       "since": "منذ {when} · {how}",
       "noneYet": "لم تُسجّل موافقة على WhatsApp بعد.",
       "hint": {
-        "opted_in": "القوالب والرسائل الجماعية مسموحة. يمكن للعميل الرد بكلمة STOP في أي وقت.",
-        "opted_out": "لا قوالب ولا رسائل جماعية. ما زال بإمكانك الرد خلال نافذة 24 ساعة.",
-        "none": "احصل على موافقة العميل قبل إرسال القوالب أو الرسائل الجماعية."
+        "opted_in": "القوالب والحملات مسموحة. يمكن للعميل الرد بكلمة STOP في أي وقت.",
+        "opted_out": "لا قوالب ولا حملات. ما زال بإمكانك الرد خلال نافذة 24 ساعة.",
+        "none": "احصل على موافقة العميل قبل إرسال القوالب أو الحملات."
       },
       "source": {
         "in": {
@@ -1321,7 +1478,7 @@
       "confirm": "نعم، وافق",
       "cancel": "إلغاء",
       "failed": "تعذّر تحديث الموافقة. حاول مرة أخرى.",
-      "banner": "ألغى الاشتراك في {when} ‏({how}). القوالب والرسائل الجماعية محظورة، وما زال بإمكانك الرد خلال نافذة 24 ساعة.",
+      "banner": "ألغى الاشتراك في {when} ‏({how}). القوالب والحملات محظورة، وما زال بإمكانك الرد خلال نافذة 24 ساعة.",
       "filter": "الموافقة",
       "any": "أي حالة موافقة",
       "updated": "حُدّثت الموافقة: {status}",
@@ -1649,7 +1806,7 @@
       "lists": {
         "selectLabel": "القائمة",
         "none": "بلا قائمة",
-        "newList": "قائمة جديدة",
+        "newList": "إضافة قائمة",
         "deleteList": "حذف القائمة",
         "deleted": "حُذفت القائمة",
         "deleteFailed": "تعذّر حذف القائمة",
@@ -1677,7 +1834,7 @@
     },
     "form": {
       "addTitle": "إضافة جهة اتصال",
-      "addDesc": "أنشئ جهة اتصال جديدة. الاسم مطلوب.",
+      "addDesc": "رقم الهاتف مطلوب.",
       "editTitle": "تعديل جهة الاتصال",
       "editDesc": "حدّث تفاصيل جهة الاتصال ووسومها.",
       "nameLabel": "الاسم",
@@ -1696,18 +1853,18 @@
       "cancel": "إلغاء",
       "save": "حفظ جهة الاتصال",
       "update": "تحديث",
-      "create": "إنشاء",
-      "toastSuccessAdd": "أُنشئت جهة الاتصال بنجاح",
-      "toastSuccessEdit": "حُدّثت جهة الاتصال بنجاح",
+      "create": "إضافة جهة اتصال",
+      "toastSuccessAdd": "أُضيفت جهة الاتصال",
+      "toastSuccessEdit": "حُفظت جهة الاتصال",
       "toastError": "فشل حفظ جهة الاتصال",
       "toastConflict": "توجد جهة اتصال بهذا الرقم بالفعل",
       "viewExisting": "عرض {name}",
       "dupExact": "توجد جهة اتصال بهذا الرقم بالفعل.",
       "dupSimilar": "توجد جهة اتصال برقم مشابه جدًا بالفعل.",
       "loadingTags": "جارٍ تحميل الوسوم...",
-      "noTagsAvailable": "لا وسوم متاحة. أنشئ وسومًا من الإعدادات.",
+      "noTagsAvailable": "لا وسوم بعد. أضفها من جهات الاتصال، ضمن الوسوم.",
       "phoneRequired": "رقم الهاتف مطلوب",
-      "phoneNeedsCountryCode": "أدرج رمز الدولة: يجب أن يبدأ الرقم بعلامة + (مثل ‎+14155550123)",
+      "phoneNeedsCountryCode": "أدرج رمز الدولة. يجب أن يبدأ الرقم بعلامة + (مثل ‎+14155550123)",
       "notAuthenticated": "لم يتم تسجيل الدخول",
       "notLinkedToAccount": "ملفك الشخصي غير مرتبط بحساب.",
       "phoneMasked": "أرقام الهواتف مخفية لحسابك، لذا لا يمكنك إضافة رقم أو تغييره. اطلب ذلك من مشرف.",
@@ -1757,7 +1914,7 @@
       },
       "tagsTab": {
         "clickTagDesc": "انقر على وسم لإضافته إلى جهة الاتصال هذه أو إزالته منها.",
-        "noTagsAvailable": "لا وسوم متاحة. أنشئ وسومًا من الإعدادات."
+        "noTagsAvailable": "لا وسوم بعد. أضفها من جهات الاتصال، ضمن الوسوم."
       },
       "sendTemplateBtn": "إرسال قالب",
       "saveChangesBtn": "حفظ التغييرات",
@@ -1835,7 +1992,7 @@
       "toastImported_plural": "استُوردت جهات الاتصال ({count})",
       "toastTagsAssigned": "طُبّق إسناد وسم ({count})",
       "toastTagsAssigned_plural": "طُبّقت إسنادات الوسوم ({count})",
-      "toastTagsSkipped": "تم تخطي وسوم غير معروفة (أنشئها أولًا من الإعدادات): {sample}{more}",
+      "toastTagsSkipped": "تم تخطي وسوم غير معروفة (أضفها أولًا من جهات الاتصال، ضمن الوسوم): {sample}{more}",
       "toastSkipped": "تم تخطي تكرار ({count})",
       "toastSkipped_plural": "تم تخطي التكرارات ({count})",
       "toastInvalidPhone": "جهات اتصال بلا رقم هاتف صالح للاستخدام: {count}",
@@ -1866,7 +2023,7 @@
       "toastDeleted": "حُذف «{name}»."
     },
     "segments": {
-      "newTitle": "شريحة جديدة",
+      "newTitle": "إضافة شريحة",
       "editTitle": "تعديل الشريحة",
       "builderDesc": "تصفية محفوظة تبقى محدّثة مع تغيّر جهات الاتصال.",
       "nameLabel": "الاسم",
@@ -1954,7 +2111,10 @@
         "replied": "رد عليها",
         "failed": "لم تصل إليه بسبب فشل",
         "not_read": "استلمها ولم يقرأها",
-        "not_received": "لم يستلمها"
+        "not_received": "لم يستلمها",
+        "read_not_replied": "قرأها ولم يرد",
+        "delivered_not_read": "وصلته ولم يقرأها",
+        "clicked": "نقر على رابطها"
       },
       "olderCampaign": "(حملة أقدم)",
       "adIdsLabel": "معرّفات الإعلانات",
@@ -1974,8 +2134,8 @@
       "followersLabel": "المتابعون",
       "igFreshness": "تُحدّث تفاصيل Instagram في الخلفية مرة كل أسبوع تقريبًا، لذا قد تكون قديمة قليلًا.",
       "shopOrdersLabel": "عدد الطلبات",
-      "shopSpendLabel": "إجمالي الإنفاق بالوحدات الصغرى",
-      "shopSpendHint": "بأصغر وحدة للعملة، بعد المبالغ المستردة (50000 = 500.00).",
+      "shopSpendLabel": "إجمالي الإنفاق",
+      "shopSpendHint": "بعملة متجرك، بعد المبالغ المستردة.",
       "shopCounted": "الطلبات المدفوعة التي لم تُلغَ.",
       "shopWhichLabel": "أي طلب",
       "shopFirstOrder": "أول طلب",
@@ -2017,6 +2177,7 @@
           "big_spenders": "هم الأكثر إنفاقًا. قدّم لهم وصولًا مبكرًا أو تشكيلة مميزة بدلًا من الخصم."
         }
       },
+      "add": "إضافة شريحة",
       "fieldGroups": {
         "tags": "الوسوم والقوائم",
         "source": "الحملات والإعلانات",
@@ -2094,7 +2255,7 @@
       "field": "حقل مخصص",
       "chooseField": "اختر حقلًا",
       "value": "القيمة",
-      "apply": "تطبيق"
+      "apply": "تم"
     },
     "instagramFacts": {
       "title": "Instagram",
@@ -2119,7 +2280,7 @@
       "cancel": "إلغاء",
       "tabs": {
         "label": "أقسام جهات الاتصال",
-        "people": "الأشخاص",
+        "people": "كل جهات الاتصال",
         "segments": "الشرائح",
         "fields": "الحقول المخصصة"
       },
@@ -2156,13 +2317,16 @@
         "anyOwner": "أي مسؤول",
         "consent": "الموافقة",
         "anyConsent": "أي حالة اشتراك",
-        "anyScore": "أي درجة",
         "optedIn": "وافق",
         "optedOut": "ألغى الاشتراك",
         "clear": "مسح",
         "clearAll": "مسح البحث وعوامل التصفية",
         "title": "عوامل التصفية",
-        "saveSegment": "حفظ كشريحة"
+        "saveSegment": "حفظ كشريحة",
+        "anyScore": "أي درجة",
+        "done": "تم",
+        "openSegments": "تعديل في صفحة الشرائح",
+        "openLists": "فتح صفحة القوائم"
       },
       "sort": {
         "label": "الترتيب: {order}",
@@ -2189,7 +2353,7 @@
         "at": "{day}، {time}"
       },
       "profile": {
-        "backToPeople": "الأشخاص",
+        "backToPeople": "كل جهات الاتصال",
         "added": "أُضيف في {date}",
         "lastSeen": "آخر نشاط {when}",
         "more": "المزيد من الإجراءات",
@@ -2209,7 +2373,7 @@
         "noCustomFields": "لا حقول مخصصة بعد. أضف حقلًا لحفظ تفاصيل إضافية هنا.",
         "notes": "الملاحظات",
         "notesHint": "لا يرى الملاحظات سوى فريقك.",
-        "newNote": "ملاحظة جديدة",
+        "newNote": "إضافة ملاحظة",
         "notePlaceholder": "اكتب ملاحظة عن {name}",
         "addNote": "إضافة ملاحظة",
         "deleteNoteTitle": "حذف هذه الملاحظة؟",
@@ -2218,10 +2382,10 @@
         "noEvents": "لم يحدث شيء بعد.",
         "showAll": "عرض الكل ({count})",
         "showLess": "عرض أقل",
-        "labels": "التصنيفات",
-        "addLabel": "إضافة تصنيف",
+        "labels": "الوسوم",
+        "addLabel": "إضافة وسم",
         "removeLabel": "إزالة {name}",
-        "noLabels": "لا تصنيفات.",
+        "noLabels": "لا وسوم.",
         "messaging": "المراسلة",
         "conversations": "المحادثات",
         "noConversations": "لا محادثات بعد.",
@@ -2280,9 +2444,9 @@
         "created": "أُضيفت جهة الاتصال",
         "conversation": "راسلك عبر {channel}",
         "order": "قدّم طلبًا",
-        "tagAdded": "أُضيف التصنيف «{name}»",
-        "tagRemoved": "أُزيل التصنيف «{name}»",
-        "tagRemovedDeleted": "أُزيل تصنيف",
+        "tagAdded": "أُضيف الوسم «{name}»",
+        "tagRemoved": "أُزيل الوسم «{name}»",
+        "tagRemovedDeleted": "أُزيل وسم",
         "note": "أُضيفت الملاحظة",
         "fieldChanged": "تغيّر {field}",
         "customSet": "عُيّن {field}",
@@ -2310,7 +2474,6 @@
         "loadFailed": "تعذّر تحميل الشرائح",
         "emptyTitle": "لا شرائح بعد",
         "emptyText": "احفظ مجموعة شروط لإعادة استخدام جمهور في الحملات.",
-        "saved": "الشرائح المحفوظة",
         "people": "{count, plural, two {شخصان} few {أشخاص} many {شخصًا} other {شخص}}",
         "matchesAll": "يطابق كل ما يلي",
         "matchesAny": "يطابق أيًا مما يلي",
@@ -2331,10 +2494,11 @@
         "deleted": "حُذفت الشريحة",
         "deleteFailed": "تعذّر حذف الشريحة",
         "exportFailed": "تعذّر تصدير الشريحة",
-        "broken": "حُذف تصنيف أو قائمة أو حقل أو حملة تستخدمها هذه الشريحة. عدّل الشريحة لاستخدامها من جديد.",
+        "broken": "حُذف وسم أو قائمة أو حقل أو حملة تستخدمها هذه الشريحة. عدّل الشريحة لاستخدامها من جديد.",
         "deletedItem": "عنصر محذوف",
         "subscribed": "مشترك",
-        "unsubscribed": "غير مشترك"
+        "unsubscribed": "غير مشترك",
+        "saved": "الشرائح المحفوظة"
       },
       "listsTab": {
         "emptyTitle": "لا قوائم بعد",
@@ -2342,8 +2506,8 @@
       },
       "fieldsTab": {
         "hint": "تظهر الحقول المخصصة في كل جهة اتصال ويمكن استخدامها في الشرائح.",
-        "newField": "حقل جديد",
-        "newTitle": "حقل جديد",
+        "newField": "إضافة حقل",
+        "newTitle": "إضافة حقل",
         "editTitle": "تعديل الحقل",
         "dialogDesc": "احتفظ بتفاصيل مثل الباقة أو حجم الفريق أو تاريخ التجديد في كل جهة اتصال.",
         "name": "الاسم",
@@ -2364,7 +2528,7 @@
           "date": "التاريخ",
           "choice": "خيار"
         },
-        "create": "إنشاء حقل",
+        "create": "إضافة حقل",
         "save": "حفظ",
         "created": "أُنشئ الحقل «{name}»",
         "saved": "حُفظ الحقل",
@@ -2434,8 +2598,8 @@
           "no_phone": "طابق أحد الأعمدة مع الهاتف.",
           "duplicate": "يُحفظ عمودان في الحقل نفسه. غيّر أحدهما."
         },
-        "everyoneTag": "إضافة تصنيف إلى كل المستوردين",
-        "noTag": "بلا تصنيف",
+        "everyoneTag": "إضافة وسم إلى كل المستوردين",
+        "noTag": "بلا وسم",
         "back": "رجوع",
         "again": "استيراد ملف آخر",
         "done": "تم",
@@ -2446,7 +2610,13 @@
         },
         "fieldsRejected": "{count, plural, one {لم تناسب قيمة مخصصة واحدة حقلها وتم تخطيها} two {لم تناسب قيمتان مخصصتان حقليهما وتم تخطيهما} few {لم تناسب # قيم مخصصة حقولها وتم تخطيها} many {لم تناسب # قيمة مخصصة حقولها وتم تخطيها} other {لم تناسب # قيمة مخصصة حقولها وتم تخطيها}}"
       },
-      "whatsappUser": "مستخدم WhatsApp"
+      "whatsappUser": "مستخدم WhatsApp",
+      "view": "العرض",
+      "sortBy": "الترتيب حسب",
+      "layoutTable": "جدول",
+      "layoutList": "قائمة",
+      "countLabel": "{count, plural, zero {لا جهات اتصال} one {جهة اتصال واحدة} two {جهتا اتصال} few {# جهات اتصال} many {# جهة اتصال} other {# جهة اتصال}}",
+      "selectContact": "اختر جهة اتصال"
     },
     "activity": {
       "title": "النشاط",
@@ -2564,31 +2734,48 @@
       "overview": "نظرة عامة",
       "profile": "ملفك الشخصي",
       "security": "تسجيل الدخول والأمان",
+      "appearance": "المظهر",
       "whatsapp": "WhatsApp",
       "templates": "القوالب",
       "quick-replies": "الردود السريعة",
       "fields": "الحقول والوسوم",
-      "deals": "العملاء المحتملون والعملة",
-      "members": "أعضاء الفريق",
+      "deals": "العملة",
+      "members": "الفريق",
       "api": "API وwebhooks",
-      "inbox": "صندوق الوارد",
-      "plan": "الباقة والاستخدام",
-      "payments": "المدفوعات",
+      "inbox": "ساعات العمل",
+      "plan": "الباقة والفوترة",
+      "payments": "مزودو الدفع",
       "notifications": "الإشعارات",
       "media": "مكتبة الوسائط",
       "ads": "الإعلانات",
       "connections": "الاجتماعات والشحن",
       "instagram": "Instagram",
-      "webchat": "محادثة الموقع",
       "privacy": "الخصوصية والوصول",
       "conversion-events": "أحداث التحويل",
-      "workspace": "مساحة العمل",
+      "workspace": "عام",
       "integrations": "عمليات التكامل",
-      "audit-log": "سجل التدقيق"
+      "audit-log": "سجل التدقيق",
+      "webchat": "محادثة الموقع",
+      "assignment": "إسناد المحادثات",
+      "invoices": "الفواتير",
+      "billing-details": "بيانات الفوترة",
+      "ai-setup": "إعداد الذكاء الاصطناعي",
+      "ai": "سلوك الذكاء الاصطناعي",
+      "ai-channels": "قنوات الذكاء الاصطناعي",
+      "ai-usage": "استخدام الذكاء الاصطناعي"
     },
     "groups": {
       "account": "الحساب",
-      "workspace": "مساحة العمل"
+      "workspace": "مساحة العمل",
+      "you": "أنت",
+      "billing": "الفوترة",
+      "inbox": "صندوق الوارد",
+      "channels": "القنوات",
+      "automation": "الأتمتة",
+      "extensions": "الإضافات",
+      "shop": "المتجر",
+      "connections": "الاتصالات",
+      "khaga": "Khaga AI"
     },
     "profile": {
       "title": "ملفك الشخصي",
@@ -2600,7 +2787,7 @@
       "unknownError": "خطأ غير معروف",
       "displayName": "الاسم المعروض",
       "email": "البريد الإلكتروني",
-      "emailChangeHint": "تحقق من البريد الوارد لكل من <bold>{oldEmail}</bold> و<bold>{newEmail}</bold>: يجب التأكيد من كليهما قبل أن يسري التغيير.",
+      "emailChangeHint": "تحقق من البريد الوارد لكل من <bold>{oldEmail}</bold> و<bold>{newEmail}</bold>. يجب التأكيد من كليهما قبل أن يسري التغيير.",
       "accountDetails": "تفاصيل الحساب",
       "role": "الدور",
       "joined": "تاريخ الانضمام",
@@ -2652,12 +2839,22 @@
         "qrSvg": "تنزيل رمز QR ‏(SVG)",
         "copied": "تم النسخ",
         "copyFailed": "تعذّر النسخ. حاول مرة أخرى."
-      }
+      },
+      "preferences": "التفضيلات",
+      "twoStepCode": "رمز التحقق بخطوتين",
+      "twoStepCodeHint": "من تطبيق المصادقة، أو رمز استرداد.",
+      "changePassword": "تغيير كلمة المرور",
+      "emailPending": "ابحث في {email} عن رابط التأكيد. يظل بريدك الحالي فعالًا حتى تؤكد. يؤدي التأكيد إلى تسجيل الخروج من كل الأجهزة."
     },
     "appearance": {
+      "title": "المظهر",
+      "description": "عيّن الوضع واللون المميز المستخدمين في التطبيق. يُحفظان على هذا الجهاز، ويظهر التغيير مباشرة.",
+      "mode": "الوضع",
       "active": "نشط",
       "accentColor": "اللون المميز",
-      "useTheme": "استخدام السمة {name}"
+      "useTheme": "استخدام السمة {name}",
+      "themeId": "معرّف السمة: {id}",
+      "accentColorHint": "يُحفظ على هذا الجهاز ويُطبّق فورًا."
     },
     "security": {
       "title": "تسجيل الدخول والأمان",
@@ -2682,7 +2879,8 @@
         },
         "noPassword": "أُنشئ حسابك عبر Google وليست له كلمة مرور بعد. عيّن كلمة مرور قبل أن تتمكن من إلغاء ربط Google أو إيقاف التحقق بخطوتين.",
         "setPassword": "أرسل إليّ رابطًا لتعيين كلمة مرور",
-        "setPasswordSent": "تحقق من بريدك الوارد للحصول على رابط تعيين كلمة المرور."
+        "setPasswordSent": "تحقق من بريدك الوارد للحصول على رابط تعيين كلمة المرور.",
+        "passwordHint": "نطلب كلمة مرورك للتأكد من هويتك."
       },
       "devices": {
         "title": "أماكن تسجيل دخولك",
@@ -2696,7 +2894,10 @@
         "activity": "نشط {lastUsed} · سُجّل الدخول {signedIn}",
         "signOut": "تسجيل الخروج",
         "signOutOthers": "{count, plural, one {تسجيل الخروج من جلسة أخرى واحدة} two {تسجيل الخروج من جلستين أخريين} few {تسجيل الخروج من # جلسات أخرى} many {تسجيل الخروج من # جلسة أخرى} other {تسجيل الخروج من # جلسة أخرى}}",
-        "ip": "IP {ip}"
+        "ip": "IP {ip}",
+        "showAll": "عرض كل الأجهزة ({count})",
+        "confirmOthers": "{count, plural, zero {لا جلسات أخرى لتسجيل الخروج منها} one {هل تريد تسجيل الخروج من جلسة أخرى واحدة؟} two {هل تريد تسجيل الخروج من جلستين أخريين؟} few {هل تريد تسجيل الخروج من # جلسات أخرى؟} many {هل تريد تسجيل الخروج من # جلسة أخرى؟} other {هل تريد تسجيل الخروج من # جلسة أخرى؟}}",
+        "confirmOthersBody": "ستحتاج تلك المتصفحات إلى تسجيل الدخول من جديد. يبقى هذا الجهاز مسجّل الدخول."
       },
       "deviceApproval": {
         "title": "الأجهزة الجديدة",
@@ -2716,7 +2917,9 @@
         "loadFailed": "تعذّر تحميل جلسات فريقك.",
         "revokeFailed": "تعذّر تسجيل الخروج من تلك الجلسة. حاول مرة أخرى.",
         "signOut": "تسجيل الخروج",
-        "signOutNamed": "تسجيل خروج {name}"
+        "signOutNamed": "تسجيل خروج {name}",
+        "confirmSignOut": "هل تريد تسجيل خروج {name}؟",
+        "confirmSignOutBody": "سيحتاج ذلك المتصفح إلى تسجيل الدخول من جديد في كل مساحات العمل."
       },
       "manageTwoStep": "إدارة التحقق بخطوتين ورموز الاسترداد",
       "teamTwoStep": {
@@ -2780,13 +2983,20 @@
         "listEmpty": "أضف عنوانًا واحدًا على الأقل قبل التفعيل.",
         "ipUnknown": "لا يمكننا رؤية عنوانك، لذا لا يمكن تفعيل القائمة من هنا.",
         "currentIpExcluded": "أضف عنوانك الحالي أولًا، وإلا ستفقد إمكانية الوصول."
+      },
+      "twoStep": {
+        "title": "التحقق بخطوتين",
+        "hint": "أدخل رمزًا من هاتفك عند تسجيل الدخول. ستجد رموز الاسترداد هناك أيضًا.",
+        "manage": "إدارة",
+        "on": "مفعّل",
+        "off": "متوقف"
       }
     },
     "browserNotifications": {
       "title": "إشعارات المتصفح",
       "description": "احصل على تنبيه على سطح المكتب لكل رسالة عميل جديدة، حتى أثناء وجودك في صفحة أخرى. يُحفظ على هذا الجهاز.",
-      "toggleLabel": "إشعاري برسائل العملاء الجديدة",
-      "toggleDesc": "يعمل فقط أثناء فتح التطبيق في علامة تبويب بالمتصفح.",
+      "toggleLabel": "تنبيهات أثناء فتح التطبيق",
+      "toggleDesc": "تنبيه على سطح المكتب لكل رسالة جديدة من جهة اتصال أثناء فتح التطبيق في علامة تبويب. يُحفظ على هذا الجهاز.",
       "statusGranted": "مسموح من متصفحك.",
       "statusDefault": "سيطلب متصفحك الإذن عند التفعيل.",
       "statusDenied": "محظورة في إعدادات المتصفح",
@@ -2821,7 +3031,7 @@
     "passwordsMismatch": "كلمتا المرور غير متطابقتين",
     "passwordTooShort": "8 أحرف على الأقل، منها حرف إنجليزي كبير ورقم ورمز خاص.",
     "checkEmailTitle": "تحقق من بريدك الإلكتروني",
-    "checkEmailDesc": "أرسلنا رابط تأكيد إلى <strong>{email}</strong>. تحقق من بريدك الوارد وانقر على الرابط للتحقق من حسابك.",
+    "checkEmailDesc": "أرسلنا رابطًا إلى <strong>{email}</strong>. افتحه لتأكيد حسابك.",
     "backToSignIn": "العودة إلى تسجيل الدخول",
     "titleJoin": "إنشاء حساب والانضمام",
     "title": "إنشاء حساب",
@@ -2835,7 +3045,7 @@
     "emailLabel": "البريد الإلكتروني",
     "emailPlaceholder": "you@example.com",
     "passwordLabel": "كلمة المرور",
-    "passwordPlaceholder": "8 أحرف على الأقل، منها حرف إنجليزي كبير ورقم ورمز خاص.",
+    "passwordPlaceholder": "اختر كلمة مرور",
     "confirmPasswordLabel": "تأكيد كلمة المرور",
     "confirmPasswordPlaceholder": "أعد كتابة كلمة المرور",
     "creating": "جارٍ إنشاء الحساب...",
@@ -2851,7 +3061,7 @@
   },
   "ForgotPasswordPage": {
     "checkEmailTitle": "تحقق من بريدك الإلكتروني",
-    "checkEmailDesc": "أرسلنا رابط إعادة تعيين كلمة المرور إلى <strong>{email}</strong>. تحقق من بريدك الوارد.",
+    "checkEmailDesc": "أرسلنا رابط إعادة تعيين كلمة المرور إلى <strong>{email}</strong>.",
     "backToSignIn": "العودة إلى تسجيل الدخول",
     "title": "إعادة تعيين كلمة المرور",
     "desc": "أدخل بريدك الإلكتروني وسنرسل إليك رابط إعادة التعيين",
@@ -2862,8 +3072,9 @@
   },
   "ResetPasswordPage": {
     "title": "اختر كلمة مرور جديدة",
+    "desc": "أدخل كلمة مرور جديدة لحسابك.",
     "passwordLabel": "كلمة المرور الجديدة",
-    "passwordPlaceholder": "8 أحرف على الأقل، منها حرف إنجليزي كبير ورقم ورمز خاص.",
+    "passwordPlaceholder": "اختر كلمة مرور",
     "confirmPasswordLabel": "تأكيد كلمة المرور الجديدة",
     "confirmPasswordPlaceholder": "أعد كتابة كلمة المرور الجديدة",
     "submit": "تحديث كلمة المرور",
@@ -2901,7 +3112,7 @@
       "usedTitle": "الدعوة مستخدمة بالفعل",
       "usedBody": "سبق قبول هذه الدعوة. إن لم تكن أنت من قبلها، فاطلب من مشرف الحساب إرسال رابط جديد.",
       "expiredTitle": "انتهت صلاحية الدعوة",
-      "expiredBody": "انتهت صلاحية هذه الدعوة. اطلب من مشرف الحساب إرسال دعوة جديدة، فإنشاؤها يستغرق بضع ثوانٍ.",
+      "expiredBody": "انتهت صلاحية هذه الدعوة. اطلب من مشرف الحساب إرسال دعوة جديدة. إنشاؤها يستغرق بضع ثوانٍ.",
       "serverErrorTitle": "حدث خطأ ما",
       "serverErrorBody": "تعذّر علينا التحقق من هذه الدعوة الآن. حدّث الصفحة بعد قليل."
     },
@@ -2929,6 +3140,7 @@
   },
   "Notifications": {
     "unreadCount": "غير المقروءة: {count}",
+    "expand": "فتح صفحة الإشعارات",
     "seeAll": "عرض كل الإشعارات",
     "filters": "تصفية الإشعارات",
     "nothingHere": "لا شيء هنا",
@@ -3006,12 +3218,12 @@
     "readOnly": "للقراءة فقط: دورك لا يسمح لك بـ{action}",
     "reasons": {
       "createAutomations": "إنشاء عمليات أتمتة",
-      "createBroadcasts": "إنشاء رسائل جماعية",
+      "createBroadcasts": "إنشاء حملات",
       "addOrImportContacts": "إضافة جهات اتصال أو استيرادها",
       "deleteContacts": "حذف جهات الاتصال",
       "createFlows": "إنشاء تدفقات",
-      "createPipelines": "إنشاء مسارات مبيعات",
-      "createDeals": "إنشاء عملاء محتملين",
+      "createPipelines": "إضافة مسارات مبيعات",
+      "createDeals": "إضافة عملاء محتملين",
       "sendMessages": "إرسال الرسائل",
       "manageForms": "إدارة نماذج WhatsApp",
       "manageCatalogs": "إدارة الكتالوجات",
@@ -3026,7 +3238,7 @@
     "errorDesc": "واجهت هذه الصفحة خطأ غير متوقع. حاول مرة أخرى، وإن استمر فأعد تحميل الصفحة.",
     "tryAgain": "حاول مرة أخرى",
     "reload": "إعادة تحميل الصفحة",
-    "goHome": "الذهاب إلى لوحة المعلومات",
+    "goHome": "الذهاب إلى الصفحة الرئيسية",
     "reference": "المرجع: {digest}",
     "notFoundTitle": "الصفحة غير موجودة",
     "notFoundDesc": "ربما كُتب الرابط خطأً أو أصبح قديمًا."
@@ -3048,27 +3260,28 @@
       "orders": "الطلبات",
       "products": "المنتجات",
       "bookings": "الحجوزات",
-      "create": "إنشاء جديد"
+      "create": "إضافة جديد"
     },
     "create": {
-      "contact": "جهة اتصال جديدة",
-      "order": "طلب جديد",
-      "product": "منتج جديد",
-      "booking": "حجز جديد",
-      "broadcast": "رسالة جماعية جديدة"
+      "contact": "إضافة جهة اتصال",
+      "order": "إضافة طلب",
+      "product": "إضافة منتج",
+      "booking": "إضافة حجز",
+      "broadcast": "إضافة حملة"
     }
   },
   "inboxSettings": {
-    "description": "عيّن هدف الرد لمساحة العمل الذي تستخدمه قوائم الانتظار والتقارير التشغيلية.",
+    "title": "صندوق الوارد",
+    "description": "المحادثات التي تنتظر أكثر من هذه المدة تظهر كمتأخرة.",
     "loading": "جارٍ تحميل إعدادات صندوق الوارد…",
     "error": "تعذّر تحميل إعدادات صندوق الوارد أو حفظها. حاول مرة أخرى.",
     "retry": "إعادة المحاولة",
     "label": "هدف الرد (بالدقائق)",
-    "help": "أدخل عددًا صحيحًا من 1 إلى 1440 دقيقة.",
+    "help": "من 1 إلى 1440.",
     "invalid": "أدخل عددًا صحيحًا من 1 إلى 1440.",
     "readOnly": "يمكن لمشرفي مساحة العمل فقط تغيير هذا الإعداد.",
     "saving": "جارٍ الحفظ…",
-    "save": "حفظ الهدف",
+    "save": "حفظ",
     "saved": "حُفظ هدف الرد.",
     "pause": {
       "title": "الأتمتة بعد رد أحد الموظفين",
@@ -3120,7 +3333,16 @@
       "saveFailed": "تعذّر الحفظ. حاول مرة أخرى.",
       "loadFailed": "تعذّر تحميل إعداد الرؤية."
     },
+    "pageDescription": "ساعات العمل ورد الغياب وزمن الرد ومن يتولى كل محادثة.",
     "targetTitle": "زمن الرد",
+    "jump": {
+      "label": "إعدادات صندوق الوارد",
+      "hours": "ساعات العمل",
+      "away": "رد الغياب",
+      "replyTime": "زمن الرد",
+      "routing": "التوجيه",
+      "assignment": "الإسناد"
+    },
     "spamProtection": {
       "title": "الحماية من الرسائل المزعجة",
       "description": "تنقل هذه القواعد محادثة WhatsApp إلى الرسائل المزعجة تلقائيًا. ولا تنقل أبدًا جهة اتصال أضفتها أو استوردتها، أو ردّ عليها فريقك، أو لديها طلب أو صفقة أو موعد أو دفعة. لا يُحذف أي شيء، ويعمل STOP وSTART دائمًا.",
@@ -3131,7 +3353,11 @@
       "blockedWordsInvalid": "استخدم حتى {max} كلمة أو عبارة، كل منها من 2 إلى {length} حرفًا.",
       "save": "حفظ",
       "saved": "حُفظت الحماية من الرسائل المزعجة"
-    }
+    },
+    "hoursTitle": "ساعات العمل",
+    "hoursDescription": "متى يكون فريقك متاحًا، وما يصل العملاء خارج ساعات العمل، ومتى يطلق الرد المتأخر تنبيهًا.",
+    "assignmentTitle": "إسناد المحادثات",
+    "assignmentDescription": "من يستلم كل محادثة جديدة، وما يمكن للموظفين رؤيته، ومتى تتوقف الأتمتة مؤقتًا ليتولى شخص المحادثة."
   },
   "FormMessages": {
     "submitted": "أُرسل النموذج: {name}",
@@ -3163,7 +3389,7 @@
     },
     "campaign_finished": {
       "label": "الحملات المكتملة",
-      "description": "اكتمل إرسال رسالة جماعية يمكنك رؤيتها."
+      "description": "اكتمل إرسال حملة يمكنك رؤيتها."
     },
     "template_rejected": {
       "label": "القوالب المرفوضة",
@@ -3265,12 +3491,13 @@
     "sun": "الأحد"
   },
   "NotificationPreferences": {
-    "title": "تفضيلات الإشعارات",
+    "title": "الإشعارات",
     "description": "اختر ما تُبلَّغ به داخل التطبيق وفي ملخص البريد الإلكتروني. هذه الإعدادات خاصة بك وحدك.",
     "loading": "جارٍ تحميل تفضيلاتك…",
     "loadFailed": "تعذّر تحميل تفضيلات الإشعارات.",
     "retry": "إعادة المحاولة",
     "saveFailed": "تعذّر حفظ هذا التغيير. حاول مرة أخرى.",
+    "event": "الحدث",
     "inAppFor": "إشعارات داخل التطبيق: {event}",
     "emailFor": "ملخص البريد الإلكتروني: {event}",
     "emailUnavailable": "ملخصات البريد الإلكتروني غير متاحة لأن إرسال البريد غير معدّ في مساحة العمل هذه.",
@@ -3342,8 +3569,10 @@
       "label": "تغييرات غير محفوظة",
       "unsaved": "تغييرات غير محفوظة",
       "discard": "تجاهل",
-      "save": "حفظ التغييرات",
-      "leaveConfirm": "لديك تغييرات غير محفوظة. هل تريد مغادرة هذا القسم وتجاهلها؟"
+      "save": "حفظ",
+      "leaveConfirm": "لديك تغييرات غير محفوظة. هل تريد مغادرة هذا القسم دون حفظها؟",
+      "cancel": "إلغاء",
+      "leave": "مغادرة دون حفظ"
     },
     "profile": {
       "language": "اللغة",
@@ -3357,14 +3586,14 @@
       "regionFormatFailed": "تعذّر حفظ تنسيق الأرقام والتواريخ."
     },
     "workspace": {
-      "title": "مساحة العمل",
+      "title": "عام",
       "description": "تفاصيل تنطبق على الفريق بأكمله.",
       "loadFailed": "تعذّر تحميل إعدادات مساحة العمل.",
       "loading": "جارٍ التحميل",
       "adminsOnly": "يمكن للمشرفين والمالكين فقط تغيير هذه الإعدادات.",
       "name": "اسم مساحة العمل",
       "nameHint": "يرى فريقك هذا الاسم",
-      "timezoneHint": "تستخدمها كل التواريخ والأوقات في مساحة العمل هذه: صندوق الوارد والمواعيد والحملات والأتمتة والتقارير",
+      "timezoneHint": "تُستخدم لكل التواريخ والأوقات في مساحة العمل هذه",
       "language": "اللغة الافتراضية",
       "languageHint": "للأعضاء الذين لم يختاروا لغتهم",
       "languageUnset": "غير محددة (افتراضي التطبيق)",
@@ -3385,8 +3614,17 @@
         "slugTaken": "تستخدم مساحة عمل أخرى اسم الرابط هذا بالفعل."
       },
       "link": "رابط مساحة العمل",
-      "linkHint": "ينقل فريقك إلى تسجيل الدخول ثم إلى مساحة العمل هذه",
-      "linkNote": "تغيير اسم الرابط يوقف عمل الرابط القديم."
+      "linkHint": "تغييره يعطّل الرابط القديم",
+      "linkNote": "تغيير اسم الرابط يوقف عمل الرابط القديم.",
+      "copyLink": "نسخ الرابط",
+      "linkCopied": "نُسخ الرابط",
+      "hoursEdit": "تعديل الساعات",
+      "detailsTitle": "تفاصيل مساحة العمل",
+      "regionTitle": "المنطقة واللغة",
+      "dangerTitle": "المغادرة أو الحذف",
+      "localTime": "التوقيت المحلي",
+      "openToday": "مفتوح اليوم",
+      "alwaysOpen": "مفتوح دائمًا"
     },
     "notifications": {
       "checkFields": "راجع الحقول المميزة",
@@ -3425,7 +3663,13 @@
       "testBody": "هذا إشعار تجريبي.",
       "testShown": "عُرض الإشعار التجريبي",
       "testNeedsPermission": "فعّل إشعارات الدفع أو إشعارات المتصفح أولًا.",
-      "testFailed": "تعذّر إرسال الإشعار التجريبي."
+      "testFailed": "تعذّر إرسال الإشعار التجريبي.",
+      "groups": {
+        "chats": "المحادثات",
+        "campaigns": "الحملات والقوالب",
+        "bookings": "الحجوزات",
+        "workspace": "الأتمتة ومساحة العمل"
+      }
     },
     "audit": {
       "description": "من غيّر ماذا ومتى. تعرض السجلات المعرّفات والأعداد فقط، ولا تعرض محتوى الرسائل أبدًا.",
@@ -3455,12 +3699,16 @@
         "integrations": "عمليات التكامل",
         "settings": "الإعدادات",
         "other": "أخرى"
-      }
+      },
+      "on": "تم التشغيل",
+      "off": "تم الإيقاف",
+      "yes": "نعم",
+      "no": "لا"
     },
     "team": {
       "tabs": "أقسام الفريق",
       "members": "الأعضاء",
-      "groups": "المجموعات",
+      "groups": "الفِرق",
       "permissions": "الصلاحيات",
       "seats": "المقاعد المستخدمة: {used} من {total}",
       "seatsOnPlan": "المقاعد المستخدمة: {used} من {total} في باقة {plan}"
@@ -3519,14 +3767,31 @@
           "text": "أرسل الأحداث إلى أنظمتك فور حدوثها."
         },
         "metaAds": {
-          "name": "إعلانات Meta"
+          "name": "إعلانات Meta",
+          "text": "شغّل إعلانات تفتح محادثة WhatsApp."
         },
         "apiKeys": {
           "name": "مفاتيح API",
           "text": "اسمح لتطبيقاتك بإرسال الرسائل وقراءة البيانات."
+        },
+        "mailchimp": {
+          "text": "أرسل جهات الاتصال إلى جمهور بريدك الإلكتروني."
+        },
+        "payu": {
+          "text": "أرسل روابط الدفع عبر PayU."
+        },
+        "whatsappPay": {
+          "text": "أتح للعملاء الدفع داخل WhatsApp."
         }
       },
-      "connect": "ربط"
+      "connect": "ربط",
+      "groups": {
+        "shops": "المتاجر الإلكترونية",
+        "delivery": "الاجتماعات والتوصيل",
+        "marketing": "الإعلانات والجداول وجهات الاتصال",
+        "tools": "أدوات أخرى"
+      },
+      "healthHint": "آخر نشاط وأخطاء كل اتصال"
     },
     "quickReplies": {
       "search": "البحث في الردود السريعة",
@@ -3540,11 +3805,20 @@
       "ko": "الكورية (한국어)",
       "pt": "البرتغالية (Português)",
       "hi": "الهندية (हिन्दी)",
+      "te": "التيلوغوية (తెలుగు)",
+      "ta": "التاميلية (தமிழ்)",
+      "kn": "الكانادية (ಕನ್ನಡ)",
+      "ml": "المالايالامية (മലയാളം)",
+      "mr": "الماراثية (मराठी)",
+      "bn": "البنغالية (বাংলা)",
+      "gu": "الغوجاراتية (ગુજરાતી)",
+      "pa": "البنجابية (ਪੰਜਾਬੀ)",
       "ar": "العربية",
       "de": "الألمانية (Deutsch)",
       "fr": "الفرنسية (Français)",
       "zh": "الصينية (中文)"
     },
+    "languagePartialHint": "بعض الشاشات ما زالت بالإنجليزية في هذه اللغة.",
     "consentKeywords": {
       "title": "كلمات إلغاء الاشتراك والاشتراك",
       "optOut": "إلغاء الاشتراك (STOP)",
@@ -3604,7 +3878,10 @@
     "empty": "لم يُعثر على جهات اتصال.",
     "error": "لم تُحمَّل جهات الاتصال.",
     "retry": "إعادة المحاولة",
-    "loadMore": "تحميل المزيد"
+    "loadMore": "تحميل المزيد",
+    "change": "تغيير",
+    "cancel": "إلغاء",
+    "none": "بلا جهة اتصال"
   },
   "NeedsReview": {
     "railLabel": "تحتاج إلى مراجعة",
@@ -3652,6 +3929,7 @@
     "label": "البحث في الإعدادات",
     "placeholder": "البحث في الإعدادات",
     "noResults": "لا إعدادات مطابقة.",
+    "related": "ذات صلة",
     "entries": {
       "overview": "نظرة عامة",
       "profile": "ملفك الشخصي",
@@ -3661,49 +3939,58 @@
       "two-factor": "المصادقة الثنائية",
       "notifications": "الإشعارات",
       "quiet-hours": "ساعات الهدوء",
+      "appearance": "المظهر",
       "privacy": "الخصوصية والوصول",
-      "workspace": "مساحة العمل",
+      "workspace": "عام",
       "workspace-language": "اللغة الافتراضية",
       "time-zone": "المنطقة الزمنية",
+      "channels": "القنوات",
       "whatsapp": "WhatsApp",
       "whatsapp-numbers": "أرقام الهواتف",
       "instagram": "Instagram",
       "webchat": "محادثة الموقع",
-      "members": "أعضاء الفريق",
+      "members": "الفريق",
       "invite": "دعوة زميل",
-      "inbox": "صندوق الوارد",
+      "inbox": "ساعات العمل",
+      "working-hours": "ساعات العمل",
       "away-message": "رسالة الغياب",
       "reply-target": "هدف زمن الرد",
       "routing": "قواعد التوجيه",
       "automation-pause": "إيقاف الأتمتة مؤقتًا",
       "handoff-reminder": "تذكير بالمحادثات التي تنتظر موظفًا",
-      "assignment": "وضع الإسناد",
+      "assignment": "إسناد المحادثات",
       "visibility": "رؤية الموظفين",
       "media": "مكتبة الوسائط",
       "templates": "القوالب",
       "quick-replies": "الردود السريعة",
-      "fields": "الحقول والوسوم",
+      "fields": "الوسوم",
       "conversion-events": "أحداث التحويل",
-      "deals": "العملاء المحتملون والعملة",
-      "ai": "مساعد الذكاء الاصطناعي",
-      "ai-setup": "مزود الذكاء الاصطناعي ونموذجه",
+      "deals": "العملة",
+      "ai": "سلوك الذكاء الاصطناعي",
+      "ai-setup": "إعداد الذكاء الاصطناعي",
       "ai-knowledge": "معرفة الذكاء الاصطناعي",
-      "ai-channels": "أين يجيب الذكاء الاصطناعي",
+      "ai-channels": "قنوات الذكاء الاصطناعي",
       "ai-activity": "نشاط الذكاء الاصطناعي",
       "ai-usage": "استخدام الذكاء الاصطناعي",
       "integrations": "عمليات التكامل",
-      "payments": "المدفوعات",
+      "payments": "مزودو الدفع",
       "connections": "الاجتماعات والشحن",
-      "ads": "الإعلانات",
+      "ads": "إعلانات Meta",
       "api": "API وwebhooks",
       "webhooks": "Webhooks",
-      "plan": "الباقة والاستخدام",
+      "plan": "الباقة والفوترة",
       "audit-log": "سجل التدقيق",
       "contact-fields": "حقول جهات الاتصال",
       "store-settings": "إعدادات المتجر",
       "booking-settings": "إعدادات الحجز",
       "needs-review": "تحتاج إلى مراجعة",
-      "consent-keywords": "كلمات إلغاء الاشتراك"
+      "consent-keywords": "كلمات إلغاء الاشتراك",
+      "assignment-mode": "وضع الإسناد",
+      "accent-color": "لون التمييز",
+      "invoices": "الفواتير",
+      "billing-details": "بيانات الفوترة",
+      "workspace-attributes": "سمات مساحة العمل",
+      "consent-policy": "نطاق إلغاء الاشتراك ونص الخصوصية"
     }
   },
   "Workspaces": {
@@ -3711,7 +3998,7 @@
     "subtitle": "كل مساحات العمل التي تنتمي إليها. افتح واحدة للعمل فيها.",
     "switchTitle": "تبديل مساحة العمل",
     "all": "كل مساحات العمل",
-    "create": "إنشاء مساحة عمل",
+    "create": "إضافة مساحة عمل",
     "cancel": "إلغاء",
     "loading": "جارٍ تحميل مساحات العمل…",
     "loadFailed": "تعذّر تحميل مساحات عملك.",
@@ -3842,7 +4129,7 @@
       "noDate": "بلا تاريخ"
     },
     "empty": "لا مهام هنا.",
-    "add": "مهمة جديدة",
+    "add": "إضافة مهمة",
     "edit": "تعديل المهمة",
     "markDone": "تعليم كمنجزة",
     "cancel": "إلغاء المهمة",
@@ -4021,114 +4308,111 @@
   },
   "DatePicker": {
     "choose": "اختر تاريخًا",
-    "anyDate": "أي تاريخ",
     "today": "اليوم",
     "clear": "مسح",
     "previousMonth": "الشهر السابق",
     "nextMonth": "الشهر التالي",
     "time": "الوقت",
-    "done": "تم"
+    "done": "تم",
+    "anyDate": "أي تاريخ"
   },
   "Commerce": {
-    "storeDrafts": {
-      "failed": "لم ينجح ذلك. يرجى المحاولة مرة أخرى.",
-      "loadError": "تعذّر التحميل.",
-      "loading": "جارٍ التحميل",
-      "name": "الاسم",
-      "cancel": "إلغاء",
-      "save": "حفظ",
-      "delete": "حذف",
-      "rename": "إعادة تسمية",
-      "duplicate": "تكرار",
-      "open": "فتح",
-      "copyOf": "نسخة من {name}",
-      "copyFailed": "تعذّر النسخ. انسخ الرابط يدويًا.",
-      "moreFor": "المزيد لـ {name}",
-      "drafts": "المسودات المحفوظة",
-      "draftsHint": "احتفظ بتصاميم أخرى لمتجرك باسم. متجرك المباشر لا يتغير.",
-      "saveAs": "احفظ هذه المسودة باسم",
-      "noDrafts": "لا توجد مسودات محفوظة بعد",
-      "noDraftsBody": "احفظ التصميم الذي تعمل عليه ثم جرّب غيره. يمكنك فتحه مرة أخرى في أي وقت.",
-      "openTitle": "فتح {name}؟",
-      "openBody": "سيحل محل المسودة التي تعمل عليها. احفظها باسم أولًا إذا أردت الاحتفاظ بها.",
-      "opened": "تم فتح {name}. تحقق منه ثم انشره.",
-      "replaceWith": "الاستبدال بهذه المسودة",
-      "replaceTitle": "استبدال {name}؟",
-      "replaceBody": "سيُستبدل التصميم المحفوظ بهذا الاسم بالمسودة التي تعمل عليها.",
-      "replace": "استبدال",
-      "saved": "تم حفظ {name}.",
-      "renamed": "تمت إعادة التسمية إلى {name}.",
-      "deleteTitle": "حذف {name}؟",
-      "deleteBody": "ستتم إزالة هذه المسودة المحفوظة وروابط معاينتها. متجرك المباشر لا يتغير.",
-      "deleted": "تم حذف {name}.",
-      "saveName": "حفظ المسودة",
-      "renameName": "إعادة تسمية المسودة",
-      "duplicateName": "تكرار المسودة",
-      "versionName": "تسمية هذا الإصدار",
-      "nameVersion": "تسمية {version}",
-      "share": "مشاركة معاينة",
-      "shareHint": "دع شخصًا يرى المسودة قبل نشرها. لا يحتاج إلى حساب ولا يمكنه الطلب.",
-      "shows": "ما الذي يعرضه",
-      "workingDraft": "المسودة التي أعمل عليها",
-      "showsWorking": "يتابع الرابط مسودتك كلما غيّرتها.",
-      "showsNamed": "يعرض الرابط هذه المسودة المحفوظة.",
-      "worksFor": "صالح لمدة",
-      "forWhom": "لمن هو (اختياري)",
-      "forWhomPlaceholder": "مثلًا: المصوّر",
-      "makeLink": "إنشاء رابط",
-      "linkMade": "تم إنشاء الرابط ونسخه.",
-      "linkCopied": "تم نسخ الرابط.",
-      "copyLink": "نسخ الرابط",
-      "openLink": "فتح",
-      "endsOn": "ينتهي في {date}",
-      "unlink": "إيقاف",
-      "unlinkTitle": "إيقاف هذا الرابط؟",
-      "unlinkBody": "لن يتمكن من لديه الرابط من رؤية المسودة بعد الآن.",
-      "unlinked": "تم إيقاف الرابط.",
-      "noLinks": "لا توجد روابط معاينة",
-      "noLinksBody": "تظهر هنا الروابط التي لا تزال تعمل.",
-      "plans": "النشر لاحقًا",
-      "plansHint": "انشر تصميمًا في وقت محدد، لمناسبة أو تخفيضات، ثم أعد متجرك المعتاد بعدها.",
-      "design": "التصميم",
-      "ownCopy": "تحتفظ الخطة بنسختها الخاصة. التغييرات اللاحقة على المسودة لا تدخل فيها.",
-      "nothingToPublish": "مسودتك مطابقة للمتجر المباشر. غيّر شيئًا أولًا أو اختر مسودة محفوظة.",
-      "planName": "الاسم (اختياري)",
-      "planNamePlaceholder": "مثلًا: تخفيضات ديوالي",
-      "goLive": "يُنشر في",
-      "comeBack": "إعادة المتجر السابق بعد ذلك",
-      "backAt": "يعود في",
-      "backHint": "إذا نشرت شيئًا آخر خلال هذه المدة، فسيبقى.",
-      "pastTime": "اختر وقتًا في المستقبل.",
-      "backTooSoon": "اختر وقتًا بعد النشر بعشر دقائق على الأقل.",
-      "schedule": "جدولة",
-      "planned": "تمت الجدولة في {date}.",
-      "noPlans": "لا شيء مجدول",
-      "noPlansBody": "تظهر هنا التصاميم التي تجدولها.",
-      "cancelPlan": "إلغاء",
-      "cancelTitle": "إلغاء {name}؟",
-      "cancelBody": "لن يُنشر. يبقى متجرك كما هو.",
-      "planCancelled": "تم الإلغاء.",
-      "endNow": "الإنهاء الآن",
-      "endTitle": "إنهاء {name} الآن؟",
-      "endBody": "يعود المتجر السابق فورًا.",
-      "planEnded": "تم الإنهاء. عاد متجرك السابق.",
-      "removePlan": "إزالة",
-      "planRemoved": "تمت الإزالة من القائمة.",
-      "goesLive": "يُنشر في {date}",
-      "fromTo": "من {from} إلى {to}",
-      "liveUntil": "مباشر حتى {date}",
-      "keptNewer": "تم الإنهاء. نشرت شيئًا آخر خلال المدة، لذلك بقي.",
-      "failedLate": "لم يُنشر: كان وقته قد انتهى.",
-      "failedPlan": "لم يُنشر: خطتك لا تشمل المتجر الإلكتروني.",
-      "failedDesign": "لم يُنشر: شيء في التصميم لم يعد مسموحًا. افتح المسودة وتحقق منها ثم أعد جدولتها.",
-      "status": {
-        "waiting": "مجدول",
-        "live": "مباشر الآن",
-        "done": "منتهٍ",
-        "cancelled": "ملغى",
-        "failed": "لم يُنشر"
+    "catalogue": {
+      "csv": {
+        "fields": {
+          "cost": "التكلفة",
+          "barcode": "الرمز الشريطي"
+        },
+        "moreColumns": "أيضًا: cost (لفريقك فقط) و barcode."
       },
-      "days": "{count, plural, zero {# يوم} one {يوم واحد} two {يومان} few {# أيام} many {# يومًا} other {# يوم}}"
+      "form": {
+        "photos": {
+          "describe": "صِف الصور",
+          "describeHint": "بضع كلمات عمّا تعرضه كل صورة. تُقرأ بصوت عالٍ لمن لا يستطيع رؤيتها.",
+          "describeN": "ما تعرضه الصورة {n}"
+        },
+        "sections": {
+          "video": "الفيديو",
+          "related": "منتجات ذات صلة"
+        },
+        "invalid": {
+          "cost": "أدخل مبلغًا.",
+          "barcode": "استخدم من 4 إلى 32 حرفًا أو رقمًا أو شرطة.",
+          "video": "أدخل رابط ملف MP4 أو WebM، أو صفحة على YouTube أو Vimeo."
+        },
+        "margin": "الهامش {amount} ({percent}%)",
+        "cost": "تكلفة الوحدة",
+        "costHint": "يراه فريقك فقط.",
+        "barcode": "الرمز الشريطي",
+        "setAll": "تعيين لكل الأنواع",
+        "apply": "تطبيق",
+        "videoUrl": "رابط الفيديو",
+        "videoHint": "ملف MP4 أو WebM، أو صفحة على YouTube أو Vimeo. يظهر مع الصور.",
+        "relatedHint": "تظهر أولاً أسفل هذا المنتج، قبل الاقتراحات التلقائية.",
+        "relatedRemove": "أزل {name}",
+        "relatedAdd": "أضف منتجًا",
+        "relatedSearch": "ابحث بالاسم",
+        "relatedNone": "لا يوجد منتج آخر مطابق."
+      },
+      "list": {
+        "bulkEdit": "تعديل الأسعار والوسوم"
+      },
+      "order": {
+        "drag": "اسحب {name}",
+        "up": "انقل {name} إلى الأعلى",
+        "down": "انقل {name} إلى الأسفل",
+        "help": "لنقل عنصر، اضغط مفتاح المسافة واستخدم مفاتيح الأسهم ثم اضغط المسافة مرة أخرى. اضغط Escape للإلغاء.",
+        "picked": "تم التقاط {name}",
+        "over": "{name} الآن في الموضع {position} من {total}",
+        "dropped": "وُضع {name} في الموضع {position} من {total}",
+        "cancelled": "أُلغي نقل {name}"
+      },
+      "art": {
+        "picture": "الصورة",
+        "noPicture": "لا توجد صورة",
+        "choose": "اختر صورة",
+        "remove": "أزل الصورة",
+        "imageOnly": "اختر ملف صورة."
+      },
+      "bulkEdit": {
+        "title": "{count, plural, =1 {تعديل منتج واحد} other {تعديل # منتجات}}",
+        "description": "تتغير كل أنواع المنتجات المختارة. لا يُحفظ شيء حتى تطبّق المعاينة.",
+        "price": "السعر",
+        "priceModes": {
+          "keep": "اتركه كما هو",
+          "set": "تعيين إلى",
+          "raisePercent": "رفع بنسبة مئوية",
+          "lowerPercent": "خفض بنسبة مئوية",
+          "raiseAmount": "رفع بمبلغ",
+          "lowerAmount": "خفض بمبلغ"
+        },
+        "percent": "النسبة المئوية",
+        "amount": "المبلغ ({currency})",
+        "rounding": "التقريب",
+        "roundings": {
+          "none": "بلا تقريب",
+          "whole": "إلى عدد صحيح",
+          "nine": "رفع لينتهي بالرقم 9"
+        },
+        "compareAt": "السعر قبل الخصم",
+        "compareModes": {
+          "keep": "اتركه كما هو",
+          "set": "تعيين إلى",
+          "old": "استخدم السعر قبل هذا التغيير",
+          "clear": "إزالة"
+        },
+        "addTags": "إضافة وسوم",
+        "removeTags": "إزالة وسوم",
+        "tagsHint": "افصل الوسوم بفواصل.",
+        "preview": "معاينة",
+        "summary": "المنتجات المتغيرة: {products}. أسعار الأنواع المتغيرة: {variants}. المنتجات دون تغيير: {skipped}.",
+        "priceLine": "السعر: من {from} إلى {to}",
+        "compareLine": "السعر قبل الخصم: من {from} إلى {to}",
+        "more": "{count, plural, =1 {سطر آخر غير معروض} other {# أسطر أخرى غير معروضة}}",
+        "cancel": "إلغاء",
+        "apply": "تطبيق التغييرات",
+        "done": "{count, plural, =1 {تم تحديث منتج واحد} other {تم تحديث # منتجات}}"
+      }
     },
     "settings": {
       "errors": {
@@ -4146,6 +4430,151 @@
       "deleteRateBody": "تحتفظ الطلبات السابقة برسوم الشحن. لن تحصل السلات الجديدة على هذا السعر."
     },
     "storeEditor": {
+      "sections": {
+        "form": "نموذج ويب",
+        "blog_posts": "مقالات المدونة",
+        "quick_order": "طلب سريع",
+        "content_tabs": "تبويبات",
+        "branches": "الفروع"
+      },
+      "fields": {
+        "form": "النموذج",
+        "tag": "بهذا الوسم فقط",
+        "label": "اسم قصير",
+        "branchAddress": "العنوان",
+        "branchPhone": "رقم الهاتف",
+        "branchHours": "أوقات العمل",
+        "tab": "الزر",
+        "slideShade": "تعتيم هذه الشريحة",
+        "arrange": "ترتيب البلاطات",
+        "buyHere": "الشراء من الصفحة",
+        "pinNames": "أسماء المنتجات على النقاط",
+        "lettering": "الحروف",
+        "promoImage": "صورة البطاقة الإضافية",
+        "promoHeading": "عنوان البطاقة الإضافية",
+        "promoText": "نص البطاقة الإضافية",
+        "promoLink": "رابط البطاقة الإضافية",
+        "promoAt": "موضع البطاقة الإضافية",
+        "postCount": "عدد المقالات"
+      },
+      "choices": {
+        "kind": {
+          "form": "نموذج ويب"
+        },
+        "arrange": {
+          "even": "متساوية",
+          "bento": "أحجام مختلفة"
+        },
+        "buyHere": {
+          "no": "لا",
+          "yes": "نعم"
+        },
+        "pinNames": {
+          "no": "لا",
+          "yes": "نعم"
+        },
+        "lettering": {
+          "filled": "ممتلئة",
+          "outline": "مفرغة"
+        },
+        "tab": {
+          "home": "الرئيسية",
+          "shop": "الفئات",
+          "search": "البحث",
+          "cart": "السلة",
+          "account": "الحساب",
+          "whatsapp": "واتساب",
+          "link": "رابط"
+        }
+      },
+      "items": {
+        "content_tabs": "تبويب {n}",
+        "branches": "الفرع {n}",
+        "tab_bar": "الزر {n}"
+      },
+      "sectionHints": {
+        "form": "أحد نماذجك المنشورة، يُملأ في الصفحة نفسها.",
+        "blog_posts": "أحدث مقالاتك، أو المقالات ذات وسم واحد.",
+        "quick_order": "منتجات في صفوف مع كمياتها، تُضاف إلى السلة دفعة واحدة.",
+        "content_tabs": "نصوص وصور في تبويبات، يظهر واحد في كل مرة.",
+        "branches": "متاجرك مع العنوان والهاتف وأوقات العمل والاتجاهات."
+      },
+      "modules": {
+        "missing_page": {
+          "name": "الصفحة غير موجودة",
+          "hint": "كلماتك وصورتك وزرك الخاص عند فتح عنوان خاطئ. فعّلها لاستخدامها."
+        },
+        "lock_screen": {
+          "name": "شاشة القفل",
+          "hint": "كلماتك وصورتك وزرك الخاص عندما يكون المتجر مغلقًا أو محميًا بكلمة مرور. فعّلها لاستخدامها. الزر يفتح عناوين الويب فقط."
+        }
+      },
+      "sectionStyle": {
+        "width": {
+          "narrow": "ضيق"
+        },
+        "edgeTop": {
+          "label": "الحافة العلوية",
+          "straight": "مستقيمة",
+          "wave": "موجة",
+          "curve": "منحنية",
+          "slant": "مائلة صاعدة إلى اليمين",
+          "slant_back": "مائلة صاعدة إلى اليسار"
+        },
+        "edgeBottom": {
+          "label": "الحافة السفلية",
+          "straight": "مستقيمة",
+          "wave": "موجة",
+          "curve": "منحنية",
+          "slant": "مائلة صاعدة إلى اليمين",
+          "slant_back": "مائلة صاعدة إلى اليسار"
+        }
+      },
+      "pageNames": {
+        "track": "تتبع الطلب",
+        "about": "من نحن",
+        "contact": "اتصل بنا",
+        "faq": "الأسئلة الشائعة",
+        "shipping": "سياسة الشحن",
+        "refund": "الإرجاع واسترداد المال",
+        "privacy": "سياسة الخصوصية",
+        "terms": "شروط الخدمة"
+      },
+      "mainPart": {
+        "about": "نص الصفحة",
+        "track": "حالة الطلب",
+        "contact": "نص الصفحة",
+        "faq": "نص الصفحة",
+        "shipping": "نص الصفحة",
+        "refund": "نص الصفحة",
+        "privacy": "نص الصفحة",
+        "terms": "نص الصفحة"
+      },
+      "list": {
+        "parts": {
+          "stock": "المتوفر فقط",
+          "sale": "تخفيضات",
+          "brand": "العلامة التجارية",
+          "type": "نوع المنتج",
+          "tag": "الوسم",
+          "rating": "التقييم"
+        },
+        "soldOutLast": "المنتجات النافدة في الآخر",
+        "showMoreButton": "إضافة زر \"عرض المزيد\"",
+        "tagHint": "سيرى المشترون وسوم منتجاتك. اتركه متوقفًا إذا كنت تستخدم الوسوم كملاحظات خاصة بك.",
+        "search": "البحث",
+        "words": "كلمات لها المعنى نفسه",
+        "wordsHint": "مجموعة في كل سطر، مع فواصل بين الكلمات. البحث عن كلمة يجد الأخرى أيضًا.",
+        "wordsPlaceholder": "قميص, تيشيرت",
+        "wordsWrong": "استخدم حتى {groups} سطرًا، وفي كل سطر حتى {words} كلمات قصيرة."
+      },
+      "check": {
+        "why": {
+          "dates": "ينتهي القسم قبل أن يبدأ، فلا يراه المشترون أبداً",
+          "noForm": "لم يتم اختيار نموذج منشور",
+          "noArticle": "لا توجد مقالة منشورة لعرضها"
+        }
+      },
       "sectionMove": {
         "moveTo": "نقل إلى صفحة",
         "copyTo": "نسخ إلى صفحة",
@@ -4224,116 +4653,8 @@
         "done": "تم استيراد التصميم",
         "doneWithout": "{count, plural, zero {تم استيراد التصميم. لم تُترك أي صورة.} one {تم استيراد التصميم. تُركت صورة واحدة من متجر آخر.} two {تم استيراد التصميم. تُركت صورتان من متجر آخر.} few {تم استيراد التصميم. تُركت # صور من متجر آخر.} many {تم استيراد التصميم. تُركت # صورة من متجر آخر.} other {تم استيراد التصميم. تُركت # صورة من متجر آخر.}}"
       },
-      "sections": {
-        "form": "نموذج ويب",
-        "blog_posts": "مقالات المدونة",
-        "quick_order": "طلب سريع",
-        "content_tabs": "تبويبات",
-        "branches": "الفروع"
-      },
-      "sectionHints": {
-        "form": "أحد نماذجك المنشورة، يُملأ في الصفحة نفسها.",
-        "blog_posts": "أحدث مقالاتك، أو المقالات ذات وسم واحد.",
-        "quick_order": "منتجات في صفوف مع كمياتها، تُضاف إلى السلة دفعة واحدة.",
-        "content_tabs": "نصوص وصور في تبويبات، يظهر واحد في كل مرة.",
-        "branches": "متاجرك مع العنوان والهاتف وأوقات العمل والاتجاهات."
-      },
-      "fields": {
-        "form": "النموذج",
-        "tag": "بهذا الوسم فقط",
-        "label": "اسم قصير",
-        "branchAddress": "العنوان",
-        "branchPhone": "رقم الهاتف",
-        "branchHours": "أوقات العمل",
-        "tab": "الزر",
-        "slideShade": "تعتيم هذه الشريحة",
-        "arrange": "ترتيب البلاطات",
-        "buyHere": "الشراء من الصفحة",
-        "pinNames": "أسماء المنتجات على النقاط",
-        "lettering": "الحروف",
-        "promoImage": "صورة البطاقة الإضافية",
-        "promoHeading": "عنوان البطاقة الإضافية",
-        "promoText": "نص البطاقة الإضافية",
-        "promoLink": "رابط البطاقة الإضافية",
-        "promoAt": "موضع البطاقة الإضافية",
-        "postCount": "عدد المقالات"
-      },
-      "choices": {
-        "arrange": {
-          "even": "متساوية",
-          "bento": "أحجام مختلفة"
-        },
-        "buyHere": {
-          "no": "لا",
-          "yes": "نعم"
-        },
-        "pinNames": {
-          "no": "لا",
-          "yes": "نعم"
-        },
-        "lettering": {
-          "filled": "ممتلئة",
-          "outline": "مفرغة"
-        },
-        "tab": {
-          "home": "الرئيسية",
-          "shop": "الفئات",
-          "search": "البحث",
-          "cart": "السلة",
-          "account": "الحساب",
-          "whatsapp": "واتساب",
-          "link": "رابط"
-        },
-        "kind": {
-          "form": "نموذج ويب"
-        }
-      },
-      "sectionStyle": {
-        "edgeTop": {
-          "label": "الحافة العلوية",
-          "straight": "مستقيمة",
-          "wave": "موجة",
-          "curve": "منحنية",
-          "slant": "مائلة صاعدة إلى اليمين",
-          "slant_back": "مائلة صاعدة إلى اليسار"
-        },
-        "edgeBottom": {
-          "label": "الحافة السفلية",
-          "straight": "مستقيمة",
-          "wave": "موجة",
-          "curve": "منحنية",
-          "slant": "مائلة صاعدة إلى اليمين",
-          "slant_back": "مائلة صاعدة إلى اليسار"
-        },
-        "width": {
-          "narrow": "ضيق"
-        }
-      },
-      "items": {
-        "content_tabs": "تبويب {n}",
-        "branches": "الفرع {n}",
-        "tab_bar": "الزر {n}"
-      },
       "noForm": "بلا نموذج",
       "formHint": "تظهر النماذج المنشورة فقط. أنشئ نموذجًا من نماذج الويب.",
-      "list": {
-        "parts": {
-          "stock": "المتوفر فقط",
-          "sale": "تخفيضات",
-          "brand": "العلامة التجارية",
-          "type": "نوع المنتج",
-          "tag": "الوسم",
-          "rating": "التقييم"
-        },
-        "soldOutLast": "المنتجات النافدة في الآخر",
-        "showMoreButton": "إضافة زر \"عرض المزيد\"",
-        "tagHint": "سيرى المشترون وسوم منتجاتك. اتركه متوقفًا إذا كنت تستخدم الوسوم كملاحظات خاصة بك.",
-        "search": "البحث",
-        "words": "كلمات لها المعنى نفسه",
-        "wordsHint": "مجموعة في كل سطر، مع فواصل بين الكلمات. البحث عن كلمة يجد الأخرى أيضًا.",
-        "wordsPlaceholder": "قميص, تيشيرت",
-        "wordsWrong": "استخدم حتى {groups} سطرًا، وفي كل سطر حتى {words} كلمات قصيرة."
-      },
       "languages": {
         "title": "اللغات",
         "main": "لغة المتجر",
@@ -4362,13 +4683,6 @@
         "draftName": "{name} (مسودة)",
         "savedDraft": "حُفظ كمسودة. يراه المشترون بعد نشره."
       },
-      "check": {
-        "why": {
-          "dates": "ينتهي القسم قبل أن يبدأ، فلا يراه المشترون أبداً",
-          "noForm": "لم يتم اختيار نموذج منشور",
-          "noArticle": "لا توجد مقالة منشورة لعرضها"
-        }
-      },
       "aiChange": {
         "open": "التغيير بالذكاء الاصطناعي",
         "title": "غيّر صفحتك",
@@ -4392,36 +4706,142 @@
           "show": "إظهار {name}",
           "change": "تغيير {name}"
         }
-      },
-      "mainPart": {
-        "about": "نص الصفحة",
-        "track": "حالة الطلب",
-        "contact": "نص الصفحة",
-        "faq": "نص الصفحة",
-        "shipping": "نص الصفحة",
-        "refund": "نص الصفحة",
-        "privacy": "نص الصفحة",
-        "terms": "نص الصفحة"
-      },
-      "pageNames": {
-        "track": "تتبع الطلب",
-        "about": "من نحن",
-        "contact": "اتصل بنا",
-        "faq": "الأسئلة الشائعة",
-        "shipping": "سياسة الشحن",
-        "refund": "الإرجاع واسترداد المال",
-        "privacy": "سياسة الخصوصية",
-        "terms": "شروط الخدمة"
-      },
-      "modules": {
-        "missing_page": {
-          "name": "الصفحة غير موجودة",
-          "hint": "كلماتك وصورتك وزرك الخاص عند فتح عنوان خاطئ. فعّلها لاستخدامها."
+      }
+    },
+    "reviews": {
+      "search": "ابحث في التقييمات",
+      "rating": "النجوم",
+      "product": "المنتج",
+      "reply": "رد",
+      "editReply": "تعديل الرد",
+      "replyLabel": "ردك",
+      "replyHint": "يظهر للجميع أسفل هذا التقييم في متجرك. اتركه فارغًا لإزالته.",
+      "saveReply": "حفظ الرد",
+      "replySaved": "تم حفظ الرد",
+      "cancel": "إلغاء",
+      "noMatch": "لا توجد تقييمات مطابقة."
+    },
+    "storeReady": {
+      "festive": {
+        "title": "تصاميم المناسبات",
+        "diwali": {
+          "name": "ديوالي"
         },
-        "lock_screen": {
-          "name": "شاشة القفل",
-          "hint": "كلماتك وصورتك وزرك الخاص عندما يكون المتجر مغلقًا أو محميًا بكلمة مرور. فعّلها لاستخدامها. الزر يفتح عناوين الويب فقط."
+        "holi": {
+          "name": "هولي"
+        },
+        "eid": {
+          "name": "العيد"
+        },
+        "christmas": {
+          "name": "عيد الميلاد"
+        },
+        "newYear": {
+          "name": "رأس السنة"
+        },
+        "summerSale": {
+          "name": "تخفيضات الصيف"
         }
+      }
+    },
+    "storeDrafts": {
+      "failed": "لم ينجح ذلك. يرجى المحاولة مرة أخرى.",
+      "loadError": "تعذّر التحميل.",
+      "loading": "جارٍ التحميل",
+      "name": "الاسم",
+      "cancel": "إلغاء",
+      "save": "حفظ",
+      "delete": "حذف",
+      "rename": "إعادة تسمية",
+      "duplicate": "تكرار",
+      "open": "فتح",
+      "copyOf": "نسخة من {name}",
+      "copyFailed": "تعذّر النسخ. انسخ الرابط يدويًا.",
+      "moreFor": "المزيد لـ {name}",
+      "drafts": "المسودات المحفوظة",
+      "draftsHint": "احتفظ بتصاميم أخرى لمتجرك باسم. متجرك المباشر لا يتغير.",
+      "saveAs": "احفظ هذه المسودة باسم",
+      "noDrafts": "لا توجد مسودات محفوظة بعد",
+      "noDraftsBody": "احفظ التصميم الذي تعمل عليه ثم جرّب غيره. يمكنك فتحه مرة أخرى في أي وقت.",
+      "openTitle": "فتح {name}؟",
+      "openBody": "سيحل محل المسودة التي تعمل عليها. احفظها باسم أولًا إذا أردت الاحتفاظ بها.",
+      "opened": "تم فتح {name}. تحقق منه ثم انشره.",
+      "replaceWith": "الاستبدال بهذه المسودة",
+      "replaceTitle": "استبدال {name}؟",
+      "replaceBody": "سيُستبدل التصميم المحفوظ بهذا الاسم بالمسودة التي تعمل عليها.",
+      "replace": "استبدال",
+      "saved": "تم حفظ {name}.",
+      "renamed": "تمت إعادة التسمية إلى {name}.",
+      "deleteTitle": "حذف {name}؟",
+      "deleteBody": "ستتم إزالة هذه المسودة المحفوظة وروابط معاينتها. متجرك المباشر لا يتغير.",
+      "deleted": "تم حذف {name}.",
+      "saveName": "حفظ المسودة",
+      "renameName": "إعادة تسمية المسودة",
+      "duplicateName": "تكرار المسودة",
+      "versionName": "تسمية هذا الإصدار",
+      "nameVersion": "تسمية {version}",
+      "share": "مشاركة معاينة",
+      "shareHint": "دع شخصًا يرى المسودة قبل نشرها. لا يحتاج إلى حساب ولا يمكنه الطلب.",
+      "shows": "ما الذي يعرضه",
+      "workingDraft": "المسودة التي أعمل عليها",
+      "showsWorking": "يتابع الرابط مسودتك كلما غيّرتها.",
+      "showsNamed": "يعرض الرابط هذه المسودة المحفوظة.",
+      "worksFor": "صالح لمدة",
+      "days": "{count, plural, zero {# يوم} one {يوم واحد} two {يومان} few {# أيام} many {# يومًا} other {# يوم}}",
+      "forWhom": "لمن هو (اختياري)",
+      "forWhomPlaceholder": "مثلًا: المصوّر",
+      "makeLink": "إنشاء رابط",
+      "linkMade": "تم إنشاء الرابط ونسخه.",
+      "linkCopied": "تم نسخ الرابط.",
+      "copyLink": "نسخ الرابط",
+      "openLink": "فتح",
+      "endsOn": "ينتهي في {date}",
+      "unlink": "إيقاف",
+      "unlinkTitle": "إيقاف هذا الرابط؟",
+      "unlinkBody": "لن يتمكن من لديه الرابط من رؤية المسودة بعد الآن.",
+      "unlinked": "تم إيقاف الرابط.",
+      "noLinks": "لا توجد روابط معاينة",
+      "noLinksBody": "تظهر هنا الروابط التي لا تزال تعمل.",
+      "plans": "النشر لاحقًا",
+      "plansHint": "انشر تصميمًا في وقت محدد، لمناسبة أو تخفيضات، ثم أعد متجرك المعتاد بعدها.",
+      "design": "التصميم",
+      "ownCopy": "تحتفظ الخطة بنسختها الخاصة. التغييرات اللاحقة على المسودة لا تدخل فيها.",
+      "nothingToPublish": "مسودتك مطابقة للمتجر المباشر. غيّر شيئًا أولًا أو اختر مسودة محفوظة.",
+      "planName": "الاسم (اختياري)",
+      "planNamePlaceholder": "مثلًا: تخفيضات ديوالي",
+      "goLive": "يُنشر في",
+      "comeBack": "إعادة المتجر السابق بعد ذلك",
+      "backAt": "يعود في",
+      "backHint": "إذا نشرت شيئًا آخر خلال هذه المدة، فسيبقى.",
+      "pastTime": "اختر وقتًا في المستقبل.",
+      "backTooSoon": "اختر وقتًا بعد النشر بعشر دقائق على الأقل.",
+      "schedule": "جدولة",
+      "planned": "تمت الجدولة في {date}.",
+      "noPlans": "لا شيء مجدول",
+      "noPlansBody": "تظهر هنا التصاميم التي تجدولها.",
+      "cancelPlan": "إلغاء",
+      "cancelTitle": "إلغاء {name}؟",
+      "cancelBody": "لن يُنشر. يبقى متجرك كما هو.",
+      "planCancelled": "تم الإلغاء.",
+      "endNow": "الإنهاء الآن",
+      "endTitle": "إنهاء {name} الآن؟",
+      "endBody": "يعود المتجر السابق فورًا.",
+      "planEnded": "تم الإنهاء. عاد متجرك السابق.",
+      "removePlan": "إزالة",
+      "planRemoved": "تمت الإزالة من القائمة.",
+      "goesLive": "يُنشر في {date}",
+      "fromTo": "من {from} إلى {to}",
+      "liveUntil": "مباشر حتى {date}",
+      "keptNewer": "تم الإنهاء. نشرت شيئًا آخر خلال المدة، لذلك بقي.",
+      "failedLate": "لم يُنشر: كان وقته قد انتهى.",
+      "failedPlan": "لم يُنشر: خطتك لا تشمل المتجر الإلكتروني.",
+      "failedDesign": "لم يُنشر: شيء في التصميم لم يعد مسموحًا. افتح المسودة وتحقق منها ثم أعد جدولتها.",
+      "status": {
+        "waiting": "مجدول",
+        "live": "مباشر الآن",
+        "done": "منتهٍ",
+        "cancelled": "ملغى",
+        "failed": "لم يُنشر"
       }
     },
     "posts": {
@@ -4640,161 +5060,44 @@
       "deleteTitle": "حذف هذا الملف؟",
       "deleteBody": "سيخرج من مكتبتك. إذا كانت الرسائل أو ميزات أخرى لا تزال تستخدمه فسيُحتفظ بالملف لها.",
       "deleteUsedBody": "متجرك يستخدم هذا الملف. سيخرج من المكتبة، ويستمر المتجر في عرضه حتى تستبدله هناك."
-    },
-    "catalogue": {
-      "order": {
-        "drag": "اسحب {name}",
-        "up": "انقل {name} إلى الأعلى",
-        "down": "انقل {name} إلى الأسفل",
-        "help": "لنقل عنصر، اضغط مفتاح المسافة واستخدم مفاتيح الأسهم ثم اضغط المسافة مرة أخرى. اضغط Escape للإلغاء.",
-        "picked": "تم التقاط {name}",
-        "over": "{name} الآن في الموضع {position} من {total}",
-        "dropped": "وُضع {name} في الموضع {position} من {total}",
-        "cancelled": "أُلغي نقل {name}"
-      },
-      "art": {
-        "picture": "الصورة",
-        "noPicture": "لا توجد صورة",
-        "choose": "اختر صورة",
-        "remove": "أزل الصورة",
-        "imageOnly": "اختر ملف صورة."
-      },
-      "form": {
-        "margin": "الهامش {amount} ({percent}%)",
-        "cost": "تكلفة الوحدة",
-        "costHint": "يراه فريقك فقط.",
-        "barcode": "الرمز الشريطي",
-        "setAll": "تعيين لكل الأنواع",
-        "apply": "تطبيق",
-        "videoUrl": "رابط الفيديو",
-        "videoHint": "ملف MP4 أو WebM، أو صفحة على YouTube أو Vimeo. يظهر مع الصور.",
-        "relatedHint": "تظهر أولاً أسفل هذا المنتج، قبل الاقتراحات التلقائية.",
-        "relatedRemove": "أزل {name}",
-        "relatedAdd": "أضف منتجًا",
-        "relatedSearch": "ابحث بالاسم",
-        "relatedNone": "لا يوجد منتج آخر مطابق.",
-        "sections": {
-          "video": "الفيديو",
-          "related": "منتجات ذات صلة"
-        },
-        "invalid": {
-          "cost": "أدخل مبلغًا.",
-          "barcode": "استخدم من 4 إلى 32 حرفًا أو رقمًا أو شرطة.",
-          "video": "أدخل رابط ملف MP4 أو WebM، أو صفحة على YouTube أو Vimeo."
-        },
-        "photos": {
-          "describe": "صِف الصور",
-          "describeHint": "بضع كلمات عمّا تعرضه كل صورة. تُقرأ بصوت عالٍ لمن لا يستطيع رؤيتها.",
-          "describeN": "ما تعرضه الصورة {n}"
-        }
-      },
-      "csv": {
-        "moreColumns": "أيضًا: cost (لفريقك فقط) و barcode.",
-        "fields": {
-          "cost": "التكلفة",
-          "barcode": "الرمز الشريطي"
-        }
-      },
-      "list": {
-        "bulkEdit": "تعديل الأسعار والوسوم"
-      },
-      "bulkEdit": {
-        "title": "{count, plural, =1 {تعديل منتج واحد} other {تعديل # منتجات}}",
-        "description": "تتغير كل أنواع المنتجات المختارة. لا يُحفظ شيء حتى تطبّق المعاينة.",
-        "price": "السعر",
-        "priceModes": {
-          "keep": "اتركه كما هو",
-          "set": "تعيين إلى",
-          "raisePercent": "رفع بنسبة مئوية",
-          "lowerPercent": "خفض بنسبة مئوية",
-          "raiseAmount": "رفع بمبلغ",
-          "lowerAmount": "خفض بمبلغ"
-        },
-        "percent": "النسبة المئوية",
-        "amount": "المبلغ ({currency})",
-        "rounding": "التقريب",
-        "roundings": {
-          "none": "بلا تقريب",
-          "whole": "إلى عدد صحيح",
-          "nine": "رفع لينتهي بالرقم 9"
-        },
-        "compareAt": "السعر قبل الخصم",
-        "compareModes": {
-          "keep": "اتركه كما هو",
-          "set": "تعيين إلى",
-          "old": "استخدم السعر قبل هذا التغيير",
-          "clear": "إزالة"
-        },
-        "addTags": "إضافة وسوم",
-        "removeTags": "إزالة وسوم",
-        "tagsHint": "افصل الوسوم بفواصل.",
-        "preview": "معاينة",
-        "summary": "المنتجات المتغيرة: {products}. أسعار الأنواع المتغيرة: {variants}. المنتجات دون تغيير: {skipped}.",
-        "priceLine": "السعر: من {from} إلى {to}",
-        "compareLine": "السعر قبل الخصم: من {from} إلى {to}",
-        "more": "{count, plural, =1 {سطر آخر غير معروض} other {# أسطر أخرى غير معروضة}}",
-        "cancel": "إلغاء",
-        "apply": "تطبيق التغييرات",
-        "done": "{count, plural, =1 {تم تحديث منتج واحد} other {تم تحديث # منتجات}}"
-      }
-    },
-    "reviews": {
-      "search": "ابحث في التقييمات",
-      "rating": "النجوم",
-      "product": "المنتج",
-      "reply": "رد",
-      "editReply": "تعديل الرد",
-      "replyLabel": "ردك",
-      "replyHint": "يظهر للجميع أسفل هذا التقييم في متجرك. اتركه فارغًا لإزالته.",
-      "saveReply": "حفظ الرد",
-      "replySaved": "تم حفظ الرد",
-      "cancel": "إلغاء",
-      "noMatch": "لا توجد تقييمات مطابقة."
-    },
-    "storeReady": {
-      "festive": {
-        "title": "تصاميم المناسبات",
-        "button": "تسوق الآن",
-        "diwali": {
-          "name": "ديوالي",
-          "heading": "ديوالي سعيد",
-          "text": "نتمنى لكم النور والفرح. شاهدوا ما اخترناه لهذه المناسبة.",
-          "shelf": "اختيارات ديوالي"
-        },
-        "holi": {
-          "name": "هولي",
-          "heading": "هولي سعيد",
-          "text": "نتمنى لكم يوماً مليئاً بالألوان. شاهدوا ما اخترناه لهذه المناسبة.",
-          "shelf": "اختيارات هولي"
-        },
-        "eid": {
-          "name": "العيد",
-          "heading": "عيد مبارك",
-          "text": "أطيب الأمنيات لكم ولعائلتكم. شاهدوا ما اخترناه للعيد.",
-          "shelf": "اختيارات العيد"
-        },
-        "christmas": {
-          "name": "عيد الميلاد",
-          "heading": "عيد ميلاد مجيد",
-          "text": "أطيب الأمنيات في هذا الموسم. شاهدوا ما اخترناه لعيد الميلاد.",
-          "shelf": "اختيارات عيد الميلاد"
-        },
-        "newYear": {
-          "name": "رأس السنة",
-          "heading": "سنة جديدة سعيدة",
-          "text": "نتمنى لكم عاماً طيباً. ابدؤوه بجولة في المتجر.",
-          "shelf": "لبداية العام"
-        },
-        "summerSale": {
-          "name": "تخفيضات الصيف",
-          "heading": "تخفيضات الصيف",
-          "text": "شاهدوا ما اخترناه للصيف.",
-          "shelf": "اختيارات الصيف"
-        }
-      }
     }
   },
   "ShopPublic": {
+    "buy": {
+      "askTextQty": "مرحبًا، لدي سؤال عن {product}، الكمية {quantity}: {url}"
+    },
+    "reviews": {
+      "reply": "رد المتجر"
+    },
+    "wishlist": {
+      "title": "العناصر المحفوظة",
+      "view": "عرض العناصر المحفوظة",
+      "empty": "لا يوجد شيء محفوظ على هذا الجهاز بعد.",
+      "retry": "إعادة المحاولة"
+    },
+    "search": {
+      "recent": "عمليات البحث الأخيرة",
+      "clearRecent": "مسح عمليات البحث الأخيرة",
+      "categories": "الفئات",
+      "collections": "المجموعات",
+      "similar": "نعرض منتجات مشابهة"
+    },
+    "tabs": {
+      "whatsapp": "واتساب",
+      "link": "المزيد"
+    },
+    "filters": {
+      "inStock": "المتوفر فقط",
+      "onSale": "عليه تخفيض",
+      "brand": "العلامة التجارية",
+      "type": "النوع",
+      "tag": "الوسم",
+      "rating": "التقييم",
+      "stars": "{count, plural, zero {# نجمة فأكثر} one {نجمة واحدة فأكثر} two {نجمتان فأكثر} few {# نجوم فأكثر} many {# نجمة فأكثر} other {# نجمة فأكثر}}",
+      "clear": "مسح الكل",
+      "close": "إغلاق عوامل التصفية",
+      "show": "{count, plural, zero {عرض # منتج} one {عرض منتج واحد} two {عرض منتجين} few {عرض # منتجات} many {عرض # منتجًا} other {عرض # منتج}}"
+    },
     "preview": {
       "label": "معاينة",
       "bar": "هذه معاينة لمسودة. يمكن مشاهدتها حتى {until}.",
@@ -4811,28 +5114,9 @@
       "products": "منتجات هذه المقالة",
       "more": "مقالات أخرى"
     },
-    "filters": {
-      "inStock": "المتوفر فقط",
-      "onSale": "عليه تخفيض",
-      "brand": "العلامة التجارية",
-      "type": "النوع",
-      "tag": "الوسم",
-      "rating": "التقييم",
-      "stars": "{count, plural, zero {# نجمة فأكثر} one {نجمة واحدة فأكثر} two {نجمتان فأكثر} few {# نجوم فأكثر} many {# نجمة فأكثر} other {# نجمة فأكثر}}",
-      "clear": "مسح الكل",
-      "close": "إغلاق عوامل التصفية",
-      "show": "{count, plural, zero {عرض # منتج} one {عرض منتج واحد} two {عرض منتجين} few {عرض # منتجات} many {عرض # منتجًا} other {عرض # منتج}}"
-    },
     "showMore": "عرض المزيد",
     "showingMore": "جارٍ التحميل",
     "resultShown": "{count, plural, zero {يظهر # منتج} one {يظهر منتج واحد} two {يظهر منتجان} few {تظهر # منتجات} many {يظهر # منتجًا} other {يظهر # منتج}}",
-    "search": {
-      "recent": "عمليات البحث الأخيرة",
-      "clearRecent": "مسح عمليات البحث الأخيرة",
-      "categories": "الفئات",
-      "collections": "المجموعات",
-      "similar": "نعرض منتجات مشابهة"
-    },
     "sectionForm": {
       "preview": "نموذجك"
     },
@@ -4854,26 +5138,10 @@
     "sectionMarquee": {
       "picture": "صورة"
     },
-    "tabs": {
-      "whatsapp": "واتساب",
-      "link": "المزيد"
-    },
     "noCollections": "لا توجد مجموعات بعد.",
     "playVideo": "تشغيل الفيديو",
     "watchOnVimeo": "شاهد على Vimeo",
-    "reviews": {
-      "reply": "رد المتجر"
-    },
-    "language": "اللغة",
-    "buy": {
-      "askTextQty": "مرحبًا، لدي سؤال عن {product}، الكمية {quantity}: {url}"
-    },
-    "wishlist": {
-      "title": "العناصر المحفوظة",
-      "view": "عرض العناصر المحفوظة",
-      "empty": "لا يوجد شيء محفوظ على هذا الجهاز بعد.",
-      "retry": "إعادة المحاولة"
-    }
+    "language": "اللغة"
   },
   "WebForms": {
     "notice": {

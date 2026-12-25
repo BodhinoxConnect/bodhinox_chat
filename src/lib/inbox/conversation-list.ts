@@ -1,10 +1,11 @@
 // The inbox conversation list, paged and filtered in SQL (batch 7). Server only.
 //
 // Every filter the list offers (views and folders, channel, number, agent,
-// tags, company, consent, search, the 24-hour window) is one WHERE over
+// tags, company, consent, search, the 24-hour window; v3.0-b: last message
+// dates, campaign, custom field, who replied last) is one WHERE over
 // `conversations c LEFT JOIN contacts ct`, always with the account and the
 // member's agent visibility (inbox-scope.ts), and with the member's own
-// pending snoozes left out (except in the Reminders folder). Pages are keyset
+// pending snoozes left out (except in the Reminders folder and Archived). Pages are keyset
 // pages in the list's order: latest activity first (last_message_at DESC
 // NULLS LAST, id), or, for the open-window queue, the window closing soonest
 // first. Rows come back in the shape the browser's conversations resource
@@ -13,15 +14,19 @@
 import { Prisma } from '@prisma/client';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { getResource } from '@/lib/data/contracts';
+import { inboxFiltersV2Enabled } from './filters-v2-flag';
 import { handledBySql } from './handling-history';
-import { labelOfFilter, type InboxFilter, type InboxListQuery } from './inbox-filters';
+import { labelOfFilter, showsSnoozed, type InboxFilter, type InboxListQuery } from './inbox-filters';
 import { conversationVisibleSql } from './inbox-scope';
 import { hideMessagesEnabled } from './hidden-message';
 import { loadPhoneMask, maskContactRow, maskedPhoneSearchSql } from './masking-apply';
 import { voiceTranscriptsEnabled } from '@/lib/ai/transcribe/flag';
 import { messageSearchVector, transcriptSearchVector } from './message-search';
 import { spamProtectionEnabled, whatsappBlockEnabled } from './spam/config';
+import { AD_WINDOW_COLUMNS } from '@/lib/meta-ads/free-window-sql';
+import { adLeadFollowupEnabled } from '@/lib/meta-ads/lead-followup-flag';
 import { webchatEnabled } from '@/lib/webchat/config';
+import { archivedSql, inboxArchiveEnabled, resolveHandbackEnabled, resolveSummaryEnabled } from './resolve-flags';
 
 /** Rows per page. */
 export const INBOX_PAGE_SIZE = 50;
@@ -67,6 +72,8 @@ const NOT_SNOOZED = Prisma.sql`NOT EXISTS (SELECT 1 FROM conversation_reminders 
     AND snz.kind = 'snooze' AND snz.status = 'pending' AND snz.remind_at > now())`;
 const FROM = Prisma.sql`conversations c LEFT JOIN contacts ct ON ct.account_id = c.account_id AND ct.id = c.contact_id`;
 const TRUE = Prisma.sql`TRUE`;
+/** v3.0-b: the workspace time zone (Settings > Workspace), read once per query. */
+const WORKSPACE_TZ = Prisma.raw(`COALESCE((SELECT s.timezone FROM workspace_inbox_settings s WHERE s.account_id = app_account_id()), 'Asia/Kolkata')`);
 
 const and = (parts: Prisma.Sql[]) => (parts.length ? Prisma.join(parts, ' AND ') : TRUE);
 
@@ -126,12 +133,22 @@ export function folderSql(filter: InboxFilter): Prisma.Sql {
     case 'spam':
       // spamSql picks the chats.
       return spamProtectionEnabled() ? TRUE : Prisma.sql`FALSE`;
+    case 'from-ads':
+      return adLeadFollowupEnabled()
+        ? Prisma.sql`EXISTS (SELECT 1 FROM ad_referrals r WHERE r.account_id = c.account_id AND r.conversation_id = c.id)`
+        : Prisma.sql`FALSE`;
+    case 'archived':
+      // archiveSql picks the chats.
+      return inboxArchiveEnabled() ? TRUE : Prisma.sql`FALSE`;
+    case 'blocked':
+      // `ct` is in scope wherever a query's own filter gets here (FROM); countsFor's first query names only fixed views.
+      return inboxFiltersV2Enabled() ? Prisma.sql`ct.blocked_at IS NOT NULL` : Prisma.sql`FALSE`;
     default:
       return Prisma.sql`FALSE`;
   }
 }
 
-/** The narrowing beside the view: channel tab, number, Instagram account, agent, tags, company, consent, search. */
+/** The narrowing beside the view: channel tab, number, Instagram account, agent, tags, company, consent, the v3.0-b filters, search. */
 export function narrowingSql(query: InboxListQuery, maskPhones: boolean): Prisma.Sql {
   const parts: Prisma.Sql[] = [];
   if (query.channel) parts.push(Prisma.sql`c.channel = ${query.channel}`);
@@ -151,6 +168,30 @@ export function narrowingSql(query: InboxListQuery, maskPhones: boolean): Prisma
     parts.push(Prisma.sql`(c.channel = 'whatsapp' AND ct.opted_out_at IS NULL AND ct.opted_in_at IS NOT NULL)`);
   if (query.consent === 'none')
     parts.push(Prisma.sql`(c.channel = 'whatsapp' AND ct.opted_out_at IS NULL AND ct.opted_in_at IS NULL)`);
+  // v3.0-b (parseListQuery leaves all five null while the switch is off). Whole days in the workspace time zone; bare
+  // bounds on last_message_at, so they stay a range on conversations_list_order_idx.
+  if (query.lastFrom) parts.push(Prisma.sql`c.last_message_at >= (${query.lastFrom}::date::timestamp AT TIME ZONE ${WORKSPACE_TZ})`);
+  if (query.lastTo) parts.push(Prisma.sql`c.last_message_at < ((${query.lastTo}::date + 1)::timestamp AT TIME ZONE ${WORKSPACE_TZ})`);
+  // Was sent a campaign, in the chat of the number it went out from; an Instagram recipient names its exact chat.
+  if (query.campaign)
+    parts.push(Prisma.sql`EXISTS (SELECT 1 FROM broadcast_recipients br
+      JOIN broadcasts b ON b.account_id = br.account_id AND b.id = br.broadcast_id
+      WHERE br.account_id = c.account_id AND br.contact_id = c.contact_id AND br.sent_at IS NOT NULL AND b.channel = c.channel
+        AND (b.whatsapp_config_id IS NULL OR c.whatsapp_config_id IS NULL OR b.whatsapp_config_id = c.whatsapp_config_id)
+        AND (b.channel <> 'instagram' OR br.conversation_id IS NULL OR br.conversation_id = c.id)
+        ${query.campaign === 'any' ? Prisma.empty : Prisma.sql`AND br.broadcast_id = ${query.campaign}::uuid`})`);
+  if (query.customField) {
+    const { id, op, value } = query.customField;
+    const holds = op === 'set' ? Prisma.sql`btrim(COALESCE(v.value, '')) <> ''`
+      : op === 'contains' ? Prisma.sql`v.value ILIKE ${likePattern(value)}`
+        : Prisma.sql`lower(btrim(v.value)) = lower(${value})`;
+    parts.push(Prisma.sql`EXISTS (SELECT 1 FROM contact_custom_values v
+      WHERE v.account_id = c.account_id AND v.contact_id = c.contact_id AND v.custom_field_id = ${id}::uuid AND ${holds})`);
+  }
+  if (query.lastReplyBy === 'customer')
+    parts.push(Prisma.sql`(${LAST_CUSTOMER} IS NOT NULL AND (${LAST_REPLY} IS NULL OR ${LAST_CUSTOMER} > ${LAST_REPLY}))`);
+  if (query.lastReplyBy === 'team')
+    parts.push(Prisma.sql`(${LAST_REPLY} IS NOT NULL AND (${LAST_CUSTOMER} IS NULL OR ${LAST_REPLY} >= ${LAST_CUSTOMER}))`);
   const search = query.search.trim();
   if (search) {
     const pattern = likePattern(search);
@@ -176,9 +217,10 @@ export function narrowingSql(query: InboxListQuery, maskPhones: boolean): Prisma
   return and(parts);
 }
 
+/** `expired` (History) is every chat not in `current`: with no customer message or no message at all the window is NULL, not open. */
 function sessionSql(query: InboxListQuery): Prisma.Sql {
   if (query.session === 'active' || query.session === 'current') return WINDOW_OPEN;
-  if (query.session === 'expired') return Prisma.sql`NOT ${WINDOW_OPEN}`;
+  if (query.session === 'expired') return Prisma.sql`(${WINDOW_OPEN}) IS NOT TRUE`;
   return TRUE;
 }
 
@@ -188,18 +230,32 @@ function spamSql(query: InboxListQuery): Prisma.Sql | null {
   return query.filter === 'spam' ? Prisma.sql`c.spam_at IS NOT NULL` : Prisma.sql`c.spam_at IS NULL`;
 }
 
+/**
+ * v3.0-a: archived chats are in the Archived view and in no other; null (no condition) while the switch is off. Spam wins
+ * over archive: the Spam view also holds the archived ones, or a chat that is both would be in no view.
+ */
+function archiveSql(query: InboxListQuery): Prisma.Sql | null {
+  if (!inboxArchiveEnabled() || (query.filter === 'spam' && spamProtectionEnabled())) return null;
+  return query.filter === 'archived' ? archivedSql('c') : Prisma.sql`NOT ${archivedSql('c')}`;
+}
+
 /** The inbox itself: this workspace, conversations the member may see, the page's channel. */
 function inboxSql(accountId: string, query: InboxListQuery): Prisma.Sql {
   const parts = [Prisma.sql`c.account_id = ${accountId}::uuid`, Prisma.raw(conversationVisibleSql('c'))];
   if (query.scope !== 'all') parts.push(Prisma.sql`c.channel = ${query.scope}`);
   const spam = spamSql(query);
   if (spam) parts.push(spam);
+  const archive = archiveSql(query);
+  if (archive) parts.push(archive);
   return and(parts);
 }
 
-/** Leaves out the member's snoozed conversations, except in the Reminders folder (which lists them). */
+/**
+ * Leaves out the member's snoozed conversations, except in the Reminders folder (which lists them) and in Archived: an
+ * archived chat is in no other view, Reminders included, so hiding it there would hide it everywhere.
+ */
 function snoozeSql(query: InboxListQuery): Prisma.Sql {
-  return query.filter === 'reminders' ? TRUE : NOT_SNOOZED;
+  return showsSnoozed(query.filter) ? TRUE : NOT_SNOOZED;
 }
 
 /** Every condition of the query, over `FROM`. */
@@ -234,17 +290,22 @@ export function decodeListCursor(value: string, sort: Sort): Cursor {
 
 const SAFE_COLUMN = /^[a-z_][a-z0-9_]*$/;
 const VIRTUAL = new Set(['last_customer_message_at', 'last_reply_at']);
-let columnCache: { conversation: Prisma.Sql; contact: string[]; tag: string[]; spam: boolean } | null = null;
+let columnCache: { conversation: Prisma.Sql; contact: string[]; tag: string[]; spam: boolean; archive: boolean } | null = null;
 const SPAM_COLUMNS = new Set(['spam_at', 'spam_reason', 'spam_cleared_at']);
+const ARCHIVE_COLUMNS = new Set(['archived_at']);
 /** The columns the browser may read (contracts.ts), as the conversations resource returns them. */
 function columns() {
   // spam-a: the spam columns are part of a row only while the switch is on.
   const spam = spamProtectionEnabled();
-  if (columnCache?.spam !== spam) {
+  // v3.0-a: archived_at the same way.
+  const archive = inboxArchiveEnabled();
+  if (columnCache?.spam !== spam || columnCache.archive !== archive) {
     const names = getResource('conversations', true).read
-      .filter((name) => !VIRTUAL.has(name) && SAFE_COLUMN.test(name) && (spam || !SPAM_COLUMNS.has(name)));
+      .filter((name) => !VIRTUAL.has(name) && SAFE_COLUMN.test(name) && (spam || !SPAM_COLUMNS.has(name))
+        && (archive || !ARCHIVE_COLUMNS.has(name)));
     columnCache = {
       spam,
+      archive,
       conversation: Prisma.raw(names.map((name) => `c."${name}"`).join(', ')),
       contact: getResource('contacts', true).read,
       tag: getResource('tags', true).read,
@@ -256,13 +317,13 @@ function columns() {
 const pick = (row: Record<string, unknown>, keys: readonly string[]) =>
   Object.fromEntries(keys.filter((key) => Object.hasOwn(row, key)).map((key) => [key, row[key]]));
 
-/** The row columns: the conversation, its computed times, its contact with tags. */
-const ROW_SELECT = () => Prisma.sql`${columns().conversation},
+/** The row columns: the conversation, its computed times, its contact with tags; in the From ads view also the free window's times. */
+const ROW_SELECT = (filter: InboxFilter) => Prisma.sql`${columns().conversation},
   ${LAST_CUSTOMER} AS last_customer_message_at, ${LAST_REPLY} AS last_reply_at,
   CASE WHEN ct.id IS NULL THEN NULL ELSE to_jsonb(ct) END AS contact_json,
   (SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.name, t.id), '[]'::jsonb) FROM contact_tags x
     JOIN tags t ON t.account_id = x.account_id AND t.id = x.tag_id
-    WHERE x.account_id = c.account_id AND x.contact_id = c.contact_id) AS tags_json`;
+    WHERE x.account_id = c.account_id AND x.contact_id = c.contact_id) AS tags_json${filter === 'from-ads' && adLeadFollowupEnabled() ? Prisma.sql`, ${AD_WINDOW_COLUMNS}` : Prisma.empty}`;
 
 type RawRow = Record<string, unknown> & { contact_json: Record<string, unknown> | null; tags_json: Record<string, unknown>[] | null };
 
@@ -309,7 +370,7 @@ export interface InboxListPage {
   /** Companies of this inbox's contacts, for the company filter (first page only). */
   companies?: string[];
   /** First page: the optional inbox parts that are switched on (absent when none is). */
-  features?: { spam: boolean; whatsapp_block: boolean; voice_transcripts?: true };
+  features?: { spam: boolean; whatsapp_block: boolean; voice_transcripts?: true; ad_chats?: true; resolve_actions?: true; archive?: true; filters_v2?: true };
 }
 
 async function countsFor(tx: TenantTransaction, accountId: string, query: InboxListQuery, maskPhones: boolean): Promise<InboxListCounts> {
@@ -407,7 +468,7 @@ export async function listInboxConversations(
     const order = sort === 'window' ? Prisma.sql`page.k ASC, page.id` : Prisma.sql`page.k DESC NULLS LAST, page.id`;
     const raw = await tx.$queryRaw<(RawRow & { cursor_at: string | null })[]>(Prisma.sql`
       WITH page AS MATERIALIZED (${pageIdsSql(where, sort, cursor, limit + 1)})
-      SELECT ${ROW_SELECT()}, to_char(page.k AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at
+      SELECT ${ROW_SELECT(query.filter)}, to_char(page.k AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at
       FROM page JOIN conversations c ON c.account_id = ${ctx.accountId}::uuid AND c.id = page.id
       LEFT JOIN contacts ct ON ct.account_id = c.account_id AND ct.id = c.contact_id
       ORDER BY ${order}`);
@@ -426,8 +487,13 @@ export async function listInboxConversations(
         ORDER BY 1 LIMIT 200`);
       result.companies = companies.map((row) => row.company);
       const features = { spam: spamProtectionEnabled(), whatsapp_block: whatsappBlockEnabled(),
-        ...(voiceTranscriptsEnabled() ? { voice_transcripts: true as const } : {}) };
-      if (features.spam || features.whatsapp_block || voiceTranscriptsEnabled()) result.features = features;
+        ...(voiceTranscriptsEnabled() ? { voice_transcripts: true as const } : {}),
+        ...(adLeadFollowupEnabled() ? { ad_chats: true as const } : {}),
+        // v3.0-a: a resolve has follow-ups (use POST /api/conversations/{id}/resolve), and chats can be archived.
+        ...(resolveHandbackEnabled() || resolveSummaryEnabled() ? { resolve_actions: true as const } : {}),
+        ...(inboxArchiveEnabled() ? { archive: true as const } : {}),
+        ...(inboxFiltersV2Enabled() ? { filters_v2: true as const } : {}) };
+      if (features.spam || features.whatsapp_block || voiceTranscriptsEnabled() || adLeadFollowupEnabled() || features.resolve_actions || features.archive || features.filters_v2) result.features = features;
     }
     return result;
   });
@@ -468,10 +534,11 @@ export async function matchInboxConversations(
   return withTenant(ctx, async (tx) => {
     const maskPhones = await prepare(tx, ctx);
     const spam = spamSql(query);
+    const archive = archiveSql(query);
     const matches = and([snoozeSql(query), folderSql(query.filter), narrowingSql(query, maskPhones), sessionSql(query),
-      query.scope === 'all' ? TRUE : Prisma.sql`c.channel = ${query.scope}`, ...(spam ? [spam] : [])]);
+      query.scope === 'all' ? TRUE : Prisma.sql`c.channel = ${query.scope}`, ...(spam ? [spam] : []), ...(archive ? [archive] : [])]);
     const raw = await tx.$queryRaw<(RawRow & { matches: boolean })[]>(Prisma.sql`
-      SELECT ${ROW_SELECT()}, (${matches}) AS matches FROM ${FROM}
+      SELECT ${ROW_SELECT(query.filter)}, (${matches}) AS matches FROM ${FROM}
       WHERE c.account_id = ${ctx.accountId}::uuid AND ${Prisma.raw(conversationVisibleSql('c'))} AND ${pickRows}
       ORDER BY c.updated_at DESC, c.id LIMIT ${limit + 1}`);
     const overflow = raw.length > limit;

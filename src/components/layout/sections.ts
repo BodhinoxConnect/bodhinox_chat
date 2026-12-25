@@ -59,9 +59,9 @@ const under = (pathname: string, href: string) =>
 /**
  * The sections for a workspace's enabled channels, in sidebar order (Settings last). `webchat`
  * (v1.2-w3, the workspace has a website chat widget): web chats are listed only in the All view, so
- * Inbox links there even with one channel enabled. `tasks` (v1.3-h, its switch is on): the Tasks tab under Leads is the real one, not a preview.
+ * Inbox links there even with one channel enabled. `tasks` (v1.3-h, its switch is on): Leads has a Tasks tab. `tickets` (v2.2-e): and a Tickets tab.
  */
-export function buildSections(enabled: readonly Channel[] | null | undefined, opts?: { webchat?: boolean; tasks?: boolean }): Section[] {
+export function buildSections(enabled: readonly Channel[] | null | undefined, opts?: { webchat?: boolean; tasks?: boolean; tickets?: boolean }): Section[] {
   const channels = navChannels(enabled);
   const both = channels.length > 1 || opts?.webchat === true;
   const sections: Section[] = [
@@ -117,6 +117,7 @@ export function buildSections(enabled: readonly Channel[] | null | undefined, op
         { href: '/appointments', labelKey: 'appointments' },
         // P4 UI preview while the tasks switch is off: follow-up tasks (sample data).
         { href: '/tasks', labelKey: 'tasks', ...(opts?.tasks ? {} : { preview: true }) },
+        ...(opts?.tickets ? [{ href: '/tickets', labelKey: 'tickets' }] : []),
       ],
     },
     {

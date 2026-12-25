@@ -39,10 +39,16 @@ import {
 import { useTranslations } from 'next-intl';
 import { useCan } from '@/hooks/use-can';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { useSendGuard } from '@/hooks/use-send-guard';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
+import { resumeToast } from '@/components/broadcasts/resume-toast';
 import { CampaignCostCard } from '@/components/broadcasts/campaign-cost';
+import { CampaignSpendCard } from '@/components/broadcasts/campaign-spend';
 import { BROADCAST_STATUS_TONE as STATUS_TONE, SearchField, StatusPill } from '@/components/broadcasts/campaign-ui';
 import { BroadcastActionsMenu, primaryAction, useBroadcastActions } from '@/components/broadcasts/broadcast-actions';
+import { fetchSentTemplates } from '@/lib/whatsapp/sent-templates-client';
+import { CampaignLabelChips, useCampaignLabels } from '@/components/broadcasts/campaign-organise';
+import { CampaignOrdersDialog } from '@/components/broadcasts/campaign-orders-dialog';
 import { BroadcastMessageCard } from '@/components/broadcasts/broadcast-message-card';
 import { ChannelDot, FailedTagNote, broadcastStarted, campaignFunnel, pauseReasonKey } from '@/components/broadcasts/broadcast-display';
 import { AbResultsCard, useAbResults } from '@/components/broadcasts/ab-results-card';
@@ -52,7 +58,7 @@ import { cn } from '@/lib/utils';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { FINAL_RECIPIENT_CODES } from '@/lib/whatsapp/send-refusal-codes';
 import { recipientFailure } from '@/lib/broadcasts/recipient-failure';
-import { DatePicker } from "@/components/ui/date-picker";
+import { RescheduleRow } from '@/components/broadcasts/reschedule-row';
 
 // Chip order follows the prototype: furthest along first.
 const RECIPIENT_STATUSES: readonly RecipientStatus[] = [
@@ -151,6 +157,9 @@ export default function BroadcastDetailPage() {
   // Recipients Meta rate-limited at least once, and how many were sent on a later automatic pass.
   const [autoRetry, setAutoRetry] = useState<{ retried: number; recovered: number }>({ retried: 0, recovered: 0 });
   const [selectedUncertain, setSelectedUncertain] = useState<Set<string>>(new Set());
+  // ie-a: marketing sends wait for the workspace's quiet hours to end.
+  const sendGuard = useSendGuard();
+  const [marketing, setMarketing] = useState(false);
   const confirm = useConfirm();
   const [reconciling, setReconciling] = useState(false);
   const [newTime, setNewTime] = useState('');
@@ -233,6 +242,16 @@ export default function BroadcastDetailPage() {
     fetchData();
   }, [fetchData]);
 
+  // Only a marketing template waits, so the template's category is read while quiet hours are switched on.
+  const guardedTemplate = sendGuard?.settings.quiet_hours_enabled && broadcast?.status === 'sending' && broadcast.channel !== 'instagram' ? broadcast.template_name : null;
+  useEffect(() => {
+    if (!guardedTemplate) return;
+    let live = true;
+    void fetchSentTemplates({ broadcast: broadcastId }, [guardedTemplate]).catch(() => [])
+      .then((rows) => { if (live) setMarketing(String(rows[0]?.category ?? '').toUpperCase() === 'MARKETING'); });
+    return () => { live = false; };
+  }, [guardedTemplate, broadcastId]);
+
   const filteredRecipients = useMemo(() => {
     const q = recipientQuery.trim().toLowerCase();
     return recipients.filter((r) => (statusFilter === 'all' || r.status === statusFilter) &&
@@ -245,7 +264,13 @@ export default function BroadcastDetailPage() {
   const ab = useAbResults(broadcastId, broadcast);
   const tAb = useTranslations('Campaigns.abTest');
   const versionLabel = (r: BroadcastRecipient) => ab?.versions.find((v) => v.id === r.variant_id)?.label ?? '';
-  const actions = useBroadcastActions({ onChanged: fetchData, afterDelete: () => router.push('/broadcasts') });
+  const [labelsVersion, setLabelsVersion] = useState(0);
+  const [ordersOpen, setOrdersOpen] = useState(false);
+  const changed = useCallback(() => {
+    setLabelsVersion((n) => n + 1);
+    return fetchData();
+  }, [fetchData]);
+  const actions = useBroadcastActions({ onChanged: changed, afterDelete: () => router.push('/broadcasts') });
 
   function handleExport() {
     if (!broadcast) return;
@@ -298,16 +323,7 @@ export default function BroadcastDetailPage() {
         return;
       }
 
-      toast.success(
-        !payload.resuming
-          ? t('toastResumeNothing')
-          : payload.remaining > 0
-          ? t('toastResumeStartedCapped', {
-              count: payload.resuming,
-              remaining: payload.remaining,
-            })
-          : t('toastResumeStarted', { count: payload.resuming }),
-      );
+      toast.success(t(...resumeToast(payload)));
       // The worker sends after the 202, so the counts here are a
       // snapshot; reload to pick up the first of it.
       await fetchData();
@@ -354,13 +370,13 @@ export default function BroadcastDetailPage() {
     });
   }
 
-  async function changeSchedule(method: 'PATCH' | 'DELETE') {
+  async function changeSchedule(method: 'PATCH' | 'DELETE', scheduledAt?: string) {
     setScheduleBusy(true);
     try {
       const res = await authFetch(`/api/broadcasts/${broadcastId}/schedule`, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        ...(method === 'PATCH' ? { body: JSON.stringify({ scheduledAt: new Date(newTime).toISOString() }) } : {}),
+        ...(method === 'PATCH' ? { body: JSON.stringify({ scheduledAt }) } : {}),
       });
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -379,6 +395,7 @@ export default function BroadcastDetailPage() {
 
   const salesIds = useMemo(() => [broadcastId], [broadcastId]);
   const sales = useCampaignSales(salesIds)[broadcastId];
+  const labels = useCampaignLabels(salesIds, labelsVersion).by_campaign[broadcastId];
 
   if (loading) {
     return <PageLoading />;
@@ -399,6 +416,8 @@ export default function BroadcastDetailPage() {
   }
 
   const status = getBroadcastStatus(broadcast.status);
+  const linkTags = [['utm_source', broadcast.utm_source], ['utm_medium', broadcast.utm_medium], ['utm_campaign', broadcast.utm_campaign]]
+    .flatMap(([key, value]) => (value ? [`${key}=${value}`] : [])).join(', ');
   const lead = primaryAction(broadcast, actions.canSend);
 
   const notStarted = broadcast.status === 'scheduled' || broadcast.status === 'cancelled' || broadcast.status === 'draft';
@@ -406,6 +425,9 @@ export default function BroadcastDetailPage() {
   // still pending and nothing left to move them. Name that state rather
   // than leaving a permanently pulsing "sending" badge.
   const isStalled = broadcast.status === 'sending' && pendingCount > 0;
+  // People wait by their own number's time zone, so the hint names no time and also follows the stalled text by day.
+  const mayWaitForQuietHours = isStalled && marketing && sendGuard?.settings.quiet_hours_enabled === true;
+  const waitsForQuietHours = isStalled && marketing && sendGuard?.quiet_now === true;
   // Held back people are not sent to yet either (v1.4-m); they wait on purpose, so they never read as stalled.
   const unsentCount = pendingCount + (statusCounts.held ?? 0);
   const isPaused = broadcast.status === 'paused';
@@ -436,13 +458,14 @@ export default function BroadcastDetailPage() {
           title={broadcast.name}
           subtitle={
             <div className="flex flex-col gap-1.5">
-              <span className={broadcast.send_route === 'marketing_api' ? 'flex flex-wrap items-center gap-2' : undefined}>
+              <span className={broadcast.send_route === 'marketing_api' || (actions.organise && broadcast.archived_at) ? 'flex flex-wrap items-center gap-2' : undefined}>
                 <StatusPill tone={STATUS_TONE[broadcast.status] ?? 'neutral'} pulse={status.pulse}>
                   {tStatus(status.label)}
                 </StatusPill>
                 {broadcast.send_route === 'marketing_api' && (
                   <Badge variant="outline" title={t('optimisedDeliveryHint')}>{t('optimisedDelivery')}</Badge>
                 )}
+                {actions.organise && broadcast.archived_at && <StatusPill>{tc('organise.archivedPill')}</StatusPill>}
               </span>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
                 <span className="inline-flex items-center gap-1.5">
@@ -476,6 +499,7 @@ export default function BroadcastDetailPage() {
                   {t('createdAt', { date: formatDate(broadcast.created_at, 'day') })}
                 </span>
               </div>
+              <CampaignLabelChips labels={labels} />
               {failedTagName && <FailedTagNote name={failedTagName} onlyInvalid={broadcast.failed_tag_invalid_only} />}
             </div>
           }
@@ -496,6 +520,7 @@ export default function BroadcastDetailPage() {
         />
       </div>
       {actions.dialogs}
+      {actions.organise && canSend && <CampaignOrdersDialog campaign={broadcast} open={ordersOpen} onOpenChange={setOrdersOpen} />}
 
       {/* The report on the left; the message, in its phone, stays in view on the right (below the figures on a phone). */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px] lg:grid-rows-[auto_1fr] xl:gap-x-10">
@@ -515,10 +540,7 @@ export default function BroadcastDetailPage() {
             {t('scheduledFor', { when: formatDate(broadcast.scheduled_at) })}
           </p>
           {canSend && <div className="flex flex-wrap items-center gap-2">
-            <DatePicker time label={t('newTime')} value={newTime} onChange={(v) => setNewTime(v)} />
-            <Button variant="outline" size="sm" disabled={!newTime || scheduleBusy} onClick={() => changeSchedule('PATCH')}>
-              {t('reschedule')}
-            </Button>
+            <RescheduleRow value={newTime} onChange={setNewTime} busy={scheduleBusy} onReschedule={(at) => void changeSchedule('PATCH', at)} />
             <Button variant="outline" size="sm" disabled={scheduleBusy} onClick={() => changeSchedule('DELETE')}
               className="border-red-500/30 text-red-600 hover:bg-red-500/10 dark:text-red-400">
               {t('cancelSchedule')}
@@ -540,7 +562,7 @@ export default function BroadcastDetailPage() {
           <div>
             {/* Paused by the system after a Meta refusal: why, and what to do before resuming. */}
             {broadcast.pause_reason && (
-              <p className="font-medium text-foreground">{t(`pauseReason.${pauseReasonKey(broadcast.pause_reason)}`)}</p>
+              <p className="font-medium text-foreground">{t(`pauseReason.${pauseReasonKey(broadcast)}`)}</p>
             )}
             {/* "Resume to keep sending" is wrong while its template is in review, or once Meta changed it. */}
             {broadcast.pause_reason !== 'awaiting_template' && broadcast.pause_reason !== 'template_changed' && (
@@ -554,12 +576,15 @@ export default function BroadcastDetailPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-group border border-separator bg-grouped-surface p-4">
           <div className="text-sm">
             <p className="font-medium text-foreground">
-              {isStalled ? t('resumeStalledTitle') : t('resumeTitle')}
+              {waitsForQuietHours ? t('quietWaitTitle') : isStalled ? t('resumeStalledTitle') : t('resumeTitle')}
             </p>
             <p className="mt-0.5 text-muted-foreground">
-              {isStalled
+              {waitsForQuietHours
+                ? t('quietWaitHint')
+                : isStalled
                 ? t('resumeStalledHint', { count: pendingCount })
                 : t('resumeHint', { count: retryableCount })}
+              {mayWaitForQuietHours && !waitsForQuietHours && ` ${t('quietWaitHint')}`}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -690,7 +715,19 @@ export default function BroadcastDetailPage() {
               {t('sales.title')}
             </span>
             <span className="flex items-baseline gap-4 tabular-nums">
-              <span className="text-muted-foreground">{sales.orders ? t('sales.orders', { count: sales.orders }) : t('sales.none')}</span>
+              {actions.organise && canSend && sales.orders > 0 ? (
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-label={t('sales.ordersLink', { count: sales.orders })}
+                  onClick={() => setOrdersOpen(true)}
+                  className="rounded-sm text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {t('sales.orders', { count: sales.orders })}
+                </button>
+              ) : (
+                <span className="text-muted-foreground">{sales.orders ? t('sales.orders', { count: sales.orders }) : t('sales.none')}</span>
+              )}
               {sales.orders > 0 && (
                 <span className="text-lg font-semibold text-foreground" aria-label={t('sales.revenue')}>{revenueText(sales)}</span>
               )}
@@ -711,6 +748,9 @@ export default function BroadcastDetailPage() {
           <span className="truncate text-xs text-muted-foreground" title={broadcast.tracked_url}>
             {t('trackedTo', { url: broadcast.tracked_url })}
           </span>
+          {linkTags && (
+            <span className="w-full truncate text-xs text-muted-foreground" title={linkTags}>{t('utmTags', { tags: linkTags })}</span>
+          )}
         </div>
       )}
 
@@ -725,6 +765,17 @@ export default function BroadcastDetailPage() {
         </div>
       )}
 
+      {/* Instagram campaigns have no Meta charge. The cap of an API campaign cannot be changed: only the monthly limit applies,
+          and an admin can allow its people without a price. */}
+      {broadcast.channel !== 'instagram' && (
+        <CampaignSpendCard
+          broadcastId={broadcast.id}
+          refreshKey={`${broadcast.status}:${broadcast.sent_count}`}
+          canSend={canSend && ['scheduled', 'sending', 'paused'].includes(broadcast.status)}
+          canCap={broadcast.kind !== 'api'}
+          isAdmin={canReconcile}
+        />
+      )}
       <CampaignCostCard broadcastId={broadcast.id} />
       </div>
 

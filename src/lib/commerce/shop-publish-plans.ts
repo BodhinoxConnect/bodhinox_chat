@@ -20,6 +20,8 @@ export const THEME_PLAN_JOB = 'shop.theme_plan';
 export const OPEN_PLANS = 10;
 const ENDED_PLANS = 10;
 const YEAR = 366 * 86_400_000;
+/** A design without an end that is this late does not go live any more: the shop may have moved on since. */
+const LATEST_PUBLISH_MS = 24 * 3_600_000;
 /** The shortest time a planned design is live before the way back. */
 export const SHORTEST_PLAN_MS = 10 * 60_000;
 
@@ -72,15 +74,15 @@ export async function getPlans(ctx: TenantContext): Promise<PublishPlan[]> {
 
 const queueStep = (tx: TenantTransaction, accountId: string, planId: string, step: 'publish' | 'revert', runAt: Date) =>
   tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
-    VALUES(${THEME_PLAN_JOB},${accountId}::uuid,${JSON.stringify({ planId, step })}::jsonb,${`shop-plan:${planId}:${step}`},${runAt})
+    VALUES(${THEME_PLAN_JOB},${accountId}::uuid,${JSON.stringify({ planId, step, dueAt: runAt.toISOString() })}::jsonb,${`shop-plan:${planId}:${step}`},${runAt})
     ON CONFLICT(dedupe_key) DO NOTHING`;
 
-interface PlanRow { id: string; document: unknown; revert_at: Date | null; status: PlanStatus; version_number: number | null; before: { template: string; theme: unknown; document: unknown } | null }
+interface PlanRow { id: string; document: unknown; publish_at: Date; revert_at: Date | null; status: PlanStatus; version_number: number | null; before: { template: string; theme: unknown; document: unknown } | null }
 
 /** The shop first, then the plan: everyone locks in this order. */
 async function lockPlan(tx: TenantTransaction, accountId: string, planId: string): Promise<PlanRow | null> {
   await tx.$queryRaw`SELECT 1 AS ok FROM shop_storefronts WHERE account_id=${accountId}::uuid FOR UPDATE`;
-  const [row] = await tx.$queryRaw<PlanRow[]>`SELECT id::text AS id, document, revert_at, status, version_number, before FROM shop_publish_plans
+  const [row] = await tx.$queryRaw<PlanRow[]>`SELECT id::text AS id, document, publish_at, revert_at, status, version_number, before FROM shop_publish_plans
     WHERE account_id=${accountId}::uuid AND id=${planId}::uuid FOR UPDATE`;
   return row ?? null;
 }
@@ -161,8 +163,10 @@ export async function handleThemePlanJob(accountId: string, { planId, step }: { 
     const plan = await lockPlan(tx, accountId, planId);
     if (!plan || plan.status !== (step === 'publish' ? 'waiting' : 'live')) return;
     if (step === 'revert') { await goBack(tx, accountId, plan, null); return; }
-    // Its time was over before the worker came to it.
-    if (plan.revert_at && plan.revert_at <= now) {
+    // Its time was over before the worker came to it. Without an end: it is a day late, or a later plan has gone live already.
+    const [{ passed }] = await tx.$queryRaw<{ passed: boolean }[]>`SELECT EXISTS (SELECT 1 FROM shop_publish_plans
+      WHERE account_id=${accountId}::uuid AND publish_at > ${plan.publish_at} AND version_number IS NOT NULL) AS passed`;
+    if (plan.revert_at ? plan.revert_at <= now : passed || now.getTime() - plan.publish_at.getTime() > LATEST_PUBLISH_MS) {
       await endPlan(tx, accountId, plan.id, 'failed', 'too_late');
       await planAudit(tx, accountId, plan.id, 'failed', { problem: 'too_late' });
       return;
@@ -179,7 +183,7 @@ export async function handleThemePlanJob(accountId: string, { planId, step }: { 
       return;
     }
     // One whose time is over but whose way back is still to run goes back first: its design must not be taken for the usual one.
-    const over = await tx.$queryRaw<PlanRow[]>`SELECT id::text AS id, document, revert_at, status, version_number, before FROM shop_publish_plans
+    const over = await tx.$queryRaw<PlanRow[]>`SELECT id::text AS id, document, publish_at, revert_at, status, version_number, before FROM shop_publish_plans
       WHERE account_id=${accountId}::uuid AND status='live' AND revert_at <= ${now} ORDER BY revert_at FOR UPDATE`;
     for (const old of over) await goBack(tx, accountId, old, null);
     const [live] = await tx.$queryRaw<{ template: string; theme: unknown; document: unknown }[]>`
@@ -192,4 +196,23 @@ export async function handleThemePlanJob(accountId: string, { planId, step }: { 
     await planAudit(tx, accountId, plan.id, 'live', { number });
     if (back) await queueStep(tx, accountId, plan.id, 'revert', back);
   }, getWorkerPrisma());
+}
+
+const REVIVE_EVERY_MS = 60 * 60_000;
+/** A step that still fails this long after its time is given up; the owner can cancel or end the plan. */
+const REVIVE_DAYS = 14;
+let lastRevive = Number.NEGATIVE_INFINITY;
+
+/**
+ * Puts plan steps whose job ran out of attempts back in the queue, at most hourly (worker, with the other periodic work); returns how
+ * many. Without it the plan would stay waiting or live for good. The step looks at the plan's status under its lock, so one that was
+ * done or cancelled meanwhile does nothing, and none is done twice. Each gets its own time back, so the oldest runs first.
+ */
+export async function reviveThemePlanJobs(now = Date.now(), force = false): Promise<number> {
+  if (!force && now - lastRevive < REVIVE_EVERY_MS) return 0;
+  const count = await getWorkerPrisma().$executeRaw`UPDATE jobs SET status='pending', attempts=0, run_at=(payload->>'dueAt')::timestamptz, lease_until=NULL, lease_token=NULL, updated_at=now()
+    WHERE type=${THEME_PLAN_JOB} AND status='failed'
+      AND (payload->>'dueAt')::timestamptz > now() - make_interval(days => ${REVIVE_DAYS}::int)`;
+  lastRevive = now;
+  return count;
 }

@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Download, List, Plus, Trash2, Users } from 'lucide-react';
+import { Download, List, Loader2, Plus, Trash2, Users } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { authFetch } from '@/lib/auth/client';
 import { fetchLists, type ListSummary } from '@/lib/audience/client';
@@ -59,6 +59,14 @@ export function ListsTab() {
       live = false;
     };
   }, []);
+
+  // v3.1-b: a large frozen segment is copied in by a job; look again until it is done.
+  const copying = lists?.some((list) => list.freeze_state === 'pending') ?? false;
+  useEffect(() => {
+    if (!copying) return;
+    const timer = setInterval(() => { fetchLists().then(setLists).catch(() => {}); }, 5_000);
+    return () => clearInterval(timer);
+  }, [copying]);
 
   const view = (list: ListSummary) => router.push(`/contacts?list=${list.id}`);
 
@@ -130,22 +138,35 @@ export function ListRow({ list, canEdit, canExport, onView, onExport, onDelete }
 }) {
   const t = useTranslations('Contacts.redesign');
   const locale = useLocale();
+  // v3.1-b: still being filled, or never filled, there is nobody to see or export.
+  const ready = !list.freeze_state;
+  const exportable = canExport && ready;
   return (
     <ManageRow
       data-list-row
       icon={<List />}
-      name={<>{list.name}<span className="sr-only">, {t('segmentsTab.view')}</span></>}
+      name={<>{list.name}{ready && <span className="sr-only">, {t('segmentsTab.view')}</span>}</>}
       title={list.name}
-      href={`/contacts?list=${list.id}`}
-      value={<PeopleCount count={list.member_count.toLocaleString(locale)} unit={t('segmentsTab.people', { count: list.member_count })} />}
+      href={ready ? `/contacts?list=${list.id}` : undefined}
+      detail={list.freeze_state === 'pending' ? (
+        <p role="status" className="flex items-center gap-2 text-[13px] text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" />
+          {t('listsTab.copying')}
+        </p>
+      ) : list.freeze_state === 'failed' ? (
+        <p className="text-[13px] text-amber-700 dark:text-amber-300">{t('listsTab.copyFailed')}</p>
+      ) : undefined}
+      value={ready ? <PeopleCount count={list.member_count.toLocaleString(locale)} unit={t('segmentsTab.people', { count: list.member_count })} /> : undefined}
       menuLabel={t('segmentsTab.actionsFor', { name: list.name })}
-      menu={(canEdit || canExport) && (
+      menu={(canEdit || exportable) && (
         <>
-          <DropdownMenuItem onClick={onView}>
-            <Users className="size-4" />
-            {t('segmentsTab.view')}
-          </DropdownMenuItem>
-          {canExport && (
+          {ready && (
+            <DropdownMenuItem onClick={onView}>
+              <Users className="size-4" />
+              {t('segmentsTab.view')}
+            </DropdownMenuItem>
+          )}
+          {exportable && (
             <DropdownMenuItem onClick={onExport}>
               <Download className="size-4" />
               {t('segmentsTab.export')}
@@ -153,7 +174,7 @@ export function ListRow({ list, canEdit, canExport, onView, onExport, onDelete }
           )}
           {canEdit && (
             <>
-              <DropdownMenuSeparator className="bg-border" />
+              {ready && <DropdownMenuSeparator className="bg-border" />}
               <DropdownMenuItem variant="destructive" onClick={onDelete}>
                 <Trash2 className="size-4" />
                 {t('segmentsTab.delete')}

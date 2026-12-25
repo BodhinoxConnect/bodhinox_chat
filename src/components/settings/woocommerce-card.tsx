@@ -35,6 +35,7 @@ interface WooStore {
   delivery_url: string;
   cod_confirm_enabled: boolean;
   cod_declined_status: 'on-hold' | 'cancelled' | null;
+  cod_confirm_on_hold: boolean;
 }
 
 const WOO_EVENTS: CommerceEventName[] = ['order_created', 'order_paid', 'order_fulfilled', 'order_cancelled'];

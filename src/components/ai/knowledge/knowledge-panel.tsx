@@ -79,13 +79,14 @@ export function KnowledgePanel({ canEdit, onChange, canManageAccess = canEdit, c
   const [deleting, setDeleting] = useState<KnowledgeSourceView | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [reindexing, setReindexing] = useState(false);
+  const [exactAvailable, setExactAvailable] = useState(false);
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
     try {
       const res = await authFetch('/api/ai/knowledge/sources');
       const data = await res.json().catch(() => ({}));
-      if (res.ok) { setSources(data.sources ?? []); setLoadError(false); }
+      if (res.ok) { setSources(data.sources ?? []); setExactAvailable(data.exact_answers_available === true); setLoadError(false); }
       else if (!quiet) setLoadError(true);
     } catch {
       if (!quiet) setLoadError(true);
@@ -267,7 +268,7 @@ export function KnowledgePanel({ canEdit, onChange, canManageAccess = canEdit, c
             className="block w-full text-start outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset">
             <strong className="line-clamp-2 text-body font-medium break-words sm:line-clamp-1">{s.title}</strong>
             <small className="flex min-w-0 items-center gap-1.5 text-footnote text-muted-foreground">
-              <span className="truncate">{s.url ?? t(`kind.${kindKey(s)}`)}</span>
+              <span className="truncate">{s.url ?? t(`kind.${kindKey(s, exactAvailable)}`)}</span>
               {s.min_role === 'admin' && <span className="flex shrink-0 items-center gap-1"><Lock className="size-3" aria-hidden />{ta('roles.admin')}</span>}
             </small>
           </button>
@@ -384,7 +385,7 @@ export function KnowledgePanel({ canEdit, onChange, canManageAccess = canEdit, c
       )}
 
       {dialog && (
-        <SourceDialog state={dialog} onClose={() => setDialog(null)}
+        <SourceDialog state={dialog} exactAvailable={exactAvailable} onClose={() => setDialog(null)}
           onSaved={(source, message) => {
             toast.success(message);
             setGroup('all'); setQuery('');
@@ -394,7 +395,7 @@ export function KnowledgePanel({ canEdit, onChange, canManageAccess = canEdit, c
           }} />
       )}
       {viewing && (
-        <SourceDetailDialog source={viewing} canEdit={canEdit} onClose={() => setViewing(null)}
+        <SourceDetailDialog source={viewing} canEdit={canEdit} exactAvailable={exactAvailable} onClose={() => setViewing(null)}
           onEdit={(state) => { setViewing(null); setDialog(state); }} />
       )}
       <ConfirmDialog

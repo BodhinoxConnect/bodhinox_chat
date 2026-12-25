@@ -31,7 +31,7 @@ import {
 import { addDays, localDay, zoneLabel } from '@/lib/appointments/time';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { WeekGrid, type GridMove, type HoursRow } from './week-grid';
-import type { AppointmentStatus } from '@/lib/appointments/types';
+import type { AppointmentSource, AppointmentStatus } from '@/lib/appointments/types';
 
 export interface ScheduleItem {
   id: string;
@@ -48,6 +48,7 @@ export interface ScheduleItem {
   contact_name: string | null;
   conversation_id: string | null;
   version: number;
+  source?: AppointmentSource;
   payment_status?: string;
 }
 

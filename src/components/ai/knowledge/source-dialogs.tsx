@@ -8,18 +8,19 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useFormatter, useNow, useTranslations } from 'next-intl';
-import { FileText, FileUp, Globe, HelpCircle, Loader2, Network, Type } from 'lucide-react';
+import { FileText, FileUp, Globe, HelpCircle, Loader2, Network, Plus, Type, X } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { GroupedList, GroupedListField, groupedControl } from '@/components/ui/grouped-list';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { AppIcon } from '../kit/app-icon';
 import { ROW_HAIRLINE } from '../kit/page-kit';
-import { ACCEPTED_UPLOADS, kindKey, UPLOAD_MAX_BYTES, type KnowledgeSourceView } from './source-view';
+import { ACCEPTED_UPLOADS, kindKey, qaBody, sendsExact, tooLongForInstagram, UPLOAD_MAX_BYTES, type KnowledgeSourceView } from './source-view';
 
 export type AddMode = 'website' | 'sitemap' | 'file' | 'qa' | 'text';
 const MODES = [
@@ -29,14 +30,18 @@ const MODES = [
 /** A row's own field: no box, its text at the end of the row like iOS. */
 const inlineField = cn(groupedControl, 'min-w-0 flex-1 px-2 text-end');
 const stackedField = cn(groupedControl, '-mx-2 w-[calc(100%+1rem)] px-2');
+/** Other wordings of an exact answer's question, as the server allows. */
+const MAX_ALTS = 5;
 const EXTENSIONS = ['pdf', 'docx', 'txt', 'md'];
 
 export type SourceDialogState =
   | { kind: 'add'; preset?: string }
   | { kind: 'edit'; source: KnowledgeSourceView; question?: string; answer?: string; title?: string; content?: string };
 
-export function SourceDialog({ state, onClose, onSaved }: {
+export function SourceDialog({ state, exactAvailable, onClose, onSaved }: {
   state: SourceDialogState;
+  /** The server offers exact answers (ie-h). */
+  exactAvailable: boolean;
   onClose: () => void;
   onSaved: (source: KnowledgeSourceView, message: string) => void;
 }) {
@@ -52,6 +57,8 @@ export function SourceDialog({ state, onClose, onSaved }: {
   const [question, setQuestion] = useState(editing?.question ?? (state.kind === 'add' ? (state.preset ?? '').slice(0, 300) : ''));
   const [answer, setAnswer] = useState(editing?.answer ?? '');
   const [content, setContent] = useState(editing?.content ?? '');
+  const [exact, setExact] = useState(editing?.source.exact_answer ?? false);
+  const [alts, setAlts] = useState<string[]>(editing?.source.alt_questions ?? []);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -80,7 +87,7 @@ export function SourceDialog({ state, onClose, onSaved }: {
     } else if (mode === 'qa') {
       if (!question.trim()) return fail('question');
       if (!answer.trim()) return fail('answer');
-      const body = { question: question.trim(), answer: answer.trim() };
+      const body = qaBody({ question, answer, exact, alts }, exactAvailable);
       req = editing
         ? { path: `/api/ai/knowledge/sources/${editing.source.id}`, method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
         : { path: '/api/ai/knowledge/sources', method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'qa', ...body }) };
@@ -175,6 +182,38 @@ export function SourceDialog({ state, onClose, onSaved }: {
                 </GroupedListField>
               </GroupedList>
             )}
+            {mode === 'qa' && exactAvailable && (
+              <GroupedList footer={<>
+                <span id="src-exact-hint" className="block">{t('add.exactHint')}</span>
+                {exact && tooLongForInstagram(answer) && <span className="mt-1 block" role="status">{t('add.exactInstagramHint')}</span>}
+              </>}>
+                <GroupedListField label={t('add.exactLabel')} htmlFor="src-exact">
+                  <Switch id="src-exact" checked={exact} onCheckedChange={setExact} aria-describedby="src-exact-hint" />
+                </GroupedListField>
+              </GroupedList>
+            )}
+            {mode === 'qa' && exactAvailable && exact && (
+              <div className="space-y-2" role="group" aria-labelledby="src-alts-label">
+                <p id="src-alts-label" className="px-4 text-footnote font-medium text-muted-foreground">{t('add.altLabel')}</p>
+                {alts.length > 0 && (
+                  <GroupedList>
+                    {alts.map((alt, i) => (
+                      <div key={i} className={cn(ROW_HAIRLINE, 'flex min-h-11 items-center gap-2 ps-4 pe-1')}>
+                        <Input maxLength={300} value={alt} aria-label={`${t('add.altLabel')} ${i + 1}`} placeholder={t('add.altPlaceholder')} className={cn(groupedControl, '-ms-2 min-w-0 flex-1 px-2')}
+                          onChange={(e) => setAlts((all) => all.map((a, j) => (j === i ? e.target.value : a)))} />
+                        <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0 sm:size-9" aria-label={`${t('add.altRemove')} ${i + 1}`}
+                          onClick={() => setAlts((all) => all.filter((_, j) => j !== i))}>
+                          <X className="size-4" aria-hidden />
+                        </Button>
+                      </div>
+                    ))}
+                  </GroupedList>
+                )}
+                <Button type="button" variant="outline" size="sm" disabled={alts.length >= MAX_ALTS} onClick={() => setAlts((all) => [...all, ''])}>
+                  <Plus className="size-4" aria-hidden />{t('add.altAdd')}
+                </Button>
+              </div>
+            )}
             {mode === 'text' && (
               <GroupedList>
                 <GroupedListField stacked label={t('add.textTitle')} htmlFor="src-title">
@@ -204,9 +243,10 @@ interface Detail {
   content: { kind: 'text'; text: string; truncated: boolean } | { kind: 'qa'; question: string; answer: string } | null;
 }
 
-export function SourceDetailDialog({ source, canEdit, onClose, onEdit }: {
+export function SourceDetailDialog({ source, canEdit, exactAvailable, onClose, onEdit }: {
   source: KnowledgeSourceView;
   canEdit: boolean;
+  exactAvailable: boolean;
   onClose: () => void;
   onEdit: (state: SourceDialogState) => void;
 }) {
@@ -239,7 +279,7 @@ export function SourceDetailDialog({ source, canEdit, onClose, onEdit }: {
       <DialogContent className="max-h-[90vh] overflow-y-auto border-border bg-popover sm:max-w-xl">
         <DialogHeader><DialogTitle className="pr-8 break-words">{source.title}</DialogTitle></DialogHeader>
         <GroupedList>
-          <InfoRow label={t('cols.type')}>{t(`kind.${kindKey(source)}`)}</InfoRow>
+          <InfoRow label={t('cols.type')}>{t(`kind.${kindKey(source, exactAvailable)}`)}</InfoRow>
           <InfoRow label={t('cols.status')}><span className={cn(source.status === 'failed' && 'text-destructive')}>{t(`status.${source.status}`)}</span></InfoRow>
           <InfoRow label={t('cols.updated')}>{source.last_crawled_at ? format.relativeTime(new Date(source.last_crawled_at), now) : t('detail.never')}</InfoRow>
           {source.url && <InfoRow label={t('add.url')}><span className="break-all">{source.url}</span></InfoRow>}
@@ -250,6 +290,19 @@ export function SourceDetailDialog({ source, canEdit, onClose, onEdit }: {
           <div className="space-y-1.5 px-1">
             <h3 className="text-headline break-words">{detail.content.question}</h3>
             <p className="text-body leading-relaxed break-words whitespace-pre-wrap">{detail.content.answer}</p>
+          </div>
+        )}
+        {exactAvailable && source.exact_answer && (
+          <div className="space-y-1.5 text-[13px]">
+            <p className="text-xs text-muted-foreground">{t(sendsExact(source) ? 'detail.exactNote' : 'detail.exactUnused')}</p>
+            {!!source.alt_questions?.length && (
+              <>
+                <h3 className="text-sm font-medium">{t('detail.altTitle')}</h3>
+                <ul className="list-disc space-y-0.5 pl-5">
+                  {source.alt_questions.map((alt) => <li key={alt} className="break-words">{alt}</li>)}
+                </ul>
+              </>
+            )}
           </div>
         )}
         {detail?.content?.kind === 'text' && (

@@ -23,6 +23,8 @@ import { FeatureLocked } from '@/components/billing/feature-locked';
 import { AppointmentSheet } from '@/components/appointments/appointment-sheet';
 import { BookingPagesPanel } from '@/components/appointments/booking-pages-panel';
 import { ExceptionsPanel } from '@/components/appointments/exceptions-panel';
+import { GoogleCalendarCard } from '@/components/appointments/google-calendar-card';
+import { GoogleCalendarCard as GoogleCalendarPreview } from '@/components/pipelines/preview/sales-preview';
 import { LocationsPanel } from '@/components/appointments/locations-panel';
 import { NewAppointmentDialog } from '@/components/appointments/new-appointment-dialog';
 import { ReminderTemplateCard } from '@/components/appointments/reminder-template-card';
@@ -30,7 +32,6 @@ import { ScheduleView } from '@/components/appointments/schedule-view';
 import { ServicesPanel } from '@/components/appointments/services-panel';
 import { DealStageCard, SettingsPanel } from '@/components/appointments/settings-panel';
 import { StaffPanel } from '@/components/appointments/staff-panel';
-import { GoogleCalendarCard } from '@/components/pipelines/preview/sales-preview';
 import { TasksPanel } from '@/components/appointments/tasks-panel';
 import {
   abilitiesFor, parseView, resolveTab, useAppointmentConfig,
@@ -167,6 +168,9 @@ function AppointmentsContent() {
               <ServicesPanel head={setupHead} config={config.config} canEdit={abilities.settings} onChanged={configChanged} />
             </div>}
             {tab === 'team' && <div className="space-y-8">
+              {/* P4 UI preview: the sample card, only while the real one is off. */}
+              {(config.config.googleCalendar ?? 'off') === 'off' && <GoogleCalendarPreview />}
+              <GoogleCalendarCard canEdit={abilities.manage && !locked} mode={config.config.googleCalendar ?? 'off'} refreshKey={refreshKey} />
               <Section id="staff">
                 <StaffPanel config={config.config} canEdit={abilities.settings} onChanged={configChanged} />
               </Section>
@@ -182,14 +186,12 @@ function AppointmentsContent() {
                 <BookingPagesPanel config={config.config} canEdit={abilities.settings} />
               </Section>
               <Section id="messages">
-                <SettingsPanel canEdit={abilities.settings} />
+                <SettingsPanel canEdit={abilities.settings} config={config.config} />
                 <ReminderTemplateCard canEdit={abilities.settings} />
               </Section>
               <Section id="deals" title={t('screen.settingsDeals')}>
                 <DealStageCard canEdit={abilities.settings} />
               </Section>
-              {/* P4 UI preview: two-way Google Calendar sync. */}
-              <GoogleCalendarCard />
             </div>}
           </div>
 

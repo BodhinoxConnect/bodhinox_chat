@@ -7,6 +7,7 @@
  * "YYYY-MM-DDTHH:mm", as <input type="datetime-local">: a time under the calendar opens the wheel, like iOS.
  */
 import { useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { flushSync } from "react-dom"
 import { useLocale, useTranslations } from "next-intl"
 import { TimeWheel } from "@/components/ui/time-wheel"
 import { CalendarDays, ChevronLeft, ChevronRight, Clock } from "lucide-react"
@@ -224,7 +225,12 @@ export function DatePicker({ value, onChange, label, placeholder, invalid, class
             {t("today")}
           </button>
           {value && (
-            <button type="button" onClick={() => { onChange(""); setOpen(false) }}
+            <button type="button" onClick={() => {
+              // The wheel applies its last number as it closes, so it closes first and the empty value stays.
+              flushSync(() => setWheel(false))
+              onChange("")
+              setOpen(false)
+            }}
               className="rounded-md px-1.5 py-1 text-sm text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">
               {t("clear")}
             </button>

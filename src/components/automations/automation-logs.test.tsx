@@ -45,6 +45,10 @@ it('shows stored run details in words, old runs included', () => {
   for (const [stored, shown] of [
     ['window_closed', 'The 24-hour reply window had closed'],
     ['contact_opted_out', 'The contact opted out'],
+    ['template skipped: contact is blocked', 'Not sent: the contact is blocked or opted out'],
+    ['template skipped: contact opted out', 'Not sent: the contact is blocked or opted out'],
+    ['template skipped: weekly marketing limit', 'Not sent: this person already received the weekly number of marketing messages you allow'],
+    ['template skipped: a new reason', 'template skipped: a new reason'],
     ['branch=no', 'Condition not met'],
     ['waiting 5 minutes', 'Waiting 5 min'],
     ['interactive sent via Meta (wamid.X=); waiting for reply', 'Sent · Waiting for a reply'],

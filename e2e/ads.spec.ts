@@ -47,7 +47,6 @@ test.describe('ads with META_ADS_ENABLED unset', () => {
     await expect(page).toHaveURL(/\/flows\/[0-9a-f-]{36}/);
     // The trigger panel lives in the list view; the editor opens on the canvas.
     await page.getByTestId('editor-more').click();
-
     await page.getByRole('menuitemradio', { name: 'Simple builder' }).click();
 
     await page.getByRole('combobox').filter({ hasText: 'A message contains a keyword' }).click();
@@ -68,7 +67,6 @@ test.describe('ads with META_ADS_ENABLED unset', () => {
 
     await page.reload();
     await page.getByTestId('editor-more').click();
-
     await page.getByRole('menuitemradio', { name: 'Simple builder' }).click();
     await expect(page.getByRole('combobox').filter({ hasText: 'Click-to-WhatsApp ad' })).toBeVisible();
     await expect(page.getByText('1234567890', { exact: true })).toBeVisible();

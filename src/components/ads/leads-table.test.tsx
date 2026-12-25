@@ -108,4 +108,13 @@ describe('leadSummary (phone rows)', () => {
   it('says why a lead has no answers yet', () => {
     expect(leadSummary({ ...base, status: 'pending', answers: [] }, (k) => k, () => 'WHEN')).toContain('leads.status.pending');
   });
+
+  it('adds what became of the auto-reply only when the lead has one', () => {
+    const text = (lead: LeadDto) => leadSummary(lead, (k) => k, () => 'WHEN');
+    expect(text(base)).not.toContain('followup');
+    expect(text({ ...base, followup: null })).not.toContain('followup');
+    expect(text({ ...base, followup: { status: 'sent', reason: null } })).toMatch(/leads\.followup\.sent$/);
+    expect(text({ ...base, followup: { status: 'skipped', reason: 'no_phone' } })).toContain('leads.followup.skipped: leads.followup.reason.no_phone');
+    expect(text({ ...base, followup: { status: 'skipped', reason: 'daily_limit' } })).toContain('leads.followup.skipped: leads.followup.reason.daily_limit');
+  });
 });

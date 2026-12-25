@@ -21,7 +21,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { authFetch } from "@/lib/auth/client";
 import { createClient } from "@/lib/data/client";
-import { minorToDecimalString, parseMoney } from "@/lib/commerce/money";
+import { moneyInputText, parseMoneyInput } from "@/lib/format/money-input";
 import { formatMoney } from "@/lib/format/money";
 import { isoToZonedInput, zonedInputToIso } from "@/lib/time/workspace-time";
 import type { CustomerGroupView, DiscountRuleView, GiftRuleView, PriceListView } from "@/lib/commerce/price-rules-store";
@@ -48,13 +48,13 @@ async function call<T>(url: string, key: string, method = "GET", body?: unknown)
 
 const minor = (value: string, currency: string): number | null => {
   try {
-    const n = parseMoney(value.trim(), currency);
+    const n = parseMoneyInput(value.trim(), currency);
     return n >= 0 ? n : null;
   } catch {
     return null;
   }
 };
-const text = (value: number | null, currency: string) => (value === null ? "" : minorToDecimalString(value, currency));
+const text = (value: number | null, currency: string) => (value === null ? "" : moneyInputText(value, currency));
 const percentBps = (value: string): number | null => {
   if (!/^\d{1,3}(\.\d{1,2})?$/.test(value.trim())) return null;
   const bps = Math.round(Number(value) * 100);

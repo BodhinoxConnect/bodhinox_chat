@@ -132,3 +132,27 @@ describe('buildMetaTemplatePayload delivery time limit', () => {
       expect(buildMetaTemplatePayload({ ...base, message_send_ttl_seconds: ttl })).not.toHaveProperty('message_send_ttl_seconds');
   });
 });
+
+it('builds a WhatsApp call button with the lowercase type Meta expects (left-a)', () => {
+  const payload = buildMetaTemplatePayload({ ...base, buttons: [{ type: 'VOICE_CALL', text: 'Call now' }] });
+  expect(payload.components.find((c) => c.type === 'BUTTONS')?.buttons).toEqual([{ type: 'voice_call', text: 'Call now' }]);
+});
+
+describe('login code button (v3.1-d)', () => {
+  const button = (auth_options: TemplatePayload['auth_options']) => {
+    const payload = buildMetaTemplatePayload({ ...base, category: 'Authentication', body_text: '', template_kind: 'authentication', auth_options });
+    return (payload.components as { type: string; buttons?: unknown[] }[]).find((c) => c.type === 'BUTTONS')?.buttons?.[0];
+  };
+  const app = { package_name: 'com.example.app', signature_hash: 'K8a/AINcGX7' };
+
+  it('names the Android apps on a one-tap code, and only their two fields', () => {
+    expect(button({ otp_type: 'ONE_TAP', button_text: 'Copy', autofill_text: 'Autofill', supported_apps: [{ ...app, extra: 1 } as never] }))
+      .toEqual({ type: 'OTP', otp_type: 'ONE_TAP', text: 'Copy', autofill_text: 'Autofill', supported_apps: [app] });
+    expect(button({ otp_type: 'ONE_TAP', supported_apps: [app] })).toEqual({ type: 'OTP', otp_type: 'ONE_TAP', supported_apps: [app] });
+  });
+
+  it('leaves a copy code exactly as it was', () => {
+    expect(JSON.stringify(button({ otp_type: 'COPY_CODE' }))).toBe('{"type":"OTP","otp_type":"COPY_CODE"}');
+    expect(JSON.stringify(button({ otp_type: 'COPY_CODE', button_text: 'Copy' }))).toBe('{"type":"OTP","otp_type":"COPY_CODE","text":"Copy"}');
+  });
+});

@@ -4,6 +4,7 @@ import { getLocale } from "next-intl/server";
 import { PushDeviceClaim } from "@/components/notifications/push-device-claim";
 import { PwaClient } from "@/components/pwa/pwa-client";
 import { foreignPageHost } from "@/lib/commerce/shop-page-host";
+import { baseLocale } from "@/lib/i18n/locales";
 import { pushPreviewEnabled } from "@/lib/notifications/push-preview";
 import { pwaInstallEnabled, pwaMetadata, pwaViewport } from "@/lib/pwa/config";
 import { DashboardShell } from "./dashboard-shell";
@@ -30,7 +31,7 @@ const metadata: Metadata = {
 // PWA_INSTALL_ENABLED is off.
 export async function generateMetadata(): Promise<Metadata> {
   if (!pwaInstallEnabled()) return metadata;
-  return { ...metadata, ...pwaMetadata(true, await getLocale()) };
+  return { ...metadata, ...pwaMetadata(true, baseLocale(await getLocale())) };
 }
 
 export function generateViewport(): Viewport {

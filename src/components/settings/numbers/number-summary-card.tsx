@@ -92,7 +92,7 @@ export function NumberSummaryCard({
   registered: boolean;
   verifying: boolean;
   onVerify: () => void;
-  /** Why the number is not registered: one short line under the Registration pill. */
+  /** One short line under Registration: since when, or why the number is not registered. */
   registrationNote?: ReactNode;
   /** Meta's own words and the last check's results, folded under Details at the bottom of the card. */
   registrationDetails?: ReactNode;
@@ -105,9 +105,8 @@ export function NumberSummaryCard({
 
   const approved = nameStatus === 'APPROVED';
   const declined = !!nameStatus && (nameStatus.includes('DECLINED') || nameStatus.includes('REJECTED'));
-  // Only what needs attention shows up front: an unapproved display name and an unregistered number.
+  // An approved display name needs no line of its own.
   const showNameStatus = !!nameStatus && !approved;
-  const showProblems = showNameStatus || !registered;
   const hasIds = !!number.phone_number_id || !!number.waba_id;
 
   return (
@@ -117,27 +116,22 @@ export function NumberSummaryCard({
       <Cell label={t('quality')}>
         <span className={cn(PILL, QUALITY_CLASSES[quality])}>{tn(`settings.ratings.${quality}`)}</span>
       </Cell>
-      {showProblems && (
-        <>
-          {showNameStatus && (
-            <Cell label={t('nameStatus')}>
-              <span className={cn(PILL, declined ? BAD : WAIT)}>{declined ? t('declined') : t('inReview')}</span>
-            </Cell>
-          )}
-          {!registered && (
-            <Cell label={t('registration')}>
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                <span className={cn(PILL, WAIT)}>{t('notRegistered')}</span>
-                <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={onVerify} disabled={verifying}>
-                  {verifying ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <RefreshCw className="size-4" aria-hidden />}
-                  {t('verify')}
-                </Button>
-              </div>
-              {registrationNote && <p className="mt-1 text-xs text-muted-foreground">{registrationNote}</p>}
-            </Cell>
-          )}
-        </>
+      {showNameStatus && (
+        <Cell label={t('nameStatus')}>
+          <span className={cn(PILL, declined ? BAD : WAIT)}>{declined ? t('declined') : t('inReview')}</span>
+        </Cell>
       )}
+      {/* Verify stays on a registered number too: it is how an admin checks why events stopped arriving. */}
+      <Cell label={t('registration')}>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {!registered && <span className={cn(PILL, WAIT)}>{t('notRegistered')}</span>}
+          <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={onVerify} disabled={verifying}>
+            {verifying ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <RefreshCw className="size-4" aria-hidden />}
+            {t('verify')}
+          </Button>
+        </div>
+        {registrationNote && <p className="mt-1 text-xs text-muted-foreground">{registrationNote}</p>}
+      </Cell>
       {/* WhatsApp account status from the health sync; shown once known. */}
       {(number.payment_method_status || number.business_verification_status || number.account_review_status) && (
         <>

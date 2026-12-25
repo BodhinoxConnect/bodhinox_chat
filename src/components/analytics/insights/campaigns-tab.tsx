@@ -7,7 +7,7 @@
  * the period's broadcasts (select one for its own funnel and export), then the
  * Meta charges, the flow drop-off and the comparisons. Broadcast figures are
  * WhatsApp only. Orders and revenue are the 7-day attribution of the newest 50
- * campaigns (/api/broadcasts/sales). Owners and admins also see what the
+ * campaigns (/api/broadcasts/sales), shown from agent up: a viewer cannot read orders. Owners and admins also see what the
  * period's messages cost at Meta (MessageCostsCard).
  */
 
@@ -95,19 +95,19 @@ export function automationHref(a: Pick<AutomationRunRow, 'id' | 'kind' | 'channe
   return a.channel === 'instagram' ? `/instagram/sequences/${a.id}` : '/automation/sequences';
 }
 
-/** Sent to order. `ordersOf` is the delivered count of the campaigns the orders were counted for. */
+/** Sent to order. `ordersOf` is the delivered count of the campaigns the orders were counted for; `orders` undefined leaves the step out. */
 function useFunnelSteps() {
   const t = useTranslations('Analytics.insights.campaigns');
   const ts = useTranslations('Analytics.campaigns.stage');
   const percent = usePercent();
-  return (counts: FunnelCounts, orders: number | null, ordersOf: number): FunnelStep[] => {
+  return (counts: FunnelCounts, orders: number | null | undefined, ordersOf: number): FunnelStep[] => {
     const ofDelivered = (value: number, whole = counts.delivered) => (whole ? t('ofDelivered', { percent: percent(value, whole) }) : undefined);
     const step = (key: 'sent' | 'delivered' | 'read'): FunnelStep => ({ key, name: ts(key), value: counts[key], kind: 'step' });
     return [
       step('sent'), step('delivered'), step('read'),
       { key: 'replied', name: ts('replied'), value: counts.replied, kind: 'outcome', of: ofDelivered(counts.replied) },
       { key: 'clicked', name: ts('clicked'), value: counts.clicked, kind: 'outcome', of: ofDelivered(counts.clicked) },
-      { key: 'ordered', name: t('ordered'), value: orders, kind: 'outcome', of: orders == null ? undefined : ofDelivered(orders, ordersOf) },
+      ...(orders === undefined ? [] : [{ key: 'ordered', name: t('ordered'), value: orders, kind: 'outcome' as const, of: orders === null ? undefined : ofDelivered(orders, ordersOf) }]),
       { key: 'failed', name: ts('failed'), value: counts.failed, kind: 'failed', of: counts.sent ? t('ofSent', { percent: percent(counts.failed, counts.sent) }) : undefined },
     ];
   };
@@ -154,13 +154,15 @@ export function CampaignsTab() {
   const tot = f?.totals;
   const a = automations.data?.automations;
   const has = Boolean(f && f.broadcasts.length);
-  const ids = salesIds(f?.broadcasts ?? []);
+  // Orders are closed to viewers (RLS), so their zeros would be wrong: nothing about sales is asked or shown.
+  const canSeeProducts = accountRole ? hasMinRole(accountRole, 'agent') : false;
+  const ids = canSeeProducts ? salesIds(f?.broadcasts ?? []) : [];
   const sales = useCampaignSales(ids);
   const total = sales && ids.length ? totalSales(sales, ids) : null;
   const covered = new Set(ids);
   const coveredSum = (key: 'sent' | 'delivered') => f?.broadcasts.reduce((sum, b) => sum + (covered.has(b.id) ? b[key] : 0), 0) ?? 0;
   // Orders are known for the newest campaigns only, so their share is out of those campaigns' sends.
-  const steps = tot ? funnelSteps(tot, total?.orders ?? null, coveredSum('delivered')).map((s) => (s.key === 'ordered' ? { ...s, whole: coveredSum('sent') } : s)) : [];
+  const steps = tot ? funnelSteps(tot, canSeeProducts ? total?.orders ?? null : undefined, coveredSum('delivered')).map((s) => (s.key === 'ordered' ? { ...s, whole: coveredSum('sent') } : s)) : [];
 
   const stats: Metric[] = [
     ...(whatsappHidden ? [] : [
@@ -194,7 +196,7 @@ export function CampaignsTab() {
     { key: 'delivered', label: ts('delivered'), numeric: true, sort: (b) => ratio(b.delivered, b.sent) ?? -1, cell: (b) => pct(ratio(b.delivered, b.sent)) },
     { key: 'read', label: ts('read'), numeric: true, sort: (b) => ratio(b.read, b.delivered) ?? -1, cell: (b) => pct(ratio(b.read, b.delivered), 0) },
     { key: 'replied', label: ts('replied'), numeric: true, sort: (b) => ratio(b.replied, b.delivered) ?? -1, cell: (b) => pct(ratio(b.replied, b.delivered)) },
-    { key: 'orders', label: t('cols.orders'), numeric: true, sort: (b) => sales?.[b.id]?.orders ?? -1, cell: (b) => (sales?.[b.id] ? n(sales[b.id].orders) : '–') },
+    ...(canSeeProducts ? [{ key: 'orders', label: t('cols.orders'), numeric: true, sort: (b) => sales?.[b.id]?.orders ?? -1, cell: (b) => (sales?.[b.id] ? n(sales[b.id].orders) : '–') },
     {
       // Sorted by the largest currency's amount.
       key: 'revenue', label: t('cols.revenue'), numeric: true, sort: (b) => (sales?.[b.id] ? sales[b.id].revenue[0]?.minor ?? 0 : -1),
@@ -204,12 +206,11 @@ export function CampaignsTab() {
         if (!revenue.length) return n(0);
         return `${formatMoney(revenue[0].minor, revenue[0].currency, { locale })}${revenue.length > 1 ? ` ${t('moreCurrencies', { count: revenue.length - 1 })}` : ''}`;
       },
-    },
+    }] satisfies Column<Broadcast>[] : []),
   ];
   const exportBroadcasts = () => f && downloadCsv(`${t('fileName')} ${campaigns.data?.range.startDay ?? ''} ${campaigns.data?.range.endDay ?? ''}`,
     [t('cols.broadcast'), t('cols.template'), t('cols.sentOn'), ...STEPS.map((k) => ts(k))],
     f.broadcasts.map((b) => [b.name, b.templateName, b.at ? b.at.slice(0, 10) : '', ...STEPS.map((k) => b[k])]));
-  const canSeeProducts = accountRole ? hasMinRole(accountRole, 'agent') : false;
   // Meta spend is billing-class: owners and admins (the API and the table's RLS enforce it too).
   const canSeeCosts = accountRole ? hasMinRole(accountRole, 'admin') : false;
 
@@ -225,7 +226,7 @@ export function CampaignsTab() {
       </div>
       <PageGrid>
         {!whatsappHidden && (
-          <Block title={t('funnelHero')} sub={t('funnelSub', { count: f?.broadcasts.length ?? 0 })} height="h-96"
+          <Block picture title={t('funnelHero')} sub={t('funnelSub', { count: f?.broadcasts.length ?? 0 })} height="h-96"
             loading={campaigns.loading} refreshing={campaigns.refreshing} error={campaigns.error} onRetry={campaigns.retry}
             tools={<MiniToggle label={t('funnelMode')} value={mode} onChange={setMode} options={[['counts', t('counts')], ['rates', t('rates')]]} />}
             table={has && tot ? (
@@ -237,7 +238,7 @@ export function CampaignsTab() {
                 <FunnelSteps label={t('funnelHero')} steps={steps} format={n} mode={mode} />
                 <div className="space-y-1">
                   {total && <SalesLine total={total} />}
-                  {f!.broadcasts.length > SALES_LIMIT && <p className="text-xs text-muted-foreground">{t('salesCap')}</p>}
+                  {canSeeProducts && f!.broadcasts.length > SALES_LIMIT && <p className="text-xs text-muted-foreground">{t('salesCap')}</p>}
                 </div>
               </div>
             ) : (
@@ -246,7 +247,7 @@ export function CampaignsTab() {
             )}
           </Block>
         )}
-        <Block span={7} title={t('topTitle')} sub={metric === 'runs' ? t('topSubRuns') : t('topSubCtr')} height="h-56"
+        <Block picture span={7} title={t('topTitle')} sub={metric === 'runs' ? t('topSubRuns') : t('topSubCtr')} height="h-56"
           loading={automations.loading} refreshing={automations.refreshing} error={automations.error} onRetry={automations.retry}
           tools={<MiniToggle label={t('topMode')} value={metric} onChange={setMetric} options={[['runs', t('runs')], ['ctr', t('clickRate')]]} />}>
           {ranked.length ? (
@@ -258,7 +259,7 @@ export function CampaignsTab() {
             }))} />
           ) : <Empty title={t('noAutomations')} text={metric === 'runs' ? t('noAutomationsHint') : t('noClicksHint')} />}
         </Block>
-        <Block span={5} title={t('kindsTitle')} sub={t('kindsSub')} height="h-40"
+        <Block picture span={5} title={t('kindsTitle')} sub={t('kindsSub')} height="h-40"
           loading={automations.loading} refreshing={automations.refreshing} error={automations.error} onRetry={automations.retry}>
           <ShareBar label={t('kindsTitle')} parts={kinds} format={n} />
         </Block>
@@ -276,13 +277,13 @@ export function CampaignsTab() {
           loading={flows.loading} refreshing={flows.refreshing} error={flows.error} onRetry={flows.retry} />
         {!whatsappHidden && <CompareSection query={rangeQuery} campaigns={f?.broadcasts ?? []} showProducts={canSeeProducts} />}
       </PageGrid>
-      {open && <BroadcastDialog broadcast={open} sales={sales?.[open.id] ?? null} onClose={() => setOpen(null)} />}
+      {open && <BroadcastDialog broadcast={open} sales={canSeeProducts ? sales?.[open.id] ?? null : undefined} onClose={() => setOpen(null)} />}
     </div>
   );
 }
 
-/** `sales` is null outside the newest 50 campaigns and until they load. */
-function BroadcastDialog({ broadcast: b, sales, onClose }: { broadcast: Broadcast; sales: CampaignSales | null; onClose: () => void }) {
+/** `sales` is null outside the newest 50 campaigns and until they load, undefined for a member who cannot read orders. */
+function BroadcastDialog({ broadcast: b, sales, onClose }: { broadcast: Broadcast; sales: CampaignSales | null | undefined; onClose: () => void }) {
   const t = useTranslations('Analytics.insights.campaigns');
   const ts = useTranslations('Analytics.campaigns.stage');
   const format = useFormatter();
@@ -306,7 +307,7 @@ function BroadcastDialog({ broadcast: b, sales, onClose }: { broadcast: Broadcas
           { key: 'read', label: ts('read'), value: pct(ratio(b.read, b.delivered), 0) },
           { key: 'replied', label: ts('replied'), value: pct(ratio(b.replied, b.delivered)) },
         ]} />
-        <FunnelSteps label={t('funnelHero')} steps={funnelSteps(b, sales?.orders ?? null, b.delivered)} format={n} compact />
+        <FunnelSteps label={t('funnelHero')} steps={funnelSteps(b, sales === undefined ? undefined : sales?.orders ?? null, b.delivered)} format={n} compact />
         {sales && <SalesLine total={sales} />}
         <DialogFooter>
           <Button variant="outline" onClick={exportOne}><Download aria-hidden />{t('exportCsv')}</Button>

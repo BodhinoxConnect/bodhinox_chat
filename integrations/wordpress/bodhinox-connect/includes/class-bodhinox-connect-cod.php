@@ -5,7 +5,8 @@
  * Bodhinox Connect posts { order_id, answer, answered_at, set_status } to bodhinox/v1/cod-answer, signed with the store's
  * secret. The answer becomes an order note and, when the buyer cancelled and the workspace chose a status, that status,
  * unless the order was changed after the buyer answered: the message can arrive hours later. The same answer twice changes
- * nothing. Nothing is read back: the reply only says whether it was saved and whether the status was kept.
+ * nothing. The answer "unanswered" (since 1.4.0) means the buyer did not confirm in time and the workspace cancels such orders:
+ * it never replaces an answer the buyer gave. Nothing is read back: the reply only says whether it was saved and whether the status was kept.
  *
  * @package BodhinoxConnect
  */
@@ -74,7 +75,7 @@ class Bodhinox_Connect_Cod {
 		$answer     = isset( $data['answer'] ) ? $data['answer'] : null;
 		$set_status = isset( $data['set_status'] ) ? $data['set_status'] : null;
 		if ( ! is_string( $order_id ) || ! preg_match( '/^\d{1,20}$/D', $order_id )
-			|| ! in_array( $answer, array( 'confirmed', 'declined' ), true )
+			|| ! in_array( $answer, array( 'confirmed', 'declined', 'unanswered' ), true )
 			|| ! in_array( $set_status, array( null, 'on-hold', 'cancelled' ), true ) ) {
 			return new WP_Error( 'bodhinox_invalid', 'Invalid message', array( 'status' => 400 ) );
 		}
@@ -86,12 +87,21 @@ class Bodhinox_Connect_Cod {
 			return self::saved( 'already', false, 'yes' === $order->get_meta( self::KEPT ) );
 		}
 
-		$note = 'confirmed' === $answer
-			? __( 'The customer confirmed this cash on delivery order on WhatsApp.', 'bodhinox-connect' )
-			: __( 'The customer cancelled this cash on delivery order on WhatsApp.', 'bodhinox-connect' );
+		// The buyer's own answer wins over "no answer in time".
+		if ( 'unanswered' === $answer && in_array( $order->get_meta( self::META ), array( 'confirmed', 'declined' ), true ) ) {
+			return self::saved( 'already', false, true );
+		}
+
+		if ( 'confirmed' === $answer ) {
+			$note = __( 'The customer confirmed this cash on delivery order on WhatsApp.', 'bodhinox-connect' );
+		} elseif ( 'declined' === $answer ) {
+			$note = __( 'The customer cancelled this cash on delivery order on WhatsApp.', 'bodhinox-connect' );
+		} else {
+			$note = __( 'The customer did not confirm this cash on delivery order on WhatsApp in time.', 'bodhinox-connect' );
+		}
 		$order->update_meta_data( self::META, $answer );
 		// update_status() adds no note when the status stays the same.
-		$wanted = 'declined' === $answer && null !== $set_status && $set_status !== $order->get_status();
+		$wanted = in_array( $answer, array( 'declined', 'unanswered' ), true ) && null !== $set_status && $set_status !== $order->get_status();
 		if ( $wanted && self::untouched( $order, $data ) ) {
 			// Saves the answer and the status together.
 			if ( ! $order->update_status( $set_status, $note ) ) {

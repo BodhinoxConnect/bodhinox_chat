@@ -27,13 +27,15 @@ import { executeSheetsNode } from "@/lib/integrations/google-sheets/node";
 import { instagramAutomationAllowed } from "@/lib/contacts/channel-consent";
 import { databaseAdmin } from "./admin-client";
 import { flowSend, runChannel } from "./channel-send";
+import { webchatFlowsEnabled, WEBCHAT_FLOW_SESSION_MINUTES } from "@/lib/webchat/config";
+import { webchatSessionOpen, webchatWroteBefore } from "@/lib/ai/webchat-send";
 import { nodeAvailableOn, scopeIncludes } from "@/lib/channels/capabilities";
 import { decideFallback, resolveFallbackPolicy } from "./fallback";
 import { type AssignAgentNodeConfig, type SendTemplateNodeConfig, type SendFormNodeConfig, type SendStorefrontLinkNodeConfig, type AskMediaNodeConfig, type AskRetry, type CollectInputNodeConfig, type ConditionNodeConfig, type DispatchInboundInput, type SetAttributeNodeConfig, type DispatchInboundResult, type FlowNodeRow, type FlowRow, type FlowRunRow, type ParsedInbound, type SendMediaNodeConfig, type SendMessageNodeConfig, type SetTagNodeConfig, type StartNodeConfig, type IgCommentReplyNodeConfig, type IgPrivateReplyNodeConfig, type ActionsNodeConfig, type SmartDelayNodeConfig } from "./types";
 import { type ActiveRunClosure, SKIP_REPLY_ID, cardWaits, closureForActiveRun, isAskNode, matchReplyId, messageText, nodeDelaySeconds, templateWaits } from "./engine/helpers";
 import { type AdminClient, isDuplicateInbound, loadActiveRunForConversation, loadAllNodes, loadRunGraph, logEvent, storedInstagramUsername } from "./engine/run";
 import { findEntryFlow } from "./engine/entry";
-import { commentEventOf, runPrivateReplyStep, sendButtonsAndSuspend, sendCards, sendListAndSuspend, sendTemplateNode, templateSuppression } from "./engine/send";
+import { commentEventOf, flowTemplateGuard, releaseUntriedTemplate, runPrivateReplyStep, sendButtonsAndSuspend, sendCards, sendListAndSuspend, sendTemplateNode, templateSuppression } from "./engine/send";
 import { evaluateConditionNode, executeApiRequest, executeAssignAgent, executeConnectFlow, executeHandoff, formAnswerVars, sendAskPrompt, sendFormForNode } from "./engine/crm";
 import { catchUpPaymentStep, errorDetail, handleAppointmentReply, paymentEnd, resumeInterruptedBooking, sendPaymentLinkText, setRunVars, startAppointmentStep, startPaymentLinkNode } from "./engine/commerce";
 import { aiReplyTurn, channelFailurePort, continueAiReplyNode, endRun, goalTurn, handOffUnavailable, interpolateVars, planSmartDelayFor, runActionsNode, runConversionEvent, scheduleDelay, scheduleReplyTimeout, textValues } from "./engine/control";
@@ -44,7 +46,7 @@ import { queueFlowMessageEvent } from "./contact-event-start";
 import { aiReplyHasGoals } from "./ai-reply-node";
 import { divertSendFailure, recordedFailurePath, takeSendFailurePath, windowClosedFailurePath } from "./engine/send-failure";
 import { dateReplyFor, isOwnCalendarSubmission, sendDatePicker } from "./engine/date-step";
-import { nodeWordings, pickWording } from "./wordings";
+import { nodeWordings, pickWording, recordWordingReply, recordWordingSend } from "./wordings";
 import { withIntentVariant } from "@/lib/jobs/intent-variant";
 
 // ============================================================
@@ -106,6 +108,12 @@ export async function advanceFromNodeKey(
     }
 
     const channel = node.node_type === "start" ? null : await runChannel(run);
+    // left-e: website chat flows were switched off while this run waited: it does nothing more.
+    if (channel === "webchat" && !webchatFlowsEnabled()) {
+      await logEvent(db, run.id, "error", node.node_key, { reason: "channel_off", node_type: node.node_type });
+      await endRun(db, run.id, "cancelled", "channel_off");
+      return { outcome: "completed" };
+    }
     // Each channel runs only its own steps (Stage 2: the Instagram-only steps never run on WhatsApp).
     if (channel && !nodeAvailableOn(node.node_type, channel, node.config).ok) {
       await logEvent(db, run.id, "error", node.node_key, { reason: "unavailable_on_channel", node_type: node.node_type });
@@ -130,6 +138,21 @@ export async function advanceFromNodeKey(
         }
         await logEvent(db, run.id, "error", node.node_key, { reason: "window_closed", node_type: node.node_type });
         await endRun(db, run.id, "cancelled", "window_closed");
+        return { outcome: "completed" };
+      }
+    }
+    // left-e: a website visitor who left gets nothing more: a run that resumes after the visit ended (a delay, a timeout) ends here.
+    if (channel === "webchat" && needsMessagingWindow(node.node_type) && run.conversation_id) {
+      const open = await withTenant({ accountId: run.account_id, role: "owner" },
+        (tx) => webchatSessionOpen(tx, run.account_id, run.conversation_id!), getWorkerPrisma());
+      if (!open) {
+        const failure = await takeSendFailurePath(db, run, node, "session_ended");
+        if (failure) {
+          currentKey = failure;
+          continue;
+        }
+        await logEvent(db, run.id, "error", node.node_key, { reason: "session_ended", node_type: node.node_type });
+        await endRun(db, run.id, "cancelled", "session_ended");
         return { outcome: "completed" };
       }
     }
@@ -248,6 +271,7 @@ export async function advanceFromNodeKey(
           whatsapp_message_id,
           ...(pick.index !== null ? { wording: pick.index } : {}),
         });
+        await recordWordingSend({ accountId: run.account_id, flowId: run.flow_id, nodeKey: node.node_key, index: pick.index });
       } catch (err) {
         const failure = await divertSendFailure(db, run, node, err);
         if (failure) {
@@ -503,9 +527,28 @@ export async function advanceFromNodeKey(
         currentKey = cfg.next_node_key;
         continue;
       }
+      // ie-a: before the step's outbound intent, so a held or skipped template never claims one.
+      const guard = await flowTemplateGuard(db, run, node);
+      if (guard.kind === "hold") {
+        await logEvent(db, run.id, "limit_reached", node.node_key, { reason: "quiet_hours" });
+        // The timer runs this same step again when quiet hours end. A limit wait, not a delay: what the customer writes
+        // meanwhile is still answered by the rules and the AI.
+        const scheduled = await scheduleDelay(db, run, node, Math.max(1, Math.ceil((guard.until.getTime() - Date.now()) / 1000)), true);
+        return { outcome: scheduled === "failed" ? "completed" : "advanced" };
+      }
+      if (guard.kind === "skip") {
+        await logEvent(db, run.id, "limit_reached", node.node_key, { reason: guard.reason });
+        if (!cfg.next_node_key) {
+          await endRun(db, run.id, "completed", guard.reason);
+          return { outcome: "completed" };
+        }
+        currentKey = cfg.next_node_key;
+        continue;
+      }
       try {
         await sendTemplateNode(db, run, node);
       } catch (err) {
+        if (guard.reserved) await releaseUntriedTemplate(run, node);
         const failure = await divertSendFailure(db, run, node, err);
         if (failure) {
           currentKey = failure;
@@ -1008,6 +1051,9 @@ export async function dispatchInboundToFlows(
   // Stage 5: the Instagram username, for drafts tested by username; read at most once.
   let username: Promise<string> | undefined;
   const contactUsername = () => (username ??= storedInstagramUsername(input.accountId, input.contactId, input.conversationId));
+  // left-c: the first reply to a worded DM, whoever answers it next. Never throws; nothing with the switch off.
+  if (!input.spoken) await recordWordingReply({ accountId: input.accountId, contactId: input.contactId, conversationId: input.conversationId,
+    messageId: input.message.meta_message_id });
   try {
     if (await botRepliesPaused(input.accountId, input.conversationId)) return { consumed: true, outcome: 'no_match' };
     // v1.1-i: opted out of every automated message. A run still waiting here ends; nothing new starts.
@@ -1055,7 +1101,9 @@ export async function dispatchInboundToFlows(
       const now = new Date();
       const testContact = runFlow?.status === "draft" && (isTestContact(runFlow, await contactDigits())
         || ((runFlow.test_usernames ?? []).length > 0 && isTestUsername(runFlow, await contactUsername())));
-      const closure = closureForActiveRun({ run: activeRun, flow: runFlow, nodeKeys: nodes, now, testContact });
+      const closure = closureForActiveRun({ run: activeRun, flow: runFlow, nodeKeys: nodes, now, testContact,
+        ...(runFlow?.channel_scope === "webchat" ? { sessionMinutes: WEBCHAT_FLOW_SESSION_MINUTES,
+          lastWroteAt: await webchatWroteBefore(input.accountId, input.conversationId, input.message.meta_message_id) } : {}) });
       // Stage 5: unsubscribed on Instagram, the run sends nothing more (agents can still answer by hand).
       // A WhatsApp-only flow never asks (its runs are exactly as before Stage 5).
       if (!closure && scopeIncludes(runFlow?.channel_scope, "instagram") && (await runChannel(activeRun)) === "instagram"
@@ -1151,8 +1199,8 @@ async function handleReplyForActiveRun(
     return { consumed: true, flow_run_id: run.id, outcome: "no_match" };
   }
 
-  // Waiting only for a free comment DM slot (igp-b): the DM was never sent, so this message answers nothing in the
-  // run. It is recorded and left to the automations and the AI; the run stays the one active run and sends later.
+  // Waiting only for a free comment DM slot (igp-b) or for quiet hours to end (ie-a): nothing was sent, so this message
+  // answers nothing in the run. It is recorded and left to the automations and the AI; the run stays the one active run and sends later.
   if (isLimitWait(run)) return { consumed: false, flow_run_id: run.id, outcome: "no_match" };
 
   // A reply during a delay is recorded but changes nothing: the run
@@ -1542,6 +1590,11 @@ async function captureAnswer(node: FlowNodeRow, message: ParsedInbound): Promise
  */
 async function saveAnswer(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, value: string): Promise<void> {
   const saveTo = (node.config as unknown as CollectInputNodeConfig).save_to;
+  // left-e: an anonymous visitor's typed number never becomes a contact's phone (publish refuses the step too).
+  if (saveTo?.target === "contact_field" && saveTo.key === "phone" && (await runChannel(run)) === "webchat") {
+    await logEvent(db, run.id, "error", node.node_key, { reason: "save_refused", target: saveTo.target, key: saveTo.key });
+    return;
+  }
   if (!saveTo || !run.contact_id || (saveTo.target !== "contact_field" && saveTo.target !== "custom_field") || typeof saveTo.key !== "string") return;
   try {
     const written = await writeContactValue(db, { accountId: run.account_id, contactId: run.contact_id, target: saveTo.target, key: saveTo.key, value: value.slice(0, 1000) });

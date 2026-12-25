@@ -18,7 +18,6 @@ import {
 } from "@/components/ui/dialog";
 import {
   ChevronLeft,
-  ChevronRight,
   Copy,
   ExternalLink,
   FileText,
@@ -28,6 +27,7 @@ import {
   Loader2,
   MapPin,
   Phone,
+  PhoneCall,
   Reply,
   Search,
   Video,
@@ -67,7 +67,7 @@ function renderBodyPreview(body: string, params: string[]): string {
   });
 }
 
-const BUTTON_ICON = { QUICK_REPLY: Reply, URL: ExternalLink, PHONE_NUMBER: Phone, COPY_CODE: Copy, FLOW: ListChecks } as const;
+const BUTTON_ICON = { QUICK_REPLY: Reply, URL: ExternalLink, PHONE_NUMBER: Phone, COPY_CODE: Copy, FLOW: ListChecks, VOICE_CALL: PhoneCall } as const;
 const MEDIA_ICON = { image: ImageIcon, video: Video, document: FileText, location: MapPin } as const;
 
 /**
@@ -410,8 +410,8 @@ export function TemplatePicker({
                     </div>
                     <p className="mt-0.5 line-clamp-1 text-[12px] leading-4 text-muted-foreground">{tpl.body_text}</p>
                   </div>
-                  <span className="sr-only">{t("use")}</span>
-                  <ChevronRight className="text-muted-foreground/60 size-4 shrink-0 rtl:-scale-x-100" aria-hidden />
+                  {/* The word, not an arrow: a template without variables is sent on this click. */}
+                  <span className="text-primary shrink-0 text-[12px] font-medium">{t("use")}</span>
                 </button>
               ))
             )}

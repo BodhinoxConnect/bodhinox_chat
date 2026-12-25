@@ -81,6 +81,9 @@ export function triggerSentence(type: string, config: Record<string, unknown> | 
     const cron = typeof cfg.schedule === 'string' ? cfg.schedule.trim() : '';
     return { ...base, when: 'schedule', chips: cron ? [{ text: cron }] : [] };
   }
+  // left-c: chosen posts; any post needs no chip.
+  if (type === 'ig_shared_post' && Array.isArray(cfg.media_ids) && cfg.media_ids.length)
+    return { ...base, when: 'igSharedPost', chips: [{ key: 'posts', count: cfg.media_ids.length }] };
   if (type === 'ig_ref') return { ...base, when: 'igRef', chips: list(cfg.refs).map((text) => ({ text })) };
   return { ...base, when: FIXED[type] ?? null };
 }

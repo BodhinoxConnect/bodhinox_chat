@@ -141,7 +141,7 @@ export function CallsView({ report: c, bucket, days = 0, loading, refreshing = f
     <div className="space-y-7" data-support-area="analytics.calls">
       <MetricStrip items={stats} loading={loading} refreshing={refreshing} />
       <PageGrid>
-        <Block title={t('trendTitle')} sub={t('trendSub')} height="h-[220px]" {...state}
+        <Block picture title={t('trendTitle')} sub={t('trendSub')} height="h-[220px]" {...state}
           tools={series.length > 0 && !none && <Legend series={series} hidden={hidden} onToggle={(k) => setHidden((h) => { const next = new Set(h); if (next.has(k)) next.delete(k); else next.add(k); return next; })} />}
           table={c && !none ? (
             <DataTable caption={t('trendTitle')} columns={[word, ...series.map((s) => s.name)]}
@@ -155,7 +155,7 @@ export function CallsView({ report: c, bucket, days = 0, loading, refreshing = f
         </Block>
         {/* While the first figures load the period is unknown: hold the grid's place, the usual case. */}
         {grid || loading ? (
-          <Block title={t('gridTitle')} sub={which === 'missed' ? t('gridSubMissed') : t('gridSub')} tools={toggle} height="h-64" {...state}>
+          <Block picture title={t('gridTitle')} sub={which === 'missed' ? t('gridSubMissed') : t('gridSub')} tools={toggle} height="h-64" {...state}>
             {grid?.some((day) => day.some((v) => v > 0)) ? (
               <WeekHourGrid label={t('gridTitle')} values={grid} format={n} hourLabel={hourLabel} dayLabel={weekdayName}
                 describe={(day, hour, count) => t('gridCell', { day, hour, count })} />
@@ -163,13 +163,13 @@ export function CallsView({ report: c, bucket, days = 0, loading, refreshing = f
           </Block>
         ) : (
           <>
-            <Block span={6} title={t('hourTitle')} sub={which === 'missed' ? t('hourSubMissed') : t('hourSub')} tools={toggle} height="h-40" {...state}>
+            <Block picture span={6} title={t('hourTitle')} sub={which === 'missed' ? t('hourSubMissed') : t('hourSub')} tools={toggle} height="h-40" {...state}>
               {c && (hours.some((v) => v > 0) ? (
                 <Heatmap values={hours} hourLabel={hourLabel}
                   describe={(h, v) => t('hourCell', { hour: hourLabel(h), count: v })} />
               ) : <Empty title={t('empty')} />)}
             </Block>
-            <Block span={6} title={t('weekdayTitle')} height="h-40" {...state}>
+            <Block picture span={6} title={t('weekdayTitle')} height="h-40" {...state}>
               {c && (weekdays.some((v) => v > 0) ? (
                 <BarList label={t('weekdayTitle')} max={weekdayTop} rows={weekdays.map((v, i) => ({
                   key: String(i), name: weekdayName(i, true), value: v, text: n(v), color: which === 'missed' ? CHART_COLORS.bad : undefined,

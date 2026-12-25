@@ -66,6 +66,7 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   setting('consent-keywords', 'Opt-out keywords', 'whatsapp', ['stop', 'start', 'unsubscribe', 'opt out', 'opt in', 'resubscribe', 'confirmation', 'keywords', 'consent history'], 'consent-keywords'),
   // On the WhatsApp page's Advanced tab; search opens that tab before it scrolls.
   setting('consent-policy', 'Opt-out strength and privacy wording', 'whatsapp', ['opt-out strength', 'privacy version', 'privacy wording', 'marketing only', 'stop everything'], 'consent-policy'),
+  setting('send-guard', 'Quiet hours and marketing limit', 'whatsapp', ['quiet hours', 'night', 'frequency', 'marketing limit', 'do not disturb'], 'send-guard'),
   section('instagram', 'Instagram', ['dm', 'comments', 'meta', 'ig', 'channels', 'turn on', 'turn off']),
   // Website chat (WEBCHAT_ENABLED): the settings page hides the section, and so this entry, while the switch is off.
   section('webchat', 'Website chat', ['web chat', 'live chat', 'widget', 'website', 'embed']),

@@ -3,7 +3,7 @@
 import { templateMessageView } from '@/lib/whatsapp/template-message-view';
 import { cn } from '@/lib/utils';
 import type { ConversationChannel, Message, MessageReaction, MessageTemplate } from '@/types';
-import { isDeletedMessage } from '@/lib/inbox/deleted-message';
+import { hasKeptContent, isDeletedMessage } from '@/lib/inbox/deleted-message';
 import {
   Ban,
   Clock,
@@ -38,6 +38,7 @@ import { InteractivePreview } from '@/components/interactive/interactive-preview
 import { VoiceTranscript } from './transcripts/voice-transcript';
 import { cardViews, IgButtonsPreview, IgCardsPreview } from './instagram-template-preview';
 import { OrderBubble, orderFromPayload } from '@/components/commerce/orders/order-bubble';
+import { ProductInquiryCard } from '@/components/commerce/catalog/product-inquiry-card';
 import { WhatsAppPayBubble, whatsAppPayFromPayload } from './whatsapp-pay-bubble';
 import { useTranslations } from 'next-intl';
 import { useFormatter } from '@/lib/format/use-formatter';
@@ -200,6 +201,12 @@ function igExtras(message: Message): { url?: string; type?: string } | null {
   };
 }
 
+/** Titles of the quick replies sent under an AI answer on Instagram (flows store theirs as `buttons`). */
+function sentQuickReplies(message: Message): string[] {
+  const titles = (message.interactive_payload as { quick_replies?: unknown } | null | undefined)?.quick_replies;
+  return Array.isArray(titles) ? titles.filter((title): title is string => typeof title === 'string') : [];
+}
+
 /**
  * A customer's Instagram attachment, shown from Meta's CDN URL. Those URLs
  * expire (mirroring is deferred), so a failed load says the media is no longer
@@ -261,7 +268,31 @@ function InstagramMediaBubble({ message, t, tc, onOpen }: {
   }
 }
 
-function MessageContent({
+/** The message's content; a deleted message the workspace keeps (left-c) shows it under a small label. */
+function MessageContent(props: Parameters<typeof MessageBody>[0]) {
+  // v3.0-h: the customer used "Message business" on a catalogue product; the card sits above their text.
+  const inquiry = props.message.sender_type === 'customer' && !!props.message.referred_product_retailer_id && !isDeletedMessage(props.message);
+  if (inquiry) {
+    return (
+      <div className="flex flex-col gap-1.5">
+        <ProductInquiryCard messageId={props.message.id} />
+        <MessageBody {...props} />
+      </div>
+    );
+  }
+  if (!hasKeptContent(props.message)) return <MessageBody {...props} />;
+  return (
+    <div data-message-deleted-kept className="flex flex-col gap-0.5">
+      <span className="inline-flex items-center gap-1 text-[11px] italic opacity-80">
+        <Ban className="size-3 shrink-0" aria-hidden />
+        {props.t('deletedByCustomerKept')}
+      </span>
+      <MessageBody {...props} />
+    </div>
+  );
+}
+
+function MessageBody({
   message,
   template,
   t,
@@ -281,7 +312,7 @@ function MessageContent({
   channel?: ConversationChannel;
 }) {
   // v1.1-r: deleted for everyone; the content is gone. Takes the bubble's own text colour.
-  if (isDeletedMessage(message)) {
+  if (isDeletedMessage(message) && !hasKeptContent(message)) {
     return (
       <span data-message-deleted className="inline-flex items-center gap-1 italic opacity-80">
         <Ban className="size-3.5 shrink-0" aria-hidden />
@@ -667,6 +698,7 @@ export function MessageBubble({
     // Instagram's own look: round bubbles, the time on hover (and for screen readers),
     // and Sent / Seen under the newest outgoing message instead of ticks.
     const state = isAgent && receipt ? instagramReceipt(message.status) : null;
+    const quickReplies = isAgent ? sentQuickReplies(message) : [];
     return (
       <div className={cn('flex flex-col', !wrapped && 'max-w-[85%] @xl:max-w-[min(65%,40rem)]', isAgent ? 'ms-auto items-end' : 'me-auto items-start')}>
         <div
@@ -677,6 +709,13 @@ export function MessageBubble({
           <MessageContent message={message} template={template} t={t} tc={tc} isAgent={isAgent} onOpenMedia={onOpenMedia} channel={channel} />
           <span className="sr-only">{time}</span>
         </div>
+        {quickReplies.length > 0 && (
+          <ul data-quick-replies className="mt-1 flex flex-wrap justify-end gap-1">
+            {quickReplies.map((title, index) => (
+              <li key={index} className="border-border text-muted-foreground rounded-full border px-2.5 py-1 text-xs leading-none">{title}</li>
+            ))}
+          </ul>
+        )}
         {(message.ai_generated || state) && (
           <div className="mt-0.5 flex items-center gap-1 px-2">
             {message.ai_generated && (

@@ -31,7 +31,7 @@ describe('chats behind a chart point', () => {
   it('asks for the point with the page range, and the point channel when it has one', () => {
     h.report = { loading: true };
     render(undefined, { ...point, channel: 'instagram' });
-    const [path, query] = h.asked[0].split('?');
+    const [path, query] = h.asked.find((a) => a.startsWith('point?'))!.split('?');
     expect(path).toBe('point');
     expect(Object.fromEntries(new URLSearchParams(query))).toEqual({ preset: '30d', metric: 'new', group: 'day', key: '2026-10-02', channel: 'instagram' });
   });

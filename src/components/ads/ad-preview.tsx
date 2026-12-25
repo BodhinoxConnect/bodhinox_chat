@@ -10,6 +10,7 @@ import { ImageIcon, MessageCircle, Share2, ThumbsUp } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Handset } from '@/components/flows/phone-frame';
 import { cn } from '@/lib/utils';
+import { safePictureUrl } from './ad-image';
 import { PANE_PHONE, PANE_PHONE_SPACE } from './step-panes';
 
 export type PreviewShape = 'feed' | 'story' | 'status';
@@ -37,7 +38,7 @@ export function AdPreview({ pageName, primaryText, headline, description, imageU
   const media = imageUrl
     // A local preview of the chosen file (blob: URL) or the uploaded image.
     // eslint-disable-next-line @next/next/no-img-element
-    ? <img src={imageUrl} alt="" className="size-full object-cover" />
+    ? <img src={safePictureUrl(imageUrl)} alt="" className="size-full object-cover" />
     : <span className="flex size-full items-center justify-center text-muted-foreground"><ImageIcon className="size-8" aria-hidden /></span>;
 
   return (

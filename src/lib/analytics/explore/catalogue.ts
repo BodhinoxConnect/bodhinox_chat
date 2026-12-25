@@ -36,7 +36,8 @@ const WHEN = [...TIME_GROUPS, ...SLOT_GROUPS] as const;
 
 export const SOURCES: Record<SourceId, SourceDef> = {
   chats: { minRole: 'viewer', groups: [...WHEN, 'channel', 'member', 'label'], splits: ['channel'], filtered: true },
-  sales: { minRole: 'agent', groups: [...WHEN, 'orderSource', 'marketing', 'buyer', 'product', 'state', 'payment'], splits: ['orderSource', 'marketing', 'buyer', 'payment'] },
+  // The same roles as the shop's own sales report (/api/analytics/shop-sales).
+  sales: { minRole: 'admin', groups: [...WHEN, 'orderSource', 'marketing', 'buyer', 'product', 'state', 'payment'], splits: ['orderSource', 'marketing', 'buyer', 'payment'] },
   ads: { minRole: 'agent', groups: ['time', 'day', 'week', 'month', 'weekday', 'adCampaign', 'ad'], splits: [] },
   campaigns: { minRole: 'viewer', feature: 'advanced_reports', groups: [...WHEN, 'campaign'], splits: [] },
   contacts: { minRole: 'viewer', groups: [...WHEN, 'tag'], splits: [] },

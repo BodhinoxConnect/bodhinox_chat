@@ -34,7 +34,7 @@ import { rowOffers, type RowOffers } from "./order-row-offers";
 import { OrderRiskBadge } from "./order-risk-badge";
 import { OrderSettingsDialog } from "./order-settings-dialog";
 import {
-  COD_CONFIRM_TONE, FULFILMENT_TONE, fulfilmentState, orderRef, PAYMENT_TONE, paymentState,
+  closedUnpaid, COD_CONFIRM_TONE, FULFILMENT_TONE, fulfilmentState, orderRef, PAYMENT_TONE, paymentState,
 } from "@/lib/commerce/order-state";
 import { isStoreOrderSource } from "@/lib/commerce/store-order";
 import { StateBadge } from "./state-badge";
@@ -373,7 +373,7 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
                     {isStoreOrderSource(order.source) && <Badge variant="outline">{tSource(order.source)}</Badge>}
                     <span className="font-medium tabular-nums text-foreground">{money(order.total_minor ?? order.subtotal_minor, order.currency)}</span>
                     <StateBadge tone={FULFILMENT_TONE[ful]}>{ts(`ful.${ful}`)}</StateBadge>
-                    <StateBadge tone={PAYMENT_TONE[pay]}>{ts(`pay.${pay}`)}</StateBadge>
+                    {!closedUnpaid(order) && <StateBadge tone={PAYMENT_TONE[pay]}>{ts(`pay.${pay}`)}</StateBadge>}
                     {order.cod_confirmation && (
                       <StateBadge tone={COD_CONFIRM_TONE[order.cod_confirmation]}>{t(`cod.confirmation.${order.cod_confirmation}`)}</StateBadge>
                     )}
@@ -443,7 +443,7 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-col items-start gap-1">
-                        <StateBadge tone={PAYMENT_TONE[pay]}>{ts(`pay.${pay}`)}</StateBadge>
+                        {!closedUnpaid(order) && <StateBadge tone={PAYMENT_TONE[pay]}>{ts(`pay.${pay}`)}</StateBadge>}
                         {/* One coloured state per column: what else matters is a line under it. */}
                         {order.cod_confirmation && <span className={cn("text-xs", order.cod_confirmation === "declined" ? "text-destructive" : "text-muted-foreground")}>{t(`cod.confirmation.${order.cod_confirmation}`)}</span>}
                         {order.risk && order.risk.level !== "low" && (

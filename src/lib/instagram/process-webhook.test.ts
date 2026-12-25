@@ -113,7 +113,23 @@ describe('parseMessagingEvent', () => {
       try {
         const [item] = items('sp6', [{ type: 'ig_post', payload: { ig_post_media_id: '17900004', title: 'x' } }]);
         expect(item.contentType).toBe('share');
-        expect(item.ig).toEqual({ shared_post: true });
+        expect(item.ig).toEqual({ shared_post: true, shared_media_id: '17900004' });
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it('with the switch on, keeps the id of the shared post, also when only the second of the pair has it (left-c)', () => {
+      vi.stubEnv('INSTAGRAM_ENABLED', 'true');
+      vi.stubEnv('IG_SHARE_TRIGGER_ENABLED', 'true');
+      try {
+        const url = 'https://cdn.example/p';
+        const ig = (payload: Record<string, unknown>, type = 'ig_post') => items('sp7', [{ type, payload: { url, ...payload } }])[0].ig;
+        expect(ig({ ig_post_media_id: '17900007', title: 'Secret caption' })).toEqual({ url, shared_post: true, shared_media_id: '17900007' });
+        expect(ig({ reel_video_id: 17900008 }, 'ig_reel')).toEqual({ url, shared_post: true, shared_media_id: '17900008' });
+        for (const bad of [{ ig_post_media_id: '1790x' }, { ig_post_media_id: '1'.repeat(65) }, { ig_post_media_id: { id: '1' } }, {}]) expect(ig(bad)).toEqual({ url, shared_post: true });
+        const pair = items('sp8', [{ type: 'share', payload: { url } }, { type: 'ig_post', payload: { ig_post_media_id: '17900009', url } }]);
+        expect(pair.map((i) => i.ig)).toEqual([{ url, shared_post: true, shared_media_id: '17900009' }, { url }]);
       } finally {
         vi.unstubAllEnvs();
       }
@@ -190,11 +206,19 @@ describe('parseMessagingEvent', () => {
     expect(parseMessagingEvent(ACCOUNT_IG, msg({ mid: 'm8', text: 'x' }, ACCOUNT_IG, '9001'), NOW).kind).toBe('echo');
   });
 
-  it('counts reactions, read receipts, deletions and unknown events as unsupported', () => {
+  it('counts reactions, read receipts and unknown events as unsupported', () => {
     const base = { sender: { id: '9001' }, recipient: { id: ACCOUNT_IG }, timestamp: 1 };
     expect(parseMessagingEvent(ACCOUNT_IG, { ...base, reaction: { mid: 'm1', action: 'react', reaction: 'love' } }).kind).toBe('unsupported');
     expect(parseMessagingEvent(ACCOUNT_IG, { ...base, read: { mid: 'm1' } }).kind).toBe('unsupported');
-    expect(parseMessagingEvent(ACCOUNT_IG, { ...base, message: { mid: 'm1', is_deleted: true } }).kind).toBe('unsupported');
+  });
+
+  it("reads a customer's unsent message, and never clears one the business unsent", () => {
+    const base = { sender: { id: '9001' }, recipient: { id: ACCOUNT_IG }, timestamp: 1 };
+    expect(parseMessagingEvent(ACCOUNT_IG, { ...base, message: { mid: 'm1', is_deleted: true } }))
+      .toMatchObject({ kind: 'unsend', igsid: '9001', mid: 'm1' });
+    expect(parseMessagingEvent(ACCOUNT_IG, { ...base, message: { mid: 'm1', is_deleted: true, is_echo: true } }).kind).toBe('unsupported');
+    expect(parseMessagingEvent(ACCOUNT_IG, { sender: { id: ACCOUNT_IG }, recipient: { id: '9001' }, timestamp: 1, message: { mid: 'm1', is_deleted: true } }).kind).toBe('unsupported');
+    expect(parseMessagingEvent(ACCOUNT_IG, { ...base, message: { is_deleted: true } }).kind).toBe('unsupported');
   });
 
   it('ignores malformed events', () => {

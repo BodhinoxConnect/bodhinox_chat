@@ -13,7 +13,7 @@ const h = vi.hoisted(() => ({
   confirms: [] as { title: string; onConfirm: () => Promise<void> }[],
 }));
 vi.mock('@/lib/auth/client', () => ({ authFetch: h.fetch }));
-vi.mock('@/components/flows/forms/use-pickers', () => ({ usePublishedForms: () => [], stillLoading: () => false }));
+vi.mock('@/components/flows/forms/use-pickers', () => ({ usePublishedForms: () => [], stillLoading: () => false, loadFailed: () => false }));
 vi.mock('@/components/ui/dialog', () => {
   const Plain = ({ children }: Props) => <div>{children}</div>;
   return { Dialog: Plain, DialogContent: Plain, DialogDescription: Plain, DialogFooter: Plain, DialogHeader: Plain, DialogTitle: Plain };

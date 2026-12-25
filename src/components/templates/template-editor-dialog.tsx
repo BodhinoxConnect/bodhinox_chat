@@ -43,14 +43,23 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import type { MessageTemplate, TemplateButton, TemplateKind } from '@/types';
+import { callHoursPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import { TEMPLATE_TTL_PRESETS, templateTtlUiEnabled } from '@/lib/whatsapp/template-ttl';
 import { formatTtl } from './template-ttl-note';
+import { checkTemplateStructure, type TemplateToolAction } from '@/lib/whatsapp/template-ai';
+import {
+  TemplateCategoryHint,
+  TemplateRewriteBar,
+  TemplateStructureList,
+  useTemplateAiTools,
+} from './template-ai-tools';
 import { TemplateLanguageSelect } from './template-language-select';
 import { TemplatePhonePreview } from './template-phone-preview';
-import { stillLoading, usePublishedForms } from '@/components/flows/forms/use-pickers';
+import { loadFailed, stillLoading, usePublishedForms } from '@/components/flows/forms/use-pickers';
 import { metaScreenId } from '@/lib/whatsapp/forms/definition';
 import {
   BUTTON_TYPES_BY_KIND,
+  buttonTypesFor,
   CARD_BUTTON_TYPES,
   CATEGORIES_BY_KIND,
   HEADER_FORMATS_BY_KIND,
@@ -96,6 +105,8 @@ export interface TemplateEditorDialogProps {
   onRefresh: () => Promise<MessageTemplate[]>;
   /** The number (and so the WABA) a new template is submitted to; absent or null is the default number. */
   whatsappConfigId?: string | null;
+  /** Offer the one-tap autofill code (v3.1-d); a stored one-tap template shows its settings either way. */
+  oneTapEnabled?: boolean;
 }
 
 /**
@@ -114,6 +125,7 @@ export function TemplateEditorDialog({
   editingStatus,
   onRefresh,
   whatsappConfigId = null,
+  oneTapEnabled = false,
 }: TemplateEditorDialogProps) {
   const t = useTranslations('Settings.templates');
   const categoryLabel = (category: string) =>
@@ -144,6 +156,27 @@ export function TemplateEditorDialog({
   const bodySamples = resizeSamples(form.body_samples, bodyVarCount);
 
   const preview = useMemo(() => previewFromForm(form), [form]);
+
+  // AI help (v3.1-e): nothing below shows or runs while the deployment switch is off.
+  const aiTools = useTemplateAiTools(open);
+  const [rewriting, setRewriting] = useState<TemplateToolAction | null>(null);
+  const [undoBody, setUndoBody] = useState<string | null>(null);
+  const [confirmStructure, setConfirmStructure] = useState(false);
+  // The form (as JSON) whose issues the user chose to submit anyway; any edit asks again.
+  const [structureAckFor, setStructureAckFor] = useState<string | null>(null);
+  const structureIssues = useMemo(() => {
+    if (!aiTools) return [];
+    const samples = (text: string, values: string[]) => resizeSamples(values, extractVariableIndices(text).length);
+    return checkTemplateStructure({
+      kind: form.template_kind,
+      body_text: form.body_text,
+      body_samples: samples(form.body_text, form.body_samples),
+      ...(form.header_format === 'text'
+        ? { header_text: form.header_content, header_sample: form.header_sample }
+        : {}),
+      cards: form.cards.map((c) => ({ body_text: c.body_text, body_samples: samples(c.body_text, c.body_samples) })),
+    });
+  }, [aiTools, form]);
 
   // Leaving the page (reload, closing the tab) with unsaved changes asks the browser's own question.
   useEffect(() => {
@@ -310,6 +343,12 @@ export function TemplateEditorDialog({
     }
   }
 
+  /** Submit, or first the question about an approved template. */
+  async function submitOrAsk() {
+    if (isEdit && editingStatus === 'APPROVED' && templateTtlUiEnabled()) setConfirmApproved(true);
+    else await submit();
+  }
+
   const headerMediaKind: MediaHeaderKind | null = isMediaHeaderKind(form.header_format)
     ? form.header_format
     : null;
@@ -358,8 +397,11 @@ export function TemplateEditorDialog({
               <SegmentedControl
                 aria-label={t('templateKind')}
                 value={kind}
-                onValueChange={(k) => setForm((prev) => withTemplateKind(prev, k))}
-                options={TEMPLATE_KINDS.map((k) => ({ value: k, label: kindLabel[k], disabled: isEdit && kind !== k }))}
+                onValueChange={(k) => {
+                  setForm((prev) => withTemplateKind(prev, k));
+                  setUndoBody(null);
+                }}
+                options={TEMPLATE_KINDS.map((k) => ({ value: k, label: kindLabel[k], disabled: (isEdit && kind !== k) || rewriting !== null }))}
               />
               <p className="px-1 text-xs text-muted-foreground">{isEdit ? t('kindFixed') : kindHint[kind]}</p>
             </div>
@@ -395,6 +437,23 @@ export function TemplateEditorDialog({
                   </SelectContent>
                 </Select>
               </Row>
+              {aiTools && kind === 'standard' && (
+                <div className="px-4 py-2 empty:hidden">
+                  <TemplateCategoryHint
+                    body={{
+                      body_text: form.body_text,
+                      ...(form.header_format === 'text' ? { header_text: form.header_content } : {}),
+                      footer_text: form.footer_text,
+                      buttons: form.buttons.map((b) => b.text),
+                    }}
+                    category={form.category}
+                    categories={categories}
+                    categoryLabel={categoryLabel}
+                    disabled={busy !== null || rewriting !== null}
+                    onUse={(category) => patch({ category, ttl_seconds: null })}
+                  />
+                </div>
+              )}
               <Row label={t('language')} htmlFor="template-language" hint={isEdit ? t('langFixed') : undefined}>
                 {isEdit ? (
                   <Input id="template-language" value={form.language} disabled className={rowInput} />
@@ -402,6 +461,7 @@ export function TemplateEditorDialog({
                   <TemplateLanguageSelect
                     id="template-language"
                     value={form.language}
+                    disabled={rewriting !== null}
                     onChange={(code) => patch({ language: code })}
                     className={rowSelect}
                   />
@@ -418,7 +478,7 @@ export function TemplateEditorDialog({
             </Group>
 
             {kind === 'authentication' ? (
-              <AuthFields form={form} patch={patch} />
+              <AuthFields form={form} patch={patch} oneTapEnabled={oneTapEnabled || initial.auth_otp_type === 'ONE_TAP'} />
             ) : (
               <>
                 {kind === 'limited_time_offer' && <LtoFields form={form} patch={patch} />}
@@ -546,7 +606,11 @@ export function TemplateEditorDialog({
                     id="template-body"
                     placeholder={t.raw('bodyPlaceholder')}
                     value={form.body_text}
-                    onChange={(e) => patch({ body_text: e.target.value })}
+                    onChange={(e) => {
+                      patch({ body_text: e.target.value });
+                      setUndoBody(null);
+                    }}
+                    readOnly={rewriting !== null}
                     rows={5}
                     maxLength={
                       kind === 'limited_time_offer'
@@ -555,12 +619,35 @@ export function TemplateEditorDialog({
                     }
                     className={`${inputCls} resize-none`}
                   />
+                  {aiTools && (kind === 'standard' || kind === 'limited_time_offer') && (
+                    <TemplateRewriteBar
+                      text={form.body_text}
+                      language={form.language}
+                      kind={kind}
+                      disabled={busy !== null}
+                      busy={rewriting}
+                      onBusy={setRewriting}
+                      onRewritten={(text) => {
+                        setUndoBody(form.body_text);
+                        patch({ body_text: text });
+                      }}
+                      onUndo={
+                        undoBody === null
+                          ? undefined
+                          : () => {
+                              patch({ body_text: undoBody });
+                              setUndoBody(null);
+                            }
+                      }
+                    />
+                  )}
                   <p className="text-xs text-muted-foreground">{t.raw('bodyHint')}</p>
                   <SampleInputs
                     idPrefix="template-body-sample"
                     samples={bodySamples}
                     onChange={(next) => patch({ body_samples: next })}
                   />
+                  <TemplateStructureList issues={structureIssues} />
                 </div>
 
                 {kind === 'standard' && (
@@ -583,7 +670,7 @@ export function TemplateEditorDialog({
                           <ButtonFields
                             key={i}
                             button={btn}
-                            types={BUTTON_TYPES_BY_KIND[kind]}
+                            types={buttonTypesFor(kind, callHoursPublicEnabled())}
                             onType={(type) =>
                               setForm((prev) => ({
                                 ...prev,
@@ -663,7 +750,7 @@ export function TemplateEditorDialog({
             <Button
               variant="outline"
               onClick={saveDraft}
-              disabled={busy !== null || uploading !== null}
+              disabled={busy !== null || uploading !== null || rewriting !== null}
             >
               {busy === 'draft' && <Loader2 className="size-4 animate-spin" />}
               {busy === 'draft' ? t('savingDraft') : t('saveDraft')}
@@ -671,11 +758,11 @@ export function TemplateEditorDialog({
           )}
           <Button
             onClick={() =>
-              isEdit && editingStatus === 'APPROVED' && templateTtlUiEnabled()
-                ? setConfirmApproved(true)
-                : submit()
+              structureIssues.length > 0 && structureAckFor !== JSON.stringify(form)
+                ? setConfirmStructure(true)
+                : submitOrAsk()
             }
-            disabled={busy !== null || uploading !== null}
+            disabled={busy !== null || uploading !== null || rewriting !== null}
             className="bg-primary hover:bg-primary/90 text-primary-foreground"
           >
             {busy === 'submit' ? (
@@ -692,6 +779,22 @@ export function TemplateEditorDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    {aiTools && (
+      <ConfirmDialog
+        open={confirmStructure}
+        onOpenChange={setConfirmStructure}
+        title={t('aiTools.confirm.title')}
+        body={<TemplateStructureList issues={structureIssues} plain />}
+        cancelLabel={t('aiTools.confirm.cancel')}
+        confirmLabel={t('aiTools.confirm.submit')}
+        destructive
+        onConfirm={() => {
+          setStructureAckFor(JSON.stringify(form));
+          return submitOrAsk();
+        }}
+      />
+    )}
 
     <ConfirmDialog
       open={confirmApproved}
@@ -797,6 +900,7 @@ function ButtonFields({
     PHONE_NUMBER: t('btnPhone'),
     COPY_CODE: t('btnCopyCode'),
     FLOW: t('btnFlow'),
+    VOICE_CALL: t('btnVoiceCall'),
   };
   const small = `${inputCls} h-8 text-xs`;
   return (
@@ -825,7 +929,7 @@ function ButtonFields({
           aria-label={t('btnLabelPlaceholder')}
           placeholder={t('btnLabelPlaceholder')}
           value={button.text}
-          maxLength={TEMPLATE_LIMITS.buttonTextMaxLength}
+          maxLength={button.type === 'VOICE_CALL' ? TEMPLATE_LIMITS.voiceCallTextMaxLength : TEMPLATE_LIMITS.buttonTextMaxLength}
           onChange={(e) => onPatch({ text: e.target.value })}
           className={`flex-1 ${small}`}
         />
@@ -892,6 +996,7 @@ function ButtonFields({
  */
 function FlowButtonForm({ flowId, onPatch }: { flowId: string; onPatch: (patch: ButtonPatch) => void }) {
   const t = useTranslations('Settings.templates');
+  const tForms = useTranslations('Forms.list');
   const forms = usePublishedForms();
   const [picked, setPicked] = useState('');
   const [loading, setLoading] = useState(false);
@@ -925,7 +1030,7 @@ function FlowButtonForm({ flowId, onPatch }: { flowId: string; onPatch: (patch: 
         </SelectContent>
       </Select>
       <p className="text-xs text-muted-foreground">
-        {loading || stillLoading(forms) ? t('flowFormLoading') : forms.length ? t('flowFormHelp') : t('flowFormNone')}
+        {loading || stillLoading(forms) ? t('flowFormLoading') : loadFailed(forms) ? tForms('loadError') : forms.length ? t('flowFormHelp') : t('flowFormNone')}
       </p>
     </div>
   );
@@ -934,14 +1039,33 @@ function FlowButtonForm({ flowId, onPatch }: { flowId: string; onPatch: (patch: 
 function AuthFields({
   form,
   patch,
+  oneTapEnabled,
 }: {
   form: TemplateFormData;
   patch: (p: Partial<TemplateFormData>) => void;
+  oneTapEnabled: boolean;
 }) {
   const t = useTranslations('Settings.templates');
   return (
     <div className="space-y-4 rounded-group border border-separator bg-grouped-surface p-4">
       <p className="text-xs text-muted-foreground">{t('auth.bodyNote')}</p>
+      {oneTapEnabled && (
+        <SegmentedControl<TemplateFormData['auth_otp_type']>
+          aria-label={t('auth.typeLabel')}
+          value={form.auth_otp_type}
+          onValueChange={(auth_otp_type) =>
+            patch({
+              auth_otp_type,
+              ...(auth_otp_type === 'ONE_TAP' && form.auth_apps.length === 0 ? { auth_apps: [{ package_name: '', signature_hash: '' }] } : {}),
+            })
+          }
+          options={[
+            { value: 'COPY_CODE', label: t('auth.typeCopyCode') },
+            { value: 'ONE_TAP', label: t('auth.typeOneTap') },
+          ]}
+        />
+      )}
+      {oneTapEnabled && form.auth_otp_type === 'ONE_TAP' && <OneTapFields form={form} patch={patch} />}
       <div className="flex items-center justify-between gap-3">
         <Label htmlFor="template-auth-security" className="text-muted-foreground">
           {t('auth.security')}
@@ -986,6 +1110,81 @@ function AuthFields({
           className={inputCls}
         />
       </div>
+    </div>
+  );
+}
+
+/** The autofill button's text and the Android apps that may read the code (Meta: one to five). */
+function OneTapFields({
+  form,
+  patch,
+}: {
+  form: TemplateFormData;
+  patch: (p: Partial<TemplateFormData>) => void;
+}) {
+  const t = useTranslations('Settings.templates');
+  const setApp = (index: number, change: Partial<TemplateFormData['auth_apps'][number]>) =>
+    patch({ auth_apps: form.auth_apps.map((app, i) => (i === index ? { ...app, ...change } : app)) });
+  return (
+    <div className="space-y-3">
+      <p className="text-[11px] text-muted-foreground">{t('auth.oneTapNote')}</p>
+      <div className="space-y-2">
+        <Label htmlFor="template-auth-autofill" className="text-muted-foreground">
+          {t('auth.autofillText')}
+        </Label>
+        <Input
+          id="template-auth-autofill"
+          placeholder={t('auth.autofillPlaceholder')}
+          value={form.auth_autofill_text}
+          maxLength={TEMPLATE_LIMITS.authAutofillTextMaxLength}
+          onChange={(e) => patch({ auth_autofill_text: e.target.value })}
+          className={inputCls}
+        />
+      </div>
+      {form.auth_apps.map((app, i) => (
+        <div key={i} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <Input
+            aria-label={t('auth.packageName', { n: i + 1 })}
+            placeholder="com.example.app"
+            value={app.package_name}
+            maxLength={TEMPLATE_LIMITS.authPackageNameMaxLength}
+            onChange={(e) => setApp(i, { package_name: e.target.value })}
+            className={inputCls}
+            dir="ltr"
+          />
+          <Input
+            aria-label={t('auth.signatureHash', { n: i + 1 })}
+            placeholder={t('auth.signatureHashPlaceholder')}
+            value={app.signature_hash}
+            maxLength={TEMPLATE_LIMITS.authSignatureHashLength}
+            onChange={(e) => setApp(i, { signature_hash: e.target.value })}
+            className={`${inputCls} sm:w-44`}
+            dir="ltr"
+          />
+          {form.auth_apps.length > 1 && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={t('auth.removeApp', { n: i + 1 })}
+              onClick={() => patch({ auth_apps: form.auth_apps.filter((_, j) => j !== i) })}
+            >
+              <X className="size-4" />
+            </Button>
+          )}
+        </div>
+      ))}
+      {form.auth_apps.length < TEMPLATE_LIMITS.authMaxSupportedApps && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => patch({ auth_apps: [...form.auth_apps, { package_name: '', signature_hash: '' }] })}
+        >
+          <Plus className="size-3.5" />
+          {t('auth.addApp')}
+        </Button>
+      )}
     </div>
   );
 }

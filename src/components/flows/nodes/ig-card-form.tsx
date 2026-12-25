@@ -18,7 +18,8 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { IgCard, IgCardButton } from "@/lib/flows/types";
 import { INSTAGRAM_LIMITS, validHttpsUrl } from "@/lib/instagram/graph-limits";
-import { isCurrencyCode, MoneyError, minorToDecimalString, parseMoney } from "@/lib/commerce/money";
+import { isCurrencyCode, MoneyError } from "@/lib/commerce/money";
+import { moneyInputText, parseMoneyInput } from "@/lib/format/money-input";
 import { useWorkspaceCapabilities } from "../palette";
 import { NextNodeRow, NodeKeySelect } from "../forms/fields";
 import type { BuilderNode } from "../shared";
@@ -141,17 +142,19 @@ export function BuyButtonFields({ id, amountMinor, currency, onChange }: {
 }) {
   const tb = useTranslations("Flows.buyButton");
   const validCurrency = isCurrencyCode(currency);
-  const shown = validCurrency && amountMinor > 0 ? minorToDecimalString(amountMinor, currency) : "";
+  const shown = validCurrency && amountMinor > 0 ? moneyInputText(amountMinor, currency) : "";
   const [draft, setDraft] = useState(shown);
   const [bad, setBad] = useState(false);
   const commit = (raw: string, code: string) => {
     setDraft(raw);
     if (!raw.trim() || !isCurrencyCode(code)) { setBad(false); onChange(0, code); return; }
     try {
-      onChange(parseMoney(raw, code), code);
+      onChange(parseMoneyInput(raw, code), code);
       setBad(false);
     } catch (err) {
       if (!(err instanceof MoneyError)) throw err;
+      // Not the amount read a keystroke earlier ("12" of "12,50"): 0 cannot be published.
+      onChange(0, code);
       setBad(true);
     }
   };

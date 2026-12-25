@@ -125,6 +125,12 @@ describe('parseQueries', () => {
 });
 
 describe('who may see a card', () => {
+  it('keeps sales figures for admins and owners, like the shop sales report', async () => {
+    expect((await run([card({ measures: ['sales.revenue'], group: 'product' })], week, {}, 'agent'))[0]).toMatchObject({ status: 'role', rows: [], totals: [] });
+    expect(runs()).toEqual([]);
+    expect((await run([card({ measures: ['sales.revenue'], group: 'product' })], week, {}, 'admin'))[0].status).toBe('ok');
+  });
+
   it('answers role, locked and off without running the source, and still answers the others', async () => {
     h.features = { advanced_reports: false, web_chat: true };
     h.available = { calls: () => false };

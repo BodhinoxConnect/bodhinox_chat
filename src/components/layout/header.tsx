@@ -34,7 +34,7 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
   const unreadNotifications = useUnreadNotifications();
   const { data: channels } = useWorkspaceChannels();
   // Where the page sits (Sales › Orders); the page itself shows the one large title.
-  const crumbs = breadcrumbFor(pathname, buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true }));
+  const crumbs = breadcrumbFor(pathname, buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true, tickets: channels?.tickets === true }));
   // The tabs (in this bar on desktop, right under it on phones) already name the open tab, so the breadcrumb stops at the section.
   // The flow editor has no tabs, but names the flow itself.
   const tabNamed = crumbs.length === 2;

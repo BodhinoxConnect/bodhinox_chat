@@ -6,7 +6,7 @@ import en from '@app-messages';
 
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 
-import { AdCard, budgetStep, steppedBudget } from './ad-card';
+import { AdCard, budgetStep } from './ad-card';
 
 describe('daily budget buttons', () => {
   it('steps by 100 in a currency of small units, by 5 elsewhere or when unknown', () => {
@@ -14,15 +14,6 @@ describe('daily budget buttons', () => {
     expect(budgetStep('JPY')).toBe(100);
     expect(budgetStep('USD')).toBe(5);
     expect(budgetStep(null)).toBe(5);
-  });
-
-  it('never goes below nothing, and an emptied field stays usable', () => {
-    expect(steppedBudget('', 100)).toBe('100');
-    expect(steppedBudget('.', 5)).toBe('5');
-    expect(steppedBudget('12.5', 5)).toBe('17.5');
-    expect(steppedBudget('300', -100)).toBe('200');
-    expect(steppedBudget('50', -100)).toBe('');
-    expect(steppedBudget('', -5)).toBe('');
   });
 });
 

@@ -34,6 +34,7 @@ const EXPECTED: Record<string, string> = {
   '/pipelines': 'sales',
   '/appointments': 'sales',
   '/tasks': 'sales',
+  '/tickets': 'sales',
   '/commerce/orders': 'orders',
   '/commerce/orders/x1': 'orders',
   '/commerce/orders/counter': 'orders',
@@ -51,6 +52,7 @@ const EXPECTED: Record<string, string> = {
   '/analytics/custom': 'analytics',
   '/reports/shared/x1': 'analytics',
   '/contacts/x1': 'contacts',
+  '/contacts/calls': 'contacts',
   '/broadcasts/x1': 'campaigns',
   '/forms/x1': 'campaigns',
   '/flows/x1/runs/x1': 'automation',
@@ -62,7 +64,7 @@ const EXPECTED: Record<string, string> = {
 describe('navigation sections', () => {
   it('link only to pages that exist', () => {
     for (const enabled of [['whatsapp'], ['instagram'], ['whatsapp', 'instagram']] as const) {
-      for (const section of buildSections([...enabled], { tasks: true })) {
+      for (const section of buildSections([...enabled], { tasks: true, tickets: true })) {
         for (const href of [section.href, ...section.tabs.map((tab) => tab.href)])
           expect(hasPage(href), `${section.id}: ${href}`).toBe(true);
       }
@@ -70,7 +72,7 @@ describe('navigation sections', () => {
   });
 
   it('place every page in a section (and a tab, when the section has tabs)', () => {
-    const sections = buildSections(['whatsapp', 'instagram'], { tasks: true });
+    const sections = buildSections(['whatsapp', 'instagram'], { tasks: true, tickets: true });
     const routes = allRoutes();
     expect(routes.length).toBeGreaterThan(50);
     for (const route of routes) {

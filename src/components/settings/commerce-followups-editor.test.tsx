@@ -9,6 +9,7 @@ vi.mock('@/lib/data/client', () => ({ createClient: vi.fn() }));
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ canEditSettings: true }) }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
+import { savedVariableMap, templateVariables } from './commerce-rules-editor';
 import { CommerceFollowupsEditor, FollowupsList, fromFollowupDraft, toFollowupDraft, type FollowupsView } from './commerce-followups-editor';
 
 const render = (node: React.ReactNode, locale = 'en') => renderToStaticMarkup(
@@ -40,6 +41,19 @@ describe('reminders 2 and 3 editor', () => {
 
   it.each(['es', 'ko', 'pt', 'hi'])('has every text in %s', (locale) => {
     expect(list({ steps: [step] }, true, locale)).not.toContain('Integrations.');
+  });
+
+  it('keeps the saved values when the template is no longer in the list (archived), in both editors', () => {
+    const map = { '1': 'customer_name', '2': 'total' };
+    // The first message (commerce-rules-editor.tsx).
+    expect(savedVariableMap(undefined, map)).toEqual(map);
+    expect(savedVariableMap({ body_text: 'Hi {{1}}' }, map)).toEqual({ '1': 'customer_name' });
+    // Reminders 2 and 3.
+    const saved = { ...step, variable_map: map };
+    expect(fromFollowupDraft({ ...toFollowupDraft(saved), hours: '48' }, templateVariables(undefined, map, true))).toEqual({ ...saved, delay_minutes: 2880 });
+    expect(templateVariables(undefined, {}, true)).toBe(0);
+    // Set back to "Choose template": no variable rows, although the old values are still in the draft.
+    expect(templateVariables(undefined, map, false)).toBe(0);
   });
 
   it('turns a saved step into a draft and back, and refuses a delay out of range', () => {

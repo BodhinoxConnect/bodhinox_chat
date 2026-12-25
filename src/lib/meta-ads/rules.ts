@@ -113,11 +113,12 @@ export function parseAdRuleInput(body: unknown): AdRuleInput | null {
 }
 
 /**
- * What an object's cost per result divides by. Website-traffic ads are bought for link clicks; the others for the
- * chats, leads and purchases we store. Null: none came in, and its ad sets aim at something we do not store.
+ * What an object's cost per result divides by: the chats, leads and purchases we store when all its spending ad sets
+ * aim at those (`countedGoal`), or link clicks for website traffic when none does. Null: we cannot measure it, and a
+ * stray chat on a video-view ad does not change that.
  */
-export const ruleResults = (o: { objective: string | null; linkClicks: number; results: number; countedGoal: boolean }): number | null =>
-  o.objective === 'OUTCOME_TRAFFIC' || o.objective === 'LINK_CLICKS' ? o.linkClicks : o.results > 0 || o.countedGoal ? o.results : null;
+export const ruleResults = (o: { objective: string | null; linkClicks: number; results: number; countedGoal: boolean; someCountedGoal: boolean }): number | null =>
+  o.countedGoal ? o.results : !o.someCountedGoal && (o.objective === 'OUTCOME_TRAFFIC' || o.objective === 'LINK_CLICKS') ? o.linkClicks : null;
 
 /** The value of a rule's metric for one object's window, or null when it cannot be measured yet. */
 export function ruleValue(metric: RuleMetric, totals: { spend: number; impressions: number; clicks: number; results: number | null }): number | null {
@@ -210,34 +211,43 @@ export async function handleAdRulesJob(accountId: string, now: number = Date.now
     const r = dto(rule);
     const candidates = await worker(accountId, async (tx) => {
       const rows = await tx.$queryRaw<{ object_id: string; name: string | null; spend: Prisma.Decimal | null; impressions: bigint | null;
-        clicks: bigint | null; link_clicks: bigint | null; results: bigint | null; objective: string | null; counted_goal: boolean; acted: boolean }[]>`
-        SELECT i.object_id, max(o.name) AS name, sum(i.spend) AS spend, sum(i.impressions) AS impressions, sum(i.clicks) AS clicks,
-          sum(i.link_clicks) AS link_clicks, max(i.objective) AS objective,
-          sum(COALESCE(i.conversations_started,0) + COALESCE(i.leads,0) + COALESCE(i.purchases,0)) AS results,
-          -- Every ad set it runs through aims at a chat, a lead or a purchase, so zero results really means none.
-          COALESCE((SELECT bool_and(COALESCE(s.optimization_goal IN ('CONVERSATIONS','LEAD_GENERATION','QUALITY_LEAD')
-              OR (s.optimization_goal IN ('OFFSITE_CONVERSIONS','VALUE')
-                AND max(i.objective) IN ('OUTCOME_SALES','OUTCOME_LEADS','CONVERSIONS')), false))
-            FROM meta_ad_objects s WHERE s.account_id=${accountId}::uuid AND s.level='adset'
-              AND CASE ${rule.level} WHEN 'campaign' THEN s.campaign_id=i.object_id WHEN 'adset' THEN s.object_id=i.object_id
-                ELSE s.object_id=max(o.adset_id) END), false) AS counted_goal,
+        clicks: bigint | null; link_clicks: bigint | null; results: bigint | null; objective: string | null; counted_goal: boolean | null; some_counted_goal: boolean | null; acted: boolean }[]>`
+        SELECT t.*, goals.counted_goal, goals.some_counted_goal,
           EXISTS (SELECT 1 FROM meta_ad_rule_actions a WHERE a.account_id=${accountId}::uuid AND a.rule_id=${rule.id}::uuid
-            AND a.object_id=i.object_id AND a.day=${day}::date) AS acted
-        FROM meta_ad_insights i
-        JOIN meta_ad_objects o ON o.account_id=i.account_id AND o.object_id=i.object_id AND o.effective_status='ACTIVE'
-        WHERE i.account_id=${accountId}::uuid AND i.level=${rule.level}
-          AND i.day > (${day}::date - ${rule.window_days}::int)
-        GROUP BY i.object_id`;
+            AND a.object_id=t.object_id AND a.day=${day}::date) AS acted
+        FROM (
+          SELECT i.object_id, max(o.name) AS name, max(o.adset_id) AS adset_id, sum(i.spend) AS spend, sum(i.impressions) AS impressions,
+            sum(i.clicks) AS clicks, sum(i.link_clicks) AS link_clicks, max(i.objective) AS objective,
+            sum(COALESCE(i.conversations_started,0) + COALESCE(i.leads,0) + COALESCE(i.purchases,0)) AS results
+          FROM meta_ad_insights i
+          JOIN meta_ad_objects o ON o.account_id=i.account_id AND o.object_id=i.object_id AND o.effective_status='ACTIVE'
+          WHERE i.account_id=${accountId}::uuid AND i.level=${rule.level}
+            AND i.day > (${day}::date - ${rule.window_days}::int)
+          GROUP BY i.object_id
+        ) t
+        -- Do its ad sets aim at a chat, a lead or a purchase? In a campaign only the ad sets that spent in the window count.
+        -- Meta's conversion event is not stored, so a website conversion is taken to be a purchase or a lead.
+        LEFT JOIN LATERAL (
+          SELECT bool_and(g.counted) AS counted_goal, bool_or(g.counted) AS some_counted_goal
+          FROM (SELECT COALESCE(s.optimization_goal IN ('CONVERSATIONS','LEAD_GENERATION','QUALITY_LEAD')
+              OR (s.optimization_goal IN ('OFFSITE_CONVERSIONS','VALUE')
+                AND t.objective IN ('OUTCOME_SALES','OUTCOME_LEADS','CONVERSIONS')), false) AS counted
+            FROM meta_ad_objects s WHERE s.account_id=${accountId}::uuid AND s.level='adset'
+              AND CASE ${rule.level} WHEN 'adset' THEN s.object_id=t.object_id WHEN 'ad' THEN s.object_id=t.adset_id
+                ELSE s.campaign_id=t.object_id AND EXISTS (SELECT 1 FROM meta_ad_insights x WHERE x.account_id=${accountId}::uuid
+                  AND x.level='adset' AND x.object_id=s.object_id AND x.spend > 0
+                  AND x.day > (${day}::date - ${rule.window_days}::int)) END) g
+        ) goals ON true`;
       await tx.$executeRaw`UPDATE meta_ad_rules SET last_run_at=now() WHERE account_id=${accountId}::uuid AND id=${rule.id}::uuid`;
       return rows;
     });
     const due = candidates.flatMap((c) => {
       if (c.acted) return [];
-      const results = ruleResults({ objective: c.objective, linkClicks: Number(c.link_clicks ?? 0), results: Number(c.results ?? 0), countedGoal: c.counted_goal });
+      const results = ruleResults({ objective: c.objective, linkClicks: Number(c.link_clicks ?? 0), results: Number(c.results ?? 0), countedGoal: c.counted_goal ?? false, someCountedGoal: c.some_counted_goal ?? false });
       const totals = { spend: Number(c.spend ?? 0), impressions: Number(c.impressions ?? 0), clicks: Number(c.clicks ?? 0), results };
       const value = ruleValue(r.metric, totals);
       return ruleMatches(r, totals.spend, value) ? [{ objectId: c.object_id, name: c.name, value: value!, unmeasured: r.metric === 'cost_per_result' && results === null }] : [];
-    }).slice(0, MAX_ACTIONS_PER_RUN);
+    }).sort((a, b) => Number(a.unmeasured) - Number(b.unmeasured)).slice(0, MAX_ACTIONS_PER_RUN); // Pauses before mere alerts.
 
     for (const target of due) {
       let outcome: AdRuleActionDto['outcome'] = 'notified';

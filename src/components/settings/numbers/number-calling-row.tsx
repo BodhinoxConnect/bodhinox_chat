@@ -9,12 +9,18 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
-import { callingOutboundPublicEnabled, callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
+import type { WorkingHours } from '@/lib/inbox/working-hours';
+import { callHoursPublicEnabled, callingOutboundPublicEnabled, callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
+import { compactHours, WeeklyHoursEditor } from '@/components/appointments/hours-editor';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
 import type { WhatsAppNumberDto } from './use-whatsapp-numbers';
+
+type CallHoursMode = 'always' | 'workspace' | 'custom';
 
 export interface CallingView {
   enabled: boolean;
@@ -28,6 +34,11 @@ export interface CallingView {
   auto_permission_request?: boolean;
   permission_template_name?: string | null;
   permission_template_language?: string | null;
+  /** left-a: only while calling hours are on. */
+  call_hours?: { mode: CallHoursMode; week: WorkingHours };
+  missed_call?: {
+    enabled: boolean; text: string | null; template_name: string | null; template_language: string | null; template_usable: boolean;
+  };
 }
 
 interface Props {
@@ -91,6 +102,9 @@ function CallingRow({ number, canEdit, onChanged }: Props) {
     <>
       <CallingRowView view={view} canEdit={canEdit} busy={busy} onToggle={(next) => void toggle(next)} onCheck={() => void send('POST')} />
       {showPermissionSettings(view) && <PermissionSettings key={`${view.permission_template_name}-${view.auto_permission_request}`} url={`${url}/permissions`} view={view} canEdit={canEdit} onSaved={setView} />}
+      {showCallHoursSettings(view) && (
+        <CallHoursSettings key={JSON.stringify([view.call_hours, view.missed_call])} url={`${url}/hours`} view={view} canEdit={canEdit} onSaved={setView} />
+      )}
     </>
   );
 }
@@ -181,6 +195,98 @@ export function PermissionSettings({ url, view, canEdit, onSaved }: {
         {canEdit && <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => void save()}>{t('save')}</Button>}
       </div>
       <p>{t('templateHint')}</p>
+    </div>
+  );
+}
+
+/** left-a: calling hours show while they are switched on and calling is on for the number. */
+export function showCallHoursSettings(view: CallingView): boolean {
+  return callHoursPublicEnabled() && view.enabled && view.call_hours !== undefined;
+}
+
+const MISSED_CALL_TEXT_MAX = 1024;
+const CALL_HOURS_ERRORS: Record<string, string> = {
+  invalid_hours: 'invalidHours', invalid_template: 'invalidTemplate', missed_call_empty: 'missedCallEmpty',
+};
+
+/** When the number takes calls, and the one message sent after a missed call. */
+export function CallHoursSettings({ url, view, canEdit, onSaved }: {
+  url: string; view: CallingView; canEdit: boolean; onSaved: (view: CallingView) => void;
+}) {
+  const t = useTranslations('whatsappNumbers.callHours');
+  const [mode, setMode] = useState<CallHoursMode>(view.call_hours?.mode ?? 'always');
+  const [week, setWeek] = useState<WorkingHours>(view.call_hours?.week ?? {});
+  const [enabled, setEnabled] = useState(view.missed_call?.enabled ?? false);
+  const [text, setText] = useState(view.missed_call?.text ?? '');
+  const [name, setName] = useState(view.missed_call?.template_name ?? '');
+  const [language, setLanguage] = useState(view.missed_call?.template_language ?? '');
+  const [busy, setBusy] = useState(false);
+  const locked = !canEdit || busy;
+  const modes: Record<CallHoursMode, string> = { always: t('modeAlways'), workspace: t('modeWorkspace'), custom: t('modeCustom') };
+
+  async function save() {
+    setBusy(true);
+    const response = await authFetch(url, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode, week: mode === 'custom' ? compactHours(week) : null,
+        missed_call: { enabled, text: text.trim() || null, template_name: name.trim() || null, template_language: language.trim() || null },
+      }),
+    }).catch(() => null);
+    const data = (await response?.json().catch(() => null)) as { calling?: CallingView; code?: string } | null | undefined;
+    setBusy(false);
+    if (response?.ok && data?.calling) {
+      toast.success(t('saved'));
+      onSaved(data.calling);
+    } else toast.error(t(CALL_HOURS_ERRORS[data?.code ?? ''] ?? 'saveFailed'));
+  }
+
+  return (
+    <div data-testid="whatsapp-number-call-hours" className="text-muted-foreground mt-2 space-y-2 text-xs">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-foreground">{t('title')}</span>
+        <Select value={mode} disabled={locked} onValueChange={(value) => { if (value) setMode(value as CallHoursMode); }}>
+          <SelectTrigger aria-label={t('title')} className="h-8 w-56 text-xs">
+            <SelectValue>{modes[mode]}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {(Object.keys(modes) as CallHoursMode[]).map((key) => <SelectItem key={key} value={key}>{modes[key]}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
+      {mode === 'custom' && <WeeklyHoursEditor hours={week} onChange={setWeek} disabled={locked} />}
+      {mode !== 'always' && <p>{t('declineHint')}</p>}
+      <label className="flex items-center gap-2">
+        <Switch aria-label={t('missedSwitch')} checked={enabled} disabled={locked} onCheckedChange={setEnabled} />
+        <span className="text-foreground">{t('missedSwitch')}</span>
+      </label>
+      {enabled && (
+        <>
+          <label className="block space-y-1">
+            <span className="flex justify-between gap-2">
+              <span>{t('messageLabel')}</span>
+              <span className="tabular-nums">{text.length}/{MISSED_CALL_TEXT_MAX}</span>
+            </span>
+            <Textarea value={text} onChange={(e) => setText(e.target.value)} disabled={locked} maxLength={MISSED_CALL_TEXT_MAX} rows={3} placeholder={t('messagePlaceholder')} />
+          </label>
+          <p>{t('messageHint')}</p>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="space-y-1">
+              <span className="block">{t('templateName')}</span>
+              <Input value={name} onChange={(e) => setName(e.target.value)} disabled={locked} maxLength={512} className="h-8 w-52" />
+            </label>
+            <label className="space-y-1">
+              <span className="block">{t('templateLanguage')}</span>
+              <Input value={language} onChange={(e) => setLanguage(e.target.value)} disabled={locked} maxLength={10} placeholder="en_US" className="h-8 w-24" />
+            </label>
+          </div>
+          <p>{t('templateHint')}</p>
+          {view.missed_call?.template_name && !view.missed_call.template_usable && (
+            <p role="alert" className="text-amber-600 dark:text-amber-400">{t('templateUnusable')}</p>
+          )}
+        </>
+      )}
+      {canEdit && <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => void save()}>{t('save')}</Button>}
     </div>
   );
 }

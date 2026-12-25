@@ -21,7 +21,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Picture } from '@/components/webchat-frame/picture';
 import { ChatView } from '@/components/webchat-frame/webchat-frame';
 import { authFetch } from '@/lib/auth/client';
-import { APP_LOCALES, deploymentLocale, isCoreLocale, type AppLocale } from '@/lib/i18n/locales';
+import { APP_LOCALES, baseLocale, deploymentLocale, isCoreLocale, type AppLocale } from '@/lib/i18n/locales';
 import {
   APPEARANCE_TEXT_MAX, BUBBLES, contrastRatio, LAUNCHER_ICONS, onColor, parseAppearance, parseAppearanceInput, publicAppearance,
   type AppearanceTextKey, type PublicAppearance, type WidgetAppearance,
@@ -49,7 +49,7 @@ export function AppearanceTab({ widget, canEdit, onSaved, canUnbrand = false }: 
   const tErrors = useTranslations('Webchat.errors');
   const tWidget = useTranslations('WebchatWidget');
   const tLanguages = useTranslations('SettingsRedesign.languages');
-  const appLocale = useLocale();
+  const appLocale = baseLocale(useLocale());
   const stored = parseAppearance(widget.appearance);
   const [draft, setDraft] = useState<WidgetAppearance>(stored);
   // What is typed in the colour box; it reaches `next` as typed, so a half-typed colour cannot be saved.

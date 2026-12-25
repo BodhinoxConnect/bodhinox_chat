@@ -40,6 +40,7 @@ import { buildSignatureHeader } from '@/lib/webhooks/sign';
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf';
 import { safeFetch } from '@/lib/webhooks/safe-fetch';
 import { endpointChannels, WEBHOOK_EVENT_SCOPE, type WebhookChannel, type WebhookEvent } from '@/lib/webhooks/events';
+import type { WebhookSource } from '@/lib/webhooks/source';
 import { withTenant } from '@/lib/db/tenant';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { getT } from '@/lib/i18n/translate';
@@ -77,6 +78,11 @@ export interface DispatchWebhookOptions {
    * `data.conversation_id` (no id: WhatsApp, the pre-Instagram default).
    */
   channel?: WebhookChannel;
+  /**
+   * v3.2-d (webhookSourceOptions): reads where the event came from, added to `data` as its last key. Called only when an
+   * endpoint will receive the event, before anything is queued; its error is the caller's.
+   */
+  source?: () => Promise<WebhookSource>;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -87,6 +93,7 @@ async function eventChannel(db: DataClient, accountId: string, event: WebhookEve
   const scope = WEBHOOK_EVENT_SCOPE[event];
   if (scope === 'workspace') return null;
   if (scope === 'whatsapp') return 'whatsapp';
+  if (scope === 'instagram') return 'instagram';
   if (given) return given;
   const conversationId = (data as { conversation_id?: unknown } | null)?.conversation_id;
   if (typeof conversationId !== 'string' || !UUID.test(conversationId)) return 'whatsapp';
@@ -141,13 +148,14 @@ export async function dispatchWebhookEvent(
   const rows = (subscribed as (EndpointRow & { channels?: unknown })[])
     .filter((row) => channel === null || endpointChannels(row.channels).includes(channel));
   if (rows.length === 0) return;
+  const body = options.source ? { ...(data as object), source: await options.source() } : data;
 
   // Sign the exact bytes we send so a receiver can recompute the
   // HMAC over the raw request body. `id` is a per-delivery uuid the
   // receiver can dedupe on (deliveries are at-least-once and may
   // repeat / arrive out of order).
   const payload = JSON.stringify(buildWebhookEnvelope({
-    id: randomUUID(), event, occurredAt: new Date().toISOString(), accountId, channel, data,
+    id: randomUUID(), event, occurredAt: new Date().toISOString(), accountId, channel, data: body,
   }));
   for (const row of rows) {
     await enqueueJob('webhook.delivery', { endpointId: row.id, event, payload }, {

@@ -254,7 +254,8 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
       <Link href={`${base}/account`} aria-label={t('account.link')} className={`size-11 place-items-center rounded-full hover:bg-black/5 ${accountInMenu ? 'hidden @sm:grid' : 'grid'}${toolBox}`}>
         <User className={toolIcon} aria-hidden />{toolWords(t('account.link'))}
       </Link>
-      {moduleOf(shop.modules, 'save_button').on && (
+      {/* A shop from before the builder had modules keeps its header until its owner sets one. */}
+      {shop.modules && moduleOf(shop.modules, 'save_button').on && (
         <Link href={`${base}/wishlist`} prefetch={false} aria-label={t('wishlist.title')} className={`hidden size-11 place-items-center rounded-full hover:bg-black/5 @lg:grid${toolBox}`}>
           <Heart className={toolIcon} aria-hidden />{toolWords(t('wishlist.title'))}
         </Link>

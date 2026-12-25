@@ -1,7 +1,9 @@
 'use client';
 
 /**
- * A member's dashboards, kept in this browser under their workspace and user id (ids only, never names or tokens).
+ * A member's dashboards, kept in this browser under their workspace and user id (the key holds ids only).
+ * What is stored is what the member typed and picked: dashboard names, chart titles, notes and the names of filter values
+ * (a product, a label, a teammate). They stay after signing out, so the dashboards are there next time. Never figures or tokens.
  * Storage can be full or blocked, so every read and write is guarded and the page then works from memory.
  */
 

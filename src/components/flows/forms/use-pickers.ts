@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/data/client";
 import { authFetch } from "@/lib/auth/client";
 import { loadFlowTags, type FlowTag } from "../load-tags";
+import type { FlowChannelScope } from "@/lib/flows/types";
 import type { TemplateKind } from "@/types";
 import { templateSendRefusal } from "@/lib/whatsapp/template-send-params";
 
@@ -16,14 +17,17 @@ export interface FlowCustomField {
 }
 
 const WAITING: never[] = [];
+const FAILED: never[] = [];
 /** Whether a list from these hooks is still on its way, so "nothing here" is not said too soon. */
 export const stillLoading = (items: readonly unknown[]) => items === WAITING;
+/** Whether that list could not be read: it is empty then, and must not be called missing or "none yet". */
+export const loadFailed = (items: readonly unknown[]) => items === FAILED;
 
 function useLoaded<T>(load: () => Promise<T[]>): T[] {
   const [items, setItems] = useState<T[]>(WAITING);
   useEffect(() => {
     let cancelled = false;
-    load().then((loaded) => !cancelled && setItems(loaded)).catch(() => {});
+    load().then((loaded) => !cancelled && setItems(loaded)).catch(() => { if (!cancelled) setItems(FAILED); });
     return () => {
       cancelled = true;
     };
@@ -98,7 +102,7 @@ export interface FlowSummary {
   name: string;
   status: string;
   /** Which channels the flow runs on (go-live.ts warns about an Instagram flow handing over to a WhatsApp one). */
-  channel_scope?: "whatsapp" | "instagram" | "any" | null;
+  channel_scope?: FlowChannelScope | null;
 }
 
 export interface FlowMember {
@@ -169,6 +173,14 @@ export function useIceBreakers(): string[] {
 
 export function useFlowList(): FlowSummary[] {
   return useLoaded(loadFlows);
+}
+
+/**
+ * The flows a step of a `scope` flow can start (left-e): website chat flows start only from website chat, and nothing
+ * else starts there. The saved target stays listed, so its name still shows.
+ */
+export function startableFlows(flows: readonly FlowSummary[], scope: FlowChannelScope, savedId: string): FlowSummary[] {
+  return flows.filter((f) => f.id === savedId || (f.channel_scope === "webchat") === (scope === "webchat"));
 }
 
 /** A pipeline stage, with its pipeline, for the deal actions. */
@@ -261,19 +273,15 @@ export interface PublishedForm {
   status: string;
 }
 
-/** Forms come from the forms API: the table has no browser resource. */
-async function loadPublishedForms(): Promise<PublishedForm[]> {
-  try {
-    const res = await authFetch("/api/whatsapp/forms", { cache: "no-store" });
-    if (!res.ok) return [];
-    const json = (await res.json()) as { forms?: PublishedForm[] };
-    return (json.forms ?? []).filter((f) => f.status === "published");
-  } catch {
-    return [];
-  }
+/** Forms come from the forms API: the table has no browser resource. Throws when they cannot be read (loadFailed). */
+export async function loadPublishedForms(): Promise<PublishedForm[]> {
+  const res = await authFetch("/api/whatsapp/forms", { cache: "no-store" });
+  if (!res.ok) throw new Error("forms_unavailable");
+  const json = (await res.json()) as { forms?: PublishedForm[] };
+  return (json.forms ?? []).filter((f) => f.status === "published");
 }
 
-/** Published WhatsApp forms: Meta sends nothing else. */
+/** Published WhatsApp forms: Meta sends nothing else. Ask stillLoading and loadFailed before calling one missing. */
 export function usePublishedForms(): PublishedForm[] {
   return useLoaded(loadPublishedForms);
 }

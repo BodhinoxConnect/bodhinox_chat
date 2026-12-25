@@ -296,6 +296,8 @@ export interface BulkEditBody {
   tags_add?: string[];
   tags_remove?: string[];
   preview: boolean;
+  /** The preview's `check`, sent with the save. */
+  check?: string | null;
 }
 
 export async function bulkEditProducts(body: BulkEditBody): Promise<ApiResult<BulkEditResult>> {

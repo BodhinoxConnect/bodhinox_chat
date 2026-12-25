@@ -32,7 +32,7 @@ export function OperationsPanel({
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
   const data =
-    result?.accountId === accountId && result.days === days
+    result && result.accountId === accountId && result.days === days
       ? result.data
       : null;
 

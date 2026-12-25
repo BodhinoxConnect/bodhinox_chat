@@ -23,6 +23,8 @@ import { BuyerSettingsPanel } from "./buyer-settings-panel";
 import { CoreSettingsForm, type CorePart } from "./core-settings-form";
 import { DeliveryOptionsCard } from "./delivery-options";
 import { AutoDiscounts, Coupons } from "./discounts";
+import { LinkPageCard } from "./link-page-card";
+import { LinkPageStatsCard } from "./link-page-stats-card";
 import { MarketingPanel } from "./marketing-panel";
 import { NoticeTemplates } from "./notice-templates";
 import { PriceRulesPanel } from "./price-rules-panel";
@@ -183,7 +185,7 @@ export function StoreSettingsScreen({ settings, loadError, canEdit, savedVersion
                           active ? "md:bg-muted md:font-medium md:text-foreground" : "md:text-muted-foreground",
                         )}>
                         <Icon className={cn("size-4 shrink-0", active ? "text-primary" : "text-muted-foreground")} aria-hidden />
-                        <span className="min-w-0 flex-1 truncate">{ts(`${id}.title`)}</span>
+                        <span className="min-w-0 flex-1 break-words md:py-1.5">{ts(`${id}.title`)}</span>
                         <ChevronRight className="size-4 shrink-0 text-muted-foreground md:hidden" aria-hidden />
                       </button>
                     </li>
@@ -222,11 +224,20 @@ function SectionBody({ section, settings, canEdit, savedVersion, onSaved, onOpen
   const currency = settings.configured ? settings.currency : null;
   if (!currency) {
     return (
-      <div className="flex flex-col items-start gap-3 rounded-xl border bg-card p-5">
-        <Store className="size-5 text-muted-foreground" aria-hidden />
-        <p className="text-sm">{ts("needsSetup")}</p>
-        <Button size="sm" onClick={onOpenGeneral}>{ts("openGeneral")}</Button>
-      </div>
+      <>
+        <div className="flex flex-col items-start gap-3 rounded-xl border bg-card p-5">
+          <Store className="size-5 text-muted-foreground" aria-hidden />
+          <p className="text-sm">{ts("needsSetup")}</p>
+          <Button size="sm" onClick={onOpenGeneral}>{ts("openGeneral")}</Button>
+        </div>
+        {/* fix-h: the link page needs no store. Both cards show nothing while LINK_PAGE_V2_ENABLED is off. */}
+        {section === "marketing" && (
+          <>
+            <LinkPageCard canEdit={canEdit} standaloneOnly />
+            <LinkPageStatsCard />
+          </>
+        )}
+      </>
     );
   }
   switch (section) {

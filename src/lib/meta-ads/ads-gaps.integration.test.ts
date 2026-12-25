@@ -182,6 +182,35 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads gaps on PostgreSQL', { 
     expect(await failure(getAdDraftSetup(asB, source.id))).toBe('not_found');
   });
 
+  it("gives an earlier ad's audiences back as this workspace's own, and counts the ones that are gone", async () => {
+    const add = async (accountId: string, userId: string, adAccountId: string, metaId: string) => (await owner.query(
+      `INSERT INTO meta_audiences(account_id, connection_id, ad_account_id, kind, name, meta_audience_id, status, created_by)
+       SELECT $1, id, $2, 'customer_list', $3, $4, 'ready', $5 FROM meta_ad_connections WHERE account_id=$6 LIMIT 1 RETURNING id::text AS id`,
+      [accountId, adAccountId, `Setup ${metaId}`, metaId, userId, accountId])).rows[0].id as string;
+    const [inMeta, outMeta] = [nextId(), nextId()];
+    const [include, exclude] = [await add(accountA, adminA, ID.adAccount, inMeta), await add(accountA, adminA, ID.adAccount, outMeta)];
+    const source = await requestAdCreate(asA, input({ audienceIds: [include], excludedAudienceIds: [exclude] }));
+    expect(await getAdDraftSetup(asA, source.id)).toMatchObject({ audienceIds: [include], excludedAudienceIds: [exclude], audiencesGone: 0 });
+    // The same audience under another ad account is not this ad's audience.
+    await owner.query('DELETE FROM meta_audiences WHERE id=$1', [exclude]);
+    await add(accountA, adminA, `59${seed}`, outMeta);
+    expect(await getAdDraftSetup(asA, source.id)).toMatchObject({ audienceIds: [include], excludedAudienceIds: [], audiencesGone: 1 });
+  });
+
+  it('does not start a new campaign from an edit or A/B variant that was not made', async () => {
+    makeAll();
+    const source = await requestAdCreate(asA, input());
+    await handleAdCreateJob(accountA, { draftId: source.id }, attempt);
+    for (const replace of [false, true]) {
+      const variant = await requestAdVariant(asA, { sourceId: source.id, name: null, primaryText: 'B', headline: null, description: null, imageHash: HASH, imageUrl: null, replace });
+      await owner.query("UPDATE meta_ad_drafts SET status='failed' WHERE id=$1", [variant.id]);
+      expect(await failure(getAdDraftSetup(asA, variant.id))).toBe('invalid_choice');
+      // Once made it is an ad like any other.
+      await owner.query("UPDATE meta_ad_drafts SET status='created', ad_id=$2 WHERE id=$1", [variant.id, nextId()]);
+      expect(await getAdDraftSetup(asA, variant.id)).toMatchObject({ primaryText: 'B' });
+    }
+  });
+
   const object = (over: Record<string, unknown> = {}) => ({
     level: 'ad', id: ID.ad, campaignId: ID.camp, adsetId: ID.set, name: 'Lamp offer', status: 'ACTIVE', effectiveStatus: 'ACTIVE',
     objective: null, dailyBudgetMinor: null, lifetimeBudgetMinor: null, startTime: null, endTime: null, destinationType: null,
@@ -256,24 +285,28 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads gaps on PostgreSQL', { 
     const day = new Date().toISOString().slice(0, 10);
     // Rules left on by the test above would pause these first.
     await owner.query('DELETE FROM meta_ad_rules WHERE account_id=$1', [accountA]);
-    // name, objective, goal, spend, link clicks
+    // name, objective, goal, spend, link clicks, chats
     const cases = [
-      ['Traffic cheap', 'OUTCOME_TRAFFIC', 'LINK_CLICKS', 600, 100], ['Traffic costly', 'OUTCOME_TRAFFIC', 'LINK_CLICKS', 600, 2],
-      ['Traffic early', 'OUTCOME_TRAFFIC', 'LINK_CLICKS', 400, 1], ['Video views', 'OUTCOME_ENGAGEMENT', 'THRUPLAY', 600, 5],
-      ['Sales none', 'OUTCOME_SALES', 'OFFSITE_CONVERSIONS', 600, 90],
+      ['Traffic cheap', 'OUTCOME_TRAFFIC', 'LINK_CLICKS', 600, 100, 0], ['Traffic costly', 'OUTCOME_TRAFFIC', 'LINK_CLICKS', 600, 2, 0],
+      ['Traffic early', 'OUTCOME_TRAFFIC', 'LINK_CLICKS', 400, 1, 0], ['Video views', 'OUTCOME_ENGAGEMENT', 'THRUPLAY', 600, 5, 1],
+      ['Traffic for chats', 'OUTCOME_TRAFFIC', 'CONVERSATIONS', 600, 100, 0],
+      ['Sales none', 'OUTCOME_SALES', 'OFFSITE_CONVERSIONS', 600, 90, 0],
     ] as const;
     const names = new Map<string, string>();
-    for (const [name, objective, goal, spend, linkClicks] of cases) {
-      const [camp, set, ad] = [nextId(), nextId(), nextId()];
-      for (const id of [camp, set, ad]) names.set(id, name);
+    for (const [name, objective, goal, spend, linkClicks, chats] of cases) {
+      const [camp, set, ad, old] = [nextId(), nextId(), nextId(), nextId()];
+      for (const id of [camp, set, ad, old]) names.set(id, name);
       for (const [level, id] of [['campaign', camp], ['adset', set], ['ad', ad]]) {
         await owner.query(`INSERT INTO meta_ad_objects(account_id, connection_id, ad_account_id, level, object_id, campaign_id, adset_id, name, status, effective_status, optimization_goal)
           SELECT $1, id, $2, $3, $4, $5, $6, $7, 'ACTIVE', 'ACTIVE', $8 FROM meta_ad_connections WHERE account_id=$1 AND status='active'`,
         [accountA, ID.adAccount, level, id, camp, level === 'campaign' ? null : set, name, level === 'adset' ? goal : null]);
-        await owner.query(`INSERT INTO meta_ad_insights(account_id, connection_id, ad_account_id, level, object_id, campaign_id, name, objective, day, spend, currency, impressions, clicks, link_clicks)
-          SELECT $1, id, $2, $3, $4, $5, $6, $7, $8::date, $9, 'INR', 10000, 200, $10 FROM meta_ad_connections WHERE account_id=$1 AND status='active'`,
-        [accountA, ID.adAccount, level, id, camp, name, objective, day, spend, linkClicks]);
+        await owner.query(`INSERT INTO meta_ad_insights(account_id, connection_id, ad_account_id, level, object_id, campaign_id, name, objective, day, spend, currency, impressions, clicks, link_clicks, conversations_started)
+          SELECT $1, id, $2, $3, $4, $5, $6, $7, $8::date, $9, 'INR', 10000, 200, $10, $11 FROM meta_ad_connections WHERE account_id=$1 AND status='active'`,
+        [accountA, ID.adAccount, level, id, camp, name, objective, day, spend, linkClicks, chats]);
       }
+      // A long-paused ad set with another goal and no spend does not decide for its campaign.
+      await owner.query(`INSERT INTO meta_ad_objects(account_id, connection_id, ad_account_id, level, object_id, campaign_id, name, status, effective_status, optimization_goal)
+        SELECT $1, id, $2, 'adset', $3, $4, 'Old', 'PAUSED', 'PAUSED', 'REACH' FROM meta_ad_connections WHERE account_id=$1 AND status='active'`, [accountA, ID.adAccount, old, camp]);
     }
     try {
       for (const level of ['campaign', 'adset', 'ad'] as const) {
@@ -281,7 +314,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads gaps on PostgreSQL', { 
         await handleAdRulesJob(accountA);
         const acted = (await listAdRules(asA)).actions.filter((a) => a.ruleId === rule.id && names.has(a.objectId));
         expect(acted.map((a) => [names.get(a.objectId), a.outcome]).sort(), level).toEqual([
-          ['Sales none', 'queued'], ['Traffic costly', 'queued'], ['Video views', 'notified'],
+          ['Sales none', 'queued'], ['Traffic costly', 'queued'], ['Traffic for chats', 'queued'], ['Video views', 'notified'],
         ]);
         await deleteAdRule(asA, rule.id);
       }

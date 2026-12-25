@@ -20,7 +20,7 @@ import { loadShopGate, loadShopHome } from '@/lib/commerce/public-shop';
 import { getDrafts, parseDraftAction, runDraftAction } from '@/lib/commerce/shop-drafts';
 import { previewCookieName, previewToken } from '@/lib/commerce/shop-preview-token';
 import { openPreview } from '@/lib/commerce/shop-preview-visit';
-import { getPlans, handleThemePlanJob, parsePlanAction, runPlanAction } from '@/lib/commerce/shop-publish-plans';
+import { getPlans, handleThemePlanJob, parsePlanAction, reviveThemePlanJobs, runPlanAction } from '@/lib/commerce/shop-publish-plans';
 import { getThemeEditor, parseDraftInput, parseThemeAction, runThemeAction, saveThemeDraft } from '@/lib/commerce/shop-theme';
 import { GET as media } from '@/app/api/public/store/[handle]/media/[mediaId]/route';
 
@@ -204,6 +204,97 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('drafts, preview links and p
     expect((await getPlans(admin)).find((p) => p.id === late.id)).toMatchObject({ status: 'failed', problem: 'too_late' });
     expect(await headingLive()).toBe('Newest');
     expect(await getPlans(stranger)).toEqual([]);
+  });
+
+  it('takes up a plan whose job died, both ways, without publishing twice', async () => {
+    const usual = await headingLive();
+    await write('Revived');
+    const plan = (await runPlanAction(admin, parsePlanAction({
+      action: 'schedule', name: 'Revived', publishAt: inMinutes(60), revertAt: inMinutes(120), expectedDraftVersion: await version(),
+    }))).find((p) => p.name === 'Revived')!;
+    const status = async () => (await getPlans(admin)).find((p) => p.id === plan.id)!.status;
+    const key = (step: string) => `shop-plan:${plan.id}:${step}`;
+    const die = (step: string) => db.query("UPDATE jobs SET status='failed', attempts=max_attempts WHERE dedupe_key=$1", [key(step)]);
+    const job = async (step: string) => (await db.query('SELECT status, attempts, run_at <= now() AS due FROM jobs WHERE dedupe_key=$1', [key(step)])).rows[0];
+    const count = async () => (await db.query('SELECT count(*)::int AS n FROM shop_theme_versions WHERE account_id=$1', [account])).rows[0].n;
+
+    // One that is still to come is left alone; one that died goes back to its own time.
+    await reviveThemePlanJobs(Date.now(), true);
+    expect(await job('publish')).toEqual({ status: 'pending', attempts: 0, due: false });
+    await die('publish');
+    expect([await status(), await reviveThemePlanJobs(Date.now(), true)]).toEqual(['waiting', 1]);
+    expect(await job('publish')).toEqual({ status: 'pending', attempts: 0, due: false });
+    await handleThemePlanJob(account, { planId: plan.id, step: 'publish' });
+    expect([await headingLive(), await status()]).toEqual(['Revived', 'live']);
+    const after = await count();
+
+    // Dead although it had done its work: taken up again, it does nothing.
+    await die('publish');
+    await die('revert');
+    expect(await reviveThemePlanJobs(Date.now(), true)).toBe(2);
+    await handleThemePlanJob(account, { planId: plan.id, step: 'publish' });
+    expect([await headingLive(), await count()]).toEqual(['Revived', after]);
+    await handleThemePlanJob(account, { planId: plan.id, step: 'revert' });
+    expect([await headingLive(), await status(), await count()]).toEqual([usual, 'done', after + 1]);
+    // At most once an hour.
+    await die('revert');
+    expect(await reviveThemePlanJobs()).toBe(0);
+    expect(await reviveThemePlanJobs(Date.now(), true)).toBe(1);
+  });
+
+  describe('a plan that is late', () => {
+    const hour = 3_600_000;
+    const schedule = async (name: string, from: number, to: number | null = null) => {
+      await write(name);
+      return (await runPlanAction(admin, parsePlanAction({
+        action: 'schedule', name, publishAt: inMinutes(from), revertAt: to && inMinutes(to), expectedDraftVersion: await version(),
+      }))).find((p) => p.name === name)!;
+    };
+    const run = (plan: { id: string }, step: 'publish' | 'revert', at: number) => handleThemePlanJob(account, { planId: plan.id, step }, new Date(at));
+    const seen = async (plan: { id: string }) => { const { status, problem } = (await getPlans(admin)).find((p) => p.id === plan.id)!; return { status, problem }; };
+    /** Its job died, so many hours after its time. */
+    const dead = (plan: { id: string }, step: string, hours: number) => db.query(`UPDATE jobs SET status='failed', attempts=max_attempts, run_at=now(),
+      payload=payload || jsonb_build_object('dueAt', now() - make_interval(hours => $2)) WHERE dedupe_key=$1`, [`shop-plan:${plan.id}:${step}`, hours]);
+
+    it('without an end goes live within a day and not after it, but its way back runs however late it is', async () => {
+      const usual = await headingLive();
+      const stale = await schedule('Stale', 60);
+      await run(stale, 'publish', Date.parse(stale.publishAt) + 24 * hour + 1000);
+      expect([await headingLive(), await seen(stale)]).toEqual([usual, { status: 'failed', problem: 'too_late' }]);
+      const back = await schedule('Back late', 60, 120);
+      await run(back, 'publish', Date.parse(back.publishAt));
+      expect(await headingLive()).toBe('Back late');
+      await run(back, 'revert', Date.parse(back.revertAt!) + 13 * 24 * hour);
+      expect([await headingLive(), await seen(back)]).toEqual([usual, { status: 'done', problem: null }]);
+      const late = await schedule('Late today', 180);
+      await run(late, 'publish', Date.parse(late.publishAt) + 23 * hour);
+      expect([await headingLive(), await seen(late)]).toEqual(['Late today', { status: 'done', problem: null }]);
+    });
+
+    it('never goes over a later one, and dead ones are taken up in the order of their times', async () => {
+      const first = await schedule('Earlier', 300), second = await schedule('Later', 360);
+      // The later one died first: the order is that of the plans, not of the failures.
+      await dead(second, 'publish', 10);
+      await dead(first, 'publish', 20);
+      expect(await reviveThemePlanJobs(Date.now(), true)).toBe(2);
+      const { rows } = await db.query("SELECT payload->>'planId' AS id FROM jobs WHERE dedupe_key = ANY($1) AND status='pending' AND run_at <= now() ORDER BY run_at, id",
+        [[first, second].map((p) => `shop-plan:${p.id}:publish`)]);
+      expect(rows.map((r) => r.id)).toEqual([first.id, second.id]);
+      // Should the later one still come first, the earlier one leaves it.
+      const at = Date.parse(second.publishAt) + hour;
+      await run(second, 'publish', at);
+      await run(first, 'publish', at);
+      expect([await headingLive(), await seen(first), await seen(second)]).toEqual(['Later', { status: 'failed', problem: 'too_late' }, { status: 'done', problem: null }]);
+    });
+
+    it('whose job keeps failing is given up after two weeks', async () => {
+      const plan = await schedule('Broken', 420);
+      await dead(plan, 'publish', 13 * 24);
+      expect(await reviveThemePlanJobs(Date.now(), true)).toBe(1);
+      await dead(plan, 'publish', 15 * 24);
+      expect(await reviveThemePlanJobs(Date.now(), true)).toBe(0);
+      await runPlanAction(admin, parsePlanAction({ action: 'cancel', id: plan.id }));
+    });
   });
 
   it('keeps a library picture that only a saved draft or an article shows', async () => {

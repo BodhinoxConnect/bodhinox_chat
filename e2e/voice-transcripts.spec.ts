@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Request } from '@playwright/test';
 import en from '../messages/en.json';
 import { fixtures, login } from './fixtures';
 import { testDatabase } from './global-setup';
@@ -37,7 +37,16 @@ test('a team reads, asks for and finds the text of voice notes', async ({ page }
   await expect(note(0)).toContainText(`Please send the ${word} jar`, { timeout: 60_000 });
   await expect(note(1)).toContainText(t.reasons.timeout);
   await expect(note(1).getByRole('button', { name: t.tryAgain })).toBeVisible();
-  await note(2).getByRole('button', { name: t.transcribe }).click();
+  // A press can be lost while the chat still loads (its media settle, the dev server reloads the page): press until one is
+  // answered. The route compiles on this first call, so the answer gets the test's time, not one expect's.
+  const isRequest = (r: Request) => r.method() === 'POST' && r.url().endsWith(`/api/inbox/transcripts/${notes[2]}`);
+  await expect(async () => {
+    if (await note(2).getByText(t.pending).isVisible()) return;
+    const sent = page.waitForRequest(isRequest, { timeout: 5_000 });
+    sent.catch(() => undefined);
+    await note(2).getByRole('button', { name: t.transcribe }).click({ timeout: 5_000 });
+    expect((await (await sent).response())?.ok()).toBe(true);
+  }).toPass();
   await expect(note(2)).toContainText(t.pending);
 
   await page.getByRole('button', { name: en.Inbox.conversationList.searchInMessages }).click();

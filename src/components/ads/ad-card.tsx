@@ -16,17 +16,17 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import type { AdImageShape } from '@/lib/ai/ad-creative';
+import { isTypedAmount, stepMoneyInput } from '@/lib/format/money-input';
 import { cn } from '@/lib/utils';
-import { isAdPicture, makeAdImage, uploadAdImage, type UploadedImage } from './ad-image';
+import { isAdPicture, makeAdImage, safePictureUrl, uploadAdImage, type UploadedImage } from './ad-image';
 import type { AdStart, WriterKind } from './ad-writer';
+import { useHeldPictures } from './picture-holds';
 
 export interface WrittenAd { primaryText: string; headline: string; description: string }
 
 const ASPECT: Record<AdImageShape, string> = { square: 'aspect-square', portrait: 'aspect-3/4', tall: 'aspect-9/16' };
 /** One press of − or +: a sensible daily amount in a currency of small units, a smaller one elsewhere. */
 export const budgetStep = (currency: string | null) => (currency && ['INR', 'JPY', 'KRW', 'PKR', 'BDT', 'LKR', 'NPR', 'PHP'].includes(currency) ? 100 : 5);
-/** The amount after a press; never below nothing, and an emptied field starts at one step. */
-export const steppedBudget = (value: string, by: number) => String(Math.max(0, Math.round(((Number(value) || 0) + by) * 100) / 100) || '');
 
 export function AdCard({ ad, kind, about, shape, pageName, adAccountId, currency, canMakePicture, onNoPictures, onRun }: {
   ad: WrittenAd; kind: WriterKind; about: string; shape: AdImageShape; pageName: string | null; adAccountId: string; currency: string | null;
@@ -43,12 +43,16 @@ export function AdCard({ ad, kind, about, shape, pageName, adAccountId, currency
   const [budget, setBudget] = useState('');
   /** With the ad account it was sent to: another account cannot use it. */
   const [picture, setPicture] = useState<{ account: string; image: UploadedImage } | null>(null);
+  useHeldPictures([picture?.image]);
   const [busy, setBusy] = useState<'make' | 'upload' | null>(null);
   const [editing, setEditing] = useState(false);
   const [all, setAll] = useState(false);
   const image = picture?.account === adAccountId ? picture.image : null;
   const name = pageName ?? tp('yourPage');
   const step = budgetStep(currency);
+  // Only a real amount goes on.
+  const hasBudget = isTypedAmount(budget, currency);
+  const pressBudget = (by: number) => setBudget(stepMoneyInput(budget, by, currency));
   const cta = kind === 'whatsapp' ? tp('ctaWhatsapp') : kind === 'lead_form' ? tc('ctas.SIGN_UP') : kind === 'website' ? tc('ctas.LEARN_MORE') : tp('ctaMessage');
   // A longer text is cut at four lines until it is opened.
   const text = useRef<HTMLParagraphElement>(null);
@@ -110,9 +114,9 @@ export function AdCard({ ad, kind, about, shape, pageName, adAccountId, currency
       )}
       <div className={cn('relative w-full overflow-hidden bg-muted', image ? ASPECT[shape] : 'aspect-4/3')}>
         {image ? (
-          // The picture just made or chosen (a data: or blob: address).
+          // The picture just made or chosen (a blob: address).
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={image.preview} alt="" className="size-full object-cover" />
+          <img src={safePictureUrl(image.preview)} alt="" className="size-full object-cover" />
         ) : (
           <div className="flex size-full flex-col items-center justify-center gap-2 p-4">
             <ImageIcon aria-hidden className="mb-1 size-7 text-muted-foreground" />
@@ -151,15 +155,15 @@ export function AdCard({ ad, kind, about, shape, pageName, adAccountId, currency
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Label htmlFor={`${id}-budget`} className="text-[13px] text-muted-foreground">{t('budget', { currency: currency ?? '' })}</Label>
           <div className="flex items-center gap-1">
-            <Button type="button" variant="ghost" size="icon" className="size-8 pointer-coarse:size-11" aria-label={t('less')} disabled={!(Number(budget) > 0)} onClick={() => setBudget(steppedBudget(budget, -step))}><Minus aria-hidden /></Button>
+            <Button type="button" variant="ghost" size="icon" className="size-8 pointer-coarse:size-11" aria-label={t('less')} disabled={!hasBudget} onClick={() => pressBudget(-step)}><Minus aria-hidden /></Button>
             <Input id={`${id}-budget`} inputMode="decimal" value={budget} maxLength={12} placeholder="0" className="h-8 w-20 text-center tabular-nums"
-              onChange={(e) => setBudget(e.target.value.replace(/[^\d.]/g, ''))} />
-            <Button type="button" variant="ghost" size="icon" className="size-8 pointer-coarse:size-11" aria-label={t('more')} onClick={() => setBudget(steppedBudget(budget, step))}><Plus aria-hidden /></Button>
+              onChange={(e) => setBudget(e.target.value.replace(/[^\d.,]/g, ''))} />
+            <Button type="button" variant="ghost" size="icon" className="size-8 pointer-coarse:size-11" aria-label={t('more')} onClick={() => pressBudget(step)}><Plus aria-hidden /></Button>
           </div>
         </div>
         <div className="grid grid-cols-2 gap-2">
           <Button type="button" variant="outline" onClick={() => setEditing(!editing)}>{t(editing ? 'editDone' : 'edit')}</Button>
-          <Button type="button" disabled={!words.primaryText.trim() || busy !== null} onClick={() => onRun({ ...words, budget, image, adAccountId })}>{t('run')}</Button>
+          <Button type="button" disabled={!words.primaryText.trim() || busy !== null} onClick={() => onRun({ ...words, budget: hasBudget ? budget : '', image, adAccountId })}>{t('run')}</Button>
         </div>
       </div>
     </li>

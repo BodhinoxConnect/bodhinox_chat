@@ -90,6 +90,18 @@ describe('Gemini settings', () => {
     expect(mocks.validateAiCredentials).not.toHaveBeenCalled()
   })
 
+  it('names no server variable when the server key is missing', async () => {
+    vi.stubEnv('GEMINI_API_KEY', '')
+    const response = await POST(new Request('https://crm.test/api/ai/config', {
+      method: 'POST',
+      body: JSON.stringify({ provider: 'gemini', model: 'gemini-3.8-flash' }),
+    }))
+    expect(response.status).toBe(400)
+    const { error } = await response.json()
+    expect(error).toBeTruthy()
+    expect(error).not.toContain('GEMINI_API_KEY')
+  })
+
   it('reports key availability without returning the server key', async () => {
     mocks.existing = {
       provider: 'gemini', model: 'gemini-3.8-flash', api_key: null,

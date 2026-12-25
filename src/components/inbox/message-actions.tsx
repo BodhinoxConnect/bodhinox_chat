@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { CornerUpLeft, Copy, EyeOff, ListTodo, SmilePlus } from "lucide-react";
+import { CornerUpLeft, Copy, EyeOff, ListTodo, SmilePlus, Ticket } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import {
@@ -25,6 +25,8 @@ interface MessageActionsProps {
   onReact?: (emoji: string) => void;
   /** Omitted while tasks on leads are off or the member cannot write (v1.3-i). Never given the message's text. */
   onCreateTask?: () => void;
+  /** Omitted while customer tickets are off or the member cannot write (v2.2-d). Never given the message's text. */
+  onCreateTicket?: () => void;
   /** v2.4-j: given only while HIDE_MESSAGE_ENABLED is on and the member can write. Opens the confirm dialog. */
   onHide?: () => void;
   children: ReactNode;
@@ -42,11 +44,13 @@ export function MessageActions({
   onReply,
   onReact,
   onCreateTask,
+  onCreateTicket,
   onHide,
   children,
   emojis = QUICK_EMOJIS,
 }: MessageActionsProps) {
   const t = useTranslations("Inbox.actions");
+  const tTickets = useTranslations("CustomerTickets");
 
   // Touch devices have no hover. Long-press fires `contextmenu`; we capture
   // it, suppress the native menu, and pin the toolbar open until the user
@@ -135,13 +139,18 @@ export function MessageActions({
       <ListTodo className="size-3.5" />
     </button>
   ) : null;
+  const ticketButton = onCreateTicket ? (
+    <button key="ticket" type="button" onClick={() => { setTouchOpen(false); onCreateTicket(); }} className={"grid size-7 shrink-0 place-items-center rounded-full bg-black/[0.07] text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-black/[0.12] hover:text-foreground active:scale-90 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 dark:bg-white/10 dark:hover:bg-white/15 pointer-coarse:size-9"} aria-label={tTickets("createFromMessage")} title={tTickets("createFromMessage")}>
+      <Ticket className="size-3.5" />
+    </button>
+  ) : null;
   const hideButton = onHide ? (
     <button key="hide" type="button" onClick={() => { setTouchOpen(false); onHide(); }} className={"grid size-7 shrink-0 place-items-center rounded-full bg-black/[0.07] text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-black/[0.12] hover:text-foreground active:scale-90 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 dark:bg-white/10 dark:hover:bg-white/15 pointer-coarse:size-9"} aria-label={t("hide")} title={t("hide")}>
       <EyeOff className="size-3.5" />
     </button>
   ) : null;
-  // Reply sits nearest the bubble, then react, then copy, then create task, then hide.
-  const buttons = [replyButton, reactButton, copyButton, taskButton, hideButton];
+  // Reply sits nearest the bubble, then react, then copy, then create task, then create ticket, then hide.
+  const buttons = [replyButton, reactButton, copyButton, taskButton, ticketButton, hideButton];
 
   return (
     <div

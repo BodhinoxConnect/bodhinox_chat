@@ -371,7 +371,10 @@ async function homeProductsTx(tx: TenantTransaction, accountId: string, handle: 
       for (const item of s.items) for (const id of (await addCollection(item.collection)).slice(0, 1)) wanted.add(id);
     } else if (s.type === 'product_grid') {
       for (const id of (await pageProductIds(tx, accountId, { sort: sortOf(s.settings) }, null, sectionLimit(s.settings.limit, 8, 24))).ids) wanted.add(id);
-    } else if (s.type === 'featured_collection' || s.type === 'quick_order') await addRow(s.settings);
+    } else if (s.type === 'featured_collection') {
+      // With nothing chosen it asks for no products of its own, so shops that saved it that way look as they always did.
+      if (s.settings.collection || s.settings.category) await addRow(s.settings);
+    } else if (s.type === 'quick_order') await addRow(s.settings);
   }
   const products = wanted.size ? await loadProducts(tx, accountId, handle, { productIds: [...wanted], limit: wanted.size }) : [];
   const dated = visible.some((s) => [s.settings, ...s.items].some((part) => part.sort === 'newest'));

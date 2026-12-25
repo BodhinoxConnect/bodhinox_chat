@@ -15,7 +15,7 @@ import { DAY_FILTERS, filtersFor, groupsFor, isTimeGroup, MEASURES, SLOT_GROUPS,
 import { CARD_LIMITS, CELL_STYLES, type DashboardCard } from '@/lib/analytics/explore/dashboard';
 import { fitCard } from '@/lib/analytics/explore/dashboard-ops';
 import { VIZ_COLORS, type VizKind, type VizUnit } from '@/lib/analytics/viz';
-import { minorToDecimalString, parseMoney } from '@/lib/commerce/money';
+import { moneyInputText, parseMoneyInput } from '@/lib/format/money-input';
 import { FilterPicker } from './filter-picker';
 import { useExploreWords } from './words';
 
@@ -44,22 +44,23 @@ export function useLeaveGuard(dirty: boolean) {
 /** A saved goal as the number a person types: rupees, minutes, per cent. */
 export function goalText(target: number | null, unit: VizUnit, currency: string): string {
   if (target === null) return '';
-  if (unit === 'money') return minorToDecimalString(Math.round(target), currency).replace(/\.0+$/, '');
+  if (unit === 'money') return moneyInputText(Math.round(target), currency).replace(/[.,]0+$/, '');
   return String(unit === 'duration' ? Math.round((target / 60) * 100) / 100 : target);
 }
 
 /** The typed goal as it is saved; null = no goal, undefined = not a usable number. */
 export function goalValue(text: string, unit: VizUnit, currency: string): number | null | undefined {
   if (!text.trim()) return null;
+  if (unit === 'money') {
+    try {
+      return parseMoneyInput(text, currency) || undefined;
+    } catch {
+      return undefined;
+    }
+  }
   const typed = Number(text);
   if (!Number.isFinite(typed) || typed <= 0) return undefined;
-  if (unit === 'duration') return Math.round(typed * 60);
-  if (unit !== 'money') return typed;
-  try {
-    return parseMoney(text, currency);
-  } catch {
-    return undefined;
-  }
+  return unit === 'duration' ? Math.round(typed * 60) : typed;
 }
 
 export function EditorFields({ part, draft, currency, onChange }: {
@@ -286,7 +287,7 @@ function Goal({ target, unit, figure, currency, onChange }: {
   return (
     <GroupedListField label={t('label')} hint={t('hint', { figure })} htmlFor={id} stacked error={bad ? t('bad') : undefined}>
       <span className="flex min-w-0 items-center gap-2">
-        <Input id={id} type="number" inputMode="decimal" min={0} step="any" placeholder={t('none')} value={text} aria-invalid={bad || undefined}
+        <Input id={id} type={unit === 'money' ? 'text' : 'number'} inputMode="decimal" min={0} step="any" placeholder={t('none')} value={text} aria-invalid={bad || undefined}
           aria-describedby={after ? `${id}-unit` : undefined} className="w-40 tabular-nums"
           // Scrolling the form must not change the number.
           onWheel={(e) => e.currentTarget.blur()}

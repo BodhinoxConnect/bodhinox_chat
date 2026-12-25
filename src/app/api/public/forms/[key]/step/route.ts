@@ -1,10 +1,11 @@
 // POST /api/public/forms/<key>/step  { token? | ref?, screen, answers, finish?, website? }  (v2.4-f, WEB_FORMS_ENABLED)
 //   Saves one screen's answers to the visitor's draft. 200 { step, finished }; 400 { code: 'invalid', errors: [{ field, code }] };
-//   409 finished; 410 draft_gone; 413 too_large; 429 too_many. Finishing a draft opened from a personal link queues a
-//   job (same transaction) that fills the contact fields the form maps answers to; an anonymous draft never touches a contact.
+//   409 finished; 410 draft_gone; 413 too_large; 429 too_many (per IP or per form). Finishing a draft opened from a personal link queues a
+//   job (same transaction) that fills the contact's empty fields the form maps answers to (never one with a value; this answer does not say which); an anonymous draft never touches a contact.
 import { assertOrigin } from '@/lib/auth/csrf';
 import { webFormsEnabled, WEB_FORM_LIMITS } from '@/lib/web-forms/config';
 import { inPublicFormTenant, loadLiveForm, resolveLiveForm, saveStep } from '@/lib/web-forms/drafts';
+import { formBurstAllowed } from '@/lib/web-forms/limits';
 import { burstAllowed, isBot, json, notFound, publicError, readBody, tooLarge, tooMany } from '../../_lib/public';
 
 export const runtime = 'nodejs';
@@ -28,6 +29,7 @@ export async function POST(request: Request, { params }: Params) {
     if (isBot(body)) return json({ step: body.screen + 1, finished: finish });
     const ref = await resolveLiveForm((await params).key);
     if (!ref) return notFound();
+    if (!(await formBurstAllowed('write', ref.formId))) return tooMany();
     const saved = await inPublicFormTenant(ref.accountId, async (tx) => {
       const form = await loadLiveForm(tx, ref);
       if (!form) return null;

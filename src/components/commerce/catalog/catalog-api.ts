@@ -96,7 +96,8 @@ export async function fetchProducts(filter: ProductFilter = {}): Promise<{ produ
 export type SendProductBody =
   | { kind: "product"; product_id: string; body?: string; footer?: string }
   | { kind: "product_list"; header: string; body: string; footer?: string; sections: { title: string; product_ids: string[] }[] }
-  | { kind: "catalog"; body: string; footer?: string; thumbnail_product_id?: string };
+  | { kind: "catalog"; body: string; footer?: string; thumbnail_product_id?: string }
+  | { kind: "product_carousel"; body: string; product_ids: string[] };
 
 export async function sendProduct(conversationId: string, clientRequestId: string, body: SendProductBody): Promise<ApiResult<true>> {
   return result(

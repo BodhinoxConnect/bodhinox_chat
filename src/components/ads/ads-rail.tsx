@@ -1,6 +1,6 @@
 'use client';
 
-// The Ads page's views listed on the left from lg, in the same list as Contacts (contacts-shell.tsx) with plain
+// The Ads page's views listed on the left from lg with plain
 // icons, blue only for the open view, in three groups (the ads, the people, the rest): folded to icons or open, remembered in this browser. Below lg the page
 // shows its tab row instead.
 
@@ -8,7 +8,6 @@ import { Fragment, useState } from 'react';
 import { BarChart3, ChevronsLeft, ChevronsRight, ClipboardList, FolderKanban, Inbox, Layers, Megaphone, Send, Settings2, WandSparkles, Zap, type LucideIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
-import { RAIL_ICON_ROW, RAIL_ROW, RAIL_SHEET, RAIL_TOGGLE } from '@/components/contacts/contacts-shell';
 import { RailTip } from '@/components/ui/rail-tip';
 import { cn } from '@/lib/utils';
 
@@ -24,6 +23,10 @@ const ICONS: Record<AdsTab, LucideIcon> = {
   ads: Megaphone, agent: WandSparkles, campaigns: FolderKanban, results: BarChart3, leads: Inbox, forms: ClipboardList, audiences: Layers,
   rules: Zap, conversions: Send, setup: Settings2,
 };
+const RAIL_SHEET = 'border-separator hidden h-full shrink-0 flex-col border-e bg-[color-mix(in_srgb,var(--foreground)_3%,var(--card))] lg:flex';
+const RAIL_TOGGLE = 'text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground inline-flex size-8 items-center justify-center rounded-lg transition-colors duration-150 outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
+const RAIL_ROW = 'flex h-8 w-full min-w-0 items-center gap-2 rounded-[8px] px-2 text-start text-[13px] text-foreground transition-colors duration-150 outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
+const RAIL_ICON_ROW = 'text-primary inline-flex size-8 items-center justify-center rounded-lg transition-colors duration-150 outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
 const COLLAPSED_KEY = 'bodhinox.ads.rail-collapsed';
 
 export function AdsRail({ value, tabs, onChange }: {

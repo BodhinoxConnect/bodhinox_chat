@@ -204,14 +204,17 @@ export function SettingsRail({ search, ...props }: SettingsRailProps & { search?
                 return (
                   <li key={entry.id}>
                     <button type="button" onClick={entry.open} aria-current={on ? 'page' : undefined}
-                      className={cn(RAIL_ROW, name && 'h-11', on ? 'bg-foreground/[0.08] font-medium dark:bg-foreground/[0.12]' : 'hover:bg-foreground/[0.04] dark:hover:bg-foreground/[0.06]')}>
+                      className={cn(RAIL_ROW, name ? 'h-11' : 'h-auto min-h-8 py-1', on ? 'bg-foreground/[0.08] font-medium dark:bg-foreground/[0.12]' : 'hover:bg-foreground/[0.04] dark:hover:bg-foreground/[0.06]')}>
                       <RailPicture entry={entry} active={on} />
                       {name ? (
                         <span className="min-w-0 flex-1 leading-tight">
                           <span className="block truncate font-medium">{name}</span>
                           <span className="block truncate text-xs font-normal text-muted-foreground">{entry.label}</span>
                         </span>
-                      ) : <span className="min-w-0 flex-1 truncate">{entry.label}</span>}
+                      ) : (
+                        // A long name goes on to a second line instead of being cut off.
+                        <span className="min-w-0 flex-1 break-words">{entry.label}</span>
+                      )}
                       {unsaved?.has(entry.id) ? <UnsavedDot /> : null}
                       {entry.badge != null ? <Badge>{entry.badge}</Badge> : null}
                     </button>

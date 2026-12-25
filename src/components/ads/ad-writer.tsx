@@ -39,7 +39,7 @@ export const BLANK_MAX: Record<Blank, number> = { business: 300, offer: 300, peo
 /** What Add ad starts from. */
 export interface AdStart {
   kind: WriterKind; about: string; /** Who should see it, in the shop's own words. */ people: string; primaryText: string; headline: string; description: string; linkUrl: string;
-  /** In whole currency, as typed. */
+  /** In whole currency, as typed; '' when there is no amount yet. */
   budget: string;
   /** The picture is in this ad account's library. */
   image: UploadedImage | null; adAccountId: string;

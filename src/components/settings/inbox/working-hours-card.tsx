@@ -5,7 +5,8 @@
  * message sent once per off-hours stretch to a customer who writes while
  * closed, auto-resolve for idle conversations and the first-reply target
  * (SLA). Every member can read it; only admins and owners can save
- * (PUT /api/inbox/settings).
+ * (PUT /api/inbox/settings). v3.0-c, while WORKING_HOURS_V2_ENABLED is on: whether
+ * the away text goes to the customer or into a private note.
  */
 
 import { useEffect, useState } from "react";
@@ -15,6 +16,8 @@ import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { authFetch } from "@/lib/auth/client";
@@ -23,9 +26,11 @@ import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import type { WorkspaceInboxSettings } from "@/lib/inbox/inbox-settings";
 import { DEFAULT_INBOX_BEHAVIOUR, INBOX_BEHAVIOUR_KEYS } from "@/types";
 import {
+  AWAY_REPLY_MODES,
   DEFAULT_INBOX_SETTINGS,
   MAX_RANGES_PER_DAY,
   WEEKDAYS,
+  type AwayReplyMode,
   type TimeRange,
   type Weekday,
 } from "@/lib/inbox/working-hours";
@@ -57,7 +62,8 @@ export function workingHoursBody(settings: WorkspaceInboxSettings): Omit<Workspa
 export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
   const t = useTranslations("Settings.workingHours");
   const tDay = useTranslations("Weekdays");
-  const [settings, setSettings] = useState<WorkspaceInboxSettings>({ ...DEFAULT_INBOX_SETTINGS, instagram_away_message_enabled: false, ...DEFAULT_INBOX_BEHAVIOUR });
+  const [settings, setSettings] = useState<WorkspaceInboxSettings>({ ...DEFAULT_INBOX_SETTINGS, instagram_away_message_enabled: false, away_reply_mode: "customer", ...DEFAULT_INBOX_BEHAVIOUR });
+  const [awayModeAvailable, setAwayModeAvailable] = useState(false);
   // The Instagram away switch shows only when the workspace uses Instagram (or it is already on).
   const [stored, setStored] = useState<WorkspaceInboxSettings | null>(null);
   const { data: channels } = useWorkspaceChannels();
@@ -77,10 +83,11 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
     let live = true;
     authFetch("/api/inbox/settings", { cache: "no-store" })
       .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
-      .then((json: { settings: WorkspaceInboxSettings }) => {
+      .then((json: { settings: WorkspaceInboxSettings; working_hours_v2_available?: boolean }) => {
         if (!live) return;
         setStored(json.settings);
         setSettings(json.settings);
+        setAwayModeAvailable(json.working_hours_v2_available === true);
         setAutoResolve(fromLimit(json.settings.auto_resolve_after_hours));
         setSla(fromLimit(json.settings.sla_first_response_minutes));
       })
@@ -258,6 +265,10 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
             }
           />
         )}
+        {awayModeAvailable && (
+          <AwayModeRows value={settings.away_reply_mode} disabled={!editable}
+            onChange={(away_reply_mode) => setSettings({ ...settings, away_reply_mode })} />
+        )}
       </SettingsGroup>
 
       <SettingsGroup footer={canEdit ? undefined : t("adminsOnly")}>
@@ -272,6 +283,28 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
             onChange={(e) => setAutoResolve(e.target.value)} className="bg-muted" />
         </SettingsRow>
       </SettingsGroup>
+    </div>
+  );
+}
+
+/** v3.0-c: who gets the away text while closed. */
+export function AwayModeRows({ value, disabled, onChange }: { value: AwayReplyMode; disabled: boolean; onChange: (mode: AwayReplyMode) => void }) {
+  const t = useTranslations("Settings.workingHours");
+  return (
+    <div className={SETTINGS_ROW_HAIRLINE}>
+      <div className="px-4 pt-3">
+        <p className="text-sm font-medium text-foreground">{t("awayMode")}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">{t("awayModeHint")}</p>
+      </div>
+      <RadioGroup className="gap-0" value={value} disabled={disabled} aria-label={t("awayMode")}
+        onValueChange={(mode) => onChange(mode as AwayReplyMode)}>
+        {AWAY_REPLY_MODES.map((mode) => (
+          <Label key={mode} className={`${SETTINGS_ROW_HAIRLINE} flex min-h-11 cursor-pointer items-center gap-3 px-4 py-3 text-sm font-normal has-disabled:cursor-default`}>
+            <span className="min-w-0 flex-1">{t(mode === "note" ? "awayModeNote" : "awayModeCustomer")}</span>
+            <RadioGroupItem value={mode} />
+          </Label>
+        ))}
+      </RadioGroup>
     </div>
   );
 }

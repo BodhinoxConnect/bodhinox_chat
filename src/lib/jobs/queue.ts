@@ -37,6 +37,8 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'commerce.product_import', 'commerce.platform_import',
   // Store plan Phase 4: an admin's "Sync now" of the full Meta catalogue sync (changes queue it from database triggers).
   'commerce.meta_catalogue_sync',
+  // fix-g: a store order's refunded total from Shopify, and the one-time webhook re-subscribe (both inserted directly).
+  'shopify.refund_sync', 'shopify.resubscribe',
   // v2.4-e2: the link page's Instagram grid refresh (also inserted directly by the sweep and the settings save).
   'commerce.link_page_grid',
   // Khaga Support: one support-link event to the SOP app (queued by the outbox trigger; requeued after the event before it).
@@ -53,6 +55,9 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'whatsapp.call_permission_request',
   // v2.0-c: ends a call we placed that nobody is on (lib/whatsapp/calling/orphan-call).
   'whatsapp.call_orphan_terminate',
+  // left-a: declines a call that came in outside the number's hours, and the one message after a missed call
+  // (lib/whatsapp/calling/hours-reject, missed-call-message; payloads hold the call id only).
+  'whatsapp.call_hours_reject', 'whatsapp.missed_call_message',
   // v2.0-e: joins a call recording's chunks, and the optional "this call is recorded" text (payloads hold ids only).
   'whatsapp.call_recording_finalize', 'whatsapp.call_recording_notice',
   // v2.0-e2: writes out one call recording (inserted directly with its row by lib/calls/transcripts.ts).
@@ -61,6 +66,8 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'whatsapp.revoked_media_delete',
   // v1.1-r: a delete notice handled before its message was stored, tried again.
   'whatsapp.message_revoke_retry',
+  // An Instagram unsend notice handled before its message was stored, tried again.
+  'instagram.message_unsend_retry',
   // v1.3-p: starts what listens to a tag a failed campaign message added (inserted directly by failed-tags.ts).
   'campaign.failed_tag',
   // v1.3-p: the tag change itself, for a reconciled recipient or after a tagging error (same file).
@@ -84,7 +91,13 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   // v2.1-d: one contact sent to a connected CRM (queued by a trigger on contacts and by lib/integrations/crm/sync-queue).
   'crm.sync',
   // v2.4-g: one lead to Mailchimp (inserted directly by lib/integrations/email-tools/queue).
-  'email_tools.push']);
+  'email_tools.push',
+  // v2.2-e: webhooks of a customer ticket change and the "ticket solved" message (inserted directly by lib/customer-tickets/outbox).
+  'tickets.event', 'tickets.solved_message',
+  // v3.0-a: the AI summary note after a member resolves a chat (inserted directly by lib/inbox/resolve-summary-queue.ts).
+  'inbox.resolve_summary',
+  // v3.1-d: deletes one template at Meta and here (inserted directly by lib/whatsapp/template-organise).
+  'whatsapp.template_delete']);
 export async function enqueueJob(type: string, payload: Record<string, unknown>, options: JobOptions = {}): Promise<string> {
   assertLiveEffects('job');
   if (!types.has(type) || JSON.stringify(payload).length > 2 * 1024 * 1024) throw new Error('Invalid job contract');

@@ -7,7 +7,10 @@
     "deliveryHint": "向您自己的账户地址发送一封测试邮件，以检查注册验证邮件能否送达。这不会更改您的密码或团队访问权限。",
     "show": "显示密码",
     "hide": "隐藏密码",
-    "requirements": "至少 8 个字符，包含一个大写字母、一个数字和一个特殊字符。"
+    "requirements": "至少 8 个字符，包含一个大写字母、一个数字和一个特殊字符。",
+    "deliveryTitle": "验证邮件测试",
+    "deliveryShortHint": "向您自己的邮箱发送一封测试邮件。",
+    "deliverySend": "发送测试"
   },
   "LoginPage": {
     "titleAccept": "登录以接受邀请",
@@ -53,7 +56,44 @@
     "sendNewCode": "发送新代码",
     "ipNotAllowed": "此工作区只能从已批准的 IP 地址打开。请从已批准的网络连接，或联系工作区所有者。",
     "whatsappCodeSent": "我们已将 6 位代码发送到您的 WhatsApp，10 分钟内有效。您也可以使用恢复代码。",
-    "codeNotDelivered": "代码未送达。请使用恢复代码，或在一分钟后重试。"
+    "codeNotDelivered": "代码未送达。请使用恢复代码，或在一分钟后重试。",
+    "scene": {
+      "headline": "让 WhatsApp 和 Instagram 对话变成销量",
+      "business": "Blossom Studio",
+      "online": "在线",
+      "price": "₹2,499",
+      "offerItem": "真皮托特包",
+      "offer": "新品上架：真皮托特包，₹2,499",
+      "question": "我想买这个",
+      "answer": "很有眼光！有现货。请在此付款以确认订单。",
+      "pay": "支付 ₹2,499",
+      "confirmed": "订单已确认，周五送达。",
+      "leadTitle": "已添加线索",
+      "leadDetail": "Priya，WhatsApp",
+      "orderTitle": "已下单",
+      "orderDetail": "Priya，₹2,499",
+      "processing": "处理中...",
+      "paid": "付款成功",
+      "likes": "{count} 个赞",
+      "commentFirst": "好漂亮！",
+      "comment": "有蓝色的吗？",
+      "commentReply": "有的！详情已发给您。",
+      "answeredTitle": "已回复评论",
+      "answeredDetail": "来自 Khaga AI",
+      "directOffer": "这是蓝色款，₹2,499",
+      "directReply": "太喜欢了，我要了！",
+      "directDetail": "Meera，₹2,499",
+      "salesTitle": "今日销售额",
+      "salesHint": "最近 7 天",
+      "ask1": "可以货到付款吗？",
+      "ask2": "请问多少钱？",
+      "ask3": "我的订单到哪了？",
+      "ask4": "能寄到 Pune 吗？",
+      "ask5": "能约下午 5 点吗？",
+      "ask6": "还有 M 码吗？",
+      "pause": "暂停动画",
+      "play": "播放动画"
+    }
   },
   "Sidebar": {
     "availability": {
@@ -75,7 +115,7 @@
     "workspaces": "工作区",
     "contacts": "联系人",
     "pipelines": "销售管道",
-    "broadcasts": "群发",
+    "broadcasts": "营销活动",
     "automations": "自动化",
     "flows": "流程",
     "aiAgents": "Khaga AI",
@@ -103,7 +143,6 @@
     "payments": "付款",
     "analytics": "数据分析",
     "ads": "Khaga Ads Manager",
-    "adsBar": "Ads Manager",
     "appointments": "预约",
     "tasks": "任务",
     "catalogue": "商品目录",
@@ -139,9 +178,8 @@
     "onlineStore": "网店",
     "reviews": "评价",
     "shopReports": "店铺报告",
-    "people": "人员",
+    "people": "所有联系人",
     "segments": "分群",
-    "callHistory": "通话记录",
     "customFields": "自定义字段",
     "whatsappSync": "WhatsApp 同步",
     "analyticsOverview": "概览",
@@ -158,11 +196,19 @@
     "myAutomations": "我的自动化",
     "keywords": "关键词",
     "support": "支持",
+    "adsBar": "Ads Manager",
+    "more": "更多",
+    "leads": "线索",
+    "allCampaigns": "所有营销活动",
+    "allProducts": "所有商品",
+    "alwaysOn": "常驻自动回复",
     "discounts": "折扣",
     "abandonedCarts": "弃购购物车",
     "shopCustomers": "客户",
     "shopFiles": "文件",
-    "shopBlog": "博客"
+    "shopBlog": "博客",
+    "analyticsCustom": "我的仪表板",
+    "callHistory": "通话记录"
   },
   "Header": {
     "notificationsUnread": "{count, plural, other {通知，# 条未读}}",
@@ -171,7 +217,7 @@
     "notifications": "通知",
     "contacts": "联系人",
     "pipelines": "销售管道",
-    "broadcasts": "群发",
+    "broadcasts": "营销活动",
     "automations": "自动化",
     "settings": "设置",
     "openMenu": "打开菜单",
@@ -240,13 +286,18 @@
       "heroDescription": "您的对话、客户关系和商机，尽在一处。",
       "openInbox": "打开收件箱",
       "aiLabel": "BODHINOX / 智能",
-      "greeting": "您好，{name}"
+      "greeting": "{name}，您好，欢迎使用 Bodhinox",
+      "seeAnalytics": "查看数据分析",
+      "channels": "渠道",
+      "workspace": "工作区",
+      "help": "帮助和数据分析",
+      "setupGuide": "设置指南"
     },
     "quickActions": {
-      "newContact": "新建联系人",
-      "newDeal": "新建线索",
-      "newBroadcast": "新建群发",
-      "newAutomation": "新建自动化",
+      "newContact": "添加联系人",
+      "newDeal": "添加线索",
+      "newBroadcast": "添加营销活动",
+      "newAutomation": "添加自动化",
       "instagramHome": "Instagram 首页"
     },
     "activityFeed": {
@@ -281,7 +332,7 @@
       }
     },
     "conversationsChart": {
-      "title": "对话趋势",
+      "title": "消息趋势",
       "noActivity": "此时间段内没有消息活动",
       "incoming": "收到",
       "outgoing": "发出"
@@ -341,11 +392,11 @@
       "topFailingFlow": "失败最多的流程：{name}",
       "automations": "自动化",
       "flows": "流程",
-      "latestBroadcast": "最近的群发",
+      "latestBroadcast": "最近的营销活动",
       "delivered": "已送达",
       "read": "已读",
       "replied": "已回复",
-      "broadcastEmpty": "暂无群发。",
+      "broadcastEmpty": "暂无营销活动。",
       "health": {
         "connected": "已连接",
         "disconnected": "已断开",
@@ -360,8 +411,21 @@
           "YELLOW": "中等",
           "RED": "较低",
           "UNKNOWN": "未知"
-        }
-      }
+        },
+        "connectHint": "连接您的商家号码，开始对话。",
+        "connect": "连接",
+        "manage": "管理",
+        "qualityLabel": "质量评级",
+        "limitLabel": "消息发送上限",
+        "attention": "需要关注",
+        "notConnected": "未连接",
+        "instagramHint": "连接账户以回复消息和评论。",
+        "apiStatus": "WhatsApp Business API：",
+        "live": "已上线",
+        "currentPlan": "当前套餐：",
+        "viewPlans": "查看套餐"
+      },
+      "period": "所有渠道，最近 {count} 天"
     },
     "onboarding": {
       "progress": "已完成 {done}/{total}",
@@ -369,7 +433,7 @@
       "steps": {
         "whatsapp": "连接 WhatsApp 号码",
         "contacts": "添加或导入联系人",
-        "templates": "创建消息模板",
+        "templates": "添加消息模板",
         "automation": "创建流程或自动化",
         "team": "邀请同事"
       },
@@ -378,7 +442,46 @@
         "allowMessages": "在 Instagram 中开启“允许访问消息”",
         "firstCommentAutomation": "创建您的第一个评论自动化"
       },
-      "channel": "渠道"
+      "channel": "渠道",
+      "done": "已完成",
+      "hints": {
+        "whatsapp": "关联客户联系您时使用的号码，对话就会出现在这里。",
+        "contacts": "逐个添加联系人，或导入文件。",
+        "templates": "WhatsApp 要求您先有已批准的模板，才能主动发消息。",
+        "instagramConnect": "之后，Instagram 的消息和评论会进入您的收件箱。",
+        "instagramAllowMessages": "这是 Instagram 应用中的一个开关。不开启它，消息就无法进入您的收件箱。",
+        "instagramCommentAutomation": "自动回复评论，并通过私信继续沟通。",
+        "automation": "您不在时，自动回答常见问题。",
+        "team": "共享收件箱，并互相分配对话。"
+      },
+      "actions": {
+        "whatsapp": "连接",
+        "contacts": "添加联系人",
+        "templates": "添加模板",
+        "instagramConnect": "连接",
+        "instagramAllowMessages": "打开设置",
+        "instagramCommentAutomation": "添加自动化",
+        "automation": "添加自动化",
+        "team": "邀请"
+      },
+      "titles": {
+        "whatsapp": "设置您的 WhatsApp Business 账户",
+        "instagram": "设置您的 Instagram 账户"
+      },
+      "left": "{count, plural, other {还剩 # 步}}",
+      "allSteps": "所有步骤",
+      "guide": "设置指南",
+      "need": "您需要准备：",
+      "needs": {
+        "whatsapp": "一个商家电话号码和一个 Facebook 登录账户。",
+        "contacts": "姓名和电话号码，或一个 CSV 文件。",
+        "templates": "您想发送的文字，随后由 WhatsApp 审核。",
+        "instagramConnect": "一个 Instagram 专业账户及其登录信息。",
+        "instagramAllowMessages": "装有您的 Instagram 应用的手机。",
+        "instagramCommentAutomation": "一个要匹配的词，以及要发送的回复。",
+        "automation": "一个客户常问的问题及其答案。",
+        "team": "您同事的邮箱地址。"
+      }
     },
     "nextMoves": {
       "title": "下一步",
@@ -401,11 +504,58 @@
       "adSpendNone": "连接 Meta 广告以查看支出",
       "aiHandled": "Khaga AI 今日处理",
       "aiHandledSub": "7 天内 {week} 个，无需人工即已关闭",
-      "failed": "业务数据未能加载。"
+      "failed": "业务数据未能加载。",
+      "title": "您的商家",
+      "profile": "查看商家资料",
+      "settings": "工作区设置"
     },
     "templates": {
       "seeAll": "查看全部",
       "title": "从模板开始"
+    },
+    "usage": {
+      "title": "套餐用量",
+      "seeAll": "查看全部",
+      "upgrade": "升级套餐"
+    },
+    "tools": {
+      "title": "工具",
+      "link": {
+        "title": "WhatsApp 链接和二维码",
+        "sub": "分享到任何地方，即可开始对话。"
+      },
+      "website": {
+        "title": "网站聊天按钮",
+        "sub": "让访客从您的网站给您发消息。"
+      },
+      "store": {
+        "title": "网店",
+        "sub": "在您自己的店铺页面销售。"
+      }
+    },
+    "promos": {
+      "campaign": {
+        "title": "向众多客户发送消息",
+        "sub": "在 WhatsApp 上向选定的人群分享优惠或新消息。",
+        "action": "添加营销活动",
+        "message": "新品上架：真皮托特包",
+        "cta": "立即选购",
+        "reply": "我想买这个",
+        "reply2": "有现货吗？",
+        "reply3": "还有其他颜色吗？"
+      },
+      "ads": {
+        "title": "可打开 WhatsApp 对话的广告",
+        "sub": "用户点击您的 Facebook 或 Instagram 广告，即可给您发消息。",
+        "action": "打开广告",
+        "sponsored": "赞助内容",
+        "cta": "在 WhatsApp 上聊天",
+        "business": "您的商家",
+        "ask": "您好！我看到了您的广告，请问还有货吗？",
+        "answer": "有的！想看更多照片吗？"
+      },
+      "pause": "暂停动画",
+      "play": "播放动画"
     }
   },
   "Inbox": {
@@ -424,7 +574,9 @@
     },
     "page": {
       "whatsappNotConnected": "WhatsApp® 未连接。请前往“设置”连接您的账户。",
-      "openConversationFailed": "无法打开该对话。请重试。"
+      "openConversationFailed": "无法打开该对话。请重试。",
+      "moreBanners": "还有 {count} 条",
+      "fewerBanners": "收起"
     },
     "conversationList": {
       "viewingDot": "有同事已打开此对话",
@@ -534,7 +686,8 @@
       "bulkConfirmMatching": "这将更改符合筛选条件的所有对话，包括尚未加载的对话。",
       "bulkConfirmResolve": "已解决的对话会移出“进行中”视图。",
       "loadingMore": "正在加载更多",
-      "websiteVisitor": "网站访客"
+      "websiteVisitor": "网站访客",
+      "olderInHistory": "过去 24 小时内没有消息。更早的对话在“历史”中。"
     },
     "messageThread": {
       "backToConversations": "返回对话列表",
@@ -581,8 +734,8 @@
       "resolveFailed": "无法更新对话。请重试。",
       "senderAi": "Khaga AI",
       "senderAutomation": "自动化",
-      "senderBroadcast": "群发",
-      "senderBroadcastNamed": "群发 · {name}",
+      "senderBroadcast": "营销活动",
+      "senderBroadcastNamed": "营销活动 · {name}",
       "senderTeam": "您的团队",
       "senderPhoneApp": "通过手机应用发送",
       "senderFormerMember": "前成员",
@@ -643,7 +796,7 @@
       "sessionExpiredHint": "24 小时会话已过期。请使用模板重新联系。",
       "templates": "模板",
       "readOnlyPlaceholder": "只读：查看者可以浏览但不能回复",
-      "sessionExpiredPlaceholder": "窗口已关闭：请发送模板联系对方",
+      "sessionExpiredPlaceholder": "请发送模板联系对方",
       "typeMessagePlaceholder": "输入消息，或输入 / 使用快捷回复",
       "readOnlyTitle": "只读：您的角色不能发送消息",
       "recording": "正在录音… {current} / {max}",
@@ -654,16 +807,16 @@
       "video": "视频",
       "document": "文档",
       "voiceNote": "语音消息",
-      "sendTemplate": "发送模板",
+      "sendTemplate": "模板",
       "menuSend": "发送",
       "menuCompose": "撰写",
       "menuFollowUp": "跟进",
-      "menuCreate": "创建",
+      "menuCreate": "添加",
       "createOrder": "订单",
       "createQuote": "报价",
       "createDeal": "线索",
       "createBooking": "预订",
-      "aiNotConfigured": "AI 尚未设置，请在“设置 → AI 助手”中启用。",
+      "aiNotConfigured": "AI 尚未设置。请在“设置 › AI 设置”中开启。",
       "draftFailed": "无法起草回复。",
       "draftEmpty": "助手未返回回复。",
       "aiUnreachable": "无法连接 Khaga。请稍后重试。",
@@ -688,7 +841,7 @@
       "quickReplyNamePrompt": "为此快捷回复命名：",
       "quickReplySaved": "已保存为快捷回复。",
       "quickReplySaveError": "无法保存快捷回复。",
-      "fileTooLarge": "文件大小为 {size} MB，{kind}上限为 {max} MB。",
+      "fileTooLarge": "文件大小为 {size} MB。{kind}上限为 {max} MB。",
       "mediaKind": {
         "image": "图片",
         "video": "视频",
@@ -696,11 +849,11 @@
         "audio": "音频"
       },
       "uploadFailed": "上传失败。",
-      "sendForm": "发送表单",
-      "sendProducts": "发送商品",
-      "sendPaymentLink": "发送付款链接",
+      "sendForm": "表单",
+      "sendProducts": "商品",
+      "sendPaymentLink": "付款链接",
       "mediaLibrary": "媒体库",
-      "sendStorefrontLink": "发送店铺链接",
+      "sendStorefrontLink": "店铺链接",
       "newLineHint": "按 Shift+Enter 换行",
       "emoji": "表情",
       "quickRepliesLoading": "正在加载快捷回复…",
@@ -713,9 +866,9 @@
       "notePlaceholder": "为团队写备注（客户不会看到）",
       "location": "位置",
       "addNote": "添加备注",
-      "newOrder": "新建订单",
-      "newQuote": "新建报价",
-      "newDeal": "新建线索",
+      "newOrder": "添加订单",
+      "newQuote": "添加报价",
+      "newDeal": "添加线索",
       "windowClosedShort": "已超出 24 小时窗口",
       "useTemplate": "使用模板",
       "windowOpen": "24 小时窗口还剩 {time}",
@@ -885,7 +1038,7 @@
       "notSet": "未设置",
       "addAddress": "添加地址字段",
       "manageTags": "管理标签",
-      "noAvailableTags": "请先在“设置 → 字段与标签”中创建标签。",
+      "noAvailableTags": "暂无标签。请在“联系人”的“标签”中添加。",
       "flowAnswers": "流程回答",
       "flowAnswersHint": "流程最近收集的回答。它们不会覆盖联系人详情。",
       "flow": "流程",
@@ -955,7 +1108,7 @@
       "title": "发送表单",
       "form": "表单",
       "pickForm": "选择已发布的表单",
-      "noForms": "暂无已发布的表单。请在“表单”中创建并发布。",
+      "noForms": "暂无已发布的表单。请在“表单”中添加并发布。",
       "header": "页眉（可选，最多 {max} 个字符）",
       "body": "消息（最多 {max} 个字符）",
       "footer": "页脚（可选，最多 {max} 个字符）",
@@ -1027,7 +1180,6 @@
       "views": "视图",
       "empty": "暂无已保存的视图",
       "saveCurrent": "保存当前视图…",
-      "pickFirst": "请先选择所需的筛选条件，然后按 + 将其保存为视图。",
       "manage": "管理视图…",
       "dialogTitle": "已保存的视图",
       "dialogDescription": "为当前筛选条件命名并保存，即可一键重新打开。只有您能看到自己的视图。",
@@ -1042,7 +1194,8 @@
       "apply": "显示“{name}”",
       "deleteTitle": "删除已保存的视图？",
       "deleteBody": "“{name}”将从您保存的视图中移除。",
-      "deleteConfirm": "删除"
+      "deleteConfirm": "删除",
+      "pickFirst": "请先选择所需的筛选条件，然后按 + 将其保存为视图。"
     },
     "quickReplyFavourites": {
       "add": "将 {title} 添加到收藏",
@@ -1055,7 +1208,10 @@
       "startedFromAd": "来自广告：{headline}",
       "startedFromAdNoHeadline": "来自广告",
       "startedFromPost": "来自 Facebook 或 Instagram 帖子",
-      "viewAd": "查看广告"
+      "viewAd": "查看广告",
+      "freeWindowOpen": "免费时间剩余 {hours} 小时 {minutes} 分钟",
+      "freeWindowReplyBy": "在 {hours} 小时 {minutes} 分钟内回复可获得 72 小时免费",
+      "freeWindowHint": "估算值。如果您在 24 小时内回复通过广告找来的客户，Meta 会在 72 小时内免收发给该客户的消息费用。在电脑上发起的聊天不计入。"
     },
     "chatSource": {
       "cameFrom": "来源：{name}"
@@ -1148,7 +1304,6 @@
     "scheduled": {
       "title": "定时回复",
       "schedule": "定时发送",
-      "message": "消息",
       "sendAt": "发送时间",
       "confirm": "安排",
       "scheduledFor": "已安排在 {when}",
@@ -1193,7 +1348,8 @@
         "failed": "无法安排回复。请重试。",
         "forbidden": "您的角色不能安排定时回复。",
         "demo_workspace": "这是演示工作区，因此不会发送。"
-      }
+      },
+      "message": "消息"
     },
     "pause": {
       "running": "流程和 AI 回复已开启",
@@ -1253,13 +1409,14 @@
       "mine": "我的",
       "unassigned": "未分配",
       "favourites": "收藏",
-      "history": "历史",
-      "historyHint": "客户已超过 24 小时未发消息。在 WhatsApp 上发送模板即可重新开始对话。",
       "reminders": "提醒",
       "labels": "标记",
       "failed": "失败",
       "title": "文件夹",
-      "spam": "垃圾消息"
+      "spam": "垃圾消息",
+      "fromAds": "来自广告",
+      "history": "历史",
+      "historyHint": "客户已超过 24 小时未发消息。在 WhatsApp 上发送模板即可重新开始对话。"
     },
     "history": {
       "title": "对话历史",
@@ -1297,9 +1454,9 @@
       "since": "自 {when} 起 · {how}",
       "noneYet": "尚未记录 WhatsApp 接收授权。",
       "hint": {
-        "opted_in": "可以发送模板和群发。客户可随时回复 STOP。",
-        "opted_out": "不能发送模板或群发。您仍可在 24 小时窗口内回复。",
-        "none": "发送模板或群发前，请先征得客户同意。"
+        "opted_in": "可以发送模板和营销活动。客户可随时回复 STOP。",
+        "opted_out": "不能发送模板或营销活动。您仍可在 24 小时窗口内回复。",
+        "none": "发送模板或营销活动前，请先征得客户同意。"
       },
       "source": {
         "in": {
@@ -1322,7 +1479,7 @@
       "confirm": "是，对方已同意",
       "cancel": "取消",
       "failed": "无法更新授权状态。请重试。",
-      "banner": "已于 {when} 退订（{how}）。模板和群发已被阻止；您仍可在 24 小时窗口内回复。",
+      "banner": "已于 {when} 退订（{how}）。模板和营销活动已被阻止；您仍可在 24 小时窗口内回复。",
       "filter": "同意授权",
       "any": "任意授权状态",
       "updated": "授权状态已更新：{status}",
@@ -1650,7 +1807,7 @@
       "lists": {
         "selectLabel": "列表",
         "none": "无列表",
-        "newList": "新建列表",
+        "newList": "添加列表",
         "deleteList": "删除列表",
         "deleted": "列表已删除",
         "deleteFailed": "无法删除列表",
@@ -1678,7 +1835,7 @@
     },
     "form": {
       "addTitle": "添加联系人",
-      "addDesc": "创建新联系人。姓名为必填项。",
+      "addDesc": "电话号码为必填项。",
       "editTitle": "编辑联系人",
       "editDesc": "更新联系人详情和标签。",
       "nameLabel": "姓名",
@@ -1697,18 +1854,18 @@
       "cancel": "取消",
       "save": "保存联系人",
       "update": "更新",
-      "create": "创建",
-      "toastSuccessAdd": "联系人创建成功",
-      "toastSuccessEdit": "联系人更新成功",
+      "create": "添加联系人",
+      "toastSuccessAdd": "已添加联系人",
+      "toastSuccessEdit": "已保存联系人",
       "toastError": "无法保存联系人",
       "toastConflict": "已有使用此电话号码的联系人",
       "viewExisting": "查看 {name}",
       "dupExact": "已有使用此电话号码的联系人。",
       "dupSimilar": "已有号码非常相似的联系人。",
       "loadingTags": "正在加载标签...",
-      "noTagsAvailable": "没有可用标签。请在“设置”中创建标签。",
+      "noTagsAvailable": "暂无标签。请在“联系人”的“标签”中添加。",
       "phoneRequired": "电话号码为必填项",
-      "phoneNeedsCountryCode": "请包含国家/地区代码，号码必须以 + 开头（例如 +14155550123）",
+      "phoneNeedsCountryCode": "请包含国家/地区代码。号码必须以 + 开头（例如 +14155550123）",
       "notAuthenticated": "未通过身份验证",
       "notLinkedToAccount": "您的个人资料未关联任何账户。",
       "phoneMasked": "您的账户看不到电话号码，因此无法添加或更改号码。请联系管理员。",
@@ -1758,7 +1915,7 @@
       },
       "tagsTab": {
         "clickTagDesc": "点击标签即可为此联系人添加或移除。",
-        "noTagsAvailable": "没有可用标签。请在“设置”中创建标签。"
+        "noTagsAvailable": "暂无标签。请在“联系人”的“标签”中添加。"
       },
       "sendTemplateBtn": "发送模板",
       "saveChangesBtn": "保存更改",
@@ -1836,7 +1993,7 @@
       "toastImported_plural": "已导入 {count} 位联系人",
       "toastTagsAssigned": "已应用 {count} 项标签分配",
       "toastTagsAssigned_plural": "已应用 {count} 项标签分配",
-      "toastTagsSkipped": "已跳过未知标签（请先在“设置”中创建）：{sample}{more}",
+      "toastTagsSkipped": "已跳过未知标签（请先在“联系人”的“标签”中添加）：{sample}{more}",
       "toastSkipped": "已跳过 {count} 个重复项",
       "toastSkipped_plural": "已跳过 {count} 个重复项",
       "toastInvalidPhone": "{count} 位联系人没有可用的电话号码",
@@ -1867,7 +2024,7 @@
       "toastDeleted": "已删除“{name}”。"
     },
     "segments": {
-      "newTitle": "新建分群",
+      "newTitle": "添加分群",
       "editTitle": "编辑分群",
       "builderDesc": "已保存的筛选条件，会随联系人变化保持最新。",
       "nameLabel": "姓名",
@@ -1955,7 +2112,10 @@
         "replied": "已回复",
         "failed": "接收失败",
         "not_read": "已收到但未读",
-        "not_received": "未收到"
+        "not_received": "未收到",
+        "read_not_replied": "已读但未回复",
+        "delivered_not_read": "已送达但未读",
+        "clicked": "点击了其中的链接"
       },
       "olderCampaign": "（较早的营销活动）",
       "adIdsLabel": "广告 ID",
@@ -1975,8 +2135,8 @@
       "followersLabel": "粉丝数",
       "igFreshness": "Instagram 详情大约每周在后台刷新一次，因此可能略有滞后。",
       "shopOrdersLabel": "订单数量",
-      "shopSpendLabel": "总消费额（最小货币单位）",
-      "shopSpendHint": "以最小货币单位计，已扣除退款（50000 = 500.00）。",
+      "shopSpendLabel": "总消费额",
+      "shopSpendHint": "以您店铺的货币计，已扣除退款。",
       "shopCounted": "已付款且未取消的订单。",
       "shopWhichLabel": "哪个订单",
       "shopFirstOrder": "首个订单",
@@ -2018,6 +2178,7 @@
           "big_spenders": "他们消费最多。提供优先购买权或高端系列，而不是折扣。"
         }
       },
+      "add": "添加分群",
       "fieldGroups": {
         "tags": "标签和列表",
         "source": "营销活动和广告",
@@ -2095,7 +2256,7 @@
       "field": "自定义字段",
       "chooseField": "选择字段",
       "value": "值",
-      "apply": "应用"
+      "apply": "完成"
     },
     "instagramFacts": {
       "title": "Instagram",
@@ -2120,7 +2281,7 @@
       "cancel": "取消",
       "tabs": {
         "label": "联系人分区",
-        "people": "人员",
+        "people": "所有联系人",
         "segments": "分群",
         "fields": "自定义字段"
       },
@@ -2157,13 +2318,16 @@
         "anyOwner": "任意负责人",
         "consent": "同意授权",
         "anyConsent": "已同意或已退订",
-        "anyScore": "任意评分",
         "optedIn": "已同意接收",
         "optedOut": "已退订",
         "clear": "清除",
         "clearAll": "清除搜索和筛选",
         "title": "筛选条件",
-        "saveSegment": "另存为分群"
+        "saveSegment": "另存为分群",
+        "anyScore": "任意评分",
+        "done": "完成",
+        "openSegments": "在“分群”页面编辑",
+        "openLists": "打开“列表”页面"
       },
       "sort": {
         "label": "排序：{order}",
@@ -2190,7 +2354,7 @@
         "at": "{day} {time}"
       },
       "profile": {
-        "backToPeople": "人员",
+        "backToPeople": "所有联系人",
         "added": "添加于 {date}",
         "lastSeen": "最近活跃 {when}",
         "more": "更多操作",
@@ -2210,7 +2374,7 @@
         "noCustomFields": "暂无自定义字段。添加一个即可在此保存更多详情。",
         "notes": "备注",
         "notesHint": "只有您的团队能看到备注。",
-        "newNote": "新备注",
+        "newNote": "添加备注",
         "notePlaceholder": "写一条关于 {name} 的备注",
         "addNote": "添加备注",
         "deleteNoteTitle": "删除此备注？",
@@ -2219,10 +2383,10 @@
         "noEvents": "暂无任何记录。",
         "showAll": "显示全部 {count} 条",
         "showLess": "收起",
-        "labels": "标记",
-        "addLabel": "添加标记",
+        "labels": "标签",
+        "addLabel": "添加标签",
         "removeLabel": "移除 {name}",
-        "noLabels": "没有标记。",
+        "noLabels": "没有标签。",
         "messaging": "消息",
         "conversations": "对话",
         "noConversations": "暂无对话。",
@@ -2281,9 +2445,9 @@
         "created": "已添加联系人",
         "conversation": "通过 {channel} 给您发了消息",
         "order": "下了订单",
-        "tagAdded": "已添加标记“{name}”",
-        "tagRemoved": "已移除标记“{name}”",
-        "tagRemovedDeleted": "已移除一个标记",
+        "tagAdded": "已添加标签“{name}”",
+        "tagRemoved": "已移除标签“{name}”",
+        "tagRemovedDeleted": "已移除一个标签",
         "note": "备注已添加",
         "fieldChanged": "{field}已更改",
         "customSet": "{field}已设置",
@@ -2311,7 +2475,6 @@
         "loadFailed": "无法加载分群",
         "emptyTitle": "暂无分群",
         "emptyText": "保存一组条件，即可在营销活动中重复使用该受众。",
-        "saved": "已保存的分群",
         "people": "{count, plural, other {人}}",
         "matchesAll": "满足所有",
         "matchesAny": "满足任一",
@@ -2332,10 +2495,11 @@
         "deleted": "分群已删除",
         "deleteFailed": "无法删除分群",
         "exportFailed": "无法导出分群",
-        "broken": "此分群使用的标记、列表、字段或营销活动已被删除。请编辑分群后再使用。",
+        "broken": "此分群使用的标签、列表、字段或营销活动已被删除。请编辑分群后再使用。",
         "deletedItem": "已删除的项目",
         "subscribed": "已订阅",
-        "unsubscribed": "已退订"
+        "unsubscribed": "已退订",
+        "saved": "已保存的分群"
       },
       "listsTab": {
         "emptyTitle": "暂无列表",
@@ -2343,8 +2507,8 @@
       },
       "fieldsTab": {
         "hint": "自定义字段会显示在每位联系人上，并可用于分群。",
-        "newField": "新建字段",
-        "newTitle": "新建字段",
+        "newField": "添加字段",
+        "newTitle": "添加字段",
         "editTitle": "编辑字段",
         "dialogDesc": "为每位联系人保存套餐、团队规模或续订日期等详情。",
         "name": "姓名",
@@ -2365,7 +2529,7 @@
           "date": "日期",
           "choice": "选项"
         },
-        "create": "创建字段",
+        "create": "添加字段",
         "save": "保存",
         "created": "字段“{name}”已创建",
         "saved": "字段已保存",
@@ -2435,8 +2599,8 @@
           "no_phone": "请将一列匹配到“电话”。",
           "duplicate": "有两列保存到同一字段。请更改其中一列。"
         },
-        "everyoneTag": "为所有导入的联系人添加标记",
-        "noTag": "无标记",
+        "everyoneTag": "为所有导入的联系人添加标签",
+        "noTag": "无标签",
         "back": "返回",
         "again": "导入其他文件",
         "done": "完成",
@@ -2447,7 +2611,13 @@
         },
         "fieldsRejected": "{count, plural, other {# 个自定义值不符合其字段，已跳过}}"
       },
-      "whatsappUser": "WhatsApp 用户"
+      "whatsappUser": "WhatsApp 用户",
+      "view": "视图",
+      "sortBy": "排序方式",
+      "layoutTable": "表格",
+      "layoutList": "列表",
+      "countLabel": "{count, plural, other {# 位联系人}}",
+      "selectContact": "选择联系人"
     },
     "activity": {
       "title": "动态",
@@ -2565,31 +2735,48 @@
       "overview": "概览",
       "profile": "您的个人资料",
       "security": "登录与安全",
+      "appearance": "外观",
       "whatsapp": "WhatsApp",
       "templates": "模板",
       "quick-replies": "快捷回复",
       "fields": "字段与标签",
-      "deals": "线索与货币",
-      "members": "团队成员",
+      "deals": "货币",
+      "members": "团队",
       "api": "API 与 webhook",
-      "inbox": "收件箱",
-      "plan": "套餐与用量",
-      "payments": "付款",
+      "inbox": "工作时间",
+      "plan": "套餐与账单",
+      "payments": "支付服务商",
       "notifications": "通知",
       "media": "媒体库",
       "ads": "广告",
       "connections": "会议与物流",
       "instagram": "Instagram",
-      "webchat": "网站聊天",
       "privacy": "隐私与访问",
       "conversion-events": "转化事件",
-      "workspace": "工作区",
+      "workspace": "通用",
       "integrations": "集成",
-      "audit-log": "审计日志"
+      "audit-log": "审计日志",
+      "webchat": "网站聊天",
+      "assignment": "对话分配",
+      "invoices": "账单发票",
+      "billing-details": "账单信息",
+      "ai-setup": "AI 设置",
+      "ai": "AI 行为",
+      "ai-channels": "AI 渠道",
+      "ai-usage": "AI 用量"
     },
     "groups": {
       "account": "账户",
-      "workspace": "工作区"
+      "workspace": "工作区",
+      "you": "您",
+      "billing": "账单",
+      "inbox": "收件箱",
+      "channels": "渠道",
+      "automation": "自动化",
+      "extensions": "扩展",
+      "shop": "店铺",
+      "connections": "连接",
+      "khaga": "Khaga AI"
     },
     "profile": {
       "title": "您的个人资料",
@@ -2601,7 +2788,7 @@
       "unknownError": "未知错误",
       "displayName": "显示名称",
       "email": "电子邮箱",
-      "emailChangeHint": "请查看 <bold>{oldEmail}</bold> 和 <bold>{newEmail}</bold> 的收件箱，两者都确认后更改才会生效。",
+      "emailChangeHint": "请查看 <bold>{oldEmail}</bold> 和 <bold>{newEmail}</bold> 的收件箱。两者都确认后更改才会生效。",
       "accountDetails": "账户详情",
       "role": "角色",
       "joined": "加入时间",
@@ -2619,7 +2806,7 @@
       "saveFailed": "保存失败：{message}",
       "profileSaved": "个人资料已保存",
       "emailChangeFailed": "邮箱更改失败：{message}",
-      "profileSavedEmailCheck": "个人资料已保存，请查看邮件以确认邮箱更改",
+      "profileSavedEmailCheck": "个人资料已保存。请查看邮件以确认邮箱更改",
       "passwordTitle": "密码",
       "passwordDesc": "更改后，您需要重新登录。",
       "currentPassword": "当前密码",
@@ -2653,12 +2840,22 @@
         "qrSvg": "下载二维码（SVG）",
         "copied": "已复制",
         "copyFailed": "无法复制，请重试。"
-      }
+      },
+      "preferences": "偏好设置",
+      "twoStepCode": "两步验证代码",
+      "twoStepCodeHint": "来自身份验证器应用的代码，或恢复代码。",
+      "changePassword": "更改密码",
+      "emailPending": "请在 {email} 中查找确认链接。确认之前，您当前的邮箱仍然有效。确认后，所有设备都会退出登录。"
     },
     "appearance": {
+      "title": "外观",
+      "description": "设置应用的模式和强调色。保存在此设备上，更改会立即生效。",
+      "mode": "模式",
       "active": "使用中",
       "accentColor": "强调色",
-      "useTheme": "使用{name}主题"
+      "useTheme": "使用{name}主题",
+      "themeId": "主题 ID：{id}",
+      "accentColorHint": "保存到此设备并立即生效。"
     },
     "security": {
       "title": "登录与安全",
@@ -2683,7 +2880,8 @@
         },
         "noPassword": "您的账户是通过 Google 创建的，尚未设置密码。请先设置密码，然后才能取消关联 Google 或关闭两步验证。",
         "setPassword": "通过邮件向我发送设置密码的链接",
-        "setPasswordSent": "请在收件箱中查看设置密码的链接。"
+        "setPasswordSent": "请在收件箱中查看设置密码的链接。",
+        "passwordHint": "我们需要您输入密码，以确认是您本人。"
       },
       "devices": {
         "title": "您的登录位置",
@@ -2697,7 +2895,10 @@
         "activity": "活跃于 {lastUsed} · 登录于 {signedIn}",
         "signOut": "退出登录",
         "signOutOthers": "{count, plural, other {退出其他 # 个会话}}",
-        "ip": "IP {ip}"
+        "ip": "IP {ip}",
+        "showAll": "显示全部 {count} 台设备",
+        "confirmOthers": "{count, plural, other {要退出其他 # 个会话吗？}}",
+        "confirmOthersBody": "那些浏览器需要重新登录。此设备将保持登录状态。"
       },
       "deviceApproval": {
         "title": "新设备",
@@ -2717,7 +2918,9 @@
         "loadFailed": "无法加载团队的会话。",
         "revokeFailed": "无法退出该会话。请重试。",
         "signOut": "退出登录",
-        "signOutNamed": "让 {name} 退出登录"
+        "signOutNamed": "让 {name} 退出登录",
+        "confirmSignOut": "要让 {name} 退出登录吗？",
+        "confirmSignOutBody": "该浏览器需要在所有工作区重新登录。"
       },
       "manageTwoStep": "管理两步验证和恢复代码",
       "teamTwoStep": {
@@ -2781,13 +2984,20 @@
         "listEmpty": "开启前请至少添加一个地址。",
         "ipUnknown": "我们无法识别您的地址，因此无法从此处开启列表。",
         "currentIpExcluded": "请先添加您当前的地址，否则您自己也会无法访问。"
+      },
+      "twoStep": {
+        "title": "两步验证",
+        "hint": "登录时输入手机上的代码。恢复代码也在那里。",
+        "manage": "管理",
+        "on": "已开启",
+        "off": "已关闭"
       }
     },
     "browserNotifications": {
       "title": "浏览器通知",
       "description": "每当有新的客户消息时获得桌面提醒，即使您正在浏览其他页面。保存在此设备上。",
-      "toggleLabel": "有新客户消息时通知我",
-      "toggleDesc": "仅在浏览器标签页中打开应用时有效。",
+      "toggleLabel": "应用打开时的提醒",
+      "toggleDesc": "在标签页中打开应用时，每条新的联系人消息都会弹出桌面提醒。保存到此设备。",
       "statusGranted": "您的浏览器已允许。",
       "statusDefault": "开启后浏览器会请求您的许可。",
       "statusDenied": "已在浏览器设置中阻止",
@@ -2822,7 +3032,7 @@
     "passwordsMismatch": "两次输入的密码不一致",
     "passwordTooShort": "至少 8 个字符，包含一个大写字母、一个数字和一个特殊字符。",
     "checkEmailTitle": "请查看您的邮箱",
-    "checkEmailDesc": "我们已向 <strong>{email}</strong> 发送确认链接。请查看收件箱并点击链接以验证您的账户。",
+    "checkEmailDesc": "我们已向 <strong>{email}</strong> 发送链接。请打开链接以确认您的账户。",
     "backToSignIn": "返回登录",
     "titleJoin": "创建账户并加入",
     "title": "创建账户",
@@ -2836,7 +3046,7 @@
     "emailLabel": "电子邮箱",
     "emailPlaceholder": "you@example.com",
     "passwordLabel": "密码",
-    "passwordPlaceholder": "至少 8 个字符，包含一个大写字母、一个数字和一个特殊字符。",
+    "passwordPlaceholder": "设置密码",
     "confirmPasswordLabel": "确认密码",
     "confirmPasswordPlaceholder": "再次输入密码",
     "creating": "正在创建账户...",
@@ -2852,7 +3062,7 @@
   },
   "ForgotPasswordPage": {
     "checkEmailTitle": "请查看您的邮箱",
-    "checkEmailDesc": "我们已向 <strong>{email}</strong> 发送密码重置链接。请查看您的收件箱。",
+    "checkEmailDesc": "我们已向 <strong>{email}</strong> 发送密码重置链接。",
     "backToSignIn": "返回登录",
     "title": "重置密码",
     "desc": "输入您的邮箱，我们会向您发送重置链接",
@@ -2863,8 +3073,9 @@
   },
   "ResetPasswordPage": {
     "title": "设置新密码",
+    "desc": "为您的账户输入新密码。",
     "passwordLabel": "新密码",
-    "passwordPlaceholder": "至少 8 个字符，包含一个大写字母、一个数字和一个特殊字符。",
+    "passwordPlaceholder": "设置密码",
     "confirmPasswordLabel": "确认新密码",
     "confirmPasswordPlaceholder": "再次输入新密码",
     "submit": "更新密码",
@@ -2930,6 +3141,7 @@
   },
   "Notifications": {
     "unreadCount": "{count} 条未读",
+    "expand": "打开通知页面",
     "seeAll": "查看所有通知",
     "filters": "筛选通知",
     "nothingHere": "这里没有内容",
@@ -3007,12 +3219,12 @@
     "readOnly": "只读：您的角色不能{action}",
     "reasons": {
       "createAutomations": "创建自动化",
-      "createBroadcasts": "创建群发",
+      "createBroadcasts": "创建营销活动",
       "addOrImportContacts": "添加或导入联系人",
       "deleteContacts": "删除联系人",
       "createFlows": "创建流程",
-      "createPipelines": "创建销售管道",
-      "createDeals": "创建线索",
+      "createPipelines": "添加销售管道",
+      "createDeals": "添加线索",
       "sendMessages": "发送消息",
       "manageForms": "管理 WhatsApp 表单",
       "manageCatalogs": "管理商品目录",
@@ -3027,7 +3239,7 @@
     "errorDesc": "此页面发生意外错误。请重试；如果问题持续存在，请重新加载页面。",
     "tryAgain": "重试",
     "reload": "重新加载页面",
-    "goHome": "前往仪表板",
+    "goHome": "前往首页",
     "reference": "参考编号：{digest}",
     "notFoundTitle": "未找到页面",
     "notFoundDesc": "链接可能有误或已过时。"
@@ -3049,27 +3261,28 @@
       "orders": "订单",
       "products": "商品",
       "bookings": "预订",
-      "create": "新建"
+      "create": "新增"
     },
     "create": {
-      "contact": "新建联系人",
-      "order": "新建订单",
-      "product": "新建商品",
-      "booking": "新预订",
-      "broadcast": "新建群发"
+      "contact": "添加联系人",
+      "order": "添加订单",
+      "product": "添加商品",
+      "booking": "添加预订",
+      "broadcast": "添加营销活动"
     }
   },
   "inboxSettings": {
-    "description": "设置工作区的回复目标，用于等待队列和运营报告。",
+    "title": "收件箱",
+    "description": "等待时间超过此值的对话会显示为超时。",
     "loading": "正在加载收件箱设置…",
     "error": "无法加载或保存收件箱设置。请重试。",
     "retry": "重试",
     "label": "回复目标（分钟）",
-    "help": "请输入 1 到 1440 之间的整数分钟数。",
+    "help": "1 到 1440。",
     "invalid": "请输入 1 到 1440 之间的整数。",
     "readOnly": "只有工作区管理员可以更改此设置。",
     "saving": "正在保存…",
-    "save": "保存目标",
+    "save": "保存",
     "saved": "回复目标已保存。",
     "pause": {
       "title": "客服回复后的自动化",
@@ -3121,7 +3334,16 @@
       "saveFailed": "无法保存。请重试。",
       "loadFailed": "无法加载可见性设置。"
     },
+    "pageDescription": "工作时间、离开回复、回复时间以及对话由谁处理。",
     "targetTitle": "回复时间",
+    "jump": {
+      "label": "收件箱设置",
+      "hours": "工作时间",
+      "away": "离开回复",
+      "replyTime": "回复时间",
+      "routing": "分配规则",
+      "assignment": "分配"
+    },
     "spamProtection": {
       "title": "垃圾消息防护",
       "description": "这些规则会自动将 WhatsApp 聊天移至垃圾消息。它们绝不会移动您添加或导入的联系人、团队回复过的联系人，或有订单、交易、预约或付款的联系人。不会删除任何内容，STOP 和 START 始终有效。",
@@ -3132,7 +3354,11 @@
       "blockedWordsInvalid": "最多使用 {max} 个词或短语，每个 2 至 {length} 个字符。",
       "save": "保存",
       "saved": "垃圾消息防护已保存"
-    }
+    },
+    "hoursTitle": "工作时间",
+    "hoursDescription": "团队何时在线、非工作时间客户会收到什么，以及回复过晚时何时发出提醒。",
+    "assignmentTitle": "对话分配",
+    "assignmentDescription": "每个新对话分配给谁、客服能看到什么，以及自动化何时暂停并交由人工处理。"
   },
   "FormMessages": {
     "submitted": "已提交表单：{name}",
@@ -3164,7 +3390,7 @@
     },
     "campaign_finished": {
       "label": "营销活动完成",
-      "description": "您可查看的群发已发送完成。"
+      "description": "您可查看的营销活动已发送完成。"
     },
     "template_rejected": {
       "label": "模板被拒绝",
@@ -3266,12 +3492,13 @@
     "sun": "星期日"
   },
   "NotificationPreferences": {
-    "title": "通知偏好设置",
+    "title": "通知",
     "description": "选择在应用内和邮件摘要中接收哪些通知。这些设置仅对您生效。",
     "loading": "正在加载您的偏好设置…",
     "loadFailed": "无法加载您的通知偏好设置。",
     "retry": "重试",
     "saveFailed": "无法保存该更改。请重试。",
+    "event": "事件",
     "inAppFor": "{event}的应用内通知",
     "emailFor": "{event}的邮件摘要",
     "emailUnavailable": "邮件摘要不可用，因为此工作区尚未设置邮件发送。",
@@ -3343,8 +3570,10 @@
       "label": "未保存的更改",
       "unsaved": "未保存的更改",
       "discard": "放弃",
-      "save": "保存更改",
-      "leaveConfirm": "您有未保存的更改。要离开此部分并放弃更改吗？"
+      "save": "保存",
+      "leaveConfirm": "您有未保存的更改。要不保存就离开此部分吗？",
+      "cancel": "取消",
+      "leave": "不保存并离开"
     },
     "profile": {
       "language": "语言",
@@ -3358,14 +3587,14 @@
       "regionFormatFailed": "无法保存您的数字和日期格式。"
     },
     "workspace": {
-      "title": "工作区",
+      "title": "通用",
       "description": "适用于整个团队的信息。",
       "loadFailed": "无法加载工作区设置。",
       "loading": "正在加载",
       "adminsOnly": "只有管理员和所有者可以更改这些设置。",
       "name": "工作区名称",
       "nameHint": "您的团队会看到此名称",
-      "timezoneHint": "此工作区的所有日期和时间均使用该时区：收件箱、预约、营销活动、自动化和报告",
+      "timezoneHint": "用于此工作区的所有日期和时间",
       "language": "默认语言",
       "languageHint": "适用于未自行选择语言的成员",
       "languageUnset": "未设置（应用默认）",
@@ -3386,8 +3615,17 @@
         "slugTaken": "其他工作区已在使用该链接名称。"
       },
       "link": "工作区链接",
-      "linkHint": "引导您的团队登录并进入此工作区",
-      "linkNote": "更改链接名称后，旧链接将失效。"
+      "linkHint": "更改后，旧链接将失效",
+      "linkNote": "更改链接名称后，旧链接将失效。",
+      "copyLink": "复制链接",
+      "linkCopied": "链接已复制",
+      "hoursEdit": "编辑时间",
+      "detailsTitle": "工作区详情",
+      "regionTitle": "地区和语言",
+      "dangerTitle": "离开或删除",
+      "localTime": "当地时间",
+      "openToday": "今日营业",
+      "alwaysOpen": "全天候营业"
     },
     "notifications": {
       "checkFields": "请检查标记的字段",
@@ -3426,7 +3664,13 @@
       "testBody": "这是一条测试通知。",
       "testShown": "已显示测试通知",
       "testNeedsPermission": "请先开启推送或浏览器通知。",
-      "testFailed": "无法发送测试通知。"
+      "testFailed": "无法发送测试通知。",
+      "groups": {
+        "chats": "对话",
+        "campaigns": "营销活动和模板",
+        "bookings": "预订",
+        "workspace": "自动化和工作区"
+      }
     },
     "audit": {
       "description": "谁在何时更改了什么。条目仅显示标识符和数量，绝不包含消息内容。",
@@ -3456,12 +3700,16 @@
         "integrations": "集成",
         "settings": "设置",
         "other": "其他"
-      }
+      },
+      "on": "已开启",
+      "off": "已关闭",
+      "yes": "是",
+      "no": "否"
     },
     "team": {
       "tabs": "团队分区",
       "members": "成员",
-      "groups": "小组",
+      "groups": "团队",
       "permissions": "权限",
       "seats": "已使用 {used}/{total} 个席位",
       "seatsOnPlan": "{plan} 套餐已使用 {used}/{total} 个席位"
@@ -3520,14 +3768,31 @@
           "text": "事件发生时即发送到您自己的系统。"
         },
         "metaAds": {
-          "name": "Meta 广告"
+          "name": "Meta 广告",
+          "text": "投放可打开 WhatsApp 对话的广告。"
         },
         "apiKeys": {
           "name": "API 密钥",
           "text": "让您自己的应用发送消息和读取数据。"
+        },
+        "mailchimp": {
+          "text": "将联系人发送到您的邮件受众。"
+        },
+        "payu": {
+          "text": "通过 PayU 发送付款链接。"
+        },
+        "whatsappPay": {
+          "text": "让客户在 WhatsApp 内付款。"
         }
       },
-      "connect": "连接"
+      "connect": "连接",
+      "groups": {
+        "shops": "网店",
+        "delivery": "会议和配送",
+        "marketing": "广告、表格和联系人",
+        "tools": "其他工具"
+      },
+      "healthHint": "每个连接的最近活动和错误"
     },
     "quickReplies": {
       "search": "搜索快捷回复",
@@ -3541,11 +3806,20 @@
       "ko": "韩语 (한국어)",
       "pt": "葡萄牙语 (Português)",
       "hi": "印地语 (हिन्दी)",
+      "te": "泰卢固语 (తెలుగు)",
+      "ta": "泰米尔语 (தமிழ்)",
+      "kn": "卡纳达语 (ಕನ್ನಡ)",
+      "ml": "马拉雅拉姆语 (മലയാളം)",
+      "mr": "马拉地语 (मराठी)",
+      "bn": "孟加拉语 (বাংলা)",
+      "gu": "古吉拉特语 (ગુજરાતી)",
+      "pa": "旁遮普语 (ਪੰਜਾਬੀ)",
       "ar": "阿拉伯语 (العربية)",
       "de": "德语 (Deutsch)",
       "fr": "法语 (Français)",
       "zh": "中文"
     },
+    "languagePartialHint": "使用此语言时，部分界面仍为英文。",
     "consentKeywords": {
       "title": "退订和订阅关键词",
       "optOut": "退订 (STOP)",
@@ -3607,7 +3881,10 @@
     "empty": "未找到联系人。",
     "error": "联系人未能加载。",
     "retry": "重试",
-    "loadMore": "加载更多"
+    "loadMore": "加载更多",
+    "change": "更改",
+    "cancel": "取消",
+    "none": "无联系人"
   },
   "NeedsReview": {
     "railLabel": "需要核查",
@@ -3655,6 +3932,7 @@
     "label": "搜索设置",
     "placeholder": "搜索设置",
     "noResults": "没有匹配的设置。",
+    "related": "相关",
     "entries": {
       "overview": "概览",
       "profile": "您的个人资料",
@@ -3664,49 +3942,58 @@
       "two-factor": "双重身份验证",
       "notifications": "通知",
       "quiet-hours": "免打扰时段",
+      "appearance": "外观",
       "privacy": "隐私与访问",
-      "workspace": "工作区",
+      "workspace": "通用",
       "workspace-language": "默认语言",
       "time-zone": "时区",
+      "channels": "渠道",
       "whatsapp": "WhatsApp",
       "whatsapp-numbers": "电话号码",
       "instagram": "Instagram",
       "webchat": "网站聊天",
-      "members": "团队成员",
+      "members": "团队",
       "invite": "邀请同事",
-      "inbox": "收件箱",
+      "inbox": "工作时间",
+      "working-hours": "工作时间",
       "away-message": "离开消息",
       "reply-target": "回复时间目标",
       "routing": "分配规则",
       "automation-pause": "暂停自动化",
       "handoff-reminder": "等待人工处理的对话提醒",
-      "assignment": "分配模式",
+      "assignment": "对话分配",
       "visibility": "客服可见性",
       "media": "媒体库",
       "templates": "模板",
       "quick-replies": "快捷回复",
-      "fields": "字段与标签",
+      "fields": "标签",
       "conversion-events": "转化事件",
-      "deals": "线索与货币",
-      "ai": "AI 助手",
-      "ai-setup": "AI 服务商和模型",
+      "deals": "货币",
+      "ai": "AI 行为",
+      "ai-setup": "AI 设置",
       "ai-knowledge": "AI 知识库",
-      "ai-channels": "AI 回复的位置",
+      "ai-channels": "AI 渠道",
       "ai-activity": "AI 动态",
       "ai-usage": "AI 用量",
       "integrations": "集成",
-      "payments": "付款",
+      "payments": "支付服务商",
       "connections": "会议与物流",
-      "ads": "广告",
+      "ads": "Meta 广告",
       "api": "API 与 webhook",
       "webhooks": "Webhook",
-      "plan": "套餐与用量",
+      "plan": "套餐与账单",
       "audit-log": "审计日志",
       "contact-fields": "联系人字段",
       "store-settings": "店铺设置",
       "booking-settings": "预订设置",
       "needs-review": "需要核查",
-      "consent-keywords": "退订关键词"
+      "consent-keywords": "退订关键词",
+      "assignment-mode": "分配模式",
+      "accent-color": "强调色",
+      "invoices": "账单发票",
+      "billing-details": "账单信息",
+      "workspace-attributes": "工作区属性",
+      "consent-policy": "退订范围和隐私文案"
     }
   },
   "Workspaces": {
@@ -3714,7 +4001,7 @@
     "subtitle": "您所属的所有工作区。打开一个即可开始工作。",
     "switchTitle": "切换工作区",
     "all": "所有工作区",
-    "create": "创建工作区",
+    "create": "添加工作区",
     "cancel": "取消",
     "loading": "正在加载工作区…",
     "loadFailed": "无法加载您的工作区。",
@@ -3830,6 +4117,7 @@
     "spendHint": "这是根据 Meta 每日数据得出的估算，并非您的余额或账单。Meta 直接向您收费，数据可能会延迟一天。每月提醒一次。",
     "spendSoFar": "本月至今：约 {amount}",
     "spendUnavailable": "Meta 报告您的 WhatsApp 账户产生费用后即可使用。",
+    "save": "保存",
     "saved": "用量提醒已保存",
     "failed": "无法保存用量提醒",
     "invalidThresholds": "请使用 10 到 99 之间的整数，且不要重复。",
@@ -4025,15 +4313,461 @@
   },
   "DatePicker": {
     "choose": "选择日期",
-    "anyDate": "任意日期",
     "today": "今天",
     "clear": "清除",
     "previousMonth": "上个月",
     "nextMonth": "下个月",
     "time": "时间",
-    "done": "完成"
+    "done": "完成",
+    "anyDate": "任意日期"
   },
   "Commerce": {
+    "catalogue": {
+      "csv": {
+        "fields": {
+          "cost": "成本",
+          "barcode": "条形码"
+        },
+        "moreColumns": "另有：cost（仅团队可见）和 barcode。"
+      },
+      "form": {
+        "photos": {
+          "describe": "描述照片",
+          "describeHint": "简单说明每张照片的内容。看不到图片的人会听到这些文字。",
+          "describeN": "照片 {n} 的内容"
+        },
+        "sections": {
+          "video": "视频",
+          "related": "相关商品"
+        },
+        "invalid": {
+          "cost": "请输入金额。",
+          "barcode": "请使用 4 到 32 个字母、数字或短横线。",
+          "video": "请输入 MP4 或 WebM 文件链接，或 YouTube、Vimeo 页面。"
+        },
+        "margin": "利润 {amount}（{percent}%）",
+        "cost": "单件成本",
+        "costHint": "仅您的团队可见。",
+        "barcode": "条形码",
+        "setAll": "为所有规格设置",
+        "apply": "应用",
+        "videoUrl": "视频链接",
+        "videoHint": "MP4 或 WebM 文件，或 YouTube、Vimeo 页面。它会与照片一起显示。",
+        "relatedHint": "显示在本商品下方，排在自动推荐之前。",
+        "relatedRemove": "移除 {name}",
+        "relatedAdd": "添加商品",
+        "relatedSearch": "按名称搜索",
+        "relatedNone": "没有其他匹配的商品。"
+      },
+      "list": {
+        "bulkEdit": "修改价格和标签"
+      },
+      "order": {
+        "drag": "拖动 {name}",
+        "up": "上移 {name}",
+        "down": "下移 {name}",
+        "help": "要移动项目，请按空格键，用方向键移动，再按一次空格键。按 Esc 取消。",
+        "picked": "已拿起 {name}",
+        "over": "{name} 现在位于第 {position} 位，共 {total} 位",
+        "dropped": "{name} 已放到第 {position} 位，共 {total} 位",
+        "cancelled": "已取消移动 {name}"
+      },
+      "art": {
+        "picture": "图片",
+        "noPicture": "没有图片",
+        "choose": "选择图片",
+        "remove": "移除图片",
+        "imageOnly": "请选择图片文件。"
+      },
+      "bulkEdit": {
+        "title": "{count, plural, other {修改 # 件商品}}",
+        "description": "所选商品的所有规格都会修改。应用预览之前不会保存任何内容。",
+        "price": "价格",
+        "priceModes": {
+          "keep": "保持不变",
+          "set": "设为",
+          "raisePercent": "按百分比上调",
+          "lowerPercent": "按百分比下调",
+          "raiseAmount": "按金额上调",
+          "lowerAmount": "按金额下调"
+        },
+        "percent": "百分比",
+        "amount": "金额（{currency}）",
+        "rounding": "取整",
+        "roundings": {
+          "none": "不取整",
+          "whole": "取整数",
+          "nine": "向上取到以 9 结尾"
+        },
+        "compareAt": "原价",
+        "compareModes": {
+          "keep": "保持不变",
+          "set": "设为",
+          "old": "使用本次修改前的价格",
+          "clear": "移除"
+        },
+        "addTags": "添加标签",
+        "removeTags": "移除标签",
+        "tagsHint": "用逗号分隔标签。",
+        "preview": "预览",
+        "summary": "将修改的商品：{products}。将修改的规格价格：{variants}。不变的商品：{skipped}。",
+        "priceLine": "价格：{from} 改为 {to}",
+        "compareLine": "原价：{from} 改为 {to}",
+        "more": "{count, plural, other {另有 # 行未显示}}",
+        "cancel": "取消",
+        "apply": "应用修改",
+        "done": "{count, plural, other {已更新 # 件商品}}"
+      }
+    },
+    "settings": {
+      "errors": {
+        "draft_limit": "最多可保存 10 个草稿。请先删除一个。",
+        "preview_link_limit": "最多可有 10 个预览链接。请先停用一个。",
+        "plan_limit": "最多可同时定时 10 个设计。请先取消一个。",
+        "plan_overlap": "该时间已安排了其他设计。请选择其他时间或取消那个计划。"
+      },
+      "sections": {
+        "discounts": {
+          "all": "查看所有折扣"
+        }
+      },
+      "deleteRateTitle": "删除 {name}？",
+      "deleteRateBody": "已下订单的运费保持不变。新购物车将不再使用此运费。"
+    },
+    "storeEditor": {
+      "sections": {
+        "form": "网页表单",
+        "blog_posts": "博客文章",
+        "quick_order": "快速下单",
+        "content_tabs": "标签页",
+        "branches": "门店"
+      },
+      "fields": {
+        "form": "表单",
+        "tag": "仅限此标签",
+        "label": "短名称",
+        "branchAddress": "地址",
+        "branchPhone": "电话号码",
+        "branchHours": "营业时间",
+        "tab": "按钮",
+        "slideShade": "此幻灯片的变暗程度",
+        "arrange": "图块布局",
+        "buyHere": "页面内购买",
+        "pinNames": "标点上显示商品名",
+        "lettering": "文字样式",
+        "promoImage": "附加卡片图片",
+        "promoHeading": "附加卡片标题",
+        "promoText": "附加卡片文字",
+        "promoLink": "附加卡片链接",
+        "promoAt": "附加卡片位置",
+        "postCount": "文章数量"
+      },
+      "choices": {
+        "kind": {
+          "form": "网页表单"
+        },
+        "arrange": {
+          "even": "大小一致",
+          "bento": "大小错落"
+        },
+        "buyHere": {
+          "no": "否",
+          "yes": "是"
+        },
+        "pinNames": {
+          "no": "否",
+          "yes": "是"
+        },
+        "lettering": {
+          "filled": "实心",
+          "outline": "描边"
+        },
+        "tab": {
+          "home": "首页",
+          "shop": "分类",
+          "search": "搜索",
+          "cart": "购物车",
+          "account": "账户",
+          "whatsapp": "WhatsApp",
+          "link": "链接"
+        }
+      },
+      "items": {
+        "content_tabs": "标签 {n}",
+        "branches": "门店 {n}",
+        "tab_bar": "按钮 {n}"
+      },
+      "sectionHints": {
+        "form": "您已发布的表单，可直接在页面上填写。",
+        "blog_posts": "最新文章，或带某个标签的文章。",
+        "quick_order": "按行填写数量，一次加入购物车。",
+        "content_tabs": "图文分标签显示，每次一个。",
+        "branches": "门店地址、电话、营业时间和路线。"
+      },
+      "modules": {
+        "missing_page": {
+          "name": "页面未找到",
+          "hint": "网址有误时显示您自己的文字、图片和按钮。打开后生效。"
+        },
+        "lock_screen": {
+          "name": "锁定页面",
+          "hint": "商店关闭或设有密码时显示您自己的文字、图片和按钮。打开后生效。按钮只能打开网址。"
+        }
+      },
+      "sectionStyle": {
+        "width": {
+          "narrow": "窄"
+        },
+        "edgeTop": {
+          "label": "顶部边缘",
+          "straight": "直线",
+          "wave": "波浪",
+          "curve": "弧形",
+          "slant": "向右上倾斜",
+          "slant_back": "向左上倾斜"
+        },
+        "edgeBottom": {
+          "label": "底部边缘",
+          "straight": "直线",
+          "wave": "波浪",
+          "curve": "弧形",
+          "slant": "向右上倾斜",
+          "slant_back": "向左上倾斜"
+        }
+      },
+      "pageNames": {
+        "track": "订单跟踪",
+        "about": "关于我们",
+        "contact": "联系我们",
+        "faq": "常见问题",
+        "shipping": "配送政策",
+        "refund": "退货与退款",
+        "privacy": "隐私政策",
+        "terms": "服务条款"
+      },
+      "mainPart": {
+        "about": "页面正文",
+        "track": "订单状态",
+        "contact": "页面正文",
+        "faq": "页面正文",
+        "shipping": "页面正文",
+        "refund": "页面正文",
+        "privacy": "页面正文",
+        "terms": "页面正文"
+      },
+      "list": {
+        "parts": {
+          "stock": "仅看有货",
+          "sale": "促销",
+          "brand": "品牌",
+          "type": "产品类型",
+          "tag": "标签",
+          "rating": "评分"
+        },
+        "soldOutLast": "售罄商品排在最后",
+        "showMoreButton": "添加“显示更多”按钮",
+        "tagHint": "买家将看到您的商品标签。如果标签是您自己的备注，请保持关闭。",
+        "search": "搜索",
+        "words": "意思相同的词",
+        "wordsHint": "每行一组，词之间用逗号分隔。搜索其中一个，也会找到其他的。",
+        "wordsPlaceholder": "T恤, 短袖",
+        "wordsWrong": "最多 {groups} 行，每行最多 {words} 个短词。"
+      },
+      "check": {
+        "why": {
+          "dates": "该版块的结束时间早于开始时间，买家永远看不到",
+          "noForm": "未选择已上线的表单",
+          "noArticle": "没有可显示的已发布文章"
+        }
+      },
+      "sectionMove": {
+        "moveTo": "移到页面",
+        "copyTo": "复制到页面",
+        "moved": "已移到{page}",
+        "copied": "已复制到{page}"
+      },
+      "browse": {
+        "switch": "浏览店铺",
+        "note": "点击链接会打开对应页面。这里无法购买任何商品。",
+        "done": "返回编辑",
+        "noPage": "该链接在编辑器中没有对应页面。"
+      },
+      "example": {
+        "product": "展示的商品",
+        "usualProduct": "示例商品",
+        "list": "展示的商品列表",
+        "usualList": "示例列表"
+      },
+      "board": {
+        "title": "所有页面",
+        "close": "关闭",
+        "open": "打开{name}",
+        "shown": "在店铺中显示",
+        "earlier": "前移",
+        "later": "后移"
+      },
+      "find": {
+        "open": "查找",
+        "placeholder": "页面、版块、设置、操作",
+        "results": "结果",
+        "nothing": "未找到任何内容",
+        "previewSize": "预览尺寸：{size}",
+        "check": "发布前检查",
+        "add": "添加版块：{name}",
+        "groups": {
+          "actions": "操作",
+          "pages": "页面",
+          "sections": "版块",
+          "blocks": "区块",
+          "settings": "设置"
+        }
+      },
+      "shortcuts": {
+        "title": "键盘快捷键",
+        "groups": {
+          "general": "任意位置",
+          "selected": "选中内容时",
+          "typing": "在页面上输入时"
+        },
+        "rows": {
+          "find": "查找",
+          "shortcuts": "显示这些快捷键",
+          "undo": "撤销",
+          "redo": "重做",
+          "save": "保存草稿",
+          "hidePanels": "隐藏或显示面板",
+          "copy": "复制",
+          "paste": "粘贴（也可来自其他标签页）",
+          "duplicate": "创建副本",
+          "remove": "删除",
+          "stepOut": "退出当前选择",
+          "menu": "打开菜单",
+          "keepWords": "保留文字",
+          "dropWords": "还原文字",
+          "move": "在拖动手柄上拿起和放下，用方向键移动"
+        }
+      },
+      "designFile": {
+        "export": "导出设计",
+        "import": "导入设计",
+        "cannotExport": "请先修正无法保存的设置，再导出。",
+        "bad": "这不是完整的设计文件。",
+        "replaceTitle": "要替换您的草稿吗？",
+        "replaceBody": "文件中的设计将替换您的草稿。发布前线上店铺不会改变，并且可以撤销。",
+        "replace": "替换",
+        "done": "设计已导入",
+        "doneWithout": "{count, plural, other {设计已导入。已省略来自其他店铺的 # 张图片。}}"
+      },
+      "noForm": "不选表单",
+      "formHint": "仅列出已发布的表单。请在网页表单中创建。",
+      "languages": {
+        "title": "语言",
+        "main": "商店语言",
+        "hint": "用于按钮、标签和消息。您写的内容保持不变，此预览仍使用您的语言。",
+        "asApp": "自动",
+        "more": "买家还可以选择"
+      },
+      "myColors": {
+        "title": "自定义颜色",
+        "hint": "最多添加六种。选择颜色时都会显示。",
+        "name": "颜色 {n}",
+        "remove": "删除颜色 {n}",
+        "add": "添加颜色"
+      },
+      "create": {
+        "product": "新建商品",
+        "collection": "新建商品系列",
+        "name": "名称",
+        "price": "价格",
+        "priceIn": "价格（{currency}）",
+        "live": "立即在店铺中显示",
+        "save": "创建",
+        "cancel": "取消",
+        "failed": "操作失败，请重试。",
+        "badPrice": "请输入价格，例如 499。",
+        "draftName": "{name}（草稿）",
+        "savedDraft": "已存为草稿。发布后买家才能看到。"
+      },
+      "aiChange": {
+        "open": "用 AI 修改",
+        "title": "修改页面",
+        "description": "说明哪里需要改变。保存之前，您会先在页面上看到改动。",
+        "idea": "需要改什么？",
+        "placeholder": "把横幅调矮一些，并在下面加一行促销文字",
+        "hint": "消耗一条 AI 消息。发布之前，线上店铺不会改变。",
+        "write": "给出修改建议",
+        "writing": "处理中…",
+        "failed": "未能完成这些修改。请重试，或换一种说法。",
+        "unfinished": "本页有一个字段尚未填完，请先修改。",
+        "proposed": "建议的修改",
+        "notSaved": "尚未保存。线上店铺没有变化。",
+        "keep": "保留",
+        "did": {
+          "edit": "{name}：修改{fields}",
+          "add": "添加{name}",
+          "remove": "删除{name}",
+          "move": "移动{name}",
+          "hide": "隐藏{name}",
+          "show": "显示{name}",
+          "change": "修改{name}"
+        }
+      }
+    },
+    "reviews": {
+      "search": "搜索评价",
+      "rating": "星级",
+      "product": "商品",
+      "reply": "回复",
+      "editReply": "编辑回复",
+      "replyLabel": "您的回复",
+      "replyHint": "在您的店铺中向所有人显示在此评价下方。留空即可删除。",
+      "saveReply": "保存回复",
+      "replySaved": "回复已保存",
+      "cancel": "取消",
+      "noMatch": "没有匹配的评价。"
+    },
+    "storeReady": {
+      "festive": {
+        "title": "节日版式",
+        "button": "立即选购",
+        "diwali": {
+          "name": "排灯节",
+          "heading": "排灯节快乐",
+          "text": "愿您光明喜乐。看看我们为节日挑选的商品。",
+          "shelf": "排灯节精选"
+        },
+        "holi": {
+          "name": "洒红节",
+          "heading": "洒红节快乐",
+          "text": "祝您度过多彩的一天。看看我们为节日挑选的商品。",
+          "shelf": "洒红节精选"
+        },
+        "eid": {
+          "name": "开斋节",
+          "heading": "开斋节快乐",
+          "text": "祝您和家人节日安康。看看我们为开斋节挑选的商品。",
+          "shelf": "开斋节精选"
+        },
+        "christmas": {
+          "name": "圣诞节",
+          "heading": "圣诞快乐",
+          "text": "节日愉快。看看我们为圣诞节挑选的商品。",
+          "shelf": "圣诞精选"
+        },
+        "newYear": {
+          "name": "新年",
+          "heading": "新年快乐",
+          "text": "祝您新的一年顺利。来逛逛，开启新年。",
+          "shelf": "新年精选"
+        },
+        "summerSale": {
+          "name": "夏季特卖",
+          "heading": "夏季特卖",
+          "text": "看看我们为夏天挑选的商品。",
+          "shelf": "夏日精选"
+        }
+      }
+    },
     "storeDrafts": {
       "failed": "操作失败。请重试。",
       "loadError": "无法加载。",
@@ -4132,300 +4866,6 @@
         "done": "已完成",
         "cancelled": "已取消",
         "failed": "未发布"
-      }
-    },
-    "settings": {
-      "errors": {
-        "draft_limit": "最多可保存 10 个草稿。请先删除一个。",
-        "preview_link_limit": "最多可有 10 个预览链接。请先停用一个。",
-        "plan_limit": "最多可同时定时 10 个设计。请先取消一个。",
-        "plan_overlap": "该时间已安排了其他设计。请选择其他时间或取消那个计划。"
-      },
-      "sections": {
-        "discounts": {
-          "all": "查看所有折扣"
-        }
-      },
-      "deleteRateTitle": "删除 {name}？",
-      "deleteRateBody": "已下订单的运费保持不变。新购物车将不再使用此运费。"
-    },
-    "storeEditor": {
-      "sectionMove": {
-        "moveTo": "移到页面",
-        "copyTo": "复制到页面",
-        "moved": "已移到{page}",
-        "copied": "已复制到{page}"
-      },
-      "browse": {
-        "switch": "浏览店铺",
-        "note": "点击链接会打开对应页面。这里无法购买任何商品。",
-        "done": "返回编辑",
-        "noPage": "该链接在编辑器中没有对应页面。"
-      },
-      "example": {
-        "product": "展示的商品",
-        "usualProduct": "示例商品",
-        "list": "展示的商品列表",
-        "usualList": "示例列表"
-      },
-      "board": {
-        "title": "所有页面",
-        "close": "关闭",
-        "open": "打开{name}",
-        "shown": "在店铺中显示",
-        "earlier": "前移",
-        "later": "后移"
-      },
-      "find": {
-        "open": "查找",
-        "placeholder": "页面、版块、设置、操作",
-        "results": "结果",
-        "nothing": "未找到任何内容",
-        "previewSize": "预览尺寸：{size}",
-        "check": "发布前检查",
-        "add": "添加版块：{name}",
-        "groups": {
-          "actions": "操作",
-          "pages": "页面",
-          "sections": "版块",
-          "blocks": "区块",
-          "settings": "设置"
-        }
-      },
-      "shortcuts": {
-        "title": "键盘快捷键",
-        "groups": {
-          "general": "任意位置",
-          "selected": "选中内容时",
-          "typing": "在页面上输入时"
-        },
-        "rows": {
-          "find": "查找",
-          "shortcuts": "显示这些快捷键",
-          "undo": "撤销",
-          "redo": "重做",
-          "save": "保存草稿",
-          "hidePanels": "隐藏或显示面板",
-          "copy": "复制",
-          "paste": "粘贴（也可来自其他标签页）",
-          "duplicate": "创建副本",
-          "remove": "删除",
-          "stepOut": "退出当前选择",
-          "menu": "打开菜单",
-          "keepWords": "保留文字",
-          "dropWords": "还原文字",
-          "move": "在拖动手柄上拿起和放下，用方向键移动"
-        }
-      },
-      "designFile": {
-        "export": "导出设计",
-        "import": "导入设计",
-        "cannotExport": "请先修正无法保存的设置，再导出。",
-        "bad": "这不是完整的设计文件。",
-        "replaceTitle": "要替换您的草稿吗？",
-        "replaceBody": "文件中的设计将替换您的草稿。发布前线上店铺不会改变，并且可以撤销。",
-        "replace": "替换",
-        "done": "设计已导入",
-        "doneWithout": "{count, plural, other {设计已导入。已省略来自其他店铺的 # 张图片。}}"
-      },
-      "sections": {
-        "form": "网页表单",
-        "blog_posts": "博客文章",
-        "quick_order": "快速下单",
-        "content_tabs": "标签页",
-        "branches": "门店"
-      },
-      "sectionHints": {
-        "form": "您已发布的表单，可直接在页面上填写。",
-        "blog_posts": "最新文章，或带某个标签的文章。",
-        "quick_order": "按行填写数量，一次加入购物车。",
-        "content_tabs": "图文分标签显示，每次一个。",
-        "branches": "门店地址、电话、营业时间和路线。"
-      },
-      "fields": {
-        "form": "表单",
-        "tag": "仅限此标签",
-        "label": "短名称",
-        "branchAddress": "地址",
-        "branchPhone": "电话号码",
-        "branchHours": "营业时间",
-        "tab": "按钮",
-        "slideShade": "此幻灯片的变暗程度",
-        "arrange": "图块布局",
-        "buyHere": "页面内购买",
-        "pinNames": "标点上显示商品名",
-        "lettering": "文字样式",
-        "promoImage": "附加卡片图片",
-        "promoHeading": "附加卡片标题",
-        "promoText": "附加卡片文字",
-        "promoLink": "附加卡片链接",
-        "promoAt": "附加卡片位置",
-        "postCount": "文章数量"
-      },
-      "choices": {
-        "arrange": {
-          "even": "大小一致",
-          "bento": "大小错落"
-        },
-        "buyHere": {
-          "no": "否",
-          "yes": "是"
-        },
-        "pinNames": {
-          "no": "否",
-          "yes": "是"
-        },
-        "lettering": {
-          "filled": "实心",
-          "outline": "描边"
-        },
-        "tab": {
-          "home": "首页",
-          "shop": "分类",
-          "search": "搜索",
-          "cart": "购物车",
-          "account": "账户",
-          "whatsapp": "WhatsApp",
-          "link": "链接"
-        },
-        "kind": {
-          "form": "网页表单"
-        }
-      },
-      "sectionStyle": {
-        "edgeTop": {
-          "label": "顶部边缘",
-          "straight": "直线",
-          "wave": "波浪",
-          "curve": "弧形",
-          "slant": "向右上倾斜",
-          "slant_back": "向左上倾斜"
-        },
-        "edgeBottom": {
-          "label": "底部边缘",
-          "straight": "直线",
-          "wave": "波浪",
-          "curve": "弧形",
-          "slant": "向右上倾斜",
-          "slant_back": "向左上倾斜"
-        },
-        "width": {
-          "narrow": "窄"
-        }
-      },
-      "items": {
-        "content_tabs": "标签 {n}",
-        "branches": "门店 {n}",
-        "tab_bar": "按钮 {n}"
-      },
-      "noForm": "不选表单",
-      "formHint": "仅列出已发布的表单。请在网页表单中创建。",
-      "list": {
-        "parts": {
-          "stock": "仅看有货",
-          "sale": "促销",
-          "brand": "品牌",
-          "type": "产品类型",
-          "tag": "标签",
-          "rating": "评分"
-        },
-        "soldOutLast": "售罄商品排在最后",
-        "showMoreButton": "添加“显示更多”按钮",
-        "tagHint": "买家将看到您的商品标签。如果标签是您自己的备注，请保持关闭。",
-        "search": "搜索",
-        "words": "意思相同的词",
-        "wordsHint": "每行一组，词之间用逗号分隔。搜索其中一个，也会找到其他的。",
-        "wordsPlaceholder": "T恤, 短袖",
-        "wordsWrong": "最多 {groups} 行，每行最多 {words} 个短词。"
-      },
-      "languages": {
-        "title": "语言",
-        "main": "商店语言",
-        "hint": "用于按钮、标签和消息。您写的内容保持不变，此预览仍使用您的语言。",
-        "asApp": "自动",
-        "more": "买家还可以选择"
-      },
-      "myColors": {
-        "title": "自定义颜色",
-        "hint": "最多添加六种。选择颜色时都会显示。",
-        "name": "颜色 {n}",
-        "remove": "删除颜色 {n}",
-        "add": "添加颜色"
-      },
-      "create": {
-        "product": "新建商品",
-        "collection": "新建商品系列",
-        "name": "名称",
-        "price": "价格",
-        "priceIn": "价格（{currency}）",
-        "live": "立即在店铺中显示",
-        "save": "创建",
-        "cancel": "取消",
-        "failed": "操作失败，请重试。",
-        "badPrice": "请输入价格，例如 499。",
-        "draftName": "{name}（草稿）",
-        "savedDraft": "已存为草稿。发布后买家才能看到。"
-      },
-      "check": {
-        "why": {
-          "dates": "该版块的结束时间早于开始时间，买家永远看不到",
-          "noForm": "未选择已上线的表单",
-          "noArticle": "没有可显示的已发布文章"
-        }
-      },
-      "aiChange": {
-        "open": "用 AI 修改",
-        "title": "修改页面",
-        "description": "说明哪里需要改变。保存之前，您会先在页面上看到改动。",
-        "idea": "需要改什么？",
-        "placeholder": "把横幅调矮一些，并在下面加一行促销文字",
-        "hint": "消耗一条 AI 消息。发布之前，线上店铺不会改变。",
-        "write": "给出修改建议",
-        "writing": "处理中…",
-        "failed": "未能完成这些修改。请重试，或换一种说法。",
-        "unfinished": "本页有一个字段尚未填完，请先修改。",
-        "proposed": "建议的修改",
-        "notSaved": "尚未保存。线上店铺没有变化。",
-        "keep": "保留",
-        "did": {
-          "edit": "{name}：修改{fields}",
-          "add": "添加{name}",
-          "remove": "删除{name}",
-          "move": "移动{name}",
-          "hide": "隐藏{name}",
-          "show": "显示{name}",
-          "change": "修改{name}"
-        }
-      },
-      "mainPart": {
-        "about": "页面正文",
-        "track": "订单状态",
-        "contact": "页面正文",
-        "faq": "页面正文",
-        "shipping": "页面正文",
-        "refund": "页面正文",
-        "privacy": "页面正文",
-        "terms": "页面正文"
-      },
-      "pageNames": {
-        "track": "订单跟踪",
-        "about": "关于我们",
-        "contact": "联系我们",
-        "faq": "常见问题",
-        "shipping": "配送政策",
-        "refund": "退货与退款",
-        "privacy": "隐私政策",
-        "terms": "服务条款"
-      },
-      "modules": {
-        "missing_page": {
-          "name": "页面未找到",
-          "hint": "网址有误时显示您自己的文字、图片和按钮。打开后生效。"
-        },
-        "lock_screen": {
-          "name": "锁定页面",
-          "hint": "商店关闭或设有密码时显示您自己的文字、图片和按钮。打开后生效。按钮只能打开网址。"
-        }
       }
     },
     "posts": {
@@ -4644,161 +5084,44 @@
       "deleteTitle": "删除此文件？",
       "deleteBody": "它将从媒体库中移除。如果消息或其他功能仍在使用，文件会保留。",
       "deleteUsedBody": "您的商店正在使用此文件。它将从媒体库移除，在您替换之前商店仍会显示它。"
-    },
-    "catalogue": {
-      "order": {
-        "drag": "拖动 {name}",
-        "up": "上移 {name}",
-        "down": "下移 {name}",
-        "help": "要移动项目，请按空格键，用方向键移动，再按一次空格键。按 Esc 取消。",
-        "picked": "已拿起 {name}",
-        "over": "{name} 现在位于第 {position} 位，共 {total} 位",
-        "dropped": "{name} 已放到第 {position} 位，共 {total} 位",
-        "cancelled": "已取消移动 {name}"
-      },
-      "art": {
-        "picture": "图片",
-        "noPicture": "没有图片",
-        "choose": "选择图片",
-        "remove": "移除图片",
-        "imageOnly": "请选择图片文件。"
-      },
-      "form": {
-        "margin": "利润 {amount}（{percent}%）",
-        "cost": "单件成本",
-        "costHint": "仅您的团队可见。",
-        "barcode": "条形码",
-        "setAll": "为所有规格设置",
-        "apply": "应用",
-        "videoUrl": "视频链接",
-        "videoHint": "MP4 或 WebM 文件，或 YouTube、Vimeo 页面。它会与照片一起显示。",
-        "relatedHint": "显示在本商品下方，排在自动推荐之前。",
-        "relatedRemove": "移除 {name}",
-        "relatedAdd": "添加商品",
-        "relatedSearch": "按名称搜索",
-        "relatedNone": "没有其他匹配的商品。",
-        "sections": {
-          "video": "视频",
-          "related": "相关商品"
-        },
-        "invalid": {
-          "cost": "请输入金额。",
-          "barcode": "请使用 4 到 32 个字母、数字或短横线。",
-          "video": "请输入 MP4 或 WebM 文件链接，或 YouTube、Vimeo 页面。"
-        },
-        "photos": {
-          "describe": "描述照片",
-          "describeHint": "简单说明每张照片的内容。看不到图片的人会听到这些文字。",
-          "describeN": "照片 {n} 的内容"
-        }
-      },
-      "csv": {
-        "moreColumns": "另有：cost（仅团队可见）和 barcode。",
-        "fields": {
-          "cost": "成本",
-          "barcode": "条形码"
-        }
-      },
-      "list": {
-        "bulkEdit": "修改价格和标签"
-      },
-      "bulkEdit": {
-        "title": "{count, plural, other {修改 # 件商品}}",
-        "description": "所选商品的所有规格都会修改。应用预览之前不会保存任何内容。",
-        "price": "价格",
-        "priceModes": {
-          "keep": "保持不变",
-          "set": "设为",
-          "raisePercent": "按百分比上调",
-          "lowerPercent": "按百分比下调",
-          "raiseAmount": "按金额上调",
-          "lowerAmount": "按金额下调"
-        },
-        "percent": "百分比",
-        "amount": "金额（{currency}）",
-        "rounding": "取整",
-        "roundings": {
-          "none": "不取整",
-          "whole": "取整数",
-          "nine": "向上取到以 9 结尾"
-        },
-        "compareAt": "原价",
-        "compareModes": {
-          "keep": "保持不变",
-          "set": "设为",
-          "old": "使用本次修改前的价格",
-          "clear": "移除"
-        },
-        "addTags": "添加标签",
-        "removeTags": "移除标签",
-        "tagsHint": "用逗号分隔标签。",
-        "preview": "预览",
-        "summary": "将修改的商品：{products}。将修改的规格价格：{variants}。不变的商品：{skipped}。",
-        "priceLine": "价格：{from} 改为 {to}",
-        "compareLine": "原价：{from} 改为 {to}",
-        "more": "{count, plural, other {另有 # 行未显示}}",
-        "cancel": "取消",
-        "apply": "应用修改",
-        "done": "{count, plural, other {已更新 # 件商品}}"
-      }
-    },
-    "reviews": {
-      "search": "搜索评价",
-      "rating": "星级",
-      "product": "商品",
-      "reply": "回复",
-      "editReply": "编辑回复",
-      "replyLabel": "您的回复",
-      "replyHint": "在您的店铺中向所有人显示在此评价下方。留空即可删除。",
-      "saveReply": "保存回复",
-      "replySaved": "回复已保存",
-      "cancel": "取消",
-      "noMatch": "没有匹配的评价。"
-    },
-    "storeReady": {
-      "festive": {
-        "title": "节日版式",
-        "button": "立即选购",
-        "diwali": {
-          "name": "排灯节",
-          "heading": "排灯节快乐",
-          "text": "愿您光明喜乐。看看我们为节日挑选的商品。",
-          "shelf": "排灯节精选"
-        },
-        "holi": {
-          "name": "洒红节",
-          "heading": "洒红节快乐",
-          "text": "祝您度过多彩的一天。看看我们为节日挑选的商品。",
-          "shelf": "洒红节精选"
-        },
-        "eid": {
-          "name": "开斋节",
-          "heading": "开斋节快乐",
-          "text": "祝您和家人节日安康。看看我们为开斋节挑选的商品。",
-          "shelf": "开斋节精选"
-        },
-        "christmas": {
-          "name": "圣诞节",
-          "heading": "圣诞快乐",
-          "text": "节日愉快。看看我们为圣诞节挑选的商品。",
-          "shelf": "圣诞精选"
-        },
-        "newYear": {
-          "name": "新年",
-          "heading": "新年快乐",
-          "text": "祝您新的一年顺利。来逛逛，开启新年。",
-          "shelf": "新年精选"
-        },
-        "summerSale": {
-          "name": "夏季特卖",
-          "heading": "夏季特卖",
-          "text": "看看我们为夏天挑选的商品。",
-          "shelf": "夏日精选"
-        }
-      }
     }
   },
   "ShopPublic": {
+    "buy": {
+      "askTextQty": "您好，我想咨询 {product}，数量 {quantity}：{url}"
+    },
+    "reviews": {
+      "reply": "店铺回复"
+    },
+    "wishlist": {
+      "title": "已收藏的商品",
+      "view": "查看已收藏的商品",
+      "empty": "此设备上还没有收藏任何商品。",
+      "retry": "重试"
+    },
+    "search": {
+      "recent": "最近搜索",
+      "clearRecent": "清除最近搜索",
+      "categories": "分类",
+      "collections": "系列",
+      "similar": "为您显示相似商品"
+    },
+    "tabs": {
+      "whatsapp": "WhatsApp",
+      "link": "更多"
+    },
+    "filters": {
+      "inStock": "仅看有货",
+      "onSale": "促销中",
+      "brand": "品牌",
+      "type": "类型",
+      "tag": "标签",
+      "rating": "评分",
+      "stars": "{count, plural, other {# 星及以上}}",
+      "clear": "全部清除",
+      "close": "关闭筛选",
+      "show": "{count, plural, other {查看 # 件商品}}"
+    },
     "preview": {
       "label": "预览",
       "bar": "这是草稿预览。可查看至 {until}。",
@@ -4815,28 +5138,9 @@
       "products": "文中商品",
       "more": "更多文章"
     },
-    "filters": {
-      "inStock": "仅看有货",
-      "onSale": "促销中",
-      "brand": "品牌",
-      "type": "类型",
-      "tag": "标签",
-      "rating": "评分",
-      "stars": "{count, plural, other {# 星及以上}}",
-      "clear": "全部清除",
-      "close": "关闭筛选",
-      "show": "{count, plural, other {查看 # 件商品}}"
-    },
     "showMore": "显示更多",
     "showingMore": "正在加载",
     "resultShown": "{count, plural, other {已显示 # 件商品}}",
-    "search": {
-      "recent": "最近搜索",
-      "clearRecent": "清除最近搜索",
-      "categories": "分类",
-      "collections": "系列",
-      "similar": "为您显示相似商品"
-    },
     "sectionForm": {
       "preview": "您的表单"
     },
@@ -4858,26 +5162,10 @@
     "sectionMarquee": {
       "picture": "图片"
     },
-    "tabs": {
-      "whatsapp": "WhatsApp",
-      "link": "更多"
-    },
     "noCollections": "还没有任何系列。",
     "playVideo": "播放视频",
     "watchOnVimeo": "在 Vimeo 上观看",
-    "reviews": {
-      "reply": "店铺回复"
-    },
-    "language": "语言",
-    "buy": {
-      "askTextQty": "您好，我想咨询 {product}，数量 {quantity}：{url}"
-    },
-    "wishlist": {
-      "title": "已收藏的商品",
-      "view": "查看已收藏的商品",
-      "empty": "此设备上还没有收藏任何商品。",
-      "retry": "重试"
-    }
+    "language": "语言"
   },
   "WebForms": {
     "notice": {

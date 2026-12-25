@@ -18,6 +18,8 @@ export const INSTAGRAM_COMMENT_CATCHUP_JOB = 'instagram.comment_catchup';
 export const INSTAGRAM_INSIGHTS_SYNC_JOB = 'instagram.insights_sync';
 /** v2.4-d: bind waiting caption-code comment triggers to their new post (caption-codes.ts). */
 export const INSTAGRAM_CAPTION_CODE_POLL_JOB = 'instagram.caption_code_poll';
+/** An unsend notice that came before its message, tried again (message-unsend.ts). */
+export const INSTAGRAM_MESSAGE_UNSEND_RETRY_JOB = 'instagram.message_unsend_retry';
 
 /** Pre-scope: one verified webhook delivery; each entry is resolved to its workspace by entry[].id. */
 export async function handleInstagramWebhookJob(payload: Record<string, unknown>, assertLease: () => void = () => {}): Promise<void> {
@@ -53,6 +55,8 @@ export async function handleInstagramJob(accountId: string, type: string, payloa
     case INSTAGRAM_CAPTION_CODE_POLL_JOB:
       await (await import('./caption-codes')).runCaptionCodePoll(accountId);
       return;
+    case INSTAGRAM_MESSAGE_UNSEND_RETRY_JOB:
+      return (await import('./message-unsend')).handleUnsendRetryJob(accountId, payload, !!attempt && attempt.attempts >= attempt.maxAttempts);
     default:
       throw new Error('Unknown Instagram job');
   }

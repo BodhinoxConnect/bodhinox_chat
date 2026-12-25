@@ -19,10 +19,13 @@ import { CalendarDays, CheckCheck, ClipboardList, ExternalLink, FileText, Image 
 
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/use-auth';
+import { addDays, dateBounds, offersDateTaps, readDateAnswer, todayIn } from '@/lib/flows/date-answer';
 import { choose, PREVIEW_STEP_LIMIT, startPreview, type PreviewMessage, type PreviewState } from '@/lib/flows/preview';
 import { useFlowEditor } from './flow-editor-state';
-import { dateBounds, dayFromToday, offersDateTaps, readDateAnswer, typedDay } from './date-answer';
-import { PHONE_SKIN, PhoneAvatar, PhoneFrame, type PhoneChannel } from './phone-frame';
+import { PHONE_SKIN, PhoneAvatar, PhoneFrame, phoneSubtitleKey, type PhoneChannel } from './phone-frame';
+
+/** 2026-12-24 as a customer types it, 24/12/2026 (the date check reads both). */
+const typedDay = (day: string) => day.split('-').reverse().join('/');
 
 const VAR_PLACEHOLDER = /\{\{\s*vars\.([a-z0-9_]+)\s*(?:\|([^}]*))?\}\}/gi;
 
@@ -88,7 +91,8 @@ export function FlowPreview({ onClose, floating = true, startAt = null }: { onCl
   const dateAnswer = waiting?.kind === 'text' && atNode?.node_type === 'collect_input' && atNode.config.validation === 'date'
     ? readDateAnswer(atNode.config as Record<string, unknown>) : null;
   const dateTaps = dateAnswer && offersDateTaps(dateAnswer) ? dateAnswer : null;
-  const bounds = dateTaps ? dateBounds(dateTaps) : {};
+  const today = todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const bounds = dateTaps ? dateBounds(dateTaps, today) : {};
 
   const phone: PhoneChannel = instagram ? 'instagram' : 'whatsapp';
   const skin = PHONE_SKIN[phone];
@@ -120,7 +124,7 @@ export function FlowPreview({ onClose, floating = true, startAt = null }: { onCl
         <div className="flex flex-col gap-1.5" data-date-taps="">
           <div className="flex flex-wrap gap-1.5">
             {dateTaps.quick.map((q) => (
-              <button key={q} type="button" onClick={() => pick('text', typedDay(dayFromToday(q === 'today' ? 0 : 1)))} className={phoneChip(phone)}>
+              <button key={q} type="button" onClick={() => pick('text', typedDay(addDays(today, q === 'today' ? 0 : 1)))} className={phoneChip(phone)}>
                 {t(q)}
               </button>
             ))}
@@ -137,10 +141,7 @@ export function FlowPreview({ onClose, floating = true, startAt = null }: { onCl
               <span className={skin.muted}>{t('calendarLabel')}</span>
               <input type="date" min={bounds.min} max={bounds.max} autoFocus
                 className="h-9 rounded-lg bg-transparent px-1 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                onChange={(e) => {
-                  const [y, m, d] = e.target.value.split('-').map(Number);
-                  if (y && m && d) pick('text', typedDay(new Date(y, m - 1, d)));
-                }} />
+                onChange={(e) => { if (e.target.value) pick('text', typedDay(e.target.value)); }} />
             </label>
           )}
         </div>
@@ -202,7 +203,7 @@ export function FlowPreview({ onClose, floating = true, startAt = null }: { onCl
       <PhoneFrame
         channel={phone}
         title={account?.name || t('phoneBusiness')}
-        subtitle={instagram ? t('phoneSubtitleInstagram') : t('phoneSubtitleWhatsapp')}
+        subtitle={t(phoneSubtitleKey(channelScope))}
         footer={footer}
         live
       >

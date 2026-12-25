@@ -1,0 +1,272 @@
+'use client';
+
+/**
+ * Booking apps (v2.2-h): connect Calendly or Zoho Bookings, so bookings made there appear here as read-only
+ * appointments with the usual confirmation and reminders. Admins only; the server checks again. Renders nothing while
+ * EXTERNAL_BOOKINGS_ENABLED is off (the list then answers 404). A Zoho address holds its secret, so it is shown once;
+ * the Calendly token is sent once and never kept.
+ */
+import { useCallback, useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { Copy, Plus, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/components/ui/confirm-dialog';
+import { InlineError } from '@/components/ui/inline-error';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { OptionSelect } from '@/components/ui/option-select';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Switch } from '@/components/ui/switch';
+import { useFormatter } from '@/lib/format/use-formatter';
+import { EXTERNAL_BOOKING_PROVIDERS, type ExternalBookingProvider } from '@/lib/integrations/external-bookings/config';
+import type { BookingConnection } from '@/lib/integrations/external-bookings/store';
+import { apiRequest, useFailureText, type ApiFailure, type ApiResult, type AppointmentConfig } from './shared';
+
+const API = '/api/appointments/external-connections';
+
+export type CardLoad = { state: 'hidden' } | { state: 'failed' } | { state: 'ready'; connections: BookingConnection[] };
+
+/** 404 is the switch off; 401, 402 and 403 are members or plans without this: all show nothing (pure; tested). */
+export function cardLoad(r: ApiResult<{ connections?: BookingConnection[] }>): CardLoad {
+  if (r.ok) return { state: 'ready', connections: r.data.connections ?? [] };
+  return [401, 402, 403, 404].includes(r.status) ? { state: 'hidden' } : { state: 'failed' };
+}
+
+/** To confirm with a real Zoho Bookings account before the switch goes on: the exact Deluge syntax. */
+export function delugeSnippet(url: string, event: 'booked' | 'rescheduled' | 'cancelled'): string {
+  return `payload = Map();
+payload.put("event","${event}");
+payload.put("booking",bookingInfo);
+invokeurl
+[
+  url :"${url}"
+  type :POST
+  parameters:payload.toString()
+  headers:{"Content-Type":"application/json"}
+];`;
+}
+
+/** The one time a Zoho address is shown, with the three scripts to paste into Zoho Bookings. */
+export function ZohoSetup({ url }: { url: string }) {
+  const t = useTranslations('Appointments.externalBookings');
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(t('copied'));
+    } catch {
+      toast.error(t('copyFailed'));
+    }
+  };
+  return (
+    <div className="space-y-4 text-sm">
+      <div className="space-y-2">
+        <div className="flex items-center gap-2">
+          <code data-testid="external-booking-url" className="min-w-0 flex-1 break-all rounded bg-muted px-2 py-1 text-xs">{url}</code>
+          <Button type="button" variant="outline" size="icon" className="size-11 sm:size-8" onClick={() => void copy(url)} aria-label={t('copyAddress')}>
+            <Copy className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+        <p className="text-xs text-muted-foreground">{t('urlShownOnce')}</p>
+      </div>
+      <p>{t('snippetHelp')}</p>
+      {(['booked', 'rescheduled', 'cancelled'] as const).map((event) => (
+        <div key={event} className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-medium">{t(`snippets.${event}`)}</span>
+            <Button type="button" variant="outline" size="sm" onClick={() => void copy(delugeSnippet(url, event))}>
+              <Copy className="h-3.5 w-3.5" />{t('copyScript')}
+            </Button>
+          </div>
+          <pre className="overflow-x-auto rounded bg-muted p-2 text-xs">{delugeSnippet(url, event)}</pre>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function ConnectionList({ connections, config, busy, onToggle, onRemove }: {
+  connections: BookingConnection[];
+  config: AppointmentConfig;
+  busy: boolean;
+  onToggle: (c: BookingConnection, enabled: boolean) => void;
+  onRemove: (c: BookingConnection) => void;
+}) {
+  const t = useTranslations('Appointments.externalBookings');
+  const format = useFormatter();
+  const when = (iso: string) => format.dateTime(new Date(iso), { dateStyle: 'medium', timeStyle: 'short' });
+  if (!connections.length) return <p className="text-muted-foreground">{t('empty')}</p>;
+  return (
+    <ul className="divide-y divide-separator overflow-hidden rounded-group border border-separator bg-grouped-surface">
+      {connections.map((c) => (
+        <li key={c.id} className="flex items-start gap-3 px-4 py-3">
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <p className="truncate font-medium">{c.name}</p>
+            <p className="text-xs text-muted-foreground">
+              {[t(`providers.${c.provider}`), config.services.find((s) => s.id === c.service_id)?.name,
+                config.locations.find((l) => l.id === c.location_id)?.name].filter(Boolean).join(' · ')}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {c.last_received_at ? t('lastReceived', { time: when(c.last_received_at) }) : t('neverReceived')}
+            </p>
+            {c.calendly_scope === 'user' && <p className="text-xs text-muted-foreground">{t('scopeUser')}</p>}
+            {c.last_problem && c.last_problem_at && (
+              <p className="text-xs text-destructive" data-problem={c.last_problem}>
+                {t(`problems.${c.last_problem}`)} · {when(c.last_problem_at)}
+              </p>
+            )}
+          </div>
+          <Switch checked={c.enabled} disabled={busy} onCheckedChange={(v) => onToggle(c, v)} aria-label={t('enabledFor', { name: c.name })} />
+          <Button type="button" variant="ghost" size="icon" className="size-11 sm:size-8" disabled={busy} onClick={() => onRemove(c)}
+            aria-label={t('removeFor', { name: c.name })}>
+            <Trash2 className="h-4 w-4" />
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function ExternalBookingsCard({ config }: { config: AppointmentConfig }) {
+  const t = useTranslations('Appointments.externalBookings');
+  const failureText = useFailureText();
+  const confirm = useConfirm();
+  const [load, setLoad] = useState<CardLoad>({ state: 'hidden' });
+  const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [address, setAddress] = useState<string | null>(null);
+
+  const reload = useCallback(async () => setLoad(cardLoad(await apiRequest<{ connections?: BookingConnection[] }>(API))), []);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void reload();
+  }, [reload]);
+
+  const refused = (r: ApiFailure) => toast.error(r.code && t.has(`errors.${r.code}` as never) ? t(`errors.${r.code}` as never) : failureText(r));
+
+  async function change(path: string, method: 'PATCH' | 'DELETE', body?: unknown) {
+    setBusy(true);
+    const r = await apiRequest(`${API}/${path}`, { method, body });
+    setBusy(false);
+    if (!r.ok) return void refused(r);
+    await reload();
+  }
+
+  async function create(body: Record<string, unknown>) {
+    setBusy(true);
+    const r = await apiRequest<{ url?: string }>(API, { method: 'POST', body });
+    setBusy(false);
+    if (!r.ok) return void refused(r);
+    setAdding(false);
+    if (r.data.url) setAddress(r.data.url);
+    else toast.success(t('connected'));
+    await reload();
+  }
+
+  async function remove(c: BookingConnection) {
+    const body = t(c.provider === 'calendly' ? 'removeCalendly' : 'removeZoho');
+    if (await confirm({ title: t('removeConfirm', { name: c.name }), body, confirmLabel: t('remove'), destructive: true })) await change(c.id, 'DELETE');
+  }
+
+  if (load.state === 'hidden') return null;
+  if (load.state === 'failed') return <InlineError message={t('loadFailed')} onRetry={() => void reload()} />;
+  return (
+    <section data-testid="external-bookings" className="space-y-3">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h3 className="font-semibold">{t('title')}</h3>
+          <p className="text-[11px] text-muted-foreground">{t('description')}</p>
+        </div>
+        <Button type="button" size="sm" variant="outline" className="shrink-0" onClick={() => setAdding(true)}><Plus className="h-4 w-4" />{t('add')}</Button>
+      </div>
+      <ConnectionList connections={load.connections} config={config} busy={busy}
+        onToggle={(c, enabled) => void change(c.id, 'PATCH', { enabled })} onRemove={(c) => void remove(c)} />
+      <p className="text-[11px] text-muted-foreground">{t('templateHint')}</p>
+
+      <Sheet open={adding} onOpenChange={setAdding}>
+        <SheetContent size="md" className="w-full gap-4 overflow-y-auto p-4">
+          {adding && <ConnectForm config={config} busy={busy} onSubmit={(body) => void create(body)} />}
+        </SheetContent>
+      </Sheet>
+      <Sheet open={address !== null} onOpenChange={(open) => { if (!open) setAddress(null); }}>
+        <SheetContent size="md" className="w-full gap-4 overflow-y-auto p-4">
+          <SheetHeader className="p-0 pr-8">
+            <SheetTitle>{t('addressTitle')}</SheetTitle>
+            <SheetDescription>{t('addressDesc')}</SheetDescription>
+          </SheetHeader>
+          {address && <ZohoSetup url={address} />}
+          <SheetFooter className="flex-row justify-end p-0"><Button type="button" onClick={() => setAddress(null)}>{t('done')}</Button></SheetFooter>
+        </SheetContent>
+      </Sheet>
+    </section>
+  );
+}
+
+export function ConnectForm({ config, busy, onSubmit }: {
+  config: AppointmentConfig; busy: boolean; onSubmit: (body: Record<string, unknown>) => void;
+}) {
+  const t = useTranslations('Appointments.externalBookings');
+  const services = config.services.filter((s) => !s.archived_at);
+  const locations = config.locations.filter((l) => !l.archived_at);
+  const [provider, setProvider] = useState<ExternalBookingProvider>('calendly');
+  const [name, setName] = useState('');
+  const [service, setService] = useState(services[0]?.id ?? '');
+  const [location, setLocation] = useState(locations[0]?.id ?? '');
+  const [country, setCountry] = useState('');
+  const [phoneField, setPhoneField] = useState('');
+  const [token, setToken] = useState('');
+  const calendly = provider === 'calendly';
+  const ready = name.trim() && service && location && (!calendly || token.trim());
+
+  return (
+    <form className="space-y-4 text-sm" onSubmit={(e) => {
+      e.preventDefault();
+      if (!ready || busy) return;
+      onSubmit({
+        provider, name: name.trim(), service_id: service, location_id: location,
+        default_country_code: country.trim().replace(/^\+/, '') || null, phone_field: phoneField.trim() || null,
+        ...(calendly ? { access_token: token.trim() } : {}),
+      });
+    }}>
+      <SheetHeader className="p-0 pr-8">
+        <SheetTitle>{t('add')}</SheetTitle>
+        <SheetDescription>{t('description')}</SheetDescription>
+      </SheetHeader>
+      <SegmentedControl aria-label={t('provider')} value={provider} onValueChange={setProvider}
+        options={EXTERNAL_BOOKING_PROVIDERS.map((p) => ({ value: p, label: t(`providers.${p}`) }))} />
+      <div className="space-y-1">
+        <Label htmlFor="extbk-name">{t('name')}</Label>
+        <Input id="extbk-name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="extbk-service">{t('service')}</Label>
+        <OptionSelect id="extbk-service" value={service} onValueChange={setService} options={services.map((s) => ({ value: s.id, label: s.name }))} />
+        <p className="text-[11px] text-muted-foreground">{t('targetHelp')}</p>
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="extbk-location">{t('location')}</Label>
+        <OptionSelect id="extbk-location" value={location} onValueChange={setLocation} options={locations.map((l) => ({ value: l.id, label: l.name }))} />
+      </div>
+      {(!services.length || !locations.length) && <p className="text-xs text-destructive">{t('needsTarget')}</p>}
+      <div className="space-y-1">
+        <Label htmlFor="extbk-phone">{t('phoneField')}</Label>
+        <Input id="extbk-phone" maxLength={120} value={phoneField} onChange={(e) => setPhoneField(e.target.value)} />
+        <p className="text-[11px] text-muted-foreground">{t('phoneFieldHelp')}</p>
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="extbk-country">{t('country')}</Label>
+        <Input id="extbk-country" inputMode="numeric" maxLength={4} placeholder="91" value={country} onChange={(e) => setCountry(e.target.value)} />
+        <p className="text-[11px] text-muted-foreground">{t('countryHelp')}</p>
+      </div>
+      {calendly && (
+        <div className="space-y-1">
+          <Label htmlFor="extbk-token">{t('token')}</Label>
+          <Input id="extbk-token" type="password" autoComplete="off" maxLength={2000} value={token} onChange={(e) => setToken(e.target.value)} />
+          <p className="text-[11px] text-muted-foreground">{t('tokenHelp', { scopes: 'webhooks:write, scheduled_events:read, users:read' })}</p>
+        </div>
+      )}
+      <SheetFooter className="flex-row justify-end p-0"><Button type="submit" disabled={!ready || busy}>{t('connect')}</Button></SheetFooter>
+    </form>
+  );
+}

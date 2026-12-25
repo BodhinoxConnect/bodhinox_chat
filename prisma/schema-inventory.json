@@ -1010,6 +1010,14 @@
         "definition": "spam_cleared_at timestamptz"
       },
       {
+        "name": "archived_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "archived_at timestamptz"
+      },
+      {
         "name": "phone_app_reply_at",
         "type": "timestamptz",
         "nullable": true,
@@ -1318,6 +1326,14 @@
         "default": null,
         "reference": null,
         "definition": "hidden_by uuid"
+      },
+      {
+        "name": "referred_product_retailer_id",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "referred_product_retailer_id text"
       }
     ],
     "whatsapp_config": [
@@ -1834,6 +1850,38 @@
         "nullable": true,
         "default": null,
         "definition": "message_send_ttl_seconds integer CONSTRAINT message_templates_send_ttl_check CHECK (message_send_ttl_seconds IS NULL OR message_send_ttl_seconds = -1 OR message_send_ttl_seconds BETWEEN 30 AND 2592000)"
+      },
+      {
+        "name": "archived_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "archived_at timestamptz"
+      },
+      {
+        "name": "archived_by",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "archived_by uuid"
+      },
+      {
+        "name": "delete_requested_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "delete_requested_at timestamptz"
+      },
+      {
+        "name": "delete_error",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "delete_error text"
       }
     ],
     "pipelines": [
@@ -2474,6 +2522,78 @@
         "default": null,
         "reference": null,
         "definition": "send_route text"
+      },
+      {
+        "name": "utm_source",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "utm_source text"
+      },
+      {
+        "name": "utm_medium",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "utm_medium text"
+      },
+      {
+        "name": "utm_campaign",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "utm_campaign text"
+      },
+      {
+        "name": "cost_cap_minor",
+        "type": "bigint",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "cost_cap_minor bigint"
+      },
+      {
+        "name": "cost_cap_hit",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "cost_cap_hit text"
+      },
+      {
+        "name": "cost_unpriced_allowed",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "cost_unpriced_allowed boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "missing_value_mode",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "missing_value_mode text"
+      },
+      {
+        "name": "person_media_kind",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "person_media_kind text"
+      },
+      {
+        "name": "archived_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "archived_at timestamptz"
       }
     ],
     "broadcast_recipients": [
@@ -2652,6 +2772,30 @@
         "default": null,
         "reference": null,
         "definition": "variant_id uuid"
+      },
+      {
+        "name": "header_media_url",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "header_media_url text"
+      },
+      {
+        "name": "header_media_checked_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "header_media_checked_at timestamptz"
+      },
+      {
+        "name": "header_media_tries",
+        "type": "smallint",
+        "nullable": false,
+        "default": "0",
+        "reference": null,
+        "definition": "header_media_tries smallint NOT NULL DEFAULT 0"
       }
     ],
     "automations": [
@@ -3944,6 +4088,14 @@
         "default": "false",
         "reference": null,
         "definition": "manual_away boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "manual_busy",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "manual_busy boolean NOT NULL DEFAULT false"
       }
     ],
     "api_keys": [
@@ -4042,6 +4194,14 @@
         "default": "now()",
         "reference": null,
         "definition": "created_at   timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "previous_key_expires_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "previous_key_expires_at timestamptz"
       }
     ],
     "notifications": [
@@ -15672,6 +15832,14 @@
         "default": "false",
         "reference": null,
         "definition": "auto_hide_ai_spam boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "auto_hide_hourly_limit",
+        "type": "integer",
+        "nullable": false,
+        "default": "200",
+        "reference": null,
+        "definition": "auto_hide_hourly_limit integer NOT NULL DEFAULT 200"
       }
     ],
     "contact_channel_identities": [
@@ -16660,6 +16828,14 @@
         "default": "false",
         "reference": null,
         "definition": "transcripts_enabled boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "goods_orders_enabled",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "goods_orders_enabled boolean NOT NULL DEFAULT false"
       }
     ],
     "ai_suggestions": [
@@ -25522,6 +25698,52 @@
         "default": "now()",
         "reference": null,
         "definition": "bound_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "template_team_limits": [
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "template_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "template_id uuid NOT NULL"
+      },
+      {
+        "name": "team_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "team_id uuid NOT NULL"
+      },
+      {
+        "name": "created_by",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "created_by uuid"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
       }
     ]
   }

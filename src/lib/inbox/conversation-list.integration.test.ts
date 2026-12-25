@@ -254,4 +254,86 @@ describe.skipIf(!ownerUrl || !appUrl)('inbox list paging and bulk actions on Pos
     await expect(bulkConversationAction(asOwner, { action: { type: 'read' }, target: { ids: tooMany } })).rejects.toBeInstanceOf(BulkConversationError);
     await expect(bulkConversationAction(asOwner, { action: { type: 'drop' }, target: { ids: [idsB[0]] } })).rejects.toMatchObject({ code: 'invalid_request' });
   });
+
+  it('puts every chat in either All (current) or History (expired), and counts them by the same rule', async () => {
+    // B's five chats: written to an hour ago, written to 30 hours ago, only our template, no message at all, and undated.
+    const [open, old, template, empty, undated] = idsB;
+    const message = (conversation: string, sender: string, hours: number) => owner.query(
+      "INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,status,created_at) VALUES($1,$2,$3,'text','x','delivered',now() - $4 * interval '1 hour')",
+      [accountB, conversation, sender, hours]);
+    await message(open, 'customer', 1);
+    await message(old, 'customer', 30);
+    await message(old, 'agent', 1);
+    await message(template, 'agent', 1);
+    await owner.query('UPDATE conversations SET last_message_at=now() WHERE id=ANY($1::uuid[])', [[open, old, template, empty]]);
+    await owner.query('UPDATE conversations SET last_message_at=NULL WHERE id=$1', [undated]);
+    const list = async (session: InboxListQuery['session']) => {
+      const page = await listInboxConversations(asB, query({ session }));
+      return { ids: page.conversations.map((row) => row.id).sort(), counts: page.counts! };
+    };
+    const [all, current, expired] = [await list('all'), await list('current'), await list('expired')];
+    expect(current.ids).toEqual([open]);
+    expect(expired.ids).toEqual([old, template, empty, undated].sort());
+    expect([...current.ids, ...expired.ids].sort()).toEqual(all.ids);
+    expect(all.counts.windows).toEqual({ active: 1, expired: 4 });
+    expect([current.counts.total, expired.counts.total, all.counts.total]).toEqual([current.ids.length, expired.ids.length, all.ids.length]);
+    // The badge beside History is All minus the open windows.
+    expect(all.counts.views.all - all.counts.activeWindow).toBe(expired.ids.length);
+    // Realtime checks place them the same way.
+    expect((await matchInboxConversations(asB, query({ session: 'expired' }), { ids: idsB })).removedIds).toEqual([open]);
+  });
+
+  it('From ads (ie-d): only this workspace\'s visible ad chats, with the free window times, and only while the switch is on', async () => {
+    const chats = (await owner.query('SELECT id::text, contact_id::text FROM conversations WHERE account_id=$1 AND assigned_agent_id IS NULL ORDER BY id LIMIT 3', [accountA])).rows as { id: string; contact_id: string }[];
+    const [replied, late, other] = chats;
+    const referral = (account: string, contact: string, conversation: string, hours: number) => owner.query(
+      "INSERT INTO ad_referrals(account_id,contact_id,conversation_id,wa_message_id,source_type,created_at) VALUES($1,$2,$3,$4,'ad',date_trunc('second',now()) - $5 * interval '1 hour') RETURNING created_at",
+      [account, contact, conversation, `wamid.${randomUUID()}`, hours]).then((r) => (r.rows[0].created_at as Date).toISOString());
+    const message = (conversation: string, sender: string, status: string, hours: number) => owner.query(
+      "INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,status,created_at) VALUES($1,$2,$3,'text','x',$4,date_trunc('second',now()) - $5 * interval '1 hour') RETURNING created_at",
+      [accountA, conversation, sender, status, hours]).then((r) => (r.rows[0].created_at as Date).toISOString());
+    await referral(accountA, replied.contact_id, replied.id, 90);
+    const newest = await referral(accountA, replied.contact_id, replied.id, 40);
+    await message(replied.id, 'agent', 'delivered', 80); // answered the older ad
+    await message(replied.id, 'agent', 'failed', 39);
+    await message(replied.id, 'customer', 'delivered', 38);
+    const answer = await message(replied.id, 'bot', 'sent', 37);
+    await message(replied.id, 'agent', 'read', 36);
+    const lateAt = await referral(accountA, late.contact_id, late.id, 30);
+    await message(late.id, 'agent', 'sent', 5); // 25 hours later
+    const contactB = (await owner.query('SELECT contact_id FROM conversations WHERE id=$1', [idsB[0]])).rows[0].contact_id;
+    await referral(accountB, contactB, idsB[0], 1);
+    const list = (actor: Actor, filter: 'from-ads' | 'all' = 'from-ads') => listInboxConversations(actor, query({ filter }));
+
+    const off = await list(asOwner);
+    expect(off.conversations).toEqual([]);
+    expect(off.features?.ad_chats).toBeUndefined();
+    process.env.AD_LEAD_FOLLOWUP_ENABLED = 'true';
+    try {
+      const page = await list(asOwner);
+      expect(page.features?.ad_chats).toBe(true);
+      const rows = new Map(page.conversations.map((row) => [row.id, JSON.parse(JSON.stringify(row))]));
+      expect([...rows.keys()].sort()).toEqual([replied.id, late.id].sort());
+      expect(rows.get(replied.id)).toMatchObject({ ad_referral_at: newest, ad_first_reply_at: answer });
+      expect(rows.get(late.id)).toMatchObject({ ad_referral_at: lateAt, ad_first_reply_at: null });
+      // Other views carry no extra columns.
+      expect((await list(asOwner, 'all')).conversations.every((row) => !('ad_referral_at' in row))).toBe(true);
+      expect((await list(asB)).conversations.map((row) => row.id)).toEqual([idsB[0]]);
+
+      const match = await matchInboxConversations(asOwner, query({ filter: 'from-ads' }), { ids: [replied.id, other.id, idsB[0]] });
+      expect(match.conversations.map((row) => row.id)).toEqual([replied.id]);
+      expect(match.conversations[0]).toHaveProperty('ad_referral_at');
+      expect([...match.removedIds].sort()).toEqual([other.id, idsB[0]].sort());
+
+      await owner.query(`INSERT INTO workspace_inbox_settings(account_id,agent_visibility) VALUES($1,'assigned_or_team')
+        ON CONFLICT(account_id) DO UPDATE SET agent_visibility='assigned_or_team'`, [accountA]);
+      await owner.query('UPDATE conversations SET assigned_agent_id=$2 WHERE id=$1', [late.id, ownerA]);
+      await owner.query('UPDATE conversations SET assigned_agent_id=$2 WHERE id=$1', [replied.id, agentA]);
+      expect((await list(asAgent)).conversations.map((row) => row.id)).toEqual([replied.id]);
+    } finally {
+      delete process.env.AD_LEAD_FOLLOWUP_ENABLED;
+      await owner.query("UPDATE workspace_inbox_settings SET agent_visibility='all' WHERE account_id=$1", [accountA]);
+      await owner.query('UPDATE conversations SET assigned_agent_id=NULL WHERE id=ANY($1::uuid[])', [[late.id, replied.id]]);
+    }
+  });
 });

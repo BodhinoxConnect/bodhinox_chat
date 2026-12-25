@@ -55,7 +55,8 @@ export function GrowthBlocks() {
   const adsFormat = useVizFormat(ads?.currency ?? null);
 
   const state = (...list: (ExploreAnswer | undefined)[]) => {
-    const failed = list.some((a) => a?.status === 'error') || (error && list.some((a) => !a));
+    // After a failed request the answers kept are those of the period before: never show them as the new one's.
+    const failed = error || list.some((a) => a?.status === 'error');
     return { loading: !failed && list.some((a) => !a), refreshing, error: failed, onRetry: retry };
   };
   const money = (v: number | null) => salesFormat(v, 'money');
@@ -81,6 +82,8 @@ export function GrowthBlocks() {
   const sold = (sources?.rows ?? []).filter((r) => (r.values[0] ?? 0) > 0 || (r.values[1] ?? 0) > 0);
 
   const spend = ads?.totals[0] ?? 0;
+  // Nothing earned in the ad account's currency while other currencies were left out: unknown, not zero.
+  const unknown = !!ads?.otherCurrencies && !ads.totals[1];
   const campaigns = (ads?.rows ?? [])
     .flatMap((r) => ((r.values[0] ?? 0) > 0 && r.values[2] != null ? [{ key: r.key, name: r.name ?? t('earned.unnamed'), spend: r.values[0]!, ratio: r.values[2] }] : []))
     .sort((a, b) => b.ratio - a.ratio);
@@ -93,7 +96,7 @@ export function GrowthBlocks() {
   return (
     <PageGrid>
       {showBuyers && (
-        <Block title={finding} sub={`${t('buyers.sub')}${only(totals, currency)}`} height="h-64" {...state(trend, totals)}>
+        <Block picture title={finding} sub={`${t('buyers.sub')}${only(totals, currency)}`} height="h-64" {...state(trend, totals)}>
           {!series.length || !buyers.length ? nothing : (
             <div className="space-y-4">
               <XYChart label={t('buyers.title')} type="bars" stacked height={220} labels={points.map((p) => p.label)} long={points.map((p) => p.long)}
@@ -106,7 +109,7 @@ export function GrowthBlocks() {
         </Block>
       )}
       {showSources && (
-        <Block span={showAds ? 5 : 12} title={t('sources.title')} sub={only(sources, currency).trim() || undefined} height="h-40" {...state(sources)}>
+        <Block picture span={showAds ? 5 : 12} title={t('sources.title')} sub={only(sources, currency).trim() || undefined} height="h-40" {...state(sources)}>
           {!sold.length ? nothing : (
             <div className="space-y-3">
               <ShareBar label={t('sources.title')} format={money} parts={sold.map((r) => ({
@@ -129,8 +132,8 @@ export function GrowthBlocks() {
             <div className="space-y-4">
               <MetricStrip bare label={t('earned.title')} className={showSources ? 'lg:[&>div]:grid-cols-2' : undefined} items={[
                 { key: 'spend', label: words.measure('ads.spend'), value: adsFormat(ads?.totals[0] ?? null, 'money') },
-                { key: 'revenue', label: words.measure('ads.revenue'), value: adsFormat(ads?.totals[1] ?? null, 'money') },
-                { key: 'return', label: words.measure('ads.return'), value: adsFormat(ads?.totals[2] ?? null, 'ratio') },
+                { key: 'revenue', label: words.measure('ads.revenue'), value: adsFormat(unknown ? null : ads?.totals[1] ?? null, 'money') },
+                { key: 'return', label: words.measure('ads.return'), value: adsFormat(unknown ? null : ads?.totals[2] ?? null, 'ratio') },
                 { key: 'lead', label: words.measure('ads.costPerLead'), value: adsFormat(lead?.totals[0] ?? null, 'money') },
               ]} />
               {campaigns.length > 0 && (

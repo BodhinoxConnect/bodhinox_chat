@@ -4,12 +4,15 @@ import { BrowserMessages } from '@/i18n/browser-messages-bridge';
 import { StagingRibbon } from '@/components/layout/staging-ribbon';
 import { isStaging } from '@/lib/runtime/app-env';
 import { getLocale, getMessages, getTranslations } from 'next-intl/server';
-import { Inter, Noto_Sans_Arabic, Noto_Sans_Devanagari } from "next/font/google";
+import {
+  Inter, Noto_Sans_Arabic, Noto_Sans_Bengali, Noto_Sans_Devanagari, Noto_Sans_Gujarati, Noto_Sans_Gurmukhi,
+  Noto_Sans_Kannada, Noto_Sans_Malayalam, Noto_Sans_Tamil, Noto_Sans_Telugu,
+} from "next/font/google";
 import Script from "next/script";
 import { headers } from "next/headers";
 import "./globals.css";
 import { ThemeProvider } from "@/hooks/use-theme";
-import { LOCALE_META, localeDir, type AppLocale } from "@/lib/i18n/locales";
+import { baseLocale, LOCALE_META, localeDir, type AppLocale } from "@/lib/i18n/locales";
 import { publicBaseUrl } from "@/lib/public-base-url";
 import { AppDirection } from "@/components/app-direction";
 import { ThemedToaster } from "@/components/themed-toaster";
@@ -28,7 +31,7 @@ const inter = Inter({
   subsets: ["latin"],
 });
 
-// Added to <html> only for a Devanagari language (globals.css reads it under :lang(hi)).
+// Added to <html> only for a Devanagari language (globals.css reads it under :lang(hi) and :lang(mr)).
 const devanagari = Noto_Sans_Devanagari({
   variable: "--font-devanagari",
   subsets: ["devanagari"],
@@ -43,6 +46,28 @@ const arabic = Noto_Sans_Arabic({
   preload: false,
   display: "swap",
 });
+
+// One font per other Indian script (:lang(te) and so on). A page carries only its own script's variable and downloads only that font.
+const telugu = Noto_Sans_Telugu({ variable: "--font-telugu", subsets: ["telugu"], preload: false, display: "swap" });
+const tamil = Noto_Sans_Tamil({ variable: "--font-tamil", subsets: ["tamil"], preload: false, display: "swap" });
+const kannada = Noto_Sans_Kannada({ variable: "--font-kannada", subsets: ["kannada"], preload: false, display: "swap" });
+const malayalam = Noto_Sans_Malayalam({ variable: "--font-malayalam", subsets: ["malayalam"], preload: false, display: "swap" });
+const bengali = Noto_Sans_Bengali({ variable: "--font-bengali", subsets: ["bengali"], preload: false, display: "swap" });
+const gujarati = Noto_Sans_Gujarati({ variable: "--font-gujarati", subsets: ["gujarati"], preload: false, display: "swap" });
+const gurmukhi = Noto_Sans_Gurmukhi({ variable: "--font-gurmukhi", subsets: ["gurmukhi"], preload: false, display: "swap" });
+
+/** The class that defines a script's font variable; none for the scripts Inter or the device draws. */
+const SCRIPT_FONT: Partial<Record<(typeof LOCALE_META)[AppLocale]["font"], string>> = {
+  devanagari: devanagari.variable,
+  telugu: telugu.variable,
+  tamil: tamil.variable,
+  kannada: kannada.variable,
+  malayalam: malayalam.variable,
+  bengali: bengali.variable,
+  gujarati: gujarati.variable,
+  gurmukhi: gurmukhi.variable,
+  arabic: arabic.variable,
+};
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("Metadata");
@@ -111,17 +136,19 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // The tag for Intl and next-intl ("mr-u-nu-latn"), and the plain language code for everything else ("mr").
   const locale = await getLocale();
-  const dir = localeDir(locale);
-  const font = LOCALE_META[locale as AppLocale]?.font;
-  const scriptFont = font === "devanagari" ? `${devanagari.variable} ` : font === "arabic" ? `${arabic.variable} ` : "";
+  const code = baseLocale(locale);
+  const dir = localeDir(code);
+  const font = SCRIPT_FONT[LOCALE_META[code as AppLocale]?.font];
+  const scriptFont = font ? `${font} ` : "";
   const messages = await getMessages();
   // The website chat frame (v1.2-w4) gets only its own small catalogue; see src/lib/webchat/frame-messages.ts.
   const clientCatalogue = await clientMessages(messages, async () => (await headers()).get("x-webchat-frame"));
 
   return (
     <html
-      lang={locale}
+      lang={code}
       dir={dir}
       data-theme={DEFAULT_THEME}
       data-mode={DEFAULT_MODE}

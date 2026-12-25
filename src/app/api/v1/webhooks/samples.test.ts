@@ -30,4 +30,22 @@ describe('/api/v1/webhooks/samples/{event}', () => {
     vi.stubEnv('WEBHOOK_CRM_EVENTS_ENABLED', 'true');
     expect((await get('contact.created')).status).toBe(200);
   });
+
+  it('is 404 for the comment event while WEBHOOK_SOURCE_ENABLED is off (v3.2-d)', async () => {
+    requireApiKey.mockResolvedValue(ctx);
+    vi.stubEnv('WEBHOOK_SOURCE_ENABLED', '');
+    expect((await get('instagram.comment_received')).status).toBe(404);
+    vi.stubEnv('WEBHOOK_SOURCE_ENABLED', 'true');
+    const response = await get('instagram.comment_received');
+    expect(response.status).toBe(200);
+    expect((await response.json()).data).toMatchObject({ channel: 'instagram', data: { text: 'Sample comment' } });
+  });
+
+  it('is 404 for a ticket event while CUSTOMER_TICKETS_ENABLED is off (v2.2-e)', async () => {
+    requireApiKey.mockResolvedValue(ctx);
+    vi.stubEnv('CUSTOMER_TICKETS_ENABLED', '');
+    for (const event of ['ticket.created', 'ticket.status_changed']) expect((await get(event)).status, event).toBe(404);
+    vi.stubEnv('CUSTOMER_TICKETS_ENABLED', 'true');
+    expect((await get('ticket.created')).status).toBe(200);
+  });
 });

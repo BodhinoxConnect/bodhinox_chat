@@ -4,6 +4,8 @@
 import type { TenantContext } from '@/lib/db/tenant';
 import { withTenant } from '@/lib/db/tenant';
 import { conversationVisible } from '@/lib/inbox/visibility-sql';
+import { AD_WINDOW_COLUMNS } from './free-window-sql';
+import { adLeadFollowupEnabled } from './lead-followup-flag';
 import type { AdReferralSourceType } from './referrals';
 
 export interface ConversationAdReferral {
@@ -11,6 +13,8 @@ export interface ConversationAdReferral {
   sourceUrl: string | null;
   sourceType: AdReferralSourceType;
   createdAt: string;
+  /** What adFreeWindow counts from, for the newest referral; only while AD_LEAD_FOLLOWUP_ENABLED is on. */
+  freeWindow?: { referralAt: string; firstReplyAt: string | null };
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -36,6 +40,14 @@ export async function conversationAdReferral(ctx: TenantContext, conversationId:
       ORDER BY created_at, id
       LIMIT 1`;
     const row = rows[0];
-    return row ? { headline: row.headline, sourceUrl: row.source_url, sourceType: row.source_type, createdAt: row.created_at.toISOString() } : null;
+    if (!row) return null;
+    const referral: ConversationAdReferral = { headline: row.headline, sourceUrl: row.source_url, sourceType: row.source_type, createdAt: row.created_at.toISOString() };
+    if (adLeadFollowupEnabled()) {
+      const [times] = await tx.$queryRaw<{ ad_referral_at: Date | null; ad_first_reply_at: Date | null }[]>`
+        SELECT ${AD_WINDOW_COLUMNS} FROM conversations c WHERE c.account_id=${ctx.accountId}::uuid AND c.id=${conversationId}::uuid`;
+      if (times?.ad_referral_at)
+        referral.freeWindow = { referralAt: times.ad_referral_at.toISOString(), firstReplyAt: times.ad_first_reply_at?.toISOString() ?? null };
+    }
+    return referral;
   });
 }

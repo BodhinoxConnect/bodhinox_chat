@@ -23,6 +23,7 @@
 // know of and treat anything else as "not found" (never as success).
 import { randomInt, randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
+import { openPrepaidOfferTx } from '@/lib/payments/cod-prepaid-rules';
 import { requirePermission } from '@/lib/auth/permissions';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { planShipmentItems, shipmentCoverage, type ShipmentItemInput } from '@/lib/commerce/order-edit-plan';
@@ -406,6 +407,9 @@ export async function requestShipment(
       if (order.pickup) throw new ShipmentError('pickup_order');
       if (!readyToShip(order)) throw new ShipmentError('order_not_paid');
       if (order.refunded_full) throw new ShipmentError('order_refunded');
+      // ie-f: a pay-now link that can still be paid would collect the money twice with the courier's cash; it ends or is cancelled first.
+      const hold = order.unpaid_cod ? await openPrepaidOfferTx(tx, ctx.accountId, orderId) : null;
+      if (hold) throw new ShipmentError(hold === 'paid' ? 'prepaid_offer_paid' : 'prepaid_offer_open');
       // Under the order lock: what every live shipment already carries, then what this one may take.
       const lines = await orderLinesShipped(tx, ctx.accountId, orderId);
       const plan = planShipmentItems(lines, items);

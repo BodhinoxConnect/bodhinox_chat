@@ -32,7 +32,7 @@ const MAX_QTY = 99;
 const REASON_MAX = 500;
 /** Refusal codes with their own message; anything else shows the general one. */
 const KNOWN_ERRORS = new Set([
-  "conflict", "not_editable", "no_change", "cart_empty", "below_shipped", "out_of_stock", "payment_link_open", "refund_in_flight",
+  "conflict", "not_editable", "no_change", "cart_empty", "below_shipped", "out_of_stock", "payment_link_open", "payment_link_paid", "refund_in_flight",
   "invoice_issued", "offline_payment", "amount_exceeds", "cod_shipment_live", "store_not_configured", "store_changed",
   "variant_unavailable", "price_not_configured", "tax_not_configured", "shipping_unavailable", "cod_unavailable", "coupon_min_subtotal",
   "forbidden",

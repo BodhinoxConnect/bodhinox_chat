@@ -203,15 +203,35 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('shop theme editor on Postgr
     await db.query("INSERT INTO shop_variants(account_id,product_id,sku,price_minor,track_inventory) SELECT account_id,id,'P2-'||left(id::text,8),10000,false FROM shop_products WHERE id=ANY($1::uuid[])", [[mine, draft, theirs]]);
     expect((await searchEditorProducts(admin, 'rose')).map((p) => p.id)).toEqual([mine]);
     expect(await searchEditorProducts(admin, 'nothing like it')).toEqual([]);
-    // A featured collection with nothing picked shows buyers the shop's first live products, as the builder does.
+    // A quick order list with nothing picked shows buyers the shop's first live products, as the builder does.
     const { draftVersion } = await getThemeEditor(admin);
     const saved = await saveThemeDraft(admin, parseDraftInput({ expectedDraftVersion: draftVersion, document: doc({
-      customPages: [{ id: 'page02', slug: 'first-picks', title: 'First picks', hidden: false, sections: [{ id: 'own002', type: 'featured_collection', settings: { limit: 12 } }] }] }) }));
+      customPages: [{ id: 'page02', slug: 'first-picks', title: 'First picks', hidden: false, sections: [{ id: 'own002', type: 'quick_order', settings: { limit: 12 } }] }] }) }));
     await runThemeAction(admin, parseThemeAction({ action: 'publish', expectedDraftVersion: saved.draftVersion }));
     const shown = (await loadShopCustomPage(handle, 'first-picks'))?.products.map((p) => p.id);
     expect(shown).toContain(mine);
     expect(shown).not.toContain(draft);
     expect(shown).not.toContain(theirs);
+  });
+
+  it('loads no products for a featured collection that an old design saved with nothing chosen', async () => {
+    const { rows: [before] } = await db.query('SELECT document FROM shop_storefronts WHERE account_id=$1', [account]);
+    // As the editor before this release stored it: every setting written out, the empty ones as null.
+    const featured = { id: 'feat01', type: 'featured_collection', hidden: false, settings: { title: null, collection: null, category: null, limit: 4 }, items: [] };
+    const grid = { id: 'grid01', type: 'product_grid', hidden: false, settings: { title: null, sort: 'featured', limit: 2 }, items: [] };
+    const publish = (document: unknown) => db.query('UPDATE shop_storefronts SET document=$2::jsonb, version=version+1 WHERE account_id=$1', [account, JSON.stringify(document)]);
+    try {
+      await publish({ sections: [grid] });
+      const gridOnly = await loadShopHome(handle);
+      expect(gridOnly?.products.length).toBeGreaterThan(0);
+      await publish({ sections: [featured] });
+      const alone = await loadShopHome(handle);
+      expect(alone?.content.sections.map((s) => s.type)).toEqual(['featured_collection']);
+      expect(alone?.products).toEqual([]);
+      // Beside a product grid the page still loads the grid's products alone.
+      await publish({ sections: [featured, grid] });
+      expect((await loadShopHome(handle))?.products.map((p) => p.id)).toEqual(gridOnly?.products.map((p) => p.id));
+    } finally { await publish(before.document); }
   });
 
   it('writes the policy pages from store settings only', async () => {

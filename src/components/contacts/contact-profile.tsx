@@ -82,7 +82,7 @@ const DETAIL_KEYS: DetailKey[] = ['name', 'phone', 'email', 'company', 'city'];
  */
 export function ContactProfile({ contactId, shopStats = false, embedded = false, onChanged }: {
   contactId: string;
-  /** CONTACT_SHOP_STATS_ENABLED, read on the server; off (and in the embedded panel), the shop figures are never requested. */
+  /** CONTACT_SHOP_STATS_ENABLED, read on the server; off, the shop figures are never requested. */
   shopStats?: boolean;
   embedded?: boolean;
   onChanged?: () => void;
@@ -400,7 +400,8 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
       });
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(td('toastTemplateFailed', { reason: payload?.error || `HTTP ${res.status}` }));
+        // It may have been sent: the server's text says so, without "not sent" around it.
+        toast.error(payload?.code === 'send_uncertain' && payload.error ? payload.error : td('toastTemplateFailed', { reason: payload?.error || `HTTP ${res.status}` }));
         return;
       }
       toast.success(td('toastTemplateSent', { name: template.name }));

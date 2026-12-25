@@ -76,6 +76,13 @@ export function batchesOf(queries: ExploreQuery[], skip: (key: string) => boolea
   return batches;
 }
 
+/** Requests in flight at once; each one is a heavy read, and a full dashboard needs several. */
+export const MAX_RUNNING = 2;
+
+/** The batches that may go now; the rest follow as the running ones end. */
+export const batchesNow = (queries: ExploreQuery[], skip: (key: string) => boolean, running: number) =>
+  batchesOf(queries, skip).slice(0, Math.max(0, MAX_RUNNING - running));
+
 /** How long the questions have to stand still before they are sent. The first ones go at once. */
 const SETTLE_MS = 250;
 
@@ -101,6 +108,8 @@ export function useExplore(queries: ExploreQuery[], options: { compare?: boolean
   /** The requests in flight, with the cache keys each one will fill. */
   const running = useRef(new Map<AbortController, string[]>());
   const started = useRef(false);
+  /** The questions that were sent last: the rest of them need not settle again. */
+  const sentFor = useRef('');
 
   useEffect(() => {
     const inflight = running.current;
@@ -127,7 +136,8 @@ export function useExplore(queries: ExploreQuery[], options: { compare?: boolean
       return pending.has(full) || full in store.answers || full in store.failed;
     };
     const send = () => {
-      for (const batch of batchesOf(list, skip)) {
+      sentFor.current = `${period}|${asked}`;
+      for (const batch of batchesNow(list, skip, running.current.size)) {
         started.current = true;
         const controller = new AbortController();
         running.current.set(controller, batch.map(({ key }) => `${period}|${key}`));
@@ -160,7 +170,7 @@ export function useExplore(queries: ExploreQuery[], options: { compare?: boolean
           });
       }
     };
-    if (!started.current) return send();
+    if (!started.current || sentFor.current === `${period}|${asked}`) return send();
     const timer = setTimeout(send, SETTLE_MS);
     return () => clearTimeout(timer);
   }, [asked, period, enabled, store.answers, store.failed]);

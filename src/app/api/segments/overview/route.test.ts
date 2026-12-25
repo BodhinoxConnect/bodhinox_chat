@@ -40,6 +40,13 @@ describe('GET /api/segments/overview', () => {
     expect(await (await GET()).json()).toEqual({ segments: [{ id: 's1' }], rfm: null });
     expect(overview).not.toHaveBeenCalled();
   });
+  it('says the audience tools are on (v3.1-b) to agents and above only', async () => {
+    vi.stubEnv('AUDIENCE_TOOLS_ENABLED', 'true');
+    as('agent');
+    expect(await (await GET()).text()).toBe('{"segments":[{"id":"s1"}],"audience_tools":true}');
+    as('viewer');
+    expect(await (await GET()).text()).toBe('{"segments":[{"id":"s1"}]}');
+  });
   it('refuses a caller without a session', async () => {
     vi.stubEnv('RFM_SEGMENTS_ENABLED', 'true');
     account.mockRejectedValue(new UnauthorizedError());

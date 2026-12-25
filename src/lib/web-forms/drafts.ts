@@ -8,17 +8,19 @@
 //     conversation; the contact has one open draft per form. Only such a draft can get the one finish reminder,
 //     queued with the draft in the same transaction, and only the contact's first draft of that form: once a draft
 //     was finished or had a reminder, a new one gets none. Finishing it queues a web_forms.save_to job in the same
-//     transaction, which applies the form's save_to fields to the contact (retried by the queue, idempotent writes).
-// Finishing any draft records the form.submitted event (ids only) and tells the owners and admins, in that same transaction.
-// Only a linked draft has a contact, so only it can start a rule or a flow.
+//     transaction, which fills the contact's empty save_to fields (retried by the queue, idempotent). The link may have
+//     been forwarded, so a value the contact already has is never replaced: the draft's conflict_fields names the form
+//     fields whose answer differs, for staff only. The visitor's answer is the same either way.
+// Finishing any draft also tells the owners and admins, in that same transaction (notice.ts). It records no form.submitted
+// event: rules, flows and webhooks that wait for a WhatsApp form must not start, or message anyone, because of a web form.
 // Logs carry ids and codes only: never the key, token, ref or answers.
 import { createAdminClient } from '@/lib/data/admin';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
-import { emitDomainEvent } from '@/lib/events/emit';
 import { normaliseFormDefinition } from '@/lib/whatsapp/forms/definition';
-import { applyFormSaveTo, type FormAnswers } from '@/lib/whatsapp/forms/responses';
+import { formInputFields } from '@/lib/whatsapp/forms/flow-json';
+import { fillFormSaveTo, type FormAnswers } from '@/lib/whatsapp/forms/responses';
 import type { FormDefinition } from '@/lib/whatsapp/forms/types';
 import { emailToolsEnabled } from '@/lib/integrations/email-tools/config';
 import { queueEmailToolPushTx } from '@/lib/integrations/email-tools/queue';
@@ -82,11 +84,7 @@ export interface DraftCredential { token?: unknown; ref?: unknown }
 /** `linked` is true when a valid personal link opened the draft; otherwise `token` is the credential to use from now on. */
 export interface OpenedDraft { token?: string; linked: boolean; step: number; answers: FormAnswers; finished: false; created: boolean }
 
-interface DraftRow {
-  id: string; step: number; answers: FormAnswers; status: 'open' | 'finished'; expires_at: Date; contact_id: string | null;
-  /** Read by saveStep only. */
-  conversation_id?: string | null;
-}
+interface DraftRow { id: string; step: number; answers: FormAnswers; status: 'open' | 'finished'; expires_at: Date; contact_id: string | null }
 
 const expired = (row: { expires_at: Date }, now: Date) => new Date(row.expires_at).getTime() <= now.getTime();
 
@@ -194,11 +192,11 @@ export async function saveStep(tx: TenantTransaction, form: LiveForm, credential
   if (linked) {
     // The contact's open draft of this form (as openDraft picks it); with none, the newest finished one answers 409,
     // not 410. A finished draft moved here by a contact merge never hides the open one.
-    [row] = await tx.$queryRaw<DraftRow[]>`SELECT id::text AS id, step, answers, status, expires_at, contact_id::text AS contact_id, conversation_id::text AS conversation_id
+    [row] = await tx.$queryRaw<DraftRow[]>`SELECT id::text AS id, step, answers, status, expires_at, contact_id::text AS contact_id
       FROM web_form_drafts WHERE account_id=${form.accountId}::uuid AND form_id=${form.formId}::uuid
         AND contact_id=${linked.contactId}::uuid ORDER BY (status='open') DESC, created_at DESC, id DESC LIMIT 1 FOR UPDATE`;
   } else if (typeof credential.token === 'string' && DRAFT_TOKEN.test(credential.token)) {
-    [row] = await tx.$queryRaw<DraftRow[]>`SELECT id::text AS id, step, answers, status, expires_at, contact_id::text AS contact_id, conversation_id::text AS conversation_id
+    [row] = await tx.$queryRaw<DraftRow[]>`SELECT id::text AS id, step, answers, status, expires_at, contact_id::text AS contact_id
       FROM web_form_drafts WHERE account_id=${form.accountId}::uuid AND form_id=${form.formId}::uuid
         AND token_hash=${draftTokenHash(credential.token)} FOR UPDATE`;
   }
@@ -226,10 +224,6 @@ export async function saveStep(tx: TenantTransaction, form: LiveForm, credential
     await tx.$executeRaw`UPDATE web_form_drafts SET answers=${JSON.stringify(all.answers)}::jsonb, step=${step}, status='finished',
       finished_at=${now}, expires_at=${new Date(now.getTime() + DRAFT_TTL_MS)}
       WHERE account_id=${form.accountId}::uuid AND id=${row.id}::uuid`;
-    await emitDomainEvent(tx, {
-      accountId: form.accountId, type: 'form.submitted', subject: { kind: 'form_response', id: row.id }, contactId: row.contact_id,
-      data: { form_id: form.formId, response_id: row.id, conversation_id: row.conversation_id ?? null }, dedupeKey: `web-form:${row.id}`,
-    });
     await notifyWebFormFilledTx(tx, form.accountId, { formId: form.formId, formName: form.name, draftId: row.id });
     // The contact fields are written by a queued job, committed with the finish (never lost after the 200).
     if (row.contact_id) {
@@ -249,16 +243,35 @@ export async function saveStep(tx: TenantTransaction, form: LiveForm, credential
   return { step, finished: false };
 }
 
+/** Digits without leading zeros, so 0987..., 987... and +91987... of one number compare as equal by their endings. */
+const phoneDigits = (value: unknown) => String(value ?? '').replace(/\D/g, '').replace(/^0+/, '');
+
+/** 'phone' answers that are not the contact's own number. A form never writes the phone, so these are only flagged. */
+function differentPhones(definition: FormDefinition, answers: FormAnswers, contactPhone: string | null): string[] {
+  const own = phoneDigits(contactPhone);
+  if (!own) return [];
+  return formInputFields(definition).filter((field) => {
+    const typed = field.type === 'phone' ? phoneDigits(answers[field.id]) : '';
+    return typed !== '' && !own.endsWith(typed) && !typed.endsWith(own);
+  }).map((field) => field.id);
+}
+
 /**
- * Job web_forms.save_to: a finished linked draft's save_to fields on its contact. Idempotent writes, so a retry is safe;
+ * Job web_forms.save_to: a finished linked draft's save_to fields on its contact, empty ones only; the fields whose
+ * answer differs from the contact are kept on the draft (conflict_fields). Idempotent, so a retry is safe;
  * a draft or contact that is gone is nothing to do. Errors are thrown for the queue to retry (it logs ids only).
  */
 export async function handleWebFormSaveToJob(accountId: string, { draftId }: { draftId: string }): Promise<'applied' | null> {
-  const [row] = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ contact_id: string; answers: FormAnswers; definition: unknown }[]>`
-    SELECT d.contact_id::text AS contact_id, d.answers, f.definition
+  const [row] = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ contact_id: string; phone: string | null; answers: FormAnswers; definition: unknown }[]>`
+    SELECT d.contact_id::text AS contact_id, c.phone, d.answers, f.definition
     FROM web_form_drafts d JOIN web_forms f ON f.account_id=d.account_id AND f.id=d.form_id
+      JOIN contacts c ON c.account_id=d.account_id AND c.id=d.contact_id
     WHERE d.account_id=${accountId}::uuid AND d.id=${draftId}::uuid AND d.status='finished' AND d.contact_id IS NOT NULL`, getWorkerPrisma());
   if (!row) return null;
-  await applyFormSaveTo(createAdminClient({ accountId, role: 'owner' }), accountId, row.contact_id, normaliseFormDefinition(row.definition), row.answers ?? {});
+  const definition = normaliseFormDefinition(row.definition), answers = row.answers ?? {};
+  const { different } = await fillFormSaveTo(createAdminClient({ accountId, role: 'owner' }), accountId, row.contact_id, definition, answers);
+  const conflicts = [...new Set([...different, ...differentPhones(definition, answers, row.phone)])];
+  await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`UPDATE web_form_drafts SET conflict_fields=${conflicts}::text[]
+    WHERE account_id=${accountId}::uuid AND id=${draftId}::uuid AND conflict_fields IS DISTINCT FROM ${conflicts}::text[]`, getWorkerPrisma());
   return 'applied';
 }

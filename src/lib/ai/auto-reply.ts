@@ -6,12 +6,13 @@ import { KNOWLEDGE_REPLY_CANDIDATES } from './defaults'
 import { earlierProductText, loadCustomerContext, loadCustomerContextForReply, loadPublicCatalogueContext } from './customer-context'
 import { generateReply } from './generate'
 import { toInstagramText, toWhatsAppText } from './whatsapp-format'
-import { buildAgentSystemPrompt, loadAgentProfileTx, loadReplyContextTokens, matchHandoffKeyword, quotedKnowledge, type AgentProfile } from './agent-profile'
+import { buildAgentSystemPrompt, loadAgentProfileTx, loadReplyContextTokens, matchHandoffKeyword, type AgentProfile } from './agent-profile'
 import { agentProfileFor, pickAgent, type AgentChannel } from './agents'
 import { assessConfidence, noKnowledgeHandoff, type RetrievalScores } from './confidence'
 import { recordUnanswered } from './unanswered'
 import { buildHandoffSummary, HANDOFF_INTERRUPTED_SUMMARY, pauseConversationForStaff, type HandoffGuardReason } from './handoff'
 import { logAiEvent } from './log'
+import { deliverExactAnswer, findExactAnswers, quotedWithExact } from './exact-answers'
 import { aiFallbackMessageEnabled } from './fallback-flag'
 import { resolveHoldingMessage } from './holding-message'
 import { classifySensitive, hasUncoveredScript } from './safety/sensitive'
@@ -23,6 +24,7 @@ import { recordDailySkip, recordReplyEvent, type ReplyEventInput } from './reply
 import type { ConfidenceReason } from './confidence'
 import type { DailySkipReason, ReplyEventOutcome, ReplyEventReason } from './reply-event-codes'
 import { voiceRepliesEnabled } from './voice-flag'
+import { aiOrderTakingEnabled } from './rich-replies-flag'
 import { newestVoiceForAi } from './voice-transcripts'
 import { getSessionWindow } from '@/lib/inbox/session'
 import { spamProtectionEnabled } from '@/lib/inbox/spam/config'
@@ -34,7 +36,7 @@ import {
 } from '@/lib/flows/meta-send'
 import { sendTypingIndicator } from '@/lib/whatsapp/meta-api'
 import type { PreparedInstagramAiReply } from './instagram-send'
-import type { AiConfig, ChatMessage } from './types'
+import type { AiConfig } from './types'
 import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error'
 import { automatedConsentRefusal } from '@/lib/contacts/send-suppression'
 import { aiOnPhoneAppNumbersEnabled, phoneAppReplyPaused } from './phone-app'
@@ -49,12 +51,13 @@ import { enqueueJob } from '@/lib/jobs/queue'
 import { chatSourceTrackingEnabled } from '@/lib/chat-links/config'
 import { isTypedStoryReply } from '@/lib/instagram/ai-readable'
 import { isWebchat, WEBCHAT_UNSUPPORTED } from '@/lib/webchat/channel-guard'
-import { WEBCHAT_AI_INPUT_MAX, WEBCHAT_AI_INPUT_TOTAL_MAX, webchatAiEnabled } from '@/lib/webchat/config'
+import { webchatAiEnabled, webchatFlowsEnabled } from '@/lib/webchat/config'
 import { limitWebchatAi } from '@/lib/webchat/limits'
-import { sendWebchatAiReply, WebchatAiRefusal, webchatAiReady } from './webchat-send'
+import { sendWebchatAiReply, WebchatAiRefusal, webchatAiReady, webchatFlowRunActive, webchatInputTooLong } from './webchat-send'
 import { assetText, choseFile, choseTemplate, loadRichContext, planReply, richPromptSection, type RichPlan } from './agent-assets'
 import { FileNotSentError, sendWhatsAppReply, TemplateConsentError } from './reply-send'
 import { closeAiOrderOfPlan } from './reply-commerce'
+import type { TapRow } from './goods-order'
 
 /** The delayed retry of an inbound the account-wide AI rate limit deferred. */
 export const AI_AUTO_REPLY_RETRY_JOB = 'ai.auto_reply_retry'
@@ -238,6 +241,7 @@ export async function dispatchInboundToAiReply(
   let instagram = false
   // v1.5-i: a website chat (WEBCHAT_AI_ENABLED): stored by the website chat sender, never a WhatsApp or Instagram call.
   let webchat = false
+  let webchatFlowGuard = false
   // Set when the model call itself failed (provider down, bad key, timeout).
   let modelFailed = false
   // The configured handoff person, once the config is read.
@@ -252,7 +256,8 @@ export async function dispatchInboundToAiReply(
       if (webchat) {
         // Website chat: stored once, keyed by the inbound message. A refusal (widget off, chat gone) stores nothing.
         try {
-          await sendWebchatAiReply({ accountId, conversationId, contactId, text, key: `ai-hold:${inboundMessageId ?? ''}`, beforeSend: stillOwned })
+          await sendWebchatAiReply({ accountId, conversationId, contactId, text, key: `ai-hold:${inboundMessageId ?? ''}`, beforeSend: stillOwned,
+            refuseWhileFlowRuns: webchatFlowGuard })
         } catch (error) {
           if (!(error instanceof WebchatAiRefusal)) throw error
           console.info('[ai auto-reply] holding message skipped', { reason: `webchat_${error.code}` })
@@ -359,6 +364,10 @@ export async function dispatchInboundToAiReply(
       await recordDailySkip({ accountId, conversationId, contactId, reason: 'channel_off' })
       return
     }
+    // left-e: a flow is talking in this chat, so the inbox AI stands down (a burst queued before the flow started ends here).
+    // A flow that handed this turn to the AI (requireHandoffOnUnavailable) is let through: its run stays active on the menu and sends nothing for this message.
+    webchatFlowGuard = webchat && webchatFlowsEnabled() && !requireHandoffOnUnavailable
+    if (webchatFlowGuard && await webchatFlowRunActive(accountId, conversationId)) { await record('skipped', 'automation_active'); return }
     // The thread's number was disconnected: replies are refused, never sent from
     // another number. Stand down quietly (no handoff, no LLM call); the reason
     // code is logged, never the content.
@@ -496,6 +505,51 @@ export async function dispatchInboundToAiReply(
       return
     }
 
+    // left-d: a tap on the AI's own "Yes, confirm" button places the order it names (goods-order.ts): no model call and no
+    // AI credit. A failed read throws (recorded below), so the model never answers a confirm tap by accident.
+    if (whatsapp && inboundMessageId && aiOrderTakingEnabled()) {
+      const { data: rows, error: tapError } = await db.from('messages')
+        .select('message_id, sender_type, interactive_reply_id, content_type, content_text, created_at, deleted_by_customer_at')
+        .eq('account_id', accountId).eq('conversation_id', conversationId)
+        .order('created_at', { ascending: false }).order('arrival_sequence', { ascending: false }).limit(20)
+      if (tapError) throw new Error('AI order tap lookup failed')
+      const goodsOrder = await import('./goods-order')
+      // Also a tap just before the words this reply answers ("Yes, confirm", then "ok"): the tap's own reply stood down for them.
+      // Any other words ("no, cancel") are not a tap: the model reads them below.
+      const tap = goodsOrder.findGoodsOrderTap((rows ?? []) as TapRow[], inboundMessageId)
+      const orderTaking = tap
+        ? (await loadRichContext({ accountId, role: 'owner' }, agent, channel, getWorkerPrisma(), contactId))?.orderTaking : undefined
+      // With the workspace setting off, the tap is plain text for the model, like the AI's other buttons.
+      if (tap && orderTaking?.goods) {
+        // The tap makes a real order, and a summary places only one: everything that can refuse the reply goes first, so a
+        // refused tap leaves the summary usable.
+        if (!await eligible()) { await record('skipped', await staleReason()); return }
+        const { data: slot, error: slotError } = await db.rpc('claim_ai_reply_slot',
+          { conversation_id: conversationId, max_replies: config.autoReplyMaxPerConversation })
+        if (slotError || slot !== true) {
+          if (slotError) console.error('[ai auto-reply] claim_ai_reply_slot failed', { code: (slotError as { code?: string }).code ?? null })
+          await unavailable()
+          await record('skipped', slotError ? 'claim_failed' : 'slot_lost')
+          return
+        }
+        const plan = await goodsOrder.planGoodsOrderTap({ accountId, role: 'owner' },
+          { tap, orderTaking, reply: { conversationId, contactId, inboundMessageId } }, getWorkerPrisma())
+        if (plan.kind === 'handoff') { await handOff(undefined, { unknown: true }); await record('handed_off', 'payment_unclear'); return }
+        // From here only a chat the AI no longer owns stops the answer. A newer message ("ok") does not: the order exists,
+        // so the customer gets its link, and the newer message its own reply.
+        if (!await readConversation()) { await closeAiOrderOfPlan(accountId, plan); await record('skipped', await staleReason()); return }
+        const sent = await sendWhatsAppReply({
+          accountId, userId: configOwnerUserId, conversationId, contactId, inboundMessageId, text: plan.text, plan,
+          beforeSend: async () => {
+            if (!await readConversation()) { staleBeforeSend = true; throw new Error('AI conversation eligibility changed before sending') }
+          },
+          onSent: (text) => { sentReply = { text, reason: 'answered' } },
+        })
+        await record('replied', 'answered', { replyText: sent })
+        return
+      }
+    }
+
     // Account-wide throttle on the shared BYO key. The per-conversation
     // cap bounds one thread; this bounds a burst across many threads (a
     // marketing blast landing 200 replies at once) so we never run the
@@ -540,6 +594,36 @@ export async function dispatchInboundToAiReply(
       return
     }
 
+    // ie-h (AI_EXACT_ANSWERS_ENABLED; off: null, without a query): a saved question gets its stored answer word for word,
+    // after every gate above and in place of the AI reply. An answer the channel cannot carry falls through to the AI below.
+    // It must answer everything since the last reply, so every such turn is compared, not only the newest few in `recent`.
+    const exact = await findExactAnswers(accountId, recentCustomerText(messages, messages.length))
+    let typingShown = false
+    if (exact?.match) {
+      const { pair, score } = exact.match
+      // As before an AI reply: this also marks the customer's message as read.
+      if (inboundMessageId && whatsapp) {
+        await showTypingIndicator(db, accountId, conversationId, inboundMessageId)
+        typingShown = true
+      }
+      const result = await deliverExactAnswer({
+        accountId, userId: configOwnerUserId, conversationId, contactId, inboundMessageId, answer: pair.answer, channel,
+        maxReplies: config.autoReplyMaxPerConversation, db, instagramSend, reservation, eligible,
+        refuseWhileFlowRuns: webchatFlowGuard,
+        onStale: () => { staleBeforeSend = true },
+        onSent: (sent) => { sentReply = { text: sent, reason: 'exact_answer' } },
+      })
+      if (result.kind === 'sent') {
+        await record('replied', 'exact_answer', { replyText: result.text, confidence: score, sources: [{ document_id: pair.documentId, title: pair.question }] })
+        return
+      }
+      if (result.kind === 'skipped') {
+        if (result.unavailable) await unavailable()
+        await record('skipped', result.staleCheck ? await staleReason() : result.reason)
+        return
+      }
+    }
+
     // Every gate has passed — we're committed to attempting a reply, so
     // show the customer "typing…" (and mark their message read) while the
     // retrieval + LLM round trips run. Meta clears the indicator after
@@ -547,7 +631,7 @@ export async function dispatchInboundToAiReply(
     // nothing to undo on the handoff / no-text path. Strictly
     // best-effort: a failed indicator must never cost us the reply.
     // WhatsApp only: the indicator is a WhatsApp Cloud API call.
-    if (inboundMessageId && whatsapp) {
+    if (inboundMessageId && whatsapp && !typingShown) {
       await showTypingIndicator(db, accountId, conversationId, inboundMessageId)
     }
     // Instagram: "typing..." once, fire and forget (short timeout, no retry, never fails the reply).
@@ -585,7 +669,8 @@ export async function dispatchInboundToAiReply(
       'customer',
     )
     // "Hand off when nothing in knowledge matched": no model call, so the hold is released.
-    if (noKnowledgeHandoff(rules, scored.chunks.length)) {
+    // A saved question that matched but could not be sent as written counts as knowledge; a merely near one does not.
+    if (noKnowledgeHandoff(rules, scored.chunks.length + (exact?.match ? 1 : 0))) {
       await releaseAi(reservation)
       await noteUnanswered(accountId, question, conversationId, contactId)
       await handOff(undefined, { unknown: true })
@@ -619,7 +704,7 @@ export async function dispatchInboundToAiReply(
     const contextTokens = await loadReplyContextTokens({ accountId, role: 'owner' }, getWorkerPrisma())
     const context = contextTokens === null ? null : { tokens: contextTokens, history: messages }
     // Sources and confidence evidence cover only the excerpts the prompt quotes.
-    const { knowledge, retrieval, citations } = quotedKnowledge(scored, context)
+    const { knowledge, retrieval, citations } = quotedWithExact(scored, exact, context)
     const systemPrompt = buildAgentSystemPrompt(promptProfile, {
       mode: 'auto_reply',
       knowledge,
@@ -776,6 +861,7 @@ export async function dispatchInboundToAiReply(
         await sendWebchatAiReply({
           accountId, conversationId, contactId, text: plan?.kind === 'webchat' ? plan.text : text,
           ...(plan?.kind === 'webchat' ? { chips: plan.titles } : {}), key: `ai:${inboundMessageId ?? ''}`, beforeSend,
+          refuseWhileFlowRuns: webchatFlowGuard,
         })
       } catch (error) {
         if (!(error instanceof WebchatAiRefusal)) throw error
@@ -848,17 +934,6 @@ export async function dispatchInboundToAiReply(
 }
 
 /**
- * v1.5-i: a website chat turn the AI does not answer because of its size: the newest visitor turn is over
- * WEBCHAT_AI_INPUT_MAX, or every visitor turn since the last reply (all of them reach the prompt) is over
- * WEBCHAT_AI_INPUT_TOTAL_MAX together. Stops one AI credit paying for a burst of long messages ending in "hi".
- */
-export function webchatInputTooLong(messages: ChatMessage[]): boolean {
-  let total = 0
-  for (let i = messages.length - 1; i >= 0 && messages[i].role === 'user'; i--) total += messages[i].content.length
-  return latestUserMessage(messages).length > WEBCHAT_AI_INPUT_MAX || total > WEBCHAT_AI_INPUT_TOTAL_MAX
-}
-
-/**
  * The conversation when the AI may answer in it: no person owns it, it is not in
  * Spam (spam-a: a queued reply stops before the model call), the bot is on, the 24-hour window is open (the same window on WhatsApp and Instagram) and the
  * contact did not opt out of every automated message.
@@ -916,7 +991,8 @@ export async function recordUnreadableInbound(args: Pick<DispatchArgs, 'accountI
 
 /**
  * Queue the delayed retry of a rate-limited inbound, run just after the
- * limiter's window resets. True when queued; false when there is nothing to
+ * limiter's window resets. The job key uses our own message row id: on the
+ * website chat the message id is chosen by the visitor's browser. True when queued; false when there is nothing to
  * retry against (no inbound ids), the retries are used up, or the enqueue
  * failed (logged as a reason code only).
  */
@@ -936,7 +1012,7 @@ async function deferRateLimited(args: DispatchArgs, attempt: number, resetAt: nu
     }, {
       tenantId: args.accountId,
       runAt: new Date(Date.now() + delayMs),
-      dedupeKey: `ai-autoreply-retry:${args.inboundMessageId}:${next}`,
+      dedupeKey: `ai-autoreply-retry:${args.inboundRowId}:${next}`,
       maxAttempts: 3,
     })
     return true
@@ -947,7 +1023,8 @@ async function deferRateLimited(args: DispatchArgs, attempt: number, resetAt: nu
 }
 
 /**
- * Queue the burst wait: the same dispatch, AI_BURST_WAIT_MS from now. True when
+ * Queue the burst wait: the same dispatch, AI_BURST_WAIT_MS from now, keyed by
+ * our own message row id (as deferRateLimited). True when
  * queued; false without inbound ids or when the enqueue failed (logged as a
  * reason code only), and the caller answers straight away.
  */
@@ -964,7 +1041,7 @@ async function deferForBurst(args: DispatchArgs): Promise<boolean> {
     }, {
       tenantId: args.accountId,
       runAt: new Date(Date.now() + AI_BURST_WAIT_MS),
-      dedupeKey: `ai-autoreply-burst:${args.inboundMessageId}`,
+      dedupeKey: `ai-autoreply-burst:${args.inboundRowId}`,
       maxAttempts: 3,
     })
     return true

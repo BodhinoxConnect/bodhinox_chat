@@ -75,14 +75,14 @@ export function clearPriceCache(): void {
   cache = null
 }
 
-/** Every price row, cached for a minute. On a read failure the last rows (or none) are used. */
+/** The price in effect now for every model, cached for a minute (never the history, which grows daily). On a read failure the last rows (or none) are used. */
 async function loadPrices(accountId: string, db: PrismaClient): Promise<ModelPrice[]> {
   if (cache && Date.now() - cache.at < PRICE_TTL_MS) return cache.rows
   try {
     const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{
       provider: string; model: string; kind: AiPriceKind; input: bigint; output: bigint; effective_from: Date
-    }[]>`SELECT provider, model, kind, input_micro_usd_per_mtok AS input, output_micro_usd_per_mtok AS output, effective_from
-      FROM platform_ai_model_prices ORDER BY effective_from DESC LIMIT 5000`, db)
+    }[]>`SELECT DISTINCT ON (provider, model, kind) provider, model, kind, input_micro_usd_per_mtok AS input, output_micro_usd_per_mtok AS output, effective_from
+      FROM platform_ai_model_prices WHERE effective_from <= now() ORDER BY provider, model, kind, effective_from DESC`, db)
     cache = {
       at: Date.now(),
       rows: (rows ?? []).map((r) => ({ provider: r.provider, model: r.model, kind: r.kind, input: Number(r.input),
@@ -98,7 +98,8 @@ async function loadPrices(accountId: string, db: PrismaClient): Promise<ModelPri
 /** The price in effect now for a call, or null (no price, or the table could not be read). */
 export async function currentPrice(accountId: string, provider: string, model: string, kind: AiPriceKind,
   db: PrismaClient = getWorkerPrisma()): Promise<ModelPrice | null> {
-  return priceInEffect(await loadPrices(accountId, db), provider, model, kind)
+  // The database already kept only rows in effect by its own clock; this process's clock may run behind it.
+  return priceInEffect(await loadPrices(accountId, db), provider, model, kind, new Date(8.64e15))
 }
 
 export interface UsageRow {

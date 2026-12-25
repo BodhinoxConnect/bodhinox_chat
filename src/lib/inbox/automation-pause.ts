@@ -5,7 +5,10 @@
 //                                   behaviour before Stage 5); a time: the
 //                                   pause ends then, and an expired pause
 //                                   reads as not paused (pauseActive) and is
-//                                   cleared on the next write (clearExpiredPause)
+//                                   cleared on the next write (clearExpiredPause),
+//                                   which also hands an assigned chat back to the
+//                                   AI when the member who paused still holds it
+//                                   and no teammate has written since
 //   conversations.bot_paused_by     the member who paused (null: a flow, an
 //                                   automation, or a path that predates Stage 5)
 //
@@ -13,6 +16,8 @@
 // bot_paused=true that does not come from this module into "until resumed",
 // and clears the time and author on resume. The writers here mark their
 // transaction with app.pause_explicit so the trigger keeps what they set.
+//
+// v3.0-a: handBackOnResolve does the inbox Resume for chats a member just resolved.
 import { Prisma } from '@prisma/client';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -93,14 +98,69 @@ export async function resumeAutomations(accountId: string, input: ResumeInput, t
 }
 
 /**
+ * A member's Resume. Where the AI answers this channel it also hands the chat back to the AI, like "Resume AI":
+ * the AI never answers an assigned chat, so the assignment is released and its reply count starts again.
+ * Without AI on the channel the assignment stays. Flows use resumeAutomations and never unassign anyone;
+ * clearExpiredPause does the same release for a timed pause that ends by itself, if its author still holds the chat.
+ */
+export async function resumeFromInbox(accountId: string, input: ResumeInput, tx: TenantTransaction): Promise<void> {
+  await resumeAutomations(accountId, input, tx);
+  await tx.$executeRaw(Prisma.sql`UPDATE conversations SET assigned_agent_id=NULL, ai_reply_count=0, ai_handoff_summary=NULL
+    WHERE ${targetSql(accountId, input)} AND EXISTS (SELECT 1 FROM ai_configs a WHERE a.account_id=${accountId}::uuid AND a.is_active
+      AND CASE conversations.channel WHEN 'instagram' THEN a.instagram_auto_reply_enabled
+        WHEN 'webchat' THEN a.webchat_auto_reply_enabled ELSE a.auto_reply_enabled END)`);
+}
+
+/**
+ * v3.0-a: gives chats a member just resolved back to the bot, as resumeFromInbox does for one: automated replies are
+ * unpaused, and where the AI answers the chat's channel the assignee is released and the reply count starts again.
+ * Without AI on the channel the assignee stays. It sends and queues nothing itself: the bot answers from the next inbound
+ * message on. As after Resume, what the pause was holding goes on: a sequence sends its next step, and a flow run that was
+ * still waiting (a team reply on WhatsApp or Instagram already ended it) continues. Pass the ids the resolve changed (their visibility is already checked). Returns the chats it changed.
+ */
+export async function handBackOnResolve(tx: TenantTransaction, accountId: string, ids: readonly string[]): Promise<string[]> {
+  if (!ids.length) return [];
+  const ai = Prisma.sql`EXISTS (SELECT 1 FROM ai_configs a WHERE a.account_id=${accountId}::uuid AND a.is_active
+    AND CASE c.channel WHEN 'instagram' THEN a.instagram_auto_reply_enabled
+      WHEN 'webchat' THEN a.webchat_auto_reply_enabled ELSE a.auto_reply_enabled END)`;
+  const rows = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`UPDATE conversations c SET bot_paused=false, ai_autoreply_disabled=false,
+      bot_paused_until=NULL, bot_paused_by=NULL,
+      assigned_agent_id=CASE WHEN ${ai} THEN NULL ELSE c.assigned_agent_id END,
+      ai_reply_count=CASE WHEN ${ai} THEN 0 ELSE c.ai_reply_count END,
+      ai_handoff_summary=CASE WHEN ${ai} THEN NULL ELSE c.ai_handoff_summary END, updated_at=now()
+    WHERE c.account_id=${accountId}::uuid AND c.id = ANY(${[...ids]}::uuid[]) AND c.status='closed'
+      AND (c.bot_paused OR c.ai_autoreply_disabled
+        OR (${ai} AND (c.assigned_agent_id IS NOT NULL OR c.ai_reply_count <> 0 OR c.ai_handoff_summary IS NOT NULL)))
+    RETURNING c.id::text AS id`);
+  return rows.map((row) => row.id);
+}
+
+/**
  * Clears a pause whose time has passed, so code that reads bot_paused directly
  * sees it resumed. Idempotent; a pause that is still running, or one until
  * resumed, is untouched. Returns whether it cleared one.
+ *
+ * It also releases the assignment as resumeFromInbox does (the AI never answers
+ * an assigned chat), when the chat is still assigned to the member who started
+ * the pause (their reply, or the pause control), the AI answers this channel and
+ * no teammate has written since the pause ended. Anyone else holding the chat was
+ * given it by a manager, a rule or an automation, and a pause with no author (a
+ * flow, an automation, the phone app) says nothing about the assignment: both keep it. A chat with the AI switched off (an AI handoff,
+ * a flow's Assign step) keeps its person: the AI would stay silent there.
  */
 export async function clearExpiredPause(accountId: string, conversationId: string, tx?: TenantTransaction): Promise<boolean> {
-  const cleared = await run(accountId, (t) => t.$executeRaw`UPDATE conversations SET bot_paused=false, updated_at=now()
-    WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid AND bot_paused
-      AND bot_paused_until IS NOT NULL AND bot_paused_until <= now()`, tx);
+  const release = Prisma.sql`(c.assigned_agent_id=c.bot_paused_by AND NOT c.ai_autoreply_disabled
+    AND EXISTS (SELECT 1 FROM ai_configs a WHERE a.account_id=${accountId}::uuid AND a.is_active
+      AND CASE c.channel WHEN 'instagram' THEN a.instagram_auto_reply_enabled
+        WHEN 'webchat' THEN a.webchat_auto_reply_enabled ELSE a.auto_reply_enabled END)
+    AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.account_id=${accountId}::uuid AND m.conversation_id=c.id
+      AND m.sender_type='agent' AND m.created_at > c.bot_paused_until))`;
+  const cleared = await run(accountId, (t) => t.$executeRaw(Prisma.sql`UPDATE conversations c SET bot_paused=false, updated_at=now(),
+      assigned_agent_id=CASE WHEN ${release} THEN NULL ELSE c.assigned_agent_id END,
+      ai_reply_count=CASE WHEN ${release} THEN 0 ELSE c.ai_reply_count END,
+      ai_handoff_summary=CASE WHEN ${release} THEN NULL ELSE c.ai_handoff_summary END
+    WHERE c.account_id=${accountId}::uuid AND c.id=${conversationId}::uuid AND c.bot_paused
+      AND c.bot_paused_until IS NOT NULL AND c.bot_paused_until <= now()`), tx);
   return cleared > 0;
 }
 

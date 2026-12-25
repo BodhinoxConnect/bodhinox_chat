@@ -253,6 +253,14 @@ describe('website chat state (V1.2, WEBCHAT_ENABLED)', () => {
       .toMatchObject({ tasks: true, webchat: { inUse: false } });
   });
 
+  it('adds tickets: true only while CUSTOMER_TICKETS_ENABLED is exactly "true" (v2.2-d)', async () => {
+    for (const env of [{}, { CUSTOMER_TICKETS_ENABLED: '1' }])
+      expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, env)).not.toHaveProperty('tickets');
+    const on = await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { CUSTOMER_TICKETS_ENABLED: 'true' });
+    expect(on.tickets).toBe(true);
+    expect(on).not.toHaveProperty('tasks');
+  });
+
   it('reports availability by plan while the switch is on', async () => {
     const env = { WEBCHAT_ENABLED: 'true' };
     h.webchatFeature = true;

@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({ fetch: vi.fn(), search: "" }));
 vi.mock("@/lib/auth/client", () => ({ authFetch: h.fetch }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ accountRole: "admin", profileLoading: false }) }));
 vi.mock("@/components/flows/forms/use-pickers", () => ({ useApprovedTemplates: () => [] }));
+vi.mock("./link-page-card", () => ({ LinkPageCard: ({ standaloneOnly }: { standaloneOnly?: boolean }) => <i data-link-page={standaloneOnly ? "standalone" : "shop"} /> }));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(h.search),
   usePathname: () => "/commerce/settings",
@@ -100,6 +101,15 @@ describe("store settings sections", () => {
     const html = render("section=shipping", { ...settings, configured: false, currency: null });
     expect(html).toContain("Commerce.settings.sections.needsSetup");
     expect(html).not.toContain("Commerce.settings.shippingTitle");
+  });
+
+  // What the card shows with the switch on and off: link-page-card.test.tsx.
+  it("offers only the link page without a shop under Marketing of an unconfigured store", () => {
+    const html = render("section=marketing", { ...settings, configured: false, currency: null });
+    expect(html).toContain("Commerce.settings.sections.needsSetup");
+    expect(html).toContain('data-link-page="standalone"');
+    expect(render("section=shipping", { ...settings, configured: false, currency: null })).not.toContain("data-link-page");
+    expect(render("section=marketing")).toContain('data-link-page="shop"');
   });
 
   it("shows a placeholder, not a section, while settings load", () => {

@@ -133,8 +133,8 @@ export function WebchatView({ report: r, range, widgets, widget, onWidget, loadi
   const source = (row: WebchatReport['sources'][number]) =>
     row.kind === 'direct' ? t('source.direct') : `${t(`source.${row.kind}`)}: ${row.key.replace(/^utm:/, '')}`;
   const state = { loading, refreshing, error, onRetry };
-  const bars = (span: 4 | 7, title: string, rows: WebchatRow[], name: (key: string) => string) => (
-    <Block span={span} title={title} height="h-40" {...state}>
+  const bars = (span: 4 | 7, title: string, rows: WebchatRow[], name: (key: string) => string, sub?: string) => (
+    <Block picture span={span} title={title} sub={sub} height="h-40" {...state}>
       {rows.length ? (
         <BarList label={title} max={Math.max(1, ...rows.map((x) => x.sessions))}
           rows={rows.map((x) => ({ key: x.key || '-', name: name(x.key), value: x.sessions, text: n(x.sessions), share: percent(x.sessions, tot?.sessions ?? 0) }))} />
@@ -164,7 +164,7 @@ export function WebchatView({ report: r, range, widgets, widget, onWidget, loadi
       <MetricStrip items={stats} loading={loading} refreshing={refreshing} />
       {r && range && range.startDay < r.completeFromDay && <p className="text-xs text-muted-foreground">{t('retentionNote')}</p>}
       <PageGrid>
-        <Block title={t('cards.trend')} height="h-[220px]" {...state}
+        <Block picture title={t('cards.trend')} height="h-[220px]" {...state}
           tools={<>
             {series.length > 0 && !none && <Legend series={series} hidden={hidden} onToggle={(k) => setHidden((h) => { const next = new Set(h); if (next.has(k)) next.delete(k); else next.add(k); return next; })} />}
             <Button size="sm" variant="outline" onClick={onDownload} disabled={!r}><Download aria-hidden />{t('export')}</Button>
@@ -181,7 +181,7 @@ export function WebchatView({ report: r, range, widgets, widget, onWidget, loadi
         </Block>
         {/* A failed load is said once, by the chart above. */}
         {!error && (
-          <Block span={5} title={t('funnelTitle')} {...state}
+          <Block picture span={5} title={t('funnelTitle')} {...state}
             table={tot && !none && (
               <DataTable caption={t('funnelTitle')} columns={[tf('step'), tf('count'), tf('share')]}
                 rows={steps.map((s) => [s.name, n(s.value ?? 0), rate((s.value ?? 0) / tot.sessions)])} />
@@ -193,7 +193,7 @@ export function WebchatView({ report: r, range, widgets, widget, onWidget, loadi
         {!none && !error && (
           <>
             {bars(7, t('cards.source'), r?.sources ?? [], (key) => sourceNames.get(key) ?? key)}
-            {bars(4, t('cards.country'), r?.countries ?? [], country)}
+            {bars(4, t('cards.country'), r?.countries ?? [], country, t('countryNote'))}
             {bars(4, t('cards.device'), r?.devices ?? [], (key) => t(`device.${(key || 'unknown') as 'desktop'}`))}
             {bars(4, t('cards.browser'), r?.browsers ?? [], (key) => t(`browser.${(key || 'unknown').toLowerCase() as 'chrome'}`))}
             {(!r || r.pages.length > 0) && (

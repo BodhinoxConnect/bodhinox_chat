@@ -34,13 +34,18 @@ export function slugify(text: string): string {
 const cleanHeading = (heading: string) => flattenInline(heading.replace(/^\d+[a-z]?\.\s+/i, '')).trim();
 
 function flattenInline(text: string): string {
-  return text
+  let out = text
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/\*\*([^*]+)\*\*/g, '$1')
     .replace(/(^|[^\w*])\*([^*\n]+)\*(?=[^\w*]|$)/g, '$1$2')
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/<[^>]+>/g, '');
+    .replace(/`([^`]+)`/g, '$1');
+  // Again until nothing changes: taking out one tag can join the pieces of another.
+  for (let before = ''; before !== out;) {
+    before = out;
+    out = out.replace(/<[^>]+>/g, '');
+  }
+  return out;
 }
 
 /** Markdown block text to plain text lines. */

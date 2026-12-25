@@ -998,7 +998,8 @@ export function MessageComposer({
         />
       )}
 
-      {!readOnly && !noteMode && <SameChatWarning conversationId={conversationId} />}
+      {/* P4 UI preview: the sample warning, only while the real one is off. */}
+      {!collision && !readOnly && !noteMode && <SameChatWarning conversationId={conversationId} />}
       {!readOnly && <TranslationPanel state={translate} />}
 
       {suggestionsOpen && !readOnly && (

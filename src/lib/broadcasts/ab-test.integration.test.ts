@@ -323,10 +323,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('A/B campaigns on PostgreSQL
     const draft = { name: 'AB draft', channel: 'whatsapp' as const, templateId: tpl.a, variables: varsA, audience: everyone, abTest };
     const { id } = await saveCampaignDraft(scope, draft);
     expect((await loadCampaignDraft(scope, id))?.abTest).toEqual(abTest);
-    // A version B that no longer fits the schema is picked again; the draft still opens, with the test on.
+    // Values that no longer fit the schema are filled again; the draft still opens, with the test on and version B's template.
     const { id: old } = await saveCampaignDraft(scope, draft);
     await owner.query(`UPDATE broadcast_drafts SET state=jsonb_set(state,'{abTest,variables}','{"1":{"type":"gone"}}') WHERE broadcast_id=$1`, [old]);
-    expect(await loadCampaignDraft(scope, old)).toMatchObject({ name: 'AB draft', templateId: tpl.a, abTest: { templateId: null, variables: {} } });
+    expect(await loadCampaignDraft(scope, old)).toMatchObject({ name: 'AB draft', templateId: tpl.a, abTest: { templateId: tpl.b, variables: {} } });
+    // A template id that is no id: version B is picked again; a valid hold-out stays.
+    await owner.query(`UPDATE broadcast_drafts SET state=jsonb_set(jsonb_set(state,'{abTest,templateId}','"gone"'),'{abTest,holdout}','{"percent":20,"metric":"read","waitHours":4}') WHERE broadcast_id=$1`, [old]);
+    expect((await loadCampaignDraft(scope, old))?.abTest).toEqual({ templateId: null, variables: {}, holdout: { percent: 20, metric: 'read', waitHours: 4 } });
     vi.stubEnv('CAMPAIGN_AB_TEST_ENABLED', '');
     expect(await loadCampaignDraft(scope, id)).not.toHaveProperty('abTest');
     const { id: off } = await saveCampaignDraft(scope, draft);

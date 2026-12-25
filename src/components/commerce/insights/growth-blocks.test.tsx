@@ -8,9 +8,10 @@ import type { ExploreAnswer } from "@/lib/analytics/explore/types";
 import { GrowthBlocks } from "./growth-blocks";
 
 let answers: Record<string, ExploreAnswer> = {};
+let error = false;
 
 vi.mock("@/components/analytics/builder/use-explore", () => ({
-  useExplore: () => ({ answers, range: null, loading: false, refreshing: false, error: false, updatedAt: null, retry: () => {} }),
+  useExplore: () => ({ answers, range: null, loading: false, refreshing: false, error, updatedAt: null, retry: () => {} }),
 }));
 vi.mock("@/components/analytics/builder/words", () => ({
   useExploreWords: () => ({
@@ -34,7 +35,7 @@ const buyers = (orders: number) => ({
   totals: [10_000, orders],
 });
 
-beforeEach(() => { answers = all(); });
+beforeEach(() => { answers = all(); error = false; });
 
 describe("GrowthBlocks", () => {
   it("states the finding only from 20 orders", () => {
@@ -54,6 +55,21 @@ describe("GrowthBlocks", () => {
     ] } });
     const html = render();
     expect(html.indexOf("High")).toBeLessThan(html.indexOf("Low"));
+  });
+
+  it("never shows the kept figures of another period after a failed request", () => {
+    answers = all({ "growth-buyer-totals": buyers(20), "growth-ads": { totals: [300, 777, 2] } });
+    error = true;
+    const html = render();
+    expect(html).not.toContain("777");
+    expect(html).not.toContain("6200");
+  });
+
+  it("shows no return when the sales were in another currency", () => {
+    answers = all({ "growth-ads": { totals: [300, 0, 0], otherCurrencies: true } });
+    const unknown = render();
+    answers = all({ "growth-ads": { totals: [300, 0, 0] } });
+    expect(unknown.match(/null/g)?.length ?? 0).toBeGreaterThan(render().match(/null/g)?.length ?? 0);
   });
 
   it("leaves out what is switched off or not allowed", () => {

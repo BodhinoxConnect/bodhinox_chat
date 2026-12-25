@@ -102,6 +102,8 @@ describe('validateRow', () => {
   it('uses the store currency exponent', () => {
     expect(validateRow(raw({ sku: 'A1', price: '1500' }), 'JPY')).toMatchObject({ row: { priceMinor: 1500 } });
     expect(errs({ sku: 'A1', price: '15.5' }, 'JPY')).toEqual(['price:invalid']);
+    expect(errs({ sku: 'A1', price: '12,50', compare_at_price: '1,5' }, 'INR')).toEqual(['price:invalid', 'compare_at_price:invalid']);
+    for (const price of ['1,250.00', '1250']) expect(validateRow(raw({ sku: 'A1', price }), 'INR')).toMatchObject({ row: { priceMinor: 125000 } });
   });
   it('names the column and a code for every problem, collecting all of them', () => {
     expect(errs({ sku: 'bad sku!', name: 'x'.repeat(201), price: '-5', stock: '1.5', status: 'live', tags: 'a'.repeat(41), options: 'Size',

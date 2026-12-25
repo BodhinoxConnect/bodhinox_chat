@@ -13,9 +13,11 @@ import {
   type CampaignTemplate,
 } from '@/lib/ai/campaign-assistant'
 import { getT } from '@/lib/i18n/translate'
+import { listedApprovedTemplateIds } from '@/lib/whatsapp/template-team-gate'
 
 const t = getT('Api')
 
+const TEMPLATES_MAX = 50
 const TEMPLATE_COLUMNS = 'id,name,language,category,body_text,header_type,header_content,buttons,template_kind,cards,lto'
 
 /**
@@ -56,13 +58,20 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: t('ai.noAgentConfigured'), code: 'ai_not_configured' }, { status: 400 })
     }
 
+    // v3.1-d: only templates this member's own lists show (not archived, being deleted or limited to other teams).
+    const listed = await listedApprovedTemplateIds({ accountId, userId, role }, TEMPLATES_MAX)
+    if (listed?.length === 0) {
+      return NextResponse.json({ error: t('aiAssist.noApprovedTemplates'), code: 'no_approved_templates' }, { status: 400 })
+    }
+    const approved = db.from('message_templates').select(TEMPLATE_COLUMNS).eq('status', 'APPROVED')
+
     // RLS scopes every read to the caller's workspace.
     const [templatesRes, tagsRes, lists, fieldsRes] = await Promise.all([
-      db.from('message_templates').select(TEMPLATE_COLUMNS).eq('status', 'APPROVED').order('created_at', { ascending: false }).limit(50),
+      (listed ? approved.in('id', listed) : approved).order('created_at', { ascending: false }).limit(TEMPLATES_MAX),
       db.from('tags').select('id,name').is('archived_at', null).limit(100),
       // Lists are not a data client resource.
       withTenant({ accountId, userId, role }, (tx) => tx.$queryRaw<Array<{ id: string; name: string }>>`
-        SELECT id::text, name FROM contact_lists WHERE account_id=${accountId}::uuid AND archived_at IS NULL ORDER BY name LIMIT 100`),
+        SELECT id::text, name FROM contact_lists WHERE account_id=${accountId}::uuid AND archived_at IS NULL AND freeze_state IS NULL ORDER BY name LIMIT 100`),
       db.from('custom_fields').select('id,field_name').limit(100),
     ])
     if (templatesRes.error) {
@@ -95,7 +104,7 @@ export async function POST(request: Request) {
     })
     await meter.finish()
 
-    // The full approved row, so the wizard can select it like a manual pick.
+    // The full approved row, so the wizard can select it like a manual pick. It is one of the templates read above.
     const { data: template } = await db.from('message_templates').select('*').eq('id', draft.templateId).eq('status', 'APPROVED').maybeSingle()
     if (!template) {
       return NextResponse.json({ error: t('aiAssist.noApprovedTemplates'), code: 'no_approved_templates' }, { status: 409 })

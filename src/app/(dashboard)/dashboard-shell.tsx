@@ -25,6 +25,7 @@ import { TitleTooltips } from '@/components/ui/title-tooltips';
 import { FeatureLocked } from '@/components/billing/feature-locked';
 import { pageLockForPath } from '@/components/layout/sections';
 import { PageLoading } from '@/components/ui/page-loading';
+import { isFlowEditorPath } from '@/lib/channels/routes';
 import { planAllows, usePlanState } from '@/lib/billing/client';
 import { useCan } from '@/hooks/use-can';
 import { useTuckBars } from '@/hooks/use-tuck-bars';
@@ -50,13 +51,14 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
-  // The flow editor fills the screen in its legacy and per-channel locations.
-  const flowEditor = /^(?:\/(?:whatsapp|instagram))?\/flows\/[^/]+$/.test(pathname);
-  // The store builder has the whole window: its own top bar and panels take the place of the sidebar and the header.
-  const storeBuilder = pathname === '/commerce/store/editor';
+  // The flow editor fills the screen in its legacy, per-channel and website chat locations.
+  const flowEditor = isFlowEditorPath(pathname);
   const t = useTranslations('DashboardShell');
   const { plan } = usePlanState();
   const pageLock = pageLockForPath(pathname);
+  // The store builder has the whole window: its own top bar and panels take the place of the sidebar and the header. A plan
+  // without the store sees the notice in the normal page, so there is a way back.
+  const storeBuilder = pathname === '/commerce/store/editor' && (!pageLock || plan === undefined || planAllows(plan, pageLock.feature));
   const canEditSettings = useCan('edit-settings');
   const nav = useMoveDirection(pathname);
   useTuckBars(pathname);

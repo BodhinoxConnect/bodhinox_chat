@@ -317,3 +317,49 @@ describe('POST /api/whatsapp/templates/sync — delivery time limit (TEMPLATE_TT
     expect(state.updates[0]).not.toHaveProperty('message_send_ttl_seconds')
   })
 })
+
+describe('POST /api/whatsapp/templates/sync — one-tap login codes (v3.1-d)', () => {
+  afterEach(() => vi.unstubAllEnvs())
+  const app = { package_name: 'com.example.app', signature_hash: 'K8a/AINcGX7' }
+  const otp = (button: Record<string, unknown>) => ({
+    id: 'meta-otp', name: 'otp', language: 'en_US', status: 'APPROVED', category: 'AUTHENTICATION',
+    components: [{ type: 'BODY', text: '{{1}} is your code' }, { type: 'BUTTONS', buttons: [button] }],
+  })
+  const synced = async (button: Record<string, unknown>) => {
+    metaReturns([otp(button)])
+    expect((await POST(syncRequest())).status).toBe(200)
+    return state.updates[0]
+  }
+  const stored = { id: 'row-1', template_kind: 'authentication', cards: null, auth_options: { otp_type: 'ONE_TAP', supported_apps: [app] } }
+
+  it('reads one as a login code with its apps, in both of Meta\'s forms, while the switch is on', async () => {
+    vi.stubEnv('TEMPLATE_ONE_TAP_ENABLED', 'true')
+    state.existing = { id: 'row-1', template_kind: 'standard', cards: null }
+    for (const form of [{ supported_apps: [app] }, app]) {
+      state.updates.length = 0
+      expect(await synced({ type: 'OTP', otp_type: 'ONE_TAP', autofill_text: 'Autofill', ...form }))
+        .toMatchObject({ template_kind: 'authentication', auth_options: { otp_type: 'ONE_TAP', autofill_text: 'Autofill', supported_apps: [app] } })
+    }
+  })
+
+  it('stays a standard row, as before, while the switch is off', async () => {
+    vi.stubEnv('TEMPLATE_ONE_TAP_ENABLED', '')
+    state.existing = { id: 'row-1', template_kind: 'standard', cards: null }
+    expect(await synced({ type: 'OTP', otp_type: 'ONE_TAP', supported_apps: [app] })).toMatchObject({ template_kind: 'standard' })
+  })
+
+  it.each(['true', ''])('keeps a stored one when Meta lists its button as a link (switch %j)', async (flag) => {
+    vi.stubEnv('TEMPLATE_ONE_TAP_ENABLED', flag)
+    state.existing = stored
+    expect(await synced({ type: 'URL', text: 'Copy code', url: 'https://www.whatsapp.com/otp/code/?code=otp{{1}}' }))
+      .toMatchObject({ template_kind: 'authentication', auth_options: stored.auth_options, buttons: null })
+  })
+
+  it('keeps the stored apps when Meta leaves them out, and reads a copy code as before', async () => {
+    vi.stubEnv('TEMPLATE_ONE_TAP_ENABLED', 'true')
+    state.existing = stored
+    expect((await synced({ type: 'OTP', otp_type: 'ONE_TAP' })).auth_options).toMatchObject({ otp_type: 'ONE_TAP', supported_apps: [app] })
+    state.updates.length = 0
+    expect((await synced({ type: 'OTP', otp_type: 'COPY_CODE', text: 'Copy' })).auth_options).toMatchObject({ otp_type: 'COPY_CODE', button_text: 'Copy' })
+  })
+})

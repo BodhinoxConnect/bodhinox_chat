@@ -18,7 +18,7 @@ import { CALLS_WEBHOOK_FIELD, callingEnabled } from '@/lib/whatsapp/calling/flag
 export const BULK_JOB_TYPES = [
   // A campaign pass (time-boxed to about 30 s, then requeued), a crawl or embedding re-index slice, a report or export build,
   // an insight run, a catalogue sync or import.
-  'broadcast.dispatch', 'ai.crawl_source', 'ai.embedding_reindex', 'ai.insight_run', 'analytics.report', 'workspace.export',
+  'broadcast.dispatch', 'ai.crawl_source', 'ai.embedding_reindex', 'ai.insight_run', 'analytics.report', 'workspace.export', 'inbox.chat_export',
   'commerce.catalog_sync', 'commerce.product_import', 'commerce.platform_import',
   // Meta Graph batches: catalogue pushes, ads sync, audience sync, Instagram profiles and tokens.
   'commerce.meta_catalogue_sync', 'commerce.catalog_push', 'meta.insights_sync', 'meta.leads_sync',
@@ -61,10 +61,26 @@ export const BULK_JOB_TYPES = [
   'platform.demo_seed',
   // v1.4-n: one incident email per status page subscriber, about 30 s per pass.
   'status.notify',
+  // fix-g: a refunded store order fetched from Shopify, and one store's webhook topics: calls of up to 15 s each to Shopify.
+  'shopify.refund_sync', 'shopify.resubscribe',
   // v2.1-d: one contact to a CRM: a few calls of up to 10 s each to someone else's server, after every new contact.
   'crm.sync',
   // v2.4-g: one lead to Mailchimp: one call of up to 10 s to someone else's server, after a form or a flow step.
   'email_tools.push',
+  // ie-g: new IndiaMART enquiries of one workspace: one call of up to 10 s to someone else's server, then up to thousands of rows.
+  'indiamart.pull',
+  // v2.2-g: one appointment to Google Calendar: a few calls of up to 10 s each to someone else's server.
+  'appointments.calendar_sync',
+  // v3.0-a: the AI summary note after a resolve: one provider call nobody waits on.
+  'inbox.resolve_summary',
+  // v3.0-e: open seconds of newly answered chats per workspace, every 15 minutes (nothing while the switch is off).
+  'analytics.reply_open_times',
+  // v3.1-d: one template deleted at Meta (a call of up to 15 s); a bulk delete queues up to 100.
+  'whatsapp.template_delete',
+  // v3.1-b: one frozen segment copied into a list in a single statement (up to hundreds of thousands of rows).
+  'audience.freeze_segment',
+  // v3.1-f: an unconfirmed cash on delivery order cancelled in WooCommerce; it waits up to 10 s on a merchant's own server.
+  'commerce.store_cod_cancel',
 ] as const;
 
 export const TIMER_JOB_TYPES = [
@@ -80,12 +96,14 @@ export const TIMER_JOB_TYPES = [
   // Reminders, holds and follow-ups due at a time.
   'appointments.reminder', 'appointments.hold_expire', 'appointments.followup', 'commerce.reservation_expiry',
   'commerce.abandoned_cart', 'commerce.browse_reminder', 'web_forms.reminder', 'commerce.order_followup', 'commerce.review_request', 'commerce.shipment_track',
-  'shop.referral_reward', 'shop.theme_plan',
+  'shop.referral_reward', 'shop.theme_plan', 'commerce.cod_prepaid_offer', 'payments.link_reminder', 'commerce.cod_followup',
   // Periodic sweeps, reconciliation, schedules, health and retention.
   'whatsapp.health_sync', 'analytics.report_schedules', 'analytics.report_sweep', 'payments.reconcile_sweep',
   'fulfilment.sweep', 'billing.lifecycle_sweep', 'billing.reconcile', 'usage.housekeeping', 'billing.usage_alerts', 'meta.ad_rules',
-  'meta.deal_events', 'workspace.export_sweep', 'workspace.purge', 'workspace.purge_storage',
+  'meta.deal_events', 'workspace.export_sweep', 'inbox.chat_export_sweep', 'workspace.purge', 'workspace.purge_storage',
   'ai.retention_sweep', 'data.retention_sweep',
+  // fix-l: the daily OpenRouter price refresh (nothing is queued while AI_ENABLED is off).
+  'ai.price_refresh',
   // v2.0-a: closes WhatsApp calls left ringing (only queued while WHATSAPP_CALLING_ENABLED is on).
   'whatsapp.calls_sweep',
   // v1.1-e: the hourly phone-app inactivity check (only queued while PHONE_APP_INACTIVITY_ALERTS_ENABLED is on).
@@ -98,6 +116,10 @@ export const TIMER_JOB_TYPES = [
   'deals.closing_reminders',
   // v1.4-m: picks the better version of an A/B campaign once its wait is over.
   'broadcast.ab_decide',
+  // v2.2-e: customer tickets due soon or overdue (only queued while CUSTOMER_TICKETS_ENABLED is on).
+  'tickets.due_sweep',
+  // v3.2-c: API keys that expire soon (only queued while API_KEY_EXPIRY_ENABLED is on).
+  'api_keys.expiry_reminders',
 ] as const;
 
 /**

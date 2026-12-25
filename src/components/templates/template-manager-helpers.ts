@@ -7,6 +7,8 @@
  */
 
 import type {
+  AuthSupportedApp,
+  AuthTemplateOptions,
   CarouselCard,
   MessageTemplate,
   MessageTemplateStatus,
@@ -156,6 +158,11 @@ export const BUTTON_TYPES_BY_KIND: Record<TemplateKind, readonly TemplateButton[
   authentication: [],
 };
 
+/** The button types the editor offers; the call button (left-a) only on standard templates and only while it is switched on. */
+export function buttonTypesFor(kind: TemplateKind, voiceCall: boolean): readonly TemplateButton['type'][] {
+  return kind === 'standard' && voiceCall ? [...BUTTON_TYPES_BY_KIND.standard, 'VOICE_CALL'] : BUTTON_TYPES_BY_KIND[kind];
+}
+
 export const CARD_BUTTON_TYPES: readonly TemplateButton['type'][] = [
   'QUICK_REPLY',
   'URL',
@@ -217,6 +224,10 @@ export interface TemplateFormData {
   /** Kept as typed text so an empty box means "no expiry". */
   auth_expiry: string;
   auth_button_text: string;
+  /** One-tap autofill (v3.1-d); the two fields below are read only for ONE_TAP. */
+  auth_otp_type: AuthTemplateOptions['otp_type'];
+  auth_autofill_text: string;
+  auth_apps: AuthSupportedApp[];
   lto_text: string;
   lto_has_expiration: boolean;
   /** Delivery time limit; null = Meta's default. */
@@ -240,6 +251,8 @@ export function emptyButton(type: TemplateButton['type']): TemplateButton {
       return { type: 'COPY_CODE', text: '', example: '' };
     case 'FLOW':
       return { type: 'FLOW', text: '', flow_id: '', flow_action: 'navigate' };
+    case 'VOICE_CALL':
+      return { type: 'VOICE_CALL', text: '' };
   }
 }
 
@@ -271,6 +284,9 @@ export function emptyTemplateForm(language = 'en_US'): TemplateFormData {
     auth_security: true,
     auth_expiry: '',
     auth_button_text: '',
+    auth_otp_type: 'COPY_CODE',
+    auth_autofill_text: '',
+    auth_apps: [],
     lto_text: '',
     lto_has_expiration: false,
     ttl_seconds: null,
@@ -354,6 +370,9 @@ export function formFromTemplate(src: TemplateSource): TemplateFormData {
     auth_expiry:
       auth?.code_expiration_minutes != null ? String(auth.code_expiration_minutes) : '',
     auth_button_text: auth?.button_text ?? '',
+    auth_otp_type: auth?.otp_type === 'ONE_TAP' ? 'ONE_TAP' : 'COPY_CODE',
+    auth_autofill_text: auth?.autofill_text ?? '',
+    auth_apps: (auth?.supported_apps ?? []).map(({ package_name, signature_hash }) => ({ package_name, signature_hash })),
     lto_text: src.lto?.text ?? '',
     lto_has_expiration: src.lto?.has_expiration ?? false,
     ttl_seconds: src.message_send_ttl_seconds ?? null,
@@ -394,14 +413,19 @@ function contentPayloadFromForm(form: TemplateFormData): TemplatePayload {
 
   if (kind === 'authentication') {
     const expiry = form.auth_expiry.trim();
+    const oneTap = form.auth_otp_type === 'ONE_TAP';
     return {
       ...base,
       auth_options: {
-        otp_type: 'COPY_CODE',
+        otp_type: form.auth_otp_type,
         add_security_recommendation: form.auth_security,
         ...(expiry ? { code_expiration_minutes: Number(expiry) } : {}),
         ...(form.auth_button_text.trim()
           ? { button_text: form.auth_button_text.trim() }
+          : {}),
+        ...(oneTap && form.auth_autofill_text.trim() ? { autofill_text: form.auth_autofill_text.trim() } : {}),
+        ...(oneTap
+          ? { supported_apps: form.auth_apps.map((app) => ({ package_name: app.package_name.trim(), signature_hash: app.signature_hash.trim() })) }
           : {}),
       },
     };
@@ -537,6 +561,7 @@ export function patchButton(button: TemplateButton, patch: ButtonPatch): Templat
   const text = patch.text !== undefined ? { text: patch.text } : {};
   switch (button.type) {
     case 'QUICK_REPLY':
+    case 'VOICE_CALL':
       return { ...button, ...text };
     case 'URL':
       return {

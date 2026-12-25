@@ -2,7 +2,7 @@
 // choices, video and carousel creatives, review feedback, and rule maths.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isAdVideo, parseAdCreateInput, parseAdReachInput, parseAdVariantInput } from './create';
-import { adSetForm, adTargeting, creativeSpec, getReachEstimate, placementTargeting, reachEstimateOf, reviewFeedbackOf, searchTargeting, statusIdentity, type AdSetInput, type CreativeInput } from './graph';
+import { adSetForm, adTargeting, createCreative, creativeSpec, getReachEstimate, placementTargeting, reachEstimateOf, reviewFeedbackOf, searchTargeting, statusIdentity, type AdSetInput, type CreativeInput } from './graph';
 import { parseAdRuleInput, ruleMatches, ruleResults, ruleValue } from './rules';
 
 const NOW = Date.parse('2026-11-20T10:00:00Z');
@@ -44,6 +44,35 @@ describe('placements', () => {
     expect(adSet({ placements: ['whatsapp_status'] }).user_age_unknown).toBe(true);
     expect(adSet({ placements: ['whatsapp_status'], ageMin: 25, ageMax: 40 }).user_age_unknown).toBe(false);
     expect(adSet({}).user_age_unknown).toBeUndefined();
+  });
+});
+
+describe('the WhatsApp Status identity switch', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+  const sent = async () => {
+    const bodies: URLSearchParams[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      bodies.push(new URLSearchParams(String(init?.body)));
+      return new Response(JSON.stringify({ id: '9' }), { status: 200 });
+    }));
+    await createCreative('555', 'token', {
+      name: 'Ad', kind: 'whatsapp', pageId: '2', instagramUserId: null, primaryText: 'Hi', headline: null, description: null, imageHash: 'h',
+      linkUrl: null, leadFormId: null, ctaType: 'WHATSAPP_MESSAGE', welcomeMessage: null, placements: ['whatsapp_status'], whatsappNumber: '+15550001111',
+    });
+    return bodies[0];
+  };
+
+  it('is off by default: the creative has only its name and story', async () => {
+    vi.stubEnv('META_ADS_STATUS_IDENTITY_ENABLED', '');
+    const body = await sent();
+    expect(body.get('name')).toBe('Ad');
+    expect(body.get('object_story_spec')).toBeTruthy();
+    expect(body.has('wamo_whatsapp_identity_spec')).toBe(false);
+  });
+
+  it('on: the creative also says who posts it', async () => {
+    vi.stubEnv('META_ADS_STATUS_IDENTITY_ENABLED', 'true');
+    expect(JSON.parse((await sent()).get('wamo_whatsapp_identity_spec')!)).toEqual({ whatsapp_phone_number: '+15550001111' });
   });
 });
 
@@ -226,14 +255,18 @@ describe('rules', () => {
     expect(ruleValue('ctr', { ...totals, impressions: 0 })).toBeNull();
   });
 
-  it('counts link clicks for website-traffic ads, and no result is unknown unless the goal is one we store', () => {
-    const none = { linkClicks: 40, results: 0, countedGoal: false };
+  it('counts link clicks for website-traffic ads, and nothing is known unless the goal is one we store', () => {
+    const none = { linkClicks: 40, results: 0, countedGoal: false, someCountedGoal: false };
     expect(ruleResults({ ...none, objective: 'OUTCOME_TRAFFIC' })).toBe(40);
     expect(ruleResults({ ...none, objective: 'LINK_CLICKS', linkClicks: 0 })).toBe(0);
     expect(ruleResults({ ...none, objective: 'OUTCOME_ENGAGEMENT' })).toBeNull();
     expect(ruleResults({ ...none, objective: null })).toBeNull();
-    expect(ruleResults({ ...none, objective: 'OUTCOME_ENGAGEMENT', countedGoal: true })).toBe(0);
-    expect(ruleResults({ ...none, objective: 'OUTCOME_ENGAGEMENT', results: 3 })).toBe(3);
+    expect(ruleResults({ ...none, objective: 'OUTCOME_ENGAGEMENT', countedGoal: true, someCountedGoal: true })).toBe(0);
+    // One stray chat does not make a video-view ad measurable.
+    expect(ruleResults({ ...none, objective: 'OUTCOME_ENGAGEMENT', results: 1 })).toBeNull();
+    // Traffic bought for chats counts chats; mixed with link-click ad sets, neither.
+    expect(ruleResults({ ...none, objective: 'OUTCOME_TRAFFIC', countedGoal: true, someCountedGoal: true })).toBe(0);
+    expect(ruleResults({ ...none, objective: 'OUTCOME_TRAFFIC', someCountedGoal: true })).toBeNull();
   });
 
   it('without a minimum spend, no result counts only after spending what one result may cost', () => {

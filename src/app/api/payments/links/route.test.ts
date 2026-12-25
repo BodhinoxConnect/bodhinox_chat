@@ -125,3 +125,17 @@ it('lists links for agents with validated filters', async () => {
   expect((await GET(new Request('http://localhost/api/payments/links?order_id=x'))).status).toBe(400);
   expect((await GET(new Request('http://localhost/api/payments/links?before=nope'))).status).toBe(400);
 });
+
+it('refuses an amount whose commas are not a grouping, and still reads well-formed ones', async () => {
+  for (const amount of ['500,00', '1,5']) {
+    const res = await post({ ...valid, amount });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: 'invalid_amount' });
+  }
+  expect(h.create).not.toHaveBeenCalled();
+  for (const input of [{ amount: '1,234.50' }, { amount: '1234.50' }, { amount: 1234.5 }, { amount: undefined, amount_minor: 123450 }]) {
+    h.create.mockClear();
+    expect((await post({ ...valid, ...input })).status).toBe(201);
+    expect(h.create.mock.calls[0][0]).toMatchObject({ amountMinor: 123450, currency: 'INR' });
+  }
+});

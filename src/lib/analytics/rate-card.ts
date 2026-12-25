@@ -157,6 +157,16 @@ export function countryForPhone(phone: string): string {
   return 'ZZ';
 }
 
+/** The calling code a number starts with, as a default country code (1-3 digits); null when unknown. */
+export function callingCodeForPhone(phone: string): string | null {
+  const digits = phone.replace(/[\s()+.-]/g, '');
+  if (!/^\d{8,15}$/.test(digits)) return null;
+  // +1 and +7 are shared: the longer entries (76, 1242) are area codes, not calling codes.
+  if (digits[0] === '1' || digits[0] === '7') return digits[0];
+  for (let len = 3; len >= 1; len--) if (CALLING_CODES[digits.slice(0, len)]) return digits.slice(0, len);
+  return null;
+}
+
 /** Recipient counts per country for a list of E.164 numbers. */
 export function recipientsByCountry(phones: Iterable<string>): Record<string, number> {
   const counts: Record<string, number> = {};

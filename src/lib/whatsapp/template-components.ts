@@ -11,7 +11,7 @@
  */
 
 import { templateKindOf, type TemplatePayload } from './template-validators';
-import type { CarouselCard, TemplateButton } from '@/types';
+import type { AuthSupportedApp, CarouselCard, TemplateButton } from '@/types';
 
 export interface MetaComponent {
   type:
@@ -40,7 +40,7 @@ export interface MetaComponent {
 }
 
 interface MetaButtonPayload {
-  type: 'QUICK_REPLY' | 'URL' | 'PHONE_NUMBER' | 'COPY_CODE' | 'OTP' | 'FLOW';
+  type: 'QUICK_REPLY' | 'URL' | 'PHONE_NUMBER' | 'COPY_CODE' | 'OTP' | 'FLOW' | 'voice_call';
   text?: string;
   flow_id?: string;
   navigate_screen?: string;
@@ -48,7 +48,10 @@ interface MetaButtonPayload {
   url?: string;
   phone_number?: string;
   example?: string[];
-  otp_type?: 'COPY_CODE';
+  otp_type?: 'COPY_CODE' | 'ONE_TAP';
+  /** ONE_TAP (v3.1-d): the autofill button's text and the Android apps it may fill. */
+  autofill_text?: string;
+  supported_apps?: AuthSupportedApp[];
 }
 
 /** IMAGE/VIDEO/DOCUMENT header with its creation-time sample. */
@@ -135,6 +138,9 @@ function buildButtonPayload(b: TemplateButton): MetaButtonPayload {
       return { type: 'PHONE_NUMBER', text: b.text, phone_number: b.phone_number };
     case 'COPY_CODE':
       return { type: 'COPY_CODE', text: b.text, example: [b.example] };
+    case 'VOICE_CALL':
+      // Meta spells this one type in lower case.
+      return { type: 'voice_call', text: b.text };
     case 'FLOW':
       return {
         type: 'FLOW',
@@ -192,8 +198,13 @@ function buildAuthenticationComponents(payload: TemplatePayload): MetaComponent[
       code_expiration_minutes: options.code_expiration_minutes,
     });
   }
-  const otp: MetaButtonPayload = { type: 'OTP', otp_type: 'COPY_CODE' };
+  const oneTap = options?.otp_type === 'ONE_TAP';
+  const otp: MetaButtonPayload = { type: 'OTP', otp_type: oneTap ? 'ONE_TAP' : 'COPY_CODE' };
   if (options?.button_text?.trim()) otp.text = options.button_text;
+  if (oneTap) {
+    if (options.autofill_text?.trim()) otp.autofill_text = options.autofill_text;
+    otp.supported_apps = (options.supported_apps ?? []).map(({ package_name, signature_hash }) => ({ package_name, signature_hash }));
+  }
   components.push({ type: 'BUTTONS', buttons: [otp] });
   return components;
 }

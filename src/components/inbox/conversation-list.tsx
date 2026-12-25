@@ -25,13 +25,16 @@ import {
   labelFilter,
   labelOfFilter,
   listQueryParams,
+  listSession,
   parseInboxFilter,
   type InboxFilter,
   type InboxListQuery,
+  isArchived,
 } from '@/lib/inbox/inbox-filters';
 import { useMyTeamMembers } from '@/components/inbox/use-my-team';
 import { useAgentFilter } from '@/components/inbox/use-agent-filter';
 import type { InboxFolders } from '@/components/inbox/use-inbox-folders';
+import { AdFreeWindowChip } from '@/components/inbox/ad-referral-badge';
 import { LabelDot, LABEL_DOT_CLASS } from '@/components/inbox/label-picker';
 import { RailCreateDialog } from '@/components/inbox/rail-create-dialog';
 import { useConfirm } from '@/components/ui/confirm-dialog';
@@ -97,6 +100,7 @@ import {
   Bot,
   Clock,
   AlertTriangle,
+  Megaphone,
   ShieldAlert,
   Star,
   Pin,
@@ -125,8 +129,12 @@ import {
   TriangleAlert,
   Zap,
   Eye,
+  Archive,
+  ArchiveRestore,
+  Ban,
 } from 'lucide-react';
 import { InboxFilterPicker, type FilterCategory } from '@/components/inbox/inbox-filter-picker';
+import { NO_FILTERS_V2, listFilterCategories, listFilterChips, useListFilterChoices, type ListFiltersV2 } from '@/components/inbox/list-filters-v2';
 import { format } from 'date-fns';
 
 /** The row's last-message time, short like a phone's chat list: now, 5m, 7h, 3d, then the date. */
@@ -253,7 +261,7 @@ interface ConversationListProps {
 }
 
 /** What a row's context menu can do. */
-export type RowAction = 'read' | 'unread' | 'assign-me' | 'close' | 'reopen';
+export type RowAction = 'read' | 'unread' | 'assign-me' | 'close' | 'reopen' | 'archive' | 'unarchive';
 /** The row menu's actions: the server ones above, plus pinning (kept in this browser). */
 type RowMenuAction = RowAction | 'pin' | 'unpin';
 
@@ -263,7 +271,7 @@ const MAX_BULK = 5000;
 /** Stages offered in the toolbar's Status menu. */
 const TAB_VIEWS: readonly string[] = ['lifecycle-requesting', 'lifecycle-assigned'];
 /** Views the toolbar shows itself (Status menu and Unread), so they need no chip. */
-const TOOLBAR_VIEWS: readonly string[] = ['all', 'open', 'closed', 'unread', 'waiting', 'expiring-soon', 'favourites', 'failed', 'spam', ...TAB_VIEWS];
+const TOOLBAR_VIEWS: readonly string[] = ['all', 'open', 'closed', 'unread', 'waiting', 'expiring-soon', 'favourites', 'failed', 'spam', 'from-ads', 'archived', 'blocked', ...TAB_VIEWS];
 
 export function ConversationList({
   busyIds,
@@ -295,6 +303,7 @@ export function ConversationList({
   const tci = useTranslations('Inbox.channelInbox');
   // WhatsApp calls (v2.0-d): the mark on chats with an unreturned missed call, and the link to the call history.
   const tCalls = useTranslations('Calls');
+  const tResolve = useTranslations('InboxResolve');
   const missedCalls = useMissedCallConversations(scope !== 'instagram');
   // With two or more numbers each WhatsApp row names its number and a filter
   // appears; Instagram conversations have no number, so the Instagram inbox has neither.
@@ -485,24 +494,58 @@ export function ConversationList({
   // WhatsApp consent (opt-in / opt-out); not part of saved views.
   const [consentFilter, setConsentFilter] = useState<ConsentFilter>('any');
   const tConsent = useTranslations('Inbox.consent');
+  // v3.0-b: last message dates, campaign, custom field and who replied last, only while the server has them on.
+  const v2On = features?.filters_v2 === true;
+  const [pickedV2, setPickedV2] = useState<ListFiltersV2>(NO_FILTERS_V2);
+  const filtersV2 = v2On ? pickedV2 : NO_FILTERS_V2;
+  const filterChoices = useListFilterChoices(v2On);
+  const changeV2 = (next: Partial<ListFiltersV2>) => setPickedV2((now) => ({ ...now, ...next }));
+
+  // The member's private saved views capture exactly these controls.
+  const currentFilters: InboxFilters = useMemo(
+    () => ({
+      filter,
+      session: sessionFilter,
+      tagIds: selectedTagIds,
+      company: selectedCompany,
+      numberId: scope === 'instagram' ? null : numberFilter,
+      // Only set when chosen, so views saved before the account filter compare equal.
+      ...(scope !== 'whatsapp' && accountFilter !== null ? { instagramAccountId: accountFilter } : {}),
+      search,
+      channel: savedViewChannel(scope, activeChannelFilter, numberFilter, scope === 'whatsapp' ? null : accountFilter),
+      // v3.0-b: only what is set, for the same reason.
+      ...(filtersV2.lastFrom ? { lastFrom: filtersV2.lastFrom } : {}),
+      ...(filtersV2.lastTo ? { lastTo: filtersV2.lastTo } : {}),
+      ...(filtersV2.campaign ? { campaign: filtersV2.campaign } : {}),
+      ...(filtersV2.customField ? { customField: filtersV2.customField } : {}),
+      ...(filtersV2.lastReplyBy ? { lastReplyBy: filtersV2.lastReplyBy } : {}),
+    }),
+    [filter, sessionFilter, selectedTagIds, selectedCompany, numberFilter, accountFilter, search, scope, activeChannelFilter, filtersV2]
+  );
+  const activeView = viewsForScope(savedStore.allViews, scope).find((view) => sameInboxFilters(filtersInScope(view.filters, scope), currentFilters));
+  // A saved view of one channel shows all its chats; a view with nothing picked is All chats itself.
+  const inSavedView = activeView !== undefined && activeChannelFilter !== null;
 
   // Everything the list filters by, as the server query (inbox-filters.ts).
   const listQuery: InboxListQuery = useMemo(
-    () => ({
-      scope,
-      filter,
-      channel: activeChannelFilter,
-      numberId: activeNumberFilter,
-      instagramAccountId: activeAccountFilter,
-      agent: agentFilter.agent,
-      tagIds: selectedTagIds,
-      company: selectedCompany,
-      consent: consentFilter,
-      search: debouncedSearch,
-      // All chats leaves out the old ones: they are in History. A search looks through both.
-      session: filter === 'all' && sessionFilter === 'all' && !debouncedSearch ? 'current' : sessionFilter,
-    }),
-    [scope, filter, activeChannelFilter, activeNumberFilter, activeAccountFilter, agentFilter.agent, selectedTagIds, selectedCompany, consentFilter, debouncedSearch, sessionFilter]
+    () => {
+      const query: InboxListQuery = {
+        scope,
+        filter,
+        channel: activeChannelFilter,
+        numberId: activeNumberFilter,
+        instagramAccountId: activeAccountFilter,
+        agent: agentFilter.agent,
+        tagIds: selectedTagIds,
+        company: selectedCompany,
+        consent: consentFilter,
+        search: debouncedSearch,
+        session: sessionFilter,
+        ...filtersV2,
+      };
+      return { ...query, session: listSession(query, inSavedView) };
+    },
+    [scope, filter, activeChannelFilter, activeNumberFilter, activeAccountFilter, agentFilter.agent, selectedTagIds, selectedCompany, consentFilter, debouncedSearch, sessionFilter, filtersV2, inSavedView]
   );
   const queryKey = listQueryParams(listQuery).toString();
   const order: ListOrder = sessionFilter === 'active' ? 'window' : 'recent';
@@ -821,9 +864,9 @@ export function ConversationList({
       setBulkBusy(false);
     }
   }, [allMatching, queryKey, selected, t, folders, clearSelection]);
-  // Every matching conversation, and resolving, ask first; a few ticked rows act at once.
+  // Every matching conversation, resolving and archiving ask first; a few ticked rows act at once.
   const askBulk = (action: BulkAction, label: string) => {
-    if (allMatching || action.type === 'resolve') setConfirmAction({ action, label });
+    if (allMatching || action.type === 'resolve' || action.type === 'archive') setConfirmAction({ action, label });
     else void runBulk(action);
   };
   const loadedIds = filtered.map((c) => c.id);
@@ -871,21 +914,6 @@ export function ConversationList({
     LIFECYCLE_OPTIONS.find((o) => o.value === filter) ??
     (labelOfFilter(filter) ? { label: tFolders('labels'), value: filter } : undefined);
 
-  // The member's private saved views capture exactly these controls.
-  const currentFilters: InboxFilters = useMemo(
-    () => ({
-      filter,
-      session: sessionFilter,
-      tagIds: selectedTagIds,
-      company: selectedCompany,
-      numberId: scope === 'instagram' ? null : numberFilter,
-      // Only set when chosen, so views saved before the account filter compare equal.
-      ...(scope !== 'whatsapp' && accountFilter !== null ? { instagramAccountId: accountFilter } : {}),
-      search,
-      channel: savedViewChannel(scope, activeChannelFilter, numberFilter, scope === 'whatsapp' ? null : accountFilter),
-    }),
-    [filter, sessionFilter, selectedTagIds, selectedCompany, numberFilter, accountFilter, search, scope, activeChannelFilter]
-  );
   const applySavedFilters = (next: InboxFilters) => {
     setSessionFilter(next.session);
     setSelectedTagIds(next.tagIds);
@@ -893,6 +921,9 @@ export function ConversationList({
     setNumberFilter(next.numberId);
     setAccountFilter(next.instagramAccountId ?? null);
     setSearch(next.search);
+    setPickedV2(v2On
+      ? { lastFrom: next.lastFrom ?? null, lastTo: next.lastTo ?? null, campaign: next.campaign ?? null, customField: next.customField ?? null, lastReplyBy: next.lastReplyBy ?? null }
+      : NO_FILTERS_V2);
     if (allChannels) setChannelFilter(next.channel);
     selectFilter(next.filter);
   };
@@ -1076,7 +1107,9 @@ export function ConversationList({
           },
         ]
       : []),
+    ...listFilterCategories({ on: v2On, value: filtersV2, choices: filterChoices, t, onChange: changeV2 }),
   ];
+  const v2Chips = listFilterChips({ value: filtersV2, choices: filterChoices, t });
   // A view picked in the builder (not a folder or a toolbar status, which show their own state) and an expired-window pick.
   const viewPicked = !TOOLBAR_VIEWS.includes(filter) && !isFolderValue(folderEntries, filter);
   const expiredPicked = sessionFilter === 'expired' && !inHistory;
@@ -1088,7 +1121,8 @@ export function ConversationList({
     (activeNumberFilter !== null ? 1 : 0) +
     (activeAccountFilter !== null ? 1 : 0) +
     (agentFilter.agent ? 1 : 0) +
-    (consentFilter !== 'any' ? 1 : 0);
+    (consentFilter !== 'any' ? 1 : 0) +
+    v2Chips.length;
 
   // Up / Down move through the list (not while typing, or with a menu or dialog open).
   const filteredRef = useRef<Conversation[]>([]);
@@ -1233,6 +1267,13 @@ export function ConversationList({
           <X className="h-3 w-3" aria-hidden />
         </button>
       )}
+      {v2Chips.map(({ id, icon: Icon, label, clear }) => (
+        <button type="button" key={id} data-filter-chip={id} onClick={() => changeV2(clear)} className={chip}>
+          <Icon className="h-3 w-3" aria-hidden />
+          <span className="max-w-28 truncate"><Bdi>{label}</Bdi></span>
+          <X className="h-3 w-3" aria-hidden />
+        </button>
+      ))}
     </>
   );
   // Only real chips, each with its own ×. The channel toggle and status tabs already show their own state.
@@ -1248,6 +1289,7 @@ export function ConversationList({
     setAccountFilter(null);
     setAgentFilter(null);
     setConsentFilter('any');
+    setPickedV2(NO_FILTERS_V2);
   };
   const viewSave =
     savedStore.loaded && canSaveInboxView(savedStore.allViews, currentFilters, scope)
@@ -1300,7 +1342,13 @@ export function ConversationList({
   const favouriteViews = folders ? [{ value: 'favourites' as const, label: tFolders('favourites') }] : [];
   // spam-a: WhatsApp chats only, and only while the switch is on.
   const spamViews = features?.spam && scope !== 'instagram' ? [{ value: 'spam' as const, label: tFolders('spam') }] : [];
-  const moreViews = [...attentionViews, ...favouriteViews, ...spamViews];
+  // ie-d: chats that came from an ad; WhatsApp only, and only while the switch is on.
+  const adViews = features?.ad_chats && scope !== 'instagram' ? [{ value: 'from-ads' as const, label: tFolders('fromAds') }] : [];
+  // v3.0-a: resolved chats a member archived, on every channel, only while the switch is on.
+  const archiveViews = features?.archive ? [{ value: 'archived' as const, label: tResolve('view') }] : [];
+  // v3.0-b: chats whose contact is blocked in the app; they stay in the other views too.
+  const blockedViews = v2On ? [{ value: 'blocked' as const, label: tFolders('blocked') }] : [];
+  const moreViews = [...attentionViews, ...favouriteViews, ...adViews, ...spamViews, ...archiveViews, ...blockedViews];
   const moreViewOn = moreViews.find((view) => view.value === filter);
   const statusPicked = statusChoices.find((choice) => choice.on && choice.value !== 'all');
   // Nothing narrowed: the button names what it picks ("Status"), never the rail's "All chats".
@@ -1367,7 +1415,7 @@ export function ConversationList({
               <Check className={cn('size-3.5', stage.on ? 'text-primary' : 'invisible')} strokeWidth={2.5} aria-hidden />
             </DropdownMenuItem>
           ))}
-          {[...favouriteViews, ...spamViews].map((view) => (
+          {[...favouriteViews, ...adViews, ...spamViews, ...archiveViews, ...blockedViews].map((view) => (
             <DropdownMenuItem
               key={view.value}
               data-status-choice={view.value}
@@ -1376,7 +1424,7 @@ export function ConversationList({
                 selectFilter(filter === view.value ? 'all' : view.value);
               }}
             >
-              {view.value === 'spam' ? <ShieldAlert /> : <Star />}
+              {view.value === 'spam' ? <ShieldAlert /> : view.value === 'from-ads' ? <Megaphone /> : view.value === 'archived' ? <Archive /> : view.value === 'blocked' ? <Ban /> : <Star />}
               <span className="flex-1">{view.label}</span>
               {view.value === 'spam' && <StatusCount value={counts?.spam ?? 0} />}
               <Check className={cn('size-3.5', filter === view.value ? 'text-primary' : 'invisible')} strokeWidth={2.5} aria-hidden />
@@ -1539,7 +1587,6 @@ export function ConversationList({
     );
 
   // The saved view the current filters match, named in the Views icon's tooltip.
-  const activeView = viewsForScope(savedStore.allViews, scope).find((view) => sameInboxFilters(filtersInScope(view.filters, scope), currentFilters));
   const filterPicker = (
     <InboxFilterPicker
       categories={filterCategories}
@@ -2097,13 +2144,16 @@ export function ConversationList({
           labels={labels ?? []}
           onSelectAll={() => setAllMatching(true)}
           onAction={askBulk}
+          archive={features?.archive && filter !== 'spam' ? (filter === 'archived' ? 'unarchive' : 'archive') : null}
         />
       )}
       <ConfirmDialog
         open={confirmAction !== null}
         onOpenChange={(open) => !open && setConfirmAction(null)}
         title={t('bulkConfirmTitle', { action: confirmAction?.label ?? '', count: selectedCount })}
-        body={allMatching ? t('bulkConfirmMatching') : t('bulkConfirmResolve')}
+        body={confirmAction?.action.type === 'archive'
+          ? [allMatching ? t('bulkConfirmMatching') : '', tResolve('bulkArchiveConfirm')].filter(Boolean).join(' ')
+          : allMatching ? t('bulkConfirmMatching') : t('bulkConfirmResolve')}
         confirmLabel={confirmAction?.label}
         destructive={allMatching}
         onConfirm={async () => {
@@ -2116,6 +2166,7 @@ export function ConversationList({
           y={rowMenu.y}
           conversation={rowMenu.conversation}
           pinned={pinnedSet.has(rowMenu.conversation.id.toLowerCase())}
+          archiveOn={features?.archive === true && !(features.spam && rowMenu.conversation.spam_at)}
           onClose={() => setRowMenu(null)}
           onAction={(action) => {
             const target = rowMenu.conversation;
@@ -2140,11 +2191,12 @@ export function ConversationList({
  * reopen. Opens at the pointer (or the row, from the keyboard), keeps inside
  * the window, takes focus, and closes on Escape, a click elsewhere or scroll.
  */
-function RowContextMenu({
+export function RowContextMenu({
   x,
   y,
   conversation,
   pinned,
+  archiveOn = false,
   onClose,
   onAction,
 }: {
@@ -2153,10 +2205,13 @@ function RowContextMenu({
   conversation: Conversation;
   /** Pinned to the front of the avatar strip (stored for this member). */
   pinned: boolean;
+  /** v3.0-a: chats can be archived here (features.archive), and this one is not spam. */
+  archiveOn?: boolean;
   onClose: () => void;
   onAction: (action: RowMenuAction) => void;
 }) {
   const t = useTranslations('Inbox.rowMenu');
+  const tResolve = useTranslations('InboxResolve');
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
   useEffect(() => {
@@ -2187,6 +2242,9 @@ function RowContextMenu({
     { action: unread ? 'read' : 'unread', label: unread ? t('markRead') : t('markUnread'), icon: unread ? <MailOpen className="size-4" /> : <Mail className="size-4" /> },
     { action: 'assign-me', label: t('assignToMe'), icon: <UserPlus className="size-4" /> },
     { action: closed ? 'reopen' : 'close', label: closed ? t('reopen') : t('close'), icon: closed ? <RotateCcw className="size-4" /> : <Check className="size-4" /> },
+    ...(!archiveOn || !closed ? [] : isArchived(conversation)
+      ? [{ action: 'unarchive' as const, label: tResolve('unarchive'), icon: <ArchiveRestore className="size-4" /> }]
+      : [{ action: 'archive' as const, label: tResolve('archive'), icon: <Archive className="size-4" /> }]),
   ];
   const move = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const buttons = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
@@ -2231,7 +2289,7 @@ function RowContextMenu({
  * and how many are ticked, "Select all N" when every loaded row is ticked and
  * more match, then Assign, Resolve, Label and Mark (read or unread) as 44px toolbar items.
  */
-function BulkBar({
+export function BulkBar({
   count,
   busy,
   canSelectAll,
@@ -2240,6 +2298,7 @@ function BulkBar({
   labels,
   onSelectAll,
   onAction,
+  archive = null,
 }: {
   count: number;
   busy: boolean;
@@ -2249,8 +2308,11 @@ function BulkBar({
   labels: ConversationLabel[];
   onSelectAll: () => void;
   onAction: (action: BulkAction, label: string) => void;
+  /** v3.0-a: the archive button to offer; null while the switch is off and in the Spam view. */
+  archive?: 'archive' | 'unarchive' | null;
 }) {
   const t = useTranslations('Inbox.conversationList');
+  const tResolve = useTranslations('InboxResolve');
   const ta = useTranslations('Inbox.agentFilter');
   const item = 'text-primary hover:bg-muted inline-flex h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1 text-[11px] font-medium disabled:text-muted-foreground disabled:opacity-60';
   const off = busy || count === 0;
@@ -2299,6 +2361,18 @@ function BulkBar({
           <Check className="size-5" aria-hidden />
           {t('bulkResolve')}
         </button>
+        {archive === 'archive' && (
+          <button type="button" className={item} disabled={off} onClick={() => onAction({ type: 'archive' }, tResolve('bulkArchive'))} data-bulk-archive>
+            <Archive className="size-5" aria-hidden />
+            {tResolve('bulkArchive')}
+          </button>
+        )}
+        {archive === 'unarchive' && (
+          <button type="button" className={item} disabled={off} onClick={() => onAction({ type: 'unarchive' }, tResolve('bulkUnarchive'))} data-bulk-unarchive>
+            <ArchiveRestore className="size-5" aria-hidden />
+            {tResolve('bulkUnarchive')}
+          </button>
+        )}
         <DropdownMenu>
           <DropdownMenuTrigger className={item} disabled={off || labels.length === 0} data-bulk-label>
             <TagIcon className="size-5" aria-hidden />
@@ -2576,6 +2650,9 @@ export function ConversationItem({
               {t('reminderDue', { when: format.dateTime(new Date(reminderAt), { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) })}
             </span>
           </p>
+        )}
+        {conversation.ad_referral_at && (
+          <AdFreeWindowChip className="mt-0.5" referralAt={conversation.ad_referral_at} firstReplyAt={conversation.ad_first_reply_at} now={now} />
         )}
         {/* Labels first (ManyChat), then the state chips the row already had. */}
         <div className="mt-1 flex h-5 min-w-0 flex-wrap content-start items-center gap-x-1.5 overflow-hidden">

@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import type { AbVersionResult } from '@/lib/broadcasts/ab-results';
 import type { Broadcast, MessageTemplate } from '@/types';
-import { createClient } from '@/lib/data/client';
+import { fetchSentTemplates } from '@/lib/whatsapp/sent-templates-client';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { TemplatePhonePreview } from '@/components/templates/template-phone-preview';
 import type { TemplateDraftInput } from '@/components/templates/types';
@@ -59,17 +59,12 @@ export function BroadcastMessageCard({ broadcast, versions, className }: {
   useEffect(() => {
     if (instagram) return;
     let cancelled = false;
-    createClient()
-      .from('message_templates')
-      .select('*')
-      .eq('name', name)
-      .eq('language', language)
-      .limit(1)
-      .then(({ data }: { data: MessageTemplate[] | null }) => {
-        if (!cancelled) setLoaded({ key, template: data?.[0] ?? null });
+    fetchSentTemplates({ broadcast: broadcast.id }, [name])
+      .then((rows) => {
+        if (!cancelled) setLoaded({ key, template: rows.find((row) => row.language === language) ?? null });
       }, () => { if (!cancelled) setLoaded({ key, template: null }); });
     return () => { cancelled = true; };
-  }, [instagram, name, language, key]);
+  }, [instagram, broadcast.id, name, language, key]);
 
   const samples = bodySamples(variables, { customField: t('customField') });
 

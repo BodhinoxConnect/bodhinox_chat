@@ -11,7 +11,7 @@ import { useEffect, useMemo, useState, type ComponentType, type CSSProperties, t
 import { CalendarCheck, CreditCard, Eye, Heart, LayoutGrid, Loader2, Package, PartyPopper, Search, ShoppingCart, Tag } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { authFetch } from '@/lib/auth/client';
-import { TEMPLATE_LIBRARY_USE_CASES, type TemplateLibraryUseCase } from '@/lib/whatsapp/template-library';
+import { TEMPLATE_LIBRARY_USE_CASES, type LibraryWording, type TemplateLibraryUseCase } from '@/lib/whatsapp/template-library';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -22,6 +22,7 @@ import {
 import { InfoHint } from '@/components/ui/info-hint';
 import { Input } from '@/components/ui/input';
 import { OptionSelect } from '@/components/ui/option-select';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { cn } from '@/lib/utils';
 import { TemplatePhonePreview } from './template-phone-preview';
 import { TemplatePreview } from './template-preview';
@@ -36,6 +37,8 @@ import type { TemplateDraftInput } from './types';
 interface LibraryResponse {
   language: string;
   templates: LibraryEntry[];
+  /** The wordings to choose from; absent when there is only the default. */
+  wordings?: LibraryWording[];
 }
 
 type Icon = ComponentType<{ className?: string }>;
@@ -108,7 +111,9 @@ export function TemplateLibraryDialog({
   onUse: (draft: TemplateDraftInput) => void;
 }) {
   const t = useTranslations('Templates.studio.library');
-  const [data, setData] = useState<LibraryResponse | null>(null);
+  const [loaded, setLoaded] = useState<Partial<Record<LibraryWording, LibraryResponse>>>({});
+  const [wording, setWording] = useState<LibraryWording>('default');
+  const data = loaded[wording] ?? null;
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [filter, setFilter] = useState<LibraryFilter>({
@@ -119,17 +124,17 @@ export function TemplateLibraryDialog({
   });
   const [previewSlug, setPreviewSlug] = useState<string | null>(null);
 
-  // The library is static per locale: load once, the first time it opens.
+  // The library is static per locale: load each wording once, the first time it is shown.
   useEffect(() => {
     if (!open || data) return;
     let cancelled = false;
     (async () => {
       try {
-        const res = await authFetch('/api/whatsapp/templates/library');
+        const res = await authFetch(`/api/whatsapp/templates/library${wording === 'hi' ? '?wording=hi' : ''}`);
         if (!res.ok) throw new Error(String(res.status));
         const body = (await res.json()) as LibraryResponse;
         if (!cancelled) {
-          setData(body);
+          setLoaded((prev) => ({ ...prev, [wording]: body }));
           setFailed(false);
         }
       } catch {
@@ -139,7 +144,7 @@ export function TemplateLibraryDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, data, attempt]);
+  }, [open, data, attempt, wording]);
 
   const industries = useMemo(() => {
     const seen = new Map<string, string>();
@@ -196,6 +201,20 @@ export function TemplateLibraryDialog({
               ]}
             />
           </div>
+          {(loaded.default?.wordings?.length ?? 0) > 1 && (
+            <SegmentedControl<LibraryWording>
+              aria-label={t('wordingLabel')}
+              value={wording}
+              onValueChange={(next) => {
+                setFailed(false);
+                setWording(next);
+              }}
+              options={[
+                { value: 'default', label: t('wordingDefault') },
+                { value: 'hi', label: t('wordingHi') },
+              ]}
+            />
+          )}
           {/* One sideways-scrolling row on a phone; wraps on wider screens. */}
           <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 [scrollbar-width:none] sm:flex-wrap" role="group" aria-label={t('useCase')}>
             <Chip

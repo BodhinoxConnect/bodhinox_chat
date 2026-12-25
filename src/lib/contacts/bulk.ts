@@ -21,7 +21,7 @@ import { requirePermission } from '@/lib/auth/permissions';
 import { LEAD_BOUNDS, LEAD_TEMPERATURES, type LeadTemperature } from '@/lib/ai/assess/temperature';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { AudienceFilterError, AudienceNotFoundError, assertFilterReferences, compileAudienceFilter, type AudienceFilter } from '@/lib/audience/filter';
-import { listFilter } from '@/lib/audience/lists';
+import { listFilter, lockListForChange } from '@/lib/audience/lists';
 import { contactSearchSql, loadSegmentFilter } from '@/lib/audience/segments';
 import { PAUSE_MINUTES_CHOICES } from '@/lib/flows/types';
 import { markExplicitPause } from '@/lib/inbox/automation-pause';
@@ -316,9 +316,7 @@ export async function bulkContactAction(ctx: TenantContext, input: unknown): Pro
     switch (action.type) {
       case 'add_to_list':
       case 'remove_from_list': {
-        const list = await tx.$queryRaw<{ id: string }[]>`
-          SELECT id FROM contact_lists WHERE account_id=${ctx.accountId}::uuid AND id=${action.listId}::uuid FOR UPDATE`;
-        if (!list[0]) throw new AudienceNotFoundError('List not found');
+        if (!await lockListForChange(tx, ctx.accountId, action.listId)) throw new AudienceNotFoundError('List not found');
         changed = action.type === 'add_to_list'
           ? await tx.$executeRaw(Prisma.sql`
               INSERT INTO contact_list_members(account_id,list_id,contact_id)

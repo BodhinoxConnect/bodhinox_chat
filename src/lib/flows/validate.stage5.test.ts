@@ -2,11 +2,12 @@
 // intent match, the new steps (actions, randomizer, smart delay, Google
 // Sheets), the new condition subjects, "save answer to", AI goals, buy
 // buttons, and the mixed comment-and-message flow shape.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { findCrossFlowLoop, validateFlowForActivation } from './validate';
 import { previewAcceptsText, startPreview, choose } from './preview';
 import type { BuilderNode } from '@/components/flows/shared';
 import { getT } from '@/lib/i18n/translate';
+import { getFlowTemplate } from './templates';
 
 const tDelay = getT('Flows.nodes.smartDelay');
 
@@ -38,6 +39,50 @@ describe('Record consent on WhatsApp (v1.1-i)', () => {
     expect(messages(wa, 'whatsapp', true, 'maybe')).not.toEqual([]);
     expect(messages(ig, 'instagram')).toEqual([]);
   });
+
+  describe('publish warning when it is not the direct target of a button', () => {
+    const consent = (state = 'opted_in', channel = 'whatsapp') => ({ type: 'set_channel_consent', channel, state });
+    const act = (action = consent()) => n('act', 'actions', { actions: [action], next_node_key: 'end' });
+    const start = (next: string) => n('start', 'start', { next_node_key: next });
+    const ask = (next: string) => n('ask', 'send_buttons', { text: 'Offers?', buttons: [
+      { reply_id: 'yes', title: 'Yes', next_node_key: next }, { reply_id: 'no', title: 'No', next_node_key: 'end' }] });
+    const warnings = (nodes: ReturnType<typeof n>[], flow: Parameters<typeof validateFlowForActivation>[0] = wa) =>
+      validateFlowForActivation(flow, nodes, { consentV2: true }).filter((i) => i.message === getT('Flows.nodes.actions')('consentNeedsButton'));
+
+    it('is silent right after a button, a list option or a template button', () => {
+      const list = n('ask', 'send_list', { text: 'Pick', button_label: 'Open', sections: [{ title: 'S', rows: [{ reply_id: 'yes', title: 'Yes', next_node_key: 'act' }] }] });
+      const template = n('ask', 'send_template', { template_name: 'offer', language: 'en', buttons: [{ reply_id: 'yes', title: 'Yes', next_node_key: 'act' }] });
+      for (const question of [ask('act'), list, template]) expect(warnings([start('ask'), question, act(), end])).toEqual([]);
+    });
+
+    it('warns after a plain step, after a message that follows the button, and when only one of two ways in is a button', () => {
+      const expected = [expect.objectContaining({ severity: 'warning', scope: 'node', node_key: 'act', field: 'actions.0' })];
+      const say = n('say', 'send_message', { text: 'Thanks', next_node_key: 'act' });
+      expect(warnings([start('act'), act(), end])).toEqual(expected);
+      expect(warnings([start('ask'), ask('say'), say, act(), end])).toEqual(expected);
+      const split = n('split', 'randomizer', { paths: [{ next_node_key: 'ask' }, { next_node_key: 'act' }] });
+      expect(warnings([start('split'), split, ask('act'), act(), end])).toEqual(expected);
+      // A template without buttons goes on by itself, so it proves nothing.
+      expect(warnings([start('tpl'), n('tpl', 'send_template', { template_name: 'offer', language: 'en', next_node_key: 'act' }), act(), end])).toEqual(expected);
+    });
+
+    it('always warns for a question’s typed answer', () => {
+      const question = n('q', 'collect_input', { text: 'Offers?', var_key: 'offers', next_node_key: 'end', on_success_actions: [consent()] });
+      expect(warnings([start('ask'), ask('q'), question, end])).toEqual([expect.objectContaining({ severity: 'warning', node_key: 'q', field: 'on_success_actions.0' })]);
+    });
+
+    it('is silent for an opt-out, for Instagram and for the "Ask for consent" starter', () => {
+      expect(warnings([start('act'), act(consent('opted_out')), end])).toEqual([]);
+      expect(warnings([start('act'), act(consent('opted_in', 'instagram')), end], ig)).toEqual([]);
+      // The starter is listed only with its switch on.
+      vi.stubEnv('CONSENT_STATUS_V2_ENABLED', 'true');
+      const starter = getFlowTemplate('ask_for_consent')!;
+      vi.unstubAllEnvs();
+      const nodes = starter.nodes.map((node) => n(node.node_key, node.node_type, node.config as unknown as Record<string, unknown>));
+      expect(warnings(nodes)).toEqual([]);
+      expect(errors(validateFlowForActivation({ ...wa, entry_node_id: starter.entry_node_id }, nodes, { consentV2: true }))).toEqual([]);
+    });
+  });
 });
 
 describe('Add to Mailchimp list (v2.4-g)', () => {
@@ -63,6 +108,15 @@ describe('Add to Mailchimp list (v2.4-g)', () => {
     const q = n('q', 'collect_input', { text: 'Email?', var_key: 'email', next_node_key: 'end', on_success_actions: [action] });
     expect(errors(validateFlowForActivation(wa, [n('start', 'start', { next_node_key: 'q' }), q, end])))
       .toContainEqual(expect.objectContaining({ node_key: 'q', field: 'on_success_actions.0', message: tA('emailListNeedsButton') }));
+  });
+  it('left-c: in an Instagram flow the consent button needs plain text', () => {
+    const plain = getT('Flows.nodes.actions')('emailListButtonPlainTitle');
+    const titled = (title: string) => step({ type: 'add_to_email_list', consent_reply_id: 'yes_emails' }).map((node) => (node.node_key !== 'ask' ? node
+      : { ...node, config: { ...node.config, buttons: [{ reply_id: 'yes_emails', title, next_node_key: 'act' }] } }));
+    const refused = (flow: typeof ig | typeof wa, title: string) => errors(validateFlowForActivation(flow, titled(title))).some((i) => i.message === plain && i.field === 'actions.0');
+    expect(refused(ig, 'Yes {{contact.name}}')).toBe(true);
+    expect(refused(ig, 'Yes please')).toBe(false);
+    expect(refused(wa, 'Yes {{contact.name}}')).toBe(false);
   });
   it('needs its consent button: one naming it is valid on both channels; none, a blank one or extra keys are refused', () => {
     expect(errors(validateFlowForActivation(wa, step({ type: 'add_to_email_list', consent_reply_id: 'yes_emails' })))).toEqual([]);

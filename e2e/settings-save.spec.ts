@@ -29,6 +29,27 @@ test.describe('settings save bar', () => {
     const saved = await withDb(async (db) => (await db.query('SELECT name, slug FROM accounts WHERE id=$1', [workspace.accountId])).rows[0] as { name: string; slug: string });
     expect(saved).toEqual({ name, slug });
   });
+
+  // The form used to appear before the signed-in person's workspace was known and to start again when it was,
+  // dropping what had been typed.
+  test('keeps typed text when the workspace is slow to arrive', async ({ page }) => {
+    await login(page, workspace.owner);
+    let held = 0;
+    await page.route('**/api/crm/profiles?*', async (route) => {
+      held += 1;
+      await new Promise((resolve) => setTimeout(resolve, 6_000));
+      await route.continue();
+    });
+    await page.goto('/settings?tab=workspace');
+    const field = page.locator('#workspace-name');
+    await expect(field).toBeEnabled();
+    await field.fill('Typed early');
+    // Longer than the wait above.
+    await page.waitForTimeout(7_000);
+    expect(held).toBeGreaterThan(0);
+    await expect(field).toHaveValue('Typed early');
+    await expect(page.locator('#workspace-slug')).toHaveValue('typed-early');
+  });
 });
 
 // Settings › Channels: the Connect choosers. Instagram is off in local and CI runs, so these tests stub the
@@ -109,17 +130,18 @@ test.describe('connect choosers', () => {
     await expect(page.getByRole('button', { name: 'Reconnect with Facebook Page' })).toHaveCount(0);
   });
 
-  test('an admin opens the WhatsApp chooser; there is no pasted API-details option', async ({ page }) => {
+  test('an admin opens the WhatsApp chooser; API details open the manual form', async ({ page }) => {
     await login(page, fixtures().users.admin);
     await page.goto('/settings?tab=whatsapp');
-    await page.getByRole('button', { name: 'Connect WhatsApp' }).click();
+    await page.getByRole('button', { name: /^(Connect WhatsApp|Add number)$/ }).click();
     const dialog = page.getByRole('dialog', { name: 'Connect WhatsApp' });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText('A number on the WhatsApp Business app')).toBeVisible();
     await expect(dialog.getByText('Not supported yet. Use another number for now.')).toBeVisible();
-    await expect(dialog.getByRole('button', { name: /I already have API details/ })).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: /I already have API details/ })).toBeVisible();
     await shoot(page, 'whatsapp-chooser');
-    await page.keyboard.press('Escape');
-    await expect(page.getByLabel(/access token/i)).toHaveCount(0);
+    await dialog.getByRole('button', { name: /I already have API details/ }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText('Add a number', { exact: true })).toBeVisible();
   });
 });

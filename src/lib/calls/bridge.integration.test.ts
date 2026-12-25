@@ -353,6 +353,35 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Joining a live call on Post
     }
   });
 
+  it('the teammate is told that the call is being recorded, before and after joining (fix-j)', async () => {
+    const { call, bridge } = await invited();
+    const poll = async (member: Member) => {
+      const active = await listActiveCalls(member);
+      if (!active.enabled) throw new Error('calling is off');
+      return active;
+    };
+    const record = (account: string, callId: string, userId: string) => owner.query(
+      "INSERT INTO whatsapp_call_recordings(account_id,call_id,recorded_by,mime_type) VALUES($1,$2,$3,'audio/webm')", [account, callId, userId]);
+    try {
+      process.env.WHATSAPP_CALL_RECORDING_ENABLED = 'true';
+      await record(B, await addCall('accepted', ownerB, B), ownerB);
+      expect((await poll(asRavi)).invites[0].recording).toBe(false);
+      await record(A, call, agentA);
+      expect((await poll(asRavi)).invites[0]).toMatchObject({ bridge_id: bridge, recording: true });
+      await joinBridge(asRavi, bridge, OFFER);
+      const joined = await poll(asRavi);
+      expect(joined.bridges[0]).toMatchObject({ bridge_id: bridge, role: 'guest', recording: true });
+      expect(JSON.stringify(joined)).not.toContain(OFFER);
+      delete process.env.WHATSAPP_CALL_RECORDING_ENABLED;
+      expect((await poll(asRavi)).bridges[0].recording).toBe(false);
+      process.env.WHATSAPP_CALL_RECORDING_ENABLED = 'true';
+      await owner.query("UPDATE whatsapp_call_recordings SET status='processing', ended_at=now() WHERE account_id=$1 AND call_id=$2", [A, call]);
+      expect((await poll(asRavi)).bridges[0].recording).toBe(false);
+    } finally {
+      delete process.env.WHATSAPP_CALL_RECORDING_ENABLED;
+    }
+  });
+
   it('the table is closed to the app role and to other workspaces, and logs carry no description', async () => {
     const { bridge } = await live();
     await expect(withTenant({ accountId: A, userId: ownerA }, (tx) => tx.$queryRaw`SELECT id FROM whatsapp_call_bridges`)).rejects.toThrow(/permission denied/);

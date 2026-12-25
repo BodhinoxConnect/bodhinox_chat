@@ -2,8 +2,9 @@ import { Prisma } from '@prisma/client';
 import { STORE_ORDER_SOURCES } from './store-order';
 
 /**
- * A Shopify or WooCommerce order the store cancelled or refunded in full (both are saved as cancelled). It keeps paid_at
- * and never gets amount_refunded_minor, because the refund happened in the store.
+ * A Shopify or WooCommerce order that an order webhook reported as cancelled or refunded in full (both are saved as
+ * cancelled). It keeps paid_at, so it is left out here. A refund reported by Shopify's refunds/create, or a partial refund
+ * in WooCommerce, leaves the status alone: it is recorded in amount_refunded_minor and subtracted like our own refunds.
  */
 export const cancelledStoreOrderSql = Prisma.sql`(o.source IN (${Prisma.join([...STORE_ORDER_SOURCES])}) AND o.status = 'cancelled')`;
 

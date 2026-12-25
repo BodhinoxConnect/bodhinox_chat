@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
@@ -30,10 +31,13 @@ import type { WhatsAppConfig as WhatsAppConfigType } from '@/types';
 import { CallRecordingCard } from './numbers/call-recording-card';
 import { NumbersList } from './numbers/numbers-list';
 import { NumberSummaryCard } from './numbers/number-summary-card';
+import { MetaErrorDetails, type MetaErrorMeta } from './numbers/meta-error-details';
+import { TokenConnectForm, type MetaFailure, type WhatsAppHealth } from './numbers/token-connect-form';
 import { ConsentKeywordsCard } from './consent-keywords-card';
+import { SendGuardCard } from './send-guard-card';
 import { ConsentPolicySection } from './consent-policy-section';
 import { embeddedSignupPublicConfig } from '@/lib/whatsapp/embedded-signup';
-import type { EmbeddedSignupConnected } from './numbers/embedded-signup-button';
+import { SignupPinDialog, type EmbeddedSignupConnected } from './numbers/embedded-signup-button';
 import { WhatsAppLinkCard } from './numbers/whatsapp-link-card';
 import { FinishSetupChecklist, showsSetupChecklist } from './numbers/finish-setup-checklist';
 import { TrackedLinksCard } from './numbers/tracked-links-card';
@@ -47,22 +51,7 @@ type ConnectionStatus = 'connected' | 'disconnected' | 'unknown';
 // 'number_disconnected': an admin disconnected this number; it needs reconnecting, not fixing.
 type ResetReason = 'token_corrupted' | 'meta_api_error' | 'number_disconnected' | null;
 
-// `meta` object the config route attaches to every failed Meta call
-// (issue #505): what a user quotes to Meta support.
-type MetaErrorMeta = {
-  code: number | null;
-  subcode: number | null;
-  fbtrace_id: string | null;
-  step: string;
-  field?: string | null;
-  message?: string | null;
-};
-type WabaSubscription = {
-  checked: boolean;
-  subscribed: boolean | null;
-  app_id_match: boolean | null;
-  error?: string;
-};
+type WabaSubscription = NonNullable<WhatsAppHealth['waba_subscription']>;
 
 /** What a failed health check (GET /api/whatsapp/config) asks the user to do. */
 function healthResetReason(payload: { needs_reset?: boolean; reason?: string }): ResetReason {
@@ -106,6 +95,11 @@ function useWhatsAppTab() {
 export function WhatsAppConfig() {
   const t = useTranslations('Settings.whatsapp');
   const enabled = useChannelEnabled('whatsapp');
+  // The two-step PIN is shown once. It lives here, above the loading and tab branches of the body,
+  // because connecting a number reloads the body. It keeps its workspace: another tab can switch this page to another
+  // one, which must not show it.
+  const { accountId } = useAuth();
+  const [pin, setPin] = useState<{ value: string; accountId: string | null } | null>(null);
   return (
     <section className="animate-in fade-in-50 duration-200">
       <SettingsPanelHead
@@ -116,21 +110,22 @@ export function WhatsAppConfig() {
       <div className="space-y-6">
         <ChannelEnableRow channel="whatsapp" />
         {/* WhatsApp off for this workspace: only the switch above, no numbers are loaded. */}
-        {enabled === null ? <SettingsLoading rows={4} /> : enabled ? <WhatsAppConfigBody /> : null}
+        {enabled === null ? <SettingsLoading rows={4} /> : enabled ? <WhatsAppConfigBody onPin={(value) => setPin({ value, accountId })} /> : null}
       </div>
+      <SignupPinDialog pin={pin && pin.accountId === accountId ? pin.value : null} onClose={() => setPin(null)} />
     </section>
   );
 }
 
-function WhatsAppConfigBody() {
+function WhatsAppConfigBody({ onPin }: { onPin: (pin: string) => void }) {
   const t = useTranslations('Settings.whatsapp');
   const tn = useTranslations('whatsappNumbers');
   const confirm = useConfirm();
   const [tab, setTab] = useWhatsAppTab();
+  const { formatWith } = useWorkspaceTime();
   const db = createClient();
   // A workspace can connect several numbers (whatsapp_config rows keyed by
-  // account_id). The list at the top picks which one the page shows; numbers
-  // are connected through Meta's Embedded Signup only (no pasted API keys).
+  // account_id). The list at the top picks which one the page shows.
   // Every read is keyed off `accountId` so all members see the same numbers.
   const {
     user,
@@ -143,7 +138,7 @@ function WhatsAppConfigBody() {
   const [loading, setLoading] = useState(true);
   const [resetting, setResetting] = useState(false);
   const [config, setConfig] = useState<WhatsAppConfigType | null>(null);
-  const { numbers, reload: reloadNumbers } = useWhatsAppNumbers();
+  const { numbers, reload: reloadNumbers, manualConnect } = useWhatsAppNumbers();
   // On a narrow screen the tab bar scrolls sideways: keep the open tab in view.
   useEffect(() => {
     const list = document.querySelector<HTMLElement>('[data-wa-tabs]');
@@ -154,6 +149,15 @@ function WhatsAppConfigBody() {
     list.scrollTo({ left: list.scrollLeft + a.left - l.left - (l.width - a.width) / 2 });
   }, [tab, loading, config, numbers.length]);
   const selectedNumber = config ? numbers.find((n) => n.id === config.id) ?? null : null;
+  // True while another number is being connected with an access token.
+  const [adding, setAdding] = useState(false);
+  // Once Embedded Signup is configured, "Connect with Facebook" is how numbers connect. The
+  // access-token form stays for numbers connected by token, for owners and platform admins
+  // (manualConnect, through the chooser's Advanced option) and while adding a number that way.
+  const signupConfigured = embeddedSignupPublicConfig() !== null;
+  const showTokenForm = !signupConfigured || adding
+    || (config !== null && (selectedNumber?.onboarded_via !== 'embedded_signup' || manualConnect));
+  const [saveFailure, setSaveFailure] = useState<MetaFailure | null>(null);
   // The business profile dialog of the number the page is showing.
   const [profileOpen, setProfileOpen] = useState(false);
   const [connectionStatus, setConnectionStatus] =
@@ -200,9 +204,29 @@ function WhatsAppConfigBody() {
   const [registrationProbe, setRegistrationProbe] =
     useState<RegistrationProbe | null>(null);
 
+  /** Shows what the health check with Meta answered (null: it could not be reached). */
+  const applyHealth = useCallback((health: WhatsAppHealth | null) => {
+    if (!health) {
+      setConnectionStatus('disconnected');
+    } else if (health.connected) {
+      setConnectionStatus('connected');
+      setResetReason(null);
+      setStatusMessage('');
+      setStatusMeta(null);
+      setWabaSubscription(health.waba_subscription ?? null);
+    } else {
+      setConnectionStatus('disconnected');
+      setResetReason(healthResetReason(health));
+      setStatusMessage(health.reason === 'disconnected' ? '' : health.message || '');
+      setStatusMeta(health.meta ?? null);
+      setWabaSubscription(null);
+    }
+  }, []);
+
   const fetchConfig = useCallback(
     async (acctId: string, wantedId: string | null) => {
       setLoading(true);
+      setAdding(false);
       try {
         // Load the workspace's numbers (token columns never reach the
         // browser) and edit the requested one, else the default, else the
@@ -239,21 +263,7 @@ function WhatsAppConfigBody() {
               `/api/whatsapp/config?id=${encodeURIComponent(data.id)}`,
               { method: 'GET' }
             );
-            const payload = await res.json();
-
-            if (payload.connected) {
-              setConnectionStatus('connected');
-              setResetReason(null);
-              setStatusMessage('');
-              setStatusMeta(null);
-              setWabaSubscription(payload.waba_subscription ?? null);
-            } else {
-              setConnectionStatus('disconnected');
-              setResetReason(healthResetReason(payload));
-              setStatusMessage(payload.reason === 'disconnected' ? '' : payload.message || '');
-              setStatusMeta(payload.meta ?? null);
-              setWabaSubscription(null);
-            }
+            applyHealth(await res.json());
           } catch (err) {
             console.error('Health check failed:', err);
             setConnectionStatus('disconnected');
@@ -272,7 +282,7 @@ function WhatsAppConfigBody() {
         setLoading(false);
       }
     },
-    [db, t]
+    [db, t, applyHealth]
   );
 
   useEffect(() => {
@@ -297,6 +307,18 @@ function WhatsAppConfigBody() {
   async function handleConnected(number: EmbeddedSignupConnected) {
     await reloadNumbers();
     if (accountId) await fetchConfig(accountId, number.id);
+  }
+
+  // The access-token form saved a number.
+  async function handleTokenSaved(id: string | null) {
+    await reloadNumbers();
+    if (accountId) await fetchConfig(accountId, id);
+  }
+
+  // Empty form to connect another number with a token; the list stays as it is.
+  function startAdding() {
+    setAdding(true);
+    setSaveFailure(null);
   }
 
   async function handleNumbersChanged(change: { removedId?: string }) {
@@ -420,12 +442,14 @@ function WhatsAppConfigBody() {
   // The page's header button: once a number exists it reads "Add number".
   const addAction = tn('chooser.addNumber');
 
-  // Not registered: one short reason under the Registration pill; the long hint, Meta's error and the
-  // last check's results fold under Details in the summary card.
-  const registrationNote = isRegistered ? null : lastRegistrationError ? t('lastAttemptFailedNote') : t('notRegisteredNote');
-  const registrationDetails = isRegistered ? null : (
+  // One short line under Registration; the long hint, Meta's error and the last check's results fold
+  // under Details in the summary card. "Verify with Meta" is offered in both states.
+  const registrationNote = isRegistered
+    ? t('subscribedSince', { date: config?.registered_at ? formatWith(config.registered_at, { dateStyle: 'medium', timeStyle: 'short' }) : t('unknownDate') })
+    : lastRegistrationError ? t('lastAttemptFailedNote') : t('notRegisteredNote');
+  const registrationDetails = isRegistered && !registrationProbe ? null : (
     <div className="space-y-2 text-xs leading-relaxed">
-      <p className="text-muted-foreground">
+      {!isRegistered && <p className="text-muted-foreground">
         {lastRegistrationError ? (
           <>
             {t('lastAttemptFailed')}
@@ -435,7 +459,7 @@ function WhatsAppConfigBody() {
         ) : (
           t('noRegistrationHint', { action: addAction })
         )}
-      </p>
+      </p>}
       {registrationProbe && (
         <div className="border-border bg-card/60 space-y-1.5 rounded border px-3 py-2">
           <p className="text-foreground font-medium">
@@ -470,43 +494,21 @@ function WhatsAppConfigBody() {
     </div>
   );
 
-  // Step + code + trace id in small muted text, so a user can quote
-  // them to Meta support (issue #505). The step names are wire values
-  // from the route, shown verbatim.
-  const renderMetaDetails = (meta: MetaErrorMeta) => (
-    <div className="text-muted-foreground mt-2 space-y-0.5 text-xs leading-relaxed break-all">
-      <p>
-        {t('metaErrorStep')}: <code>{meta.step}</code>
-        {meta.code !== null && meta.code !== undefined && (
-          <>
-            {' · '}
-            {t('metaErrorCode')}:{' '}
-            <code>
-              {meta.code}
-              {meta.subcode !== null && meta.subcode !== undefined
-                ? `/${meta.subcode}`
-                : ''}
-            </code>
-          </>
-        )}
-        {meta.fbtrace_id && (
-          <>
-            {' · '}
-            {t('metaErrorTrace')}: <code>{meta.fbtrace_id}</code>
-          </>
-        )}
-      </p>
-      {meta.message && (
-        <p>
-          {t('metaErrorMessage')}: {meta.message}
-        </p>
-      )}
-      <p>{t('metaErrorDetailsHint')}</p>
-    </div>
-  );
-
-  // No tabs before a number is connected: only the list and its Add number button.
-  const showTabs = Boolean(config) || numbers.length > 0;
+  // No tabs before a number is connected: only the list, its Add number button and the token form where it applies.
+  const showTabs = !adding && (Boolean(config) || numbers.length > 0);
+  // Tracked links are for admins, and only when tracking is switched on; without them the tab would be empty.
+  const showLinksTab = numbers.length > 0 && canEditSettings && chatSourceTrackingUiEnabled();
+  const tokenForm = showTokenForm ? (
+    <TokenConnectForm
+      key={adding ? 'new' : config?.id ?? 'new'}
+      config={adding ? null : config}
+      editingName={selectedNumber && numbers.length > 1 ? numberLabel(selectedNumber, tn) : undefined}
+      onSaveFailure={setSaveFailure}
+      onSaved={handleTokenSaved}
+      onTested={applyHealth}
+      onCancel={adding && (numbers.length > 0 || signupConfigured) ? () => { setAdding(false); setSaveFailure(null); } : undefined}
+    />
+  ) : null;
   // The list of numbers heads the Numbers tab, or stands alone before any number is connected.
   const numbersList = (
     <NumbersList
@@ -518,7 +520,8 @@ function WhatsAppConfigBody() {
         if (accountId) void fetchConfig(accountId, id);
       }}
       onChanged={handleNumbersChanged}
-      action={canEditSettings ? <WhatsAppConnectChooser onConnected={handleConnected} label={numbers.length > 0 ? tn('chooser.addNumber') : undefined} /> : undefined}
+      onPin={onPin}
+      action={canEditSettings ? <WhatsAppConnectChooser onConnected={handleConnected} onPin={onPin} onAddManually={startAdding} manualAllowed={manualConnect} label={numbers.length > 0 ? tn('chooser.addNumber') : undefined} /> : undefined}
     />
   );
 
@@ -560,6 +563,20 @@ function WhatsAppConfigBody() {
           </Alert>
         )}
 
+        {/* The last save with an access token failed: why, which field, and what to quote to Meta */}
+        {saveFailure && (
+          <Alert className="border-red-500/30 bg-red-500/10">
+            <div className="flex items-start gap-3">
+              <XCircle className="mt-0.5 size-5 shrink-0 text-red-400" />
+              <div className="min-w-0 flex-1">
+                <AlertTitle className="mb-1 text-red-800 dark:text-red-200">{t('lastSaveFailed')}</AlertTitle>
+                <AlertDescription className="text-sm text-red-800/90 dark:text-red-100/80">{saveFailure.message}</AlertDescription>
+                {saveFailure.meta && <MetaErrorDetails meta={saveFailure.meta} />}
+              </div>
+            </div>
+          </Alert>
+        )}
+
         {/* Something else to fix on the shown number: one short line; Meta's own words and ids fold under Details. */}
         {config && !showResetBanner && (connectionStatus !== 'connected' || wabaSubscription?.subscribed === false) && (
           <Alert className={numberDisconnected || checkFailed || connectionStatus === 'connected' ? 'border-amber-500/30 bg-amber-500/10' : 'border-red-500/30 bg-red-500/5'}>
@@ -588,7 +605,7 @@ function WhatsAppConfigBody() {
               <details className="mt-2 text-sm">
                 <summary className="text-muted-foreground hover:text-foreground cursor-pointer">{tn('summary.details')}</summary>
                 {statusMessage && <p className="text-muted-foreground mt-2 text-xs leading-relaxed">{statusMessage}</p>}
-                {statusMeta && renderMetaDetails(statusMeta)}
+                {statusMeta && <MetaErrorDetails meta={statusMeta} />}
               </details>
             )}
           </Alert>
@@ -600,9 +617,9 @@ function WhatsAppConfigBody() {
         ))}
 
         {showTabs ? (
-          <Tabs value={tab} onValueChange={(v) => setTab(v as WhatsAppTab)} className="gap-6">
+          <Tabs value={tab === 'links' && !showLinksTab ? 'numbers' : tab} onValueChange={(v) => setTab(v as WhatsAppTab)} className="gap-6">
             <TabsList data-wa-tabs aria-label={t('tabs.label')} className="no-scrollbar max-w-full justify-start overflow-x-auto overflow-y-hidden">
-              {WHATSAPP_TABS.map((id) => (
+              {WHATSAPP_TABS.filter((id) => id !== 'links' || showLinksTab).map((id) => (
                 <TabsTrigger key={id} value={id} className="px-3">
                   {t(`tabs.${id}`)}
                 </TabsTrigger>
@@ -641,17 +658,20 @@ function WhatsAppConfigBody() {
               )}
 
               {/* Green tick guidance; the display-name step follows the shown number's name status. */}
+              {/* A chat link, QR code and website button for a number (built in the browser). */}
+              {numbers.length > 0 && <WhatsAppLinkCard numbers={numbers} />}
+
               {config && <GreenTickChecklist nameStatus={selectedNumber?.name_status ?? null} />}
             </TabsContent>
             <TabsContent value="links" keepMounted data-wa-tab="links" className="space-y-6">
-              {/* A chat link, QR code and website button for a number (built in the browser). */}
-              {numbers.length > 0 && <WhatsAppLinkCard numbers={numbers} />}
               {/* v1.3-j: links and QR codes that say which one brought the customer. Admins only. */}
-              {numbers.length > 0 && chatSourceTrackingUiEnabled() && canEditSettings && <TrackedLinksCard numbers={numbers} />}
+              {showLinksTab && <TrackedLinksCard numbers={numbers} />}
             </TabsContent>
             <TabsContent value="conversations" keepMounted data-wa-tab="conversations" className="space-y-6">
               {/* STOP / START words: who stops getting marketing and who comes back. */}
               {config && <ConsentKeywordsCard channel="whatsapp" className="" withPolicy={false} />}
+              {/* ie-a: quiet hours and the weekly marketing limit; renders nothing while SEND_GUARD_ENABLED is off. */}
+              <SendGuardCard className="" />
 
               {/* Both are per number; they start on the number the page is showing. */}
               {config && <IceBreakersCard key={`ice-${config.id}`} numberId={config.id} canEdit={canEditSettings} />}
@@ -692,10 +712,15 @@ function WhatsAppConfigBody() {
               {/* Who stops getting what after an opt-out, and the privacy wording label: rarely changed. */}
               {config && <ConsentPolicySection className="" />}
               {config && <FormsEncryptionCard key={`forms-${config.id}`} numberId={config.id} canEdit={canEditSettings} />}
+              {/* The access-token path: ids, token, webhook address and Meta's setup steps. */}
+              {config && tokenForm}
             </TabsContent>
           </Tabs>
         ) : (
-          numbersList
+          <>
+            {numbersList}
+            {tokenForm}
+          </>
         )}
       </div>
   );

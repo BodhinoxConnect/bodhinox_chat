@@ -33,7 +33,7 @@ import { authFetch } from '@/lib/auth/client';
 import { regionExample, regionLabel, type RegionFormat } from '@/lib/format/region';
 import { normalizeSlug, slugProblem, suggestWorkspaceSlug } from '@/lib/account/slug';
 import { syncLocale } from '@/lib/i18n/locale-client';
-import { APP_LOCALES, type AppLocale } from '@/lib/i18n/locales';
+import { APP_LOCALES, baseLocale, DAILY_ONLY_LOCALES, type AppLocale } from '@/lib/i18n/locales';
 import type { WorkspaceInboxSettings } from '@/lib/inbox/inbox-settings';
 import { WEEKDAYS, type Weekday, type WorkingHours } from '@/lib/inbox/working-hours';
 import { AddWorkspaceCard } from './add-workspace-card';
@@ -44,7 +44,7 @@ import { SettingsPanelHead } from './settings-panel-head';
 import { SettingsAdvanced, SettingsGroup, SettingsLoading, SettingsRow } from './settings-row';
 import { SettingsHero } from './settings-hero';
 import { CopyValue } from './numbers/number-summary-card';
-import { useReloadWhenSaved, useSettingsDraft } from './settings-draft';
+import { useReloadWhenSaved, useSettingsDraft, useUnsavedSections } from './settings-draft';
 import { TimeZonePicker } from './time-zone-picker';
 import { WorkspaceActions } from './workspace-actions';
 
@@ -92,6 +92,17 @@ export function workspaceErrors(draft: Draft, savedSlug = ''): Record<string, Fi
   return errors;
 }
 
+/** The PUT body of the time zone and hours. The away reply mode is the working hours card's: left out, the stored one is kept. */
+export function workspaceHoursBody(inbox: WorkspaceInboxSettings, draft: Pick<Draft, 'timezone' | 'working_hours'>): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    ...workingHoursBody(inbox),
+    timezone: draft.timezone.trim(),
+    working_hours: Object.fromEntries(WEEKDAYS.map((d) => [d, draft.working_hours[d] ?? []])),
+  };
+  delete body.away_reply_mode;
+  return body;
+}
+
 /** The workspace's time of day and today's open hours, for the card at the top. Ticks once a minute. */
 function useNowIn(timeZone: string | undefined) {
   const locale = useLocale();
@@ -110,6 +121,7 @@ function useNowIn(timeZone: string | undefined) {
 export function WorkspaceSection({ focus }: { focus?: 'currency' } = {}) {
   const t = useTranslations('SettingsRedesign.workspace');
   const tHours = useTranslations('Settings.workingHours');
+  const tSettings = useTranslations('SettingsRedesign');
   const tLang = useTranslations('SettingsRedesign.languages');
   const tLeave = useTranslations('SettingsRedesign.saveBar');
   const { accountRole } = useAuth();
@@ -213,11 +225,7 @@ export function WorkspaceSection({ focus }: { focus?: 'currency' } = {}) {
         const res = await authFetch('/api/inbox/settings', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            ...workingHoursBody(inbox),
-            timezone: draft.timezone.trim(),
-            working_hours: Object.fromEntries(WEEKDAYS.map((d) => [d, draft.working_hours[d] ?? []])),
-          }),
+          body: JSON.stringify(workspaceHoursBody(inbox, draft)),
         });
         const body = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : t('saveFailed'));
@@ -233,7 +241,7 @@ export function WorkspaceSection({ focus }: { focus?: 'currency' } = {}) {
       if (draft.default_language !== saved.default_language || regionChanged) {
         const locale = await syncLocale();
         if (locale?.region_changed) reloadWhenSaved();
-        else if (locale && locale.effective !== shownLocale) router.refresh();
+        else if (locale && locale.effective !== baseLocale(shownLocale)) router.refresh();
       }
       return true;
     } catch (error) {
@@ -251,6 +259,7 @@ export function WorkspaceSection({ focus }: { focus?: 'currency' } = {}) {
     setShowErrors(false);
   }, [saved]);
 
+  const unsaved = useUnsavedSections();
   useSettingsDraft('workspace', { dirty, saving, save, discard });
 
   const err = (key: string) => (showErrors && errors[key] ? t(`errors.${errors[key]}`) : null);
@@ -335,21 +344,24 @@ export function WorkspaceSection({ focus }: { focus?: 'currency' } = {}) {
               />
             </SettingsRow>
             <SettingsRow label={t('language')} hint={t('languageHint')} htmlFor="workspace-language">
-              <Select
-                value={draft.default_language ?? UNSET}
-                disabled={!editable}
-                onValueChange={(v) => setDraft({ ...draft, default_language: (!v || v === UNSET ? null : v) as AppLocale | null })}
-              >
-                <SelectTrigger id="workspace-language" className="min-h-11 w-full bg-muted sm:min-h-9 sm:max-w-xs">
-                  <SelectValue>{(v: string) => (v === UNSET ? t('languageUnset') : tLang(v as AppLocale))}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={UNSET}>{t('languageUnset')}</SelectItem>
-                  {languages.map((code) => <SelectItem key={code} value={code}>{tLang(code)}</SelectItem>)}
-                  {/* P4 UI preview: Indian languages, not selectable yet. */}
-                  <PreviewLanguageItems exclude={languages} />
-                </SelectContent>
-              </Select>
+              <div className="space-y-1.5 sm:max-w-xs">
+                <Select
+                  value={draft.default_language ?? UNSET}
+                  disabled={!editable}
+                  onValueChange={(v) => setDraft({ ...draft, default_language: (!v || v === UNSET ? null : v) as AppLocale | null })}
+                >
+                  <SelectTrigger id="workspace-language" className="min-h-11 w-full bg-muted sm:min-h-9">
+                    <SelectValue>{(v: string) => (v === UNSET ? t('languageUnset') : tLang(v as AppLocale))}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={UNSET}>{t('languageUnset')}</SelectItem>
+                    {languages.map((code) => <SelectItem key={code} value={code}>{tLang(code)}</SelectItem>)}
+                    {/* P4 UI preview: Indian languages that are not switched on yet; not selectable. */}
+                    <PreviewLanguageItems exclude={languages} />
+                  </SelectContent>
+                </Select>
+                {draft.default_language && DAILY_ONLY_LOCALES.includes(draft.default_language) && <p className="text-xs text-muted-foreground">{tSettings('languagePartialHint')}</p>}
+              </div>
             </SettingsRow>
             {regions.length > 0 && (
               <SettingsRow label={t('regionFormat')} hint={t('regionFormatHint')} htmlFor="workspace-region">
@@ -376,8 +388,8 @@ export function WorkspaceSection({ focus }: { focus?: 'currency' } = {}) {
             <SettingsRow label={tHours('hours')}>
               <div className="flex flex-col items-start">
                 <Button variant="outline" className="min-h-11 sm:min-h-8" render={<Link href="/settings?tab=inbox" onClick={(event) => {
-                  // Leaving General with unsaved edits drops them; ask first, like the rail does.
-                  if (!dirty) return;
+                  // Leaving General with unsaved edits (this form's or the currency row's) drops them; ask first, like the rail does.
+                  if (!dirty && unsaved.size === 0) return;
                   event.preventDefault();
                   void confirm({ title: tLeave('leaveConfirm'), confirmLabel: tLeave('leave'), destructive: true })
                     .then((leave) => { if (leave) router.push('/settings?tab=inbox'); });

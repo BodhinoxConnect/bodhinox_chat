@@ -294,8 +294,8 @@ describe('Salesforce records', () => {
     for (const session of [SESSION, AS_CONTACT]) {
       h.safeFetch.mockReset();
       answer(200, { fields: [field('Title'), field('Status', { type: 'picklist' }), field('Company'), field('Both__c', { type: 'double' }), field('Address', { type: 'address' }),
-        field('Old__c', { deprecatedAndHidden: true }), field('bad name')] });
-      answer(200, { fields: [field('Title'), field('Both__c'), field('Address'), field('Old__c'), field('bad name'), field('AssistantName')] });
+        field('Old__c', { deprecatedAndHidden: true }), field('bad name'), field('Id', { type: 'id' }), field('OwnerId', { type: 'reference' })] });
+      answer(200, { fields: [field('Title'), field('Both__c'), field('Address'), field('Old__c'), field('bad name'), field('AssistantName'), field('Id', { type: 'id' }), field('OwnerId', { type: 'reference' })] });
       expect(await sf.listFields(session, 'display')).toEqual([{ name: 'Both__c', label: 'BOTH__C', type: 'text' }, { name: 'Title', label: 'TITLE', type: 'text' }]);
       expect([call(0).url, call(1).url]).toEqual([`${API}/sobjects/Lead/describe`, `${API}/sobjects/Contact/describe`]);
     }
@@ -328,5 +328,17 @@ describe('Salesforce chat-link field (v2.1-k)', () => {
     expect(h.safeFetch).not.toHaveBeenCalled();
     refuse(400, 'INVALID_FIELD');
     await expect(sf.updateRecord(SESSION, 'contact', id('003', 1), LINK)).rejects.toMatchObject({ kind: 'rejected' });
+  });
+  it('left-b: a contact has no Company and calls its city MailingCity; a lead keeps both; nothing left means no call', async () => {
+    const values = { Company: 'Rao & Co', City: 'Pune', LastName: 'x'.repeat(100) };
+    answer(204, '');
+    await sf.updateRecord(SESSION, 'contact', id('003', 1), values);
+    expect(call().json()).toEqual({ MailingCity: 'Pune', LastName: 'x'.repeat(80) });
+    answer(200, { IsConverted: false }); answer(204, '');
+    await sf.updateRecord(SESSION, 'lead', id('00Q', 1), { Company: 'Rao & Co', City: 'Pune' });
+    expect(call(2).json()).toEqual({ Company: 'Rao & Co', City: 'Pune' });
+    const calls = h.safeFetch.mock.calls.length;
+    await sf.updateRecord(SESSION, 'contact', id('003', 1), { Company: 'Rao & Co' });
+    expect(h.safeFetch.mock.calls.length).toBe(calls);
   });
 });

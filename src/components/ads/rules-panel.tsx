@@ -22,6 +22,7 @@ import { Switch } from '@/components/ui/switch';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { OptionSelect } from '@/components/ui/option-select';
 import { formatMoneyValue } from '@/components/ads/ads-shared';
+import { majorInputText, parseMajorInput } from '@/lib/format/money-input';
 import { authFetch } from '@/lib/auth/client';
 import type { LinkedAdAccount } from '@/lib/meta-ads/accounts';
 import type { AdRuleActionDto, AdRuleDto } from '@/lib/meta-ads/rules';
@@ -38,9 +39,6 @@ const ICONS: Record<AdRuleDto['action'], LucideIcon> = {
   notify: Bell,
 };
 
-/** A typed amount: "12,50" is 12.50, as people write it in many countries. */
-const typedNumber = (text: string) => Number(text.trim().replace(/^(\d+),(\d{1,2})$/, '$1.$2'));
-
 /** What the form starts with: empty, or filled in from the rule being copied. */
 export function ruleDraft(from: AdRuleDto | null, canPause: boolean, name = '') {
   return {
@@ -50,9 +48,9 @@ export function ruleDraft(from: AdRuleDto | null, canPause: boolean, name = '') 
     level: from?.level ?? 'adset',
     metric: from?.metric ?? 'cost_per_result',
     operator: from?.operator ?? 'gt',
-    threshold: from ? String(from.threshold) : '',
+    threshold: from ? majorInputText(from.threshold) : '',
     windowDays: from?.windowDays ?? 3,
-    minSpend: from?.minSpend ? String(from.minSpend) : '',
+    minSpend: from?.minSpend ? majorInputText(from.minSpend) : '',
   } as const;
 }
 
@@ -211,8 +209,8 @@ function NewRuleDialog({ canPause, from, onClose, onCreated }: { canPause: boole
   const [minSpend, setMinSpend] = useState(start.minSpend);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const value = typedNumber(threshold);
-  const min = minSpend.trim() ? typedNumber(minSpend) : 0;
+  const value = parseMajorInput(threshold);
+  const min = minSpend.trim() ? parseMajorInput(minSpend) : 0;
   const valid = name.trim().length > 0 && threshold.trim() !== '' && Number.isFinite(value) && value >= 0 && Number.isFinite(min) && min >= 0
     && (metric !== 'ctr' || value <= 100);
 
@@ -256,7 +254,7 @@ function NewRuleDialog({ canPause, from, onClose, onCreated }: { canPause: boole
             </div>
             <div className="min-w-32 flex-1 space-y-1">
               <Label htmlFor="rule-threshold">{metric === 'ctr' ? t('percent') : t('amount')}</Label>
-              <Input id="rule-threshold" inputMode="decimal" value={threshold} onChange={(e) => setThreshold(e.target.value)} placeholder={metric === 'ctr' ? '0.8' : '200'} />
+              <Input id="rule-threshold" inputMode="decimal" value={threshold} onChange={(e) => setThreshold(e.target.value)} placeholder={metric === 'ctr' ? majorInputText(0.8) : '200'} />
             </div>
           </div>
           <div className="space-y-1">

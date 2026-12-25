@@ -102,5 +102,5 @@ test('an agent answers a website visitor from the inbox and the ticks follow', a
   expect(await statusOf('Yes, in two days')).toBe('read');
   // The contact panel (closed at this width) says where the visitor was.
   await page.getByRole('button', { name: /^Website visitor: / }).first().click();
-  await expect(page.locator('[data-visit-fact="page"]')).toContainText('shop.example.com/pricing');
+  await expect(page.locator('[data-contact-panel]').filter({ visible: true }).locator('[data-visit-fact="page"]')).toContainText('shop.example.com/pricing');
 });

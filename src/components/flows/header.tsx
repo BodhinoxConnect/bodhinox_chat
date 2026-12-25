@@ -67,7 +67,7 @@ import { DryRunPanel } from "./dry-run-panel";
 import { WhyFailingSheet } from "@/components/automation/health/why-failing-sheet";
 import { CommentCatchupDialog, showCommentCatchup, type CatchupTrigger } from "@/components/instagram/comment-catchup-dialog";
 import { cn } from "@/lib/utils";
-import { channelPath } from "@/lib/channels/routes";
+import { channelPath, flowEditorPath, flowListPath } from "@/lib/channels/routes";
 import { useFlowEditor } from "./flow-editor-state";
 import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
 import { ChannelStatusBanner } from "@/components/channels/channel-gate";
@@ -105,7 +105,7 @@ export type EditorView = "canvas" | "list";
 export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview, settingsPanel, lifecycle, inHeader = false }: {
   /** Shown inside the app header (desktop): one row that never wraps. */
   inHeader?: boolean;
-  /** Canvas or the simple (list) builder; omitted on phones, where only the list exists. */
+  /** Canvas or the simple (list) builder; omitted on a phone without the phone canvas (v2.2-c), where only the list exists. */
   view?: EditorView;
   onViewChange?: (view: EditorView) => void;
   previewOpen?: boolean;
@@ -174,7 +174,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
       const json = (await res.json().catch(() => ({}))) as { flow?: { id: string; name: string }; error?: string };
       if (!res.ok || !json.flow) throw new Error(json.error ?? t("duplicateFailed"));
       toast.success(t("duplicated", { name: json.flow.name }));
-      router.push(`${backHref}/${json.flow.id}`);
+      router.push(flowEditorPath(section, json.flow.id));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("duplicateFailed"));
     } finally {
@@ -192,6 +192,8 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
   const commentTriggers = stack.filter((tr) => tr.trigger_type === "ig_comment").map((tr) => tr.config as CatchupTrigger);
   const canCatchup = showCommentCatchup({ commentCatchup: channelData?.commentCatchup, section, status: flow.status,
     triggerTypes: stack.map((tr) => tr.trigger_type) });
+  // A website chat flow has steps and triggers of its own: it is never converted, and has no channel state or testers.
+  const channelState = section === "webchat" ? undefined : channelData?.channels?.[section];
   const otherChannel = section === "whatsapp" ? "instagram" : section === "instagram" ? "whatsapp" : null;
   // The copy keeps the trigger and steps and drops extra triggers (the duplicate route): offer it only
   // when the other channel has this flow's one trigger and every one of its steps.
@@ -218,7 +220,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
     }
   };
   const saveView = saveStateView(saveStatus, dirty);
-  const backHref = channelPath(section, "flows");
+  const backHref = flowListPath(section);
   // The ⋮ menu's items from here, by group; the version bar adds Versions, Revert and Pause to Flow and Move to Deleted to Danger.
   const menuTest = (
     <>
@@ -226,7 +228,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
         <FlaskConical className="h-4 w-4" />{tDryRun("open")}
       </DropdownMenuItem>
       {/* AU10: a draft runs only for its test numbers before it goes live. */}
-      {state.status === "draft" && (
+      {state.status === "draft" && section !== "webchat" && (
         <DropdownMenuItem onClick={() => setTestOpen(true)}>
           <FlaskConical className="h-4 w-4" />{tTest("menu")}
           {testers > 0 && <span className="ml-auto font-mono text-xs text-muted-foreground">{testers}</span>}
@@ -346,10 +348,10 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
             {saveView && <span aria-hidden className="text-muted-foreground/50">·</span>}
             <span ref={setStatusEl} className="flex shrink-0 items-center gap-2" />
             {/* The channel needs setting up or attention: said on this line, with Fix it, not as a pill beside the name. */}
-            {section && channelData?.channels?.[section] && (channelData.channels[section].state === "setup" || channelData.channels[section].state === "attention") && (
+            {channelState && (channelState.state === "setup" || channelState.state === "attention") && (
               <>
                 <span aria-hidden className="text-muted-foreground/50">·</span>
-                <ChannelStatusBanner state={channelData.channels[section]} inline />
+                <ChannelStatusBanner state={channelState} inline />
               </>
             )}
           </div>

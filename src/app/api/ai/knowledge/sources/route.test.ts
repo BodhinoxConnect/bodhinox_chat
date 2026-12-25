@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111'
 const USER = '22222222-2222-4222-8222-222222222222'
@@ -78,6 +78,8 @@ beforeEach(() => {
   h.extractFileText.mockResolvedValue({ kind: 'pdf', text: 'Extracted', pages: 1, truncated: false })
 })
 
+afterEach(() => { vi.unstubAllEnvs() })
+
 describe('/api/ai/knowledge/sources', () => {
   it('lists sources for any member', async () => {
     h.role = 'viewer'
@@ -85,6 +87,22 @@ describe('/api/ai/knowledge/sources', () => {
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ sources: [{ id: SOURCE }] })
     expect(h.listSources).toHaveBeenCalledWith({ ...ctx, role: 'viewer' })
+  })
+
+  it('says that exact answers are available only while the switch is on', async () => {
+    vi.stubEnv('AI_EXACT_ANSWERS_ENABLED', 'true')
+    expect(await (await GET()).json()).toEqual({ sources: [{ id: SOURCE }], exact_answers_available: true })
+    vi.stubEnv('AI_EXACT_ANSWERS_ENABLED', '')
+    expect(await (await GET()).json()).toEqual({ sources: [{ id: SOURCE }] })
+  })
+
+  it('takes an exact answer from an admin only', async () => {
+    const body = { kind: 'qa', question: 'Open?', answer: 'Yes', exact: true, alt_questions: ['Are you open'] }
+    expect((await POST(json(body))).status).toBe(201)
+    expect(h.createSource).toHaveBeenCalledExactlyOnceWith(ctx, body)
+    h.role = 'agent'
+    expect((await POST(json(body))).status).toBe(403)
+    expect(h.createSource).toHaveBeenCalledOnce()
   })
 
   it('adds a website for an admin and queues it', async () => {

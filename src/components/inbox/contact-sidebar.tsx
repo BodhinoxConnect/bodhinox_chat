@@ -5,8 +5,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link';
 import { useNow, useTranslations } from 'next-intl';
 import { useFormatter } from '@/lib/format/use-formatter';
-import { useWorkspaceTime } from '@/hooks/use-workspace-time';
-import { ArrowUp, Clock, RefreshCw, Copy, Check, ChevronRight, IdCard, ListChecks, Pencil, Plus, StickyNote, Tag, UserRound, Workflow } from 'lucide-react';
+import { ArrowUp, Clock, RefreshCw, Copy, Check, ChevronRight, IdCard, ListChecks, Pencil, Plus, StickyNote, Tag, Ticket, UserRound, Workflow } from 'lucide-react';
 import { PanelIcon } from '@/components/inbox/panel-icon';
 import { NewTagForm, TAGS_CHANGED } from '@/components/inbox/new-tag-form';
 import { BotPauseControl } from '@/components/inbox/bot-pause-control';
@@ -16,6 +15,10 @@ import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { LeadTasks } from '@/components/tasks/lead-tasks';
 import { leadTaskCount } from '@/components/tasks/use-lead-tasks';
+import { CallButton } from '@/components/pipelines/preview/sales-preview';
+import { TicketSection } from './preview/ticket-preview';
+import { ContactTickets } from '@/components/customer-tickets/contact-tickets';
+import { ticketCount } from '@/components/customer-tickets/use-tickets';
 import { createClient } from '@/lib/data/client';
 import { addContactTag, deleteContactTag } from '@/lib/contacts/tag-api';
 import {
@@ -57,8 +60,6 @@ import { ConversationAccountBadge } from '@/components/instagram/conversation-ac
 import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
 import { ConversationNumberBadge } from '@/components/settings/numbers/conversation-number';
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
-import { CallButton } from '@/components/pipelines/preview/sales-preview';
-import { TicketSection } from './preview/ticket-preview';
 
 interface ContactSidebarProps {
   contact: Contact | null;
@@ -104,7 +105,6 @@ export function ContactSidebar({
   const tTags = useTranslations('Settings.tagsAndFields');
   const tThread = useTranslations('Inbox.messageThread');
   const tChannel = useTranslations('Inbox.channel');
-  const { formatDate } = useWorkspaceTime();
   const { numbers: whatsappNumbers } = useWhatsAppNumbers();
   const igAccounts = useInstagramAccounts();
   const format = useFormatter();
@@ -132,8 +132,13 @@ export function ContactSidebar({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
   // v1.3-i: the contact's open tasks (hidden while tasks on leads are off).
-  const tasksOn = useWorkspaceChannels().data?.tasks === true;
+  const workspaceChannels = useWorkspaceChannels().data;
+  const tasksOn = workspaceChannels?.tasks === true;
   const [openTasks, setOpenTasks] = useState<number | null>(null);
+  // v2.2-d: the contact's customer tickets (hidden while they are off).
+  const ticketsOn = workspaceChannels?.tickets === true;
+  const tTickets = useTranslations('CustomerTickets');
+  const [openTickets, setOpenTickets] = useState<number | null>(null);
   const [pickingTags, setPickingTags] = useState(false);
   /** Details shows only fields with a value until this is on. */
   const [showAllFields, setShowAllFields] = useState(false);
@@ -405,7 +410,7 @@ export function ContactSidebar({
               )}
               {/* Started from an ad; renders nothing otherwise. */}
               {conversationId && channel !== 'instagram' && (
-                <span className="mt-2 inline-flex max-w-full empty:hidden"><AdReferralBadge conversationId={conversationId} /></span>
+                <span className="mt-2 inline-flex max-w-full empty:hidden"><AdReferralBadge conversationId={conversationId} lastMessageAt={lastMessageAt} /></span>
               )}
               {/* v1.3-j: the tracked chat link or QR code this chat came from; renders nothing otherwise. */}
               {conversationId && channel !== 'instagram' && chatSourceTrackingUiEnabled() && (
@@ -708,9 +713,6 @@ export function ContactSidebar({
                 )}
               </details>
               <div aria-hidden className="studio-panel-gap" />
-              {/* P4 UI preview: a support ticket on this chat. */}
-              <TicketSection key={`ticket-${conversationId ?? contact.id}`} chatKey={conversationId ?? contact.id} summaryClass={summaryClass} />
-              <div aria-hidden className="studio-panel-gap" />
               {/* Notes: one field with a send arrow, then the notes newest first with how long ago. */}
               <details data-panel-section="notes" data-support-area="inbox.contact-sidebar.notes" open={notesOpen} onToggle={(event) => setNotesOpen(event.currentTarget.open)}>
                 <summary className={summaryClass}>
@@ -814,6 +816,27 @@ export function ContactSidebar({
                     </summary>
                     <LeadTasks key={contact.id} filter={{ contactId: contact.id }} canWrite={canSendMessages} onCount={setOpenTasks}
                       link={conversationId ? { conversation_id: conversationId } : { contact_id: contact.id }} />
+                  </details>
+                </>
+              )}
+              {/* P4 UI preview: a sample ticket, only while the real tickets are off. */}
+              {!ticketsOn && (
+                <>
+                  <TicketSection key={`ticket-${conversationId ?? contact.id}`} chatKey={conversationId ?? contact.id} summaryClass={summaryClass} />
+                  <div aria-hidden className="studio-panel-gap" />
+                </>
+              )}
+              {ticketsOn && (
+                <>
+                  <div aria-hidden className="studio-panel-gap" />
+                  <details data-panel-section="tickets" data-support-area="inbox.contact-sidebar.tickets">
+                    <summary className={summaryClass}>
+                      <PanelIcon icon={Ticket} tone="blue" />
+                      <h3>{tTickets('title')}</h3>
+                      {!!openTickets && <span className={countClass} title={tTickets('openCount', { count: openTickets })}>{ticketCount(openTickets)}</span>}
+                    </summary>
+                    <ContactTickets key={contact.id} contactId={contact.id} conversationId={conversationId ?? null} canWrite={canSendMessages}
+                      onCount={setOpenTickets} />
                   </details>
                 </>
               )}

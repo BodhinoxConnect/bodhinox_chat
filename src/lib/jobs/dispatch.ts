@@ -28,6 +28,9 @@ export function refusedBeforeProvider(error: unknown): boolean {
     || (error instanceof Error && (error.name === 'InstagramGraphInputError' || error.name === 'StagingSendRefusedError' || error.name === 'ConsentSuppressedError'));
 }
 
+/** `last_error` of a failed intent whose send never reached the provider (refusedBeforeProvider). */
+export const REFUSED_BEFORE_SENDING = 'Refused before sending';
+
 /** A persisted send intent prevents automatic retry after a crash or ambiguous provider timeout. */
 export async function dispatchOnce<T>(accountId: string, key: string, send: () => Promise<T>,
   options: { retryRejected?: boolean } = {}): Promise<T> {
@@ -55,8 +58,22 @@ export async function dispatchOnce<T>(accountId: string, key: string, send: () =
     return result;
   } catch (error) {
     const rejected = (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) || refusedBeforeProvider(error);
-    await withTenant(context, tx => tx.$executeRaw`UPDATE outbound_intents SET status=${rejected ? 'failed' : 'unknown'},last_error=${rejected ? (refusedBeforeProvider(error) ? 'Refused before sending' : 'Provider rejected the request') : 'Provider outcome uncertain'},updated_at=NOW() WHERE id=${claim[0].id}::uuid`, getWorkerPrisma());
+    await withTenant(context, tx => tx.$executeRaw`UPDATE outbound_intents SET status=${rejected ? 'failed' : 'unknown'},last_error=${rejected ? (refusedBeforeProvider(error) ? REFUSED_BEFORE_SENDING : 'Provider rejected the request') : 'Provider outcome uncertain'},updated_at=NOW() WHERE id=${claim[0].id}::uuid`, getWorkerPrisma());
     if (!rejected) throw new UncertainDispatchError();
     throw error;
+  }
+}
+
+/**
+ * dispatchOnce for a caller that shows the error to a person (an inbox, public API or campaign test send). Recording the
+ * intent can fail after the message was sent, and that database error would read as "not sent, try again": anything but
+ * the provider's own refusal or a refusal before the provider is an unclear send. The database text is dropped, never logged.
+ */
+export async function dispatchOnceOrUncertain<T>(accountId: string, key: string, send: () => Promise<T>): Promise<T> {
+  try {
+    return await dispatchOnce(accountId, key, send);
+  } catch (error) {
+    if (error instanceof UncertainDispatchError || error instanceof MetaApiError || refusedBeforeProvider(error)) throw error;
+    throw new UncertainDispatchError();
   }
 }

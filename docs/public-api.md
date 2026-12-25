@@ -36,6 +36,63 @@ In the dashboard: **Settings → API keys → New API key**. Only
 **Settings → API keys → Revoke.** Revocation is effective on the
 key's next request. Revoked keys stay in the list as an audit trail.
 
+### Key expiry and renewal
+
+Available when the server has `API_KEY_EXPIRY_ENABLED` on. A new key can
+be given an expiry (30, 60, 90 or 180 days, 1 year, or none). Owners and
+admins get an alert 7 days before a key expires. An expired key answers
+`401` and cannot be renewed: create a new one.
+
+**Settings → API keys → Renew** makes a new secret for the same key
+(same id, scopes and limits), shown once. The **old secret keeps working
+for 24 hours**, so you can swap it without downtime, and then stops. If
+the key was due to expire sooner than that, the old secret stops on that
+date.
+Renewing again inside those 24 hours replaces only the newest secret; the
+old one keeps its original end time. If a key leaked, **revoke** it
+instead: that stops both secrets and every token at once.
+
+### Short-lived tokens
+
+`POST /api/v1/token` exchanges a key for a token that lasts **15
+minutes**, for code that should not hold the key itself, such as a mobile
+app. Call it from your own server and hand only the token on. Available
+when `API_KEY_EXPIRY_ENABLED` is on (otherwise `404`).
+
+```bash
+curl -X POST https://your-crm.example.com/api/v1/token \
+  -H "Authorization: Bearer wacrm_live_…" \
+  -H "Content-Type: application/json" \
+  -d '{ "scopes": ["contacts:read"] }'
+```
+
+```json
+{
+  "data": {
+    "token": "wacrm_tok_…",
+    "token_type": "Bearer",
+    "expires_at": "2027-03-23T10:15:00.000Z",
+    "expires_in": 900,
+    "scopes": ["contacts:read"]
+  }
+}
+```
+
+- The body is optional (at most 2 KB). Without `scopes` the token gets all
+  the key's scopes; a scope the key does not have is a `403`.
+- Send the token like a key: `Authorization: Bearer wacrm_tok_…`.
+- A token cannot be exchanged for another token (`401`).
+- It dies with its key: revoking or expiring the key ends its tokens on
+  the next request, and a scope removed from the key is gone from them too.
+  It is never given a longer life than the secret that asked for it.
+- One exception: when a second renewal replaces a secret, tokens already
+  made with that secret work until their own end (15 minutes at most).
+  Revoking the key ends them at once.
+- Calls with a token count against the **key's** rate limit and follow the
+  key's allowed IP addresses.
+- **Browsers:** `/api/v1` sends no CORS headers, so a web page on another
+  origin cannot call it yet, with a token or a key.
+
 ## Scopes
 
 A key can do only what its scopes allow — independent of who created
@@ -54,6 +111,9 @@ it. Grant the minimum.
 | `calls:write`        | Ask a contact for permission to call     |
 | `templates:read`     | List template names and their status     |
 | `flows:read`         | List flows and their status              |
+
+While calling is turned off for the installation, a new key cannot be given
+`calls:read` or `calls:write`; keys that already have them keep them.
 
 A key with **no scopes** still authenticates and can call
 `GET /api/v1/me` — useful for verifying a key works.
@@ -190,7 +250,11 @@ Domain error codes beyond the table above: `whatsapp_not_configured`
 the 24-hour customer service window, which opens only when the customer
 writes; send an approved template instead; nothing is sent to Meta),
 `meta_error` (502 — the request reached Meta and it rejected the
-send), `template_malformed` (500).
+send), `template_malformed` (500), `send_uncertain` (409 — Meta's answer to
+a marketing template was lost, so it may or may not have been sent; it is
+listed under Needs review in the app and is never sent again by itself, so
+check with the customer before sending again (no message is stored); only possible when optimised marketing
+delivery is on for the number).
 
 ### `GET /api/v1/contacts`
 
@@ -324,6 +388,11 @@ paused or archived), `409 no_conversation`, `409 idempotency_mismatch`
 List conversations, newest first. Scope: `conversations:read`.
 Paginated. Optional filters: `?status=` (`open` / `pending` / `closed`)
 and `?contact_id=`. Each conversation embeds its contact + tags.
+
+Only while `WEBHOOK_SOURCE_ENABLED=true` on the installation, each
+conversation also has `source`, how the chat started: its first ad, its first
+tracked link and the product its first message asked about. Same four keys as
+in the [webhooks](#delivery-payload), also on `GET /api/v1/conversations/{id}`.
 
 ### `GET /api/v1/conversations/{id}`
 
@@ -526,9 +595,14 @@ things happen in your account.
 | `conversation.assigned`   | A conversation was assigned to a team member                 |
 | `conversation.closed`     | A conversation was closed                                    |
 | `deal.created`            | A deal was created                                           |
+| `ticket.created`          | A customer ticket was created (ids only, never its text)     |
+| `ticket.status_changed`   | A customer ticket changed status (ids only, never its text)  |
+| `instagram.comment_received` | A comment was left on one of your Instagram posts or ads  |
 
 The `call.*` events need calling to be turned on for the installation,
-and go to endpoints that receive WhatsApp events. Each of the first four
+and go to endpoints that receive WhatsApp events. While calling is off,
+creating an endpoint with a `call.*` event, or adding one to an existing
+endpoint, is refused with `400`; events an endpoint already has are kept. Each of the first four
 is sent at most once per call. `call.answered` can be missing when
 WhatsApp reports out of order: `answered_at` on `call.ended` tells.
 `status: "unknown"` on `call.ended` means the call is closed but its
@@ -537,7 +611,7 @@ outcome was not confirmed; if WhatsApp reports the result later, no second
 `GET /api/v1/calls/{id}`. A temporary permission that runs out sends no
 event; `expires_at` carries the time.
 
-The last seven events (contacts, tags, assignment, closing, new deals)
+The seven events before the ticket ones (contacts, tags, assignment, closing, new deals)
 need `WEBHOOK_CRM_EVENTS_ENABLED=true` on the installation; without it,
 subscribing to one answers `400`. Good to know:
 
@@ -559,6 +633,26 @@ subscribing to one answers `400`. Good to know:
 - Nothing is sent when the contact, conversation or deal is deleted
   before the event goes out.
 
+The `ticket.*` events need `CUSTOMER_TICKETS_ENABLED=true` on the
+installation; without it, creating an endpoint with one, or adding one to an
+existing endpoint, is refused with `400`, and events an endpoint already has
+are kept. One event is sent per new ticket and per status change. They never
+carry the subject, the description or a field value; tickets have no public
+API. `status` and `previous_status` describe the change itself, the other
+fields the ticket when the event is sent.
+
+`instagram.comment_received` needs `WEBHOOK_SOURCE_ENABLED=true` on the
+installation; without it, creating an endpoint with it, or adding it to an
+existing endpoint, is refused with `400`, and an endpoint that already has it
+keeps it. The endpoint must also list `instagram` in `channels`. It carries the
+comment's text. It is sent once per new comment, also one that Bodhinox hides
+automatically, and not for your own comments. On an account connected through
+Facebook, Bodhinox tells your own comments apart by username: a comment that
+arrives without one is not sent, and nothing is sent while the account's own
+username is not known yet. After you rename the Instagram account, your own
+comments can be sent until Bodhinox reads the new name (its daily check), so an
+automatic reply must not answer its own replies.
+
 ### Managing endpoints
 
 Admins can add, pause and delete endpoints in **Settings → API &
@@ -569,7 +663,7 @@ webhooks**. Through the API, all under scope `webhooks:manage`:
 - `GET /api/v1/webhooks/{id}` — read one.
 - `PATCH /api/v1/webhooks/{id}` — update `url`, `events`, `channels`, or `is_active` (re-enabling clears the failure counter).
 - `DELETE /api/v1/webhooks/{id}` — remove one.
-- `GET /api/v1/webhooks/samples/{event}`: an example delivery of that event under `data`, with fixed fake values and your account id. Nothing is sent. `404` for an unknown event, and for the contact, tag, assignment, closing and new-deal events while they cannot be subscribed to.
+- `GET /api/v1/webhooks/samples/{event}`: an example delivery of that event under `data`, with fixed fake values and your account id. Nothing is sent. `404` for an unknown event, and for the contact, tag, assignment, closing, new-deal, ticket and Instagram comment events while they cannot be subscribed to.
 
 **Channels.** Each endpoint lists the channels whose events it receives:
 `"channels": ["whatsapp"]` (the default, and the value of every endpoint
@@ -577,9 +671,12 @@ created before Instagram), `["instagram"]`, or both. Conversation events
 (`message.received`, `message.status_updated`, `conversation.created`,
 `flow.completed`, `conversation.assigned`, `conversation.closed`) go only to endpoints that opted into the conversation's
 channel, so an existing endpoint never receives an Instagram event.
-`broadcast.completed` and `template.status_updated` are WhatsApp events.
-Order, payment-link, appointment, `contact.*` and `deal.created` events are workspace events and go to
+`broadcast.completed` and `template.status_updated` are WhatsApp events;
+`instagram.comment_received` is an Instagram event.
+Order, payment-link, appointment, `contact.*`, `ticket.*` and `deal.created` events are workspace events and go to
 every subscribed endpoint.
+In an appointment event `source` is `staff`, `public`, `flow`, `calendly` or `zoho_bookings` (the last two: made in that
+booking app; Bodhinox cannot reschedule them).
 
 ```bash
 curl -X POST https://your-crm.example.com/api/v1/webhooks \
@@ -651,7 +748,27 @@ absent on workspace events.
 // deal.created
 { "deal_id": "…", "pipeline_id": "…", "stage_id": "…", "stage_name": "New", "contact_id": "…", "conversation_id": null,
   "title": "Website order", "value": 1200.5, "currency": "INR", "status": "open", "assigned_to_user_id": null, "created_at": "…" }
+// ticket.created, ticket.status_changed (only the second has previous_status)
+{ "ticket_id": "…", "number": 12, "status": "solved", "previous_status": "open", "priority": "high", "contact_id": "…",
+  "conversation_id": "…", "assigned_to_user_id": "…", "team_id": null, "due_at": null, "created_at": "…", "solved_at": "…" }
+// instagram.comment_received: post_id, parent_comment_id, from_instagram_user_id and ad_id can be null
+{ "comment_id": "1790…", "post_id": "1790…", "parent_comment_id": null, "instagram_account_id": "…", "from_instagram_user_id": "1784…",
+  "live": false, "ad_id": null, "text": "How much is this?" }
 ```
+
+**Where it came from.** Only while `WEBHOOK_SOURCE_ENABLED=true` on the
+installation, `data` of `message.received` and `conversation.created` ends
+with `source`:
+
+```json
+{ "source": { "ad_id": "1202…", "ad_name": "Diwali offer", "product_id": "SKU-1", "chat_link_id": "…" } }
+```
+
+All four keys are always present; what is not known is `null`. `ad_id` is
+Meta's ad id (a boosted post has none), `ad_name` the ad's name or else its
+headline, `product_id` the product's id in your own catalogue, and
+`chat_link_id` your tracked chat link. They describe that one message, and
+exist on WhatsApp only: Instagram and website chat send four nulls.
 
 Headers: `X-Wacrm-Event`, `X-Wacrm-Webhook-Id`, and `X-Wacrm-Signature`.
 

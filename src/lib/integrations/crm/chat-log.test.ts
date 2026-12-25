@@ -1,6 +1,6 @@
 // v2.1-i: the note text built for a resolved chat or an AI hand-over, and which log rows can be tried again.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildChatTranscript, buildSummaryNote, CHAT_LOG_MAX_CHARS, chatLink, type ChatLogMessage } from './chat-log';
+import { buildChatTranscript, buildSummaryNote, CHAT_LOG_MAX_CHARS, chatLink, chatTranscript, type ChatLogMessage } from './chat-log';
 import { canRetry } from './log';
 
 const at = (minute: number) => new Date(Date.UTC(2027, 0, 2, 9, minute));
@@ -60,6 +60,38 @@ describe('buildChatTranscript', () => {
     expect(text).toContain('19:xxx');
     expect(text).not.toContain('] Customer: 0:');
     expect(text.endsWith(URL_)).toBe(true);
+  });
+
+  it('says which message is the oldest it kept: none left out, the 200-message cap, the character cap', () => {
+    const options = { channel: 'whatsapp', chatUrl: URL_ };
+    // A message without visible text is no line, so it is never the oldest kept one.
+    expect(chatTranscript([msg({ content_text: ' ' }), msg({ minute: 1 }), msg({ minute: 2 })], options)?.firstIndex).toBe(1);
+    expect(chatTranscript(Array.from({ length: 205 }, () => msg()), options)?.firstIndex).toBe(5);
+    const long = Array.from({ length: 20 }, (_, i) => msg({ content_text: `${i}:${'x'.repeat(1_500)}`, minute: i }));
+    const { text, firstIndex } = chatTranscript(long, options)!;
+    expect(text.split('\n')[2]).toContain(`Customer: ${firstIndex}:x`);
+    expect(text).toBe(buildChatTranscript(long, options));
+    expect(chatTranscript([], options)).toBeNull();
+  });
+
+  it('never starts a shortened note between messages of the same time', () => {
+    const options = { channel: 'whatsapp', chatUrl: URL_ };
+    // The character cap cuts between 2 and 3 of a group of the same second (2, 3 and 4): the note starts after the group.
+    const big = (i: number, minute: number) => msg({ content_text: `${i}:${'x'.repeat(1_500)}`, minute });
+    const sizes = Array.from({ length: 10 }, (_, i) => big(i, i));
+    const cut = chatTranscript(sizes, options)!.firstIndex;
+    const tied = sizes.map((m, i) => (i >= cut - 1 && i <= cut + 1 ? big(i, cut) : m));
+    const note = chatTranscript(tied, options)!;
+    expect(note.firstIndex).toBe(cut + 2);
+    expect(note.text).not.toContain(`Customer: ${cut}:x`);
+    // A group that starts exactly at the cut stays whole.
+    expect(chatTranscript(sizes.map((m, i) => (i === cut || i === cut + 1 ? big(i, cut) : m)), options)!.firstIndex).toBe(cut);
+    // The 200-message cap: the message before it (the 201st) shows the tie. Without a tie nothing more is left out.
+    const many = (tie: boolean) => Array.from({ length: 201 }, (_, i) => msg({ content_text: `m${i}`, created_at: new Date(at(0).getTime() + (tie && i === 1 ? 0 : i) * 1_000) }));
+    expect(chatTranscript(many(true), options)!.firstIndex).toBe(2);
+    expect(chatTranscript(many(false), options)!.firstIndex).toBe(1);
+    // Nothing left out: a tie at the start changes nothing.
+    expect(chatTranscript([msg(), msg(), msg({ minute: 1 })], options)!.firstIndex).toBe(0);
   });
 
   it('keeps each message on its own line, so a line break cannot forge a Team, AI or link line', () => {

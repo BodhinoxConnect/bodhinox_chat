@@ -12,7 +12,7 @@ const CONTACT = '44444444-4444-4444-8444-444444444444';
 const h = vi.hoisted(() => ({
   role: 'agent',
   conversation: null as { contact_id: string | null } | null,
-  row: null as { bot_paused: boolean; bot_paused_until: Date | null; bot_paused_by: string | null } | null,
+  row: null as { bot_paused: boolean; bot_paused_until: Date | null; bot_paused_by: string | null; assigned_agent_id: string | null } | null,
   tenants: [] as unknown[],
   pause: vi.fn(),
   resume: vi.fn(),
@@ -48,7 +48,7 @@ vi.mock('@/lib/db/tenant', async (original) => ({
 vi.mock('@/lib/inbox/automation-pause', async (original) => ({
   ...(await original<typeof import('@/lib/inbox/automation-pause')>()),
   pauseAutomations: h.pause,
-  resumeAutomations: h.resume,
+  resumeFromInbox: h.resume,
 }));
 
 import { POST } from './route';
@@ -63,7 +63,7 @@ beforeEach(() => {
   h.role = 'agent';
   h.tenants = [];
   h.conversation = { contact_id: CONTACT };
-  h.row = { bot_paused: true, bot_paused_until: new Date(Date.now() + 3 * 3_600_000), bot_paused_by: USER };
+  h.row = { bot_paused: true, bot_paused_until: new Date(Date.now() + 3 * 3_600_000), bot_paused_by: USER, assigned_agent_id: USER };
   h.mutation.mockResolvedValue(undefined);
   h.resolve.mockResolvedValue(null);
 });
@@ -87,23 +87,23 @@ describe('POST /api/inbox/pause', () => {
   });
 
   it('pauses all of the contact’s conversations when asked, until resumed by default', async () => {
-    h.row = { bot_paused: true, bot_paused_until: null, bot_paused_by: USER };
+    h.row = { bot_paused: true, bot_paused_until: null, bot_paused_by: USER, assigned_agent_id: USER };
     const res = await post({ conversation_id: CONVERSATION, action: 'pause', scope: 'contact' });
-    expect(await res.json()).toEqual({ paused: true, until: null, paused_by: USER });
+    expect(await res.json()).toEqual({ paused: true, until: null, paused_by: USER, assigned_agent_id: USER });
     expect(h.pause).toHaveBeenCalledWith(ACCOUNT, { contactId: CONTACT, minutes: null, byUserId: USER }, expect.anything());
   });
 
   it('resumes', async () => {
-    h.row = { bot_paused: false, bot_paused_until: null, bot_paused_by: null };
+    h.row = { bot_paused: false, bot_paused_until: null, bot_paused_by: null, assigned_agent_id: null };
     const res = await post({ conversation_id: CONVERSATION, action: 'resume' });
-    expect(await res.json()).toEqual({ paused: false, until: null, paused_by: null });
+    expect(await res.json()).toEqual({ paused: false, until: null, paused_by: null, assigned_agent_id: null });
     expect(h.resume).toHaveBeenCalledWith(ACCOUNT, { conversationId: CONVERSATION, byUserId: USER }, expect.anything());
   });
 
   it('reports an expired pause as not paused', async () => {
-    h.row = { bot_paused: true, bot_paused_until: UNTIL, bot_paused_by: USER };
+    h.row = { bot_paused: true, bot_paused_until: UNTIL, bot_paused_by: USER, assigned_agent_id: USER };
     expect(await (await post({ conversation_id: CONVERSATION, action: 'pause', minutes: 30 })).json())
-      .toEqual({ paused: false, until: null, paused_by: null });
+      .toEqual({ paused: false, until: null, paused_by: null, assigned_agent_id: USER });
   });
 
   it('is 404 for a conversation it cannot see (another workspace’s), writing nothing', async () => {

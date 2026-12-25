@@ -16,6 +16,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Banknote, CheckCircle2, Loader2, Smartphone } from "lucide-react";
 
+import { useAuth } from "@/hooks/use-auth";
 import { useCan } from "@/hooks/use-can";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,6 +34,7 @@ type Method = "cash" | "upi";
 export function CounterSale() {
   const t = useTranslations("Commerce.counter");
   const locale = useLocale();
+  const { profileLoading } = useAuth();
   const canSell = useCan("edit-settings");
   const [requestId, setRequestId] = useState("");
   const [walkIn, setWalkIn] = useState(true);
@@ -99,6 +101,8 @@ export function CounterSale() {
     }
   }
 
+  // The role is not known yet: an owner must not read that they may not sell.
+  if (profileLoading) return null;
   if (!canSell) return <p className="p-4 text-sm text-muted-foreground">{t("adminOnly")}</p>;
 
   if (sale) {

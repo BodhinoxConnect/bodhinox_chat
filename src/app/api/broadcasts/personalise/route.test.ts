@@ -1,0 +1,41 @@
+import { randomUUID } from 'node:crypto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { UnauthorizedError } from '@/lib/auth/errors';
+
+const h = vi.hoisted(() => ({ session: vi.fn() }));
+vi.mock('@/lib/auth/session', () => ({ requireSession: h.session }));
+import { GET } from './route';
+
+const request = () => new Request('http://localhost/api/broadcasts/personalise');
+const switches = (fallback: string, media: string) => {
+  vi.stubEnv('CAMPAIGN_FALLBACK_VALUES_ENABLED', fallback);
+  vi.stubEnv('CAMPAIGN_MEDIA_PER_PERSON_ENABLED', media);
+};
+
+describe('GET /api/broadcasts/personalise', () => {
+  beforeEach(() => { h.session.mockReset().mockResolvedValue({ accountId: randomUUID(), userId: randomUUID(), role: 'agent' }); });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('is a plain 404 before the session while both switches are off', async () => {
+    switches('', 'false');
+    expect((await GET(request())).status).toBe(404);
+    expect(h.session).not.toHaveBeenCalled();
+  });
+
+  it('says which part is on', async () => {
+    for (const [fallback, media] of [['true', ''], ['', 'true'], ['true', 'true']]) {
+      switches(fallback, media);
+      const response = await GET(request());
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
+      expect(await response.json()).toEqual({ fallback_values: fallback === 'true', media_per_person: media === 'true' });
+    }
+  });
+
+  it('needs a session and the agent role', async () => {
+    switches('true', 'true');
+    h.session.mockResolvedValueOnce({ accountId: randomUUID(), userId: randomUUID(), role: 'viewer' });
+    expect((await GET(request())).status).toBe(403);
+    h.session.mockRejectedValueOnce(new UnauthorizedError());
+    expect((await GET(request())).status).toBe(401);
+  });
+});

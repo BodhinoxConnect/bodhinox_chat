@@ -140,6 +140,17 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('call history on PostgreSQL'
     expect(JSON.stringify(await list(owner))).not.toMatch(/wacid|sdp|meta_/);
   });
 
+  it('says which missed calls came in outside calling hours (left-a), and nothing on the others', async () => {
+    const target = await chat();
+    const inside = await call(target, { minutes: 2 }), outside = await call(target, { minutes: 1 });
+    await db.query('UPDATE whatsapp_calls SET outside_hours=true WHERE id=$1', [outside]);
+    const calls = await list(owner);
+    expect(calls.find((c) => c.id === outside)?.outside_hours).toBe(true);
+    expect(calls.find((c) => c.id === inside)).not.toHaveProperty('outside_hours');
+    await expect(db.query("UPDATE whatsapp_calls SET status='rejected' WHERE id=$1", [outside])).rejects.toThrow(/outside_hours_check/);
+    await db.query('DELETE FROM whatsapp_calls WHERE id=ANY($1::uuid[])', [[inside, outside]]);
+  });
+
   it('gives an answered call whose end is unknown no made-up talk time', async () => {
     const c = await chat();
     await call(c, { talk: 14_400, status: 'unknown' });

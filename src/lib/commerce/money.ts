@@ -58,10 +58,10 @@ export function minorToDecimalString(minor: number | bigint, currency: string): 
 }
 
 /**
- * Parse a user-typed amount into minor units. Accepts "1234", "1234.5",
- * "1,234.50" and "₹ 1,234.50" (grouping commas and spaces and a leading currency
- * symbol are ignored; the decimal separator is "."). Rejects more decimals than
- * the currency allows, negatives and anything else ambiguous.
+ * Read a machine decimal into minor units: Meta, Shopify and WooCommerce payloads, catalogue sync and
+ * strings the app built itself. Accepts "1234", "1234.5" and "₹ 1,234.50"; every comma and space is
+ * dropped unread and "." is the decimal mark, so "500,00" is 50000 units here. Anything a person typed
+ * goes through parseTypedMoney instead. Rejects more decimals than the currency allows and negatives.
  */
 export function parseMoney(input: string | number, currency: string): number {
   const exponent = currencyExponent(currency);
@@ -75,6 +75,67 @@ export function parseMoney(input: string | number, currency: string): number {
   const minor = BigInt(whole + fraction.padEnd(exponent, '0'));
   if (minor > BigInt(MAX_MINOR)) throw new MoneyError('Amount is out of range');
   return Number(minor);
+}
+
+/** The regions (src/lib/format/region.ts) that write "1.234,50"; a test checks the set against Intl. */
+export const COMMA_DECIMAL_REGIONS: ReadonlySet<string> = new Set(['de-DE', 'fr-FR', 'es-ES', 'pt-BR', 'pt-PT']);
+
+export function usesCommaDecimal(region: string | null | undefined): boolean {
+  return region != null && COMMA_DECIMAL_REGIONS.has(region);
+}
+
+/** Plain digits, western grouping (1,234,567) or Indian grouping (12,34,567); then an optional ".50". */
+const DOT_AMOUNT = /^(\d+|[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d?(?:,\d{2})+,\d{3})(?:\.(\d*))?$/;
+/** Plain digits, or groups of three split by dots or by spaces (never both); then an optional ",50". */
+const COMMA_AMOUNT = /^(\d+|[1-9]\d{0,2}(?:\.\d{3})+|[1-9]\d{0,2}(?: \d{3})+)(?:,(\d*))?$/;
+
+/** Longest amount text read, after its leading symbol or words. */
+const MAX_TYPED = 64;
+
+/** The currency's short symbol ("₹", "€", "$"), or its code when it has none. */
+function currencySymbol(currency: string): string {
+  return new Intl.NumberFormat('en', { style: 'currency', currency, currencyDisplay: 'narrowSymbol' })
+    .formatToParts(0).find((part) => part.type === 'currency')?.value ?? currency.toUpperCase();
+}
+
+/**
+ * The one parser for an amount a person typed, in the number format of `region` (null: "." decimals).
+ * Refuses, never guesses: "500,00" is 500 in Germany and refused in India, "1,234" the other way round.
+ * After the number only the currency's own code or symbol may stand ("500 INR", "500 ₹"): "500 USD" in a
+ * rupee field is refused. Screens call it through src/lib/format/money-input.ts.
+ */
+export function parseTypedMoney(text: string, currency: string, region: string | null): number {
+  const exponent = currencyExponent(currency);
+  const comma = usesCommaDecimal(region);
+  let value = text.replace(/[\u00a0\u202f\u2009]/g, ' ').trim().replace(/^[^\d.,-]+/, '');
+  // API bodies and CSV cells reach this with no length limit of their own.
+  if (value.length > MAX_TYPED) throw new MoneyError('Type the amount again');
+  const suffix = /[\d.,]$/.test(value) ? undefined : [currency.toUpperCase(), currencySymbol(currency)].find((mark) => value.endsWith(mark));
+  if (suffix) value = value.slice(0, -suffix.length).trimEnd();
+  if (!comma) value = value.replace(/\s/g, '');
+  const match = (comma ? COMMA_AMOUNT : DOT_AMOUNT).exec(value);
+  if (!match) throw new MoneyError('Type the amount again');
+  const [, whole, fraction = ''] = match;
+  // "1.234" with a 3- or 4-decimal currency could be 1.234 or 1234.
+  const unclear = comma && exponent >= 3 && /^\d+\.\d{3}$/.test(value);
+  if (unclear || fraction.length > exponent) throw new MoneyError('Type the amount again');
+  const minor = BigInt(whole.replace(/\D/g, '') + fraction.padEnd(exponent, '0'));
+  if (minor > BigInt(MAX_MINOR)) throw new MoneyError('Amount is out of range');
+  return Number(minor);
+}
+
+/** The text an amount field starts with: parseTypedMoney reads it back in the same region. */
+export function typedMoneyText(minor: number | bigint, currency: string, region: string | null): string {
+  const text = minorToDecimalString(minor, currency);
+  return usesCommaDecimal(region) ? text.replace('.', ',') : text;
+}
+
+/**
+ * An amount received by the server, in a CSV cell or in stored flow config. These have no region and are
+ * always written with ".", so a malformed grouping ("500,00") is refused.
+ */
+export function parseAmountField(input: string | number, currency: string): number {
+  return typeof input === 'number' ? parseMoney(input, currency) : parseTypedMoney(input, currency, null);
 }
 
 /** A database bigint (Prisma returns bigint) as a safe JS number. */

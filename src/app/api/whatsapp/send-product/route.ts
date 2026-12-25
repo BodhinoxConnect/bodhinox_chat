@@ -2,6 +2,7 @@
 //   { conversation_id, kind: 'product', product_id, body?, footer?, client_request_id? }
 //   { conversation_id, kind: 'product_list', header, body, footer?, sections: [{ title, product_ids: [] }], client_request_id? }
 //   { conversation_id, kind: 'catalog', body, footer?, thumbnail_product_id?, client_request_id? }
+//   { conversation_id, kind: 'product_carousel', body, product_ids: [2..10], client_request_id? } (only while PRODUCT_CAROUSEL_ENABLED)
 // Product ids are products.id of the catalogue linked to the conversation's number; it sends from that number.
 //   200 { success, message_id, whatsapp_message_id }
 //   400/404/409 { error, code } refusal (nothing sent); 409 { error } without code: the outcome is
@@ -12,6 +13,7 @@ import { NextResponse } from 'next/server';
 
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { CommerceSendError, commerceMessageFromRequest, commerceRejectionKey, sendCommerceMessage } from '@/lib/commerce/catalog-send';
+import { productCarouselEnabled } from '@/lib/commerce/product-carousel';
 import { getT } from '@/lib/i18n/translate';
 import { UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
@@ -32,7 +34,9 @@ export async function POST(request: Request) {
     const body = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
     const conversationId = text(body.conversation_id) ?? '';
     const message = commerceMessageFromRequest(body);
-    if (!UUID.test(conversationId) || !message) {
+    // While its switch is off a carousel is an unknown kind.
+    const allowed = message && (message.kind !== 'product_carousel' || productCarouselEnabled()) ? message : null;
+    if (!UUID.test(conversationId) || !allowed) {
       return NextResponse.json({ error: t('invalid_message'), code: 'invalid_message' }, { status: 400 });
     }
     const requestId = typeof body.client_request_id === 'string' && UUID.test(body.client_request_id) ? body.client_request_id : randomUUID();
@@ -43,7 +47,7 @@ export async function POST(request: Request) {
         role: ctx.role,
         sender: 'agent',
         conversationId,
-        message,
+        message: allowed,
         intentKey: `commerce:inbox:${conversationId}:${requestId}`,
       });
       return NextResponse.json({ success: true, message_id: result.messageId, whatsapp_message_id: result.whatsappMessageId });

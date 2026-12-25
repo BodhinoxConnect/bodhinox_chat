@@ -8,16 +8,27 @@
  * Without the key (or with the switch off) only the first 12 stored links are shown and edited; a save keeps any stored links
  * after the 12th, so turning the switch off never loses a seller's links. With the switch off every answer here is exactly what
  * it was before v2.4-e1.
+ *
+ * fix-h, behind the same switch: a workspace whose plan has link_page (every plan) can publish this page without a shop. The
+ * save claims the address (a shop_storefronts row that stays unpublished; its UNIQUE handle settles a clash) and writes
+ * shop_link_page.published. withStandaloneLinkPage decides when that page shows: only where no open or locked shop does, so a
+ * live shop always owns its own page. A row saved before fix-h stays private until an admin saves it again.
  */
 import { assertFeature, getEntitlements } from '@/lib/billing/entitlements';
+import { requireSendingAllowed } from '@/lib/billing/suspension';
+import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { linkPageV2Enabled } from './link-page-config';
+import { postKey } from './link-page-keys';
 import type { PublicLinkPageExtras } from './link-page-grid';
 import { shopBaseUrlTx } from './shop-base-url';
 import { LINK_PAGE_LIMITS, readStoredLinks, type LinkPageInput, type PageLink } from './link-page-rules';
-import { loadPublicShopTx, withPublicShop, type PublicProduct, type PublicShop } from './public-shop';
+import { isShopHandleFormat, isShopHidden, loadPublicShopTx, withPublicShop, type PublicProduct, type PublicShop } from './public-shop';
+import { isUniqueViolation } from './returns';
 import { shopImageUrl } from './shop-images';
+import { shopShownHere } from './shop-page-host';
 import { loadProductsWith } from './shop-products';
+import { suggestHandle } from './shop-templates';
 import { auditStoreChange, StoreError } from './store-settings';
 
 export interface LinkPageView {
@@ -29,9 +40,19 @@ export interface LinkPageView {
   url: string | null;
   /** v2.4-e1, only while LINK_PAGE_V2_ENABLED is on: the most links this workspace may save (12, or 100 with link_page_plus). */
   max_links?: number;
+  /** fix-h, the five below only while the switch is on. The workspace's address, null until one is claimed. */
+  handle?: string | null;
+  /** An address to offer from the business name, only while there is none. */
+  handle_suggestion?: string | null;
+  /** The shop itself is open to the public: published, on a plan with the online store. */
+  shop_published?: boolean;
+  /** The shop is set to password or coming soon, so this page is closed too, with or without a published shop. */
+  shop_locked?: boolean;
+  /** The plan includes the page without a shop (link_page). */
+  standalone_allowed?: boolean;
 }
 
-interface Row { enabled: boolean; bio: string | null; links: unknown; featured_product_ids: unknown }
+interface Row { enabled: boolean; bio: string | null; links: unknown; featured_product_ids: unknown; published: boolean }
 
 /** Whether this workspace has the link page's extras (v2.4-e1): the switch and the plan key. */
 export async function linkPagePlusTx(tx: TenantTransaction, accountId: string, env: Record<string, string | undefined> = process.env): Promise<boolean> {
@@ -43,20 +64,57 @@ const maxLinksFor = (plus: boolean) => (plus ? LINK_PAGE_LIMITS.linksPlus : LINK
 
 const ids = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string').slice(0, LINK_PAGE_LIMITS.featured) : []);
 
+const readRowTx = async (tx: TenantTransaction, accountId: string): Promise<Row | null> =>
+  (await tx.$queryRaw<Row[]>`SELECT enabled, bio, links, featured_product_ids, published FROM shop_link_page WHERE account_id=${accountId}::uuid`)[0] ?? null;
+
 export function getLinkPage(ctx: TenantContext): Promise<LinkPageView> {
   return withTenant(ctx, async (tx) => {
-    const [row] = await tx.$queryRaw<Row[]>`SELECT enabled, bio, links, featured_product_ids FROM shop_link_page WHERE account_id=${ctx.accountId}::uuid`;
-    const [shop] = await tx.$queryRaw<{ handle: string; published: boolean }[]>`SELECT handle, published FROM shop_storefronts WHERE account_id=${ctx.accountId}::uuid`;
+    const row = await readRowTx(tx, ctx.accountId);
+    const [shop] = await tx.$queryRaw<{ handle: string; published: boolean; access_mode: string }[]>`SELECT handle, published, access_mode FROM shop_storefronts WHERE account_id=${ctx.accountId}::uuid`;
     const plus = await linkPagePlusTx(tx, ctx.accountId);
     const view: LinkPageView = {
       enabled: row?.enabled ?? false, bio: row?.bio ?? null, links: readStoredLinks(row?.links, maxLinksFor(plus)), featured_product_ids: ids(row?.featured_product_ids),
       url: shop?.published ? `${await shopBaseUrlTx(tx, ctx.accountId, shop.handle)}/links` : null,
     };
-    return linkPageV2Enabled() ? { ...view, max_links: maxLinksFor(plus) } : view;
+    if (!linkPageV2Enabled()) return view;
+    const { features } = await getEntitlements(tx, ctx.accountId);
+    const shopOpen = shop?.published === true && features.storefront === true;
+    const alone = !shopOpen && shop?.access_mode === 'open' && row?.enabled === true && row.published && features.link_page === true;
+    const [account] = shop ? [] : await tx.$queryRaw<{ name: string }[]>`SELECT name FROM accounts WHERE id=${ctx.accountId}::uuid`;
+    return {
+      ...view, max_links: maxLinksFor(plus),
+      // Only an address that opens: a published shop on a plan without the online store shows this page only by itself.
+      url: shop && (shopOpen || alone) ? view.url ?? `${await shopBaseUrlTx(tx, ctx.accountId, shop.handle)}/links` : null,
+      handle: shop?.handle ?? null, handle_suggestion: shop ? null : suggestHandle(account?.name ?? ''),
+      shop_published: shopOpen, shop_locked: !!shop && shop.access_mode !== 'open', standalone_allowed: features.link_page === true,
+    };
   });
 }
 
+/**
+ * fix-h: the workspace's address, claimed when it has none (an unpublished shop_storefronts row) and this save turns the page on
+ * under a plan with link_page. A draft, or a plan that cannot show the page, claims nothing: addresses are unique across all
+ * workspaces and are never given back. Never a rename: an address the workspace already has is changed in the Online store
+ * settings. True when it was claimed now. A clash with another workspace is a unique violation on the handle (handle_taken in
+ * saveLinkPage).
+ */
+async function claimHandleTx(tx: TenantTransaction, accountId: string, input: LinkPageInput): Promise<boolean> {
+  const [site] = await tx.$queryRaw<{ handle: string }[]>`SELECT handle FROM shop_storefronts WHERE account_id=${accountId}::uuid FOR UPDATE`;
+  if (site) {
+    if (input.handle && input.handle !== site.handle) throw new StoreError('invalid', { field: 'handle' });
+    return false;
+  }
+  if (!input.enabled || (await getEntitlements(tx, accountId)).features.link_page !== true) return false;
+  if (!input.handle) throw new StoreError('invalid_handle', { field: 'handle' });
+  const claimed = await tx.$executeRaw`INSERT INTO shop_storefronts(account_id,handle,published) VALUES(${accountId}::uuid,${input.handle},false)
+    ON CONFLICT (account_id) DO NOTHING`;
+  // Another save of this workspace claimed an address meanwhile.
+  if (claimed === 0) throw new StoreError('conflict');
+  return true;
+}
+
 export async function saveLinkPage(ctx: TenantContext & { userId: string }, input: LinkPageInput): Promise<LinkPageView> {
+  const v2 = linkPageV2Enabled();
   await withTenant(ctx, async (tx) => {
     const plus = await linkPagePlusTx(tx, ctx.accountId);
     if (input.links.length > LINK_PAGE_LIMITS.links) {
@@ -79,24 +137,41 @@ export async function saveLinkPage(ctx: TenantContext & { userId: string }, inpu
         if (Buffer.byteLength(JSON.stringify(links)) > LINK_PAGE_LIMITS.linksBytes) throw new StoreError('invalid', { field: 'links' });
       }
     }
-    await tx.$executeRaw`INSERT INTO shop_link_page(account_id,enabled,bio,links,featured_product_ids)
+    const claimed = v2 && await claimHandleTx(tx, ctx.accountId, input);
+    // fix-h: with the switch on a save also decides whether the page is public by itself; with it off a save can
+    // only take that back (page turned off), so a page never becomes public by itself when the switch returns.
+    if (v2) await tx.$executeRaw`INSERT INTO shop_link_page(account_id,enabled,bio,links,featured_product_ids,published)
+      VALUES(${ctx.accountId}::uuid,${input.enabled},${input.bio},${JSON.stringify(links)}::jsonb,${JSON.stringify(input.featuredProductIds)}::jsonb,${input.enabled})
+      ON CONFLICT (account_id) DO UPDATE SET enabled=EXCLUDED.enabled, bio=EXCLUDED.bio, links=EXCLUDED.links, featured_product_ids=EXCLUDED.featured_product_ids,
+        published=EXCLUDED.published`;
+    else await tx.$executeRaw`INSERT INTO shop_link_page(account_id,enabled,bio,links,featured_product_ids)
       VALUES(${ctx.accountId}::uuid,${input.enabled},${input.bio},${JSON.stringify(links)}::jsonb,${JSON.stringify(input.featuredProductIds)}::jsonb)
-      ON CONFLICT (account_id) DO UPDATE SET enabled=EXCLUDED.enabled, bio=EXCLUDED.bio, links=EXCLUDED.links, featured_product_ids=EXCLUDED.featured_product_ids`;
+      ON CONFLICT (account_id) DO UPDATE SET enabled=EXCLUDED.enabled, bio=EXCLUDED.bio, links=EXCLUDED.links, featured_product_ids=EXCLUDED.featured_product_ids,
+        published=shop_link_page.published AND EXCLUDED.enabled`;
     // Counts only: the labels and addresses are the seller's own words and stay out of the audit trail.
-    await auditStoreChange(tx, ctx, 'commerce.link_page_saved', ctx.accountId, { enabled: input.enabled, links: input.links.length, featured: input.featuredProductIds.length });
+    await auditStoreChange(tx, ctx, 'commerce.link_page_saved', ctx.accountId, { enabled: input.enabled, links: input.links.length, featured: input.featuredProductIds.length,
+      ...(v2 ? { handle_claimed: claimed } : {}) });
+  }).catch((error: unknown) => {
+    // The only unique key this save can hit is the address.
+    if (v2 && isUniqueViolation(error)) throw new StoreError('handle_taken', { field: 'handle' });
+    throw error;
   });
   return getLinkPage(ctx);
 }
 
-export interface PublicLinkPage { shop: PublicShop; bio: string | null; links: PageLink[]; products: PublicProduct[]; extras?: PublicLinkPageExtras }
+export interface PublicLinkPage { shop: PublicShop; bio: string | null; links: PageLink[]; products: PublicProduct[]; extras?: PublicLinkPageExtras;
+  /** fix-h: shown without a shop, so there is no shop button, product or product link. */
+  standalone?: true }
+
+type LoadExtras = (tx: TenantTransaction, accountId: string) => Promise<PublicLinkPageExtras>;
 
 /**
  * What a visitor sees; null when the shop is not open to them or the page is off. v2.4-e2: `extras` (the page passes
  * loadPublicExtrasTx only while LINK_PAGE_V2_ENABLED is on) adds the grid and the web form block in the same transaction.
  */
-export function loadPublicLinkPage(handle: string, extras?: (tx: TenantTransaction, accountId: string) => Promise<PublicLinkPageExtras>): Promise<PublicLinkPage | null> {
+export function loadPublicLinkPage(handle: string, extras?: LoadExtras): Promise<PublicLinkPage | null> {
   return withPublicShop(handle, async (tx, accountId) => {
-    const [row] = await tx.$queryRaw<Row[]>`SELECT enabled, bio, links, featured_product_ids FROM shop_link_page WHERE account_id=${accountId}::uuid`;
+    const row = await readRowTx(tx, accountId);
     if (!row?.enabled) return null;
     const plus = await linkPagePlusTx(tx, accountId);
     const shop = await loadPublicShopTx(tx, accountId);
@@ -110,9 +185,54 @@ export function loadPublicLinkPage(handle: string, extras?: (tx: TenantTransacti
   }).then((page) => page ?? null);
 }
 
+/**
+ * fix-h: tenant work for a visitor of a link page shown without a shop; null when it is not public that way. All of these hold:
+ * the switch is on, this address may show the handle, the page is on and published, the plan has link_page, the workspace is
+ * not suspended, there is no published shop on a plan with the online store (that shop, or its lock screen, owns the page), and
+ * the shop is not set to password or coming soon: unpublishing it, or losing the plan, must not open what its lock hid. An
+ * address claimed for this page alone has the default, open.
+ */
+export async function withStandaloneLinkPage<T>(handle: string, work: (tx: TenantTransaction, accountId: string, row: Row) => Promise<T>): Promise<T | null> {
+  if (!linkPageV2Enabled() || !isShopHandleFormat(handle) || !(await shopShownHere(handle))) return null;
+  const [hit] = await getWorkerPrisma().$queryRaw<{ account_id: string }[]>`SELECT account_id::text FROM resolve_public_link_page(${handle})`;
+  if (!hit) return null;
+  const accountId = hit.account_id;
+  try {
+    return await withTenant({ accountId, role: 'owner' }, async (tx) => {
+      const { features } = await getEntitlements(tx, accountId);
+      if (features.link_page !== true) return null;
+      await requireSendingAllowed(tx, accountId);
+      const row = await readRowTx(tx, accountId);
+      if (!row?.enabled || !row.published) return null;
+      const [shop] = await tx.$queryRaw<{ published: boolean; access_mode: string }[]>`SELECT published, access_mode FROM shop_storefronts WHERE account_id=${accountId}::uuid AND handle=${handle}`;
+      if (!shop || shop.access_mode !== 'open' || (shop.published && features.storefront === true)) return null;
+      return work(tx, accountId, row);
+    }, getWorkerPrisma());
+  } catch (error) {
+    if (isShopHidden(error)) return null;
+    throw error;
+  }
+}
+
+/** fix-h: what a visitor sees on a link page without a shop: no products, and a grid tile of a product opens its post. */
+export function loadStandaloneLinkPage(handle: string, extras?: LoadExtras): Promise<PublicLinkPage | null> {
+  return withStandaloneLinkPage(handle, async (tx, accountId, row): Promise<PublicLinkPage | null> => {
+    const shop = await loadPublicShopTx(tx, accountId);
+    if (!shop) return null;
+    const page: PublicLinkPage = {
+      // An uploaded logo is served by the shop's media route, which answers only for a published shop.
+      shop: { ...shop, logoUrl: shop.logoUrl?.startsWith('https://') ? shop.logoUrl : null },
+      bio: row.bio, links: readStoredLinks(row.links, maxLinksFor(await linkPagePlusTx(tx, accountId))), products: [], standalone: true,
+    };
+    if (!extras) return page;
+    const { grid, formKey } = await extras(tx, accountId);
+    return { ...page, extras: { grid: grid.map((t) => (t.external ? t : { ...t, key: postKey(t.mediaId), external: true })), formKey } };
+  });
+}
+
 /** v2.4-e2: the page as stored, links capped as the public page shows them; null when there is no row. */
 export async function readLinkPageTx(tx: TenantTransaction, accountId: string): Promise<{ enabled: boolean; links: PageLink[]; featuredProductIds: string[] } | null> {
-  const [row] = await tx.$queryRaw<Row[]>`SELECT enabled, bio, links, featured_product_ids FROM shop_link_page WHERE account_id=${accountId}::uuid`;
+  const row = await readRowTx(tx, accountId);
   if (!row) return null;
   const plus = await linkPagePlusTx(tx, accountId);
   return { enabled: row.enabled, links: readStoredLinks(row.links, maxLinksFor(plus)), featuredProductIds: ids(row.featured_product_ids) };

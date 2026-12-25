@@ -21,7 +21,7 @@ const noop = () => {};
 const stats = (over: Partial<ConversationStats> = {}): ConversationStats => ({
   started: { total: 10, inbound: 5, business: 3, campaignReply: 1, ad: 1 },
   byLifecycle: { bot: 1, requesting: 2, assigned: 3, resolved: 4 },
-  firstResponse: { count: 8, unanswered: 2, medianSeconds: 125, p90Seconds: 4000 },
+  firstResponse: { count: 8, unanswered: 2, medianSeconds: 125, p90Seconds: 4000, openCount: 0, openMedianSeconds: null, openP90Seconds: null },
   resolution: { resolved: 4, count: 3, medianSeconds: 90_000, p90Seconds: null },
   ...over,
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isStaleAttempt, orderRestockable } from './refunds';
+import { isStaleAttempt, orderRestockable, refundAmountFrom } from './refunds';
 
 const row = (extra: Partial<{ provider_refund_id: string | null; attempt: number; superseded_provider_refund_ids: string[] }> = {}) => ({
   provider_refund_id: null, attempt: 1, superseded_provider_refund_ids: [], ...extra,
@@ -52,5 +52,14 @@ describe('customer_refunds.superseded_provider_refund_ids (migration, schema and
     const inventory = JSON.parse(readFileSync('prisma/schema-inventory.json', 'utf8')) as { tables: Record<string, { name: string; type: string; nullable: boolean }[]> };
     expect(inventory.tables.customer_refunds.find((c) => c.name === 'superseded_provider_refund_ids'))
       .toMatchObject({ type: 'text[]', nullable: false });
+  });
+});
+
+describe('refundAmountFrom', () => {
+  it('reads a dot decimal or a number, and refuses a comma that is not a grouping', () => {
+    expect(refundAmountFrom('120.50', 'INR')).toBe(12050);
+    expect(refundAmountFrom(120.5, 'INR')).toBe(12050);
+    expect(refundAmountFrom('1,234.50', 'INR')).toBe(123450);
+    expect(() => refundAmountFrom('500,00', 'INR')).toThrow(expect.objectContaining({ code: 'invalid_amount' }));
   });
 });

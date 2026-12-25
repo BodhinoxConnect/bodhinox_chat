@@ -6,7 +6,7 @@ import { sameDocument } from "./builder-saving";
 
 /** `start`: the draft the builder opened with. `tidy`: a kept document as it would be saved. Both stay the same while the builder is open. */
 export function useDraftCopies({ user, account, start, tidy }: { user: string | null; account: string; start: ShopDocument; tidy: (doc: ShopDocument) => ShopDocument }) {
-  const [tab] = useState(() => `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`);
+  const [tab] = useState(() => `${Date.now().toString(36)}${crypto.getRandomValues(new Uint32Array(2)).join("")}`);
   const [found, setFound] = useState<DraftCopy[]>([]);
   useEffect(() => {
     if (!user) return;

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   planError: null as unknown,
@@ -21,6 +21,16 @@ const h = vi.hoisted(() => ({
   haltedTemplate: undefined as undefined | { name: string; language: string },
   halts: [] as unknown[][],
   paced: [] as unknown[][],
+  claimers: [] as unknown[][],
+  mediaKind: null as null | string,
+  mediaPhase: { done: true, worked: false } as { done: boolean; worked: boolean; stopped?: boolean; waiting?: boolean },
+  mediaCalls: [] as unknown[][],
+  linksLeft: undefined as undefined | string[],
+  planOnly: [] as unknown[],
+  remaining: 0,
+  claimOk: true,
+  deletedTemplate: null as null | { left: boolean },
+  deletedCalls: [] as unknown[][],
 }));
 
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
@@ -39,13 +49,20 @@ vi.mock('@/lib/broadcasts/schedule', () => ({
   broadcastDispatchable: async () => true,
   lockBroadcastDelivery: async () => true,
   unlockBroadcastDelivery: async () => { h.unlocked += 1; },
-  claimBroadcastStart: async () => { h.claimed += 1; return true; },
+  claimBroadcastStart: async () => { h.claimed += 1; return h.claimOk; },
+  failDeletedTemplatePeople: async (...args: unknown[]) => { h.deletedCalls.push(args); return h.deletedTemplate; },
   prepareFailedRetry: async (_account: string, _broadcast: string, retryId: string) => { h.steps.push(`prepare:${retryId}`); return 1; },
 }));
 vi.mock('@/lib/broadcasts/pause', () => ({ broadcastHalted: async () => false }));
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_scope: unknown, fn: (tx: unknown) => unknown) => fn({ tx: true }) }));
 vi.mock('@/lib/whatsapp/send-refusals', () => ({ haltCampaigns: async (...args: unknown[]) => { h.halts.push(args); return []; } }));
 vi.mock('@/lib/whatsapp/send-pacing', () => ({ paceBulkSend: async (...args: unknown[]) => { h.paced.push(args); } }));
+const claim = async () => 1;
+vi.mock('@/lib/broadcasts/cost-cap', () => ({ makeCostClaimer: async (...args: unknown[]) => { h.claimers.push(args); return claim; } }));
+vi.mock('@/lib/broadcasts/person-media', () => ({
+  LINK_RECHECK_DELAY_MS: 60_000,
+  checkCampaignMediaLinks: async (...args: unknown[]) => { h.steps.push('links'); h.mediaCalls.push(args); return h.mediaPhase; },
+}));
 vi.mock('@/lib/broadcasts/send-window', () => ({
   requeueForSendWindow: async (...args: unknown[]) => { h.windowWaits.push(args); return h.outsideWindow; },
 }));
@@ -54,10 +71,11 @@ vi.mock('@/lib/broadcasts/instagram', () => ({
   deliverInstagramBroadcast: async (...args: unknown[]) => { h.igCalls.push(args); return h.igPass; },
 }));
 vi.mock('@/lib/whatsapp/broadcast-resume', () => ({
-  planBroadcastResume: async () => {
+  planBroadcastResume: async (...args: unknown[]) => {
+    h.planOnly.push(args[4]);
     h.steps.push('plan');
     if (h.planError) throw h.planError;
-    return { plan: { phoneNumberId: 'pn-1', templateName: 'promo', templateLanguage: 'en_US' }, remaining: 0 };
+    return { plan: { phoneNumberId: 'pn-1', templateName: 'promo', templateLanguage: 'en_US', ...(h.mediaKind ? { personMediaKind: h.mediaKind } : {}) }, remaining: h.remaining };
   },
 }));
 vi.mock('@/lib/whatsapp/broadcast-core', () => {
@@ -74,7 +92,7 @@ vi.mock('@/lib/whatsapp/broadcast-core', () => {
       if (h.halted) return { sent: 1, throttled: false, halted: h.halted, haltedTemplate: h.haltedTemplate };
       if (h.timedOut) return { sent: 3, throttled: false, timedOut: true };
       if (h.stopped) return { sent: 0, throttled: false, stopped: true };
-      return h.throttled ? { sent: 0, throttled: true } : { sent: 1, throttled: false };
+      return h.throttled ? { sent: 0, throttled: true } : { sent: 1, throttled: false, ...(h.linksLeft ? { linksLeft: h.linksLeft } : {}) };
     },
     finalizeBroadcastStatus: async () => { h.finalized += 1; },
   };
@@ -91,7 +109,9 @@ function reset() {
   Object.assign(h, {
     planError: null, claimed: 0, delivered: 0, finalized: 0, unlocked: 0, enqueued: [], steps: [], throttled: false, stopped: false,
     channel: 'whatsapp', igPass: { sent: 1, failed: 0, remaining: 0, stopped: false }, igCalls: [], timedOut: false, deliverOptions: null,
-    windowWaits: [], outsideWindow: false, halted: null, haltedTemplate: undefined, halts: [], paced: [],
+    windowWaits: [], outsideWindow: false, halted: null, haltedTemplate: undefined, halts: [], paced: [], claimers: [],
+    mediaKind: null, mediaPhase: { done: true, worked: false }, mediaCalls: [], linksLeft: undefined, planOnly: [],
+    remaining: 0, claimOk: true, deletedTemplate: null, deletedCalls: [],
   });
 }
 const job = { id: 'job-1', type: 'broadcast.dispatch', tenant_id: ACCOUNT, payload: { broadcastId: BROADCAST, scope: 'pending' } } as unknown as Job;
@@ -289,5 +309,153 @@ describe('broadcast.dispatch after a Meta refusal (batch 5)', () => {
     expect(h.unlocked).toBe(1);
     expect(warn).toHaveBeenCalledWith('[worker] broadcast paused by a Meta refusal', { broadcastId: BROADCAST, reason: 'spam_limit' });
     warn.mockRestore();
+  });
+});
+
+describe('broadcast.dispatch with cost caps (ie-e)', () => {
+  beforeEach(reset);
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('counts nothing while the switch is off', async () => {
+    for (const value of [undefined, 'TRUE', '1']) {
+      vi.stubEnv('CAMPAIGN_COST_CAP_ENABLED', value);
+      await handleJob(job);
+      expect(h.deliverOptions).not.toHaveProperty('claimCost');
+    }
+    expect(h.claimers).toEqual([]);
+  });
+
+  it('claims the cost of a WhatsApp campaign, never of an Instagram one', async () => {
+    vi.stubEnv('CAMPAIGN_COST_CAP_ENABLED', 'true');
+    await handleJob(job);
+    expect(h.deliverOptions!.claimCost).toBe(claim);
+    expect(h.claimers).toEqual([[ACCOUNT, BROADCAST, expect.any(Function)]]);
+    h.channel = 'instagram';
+    await handleJob(job);
+    expect(h.igCalls).toHaveLength(1);
+    expect(h.claimers).toHaveLength(1);
+  });
+
+  it('queues no follow-up pass and settles nothing after a cap paused the campaign', async () => {
+    vi.stubEnv('CAMPAIGN_COST_CAP_ENABLED', 'true');
+    h.stopped = true;
+    await handleJob(job);
+    expect(h.enqueued).toEqual([]);
+    expect(h.finalized).toBe(0);
+    expect(h.unlocked).toBe(1);
+  });
+});
+
+describe('broadcast.dispatch of a campaign with a file per person (v3.1-a)', () => {
+  beforeEach(() => { reset(); h.mediaKind = 'image'; });
+
+  it('checks the links before it starts sending, and plans again once some were handled', async () => {
+    h.mediaPhase = { done: true, worked: true };
+    await handleJob(job);
+    expect(h.steps).toEqual(['plan', 'links', 'plan']);
+    expect(h.mediaCalls[0].slice(0, 3)).toEqual([ACCOUNT, BROADCAST, 'image']);
+    expect([h.claimed, h.delivered]).toEqual([1, 1]);
+    reset();
+    h.mediaKind = 'image';
+    await handleJob(job);
+    expect(h.steps).toEqual(['plan', 'links']);
+    expect(h.delivered).toBe(1);
+  });
+
+  it('sends nothing while links are left, and queues one next pass', async () => {
+    h.mediaPhase = { done: false, worked: true };
+    await handleJob(job);
+    expect([h.claimed, h.delivered, h.unlocked]).toEqual([0, 0, 1]);
+    expect(h.enqueued).toEqual([['broadcast.dispatch', { broadcastId: BROADCAST, scope: 'pending' },
+      expect.objectContaining({ tenantId: ACCOUNT, requeueCompleted: true, dedupeKey: `broadcast:${BROADCAST}:media:job-1` })]]);
+  });
+
+  it('waits a minute for links that did not answer', async () => {
+    h.mediaPhase = { done: false, worked: false, waiting: true };
+    const before = Date.now();
+    await handleJob(job);
+    expect(h.delivered).toBe(0);
+    expect((h.enqueued[0] as unknown[])[1]).toEqual({ broadcastId: BROADCAST, scope: 'pending' });
+    expect(((h.enqueued[0] as unknown[])[2] as { runAt: Date }).runAt.getTime()).toBeGreaterThanOrEqual(before + 60_000);
+  });
+
+  it('queues a next pass for the people whose link "Retry failed" had no time to open, and only for them', async () => {
+    const left = ['33333333-3333-4333-8333-333333333333'];
+    h.linksLeft = left;
+    const before = Date.now();
+    await handleJob({ ...job, payload: { broadcastId: BROADCAST, scope: 'failed', retryId: ACCOUNT } } as unknown as Job);
+    expect((h.deliverOptions!.linkDeadline as number) - before).toBeLessThan(31_000);
+    expect(h.enqueued).toEqual([['broadcast.dispatch', { broadcastId: BROADCAST, scope: 'failed', throttles: 0, recipientIds: left },
+      expect.objectContaining({ tenantId: ACCOUNT, dedupeKey: `broadcast:${BROADCAST}:links:job-1` })]]);
+    // That pass plans those people only.
+    h.linksLeft = undefined;
+    await handleJob({ ...job, payload: (h.enqueued[0] as unknown[])[1] } as unknown as Job);
+    expect(h.planOnly).toEqual([undefined, left]);
+  });
+
+  it('queues the pass of pending people only after the last links pass, so the campaign settles once', async () => {
+    const left = ['33333333-3333-4333-8333-333333333333'];
+    const run = (payload: unknown) => { h.enqueued = []; return handleJob({ ...job, payload } as unknown as Job); };
+    const queued = () => h.enqueued.map((args) => (args as unknown[])[1]);
+    const links = { broadcastId: BROADCAST, scope: 'failed', throttles: 0, recipientIds: left, pendingAfter: true };
+    const pending = { broadcastId: BROADCAST, scope: 'pending', throttles: 0 };
+    h.linksLeft = left;
+    h.remaining = 5;
+    await run({ broadcastId: BROADCAST, scope: 'failed', retryId: ACCOUNT });
+    expect(queued()).toEqual([links]);
+    // Still links left: handed on again.
+    h.remaining = 0;
+    await run(links);
+    expect(queued()).toEqual([links]);
+    h.linksLeft = undefined;
+    await run(links);
+    expect(queued()).toEqual([pending]);
+    // Everyone of the links pass was handled meanwhile.
+    h.planError = new BroadcastError('nothing_to_resume', 'Nobody left', 400);
+    await run(links);
+    expect(queued()).toEqual([pending]);
+    // Without links left the pass is queued as before, with the same payload.
+    h.planError = null;
+    h.remaining = 5;
+    await run({ broadcastId: BROADCAST, scope: 'failed', retryId: ACCOUNT });
+    expect(queued()).toEqual([{ broadcastId: BROADCAST, scope: 'pending', retryId: ACCOUNT, throttles: 0 }]);
+  });
+
+  it('sends nothing once stopped; a closed send window gets its own wait', async () => {
+    h.mediaPhase = { done: false, worked: true, stopped: true };
+    await handleJob(job);
+    expect([h.claimed, h.delivered]).toEqual([0, 0]);
+    expect(h.enqueued).toEqual([]);
+    expect(h.windowWaits).toHaveLength(2);
+  });
+
+  it('leaves "Retry failed" to the check before each person, and other campaigns alone', async () => {
+    await handleJob({ ...job, payload: { broadcastId: BROADCAST, scope: 'failed' } } as unknown as Job);
+    h.mediaKind = null;
+    await handleJob(job);
+    expect(h.mediaCalls).toEqual([]);
+    expect(h.delivered).toBe(2);
+  });
+});
+
+describe('broadcast.dispatch that could not start', () => {
+  beforeEach(() => { reset(); h.claimOk = false; });
+
+  it('only returns when the campaign was paused, cancelled or taken', async () => {
+    await handleJob(job);
+    expect([h.claimed, h.delivered, h.finalized, h.enqueued.length, h.unlocked]).toEqual([1, 0, 0, 0, 1]);
+  });
+
+  it('settles the campaign when its template was deleted, and goes on with people who are left', async () => {
+    h.deletedTemplate = { left: false };
+    await handleJob(job);
+    expect([h.delivered, h.finalized, h.enqueued.length]).toEqual([0, 1, 0]);
+    h.deletedTemplate = { left: true };
+    await handleJob(job);
+    expect(h.enqueued.map((args) => (args as unknown[])[1])).toEqual([{ broadcastId: BROADCAST, scope: 'pending', throttles: 0 }]);
+    // "Retry failed" leaves pending people to their own pass.
+    await handleJob({ ...job, payload: { broadcastId: BROADCAST, scope: 'failed' } } as unknown as Job);
+    expect(h.enqueued).toHaveLength(1);
+    expect(h.deletedCalls.map((args) => (args[3] as { pending: boolean }).pending)).toEqual([true, true, false]);
   });
 });

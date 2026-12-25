@@ -25,6 +25,7 @@ import { parseAllowedDomain, WIDGET_NAME_MAX } from '@/lib/webchat/config';
 import type { WebWidgetDetail, WebWidgetSummary } from '@/lib/webchat/widgets';
 import { SettingsPanelHead } from '../settings-panel-head';
 import { SettingsBlock, SettingsGroup } from '../settings-row';
+import { WebchatFlowsCard } from './flows-card';
 import { createBody, createWidgetRequest, loadWidgetRequest } from './webchat-actions';
 import { WidgetTabs } from './widget-tabs';
 
@@ -50,11 +51,11 @@ export function WebchatSection() {
       </div>
     );
   }
-  return <WebchatAdmin available={available} />;
+  return <WebchatAdmin available={available} flows={channels?.webchat?.flows === true} />;
 }
 
-/** `initial` seeds the list (it is loaded on mount either way). */
-export function WebchatAdmin({ available, initial = null }: { available: boolean; initial?: WebchatListState | null }) {
+/** `initial` seeds the list (it is loaded on mount either way). `flows`: website chat flows are on (left-e). */
+export function WebchatAdmin({ available, initial = null, flows = false }: { available: boolean; initial?: WebchatListState | null; flows?: boolean }) {
   const t = useTranslations('Webchat.settings');
   const tErrors = useTranslations('Webchat.errors');
   const [list, setList] = useState<WebchatListState | null>(initial);
@@ -177,6 +178,7 @@ export function WebchatAdmin({ available, initial = null }: { available: boolean
             chevron />
         ))}
       </SettingsGroup>
+      {flows && <WebchatFlowsCard canCreate={available} />}
       </div>
     </div>
   );

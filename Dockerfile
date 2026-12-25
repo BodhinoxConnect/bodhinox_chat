@@ -30,6 +30,9 @@ ARG NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED
 # "true" (with the line above) shows the Call button and call permissions; the server switch
 # WHATSAPP_CALLING_OUTBOUND_ENABLED must be "true" too (web and worker). Unset: off, as before.
 ARG NEXT_PUBLIC_WHATSAPP_CALLING_OUTBOUND_ENABLED
+# "true" (with calling) shows calling hours, the missed-call message and the call button in templates; the server switch
+# WHATSAPP_CALL_HOURS_ENABLED must be "true" too (worker first, then web). Unset: off, as before.
+ARG NEXT_PUBLIC_WHATSAPP_CALL_HOURS_ENABLED
 # "true" shows call recording (settings, the Recording dot, the player); the server switch
 # WHATSAPP_CALL_RECORDING_ENABLED must be "true" too (web and worker). Unset: off, as before.
 ARG NEXT_PUBLIC_WHATSAPP_CALL_RECORDING_ENABLED
@@ -78,6 +81,9 @@ ARG NEXT_PUBLIC_DM_VARIATIONS_ENABLED
 # v2.4-g: "true" shows the Mailchimp card, a web form's Send to Mailchimp section and the flow action Add to Mailchimp list;
 # the server switch EMAIL_TOOLS_ENABLED must be "true" too. Unset: off, as before.
 ARG NEXT_PUBLIC_EMAIL_TOOLS_ENABLED
+# v3.0-h: "true" shows the Carousel tab in the inbox's Send products dialog;
+# the server switch PRODUCT_CAROUSEL_ENABLED must be "true" too. Unset: off, as before.
+ARG NEXT_PUBLIC_PRODUCT_CAROUSEL_ENABLED
 # The deployed commit, shown on Khaga Support page notes (next.config.ts env NEXT_PUBLIC_BUILD_SHA).
 ARG RAILWAY_GIT_COMMIT_SHA
 ENV NEXT_TELEMETRY_DISABLED=1

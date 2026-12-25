@@ -58,8 +58,11 @@ export function CallRow({ call, chatHref }: { call: CallListItem; chatHref: stri
           <span className="hidden min-[360px]:inline">{' · '}{call.number.label}</span>
           {answeredBy && <span className="hidden sm:inline">{' · '}{answeredBy}</span>}
         </span>
-        {call.returned === false && (
-          <Badge variant="outline" data-call-not-returned className="mt-1 h-5 text-xs">{t('notReturned')}</Badge>
+        {(call.outside_hours || call.returned === false) && (
+          <span className="mt-1 flex flex-wrap items-center gap-1.5">
+            {call.outside_hours && <Badge variant="secondary" data-call-outside-hours className="h-5 text-xs">{t('outsideHours')}</Badge>}
+            {call.returned === false && <Badge variant="outline" data-call-not-returned className="h-5 text-xs">{t('notReturned')}</Badge>}
+          </span>
         )}
         <RecordingPlayer call={call} />
         <CallTranscript call={call} />

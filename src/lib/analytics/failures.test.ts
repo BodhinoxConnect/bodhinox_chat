@@ -47,6 +47,12 @@ describe('failureReport', () => {
     expect(buildReport(rows, null).reasons.every((x) => x.autoRetried === null)).toBe(true);
   });
 
+  it('names our own campaign skips by their reason, without the internal code', () => {
+    const r = buildReport([{ code: -4701, uncertain: false, chat: 0, campaign: 2 }, { code: -4702, uncertain: false, chat: 0, campaign: 1 }], new Map());
+    expect(r.reasons.map((x) => [x.code, x.reason, x.total])).toEqual([[null, 'campaign_missing_value', 2], [null, 'campaign_media_link', 1]]);
+    expect(failureReportCsv(r)).not.toContain('-470');
+  });
+
   it('lists Meta limits the retry got past in the limits card only, never in the totals', () => {
     const r = buildReport([{ code: 131047, uncertain: false, chat: 1, campaign: 0 }], new Map([[130429, 3], [131047, 2], [131056, 0]]));
     expect(r).toMatchObject({ total: 1, chat: 1, campaign: 0 });

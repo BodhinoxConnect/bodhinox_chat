@@ -15,6 +15,7 @@ import { isStaging } from '@/lib/runtime/app-env';
 import { hostOf, isAppHost, isShopHostname, SHOP_DOMAIN_HEADER, shopDomainOrigin, shortShopPath } from './shop-domain-config';
 import { domainShop, handleDomain, type DomainShop } from './shop-domain-lookup';
 import { SHOP_HANDLE } from './shop-templates';
+import { customerTicketsEnabled } from '@/lib/customer-tickets/flag';
 import { webFormsEnabled } from '@/lib/web-forms/config';
 
 /** Public shop page views per client IP per minute (in memory, best effort). */
@@ -28,17 +29,19 @@ export const APP_FOLDERS: ReadonlySet<string> = new Set([
   'ads', 'agents', 'analytics', 'api', 'appointments', 'auth', 'automation', 'automations', 'book', 'broadcasts', 'c', 'commerce',
   'contact', 'contacts', 'dashboard', 'data-deletion', 'device-approval', 'f', 'flows', 'fonts', 'forgot-password', 'forms', 'help',
   'inbox', 'instagram', 'join', 'login', 'manifest.webmanifest', 'mfa', 'my-booking', 'notifications', 'pipelines', 'platform',
-  'pricing', 'privacy', 'r', 'reports', 'reset-password', 's', 'settings', 'shop', 'signup', 'status', 'support', 'tasks', 'templates',
+  'pricing', 'privacy', 'r', 'reports', 'reset-password', 's', 'settings', 'shop', 'signup', 'status', 'support', 'tasks', 'templates', 'tickets',
   'terms', 'unsubscribe', 'verify-email', 'w', 'whatsapp', 'widget', 'workspaces',
 ]);
 
 /**
  * 'f' (v2.4-f web forms) is the app's only while WEB_FORMS_ENABLED is on, and then only a form address (/f/<12-char key>), so
- * a seller's own redirects under /f keep working on the shop's address.
+ * a seller's own redirects under /f keep working on the shop's address. 'tickets' (v2.2-e) is the app's only while
+ * CUSTOMER_TICKETS_ENABLED is on, for the same reason.
  */
 const WEB_FORM_PAGE = /^\/f\/[a-z0-9]{12}\/?$/;
 const isAppPath = (pathname: string) => {
   const folder = pathname.split('/')[1];
+  if (folder === 'tickets') return customerTicketsEnabled();
   return folder === 'f' ? webFormsEnabled() && WEB_FORM_PAGE.test(pathname) : APP_FOLDERS.has(folder);
 };
 

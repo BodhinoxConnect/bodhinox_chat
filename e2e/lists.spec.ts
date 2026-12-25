@@ -8,7 +8,7 @@ test.describe('static lists, tag categories and workspace attributes', () => {
     await login(page, fixtures().users.agent);
     await page.goto('/contacts');
 
-    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Add list' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Name', { exact: true }).fill(`Event ${runId}`);

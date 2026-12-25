@@ -69,12 +69,39 @@ function query(filters: Filters, cursor?: string | null): string {
   return qs ? `?${qs}` : '';
 }
 
-/** A lead in one line: when, which form and ad, then the answers (or why there are none). */
+/** What became of the form's auto-reply to this lead; null when there was none (or AD_LEAD_FOLLOWUP_ENABLED is off). */
+export function followupText(lead: LeadDto, t: (key: string) => string): string | null {
+  if (!lead.followup) return null;
+  const { status, reason } = lead.followup;
+  return [t(`leads.followup.${status}`), reason && t(`leads.followup.reason.${reason}`)].filter(Boolean).join(': ');
+}
+
+/** Saves the matching leads as a CSV file; returns the error to show, or null. */
+export async function downloadLeadsCsv(search: string, fallback: string): Promise<string | null> {
+  try {
+    const res = await authFetch(`/api/meta-ads/leads/export${search}`);
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      return body.message || body.error || fallback;
+    }
+    const url = URL.createObjectURL(await res.blob());
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'meta-leads.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+    return null;
+  } catch {
+    return fallback;
+  }
+}
+
+/** A lead in one line: when, which form and ad, then the answers (or why there are none) and its auto-reply. */
 export function leadSummary(lead: LeadDto, t: (key: string) => string, when: (iso: string) => string): string {
   const answers = lead.status !== 'fetched'
     ? [t(`leads.status.${lead.status}`)]
     : lead.answers.map((a) => a.values.join(', ')).filter(Boolean);
-  return [when(lead.receivedAt), lead.formName || lead.formId, lead.adName || lead.adId, ...answers]
+  return [when(lead.receivedAt), lead.formName || lead.formId, lead.adName || lead.adId, ...answers, followupText(lead, t)]
     .filter(Boolean)
     .join(' · ');
 }
@@ -191,24 +218,9 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
 
   async function exportCsv() {
     setBusy('export');
-    try {
-      const res = await authFetch(`/api/meta-ads/leads/export${query(filters)}`);
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        toast.error(body.message || body.error || t('loadFailed'));
-        return;
-      }
-      const url = URL.createObjectURL(await res.blob());
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'meta-leads.csv';
-      link.click();
-      URL.revokeObjectURL(url);
-    } catch {
-      toast.error(t('loadFailed'));
-    } finally {
-      setBusy(null);
-    }
+    const error = await downloadLeadsCsv(query(filters), t('loadFailed'));
+    if (error) toast.error(error);
+    setBusy(null);
   }
 
   async function remove(lead: LeadDto) {
@@ -362,6 +374,7 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
                     leading={<PersonAvatar name={named ? name : null} icon={LEAD_ICONS[lead.status]} />}
                     name={name}
                     detail={lead.status !== 'fetched' ? t(`leads.statusHelp.${lead.status}`) : <span className="max-sm:line-clamp-1 max-sm:break-all">{rest}</span>}
+                    note={lead.followup && <span className="text-muted-foreground">{followupText(lead, (key) => t(key))}</span>}
                     value={
                       <>
                         <span className="block wrap-anywhere sm:max-w-56">{lead.formName || lead.formId || '-'}</span>
@@ -410,6 +423,7 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
                   ['ad', t('leads.ad'), open.adName || open.adId || '-'],
                   ['contact', t('leads.contact'), open.contactName || t('leads.noContact')],
                   ['received', t('leads.receivedAt'), receivedWhen(open.receivedAt)],
+                  ...(open.followup ? [['followup', t('forms.followup.button'), followupText(open, (key) => t(key)) ?? '-'] as [string, string, string]] : []),
                 ]} />
                 {/* Notes, chats and a template message all start from the contact. */}
                 {open.contactId && (

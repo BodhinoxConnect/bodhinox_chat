@@ -36,7 +36,7 @@ export const shortName = (value: string | null | undefined): string | null =>
 
 /** A flow's channel, or null when it runs on both. */
 export const channelOfScope = (scope: string | null | undefined): Channel | null =>
-  scope === 'any' ? null : scope === 'instagram' ? 'instagram' : 'whatsapp';
+  scope === 'any' || scope === 'webchat' ? null : scope === 'instagram' ? 'instagram' : 'whatsapp';
 
 export function findingId(finding: Omit<HealthFinding, 'id'>): string {
   const parts = [finding.rule, finding.item.kind, finding.item.id, finding.step?.key ?? null, finding.step?.type ?? null,

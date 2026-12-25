@@ -80,8 +80,8 @@ describe("automations panel", () => {
     const day = (date: string, currency: string, orders: number, netMinor: number) => ({ day: date, currency, orders, netMinor });
     h.report = { data: {
       range: { preset: "30d", startDay: "2026-12-01", endDay: "2026-12-30", days: 30, timezone: "Asia/Kolkata" },
-      sales: { byDay: [day("2026-12-02", "INR", 1, 100_000), day("2026-12-03", "INR", 3, 500_000), day("2026-12-03", "USD", 7, 99_900)],
-        byChannel: [{ channel: "whatsapp", currency: "INR", orders: 4, netMinor: 600_000 }, { channel: "shopify", currency: "USD", orders: 7, netMinor: 99_900 }],
+      sales: { byDay: [day("2026-12-02", "INR", 1, 100_000), day("2026-12-03", "INR", 3, 500_000), day("2026-12-03", "USD", 2, 99_900)],
+        byChannel: [{ channel: "whatsapp", currency: "INR", orders: 4, netMinor: 600_000 }, { channel: "shopify", currency: "USD", orders: 2, netMinor: 99_900 }],
         byProduct: [], productsTruncated: false },
       previousRange: { startDay: "2026-11-01", endDay: "2026-11-30" },
       previousByDay: [day("2026-11-02", "INR", 2, 300_000)],

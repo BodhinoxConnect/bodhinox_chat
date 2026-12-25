@@ -25,6 +25,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/use-auth";
 import { authFetch } from "@/lib/auth/client";
+import { isCurrencyCode, MoneyError } from "@/lib/commerce/money";
+import { canonicalAmount, moneyInputExample } from "@/lib/format/money-input";
 import { whatsappPayUiEnabled } from "@/lib/payments/whatsapp-pay/enabled";
 import { cn } from "@/lib/utils";
 
@@ -71,6 +73,7 @@ export function SendPaymentLinkDialog({ open, onOpenChange, conversationId }: {
   conversationId: string;
 }) {
   const t = useTranslations("Inbox.sendPaymentLink");
+  const tm = useTranslations("MoneyInput");
   const { defaultCurrency } = useAuth();
   const [amount, setAmount] = useState("");
   const [currency, setCurrency] = useState("INR");
@@ -130,14 +133,27 @@ export function SendPaymentLinkDialog({ open, onOpenChange, conversationId }: {
     if (send?.status !== "uncertain") setRequestId(crypto.randomUUID());
   };
 
+  /** The amount for the API, or null (with a toast) when the text is not clearly one amount: nothing is sent. */
+  const readAmount = (code: string): string | null => {
+    try {
+      return canonicalAmount(amount, code);
+    } catch (err) {
+      if (!(err instanceof MoneyError)) throw err;
+      toast.error(tm("retype", { example: moneyInputExample(code) }));
+      return null;
+    }
+  };
+
   const create = async () => {
+    const canonical = readAmount(currency);
+    if (canonical === null) return;
     setBusy(true);
     try {
       const res = await authFetch("/api/payments/links", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          amount: amount.trim(),
+          amount: canonical,
           currency,
           description: description.trim() || undefined,
           message,
@@ -175,13 +191,15 @@ export function SendPaymentLinkDialog({ open, onOpenChange, conversationId }: {
   };
 
   const sendPayInChat = async () => {
+    const canonical = readAmount("INR");
+    if (canonical === null) return;
     setBusy(true);
     try {
       const res = await authFetch("/api/payments/whatsapp-pay/requests", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          amount: amount.trim(),
+          amount: canonical,
           currency: "INR",
           description: description.trim() || undefined,
           message,
@@ -279,7 +297,7 @@ export function SendPaymentLinkDialog({ open, onOpenChange, conversationId }: {
             <div className="bg-muted/60 focus-within:ring-primary/35 flex items-center gap-2 rounded-2xl px-4 py-3 ring-1 ring-transparent transition-shadow">
               <div className="min-w-0 flex-1">
                 <label htmlFor="pay-amount" className="text-muted-foreground block text-xs font-semibold">{t("amount")}</label>
-                <input id="pay-amount" inputMode="decimal" value={amount} maxLength={20} placeholder="499.00" onChange={(e) => setAmount(e.target.value)}
+                <input id="pay-amount" inputMode="decimal" value={amount} maxLength={20} placeholder={payInChat || isCurrencyCode(currency) ? moneyInputExample(payInChat ? "INR" : currency) : "499.00"} onChange={(e) => setAmount(e.target.value)}
                   className="placeholder:text-muted-foreground/50 w-full bg-transparent text-[26px] leading-9 font-semibold tracking-tight tabular-nums outline-none" />
               </div>
               <div className="shrink-0">

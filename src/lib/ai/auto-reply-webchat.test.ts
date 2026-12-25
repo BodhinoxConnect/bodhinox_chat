@@ -29,6 +29,7 @@ const h = vi.hoisted(() => ({
   history: null as { role: 'user' | 'assistant'; content: string }[] | null,
   pick: { kind: 'legacy' } as Record<string, unknown>,
   conv: null as Record<string, unknown> | null,
+  exact: vi.fn(),
 }))
 
 vi.mock('./config', () => ({ loadAiConfig: h.loadAiConfig, aiUnavailableReason: vi.fn(async () => null) }))
@@ -37,7 +38,7 @@ vi.mock('./knowledge', () => ({ retrieveKnowledgeScored: async () => ({ chunks: 
 vi.mock('./generate', () => ({ generateReply: h.generateReply }))
 vi.mock('./agents', async (importOriginal) => ({ ...(await importOriginal<typeof import('./agents')>()), pickAgent: async () => h.pick }))
 vi.mock('./reply-events', () => ({ recordReplyEvent: h.recordReplyEvent, recordDailySkip: h.recordDailySkip }))
-vi.mock('./budget', () => ({ reserveAi: h.reserveAi, settleAi: async () => {}, failAi: async () => {}, chatTokenEstimate: () => 1 }))
+vi.mock('./budget', () => ({ reserveAi: h.reserveAi, settleAi: async () => {}, failAi: async () => {}, releaseAi: async () => {}, chatTokenEstimate: () => 1 }))
 vi.mock('./customer-context', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./customer-context')>()),
   loadPublicCatalogueContext: h.catalogue, loadCustomerContextForReply: h.customer, loadCustomerContext: h.customer,
@@ -55,9 +56,10 @@ vi.mock('@/lib/whatsapp/meta-api', () => ({ sendTypingIndicator: h.sendTypingInd
 vi.mock('./instagram-send', () => ({
   assertInstagramAiReady: h.igSend, prepareInstagramAiReply: h.igSend, sendInstagramAiReply: h.igSend, instagramRefusalCode: () => null,
 }))
+vi.mock('./exact-answers', async (importOriginal) => ({ ...(await importOriginal<typeof import('./exact-answers')>()), findExactAnswers: h.exact }))
 vi.mock('@/lib/webchat/limits', () => ({ limitWebchatAi: h.limit }))
 vi.mock('./webchat-send', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./webchat-send')>()), webchatAiReady: h.ready, sendWebchatAiReply: h.send,
+  ...(await importOriginal<typeof import('./webchat-send')>()), webchatAiReady: h.ready, sendWebchatAiReply: h.send, webchatFlowRunActive: async () => false,
 }))
 vi.mock('./admin-client', () => ({
   databaseAdmin: () => ({
@@ -76,7 +78,8 @@ vi.mock('./admin-client', () => ({
 }))
 vi.mock('./holding-message', () => ({ resolveHoldingMessage: vi.fn(async () => 'Thanks for waiting!') }))
 
-import { dispatchInboundToAiReply } from './auto-reply'
+import { enqueueJob } from '@/lib/jobs/queue'
+import { AI_AUTO_REPLY_BURST_JOB, dispatchInboundToAiReply } from './auto-reply'
 import { WEBCHAT_REPLY_RULE } from './agent-profile'
 import { WebchatAiRefusal } from './webchat-send'
 
@@ -105,6 +108,7 @@ beforeEach(() => {
   h.ready.mockResolvedValue({ widgetId: 'widget-1', dailyCap: 200 })
   h.limit.mockResolvedValue(null)
   h.send.mockResolvedValue('sent')
+  h.exact.mockResolvedValue(null)
 })
 
 describe('the website chat auto-reply (v1.5-i)', () => {
@@ -132,6 +136,16 @@ describe('the website chat auto-reply (v1.5-i)', () => {
     h.reserveAi.mockClear()
     await dispatchInboundToAiReply({ ...ARGS, conversationId: 'conv-2' })
     expect(h.reserveAi).toHaveBeenCalledWith('acct-1', 'inbound:webchat:conv-2:wc_in-1', expect.anything(), expect.anything())
+  })
+
+  it('two visitors whose browsers send the same message id get a job each, keyed by our own row ids', async () => {
+    for (const [conversationId, inboundRowId] of [['conv-1', 'row-1'], ['conv-2', 'row-2']])
+      expect(await dispatchInboundToAiReply({ ...ARGS, conversationId, inboundRowId, waitForBurst: true })).toBe('deferred')
+    const calls = vi.mocked(enqueueJob).mock.calls
+    expect(calls.map(([type]) => type)).toEqual([AI_AUTO_REPLY_BURST_JOB, AI_AUTO_REPLY_BURST_JOB])
+    const keys = calls.map(([, , options]) => options?.dedupeKey)
+    expect(keys).toEqual(['ai-autoreply-burst:row-1', 'ai-autoreply-burst:row-2'])
+    expect(h.generateReply).not.toHaveBeenCalled()
   })
 
   it('makes no model call with any of the three switches off', async () => {
@@ -202,6 +216,15 @@ describe('the website chat auto-reply (v1.5-i)', () => {
     expect(h.limit).not.toHaveBeenCalled()
     expect(h.generateReply).not.toHaveBeenCalled()
     expect(reasons()).toEqual(['skipped:no_agent'])
+  })
+
+  it.each([['true', true], ['', false]])('an exact answer never goes out next to a flow, like the AI reply (WEBCHAT_FLOWS_ENABLED %j)', async (flows, refuseWhileFlowRuns) => {
+    vi.stubEnv('WEBCHAT_FLOWS_ENABLED', flows)
+    const pair = { sourceId: 's', documentId: 'd', question: 'Open?', alternates: [], answer: 'From 9 to 5.' }
+    h.exact.mockResolvedValue({ match: { pair, score: 1 }, near: [] })
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.generateReply).not.toHaveBeenCalled()
+    expect(h.send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: 'From 9 to 5.', refuseWhileFlowRuns }))
   })
 
   it('a widget turned off between the model and the store sends nothing and is recorded', async () => {

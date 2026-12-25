@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { parseMoney } from "@/lib/commerce/money";
+import { parseMoneyInput } from "@/lib/format/money-input";
 import { formatMoney } from "@/lib/format/money";
 import { poReceivable, poTransition } from "@/lib/commerce/stock-rules";
 import {
@@ -118,7 +118,7 @@ function NewOrderForm({ currency, onCancel, onCreated }: { currency: string; onC
   const patch = (i: number, change: Partial<DraftLine>) => setLines(lines.map((l, n) => (n === i ? { ...l, ...change } : l)));
   const parsed = lines.map((l) => {
     let cost: number | null = 0;
-    try { cost = l.cost.trim() ? parseMoney(l.cost, currency) : 0; } catch { cost = null; }
+    try { cost = l.cost.trim() ? parseMoneyInput(l.cost, currency) : 0; } catch { cost = null; }
     return { variant_id: l.variant.variant_id, qty_ordered: /^\d{1,7}$/.test(l.qty.trim()) ? Number(l.qty) : 0, unit_cost_minor: cost };
   });
   const valid = supplier.trim().length > 0 && parsed.length > 0 && parsed.every((l) => l.qty_ordered > 0 && l.unit_cost_minor !== null);

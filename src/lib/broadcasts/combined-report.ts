@@ -33,7 +33,7 @@ export interface CombinedCampaign extends CombinedCounts {
 }
 
 export interface CombinedReason {
-  /** Meta's error code; null when none was recorded. */
+  /** Meta's error code; null when none was recorded, or for our own skips (negative codes). */
   code: number | null;
   reason: FailureReasonId;
   group: FailureGroup;
@@ -141,8 +141,10 @@ export function buildCombined(campaigns: CombinedCampaign[], reasonRows: { code:
   unique: CombinedUnique, truncated: boolean): CombinedReport {
   const totals = Object.fromEntries(COUNTS.map((key) => [key, campaigns.reduce((n, c) => n + c[key], 0)])) as CombinedCounts;
   const merged = new Map<string, CombinedReason>();
-  for (const { code, uncertain, count } of reasonRows) {
-    const reason = failureReasonFor(code, { uncertain });
+  for (const { code: raw, uncertain, count } of reasonRows) {
+    const reason = failureReasonFor(raw, { uncertain });
+    // Our own skips (send-refusal-codes) have a reason but no Meta code, as in the failures report.
+    const code = raw !== null && raw < 0 ? null : raw;
     const key = `${code ?? ''}|${reason.id}`;
     const entry = merged.get(key) ?? { code, reason: reason.id, group: reason.group, retry: reason.retry, count: 0 };
     entry.count += count;

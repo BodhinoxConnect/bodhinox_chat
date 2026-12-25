@@ -20,6 +20,8 @@ describe('paymentLinkIssues', () => {
     expect(fields({ ...good, amount: '' })).toContain('amount');
     expect(fields({ ...good, amount: '0' })).toContain('amount');
     expect(fields({ ...good, amount: '12.345' })).toContain('amount');
+    expect(fields({ ...good, amount: '500,00' })).toEqual(['amount']);
+    for (const amount of ['1,500', '499.00', '{{vars.a}},00']) expect(fields({ ...good, amount })).toEqual([]);
     expect(fields({ ...good, currency: 'rs' })).toContain('currency');
     expect(fields({ ...good, paid_next: '' })).toContain('paid_next');
   });

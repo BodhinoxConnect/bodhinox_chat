@@ -18,6 +18,7 @@ import {
   templateNamesInMessages,
 } from '@/lib/whatsapp/template-message-view';
 import { authFetch } from '@/lib/auth/client';
+import { resolveWithFollowUps } from './resolve-api';
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { createClient } from '@/lib/data/client';
@@ -29,8 +30,10 @@ import { cn } from '@/lib/utils';
 import { Bdi } from '@/components/ui/bdi';
 import { safeName } from '@/lib/ui/bidi';
 import { conversationChannel } from '@/components/inbox/channel-badge';
+import { loadChatExports, saveResponse } from './chat-export-api';
 import { ReminderBanner, ReminderDialog } from './follow-up-bar';
 import { InlineNote, useThreadNotes } from './notes/inline-notes';
+import { NotesOnlyBar, useNotesOnly } from './notes-only';
 import { handlingSentence } from './handling-history';
 import type { HandlingEvent } from '@/lib/inbox/handling-history';
 import type { CallListItem } from '@/lib/calls/call-list';
@@ -47,6 +50,7 @@ import type { ConversationNoteView } from './notes/notes-panel';
 import type { SendLocationPayload } from './location-dialog';
 import { INSTAGRAM_REACTION } from '@/lib/instagram/reaction-emoji';
 import { pauseActive, phoneAppPause } from '@/lib/inbox/pause-state';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
@@ -109,6 +113,7 @@ import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { ChatTasksChip } from '@/components/tasks/chat-tasks-chip';
 import { TaskDialog } from '@/components/tasks/task-dialog';
+import { TicketDialog } from '@/components/customer-tickets/ticket-dialog';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { HiddenMessageRow } from './hidden-message-row';
 import { isHiddenMessage } from '@/lib/inbox/hidden-message';
@@ -153,11 +158,14 @@ import { HeaderLeadChip } from './ai-assessment/header-lead-chip';
 import { useAssistAvailability } from './ai-assist/use-ai-assist';
 import { buildReplyPreview } from './reply-quote';
 import { renderTemplateBody } from '@/lib/whatsapp/template-body';
+import { fetchSentTemplates } from '@/lib/whatsapp/sent-templates-client';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';
 import { toast } from 'sonner';
 import { broadcastOrigin } from '@/lib/broadcasts/message-origin';
 import { CollisionBanner } from '@/components/inbox/collision-notice';
 import type { PresenceOther } from '@/lib/inbox/conversation-presence-shared';
+
+const ChatExportDialog = dynamic(() => import('./chat-export-dialog').then((m) => m.ChatExportDialog));
 
 interface ReplyDraft {
   id: string;
@@ -383,6 +391,7 @@ export function MessageThread({
   );
   const router = useRouter();
   const tPause = useTranslations('Inbox.pause');
+  const tResolve = useTranslations('InboxResolve');
   const t = useTranslations('Inbox.messageThread');
   const tFailure = useTranslations('FailureReasons.reasons');
   const { timeZone: workspaceZone } = useWorkspaceTime();
@@ -415,7 +424,12 @@ export function MessageThread({
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set());
   const tTasks = useTranslations('Tasks');
   const [taskFor, setTaskFor] = useState<string | null>(null);
+  // v2.2-d: customer tickets, and the message a new ticket is opened from.
+  const ticketsOn = workspaceChannels?.tickets === true;
+  const tTickets = useTranslations('CustomerTickets');
+  const [ticketFor, setTicketFor] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const { getPresence, getRow, now } = usePresence();
   const [loading, setLoading] = useState(false);
   // The conversation whose first load failed: the thread shows what happened and Retry.
@@ -432,6 +446,9 @@ export function MessageThread({
   // scroll into view) and which conversation the view was last positioned
   // for. Scrolled up into history, a resync or a new message keeps the place.
   const followBottomRef = useRef(true);
+  // v3.0-b: the thread shows only the team's notes, until the member leaves the chat, sends something or jumps to a message.
+  const notesOnly = useNotesOnly({ on: features?.filters_v2 === true, conversationId: conversation?.id ?? null, messages, jumpNonce: jumpRequest?.nonce ?? null, scrollRef, followBottomRef });
+  const showNotesOnly = notesOnly.showNotesOnly;
   const positionedForRef = useRef<string | null>(null);
   const lastShownIdRef = useRef<string | null>(null);
   // The conversation whose newest page is on screen; a fetch for the same
@@ -773,13 +790,12 @@ export function MessageThread({
   );
   useEffect(() => {
     let cancelled = false;
-    if (!templateNames) return;
-    createClient()
-      .from('message_templates')
-      .select<MessageTemplate>('*')
-      .in('name', templateNames.split(','))
-      .then(({ data }) => {
-        if (!cancelled) setTemplates(data ?? []);
+    if (!templateNames || !conversationId) return;
+    // Not the browser's own list: a message already sent keeps its header and buttons after its template is archived (v3.1-d).
+    fetchSentTemplates({ conversation: conversationId }, templateNames.split(','))
+      .catch(() => [])
+      .then((rows) => {
+        if (!cancelled) setTemplates(rows);
       });
     return () => {
       cancelled = true;
@@ -1155,6 +1171,20 @@ export function MessageThread({
       conversation.status === 'closed' ? 'open' : 'closed';
     setResolving(true);
     try {
+      // v3.0-a: with a resolve switch on, the server closes the chat and runs what follows (handback, summary note).
+      if (next === 'closed' && features?.resolve_actions) {
+        const patch = await resolveWithFollowUps(conversation.id);
+        if (!patch) {
+          toast.error(t('resolveFailed'));
+          return;
+        }
+        onStatusChange(conversation.id, next);
+        if (patch.handedBack) {
+          onConversationPatch?.(conversation.id, patch.conversation);
+          toast.success(tResolve('handedBack'));
+        }
+        return;
+      }
       const { error } = await createClient()
         .from('conversations')
         .update({ status: next })
@@ -1167,11 +1197,25 @@ export function MessageThread({
     } finally {
       setResolving(false);
     }
-  }, [conversation, resolving, onStatusChange, t]);
+  }, [conversation, resolving, onStatusChange, t, tResolve, features?.resolve_actions, onConversationPatch]);
 
   // WhatsApp opens Meta-approved templates; Instagram (which has none) opens the
   // workspace's saved card and button messages.
   const [igTemplatesOpen, setIgTemplatesOpen] = useState(false);
+  // An alert or link can open another chat under an open window: what it was opened for must never reach the next customer.
+  const [windowsFor, setWindowsFor] = useState(conversationId);
+  if (windowsFor !== conversationId) {
+    setWindowsFor(conversationId);
+    setTemplateModalOpen(false);
+    setIgTemplatesOpen(false);
+    setReminderOpen(false);
+    setExportOpen(false);
+    setBlockOpen(false);
+    spam.ask(null);
+    setHideFor(null);
+    setTaskFor(null);
+    setTicketFor(null);
+  }
   const handleOpenTemplates = useCallback(() => {
     if (isWebchat) return;
     if (isInstagram) setIgTemplatesOpen(true);
@@ -1496,24 +1540,18 @@ export function MessageThread({
     }
   }, [conversation, busyAction, onMarkedUnread, t]);
 
-  // More menu: the chat as a CSV file.
+  // More menu: the export window (v3.0-f), or the chat as a CSV file while CHAT_EXPORT_V2_ENABLED is off.
   const handleExport = useCallback(async () => {
     if (!conversation || busyAction) return;
     setBusyAction(true);
     try {
+      if (await loadChatExports(conversation.id)) {
+        setExportOpen(true);
+        return;
+      }
       const res = await authFetch(`/api/conversations/${encodeURIComponent(conversation.id)}/export`, { cache: 'no-store' });
       if (!res.ok) throw new Error('export');
-      const blob = await res.blob();
-      const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'chat.csv';
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = name;
-      document.body.append(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1_000);
-      toast.success(t('exported', { name }));
+      toast.success(t('exported', { name: await saveResponse(res) }));
     } catch {
       toast.error(t('exportFailed'));
     } finally {
@@ -1546,8 +1584,9 @@ export function MessageThread({
         body: JSON.stringify({ conversation_id: conversation.id, action: pause ? 'pause' : 'resume', scope: 'conversation', ...(pause ? { minutes } : {}) }),
       });
       if (!res.ok) throw new Error('pause');
-      const json = (await res.json()) as { paused: boolean; until: string | null };
-      onConversationPatch?.(conversation.id, { bot_paused: json.paused, bot_paused_until: json.until } as Partial<Conversation>);
+      const json = (await res.json()) as { paused: boolean; until: string | null; assigned_agent_id: string | null };
+      onConversationPatch?.(conversation.id, { bot_paused: json.paused, bot_paused_until: json.until,
+        assigned_agent_id: json.assigned_agent_id, ...(pause ? {} : { ai_autoreply_disabled: false }) } as Partial<Conversation>);
       toast.success(!json.paused ? t('automationResumedToast') : json.until
         ? t('automationResumesToast', { time: format.dateTime(new Date(json.until), { dateStyle: 'medium', timeStyle: 'short' }) })
         : t('automationPausedToast'));
@@ -1627,7 +1666,7 @@ export function MessageThread({
   const systemEvents = hideSystem ? [] : handlingEvents;
   const steppedIn = steppedInMessages(messages, handlingEvents);
   const messageGroups = groupTimelineByDate(
-    buildTimeline(messages, threadNotes.notes, history?.conversationId === conversationId && !!history?.hasOlder, systemEvents,
+    showNotesOnly ? buildTimeline([], threadNotes.notes, false) : buildTimeline(messages, threadNotes.notes, history?.conversationId === conversationId && !!history?.hasOlder, systemEvents,
       threadCalls && threadCalls.conversationId === conversationId ? threadCalls.calls : [],
       callPermission?.events),
     workspaceZone
@@ -1874,7 +1913,7 @@ export function MessageThread({
         </div>
 
         <div className="flex shrink-0 items-center gap-1 @md:gap-1.5">
-          {canSendMessages && <CallButton conversationId={conversation.id} channel={conversationChannel(conversation)} contact={contact} />}
+          {canSendMessages && <CallButton key={`call-${conversation.id}`} conversationId={conversation.id} channel={conversationChannel(conversation)} contact={contact} />}
           {canSendMessages && (
             <button
               type="button"
@@ -2022,6 +2061,12 @@ export function MessageThread({
                   <PanelIcon icon={StickyNote} tone="amber" />
                   {notesOpen ? t('hideNotes') : t('showNotes')}
                 </DropdownMenuItem>
+                {features?.filters_v2 && (
+                  <DropdownMenuItem onClick={notesOnly.toggle} className="text-sm" data-thread-notes-only>
+                    <PanelIcon icon={StickyNote} tone="amber" />
+                    {showNotesOnly ? t('notesOnlyOff') : t('notesOnlyOn')}
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuGroup>
               <DropdownMenuSeparator className="bg-border" />
               <DropdownMenuGroup>
@@ -2126,7 +2171,7 @@ export function MessageThread({
                       ))}
                     </DropdownMenuGroup>
                     <DropdownMenuSeparator className="my-1.5" />
-                    <DropdownMenuItem className="text-[12.5px]" onClick={() => router.push('/settings?tab=assignment#automation-pause')}>
+                    <DropdownMenuItem className="text-[12.5px]" onClick={() => router.push('/settings?tab=inbox#automation-pause')}>
                       <Settings2 aria-hidden />
                       {t('resumeDefaultSetting')}
                     </DropdownMenuItem>
@@ -2148,6 +2193,7 @@ export function MessageThread({
           notesOpen ? 'hidden sm:flex' : 'flex'
         )}
       >
+      {showNotesOnly && <NotesOnlyBar onShowAll={notesOnly.showAll} />}
       {/* Messages Area */}
       <div
         ref={scrollRef}
@@ -2161,7 +2207,7 @@ export function MessageThread({
           <ThreadSkeleton />
         ) : loadFailedFor === conversationId ? (
           <InlineError message={t('loadFailed')} onRetry={() => setRetryToken((n) => n + 1)} />
-        ) : messages.length === 0 ? (
+        ) : messages.length === 0 && !showNotesOnly ? (
           <div className="flex flex-col items-center justify-center py-12">
             <p className="text-muted-foreground text-sm">
               {t('noMessagesYet')}
@@ -2172,7 +2218,7 @@ export function MessageThread({
           </div>
         ) : (
           <div className="space-y-4">
-            {history?.conversationId === conversationId &&
+            {!showNotesOnly && history?.conversationId === conversationId &&
               history?.hasOlder && (
                 <button
                   type="button"
@@ -2312,6 +2358,7 @@ export function MessageThread({
                         }}
                         emojis={isInstagram ? INSTAGRAM_EMOJIS : undefined}
                         onCreateTask={tasksOn && canSendMessages && !msg.id.startsWith('temp-') ? () => setTaskFor(msg.id) : undefined}
+                        onCreateTicket={ticketsOn && canSendMessages && !msg.id.startsWith('temp-') ? () => setTicketFor(msg.id) : undefined}
                         onHide={hideOn && canSendMessages && !msg.id.startsWith('temp-') && !hidden ? () => setHideFor(msg) : undefined}
                       >
                         {isInstagram ? (
@@ -2364,6 +2411,8 @@ export function MessageThread({
 
       {/* Composer (a blocked contact gets none: the banner above offers Unblock). */}
       {!contactBlocked && <MessageComposer
+        // A new composer for each chat: its text, attached file, recording and windows belong to one customer.
+        key={conversation.id}
         conversationId={conversation.id}
         collision={composerCollision}
         // AI auto-reply as a toolbar tool: its status, and take over / resume. Nothing without auto-reply.
@@ -2420,6 +2469,7 @@ export function MessageThread({
       </div>
 
       <TemplatePicker
+        key={conversation.id}
         open={templateModalOpen}
         onOpenChange={setTemplateModalOpen}
         onSelect={handleSendTemplate}
@@ -2444,7 +2494,11 @@ export function MessageThread({
       {taskFor && (
         <TaskDialog task={null} link={{ message_id: taskFor }} onClose={() => setTaskFor(null)} onSaved={() => toast.success(tTasks('created'))} />
       )}
+      {ticketFor && (
+        <TicketDialog ticket={null} link={{ message_id: ticketFor }} onClose={() => setTicketFor(null)} onSaved={() => toast.success(tTickets('created'))} />
+      )}
       <ReminderDialog conversationId={conversation.id} open={reminderOpen} onOpenChange={setReminderOpen} />
+      {exportOpen && <ChatExportDialog key={`export-${conversation.id}`} conversationId={conversation.id} open onOpenChange={setExportOpen} />}
       <ConfirmDialog
         open={hideFor !== null}
         onOpenChange={(open) => { if (!open) setHideFor(null); }}

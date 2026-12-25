@@ -1,26 +1,20 @@
 # AI follow-ups left after the managed-AI and Instagram AI work (6 Dec 2026)
 
-Everything else from the managed-AI programme (PR #123–#131) and Instagram AI Phases 1–3 (PR #133–#135) is merged and live. These items were noted but not built (item 6 added with Khaga Support, 7 Dec 2026).
+Everything else from the managed-AI programme (PR #123–#131) and Instagram AI Phases 1–3 (PR #133–#135) is merged and live. These items were noted but not built (item 6 added with Khaga Support, 7 Dec 2026). Updated 22 Dec 2026: items 1 and 4 are done and items 2 and 3 need only the owner; items 5 to 7 are open.
 
-## 1. Stale Gemini line on AI → Setup
-- What: the Setup intro still says "Gemini uses the server-side GEMINI_API_KEY; other providers use your encrypted account key." It no longer matches the two-choice Setup (Bodhinox AI / Use my own provider).
-- Where: `messages/en.json` key under the AI config section, `description` (around line 5489), plus the same key in `es.json`, `ko.json`, `pt.json`. The API error text in `src/app/api/ai/config/route.ts` and `src/app/api/ai/test/route.ts` is still correct and can stay.
-- Size: small copy fix, 4 languages.
+## 1. Stale Gemini line on AI → Setup: done (fix-l, wave 31)
+- The setup texts and the Gemini error messages no longer name a server variable, in all five languages. Gemini still runs on the server key.
 
-## 2. Worker connection-pool message (Railway setting)
-- What: the worker logs at every start: `[worker] lane slots leave no spare connection for the scheduler and heartbeat { needed: 6, pool: 5 }`. It was already there before the AI work.
-- Fix: either raise the worker's database pool size or lower the worker's lane slots, in the Railway variables of the worker service. This is a Railway settings change, so the owner decides and makes it (Claude does not change Railway settings).
-- Size: one variable change, then check the next worker start logs.
+## 2. Worker connection-pool message: owner action
+- What: the worker logs at every start: `[worker] lane slots leave no spare connection for the scheduler and heartbeat { needed: 6, pool: 5 }`.
+- Fix: the owner sets `DB_POOL_SIZE=6` on the worker service in Railway, then checks that the next worker start no longer logs it. Steps: `docs/deployment/railway.md`, "AI housekeeping (fix-l)".
 
-## 3. Per-plan token caps for Bodhinox AI
-- What: managed chat (Bodhinox AI) has no token limit numbers per plan yet. The Usage page shows "no limit".
-- Needs: decide the numbers per plan (Free / Starter / Growth / Scale / Enterprise), then a plan-version migration and the entitlement wiring. Update `docs/billing-limits.md`.
-- Size: medium; needs the owner's numbers first.
+## 3. Per-plan token caps for Bodhinox AI: already wired, owner sets the numbers
+- The limit is read from the plan (`ai_tokens_monthly`); no migration or code is needed (checked in fix-l, `src/lib/ai/plan-token-limit.integration.test.ts`). It is unlimited on every plan until the owner sets it.
+- Owner: Platform > Plans > the plan > "AI tokens this month", publish, then move the existing subscribers to the new version.
 
-## 4. Automatic OpenRouter price refresh
-- What: AI prices (super admin → AI prices) are entered by hand. The OpenRouter model list already has live prices (`src/lib/ai/openrouter-catalogue.ts`, cached 1 hour).
-- Needs: a scheduled worker job that refreshes the stored prices from OpenRouter, with a change log and no change to past cost rows.
-- Size: medium.
+## 4. Automatic OpenRouter price refresh: done (fix-l, wave 31)
+- A daily worker job (`src/lib/ai/price-refresh.ts`) applies moves of up to half and holds larger ones for approval on Platform > AI prices. Costs already stored never change.
 
 ## 5. Dependabot alerts on main (9)
 - What: GitHub reports 9 vulnerabilities on main. Open Dependabot PRs: #83 (cross-spawn), #82 (cross-spawn in /mcp-server), #40 (hono in /mcp-server).

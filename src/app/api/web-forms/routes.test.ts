@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111', USER = '22222222-2222-4222-8222-222222222222', ID = '33333333-3333-4333-8333-333333333333';
-const h = vi.hoisted(() => ({ role: 'admin', requireRole: vi.fn(), limit: vi.fn(), list: vi.fn(), create: vi.fn(), get: vi.fn(), update: vi.fn(), remove: vi.fn(), drafts: vi.fn() }));
+const h = vi.hoisted(() => ({ role: 'admin', requireRole: vi.fn(), limit: vi.fn(), list: vi.fn(), create: vi.fn(), get: vi.fn(), update: vi.fn(), remove: vi.fn(), drafts: vi.fn(), settings: vi.fn(), saveSettings: vi.fn() }));
 vi.mock('@/lib/auth/account', async () => {
   const { hasMinRole } = await import('@/lib/auth/roles');
   return {
@@ -17,12 +17,14 @@ vi.mock('@/lib/rate-limit', async (original) => ({ ...(await original<typeof imp
 vi.mock('@/lib/web-forms/service', async (original) => ({
   ...(await original<typeof import('@/lib/web-forms/service')>()),
   listWebForms: h.list, createWebForm: h.create, getWebForm: h.get, updateWebForm: h.update, deleteWebForm: h.remove, listWebFormDrafts: h.drafts,
+  getWebFormSettings: h.settings, updateWebFormSettings: h.saveSettings,
 }));
 
 import { WebFormError } from '@/lib/web-forms/service';
 import { GET as list, POST as create } from './route';
 import { DELETE as remove, GET as get, PATCH as patch } from './[id]/route';
 import { GET as responses } from './[id]/responses/route';
+import { GET as settings, PATCH as saveSettings } from './settings/route';
 
 const params = { params: Promise.resolve({ id: ID }) };
 const req = (method: string, body?: unknown, path = `/api/web-forms/${ID}`) =>
@@ -41,6 +43,8 @@ beforeEach(() => {
   h.update.mockResolvedValue(FORM);
   h.remove.mockResolvedValue(true);
   h.drafts.mockResolvedValue({ drafts: [], next: null });
+  h.settings.mockResolvedValue({ answer_retention_days: 180 });
+  h.saveSettings.mockResolvedValue({ answer_retention_days: 90 });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -48,8 +52,14 @@ describe('staff web form routes', () => {
   it.each(['', 'TRUE'])('answer 404 with the switch %j, before the session', async (value) => {
     vi.stubEnv('WEB_FORMS_ENABLED', value);
     for (const res of [await list(), await create(req('POST', { name: 'x' }, '/api/web-forms')), await get(req('GET'), params),
-      await patch(req('PATCH', {}), params), await remove(req('DELETE'), params), await responses(req('GET'), params)]) expect(res.status).toBe(404);
+      await patch(req('PATCH', {}), params), await remove(req('DELETE'), params), await responses(req('GET'), params),
+      await settings(), await saveSettings(req('PATCH', { answer_retention_days: 90 }))]) expect(res.status).toBe(404);
     expect(h.requireRole).not.toHaveBeenCalled();
+  });
+
+  it('left-c: the list carries the public address of each form', async () => {
+    h.list.mockResolvedValue([{ ...FORM, status: 'live' }]);
+    expect(await (await list()).json()).toEqual({ forms: [{ ...FORM, status: 'live', url: 'https://app.example.test/f/abcdefghijkl' }] });
   });
 
   it('let a viewer read and refuse viewer writes with 403', async () => {
@@ -76,6 +86,27 @@ describe('staff web form routes', () => {
     h.limit.mockResolvedValue({ success: false, limit: 10, remaining: 0, reset: Date.now() + 1000 });
     expect((await create(req('POST', { name: 'x' }, '/api/web-forms'))).status).toBe(429);
     expect(h.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('settings: every member reads, only an admin saves, under the admin-action limit', async () => {
+    const save = () => saveSettings(req('PATCH', { answer_retention_days: 90 }, '/api/web-forms/settings'));
+    h.role = 'viewer';
+    expect(await (await settings()).json()).toEqual({ answer_retention_days: 180 });
+    h.role = 'agent';
+    expect((await save()).status).toBe(403);
+    expect(h.saveSettings).not.toHaveBeenCalled();
+    h.role = 'admin';
+    const saved = await save();
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toEqual({ answer_retention_days: 90 });
+    expect(h.saveSettings).toHaveBeenCalledWith(expect.objectContaining({ accountId: ACCOUNT, role: 'admin' }), { answer_retention_days: 90 });
+    h.saveSettings.mockRejectedValueOnce(new WebFormError('invalid_retention', 400));
+    const bad = await save();
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toEqual({ code: 'invalid_retention' });
+    h.limit.mockResolvedValue({ success: false, limit: 10, remaining: 0, reset: Date.now() + 1000 });
+    expect((await save()).status).toBe(429);
+    expect(h.saveSettings).toHaveBeenCalledTimes(2);
   });
 
   it('map service errors to code-only answers and unknown ids to 404', async () => {

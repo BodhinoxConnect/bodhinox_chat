@@ -38,7 +38,7 @@ export function SectionTabs({ placement }: { placement: 'toolbar' | 'page' }) {
   const plan = usePlan();
   const fadeRef = useEdgeFade<HTMLElement>();
   const rulesIntoFlows = useRulesIntoFlows();
-  const found = sectionFor(pathname, buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true }));
+  const found = sectionFor(pathname, buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true, tickets: channels?.tickets === true }));
   // V1 P3 row 10b: with Rules moving into Flows, a workspace with no rules has no Rules tab.
   const section = found && rulesTabHidden(rulesIntoFlows)
     ? { ...found, tabs: found.tabs.filter((tab) => tab.href !== AUTOMATION_RULES_PATH) }
@@ -85,11 +85,15 @@ export function SectionTabs({ placement }: { placement: 'toolbar' | 'page' }) {
                 <ChevronDown className="size-3.5" aria-hidden />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="bg-popover border-border min-w-44">
-                {overflow.map((tab) => (
+                {overflow.map((tab) => {
+                  const feature = featureForPath(tab.href);
+                  return (
                   <DropdownMenuItem key={tab.href} render={<Link href={tab.href} aria-current={current?.href === tab.href ? 'page' : undefined} />}>
                     {label(tab)}
+                    {feature && !planAllows(plan, feature) && <span className="ms-auto"><UpgradePill /></span>}
                   </DropdownMenuItem>
-                ))}
+                  );
+                })}
               </DropdownMenuContent>
             </DropdownMenu>
           </li>

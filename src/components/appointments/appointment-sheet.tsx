@@ -21,10 +21,12 @@ import { Label } from '@/components/ui/label';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import { OptionSelect } from '@/components/ui/option-select';
-import type {
-  AppointmentEventKind, AppointmentMessageKind, AppointmentMessageStatus, AppointmentStatus, Slot, TaskKind, TaskStatus,
+import {
+  isExternalBookingSource, type AppointmentEventKind, type AppointmentMessageKind, type AppointmentMessageStatus, type AppointmentSource,
+  type AppointmentStatus, type Slot, type TaskKind, type TaskStatus,
 } from '@/lib/appointments/types';
 import { zoneLabel } from '@/lib/appointments/time';
+import type { AppointmentCalendarView } from '@/lib/integrations/google-calendar/sync';
 import { MEETING_ERROR_CODES, type AppointmentMeetingView, type MeetingSyncState } from '@/lib/meetings/types';
 import { AppointmentStatusBadge } from './appointment-status-badge';
 import { SlotSelector } from './slot-selector';
@@ -37,7 +39,7 @@ export interface AppointmentDetailDto {
   appointment: {
     id: string; status: AppointmentStatus; version: number; start_at: string; end_at: string; timezone: string;
     service_id: string; service_name: string; staff_id: string | null; location_id: string; contact_id: string | null;
-    contact_name: string | null; conversation_id: string | null; source: 'staff' | 'public' | 'flow';
+    contact_name: string | null; conversation_id: string | null; source: AppointmentSource;
     price_minor: number | null; currency: string | null; meeting_url: string | null; cancel_reason: string | null;
     payment_status?: 'none' | 'pending' | 'paid' | 'refunded';
     deal_id?: string | null;
@@ -57,13 +59,22 @@ export interface AppointmentDetailDto {
     broadcast: { id: string; name: string } | null;
     ad: { id: string; headline: string | null; source_type: string } | null;
   };
+  /** v2.2-g: the event in the practitioner's Google Calendar (null or absent while that is off). */
+  calendar?: AppointmentCalendarView | null;
+}
+
+/** One muted line about the practitioner's Google Calendar; nothing while the event is being written or is gone. */
+export function CalendarLine({ calendar }: { calendar?: AppointmentCalendarView | null }) {
+  const t = useTranslations('Appointments.googleCalendar');
+  if (calendar?.state !== 'active' && calendar?.state !== 'error') return null;
+  return <p className="text-xs text-muted-foreground" data-testid="calendar-state">{t(calendar.state === 'active' ? 'inCalendar' : 'notInCalendar')}</p>;
 }
 
 /** The chip shown for each meeting sync state. */
 const MEETING_CHIP: Record<MeetingSyncState, 'creating' | 'ready' | 'attention' | 'removed' | 'supplied' | 'previous'> = {
   creating: 'creating', active: 'ready', unknown: 'attention', failed: 'attention', deleted: 'removed', manual: 'supplied', detached: 'previous',
 };
-const SYSTEM_TASK_KINDS = new Set<TaskKind>(['meeting_sync', 'meeting_outcome']);
+const SYSTEM_TASK_KINDS = new Set<TaskKind>(['meeting_sync', 'meeting_outcome', 'calendar_check']);
 
 /** Zoom attendance evidence as one sentence key, or null when there is nothing to say yet. */
 export function meetingEvidence(m: AppointmentMeetingView | null | undefined):
@@ -87,6 +98,31 @@ export function messageReasonKey(reason: string | null): string {
   if (MESSAGE_REASONS.has(reason)) return reason;
   return reason.startsWith('past_due') ? 'past_due' : 'other';
 }
+/** What staff can do with a confirmed booking. One made in another app is moved there; cancelling here does not reach it (v2.2-h). */
+export function SheetActions({ appointment: a, abilities, started, busy, onReschedule, onCancel, onOutcome }: {
+  appointment: Pick<AppointmentDetailDto['appointment'], 'status' | 'source'>; abilities: Abilities; started: boolean; busy: boolean;
+  onReschedule: () => void; onCancel: () => void; onOutcome: (outcome: 'completed' | 'no_show') => void;
+}) {
+  const t = useTranslations('Appointments');
+  if (a.status !== 'confirmed') return null;
+  const external = isExternalBookingSource(a.source);
+  return (
+    <>
+      {external && <p className="text-xs text-muted-foreground">{t('sheet.externalReadOnly', { app: t(`source.${a.source}`) })}</p>}
+      {abilities.manage && (
+        <div className="flex flex-wrap gap-2">
+          {!external && !started && canBook(abilities) && <Button type="button" size="sm" variant="outline" onClick={onReschedule}>{t('sheet.reschedule')}</Button>}
+          {started && (<>
+            <Button type="button" size="sm" disabled={busy} onClick={() => onOutcome('completed')}>{t('sheet.markCompleted')}</Button>
+            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onOutcome('no_show')}>{t('sheet.markNoShow')}</Button>
+          </>)}
+          <Button type="button" size="sm" variant="outline" onClick={onCancel}>{t('sheet.cancel')}</Button>
+        </div>
+      )}
+    </>
+  );
+}
+
 const RESOLVABLE: AppointmentMessageStatus[] = ['blocked', 'failed', 'outcome_unknown'];
 
 export function AppointmentSheet({
@@ -284,6 +320,7 @@ export function AppointmentSheet({
                   )}
                 </div>
               )}
+              <CalendarLine calendar={detail?.calendar} />
               {meeting?.sync_state === 'detached' && <p className="text-xs text-muted-foreground">{t('meeting.previousHelp')}</p>}
               {meeting?.last_error_code === 'registration_unavailable' && meeting.sync_state === 'active' && (
                 <p className="text-xs text-muted-foreground">{t('meeting.registrationUnavailable')}</p>
@@ -297,15 +334,11 @@ export function AppointmentSheet({
 
               {a.status === 'held' && <p className="rounded-md bg-muted p-2 text-xs text-muted-foreground">{t('sheet.confirmHoldHelp')}</p>}
 
-              {abilities.manage && a.status === 'confirmed' && mode === 'view' && (
-                <div className="flex flex-wrap gap-2">
-                  {!started && canBook(abilities) && <Button type="button" size="sm" variant="outline" onClick={() => { setNewStaff(a.staff_id ?? ''); setMode('reschedule'); }}>{t('sheet.reschedule')}</Button>}
-                  {started && (<>
-                    <Button type="button" size="sm" disabled={busy} onClick={() => void act({ action: 'outcome', outcome: 'completed', expected_version: a.version, note: note || null })}>{t('sheet.markCompleted')}</Button>
-                    <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void act({ action: 'outcome', outcome: 'no_show', expected_version: a.version, note: note || null })}>{t('sheet.markNoShow')}</Button>
-                  </>)}
-                  <Button type="button" size="sm" variant="outline" onClick={() => setMode('cancel')}>{t('sheet.cancel')}</Button>
-                </div>
+              {mode === 'view' && (
+                <SheetActions appointment={a} abilities={abilities} started={started} busy={busy}
+                  onReschedule={() => { setNewStaff(a.staff_id ?? ''); setMode('reschedule'); }}
+                  onCancel={() => setMode('cancel')}
+                  onOutcome={(outcome) => void act({ action: 'outcome', outcome, expected_version: a.version, note: note || null })} />
               )}
 
               {mode === 'reschedule' && (

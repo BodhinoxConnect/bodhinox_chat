@@ -24,7 +24,19 @@ export interface RoutingConditions {
   web_widget_id?: string;
   /** true: only inside working hours; false: only outside them. */
   within_working_hours?: boolean;
+  /** Matches when every one of these holds for the contact (v3.0-d; accepted and matched only while ROUTING_V2_ENABLED is on). */
+  contact_fields?: ContactFieldCondition[];
 }
+
+// v3.0-d: conditions on the contact's own fields and the workspace's custom fields.
+export const MAX_FIELD_CONDITIONS = 5;
+export const MAX_FIELD_VALUE = 120;
+export const CONTACT_FIELD_KEYS = ['name', 'email', 'company', 'city', 'phone'] as const;
+export type ContactFieldKey = (typeof CONTACT_FIELD_KEYS)[number];
+export const FIELD_OPS = ['equals', 'not_equals', 'contains', 'starts_with', 'is_set', 'is_not_set'] as const;
+export type FieldOp = (typeof FIELD_OPS)[number];
+/** value is absent for is_set and is_not_set; a phone value is digits only. */
+export type ContactFieldCondition = ({ field: ContactFieldKey } | { custom_field_id: string }) & { op: FieldOp; value?: string };
 
 export type AssignTo =
   | { mode: 'member'; user_id: string }

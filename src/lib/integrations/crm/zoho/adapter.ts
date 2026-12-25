@@ -61,6 +61,13 @@ const search = (session: CrmSession, object: ZohoObject, by: Record<string, stri
   })}`,
     undefined, pass);
 
+/** Zoho refuses the whole record over one value that is too long. */
+function fit(record: Record<string, string>): void {
+  const core = new Set<string>(Object.values(CORE));
+  for (const name of Object.keys(record)) if (record[name]) record[name] = cut(record[name], LENGTHS[name] ?? (core.has(name) ? record[name].length : CUSTOM_MAX));
+  if (record.Email && (!cleanEmail(record.Email) || record.Email.length > EMAIL_MAX)) delete record.Email;
+}
+
 function recordPath(object: string, id: string): string {
   const zohoModule = moduleOf(object);
   if (!zohoModule || !isId(id)) throw new CrmError('rejected', 'bad_record');
@@ -89,6 +96,7 @@ export const zohoAdapter: CrmAdapter = {
   stateSecret: () => requireZohoConfig().clientSecret,
   hostAllowed: host.hostAllowed,
   coreFields: CORE,
+  lastNameRequired: true,
   redirectUri: () => requireZohoConfig().redirectUri,
   // v2.1-k: { chat_link: true } asks for the change access the chat-link field needs; no body is an ordinary sign-in.
   parseConnectOptions(raw) {
@@ -203,9 +211,7 @@ export const zohoAdapter: CrmAdapter = {
       lead.Last_Name = lead.First_Name || lead.Mobile;
       delete lead.First_Name;
     }
-    const core = new Set<string>(Object.values(CORE));
-    for (const name of Object.keys(lead)) if (lead[name]) lead[name] = cut(lead[name], LENGTHS[name] ?? (core.has(name) ? lead[name].length : CUSTOM_MAX));
-    if (lead.Email && (!cleanEmail(lead.Email) || lead.Email.length > EMAIL_MAX)) delete lead.Email;
+    fit(lead);
     return { object: 'leads', id: await zohoInsert(session, '/Leads', lead) };
   },
 
@@ -253,7 +259,15 @@ export const zohoAdapter: CrmAdapter = {
 
   // v2.1-k. Needs ZOHO_UPDATE_SCOPES (a sign-in for the chat link): without them Zoho answers not_allowed.
   async updateRecord(session, object, id, values) {
-    await zohoUpdate(session, recordPath(object, id), values);
+    const path = recordPath(object, id), record = { ...values };
+    fit(record);
+    // A contact has no Company (that is its account) and calls its city Mailing_City (Zoho's standard names; to confirm on a live account).
+    if (object === 'contacts') {
+      if (record.City) record.Mailing_City = record.City;
+      delete record.City;
+      delete record.Company;
+    }
+    if (Object.keys(record).length) await zohoUpdate(session, path, record);
   },
 
   recordUrl(connection, object, id) {

@@ -57,7 +57,7 @@ export function CallBar({ sessions, lost, ending, now: fixedNow, onEnd, onMute, 
   return (
     <div
       data-testid="call-bar"
-      className="fixed bottom-4 max-lg:bottom-22 left-1/2 z-50 flex w-[min(94vw,34rem)] -translate-x-1/2 flex-col gap-2 rounded-2xl border border-border/60 bg-popover/90 p-3 text-popover-foreground shadow-lg backdrop-blur-xl"
+      className="fixed bottom-4 max-lg:bottom-[calc(var(--mobile-tabs,8px)+8px)] left-1/2 z-50 flex w-[min(94vw,34rem)] -translate-x-1/2 flex-col gap-2 rounded-2xl border border-border/60 bg-popover/90 p-3 text-popover-foreground shadow-lg backdrop-blur-xl"
     >
       {active ? (
         <div className="flex flex-wrap items-center gap-2" data-testid="call-bar-active" data-status={active.status}>

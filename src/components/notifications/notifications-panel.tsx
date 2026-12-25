@@ -199,7 +199,7 @@ export function NotificationsBell({ ariaLabel, title }: { ariaLabel: string; tit
                           </span>
                           <span className="min-w-0 flex-1">
                             <span className="flex items-baseline gap-2">
-                              <span className={cn("customer-text line-clamp-2 min-w-0 flex-1 text-[13px] leading-snug", unread ? "font-semibold" : "text-foreground/80 font-medium")}>{n.title}</span>
+                              <span className={cn("customer-text line-clamp-2 min-w-0 flex-1 text-[13px] leading-snug", unread ? "font-semibold" : "text-foreground/80 font-medium")}>{stripBidi(n.title)}</span>
                               <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
                                 {group.day === "earlier"
                                   ? format.dateTime(new Date(n.created_at), { month: "short", day: "numeric" })

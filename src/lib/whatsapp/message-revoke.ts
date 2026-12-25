@@ -7,6 +7,10 @@
  * Anything else changes nothing. No message, unread count, notification, rule, AI run or webhook comes from a delete.
  * Nothing here logs ids or content.
  *
+ * A workspace may keep what its customers delete (left-c, workspace_inbox_settings.keep_customer_deleted_messages, off
+ * by default): the message is then only marked. The AI, the CRM log and transcription skip marked messages either way.
+ * The business's own phone-app deletes always erase.
+ *
  * A notice can be handled before its message is stored (that delivery failed and is waiting to retry), so one that
  * matches nothing is tried again by the whatsapp.message_revoke_retry job. One that never matches is only counted
  * (platform Health console, event REVOKE_NOT_MATCHED): if Meta's fields differ from its reference, that count grows.
@@ -125,10 +129,20 @@ async function tombstone(input: RevokeInput<Person | null>, side: Side): Promise
     if (rows.length !== 1 || (identity ? !samePerson(target, identity) : customer)) return 'not_found';
     if (target.deleted) return 'already';
 
+    if (customer) {
+      const [settings] = await tx.$queryRaw<{ keep: boolean }[]>`SELECT keep_customer_deleted_messages AS keep
+        FROM workspace_inbox_settings WHERE account_id=${accountId}::uuid`;
+      if (settings?.keep) {
+        await tx.$executeRaw`UPDATE messages SET deleted_by_customer_at=LEAST(COALESCE(${at}::timestamptz, now()), now())
+          WHERE account_id=${accountId}::uuid AND id=${target.id}::uuid`;
+        return 'tombstoned';
+      }
+    }
+
     await tx.$executeRaw`UPDATE messages SET
         deleted_by_customer_at=CASE WHEN ${customer} THEN LEAST(COALESCE(${at}::timestamptz, now()), now()) END,
         deleted_in_phone_app_at=CASE WHEN ${!customer} THEN LEAST(COALESCE(${at}::timestamptz, now()), now()) END,
-        content_text=NULL, media_url=NULL, media_type=NULL, interactive_payload=NULL
+        content_text=NULL, media_url=NULL, media_type=NULL, interactive_payload=NULL, referred_product_retailer_id=NULL
       WHERE account_id=${accountId}::uuid AND id=${target.id}::uuid`;
     // What was said in a voice note goes with it (v1.5-a); a transcript still being made finds no row and is dropped.
     await tx.$executeRaw`DELETE FROM message_transcripts WHERE account_id=${accountId}::uuid AND message_id=${target.id}::uuid`;

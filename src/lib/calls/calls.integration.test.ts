@@ -7,7 +7,9 @@ import { config } from 'dotenv';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
+import { GET as activeRoute } from '@/app/api/calls/active/route';
 import { withTenant } from '@/lib/db/tenant';
+import { withDryRun } from '@/lib/runtime/dry-run-guard';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { handleCallsChange } from '@/lib/whatsapp/calling/call-webhook';
@@ -408,6 +410,121 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Answering WhatsApp calls on
     } finally {
       await owner.query('UPDATE whatsapp_call_settings SET calling_enabled=true WHERE account_id=$1', [A]);
     }
+  });
+
+  describe('(11) ring acknowledgement (fix-j)', () => {
+    const presence = (userId: string, ageSeconds: number, extra: { status?: string; manual?: boolean; account?: string } = {}) =>
+      owner.query(`INSERT INTO member_presence(account_id,user_id,status,manual_away,last_seen_at)
+        VALUES($1,$2,$3,$4,now() - make_interval(secs => $5))`, [extra.account ?? A, userId, extra.status ?? 'online', extra.manual ?? false, ageSeconds]);
+    const seen = async () => Object.fromEntries((await all(`SELECT account_id::text || ':' || user_id::text AS key, status, manual_away, last_seen_at
+      FROM member_presence WHERE account_id=ANY($1::uuid[])`, [[A, B]])).map((r) => [r.key, { status: r.status, manual: r.manual_away, at: r.last_seen_at.getTime() }]));
+    const lists = async (member: Member) => {
+      const list = await listActiveCalls(member);
+      if (!list.enabled) throw new Error('calling is off');
+      return { rings: list.ringing.map((c) => c.id), watches: list.watching.map((c) => c.id) };
+    };
+    const other = m(extraAgents[1]);
+    const me = `${A}:${agentA}`;
+
+    it('an assignee whose tab is gone stops being the only one after 15 seconds; their own poll makes them it again', async () => {
+      await presence(agentA, 40);
+      const id = await ringing({ conversation: conversationA, ageSeconds: 5 });
+      expect(await lists(other)).toEqual({ rings: [], watches: [] });
+      expect(await lists(asOwner)).toEqual({ rings: [], watches: [id] });
+      await owner.query("UPDATE whatsapp_calls SET started_at=now() - interval '20 seconds' WHERE id=$1", [id]);
+      expect(await lists(other)).toEqual({ rings: [id], watches: [] });
+      expect(await lists(asOwner)).toEqual({ rings: [id], watches: [] });
+
+      const before = (await seen())[me];
+      expect((await lists(asAgent)).rings).toEqual([id]);
+      const after = (await seen())[me];
+      expect(after.at - before.at).toBeGreaterThan(35_000);
+      expect(after.status).toBe('online');
+      expect(await lists(other)).toEqual({ rings: [], watches: [] });
+      expect(await lists(asOwner)).toEqual({ rings: [], watches: [id] });
+      // The next poll is within 5 seconds: nothing is written.
+      await lists(asAgent);
+      expect((await seen())[me]).toEqual(after);
+    });
+
+    it('never brings an away member back and never creates presence: everyone keeps ringing', async () => {
+      const id = await ringing({ conversation: conversationA, ageSeconds: 20 });
+      expect((await lists(asAgent)).rings).toEqual([id]);
+      expect(await seen()).toEqual({});
+      for (const manual of [false, true]) {
+        await owner.query('DELETE FROM member_presence WHERE account_id=$1', [A]);
+        await presence(agentA, 40, { status: 'away', manual });
+        const before = await seen();
+        expect((await lists(asAgent)).rings).toEqual([id]);
+        expect(await seen()).toEqual(before);
+        expect((await lists(other)).rings).toEqual([id]);
+      }
+    });
+
+    it('never renews an assignee outside their shift: the others keep ringing (v3.0-d)', async () => {
+      // A minute-long shift twelve hours away: off shift now, at any time of day (the workspace zone is the default one).
+      await owner.query(`INSERT INTO agent_shifts(account_id,user_id,weekday,start_minute,end_minute)
+        SELECT $1,$2,lower(to_char(t,'Dy')),m,m+1 FROM (SELECT t,least(extract(hour FROM t)*60+extract(minute FROM t),1438)::int AS m FROM (
+          SELECT (now() AT TIME ZONE coalesce((SELECT timezone FROM workspace_inbox_settings WHERE account_id=$1),'UTC')) + interval '12 hours' AS t) later) shift`, [A, agentA]);
+      vi.stubEnv('WORKING_HOURS_V2_ENABLED', 'true');
+      vi.stubEnv('AGENT_STATUS_V2_ENABLED', 'true');
+      try {
+        const id = await ringing({ conversation: conversationA, ageSeconds: 20 });
+        await presence(agentA, 40);
+        const before = await seen();
+        await lists(asAgent);
+        expect(await seen()).toEqual(before);
+        expect((await lists(other)).rings).toEqual([id]);
+        vi.stubEnv('AGENT_STATUS_V2_ENABLED', '');
+        await lists(asAgent);
+        expect((await seen())[me].at).toBeGreaterThan(before[me].at);
+        expect((await lists(other)).rings).toEqual([]);
+      } finally {
+        vi.unstubAllEnvs();
+        await owner.query('DELETE FROM agent_shifts WHERE account_id=$1', [A]);
+      }
+    });
+
+    it('renews only the target, only in their workspace, and nobody while calling is off', async () => {
+      const id = await ringing({ conversation: conversationA, ageSeconds: 20 });
+      for (const userId of [ownerA, agentA, other.userId]) await presence(userId, 40);
+      await presence(ownerB, 40, { account: B });
+      const before = await seen();
+      expect((await lists(other)).rings).toEqual([id]);
+      expect((await lists(asOwner)).rings).toEqual([id]);
+      expect((await lists(asB)).rings).toEqual([]);
+      expect(await seen()).toEqual(before);
+      delete process.env.WHATSAPP_CALLING_ENABLED;
+      expect((await activeRoute()).status).toBe(404);
+      expect(await seen()).toEqual(before);
+      process.env.WHATSAPP_CALLING_ENABLED = 'true';
+      await lists(asAgent);
+      const after = await seen();
+      expect(after[me].at).toBeGreaterThan(before[me].at);
+      expect({ ...after, [me]: null }).toEqual({ ...before, [me]: null });
+    });
+
+    it('a failed renewal never fails the poll, and a dry run renews nothing', async () => {
+      const id = await ringing({ conversation: conversationA, ageSeconds: 20 });
+      await presence(agentA, 40);
+      const before = await seen();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      expect((await withDryRun(() => lists(asAgent))).rings).toEqual([id]);
+      expect(warn).not.toHaveBeenCalled();
+      expect(await seen()).toEqual(before);
+
+      // Only this test's workspace: the trigger is dropped again below.
+      await owner.query(`CREATE FUNCTION fixj_refuse_presence() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test only'; END $$`);
+      try {
+        await owner.query(`CREATE TRIGGER fixj_refuse_presence BEFORE UPDATE ON member_presence FOR EACH ROW
+          WHEN (OLD.account_id = '${A}'::uuid) EXECUTE FUNCTION fixj_refuse_presence()`);
+        expect((await lists(asAgent)).rings).toEqual([id]);
+        expect(warn.mock.calls).toEqual([['[calls] ring ack', { outcome: 'failed' }]]);
+      } finally {
+        await owner.query('DROP FUNCTION fixj_refuse_presence() CASCADE');
+      }
+      expect(await seen()).toEqual(before);
+    });
   });
 
   it('(10) the app role still cannot read SDP', async () => {

@@ -157,9 +157,52 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-inter), "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
-/* Its own rule: --font-devanagari exists only on a Hindi page, and an undefined var() would void the whole stack. */
-:root:lang(hi) {
+/* Its own rule: --font-devanagari exists only on a Hindi or Marathi page, and an undefined var() would void the whole stack. */
+:root:is(:lang(hi), :lang(mr)) {
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-inter), var(--font-devanagari), "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* The other Indian scripts, one rule each for the same reason. */
+:root:lang(te) {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-inter), var(--font-telugu), "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+:root:lang(ta) {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-inter), var(--font-tamil), "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+:root:lang(kn) {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-inter), var(--font-kannada), "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+:root:lang(ml) {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-inter), var(--font-malayalam), "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+:root:lang(bn) {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-inter), var(--font-bengali), "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+:root:lang(gu) {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-inter), var(--font-gujarati), "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+:root:lang(pa) {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-inter), var(--font-gurmukhi), "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+/* These scripts stack signs above and below the line: spread letters pull a syllable apart, and a tight or clipped line
+   cuts the signs off. */
+:root:is(:lang(te), :lang(ta), :lang(kn), :lang(ml), :lang(bn), :lang(gu), :lang(pa)) * { letter-spacing: 0 !important; }
+:root:is(:lang(te), :lang(ta), :lang(kn), :lang(ml), :lang(bn), :lang(gu), :lang(pa)) :is(.truncate, [class*="line-clamp-"], .leading-none, .leading-tight, .leading-snug) { line-height: 1.5; }
+:root:is(:lang(te), :lang(ta), :lang(kn), :lang(ml), :lang(bn), :lang(gu), :lang(pa)) :is(.text-\[10px\], .text-\[11px\]) { font-size: 12px; }
+/* A word longer than a clamped line breaks instead of losing its last letters. */
+:root:is(:lang(te), :lang(ta), :lang(kn), :lang(ml), :lang(bn), :lang(gu), :lang(pa)) [class*="line-clamp-"] { overflow-wrap: break-word; }
+/* The design scale with room for those signs: about 1.5 times the letter size, and nothing under 12px. */
+:root:is(:lang(te), :lang(ta), :lang(kn), :lang(ml), :lang(bn), :lang(gu), :lang(pa)) {
+  --text-large-title--line-height: 2.625rem;
+  --text-title-2--line-height: 2.0625rem;
+  --text-title-3--line-height: 1.875rem;
+  --text-headline--line-height: 1.5625rem;
+  --text-body--line-height: 1.375rem;
+  --text-callout--line-height: 1.3125rem;
+  --text-subhead--line-height: 1.25rem;
+  --text-footnote--line-height: 1.125rem;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1.125rem;
 }
 
 /* Chinese uses the device's own font: no web font is loaded for it. */

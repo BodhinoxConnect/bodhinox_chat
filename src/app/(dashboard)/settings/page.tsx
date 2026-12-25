@@ -9,7 +9,7 @@ import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { CircleAlert } from 'lucide-react';
 import { GroupedListRow } from '@/components/ui/grouped-list';
-import { SettingsGroup } from '@/components/settings/settings-row';
+import { SettingsGroup, SettingsLoading } from '@/components/settings/settings-row';
 import { SettingsPanelHead } from '@/components/settings/settings-panel-head';
 import { SettingsList, SettingsRail, type RailExtraItem } from '@/components/settings/settings-rail';
 import { SettingsOverview } from '@/components/settings/settings-overview';
@@ -44,6 +44,7 @@ import { authFetch } from '@/lib/auth/client';
 import { HelpLink } from '@/components/help/help-link';
 import { SettingsSearch } from '@/components/settings/settings-search';
 import { SettingsSectionProvider } from '@/components/settings/settings-tile';
+import { useSendGuard } from '@/hooks/use-send-guard';
 import { SETTINGS_INDEX, type SettingsIndexEntry } from '@/lib/settings/settings-index';
 import {
   hiddenSections,
@@ -60,7 +61,8 @@ import {
 const REVIEW_SECTION = 'needs-review';
 type ExtraSection = typeof REVIEW_SECTION;
 /** Cards that moved from the old Inbox page to Chat assignment (their element ids). */
-const ASSIGNMENT_ANCHORS = ['assignment', 'routing', 'visibility', 'automation-pause'];
+const ASSIGNMENT_ANCHORS = ['assignment', 'routing', 'visibility', 'automation-pause', 'handoff-reminder', 'read-receipts', 'deleted-messages',
+  'after-resolve', 'spam-protection'];
 
 // `useSearchParams` opts this page out of static prerendering unless it
 // sits under a Suspense boundary. Without one, the production build hits
@@ -83,7 +85,10 @@ export default function SettingsPage() {
 function SettingsPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { accountId, canEditSettings, canManageMembers } = useAuth();
+  const { accountId, profileLoading, canEditSettings, canManageMembers } = useAuth();
+  // The panes are keyed by workspace. Drawn before the workspace is known, a pane would mount a second time when it
+  // arrives and drop what the person had already typed or clicked.
+  const ready = Boolean(accountId) || !profileLoading;
   const plan = usePlan();
   const unsavedSections = useUnsavedSections();
   const tLeave = useTranslations('SettingsRedesign.saveBar');
@@ -137,6 +142,7 @@ function SettingsPageInner() {
     return set as ReadonlySet<SettingsSection>;
   }, [channels?.enabled, webchatState, canManageMembers, canEditSettings]);
   const section = visibleSection(resolveSection(rawTab), hidden);
+  const sendGuardOn = useSendGuard() !== null;
   // Sections that moved out of Settings (Templates, Fields & tags) open their own page; an old
   // ?tab=custom-fields link opens Contacts › Custom fields.
   const movedTo = rawTab === 'custom-fields' ? '/contacts/fields' : SECTION_META[section].href;
@@ -148,14 +154,14 @@ function SettingsPageInner() {
   // An old link to a chat-assignment card (?tab=inbox#automation-pause) opens Chat assignment,
   // which holds those cards now; the hash is kept so the card scrolls into view.
   useEffect(() => {
-    if (section !== 'inbox') return;
+    if (section !== 'inbox' || !ready) return;
     const anchor = window.location.hash.slice(1);
     if (!ASSIGNMENT_ANCHORS.includes(anchor)) return;
     const params = new URLSearchParams(searchParams.toString());
     params.set('tab', 'assignment');
     router.replace(`/settings?${params.toString()}#${anchor}`, { scroll: false });
     window.setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
-  }, [section, searchParams, router]);
+  }, [section, searchParams, router, ready]);
   // Connecting or removing a number or account here changes a channel's
   // state; reload it when leaving a section so the nav and banners agree.
   useEffect(() => () => { void refreshChannels(); }, [section, refreshChannels]);
@@ -175,6 +181,10 @@ function SettingsPageInner() {
     paneRef.current?.scrollTo({ top: 0 });
     paneRef.current?.closest('main')?.scrollTo({ top: 0 });
   }, [paneKey, openedApp]);
+  // A link to a card (#webhooks): the browser looked for it before the pane was there.
+  useEffect(() => {
+    if (ready) document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: 'start' });
+  }, [ready]);
 
   /** Leaving with unsaved changes drops them: ask first. */
   const mayLeave = async () => (unsavedSections.size === 0 && !shopDirty)
@@ -183,10 +193,10 @@ function SettingsPageInner() {
   const openApp = (tab: 'integrations' | 'payments') => (app: string) => {
     window.history.pushState(null, '', `/settings?tab=${tab}&app=${app}`);
   };
-  /** Opens a section. Resolves false when the person chose to stay (unsaved changes). */
-  const go = async (next: SettingsSection | ExtraSection): Promise<boolean> => {
+  /** Opens a section. Resolves false when the person chose to stay (unsaved changes). `saved`: the page was just saved, so do not ask. */
+  const go = async (next: SettingsSection | ExtraSection, saved = false): Promise<boolean> => {
     const current = extra ?? section;
-    if ((next !== current || openedApp) && !(await mayLeave())) return false;
+    if (!saved && (next !== current || openedApp) && !(await mayLeave())) return false;
     // A section that lives on its own page (Templates) opens that page.
     const href = next === REVIEW_SECTION ? undefined : SECTION_META[next].href;
     if (href) { router.push(href); return true; }
@@ -210,12 +220,14 @@ function SettingsPageInner() {
     if (entry.requires === 'edit-settings' && !canEditSettings) return false;
     if (entry.requires === 'manage-members' && !canManageMembers) return false;
     if (!entry.section || entry.section === REVIEW_SECTION) return true;
+    // ie-a: no search result for a card that is not shown (its switch is off).
+    if (entry.id === 'send-guard' && !sendGuardOn) return false;
     return !hidden.has(entry.section);
   };
   const searchable = useMemo(
     () => SETTINGS_INDEX.filter(canOpen),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [hidden, canEditSettings, canManageMembers],
+    [hidden, canEditSettings, canManageMembers, sendGuardOn],
   );
   const openEntry = (entry: SettingsIndexEntry) => {
     if (!entry.section) {
@@ -318,7 +330,8 @@ function SettingsPageInner() {
         <BillingSection view="details" onDetailsSaved={() => {
           if (!backToPlans.current) return;
           backToPlans.current = false;
-          select('plan');
+          // The form still counts as changed until its next render.
+          void go('plan', true);
         }} />
       </div>
     ),
@@ -356,7 +369,7 @@ function SettingsPageInner() {
           <SettingsSectionProvider section={paneKey}>
           {/* Keyed by section so each new pane fades up into place. */}
           <div key={paneKey} className="settings-pane">
-          {showReview ? (
+          {!ready ? <SettingsLoading rows={4} /> : showReview ? (
             <NeedsReviewPanel key={accountId} onCountChange={setReviewCount} />
           ) : panel[section]}
           </div>

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { AlertTriangle, Camera, MessageCircle, PlugZap } from 'lucide-react';
 import { toast } from 'sonner';
@@ -33,7 +33,6 @@ import type { Channel } from '@/types';
 export function ChannelGate({ channel, children, exceptPath }: { channel: Channel; children: ReactNode; exceptPath?: string }) {
   const { data, loading, error, refresh } = useWorkspaceChannels();
   const pathname = usePathname() ?? '';
-  const t = useTranslations('ChannelGate');
   if (exceptPath && pathname === exceptPath) return <>{children}</>;
 
   if (!data) {
@@ -53,6 +52,24 @@ export function ChannelGate({ channel, children, exceptPath }: { channel: Channe
       {children}
     </>
   );
+}
+
+/**
+ * The Automation pages the old channel pages now open (src/lib/channels/moved-pages.ts): when `?channel=` names a
+ * channel that is off or not available, the same explanation replaces the page, instead of another channel's
+ * settings or an empty list. Any other link renders the page as it is.
+ */
+export function RequestedChannelGate({ children }: { children: ReactNode }) {
+  const requested = useSearchParams().get('channel');
+  const { data, loading, error, refresh } = useWorkspaceChannels();
+  const t = useTranslations('ChannelGate');
+  if (requested !== 'whatsapp' && requested !== 'instagram') return <>{children}</>;
+  if (!data && loading && !error)
+    return <p className="text-muted-foreground p-6 text-sm" role="status">{t('loading')}</p>;
+  const state = data?.channels[requested];
+  if (state?.state === 'off' || state?.state === 'unavailable')
+    return <ChannelOffState state={state} onRetry={error ? refresh : undefined} />;
+  return <>{children}</>;
 }
 
 /** The empty state for a channel that is turned off or not available. */

@@ -159,10 +159,15 @@ it('shows a deleted message as a notice only, with no media, text, buttons or to
       </NextIntlClientProvider>
     );
   };
-  const customer = show({ sender_type: 'customer', content_type: 'image', deleted_by_customer_at: message.created_at });
-  expect(customer).toContain('data-message-deleted');
-  expect(customer).toContain('The customer deleted this message');
-  expect(customer).not.toContain('sent.jpg');
+  // An erased message has no content left; a kept one (left-c) shows it under a label.
+  const erased = show({ sender_type: 'customer', content_type: 'image', content_text: undefined, media_url: undefined, interactive_payload: undefined, deleted_by_customer_at: message.created_at });
+  expect(erased).toContain('data-message-deleted');
+  expect(erased).toContain('The customer deleted this message');
+  expect(erased).not.toContain('data-message-deleted-kept');
+  const kept = show({ sender_type: 'customer', content_type: 'text', content_text: 'Please call me', media_url: undefined, interactive_payload: undefined, deleted_by_customer_at: message.created_at });
+  expect(kept).toContain('data-message-deleted-kept');
+  expect(kept).toContain('Please call me');
+  expect(kept).toContain('Deleted by the customer');
   const phone = show({ deleted_in_phone_app_at: message.created_at });
   expect(phone).toContain('This message was deleted in the WhatsApp Business app');
   for (const text of ['Order 10 ready', 'Track order', 'sent.jpg']) expect(phone).not.toContain(text);
@@ -182,4 +187,15 @@ it('lets a customer message keep its own direction on a right-to-left page', () 
     </NextIntlClientProvider>,
   );
   expect(html).toMatch(/<p class="customer-text [^"]*">Hello/);
+});
+
+it('shows the quick replies sent under an Instagram answer, as text and not as buttons', () => {
+  const payload = (quick_replies: unknown) => ({ ...igText, interactive_payload: { ig: { quick_replies: true }, quick_replies } as unknown as Message['interactive_payload'] });
+  const html = igRender({ message: payload(['See prices', 'Talk to a person']) });
+  expect(html).toContain('See you there');
+  expect(html).toContain('See prices');
+  expect(html).toContain('Talk to a person');
+  expect(html).not.toContain('<button');
+  for (const none of [igRender({}), igRender({ message: payload([]) }), igRender({ message: payload('bad') })])
+    expect(none).not.toContain('data-quick-replies');
 });

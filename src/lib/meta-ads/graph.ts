@@ -16,7 +16,7 @@ import {
   MetaApiError,
   readMetaError,
 } from '@/lib/whatsapp/meta-api';
-import type { MetaAdsConfig } from './config';
+import { metaAdsStatusIdentityEnabled, type MetaAdsConfig } from './config';
 
 /**
  * The Marketing API refuses retired versions (error 2635) instead of upgrading
@@ -970,7 +970,7 @@ export function statusIdentity(input: Pick<CreativeInput, 'kind' | 'pageId' | 'p
 }
 
 export async function createCreative(adAccountId: string, token: string, input: CreativeInput): Promise<{ id: string }> {
-  const identity = statusIdentity(input);
+  const identity = metaAdsStatusIdentityEnabled() ? statusIdentity(input) : null;
   return created(await request('POST', `act_${assertId(adAccountId)}/adcreatives`, token, { form: {
     name: input.name,
     object_story_spec: JSON.stringify(creativeSpec(input)),

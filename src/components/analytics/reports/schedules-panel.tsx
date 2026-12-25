@@ -29,6 +29,7 @@ import { authFetch } from "@/lib/auth/client";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { REPORT_FORMATS, requestableKinds, type ReportFormat, type ReportKind, type RunKind } from "@/lib/analytics/report-kinds";
 import { callingPublicEnabled } from "@/lib/whatsapp/calling/flag";
+import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
 
 const CADENCES = ["daily", "weekly", "monthly"] as const;
 type Cadence = (typeof CADENCES)[number];
@@ -59,6 +60,7 @@ interface Member {
 
 export function SchedulesPanel() {
   const t = useTranslations("Analytics.reports.schedules");
+  const { data: channels } = useWorkspaceChannels();
   const tr = useTranslations("Analytics.reports");
   const tZone = useTranslations("TimeZonePicker");
   const { zoneShort } = useWorkspaceTime();
@@ -67,6 +69,7 @@ export function SchedulesPanel() {
   const hourLabel = (h: number, m = 0) => format.dateTime(new Date(Date.UTC(2026, 0, 1, h, m)), { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
   const confirm = useConfirm();
   const [loadFailed, setLoadFailed] = useState(false);
+  const [formats, setFormats] = useState<readonly ReportFormat[]>(REPORT_FORMATS);
   const [schedules, setSchedules] = useState<ReportScheduleView[] | null>(null);
   const [admins, setAdmins] = useState<Member[]>([]);
   const [kind, setKind] = useState<ReportKind>("campaign_summary");
@@ -81,7 +84,9 @@ export function SchedulesPanel() {
     try {
       const res = await authFetch("/api/analytics/reports/schedules", { cache: "no-store" });
       if (!res.ok) throw new Error();
-      setSchedules(((await res.json()) as { schedules: ReportScheduleView[] }).schedules);
+      const body = (await res.json()) as { schedules: ReportScheduleView[]; formats?: ReportFormat[] };
+      setSchedules(body.schedules);
+      setFormats(body.formats ?? REPORT_FORMATS);
       setLoadFailed(false);
     } catch {
       setLoadFailed(true);
@@ -173,14 +178,14 @@ export function SchedulesPanel() {
                 <SelectValue>{(v: string) => tr(`kinds.${v as ReportKind}`)}</SelectValue>
               </SelectTrigger>
               <SelectContent>
-                {requestableKinds(callingPublicEnabled()).map((k) => <SelectItem key={k} value={k}>{tr(`kinds.${k}`)}</SelectItem>)}
+                {requestableKinds(callingPublicEnabled(), channels?.tickets === true).map((k) => <SelectItem key={k} value={k}>{tr(`kinds.${k}`)}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
           <div className="space-y-1.5">
             <p className="text-sm leading-none font-medium">{tr("format")}</p>
             <SegmentedControl aria-label={tr("format")} value={fileFormat} onValueChange={setFileFormat}
-              options={REPORT_FORMATS.map((f) => ({ value: f, label: tr(`formats.${f}`) }))} />
+              options={formats.map((f) => ({ value: f, label: tr(`formats.${f}`) }))} />
           </div>
           <div className="space-y-1.5">
             <p className="text-sm leading-none font-medium">{t("cadence")}</p>

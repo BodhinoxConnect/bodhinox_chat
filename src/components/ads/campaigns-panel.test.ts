@@ -2,11 +2,11 @@
 // A budget or cap opened for editing and saved untouched keeps its amount, whatever number format the region uses.
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { parseMoney } from '@/lib/commerce/money';
 import { formatMoney } from '@/lib/format/money';
+import { parseMoneyInput } from '@/lib/format/money-input';
 import { enableRegionFormats, REGION_COOKIE } from '@/lib/format/region';
 import type { AdObjectDto } from '@/lib/meta-ads/manage';
-import { amountDraft, narrowTree, refreshState, resultShown } from './campaigns-panel';
+import { amountDraft, budgetShown, currencyRefused, editCurrency, editedAmount, narrowTree, refreshState, resultShown } from './campaigns-panel';
 
 let off = () => {};
 afterEach(() => { off(); vi.unstubAllGlobals(); });
@@ -15,10 +15,37 @@ it.each([['de-DE', /1\.234,50/], ['fr-FR', /1\s234,50/], ['pt-BR', /1\.234,50/]]
   vi.stubGlobal('document', { cookie: `${REGION_COOKIE}=${region}` });
   off = enableRegionFormats();
   expect(formatMoney(123450, 'EUR')).toMatch(shown); // the region really is on
-  expect(amountDraft(50000, 'EUR')).toBe('500.00');
+  expect(amountDraft(50000, 'EUR')).toBe('500,00');
+  expect(amountDraft(123450, 'EUR')).toBe('1234,50');
+  for (const minor of [50000, 123450]) expect(parseMoneyInput(amountDraft(minor, 'EUR'), 'EUR')).toBe(minor);
+  expect(parseMoneyInput(amountDraft(1500, 'JPY'), 'JPY')).toBe(1500);
+});
+
+it('uses dot decimals with no region, and refuses a comma one', () => {
   expect(amountDraft(123450, 'EUR')).toBe('1234.50');
-  for (const minor of [50000, 123450]) expect(parseMoney(amountDraft(minor, 'EUR'), 'EUR')).toBe(minor);
-  expect(parseMoney(amountDraft(1500, 'JPY'), 'JPY')).toBe(1500);
+  expect(parseMoneyInput('1234.50', 'EUR')).toBe(123450);
+  expect(() => parseMoneyInput('500,00', 'EUR')).toThrow();
+});
+
+it('shows and reads each budget in its own ad account currency, and the cap in the primary one', () => {
+  const budget = (currency: string | null, dailyBudget: number) => ({ id: 'c1', name: 'c', currency, dailyBudget, lifetimeBudget: null }) as AdObjectDto;
+  const inr = { kind: 'daily_budget', object: budget('INR', 500000) } as const;
+  const jpy = { kind: 'daily_budget', object: budget('JPY', 5000) } as const;
+  const unknown = { kind: 'daily_budget', object: budget(null, 5000) } as const;
+  expect(budgetShown(jpy.object)).toEqual({ label: 'perDay', amount: formatMoney(5000, 'JPY', { locale: 'en' }) });
+  expect(budgetShown(jpy.object)?.amount).toMatch(/¥\s?5,000$/);
+  expect(budgetShown(inr.object)?.amount).toMatch(/₹\s?5,000\.00$/);
+  expect(amountDraft(jpy.object.dailyBudget, editCurrency(jpy, 'INR'))).toBe('5000');
+  expect(editedAmount(jpy, '6000', 'INR')).toBe(6000);
+  expect(editedAmount(inr, '6000', 'INR')).toBe(600000);
+  expect(editedAmount({ kind: 'cap' }, '6000', 'INR')).toBe(600000);
+  // Unknown: a plain number, never in the primary currency, and no amount can be sent.
+  expect(budgetShown(unknown.object)?.amount).toBe((5000).toLocaleString());
+  expect(editedAmount(unknown, '6000', 'INR')).toBeNull();
+  // The same for a server that does not send the currencies yet.
+  const old = { kind: 'daily_budget', object: { ...budget(null, 5000), currency: undefined } as unknown as AdObjectDto } as const;
+  expect(budgetShown(old.object)?.amount).toBe((5000).toLocaleString());
+  expect([amountDraft(5000, editCurrency(old, 'INR')), editedAmount(old, '6000', 'INR'), editedAmount({ kind: 'cap' }, '6000', null)]).toEqual(['', null, null]);
 });
 
 it('starts empty without an amount or a currency', () => {
@@ -56,4 +83,13 @@ it('says when it waits for newer data, and when none came', () => {
   expect(refreshState({ from: 't1', tries: 0 }, 't1')).toBe('refreshing');
   expect(refreshState({ from: 't1', tries: 30 }, 't1')).toBe('refreshNothing');
   expect(refreshState({ from: 't1', tries: 30 }, 't2')).toBeNull();
+});
+
+it('says why the worker stopped a budget change, only where it did', () => {
+  const failed = { status: 'failed', field: 'daily_budget', lastErrorCode: null } as const;
+  expect(currencyRefused(failed, 'HUF')).toBe(true);
+  expect(currencyRefused(failed, 'INR')).toBe(false);
+  expect(currencyRefused(failed, null)).toBe(false);
+  expect(currencyRefused({ ...failed, lastErrorCode: '100' }, 'HUF')).toBe(false);
+  expect(currencyRefused({ ...failed, field: 'status' }, 'HUF')).toBe(false);
 });

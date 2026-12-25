@@ -56,7 +56,8 @@ import { useConversationPresence } from '@/components/inbox/use-conversation-pre
 import Link from 'next/link';
 import { InboxSearch } from '@/components/inbox/search/inbox-search';
 import { useInboxFolders } from '@/components/inbox/use-inbox-folders';
-import { parseInboxFilter } from '@/lib/inbox/inbox-filters';
+import { isArchived, parseInboxFilter, withoutSnoozed } from '@/lib/inbox/inbox-filters';
+import { archiveConversation, leavesArchiveList, resolveWithFollowUps } from '@/components/inbox/resolve-api';
 import { leavesList } from '@/components/inbox/spam/use-thread-spam';
 import { panelReloadFor, type PanelChange } from '@/lib/inbox/panel-reload';
 import {
@@ -95,6 +96,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   const tChannel = useTranslations('Inbox.channel');
   const tSearch = useTranslations('InboxSearch');
   const tRow = useTranslations('Inbox.rowMenu');
+  const tResolve = useTranslations('InboxResolve');
   const { user, canSendMessages, accountRole } = useAuth();
   const tNew = useTranslations('Inbox.newMessage');
   const [newMessageOpen, setNewMessageOpen] = useState(false);
@@ -432,7 +434,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   const folders = useInboxFolders(scope, resyncToken);
   // The member's own pending snoozes: a snoozed conversation leaves their list until the time passes
   // (or they wake it) and comes back by itself. Personal; nobody else's list changes. The Reminders
-  // folder lists snoozed conversations too.
+  // and Archived folders list snoozed conversations too (showsSnoozed).
   const [snoozeClock, setSnoozeClock] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setSnoozeClock(Date.now()), 60_000);
@@ -449,16 +451,10 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
       if (r.kind === 'snooze' && at > since && at <= snoozeClock) hydrateConversation(r.conversation_id);
     }
   }, [snoozeClock, folders.reminders, hydrateConversation]);
-  const listedConversations = useMemo(() => {
-    if (folderFilter === 'reminders') return conversations;
-    const hidden = new Set(
-      folders.reminders
-        .filter((s) => s.kind === 'snooze' && Date.parse(s.remind_at) > snoozeClock)
-        .map((s) => s.conversation_id)
-    );
-    // An open conversation stays visible even if it was just snoozed.
-    return hidden.size === 0 ? conversations : conversations.filter((c) => !hidden.has(c.id) || c.id === activeConversation?.id);
-  }, [folderFilter, folders.reminders, snoozeClock, conversations, activeConversation?.id]);
+  const listedConversations = useMemo(
+    () => withoutSnoozed(conversations, folderFilter, folders.reminders, snoozeClock, activeConversation?.id),
+    [folderFilter, folders.reminders, snoozeClock, conversations, activeConversation?.id]
+  );
 
   // Handle realtime message events
   const handleMessageEvent = useCallback(
@@ -561,8 +557,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
             return upsertListRows(prev, [patched], { order: listStateRef.current.order, hasMore: listStateRef.current.hasMore, activeId: activeConversation?.id });
           });
           // In place; a filtered list also asks whether it still matches (resolved, reassigned, read), and every list
-          // does for a chat that went to Spam.
-          if (listFiltered() || (features?.spam && conv.spam_at)) hydrateConversation(conv.id);
+          // does for a chat that went to Spam or was archived.
+          if (listFiltered() || (features?.spam && conv.spam_at) || (features?.archive && isArchived(conv))) hydrateConversation(conv.id);
         } else {
           // UPDATE arrived before the INSERT (or after a missed INSERT)
           // — fetch the row so it surfaces with its contact joined. The
@@ -867,11 +863,12 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
 
   const handleStatusChange = useCallback(
     (conversationId: string, status: ConversationStatus) => {
+      // v3.0-a: archived ends when a chat is reopened, and a new resolve never brings it back (isArchived).
       setConversations((prev) =>
-        prev.map((c) => (c.id === conversationId ? { ...c, status } : c))
+        prev.map((c) => (c.id === conversationId ? { ...c, status, archived_at: null } : c))
       );
       if (activeConversation?.id === conversationId) {
-        setActiveConversation((prev) => (prev ? { ...prev, status } : prev));
+        setActiveConversation((prev) => (prev ? { ...prev, status, archived_at: null } : prev));
       }
     },
     [activeConversation]
@@ -1004,6 +1001,28 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
         toast.success(tRow('assignedToYou'));
         return;
       }
+      if (action === 'archive' || action === 'unarchive') {
+        const result = await archiveConversation(conversation.id, action === 'archive');
+        if (!result.ok) {
+          toast.error(result.code === 'not_resolved' ? tResolve('notResolved') : tResolve('archiveFailed'));
+          return;
+        }
+        handleConversationPatch(conversation.id, { archived_at: result.archivedAt, ...(result.archived ? { unread_count: 0 } : {}) });
+        // The chat leaves the view it was in and, when open, stays open.
+        if (leavesArchiveList(result.archived, new URLSearchParams(listStateRef.current.params).get('filter')))
+          setConversations((prev) => prev.filter((c) => c.id !== conversation.id));
+        toast.success(tResolve(result.archived ? 'archived' : 'unarchived'));
+        return;
+      }
+      // v3.0-a: with a resolve switch on, the server closes the chat and runs what follows (handback, summary note).
+      if (action === 'close' && features?.resolve_actions) {
+        const patch = await resolveWithFollowUps(conversation.id);
+        if (!patch) throw new Error('status');
+        handleStatusChange(conversation.id, 'closed');
+        if (patch.handedBack) handleConversationPatch(conversation.id, patch.conversation);
+        toast.success(patch.handedBack ? tResolve('handedBack') : tRow('closed'));
+        return;
+      }
       const status: ConversationStatus = action === 'close' ? 'closed' : 'open';
       const { error } = await db.from('conversations').update({ status }).eq('id', conversation.id);
       if (error) throw new Error('status');
@@ -1012,7 +1031,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
     } catch {
       toast.error(tRow('failed'));
     }
-  }, [markUnreadInList, activeConversation?.id, handleCloseConversation, user?.id, handleAssignChange, handleStatusChange, tRow]);
+  }, [markUnreadInList, activeConversation?.id, handleCloseConversation, user?.id, handleAssignChange, handleStatusChange, handleConversationPatch, features?.resolve_actions, tRow, tResolve]);
 
   // On mobile (<lg) we show a SINGLE pane — either the list or the
   // thread — rather than cramming both side-by-side. Selecting a

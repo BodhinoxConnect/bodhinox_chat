@@ -22,6 +22,7 @@ import { recordRefundRequested } from '@/lib/appointments/connections';
 import { moveDealOnCompleted, setAppointmentDeal } from '@/lib/appointments/deals';
 import { getAppointmentDetail } from '@/lib/appointments/listing';
 import { AppointmentError, type AppointmentRow } from '@/lib/appointments/types';
+import { refreshCalendarBusy } from '@/lib/integrations/google-calendar/busy';
 import { appointmentErrorResponse, inTenantOpen, isId, json, mutationLimit, publicRow, readJson, staffCaller } from '../_lib/http';
 
 type Context = { params: Promise<{ id: string }> };
@@ -57,6 +58,11 @@ export async function PATCH(request: Request, context: Context) {
     const body = (await readJson(request)) as Record<string, unknown> | null;
     if (!body || typeof body !== 'object') throw new AppointmentError('invalid');
     const base = { accountId: caller.accountId, appointmentId: id };
+    // Google is asked before the transaction starts, and only for a well-formed reschedule (checked again below).
+    const moveTo = body.action === 'reschedule' && typeof body.start_at === 'string' ? new Date(body.start_at) : null;
+    const calendar = moveTo && !Number.isNaN(moveTo.getTime()) && (body.staff_id == null || isId(body.staff_id))
+      ? await refreshCalendarBusy(caller.accountId, { appointmentId: id, staffId: body.staff_id as string | null | undefined, startAt: moveTo }, 'book')
+      : { unchecked: [] };
     // Open on a locked plan: cancel, outcome, notes, deal and refund records act on an existing
     // booking. Rescheduling checks the plan (here and in rescheduleAppointment).
     const appointment = await inTenantOpen(caller, async (tx): Promise<AppointmentRow> => {
@@ -66,7 +72,7 @@ export async function PATCH(request: Request, context: Context) {
           const startAt = typeof body.start_at === 'string' ? new Date(body.start_at) : null;
           if (!startAt || Number.isNaN(startAt.getTime()) || (body.staff_id != null && !isId(body.staff_id))) throw new AppointmentError('invalid');
           const row = await rescheduleAppointment(tx, { ...base, startAt, staffId: (body.staff_id as string | undefined) ?? null,
-            expectedVersion: version(body), actor: 'staff', actorUserId: caller.userId });
+            expectedVersion: version(body), actor: 'staff', actorUserId: caller.userId, calendarUnchecked: calendar.unchecked });
           await audit(tx, caller, 'appointments.appointment.rescheduled', id);
           return row;
         }

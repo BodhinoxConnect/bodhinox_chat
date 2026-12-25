@@ -49,8 +49,9 @@ export function broadcastWhen(b: WhenFields, t: Translate, timeZone: string = DE
 }
 
 /** The pauseReason text: with the approval switch off a waiting campaign does not start by itself. */
-export const pauseReasonKey = (reason: NonNullable<Broadcast['pause_reason']>) =>
-  reason === 'awaiting_template' && !templateApprovalAutosendPublicEnabled() ? 'awaiting_template_manual' : reason;
+export const pauseReasonKey = ({ pause_reason: reason, cost_cap_hit: hit }: Pick<Broadcast, 'pause_reason' | 'cost_cap_hit'>) =>
+  reason === 'cost_cap' ? `cost_cap_${hit ?? 'campaign'}` as const
+    : reason === 'awaiting_template' && !templateApprovalAutosendPublicEnabled() ? 'awaiting_template_manual' : reason;
 
 export type FunnelKey = 'sent' | 'delivered' | 'read' | 'replied' | 'failed';
 

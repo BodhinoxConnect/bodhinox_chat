@@ -1,15 +1,43 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useState, type ReactNode, type RefObject } from 'react';
+import { ChevronDown, ChevronUp, ImageDown } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { toast } from 'sonner';
 
+import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
 import { Skeleton } from '@/components/dashboard/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { OptionSelect } from '@/components/ui/option-select';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { cn } from '@/lib/utils';
+import { useChartPictures } from './context';
+
+/** "Download picture" on a chart card, while the server allows it (v3.0-e). */
+export function PictureButton({ title, card }: { title: string; card: RefObject<HTMLElement | null> }) {
+  const t = useTranslations('Analytics.insights.picture');
+  const allowed = useChartPictures();
+  const [busy, setBusy] = useState(false);
+  const download = async () => {
+    if (!card.current) return;
+    setBusy(true);
+    try {
+      await (await import('./chart-picture')).downloadCardPicture(card.current, title);
+    } catch {
+      toast.error(t('failed'));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!allowed) return null;
+  return (
+    <Button data-no-picture="" size="icon-sm" variant="outline" className="shrink-0 pointer-coarse:size-11" disabled={busy} aria-label={t('download')} title={t('download')}
+      onClick={() => void download()}>
+      <ImageDown aria-hidden />
+    </Button>
+  );
+}
 
 /** Loading and error states for a card body. */
 export function Loadable({ loading, error, onRetry, height = 'h-48', children }: {

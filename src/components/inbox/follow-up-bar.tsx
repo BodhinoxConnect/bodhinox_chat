@@ -102,6 +102,14 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
   /** The reply being scheduled: the composer's text to start with, or written in the window. */
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  // The composer stays mounted when another chat is opened: its windows close, so a reply written for one is never saved to the next.
+  const [openFor, setOpenFor] = useState(conversationId);
+  if (openFor !== conversationId) {
+    setOpenFor(conversationId);
+    setScheduleOpen(false);
+    setReminderOpen(false);
+    setMessage("");
+  }
 
   const when_ = useCallback(
     (iso: string) => format.dateTime(new Date(iso), { dateStyle: "medium", timeStyle: "short" }),
@@ -297,8 +305,6 @@ export function ReminderDialog({ conversationId, open, onOpenChange, reminder = 
   const tZone = useTranslations("TimeZonePicker");
   const { timeZone, zoneShort } = useWorkspaceTime();
   const [when, setWhen] = useState("");
-  /** The reply being scheduled: the composer's text to start with, or written in the window. */
-  const [message, setMessage] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   // The calendar or the time wheels, one at a time, inside the dialog.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { embedSnippet, MAX_ALLOWED_DOMAINS, normalizeAllowedDomains, parseAllowedDomain, webchatEnabled, WIDGET_NAME_MAX } from './config';
+import { embedSnippet, MAX_ALLOWED_DOMAINS, normalizeAllowedDomains, parseAllowedDomain, webchatEnabled, webchatFlowsEnabled, webchatPopupsEnabled, WIDGET_NAME_MAX } from './config';
 
 describe('webchatEnabled', () => {
   it('is on only for exactly "true"', () => {
@@ -11,6 +11,24 @@ describe('webchatEnabled', () => {
   it('has the fixed sizes', () => {
     expect(WIDGET_NAME_MAX).toBe(80);
     expect(MAX_ALLOWED_DOMAINS).toBe(20);
+  });
+});
+
+describe('[left-e] webchatFlowsEnabled', () => {
+  it('needs both switches, each exactly "true"', () => {
+    expect(webchatFlowsEnabled({ WEBCHAT_ENABLED: 'true', WEBCHAT_FLOWS_ENABLED: 'true' })).toBe(true);
+    expect(webchatFlowsEnabled({ WEBCHAT_FLOWS_ENABLED: 'true' })).toBe(false);
+    for (const value of [undefined, '', '1', 'TRUE', 'on', ' true'])
+      expect(webchatFlowsEnabled({ WEBCHAT_ENABLED: 'true', WEBCHAT_FLOWS_ENABLED: value }), String(value)).toBe(false);
+  });
+});
+
+describe('[v2.2-f] webchatPopupsEnabled', () => {
+  it('needs both switches, each exactly "true"', () => {
+    expect(webchatPopupsEnabled({ WEBCHAT_ENABLED: 'true', WEBCHAT_POPUPS_ENABLED: 'true' })).toBe(true);
+    expect(webchatPopupsEnabled({ WEBCHAT_POPUPS_ENABLED: 'true' })).toBe(false);
+    for (const value of [undefined, '', '1', 'TRUE', 'on', ' true'])
+      expect(webchatPopupsEnabled({ WEBCHAT_ENABLED: 'true', WEBCHAT_POPUPS_ENABLED: value }), String(value)).toBe(false);
   });
 });
 

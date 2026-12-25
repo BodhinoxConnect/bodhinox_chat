@@ -323,7 +323,7 @@ describe('auto-reply taking the order (v1.5-g)', () => {
     sell.plan.mockResolvedValue(null)
     await dispatchInboundToAiReply(ARGS)
     expect(prompt()).toContain('"type":"payment_link"')
-    expect(sell.plan.mock.calls[0][1].context.orderTaking).toEqual({ maxMinor: 500_000, followupText: null, agentId: REF })
+    expect(sell.plan.mock.calls[0][1].context.orderTaking).toEqual({ maxMinor: 500_000, followupText: null, agentId: REF, goods: false })
     vi.clearAllMocks()
     h.pickAgent.mockResolvedValue(agent({ selling: true, order_max_minor: null }))
     h.generateReply.mockResolvedValue({ text: 'Your order is ready.', handoff: false, usage: null, action: PAY })

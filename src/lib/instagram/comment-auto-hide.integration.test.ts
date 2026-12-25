@@ -1,6 +1,7 @@
 // igp-e on a real PostgreSQL: hiding comments automatically. Meta is a mocked fetch; everything else is real. Proves that
 // a matched comment queues one hide and starts nothing else, that a replay adds nothing, that each switch off leaves the
-// old behaviour, that the job runs once and writes no audit row, and the database rules, grants and tenancy.
+// old behaviour, that the job runs once and writes no audit row, that the hourly limit (fix-d) holds under parallel workers
+// and leaves the comment visible, and the database rules, grants and tenancy.
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
@@ -136,12 +137,12 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Hiding Instagram comments a
       const row = await queued();
       const again = (commentId: string) => asWorker(A, (tx) => queueAutoHide(tx, { accountId: A, instagramAccountId: igA, mediaId: '18', commentId, reason: 'word' }));
       await db.query("UPDATE instagram_comment_actions SET status='done' WHERE id=$1", [row.id]);
-      expect(await again(row.comment_id)).toBe(false);
+      expect(await again(row.comment_id)).toBe('skipped');
       const manual = id();
       await requestCommentAction(asA, igA, { action: 'hide', mediaId: '18', commentId: manual });
-      expect(await again(manual)).toBe(false);
+      expect(await again(manual)).toBe('skipped');
       expect(await actionsOf(manual)).toHaveLength(1);
-      expect(await again(id())).toBe(true);
+      expect(await again(id())).toBe('queued');
     });
 
     it('a comment with an admin’s action already waiting goes on as any other', async () => {
@@ -314,13 +315,146 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Hiding Instagram comments a
     expect([...failedAutoHides(actions)]).toEqual([[comment, { reason: 'link', errorCode: 'rate_limited' }]]);
   });
 
+  describe('hourly limit (fix-d)', () => {
+    const limit = (value: number, ig = igA) => db.query('UPDATE instagram_accounts SET auto_hide_hourly_limit=$2 WHERE id=$1', [ig, value]);
+    const hide = (commentId: string, account = A, ig = igA) =>
+      asWorker(account, (tx) => queueAutoHide(tx, { accountId: account, instagramAccountId: ig, mediaId: '18', commentId, reason: 'link' }));
+    const stateOf = async (commentId: string) => (await actionsOf(commentId)).map((row) => [row.status, row.error_code]);
+    const hideJobs = async (commentIds: string[]) => (await db.query(`SELECT count(*)::int AS n FROM jobs j JOIN instagram_comment_actions a
+      ON j.dedupe_key='igca:' || a.account_id || ':' || a.id WHERE j.type='instagram.comment_action' AND a.comment_id=ANY($1)`, [commentIds])).rows[0].n;
+    const anHourAgo = (commentIds: string[]) => db.query("UPDATE instagram_comment_actions SET created_at=now() - interval '61 minutes' WHERE comment_id=ANY($1)", [commentIds]);
+
+    // Each test starts with no automatic hide in the last hour.
+    beforeEach(async () => { await db.query("DELETE FROM instagram_comment_actions WHERE instagram_account_id=ANY($1::uuid[]) AND source='auto'", [[igA, igB]]); });
+    afterEach(async () => { await db.query('UPDATE instagram_accounts SET auto_hide_hourly_limit=200 WHERE id=ANY($1::uuid[])', [[igA, igB]]); });
+
+    it('over the limit a comment stays visible, starts nothing and is marked under Moderate; a replay adds nothing', async () => {
+      await limit(2);
+      const media = { id: id('17') };
+      const values = [1, 2, 3].map(() => comment('bit.ly/x', { media }));
+      const intents = async () => (await db.query('SELECT count(*)::int AS n FROM outbound_intents WHERE account_id=$1', [A])).rows[0].n;
+      const before = await intents();
+      for (const value of values) await deliver(value);
+      const [first, second, third] = values;
+      expect(await stateOf(first.id)).toEqual([['queued', null]]);
+      expect(await stateOf(second.id)).toEqual([['queued', null]]);
+      const [capped] = await actionsOf(third.id);
+      expect(capped).toMatchObject({ status: 'failed', error_code: 'hourly_limit', source: 'auto', action: 'hide', reason: 'link', requested_by: null });
+      expect(await hideJobs([first.id, second.id])).toBe(2);
+      const untouched = async () => {
+        expect(await stateOf(third.id)).toEqual([['failed', 'hourly_limit']]);
+        expect(await hideJobs([third.id])).toBe(0);
+        // The live flow and the rule of A match every comment; neither starts.
+        expect(await eventsOf(third.id)).toEqual([{ id: expect.any(String), status: 'none', rule_id: null }]);
+        expect(await dmJob(third.id)).toBeUndefined();
+      };
+      await untouched();
+      await deliver(third);
+      expect(await hide(third.id)).toBe('skipped');
+      await untouched();
+      // Even with free slots again it is never queued later.
+      await anHourAgo([first.id, second.id]);
+      expect(await hide(third.id)).toBe('skipped');
+      await untouched();
+      expect(await intents()).toBe(before);
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      fetchMock.mockImplementation(async () => new Response(JSON.stringify({ data: [{ id: third.id, text: 'x', hidden: false }] })));
+      const page = await listModerationComments(asA, igA, media.id);
+      expect([...failedAutoHides(page.actions)]).toEqual([[third.id, { reason: 'link', errorCode: 'hourly_limit' }]]);
+      // An admin still hides it by hand.
+      expect((await requestCommentAction(asA, igA, { action: 'hide', mediaId: media.id, commentId: third.id })).status).toBe('queued');
+    });
+
+    it('slots free up after an hour, a capped comment takes none, and a hide that failed or is unclear keeps its own', async () => {
+      await limit(2);
+      const taken = [id(), id()];
+      for (const commentId of taken) expect(await hide(commentId)).toBe('queued');
+      await db.query("UPDATE instagram_comment_actions SET status='failed', error_code='rate_limited' WHERE comment_id=$1", [taken[0]]);
+      await db.query("UPDATE instagram_comment_actions SET status='unknown', error_code='outcome_unknown' WHERE comment_id=$1", [taken[1]]);
+      for (let i = 0; i < 5; i++) expect(await hide(id())).toBe('capped');
+      await anHourAgo(taken);
+      expect(await hide(id())).toBe('queued');
+      expect(await hide(id())).toBe('queued');
+      expect(await hide(id())).toBe('capped');
+    });
+
+    it('over the limit a comment with an admin action still queued goes on as usual: nothing is recorded and its automation runs', async () => {
+      await limit(1);
+      expect(await hide(id())).toBe('queued');
+      const value = comment('bit.ly/x');
+      await requestCommentAction(asA, igA, { action: 'reply', mediaId: value.media.id, commentId: value.id, text: 'Thanks' });
+      await deliver(value);
+      expect((await actionsOf(value.id)).map((row) => [row.source, row.action, row.status])).toEqual([['manual', 'reply', 'queued']]);
+      expect((await eventsOf(value.id))[0].status).toBe('queued');
+      expect(await dmJob(value.id)).toBeDefined();
+    });
+
+    it('parallel workers never go over the limit', async () => {
+      const run = async () => {
+        const ids = Array.from({ length: 8 }, () => id());
+        const outcomes = await Promise.all(ids.map((commentId) => hide(commentId)));
+        return { ids, queued: outcomes.filter((o) => o === 'queued').length, capped: outcomes.filter((o) => o === 'capped').length };
+      };
+      const free = await run();
+      expect(free).toMatchObject({ queued: 8, capped: 0 });
+      expect(await hideJobs(free.ids)).toBe(8);
+      await anHourAgo(free.ids);
+      await limit(3);
+      const full = await run();
+      expect(full).toMatchObject({ queued: 3, capped: 5 });
+      expect(await hideJobs(full.ids)).toBe(3);
+    });
+
+    it('counts each workspace on its own', async () => {
+      await limit(1);
+      await limit(1, igB);
+      expect(await hide(id())).toBe('queued');
+      expect(await hide(id())).toBe('capped');
+      expect(await hide(id(), B, igB)).toBe('queued');
+      // Another workspace's account is not found: nothing is queued or stored for it.
+      const foreign = id();
+      await expect(hide(foreign, B, igA)).rejects.toThrow();
+      expect(await actionsOf(foreign)).toEqual([]);
+    });
+
+    it('with the switch off the limit does nothing: no row is written and automations run', async () => {
+      await limit(1);
+      vi.stubEnv(SWITCH, '');
+      const values = [comment('bit.ly/x'), comment('bit.ly/x')];
+      for (const value of values) {
+        await deliver(value);
+        expect(await actionsOf(value.id)).toEqual([]);
+        expect((await eventsOf(value.id))[0].status).toBe('queued');
+        expect(await dmJob(value.id)).toBeDefined();
+      }
+    });
+
+    it('an admin changes the limit, audited; a member and another workspace cannot', async () => {
+      await hide(id());
+      await limit(1);
+      await hide(id());
+      await limit(200);
+      expect((await getAutomationSettings(agent, igA)).autoHide).toMatchObject({ hourlyLimit: 200, hiddenLastHour: 1, hiddenLastDay: 1 });
+      expect((await updateAutomationSettings(asA, igA, { autoHideHourlyLimit: 50 })).autoHide).toMatchObject({ hourlyLimit: 50, links: true });
+      expect((await db.query("SELECT metadata FROM audit_logs WHERE account_id=$1 AND action='instagram.automation_settings.update' ORDER BY created_at DESC LIMIT 1", [A])).rows[0].metadata)
+        .toEqual({ auto_hide_hourly_limit: 50 });
+      for (const value of [0, 1001, 1.5, NaN]) await expect(updateAutomationSettings(asA, igA, { autoHideHourlyLimit: value })).rejects.toMatchObject({ code: 'invalid_request' });
+      await expect(updateAutomationSettings(agent, igA, { autoHideHourlyLimit: 60 })).rejects.toMatchObject({ code: 'forbidden' });
+      await expect(updateAutomationSettings(asB, igA, { autoHideHourlyLimit: 60 })).rejects.toMatchObject({ code: 'not_found' });
+      await expect(getAutomationSettings(asB, igA)).rejects.toMatchObject({ code: 'not_found' });
+      expect((await getAutomationSettings(asA, igA)).autoHide!.hourlyLimit).toBe(50);
+    });
+  });
+
   describe('settings', () => {
     const audit = async () => (await db.query("SELECT metadata FROM audit_logs WHERE account_id=$1 AND action='instagram.automation_settings.update' ORDER BY created_at DESC LIMIT 1", [A])).rows[0]?.metadata;
 
     it('an admin changes them; the words are normalised and only their number is audited', async () => {
       await queued();
       const view = await updateAutomationSettings(asA, igA, { autoHideLinks: false, autoHideWords: [' Zqxword ', 'ZQXWORD', 'Bad  word'], autoHideAiSpam: true });
-      expect(view).toEqual({ instagramAccountId: igA, autoHide: { links: false, words: ['zqxword', 'bad word'], aiSpam: true, hiddenLastDay: expect.any(Number) } });
+      expect(view).toEqual({ instagramAccountId: igA, autoHide: { links: false, words: ['zqxword', 'bad word'], aiSpam: true, hiddenLastDay: expect.any(Number),
+        hourlyLimit: 200, hiddenLastHour: expect.any(Number) } });
       expect(view.autoHide!.hiddenLastDay).toBeGreaterThan(0);
       expect(await audit()).toEqual({ auto_hide_links: false, auto_hide_ai_spam: true, auto_hide_words_count: 2 });
       expect((await updateAutomationSettings(asA, igA, { autoHideWords: Array.from({ length: 120 }, (_, i) => `word${i % 80}`) })).autoHide!.words).toHaveLength(80);
@@ -337,7 +471,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Hiding Instagram comments a
       vi.stubEnv(SWITCH, '');
       vi.stubEnv('INSTAGRAM_OWNER_LIMITS_ENABLED', 'true');
       expect(await getAutomationSettings(asA, igA)).not.toHaveProperty('autoHide');
-      for (const patch of [{ autoHideLinks: false }, { autoHideWords: [] }, { autoHideAiSpam: true }])
+      for (const patch of [{ autoHideLinks: false }, { autoHideWords: [] }, { autoHideAiSpam: true }, { autoHideHourlyLimit: 50 }])
         await expect(updateAutomationSettings(asA, igA, patch)).rejects.toMatchObject({ code: 'instagram_not_enabled' });
       expect((await db.query('SELECT auto_hide_links AS v FROM instagram_accounts WHERE id=$1', [igA])).rows[0].v).toBe(true);
     });
@@ -364,8 +498,15 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Hiding Instagram comments a
       await expect(app(insert('action,source,reason', "'hide','auto','link'"))).rejects.toThrow(/permission denied/);
       const { id: manual } = await requestCommentAction(asA, igA, { action: 'hide', mediaId: '18', commentId: id() });
       expect((await db.query('SELECT source, reason FROM instagram_comment_actions WHERE id=$1', [manual])).rows).toEqual([{ source: 'manual', reason: null }]);
-      for (const change of ['auto_hide_links=false', "auto_hide_words='{}'", 'auto_hide_ai_spam=true'])
+      for (const change of ['auto_hide_links=false', "auto_hide_words='{}'", 'auto_hide_ai_spam=true', 'auto_hide_hourly_limit=1000'])
         await expect(app(`UPDATE instagram_accounts SET ${change} WHERE id='${igA}'`)).rejects.toThrow(/permission denied/);
+    });
+
+    it('the app role cannot store a capped row, and the hourly limit stays between 1 and 1000', async () => {
+      await expect(withTenant(asA, (tx) => tx.$executeRawUnsafe(insert('action,source,reason,status,error_code', "'hide','auto','link','failed','hourly_limit'"))))
+        .rejects.toThrow(/permission denied/);
+      for (const value of [0, 1001]) await expect(db.query('UPDATE instagram_accounts SET auto_hide_hourly_limit=$2 WHERE id=$1', [igA, value]))
+        .rejects.toThrow(/auto_hide_hourly_limit_check/);
     });
 
     it('refuses more than 100 words and an empty slot', async () => {

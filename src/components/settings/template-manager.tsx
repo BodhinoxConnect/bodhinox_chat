@@ -68,6 +68,9 @@ import { TemplateTimeline } from '@/components/templates/template-timeline';
 import { TemplateAnalyticsDialog } from '@/components/analytics/templates/template-analytics-dialog';
 import { TemplateLibraryDialog } from '@/components/templates/template-library-dialog';
 import { TemplateAiDialog } from '@/components/templates/template-ai-dialog';
+import {
+  ArchivedTemplates, TemplateArchivedButton, TemplateBulkBar, TemplateOrganiseBadges, TemplateSelect, useTemplateOrganise,
+} from '@/components/templates/template-organise';
 import type { TemplateDraftInput } from '@/components/templates/types';
 import {
   TEMPLATE_TABS,
@@ -245,6 +248,9 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
     }
   }
 
+  // Bulk archive, delete and team limits (v3.1-d): renders nothing while the switch is off.
+  const organise = useTemplateOrganise(canEdit, fetchTemplates);
+
   function openEditor(next: Omit<EditorState, 'key'>) {
     setEditor((prev) => ({ ...next, key: (prev?.key ?? 0) + 1 }));
     setEditorOpen(true);
@@ -407,8 +413,12 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
   const toolbar = (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <PillTabs aria-label={t('tabsLabel')} value={tab} onValueChange={setTab}
-          options={TEMPLATE_TABS.map((key) => ({ value: key, label: tabLabel[key], count: counts[key] || undefined }))} />
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <PillTabs aria-label={t('tabsLabel')} value={tab} onValueChange={setTab}
+            options={TEMPLATE_TABS.map((key) => ({ value: key, label: tabLabel[key], count: counts[key] || undefined }))} />
+          {/* The empty view shows its own. */}
+          {onNumber.length > 0 && <TemplateArchivedButton organise={organise} />}
+        </div>
         {variant === 'settings' && searchTools}
       </div>
       <FilterChips chips={filterChips} onClearAll={clearFilters} />
@@ -621,6 +631,8 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
           message={t('toastLoadFailed')}
           onRetry={() => { setLoading(true); void fetchTemplates(); }}
         />
+      ) : organise.enabled && organise.showArchived ? (
+        <ArchivedTemplates organise={organise} />
       ) : onNumber.length === 0 ? (
         <>
         {/* Another number may have templates: keep the number filter reachable. */}
@@ -637,12 +649,19 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
                 {t('browseLibrary')}
               </Button>
             )}
+            {organise.archived.length + organise.deleting.length + organise.stalled.length > 0 && (
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                <TemplateArchivedButton organise={organise} />
+              </div>
+            )}
           </CardContent>
         </Card>
         </>
       ) : (
         <>
           {toolbar}
+
+          <TemplateBulkBar organise={organise} shown={visible} rows={onNumber} />
 
           {visible.length === 0 ? (
             <Card>
@@ -670,6 +689,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
                             current ? '@3xl:bg-primary/[0.07] dark:@3xl:bg-primary/15' : 'hover:bg-foreground/[0.04]',
                           )}
                         >
+                          {organise.enabled && <span className="relative z-1 flex shrink-0"><TemplateSelect organise={organise} template={template} /></span>}
                           <span aria-hidden className={cn('grid size-9 shrink-0 place-items-center rounded-full', PILL_TONES[look.tone])}>
                             <StatusIcon className="size-4" />
                           </span>
@@ -689,6 +709,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
                             </button>
                             <span className="mt-0.5 truncate text-[13px] text-muted-foreground max-sm:text-[15px]">{[status, about].join(' · ')}</span>
                             {issue && <span className="mt-0.5 truncate text-[13px] text-red-700 max-sm:text-[15px] dark:text-red-400" title={issue}>{issue}</span>}
+                            <div className="mt-1 flex flex-wrap gap-1 empty:hidden"><TemplateOrganiseBadges organise={organise} template={template} /></div>
                           </div>
                           {health !== 'unknown' && (
                             <span className="hidden shrink-0 items-center gap-1.5 text-[13px] text-muted-foreground sm:inline-flex" title={t('qualityScoreTitle')}>
@@ -736,6 +757,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
           draftId={editor.draftId}
           editingStatus={editor.editingStatus}
           whatsappConfigId={numberId}
+          oneTapEnabled={organise.oneTap}
           onRefresh={fetchTemplates}
         />
       )}

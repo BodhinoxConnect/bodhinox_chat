@@ -24,7 +24,7 @@ export const FIXED_VALUES: Partial<Record<GroupId, readonly string[]>> = {
   payment: ['online', 'cod'],
   dealStatus: ['open', 'won', 'lost'],
   callDirection: ['inbound', 'outbound'],
-  callStatus: ['completed', 'accepted', 'ringing', 'dialing', 'missed', 'rejected', 'failed', 'unknown'],
+  callStatus: ['answered', 'ringing', 'dialing', 'missed', 'rejected', 'failed', 'unknown'],
   bookingStatus: ['confirmed', 'completed', 'held', 'no_show', 'cancelled', 'expired'],
   bookingSource: ['staff', 'public', 'flow'],
   runStatus: ['active', 'completed', 'handed_off', 'paused_by_agent', 'timed_out', 'failed', 'cancelled'],

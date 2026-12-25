@@ -50,6 +50,7 @@ import {
 } from '@/components/ui/dialog';
 import { toastSwitchFailure } from '@/components/workspaces/workspaces';
 import { createClient } from '@/lib/data/client';
+import { forgetPlaces } from '@/components/inbox/saved-places';
 
 interface PeekOk {
   ok: true;
@@ -201,6 +202,7 @@ export default function JoinPage() {
     setSigningOut(true);
     try {
       await createClient().auth.signOut();
+      forgetPlaces();
       // Hard reload so the new auth state propagates everywhere
       // (middleware, AuthProvider). Preserves the invite token in
       // the URL so the rebuilt page renders the signed-out CTA path.

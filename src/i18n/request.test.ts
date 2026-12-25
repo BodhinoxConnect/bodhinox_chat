@@ -13,6 +13,7 @@ import ar from '../../messages/ar.json';
 import en from '../../messages/en.json';
 import es from '../../messages/es.json';
 import hi from '../../messages/hi.json';
+import { baseLocale } from '@/lib/i18n/locales';
 import { clientMessages } from '@/lib/webchat/frame-messages';
 import config from './request';
 
@@ -66,6 +67,24 @@ describe('request messages', () => {
     expect(messages.Sidebar.inbox).not.toBe(en.Sidebar.inbox);
     expect(messages.Commerce.orders.title).toBe(en.Commerce.orders.title);
     expect(messages.Inbox.sendPaymentLink.defaultMessage).toBe(en.Inbox.sendPaymentLink.defaultMessage);
+  });
+
+  it.each(['mr', 'bn'])('gives %s the tag that writes Latin digits, and the code back from it', async (code) => {
+    vi.stubEnv('APP_EXTRA_LOCALES', 'mr,bn');
+    h.cookie = code;
+    const { locale } = await load();
+    expect(locale).toBe(`${code}-u-nu-latn`);
+    expect(baseLocale(locale)).toBe(code);
+    expect(new Intl.NumberFormat(locale).format(12)).toBe('12');
+  });
+
+  it('serves Telugu for what te.json translates', async () => {
+    vi.stubEnv('APP_EXTRA_LOCALES', 'te');
+    h.cookie = 'te';
+    const { locale, messages } = await load();
+    expect(locale).toBe('te');
+    expect(messages.Sidebar.inbox).toMatch(/[\u0c00-\u0c7f]/);
+    expect(messages.StarterFlows).toEqual(en.StarterFlows);
   });
 
   it('serves a shop in its own language or the one its buyer picked, whatever the staff cookie says', async () => {

@@ -116,11 +116,21 @@ async function describeFields(session: CrmSession, object: SalesforceObject): Pr
   if (!Array.isArray(json.fields)) throw new CrmError('unavailable', 'bad_answer');
   return json.fields.filter(isObject);
 }
-/** Values that are not one line of text: a file, or a compound address or place. */
-const NOT_SHOWN: readonly unknown[] = ['base64', 'address', 'location'];
+/** Not text an agent reads: a file, a compound address or place, a record id, or a lookup (which holds another record's id). */
+const NOT_SHOWN: readonly unknown[] = ['base64', 'address', 'location', 'id', 'reference'];
 
 // ---------------------------------------------------------------------------
 // Records
+
+/** Shortens our values and gives them the names this object has: a contact has no Company, and its city is MailingCity. */
+function fit(object: SalesforceObject, record: Record<string, string>): void {
+  if (record.Email && record.Email.length > EMAIL_MAX) delete record.Email;
+  for (const [name, max] of Object.entries(LENGTHS)) if (record[name]) record[name] = cut(record[name], max);
+  if (object === 'lead') return;
+  if (record.City) record.MailingCity = record.City;
+  delete record.City;
+  delete record.Company;
+}
 
 function recordPath(object: string, id: string): string {
   if (!isSalesforceObject(object) || !isIdOf(object, id)) throw new CrmError('rejected', 'bad_record');
@@ -164,6 +174,7 @@ export const salesforceAdapter: CrmAdapter = {
   stateSecret: () => requireSalesforceConfig().clientSecret,
   hostAllowed: host.hostAllowed,
   coreFields: CORE,
+  lastNameRequired: true,
   redirectUri: () => requireSalesforceConfig().redirectUri,
   parseConnectOptions: parseOptions,
   authorizeUrl: ({ state, codeChallenge, redirectUri, options }) =>
@@ -196,7 +207,7 @@ export const salesforceAdapter: CrmAdapter = {
       const fields: CrmField[] = [];
       for (const raw of leads) {
         const { name, label } = raw;
-        if (raw.deprecatedAndHidden === true || NOT_SHOWN.includes(raw.type) || !isFieldName(name) || !onContact.has(name)) continue;
+        if (raw.deprecatedAndHidden === true || NOT_SHOWN.includes(raw.type) || name === 'Id' || !isFieldName(name) || !onContact.has(name)) continue;
         fields.push({ name, label: typeof label === 'string' && label ? label.slice(0, 200) : name, type: 'text' });
       }
       return fields.sort((a, b) => a.label.localeCompare(b.label)).slice(0, 1000);
@@ -249,14 +260,8 @@ export const salesforceAdapter: CrmAdapter = {
       record.LastName = record.FirstName || record.MobilePhone;
       delete record.FirstName;
     }
-    if (record.Email && record.Email.length > EMAIL_MAX) delete record.Email;
-    for (const [name, max] of Object.entries(LENGTHS)) if (record[name]) record[name] = cut(record[name], max);
+    fit(object, record);
     if (object === 'lead') record.Company ||= NO_COMPANY;
-    else {
-      if (record.City) record.MailingCity = record.City;
-      delete record.City;
-      delete record.Company;
-    }
     return { object, id: await insert(session, OBJECTS[object], object, record) };
   },
 
@@ -290,8 +295,10 @@ export const salesforceAdapter: CrmAdapter = {
   // v2.1-k. A converted lead takes the change on its contact.
   async updateRecord(session, object, id, values) {
     if (!Object.keys(values).every(isFieldName)) throw new CrmError('rejected', 'bad_field');
-    const { path } = await livePerson(session, object, id);
-    await salesforceCall(session, 'PATCH', path, values);
+    const { path, followed } = await livePerson(session, object, id);
+    const record = { ...values };
+    fit(followed || object === 'contact' ? 'contact' : 'lead', record);
+    if (Object.keys(record).length) await salesforceCall(session, 'PATCH', path, record);
   },
 
   recordUrl({ externalLabel }, object, id) {

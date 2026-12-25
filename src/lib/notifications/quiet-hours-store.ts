@@ -3,16 +3,20 @@
 /**
  * This tab's copy of the member's quiet hours, so the in-tab desktop alerts
  * (use-browser-notifications) stay quiet too. Loaded by the dashboard
- * listener and updated when Settings › Notifications saves.
+ * listener and updated when Settings › Notifications saves, in this tab or
+ * another one (publishQuietHours in message-sound-store).
  */
 import { inQuietWindow, parseClock, type QuietHours } from './quiet-hours';
 
 export const QUIET_HOURS_EVENT = 'bodhinox:quiet-hours';
 
+/** The API's view of quiet hours. */
+export interface QuietHoursView { enabled: boolean; start: string; end: string; time_zone: string; allow_mentions: boolean }
+
 let current: QuietHours | null = null;
 
 /** Accepts the API's view ({ start: "HH:MM", ... }). */
-export function setQuietHours(view: { enabled: boolean; start: string; end: string; time_zone: string; allow_mentions: boolean } | null): void {
+export function setQuietHours(view: QuietHoursView | null): void {
   if (!view) {
     current = null;
     return;

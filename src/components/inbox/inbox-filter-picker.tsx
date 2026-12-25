@@ -28,6 +28,10 @@ export interface FilterCategory {
   /** Several options can be on at once (tags); picking one keeps the picker open. */
   multi?: boolean;
   options: FilterOption[];
+  /** Shown instead of the options while this category is picked and nothing is searched (dates, a small form). */
+  panel?: ReactNode;
+  /** The category's badge; without it, the number of selected options. */
+  activeCount?: number;
 }
 
 /** Saving the filters in use: under a name typed here (`onSaveNamed`) or through the caller's own flow (`onSave`). */
@@ -161,7 +165,7 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
             <ul className="bg-muted/40 border-border w-32 shrink-0 space-y-0.5 overflow-y-auto border-e p-1.5 slim-scroll sm:w-44">
               {categories.map((c) => {
                 const on = c.id === category?.id;
-                const count = c.options.filter((o) => o.selected && !o.reset).length;
+                const count = c.activeCount ?? c.options.filter((o) => o.selected && !o.reset).length;
                 return (
                   <li key={c.id}>
                     <button
@@ -186,6 +190,9 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
               })}
             </ul>
           )}
+          {!matches && category?.panel ? (
+            <div className="min-w-0 flex-1 overflow-y-auto p-3 slim-scroll">{category.panel}</div>
+          ) : (
           <ul className="min-w-0 flex-1 space-y-0.5 overflow-y-auto p-1.5 slim-scroll">
             {list.length === 0 && <li className="text-muted-foreground px-3 py-6 text-center text-sm">{t('noFilterMatches')}</li>}
             {list.map((option, index) => (
@@ -210,6 +217,7 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
               </li>
             ))}
           </ul>
+          )}
         </div>
         {(canClear || save || doneLabel) && (
           <div className="border-border flex min-h-11 items-center gap-2 border-t px-2 py-1.5" data-filter-picker-footer>

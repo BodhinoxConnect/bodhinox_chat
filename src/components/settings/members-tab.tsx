@@ -30,8 +30,10 @@ import {
   Mail,
   Radio,
   MailX,
+  CircleCheck,
+  CircleMinus,
+  Clock,
   Phone,
-  Plus,
   Trash2,
 } from 'lucide-react';
 
@@ -62,7 +64,8 @@ import { RequireRole } from '@/components/auth/require-role';
 import { useAuth } from '@/hooks/use-auth';
 import { usePresence } from '@/hooks/use-presence';
 import type { AccountRole } from '@/lib/auth/roles';
-import { presenceLabel, summarize } from '@/lib/presence';
+import { presenceLabel, summarize, type ManualStatus } from '@/lib/presence';
+import { refreshManualAway, useStatusV2Available } from '@/lib/presence-manual';
 import {
   PRESENCE_DOT_CLASS,
   PresenceDot,
@@ -127,6 +130,8 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
   const { formatWith } = useWorkspaceTime();
   const fmtDate = (iso: string) => formatWith(iso, { year: 'numeric', month: 'short', day: 'numeric' });
   const { getPresence, getRow, now } = usePresence();
+  // v3.0-d: Busy, and an admin setting a member's status, while the server offers them.
+  const statusV2 = useStatusV2Available();
 
   const [members, setMembers] = useState<Member[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
@@ -265,6 +270,30 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
     }
   }
 
+  /** v3.0-d: an admin sets a member's status; the dot follows when their row's live update lands. */
+  async function handleStatusChange(member: Member, status: ManualStatus) {
+    setPendingMemberAction(member.user_id);
+    try {
+      const res = await authFetch('/api/presence/status/member', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: member.user_id, status }),
+      });
+      if (!res.ok) {
+        const payload = await res.json().catch(() => ({}));
+        toast.error(payload.error || t('statusFailed'));
+        return;
+      }
+      if (member.user_id === user?.id) void refreshManualAway();
+      toast.success(t('statusSaved', { name: member.full_name || t('unnamed') }));
+    } catch (err) {
+      console.error('[MembersTab] status change error:', err);
+      toast.error(t('networkError'));
+    } finally {
+      setPendingMemberAction(null);
+    }
+  }
+
   async function handleRemove(removingMember: Member) {
     const ok = await confirm({
       title: t('removeDialogTitle'),
@@ -335,10 +364,10 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
         <h3 className="sr-only">{tTeam('members')}</h3>
         {members.length > 0 ? (
           <p className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 px-4 text-[13px] text-muted-foreground">
-            {(['online', 'away', 'offline'] as const).map((status) => (
+            {(['online', 'busy', 'away', 'offline'] as const).filter((status) => status !== 'busy' || presenceCounts.busy > 0).map((status) => (
               <span key={status} className="inline-flex items-center gap-1.5">
                 <PresenceDot status={status} />
-                {presenceCounts[status]} {t(status)}
+                {status === 'busy' ? t('busyCount', { count: presenceCounts.busy }) : <>{presenceCounts[status]} {t(status)}</>}
               </span>
             ))}
           </p>
@@ -508,6 +537,17 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
                             hidden: !whatsappCodesUiEnabled() || (accountRole !== 'owner' && member.role !== 'agent' && member.role !== 'viewer'),
                             onSelect: () => setPhoneMember(member),
                           },
+                          ...([
+                            ['available', 'setAvailable', CircleCheck],
+                            ['busy', 'setBusy', CircleMinus],
+                            ['away', 'setAway', Clock],
+                          ] as const).map(([status, key, icon]) => ({
+                            label: t(key),
+                            icon,
+                            disabled: isBusy,
+                            hidden: !statusV2,
+                            onSelect: () => void handleStatusChange(member, status),
+                          })),
                           {
                             label: t('removeBtn'),
                             icon: Trash2,

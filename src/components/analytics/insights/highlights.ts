@@ -1,6 +1,7 @@
 import type { OverviewReport } from '@/components/analytics/overview-section';
 import { MIN_FINDING } from '@/components/analytics/kit/rules';
 import type { TrendReport } from '@/lib/analytics/insights';
+import type { ReplyMeasure } from '@/lib/analytics/reply-time-config';
 
 export type Highlight =
   | { key: 'faster' | 'slower' | 'up' | 'down'; share: number }
@@ -11,14 +12,15 @@ export type Highlight =
 /** A change worth a sentence: 10% or more. */
 const MIN_CHANGE = 0.1;
 
-/** What the period's figures say in at most three plain sentences. Small samples say nothing. */
-export function buildHighlights({ overview, trend, compare }: { overview: OverviewReport; trend: TrendReport; compare: boolean }): Highlight[] {
+/** What the period's figures say in at most three plain sentences. Small samples say nothing. First replies are compared in `measure`. */
+export function buildHighlights({ overview, trend, compare, measure }: { overview: OverviewReport; trend: TrendReport; compare: boolean; measure: ReplyMeasure }): Highlight[] {
   const { current: now, previous: before } = overview;
   const out: Highlight[] = [];
   const change = (a: number | null, b: number | null) => (a == null || !b ? 0 : (a - b) / b);
   if (compare) {
-    const reply = change(now.firstResponse.medianSeconds, before.firstResponse.medianSeconds);
-    if (Math.min(now.firstResponse.count, before.firstResponse.count) >= MIN_FINDING && Math.abs(reply) >= MIN_CHANGE)
+    const replies = ({ firstResponse: r }: typeof now) => (measure === 'open' ? { median: r.openMedianSeconds, count: r.openCount } : { median: r.medianSeconds, count: r.count });
+    const reply = change(replies(now).median, replies(before).median);
+    if (Math.min(replies(now).count, replies(before).count) >= MIN_FINDING && Math.abs(reply) >= MIN_CHANGE)
       out.push({ key: reply < 0 ? 'faster' : 'slower', share: Math.abs(reply) });
     const started = change(now.started.total, before.started.total);
     if (Math.min(now.started.total, before.started.total) >= MIN_FINDING && Math.abs(started) >= MIN_CHANGE)

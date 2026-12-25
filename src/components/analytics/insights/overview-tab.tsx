@@ -74,6 +74,7 @@ export function OverviewTab() {
   const tb = useTranslations('Analytics.kit.chart');
   const failedLabel = useTranslations('Analytics.insights.conversations')('cols.failed');
   const tc = useTranslations('Analytics.channel');
+  const tm = useTranslations('Analytics.insights.replyMeasure');
   const format = useFormatter();
   const duration = useDuration();
   const axisDuration = useAxisDuration();
@@ -82,7 +83,7 @@ export function OverviewTab() {
   const dayLabel = useDayLabel();
   const labels = useBucketLabels();
   const { accountRole } = useAuth();
-  const { channel, setChannel, query, range, rangeQuery, compare } = useAnalyticsFilters();
+  const { channel, setChannel, query, range, rangeQuery, compare, measure } = useAnalyticsFilters();
   const { overview, trends } = useConversationReports();
   const attention = useReport<{ attention: AttentionCounts; failureReport?: boolean; callReport?: boolean; webchatReport?: boolean; messageLog?: boolean }>('attention', query, true, true);
   const canSeeAi = accountRole ? hasMinRole(accountRole, 'agent') : false;
@@ -95,11 +96,16 @@ export function OverviewTab() {
   const n = (v: number | null) => format.number(v ?? 0);
   const points = useMemo(() => tr?.trend.points ?? [], [tr]);
   const change = (now: number | null | undefined, before: number | null | undefined, lowerIsBetter = false) => (compare ? delta(now, before, lowerIsBetter) : null);
-  const spark = (key: Hero) => points.map((p) => p[HERO[key]]);
+  const open = measure === 'open';
+  const reply = (r: OverviewReport['current']) => (open ? r.firstResponse.openMedianSeconds : r.firstResponse.medianSeconds);
+  /** Where a headline figure lives in a trend point, and its name, in the first reply measure this member sees. */
+  const field = (key: Hero) => (key === 'firstResponse' && open ? 'frtOpenMedian' : HERO[key]);
+  const named = (key: Hero, name: string) => (key === 'firstResponse' && open ? tm('named', { name }) : name);
+  const spark = (key: Hero) => points.map((p) => p[field(key)]);
   const stats = [
     { key: 'new', label: t('stats.new'), value: o ? n(o.current.started.total) : '–', delta: o && change(o.current.started.total, o.previous.started.total), spark: spark('new') },
     { key: 'resolved', label: t('stats.resolved'), value: o ? n(o.current.resolution.resolved) : '–', delta: o && change(o.current.resolution.resolved, o.previous.resolution.resolved), spark: spark('resolved') },
-    { key: 'firstResponse', label: t('stats.firstResponse'), value: o ? duration(o.current.firstResponse.medianSeconds) : '–', delta: o && change(o.current.firstResponse.medianSeconds, o.previous.firstResponse.medianSeconds, true), spark: spark('firstResponse') },
+    { key: 'firstResponse', label: named('firstResponse', t('stats.firstResponse')), value: o ? duration(reply(o.current)) : '–', delta: o && change(reply(o.current), reply(o.previous), true), spark: spark('firstResponse') },
     { key: 'resolution', label: t('stats.resolution'), value: o ? duration(o.current.resolution.medianSeconds) : '–', delta: o && change(o.current.resolution.medianSeconds, o.previous.resolution.medianSeconds, true), spark: spark('resolution') },
   ];
   // Messages wait behind "More metrics" so the headline stays at four.
@@ -110,9 +116,10 @@ export function OverviewTab() {
 
   const bucket = tr?.trend.bucket ?? 'day';
   const timed = hero === 'firstResponse' || hero === 'resolution';
-  const heroValues = points.map((p) => p[HERO[hero]]);
+  const heroTitle = named(hero, t(`hero.${hero}`)), heroName = named(hero, t(`stats.${hero}`));
+  const heroValues = points.map((p) => p[field(hero)]);
   const earlier = compare && !timed ? tr?.previousTrend?.points.map((p) => (p.key ? p[hero === 'new' ? 'newC' : 'resolved'] : null)) : undefined;
-  const earlierMedian = compare && timed && o ? o.previous[hero].medianSeconds : null;
+  const earlierMedian = compare && timed && o ? (hero === 'firstResponse' ? reply(o.previous) : o.previous.resolution.medianSeconds) : null;
   const show = timed ? duration : n;
   const total = tr?.trend.totals.newC ?? 0;
   // A period with no conversations and no messages: the chart says so instead of drawing a flat line.
@@ -120,7 +127,7 @@ export function OverviewTab() {
   const empty = <Empty title={te('title')} text={te('text')} />;
   const trendState = { loading: trends.loading, refreshing: trends.refreshing, error: trends.error, onRetry: trends.retry };
 
-  const highlights = o && tr ? buildHighlights({ overview: o, trend: tr.trend, compare }) : [];
+  const highlights = o && tr ? buildHighlights({ overview: o, trend: tr.trend, compare, measure }) : [];
   const split = (tr?.trend.channels ?? []).map((c) => ({ key: c.key, name: tc(c.key as ChannelKey), color: CHART_COLORS[c.key as ChannelKey], value: c.newC, fixed: c.key === 'webchat' }));
   const hours = tr?.trend.hours ?? [];
   const busiest = hours.length ? hours.indexOf(Math.max(...hours)) : 0;
@@ -141,15 +148,15 @@ export function OverviewTab() {
             <ul className="divide-y divide-separator">{highlights.map((h) => <HighlightLine key={h.key} highlight={h} />)}</ul>
           </Block>
         )}
-        <Block title={t(`hero.${hero}`)} sub={t('trendSub', { bucket: labels.word(bucket).toLowerCase() })} height="h-[250px]" {...trendState}
+        <Block picture title={heroTitle} sub={t('trendSub', { bucket: labels.word(bucket).toLowerCase() })} height="h-[250px]" {...trendState}
           tools={<Link href="/analytics/conversations" className={LINK}>{t('seeDetails')}</Link>}
           table={!quiet && points.length > 0 && (
-            <DataTable caption={t(`hero.${hero}`)} columns={[labels.word(bucket), t(`stats.${hero}`), ...(earlier ? [tb('before')] : [])]}
+            <DataTable caption={heroTitle} columns={[labels.word(bucket), heroName, ...(earlier ? [tb('before')] : [])]}
               rows={points.map((p, i) => [labels.long(p.key, bucket), show(heroValues[i]), ...(earlier ? [n(earlier[i])] : [])])} />
           )}>
           {quiet ? empty : tr && (
-            <XYChart label={t(`hero.${hero}`)} height={250} labels={points.map((p) => labels.short(p.key, bucket))} long={points.map((p) => labels.long(p.key, bucket))}
-              series={[{ key: 'value', name: t(`stats.${hero}`), color: CHART_COLORS.primary, area: true, values: heroValues }]}
+            <XYChart label={heroTitle} height={250} labels={points.map((p) => labels.short(p.key, bucket))} long={points.map((p) => labels.long(p.key, bucket))}
+              series={[{ key: 'value', name: heroName, color: CHART_COLORS.primary, area: true, values: heroValues }]}
               previous={earlier && { value: earlier }} durations={timed} format={show} axisFormat={timed ? axisDuration : undefined}
               reference={earlierMedian == null ? null : { value: earlierMedian, label: t('previousMedian', { value: duration(earlierMedian) }) }}
               onPick={setPicked} />
@@ -162,12 +169,12 @@ export function OverviewTab() {
             log={attention.data?.messageLog === true} />}>
           {attention.data && <AttentionList counts={attention.data.attention} />}
         </Block>
-        <Block span={7} title={t('splitTitle')} sub={t('splitSub')} height="h-40" {...trendState}>
+        <Block picture span={7} title={t('splitTitle')} sub={t('splitSub')} height="h-40" {...trendState}>
           {tr && split.every((s) => !s.value) ? empty : (
             <ShareBar label={t('splitTitle')} parts={split} format={n} picked={channel} onPick={(key) => setChannel(channel === key ? '' : (key as 'whatsapp' | 'instagram'))} />
           )}
         </Block>
-        <Block title={gridTitle} sub={week ? undefined : total ? t('busiestSub', { hour: hourLabel(busiest) }) : t('busiestNone')} height="h-[272px]" {...trendState}
+        <Block picture title={gridTitle} sub={week ? undefined : total ? t('busiestSub', { hour: hourLabel(busiest) }) : t('busiestNone')} height="h-[272px]" {...trendState}
           tools={week && total > 0 && <MiniToggle label={t('gridMode')} value={grid} onChange={setGrid} options={[['new', t('gridNew')], ['reply', t('gridReply')]]} />}>
           {week && !total ? empty : week ? (
             <WeekHourGrid key={grid} label={grid === 'new' ? t('gridNew') : t('gridReply')} values={grid === 'new' ? week.newC : week.frtMedian} counts={grid === 'new' ? undefined : week.frtCount}

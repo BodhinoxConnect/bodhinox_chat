@@ -12,11 +12,12 @@ describe('worker lanes', () => {
       'payments.razorpay_event', 'payments.whatsapp_pay_event', 'payments.whatsapp_pay_order_status',
       'payments.whatsapp_pay_cancel', 'whatsapp.call_recording_notice', 'a.type_added_later']) expect(jobLane(type)).toBe('inbound');
     for (const type of ['flow.timer', 'flow.sweep', 'automation.schedule', 'automation.resume', 'inbox.sla_check', 'data.retention_sweep',
-      'ai.retention_sweep', 'appointments.reminder', 'commerce.browse_reminder', 'sequences.due', 'payments.reconcile_sweep', 'inbox.handoff_reminder', 'broadcast.ab_decide'])
+      'ai.retention_sweep', 'ai.price_refresh', 'appointments.reminder', 'commerce.browse_reminder', 'sequences.due', 'payments.reconcile_sweep', 'payments.link_reminder', 'commerce.cod_prepaid_offer', 'commerce.cod_followup', 'inbox.handoff_reminder', 'broadcast.ab_decide'])
       expect(jobLane(type)).toBe('timers');
     for (const type of ['broadcast.dispatch', 'workspace.export', 'instagram.profile_fetch', 'instagram.token_sweep',
       'instagram.resubscribe', 'meta.insights_sync', 'commerce.meta_catalogue_sync', 'whatsapp.call_recording_finalize', 'whatsapp.call_transcribe',
-      'hooks.incoming', 'whatsapp.mark_read', 'commerce.store_cod_answer', 'automations.health_scan', 'instagram.caption_code_poll']) expect(jobLane(type)).toBe('bulk');
+      'hooks.incoming', 'whatsapp.mark_read', 'commerce.store_cod_answer', 'commerce.store_cod_cancel', 'automations.health_scan', 'instagram.caption_code_poll',
+      'shopify.refund_sync', 'shopify.resubscribe', 'whatsapp.template_delete']) expect(jobLane(type)).toBe('bulk');
   });
 
   it('reads per-lane slot counts (1 to 8) and keeps the defaults inside a pool of 10', () => {
@@ -55,17 +56,31 @@ describe('worker lanes', () => {
     expect(conversationLaneKey('c-1')).toBe('conversation:c-1');
   });
 
-  it('runs the phone-app inactivity check on the timers lane and its email on the inbound lane (v1.1-e)', () => {
+  it('runs the phone-app inactivity check on the timers lane (v1.1-e)', () => {
     expect(jobLane('whatsapp.phone_app_inactivity')).toBe('timers');
-    expect(jobLane('whatsapp.phone_app_email')).toBe('inbound');
   });
 
   it('runs the summary of failed automations on the timers lane (v1.3-d)', () => {
     expect(jobLane('automations.failure_summary')).toBe('timers');
   });
 
+  it('pulls IndiaMART enquiries on the bulk lane and answers a buyer on the inbound lane (ie-g)', () => {
+    expect(jobLane('indiamart.pull')).toBe('bulk');
+    expect(jobLane('inbox.resolve_summary')).toBe('bulk');
+    expect(jobLane('indiamart.lead_followup')).toBe('inbound');
+  });
+
+  it('writes to Google Calendar on the bulk lane (v2.2-g)', () => {
+    expect(jobLane('appointments.calendar_sync')).toBe('bulk');
+  });
+
   it('runs the closing-date tasks on the timers lane (v1.3-i)', () => {
     expect(jobLane('deals.closing_reminders')).toBe('timers');
+    expect(jobLane('api_keys.expiry_reminders')).toBe('timers');
+  });
+
+  it('copies a frozen segment on the bulk lane (v3.1-b)', () => {
+    expect(jobLane('audience.freeze_segment')).toBe('bulk');
   });
 
   describe('WhatsApp calling (v2.0-a)', () => {

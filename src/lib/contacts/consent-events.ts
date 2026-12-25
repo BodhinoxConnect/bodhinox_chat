@@ -8,7 +8,7 @@ import { OPT_OUT_BLOCKS, type OptOutBlocks } from './consent';
 
 export { consentStatusV2Enabled } from './consent-status-flag';
 
-export const CONSENT_SOURCES = ['keyword', 'agent', 'api', 'import', 'form', 'flow', 'bulk', 'system'] as const;
+export const CONSENT_SOURCES = ['keyword', 'agent', 'api', 'import', 'form', 'flow', 'bulk', 'system', 'popup'] as const;
 export type ConsentSource = (typeof CONSENT_SOURCES)[number];
 
 /** Runs `fn` with the history source of every consent change it makes, in the caller's transaction. */

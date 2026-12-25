@@ -7,14 +7,15 @@ import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
 import { authFetch } from "@/lib/auth/client";
-import { channelPath } from "@/lib/channels/routes";
+import { flowEditorPath, flowListPath } from "@/lib/channels/routes";
 import { scopeIncludes } from "@/lib/channels/capabilities";
 import { FlowEditorShell } from "./flow-editor-shell";
 import type { FlowRow, FlowNodeRow } from "@/lib/flows/types";
-import type { Channel } from "@/types";
+import type { ConversationChannel } from "@/types";
 
 /**
- * A channel section's flow editor (/whatsapp/flows/[id], /instagram/flows/[id]).
+ * A channel section's flow editor (/whatsapp/flows/[id], /instagram/flows/[id]), and the website chat's
+ * (/flows/webchat/[id], left-e).
  *
  * Loads `{flow, nodes}` from `/api/flows/[id]` and hands it to the editor.
  * A flow of the other channel opened here moves to its own section; a legacy
@@ -22,7 +23,7 @@ import type { Channel } from "@/types";
  * see (RLS), which becomes the "Flow not found" state. The section layout
  * (ChannelGate) leaves the setup/attention banner to this full-height page.
  */
-export function FlowEditorPage({ channel, flowId }: { channel: Channel; flowId: string }) {
+export function FlowEditorPage({ channel, flowId }: { channel: ConversationChannel; flowId: string }) {
   const router = useRouter();
   const t = useTranslations("Flows.edit");
 
@@ -30,6 +31,7 @@ export function FlowEditorPage({ channel, flowId }: { channel: Channel; flowId: 
   const [nodes, setNodes] = useState<FlowNodeRow[]>([]);
   const [draftHash, setDraftHash] = useState<string | null>(null);
   const [sendFailurePath, setSendFailurePath] = useState(false);
+  const [phoneCanvas, setPhoneCanvas] = useState(false);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
 
@@ -44,17 +46,19 @@ export function FlowEditorPage({ channel, flowId }: { channel: Channel; flowId: 
           return;
         }
         if (!res.ok) throw new Error(`Failed: ${res.status}`);
-        const json = (await res.json()) as { flow: FlowRow; nodes: FlowNodeRow[]; draft_hash?: string; send_failure_path?: boolean };
+        const json = (await res.json()) as { flow: FlowRow; nodes: FlowNodeRow[]; draft_hash?: string; send_failure_path?: boolean; phone_canvas?: boolean };
         if (cancelled) return;
         if (!scopeIncludes(json.flow.channel_scope, channel)) {
           // Another channel's flow: open it in its own section.
-          router.replace(channelPath(channel === "whatsapp" ? "instagram" : "whatsapp", "flows", flowId));
+          const own = json.flow.channel_scope;
+          router.replace(flowEditorPath(own && own !== "any" ? own : "whatsapp", flowId));
           return;
         }
         setFlow(json.flow);
         setNodes(json.nodes ?? []);
         setDraftHash(json.draft_hash ?? null);
         setSendFailurePath(json.send_failure_path === true);
+        setPhoneCanvas(json.phone_canvas === true);
       } catch (err) {
         if (!cancelled) {
           console.error(err instanceof Error ? err.name : "flow load failed");
@@ -78,7 +82,7 @@ export function FlowEditorPage({ channel, flowId }: { channel: Channel; flowId: 
         <p className="text-sm text-muted-foreground">{t("notFound")}</p>
         <button
           type="button"
-          onClick={() => router.push(channelPath(channel, "flows"))}
+          onClick={() => router.push(flowListPath(channel))}
           className="text-sm text-primary hover:opacity-80"
         >
           {t("backToFlows")}
@@ -91,7 +95,7 @@ export function FlowEditorPage({ channel, flowId }: { channel: Channel; flowId: 
     <div data-support-area="automation.flow-builder" className="flow-studio-page flex h-full min-h-0 flex-col">
       {/* The channel's "needs attention" note is a small pill in the editor's header (header.tsx), not a full-width bar. */}
       <div className="min-h-0 flex-1">
-        <FlowEditorShell initialFlow={flow} initialNodes={nodes} initialDraftHash={draftHash} section={channel} sendFailurePath={sendFailurePath} />
+        <FlowEditorShell initialFlow={flow} initialNodes={nodes} initialDraftHash={draftHash} section={channel} sendFailurePath={sendFailurePath} phoneCanvas={phoneCanvas} />
       </div>
     </div>
   );

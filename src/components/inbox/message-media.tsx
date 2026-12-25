@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import type { Message } from "@/types";
 import { downloadMediaMessage } from "@/lib/media/download";
 import { useMediaBlobUrl } from "@/hooks/use-media-blob-url";
+import { useVoiceTranscripts } from "./transcripts/context";
 import { VoiceNoteText } from "@/components/agents/preview/ai-preview";
 
 /**
@@ -232,6 +233,7 @@ export function MediaAudioBubble({
   t: Translator;
 }) {
   const { downloading, download } = useMediaDownload(message, t);
+  const transcripts = useVoiceTranscripts();
 
   return (
     <div>
@@ -244,8 +246,8 @@ export function MediaAudioBubble({
           busy={downloading}
         />
       </div>
-      {/* P4 UI preview: a customer's voice note shown as text. */}
-      {message.sender_type === "customer" && <VoiceNoteText />}
+      {/* P4 UI preview: a customer's voice note shown as text, only while real transcripts are off. */}
+      {!transcripts && message.sender_type === "customer" && <VoiceNoteText />}
     </div>
   );
 }

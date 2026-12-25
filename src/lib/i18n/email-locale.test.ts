@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getLocaleT, staffEmailLocale } from './email-locale';
-import { verificationEmail, deliveryTestEmail } from '@/lib/auth/email-content';
+import { verificationEmail, deliveryTestEmail, newDeviceEmail } from '@/lib/auth/email-content';
 import { buildDigestEmails, type DigestEntry } from '@/lib/notifications/digest';
 import { billingEmailKey, groupByLocale, noticeText } from '@/lib/billing/billing-notify';
 
@@ -50,12 +50,28 @@ describe('an extra language', () => {
     expect(getLocaleT('ar', 'Inbox')('bubble.info.retrySent', { count: 3 })).toMatch(/[\u0600-\u06ff]/);
   });
 
-  it('writes the phone-app warning in Hindi with its label and days', () => {
-    const t = getLocaleT('hi', 'whatsappNumbers.phoneAppInactivity');
-    const mail = `${t('emailSubject', { label: 'Shop', days: 12, daysLeft: 2 })} ${t('emailBody', { label: 'Shop', days: 12, daysLeft: 2 })}`;
+  it('writes the notification digest in Hindi with its count', () => {
+    const t = getLocaleT('hi', 'AuthEmails.digest');
+    const mail = `${t('subject', { count: 12, title: 'Shop' })} ${t('intro', { count: 12 })}`;
     expect(mail).toMatch(/[\u0900-\u097f]/);
-    for (const value of ['Shop', '12', '2 दिन']) expect(mail).toContain(value);
-    expect(mail).not.toMatch(/[{}]|whatsappNumbers/);
+    expect(mail).toContain('12');
+    expect(mail).not.toMatch(/[{}]|AuthEmails/);
+  });
+
+  it.each([['te', /[\u0c00-\u0c7f]/], ['mr', /[\u0900-\u097f]/], ['bn', /[\u0980-\u09ff]/], ['gu', /[\u0a80-\u0aff]/], ['pa', /[\u0a00-\u0a7f]/]] as const)('writes account emails in %s', (code, script) => {
+    const subject = getLocaleT(code, 'AuthEmails')('resetSubject');
+    expect(subject).toMatch(script);
+    expect(subject).toContain('Bodhinox');
+  });
+
+  it.each(['mr', 'bn'] as const)('writes numbers and dates in Latin digits in %s', (code) => {
+    const text = getLocaleT(code, 'Inbox')('bubble.info.retrySent', { count: 12 });
+    expect(text).toMatch(/[\u0900-\u09ff]/);
+    expect(text).toContain('12');
+    expect(noticeText('trial_ending', { plan: 'Pro', date: '2026-12-22T10:00:00Z' }, code).body).not.toMatch(/[\u0966-\u096f\u09e6-\u09ef]/);
+    const mail = newDeviceEmail({ userAgent: null, at: new Date('2026-12-22T10:30:00Z'), ip: null, country: 'IN', workspace: 'Shop' }, 'https://x.test/b', code);
+    expect(mail.text).toContain('2026');
+    expect(mail.text).not.toMatch(/[\u0966-\u096f\u09e6-\u09ef]/);
   });
 
   it('is used for emails only while the switch lists it', () => {

@@ -19,7 +19,7 @@
  * validator jump (flashKey) selects its step.
  */
 
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { paletteBlock, useWorkspaceCapabilities } from './palette';
 import type { EditorMenuParts } from './editor-menu-group';
@@ -69,7 +69,7 @@ import { authFetch } from '@/lib/auth/client';
 import { channelPath } from '@/lib/channels/routes';
 import type { ValidationIssue } from '@/lib/flows/validate';
 import { CREATABLE_CHANNEL_SCOPES, type FlowChannelScope } from '@/lib/flows/types';
-import type { Channel } from '@/types';
+import type { ConversationChannel } from '@/types';
 import {
   NODE_META,
   NodeIconChip,
@@ -92,7 +92,7 @@ import { VersionBar } from './version-bar';
 import { splitFlow } from './split-flow';
 import { duplicateStep, groupSteps, moveStepDown, moveStepUp, stepMoves } from './basic-steps';
 import { PHONE_H, PHONE_W, PhoneThread, useFitScale } from './flow-preview';
-import { PHONE_SKIN, PhoneFrame } from './phone-frame';
+import { PHONE_SKIN, PhoneFrame, phoneSubtitleKey } from './phone-frame';
 import { useAuth } from '@/hooks/use-auth';
 import { startPreview } from '@/lib/flows/preview';
 import { useTagNames } from './forms/use-pickers';
@@ -267,7 +267,7 @@ export function FlowBuilder() {
               <ChannelScopePanel flowId={flow.id} scope={channelScope} published={!!flow.published_version_id}
                 dirty={dirty} section={section} onSaved={setChannelScope} />
               <TriggerPanel state={state} setState={setState} triggerTypes={triggerTypes} triggerIssues={triggerIssues}
-                instagramOnly={channelScope === 'instagram'} t={t} />
+                scope={channelScope} t={t} />
               {state.nodes.length === 0 && (
                 <div className="border-border bg-card/50 text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">
                   {t.rich('nodesEmpty', { strong: (chunks) => <strong>{chunks}</strong> })}
@@ -279,7 +279,7 @@ export function FlowBuilder() {
       </div>
 
       {/* Right: the selected step as the customer sees it (wide screens). */}
-      <StepPhone node={selected} nodes={state.nodes} instagram={channelScope === 'instagram'} />
+      <StepPhone node={selected} nodes={state.nodes} scope={channelScope} />
     </div>
     </div>
   );
@@ -380,12 +380,12 @@ function StepRow({ node, nodes, index, active, isEntry, hasError, onSelect, onRe
  * What the selected step sends, in a phone: the preview engine run from
  * that step until it waits for the customer. Local only, never sends.
  */
-function StepPhone({ node, nodes, instagram }: { node: BuilderNode | null; nodes: BuilderNode[]; instagram: boolean }) {
+function StepPhone({ node, nodes, scope }: { node: BuilderNode | null; nodes: BuilderNode[]; scope: FlowChannelScope }) {
   const t = useTranslations('Flows.builder.preview');
   const tb = useTranslations('Flows.builder.basic');
   const { account } = useAuth();
   const messages = useMemo(() => (node ? startPreview(nodes, node.node_key).messages : []), [node, nodes]);
-  const channel = instagram ? 'instagram' : 'whatsapp';
+  const channel = scope === 'instagram' ? 'instagram' : 'whatsapp';
   const hint = 'm-auto px-4 text-center text-xs ' + PHONE_SKIN[channel].muted;
   const asideRef = useRef<HTMLElement>(null);
   // Like Preview, the whole phone fits the column's height, so nothing scrolls.
@@ -397,7 +397,7 @@ function StepPhone({ node, nodes, instagram }: { node: BuilderNode | null; nodes
       <div className="shrink-0" style={scale < 1 ? { width: PHONE_W * scale, height: PHONE_H * scale } : undefined}>
       <div data-testid="step-phone" style={scale < 1 ? { transform: `scale(${scale})`, transformOrigin: 'top left', width: PHONE_W } : undefined}>
         <PhoneFrame channel={channel} title={account?.name || t('phoneBusiness')}
-          subtitle={instagram ? t('phoneSubtitleInstagram') : t('phoneSubtitleWhatsapp')}>
+          subtitle={t(phoneSubtitleKey(scope))}>
           {!node ? (
             <p className={hint}>{tb('phonePick')}</p>
           ) : messages.length === 0 ? (
@@ -467,7 +467,7 @@ function ChannelScopePanel({
   published: boolean;
   /** Unsaved edits: a split copies the saved draft, so it waits for Save. */
   dirty: boolean;
-  section: Channel;
+  section: ConversationChannel;
   onSaved: (scope: FlowChannelScope) => void;
 }) {
   const t = useTranslations('Flows.channelSection');
@@ -480,7 +480,7 @@ function ChannelScopePanel({
       <div className="flex items-center gap-2" data-flow-channel={scope}>
         <span className="bg-muted text-foreground inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium">
           <ChannelGlyph channel={scope} />
-          {t(scope === 'instagram' ? 'chipInstagram' : 'chipWhatsapp')}
+          {t(scope === 'webchat' ? 'chipWebchat' : scope === 'instagram' ? 'chipInstagram' : 'chipWhatsapp')}
         </span>
       </div>
     );
@@ -506,7 +506,9 @@ function ChannelScopePanel({
       return;
     }
     toast.success(t('splitDone'));
-    router.push(channelPath(section, 'flows', ids[section]));
+    // Only WhatsApp and Instagram share a legacy flow.
+    const open = section === 'instagram' ? 'instagram' : 'whatsapp';
+    router.push(channelPath(open, 'flows', ids[open]));
   };
   return (
     <section className="border-border bg-card flex flex-col gap-2 rounded-lg border p-4" data-flow-channel="any">
@@ -558,7 +560,7 @@ function TriggerPanel({
   setState,
   triggerTypes,
   triggerIssues,
-  instagramOnly,
+  scope,
   t,
 }: {
   state: BuilderState;
@@ -566,10 +568,13 @@ function TriggerPanel({
   /** The triggers the flow's channel offers; the current one is kept so the picker can show it. */
   triggerTypes: BuilderState['trigger_type'][];
   triggerIssues: ValidationIssue[];
-  /** The flow runs on Instagram only: the ad trigger describes click-to-Direct ads. */
-  instagramOnly: boolean;
+  scope: FlowChannelScope;
   t: ReturnType<typeof useTranslations>;
 }) {
+  // The flow runs on Instagram only: the ad trigger describes click-to-Direct ads.
+  const instagramOnly = scope === 'instagram';
+  // A legacy flow on both channels reads as WhatsApp here.
+  const own = scope === 'any' ? 'whatsapp' : scope;
   const shareToStoryOn = useShareToStoryEnabled();
   const sharedPostOn = useSharedPostTriggerEnabled();
   // Share-to-Story (and v2.4-b's shared post) is offered only while its flag is on; a flow that already has it keeps showing it.
@@ -591,17 +596,17 @@ function TriggerPanel({
             onValueChange={(v) => setState((s) => applyTriggerType(s, v as BuilderState['trigger_type']))}
           >
             <SelectTrigger className="max-w-full bg-muted [&>[data-slot=select-value]]:block [&>[data-slot=select-value]]:min-w-0 [&>[data-slot=select-value]]:truncate">
-              <SelectValue>{t(triggerTitleKey(state.trigger_type, instagramOnly ? 'instagram' : 'whatsapp'))}</SelectValue>
+              <SelectValue>{t(triggerTitleKey(state.trigger_type, own))}</SelectValue>
             </SelectTrigger>
             <SelectContent className="w-auto min-w-(--anchor-width) max-w-[min(24rem,var(--available-width))]">
-              <TriggerTypeOptions offered={offered} scope={instagramOnly ? 'instagram' : 'whatsapp'} value={state.trigger_type} />
+              <TriggerTypeOptions offered={offered} scope={own} value={state.trigger_type} />
             </SelectContent>
           </Select>
         </div>
         <TriggerForm type={state.trigger_type} config={state.trigger_config} onChange={setConfig}
-          instagramOnly={instagramOnly} shareToStoryOn={shareToStoryOn} />
+          instagramOnly={instagramOnly} webchat={scope === 'webchat'} shareToStoryOn={shareToStoryOn} />
       </div>
-      <ExtraTriggersList state={state} setState={setState} triggerTypes={offered} scope={instagramOnly ? 'instagram' : 'whatsapp'}
+      <ExtraTriggersList state={state} setState={setState} triggerTypes={offered} scope={own}
         instagramOnly={instagramOnly} shareToStoryOn={shareToStoryOn} />
       {triggerIssues.length > 0 && (
         <div className="mt-3 flex flex-col gap-1">

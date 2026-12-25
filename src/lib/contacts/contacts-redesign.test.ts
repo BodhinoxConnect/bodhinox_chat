@@ -16,7 +16,7 @@ vi.mock('@/lib/inbox/masking-apply', async (importOriginal) => ({
 }));
 
 import { validateWrite } from '@/lib/data/contracts';
-import { bulkContactAction, scopeFromQuery, sortFromQuery, sortSql } from './bulk';
+import { bulkContactAction, scopeContacts, scopeFromQuery, sortFromQuery, sortSql } from './bulk';
 import { checkChoices, fieldChoices, isValidDate, normalizeFieldValue, parseChoices } from './custom-field-types';
 import { createCustomField, deleteCustomField, staleChoiceConditions, updateCustomField } from './custom-fields';
 import { guessImportTargets, importTargets, mappingProblem, readCsvTable, rowsFromMapping } from './import-mapping';
@@ -150,6 +150,14 @@ describe('contacts table owner and consent filters, and sorting', () => {
     await expect(bulkContactAction(ctx, { scope: { ownerId: 'someone' }, action: { type: 'delete' }, expected: 1 })).rejects.toThrow();
     await expect(bulkContactAction(ctx, { scope: { consent: 'maybe' }, action: { type: 'delete' }, expected: 1 })).rejects.toThrow();
     expect(h.tenant).not.toHaveBeenCalled();
+  });
+
+  it('refuses the lead score filter, on the list and on a bulk action, without the AI permission', async () => {
+    const viewer = { ...ctx, role: 'viewer' as const };
+    await expect(scopeContacts(viewer, { lead: 'hot' }, { offset: 0, limit: 25 })).rejects.toMatchObject({ status: 403 });
+    await expect(bulkContactAction(viewer, { scope: { lead: 'hot' }, action: { type: 'delete' }, expected: 1 })).rejects.toMatchObject({ status: 403 });
+    expect(h.tenant).not.toHaveBeenCalled();
+    await expect(scopeContacts(ctx, { lead: 'boiling' }, { offset: 0, limit: 25 })).rejects.toThrow();
   });
 });
 

@@ -10,6 +10,7 @@ import { useCallback, useEffect, useState, type ComponentProps } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { Download, Loader2, Users } from "lucide-react";
 import { authFetch } from "@/lib/auth/client";
+import { useAuth } from "@/hooks/use-auth";
 import { useCan } from "@/hooks/use-can";
 import { FilterBar, RangeCaption } from "@/components/analytics/insights/analytics-header";
 import { BarList, CHART_COLORS, XYChart } from "@/components/analytics/insights/charts";
@@ -58,10 +59,18 @@ function daysBetween(startDay: string, endDay: string): string[] {
   return days;
 }
 
+/** The currency with the most orders; the first of the list when none has any. */
+export function mainCurrency(byDay: Pick<SalesDayRow, "currency" | "orders">[], currencies: string[]): string {
+  const orders = (code: string) => byDay.reduce((sum, r) => (r.currency === code ? sum + r.orders : sum), 0);
+  return currencies.reduce((best, code) => (orders(code) > orders(best) ? code : best), currencies[0] ?? "");
+}
+
 /** `automations`: the page read SHOP_AUTOMATION_RESULTS_ENABLED. Off, the Automations report is not mounted and asks for nothing. */
 export function InsightsPanel({ automations = false }: { automations?: boolean }) {
   const t = useTranslations("Commerce.insights");
+  const { profileLoading } = useAuth();
   const canView = useCan("edit-settings");
+  if (profileLoading) return null; // the role is not known yet
   if (!canView) return <p className="text-sm text-muted-foreground">{t("adminOnly")}</p>;
   return (
     <AnalyticsFiltersProvider>
@@ -81,7 +90,7 @@ function StoreInsights({ automations }: { automations: boolean }) {
   }, [data, setShown]);
   const currencies = data ? [...new Set([...data.sales.byDay, ...data.sales.byChannel, ...data.sales.byProduct].map((r) => r.currency))].sort() : [];
   const [picked, setPicked] = useState("");
-  const currency = currencies.includes(picked) ? picked : currencies[0] ?? "";
+  const currency = currencies.includes(picked) ? picked : mainCurrency(data?.sales.byDay ?? [], currencies);
   return (
     <div className="mx-auto w-full max-w-[1200px] min-w-0 space-y-4" data-support-area="commerce.insights">
       <PageHeader className="mb-0 lg:sr-only" title={t("title")} />
@@ -228,7 +237,7 @@ function SalesFigures({ data, currency, loading, refreshing, error, onRetry }: {
     <>
       <MetricStrip items={stats} label={ts("title")} {...state} />
       <PageGrid>
-        <Block title={ts("trendTitle")} sub={ts("description")} height="h-64" {...state}
+        <Block picture title={ts("trendTitle")} sub={ts("description")} height="h-64" {...state}
           table={days.length ? (
             <DataTable caption={ts("trendTitle")} columns={[ts("day"), ts("net"), ...(earlier ? [tk("chart.before")] : [])]}
               rows={axisDays.map((day, i) => [labels.short(day, "day"), money(values[i]), ...(earlier ? [earlier[i] == null ? "–" : money(earlier[i]!)] : [])])} />
@@ -240,7 +249,7 @@ function SalesFigures({ data, currency, loading, refreshing, error, onRetry }: {
               format={(v) => (v == null ? "–" : money(v))} axisFormat={(v) => formatMoney(v, currency, { locale, compact: true })} />
           ) : nothing}
         </Block>
-        <Block span={5} title={ts("channelTitle")} sub={`${ts("channel")} · ${ts("orders")}`} {...state}
+        <Block picture span={5} title={ts("channelTitle")} sub={`${ts("channel")} · ${ts("orders")}`} {...state}
           table={channels.length ? (
             <DataTable caption={ts("byChannel")} columns={[ts("channel"), ts("orders"), ts("net")]}
               rows={channels.map((r) => [channelName(r.channel), n(r.orders), money(r.netMinor)])} />

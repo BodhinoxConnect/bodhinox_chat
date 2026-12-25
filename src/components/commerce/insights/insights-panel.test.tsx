@@ -4,13 +4,21 @@ import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it } from "vitest";
 
 import en from "../../../../messages/en.json";
-import { FoldedTable } from "./insights-panel";
+import { FoldedTable, mainCurrency } from "./insights-panel";
 
 const table = (count: number) => renderToStaticMarkup(
   <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
     <FoldedTable caption="Stock" rows={Array.from({ length: count }, (_, n) => ({ n }))} rowKey={(r) => String(r.n)} initial={{ key: "n", dir: 1 }}
       columns={[{ key: "n", label: "Units", numeric: true, sort: (r: { n: number }) => r.n, cell: (r: { n: number }) => r.n }]} />
   </NextIntlClientProvider>);
+
+describe("mainCurrency", () => {
+  it("opens on the currency with the most orders, not the first by name", () => {
+    expect(mainCurrency([{ currency: "AED", orders: 1 }, { currency: "INR", orders: 300 }, { currency: "INR", orders: 200 }], ["AED", "INR"])).toBe("INR");
+    expect(mainCurrency([], ["AED", "INR"])).toBe("AED");
+    expect(mainCurrency([], [])).toBe("");
+  });
+});
 
 describe("FoldedTable", () => {
   it("shows 10 rows and a button for all of them", () => {

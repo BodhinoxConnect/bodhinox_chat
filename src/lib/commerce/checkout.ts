@@ -44,6 +44,7 @@ import { getT } from '@/lib/i18n/translate';
 import { creditOrderTx, lockOrderTx } from '@/lib/payments/settle';
 import { loadBuyerSettingsTx } from './buyer-settings';
 import { startCodConfirmationTx } from './cart-followups';
+import { queueCodPrepaidOfferTx } from '@/lib/payments/cod-prepaid-rules';
 import { queueOrderEmailTx, recordCheckoutEmailTx } from './email-jobs';
 import { isEmailAddress } from './email-rules';
 import { attributeReferralTx } from './referrals';
@@ -232,6 +233,8 @@ export interface PlaceInput {
   email?: string | null;
   /** "Email me offers": only an explicit tick (and an email) records email-marketing consent, source 'checkout'. */
   emailOffers?: boolean;
+  /** Server callers only, never read from a request: 'ai' is an order the AI placed after the customer's confirm tap (left-d, ai/goods-order.ts). */
+  source?: 'storefront' | 'ai';
 }
 
 export interface PlaceResult {
@@ -321,7 +324,7 @@ export async function placeOrder(accountId: string, sessionId: string, input: Pl
           discount_minor,shipping_minor,tax_minor,tax_inclusive,total_minor,coupon_code,shipping_address,storefront_session_id,status,
           marketing_opt_in,marketing_opt_in_at,marketing_opt_in_version,payment_method,cod_fee_minor,auto_discount_minor,discount_details,
           buyer_gstin,buyer_legal_name,delivery_method,preorder_ship_date,store_credit_minor,points_redeemed,points_value_minor)
-        VALUES(${orderId}::uuid,${accountId}::uuid,'storefront',${session.contact_id}::uuid,${session.conversation_id}::uuid,
+        VALUES(${orderId}::uuid,${accountId}::uuid,${input.source ?? 'storefront'},${session.contact_id}::uuid,${session.conversation_id}::uuid,
           ${session.whatsapp_config_id}::uuid,${quote.currency},${quote.subtotalMinor},${quote.discountMinor},${quote.shippingMinor},
           ${quote.taxMinor},${quote.taxInclusive},${quote.totalMinor},${quote.couponCode},${address}::jsonb,${session.id}::uuid,'new',
           ${optIn}::boolean,${optInAt}::timestamptz,${optInVersion}::text,${quote.paymentMethod},${quote.codFeeMinor},
@@ -401,6 +404,8 @@ export async function placeOrder(accountId: string, sessionId: string, input: Pl
     } else if (cod) await orderEvent(tx, accountId, orderId, 'cod_confirmed', 'customer');
     // The store asks COD customers to confirm on WhatsApp: pending now, the buttons go out as a queued job.
     if (cod && !paidAtPlace && settings.cod_confirm_enabled) await startCodConfirmationTx(tx, accountId, orderId);
+    // ie-f: otherwise the offer to pay now goes out at once; a store that asks makes it after the Yes (handleCodConfirmReply).
+    else if (cod && !paidAtPlace) await queueCodPrepaidOfferTx(tx, accountId, orderId);
     await tx.$executeRaw`UPDATE storefront_sessions SET order_id=${orderId}::uuid, version=version+1
       WHERE account_id=${accountId}::uuid AND id=${session.id}::uuid`;
     // The confirmation email, when the shop turned it on and the buyer has an address (one job per order).
@@ -578,12 +583,14 @@ async function cancelIfClosed(accountId: string, orderId: string): Promise<boole
   });
 }
 
-/** Link refusals after which no payment link can be made for the order: Razorpay not connected, keys refused, request refused. */
-const LINK_IMPOSSIBLE: ReadonlySet<string> = new Set(['not_connected', 'provider_auth', 'provider_rejected']);
+/** Link refusals after which no payment link can be made for the order: no provider connected, keys refused, request refused, or no connected provider takes the order's currency. */
+const LINK_IMPOSSIBLE: ReadonlySet<string> = new Set(['not_connected', 'provider_auth', 'provider_rejected', 'currency_unsupported']);
+/** The refusals with their own words in the notification; the rest read as 'other'. */
+const OWN_REASON_TEXT: ReadonlySet<string> = new Set(['not_connected', 'provider_auth', 'currency_unsupported']);
 
 /**
- * Razorpay definitely refused to make the checkout link (`code`, a
- * PaymentLinkError code): the order of this attempt, still awaiting payment
+ * The checkout link definitely cannot be made (`code`, a PaymentLinkError
+ * code of LINK_IMPOSSIBLE): the order of this attempt, still awaiting payment
  * with no settled payment, is closed now as an expired one would be (stock
  * and coupon released, link cancelled), with an order event
  * 'payment_link_failed' (detail: the code) that the storefront shows as a
@@ -605,7 +612,7 @@ export async function failCheckoutLink(accountId: string, payload: CheckoutLinkJ
  * coupon and tender released, status expired, events `kind` (detail) and 'released', live links cancelled. Null (and
  * nothing changed) for anything else.
  */
-async function closeUnpaidOrderTx(tx: TenantTransaction, accountId: string, orderId: string, attempt: number, kind: string, detail: string | null) {
+export async function closeUnpaidOrderTx(tx: TenantTransaction, accountId: string, orderId: string, attempt: number, kind: string, detail: string | null) {
   const order = await loadOrder(tx, accountId, orderId, true);
   if (!order || order.status !== 'awaiting_payment' || order.checkout_attempt !== attempt) return null;
   const [settled] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM customer_payments
@@ -621,11 +628,11 @@ async function closeUnpaidOrderTx(tx: TenantTransaction, accountId: string, orde
   return order;
 }
 
-/** One notification to the owners and admins that Razorpay refused an order's payment link. */
+/** One notification to the owners and admins that an order's payment link could not be made. */
 async function notifyLinkFailedTx(tx: TenantTransaction, accountId: string, orderId: string, attempt: number, reason: string, bodyKey: 'body' | 'aiBody') {
   const t = getT('Commerce.checkoutLinkFailed');
   const title = t('title').slice(0, 200);
-  const body = t(bodyKey, { reference: orderReference(orderId), reason: t(`reasons.${reason === 'not_connected' || reason === 'provider_auth' ? reason : 'other'}`) })
+  const body = t(bodyKey, { reference: orderReference(orderId), reason: t(`reasons.${OWN_REASON_TEXT.has(reason) ? reason : 'other'}`) })
     .slice(0, 1000);
   await tx.$executeRaw`INSERT INTO notifications(account_id,user_id,type,title,body,link,dedupe_key)
     SELECT ${accountId}::uuid, m.user_id, 'payment_exception', ${title}, ${body}, ${`/commerce/orders/${orderId}`},
@@ -635,10 +642,11 @@ async function notifyLinkFailedTx(tx: TenantTransaction, accountId: string, orde
 }
 
 /**
- * v1.5-g: close the order an AI reply took (source 'ai', its one attempt), idempotently, skipping a paid order:
+ * v1.5-g: close the order an AI reply took (source 'ai', its one attempt; also a goods order placed after the customer's
+ * confirm tap, left-d), idempotently, skipping a paid order:
  *  - 'reply_not_sent': its reply certainly did not go. Event 'ai_reply_not_sent'; nobody is notified (nothing failed
  *    that staff must fix, and the customer never saw the link).
- *  - a LINK_IMPOSSIBLE code: Razorpay refused the link. Event 'payment_link_failed' (the code), and the owners and admins
+ *  - a LINK_IMPOSSIBLE code: the link cannot be made. Event 'payment_link_failed' (the code), and the owners and admins
  *    are told, in words that fit an AI order (the AI offered the shop instead; nobody told the customer payment failed).
  * True when this call closed it.
  */

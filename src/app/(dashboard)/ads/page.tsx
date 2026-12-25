@@ -42,6 +42,7 @@ import { AudiencesPanel } from '@/components/ads/audiences-panel';
 import { RulesPanel } from '@/components/ads/rules-panel';
 import { CampaignsPanel } from '@/components/ads/campaigns-panel';
 import { CreateAdDialog, type AdSeed } from '@/components/ads/create-ad-dialog';
+import { LeadsByAd } from '@/components/ads/leads-by-ad';
 import { LeadsSwitch, LeadsTable } from '@/components/ads/leads-table';
 import { LeadFormsPanel } from '@/components/ads/lead-forms-panel';
 import type { LeadsAd } from '@/components/ads/chat-leads-list';
@@ -58,7 +59,7 @@ import type { MetaAdConnectionDto } from '@/lib/meta-ads/connection';
 
 type Status =
   | { enabled: false; reason: 'flag_off' | 'not_configured' }
-  | { enabled: true; connection: MetaAdConnectionDto | null; manageEnabled?: boolean };
+  | { enabled: true; connection: MetaAdConnectionDto | null; manageEnabled?: boolean; leadFollowup?: true };
 
 // Phones and tablets: four tabs in the row, the rest under More (at most four tabs a page).
 const MAIN_TABS: readonly AdsTab[] = ['ads', 'campaigns', 'results', 'leads'];
@@ -187,6 +188,7 @@ function AdsPageContent() {
   const isAdmin = !!accountRole && hasMinRole(accountRole, 'admin');
   const isAgent = !!accountRole && hasMinRole(accountRole, 'agent');
   const connection = status?.enabled ? status.connection : null;
+  const leadFollowup = !!status?.enabled && !!status.leadFollowup;
   const active = connection?.status === 'active';
   const reporting = status?.enabled && (active || connection?.status === 'token_invalid');
 
@@ -385,6 +387,8 @@ function AdsPageContent() {
                   onTryAgain={canCreate ? (d) => startAd({ earlierId: d.id, adAccountId: d.adAccountId }) : undefined} /></div>
               </div>
             )}
+            {/* Leads per ad: "View leads" filters the list below to that ad. */}
+            {tab === 'leads' && leadsFrom === 'forms' && leadFollowup && <LeadsByAd canManage={isAdmin} onViewLeads={(adId) => setLeadsOf({ ad: { id: adId, name: null } })} />}
             {tab === 'leads' && (
               // A fresh list for each form or ad it is opened for.
               <LeadsTable key={`${leadsOf.formId ?? ''}:${leadsOf.ad?.id ?? ''}`} canManage={isAdmin} source={leadsFrom}
@@ -413,6 +417,8 @@ function AdsPageContent() {
             {tab === 'forms' && (
               <LeadFormsPanel
                 canCreate={canBuild}
+                followupEnabled={leadFollowup}
+                canManage={isAdmin}
                 pageName={create?.pageName}
                 adding={adding}
                 onAddingChange={setAdding}

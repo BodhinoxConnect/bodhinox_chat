@@ -9,6 +9,10 @@
  * the subject's row lock, credits the order or confirms the appointment, or
  * opens a payment exception. A webhook or a success page never settles.
  *
+ * An order is credited in one of three ways: the amount due (creditOrderTx),
+ * the balance of an order edit (creditEditBalanceTx), or the lower amount of a
+ * "pay now instead of cash on delivery" offer (creditCodPrepaidTx, ie-f).
+ *
  * Lock order: customer_payments row -> (WhatsApp Pay request row) -> order (or
  * appointment) row -> inventory rows (stock.ts). The amount due is computed here, at settle time, from the
  * order's own total and what was already credited, never from a value stored
@@ -32,6 +36,7 @@ import { loadLinkSecrets, PaymentProviderError } from './providers';
 import { PAYMENT_ID } from './razorpay';
 import { isLinkProviderName, linkProvider, type LinkSecrets } from './link-provider';
 import { PAYU_PAYMENT_ID } from './payu';
+import { codShipmentExistsTx, matchingOfferTx } from './cod-prepaid-rules';
 import { enqueueJobTx, openExceptionTx, orderEventTx, type ExceptionKind } from './ledger';
 
 /** A payment proven captured by authoritative fetches, for one of our links or WhatsApp Pay requests (exactly one is set). */
@@ -320,6 +325,29 @@ async function creditEditBalanceTx(tx: TenantTransaction, accountId: string, ord
   return true;
 }
 
+/**
+ * Credits the discounted payment of a cash-on-delivery order (ie-f). The proof is the worker's own cod_prepaid_offers row, matched by
+ * the link's reference: it must still be open, say exactly this amount and currency, and have been made for what the order owes now,
+ * and no courier may have been booked to collect the cash. The order keeps its total and payment method; the discount stays on the
+ * offer. Anything else returns false and the ordinary plan decides (the payment is then surfaced as an exception).
+ * Not behind COD_TO_PREPAID_ENABLED: an offer already made is honoured after the switch is turned off.
+ */
+async function creditCodPrepaidTx(tx: TenantTransaction, accountId: string, order: OrderLockRow, link: LinkRow, paymentId: string,
+  verified: Pick<VerifiedPayment, 'amountMinor' | 'currency'>): Promise<boolean> {
+  if (order.payment_method !== 'cod' || order.paid_at || order.status !== 'confirmed' || !order.priced_at) return false;
+  const offer = await matchingOfferTx(tx, accountId, order.id, link.reference_id, true);
+  if (!offer || offer.settledAt) return false;
+  const due = orderDue(order);
+  if (verified.currency !== order.currency || offer.currency !== order.currency || due !== offer.orderDueMinor
+    || offer.discountMinor <= 0 || offer.amountMinor !== due - offer.discountMinor || verified.amountMinor !== offer.amountMinor) return false;
+  if (await codShipmentExistsTx(tx, accountId, order.id)) return false;
+  await creditOrderTx(tx, { accountId, order, paymentId, amountMinor: verified.amountMinor, link, late: false, actorUserId: null });
+  await tx.$executeRaw`UPDATE cod_prepaid_offers SET settled_at=now(), payment_id=${paymentId}::uuid
+    WHERE account_id=${accountId}::uuid AND id=${offer.id}::uuid`;
+  await orderEventTx(tx, accountId, order.id, 'cod_prepaid_paid');
+  return true;
+}
+
 async function markException(tx: TenantTransaction, accountId: string, paymentId: string, kind: ExceptionKind,
   subject: { orderId?: string | null; appointmentId?: string | null; linkId?: string | null }, detail?: string): Promise<SettleOutcome> {
   await tx.$executeRaw`UPDATE customer_payments SET settlement='exception' WHERE account_id=${accountId}::uuid AND id=${paymentId}::uuid`;
@@ -380,6 +408,8 @@ export async function settlePaymentTx(tx: TenantTransaction, verified: VerifiedP
     if (!order) return markException(tx, accountId, payment.id, 'payment_on_closed_order', { ...subject, orderId: null }, 'order_missing');
     // The balance link of an order edit (a paid order whose total went up): credited as the difference, nothing else moves.
     if (await creditEditBalanceTx(tx, accountId, order, link, payment.id, verified)) return { kind: 'settled', paymentId: payment.id };
+    // The discounted payment of a cash-on-delivery order that took a pay-now offer.
+    if (await creditCodPrepaidTx(tx, accountId, order, link, payment.id, verified)) return { kind: 'settled', paymentId: payment.id };
     const plan = orderSettlementPlan(order, verified);
     if (plan !== 'credit' && plan !== 'late') return markException(tx, accountId, payment.id, plan, subject);
     const credited = await creditOrderTx(tx, { accountId, order, paymentId: payment.id, amountMinor: verified.amountMinor, link, late: plan === 'late', actorUserId: null });

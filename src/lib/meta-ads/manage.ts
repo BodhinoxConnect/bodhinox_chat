@@ -21,8 +21,9 @@ import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { metaAdsConfig, metaAdsManageEnabled, missingScopes } from './config';
 import { loadActiveConnectionTx, MetaAdsError, type MetaAdsActor } from './connection';
-import { syncedAdAccountsTx } from './accounts';
+import { adAccountCurrencyTx, syncedAdAccountsTx } from './accounts';
 import { missingCreateScopes } from './create';
+import { moneyMatchesMeta } from './currency';
 import {
   getAdObject, isMetaThrottle, isMetaTokenInvalid, listAdObjects, metaErrorCode, updateAdObject,
   type AdObjectLevel, type MetaAdObject,
@@ -194,7 +195,9 @@ export interface AdObjectDto {
   status: string | null;
   effectiveStatus: string | null;
   objective: string | null;
-  /** Minor units of the ad account currency. */
+  /** Of its own ad account (linked ones may differ); null when not known. Its budgets and spend are in it. */
+  currency: string | null;
+  /** Minor units of `currency`. */
   dailyBudget: number | null;
   lifetimeBudget: number | null;
   startTime: string | null;
@@ -226,6 +229,8 @@ export interface AdChangeDto {
   toValue: string;
   status: AdChangeStatus;
   lastErrorCode: string | null;
+  /** In the view: of the object's stored insights, for a budget of an object no longer listed. Null when not known. */
+  currency: string | null;
   createdAt: string;
   appliedAt: string | null;
 }
@@ -233,7 +238,10 @@ export interface AdChangeDto {
 export interface AdManageView {
   objects: AdObjectDto[];
   changes: AdChangeDto[];
+  /** The chosen ad account's, else the primary one's. Only for tabs opened before each object had its own. */
   currency: string | null;
+  /** The primary ad account's, whichever one is shown: the cap is in it. */
+  primaryCurrency: string | null;
   syncedAt: string | null;
   /** Workspace cap on any daily budget (minor units); null when none is set. */
   maxDailyBudget: number | null;
@@ -250,12 +258,12 @@ export interface AdManageView {
 interface ChangeRow {
   id: string; level: AdObjectLevel; object_id: string; object_name: string | null; field: AdChangeField;
   from_value: string | null; to_value: string; status: AdChangeStatus; last_error_code: string | null;
-  created_at: Date; applied_at: Date | null;
+  created_at: Date; applied_at: Date | null; currency?: string | null;
 }
 
 const changeDto = (r: ChangeRow): AdChangeDto => ({
   id: r.id, level: r.level, objectId: r.object_id, objectName: r.object_name, field: r.field, fromValue: r.from_value,
-  toValue: r.to_value, status: r.status, lastErrorCode: r.last_error_code, createdAt: r.created_at.toISOString(),
+  toValue: r.to_value, status: r.status, lastErrorCode: r.last_error_code, currency: r.currency ?? null, createdAt: r.created_at.toISOString(),
   appliedAt: r.applied_at?.toISOString() ?? null,
 });
 
@@ -281,15 +289,16 @@ export async function getAdManageView(actor: MetaAdsActor, adAccountId: string |
       level: AdObjectLevel; object_id: string; campaign_id: string | null; adset_id: string | null; name: string | null;
       status: string | null; effective_status: string | null; objective: string | null; daily_budget_minor: bigint | null;
       lifetime_budget_minor: bigint | null; start_time: Date | null; end_time: Date | null;
-      spend: Prisma.Decimal | null; conversations: bigint | null; leads: bigint | null; ad_account_id: string | null;
+      spend: Prisma.Decimal | null; conversations: bigint | null; leads: bigint | null; ad_account_id: string | null; currency: string | null;
       destination_type: string | null; optimization_goal: string | null; thumbnail_url: string | null; image_url: string | null;
       creative_title: string | null; creative_body: string | null; cta_type: string | null; review_feedback: string | null;
     }[]>`
       SELECT o.level, o.object_id, o.campaign_id, o.adset_id, o.name, o.status, o.effective_status, o.objective,
         o.daily_budget_minor, o.lifetime_budget_minor, o.start_time, o.end_time, i.spend, i.conversations, i.leads,
-        o.ad_account_id, o.destination_type, o.optimization_goal, o.thumbnail_url, o.image_url, o.creative_title,
+        o.ad_account_id, a.currency, o.destination_type, o.optimization_goal, o.thumbnail_url, o.image_url, o.creative_title,
         o.creative_body, o.cta_type, o.review_feedback
       FROM meta_ad_objects o
+      LEFT JOIN meta_ad_accounts a ON a.account_id = o.account_id AND a.ad_account_id = o.ad_account_id
       LEFT JOIN (
         SELECT level, object_id, sum(spend) AS spend, sum(conversations_started) AS conversations, sum(leads) AS leads
         FROM meta_ad_insights
@@ -302,15 +311,17 @@ export async function getAdManageView(actor: MetaAdsActor, adAccountId: string |
     const accountCurrency = adAccountId ? (await tx.$queryRaw<{ currency: string | null }[]>`SELECT currency FROM meta_ad_accounts
       WHERE account_id=${accountId}::uuid AND ad_account_id=${adAccountId}`)[0]?.currency ?? null : null;
     const changes = await tx.$queryRaw<ChangeRow[]>`
+      SELECT c.*, (SELECT i.currency FROM meta_ad_insights i WHERE i.account_id=${accountId}::uuid AND i.level=c.level
+        AND i.object_id=c.object_id AND i.currency IS NOT NULL ORDER BY i.day DESC LIMIT 1) AS currency FROM (
       (SELECT ${CHANGE_COLUMNS} FROM meta_ad_changes WHERE account_id=${accountId}::uuid AND status IN ('queued','unknown'))
       UNION ALL
       (SELECT ${CHANGE_COLUMNS} FROM meta_ad_changes WHERE account_id=${accountId}::uuid AND status NOT IN ('queued','unknown')
         ORDER BY created_at DESC LIMIT 20)
-      ORDER BY created_at DESC`;
+      ) c ORDER BY c.created_at DESC`;
     return {
       objects: objects.map((o) => ({
         level: o.level, id: o.object_id, campaignId: o.campaign_id, adsetId: o.adset_id, name: o.name, status: o.status,
-        effectiveStatus: o.effective_status, objective: o.objective, dailyBudget: num(o.daily_budget_minor),
+        effectiveStatus: o.effective_status, objective: o.objective, currency: o.currency, dailyBudget: num(o.daily_budget_minor),
         lifetimeBudget: num(o.lifetime_budget_minor), startTime: iso(o.start_time), endTime: iso(o.end_time),
         spend: num(o.spend), conversationsStarted: num(o.conversations), leads: num(o.leads), adAccountId: o.ad_account_id,
         destinationType: o.destination_type, optimizationGoal: o.optimization_goal,
@@ -319,6 +330,7 @@ export async function getAdManageView(actor: MetaAdsActor, adAccountId: string |
       })),
       changes: changes.map(changeDto),
       currency: accountCurrency ?? connection?.ad_account_currency ?? null,
+      primaryCurrency: connection?.ad_account_currency ?? null,
       syncedAt: iso(connection?.objects_synced_at ?? null),
       maxDailyBudget: num(connection?.max_daily_budget_minor ?? null),
       manageEnabled: metaAdsManageEnabled(),
@@ -411,6 +423,14 @@ export function exceedsCap(cap: number | null, budget: { daily: number | null; l
   return false;
 }
 
+/** Whether a change to this object may be sent: a budget only where our minor units are Meta's (currency.ts). Pausing, resuming, dates and names always may. */
+async function changeMoneyMatchesTx(tx: TenantTransaction, accountId: string, objectId: string, field: AdChangeField): Promise<boolean> {
+  if (field !== 'daily_budget' && field !== 'lifetime_budget') return true;
+  const [row] = await tx.$queryRaw<{ ad_account_id: string | null }[]>`SELECT ad_account_id FROM meta_ad_objects
+    WHERE account_id=${accountId}::uuid AND object_id=${objectId}`;
+  return moneyMatchesMeta(await adAccountCurrencyTx(tx, accountId, row?.ad_account_id ?? null));
+}
+
 /** The Graph fields for one change. */
 export function changeFields(field: AdChangeField, value: string): Record<string, string> {
   return { [field]: value };
@@ -436,6 +456,7 @@ export async function requestAdChange(actor: MetaAdsActor, input: AdChangeInput,
           WHERE o.account_id=${actor.accountId}::uuid AND o.object_id=${input.objectId})`;
     const object = objects.find((o) => o.object_id === input.objectId);
     if (!object) throw new MetaAdsError('not_found');
+    if (!(await changeMoneyMatchesTx(tx, actor.accountId, object.object_id, input.field))) throw new MetaAdsError('currency_not_supported');
     const cap = num(connection.max_daily_budget_minor);
     const daily = num(object.daily_budget_minor);
     const lifetime = num(object.lifetime_budget_minor);
@@ -576,6 +597,8 @@ export async function handleAdChangeJob(accountId: string, payload: Record<strin
     // Every earlier attempt failed before claiming a send: nothing reached Meta.
     if (lastAttempt) return { kind: 'settle', change, status: 'failed' };
     if (!metaAdsManageEnabled() || missingScopes(conn.scopes, 'manage').length) return { kind: 'settle', change, status: 'failed' };
+    // Queued before this was refused. The error column takes Meta's numeric codes only, so the screen works out the reason.
+    if (!(await changeMoneyMatchesTx(tx, accountId, change.object_id, change.field))) return { kind: 'settle', change, status: 'failed' };
     return { kind: 'send', change, token: conn.userToken, connectionId: conn.id };
   });
   if (plan.kind === 'noop') return;

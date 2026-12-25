@@ -18,6 +18,33 @@ export function webchatAiEnabled(env: Env = process.env): boolean {
   return webchatEnabled(env) && env.WEBCHAT_AI_ENABLED === 'true';
 }
 
+/**
+ * left-e: flows may run in the website chat only when WEBCHAT_FLOWS_ENABLED is exactly 'true' (and website
+ * chat itself is on). Off: no flow starts or continues there, and none can be created or published.
+ */
+export function webchatFlowsEnabled(env: Env = process.env): boolean {
+  return webchatEnabled(env) && env.WEBCHAT_FLOWS_ENABLED === 'true';
+}
+
+/**
+ * v2.2-f: website pop-ups ("Get it on WhatsApp") exist only when WEBCHAT_POPUPS_ENABLED is exactly 'true' (and website
+ * chat itself is on). Off: the script, the routes and the settings tab are hidden and no message is read for a code.
+ */
+export function webchatPopupsEnabled(env: Env = process.env): boolean {
+  return webchatEnabled(env) && env.WEBCHAT_POPUPS_ENABLED === 'true';
+}
+
+/** v2.2-f: a pop-up's code can be claimed for this long after it was made. */
+export const POPUP_CODE_TTL_HOURS = 24;
+/** v2.2-f: codes nobody claimed are deleted this many days after they expired. */
+export const WEB_POPUP_CODE_KEEP_DAYS = 30;
+export const MAX_POPUPS_PER_WIDGET = 10;
+/** v2.2-f: how many enabled pop-ups of a widget a page may get. */
+export const PUBLIC_POPUPS_MAX = 5;
+
+/** left-e: a flow run ends when nothing happened in the chat for this long (the visit's own reuse window, ingest.ts). */
+export const WEBCHAT_FLOW_SESSION_MINUTES = 30;
+
 /** v1.5-i: a visitor message longer than this (UTF-16 units) gets no AI reply. */
 export const WEBCHAT_AI_INPUT_MAX = 1000;
 /** v1.5-i: all visitor turns since the last reply (each goes into the prompt) longer than this together get no AI reply. */

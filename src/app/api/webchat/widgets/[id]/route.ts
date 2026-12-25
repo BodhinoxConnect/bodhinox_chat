@@ -21,12 +21,13 @@
 //           image of this workspace's media library (400 invalid_image); 400 while WEBCHAT_AI_ENABLED is off. Field names only.
 //           400 invalid_request | invalid_domain | invalid_image; 402 plan_limit (anything but switching it off needs
 //           the web_chat feature); 409 duplicate_name.
-//   GET and PATCH add widget.ai_available: true only while WEBCHAT_AI_ENABLED is on (v1.5-i).
+//   GET and PATCH add widget.ai_available: true only while WEBCHAT_AI_ENABLED is on (v1.5-i), and widget.popups_available: true
+//   only while WEBCHAT_POPUPS_ENABLED is on (v2.2-f).
 //   DELETE  soft delete -> 200 { ok: true }. Needs Origin + CSRF.
 // A malformed id, a deleted widget or another workspace's widget is 404 not_found.
 // 404 { error: 'Not found' } on every method while WEBCHAT_ENABLED is off.
 import { withTenant } from '@/lib/db/tenant';
-import { webchatAiEnabled, webchatEnabled } from '@/lib/webchat/config';
+import { webchatAiEnabled, webchatEnabled, webchatPopupsEnabled } from '@/lib/webchat/config';
 import { forgetWidgetGate } from '@/lib/webchat/public-config';
 import { deleteWidget, getWidget, parseWidgetPatch, updateWidget, WebchatError } from '@/lib/webchat/widgets';
 import { admin, isUuid, json, off, readJson, routeError, tenantOf } from '../../_lib/route';
@@ -37,6 +38,8 @@ type Params = { params: Promise<{ id: string }> };
 
 /** v1.5-i: the settings page shows the AI replies option only while WEBCHAT_AI_ENABLED is on. */
 const withAi = <T extends object>(widget: T): T => (webchatAiEnabled() ? { ...widget, ai_available: true } : widget);
+/** v2.2-f: and the Pop-ups tab only while WEBCHAT_POPUPS_ENABLED is on. */
+const withSwitches = <T extends object>(widget: T): T => withAi(webchatPopupsEnabled() ? { ...widget, popups_available: true } : widget);
 
 export async function GET(request: Request, { params }: Params) {
   try {
@@ -46,7 +49,7 @@ export async function GET(request: Request, { params }: Params) {
     const { id } = await params;
     if (!isUuid(id)) throw new WebchatError('not_found');
     const widget = await withTenant(tenantOf(session), (tx) => getWidget(tx, session.accountId, id));
-    return json({ widget: withAi(widget) });
+    return json({ widget: withSwitches(widget) });
   } catch (error) {
     return routeError(error);
   }
@@ -63,7 +66,7 @@ export async function PATCH(request: Request, { params }: Params) {
     const widget = await withTenant(tenantOf(session), (tx) =>
       updateWidget(tx, { accountId: session.accountId, userId: session.userId }, id, patch));
     forgetWidgetGate(widget.public_key);
-    return json({ widget: withAi(widget) });
+    return json({ widget: withSwitches(widget) });
   } catch (error) {
     return routeError(error);
   }

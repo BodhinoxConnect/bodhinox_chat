@@ -104,3 +104,36 @@ it('shows the products by name in the inbox copy', () => {
     sections: [{ title: 'S', products: [{ id: P1 }, { retailerId: 'b' }] }] }, products)).toBe('New\nPick one\n[Shoe, Bag]\nThanks');
   expect(commerceMessageText({ kind: 'product', product: { id: P1 } }, products)).toBe('[Shoe]');
 });
+
+describe('product carousel (v3.0-h)', () => {
+  const carousel = (products: unknown, extra: object = {}) =>
+    ({ kind: 'product_carousel', body: 'Swipe', products, ...extra }) as unknown as CommerceMessage;
+
+  it('accepts 2 to 10 different products and a body', () => {
+    expect(commerceMessageRefusal(carousel([{ id: P1 }, { id: P2 }]))).toBeNull();
+    expect(commerceMessageRefusal(carousel(ids(10)))).toBeNull();
+  });
+
+  it('refuses anything else before it is sent', () => {
+    for (const bad of [
+      carousel(ids(1)), carousel(ids(11)), carousel('x'),
+      carousel([{ id: P1 }, { id: P1 }]), carousel([{ retailerId: 'a' }, { retailerId: ' a ' }]),
+      carousel([{ id: P1 }, { id: 'not-a-uuid' }]),
+      carousel(ids(2), { body: ' ' }), carousel(ids(2), { body: 'b'.repeat(1025) }), carousel(ids(2), { footer: 'Bye' }),
+    ]) expect(commerceMessageRefusal(bad)).toBe('invalid_message');
+  });
+
+  it('maps the inbox body, keeps the order and refuses an oversized list', () => {
+    const message = commerceMessageFromRequest({ kind: 'product_carousel', body: 'Swipe', product_ids: [P2, P1], footer: 'ignored' })!;
+    expect(message).toEqual({ kind: 'product_carousel', body: 'Swipe', products: [{ id: P2 }, { id: P1 }] });
+    expect(messageProductRefs(message)).toEqual([{ id: P2 }, { id: P1 }]);
+    const many = commerceMessageFromRequest({ kind: 'product_carousel', body: 'Swipe', product_ids: Array.from({ length: 50 }, () => P1) })!;
+    expect(messageProductRefs(many)).toHaveLength(11);
+    expect(commerceMessageRefusal(many)).toBe('invalid_message');
+  });
+
+  it('is stored as its text and the product names', () => {
+    const products = new Map([[`id:${P1}`, { id: P1, retailer_id: 'a', name: 'A' }], [`id:${P2}`, { id: P2, retailer_id: 'b', name: 'B' }]]);
+    expect(commerceMessageText(carousel([{ id: P1 }, { id: P2 }]), products)).toBe('Swipe\n[A, B]');
+  });
+});

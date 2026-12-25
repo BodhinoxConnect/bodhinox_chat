@@ -10,7 +10,9 @@
 // Rules: nothing runs while the feature is off (handlers return before any
 // SQL or network call); Graph calls never run inside an open transaction;
 // lead ids, Page ids and answers are never logged; a lead is never opted in
-// to WhatsApp. Members read leads only through the dedicated routes.
+// to WhatsApp. While AD_LEAD_FOLLOWUP_ENABLED is on, storing a lead also queues
+// the one template its form's rule sends (lead-followup.ts); that does not opt
+// anyone in either. Members read leads only through the dedicated routes.
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -26,6 +28,8 @@ import { metaAdsConfig, missingScopes } from './config';
 import { LEADS_SYNC_JOB } from './schedule';
 import { loadActiveConnectionTx, type ActiveConnectionSecrets } from './connection';
 import { getLead, isMetaThrottle, isMetaTokenInvalid, listFormLeads, listLeadForms, metaErrorCode, type MetaLead, type MetaLeadField } from './graph';
+import { adLeadFollowupEnabled } from './lead-followup-flag';
+import { queueLeadFollowupTx } from './lead-followup-queue';
 import { notifyNewAdLead } from '@/lib/notifications/emit';
 import { workspaceTimezone } from '@/lib/analytics/range';
 import { toZonedIso } from '@/lib/time/workspace-time';
@@ -240,7 +244,8 @@ export async function storeFetchedLeadTx(tx: TenantTransaction, accountId: strin
   const fields = boundFieldData(lead.fieldData);
   const contactId = await matchLeadContactTx(tx, accountId, leadIdentity(fields));
   const createdAt = leadTime(lead.createdTime);
-  const stored = await tx.$executeRaw`
+  // A row comes back only for the one call that makes the lead 'fetched', so a repeat queues and announces nothing.
+  const [stored] = await tx.$queryRaw<{ id: string; form_id: string | null; lead_created_at: Date | null }[]>`
     INSERT INTO meta_leads(account_id,connection_id,leadgen_id,form_id,ad_id,adset_id,campaign_id,page_id,ad_name,campaign_name,
       status,field_data,contact_id,lead_created_at,fetched_at,fetch_error_code)
     VALUES(${accountId}::uuid,${connectionId}::uuid,${lead.id},${lead.formId},${lead.adId},${lead.adsetId},${lead.campaignId},${pageId},
@@ -250,9 +255,12 @@ export async function storeFetchedLeadTx(tx: TenantTransaction, accountId: strin
       adset_id=EXCLUDED.adset_id, campaign_id=EXCLUDED.campaign_id, ad_name=EXCLUDED.ad_name, campaign_name=EXCLUDED.campaign_name,
       status='fetched', field_data=EXCLUDED.field_data, contact_id=COALESCE(EXCLUDED.contact_id,meta_leads.contact_id),
       lead_created_at=COALESCE(EXCLUDED.lead_created_at,meta_leads.lead_created_at), fetched_at=now(), fetch_error_code=NULL
-    WHERE meta_leads.status NOT IN ('fetched','erased')`;
+    WHERE meta_leads.status NOT IN ('fetched','erased')
+    RETURNING id::text AS id, form_id, lead_created_at`;
+  if (!stored) return;
+  await queueLeadFollowupTx(tx, accountId, stored);
   const isNew = current.length > 0 || (createdAt !== null && Date.now() - createdAt.getTime() < LEAD_ALERT_MAX_AGE_MS);
-  if (stored && isNew) await notifyNewAdLead(tx, accountId, { leadgenId: lead.id, adName: lead.adName });
+  if (isNew) await notifyNewAdLead(tx, accountId, { leadgenId: lead.id, adName: lead.adName });
 }
 
 /** Records a revoked or expired token so the settings card asks for a reconnect. */
@@ -461,7 +469,11 @@ type LeadRow = {
   id: string; leadgen_id: string; form_id: string | null; form_name: string | null; ad_id: string | null; ad_name: string | null;
   campaign_name: string | null; status: 'pending' | 'fetched' | 'failed'; field_data: unknown; contact_id: string | null;
   contact_name: string | null; lead_created_at: Date | null; received_at: Date; received_key: string;
+  /** Only while AD_LEAD_FOLLOWUP_ENABLED is on. */
+  followup_status?: LeadFollowupStatus | null; followup_reason?: string | null;
 };
+
+export type LeadFollowupStatus = 'queued' | 'sent' | 'skipped' | 'failed' | 'unclear';
 
 export interface LeadDto {
   id: string;
@@ -477,6 +489,8 @@ export interface LeadDto {
   contactName: string | null;
   leadCreatedAt: string | null;
   receivedAt: string;
+  /** The form's auto-reply to this lead; absent while AD_LEAD_FOLLOWUP_ENABLED is off, null when there was none. */
+  followup?: { status: LeadFollowupStatus; reason: string | null } | null;
 }
 
 /** Answer keys leadIdentity reads as a phone: their whole value is masked, whatever else it holds. */
@@ -496,12 +510,16 @@ function answersOf(value: unknown, mask: boolean): MetaLeadField[] {
   });
 }
 
-const LEAD_SELECT = Prisma.sql`SELECT l.id::text AS id, l.leadgen_id, l.form_id, f.name AS form_name, l.ad_id, l.ad_name, l.campaign_name, l.status,
+const leadSelect = () => {
+  const followups = adLeadFollowupEnabled();
+  return Prisma.sql`SELECT l.id::text AS id, l.leadgen_id, l.form_id, f.name AS form_name, l.ad_id, l.ad_name, l.campaign_name, l.status,
   l.field_data, l.contact_id::text AS contact_id, c.name AS contact_name, l.lead_created_at, l.received_at,
-  to_char(l.received_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS received_key
+  to_char(l.received_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS received_key${followups ? Prisma.sql`, lf.status AS followup_status, lf.reason AS followup_reason` : Prisma.empty}
   FROM meta_leads l
   LEFT JOIN meta_lead_forms f ON f.account_id=l.account_id AND f.form_id=l.form_id
-  LEFT JOIN contacts c ON c.account_id=l.account_id AND c.id=l.contact_id`;
+  LEFT JOIN contacts c ON c.account_id=l.account_id AND c.id=l.contact_id${followups ? Prisma.sql`
+  LEFT JOIN meta_lead_followups lf ON lf.account_id=l.account_id AND lf.lead_id=l.id` : Prisma.empty}`;
+};
 
 function toLeadDto(row: LeadRow, mask: boolean): LeadDto {
   return {
@@ -518,6 +536,9 @@ function toLeadDto(row: LeadRow, mask: boolean): LeadDto {
     contactName: mask && row.contact_name ? maskPhonesInText(row.contact_name) : row.contact_name,
     leadCreatedAt: row.lead_created_at ? row.lead_created_at.toISOString() : null,
     receivedAt: row.received_at.toISOString(),
+    ...(row.followup_status === undefined ? {} : {
+      followup: row.followup_status ? { status: row.followup_status, reason: row.followup_reason ?? null } : null,
+    }),
   };
 }
 
@@ -527,7 +548,7 @@ export async function listLeads(ctx: TenantContext, filter: LeadsFilter): Promis
     const mask = await loadPhoneMask(tx, ctx);
     const cursor = filter.cursor ? decodeCursor(filter.cursor) : null;
     const after = cursor ? Prisma.sql` AND (l.received_at, l.id) < (${cursor.receivedKey}::timestamptz, ${cursor.id}::uuid)` : Prisma.empty;
-    const rows = await tx.$queryRaw<LeadRow[]>(Prisma.sql`${LEAD_SELECT}
+    const rows = await tx.$queryRaw<LeadRow[]>(Prisma.sql`${leadSelect()}
       WHERE ${whereFor(ctx.accountId, filter)}${after} ORDER BY l.received_at DESC, l.id DESC LIMIT ${LEADS_PAGE_SIZE + 1}`);
     const page = rows.slice(0, LEADS_PAGE_SIZE);
     const last = page[page.length - 1];
@@ -535,6 +556,27 @@ export async function listLeads(ctx: TenantContext, filter: LeadsFilter): Promis
       leads: page.map((row) => toLeadDto(row, mask)),
       nextCursor: rows.length > LEADS_PAGE_SIZE && last ? encodeCursor(last.received_key, last.id) : null,
     };
+  });
+}
+
+export interface LeadsByAdRow {
+  adId: string;
+  adName: string | null;
+  campaignName: string | null;
+  leads: number;
+  lastLeadAt: string;
+}
+
+/** How many leads each ad brought, most first (the filter's form and dates apply). */
+export async function listLeadsByAd(ctx: TenantContext, filter: LeadsFilter): Promise<LeadsByAdRow[]> {
+  return withTenant(ctx, async (tx) => {
+    const rows = await tx.$queryRaw<{ ad_id: string; ad_name: string | null; campaign_name: string | null; leads: number; last_lead_at: Date }[]>(Prisma.sql`
+      SELECT l.ad_id, max(l.ad_name) AS ad_name, max(l.campaign_name) AS campaign_name, count(*)::int AS leads, max(l.received_at) AS last_lead_at
+      FROM meta_leads l WHERE ${whereFor(ctx.accountId, filter)} AND l.ad_id IS NOT NULL
+      GROUP BY l.ad_id ORDER BY leads DESC, l.ad_id LIMIT 200`);
+    return rows.map((row) => ({
+      adId: row.ad_id, adName: row.ad_name, campaignName: row.campaign_name, leads: row.leads, lastLeadAt: row.last_lead_at.toISOString(),
+    }));
   });
 }
 
@@ -556,16 +598,19 @@ export async function exportLeadsCsv(ctx: TenantContext & { userId: string }, fi
     const where = whereFor(ctx.accountId, { ...filter, cursor: null });
     const [{ count }] = await tx.$queryRaw<{ count: number }[]>(Prisma.sql`SELECT count(*)::int AS count FROM meta_leads l WHERE ${where}`);
     if (count > MAX_EXPORT_ROWS) throw new LeadsInputError('too_many');
-    const rows = await tx.$queryRaw<LeadRow[]>(Prisma.sql`${LEAD_SELECT} WHERE ${where} ORDER BY l.received_at DESC, l.id DESC`);
+    const rows = await tx.$queryRaw<LeadRow[]>(Prisma.sql`${leadSelect()} WHERE ${where} ORDER BY l.received_at DESC, l.id DESC`);
     const leads = rows.map((row) => toLeadDto(row, false));
     const keys = [...new Set(leads.flatMap((lead) => lead.answers.map((a) => a.name)))];
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${ctx.accountId}::uuid,${ctx.userId}::uuid,'meta_leads.export',${filter.formId ?? null},${JSON.stringify({ rows: leads.length })}::jsonb)`;
     const tz = await workspaceTimezone(tx, ctx.accountId);
-    const header = ['Received at', 'Lead created at', 'Lead ID', 'Form', 'Form ID', 'Ad', 'Ad ID', 'Campaign', 'Status', 'Contact', ...keys];
+    const followups = adLeadFollowupEnabled();
+    const header = ['Received at', 'Lead created at', 'Lead ID', 'Form', 'Form ID', 'Ad', 'Ad ID', 'Campaign', 'Status', 'Contact', ...(followups ? ['Auto-reply'] : []), ...keys];
     const lines = leads.map((lead) => [
       toZonedIso(lead.receivedAt, tz), toZonedIso(lead.leadCreatedAt, tz), lead.leadgenId, lead.formName, lead.formId, lead.adName, lead.adId, lead.campaignName,
-      lead.status, lead.contactName, ...keys.map((key) => lead.answers.find((a) => a.name === key)?.values.join('; ') ?? ''),
+      lead.status, lead.contactName,
+      ...(followups ? [lead.followup ? [lead.followup.status, lead.followup.reason].filter(Boolean).join(': ') : ''] : []),
+      ...keys.map((key) => lead.answers.find((a) => a.name === key)?.values.join('; ') ?? ''),
     ].map(csvCell).join(','));
     return { csv: `﻿${[header.map(csvCell).join(','), ...lines].join('\r\n')}\r\n`, rows: leads.length };
   });
