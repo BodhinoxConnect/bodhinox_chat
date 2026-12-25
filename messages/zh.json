@@ -148,7 +148,6 @@
     "ads": "Khaga Ads Manager",
     "appointments": "预约",
     "tasks": "任务",
-    "tickets": "工单",
     "catalogue": "商品目录",
     "storeSettings": "店铺设置",
     "groups": {
@@ -213,6 +212,7 @@
     "shopBlog": "博客",
     "analyticsCustom": "我的仪表板",
     "callHistory": "通话记录",
+    "tickets": "工单",
     "companies": "公司"
   },
   "Header": {
@@ -684,7 +684,6 @@
       "bulkMark": "标记为",
       "bulkMarkUnread": "标为未读",
       "deletedMessage": "消息已删除",
-      "hiddenMessage": "消息已隐藏",
       "bulkDone": "{count, plural, =0 {没有需要更改的内容} other {已更新 # 个对话}}",
       "bulkRefused": "{count, plural, other {已跳过 # 个对话，因为您无权更改}}",
       "bulkFailed": "无法更新对话。请重试。",
@@ -694,6 +693,8 @@
       "bulkConfirmResolve": "已解决的对话会移出“进行中”视图。",
       "loadingMore": "正在加载更多",
       "websiteVisitor": "网站访客",
+      "olderInHistory": "过去 24 小时内没有消息。更早的对话在“历史”中。",
+      "hiddenMessage": "消息已隐藏",
       "lastMessage": "最后一条消息",
       "lastMessageFrom": "开始日期",
       "lastMessageTo": "结束日期",
@@ -712,8 +713,7 @@
       "customFieldContains": "包含",
       "customFieldSet": "有值",
       "customFieldValue": "值",
-      "applyFilter": "应用",
-      "olderInHistory": "过去 24 小时内没有消息。更早的对话在“历史”中。"
+      "applyFilter": "应用"
     },
     "messageThread": {
       "backToConversations": "返回对话列表",
@@ -1448,9 +1448,9 @@
       "title": "文件夹",
       "spam": "垃圾消息",
       "fromAds": "来自广告",
-      "blocked": "已屏蔽",
       "history": "历史",
-      "historyHint": "客户已超过 24 小时未发消息。在 WhatsApp 上发送模板即可重新开始对话。"
+      "historyHint": "客户已超过 24 小时未发消息。在 WhatsApp 上发送模板即可重新开始对话。",
+      "blocked": "已屏蔽"
     },
     "history": {
       "title": "对话历史",
@@ -2297,13 +2297,6 @@
           "big_spenders": "他们消费最多。提供优先购买权或高端系列，而不是折扣。"
         }
       },
-      "chooseButton": "选择按钮",
-      "noReplyButtons": "此营销活动的模板没有回复按钮",
-      "chooseForm": "选择表单",
-      "chooseQuestion": "选择问题",
-      "chooseAnswer": "选择答案",
-      "buttonTapped": "点按了“{button}”",
-      "notListed": "（已不在列表中）",
       "add": "添加分群",
       "fieldGroups": {
         "tags": "标签和列表",
@@ -2318,7 +2311,14 @@
       "addAnother": "再添加一个",
       "typeId": "输入 ID",
       "removeItem": "移除{name}",
-      "nameHint": "填写名称后即可保存。"
+      "nameHint": "填写名称后即可保存。",
+      "chooseButton": "选择按钮",
+      "noReplyButtons": "此营销活动的模板没有回复按钮",
+      "chooseForm": "选择表单",
+      "chooseQuestion": "选择问题",
+      "chooseAnswer": "选择答案",
+      "buttonTapped": "点按了“{button}”",
+      "notListed": "（已不在列表中）"
     },
     "identity": {
       "title": "渠道身份",
@@ -2625,12 +2625,12 @@
         "deletedItem": "已删除的项目",
         "subscribed": "已订阅",
         "unsubscribed": "已退订",
+        "saved": "已保存的分群",
         "freeze": "固定为列表",
         "frozenDone": "已创建列表“{name}”，包含 {count, plural, other {# 人}}",
         "frozenQueued": "正在将联系人复制到“{name}”，很快就好。",
         "freezeFailed": "无法将分群固定为列表",
-        "openLists": "打开列表",
-        "saved": "已保存的分群"
+        "openLists": "打开列表"
       },
       "listsTab": {
         "emptyTitle": "暂无列表",
@@ -3505,6 +3505,10 @@
       "save": "保存",
       "saved": "垃圾消息防护已保存"
     },
+    "hoursTitle": "工作时间",
+    "hoursDescription": "团队何时在线、非工作时间客户会收到什么，以及回复过晚时何时发出提醒。",
+    "assignmentTitle": "对话分配",
+    "assignmentDescription": "每个新对话分配给谁、客服能看到什么，以及自动化何时暂停并交由人工处理。",
     "deletedMessages": {
       "title": "客户删除的消息",
       "description": "设置客户删除 WhatsApp 消息后的处理方式。选择保留意味着您会存储客户已删除的文字和文件。在 Instagram 上撤回的消息始终会被清除。",
@@ -3512,11 +3516,7 @@
       "keep": "保留消息并标记为已删除",
       "save": "保存",
       "saved": "已删除消息的设置已保存"
-    },
-    "hoursTitle": "工作时间",
-    "hoursDescription": "团队何时在线、非工作时间客户会收到什么，以及回复过晚时何时发出提醒。",
-    "assignmentTitle": "对话分配",
-    "assignmentDescription": "每个新对话分配给谁、客服能看到什么，以及自动化何时暂停并交由人工处理。"
+    }
   },
   "FormMessages": {
     "submitted": "已提交表单：{name}",
@@ -3942,10 +3942,6 @@
           "name": "API 密钥",
           "text": "让您自己的应用发送消息和读取数据。"
         },
-        "crm": {
-          "name": "CRM",
-          "text": "将新联系人发送到您的 CRM。"
-        },
         "mailchimp": {
           "text": "将联系人发送到您的邮件受众。"
         },
@@ -3954,6 +3950,10 @@
         },
         "whatsappPay": {
           "text": "让客户在 WhatsApp 内付款。"
+        },
+        "crm": {
+          "name": "CRM",
+          "text": "将新联系人发送到您的 CRM。"
         }
       },
       "connect": "连接",
@@ -3991,25 +3991,6 @@
       "zh": "中文"
     },
     "languagePartialHint": "使用此语言时，部分界面仍为英文。",
-    "sendGuard": {
-      "title": "免打扰时段和营销上限",
-      "quietHours": "夜间暂缓发送自动营销消息",
-      "zoneNote": "如果联系人所在国家/地区有对应时区，则使用联系人的时区，否则使用工作区的时区 ({zone})。",
-      "from": "开始时间",
-      "until": "结束时间",
-      "weeklyLimit": "每人 7 天内的营销消息数",
-      "noLimit": "无上限",
-      "scope": "适用于由营销活动、序列、流程、规则和店铺事件消息发送的营销模板。购物车、浏览、价格和库存提醒、评价邀请以及其他内置店铺消息暂不包括在内。",
-      "neverHeld": "以下消息不会暂缓，也不计入上限：进行中对话的回复（包括流程或规则在客户发消息后 15 分钟内的回复）、服务类和身份验证模板，以及您的团队手动发送的消息。",
-      "alreadyWaiting": "更改这些设置后，已在等待发送的消息仍按原定时间发送。",
-      "save": "保存",
-      "saved": "设置已保存",
-      "saveFailed": "无法保存。请重试。",
-      "invalidQuietHours": "请选择不同的开始时间和结束时间。",
-      "missingTime": "请为“{field}”输入时间。",
-      "invalidLimit": "请输入 1 到 {max} 之间的整数，留空则无上限。",
-      "adminOnly": "只有管理员和所有者可以更改此设置。"
-    },
     "consentKeywords": {
       "title": "退订和订阅关键词",
       "optOut": "退订 (STOP)",
@@ -4053,6 +4034,25 @@
       "policyVersionHelp": "当前条款的简短标签，例如 2027-01。它会随每次新的同意一起保存。",
       "policySaved": "退订范围已保存",
       "invalidPolicy": "请选择一个选项，版本标签不超过 40 个字符。"
+    },
+    "sendGuard": {
+      "title": "免打扰时段和营销上限",
+      "quietHours": "夜间暂缓发送自动营销消息",
+      "zoneNote": "如果联系人所在国家/地区有对应时区，则使用联系人的时区，否则使用工作区的时区 ({zone})。",
+      "from": "开始时间",
+      "until": "结束时间",
+      "weeklyLimit": "每人 7 天内的营销消息数",
+      "noLimit": "无上限",
+      "scope": "适用于由营销活动、序列、流程、规则和店铺事件消息发送的营销模板。购物车、浏览、价格和库存提醒、评价邀请以及其他内置店铺消息暂不包括在内。",
+      "neverHeld": "以下消息不会暂缓，也不计入上限：进行中对话的回复（包括流程或规则在客户发消息后 15 分钟内的回复）、服务类和身份验证模板，以及您的团队手动发送的消息。",
+      "alreadyWaiting": "更改这些设置后，已在等待发送的消息仍按原定时间发送。",
+      "save": "保存",
+      "saved": "设置已保存",
+      "saveFailed": "无法保存。请重试。",
+      "invalidQuietHours": "请选择不同的开始时间和结束时间。",
+      "missingTime": "请为“{field}”输入时间。",
+      "invalidLimit": "请输入 1 到 {max} 之间的整数，留空则无上限。",
+      "adminOnly": "只有管理员和所有者可以更改此设置。"
     },
     "soon": {
       "chip": "即将推出",
@@ -4250,8 +4250,8 @@
       "campaign": "营销活动消息",
       "scheduled_reply": "定时回复",
       "instagram_comment": "Instagram 评论操作",
-      "crm": "联系人已发送到您的 CRM",
-      "other": "消息"
+      "other": "消息",
+      "crm": "联系人已发送到您的 CRM"
     },
     "reasons": {
       "outcome_unknown": "服务商未响应",
@@ -4318,13 +4318,13 @@
       "booking-settings": "预订设置",
       "needs-review": "需要核查",
       "consent-keywords": "退订关键词",
-      "send-guard": "免打扰时段和营销上限",
       "assignment-mode": "分配模式",
       "accent-color": "强调色",
       "invoices": "账单发票",
       "billing-details": "账单信息",
       "workspace-attributes": "工作区属性",
       "consent-policy": "退订范围和隐私文案",
+      "send-guard": "免打扰时段和营销上限",
       "shop-store": "店铺",
       "shop-selling": "销售",
       "shop-customers": "客户",

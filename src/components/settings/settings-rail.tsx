@@ -133,7 +133,9 @@ export function SettingsRail({ search, ...props }: SettingsRailProps & { search?
     setCollapsed(next);
     try { window.localStorage.setItem(COLLAPSED_KEY, next ? '1' : '0'); } catch { /* not remembered */ }
   };
+  const rows = groups.reduce((n, g) => n + g.entries.length, 0);
   // A link can open a section far down the list: bring its row into view, moving only the list.
+  // Again when rows arrive late (plan, role, name): the ones above push the open one out of view.
   useEffect(() => {
     const row = navRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
     const box = row?.closest<HTMLElement>('.slim-scroll');
@@ -142,7 +144,7 @@ export function SettingsRail({ search, ...props }: SettingsRailProps & { search?
     const b = box.getBoundingClientRect();
     if (r.top < b.top) box.scrollTop -= b.top + 32 - r.top;
     else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom + 16;
-  }, [active, collapsed]);
+  }, [active, collapsed, rows, profile?.full_name]);
 
   if (collapsed) return (
     <nav ref={navRef} aria-label={t('sectionsNav')} data-settings-rail="collapsed" className={cn(RAIL_SHEET, 'w-11 items-center py-2')}>

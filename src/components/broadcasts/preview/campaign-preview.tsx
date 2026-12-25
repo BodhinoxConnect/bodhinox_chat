@@ -1,100 +1,16 @@
 'use client';
 
 // P4 UI preview (System B): campaign gap features. Nothing here is saved or sent yet.
-// - WhatsApp link and QR code maker: real, client side (wa.me link + the shop's QR encoder).
 // - Delivery options on the send step: A/B test, automatic retry of failed messages, Meta's
 //   Marketing Messages Lite route and an SMS backup. P4 UI preview: local state only; System A
 //   adds the fields to the campaign create request and the worker.
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Copy, Download, FlaskConical, MessageSquareText, QrCode, RotateCcw, Zap } from 'lucide-react';
-import { toast } from 'sonner';
+import { FlaskConical, MessageSquareText, RotateCcw, Zap } from 'lucide-react';
 import { campaignAbTestPublicEnabled } from '@/lib/broadcasts/ab-test-flag';
-import { encodeQr, qrSvgPath } from '@/lib/qr/encode';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { SegmentedControl } from '@/components/ui/segmented-control';
-import { GroupedList, GroupedListField, groupedControl } from '@/components/ui/grouped-list';
-import { cn } from '@/lib/utils';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-
-/** https://wa.me/<digits>?text=<message> */
-export function waLink(phone: string, message: string): string {
-  const digits = phone.replace(/\D/g, '');
-  const text = message.trim();
-  return `https://wa.me/${digits}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
-}
-
-const linkField = cn(groupedControl, '-mx-2 w-[calc(100%+1rem)] px-2 text-muted-foreground md:text-[15px]');
-
-export function WhatsAppLinkDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const t = useTranslations('P4Preview.campaigns.link');
-  // P4 UI preview: the demo number; System A pre-fills the workspace's default WhatsApp number.
-  const [phone, setPhone] = useState('+91 98765 43210');
-  const [message, setMessage] = useState('Hi! I would like to know more.');
-  const link = waLink(phone, message);
-  const valid = phone.replace(/\D/g, '').length >= 8;
-  const qr = useMemo(() => {
-    if (!valid) return null;
-    try {
-      const modules = encodeQr(link);
-      return { path: qrSvgPath(modules), size: modules.length + 8 };
-    } catch {
-      return null;
-    }
-  }, [link, valid]);
-
-  const copy = async () => {
-    await navigator.clipboard.writeText(link).catch(() => undefined);
-    toast.success(t('copied'));
-  };
-  const download = () => {
-    if (!qr) return;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${qr.size} ${qr.size}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${qr.path}" fill="#000"/></svg>`;
-    const href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
-    Object.assign(document.createElement('a'), { href, download: 'whatsapp-qr.svg' }).click();
-    URL.revokeObjectURL(href);
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
-        <DialogHeader className="px-4 pt-4 pb-3">
-          <DialogTitle>{t('title')}</DialogTitle>
-          <DialogDescription>{t('description')}</DialogDescription>
-        </DialogHeader>
-        <div className="slim-scroll min-h-0 flex-1 overflow-y-auto border-y border-separator bg-muted/40 px-4 py-3 flex flex-col gap-3 sm:flex-row-reverse sm:gap-4 sm:py-4">
-          {/* The tile keeps its place while the number is unfinished. White in dark mode too: phones must read the code. */}
-          <div className={cn('grid size-36 shrink-0 place-items-center self-center rounded-group border border-separator p-1 sm:size-44 sm:self-start sm:p-2', qr ? 'bg-white' : 'bg-grouped-surface')}>
-            {qr ? (
-              <svg viewBox={`0 0 ${qr.size} ${qr.size}`} className="size-full" shapeRendering="crispEdges" role="img" aria-label={t('qrLabel')}>
-                <rect width="100%" height="100%" fill="#fff" />
-                <path d={qr.path} fill="#000" />
-              </svg>
-            ) : <QrCode className="size-10 text-muted-foreground/50" aria-hidden />}
-          </div>
-          <GroupedList className="min-w-0 flex-1" footer={<span dir={valid ? 'ltr' : undefined} className="block truncate" title={valid ? link : undefined}>{valid ? link : t('phoneNeeded')}</span>}>
-            <GroupedListField stacked htmlFor="wa-link-phone" label={t('phone')}>
-              <Input id="wa-link-phone" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" className={linkField} />
-            </GroupedListField>
-            <GroupedListField stacked htmlFor="wa-link-message" label={t('message')}>
-              <Textarea id="wa-link-message" value={message} onChange={(e) => setMessage(e.target.value)} rows={2} className={cn(linkField, 'max-h-28 min-h-11 resize-none sm:min-h-14')} />
-            </GroupedListField>
-          </GroupedList>
-        </div>
-        <DialogFooter className="m-0 flex-row border-t-0 bg-transparent max-sm:*:flex-1">
-          <Button variant="outline" disabled={!qr} onClick={download}><Download className="size-4" aria-hidden />{t('download')}</Button>
-          <Button disabled={!valid} onClick={copy}><Copy className="size-4" aria-hidden />{t('copy')}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-export const LinkQrIcon = QrCode;
 
 function OptionRow({ icon: Icon, title, hint, checked, onChange, children }: {
   icon: typeof Zap; title: string; hint: string; checked: boolean; onChange: (v: boolean) => void; children?: React.ReactNode;

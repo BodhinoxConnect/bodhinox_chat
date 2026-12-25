@@ -148,7 +148,6 @@
     "ads": "Khaga Ads Manager",
     "appointments": "Termine",
     "tasks": "Aufgaben",
-    "tickets": "Tickets",
     "catalogue": "Katalog",
     "storeSettings": "Shop-Einstellungen",
     "groups": {
@@ -213,6 +212,7 @@
     "shopBlog": "Blog",
     "analyticsCustom": "Meine Dashboards",
     "callHistory": "Anrufliste",
+    "tickets": "Tickets",
     "companies": "Unternehmen"
   },
   "Header": {
@@ -684,7 +684,6 @@
       "bulkMark": "Markieren",
       "bulkMarkUnread": "Als ungelesen markieren",
       "deletedMessage": "Nachricht gelöscht",
-      "hiddenMessage": "Nachricht ausgeblendet",
       "bulkDone": "{count, plural, =0 {Nichts zu ändern} one {# Unterhaltung aktualisiert} other {# Unterhaltungen aktualisiert}}",
       "bulkRefused": "{count, plural, one {# Unterhaltung wurde übersprungen, weil Sie sie nicht ändern dürfen} other {# Unterhaltungen wurden übersprungen, weil Sie sie nicht ändern dürfen}}",
       "bulkFailed": "Die Unterhaltungen konnten nicht aktualisiert werden. Versuchen Sie es erneut.",
@@ -694,6 +693,8 @@
       "bulkConfirmResolve": "Gelöste Unterhaltungen verschwinden aus der Ansicht „Offen“.",
       "loadingMore": "Weitere werden geladen",
       "websiteVisitor": "Website-Besucher",
+      "olderInHistory": "Keine Nachrichten in den letzten 24 Stunden. Ältere Chats finden Sie im Verlauf.",
+      "hiddenMessage": "Nachricht ausgeblendet",
       "lastMessage": "Letzte Nachricht",
       "lastMessageFrom": "Von",
       "lastMessageTo": "Bis",
@@ -712,8 +713,7 @@
       "customFieldContains": "Enthält",
       "customFieldSet": "Hat einen Wert",
       "customFieldValue": "Wert",
-      "applyFilter": "Anwenden",
-      "olderInHistory": "Keine Nachrichten in den letzten 24 Stunden. Ältere Chats finden Sie im Verlauf."
+      "applyFilter": "Anwenden"
     },
     "messageThread": {
       "backToConversations": "Zurück zu den Unterhaltungen",
@@ -1448,9 +1448,9 @@
       "title": "Ordner",
       "spam": "Spam",
       "fromAds": "Aus Anzeigen",
-      "blocked": "Blockiert",
       "history": "Verlauf",
-      "historyHint": "Der Kunde hat seit 24 Stunden nicht geschrieben. Sende auf WhatsApp eine Vorlage, um den Chat wieder aufzunehmen."
+      "historyHint": "Der Kunde hat seit 24 Stunden nicht geschrieben. Sende auf WhatsApp eine Vorlage, um den Chat wieder aufzunehmen.",
+      "blocked": "Blockiert"
     },
     "history": {
       "title": "Chatverlauf",
@@ -2297,13 +2297,6 @@
           "big_spenders": "Sie geben am meisten aus. Bieten Sie Vorabzugang oder ein Premiumsortiment statt eines Rabatts."
         }
       },
-      "chooseButton": "Schaltfläche auswählen",
-      "noReplyButtons": "Die Vorlage dieser Kampagne hat keine Antwort-Schaltflächen",
-      "chooseForm": "Formular auswählen",
-      "chooseQuestion": "Frage auswählen",
-      "chooseAnswer": "Antwort auswählen",
-      "buttonTapped": "hat auf „{button}“ getippt",
-      "notListed": "(nicht mehr aufgeführt)",
       "add": "Segment hinzufügen",
       "fieldGroups": {
         "tags": "Tags und Listen",
@@ -2318,7 +2311,14 @@
       "addAnother": "Weitere hinzufügen",
       "typeId": "ID eingeben",
       "removeItem": "{name} entfernen",
-      "nameHint": "Gib einen Namen ein, um zu speichern."
+      "nameHint": "Gib einen Namen ein, um zu speichern.",
+      "chooseButton": "Schaltfläche auswählen",
+      "noReplyButtons": "Die Vorlage dieser Kampagne hat keine Antwort-Schaltflächen",
+      "chooseForm": "Formular auswählen",
+      "chooseQuestion": "Frage auswählen",
+      "chooseAnswer": "Antwort auswählen",
+      "buttonTapped": "hat auf „{button}“ getippt",
+      "notListed": "(nicht mehr aufgeführt)"
     },
     "identity": {
       "title": "Kanalidentitäten",
@@ -2625,12 +2625,12 @@
         "deletedItem": "ein gelöschtes Element",
         "subscribed": "abonniert",
         "unsubscribed": "abgemeldet",
+        "saved": "Gespeicherte Segmente",
         "freeze": "Als feste Liste speichern",
         "frozenDone": "Liste „{name}“ mit {count, plural, one {# Person} other {# Personen}} erstellt",
         "frozenQueued": "Personen werden in „{name}“ kopiert. Die Liste ist in Kürze bereit.",
         "freezeFailed": "Das Segment konnte nicht als Liste gespeichert werden",
-        "openLists": "Listen öffnen",
-        "saved": "Gespeicherte Segmente"
+        "openLists": "Listen öffnen"
       },
       "listsTab": {
         "emptyTitle": "Noch keine Listen",
@@ -3505,6 +3505,10 @@
       "save": "Speichern",
       "saved": "Spamschutz gespeichert"
     },
+    "hoursTitle": "Arbeitszeiten",
+    "hoursDescription": "Wann Ihr Team erreichbar ist, was Kunden außerhalb der Arbeitszeiten erfahren und wann eine späte Antwort einen Hinweis auslöst.",
+    "assignmentTitle": "Chat-Zuweisung",
+    "assignmentDescription": "Wer jeden neuen Chat erhält, was Agenten sehen können und wann Automatisierungen für einen Menschen pausieren.",
     "deletedMessages": {
       "title": "Von Kunden gelöschte Nachrichten",
       "description": "Was geschieht, wenn ein Kunde eine WhatsApp-Nachricht löscht. Behalten bedeutet, dass Sie Texte und Dateien speichern, die der Kunde entfernt hat. Auf Instagram zurückgenommene Nachrichten werden immer gelöscht.",
@@ -3512,11 +3516,7 @@
       "keep": "Nachricht behalten und als gelöscht markieren",
       "save": "Speichern",
       "saved": "Einstellung für gelöschte Nachrichten gespeichert"
-    },
-    "hoursTitle": "Arbeitszeiten",
-    "hoursDescription": "Wann Ihr Team erreichbar ist, was Kunden außerhalb der Arbeitszeiten erfahren und wann eine späte Antwort einen Hinweis auslöst.",
-    "assignmentTitle": "Chat-Zuweisung",
-    "assignmentDescription": "Wer jeden neuen Chat erhält, was Agenten sehen können und wann Automatisierungen für einen Menschen pausieren."
+    }
   },
   "FormMessages": {
     "submitted": "Formular abgeschickt: {name}",
@@ -3942,10 +3942,6 @@
           "name": "API-Schlüssel",
           "text": "Lassen Sie Ihre eigenen Apps Nachrichten senden und Daten lesen."
         },
-        "crm": {
-          "name": "CRM",
-          "text": "Neue Kontakte an Ihr CRM senden."
-        },
         "mailchimp": {
           "text": "Senden Sie Kontakte an Ihre E-Mail-Zielgruppe."
         },
@@ -3954,6 +3950,10 @@
         },
         "whatsappPay": {
           "text": "Lassen Sie Kunden direkt in WhatsApp bezahlen."
+        },
+        "crm": {
+          "name": "CRM",
+          "text": "Neue Kontakte an Ihr CRM senden."
         }
       },
       "connect": "Verbinden",
@@ -3991,25 +3991,6 @@
       "zh": "Chinesisch (中文)"
     },
     "languagePartialHint": "In dieser Sprache sind einige Seiten noch auf Englisch.",
-    "sendGuard": {
-      "title": "Ruhezeiten und Marketing-Limit",
-      "quietHours": "Automatische Marketingnachrichten nachts zurückhalten",
-      "zoneNote": "Es gilt die Zeitzone des Kontakts, wenn sein Land nur eine hat, sonst die des Workspace ({zone}).",
-      "from": "Von",
-      "until": "Bis",
-      "weeklyLimit": "Marketingnachrichten pro Person in 7 Tagen",
-      "noLimit": "Kein Limit",
-      "scope": "Gilt für Marketingvorlagen aus Kampagnen, Sequenzen, Flows, Regeln und Nachrichten zu Shop-Ereignissen. Erinnerungen zu Warenkorb, angesehenen Produkten, Preis und Bestand, Bewertungsanfragen und andere integrierte Shop-Nachrichten sind noch nicht abgedeckt.",
-      "neverHeld": "Nie zurückgehalten oder gezählt: Antworten in einem offenen Chat (auch von einem Flow oder einer Regel, die innerhalb von 15 Minuten auf die Nachricht des Kunden antworten), Service- und Authentifizierungsvorlagen sowie Nachrichten, die Ihr Team von Hand sendet.",
-      "alreadyWaiting": "Eine bereits wartende Nachricht behält ihre geplante Zeit, wenn Sie diese Einstellungen ändern.",
-      "save": "Speichern",
-      "saved": "Einstellungen gespeichert",
-      "saveFailed": "Die Einstellungen konnten nicht gespeichert werden. Versuchen Sie es erneut.",
-      "invalidQuietHours": "Wählen Sie unterschiedliche Start- und Endzeiten.",
-      "missingTime": "Geben Sie eine Uhrzeit für „{field}“ ein.",
-      "invalidLimit": "Geben Sie eine ganze Zahl von 1 bis {max} ein oder lassen Sie das Feld leer, wenn kein Limit gelten soll.",
-      "adminOnly": "Nur Admins und Inhaber können dies ändern."
-    },
     "consentKeywords": {
       "title": "Schlüsselwörter zum Ab- und Anmelden",
       "optOut": "Abmelden (STOP)",
@@ -4053,6 +4034,25 @@
       "policyVersionHelp": "Eine kurze Bezeichnung für Ihren aktuellen Text, z. B. 2027-01. Sie wird mit jeder neuen Einwilligung gespeichert.",
       "policySaved": "Reichweite der Abmeldung gespeichert",
       "invalidPolicy": "Wählen Sie eine Option und halten Sie die Versionsbezeichnung bei höchstens 40 Zeichen."
+    },
+    "sendGuard": {
+      "title": "Ruhezeiten und Marketing-Limit",
+      "quietHours": "Automatische Marketingnachrichten nachts zurückhalten",
+      "zoneNote": "Es gilt die Zeitzone des Kontakts, wenn sein Land nur eine hat, sonst die des Workspace ({zone}).",
+      "from": "Von",
+      "until": "Bis",
+      "weeklyLimit": "Marketingnachrichten pro Person in 7 Tagen",
+      "noLimit": "Kein Limit",
+      "scope": "Gilt für Marketingvorlagen aus Kampagnen, Sequenzen, Flows, Regeln und Nachrichten zu Shop-Ereignissen. Erinnerungen zu Warenkorb, angesehenen Produkten, Preis und Bestand, Bewertungsanfragen und andere integrierte Shop-Nachrichten sind noch nicht abgedeckt.",
+      "neverHeld": "Nie zurückgehalten oder gezählt: Antworten in einem offenen Chat (auch von einem Flow oder einer Regel, die innerhalb von 15 Minuten auf die Nachricht des Kunden antworten), Service- und Authentifizierungsvorlagen sowie Nachrichten, die Ihr Team von Hand sendet.",
+      "alreadyWaiting": "Eine bereits wartende Nachricht behält ihre geplante Zeit, wenn Sie diese Einstellungen ändern.",
+      "save": "Speichern",
+      "saved": "Einstellungen gespeichert",
+      "saveFailed": "Die Einstellungen konnten nicht gespeichert werden. Versuchen Sie es erneut.",
+      "invalidQuietHours": "Wählen Sie unterschiedliche Start- und Endzeiten.",
+      "missingTime": "Geben Sie eine Uhrzeit für „{field}“ ein.",
+      "invalidLimit": "Geben Sie eine ganze Zahl von 1 bis {max} ein oder lassen Sie das Feld leer, wenn kein Limit gelten soll.",
+      "adminOnly": "Nur Admins und Inhaber können dies ändern."
     },
     "soon": {
       "chip": "Demnächst",
@@ -4250,8 +4250,8 @@
       "campaign": "Kampagnennachricht",
       "scheduled_reply": "Geplante Antwort",
       "instagram_comment": "Instagram-Kommentaraktion",
-      "crm": "Kontakt an Ihr CRM gesendet",
-      "other": "Nachricht"
+      "other": "Nachricht",
+      "crm": "Kontakt an Ihr CRM gesendet"
     },
     "reasons": {
       "outcome_unknown": "Keine Antwort vom Anbieter",
@@ -4318,13 +4318,13 @@
       "booking-settings": "Buchungseinstellungen",
       "needs-review": "Zu prüfen",
       "consent-keywords": "Schlüsselwörter zum Abmelden",
-      "send-guard": "Ruhezeiten und Marketing-Limit",
       "assignment-mode": "Zuweisungsmodus",
       "accent-color": "Akzentfarbe",
       "invoices": "Rechnungen",
       "billing-details": "Rechnungsdaten",
       "workspace-attributes": "Workspace-Attribute",
       "consent-policy": "Umfang der Abmeldung und Datenschutztext",
+      "send-guard": "Ruhezeiten und Marketing-Limit",
       "shop-store": "Shop",
       "shop-selling": "Verkauf",
       "shop-customers": "Kunden",

@@ -53,7 +53,7 @@ The sidebar has three groups. Each section shows up to four tabs; the rest sit u
 | Sell | Products `/commerce/catalogue` | Products, Categories, Collections, Stock (WhatsApp sync) | Add a product; Meta catalogue is in the "..." menu |
 | Sell | Online store `/commerce/store` | Store, Discounts, Blog, Reviews, More (Files, Store settings) | Open the store builder |
 | | Analytics `/analytics` | Overview, My dashboards, Conversations, Store (under More: Campaign results, Team, Reports) | Pick a period |
-| | Settings `/settings` | You, Workspace, Channels, Inbox, Khaga AI (AI setup, AI behaviour, AI channels, AI usage), Shop, Connections. Switches and choices save at once; typed changes wait for the **Save** bar at the bottom | Configure owner security and WhatsApp |
+| | Settings `/settings` | You, Workspace, Channels, Inbox, Khaga AI (AI setup, AI behaviour, AI channels, AI usage), Shop (Store, Selling, Customers, Other), Connections. Switches and choices save at once; typed changes wait for the **Save** bar at the bottom | Configure owner security and WhatsApp |
 
 Old links still work: `/commerce/settings?section=…` opens Settings › Shop, `/settings?tab=tags` and `?tab=custom-fields` open the Contacts pages, `/settings?tab=ads` opens the Meta card inside Settings › Integrations, and `/agents?tab=setup|features|channels|usage` open the AI pages now in Settings.
 
@@ -216,7 +216,7 @@ The **Appointments** page (sidebar) books consultations, confirms them on WhatsA
 
 ## 9c. Store, orders and payments
 
-Commerce in the sidebar holds **Orders**, **Catalogue**, **Meta catalogue** (the products mirrored from your WhatsApp catalogue), **Payments** and **Store settings**.
+Commerce in the sidebar holds **Orders**, **Catalogue**, **Meta catalogue** (the products mirrored from your WhatsApp catalogue), **Payments** and **Store settings** (these open **Settings › Shop**; old links still work).
 
 ### Catalogue
 
