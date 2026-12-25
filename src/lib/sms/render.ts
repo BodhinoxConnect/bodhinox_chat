@@ -18,20 +18,72 @@ export function templateMarks(body: string): (SmsTag | 'var')[] | null {
   return marks.every((m) => m === 'var' || (SMS_TAGS as readonly string[]).includes(m)) ? (marks as (SmsTag | 'var')[]) : null;
 }
 
-/** Two or more characters before the dot (or a subdomain), so that "B.Com" and "M.Tech" pass. */
-const LINK = /:\/\/|\bwww\.|(?<![a-z0-9-])t\.(?:co|me)(?![a-z0-9])|(?:[a-z0-9-]{2}|[a-z0-9]\.[a-z0-9])\.(?:com|in|net|org|co|io|me|ly|info|biz|app|shop|store|link|xyz|online|site|dev|ai|page|gl|us|uk|cc|tv|to|be|club|live|tech|pro|website|cloud|space|top|vip|click|icu|buzz|cyou|sbs|cfd|mobi|loan|digital)(?![a-z0-9])/i;
-/** An Indian mobile or toll-free number, also written with spaces, dots, dashes or slashes. */
-const PHONE = /(?<!\d)(?:(?:91|0)?[6-9]\d{9}|1800\d{6,7})(?!\d)/;
-/** Not a phone number: the digits of an id joined to its letters (ORD8123456789, ORD-8123456789), and a date (9-1-2027, 09/01/27, 2027-01-09). */
-const JOINED_ID = /(?<=\p{L}-?)\d{10,}(?!\d)/gu;
-const DATE = /(?<!\d[-/.]?)(?:(?:0?[1-9]|[12]\d|3[01])([-/.])(?:0?[1-9]|1[0-2])\1(?:20)?\d\d|20\d\d([-/.])(?:0?[1-9]|1[0-2])\2(?:0?[1-9]|[12]\d|3[01]))(?![-/.]?\d)/g;
-const hasContactDetails = (value: string) => LINK.test(value)
-  || PHONE.test(value.replace(JOINED_ID, 'x').replace(DATE, 'x').replace(/(?<=\d)[\s()./-]+(?=\d)/g, ''));
+// Links and phone numbers in a value. Both are looked for in a plain copy of it (see plain()); the text that is sent stays as typed.
+/** Link endings that count without a path too. Unknown ones count only with a path (UNKNOWN_LINK). */
+const ENDINGS = 'com|in|net|org|co|io|me|ly|info|biz|app|shop|store|link|xyz|online|site|dev|ai|page|gl|us|uk|cc|tv|to|be|club|live|tech|pro|website|cloud'
+  + '|space|top|vip|click|icu|buzz|cyou|sbs|cfd|mobi|loan|digital|win|bid|fun|zip|gd|gy|ee|mp|ru|cn|su|pw|tk|gq|ws|xn--[a-z0-9-]+';
+const LINKS = [
+  /:\/\/|\bwww\.|(?<![a-z0-9-])t\.(?:co|me)(?![a-z0-9])/i,
+  // Two or more characters before the dot (or a subdomain), so that "b.com" and "m.tech" pass; with a path any name counts (x.com/a).
+  new RegExp(`(?:[\\p{L}\\p{M}\\d-]{2}|[a-z0-9]\\.[a-z0-9])\\.(?:${ENDINGS})(?![a-z0-9])|[a-z0-9]\\.(?:${ENDINGS})(?::\\d+)?[/?]\\S`, 'iu'),
+  /(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\/\S/,
+];
+/** name.ending/path with any other ending, but not a house number ("Flat.No/12"). A single letter counts only in lower case (s.id/x, not S.Sharma/A). */
+const UNKNOWN_LINK = /(?<![\p{L}\p{M}\d-])(?=[\d-]*\p{L})(?:[\p{L}\p{M}\d-]{2,}|(?<!\/)\p{Ll})\.(?![Nn][Oo][Ss]?\/\d)[A-Za-z]{2,}(?::\d+)?\/[^\s-]/u;
+/** A title or a short address word is not the name of a site: "Dr.Rao/Mrs.Rao", "Opp.Temple/Main Rd". */
+const SHORT_WORD = /(?<![\p{L}\p{M}\d.-])(?:mr|mrs|ms|dr|smt|shri|sri|prof|adv|er|md|st|opp|nr|no|rs)\./giu;
+/** Initials with a capital word are a name or a degree: "J.P.Tech", "A.K.Store", "B.Com/M.Com". */
+const INITIALS = /(?<![\p{L}\p{M}\d.-])(?:[A-Z]\.){1,4}[A-Z][A-Za-z]*(?:\/(?:[A-Z]\.){1,4}[A-Z][A-Za-z]*)*(?![\p{L}\p{M}\d/?:-]|\.[\p{L}\d])/gu;
+/** Two sentences without a space between them: "Ready.In 2 days". */
+const SENTENCE = /\.(?=(?:In|To) \d)/g;
 
+/** An Indian mobile or toll-free number, digits only. */
+const PHONE = /^(?:(?:(?:00)?91)?0?[6-9]\d{9}|1800\d{6,7})$/;
+/** Numbers with anything between them but a letter or a currency sign: a phone number may be written that way. */
+const DIGIT_RUN = /\d+(?:[^\p{L}\p{N}\p{Sc}]+\d+)*/gu;
+/** Not a phone number, so its digits are not joined with the next: a date (9-1-2027, 09/01/27, 2027-01-09), a time, the zeros that end an
+ * amount (7,000 and 700.00), and a flat number before a PIN code. */
+const BREAKS = [
+  /(?<!\d[-/.]?)(?:(?:0?[1-9]|[12]\d|3[01])([-/.])(?:0?[1-9]|1[0-2])\1(?:20)?\d\d|20\d\d([-/.])(?:0?[1-9]|1[0-2])\2(?:0?[1-9]|[12]\d|3[01]))(?![-/.]?\d)/g,
+  /(?<![\d:])(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:])/g,
+  /(?<=\d)(?:\.00|,000)(?!\.?\d)/g,
+  /(?<!\p{L})(?:(?:flat|house|plot|door|room)(?:\s*no)?|h\.?\s*no|फ्लैट|फ्लॅट|मकान|ফ্ল্যাট|ਫਲੈਟ|ફ્લેટ|பிளாட்|ఫ్లాట్|ಫ್ಲಾಟ್|ഫ്ലാറ്റ്)[\s.:-]*\d{1,4}(?=[\s,-]+[1-8]\d{5}(?!\d))/giu,
+];
+/** Only amounts with paise: "700.50 800.75". */
+const AMOUNTS = /^\d{1,7}\.\d\d(?:[^\d.]+\d{1,7}\.\d\d)+$/;
+/** The digits of an id joined to its Latin letters (ORD8123456789, ORD-8123456789), unless the value speaks of calling. */
+const JOINED_ID = /(?<=[A-Za-z][-_]?)\d{10,}(?!\d)/g;
+const CALL_WORD = /(?<!\p{L})(?:call|(?:tele)?phone|mob|contact|whats|dial|helpline|(?:ph|tel|cell|wa)(?:no)?(?!\p{L}))/iu;
+
+/** Wide and styled characters as plain ones, invisible ones removed, Indian and Arabic digits as 0 to 9. */
+const plain = (value: string): string => value.normalize('NFKC').replace(/\p{Default_Ignorable_Code_Point}/gu, '').replace(/。/g, '.')
+  .replace(/(?![0-9])\p{Nd}/gu, (digit) => {
+    const at = digit.codePointAt(0)!;
+    const zero = [0x660, 0x6f0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66].find((z) => at >= z && at < z + 10);
+    return zero ? String(at - zero) : digit;
+  });
+
+function hasLink(text: string): boolean {
+  if (LINKS[0].test(text)) return true;
+  const rest = text.replace(INITIALS, ' ').replace(SENTENCE, '. ');
+  return LINKS.some((link) => link.test(rest)) || UNKNOWN_LINK.test(rest.replace(SHORT_WORD, ' '));
+}
+
+function hasPhone(text: string): boolean {
+  const rest = BREAKS.reduce((left, pattern) => left.replace(pattern, 'x'), CALL_WORD.test(text) ? text : text.replace(JOINED_ID, 'x'));
+  return (rest.match(DIGIT_RUN) ?? []).filter((run) => !AMOUNTS.test(run)).some((run) => {
+    const groups = run.match(/\d+/g)!;
+    return groups.some((_, from) => groups.some((_group, to) => to >= from && PHONE.test(groups.slice(from, to + 1).join(''))));
+  });
+}
+
+const hasContactDetails = (value: string): boolean => { const text = plain(value); return hasLink(text) || hasPhone(text); };
+
+/** Written exactly as a phone reads it: a browser would also accept a backslash, a missing or third slash and an invisible character. */
 function allowedLink(value: string, host: string | null): boolean {
   let url: URL;
   try { url = new URL(value); } catch { return false; }
-  return !!host && /^https?:$/.test(url.protocol) && url.hostname === host && !url.username && !url.password && !url.port && !/\s/.test(value);
+  return !!host && /^https?:\/\/[^/\s\\\u200c\u200d][^\s\\\u200c\u200d]*$/i.test(value) && url.hostname === host && !url.username && !url.password && !url.port;
 }
 
 function checkValue(tag: SmsTag, value: string, host: string | null): SmsRenderCode | null {
