@@ -44,8 +44,9 @@ When a workspace connects another service, we receive what that service sends fo
 
 The Bodhinox Connect app for Android uses the same account and the same service as the web application, so everything in this policy applies to it. On a phone or a computer we use the following only when you choose to:
 
-- **Microphone:** to record a voice note you send, or to talk on a call.
+- **Microphone:** to record a voice note you send, to talk on a call, or to type by speaking. When you type by speaking, your phone's or browser's own speech service turns your voice into text and may process the sound on its servers (for Chrome and most Android phones, Google). We receive only the text.
 - **Camera, photos and files:** only the pictures and files you take or pick to send or upload.
+- **Contacts on your phone:** only the name and phone number of the people you pick yourself in the phone's own contact list. The app cannot read the rest of your contacts.
 - **Location:** only when you ask to use your current place while sending a location in a chat.
 - **Alerts:** when you turn on push alerts, we store the address your browser or phone gives us for sending alerts to that device, and use it only for that. Your browser's or phone's push service (for Chrome and Android, Google) delivers them. If you turn on message previews in a browser, the contact's name and message are encrypted to your device, so the push service cannot read them.
 
