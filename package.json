@@ -49,6 +49,7 @@
     "i18n:fill": "tsx scripts/i18n-fill.ts",
     "release:requirements": "tsx scripts/release/requirement-map.ts",
     "perf:seed": "tsx scripts/perf/seed.ts",
+    "setup:local": "node scripts/setup-local.cjs",
     "seed:demo": "tsx scripts/dev/seed-demo.ts",
     "perf:measure": "tsx scripts/perf/measure.ts",
     "test:watch": "vitest",
