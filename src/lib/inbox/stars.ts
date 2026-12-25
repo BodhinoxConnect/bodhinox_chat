@@ -50,8 +50,8 @@ function member(ctx: TenantContext): Member {
   return ctx as Member;
 }
 
-/** `m` can be starred and listed: in a chat (`c`) the member may see, not hidden, not erased (deleted-message.ts hasKeptContent). */
-const readable = () => Prisma.sql`${conversationVisible('c')}
+/** `m` can be starred, and listed (also by chat-files.ts): in a chat (`c`) the member may see, not hidden, not erased (deleted-message.ts hasKeptContent). */
+export const readableMessage = () => Prisma.sql`${conversationVisible('c')}
   ${hideMessagesEnabled() ? Prisma.sql`AND m.hidden_at IS NULL` : Prisma.empty}
   AND ((m.deleted_by_customer_at IS NULL AND m.deleted_in_phone_app_at IS NULL)
     OR (m.deleted_by_customer_at IS NOT NULL
@@ -64,7 +64,7 @@ export async function setStar(ctx: TenantContext, messageId: string, starred: bo
   await withTenant(me, async (tx) => {
     const rows = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT m.id::text AS id FROM messages m
       JOIN conversations c ON c.account_id = m.account_id AND c.id = m.conversation_id
-      WHERE m.account_id=${me.accountId}::uuid AND m.id=${messageId}::uuid AND ${readable()}`);
+      WHERE m.account_id=${me.accountId}::uuid AND m.id=${messageId}::uuid AND ${readableMessage()}`);
     if (!rows[0]) throw new LabelError('not_found', 404);
     if (starred)
       await tx.$executeRaw`INSERT INTO message_stars(account_id,user_id,message_id)
@@ -108,7 +108,7 @@ export async function listStars(ctx: TenantContext, query: StarsQuery): Promise<
       JOIN messages m ON m.account_id = s.account_id AND m.id = s.message_id
       JOIN conversations c ON c.account_id = m.account_id AND c.id = m.conversation_id
       LEFT JOIN contacts ct ON ct.account_id = c.account_id AND ct.id = c.contact_id
-      WHERE s.account_id=${me.accountId}::uuid AND s.user_id=${me.userId}::uuid AND ${readable()}
+      WHERE s.account_id=${me.accountId}::uuid AND s.user_id=${me.userId}::uuid AND ${readableMessage()}
         ${query.conversationId ? Prisma.sql`AND m.conversation_id=${query.conversationId}::uuid` : Prisma.empty}
         ${query.cursor ? Prisma.sql`AND (s.starred_at, s.message_id) < (${query.cursor.createdAt}::timestamptz, ${query.cursor.id}::uuid)` : Prisma.empty}
       ORDER BY s.starred_at DESC, s.message_id DESC LIMIT ${query.limit + 1}`);
