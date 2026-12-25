@@ -26,6 +26,8 @@ import { inboxCollisionEnabled } from '@/lib/inbox/conversation-presence-shared'
 import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
 import { spamProtectionEnabled, whatsappBlockEnabled } from '@/lib/inbox/spam/config';
 import { metaAdsStatus } from '@/lib/meta-ads/config';
+import { handoffLive } from '@/lib/mobile/handoff';
+import { isDemoWorkspaceIn } from '@/lib/platform/demo';
 import { khagaSupportEnabled } from '@/lib/support/enabled';
 
 /** The workspace's AI setup, as far as the features below need it. */
@@ -38,7 +40,7 @@ interface AiFacts {
   images: boolean;
 }
 
-interface Facts { accountId: string; ai: AiFacts }
+interface Facts { accountId: string; ai: AiFacts; demo: boolean }
 
 interface Rule {
   /** The lowest role that may open it. */
@@ -117,7 +119,8 @@ const RULES = {
   display_name: notYet,
   usage_by_day: notYet,
   badge_apply: notYet,
-  handoff_meta_ads: notYet,
+  // The checks of POST /api/meta-ads/connect, which the hand-off page repeats.
+  handoff_meta_ads: { role: 'admin', plan: 'meta_ads', on: ({ demo }) => handoffLive('meta_ads') && !demo },
   handoff_whatsapp_signup: notYet,
   handoff_integration: notYet,
   ad_request_key: notYet,
@@ -161,7 +164,7 @@ export async function mobileConfig(member: { accountId: string; userId: string; 
   return withTenant(member, async (tx) => {
     const plan = (await getEntitlements(tx, accountId)).features;
     const restricted = restrictionKeys(await listRestrictions(tx, accountId));
-    const facts: Facts = { accountId, ai: await aiFacts(tx, accountId) };
+    const facts: Facts = { accountId, ai: await aiFacts(tx, accountId), demo: await isDemoWorkspaceIn(tx, accountId) };
     const allowed = (rule: Rule) => hasMinRole(role, rule.role)
       && (!rule.plan || plan[rule.plan])
       && (!rule.permission || effectivePermission(role, rule.permission, restricted))

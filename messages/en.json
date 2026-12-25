@@ -33515,5 +33515,27 @@
     "time": "Time",
     "done": "Done",
     "anyDate": "Any date"
+  },
+  "MobileHandoff": {
+    "title": "Connect Facebook ads",
+    "body": "This connects your Facebook ad account and Page to the workspace {workspace}.",
+    "requestedBy": "Requested by {email}",
+    "safety": "Continue only if you opened this page yourself from the app.",
+    "continue": "Continue with Facebook",
+    "waiting": "Finish signing in in the Facebook window. If it did not open, press the button again.",
+    "connecting": "Connecting...",
+    "done": "Done. Close this page and go back to the app.",
+    "ended": "This link has ended.",
+    "endedHelp": "Go back to the app and press Connect again.",
+    "errors": {
+      "cancelled": "The Facebook sign-in was not finished. Try again.",
+      "sdk": "Facebook could not be loaded. Check your internet connection and try again.",
+      "notAvailable": "Ads cannot be connected for this workspace. Close this page and go back to the app.",
+      "notAdmin": "Only an admin of this workspace can connect ads.",
+      "alreadyConnected": "Ads are already connected in this workspace. Close this page and go back to the app.",
+      "rateLimited": "Too many tries. Wait a while, then try again.",
+      "unclear": "No answer arrived, so your ads may already be connected. Go back to the app and check before you try again.",
+      "generic": "Something went wrong. Try again."
+    }
   }
 }

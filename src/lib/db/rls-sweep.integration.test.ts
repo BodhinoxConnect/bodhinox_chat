@@ -387,6 +387,18 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     ]);
   });
 
+  it("[TEN-01] covers the phone app's one-time addresses: forced RLS, a member adds and reads their own, only the identity service spends or deletes one", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        (SELECT array_agg(p.polname::text ORDER BY p.polname::text) FROM pg_policy p WHERE p.polrelid = c.oid) AS policies,
+        has_table_privilege('bodhinox_app', c.oid, 'INSERT') AS app_adds, has_any_column_privilege('bodhinox_app', c.oid, 'UPDATE') OR has_table_privilege('bodhinox_app', c.oid, 'DELETE') AS app_changes,
+        has_any_column_privilege('bodhinox_worker', c.oid, 'SELECT,INSERT,UPDATE') AS worker,
+        has_column_privilege('bodhinox_auth', c.oid, 'used_at', 'UPDATE') AS auth_spends,
+        has_column_privilege('bodhinox_auth', c.oid, 'account_id', 'UPDATE') OR has_column_privilege('bodhinox_auth', c.oid, 'purpose', 'UPDATE') OR has_table_privilege('bodhinox_auth', c.oid, 'INSERT') AS auth_rebinds
+      FROM pg_class c WHERE c.oid = 'mobile_handoffs'::regclass`);
+    expect(rows).toEqual([{ forced: true, policies: ["identity_auth", "tenant_insert", "tenant_read"], app_adds: true, app_changes: false, worker: false, auth_spends: true, auth_rebinds: false }]);
+  });
+
   it("[TEN-01] covers the cart reminder steps (v1.4-a): forced RLS, only the worker writes, and it can add a coupon but never change or delete one", async () => {
     const { rows } = await pool.query(`
       SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,

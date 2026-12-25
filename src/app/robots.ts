@@ -10,7 +10,7 @@ import type { MetadataRoute } from 'next';
 
 /** Top-level paths of the signed-in app and its one-time links. */
 const PRIVATE = [
-  '/api/', '/shop/', '/r/', '/join/', '/my-booking/', '/unsubscribe/', '/book/',
+  '/api/', '/shop/', '/r/', '/join/', '/my-booking/', '/unsubscribe/', '/book/', '/m/',
   '/login', '/signup', '/forgot-password', '/reset-password', '/verify-email', '/mfa', '/platform',
   '/ads', '/agents', '/analytics', '/appointments', '/automation', '/automations', '/broadcasts', '/commerce', '/contacts',
   '/dashboard', '/flows', '/forms', '/inbox', '/instagram', '/notifications', '/pipelines', '/reports', '/settings',

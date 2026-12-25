@@ -14,6 +14,7 @@ import { webFormsEnabled } from '@/lib/web-forms/config';
 import { incomingHooksEnabled } from '@/lib/integrations/incoming-hooks/config';
 import { chatSourceTrackingEnabled, CLICK_BURST_PER_IP, UNCOUNTED_HEADER } from '@/lib/chat-links/config';
 import { DENY, frameGuard } from '@/lib/webchat/frame-headers';
+import { HANDOFF_COMPLETE_PATH, HANDOFF_PAGE_PATH, handoffCsp } from '@/lib/mobile/config';
 import { isStaging } from '@/lib/runtime/app-env';
 import { shopCustomDomainEnabled } from '@/lib/commerce/shop-domain-config';
 import { customShopResponse, STORE_PAGE_BURST } from '@/lib/commerce/shop-host-proxy';
@@ -123,6 +124,23 @@ export async function proxy(request: NextRequest) {
     else framed.headers.set('Content-Security-Policy', guard.csp);
     return framed;
   }
+  // The phone app's hand-off page: anonymous, with an enforced policy (Next puts the nonce on its scripts from the request
+  // header) and without a referrer, because the address holds a one-time code. The marker trims the message catalogue.
+  if (pathname === HANDOFF_PAGE_PATH || pathname.startsWith(`${HANDOFF_PAGE_PATH}/`)) {
+    const nonce = btoa(crypto.randomUUID());
+    const csp = handoffCsp(nonce);
+    const forwarded = new Headers(request.headers);
+    forwarded.set('Content-Security-Policy', csp);
+    // For the root layout's own inline script.
+    forwarded.set('x-nonce', nonce);
+    forwarded.set('x-webchat-frame', 'handoff');
+    const page = NextResponse.next({ request: { headers: forwarded } });
+    const robots = response.headers.get('X-Robots-Tag');
+    if (robots) page.headers.set('X-Robots-Tag', robots);
+    page.headers.set('Content-Security-Policy', csp);
+    page.headers.set('Referrer-Policy', 'no-referrer');
+    return page;
+  }
   // Authentication endpoints enforce their own pre-auth/session CSRF protections.
   // Public booking and storefront endpoints are anonymous (the storefront is
   // gated by its own contact-bound token): each mutation checks its own Origin,
@@ -141,6 +159,9 @@ export async function proxy(request: NextRequest) {
     // The public status page (v1.4-n, only while it is served in the app): anonymous. Subscribe and confirm check their own Origin;
     // one-click unsubscribe is posted by mail providers, and its signed token can only unsubscribe.
     (pathname.startsWith('/api/public/status/') && statusPageMode() === 'in_app') ||
+    // The hand-off page's own route: its credential is the hand-off cookie, it checks Origin and its own CSRF value, and it
+    // ignores a website sign-in in the same browser, which must neither 401 nor demand the staff CSRF header. Exactly this path.
+    pathname === HANDOFF_COMPLETE_PATH ||
     // The SOP support app (server to server): the HMAC signature is the only authentication, checked by the route.
     pathname.startsWith('/api/support-link/'))
     return response;
