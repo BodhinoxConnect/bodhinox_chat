@@ -123,7 +123,8 @@ export function parseSmsTemplate(raw: unknown): TemplateInput {
   const variables = input.variables.map((entry: unknown, i): SmsVariable => {
     const v = smsBodyObject(entry);
     const label = typeof v.name === 'string' ? v.name.trim() : '';
-    if (!/^[\p{L}\p{M}\p{N}_ -]{1,40}$/u.test(label)) throw new SmsRequestError('invalid_request');
+    // The two joiners are part of the spelling in several Indian languages.
+    if (!/^[\u200c\u200d\p{L}\p{M}\p{N}_ -]{1,40}$/u.test(label)) throw new SmsRequestError('invalid_request');
     const tag: SmsTag = oneOf(SMS_TAGS, v.tag);
     // The tag in the approved text wins; an older {#var#} takes the tag the admin names.
     if (marks[i] !== 'var' && marks[i] !== tag) throw new SmsRequestError('variables_mismatch', label);

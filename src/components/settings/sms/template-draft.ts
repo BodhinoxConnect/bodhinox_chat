@@ -8,17 +8,51 @@ export interface TemplateDraft {
   name: string; body: string;
   /** By place in the text; the tag counts only for an older {#var#} mark. */
   variables: { name: string; tag: SmsTag | '' }[];
+  /** The last text without a broken mark: `variables` belong to its marks. */
+  marked: string;
   dltId: string; category: SmsCategory; isCode: boolean; senderId: string; host: string;
 }
 export const MAX_VARIABLES = 10;
 
+/** The text as the server stores it: Windows line ends and outer spaces go. */
+const cleanText = (body: string) => body.replace(/\r\n/g, '\n').trim();
+export const draftText = (draft: TemplateDraft) => cleanText(draft.body);
+
 export const toDraft = (template: SmsTemplateDto | null): TemplateDraft => ({
-  name: template?.name ?? '', body: template?.body ?? '', variables: template?.variables ?? [], dltId: template?.dlt_template_id ?? '',
+  name: template?.name ?? '', body: template?.body ?? '', variables: template?.variables ?? [], marked: cleanText(template?.body ?? ''), dltId: template?.dlt_template_id ?? '',
   category: template?.category ?? 'service_implicit', isCode: template?.is_code ?? false, senderId: template?.sender_id ?? '', host: template?.url_host ?? '',
 });
 
-/** The text as the server stores it: Windows line ends and outer spaces go. */
-export const draftText = (draft: TemplateDraft) => draft.body.replace(/\r\n/g, '\n').trim();
+/** The equal characters at the start of both, or at the end. */
+function shared(a: string, b: string, fromEnd = false): number {
+  const max = Math.min(a.length, b.length);
+  let n = 0;
+  while (n < max && (fromEnd ? a[a.length - 1 - n] === b[b.length - 1 - n] : a[n] === b[n])) n += 1;
+  return n;
+}
+
+/**
+ * The draft with another text. A mark keeps its name and tag only inside the unchanged beginning or end of the text; all others are cleared,
+ * so that a name never moves to another mark. Where equal neighbours leave open which one went or came, neither counts as unchanged.
+ */
+export function withBody(draft: TemplateDraft, body: string): TemplateDraft {
+  const next = { ...draft, body };
+  const text = draftText(next);
+  const marks = templateMarks(text);
+  if (!marks || text === draft.marked) return next;
+  const old = draft.marked;
+  const start = shared(old, text);
+  const end = shared(old, text, true);
+  const shorter = Math.min(old.length, text.length);
+  const count = (part: string) => templateMarks(part.slice(0, part.lastIndexOf('#}') + 2))?.length ?? 0;
+  // The end part may begin inside a mark: count from its first whole one.
+  const countEnd = (part: string) => { const open = part.indexOf('{#'); return open < 0 ? 0 : templateMarks(part.slice(open))?.length ?? 0; };
+  const first = count(old.slice(0, Math.min(start, shorter - end)));
+  const last = countEnd(old.slice(old.length - Math.min(end, shorter - start)));
+  const oldCount = templateMarks(old)?.length ?? 0;
+  return { ...next, marked: text, variables: marks.map((_, i) =>
+    (i < first ? draft.variables[i] : i >= marks.length - last ? draft.variables[i - marks.length + oldCount] : undefined) ?? { name: '', tag: '' }) };
+}
 
 /** One entry per mark of the text; `fixed` when the approved text itself names the tag. */
 export function draftVariables(draft: TemplateDraft): { name: string; tag: SmsTag | ''; fixed: boolean }[] {
@@ -41,7 +75,7 @@ export function draftProblems(draft: TemplateDraft): Record<string, DraftProblem
   variables.forEach((v, i) => {
     const name = v.name.trim();
     if (!name) out[`var-${i}`] = 'required';
-    else if (!/^[\p{L}\p{M}\p{N}_ -]{1,40}$/u.test(name)) out[`var-${i}`] = 'variable_name';
+    else if (!/^[\u200c\u200d\p{L}\p{M}\p{N}_ -]{1,40}$/u.test(name)) out[`var-${i}`] = 'variable_name';
     else if (variables.some((other, j) => j < i && other.name.trim() === name)) out[`var-${i}`] = 'variable_twice';
     if (!v.tag) out[`tag-${i}`] = 'required';
   });

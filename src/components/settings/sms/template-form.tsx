@@ -19,7 +19,7 @@ import type { SmsSenderDto, SmsTemplateDto } from '@/lib/sms/templates';
 import { SMS_CATEGORIES, SMS_TAGS, type SmsCategory, type SmsTag } from '@/lib/sms/types';
 import { SettingsSheetFooter } from '../settings-row';
 import { useSmsChange } from './sms-client';
-import { draftBody, draftProblems, draftText, draftVariables, MAX_VARIABLES, needsHost, toDraft, type TemplateDraft } from './template-draft';
+import { draftBody, draftProblems, draftText, draftVariables, MAX_VARIABLES, needsHost, toDraft, withBody, type TemplateDraft } from './template-draft';
 
 /** A label, its control, a hint and an error; the control names them with aria-describedby={fieldNotes(id)}. */
 export function FormField({ id, label, hint, error, children }: { id: string; label: string; hint?: ReactNode; error?: string | null; children: ReactNode }) {
@@ -92,7 +92,7 @@ export function TemplateForm({ template, senders, onSaved }: { template: SmsTemp
           {template && draftText(draft) !== template.body && <span className="block">{t('testAgain')}</span>}
         </>}>
           <Textarea id="sms-t-body" rows={5} value={draft.body} aria-invalid={!!error('body') || undefined} aria-describedby={fieldNotes('sms-t-body')}
-            onChange={(e) => set({ body: e.target.value })} />
+            onChange={(e) => { const { value } = e.target; setDraft((d) => withBody(d, value)); }} />
         </FormField>
         {variables.length > 0 && variables.length <= MAX_VARIABLES && (
           <fieldset className="space-y-3">

@@ -21,10 +21,11 @@ import { smsHidden, visibleSection } from '../settings-sections';
 import { dailyLimitOk, entityIdOk } from './connection-card';
 import { RecentCard } from './recent-card';
 import { callSms, FOLLOW_TURNS, followSms, loadSms, useSmsErrorText, type SmsData } from './sms-client';
-import { SmsPanel } from './sms-section';
-import { draftBody, draftProblems, toDraft, type TemplateDraft } from './template-draft';
+import { keepsPage, SmsPanel } from './sms-section';
+import { draftBody, draftProblems, toDraft, withBody, type TemplateDraft } from './template-draft';
 import { TemplateForm } from './template-form';
-import { mayTestAgain, sendIsLost, TestResult, TestSms } from './test-sms';
+import { closeEditing } from './templates-card';
+import { closeUnlessSending, mayTestAgain, runTest, sendIsLost, TestResult, TestSms } from './test-sms';
 
 const errors: string[] = [];
 const render = (node: React.ReactNode) => renderToStaticMarkup(
@@ -81,6 +82,17 @@ describe('the states of the page', () => {
     expect(await loadSms(true)).toBe('off');
     h.fetch.mockRejectedValue(new Error('offline'));
     expect(await loadSms(true)).toBe('failed');
+  });
+
+  it('switched off: an admin can still disconnect, an agent cannot', () => {
+    expect(panel('off')).toContain(`aria-label="${en.Sms.connection.more}"`);
+    expect(panel('off', { admin: false })).toContain(en.Sms.switchedOff);
+    expect(panel('off', { admin: false })).not.toContain('<button');
+  });
+
+  it('a failed reload keeps the page; the full error is for the first load, also after a change of role', () => {
+    expect([keepsPage('failed', true, true), keepsPage('failed', null, true), keepsPage('failed', false, true), keepsPage(data(), true, true), keepsPage('off', true, true)])
+      .toEqual([true, false, false, false, false]);
   });
 
   it('not connected: the empty key form, and no test', () => {
@@ -161,8 +173,36 @@ describe('the template form', () => {
     expect(render(<Sheet open><TemplateForm template={template({ body: 'नमस्ते'.repeat(20), variables: [] })} senders={[sender()]} onSaved={() => {}} /></Sheet>)).toContain('120 characters, 2 SMS parts. With Indian languages');
   });
 
+  const two = [{ name: 'a', tag: 'numeric' as const }, { name: 'b', tag: 'alphanumeric' as const }];
+  const three = [...two, { name: 'c', tag: 'url' as const }];
+  it.each([
+    ['another word', 'Hi {#var#}, order {#var#}.', two, 'Hello {#var#}, order {#var#}.', ['a', 'b']],
+    ['first mark removed', 'Hi {#var#}, order {#var#}.', two, 'Hi, order {#var#}.', ['b']],
+    ['first of two equal neighbours removed', 'Hi {#var#} {#var#} bye', two, 'Hi {#var#} bye', ['']],
+    ['middle mark removed', 'A {#var#} B {#var#} C {#var#}', three, 'A {#var#} B C {#var#}', ['a', 'c']],
+    ['mark added in front', 'Hi {#var#}, order {#var#}.', two, '{#var#} Hi {#var#}, order {#var#}.', ['', 'a', 'b']],
+    ['mark added at the end', 'Hi {#var#}, order {#var#}.', two, 'Hi {#var#}, order {#var#}. {#var#}', ['a', 'b', '']],
+    ['another tag', 'Hi {#var#}, order {#var#}.', two, 'Hi {#numeric#}, order {#var#}.', ['', 'b']],
+    ['another text pasted', 'Hi {#var#}, order {#var#}.', two, 'Dear {#var#}: code {#var#}!', ['', '']],
+  ])('keeps a name only with its own mark: %s', (_name, body, variables, next, names) => {
+    const start = toDraft(template({ body, variables }));
+    const changed = withBody(start, next);
+    expect(changed.variables.map((v) => v.name)).toEqual(names);
+    for (const v of changed.variables) expect(v.tag).toBe(three.find((known) => known.name === v.name)?.tag ?? '');
+    names.forEach((name, i) => expect(draftProblems(changed)[`var-${i}`]).toBe(name ? undefined : 'required'));
+    // Over a text that is broken for a moment the result is the same.
+    expect(withBody(withBody(start, `${body} {#nu`), next).variables).toEqual(changed.variables);
+  });
+
+  it('a late save closes only its own form', () => {
+    const saved = { key: 1, template: template() };
+    const other = { key: 2, template: null };
+    expect([closeEditing(saved)({ ...saved }), closeEditing(saved)(other), closeEditing(saved)(null)]).toEqual([null, other, null]);
+  });
+
   it.each([
     ['plain', {}],
+    ['joiners in a name', { variables: [{ name: '\u0928\u094d\u200d\u092f \u0915\u094d\u200c\u0937', tag: 'numeric' as const }] }],
     ['an older mark takes the chosen tag', { body: 'Hello {#var#}', variables: [{ name: 'name', tag: 'alphanumeric' as const }] }],
     ['a link with its host', { body: 'See {#url#}', variables: [{ name: 'link', tag: 'url' as const }], host: ' Example.com ' }],
     ['a host without a link is dropped', { host: 'not a host' }],
@@ -210,6 +250,43 @@ describe('a test SMS', () => {
     expect(h.fetch).toHaveBeenCalledTimes(1);
   });
 
+  const run = (signal: AbortSignal) => ({ signal, onSending: vi.fn(), onProgress: vi.fn(), onRefused: vi.fn() });
+  const held = () => { let answer!: (value: Response) => void; h.fetch.mockReturnValueOnce(new Promise<Response>((resolve) => { answer = resolve; })); return answer; };
+  const body = { template_id: 't', to: '9876543210', values: {} };
+
+  it('refuses to close during the send, and closes after it', async () => {
+    const answer = held();
+    const sending = { current: false };
+    const close = vi.fn();
+    const change = closeUnlessSending(sending, close);
+    const calls = { ...run(new AbortController().signal), onSending: (now: boolean) => { sending.current = now; } };
+    const done = runTest(body, calls, now);
+    change(false);
+    expect(close).not.toHaveBeenCalled();
+    answers({ status: 'accepted' }, { status: 'delivered' });
+    answer(json(200, { message_id: 'm1' }));
+    await done;
+    expect(calls.onProgress.mock.calls.map(([p]) => [p.phase, p.message?.status])).toEqual([['following', undefined], ['following', 'accepted'], ['following', 'delivered'], ['settled', 'delivered']]);
+    change(true);
+    expect(close).not.toHaveBeenCalled();
+    change(false);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([[200, { message_id: 'm1' }], [400, { code: 'invalid_phone' }], [500, {}]])('asks and shows nothing more when the page goes during the send (%i)', async (status, reply) => {
+    const answer = held();
+    const gone = new AbortController();
+    const calls = run(gone.signal);
+    const done = runTest(body, calls, now);
+    gone.abort();
+    answer(json(status, reply));
+    await done;
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    expect(calls.onProgress).not.toHaveBeenCalled();
+    expect(calls.onRefused).not.toHaveBeenCalled();
+    expect(calls.onSending.mock.calls).toEqual([[true], [false]]);
+  });
+
   it('says clearly not to send again after an unclear result, and after no answer from our own server', () => {
     const unclear = { phase: 'settled', message: message({ status: 'unclear', reason_code: 'outcome_unknown' }) } as const;
     const lost = { phase: 'lost', message: null } as const;
@@ -236,7 +313,7 @@ describe('a test SMS', () => {
   });
 
   it('asks for the number and every variable, and reads a refusal with its variable', async () => {
-    const html = render(<Sheet open><TestSms template={template()} onClose={() => {}} /></Sheet>);
+    const html = render(<Sheet open><TestSms template={template()} onClose={() => {}} onSending={() => {}} /></Sheet>);
     expect(tag(html, 'id="sms-test-to"')).toContain('type="tel"');
     expect(html).toContain('Digits only, at most 40.');
     expect(html).toContain(en.Sms.test.cost);

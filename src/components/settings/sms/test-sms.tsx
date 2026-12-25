@@ -29,7 +29,34 @@ export const sendIsLost = (status: number) => status === 0 || status >= 500;
 /** Another test only once the first one has a certain end. */
 export const mayTestAgain = ({ phase, message }: TestProgress) => phase === 'settled' && !!message && message.status !== 'unclear' && !smsMoving(message.status);
 
-export function TestSms({ template, onClose }: { template: SmsTemplateDto; onClose: () => void }) {
+export interface TestRun {
+  signal: AbortSignal;
+  /** True while the POST runs: closing now would hide an SMS that is already paid for. */
+  onSending: (sending: boolean) => void;
+  onProgress: (progress: TestProgress) => void;
+  onRefused: (code: string, variable: string | null) => void;
+}
+/** One test from the send to its end; nothing more is asked or shown once `signal` is aborted. */
+export async function runTest(body: { template_id: string; to: string; values: Record<string, string> }, { signal, onSending, onProgress, onRefused }: TestRun, wait?: (ms: number) => Promise<void>) {
+  onSending(true);
+  const answer = await callSms<{ message_id: string }>('test', 'POST', body);
+  onSending(false);
+  if (signal.aborted) return;
+  if (!answer.ok) {
+    if (sendIsLost(answer.status)) onProgress({ phase: 'lost', message: null });
+    else onRefused(answer.code, answer.variable);
+    return;
+  }
+  let message: SmsMessageDto | null = null;
+  onProgress({ phase: 'following', message });
+  const end = await followSms(answer.data.message_id, (next) => { message = next; onProgress({ phase: 'following', message }); }, signal, wait);
+  if (end !== 'stopped') onProgress({ phase: end, message });
+}
+
+/** The window's onOpenChange: Cancel, X, Escape and a click outside do nothing while the POST runs. */
+export const closeUnlessSending = (sending: { readonly current: boolean }, close: () => void) => (open: boolean) => { if (!open && !sending.current) close(); };
+
+export function TestSms({ template, onClose, onSending }: { template: SmsTemplateDto; onClose: () => void; onSending: (sending: boolean) => void }) {
   const t = useTranslations('Sms.test');
   const errorText = useSmsErrorText();
   const [to, setTo] = useState('');
@@ -55,19 +82,11 @@ export function TestSms({ template, onClose }: { template: SmsTemplateDto; onClo
     if (!indianMobile(to)) return refuse('invalid_phone', null);
     if (problem) return refuse(problem.code, problem.variable);
     setRefusal(null);
-    setBusy(true);
-    const answer = await callSms<{ message_id: string }>('test', 'POST', { template_id: template.id, to, values });
-    setBusy(false);
-    if (!answer.ok) {
-      if (sendIsLost(answer.status)) setProgress({ phase: 'lost', message: null });
-      else refuse(answer.code, answer.variable);
-      return;
-    }
-    setProgress({ phase: 'following', message: null });
     const controller = new AbortController();
     follow.current = controller;
-    const end = await followSms(answer.data.message_id, (message) => setProgress({ phase: 'following', message }), controller.signal);
-    if (end !== 'stopped') setProgress((p) => ({ phase: end, message: p?.message ?? null }));
+    await runTest({ template_id: template.id, to, values }, {
+      signal: controller.signal, onSending: (sending) => { setBusy(sending); onSending(sending); }, onProgress: setProgress, onRefused: refuse,
+    });
   };
 
   const badPhone = refusal?.code === 'invalid_phone';

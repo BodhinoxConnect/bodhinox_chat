@@ -1,7 +1,7 @@
 'use client';
 
 // The approved DLT templates: an admin adds, changes, tests and archives them; an agent reads the live ones.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Archive, Pencil, Plus, Send } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
@@ -16,7 +16,12 @@ import { cn } from '@/lib/utils';
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu } from '../settings-row';
 import { useSmsChange } from './sms-client';
 import { TemplateForm } from './template-form';
-import { TestSms } from './test-sms';
+import { closeUnlessSending, TestSms } from './test-sms';
+
+/** One opening of the template form; `template` null: a new one. */
+export interface Editing { key: number; template: SmsTemplateDto | null }
+/** Closes only the form that was saved, not one opened since. */
+export const closeEditing = (saved: Editing) => (now: Editing | null) => (now?.key === saved.key ? null : now);
 
 export function TemplatesCard({ templates, senders, connected, admin, locked, onChanged }: {
   templates: SmsTemplateDto[]; senders: SmsSenderDto[]; connected: boolean; admin: boolean; locked: boolean; onChanged: () => void;
@@ -24,8 +29,11 @@ export function TemplatesCard({ templates, senders, connected, admin, locked, on
   const t = useTranslations('Sms.templates');
   const confirm = useConfirm();
   const { busy, change } = useSmsChange();
-  const [editing, setEditing] = useState<SmsTemplateDto | 'new' | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const openings = useRef(0);
   const [testing, setTesting] = useState<SmsTemplateDto | null>(null);
+  const sending = useRef(false);
+  const edit = (template: SmsTemplateDto | null) => { openings.current += 1; setEditing({ key: openings.current, template }); };
   const noSender = admin && !senders.some((s) => !s.archived_at);
 
   const archive = async (template: SmsTemplateDto) => {
@@ -38,7 +46,7 @@ export function TemplatesCard({ templates, senders, connected, admin, locked, on
 
   return (
     <SettingsGroup title={t('title')} footer={admin ? t('footer') : t('readOnly')} action={admin ? (
-      <Button type="button" size="sm" variant="ghost" className="min-h-11 sm:min-h-8" disabled={locked || noSender} onClick={() => setEditing('new')}>
+      <Button type="button" size="sm" variant="ghost" className="min-h-11 sm:min-h-8" disabled={locked || noSender} onClick={() => edit(null)}>
         <Plus className="size-4" aria-hidden />{t('add')}
       </Button>
     ) : undefined}>
@@ -65,7 +73,7 @@ export function TemplatesCard({ templates, senders, connected, admin, locked, on
                 <Send className="size-3.5" aria-hidden />{t('test')}
               </Button>
               <SettingsMoreMenu label={t('moreFor', { name: template.name })} actions={[
-                { label: t('edit'), icon: Pencil, disabled: locked, onSelect: () => setEditing(template) },
+                { label: t('edit'), icon: Pencil, disabled: locked, onSelect: () => edit(template) },
                 { label: t('archive'), icon: Archive, destructive: true, disabled: busy, onSelect: () => void archive(template) },
               ]} />
             </div>
@@ -76,13 +84,13 @@ export function TemplatesCard({ templates, senders, connected, admin, locked, on
         <>
           <Sheet open={editing !== null} onOpenChange={(open) => { if (!open) setEditing(null); }}>
             <SheetContent size="lg" className="overflow-y-auto">
-              {editing && <TemplateForm key={editing === 'new' ? 'new' : editing.id} template={editing === 'new' ? null : editing} senders={senders}
-                onSaved={() => { setEditing(null); onChanged(); }} />}
+              {editing && <TemplateForm key={editing.key} template={editing.template} senders={senders}
+                onSaved={() => { setEditing(closeEditing(editing)); onChanged(); }} />}
             </SheetContent>
           </Sheet>
-          <Sheet open={testing !== null} onOpenChange={(open) => { if (!open) closeTest(); }}>
+          <Sheet open={testing !== null} onOpenChange={(open) => closeUnlessSending(sending, closeTest)(open)}>
             <SheetContent size="md" className="overflow-y-auto">
-              {testing && <TestSms key={testing.id} template={testing} onClose={closeTest} />}
+              {testing && <TestSms key={testing.id} template={testing} onClose={closeTest} onSending={(now) => { sending.current = now; }} />}
             </SheetContent>
           </Sheet>
         </>

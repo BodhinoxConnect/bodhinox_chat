@@ -2,7 +2,7 @@
 
 // The workspace's own Exotel account. The API key and token are sent once, tested by the server and never come back: their fields start
 // empty, also when a connection exists.
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { KeyRound, Loader2, Unplug } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
@@ -23,29 +23,46 @@ import { useSmsChange, useSmsErrorText } from './sms-client';
 export const entityIdOk = (value: string) => /^[0-9]{10,25}$/.test(value.trim());
 export const dailyLimitOk = (value: string) => /^[0-9]{1,6}$/.test(value.trim()) && Number(value) >= 1 && Number(value) <= SMS_DAILY_LIMIT_MAX;
 
-export function ConnectionCard({ connection, locked, onChanged }: { connection: SmsConnectionDto | null; locked: boolean; onChanged: () => void }) {
+/** Disconnect with its confirmation; the server allows it also while SMS is switched off. */
+function useDisconnect(onDone: () => void) {
   const t = useTranslations('Sms.connection');
-  const format = useFormatter();
-  const errorText = useSmsErrorText();
   const confirm = useConfirm();
   const { busy, change } = useSmsChange();
-  const [replacing, setReplacing] = useState(false);
-  const refused = connection?.status === 'key_invalid';
-
   const disconnect = async () => {
     if (!(await confirm({ title: t('disconnectTitle'), body: t('disconnectText'), confirmLabel: t('disconnect'), destructive: true }))) return;
     if (!(await change('connection', 'DELETE'))) return;
     toast.success(t('disconnectedToast'));
-    setReplacing(false);
-    onChanged();
+    onDone();
   };
+  return { label: t('disconnect'), icon: Unplug, destructive: true, disabled: busy, onSelect: () => void disconnect() };
+}
+
+/** While SMS is switched off the server does not say whether an account is connected, so an admin can always remove it. */
+export function SwitchedOffCard({ admin, onChanged }: { admin: boolean; onChanged: () => void }) {
+  const t = useTranslations('Sms');
+  const disconnect = useDisconnect(onChanged);
+  return (
+    <SettingsGroup title={admin ? t('connection.title') : undefined} moreLabel={t('connection.more')} more={admin ? [disconnect] : undefined}>
+      <SettingsBlock><p role="status" className="text-sm text-muted-foreground">{t('switchedOff')}</p></SettingsBlock>
+    </SettingsGroup>
+  );
+}
+
+export function ConnectionCard({ connection, locked, onChanged }: { connection: SmsConnectionDto | null; locked: boolean; onChanged: () => void }) {
+  const t = useTranslations('Sms.connection');
+  const format = useFormatter();
+  const errorText = useSmsErrorText();
+  /** null: the key form was not opened, or there is nothing to go back to. */
+  const [replacing, setReplacing] = useState<boolean | null>(null);
+  const disconnect = useDisconnect(() => { setReplacing(null); onChanged(); });
+  const refused = connection?.status === 'key_invalid';
 
   return (
     <SettingsGroup
       title={<>{t('title')}{connection && (refused ? <Badge variant="destructive">{t('attention')}</Badge> : <Badge variant="secondary">{t('connected')}</Badge>)}</>}
       footer={t('footer')}
       moreLabel={t('more')}
-      more={[{ label: t('disconnect'), icon: Unplug, destructive: true, disabled: busy, hidden: !connection, onSelect: () => void disconnect() }]}
+      more={[{ ...disconnect, hidden: !connection }]}
     >
       {!connection && <SettingsBlock><p className="text-sm text-muted-foreground">{t('none')}</p></SettingsBlock>}
       {refused && <SettingsBlock><p role="alert" className="text-sm text-destructive">{t('keyRefused')}</p></SettingsBlock>}
@@ -60,14 +77,23 @@ export function ConnectionCard({ connection, locked, onChanged }: { connection: 
       {connection && !refused && !replacing && (
         <>
           <LimitsForm key={`${connection.dlt_entity_id} ${connection.daily_limit}`} connection={connection} locked={locked} onSaved={onChanged} />
-          {!locked && <GroupedListRow title={t('replaceKey')} chevron onClick={() => setReplacing(true)} />}
+          {!locked && <ReplaceKeyRow focus={replacing === false} onClick={() => setReplacing(true)} />}
         </>
       )}
       {!locked && (!connection || refused || replacing) && (
-        <KeyForm connection={connection} onCancel={replacing && !refused ? () => setReplacing(false) : undefined} onConnected={() => { setReplacing(false); onChanged(); }} />
+        <KeyForm connection={connection} onCancel={replacing && !refused ? () => setReplacing(false) : undefined} onConnected={() => { setReplacing((open) => (open ? false : null)); onChanged(); }} />
       )}
     </SettingsGroup>
   );
+}
+
+/** Takes the focus back when the key form it opened has closed. */
+function ReplaceKeyRow({ focus, onClick }: { focus: boolean; onClick: () => void }) {
+  const t = useTranslations('Sms.connection');
+  const row = useRef<HTMLDivElement>(null);
+  const focusAtOpen = useRef(focus);
+  useEffect(() => { if (focusAtOpen.current) row.current?.querySelector('button')?.focus(); }, []);
+  return <div ref={row} className={SETTINGS_ROW_HAIRLINE}><GroupedListRow title={t('replaceKey')} chevron onClick={onClick} /></div>;
 }
 
 /** The DLT entity id and the daily limit, in both forms. */
@@ -133,9 +159,9 @@ function KeyForm({ connection, onCancel, onConnected }: { connection: SmsConnect
     if (!ready || busy) return;
     const saved = await change('connection', 'POST', { account_sid: sid.trim(), region, api_key: apiKey.trim(), api_token: apiToken.trim(),
       dlt_entity_id: entity.trim(), daily_limit: Number(limit) });
+    setApiKey('');
     setApiToken('');
     if (!saved) return;
-    setApiKey('');
     toast.success(t('connectedToast'));
     onConnected();
   };
@@ -144,7 +170,7 @@ function KeyForm({ connection, onCancel, onConnected }: { connection: SmsConnect
     <form className={SETTINGS_ROW_HAIRLINE} onSubmit={(event) => void connect(event)}>
       <SettingsBlock><p className="text-xs text-muted-foreground">{t('where')}</p></SettingsBlock>
       <SettingsRow label={t('sid')} htmlFor="sms-sid">
-        <Input id="sms-sid" value={sid} spellCheck={false} autoCapitalize="none" autoComplete="off" maxLength={64} disabled={busy} onChange={(e) => setSid(e.target.value)} />
+        <Input id="sms-sid" autoFocus={!!onCancel} value={sid} spellCheck={false} autoCapitalize="none" autoComplete="off" maxLength={64} disabled={busy} onChange={(e) => setSid(e.target.value)} />
       </SettingsRow>
       <SettingsRow label={t('region')} hint={t('regionHint')} htmlFor="sms-region">
         <OptionSelect id="sms-region" value={region} disabled={busy} onValueChange={(v) => setRegion(v as SmsRegion)}

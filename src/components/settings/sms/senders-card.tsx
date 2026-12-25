@@ -19,7 +19,8 @@ import { useSmsChange } from './sms-client';
 export function SendersCard({ senders, locked, onChanged }: { senders: SmsSenderDto[]; locked: boolean; onChanged: () => void }) {
   const t = useTranslations('Sms.senders');
   const { busy, change } = useSmsChange();
-  const [adding, setAdding] = useState(false);
+  /** null: the form was not opened yet; false: closed, so the button takes the focus back. */
+  const [adding, setAdding] = useState<boolean | null>(null);
 
   const archive = async (sender: SmsSenderDto) => {
     const archived = !sender.archived_at;
@@ -30,7 +31,7 @@ export function SendersCard({ senders, locked, onChanged }: { senders: SmsSender
 
   return (
     <SettingsGroup title={t('title')} footer={t('footer')} action={adding ? undefined : (
-      <Button type="button" size="sm" variant="ghost" className="min-h-11 sm:min-h-8" disabled={locked} onClick={() => setAdding(true)}>
+      <Button type="button" size="sm" variant="ghost" className="min-h-11 sm:min-h-8" disabled={locked} autoFocus={adding === false} onClick={() => setAdding(true)}>
         <Plus className="size-4" aria-hidden />{t('add')}
       </Button>
     )}>
