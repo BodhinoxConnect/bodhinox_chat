@@ -47,6 +47,7 @@ import { CLICK_RETENTION_DAYS } from '@/lib/chat-links/config';
 import { KNOWN_DEVICE_RETENTION_DAYS } from '@/lib/auth/device-alerts-config';
 import { getAuthPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { settleAbandonedSms } from '@/lib/sms/send';
 import { deleteSupportObjects } from '@/lib/support/objects';
 import { WEB_POPUP_CODE_KEEP_DAYS, WEBCHAT_ORPHAN_DAYS } from '@/lib/webchat/config';
 import { sweepWebchatOrphans } from '@/lib/webchat/ingest';
@@ -321,6 +322,8 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     emailToolPushes += await step('email_tool_pushes', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM email_tool_pushes WHERE id IN (
       SELECT id FROM email_tool_pushes WHERE account_id=${accountId}::uuid
         AND created_at < now() - make_interval(days => ${DATA_RETENTION.emailToolPushDays}::int) LIMIT ${batchSize})`, db)));
+    // v2.3-a: removes nothing: settles SMS rows whose job is failed or gone, before the rows below are judged by their state.
+    await step('sms_abandoned', failed, () => settleAbandonedSms(accountId));
     smsMessages += await step('sms_messages', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM sms_messages WHERE id IN (
       SELECT m.id FROM sms_messages m WHERE m.account_id=${accountId}::uuid
         AND (m.status NOT IN ('queued','unclear') OR NOT EXISTS (SELECT 1 FROM outbound_intents i WHERE i.account_id=m.account_id

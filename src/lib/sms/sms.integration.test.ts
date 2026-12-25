@@ -329,7 +329,7 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS foundation (v2.3-a, real database)'
     expect(await row(unclear.id)).toMatchObject({ status: 'delivered', reason_code: null, delivered_at: expect.any(Date) });
   });
 
-  it('an error of our own on the last turn ends the row: failed without a send record, unclear with one', async () => {
+  it('an error of our own on the last turn ends the row: failed without a send record, unclear with an open one, accepted with an accepted one', async () => {
     const templateId = await ready(a), last = { attempts: 5, maxAttempts: 5 };
     const first = await queue(a, templateId), second = await queue(a, templateId);
     const broken = { messageId: first.id, sealed: 'not sealed' };
@@ -340,6 +340,10 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS foundation (v2.3-a, real database)'
     await q("INSERT INTO outbound_intents(account_id, idempotency_key, status) VALUES($1, $2, 'dispatching')", [a.accountId, `${a.accountId}:sms:${second.id}`]);
     await expect(handleSmsSendJob(a.accountId, { ...broken, messageId: second.id }, last)).rejects.toThrow();
     expect(await row(second.id)).toMatchObject({ status: 'unclear', reason_code: 'outcome_unknown' });
+    // The provider had taken it before the error: accepted, not failed.
+    await q("UPDATE outbound_intents SET status='accepted', result='{\"providerMessageId\":\"kept3\"}' WHERE idempotency_key=$1", [`${a.accountId}:sms:${second.id}`]);
+    await expect(handleSmsSendJob(a.accountId, { ...broken, messageId: second.id }, last)).rejects.toThrow();
+    expect(await row(second.id)).toMatchObject({ status: 'accepted', reason_code: null, provider_message_id: 'kept3' });
     expect(state.sends).toBe(0);
   });
 
@@ -354,13 +358,145 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS foundation (v2.3-a, real database)'
     expect((await q<{ id: string }>('SELECT id FROM sms_messages WHERE account_id=$1', [a.accountId])).map((r) => r.id).sort()).toEqual([open, fresh].sort());
   });
 
-  it('checks the signature before the database, and counts only unsigned reports per address', async () => {
+  it('refuses an unsigned report without the database, and counts a signed one', async () => {
     const connection = randomUUID(), m = randomUUID();
     const counted = async () => (await q<{ n: number }>('SELECT count(*)::int AS n FROM auth_rate_limits'))[0].n;
+    expect((await report(connection, m, {}, { s: 'x' })).status).toBe(401);
+    expect(await counted()).toBe(0);
     expect((await report(connection, m, { SmsSid: 'sid1', Status: 'sent' })).status).toBe(200);
     expect(await counted()).toBe(1);
-    expect((await report(connection, m, {}, { s: 'x' })).status).toBe(401);
-    expect(await counted()).toBe(2);
+  });
+
+  /** One attempt that ends unclear, then "send again" in Needs review: the next turn is the second attempt. */
+  const secondAttempt = async () => {
+    const sms = await queue(a, await ready(a)), ctx = { ...a.users.admin.context, userId: a.users.admin.userId };
+    state.onSend = () => ({ ok: false, error: 'timeout' });
+    await expect(handleSmsSendJob(a.accountId, sms.payload, turn)).rejects.toThrow();
+    state.onSend = null;
+    await resolveNeedsReview(ctx, (await intents(sms.id))[0].id, 'send_again');
+    // Each report is handled once, as its job would be.
+    const told = async (SmsSid: string, code: string) => {
+      await report(await connectionId(a), sms.id, { SmsSid, Status: code.startsWith('23') ? 'failed' : 'sent', DetailedStatusCode: code });
+      await deliver(sms.id);
+      await q("DELETE FROM jobs WHERE type='sms.report' AND tenant_id=$1", [a.accountId]);
+    };
+    return { ...sms, ctx, told };
+  };
+
+  it('a refused "send again" does not hide that the first, unclear attempt arrived; a delivered row never goes back', async () => {
+    const { id, payload, told } = await secondAttempt();
+    state.onSend = () => ({ ok: true, status: 400, body: '{}' });
+    await handleSmsSendJob(a.accountId, payload, turn);
+    expect(await row(id)).toMatchObject({ status: 'failed', reason_code: 'rejected', provider_message_id: null });
+    await told('first1', '23010');
+    expect(await row(id)).toMatchObject({ status: 'failed', reason_code: 'rejected', provider_message_id: null });
+    await told('first1', '20006');
+    expect(await row(id)).toMatchObject({ status: 'accepted', reason_code: null, provider_message_id: 'first1' });
+    await told('first1', '20005');
+    expect(await row(id)).toMatchObject({ status: 'delivered', provider_message_id: 'first1', delivered_at: expect.any(Date) });
+    await told('first1', '23010');
+    await told('first1', '20006');
+    expect((await row(id)).status).toBe('delivered');
+    // The job has nothing left to send.
+    await handleSmsSendJob(a.accountId, payload, turn);
+    expect(state.sends).toBe(2);
+  });
+
+  it('a failed report of the first attempt during the second does not hide the second', async () => {
+    const { id, payload, told } = await secondAttempt();
+    state.onSend = async () => { await told('first1', '23010'); return accepted(); };
+    await handleSmsSendJob(a.accountId, payload, turn);
+    expect(await row(id)).toMatchObject({ status: 'accepted', reason_code: null, provider_message_id: 'sid2' });
+    await told('sid2', '20005');
+    expect(await row(id)).toMatchObject({ status: 'delivered', provider_message_id: 'sid2' });
+  });
+
+  it('a delivered report of the first attempt during the second stays; an unclear second goes to Needs review', async () => {
+    const first = await secondAttempt();
+    state.onSend = async () => { await first.told('first1', '20005'); return accepted(); };
+    await handleSmsSendJob(a.accountId, first.payload, turn);
+    expect(await row(first.id)).toMatchObject({ status: 'delivered', provider_message_id: 'first1' });
+    for (const sql of ['DELETE FROM sms_messages WHERE account_id=$1', 'DELETE FROM sms_templates WHERE account_id=$1', 'DELETE FROM sms_senders WHERE account_id=$1']) await q(sql, [a.accountId]);
+    const second = await secondAttempt();
+    state.onSend = async () => { await second.told('first2', '23010'); return { ok: false, error: 'timeout' }; };
+    await expect(handleSmsSendJob(a.accountId, second.payload, turn)).rejects.toMatchObject({ name: 'UncertainDispatchError' });
+    expect(await row(second.id)).toMatchObject({ status: 'unclear', provider_message_id: null });
+    expect((await listNeedsReview(second.ctx, { kind: 'sms' })).items).toHaveLength(1);
+    await second.told('sid9', '20005');
+    expect(await row(second.id)).toMatchObject({ status: 'delivered', provider_message_id: 'sid9' });
+  });
+
+  it('503 "throttle limit exceeded" is unclear and never sent again; 429 on the last turn ends as failed', async () => {
+    const templateId = await ready(a), last = { attempts: 5, maxAttempts: 5 };
+    const throttled = await queue(a, templateId), busy = await queue(a, templateId);
+    state.onSend = () => ({ ok: true, status: 503, body: JSON.stringify({ RestException: { Code: 40405 } }) });
+    for (let i = 0; i < 2; i += 1) await expect(handleSmsSendJob(a.accountId, throttled.payload, turn)).rejects.toMatchObject({ name: 'UncertainDispatchError' });
+    expect([state.sends, (await row(throttled.id)).status]).toEqual([1, 'unclear']);
+    state.onSend = () => ({ ok: true, status: 429, body: '{}' });
+    await handleSmsSendJob(a.accountId, busy.payload, last);
+    expect(await row(busy.id)).toMatchObject({ status: 'failed', reason_code: 'rate_limited', dispatched_at: null });
+    await handleSmsSendJob(a.accountId, busy.payload, last);
+    expect(state.sends).toBe(2);
+  });
+
+  it('the hourly sweep settles rows whose worker died in the last turn, and sends nothing', async () => {
+    const templateId = await ready(a), theirs = await queue(b, await ready(b));
+    const rows: { id: string }[] = [];
+    for (let i = 0; i < 6; i += 1) rows.push(await queue(a, templateId));
+    const [none, open, done, waiting, recent, gone] = rows.map((r) => r.id);
+    const intent = (id: string, status: string, result: string | null) => q('INSERT INTO outbound_intents(account_id, idempotency_key, status, result, updated_at) VALUES($1, $2, $3, $4, now() - interval \'1 day\')',
+      [a.accountId, `${a.accountId}:sms:${id}`, status, result]);
+    await intent(open, 'dispatching', null);
+    await intent(done, 'accepted', '{"providerMessageId":"kept2"}');
+    await q("UPDATE jobs SET status='failed' WHERE dedupe_key=ANY($1::text[])", [[none, open, done, recent].map((id) => `sms:${id}`)]);
+    await q('DELETE FROM jobs WHERE dedupe_key=$1', [`sms:${gone}`]);
+    await q('ALTER TABLE sms_messages DISABLE TRIGGER set_updated_at');
+    try { await q("UPDATE sms_messages SET updated_at=now() - interval '2 hours' WHERE id=ANY($1::uuid[])", [[none, open, done, waiting, gone, theirs.id]]); }
+    finally { await q('ALTER TABLE sms_messages ENABLE TRIGGER set_updated_at'); }
+    await runDataRetentionSweep();
+    expect(await row(none)).toMatchObject({ status: 'failed', reason_code: 'internal_error' });
+    expect(await row(gone)).toMatchObject({ status: 'failed', reason_code: 'internal_error' });
+    expect(await row(open)).toMatchObject({ status: 'unclear', reason_code: 'outcome_unknown' });
+    expect(await row(done)).toMatchObject({ status: 'accepted', provider_message_id: 'kept2' });
+    for (const id of [waiting, recent, theirs.id]) expect((await row(id)).status).toBe('queued');
+    expect((await listNeedsReview(a.users.admin.context, { kind: 'sms' })).items).toHaveLength(1);
+    expect(state.sends).toBe(0);
+  });
+
+  it('a send record emptied by an erasure never leads to a second SMS', async () => {
+    const templateId = await ready(a), ctx = { ...a.users.admin.context, userId: a.users.admin.userId };
+    // A row that is still there: accepted without an id, and its report still counts.
+    const kept = await queue(a, templateId);
+    await q("INSERT INTO outbound_intents(account_id, idempotency_key, status, result) VALUES($1, $2, 'accepted', '{}')", [a.accountId, `${a.accountId}:sms:${kept.id}`]);
+    await q('UPDATE sms_messages SET connection_id=$2 WHERE id=$1', [kept.id, await connectionId(a)]);
+    await handleSmsSendJob(a.accountId, kept.payload, turn);
+    expect(await row(kept.id)).toMatchObject({ status: 'accepted', provider_message_id: null });
+    await report(await connectionId(a), kept.id, { SmsSid: 'sid7', Status: 'sent', DetailedStatusCode: '20005' });
+    await deliver(kept.id);
+    expect(await row(kept.id)).toMatchObject({ status: 'delivered', provider_message_id: 'sid7' });
+    expect(state.sends).toBe(0);
+
+    // SMS to a contact: one sent, one unclear, one on its way while the contact is erased.
+    const [contact] = await q<{ id: string }>("INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,'Erase Me','919876543210') RETURNING id", [a.accountId, a.users.admin.userId]);
+    const sent = await queue(a, templateId), unclear = await queue(a, templateId), running = await queue(a, templateId), all = [sent, unclear, running];
+    await q("UPDATE sms_messages SET contact_id=$2, source='campaign' WHERE id=ANY($1::uuid[])", [all.map((s) => s.id), contact.id]);
+    await handleSmsSendJob(a.accountId, sent.payload, turn);
+    state.onSend = () => ({ ok: false, error: 'timeout' });
+    await expect(handleSmsSendJob(a.accountId, unclear.payload, turn)).rejects.toThrow();
+    state.onSend = async () => { await runContactErasure(a.accountId, { contactId: contact.id }); return accepted(); };
+    await handleSmsSendJob(a.accountId, running.payload, turn);
+    state.onSend = null;
+    const records = async (sms: { id: string }) => q('SELECT status, result FROM outbound_intents WHERE idempotency_key=$1', [`${a.accountId}:sms:${sms.id}`]);
+    expect(await records(sent)).toEqual([{ status: 'accepted', result: {} }]);
+    expect(await records(running)).toEqual([{ status: 'accepted', result: {} }]);
+    expect(await records(unclear)).toEqual([{ status: 'unknown', result: null }]);
+    for (const sms of all) { expect(await row(sms.id)).toBeUndefined(); await handleSmsSendJob(a.accountId, sms.payload, turn); }
+    // A report for an erased row finds nothing; "send again" sends nothing.
+    await report(await connectionId(a), sent.id, { SmsSid: 'sid1', Status: 'sent', DetailedStatusCode: '20005' });
+    await deliver(sent.id);
+    await resolveNeedsReview(ctx, (await intents(unclear.id))[0].id, 'send_again');
+    await handleSmsSendJob(a.accountId, unclear.payload, turn);
+    expect(state.sends).toBe(3);
   });
 
   it('limits reports per connection', async () => {

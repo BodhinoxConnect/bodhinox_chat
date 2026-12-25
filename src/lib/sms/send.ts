@@ -50,17 +50,26 @@ async function settle(tx: TenantTransaction, accountId: string, id: string, stat
 const intentOf = async (tx: TenantTransaction, accountId: string, intentKey: string): Promise<Intent | undefined> =>
   (await tx.$queryRaw<Intent[]>`SELECT status, result FROM outbound_intents WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${intentKey}`}`)[0];
 
+/** Also a row that a report made 'failed' during a "send again": nobody can tell which attempt it was about, so an admin decides and any later report counts. */
 const markUnclear = (tx: TenantTransaction, accountId: string, id: string) =>
-  tx.$executeRaw`UPDATE sms_messages SET status='unclear', reason_code='outcome_unknown' WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND status = ANY(${OPEN})`;
+  tx.$executeRaw`UPDATE sms_messages m SET status='unclear', reason_code='outcome_unknown', provider_code=NULL, provider_message_id=NULL, settled_at=NULL
+    WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND (status = ANY(${OPEN}) OR (status='failed' AND provider_message_id IS NOT NULL
+      AND EXISTS (SELECT 1 FROM outbound_intents i WHERE i.account_id=m.account_id AND starts_with(i.idempotency_key, m.account_id::text || ':' || m.intent_key || '#reviewed:'))))`;
 
-/** The provider has it. A report that came first keeps its state; this only adds the provider's id. */
+/** The provider has it. A report that came first keeps its state; this only adds the provider's id. One about an earlier attempt (another id)
+ * gives way to this one, unless that attempt was delivered. */
 async function markAccepted(tx: TenantTransaction, accountId: string, id: string, result: { providerMessageId?: unknown } | null): Promise<void> {
   const providerId = typeof result?.providerMessageId === 'string' ? result.providerMessageId : null;
   const [row] = await tx.$queryRaw<{ source: SmsSource; template_id: string; connection_id: string | null }[]>`
-    UPDATE sms_messages SET status=CASE WHEN status = ANY(${OPEN}) THEN 'accepted' ELSE status END,
-      reason_code=CASE WHEN status = ANY(${OPEN}) THEN NULL ELSE reason_code END,
-      provider_message_id=COALESCE(provider_message_id, ${providerId}), accepted_at=COALESCE(accepted_at, now())
-    WHERE account_id=${accountId}::uuid AND id=${id}::uuid RETURNING source, template_id::text AS template_id, connection_id::text AS connection_id`;
+    WITH now_row AS (SELECT id, status = ANY(${OPEN}) OR (status<>'delivered' AND COALESCE(provider_message_id <> ${providerId}::text, false)) AS fresh
+      FROM sms_messages WHERE account_id=${accountId}::uuid AND id=${id}::uuid FOR UPDATE)
+    UPDATE sms_messages m SET status=CASE WHEN fresh THEN 'accepted' ELSE status END,
+      reason_code=CASE WHEN fresh THEN NULL ELSE reason_code END, provider_code=CASE WHEN fresh THEN NULL ELSE provider_code END,
+      settled_at=CASE WHEN fresh THEN NULL ELSE settled_at END,
+      provider_message_id=CASE WHEN fresh THEN COALESCE(${providerId}::text, provider_message_id) ELSE COALESCE(provider_message_id, ${providerId}::text) END,
+      accepted_at=COALESCE(accepted_at, now())
+    FROM now_row WHERE m.account_id=${accountId}::uuid AND m.id=now_row.id
+    RETURNING source, template_id::text AS template_id, connection_id::text AS connection_id`;
   if (row?.source === 'test') await tx.$executeRaw`UPDATE sms_templates SET tested_at=now() WHERE account_id=${accountId}::uuid AND id=${row.template_id}::uuid`;
   if (row?.connection_id) await tx.$executeRaw`UPDATE sms_connections SET last_sent_at=now(), last_error_code=NULL WHERE account_id=${accountId}::uuid AND id=${row.connection_id}::uuid`;
 }
@@ -158,14 +167,39 @@ export async function sendSms(input: SendSmsInput, turn: SmsTurn): Promise<SmsSt
   }
 }
 
-/** After an error of our own (not the provider's) on the job's last turn. Without an open intent nothing left: the row ends as failed. */
+/** Ends a row that no turn will send any more, by its send record: an open one may have reached the phone, without one nothing left. */
+async function settleAbandoned(tx: TenantTransaction, accountId: string, id: string, intent: Intent | undefined): Promise<void> {
+  if (intent?.status === 'accepted') await markAccepted(tx, accountId, id, intent.result);
+  else if (intent && intent.status !== 'failed') await markUnclear(tx, accountId, id);
+  else await settle(tx, accountId, id, 'failed', 'internal_error');
+}
+
+/** After an error of our own (not the provider's) on the job's last turn. */
 async function settleLastTurn(accountId: string, messageId: string): Promise<void> {
   await smsWorkerTx(accountId, async (tx) => {
     const [row] = await tx.$queryRaw<{ intent_key: string }[]>`SELECT intent_key FROM sms_messages WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid FOR UPDATE`;
-    const intent = row && await intentOf(tx, accountId, row.intent_key);
-    if (intent?.status === 'accepted') await markAccepted(tx, accountId, messageId, intent.result);
-    else if (intent && intent.status !== 'failed') await markUnclear(tx, accountId, messageId);
-    else await settle(tx, accountId, messageId, 'failed', 'internal_error');
+    await settleAbandoned(tx, accountId, messageId, row && await intentOf(tx, accountId, row.intent_key));
+  });
+}
+
+/**
+ * The hourly retention sweep: rows whose job ended without settling them (the worker died in its last turn, so the job is failed or gone).
+ * Never sends. A row with an open send record becomes unclear and waits under Needs review. An hour is far longer than any turn.
+ */
+export async function settleAbandonedSms(accountId: string): Promise<number> {
+  return smsWorkerTx(accountId, async (tx) => {
+    // Jobs and send records in one statement: "send again" frees the record and queues the job in one transaction.
+    const rows = await tx.$queryRaw<{ id: string; intent: Intent | null }[]>`
+      SELECT m.id::text AS id, CASE WHEN i.id IS NOT NULL THEN jsonb_build_object('status', i.status, 'result', i.result) END AS intent
+      FROM sms_messages m LEFT JOIN outbound_intents i ON i.account_id=m.account_id AND i.idempotency_key=m.account_id::text || ':' || m.intent_key
+      WHERE m.account_id=${accountId}::uuid AND m.status = ANY(${OPEN}) AND m.updated_at < now() - interval '1 hour'
+        AND NOT (m.status='unclear' AND COALESCE(i.status IN ('dispatching','unknown'), false))
+        AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.tenant_id=m.account_id AND j.type=${SMS_SEND_JOB} AND j.status IN ('pending','running')
+          AND j.payload->>'messageId'=m.id::text)
+      ORDER BY m.updated_at LIMIT 500 FOR UPDATE OF m`;
+    for (const { id, intent } of rows) await settleAbandoned(tx, accountId, id, intent ?? undefined);
+    if (rows.length) console.warn('[sms] rows without a job settled', { count: rows.length });
+    return rows.length;
   });
 }
 

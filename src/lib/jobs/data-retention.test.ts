@@ -39,6 +39,8 @@ const recordings = vi.hoisted(() => ({ sweep: vi.fn<(accountId: string) => Promi
 vi.mock('@/lib/calls/recordings', () => ({ sweepCallRecordings: recordings.sweep }));
 const revoked = vi.hoisted(() => ({ sweep: vi.fn<(accountId: string) => Promise<number>>(async () => 0) }));
 vi.mock('@/lib/whatsapp/message-revoke', () => ({ sweepRevokedMedia: revoked.sweep }));
+const abandonedSms = vi.hoisted(() => ({ settle: vi.fn<(accountId: string) => Promise<number>>(async () => 0) }));
+vi.mock('@/lib/sms/send', () => ({ settleAbandonedSms: abandonedSms.settle }));
 vi.mock('@/lib/support/objects', () => ({
   deleteSupportObjects: async (accountId: string, keys: string[]) => {
     if (h.failObjects) throw new Error('S3 down');
@@ -115,6 +117,7 @@ describe('[SEC-01] data retention sweep', () => {
     expect(h.contexts).toEqual([...Array(25).fill(a), ...Array(25).fill(b)]);
     const outbox = h.statements.filter((s) => s.sql.includes('outbox_events'));
     expect(outbox.map((s) => s.values[0])).toEqual([A, B]);
+    expect(abandonedSms.settle.mock.calls.slice(-2)).toEqual([[A], [B]]);
   });
 
   it('prunes final send records, old events, scheduler jobs, expired sessions and spent rate limits; never uncertain sends', async () => {
