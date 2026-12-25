@@ -22,7 +22,7 @@ import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 
 import { getWorkerPrisma } from '@/lib/db/prisma';
-import { claimWebhookReceipt } from '@/lib/commerce/webhook-receipts';
+import { claimWebhookReceipt, markWebhookReceiptProcessed } from '@/lib/commerce/webhook-receipts';
 import { paymentEventTriggersEnabled } from '@/lib/events/payment-events-flag';
 import { PAYMENT_EVENT_JOB, queueFailedPaymentCheckTx, statusForEvent } from '@/lib/payments/links';
 import { loadRazorpaySecrets, PaymentProviderError } from '@/lib/payments/providers';
@@ -105,7 +105,12 @@ export async function POST(request: Request, context: { params: Promise<{ accoun
         payload,
       });
       if (receipt.duplicate) return;
-      if (failedEvent) return queueFailedPaymentCheckTx(tx, accountId, receipt.id);
+      if (failedEvent) {
+        // Its delayed job is the durable record. Left open for ten minutes it would count as a stuck webhook in the health check.
+        await queueFailedPaymentCheckTx(tx, accountId, receipt.id);
+        await markWebhookReceiptProcessed(tx, receipt.id);
+        return;
+      }
       await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
         VALUES(${PAYMENT_EVENT_JOB},${accountId}::uuid,${JSON.stringify({ receiptId: receipt.id })}::jsonb,${`payment-event:${receipt.id}`})
         ON CONFLICT(dedupe_key) DO NOTHING`;

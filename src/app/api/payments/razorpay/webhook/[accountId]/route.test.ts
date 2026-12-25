@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   receipts: new Map<string, { id: string; payload: Record<string, unknown> }>(),
   jobs: [] as { type: string; tenant: string; payload: string; dedupe: string }[],
   failTx: false,
+  processed: [] as string[],
 }));
 
 vi.mock('@/lib/payments/providers', () => {
@@ -29,6 +30,7 @@ vi.mock('@/lib/commerce/webhook-receipts', () => ({
     h.receipts.set(key, { id, payload: input.payload });
     return { id, duplicate: false };
   },
+  markWebhookReceiptProcessed: async (_tx: unknown, id: string) => { h.processed.push(id); },
 }));
 vi.mock('@/lib/db/prisma', () => ({
   getWorkerPrisma: () => ({
@@ -155,6 +157,7 @@ it('payment.failed queues one delayed check per delivery with ids only while the
   for (let i = 0; i < 2; i++) expect((await call(raw, { 'x-razorpay-signature': sign(raw), 'x-razorpay-event-id': 'evt_fail_1' })).status).toBe(200);
   expect([...h.receipts.values()].map((r) => r.payload)).toEqual([{ accountId: ACCOUNT, event: 'payment.failed', paymentId: 'pay_Xyz789', orderId: 'order_Abc123' }]);
   expect(h.jobs).toEqual([{ type: 'payments.failed_check', tenant: ACCOUNT, payload: JSON.stringify({ receiptId: 'r1' }), dedupe: 'payment-failed:r1' }]);
+  expect(h.processed).toEqual(['r1']);
   // Without a usable order there is nothing to look up; every other payment.* stays ignored.
   for (const other of [failed({ order_id: null }), JSON.stringify({ event: 'payment.captured', payload: {} })]) {
     expect((await call(other, { 'x-razorpay-signature': sign(other) })).status).toBe(200);

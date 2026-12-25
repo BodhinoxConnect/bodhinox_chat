@@ -39,10 +39,8 @@ export async function handleFailedPaymentJob(accountId: string, payload: Record<
     SELECT provider,payload FROM webhook_receipts WHERE id=${receiptId}::uuid AND provider IN ('razorpay','payu')`;
   if (!receipt) return 'missing';
   if (receipt.payload?.accountId !== accountId) throw new Error('Failed payment tenant mismatch');
-  const code = paymentEventTriggersEnabled() ? await check(accountId, receipt.provider, receipt.payload, now) : 'switched_off';
-  // A PayU receipt belongs to payments.payu_event, which marks it itself.
-  if (receipt.provider === 'razorpay') await getWorkerPrisma().$executeRaw`UPDATE webhook_receipts SET status='processed' WHERE id=${receiptId}::uuid`;
-  return code;
+  // The receipt's status is not looked at or changed: the Razorpay route closes it when it queues this job, and PayU's belongs to payments.payu_event.
+  return paymentEventTriggersEnabled() ? check(accountId, receipt.provider, receipt.payload, now) : 'switched_off';
 }
 
 async function check(accountId: string, provider: string, event: Receipt, now: Date): Promise<string> {
