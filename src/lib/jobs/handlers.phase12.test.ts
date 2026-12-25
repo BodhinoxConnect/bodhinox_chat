@@ -12,6 +12,9 @@ const h = vi.hoisted(() => ({
   spendAlert: vi.fn(async () => false),
   browse: vi.fn(async () => null),
   codAnswer: vi.fn(async () => null),
+  voiceStatus: vi.fn(async () => undefined),
+  voiceRecords: vi.fn(async () => undefined),
+  voiceSweep: vi.fn(async () => 0),
   freeze: vi.fn(async () => undefined),
   codCancel: vi.fn(async () => null),
   codFollowup: vi.fn(async () => 'sent'),
@@ -71,6 +74,9 @@ vi.mock('@/lib/whatsapp/number-admin', () => ({ NUMBER_DISCONNECTED_REASON: 'wha
 vi.mock('@/lib/integrations/woocommerce/cod-writeback', () => ({ handleStoreCodAnswerJob: h.codAnswer, handleStoreCodCancelJob: h.codCancel }));
 vi.mock('@/lib/commerce/cod-followup', () => ({ handleCodFollowupJob: h.codFollowup }));
 
+vi.mock('@/lib/voice/provider-status', () => ({ runVoiceStatus: h.voiceStatus }));
+vi.mock('@/lib/voice/telephony/plivo-records', () => ({ runProviderRecords: h.voiceRecords }));
+vi.mock('@/lib/voice/sweep', () => ({ runVoiceCallsSweep: h.voiceSweep, scheduleVoiceSweeps: vi.fn(), scheduleProviderRecords: vi.fn() }));
 vi.mock('@/lib/audience/freeze', () => ({ handleFreezeSegmentJob: h.freeze }));
 import { handleJob } from './handlers';
 import type { Job } from './queue';
@@ -82,6 +88,23 @@ const job = (type: string, payload: Record<string, unknown> = {}) =>
 
 beforeEach(() => {
   Object.assign(h, { replays: [], schedules: [], runs: [], versions: [], timedOut: [], versionQueries: [] });
+});
+
+describe('AI call jobs (ca1-d)', () => {
+  const lease = () => {};
+  it('runs a report of Plivo and the records reader without a workspace', async () => {
+    const payload = { receiptId: RUN, look: 0 };
+    await handleJob({ ...job('voice.status', payload), tenant_id: null }, lease);
+    expect(h.voiceStatus).toHaveBeenCalledExactlyOnceWith(payload, lease);
+    await handleJob({ ...job('voice.provider_records'), tenant_id: null }, lease);
+    expect(h.voiceRecords).toHaveBeenCalledExactlyOnceWith(lease);
+  });
+  it('sweeps stuck calls in the workspace of the job only', async () => {
+    await handleJob(job('voice.calls_sweep'));
+    expect(h.voiceSweep).toHaveBeenCalledExactlyOnceWith(ACCOUNT);
+    await expect(handleJob({ ...job('voice.calls_sweep'), tenant_id: null })).rejects.toThrow('Invalid job identifier');
+    expect(h.voiceSweep).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('inbox.notification_instant_email', () => {

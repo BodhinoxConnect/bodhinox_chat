@@ -93,6 +93,13 @@ process.env.WHATSAPP_CALL_BRIDGE_ENABLED = 'true';
 process.env.NEXT_PUBLIC_WHATSAPP_CALL_BRIDGE_ENABLED = 'true';
 process.env.WHATSAPP_CALL_TURN_URLS = 'turn:127.0.0.1:3478';
 process.env.WHATSAPP_CALL_TURN_SECRET = 'e2e-only-turn-secret';
+// ca1-e AI calls are off by default; e2e/voice-calls.spec.ts needs both switches on. No LiveKit setting is given, so the
+// test-call route answers "not configured"; the spec answers the browser's start request itself and nothing leaves this machine.
+process.env.VOICE_AGENT_ENABLED = 'true';
+process.env.NEXT_PUBLIC_VOICE_AGENT_ENABLED = 'true';
+delete process.env.NEXT_PUBLIC_VOICE_LIVEKIT_URL;
+delete process.env.LIVEKIT_API_KEY;
+delete process.env.LIVEKIT_API_SECRET;
 // v1.4-f a shop's own web address is off by default; e2e/shop-custom-domain.spec.ts opens one on http://shop-e2e-<id>.localhost.
 process.env.SHOP_CUSTOM_DOMAIN_ENABLED = 'true';
 delete process.env.SHOP_APP_HOSTS;

@@ -151,8 +151,38 @@ describe('calling permissions (v2.0-a)', () => {
   it('are listed only while the calling switch is on', () => {
     expect(visiblePermissions({})).not.toContain('calls.use');
     expect(visiblePermissions({})).not.toContain('calls.settings');
-    expect(visiblePermissions({}).length).toBe(PERMISSIONS.length - 2);
-    expect(visiblePermissions({ WHATSAPP_CALLING_ENABLED: 'true' })).toEqual(PERMISSIONS);
+    expect(visiblePermissions({ WHATSAPP_CALLING_ENABLED: 'true' })).toEqual(expect.arrayContaining(['calls.use', 'calls.settings']));
     expect(Object.keys(permissionMatrix(new Set(), visiblePermissions({})).agent)).not.toContain('calls.use');
+  });
+});
+
+describe('AI calling permissions (ca1-a)', () => {
+  const voice = ['voice.use', 'voice.settings', 'voice.review'] as const;
+  const calls = ['calls.use', 'calls.settings'];
+  const without = (hidden: readonly string[]) => PERMISSIONS.filter((p) => !hidden.includes(p));
+
+  it('have agent, admin and agent ceilings and never reach viewers', () => {
+    expect(voice.map((p) => FEATURE_PERMISSIONS[p])).toEqual(['agent', 'admin', 'agent']);
+    for (const p of voice) expect(roleAllows('viewer', p)).toBe(false);
+    expect(roleAllows('agent', 'voice.use')).toBe(true);
+    expect(roleAllows('agent', 'voice.review')).toBe(true);
+    expect(roleAllows('agent', 'voice.settings')).toBe(false);
+    expect(roleAllows('admin', 'voice.settings')).toBe(true);
+  });
+
+  it('a workspace can take listening away from agents and admins, never from owners', () => {
+    const matrix = permissionMatrix(new Set(['agent:voice.review', 'admin:voice.review']));
+    expect(matrix.agent['voice.review']).toBe(false);
+    expect(matrix.admin['voice.review']).toBe(false);
+    expect(matrix.owner['voice.review']).toBe(true);
+    expect(matrix.agent['voice.use']).toBe(true);
+  });
+
+  it('each calling group is listed by its own switch only', () => {
+    expect(visiblePermissions({})).toEqual(without([...calls, ...voice]));
+    expect(visiblePermissions({ WHATSAPP_CALLING_ENABLED: 'true' })).toEqual(without(voice));
+    expect(visiblePermissions({ VOICE_AGENT_ENABLED: 'true' })).toEqual(without(calls));
+    expect(visiblePermissions({ WHATSAPP_CALLING_ENABLED: 'true', VOICE_AGENT_ENABLED: 'true' })).toEqual(PERMISSIONS);
+    for (const value of ['', '1', 'TRUE', 'on', ' true']) expect(visiblePermissions({ VOICE_AGENT_ENABLED: value })).not.toContain('voice.use');
   });
 });

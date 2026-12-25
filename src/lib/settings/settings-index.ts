@@ -80,6 +80,8 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   setting('handoff-reminder', 'Reminder for chats waiting for a person', 'inbox', ['handoff', 'unassigned', 'ai handover', 'reminder'], 'handoff-reminder'),
   setting('assignment', 'Assignment mode', 'inbox', ['assign', 'auto assign', 'manual'], 'assignment'),
   setting('visibility', 'Agent visibility', 'inbox', ['see all chats', 'own chats', 'privacy'], 'visibility'),
+  // ca1-e (VOICE_AGENT_ENABLED): the settings page hides the section, and so this entry, while the channel state has no `voice`.
+  section('voice', 'AI phone calls', ['voice', 'phone', 'call recording', 'transcript', 'phone line', 'greeting'], 'edit-settings'),
   section('media', 'Media library', ['images', 'files', 'uploads', 'pictures', 'video']),
   section('templates', 'Templates', ['message templates', 'hsm', 'approval', 'whatsapp templates']),
   section('quick-replies', 'Quick replies', ['canned responses', 'saved replies', 'shortcuts', 'snippets']),
@@ -122,6 +124,7 @@ export const RELATED_SETTINGS: Partial<Record<SettingsIndexSection, readonly str
   'audit-log': ['members', 'security', 'needs-review'],
   'needs-review': ['audit-log', 'inbox'],
   inbox: ['working-hours', 'away-message', 'routing', 'quick-replies'],
+  voice: ['workspace', 'audit-log'],
   whatsapp: ['templates', 'whatsapp-numbers', 'quick-replies'],
   channels: ['whatsapp', 'instagram', 'templates'],
   webchat: ['channels', 'whatsapp', 'instagram'],

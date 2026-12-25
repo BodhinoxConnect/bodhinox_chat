@@ -115,6 +115,12 @@ export async function scheduleWork() {
   // v2.0-a: WhatsApp calls left ringing (returns 0 without a query while the calling switch is off).
   await import('@/lib/whatsapp/calling/sweep').then((m) => m.scheduleCallSweeps())
     .catch(() => console.error('[worker] call sweep scheduling failed'));
+  // ca1-d: AI calls no word came for, once a minute whether voice is on or off, and Plivo's call records every two minutes
+  // (returns 0 without a query while this worker has no Plivo credentials).
+  await import('@/lib/voice/sweep').then((m) => m.scheduleVoiceSweeps())
+    .catch(() => console.error('[worker] voice sweep scheduling failed'));
+  await import('@/lib/voice/sweep').then((m) => m.scheduleProviderRecords())
+    .catch(() => console.error('[worker] voice provider records scheduling failed'));
   // v1.1-e: numbers whose phone app has been silent for days (returns 0 without a query while its switch is off).
   await import('@/lib/whatsapp/phone-app-inactivity').then((m) => m.schedulePhoneAppInactivity())
     .catch(() => console.error('[worker] phone app inactivity scheduling failed'));
@@ -282,6 +288,14 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
   if (job.type === 'support.link_deliver') {
     // One support-link event to the SOP app; the event row names its workspace (no job tenant, so a purge keeps it).
     await (await import('@/lib/support/link/deliver')).deliverOutboxJob(job);
+    return;
+  }
+  if (job.type === 'voice.status')
+    // ca1-d: one report of Plivo on an ended AI call. The workspace comes from our own line, by the dialled number.
+    return (await import('@/lib/voice/provider-status')).runVoiceStatus(job.payload, assertLease);
+  if (job.type === 'voice.provider_records') {
+    // ca1-d: Plivo's call records, for every line of the platform. An error of Plivo is stored, not thrown.
+    await (await import('@/lib/voice/telephony/plivo-records')).runProviderRecords(assertLease);
     return;
   }
   if (job.type === 'workspace.purge_storage')
@@ -659,6 +673,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'whatsapp.calls_sweep')
       // v2.0-a: ringing calls older than 90 s become missed (idempotent).
       await (await import('@/lib/whatsapp/calling/sweep')).runCallsSweep(accountId);
+    else if (job.type === 'voice.calls_sweep')
+      // ca1-d: AI calls no word came for become unknown and free their live-call slot (idempotent).
+      await (await import('@/lib/voice/sweep')).runVoiceCallsSweep(accountId);
     else if (job.type === 'whatsapp.call_permission_request')
       // v2.0-c: asks once per missed call; an unclear result is never sent again.
       await (await import('@/lib/whatsapp/calling/permission-job')).runAutoPermissionRequest(accountId, uuid(job.payload.callId));

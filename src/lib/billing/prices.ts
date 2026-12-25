@@ -104,7 +104,8 @@ export async function listPlanCatalogue(db: Prisma.TransactionClient | ReturnTyp
     WHERE EXISTS (SELECT 1 FROM plan_prices pp WHERE pp.plan = p.id AND pp.active) ORDER BY p.sort`;
   return rows.map((r) => {
     const e = entitlementsFromTerms({ planId: r.id, planName: r.name, versionId: null, version: null, features: r.features ?? {}, limits: r.limits ?? {} });
-    // Website chat keys are left out while WEBCHAT_ENABLED is off (catalogue unchanged from before V1.2).
+    // Keys behind a switch that is off are left out (catalogue unchanged from before V1.2), and so are the AI calling limits
+    // of a plan without voice_agent.
     return withoutSwitchedPlanKeys({ id: r.id, name: r.name, features: e.features, limits: e.limits });
   });
 }

@@ -19,7 +19,8 @@ export async function GET() {
       const credits = entitlements.limits.ai_messages;
       const limits = credits === null ? entitlements.limits
         : { ...entitlements.limits, ai_messages: quartersToCredits(aiCreditLimitQuarters(credits, await aiCreditState(tx, ctx.accountId))) };
-      // Website chat keys are left out while WEBCHAT_ENABLED is off (body unchanged from before V1.2).
+      // Keys behind a switch that is off are left out (body unchanged from before V1.2), and so are the AI calling limits
+      // of a workspace without voice_agent.
       return withoutSwitchedPlanKeys({ ...entitlements, limits, usage: await currentUsage(tx, ctx.accountId) });
     });
     return NextResponse.json(body, { headers: { 'Cache-Control': 'private, no-store' } });

@@ -198,6 +198,14 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Shopify store on PostgreSQL
     // A store-created contact with a conversation keeps its phone but loses the store's name and email.
     expect(await deliver('customers/redact', { customer: { id: 906 }, orders_to_redact: [6] })).toBe('redacted');
     expect(await contactByPhone(`+9197${seed}6`)).toMatchObject({ name: `9197${seed}6`, phone: `9197${seed}6`, email: null });
+    // One whose only contact with the workspace was an AI call (ca1-a) is kept the same way, with the call.
+    expect(await deliver('orders/create', order(8))).toBe('recorded');
+    const phoned = await contactByPhone(`+9197${seed}8`);
+    const call = (await owner.query(`INSERT INTO voice_calls(account_id,channel,direction,status,contact_id,livekit_call_id,max_call_seconds,answered_at,ended_at)
+      VALUES($1,'pstn','inbound','completed',$2,$3,300,now(),now()) RETURNING id`, [accountA, phoned.id, randomUUID()])).rows[0].id;
+    expect(await deliver('customers/redact', { customer: { id: 908 }, orders_to_redact: [8] })).toBe('redacted');
+    expect(await contactByPhone(`+9197${seed}8`)).toMatchObject({ id: phoned.id, name: `9197${seed}8`, email: null });
+    expect((await owner.query('SELECT contact_id FROM voice_calls WHERE id=$1', [call])).rows).toEqual([{ contact_id: phoned.id }]);
     const left = (await owner.query(
       "SELECT count(*)::int AS n FROM contacts WHERE account_id=$1 AND (email LIKE 'asha%' OR name='Asha')", [accountA])).rows[0].n;
     expect(left).toBe(0);

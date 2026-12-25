@@ -5894,6 +5894,51 @@ model support_link_receipts {
   received_at DateTime @default(now()) @db.Timestamptz(6)
 }
 
+/// ca1-d (20270401211000_voice_line_status): one ended call as the phone company reported it, before a workspace is known, so no
+/// account_id; worker only. A CHECK clears caller_number when the receipt is finished. Deleted after 30 days.
+model voice_webhook_receipts {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  provider String @default("plivo")
+  /// 'webhook' | 'record'
+  source String
+  /// SHA-256 of 'webhook:' or 'record:' and the call id.
+  dedupe_key String @unique
+  call_uuid String
+  direction String
+  line_number String?
+  caller_number String?
+  initiated_at DateTime @db.Timestamptz(6)
+  answered_at DateTime? @db.Timestamptz(6)
+  ended_at DateTime @db.Timestamptz(6)
+  duration_seconds Int?
+  hangup_code Int?
+  hangup_source String?
+  /// 'waiting' | 'matched' | 'disagrees' | 'duration_gap' | 'unseen' | 'ambiguous' | 'no_line' | 'not_active' | 'outbound' | 'erased'
+  outcome String @default("waiting")
+  /// Should we have a row for it? Set at the first look.
+  row_expected Boolean?
+  looks Int @default(0) @db.SmallInt
+  /// No key on line_id and call_id: every read goes through the line or the call again.
+  line_id String? @db.Uuid
+  call_id String? @db.Uuid
+  received_at DateTime @default(now()) @db.Timestamptz(6)
+  processed_at DateTime? @db.Timestamptz(6)
+  @@index([received_at], map: "voice_webhook_receipts_received_idx")
+  @@index([call_uuid], map: "voice_webhook_receipts_call_idx")
+}
+
+/// ca1-d: how far the phone company's call records were read (read_to). Decides whether a call can be judged; worker only.
+model voice_provider_checks {
+  provider String @id
+  read_to DateTime? @db.Timestamptz(6)
+  last_ok_at DateTime? @db.Timestamptz(6)
+  last_error String?
+  last_error_at DateTime? @db.Timestamptz(6)
+  /// The last finished look back over 24 hours, and where an unfinished one goes on.
+  deep_at DateTime? @db.Timestamptz(6)
+  deep_to DateTime? @db.Timestamptz(6)
+}
+
 /// v2.1-a (20270205400000): WhatsApp Pay settings per number (Razorpay payment configuration name, goods type, business name and address). Admin writes, agents read.
 model whatsapp_pay_configs {
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
@@ -6778,6 +6823,47 @@ model indiamart_connections {
   @@unique([key_fingerprint])
 }
 
+/// ca1-b (20270401210700_voice_internal_api): replay protection of the voice service's signed requests. No tenant data; worker only.
+model voice_internal_receipts {
+  nonce String @id
+  kid String
+  route String
+  received_at DateTime @db.Timestamptz(6) @default(now())
+  @@index([received_at], map: "voice_internal_receipts_received_idx")
+}
+
+/// ca1-b: one row per issued call token, or per claim waiting to be used (src/lib/voice/call-tokens.ts). SHA-256 hashes only; worker only.
+/// (account_id, call_id) references voice_calls, ON DELETE CASCADE. Partial indexes in the SQL: one row per call that is not revoked,
+/// and the live-call slots.
+model voice_call_tokens {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid
+  call_id String @db.Uuid
+  /// No key: read again under RLS, and a stale id is harmless.
+  agent_id String? @db.Uuid
+  issue_no Int @db.SmallInt @default(1)
+  /// The agent process, null for a claim; attempt is its newest accepted try.
+  instance_id String?
+  attempt Int? @db.SmallInt
+  actions String[]
+  claim_hash String? @unique
+  claim_expires_at DateTime? @db.Timestamptz(6)
+  claimed_at DateTime? @db.Timestamptz(6)
+  token_hash String? @unique
+  issued_at DateTime? @db.Timestamptz(6)
+  expires_at DateTime? @db.Timestamptz(6)
+  /// Holds a live-call slot until then.
+  slot_until DateTime? @db.Timestamptz(6)
+  finished_at DateTime? @db.Timestamptz(6)
+  revoked_at DateTime? @db.Timestamptz(6)
+  /// 'reissued' | 'operator'
+  revoked_reason String?
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([call_id, issue_no])
+  @@unique([call_id, instance_id])
+}
+
 /// ie-g: one IndiaMART enquiry, stored once for ever (rows outlive the connection; an erased one keeps only its id).
 /// 20270314200100: (account_id, contact_id) references contacts, ON DELETE SET NULL (contact_id).
 model indiamart_leads {
@@ -6873,6 +6959,179 @@ model ticket_events {
 model ticket_counters {
   account_id String @id @db.Uuid
   next_number Int @default(1)
+}
+
+/// ca1-a (20270401210000_voice_tables): AI calling (VOICE_AGENT_ENABLED, off). One row per workspace, written by admins; no row means
+/// off. A CHECK refuses enabled with recording until consent_confirmed_at is set.
+model voice_settings {
+  account_id String @id @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  enabled Boolean @default(false)
+  /// 'off' | 'on'
+  recording_mode String @default("on")
+  retention_days Int @default(90)
+  default_max_call_seconds Int @default(300)
+  consent_confirmed_at DateTime? @db.Timestamptz(6)
+  consent_confirmed_by String? @db.Uuid
+  updated_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+}
+
+/// ca1-a: a phone number the AI answers. The app role updates label and agent_id only and cannot read sip_trunk_id (column grants: a
+/// new column must be granted by name). One live row per number and per trunk across all workspaces (partial unique indexes in the
+/// SQL). (account_id, agent_id) references ai_agents, ON DELETE SET NULL (agent_id).
+model voice_lines {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  label String
+  /// Digits only with the country code, like contacts.phone_normalized.
+  phone_number String
+  provider String @default("plivo")
+  sip_trunk_id String?
+  /// 'pending' | 'active' | 'paused'
+  status String @default("pending")
+  agent_id String? @db.Uuid
+  created_by String? @db.Uuid
+  deleted_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+}
+
+/// ca1-a: how an AI agent sounds on a call, written by admins; deleted with the agent. The allowed languages are in src/lib/voice/config.ts.
+model voice_agent_profiles {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  agent_id String @db.Uuid
+  enabled Boolean @default(false)
+  language String @default("en-IN")
+  switch_languages String[] @default([])
+  voice_name String?
+  speed Decimal @db.Decimal(3, 2) @default(1.00)
+  /// 'polite' | 'formal' | 'casual'
+  formality String @default("polite")
+  greeting String?
+  max_call_seconds Int?
+  updated_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, agent_id])
+}
+
+/// ca1-a: one AI call on any channel, written by the worker only (src/lib/voice/state.ts decides status). remote_phone is kept only
+/// while no contact carries the number (CHECK). Composite keys in the SQL: line, agent, contact, conversation and WhatsApp call SET
+/// NULL; a deleted contact leaves its number here (trigger contacts_voice_calls_keep_number). No unique key may hold contact_id (crm_merge_contacts). Partial indexes are owned by the SQL.
+model voice_calls {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// 'pstn' | 'whatsapp' | 'web_test'
+  channel String
+  direction String
+  /// 'inbound' | 'service' | 'transactional' | 'promotional'
+  purpose String @default("inbound")
+  /// 'ringing' | 'dialing' | 'in_progress' | 'completed' | 'missed' | 'failed' | 'unknown'
+  status String
+  line_id String? @db.Uuid
+  agent_id String? @db.Uuid
+  contact_id String? @db.Uuid
+  conversation_id String? @db.Uuid
+  whatsapp_call_id String? @db.Uuid
+  remote_phone String?
+  livekit_call_id String
+  provider_call_id String?
+  engine String?
+  language String?
+  max_call_seconds Int
+  started_at DateTime @db.Timestamptz(6) @default(now())
+  answered_at DateTime? @db.Timestamptz(6)
+  ended_at DateTime? @db.Timestamptz(6)
+  last_event_at DateTime @db.Timestamptz(6) @default(now())
+  duration_seconds Int?
+  provider_duration_seconds Int?
+  /// A signed Plivo status matched this call (ca1-d).
+  provider_confirmed_at DateTime? @db.Timestamptz(6)
+  ended_by String?
+  end_reason String?
+  /// The member of a web_test call; audit identity.
+  started_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([account_id, livekit_call_id], map: "voice_calls_livekit_call_key")
+  @@index([account_id, started_at(sort: Desc)], map: "voice_calls_account_started_idx")
+}
+
+/// ca1-a: the words of a call, the only voice table with them. A stored turn never changes (no UPDATE grant); deleted with the call.
+model voice_call_turns {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  call_id String @db.Uuid
+  seq Int
+  /// 'caller' | 'agent'
+  speaker String
+  content String
+  language String?
+  started_ms Int?
+  ended_ms Int?
+  interrupted Boolean @default(false)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, call_id, seq])
+}
+
+/// ca1-a: what happened on a call, without words and deliberately without JSON. applied = false: stored but changed no status.
+model voice_call_events {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  call_id String @db.Uuid
+  event_key String
+  kind String
+  /// 'service' | 'provider' | 'app' | 'sweep'
+  source String
+  code String?
+  value_ms Int?
+  applied Boolean
+  occurred_at DateTime @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, call_id, event_key])
+  @@index([account_id, call_id, occurred_at], map: "voice_call_events_call_time_idx")
+}
+
+/// ca1-a: one row of numbers per call; a repeated post replaces it with whole totals.
+model voice_call_metrics {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  call_id String @db.Uuid
+  caller_turns Int @default(0)
+  agent_turns Int @default(0)
+  interruptions Int @default(0)
+  first_reply_ms Int?
+  reply_p50_ms Int?
+  reply_p95_ms Int?
+  stop_p90_ms Int?
+  stt_seconds Int?
+  tts_characters Int?
+  llm_input_tokens Int?
+  llm_output_tokens Int?
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, call_id])
+}
+
+/// ca1-a: where a call's audio is (private storage, key built from the ids). call_id is nulled when the call goes; the hourly retention
+/// step then deletes the file and the row. One row per call (partial unique index in the SQL).
+model voice_call_recordings {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  call_id String? @db.Uuid
+  /// 'pending' | 'ready' | 'failed'
+  status String @default("pending")
+  mime_type String
+  /// While 'pending': the size the service declared.
+  byte_size BigInt?
+  duration_seconds Int?
+  /// Until then a file can still arrive, so nothing sweeps the row.
+  upload_expires_at DateTime @db.Timestamptz(6)
+  ready_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@index([account_id, created_at], map: "voice_call_recordings_sweep_idx")
 }
 
 // v2.2-e customer tickets, part 2 (prisma/migrations/20270316100200_ticket_part2_tables and the key files after it).

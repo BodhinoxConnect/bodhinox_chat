@@ -10,7 +10,7 @@ const h = vi.hoisted(() => ({
   finish: null as string | null,
   ordered: false,
   support: false,
-  purgeRow: [] as { cleared: boolean }[],
+  purgeRow: [] as { cleared: boolean; settled: boolean }[],
   storage: { configured: true, done: true, calls: 0 },
   updates: 0,
 }));
@@ -66,7 +66,7 @@ const ON = { WORKSPACE_PURGE_ENABLED: 'true' };
 
 beforeEach(() => {
   resetWorkspacePurgeScheduleForTests();
-  Object.assign(h, { due: [], inserted: [], sql: [], contexts: [], options: [], check: null, finish: null, ordered: false, support: false, purgeRow: [{ cleared: false }], updates: 0 });
+  Object.assign(h, { due: [], inserted: [], sql: [], contexts: [], options: [], check: null, finish: null, ordered: false, support: false, purgeRow: [{ cleared: false, settled: false }], updates: 0 });
   h.storage = { configured: true, done: true, calls: 0 };
   vi.spyOn(console, 'info').mockImplementation(() => undefined);
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -105,7 +105,7 @@ describe('[BIL-03][SEC-01] workspace purge', () => {
   it('purges a workspace a platform admin ordered deleted while the flag is off, reading the order in the purge transaction', async () => {
     h.ordered = true;
     const result = await runWorkspacePurge(A, {});
-    expect(result).toEqual({ state: 'purged', counts: { contacts: 3, messages: 12 }, invoicesRetained: 2, storageCleared: true });
+    expect(result).toEqual({ state: 'purged', counts: { contacts: 3, messages: 12 }, invoicesRetained: 2, storageCleared: false });
     const order = h.sql.map((q) => (q.includes('deletion_ordered') ? 'order' : q.includes('purged_invoices') ? 'copy'
       : q.includes('purge_finish') ? 'finish' : q.includes('purge_check') ? 'check' : q.includes('support_conversations') ? 'tickets' : 'count'));
     expect(order).toEqual(['order', 'check', 'count', 'copy', 'tickets', 'finish']);
@@ -124,15 +124,16 @@ describe('[BIL-03][SEC-01] workspace purge', () => {
     expect(h.storage.calls).toBe(0);
   });
 
-  it('copies invoices, finishes inside the workspace scope with a long timeout, then clears storage', async () => {
+  it('copies invoices, finishes inside the workspace scope with a long timeout, then removes the files but does not mark storage as cleared yet', async () => {
     const result = await runWorkspacePurge(A, ON);
-    expect(result).toEqual({ state: 'purged', counts: { contacts: 3, messages: 12 }, invoicesRetained: 2, storageCleared: true });
+    expect(result).toEqual({ state: 'purged', counts: { contacts: 3, messages: 12 }, invoicesRetained: 2, storageCleared: false });
     const step = (q: string) => (q.includes('purged_invoices') ? 'copy' : q.includes('purge_finish') ? 'finish' : q.includes('purge_check') ? 'check'
       : q.includes('support_link_outbox') ? 'link' : q.includes('support_conversations') ? 'tickets' : 'count');
     expect(h.sql.map(step)).toEqual(['check', 'count', 'copy', 'tickets', 'finish']);
     expect(h.contexts[0]).toEqual({ accountId: A, role: 'owner' });
     expect(h.options[0]).toEqual({ timeoutMs: 10 * 60_000 });
-    expect(h.updates).toBe(1);
+    expect(h.storage.calls).toBe(1);
+    expect(h.updates).toBe(0);
   });
 
   it('tells the support app in the purge transaction when the workspace ever had a ticket', async () => {
@@ -148,17 +149,25 @@ describe('[BIL-03][SEC-01] workspace purge', () => {
     await expect(runWorkspacePurge(A, ON)).rejects.toThrow(/not_due/);
   });
 
+  it('marks storage as cleared only when an upload address given out before the purge can no longer be used', async () => {
+    expect(await clearPurgedWorkspaceStorage(A)).toBe(false);
+    expect([h.storage.calls, h.updates]).toEqual([1, 0]);
+    h.purgeRow = [{ cleared: false, settled: true }];
+    expect(await clearPurgedWorkspaceStorage(A)).toBe(true);
+    expect([h.storage.calls, h.updates]).toEqual([2, 1]);
+  });
+
   it('never deletes files of a workspace without a purge record, and keeps retrying until the prefix is empty', async () => {
     h.purgeRow = [];
     await expect(clearPurgedWorkspaceStorage(A)).rejects.toThrow(/no purge record/);
     expect(h.storage.calls).toBe(0);
-    h.purgeRow = [{ cleared: false }];
+    h.purgeRow = [{ cleared: false, settled: true }];
     h.storage.done = false;
     expect(await clearPurgedWorkspaceStorage(A)).toBe(false);
     expect(h.updates).toBe(0);
     h.storage.configured = false;
     expect(await clearPurgedWorkspaceStorage(A)).toBe(false);
-    h.purgeRow = [{ cleared: true }];
+    h.purgeRow = [{ cleared: true, settled: true }];
     expect(await clearPurgedWorkspaceStorage(A)).toBe(true);
     await expect(runWorkspacePurge('x', ON)).rejects.toThrow(/Invalid/);
   });

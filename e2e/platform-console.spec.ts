@@ -22,6 +22,8 @@ const RECOVERY_CODE = 'E2E-DELETE-0001';
 let staffId = '';
 let itemId = '';
 let createdDemo = false;
+/** ca1-d: the only number of a call in this file. It must never reach the console. */
+const VOICE_CALLER = '919800012345';
 
 /**
  * After signing in with the password: the admin gets a verified factor (only its existence counts
@@ -69,6 +71,7 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await withDb(async (db) => {
+    if (workspaces[0]) await db.query('DELETE FROM voice_calls WHERE account_id=$1', [workspaces[0].accountId]);
     if (staffId) await db.query('DELETE FROM platform_staff WHERE id=$1', [staffId]);
     if (itemId) await db.query('DELETE FROM billing_reconciliation_items WHERE id=$1', [itemId]);
     if (admin) await db.query('DELETE FROM auth_mfa_factors WHERE user_id=$1', [admin.owner.id]);
@@ -166,6 +169,33 @@ test('a platform admin uses every console page', async ({ page }) => {
   await visit('/platform/health', 'Integration health');
   await expect(page.getByRole('heading', { name: 'Background work' })).toBeVisible();
   await shoot(page, 'health', WIDE);
+
+  // ca1-d: opened from the menu, so a missing menu item fails here.
+  await withDb((db) => db.query(`INSERT INTO voice_calls(account_id,channel,direction,status,remote_phone,livekit_call_id,max_call_seconds,ended_at,end_reason)
+    VALUES($1,'pstn','inbound','missed',$2,$3,300,NOW(),'platform_busy')`, [paid.accountId, VOICE_CALLER, `e2e-${paid.accountId}`]));
+  const voiceReply = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/platform/voice');
+  await nav.getByRole('link', { name: 'Voice health' }).click();
+  await expect(page).toHaveURL(/\/platform\/voice$/);
+  const reply = await voiceReply;
+  expect(reply.status()).toBe(200);
+  expect(await reply.text()).not.toContain(VOICE_CALLER.slice(2));
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Voice health');
+  await expect(page.getByTestId('voice-problems-table')).toContainText(paid.name);
+  await expect(page.locator('body')).not.toContainText(VOICE_CALLER.slice(2));
+  await shoot(page, 'voice', WIDE);
+
+  // Support may open it too; billing may not, by the menu or by the address.
+  const role = (name: string) => withDb((db) => db.query('UPDATE platform_staff SET role=$2 WHERE id=$1', [staffId, name]));
+  try {
+    await role('support');
+    expect((await page.request.get('/api/platform/voice')).status()).toBe(200);
+    await role('billing');
+    expect((await page.request.get('/api/platform/voice')).status()).toBe(403);
+    await page.goto('/platform');
+    await settled(page);
+    await expect(nav.getByRole('link', { name: 'Overview' })).toBeVisible();
+    await expect(nav.getByRole('link', { name: 'Voice health' })).toHaveCount(0);
+  } finally { await role('super_admin'); }
 
   await visit('/platform/support', 'Support access');
   await expect(page.getByRole('table')).toContainText(paid.name);

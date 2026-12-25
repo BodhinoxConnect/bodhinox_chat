@@ -155,6 +155,62 @@ describe('[SEC-01] contact erasure', () => {
     expect(h.contexts.every((c) => (c as { accountId: string }).accountId === A)).toBe(true);
   });
 
+  it('deletes the AI calls before the contact, by link or by either form of the number, and audits a count only (ca1-a)', async () => {
+    const counts = await runContactErasure(A, { contactId: CONTACT, requestedBy: USER }, JOB);
+    const at = (needle: string) => h.sql.findIndex((s) => s.sql.includes(needle));
+    expect(at('DELETE FROM voice_calls')).toBeGreaterThan(-1);
+    expect(at('DELETE FROM voice_calls')).toBeLessThan(at('DELETE FROM contacts'));
+    const step = h.sql[at('DELETE FROM voice_calls')].values[0] as Sql;
+    expect(step.values.slice(0, 2)).toEqual([A, CONTACT]);
+    // Noted, without the number, so a late report of the phone company is not taken for a missed call.
+    expect(at("'erased'")).toBeLessThan(at('DELETE FROM voice_calls'));
+    expect(step.values[2]).toEqual(expect.arrayContaining(['919000012345', '9109000012345']));
+    expect(counts).toMatchObject({ voiceCalls: 1 });
+    const metadata = String(h.sql[at("'contact.erased'")].values.at(-1));
+    expect(JSON.parse(metadata).voiceCalls).toBe(1);
+    expect(metadata).not.toContain('9000012345');
+  });
+
+  it('matches no unlinked AI call by a number that is too short (ca1-a)', async () => {
+    h.contact = [{ phone: '123', wa: null }];
+    await runContactErasure(A, { contactId: CONTACT }, JOB);
+    expect((h.sql.find((s) => s.sql.includes('DELETE FROM voice_calls'))!.values[0] as Sql).values).toEqual([A, CONTACT, []]);
+  });
+
+  it('finishes Plivo\'s waiting reports of a call from this number on this workspace\'s own lines, and audits a count only (ca1-d)', async () => {
+    const counts = await runContactErasure(A, { contactId: CONTACT, requestedBy: USER }, JOB);
+    const at = h.sql.findIndex((s) => s.sql.includes('UPDATE voice_webhook_receipts'));
+    const { sql, values } = h.sql[at];
+    expect(sql).toContain("SET outcome='erased', processed_at=now(), caller_number=NULL");
+    expect(sql).toContain("r.outcome='waiting'");
+    // Receipts name no workspace: without the join, another workspace's report of this caller would go too.
+    expect(sql).toMatch(/EXISTS \(SELECT 1 FROM voice_lines l\s+WHERE l\.account_id=\?::uuid AND l\.phone_number=r\.line_number AND l\.created_at <= r\.initiated_at/);
+    expect(sql).toContain('l.deleted_at IS NULL OR l.deleted_at >= r.initiated_at');
+    expect(values[0]).toEqual(expect.arrayContaining(['919000012345', '9109000012345']));
+    expect(values[1]).toBe(A);
+    // The same transaction as the audit row, so a crash never leaves the contact gone and its number in a report.
+    expect(at).toBeLessThan(h.sql.findIndex((s) => s.sql.includes("'contact.erased'")));
+    expect(counts).toMatchObject({ voiceReports: 1 });
+    expect(String(h.sql.find((s) => s.sql.includes("'contact.erased'"))!.values.at(-1))).not.toContain('9000012345');
+  });
+
+  it('finishes a report in the spellings by which its call is linked to the contact, never of another person, and none by a number that is too short (ca1-d)', async () => {
+    const callers = async (phone: string | null) => {
+      h.contact = [{ phone, wa: null }];
+      h.sql = [];
+      await runContactErasure(A, { contactId: CONTACT }, JOB);
+      return h.sql.find((s) => s.sql.includes('UPDATE voice_webhook_receipts'))!.values[0] as string[];
+    };
+    expect(await callers('123')).toEqual([]);
+    expect(await callers(null)).toEqual([]);
+    // Seven digits: an added or removed zero is another number.
+    expect(await callers('9012345')).toEqual(['9012345']);
+    // Outside India a zero makes another number (caller-number.ts), and contactOf (ca1-b) links by the same rule.
+    expect(await callers('49301234567')).toEqual(['49301234567']);
+    expect(await callers('490301234567')).toEqual(['490301234567']);
+    expect(await callers('00919000012345')).toEqual(['919000012345', '9109000012345']);
+  });
+
   it('matches a number only as a whole token, and cancels only pending deliveries naming the contact id', async () => {
     const re = new RegExp(wholeTokenPattern('919000012345'));
     expect(re.test('{"phone":"919000012345"}')).toBe(true);
@@ -181,7 +237,7 @@ describe('[SEC-01] contact erasure', () => {
     await runContactErasure(A, { contactId: CONTACT }, JOB);
     expect(h.sql.some((s) => s.sql.includes('crm_erasure_phone_number_ids()'))).toBe(true);
     expect(h.sql.some((s) => s.sql.includes('whatsapp_config'))).toBe(false);
-    expect(h.sql.some((s) => s.sql.includes('webhook_receipts'))).toBe(false);
+    expect(h.sql.some((s) => /\bwebhook_receipts/.test(s.sql))).toBe(false);
   });
 
   it('skips receipt matching for a short or missing number and deletes media rows when storage was never configured', async () => {
@@ -191,7 +247,7 @@ describe('[SEC-01] contact erasure', () => {
     await runContactErasure(A, { contactId: CONTACT }, JOB);
     expect(h.removed).toEqual([]);
     expect(h.sql.some((s) => s.sql.includes('DELETE FROM media_objects'))).toBe(true);
-    expect(h.sql.some((s) => s.sql.includes('webhook_receipts'))).toBe(false);
+    expect(h.sql.some((s) => /\bwebhook_receipts/.test(s.sql))).toBe(false);
     await expect(runContactErasure(A, { contactId: 'x' })).rejects.toThrow(/Invalid/);
   });
 });

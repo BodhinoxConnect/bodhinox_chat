@@ -12,9 +12,11 @@ on:
       - 'docs/product/**'
       - 'docs/support-link/**'
       - 'docs/testing/**'
+      - 'docs/voice-internal/**'
       - '!*.md'
       - '!.github/*.md'
       - '!graphify-out/**'
+      - '!services/voice/**'
   push:
     branches: [main, 'codex/**']
     paths:
@@ -26,9 +28,11 @@ on:
       - 'docs/product/**'
       - 'docs/support-link/**'
       - 'docs/testing/**'
+      - 'docs/voice-internal/**'
       - '!*.md'
       - '!.github/*.md'
       - '!graphify-out/**'
+      - '!services/voice/**'
   # Nightly browser tests on main, because pushes to main skip them (see the e2e job).
   schedule:
     - cron: '30 20 * * *'

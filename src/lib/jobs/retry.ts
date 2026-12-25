@@ -16,9 +16,10 @@ export const DEFAULT_MAX_ATTEMPTS = 5;
  * Idempotent messaging work (inbound processing, flow timers, outbound webhooks) gets 8 attempts,
  * retried over about 7.5 hours: losing one is a customer message or automation that never happens.
  * Each re-checks its own state (receipt status, stage checkpoints, timer seq, per-delivery id).
+ * voice.status too (ca1-d): losing one leaves a call without Plivo's proof.
  */
 export const LONG_RETRY_ATTEMPTS = 8;
-const LONG_RETRY_TYPES = new Set(['whatsapp.webhook', 'instagram.webhook', 'inbound.actions', 'flow.timer', 'webhook.delivery']);
+const LONG_RETRY_TYPES = new Set(['whatsapp.webhook', 'instagram.webhook', 'inbound.actions', 'flow.timer', 'webhook.delivery', 'voice.status']);
 
 export function defaultMaxAttempts(type: string): number {
   return LONG_RETRY_TYPES.has(type) ? LONG_RETRY_ATTEMPTS : DEFAULT_MAX_ATTEMPTS;

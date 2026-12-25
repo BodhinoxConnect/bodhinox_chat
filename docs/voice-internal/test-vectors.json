@@ -1,0 +1,340 @@
+{
+  "contract": "voice-internal/v1",
+  "note": "Shared by the app and the Python voice service. Both test suites check every case. All secrets, tokens and codes are fake. See voice-internal-v1.md.",
+  "secret": "test-voice-secret-000000000000000000000000000000",
+  "next_secret": "test-voice-secret-next-1111111111111111111111111",
+  "key_ids": {
+    "secret": "v80190773e403",
+    "next_secret": "v588fde903f6c"
+  },
+  "clock_seconds": 120,
+  "worked_example": {
+    "body_sha256": "d6e4d8ac39b80164eef227b3112c307f7a7040d116c17b6a1baf5c1e90763744",
+    "last_line": "e1680976fc75c90297c259a0ad5eca31c6ea45e5f4755664ca3812871bde4cf9",
+    "v1": "407ce37be70074003b2f058609a4c00d8bad3978c3d2b6042de6ac75d66c3e74"
+  },
+  "signing": [
+    {
+      "name": "the worked example",
+      "secret": "secret",
+      "t": 1767225600,
+      "nonce": "AAAAAAAAAAAAAAAAAAAAAA",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\":1767225700000}",
+      "body_sha256": "d6e4d8ac39b80164eef227b3112c307f7a7040d116c17b6a1baf5c1e90763744",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "signature": "t=1767225600,kid=v80190773e403,n=AAAAAAAAAAAAAAAAAAAAAA,v1=407ce37be70074003b2f058609a4c00d8bad3978c3d2b6042de6ac75d66c3e74"
+    },
+    {
+      "name": "no token: the last line is a hyphen",
+      "secret": "secret",
+      "t": 1767225600,
+      "nonce": "q-7_Zk3vT0aBcDeFgHiJkL",
+      "path": "/api/internal/voice/claim",
+      "body": "{\"claim\":\"bvc_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC\",\"service_version\":\"1.0.0\"}",
+      "body_sha256": "72c9086c6438b2c6391f52fdcfb2d2e0b6b6e4003ff1da21baff6070138682af",
+      "token": null,
+      "signature": "t=1767225600,kid=v80190773e403,n=q-7_Zk3vT0aBcDeFgHiJkL,v1=ab2e615e4f5498db5337191ce803f5d43311c54fe63c2ae57e16d575008b81c0"
+    },
+    {
+      "name": "Telugu text as UTF-8 bytes, not \\u escapes",
+      "secret": "secret",
+      "t": 1767225600,
+      "nonce": "q-7_Zk3vT0aBcDeFgHiJkL",
+      "path": "/api/internal/voice/turns",
+      "body": "{\"turns\":[{\"seq\":0,\"speaker\":\"caller\",\"content\":\"నమస్కారం\",\"started_ms\":0,\"ended_ms\":900,\"language\":\"te-IN\",\"interrupted\":false}],\"events\":[]}",
+      "body_sha256": "e97a8df758a4892bf2b6ee9c18e8f624121a446e578a1e51221329a7664c8d92",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "signature": "t=1767225600,kid=v80190773e403,n=q-7_Zk3vT0aBcDeFgHiJkL,v1=504aa550a78a284a3f78a45c64d3682fa9581862fa72bbfa4dc771851bb816ff"
+    },
+    {
+      "name": "an empty object body",
+      "secret": "secret",
+      "t": 1767225600,
+      "nonce": "q-7_Zk3vT0aBcDeFgHiJkL",
+      "path": "/api/internal/voice/session",
+      "body": "{}",
+      "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "signature": "t=1767225600,kid=v80190773e403,n=q-7_Zk3vT0aBcDeFgHiJkL,v1=51dd1e208f4a433ae8c2d36540a5deec6f1a33d9e19b07e140486b5908cb3d53"
+    },
+    {
+      "name": "the next secret of a rotation",
+      "secret": "next_secret",
+      "t": 1767225600,
+      "nonce": "AAAAAAAAAAAAAAAAAAAAAA",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\":1767225700000}",
+      "body_sha256": "d6e4d8ac39b80164eef227b3112c307f7a7040d116c17b6a1baf5c1e90763744",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "signature": "t=1767225600,kid=v588fde903f6c,n=AAAAAAAAAAAAAAAAAAAAAA,v1=944e086f52c7c05e0c3f850ae92aa5ae565fe938af9f1bb8bd91ca64144aeadc"
+    },
+    {
+      "name": "an answered event, with null for every field that has no value",
+      "secret": "secret",
+      "t": 1767225700,
+      "nonce": "BBBBBBBBBBBBBBBBBBBBBB",
+      "path": "/api/internal/voice/turns",
+      "body": "{\"turns\":[],\"events\":[{\"key\":\"answered\",\"kind\":\"answered\",\"code\":null,\"value_ms\":null,\"at_ms\":1767225610000}]}",
+      "body_sha256": "9ffc7d82b9c74f921334d79ce087e244dedc3e1bce2e5a227f606980167317c7",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "signature": "t=1767225700,kid=v80190773e403,n=BBBBBBBBBBBBBBBBBBBBBB,v1=61e68b0ad69398e1477b8e7bd76ea484bf254a107834faa1ad6b5e1d1f6bd610"
+    },
+    {
+      "name": "a complete finish with its engine",
+      "secret": "secret",
+      "t": 1767225700,
+      "nonce": "DDDDDDDDDDDDDDDDDDDDDD",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"outcome\":\"ended\",\"ended_by\":\"caller\",\"reason\":\"caller_hung_up\",\"answered_at_ms\":1767225610000,\"ended_at_ms\":1767225700000,\"duration_seconds\":90,\"last_seq\":12,\"recording\":\"pending\",\"engine\":\"sarvam_livekit\"}",
+      "body_sha256": "8726f45e5d39d3fbb34385154eab086689abf7c46d82d6ec97da30d815498386",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "signature": "t=1767225700,kid=v80190773e403,n=DDDDDDDDDDDDDDDDDDDDDD,v1=8f6fdc9a8f75a85aa56a0e304128fe638f36668a38dd47851257b4da014df0e1"
+    }
+  ],
+  "verification": [
+    {
+      "name": "accepted",
+      "header": "t=1767225600,kid=v80190773e403,n=AAAAAAAAAAAAAAAAAAAAAA,v1=407ce37be70074003b2f058609a4c00d8bad3978c3d2b6042de6ac75d66c3e74",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\":1767225700000}",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "now": 1767225600,
+      "expect": "ok"
+    },
+    {
+      "name": "accepted: signed with the next secret",
+      "header": "t=1767225600,kid=v588fde903f6c,n=AAAAAAAAAAAAAAAAAAAAAA,v1=944e086f52c7c05e0c3f850ae92aa5ae565fe938af9f1bb8bd91ca64144aeadc",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\":1767225700000}",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "now": 1767225600,
+      "expect": "ok"
+    },
+    {
+      "name": "accepted: 120 s behind",
+      "header": "t=1767225600,kid=v80190773e403,n=AAAAAAAAAAAAAAAAAAAAAA,v1=407ce37be70074003b2f058609a4c00d8bad3978c3d2b6042de6ac75d66c3e74",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\":1767225700000}",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "now": 1767225720,
+      "expect": "ok"
+    },
+    {
+      "name": "accepted: 120 s ahead",
+      "header": "t=1767225600,kid=v80190773e403,n=AAAAAAAAAAAAAAAAAAAAAA,v1=407ce37be70074003b2f058609a4c00d8bad3978c3d2b6042de6ac75d66c3e74",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\":1767225700000}",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "now": 1767225480,
+      "expect": "ok"
+    },
+    {
+      "name": "121 s behind",
+      "header": "t=1767225600,kid=v80190773e403,n=AAAAAAAAAAAAAAAAAAAAAA,v1=407ce37be70074003b2f058609a4c00d8bad3978c3d2b6042de6ac75d66c3e74",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\":1767225700000}",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "now": 1767225721,
+      "expect": "stale"
+    },
+    {
+      "name": "121 s ahead",
+      "header": "t=1767225600,kid=v80190773e403,n=AAAAAAAAAAAAAAAAAAAAAA,v1=407ce37be70074003b2f058609a4c00d8bad3978c3d2b6042de6ac75d66c3e74",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\":1767225700000}",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "now": 1767225479,
+      "expect": "stale"
+    },
+    {
+      "name": "a wrong signature with an old time is not called stale",
+      "header": "t=1767225600,kid=v80190773e403,n=AAAAAAAAAAAAAAAAAAAAAA,v1=407ce37be70074003b2f058609a4c00d8bad3978c3d2b6042de6ac75d66c3e70",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\":1767225700000}",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "now": 1767235599,
+      "expect": "bad_signature"
+    },
+    {
+      "name": "no header",
+      "header": null,
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\":1767225700000}",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "now": 1767225600,
+      "expect": "bad_signature"
+    },
+    {
+      "name": "empty header",
+      "header": "",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\":1767225700000}",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "now": 1767225600,
+      "expect": "bad_signature"
+    },
+    {
+      "name": "over 300 characters",
+      "header": "t=1767225600,kid=v80190773e403,n=AAAAAAAAAAAAAAAAAAAAAA,v1=407ce37be70074003b2f058609a4c00d8bad3978c3d2b6042de6ac75d66c3e74,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\":1767225700000}",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "now": 1767225600,
+      "expect": "bad_signature"
+    },
+    {
+      "name": "parts in another order",
+      "header": "kid=v80190773e403,t=1767225600,n=AAAAAAAAAAAAAAAAAAAAAA,v1=407ce37be70074003b2f058609a4c00d8bad3978c3d2b6042de6ac75d66c3e74",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\":1767225700000}",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "now": 1767225600,
+      "expect": "bad_signature"
+    },
+    {
+      "name": "a space after each comma",
+      "header": "t=1767225600, kid=v80190773e403, n=AAAAAAAAAAAAAAAAAAAAAA, v1=407ce37be70074003b2f058609a4c00d8bad3978c3d2b6042de6ac75d66c3e74",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\":1767225700000}",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "now": 1767225600,
+      "expect": "bad_signature"
+    },
+    {
+      "name": "no nonce",
+      "header": "t=1767225600,kid=v80190773e403,v1=407ce37be70074003b2f058609a4c00d8bad3978c3d2b6042de6ac75d66c3e74",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\":1767225700000}",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "now": 1767225600,
+      "expect": "bad_signature"
+    },
+    {
+      "name": "nonce of 21 characters",
+      "header": "t=1767225600,kid=v80190773e403,n=AAAAAAAAAAAAAAAAAAAAA,v1=407ce37be70074003b2f058609a4c00d8bad3978c3d2b6042de6ac75d66c3e74",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\":1767225700000}",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "now": 1767225600,
+      "expect": "bad_signature"
+    },
+    {
+      "name": "upper-case signature",
+      "header": "t=1767225600,kid=v80190773e403,n=AAAAAAAAAAAAAAAAAAAAAA,v1=407CE37BE70074003B2F058609A4C00D8BAD3978C3D2B6042DE6AC75D66C3E74",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\":1767225700000}",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "now": 1767225600,
+      "expect": "bad_signature"
+    },
+    {
+      "name": "signature cut short",
+      "header": "t=1767225600,kid=v80190773e403,n=AAAAAAAAAAAAAAAAAAAAAA,v1=407ce37be70074003b2f058609a4c00d8bad3978c3d2b6042de6ac75d66c3e",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\":1767225700000}",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "now": 1767225600,
+      "expect": "bad_signature"
+    },
+    {
+      "name": "unknown key id",
+      "header": "t=1767225600,kid=v21194e6701a0,n=AAAAAAAAAAAAAAAAAAAAAA,v1=2a3c576fd68ef8e334f9c1696534daa905ed96e78d4b659fa5e1fd4e691283c0",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\":1767225700000}",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "now": 1767225600,
+      "expect": "bad_signature"
+    },
+    {
+      "name": "wrong secret under a known key id",
+      "header": "t=1767225600,kid=v80190773e403,n=AAAAAAAAAAAAAAAAAAAAAA,v1=2a3c576fd68ef8e334f9c1696534daa905ed96e78d4b659fa5e1fd4e691283c0",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\":1767225700000}",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "now": 1767225600,
+      "expect": "bad_signature"
+    },
+    {
+      "name": "one changed character: signature",
+      "header": "t=1767225600,kid=v80190773e403,n=AAAAAAAAAAAAAAAAAAAAAA,v1=407ce37be70074003b2f058609a4c00d8bad3978c3d2b6042de6ac75d66c3e70",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\":1767225700000}",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "now": 1767225600,
+      "expect": "bad_signature"
+    },
+    {
+      "name": "one changed character: time",
+      "header": "t=1767225601,kid=v80190773e403,n=AAAAAAAAAAAAAAAAAAAAAA,v1=407ce37be70074003b2f058609a4c00d8bad3978c3d2b6042de6ac75d66c3e74",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\":1767225700000}",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "now": 1767225600,
+      "expect": "bad_signature"
+    },
+    {
+      "name": "one changed character: nonce",
+      "header": "t=1767225600,kid=v80190773e403,n=AAAAAAAAAAAAAAAAAAAAAB,v1=407ce37be70074003b2f058609a4c00d8bad3978c3d2b6042de6ac75d66c3e74",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\":1767225700000}",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "now": 1767225600,
+      "expect": "bad_signature"
+    },
+    {
+      "name": "one changed character: body",
+      "header": "t=1767225600,kid=v80190773e403,n=AAAAAAAAAAAAAAAAAAAAAA,v1=407ce37be70074003b2f058609a4c00d8bad3978c3d2b6042de6ac75d66c3e74",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\":1767225700001}",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "now": 1767225600,
+      "expect": "bad_signature"
+    },
+    {
+      "name": "the body written again with a space",
+      "header": "t=1767225600,kid=v80190773e403,n=AAAAAAAAAAAAAAAAAAAAAA,v1=407ce37be70074003b2f058609a4c00d8bad3978c3d2b6042de6ac75d66c3e74",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\": 1767225700000}",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "now": 1767225600,
+      "expect": "bad_signature"
+    },
+    {
+      "name": "one changed character: path",
+      "header": "t=1767225600,kid=v80190773e403,n=AAAAAAAAAAAAAAAAAAAAAA,v1=407ce37be70074003b2f058609a4c00d8bad3978c3d2b6042de6ac75d66c3e74",
+      "path": "/api/internal/voice/finisi",
+      "body": "{\"ended_at_ms\":1767225700000}",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "now": 1767225600,
+      "expect": "bad_signature"
+    },
+    {
+      "name": "made for turns, sent to finish",
+      "header": "t=1767225600,kid=v80190773e403,n=AAAAAAAAAAAAAAAAAAAAAA,v1=1e0ba9deb7e95b3216d31eecf0019a9c4cc23f8ede0c3b77677692a1b66c26bb",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\":1767225700000}",
+      "token": "bvt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "now": 1767225600,
+      "expect": "bad_signature"
+    },
+    {
+      "name": "another token",
+      "header": "t=1767225600,kid=v80190773e403,n=AAAAAAAAAAAAAAAAAAAAAA,v1=407ce37be70074003b2f058609a4c00d8bad3978c3d2b6042de6ac75d66c3e74",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\":1767225700000}",
+      "token": "bvt_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+      "now": 1767225600,
+      "expect": "bad_signature"
+    },
+    {
+      "name": "token removed",
+      "header": "t=1767225600,kid=v80190773e403,n=AAAAAAAAAAAAAAAAAAAAAA,v1=407ce37be70074003b2f058609a4c00d8bad3978c3d2b6042de6ac75d66c3e74",
+      "path": "/api/internal/voice/finish",
+      "body": "{\"ended_at_ms\":1767225700000}",
+      "token": null,
+      "now": 1767225600,
+      "expect": "bad_signature"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+// The AI calling switch (ca1-a): VOICE_AGENT_ENABLED=true on the worker, then on web. Off (unset or anything else)
+// nothing a customer sees changes. Erasure and retention of voice data run whether it is on or off. voiceAgentEnabled: server only.
+export function voiceAgentEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.VOICE_AGENT_ENABLED === 'true';
+}
+
+/**
+ * The same switch for the screens (ca1-e), fixed when the web app is built. Written out in full: Next only replaces the literal
+ * process.env.NEXT_PUBLIC_VOICE_AGENT_ENABLED. It hides or shows screens; every route checks voiceAgentEnabled() itself.
+ */
+export function voiceAgentPublicEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_VOICE_AGENT_ENABLED === 'true';
+}

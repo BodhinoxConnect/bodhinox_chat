@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
+import { voiceConnectSources } from "./src/lib/voice/connect-src";
 
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
@@ -45,7 +46,8 @@ function cspReportOnly(withFrameAncestors: boolean): string {
       // Supabase REST + realtime (WSS). All Meta API calls happen
       // server-side; the Embedded Signup SDK only talks to facebook.com
       // (login status) and runs its popup/iframe from there.
-      "connect-src 'self' https://www.facebook.com https://web.facebook.com",
+      // ca1-e: with the voice switch on, also the one LiveKit project of browser test calls (src/lib/voice/connect-src.ts).
+      ["connect-src 'self' https://www.facebook.com https://web.facebook.com", ...voiceConnectSources(process.env)].join(" "),
       // api.razorpay.com / checkout.razorpay.com: the Razorpay Checkout frame for platform subscriptions.
       "frame-src 'self' https://www.facebook.com https://web.facebook.com https://api.razorpay.com https://checkout.razorpay.com",
       ...(withFrameAncestors ? ["frame-ancestors 'none'"] : []),

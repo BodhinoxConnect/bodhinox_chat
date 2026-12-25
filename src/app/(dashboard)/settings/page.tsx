@@ -35,6 +35,7 @@ import { MediaLibraryCard } from '@/components/settings/media-library-card';
 import { NotificationPreferences } from '@/components/settings/notification-preferences';
 import { TeamSection } from '@/components/settings/team-section';
 import { AuditLogTable } from '@/components/settings/audit-log/audit-log-table';
+import { VoiceSettings } from '@/components/voice/voice-settings';
 import { WorkspaceSection } from '@/components/settings/workspace-section';
 import { ChannelsSection } from '@/components/settings/channels-section';
 import { IntegrationsSection } from '@/components/settings/integrations-section';
@@ -62,6 +63,7 @@ import {
   resolveSection,
   SECTION_META,
   visibleSection,
+  voiceHidden,
   webchatHidden,
   type SettingsSection,
 } from '@/components/settings/settings-sections';
@@ -129,14 +131,17 @@ function SettingsPageInner() {
   const { data: channels, refresh: refreshChannels } = useWorkspaceChannels();
   // The audit log is for admins and owners only (the API refuses everyone else).
   const webchatState = channels?.webchat;
+  const voiceState = channels?.voice;
   const hidden = useMemo(() => {
     const set = new Set(hiddenSections(channels?.enabled ?? null));
     if (!canManageMembers) set.add('audit-log');
     // Website chat (WEBCHAT_ENABLED): shown only when the channel state carries it, so it stays
     // hidden while the switch is off and while the state is unknown (fail closed).
     if (webchatHidden({ webchat: webchatState })) set.add('webchat');
+    // ca1-e AI phone calls: the same rule, and for admins and owners only.
+    if (!canEditSettings || voiceHidden({ voice: voiceState })) set.add('voice');
     return set as ReadonlySet<SettingsSection>;
-  }, [channels?.enabled, webchatState, canManageMembers]);
+  }, [channels?.enabled, webchatState, voiceState, canEditSettings, canManageMembers]);
   const section = visibleSection(resolveSection(rawTab), hidden);
   const sendGuardOn = useSendGuard() !== null;
   // Connecting or removing a number or account here changes a channel's
@@ -253,6 +258,7 @@ function SettingsPageInner() {
         <div id="visibility" className="scroll-mt-4"><VisibilityCard canEdit={canEditSettings} /></div>
       </div>
     ),
+    voice: <VoiceSettings key={accountId} onOpenWorkspace={() => select('workspace')} />,
     'conversion-events': <ConversionEventsSettings key={accountId} canEdit={canEditSettings} />,
     media: <MediaLibraryCard key={accountId} />,
     members: <TeamSection key={accountId} />,

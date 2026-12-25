@@ -1,7 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkspaceChannel, WorkspaceChannels } from '@/lib/channels/workspace';
 
@@ -216,5 +216,17 @@ describe('Sidebar per channel set', () => {
   it('never links to ?tab=whatsapp', () => {
     h.data = workspace({}, {});
     expect(render()).not.toContain('tab=whatsapp');
+  });
+});
+
+describe('Calling agent in the sidebar (ca1-e)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it('needs both the switch of the web build and AI phone calls in this workspace', () => {
+    const shown = (flag: string, voice: boolean) => {
+      vi.stubEnv('NEXT_PUBLIC_VOICE_AGENT_ENABLED', flag);
+      h.data = { ...workspace({}, off), ...(voice ? { voice: { available: true } } : {}) };
+      return render().includes('href="/calling-agent"');
+    };
+    expect([shown('false', false), shown('false', true), shown('true', false), shown('true', true)]).toEqual([false, false, false, true]);
   });
 });

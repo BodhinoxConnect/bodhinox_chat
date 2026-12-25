@@ -122,6 +122,8 @@ const ITEM_COUNTS = {
   ai_agents: (a: string) => Prisma.sql`SELECT count(*)::int AS n FROM ai_agents WHERE account_id=${a}::uuid`,
   // Live website chat widgets (soft-deleted ones free their slot).
   web_widgets: (a: string) => Prisma.sql`SELECT count(*)::int AS n FROM web_widgets WHERE account_id=${a}::uuid AND deleted_at IS NULL`,
+  // Live AI calling lines, paused and pending ones too (a removed line frees its slot).
+  voice_lines: (a: string) => Prisma.sql`SELECT count(*)::int AS n FROM voice_lines WHERE account_id=${a}::uuid AND deleted_at IS NULL`,
 } satisfies Partial<Record<LimitKey, (accountId: string) => Prisma.Sql>>;
 export type ItemLimit = keyof typeof ITEM_COUNTS;
 

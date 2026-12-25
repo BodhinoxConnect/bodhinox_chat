@@ -179,6 +179,27 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('workspace channels on Postg
     expect(await withTenant(ownerOfB, (tx) => tx.$queryRaw<unknown[]>`SELECT 1 FROM automations WHERE account_id=${accountA}::uuid AND channel='instagram'`)).toEqual([]);
   });
 
+  it('reports AI calling (ca1-e) from the plan and from this workspace\'s own data only', async () => {
+    const on = { VOICE_AGENT_ENABLED: 'true' };
+    const voiceOf = async (ctx: TenantContext, env: Record<string, string> = on) => (await withTenant(ctx, (tx) => getWorkspaceChannels(tx, ctx.accountId, env))).voice;
+    const feature = (account: string, value: boolean) => owner.query(`INSERT INTO account_entitlement_overrides(account_id,features,limits,reason,set_by_email)
+      VALUES($1,$2::jsonb,'{}','voice channel test','ops@example.invalid') ON CONFLICT (account_id) DO UPDATE SET features=EXCLUDED.features`, [account, JSON.stringify({ voice_agent: value })]);
+    try {
+      for (const account of [accountA, accountB, accountC]) await feature(account, false);
+      expect(await voiceOf(agentA)).toBeUndefined();
+      // Old data without the plan: a call is enough, and so is a settings row. Another workspace's data is neither.
+      await owner.query("INSERT INTO voice_calls(account_id,channel,direction,status,livekit_call_id,max_call_seconds,ended_at) VALUES($1,'pstn','inbound','missed',$2,300,now())", [accountB, randomUUID()]);
+      await owner.query('INSERT INTO voice_settings(account_id) VALUES($1)', [accountC]);
+      expect([await voiceOf(agentA), await voiceOf(ownerOfB), await voiceOf(ownerOfC)]).toEqual([undefined, { available: false }, { available: false }]);
+      await feature(accountA, true);
+      expect(await voiceOf(agentA)).toEqual({ available: true });
+      expect(await voiceOf(agentA, {})).toBeUndefined();
+    } finally {
+      for (const table of ['voice_calls', 'voice_settings', 'account_entitlement_overrides'])
+        await owner.query(`DELETE FROM ${table} WHERE account_id=ANY($1::uuid[])`, [[accountA, accountB, accountC]]);
+    }
+  });
+
   it('forces row security on workspace_channels', async () => {
     const rls = await owner.query("SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname='workspace_channels'");
     expect(rls.rows[0]).toEqual({ relrowsecurity: true, relforcerowsecurity: true });

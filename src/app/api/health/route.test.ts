@@ -9,6 +9,7 @@ const db = vi.hoisted(() => ({
 vi.mock('@/lib/db/prisma', () => {
   const app = { $queryRaw: vi.fn(async () => { if (!db.appOk) throw new Error('connect ECONNREFUSED db.internal:5432'); return []; }) };
   const tx = { $queryRaw: vi.fn(async (strings: TemplateStringsArray) => {
+    if (strings.join('').includes('crm_ops_voice')) return [{ active_lines: 1, read_to_age_s: 61.7, unconfirmed_1h: 0, unseen_1h: 0, india_block_1h: 0, busy_1h: 0, stuck: 0 }];
     if (!strings.join('').includes('crm_ops_health')) return [];
     db.opsCalls += 1;
     return [db.opsRow];
@@ -74,7 +75,9 @@ describe('[OPS-01] GET /api/health', () => {
       queue: { pendingDue: 0, oldestDueS: null, expiredLeases: 0, failed1h: 0 }, intents: { unknown: 0, stuckDispatching10m: 0 },
       webhooks: { unprocessed15m: 0 }, migrations: { latest: '20261113090100_ops_health_fn' },
       // The web process's own memory; the worker's is unknown here (the mock has no crm_ops_worker_memory_pct).
-      memory: { web: { pct: expect.any(Number), ok: true }, worker: null } } });
+      memory: { web: { pct: expect.any(Number), ok: true }, worker: null },
+      // ca1-d: AI phone calls, numbers only.
+      voice: { activeLines: 1, readToAgeS: 62, unconfirmed1h: 0, unseen1h: 0, indiaBlock1h: 0, busy1h: 0, stuck: 0, ok: true } } });
     const text = JSON.stringify(body);
     expect(text).not.toContain(TOKEN);
     expect(text).not.toMatch(/postgres|password|secret|token|@|https?:|[0-9a-f]{8}-[0-9a-f]{4}-/i);

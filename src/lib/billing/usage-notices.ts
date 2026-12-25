@@ -16,6 +16,7 @@
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
+import { voiceLimitHidden } from '@/lib/webchat/plan-keys';
 import { recordBillingNotice } from './billing-notify';
 import { getEntitlements } from './entitlements';
 import { USAGE_NOTICE_THRESHOLDS, type LimitKey } from './entitlements-catalogue';
@@ -46,6 +47,8 @@ export async function recordUsageNotices(tx: TenantTransaction, accountId: strin
   /** Record only these thresholds (a count gate that allowed an addition records 80% only). */
   only?: readonly NoticeThreshold[];
 }): Promise<NoticeThreshold[]> {
+  // A voice limit is only gated after voice_agent was checked, so the switch alone decides here.
+  if (voiceLimitHidden(input.key, true)) return [];
   const reached = reachedThresholds(input.used, input.limit).filter((t) => !input.only || input.only.includes(t));
   if (!reached.length || input.limit === null) return [];
   const config = await readUsageAlertConfig(tx, accountId);

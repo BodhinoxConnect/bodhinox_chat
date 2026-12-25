@@ -15,6 +15,9 @@
 //      automation step logs and pending-step context; tombstones ad leads; deletes
 //      unanswered AI questions, tasks and customer tickets on it or its chats, WhatsApp form sessions and answers and its notifications;
 //      clears the contact's number where it was typed in a website pop-up and the code was never sent (v2.2-f);
+//      deletes the contact's AI calls and the calls from the same number that belong to no contact (ca1-a; words, events and
+//      metrics cascade; the audio loses its call and goes with the hourly retention sweep, src/lib/voice/retention.ts);
+//      finishes Plivo's waiting reports of a call from the contact's number on one of this workspace's lines (ca1-d);
 //      deletes the contact (conversations, messages with their message_transcripts, notes, tags, identities cascade);
 //      the link to the person's CRM record goes with the contact, and the CRM fields copied into it (v2.1-h); the CRM itself is not touched;
 //      deletes the realtime outbox copies of those rows; writes an audit row (counts only);
@@ -30,6 +33,8 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { removeChatExportsOfDeletedChats } from '@/lib/inbox/chat-export-storage';
 import { removeMedia, storageConfigured } from '@/lib/storage/server';
+import { callerSpellings } from '@/lib/voice/caller-number';
+import { noteRemovedCalls } from '@/lib/voice/removed-calls';
 
 export const CONTACT_ERASE_JOB = 'contact.erase';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -158,7 +163,8 @@ export async function runContactErasure(accountId: string, payload: Record<strin
   }
 
   // 2. Raw inbound webhook copies on this workspace's numbers only (processed ones; never another tenant's).
-  const ids = [found.contact.phone, found.contact.wa].filter((v): v is string => !!v && v.replace(/\D/g, '').length >= MIN_NUMBER_DIGITS);
+  const longEnough = (v: string | null): v is string => !!v && v.replace(/\D/g, '').length >= MIN_NUMBER_DIGITS;
+  const ids = [found.contact.phone, found.contact.wa].filter(longEnough);
   const webhookReceipts = ids.length && found.phoneNumberIds.length ? await worker.$executeRaw`
     DELETE FROM webhook_receipts r WHERE r.provider='meta' AND r.status='processed' AND EXISTS (
       SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(r.payload->'entry')='array' THEN r.payload->'entry' ELSE '[]'::jsonb END) e,
@@ -237,7 +243,22 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     c.crmLog = await tx.$executeRaw`DELETE FROM crm_sync_log WHERE account_id=${accountId}::uuid AND (contact_id=${contactId}::uuid OR subject_id=${contactId}::uuid)`;
     const [links] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM crm_record_links WHERE ${where}`;
     c.crmLinks = links?.n ?? 0;
+    // ca1-a: the contact's AI calls, a running one too, and calls from the same number that were never linked to a contact.
+    const callNumbers = longEnough(found.contact.phone) ? callerSpellings(found.contact.phone) : [];
+    // The contact first, as an ordinary delete locks it: a call being stored for it right now is then seen here, or finds no contact.
+    await tx.$queryRaw`SELECT 1 FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid FOR UPDATE`;
+    const theirCalls = Prisma.sql`c.account_id=${accountId}::uuid
+      AND (c.contact_id=${contactId}::uuid OR (c.contact_id IS NULL AND c.remote_phone = ANY(${callNumbers}::text[])))`;
+    await noteRemovedCalls(tx, theirCalls);
+    c.voiceCalls = await tx.$executeRaw`DELETE FROM voice_calls c WHERE ${theirCalls}`;
     c.contacts = await tx.$executeRaw`DELETE FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`;
+    // ca1-d: Plivo's reports still waiting for a call from this number. After the calls, so the lock order is call, then receipt.
+    // Receipts carry no workspace and the worker sees all of them: only the join to this workspace's lines, at the time of the
+    // call (as in crm_voice_line_for_provider), keeps another workspace's report of the same caller as it is.
+    c.voiceReports = await tx.$executeRaw`UPDATE voice_webhook_receipts r SET outcome='erased', processed_at=now(), caller_number=NULL
+      WHERE r.outcome='waiting' AND r.caller_number = ANY(${callNumbers}::text[]) AND EXISTS (SELECT 1 FROM voice_lines l
+        WHERE l.account_id=${accountId}::uuid AND l.phone_number=r.line_number AND l.created_at <= r.initiated_at
+          AND (l.deleted_at IS NULL OR l.deleted_at >= r.initiated_at))`;
     // Realtime copies of the contact, its conversations and messages, including the delete events just written.
     const refs = [contactId, ...conversations.map((r) => r.id)];
     c.realtimeEvents = await tx.$executeRaw`DELETE FROM outbox_events WHERE account_id=${accountId}::uuid AND (

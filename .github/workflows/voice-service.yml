@@ -1,0 +1,36 @@
+name: Voice service
+# services/voice is not part of the app, so it has its own checks, which run only on a pull request that
+# touches it (or by hand) and publish nothing. No secret and no provider is used. Never on a push to main:
+# Railway's Wait for CI skips the production deploy when any workflow on the commit fails.
+on:
+  pull_request:
+    paths: ['services/voice/**', 'docs/voice-internal/**', '.github/workflows/voice-service.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: voice-service-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  checks:
+    name: lint, types, tests and image
+    runs-on: ubuntu-latest
+    env:
+      IN_REPO: docker run --rm -v ${{ github.workspace }}:/repo -w /repo/services/voice voice-service-test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build --target test -t voice-service-test services/voice
+      - name: Lint
+        run: $IN_REPO ruff check .
+      - name: Type check
+        run: $IN_REPO mypy
+      - name: Tests
+        run: $IN_REPO python -m pytest -q
+      - name: Image
+        run: |
+          docker build -t voice-service services/voice
+          docker run --rm --network none voice-service python -c "import voice_service.main"
+      # Report only: a new advisory must not block a pull request that did not cause it.
+      - name: Known package problems
+        continue-on-error: true
+        run: $IN_REPO pip-audit --disable-pip --require-hashes -r requirements.txt

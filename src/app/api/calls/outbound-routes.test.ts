@@ -41,6 +41,7 @@ vi.mock('@/lib/rate-limit', () => ({
   rateLimitResponse: () => Response.json({ error: 'slow down' }, { status: 429 }),
 }));
 vi.mock('@/lib/calls/call-list', () => ({ listCalls: h.listCalls, parseCallFilter: () => ({}) }));
+vi.mock('@/lib/voice/call-list', () => ({ listAllCalls: vi.fn() }));
 vi.mock('@/lib/calls/outbound', () => ({ placeCall: h.placeCall, getOutboundSession: h.getOutboundSession }));
 vi.mock('@/lib/whatsapp/calling/permissions', () => ({
   getConversationCallState: h.getConversationCallState, listCallPermissions: h.listCallPermissions, parsePermissionFilter: () => ({}),

@@ -54,8 +54,8 @@ describe('LIMIT_POLICY coverage', () => {
     const missing = LIMITS.filter((key) => LIMIT_POLICY[key] !== 'soft' && LIMIT_POLICY[key] !== 'per_reply' && !gated.has(key));
     expect(missing).toEqual([]);
     expect(LIMITS.filter((key) => LIMIT_POLICY[key] === 'per_reply')).toEqual(['ai_context_tokens']);
-    // No limit is display-only any more: the monthly message and active-contact limits gate campaign sends.
-    expect(LIMITS.filter((key) => LIMIT_POLICY[key] === 'soft')).toEqual([]);
+    // The one soft limit is an allowance: included AI calling minutes never stop a call.
+    expect(LIMITS.filter((key) => LIMIT_POLICY[key] === 'soft')).toEqual(['voice_minutes_included']);
   }, 30_000); // reads every source file: slow when the whole suite runs in parallel
 });
 

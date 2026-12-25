@@ -88,6 +88,9 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'status.confirm_email', 'status.notify',
   // v2.1-d: one contact sent to a connected CRM (queued by a trigger on contacts and by lib/integrations/crm/sync-queue).
   'crm.sync',
+  // ca1-d: Plivo's word on one ended AI call (inserted directly with its receipt by lib/voice/provider-receipts), the reader of
+  // Plivo's call records, and the one-minute sweep of stuck AI calls (lib/voice/sweep).
+  'voice.status', 'voice.provider_records', 'voice.calls_sweep',
   // v2.4-g: one lead to Mailchimp (inserted directly by lib/integrations/email-tools/queue).
   'email_tools.push',
   // v2.2-e: webhooks of a customer ticket change and the "ticket solved" message (inserted directly by lib/customer-tickets/outbox).

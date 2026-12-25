@@ -159,7 +159,8 @@
     "basic": "Básico",
     "myAutomations": "Minhas automações",
     "keywords": "Palavras-chave",
-    "support": "Suporte"
+    "support": "Suporte",
+    "callingAgent": "Agente de chamadas"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notificações, 1 não lida} other {Notificações, # não lidas}}",
@@ -6587,7 +6588,8 @@
       "conversion-events": "Eventos de conversão",
       "workspace": "Espaço de trabalho",
       "integrations": "Integrações",
-      "audit-log": "Registro de auditoria"
+      "audit-log": "Registro de auditoria",
+      "voice": "Chamadas telefônicas com IA"
     },
     "groups": {
       "account": "Conta",
@@ -7179,7 +7181,8 @@
         "web_chat_unbranded": "Chat do site sem a marca Bodhinox",
         "shop_unbranded": "Loja sem a marca Bodhinox",
         "link_page_plus": "Página de links: mais links",
-        "link_page": "Página de links sem loja"
+        "link_page": "Página de links sem loja",
+        "voice_agent": "Chamadas com IA"
       },
       "limits": {
         "seats": "Membros e convites abertos",
@@ -7209,7 +7212,9 @@
         "knowledge_sources": "Fontes de conhecimento de IA",
         "knowledge_file_bytes": "Maior arquivo de conhecimento",
         "ai_context_tokens": "Contexto de IA por resposta (tokens)",
-        "web_widgets": "Widgets de chat do site"
+        "web_widgets": "Widgets de chat do site",
+        "voice_lines": "Linhas de chamadas com IA",
+        "voice_minutes_included": "Minutos de chamadas com IA incluídos neste mês"
       },
       "loadFailed": "Não foi possível carregar seu plano",
       "retry": "Tentar novamente",
@@ -7636,7 +7641,10 @@
         "ai_knowledge": "Controlar quem vê as fontes de conhecimento",
         "ai_settings": "Gerenciar as configurações do assistente de IA",
         "calls_use": "Atender e fazer chamadas do WhatsApp",
-        "calls_settings": "Ativar ou desativar chamadas do WhatsApp de um número"
+        "calls_settings": "Ativar ou desativar chamadas do WhatsApp de um número",
+        "voice_use": "Ver chamadas com IA e iniciar uma chamada de teste",
+        "voice_settings": "Gerenciar as configurações de chamadas com IA",
+        "voice_review": "Ouvir gravações e ler transcrições de chamadas com IA"
       }
     },
     "auditLog": {
@@ -20691,6 +20699,7 @@
       "aiPrices": "Preços de IA",
       "tickets": "Tickets de clientes",
       "whatsapp": "Contas do WhatsApp",
+      "voice": "Saúde da voz",
       "shopDomains": "Endereços das lojas",
       "status": "Página de status"
     },
@@ -21966,6 +21975,121 @@
         "unknown_account": "Esse espaço de trabalho não existe.",
         "rate_limited": "Muitas tentativas. Espere um minuto e tente novamente.",
         "failed": "Não foi possível desativar a lista. Tente novamente."
+      }
+    },
+    "voice": {
+      "title": "Saúde da voz",
+      "intro": "Ligações telefônicas com IA de todos os espaços de trabalho, conferidas com os registros da própria Plivo. Só ids e códigos, nunca um número de telefone nem o que foi dito.",
+      "loadFailed": "Não foi possível carregar a saúde da voz.",
+      "noCalls": "Ainda não há ligações nos últimos 7 dias.",
+      "errors": {
+        "sign_in_failed": "A Plivo recusou o login",
+        "too_many": "Solicitações demais",
+        "unavailable": "Não foi possível acessar a Plivo",
+        "bad_reply": "Não foi possível ler a resposta da Plivo"
+      },
+      "check": {
+        "title": "Registros de ligações da Plivo",
+        "states": {
+          "ok": "Em dia",
+          "late": "Atrasado",
+          "error": "A última verificação falhou",
+          "not_connected": "A Plivo não está conectada"
+        },
+        "hints": {
+          "ok": "Cada ligação é comparada com o registro que a Plivo tem dela.",
+          "late": "Os registros estão mais de 15 minutos atrasados, então as ligações mais novas não podem ser verificadas. O worker está em execução e ainda tem o acesso à Plivo?",
+          "error": "O worker pergunta de novo a cada 2 minutos e continua de onde parou. Até lá, as ligações mais novas não podem ser verificadas.",
+          "not_connected": "Nenhuma verificação foi feita até agora. O worker precisa do acesso à Plivo para verificar as ligações."
+        },
+        "readTo": "Registros completos até",
+        "lastOk": "Última verificação bem-sucedida",
+        "lastError": "Última verificação com falha",
+        "lastWebhook": "Última mensagem da Plivo",
+        "never": "Nunca",
+        "none": "Nenhuma",
+        "noWebhook": "Nenhuma recebida",
+        "lines": "Linhas",
+        "lineCounts": "{active} ativas, {pending} pendentes, {paused} pausadas",
+        "liveNow": "Ligações em andamento agora"
+      },
+      "counts": {
+        "title": "Ligações",
+        "calls": "Ligações",
+        "day": "Últimas 24 horas",
+        "week": "Últimos 7 dias",
+        "groups": {
+          "result": "Como as ligações terminaram",
+          "checked": "Comparadas com a Plivo",
+          "missedByUs": "Ligações que deixamos passar",
+          "refused": "Recusadas ou bloqueadas"
+        },
+        "rows": {
+          "completed": "Concluídas",
+          "missed": "Perdidas",
+          "failed": "Com falha",
+          "unknown": "Fim desconhecido",
+          "confirmed": "Confirmadas pela Plivo",
+          "notConfirmed": "Não confirmadas: a Plivo não tem essa ligação",
+          "cannotCheck": "Não dá para verificar: os registros da Plivo ainda não foram lidos",
+          "settledLater": "Encerradas pelo nosso tempo limite e depois resolvidas pelo registro da Plivo",
+          "disagrees": "Nós e a Plivo discordamos sobre se foi atendida",
+          "durationGap": "Duração diferente",
+          "unseenExpected": "A Plivo tem a ligação e nós também deveríamos ter",
+          "unseenOther": "A Plivo tem a ligação e é normal que nós não",
+          "ambiguous": "Mais de uma ligação corresponde ao registro da Plivo",
+          "busy": "Recusadas porque todas as vagas estavam em uso",
+          "indiaBlock": "Bloqueadas por sair da Índia (código 4590)"
+        }
+      },
+      "reply": {
+        "title": "Tempo de resposta, últimos 7 dias",
+        "hint": "Quanto tempo quem ligou esperou o agente responder. Cada valor é o do meio entre as ligações, não entre todas as respostas.",
+        "p50": "Resposta típica",
+        "p95": "Respostas lentas (percentil 95)",
+        "calls": "Ligações medidas",
+        "seconds": "{value} s",
+        "empty": "Ainda não há ligação atendida com medições."
+      },
+      "problems": {
+        "title": "Ligações que precisam de atenção",
+        "hint": "Os últimos 30 dias, das mais novas para as mais antigas. Uma ligação pode aparecer por dois motivos.",
+        "empty": "Nenhum problema encontrado.",
+        "emptyUnchecked": "Nenhum problema na lista, mas os registros da Plivo não estão em dia, então as ligações mais novas não foram verificadas.",
+        "truncated": "Mostrando os {count} problemas mais novos. Pode haver outros mais antigos.",
+        "answered": "Atendida",
+        "notAnswered": "Não atendida",
+        "expected": "deveríamos ter",
+        "notExpected": "normal",
+        "noRow": "Sem registro",
+        "columns": {
+          "at": "Horário",
+          "workspace": "Espaço de trabalho",
+          "kind": "Problema",
+          "code": "Código da Plivo",
+          "state": "Nosso estado",
+          "callId": "Id da ligação",
+          "providerId": "Id da Plivo"
+        },
+        "kinds": {
+          "not_confirmed": "Não confirmada",
+          "unseen": "Ligação que deixamos passar",
+          "ambiguous": "Mais de uma corresponde",
+          "disagrees": "A Plivo discorda",
+          "duration_gap": "Duração diferente",
+          "busy": "Recusada por ocupado",
+          "india_block": "Saiu da Índia",
+          "unknown": "Fim desconhecido"
+        },
+        "states": {
+          "ringing": "Tocando",
+          "dialing": "Discando",
+          "in_progress": "Em andamento",
+          "completed": "Concluída",
+          "missed": "Perdida",
+          "failed": "Com falha",
+          "unknown": "Fim desconhecido"
+        }
       }
     },
     "shopDomains": {
@@ -25582,7 +25706,8 @@
       "booking-settings": "Configurações de agendamento",
       "needs-review": "Para revisar",
       "consent-keywords": "Palavras de cancelamento",
-      "send-guard": "Horário de silêncio e limite de marketing"
+      "send-guard": "Horário de silêncio e limite de marketing",
+      "voice": "Chamadas telefônicas com IA"
     }
   },
   "Workspaces": {
@@ -26794,7 +26919,17 @@
       "emptyMissed": "Nenhuma chamada perdida",
       "failed": "Não foi possível carregar as chamadas",
       "loadMore": "Carregar mais",
-      "permissionsLink": "Permissões de chamada"
+      "permissionsLink": "Permissões de chamada",
+      "source": "Tipo de chamada",
+      "sources": {
+        "all": "Todas as chamadas",
+        "whatsapp": "Chamadas do WhatsApp",
+        "voice": "Chamadas de IA"
+      },
+      "line": "Linha telefônica",
+      "allLines": "Todas as linhas",
+      "exportHint": "Somente chamadas do WhatsApp",
+      "emptyAdminsOnly": "Chamadas de IA sem conversa são exibidas apenas para administradores."
     },
     "line": {
       "missed": "Chamada perdida",
@@ -28589,5 +28724,287 @@
   "ApiKeyAlert": {
     "title": "A chave de API \"{name}\" expira em breve",
     "text": "Ela para de funcionar em {days, plural, one {# dia} other {# dias}}. Renove-a em Configurações, API e webhooks."
+  },
+  "Voice": {
+    "home": {
+      "title": "Agente de chamadas",
+      "agents": {
+        "title": "Agentes de IA",
+        "body": "Voz, saudação e chamada de teste de cada agente"
+      },
+      "calls": {
+        "title": "Chamadas",
+        "body": "Gravações e transcrições das suas chamadas"
+      },
+      "settings": {
+        "title": "Linhas telefônicas e configurações",
+        "body": "Seus números, gravação e consentimento"
+      }
+    },
+    "calls": {
+      "ai": "IA",
+      "test": "Teste",
+      "testCall": "Chamada de teste",
+      "hiddenNumber": "Número oculto",
+      "formerMember": "Ex-membro",
+      "notConfirmed": "Não confirmada",
+      "cannotCheck": "Não foi possível verificar",
+      "openCall": "Abrir chamada",
+      "results": {
+        "ringing": "Tocando",
+        "dialing": "Ligando",
+        "inProgress": "Em chamada",
+        "answered": "Atendida",
+        "missed": "Perdida",
+        "notAnsweredTechnical": "Não atendida: problema técnico",
+        "endedTechnical": "Encerrada por um problema técnico",
+        "unknown": "Resultado desconhecido",
+        "testNotStarted": "O teste não começou",
+        "testCancelled": "Teste cancelado"
+      }
+    },
+    "call": {
+      "title": "Chamada de IA",
+      "back": "Histórico de chamadas",
+      "toList": "Ir para a lista de chamadas",
+      "loading": "Carregando a chamada",
+      "failed": "Não foi possível carregar a chamada.",
+      "notFound": "Esta chamada não foi encontrada",
+      "deleted": "Esta chamada não existe mais",
+      "off": "As chamadas de IA não estão disponíveis",
+      "forbidden": "Você não tem permissão para ver chamadas de IA",
+      "refresh": "Atualizar",
+      "running": "Esta chamada ainda está em andamento.",
+      "notConfirmedHint": "A operadora não confirmou esta chamada, portanto ela pode não ser real.",
+      "cannotCheckHint": "Não conseguimos consultar a operadora sobre esta chamada.",
+      "result": "Resultado",
+      "startedBy": "Iniciada por",
+      "line": "Linha telefônica",
+      "agent": "Agente de IA",
+      "deletedAgent": "Agente excluído",
+      "language": "Idioma",
+      "started": "Início",
+      "answered": "Atendida",
+      "ended": "Fim",
+      "talkTime": "Tempo de conversa",
+      "endedBy": "Encerrada por",
+      "endedByValues": {
+        "caller": "Quem ligou",
+        "agent": "A IA",
+        "limit": "O limite de tempo",
+        "staff": "Um membro da equipe",
+        "service": "O serviço de voz",
+        "provider": "A operadora",
+        "sweep": "Encerrada automaticamente"
+      },
+      "reason": "Por que terminou",
+      "reasons": {
+        "caller_hung_up": "Quem ligou desligou.",
+        "agent_ended": "A IA encerrou a chamada.",
+        "max_length": "A chamada atingiu o tempo máximo.",
+        "silence": "Ninguém falou por um tempo.",
+        "not_answered": "A chamada não foi atendida.",
+        "session_refused": "A chamada foi recusada antes de começar.",
+        "provider_error": "A operadora teve um problema.",
+        "service_error": "O serviço de voz teve um problema.",
+        "voice_off": "As chamadas de IA estavam desativadas.",
+        "ai_off": "A IA estava desativada.",
+        "line_off": "As chamadas de IA estavam desativadas para este espaço de trabalho ou linha telefônica.",
+        "line_paused": "A linha telefônica estava pausada.",
+        "no_agent": "Nenhum agente de IA estava definido para atender.",
+        "plan_off": "O plano não incluía chamadas de IA.",
+        "workspace_suspended": "O espaço de trabalho estava suspenso.",
+        "workspace_busy": "Todas as chamadas de IA deste espaço de trabalho estavam em uso.",
+        "platform_busy": "Todas as linhas de IA estavam ocupadas.",
+        "provider_ended": "A operadora encerrou a chamada.",
+        "no_word": "Nenhum resultado chegou, então a chamada foi encerrada automaticamente.",
+        "service_never_joined": "A IA não entrou na chamada.",
+        "test_cancelled": "O teste foi cancelado antes de começar.",
+        "dispatch_failed": "Não foi possível iniciar a chamada de teste.",
+        "technical": "A chamada terminou por um motivo técnico."
+      },
+      "noReview": "Você não tem permissão para ouvir nem ler esta chamada.",
+      "pastKeeping": "Gravações e transcrições mais antigas que o período de retenção são removidas.",
+      "recording": {
+        "title": "Gravação",
+        "none": "Sem gravação",
+        "later": "Se houver gravação, ela aparece depois da chamada.",
+        "pending": "A gravação está sendo preparada.",
+        "failed": "Não foi possível salvar a gravação.",
+        "unsupported": "Este navegador não consegue reproduzir esta gravação. Atualize-o ou use o Chrome em um computador.",
+        "playFailed": "Não foi possível reproduzir a gravação. Tente novamente."
+      },
+      "transcript": {
+        "title": "Transcrição",
+        "none": "Sem transcrição",
+        "later": "O texto aparece depois da chamada.",
+        "show": "Mostrar transcrição",
+        "hide": "Ocultar transcrição",
+        "more": "Mostrar mais",
+        "failed": "Não foi possível carregar a transcrição. Tente novamente.",
+        "interrupted": "Interrompido",
+        "speakers": {
+          "caller": "Quem ligou",
+          "agent": "Assistente de IA"
+        }
+      },
+      "delete": {
+        "button": "Excluir chamada",
+        "title": "Excluir esta chamada?",
+        "body": "A chamada, a transcrição e a gravação são excluídas para todos. Não é possível desfazer. A gravação deixa de poder ser reproduzida imediatamente; o arquivo é removido em cerca de uma hora, ou duas se ainda estava sendo salvo.",
+        "confirm": "Excluir chamada",
+        "done": "Chamada excluída",
+        "running": "Uma chamada só pode ser excluída depois de terminar.",
+        "failed": "Não foi possível excluir a chamada. Tente novamente."
+      }
+    },
+    "settings": {
+      "title": "Chamadas telefônicas com IA",
+      "help": "Estas configurações valem para todas as chamadas telefônicas com IA deste espaço de trabalho.",
+      "loading": "Carregando as configurações",
+      "retry": "Tentar novamente",
+      "problems": {
+        "forbidden": "Você não tem permissão para alterar as chamadas telefônicas com IA. Peça ao proprietário do espaço de trabalho.",
+        "unavailable": "As chamadas telefônicas com IA não estão disponíveis no momento.",
+        "failed": "Não foi possível carregar as configurações."
+      },
+      "save": "Salvar",
+      "saved": "Configurações salvas",
+      "saveFailed": "Não foi possível salvar as configurações. Tente novamente.",
+      "planRequired": "Seu plano não inclui chamadas telefônicas com IA.",
+      "enabled": "A IA atende chamadas telefônicas",
+      "enabledHint": "Quando desativado, as chamadas para suas linhas são recusadas.",
+      "recording": "Gravar chamadas",
+      "recordingHint": "A IA avisa no início de cada chamada.",
+      "consent": "Confirmo que esta empresa informa a quem liga que as chamadas são gravadas e por quê. A IA também diz isso no início de cada chamada gravada.",
+      "consentRequired": "Confirme isto antes de ativar a gravação de chamadas.",
+      "consentBy": "Confirmado em {date} por {name}",
+      "formerMember": "um ex-membro",
+      "retention": "Manter gravações e transcrições (dias)",
+      "retentionHint": "Gravações e transcrições mais antigas são excluídas definitivamente.",
+      "retentionInvalid": "Digite um número inteiro de {min} a {max}.",
+      "shorter": {
+        "title": "{days, plural, one {Manter por apenas # dia?} other {Manter por apenas # dias?}}",
+        "body": "{days, plural, one {Gravações e transcrições com mais de # dia serão excluídas na próxima limpeza. Não é possível desfazer.} other {Gravações e transcrições com mais de # dias serão excluídas na próxima limpeza. Não é possível desfazer.}}",
+        "confirm": "Salvar e excluir as antigas"
+      },
+      "longest": "Duração máxima da chamada",
+      "longestHint": "Um agente pode ter seu próprio limite.",
+      "minutes": "{count, plural, one {# minuto} other {# minutos}}",
+      "opener": "Toda chamada começa informando que a pessoa está falando com o assistente de IA de {workspace}.",
+      "thisWorkspace": "este espaço de trabalho",
+      "changeName": "Alterar o nome do espaço de trabalho"
+    },
+    "lines": {
+      "title": "Linhas telefônicas",
+      "help": "Os números que a IA atende.",
+      "loading": "Carregando as linhas telefônicas",
+      "loadFailed": "Não foi possível carregar as linhas telefônicas.",
+      "retry": "Tentar novamente",
+      "none": "Nenhum número conectado ainda.",
+      "label": "Nome",
+      "agent": "Agente que atende",
+      "noAgent": "Sem agente",
+      "statuses": {
+        "pending": "Em configuração",
+        "active": "Ativa",
+        "paused": "Pausada"
+      },
+      "refused": "As chamadas para este número são recusadas.",
+      "refusedNoAgent": "Escolha um agente.",
+      "refusedAgentOff": "O agente está desativado ou não atende chamadas.",
+      "save": "Salvar linha",
+      "saved": "Linha salva",
+      "saveFailed": "Não foi possível salvar a linha. Tente novamente."
+    },
+    "agentCalls": {
+      "tabs": "Configurações do agente",
+      "general": "Geral",
+      "calls": "Chamadas telefônicas",
+      "loading": "Carregando as configurações de chamadas",
+      "loadFailed": "Não foi possível carregar as configurações de chamadas.",
+      "retry": "Tentar novamente",
+      "workspaceOff": "As chamadas telefônicas com IA estão desativadas neste espaço de trabalho.",
+      "noLine": "Nenhuma linha telefônica usa este agente.",
+      "openSettings": "Abrir as configurações de chamadas",
+      "readOnly": "Somente administradores com permissão podem alterar isto.",
+      "planRequired": "Seu plano não inclui chamadas telefônicas com IA.",
+      "enabled": "Este agente pode atender chamadas",
+      "language": "Idioma principal",
+      "languages": {
+        "hi-IN": "Hindi (com hinglish)",
+        "en-IN": "Inglês da Índia",
+        "te-IN": "Telugu"
+      },
+      "switchTo": "Pode mudar para",
+      "voice": "Voz",
+      "testedVoice": "Voz testada deste idioma",
+      "speed": "Velocidade",
+      "speeds": {
+        "slower": "Mais lenta",
+        "normal": "Normal",
+        "faster": "Mais rápida"
+      },
+      "style": "Estilo",
+      "styles": {
+        "polite": "Educado",
+        "formal": "Formal",
+        "casual": "Informal"
+      },
+      "longest": "Duração máxima da chamada",
+      "minutes": "{count, plural, one {# minuto} other {# minutos}}",
+      "workspaceMinutes": "{count, plural, one {Valor do espaço de trabalho (# minuto)} other {Valor do espaço de trabalho (# minutos)}}",
+      "greeting": "Saudação",
+      "openerFirst": "Toda chamada começa com:",
+      "greetingHint": "A saudação vem depois dessa frase, então não repita o nome da empresa. Até {max} caracteres.",
+      "save": "Salvar chamadas telefônicas",
+      "saved": "Configurações de chamadas salvas",
+      "saveFailed": "Não foi possível salvar as configurações de chamadas. Tente novamente."
+    },
+    "testCall": {
+      "title": "Chamada de teste",
+      "note": "Fale com este agente pelo microfone. Uma chamada de teste pode ser gravada e é armazenada como qualquer outra chamada.",
+      "start": "Iniciar chamada de teste",
+      "startAgain": "Começar de novo",
+      "end": "Encerrar chamada",
+      "cancel": "Cancelar",
+      "turnSoundOn": "Ativar o som",
+      "endRunning": "Encerrar o teste em andamento",
+      "viewCall": "Abrir esta chamada",
+      "timeLeft": "Restam {time}",
+      "micStopped": "Seu microfone parou. Você pode encerrar a chamada e começar de novo.",
+      "state": {
+        "askingMic": "Permita o microfone no navegador para começar.",
+        "connecting": "Conectando…",
+        "talking": "Você está falando com a IA."
+      },
+      "reasons": {
+        "mic_denied": "O microfone está bloqueado. Permita-o para este site nas configurações do navegador e comece de novo. Nada foi iniciado.",
+        "mic_missing": "Nenhum microfone foi encontrado. Conecte um e comece de novo. Nada foi iniciado.",
+        "mic_busy": "Não foi possível abrir o microfone. Feche outros aplicativos que o usam e comece de novo.",
+        "mic_failed": "Não foi possível usar o microfone. Nada foi iniciado.",
+        "not_configured": "As chamadas de teste não estão configuradas neste servidor.",
+        "ai_off": "A IA está desativada neste servidor, então o teste não pode começar.",
+        "line_off": "As chamadas de IA estão desativadas neste espaço de trabalho. Ative-as em Configurações e faça o teste.",
+        "no_agent": "As chamadas telefônicas estão desativadas para este agente. Ative-as, salve e faça o teste.",
+        "plan_off": "Seu plano não inclui chamadas de IA.",
+        "workspace_suspended": "Este espaço de trabalho está suspenso, então o teste não pode começar.",
+        "test_running": "Você já tem uma chamada de teste em andamento. Encerre-a antes de iniciar outra.",
+        "test_limit": "Este espaço de trabalho já usou as chamadas de teste de hoje. Tente novamente amanhã.",
+        "rate_limited": "Você iniciou muitas chamadas de teste. Aguarde um pouco e tente novamente.",
+        "forbidden": "Você não tem permissão para iniciar uma chamada de teste.",
+        "unavailable": "As chamadas de IA não estão disponíveis.",
+        "dispatch_failed": "Não foi possível iniciar a chamada de teste. Tente novamente.",
+        "start_failed": "Não foi possível iniciar a chamada de teste. Verifique sua conexão e tente novamente.",
+        "connect_failed": "Não foi possível conectar. Sua rede pode estar bloqueando chamadas; peça à sua equipe de TI que libere o LiveKit.",
+        "agent_absent": "A IA não entrou. Tente novamente em instantes.",
+        "workspace_busy": "Todas as chamadas de IA deste espaço de trabalho estão em uso. Tente novamente quando uma terminar.",
+        "platform_busy": "Todas as linhas de IA estão ocupadas. Tente novamente em instantes.",
+        "by_you": "Você encerrou a chamada de teste.",
+        "agent_left": "A IA saiu da chamada.",
+        "time_limit": "A chamada de teste atingiu o tempo máximo e foi encerrada.",
+        "call_ended": "A chamada de teste terminou."
+      }
+    }
   }
 }

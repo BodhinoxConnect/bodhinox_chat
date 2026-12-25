@@ -1,0 +1,836 @@
+"""One call from start to end (design 3.1): the order, prepare(), the answer, and how it ends.
+
+The granted-before-answer rule: steps 1 to 7 sit in prepare(), which gives a ReadyCall or a Refusal. answer()
+is the
+only place that subscribes to the caller or lets the engine publish, and it takes a ReadyCall. So no code path
+answers
+without the app's grant and a checked session. The one other place that lets the engine speak is the "sorry"
+sentence
+of a takeover, where the caller is on the line already.
+
+This file knows no LiveKit and no Sarvam: the room and the engine come in through engine/base.py.
+"""
+
+import asyncio
+import json
+import logging
+import re
+import time
+from collections import deque
+from collections.abc import Callable, Coroutine
+from dataclasses import dataclass, replace
+from typing import Any, Literal
+
+from . import phrases, signing
+from .app_client import AppClient, AppError, Grant, NoReply, Refused, SessionInfo
+from .ending import EndCallRule as _EndCallRule
+from .ending import end_room, keep_hanging_up
+from .engine.base import (
+    LANGUAGES,
+    Caller,
+    CallRoom,
+    CallSettings,
+    Engine,
+    EngineNotReady,
+    FixedLine,
+    Gone,
+    Language,
+    Part,
+    Speaker,
+    Turn,
+    Usage,
+)
+from .limits import (
+    BROWSER_JOIN_SECONDS,
+    ENGINE_SECONDS,
+    FIND_CALLER_SECONDS,
+    GOODBYE_BEFORE,
+    RING_LIMIT,
+    RINGING_TIMED_OUT,
+    WRAP_UP_BEFORE,
+    SilenceRule,
+    TimeLimit,
+    percentile,
+    ring_start,
+)
+from .opener import build_opener, play_opener
+from .queue import CallQueue
+from .quiet_logs import log_event, log_header_names, set_call
+from .recorder import Recorder
+from .sip import SipFieldsMissing, already_active, inbound_fields
+from .upload import CallEnd, Put, http_put, save_call
+from .voices import clamp_speed, pick_chat_model, pick_voice
+
+SORRY_SECONDS = 2.0  # after a takeover that cannot go on: the "sorry" sentence, or no words
+LAST_WORD_SECONDS = 0.5  # the last word is still on its way to the phone
+STOP_SECONDS = 1.0
+START_SECONDS = 5.0  # the engine's start after the answer; a caller never waits longer in silence
+ASK_SECONDS = 2.0  # is the call still ours? Asked only when that is in doubt
+MODEL_FAILURES = 3  # in a row; then a goodbye
+LOOK_UPS_A_MINUTE = 10  # the app allows 30
+MIN_SILENCE_SECONDS = 2.0
+MAX_DURATION_SECONDS = 1200
+
+_CLAIM = re.compile(r"bvc_[A-Za-z0-9_-]{43}")
+
+
+class SessionInvalid(Exception):
+    """The `session` reply fails a check of design 3.4. The call is not answered."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class Refusal:
+    """The call is not answered, or a takeover cannot go on (design 3.5)."""
+
+    code: str  # for the log
+    then: Literal["end_room", "leave"]
+    end: CallEnd | None = None  # the `finish` to send. None: there is no token, or the table says none
+    say_sorry: bool = False
+
+
+@dataclass(frozen=True)
+class ReadyCall:
+    """Granted by the app, with checked settings and an engine whose opener is ready as sound."""
+
+    grant: Grant
+    settings: CallSettings
+    caller: Caller
+    takeover: bool
+
+
+@dataclass(frozen=True)
+class _Decision:
+    reason: str
+    ended_by: Literal["caller", "agent", "limit", "service"]
+    then: Literal["end_room", "leave"] = "end_room"
+    finish: bool = True
+    spoke: bool = False  # a goodbye was just said
+
+
+class _NoSound:
+    def caller_sound(self, pcm: bytes, sample_rate: int, track: int = 0) -> None:
+        pass
+
+    def agent_sound(self, pcm: bytes, sample_rate: int, started_at: float) -> None:
+        pass
+
+
+def read_claim(metadata: str | None) -> str | None:
+    """The claim of a browser test from the job metadata {"v":1,"claim":"bvc_..."}. None: the phone way."""
+    try:
+        data = json.loads(metadata or "")
+    except ValueError:
+        return None
+    claim = data.get("claim") if isinstance(data, dict) and data.get("v") == 1 else None
+    return claim if isinstance(claim, str) and _CLAIM.fullmatch(claim) else None
+
+
+def read_session(info: SessionInfo, grant: Grant) -> CallSettings:
+    """The checks of design 3.4. Raises SessionInvalid; logs voice_unknown and model_unknown."""
+    if not info.ai_text.strip():
+        raise SessionInvalid("notice_missing")
+    if info.recording_enabled and not info.recording_text.strip():
+        raise SessionInvalid("recording_notice_missing")
+    if info.language not in LANGUAGES:
+        raise SessionInvalid("language_unknown")
+    language: Language = info.language
+    others: list[Language] = []
+    for other in info.switch_languages:
+        if other in LANGUAGES and other != language and other not in others:
+            others.append(other)
+    voice, voice_known = pick_voice(info.voice_name, language)
+    if not voice_known:
+        log_event("voice_unknown", level=logging.WARNING)
+    chat_model, model_known = pick_chat_model(info.chat_model)
+    if not model_known:
+        log_event("model_unknown", level=logging.WARNING)
+    recording_text = info.recording_text if info.recording_enabled else None
+    return CallSettings(
+        channel="web_test" if grant.channel == "web_test" else "pstn",
+        instructions=info.instructions,
+        greeting=info.greeting,
+        language=language,
+        switch_languages=tuple(others),
+        voice_name=voice.name,
+        speed=clamp_speed(info.speed),
+        formality=info.formality,
+        chat_model=chat_model,
+        ai_text=info.ai_text.strip(),
+        recording_text=recording_text,
+        recording_max_bytes=info.recording_max_bytes,
+        max_call_seconds=grant.max_call_seconds,  # the length of the grant counts (3.13)
+        silence_seconds=max(MIN_SILENCE_SECONDS, info.silence_seconds),
+        knowledge_pack=info.knowledge_pack,
+        knowledge_cut=info.knowledge_cut,
+        opener=build_opener(info.ai_text, recording_text, info.greeting, language),
+        saved=(
+            phrases.phrase(phrases.GOODBYE, language, voice.gender),
+            phrases.phrase(phrases.SORRY, language, voice.gender),
+        ),
+    )
+
+
+class Call:
+    """run() is the job's main function; save() runs in on_session_end. One job is one Call."""
+
+    def __init__(
+        self,
+        room: CallRoom,
+        app: AppClient,
+        engine: Engine,
+        *,
+        metadata: str | None = None,
+        clock: Callable[[], float] = time.time,
+        log_sip_headers: bool = False,
+        make_recorder: Callable[[int], Recorder] | None = None,
+        put: Put = http_put,
+    ) -> None:
+        self._room = room
+        self._app = app
+        self._engine = engine
+        self._metadata = metadata
+        self._clock = clock
+        self._log_sip_headers = log_sip_headers
+        self._make_recorder = make_recorder or (lambda max_bytes: Recorder(max_bytes, clock=clock))
+        self._put = put
+        self.instance_id = signing.new_nonce()  # step 1: one id per job, the same for every try
+        self.end: CallEnd | None = None  # what `finish` will say; None: no finish
+        self._grant: Grant | None = None
+        self._settings: CallSettings | None = None
+        self._queue: CallQueue | None = None
+        self._recorder: Recorder | None = None
+        self._caller: Caller | None = None
+        self._caller_seen = asyncio.Event()
+        self._takeover = False
+        self._answered_at_ms: int | None = None
+        self._answered_sent = False
+        self._joined_at = 0.0
+        self._ring_from = 0.0
+        self._ring_ends: float | None = None
+        self._notice_ended_at: float | None = None
+        self._language: Language = "en-IN"
+        self._silence: SilenceRule | None = None
+        self._limit: TimeLimit | None = None
+        self._end_rule = _EndCallRule()
+        self._decision: _Decision | None = None
+        self._decided = asyncio.Event()
+        self._tasks: set[asyncio.Task[None]] = set()
+        self._speaking = asyncio.Lock()
+        self._model_failures = 0
+        self._looking = False
+        self._look_ups: deque[float] = deque()
+        self._room_closed = False
+        self._hangup: asyncio.Task[None] | None = None
+
+    # ---- the main function ----
+
+    async def run(self) -> None:
+        """Raises only when it is cancelled. It always ends the room or leaves it; then saving can start."""
+        try:
+            self._app.on_dead = self._token_dead
+            ready = await self.prepare()
+            if isinstance(ready, ReadyCall) and not self._app.dead:
+                await self._converse(ready)
+            else:
+                await self._refuse(ready if isinstance(ready, Refusal) else self._dead_refusal())
+        except asyncio.CancelledError:
+            # LiveKit stops a main function that still runs 15 s after the job was told to end, and then lets
+            # saving run. So the end is written down and the line is cut here too.
+            log_event("call_cancelled", level=logging.ERROR)
+            await self._broken()
+            raise
+        except Exception as error:
+            log_event("call_failed", level=logging.ERROR, error=error)
+            await self._broken()
+
+    async def _broken(self) -> None:
+        await self._stop_tasks()
+        if self.end is None and self._grant and not self._app.dead:
+            if self._answered_at_ms is None:
+                self.end = self._make_end("failed", "service", "service_error")
+            else:
+                decision = self._decision or _Decision("service_error", "service")
+                self.end = self._make_end("ended", decision.ended_by, decision.reason)
+        await self._close_room("end_room", guarded=self._grant is None)
+
+    # ---- steps 1 to 7 ----
+
+    async def prepare(self) -> ReadyCall | Refusal:
+        """Everything while the phone rings. Nothing here subscribes or publishes."""
+        self._joined_at = self._clock()
+        self._ring_from = ring_start(self._room.created_at(), self._joined_at)
+        claim = read_claim(self._metadata)
+        # The 17 s are for phone calls only. A browser test has its own limit.
+        self._ring_ends = None if claim else self._ring_from + RING_LIMIT
+        steps = asyncio.create_task(self._web_steps(claim) if claim else self._phone_steps())
+        gone = asyncio.create_task(self._caller_leaves())
+        late = asyncio.create_task(self._rings_too_long())
+        try:
+            await asyncio.wait({steps, gone, late}, return_when=asyncio.FIRST_COMPLETED)
+            if steps.done():
+                result = steps.result()
+                if isinstance(result, Refusal) or not gone.done():
+                    return result
+            if gone.done():
+                return self._connection_lost() if gone.result() == "lost" else self._caller_left()
+            log_event("ring_limit", level=logging.WARNING, seconds=RING_LIMIT)
+            return self._start_failure("ring_limit", "service_error", "failed")
+        except Exception as error:
+            log_event("prepare_failed", level=logging.ERROR, error=error)
+            return self._start_failure("prepare_failed", "service_error", "failed")
+        finally:
+            for task in (steps, gone, late):
+                task.cancel()
+            await asyncio.gather(steps, gone, late, return_exceptions=True)
+
+    async def _phone_steps(self) -> ReadyCall | Refusal:
+        try:
+            async with asyncio.timeout(FIND_CALLER_SECONDS):
+                caller = await self._room.wait_for_caller("sip")
+        except TimeoutError:
+            # Neither a claim nor a SIP participant: the job ends without a post.
+            log_event("no_caller", level=logging.WARNING)
+            return Refusal("no_caller", "leave")
+        self._caller = caller
+        self._caller_seen.set()
+        active = already_active(caller.attributes)
+        if active:
+            self._ring_ends = self._joined_at + RING_LIMIT  # already answered: the 17 s count from our join
+        try:
+            fields = inbound_fields(caller.attributes)
+        except SipFieldsMissing:
+            log_event("sip_fields_missing", level=logging.ERROR)
+            return Refusal("sip_fields_missing", "end_room")
+        set_call(fields["livekit_call_id"])
+        try:
+            grant = await self._app.inbound(fields, self.instance_id)
+        except Refused as error:
+            log_event("inbound_refused", level=logging.WARNING, status=error.code)
+            # stale_attempt: a newer agent has this caller. Never delete its room.
+            return Refusal("inbound_refused", "leave" if error.code == "stale_attempt" else "end_room")
+        except NoReply as error:
+            log_event("inbound_no_reply", level=logging.ERROR, status=error.code)
+            return Refusal("inbound_no_reply", "end_room")
+        self._granted(grant, active)
+        if self._takeover and self._answered_at_ms is not None:
+            if (self._clock() * 1000 - self._answered_at_ms) / 1000 >= grant.max_call_seconds:
+                # The time limit never starts again after a crash.
+                return Refusal("max_length", "end_room", self._make_end("ended", "limit", "max_length"))
+        ready = await self._session_steps(grant)
+        return ready if isinstance(ready, Refusal) else ReadyCall(grant, ready, caller, self._takeover)
+
+    async def _web_steps(self, claim: str) -> ReadyCall | Refusal:
+        # The claim is swapped first, because it lives only 60 s. It works once, so a lost reply is not tried
+        # again.
+        try:
+            grant = await self._app.claim(claim)
+        except AppError as error:
+            log_event("claim_refused", level=logging.WARNING, status=error.code)
+            return Refusal("claim_refused", "end_room")
+        join_by = asyncio.get_running_loop().time() + BROWSER_JOIN_SECONDS
+        self._granted(grant, active=False)
+        joining = asyncio.create_task(self._browser_joins())
+        try:
+            # The session and the engine are prepared while the person is on the way.
+            ready = await self._session_steps(grant)
+            if isinstance(ready, Refusal):
+                return ready
+            try:
+                async with asyncio.timeout_at(join_by):
+                    caller = await joining
+            except TimeoutError:
+                log_event("test_not_joined", level=logging.WARNING, seconds=BROWSER_JOIN_SECONDS)
+                return Refusal(
+                    "test_not_joined", "end_room", self._make_end("not_answered", "service", "not_answered")
+                )
+            return ReadyCall(grant, ready, caller, takeover=False)
+        finally:
+            joining.cancel()
+
+    async def _browser_joins(self) -> Caller:
+        caller = await self._room.wait_for_caller("browser")
+        self._caller = caller
+        self._caller_seen.set()
+        return caller
+
+    def _granted(self, grant: Grant, active: bool) -> None:
+        self._grant = grant
+        self._queue = CallQueue(
+            self._app, started_at_ms=grant.started_at_ms, next_seq=grant.next_seq, clock=self._clock
+        )
+        self._queue.start()
+        # After a crash the app's answer alone is not enough: the first agent may have died before its
+        # `answered`
+        # event arrived. LiveKit's own status of the caller decides too.
+        self._takeover = grant.reissued and (active or grant.answered_at_ms is not None)
+        if self._takeover:
+            self._ring_ends = self._joined_at + RING_LIMIT
+            self._answered_at_ms = (
+                grant.answered_at_ms if grant.answered_at_ms is not None else grant.started_at_ms
+            )
+            log_event("takeover")
+            # At once: the first agent's own `answered` may never have arrived. The same key again does no
+            # harm.
+            self._send_answered()
+
+    def _send_answered(self) -> None:
+        if self._queue and self._answered_at_ms is not None and not self._answered_sent:
+            self._answered_sent = True
+            self._queue.answered(self._answered_at_ms)
+
+    async def _session_steps(self, grant: Grant) -> CallSettings | Refusal:
+        try:
+            info = await self._app.session()
+        except Refused as error:
+            log_event("session_refused", level=logging.WARNING, status=error.code)
+            if error.status == 409:
+                return self._start_failure("session_refused", "session_refused", "not_answered")
+            if error.code == "token_revoked":
+                return Refusal("token_revoked", "leave")  # another agent has the call
+            if error.status == 401:
+                return Refusal(
+                    "session_refused", "end_room"
+                )  # the token is dead: the call may have been erased
+            return self._start_failure("session_refused", "service_error", "failed")
+        except NoReply as error:
+            log_event("session_no_reply", level=logging.ERROR, status=error.code)
+            return self._start_failure("session_no_reply", "service_error", "failed")
+        try:
+            settings = read_session(info, grant)
+        except (SessionInvalid, ValueError) as error:
+            code = error.code if isinstance(error, SessionInvalid) else "session_invalid"
+            log_event("session_invalid", level=logging.ERROR, status=code)
+            return self._start_failure("session_invalid", "service_error", "failed")
+        self._settings = settings
+        self._language = settings.language
+        try:
+            async with asyncio.timeout(ENGINE_SECONDS):
+                await self._engine.prepare(settings)
+        except Exception as error:
+            code = error.code if isinstance(error, EngineNotReady) else "engine_not_ready"
+            log_event(
+                code,
+                level=logging.ERROR,
+                error=None if isinstance(error, EngineNotReady | TimeoutError) else error,
+            )
+            return self._start_failure("engine_not_ready", "provider_error", "failed")
+        return settings
+
+    async def _caller_leaves(self) -> Gone:
+        await self._caller_seen.wait()
+        return await self._room.caller_gone()
+
+    async def _rings_too_long(self) -> None:
+        if self._ring_ends is None:
+            await asyncio.Event().wait()
+        # The end can move once, when a takeover is found. So this looks again after every sleep.
+        while self._ring_ends is not None and (left := self._ring_ends - self._clock()) > 0:  # noqa: ASYNC110
+            await asyncio.sleep(left)
+
+    # ---- every way a call can fail to start (3.5) ----
+
+    def _start_failure(self, code: str, reason: str, ringing: Literal["not_answered", "failed"]) -> Refusal:
+        if self._grant is None:
+            return Refusal(code, "end_room")
+        # After a takeover the caller was already talking, so it was a real call: `ended`, never `failed`.
+        end = self._make_end("ended" if self._takeover else ringing, "service", reason)
+        return Refusal(code, "end_room", end, say_sorry=self._takeover and self._settings is not None)
+
+    def _caller_left(self) -> Refusal:
+        log_event("caller_left_early")
+        if self._grant is None:
+            return Refusal("caller_left", "leave")
+        phone = self._grant.channel != "web_test"
+        if not self._takeover and phone and self._clock() - self._ring_from >= RINGING_TIMED_OUT:
+            # LiveKit's ringing time ran out: the caller did not choose to leave.
+            return Refusal("caller_left", "leave", self._make_end("not_answered", "service", "not_answered"))
+        # The app ignores ended_by for not_answered and failed, so a caller who leaves is sent as `ended`.
+        return Refusal("caller_left", "leave", self._make_end("ended", "caller", "caller_hung_up"))
+
+    def _connection_lost(self) -> Refusal:
+        """Our own fault, not a caller who hung up. Without a connection there is no "sorry" either."""
+        log_event("connection_lost", level=logging.ERROR)
+        return replace(self._start_failure("connection_lost", "service_error", "failed"), say_sorry=False)
+
+    def _dead_refusal(self) -> Refusal:
+        return Refusal(
+            self._app.dead or "token_dead", "leave" if self._app.dead == "token_revoked" else "end_room"
+        )
+
+    async def _refuse(self, refusal: Refusal) -> None:
+        self.end = None if self._app.dead else refusal.end
+        if refusal.say_sorry and self._settings and not self._app.dead:
+            await self._sorry_after_takeover(self._settings)
+        await self._close_room(refusal.then, guarded=refusal.end is None)
+
+    async def _sorry_after_takeover(self, settings: CallSettings) -> None:
+        """The caller is on the line already. One sentence if speech works within 2 s, otherwise no words."""
+        if not self._takeover:
+            raise RuntimeError("only a takeover may speak without answer()")
+        try:
+            async with asyncio.timeout(SORRY_SECONDS):
+                await self._engine.start(self._room, self)
+                await self._engine.say(self._saved(settings, phrases.SORRY), interruptible=False)
+        except Exception:  # noqa: S110 - no words then; the room is ended next
+            pass
+
+    # ---- step 8: the answer ----
+
+    async def answer(self, ready: ReadyCall) -> None:
+        """The only place that subscribes to the caller and lets the engine publish. This answers the call."""
+        if not isinstance(ready, ReadyCall):
+            raise TypeError("answer() needs a ReadyCall")
+        settings = ready.settings
+        if settings.recording_enabled:
+            self._recorder = self._make_recorder(settings.recording_max_bytes)
+        self._room.sound = self._recorder or _NoSound()
+        self._room.subscribe_caller()
+        # At the same moment, before any word: the `answered` event, the time limit, the recording clock, the
+        # heartbeat.
+        if self._answered_at_ms is None:
+            self._answered_at_ms = round(self._clock() * 1000)
+        self._send_answered()
+        self._silence = SilenceRule(settings.silence_seconds)
+        if self._recorder:
+            self._recorder.start(self._answered_at_ms / 1000)  # time zero of the file is the answer
+        log_event("answered")
+        # Before the engine starts, so a hang-up and the time limit count even when it never does.
+        self._spawn(self._caller_hangs_up())
+        # Counted from the answer, or from the first answer after a takeover.
+        self._limit = TimeLimit(self._answered_at_ms / 1000, ready.grant.max_call_seconds, self._clock)
+        self._spawn(self._run_limit(self._limit))
+        async with asyncio.timeout(START_SECONDS):
+            await self._engine.start(self._room, self)
+
+    # ---- steps 9 to 11 ----
+
+    async def _converse(self, ready: ReadyCall) -> None:
+        self._spawn(self._begin(ready))
+        await self._decided.wait()
+        decision = self._decision or _Decision("service_error", "service")
+        await self._stop_tasks()
+        if decision.spoke:
+            await asyncio.sleep(LAST_WORD_SECONDS)
+        if decision.finish and not self._app.dead:
+            self.end = self._make_end("ended", decision.ended_by, decision.reason)
+        log_event("call_over", status=decision.reason)
+        await self._close_room(decision.then, guarded=False)
+
+    async def _begin(self, ready: ReadyCall) -> None:
+        try:
+            await self.answer(ready)
+        except Exception as error:
+            log_event("answer_failed", level=logging.ERROR, error=error)
+            self._decide("provider_error", "service")
+            return
+        self._spawn(self._talk(ready))
+        if self._log_sip_headers and ready.settings.channel == "pstn":
+            self._spawn(self._log_headers())
+
+    async def _stop_tasks(self) -> None:
+        tasks = list(self._tasks)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    def _spawn(self, work: Coroutine[Any, Any, None]) -> None:
+        task = asyncio.create_task(work)
+        self._tasks.add(task)
+
+        def done(finished: asyncio.Task[None]) -> None:
+            self._tasks.discard(finished)
+            if not finished.cancelled() and (error := finished.exception()):
+                log_event("call_part_failed", level=logging.ERROR, error=error)
+                self._decide("service_error", "service")
+
+        task.add_done_callback(done)
+
+    def _decide(
+        self,
+        reason: str,
+        ended_by: Literal["caller", "agent", "limit", "service"],
+        *,
+        then: Literal["end_room", "leave"] = "end_room",
+        finish: bool = True,
+        spoke: bool = False,
+    ) -> None:
+        """The first reason wins."""
+        if self._decision is None:
+            self._decision = _Decision(reason, ended_by, then, finish, spoke)
+            self._decided.set()
+
+    async def _caller_hangs_up(self) -> None:
+        if await self._room.caller_gone() == "lost":
+            log_event("connection_lost", level=logging.ERROR)
+            self._decide("service_error", "service")
+        else:
+            self._decide("caller_hung_up", "caller")
+
+    async def _run_limit(self, limit: TimeLimit) -> None:
+        """Does not depend on the engine: a stuck engine cannot make a call longer."""
+        await limit.wait(WRAP_UP_BEFORE)
+        try:
+            self._engine.wrap_up()
+        except Exception as error:
+            log_event("wrap_up_failed", level=logging.WARNING, error=error)
+        await limit.wait(GOODBYE_BEFORE)
+        goodbye = asyncio.create_task(self._say(self._line(phrases.GOODBYE_LIMIT), interruptible=False))
+        try:
+            await limit.wait()
+        finally:
+            goodbye.cancel()
+        self._decide("max_length", "limit")
+
+    async def _talk(self, ready: ReadyCall) -> None:
+        settings = ready.settings
+        silence = self._silence
+        if silence is None:
+            raise RuntimeError("the call was not answered")
+        dropped = self._line(phrases.LINE_DROPPED) if ready.takeover else None
+        # Under the same lock as every other line: a goodbye that cannot wait must not cut the notice.
+        async with self._speaking:
+            if self._limit and self._limit.seconds_left() <= GOODBYE_BEFORE:
+                return  # a takeover just before the limit: only the goodbye is said, and the limit ends it
+            played = await play_opener(
+                self._engine, settings.opener, notice_done=self._notice_done, after_notice=dropped
+            )
+        if not played:
+            # Without a finished notice nothing of the caller is kept, and the call does not go on.
+            log_event("notice_not_finished", level=logging.WARNING)
+            if self._recorder:
+                self._recorder.discard()
+            await asyncio.sleep(
+                LAST_WORD_SECONDS
+            )  # a caller who hung up is the reason more often than a broken line
+            self._decide("provider_error", "service")
+            return
+        # The silence rule starts when the greeting ends.
+        while True:
+            if await silence.next() == "goodbye":
+                await self._say(self._line(phrases.GOODBYE_SILENCE), interruptible=False)
+                self._decide("silence", "agent", spoke=True)
+                return
+            await self._say(self._line(phrases.STILL_THERE), interruptible=True)
+
+    def _notice_done(self) -> None:
+        self._notice_ended_at = self._clock()
+        if self._recorder:
+            self._recorder.notice_done(self._notice_ended_at)
+
+    async def _log_headers(self) -> None:
+        try:
+            async with asyncio.timeout(5.0):
+                log_header_names(await self._room.sip_header_names())
+        except Exception as error:
+            log_event(
+                "sip_header_names_failed",
+                level=logging.WARNING,
+                error=None if isinstance(error, TimeoutError) else error,
+            )
+
+    async def _say(self, line: FixedLine, *, interruptible: bool) -> bool:
+        async with self._speaking:
+            if self._silence:
+                self._silence.busy("line", True)
+            try:
+                return await self._engine.say(line, interruptible)
+            except Exception as error:
+                log_event("say_failed", level=logging.WARNING, error=error)
+                return False
+            finally:
+                if self._silence:
+                    self._silence.busy("line", False)
+
+    def _line(self, key: str) -> FixedLine:
+        """A fixed sentence in the current language, in the form that fits the voice."""
+        settings = self._settings
+        if settings is None:
+            raise RuntimeError("no fixed line before the session")
+        own = self._language == settings.language
+        voice, _ = pick_voice(settings.voice_name if own else None, self._language)
+        return phrases.phrase(key, self._language, voice.gender)
+
+    @staticmethod
+    def _saved(settings: CallSettings, key: str) -> FixedLine:
+        """A sentence that was turned into sound early, so it plays even when speech is down."""
+        return next(line for line in settings.saved if line.key == key)
+
+    # ---- EngineEvents ----
+
+    def turn(self, turn: Turn) -> None:
+        if self._queue is None or self._settings is None:
+            return
+        if turn.speaker == "caller":
+            if self._silence:
+                self._silence.caller_spoke()
+            # One rule for sound and words: nothing the caller says before the notice has finished is kept. A
+            # turn
+            # that starts before that moment is left out whole, and gets no number.
+            if self._notice_ended_at is None or turn.started_at < self._notice_ended_at:
+                return
+        elif not turn.fixed:
+            self._model_failures = 0
+            if turn.language in self._settings.allowed_languages:
+                self._language = turn.language
+        added = self._queue.add_turn(
+            turn.speaker,
+            turn.text,
+            started_at_ms=round(turn.started_at * 1000),
+            ended_at_ms=round(turn.ended_at * 1000),
+            language=turn.language,
+            interrupted=turn.interrupted,
+        )
+        if added and turn.speaker == "caller":
+            self._end_rule.caller_turn_stored()
+
+    def activity(self, who: Speaker, speaking: bool) -> None:
+        if self._silence:
+            self._silence.busy(who, speaking)
+        if who == "caller" and speaking:
+            if self._silence:
+                self._silence.caller_spoke()
+            self._end_rule.caller_speaks()
+
+    def replying(self, busy: bool) -> None:
+        if self._silence:
+            self._silence.busy("reply", busy)
+
+    def usage(self, totals: Usage) -> None:
+        if self._queue is None:
+            return
+        self._queue.set_totals(
+            first_reply_ms=totals.reply_ms[0] if totals.reply_ms else None,
+            reply_p50_ms=percentile(totals.reply_ms, 0.5),
+            reply_p95_ms=percentile(totals.reply_ms, 0.95),
+            stop_p90_ms=percentile(totals.stop_ms, 0.9),
+            stt_seconds=None if totals.stt_seconds is None else round(totals.stt_seconds),
+            tts_characters=totals.tts_characters,
+            llm_input_tokens=totals.llm_input_tokens,
+            llm_output_tokens=totals.llm_output_tokens,
+        )
+
+    def end_requested(self) -> None:
+        if self._decision is None and self._settings:
+            self._spawn(self._end_call())
+
+    async def _end_call(self) -> None:
+        # The model decides that the call ends; code speaks the words, and the caller's next words cancel it.
+        if await self._end_rule.run(lambda: self._say(self._line(phrases.GOODBYE), interruptible=True)):
+            self._decide("agent_ended", "agent", spoke=True)
+
+    def problem(self, part: Part, final: bool) -> None:
+        if self._queue is None or self._settings is None:
+            return
+        if not final:
+            self._queue.add_event("ai_retry", code=part)
+            return
+        log_event("provider_failed", level=logging.ERROR, status=part)
+        if self._decision is None:
+            self._spawn(self._after_failure(part, self._settings, self._queue))
+
+    async def _after_failure(self, part: Part, settings: CallSettings, queue: CallQueue) -> None:
+        queue.add_event("backup_used", code=part)
+        if part == "llm":
+            self._model_failures += 1
+            if self._model_failures < MODEL_FAILURES:
+                await self._say(self._saved(settings, phrases.SORRY), interruptible=True)
+                return
+        await self._say(self._saved(settings, phrases.GOODBYE), interruptible=False)
+        self._decide("provider_error", "service", spoke=True)
+
+    async def look_up(self, question: str) -> tuple[str, ...]:
+        """One look-up at a time and at most 10 a minute. (): nothing is known now, never "there is none"."""
+        now = asyncio.get_running_loop().time()
+        while self._look_ups and now - self._look_ups[0] >= 60:
+            self._look_ups.popleft()
+        if self._looking or len(self._look_ups) >= LOOK_UPS_A_MINUTE or self._grant is None:
+            return ()
+        self._looking = True
+        self._look_ups.append(now)
+        try:
+            return tuple(await self._app.knowledge(question))
+        finally:
+            self._looking = False
+
+    # ---- the app says the token is dead (4.2) ----
+
+    def _token_dead(self, code: str) -> None:
+        if self._queue:
+            self._queue.drop()
+        if self._recorder:
+            self._recorder.discard()
+        if code == "token_revoked":
+            # Another agent has the call. Stop speaking and leave; deleting the room would cut the caller off.
+            self._decide(code, "service", then="leave", finish=False)
+        elif code != "token_expired":
+            # The call was erased: drop everything and hang up.
+            self._decide(code, "service", finish=False)
+
+    # ---- the end ----
+
+    def _make_end(
+        self,
+        outcome: Literal["ended", "not_answered", "failed"],
+        ended_by: Literal["caller", "agent", "limit", "service"],
+        reason: str,
+    ) -> CallEnd:
+        now_ms = round(self._clock() * 1000)
+        answered = self._answered_at_ms if outcome == "ended" else None
+        duration = (
+            None if answered is None else min(max(0, round((now_ms - answered) / 1000)), MAX_DURATION_SECONDS)
+        )
+        return CallEnd(outcome, ended_by, reason, now_ms, self._engine.name, answered, duration)
+
+    async def _close_room(self, then: Literal["end_room", "leave"], *, guarded: bool) -> None:
+        if self._room_closed:
+            return
+        self._room_closed = True
+        try:
+            async with asyncio.timeout(STOP_SECONDS):
+                await self._engine.stop()
+        except Exception as error:
+            log_event(
+                "engine_stop_failed",
+                level=logging.WARNING,
+                error=None if isinstance(error, TimeoutError) else error,
+            )
+        # With our own connection lost, or another agent in the room, the call may belong to a new agent.
+        # Without a token: only leave. With one, the app is asked first, by a post that does no harm.
+        doubt = not self._room.is_connected() or self._room.other_agent_present()
+        if then == "end_room" and doubt:
+            if guarded or self._queue is None:
+                then = "leave"
+            else:
+                await self._queue.send_totals(ASK_SECONDS)
+        # Whatever the reason of the end was: another agent talks to this caller now.
+        if self._app.dead == "token_revoked":
+            then = "leave"
+        if then == "leave":
+            self._room.shutdown()
+        elif not await end_room(self._room):
+            self._hangup = asyncio.create_task(keep_hanging_up(self._room))
+
+    async def save(self) -> None:
+        """Everything after the call: finish, missing turns, the recording, finish again. Never raises."""
+        try:
+            recording = None
+            keep = self.end is not None and self._queue is not None and not self._app.dead
+            if self._recorder:
+                if keep and self.end and self.end.answered_at_ms is not None:
+                    recording = await self._recorder.close()
+                else:
+                    self._recorder.discard()
+            if keep and self.end and self._queue:
+                await save_call(self._app, self._queue, self.end, recording, put=self._put, clock=self._clock)
+            elif self._queue:
+                await self._queue.close()
+        except Exception as error:
+            log_event("saving_failed", level=logging.ERROR, error=error)
+        finally:
+            if self._hangup:
+                self._hangup.cancel()
+            await self._app.aclose()

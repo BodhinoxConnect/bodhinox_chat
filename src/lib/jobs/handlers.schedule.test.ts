@@ -57,12 +57,14 @@ vi.mock('@/lib/automations/failure-summary', () => ({ scheduleFailureSummaries: 
 vi.mock('@/lib/automations/doctor/scan', () => ({ scheduleHealthScans: vi.fn(async () => 0), runHealthScan: vi.fn() }));
 vi.mock('@/lib/api-keys/expiry-reminders', () => ({ scheduleApiKeyExpiryReminders: vi.fn(async () => 0), runApiKeyExpiryReminders: vi.fn() }));
 vi.mock('@/lib/tasks/deal-closing', () => ({ scheduleDealClosingReminders: vi.fn(async () => 0), runDealClosingReminders: vi.fn() }));
+vi.mock('@/lib/voice/sweep', () => ({ scheduleVoiceSweeps: vi.fn(async () => 0), scheduleProviderRecords: vi.fn(async () => 0), runVoiceCallsSweep: vi.fn() }));
 vi.mock('@/lib/instagram/caption-codes', () => ({ scheduleCaptionCodePolls: vi.fn(async () => 0) }));
 
 import { scheduleFailureSummaries } from '@/lib/automations/failure-summary';
 import { scheduleHealthScans } from '@/lib/automations/doctor/scan';
 import { scheduleDealClosingReminders } from '@/lib/tasks/deal-closing';
 import { scheduleCaptionCodePolls } from '@/lib/instagram/caption-codes';
+import { scheduleProviderRecords, scheduleVoiceSweeps } from '@/lib/voice/sweep';
 import { scheduleWork } from './handlers';
 import { schedulePhoneAppInactivity } from '@/lib/whatsapp/phone-app-inactivity';
 import { scheduleSequenceSweeps } from '@/lib/sequences/jobs';
@@ -149,6 +151,20 @@ describe('[audit-50/56] scheduleWork catch-up', () => {
     await scheduleWork();
     expect(console.error).toHaveBeenCalledWith('[worker] instagram caption code scheduling failed');
     expect(scheduleSequenceSweeps).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers the AI call sweep and the Plivo records on every pass; neither stops the other or the rest (ca1-d)', async () => {
+    for (const [failing, other, line] of [
+      [scheduleVoiceSweeps, scheduleProviderRecords, '[worker] voice sweep scheduling failed'],
+      [scheduleProviderRecords, scheduleVoiceSweeps, '[worker] voice provider records scheduling failed'],
+    ] as const) {
+      for (const fn of [failing, other, scheduleSequenceSweeps]) vi.mocked(fn).mockClear();
+      vi.mocked(failing).mockRejectedValueOnce(new Error('database unavailable'));
+      await scheduleWork();
+      expect(console.error).toHaveBeenCalledWith(line);
+      expect(other).toHaveBeenCalledTimes(1);
+      expect(scheduleSequenceSweeps).toHaveBeenCalledTimes(1);
+    }
   });
 
   it('offers due sequence messages on every pass (Stage 5)', async () => {

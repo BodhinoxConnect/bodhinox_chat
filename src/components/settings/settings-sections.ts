@@ -26,7 +26,9 @@ import {
   Plug,
   ScrollText,
   MessagesSquare,
+  PhoneCall,
 } from 'lucide-react';
+import { voiceAgentPublicEnabled } from '@/lib/voice/flag';
 import type { Channel } from '@/types';
 
 /**
@@ -53,6 +55,8 @@ export const SETTINGS_SECTIONS = [
   'webchat',
   'members',
   'inbox',
+  // ca1-e AI phone calls (VOICE_AGENT_ENABLED): admins only, and hidden unless the channel state carries `voice`.
+  'voice',
   'media',
   'templates',
   'quick-replies',
@@ -141,6 +145,7 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
   instagram: { id: 'instagram', label: 'Instagram', icon: AtSign, group: 'workspace', parent: 'channels' },
   webchat: { id: 'webchat', label: 'Website chat', icon: MessagesSquare, group: 'workspace', parent: 'channels' },
   inbox: { id: 'inbox', label: 'Inbox', icon: Inbox, group: 'workspace' },
+  voice: { id: 'voice', label: 'AI phone calls', icon: PhoneCall, group: 'workspace' },
   media: { id: 'media', label: 'Media library', icon: Images, group: 'workspace' },
   // One Templates screen: Campaigns > Templates (/templates).
   templates: {
@@ -239,6 +244,11 @@ export function webchatHidden(state: object | null | undefined): boolean {
   return !(state && (state as { webchat?: unknown }).webchat);
 }
 
+/** ca1-e AI phone calls: the same rule for `voice`, which the server adds only while the switch is on and the workspace may see it. */
+export function voiceHidden(state: object | null | undefined): boolean {
+  return !(voiceAgentPublicEnabled() && state && (state as { voice?: unknown }).voice);
+}
+
 /**
  * The tabs to hide for the workspace's enabled channels. `null` (channel state
  * not loaded, or failed to load) hides nothing, so the page never loses a tab
@@ -261,6 +271,6 @@ export function hiddenSections(enabled: readonly Channel[] | null): ReadonlySet<
  */
 export function visibleSection(section: SettingsSection, hidden: ReadonlySet<SettingsSection>): SettingsSection {
   if (!hidden.has(section)) return section;
-  // The audit log is hidden from members who may not read it; they land on the Overview.
-  return section === 'audit-log' ? DEFAULT_SECTION : 'channels';
+  // The audit log and AI phone calls are hidden from members who may not read them; they land on the Overview.
+  return section === 'audit-log' || section === 'voice' ? DEFAULT_SECTION : 'channels';
 }

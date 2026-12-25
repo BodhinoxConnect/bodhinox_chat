@@ -4,13 +4,14 @@
 // workspace with the same kind of data and proves it is untouched.
 import { randomInt, randomUUID } from 'node:crypto';
 import pg from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { DeleteObjectsCommand, ListObjectsV2Command, S3Client } from '@aws-sdk/client-s3';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { runDataRetentionSweep } from '@/lib/jobs/data-retention';
 import { requestContactErasure, runContactErasure } from './contact-erasure';
-import { runWorkspacePurge } from './workspace-purge';
+import { runWorkspacePurge, runWorkspacePurgeStorage } from './workspace-purge';
 
 const ownerUrl = process.env.TEST_DATABASE_URL;
 const appUrl = process.env.TEST_APP_DATABASE_URL;
@@ -18,7 +19,7 @@ const workerUrl = process.env.TEST_WORKER_DATABASE_URL;
 if (appUrl) process.env.DATABASE_URL = appUrl;
 if (workerUrl) process.env.WORKER_DATABASE_URL = workerUrl;
 
-const A = randomUUID(), B = randomUUID(), C = randomUUID();
+const A = randomUUID(), B = randomUUID(), C = randomUUID(), D = randomUUID();
 const ownerA = randomUUID(), ownerB = randomUUID(), ownerC = randomUUID();
 const users = [ownerA, ownerB, ownerC];
 const ON = { WORKSPACE_PURGE_ENABLED: 'true' };
@@ -74,7 +75,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('[SEC-01][BIL-03] Data reten
 
   afterAll(async () => {
     if (!db) return;
-    const accounts = [A, B, C];
+    const accounts = [A, B, C, D];
     await q('DELETE FROM jobs WHERE tenant_id = ANY($1::uuid[])', [accounts]);
     await q('DELETE FROM accounts WHERE id = ANY($1::uuid[])', [accounts]);
     await q('DELETE FROM workspace_purges WHERE account_id = ANY($1::uuid[])', [accounts]);
@@ -185,6 +186,36 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('[SEC-01][BIL-03] Data reten
     expect(await count('SELECT count(*) AS n FROM invoices WHERE account_id=$1 AND number=$2', [B, invoiceB])).toBe(1);
     expect(await count('SELECT count(*) AS n FROM contacts WHERE account_id=$1', [B])).toBe(1);
     expect(await count('SELECT count(*) AS n FROM purged_invoices WHERE account_id=$1', [B])).toBe(0);
+  });
+
+  it('removes a file that arrives after the purge, through an upload address given out before it, and only then marks storage as cleared', async () => {
+    await workspace(D, ownerC, 'Retention D');
+    await q("INSERT INTO account_lifecycle(account_id,status,deletion_requested_at,purge_after) VALUES($1,'closing',now(),now())", [D]);
+    Object.assign(process.env, { S3_ENDPOINT: 'http://127.0.0.1:1', S3_BUCKET: 'b', S3_ACCESS_KEY_ID: 'test', S3_SECRET_ACCESS_KEY: 'test' });
+    const files = new Set([`${D}/voice/first.ogg`, `${B}/voice/kept.ogg`]);
+    const send = vi.spyOn(S3Client.prototype, 'send').mockImplementation((async (command: unknown) => {
+      if (command instanceof ListObjectsV2Command) return { Contents: [...files].filter((Key) => Key.startsWith(command.input.Prefix!)).map((Key) => ({ Key })) };
+      if (command instanceof DeleteObjectsCommand) { for (const { Key } of command.input.Delete!.Objects!) files.delete(Key!); return {}; }
+      throw new Error('Unexpected storage call');
+    }) as never);
+    const due = async () => (await q('SELECT purged FROM crm_accounts_due_for_purge() WHERE account_id=$1', [D])).rows;
+    try {
+      // The files go at once, but the daily job must look again.
+      expect(await runWorkspacePurge(D, ON)).toMatchObject({ state: 'purged', storageCleared: false });
+      expect([...files]).toEqual([`${B}/voice/kept.ogg`]);
+      files.add(`${D}/voice/late.ogg`);
+      expect(await due()).toEqual([{ purged: true }]);
+      await q("UPDATE workspace_purges SET purged_at=now()-interval '59 minutes' WHERE account_id=$1", [D]);
+      await runWorkspacePurgeStorage({ accountId: D });
+      expect(await due()).toEqual([{ purged: true }]);
+      files.add(`${D}/voice/later.ogg`);
+      await q("UPDATE workspace_purges SET purged_at=now()-interval '61 minutes' WHERE account_id=$1", [D]);
+      await runWorkspacePurgeStorage({ accountId: D });
+      expect([...files]).toEqual([`${B}/voice/kept.ogg`]);
+      expect(await due()).toEqual([]);
+    } finally {
+      send.mockRestore();
+    }
   });
 
   it('sweeps only finished jobs, processed receipts and old realtime events, in every workspace', async () => {

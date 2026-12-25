@@ -155,7 +155,8 @@
     "basic": "Einfach",
     "myAutomations": "Meine Automatisierungen",
     "keywords": "Schlüsselwörter",
-    "support": "Support"
+    "support": "Support",
+    "callingAgent": "Anruf-Agent"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Benachrichtigungen, 1 ungelesen} other {Benachrichtigungen, # ungelesen}}",
@@ -2577,7 +2578,8 @@
       "conversion-events": "Conversion-Ereignisse",
       "workspace": "Workspace",
       "integrations": "Integrationen",
-      "audit-log": "Audit-Protokoll"
+      "audit-log": "Audit-Protokoll",
+      "voice": "KI-Telefonanrufe"
     },
     "groups": {
       "account": "Konto",
@@ -2810,6 +2812,22 @@
     "rail": {
       "sections": {
         "inbox": "Posteingang"
+      }
+    },
+    "plan": {
+      "features": {
+        "voice_agent": "KI-Anrufe"
+      },
+      "limits": {
+        "voice_lines": "Leitungen für KI-Anrufe",
+        "voice_minutes_included": "Enthaltene Minuten für KI-Anrufe in diesem Monat"
+      }
+    },
+    "permissions": {
+      "features": {
+        "voice_use": "KI-Anrufe ansehen und einen Testanruf starten",
+        "voice_settings": "Einstellungen für KI-Anrufe verwalten",
+        "voice_review": "Aufzeichnungen von KI-Anrufen anhören und Transkripte lesen"
       }
     },
     "unsavedChanges": "Nicht gespeicherte Änderungen"
@@ -3347,6 +3365,126 @@
       "provider_error": "Die Sprachnachricht konnte nicht transkribiert werden."
     }
   },
+  "Platform": {
+    "nav": {
+      "voice": "Sprachdienst-Status"
+    },
+    "voice": {
+      "title": "Sprachdienst-Status",
+      "intro": "KI-Telefonanrufe aller Workspaces, abgeglichen mit den eigenen Aufzeichnungen von Plivo. Nur IDs und Codes, nie eine Telefonnummer oder das Gesagte.",
+      "loadFailed": "Der Sprachdienst-Status konnte nicht geladen werden.",
+      "noCalls": "In den letzten 7 Tagen noch keine Anrufe.",
+      "errors": {
+        "sign_in_failed": "Plivo hat die Anmeldung abgelehnt",
+        "too_many": "Zu viele Anfragen",
+        "unavailable": "Plivo war nicht erreichbar",
+        "bad_reply": "Die Antwort von Plivo konnte nicht gelesen werden"
+      },
+      "check": {
+        "title": "Anrufprotokolle von Plivo",
+        "states": {
+          "ok": "Aktuell",
+          "late": "Im Rückstand",
+          "error": "Letzte Prüfung fehlgeschlagen",
+          "not_connected": "Plivo ist nicht verbunden"
+        },
+        "hints": {
+          "ok": "Jeder Anruf wird mit dem Protokoll von Plivo verglichen.",
+          "late": "Die Protokolle sind mehr als 15 Minuten im Rückstand, neuere Anrufe können daher nicht geprüft werden. Läuft der Worker, und hat er noch die Plivo-Anmeldung?",
+          "error": "Der Worker fragt alle 2 Minuten erneut und macht dort weiter, wo er aufgehört hat. Bis dahin können neuere Anrufe nicht geprüft werden.",
+          "not_connected": "Es wurde noch nie geprüft. Der Worker braucht die Plivo-Anmeldung, bevor Anrufe geprüft werden können."
+        },
+        "readTo": "Protokolle vollständig bis",
+        "lastOk": "Letzte erfolgreiche Prüfung",
+        "lastError": "Letzte fehlgeschlagene Prüfung",
+        "lastWebhook": "Letzte Nachricht von Plivo",
+        "never": "Nie",
+        "none": "Keine",
+        "noWebhook": "Keine empfangen",
+        "lines": "Leitungen",
+        "lineCounts": "{active} aktiv, {pending} ausstehend, {paused} pausiert",
+        "liveNow": "Laufende Anrufe"
+      },
+      "counts": {
+        "title": "Anrufe",
+        "calls": "Anrufe",
+        "day": "Letzte 24 Stunden",
+        "week": "Letzte 7 Tage",
+        "groups": {
+          "result": "Wie Anrufe endeten",
+          "checked": "Mit Plivo verglichen",
+          "missedByUs": "Von uns verpasste Anrufe",
+          "refused": "Abgelehnt oder blockiert"
+        },
+        "rows": {
+          "completed": "Abgeschlossen",
+          "missed": "Verpasst",
+          "failed": "Fehlgeschlagen",
+          "unknown": "Ende unbekannt",
+          "confirmed": "Von Plivo bestätigt",
+          "notConfirmed": "Nicht bestätigt: Plivo kennt keinen solchen Anruf",
+          "cannotCheck": "Nicht prüfbar: Die Protokolle von Plivo sind noch nicht gelesen",
+          "settledLater": "Durch unser Zeitlimit beendet, dann durch das Plivo-Protokoll geklärt",
+          "disagrees": "Plivo und wir sind uns uneinig, ob angenommen wurde",
+          "durationGap": "Abweichende Dauer",
+          "unseenExpected": "Plivo hat den Anruf, wir sollten ihn auch haben",
+          "unseenOther": "Plivo hat den Anruf, dass wir ihn nicht haben, ist normal",
+          "ambiguous": "Mehr als ein Anruf passt zum Plivo-Protokoll",
+          "busy": "Abgelehnt, weil alle Plätze belegt waren",
+          "indiaBlock": "Blockiert, weil Indien verlassen wurde (Code 4590)"
+        }
+      },
+      "reply": {
+        "title": "Antwortzeit, letzte 7 Tage",
+        "hint": "Wie lange Anrufende auf die Antwort des Agenten gewartet haben. Jeder Wert ist der mittlere über Anrufe, nicht über alle Antworten.",
+        "p50": "Typische Antwort",
+        "p95": "Langsame Antworten (95. Perzentil)",
+        "calls": "Gemessene Anrufe",
+        "seconds": "{value} s",
+        "empty": "Noch kein angenommener Anruf mit Messwerten."
+      },
+      "problems": {
+        "title": "Anrufe, die man ansehen sollte",
+        "hint": "Die letzten 30 Tage, neueste zuerst. Ein Anruf kann aus zwei Gründen aufgeführt sein.",
+        "empty": "Kein Problem gefunden.",
+        "emptyUnchecked": "Es ist kein Problem aufgeführt, aber die Protokolle von Plivo sind nicht aktuell, neuere Anrufe sind also nicht geprüft.",
+        "truncated": "Die neuesten {count} Probleme werden angezeigt. Es kann ältere geben.",
+        "answered": "Angenommen",
+        "notAnswered": "Nicht angenommen",
+        "expected": "sollten wir haben",
+        "notExpected": "normal",
+        "noRow": "Kein Eintrag",
+        "columns": {
+          "at": "Zeit",
+          "workspace": "Workspace",
+          "kind": "Problem",
+          "code": "Plivo-Code",
+          "state": "Unser Status",
+          "callId": "Anruf-ID",
+          "providerId": "ID bei Plivo"
+        },
+        "kinds": {
+          "not_confirmed": "Nicht bestätigt",
+          "unseen": "Verpasster Anruf",
+          "ambiguous": "Mehrere passen",
+          "disagrees": "Plivo widerspricht",
+          "duration_gap": "Abweichende Dauer",
+          "busy": "Als besetzt abgelehnt",
+          "india_block": "Indien verlassen",
+          "unknown": "Ende unbekannt"
+        },
+        "states": {
+          "ringing": "Klingelt",
+          "dialing": "Wählt",
+          "in_progress": "Läuft",
+          "completed": "Abgeschlossen",
+          "missed": "Verpasst",
+          "failed": "Fehlgeschlagen",
+          "unknown": "Ende unbekannt"
+        }
+      }
+    }
+  },
   "SettingsRedesign": {
     "saveBar": {
       "label": "Nicht gespeicherte Änderungen",
@@ -3730,7 +3868,8 @@
       "store-settings": "Shop-Einstellungen",
       "booking-settings": "Buchungseinstellungen",
       "needs-review": "Zu prüfen",
-      "consent-keywords": "Schlüsselwörter zum Abmelden"
+      "consent-keywords": "Schlüsselwörter zum Abmelden",
+      "voice": "KI-Telefonanrufe"
     }
   },
   "Workspaces": {
@@ -4045,6 +4184,312 @@
         "login_phone_missing": "Bitten Sie zuerst den Inhaber des Arbeitsbereichs, Ihre Telefonnummer hinzuzufügen.",
         "login_phone_changed": "Ihre Telefonnummer wurde inzwischen geändert. Beginnen Sie von vorn.",
         "whatsapp_unavailable": "Codes per WhatsApp sind gerade nicht verfügbar. Verwenden Sie eine andere Methode."
+      }
+    }
+  },
+  "Calls": {
+    "history": {
+      "source": "Anruftyp",
+      "sources": {
+        "all": "Alle Anrufe",
+        "whatsapp": "WhatsApp-Anrufe",
+        "voice": "KI-Anrufe"
+      },
+      "line": "Telefonleitung",
+      "allLines": "Alle Leitungen",
+      "exportHint": "Nur WhatsApp-Anrufe",
+      "emptyAdminsOnly": "KI-Anrufe ohne Chat werden nur Admins angezeigt.",
+      "notReturned": "Nicht zurückgerufen"
+    },
+    "line": {
+      "durationSeconds": "{s} s",
+      "durationMinutes": "{m} min {s} s",
+      "durationHours": "{h} h {m} min"
+    },
+    "recording": {
+      "play": "Aufnahme abspielen",
+      "player": "Anrufaufnahme"
+    }
+  },
+  "Voice": {
+    "home": {
+      "title": "Anruf-Agent",
+      "agents": {
+        "title": "KI-Agenten",
+        "body": "Stimme, Begrüßung und Testanruf für jeden Agenten"
+      },
+      "calls": {
+        "title": "Anrufe",
+        "body": "Aufnahmen und Transkripte Ihrer Anrufe"
+      },
+      "settings": {
+        "title": "Telefonleitungen und Einstellungen",
+        "body": "Ihre Nummern, Aufnahme und Einwilligung der Anrufer"
+      }
+    },
+    "calls": {
+      "ai": "KI",
+      "test": "Test",
+      "testCall": "Testanruf",
+      "hiddenNumber": "Unterdrückte Nummer",
+      "formerMember": "Ehemaliges Mitglied",
+      "notConfirmed": "Nicht bestätigt",
+      "cannotCheck": "Konnte nicht geprüft werden",
+      "openCall": "Anruf öffnen",
+      "results": {
+        "ringing": "Klingelt",
+        "dialing": "Wird angerufen",
+        "inProgress": "Im Gespräch",
+        "answered": "Angenommen",
+        "missed": "Verpasst",
+        "notAnsweredTechnical": "Nicht angenommen: technisches Problem",
+        "endedTechnical": "Durch ein technisches Problem beendet",
+        "unknown": "Ergebnis unbekannt",
+        "testNotStarted": "Test wurde nicht gestartet",
+        "testCancelled": "Test abgebrochen"
+      }
+    },
+    "call": {
+      "title": "KI-Anruf",
+      "back": "Anrufverlauf",
+      "toList": "Zur Anrufliste",
+      "loading": "Anruf wird geladen",
+      "failed": "Der Anruf konnte nicht geladen werden.",
+      "notFound": "Dieser Anruf wurde nicht gefunden",
+      "deleted": "Diesen Anruf gibt es nicht mehr",
+      "off": "KI-Anrufe sind nicht verfügbar",
+      "forbidden": "Sie haben keine Berechtigung, KI-Anrufe zu sehen",
+      "refresh": "Aktualisieren",
+      "running": "Dieser Anruf läuft noch.",
+      "notConfirmedHint": "Die Telefongesellschaft hat diesen Anruf nicht bestätigt, er ist also möglicherweise nicht echt.",
+      "cannotCheckHint": "Wir konnten die Telefongesellschaft nicht nach diesem Anruf fragen.",
+      "result": "Ergebnis",
+      "startedBy": "Gestartet von",
+      "line": "Telefonleitung",
+      "agent": "KI-Agent",
+      "deletedAgent": "Gelöschter Agent",
+      "language": "Sprache",
+      "started": "Begonnen",
+      "answered": "Angenommen",
+      "ended": "Beendet",
+      "talkTime": "Gesprächsdauer",
+      "endedBy": "Beendet durch",
+      "endedByValues": {
+        "caller": "Anrufer",
+        "agent": "Die KI",
+        "limit": "Das Zeitlimit",
+        "staff": "Ein Teammitglied",
+        "service": "Der Sprachdienst",
+        "provider": "Die Telefongesellschaft",
+        "sweep": "Automatisch geschlossen"
+      },
+      "reason": "Grund für das Ende",
+      "reasons": {
+        "caller_hung_up": "Der Anrufer hat aufgelegt.",
+        "agent_ended": "Die KI hat den Anruf beendet.",
+        "max_length": "Der Anruf hat seine Höchstdauer erreicht.",
+        "silence": "Eine Weile hat niemand gesprochen.",
+        "not_answered": "Der Anruf wurde nicht angenommen.",
+        "session_refused": "Der Anruf wurde vor Beginn abgelehnt.",
+        "provider_error": "Bei der Telefongesellschaft gab es ein Problem.",
+        "service_error": "Beim Sprachdienst gab es ein Problem.",
+        "voice_off": "KI-Anrufe waren ausgeschaltet.",
+        "ai_off": "Die KI war ausgeschaltet.",
+        "line_off": "KI-Anrufe waren für diesen Workspace oder diese Telefonleitung ausgeschaltet.",
+        "line_paused": "Die Telefonleitung war pausiert.",
+        "no_agent": "Es war kein KI-Agent zum Annehmen festgelegt.",
+        "plan_off": "Der Tarif enthielt keine KI-Anrufe.",
+        "workspace_suspended": "Der Workspace war gesperrt.",
+        "workspace_busy": "Alle KI-Anrufe dieses Workspace waren belegt.",
+        "platform_busy": "Alle KI-Leitungen waren besetzt.",
+        "provider_ended": "Die Telefongesellschaft hat den Anruf beendet.",
+        "no_word": "Es kam kein Ergebnis an, daher wurde der Anruf automatisch geschlossen.",
+        "service_never_joined": "Die KI ist dem Anruf nicht beigetreten.",
+        "test_cancelled": "Der Test wurde vor Beginn abgebrochen.",
+        "dispatch_failed": "Der Testanruf konnte nicht gestartet werden.",
+        "technical": "Der Anruf wurde aus technischen Gründen beendet."
+      },
+      "noReview": "Sie haben keine Berechtigung, diesen Anruf anzuhören oder zu lesen.",
+      "pastKeeping": "Aufnahmen und Transkripte, die älter als die Aufbewahrungsdauer sind, werden entfernt.",
+      "recording": {
+        "title": "Aufnahme",
+        "none": "Keine Aufnahme",
+        "later": "Falls es eine Aufnahme gibt, erscheint sie nach dem Anruf.",
+        "pending": "Die Aufnahme wird vorbereitet.",
+        "failed": "Die Aufnahme konnte nicht gespeichert werden.",
+        "unsupported": "Dieser Browser kann diese Aufnahme nicht abspielen. Aktualisieren Sie ihn oder verwenden Sie Chrome auf einem Computer.",
+        "playFailed": "Die Aufnahme konnte nicht abgespielt werden. Versuchen Sie es erneut."
+      },
+      "transcript": {
+        "title": "Transkript",
+        "none": "Kein Transkript",
+        "later": "Der Text erscheint nach dem Anruf.",
+        "show": "Transkript anzeigen",
+        "hide": "Transkript ausblenden",
+        "more": "Mehr anzeigen",
+        "failed": "Das Transkript konnte nicht geladen werden. Versuchen Sie es erneut.",
+        "interrupted": "Unterbrochen",
+        "speakers": {
+          "caller": "Anrufer",
+          "agent": "KI-Assistent"
+        }
+      },
+      "delete": {
+        "button": "Anruf löschen",
+        "title": "Diesen Anruf löschen?",
+        "body": "Der Anruf, sein Transkript und seine Aufnahme werden für alle gelöscht. Das kann nicht rückgängig gemacht werden. Die Aufnahme kann sofort nicht mehr abgespielt werden; die Datei wird innerhalb etwa einer Stunde entfernt, oder innerhalb von zwei Stunden, falls sie noch gespeichert wurde.",
+        "confirm": "Anruf löschen",
+        "done": "Anruf gelöscht",
+        "running": "Ein Anruf kann erst gelöscht werden, wenn er beendet ist.",
+        "failed": "Der Anruf konnte nicht gelöscht werden. Versuchen Sie es erneut."
+      }
+    },
+    "settings": {
+      "title": "KI-Telefonanrufe",
+      "help": "Diese Einstellungen gelten für jeden KI-Telefonanruf dieses Workspace.",
+      "loading": "Einstellungen werden geladen",
+      "retry": "Erneut versuchen",
+      "problems": {
+        "forbidden": "Sie haben keine Berechtigung, KI-Telefonanrufe zu ändern. Fragen Sie den Inhaber des Workspace.",
+        "unavailable": "KI-Telefonanrufe sind zurzeit nicht verfügbar.",
+        "failed": "Die Einstellungen konnten nicht geladen werden."
+      },
+      "save": "Speichern",
+      "saved": "Einstellungen gespeichert",
+      "saveFailed": "Die Einstellungen konnten nicht gespeichert werden. Versuchen Sie es erneut.",
+      "planRequired": "Ihr Tarif enthält keine KI-Telefonanrufe.",
+      "enabled": "KI nimmt Telefonanrufe an",
+      "enabledHint": "Wenn dies ausgeschaltet ist, werden Anrufe auf Ihren Leitungen abgelehnt.",
+      "recording": "Anrufe aufzeichnen",
+      "recordingHint": "Die KI sagt dies zu Beginn jedes Anrufs.",
+      "consent": "Ich bestätige, dass dieses Unternehmen Anrufer darüber informiert, dass Anrufe aufgezeichnet werden, und warum. Die KI sagt es auch zu Beginn jedes aufgezeichneten Anrufs.",
+      "consentRequired": "Bestätigen Sie dies, bevor die Aufzeichnung eingeschaltet werden kann.",
+      "consentBy": "Am {date} von {name} bestätigt",
+      "formerMember": "einem ehemaligen Mitglied",
+      "retention": "Aufnahmen und Transkripte aufbewahren (Tage)",
+      "retentionHint": "Ältere Aufnahmen und Transkripte werden endgültig gelöscht.",
+      "retentionInvalid": "Geben Sie eine ganze Zahl von {min} bis {max} ein.",
+      "shorter": {
+        "title": "{days, plural, one {Nur # Tag aufbewahren?} other {Nur # Tage aufbewahren?}}",
+        "body": "{days, plural, one {Aufnahmen und Transkripte, die älter als # Tag sind, werden beim nächsten Bereinigungslauf gelöscht. Das kann nicht rückgängig gemacht werden.} other {Aufnahmen und Transkripte, die älter als # Tage sind, werden beim nächsten Bereinigungslauf gelöscht. Das kann nicht rückgängig gemacht werden.}}",
+        "confirm": "Speichern und ältere löschen"
+      },
+      "longest": "Längste Anrufdauer",
+      "longestHint": "Ein Agent kann ein eigenes Limit haben.",
+      "minutes": "{count, plural, one {# Minute} other {# Minuten}}",
+      "opener": "Jeder Anruf beginnt mit dem Hinweis, dass der Anrufer mit dem KI-Assistenten von {workspace} spricht.",
+      "thisWorkspace": "diesem Workspace",
+      "changeName": "Workspace-Namen ändern"
+    },
+    "lines": {
+      "title": "Telefonleitungen",
+      "help": "Die Nummern, die die KI annimmt.",
+      "loading": "Telefonleitungen werden geladen",
+      "loadFailed": "Die Telefonleitungen konnten nicht geladen werden.",
+      "retry": "Erneut versuchen",
+      "none": "Noch keine Nummer verbunden.",
+      "label": "Name",
+      "agent": "Agent, der annimmt",
+      "noAgent": "Kein Agent",
+      "statuses": {
+        "pending": "Wird eingerichtet",
+        "active": "Aktiv",
+        "paused": "Pausiert"
+      },
+      "refused": "Anrufe an diese Nummer werden abgelehnt.",
+      "refusedNoAgent": "Wählen Sie einen Agenten.",
+      "refusedAgentOff": "Ihr Agent ist aus oder nimmt keine Anrufe an.",
+      "save": "Leitung speichern",
+      "saved": "Leitung gespeichert",
+      "saveFailed": "Die Leitung konnte nicht gespeichert werden. Versuchen Sie es erneut."
+    },
+    "agentCalls": {
+      "tabs": "Agent-Einstellungen",
+      "general": "Allgemein",
+      "calls": "Telefonanrufe",
+      "loading": "Anrufeinstellungen werden geladen",
+      "loadFailed": "Die Anrufeinstellungen konnten nicht geladen werden.",
+      "retry": "Erneut versuchen",
+      "workspaceOff": "KI-Telefonanrufe sind für diesen Workspace ausgeschaltet.",
+      "noLine": "Keine Telefonleitung verwendet diesen Agenten.",
+      "openSettings": "Anrufeinstellungen öffnen",
+      "readOnly": "Nur Admins mit Berechtigung können dies ändern.",
+      "planRequired": "Ihr Tarif enthält keine KI-Telefonanrufe.",
+      "enabled": "Dieser Agent kann Anrufe annehmen",
+      "language": "Hauptsprache",
+      "languages": {
+        "hi-IN": "Hindi (mit Hinglish)",
+        "en-IN": "Indisches Englisch",
+        "te-IN": "Telugu"
+      },
+      "switchTo": "Kann wechseln zu",
+      "voice": "Stimme",
+      "testedVoice": "Getestete Stimme dieser Sprache",
+      "speed": "Tempo",
+      "speeds": {
+        "slower": "Langsamer",
+        "normal": "Normal",
+        "faster": "Schneller"
+      },
+      "style": "Stil",
+      "styles": {
+        "polite": "Höflich",
+        "formal": "Förmlich",
+        "casual": "Locker"
+      },
+      "longest": "Längste Anrufdauer",
+      "minutes": "{count, plural, one {# Minute} other {# Minuten}}",
+      "workspaceMinutes": "{count, plural, one {Workspace-Wert (# Minute)} other {Workspace-Wert (# Minuten)}}",
+      "greeting": "Begrüßung",
+      "openerFirst": "Jeder Anruf beginnt mit:",
+      "greetingHint": "Die Begrüßung folgt auf diesen Satz, wiederholen Sie also den Firmennamen nicht. Bis zu {max} Zeichen.",
+      "save": "Telefonanrufe speichern",
+      "saved": "Anrufeinstellungen gespeichert",
+      "saveFailed": "Die Anrufeinstellungen konnten nicht gespeichert werden. Versuchen Sie es erneut."
+    },
+    "testCall": {
+      "title": "Testanruf",
+      "note": "Sprechen Sie über Ihr Mikrofon mit diesem Agenten. Ein Testanruf kann aufgezeichnet werden und wird wie jeder andere Anruf gespeichert.",
+      "start": "Testanruf starten",
+      "startAgain": "Neu starten",
+      "end": "Anruf beenden",
+      "cancel": "Abbrechen",
+      "turnSoundOn": "Ton einschalten",
+      "endRunning": "Laufenden Test beenden",
+      "viewCall": "Diesen Anruf öffnen",
+      "timeLeft": "Noch {time}",
+      "micStopped": "Ihr Mikrofon wurde angehalten. Sie können den Anruf beenden und neu starten.",
+      "state": {
+        "askingMic": "Erlauben Sie das Mikrofon im Browser, um zu starten.",
+        "connecting": "Verbindung wird hergestellt…",
+        "talking": "Sie sprechen mit der KI."
+      },
+      "reasons": {
+        "mic_denied": "Das Mikrofon ist blockiert. Erlauben Sie es für diese Website in den Browser-Einstellungen und starten Sie neu. Es wurde nichts gestartet.",
+        "mic_missing": "Kein Mikrofon gefunden. Schließen Sie eines an und starten Sie neu. Es wurde nichts gestartet.",
+        "mic_busy": "Das Mikrofon konnte nicht geöffnet werden. Schließen Sie andere Apps, die es verwenden, und starten Sie neu.",
+        "mic_failed": "Das Mikrofon konnte nicht verwendet werden. Es wurde nichts gestartet.",
+        "not_configured": "Testanrufe sind auf diesem Server nicht eingerichtet.",
+        "ai_off": "Die KI ist für diesen Server ausgeschaltet, daher kann der Test nicht starten.",
+        "line_off": "KI-Anrufe sind für diesen Workspace ausgeschaltet. Schalten Sie sie in den Einstellungen ein und testen Sie dann.",
+        "no_agent": "Telefonanrufe sind für diesen Agenten ausgeschaltet. Schalten Sie sie ein, speichern Sie und testen Sie dann.",
+        "plan_off": "Ihr Tarif enthält keine KI-Anrufe.",
+        "workspace_suspended": "Dieser Workspace ist gesperrt, daher kann der Test nicht starten.",
+        "test_running": "Bei Ihnen läuft bereits ein Testanruf. Beenden Sie ihn, bevor Sie einen neuen starten.",
+        "test_limit": "Dieser Workspace hat seine Testanrufe für heute aufgebraucht. Versuchen Sie es morgen erneut.",
+        "rate_limited": "Sie haben viele Testanrufe gestartet. Warten Sie etwas und versuchen Sie es erneut.",
+        "forbidden": "Sie haben keine Berechtigung, einen Testanruf zu starten.",
+        "unavailable": "KI-Anrufe sind nicht verfügbar.",
+        "dispatch_failed": "Der Testanruf konnte nicht gestartet werden. Versuchen Sie es erneut.",
+        "start_failed": "Der Testanruf konnte nicht gestartet werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+        "connect_failed": "Keine Verbindung möglich. Ihr Netzwerk blockiert möglicherweise Anrufe; bitten Sie Ihr IT-Team, LiveKit zuzulassen.",
+        "agent_absent": "Die KI ist nicht beigetreten. Versuchen Sie es gleich noch einmal.",
+        "workspace_busy": "Alle KI-Anrufe dieses Workspace sind belegt. Versuchen Sie es erneut, wenn einer beendet ist.",
+        "platform_busy": "Alle KI-Leitungen sind besetzt. Versuchen Sie es gleich noch einmal.",
+        "by_you": "Sie haben den Testanruf beendet.",
+        "agent_left": "Die KI hat den Anruf verlassen.",
+        "time_limit": "Der Testanruf hat seine Höchstdauer erreicht und wurde beendet.",
+        "call_ended": "Der Testanruf wurde beendet."
       }
     }
   }

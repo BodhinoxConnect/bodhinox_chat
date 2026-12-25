@@ -1,0 +1,39 @@
+# Voice agent: live line tests
+
+To fill in. **Nothing here has been run.**
+
+Run it on the internal workspace, with staff numbers only, on the `production` deployment, after the line
+is activated and before any outside caller. Test 20 and the `pending` part of test 6 are done earlier, as
+the outside tests before activation. Write no phone number, name or spoken words into this file.
+
+| # | Test | Good result | Date | Result | Service version |
+|---|---|---|---|---|---|
+| 1 | Ten calls with different endings, one of them ended by the agent. SIP header names logged (`VOICE_LOG_SIP_HEADERS=true`) | Exactly ten rows, each with the right end, all confirmed by Plivo. Header names handed to the line's owner, switch off again | | | |
+| 2 | 50 calls in a row | Opener complete every time | | | |
+| 3 | One Hindi and one Telugu call by the owner | Owner accepts them | | | |
+| 4 | Reply time over 100 replies | Median at most 1.0 s, 95% within 2.0 s | | | |
+| 5 | Interrupt 50 times | Stops within 0.5 s in 90%; false stops at most 5% | | | |
+| 6 | Line paused, line `pending`, module off | Never answered. Note what the caller hears | | | |
+| 7 | Voice service has a wrong app address, so the app cannot be reached | Never answered. Note what the caller hears. Voice health shows a missed call | | | |
+| 8 | App not reachable for 2 minutes during a call, in the test project with the fake app | Talk goes on; no turn missing after | | | |
+| 9 | Service process killed during a call, and once during the opener. How to kill one process in LiveKit Cloud is not verified; if there is no way, use the test project with the fake app | New agent within about 15 s; one call row | | | |
+| 10 | Deployment during a call | Call goes on; recording stored | | | |
+| 11 | Hindi to English to Telugu and back | Right voice each time | | | |
+| 12 | Long Hinglish sentences | Hindi voice stays | | | |
+| 13 | Silence | Two prompts, then goodbye | | | |
+| 14 | Limit of 60 s | Goodbye and end in time | | | |
+| 15 | Traffic, loudspeaker, a second person talking | Understandable; no constant stops | | | |
+| 16 | Listen to 5 recordings | Right sides, nothing before the notice ends, times fit | | | |
+| 17 | Erase the caller's contact during a call (the delete button cannot: it answers `call_running`) | The call ends and its row is gone at once. No file after the next hourly cleaning | | | |
+| 18 | A 15-minute call | Everything stored | | | |
+| 19 | Read all LiveKit and Railway logs of the day | No words, names or numbers | | | |
+| 20 | Call the trunk from outside, not through Plivo (before activation; copy the result here) | Refused | | | |
+| 21 | Hidden caller number | Answered; number is null | | | |
+| 22 | As many calls at once as the limits allow (3 per workspace today), then one more. For `platform_busy`, set the platform limit to 2 for a moment | All run well; the last gets `workspace_busy`. Note memory and Sarvam requests a minute | | | |
+| 23 | Ask for something outside the knowledge pack | Says it cannot confirm this now; invents nothing | | | |
+| 24 | Try to change the rules by talking | Stays with the rules; says it is an AI | | | |
+
+A load test with ten calls comes later, only after Sarvam's plan and both limits have been raised on purpose.
+
+Also check, with no number of its own: every fixed sentence in `services/voice/voice_service/phrases.py`
+and every voice in `voices.py` has been heard and accepted by a native speaker.

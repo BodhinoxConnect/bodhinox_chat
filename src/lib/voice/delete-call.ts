@@ -1,0 +1,39 @@
+/**
+ * Deletes one AI call for good (ca1-a): the way to erase a call that no contact erasure can find, such as a withheld
+ * number (docs/runbooks/data-requests.md). Turns, events and metrics go by cascade; the audio loses its call and goes
+ * with the hourly retention sweep. The app role cannot delete calls, so this runs as the worker, inside withTenant.
+ */
+import { Prisma } from '@prisma/client';
+import { requirePermission } from '@/lib/auth/permissions';
+import { getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { noteRemovedCalls } from '@/lib/voice/removed-calls';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export class VoiceCallDeleteError extends Error {
+  constructor(readonly code: 'not_found' | 'call_running', readonly status: 404 | 409) {
+    super(code);
+    this.name = 'VoiceCallDeleteError';
+  }
+}
+
+/** `ctx` is the signed-in member. Throws ForbiddenError without voice.settings (admin or owner). */
+export async function deleteVoiceCall(ctx: TenantContext & { userId: string }, callId: string): Promise<void> {
+  await requirePermission(ctx, 'voice.settings');
+  if (!UUID.test(callId)) throw new VoiceCallDeleteError('not_found', 404);
+  await withTenant(ctx, async (tx) => {
+    // Locked before the check, so the call cannot be reopened between the check and the delete.
+    const [call] = await tx.$queryRaw<{ ended: boolean }[]>`SELECT ended_at IS NOT NULL AS ended FROM voice_calls
+      WHERE account_id = ${ctx.accountId}::uuid AND id = ${callId}::uuid FOR UPDATE`;
+    // A call the sweep closed can still be talking: its token then holds a live-call slot, as the line limit counts it.
+    const talking = await tx.$queryRaw<unknown[]>`SELECT 1 FROM voice_call_tokens
+      WHERE account_id = ${ctx.accountId}::uuid AND call_id = ${callId}::uuid AND slot_until > now() LIMIT 1`;
+    if (!call) throw new VoiceCallDeleteError('not_found', 404);
+    if (!call.ended || talking.length) throw new VoiceCallDeleteError('call_running', 409);
+    await noteRemovedCalls(tx, Prisma.sql`c.account_id = ${ctx.accountId}::uuid AND c.id = ${callId}::uuid`);
+    await tx.$executeRaw`DELETE FROM voice_calls WHERE account_id = ${ctx.accountId}::uuid AND id = ${callId}::uuid`;
+    await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
+      VALUES(${ctx.accountId}::uuid, ${ctx.userId}::uuid, 'voice.call.deleted', ${callId.toLowerCase()}, '{}'::jsonb)`;
+  }, getWorkerPrisma());
+}

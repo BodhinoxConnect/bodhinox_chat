@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ instagramFeature: true, webchatFeature: false }));
+const h = vi.hoisted(() => ({ instagramFeature: true, webchatFeature: false, voiceFeature: false }));
 vi.mock('@/lib/billing/entitlements', () => ({
-  getEntitlements: async () => ({ planId: 'p', planName: 'Plan', features: { instagram: h.instagramFeature, web_chat: h.webchatFeature }, limits: {} }),
+  getEntitlements: async () => ({ planId: 'p', planName: 'Plan', features: { instagram: h.instagramFeature, web_chat: h.webchatFeature, voice_agent: h.voiceFeature }, limits: {} }),
 }));
 
 import type { TenantTransaction } from '@/lib/db/tenant';
@@ -41,7 +41,7 @@ const code = (fn: () => unknown) => {
 
 /** A transaction double that answers the three fact queries and records every statement. */
 function fakeTx(state: { rows?: { channel: string; enabled: boolean }[]; wa?: { usable: number; attention: number };
-  ig?: { live: number; attention: number }; widgets?: boolean } = {}) {
+  ig?: { live: number; attention: number }; widgets?: boolean; voiceData?: boolean } = {}) {
   const calls: { sql: string; values: unknown[] }[] = [];
   const text = (q: { strings?: readonly string[]; sql?: string }) => q.sql ?? (q.strings ?? []).join('?');
   const tx = {
@@ -51,6 +51,7 @@ function fakeTx(state: { rows?: { channel: string; enabled: boolean }[]; wa?: { 
       if (sql.includes('FROM workspace_channels')) return state.rows ?? [];
       if (sql.includes('FROM whatsapp_config')) return [state.wa ?? { usable: 0, attention: 0 }];
       if (sql.includes('FROM instagram_accounts')) return [state.ig ?? { live: 0, attention: 0 }];
+      if (sql.includes('FROM voice_settings') && sql.includes('FROM voice_calls')) return [{ present: state.voiceData === true }];
       if (sql.includes('FROM web_widgets')) return [{ in_use: state.widgets === true }];
       throw new Error(`unexpected query ${sql}`);
     }),
@@ -297,5 +298,33 @@ describe('comment catch-up switch (v2.4-a)', () => {
     expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { IG_COMMENT_CATCHUP_ENABLED: 'true' })).not.toHaveProperty('commentCatchup');
     expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { INSTAGRAM_ENABLED: 'true', IG_COMMENT_CATCHUP_ENABLED: '1' })).not.toHaveProperty('commentCatchup');
     expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { INSTAGRAM_ENABLED: 'true', IG_COMMENT_CATCHUP_ENABLED: 'true' })).toMatchObject({ commentCatchup: true });
+  });
+});
+
+describe('AI calling (ca1-e)', () => {
+  const ON = { VOICE_AGENT_ENABLED: 'true' };
+  beforeEach(() => { h.voiceFeature = false; h.webchatFeature = false; });
+
+  it('adds nothing and asks nothing about voice while the switch is off, whatever the workspace has', async () => {
+    h.voiceFeature = true;
+    for (const env of [{}, { VOICE_AGENT_ENABLED: 'false' }, { VOICE_AGENT_ENABLED: '1' }]) {
+      const { tx, calls } = fakeTx({ voiceData: true });
+      expect(await getWorkspaceChannels(tx, ACCOUNT, env)).not.toHaveProperty('voice');
+      expect(calls.filter((c) => c.sql.includes('voice_'))).toEqual([]);
+    }
+  });
+
+  it('says available with the plan feature, not available with old data only, and nothing to every other workspace', async () => {
+    h.voiceFeature = true;
+    expect((await getWorkspaceChannels(fakeTx().tx, ACCOUNT, ON)).voice).toEqual({ available: true });
+    h.voiceFeature = false;
+    const old = fakeTx({ voiceData: true });
+    expect((await getWorkspaceChannels(old.tx, ACCOUNT, ON)).voice).toEqual({ available: false });
+    // Both reads are scoped to the workspace.
+    expect(old.calls.find((c) => c.sql.includes('voice_calls'))!.values).toEqual([ACCOUNT, ACCOUNT]);
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, ON)).not.toHaveProperty('voice');
+    // The website chat branch returns it too.
+    expect(await getWorkspaceChannels(fakeTx({ voiceData: true }).tx, ACCOUNT, { ...ON, WEBCHAT_ENABLED: 'true' }))
+      .toMatchObject({ voice: { available: false }, webchat: { available: false } });
   });
 });

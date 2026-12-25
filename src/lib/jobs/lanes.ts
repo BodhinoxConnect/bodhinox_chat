@@ -8,7 +8,7 @@
  *   instagram.private_reply, meta.page_webhook, meta.leadgen_fetch, meta.capi_event, events.dispatch
  *   (rules, flows and webhooks fired by a domain event), webhook.delivery, api.start_flow,
  *   flow.replay, ai.auto_reply_retry, ai.auto_reply_burst, ai.voice_followup, ai.assess_conversation, ai.auto_label, whatsapp.status_retry,
- *   payment, billing and Zoom provider events, order and appointment notices, refunds and shipments.
+ *   voice.status, payment, billing and Zoom provider events, order and appointment notices, refunds and shipments.
  * - 'timers': everything periodic or due at a time: TIMER_JOB_TYPES.
  * - 'bulk': long-running passes, Graph API batches and work that may come in bursts nobody waits on: BULK_JOB_TYPES.
  *
@@ -106,6 +106,9 @@ export const TIMER_JOB_TYPES = [
   'ai.price_refresh',
   // v2.0-a: closes WhatsApp calls left ringing (only queued while WHATSAPP_CALLING_ENABLED is on).
   'whatsapp.calls_sweep',
+  // ca1-d: closes AI calls no word came for, and reads Plivo's call records (at most about 20 s a run; only queued while
+  // PLIVO_AUTH_ID and PLIVO_AUTH_TOKEN are set).
+  'voice.calls_sweep', 'voice.provider_records',
   // v1.1-e: the hourly phone-app inactivity check (only queued while PHONE_APP_INACTIVITY_ALERTS_ENABLED is on).
   'whatsapp.phone_app_inactivity',
   // v1.3-d: the summary of failed automations (only queued while AUTOMATION_FAILURE_SUMMARY_ENABLED is on).

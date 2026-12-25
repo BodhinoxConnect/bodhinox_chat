@@ -161,6 +161,23 @@ describe.skipIf(!databases)('usage alerts on PostgreSQL', { timeout: 120_000 }, 
     expect((await pool().query("SELECT count(*)::int AS n FROM usage_alerts WHERE account_id=$1 AND limit_key='lists' AND cleared_at IS NULL", [a.accountId])).rows[0].n).toBe(2);
   });
 
+  it('never says that included AI calling minutes are used up: that limit is soft and pauses nothing (ca1-a)', async () => {
+    vi.stubEnv('VOICE_AGENT_ENABLED', 'true');
+    try {
+      await pool().query(`UPDATE account_entitlement_overrides SET features='{"voice_agent":true}', limits='{"voice_lines":5,"voice_minutes_included":10}' WHERE account_id=$1`, [b.accountId]);
+      await pool().query(`INSERT INTO voice_calls(account_id,channel,direction,status,livekit_call_id,max_call_seconds,started_at,answered_at,ended_at,duration_seconds)
+        VALUES($1,'pstn','inbound','completed','alerts-1',300,now(),now(),now(),600)`, [b.accountId]);
+      await pool().query(`INSERT INTO voice_lines(account_id,label,phone_number) SELECT $1,'Line '||n,'9180'||lpad((extract(epoch FROM clock_timestamp())::bigint % 10000000)::text,7,'0')||n
+        FROM generate_series(1,5) n`, [b.accountId]);
+      expect(await runUsageAlerts(b.accountId)).toEqual(['voice_lines:100']); // the hard one still alerts
+      expect(await alertsFor(b.accountId)).toHaveLength(2);
+    } finally {
+      vi.unstubAllEnvs();
+      for (const table of ['voice_calls', 'voice_lines', 'usage_alerts', 'usage_notices', 'notifications']) await pool().query(`DELETE FROM ${table} WHERE account_id=$1`, [b.accountId]);
+      await pool().query("UPDATE account_entitlement_overrides SET features='{}', limits='{\"segments\":10}' WHERE account_id=$1", [b.accountId]);
+    }
+  });
+
   it('gives the console workspace, limit, used and cap for armed alerts only', async () => {
     if (!platform) return;
     const rows = (await platform.query('SELECT * FROM crm_platform_near_limits(100)')).rows.filter((r) => [a.accountId, b.accountId].includes(r.account_id));

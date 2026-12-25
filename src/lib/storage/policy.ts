@@ -66,3 +66,16 @@ export function callRecordingChunkKey(accountId: string, recordingId: string, in
   if (!Number.isInteger(index) || index < 0 || index > MAX_RECORDING_CHUNK_INDEX) throw new Error('Invalid recording chunk');
   return `${prefix}/chunks/${String(index).padStart(5, '0')}`;
 }
+
+/**
+ * Audio of AI calls (ca1-a): not in "buckets", so the generic media routes can neither read nor write it. Under the
+ * workspace prefix, so deleteWorkspaceObjects removes it with the workspace. Keys come from the ids only. A folder of
+ * its own, because the voice service gets a short-lived upload address for one key; there is never a download address.
+ */
+export const VOICE_RECORDINGS_BUCKET = 'voice-recordings';
+/** The storage key of one recording: <account>/voice-recordings/account-<account>/rec/<recording>/audio. */
+export function voiceRecordingKey(accountId: string, recordingId: string): string {
+  if (!uuid.test(accountId) || !uuid.test(recordingId)) throw new Error('Invalid recording identity');
+  const account = accountId.toLowerCase();
+  return `${account}/${VOICE_RECORDINGS_BUCKET}/account-${account}/rec/${recordingId.toLowerCase()}/audio`;
+}

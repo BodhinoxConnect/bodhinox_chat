@@ -28,6 +28,8 @@ const h = vi.hoisted(() => ({
     platformWhatsAppNumbers: vi.fn(async () => []),
     platformEmbeddedSignups: vi.fn(async () => []),
     platformEmbeddedSignupWeek: vi.fn(async () => 0),
+    platformVoiceSummary: vi.fn(async () => ({ readTo: null, lastOkAt: null, lastError: null, lastErrorAt: null, liveNow: 0, week: {} })),
+    platformVoiceProblems: vi.fn(async () => []),
     platformRequeueJob: vi.fn(async (): Promise<string> => 'requeued'),
     platformAuditList: vi.fn(async () => []),
     platformSupportGrants: vi.fn(async () => []),
@@ -99,6 +101,7 @@ import { POST as mfaResetPOST } from './tenants/[id]/members/mfa-reset/route';
 import { POST as ipOffPOST } from './tenants/[id]/ip-allowlist/disable/route';
 import { GET as healthGET } from './health/route';
 import { GET as whatsappGET } from './whatsapp/route';
+import { GET as voiceGET } from './voice/route';
 import { POST as requeuePOST } from './health/jobs/[id]/requeue/route';
 import { GET as auditGET } from './audit/route';
 import { POST as lifecyclePOST } from './lifecycle/route';
@@ -136,6 +139,7 @@ const calls: [string, () => Promise<Response>][] = [
   ['tenant', () => tenantGET(req(`/api/platform/tenants/${ACCOUNT}`), params(ACCOUNT))],
   ['health', () => healthGET(req('/api/platform/health'))],
   ['whatsapp accounts', () => whatsappGET(req('/api/platform/whatsapp?status=disconnected&problem=1&failures=1'))],
+  ['voice health', () => voiceGET(req('/api/platform/voice'))],
   ['audit', () => auditGET(req('/api/platform/audit'))],
   ['requeue job', () => requeuePOST(req(`/api/platform/health/jobs/${JOB}/requeue`, { reason: 'Storage outage is over' }), params(JOB))],
   ['lifecycle', () => lifecyclePOST(req('/api/platform/lifecycle', { accountId: ACCOUNT, status: 'admin_suspended', blockManual: true, reason: 'Abuse report filed' }))],
@@ -164,7 +168,7 @@ const calls: [string, () => Promise<Response>][] = [
 /** The permission each route family needs (src/lib/platform/permissions.ts). */
 const NEEDS: Record<string, PlatformPermission> = {
   tenants: 'read', tenant: 'read', overview: 'read', audit: 'read',
-  health: 'health', 'whatsapp accounts': 'health', 'requeue job': 'health', lifecycle: 'lifecycle',
+  health: 'health', 'whatsapp accounts': 'health', 'voice health': 'health', 'requeue job': 'health', lifecycle: 'lifecycle',
   'support list': 'support', 'support request': 'support', diagnostics: 'support',
   'set subscription': 'subscriptions', plans: 'plans', reconciliation: 'billing', refetch: 'billing',
   'team list': 'team', 'team add': 'team', 'team role': 'team', 'team remove': 'team',

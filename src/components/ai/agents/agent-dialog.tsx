@@ -31,6 +31,7 @@ import {
   AGENT_CHANNELS, AGENT_ROLES, AGENT_TONES, FOLLOWUP_MAX, QUICK_REPLY_TITLE_MAX, draftFromSentence, formFrom, formToBody,
   type AgentForm, type AgentFormErrors, type AgentView, type HoursMode, type VoiceNotes,
 } from './agent-view';
+import { AgentCallsTabs, agentMayTakeCalls } from '@/components/voice/agent-calls-tab';
 import { AgentAssets } from './agent-assets';
 
 const trigger = 'min-h-11 w-full sm:min-h-9';
@@ -122,13 +123,8 @@ export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false
   const err = (key: keyof AgentFormErrors, message: string) =>
     errors[key] ? <p className="text-xs font-medium text-destructive" role="alert">{message}</p> : null;
 
-  return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" size="lg" className="gap-0 p-0">
-        <SheetHeader className="border-b border-border/50 pr-12">
-          <SheetTitle>{agent ? t('editor.editTitle', { name: agent.name }) : t('editor.newTitle')}</SheetTitle>
-          {agent?.is_default && <SheetDescription>{t('agents.defaultHint')}</SheetDescription>}
-        </SheetHeader>
+  // ca1-e: where this workspace has AI phone calls, this form is the first of two tabs.
+  const generalForm = (
         <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => { e.preventDefault(); void save(); }} noValidate>
          <div className="flex-1 space-y-4 overflow-y-auto p-4">
           {!agent && (
@@ -360,6 +356,16 @@ export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false
             </Button>
           </SheetFooter>
         </form>
+  );
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="right" size="lg" className="gap-0 p-0">
+        <SheetHeader className="border-b border-border/50 pr-12">
+          <SheetTitle>{agent ? t('editor.editTitle', { name: agent.name }) : t('editor.newTitle')}</SheetTitle>
+          {agent?.is_default && <SheetDescription>{t('agents.defaultHint')}</SheetDescription>}
+        </SheetHeader>
+        {agent && agentMayTakeCalls(agent) ? <AgentCallsTabs agentId={agent.id}>{generalForm}</AgentCallsTabs> : generalForm}
       </SheetContent>
     </Sheet>
   );

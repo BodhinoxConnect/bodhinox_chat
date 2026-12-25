@@ -54,12 +54,27 @@ describe('UsageMeters with the website chat switch (V1.2)', () => {
   it('shows exactly the pre-V1.2 meters when the plan payload left web_widgets out (switch off)', () => {
     const html = render(withoutSwitchedPlanKeys(plan({ web_widgets: 2 }, { web_widgets: 1 }), {}));
     const all = meters(render(plan({}, {})));
-    expect(meters(html)).toEqual(all.filter((k) => k !== 'web_widgets'));
+    expect(meters(html)).toEqual(all.filter((k) => k !== 'web_widgets' && !k.startsWith('voice_')));
     expect(html).not.toContain('meter-web_widgets');
   });
 
   it('shows the widget meter when the payload carries it (switch on)', () => {
     const html = render(withoutSwitchedPlanKeys(plan({ web_widgets: 2 }, { web_widgets: 1 }), { WEBCHAT_ENABLED: 'true' }));
     expect(html).toContain('data-testid="meter-web_widgets"');
+    expect(html).not.toContain('meter-voice_');
+  });
+
+  it('shows the AI calling meters only with the switch and the feature, the minutes as never blocking (ca1-a)', () => {
+    const view = (voice_agent: boolean) => ({ ...plan({ voice_lines: 1, voice_minutes_included: 0 }, { voice_lines: 1, voice_minutes_included: 3 }),
+      features: { voice_agent } as PlanView['features'] });
+    const env = { VOICE_AGENT_ENABLED: 'true' };
+    const html = render(withoutSwitchedPlanKeys(view(true), env));
+    expect(html).toContain('data-testid="meter-voice_lines"');
+    expect(html).toMatch(/data-testid="policy-voice_minutes_included">Settings\.plan\.policies\.soft</);
+    // 3 of 0 minutes used is no reached limit; 1 of 1 lines is (one red bar and one text).
+    expect(html.match(/Settings\.plan\.meters\.reached/g)).toHaveLength(1);
+    expect(html.match(/bg-red-500/g)).toHaveLength(1);
+    expect(render(withoutSwitchedPlanKeys(view(false), env))).not.toContain('meter-voice_');
+    expect(render(withoutSwitchedPlanKeys(view(true), {}))).not.toContain('meter-voice_');
   });
 });

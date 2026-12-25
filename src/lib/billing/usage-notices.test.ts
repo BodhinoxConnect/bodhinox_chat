@@ -70,6 +70,21 @@ describe('recordUsageNotices', () => {
   });
 });
 
+describe('recordUsageNotices for AI calling (ca1-a)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('tells customers nothing about a voice limit while VOICE_AGENT_ENABLED is off', async () => {
+    const use = { key: 'voice_lines' as const, used: 5, limit: 5, planName: 'Basic' };
+    vi.stubEnv('VOICE_AGENT_ENABLED', '');
+    const off = fakeTx(true);
+    expect(await recordUsageNotices(off.tx, ACCOUNT, use)).toEqual([]);
+    expect(off.inserts).toHaveLength(0);
+    expect(h.recordBillingNotice).not.toHaveBeenCalled();
+    vi.stubEnv('VOICE_AGENT_ENABLED', 'true');
+    expect(await recordUsageNotices(fakeTx(true).tx, ACCOUNT, use)).toEqual([80, 100]);
+  });
+});
+
 describe('recordUsageNotices with the workspace\u2019s own settings (v1.3-e)', () => {
   afterEach(() => vi.unstubAllEnvs());
   const use = { key: 'contacts' as const, limit: 1000, planName: 'Basic', at: new Date('2026-11-05T10:00:00Z') };

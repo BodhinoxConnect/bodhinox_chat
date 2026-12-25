@@ -141,7 +141,7 @@ describe.skipIf(!ownerUrl || !appUrl)('Contact duplicates and merge on PostgreSQ
   describe('merge', () => {
     let keep = '', merged = '', third = '';
     let keepWa = '', mergedWa = '', mergedIg = '', identity = '';
-    let tag1 = '', tag2 = '', seq1 = '', seq2 = '', field = '', list1 = '', list2 = '';
+    let tag1 = '', tag2 = '', seq1 = '', seq2 = '', field = '', list1 = '', list2 = '', voiceCall = '';
 
     beforeAll(async () => {
       keep = await contact(accountA, ownerA, { phone: '+44 7700 900456', name: 'Asha' });
@@ -209,6 +209,10 @@ describe.skipIf(!ownerUrl || !appUrl)('Contact duplicates and merge on PostgreSQ
         [accountA, keep, merged]);
       // ie-g: an IndiaMART enquiry of the merged contact.
       await q("INSERT INTO indiamart_leads(account_id,connection_id,unique_query_id,contact_id) VALUES($1,gen_random_uuid(),'merge-1',$2)", [accountA, merged]);
+      // ca1-a: an AI call of the merged contact, in the chat that folds into the kept one, with what was said.
+      voiceCall = await id(`INSERT INTO voice_calls(account_id,channel,direction,status,contact_id,conversation_id,livekit_call_id,max_call_seconds)
+        VALUES($1,'pstn','inbound','ringing',$2,$3,$4,300) RETURNING id`, [accountA, merged, mergedWa, `SCL_merge_${seed}`]);
+      await q("INSERT INTO voice_call_turns(account_id,call_id,seq,speaker,content) VALUES($1,$2,0,'caller','Hello')", [accountA, voiceCall]);
       const [low, high] = [merged, third].sort();
       await q('INSERT INTO contact_duplicate_dismissals(account_id,contact_low_id,contact_high_id) VALUES($1,$2,$3)', [accountA, low, high]);
     });
@@ -252,7 +256,7 @@ describe.skipIf(!ownerUrl || !appUrl)('Contact duplicates and merge on PostgreSQ
       const columns = await contactColumns();
       // The sweep below must cover every contact child the brief names.
       for (const table of ['conversations', 'contact_tags', 'contact_notes', 'orders', 'deals', 'appointments',
-        'whatsapp_form_responses', 'sequence_subscriptions', 'contact_activity', 'domain_events', 'tasks']) {
+        'whatsapp_form_responses', 'sequence_subscriptions', 'contact_activity', 'domain_events', 'tasks', 'voice_calls']) {
         expect(columns.map((c) => c.table)).toContain(table);
       }
 
@@ -289,6 +293,8 @@ describe.skipIf(!ownerUrl || !appUrl)('Contact duplicates and merge on PostgreSQ
         expect({ table, n: (await one<{ n: number }>(`SELECT count(*)::int AS n FROM ${table} WHERE contact_id = $1`, [keep])).n })
           .toEqual({ table, n: 1 });
       }
+      expect(await one(`SELECT c.contact_id, c.conversation_id, t.content FROM voice_calls c JOIN voice_call_turns t ON t.call_id = c.id WHERE c.id = $1`, [voiceCall]))
+        .toEqual({ contact_id: keep, conversation_id: keepWa, content: 'Hello' });
       // send_guard_ledger (ie-a): the marketing messages both numbers got count for the kept contact.
       for (const table of ['shop_product_views', 'contact_nudges', 'send_guard_ledger'])
         expect({ table, n: (await one<{ n: number }>(`SELECT count(*)::int AS n FROM ${table} WHERE contact_id = $1`, [keep])).n }).toEqual({ table, n: 2 });

@@ -3,6 +3,7 @@ import {
   audienceFilterProbesPhone,
   classifyMaskedPhoneSearch,
   loadPhoneMask,
+  maskCallRow,
   maskContactIdentifier,
   maskContactRow,
   maskEmbeddedContact,
@@ -45,6 +46,12 @@ describe('row helpers', () => {
     const out = maskEmbeddedContact({ id: 'o1', contact: row }, true);
     expect(JSON.stringify(out)).not.toContain('9876543210');
     expect(maskEmbeddedContact({ id: 'o1', contact: null }, true)).toEqual({ id: 'o1', contact: null });
+  });
+  it('masks both numbers of an AI call (ca1-e), and changes nothing for a member who may see them', () => {
+    const known = { id: 'v1', contact: row, remote_phone: null }, unknown = { id: 'v2', contact: null, remote_phone: '919876543210' };
+    expect(JSON.stringify(maskCallRow(known, true))).not.toContain('9876543210');
+    expect(maskCallRow(unknown, true)).toEqual({ id: 'v2', contact: null, remote_phone: '+91 98•••••210' });
+    expect(maskCallRow(unknown, false)).toBe(unknown);
   });
   it('replaces SQL markers at any depth, keeping null numbers null', () => {
     const value = {

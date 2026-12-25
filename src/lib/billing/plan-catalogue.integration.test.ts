@@ -1,7 +1,7 @@
 // The pricing-page plan catalogue (migration 20261216000000_plan_catalogue_pricing) on PostgreSQL:
 // the per-item limit gates at their real write paths, tenancy of the counts, version pinning of
 // existing subscribers, and the new add-on kinds raising a limit only inside their window.
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
@@ -15,6 +15,7 @@ import { createForm, duplicateForm } from '@/lib/whatsapp/forms/service';
 import { archiveProduct, duplicateProduct, upsertProduct } from '@/lib/commerce/catalogue/products';
 import { createAgent } from '@/lib/ai/agents';
 import { createWidget } from '@/lib/webchat/widgets';
+import { createVoiceLine } from '@/lib/voice/lines';
 import { getEntitlements, PlanLimitError } from './entitlements';
 import { FEATURES } from './entitlements-catalogue';
 import type { ItemLimit } from './limits';
@@ -86,7 +87,14 @@ const CASES: Record<ItemLimit, { create: (i: number) => Promise<unknown>; seed: 
       [a, `Seed widget ${i}`, `wk_${randomUUID().replace(/-/g, '').slice(0, 24)}`]),
     table: 'web_widgets', kept: 'deleted_at IS NULL',
   },
+  voice_lines: {
+    create: (i) => createVoiceLine({ accountId: A, userId: users.A }, { label: `Line ${i}`, phoneNumber: lineNumber() }),
+    seed: (a, _u, i) => q('INSERT INTO voice_lines(account_id,label,phone_number) VALUES($1,$2,$3)', [a, `Seed line ${i}`, lineNumber()]),
+    table: 'voice_lines', kept: 'deleted_at IS NULL',
+  },
 };
+/** A number no other test row has: a live line's number is unique across workspaces. */
+function lineNumber() { return `9${randomInt(10 ** 11, 10 ** 12)}`; }
 const KEYS = Object.keys(CASES) as ItemLimit[];
 const kept = (key: ItemLimit, account: string) => n(`SELECT count(*)::int AS n FROM ${CASES[key].table} WHERE account_id=$1 AND ${CASES[key].kept}`, [account]);
 

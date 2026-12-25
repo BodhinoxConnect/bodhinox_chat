@@ -45,7 +45,8 @@ export async function incrementUsage(tx: TenantTransaction, metric: UsageMetric,
  * messages (agent and bot) this IST month, cached like monthly active contacts. The per-item keys (sequences ... ai_agents) count as
  * countItems does (limits.ts). ai_messages is AI credits this IST month, one decimal at most (metered in quarter credits).
  * knowledge_base_bytes as knowledgeBaseBytes; knowledge_sources as countKnowledgeSources (limits.ts);
- * web_widgets counts live (not deleted) website chat widgets. Keep in step with crm_platform_usage_value.
+ * web_widgets counts live (not deleted) website chat widgets; voice_lines live AI calling lines; voice_minutes_included the
+ * answered seconds of AI calls started this IST month, rounded up to minutes, without browser test calls. Keep in step with crm_platform_usage_value.
  */
 export async function currentUsage(tx: TenantTransaction, accountId: string): Promise<Record<UsageKey, number>> {
   const period = usagePeriod();
@@ -80,7 +81,11 @@ export async function currentUsage(tx: TenantTransaction, accountId: string): Pr
       (SELECT count(*)::int FROM shop_products sp WHERE sp.account_id=${accountId}::uuid AND sp.status<>'archived') AS products,
       (SELECT count(*)::int FROM ai_agents ag WHERE ag.account_id=${accountId}::uuid) AS ai_agents,
       (SELECT count(*)::int FROM ai_knowledge_sources ks WHERE ks.account_id=${accountId}::uuid AND ks.kind<>'learning') AS knowledge_sources,
-      (SELECT count(*)::int FROM web_widgets ww WHERE ww.account_id=${accountId}::uuid AND ww.deleted_at IS NULL) AS web_widgets`;
+      (SELECT count(*)::int FROM web_widgets ww WHERE ww.account_id=${accountId}::uuid AND ww.deleted_at IS NULL) AS web_widgets,
+      (SELECT count(*)::int FROM voice_lines vl WHERE vl.account_id=${accountId}::uuid AND vl.deleted_at IS NULL) AS voice_lines,
+      (SELECT ceil(COALESCE(sum(vc.duration_seconds), 0) / 60.0)::int FROM voice_calls vc
+        WHERE vc.account_id=${accountId}::uuid AND vc.answered_at IS NOT NULL AND vc.channel<>'web_test'
+          AND vc.started_at >= date_trunc('month', now() AT TIME ZONE ${BILLING_TIME_ZONE}) AT TIME ZONE ${BILLING_TIME_ZONE}) AS voice_minutes_included`;
   return { ...row, ai_messages: quartersToCredits(Number(row.ai_messages)), storage_bytes: Number(row.storage_bytes), ai_tokens_monthly: Number(row.ai_tokens_monthly),
     integrations: await countIntegrations(tx, accountId),
     knowledge_base_bytes: await knowledgeBaseBytes(tx, accountId),

@@ -292,6 +292,27 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('call history on PostgreSQL'
     }
   });
 
+  it('reads no AI call (ca1-e): not in the list, the chat, the timeline, the missed marks, the export, nor as a call back', async () => {
+    const c = await chat();
+    const missed = await call(c, { minutes: 10 });
+    const voice = async (minutes: number, answered: boolean) => (await one(`INSERT INTO voice_calls(account_id,channel,direction,status,contact_id,conversation_id,
+        livekit_call_id,max_call_seconds,started_at,answered_at,ended_at,provider_confirmed_at)
+      VALUES($1,'pstn','inbound',CASE WHEN $6 THEN 'completed' ELSE 'missed' END,$2,$3,$4,300,$5::timestamptz,CASE WHEN $6 THEN $5::timestamptz END,$5::timestamptz + interval '1 minute',now()) RETURNING id`,
+    [A, c.contact, c.conversation, randomUUID(), at(minutes), answered])).id as string;
+    try {
+      const ai = [await voice(5, true), await voice(3, false)];
+      const shown = [await list(owner), await list(owner, 'include=voice&source=voice'), await list(owner, 'tab=missed'), await list(owner, `contact_id=${c.contact}`),
+        await listConversationCalls(owner, c.conversation), (await contactTimeline(owner, c.contact, null))!.calls!];
+      for (const calls of shown) expect(calls.map((row) => [row.id, row.returned])).toEqual([[missed, false]]);
+      expect(await missedConversationIds(owner)).toEqual([c.conversation]);
+      const { csv, rows } = await exportCallsCsv(owner, filter());
+      expect(rows).toBe(1);
+      for (const id of ai) expect(csv).not.toContain(id);
+    } finally {
+      await db.query('DELETE FROM voice_calls WHERE account_id=$1', [A]);
+    }
+  });
+
   it('puts calls on the right page of the contact timeline', async () => {
     const c = await chat();
     const quiet = await chat();

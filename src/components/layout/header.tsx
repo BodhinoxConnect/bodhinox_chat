@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { voiceCallsShown } from '@/components/calls/call-history/call-api';
 import { useUnreadNotifications } from '@/hooks/use-unread-notifications';
 import { ChevronRight, Menu } from 'lucide-react';
 import { NotificationsBell } from '@/components/notifications/notifications-panel';
@@ -31,7 +32,7 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
   const unreadNotifications = useUnreadNotifications();
   const { data: channels } = useWorkspaceChannels();
   // Where the page sits (Sales › Orders); the page itself shows the one large title.
-  const crumbs = breadcrumbFor(pathname, buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true, tickets: channels?.tickets === true }));
+  const crumbs = breadcrumbFor(pathname, buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true, tickets: channels?.tickets === true, voice: voiceCallsShown(channels) }));
   // On desktop the toolbar's tabs already name the open tab, so the breadcrumb stops at the section.
   const tabInToolbar = !showMenuToggle && crumbs.length === 2 && !crumbs[1].href;
   // Automation lists: one bar — tabs beside the title, the list's search and New at the right.

@@ -13,7 +13,7 @@ const h = vi.hoisted(() => ({
   deletedUsers: [] as { id: string }[],
 }));
 
-const KINDS: [string, string][] = [['email_tool_pushes', 'emailToolPushes'], ['instagram_insights_daily', 'instagramInsights'], ['shop_link_page_clicks', 'linkPageClicks'], ['instagram_comment_catchup_runs', 'catchupRuns'], ['web_form_drafts', 'webFormDrafts'], ['shop_product_views', 'productViews'], ['crm_sync_log', 'crmSyncLog'], ['contact_nudges', 'contactNudges'], ['send_guard_ledger', 'sendGuardLedger'], ['automation_health_runs', 'automationHealthRuns'], ['chat_link_clicks', 'chatLinkClicks'], ['UPDATE audit_logs', 'auditIps'], ['(created_at, id) <=', 'apiLogCap'], ['api_request_log', 'apiLog'], ['webhook_failed_payloads', 'failedPayloads'], ['instagram_comment_actions', 'commentActions'], ['DELETE FROM incoming_hook_receipts', 'hookReceipts'], ['incoming_hook_receipts', 'hookFields'], ['web_chat_sessions', 'webchatSessions'], ['web_visitors', 'webchatVisitors'], ['web_popup_codes', 'popupCodes'], ['support_attachments', 'supportFiles'], ['support_drafts', 'supportDrafts'],
+const KINDS: [string, string][] = [['UPDATE voice_webhook_receipts', 'voiceProviderReceiptsClosed'], ['DELETE FROM voice_webhook_receipts', 'voiceProviderReceipts'], ['voice_internal_receipts', 'voiceReceipts'], ['voice_call_tokens', 'voiceCallTokens'], ['email_tool_pushes', 'emailToolPushes'], ['instagram_insights_daily', 'instagramInsights'], ['shop_link_page_clicks', 'linkPageClicks'], ['instagram_comment_catchup_runs', 'catchupRuns'], ['web_form_drafts', 'webFormDrafts'], ['shop_product_views', 'productViews'], ['crm_sync_log', 'crmSyncLog'], ['contact_nudges', 'contactNudges'], ['send_guard_ledger', 'sendGuardLedger'], ['automation_health_runs', 'automationHealthRuns'], ['chat_link_clicks', 'chatLinkClicks'], ['UPDATE audit_logs', 'auditIps'], ['(created_at, id) <=', 'apiLogCap'], ['api_request_log', 'apiLog'], ['webhook_failed_payloads', 'failedPayloads'], ['instagram_comment_actions', 'commentActions'], ['DELETE FROM incoming_hook_receipts', 'hookReceipts'], ['incoming_hook_receipts', 'hookFields'], ['web_chat_sessions', 'webchatSessions'], ['web_visitors', 'webchatVisitors'], ['web_popup_codes', 'popupCodes'], ['support_attachments', 'supportFiles'], ['support_drafts', 'supportDrafts'],
   ['support_link_receipts', 'supportReceipts'], ['outbox_events', 'outbox'], ['outbound_intents', 'intents'], ['domain_events', 'events'],
   ['auth_sessions', 'sessions'], ['auth_known_devices', 'knownDevices'], ['auth_mfa_challenges', 'mfaChallenges'], ['status_subscribers', 'statusSubscribers'], ['status_deliveries', 'statusDeliveries'], ['auth_rate_limits', 'rateLimits'], ['webhook_receipts', 'receipts'], ['type = ANY', 'scheduleJobs'],
   ["status='failed'", 'failed'], ["status='done'", 'done']];
@@ -37,6 +37,8 @@ vi.mock('@/lib/db/tenant', () => ({
 }));
 const recordings = vi.hoisted(() => ({ sweep: vi.fn<(accountId: string) => Promise<number>>(async () => 0) }));
 vi.mock('@/lib/calls/recordings', () => ({ sweepCallRecordings: recordings.sweep }));
+const voice = vi.hoisted(() => ({ sweep: vi.fn<(accountId: string) => Promise<number>>(async () => 0) }));
+vi.mock('@/lib/voice/retention', () => ({ sweepVoiceData: voice.sweep }));
 const revoked = vi.hoisted(() => ({ sweep: vi.fn<(accountId: string) => Promise<number>>(async () => 0) }));
 vi.mock('@/lib/whatsapp/message-revoke', () => ({ sweepRevokedMedia: revoked.sweep }));
 vi.mock('@/lib/support/objects', () => ({
@@ -83,6 +85,22 @@ describe('[SEC-01] data retention sweep', () => {
     expect(SCHEDULE_JOB_TYPES).toContain('whatsapp.phone_app_inactivity');
     expect(SCHEDULE_JOB_TYPES).toContain('automations.failure_summary');
     expect(SCHEDULE_JOB_TYPES).toContain('deals.closing_reminders');
+    // ca1-d: one row a minute per workspace with a stuck call, and one every two minutes.
+    expect(SCHEDULE_JOB_TYPES).toEqual(expect.arrayContaining(['voice.calls_sweep', 'voice.provider_records']));
+    expect(SCHEDULE_JOB_TYPES).not.toContain('voice.status');
+  });
+
+  it('finishes Plivo reports still open after a day without their number, then deletes all after 30 days (ca1-d)', async () => {
+    h.results.set('voiceProviderReceiptsClosed', [DATA_RETENTION.batchSize, 2]);
+    h.results.set('voiceProviderReceipts', [6]);
+    expect(await runDataRetentionSweep()).toMatchObject({ voiceProviderReceiptsClosed: DATA_RETENTION.batchSize + 2, voiceProviderReceipts: 6 });
+    const steps = h.statements.filter((s) => s.sql.includes('voice_webhook_receipts'));
+    expect(steps.map((s) => kind(s.sql))).toEqual(['voiceProviderReceiptsClosed', 'voiceProviderReceiptsClosed', 'voiceProviderReceipts']);
+    expect(steps[0].sql).toContain("outcome='unseen', processed_at=now(), caller_number=NULL");
+    expect(steps[0].sql).toContain('processed_at IS NULL AND received_at < now() - make_interval(hours');
+    expect(steps[0].values).toEqual([24, DATA_RETENTION.batchSize]);
+    // The records reader looks back 30 days: a receipt deleted sooner would be made and settled a second time.
+    expect(steps[2].values).toEqual([30, DATA_RETENTION.batchSize]);
   });
 
   it('queues one tenantless sweep per hour', async () => {
@@ -101,18 +119,18 @@ describe('[SEC-01] data retention sweep', () => {
     h.accounts = [{ account_id: A }, { account_id: 'bad' }, { account_id: B }];
     const result = await runDataRetentionSweep();
     expect(result).toEqual({ doneJobs: DATA_RETENTION.batchSize + 7, scheduleJobs: 0, failedJobs: 3, webhookReceipts: 2 * DATA_RETENTION.batchSize,
-      outboxEvents: 14, outboundIntents: 0, domainEvents: 0, supportFiles: 0, supportDrafts: 0, supportReceipts: 0,
-      authSessions: 0, rateLimits: 0, webchatOrphans: 0, webPopupCodes: 0, callRecordings: 0, revokedMedia: 0, incomingHookReceipts: 0, instagramCommentActions: 0, instagramCommentCatchupRuns: 0,
-      apiRequestLogs: 0, webhookFailedPayloads: 0, auditIps: 0, chatLinkClicks: 0, productViews: 0, contactNudges: 0, sendGuardLedger: 0, automationHealthRuns: 0, crmSyncLog: 0, webFormDrafts: 0, linkPageClicks: 0, instagramInsights: 0, emailToolPushes: 0, knownDevices: 0, mfaChallenges: 0, statusSubscribers: 0, statusDeliveries: 0 });
+      outboxEvents: 14, outboundIntents: 0, domainEvents: 0, supportFiles: 0, supportDrafts: 0, supportReceipts: 0, voiceProviderReceiptsClosed: 0, voiceProviderReceipts: 0,
+      authSessions: 0, rateLimits: 0, webchatOrphans: 0, webPopupCodes: 0, callRecordings: 0, voiceData: 0, revokedMedia: 0, incomingHookReceipts: 0, instagramCommentActions: 0, instagramCommentCatchupRuns: 0,
+      apiRequestLogs: 0, webhookFailedPayloads: 0, auditIps: 0, chatLinkClicks: 0, productViews: 0, contactNudges: 0, sendGuardLedger: 0, automationHealthRuns: 0, crmSyncLog: 0, webFormDrafts: 0, linkPageClicks: 0, instagramInsights: 0, emailToolPushes: 0, knownDevices: 0, mfaChallenges: 0, statusSubscribers: 0, statusDeliveries: 0, voiceReceipts: 0, voiceCallTokens: 0 });
     const sql = h.statements.map((s) => s.sql);
     expect(sql.filter((q) => q.includes('FROM jobs')).every((q) => /status='(done|failed)'/.test(q))).toBe(true);
     expect(sql.some((q) => /pending|running/.test(q))).toBe(false);
-    expect(sql.filter((q) => q.includes('webhook_receipts')).every((q) => q.includes("status='processed'"))).toBe(true);
+    expect(sql.filter((q) => /\bwebhook_receipts/.test(q)).every((q) => q.includes("status='processed'"))).toBe(true);
     // Each workspace's events are deleted inside its own tenant scope, with its id in the filter.
     const a = { accountId: A, role: 'owner' }, b = { accountId: B, role: 'owner' };
     // outbox, send records, event feed, Khaga Support files (one empty look), Khaga Support drafts, website chat orphans, website pop-up codes,
-    // incoming webhook receipts, Instagram comment actions, Instagram comment catch-up runs, chat link clicks, API request log (age, then cap), failed webhook payloads, audit IPs, shop product views, contact nudges, counted marketing sends, automation health runs, CRM log, web form drafts, link page clicks, Instagram account insights, Mailchimp pushes
-    expect(h.contexts).toEqual([...Array(24).fill(a), ...Array(24).fill(b)]);
+    // incoming webhook receipts, Instagram comment actions, Instagram comment catch-up runs, chat link clicks, API request log (age, then cap), failed webhook payloads, audit IPs, shop product views, contact nudges, counted marketing sends, automation health runs, CRM log, web form drafts, link page clicks, Instagram account insights, Mailchimp pushes, voice call tokens
+    expect(h.contexts).toEqual([...Array(25).fill(a), ...Array(25).fill(b)]);
     const outbox = h.statements.filter((s) => s.sql.includes('outbox_events'));
     expect(outbox.map((s) => s.values[0])).toEqual([A, B]);
   });
@@ -137,7 +155,7 @@ describe('[SEC-01] data retention sweep', () => {
       expect(values).toContain(DATA_RETENTION.outboundIntentDays);
     }
     expect(of('events').map((s) => s.values)).toEqual([[A, 400, DATA_RETENTION.batchSize], [B, 400, DATA_RETENTION.batchSize]]);
-    expect(h.contexts.filter((c) => (c as { accountId: string }).accountId === A)).toHaveLength(24);
+    expect(h.contexts.filter((c) => (c as { accountId: string }).accountId === A)).toHaveLength(25);
     expect(of('scheduleJobs')[0].values[0]).toEqual(expect.arrayContaining(['automation.schedule', 'inbox.notification_push']));
     expect(of('scheduleJobs')[0].values[1]).toBe(2);
     expect(of('scheduleJobs')[0].sql).toContain("status='done'");
@@ -261,6 +279,18 @@ describe('[SEC-01] data retention sweep', () => {
     }
   });
 
+  it('removes voice call tokens after 30 days, per workspace, and replay receipts after 1 day without a workspace (ca1-b)', async () => {
+    h.accounts = [{ account_id: A }, { account_id: B }];
+    h.results.set('voiceCallTokens', [2, 1]);
+    h.results.set('voiceReceipts', [6]);
+    expect(await runDataRetentionSweep()).toMatchObject({ voiceCallTokens: 3, voiceReceipts: 6 });
+    const of = (k: string) => h.statements.filter((s) => kind(s.sql) === k);
+    expect(of('voiceCallTokens').map((s) => s.values)).toEqual([[A, 30, DATA_RETENTION.batchSize], [B, 30, DATA_RETENTION.batchSize]]);
+    expect(of('voiceReceipts').map((s) => s.values)).toEqual([[1, DATA_RETENTION.batchSize]]);
+    // A receipt must outlive the time in which its request could be sent again: 120 s either way.
+    expect(DATA_RETENTION.voiceReceiptDays * 86_400).toBeGreaterThan(2 * 120);
+  });
+
   it('removes clicks on tracked chat links after 90 days, per workspace, with the switch off (v1.3-j)', async () => {
     h.accounts = [{ account_id: A }, { account_id: B }];
     h.results.set('chatLinkClicks', [2, 1]);
@@ -304,6 +334,17 @@ describe('[SEC-01] data retention sweep', () => {
     revoked.sweep.mockClear().mockResolvedValueOnce(1).mockResolvedValueOnce(2);
     expect((await runDataRetentionSweep()).revokedMedia).toBe(3);
     expect(revoked.sweep.mock.calls).toEqual([[A], [B]]);
+  });
+
+  it('counts removed AI call data, and a failure in one workspace does not stop the next one (ca1-a)', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    h.accounts = [{ account_id: A }, { account_id: B }];
+    voice.sweep.mockClear().mockResolvedValueOnce(2).mockResolvedValueOnce(3);
+    expect((await runDataRetentionSweep()).voiceData).toBe(5);
+    voice.sweep.mockClear().mockRejectedValueOnce(new Error('S3 down')).mockResolvedValueOnce(4);
+    await expect(runDataRetentionSweep()).rejects.toMatchObject({ steps: ['voice_data'] });
+    expect(voice.sweep.mock.calls).toEqual([[A], [B]]);
+    errors.mockRestore();
   });
 
   it('counts deleted call recordings, and reports a failure there without stopping the other workspaces (v2.0-e)', async () => {

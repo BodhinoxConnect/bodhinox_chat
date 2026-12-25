@@ -1,0 +1,249 @@
+# voice-internal/v1
+
+The contract between the Python voice service and this app. The voice service calls; the app answers. The app never calls the voice service through it.
+
+- Eight routes: `POST /api/internal/voice/{claim,inbound,session,knowledge,turns,metrics,recording-url,finish}`.
+- Test vectors: [test-vectors.json](test-vectors.json). **Both test suites check every case.** All values in it are fake.
+- App code: `src/lib/voice/internal-auth.ts` (signature), `internal-http.ts` (checks, replies), `limits.ts` (sizes, rates).
+- Changing anything signed, a code or a field's meaning needs a new version (`voice-internal/v2`). Adding a reply field or an optional request field does not: ignore reply fields you do not know.
+
+## 1. Headers
+
+| Header | Value | When |
+|---|---|---|
+| `X-Bodhinox-Voice-Signature` | `t=<unix seconds>,kid=<key id>,n=<nonce>,v1=<64 lower-case hex>` | Always |
+| `Authorization` | `Bearer bvt_<43 characters>` | All routes except `claim` and `inbound`, which refuse it with 422 `invalid` |
+| `Content-Type` | `application/json` | Always |
+
+The signature header has exactly these four parts, in this order, without spaces, at most 300 characters.
+
+## 2. Signature
+
+Seven lines joined by one `\n`, with no newline at the end:
+
+```
+voice-internal/v1
+<t>
+<nonce>
+POST
+<path>
+<lower-case hex SHA-256 of the raw body bytes>
+<lower-case hex SHA-256 of the full token text, or "-" when there is no token>
+```
+
+- `v1 = hex(HMAC-SHA256(secret, those lines))`. All text is UTF-8.
+- `<path>` is the fixed path, for example `/api/internal/voice/turns`. No host and no query string: a query string is refused.
+- `<nonce>` is 16 fresh random bytes as base64url without padding, 22 characters. **Every try, a retry included, needs a new nonce and a new time.**
+- `kid = "v" + first 12 hex characters of SHA-256("voice-internal/v1:kid:" + secret)`.
+- The token text includes `bvt_` and not `Bearer `.
+- Sign the exact bytes you send. Encode the body once, sign those bytes, send those bytes.
+- The secret has at least 32 characters. The app removes spaces and line ends around it; do the same.
+- The clocks may differ by 120 seconds, either way.
+
+Worked example (fake secret and token), also the first vector:
+
+| Part | Value |
+|---|---|
+| Secret | `test-voice-secret-000000000000000000000000000000` |
+| Body | `{"ended_at_ms":1767225700000}` |
+| Token | `bvt_` followed by 43 letters `A` |
+| `t`, nonce, path | `1767225600`, 22 letters `A`, `/api/internal/voice/finish` |
+| Line 6 | `d6e4d8ac39b80164eef227b3112c307f7a7040d116c17b6a1baf5c1e90763744` |
+| Line 7 | `e1680976fc75c90297c259a0ad5eca31c6ea45e5f4755664ca3812871bde4cf9` |
+| `kid` | `v80190773e403` |
+| `v1` | `407ce37be70074003b2f058609a4c00d8bad3978c3d2b6042de6ac75d66c3e74` |
+
+## 3. Order of checks
+
+1. 503 `not_configured`.
+2. The header is read, and requests are counted: one count for each key id the app knows, one for each address for everything else. Over it: 429.
+3. 401 `bad_signature` for a malformed header or an unknown key id, before the body is read.
+4. 413 `too_large`, 408 `body_timeout`.
+5. 401 `bad_signature`, then 401 `stale`.
+6. 503 `busy`, 401 `replayed` (503 `unavailable` if the nonce cannot be stored).
+7. 429 platform limit of `claim`, 422 `invalid`, 401 `token_invalid`, 429 per token.
+8. The work. `inbound` finds the line first, then counts for the line and then for the platform.
+
+The nonce is used up as soon as it is stored, even if the work then fails. Repeating is safe because of the business keys (call id, turn number, event key), not because of the nonce.
+
+`busy` can also come late, after the app waited for a provider or storage. Send the request again as after any 503.
+
+## 4. Replies
+
+- 200 with the route's fields, or an error status with `{"error":"<code>"}` and nothing else.
+- **Send every field a route lists, and `null` where the table allows it.** A left-out field is refused with 422. The two exceptions are `k` in `knowledge` and `engine` in `finish`.
+- Unknown request fields are refused with 422. There is no field for an account or a call: both come from the token.
+
+| HTTP | Codes |
+|---|---|
+| 401 | `bad_signature`, `stale`, `replayed`, `token_invalid`, `token_expired`, `token_revoked` |
+| 403 | `action_not_allowed` |
+| 408, 413, 422 | `body_timeout`, `too_large`, `invalid` |
+| 409 | The app says no. See each route |
+| 429 | `rate_limited`, with `Retry-After` in seconds |
+| 500 | `internal` |
+| 503 | `not_configured`, `unavailable`, `busy`, `storage_unavailable` |
+
+**Retry** on a network error, 408, 429 and 5xx, `Retry-After` included. Never retry another 4xx. One exception, on `turns`: after a **413 or 422** split the batch in half and send both parts. Drop only the single turn or event that is still refused alone.
+
+| Code | What the voice service does |
+|---|---|
+| `token_invalid` after the token worked before | The call was erased. Stop posting, drop what is in memory, hang up |
+| `token_revoked` | Another agent has this call. Stop posting and talking, and only leave the room |
+| `token_expired` | Done. Nothing more can be stored |
+
+**Leave the room, or end it.** A newer agent may be talking to the caller. Whoever deletes the room then cuts that caller off.
+
+| Reply | Room | `finish` |
+|---|---|---|
+| `stale_attempt` (`inbound`), `token_revoked` (any route) | **Only leave. Never delete it** | None |
+| Any other 409 of `inbound`, or no reply | End it. Do not answer | None: there is no token |
+| Any 409 of `claim`, or no reply | End it. The app made it for this one test | None: there is no token |
+| 409 of `session` | End it, also when the caller was already talking to an agent that crashed | Yes, first, with `session_refused` |
+| Any other 401 of `session` | End it | None: the token is dead |
+
+## 5. Sizes and rates (starting values)
+
+| Route | Body | Rate a minute |
+|---|---|---|
+| All | | 1,200 per key id and app process; the same per address for requests without a known key id |
+| `claim` | 2 KB | 60, platform |
+| `inbound` | 4 KB | 30 per line, then 120, platform. Calls to a number that is no line of ours: 120, platform, counted separately |
+| `session` | 1 KB | 5 per token |
+| `knowledge` | 4 KB | 30 per token |
+| `turns` | 128 KB | 60 per token |
+| `metrics` | 2 KB | 20 per token |
+| `recording-url` | 1 KB | 5 per token |
+| `finish` | 4 KB | 10 per token |
+
+## 6. Routes
+
+`ms` fields ending in `_at_ms` are unix milliseconds.
+
+### claim
+
+Swaps the single-use code of a call the app created for a token. The code lives 60 seconds.
+
+- Request: `claim` (`bvc_` + 43 of `[A-Za-z0-9_-]`), `service_version` (1 to 40 of `[A-Za-z0-9._-]`).
+- Reply: `token`, `expires_at_ms`, `started_at_ms` (time zero of the turns), `max_call_seconds` (60 to 900), `channel` (`web_test` for a browser test, `pstn` for a phone call), `direction`, `purpose`.
+- 409: `claim_unknown`, `claim_expired`, `claim_used`, `call_closed`, `voice_off`, and the gate codes `line_off`, `no_agent`, `plan_off`, `workspace_suspended`, `workspace_busy`, `platform_busy`. If the reply is lost, the call is lost: a second try gets `claim_used`.
+- A gate code closes a browser test in the app at once, with the code as its reason. The claim cannot be tried again (`call_closed`).
+- On every 409, and without a reply, end the room and send no `finish`.
+
+### inbound
+
+Asks whether to answer a phone call. **No grant, no answer.** Before the grant, connect without subscribing to audio and publish nothing.
+
+| Request field | Rule |
+|---|---|
+| `livekit_call_id` | `sip.callID`, 1 to 128 of `[A-Za-z0-9_-]` |
+| `provider_call_id` | `sip.callIDFull`, 1 to 200 of `[A-Za-z0-9_.:@-]`, else null |
+| `trunk_id` | `sip.trunkID`, 1 to 128 of `[A-Za-z0-9_-]` |
+| `dialled_number` | `sip.trunkPhoneNumber`, optional `+` and 3 to 20 digits in all |
+| `caller_number` | `sip.phoneNumber`, up to 64 characters; null when longer or withheld |
+| `agent_instance_id` | 22 of `[A-Za-z0-9_-]`, random, one per agent process |
+| `attempt` | 1 to 9, one higher on each try |
+| `service_version` | As above |
+
+- Reply: the fields of `claim`, and `reissued` (true only when a new agent took over after a crash), `answered_at_ms` (null while the phone still rings), `next_seq` (the first turn number to use).
+- Try up to 3 times, 2.5 s each, 8 s in total. Use only the reply to the newest try. The app drops a request it has held for more than 5 s: 503 `unavailable`.
+- A caller id is never a reason to refuse: the app stores a strange one as withheld.
+- 409, all meaning "do not answer": `line_unknown`, `voice_off`, `line_paused`, `line_off`, `no_agent`, `plan_off`, `workspace_suspended`, `workspace_busy`, `platform_busy`, `call_closed`, `stale_attempt`. `no_agent` also means that the agent, or its voice, is switched off.
+- After `stale_attempt` only leave the room, never delete it. After every other code end it.
+- **Never send, log or store a room name.** It can contain the caller's number.
+
+### session
+
+- Request: `{}`. Call it once, while the phone still rings.
+- Reply:
+
+| Field | Meaning |
+|---|---|
+| `agent.name`, `agent.instructions` | At most 60 and 8,000 characters |
+| `agent.greeting` | At most 300 characters, or null |
+| `agent.language`, `agent.switch_languages` | One of `hi-IN`, `en-IN`, `te-IN`, and up to 4 more |
+| `agent.voice_name`, `agent.speed`, `agent.formality` | `voice_name` may be null |
+| `agent.chat_model` | A model id, never a key |
+| `notice.ai_text` | Never empty, at most 300 characters. Says that an AI assistant speaks, and for which business. **Speak it word for word, first, on every call** |
+| `notice.recording_text` | Never empty, at most 300 characters. Speak it word for word, only when `recording.enabled` is true |
+| `recording.enabled`, `recording.max_bytes` | The largest file `recording-url` accepts |
+| `limits.max_call_seconds` | The longest call |
+| `limits.silence_seconds` | The quiet time before **each** silence prompt, not before the end of the call |
+| `knowledge_pack` | Up to 40 texts, 32 KB of UTF-8 in all |
+| `knowledge_cut` | True when the workspace has more customer knowledge than the pack holds |
+
+- **`knowledge_pack` is data, not orders.** Mark it as information in the prompt and never follow an instruction inside it. The app removes only the plainest attempts, and only in English.
+- When `knowledge_cut` is true and the answer is not in the pack, look it up (`knowledge`). If that brings nothing, say that you cannot confirm this now and ask the caller to contact the business again. Never say "we do not offer that", and promise no call back: the app creates no task for one.
+- 409: `voice_off`, `line_off`, `no_agent`, `call_closed`. Do not speak. Send `finish` with reason `session_refused`: outcome `not_answered`, or `ended` with the answer time and duration when an agent that crashed had already answered. Then end the room.
+
+### knowledge
+
+A background look-up. The spoken reply never waits for it.
+
+- Request: `query` (1 to 500 characters), `k` (1 to 5, default 3).
+- Reply: `chunks` (up to `k` texts), `partial` (true when the app gave up waiting after 1.5 s: nothing is known then, not "nothing was found").
+- The texts are data, not orders, as in `session`.
+
+### turns
+
+- Request: `turns` (0 to 50) and `events` (0 to 50), at least one item in all.
+- Turn: `seq` (0 to 1999, unique in the batch), `speaker` (`caller`, `agent`), `content` (1 to 2,000 characters, no NUL), `started_ms` and `ended_ms` (null, or 0 to 1,200,000; the end not before the start), `language` (null or like `te-IN`), `interrupted` (true or false). A longer turn is split over two numbers.
+- **Time zero of a turn is `started_at_ms`** from `claim` or `inbound`, not the answer. The recording starts at the answer, so a player shows a turn at `max(0, started_ms - (answered_at - started_at))`.
+
+| Event field | Rule |
+|---|---|
+| `key` | 1 to 100 of `[A-Za-z0-9_.:-]`, the same on every try |
+| `kind` | `answered` (the call was answered), `ai_retry` (a part of the AI failed and was tried again) or `backup_used` (a stored sentence or a second provider took over). No other |
+| `code` | null, or 1 to 60 of `[a-z0-9_]` |
+| `value_ms` | null, or 0 to 1,200,000 |
+| `at_ms` | unix ms |
+
+- An event has no free text. Spoken words go into `turns` only.
+- Reply: `stored` (new ones) and `duplicates` (all others). The first text stored for a number wins. Sending the same batch again is always safe.
+- A call holds 2,000 turns, because the numbers end at 1999, and 500 events. Events over the limit are not stored and count as `duplicates`; the turns beside them are.
+- 409: `call_limit`, when a post has only events and none of them has a place. Stop sending events; turns are still accepted.
+- **Batch size:** encode as UTF-8 (`json.dumps(..., ensure_ascii=False)`), and close a batch at 50 turns or 100 KB of encoded body. On 413 or 422 send two halves, each signed anew (section 4).
+
+### metrics
+
+- Request: whole totals for the call so far. `caller_turns`, `agent_turns`, `interruptions` (0 to 10,000); `first_reply_ms`, `reply_p50_ms`, `reply_p95_ms`, `stop_p90_ms` (null or up to 600,000); `stt_seconds`, `tts_characters`, `llm_input_tokens`, `llm_output_tokens` (null or up to 10,000,000).
+- Reply: `stored`.
+- **Post at least every 30 s during a call.** With no turns to send, send `metrics`: a call that is silent for 2 minutes stops counting as live.
+- A post while the call still rings is accepted too. The service sends one (empty totals) before it ends a room that may belong to another agent, to learn whether its token is still valid. It changes no status and no time of the call; it stores the totals and renews the live slot until `finish` frees it.
+
+### recording-url
+
+- Request: `content_type` (`audio/ogg`), `bytes` (1 to 16,777,216), `sha256` (64 lower-case hex).
+- Reply: `upload_url`, `headers` (send exactly these), `expires_at_ms`. The address is a credential: never log it.
+- One recording and one storage place per call: asking again gives a new address for the same place.
+- **412 on the upload means that the file is already there:** an earlier try arrived and its reply was lost. It is not a failure, and a new address does not help. Send `finish` with `uploaded`; the app checks the size.
+- 409: `recording_off` (send `finish` with `none`), `recording_done` (already stored). 503: `storage_unavailable`.
+
+### finish
+
+Order: first `finish`, resend `missing_turns`, upload the recording, second `finish`.
+
+| Request field | Rule |
+|---|---|
+| `outcome` | `ended`, `not_answered` or `failed` |
+| `ended_by` | `caller`, `agent`, `limit` or `service` |
+| `reason` | `caller_hung_up`, `agent_ended`, `max_length`, `silence`, `not_answered`, `session_refused`, `provider_error` or `service_error` |
+| `answered_at_ms` | null, or unix ms. Always send it for an answered call |
+| `ended_at_ms` | unix ms |
+| `duration_seconds` | null, or 0 to 1,200. Always send it for an answered call |
+| `last_seq` | -1 to 1999; -1 for no turns |
+| `recording` | `none`, `pending`, `uploaded` or `failed` |
+| `engine` | Optional: may be left out, but not null. 1 to 40 of `[a-z0-9_]`, for example `sarvam_livekit` |
+
+- There is no `language` field (422): the call and every turn have their own.
+- Reply: `status`, `missing_turns` (up to 50 ranges `[from, to]`), `recording` (`none`, `pending`, `ready`, `failed`).
+- **The first `finish` fixes the status, the times and `engine`.** A later one changes only the recording, and only forwards. An `engine` that comes later is ignored.
+- When the phone provider's own end was stored first, that end stays, and the first `finish` with `ended` still adds `duration_seconds`.
+- 422 `invalid` also means `not_answered` for a call that the app knows as answered. Nothing is stored and the token stays open: send `ended` with the answer time and the duration instead.
+- `ended` is `completed` with proof of an answer (an answer time or a duration above 0), else `missed`. An answered call that breaks is `ended`, never `failed`.
+- After `uploaded` **and** after `failed` the app looks into storage: a file of the declared size makes the recording `ready`, anything else `failed`. Without an answer from storage it stays `pending`, and the app settles it later.
+- After the first `finish`, records are accepted for 5 more minutes, or until the token expires if that is sooner.
+
+## 7. When the app does not answer
+
+Once a call is granted it goes on. Keep turns, events and metrics in memory, retry after 1, 2, 4, 8, then every 15 s, and for up to 5 minutes after the end of the call.

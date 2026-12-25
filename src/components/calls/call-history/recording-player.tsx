@@ -2,7 +2,7 @@
 
 // v2.0-e: the recording of one call in the call history: "Preparing recording", then Play, a Partial chip, and Delete for
 // admins. The audio element is only mounted on Play, so opening the page plays and audits nothing. Members who may not
-// play (viewers) see nothing.
+// play (viewers) see nothing. PlayAudio is also the player of an AI call (src/components/voice/call-detail.tsx).
 import { useState, type SyntheticEvent } from 'react';
 import { Play, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -32,13 +32,27 @@ function findDuration(event: SyntheticEvent<HTMLAudioElement>): void {
   audio.currentTime = 1e9;
 }
 
+/** Play, then the audio itself. A recording that cannot be played says so and offers Play again. */
+export function PlayAudio({ src, failedText }: { src: string; failedText?: string }) {
+  const t = useTranslations('Calls.recording');
+  const [open, setOpen] = useState(false);
+  return open ? (
+    // A call recording has no captions.
+    <audio dir="ltr" controls autoPlay preload="none" src={src} aria-label={t('player')}
+      className="h-9 w-full max-w-64" onLoadedMetadata={findDuration} onError={() => { setOpen(false); toast.error(failedText ?? t('playFailed')); }} />
+  ) : (
+    <Button variant="outline" size="sm" onClick={() => setOpen(true)} data-call-recording-play>
+      <Play aria-hidden="true" />{t('play')}
+    </Button>
+  );
+}
+
 export function RecordingPlayerView({ callId, recording, canDelete }: {
   callId: string; recording: NonNullable<CallListItem['recording']>; canDelete: boolean;
 }) {
   const t = useTranslations('Calls.recording');
   const tLine = useTranslations('Calls.line');
   const confirm = useConfirm();
-  const [open, setOpen] = useState(false);
   const [gone, setGone] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -59,15 +73,7 @@ export function RecordingPlayerView({ callId, recording, canDelete }: {
   const duration = formatCallDuration(recording.duration_seconds, tLine);
   return (
     <span className="mt-1 flex flex-wrap items-center gap-1.5" data-call-recording-player="ready">
-      {open ? (
-        // A call recording has no captions.
-        <audio controls autoPlay preload="none" src={`/api/calls/${callId}/recording`} aria-label={t('player')}
-          className="h-9 w-full max-w-64" onLoadedMetadata={findDuration} onError={() => { setOpen(false); toast.error(t('playFailed')); }} />
-      ) : (
-        <Button variant="outline" size="sm" onClick={() => setOpen(true)} data-call-recording-play>
-          <Play aria-hidden="true" />{t('play')}
-        </Button>
-      )}
+      <PlayAudio src={`/api/calls/${callId}/recording`} />
       {duration && <span className="text-muted-foreground text-xs tabular-nums">{duration}</span>}
       {recording.partial && <Badge variant="outline">{t('partial')}</Badge>}
       {canDelete && (

@@ -14,14 +14,19 @@
 //   - Khaga Support (plan §3, §8), per workspace: unsent page notes and draft files older than
 //     30 days or whose author is no longer a member, and sent files 12 months after their ticket
 //     closed (objects deleted first, then rows); inbound support link receipts after 30 days;
+//   - Plivo's reports of ended AI calls (ca1-d), no workspace: one still open after 24 hours is finished as 'unseen' and
+//     loses the caller's number; every one goes after 30 days, the longest look back of the records reader;
 //   - website chat (v1.2-w2), per workspace: visitors and sessions that never chatted (no contact) and
 //     were last seen more than 30 days ago; a visitor's sessions cascade with it;
 //   - website pop-up codes (v2.2-f), per workspace: never claimed and expired more than 30 days ago;
 //   - call recordings (v2.0-e), per workspace: past the workspace's own retention or without their call (objects
 //     deleted first, then rows); unfinished ones are finished from what was uploaded (src/lib/calls/recordings.ts);
+//   - AI calls (ca1-a), per workspace: audio past the workspace's own setting (90 days by default), failed or without its call
+//     (object deleted first, then the row); words, events and unlinked caller numbers of old calls (src/lib/voice/retention.ts);
 //   - incoming webhook links (v1.2-d), per workspace: receipts older than 30 days; the mapped values of one still
 //     waiting (a send that needs review) are cleared after 7 days;
 //   - Instagram comment moderation actions (igp-d), per workspace: settled ones (never 'queued') older than 90 days;
+//   - voice service (ca1-b): replay receipts older than 1 day (no tenant data); per workspace, call tokens (hashes only) after 30 days;
 //   - clicks on tracked chat links (v1.3-j), per workspace: older than 90 days (the chats they brought are kept);
 //   - API request log (v1.3-o), per workspace: rows older than 30 days, then all but the newest 100,000;
 //     stored failed webhook payloads older than 7 days;
@@ -90,6 +95,12 @@ export const DATA_RETENTION = {
   instagramInsightsDays: 400,
   /** v2.4-g: the Mailchimp push log (ids and codes only), also a row a dead job left working (no job lasts 90 days). */
   emailToolPushDays: 90,
+  /** ca1-b: replay receipts of the voice service. Never below twice the 120 s clock window of its signature. */
+  voiceReceiptDays: 1,
+  voiceCallTokenDays: 30,
+  /** ca1-d: never below the 30 days the records reader looks back, or a finished receipt would be made again. */
+  voiceProviderReceiptDays: 30,
+  voiceProviderReceiptOpenHours: 24,
   batchSize: 5000,
   maxBatches: 20,
   // The API request log grows with the callers' traffic: its sweep must always catch up, so this is only a safety stop.
@@ -108,6 +119,7 @@ export const SCHEDULE_JOB_TYPES = [
   'deals.closing_reminders',
   'commerce.winback_scan',
   'commerce.link_page_grid',
+  'voice.calls_sweep', 'voice.provider_records',
   'tickets.due_sweep',
   'analytics.reply_open_times',
   'api_keys.expiry_reminders',
@@ -144,13 +156,15 @@ async function inBatches(step: () => Promise<number>, batchSize: number = DATA_R
 }
 
 export interface RetentionResult {
+  voiceReceipts: number; voiceCallTokens: number;
   doneJobs: number; scheduleJobs: number; failedJobs: number; webhookReceipts: number; outboxEvents: number;
   outboundIntents: number; domainEvents: number; supportFiles: number; supportDrafts: number; supportReceipts: number;
   authSessions: number; rateLimits: number; webchatOrphans: number; webPopupCodes: number; callRecordings: number; revokedMedia: number;
   incomingHookReceipts: number; instagramCommentActions: number; instagramCommentCatchupRuns: number;
   apiRequestLogs: number; webhookFailedPayloads: number; auditIps: number; chatLinkClicks: number;
   productViews: number; contactNudges: number; sendGuardLedger: number; automationHealthRuns: number; webFormDrafts: number; linkPageClicks: number;
-  instagramInsights: number; emailToolPushes: number;
+  instagramInsights: number; emailToolPushes: number; voiceData: number;
+  voiceProviderReceiptsClosed: number; voiceProviderReceipts: number;
 }
 
 /** A clean-up step that failed: its name and the PostgreSQL error code only (never row content). */
@@ -196,6 +210,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   let webchatOrphans = 0;
   let webPopupCodes = 0;
   let callRecordings = 0;
+  let voiceData = 0;
   let revokedMedia = 0;
   let incomingHookReceipts = 0;
   let instagramCommentActions = 0;
@@ -213,6 +228,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   let linkPageClicks = 0;
   let instagramInsights = 0;
   let emailToolPushes = 0;
+  let voiceCallTokens = 0;
   // Only the auth role reads identities. Older deletions need no look-up: every address from then is past its 180 days.
   let deletedUsers: string[] = [];
   await step('deleted_users', failed, async () => {
@@ -250,6 +266,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     webPopupCodes += await step('web_popup_codes', failed, () => inBatches(() => withTenant(scope,
       (tx) => sweepPopupCodes(tx, accountId, DATA_RETENTION.webPopupCodeDays, batchSize), db)));
     callRecordings += await step('call_recordings', failed, async () => (await import('@/lib/calls/recordings')).sweepCallRecordings(accountId));
+    voiceData += await step('voice_data', failed, async () => (await import('@/lib/voice/retention')).sweepVoiceData(accountId));
     revokedMedia += await step('revoked_media', failed, async () => (await import('@/lib/whatsapp/message-revoke')).sweepRevokedMedia(accountId));
     incomingHookReceipts += await step('incoming_hook_receipts', failed, () => inBatches(() => withTenant(scope, async (tx) => {
       await tx.$executeRaw`UPDATE incoming_hook_receipts SET fields=NULL WHERE account_id=${accountId}::uuid AND fields IS NOT NULL
@@ -318,10 +335,25 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     emailToolPushes += await step('email_tool_pushes', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM email_tool_pushes WHERE id IN (
       SELECT id FROM email_tool_pushes WHERE account_id=${accountId}::uuid
         AND created_at < now() - make_interval(days => ${DATA_RETENTION.emailToolPushDays}::int) LIMIT ${batchSize})`, db)));
+    voiceCallTokens += await step('voice_call_tokens', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM voice_call_tokens WHERE id IN (
+      SELECT id FROM voice_call_tokens WHERE account_id=${accountId}::uuid
+        AND created_at < now() - make_interval(days => ${DATA_RETENTION.voiceCallTokenDays}::int) LIMIT ${batchSize})`, db)));
   }
   const supportReceipts = await step('support_receipts', failed, () => inBatches(() => db.$executeRaw`DELETE FROM support_link_receipts
     WHERE event_id IN (SELECT event_id FROM support_link_receipts
       WHERE received_at < now() - make_interval(days => ${DATA_RETENTION.supportReceiptDays}::int) LIMIT ${batchSize})`));
+  const voiceReceipts = await step('voice_receipts', failed, () => inBatches(() => db.$executeRaw`DELETE FROM voice_internal_receipts
+    WHERE nonce IN (SELECT nonce FROM voice_internal_receipts
+      WHERE received_at < now() - make_interval(days => ${DATA_RETENTION.voiceReceiptDays}::int) LIMIT ${batchSize})`));
+  // Its job is broken: a working one is done within 20 minutes. SKIP LOCKED leaves a receipt that is being settled right now.
+  // The table's CHECK keeps a number only on an open receipt, so no other row can hold one.
+  const voiceProviderReceiptsClosed = await step('voice_provider_receipts_open', failed, () => inBatches(() => db.$executeRaw`UPDATE voice_webhook_receipts
+    SET outcome='unseen', processed_at=now(), caller_number=NULL WHERE id IN (SELECT id FROM voice_webhook_receipts
+      WHERE processed_at IS NULL AND received_at < now() - make_interval(hours => ${DATA_RETENTION.voiceProviderReceiptOpenHours}::int)
+      LIMIT ${batchSize} FOR UPDATE SKIP LOCKED)`));
+  const voiceProviderReceipts = await step('voice_provider_receipts', failed, () => inBatches(() => db.$executeRaw`DELETE FROM voice_webhook_receipts
+    WHERE id IN (SELECT id FROM voice_webhook_receipts
+      WHERE received_at < now() - make_interval(days => ${DATA_RETENTION.voiceProviderReceiptDays}::int) LIMIT ${batchSize})`));
   // v1.4-n: whatever the switch says, so turning the status page off never keeps addresses longer.
   const statusSubscribers = await step('status_subscribers', failed, () => inBatches(() => db.$executeRaw`DELETE FROM status_subscribers WHERE id IN (
     SELECT id FROM status_subscribers WHERE confirmed_at IS NULL
@@ -341,9 +373,9 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   // v1.4-q: emailed sign-in codes, a day after they stopped working.
   const mfaChallenges = await step('auth_mfa_challenges', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_mfa_challenges WHERE id IN (
     SELECT id FROM auth_mfa_challenges WHERE expires_at < now() - interval '1 day' LIMIT ${batchSize})`));
-  const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
-    supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, webPopupCodes, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions, instagramCommentCatchupRuns,
-    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, sendGuardLedger, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, emailToolPushes, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
+  const result = { voiceProviderReceiptsClosed, voiceProviderReceipts, doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
+    supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, webPopupCodes, callRecordings, voiceData, revokedMedia, incomingHookReceipts, instagramCommentActions, instagramCommentCatchupRuns,
+    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, sendGuardLedger, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, emailToolPushes, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries, voiceReceipts, voiceCallTokens };
   console.info('[data-retention] sweep', JSON.stringify(result));
   if (failed.length) throw new RetentionStepsFailedError([...new Set(failed)]);
   return result;

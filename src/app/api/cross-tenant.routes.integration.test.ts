@@ -5,7 +5,7 @@
 // unchanged. A coverage check lists dynamic routes that are neither mapped nor exempt; the list is
 // pinned in KNOWN_UNMAPPED so the gap is visible and cannot grow silently.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { FEATURE_PERMISSIONS } from '@/lib/auth/permissions';
 import {
@@ -41,7 +41,8 @@ type Extra = Record<'task' | 'ticket' | 'ticketView' | 'ticketField' | 'list' | 
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget' | 'webPopup'
-  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'emailToolLabel' | 'indiamartLead' | 'externalBooking' | 'productQuestion', string>;
+  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'emailToolLabel' | 'indiamartLead' | 'externalBooking' | 'productQuestion'
+  | 'voiceCall' | 'voiceTest' | 'voiceLine', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -119,6 +120,8 @@ const PRODUCT_INQUIRY_ON = { PRODUCT_INQUIRY_ENABLED: 'true' };
 // v2.4-a: the comment catch-up routes answer 503 unless both switches are on, before any lookup.
 const CATCHUP_ON = { ...INSTAGRAM_ON, IG_COMMENT_CATCHUP_ENABLED: 'true' };
 const CAPTION_CODE_ON = { ...INSTAGRAM_ON, IG_CAPTION_CODE_ENABLED: 'true' };
+// AI calling (ca1-e): every /api/voice route answers 404 while the switch is off, before any lookup (DELETE of a call works either way).
+const VOICE_ON = { VOICE_AGENT_ENABLED: 'true' };
 // Chat export v2 (v3.0-f): 404 to everyone while the switch is off; a request also needs storage to be configured (nothing is stored here).
 const CHAT_EXPORT_ON = { CHAT_EXPORT_V2_ENABLED: 'true' };
 const CHAT_EXPORT_QUEUE_ON = { ...CHAT_EXPORT_ON, S3_ENDPOINT: 'https://s3.example.test', S3_BUCKET: 'test-only', S3_ACCESS_KEY_ID: 'test-only', S3_SECRET_ACCESS_KEY: 'test-only' };
@@ -509,6 +512,16 @@ export const CASES: Case[] = [
   { route: 'calls/bridges/[bridgeId]/answer', method: 'POST', params: (b) => ({ bridgeId: b.extra.bridge }), body: () => ({ sdp_answer: BRIDGE_SDP }), env: BRIDGE_ON },
   { route: 'calls/bridges/[bridgeId]/live', method: 'POST', params: (b) => ({ bridgeId: b.extra.bridgeInvite }), env: BRIDGE_ON },
   { route: 'calls/bridges/[bridgeId]/leave', method: 'POST', params: (b) => ({ bridgeId: b.extra.bridge }), env: BRIDGE_ON },
+  // AI calls (ca1-e). The audio is in EXEMPT. DELETE runs with the switch off too: erasure must work after a rollback.
+  { route: 'voice/calls/[id]', method: 'GET', params: extra('voiceCall'), env: VOICE_ON },
+  { route: 'voice/calls/[id]', method: 'DELETE', params: extra('voiceCall'), env: VOICE_ON, as: 'admin' },
+  { route: 'voice/calls/[id]', method: 'DELETE', params: extra('voiceCall') },
+  { route: 'voice/calls/[id]/transcript', method: 'GET', params: extra('voiceCall'), env: VOICE_ON },
+  { route: 'voice/agents/[id]/profile', method: 'GET', params: extra('aiAgent'), env: VOICE_ON, as: 'agent' },
+  { route: 'voice/agents/[id]/profile', method: 'PUT', params: extra('aiAgent'), env: VOICE_ON,
+    body: () => ({ enabled: false, language: 'en-IN', switch_languages: [], voice_name: null, speed: 1, formality: 'polite', greeting: 'p15 taken over', max_call_seconds: null }) },
+  { route: 'voice/lines/[id]', method: 'PATCH', params: extra('voiceLine'), env: VOICE_ON, body: () => ({ label: 'p15 taken over' }) },
+  { route: 'voice/test-calls/[id]/end', method: 'POST', params: extra('voiceTest'), env: VOICE_ON },
 ];
 
 /**
@@ -563,6 +576,7 @@ export const EXEMPT: Record<string, string> = {
   'reports/shared/[shareId]': 'public share link (token-authorized)',
   'reports/shared/[shareId]/info': 'public share link (token-authorized)',
   'instagram/flows/[id]/comment-catchup/[runId]/start': 'needs a preview run, which needs Meta; another workspace\'s flow or run is not_found: src/lib/instagram/comment-catchup.integration.test.ts (keeps workspaces apart)',
+  'voice/calls/[id]/recording': 'GET only, streams from object storage, which is not configured here; another workspace\'s call is not_found: src/lib/voice/review.integration.test.ts',
 };
 const EXEMPT_PREFIXES = ['public/', 'platform/', 'v1/'];
 
@@ -740,6 +754,7 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'crm_connections', 'crm_record_links', 'crm_sync_log', 'crm_backfill_runs', 'web_forms', 'web_form_drafts',
   'email_tool_connections', 'email_tool_pushes', 'indiamart_connections', 'indiamart_leads', 'tickets', 'ticket_events', 'ticket_counters',
   'ticket_fields', 'ticket_field_values', 'ticket_views', 'ticket_settings', 'ticket_customer_notices',
+  'voice_settings', 'voice_lines', 'voice_agent_profiles', 'voice_calls', 'voice_call_turns', 'voice_call_events', 'voice_call_tokens', 'voice_call_recordings',
   'calendar_connections', 'appointment_calendar_events',
   'external_booking_connections'];
 
@@ -896,6 +911,21 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     indiamartLead: await one(`WITH c AS (INSERT INTO indiamart_connections(account_id,credentials_enc,key_fingerprint,key_last4)
       VALUES($1,'test-only',encode(sha256(convert_to($2,'UTF8')),'hex'),'p15x') RETURNING id)
       INSERT INTO indiamart_leads(account_id,connection_id,unique_query_id) SELECT $1,c.id,$2 FROM c`, [a, randomUUID()]),
+    // ca1-e: the plan feature, a phone line, an ended AI call with one stored turn, and a browser test the owner has open.
+    voiceLine: await (async () => {
+      await pool.query(`INSERT INTO account_entitlement_overrides(account_id,features,limits,reason,set_by_email) VALUES($1,'{"voice_agent":true}','{}','p15 voice','ops@example.invalid')
+        ON CONFLICT (account_id) DO UPDATE SET features = account_entitlement_overrides.features || EXCLUDED.features`, [a]);
+      return one("INSERT INTO voice_lines(account_id,label,phone_number,sip_trunk_id,status) VALUES($1,'p15 line',$2,$3,'active')",
+        [a, `9180${String(randomInt(1e8)).padStart(8, '0')}`, `ST_${randomUUID().slice(0, 12).replace('-', '')}`]);
+    })(),
+    voiceCall: await (async () => {
+      const id = await one(`INSERT INTO voice_calls(account_id,channel,direction,status,contact_id,conversation_id,livekit_call_id,max_call_seconds,answered_at,ended_at,provider_confirmed_at)
+        VALUES($1,'pstn','inbound','completed',$2,$3,$4,300,now(),now(),now())`, [a, t.contactId, t.conversationId, randomUUID()]);
+      await pool.query("INSERT INTO voice_call_turns(account_id,call_id,seq,speaker,content) VALUES($1,$2,0,'caller',$3)", [a, id, `p15 spoken words ${tag}`]);
+      return id;
+    })(),
+    voiceTest: await one(`INSERT INTO voice_calls(account_id,channel,direction,status,livekit_call_id,max_call_seconds,started_by)
+      VALUES($1,'web_test','inbound','ringing',$2,300,$3)`, [a, `app_${randomUUID()}`, u]),
     webForm: await one(`INSERT INTO web_forms(account_id,public_key,name,definition,status,created_by) VALUES($1,$2,$3,$4::jsonb,'live',$5)`,
       [a, randomUUID().replaceAll('-', '').slice(0, 12), `p15 form ${tag}`, JSON.stringify({ version: 1, screens: [{ id: 'ONE', title: 'One', button_label: 'Send',
         fields: [{ id: 'name', type: 'short_text', label: 'Name', required: true }] }] }), u]),
@@ -1129,8 +1159,25 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
       const response = await callRoute(mod.GET, await signedRequest(a.users[as], 'GET', `/api/${route}${query}`));
       return { status: response.status, text: await response.text() };
     };
-    const saved = process.env.WHATSAPP_CALLING_ENABLED;
+    const saved = process.env.WHATSAPP_CALLING_ENABLED, savedVoice = process.env.VOICE_AGENT_ENABLED;
     try {
+      delete process.env.WHATSAPP_CALLING_ENABLED;
+      delete process.env.VOICE_AGENT_ENABLED;
+      expect((await read('calls', '?include=voice')).status).toBe(404);
+      // ca1-e: AI calls alone while WhatsApp calling is off, then both kinds; B's of neither kind, and none without include=voice.
+      process.env.VOICE_AGENT_ENABLED = 'true';
+      for (const query of ['?include=voice', '?include=voice&source=voice', `?include=voice&line_id=${b.extra.voiceLine}`, `?include=voice&contact_id=${b.contactId}`]) {
+        const response = await read('calls', query);
+        expect(response.status, query).toBe(200);
+        expect(response.text.includes(a.extra.voiceCall), query).toBe(!query.includes('_id='));
+        for (const value of [own, theirs, b.extra.voiceCall, b.extra.voiceTest, b.extra.voiceLine, b.conversationId, b.contactId]) expect(response.text, query).not.toContain(value);
+      }
+      process.env.WHATSAPP_CALLING_ENABLED = 'true';
+      const both = (await read('calls', '?include=voice')).text;
+      for (const value of [own, a.extra.voiceCall]) expect(both).toContain(value);
+      for (const value of [theirs, b.extra.voiceCall, b.extra.voiceTest, b.contactId]) expect(both).not.toContain(value);
+      expect((await read('calls')).text).not.toContain(a.extra.voiceCall);
+      delete process.env.VOICE_AGENT_ENABLED;
       delete process.env.WHATSAPP_CALLING_ENABLED;
       for (const route of ['calls', 'calls/missed', 'calls/export']) expect((await read(route)).status, route).toBe(404);
       process.env.WHATSAPP_CALLING_ENABLED = 'true';
@@ -1148,6 +1195,8 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     } finally {
       if (saved === undefined) delete process.env.WHATSAPP_CALLING_ENABLED;
       else process.env.WHATSAPP_CALLING_ENABLED = saved;
+      if (savedVoice === undefined) delete process.env.VOICE_AGENT_ENABLED;
+      else process.env.VOICE_AGENT_ENABLED = savedVoice;
       await fixtureOwnerPool().query('DELETE FROM whatsapp_calls WHERE id=ANY($1::uuid[])', [[own, theirs]]);
     }
   }, 60000);
@@ -1185,6 +1234,11 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'whatsapp/forms/[id]', method: 'DELETE', as: 'agent', params: extra('form'), target: extra('form') },
     { route: 'whatsapp/numbers/[id]', method: 'DELETE', as: 'agent', params: id('whatsappConfigId'), target: id('whatsappConfigId') },
     { route: 'whatsapp/numbers/[id]/date-calendar', method: 'POST', as: 'viewer', params: id('whatsappConfigId'), target: id('whatsappConfigId') },
+    { route: 'voice/calls/[id]', method: 'DELETE', as: 'agent', permission: 'voice.settings', params: extra('voiceCall'), env: VOICE_ON, target: extra('voiceCall') },
+    { route: 'voice/calls/[id]/transcript', method: 'GET', as: 'viewer', permission: 'voice.review', params: extra('voiceCall'), env: VOICE_ON, target: extra('voiceCall') },
+    { route: 'voice/agents/[id]/profile', method: 'PUT', as: 'agent', permission: 'voice.settings', params: extra('aiAgent'), env: VOICE_ON, body: () => ({}), target: extra('aiAgent') },
+    { route: 'voice/lines/[id]', method: 'PATCH', as: 'agent', permission: 'voice.settings', params: extra('voiceLine'), env: VOICE_ON, body: () => ({ label: 'p15 tamper' }), target: extra('voiceLine') },
+    { route: 'voice/test-calls/[id]/end', method: 'POST', as: 'viewer', permission: 'voice.use', params: extra('voiceTest'), env: VOICE_ON, target: extra('voiceTest') },
     { route: 'payments/refunds/[id]', method: 'POST', as: 'agent', permission: 'commerce.refunds', params: () => ({ id: randomUUID() }), body: () => ({}), target: () => ({}) },
   ];
 

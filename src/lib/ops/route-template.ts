@@ -9,7 +9,7 @@
  */
 export const DASHBOARD_ROOTS: ReadonlySet<string> = new Set([
   'dashboard', 'analytics', 'inbox', 'contacts', 'pipelines', 'broadcasts', 'ads', 'automations', 'automation',
-  'flows', 'forms', 'templates', 'commerce', 'agents', 'appointments', 'notifications', 'workspaces', 'reports',
+  'flows', 'forms', 'templates', 'commerce', 'agents', 'calling-agent', 'appointments', 'notifications', 'workspaces', 'reports',
   'settings', 'support', 'whatsapp', 'instagram', 'platform', 'tickets',
 ]);
 

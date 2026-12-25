@@ -31,10 +31,11 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { quartersToCredits } from '@/lib/ai/credits';
 import { getT } from '@/lib/i18n/translate';
 import { createNotification } from '@/lib/inbox/notify';
+import { voiceLimitHidden } from '@/lib/webchat/plan-keys';
 import { enqueueTenantJobs } from '@/lib/jobs/queue';
 import { BILLING_LINK, noticeText } from './billing-notify';
 import { getEntitlements } from './entitlements';
-import { LIMITS, MONTHLY_LIMITS, PER_USE_LIMITS, USAGE_NOTICE_THRESHOLDS, type LimitKey } from './entitlements-catalogue';
+import { LIMIT_POLICY, LIMITS, MONTHLY_LIMITS, PER_USE_LIMITS, USAGE_NOTICE_THRESHOLDS, type LimitKey } from './entitlements-catalogue';
 import { readUsageAlertConfig, usageAlertRecipients, usageAlertSettingsEnabled } from './usage-alert-settings';
 import { aiCreditLimitQuarters, aiCreditState, currentUsage, usagePeriod, type UsageKey } from './usage';
 
@@ -88,13 +89,14 @@ export function usageNumber(key: LimitKey, used: number, cap: number): string {
 
 interface AlertRow { limit_key: string; threshold: number; period: string; cleared_at: Date | null; notified_at: Date }
 
-/** Finite caps (> 0) for every limit with a running total, as the Plan & usage page shows them. */
+/** Finite caps (> 0) for every limit with a running total, as the Plan & usage page shows them (no hidden voice limit, and
+ *  no soft one: the notices say that additions are paused, and a soft limit pauses nothing). */
 async function finiteCaps(tx: TenantTransaction, accountId: string): Promise<{ caps: Map<UsageKey, number>; planName: string }> {
   const e = await getEntitlements(tx, accountId);
   const caps = new Map<UsageKey, number>();
   for (const key of LIMITS.filter((k): k is UsageKey => !(PER_USE_LIMITS as readonly LimitKey[]).includes(k))) {
     let cap = e.limits[key];
-    if (cap === null || !(cap > 0)) continue;
+    if (cap === null || !(cap > 0) || LIMIT_POLICY[key] === 'soft' || voiceLimitHidden(key, e.features.voice_agent)) continue;
     // AI credits: the plan's credits plus unspent pack credits, in whole credits.
     if (key === 'ai_messages') cap = Math.floor(quartersToCredits(aiCreditLimitQuarters(cap, await aiCreditState(tx, accountId))));
     if (cap > 0) caps.set(key, cap);

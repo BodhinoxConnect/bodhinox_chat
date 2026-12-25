@@ -303,6 +303,90 @@ export interface PlatformWhatsAppAccounts {
   onboarding: PlatformOnboardingWeek;
 }
 
+/**
+ * Voice health (AI phone calls, ca1-d), one window of crm_platform_voice_summary(): the last 24 hours or 7 days.
+ * Counts only: never a phone number, a contact, a word of a call or a token.
+ */
+export interface PlatformVoiceWindow {
+  /** Calls by end state. */
+  completed: number;
+  missed: number;
+  failed: number;
+  unknown: number;
+  /** Phone calls, by the rule of src/lib/voice/confirmation.ts. */
+  confirmed: number;
+  notConfirmed: number;
+  cannotCheck: number;
+  /** Plivo knows the call and we have no row: one we should have had, and one that is normal. */
+  unseenExpected: number;
+  unseenOther: number;
+  ambiguous: number;
+  /** Closed by the sweep, then settled by Plivo's record. */
+  settledLater: number;
+  disagrees: number;
+  durationGap: number;
+  /** Callers turned away with platform_busy or workspace_busy (browser test calls are left out). */
+  busy: number;
+  /** Plivo code 4590: the media left India. */
+  indiaBlock: number;
+}
+
+export interface PlatformVoiceSummary {
+  /** Plivo's records are complete up to here. */
+  readTo: string | null;
+  lastOkAt: string | null;
+  /** The last failed check's error word ('sign_in_failed', 'too_many', 'unavailable', 'bad_reply'); it may be older than lastOkAt. */
+  lastError: string | null;
+  lastErrorAt: string | null;
+  lastWebhookAt: string | null;
+  lines: { pending: number; active: number; paused: number };
+  liveNow: number;
+  day: PlatformVoiceWindow;
+  week: PlatformVoiceWindow;
+  /** The middle value over the answered phone calls of the last 7 days that have totals (not over all replies). */
+  reply: { calls: number; p50Ms: number | null; p95Ms: number | null };
+}
+
+export const VOICE_PROBLEM_KINDS = ['not_confirmed', 'unseen', 'ambiguous', 'disagrees', 'duration_gap', 'busy', 'india_block', 'unknown'] as const;
+export type PlatformVoiceProblemKind = (typeof VOICE_PROBLEM_KINDS)[number];
+
+/**
+ * One problem of the last 30 days (crm_platform_voice_problems), newest first. Ids and codes only.
+ */
+export interface PlatformVoiceProblemRow {
+  at: string;
+  accountId: string | null;
+  accountName: string | null;
+  kind: PlatformVoiceProblemKind;
+  providerCode: number | null;
+  /** Plivo's own id of the call, to find it in Plivo's console; null for a problem of our own call. */
+  callUuid: string | null;
+  /** Plivo says somebody answered; null for a problem of our own call. */
+  answered: boolean | null;
+  /** For 'unseen': should we have had a row? */
+  rowExpected: boolean | null;
+  /** Our own state of the call; null when we have no row. */
+  callStatus: string | null;
+  callId: string | null;
+}
+
+/**
+ * How well Plivo's records are read. 'not_connected': no check was ever made. 'error': the last check failed.
+ * 'late': the records are more than 15 minutes behind. Only 'ok' may be shown in green.
+ */
+export type PlatformVoiceCheckState = 'not_connected' | 'error' | 'late' | 'ok';
+
+/** GET /api/platform/voice response. */
+export interface PlatformVoiceHealth {
+  check: PlatformVoiceCheckState;
+  /** A call now, any call or missed call in the last 7 days, or a listed problem. */
+  hasCalls: boolean;
+  summary: PlatformVoiceSummary;
+  problems: PlatformVoiceProblemRow[];
+  /** The list is full (the newest 100): older problems may exist. */
+  truncated: boolean;
+}
+
 /** A shop's own web address in the console's list (crm_platform_shop_domains, v1.4-f). Never an unproven claim. */
 export interface PlatformShopDomainRow {
   id: string;

@@ -43,6 +43,7 @@ export function UsageMeters({ plan }: { plan: PlanView }) {
           const limit = plan.limits[key];
           const used = plan.usage[key];
           const pct = usedPercent(used, limit);
+          const level = LIMIT_POLICY[key] === 'soft' ? 0 : pct; // an allowance that is used up stops nothing: no warning
           return (
             <div key={key} className="space-y-1" data-testid={`meter-${key}`}>
               <div className="flex justify-between gap-3 text-sm">
@@ -58,10 +59,10 @@ export function UsageMeters({ plan }: { plan: PlanView }) {
               {limit !== null && used !== undefined && (
                 <div className="h-1.5 rounded-full bg-muted" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}
                   aria-label={key === 'storage_bytes' ? t('meters.storage') : t(`limits.${key}`)}>
-                  <div className={`h-1.5 rounded-full ${pct >= 100 ? 'bg-red-500' : pct >= 80 ? 'bg-amber-500' : 'bg-primary'}`} style={{ width: `${pct}%` }} />
+                  <div className={`h-1.5 rounded-full ${level >= 100 ? 'bg-red-500' : level >= 80 ? 'bg-amber-500' : 'bg-primary'}`} style={{ width: `${pct}%` }} />
                 </div>
               )}
-              {limit !== null && used !== undefined && pct >= 100 && (
+              {limit !== null && used !== undefined && level >= 100 && (
                 <p className="text-xs text-red-600 dark:text-red-400">{t('meters.reached')}</p>
               )}
               {plan.overridden?.limits.includes(key) && (

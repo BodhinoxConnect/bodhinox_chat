@@ -1,0 +1,9 @@
+# Nothing gets in unless it is named here: no .env file, no test, no local folder.
+*
+!Dockerfile
+!requirements.txt
+!requirements-dev.txt
+!voice_service
+**/__pycache__
+**/*.pyc
+**/.env*

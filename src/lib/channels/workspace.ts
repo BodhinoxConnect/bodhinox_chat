@@ -20,6 +20,7 @@ import { automationDoctorEnabled } from '@/lib/automations/doctor/flag';
 import { tasksOnLeadsEnabled } from '@/lib/tasks/flag';
 import { customerTicketsEnabled } from '@/lib/customer-tickets/flag';
 import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
+import { voiceAgentEnabled } from '@/lib/voice/flag';
 import { webchatEnabled, webchatFlowsEnabled } from '@/lib/webchat/config';
 import type { Channel } from '@/types';
 import { CHANNELS, isChannel } from './capabilities';
@@ -72,6 +73,12 @@ export interface WorkspaceChannels {
   hideMessages?: true;
   /** v2.4-a: present only while IG_COMMENT_CATCHUP_ENABLED (and INSTAGRAM_ENABLED) is on; the automation menu then offers "Run on recent comments". */
   commentCatchup?: true;
+  /**
+   * ca1-e AI calling: present only while VOICE_AGENT_ENABLED is on and this workspace has the plan feature (available) or
+   * data from when it had it (not available: old calls can be read and deleted, and voice turned off, but not on). The
+   * screens are hidden without it; every route still checks for itself.
+   */
+  voice?: { available: boolean };
 }
 
 /** The raw inputs the effective state is computed from. */
@@ -85,6 +92,8 @@ export interface ChannelFacts {
   instagramPlan: boolean;
   /** The plan includes the 'web_chat' feature (V1.2 website chat). */
   webchatPlan?: boolean;
+  /** The plan includes the 'voice_agent' feature (ca1-a AI calling); absent while VOICE_AGENT_ENABLED is off. */
+  voicePlan?: boolean;
 }
 
 function unavailableReason(channel: Channel, facts: ChannelFacts): ChannelUnavailableReason | null {
@@ -162,7 +171,17 @@ export async function readChannelFacts(tx: TenantTransaction, accountId: string,
     instagramPlatform,
     instagramPlan,
     webchatPlan,
+    ...(voiceAgentEnabled(env) ? { voicePlan: entitlements.features.voice_agent === true } : {}),
   };
+}
+
+/** The `voice` key (see WorkspaceChannels). The data is looked for only without the plan feature. */
+async function voiceState(tx: TenantTransaction, accountId: string, { voicePlan }: ChannelFacts): Promise<Pick<WorkspaceChannels, 'voice'>> {
+  if (voicePlan === undefined) return {};
+  if (voicePlan) return { voice: { available: true } };
+  const [data] = await tx.$queryRaw<{ present: boolean }[]>(Prisma.sql`SELECT EXISTS(SELECT 1 FROM voice_settings WHERE account_id=${accountId}::uuid)
+    OR EXISTS(SELECT 1 FROM voice_calls WHERE account_id=${accountId}::uuid) AS present`);
+  return data?.present ? { voice: { available: false } } : {};
 }
 
 /** The workspace's effective channel state. Any member may read it. */
@@ -172,7 +191,8 @@ export async function getWorkspaceChannels(tx: TenantTransaction, accountId: str
   const state: WorkspaceChannels = { ...effectiveChannels(facts), ...(tasksOnLeadsEnabled(env) ? { tasks: true } : {}),
     ...(customerTicketsEnabled(env) ? { tickets: true } : {}),
     ...(automationDoctorEnabled(env) ? { automationHealth: true } : {}), ...(anyCrmAvailable(env) ? { crm: true } : {}),
-    ...(hideMessagesEnabled(env) ? { hideMessages: true } : {}), ...(igCommentCatchupEnabled(env) ? { commentCatchup: true } : {}) };
+    ...(hideMessagesEnabled(env) ? { hideMessages: true } : {}), ...(igCommentCatchupEnabled(env) ? { commentCatchup: true } : {}),
+    ...await voiceState(tx, accountId, facts) };
   if (!webchatEnabled(env)) return state;
   const available = facts.webchatPlan === true;
   // v1.2-w3: any widget ever made (deleted ones too, their chats stay) puts web chats in the All view.

@@ -1,0 +1,161 @@
+// ca1-e the settings, profile and line routes with the library mocked: the switch (404 before the session is read), role, CSRF,
+// permission, rate limit and body, in that order.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const ACCOUNT = '11111111-1111-4111-8111-111111111111';
+const USER = '22222222-2222-4222-8222-222222222222';
+const AGENT = '33333333-3333-4333-8333-333333333333';
+const LINE = '44444444-4444-4444-8444-444444444444';
+
+const h = vi.hoisted(() => ({
+  role: 'admin', restricted: false, mutationOk: true, rateOk: true, steps: [] as string[],
+  lib: { getVoiceSettings: vi.fn(), saveVoiceSettings: vi.fn(), getVoiceProfile: vi.fn(), saveVoiceProfile: vi.fn(), listVoiceLines: vi.fn(), updateVoiceLine: vi.fn() },
+}));
+vi.mock('@/lib/auth/account', async () => {
+  const { AuthError, ForbiddenError } = await import('@/lib/auth/errors');
+  const { hasMinRole } = await import('@/lib/auth/roles');
+  return {
+    requireRole: async (min: 'agent') => {
+      h.steps.push(`role:${min}`);
+      if (!hasMinRole(h.role as 'agent', min)) throw new ForbiddenError('Insufficient workspace role');
+      return { db: {}, userId: USER, accountId: ACCOUNT, role: h.role, account: { id: ACCOUNT, name: 'A' } };
+    },
+    toErrorResponse: (error: unknown) => Response.json({ error: 'x' }, { status: error instanceof AuthError ? error.status : 500 }),
+  };
+});
+vi.mock('@/lib/auth/session', async () => {
+  const { ForbiddenError } = await import('@/lib/auth/errors');
+  return {
+    requireSession: async () => ({ userId: USER, accountId: ACCOUNT, role: h.role }),
+    assertMutation: async () => { h.steps.push('mutation'); if (!h.mutationOk) throw new ForbiddenError('Invalid request origin'); },
+  };
+});
+vi.mock('@/lib/auth/permissions', async () => {
+  const { ForbiddenError } = await import('@/lib/auth/errors');
+  return { requirePermission: async (_: unknown, name: string) => { h.steps.push(name); if (h.restricted) throw new ForbiddenError('Off'); } };
+});
+vi.mock('@/lib/rate-limit', () => ({
+  RATE_LIMITS: { adminAction: { limit: 30, windowMs: 60_000 } },
+  checkRateLimit: async (key: string) => { h.steps.push(key); return { success: h.rateOk }; },
+  rateLimitResponse: () => Response.json({ error: 'slow down' }, { status: 429 }),
+}));
+vi.mock('@/lib/voice/settings', () => h.lib);
+
+import { PlanLimitError } from '@/lib/billing/entitlements';
+import { GET as profileGET, PUT as profilePUT } from './agents/[id]/profile/route';
+import { PATCH as linePATCH } from './lines/[id]/route';
+import { GET as linesGET } from './lines/route';
+import { GET as settingsGET, PUT as settingsPUT } from './settings/route';
+
+const SETTINGS = { enabled: true, recording_mode: 'on', retention_days: 90, default_max_call_seconds: 300, consent_confirmed: true };
+const PROFILE = { enabled: true, language: 'hi-IN', switch_languages: ['en-IN'], voice_name: null, speed: 1, formality: 'polite', greeting: 'Namaste', max_call_seconds: null };
+const params = (id: string) => ({ params: Promise.resolve({ id }) });
+const request = (method: string, body?: unknown) =>
+  new Request('http://localhost/api/voice/x', { method, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) });
+const saveSettings = (body: unknown = SETTINGS) => settingsPUT(request('PUT', body));
+const saveProfile = (body: unknown = PROFILE, id = AGENT) => profilePUT(request('PUT', body), params(id));
+const saveLine = (body: unknown = { label: 'Desk' }, id = LINE) => linePATCH(request('PATCH', body), params(id));
+
+type Case = { name: string; run: () => Promise<Response>; role: 'agent' | 'admin'; changes: boolean; permission: string; lib: keyof typeof h.lib };
+const routes: Case[] = [
+  { name: 'settings GET', run: () => settingsGET(request('GET')), role: 'admin', changes: false, permission: 'voice.settings', lib: 'getVoiceSettings' },
+  { name: 'settings PUT', run: () => saveSettings(), role: 'admin', changes: true, permission: 'voice.settings', lib: 'saveVoiceSettings' },
+  { name: 'profile GET', run: () => profileGET(request('GET'), params(AGENT)), role: 'agent', changes: false, permission: 'voice.use', lib: 'getVoiceProfile' },
+  { name: 'profile PUT', run: () => saveProfile(), role: 'admin', changes: true, permission: 'voice.settings', lib: 'saveVoiceProfile' },
+  { name: 'lines GET', run: () => linesGET(request('GET')), role: 'admin', changes: false, permission: 'voice.settings', lib: 'listVoiceLines' },
+  { name: 'line PATCH', run: () => saveLine(), role: 'admin', changes: true, permission: 'voice.settings', lib: 'updateVoiceLine' },
+];
+const untouched = () => { for (const fn of Object.values(h.lib)) expect(fn).not.toHaveBeenCalled(); };
+
+beforeEach(() => {
+  vi.stubEnv('VOICE_AGENT_ENABLED', 'true');
+  Object.assign(h, { role: 'admin', restricted: false, mutationOk: true, rateOk: true, steps: [] });
+  for (const fn of Object.values(h.lib)) fn.mockReset().mockResolvedValue({ ok: 1 });
+});
+
+describe.each(routes)('$name', ({ run, role, changes, permission, lib }) => {
+  it('answers 404 before the session is read while the switch is off', async () => {
+    vi.stubEnv('VOICE_AGENT_ENABLED', '');
+    expect((await run()).status).toBe(404);
+    expect(h.steps).toEqual([]);
+    untouched();
+  });
+
+  it('checks role, origin, permission and rate limit in this order, then works for the member of the session', async () => {
+    const response = await run();
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(h.steps.slice(0, -1)).toEqual([`role:${role}`, ...(changes ? ['mutation'] : []), permission]);
+    expect(h.steps.at(-1)).toMatch(new RegExp(`^voice:.+:${USER}$`));
+    expect(h.lib[lib].mock.calls[0][0]).toEqual({ accountId: ACCOUNT, userId: USER, role: 'admin' });
+  });
+
+  it('refuses a lower role, a role without the permission, too many requests and a forged request', async () => {
+    h.role = role === 'admin' ? 'agent' : 'viewer';
+    expect((await run()).status).toBe(403);
+    h.role = 'admin'; h.restricted = true;
+    expect((await run()).status).toBe(403);
+    h.restricted = false; h.rateOk = false;
+    expect((await run()).status).toBe(429);
+    h.rateOk = true; h.mutationOk = false;
+    expect((await run()).status).toBe(changes ? 403 : 200);
+    if (changes) untouched();
+  });
+});
+
+describe('bodies', () => {
+  it.each([
+    ['no JSON', '{'], ['a missing field', { ...SETTINGS, consent_confirmed: undefined }], ['an unknown field', { ...SETTINGS, account_id: ACCOUNT }],
+    ['6 days', { ...SETTINGS, retention_days: 6 }], ['366 days', { ...SETTINGS, retention_days: 366 }], ['half a day', { ...SETTINGS, retention_days: 7.5 }],
+    ['30 seconds', { ...SETTINGS, default_max_call_seconds: 30 }], ['16 minutes', { ...SETTINGS, default_max_call_seconds: 960 }],
+    ['part of a minute', { ...SETTINGS, default_max_call_seconds: 90 }], ['another mode', { ...SETTINGS, recording_mode: 'ask' }],
+  ])('settings refuse %s', async (_name, body) => {
+    const response = await saveSettings(body);
+    expect([response.status, (await response.json()).code]).toEqual([400, 'invalid']);
+    untouched();
+  });
+
+  it.each([
+    ['a language that is not offered', { ...PROFILE, language: 'ta-IN' }], ['switching to one', { ...PROFILE, switch_languages: ['ta-IN'] }],
+    ['the main language twice', { ...PROFILE, switch_languages: ['hi-IN'] }], ['a language twice', { ...PROFILE, switch_languages: ['en-IN', 'en-IN'] }],
+    ['a long greeting', { ...PROFILE, greeting: 'x'.repeat(301) }], ['a NUL', { ...PROFILE, greeting: 'a\0b' }],
+    ['another style', { ...PROFILE, formality: 'rude' }], ['16 minutes', { ...PROFILE, max_call_seconds: 960 }], ['an unknown field', { ...PROFILE, agent_id: AGENT }],
+  ])('a profile refuses %s', async (_name, body) => {
+    const response = await saveProfile(body);
+    expect([response.status, (await response.json()).code]).toEqual([400, 'invalid']);
+    untouched();
+  });
+
+  it('counts a greeting in characters, trims it, and stores an empty one as none', async () => {
+    await saveProfile({ ...PROFILE, greeting: `  ${'🙏'.repeat(300)} ` });
+    await saveProfile({ ...PROFILE, greeting: '   ' });
+    expect(h.lib.saveVoiceProfile.mock.calls.map((call) => call[2].greeting)).toEqual(['🙏'.repeat(300), null]);
+  });
+
+  it.each([
+    ['nothing', {}], ['a number', { label: 'x', phone_number: '919876543210' }], ['a status', { status: 'active' }], ['a trunk', { sip_trunk_id: 'ST_x' }],
+    ['an empty label', { label: '  ' }], ['a long label', { label: 'x'.repeat(81) }], ['an agent that is not an id', { agent_id: 'legacy' }],
+  ])('a line refuses %s', async (_name, body) => {
+    const response = await saveLine(body);
+    expect([response.status, (await response.json()).code]).toEqual([400, 'invalid']);
+    untouched();
+  });
+
+  it('a line takes a label, an agent, or no agent', async () => {
+    for (const body of [{ label: ' Desk ' }, { agent_id: AGENT.toUpperCase() }, { agent_id: null }]) expect((await saveLine(body)).status).toBe(200);
+    expect(h.lib.updateVoiceLine.mock.calls.map((call) => call[2])).toEqual([{ label: 'Desk' }, { agent_id: AGENT }, { agent_id: null }]);
+  });
+
+  it('answers 404 for a path that is not an id, and passes on refusals as codes', async () => {
+    expect((await saveLine({ label: 'x' }, 'nope')).status).toBe(404);
+    expect((await saveProfile(PROFILE, 'legacy')).status).toBe(404);
+    expect((await profileGET(request('GET'), params('legacy'))).status).toBe(404);
+    untouched();
+    h.lib.saveVoiceSettings.mockRejectedValueOnce(Object.assign(new Error('consent_required'), { code: 'consent_required', status: 400 }));
+    const consent = await saveSettings();
+    expect([consent.status, await consent.json()]).toEqual([400, { error: 'consent_required', code: 'consent_required' }]);
+    h.lib.saveVoiceSettings.mockRejectedValueOnce(new PlanLimitError('Upgrade'));
+    const plan = await saveSettings();
+    expect([plan.status, (await plan.json()).code]).toEqual([402, 'plan_required']);
+  });
+});

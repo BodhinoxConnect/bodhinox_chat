@@ -294,7 +294,7 @@ const REDACTED = JSON.stringify({ redacted: true });
 
 /**
  * Erases contacts that redacted store events created (commerce_events.created_contact_id).
- * A contact with no conversation and no remaining order or store-event link
+ * A contact with no conversation, no AI call and no remaining order or store-event link
  * exists only because of the store, so it is deleted. One the workspace has
  * since talked to (or that another order still names) keeps its phone, its
  * WhatsApp identity, but loses the store-supplied name and email. Contacts the
@@ -306,6 +306,7 @@ async function eraseStoreCreatedContacts(tx: TenantTransaction, accountId: strin
     DELETE FROM contacts c
     WHERE c.account_id=${accountId}::uuid AND c.id = ANY(${contactIds}::uuid[])
       AND NOT EXISTS (SELECT 1 FROM conversations v WHERE v.account_id=c.account_id AND v.contact_id=c.id)
+      AND NOT EXISTS (SELECT 1 FROM voice_calls vc WHERE vc.account_id=c.account_id AND vc.contact_id=c.id)
       AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.account_id=c.account_id AND o.contact_id=c.id)
       AND NOT EXISTS (SELECT 1 FROM commerce_events e WHERE e.account_id=c.account_id AND (e.contact_id=c.id OR e.created_contact_id=c.id))`;
   await tx.$executeRaw`

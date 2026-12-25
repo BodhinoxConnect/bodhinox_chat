@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
 import nextConfig from "../next.config";
 
@@ -104,5 +104,63 @@ describe("next.config headers for the installable app (v1.1-j)", () => {
 
   it("keeps nosniff on the icons", async () => {
     expect((await headersFor("/brand/pwa/icon-512.png")).get("x-content-type-options")).toBe("nosniff");
+  });
+});
+
+// ca1-e (design 3.9): the LiveKit project of browser test calls joins connect-src only with the voice switch on.
+describe("next.config connect-src for browser test calls (ca1-e)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  async function connectSrc(env: Record<string, string>, pathname = "/agents") {
+    vi.resetModules();
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+    const { default: config } = await import("../next.config");
+    const rules = (await config.headers?.()) ?? [];
+    const csp = rules
+      .filter((rule) => getPathMatch(rule.source, { strict: true })(pathname))
+      .flatMap((rule) => rule.headers)
+      .filter((header) => header.key === "Content-Security-Policy-Report-Only")
+      .at(-1)?.value ?? "";
+    return { csp, connect: csp.split("; ").find((directive) => directive.startsWith("connect-src ")) };
+  }
+  const BASE = "connect-src 'self' https://www.facebook.com https://web.facebook.com";
+  const URL = "wss://bodhinox-ab12.india.rtc.livekit.cloud";
+
+  it("switch on adds exactly two sources, and changes no other directive", async () => {
+    const off = await connectSrc({ NEXT_PUBLIC_VOICE_AGENT_ENABLED: "", NEXT_PUBLIC_VOICE_LIVEKIT_URL: URL });
+    const on = await connectSrc({ NEXT_PUBLIC_VOICE_AGENT_ENABLED: "true", NEXT_PUBLIC_VOICE_LIVEKIT_URL: URL });
+    expect(off.connect).toBe(BASE);
+    expect(on.connect).toBe(`${BASE} wss://bodhinox-ab12.india.rtc.livekit.cloud https://bodhinox-ab12.india.rtc.livekit.cloud`);
+    expect(on.csp.split("; ").filter((directive) => !directive.startsWith("connect-src "))).toEqual(
+      off.csp.split("; ").filter((directive) => !directive.startsWith("connect-src ")));
+    expect(on.csp).not.toContain("*.livekit.cloud");
+  });
+
+  it("the website chat frame gets the same two sources", async () => {
+    const frame = await connectSrc({ NEXT_PUBLIC_VOICE_AGENT_ENABLED: "true", NEXT_PUBLIC_VOICE_LIVEKIT_URL: URL }, `/widget/frame/${FRAME_KEY}`);
+    expect(frame.connect).toBe(`${BASE} ${URL} https://bodhinox-ab12.india.rtc.livekit.cloud`);
+    expect(frame.csp).not.toContain("frame-ancestors");
+  });
+
+  it.each([
+    ["no address", ""],
+    ["an address of another shape", "wss://evil.livekit.cloud.example"],
+    ["a wildcard", "wss://*.livekit.cloud"],
+    ["an address that carries a second directive", "wss://bodhinox.livekit.cloud; script-src *"],
+  ])("switch on with %s leaves the policy as it was", async (_name, url) => {
+    expect((await connectSrc({ NEXT_PUBLIC_VOICE_AGENT_ENABLED: "true", NEXT_PUBLIC_VOICE_LIVEKIT_URL: url })).connect).toBe(BASE);
+  });
+
+  it("the policy stays report-only and the microphone stays allowed for our own pages only", async () => {
+    vi.resetModules();
+    vi.stubEnv("NEXT_PUBLIC_VOICE_AGENT_ENABLED", "true");
+    vi.stubEnv("NEXT_PUBLIC_VOICE_LIVEKIT_URL", URL);
+    const { default: config } = await import("../next.config");
+    const all = ((await config.headers?.()) ?? []).flatMap((rule) => rule.headers);
+    expect(all.some((header) => header.key === "Content-Security-Policy")).toBe(false);
+    expect(all.find((header) => header.key === "Permissions-Policy")?.value).toContain("microphone=(self)");
   });
 });

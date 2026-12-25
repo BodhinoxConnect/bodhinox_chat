@@ -6,7 +6,7 @@ import type { Channel } from '@/types';
 
 export type SectionId =
   | 'home' | 'inbox' | 'contacts' | 'automation' | 'campaigns' | 'ai'
-  | 'sales' | 'products' | 'store' | 'analytics' | 'settings';
+  | 'calling' | 'sales' | 'products' | 'store' | 'analytics' | 'settings';
 
 export interface SectionTab {
   href: string;
@@ -51,8 +51,9 @@ const under = (pathname: string, href: string) =>
  * The sections for a workspace's enabled channels, in sidebar order (Settings last). `webchat`
  * (v1.2-w3, the workspace has a website chat widget): web chats are listed only in the All view, so
  * Inbox links there even with one channel enabled. `tasks` (v1.3-h, its switch is on): Sales has a Tasks tab. `tickets` (v2.2-e): and a Tickets tab.
+ * `voice` (ca1-e, voiceCallsShown): the Calling agent section, after AI.
  */
-export function buildSections(enabled: readonly Channel[] | null | undefined, opts?: { webchat?: boolean; tasks?: boolean; tickets?: boolean }): Section[] {
+export function buildSections(enabled: readonly Channel[] | null | undefined, opts?: { webchat?: boolean; tasks?: boolean; tickets?: boolean; voice?: boolean }): Section[] {
   const channels = navChannels(enabled);
   const both = channels.length > 1 || opts?.webchat === true;
   const sections: Section[] = [
@@ -98,6 +99,7 @@ export function buildSections(enabled: readonly Channel[] | null | undefined, op
   }
   sections.push(
     { id: 'ai', href: '/agents', labelKey: 'ai', tabs: [] },
+    ...(opts?.voice ? [{ id: 'calling' as const, href: '/calling-agent', labelKey: 'callingAgent', tabs: [] }] : []),
     {
       id: 'sales', href: '/pipelines', labelKey: 'sales',
       tabs: [
@@ -143,7 +145,7 @@ export function buildSections(enabled: readonly Channel[] | null | undefined, op
 /** The sidebar's quiet groups (Settings sits apart at the bottom). A null label is the unlabelled top group. */
 const SIDEBAR_GROUPS: { labelKey: string | null; ids: SectionId[] }[] = [
   { labelKey: null, ids: ['home', 'inbox', 'contacts'] },
-  { labelKey: 'groupGrow', ids: ['automation', 'campaigns', 'ai'] },
+  { labelKey: 'groupGrow', ids: ['automation', 'campaigns', 'ai', 'calling'] },
   { labelKey: 'groupSell', ids: ['sales', 'products', 'store'] },
   { labelKey: 'groupInsights', ids: ['analytics'] },
 ];

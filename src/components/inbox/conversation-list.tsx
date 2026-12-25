@@ -78,6 +78,7 @@ import { CHANNELS_SETTINGS_PATH } from '@/lib/channels/routes';
 import type { Conversation, Tag } from '@/types';
 import { authFetch } from '@/lib/auth/client';
 import { splitSnippet } from '@/lib/inbox/search-snippet';
+import { voiceCallsShown } from '@/components/calls/call-history/call-api';
 import { useMissedCallConversations } from '@/components/calls/call-history/use-missed-call-conversations';
 import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import {
@@ -1609,7 +1610,7 @@ export function ConversationList({
     </button>
   );
 
-  const callsLink = scope !== 'instagram' && callingPublicEnabled() && (
+  const callsLink = scope !== 'instagram' && (callingPublicEnabled() || voiceCallsShown(workspaceChannels)) && (
     <Link
       href="/inbox/calls"
       aria-label={tCalls('history.headerLink')}

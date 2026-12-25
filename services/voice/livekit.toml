@@ -1,0 +1,5 @@
+# Read by the LiveKit CLI (`lk agent ...`) when run in this folder.
+# Before `lk agent create`, the owner puts the production project's subdomain here; the command then
+# adds the [agent] section with the agent's id. Neither is a secret.
+[project]
+  subdomain = "replace-with-project-subdomain"

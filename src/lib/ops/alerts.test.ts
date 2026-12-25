@@ -6,19 +6,19 @@ vi.mock('@/lib/db/prisma', () => ({
 }));
 
 import { alertWebhookUrl, createOpsAlerter, memoryAlertState, type AlertStateStore } from './alerts';
-import type { OpsHealthRow } from './health';
+import type { OpsHealthRow, VoiceOpsRow } from './health';
 
 const healthy: OpsHealthRow = { lastBeatAgeS: 5, pendingDue: 0, oldestDueAgeS: null, expiredRunningLeases: 0, failedJobs1h: 0,
   unknownIntents: 0, stuckDispatching10m: 0, unprocessedWebhooks15m: 0, latestMigration: '20261113090100_ops_health_fn' };
 const URL_ = 'https://alerts.example.com/hook/abc';
 
-function harness(rows: Array<OpsHealthRow | Error>, response = { ok: true }) {
+function harness(rows: Array<OpsHealthRow | Error>, response = { ok: true }, readVoice?: () => Promise<VoiceOpsRow | null>) {
   let clock = 0;
   const sent: Record<string, unknown>[] = [];
   const fetchImpl = vi.fn(async (_url: unknown, init?: RequestInit) => { sent.push(JSON.parse(String(init?.body))); return response as Response; });
   const read = vi.fn(async () => { const next = rows.length > 1 ? rows.shift()! : rows[0]; if (next instanceof Error) throw next; return next; });
   const logs: string[] = [];
-  const alerter = createOpsAlerter({ url: URL_, read, fetchImpl: fetchImpl as unknown as typeof fetch, now: () => clock, log: (m) => logs.push(m),
+  const alerter = createOpsAlerter({ url: URL_, read, readVoice, fetchImpl: fetchImpl as unknown as typeof fetch, now: () => clock, log: (m) => logs.push(m),
     state: memoryAlertState(() => clock) });
   return { alerter, sent, read, fetchImpl, logs, advance: (ms: number) => { clock += ms; } };
 }
@@ -124,6 +124,35 @@ describe('[OPS-01] ops alert hook', () => {
     h.advance(60_000);
     expect(await h.alerter.tick()).toBe('sent');
     expect(h.sent[0]).toMatchObject({ status: 'degraded', failing: ['webhooks'] });
+  });
+
+  describe('voice (ca1-d)', () => {
+    const quiet: VoiceOpsRow = { activeLines: 0, readToAgeS: null, unconfirmed1h: 0, unseen1h: 0, indiaBlock1h: 0, busy1h: 0, stuck: 0 };
+
+    it('sends the six names and numbers only, as degraded', async () => {
+      const h = harness([healthy], undefined, async () => ({ activeLines: 1, readToAgeS: 2000, unconfirmed1h: 1, unseen1h: 2, indiaBlock1h: 3, busy1h: 4, stuck: 5 }));
+      expect(await h.alerter.tick()).toBe('held');
+      h.advance(60_000);
+      expect(await h.alerter.tick()).toBe('sent');
+      expect(h.sent[0]).toMatchObject({ status: 'degraded',
+        failing: ['voice_provider_check', 'voice_unconfirmed', 'voice_unseen', 'voice_india_block', 'voice_busy', 'voice_stuck'],
+        numbers: { voiceActiveLines: 1, voiceRecordsAgeS: 2000, voiceUnconfirmed1h: 1, voiceUnseen1h: 2, voiceIndiaBlock1h: 3, voiceBusy1h: 4, voiceStuck: 5 } });
+      expect(Object.values(h.sent[0].numbers as Record<string, unknown>).every((v) => v === null || typeof v === 'number')).toBe(true);
+    });
+
+    it('is silent for an installation without voice, and when the voice query fails', async () => {
+      for (const readVoice of [async () => quiet, async () => null, async () => { throw new Error('statement timeout'); }]) {
+        const h = harness([healthy], undefined, readVoice);
+        expect(await h.alerter.tick()).toBe('unchanged');
+        expect(h.sent).toHaveLength(0);
+      }
+    });
+
+    it('a failing voice query still lets a dead worker alert as down at once', async () => {
+      const h = harness([{ ...healthy, lastBeatAgeS: 500 }], undefined, async () => { throw new Error('statement timeout'); });
+      expect(await h.alerter.tick()).toBe('sent');
+      expect(h.sent[0]).toMatchObject({ status: 'down', failing: ['worker'], numbers: { voiceActiveLines: null, voiceStuck: null } });
+    });
   });
 
   describe('shared state (v1.1-a)', () => {

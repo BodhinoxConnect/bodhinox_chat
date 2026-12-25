@@ -23,7 +23,7 @@ import { getT } from '@/lib/i18n/translate';
 const t = getT('Validation.permissions');
 const noStore = { 'Cache-Control': 'private, no-store' };
 
-// Features behind an off switch (calls.*) are not listed and are unknown on write.
+// Features behind an off switch (calls.*, voice.*) are not listed and are unknown on write.
 function view(role: AccountRole, all: Restriction[]) {
   const permissions = visiblePermissions();
   const restrictions = all.filter((r) => permissions.includes(r.permission));

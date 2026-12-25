@@ -1,0 +1,62 @@
+# Voice service
+
+Answers inbound phone calls and the browser test call for Bodhinox Chat: Python 3.13 with LiveKit
+Agents 1.9.6 and Sarvam, run in LiveKit Cloud, Mumbai (`ap-south`). The app does not deploy this folder.
+
+It holds no database, storage, Plivo or Meta key: one shared secret for the app
+(`docs/voice-internal/voice-internal-v1.md`) and one Sarvam key. It never answers a call the app has not
+granted. There is no outbound calling.
+
+## Tests
+
+From the repository root (the tests also read `docs/voice-internal/`). Git Bash on Windows needs
+`MSYS_NO_PATHCONV=1` in front of the run command and `$(pwd -W)` for `$PWD`.
+
+```sh
+docker build -q --target test -t voice-ca1c-test services/voice && docker run --rm -v "$PWD:/repo" -w /repo/services/voice voice-ca1c-test python -m pytest -q
+```
+
+Lint and type check: replace `python -m pytest -q` with `ruff check .` or `mypy`. Image:
+`docker build -t voice-service services/voice`. On a pull request that touches this folder or
+`docs/voice-internal/`, `.github/workflows/voice-service.yml` runs all four and reports known package
+problems. No test reaches LiveKit, Sarvam, Plivo or the app.
+
+## Layout
+
+| Path | Content |
+|---|---|
+| `voice_service/main.py`, `call.py` | The LiveKit job; the order of one call and every way it ends |
+| `voice_service/engine/` | The adapter and the Sarvam engine |
+| `voice_service/app_client.py`, `signing.py`, `queue.py` | Signed requests to the app; turns, events, batches |
+| `voice_service/recorder.py`, `upload.py` | Two-channel Ogg Opus made in memory; upload |
+| `voice_service/quiet_logs.py` | Logs hold no spoken text, number, room name or token |
+
+## Settings
+
+`.env.example` lists them. In LiveKit Cloud they are agent secrets, typed in by the owner. The process
+stops at start when one is missing or wrong. Never set `SENTRY_DSN` or a log-drain secret there.
+
+## Deploy
+
+By hand, from this folder, by the owner or on the owner's word. The order with the app, the secrets, the
+dispatch rule, rollback and a key change are in `docs/deployment/railway.md` ("Voice service"); the live
+tests are in `docs/testing/voice-live-line.md`.
+
+```sh
+lk agent create --region ap-south --secrets-file=<file outside the repository>   # once; the region cannot change later
+lk agent deploy      # later versions; change voice_service/version.py first
+lk agent rollback    # paid plans
+```
+
+## Packages
+
+`requirements.txt` and `requirements-dev.txt` pin every package with hashes; `pyproject.toml` holds tool
+settings only. `livekit-agents` stays below 2. To change a version, edit the lists below and run this in a
+`python:3.13-slim` container (`pip install pip-tools==7.7.0`), in this folder:
+
+```sh
+printf '%s\n' livekit-agents==1.9.6 livekit-plugins-sarvam==1.9.6 livekit-plugins-krisp==0.5.6 aiohttp==3.14.5 av==19.1.0 numpy==2.5.5 > /tmp/runtime.in
+printf '%s\n' "-c $PWD/requirements.txt" pytest==9.2.0 pytest-asyncio==1.5.0 ruff==0.17.8 mypy==2.5.0 pip-audit==2.10.1 > /tmp/dev.in
+pip-compile --generate-hashes --strip-extras --no-header --no-annotate -o requirements.txt /tmp/runtime.in
+pip-compile --generate-hashes --strip-extras --no-header --no-annotate --allow-unsafe -o requirements-dev.txt /tmp/dev.in
+```

@@ -1,0 +1,380 @@
+import asyncio
+import traceback
+
+import pytest
+from fakes import T0, fast, now
+from fakes_app import CLAIM, NO_CONNECTION, NO_REPLY, SECRET, TOKEN, Say, refuse
+
+from voice_service import signing
+from voice_service.app_client import AppClient, NoReply, Refused, encode
+from voice_service.queue import Totals
+
+SIP = {
+    "livekit_call_id": "SCL_test",
+    "provider_call_id": "abc@test",
+    "trunk_id": "ST_test",
+    "dialled_number": "+910000000000",
+    "caller_number": None,
+}
+INSTANCE = signing.new_nonce()
+TOTALS = Totals().payload()
+VALID = {
+    "metrics": TOTALS,
+    "turns": {
+        "turns": [],
+        "events": [{"key": "answered", "kind": "answered", "code": None, "value_ms": None, "at_ms": 5}],
+    },
+    "finish": {
+        "outcome": "not_answered",
+        "ended_by": "service",
+        "reason": "not_answered",
+        "answered_at_ms": None,
+        "ended_at_ms": 5,
+        "duration_seconds": None,
+        "last_seq": -1,
+        "recording": "none",
+    },
+}
+
+
+async def granted(app) -> AppClient:
+    client = app.client()
+    await client.inbound(SIP, INSTANCE)
+    app.requests.clear()
+    return client
+
+
+# ---- inbound ----
+
+
+@fast
+async def test_inbound_gives_the_grant_and_later_posts_carry_its_token(app):
+    app.reissued = {"reissued": True, "answered_at_ms": 5, "next_seq": 7}
+    client = app.client()
+    grant = await client.inbound(SIP, INSTANCE)
+    assert (grant.reissued, grant.answered_at_ms, grant.next_seq, grant.max_call_seconds) == (True, 5, 7, 300)
+    assert TOKEN not in repr(grant)
+    await client.session()
+    assert app.requests[0].headers.get("Authorization") is None
+    assert app.requests[1].headers["Authorization"] == f"Bearer {TOKEN}"
+    assert app.problems == []
+
+
+@fast
+async def test_inbound_same_instance_and_a_higher_attempt_on_every_try(app):
+    app.next["inbound"] = [NO_REPLY, refuse(503, "busy")]
+    await app.client().inbound(SIP, INSTANCE)
+    bodies = app.bodies("inbound")
+    assert [body["attempt"] for body in bodies] == [1, 2, 3]
+    assert {body["agent_instance_id"] for body in bodies} == {INSTANCE}
+    signatures = [request.headers[signing.SIGNATURE_HEADER] for request in app.requests]
+    assert len({s.split(",n=")[1][:22] for s in signatures}) == 3
+    assert signatures[0].split(",")[0] != signatures[1].split(",")[0]  # a new time as well
+    assert app.problems == []
+
+
+@fast
+async def test_inbound_drops_a_late_reply_of_an_older_try(app):
+    late = {"token": "bvt_" + "Z" * 43}
+    app.next["inbound"] = [Say(200, late, after=2.6)]
+    client = app.client()
+    grant = await client.inbound(SIP, INSTANCE)
+    await asyncio.sleep(5)
+    assert grant.token == TOKEN
+    await client.session()
+    assert app.problems == []
+
+
+@fast
+async def test_inbound_gives_up_after_three_tries_within_8_seconds(app):
+    app.always["inbound"] = NO_REPLY
+    start = now()
+    with pytest.raises(NoReply):
+        await app.client().inbound(SIP, INSTANCE)
+    assert len(app.requests) == 3
+    assert 7.5 <= now() - start <= 8
+
+
+@fast
+async def test_inbound_honours_retry_after_but_never_waits_past_the_limit(app):
+    app.next["inbound"] = [refuse(429, "rate_limited", "3")]
+    await app.client().inbound(SIP, INSTANCE)
+    assert app.times("inbound")[1] - app.times("inbound")[0] == pytest.approx(3)
+    app.next["inbound"] = [refuse(429, "rate_limited", "9")]
+    start = now()
+    with pytest.raises(NoReply) as caught:
+        await app.client().inbound(SIP, INSTANCE)
+    assert caught.value.code == "rate_limited" and now() == start
+
+
+@pytest.mark.parametrize(
+    "code", ["line_unknown", "voice_off", "line_paused", "workspace_busy", "stale_attempt", "call_closed"]
+)
+def test_inbound_a_no_is_final(app, code):
+    @fast
+    async def run():
+        app.next["inbound"] = [refuse(409, code)]
+        with pytest.raises(Refused) as caught:
+            await app.client().inbound(SIP, INSTANCE)
+        assert (caught.value.code, caught.value.status) == (code, 409)
+        assert len(app.requests) == 1
+
+    run()
+
+
+@pytest.mark.parametrize("data", [{}, [], None, {"token": "short"}, {"token": TOKEN, "expires_at_ms": "5"}])
+def test_an_unreadable_grant_is_no_grant(app, data):
+    @fast
+    async def run():
+        app.always["inbound"] = Say(200, data)
+        client = app.client()
+        with pytest.raises(NoReply):
+            await client.inbound(SIP, INSTANCE)
+        with pytest.raises(Refused):
+            await client.session()
+        assert app.bodies("session") == []
+
+    run()
+
+
+@fast
+async def test_a_wrong_clock_is_logged(app, caplog):
+    client = AppClient("https://app.test", SECRET, transport=app.transport, clock=lambda: T0 + 500)
+    with pytest.raises(Refused) as caught:
+        await client.inbound(SIP, INSTANCE)
+    assert caught.value.code == "stale"
+    assert "clock_wrong" in caplog.text
+
+
+# ---- claim ----
+
+
+@fast
+async def test_claim_returns_time_zero(app):
+    app.grant["channel"] = "web_test"
+    grant = await app.client().claim(CLAIM)
+    assert (grant.channel, grant.started_at_ms, grant.reissued) == ("web_test", app.started_at_ms, False)
+    assert app.problems == []
+
+
+@pytest.mark.parametrize(
+    "plan", [NO_REPLY, NO_CONNECTION, refuse(409, "claim_used"), Say(200, None), refuse(408, "body_timeout")]
+)
+def test_claim_is_not_sent_again(app, plan):
+    @fast
+    async def run():
+        app.next["claim"] = [plan]
+        start = now()
+        with pytest.raises((NoReply, Refused)):
+            await app.client().claim(CLAIM)
+        await asyncio.sleep(30)
+        assert len(app.requests) <= 1
+        assert now() - start <= 38
+
+    run()
+
+
+@fast
+async def test_claim_is_tried_again_only_after_a_received_429_or_5xx(app):
+    app.next["claim"] = [refuse(503, "busy"), refuse(429, "rate_limited", "2")]
+    await app.client().claim(CLAIM)
+    assert len(app.requests) == 3
+    app.always["claim"] = refuse(503, "busy", "3")
+    start = now()
+    with pytest.raises(NoReply):
+        await app.client().claim(CLAIM)
+    assert now() - start <= 8
+
+
+# ---- session ----
+
+
+@fast
+async def test_a_short_restart_of_the_app_does_not_lose_the_call(app):
+    """Quick failures, for 2.5 s: the few tries are spread over the time each step has."""
+    down_until = now() + 2.5
+    client = app.client()
+    send = client._transport
+
+    async def restarting(path, headers, body):
+        if now() < down_until:
+            raise ConnectionRefusedError
+        return await send(path, headers, body)
+
+    client._transport = restarting
+    await client.inbound(SIP, INSTANCE)
+    down_until = now() + 2.5
+    await client.session()
+    assert now() - down_until <= 1.5
+
+
+@fast
+async def test_claim_outlasts_a_short_time_of_503(app):
+    app.next["claim"] = [refuse(503, "busy")] * 3
+    await app.client().claim(CLAIM)
+    assert app.times("claim")[-1] - app.times("claim")[0] >= 3
+
+
+@fast
+async def test_session_is_read_into_types(app):
+    info = await (await granted(app)).session()
+    assert info.ai_text == app.session_reply["notice"]["ai_text"]
+    assert (info.speed, info.silence_seconds, info.recording_enabled) == (1.0, 6.0, True)
+    assert info.switch_languages == ("hi-IN", "te-IN")
+    assert "Shop" not in repr(info) and "Open from" not in repr(info)
+
+
+@fast
+async def test_session_ignores_unknown_reply_fields(app):
+    app.session_reply["later"] = 1
+    app.session_reply["agent"]["later"] = 1
+    await (await granted(app)).session()
+
+
+@fast
+async def test_session_retries_for_5_seconds(app):
+    client = await granted(app)
+    app.next["session"] = [NO_REPLY]
+    await client.session()
+    app.always["session"] = NO_REPLY
+    start = now()
+    with pytest.raises(NoReply):
+        await client.session()
+    assert now() - start <= 5
+
+
+@pytest.mark.parametrize(
+    "path",
+    [("notice", "ai_text"), ("agent", "language"), ("limits", "silence_seconds"), ("recording", "enabled")],
+)
+@pytest.mark.parametrize("wrong", ["missing", None, ["x"]])
+def test_a_session_with_a_wrong_field_is_no_session(app, path, wrong):
+    @fast
+    async def run():
+        client = await granted(app)
+        if wrong == "missing":
+            del app.session_reply[path[0]][path[1]]
+        else:
+            app.session_reply[path[0]][path[1]] = wrong
+        with pytest.raises(NoReply) as caught:
+            await client.session()
+        assert caught.value.code == "bad_reply"
+
+    run()
+
+
+# ---- knowledge ----
+
+
+@fast
+async def test_knowledge(app):
+    client = await granted(app)
+    assert await client.knowledge("When are you open?") == ["Open from 9 to 5."]
+    assert await client.knowledge(" \0 ") == []
+    await client.knowledge("అ" * 900)
+    assert len(app.bodies("knowledge")[-1]["query"]) == 500
+    assert app.problems == []
+
+
+@pytest.mark.parametrize(
+    "plan",
+    [
+        NO_REPLY,
+        NO_CONNECTION,
+        refuse(429, "rate_limited"),
+        refuse(500, "internal"),
+        Say(200, {"chunks": ["half"], "partial": True}),
+        Say(200, {}),
+    ],
+)
+def test_knowledge_without_a_complete_answer_is_nothing_within_2_5_seconds(app, plan):
+    @fast
+    async def run():
+        client = await granted(app)
+        app.next["knowledge"] = [plan]
+        start = now()
+        assert await client.knowledge("Prices?") == []
+        assert now() - start <= 2.5
+        assert len(app.requests) <= 1
+
+    run()
+
+
+# ---- the token ----
+
+
+@pytest.mark.parametrize("code", ["token_invalid", "token_revoked", "token_expired"])
+def test_a_dead_token_is_told_once_and_nothing_more_is_sent(app, code):
+    @fast
+    async def run():
+        client = await granted(app)
+        told = []
+        client.on_dead = told.append
+        app.next["metrics"] = [refuse(401, code)]
+        for route in ("metrics", "turns", "finish"):
+            with pytest.raises(Refused) as caught:
+                await client.post(route, encode(VALID[route]))
+            assert caught.value.code == code
+        assert await client.knowledge("Prices?") == []
+        assert told == [code] and client.dead == code
+        assert len(app.requests) == 1
+
+    run()
+
+
+@fast
+async def test_another_401_does_not_kill_the_token(app):
+    client = await granted(app)
+    app.next["metrics"] = [refuse(401, "replayed")]
+    with pytest.raises(Refused):
+        await client.post("metrics", encode(TOTALS))
+    assert client.dead is None
+
+
+# ---- waits, errors, the wire ----
+
+
+@fast
+async def test_post_until_waits_1_2_4_8_then_15(app):
+    client = await granted(app)
+    app.always["finish"] = refuse(503, "unavailable")
+    start = now()
+    with pytest.raises(NoReply):
+        await client.post_until(asyncio.get_running_loop().time() + 70, "finish", VALID["finish"])
+    assert [round(t - start) for t in app.times("finish")] == [0, 1, 3, 7, 15, 30, 45, 60]
+
+
+@fast
+async def test_errors_hold_no_token_body_or_address(app):
+    client = await granted(app)
+    app.next["turns"] = [NO_CONNECTION, Say(418, {"error": "Marked Text"}), Say(302, {"error": 5})]
+    texts = []
+    for _ in range(3):
+        with pytest.raises((NoReply, Refused)) as caught:
+            await client.post("turns", encode(VALID["turns"]))
+        texts.append("".join(traceback.format_exception(caught.value)).splitlines()[-1].split(": ")[-1])
+        assert "marked" not in "".join(traceback.format_exception(caught.value))
+    assert texts == ["no_reply", "http_418", "http_302"]
+
+
+def test_text_is_sent_as_real_letters():
+    assert encode({"a": "నమస్కారం"}) == '{"a":"నమస్కారం"}'.encode()
+
+
+async def test_over_a_real_connection(app):
+    """The signed bytes are the sent bytes, with Hindi and Telugu inside."""
+    async with app.serve() as address:
+        client = AppClient(address, SECRET)
+        app.next["inbound"] = [refuse(503, "busy")]
+        await client.inbound(SIP, INSTANCE)
+        assert (await client.session()).language == "en-IN"
+        await client.knowledge("दाम क्या है? ధర ఎంత?")
+        with pytest.raises(Refused):
+            await client.post("turns", b'{"turns":[],"events":[]}')
+        await client.aclose()
+        closed = AppClient(address, SECRET)
+    assert app.bodies("knowledge")[0]["query"] == "दाम क्या है? ధర ఎంత?"
+    assert app.problems == ["turns: invalid"]
+    with pytest.raises(NoReply):
+        await closed.claim(CLAIM)
+    await closed.aclose()

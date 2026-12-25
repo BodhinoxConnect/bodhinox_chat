@@ -1,0 +1,398 @@
+"""Talks to the app: the eight routes of voice-internal/v1 (docs/voice-internal/voice-internal-v1.md).
+
+Nothing here puts a token, a body or an address into an error or a log line. An AppError holds a code and a
+status.
+"""
+
+import asyncio
+import json
+import logging
+import re
+import time
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, field
+from typing import Any, Protocol
+
+import aiohttp
+
+from . import signing
+from .quiet_logs import log_event
+from .version import VERSION
+
+RETRY_DELAYS = (1.0, 2.0, 4.0, 8.0, 15.0)  # the last one repeats
+TOKEN_CODES = ("token_invalid", "token_revoked", "token_expired")
+_MAX_QUERY = 500
+
+
+class AppError(Exception):
+    """`code` is the app's code, or no_reply, bad_reply or http_<status>."""
+
+    def __init__(self, code: str, status: int | None = None, retry_after: float = 0.0) -> None:
+        super().__init__(code)
+        self.code = code
+        self.status = status
+        self.retry_after = retry_after
+
+
+class NoReply(AppError):
+    """Nothing usable came back: no connection, too slow, 408, 429, 5xx or an unreadable reply. May be
+    tried again."""
+
+
+class Refused(AppError):
+    """The app said no. Never send the same again."""
+
+
+@dataclass(frozen=True)
+class Reply:
+    status: int
+    body: bytes
+    retry_after: str | None = None
+
+
+class Transport(Protocol):
+    async def __call__(self, path: str, headers: Mapping[str, str], body: bytes) -> Reply: ...
+
+
+@dataclass(frozen=True)
+class Grant:
+    """The app's yes. Without one the service does not answer."""
+
+    token: str = field(repr=False)
+    expires_at_ms: int
+    started_at_ms: int  # time zero of the turns
+    max_call_seconds: int
+    channel: str  # "pstn" or "web_test"
+    direction: str
+    purpose: str
+    reissued: bool = False  # a new agent after a crash
+    answered_at_ms: int | None = None
+    next_seq: int = 0
+
+
+@dataclass(frozen=True)
+class SessionInfo:
+    """What `session` said. Only the types are checked here; the rules of design 3.4 belong to the caller."""
+
+    agent_name: str
+    instructions: str = field(repr=False)
+    greeting: str | None = field(repr=False)
+    language: str
+    switch_languages: tuple[str, ...]
+    voice_name: str | None
+    speed: float
+    formality: str
+    chat_model: str
+    ai_text: str = field(repr=False)
+    recording_text: str = field(repr=False)
+    recording_enabled: bool
+    recording_max_bytes: int
+    max_call_seconds: int
+    silence_seconds: float
+    knowledge_pack: tuple[str, ...] = field(repr=False)
+    knowledge_cut: bool
+
+
+@dataclass(frozen=True)
+class FinishResult:
+    status: str
+    missing_turns: tuple[tuple[int, int], ...]  # both ends included
+    recording: str
+
+
+def encode(payload: object) -> bytes:
+    """Real letters, not \\u escapes: a Telugu letter is three bytes and not six."""
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
+
+
+def _http_transport(base_url: str, session: aiohttp.ClientSession) -> Transport:
+    async def send(path: str, headers: Mapping[str, str], body: bytes) -> Reply:
+        # No redirect: the token must not follow one to another host.
+        async with session.post(base_url + path, data=body, headers=headers, allow_redirects=False) as reply:
+            return Reply(reply.status, await reply.read(), reply.headers.get("Retry-After"))
+
+    return send
+
+
+def _retry_after(text: str | None) -> float:
+    return float(text) if text and re.fullmatch(r"\d{1,5}", text.strip()) else 0.0
+
+
+class AppClient:
+    """One call's line to the app. inbound() or claim() stores the token, which every later post carries."""
+
+    def __init__(
+        self,
+        base_url: str,
+        secret: str,
+        *,
+        transport: Transport | None = None,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        self._base_url = base_url
+        self._secret = secret
+        self._transport = transport
+        self._clock = clock
+        self._session: aiohttp.ClientSession | None = None
+        self._token: str | None = None
+        self.dead: str | None = None  # the token code that ended this client
+        # Called once, with token_invalid, token_revoked or token_expired. What to do then: design 4.2.
+        self.on_dead: Callable[[str], None] | None = None
+
+    async def aclose(self) -> None:
+        if self._session:
+            await self._session.close()
+            self._session = None
+
+    # ---- one try ----
+
+    async def post(self, route: str, body: bytes, limit: float = 10.0) -> dict[str, Any]:
+        """One signed try. Raises NoReply or Refused."""
+        if self.dead:
+            raise Refused(self.dead, 401)
+        token = None if route in ("claim", "inbound") else self._token
+        if token is None and route not in ("claim", "inbound"):
+            raise Refused("no_token")
+        path = signing.path_of(route)
+        headers = {
+            "Content-Type": "application/json",
+            signing.SIGNATURE_HEADER: signing.sign(
+                secret=self._secret,
+                t=int(self._clock()),
+                nonce=signing.new_nonce(),
+                path=path,
+                body=body,
+                token=token,
+            ),
+        }
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        try:
+            async with asyncio.timeout(limit):
+                reply = await self._send(path, headers, body)
+        except (TimeoutError, aiohttp.ClientError, OSError):
+            # "from None": the error of the library can hold the address.
+            raise NoReply("no_reply") from None
+        return self._read(reply, had_token=token is not None)
+
+    async def _send(self, path: str, headers: Mapping[str, str], body: bytes) -> Reply:
+        if self._transport is None:
+            self._session = aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar())
+            self._transport = _http_transport(self._base_url, self._session)
+        return await self._transport(path, headers, body)
+
+    def _read(self, reply: Reply, *, had_token: bool) -> dict[str, Any]:
+        try:
+            data = json.loads(reply.body)
+        except ValueError:
+            data = None
+        if reply.status == 200:
+            if isinstance(data, dict):
+                return data
+            raise NoReply("bad_reply", 200)
+        code = data.get("error") if isinstance(data, dict) else None
+        if not isinstance(code, str) or not re.fullmatch(r"[a-z0-9_]{1,60}", code):
+            code = f"http_{reply.status}"
+        if reply.status in (408, 429) or reply.status >= 500:
+            raise NoReply(code, reply.status, _retry_after(reply.retry_after))
+        if code == "stale":
+            log_event("clock_wrong", level=logging.ERROR)
+        if had_token and reply.status == 401 and code in TOKEN_CODES and not self.dead:
+            self.dead = code
+            if self.on_dead:
+                self.on_dead(code)
+        raise Refused(code, reply.status)
+
+    # ---- more tries ----
+
+    async def post_until(
+        self, deadline: float, route: str, payload: object, limit: float = 10.0
+    ) -> dict[str, Any]:
+        """Tries again after 1, 2, 4, 8 and then every 15 s, until `deadline` (loop time). Raises the last
+        error."""
+        body = encode(payload)
+        return await until(deadline, lambda left: self.post(route, body, min(limit, left)))
+
+    # ---- before the answer ----
+
+    async def inbound(self, sip: Mapping[str, str | None], instance_id: str) -> Grant:
+        """Asks for a phone call: 3 tries of 2.5 s, 8 s in all. `sip` holds the five fields taken from the
+        SIP attributes.
+
+        A try that is too slow is closed before the next one starts, so an old reply can never be used.
+        """
+        attempt = 0
+
+        def body() -> bytes:
+            nonlocal attempt
+            attempt += 1
+            return encode(
+                {**sip, "agent_instance_id": instance_id, "attempt": attempt, "service_version": VERSION}
+            )
+
+        return self._granted(await self._quick("inbound", body, seconds=8.0, each=2.5, tries=3, apart=2.0))
+
+    async def claim(self, claim: str) -> Grant:
+        """Swaps the code of a browser test. It works once, so without a reply there is no second try."""
+        body = encode({"claim": claim, "service_version": VERSION})
+        return self._granted(
+            await self._quick(
+                "claim", lambda: body, seconds=8.0, each=8.0, tries=5, apart=1.5, after_silence=False
+            )
+        )
+
+    async def session(self) -> SessionInfo:
+        """The settings of the call, for up to 5 s."""
+        data = await self._quick("session", lambda: b"{}", seconds=5.0, each=2.5, tries=5, apart=1.0)
+        try:
+            return _session_info(data)
+        except (KeyError, TypeError, ValueError):
+            raise NoReply("bad_reply", 200) from None
+
+    async def _quick(
+        self,
+        route: str,
+        body: Callable[[], bytes],
+        *,
+        seconds: float,
+        each: float,
+        tries: int,
+        apart: float,
+        after_silence: bool = True,
+    ) -> dict[str, Any]:
+        """The app limits the tries, so they start `apart` seconds from each other: a short restart of the app
+        is outlasted. After a slow try the next one starts almost at once."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + seconds
+        while True:
+            tries -= 1
+            began = loop.time()
+            try:
+                return await self.post(route, body(), min(each, deadline - loop.time()))
+            except NoReply as error:
+                received = error.status is not None and error.status != 200 and error.status != 408
+                wait = max(0.25, error.retry_after, began + apart - loop.time())
+                if not tries or not (received or after_silence) or loop.time() + wait >= deadline:
+                    raise
+            await asyncio.sleep(wait)
+
+    def _granted(self, data: dict[str, Any]) -> Grant:
+        try:
+            grant = _grant(data)
+        except (KeyError, TypeError, ValueError):
+            raise NoReply("bad_reply", 200) from None
+        self._token = grant.token
+        return grant
+
+    # ---- during the call ----
+
+    async def knowledge(self, question: str, k: int = 3) -> list[str]:
+        """The texts for a question, within 2.5 s. An empty list means "not known now", never "there is
+        none"."""
+        query = question.replace("\0", "").strip()[:_MAX_QUERY].strip()
+        if not query:
+            return []
+        try:
+            data = await self.post("knowledge", encode({"query": query, "k": k}), 2.5)
+        except (AppError, UnicodeEncodeError):
+            return []
+        chunks = data.get("chunks")
+        if data.get("partial") is not False or not isinstance(chunks, list):
+            return []
+        return [chunk for chunk in chunks if isinstance(chunk, str)]
+
+    async def finish(self, payload: Mapping[str, object], deadline: float) -> FinishResult:
+        data = await self.post_until(deadline, "finish", payload)
+        missing = data.get("missing_turns")
+        ranges = tuple(
+            (pair[0], pair[1])
+            for pair in (missing if isinstance(missing, list) else [])
+            if isinstance(pair, list) and len(pair) == 2 and all(type(n) is int for n in pair)
+        )
+        return FinishResult(str(data.get("status")), ranges, str(data.get("recording")))
+
+
+async def until[T](deadline: float, one_try: Callable[[float], Awaitable[T]]) -> T:
+    """Runs one_try(seconds left) again after every NoReply, with the waits of RETRY_DELAYS, until
+    `deadline` (loop time).
+
+    Raises the last NoReply when the time is over, and any other error at once.
+    """
+    loop = asyncio.get_running_loop()
+    failures = 0
+    while True:
+        try:
+            return await one_try(max(0.001, deadline - loop.time()))
+        except NoReply as error:
+            wait = retry_wait(failures, error)
+            if loop.time() + wait >= deadline:
+                raise
+        await asyncio.sleep(wait)
+        failures += 1
+
+
+def retry_wait(failures: int, error: AppError) -> float:
+    return max(RETRY_DELAYS[min(failures, len(RETRY_DELAYS) - 1)], error.retry_after)
+
+
+# ---- reading replies ----
+
+
+def _get(data: Mapping[str, Any], name: str, *kinds: type) -> Any:
+    """The field, when it has exactly one of these types. True is not a number here."""
+    value = data[name]
+    if type(value) not in kinds:
+        raise TypeError(name)
+    return value
+
+
+def _grant(data: Mapping[str, Any]) -> Grant:
+    token = _get(data, "token", str)
+    if not re.fullmatch(r"bvt_[A-Za-z0-9_-]{43}", token):
+        raise ValueError("token")
+    grant = Grant(
+        token=token,
+        expires_at_ms=_get(data, "expires_at_ms", int),
+        started_at_ms=_get(data, "started_at_ms", int),
+        max_call_seconds=_get(data, "max_call_seconds", int),
+        channel=_get(data, "channel", str),
+        direction=_get(data, "direction", str),
+        purpose=_get(data, "purpose", str),
+        reissued=_get(data, "reissued", bool) if "reissued" in data else False,
+        answered_at_ms=_get(data, "answered_at_ms", int, type(None)) if "answered_at_ms" in data else None,
+        next_seq=_get(data, "next_seq", int) if "next_seq" in data else 0,
+    )
+    if grant.max_call_seconds <= 0 or grant.next_seq < 0:
+        raise ValueError("limits")
+    return grant
+
+
+def _texts(data: Mapping[str, Any], name: str) -> tuple[str, ...]:
+    values = _get(data, name, list)
+    if not all(isinstance(value, str) for value in values):
+        raise TypeError(name)
+    return tuple(values)
+
+
+def _session_info(data: Mapping[str, Any]) -> SessionInfo:
+    agent, notice = _get(data, "agent", dict), _get(data, "notice", dict)
+    recording, limits = _get(data, "recording", dict), _get(data, "limits", dict)
+    return SessionInfo(
+        agent_name=_get(agent, "name", str),
+        instructions=_get(agent, "instructions", str),
+        greeting=_get(agent, "greeting", str, type(None)),
+        language=_get(agent, "language", str),
+        switch_languages=_texts(agent, "switch_languages"),
+        voice_name=_get(agent, "voice_name", str, type(None)),
+        speed=float(_get(agent, "speed", int, float)),
+        formality=_get(agent, "formality", str),
+        chat_model=_get(agent, "chat_model", str),
+        ai_text=_get(notice, "ai_text", str),
+        recording_text=_get(notice, "recording_text", str),
+        recording_enabled=_get(recording, "enabled", bool),
+        recording_max_bytes=_get(recording, "max_bytes", int),
+        max_call_seconds=_get(limits, "max_call_seconds", int),
+        silence_seconds=float(_get(limits, "silence_seconds", int, float)),
+        knowledge_pack=_texts(data, "knowledge_pack"),
+        knowledge_cut=_get(data, "knowledge_cut", bool),
+    )

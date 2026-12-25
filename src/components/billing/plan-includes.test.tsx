@@ -98,5 +98,14 @@ describe('PlanComparison with the website chat switch (V1.2)', () => {
     const html = render(<PlanComparison plans={[basic, pro].map((p) => withoutSwitchedPlanKeys(p, { WEBCHAT_ENABLED: 'true' }))} />);
     expect(html).toContain('data-testid="compare-basic-web_chat"');
     expect(html).toContain('>Website chat<');
+    expect(html).not.toContain('voice_agent');
+  });
+
+  it('shows the AI calling row only while its own switch is on (ca1-a)', () => {
+    const html = render(<PlanComparison plans={[basic, terms('scale', ['voice_agent'], {})].map((p) => withoutSwitchedPlanKeys(p, { VOICE_AGENT_ENABLED: 'true' }))} />);
+    expect(html).toMatch(/compare-basic-voice_agent" data-included="no"/);
+    expect(html).toMatch(/compare-scale-voice_agent" data-included="yes"/);
+    expect(html).toContain('>AI calling<');
+    expect(html).not.toContain('web_chat');
   });
 });

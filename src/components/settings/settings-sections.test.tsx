@@ -4,11 +4,11 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { SettingsRail } from './settings-rail';
 import { CHANNEL_SECTIONS, hiddenSections, isRailSection, railSection, resolveSection, SECTION_META, SETTINGS_SECTIONS, visibleSection,
-  webchatHidden } from './settings-sections';
+  voiceHidden, webchatHidden } from './settings-sections';
 import { CHANNELS_SETTINGS_PATH, channelSettingsPath } from '@/lib/channels/routes';
 
 const render = (hidden?: ReadonlySet<(typeof SETTINGS_SECTIONS)[number]>) =>
@@ -116,5 +116,28 @@ describe('website chat section (V1.2, WEBCHAT_ENABLED)', () => {
     expect(webchatHidden({ ...today, webchat: { available: true, unavailableReason: null } })).toBe(false);
     // An old ?tab=webchat link while hidden opens Settings › Channels.
     expect(visibleSection(resolveSection('webchat'), new Set(['webchat']))).toBe('channels');
+  });
+});
+
+describe('AI phone calls (ca1-e)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('is hidden while the build switch is off, the state is unknown, or the workspace has no voice key', () => {
+    vi.stubEnv('NEXT_PUBLIC_VOICE_AGENT_ENABLED', '');
+    expect(voiceHidden({ voice: { available: true } })).toBe(true);
+    vi.stubEnv('NEXT_PUBLIC_VOICE_AGENT_ENABLED', 'true');
+    for (const state of [null, undefined, {}, { voice: undefined }]) expect(voiceHidden(state)).toBe(true);
+    // Without the plan feature but with old calls, voice can still be turned off.
+    expect(voiceHidden({ voice: { available: false } })).toBe(false);
+    expect(voiceHidden({ voice: { available: true } })).toBe(false);
+  });
+
+  it('is a workspace section beside Inbox, and opens the Overview when hidden', () => {
+    expect(SETTINGS_SECTIONS.indexOf('voice')).toBe(SETTINGS_SECTIONS.indexOf('inbox') + 1);
+    expect(SECTION_META.voice.group).toBe('workspace');
+    expect(render()).toContain('Settings.sections.voice');
+    expect(render(new Set(['voice']))).not.toContain('Settings.sections.voice');
+    expect(visibleSection(resolveSection('voice'), new Set())).toBe('voice');
+    expect(visibleSection(resolveSection('voice'), new Set(['voice']))).toBe('overview');
   });
 });

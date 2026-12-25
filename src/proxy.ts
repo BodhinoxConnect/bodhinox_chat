@@ -36,6 +36,7 @@ const protectedPaths = [
   '/templates',
   '/commerce',
   '/agents',
+  '/calling-agent',
   '/appointments',
   '/tasks',
   '/tickets',
@@ -138,6 +139,8 @@ export async function proxy(request: NextRequest) {
     // The public status page (v1.4-n, only while it is served in the app): anonymous. Subscribe and confirm check their own Origin;
     // one-click unsubscribe is posted by mail providers, and its signed token can only unsubscribe.
     (pathname.startsWith('/api/public/status/') && statusPageMode() === 'in_app') ||
+    // The voice service (server to server): signature and per-call token are checked by each route.
+    pathname.startsWith('/api/internal/voice/') ||
     // The SOP support app (server to server): the HMAC signature is the only authentication, checked by the route.
     pathname.startsWith('/api/support-link/'))
     return response;

@@ -23,6 +23,7 @@ import { PageLoading } from '@/components/ui/page-loading';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Switch } from '@/components/ui/switch';
+import { AgentCallsButton } from '@/components/voice/agent-calls-tab';
 import { cn } from '@/lib/utils';
 import { AgentDialog } from './agent-dialog';
 import { AgentTestPanel } from './agent-test-panel';
@@ -244,6 +245,8 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
                           <MessageSquare aria-hidden />{t('agents.test')}
                         </Button>
                       )}
+                      {/* ca1-e: admins have these in the editor. */}
+                      {canTest && !canEdit && <AgentCallsButton agent={a} />}
                       {canEdit && !a.synthetic && <Button type="button" size="sm" variant="ghost" onClick={() => setEditing({ agent: a, key: a.id })}>{t('agents.edit')}</Button>}
                       {canEdit && !a.synthetic && (
                         <DropdownMenu>

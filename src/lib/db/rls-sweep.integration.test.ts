@@ -50,6 +50,9 @@ const ALLOWLIST: Record<string, { reason: string; appAccess: AppAccess }> = {
   platform_staff: { reason: "platform console team (staff emails and roles), owner policy only, crm_platform_staff_* definers", appAccess: "none" },
   rate_cards: { reason: "public price catalogue, read-only", appAccess: "select" },
   support_link_receipts: { reason: "Khaga Support link: inbound SOP event ids (dedupe, kept 30 days) before a workspace is resolved, worker only", appAccess: "none" },
+  voice_internal_receipts: { reason: "AI calling: one-time numbers of the voice service's signed requests (replay check, no tenant data) before a workspace is known, worker only", appAccess: "none" },
+  voice_provider_checks: { reason: "AI calling: how far the phone company's call records were read (times and an error word, no tenant data), worker only", appAccess: "none" },
+  voice_webhook_receipts: { reason: "AI calling: the phone company's reports of ended calls, before a workspace is known (caller number cleared when finished, kept 30 days), worker only", appAccess: "none" },
   webhook_receipts: { reason: "provider webhook dedupe before a tenant is resolved, worker only", appAccess: "none" },
   whatsapp_unroutable_webhooks: { reason: "WhatsApp webhook entries no workspace took (Meta ids, enum names, counts; no content), owner policy only, crm_record_unroutable_webhook (worker) and crm_platform_unroutable_webhooks (console) definers", appAccess: "none" },
   workspace_purges: { reason: "purge audit record of a deleted workspace (ids, dates, counts), outlives it; worker reads it and sets storage_cleared_at only", appAccess: "none" },
@@ -697,6 +700,76 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(rows).toEqual([
       { name: "web_popup_codes", ...all, policies: ["admin_read", "worker_all"], app_writes: false, worker_inserts: true },
       { name: "web_popups", ...all, policies: ["admin_write", "tenant_read"], app_writes: true, worker_inserts: false },
+    ]);
+  });
+
+  it("[TEN-01] covers the voice tables (ca1-a, ca1-b, ca1-d): forced RLS, admins write settings, profiles and a line's label and agent, only the worker writes the rest, no other role gets in", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid AND polname NOT IN ('voice_line_lookup_owner','voice_call_sweep_owner','voice_call_unlink_owner','voice_call_tokens_lookup_owner',
+          'voice_call_metrics_owner','voice_call_events_owner','voice_webhook_receipts_owner','voice_provider_checks_owner') ORDER BY 1) AS policies,
+        (SELECT bool_and(coalesce(pg_get_expr(p.polqual, p.polrelid), pg_get_expr(p.polwithcheck, p.polrelid)) LIKE '%app_account_id()%') FROM pg_policy p
+          WHERE p.polrelid = c.oid AND p.polname NOT IN ('voice_line_lookup_owner','voice_call_sweep_owner','voice_call_unlink_owner','voice_call_tokens_lookup_owner',
+          'voice_call_metrics_owner','voice_call_events_owner','voice_webhook_receipts_owner','voice_provider_checks_owner')) AS scoped,
+        ARRAY(SELECT x FROM unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE']) x WHERE has_table_privilege('bodhinox_app', c.oid, x)) AS app,
+        ARRAY(SELECT x FROM unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE']) x WHERE has_table_privilege('bodhinox_worker', c.oid, x)) AS worker,
+        (SELECT bool_or(has_any_column_privilege(r, c.oid, 'SELECT,INSERT,UPDATE') OR has_table_privilege(r, c.oid, 'DELETE,TRUNCATE'))
+          FROM unnest(ARRAY['bodhinox_auth','bodhinox_platform']) r) AS others
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname LIKE 'voice\\_%' ORDER BY 1`);
+    const all = { forced: true, scoped: true, others: false }, written = { ...all, policies: ["tenant_read", "worker_rows"], app: ["SELECT"] };
+    expect(rows).toEqual([
+      { name: "voice_agent_profiles", ...all, policies: ["admin_write", "tenant_read"], app: ["SELECT", "INSERT", "UPDATE", "DELETE"], worker: ["SELECT"] },
+      { name: "voice_call_events", ...written, worker: ["SELECT", "INSERT", "DELETE"] },
+      { name: "voice_call_metrics", ...written, worker: ["SELECT", "INSERT", "UPDATE"] },
+      { name: "voice_call_recordings", ...written, worker: ["SELECT", "INSERT", "UPDATE", "DELETE"] },
+      // Hashes of call tokens: members cannot even read them.
+      { name: "voice_call_tokens", ...all, policies: ["worker_tenant"], app: [], worker: ["SELECT", "INSERT", "UPDATE", "DELETE"] },
+      { name: "voice_call_turns", ...written, worker: ["SELECT", "INSERT", "DELETE"] },
+      { name: "voice_calls", ...written, worker: ["SELECT", "INSERT", "UPDATE", "DELETE"] },
+      // No tenant data, so no workspace in its policy (ALLOWLIST above).
+      { name: "voice_internal_receipts", ...all, scoped: false, policies: ["worker_rows"], app: [], worker: ["SELECT", "INSERT", "DELETE"] },
+      // The app role holds column grants only on a line, checked below.
+      { name: "voice_lines", ...all, policies: ["admin_update", "tenant_read", "worker_rows"], app: [], worker: ["SELECT", "INSERT", "UPDATE"] },
+      { name: "voice_provider_checks", ...all, scoped: false, policies: ["worker_rows"], app: [], worker: ["SELECT", "INSERT", "UPDATE"] },
+      { name: "voice_settings", ...all, policies: ["admin_insert", "admin_update", "tenant_read"], app: ["SELECT", "INSERT", "UPDATE"], worker: ["SELECT"] },
+      { name: "voice_webhook_receipts", ...all, scoped: false, policies: ["worker_rows"], app: [], worker: ["SELECT", "INSERT", "UPDATE", "DELETE"] },
+    ]);
+    const line = await pool.query(`
+      SELECT array_agg(a.attname::text ORDER BY a.attname::text) FILTER (WHERE has_column_privilege('bodhinox_app', a.attrelid, a.attnum, 'UPDATE')) AS updates,
+        array_agg(a.attname::text) FILTER (WHERE NOT has_column_privilege('bodhinox_app', a.attrelid, a.attnum, 'SELECT')) AS hidden,
+        bool_or(has_column_privilege('bodhinox_app', a.attrelid, a.attnum, 'INSERT')) AS inserts
+      FROM pg_attribute a WHERE a.attrelid = 'voice_lines'::regclass AND a.attnum > 0 AND NOT a.attisdropped`);
+    expect(line.rows).toEqual([{ updates: ["agent_id", "label"], hidden: ["sip_trunk_id"], inserts: false }]);
+    // Where the table owner does not bypass RLS, its policies for the functions below only read, but for the one that lets a contact's
+    // delete leave its calls behind (20270401210200).
+    const own = await pool.query(`SELECT p.polname AS name FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid
+      WHERE p.polname IN ('voice_line_lookup_owner','voice_call_sweep_owner','voice_call_tokens_lookup_owner',
+          'voice_call_metrics_owner','voice_call_events_owner','voice_webhook_receipts_owner','voice_provider_checks_owner') AND NOT (p.polroles = ARRAY[c.relowner] AND p.polcmd = 'r')
+        OR (p.polname = 'voice_call_unlink_owner' AND NOT (p.polroles = ARRAY[c.relowner] AND p.polcmd = 'w'))`);
+    expect(own.rows).toEqual([]);
+    const lookups = await pool.query(`SELECT prosecdef AS definer, proconfig AS config, has_function_privilege('bodhinox_app', oid, 'EXECUTE') AS app,
+        has_function_privilege('bodhinox_auth', oid, 'EXECUTE') OR has_function_privilege('bodhinox_platform', oid, 'EXECUTE') AS others,
+        has_function_privilege('bodhinox_worker', oid, 'EXECUTE') AS worker
+      FROM pg_proc WHERE oid IN ('crm_voice_line_for_inbound(text,text)'::regprocedure, 'crm_accounts_for_voice_sweep()'::regprocedure,
+        'resolve_voice_call_claim(text)'::regprocedure, 'resolve_voice_call_token(text)'::regprocedure, 'voice_live_calls()'::regprocedure)`);
+    const workerOnly = { definer: true, config: ["search_path=public, pg_temp"], app: false, others: false, worker: true };
+    expect(lookups.rows).toEqual(Array(5).fill(workerOnly));
+  });
+
+  it("[TEN-01] covers the phone company's reports (ca1-d): forced RLS, the worker only, and nothing else can read what they say", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid AND polroles <> ARRAY[c.relowner] ORDER BY 1) AS policies,
+        (SELECT coalesce(bool_and(p.polcmd = 'r'), true) FROM pg_policy p WHERE p.polrelid = c.oid AND p.polroles = ARRAY[c.relowner]) AS owner_reads_only,
+        ARRAY(SELECT x FROM unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE']) x WHERE has_table_privilege('bodhinox_worker', c.oid, x)) AS worker,
+        (SELECT bool_or(has_any_column_privilege(r, c.oid, 'SELECT,INSERT,UPDATE') OR has_table_privilege(r, c.oid, 'DELETE,TRUNCATE'))
+          FROM unnest(ARRAY['bodhinox_app','bodhinox_auth','bodhinox_platform']) r) AS others
+      FROM pg_class c WHERE c.oid = ANY(ARRAY['voice_webhook_receipts','voice_provider_checks']::regclass[]) ORDER BY 1`);
+    const all = { forced: true, policies: ["worker_rows"], owner_reads_only: true, others: false };
+    expect(rows).toEqual([
+      { name: "voice_provider_checks", ...all, worker: ["SELECT", "INSERT", "UPDATE"] },
+      { name: "voice_webhook_receipts", ...all, worker: ["SELECT", "INSERT", "UPDATE", "DELETE"] },
     ]);
   });
 

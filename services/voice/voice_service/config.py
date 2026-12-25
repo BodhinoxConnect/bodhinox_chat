@@ -1,0 +1,64 @@
+"""Settings from the environment. A missing or wrong one stops the process, so a bad deployment fails its
+health check."""
+
+import os
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from urllib.parse import urlsplit
+
+ENGINES = ("sarvam_livekit",)
+MIN_SECRET = 32
+
+
+class ConfigError(Exception):
+    """Names the setting and the rule, never the value."""
+
+
+@dataclass(frozen=True)
+class Config:
+    app_url: str  # https://host, without a path
+    secret: str = field(repr=False)
+    sarvam_api_key: str = field(repr=False)
+    agent_name: str
+    engine: str = "sarvam_livekit"
+    log_sip_headers: bool = False
+
+
+def load_config(env: Mapping[str, str] = os.environ) -> Config:
+    def value(name: str) -> str:
+        text = env.get(name, "").strip()
+        if not text:
+            raise ConfigError(f"{name} is not set")
+        return text
+
+    secret = value("VOICE_INTERNAL_SECRET")
+    if len(secret) < MIN_SECRET:
+        raise ConfigError(f"VOICE_INTERNAL_SECRET needs at least {MIN_SECRET} characters")
+    agent_name = value("VOICE_LIVEKIT_AGENT_NAME")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", agent_name):
+        raise ConfigError("VOICE_LIVEKIT_AGENT_NAME may hold 1 to 64 letters, digits, _ and -")
+    engine = env.get("VOICE_ENGINE", "").strip() or "sarvam_livekit"
+    if engine not in ENGINES:
+        raise ConfigError("VOICE_ENGINE is not a known engine")
+    return Config(
+        app_url=_https_origin(value("VOICE_APP_URL")),
+        secret=secret,
+        sarvam_api_key=value("SARVAM_API_KEY"),
+        agent_name=agent_name,
+        engine=engine,
+        log_sip_headers=env.get("VOICE_LOG_SIP_HEADERS", "").strip() == "true",
+    )
+
+
+def _https_origin(text: str) -> str:
+    try:
+        url = urlsplit(text)
+        port = url.port
+    except ValueError:
+        url, port = None, None
+    if url is None or url.scheme != "https" or not url.hostname:
+        raise ConfigError("VOICE_APP_URL must start with https://")
+    if url.username or url.password or url.path not in ("", "/") or url.query or url.fragment:
+        raise ConfigError("VOICE_APP_URL must be only https:// and the host name")
+    return f"https://{url.hostname}" + (f":{port}" if port else "")

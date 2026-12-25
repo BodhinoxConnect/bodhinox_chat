@@ -2,12 +2,13 @@
 
 /**
  * The sidebar: Home, Inbox and Contacts on top, then quiet groups (Grow: Automation, Campaigns,
- * AI; Sell: Sales, Products, Store; Insights: Analytics), Support and Settings at the bottom. Each section's
+ * AI, Calling agent where AI phone calls are on; Sell: Sales, Products, Store; Insights: Analytics), Support and Settings at the bottom. Each section's
  * pages appear as tabs above the page (SectionTabs), so the sidebar stays short. See-through,
  * Apple-style; collapses to an icon rail on desktop and is a drawer on phones.
  */
 
 import Link from 'next/link';
+import { voiceCallsShown } from '@/components/calls/call-history/call-api';
 import { KhagaIcon } from '@/components/agents/khaga-icon';
 import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
@@ -32,6 +33,7 @@ import {
   Package,
   PanelLeftClose,
   PanelLeftOpen,
+  PhoneCall,
   Plus,
   Settings,
   ShoppingBag,
@@ -56,6 +58,7 @@ const SECTION_ICONS: Record<SectionId, typeof MessageSquare> = {
   store: Store,
   // Drawn with KhagaIcon instead.
   ai: MessageSquare,
+  calling: PhoneCall,
   analytics: BarChart3,
   settings: Settings,
 };
@@ -78,7 +81,7 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
   const { data: channels } = useWorkspaceChannels();
   const isAdmin = useCan('edit-settings');
   // Until the channel state loads (or if it cannot), the sections assume WhatsApp, the no-row default.
-  const sections = buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true, tickets: channels?.tickets === true });
+  const sections = buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true, tickets: channels?.tickets === true, voice: voiceCallsShown(channels) });
   const current = sectionFor(pathname, sections);
   const addChannel = addChannelPrompt(channels, isAdmin);
   const groups = sidebarGroups(sections);

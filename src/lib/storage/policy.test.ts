@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_CHUNKS } from '@/lib/calls/recording-limits';
-import { authorizeObject, storageKey, SUPPORT_FILES_BUCKET, supportDraftPath, supportStorageKey, validateUpload, CALL_RECORDINGS_BUCKET, callRecordingChunkKey, callRecordingKey } from './policy';
+import { authorizeObject, storageKey, SUPPORT_FILES_BUCKET, supportDraftPath, supportStorageKey, validateUpload, CALL_RECORDINGS_BUCKET, callRecordingChunkKey, callRecordingKey, VOICE_RECORDINGS_BUCKET, voiceRecordingKey } from './policy';
 
 const accountId = '00000000-0000-4000-8000-000000000001';
 const userId = '00000000-0000-4000-8000-000000000002';
@@ -70,5 +70,25 @@ describe('call recordings bucket (v2.0-e)', () => {
     }
     for (const index of [-1, 1.5, Number.NaN, MAX_CHUNKS]) expect(() => callRecordingChunkKey(accountId, recordingId, index)).toThrow();
     expect(() => callRecordingChunkKey(accountId, recordingId, MAX_CHUNKS - 1)).not.toThrow();
+  });
+});
+
+describe('AI call recordings folder (ca1-a)', () => {
+  const recordingId = '00000000-0000-4000-8000-00000000000a';
+  it('keeps the audio under the workspace prefix, apart from WhatsApp recordings and out of the generic media routes', () => {
+    const key = voiceRecordingKey(accountId, recordingId);
+    expect(key).toBe(`${accountId}/voice-recordings/account-${accountId}/rec/${recordingId}/audio`);
+    expect(voiceRecordingKey(accountId, recordingId.toUpperCase())).toBe(key);
+    expect(key).not.toBe(callRecordingKey(accountId, recordingId));
+    const path = key.slice(`${accountId}/${VOICE_RECORDINGS_BUCKET}/`.length);
+    for (const mode of ['read', 'write'] as const) expect(() => authorizeObject(VOICE_RECORDINGS_BUCKET, path, { accountId, userId, role: 'owner' }, mode)).toThrow('Invalid media resource');
+    expect(() => storageKey(VOICE_RECORDINGS_BUCKET, path, { accountId, userId })).toThrow('Invalid media resource');
+    expect(() => validateUpload(VOICE_RECORDINGS_BUCKET, 'audio/ogg', 10)).toThrow();
+  });
+  it('refuses a malformed id', () => {
+    for (const bad of ['', '../x', `${recordingId}/..`, `${recordingId}\n`]) {
+      expect(() => voiceRecordingKey(accountId, bad)).toThrow();
+      expect(() => voiceRecordingKey(bad, recordingId)).toThrow();
+    }
   });
 });

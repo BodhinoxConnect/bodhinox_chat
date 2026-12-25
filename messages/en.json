@@ -159,7 +159,8 @@
     "basic": "Basic",
     "myAutomations": "My Automations",
     "keywords": "Keywords",
-    "support": "Support"
+    "support": "Support",
+    "callingAgent": "Calling agent"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notifications, 1 unread} other {Notifications, # unread}}",
@@ -6587,7 +6588,8 @@
       "conversion-events": "Conversion events",
       "workspace": "Workspace",
       "integrations": "Integrations",
-      "audit-log": "Audit log"
+      "audit-log": "Audit log",
+      "voice": "AI phone calls"
     },
     "groups": {
       "account": "Account",
@@ -7179,7 +7181,8 @@
         "web_chat_unbranded": "Website chat without Bodhinox branding",
         "shop_unbranded": "Shop without Bodhinox branding",
         "link_page_plus": "Link page: more links",
-        "link_page": "Link page without a shop"
+        "link_page": "Link page without a shop",
+        "voice_agent": "AI calling"
       },
       "limits": {
         "seats": "Team members and open invitations",
@@ -7209,7 +7212,9 @@
         "knowledge_sources": "AI knowledge sources",
         "knowledge_file_bytes": "Largest knowledge file",
         "ai_context_tokens": "AI context per reply (tokens)",
-        "web_widgets": "Website chat widgets"
+        "web_widgets": "Website chat widgets",
+        "voice_lines": "AI calling lines",
+        "voice_minutes_included": "Included AI calling minutes this month"
       },
       "loadFailed": "Could not load your plan",
       "retry": "Retry",
@@ -7636,7 +7641,10 @@
         "ai_knowledge": "Control who can see knowledge sources",
         "ai_settings": "Manage AI assistant settings",
         "calls_use": "Answer and make WhatsApp calls",
-        "calls_settings": "Turn WhatsApp calls on or off for a number"
+        "calls_settings": "Turn WhatsApp calls on or off for a number",
+        "voice_use": "See AI calls and start a test call",
+        "voice_settings": "Manage AI calling settings",
+        "voice_review": "Listen to AI call recordings and read transcripts"
       }
     },
     "auditLog": {
@@ -20691,6 +20699,7 @@
       "aiPrices": "AI prices",
       "tickets": "Customer tickets",
       "whatsapp": "WhatsApp accounts",
+      "voice": "Voice health",
       "shopDomains": "Shop web addresses",
       "status": "Status page"
     },
@@ -21966,6 +21975,121 @@
         "unknown_account": "That workspace does not exist.",
         "rate_limited": "Too many tries. Wait a minute and try again.",
         "failed": "Could not turn the list off. Try again."
+      }
+    },
+    "voice": {
+      "title": "Voice health",
+      "intro": "AI phone calls across workspaces, checked against Plivo's own records. Ids and codes only, never a phone number or what was said.",
+      "loadFailed": "Could not load Voice health.",
+      "noCalls": "No calls yet in the last 7 days.",
+      "errors": {
+        "sign_in_failed": "Plivo refused the sign-in",
+        "too_many": "Too many requests",
+        "unavailable": "Plivo could not be reached",
+        "bad_reply": "Plivo's answer could not be read"
+      },
+      "check": {
+        "title": "Plivo's call records",
+        "states": {
+          "ok": "Up to date",
+          "late": "Behind",
+          "error": "Last check failed",
+          "not_connected": "Plivo is not connected"
+        },
+        "hints": {
+          "ok": "Every call is compared with Plivo's record of it.",
+          "late": "The records are more than 15 minutes behind, so newer calls cannot be checked. Is the worker running, and does it still have Plivo's sign-in?",
+          "error": "The worker asks again every 2 minutes and goes on from where it stopped. Until then, newer calls cannot be checked.",
+          "not_connected": "No check was ever made. The worker needs Plivo's sign-in before calls can be checked."
+        },
+        "readTo": "Records complete up to",
+        "lastOk": "Last good check",
+        "lastError": "Last failed check",
+        "lastWebhook": "Last message from Plivo",
+        "never": "Never",
+        "none": "None",
+        "noWebhook": "None received",
+        "lines": "Lines",
+        "lineCounts": "{active} active, {pending} pending, {paused} paused",
+        "liveNow": "Calls live now"
+      },
+      "counts": {
+        "title": "Calls",
+        "calls": "Calls",
+        "day": "Last 24 hours",
+        "week": "Last 7 days",
+        "groups": {
+          "result": "How calls ended",
+          "checked": "Compared with Plivo",
+          "missedByUs": "Calls we missed",
+          "refused": "Refused or blocked"
+        },
+        "rows": {
+          "completed": "Completed",
+          "missed": "Missed",
+          "failed": "Failed",
+          "unknown": "End not known",
+          "confirmed": "Confirmed by Plivo",
+          "notConfirmed": "Not confirmed: Plivo has no such call",
+          "cannotCheck": "Cannot check: Plivo's records are not read yet",
+          "settledLater": "Closed by our timeout, then settled by Plivo's record",
+          "disagrees": "Plivo and we disagree on whether it was answered",
+          "durationGap": "Different length",
+          "unseenExpected": "Plivo has the call, we should have it too",
+          "unseenOther": "Plivo has the call, normal that we do not",
+          "ambiguous": "More than one call fits Plivo's record",
+          "busy": "Refused because all places were in use",
+          "indiaBlock": "Blocked for leaving India (code 4590)"
+        }
+      },
+      "reply": {
+        "title": "Reply time, last 7 days",
+        "hint": "How long callers waited for the agent to answer them. Each value is the middle one over calls, not over all replies.",
+        "p50": "Typical reply",
+        "p95": "Slow replies (95th percentile)",
+        "calls": "Calls measured",
+        "seconds": "{value} s",
+        "empty": "No answered call with measurements yet."
+      },
+      "problems": {
+        "title": "Calls that need a look",
+        "hint": "The last 30 days, newest first. One call can be listed for two reasons.",
+        "empty": "No problem found.",
+        "emptyUnchecked": "No problem is listed, but Plivo's records are not up to date, so newer calls are not checked.",
+        "truncated": "Showing the newest {count} problems. There may be older ones.",
+        "answered": "Answered",
+        "notAnswered": "Not answered",
+        "expected": "we should have it",
+        "notExpected": "normal",
+        "noRow": "No record",
+        "columns": {
+          "at": "Time",
+          "workspace": "Workspace",
+          "kind": "Problem",
+          "code": "Plivo code",
+          "state": "Our state",
+          "callId": "Call id",
+          "providerId": "Plivo's id"
+        },
+        "kinds": {
+          "not_confirmed": "Not confirmed",
+          "unseen": "Call we missed",
+          "ambiguous": "More than one fits",
+          "disagrees": "Plivo disagrees",
+          "duration_gap": "Different length",
+          "busy": "Refused as busy",
+          "india_block": "Left India",
+          "unknown": "End not known"
+        },
+        "states": {
+          "ringing": "Ringing",
+          "dialing": "Dialing",
+          "in_progress": "In progress",
+          "completed": "Completed",
+          "missed": "Missed",
+          "failed": "Failed",
+          "unknown": "End not known"
+        }
       }
     },
     "shopDomains": {
@@ -25582,7 +25706,8 @@
       "booking-settings": "Booking settings",
       "needs-review": "Needs review",
       "consent-keywords": "Opt-out keywords",
-      "send-guard": "Quiet hours and marketing limit"
+      "send-guard": "Quiet hours and marketing limit",
+      "voice": "AI phone calls"
     }
   },
   "Workspaces": {
@@ -26794,7 +26919,17 @@
       "emptyMissed": "No missed calls",
       "failed": "Calls could not be loaded",
       "loadMore": "Load more",
-      "permissionsLink": "Call permissions"
+      "permissionsLink": "Call permissions",
+      "source": "Call type",
+      "sources": {
+        "all": "All calls",
+        "whatsapp": "WhatsApp calls",
+        "voice": "AI calls"
+      },
+      "line": "Phone line",
+      "allLines": "All lines",
+      "exportHint": "WhatsApp calls only",
+      "emptyAdminsOnly": "AI calls without a chat are shown to admins only."
     },
     "line": {
       "missed": "Missed call",
@@ -28589,5 +28724,287 @@
   "ApiKeyAlert": {
     "title": "API key \"{name}\" expires soon",
     "text": "It stops working in {days, plural, one {# day} other {# days}}. Renew it in Settings, API & webhooks."
+  },
+  "Voice": {
+    "home": {
+      "title": "Calling agent",
+      "agents": {
+        "title": "AI agents",
+        "body": "Voice, greeting and a test call for each agent"
+      },
+      "calls": {
+        "title": "Calls",
+        "body": "Recordings and transcripts of your calls"
+      },
+      "settings": {
+        "title": "Phone lines and settings",
+        "body": "Your numbers, recording and caller consent"
+      }
+    },
+    "calls": {
+      "ai": "AI",
+      "test": "Test",
+      "testCall": "Test call",
+      "hiddenNumber": "Hidden number",
+      "formerMember": "Former member",
+      "notConfirmed": "Not confirmed",
+      "cannotCheck": "Could not be checked",
+      "openCall": "Open call",
+      "results": {
+        "ringing": "Ringing",
+        "dialing": "Calling",
+        "inProgress": "In call",
+        "answered": "Answered",
+        "missed": "Missed",
+        "notAnsweredTechnical": "Not answered: technical problem",
+        "endedTechnical": "Ended by a technical problem",
+        "unknown": "Result unknown",
+        "testNotStarted": "Test did not start",
+        "testCancelled": "Test cancelled"
+      }
+    },
+    "call": {
+      "title": "AI call",
+      "back": "Call history",
+      "toList": "Go to the call list",
+      "loading": "Loading the call",
+      "failed": "The call could not be loaded.",
+      "notFound": "This call was not found",
+      "deleted": "This call no longer exists",
+      "off": "AI calls are not available",
+      "forbidden": "You do not have permission to see AI calls",
+      "refresh": "Refresh",
+      "running": "This call is still running.",
+      "notConfirmedHint": "The phone company has not confirmed this call, so it may not be real.",
+      "cannotCheckHint": "We could not ask the phone company about this call.",
+      "result": "Result",
+      "startedBy": "Started by",
+      "line": "Phone line",
+      "agent": "AI agent",
+      "deletedAgent": "Deleted agent",
+      "language": "Language",
+      "started": "Started",
+      "answered": "Answered",
+      "ended": "Ended",
+      "talkTime": "Talk time",
+      "endedBy": "Ended by",
+      "endedByValues": {
+        "caller": "The caller",
+        "agent": "The AI",
+        "limit": "The time limit",
+        "staff": "A team member",
+        "service": "The voice service",
+        "provider": "The phone company",
+        "sweep": "Closed automatically"
+      },
+      "reason": "Why it ended",
+      "reasons": {
+        "caller_hung_up": "The caller hung up.",
+        "agent_ended": "The AI ended the call.",
+        "max_length": "The call reached its longest time.",
+        "silence": "Nobody spoke for a while.",
+        "not_answered": "The call was not answered.",
+        "session_refused": "The call was refused before it started.",
+        "provider_error": "The phone company had a problem.",
+        "service_error": "The voice service had a problem.",
+        "voice_off": "AI calls were switched off.",
+        "ai_off": "AI was switched off.",
+        "line_off": "AI calls were off for this workspace or phone line.",
+        "line_paused": "The phone line was paused.",
+        "no_agent": "No AI agent was set to answer.",
+        "plan_off": "The plan did not include AI calls.",
+        "workspace_suspended": "The workspace was suspended.",
+        "workspace_busy": "All AI calls of this workspace were in use.",
+        "platform_busy": "All AI lines were busy.",
+        "provider_ended": "The phone company ended the call.",
+        "no_word": "No result arrived, so the call was closed automatically.",
+        "service_never_joined": "The AI did not join the call.",
+        "test_cancelled": "The test was cancelled before it started.",
+        "dispatch_failed": "The test call could not be started.",
+        "technical": "The call ended for a technical reason."
+      },
+      "noReview": "You do not have permission to hear or read this call.",
+      "pastKeeping": "Recordings and transcripts older than the keeping time are removed.",
+      "recording": {
+        "title": "Recording",
+        "none": "No recording",
+        "later": "A recording, if there is one, comes after the call.",
+        "pending": "The recording is being prepared.",
+        "failed": "The recording could not be saved.",
+        "unsupported": "This browser cannot play this recording. Update it or use Chrome on a computer.",
+        "playFailed": "The recording could not be played. Try again."
+      },
+      "transcript": {
+        "title": "Transcript",
+        "none": "No transcript",
+        "later": "The text comes after the call.",
+        "show": "Show transcript",
+        "hide": "Hide transcript",
+        "more": "Show more",
+        "failed": "The transcript could not be loaded. Try again.",
+        "interrupted": "Interrupted",
+        "speakers": {
+          "caller": "Caller",
+          "agent": "AI assistant"
+        }
+      },
+      "delete": {
+        "button": "Delete call",
+        "title": "Delete this call?",
+        "body": "The call, its transcript and its recording are deleted for everyone. This cannot be undone. The recording can no longer be played at once; its file is removed within about an hour, or two hours if it was still being saved.",
+        "confirm": "Delete call",
+        "done": "Call deleted",
+        "running": "A call can be deleted only after it has ended.",
+        "failed": "The call could not be deleted. Try again."
+      }
+    },
+    "settings": {
+      "title": "AI phone calls",
+      "help": "These settings apply to every AI phone call of this workspace.",
+      "loading": "Loading the settings",
+      "retry": "Try again",
+      "problems": {
+        "forbidden": "You do not have permission to change AI phone calls. Ask the owner of the workspace.",
+        "unavailable": "AI phone calls are not available right now.",
+        "failed": "The settings could not be loaded."
+      },
+      "save": "Save",
+      "saved": "Settings saved",
+      "saveFailed": "The settings could not be saved. Try again.",
+      "planRequired": "Your plan does not include AI phone calls.",
+      "enabled": "AI answers phone calls",
+      "enabledHint": "When this is off, calls to your lines are refused.",
+      "recording": "Record calls",
+      "recordingHint": "The AI says so at the start of each call.",
+      "consent": "I confirm that this business tells callers that calls are recorded, and why. The AI also says it at the start of each recorded call.",
+      "consentRequired": "Confirm this before recorded calls can be turned on.",
+      "consentBy": "Confirmed on {date} by {name}",
+      "formerMember": "a former member",
+      "retention": "Keep recordings and transcripts (days)",
+      "retentionHint": "Older recordings and transcripts are deleted for good.",
+      "retentionInvalid": "Enter a whole number from {min} to {max}.",
+      "shorter": {
+        "title": "{days, plural, one {Keep for only # day?} other {Keep for only # days?}}",
+        "body": "{days, plural, one {Recordings and transcripts older than # day will be deleted at the next cleaning run. This cannot be undone.} other {Recordings and transcripts older than # days will be deleted at the next cleaning run. This cannot be undone.}}",
+        "confirm": "Save and delete older ones"
+      },
+      "longest": "Longest call",
+      "longestHint": "An agent can have its own limit.",
+      "minutes": "{count, plural, one {# minute} other {# minutes}}",
+      "opener": "Every call starts by saying that the caller is speaking with the AI assistant of {workspace}.",
+      "thisWorkspace": "this workspace",
+      "changeName": "Change the workspace name"
+    },
+    "lines": {
+      "title": "Phone lines",
+      "help": "The numbers the AI answers.",
+      "loading": "Loading the phone lines",
+      "loadFailed": "The phone lines could not be loaded.",
+      "retry": "Try again",
+      "none": "No number is connected yet.",
+      "label": "Name",
+      "agent": "Agent who answers",
+      "noAgent": "No agent",
+      "statuses": {
+        "pending": "Being set up",
+        "active": "Active",
+        "paused": "Paused"
+      },
+      "refused": "Calls to this number are refused.",
+      "refusedNoAgent": "Choose an agent.",
+      "refusedAgentOff": "Its agent is off or does not answer calls.",
+      "save": "Save line",
+      "saved": "Line saved",
+      "saveFailed": "The line could not be saved. Try again."
+    },
+    "agentCalls": {
+      "tabs": "Agent settings",
+      "general": "General",
+      "calls": "Phone calls",
+      "loading": "Loading the phone call settings",
+      "loadFailed": "The phone call settings could not be loaded.",
+      "retry": "Try again",
+      "workspaceOff": "AI phone calls are off for this workspace.",
+      "noLine": "No phone line uses this agent.",
+      "openSettings": "Open the phone call settings",
+      "readOnly": "Only admins with permission can change this.",
+      "planRequired": "Your plan does not include AI phone calls.",
+      "enabled": "This agent can answer calls",
+      "language": "Main language",
+      "languages": {
+        "hi-IN": "Hindi (with Hinglish)",
+        "en-IN": "Indian English",
+        "te-IN": "Telugu"
+      },
+      "switchTo": "May switch to",
+      "voice": "Voice",
+      "testedVoice": "Tested voice of this language",
+      "speed": "Speed",
+      "speeds": {
+        "slower": "Slower",
+        "normal": "Normal",
+        "faster": "Faster"
+      },
+      "style": "Style",
+      "styles": {
+        "polite": "Polite",
+        "formal": "Formal",
+        "casual": "Casual"
+      },
+      "longest": "Longest call",
+      "minutes": "{count, plural, one {# minute} other {# minutes}}",
+      "workspaceMinutes": "{count, plural, one {Workspace value (# minute)} other {Workspace value (# minutes)}}",
+      "greeting": "Greeting",
+      "openerFirst": "Every call starts with:",
+      "greetingHint": "The greeting comes after that sentence, so do not repeat the business name. Up to {max} characters.",
+      "save": "Save phone calls",
+      "saved": "Phone call settings saved",
+      "saveFailed": "The phone call settings could not be saved. Try again."
+    },
+    "testCall": {
+      "title": "Test call",
+      "note": "Talk to this agent through your microphone. A test call may be recorded and is stored like any other call.",
+      "start": "Start test call",
+      "startAgain": "Start again",
+      "end": "End call",
+      "cancel": "Cancel",
+      "turnSoundOn": "Turn sound on",
+      "endRunning": "End the running test",
+      "viewCall": "Open this call",
+      "timeLeft": "{time} left",
+      "micStopped": "Your microphone stopped. You can end the call and start again.",
+      "state": {
+        "askingMic": "Allow the microphone in your browser to start.",
+        "connecting": "Connecting…",
+        "talking": "You are talking to the AI."
+      },
+      "reasons": {
+        "mic_denied": "The microphone is blocked. Allow it for this site in your browser settings, then start again. Nothing was started.",
+        "mic_missing": "No microphone was found. Connect one, then start again. Nothing was started.",
+        "mic_busy": "The microphone could not be opened. Close other apps that use it, then start again.",
+        "mic_failed": "The microphone could not be used. Nothing was started.",
+        "not_configured": "Test calls are not set up on this server.",
+        "ai_off": "AI is switched off for this server, so the test cannot start.",
+        "line_off": "AI calls are off for this workspace. Turn them on in Settings, then test.",
+        "no_agent": "Phone calls are off for this agent. Turn them on and save, then test.",
+        "plan_off": "Your plan does not include AI calls.",
+        "workspace_suspended": "This workspace is suspended, so the test cannot start.",
+        "test_running": "You already have a test call running. End it before you start another.",
+        "test_limit": "This workspace has used its test calls for today. Try again tomorrow.",
+        "rate_limited": "You have started many test calls. Wait a while, then try again.",
+        "forbidden": "You do not have permission to start a test call.",
+        "unavailable": "AI calls are not available.",
+        "dispatch_failed": "The test call could not be started. Try again.",
+        "start_failed": "The test call could not be started. Check your connection and try again.",
+        "connect_failed": "Could not connect. Your network may block calls; ask your IT team to allow LiveKit.",
+        "agent_absent": "The AI did not join. Try again in a moment.",
+        "workspace_busy": "All AI calls of this workspace are in use. Try again when one has ended.",
+        "platform_busy": "All AI lines are busy. Try again in a moment.",
+        "by_you": "You ended the test call.",
+        "agent_left": "The AI left the call.",
+        "time_limit": "The test call reached its longest time and was ended.",
+        "call_ended": "The test call has ended."
+      }
+    }
   }
 }

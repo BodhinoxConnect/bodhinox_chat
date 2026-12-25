@@ -155,7 +155,8 @@
     "basic": "基础",
     "myAutomations": "我的自动化",
     "keywords": "关键词",
-    "support": "支持"
+    "support": "支持",
+    "callingAgent": "通话智能体"
   },
   "Header": {
     "notificationsUnread": "{count, plural, other {通知，# 条未读}}",
@@ -2577,7 +2578,8 @@
       "conversion-events": "转化事件",
       "workspace": "工作区",
       "integrations": "集成",
-      "audit-log": "审计日志"
+      "audit-log": "审计日志",
+      "voice": "AI 电话通话"
     },
     "groups": {
       "account": "账户",
@@ -2810,6 +2812,22 @@
     "rail": {
       "sections": {
         "inbox": "收件箱"
+      }
+    },
+    "plan": {
+      "features": {
+        "voice_agent": "AI 通话"
+      },
+      "limits": {
+        "voice_lines": "AI 通话线路",
+        "voice_minutes_included": "本月包含的 AI 通话分钟数"
+      }
+    },
+    "permissions": {
+      "features": {
+        "voice_use": "查看 AI 通话并发起测试通话",
+        "voice_settings": "管理 AI 通话设置",
+        "voice_review": "收听 AI 通话录音并阅读文字记录"
       }
     },
     "unsavedChanges": "未保存的更改"
@@ -3347,6 +3365,126 @@
       "provider_error": "这条语音无法转写。"
     }
   },
+  "Platform": {
+    "nav": {
+      "voice": "语音运行状况"
+    },
+    "voice": {
+      "title": "语音运行状况",
+      "intro": "所有工作区的 AI 电话通话，均与 Plivo 自己的记录核对。只显示 ID 和代码，绝不显示电话号码或通话内容。",
+      "loadFailed": "无法加载语音运行状况。",
+      "noCalls": "过去 7 天还没有通话。",
+      "errors": {
+        "sign_in_failed": "Plivo 拒绝了登录",
+        "too_many": "请求过多",
+        "unavailable": "无法连接 Plivo",
+        "bad_reply": "无法读取 Plivo 的回复"
+      },
+      "check": {
+        "title": "Plivo 通话记录",
+        "states": {
+          "ok": "已是最新",
+          "late": "进度落后",
+          "error": "上次检查失败",
+          "not_connected": "未连接 Plivo"
+        },
+        "hints": {
+          "ok": "每通电话都会与 Plivo 的记录进行比对。",
+          "late": "记录落后超过 15 分钟，因此无法核对较新的通话。worker 是否在运行？它是否仍有 Plivo 的登录信息？",
+          "error": "worker 每 2 分钟重新请求一次，并从中断处继续。在此之前，无法核对较新的通话。",
+          "not_connected": "从未进行过检查。worker 需要 Plivo 的登录信息才能核对通话。"
+        },
+        "readTo": "记录完整至",
+        "lastOk": "上次成功检查",
+        "lastError": "上次失败检查",
+        "lastWebhook": "Plivo 的最后一条消息",
+        "never": "从未",
+        "none": "无",
+        "noWebhook": "未收到",
+        "lines": "线路",
+        "lineCounts": "{active} 条启用，{pending} 条待定，{paused} 条暂停",
+        "liveNow": "当前进行中的通话"
+      },
+      "counts": {
+        "title": "通话",
+        "calls": "通话",
+        "day": "过去 24 小时",
+        "week": "过去 7 天",
+        "groups": {
+          "result": "通话结束情况",
+          "checked": "与 Plivo 比对",
+          "missedByUs": "我们漏掉的通话",
+          "refused": "已拒绝或已拦截"
+        },
+        "rows": {
+          "completed": "已完成",
+          "missed": "未接",
+          "failed": "失败",
+          "unknown": "结束状态未知",
+          "confirmed": "Plivo 已确认",
+          "notConfirmed": "未确认：Plivo 没有这通电话",
+          "cannotCheck": "无法核对：尚未读取 Plivo 的记录",
+          "settledLater": "因超时关闭，之后由 Plivo 记录确定结果",
+          "disagrees": "是否接听，我们与 Plivo 记录不一致",
+          "durationGap": "时长不一致",
+          "unseenExpected": "Plivo 有这通电话，我们也应该有",
+          "unseenOther": "Plivo 有这通电话，我们没有属正常",
+          "ambiguous": "有多通电话与 Plivo 记录吻合",
+          "busy": "因名额已满而拒绝",
+          "indiaBlock": "因离开印度而拦截（代码 4590）"
+        }
+      },
+      "reply": {
+        "title": "回复时间，过去 7 天",
+        "hint": "来电者等待客服回答的时长。每个数值是各通电话之间的中位值，而非所有回复的中位值。",
+        "p50": "典型回复",
+        "p95": "较慢回复（第 95 百分位）",
+        "calls": "已测量的通话",
+        "seconds": "{value} 秒",
+        "empty": "还没有带测量数据的已接通话。"
+      },
+      "problems": {
+        "title": "需要查看的通话",
+        "hint": "过去 30 天，最新的在前。一通电话可能因两个原因被列出。",
+        "empty": "未发现问题。",
+        "emptyUnchecked": "列表中没有问题，但 Plivo 的记录不是最新的，因此较新的通话尚未核对。",
+        "truncated": "显示最新的 {count} 个问题。可能还有更早的。",
+        "answered": "已接听",
+        "notAnswered": "未接听",
+        "expected": "我们应该有",
+        "notExpected": "正常",
+        "noRow": "无记录",
+        "columns": {
+          "at": "时间",
+          "workspace": "工作区",
+          "kind": "问题",
+          "code": "Plivo 代码",
+          "state": "我方状态",
+          "callId": "通话 ID",
+          "providerId": "Plivo ID"
+        },
+        "kinds": {
+          "not_confirmed": "未确认",
+          "unseen": "我们漏掉的通话",
+          "ambiguous": "多通吻合",
+          "disagrees": "Plivo 不一致",
+          "duration_gap": "时长不一致",
+          "busy": "因占线被拒",
+          "india_block": "离开印度",
+          "unknown": "结束状态未知"
+        },
+        "states": {
+          "ringing": "响铃中",
+          "dialing": "拨号中",
+          "in_progress": "进行中",
+          "completed": "已完成",
+          "missed": "未接",
+          "failed": "失败",
+          "unknown": "结束状态未知"
+        }
+      }
+    }
+  },
   "SettingsRedesign": {
     "saveBar": {
       "label": "未保存的更改",
@@ -3730,7 +3868,8 @@
       "store-settings": "店铺设置",
       "booking-settings": "预订设置",
       "needs-review": "需要核查",
-      "consent-keywords": "退订关键词"
+      "consent-keywords": "退订关键词",
+      "voice": "AI 电话通话"
     }
   },
   "Workspaces": {
@@ -4045,6 +4184,312 @@
         "login_phone_missing": "请先让工作区所有者添加您的电话号码。",
         "login_phone_changed": "您的电话号码在此期间已更改。请重新开始。",
         "whatsapp_unavailable": "WhatsApp 代码目前不可用。请使用其他方式。"
+      }
+    }
+  },
+  "Calls": {
+    "history": {
+      "source": "通话类型",
+      "sources": {
+        "all": "全部通话",
+        "whatsapp": "WhatsApp 通话",
+        "voice": "AI 通话"
+      },
+      "line": "电话线路",
+      "allLines": "全部线路",
+      "exportHint": "仅 WhatsApp 通话",
+      "emptyAdminsOnly": "没有聊天记录的 AI 通话仅管理员可见。",
+      "notReturned": "未回电"
+    },
+    "line": {
+      "durationSeconds": "{s} 秒",
+      "durationMinutes": "{m} 分 {s} 秒",
+      "durationHours": "{h} 小时 {m} 分"
+    },
+    "recording": {
+      "play": "播放录音",
+      "player": "通话录音"
+    }
+  },
+  "Voice": {
+    "home": {
+      "title": "通话智能体",
+      "agents": {
+        "title": "AI 智能体",
+        "body": "每个智能体的声音、问候语和测试通话"
+      },
+      "calls": {
+        "title": "通话",
+        "body": "通话录音和文字记录"
+      },
+      "settings": {
+        "title": "电话线路和设置",
+        "body": "您的号码、录音和来电者同意"
+      }
+    },
+    "calls": {
+      "ai": "AI",
+      "test": "测试",
+      "testCall": "测试通话",
+      "hiddenNumber": "隐藏号码",
+      "formerMember": "前成员",
+      "notConfirmed": "未确认",
+      "cannotCheck": "无法核实",
+      "openCall": "打开通话",
+      "results": {
+        "ringing": "响铃中",
+        "dialing": "呼叫中",
+        "inProgress": "通话中",
+        "answered": "已接听",
+        "missed": "未接",
+        "notAnsweredTechnical": "未接听：技术故障",
+        "endedTechnical": "因技术故障结束",
+        "unknown": "结果未知",
+        "testNotStarted": "测试未开始",
+        "testCancelled": "测试已取消"
+      }
+    },
+    "call": {
+      "title": "AI 通话",
+      "back": "通话记录",
+      "toList": "前往通话列表",
+      "loading": "正在加载通话",
+      "failed": "无法加载此通话。",
+      "notFound": "未找到此通话",
+      "deleted": "此通话已不存在",
+      "off": "AI 通话不可用",
+      "forbidden": "您无权查看 AI 通话",
+      "refresh": "刷新",
+      "running": "此通话仍在进行中。",
+      "notConfirmedHint": "电话公司尚未确认此通话，因此它可能并不真实。",
+      "cannotCheckHint": "我们无法向电话公司查询此通话。",
+      "result": "结果",
+      "startedBy": "发起人",
+      "line": "电话线路",
+      "agent": "AI 客服",
+      "deletedAgent": "已删除的客服",
+      "language": "语言",
+      "started": "开始时间",
+      "answered": "接听时间",
+      "ended": "结束时间",
+      "talkTime": "通话时长",
+      "endedBy": "结束方",
+      "endedByValues": {
+        "caller": "来电者",
+        "agent": "AI",
+        "limit": "时间上限",
+        "staff": "团队成员",
+        "service": "语音服务",
+        "provider": "电话公司",
+        "sweep": "自动关闭"
+      },
+      "reason": "结束原因",
+      "reasons": {
+        "caller_hung_up": "来电者挂断了电话。",
+        "agent_ended": "AI 结束了通话。",
+        "max_length": "通话已达最长时长。",
+        "silence": "一段时间内无人说话。",
+        "not_answered": "电话未接听。",
+        "session_refused": "通话在开始前被拒绝。",
+        "provider_error": "电话公司出现问题。",
+        "service_error": "语音服务出现问题。",
+        "voice_off": "AI 通话已关闭。",
+        "ai_off": "AI 已关闭。",
+        "line_off": "此工作区或电话线路的 AI 通话已关闭。",
+        "line_paused": "电话线路已暂停。",
+        "no_agent": "未指定接听的 AI 客服。",
+        "plan_off": "套餐不包含 AI 通话。",
+        "workspace_suspended": "工作区已被暂停。",
+        "workspace_busy": "此工作区的 AI 通话全部占用中。",
+        "platform_busy": "所有 AI 线路均忙。",
+        "provider_ended": "电话公司结束了通话。",
+        "no_word": "未收到结果，通话已自动关闭。",
+        "service_never_joined": "AI 未加入通话。",
+        "test_cancelled": "测试在开始前已取消。",
+        "dispatch_failed": "无法发起测试通话。",
+        "technical": "通话因技术原因结束。"
+      },
+      "noReview": "您无权收听或查看此通话。",
+      "pastKeeping": "超过保存期限的录音和通话文字记录会被删除。",
+      "recording": {
+        "title": "录音",
+        "none": "无录音",
+        "later": "如有录音，会在通话结束后提供。",
+        "pending": "正在准备录音。",
+        "failed": "录音保存失败。",
+        "unsupported": "此浏览器无法播放该录音。请更新浏览器，或在电脑上使用 Chrome。",
+        "playFailed": "无法播放录音。请重试。"
+      },
+      "transcript": {
+        "title": "文字记录",
+        "none": "无文字记录",
+        "later": "文字会在通话结束后提供。",
+        "show": "显示文字记录",
+        "hide": "隐藏文字记录",
+        "more": "显示更多",
+        "failed": "无法加载文字记录。请重试。",
+        "interrupted": "被打断",
+        "speakers": {
+          "caller": "来电者",
+          "agent": "AI 助手"
+        }
+      },
+      "delete": {
+        "button": "删除通话",
+        "title": "要删除此通话吗？",
+        "body": "此通话及其文字记录和录音将对所有人删除，且无法撤销。录音会立即无法播放；文件约在一小时内移除，如果仍在保存中则需两小时。",
+        "confirm": "删除通话",
+        "done": "通话已删除",
+        "running": "通话结束后才能删除。",
+        "failed": "无法删除通话。请重试。"
+      }
+    },
+    "settings": {
+      "title": "AI 电话通话",
+      "help": "这些设置适用于此工作区的所有 AI 电话通话。",
+      "loading": "正在加载设置",
+      "retry": "重试",
+      "problems": {
+        "forbidden": "您无权更改 AI 电话通话。请联系工作区所有者。",
+        "unavailable": "AI 电话通话暂时不可用。",
+        "failed": "无法加载设置。"
+      },
+      "save": "保存",
+      "saved": "设置已保存",
+      "saveFailed": "无法保存设置。请重试。",
+      "planRequired": "您的套餐不包含 AI 电话通话。",
+      "enabled": "由 AI 接听电话",
+      "enabledHint": "关闭后，拨打到您线路的电话将被拒绝。",
+      "recording": "通话录音",
+      "recordingHint": "AI 会在每次通话开始时告知。",
+      "consent": "我确认本企业会告知来电者通话会被录音以及录音原因。AI 也会在每次录音通话开始时说明。",
+      "consentRequired": "开启通话录音前请先确认此项。",
+      "consentBy": "{name} 于 {date} 确认",
+      "formerMember": "一位前成员",
+      "retention": "录音和文字记录保存天数",
+      "retentionHint": "更早的录音和文字记录将被永久删除。",
+      "retentionInvalid": "请输入 {min} 到 {max} 之间的整数。",
+      "shorter": {
+        "title": "{days, plural, one {仅保留 # 天？} other {仅保留 # 天？}}",
+        "body": "{days, plural, one {超过 # 天的录音和文字记录将在下次清理时删除，且无法撤销。} other {超过 # 天的录音和文字记录将在下次清理时删除，且无法撤销。}}",
+        "confirm": "保存并删除旧记录"
+      },
+      "longest": "最长通话时间",
+      "longestHint": "每个客服可设置自己的上限。",
+      "minutes": "{count, plural, one {# 分钟} other {# 分钟}}",
+      "opener": "每次通话开始时都会告知来电者，正在与 {workspace} 的 AI 助手通话。",
+      "thisWorkspace": "此工作区",
+      "changeName": "更改工作区名称"
+    },
+    "lines": {
+      "title": "电话线路",
+      "help": "由 AI 接听的号码。",
+      "loading": "正在加载电话线路",
+      "loadFailed": "无法加载电话线路。",
+      "retry": "重试",
+      "none": "尚未连接任何号码。",
+      "label": "名称",
+      "agent": "接听客服",
+      "noAgent": "无客服",
+      "statuses": {
+        "pending": "设置中",
+        "active": "已启用",
+        "paused": "已暂停"
+      },
+      "refused": "拨打此号码的电话会被拒绝。",
+      "refusedNoAgent": "请选择一个客服。",
+      "refusedAgentOff": "其客服已关闭或不接听电话。",
+      "save": "保存线路",
+      "saved": "线路已保存",
+      "saveFailed": "无法保存线路。请重试。"
+    },
+    "agentCalls": {
+      "tabs": "客服设置",
+      "general": "常规",
+      "calls": "电话通话",
+      "loading": "正在加载电话设置",
+      "loadFailed": "无法加载电话设置。",
+      "retry": "重试",
+      "workspaceOff": "此工作区的 AI 电话通话已关闭。",
+      "noLine": "没有电话线路使用此客服。",
+      "openSettings": "打开电话设置",
+      "readOnly": "只有具备权限的管理员可以更改。",
+      "planRequired": "您的套餐不包含 AI 电话通话。",
+      "enabled": "此客服可以接听电话",
+      "language": "主要语言",
+      "languages": {
+        "hi-IN": "印地语（含 Hinglish）",
+        "en-IN": "印度英语",
+        "te-IN": "泰卢固语"
+      },
+      "switchTo": "可切换至",
+      "voice": "声音",
+      "testedVoice": "该语言经测试的声音",
+      "speed": "语速",
+      "speeds": {
+        "slower": "较慢",
+        "normal": "正常",
+        "faster": "较快"
+      },
+      "style": "风格",
+      "styles": {
+        "polite": "礼貌",
+        "formal": "正式",
+        "casual": "随和"
+      },
+      "longest": "最长通话时间",
+      "minutes": "{count, plural, one {# 分钟} other {# 分钟}}",
+      "workspaceMinutes": "{count, plural, one {工作区默认值（# 分钟）} other {工作区默认值（# 分钟）}}",
+      "greeting": "问候语",
+      "openerFirst": "每次通话开头为：",
+      "greetingHint": "问候语接在这句话之后，因此无需重复企业名称。最多 {max} 个字符。",
+      "save": "保存电话设置",
+      "saved": "电话设置已保存",
+      "saveFailed": "无法保存电话设置。请重试。"
+    },
+    "testCall": {
+      "title": "测试通话",
+      "note": "用麦克风与此客服对话。测试通话可能会被录音，并像其他通话一样保存。",
+      "start": "开始测试通话",
+      "startAgain": "重新开始",
+      "end": "结束通话",
+      "cancel": "取消",
+      "turnSoundOn": "打开声音",
+      "endRunning": "结束正在进行的测试",
+      "viewCall": "打开此通话",
+      "timeLeft": "剩余 {time}",
+      "micStopped": "麦克风已停止。您可以结束通话后重新开始。",
+      "state": {
+        "askingMic": "请在浏览器中允许使用麦克风以开始。",
+        "connecting": "正在连接…",
+        "talking": "您正在与 AI 通话。"
+      },
+      "reasons": {
+        "mic_denied": "麦克风被阻止。请在浏览器设置中允许此网站使用，然后重新开始。尚未发起任何通话。",
+        "mic_missing": "未找到麦克风。请连接麦克风后重新开始。尚未发起任何通话。",
+        "mic_busy": "无法打开麦克风。请关闭其他正在使用它的应用，然后重新开始。",
+        "mic_failed": "无法使用麦克风。尚未发起任何通话。",
+        "not_configured": "此服务器未设置测试通话。",
+        "ai_off": "此服务器的 AI 已关闭，无法开始测试。",
+        "line_off": "此工作区的 AI 通话已关闭。请在设置中开启后再测试。",
+        "no_agent": "此客服的电话通话已关闭。请开启并保存后再测试。",
+        "plan_off": "您的套餐不包含 AI 通话。",
+        "workspace_suspended": "此工作区已被暂停，无法开始测试。",
+        "test_running": "您已有一个测试通话正在进行。请先结束它。",
+        "test_limit": "此工作区今天的测试通话次数已用完。请明天再试。",
+        "rate_limited": "您发起的测试通话过多。请稍后再试。",
+        "forbidden": "您无权发起测试通话。",
+        "unavailable": "AI 通话不可用。",
+        "dispatch_failed": "无法发起测试通话。请重试。",
+        "start_failed": "无法发起测试通话。请检查网络连接后重试。",
+        "connect_failed": "无法连接。您的网络可能阻止了通话；请让 IT 团队放行 LiveKit。",
+        "agent_absent": "AI 未加入。请稍后重试。",
+        "workspace_busy": "此工作区的 AI 通话全部占用中。请在某个通话结束后重试。",
+        "platform_busy": "所有 AI 线路均忙。请稍后重试。",
+        "by_you": "您结束了测试通话。",
+        "agent_left": "AI 已离开通话。",
+        "time_limit": "测试通话已达最长时长并结束。",
+        "call_ended": "测试通话已结束。"
       }
     }
   }

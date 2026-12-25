@@ -280,6 +280,18 @@ describe('public booking exemption', () => {
     expect(response.status).toBe(401);
   });
 });
+describe('Plivo status webhook (ca1-d)', () => {
+  it('reaches the route without a session: Plivo sends no cookie, and the route checks its signature', async () => {
+    const response = await proxy(new NextRequest('https://crm.test/api/voice/hooks/plivo?v=1', {
+      method: 'POST', body: 'Event=Hangup', headers: { 'content-type': 'application/x-www-form-urlencoded', 'x-plivo-signature-v3': 'x' },
+    }));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+    expect(response.headers.get('location')).toBeNull();
+    expect(mocks.resolve).not.toHaveBeenCalled();
+    expect(mocks.mutation).not.toHaveBeenCalled();
+  });
+});
 describe('incoming webhook link exemption (v1.2-d)', () => {
   const post = (url: string) =>
     proxy(new NextRequest(`https://crm.test${url}`, { method: 'POST', headers: { cookie: 'bnx_access=jwt' } }));
@@ -483,5 +495,25 @@ describe('website chat widget and frame (v1.2-w4)', () => {
     expect(response.headers.get('x-frame-options')).toBeNull();
     expect(response.headers.get('content-security-policy')).toBeNull();
     expect(mocks.gate).not.toHaveBeenCalled();
+  });
+});
+
+describe('internal voice API exemption (ca1-b)', () => {
+  const post = (url: string) => proxy(new NextRequest(`https://crm.test${url}`, { method: 'POST', headers: { cookie: 'bnx_access=jwt' } }));
+  it('leaves a POST with a stray staff cookie to the route, which checks the signature itself', async () => {
+    mocks.resolve.mockResolvedValue({ userId: 'user' });
+    mocks.mutation.mockRejectedValue(new ForbiddenError('Invalid CSRF token'));
+    for (const route of ['claim', 'inbound', 'session', 'knowledge', 'turns', 'metrics', 'recording-url', 'finish']) {
+      expect((await post(`/api/internal/voice/${route}`)).status, route).toBe(200);
+    }
+    expect(mocks.resolve).not.toHaveBeenCalled();
+    expect(mocks.mutation).not.toHaveBeenCalled();
+  });
+  it('keeps the session and CSRF checks on look-alike paths', async () => {
+    mocks.resolve.mockResolvedValue({ userId: 'user' });
+    mocks.mutation.mockRejectedValue(new ForbiddenError('Invalid CSRF token'));
+    for (const path of ['/api/internal/voice', '/api/internal/voice-x/turns', '/api/internal/other', '/api/internal', '/api/voice/turns', '/api/x/api/internal/voice/turns']) {
+      expect((await post(path)).status, path).toBe(403);
+    }
   });
 });

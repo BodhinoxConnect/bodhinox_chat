@@ -57,3 +57,8 @@ restore-drill/
 
 # Translation chunks of scripts/i18n-fill.ts
 /.i18n-work/
+
+# services/voice (Python)
+.venv/
+__pycache__/
+.pytest_cache/

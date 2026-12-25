@@ -1,0 +1,368 @@
+"""The LiveKit job (design section 6 and 3.16): the settings that are really set, and the room adapter."""
+
+import asyncio
+import json
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from fakes_app import SECRET
+
+pytest.importorskip("livekit.agents")
+
+from livekit import api, rtc  # noqa: E402
+
+from voice_service import main as service  # noqa: E402
+from voice_service.config import load_config  # noqa: E402
+from voice_service.engine.base import RoomNotFound  # noqa: E402
+
+ENV = {
+    "VOICE_APP_URL": "https://app.example.test",
+    "VOICE_INTERNAL_SECRET": SECRET,
+    "SARVAM_API_KEY": "no-key",
+    "VOICE_LIVEKIT_AGENT_NAME": "voice-test",
+}
+MARKED = "+919876543210"
+
+
+# ---- the worker ----
+
+
+def test_the_shutdown_window_is_really_set():
+    server = service.build_server("voice-test")
+    assert server._session_end_timeout == 420, "saving: 400 s of our own, inside LiveKit's limit"
+    assert server._shutdown_process_timeout == 30
+    assert server._drain_timeout >= 3600, "longer than any call plus saving"
+    assert server._agent_name == "voice-test", "only the dispatch rule that names it starts this agent"
+    assert server._entrypoint_fnc is service.entry and server._session_end_fnc is service.after_call
+    assert server._request_fnc is None
+
+
+@pytest.mark.parametrize(
+    "change, word",
+    [
+        ({"VOICE_ENGINE": "sarvam_ready_made"}, "VOICE_ENGINE"),
+        ({"VOICE_ENGINE": "fake"}, "VOICE_ENGINE"),
+        ({"VOICE_LIVEKIT_AGENT_NAME": ""}, "VOICE_LIVEKIT_AGENT_NAME"),
+        ({"VOICE_INTERNAL_SECRET": "short-secret-value"}, "VOICE_INTERNAL_SECRET"),
+        ({"SARVAM_API_KEY": ""}, "SARVAM_API_KEY"),
+        ({"VOICE_APP_URL": "http://app.example.test"}, "VOICE_APP_URL"),
+    ],
+)
+def test_a_wrong_setting_stops_the_process_before_the_worker_starts(monkeypatch, change, word):
+    monkeypatch.setattr(service.cli, "run_app", lambda server: pytest.fail("the worker started"))
+    with pytest.raises(SystemExit) as stopped:
+        service.main(["start"], {**ENV, **change})
+    text = str(stopped.value)
+    assert word in text and stopped.value.code != 0
+    assert "short-secret-value" not in text and SECRET not in text, (
+        "the text names the setting, never a value"
+    )
+
+
+def test_good_settings_start_the_worker_with_the_agent_name(monkeypatch):
+    started = []
+    monkeypatch.setattr(service.cli, "run_app", started.append)
+    monkeypatch.setattr(service.sys, "argv", ["main"])
+    service.main(["start"], ENV)
+    assert started[0]._agent_name == "voice-test" and service.sys.argv == ["main", "start"]
+
+
+def test_the_engine_named_in_the_settings_is_built():
+    engine = service.make_engine(load_config(ENV))
+    assert engine.name == "sarvam_livekit"
+
+
+def test_nothing_here_can_start_a_call():
+    import inspect
+
+    from voice_service import call
+    from voice_service.engine import sarvam_livekit
+
+    for module in (service, call, sarvam_livekit):
+        source = inspect.getsource(module)
+        for word in ("create_sip_participant", "CreateSIPParticipant", "create_dispatch", "transfer_sip"):
+            assert word not in source, f"{module.__name__} holds {word}"
+
+
+# ---- the job ----
+
+
+class FakeParticipant:
+    def __init__(self, identity: str, kind: Any, attributes: dict[str, str] | None = None) -> None:
+        self.identity, self.kind, self.attributes = identity, kind, attributes or {}
+        self.disconnect_reason: Any = None
+        self.track_publications = {"t1": FakePublication()}
+
+
+class FakePublication:
+    def __init__(self) -> None:
+        self.subscribed = False
+
+    def set_subscribed(self, value: bool) -> None:
+        self.subscribed = value
+
+
+class FakeRtcRoom:
+    name = f"call-_{MARKED}_x"
+
+    def __init__(self) -> None:
+        self.handlers: dict[str, Any] = {}
+        self.remote_participants: dict[str, Any] = {}
+        self.connected = True
+        self.connection_state = rtc.ConnectionState.CONN_CONNECTED
+        self.rpc: list[dict[str, Any]] = []
+        self.local_participant = SimpleNamespace(perform_rpc=self._rpc)
+        self.headers: Any = {"headers": {"X-Plivo-CallUUID": "secret-value", "From": MARKED}}
+
+    def on(self, name: str, handler: Any) -> None:
+        self.handlers[name] = handler
+
+    def isconnected(self) -> bool:
+        return self.connected
+
+    async def _rpc(self, **arguments: Any) -> str:
+        self.rpc.append(arguments)
+        return json.dumps(self.headers)
+
+
+class FakeRoomApi:
+    def __init__(self) -> None:
+        self.calls: list[Any] = []
+        self.errors: list[Exception] = []
+
+    async def delete_room(self, request: Any) -> None:
+        self.calls.append(("delete_room", request.room))
+        if self.errors:
+            raise self.errors.pop(0)
+
+    async def remove_participant(self, request: Any) -> None:
+        self.calls.append(("remove_participant", request.room, request.identity))
+        if self.errors:
+            raise self.errors.pop(0)
+
+
+class FakeJob:
+    def __init__(self, metadata: str = "") -> None:
+        self.room = FakeRtcRoom()
+        self.room_api = FakeRoomApi()
+        self.api = SimpleNamespace(room=self.room_api)
+        self.job = SimpleNamespace(
+            metadata=metadata, room=SimpleNamespace(creation_time_ms=0, creation_time=0)
+        )
+        self.proc = SimpleNamespace(userdata={})
+        self.journal: list[Any] = []
+        self.caller = FakeParticipant(
+            f"sip_{MARKED}", rtc.ParticipantKind.PARTICIPANT_KIND_SIP, {"sip.callID": "S1"}
+        )
+
+    async def connect(self, **options: Any) -> None:
+        self.journal.append(("connect", options))
+
+    async def wait_for_participant(self, *, kind: Any) -> Any:
+        self.journal.append(("wait", kind))
+        return self.caller
+
+    def shutdown(self) -> None:
+        self.journal.append("shutdown")
+
+
+def not_found() -> Exception:
+    return api.TwirpError(api.TwirpErrorCode.NOT_FOUND, "gone", status=404)
+
+
+async def test_the_room_adapter_finds_the_caller_and_subscribes_only_when_told():
+    job = FakeJob()
+    room = service.LiveKitCallRoom(job)
+    assert room.rtc_room is job.room and room.is_connected() and not room.other_agent_present()
+    caller = await room.wait_for_caller("sip")
+    assert (caller.identity, caller.kind, caller.attributes) == (f"sip_{MARKED}", "sip", {"sip.callID": "S1"})
+    assert job.journal == [("wait", rtc.ParticipantKind.PARTICIPANT_KIND_SIP)]
+    publication = job.caller.track_publications["t1"]
+    late = FakePublication()
+    job.room.handlers["track_published"](late, job.caller)
+    assert not publication.subscribed and not late.subscribed, "nothing is subscribed while it rings"
+    room.subscribe_caller()
+    assert publication.subscribed
+    job.room.handlers["track_published"](late, job.caller)  # after a reconnect the caller has a new track
+    other = FakePublication()
+    job.room.handlers["track_published"](other, FakeParticipant("someone-else", 0))
+    assert late.subscribed and not other.subscribed
+
+
+async def test_a_browser_caller_is_waited_for_as_a_standard_participant():
+    job = FakeJob()
+    await service.LiveKitCallRoom(job).wait_for_caller("browser")
+    assert job.journal == [("wait", rtc.ParticipantKind.PARTICIPANT_KIND_STANDARD)]
+
+
+async def test_another_agent_in_the_room_is_seen():
+    job = FakeJob()
+    room = service.LiveKitCallRoom(job)
+    job.room.remote_participants["a"] = FakeParticipant("agent-2", rtc.ParticipantKind.PARTICIPANT_KIND_AGENT)
+    assert room.other_agent_present()
+    job.room.connected = False
+    assert not room.is_connected()
+
+
+@pytest.mark.parametrize(
+    "ms, seconds, expected",
+    [(1_800_000_000_500, 1_800_000_000, 1_800_000_000.5), (0, 1_800_000_000, 1_800_000_000.0), (0, 0, None)],
+)
+def test_the_age_of_the_room_comes_from_the_job(ms, seconds, expected):
+    job = FakeJob()
+    job.job.room = SimpleNamespace(creation_time_ms=ms, creation_time=seconds)
+    assert service.LiveKitCallRoom(job).created_at() == expected
+
+
+async def test_the_caller_leaving_or_the_room_closing_is_noticed():
+    reasons = rtc.DisconnectReason
+    for reason, expected in (
+        ("caller left", "left"),
+        (reasons.ROOM_DELETED, "left"),
+        (reasons.ROOM_CLOSED, "left"),
+        (reasons.SIGNAL_CLOSE, "lost"),
+        (reasons.CONNECTION_TIMEOUT, "lost"),
+        (reasons.DUPLICATE_IDENTITY, "lost"),
+        (reasons.PARTICIPANT_REMOVED, "lost"),
+        (reasons.UNKNOWN_REASON, "lost"),
+    ):
+        job = FakeJob()
+        room = service.LiveKitCallRoom(job)
+        await room.wait_for_caller("sip")
+        gone = asyncio.create_task(room.caller_gone())
+        job.room.handlers["participant_disconnected"](FakeParticipant("someone-else", 0))
+        await asyncio.sleep(0)
+        assert not gone.done()
+        if reason == "caller left":
+            job.caller.disconnect_reason = reasons.CLIENT_INITIATED
+            job.room.handlers["participant_disconnected"](job.caller)
+        else:
+            job.room.handlers["disconnected"](reason)
+        assert await asyncio.wait_for(gone, 1) == expected, reason
+
+
+@pytest.mark.parametrize("after", ["comes back", "has left", "connection fails"])
+async def test_a_new_connection_of_our_own_is_not_a_caller_who_left(monkeypatch, after):
+    # LiveKit reports everybody as gone, without a reason, while it makes our connection anew.
+    monkeypatch.setattr(service, "CHECK_SECONDS", 0.01)
+    job = FakeJob()
+    room = service.LiveKitCallRoom(job)
+    await room.wait_for_caller("sip")
+    gone = asyncio.create_task(room.caller_gone())
+    job.room.connection_state = rtc.ConnectionState.CONN_RECONNECTING
+    job.room.handlers["participant_disconnected"](job.caller)
+    await asyncio.sleep(0.1)
+    assert not gone.done()
+    if after == "connection fails":
+        job.room.connected = False
+        job.room.handlers["disconnected"](rtc.DisconnectReason.SIGNAL_CLOSE)
+        assert await asyncio.wait_for(gone, 1) == "lost"
+        return
+    if after == "comes back":
+        job.room.remote_participants[job.caller.identity] = job.caller
+    job.room.connection_state = rtc.ConnectionState.CONN_CONNECTED
+    if after == "has left":
+        assert await asyncio.wait_for(gone, 1) == "left"
+        return
+    await asyncio.sleep(0.1)
+    assert not gone.done()
+    job.caller.disconnect_reason = rtc.DisconnectReason.CLIENT_INITIATED
+    job.room.handlers["participant_disconnected"](job.caller)
+    assert await asyncio.wait_for(gone, 1) == "left"
+
+
+async def test_deleting_the_room_calls_the_room_api_directly_and_shows_its_errors():
+    job = FakeJob()
+    room = service.LiveKitCallRoom(job)
+    await room.delete()
+    assert job.room_api.calls == [("delete_room", job.room.name)]
+    job.room_api.errors = [not_found()]
+    with pytest.raises(RoomNotFound):
+        await room.delete()
+    job.room_api.errors = [api.TwirpError(api.TwirpErrorCode.UNAVAILABLE, "down", status=503)]
+    with pytest.raises(api.TwirpError):
+        await room.delete()
+    job.room_api.errors = [ConnectionError("down")]
+    with pytest.raises(ConnectionError):
+        await room.delete()
+    assert job.journal == [], "ending the job is a separate step"
+
+
+async def test_removing_the_caller():
+    job = FakeJob()
+    room = service.LiveKitCallRoom(job)
+    await room.remove_caller()
+    assert job.room_api.calls == [], "nobody to remove yet"
+    await room.wait_for_caller("sip")
+    await room.remove_caller()
+    assert job.room_api.calls == [("remove_participant", job.room.name, f"sip_{MARKED}")]
+    job.room_api.errors = [not_found()]
+    await room.remove_caller()  # already gone counts as done
+    job.room_api.errors = [api.TwirpError(api.TwirpErrorCode.UNAVAILABLE, "down", status=503)]
+    with pytest.raises(api.TwirpError):
+        await room.remove_caller()
+
+
+async def test_only_the_names_of_the_sip_headers_leave_the_adapter():
+    job = FakeJob()
+    room = service.LiveKitCallRoom(job)
+    assert await room.sip_header_names() == [] and job.room.rpc == []
+    await room.wait_for_caller("sip")
+    assert await room.sip_header_names() == ["X-Plivo-CallUUID", "From"]
+    assert job.room.rpc == [
+        {"destination_identity": f"sip_{MARKED}", "method": "lk.sip.GetRemoteHeaders", "payload": "{}"}
+    ]
+    job.room.headers = {"headers": ["not", "a", "map"]}
+    assert await room.sip_header_names() == []
+
+
+async def test_shutdown_ends_the_job():
+    job = FakeJob()
+    service.LiveKitCallRoom(job).shutdown()
+    assert job.journal == ["shutdown"]
+
+
+class FakeCall:
+    made: list["FakeCall"] = []
+
+    def __init__(self, room: Any, app: Any, engine: Any, **options: Any) -> None:
+        self.room, self.app, self.engine, self.options = room, app, engine, options
+        self.journal: list[str] = []
+        FakeCall.made.append(self)
+
+    async def run(self) -> None:
+        self.journal.append("run")
+
+    async def save(self) -> None:
+        self.journal.append("save")
+
+
+async def test_the_job_connects_without_subscribing_runs_the_call_and_saves_afterwards(monkeypatch, caplog):
+    for name, value in {**ENV, "VOICE_LOG_SIP_HEADERS": "true"}.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(service, "Call", FakeCall)
+    FakeCall.made = []
+    job = FakeJob(metadata='{"v":1,"claim":"bvc_marked-claim"}')
+    await service.entry(job)
+    [call] = FakeCall.made
+    assert job.journal == [("connect", {"auto_subscribe": service.AutoSubscribe.SUBSCRIBE_NONE})]
+    assert isinstance(call.room, service.LiveKitCallRoom) and call.engine.name == "sarvam_livekit"
+    assert call.options == {"metadata": '{"v":1,"claim":"bvc_marked-claim"}', "log_sip_headers": True}
+    assert call.journal == ["run"], "the main function saves nothing"
+    await service.after_call(job)
+    assert call.journal == ["run", "save"] and job.proc.userdata == {}
+    await service.after_call(job)  # a job that never made a call has nothing to save
+    assert call.journal == ["run", "save"]
+    assert "marked-claim" not in caplog.text and MARKED not in caplog.text
+    await call.app.aclose()
+
+
+async def test_a_phone_call_has_no_metadata(monkeypatch):
+    for name, value in ENV.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(service, "Call", FakeCall)
+    FakeCall.made = []
+    await service.entry(FakeJob())
+    assert FakeCall.made[0].options == {"metadata": None, "log_sip_headers": False}
+    await FakeCall.made[0].app.aclose()

@@ -39,6 +39,12 @@ ARG NEXT_PUBLIC_WHATSAPP_CALL_RECORDING_ENABLED
 # "true" (with calling) shows Add teammate, join and hand over on live calls; the server switch
 # WHATSAPP_CALL_BRIDGE_ENABLED must be "true" too, with WHATSAPP_CALL_TURN_URLS and _SECRET (web). Unset: off.
 ARG NEXT_PUBLIC_WHATSAPP_CALL_BRIDGE_ENABLED
+# "true" shows AI calls (the Voice settings, the "Phone calls" tab of an agent, AI calls in the Calls list); the server switch
+# VOICE_AGENT_ENABLED must be "true" too (worker first, then web). Unset: off, as before.
+ARG NEXT_PUBLIC_VOICE_AGENT_ENABLED
+# The LiveKit project of browser test calls: wss://<project>.livekit.cloud or wss://<project>.india.rtc.livekit.cloud, nothing
+# else. Read by the browser, by connect-src (next.config.ts) and by the server. Unset or another shape: no test calls.
+ARG NEXT_PUBLIC_VOICE_LIVEKIT_URL
 # "true" lets the browser post render errors to /api/ops/client-error (the server switch
 # ERROR_TRACKING_ENABLED must be "true" too, with ERROR_TRACKING_DSN). Unset: the browser sends nothing, as before.
 ARG NEXT_PUBLIC_ERROR_TRACKING_ENABLED

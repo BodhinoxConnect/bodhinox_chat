@@ -45,6 +45,7 @@ export const PAGE_MODULES: Readonly<Record<string, readonly QualityHubModule[]>>
   "/templates": ["templates"],
   "/broadcasts": ["campaigns", "templates"],
   "/agents": ["ai"],
+  "/calling-agent": ["ai"],
   "/forms": ["forms"],
   "/appointments": ["appointments"],
   "/pipelines": ["sales"],

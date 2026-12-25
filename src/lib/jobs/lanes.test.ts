@@ -83,6 +83,12 @@ describe('worker lanes', () => {
     expect(jobLane('audience.freeze_segment')).toBe('bulk');
   });
 
+  it('runs the AI call sweep and the Plivo records reader on the timers lane, and Plivo\'s reports on the inbound lane (ca1-d)', () => {
+    expect(jobLane('voice.calls_sweep')).toBe('timers');
+    expect(jobLane('voice.provider_records')).toBe('timers');
+    expect(jobLane('voice.status')).toBe('inbound');
+  });
+
   describe('WhatsApp calling (v2.0-a)', () => {
     afterEach(() => vi.unstubAllEnvs());
     const callDelivery = (value: Record<string, unknown>) => ({ entry: [{ id: 'waba', changes: [{ field: 'calls', value }] }] });

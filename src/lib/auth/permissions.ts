@@ -16,6 +16,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { ForbiddenError } from './errors';
 import { ACCOUNT_ROLES, hasMinRole, type AccountRole } from './roles';
 import { callingEnabled } from '@/lib/whatsapp/calling/flag';
+import { voiceAgentEnabled } from '@/lib/voice/flag';
 
 export const FEATURE_PERMISSIONS = {
   'campaigns.send': 'agent',
@@ -50,16 +51,23 @@ export const FEATURE_PERMISSIONS = {
   // calls, and turning calling on or off per number.
   'calls.use': 'agent',
   'calls.settings': 'admin',
+  // ca1-a AI calling (listed only while VOICE_AGENT_ENABLED is on): the calls list, call details and a browser
+  // test call; voice settings, agent voice profiles and a line's label and agent; hearing a recording and
+  // reading a transcript (the member must also be able to see the call's conversation: ca1-e).
+  'voice.use': 'agent',
+  'voice.settings': 'admin',
+  'voice.review': 'agent',
 } as const satisfies Record<string, AccountRole>;
 
 export type FeaturePermission = keyof typeof FEATURE_PERMISSIONS;
 export const PERMISSIONS = Object.keys(FEATURE_PERMISSIONS) as FeaturePermission[];
 export const CALL_PERMISSIONS = ['calls.use', 'calls.settings'] as const satisfies readonly FeaturePermission[];
+export const VOICE_PERMISSIONS = ['voice.use', 'voice.settings', 'voice.review'] as const satisfies readonly FeaturePermission[];
 
-/** The permissions the settings grid lists: the calling ones only while the calling switch is on. */
+/** The permissions the settings grid lists: WhatsApp calling and AI calling each only while its own switch is on. */
 export function visiblePermissions(env: Record<string, string | undefined> = process.env): FeaturePermission[] {
-  if (callingEnabled(env)) return PERMISSIONS;
-  return PERMISSIONS.filter((p) => !(CALL_PERMISSIONS as readonly string[]).includes(p));
+  const hidden: readonly string[] = [...(callingEnabled(env) ? [] : CALL_PERMISSIONS), ...(voiceAgentEnabled(env) ? [] : VOICE_PERMISSIONS)];
+  return PERMISSIONS.filter((p) => !hidden.includes(p));
 }
 /** Roles a workspace may restrict (never the owner). */
 export const RESTRICTABLE_ROLES = ['admin', 'agent', 'viewer'] as const satisfies readonly AccountRole[];

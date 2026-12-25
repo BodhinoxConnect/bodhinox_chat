@@ -33,6 +33,15 @@ describe('parseCallFilter', () => {
     }
   });
 
+  it('reads the filters of the combined list (ca1-e) only when they are named', () => {
+    for (const source of ['all', 'whatsapp', 'voice']) expect(parse(`include=voice&source=${source}`).source).toBe(source);
+    expect(parse(`include=voice&line_id=${ID}`)).toMatchObject({ lineId: ID });
+    expect(Object.keys(parse('include=voice'))).toEqual(Object.keys(parse('')));
+    for (const query of ['include=voice&source=ai', 'include=voice&line_id=1']) expect(codeOf(() => parse(query)), query).toBe('invalid_filter 400');
+    // Without include=voice they are unknown names, ignored as every unknown name always was (the list and the CSV export).
+    for (const query of ['source=ai', 'source=voice', 'line_id=1', `line_id=${ID}`, 'include=all&source=ai', 'include=voice,x']) expect(parse(query), query).toEqual(parse(''));
+  });
+
   it('round-trips a cursor and refuses a malformed one', () => {
     const at = '2027-01-01T10:00:00.123456Z';
     for (const cursor of [{ p: 0, at, id: ID }, { p: 1, at, id: ID }, { p: 1 }] as const) {

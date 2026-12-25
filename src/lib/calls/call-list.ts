@@ -31,6 +31,9 @@ import { CALL_TRANSCRIPT_STALE_MINUTES, transcriptState, type CallTranscriptStat
 
 export const CALL_TABS = ['all', 'missed', 'incoming', 'outgoing'] as const;
 export type CallTab = (typeof CALL_TABS)[number];
+/** ca1-e: which calls the Calls page asks for. Read only with include=voice (src/lib/voice/call-list.ts). */
+export const CALL_SOURCES = ['all', 'whatsapp', 'voice'] as const;
+export type CallSource = (typeof CALL_SOURCES)[number];
 export const CALL_PAGE_SIZE = 30;
 export const CALL_PAGE_MAX = 100;
 export const MAX_CALL_RANGE_DAYS = 366;
@@ -80,6 +83,9 @@ export interface CallFilter {
   to: Date | null;
   limit: number;
   cursor: CallCursor | null;
+  /** ca1-e, for the combined list only (listCalls never reads them); absent unless the request names them. */
+  source?: CallSource;
+  lineId?: string;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -136,9 +142,15 @@ export function parseCallFilter(params: URLSearchParams): CallFilter {
   const rawLimit = params.get('limit');
   const limit = rawLimit ? Number(/^\d{1,3}$/.test(rawLimit) ? rawLimit : Number.NaN) : CALL_PAGE_SIZE;
   if (!(limit >= 1 && limit <= CALL_PAGE_MAX)) throw invalid();
+  // Names of the combined list only: without include=voice they are ignored, as they were before it.
+  const combined = params.get('include') === 'voice';
+  const source = combined ? params.get('source') as CallSource | null : null;
+  if (source && !CALL_SOURCES.includes(source)) throw invalid();
+  const lineId = combined ? uuid('line_id') : null;
   return {
     tab, numberId: uuid('number_id'), agentId: uuid('agent_id'), contactId: uuid('contact_id'),
     conversationId: uuid('conversation_id'), from, to, limit, cursor: decodeCallCursor(params.get('cursor')),
+    ...(source ? { source } : {}), ...(lineId ? { lineId } : {}),
   };
 }
 
@@ -173,7 +185,7 @@ const VISIBLE = Prisma.raw(callVisibleSql('c'));
 const RETURNED = Prisma.raw(callReturnedSql('c'));
 const MISSED = Prisma.sql`c.direction = 'inbound' AND c.status = 'missed'`;
 /** Full precision: a millisecond cursor would skip calls started within the same millisecond. */
-const CURSOR_AT = Prisma.raw(`to_char(c.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`);
+export const CURSOR_AT = Prisma.raw(`to_char(c.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`);
 
 interface CallRow {
   id: string; direction: CallListItem['direction']; status: CallStatus;
@@ -249,7 +261,7 @@ function toItem(row: CallRow, mask: boolean, mayAsk: boolean): CallListItem {
 }
 
 /** The filter without its page position, for calls `c` of this workspace the member may see. */
-function whereFor(accountId: string, f: Omit<CallFilter, 'cursor' | 'limit'>): Prisma.Sql {
+function whereFor(accountId: string, f: Omit<CallFilter, 'cursor' | 'limit' | 'source' | 'lineId'>): Prisma.Sql {
   const parts: Prisma.Sql[] = [Prisma.sql`c.account_id = ${accountId}::uuid`, VISIBLE];
   if (f.tab === 'missed') parts.push(MISSED);
   if (f.tab === 'incoming') parts.push(Prisma.sql`c.direction = 'inbound'`);
@@ -269,39 +281,64 @@ function whereFor(accountId: string, f: Omit<CallFilter, 'cursor' | 'limit'>): P
 }
 
 /** JIT off for this transaction: the per-row subplans trigger compilation that costs more than the query (see analytics/calls.ts). */
-async function withoutJit(tx: TenantTransaction): Promise<void> {
+export async function withoutJit(tx: TenantTransaction): Promise<void> {
   await tx.$queryRaw(Prisma.sql`SELECT set_config('jit', 'off', true)`);
 }
 
 export interface CallPage { calls: CallListItem[]; next_cursor: string | null }
 
+/** A row of a page with its exact place: the microsecond text and id a cursor holds. */
+export interface PlacedCall<T> { at: string; id: string; item: T }
+
+/** The Missed tab's phase of this page (see CallCursor); every other tab has one. */
+export const callPhase = (filter: CallFilter): 0 | 1 => (filter.tab === 'missed' ? (filter.cursor?.p ?? 0) : 0);
+
+/** SQL: rows `c` after the cursor, for any table with started_at and a UUID id. Null on a first page. */
+export function afterCursorSql({ cursor }: CallFilter): Prisma.Sql | null {
+  return cursor?.at && cursor.id ? Prisma.sql`(c.started_at, c.id) < (${cursor.at}::timestamptz, ${cursor.id}::uuid)` : null;
+}
+
+/** Up to `limit` + 1 WhatsApp calls of the page, newest first, in the caller's tenant transaction (after withoutJit). */
+export async function placedCalls(tx: TenantTransaction, ctx: TenantContext, filter: CallFilter): Promise<PlacedCall<CallListItem>[]> {
+  const parts = [whereFor(ctx.accountId, filter)];
+  if (filter.tab === 'missed') parts.push(callPhase(filter) === 0 ? Prisma.sql`NOT ${RETURNED}` : RETURNED);
+  const after = afterCursorSql(filter);
+  if (after) parts.push(after);
+  const rows = await tx.$queryRaw<CallRow[]>(Prisma.sql`${callSelect()}
+      WHERE ${Prisma.join(parts, ' AND ')} ORDER BY c.started_at DESC, c.id DESC LIMIT ${filter.limit + 1}`);
+  const mask = await loadPhoneMask(tx, ctx);
+  const mayAsk = await mayAskTranscripts(tx, ctx, rows);
+  return rows.map((row) => ({ at: row.cursor_at, id: row.id, item: toItem(row, mask, mayAsk) }));
+}
+
+/** Whether the Missed tab has any returned WhatsApp call. */
+export async function anyReturnedCall(tx: TenantTransaction, ctx: TenantContext, filter: CallFilter): Promise<boolean> {
+  const [{ more }] = await tx.$queryRaw<{ more: boolean }[]>(Prisma.sql`
+    SELECT EXISTS (SELECT 1 FROM whatsapp_calls c WHERE ${whereFor(ctx.accountId, filter)} AND ${RETURNED}) AS more`);
+  return more;
+}
+
 /**
- * One page, newest first. The Missed tab lists every unreturned call before any returned one: when the first phase
- * runs out, next_cursor starts the second if it has any call (a short or empty page is not filled up from it).
+ * The page of `rows` (sorted, up to `limit` + 1) and its next cursor. The Missed tab lists every unreturned call before
+ * any returned one: when the first phase runs out, the cursor starts the second if it has any call (a short or empty
+ * page is not filled up from it).
  */
+export async function pageOf<T>(filter: CallFilter, rows: PlacedCall<T>[],
+  anyReturned: () => Promise<boolean>): Promise<{ calls: T[]; next_cursor: string | null }> {
+  const phase = callPhase(filter);
+  const page = rows.slice(0, filter.limit);
+  const last = page[page.length - 1];
+  let next: CallCursor | null = null;
+  if (rows.length > filter.limit && last) next = { p: phase, at: last.at, id: last.id };
+  else if (filter.tab === 'missed' && phase === 0 && await anyReturned()) next = { p: 1 };
+  return { calls: page.map((row) => row.item), next_cursor: next ? encodeCallCursor(next) : null };
+}
+
+/** One page of WhatsApp calls, newest first. With AI calls in it: listAllCalls (src/lib/voice/call-list.ts). */
 export async function listCalls(ctx: TenantContext, filter: CallFilter): Promise<CallPage> {
-  const { cursor, limit } = filter;
-  const phase = filter.tab === 'missed' ? (cursor?.p ?? 0) : 0;
-  const where = whereFor(ctx.accountId, filter);
-  const parts = [where];
-  if (filter.tab === 'missed') parts.push(phase === 0 ? Prisma.sql`NOT ${RETURNED}` : RETURNED);
-  if (cursor?.at && cursor.id) parts.push(Prisma.sql`(c.started_at, c.id) < (${cursor.at}::timestamptz, ${cursor.id}::uuid)`);
   return withTenant(ctx, async (tx) => {
     await withoutJit(tx);
-    const rows = await tx.$queryRaw<CallRow[]>(Prisma.sql`${callSelect()}
-      WHERE ${Prisma.join(parts, ' AND ')} ORDER BY c.started_at DESC, c.id DESC LIMIT ${limit + 1}`);
-    const mask = await loadPhoneMask(tx, ctx);
-    const page = rows.slice(0, limit);
-    const mayAsk = await mayAskTranscripts(tx, ctx, page);
-    const last = page[page.length - 1];
-    let next: CallCursor | null = null;
-    if (rows.length > limit && last) next = { p: phase, at: last.cursor_at, id: last.id };
-    else if (filter.tab === 'missed' && phase === 0) {
-      const [{ more }] = await tx.$queryRaw<{ more: boolean }[]>(Prisma.sql`
-        SELECT EXISTS (SELECT 1 FROM whatsapp_calls c WHERE ${where} AND ${RETURNED}) AS more`);
-      if (more) next = { p: 1 };
-    }
-    return { calls: page.map((row) => toItem(row, mask, mayAsk)), next_cursor: next ? encodeCallCursor(next) : null };
+    return pageOf(filter, await placedCalls(tx, ctx, filter), () => anyReturnedCall(tx, ctx, filter));
   });
 }
 

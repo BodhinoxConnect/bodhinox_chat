@@ -98,3 +98,32 @@ describe('calling permissions in the grid (v2.0-a)', () => {
     expect((await res.json()).matrix.agent['calls.use']).toBe(false);
   });
 });
+
+describe('AI calling permissions in the grid (ca1-a)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('are not listed and are refused on write while voice is off, even with WhatsApp calling on', async () => {
+    vi.stubEnv('VOICE_AGENT_ENABLED', '');
+    vi.stubEnv('WHATSAPP_CALLING_ENABLED', 'true');
+    h.role = 'owner';
+    h.rows = [{ role: 'agent', permission: 'voice.review' }];
+    const body = await (await GET()).json();
+    expect(JSON.stringify(body)).not.toContain('voice.');
+    for (const permission of ['voice.use', 'voice.settings', 'voice.review'])
+      expect((await put({ role: 'agent', permission, allowed: false })).status).toBe(400);
+    expect(h.set).not.toHaveBeenCalled();
+  });
+
+  it('are listed and can be taken from a role while voice is on, without showing the WhatsApp calling ones', async () => {
+    vi.stubEnv('VOICE_AGENT_ENABLED', 'true');
+    vi.stubEnv('WHATSAPP_CALLING_ENABLED', '');
+    const body = await (await GET()).json();
+    expect(body.permissions).toEqual(expect.arrayContaining([
+      { key: 'voice.use', minimum_role: 'agent' }, { key: 'voice.settings', minimum_role: 'admin' }, { key: 'voice.review', minimum_role: 'agent' },
+    ]));
+    expect(Object.keys(body.matrix.agent).some((k) => k.startsWith('calls.'))).toBe(false);
+    const res = await put({ role: 'agent', permission: 'voice.review', allowed: false });
+    expect(res.status).toBe(200);
+    expect((await res.json()).matrix.agent['voice.review']).toBe(false);
+  });
+});

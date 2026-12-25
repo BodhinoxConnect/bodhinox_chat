@@ -14,10 +14,12 @@
 //   invoices to purged_invoices, writes the workspace_purges audit row (ids, dates and
 //   counts only) and deletes the accounts row, which cascades to every tenant table
 //   (audit_logs and billing records are kept with account_id cleared). Its stored files
-//   are then removed.
+//   are then removed; the storage job below looks once more on a later day.
 //
 // workspace.purge_storage (global job, the workspace row is gone): removes the stored
-//   files of a purged workspace still marked uncleared, for up to 30 days.
+//   files of a purged workspace still marked uncleared, for up to 30 days. Never marked in the
+//   first hour: an upload address given out before the purge (AI call audio, 10 minutes) still
+//   works then, and no row would lead to a file that arrives through it.
 //
 // Logs carry the workspace id, a reason code and counts, never customer content.
 
@@ -151,14 +153,14 @@ export async function runWorkspacePurge(accountId: string, env: Record<string, s
 
 /**
  * Removes a purged workspace's stored files and records storage_cleared_at once its
- * prefix is empty. Refuses a workspace that has no purge record (never deletes the
+ * prefix is empty and the purge is more than an hour old (no upload can arrive any more). Refuses a workspace that has no purge record (never deletes the
  * files of a live workspace). Returns whether storage is now clear.
  */
 export async function clearPurgedWorkspaceStorage(accountId: string): Promise<boolean> {
   if (!UUID.test(accountId)) throw new Error('Invalid workspace purge job');
   const db = getWorkerPrisma();
-  const purged = await db.$queryRaw<{ cleared: boolean }[]>`
-    SELECT storage_cleared_at IS NOT NULL AS cleared FROM workspace_purges WHERE account_id=${accountId}::uuid`;
+  const purged = await db.$queryRaw<{ cleared: boolean; settled: boolean }[]>`
+    SELECT storage_cleared_at IS NOT NULL AS cleared, purged_at < now() - interval '1 hour' AS settled FROM workspace_purges WHERE account_id=${accountId}::uuid`;
   if (!purged[0]) throw new Error('Workspace has no purge record');
   if (purged[0].cleared) return true;
   if (!storageConfigured()) {
@@ -166,7 +168,7 @@ export async function clearPurgedWorkspaceStorage(accountId: string): Promise<bo
     return false;
   }
   const { done } = await deleteWorkspaceObjects(accountId);
-  if (!done) return false;
+  if (!done || !purged[0].settled) return false;
   await db.$executeRaw`UPDATE workspace_purges SET storage_cleared_at=now()
     WHERE account_id=${accountId}::uuid AND storage_cleared_at IS NULL`;
   return true;

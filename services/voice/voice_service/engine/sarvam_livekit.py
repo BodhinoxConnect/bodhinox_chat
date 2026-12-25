@@ -1,0 +1,571 @@
+"""The engine `sarvam_livekit`: a LiveKit agent session with Sarvam's hearing, model and voice (3.7, 3.8).
+
+Only this file and main.py touch LiveKit. The rules of a call (opener, silence, limit, ending, queue) are in
+call.py and never here. Settings follow Sarvam's LiveKit guide and the CA-0 agent until the CA-0 shake-down
+names a winner.
+
+Nothing here writes spoken text, a number or a provider's error text to a log.
+"""
+
+import asyncio
+import logging
+import time
+from collections.abc import AsyncIterable, AsyncIterator, Callable, Coroutine
+from contextlib import suppress
+from typing import Any, Protocol
+
+from livekit import rtc
+from livekit.agents import (
+    Agent,
+    AgentSession,
+    APIConnectOptions,
+    APIStatusError,
+    StopResponse,
+    function_tool,
+    room_io,
+)
+from livekit.agents.voice import SpeechHandle, io
+from livekit.agents.voice.agent_session import SessionConnectOptions
+from livekit.plugins import krisp, sarvam
+
+from ..language import language_of, look_ahead
+from ..prompt import FOUND, NOTHING_FOUND, WRAP_UP, build_prompt, information
+from ..quiet_logs import log_event
+from ..voices import HEARING_MODEL, VOICE_MODEL, Voice, default_voice, pick_voice
+from .base import (
+    LANGUAGES,
+    CallRoom,
+    CallSettings,
+    EngineEvents,
+    EngineNotReady,
+    FixedLine,
+    Language,
+    Part,
+    Turn,
+    Usage,
+)
+
+NAME = "sarvam_livekit"
+RATE = 24_000  # the voice's own rate; the recording uses the same, so nothing is converted
+FRAME_SECONDS = 0.1  # ready-made sound is handed over in pieces, so an interruption stops it quickly
+STOP_SECONDS = 0.2
+TEMPERATURE = 0.6
+SILENCE_WINDOW_MS = 400
+# The session never gives up by itself: after how many failures a call ends is a rule of call.py.
+MAX_ERRORS = 1000
+REFUSED = (401, 402, 403)  # key refused or credit empty: trying again cannot help
+
+OPENER_TRY = APIConnectOptions(max_retry=0, timeout=3.5)  # inside the 4 s the call gives the engine
+LINE_TRY = APIConnectOptions(max_retry=1, retry_interval=0.2, timeout=4.0)
+CHECKING = "checking"
+
+_PARTS: dict[str, Part] = {"stt_error": "stt", "llm_error": "llm", "tts_error": "tts"}
+
+
+class LiveKitRoom(CallRoom, Protocol):
+    """The room that main.py hands over: the CallRoom of base.py, and LiveKit's own object behind it."""
+
+    rtc_room: rtc.Room
+
+
+def pieces(frame: rtc.AudioFrame, seconds: float = FRAME_SECONDS) -> list[rtc.AudioFrame]:
+    """One long frame as short ones."""
+    data, width = bytes(frame.data), 2 * frame.num_channels
+    step = max(1, round(frame.sample_rate * seconds)) * width
+    return [
+        rtc.AudioFrame(part, frame.sample_rate, frame.num_channels, len(part) // width)
+        for part in (data[start : start + step] for start in range(0, len(data), step))
+    ]
+
+
+def heard_language(code: object) -> Language | None:
+    """The language the recogniser reports, when it is one of ours."""
+    start = str(code or "")[:2].lower()
+    return next((language for language in LANGUAGES if language.startswith(start) and start), None)
+
+
+class PlayedTap(io.AudioOutput):
+    """Sits between the session and the room. Passes sound on unchanged and reports what was really played.
+
+    Sound that was made but cut off by an interruption is never reported, so it is neither recorded nor
+    counted as said.
+    """
+
+    def __init__(
+        self,
+        output: io.AudioOutput,
+        played: Callable[[bytes, int, float], None],
+        finished: Callable[[bool], None],
+    ) -> None:
+        super().__init__(
+            label="VoicePlayedTap",
+            next_in_chain=output,
+            sample_rate=output.sample_rate,
+            capabilities=io.AudioOutputCapabilities(pause=True),
+        )
+        self._report, self._finished = played, finished
+        self._made = bytearray()
+        self._rate = RATE
+        self._span: tuple[float, float] | None = None
+        self.segment: tuple[float, float, bool] | None = None  # start, end, interrupted of the last speech
+
+    def take(self) -> tuple[float, float, bool] | None:
+        segment, self.segment = self.segment, None
+        return segment
+
+    async def capture_frame(self, frame: rtc.AudioFrame) -> None:
+        # Kept before it is passed on: the room may report playback while this call still waits.
+        self._rate = frame.sample_rate
+        self._made += bytes(frame.data)
+        await super().capture_frame(frame)
+        if self.next_in_chain:
+            await self.next_in_chain.capture_frame(frame)
+
+    def flush(self) -> None:
+        super().flush()
+        if self.next_in_chain:
+            self.next_in_chain.flush()
+
+    def clear_buffer(self) -> None:
+        if self.next_in_chain:
+            self.next_in_chain.clear_buffer()
+
+    def on_playback_progressed(self, *, started_at: float, offset: float, duration: float) -> None:
+        super().on_playback_progressed(started_at=started_at, offset=offset, duration=duration)
+        part = bytes(self._made[2 * round(offset * self._rate) : 2 * round((offset + duration) * self._rate)])
+        if part:
+            self._report(part, self._rate, started_at)
+        self._span = (self._span[0] if self._span else started_at, started_at + duration)
+
+    def on_playback_finished(
+        self, *, playback_position: float, interrupted: bool, synchronized_transcript: str | None = None
+    ) -> None:
+        if self._span:
+            self.segment = (*self._span, interrupted)
+        self._made, self._span = bytearray(), None
+        self._finished(interrupted)
+        super().on_playback_finished(
+            playback_position=playback_position,
+            interrupted=interrupted,
+            synchronized_transcript=synchronized_transcript,
+        )
+
+
+class CallAgent(Agent):
+    """The model's side of the call. Before a reply is spoken, its first letters choose language and voice."""
+
+    def __init__(self, engine: "SarvamLiveKitEngine", instructions: str, tools: list[Any]) -> None:
+        super().__init__(instructions=instructions, tools=tools)
+        self._engine = engine
+
+    async def tts_node(self, text: AsyncIterable[str], model_settings: Any) -> AsyncIterator[rtc.AudioFrame]:
+        start, whole = await look_ahead(text)
+        self._engine.switch_to(start)
+        async for frame in Agent.default.tts_node(self, whole, model_settings):
+            yield frame
+
+
+class SarvamLiveKitEngine:
+    name = NAME
+
+    def __init__(self, api_key: str, *, clock: Callable[[], float] = time.time) -> None:
+        self._api_key = api_key
+        self._clock = clock
+        self._call: CallSettings | None = None
+        self._voices: dict[Language, Voice] = {}
+        self._language: Language = "en-IN"
+        self._prompt = ""
+        self._session: AgentSession | None = None
+        self._agent: CallAgent | None = None
+        self._line_tts: Any = None
+        self._events: EngineEvents | None = None
+        self._tap: PlayedTap | None = None
+        self._sounds: dict[FixedLine, rtc.AudioFrame] = {}
+        self._tasks: set[asyncio.Task[Any]] = set()
+        self._lines: list[SpeechHandle] = []  # fixed lines being said; say() reports their turns
+        self._caller_tracks = 0
+        self._heard: Language | None = None
+        self._caller_from: float | None = None
+        self._caller_to: float | None = None
+        self._cut_at: float | None = None
+        self._speaking = False
+        self._reply_ms: list[int] = []
+        self._stop_ms: list[int] = []
+        self._usage: Any = None
+        self._line_characters = 0  # fixed lines are made outside the session, so it does not count them
+
+    # ---- before the answer: nothing here is heard by the caller ----
+
+    async def prepare(self, call: CallSettings) -> None:
+        """Builds the session and turns the opener into sound. Any failure means the call is not answered."""
+        self._call, self._language = call, call.language
+        self._voices = {language: default_voice(language) for language in LANGUAGES}
+        self._voices[call.language] = pick_voice(call.voice_name, call.language)[0]
+        voice = self._voices[call.language]
+        self._prompt = build_prompt(call, voice.gender)
+        try:
+            self._line_tts = self.make_tts(voice, call.speed)
+            self._session = self.make_session(call, voice)
+            self._agent = CallAgent(self, self._prompt, self._tools())
+            sounds = await asyncio.gather(*(self._sound(line, OPENER_TRY) for line in call.opener))
+        except EngineNotReady:
+            raise
+        except Exception as error:
+            raise EngineNotReady(self._code(error)) from None
+        self._sounds.update(zip(call.opener, sounds, strict=True))
+        if self._session.tts:
+            self._session.tts.prewarm()
+        # The goodbye and the "sorry" sentence, so the agent can end politely when speech is down later.
+        self._spawn(self._save(call.saved))
+
+    def make_tts(self, voice: Voice, speed: float) -> Any:
+        return sarvam.TTS(
+            model=VOICE_MODEL,
+            speaker=voice.name,
+            target_language_code=voice.language,
+            pace=speed,
+            speech_sample_rate=RATE,
+            output_audio_codec="linear16",
+            min_buffer_size=30,
+            max_chunk_length=150,
+            api_key=self._api_key,
+        )
+
+    def make_session(self, call: CallSettings, voice: Voice) -> AgentSession:
+        return AgentSession(
+            stt=sarvam.STTRealtime(
+                model=HEARING_MODEL,
+                language="auto",
+                stream_type="fast",
+                mode="transcribe",
+                endpointing="vad",
+                sample_rate=16000,
+                vad_min_silence_ms=SILENCE_WINDOW_MS,
+                api_key=self._api_key,
+            ),
+            llm=sarvam.LLM(model=call.chat_model, temperature=TEMPERATURE, api_key=self._api_key),
+            tts=self.make_tts(voice, call.speed),
+            turn_handling={
+                "turn_detection": "stt",  # the recogniser decides when the caller has finished
+                "endpointing": {"mode": "fixed", "min_delay": 0.25, "max_delay": 2.0},
+                "interruption": {
+                    "enabled": True,
+                    "mode": "vad",
+                    "min_words": 1,
+                    "false_interruption_timeout": 1.5,  # a cough: the sentence goes on
+                    "resume_false_interruption": True,
+                    # Keep listening during the notice. What is heard there is dropped by call.py.
+                    "discard_audio_if_uninterruptible": False,
+                },
+                "preemptive_generation": {"enabled": True},
+            },
+            aec_warmup_duration=None,
+            user_away_timeout=None,  # silence is a rule of call.py
+            conn_options=SessionConnectOptions(
+                stt_conn_options=APIConnectOptions(timeout=5),
+                llm_conn_options=APIConnectOptions(max_retry=1, timeout=8),
+                tts_conn_options=APIConnectOptions(max_retry=1, timeout=5),
+                max_unrecoverable_errors=MAX_ERRORS,
+            ),
+        )
+
+    def room_options(self, call: CallSettings) -> room_io.RoomOptions:
+        phone = call.channel == "pstn"
+        kind = (
+            rtc.ParticipantKind.PARTICIPANT_KIND_SIP
+            if phone
+            else rtc.ParticipantKind.PARTICIPANT_KIND_STANDARD
+        )
+        return room_io.RoomOptions(
+            # Noise removal made for phone sound stays off for a browser's microphone.
+            audio_input=room_io.AudioInputOptions(
+                noise_cancellation=krisp.voice_isolation_telephony() if phone else None
+            ),
+            audio_output=room_io.AudioOutputOptions(sample_rate=RATE, num_channels=1),
+            text_input=False,  # spoken text never goes to the room
+            text_output=False,
+            participant_kinds=[kind],
+        )
+
+    async def _sound(self, line: FixedLine, options: APIConnectOptions) -> rtc.AudioFrame:
+        voice = self._voices[line.language]
+        self._line_tts.update_options(target_language_code=line.language, speaker=voice.name)
+        # The stream copies the options when it is made, so lines of two languages can be made side by side.
+        frame: rtc.AudioFrame = await self._line_tts.synthesize(line.text, conn_options=options).collect()
+        if not frame.samples_per_channel:
+            raise EngineNotReady()
+        self._line_characters += len(line.text)
+        return frame
+
+    async def _save(self, lines: tuple[FixedLine, ...]) -> None:
+        for line in lines:
+            try:
+                self._sounds[line] = await self._sound(line, LINE_TRY)
+            except Exception as error:
+                log_event("saved_line_failed", level=logging.WARNING, status=self._code(error))
+
+    @staticmethod
+    def _code(error: BaseException) -> str:
+        if isinstance(error, APIStatusError) and error.status_code in REFUSED:
+            return "provider_refused"
+        return "engine_not_ready"
+
+    # ---- the answer ----
+
+    async def start(self, room: CallRoom, events: EngineEvents) -> None:
+        """Publishes the agent's sound. With the room's subscription this answers the call."""
+        session, agent, call = self._session, self._agent, self._call
+        if session is None or agent is None or call is None:
+            raise EngineNotReady()
+        self._events = events
+        live: rtc.Room = room.rtc_room  # type: ignore[attr-defined]
+        self._record_caller(live, room)
+        session.on("user_state_changed", self._user_state)
+        session.on("agent_state_changed", self._agent_state)
+        session.on("user_input_transcribed", self._transcribed)
+        session.on("conversation_item_added", self._item)
+        session.on("error", self._error)
+        session.on("close", self._closed)
+        session.on("session_usage_updated", self._usage_updated)
+        await session.start(
+            agent, room=live, record=False, session_host=False, room_options=self.room_options(call)
+        )
+        # Before the first sound: nothing is said until say() is called.
+        if session.output.audio is not None:
+            sink = room.sound
+            self._tap = PlayedTap(
+                session.output.audio,
+                lambda pcm, rate, started_at: sink.agent_sound(pcm, rate, started_at),
+                self._playback_finished,
+            )
+            session.output.audio = self._tap
+
+    def _record_caller(self, live: rtc.Room, room: CallRoom) -> None:
+        """The caller's sound for the recording, as it arrives and before noise removal."""
+
+        def record(track: Any, *_: Any) -> None:
+            if track is not None and track.kind == rtc.TrackKind.KIND_AUDIO:
+                # The stream is made here, not in the task, so no first frame is missed.
+                stream = rtc.AudioStream(track, sample_rate=RATE, num_channels=1, frame_size_ms=20)
+                self._spawn(self._read(stream, room, self._caller_tracks))
+                self._caller_tracks += 1
+
+        live.on("track_subscribed", record)
+        for participant in live.remote_participants.values():
+            for publication in participant.track_publications.values():
+                record(publication.track)
+
+    @staticmethod
+    async def _read(stream: rtc.AudioStream, room: CallRoom, track: int) -> None:
+        try:
+            async for event in stream:
+                room.sound.caller_sound(bytes(event.frame.data), RATE, track)
+        finally:
+            await stream.aclose()
+
+    # ---- words that code speaks ----
+
+    async def say(self, line: FixedLine, interruptible: bool) -> bool:
+        session = self._session
+        if session is None or self._events is None:
+            raise EngineNotReady()
+        frame = self._sounds.get(line)
+        if frame is None:
+            try:
+                frame = await self._sound(line, LINE_TRY)
+            except Exception as error:
+                log_event("line_failed", level=logging.WARNING, status=self._code(error))
+                if self._call and line not in self._call.saved:
+                    self._events.problem("tts", True)
+                return False
+        if not interruptible:
+            # Said at once: whatever is being said stops first.
+            with suppress(RuntimeError):
+                await session.interrupt(force=True)
+        # A reply of the model may still be playing, and its item takes its own segment. What is left from
+        # before is not this line.
+        before = self._tap.segment if self._tap else None
+        handle = session.say(
+            line.text, audio=_frames(frame), allow_interruptions=interruptible, add_to_chat_ctx=True
+        )
+        self._lines.append(handle)
+        try:
+            await handle.wait_for_playout()
+        finally:
+            self._lines.remove(handle)
+        segment = self._tap.segment if self._tap else None
+        if self._tap is None or segment is None or segment is before:
+            return False  # nothing of it was played
+        self._tap.take()
+        played = not (handle.interrupted or segment[2])
+        self._events.turn(
+            Turn("agent", line.text, segment[0], segment[1], line.language, not played, fixed=True)
+        )
+        return played
+
+    def wrap_up(self) -> None:
+        if self._agent:
+            self._spawn(self._agent.update_instructions(f"{self._prompt}\n\n{WRAP_UP}"))
+
+    async def stop(self) -> None:
+        session, self._events = self._session, None
+        if session is None:
+            return
+        with suppress(RuntimeError, TimeoutError):
+            async with asyncio.timeout(STOP_SECONDS):
+                await session.interrupt(force=True)
+        for task in list(self._tasks):
+            task.cancel()
+        self._spawn(session.aclose())  # LiveKit waits for it when the job ends
+
+    # ---- language (3.14) ----
+
+    def switch_to(self, start: str) -> None:
+        """The first letters of a reply decide the language, and the voice follows."""
+        call, session = self._call, self._session
+        if call is None or session is None or session.tts is None:
+            return
+        self._language = language_of(start, self._language, call.allowed_languages)
+        session.tts.update_options(  # type: ignore[attr-defined]
+            target_language_code=self._language, speaker=self._voices[self._language].name
+        )
+
+    # ---- the two tools (3.10, 3.16) ----
+
+    def _tools(self) -> list[Any]:
+        async def look_up(question: str) -> str:
+            self._spawn(self._looked_up(question))
+            return CHECKING  # at once, so the reply never waits
+
+        async def end_call() -> None:
+            if self._events:
+                self._events.end_requested()
+            raise StopResponse()  # the model says nothing more; code speaks the goodbye
+
+        return [
+            function_tool(
+                look_up,
+                name="look_up",
+                description="Searches the knowledge of the business for the answer to the caller's question.",
+            ),
+            function_tool(
+                end_call,
+                name="end_call",
+                description="Ends the call. Only when the caller has clearly finished. No arguments.",
+            ),
+        ]
+
+    async def _looked_up(self, question: str) -> None:
+        events, session = self._events, self._session
+        if events is None or session is None:
+            return
+        chunks = await events.look_up(question)
+        if self._events is None:
+            return  # the call is over
+        found = f"{FOUND}\n{information('looked_up', '\n---\n'.join(chunks))}" if chunks else NOTHING_FOUND
+        with suppress(RuntimeError):  # the session is closing
+            session.generate_reply(instructions=found, tool_choice="none")  # said at the next pause
+
+    # ---- what the session reports ----
+
+    def _user_state(self, event: Any) -> None:
+        at = event.speech_timestamp or event.created_at
+        speaking = event.new_state == "speaking"
+        if speaking:
+            self._caller_from = self._caller_from or at
+            if self._speaking:
+                self._cut_at = self._cut_at or at
+        elif event.old_state == "speaking":
+            self._caller_to = at
+        if self._events:
+            self._events.activity("caller", speaking)
+
+    def _agent_state(self, event: Any) -> None:
+        self._speaking = event.new_state == "speaking"
+        if self._events:
+            self._events.activity("agent", self._speaking)
+            self._events.replying(event.new_state == "thinking")
+
+    def _transcribed(self, event: Any) -> None:
+        if event.is_final:
+            self._heard = heard_language(event.language) or self._heard
+
+    def _playback_finished(self, interrupted: bool) -> None:
+        if interrupted and self._cut_at is not None:
+            delay = round((self._clock() - self._cut_at) * 1000)
+            if 0 <= delay <= 10_000:
+                self._stop_ms.append(delay)
+        self._cut_at = None
+
+    def _item(self, event: Any) -> None:
+        item, events = event.item, self._events
+        role = getattr(item, "role", None)
+        if events is None or role not in ("user", "assistant"):
+            return
+        text = (item.text_content or "").strip()
+        metrics = item.metrics or {}
+        if role == "user":
+            started = metrics.get("started_speaking_at") or self._caller_from or item.created_at
+            ended = max(metrics.get("stopped_speaking_at") or self._caller_to or started, started)
+            self._caller_from = self._caller_to = None
+            if text:
+                events.turn(Turn("caller", text, started, ended, self._heard))
+            return
+        # LiveKit puts the item on its speech before it reports it. say() reports its own lines.
+        if any(item is said for handle in self._lines for said in handle.chat_items):
+            return
+        segment = self._tap.take() if self._tap else None
+        if not text or segment is None:
+            return  # nothing of this reply was played
+        if (delay := metrics.get("e2e_latency")) is not None:
+            self._reply_ms.append(round(delay * 1000))
+        interrupted = bool(item.interrupted or segment[2])
+        events.turn(Turn("agent", text, segment[0], segment[1], self._language, interrupted))
+        events.usage(self.totals())
+
+    def _error(self, event: Any) -> None:
+        self._problem(event.error)
+
+    def _closed(self, event: Any) -> None:
+        if event.error is not None:
+            self._problem(event.error, final=True)
+
+    def _problem(self, problem: Any, final: bool = False) -> None:
+        part = _PARTS.get(getattr(problem, "type", ""))
+        inner = getattr(problem, "error", None)
+        refused = isinstance(inner, APIStatusError) and inner.status_code in REFUSED
+        if refused:
+            log_event("provider_refused", level=logging.ERROR, status=part or "other")
+        if part is None:
+            log_event("engine_error", level=logging.WARNING)
+        elif self._events:
+            self._events.problem(part, final or refused or not getattr(problem, "recoverable", False))
+
+    def _usage_updated(self, event: Any) -> None:
+        self._usage = event.usage
+        if self._events:
+            self._events.usage(self.totals())
+
+    def totals(self) -> Usage:
+        """Whole totals of the call so far."""
+        seconds = tokens_in = tokens_out = None
+        characters: int | None = self._line_characters or None
+        for part in getattr(self._usage, "model_usage", None) or ():
+            if part.type == "stt_usage":
+                seconds = (seconds or 0.0) + part.audio_duration
+            elif part.type == "tts_usage":
+                characters = (characters or 0) + part.characters_count
+            elif part.type == "llm_usage":
+                tokens_in = (tokens_in or 0) + part.input_tokens
+                tokens_out = (tokens_out or 0) + part.output_tokens
+        return Usage(seconds, characters, tokens_in, tokens_out, tuple(self._reply_ms), tuple(self._stop_ms))
+
+    def _spawn(self, work: Coroutine[Any, Any, Any]) -> None:
+        task = asyncio.ensure_future(work)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+
+async def _frames(frame: rtc.AudioFrame) -> AsyncIterator[rtc.AudioFrame]:
+    for piece in pieces(frame):
+        yield piece

@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
-import { evaluateOpsHealth, healthThresholds, readOpsHealth, type DeepHealth, type HealthStatus, type OpsHealthRow } from './health';
+import { evaluateOpsHealth, healthThresholds, readOpsHealth, readVoiceOps, voiceFailures,
+  type DeepHealth, type HealthStatus, type OpsHealthRow, type VoiceOpsRow } from './health';
 
 /**
  * Secondary alert hook (Phase 15). The worker calls tick() after each scheduling pass; at most every
@@ -32,6 +33,8 @@ export interface OpsAlertPayload {
 export interface OpsAlerterOptions {
   url?: string;
   read?: () => Promise<OpsHealthRow>;
+  /** The voice numbers, read after `read`; null or an error = unknown, which changes no other check. */
+  readVoice?: () => Promise<VoiceOpsRow | null>;
   fetchImpl?: typeof fetch;
   now?: () => number;
   everyMs?: number;
@@ -138,12 +141,14 @@ export function failingChecks(health: DeepHealth, thresholds = healthThresholds(
   if (checks.intents && checks.intents.unknown > thresholds.unknownIntentsDegraded) failing.push('intents');
   if (checks.intents && checks.intents.stuckDispatching10m > thresholds.stuckDispatchingDegraded) failing.push('dispatching');
   if (checks.webhooks && checks.webhooks.unprocessed15m > 0) failing.push('webhooks');
+  if (checks.voice !== 'unknown') failing.push(...voiceFailures(checks.voice));
   return failing;
 }
 
 export function alertPayload(health: DeepHealth, previous: HealthStatus, at: Date): OpsAlertPayload {
   const { checks } = health;
   const failing = failingChecks(health);
+  const voice = checks.voice === 'unknown' ? null : checks.voice;
   return {
     source: 'bodhinox-worker',
     text: `Bodhinox operations: ${health.status} (was ${previous})${failing.length ? `; failing: ${failing.join(', ')}` : ''}`,
@@ -159,6 +164,13 @@ export function alertPayload(health: DeepHealth, previous: HealthStatus, at: Dat
       unknownIntents: checks.intents?.unknown ?? null,
       stuckDispatching10m: checks.intents?.stuckDispatching10m ?? null,
       unprocessedWebhooks15m: checks.webhooks?.unprocessed15m ?? null,
+      voiceActiveLines: voice?.activeLines ?? null,
+      voiceRecordsAgeS: voice?.readToAgeS ?? null,
+      voiceUnconfirmed1h: voice?.unconfirmed1h ?? null,
+      voiceUnseen1h: voice?.unseen1h ?? null,
+      voiceIndiaBlock1h: voice?.indiaBlock1h ?? null,
+      voiceBusy1h: voice?.busy1h ?? null,
+      voiceStuck: voice?.stuck ?? null,
     },
     at: at.toISOString(),
   };
@@ -167,6 +179,7 @@ export function alertPayload(health: DeepHealth, previous: HealthStatus, at: Dat
 export function createOpsAlerter(options: OpsAlerterOptions = {}) {
   const url = alertWebhookUrl(options.url ?? process.env.OPS_ALERT_WEBHOOK_URL);
   const read = options.read ?? (() => readOpsHealth(getWorkerPrisma()));
+  const readVoice = options.readVoice ?? (async () => readVoiceOps(getWorkerPrisma()));
   const fetchImpl = options.fetchImpl ?? fetch;
   const now = options.now ?? Date.now;
   const everyMs = options.everyMs ?? 60_000;
@@ -216,7 +229,8 @@ export function createOpsAlerter(options: OpsAlerterOptions = {}) {
       }
       if (!state) return 'skipped';
       // The worker is running this code, so its database being reachable is the app-DB signal here.
-      const health = evaluateOpsHealth(true, await read().catch(() => 'unavailable' as const));
+      const ops = await read().catch(() => 'unavailable' as const);
+      const health = evaluateOpsHealth(true, ops, undefined, undefined, await readVoice().catch(() => null));
       const changed = health.status !== state.reported;
       const repeat = health.status === 'down' && state.sinceSentMs >= repeatDownMs;
       if (!changed && state.pending !== null) { await save(() => store.setPending(null)); if (store === shared) await local.setPending(null); }

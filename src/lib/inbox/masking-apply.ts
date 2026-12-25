@@ -87,6 +87,12 @@ export function maskEmbeddedContact<T>(row: T, mask: boolean): T {
   return { ...record, contact: maskContactRow(record.contact, true) } as T;
 }
 
+/** maskEmbeddedContact for an AI call (ca1-e), which also carries the caller's own number in `remote_phone`. */
+export function maskCallRow<T extends { remote_phone: string | null }>(row: T, mask: boolean): T {
+  if (!mask) return row;
+  return { ...maskEmbeddedContact(row, true), remote_phone: maskContactIdentifier(row.remote_phone) as string | null };
+}
+
 /** Replaces every PHONE_MASK_MARKER object in a JSON value with the masked value. */
 export function maskMarkers<T>(value: T): T {
   if (Array.isArray(value)) return value.map((item) => maskMarkers(item)) as T;

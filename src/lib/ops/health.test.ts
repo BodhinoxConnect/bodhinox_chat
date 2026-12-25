@@ -4,7 +4,9 @@ vi.mock('@/lib/db/prisma', () => ({
   getPrisma: vi.fn(), getPlatformPrisma: vi.fn(), platformDatabaseConfigured: vi.fn(() => false),
 }));
 
-import { deepHealthAuthorized, evaluateOpsHealth, healthThresholds, readOpsHealth, type OpsHealthRow } from './health';
+import { getPlatformPrisma, getPrisma, platformDatabaseConfigured } from '@/lib/db/prisma';
+import { deepHealth, deepHealthAuthorized, evaluateOpsHealth, healthThresholds, readOpsHealth, readVoiceOps, voiceFailures,
+  type OpsHealthRow, type VoiceOpsRow } from './health';
 
 const token = 'a'.repeat(40);
 const healthy: OpsHealthRow = { lastBeatAgeS: 5, pendingDue: 0, oldestDueAgeS: null, expiredRunningLeases: 0, failedJobs1h: 0,
@@ -41,7 +43,7 @@ describe('[OPS-01] deep health evaluation', () => {
     expect(result.status).toBe('ok');
     expect(result.checks).toEqual({ appDb: true, ops: 'ok', worker: { ageS: 5, ok: true },
       queue: { pendingDue: 0, oldestDueS: null, expiredLeases: 0, failed1h: 0 }, intents: { unknown: 0, stuckDispatching10m: 0 },
-      webhooks: { unprocessed15m: 0 }, migrations: { latest: '20261113090100_ops_health_fn' }, memory: null });
+      webhooks: { unprocessed15m: 0 }, migrations: { latest: '20261113090100_ops_health_fn' }, memory: null, voice: 'unknown' });
   });
 
   it('down for a stale or missing heartbeat or an unreachable app database', () => {
@@ -62,7 +64,7 @@ describe('[OPS-01] deep health evaluation', () => {
     expect(evaluateOpsHealth(true, { ...healthy, failedJobs1h: 2 }, { ...thresholds, failedJobsDegraded: 2 }).status).toBe('ok');
     const unconfigured = evaluateOpsHealth(true, 'unconfigured', thresholds);
     expect(unconfigured).toEqual({ status: 'degraded', checks: { appDb: true, ops: 'unconfigured', worker: null, queue: null,
-      intents: null, webhooks: null, migrations: null, memory: null } });
+      intents: null, webhooks: null, migrations: null, memory: null, voice: 'unknown' } });
   });
 
   it('maps the SQL row (bigint counts, fractional ages) with a 2 s statement timeout', async () => {
@@ -80,6 +82,88 @@ describe('[OPS-01] deep health evaluation', () => {
       unknownIntents: 0, stuckDispatching10m: 5, unprocessedWebhooks15m: 4, latestMigration: '20261113090100_ops_health_fn' });
     expect(statements[0]).toContain('statement_timeout');
     expect(statements[0]).toContain('"2000"');
+  });
+});
+
+describe('voice in the deep health check (ca1-d)', () => {
+  const quiet: VoiceOpsRow = { activeLines: 0, readToAgeS: null, unconfirmed1h: 0, unseen1h: 0, indiaBlock1h: 0, busy1h: 0, stuck: 0 };
+  const evaluate = (voice: VoiceOpsRow | null, ops: OpsHealthRow | 'unavailable' = healthy) => evaluateOpsHealth(true, ops, thresholds, undefined, voice);
+  const sqlRow = { active_lines: 1, read_to_age_s: 61.7, unconfirmed_1h: BigInt(2), unseen_1h: 0, india_block_1h: 0, busy_1h: 3, stuck: 0 };
+  /** A client whose ops, memory and voice statements answer as given; an Error rejects. */
+  function client(voice: unknown, ops: unknown = { last_beat_age_s: 5, pending_due: 0, failed_jobs_1h: 0 }) {
+    const options: unknown[] = [];
+    const statements: string[] = [];
+    const query = async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      const text = strings.join('?');
+      statements.push(text + JSON.stringify(values));
+      if (text.includes('crm_ops_voice')) { if (voice instanceof Error) throw voice; return [voice]; }
+      if (text.includes('crm_ops_health')) return [ops];
+      return [];
+    };
+    return { options, statements, db: { $queryRaw: query,
+      $transaction: async (fn: (tx: unknown) => Promise<unknown>, opts: unknown) => { options.push(opts); return fn({ $queryRaw: query }); } } as never };
+  }
+
+  it('an installation without voice changes nothing: zeros are ok, although no record was ever read', () => {
+    expect(voiceFailures(quiet)).toEqual([]);
+    expect(evaluate(quiet).status).toBe('ok');
+    expect(evaluate(quiet).checks.voice).toEqual({ ...quiet, ok: true });
+  });
+
+  it.each<[string, Partial<VoiceOpsRow>]>([
+    ['voice_provider_check', { activeLines: 1, readToAgeS: null }],
+    ['voice_provider_check', { activeLines: 1, readToAgeS: 901 }],
+    ['voice_unconfirmed', { unconfirmed1h: 1 }],
+    ['voice_unseen', { unseen1h: 1 }],
+    ['voice_india_block', { indiaBlock1h: 1 }],
+    ['voice_busy', { busy1h: 1 }],
+    ['voice_stuck', { stuck: 1 }],
+  ])('%s is degraded, never down (%o)', (name, over) => {
+    const row = { ...quiet, ...over };
+    expect(voiceFailures(row)).toEqual([name]);
+    expect(evaluate(row).status).toBe('degraded');
+    expect(evaluate(row).checks.voice).toMatchObject({ ok: false });
+  });
+
+  it('records up to 15 minutes old are fine, and old ones do not matter without an active line', () => {
+    expect(voiceFailures({ ...quiet, activeLines: 1, readToAgeS: 900 })).toEqual([]);
+    expect(voiceFailures({ ...quiet, activeLines: 0, readToAgeS: 90_000 })).toEqual([]);
+  });
+
+  it('never hides a down, and an unknown voice leaves every other result as it is', () => {
+    const dead = { ...healthy, lastBeatAgeS: null };
+    expect(evaluate({ ...quiet, stuck: 9 }, dead).status).toBe('down');
+    expect(evaluate(null, dead).status).toBe('down');
+    expect(evaluate(null).status).toBe('ok');
+    expect(evaluate(null).checks.voice).toBe('unknown');
+    expect(evaluate(null, 'unavailable').status).toBe('degraded');
+  });
+
+  it('reads crm_ops_voice() alone, with a 1 s limit', async () => {
+    const c = client(sqlRow);
+    expect(await readVoiceOps(c.db)).toEqual({ activeLines: 1, readToAgeS: 62, unconfirmed1h: 2, unseen1h: 0, indiaBlock1h: 0, busy1h: 3, stuck: 0 });
+    expect(c.statements).toHaveLength(2);
+    expect(c.statements[0]).toContain('statement_timeout');
+    expect(c.statements[0]).toContain('"1000"');
+    expect(c.statements[1]).not.toContain('crm_ops_health');
+    expect(c.options).toEqual([{ maxWait: 1000, timeout: 1500 }]);
+  });
+
+  it('an error, no row or a missing number is unknown, never a healthy zero', async () => {
+    expect(await readVoiceOps(client(new Error('canceling statement due to statement timeout')).db)).toBeNull();
+    expect(await readVoiceOps(client(undefined).db)).toBeNull();
+    for (const column of Object.keys(sqlRow))
+      expect(await readVoiceOps(client({ ...sqlRow, [column]: undefined }).db), column).toBeNull();
+    expect(await readVoiceOps(client({ ...sqlRow, read_to_age_s: null }).db)).toMatchObject({ readToAgeS: null });
+  });
+
+  it('a failing voice query leaves the deep check alone: a dead worker is still down', async () => {
+    vi.mocked(platformDatabaseConfigured).mockReturnValue(true);
+    vi.mocked(getPrisma).mockReturnValue({ $queryRaw: async () => [] } as never);
+    vi.mocked(getPlatformPrisma).mockReturnValue(client(new Error('function crm_ops_voice() does not exist'), { last_beat_age_s: 500, pending_due: 0 }).db);
+    const health = await deepHealth();
+    expect(health.status).toBe('down');
+    expect(health.checks).toMatchObject({ ops: 'ok', worker: { ageS: 500, ok: false }, voice: 'unknown' });
   });
 });
 

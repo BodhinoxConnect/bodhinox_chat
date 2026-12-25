@@ -14,7 +14,10 @@ export const FEATURES = ['campaign_scheduling', 'contact_export', 'api_campaigns
   'link_page_plus',
   // 20270309300000_link_page_standalone (fix-h): the link page without a published shop. On for every plan
   // (20270309300100_link_page_all_plans, owner decision); shown to customers only while LINK_PAGE_V2_ENABLED.
-  'link_page'] as const;
+  'link_page',
+  // ca1-a voice plan keys: AI calling. Off everywhere until the owner sets it on a plan or per workspace; shown to customers
+  // only while VOICE_AGENT_ENABLED.
+  'voice_agent'] as const;
 export const LIMITS = ['seats', 'segments', 'lists', 'campaign_recipients', 'active_flows', 'active_automations',
   'ai_messages', 'monthly_active_contacts', 'storage_bytes', 'whatsapp_numbers', 'appointment_staff', 'instagram_accounts',
   // Phase 13: AI tokens per IST month across every AI feature (usage_counters metric 'ai_tokens').
@@ -34,7 +37,11 @@ export const LIMITS = ['seats', 'segments', 'lists', 'campaign_recipients', 'act
   'knowledge_sources', 'knowledge_file_bytes', 'ai_context_tokens',
   // 20270204200000_web_chat_tables (2026-12-15): live (not deleted) website chat widgets. Shown to customers only while
   // WEBCHAT_ENABLED.
-  'web_widgets'] as const;
+  'web_widgets',
+  // ca1-a voice plan keys: live (not removed) AI calling lines, and AI calling minutes a month covered by the plan fee (an
+  // allowance, never a cap; a missing number means 0 included minutes, read it through voiceMinutesIncluded). Shown to
+  // customers only while VOICE_AGENT_ENABLED and only to a workspace that has voice_agent.
+  'voice_lines', 'voice_minutes_included'] as const;
 export type Feature = (typeof FEATURES)[number];
 export type LimitKey = (typeof LIMITS)[number];
 
@@ -42,7 +49,7 @@ export type LimitKey = (typeof LIMITS)[number];
 export const FEATURE_GROUPS = [
   { id: 'messaging', features: ['broadcasts', 'campaign_scheduling', 'click_tracking', 'retargeting', 'api_campaigns'] },
   { id: 'channels', features: ['instagram', 'web_chat', 'web_chat_unbranded'] },
-  { id: 'ai', features: ['ai_assistant'] },
+  { id: 'ai', features: ['ai_assistant', 'voice_agent'] },
   { id: 'sell', features: ['storefront', 'courier_shipping', 'appointments', 'online_meetings', 'meta_ads', 'shop_unbranded', 'link_page_plus', 'link_page'] },
   { id: 'data', features: ['contact_export', 'workspace_attributes', 'advanced_reports', 'member_channel_access', 'audit_log'] },
   { id: 'developers', features: ['api_access'] },
@@ -61,11 +68,12 @@ export interface PlanTermsView {
 
 /**
  * Plan keys of features still behind a deploy switch (shop_unbranded: SHOP_WHITE_LABEL_ENABLED; link_page_plus and
- * link_page: LINK_PAGE_V2_ENABLED; the others: WEBCHAT_ENABLED). While a key's switch is off it is
+ * link_page: LINK_PAGE_V2_ENABLED; the voice keys: VOICE_AGENT_ENABLED; the others: WEBCHAT_ENABLED). While a key's switch is off it is
  * removed from the customer plan payloads (src/lib/webchat/plan-keys.ts) and the customer plan components
  * skip keys absent from the payload; the platform console always shows them so the owner can set them.
  */
-export const SWITCHED_PLAN_KEYS = { features: ['web_chat', 'web_chat_unbranded', 'shop_unbranded', 'link_page_plus', 'link_page'], limits: ['web_widgets'] } as const satisfies {
+export const SWITCHED_PLAN_KEYS = { features: ['web_chat', 'web_chat_unbranded', 'shop_unbranded', 'link_page_plus', 'link_page', 'voice_agent'],
+  limits: ['web_widgets', 'voice_lines', 'voice_minutes_included'] } as const satisfies {
   features: readonly Feature[]; limits: readonly LimitKey[];
 };
 
@@ -91,7 +99,7 @@ export const ADDON_LIMIT: Record<AddonKind, LimitKey> = { extra_seats: 'seats', 
  *    manual replies, bot replies to customers and inbound never are.
  *  - hard_per_file: checked for each uploaded file; a larger file is refused.
  *  - per_reply: how much one AI reply may read; never refuses, the reply reads less.
- *  - soft: shown and warned about, never blocks.
+ *  - soft: shown on the usage meters, never blocks and never alerts.
  */
 export const LIMIT_POLICIES = ['hard', 'hard_inbound_exempt', 'hard_addon', 'hard_per_campaign', 'hard_campaign', 'hard_per_file', 'per_reply', 'soft'] as const;
 export type LimitPolicy = (typeof LIMIT_POLICIES)[number];
@@ -124,6 +132,8 @@ export const LIMIT_POLICY: Record<LimitKey, LimitPolicy> = {
   knowledge_file_bytes: 'hard_per_file',
   ai_context_tokens: 'per_reply',
   web_widgets: 'hard',
+  voice_lines: 'hard',
+  voice_minutes_included: 'soft',
 };
 /** Limits on one use (a campaign, a file, a reply), not a running total: no usage meter or usage notice. */
 export const PER_USE_LIMITS = ['campaign_recipients', 'knowledge_file_bytes', 'ai_context_tokens'] as const satisfies readonly LimitKey[];
@@ -138,7 +148,7 @@ export const LIMIT_CEILINGS = { knowledge_sources: 1000, knowledge_file_bytes: 5
 export const withinCeiling = (key: keyof typeof LIMIT_CEILINGS, value: number | null): number =>
   value === null ? LIMIT_CEILINGS[key] : Math.min(Math.max(0, value), LIMIT_CEILINGS[key]);
 /** Limits counted per IST calendar month (reset on the 1st, India time). */
-export const MONTHLY_LIMITS: readonly LimitKey[] = ['ai_messages', 'ai_tokens_monthly', 'monthly_active_contacts', 'messages_monthly'];
+export const MONTHLY_LIMITS: readonly LimitKey[] = ['ai_messages', 'ai_tokens_monthly', 'monthly_active_contacts', 'messages_monthly', 'voice_minutes_included'];
 /** Usage-warning thresholds, percent of a finite limit (usage_notices.threshold). */
 export const USAGE_NOTICE_THRESHOLDS = [80, 100] as const;
 /** v1.3-e, USAGE_ALERT_SETTINGS_ENABLED: the sweep's levels until a workspace saves its own (100 is always one). */

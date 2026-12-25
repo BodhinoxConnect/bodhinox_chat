@@ -219,3 +219,16 @@ describe('Tickets tab (v2.2-e)', () => {
     expect(breadcrumbFor('/tickets', buildSections(['whatsapp'], { tickets: true })).map((c) => c.labelKey)).toEqual(['sales', 'tickets']);
   });
 });
+
+describe('Calling agent section (ca1-e)', () => {
+  it('follows AI in the Grow group, only in a workspace with AI phone calls', () => {
+    const grow = (voice?: boolean) => sidebarGroups(buildSections(['whatsapp'], { voice })).find((g) => g.labelKey === 'groupGrow')!.sections.map((s) => s.id);
+    expect(grow()).toEqual(['automation', 'campaigns', 'ai']);
+    expect(grow(false)).toEqual(grow());
+    expect(grow(true)).toEqual(['automation', 'campaigns', 'ai', 'calling']);
+    const sections = buildSections(['whatsapp'], { voice: true });
+    expect(breadcrumbFor('/calling-agent', sections).map((c) => c.labelKey)).toEqual(['callingAgent']);
+    // The pages it links to stay in their own sections.
+    expect([sectionFor('/inbox/calls', sections)?.id, sectionFor('/agents', sections)?.id, sectionFor('/settings', sections)?.id]).toEqual(['inbox', 'ai', 'settings']);
+  });
+});

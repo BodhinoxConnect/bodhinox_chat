@@ -1,0 +1,24 @@
+# Tool settings only. Packages are pinned in requirements.txt and requirements-dev.txt; a dependency
+# list here would give Dependabot a second thing to update (docs/deployment/railway.md).
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-p no:cacheprovider"
+
+[tool.ruff]
+line-length = 110
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "ASYNC", "S"]
+# S101: tests use assert.
+per-file-ignores = { "tests/**" = ["S"] }
+
+[tool.mypy]
+python_version = "3.13"
+files = ["voice_service"]
+check_untyped_defs = true
+warn_unused_ignores = true
+no_implicit_optional = true

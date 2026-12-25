@@ -23,6 +23,11 @@ import {
   type PlatformEmbeddedSignupRow,
   type PlatformWhatsAppNumberRow,
   type PlatformOverview,
+  VOICE_PROBLEM_KINDS,
+  type PlatformVoiceProblemKind,
+  type PlatformVoiceProblemRow,
+  type PlatformVoiceSummary,
+  type PlatformVoiceWindow,
   type PlatformShopDomainAction,
   type PlatformShopDomainRow,
   type SubscriptionState,
@@ -330,6 +335,43 @@ export async function platformEmbeddedSignups(failuresOnly: boolean, limit: numb
 export async function platformEmbeddedSignupWeek(): Promise<number> {
   const rows = await call((db) => db.$queryRaw<{ count: unknown }[]>`SELECT crm_platform_embedded_signup_week() AS count`);
   return num(rows[0]?.count);
+}
+
+/** AI phone calls: how well Plivo's records are read, lines, and counts of the last 24 hours and 7 days (crm_platform_voice_summary). */
+export async function platformVoiceSummary(): Promise<PlatformVoiceSummary> {
+  const rows = await call((db) => db.$queryRaw<{ summary: Record<string, unknown> }[]>`SELECT crm_platform_voice_summary() AS summary`);
+  const r = rows[0].summary;
+  const time = (v: unknown): string | null => (v == null ? null : new Date(String(v)).toISOString());
+  const maybe = (v: unknown): number | null => (v == null ? null : num(v));
+  const window = (v: unknown): PlatformVoiceWindow => {
+    const w = (v ?? {}) as Record<string, unknown>;
+    return {
+      completed: num(w.completed), missed: num(w.missed), failed: num(w.failed), unknown: num(w.unknown), confirmed: num(w.confirmed),
+      notConfirmed: num(w.not_confirmed), cannotCheck: num(w.cannot_check), unseenExpected: num(w.unseen_expected), unseenOther: num(w.unseen_other),
+      ambiguous: num(w.ambiguous), settledLater: num(w.settled_late), disagrees: num(w.disagrees), durationGap: num(w.duration_gap),
+      busy: num(w.busy), indiaBlock: num(w.india_block),
+    };
+  };
+  const lines = (r.lines ?? {}) as Record<string, unknown>;
+  const reply = (r.reply_7d ?? {}) as Record<string, unknown>;
+  return {
+    readTo: time(r.read_to), lastOkAt: time(r.last_ok_at), lastError: (r.last_error as string | null) ?? null, lastErrorAt: time(r.last_error_at),
+    lastWebhookAt: time(r.last_webhook_at), lines: { pending: num(lines.pending), active: num(lines.active), paused: num(lines.paused) },
+    liveNow: num(r.live_calls), day: window(r.last_24h), week: window(r.last_7d),
+    reply: { calls: num(reply.calls), p50Ms: maybe(reply.p50_ms), p95Ms: maybe(reply.p95_ms) },
+  };
+}
+
+/** Calls that need a look in the last 30 days, newest first (crm_platform_voice_problems; at most 100). Fixed columns: ids and codes only. */
+export async function platformVoiceProblems(limit: number): Promise<PlatformVoiceProblemRow[]> {
+  const rows = await call((db) => db.$queryRaw<Record<string, unknown>[]>`SELECT * FROM crm_platform_voice_problems(${limit}::int)`);
+  const s = (v: unknown): string | null => (v == null ? null : String(v));
+  const flag = (v: unknown): boolean | null => (v == null ? null : v === true);
+  return rows.filter((r) => (VOICE_PROBLEM_KINDS as readonly unknown[]).includes(r.kind)).map((r) => ({
+    at: iso(r.at), accountId: s(r.account_id), accountName: s(r.account_name), kind: r.kind as PlatformVoiceProblemKind,
+    providerCode: r.provider_code == null ? null : num(r.provider_code), callUuid: s(r.call_uuid), answered: flag(r.answered),
+    rowExpected: flag(r.row_expected), callStatus: s(r.call_status), callId: s(r.call_id),
+  }));
 }
 
 /** Failed jobs of the last 7 days, newest first: ids, types and counts only; dismissed failures only when asked. */

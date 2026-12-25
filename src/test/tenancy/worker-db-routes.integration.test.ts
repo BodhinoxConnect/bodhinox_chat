@@ -12,6 +12,7 @@ import {
   type TenantFixture, type TenantPair,
 } from './fixtures';
 import { callRoute } from './request-scope';
+import { answered, finish, grantCall, metrics, postVoice, resetVoice, sendVoice, setUpVoice, turn, VOICE_TEST_SECRET } from './voice';
 
 vi.mock('next/headers', async () => (await import('./request-scope')).nextHeadersMock);
 
@@ -274,5 +275,39 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] worker-database routes keep tenant
     const settings = await import('@/app/api/integrations/shopify/route');
     const text = await (await callRoute(settings.GET, await signedRequest(a.users.admin, 'GET', '/api/integrations/shopify'))).text();
     expect(text).not.toContain(b.shop);
+  }, 60000);
+
+  it("internal/voice/*: the dialled line or the call's token decides the tenant; A's staff session and A's token never reach B (ca1-b)", async () => {
+    const env = { VOICE_INTERNAL_SECRET: VOICE_TEST_SECRET, VOICE_AGENT_ENABLED: 'true', VOICE_MAX_LIVE_CALLS: '500', VOICE_MAX_LIVE_CALLS_PER_WORKSPACE: '500' };
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+    const voice = [await setUpVoice(pair.a), await setUpVoice(pair.b)];
+    const [voiceA, voiceB] = voice;
+    try {
+      await resetVoice(voice);
+      const callB = await grantCall(voiceB), callA = await grantCall(voiceA);
+      const rows = async (accountId: string) => {
+        const found: Record<string, unknown> = {};
+        for (const table of ['voice_calls', 'voice_call_tokens', 'voice_call_turns', 'voice_call_events', 'voice_call_metrics', 'voice_call_recordings'])
+          found[table] = (await fixtureOwnerPool().query(`SELECT t::text AS row FROM ${table} t WHERE account_id=$1 ORDER BY 1`, [accountId])).rows;
+        return found;
+      };
+      const beforeB = await rows(b.accountId);
+      const turns = { turns: [turn(0)], events: [answered()] };
+      // B's own owner session, without the service's signature, opens nothing.
+      const staff = await signedRequest(b.users.owner, 'POST', '/api/internal/voice/turns', turns);
+      expect((await sendVoice('turns', staff)).body).toEqual({ error: 'bad_signature' });
+      // A's token beside B's session: written to A only, and a body cannot name B.
+      const cookie = staff.headers.get('cookie')!;
+      expect((await postVoice('turns', turns, callA.token, { cookie })).status).toBe(200);
+      expect((await postVoice('metrics', metrics(1, 1), callA.token)).status).toBe(200);
+      for (const target of [{ account_id: b.accountId }, { call_id: callB.callId }])
+        expect((await postVoice('finish', { ...finish(), ...target }, callA.token)).status).toBe(422);
+      expect((await postVoice('finish', finish(), callA.token)).status).toBe(200);
+      expect((await rows(a.accountId)).voice_call_turns).toHaveLength(1);
+      expect(await rows(b.accountId)).toEqual(beforeB);
+    } finally {
+      vi.unstubAllEnvs();
+      await fixtureOwnerPool().query('DELETE FROM voice_calls WHERE account_id = ANY($1::uuid[])', [[a.accountId, b.accountId]]);
+    }
   }, 60000);
 });

@@ -4,6 +4,7 @@ import {
   GetObjectCommand,
   DeleteObjectCommand,
   DeleteObjectsCommand,
+  HeadObjectCommand,
   ListObjectsV2Command,
   CreateMultipartUploadCommand,
   UploadPartCommand,
@@ -307,13 +308,43 @@ export async function getPrivateObject(key: string): Promise<{ body: ReadableStr
 export async function privateObjectUrl(key: string, expiresIn: number): Promise<string> {
   return getSignedUrl(s3(), new GetObjectCommand({ Bucket: process.env.S3_BUCKET, Key: key }), { expiresIn });
 }
+/** Storage refused to delete these keys; the others of the same call are gone. */
+export class ObjectsNotDeletedError extends Error {
+  constructor(public readonly keys: string[]) {
+    super('Object delete failed');
+    this.name = 'ObjectsNotDeletedError';
+  }
+}
+/**
+ * A presigned PUT for one private object (ca1-b: the voice service uploads one call recording). Type, length and SHA-256
+ * are part of the signature, so a store that honours signed headers takes only the declared file; If-None-Match keeps a stored one from being
+ * replaced (a repeated upload then gets 412). The upload must send exactly `headers`. The address is a credential.
+ */
+export async function privateUploadUrl(key: string,
+  file: { contentType: string; bytes: number; sha256: string; expiresIn: number }): Promise<{ url: string; headers: Record<string, string> }> {
+  const checksum = Buffer.from(file.sha256, 'hex').toString('base64');
+  const url = await getSignedUrl(s3(), new PutObjectCommand({
+    Bucket: process.env.S3_BUCKET, Key: key, ContentType: file.contentType, ContentLength: file.bytes, ChecksumSHA256: checksum, IfNoneMatch: '*',
+  }), {
+    expiresIn: file.expiresIn,
+    // The presigner leaves the type unsigned and moves x-amz headers into the address unless told otherwise.
+    signableHeaders: new Set(['content-type']), unhoistableHeaders: new Set(['x-amz-checksum-sha256']),
+  });
+  return { url, headers: {
+    'Content-Type': file.contentType, 'Content-Length': String(file.bytes), 'If-None-Match': '*', 'x-amz-checksum-sha256': checksum,
+  } };
+}
 export async function deletePrivateObjects(keys: string[]): Promise<void> {
   if (!keys.length) return;
   if (keys.length > 1000) throw new Error('Too many objects');
   const result = await s3().send(new DeleteObjectsCommand({
     Bucket: process.env.S3_BUCKET, Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
   }));
-  if (result.Errors?.length) throw new Error('Object delete failed');
+  if (result.Errors?.length) {
+    const refused = result.Errors.map((error) => error.Key);
+    // An error that names none of the keys could be about any of them.
+    throw new ObjectsNotDeletedError(refused.every((key): key is string => !!key && keys.includes(key)) ? refused : keys);
+  }
 }
 /** Stores a private object unless its key is already taken ('exists'): a repeated upload or a job run again changes nothing. */
 export async function putPrivateObjectOnce(key: string, body: Uint8Array, contentType: string): Promise<'stored' | 'exists'> {
@@ -330,6 +361,23 @@ export async function putPrivateObjectOnce(key: string, body: Uint8Array, conten
 export function isMissingObject(error: unknown): boolean {
   const e = error as { name?: string; $metadata?: { httpStatusCode?: number } };
   return e?.name === 'NoSuchKey' || e?.$metadata?.httpStatusCode === 404;
+}
+/**
+ * The stored size of one private object, or null when storage says it is not there. Throws when storage gives no
+ * usable answer in time, so a caller never mistakes an outage or a wrong bucket for a missing file.
+ */
+export async function privateObjectSize(key: string, timeoutMs = 3_000): Promise<number | null> {
+  const options = { abortSignal: AbortSignal.timeout(timeoutMs) };
+  try {
+    const { ContentLength: size } = await s3().send(new HeadObjectCommand({ Bucket: process.env.S3_BUCKET, Key: key }), options);
+    if (typeof size !== 'number') throw new Error('Object size unknown');
+    return size;
+  } catch (error) {
+    if (!isMissingObject(error)) throw error;
+  }
+  // A HEAD reply has no body, so a missing bucket is the same bare 404 as a missing key: listing fails without the bucket.
+  await s3().send(new ListObjectsV2Command({ Bucket: process.env.S3_BUCKET, Prefix: key, MaxKeys: 1 }), options);
+  return null;
 }
 /** One private object, or the byte range `start`-`end` (inclusive) of it, streamed. `contentRange` is storage's own header. */
 export async function getPrivateObjectRange(key: string, range?: { start: number; end?: number }): Promise<{

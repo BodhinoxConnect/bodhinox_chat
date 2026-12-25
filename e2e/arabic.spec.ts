@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fixtures, login, settled } from './fixtures';
 import { testDatabase } from './global-setup';
+import { mirrored } from './ui';
 
 // v1.1-p Arabic and right-to-left (APP_EXTRA_LOCALES=ar comes from scripts/e2e-server.cjs). As in hindi.spec.ts the
 // language comes from the cookie and the locale answer is stubbed, so nothing is stored for the shared test user.
 
-const KEY_PATH = /^[A-Z][A-Za-z]+\.[a-zA-Z]/;
 let conversationId = '';
 
 test.beforeAll(async () => {
@@ -30,15 +30,6 @@ async function inArabic(page: Page) {
     json: { language: 'ar', workspace_language: null, effective: 'ar', changed: false, available: ['en', 'es', 'ko', 'pt', 'ar'] },
   }));
   await page.context().addCookies([{ name: 'bodhinox_locale', value: 'ar', url: page.url(), httpOnly: true, sameSite: 'Lax' }]);
-}
-
-async function mirrored(page: Page) {
-  const html = page.locator('html');
-  await expect(html).toHaveAttribute('lang', 'ar');
-  await expect(html).toHaveAttribute('dir', 'rtl');
-  expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toMatch(/Arabic/i);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'no sideways scrolling').toBe(true);
-  for (const heading of await page.getByRole('heading').allInnerTexts()) expect(heading).not.toMatch(KEY_PATH);
 }
 
 /** The seeded customer message: how its direction is resolved, and its gap to each edge of the paragraph. */

@@ -21,8 +21,10 @@ export const RTL_SCOPE = [
   'src/app/(dashboard)/dashboard/page.tsx',
   'src/app/(dashboard)/contacts/page.tsx',
   'src/app/(dashboard)/notifications/page.tsx',
+  'src/app/(dashboard)/inbox/calls/**/*.tsx',
   'src/app/(dashboard)/settings/page.tsx',
   'src/components/{ui,layout,inbox,notifications,contacts,dashboard,pwa,tasks}/**/*.{ts,tsx}',
+  'src/components/{voice,calls/call-history}/**/*.{ts,tsx}',
   'src/components/settings/settings-*.tsx',
   'src/components/settings/{section-tabs-bar,profile-form,appearance-panel,security-panel,password-form,sessions-card,browser-notifications-card,notification-preferences,workspace-section}.tsx',
 ];

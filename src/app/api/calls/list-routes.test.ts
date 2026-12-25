@@ -8,7 +8,7 @@ const USER = '22222222-2222-4222-8222-222222222222';
 const h = vi.hoisted(() => ({
   role: 'agent', restricted: false, masked: false, rateOk: true,
   getCurrentAccount: vi.fn(), requireRole: vi.fn(), requirePermission: vi.fn(), checkRateLimit: vi.fn(),
-  listCalls: vi.fn(), missedConversationIds: vi.fn(), exportCallsCsv: vi.fn(),
+  listCalls: vi.fn(), missedConversationIds: vi.fn(), exportCallsCsv: vi.fn(), listAllCalls: vi.fn(),
 }));
 
 vi.mock('@/lib/auth/account', async () => {
@@ -42,6 +42,8 @@ vi.mock('@/lib/calls/call-list', async (original) => ({
   ...(await original<object>()), listCalls: h.listCalls, missedConversationIds: h.missedConversationIds, exportCallsCsv: h.exportCallsCsv,
 }));
 
+vi.mock('@/lib/voice/call-list', () => ({ listAllCalls: h.listAllCalls }));
+
 import { CallError } from '@/lib/calls/errors';
 import { GET as exportGET } from './export/route';
 import { GET as missedGET } from './missed/route';
@@ -60,7 +62,7 @@ beforeEach(() => {
   h.missedConversationIds.mockResolvedValue(['c1']);
   h.exportCallsCsv.mockResolvedValue({ csv: '\uFEFF"x"\r\n', rows: 1 });
 });
-afterEach(() => { delete process.env.WHATSAPP_CALLING_ENABLED; });
+afterEach(() => { delete process.env.WHATSAPP_CALLING_ENABLED; delete process.env.VOICE_AGENT_ENABLED; });
 
 describe('call history routes', () => {
   it('answer 404 while the switch is off, before any session read', async () => {
@@ -113,5 +115,48 @@ describe('call history routes', () => {
     h.exportCallsCsv.mockRejectedValueOnce(new CallError('too_many', 400));
     const many = await get(exportGET);
     expect([many.status, await many.json()]).toEqual([400, { error: 'too_many', code: 'too_many' }]);
+  });
+});
+
+describe('the combined list (ca1-e)', () => {
+  beforeEach(() => {
+    h.listAllCalls.mockReset().mockResolvedValue({ calls: [{ kind: 'voice' }], next_cursor: null });
+    process.env.VOICE_AGENT_ENABLED = 'true';
+  });
+
+  it('stays WhatsApp only unless the request asks for voice and voice is on', async () => {
+    expect((await get(listGET, '?source=voice')).status).toBe(200);
+    delete process.env.VOICE_AGENT_ENABLED;
+    expect((await get(listGET, '?include=voice')).status).toBe(200);
+    expect(h.listCalls).toHaveBeenCalledTimes(2);
+    expect(h.listAllCalls).not.toHaveBeenCalled();
+  });
+
+  it('serves both, or AI calls alone while WhatsApp calling is off', async () => {
+    const both = await get(listGET, '?include=voice&tab=missed');
+    expect([both.status, both.headers.get('cache-control'), await both.json()]).toEqual([200, 'private, no-store', { calls: [{ kind: 'voice' }], next_cursor: null }]);
+    expect(h.listAllCalls).toHaveBeenLastCalledWith(tenant('agent'), expect.objectContaining({ tab: 'missed' }), { whatsapp: true });
+    delete process.env.WHATSAPP_CALLING_ENABLED;
+    expect((await get(listGET, '?include=voice')).status).toBe(200);
+    expect(h.listAllCalls).toHaveBeenLastCalledWith(tenant('agent'), expect.anything(), { whatsapp: false });
+    expect(h.listCalls).not.toHaveBeenCalled();
+  });
+
+  it('is 404 before the session is read with both off, and for WhatsApp calls alone while WhatsApp calling is off', async () => {
+    delete process.env.WHATSAPP_CALLING_ENABLED;
+    expect((await get(listGET)).status).toBe(404);
+    delete process.env.VOICE_AGENT_ENABLED;
+    expect((await get(listGET, '?include=voice')).status).toBe(404);
+    expect(h.getCurrentAccount).not.toHaveBeenCalled();
+  });
+
+  it('refuses a bad filter, a spent limit and a failed voice read as a whole', async () => {
+    for (const query of ['?include=voice&source=ai', '?include=voice&line_id=1'])
+      expect((await get(listGET, query)).status, query).toBe(400);
+    h.listAllCalls.mockRejectedValueOnce(new Error('voice read failed'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect((await get(listGET, '?include=voice')).status).toBe(500);
+    h.rateOk = false;
+    expect((await get(listGET, '?include=voice')).status).toBe(429);
   });
 });

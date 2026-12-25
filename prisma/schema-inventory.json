@@ -25737,6 +25737,1354 @@
         "reference": null,
         "definition": "created_at timestamptz NOT NULL DEFAULT now()"
       }
+    ],
+    "voice_webhook_receipts": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "gen_random_uuid()",
+        "reference": null,
+        "definition": "id uuid PRIMARY KEY DEFAULT gen_random_uuid()"
+      },
+      {
+        "name": "provider",
+        "type": "text",
+        "nullable": false,
+        "default": "'plivo'",
+        "reference": null,
+        "definition": "provider text NOT NULL DEFAULT 'plivo' CHECK (provider IN ('plivo'))"
+      },
+      {
+        "name": "source",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "source text NOT NULL CHECK (source IN ('webhook', 'record'))"
+      },
+      {
+        "name": "dedupe_key",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "dedupe_key text NOT NULL UNIQUE CHECK (dedupe_key ~ '^[0-9a-f]{64}$')"
+      },
+      {
+        "name": "call_uuid",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "call_uuid text NOT NULL CHECK (call_uuid ~ '^[A-Za-z0-9-]{8,64}$')"
+      },
+      {
+        "name": "direction",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "direction text NOT NULL CHECK (direction IN ('inbound', 'outbound'))"
+      },
+      {
+        "name": "line_number",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "line_number text CHECK (line_number ~ '^[1-9][0-9]{7,14}$')"
+      },
+      {
+        "name": "caller_number",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "caller_number text CHECK (caller_number ~ '^[0-9]{5,15}$')"
+      },
+      {
+        "name": "initiated_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "initiated_at timestamptz NOT NULL"
+      },
+      {
+        "name": "answered_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "answered_at timestamptz"
+      },
+      {
+        "name": "ended_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "ended_at timestamptz NOT NULL"
+      },
+      {
+        "name": "duration_seconds",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "duration_seconds integer CHECK (duration_seconds BETWEEN 0 AND 86400)"
+      },
+      {
+        "name": "hangup_code",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "hangup_code integer CHECK (hangup_code BETWEEN 0 AND 99999)"
+      },
+      {
+        "name": "hangup_source",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "hangup_source text CHECK (hangup_source ~ '^[a-z_]{1,20}$')"
+      },
+      {
+        "name": "outcome",
+        "type": "text",
+        "nullable": false,
+        "default": "'waiting'",
+        "reference": null,
+        "definition": "outcome text NOT NULL DEFAULT 'waiting' CHECK (outcome IN ('waiting', 'matched', 'disagrees', 'duration_gap', 'unseen', 'ambiguous', 'no_line', 'not_active', 'outbound', 'erased'))"
+      },
+      {
+        "name": "row_expected",
+        "type": "boolean",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "row_expected boolean"
+      },
+      {
+        "name": "looks",
+        "type": "smallint",
+        "nullable": false,
+        "default": "0",
+        "reference": null,
+        "definition": "looks smallint NOT NULL DEFAULT 0 CHECK (looks BETWEEN 0 AND 5)"
+      },
+      {
+        "name": "line_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "line_id uuid"
+      },
+      {
+        "name": "call_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "call_id uuid"
+      },
+      {
+        "name": "received_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "received_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "processed_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "processed_at timestamptz"
+      }
+    ],
+    "voice_provider_checks": [
+      {
+        "name": "provider",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "provider text PRIMARY KEY CHECK (provider IN ('plivo'))"
+      },
+      {
+        "name": "read_to",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "read_to timestamptz"
+      },
+      {
+        "name": "last_ok_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "last_ok_at timestamptz"
+      },
+      {
+        "name": "last_error",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "last_error text CHECK (last_error ~ '^[a-z_]{1,40}$')"
+      },
+      {
+        "name": "last_error_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "last_error_at timestamptz"
+      },
+      {
+        "name": "deep_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "deep_at timestamptz"
+      },
+      {
+        "name": "deep_to",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "deep_to timestamptz"
+      }
+    ],
+    "voice_internal_receipts": [
+      {
+        "name": "nonce",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "nonce text PRIMARY KEY CHECK (nonce ~ '^[A-Za-z0-9_-]{22}$')"
+      },
+      {
+        "name": "kid",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "kid text NOT NULL CHECK (kid ~ '^v[0-9a-f]{12}$')"
+      },
+      {
+        "name": "route",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "route text NOT NULL CHECK (route IN ('claim', 'inbound', 'session', 'knowledge', 'turns', 'metrics', 'recording-url', 'finish'))"
+      },
+      {
+        "name": "received_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "received_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "voice_call_tokens": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "gen_random_uuid()",
+        "reference": null,
+        "definition": "id uuid PRIMARY KEY DEFAULT gen_random_uuid()"
+      },
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "call_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "call_id uuid NOT NULL"
+      },
+      {
+        "name": "agent_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "agent_id uuid"
+      },
+      {
+        "name": "issue_no",
+        "type": "smallint",
+        "nullable": false,
+        "default": "1",
+        "reference": null,
+        "definition": "issue_no smallint NOT NULL DEFAULT 1 CHECK (issue_no BETWEEN 1 AND 3)"
+      },
+      {
+        "name": "instance_id",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "instance_id text CHECK (instance_id ~ '^[A-Za-z0-9_-]{22}$')"
+      },
+      {
+        "name": "attempt",
+        "type": "smallint",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "attempt smallint CHECK (attempt BETWEEN 1 AND 9)"
+      },
+      {
+        "name": "actions",
+        "type": "text[]",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "actions text[] NOT NULL CHECK (cardinality(actions) BETWEEN 1 AND 6 AND actions <@ ARRAY['session', 'knowledge', 'turns', 'metrics', 'recording', 'finish']::text[])"
+      },
+      {
+        "name": "claim_hash",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "claim_hash text UNIQUE CHECK (claim_hash ~ '^[0-9a-f]{64}$')"
+      },
+      {
+        "name": "claim_expires_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "claim_expires_at timestamptz"
+      },
+      {
+        "name": "claimed_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "claimed_at timestamptz"
+      },
+      {
+        "name": "token_hash",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "token_hash text UNIQUE CHECK (token_hash ~ '^[0-9a-f]{64}$')"
+      },
+      {
+        "name": "issued_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "issued_at timestamptz"
+      },
+      {
+        "name": "expires_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "expires_at timestamptz"
+      },
+      {
+        "name": "slot_until",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "slot_until timestamptz"
+      },
+      {
+        "name": "finished_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "finished_at timestamptz"
+      },
+      {
+        "name": "revoked_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "revoked_at timestamptz"
+      },
+      {
+        "name": "revoked_reason",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "revoked_reason text CHECK (revoked_reason IN ('reissued', 'operator'))"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "voice_settings": [
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid PRIMARY KEY DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "enabled",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "enabled boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "recording_mode",
+        "type": "text",
+        "nullable": false,
+        "default": "'on'",
+        "reference": null,
+        "definition": "recording_mode text NOT NULL DEFAULT 'on' CHECK (recording_mode IN ('off', 'on'))"
+      },
+      {
+        "name": "retention_days",
+        "type": "integer",
+        "nullable": false,
+        "default": "90",
+        "reference": null,
+        "definition": "retention_days integer NOT NULL DEFAULT 90 CHECK (retention_days BETWEEN 7 AND 365)"
+      },
+      {
+        "name": "default_max_call_seconds",
+        "type": "integer",
+        "nullable": false,
+        "default": "300",
+        "reference": null,
+        "definition": "default_max_call_seconds integer NOT NULL DEFAULT 300 CHECK (default_max_call_seconds BETWEEN 60 AND 900)"
+      },
+      {
+        "name": "consent_confirmed_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "consent_confirmed_at timestamptz"
+      },
+      {
+        "name": "consent_confirmed_by",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "consent_confirmed_by uuid"
+      },
+      {
+        "name": "updated_by",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "updated_by uuid"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "voice_lines": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "gen_random_uuid()",
+        "reference": null,
+        "definition": "id uuid PRIMARY KEY DEFAULT gen_random_uuid()"
+      },
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "label",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "label text NOT NULL CHECK (char_length(label) BETWEEN 1 AND 80 AND label = btrim(label))"
+      },
+      {
+        "name": "phone_number",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "phone_number text NOT NULL CHECK (phone_number ~ '^[1-9][0-9]{7,14}$')"
+      },
+      {
+        "name": "provider",
+        "type": "text",
+        "nullable": false,
+        "default": "'plivo'",
+        "reference": null,
+        "definition": "provider text NOT NULL DEFAULT 'plivo' CHECK (provider IN ('plivo'))"
+      },
+      {
+        "name": "sip_trunk_id",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "sip_trunk_id text CHECK (sip_trunk_id ~ '^[A-Za-z0-9_-]{1,128}$')"
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "nullable": false,
+        "default": "'pending'",
+        "reference": null,
+        "definition": "status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'paused'))"
+      },
+      {
+        "name": "agent_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "agent_id uuid"
+      },
+      {
+        "name": "created_by",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "created_by uuid"
+      },
+      {
+        "name": "deleted_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "deleted_at timestamptz"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "voice_agent_profiles": [
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "agent_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "agent_id uuid NOT NULL"
+      },
+      {
+        "name": "enabled",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "enabled boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "language",
+        "type": "text",
+        "nullable": false,
+        "default": "'en-IN'",
+        "reference": null,
+        "definition": "language text NOT NULL DEFAULT 'en-IN' CHECK (language ~ '^[a-z]{2,3}-[A-Z]{2}$')"
+      },
+      {
+        "name": "switch_languages",
+        "type": "text[]",
+        "nullable": false,
+        "default": "'{}'",
+        "reference": null,
+        "definition": "switch_languages text[] NOT NULL DEFAULT '{}' CHECK (cardinality(switch_languages) <= 4)"
+      },
+      {
+        "name": "voice_name",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "voice_name text CHECK (voice_name ~ '^[A-Za-z0-9_.:-]{1,64}$')"
+      },
+      {
+        "name": "speed",
+        "type": "numeric(3,2)",
+        "nullable": false,
+        "default": "1.00",
+        "reference": null,
+        "definition": "speed numeric(3,2) NOT NULL DEFAULT 1.00 CHECK (speed BETWEEN 0.50 AND 2.00)"
+      },
+      {
+        "name": "formality",
+        "type": "text",
+        "nullable": false,
+        "default": "'polite'",
+        "reference": null,
+        "definition": "formality text NOT NULL DEFAULT 'polite' CHECK (formality IN ('polite', 'formal', 'casual'))"
+      },
+      {
+        "name": "greeting",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "greeting text CHECK (char_length(greeting) BETWEEN 1 AND 300)"
+      },
+      {
+        "name": "max_call_seconds",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "max_call_seconds integer CHECK (max_call_seconds BETWEEN 60 AND 900)"
+      },
+      {
+        "name": "updated_by",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "updated_by uuid"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "voice_calls": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "gen_random_uuid()",
+        "reference": null,
+        "definition": "id uuid PRIMARY KEY DEFAULT gen_random_uuid()"
+      },
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "channel",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "channel text NOT NULL CHECK (channel IN ('pstn', 'whatsapp', 'web_test'))"
+      },
+      {
+        "name": "direction",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "direction text NOT NULL CHECK (direction IN ('inbound', 'outbound'))"
+      },
+      {
+        "name": "purpose",
+        "type": "text",
+        "nullable": false,
+        "default": "'inbound'",
+        "reference": null,
+        "definition": "purpose text NOT NULL DEFAULT 'inbound' CHECK (purpose IN ('inbound', 'service', 'transactional', 'promotional'))"
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "status text NOT NULL CHECK (status IN ('ringing', 'dialing', 'in_progress', 'completed', 'missed', 'failed', 'unknown'))"
+      },
+      {
+        "name": "line_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "line_id uuid"
+      },
+      {
+        "name": "agent_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "agent_id uuid"
+      },
+      {
+        "name": "contact_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "contact_id uuid"
+      },
+      {
+        "name": "conversation_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "conversation_id uuid"
+      },
+      {
+        "name": "whatsapp_call_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "whatsapp_call_id uuid"
+      },
+      {
+        "name": "remote_phone",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "remote_phone text CHECK (remote_phone ~ '^[0-9]{5,15}$')"
+      },
+      {
+        "name": "livekit_call_id",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "livekit_call_id text NOT NULL CHECK (livekit_call_id ~ '^[A-Za-z0-9_-]{1,128}$')"
+      },
+      {
+        "name": "provider_call_id",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "provider_call_id text CHECK (provider_call_id ~ '^[A-Za-z0-9_.:@-]{1,200}$')"
+      },
+      {
+        "name": "engine",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "engine text CHECK (engine ~ '^[a-z0-9_]{1,40}$')"
+      },
+      {
+        "name": "language",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "language text CHECK (language ~ '^[a-z]{2,3}-[A-Z]{2}$')"
+      },
+      {
+        "name": "max_call_seconds",
+        "type": "integer",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "max_call_seconds integer NOT NULL CHECK (max_call_seconds BETWEEN 60 AND 900)"
+      },
+      {
+        "name": "started_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "started_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "answered_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "answered_at timestamptz"
+      },
+      {
+        "name": "ended_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "ended_at timestamptz"
+      },
+      {
+        "name": "last_event_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "last_event_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "duration_seconds",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "duration_seconds integer CHECK (duration_seconds BETWEEN 0 AND 86400)"
+      },
+      {
+        "name": "provider_duration_seconds",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "provider_duration_seconds integer CHECK (provider_duration_seconds BETWEEN 0 AND 86400)"
+      },
+      {
+        "name": "provider_confirmed_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "provider_confirmed_at timestamptz"
+      },
+      {
+        "name": "ended_by",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "ended_by text CHECK (ended_by IN ('caller', 'agent', 'limit', 'staff', 'service', 'provider', 'sweep'))"
+      },
+      {
+        "name": "end_reason",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "end_reason text CHECK (end_reason ~ '^[a-z_]{1,40}$')"
+      },
+      {
+        "name": "started_by",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "started_by uuid"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "voice_call_turns": [
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "call_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "call_id uuid NOT NULL"
+      },
+      {
+        "name": "seq",
+        "type": "integer",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "seq integer NOT NULL CHECK (seq BETWEEN 0 AND 4999)"
+      },
+      {
+        "name": "speaker",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "speaker text NOT NULL CHECK (speaker IN ('caller', 'agent'))"
+      },
+      {
+        "name": "content",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "content text NOT NULL CHECK (char_length(content) BETWEEN 1 AND 4000)"
+      },
+      {
+        "name": "language",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "language text CHECK (language ~ '^[a-z]{2,3}-[A-Z]{2}$')"
+      },
+      {
+        "name": "started_ms",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "started_ms integer CHECK (started_ms BETWEEN 0 AND 86400000)"
+      },
+      {
+        "name": "ended_ms",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "ended_ms integer CHECK (ended_ms BETWEEN 0 AND 86400000)"
+      },
+      {
+        "name": "interrupted",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "interrupted boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "voice_call_events": [
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "call_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "call_id uuid NOT NULL"
+      },
+      {
+        "name": "event_key",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "event_key text NOT NULL CHECK (event_key ~ '^[A-Za-z0-9_.:-]{1,160}$')"
+      },
+      {
+        "name": "kind",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "kind text NOT NULL CHECK (kind ~ '^[a-z_]{1,40}$')"
+      },
+      {
+        "name": "source",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "source text NOT NULL CHECK (source IN ('service', 'provider', 'app', 'sweep'))"
+      },
+      {
+        "name": "code",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "code text CHECK (code ~ '^[a-z0-9_]{1,60}$')"
+      },
+      {
+        "name": "value_ms",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "value_ms integer CHECK (value_ms BETWEEN 0 AND 86400000)"
+      },
+      {
+        "name": "applied",
+        "type": "boolean",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "applied boolean NOT NULL"
+      },
+      {
+        "name": "occurred_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "occurred_at timestamptz NOT NULL"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "voice_call_metrics": [
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "call_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "call_id uuid NOT NULL"
+      },
+      {
+        "name": "caller_turns",
+        "type": "integer",
+        "nullable": false,
+        "default": "0",
+        "reference": null,
+        "definition": "caller_turns integer NOT NULL DEFAULT 0 CHECK (caller_turns >= 0)"
+      },
+      {
+        "name": "agent_turns",
+        "type": "integer",
+        "nullable": false,
+        "default": "0",
+        "reference": null,
+        "definition": "agent_turns integer NOT NULL DEFAULT 0 CHECK (agent_turns >= 0)"
+      },
+      {
+        "name": "interruptions",
+        "type": "integer",
+        "nullable": false,
+        "default": "0",
+        "reference": null,
+        "definition": "interruptions integer NOT NULL DEFAULT 0 CHECK (interruptions >= 0)"
+      },
+      {
+        "name": "first_reply_ms",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "first_reply_ms integer CHECK (first_reply_ms >= 0)"
+      },
+      {
+        "name": "reply_p50_ms",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "reply_p50_ms integer CHECK (reply_p50_ms >= 0)"
+      },
+      {
+        "name": "reply_p95_ms",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "reply_p95_ms integer CHECK (reply_p95_ms >= 0)"
+      },
+      {
+        "name": "stop_p90_ms",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "stop_p90_ms integer CHECK (stop_p90_ms >= 0)"
+      },
+      {
+        "name": "stt_seconds",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "stt_seconds integer CHECK (stt_seconds >= 0)"
+      },
+      {
+        "name": "tts_characters",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "tts_characters integer CHECK (tts_characters >= 0)"
+      },
+      {
+        "name": "llm_input_tokens",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "llm_input_tokens integer CHECK (llm_input_tokens >= 0)"
+      },
+      {
+        "name": "llm_output_tokens",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "llm_output_tokens integer CHECK (llm_output_tokens >= 0)"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "voice_call_recordings": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "gen_random_uuid()",
+        "reference": null,
+        "definition": "id uuid PRIMARY KEY DEFAULT gen_random_uuid()"
+      },
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "call_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "call_id uuid"
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "nullable": false,
+        "default": "'pending'",
+        "reference": null,
+        "definition": "status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'ready', 'failed'))"
+      },
+      {
+        "name": "mime_type",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "mime_type text NOT NULL CHECK (mime_type IN ('audio/ogg', 'audio/mpeg', 'audio/mp4', 'audio/wav'))"
+      },
+      {
+        "name": "byte_size",
+        "type": "bigint",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "byte_size bigint CHECK (byte_size BETWEEN 1 AND 67108864)"
+      },
+      {
+        "name": "duration_seconds",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "duration_seconds integer CHECK (duration_seconds BETWEEN 0 AND 86400)"
+      },
+      {
+        "name": "upload_expires_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "upload_expires_at timestamptz NOT NULL"
+      },
+      {
+        "name": "ready_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "ready_at timestamptz"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      }
     ]
   }
 }

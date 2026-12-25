@@ -159,7 +159,8 @@
     "basic": "기본",
     "myAutomations": "내 자동화",
     "keywords": "키워드",
-    "support": "지원"
+    "support": "지원",
+    "callingAgent": "통화 에이전트"
   },
   "Header": {
     "notificationsUnread": "알림, 읽지 않음 {count}개",
@@ -6587,7 +6588,8 @@
       "conversion-events": "전환 이벤트",
       "workspace": "워크스페이스",
       "integrations": "연동",
-      "audit-log": "감사 로그"
+      "audit-log": "감사 로그",
+      "voice": "AI 전화 통화"
     },
     "groups": {
       "account": "계정",
@@ -7179,7 +7181,8 @@
         "web_chat_unbranded": "Bodhinox 브랜드 표시 없는 웹사이트 채팅",
         "shop_unbranded": "Bodhinox 브랜드 표시 없는 상점",
         "link_page_plus": "링크 페이지: 더 많은 링크",
-        "link_page": "스토어 없는 링크 페이지"
+        "link_page": "스토어 없는 링크 페이지",
+        "voice_agent": "AI 통화"
       },
       "limits": {
         "seats": "팀원 및 대기 중인 초대",
@@ -7209,7 +7212,9 @@
         "knowledge_sources": "AI 지식 소스",
         "knowledge_file_bytes": "지식 파일 최대 크기",
         "ai_context_tokens": "답변당 AI 컨텍스트(토큰)",
-        "web_widgets": "웹사이트 채팅 위젯"
+        "web_widgets": "웹사이트 채팅 위젯",
+        "voice_lines": "AI 통화 회선",
+        "voice_minutes_included": "이번 달 포함된 AI 통화 시간(분)"
       },
       "loadFailed": "요금제를 불러오지 못했습니다",
       "retry": "다시 시도",
@@ -7636,7 +7641,10 @@
         "ai_knowledge": "지식 소스를 볼 수 있는 사람 관리",
         "ai_settings": "AI 어시스턴트 설정 관리",
         "calls_use": "WhatsApp 통화 받기 및 걸기",
-        "calls_settings": "번호별 WhatsApp 통화 켜기 또는 끄기"
+        "calls_settings": "번호별 WhatsApp 통화 켜기 또는 끄기",
+        "voice_use": "AI 통화 보기 및 테스트 통화 시작",
+        "voice_settings": "AI 통화 설정 관리",
+        "voice_review": "AI 통화 녹음 듣기 및 변환된 텍스트 읽기"
       }
     },
     "auditLog": {
@@ -20691,6 +20699,7 @@
       "aiPrices": "AI 가격",
       "tickets": "고객 티켓",
       "whatsapp": "WhatsApp 계정",
+      "voice": "음성 상태",
       "shopDomains": "상점 웹 주소",
       "status": "상태 페이지"
     },
@@ -21966,6 +21975,121 @@
         "unknown_account": "해당 워크스페이스가 없습니다.",
         "rate_limited": "시도가 너무 많습니다. 1분 뒤에 다시 시도하세요.",
         "failed": "목록을 끄지 못했습니다. 다시 시도하세요."
+      }
+    },
+    "voice": {
+      "title": "음성 상태",
+      "intro": "모든 워크스페이스의 AI 전화 통화를 Plivo의 자체 기록과 대조합니다. ID와 코드만 표시하며 전화번호나 대화 내용은 표시하지 않습니다.",
+      "loadFailed": "음성 상태를 불러올 수 없습니다.",
+      "noCalls": "최근 7일 동안 통화가 없습니다.",
+      "errors": {
+        "sign_in_failed": "Plivo가 로그인을 거부했습니다",
+        "too_many": "요청이 너무 많습니다",
+        "unavailable": "Plivo에 연결할 수 없습니다",
+        "bad_reply": "Plivo의 응답을 읽을 수 없습니다"
+      },
+      "check": {
+        "title": "Plivo 통화 기록",
+        "states": {
+          "ok": "최신 상태",
+          "late": "지연됨",
+          "error": "마지막 확인 실패",
+          "not_connected": "Plivo가 연결되지 않음"
+        },
+        "hints": {
+          "ok": "모든 통화를 Plivo의 해당 기록과 비교합니다.",
+          "late": "기록이 15분 넘게 지연되어 최근 통화를 확인할 수 없습니다. 워커가 실행 중인지, Plivo 로그인 정보가 아직 있는지 확인하세요.",
+          "error": "워커가 2분마다 다시 요청하고 멈춘 지점부터 이어서 처리합니다. 그때까지 최근 통화는 확인할 수 없습니다.",
+          "not_connected": "확인한 적이 없습니다. 통화를 확인하려면 워커에 Plivo 로그인 정보가 필요합니다."
+        },
+        "readTo": "기록이 완전한 시점",
+        "lastOk": "마지막 정상 확인",
+        "lastError": "마지막 실패한 확인",
+        "lastWebhook": "Plivo의 마지막 메시지",
+        "never": "없음",
+        "none": "없음",
+        "noWebhook": "받은 것 없음",
+        "lines": "회선",
+        "lineCounts": "사용 중 {active}개, 대기 중 {pending}개, 일시 중지 {paused}개",
+        "liveNow": "지금 진행 중인 통화"
+      },
+      "counts": {
+        "title": "통화",
+        "calls": "통화",
+        "day": "최근 24시간",
+        "week": "최근 7일",
+        "groups": {
+          "result": "통화 종료 결과",
+          "checked": "Plivo와 대조",
+          "missedByUs": "놓친 통화",
+          "refused": "거절 또는 차단"
+        },
+        "rows": {
+          "completed": "완료",
+          "missed": "부재중",
+          "failed": "실패",
+          "unknown": "종료 여부 알 수 없음",
+          "confirmed": "Plivo에서 확인됨",
+          "notConfirmed": "확인되지 않음: Plivo에 해당 통화가 없음",
+          "cannotCheck": "확인 불가: Plivo 기록을 아직 읽지 않음",
+          "settledLater": "시간 초과로 종료한 뒤 Plivo 기록으로 확정됨",
+          "disagrees": "응답 여부가 Plivo와 다름",
+          "durationGap": "통화 시간이 다름",
+          "unseenExpected": "Plivo에 있는 통화가 우리에게도 있어야 함",
+          "unseenOther": "Plivo에만 있는 통화이며 정상임",
+          "ambiguous": "Plivo 기록에 맞는 통화가 둘 이상",
+          "busy": "모든 자리가 사용 중이어서 거절됨",
+          "indiaBlock": "인도를 벗어나 차단됨(코드 4590)"
+        }
+      },
+      "reply": {
+        "title": "응답 시간, 최근 7일",
+        "hint": "전화한 사람이 에이전트의 대답을 기다린 시간입니다. 각 값은 모든 대답이 아니라 통화별 중간값입니다.",
+        "p50": "일반적인 응답",
+        "p95": "느린 응답(95번째 백분위수)",
+        "calls": "측정한 통화",
+        "seconds": "{value}초",
+        "empty": "측정값이 있는 응답된 통화가 아직 없습니다."
+      },
+      "problems": {
+        "title": "확인이 필요한 통화",
+        "hint": "최근 30일, 최신순입니다. 한 통화가 두 가지 이유로 표시될 수 있습니다.",
+        "empty": "문제가 없습니다.",
+        "emptyUnchecked": "표시된 문제는 없지만 Plivo 기록이 최신이 아니어서 최근 통화는 확인되지 않았습니다.",
+        "truncated": "최신 문제 {count}건을 표시합니다. 더 이전 문제가 있을 수 있습니다.",
+        "answered": "응답함",
+        "notAnswered": "응답 안 함",
+        "expected": "우리에게 있어야 함",
+        "notExpected": "정상",
+        "noRow": "기록 없음",
+        "columns": {
+          "at": "시간",
+          "workspace": "워크스페이스",
+          "kind": "문제",
+          "code": "Plivo 코드",
+          "state": "우리 상태",
+          "callId": "통화 ID",
+          "providerId": "Plivo ID"
+        },
+        "kinds": {
+          "not_confirmed": "확인되지 않음",
+          "unseen": "놓친 통화",
+          "ambiguous": "둘 이상 일치",
+          "disagrees": "Plivo와 불일치",
+          "duration_gap": "통화 시간 다름",
+          "busy": "통화 중으로 거절",
+          "india_block": "인도를 벗어남",
+          "unknown": "종료 여부 알 수 없음"
+        },
+        "states": {
+          "ringing": "벨 울리는 중",
+          "dialing": "거는 중",
+          "in_progress": "통화 중",
+          "completed": "완료",
+          "missed": "부재중",
+          "failed": "실패",
+          "unknown": "종료 여부 알 수 없음"
+        }
       }
     },
     "shopDomains": {
@@ -25582,7 +25706,8 @@
       "booking-settings": "예약 설정",
       "needs-review": "검토 필요",
       "consent-keywords": "수신 거부 키워드",
-      "send-guard": "방해 금지 시간 및 마케팅 한도"
+      "send-guard": "방해 금지 시간 및 마케팅 한도",
+      "voice": "AI 전화 통화"
     }
   },
   "Workspaces": {
@@ -26794,7 +26919,17 @@
       "emptyMissed": "부재중 전화가 없습니다",
       "failed": "통화를 불러오지 못했습니다",
       "loadMore": "더 보기",
-      "permissionsLink": "통화 권한"
+      "permissionsLink": "통화 권한",
+      "source": "통화 유형",
+      "sources": {
+        "all": "전체 통화",
+        "whatsapp": "WhatsApp 통화",
+        "voice": "AI 통화"
+      },
+      "line": "전화 회선",
+      "allLines": "전체 회선",
+      "exportHint": "WhatsApp 통화만",
+      "emptyAdminsOnly": "대화가 없는 AI 통화는 관리자에게만 표시됩니다."
     },
     "line": {
       "missed": "부재중 전화",
@@ -28589,5 +28724,287 @@
   "ApiKeyAlert": {
     "title": "API 키 \"{name}\"이(가) 곧 만료됩니다",
     "text": "{days, plural, other {#일}} 후 작동이 중지됩니다. 설정의 API 및 웹훅에서 갱신하세요."
+  },
+  "Voice": {
+    "home": {
+      "title": "통화 에이전트",
+      "agents": {
+        "title": "AI 에이전트",
+        "body": "에이전트별 음성, 인사말, 테스트 통화"
+      },
+      "calls": {
+        "title": "통화",
+        "body": "통화 녹음과 대화 내용"
+      },
+      "settings": {
+        "title": "전화 회선 및 설정",
+        "body": "내 번호, 녹음, 발신자 동의"
+      }
+    },
+    "calls": {
+      "ai": "AI",
+      "test": "테스트",
+      "testCall": "테스트 통화",
+      "hiddenNumber": "발신번호 표시 제한",
+      "formerMember": "이전 구성원",
+      "notConfirmed": "미확인",
+      "cannotCheck": "확인할 수 없음",
+      "openCall": "통화 열기",
+      "results": {
+        "ringing": "벨 울리는 중",
+        "dialing": "전화 거는 중",
+        "inProgress": "통화 중",
+        "answered": "응답함",
+        "missed": "부재중",
+        "notAnsweredTechnical": "응답하지 못함: 기술 문제",
+        "endedTechnical": "기술 문제로 종료됨",
+        "unknown": "결과를 알 수 없음",
+        "testNotStarted": "테스트가 시작되지 않음",
+        "testCancelled": "테스트 취소됨"
+      }
+    },
+    "call": {
+      "title": "AI 통화",
+      "back": "통화 기록",
+      "toList": "통화 목록으로 이동",
+      "loading": "통화를 불러오는 중",
+      "failed": "통화를 불러오지 못했습니다.",
+      "notFound": "이 통화를 찾을 수 없습니다",
+      "deleted": "이 통화는 더 이상 존재하지 않습니다",
+      "off": "AI 통화를 사용할 수 없습니다",
+      "forbidden": "AI 통화를 볼 권한이 없습니다",
+      "refresh": "새로고침",
+      "running": "이 통화는 아직 진행 중입니다.",
+      "notConfirmedHint": "통신사가 이 통화를 확인하지 않아 실제 통화가 아닐 수 있습니다.",
+      "cannotCheckHint": "이 통화에 대해 통신사에 확인할 수 없었습니다.",
+      "result": "결과",
+      "startedBy": "시작한 사람",
+      "line": "전화 회선",
+      "agent": "AI 에이전트",
+      "deletedAgent": "삭제된 에이전트",
+      "language": "언어",
+      "started": "시작",
+      "answered": "응답",
+      "ended": "종료",
+      "talkTime": "통화 시간",
+      "endedBy": "종료한 쪽",
+      "endedByValues": {
+        "caller": "발신자",
+        "agent": "AI",
+        "limit": "시간 제한",
+        "staff": "팀원",
+        "service": "음성 서비스",
+        "provider": "통신사",
+        "sweep": "자동 종료"
+      },
+      "reason": "종료 사유",
+      "reasons": {
+        "caller_hung_up": "발신자가 전화를 끊었습니다.",
+        "agent_ended": "AI가 통화를 종료했습니다.",
+        "max_length": "통화가 최대 시간에 도달했습니다.",
+        "silence": "한동안 아무도 말하지 않았습니다.",
+        "not_answered": "전화를 받지 않았습니다.",
+        "session_refused": "통화가 시작되기 전에 거절되었습니다.",
+        "provider_error": "통신사에 문제가 있었습니다.",
+        "service_error": "음성 서비스에 문제가 있었습니다.",
+        "voice_off": "AI 통화가 꺼져 있었습니다.",
+        "ai_off": "AI가 꺼져 있었습니다.",
+        "line_off": "이 워크스페이스 또는 전화 회선의 AI 통화가 꺼져 있었습니다.",
+        "line_paused": "전화 회선이 일시 중지되어 있었습니다.",
+        "no_agent": "전화를 받도록 설정된 AI 에이전트가 없었습니다.",
+        "plan_off": "요금제에 AI 통화가 포함되어 있지 않았습니다.",
+        "workspace_suspended": "워크스페이스가 정지되어 있었습니다.",
+        "workspace_busy": "이 워크스페이스의 AI 통화가 모두 사용 중이었습니다.",
+        "platform_busy": "모든 AI 회선이 사용 중이었습니다.",
+        "provider_ended": "통신사가 통화를 종료했습니다.",
+        "no_word": "결과가 도착하지 않아 통화가 자동으로 종료되었습니다.",
+        "service_never_joined": "AI가 통화에 참여하지 않았습니다.",
+        "test_cancelled": "테스트가 시작되기 전에 취소되었습니다.",
+        "dispatch_failed": "테스트 통화를 시작하지 못했습니다.",
+        "technical": "기술적인 이유로 통화가 종료되었습니다."
+      },
+      "noReview": "이 통화를 듣거나 읽을 권한이 없습니다.",
+      "pastKeeping": "보관 기간이 지난 녹음과 대화 기록은 삭제됩니다.",
+      "recording": {
+        "title": "녹음",
+        "none": "녹음 없음",
+        "later": "녹음이 있으면 통화 후에 표시됩니다.",
+        "pending": "녹음을 준비하는 중입니다.",
+        "failed": "녹음을 저장하지 못했습니다.",
+        "unsupported": "이 브라우저에서는 이 녹음을 재생할 수 없습니다. 브라우저를 업데이트하거나 컴퓨터에서 Chrome을 사용하세요.",
+        "playFailed": "녹음을 재생하지 못했습니다. 다시 시도하세요."
+      },
+      "transcript": {
+        "title": "대화 기록",
+        "none": "대화 기록 없음",
+        "later": "텍스트는 통화 후에 표시됩니다.",
+        "show": "대화 기록 보기",
+        "hide": "대화 기록 숨기기",
+        "more": "더 보기",
+        "failed": "대화 기록을 불러오지 못했습니다. 다시 시도하세요.",
+        "interrupted": "중간에 끊김",
+        "speakers": {
+          "caller": "발신자",
+          "agent": "AI 어시스턴트"
+        }
+      },
+      "delete": {
+        "button": "통화 삭제",
+        "title": "이 통화를 삭제할까요?",
+        "body": "통화, 대화 기록, 녹음이 모든 사용자에게서 삭제됩니다. 되돌릴 수 없습니다. 녹음은 즉시 재생할 수 없게 되며, 파일은 약 1시간 이내에, 아직 저장 중이었다면 2시간 이내에 삭제됩니다.",
+        "confirm": "통화 삭제",
+        "done": "통화를 삭제했습니다",
+        "running": "통화는 종료된 후에만 삭제할 수 있습니다.",
+        "failed": "통화를 삭제하지 못했습니다. 다시 시도하세요."
+      }
+    },
+    "settings": {
+      "title": "AI 전화 통화",
+      "help": "이 설정은 이 워크스페이스의 모든 AI 전화 통화에 적용됩니다.",
+      "loading": "설정을 불러오는 중",
+      "retry": "다시 시도",
+      "problems": {
+        "forbidden": "AI 전화 통화를 변경할 권한이 없습니다. 워크스페이스 소유자에게 문의하세요.",
+        "unavailable": "지금은 AI 전화 통화를 사용할 수 없습니다.",
+        "failed": "설정을 불러오지 못했습니다."
+      },
+      "save": "저장",
+      "saved": "설정을 저장했습니다",
+      "saveFailed": "설정을 저장하지 못했습니다. 다시 시도하세요.",
+      "planRequired": "요금제에 AI 전화 통화가 포함되어 있지 않습니다.",
+      "enabled": "AI가 전화를 받음",
+      "enabledHint": "이 설정을 끄면 회선으로 걸려 오는 전화가 거절됩니다.",
+      "recording": "통화 녹음",
+      "recordingHint": "AI가 매 통화 시작 시 녹음을 알립니다.",
+      "consent": "이 사업체는 발신자에게 통화가 녹음된다는 사실과 그 이유를 알리고 있음을 확인합니다. AI도 녹음되는 매 통화 시작 시 이를 알립니다.",
+      "consentRequired": "통화 녹음을 켜려면 먼저 이 항목을 확인하세요.",
+      "consentBy": "{date}에 {name}님이 확인함",
+      "formerMember": "이전 구성원",
+      "retention": "녹음 및 대화 기록 보관 기간(일)",
+      "retentionHint": "기간이 지난 녹음과 대화 기록은 영구 삭제됩니다.",
+      "retentionInvalid": "{min}에서 {max} 사이의 정수를 입력하세요.",
+      "shorter": {
+        "title": "{days, plural, one {#일만 보관할까요?} other {#일만 보관할까요?}}",
+        "body": "{days, plural, one {#일이 지난 녹음과 대화 기록은 다음 정리 작업에서 삭제됩니다. 되돌릴 수 없습니다.} other {#일이 지난 녹음과 대화 기록은 다음 정리 작업에서 삭제됩니다. 되돌릴 수 없습니다.}}",
+        "confirm": "저장하고 오래된 항목 삭제"
+      },
+      "longest": "최대 통화 시간",
+      "longestHint": "에이전트별로 별도의 제한을 둘 수 있습니다.",
+      "minutes": "{count, plural, one {#분} other {#분}}",
+      "opener": "모든 통화는 발신자가 {workspace}의 AI 어시스턴트와 통화 중임을 알리며 시작합니다.",
+      "thisWorkspace": "이 워크스페이스",
+      "changeName": "워크스페이스 이름 변경"
+    },
+    "lines": {
+      "title": "전화 회선",
+      "help": "AI가 받는 번호입니다.",
+      "loading": "전화 회선을 불러오는 중",
+      "loadFailed": "전화 회선을 불러오지 못했습니다.",
+      "retry": "다시 시도",
+      "none": "아직 연결된 번호가 없습니다.",
+      "label": "이름",
+      "agent": "응답할 에이전트",
+      "noAgent": "에이전트 없음",
+      "statuses": {
+        "pending": "설정 중",
+        "active": "활성",
+        "paused": "일시 중지됨"
+      },
+      "refused": "이 번호로 오는 전화는 거절됩니다.",
+      "refusedNoAgent": "에이전트를 선택하세요.",
+      "refusedAgentOff": "지정된 에이전트가 꺼져 있거나 전화를 받지 않습니다.",
+      "save": "회선 저장",
+      "saved": "회선을 저장했습니다",
+      "saveFailed": "회선을 저장하지 못했습니다. 다시 시도하세요."
+    },
+    "agentCalls": {
+      "tabs": "에이전트 설정",
+      "general": "일반",
+      "calls": "전화 통화",
+      "loading": "전화 통화 설정을 불러오는 중",
+      "loadFailed": "전화 통화 설정을 불러오지 못했습니다.",
+      "retry": "다시 시도",
+      "workspaceOff": "이 워크스페이스에서는 AI 전화 통화가 꺼져 있습니다.",
+      "noLine": "이 에이전트를 사용하는 전화 회선이 없습니다.",
+      "openSettings": "전화 통화 설정 열기",
+      "readOnly": "권한이 있는 관리자만 변경할 수 있습니다.",
+      "planRequired": "요금제에 AI 전화 통화가 포함되어 있지 않습니다.",
+      "enabled": "이 에이전트가 전화를 받을 수 있음",
+      "language": "기본 언어",
+      "languages": {
+        "hi-IN": "힌디어(힝글리시 포함)",
+        "en-IN": "인도 영어",
+        "te-IN": "텔루구어"
+      },
+      "switchTo": "전환 가능한 언어",
+      "voice": "음성",
+      "testedVoice": "이 언어의 검증된 음성",
+      "speed": "속도",
+      "speeds": {
+        "slower": "느리게",
+        "normal": "보통",
+        "faster": "빠르게"
+      },
+      "style": "말투",
+      "styles": {
+        "polite": "정중하게",
+        "formal": "격식 있게",
+        "casual": "편안하게"
+      },
+      "longest": "최대 통화 시간",
+      "minutes": "{count, plural, one {#분} other {#분}}",
+      "workspaceMinutes": "{count, plural, one {워크스페이스 값(#분)} other {워크스페이스 값(#분)}}",
+      "greeting": "인사말",
+      "openerFirst": "모든 통화는 다음 문장으로 시작합니다:",
+      "greetingHint": "인사말은 그 문장 뒤에 이어지므로 상호를 반복하지 마세요. 최대 {max}자입니다.",
+      "save": "전화 통화 저장",
+      "saved": "전화 통화 설정을 저장했습니다",
+      "saveFailed": "전화 통화 설정을 저장하지 못했습니다. 다시 시도하세요."
+    },
+    "testCall": {
+      "title": "테스트 통화",
+      "note": "마이크로 이 에이전트와 대화해 보세요. 테스트 통화는 녹음될 수 있으며 다른 통화와 동일하게 저장됩니다.",
+      "start": "테스트 통화 시작",
+      "startAgain": "다시 시작",
+      "end": "통화 종료",
+      "cancel": "취소",
+      "turnSoundOn": "소리 켜기",
+      "endRunning": "진행 중인 테스트 종료",
+      "viewCall": "이 통화 열기",
+      "timeLeft": "{time} 남음",
+      "micStopped": "마이크가 중지되었습니다. 통화를 종료하고 다시 시작할 수 있습니다.",
+      "state": {
+        "askingMic": "시작하려면 브라우저에서 마이크를 허용하세요.",
+        "connecting": "연결 중…",
+        "talking": "AI와 대화 중입니다."
+      },
+      "reasons": {
+        "mic_denied": "마이크가 차단되어 있습니다. 브라우저 설정에서 이 사이트의 마이크를 허용한 뒤 다시 시작하세요. 아무것도 시작되지 않았습니다.",
+        "mic_missing": "마이크를 찾을 수 없습니다. 마이크를 연결한 뒤 다시 시작하세요. 아무것도 시작되지 않았습니다.",
+        "mic_busy": "마이크를 열 수 없습니다. 마이크를 사용하는 다른 앱을 닫고 다시 시작하세요.",
+        "mic_failed": "마이크를 사용할 수 없습니다. 아무것도 시작되지 않았습니다.",
+        "not_configured": "이 서버에는 테스트 통화가 설정되어 있지 않습니다.",
+        "ai_off": "이 서버에서 AI가 꺼져 있어 테스트를 시작할 수 없습니다.",
+        "line_off": "이 워크스페이스의 AI 통화가 꺼져 있습니다. 설정에서 켠 뒤 테스트하세요.",
+        "no_agent": "이 에이전트의 전화 통화가 꺼져 있습니다. 켜고 저장한 뒤 테스트하세요.",
+        "plan_off": "요금제에 AI 통화가 포함되어 있지 않습니다.",
+        "workspace_suspended": "이 워크스페이스는 정지되어 있어 테스트를 시작할 수 없습니다.",
+        "test_running": "이미 진행 중인 테스트 통화가 있습니다. 종료한 뒤 새로 시작하세요.",
+        "test_limit": "이 워크스페이스는 오늘의 테스트 통화를 모두 사용했습니다. 내일 다시 시도하세요.",
+        "rate_limited": "테스트 통화를 너무 많이 시작했습니다. 잠시 기다린 뒤 다시 시도하세요.",
+        "forbidden": "테스트 통화를 시작할 권한이 없습니다.",
+        "unavailable": "AI 통화를 사용할 수 없습니다.",
+        "dispatch_failed": "테스트 통화를 시작하지 못했습니다. 다시 시도하세요.",
+        "start_failed": "테스트 통화를 시작하지 못했습니다. 연결 상태를 확인하고 다시 시도하세요.",
+        "connect_failed": "연결할 수 없습니다. 네트워크에서 통화를 차단하고 있을 수 있습니다. IT 팀에 LiveKit 허용을 요청하세요.",
+        "agent_absent": "AI가 참여하지 않았습니다. 잠시 후 다시 시도하세요.",
+        "workspace_busy": "이 워크스페이스의 AI 통화가 모두 사용 중입니다. 통화가 하나 끝난 뒤 다시 시도하세요.",
+        "platform_busy": "모든 AI 회선이 사용 중입니다. 잠시 후 다시 시도하세요.",
+        "by_you": "테스트 통화를 종료했습니다.",
+        "agent_left": "AI가 통화에서 나갔습니다.",
+        "time_limit": "테스트 통화가 최대 시간에 도달하여 종료되었습니다.",
+        "call_ended": "테스트 통화가 종료되었습니다."
+      }
+    }
   }
 }
