@@ -864,6 +864,7 @@
       "fileNotAvailable": "Diese Datei ist nicht mehr verfügbar.",
       "filesKept": "Noch nicht gesendete Dateien: {count}. Sie sind noch hier und können geprüft und erneut gesendet werden.",
       "filesNotSent": "Nicht gesendete Dateien: {count}. Öffne den Chat und füge sie erneut hinzu.",
+      "filesStoppedAt": "Das Senden wurde bei {name} angehalten. Prüfe den Chat, bevor du die Datei erneut sendest.",
       "linkPreview": "Linkvorschau",
       "removeLinkPreview": "Linkvorschau entfernen",
       "linkPreviewHint": "WhatsApp entscheidet, wie sie aussieht.",

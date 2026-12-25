@@ -55,7 +55,10 @@ vi.mock('@/lib/auth/client', () => ({ authFetch: h.fetch }));
 vi.mock('@/lib/storage/upload-media', async (original) => ({
   ...(await original<typeof import('@/lib/storage/upload-media')>()), uploadAccountMedia: h.upload, deleteAccountMedia: h.remove,
 }));
-vi.mock('@/lib/media/resize-image', () => ({ shrinkPhoto: async (file: File) => file }));
+vi.mock('@/lib/media/resize-image', () => ({
+  shrinkPhoto: async (file: File) => file, isMovingWebp: async (file: File) => file.name === 'moving.webp',
+}));
+vi.mock('opus-recorder', () => ({ default: class { start = async () => {}; stop = async () => {}; } }));
 vi.mock('./ai-assist/ai-translate', () => ({ TranslationPanel: () => null, useAiTranslate: () => ({ available: false }) }));
 vi.mock('./ai-assist/ai-rewrite', () => ({ DictateButton: () => null, RewriteMenuItems: () => null, useAiRewrite: () => ({ available: false }) }));
 vi.mock('./follow-up-bar', () => ({ useFollowUps: () => ({ list: null, dialogs: null, menuItems: null }) }));
@@ -64,6 +67,7 @@ import type { QuickReplyFile } from '@/types';
 import { ComposerDrafts, pastedFiles, type MediaDraft } from './composer-drafts';
 import { firstLink, LinkPreviewCard } from './link-preview-card';
 import { MessageComposer, type SendMediaPayload } from './message-composer';
+import { MediaPicker } from './media-library/media-picker';
 import { QuickReplyPicker } from './quick-reply-picker';
 
 type Props = React.ComponentProps<typeof MessageComposer>;
@@ -91,6 +95,7 @@ function draw(change: Partial<Props> = {}) {
 const settle = async () => { for (let i = 0; i < 60; i++) await Promise.resolve(); draw(); };
 /** What React does when the thread shows another chat: the composer has the chat's id as its key. */
 const leave = () => { for (const c of h.cells) if (typeof c.cleanup === 'function') { c.cleanup(); c.cleanup = undefined; } };
+const openOther = () => { leave(); h.cells = []; draw({ conversationId: 'c2' }); };
 
 function search(node: ReactNode, match: (el: ReactElement<Any>) => boolean): ReactElement<Any> | null {
   if (Array.isArray(node)) { for (const child of node) { const hit = search(child, match); if (hit) return hit; } return null; }
@@ -150,7 +155,7 @@ describe('several files', () => {
     await send();
     expect(sent()).toEqual(['/media/1.png', '/media/2.png', '/media/3.png']);
     expect(names()).toEqual(['4.png', '5.png']);
-    expect(h.warning).toHaveBeenCalledWith('Inbox.composer.filesKept:2');
+    expect(h.warning).toHaveBeenCalledWith('Inbox.composer.filesKept:2', { description: 'Inbox.composer.filesStoppedAt:3.png' });
     await send();
     expect(sent()).toEqual(['1', '2', '3', '4', '5'].map((n) => `/media/${n}.png`));
     expect(names()).toEqual([]);
@@ -182,6 +187,48 @@ describe('several files', () => {
     expect(names()).toHaveLength(10);
     expect(h.error).toHaveBeenCalledWith('Inbox.composer.tooManyFiles:10');
   });
+
+  it('a second drop waits for the first, so the order stays', async () => {
+    let uploaded!: (v: object) => void;
+    h.upload.mockReturnValueOnce(new Promise((done) => { uploaded = done; }));
+    await drop(file('slow.png'));
+    await drop(file('quick.png'));
+    expect([h.upload.mock.calls.length, row()!.props.adding]).toEqual([1, 2]);
+    uploaded({ publicUrl: '/media/slow.png', path: 'account-acc/slow.png' });
+    await settle();
+    expect([names(), row()!.props.adding]).toEqual([['slow.png', 'quick.png'], 0]);
+  });
+
+  it('a stuck upload can be given up: the text goes, later files are added, and its late upload is deleted', async () => {
+    let uploaded!: (v: object) => void;
+    h.upload.mockReturnValueOnce(new Promise((done) => { uploaded = done; }));
+    await drop(file('stuck.png'), file('next.png'));
+    type('Hello');
+    expect(sendButton()!.props.disabled).toBe(true);
+    call(row(), 'onCancelAdding');
+    draw();
+    expect([row()!.props.adding, sendButton()!.props.disabled]).toEqual([0, false]);
+    await send();
+    expect(onSend).toHaveBeenCalledOnce();
+    await drop(file('later.png'));
+    uploaded({ publicUrl: '/media/stuck.png', path: 'account-acc/stuck.png' });
+    await settle();
+    expect([names(), row()!.props.adding, h.upload.mock.calls.length]).toEqual([['later.png'], 0, 2]);
+    expect(h.remove.mock.calls).toEqual([['chat-media', 'account-acc/stuck.png']]);
+  });
+
+  it('Enter in a caption while recording sends nothing: the text box is hidden then', async () => {
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: () => {} } });
+    vi.stubGlobal('AudioContext', class {});
+    await drop(file('a.png'));
+    type('Not ready');
+    call(find((el) => !!el.props.onClick && [el.props.children].flat().includes('Inbox.composer.voiceNote')), 'onClick');
+    await vi.waitFor(() => { draw(); expect(find((el) => el.type === 'textarea')).toBeNull(); });
+    call(row(), 'onSend');
+    await settle();
+    leave();
+    expect([onSend.mock.calls.length, onSendMedia.mock.calls.length, names()]).toEqual([0, 0, ['a.png']]);
+  });
 });
 
 describe('a draft belongs to its chat', () => {
@@ -189,7 +236,7 @@ describe('a draft belongs to its chat', () => {
     let uploaded!: (v: object) => void;
     h.upload.mockReturnValueOnce(new Promise((done) => { uploaded = done; }));
     await drop(file('late.png'), file('never.png'));
-    draw({ conversationId: 'c2' });
+    openOther();
     uploaded({ publicUrl: '/media/late.png', path: 'account-acc/late.png' });
     await settle();
     expect(names()).toEqual([]);
@@ -199,7 +246,7 @@ describe('a draft belongs to its chat', () => {
 
   it('opening another chat shows and sends none of the first chat\'s files, and deletes their uploads', async () => {
     await drop(file('a.png'));
-    draw({ conversationId: 'c2' });
+    openOther();
     expect(names()).toEqual([]);
     expect(h.remove).toHaveBeenCalledWith('chat-media', 'account-acc/a.png');
     type('Hi');
@@ -218,7 +265,7 @@ describe('a draft belongs to its chat', () => {
     for (let i = 0; i < 60; i++) await Promise.resolve();
     expect(onSendMedia).toHaveBeenCalledTimes(requests);
     // Not sent and no composer to keep it in: said, and the upload deleted.
-    expect(h.error.mock.calls).toEqual(ok ? [] : [['Inbox.composer.filesNotSent:1']]);
+    expect(h.error.mock.calls).toEqual(ok ? [] : [['Inbox.composer.filesNotSent:1', { description: 'Inbox.composer.filesStoppedAt:b.png' }]]);
     expect(h.remove.mock.calls).toEqual(ok ? [] : [['chat-media', 'account-acc/c.png']]);
   });
 });
@@ -258,6 +305,18 @@ describe('drop and paste', () => {
     expect(names()).toEqual(['ok.png']);
   });
 
+  it('leaves out a moving WebP and a library photo of a type WhatsApp refuses', async () => {
+    await drop(file('moving.webp', 'image/webp'), file('still.webp', 'image/webp'));
+    expect(h.error.mock.calls).toEqual([['Inbox.composer.fileTypeNotAllowed', { description: 'moving.webp' }]]);
+    const library = (name: string, content_type: string) =>
+      call(find((el) => el.type === MediaPicker), 'onPick', { id: name, url: `/lib/${name}`, kind: 'image', filename: name, content_type });
+    library('party.gif', 'image/gif');
+    library('menu.png', 'image/png');
+    draw();
+    expect(h.error).toHaveBeenLastCalledWith('Inbox.composer.fileTypeNotAllowed', { description: 'party.gif' });
+    expect(names()).toEqual(['still.webp', 'menu.png']);
+  });
+
   it('pasted text stays text, also with a picture of it; a picture or a copied file is a file', async () => {
     const shot = file('image.png');
     expect(pastedFiles(transfer([shot], 'Total 40'))).toEqual([]);
@@ -276,7 +335,8 @@ describe('drop and paste', () => {
 describe('files of a saved reply', () => {
   const lib = (id: string, kind: QuickReplyFile['kind'], content_type: string, more: Partial<QuickReplyFile> = {}): QuickReplyFile =>
     ({ id, url: `/lib/${id}`, kind, filename: id, content_type, byte_size: 100, ...more });
-  const files = [lib('menu.pdf', 'document', 'application/pdf'), lib('voice.ogg', 'audio', 'audio/ogg'), lib('gone.png', 'image', 'image/png', { available: false })];
+  const files = [lib('menu.pdf', 'document', 'application/pdf'), lib('voice.ogg', 'audio', 'audio/ogg'), lib('gone.png', 'image', 'image/png', { available: false }),
+    lib('party.gif', 'image', 'image/gif')];
   const pick = (content_text: string | null) => {
     call(find((el) => el.type === QuickReplyPicker), 'onPick', { id: 'q', kind: 'text', title: 'Menu', content_text, files });
     draw();
@@ -286,7 +346,9 @@ describe('files of a saved reply', () => {
     pick('Our menu');
     expect(find((el) => el.type === 'textarea')!.props.value).toBe('Our menu');
     expect(names()).toEqual(['menu.pdf', 'voice.ogg']);
-    expect(h.error.mock.calls).toEqual([['Inbox.composer.fileNotAvailable', { description: 'gone.png' }]]);
+    expect(h.error.mock.calls).toEqual([
+      ['Inbox.composer.fileNotAvailable', { description: 'gone.png' }], ['Inbox.composer.fileTypeNotAllowed', { description: 'party.gif' }],
+    ]);
     expect([onSend.mock.calls.length, onSendMedia.mock.calls.length]).toEqual([0, 0]);
     call(row(), 'onRemove', (row()!.props.drafts as MediaDraft[])[1].id, false);
     await send();
@@ -300,7 +362,7 @@ describe('files of a saved reply', () => {
     pick(null);
     expect(find((el) => el.type === 'textarea')!.props.value).toBe('Hi');
     expect(names()).toEqual(['menu.pdf']);
-    expect(h.error).toHaveBeenCalledWith('Inbox.channel.notOnChannel', { description: 'voice.ogg' });
+    expect(h.error).toHaveBeenCalledWith('Inbox.channel.notOnChannel', { description: 'voice.ogg, party.gif' });
   });
 });
 
@@ -337,7 +399,20 @@ describe('link preview', () => {
     type('https://example.com/a now');
     await wait(1000);
     expect([card(), h.fetch.mock.calls.length]).toEqual([null, 1]);
+    // Also after writing a note in between.
+    for (const mode of ['note', 'reply']) {
+      call(find((el) => el.props['aria-label'] === 'Inbox.composer.composeMode'), 'onValueChange', mode);
+      draw();
+      await wait(1000);
+    }
+    expect([card(), h.fetch.mock.calls.length]).toEqual([null, 1]);
     await send();
+    // A new message starts afresh.
+    await wait(800);
+    type('https://example.com/a');
+    await wait(800);
+    expect(card()).not.toBeNull();
+    type('');
     h.fetch.mockImplementation(async () => ({ ok: true, json: async () => ({ preview: null }) }));
     type('https://example.com/b');
     await wait(800);
@@ -360,8 +435,8 @@ describe('link preview', () => {
 });
 
 it('names every draft\'s remove button and caption for a screen reader', () => {
-  const drafts: MediaDraft[] = [{ id: '1', conversationId: 'c1', kind: 'image', mediaUrl: '/a', path: '', filename: 'a.png', caption: '' }];
-  const html = renderToStaticMarkup(<ComposerDrafts drafts={drafts} adding={2} allowCaption onCaptionChange={() => {}} onRemove={() => {}} onSend={() => {}} />);
+  const drafts: MediaDraft[] = [{ id: '1', kind: 'image', mediaUrl: '/a', path: '', filename: 'a.png', caption: '' }];
+  const html = renderToStaticMarkup(<ComposerDrafts drafts={drafts} adding={2} allowCaption onCaptionChange={() => {}} onRemove={() => {}} onSend={() => {}} onCancelAdding={() => {}} />);
   for (const label of ['filesToSend', 'removeFile:a.png', 'captionFor:a.png']) expect(html).toContain(`aria-label="Inbox.composer.${label}"`);
   expect(html).toMatch(/role="status"[^>]*>.*addingFiles:2/);
 });

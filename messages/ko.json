@@ -864,6 +864,7 @@
       "fileNotAvailable": "이 파일은 더 이상 사용할 수 없습니다.",
       "filesKept": "아직 보내지 않은 파일: {count}개. 그대로 남아 있으니 확인한 후 다시 보내세요.",
       "filesNotSent": "보내지 못한 파일: {count}개. 해당 채팅을 열어 다시 추가하세요.",
+      "filesStoppedAt": "{name}에서 전송이 중단되었습니다. 다시 보내기 전에 채팅을 확인하세요.",
       "linkPreview": "링크 미리보기",
       "removeLinkPreview": "링크 미리보기 제거",
       "linkPreviewHint": "표시 방식은 WhatsApp에서 결정합니다.",

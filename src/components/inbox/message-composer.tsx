@@ -100,7 +100,7 @@ import { EmojiPicker, SlashQuickReplies, matchQuickReplies, slashQuery, useQuick
 import { LocationDialog, type SendLocationPayload } from "./location-dialog";
 import { ComposerDrafts, DRAFTS_MAX, dragsFiles, pastedFiles, useNoStrayDrop, type MediaDraft } from "./composer-drafts";
 import { LinkPreviewCard, useLinkPreview } from "./link-preview-card";
-import { shrinkPhoto } from "@/lib/media/resize-image";
+import { isMovingWebp, shrinkPhoto } from "@/lib/media/resize-image";
 import { CollisionSendWarning } from "./collision-notice";
 import {
   GATE_OPEN,
@@ -403,14 +403,14 @@ export function MessageComposer({
   // Media attachment state. `drafts` holds uploaded-but-not-yet-sent
   // attachments (one at most without composerTools); `busy` covers the
   // upload/transcode window.
-  const [allDrafts, setAllDrafts] = useState<MediaDraft[]>([]);
-  // A draft belongs to the chat it was added in.
-  const drafts = allDrafts.filter((d) => d.conversationId === conversationId);
+  // They belong to one chat: the thread gives each chat a new composer (its key).
+  const [drafts, setDrafts] = useState<MediaDraft[]>([]);
   const draft = composerTools ? null : drafts[0] ?? null;
   const [uploading, setBusy] = useState(false);
   // composerTools: files still being made smaller or uploaded.
   const [adding, setAdding] = useState(0);
-  const addingRef = useRef(0);
+  // The files being added now, one after the other in the order they were given. Cancel starts a new one.
+  const addingRef = useRef({ count: 0, cancelled: false, last: Promise.resolve() });
   const busy = uploading || adding > 0;
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
@@ -420,7 +420,7 @@ export function MessageComposer({
   const draftsRef = useRef<MediaDraft[]>([]);
   const changeDrafts = useCallback((change: (list: MediaDraft[]) => MediaDraft[]) => {
     draftsRef.current = change(draftsRef.current);
-    setAllDrafts(draftsRef.current);
+    setDrafts(draftsRef.current);
   }, []);
   // Drafts of a Send that is still going on: they go to their own chat even when the agent opens another one.
   const queuedRef = useRef<ReadonlySet<string>>(new Set());
@@ -514,7 +514,8 @@ export function MessageComposer({
     const ids = composerTools ? drafts.map((d) => d.id) : [];
     if ((!trimmed && !ids.length) || sending || windowClosed) return;
     // Files still on their way would be left behind.
-    if (composerTools && (busy || readOnly)) return;
+    // While recording the text box is hidden: Enter in a caption must not send it unseen.
+    if (composerTools && (busy || readOnly || recording)) return;
     if (isInstagram && utf8Bytes(trimmed) > INSTAGRAM_LIMITS.textBytes) return;
     if (!isInstagram && trimmed.length > textMax) return;
     const gateDecision = collisionOnSend({
@@ -530,6 +531,7 @@ export function MessageComposer({
 
     setSending(true);
     queuedRef.current = new Set(ids);
+    let stoppedAt: string | null = null;
     try {
       let ok = true;
       if (trimmed) {
@@ -557,23 +559,29 @@ export function MessageComposer({
         if (!next) continue; // removed while it waited
         changeDrafts((list) => list.filter((d) => d.id !== id));
         ok = await onSendMedia(draftPayload(next, quote));
+        if (!ok) stoppedAt = next.filename;
         quote = undefined;
       }
     } finally {
       const left = draftsRef.current.filter((d) => queuedRef.current.has(d.id));
       queuedRef.current = new Set();
-      if (left.length && conversationIdRef.current === conversationId) {
-        toast.warning(t("filesKept", { count: left.length }));
+      // The file it stopped at failed or is unclear: named, so that it is looked at before it is sent again.
+      const stopped = stoppedAt === null ? undefined : t("filesStoppedAt", { name: stoppedAt });
+      const more = stopped ? { description: stopped } : undefined;
+      if (conversationIdRef.current === conversationId) {
+        if (left.length) toast.warning(t("filesKept", { count: left.length }), more);
       } else if (left.length) {
         // The agent has left the chat: no composer to keep them in.
         for (const d of left) removeStaged(d.path);
         changeDrafts((list) => list.filter((d) => !left.includes(d)));
-        toast.error(t("filesNotSent", { count: left.length }));
+        toast.error(t("filesNotSent", { count: left.length }), more);
+      } else if (stopped) {
+        toast.error(stopped);
       }
       setSending(false);
     }
   }, [text, sending, windowClosed, isInstagram, textMax, onSend, replyTo?.id, aiSuggestionId, noteMode, readOnly, onAddNote, collision, collisionGate,
-    composerTools, drafts, busy, link.preview, onSendMedia, onClearReply, changeDrafts, removeStaged, conversationId, t]);
+    composerTools, drafts, busy, recording, link.preview, onSendMedia, onClearReply, changeDrafts, removeStaged, conversationId, t]);
 
   const pickSlashRef = useRef<(qr: QuickReply) => void>(() => {});
   const handleKeyDown = useCallback(
@@ -735,7 +743,8 @@ export function MessageComposer({
         // The file's own type decides photo or PDF, whichever button picked it (the server checks they match).
         kind = allowed.type;
       }
-      if (!kind) return { error: t("fileTypeNotAllowed") };
+      // A library file may be a photo type this channel refuses (a GIF on WhatsApp).
+      if (!kind || (composerTools && kind === "image" && !acceptOf("image").split(",").includes(type))) return { error: t("fileTypeNotAllowed") };
       const max = MEDIA_MAX_BYTES_BY_KIND[kind];
       if (size > max) {
         return {
@@ -748,7 +757,7 @@ export function MessageComposer({
       }
       return { kind };
     },
-    [acceptOf, isInstagram, isWebchat, t, tc],
+    [acceptOf, composerTools, isInstagram, isWebchat, t, tc],
   );
 
   const addDraft = useCallback(
@@ -758,7 +767,7 @@ export function MessageComposer({
         removeStaged(added.path);
         return;
       }
-      const next: MediaDraft = { ...added, id: String(++draftCount), conversationId, caption: "" };
+      const next: MediaDraft = { ...added, id: String(++draftCount), caption: "" };
       if (!composerTools) {
         // Replacing an existing draft? GC the previous object.
         for (const d of draftsRef.current) removeStaged(d.path);
@@ -774,7 +783,7 @@ export function MessageComposer({
   const roomFor = useCallback(
     (wanted: number): number => {
       if (!composerTools) return 1;
-      const room = Math.max(0, DRAFTS_MAX - draftsRef.current.length - addingRef.current);
+      const room = Math.max(0, DRAFTS_MAX - draftsRef.current.length - addingRef.current.count);
       if (wanted > room) toast.error(t("tooManyFiles", { max: DRAFTS_MAX }));
       return room;
     },
@@ -809,43 +818,58 @@ export function MessageComposer({
     [addDraft, checkFile, t],
   );
 
-  // composerTools: picked, dropped or pasted files, one after the other so they keep their order.
+  // composerTools: picked, dropped, pasted or recorded files, one after the other over all of them: they keep
+  // their order, and only one photo at a time is open in memory.
   const addFiles = useCallback(
-    async (files: File[], picked?: "image" | "video" | "document") => {
+    (files: File[], picked?: ComposerMediaKind) => {
       const list = files.slice(0, roomFor(files.length));
       if (!list.length) return;
+      const batch = addingRef.current;
       const count = (by: number) => {
-        addingRef.current += by;
-        setAdding(addingRef.current);
+        batch.count += by;
+        if (!batch.cancelled) setAdding(batch.count);
+      };
+      const run = async () => {
+        const skipped: { name: string; reason: string }[] = [];
+        for (const original of list) {
+          if (batch.cancelled) return;
+          try {
+            // A photo goes by its type and may be made smaller; anything else picked goes as it is.
+            const kept = picked !== undefined && picked !== "image";
+            const moving = !kept && channel === "whatsapp" && (await isMovingWebp(original));
+            const file = kept || moving ? original : await shrinkPhoto(original, MEDIA_MAX_BYTES_BY_KIND.image, acceptOf("image"));
+            const checked = moving ? { error: t("fileTypeNotAllowed") } : checkFile(kept ? picked : undefined, file.type, file.size);
+            if ("error" in checked) skipped.push({ name: original.name, reason: checked.error });
+            else if (!batch.cancelled && conversationIdRef.current === conversationId) {
+              const { publicUrl, path } = await uploadAccountMedia(CHAT_MEDIA_BUCKET, file);
+              if (batch.cancelled) removeStaged(path);
+              else addDraft({ kind: checked.kind, mediaUrl: publicUrl, path, filename: file.name });
+            }
+          } catch (err) {
+            skipped.push({ name: original.name, reason: err instanceof Error ? err.message : t("uploadFailed") });
+          } finally {
+            count(-1);
+          }
+        }
+        if (!batch.cancelled) reportSkipped(skipped);
       };
       count(list.length);
-      const skipped: { name: string; reason: string }[] = [];
-      for (const original of list) {
-        try {
-          // A file picked as a document or video goes as it is; the rest go by their type.
-          const kept = picked === "document" || picked === "video";
-          const file = kept ? original : await shrinkPhoto(original, MEDIA_MAX_BYTES_BY_KIND.image, acceptOf("image"));
-          const checked = checkFile(kept ? picked : undefined, file.type, file.size);
-          if ("error" in checked) skipped.push({ name: original.name, reason: checked.error });
-          else if (conversationIdRef.current === conversationId) {
-            const { publicUrl, path } = await uploadAccountMedia(CHAT_MEDIA_BUCKET, file);
-            addDraft({ kind: checked.kind, mediaUrl: publicUrl, path, filename: file.name });
-          }
-        } catch (err) {
-          skipped.push({ name: original.name, reason: err instanceof Error ? err.message : t("uploadFailed") });
-        } finally {
-          count(-1);
-        }
-      }
-      reportSkipped(skipped);
+      batch.last = batch.last.then(run);
     },
-    [acceptOf, addDraft, checkFile, conversationId, reportSkipped, roomFor, t],
+    [acceptOf, addDraft, channel, checkFile, conversationId, removeStaged, reportSkipped, roomFor, t],
   );
+
+  const cancelAdding = useCallback(() => {
+    addingRef.current.cancelled = true;
+    addingRef.current = { count: 0, cancelled: false, last: Promise.resolve() };
+    setAdding(0);
+    textareaRef.current?.focus();
+  }, []);
 
   const handlePicked = useCallback(
     (kind: "image" | "video" | "document", files: FileList | null) => {
       const list = Array.from(files ?? []);
-      if (composerTools) void addFiles(list, kind);
+      if (composerTools) addFiles(list, kind);
       else if (list[0]) void stageUpload(kind, list[0]);
     },
     [addFiles, composerTools, stageUpload],
@@ -883,13 +907,13 @@ export function MessageComposer({
       setDragging(false);
       if (!own(e) || !dragsFiles(e.dataTransfer)) return;
       e.preventDefault();
-      void addFiles(Array.from(e.dataTransfer.files));
+      addFiles(Array.from(e.dataTransfer.files));
     },
     onPaste: (e) => {
       const files = own(e) ? pastedFiles(e.clipboardData) : [];
       if (!files.length) return;
       e.preventDefault();
-      void addFiles(files);
+      addFiles(files);
     },
   };
 
@@ -1041,6 +1065,10 @@ export function MessageComposer({
         toast.error(t("recordingTooLong"));
         return;
       }
+      if (composerTools) {
+        addFiles([file], "audio");
+        return;
+      }
       setBusy(true);
       try {
         const { publicUrl, path } = await uploadAccountMedia(CHAT_MEDIA_BUCKET, file);
@@ -1051,7 +1079,7 @@ export function MessageComposer({
         setBusy(false);
       }
     },
-    [addDraft, t],
+    [addDraft, addFiles, composerTools, t],
   );
 
   const startRecording = useCallback(async () => {
@@ -1116,9 +1144,15 @@ export function MessageComposer({
   const handlePickLibraryMedia = useCallback(
     (media: PickedMedia) => {
       if (roomFor(1) < 1) return;
+      // The library has checked its size (0 here); its type may still be one WhatsApp refuses.
+      const checked = composerTools ? checkFile(media.kind, media.content_type, 0) : null;
+      if (checked && "error" in checked) {
+        reportSkipped([{ name: media.filename, reason: checked.error }]);
+        return;
+      }
       addDraft({ kind: media.kind, mediaUrl: media.url, path: "", filename: media.filename });
     },
-    [addDraft, roomFor],
+    [addDraft, checkFile, composerTools, reportSkipped, roomFor],
   );
 
   // ---- Draft send / discard -----------------------------------------
@@ -1249,6 +1283,7 @@ export function MessageComposer({
             if (byKeyboard) textareaRef.current?.focus();
           }}
           onSend={() => void handleSend()}
+          onCancelAdding={cancelAdding}
         />
       )}
       {composerTools && !recording && (

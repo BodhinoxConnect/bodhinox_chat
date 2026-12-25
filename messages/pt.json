@@ -864,6 +864,7 @@
       "fileNotAvailable": "Este arquivo não está mais disponível.",
       "filesKept": "Arquivos ainda não enviados: {count}. Eles continuam aqui para você conferir e enviar de novo.",
       "filesNotSent": "Arquivos não enviados: {count}. Abra essa conversa e adicione-os novamente.",
+      "filesStoppedAt": "O envio parou em {name}. Confira a conversa antes de enviar de novo.",
       "linkPreview": "Prévia do link",
       "removeLinkPreview": "Remover prévia do link",
       "linkPreviewHint": "O WhatsApp decide a aparência.",

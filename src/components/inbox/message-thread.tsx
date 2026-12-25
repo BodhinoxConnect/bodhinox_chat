@@ -1069,10 +1069,8 @@ export function MessageThread({
         created_at: new Date().toISOString(),
         reply_to_message_id: payload.replyToId,
       };
-      if (openChatRef.current === conversation.id) {
-        onNewMessage(optimisticMsg);
-        setReplyTo(null);
-      }
+      // The composer has cleared the quote itself: one chosen since is for the next message.
+      if (openChatRef.current === conversation.id) onNewMessage(optimisticMsg);
 
       try {
         const res = await authFetch('/api/whatsapp/send', {
@@ -1094,10 +1092,10 @@ export function MessageThread({
           const reason = plainReason(data, res.status) ?? (data?.message || data?.error || `HTTP ${res.status}`);
           console.error('Failed to send media:', res.status);
           toast.error(t('sendFailed', { reason }));
-          const uncertain = uncertainSendUpdate(data);
-          onUpdateMessage(tempId, failedSendUpdate(data, res.status));
-          // An uncertain Instagram send may have delivered the file: keep it.
-          if (uncertain) return false;
+          const update = failedSendUpdate(data, res.status);
+          onUpdateMessage(tempId, update);
+          // Unclear, on any channel: the provider may have taken the message and still read the file, so keep it.
+          if (update.status === 'unknown' || update.failure_reason === 'outcome_unclear') return false;
           // The upload never reached the recipient — GC the orphaned
           // object rather than leaving it in the public bucket forever.
           if (payload.path)
@@ -1113,11 +1111,8 @@ export function MessageThread({
         console.error('Failed to send media:', err);
         const reason = err instanceof Error ? err.message : t('networkError');
         toast.error(t('sendFailed', { reason }));
+        // No answer: the message may have gone, so the file stays.
         onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
-        if (payload.path)
-          void deleteAccountMedia(CHAT_MEDIA_BUCKET, payload.path).catch(
-            () => {}
-          );
         return false;
       }
     },

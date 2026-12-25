@@ -23,15 +23,21 @@ export function firstLink(text: string): string | null {
 /** The preview for the text's first link; null while there is none, it was removed or the text has another link now. */
 export function useLinkPreview(text: string, enabled: boolean): { preview: LinkPreview | null; remove: () => void } {
   const [settled, setSettled] = useState("");
+  // Stays away also after a note was written in between; forgotten when the text has no link any more (a new message).
+  const [removed, setRemoved] = useState<string | null>(null);
   const [found, setFound] = useState<{ url: string; preview: LinkPreview } | null>(null);
   useEffect(() => {
     if (!enabled) return;
-    const timer = setTimeout(() => setSettled(text), SETTLE_MS);
+    const timer = setTimeout(() => {
+      setSettled(text);
+      if (!firstLink(text)) setRemoved(null);
+    }, SETTLE_MS);
     return () => clearTimeout(timer);
   }, [text, enabled]);
 
-  // Read once for each link: typing on around it asks nothing again, and a removed card stays away.
-  const url = enabled ? firstLink(settled) : null;
+  // Read once for each link: typing on around it asks nothing again.
+  const settledLink = enabled ? firstLink(settled) : null;
+  const url = settledLink === removed ? null : settledLink;
   useEffect(() => {
     if (!url) return;
     let current = true;
@@ -51,7 +57,11 @@ export function useLinkPreview(text: string, enabled: boolean): { preview: LinkP
     };
   }, [url]);
 
-  return { preview: enabled && found && found.url === firstLink(text) ? found.preview : null, remove: () => setFound(null) };
+  const link = enabled ? firstLink(text) : null;
+  return {
+    preview: found && link !== removed && found.url === link ? found.preview : null,
+    remove: () => setRemoved(link),
+  };
 }
 
 export function LinkPreviewCard({ preview, onRemove }: { preview: LinkPreview; onRemove: () => void }) {

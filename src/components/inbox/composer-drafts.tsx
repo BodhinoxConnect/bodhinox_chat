@@ -15,8 +15,6 @@ export const DRAFTS_MAX = 10;
 
 export interface MediaDraft {
   id: string;
-  /** The chat it was added in: a draft is never shown or sent in another one. */
-  conversationId: string;
   kind: ComposerMediaKind;
   mediaUrl: string;
   /** Storage path, used to delete the object if the draft is discarded. Empty for a library file, which the library owns. */
@@ -65,6 +63,7 @@ export function ComposerDrafts({
   onCaptionChange,
   onRemove,
   onSend,
+  onCancelAdding,
 }: {
   drafts: MediaDraft[];
   /** Files still being made smaller or uploaded. */
@@ -75,6 +74,8 @@ export function ComposerDrafts({
   /** `byKeyboard`: the button that had the focus is gone, so the focus needs a new place. */
   onRemove: (id: string, byKeyboard: boolean) => void;
   onSend: () => void;
+  /** Gives up the files still being added, so that a stuck upload never holds up the message. */
+  onCancelAdding: () => void;
 }) {
   const t = useTranslations("Inbox.composer");
   return (
@@ -126,9 +127,16 @@ export function ComposerDrafts({
           ))}
         </ul>
       )}
-      <p role="status" className={adding ? "text-muted-foreground mb-2 flex items-center gap-1.5 text-xs" : "sr-only"}>
-        {adding > 0 && <><Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden />{t("addingFiles", { count: adding })}</>}
-      </p>
+      <div className={adding ? "text-muted-foreground mb-2 flex items-center gap-1.5 text-xs" : "sr-only"}>
+        <p role="status" className="flex items-center gap-1.5">
+          {adding > 0 && <><Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden />{t("addingFiles", { count: adding })}</>}
+        </p>
+        {adding > 0 && (
+          <button type="button" onClick={onCancelAdding} className="text-foreground hover:bg-muted rounded-md px-2 py-1 font-medium pointer-coarse:min-h-11">
+            {t("cancel")}
+          </button>
+        )}
+      </div>
     </>
   );
 }

@@ -864,6 +864,7 @@
       "fileNotAvailable": "此文件已不可用。",
       "filesKept": "尚未发送的文件：{count}。它们仍在这里，请检查后重新发送。",
       "filesNotSent": "未发送的文件：{count}。请打开该聊天并重新添加。",
+      "filesStoppedAt": "发送在 {name} 处停止。重新发送前请先查看聊天。",
       "linkPreview": "链接预览",
       "removeLinkPreview": "移除链接预览",
       "linkPreviewHint": "显示效果由 WhatsApp 决定。",
