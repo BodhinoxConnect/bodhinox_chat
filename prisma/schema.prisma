@@ -7106,6 +7106,9 @@ model voice_agent_profiles {
   formality String @default("polite")
   greeting String?
   max_call_seconds Int?
+  /// ca2-a: contact fields the agent's calls are searched for (at most 20). Auto-write off: staff approve every value.
+  capture_fields String[] @default([])
+  capture_auto_write Boolean @default(false)
   updated_by String? @db.Uuid
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
@@ -7227,6 +7230,45 @@ model voice_call_recordings {
   updated_at DateTime @db.Timestamptz(6) @default(now())
   @@unique([account_id, id])
   @@index([account_id, created_at], map: "voice_call_recordings_sweep_idx")
+}
+
+/// ca2-a: what one AI call was about; one row per call, written once by voice.postcall, deleted with the call or its transcript.
+model voice_call_summaries {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  call_id String @db.Uuid
+  summary String
+  outcome String
+  sentiment String
+  callback_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([account_id, call_id])
+}
+
+/// ca2-a: one contact value heard in a call, with its proof (turn numbers and quote). The contact is the call's own.
+model voice_captured_fields {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  call_id String @db.Uuid
+  /// 'name' | 'email' | 'company' | 'city' | 'custom:<custom field id>'
+  field String
+  proposed_value String
+  old_value String?
+  confidence Decimal @db.Decimal(4, 3)
+  turns Int[]
+  quote String
+  /// 'proposed' | 'written' | 'approved' | 'rejected' | 'undone'
+  state String @default("proposed")
+  /// 'auto_off' | 'different' | 'low_confidence' | 'not_read_back' | 'no_contact'
+  reason String?
+  written_contact_id String? @db.Uuid
+  decided_by String? @db.Uuid
+  decided_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([account_id, call_id, field], map: "voice_captured_fields_call_field_key")
 }
 
 // v2.2-e customer tickets, part 2 (prisma/migrations/20270316100200_ticket_part2_tables and the key files after it).

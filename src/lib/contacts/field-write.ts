@@ -2,7 +2,7 @@
 
 import { Prisma } from '@prisma/client'
 import type { DataClient } from '@/lib/data/types'
-import { withTenant } from '@/lib/db/tenant'
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant'
 import { getWorkerPrisma } from '@/lib/db/prisma'
 import { queueContactEvent } from './tag-write'
 import { fieldType, normalizeFieldValue, type TypedField } from './custom-field-types'
@@ -74,34 +74,82 @@ async function writeField(db: DataClient, accountId: string, contactId: string, 
       if (!typed.ok) return 'refused'
       value = typed.value
     }
-    return withTenant({ accountId, role: 'owner' }, async (tx): Promise<ContactFieldFill> => {
-      const [contact] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM contacts
-        WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid FOR UPDATE`
-      if (!contact) return 'refused'
-      const [old] = await tx.$queryRaw<{ value: string | null }[]>`SELECT value FROM contact_custom_values
-        WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND custom_field_id=${customFieldId}::uuid`
-      if (options.onlyIfEmpty && old?.value && present(old.value)) return compared(field, old.value, value)
-      // UNIQUE(contact_id, custom_field_id): repeated runs overwrite rather than duplicate.
-      await tx.$executeRaw`INSERT INTO contact_custom_values(account_id, contact_id, custom_field_id, value)
-        VALUES(${accountId}::uuid, ${contactId}::uuid, ${customFieldId}::uuid, ${value})
-        ON CONFLICT (contact_id, custom_field_id) DO UPDATE SET value=EXCLUDED.value`
-      if ((old?.value ?? null) !== value) await queueContactEvent(tx, { accountId, contactId, eventId: options.eventId,
-        event: { type: 'field_changed', field, hadValue: present(old?.value), hasValue: present(value) } })
-      return 'written'
-    }, getWorkerPrisma()).catch(() => { throw new Error('Custom field write failed') })
+    return withTenant({ accountId, role: 'owner' }, (tx) => storeField(tx, accountId, contactId, field, value, options), getWorkerPrisma())
+      .catch(() => { throw new Error('Custom field write failed') })
   }
   if (!(WRITABLE_CONTACT_FIELDS as readonly string[]).includes(field)) return 'refused'
-  // A fixed column name from the list above, never input.
-  const column = Prisma.raw(field)
-  return withTenant({ accountId, role: 'owner' }, async (tx): Promise<ContactFieldFill> => {
-    const [old] = await tx.$queryRaw<{ value: string | null }[]>(Prisma.sql`SELECT ${column}::text AS value FROM contacts
-      WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid FOR UPDATE`)
-    if (!old) return 'refused'
-    if (options.onlyIfEmpty && old.value && present(old.value)) return compared(field, old.value, value)
-    await tx.$executeRaw(Prisma.sql`UPDATE contacts SET ${column}=${value}, updated_at=now()
-      WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`)
-    if (old.value !== value) await queueContactEvent(tx, { accountId, contactId, eventId: options.eventId,
-      event: { type: 'field_changed', field, hadValue: present(old.value), hasValue: present(value) } })
-    return 'written'
-  }, getWorkerPrisma()).catch(() => { throw new Error('Contact field write failed') })
+  return withTenant({ accountId, role: 'owner' }, (tx) => storeField(tx, accountId, contactId, field, value, options), getWorkerPrisma())
+    .catch(() => { throw new Error('Contact field write failed') })
 }
+
+/** The one place a value is stored, for a field and value already checked. Null clears it. The event is queued with the write. */
+async function storeField(tx: TenantTransaction, accountId: string, contactId: string, field: string, value: string | null,
+  options: ContactFieldWriteOptions & { onlyIfEmpty?: boolean }): Promise<ContactFieldFill> {
+  const old = await lockContactField(tx, accountId, contactId, field)
+  if (!old) return 'refused'
+  if (options.onlyIfEmpty && old.value && present(old.value)) return compared(field, old.value, value ?? '')
+  if (field.startsWith('custom:')) {
+    const customFieldId = field.slice('custom:'.length)
+    if (value === null) await tx.$executeRaw`DELETE FROM contact_custom_values
+      WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND custom_field_id=${customFieldId}::uuid`
+    // UNIQUE(contact_id, custom_field_id): repeated runs overwrite rather than duplicate.
+    else await tx.$executeRaw`INSERT INTO contact_custom_values(account_id, contact_id, custom_field_id, value)
+      VALUES(${accountId}::uuid, ${contactId}::uuid, ${customFieldId}::uuid, ${value})
+      ON CONFLICT (contact_id, custom_field_id) DO UPDATE SET value=EXCLUDED.value`
+  } else {
+    await tx.$executeRaw(Prisma.sql`UPDATE contacts SET ${builtIn(field)}=${value}, updated_at=now()
+      WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`)
+  }
+  if (old.value !== value) await queueContactEvent(tx, { accountId, contactId, eventId: options.eventId,
+    event: { type: 'field_changed', field, hadValue: present(old.value), hasValue: present(value) } })
+  return 'written'
+}
+
+// ---- inside the caller's transaction (ca2-a) ------------------------------------------------------------------------
+// For a caller that must save the value together with its own rows. Worker role; the contact row is locked first.
+
+/** What an AI call may fill: the fields above and the city. Never the phone number. */
+export const CAPTURABLE_CONTACT_FIELDS = [...WRITABLE_CONTACT_FIELDS, 'city'] as const
+
+/** A fixed column name from the list above, never input. */
+function builtIn(field: string): Prisma.Sql {
+  if (!(CAPTURABLE_CONTACT_FIELDS as readonly string[]).includes(field)) throw new Error('Not a contact field')
+  return Prisma.raw(field)
+}
+
+/** Locks the contact and reads the field. Null: no such contact in this workspace. */
+export async function lockContactField(tx: TenantTransaction, accountId: string, contactId: string, field: string): Promise<{ value: string | null } | null> {
+  if (!field.startsWith('custom:')) {
+    const [row] = await tx.$queryRaw<{ value: string | null }[]>(Prisma.sql`SELECT ${builtIn(field)}::text AS value FROM contacts
+      WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid FOR UPDATE`)
+    return row ?? null
+  }
+  const [contact] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM contacts
+    WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid FOR UPDATE`
+  if (!contact) return null
+  const [old] = await tx.$queryRaw<{ value: string | null }[]>`SELECT value FROM contact_custom_values
+    WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND custom_field_id=${field.slice('custom:'.length)}::uuid`
+  return { value: old?.value ?? null }
+}
+
+/**
+ * writeContactField inside `tx`, with the same checks and event; it also takes the city. `restore` puts an earlier value back
+ * exactly as it was (null: the field had none), also one that would not pass today's type check.
+ */
+export async function writeContactFieldTx(tx: TenantTransaction, accountId: string, contactId: string, field: string, value: string | null,
+  options: { onlyIfEmpty?: boolean; restore?: boolean } = {}): Promise<ContactFieldFill> {
+  if (!UUID.test(contactId)) return 'refused'
+  if (!field.startsWith('custom:'))
+    return (CAPTURABLE_CONTACT_FIELDS as readonly string[]).includes(field) ? storeField(tx, accountId, contactId, field, value, options) : 'refused'
+  const customFieldId = field.slice('custom:'.length)
+  if (!UUID.test(customFieldId)) return 'refused'
+  const [definition] = await tx.$queryRaw<TypedField[]>`SELECT field_type, field_options FROM custom_fields
+    WHERE account_id=${accountId}::uuid AND id=${customFieldId}::uuid`
+  if (!definition) return 'refused'
+  if (options.restore || value === null) return storeField(tx, accountId, contactId, field, value, options)
+  const typed = normalizeFieldValue(definition, value)
+  return typed.ok ? storeField(tx, accountId, contactId, field, typed.value, options) : 'refused'
+}
+
+/** Does `value` say the same as what the contact already has? */
+export const sameFieldValue = (field: string, old: string, value: string): boolean => compared(field, old, value) === 'same'

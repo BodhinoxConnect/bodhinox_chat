@@ -82,7 +82,7 @@ export async function voiceCallDetail(ctx: TenantContext, callId: string): Promi
 
 const VISIBLE = Prisma.raw(voiceCallVisibleSql('c'));
 
-export type VoiceReviewAction = 'voice.transcript.viewed' | 'voice.recording.played';
+export type VoiceReviewAction = 'voice.transcript.viewed' | 'voice.recording.played' | 'voice.capture.viewed';
 
 /**
  * Writes one audit row per member, call and action in PLAY_AUDIT_MINUTES, and throws when it cannot: the caller then sends

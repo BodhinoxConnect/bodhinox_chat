@@ -19,7 +19,7 @@ const MAX_UNANSWERED = 3;
 const worker = <T>(accountId: string, fn: (tx: TenantTransaction) => Promise<T>): Promise<T> =>
   withTenant({ accountId, role: 'owner' }, fn, getWorkerPrisma());
 
-/** Returns rows removed (recordings, turns, events) plus caller numbers cleared. */
+/** Returns rows removed (recordings, turns, events, summaries, captured fields) plus caller numbers cleared. */
 export async function sweepVoiceData(accountId: string): Promise<number> {
   const days = await worker(accountId, async (tx) => {
     const [row] = await tx.$queryRaw<{ retention_days: number }[]>`SELECT retention_days FROM voice_settings WHERE account_id = ${accountId}::uuid`;
@@ -32,7 +32,7 @@ export async function sweepVoiceData(accountId: string): Promise<number> {
   return words + await deleteAudio(accountId, days);
 }
 
-/** Turns and events of calls past `days`, and the number of a caller who is no contact. */
+/** Turns, events, summaries and captured fields of calls past `days`, and the number of a caller who is no contact. */
 async function deleteOldWords(accountId: string, days: number): Promise<number> {
   let removed = 0;
   for (let pass = 0; pass < MAX_PASSES; pass++) {
@@ -42,7 +42,9 @@ async function deleteOldWords(accountId: string, days: number): Promise<number> 
         WHERE c.account_id = ${accountId}::uuid AND c.started_at < now() - make_interval(days => ${days}::int)
           AND (c.remote_phone IS NOT NULL
             OR EXISTS (SELECT 1 FROM voice_call_turns t WHERE t.account_id = c.account_id AND t.call_id = c.id)
-            OR EXISTS (SELECT 1 FROM voice_call_events e WHERE e.account_id = c.account_id AND e.call_id = c.id))
+            OR EXISTS (SELECT 1 FROM voice_call_events e WHERE e.account_id = c.account_id AND e.call_id = c.id)
+            OR EXISTS (SELECT 1 FROM voice_call_summaries s WHERE s.account_id = c.account_id AND s.call_id = c.id)
+            OR EXISTS (SELECT 1 FROM voice_captured_fields f WHERE f.account_id = c.account_id AND f.call_id = c.id))
         ORDER BY c.started_at LIMIT ${BATCH} FOR UPDATE OF c SKIP LOCKED`;
       if (!calls.length) return { calls: 0, rows: 0 };
       const ids = calls.map((call) => call.id);
@@ -50,7 +52,10 @@ async function deleteOldWords(accountId: string, days: number): Promise<number> 
       const events = await tx.$executeRaw`DELETE FROM voice_call_events WHERE account_id = ${accountId}::uuid AND call_id = ANY(${ids}::uuid[])`;
       const numbers = await tx.$executeRaw`UPDATE voice_calls SET remote_phone = NULL
         WHERE account_id = ${accountId}::uuid AND id = ANY(${ids}::uuid[]) AND remote_phone IS NOT NULL`;
-      return { calls: calls.length, rows: turns + events + numbers };
+      // ca2-a: a summary and a quote are the caller's words too. A proposal nobody decided on goes with them.
+      const summaries = await tx.$executeRaw`DELETE FROM voice_call_summaries WHERE account_id = ${accountId}::uuid AND call_id = ANY(${ids}::uuid[])`;
+      const fields = await tx.$executeRaw`DELETE FROM voice_captured_fields WHERE account_id = ${accountId}::uuid AND call_id = ANY(${ids}::uuid[])`;
+      return { calls: calls.length, rows: turns + events + numbers + summaries + fields };
     });
     removed += batch.rows;
     if (batch.calls < BATCH) break;

@@ -11,3 +11,8 @@ export function voiceAgentEnabled(env: Record<string, string | undefined> = proc
 export function voiceAgentPublicEnabled(): boolean {
   return process.env.NEXT_PUBLIC_VOICE_AGENT_ENABLED === 'true';
 }
+
+/** ca2-a: reading ended calls for a summary and contact fields. Its own switch, and nothing while AI calling is off. */
+export function voiceCaptureEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return voiceAgentEnabled(env) && env.VOICE_CAPTURE_ENABLED === 'true';
+}

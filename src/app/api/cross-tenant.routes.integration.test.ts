@@ -42,7 +42,7 @@ type Extra = Record<'task' | 'ticket' | 'ticketView' | 'ticketField' | 'list' | 
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget' | 'webPopup'
   | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'emailToolLabel' | 'indiamartLead' | 'externalBooking' | 'productQuestion'
-  | 'voiceCall' | 'voiceTest' | 'voiceLine', string>;
+  | 'voiceCall' | 'voiceTest' | 'voiceLine' | 'voiceCapture', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -122,6 +122,7 @@ const CATCHUP_ON = { ...INSTAGRAM_ON, IG_COMMENT_CATCHUP_ENABLED: 'true' };
 const CAPTION_CODE_ON = { ...INSTAGRAM_ON, IG_CAPTION_CODE_ENABLED: 'true' };
 // AI calling (ca1-e): every /api/voice route answers 404 while the switch is off, before any lookup (DELETE of a call works either way).
 const VOICE_ON = { VOICE_AGENT_ENABLED: 'true' };
+const CAPTURE_ON = { ...VOICE_ON, VOICE_CAPTURE_ENABLED: 'true' };
 // Chat export v2 (v3.0-f): 404 to everyone while the switch is off; a request also needs storage to be configured (nothing is stored here).
 const CHAT_EXPORT_ON = { CHAT_EXPORT_V2_ENABLED: 'true' };
 const CHAT_EXPORT_QUEUE_ON = { ...CHAT_EXPORT_ON, S3_ENDPOINT: 'https://s3.example.test', S3_BUCKET: 'test-only', S3_ACCESS_KEY_ID: 'test-only', S3_SECRET_ACCESS_KEY: 'test-only' };
@@ -529,6 +530,11 @@ export const CASES: Case[] = [
   { route: 'voice/agents/[id]/profile', method: 'GET', params: extra('aiAgent'), env: VOICE_ON, as: 'agent' },
   { route: 'voice/agents/[id]/profile', method: 'PUT', params: extra('aiAgent'), env: VOICE_ON,
     body: () => ({ enabled: false, language: 'en-IN', switch_languages: [], voice_name: null, speed: 1, formality: 'polite', greeting: 'p15 taken over', max_call_seconds: null }) },
+  // ca2-a: what a call told us, a decision on it, and what an agent's calls are searched for.
+  { route: 'voice/calls/[id]/capture', method: 'GET', params: extra('voiceCall'), env: CAPTURE_ON },
+  { route: 'voice/captures/[id]', method: 'POST', params: extra('voiceCapture'), env: CAPTURE_ON, body: () => ({ action: 'approve', seen_value: null }) },
+  { route: 'voice/agents/[id]/capture', method: 'GET', params: extra('aiAgent'), env: CAPTURE_ON, as: 'agent' },
+  { route: 'voice/agents/[id]/capture', method: 'PUT', params: extra('aiAgent'), env: CAPTURE_ON, body: () => ({ fields: ['city'], auto_write: true }) },
   { route: 'voice/lines/[id]', method: 'PATCH', params: extra('voiceLine'), env: VOICE_ON, body: () => ({ label: 'p15 taken over' }) },
   { route: 'voice/test-calls/[id]/end', method: 'POST', params: extra('voiceTest'), env: VOICE_ON },
 ];
@@ -934,6 +940,11 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
         VALUES($1,'pstn','inbound','completed',$2,$3,$4,300,now(),now(),now())`, [a, t.contactId, t.conversationId, randomUUID()]);
       await pool.query("INSERT INTO voice_call_turns(account_id,call_id,seq,speaker,content) VALUES($1,$2,0,'caller',$3)", [a, id, `p15 spoken words ${tag}`]);
       return id;
+    })(),
+    voiceCapture: await (async () => {
+      const id = await one(`INSERT INTO voice_calls(account_id,channel,direction,status,contact_id,conversation_id,livekit_call_id,max_call_seconds,answered_at,ended_at,provider_confirmed_at)
+        VALUES($1,'pstn','inbound','completed',$2,$3,$4,300,now(),now(),now())`, [a, t.contactId, t.conversationId, randomUUID()]);
+      return one("INSERT INTO voice_captured_fields(account_id,call_id,field,proposed_value,confidence,turns,quote,reason) VALUES($1,$2,'city',$3,0.9,'{0}',$3,'auto_off')", [a, id, `p15 city ${tag}`]);
     })(),
     voiceTest: await one(`INSERT INTO voice_calls(account_id,channel,direction,status,livekit_call_id,max_call_seconds,started_by)
       VALUES($1,'web_test','inbound','ringing',$2,300,$3)`, [a, `app_${randomUUID()}`, u]),

@@ -9,7 +9,7 @@ import { requirePermission, type FeaturePermission } from '@/lib/auth/permission
 import { assertMutation, requireSession } from '@/lib/auth/session';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { checkRateLimit, rateLimitResponse, type RateLimitOptions } from '@/lib/rate-limit';
-import { voiceAgentEnabled } from '@/lib/voice/flag';
+import { voiceAgentEnabled, voiceCaptureEnabled } from '@/lib/voice/flag';
 
 export const headers = { 'Cache-Control': 'private, no-store' };
 
@@ -55,11 +55,13 @@ export interface VoiceAccess {
   limit: { name: string; rule: RateLimitOptions };
   /** Deleting a call only: a person may ask for erasure after voice was switched off. */
   evenWhenOff?: true;
+  /** ca2-a: also needs VOICE_CAPTURE_ENABLED. */
+  capture?: true;
 }
 
 /** Runs `route` for a member who passed every check above. `route` reads the body itself, after the checks. */
 export async function voiceRoute(request: Request, access: VoiceAccess, route: (member: VoiceMember) => Promise<Response>): Promise<Response> {
-  if (!access.evenWhenOff && !voiceAgentEnabled()) return notFound();
+  if (!access.evenWhenOff && !(access.capture ? voiceCaptureEnabled() : voiceAgentEnabled())) return notFound();
   try {
     const { accountId, userId, role } = await requireRole(access.role);
     if (request.method !== 'GET') await assertMutation(request, await requireSession(request));

@@ -703,7 +703,7 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     ]);
   });
 
-  it("[TEN-01] covers the voice tables (ca1-a, ca1-b, ca1-d): forced RLS, admins write settings, profiles and a line's label and agent, only the worker writes the rest, no other role gets in", async () => {
+  it("[TEN-01] covers the voice tables (ca1-a, ca1-b, ca1-d, ca2-a): forced RLS, admins write settings, profiles and a line's label and agent, only the worker writes the rest, no other role gets in", async () => {
     const { rows } = await pool.query(`
       SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
         ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid AND polname NOT IN ('voice_line_lookup_owner','voice_call_sweep_owner','voice_call_unlink_owner','voice_call_tokens_lookup_owner',
@@ -723,10 +723,12 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       { name: "voice_call_events", ...written, worker: ["SELECT", "INSERT", "DELETE"] },
       { name: "voice_call_metrics", ...written, worker: ["SELECT", "INSERT", "UPDATE"] },
       { name: "voice_call_recordings", ...written, worker: ["SELECT", "INSERT", "UPDATE", "DELETE"] },
+      { name: "voice_call_summaries", ...written, worker: ["SELECT", "INSERT", "DELETE"] },
       // Hashes of call tokens: members cannot even read them.
       { name: "voice_call_tokens", ...all, policies: ["worker_tenant"], app: [], worker: ["SELECT", "INSERT", "UPDATE", "DELETE"] },
       { name: "voice_call_turns", ...written, worker: ["SELECT", "INSERT", "DELETE"] },
       { name: "voice_calls", ...written, worker: ["SELECT", "INSERT", "UPDATE", "DELETE"] },
+      { name: "voice_captured_fields", ...written, worker: ["SELECT", "INSERT", "UPDATE", "DELETE"] },
       // No tenant data, so no workspace in its policy (ALLOWLIST above).
       { name: "voice_internal_receipts", ...all, scoped: false, policies: ["worker_rows"], app: [], worker: ["SELECT", "INSERT", "DELETE"] },
       // The app role holds column grants only on a line, checked below.

@@ -856,6 +856,15 @@ Inbox AiSensy-style layout, contacts filters and logo: no migration, no new rout
 - **Going back to an older release** (all of ca1-a to ca1-e): safe while no AI call exists. Once real calls exist, use it only for a short emergency, with the variable unset first. The older code no longer deletes words, events and audio when their days are over, "Erase all data" leaves AI calls and their words in place (they stay as an unknown caller's), and callers' numbers stay on open phone company reports. Queued `voice.status` jobs fail there and can raise the failed-jobs alert. Note every contact erased meanwhile. After going forward again: check that the next hourly `data.retention_sweep` succeeded, then create a contact with each noted number, use "Erase all data" on it again (`docs/runbooks/data-requests.md`), and check the failed `voice.status` jobs.
 - **Dropping tables:** Never drop the tables once real calls exist, because their audio files would stay in storage with nothing pointing at them.
 
+### AI calling: captured fields and approval (ca2-a), off by default
+
+- **What ships:** the job `voice.postcall` (bulk lane) reads one ended, confirmed AI call and stores a summary, its outcome, mood and call-back time, and the contact fields the agent listens for, each with turn numbers and a quote. Staff approve, reject or undo.
+- **Migrations (additive, after the ca1 ones):** `20270401211200_voice_capture` creates `voice_call_summaries` and `voice_captured_fields` (forced row security, written by the worker only) and adds `capture_fields` and `capture_auto_write` to `voice_agent_profiles`; `20270401211300_voice_capture_validate` validates its check. They run before the code.
+- **Switch (off until set):** `VOICE_CAPTURE_ENABLED` (exactly `true`) on Bodhinox-Worker, then on Bodhinox-Web. It needs `VOICE_AGENT_ENABLED` and `AI_ENABLED`, and an AI provider set up in the workspace. No provider or secret is new.
+- **Cost:** one helper action (a quarter AI credit) and its tokens per call, held and settled through the normal AI budget. Without credits the call is not read and nothing is retried.
+- **Check:** in one internal workspace choose fields for an agent, make a call, and look at the call about three minutes after its end. A phone call is read only after the phone company's record confirmed it.
+- **Rollback:** unset the variable. Retention, "Erase all data" and deleting a call keep covering the new rows. An older release does not delete summaries and captured fields when their days are over (they still go with the call), so use one only for a short emergency. Never drop the tables while the rows are in use.
+
 ### Contact, tag, chat and deal webhooks (v1.2-c), off by default
 
 - **Migration:** `20270213300000_webhook_crm_events` (one transaction, `lock_timeout = '5s'`) adds five functions and five row triggers on four busy tables: `contacts` (two), `contact_tags`, `conversations` and `deals`. No table, column or check. Each trigger takes a brief lock; if a table is busy the migration fails cleanly, so run the job again. While no endpoint is subscribed, each write to these tables costs one lookup in `webhook_endpoints`.

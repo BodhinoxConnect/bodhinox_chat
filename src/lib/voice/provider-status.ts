@@ -32,6 +32,7 @@ import type { VoiceEvent } from '@/lib/voice/state';
 import { applyVoiceEvent } from '@/lib/voice/apply-event';
 import { callerSpellings } from '@/lib/voice/caller-number';
 import { endCallTokens, lockCall } from '@/lib/voice/call-tokens';
+import { queuePostcallTx } from '@/lib/voice/postcall-queue';
 import { LAST_STATUS_LOOK, queueStatusLook, STATUS_LOOK_GAPS_SECONDS } from '@/lib/voice/provider-receipts';
 
 /** Plivo's hang-up code for a call it blocked because the media left India. */
@@ -321,6 +322,8 @@ async function settle(tx: TenantTransaction, accountId: string, lineId: string, 
   // 6. A proven end frees the slot and closes the tokens; a call that stays live or unknown keeps them. Never revoked.
   if (FINAL.includes(applied.call.status)) await endCallTokens(tx, call.id);
   if (!providerAnswered(facts) && FINAL.includes(applied.call.status) && applied.call.answered_at === null) await prove(true);
+  // ca2-a: a call that had ended before its proof came is read now.
+  await queuePostcallTx(tx, accountId, call.id);
   // 7. The receipt last.
   await finish(tx, receipt.id, receiptOutcome(facts, applied.call), { callId: call.id });
 }

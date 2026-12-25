@@ -682,6 +682,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'voice.calls_sweep')
       // ca1-d: AI calls no word came for become unknown and free their live-call slot (idempotent).
       await (await import('@/lib/voice/sweep')).runVoiceCallsSweep(accountId);
+    else if (job.type === 'voice.postcall')
+      // ca2-a: summary and contact fields of one ended AI call; the summary row makes a second run stop.
+      await (await import('@/lib/voice/postcall')).runVoicePostcall(accountId, uuid(job.payload.callId), assertLease);
     else if (job.type === 'whatsapp.call_permission_request')
       // v2.0-c: asks once per missed call; an unclear result is never sent again.
       await (await import('@/lib/whatsapp/calling/permission-job')).runAutoPermissionRequest(accountId, uuid(job.payload.callId));

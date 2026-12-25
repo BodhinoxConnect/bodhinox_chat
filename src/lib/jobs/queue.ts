@@ -93,6 +93,8 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   // ca1-d: Plivo's word on one ended AI call (inserted directly with its receipt by lib/voice/provider-receipts), the reader of
   // Plivo's call records, and the one-minute sweep of stuck AI calls (lib/voice/sweep).
   'voice.status', 'voice.provider_records', 'voice.calls_sweep',
+  // ca2-a: reads one ended AI call for a summary and contact fields (inserted directly by lib/voice/postcall-queue).
+  'voice.postcall',
   // v2.4-g: one lead to Mailchimp (inserted directly by lib/integrations/email-tools/queue).
   'email_tools.push',
   // v2.2-e: webhooks of a customer ticket change and the "ticket solved" message (inserted directly by lib/customer-tickets/outbox).

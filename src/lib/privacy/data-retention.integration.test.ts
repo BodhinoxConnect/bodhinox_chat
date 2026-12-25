@@ -213,6 +213,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('[SEC-01][BIL-03] Data reten
     // An AI call linked to a contact must not stop the purge.
     await q(`INSERT INTO voice_calls(account_id,channel,direction,status,contact_id,livekit_call_id,max_call_seconds,ended_at)
       VALUES($1,'pstn','inbound','missed',$2,'SCL_retention',300,now())`, [C, contactC]);
+    // ca2-a: nor its summary and captured fields.
+    await q(`INSERT INTO voice_call_summaries(account_id,call_id,summary,outcome,sentiment) SELECT account_id,id,'words','other','neutral' FROM voice_calls WHERE account_id=$1`, [C]);
+    await q(`INSERT INTO voice_captured_fields(account_id,call_id,field,proposed_value,confidence,turns,quote) SELECT account_id,id,'city','Pune',0.9,'{0}','Pune' FROM voice_calls WHERE account_id=$1`, [C]);
     await q("INSERT INTO account_lifecycle(account_id,status,deletion_requested_at,purge_after) VALUES($1,'closing',now()-interval '31 days',now()-interval '1 day')", [C]);
     // B is closing too, but its grace period has not ended.
     await q("INSERT INTO account_lifecycle(account_id,status,deletion_requested_at,purge_after) VALUES($1,'closing',now(),now()+interval '30 days')", [B]);
@@ -242,7 +245,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('[SEC-01][BIL-03] Data reten
     expect(purged).toMatchObject({ state: 'purged', invoicesRetained: 1, storageCleared: false, counts: { contacts: 1 } });
     expect(await count('SELECT count(*) AS n FROM accounts WHERE id=$1', [C])).toBe(0);
     expect(await count('SELECT count(*) AS n FROM contacts WHERE account_id=$1', [C])).toBe(0);
-    expect(await count('SELECT count(*) AS n FROM voice_calls WHERE account_id=$1', [C])).toBe(0);
+    for (const table of ['voice_calls', 'voice_call_summaries', 'voice_captured_fields'])
+      expect(await count(`SELECT count(*) AS n FROM ${table} WHERE account_id=$1`, [C])).toBe(0);
     expect(await count('SELECT count(*) AS n FROM account_lifecycle WHERE account_id=$1', [C])).toBe(0);
     expect((await q('SELECT counts, invoices_retained, storage_cleared_at FROM workspace_purges WHERE account_id=$1', [C])).rows)
       .toEqual([{ counts: expect.objectContaining({ contacts: 1 }), invoices_retained: 1, storage_cleared_at: null }]);

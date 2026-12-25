@@ -52,8 +52,9 @@ import { queueConfirmedLinkReminderTx } from '@/lib/payments/link-reminder-queue
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { crmBackfillEnabled } from '@/lib/integrations/crm/config';
 import { queueCrmSyncTx } from '@/lib/integrations/crm/sync-queue';
+import { voiceCaptureEnabled } from '@/lib/voice/flag';
 
-export const NEEDS_REVIEW_KINDS = ['order', 'appointment', 'store_event', 'flow', 'rule', 'campaign', 'scheduled_reply', 'instagram_comment', 'crm', 'other'] as const;
+export const NEEDS_REVIEW_KINDS = ['order', 'appointment', 'store_event', 'flow', 'rule', 'campaign', 'scheduled_reply', 'instagram_comment', 'crm', 'voice_field', 'other'] as const;
 export type NeedsReviewKind = (typeof NEEDS_REVIEW_KINDS)[number];
 export const NEEDS_REVIEW_ACTIONS = ['was_sent', 'send_again'] as const;
 export type NeedsReviewAction = (typeof NEEDS_REVIEW_ACTIONS)[number];
@@ -71,13 +72,15 @@ export const isNeedsReviewAction = (value: unknown): value is NeedsReviewAction 
 export interface NeedsReviewItem {
   id: string;
   kind: NeedsReviewKind;
-  /** outcome_unknown: the provider's answer was lost; stuck_sending: the send never finished. */
-  reason: 'outcome_unknown' | 'stuck_sending';
+  /** outcome_unknown: the provider's answer was lost; stuck_sending: the send never finished; waiting_approval: a voice_field. */
+  reason: 'outcome_unknown' | 'stuck_sending' | 'waiting_approval';
   contact: { id: string; name: string | null } | null;
   conversation_id: string | null;
   created_at: string;
   /** Whether "send again" can queue the job that owns it (false: staff send it from the chat). */
   can_send_again: boolean;
+  /** Only for kind voice_field (`id` is the captured field's): the AI call it was heard in. */
+  call_id?: string;
 }
 
 export interface NeedsReviewPage {
@@ -224,7 +227,23 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
       AND NOT (r.kind = 'appointment' AND EXISTS (SELECT 1 FROM appointment_messages m WHERE m.account_id = ${accountId}::uuid
         AND m.appointment_id = r.ref1 AND m.resolved_at IS NOT NULL
         AND m.version::text = substring(r.part3 from '^v([0-9]+)$')
-        AND m.kind = CASE r.head WHEN 'appt-fbk' THEN 'feedback' WHEN 'appt-rbk' THEN 'rebook' ELSE r.part4 END))`;
+        AND m.kind = CASE r.head WHEN 'appt-fbk' THEN 'feedback' WHEN 'appt-rbk' THEN 'rebook' ELSE r.part4 END))
+    ${voiceFieldRows(accountId, kind)}`;
+}
+
+/**
+ * ca2-a: contact fields heard in AI calls that wait for staff. Not sends: they are approved or rejected at
+ * /api/voice/captures/<id>, and resolveNeedsReview() does not find them. The same condition as WAITING in lib/voice/captures.ts.
+ */
+function voiceFieldRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql {
+  if (!voiceCaptureEnabled() || (kind !== null && kind !== 'voice_field')) return Prisma.empty;
+  return Prisma.sql`UNION ALL
+    SELECT f.id::text, 'voice_field', f.state, f.created_at, 'voice-field:' || f.call_id::text, NULL::uuid, ct.id::text, ct.name, vc.conversation_id::text
+    FROM voice_captured_fields f
+    JOIN voice_calls vc ON vc.account_id = f.account_id AND vc.id = f.call_id
+    JOIN contacts ct ON ct.account_id = vc.account_id AND ct.id = vc.contact_id
+    WHERE f.account_id = ${accountId}::uuid AND f.state = 'proposed'
+      AND (f.field NOT LIKE 'custom:%' OR EXISTS (SELECT 1 FROM custom_fields cf WHERE cf.account_id = f.account_id AND 'custom:' || cf.id::text = f.field))`;
 }
 
 type ListRow = {
@@ -258,7 +277,7 @@ export async function listNeedsReview(ctx: TenantContext, options: { kind?: Need
       items: rows.map((row) => ({
         id: row.id,
         kind: row.kind,
-        reason: row.status === 'unknown' ? 'outcome_unknown' : 'stuck_sending',
+        reason: row.kind === 'voice_field' ? 'waiting_approval' : row.status === 'unknown' ? 'outcome_unknown' : 'stuck_sending',
         contact: row.contact_id ? { id: row.contact_id, name: row.contact_name } : null,
         conversation_id: row.conversation_id,
         created_at: new Date(row.created_at).toISOString(),
@@ -266,6 +285,7 @@ export async function listNeedsReview(ctx: TenantContext, options: { kind?: Need
         // A missed-call message: its job sends nothing once the call is 30 minutes old.
         can_send_again: row.kind === 'campaign'
           || (row.queueable && row.kind !== 'instagram_comment' && !answeredFromChat(row.k)),
+        ...(row.kind === 'voice_field' ? { call_id: row.k.slice('voice-field:'.length) } : {}),
       })),
       total,
       page,
