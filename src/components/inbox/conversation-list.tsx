@@ -79,6 +79,7 @@ import {
   AtSign,
 } from 'lucide-react';
 import { InboxFilterPicker, type FilterCategory } from '@/components/inbox/inbox-filter-picker';
+import { ContactPhoto } from '@/components/inbox/contact-photo';
 import { formatDistanceToNow } from 'date-fns';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useFormatter, useTranslations } from 'next-intl';
@@ -1602,15 +1603,7 @@ function ConversationItem({
       {/* Avatar */}
       <div className={cn('relative flex size-10 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold', avatarTone(avatarSeed))}>
         {window24 && <WindowRing share={window24.share} urgency={window24.urgency} />}
-        {contact?.avatar_url ? (
-          <img
-            src={contact.avatar_url}
-            alt={displayName}
-            className="size-10 rounded-full object-cover"
-          />
-        ) : (
-          avatarText
-        )}
+        <ContactPhoto src={contact?.avatar_url} alt={displayName} className="size-10 rounded-full object-cover" fallback={avatarText} />
         <span
           aria-hidden
           data-channel-dot={channel}

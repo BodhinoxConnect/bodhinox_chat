@@ -9,11 +9,14 @@ vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: () => 'token' }));
 vi.mock('./config', () => ({ instagramConfig: () => ({}) }));
 vi.mock('./graph', () => ({ getProfile: h.getProfile, onConnection: (_kind: unknown, run: () => unknown) => run(), }));
 
-import { handleProfileFetchJob, PROFILE_RECHECK_BATCH, PROFILE_STALE_MS, queueStaleProfileRechecks, refreshProfileFacts } from './profile';
+import { handleProfileFetchJob, INSTAGRAM_PHOTO_PATTERN, PROFILE_RECHECK_BATCH, PROFILE_STALE_MS, queueStaleProfileRechecks, refreshProfileFacts } from './profile';
 
 const ACCOUNT = '22222222-2222-4222-8222-222222222222';
 const IDENTITY = '33333333-3333-4333-8333-333333333333';
 const sqlOf = (call: unknown[]) => (call[0] as TemplateStringsArray).join('?');
+const CONTACT = '55555555-5555-4555-8555-555555555555';
+const PHOTO = 'https://scontent-bom1-1.cdninstagram.com/v/t51/p.jpg?oe=6800';
+const photoUpdates = () => h.executeRaw.mock.calls.filter((c) => sqlOf(c).includes('SET avatar_url='));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -39,6 +42,52 @@ describe('handleProfileFetchJob', () => {
     const written = JSON.stringify(h.executeRaw.mock.calls.flatMap((c) => c.slice(1)));
     expect(written).not.toContain('@janedoe');
     expect(written).not.toContain('9001');
+  });
+});
+
+describe('the Instagram profile photo', () => {
+  it('the first fetch sets the photo only on a contact without one or with an older Instagram one, without reordering', async () => {
+    h.queryRaw.mockResolvedValue([{ external_id: '9001', contact_id: CONTACT, access_token_enc: 'enc', status: 'active', username: null, display_name: null }]);
+    h.getProfile.mockResolvedValue({ name: 'Jane Doe', username: 'janedoe', photoUrl: PHOTO });
+    await handleProfileFetchJob(ACCOUNT, { identityId: IDENTITY });
+    const [update] = photoUpdates();
+    const sql = sqlOf(update);
+    expect(sql).toContain('avatar_url IS NULL OR avatar_url ~');
+    expect(sql).toContain('IS DISTINCT FROM');
+    expect(sql).toContain('account_id=');
+    expect(sql).not.toContain('updated_at');
+    expect(update.slice(1)).toEqual([PHOTO, ACCOUNT, CONTACT, INSTAGRAM_PHOTO_PATTERN, PHOTO]);
+  });
+
+  it('stores a photo even when the profile has no name, and nothing when there is no photo', async () => {
+    h.queryRaw.mockResolvedValue([{ external_id: '9001', contact_id: CONTACT, access_token_enc: 'enc', status: 'active', username: null, display_name: null }]);
+    h.getProfile.mockResolvedValueOnce({ name: null, username: null, photoUrl: PHOTO });
+    await handleProfileFetchJob(ACCOUNT, { identityId: IDENTITY });
+    expect(photoUpdates()).toHaveLength(1);
+    expect(h.executeRaw.mock.calls.some((c) => sqlOf(c).includes('UPDATE contact_channel_identities'))).toBe(false);
+    vi.clearAllMocks();
+    h.getProfile.mockResolvedValueOnce({ name: 'Jane', username: 'jane' });
+    await handleProfileFetchJob(ACCOUNT, { identityId: IDENTITY });
+    expect(photoUpdates()).toHaveLength(0);
+  });
+
+  it('the weekly re-check refreshes the photo of the identity\'s contact', async () => {
+    h.queryRaw.mockResolvedValue([{ identity_id: IDENTITY, contact_id: CONTACT, external_id: '9001', access_token_enc: 'enc', status: 'active',
+      follows_business: null, business_follows: null, is_verified: null, ig_follower_count: null }]);
+    h.getProfile.mockResolvedValue({ name: 'X', username: 'x', photoUrl: PHOTO,
+      facts: { followsBusiness: true, businessFollows: false, isVerified: false, followerCount: 3 } });
+    await handleProfileFetchJob(ACCOUNT, { identityId: IDENTITY, facts: true });
+    expect(sqlOf(h.queryRaw.mock.calls[0])).toContain('i.contact_id');
+    const [update] = photoUpdates();
+    expect(update.slice(1)).toEqual([PHOTO, ACCOUNT, CONTACT, INSTAGRAM_PHOTO_PATTERN, PHOTO]);
+  });
+
+  it('the stored-photo pattern matches Instagram CDN links only', () => {
+    const re = new RegExp(INSTAGRAM_PHOTO_PATTERN);
+    expect(re.test(PHOTO)).toBe(true);
+    expect(re.test('https://scontent.xx.fbcdn.net/p.jpg')).toBe(true);
+    expect(re.test('https://example.com/me.jpg')).toBe(false);
+    expect(re.test('https://cdninstagram.com.evil.example/p.jpg')).toBe(false);
   });
 });
 

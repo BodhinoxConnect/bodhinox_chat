@@ -1,7 +1,10 @@
-// Instagram profile fetch (Phase 11): GET /{igsid}?fields=name,username with the
+// Instagram profile fetch (Phase 11): GET /{igsid}?fields=name,username,profile_pic with the
 // account's token updates the identity's display fields, and sets the contact
 // name to the profile's display name while the contact still has no name (a
-// name staff typed is never overwritten). The IGSID and username are
+// name staff typed is never overwritten). The profile photo becomes the contact's
+// avatar_url while it has none or still has an Instagram one: Meta's photo links
+// expire, so the weekly re-check below refreshes it, and a photo set any other
+// way is never replaced. A refresh does not touch updated_at (no reordering). The IGSID and username are
 // identifiers that masking hides (maskIdentityRow), so neither is ever written
 // into contacts.name, which every list, search and event returns unmasked. A 4xx (for example no profile consent) is a pre-send rejection:
 // the placeholder stays and the job is not retried. A disconnected, token-invalid
@@ -21,6 +24,23 @@ import { getProfile, onConnection, type InstagramProfile } from './graph';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface Target { igsid: string; contactId: string; tokenEnc: string; kind: string | null }
+
+type Run = <T>(work: (tx: TenantTransaction) => Promise<T>) => Promise<T>;
+
+/**
+ * Sets the contact's photo to an Instagram profile photo while it has none or
+ * still shows an earlier Instagram one (the link expired or changed). The URL is
+ * already checked to be an https Instagram CDN link (instagramPhotoUrl).
+ */
+async function storeProfilePhoto(run: Run, accountId: string, contactId: string, photoUrl: string | undefined): Promise<void> {
+  if (!photoUrl || !UUID.test(contactId)) return;
+  await run((tx) => tx.$executeRaw`UPDATE contacts SET avatar_url=${photoUrl}
+    WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid
+      AND (avatar_url IS NULL OR avatar_url ~ ${INSTAGRAM_PHOTO_PATTERN}) AND avatar_url IS DISTINCT FROM ${photoUrl}`);
+}
+
+/** An avatar_url that came from Instagram (and may be replaced by a fresher one). */
+export const INSTAGRAM_PHOTO_PATTERN = '^https://([a-z0-9-]+\\.)*(cdninstagram\\.com|fbcdn\\.net)/';
 
 /** The instagram.profile_fetch job: { identityId }. */
 export async function handleProfileFetchJob(accountId: string, payload: Record<string, unknown>): Promise<void> {
@@ -52,6 +72,7 @@ export async function handleProfileFetchJob(accountId: string, payload: Record<s
   }
   const username = profile.username && /^[A-Za-z0-9._]{1,64}$/.test(profile.username) ? profile.username : null;
   const displayName = profile.name ? profile.name.slice(0, 500) : null;
+  await storeProfilePhoto(run, accountId, target.contactId, profile.photoUrl);
   if (!username && !displayName) return;
   await run(async (tx) => {
     await tx.$executeRaw`UPDATE contact_channel_identities SET username=${username}, display_name=${displayName}
@@ -85,7 +106,7 @@ export async function refreshProfileFacts(accountId: string, conversationId: str
   const run = <T,>(work: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
   const row = await run(async (tx) => {
     const [found] = await tx.$queryRaw<FactsRow[]>`
-      SELECT i.id::text AS identity_id, i.external_id, a.access_token_enc, a.status, a.connection_kind, i.follows_business,
+      SELECT i.id::text AS identity_id, i.contact_id::text AS contact_id, i.external_id, a.access_token_enc, a.status, a.connection_kind, i.follows_business,
         i.business_follows, i.is_verified, i.ig_follower_count
       FROM conversations c
       JOIN contact_channel_identities i ON i.account_id=c.account_id AND i.contact_id=c.contact_id
@@ -105,7 +126,7 @@ export async function refreshIdentityFacts(accountId: string, identityId: string
   const run = <T,>(work: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
   const row = await run(async (tx) => {
     const [found] = await tx.$queryRaw<FactsRow[]>`
-      SELECT i.id::text AS identity_id, i.external_id, a.access_token_enc, a.status, a.connection_kind, i.follows_business,
+      SELECT i.id::text AS identity_id, i.contact_id::text AS contact_id, i.external_id, a.access_token_enc, a.status, a.connection_kind, i.follows_business,
         i.business_follows, i.is_verified, i.ig_follower_count
       FROM contact_channel_identities i
       JOIN instagram_accounts a ON a.account_id=i.account_id AND a.id=i.instagram_account_id
@@ -115,7 +136,7 @@ export async function refreshIdentityFacts(accountId: string, identityId: string
   return row ? readAndStoreFacts(accountId, run, row, true) : null;
 }
 
-interface FactsRow { identity_id: string; external_id: string; access_token_enc: string | null; status: string; connection_kind: string | null;
+interface FactsRow { identity_id: string; contact_id: string; external_id: string; access_token_enc: string | null; status: string; connection_kind: string | null;
   follows_business: boolean | null; business_follows: boolean | null; is_verified: boolean | null; ig_follower_count: number | null }
 
 async function readAndStoreFacts(accountId: string, run: <T>(work: (tx: TenantTransaction) => Promise<T>) => Promise<T>,
@@ -140,6 +161,8 @@ async function readAndStoreFacts(accountId: string, run: <T>(work: (tx: TenantTr
     // Meta's side, so the run goes on with the stored facts rather than failing.
     return unanswered();
   }
+  // The re-check keeps the contact's Instagram photo fresh (its links expire).
+  await storeProfilePhoto(run, accountId, row.contact_id, profile.photoUrl);
   const f = profile.facts;
   if (!f) return unanswered();
   await run((tx) => tx.$executeRaw`UPDATE contact_channel_identities SET follows_business=${f.followsBusiness},

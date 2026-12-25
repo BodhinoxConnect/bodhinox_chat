@@ -243,6 +243,8 @@ export interface InstagramProfileFacts {
 export interface InstagramProfile {
   name: string | null;
   username: string | null;
+  /** The customer's profile photo (profile_pic): an expiring Instagram CDN link, present only when it is one. */
+  photoUrl?: string;
   /** Present only when asked for with `facts: true`. */
   facts?: InstagramProfileFacts;
 }
@@ -250,18 +252,39 @@ export interface InstagramProfile {
 export const PROFILE_FACT_FIELDS = ['is_user_follow_business', 'is_business_follow_user', 'is_verified_user', 'follower_count'] as const;
 
 const bool = (value: unknown): boolean | null => (typeof value === 'boolean' ? value : null);
+
+/** Hosts Meta serves Instagram profile photos from. */
+const PHOTO_HOSTS = ['.cdninstagram.com', '.fbcdn.net'] as const;
+
+/**
+ * A profile_pic value kept only when it is an https link on Instagram's CDN
+ * (at most 2048 characters): anything else (another host, http, a data: or
+ * javascript: URL, credentials in the URL) is dropped, so the browser only
+ * ever loads a photo from Meta.
+ */
+export function instagramPhotoUrl(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 2048) return null;
+  let url: URL;
+  try { url = new URL(value); } catch { return null; }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
+  const host = url.hostname.toLowerCase();
+  return PHOTO_HOSTS.some((suffix) => host.endsWith(suffix)) ? url.toString() : null;
+}
 const count = (value: unknown): number | null =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
 
 /**
- * A customer's display name and username (needs their consent; a 4xx means no
- * profile). With `facts: true` it also asks for the follow and verified fields;
- * without it the request is exactly the Phase 11 one.
+ * A customer's display name, username and profile photo (needs their consent;
+ * a 4xx means no profile). With `facts: true` it also asks for the follow and
+ * verified fields. profile_pic follows Meta's documented user profile (needs
+ * live capture, like the facts); a photo that is not an Instagram CDN link is dropped.
  */
 export async function getProfile(igsid: string, token: string, options: { facts?: boolean } = {}): Promise<InstagramProfile> {
-  const fields = ['name', 'username', ...(options.facts ? PROFILE_FACT_FIELDS : [])].join(',');
+  const fields = ['name', 'username', 'profile_pic', ...(options.facts ? PROFILE_FACT_FIELDS : [])].join(',');
   const row = await call<Record<string, unknown>>('GET', graph(assertId(igsid), { fields }), token);
   const profile: InstagramProfile = { name: str(row.name, 500), username: str(row.username, 64) };
+  const photo = instagramPhotoUrl(row.profile_pic);
+  if (photo) profile.photoUrl = photo;
   if (options.facts) profile.facts = {
     followsBusiness: bool(row.is_user_follow_business),
     businessFollows: bool(row.is_business_follow_user),

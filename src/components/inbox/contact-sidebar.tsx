@@ -7,6 +7,7 @@ import { useFormatter, useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { RefreshCw, Copy, Check, ChevronRight, Pencil, Plus, UserRound, Sparkles } from 'lucide-react';
 import { BotPauseControl } from '@/components/inbox/bot-pause-control';
+import { ContactPhoto } from '@/components/inbox/contact-photo';
 import { AiSummaryPanel } from '@/components/inbox/ai-assist/ai-summary-panel';
 import { useAssistAvailability } from '@/components/inbox/ai-assist/use-ai-assist';
 import { useAuth } from '@/hooks/use-auth';
@@ -270,13 +271,8 @@ export function ContactSidebar({
                 avatarTone(current.name || handle)
               )}
             >
-              {current.avatar_url ? (
-                // Existing contact avatars may come from connected WhatsApp accounts.
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={current.avatar_url} alt="" className="size-11 rounded-full object-cover" />
-              ) : (
-                initials(current.name || handle)
-              )}
+              {/* The contact's photo (WhatsApp or Instagram), else the initials. */}
+              <ContactPhoto src={current.avatar_url} className="size-11 rounded-full object-cover" fallback={initials(current.name || handle)} />
               <span
                 aria-hidden
                 className={cn(

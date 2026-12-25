@@ -11,6 +11,7 @@ import {
   INSTAGRAM_LIMITS,
   InstagramGraphInputError,
   getProfile,
+  instagramPhotoUrl,
   replyToComment,
   sendButtonTemplate,
   sendGenericTemplate,
@@ -216,7 +217,7 @@ describe('Stage 2 graph payloads', () => {
   it('asks for profile follow fields only when asked (needs live capture) and keeps only typed values', async () => {
     fetchMock.mockResolvedValueOnce(json({ name: 'Asha', username: 'asha' }));
     await expect(getProfile('222', TOKEN)).resolves.toEqual({ name: 'Asha', username: 'asha' });
-    expect(call(0).url.searchParams.get('fields')).toBe('name,username');
+    expect(call(0).url.searchParams.get('fields')).toBe('name,username,profile_pic');
 
     fetchMock.mockResolvedValueOnce(json({
       name: 'Asha', username: 'asha', is_user_follow_business: true, is_business_follow_user: 'no', is_verified_user: false, follower_count: 1520,
@@ -226,10 +227,36 @@ describe('Stage 2 graph payloads', () => {
       facts: { followsBusiness: true, businessFollows: null, isVerified: false, followerCount: 1520 },
     });
     expect(call(1).url.searchParams.get('fields'))
-      .toBe('name,username,is_user_follow_business,is_business_follow_user,is_verified_user,follower_count');
+      .toBe('name,username,profile_pic,is_user_follow_business,is_business_follow_user,is_verified_user,follower_count');
     expect(call(1).url.searchParams.get('access_token')).toBeNull();
 
     fetchMock.mockResolvedValueOnce(json({ follower_count: -3 }));
     expect((await getProfile('222', TOKEN, { facts: true })).facts?.followerCount).toBeNull();
+  });
+
+  it('keeps the profile photo only when it is an https Instagram CDN link', async () => {
+    const photo = 'https://scontent-bom1-1.cdninstagram.com/v/t51/p.jpg?stp=dst&oh=abc&oe=6800';
+    fetchMock.mockResolvedValueOnce(json({ name: 'Asha', username: 'asha', profile_pic: photo }));
+    await expect(getProfile('222', TOKEN)).resolves.toEqual({ name: 'Asha', username: 'asha', photoUrl: photo });
+    fetchMock.mockResolvedValueOnce(json({ name: 'Asha', profile_pic: 'https://evil.example/p.jpg' }));
+    expect(await getProfile('222', TOKEN)).not.toHaveProperty('photoUrl');
+  });
+
+  it('instagramPhotoUrl accepts only Instagram CDN https links', () => {
+    expect(instagramPhotoUrl('https://scontent.xx.fbcdn.net/v/p.jpg')).toBe('https://scontent.xx.fbcdn.net/v/p.jpg');
+    expect(instagramPhotoUrl('https://instagram.fbom1-1.fna.fbcdn.net/p.jpg')).not.toBeNull();
+    for (const bad of [
+      'http://scontent.cdninstagram.com/p.jpg',
+      'https://cdninstagram.com.evil.example/p.jpg',
+      'https://evilcdninstagram.com/p.jpg',
+      'https://user:pw@scontent.cdninstagram.com/p.jpg',
+      'https://scontent.cdninstagram.com:8443/p.jpg',
+      'javascript:alert(1)',
+      'data:image/png;base64,AAAA',
+      'https://scontent.cdninstagram.com/' + 'a'.repeat(2048),
+      '',
+      42,
+      null,
+    ]) expect(instagramPhotoUrl(bad)).toBeNull();
   });
 });
