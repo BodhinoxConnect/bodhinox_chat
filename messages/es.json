@@ -11416,6 +11416,7 @@
       "identity_busy": "Hay un flujo en curso en esta conversación; inténtalo cuando termine",
       "state_mismatch": "El inicio de sesión de Instagram caducó; intenta conectar de nuevo",
       "meta_error": "Instagram devolvió un error",
+      "page_busy": "Otro cambio en esta página de Facebook sigue en curso; inténtalo de nuevo en un minuto",
       "delivery_uncertain": "Entrega incierta; revisa Instagram antes de reenviar",
       "catchup_in_progress": "Ya hay otra ejecución en comentarios recientes para esta cuenta de Instagram",
       "catchup_expired": "Esta vista previa caducó; vuelve a revisar los comentarios",
@@ -27453,6 +27454,7 @@
         "expired": "Este enlace de inicio de sesión caducó. Empieza de nuevo.",
         "failed": "No se pudo conectar con Facebook. Inténtalo de nuevo.",
         "permissionMissing": "Facebook no concedió todos los permisos necesarios. Empieza de nuevo y acéptalos todos.",
+        "pageRefused": "Facebook rechazó este inicio de sesión para la página. Empieza de nuevo con la cuenta de Facebook que conectó Ads y acepta todos los permisos.",
         "alreadyConnected": "Esta cuenta de Instagram ya está conectada a otro espacio de trabajo.",
         "planLimit": "Tu plan no admite otra cuenta de Instagram."
       }

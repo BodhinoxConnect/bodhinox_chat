@@ -4364,6 +4364,11 @@
       "autoHideSaved": "Règles enregistrées.",
       "autoHiddenLastDay": "{count, plural, one {# commentaire masqué automatiquement ces dernières 24 heures} other {# commentaires masqués automatiquement ces dernières 24 heures}}",
       "autoHideFooter": "Un commentaire masqué ne lance aucune automatisation. Retrouvez-le dans « Moderate » pour l’afficher à nouveau. Pendant un live, les commentaires ne sont pas masqués à cause d’un lien ou d’un mot."
+    },
+    "pageLogin": {
+      "errors": {
+        "pageRefused": "Facebook a refusé cette connexion pour la Page. Recommencez avec le compte Facebook qui a connecté Ads et acceptez toutes les autorisations."
+      }
     }
   },
   "FailureReasons": {
@@ -5363,6 +5368,11 @@
     "notice": {
       "title": "Le formulaire \"{form}\" a été rempli",
       "body": "Ouvrez les réponses pour les consulter."
+    }
+  },
+  "Api": {
+    "instagram": {
+      "page_busy": "Une autre modification de cette Page Facebook est encore en cours ; réessayez dans une minute"
     }
   }
 }
