@@ -140,49 +140,58 @@ export async function extractContactPoints(text: string, fields: readonly string
   return values;
 }
 
-/** Stored by the extraction intent; never logged. */
-interface StoredExtraction { values: Record<string, string>; refused: boolean }
+/** Stored by the extraction intent: which fields were found, never what the customer said. Rows from before 2026-12-26 hold `values`. */
+interface StoredExtraction { fields?: string[]; values?: Record<string, string>; refused?: boolean }
 
 /** Where a lead is captured: the workspace, the conversation and a stable key of the step or auto-reply. */
 interface LeadScope { accountId: string; conversationId: string; contactId: string; key: string }
 
 async function extractLead(scope: LeadScope, messageId: string, text: string, fields: readonly string[],
-  labels: Record<string, string>): Promise<ExtractionResult | null> {
+  { labels, types }: FieldInfo): Promise<ExtractionResult | null> {
   const accountId = scope.accountId;
   const points = await extractContactPoints(text, fields);
   const modelFields = fields.filter((f) => f !== 'email' && f !== 'phone');
-  try {
-    const stored = await dispatchOnce<StoredExtraction>(accountId, `ai-goal-extract:${scope.key}:${messageId}`, async () => {
-      const config = await loadAiConfig(databaseAdmin({ accountId, role: 'owner' }), accountId);
-      if (!config) return { values: {}, refused: false };
-      // Personal data (email, phone, ids) is masked before the text leaves for the provider.
-      const delimited = delimitUntrusted([{ source: 'customer', label: 'message', text: redactForProvider(text.slice(0, 2_000)).text }]);
-      const systemPrompt = extractionPrompt(fields, modelFields, labels, delimited.instruction);
-      const messages = [{ role: 'user' as const, content: delimited.text }];
-      let reservation;
-      try {
-        reservation = await reserveAi(accountId, `goal-extract:${scope.key}:${messageId}`, { site: 'goal_extraction', tokens: chatTokenEstimate(systemPrompt, messages, 300), keySource: config.keySource });
-      } catch (error) {
-        if (error instanceof PlanLimitError) return { values: {}, refused: false };
-        throw error;
-      }
-      let generated: Awaited<ReturnType<typeof generateReply>>;
-      try {
-        generated = await generateReply({ config, systemPrompt, messages, maxOutputTokens: 300, timeoutMs: EXTRACTION_TIMEOUT_MS });
-      } catch (error) {
-        await failAi(reservation, error, systemPrompt.length + delimited.text.length);
-        logAiEvent({ feature: 'ai_goals', reason: 'extraction_failed', accountId, error });
-        return { values: {}, refused: false };
-      }
-      const log = usageLog({
-        conversationId: scope.conversationId, mode: 'auto_reply', provider: config.provider, model: config.model, usage: generated.usage,
-        estimate: { promptChars: systemPrompt.length + delimited.text.length, outputChars: generated.text.length },
-      });
-      await settleAi(reservation, { tokens: log.totalTokens, log });
-      return acceptExtracted(parseJsonObject(generated.text), modelFields);
+  const askModel = async (): Promise<ExtractionResult> => {
+    const config = await loadAiConfig(databaseAdmin({ accountId, role: 'owner' }), accountId);
+    if (!config) return { values: {}, refused: false };
+    // Personal data (email, phone, ids) is masked before the text leaves for the provider.
+    const delimited = delimitUntrusted([{ source: 'customer', label: 'message', text: redactForProvider(text.slice(0, 2_000)).text }]);
+    const systemPrompt = extractionPrompt(fields, modelFields, labels, delimited.instruction);
+    const messages = [{ role: 'user' as const, content: delimited.text }];
+    let reservation;
+    try {
+      reservation = await reserveAi(accountId, `goal-extract:${scope.key}:${messageId}`, { site: 'goal_extraction', tokens: chatTokenEstimate(systemPrompt, messages, 300), keySource: config.keySource });
+    } catch (error) {
+      if (error instanceof PlanLimitError) return { values: {}, refused: false };
+      throw error;
+    }
+    let generated: Awaited<ReturnType<typeof generateReply>>;
+    try {
+      generated = await generateReply({ config, systemPrompt, messages, maxOutputTokens: 300, timeoutMs: EXTRACTION_TIMEOUT_MS });
+    } catch (error) {
+      await failAi(reservation, error, systemPrompt.length + delimited.text.length);
+      logAiEvent({ feature: 'ai_goals', reason: 'extraction_failed', accountId, error });
+      return { values: {}, refused: false };
+    }
+    const log = usageLog({
+      conversationId: scope.conversationId, mode: 'auto_reply', provider: config.provider, model: config.model, usage: generated.usage,
+      estimate: { promptChars: systemPrompt.length + delimited.text.length, outputChars: generated.text.length },
     });
-    const values = { ...stored.values, ...points };
-    return { values, refused: stored.refused && Object.keys(values).length === 0 };
+    await settleAi(reservation, { tokens: log.totalTokens, log });
+    return acceptExtracted(parseJsonObject(generated.text), modelFields);
+  };
+  try {
+    let fresh: Record<string, string> | undefined;
+    const stored = await dispatchOnce<StoredExtraction>(accountId, `ai-goal-extract:${scope.key}:${messageId}`, async () => {
+      const found = await askModel();
+      fresh = found.values;
+      return { fields: Object.keys(typedLeadValues(found.values, types)), refused: found.refused };
+    });
+    // A repeated turn: the first one wrote the values to the contact, so they are read from there (one the contact does not take is asked for again).
+    const earlier = async () => stored.values ?? Object.fromEntries(Object.entries(stored.fields?.length
+      ? await contactLeadValues(accountId, scope.contactId, stored.fields) : {}).filter((e): e is [string, string] => !!e[1]));
+    const values = { ...(fresh ?? await earlier()), ...points };
+    return { values, refused: stored.refused === true && Object.keys(values).length === 0 };
   } catch (error) {
     logAiEvent({ feature: 'ai_goals', reason: 'extraction_unavailable', accountId, error });
     // The deterministic part still counts; nothing from the model is used.
@@ -316,7 +325,7 @@ export async function runGoalTurn(run: FlowRunRow, node: FlowNodeRow, message: P
     if (current?.type === 'capture_lead' && text && messageId) {
       const missing = missingLeadFields(current, vars);
       const info = await fieldInfo(run.account_id, missing);
-      const raw = await extractLead(scope, messageId, text, missing, info.labels);
+      const raw = await extractLead(scope, messageId, text, missing, info);
       const extracted = raw && { ...raw, values: typedLeadValues(raw.values, info.types) };
       if (extracted) {
         for (const [field, value] of Object.entries(extracted.values)) {
@@ -408,7 +417,7 @@ export async function instagramAutoReplyGoals(args: { accountId: string; convers
     const missing = lead ? lead.fields.filter((f) => !values[f]) : [];
     if (lead && missing.length && args.inboundMessageId && args.latestText.trim()) {
       const info = await fieldInfo(args.accountId, missing);
-      const raw = await extractLead(scope, args.inboundMessageId, args.latestText, missing, info.labels);
+      const raw = await extractLead(scope, args.inboundMessageId, args.latestText, missing, info);
       const extracted = raw && { ...raw, values: typedLeadValues(raw.values, info.types) };
       if (extracted) {
         Object.assign(values, extracted.values);
