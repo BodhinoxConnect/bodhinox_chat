@@ -284,6 +284,37 @@ describe.skipIf(!fixtureDatabaseUrls())('chats of a custom role outside the inbo
     await works();
   });
 
+  it('masks every number of an order for a masked member, and never saves one back', async () => {
+    const other = `+9198${String(Date.now()).slice(-8)}`;
+    const address = { name: 'Asha', phone: other, line1: '12 MG Road', line2: null, city: 'Bengaluru', state: 'Karnataka', state_code: 'KA', postal_code: '560001', country: 'IN', instructions: null };
+    const order = await id(`INSERT INTO orders(account_id,source,contact_id,currency,subtotal_minor,shipping_minor,tax_minor,tax_inclusive,total_minor,status,priced_at,shipping_address)
+      VALUES($1,'storefront',$2,'INR',1000,0,0,true,1000,'confirmed',now(),$3)`, [a, contact, address]);
+    const route = () => import('@/app/api/commerce/orders/[id]/route');
+    const at = (method: string, body?: unknown) => call(member, route, `/api/commerce/orders/${order}`, { id: order }, method, body);
+    const both = async () => [await at('GET'), await at('PATCH', { note: 'ring the bell' })];
+    for (const answer of await both()) {
+      expect(answer.status, answer.text).toBe(200);
+      expect(JSON.parse(answer.text).order).toMatchObject({ contact: { phone }, shipping_address: address });
+    }
+    const hidden = async () => {
+      for (const answer of await both()) {
+        expect(answer.status, answer.text).toBe(200);
+        for (const number of [phone, other]) expect(answer.text).not.toContain(number.replace(/^\+/, ''));
+        expect(JSON.parse(answer.text).order.shipping_address).toEqual({ ...address, phone: expect.stringMatching(/^\+91 98•+\d{3}$/) });
+      }
+      const shown = JSON.parse((await at('GET')).text).order;
+      // What they see cannot come back: an order takes a status, a note and tags only.
+      expect((await at('PATCH', { note: 'x', shipping_address: shown.shipping_address })).status).toBe(400);
+      expect((await q('SELECT shipping_address FROM orders WHERE id=$1', [order]))[0].shipping_address).toEqual(address);
+    };
+    await q('UPDATE account_memberships SET mask_phone_numbers=true WHERE account_id=$1 AND user_id=$2', [a, member.userId]);
+    clearSessionCacheForTests();
+    await hidden();
+    await q('UPDATE account_memberships SET mask_phone_numbers=false WHERE account_id=$1 AND user_id=$2', [a, member.userId]);
+    await give('admin', everything({ chats: 'none', contacts: 'none' }));
+    await hidden();
+  });
+
   it('needs contacts for lists of customers, and Manage in contacts to send them to another service', async () => {
     const none = randomUUID();
     const lists = async () => [
