@@ -11399,6 +11399,7 @@
       "identity_busy": "이 대화에서 플로우가 실행 중입니다. 종료된 후 다시 시도하세요",
       "state_mismatch": "Instagram 로그인이 만료되었습니다. 다시 연결해 보세요",
       "meta_error": "Instagram에서 오류를 반환했습니다",
+      "page_busy": "이 Facebook 페이지에서 다른 변경이 아직 진행 중입니다. 1분 후 다시 시도하세요",
       "delivery_uncertain": "전송 여부가 불확실합니다. 다시 보내기 전에 Instagram을 확인하세요",
       "catchup_in_progress": "이 Instagram 계정에서 최근 댓글 실행이 아직 진행 중입니다",
       "catchup_expired": "미리보기가 만료되었습니다. 댓글을 다시 확인하세요",
@@ -27436,6 +27437,7 @@
         "expired": "로그인 링크가 만료되었습니다. 처음부터 다시 시작하세요.",
         "failed": "Facebook으로 연결하지 못했습니다. 다시 시도하세요.",
         "permissionMissing": "Facebook에서 필요한 권한이 모두 허용되지 않았습니다. 처음부터 다시 시작해 모두 허용하세요.",
+        "pageRefused": "Facebook이 이 페이지에 대한 로그인을 거부했습니다. Ads를 연결한 Facebook 계정으로 다시 시작해 모든 권한을 허용하세요.",
         "alreadyConnected": "이 Instagram 계정은 이미 다른 워크스페이스에 연결되어 있습니다.",
         "planLimit": "현재 요금제에서는 Instagram 계정을 더 연결할 수 없습니다."
       }

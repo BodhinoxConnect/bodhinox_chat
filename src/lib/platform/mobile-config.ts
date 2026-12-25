@@ -83,8 +83,7 @@ const RULES = {
   opt_ins: { role: 'viewer', on: () => whatsappConsentSettingsEnabled() },
   chat_links: { role: 'agent', on: () => chatSourceTrackingEnabled() },
   plan_usage: always('viewer'),
-  // Reading them; saving also needs 'settings.billing' and answers 403 without it.
-  billing_details: always('admin'),
+  billing_details: { role: 'admin', permission: 'settings.billing' },
   allowed_addresses: { role: 'owner', on: () => ipAllowlistEnabled() },
   // Automation, AI, ads, payments and help.
   automations: always('viewer'),
