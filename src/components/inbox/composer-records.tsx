@@ -78,9 +78,11 @@ export function ComposerRecordItems({ onOpen }: { onOpen: (record: ComposerRecor
   );
 }
 
-export function ComposerRecordDialogs({ open, contact, onClose }: {
+export function ComposerRecordDialogs({ open, contact, conversationId, onClose }: {
   open: ComposerRecord | null;
   contact: ComposerContact;
+  /** The open chat: an order made here belongs to it. */
+  conversationId: string;
   onClose: () => void;
 }) {
   const defaultContact = { id: contact.id, name: contact.name ?? null, phone: contact.phone ?? null };
@@ -102,6 +104,7 @@ export function ComposerRecordDialogs({ open, contact, onClose }: {
         open={open === "order" || open === "quote"}
         mode={open === "quote" ? "quote" : "order"}
         defaultContact={defaultContact}
+        conversationId={conversationId}
         onOpenChange={(value) => !value && onClose()}
         onCreated={created}
       />

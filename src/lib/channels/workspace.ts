@@ -16,6 +16,7 @@ import { getEntitlements } from '@/lib/billing/entitlements';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { anyCrmAvailable } from '@/lib/integrations/crm/registry';
 import { igCommentCatchupEnabled, instagramEnabled } from '@/lib/instagram/config';
+import { instagramOrderFlowsEnabled } from '@/lib/flows/instagram-orders-flag';
 import { automationDoctorEnabled } from '@/lib/automations/doctor/flag';
 import { tasksOnLeadsEnabled } from '@/lib/tasks/flag';
 import { customerTicketsEnabled } from '@/lib/customer-tickets/flag';
@@ -67,6 +68,8 @@ export interface WorkspaceChannels {
   tickets?: true;
   /** Backlog 348: present only while PAYMENT_EVENT_TRIGGERS_ENABLED is on; the trigger pickers and the webhook settings then offer the two payment events. */
   paymentEvents?: true;
+  /** Backlog 339: present only while INSTAGRAM_ORDER_FLOWS_ENABLED (and INSTAGRAM_ENABLED) is on; Instagram flows then offer the order and payment triggers. */
+  instagramOrders?: true;
   /** v1.5-k: present only while AI_AUTOMATION_DOCTOR_ENABLED is on; the Health button and "Why is this failing?" read it. */
   automationHealth?: true;
   /** v2.1-h: present only while a CRM is switched on here; the chat panel and the contact page then ask for CRM details. */
@@ -175,7 +178,8 @@ export async function getWorkspaceChannels(tx: TenantTransaction, accountId: str
   const state: WorkspaceChannels = { ...effectiveChannels(facts), ...(tasksOnLeadsEnabled(env) ? { tasks: true } : {}),
     ...(customerTicketsEnabled(env) ? { tickets: true } : {}), ...(paymentEventTriggersEnabled(env) ? { paymentEvents: true } : {}),
     ...(automationDoctorEnabled(env) ? { automationHealth: true } : {}), ...(anyCrmAvailable(env) ? { crm: true } : {}),
-    ...(hideMessagesEnabled(env) ? { hideMessages: true } : {}), ...(igCommentCatchupEnabled(env) ? { commentCatchup: true } : {}) };
+    ...(hideMessagesEnabled(env) ? { hideMessages: true } : {}), ...(igCommentCatchupEnabled(env) ? { commentCatchup: true } : {}),
+    ...(instagramOrderFlowsEnabled(env) ? { instagramOrders: true } : {}) };
   if (!webchatEnabled(env)) return state;
   const available = facts.webchatPlan === true;
   // v1.2-w3: any widget ever made (deleted ones too, their chats stay) puts web chats in the All view.

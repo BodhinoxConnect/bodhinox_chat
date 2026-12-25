@@ -235,6 +235,20 @@ describe('POST /api/flows', () => {
     expect(h.writes).toEqual([]);
   });
 
+  it('takes an order trigger for an Instagram ready-made only while INSTAGRAM_ORDER_FLOWS_ENABLED is on (backlog 339)', async () => {
+    vi.stubEnv('INSTAGRAM_ENABLED', 'true');
+    const make = () => create({ template_slug: 'welcome_menu', channel_scope: 'instagram', trigger_type: 'order_shipped' });
+    try {
+      expect((await make()).status).toBe(400);
+      expect(h.writes).toEqual([]);
+      vi.stubEnv('INSTAGRAM_ORDER_FLOWS_ENABLED', 'true');
+      expect((await make()).status).toBe(201);
+      expect(inserted()[0]).toMatchObject({ channel_scope: 'instagram', trigger_type: 'order_shipped' });
+      // The two payment triggers keep their own switch as well.
+      expect((await create({ template_slug: 'welcome_menu', channel_scope: 'instagram', trigger_type: 'payment_failed' })).status).toBe(400);
+    } finally { vi.unstubAllEnvs(); }
+  });
+
   it('creates the WhatsApp default reply ready-made on WhatsApp only', async () => {
     expect((await create({ template_slug: 'wa_default_reply' })).status).toBe(201);
     expect(inserted()[0]).toMatchObject({ channel_scope: 'whatsapp', trigger_type: 'default_reply', trigger_config: { frequency: 'once_per_24h' } });

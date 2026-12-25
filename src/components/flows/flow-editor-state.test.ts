@@ -249,6 +249,15 @@ describe("channel palettes (Stage 1)", () => {
       "ig_share_to_story", "ig_shared_post"]);
   });
 
+  it("offers an Instagram flow the order triggers only with their switch, and the two payment ones only with both (backlog 339)", () => {
+    const before = triggerTypesForScope("instagram");
+    const added = (paymentEvents: boolean) => triggerTypesForScope("instagram", false, paymentEvents, true).filter((type) => !before.includes(type));
+    const orders = ["order_created", "order_paid", "order_shipped", "order_delivered", "order_returned", "payment_received"];
+    expect(added(false)).toEqual(orders);
+    expect(added(true)).toEqual([...orders, "payment_failed", "refund_completed"]);
+    expect(triggerTypesForScope("whatsapp", false, false, true)).toEqual(triggerTypesForScope("whatsapp"));
+  });
+
   it("offers a legacy flow on both channels only what both run", () => {
     const instagram = nodeTypesForScope("instagram");
     // The Stage 5 steps stay out of a legacy both-channel flow's menu (row 6 opens them per channel only).

@@ -4881,6 +4881,7 @@
       "triggerPaymentReceivedTitle": "Pagamento recebido",
       "triggerPaymentFailedTitle": "Pagamento não concluído",
       "triggerPaymentFailedHint": "Este fluxo não começa enquanto outro fluxo ainda estiver em execução na mesma conversa, por exemplo o que enviou o link de pagamento e aguarda o pagamento. Use uma regra se a mensagem também precisar ser enviada nesse caso.",
+      "triggerInstagramOrderHint": "Começa na conversa do Instagram à qual o pedido ou o pagamento pertence. O Instagram só permite mensagens até 24 horas após a última mensagem do cliente, e esse prazo muitas vezes já terminou quando um pedido é enviado ou entregue. Nesse caso, ou se não houver conversa do Instagram, o fluxo do WhatsApp é usado, se existir.",
       "triggerRefundCompletedTitle": "Reembolso concluído",
       "triggerFormSubmittedTitle": "Formulário enviado",
       "triggerDealStageChangedTitle": "Etapa do lead alterada",

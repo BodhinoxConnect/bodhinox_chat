@@ -1455,7 +1455,7 @@ export function MessageComposer({
       <SendPaymentLinkDialog open={paymentLinkOpen} onOpenChange={setPaymentLinkOpen} conversationId={conversationId} />
       <SendStorefrontLinkDialog open={storefrontLinkOpen} onOpenChange={setStorefrontLinkOpen} conversationId={conversationId} />
       <SendProductDialog open={sendProductOpen} onOpenChange={setSendProductOpen} conversationId={conversationId} />
-      {canSend && contact && <ComposerRecordDialogs open={recordOpen} contact={contact} onClose={() => setRecordOpen(null)} />}
+      {canSend && contact && <ComposerRecordDialogs open={recordOpen} contact={contact} conversationId={conversationId} onClose={() => setRecordOpen(null)} />}
 
       <MediaPicker
         open={mediaLibraryOpen}
