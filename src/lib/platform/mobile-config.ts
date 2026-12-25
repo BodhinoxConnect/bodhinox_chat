@@ -26,6 +26,7 @@ import { inboxCollisionEnabled } from '@/lib/inbox/conversation-presence-shared'
 import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
 import { spamProtectionEnabled, whatsappBlockEnabled } from '@/lib/inbox/spam/config';
 import { metaAdsStatus } from '@/lib/meta-ads/config';
+import { phonePushEnabled } from '@/lib/notifications/phone-devices';
 import { khagaSupportEnabled } from '@/lib/support/enabled';
 
 /** The workspace's AI setup, as far as the features below need it. */
@@ -107,7 +108,7 @@ const RULES = {
   collision: { role: 'viewer', on: () => inboxCollisionEnabled() },
   ai_rewrite: { role: 'agent', plan: 'ai_assistant', permission: 'ai.assist', on: ({ ai }) => aiRewriteEnabled() && ai.rewrite },
   ai_assist: { role: 'agent', plan: 'ai_assistant', permission: 'ai.assist', on: ({ ai }) => ai.assist },
-  push: notYet,
+  push: { role: 'viewer', on: () => phonePushEnabled() },
   keyed_sends: notYet,
   keyed_schedule: notYet,
   bulk_consent: notYet,
