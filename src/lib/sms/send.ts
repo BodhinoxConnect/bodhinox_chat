@@ -37,6 +37,7 @@ interface MessageRow {
   status: SmsStatus; source: SmsSource; intent_key: string; has_contact: boolean; phone: string | null; body: string; variables: SmsVariable[]; url_host: string | null;
   dlt_template_id: string; category: SmsCategory; is_code: boolean; archived: boolean; header: string; template_id: string;
 }
+type Intent = { status: string; result: { providerMessageId?: unknown } | null };
 type Prepared = { go: true; connection: StoredSmsConnection; message: SmsOutgoing; key: string } | { go: false; status: SmsStatus | null };
 
 const OPEN = ['queued', 'unclear'];
@@ -45,6 +46,12 @@ async function settle(tx: TenantTransaction, accountId: string, id: string, stat
   await tx.$executeRaw`UPDATE sms_messages SET status=${status}, reason_code=${reason}, provider_code=${providerCode}, dispatched_at=NULL, settled_at=now()
     WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND status = ANY(${OPEN})`;
 }
+
+const intentOf = async (tx: TenantTransaction, accountId: string, intentKey: string): Promise<Intent | undefined> =>
+  (await tx.$queryRaw<Intent[]>`SELECT status, result FROM outbound_intents WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${intentKey}`}`)[0];
+
+const markUnclear = (tx: TenantTransaction, accountId: string, id: string) =>
+  tx.$executeRaw`UPDATE sms_messages SET status='unclear', reason_code='outcome_unknown' WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND status = ANY(${OPEN})`;
 
 /** The provider has it. A report that came first keeps its state; this only adds the provider's id. */
 async function markAccepted(tx: TenantTransaction, accountId: string, id: string, result: { providerMessageId?: unknown } | null): Promise<void> {
@@ -70,8 +77,7 @@ async function prepare({ accountId, messageId, to, values }: SendSmsInput): Prom
         LEFT JOIN contacts c ON c.account_id=m.account_id AND c.id=m.contact_id
       WHERE m.account_id=${accountId}::uuid AND m.id=${messageId}::uuid FOR UPDATE OF m`;
     if (!row || !OPEN.includes(row.status)) return { go: false, status: row?.status ?? null };
-    const [intent] = await tx.$queryRaw<{ status: string; result: { providerMessageId?: unknown } | null }[]>`SELECT status, result FROM outbound_intents
-      WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${row.intent_key}`}`;
+    const intent = await intentOf(tx, accountId, row.intent_key);
     if (intent?.status === 'accepted') {
       await markAccepted(tx, accountId, messageId, intent.result);
       return { go: false, status: 'accepted' };
@@ -91,7 +97,7 @@ async function prepare({ accountId, messageId, to, values }: SendSmsInput): Prom
     if (connection.status !== 'active') return stop('skipped', 'key_invalid');
     if (row.archived) return stop('skipped', 'template_archived');
     const number = indianMobile(row.has_contact ? row.phone : to);
-    if (!number) return stop('skipped', 'no_phone');
+    if (!number) return stop('skipped', row.has_contact || to ? 'no_phone' : 'number_removed');
     let text: string;
     try { text = renderSms(row, values); } catch (error) {
       if (error instanceof SmsRenderError) return stop('failed', error.code);
@@ -117,8 +123,7 @@ async function prepare({ accountId, messageId, to, values }: SendSmsInput): Prom
 export async function sendSms(input: SendSmsInput, turn: SmsTurn): Promise<SmsStatus | null> {
   const { accountId, messageId } = input;
   const unclear = async (): Promise<never> => {
-    await smsWorkerTx(accountId, (tx) => tx.$executeRaw`UPDATE sms_messages SET status='unclear', reason_code='outcome_unknown'
-      WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid AND status = ANY(${OPEN})`);
+    await smsWorkerTx(accountId, (tx) => markUnclear(tx, accountId, messageId));
     console.warn('[sms] outcome unknown', { messageId });
     throw new UncertainDispatchError();
   };
@@ -153,11 +158,29 @@ export async function sendSms(input: SendSmsInput, turn: SmsTurn): Promise<SmsSt
   }
 }
 
-/** The sms.send job: the row's id, and for a test the number and values, encrypted. */
+/** After an error of our own (not the provider's) on the job's last turn. Without an open intent nothing left: the row ends as failed. */
+async function settleLastTurn(accountId: string, messageId: string): Promise<void> {
+  await smsWorkerTx(accountId, async (tx) => {
+    const [row] = await tx.$queryRaw<{ intent_key: string }[]>`SELECT intent_key FROM sms_messages WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid FOR UPDATE`;
+    const intent = row && await intentOf(tx, accountId, row.intent_key);
+    if (intent?.status === 'accepted') await markAccepted(tx, accountId, messageId, intent.result);
+    else if (intent && intent.status !== 'failed') await markUnclear(tx, accountId, messageId);
+    else await settle(tx, accountId, messageId, 'failed', 'internal_error');
+  });
+}
+
+/** The sms.send job: the row's id, and for a test the number and values, encrypted (gone after the erasure of a contact). */
 export async function handleSmsSendJob(accountId: string, payload: Record<string, unknown>, turn: SmsTurn): Promise<void> {
   if (typeof payload.messageId !== 'string' || !UUID_RE.test(payload.messageId)) throw new Error('Invalid SMS job');
-  const sealed = typeof payload.sealed === 'string' ? JSON.parse(decrypt(payload.sealed)) as { to?: string; values?: Record<string, unknown> } : {};
-  await sendSms({ accountId, messageId: payload.messageId, to: sealed.to, values: sealed.values ?? {} }, turn);
+  const { messageId } = payload;
+  try {
+    const sealed = typeof payload.sealed === 'string' ? JSON.parse(decrypt(payload.sealed)) as { to?: string; values?: Record<string, unknown> } : {};
+    await sendSms({ accountId, messageId, to: sealed.to, values: sealed.values ?? {} }, turn);
+  } catch (error) {
+    if (turn.attempts >= turn.maxAttempts && !(error instanceof UncertainDispatchError))
+      await settleLastTurn(accountId, messageId).catch(() => console.error('[sms] last turn not settled', { messageId }));
+    throw error;
+  }
 }
 
 /** Queues a test SMS to a typed number: the row and its job (the intent key is its dedupe key, by which Needs review finds it) in one

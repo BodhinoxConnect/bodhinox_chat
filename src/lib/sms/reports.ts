@@ -66,7 +66,8 @@ export async function handleSmsReportJob(accountId: string, payload: Record<stri
     if (!row || (row.provider_message_id && row.provider_message_id !== providerMessageId)) return;
     if (row.status === 'delivered' && state === 'delivered')
       await tx.$executeRaw`UPDATE sms_messages SET delivered_at=COALESCE(delivered_at, now()) WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid`;
-    if (!['queued', 'unclear', 'accepted'].includes(row.status)) return;
+    // A skipped row with a connection was tried before it was skipped: that earlier attempt reached the phone after all.
+    if (!['queued', 'unclear', 'accepted'].includes(row.status) && !(row.status === 'skipped' && state === 'delivered')) return;
     await tx.$executeRaw`UPDATE sms_messages SET status=${state}, reason_code=${failure}, provider_code=${providerCode ?? null}, provider_message_id=${providerMessageId},
         accepted_at=CASE WHEN ${state === 'failed'} THEN accepted_at ELSE COALESCE(accepted_at, now()) END,
         delivered_at=CASE WHEN ${state === 'delivered'} THEN now() END, settled_at=CASE WHEN ${state !== 'accepted'} THEN now() END

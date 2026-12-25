@@ -90,7 +90,7 @@ export const DATA_RETENTION = {
   instagramInsightsDays: 400,
   /** v2.4-g: the Mailchimp push log (ids and codes only), also a row a dead job left working (no job lasts 90 days). */
   emailToolPushDays: 90,
-  /** v2.3-a: SMS rows (some hold the text); one still queued or unclear stays. Longer than the 90 days DLT counts as unused. */
+  /** v2.3-a: SMS rows (some hold the text); one whose outcome is still unclear (an open send record) stays. Longer than the 90 days DLT counts as unused. */
   smsMessageDays: 400,
   batchSize: 5000,
   maxBatches: 20,
@@ -322,8 +322,10 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
       SELECT id FROM email_tool_pushes WHERE account_id=${accountId}::uuid
         AND created_at < now() - make_interval(days => ${DATA_RETENTION.emailToolPushDays}::int) LIMIT ${batchSize})`, db)));
     smsMessages += await step('sms_messages', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM sms_messages WHERE id IN (
-      SELECT id FROM sms_messages WHERE account_id=${accountId}::uuid AND status NOT IN ('queued','unclear')
-        AND created_at < now() - make_interval(days => ${DATA_RETENTION.smsMessageDays}::int) LIMIT ${batchSize})`, db)));
+      SELECT m.id FROM sms_messages m WHERE m.account_id=${accountId}::uuid
+        AND (m.status NOT IN ('queued','unclear') OR NOT EXISTS (SELECT 1 FROM outbound_intents i WHERE i.account_id=m.account_id
+          AND i.idempotency_key=m.account_id::text || ':' || m.intent_key AND i.status IN ('dispatching','unknown')))
+        AND m.created_at < now() - make_interval(days => ${DATA_RETENTION.smsMessageDays}::int) LIMIT ${batchSize})`, db)));
   }
   const supportReceipts = await step('support_receipts', failed, () => inBatches(() => db.$executeRaw`DELETE FROM support_link_receipts
     WHERE event_id IN (SELECT event_id FROM support_link_receipts

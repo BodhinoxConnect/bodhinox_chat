@@ -15,7 +15,9 @@ import * as TEMPLATES from '@/app/api/sms/templates/route';
 import * as TEST from '@/app/api/sms/test/route';
 import { POST as REPORT } from '@/app/api/integrations/sms/webhook/[connectionId]/route';
 import { disconnectDatabases } from '@/lib/db/prisma';
+import { runDataRetentionSweep } from '@/lib/jobs/data-retention';
 import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
+import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import {
   cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureRole, type TenantFixture, type TenantPair,
@@ -264,7 +266,7 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS foundation (v2.3-a, real database)'
     const fields = { SmsSid: 'sid1', Status: 'failed', DetailedStatusCode: '23010', To: '+919876543210', Body: 'Order 42 is ready' };
     expect((await report(ca, mine.id, fields, { s: 'x' })).status).toBe(401);
     expect((await report(ca, mine.id, fields, { s: signSmsReport(cb, mine.id) })).status).toBe(401);
-    expect((await report(ca, mine.id, fields, { body: 'x'.repeat(16 * 1024 + 1) })).status).toBe(413);
+    expect((await report(ca, mine.id, fields, { body: 'x'.repeat(32 * 1024 + 1) })).status).toBe(413);
     expect(await reportJobs(mine.id)).toEqual([]);
     // A correct signature for a pair that does not belong together finds no row.
     expect((await report(ca, theirs.id, fields)).status).toBe(200);
@@ -292,6 +294,73 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS foundation (v2.3-a, real database)'
     };
     await handleSmsSendJob(a.accountId, payload, turn);
     expect(await row(id)).toMatchObject({ status: 'delivered', provider_message_id: 'sid1' });
+  });
+
+  it('erasing a contact takes the typed number out of every test: "send again" and a waiting test send nothing', async () => {
+    const templateId = await ready(a), theirs = await queue(b, await ready(b)), ctx = { ...a.users.admin.context, userId: a.users.admin.userId };
+    const unclear = await queue(a, templateId), waiting = await queue(a, templateId), running = await queue(a, templateId);
+    state.onSend = () => ({ ok: false, error: 'timeout' });
+    await expect(handleSmsSendJob(a.accountId, unclear.payload, turn)).rejects.toThrow();
+    state.onSend = null;
+    await q("UPDATE jobs SET status='failed' WHERE dedupe_key=$1", [`sms:${unclear.id}`]);
+    await q("UPDATE jobs SET status='running', lease_until=now() + interval '1 minute' WHERE dedupe_key=$1", [`sms:${running.id}`]);
+    const [contact] = await q<{ id: string }>("INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,'Erase Me','919876543210') RETURNING id", [a.accountId, a.users.admin.userId]);
+    await runContactErasure(a.accountId, { contactId: contact.id });
+    const jobs = await q<{ dedupe_key: string; payload: Record<string, unknown> }>("SELECT dedupe_key, payload FROM jobs WHERE type='sms.send' AND tenant_id=$1", [a.accountId]);
+    expect(jobs).toHaveLength(3);
+    for (const { dedupe_key, payload } of jobs) expect(payload).toEqual({ messageId: dedupe_key.slice(4), erased: true });
+    expect((await q<{ payload: unknown }>('SELECT payload FROM jobs WHERE dedupe_key=$1', [`sms:${theirs.id}`]))[0].payload).toEqual(theirs.payload);
+
+    await handleSmsSendJob(a.accountId, { messageId: waiting.id, erased: true }, turn);
+    expect(await row(waiting.id)).toMatchObject({ status: 'skipped', reason_code: 'number_removed' });
+    const [item] = (await listNeedsReview(ctx, { kind: 'sms' })).items;
+    expect(item.can_send_again).toBe(false);
+    expect(await resolveNeedsReview(ctx, item.id, 'send_again')).toMatchObject({ requeued: false });
+    const [copy] = await q<{ payload: Record<string, unknown> }>('SELECT payload FROM jobs WHERE dedupe_key=$1', [`needs-review:${item.id}`]);
+    await handleSmsSendJob(a.accountId, copy.payload, turn);
+    expect(await row(unclear.id)).toMatchObject({ status: 'skipped', reason_code: 'number_removed' });
+    expect(state.sends).toBe(1);
+    // The first attempt did reach the phone: its signed report still counts.
+    await report(await connectionId(a), unclear.id, { SmsSid: 'late2', Status: 'failed', DetailedStatusCode: '23010' });
+    await deliver(unclear.id);
+    expect((await row(unclear.id)).status).toBe('skipped');
+    await report(await connectionId(a), unclear.id, { SmsSid: 'late2', Status: 'sent', DetailedStatusCode: '20005' });
+    await deliver(unclear.id);
+    expect(await row(unclear.id)).toMatchObject({ status: 'delivered', reason_code: null, delivered_at: expect.any(Date) });
+  });
+
+  it('an error of our own on the last turn ends the row: failed without a send record, unclear with one', async () => {
+    const templateId = await ready(a), last = { attempts: 5, maxAttempts: 5 };
+    const first = await queue(a, templateId), second = await queue(a, templateId);
+    const broken = { messageId: first.id, sealed: 'not sealed' };
+    await expect(handleSmsSendJob(a.accountId, broken, turn)).rejects.toThrow();
+    expect((await row(first.id)).status).toBe('queued');
+    await expect(handleSmsSendJob(a.accountId, broken, last)).rejects.toThrow();
+    expect(await row(first.id)).toMatchObject({ status: 'failed', reason_code: 'internal_error' });
+    await q("INSERT INTO outbound_intents(account_id, idempotency_key, status) VALUES($1, $2, 'dispatching')", [a.accountId, `${a.accountId}:sms:${second.id}`]);
+    await expect(handleSmsSendJob(a.accountId, { ...broken, messageId: second.id }, last)).rejects.toThrow();
+    expect(await row(second.id)).toMatchObject({ status: 'unclear', reason_code: 'outcome_unknown' });
+    expect(state.sends).toBe(0);
+  });
+
+  it('the 400-day sweep takes a queued or unclear row without an open send record, and keeps one with it', async () => {
+    const templateId = await ready(a);
+    const rows = [await queue(a, templateId), await queue(a, templateId), await queue(a, templateId), await queue(a, templateId)];
+    const [stuck, marked, open, fresh] = rows.map((r) => r.id);
+    await q("UPDATE sms_messages SET status='unclear' WHERE id=ANY($1::uuid[])", [[marked, open]]);
+    for (const [id, status] of [[marked, 'failed'], [open, 'unknown']]) await q('INSERT INTO outbound_intents(account_id, idempotency_key, status) VALUES($1, $2, $3)', [a.accountId, `${a.accountId}:sms:${id}`, status]);
+    await q("UPDATE sms_messages SET created_at=now() - interval '401 days' WHERE id=ANY($1::uuid[])", [[stuck, marked, open]]);
+    await runDataRetentionSweep();
+    expect((await q<{ id: string }>('SELECT id FROM sms_messages WHERE account_id=$1', [a.accountId])).map((r) => r.id).sort()).toEqual([open, fresh].sort());
+  });
+
+  it('checks the signature before the database, and counts only unsigned reports per address', async () => {
+    const connection = randomUUID(), m = randomUUID();
+    const counted = async () => (await q<{ n: number }>('SELECT count(*)::int AS n FROM auth_rate_limits'))[0].n;
+    expect((await report(connection, m, { SmsSid: 'sid1', Status: 'sent' })).status).toBe(200);
+    expect(await counted()).toBe(1);
+    expect((await report(connection, m, {}, { s: 'x' })).status).toBe(401);
+    expect(await counted()).toBe(2);
   });
 
   it('limits reports per connection', async () => {

@@ -238,9 +238,9 @@ type ListRow = {
   contact_id: string | null; contact_name: string | null; conversation_id: string | null; queueable: boolean;
 };
 
-/** The job that claimed the intent: recorded by dispatchOnce, or (older rows) a job whose dedupe key is the intent key. */
+/** The job that claimed the intent and can send again (not a test SMS whose typed number was erased, v2.3-a): recorded by dispatchOnce, or (older rows) a job whose dedupe key is the intent key. */
 const OWNING_JOB = (accountId: string) => Prisma.sql`(SELECT j.id FROM jobs j WHERE j.tenant_id = ${accountId}::uuid
-  AND (j.id = x.job_id OR (x.job_id IS NULL AND j.dedupe_key = x.k)) LIMIT 1)`;
+  AND (j.id = x.job_id OR (x.job_id IS NULL AND j.dedupe_key = x.k)) AND NOT (j.type = 'sms.send' AND j.payload->'erased' IS NOT NULL) LIMIT 1)`;
 
 /** One page of the workspace's uncertain sends, newest first, with the total from the same filter. */
 export async function listNeedsReview(ctx: TenantContext, options: { kind?: NeedsReviewKind | null; page?: number; pageSize?: number } = {}):
@@ -389,7 +389,8 @@ export async function resolveNeedsReview(ctx: TenantContext & { userId: string }
           AND (j.id = ${row.job_id}::uuid OR (${row.job_id}::uuid IS NULL AND j.dedupe_key = ${row.k}))
         LIMIT 1`);
       if (job) {
-        requeued = true;
+        // v2.3-a: a test SMS whose typed number was erased sends nothing: its job only settles the row as skipped.
+        requeued = !(job.type === 'sms.send' && (job.payload as { erased?: unknown } | null)?.erased);
         // A job still pending or running sends on its own next attempt; a finished one runs again as a copy.
         if (job.status !== 'pending' && job.status !== 'running') {
           // The copy keeps the conversation's lane key, so it still runs in order with that conversation's jobs.

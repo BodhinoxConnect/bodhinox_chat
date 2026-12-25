@@ -11,6 +11,7 @@
 //   3. clears finished job payloads of this workspace that mention the contact and
 //      cancels its still-pending outbound webhook deliveries that name the contact's id; deletes, whatever their status,
 //      the instagram.comment_received deliveries naming one of its Instagram ids (also the second id of Unified Login);
+//      removes the typed number and values from every test SMS job (sms.send) of the workspace, whatever its status (v2.3-a);
 //   4. in one transaction: blanks campaign parameters and errors, flow run variables,
 //      automation step logs and pending-step context; tombstones ad leads; deletes
 //      unanswered AI questions, tasks and customer tickets on it or its chats, WhatsApp form sessions and answers and its notifications;
@@ -191,12 +192,18 @@ export async function runContactErasure(accountId: string, payload: Record<strin
       AND EXISTS (SELECT 1 FROM unnest(${found.commenterIds}::text[]) AS c(id)
         WHERE strpos(payload->>'payload', '"from_instagram_user_id":"' || c.id || '"') > 0)` : 0;
 
+  // v2.3-a: the number typed for a test SMS is encrypted and cannot be searched for one contact, so the workspace's all go.
+  // Whatever the status: a waiting test finds no number and is skipped; a running one makes at most the call it is already in, and a
+  // later turn or "Send again" finds none either. 'erased' tells Needs review that it cannot be sent again.
+  const testSms = await worker.$executeRaw`UPDATE jobs SET payload=(payload - 'sealed') || '{"erased":true}'::jsonb
+    WHERE tenant_id=${accountId}::uuid AND type='sms.send' AND payload->'sealed' IS NOT NULL`;
+
   // 4. Rows, in one transaction with the contact delete.
   const counts = await withTenant(scope, async (tx) => {
     const conversations = await tx.$queryRaw<{ id: string }[]>`
       SELECT id::text AS id FROM conversations WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid`;
     const where = Prisma.sql`account_id=${accountId}::uuid AND contact_id=${contactId}::uuid`;
-    const c: ErasureCounts = { mediaFiles, webhookReceipts, jobPayloads: jobPayloads + pendingDeliveries + commentDeliveries };
+    const c: ErasureCounts = { mediaFiles, webhookReceipts, jobPayloads: jobPayloads + pendingDeliveries + commentDeliveries + testSms };
     c.campaignRecipients = await tx.$executeRaw`UPDATE broadcast_recipients SET template_params=NULL, error_message=NULL,
       header_media_url=NULL WHERE ${where}`;
     c.flowRuns = await tx.$executeRaw`UPDATE flow_runs SET vars='{}'::jsonb WHERE ${where} AND vars<>'{}'::jsonb`;
