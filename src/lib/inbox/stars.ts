@@ -123,7 +123,7 @@ export async function listStars(ctx: TenantContext, query: StarsQuery): Promise<
         text: content_text ? [...(mask ? maskPhonesInText(content_text) : content_text)].slice(0, TEXT_CHARS).join('') : null,
         contact_name: contact_name?.trim() || displayPhone(contact_phone, mask),
       })),
-      next_cursor: rows.length > query.limit && last ? encodeSearchCursor(last.starred_at, last.message_id) : null,
+      next_cursor: rows.length > query.limit && last ? encodeSearchCursor(last.starred_at.toISOString(), last.message_id) : null,
     };
   });
 }

@@ -270,10 +270,17 @@ export function listWhere(accountId: string, query: InboxListQuery, maskPhones: 
 
 /** A01: the chosen sorts. Each has a key per chat; a chat without one comes after all that have one, newest first. */
 type RankedSort = Exclude<ListOrder, 'recent' | 'window'>;
-/** Waiting since: the first customer message after the latest reply. A chat has one exactly when it is WAITING. */
-const WAITING_SINCE = Prisma.sql`(CASE WHEN c.status <> 'closed' THEN (SELECT min(ws.created_at) FROM messages ws
+/**
+ * Waiting since: the first customer message after the latest reply and, in a chat resolved in between, after it was
+ * reopened (five minutes of slack: the message that reopens a chat is a little older than reopened_at). Reopened with no
+ * message since: from the reopening. A chat has one exactly when it is WAITING.
+ */
+const WAITING_SINCE = Prisma.sql`(CASE WHEN c.status <> 'closed' THEN (SELECT COALESCE(
+    min(ws.created_at) FILTER (WHERE ws.created_at > COALESCE(c.reopened_at - interval '5 minutes', '-infinity'::timestamptz)),
+    CASE WHEN count(*) > 0 THEN c.reopened_at END) FROM messages ws
   WHERE ws.account_id = c.account_id AND ws.conversation_id = c.id AND ws.sender_type = 'customer'
     AND ws.created_at > COALESCE(${LAST_REPLY}, '-infinity'::timestamptz)) END)`;
+/** A chat reopened before reopened_at was stored (NULL with reopened_count > 0) counts from its creation; WAITING_SINCE then ignores the resolve. */
 const OPEN_SINCE = Prisma.sql`(CASE WHEN c.status <> 'closed' THEN COALESCE(c.reopened_at, c.created_at) END)`;
 const SORT_KEY: Record<RankedSort, Prisma.Sql> = {
   oldest: Prisma.sql`c.last_message_at`,

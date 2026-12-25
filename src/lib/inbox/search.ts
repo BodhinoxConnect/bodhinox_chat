@@ -61,7 +61,8 @@ export interface InboxSearchFilters {
 export interface InboxSearchInput {
   query: string;
   filters: InboxSearchFilters;
-  cursor?: { createdAt: Date; id: string };
+  /** createdAt: UTC text with microseconds, as created_at stores them. */
+  cursor?: { createdAt: string; id: string };
   limit: number;
 }
 
@@ -96,18 +97,21 @@ export class InboxSearchError extends Error {
 
 const t = getT('Api.inboxSearch');
 
-export function encodeSearchCursor(createdAt: Date, id: string): string {
-  return Buffer.from(JSON.stringify([createdAt.toISOString(), id])).toString('base64url');
+const STAMP = /^[12]\d{3}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$/;
+
+/** `createdAt`: UTC text as in STAMP. A Date would cut it to milliseconds and the next page would skip hits. */
+export function encodeSearchCursor(createdAt: string, id: string): string {
+  return Buffer.from(JSON.stringify([createdAt, id])).toString('base64url');
 }
 
-export function decodeSearchCursor(value: string): { createdAt: Date; id: string } | null {
+export function decodeSearchCursor(value: string): { createdAt: string; id: string } | null {
   try {
     const parsed: unknown = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
     if (!Array.isArray(parsed) || parsed.length !== 2) return null;
     const [at, id] = parsed;
-    if (typeof at !== 'string' || typeof id !== 'string' || !uuid.test(id)) return null;
-    const createdAt = new Date(at);
-    return Number.isNaN(createdAt.getTime()) ? null : { createdAt, id };
+    if (typeof at !== 'string' || typeof id !== 'string' || !uuid.test(id) || !STAMP.test(at)) return null;
+    // A date that does not exist (31 February) throws or comes back as another one.
+    return new Date(at).toISOString().startsWith(at.slice(0, 19)) ? { createdAt: at, id } : null;
   } catch {
     return null;
   }
@@ -201,6 +205,7 @@ interface Row {
   message_id: string;
   conversation_id: string;
   created_at: Date;
+  cursor_at: string;
   snippet: string | null;
   content_text: string | null;
   contact_name: string | null;
@@ -295,6 +300,7 @@ export async function searchInboxMessages(
       LIMIT ${input.limit + 1}
     )
     SELECT h.id AS message_id, h.conversation_id, h.created_at, ${snippet} AS snippet,
+      to_char(h.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at,
       CASE WHEN ${mode === 'fulltext'} THEN NULL ELSE h.content_text END AS content_text,
       h.contact_name, h.contact_phone
     FROM hits h
@@ -305,7 +311,7 @@ export async function searchInboxMessages(
   return {
     mode,
     ...(matched ? { total: Math.min(matched[0].total, MAX_CHAT_SEARCH_TOTAL), total_capped: matched[0].total > MAX_CHAT_SEARCH_TOTAL } : {}),
-    next_cursor: rows.length > input.limit && last ? encodeSearchCursor(last.created_at, last.message_id) : null,
+    next_cursor: rows.length > input.limit && last ? encodeSearchCursor(last.cursor_at, last.message_id) : null,
     results: page.map((row) => ({
       message_id: row.message_id,
       conversation_id: row.conversation_id,

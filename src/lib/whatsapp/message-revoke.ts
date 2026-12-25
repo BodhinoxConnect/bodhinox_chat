@@ -154,10 +154,12 @@ async function tombstone(input: RevokeInput<Person | null>, side: Side): Promise
 
     // The business's own file stays; a customer's stored copy goes, queued in this transaction. Its media_objects row is
     // marked too: the message no longer names the file, so the mark is how the hourly sweep finds one the job missed.
+    // A file a forwarded copy still uses (A01) stays; its row keeps this chat, so erasing the customer finds it (contact-erasure.ts).
     const key = customer ? storedChatMediaKey(target.media_url) : null;
     if (key) {
-      await tx.$executeRaw`UPDATE media_objects o SET deleted_at=now()
-        WHERE o.account_id=${accountId}::uuid AND o.bucket='chat-media' AND o.object_key=${key} AND o.deleted_at IS NULL AND ${unused('chat-media', key)}`;
+      await tx.$executeRaw`UPDATE media_objects o SET conversation_id=${target.conversation_id}::uuid,
+          deleted_at=CASE WHEN ${unused('chat-media', key)} THEN now() END
+        WHERE o.account_id=${accountId}::uuid AND o.bucket='chat-media' AND o.object_key=${key} AND o.deleted_at IS NULL`;
       await tx.$executeRaw`INSERT INTO jobs(type, tenant_id, payload, dedupe_key, max_attempts)
       VALUES(${REVOKED_MEDIA_JOB}, ${accountId}::uuid, ${JSON.stringify({ bucket: 'chat-media', key })}::jsonb,
         ${`revoked-media:${accountId}:${target.id}`}, 5) ON CONFLICT (dedupe_key) DO NOTHING`;

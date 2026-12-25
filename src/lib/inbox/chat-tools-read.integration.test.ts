@@ -14,7 +14,9 @@ vi.mock('@/lib/whatsapp/meta-api', async (original) => {
 
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { encrypt } from '@/lib/whatsapp/encryption';
+import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { mediaObjectUrl } from '@/lib/storage/client';
+import { applyCustomerRevoke } from '@/lib/whatsapp/message-revoke';
 import {
   cleanupTenants, closeFixture, createTenantPair, FIXTURE_ORIGIN as ORIGIN, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest,
   type FixtureUser, type TenantPair,
@@ -52,6 +54,12 @@ describe.skipIf(!databases)('[TEN-01] finding, sorting and forwarding in the inb
     await q("INSERT INTO media_objects(account_id,bucket,object_key,content_type,byte_size) VALUES($1,'chat-media',$2,$3,10)", [pair[side].accountId, key, contentType]);
     return mediaObjectUrl('chat-media', key);
   }
+  /** The member's numbers are masked while `run` runs. */
+  const masked = async (who: FixtureUser, run: () => Promise<void>) => {
+    const set = (on: boolean) => q('UPDATE account_memberships SET mask_phone_numbers=$3 WHERE account_id=$1 AND user_id=$2', [pair.a.accountId, who.userId, on]);
+    await set(true);
+    try { await run(); } finally { await set(false); }
+  };
   const visibility = (value: string) => q(`INSERT INTO workspace_inbox_settings(account_id,agent_visibility) VALUES($1,$2)
     ON CONFLICT (account_id) DO UPDATE SET agent_visibility=EXCLUDED.agent_visibility`, [pair.a.accountId, value]);
 
@@ -115,6 +123,34 @@ describe.skipIf(!databases)('[TEN-01] finding, sorting and forwarding in the inb
       expect(everywhere.body.total).toBeUndefined();
     });
 
+    it('pages through hits of one millisecond without skipping or repeating one', async () => {
+      const c = await chat();
+      const ids: string[] = [];
+      for (let i = 0; i < 9; i++) ids.unshift(await message(c, { content_text: `invoice ${i}` }));
+      // Microseconds 0 to 8 of the same millisecond.
+      await q("UPDATE messages SET created_at='2026-01-01T00:00:00.123Z'::timestamptz + substring(content_text from '[0-9]')::int * interval '1 microsecond' WHERE conversation_id=$1", [c]);
+      const found: string[] = [];
+      let cursor = '';
+      do {
+        const { body } = await get(user('agent'), `/api/inbox/search?conversation_id=${c}&q=invoice&limit=2${cursor && `&cursor=${cursor}`}`);
+        found.push(...body.results.map((r: { message_id: string }) => r.message_id));
+        cursor = body.next_cursor ?? '';
+      } while (cursor);
+      expect(found).toEqual(ids);
+    });
+
+    it('shows a contact without a name by a masked number to a masked member, and to nobody else', async () => {
+      const c = await chat();
+      await message(c, { content_text: 'invoice' });
+      const [{ phone: number }] = await q("UPDATE contacts ct SET name='' FROM conversations c WHERE c.contact_id=ct.id AND c.id=$1 RETURNING ct.phone", [c]);
+      const name = async (who: FixtureUser) => (await get(who, `/api/inbox/search?conversation_id=${c}&q=invoice`)).body.results[0].contact_name;
+      await masked(user('agent'), async () => {
+        expect(await name(user('agent'))).toMatch(/^\+91 98•+\d{3}$/);
+        expect(await name(user('viewer'))).toBe(number);
+      });
+      expect(await name(user('agent'))).toBe(number);
+    });
+
     it('does not match the contact’s own number, and never finds hidden messages', async () => {
       const c = await chat();
       await message(c, { content_text: 'hi' });
@@ -170,6 +206,19 @@ describe.skipIf(!databases)('[TEN-01] finding, sorting and forwarding in the inb
       } while (cursor);
       expect(new Set(paged).size).toBe(10);
       expect(paged).toEqual(await ids('limit=100'));
+    });
+
+    it('masks numbers in the names and captions for a masked member, and for nobody else', async () => {
+      const c = await chat();
+      await message(c, { content_type: 'image', content_text: 'call +91 98765 43210', media_url: '/api/whatsapp/media/1', ago: 1000 });
+      await message(c, { content_type: 'document', content_text: 'Bill 919876543210.pdf', media_url: '/api/whatsapp/media/2' });
+      const shown = async (who: FixtureUser) => (await get(who, `/api/conversations/${c}/files`)).body.files.map((f: { name: string | null; caption: string | null }) => [f.name, f.caption]);
+      const plain = [['Bill 919876543210.pdf', null], [null, 'call +91 98765 43210']];
+      await masked(user('agent'), async () => {
+        expect(await shown(user('agent'))).toEqual([['Bill +91 98•••••210.pdf', null], [null, 'call +91 98•••••210']]);
+        expect(await shown(user('viewer'))).toEqual(plain);
+      });
+      expect(await shown(user('agent'))).toEqual(plain);
     });
 
     it('leaves out hidden and erased messages, and is 404 for a chat the member may not see and with the switch off', async () => {
@@ -238,6 +287,36 @@ describe.skipIf(!databases)('[TEN-01] finding, sorting and forwarding in the inb
       const off = (await page(user('owner'), 'sort=oldest')).body.conversations;
       expect(off.map((r: { id: string }) => r.id)).toEqual(expected.newest);
       expect(off[0]).not.toHaveProperty('unread_for_me');
+    });
+
+    it('counts the waiting from the reopening when a chat was resolved in between, and only for chats in the Waiting view', async () => {
+      const DAY = 24 * HOUR;
+      // "ok thanks" 60 days ago, resolved without a reply; the message that reopened it is a little older than reopened_at.
+      const back = await chat({ last: HOUR, created: 90 * DAY, reopened: HOUR - 20_000 });
+      await message(back, { ago: 60 * DAY }); await message(back, { ago: HOUR }); await message(back, { ago: HOUR / 2 });
+      // Reopened by a member, or by a message that came hours late: nothing after the reopening.
+      const byMember = await chat({ last: 60 * DAY, created: 90 * DAY, reopened: 2 * HOUR });
+      await message(byMember, { ago: 60 * DAY });
+      // A reply after the reopening: from the first message after the reply.
+      const replied = await chat({ last: 3 * HOUR, created: 90 * DAY, reopened: 5 * HOUR });
+      await message(replied, { ago: 5 * HOUR }); await message(replied, { sender_type: 'agent', ago: 4 * HOUR }); await message(replied, { ago: 3 * HOUR });
+      const never = await chat({ last: 7 * HOUR, created: 90 * DAY });
+      await message(never, { ago: 7 * HOUR });
+      // Not waiting: answered after the reopening, reopened with no message ever, and resolved.
+      const done = await chat({ last: HOUR, created: 90 * DAY, reopened: 5 * HOUR });
+      await message(done, { ago: 5 * HOUR }); await message(done, { sender_type: 'agent', ago: HOUR });
+      await chat({ last: null, reopened: HOUR });
+      const closed = await chat({ last: HOUR, status: 'closed' });
+      await message(closed, { ago: HOUR });
+
+      const rows = await walk('waiting', 2);
+      const waiting = rows.filter((r) => r.sort_at);
+      expect(rows).toHaveLength(7);
+      expect(waiting.map((r) => r.id)).toEqual([never, replied, byMember, back]);
+      for (const [i, ago] of [7 * HOUR, 3 * HOUR, 2 * HOUR, HOUR].entries())
+        expect(Math.abs(Date.now() - ago - Date.parse(waiting[i].sort_at!)), String(i)).toBeLessThan(30_000);
+      const view = (await page(user('owner'), 'filter=waiting&limit=50')).body.conversations as { id: string }[];
+      expect(view.map((r) => r.id).sort()).toEqual(waiting.map((r) => r.id).sort());
     });
 
     it('pages every sort through ties and chats without a message, for this workspace only', async () => {
@@ -349,6 +428,82 @@ describe.skipIf(!databases)('[TEN-01] finding, sorting and forwarding in the inb
       vi.stubEnv('INBOX_FORWARD_ENABLED', 'false');
       expect(await answer(ok)).toEqual([404, 'not_found']);
       expect(meta.sent).toEqual([]);
+    });
+
+    describe('and erasing a customer', () => {
+      const [B, C] = [0, 1];
+      const contactOf = async (c: string) => (await q('SELECT contact_id::text AS id FROM conversations WHERE id=$1', [c]))[0].id as string;
+      /** Without storage settings the file is its media_objects row. */
+      const erase = async (c: string) => {
+        vi.stubEnv('S3_BUCKET', '');
+        const counts = await runContactErasure(pair.a.accountId, { contactId: await contactOf(c) });
+        vi.stubEnv('S3_BUCKET', 'test');
+        return counts;
+      };
+      const kept = async (url: string) => (await q('SELECT object_key FROM media_objects WHERE account_id=$1', [pair.a.accountId]))
+        .some((row) => mediaObjectUrl('chat-media', row.object_key) === url);
+      /** The customer's photo in chat `from`, forwarded to two other chats. */
+      async function forwarded() {
+        const from = await open();
+        const url = await stored(`inbound/${randomUUID()}.jpg`, 'image/jpeg'), wamid = `wamid.${randomUUID()}`;
+        const photo = await message(from, { content_type: 'image', content_text: null, media_url: url, media_type: 'image/jpeg', message_id: wamid });
+        const to = [await open(), await open()];
+        for (const c of to) expect((await forward(user('agent'), { conversation_id: c, forward_message_id: photo })).body).toMatchObject({ success: true });
+        const copy = async (c: string) => (await q("SELECT id::text, media_url FROM messages WHERE conversation_id=$1 AND sender_type='agent'", [c]))[0];
+        const revoke = async () => {
+          const [{ phone: number, config }] = await q(`UPDATE conversations c SET whatsapp_config_id=(SELECT id FROM whatsapp_config WHERE account_id=c.account_id LIMIT 1)
+            FROM contacts ct WHERE c.id=$1 AND ct.id=c.contact_id RETURNING ct.phone, c.whatsapp_config_id::text AS config`, [from]);
+          expect(await applyCustomerRevoke({ accountId: pair.a.accountId, whatsappConfigId: config, originalMessageId: wamid,
+            identity: { phone: number, waUserId: null } as Parameters<typeof applyCustomerRevoke>[0]['identity'], at: new Date() })).toBe('tombstoned');
+        };
+        return { from, photo, url, to, copy, revoke };
+      }
+
+      it('keeps the sender’s file when somebody who only got a copy is erased', async () => {
+        const f = await forwarded();
+        expect(await erase(f.to[B])).toMatchObject({ contacts: 1, mediaFiles: 0, forwardedCopies: 0 });
+        expect(await kept(f.url)).toBe(true);
+        expect((await q('SELECT media_url FROM messages WHERE id=$1', [f.photo]))[0].media_url).toBe(f.url);
+        expect((await f.copy(f.to[C])).media_url).toBe(f.url);
+      });
+
+      it.each([['and leaves their message', false], ['and had deleted their message first', true]])('removes the file from every chat when its sender is erased %s', async (_, deleted) => {
+        const f = await forwarded();
+        // The same link in another workspace, and another file in the same chat, are not touched.
+        const elsewhere = await message(await chat({ side: 'b' }), { side: 'b', sender_type: 'agent', content_type: 'image', media_url: f.url });
+        const own = await stored(`1790000000000-${randomUUID()}.jpg`, 'image/jpeg');
+        const other = await message(f.to[B], { sender_type: 'bot', content_type: 'image', media_url: own });
+        if (deleted) {
+          await f.revoke();
+          expect(await kept(f.url)).toBe(true);
+          expect((await f.copy(f.to[B])).media_url).toBe(f.url);
+        }
+        expect(await erase(f.from)).toMatchObject({ contacts: 1, mediaFiles: 1, forwardedCopies: 2 });
+        expect(await kept(f.url)).toBe(false);
+        for (const c of f.to) expect((await f.copy(c)).media_url).toBeNull();
+        // No longer available: not in the files list, and not forwardable.
+        expect((await get(user('agent'), `/api/conversations/${f.to[C]}/files`)).body.files).toEqual([]);
+        const again = await forward(user('agent'), { conversation_id: f.to[B], forward_message_id: (await f.copy(f.to[C])).id });
+        expect([again.status, again.body.code]).toEqual([409, 'file_not_stored']);
+        expect((await q('SELECT media_url FROM messages WHERE id=ANY($1::uuid[]) ORDER BY media_url', [[elsewhere, other]])).map((r) => r.media_url).sort()).toEqual([f.url, own].sort());
+        expect(await kept(own)).toBe(true);
+      });
+
+      it('removes a file its sender deleted with the last chat that has a copy', async () => {
+        const f = await forwarded();
+        await f.revoke();
+        expect(await erase(f.to[B])).toMatchObject({ mediaFiles: 0 });
+        expect((await f.copy(f.to[C])).media_url).toBe(f.url);
+        expect(await erase(f.to[C])).toMatchObject({ mediaFiles: 1 });
+        expect(await kept(f.url)).toBe(false);
+      });
+
+      it('does not forward a file that is about to be removed', async () => {
+        const f = await forwarded();
+        await q('UPDATE media_objects SET deleted_at=now() WHERE account_id=$1', [pair.a.accountId]);
+        const again = await forward(user('agent'), { conversation_id: f.to[B], forward_message_id: f.photo });
+        expect([again.status, again.body.code]).toEqual([409, 'file_not_stored']);
+      });
     });
 
     it('offers the WhatsApp chats inside their window that the member may see', async () => {

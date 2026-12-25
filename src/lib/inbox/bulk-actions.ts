@@ -136,6 +136,8 @@ export async function bulkConversationAction(ctx: Actor, input: unknown): Promis
           changedIds = await changeMemberState(tx, ctx, chunk, 'muted_at', action.type === 'mute');
           break;
       }
+      // A01: a mute is the member's own setting, like the single mute, a star or a pin: no audit row, which admins would read.
+      if (action.type === 'mute' || action.type === 'unmute') return changedIds.length;
       const detail = {
         scope: 'ids' in target ? 'selected' : 'matching',
         requested: chunk.length,

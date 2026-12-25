@@ -4,7 +4,9 @@
 // request is audited and queued as a contact.erase job in one transaction before it
 // is acknowledged. The job (worker role, every tenant table under withTenant/RLS):
 //   1. deletes the contact's mirrored inbound media files (chat-media, account-<id>/inbound/)
-//      and their media_objects rows; media in the workspace library is left alone;
+//      and their media_objects rows; media in the workspace library is left alone. A file forwarded to other chats
+//      (A01) goes with the customer who sent it, also when they deleted the message first, and the copies then show
+//      it as unavailable; erasing somebody who only got a copy leaves it, unless no other message has it any more;
 //   2. deletes processed raw WhatsApp webhook copies (webhook_receipts) that name the
 //      contact's number on a phone number only this workspace has ever held (receipts on a
 //      number that moved between workspaces are left to the 30-day retention sweep);
@@ -29,6 +31,7 @@ import { MESSAGE_LOG_KIND } from '@/lib/analytics/report-kinds';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { removeChatExportsOfDeletedChats } from '@/lib/inbox/chat-export-storage';
+import { mediaObjectUrl } from '@/lib/storage/client';
 import { removeMedia, storageConfigured } from '@/lib/storage/server';
 
 export const CONTACT_ERASE_JOB = 'contact.erase';
@@ -115,10 +118,20 @@ export async function runContactErasure(accountId: string, payload: Record<strin
       SELECT NULLIF(phone_normalized,'') AS phone, NULLIF(wa_user_id,'') AS wa FROM contacts
       WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`;
     if (!contact[0]) return null;
+    // A01: an outbound message can be a forwarded copy of another customer's file, so its file counts only when no message
+    // outside this contact's chats has it (its sender deleted theirs).
     const media = await tx.$queryRaw<{ media_url: string }[]>`
       SELECT DISTINCT m.media_url FROM messages m
       JOIN conversations c ON c.account_id=m.account_id AND c.id=m.conversation_id
-      WHERE c.account_id=${accountId}::uuid AND c.contact_id=${contactId}::uuid AND m.media_url LIKE '/api/media/object?%'`;
+      WHERE c.account_id=${accountId}::uuid AND c.contact_id=${contactId}::uuid AND m.media_url LIKE '/api/media/object?%'
+        AND (m.sender_type='customer' OR NOT EXISTS (SELECT 1 FROM messages o
+          JOIN conversations oc ON oc.account_id=o.account_id AND oc.id=o.conversation_id
+          WHERE o.account_id=m.account_id AND o.media_url LIKE '/api/media/object?%' AND md5(o.media_url)=md5(m.media_url)
+            AND o.media_url=m.media_url AND oc.contact_id IS DISTINCT FROM ${contactId}::uuid))`;
+    // Files of messages this contact deleted that a forwarded copy still uses: message-revoke.ts put their chat on the file.
+    const revoked = await tx.$queryRaw<{ object_key: string }[]>`
+      SELECT o.object_key FROM media_objects o JOIN conversations c ON c.account_id=o.account_id AND c.id=o.conversation_id
+      WHERE o.account_id=${accountId}::uuid AND o.bucket=${MEDIA_BUCKET} AND c.contact_id=${contactId}::uuid`;
     // Only numbers no other workspace has a row for: receipts carry no workspace id and a
     // number can move between workspaces (crm_erasure_phone_number_ids reads the tenant setting).
     const numbers = await tx.$queryRaw<{ phone_number_id: string }[]>`
@@ -131,7 +144,8 @@ export async function runContactErasure(accountId: string, payload: Record<strin
       UNION SELECT e.from_igsid FROM instagram_comment_events e JOIN own
         ON e.instagram_account_id=own.instagram_account_id AND e.dm_igsid=own.external_id
         WHERE e.account_id=${accountId}::uuid AND e.from_igsid IS NOT NULL`;
-    return { contact: contact[0], media: media.map((r) => r.media_url), phoneNumberIds: numbers.map((r) => r.phone_number_id),
+    const urls = new Set([...media.map((r) => r.media_url), ...revoked.map((r) => mediaObjectUrl(MEDIA_BUCKET, r.object_key))]);
+    return { contact: contact[0], media: [...urls], phoneNumberIds: numbers.map((r) => r.phone_number_id),
       commenterIds: commenters.map((r) => r.id) };
   }, worker);
   if (!found) {
@@ -147,6 +161,13 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     SELECT object_key FROM media_objects WHERE account_id=${accountId}::uuid AND bucket=${MEDIA_BUCKET}
       AND object_key = ANY(${refs.map((r) => r.key)}::text[]) AND in_library`, worker) : [];
   const keep = new Set(library.map((r) => r.object_key));
+  // The copies in other chats first, so a retry after a storage error still finds the files. A message without a file link
+  // shows as unavailable and is left out of the files list.
+  const gone = refs.filter((r) => !keep.has(r.key)).map((r) => mediaObjectUrl(r.bucket, r.key));
+  const forwardedCopies = gone.length ? await withTenant(scope, (tx) => tx.$executeRaw`UPDATE messages m SET media_url=NULL, media_type=NULL
+    FROM conversations c WHERE m.account_id=${accountId}::uuid AND m.media_url LIKE '/api/media/object?%'
+      AND md5(m.media_url) = ANY(SELECT md5(u) FROM unnest(${gone}::text[]) u) AND m.media_url = ANY(${gone}::text[])
+      AND c.account_id=m.account_id AND c.id=m.conversation_id AND c.contact_id IS DISTINCT FROM ${contactId}::uuid`, worker) : 0;
   let mediaFiles = 0;
   const stored = storageConfigured();
   for (const ref of refs) {
@@ -201,6 +222,7 @@ export async function runContactErasure(accountId: string, payload: Record<strin
       header_media_url=NULL WHERE ${where}`;
     c.flowRuns = await tx.$executeRaw`UPDATE flow_runs SET vars='{}'::jsonb WHERE ${where} AND vars<>'{}'::jsonb`;
     c.automationLogs = await tx.$executeRaw`UPDATE automation_logs SET steps_executed='[]'::jsonb, error_message=NULL WHERE ${where}`;
+    c.forwardedCopies = forwardedCopies;
     c.automationSteps = await tx.$executeRaw`UPDATE automation_pending_executions SET context='{}'::jsonb WHERE ${where}`;
     c.adLeads = await tx.$executeRaw`UPDATE meta_leads SET status='erased', field_data='[]'::jsonb, contact_id=NULL, ad_name=NULL,
       campaign_name=NULL, lead_created_at=NULL, fetched_at=NULL, fetch_error_code=NULL WHERE ${where}`;

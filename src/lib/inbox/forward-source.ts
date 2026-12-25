@@ -41,9 +41,9 @@ export async function loadForwardContent(ctx: TenantContext, messageId: unknown)
     const message_type = message.content_type as ForwardContent['message_type'];
     if (message_type === 'text') return { message_type, content_text: message.content_text, media_url: null, filename: null };
     const object = storedObject(message.media_url)!;
-    // The row goes with the object (erased contact, deleted file), so no row is a file that is no longer there.
+    // The row goes with the object (erased contact, deleted file), so no row is a file that is no longer there; deleted_at: it is about to go.
     const [stored] = await tx.$queryRaw<{ content_type: string }[]>`SELECT content_type FROM media_objects
-      WHERE account_id=${ctx.accountId}::uuid AND bucket=${object.bucket} AND object_key=${object.key}`;
+      WHERE account_id=${ctx.accountId}::uuid AND bucket=${object.bucket} AND object_key=${object.key} AND deleted_at IS NULL`;
     if (!stored) throw new ForwardError('file_not_stored', 409);
     if (!sendableFile(message_type, stored.content_type)) throw new ForwardError('message_not_forwardable', 409);
     return {

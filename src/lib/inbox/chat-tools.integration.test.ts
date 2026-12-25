@@ -225,6 +225,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('everyday chat tools on Post
     expect(await listMuted(asAgent2)).toEqual([]);
     expect(await bulk('unmute')).toMatchObject({ matched: 2, changed: 2 });
     expect(await listMuted(asAgent)).toEqual([]);
+    // A mute is the member's own: admins read nothing of it in the audit log.
+    expect(await q("SELECT action FROM audit_logs WHERE account_id=$1 AND action LIKE 'inbox.bulk_%mute'", [A])).toEqual([]);
   });
 
   it('a mute holds back every new-message alert of that member and chat, in app, email and push, and nothing else', async () => {

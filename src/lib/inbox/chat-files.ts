@@ -1,5 +1,7 @@
 // A01 (231): the photos, videos, documents and voice notes of one chat, newest first. Follows what the member may see: the
 // chat itself, and no message hidden from the team or erased (stars.ts readableMessage). Nothing is logged.
+// A masked member gets masked numbers in name and caption; media_url is the plain link, as in the thread, so a number in a
+// stored file's own name can be read there.
 import { Prisma } from '@prisma/client';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { assertConversationVisible } from './labels';
