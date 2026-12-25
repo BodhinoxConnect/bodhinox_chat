@@ -283,6 +283,16 @@ describe('callback', () => {
     expect(fetchMock.mock.calls.some(([url, init]) => String(url).includes(`/${IG_A}/subscribed_apps`) && (init as RequestInit).method === 'DELETE')).toBe(true);
   });
 
+  it('keeps the subscription of an account this workspace already holds when signing in again fails at the Page', async () => {
+    conn.ownerOf.mockResolvedValue(ACCOUNT);
+    meta({
+      pages: [{ id: PAGE, access_token: PAGE_TOKEN, instagram_business_account: { id: IG_A } }],
+      pageSubscribe: json({ error: { message: 'x', code: 2 } }, 500),
+    });
+    await expect(callback(goodState())).rejects.toBeInstanceOf(InstagramError);
+    expect(fetchMock.mock.calls.some(([, init]) => (init as RequestInit).method === 'DELETE')).toBe(false);
+  });
+
   it('seals the token and the shared accounts for a choice when several were shared', async () => {
     meta({ accounts: [{ id: IG_A, username: 'shop' }, { id: IG_B, username: 'shop2' }] });
     const outcome = await callback(goodState());

@@ -314,7 +314,8 @@ async function connectAssigned(actor: InstagramActor, grant: UnifiedGrant, accou
       step = 'subscribe_page';
       if (page) await subscribePageFor(actor.accountId, page, 'unified');
     } catch (error) {
-      if (subscribed) await onConnection('unified', () => unsubscribe(account.id, grant.token)).catch(() => undefined);
+      // An account this workspace already holds keeps its subscription: its messages still arrive on the old login.
+      if (subscribed && !owner) await onConnection('unified', () => unsubscribe(account.id, grant.token)).catch(() => undefined);
       const failure = metaFailure(error);
       logUnified('connect_failed', { step, code: failure.code }, error);
       throw failure;
