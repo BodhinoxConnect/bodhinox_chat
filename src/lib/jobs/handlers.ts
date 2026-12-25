@@ -1036,6 +1036,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'api.start_flow')
       // Public API start-flow request (Stage 5): ids re-checked in the tenant; the request id makes a retry a duplicate, never a second run.
       await (await import('@/lib/api/v1/start-flow')).handleApiStartFlowJob(accountId, job.payload);
+    else if (job.type === 'api.contacts_bulk')
+      // One pass of a bulk contact update (v3.2-e, job id only); each row and its progress commit together, so a retry goes on where it stopped.
+      await (await import('@/lib/api/v1/bulk-contacts')).handleContactsBulkJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts }, assertLease);
     else if (job.type === 'hooks.incoming')
       // One post to an incoming webhook link (receipt id only); the receipt and its outbound intent make a retry a no-op.
       await (await import('@/lib/integrations/incoming-hooks/job')).handleIncomingHookJob(accountId, job.payload, job.attempts >= job.max_attempts);
