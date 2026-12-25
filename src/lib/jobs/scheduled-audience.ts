@@ -27,7 +27,7 @@ import { pickContactConversationId } from '@/lib/whatsapp/contact-conversation';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
 import { isUniqueViolation } from '@/lib/contacts/dedupe';
 import { loadSegmentFilter } from '@/lib/audience/segments';
-import { AudienceFilterError, assertFilterReferences, compileAudienceFilter } from '@/lib/audience/filter';
+import { AudienceFilterError, assertFilterReferences, compileAudienceFilter, planPaymentGroups, type AudienceFilter } from '@/lib/audience/filter';
 import { notifyAutomationNotice } from '@/lib/notifications/emit';
 import type { Contact } from '@/types';
 
@@ -105,17 +105,18 @@ async function requireAudienceReferences(
  */
 export async function segmentRecipients(accountId: string, segmentId: string,
   options: { onlyNewFor?: string; where?: Prisma.Sql } = {}): Promise<Pick<Contact, 'id'>[]> {
-  const condition = await withTenant({ accountId }, async (tx) => {
+  const segment = await withTenant({ accountId }, async (tx) => {
     try {
       const filter = await loadSegmentFilter(tx, accountId, segmentId, { lock: true });
       await assertFilterReferences(tx, accountId, filter);
-      return compileAudienceFilter(accountId, filter);
+      return filter;
     } catch (error) {
       if (!(error instanceof AudienceFilterError)) throw error;
       throw new ScheduledAudienceError('Scheduled recipient segment must belong to this workspace and be active');
     }
   }, getWorkerPrisma());
-  return pagedRecipients(accountId, options.where ? Prisma.sql`${condition} AND ${options.where}` : condition, options);
+  const condition = compileAudienceFilter(accountId, segment);
+  return pagedRecipients(accountId, options.where ? Prisma.sql`${condition} AND ${options.where}` : condition, { ...options, segment });
 }
 
 const tagged = (accountId: string, tagIds: readonly string[]) =>
@@ -146,7 +147,7 @@ export function audienceCondition(accountId: string, audience: ScheduledAudience
  * real recipients only; more than that is refused, never truncated.
  */
 async function pagedRecipients(accountId: string, condition: Prisma.Sql,
-  options: { onlyNewFor?: string }): Promise<Pick<Contact, 'id'>[]> {
+  options: { onlyNewFor?: string; /** The filter in the condition, planned as such in each page's transaction. */ segment?: AudienceFilter }): Promise<Pick<Contact, 'id'>[]> {
   // once_per_contact: served by automation_logs_automation_contact_idx.
   const notYetRun = options.onlyNewFor
     ? Prisma.sql`AND NOT EXISTS (SELECT 1 FROM automation_logs l WHERE l.account_id=${accountId}::uuid
@@ -155,9 +156,12 @@ async function pagedRecipients(accountId: string, condition: Prisma.Sql,
   const ids: string[] = [];
   for (;;) {
     const after = ids.length ? Prisma.sql`AND c.id > ${ids[ids.length - 1]}::uuid` : Prisma.empty;
-    const page = await withTenant({ accountId }, (tx) => tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT c.id::text AS id FROM contacts c
-      WHERE ${condition} AND c.opted_out_at IS NULL AND c.blocked_at IS NULL ${notYetRun} ${after}
-      ORDER BY c.id LIMIT ${SCHEDULED_PAGE_SIZE}`), getWorkerPrisma());
+    const page = await withTenant({ accountId }, async (tx) => {
+      if (options.segment) await planPaymentGroups(tx, options.segment);
+      return tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT c.id::text AS id FROM contacts c
+        WHERE ${condition} AND c.opted_out_at IS NULL AND c.blocked_at IS NULL ${notYetRun} ${after}
+        ORDER BY c.id LIMIT ${SCHEDULED_PAGE_SIZE}`);
+    }, getWorkerPrisma());
     ids.push(...page.map((row) => String(row.id)));
     if (ids.length > MAX_SCHEDULED_CONTACTS)
       throw new ScheduledAudienceError(`Scheduled audience exceeds the ${MAX_SCHEDULED_CONTACTS}-contact limit; use a narrower recipient filter`);

@@ -738,7 +738,7 @@ export default function BroadcastDetailPage() {
         </div>
       )}
 
-      {canSend && showFigures && (
+      {canSend && showFigures && broadcast.channel !== 'instagram' && (
         <CampaignPaymentsCard campaign={broadcast} refreshKey={`${broadcast.status}:${broadcast.sent_count}`} />
       )}
 

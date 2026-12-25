@@ -191,42 +191,54 @@ export async function pageContacts(
 export interface SegmentCard extends Segment {
   /** Contacts matching now; null when the segment names a tag, list, field or campaign that is gone. */
   total: number | null;
+  /** The count itself failed or took too long; the segment is fine (total and sendable are null). */
+  unavailable?: true;
   /** Of those, how many may receive marketing (not opted out, not blocked). */
   sendable: number | null;
   /** Up to four matching contacts (newest first) for the card's faces. */
   sample: { id: string; name: string | null }[];
 }
 
+/** How many cards are counted at the same time; the app pool has 10 connections. */
+const CARDS_AT_ONCE = 3;
+
 /** Every segment with its live count and a few members (the Contacts > Segments tab). */
 export async function segmentCards(ctx: TenantContext): Promise<SegmentCard[]> {
-  return withTenant(ctx, async (tx) => {
-    const segments = await tx.$queryRaw<Segment[]>`SELECT ${SEGMENT_COLUMNS} FROM segments WHERE account_id=${ctx.accountId}::uuid ORDER BY name`;
-    const cards: SegmentCard[] = [];
-    for (const segment of segments) {
-      let filter: AudienceFilter;
-      try {
-        filter = parseAudienceFilter(segment.filter);
-      } catch {
-        cards.push({ ...segment, total: null, sendable: null, sample: [] });
-        continue;
-      }
+  const segments = await listSegments(ctx);
+  const cards: SegmentCard[] = [];
+  for (let i = 0; i < segments.length; i += CARDS_AT_ONCE)
+    cards.push(...await Promise.all(segments.slice(i, i + CARDS_AT_ONCE).map((segment) => segmentCard(ctx, segment))));
+  return cards;
+}
+
+/** One card, counted in its own transaction: a segment that is slow or fails never takes the others with it. */
+async function segmentCard(ctx: TenantContext, segment: Segment): Promise<SegmentCard> {
+  const uncounted: SegmentCard = { ...segment, total: null, sendable: null, sample: [] };
+  let filter: AudienceFilter;
+  try {
+    filter = parseAudienceFilter(segment.filter);
+  } catch {
+    return uncounted;
+  }
+  try {
+    return await withTenant(ctx, async (tx) => {
       // A deleted tag, list, field or campaign (or retargeting no longer in the plan) makes
       // the segment unusable until it is edited; the card says so instead of a count.
       const broken = await assertFilterReferences(tx, ctx.accountId, filter).then(() => false, () => true);
-      if (broken) {
-        cards.push({ ...segment, total: null, sendable: null, sample: [] });
-        continue;
-      }
+      if (broken) return uncounted;
       const where = compileAudienceFilter(ctx.accountId, filter);
       const [count] = await tx.$queryRaw<{ total: number; sendable: number }[]>(Prisma.sql`
         SELECT count(*)::int AS total, count(*) FILTER (WHERE c.opted_out_at IS NULL AND c.blocked_at IS NULL)::int AS sendable
         FROM contacts c WHERE ${where}`);
       const sample = await tx.$queryRaw<{ id: string; name: string | null }[]>(Prisma.sql`
         SELECT c.id::text, c.name FROM contacts c WHERE ${where} ORDER BY c.created_at DESC, c.id LIMIT 4`);
-      cards.push({ ...segment, total: count.total, sendable: count.sendable, sample });
-    }
-    return cards;
-  });
+      return { ...segment, total: count.total, sendable: count.sendable, sample };
+    });
+  } catch {
+    // Ids only: a driver message can carry the filter's values.
+    console.error('[segments] card not counted', { accountId: ctx.accountId, segmentId: segment.id });
+    return { ...uncounted, unavailable: true };
+  }
 }
 
 /** One page of a segment's contacts. */

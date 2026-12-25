@@ -3,7 +3,8 @@
 //   no query: 200 { groups: { paid, payment_pending, payment_failed, did_not_buy } }, how many contacts are in each.
 //   ?group=<one of them>&offset=: 200 { contacts: [{ id, name, phone }], total }, newest contact first, 50 at a time: exactly
 //   the people of the segment made from that group. Numbers are masked for a member who may not see them.
-//   400 for an unknown group or a bad offset; 404 for another workspace's campaign.
+//   400 for an unknown group or a bad offset; 404 for another workspace's campaign and for an
+//   Instagram campaign (no delivery times there: lib/broadcasts/payment-groups).
 // 404 while CAMPAIGN_PAYMENT_RESULTS_ENABLED is off. Read only.
 import { NextResponse } from 'next/server';
 
@@ -37,7 +38,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     if (!/^\d{1,6}$/.test(offset)) return fail('Invalid offset', 400);
     const found = await withTenant(tenant, async (tx) => {
       const campaign = await tx.$queryRaw<unknown[]>`
-        SELECT 1 FROM broadcasts WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid`;
+        SELECT 1 FROM broadcasts WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid AND channel<>'instagram'`;
       if (!campaign.length) return null;
       await paymentGroupsJitOff(tx);
       if (!group) return { groups: await paymentGroupCounts(tx, ctx.accountId, id) };

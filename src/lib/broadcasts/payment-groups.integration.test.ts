@@ -8,22 +8,28 @@ vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope'
 vi.mock('@/lib/whatsapp/meta-api', async (original) => ({ ...(await original<object>()), sendTemplateMessage: sent.whatsapp }));
 vi.mock('@/lib/channels/sender', async (original) => ({ ...(await original<object>()), sendInstagramText: sent.instagram }));
 
+vi.mock('@/lib/instagram/config', async (original) => ({ ...(await original<object>()), instagramConfig: () => ({ humanAgentEnabled: false, ctdWindowEnabled: false }) }));
+
 import { AudienceFilterError } from '@/lib/audience/filter';
 import { contactInSegment } from '@/lib/audience/membership';
 import { PAYMENT_GROUPS, type PaymentGroup } from '@/lib/audience/outcomes';
 import { createSegment, deleteSegment, previewAudience, segmentContacts, updateSegment } from '@/lib/audience/segments';
+import { mergeContacts } from '@/lib/contacts/merge';
+import { createAdminClient } from '@/lib/data/admin';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { handleJob } from '@/lib/jobs/handlers';
+import { segmentRecipients } from '@/lib/jobs/scheduled-audience';
 import {
   cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type TenantPair,
 } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
-import { broadcastIntentKey } from '@/lib/whatsapp/broadcast-core';
+import { broadcastIntentKey, deliverBroadcast } from '@/lib/whatsapp/broadcast-core';
+import { planBroadcastResume } from '@/lib/whatsapp/broadcast-resume';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { chooseAbWinner } from './ab-winner';
 import { createCampaign } from './create-campaign';
-import { deliverInstagramBroadcast } from './instagram';
+import { createInstagramBroadcast, deliverInstagramBroadcast } from './instagram';
 import { paymentGroupCounts } from './payment-groups';
 import { createResultSegment } from './result-segment';
 
@@ -51,6 +57,17 @@ describe.skipIf(!fixtureDatabaseUrls())('payment groups of a campaign on Postgre
     `INSERT INTO payment_links(account_id,provider,reference_id,amount_minor,currency,contact_id,order_id,status,paid_at,last_failed_at,created_at)
      VALUES($1,'razorpay',$2,5000,'INR',$3,$4,$5,$6,$7,$8) RETURNING id::text`,
     [pair.a.accountId, `pl_${randomUUID().replace(/-/g, '')}`, contactId, over.order ?? null, status, over.paid === undefined ? null : ago(over.paid), over.failed ? ago(days) : null, ago(days)]))[0].id as string;
+  /** A WhatsApp Pay request; `review`: the money arrived that many days ago and waits for a person (settle.ts review()). */
+  const waPay = (contactId: string, over: { paid?: number; review?: number; failed?: number; order?: string } = {}) => q(
+    `INSERT INTO whatsapp_pay_requests(account_id,reference_id,whatsapp_config_id,configuration_name,goods_type,currency,amount_minor,subtotal_minor,items,body_text,contact_id,order_id,status,paid_at,failure_code,last_event_at)
+     SELECT $1,'wp_'||replace(gen_random_uuid()::text,'-',''),id,'x','digital-goods','INR',5000,5000,'[{}]','Pay',$2,$3,$4,$5,$6,$7 FROM whatsapp_config WHERE account_id=$1`,
+    [pair.a.accountId, contactId, over.order ?? null, over.paid === undefined ? 'sent' : 'paid', over.paid === undefined ? null : ago(over.paid),
+      over.review !== undefined ? 'payment_review' : over.failed !== undefined ? 'attempt_failed' : null, ago(over.review ?? over.failed ?? over.paid ?? 0)]);
+  /** A link whose payment waits in the exception queue, never marked paid itself. */
+  const heldLink = async (contactId: string, status: 'open' | 'resolved') => q(
+    `INSERT INTO payment_exceptions(account_id,kind,subject_key,payment_link_id,status,resolution,resolved_at,created_at)
+     VALUES($1,'merchant_changed','link:'||$2,$2::uuid,$3,CASE WHEN $3='resolved' THEN 'dismissed' END,CASE WHEN $3='resolved' THEN now() END,$4)`,
+    [pair.a.accountId, await link(contactId, 3, 'created'), status, ago(2)]);
   const pay = (contactId: string) => link(contactId, 0, 'paid', { paid: 0 });
   const owner = (side: Side = 'a') => pair[side].users.owner.context;
   const members = async (broadcastId: string, group: PaymentGroup, side: Side = 'a') => {
@@ -129,6 +146,13 @@ describe.skipIf(!fixtureDatabaseUrls())('payment groups of a campaign on Postgre
       ['paid link without an order', undefined, async (c) => { await link(c, 3, 'paid', { paid: 3 }); await order(c, 3, 'awaiting_payment'); }],
       ['paid after the 7 days', undefined, async (c) => { await order(c, 1, 'paid', { paid: 1 }); await link(c, 3, 'expired', { failed: true }); }],
       ['payment in review', undefined, (c) => order(c, 3, 'payment_review')],
+      ['WhatsApp Pay', undefined, (c) => waPay(c, { paid: 2 })],
+      ['WhatsApp Pay under review', undefined, async (c) => waPay(c, { review: 2, order: await order(c, 3, 'awaiting_payment') })],
+      ['WhatsApp Pay under review since before the message', 'payment_pending', async (c) => { await waPay(c, { review: 12 }); await order(c, 3, 'awaiting_payment'); }],
+      ['WhatsApp Pay attempt that failed', 'payment_pending', async (c) => waPay(c, { failed: 2, order: await order(c, 3, 'awaiting_payment') })],
+      ['link payment under review', undefined, (c) => heldLink(c, 'open')],
+      ['link payment reviewed and dismissed', 'payment_pending', (c) => heldLink(c, 'resolved')],
+      ['paid link, its order not credited', undefined, async (c) => link(c, 3, 'paid', { paid: 2, order: await order(c, 3, 'awaiting_payment') })],
       ['paid only before the message', 'did_not_buy', (c) => order(c, 20, 'paid', { paid: 20 })],
       ['message failed', undefined, async () => undefined, 'failed'],
     ];
@@ -140,10 +164,6 @@ describe.skipIf(!fixtureDatabaseUrls())('payment groups of a campaign on Postgre
       names[c] = name;
       if (group) expected[c] = group;
     }
-    const wpay = await contact();
-    await reach(id, wpay, 9);
-    await q(`INSERT INTO whatsapp_pay_requests(account_id,reference_id,whatsapp_config_id,configuration_name,goods_type,currency,amount_minor,subtotal_minor,items,body_text,contact_id,status,paid_at)
-      SELECT $1,'wp_'||replace(gen_random_uuid()::text,'-',''),id,'x','digital-goods','INR',5000,5000,'[{}]','Pay',$2,'paid',now() FROM whatsapp_config WHERE account_id=$1`, [pair.a.accountId, wpay]);
     const named = (found: Record<string, PaymentGroup>) => Object.fromEntries(Object.entries(found).map(([c, g]) => [names[c] ?? c, g]));
     expect(named(await groups(id))).toEqual(named(expected));
     const tally = Object.fromEntries(PAYMENT_GROUPS.map((g) => [g, Object.values(expected).filter((x) => x === g).length]));
@@ -248,6 +268,74 @@ describe.skipIf(!fixtureDatabaseUrls())('payment groups of a campaign on Postgre
       .toEqual({ status: 'sent', total_recipients: 2, sent_count: 1, failed_count: 1 });
   });
 
+  it('skips who has a payment under review', async () => {
+    const { contacts: [review, held, not], segment } = await unpaid(3);
+    const reminder = await followUp(segment);
+    await waPay(review, { review: 0 });
+    await heldLink(held, 'open');
+    await q('UPDATE payment_exceptions SET created_at=now() WHERE account_id=$1', [pair.a.accountId]);
+    await pass(reminder);
+    expect(await people(reminder)).toEqual({ [review]: SKIPPED, [held]: SKIPPED, [not]: SENT });
+  });
+
+  it('finds the payment of a person whose contacts were merged while the campaign was sending', async () => {
+    const { contacts: [first, merged], segment } = await unpaid(2);
+    const reminder = await followUp(segment);
+    await q("UPDATE broadcast_recipients SET created_at=created_at + interval '1 second' WHERE broadcast_id=$1 AND contact_id=$2", [reminder, merged]);
+    const kept = await contact();
+    // Known from Instagram only: two contacts with different numbers are never merged.
+    await q("UPDATE contacts SET phone='' WHERE id=$1", [kept]);
+    // The pass has planned both people before the first message goes out.
+    sent.whatsapp.mockImplementationOnce(async () => {
+      await pay(merged);
+      await mergeContacts({ accountId: pair.a.accountId, userId: pair.a.users.owner.userId, role: 'owner' }, kept, merged);
+      return { messageId: `wamid.${randomUUID()}` };
+    });
+    await pass(reminder);
+    expect(await people(reminder)).toEqual({ [first]: SENT, [kept]: SKIPPED });
+    expect(sent.whatsapp).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a payer pending when the campaign is paused during their check', async () => {
+    const { contacts: [c], segment } = await unpaid(1);
+    const reminder = await followUp(segment);
+    await pay(c);
+    const { accountId } = pair.a;
+    const db = createAdminClient({ accountId, role: 'owner' });
+    const { plan } = await planBroadcastResume(db, accountId, reminder, 'pending');
+    let checks = 0;
+    const run = (shouldStop: () => Promise<boolean>) => deliverBroadcast(db, plan, { accountId, assertLease: () => undefined, attemptId: randomUUID(), shouldStop });
+    // Not paused when their turn starts, paused once the payment was found.
+    expect(await run(async () => ++checks > 1)).toMatchObject({ sent: 0, stopped: true });
+    expect(await people(reminder)).toEqual({ [c]: ['pending', null, null] });
+    await run(async () => false);
+    expect(await people(reminder)).toEqual({ [c]: SKIPPED });
+  });
+
+  it('keeps a skipped payer out of the Failed and Did not receive segments', async () => {
+    const { contacts: [payer, broken, away], segment } = await unpaid(3);
+    const reminder = await followUp(segment);
+    await q('DELETE FROM broadcast_recipients WHERE broadcast_id=$1 AND contact_id=$2', [reminder, away]);
+    await pay(payer);
+    const { MetaApiError } = await import('@/lib/whatsapp/meta-api');
+    sent.whatsapp.mockImplementation(async () => { throw new MetaApiError('refused', { code: 131000, httpStatus: 400 }); });
+    await pass(reminder);
+    expect(await people(reminder)).toMatchObject({ [payer]: SKIPPED, [broken]: ['failed', expect.any(String), 131000] });
+    const inOutcome = async (op: 'failed' | 'not_received', contactId: string) => {
+      const { id } = await createSegment(owner(), { name: randomUUID(), filter: { conditions: [{ field: 'campaign', broadcastId: reminder, op }] } });
+      return withTenant(owner(), (tx) => contactInSegment(tx, pair.a.accountId, id, contactId));
+    };
+    for (const op of ['failed', 'not_received'] as const)
+      expect([await inOutcome(op, payer), await inOutcome(op, broken)], op).toEqual([false, true]);
+    expect([await inOutcome('failed', away), await inOutcome('not_received', away)]).toEqual([false, true]);
+  });
+
+  it('gives a scheduled flow or rule on the segment the same people', async () => {
+    const { contacts: [paid, not], segment } = await unpaid(2);
+    await pay(paid);
+    expect(await segmentRecipients(pair.a.accountId, segment)).toEqual([{ id: not }]);
+  });
+
   it('counts a payment the store reports late, dated before the reminder was made', async () => {
     const { contacts: [c], segment } = await unpaid(1);
     const reminder = await followUp(segment);
@@ -341,6 +429,41 @@ describe.skipIf(!fixtureDatabaseUrls())('payment groups of a campaign on Postgre
     await pay(c);
     await deliverInstagramBroadcast(pair.a.accountId, reminder, 'pending', { assertLease: () => undefined, paceMs: 0 });
     expect(await people(reminder)).toEqual({ [c]: SKIPPED });
+    // "Retry failed" does not take them up again, not even when the payment is gone.
+    await q('DELETE FROM payment_links WHERE contact_id=$1', [c]);
+    expect(await deliverInstagramBroadcast(pair.a.accountId, reminder, 'failed', { assertLease: () => undefined, paceMs: 0 })).toMatchObject({ sent: 0, failed: 0, remaining: 0 });
+    expect(await people(reminder)).toEqual({ [c]: SKIPPED });
     expect(sent.instagram).not.toHaveBeenCalled();
+  });
+
+  it('makes an Instagram follow-up to a WhatsApp campaign that remembers what to check, and refuses Instagram campaigns as the source', async () => {
+    const { id, contacts: [c], segment } = await unpaid(1);
+    const { accountId, users: { owner: { userId } } } = pair.a;
+    const [{ id: account }] = await q(`INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,scopes,connected_by_user_id)
+      VALUES($1,$2,'shop',$3,ARRAY['instagram_business_basic','instagram_business_manage_messages'],$4) RETURNING id::text`, [accountId, `83${seed}`, encrypt('test-only-ig-token'), userId]);
+    const [{ id: chat }] = await q("INSERT INTO conversations(account_id,user_id,contact_id,channel,instagram_account_id) VALUES($1,$2,$3,'instagram',$4) RETURNING id::text", [accountId, userId, c, account]);
+    await q('INSERT INTO contact_channel_identities(account_id,contact_id,instagram_account_id,external_id) VALUES($1,$2,$3,$4)', [accountId, c, account, `93${seed}`]);
+    await q("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,created_at) VALUES($1,$2,'customer','text','hi',now()-interval '1 hour')", [accountId, chat]);
+    const make = (segmentId: string) => createInstagramBroadcast(owner(), { name: 'IG', text: 'Still want it?', audience: { type: 'segment', segmentId } });
+    const made = await make(segment);
+    expect(made.recipients).toBe(1);
+    expect((await q('SELECT audience_filter FROM broadcasts WHERE id=$1', [made.id]))[0].audience_filter).toEqual({ type: 'segment', segmentId: segment, skipIfPaidSince: [id] });
+
+    // That Instagram campaign has no delivery times: no payment groups, by page, button, segment or campaign.
+    expect((await get(pair.a.users.owner, made.id)).status).toBe(404);
+    expect((await get(pair.a.users.owner, made.id, '?group=did_not_buy')).status).toBe(404);
+    const refused = 'WhatsApp campaigns only';
+    const filter = { conditions: [{ field: 'campaign', broadcastId: made.id, op: 'did_not_buy' }] };
+    await expect(createResultSegment(owner(), made.id, 'did_not_buy')).rejects.toThrow(refused);
+    await expect(createSegment(owner(), { name: randomUUID(), filter })).rejects.toThrow(refused);
+    await expect(updateSegment(owner(), segment, { filter })).rejects.toThrow(refused);
+    await expect(previewAudience(owner(), { filter })).rejects.toThrow(refused);
+    const [{ id: stored }] = await q('INSERT INTO segments(account_id,user_id,name,filter) VALUES($1,$2,$3,$4) RETURNING id::text', [accountId, userId, randomUUID(), JSON.stringify(filter)]);
+    await expect(make(stored)).rejects.toThrow(refused);
+    await expect(followUp(stored)).rejects.toThrow(refused);
+    expect((await createResultSegment(owner(), made.id, 'failed')).name).toBe('IG – Failed');
+
+    vi.stubEnv('CAMPAIGN_PAYMENT_RESULTS_ENABLED', '');
+    await expect(make(segment)).rejects.toThrow('switched off');
   });
 });

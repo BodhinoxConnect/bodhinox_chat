@@ -7,7 +7,8 @@
  * never read; `not_received` = in the campaign but never got it (failed or
  * still pending), or not in it at all. `read_not_replied` and
  * `delivered_not_read` are exactly one status; `clicked` = tapped the
- * campaign's tracked link (any status).
+ * campaign's tracked link (any status). People skipped because they had already
+ * paid (stored as failed) are in neither `failed` nor `not_received`.
  */
 export const CAMPAIGN_OUTCOMES = [
   'received', 'delivered', 'read', 'replied', 'failed', 'not_read', 'not_received', 'read_not_replied', 'delivered_not_read', 'clicked',
