@@ -2,9 +2,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/components/commerce/settings/store-settings-panel", () => ({ StoreSettingsPanel: () => null }));
+const nav = vi.hoisted(() => ({ redirect: vi.fn() }));
+vi.mock("next/navigation", () => nav);
 
-import { StoreSettingsPanel } from "@/components/commerce/settings/store-settings-panel";
 import { STORE_SECTIONS } from "@/components/commerce/settings/store-settings-sections";
 import { SETTINGS_SECTIONS } from "@/components/settings/settings-sections";
 import StoreSettingsPage from "./page";
@@ -17,9 +17,12 @@ const code = (readdirSync(src, { recursive: true }) as string[])
 const links = (start: string) => code.flatMap(({ file, text }) => text.split(start).slice(1).map((rest) => ({ file, value: /^(?:[\w-]|\$\{)*/.exec(rest)![0] })));
 
 describe("store settings page", () => {
-  it("shows the panel itself instead of sending people elsewhere", () => {
-    expect(StoreSettingsPage().type).toBe(StoreSettingsPanel);
-  });
+  it.each([[undefined, "shop-store"], ["shipping", "shop-selling&section=shipping"], ["notifications", "shop-customers&section=notifications"]])(
+    "opens Settings, Shop at %s", async (section, tab) => {
+      await StoreSettingsPage({ searchParams: Promise.resolve({ section }) });
+      expect(nav.redirect).toHaveBeenCalledWith(`/settings?tab=${tab}`);
+      expect(SETTINGS_SECTIONS as readonly string[]).toContain(tab.split("&")[0]);
+    });
 
   it("is linked only at sections it has", () => {
     const found = links("/commerce/settings?section=");
@@ -34,6 +37,7 @@ describe("store settings page", () => {
     const found = links("/settings?tab=");
     expect(found.length).toBeGreaterThan(50);
     // One that is a variable as a whole is checked where its values are (settings-index.test.ts, lib/channels).
-    for (const { file, value } of found) if (!value.startsWith("${")) expect(tabs, `${file} -> ${value}`).toContain(value);
+    for (const { file, value } of found) if (value.includes("${") && !value.startsWith("${")) expect(tabs.some((tab) => tab.startsWith(value.split("${")[0])), `${file} -> ${value}`).toBe(true);
+    else if (!value.startsWith("${")) expect(tabs, `${file} -> ${value}`).toContain(value);
   });
 });

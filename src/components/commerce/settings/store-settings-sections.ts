@@ -23,3 +23,13 @@ export function storeSectionHref(pathname: string, current: string, section: Sto
   const query = params.toString();
   return query ? `${pathname}?${query}` : pathname;
 }
+
+/**
+ * Where a store settings section lives now: Settings › Shop, on the rail entry of its group (Store, Selling, Customers,
+ * Other). No or an unknown section opens the Store group. /commerce/settings redirects here, keeping ?section=.
+ */
+export function storeSettingsHref(section: string | null | undefined): string {
+  const known = resolveStoreSection(section);
+  const group = known ? STORE_SECTION_GROUPS.find((g) => (g.sections as readonly string[]).includes(known))!.id : "store";
+  return `/settings?tab=shop-${group}${known ? `&section=${known}` : ""}`;
+}

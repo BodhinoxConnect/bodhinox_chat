@@ -12,6 +12,7 @@ vi.mock('@/components/ui/dropdown-menu', () => {
     DropdownMenu: pass,
     DropdownMenuContent: pass,
     DropdownMenuTrigger: pass,
+    DropdownMenuSeparator: () => null,
     DropdownMenuItem: (props: ItemProps) => {
       h.items.push(props);
       return <div>{props.children}</div>;
@@ -19,11 +20,12 @@ vi.mock('@/components/ui/dropdown-menu', () => {
   };
 });
 
+import type { WhatsAppNumberDto } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { NewBroadcastMenu } from './new-broadcast-menu';
 
-const render = (canApi: boolean, onApi = vi.fn()) => renderToStaticMarkup(
+const render = (canApi: boolean, onApi = vi.fn(), numbers: Partial<WhatsAppNumberDto>[] = []) => renderToStaticMarkup(
   <NextIntlClientProvider locale="en" messages={{}} onError={() => {}} getMessageFallback={({ namespace, key }) => `${namespace}.${key}`}>
-    <NewBroadcastMenu canApi={canApi} onApi={onApi} />
+    <NewBroadcastMenu canApi={canApi} onApi={onApi} numbers={numbers as WhatsAppNumberDto[]} />
   </NextIntlClientProvider>,
 );
 
@@ -54,5 +56,12 @@ describe('NewBroadcastMenu', () => {
     // The wizard choices stay available.
     expect(h.items[0].disabled).toBeUndefined();
     expect(h.items[1].disabled).toBeUndefined();
+  });
+
+  it('offers the chat link and QR code only with a connected number this person may use', () => {
+    const title = 'whatsappNumbers.link.title';
+    expect(render(true)).not.toContain(title);
+    expect(render(true, vi.fn(), [{ id: 'a', removed: true }, { id: 'b', removed: false, accessible: false }])).not.toContain(title);
+    expect(render(true, vi.fn(), [{ id: 'c', removed: false, accessible: true, display_phone_number: '12025550143' }])).toContain(title);
   });
 });
