@@ -2,8 +2,9 @@
 // every call goes through safeFetch (no redirects, no private addresses). Nothing here logs, and no error carries the key, the number,
 // the text or the answer.
 //
-// Not sent, for certain: a 4xx answer except 408, a 503 with code 40405 ("throttle limit exceeded"), or a 200 that already says 'failed'. Everything else (a timeout, a dropped connection,
-// 408, 5xx, a 3xx or an answer that cannot be read) is unclear: it is thrown as a plain error, so dispatchOnce never sends again.
+// Not sent, for certain: a 4xx answer except 408, or a 200 that already says 'failed'. Everything else (a timeout, a dropped connection, 408, 5xx, a 3xx or an
+// answer that cannot be read) is unclear: it is thrown as a plain error, so dispatchOnce never sends again. That includes a 503 with code 40405
+// ("throttle limit exceeded") until Exotel confirms in writing that such an SMS was not queued.
 // NOT CHECKED with a real account: the exact shape of a delivery report and the answer for an unknown message id.
 import { randomBytes } from 'node:crypto';
 import { safeFetch, type SafeFetchResult } from '@/lib/webhooks/safe-fetch';
@@ -17,7 +18,7 @@ const SID = /^[A-Za-z0-9_-]{1,100}$/;
 const TYPES: Record<SmsCategory, string> = { promotional: 'promotional', service_implicit: 'transactional', transactional: 'transactional' };
 
 const REASONS: Record<string, SmsProviderCode> = {
-  23005: 'do_not_disturb', 30004: 'do_not_disturb', 23020: 'opted_out', 23010: 'invalid_number', 23040: 'invalid_number', 23015: 'spam_blocked',
+  23005: 'do_not_disturb', 23020: 'opted_out', 23010: 'invalid_number', 23040: 'invalid_number', 23015: 'spam_blocked',
   23035: 'phone_unreachable', 23050: 'phone_unreachable', 24105: 'phone_unreachable', 24120: 'phone_unreachable',
   23072: 'sender_not_registered', 23080: 'sender_not_registered', 23081: 'entity_not_registered', 23281: 'entity_not_registered',
   23070: 'template_mismatch', 23082: 'template_mismatch', 23181: 'template_mismatch', 23182: 'template_mismatch', 23183: 'template_mismatch',
@@ -25,6 +26,11 @@ const REASONS: Record<string, SmsProviderCode> = {
   // Refusals of the call itself.
   40404: 'account_not_ready', 40405: 'rate_limited', 40000: 'account_not_ready', 340030: 'account_not_ready', 40002: 'account_not_ready', 40003: 'account_not_ready', 40001: 'no_balance',
   40203: 'invalid_number', 40206: 'sender_not_registered',
+};
+/** DetailedStatus says more than the numbers 30001 to 30099: only one of Exotel's two lists has those. */
+const NAMED_REASONS: Record<string, SmsProviderCode> = {
+  FAILED_DND: 'do_not_disturb', FAILED_REJECTED_DND: 'do_not_disturb', FAILED_REJECTED_BLACKLIST: 'opted_out', FAILED_INVALID_NUMBER: 'invalid_number',
+  FAILED_INVALID_SENDER: 'sender_not_registered', FAILED_DLT_ENTITY: 'entity_not_registered', FAILED_DLT_TEMPLATE: 'template_mismatch', FAILED_EXPIRED: 'phone_unreachable',
 };
 
 function call(credentials: SmsCredentials, path: string, form?: Record<string, string>): Promise<SafeFetchResult> {
@@ -52,14 +58,15 @@ const code = (value: unknown): string | null => (/^\d{1,10}$/.test(String(value 
 function readState(sid: unknown, fields: Record<string, unknown>): SmsReport | null {
   if (typeof sid !== 'string' || !SID.test(sid)) return null;
   const providerCode = code(fields.DetailedStatusCode);
-  const status = String(fields.Status ?? '').toLowerCase();
+  const status = String(fields.Status ?? '').toLowerCase(), detail = String(fields.DetailedStatus ?? '').toUpperCase();
   // 'expired': the operator gave up within the validity period (the same as 23050).
   const failed = ['failed', 'failed-dnd', 'expired'].includes(status) || /^2[34]\d{3}$/.test(providerCode ?? '');
   const base = { providerMessageId: sid, providerCode, reason: null };
-  if (failed) return { ...base, state: 'failed', reason: REASONS[providerCode ?? ''] ?? (status === 'failed-dnd' ? 'do_not_disturb' : status === 'expired' ? 'phone_unreachable' : 'provider_failed') };
-  // 20006, "delivered to the operator", is not the phone.
-  if (providerCode === '20005' || fields.DetailedStatus === 'DELIVERED_TO_HANDSET') return { ...base, state: 'delivered' };
-  return ['queued', 'sending', 'submitted', 'sent'].includes(status) ? { ...base, state: 'accepted' } : null;
+  if (failed) return { ...base, state: 'failed', reason: NAMED_REASONS[detail] ?? REASONS[providerCode ?? ''] ?? (status === 'failed-dnd' ? 'do_not_disturb' : status === 'expired' ? 'phone_unreachable' : 'provider_failed') };
+  // 20006, "delivered to the operator", is not the phone, whatever Status says.
+  const operator = providerCode === '20006' || detail === 'DELIVERED_TO_OPERATOR';
+  if (providerCode === '20005' || detail === 'DELIVERED_TO_HANDSET' || (status === 'delivered' && !operator)) return { ...base, state: 'delivered' };
+  return operator || ['queued', 'sending', 'submitted', 'sent'].includes(status) ? { ...base, state: 'accepted' } : null;
 }
 
 export const exotel: SmsAdapter = {
@@ -87,7 +94,7 @@ export const exotel: SmsAdapter = {
       throw new Error('SMS provider outcome unclear');
     }
     const providerCode = code(part(answer.body, 'RestException')?.Code);
-    if ((answer.status >= 400 && answer.status < 500 && answer.status !== 408) || (answer.status === 503 && providerCode === '40405')) {
+    if (answer.status >= 400 && answer.status < 500 && answer.status !== 408) {
       // 429 with 40404 is the used-up limit of a trial account: trying again does not help.
       throw new SmsRefusedError(answer.status === 401 ? 'key_invalid' : REASONS[providerCode ?? ''] ?? (answer.status === 429 ? 'rate_limited' : 'rejected'),
         providerCode ?? String(answer.status));

@@ -56,7 +56,7 @@ describe('Exotel adapter', () => {
     ['403 no balance', { status: 403, body: JSON.stringify({ RestException: { Code: 40001 } }) }, 'refused:no_balance:40001'],
     ['429', { status: 429, body: '{}' }, 'refused:rate_limited:429'], ['429 too many', { status: 429, body: JSON.stringify({ RestException: { Code: 40402 } }) }, 'refused:rate_limited:40402'],
     ['429 trial limit', { status: 429, body: JSON.stringify({ RestException: { Code: 40404 } }) }, 'refused:account_not_ready:40404'],
-    ['503 throttled', { status: 503, body: JSON.stringify({ RestException: { Code: 40405 } }) }, 'refused:rate_limited:40405'],
+    ['503 throttled: not proven unsent', { status: 503, body: JSON.stringify({ RestException: { Code: 40405 } }) }, 'unclear'],
     ['503 with another code', { status: 503, body: JSON.stringify({ RestException: { Code: 40100 } }) }, 'unclear'],
     ['500 with the throttle code', { status: 500, body: JSON.stringify({ RestException: { Code: 40405 } }) }, 'unclear'], ['200 already failed', { status: 200, body: message({ Status: 'failed-dnd', DetailedStatusCode: 23005 }) }, 'refused:do_not_disturb:23005'],
     ['408', { status: 408, body: '{}' }, 'unclear'], ['500', { status: 500, body: '{}' }, 'unclear'], ['503', { status: 503, body: '' }, 'unclear'], ['302', { status: 302, body: '' }, 'unclear'],
@@ -78,6 +78,12 @@ describe('Exotel adapter', () => {
     // The values of Exotel's delivery report pages.
     expect(read({ Status: 'delivered', DetailedStatus: 'DELIVERED_TO_HANDSET', DetailedStatusCode: '20000' })).toMatchObject({ state: 'delivered' });
     expect(read({ Status: 'failed', DetailedStatus: 'FAILED_DND', DetailedStatusCode: '30004' })).toMatchObject({ state: 'failed', reason: 'do_not_disturb', providerCode: '30004' });
+    // The number 30004 alone says nothing certain; the name beside it does.
+    expect(read({ Status: 'failed', DetailedStatusCode: '30004' })).toMatchObject({ state: 'failed', reason: 'provider_failed' });
+    expect(read({ Status: 'failed', DetailedStatus: 'FAILED_INVALID_NUMBER', DetailedStatusCode: '30004' })).toMatchObject({ state: 'failed', reason: 'invalid_number' });
+    expect(read({ Status: 'delivered' })).toMatchObject({ state: 'delivered' });
+    expect(read({ Status: 'delivered', DetailedStatusCode: '20006' })).toMatchObject({ state: 'accepted' });
+    expect(read({ Status: 'delivered', DetailedStatus: 'DELIVERED_TO_OPERATOR' })).toMatchObject({ state: 'accepted' });
     expect(read({ Status: 'expired', DetailedStatus: 'EXPIRED' })).toMatchObject({ state: 'failed', reason: 'phone_unreachable' });
     expect(read({ Status: 'new-word' })).toBeNull();
     expect(exotel.readReport({ Status: 'sent' })).toBeNull();
