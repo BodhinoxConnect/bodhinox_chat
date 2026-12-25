@@ -187,11 +187,12 @@ export function lockedTables(rawSql: string, created: ReadonlySet<string>): stri
 /** Migrations from here on lock at most one existing table each. */
 const ONE_TABLE_FROM = "20270221";
 /**
- * Reviewed exceptions, with exactly the tables they lock: a foreign key between two tables in use cannot be added without
- * locking both. The referenced table is locked first, and no request may write the two in the other order.
+ * Reviewed exceptions, with exactly the tables they lock, in the order they lock them: a foreign key between two tables in
+ * use cannot be added without locking both. The order is the one existing deletions take them in: here a deleted workspace
+ * or user cascades to quick_replies first and then to account_memberships.
  */
 const TWO_TABLES_REVIEWED: Record<string, string[]> = {
-  "20270404100100_quick_replies_owner_fkey": ["account_memberships", "quick_replies"],
+  "20270404100100_quick_replies_owner_fkey": ["quick_replies", "account_memberships"],
 };
 
 export function checksum(sql: string): string {
@@ -215,7 +216,9 @@ describe("[OPS-03][OPS-01] migration safety lint", () => {
       byDate.set(date, known);
       return known;
     };
-    expect(recent.map((name) => [name, lockedTables(read(name), created(name.slice(0, 8)))] as const).filter(([, tables]) => tables.length > 1)).toEqual(Object.entries(TWO_TABLES_REVIEWED));
+    expect(recent.map((name) => [name, lockedTables(read(name), created(name.slice(0, 8)))] as const).filter(([, tables]) => tables.length > 1)).toEqual(Object.entries(TWO_TABLES_REVIEWED).map(([name, tables]) => [name, [...tables].sort()]));
+    for (const [name, tables] of Object.entries(TWO_TABLES_REVIEWED))
+      expect([...read(name).matchAll(/^LOCK TABLE (\w+) IN SHARE ROW EXCLUSIVE MODE;$/gm)].map((match) => match[1]), name).toEqual(tables);
     const none = new Set<string>();
     expect(lockedTables("ALTER TABLE broadcasts ADD COLUMN a text; ALTER TABLE messages ADD COLUMN a text;", none)).toEqual(["broadcasts", "messages"]);
     expect(lockedTables("ALTER TABLE broadcasts VALIDATE CONSTRAINT a; ALTER TABLE messages VALIDATE CONSTRAINT b;", none)).toEqual([]);
