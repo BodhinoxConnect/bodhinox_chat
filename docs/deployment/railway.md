@@ -2630,3 +2630,13 @@ Store builder release (V1 redesign, part 8):
 - **Worker:** the job `shop.theme_plan` publishes planned designs. Deploy web and worker together. With the worker down a plan waits; one whose end has passed by then is marked failed and never goes live. One without an end is marked failed when it is more than 24 hours late, or when a later plan has gone live already; a way back still runs late. A step whose job used up its attempts is put back in the queue once an hour, until 14 days after its time.
 - **Check:** open a shop, an article, a collection with a filter and a preview link; place a test order; schedule a design a few minutes ahead and see it go live and come back.
 - **Rollback:** redeploy the previous image. Old code ignores the new tables and columns; planned designs stop until the new code is back. Cancel open plans first if the rollback is to last. No migration rollback. **While the old version runs, do not open and save the store editor:** the old code cannot read a draft with new section types and opens the published design in its place, without what it does not know, and a save writes that over the draft. A live shop also leaves out sections the old code does not know until the new version is back.
+
+Clear messages and Delete chat (A01 225): three additive migrations. One new variable, `INBOX_CHAT_DELETE_ENABLED` (off), and one new worker job, `inbox.chat_delete`.
+
+- **Migrations:** `20270403100000_messages_reply_to_idx`, `20270403100100_flow_runs_prompt_message_idx` and `20270403100200_ad_referrals_message_idx`, each one partial index built CONCURRENTLY (reads and writes go on; the first one reads all of `messages`). If a build is interrupted, drop the invalid index and mark the migration rolled back, as its file says.
+- **Check after deploy:** `SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;` returns no rows.
+- **Behaviour change with the variable unset:** none. One small addition for everybody: when a contact is deleted, an open inbox drops its chat at once.
+- **Switch:** `INBOX_CHAT_DELETE_ENABLED=true` (exactly) on Bodhinox-Web, after web **and** worker run this release: an older worker does not know the job.
+- **It is permanent.** Only a database backup has the text afterwards, and the files are not in it. Try it on an internal workspace first.
+- **Watch:** failed `inbox.chat_delete` jobs. The usual cause is file storage that cannot be reached; the job tries 8 times and goes on where it stopped. After that the chat is partly cleared: ask for Clear or Delete once more.
+- **Rollback:** unset the variable; requests already accepted are finished. Before going back to an older worker image, let the pending `inbox.chat_delete` jobs finish. The indexes can stay.
