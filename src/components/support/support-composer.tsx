@@ -178,7 +178,7 @@ export function SupportComposer({ placeholder, notes, defaultAttachNotes, sendin
           <Send className="size-4" />
         </button>
       </div>
-      <p className="text-muted-foreground mt-1.5 px-1 text-[11px] leading-snug">
+      <p className="text-muted-foreground mt-1.5 px-1 text-[12px] leading-snug">
         {t("privacyHint")} {t("fileLimits", {
           files: SUPPORT_FILE_LIMITS.filesPerMessage,
           each: formatBytes(SUPPORT_FILE_LIMITS.fileBytes),

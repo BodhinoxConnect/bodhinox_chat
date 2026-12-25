@@ -54,6 +54,19 @@ describe('failed messages page', () => {
     expect(admin).toContain('>4<');
   });
 
+  it('draws the failures over time, chats and campaigns named, and says when nothing failed', () => {
+    const rows = [{ code: 131047, uncertain: false, chat: 2, campaign: 1, day: '2026-10-02' }];
+    const keys = ['2026-10-01', '2026-10-02'];
+    const trend = section(view(buildReport(rows, null, keys)), 'Analytics.failures.trendTitle');
+    expect(trend).toContain('Analytics.failures.stats.chat');
+    expect(trend).toContain('Analytics.failures.stats.campaign');
+    expect(trend).toContain('Analytics.showTable');
+    expect(trend).not.toContain('Analytics.failures.allEmpty');
+    expect(section(view(buildReport([], null, keys)), 'Analytics.failures.trendTitle')).toContain('Analytics.failures.allEmpty');
+    // Failures with no series behind them: the chart is left out rather than shown empty.
+    expect(view(buildReport(rows, null))).not.toContain('Analytics.failures.trendTitle');
+  });
+
   it('says the range is too long once, with no Retry', () => {
     const html = render(<RangeTooLong />);
     expect(html).toContain('Analytics.failures.rangeTooLong');

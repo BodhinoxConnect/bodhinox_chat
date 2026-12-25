@@ -6,16 +6,22 @@ vi.mock('@/lib/auth/account', () => ({
   toErrorResponse: () => new Response(null, { status: 500 }),
 }));
 vi.mock('@/lib/audience/http', () => ({ tenantOf: (ctx: { accountId: string }) => ({ accountId: ctx.accountId }) }));
-vi.mock('@/lib/db/tenant', () => ({ withTenant: (ctx: unknown, fn: (tx: unknown) => unknown) => { h.tenant(ctx); return fn({}); } }));
+// Sets the reports' statement timeout, then runs in the tenant transaction.
+vi.mock('@/lib/analytics/queries', async (original) => ({
+  ...(await original<typeof import('@/lib/analytics/queries')>()),
+  runAnalytics: (ctx: unknown, fn: (tx: unknown) => unknown) => { h.tenant(ctx); return fn({}); },
+}));
 vi.mock('@/lib/broadcasts/attribution', () => ({ MAX_SALES_CAMPAIGNS: 50, campaignSales: h.sales }));
 
+import { ANALYTICS_RATE_LIMIT } from '@/lib/analytics/http';
+import { __resetRateLimitForTests } from '@/lib/rate-limit';
 import { GET } from './route';
 
 const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const get = (ids: string) => GET(new Request(`https://app.example.test/api/broadcasts/sales?ids=${ids}`));
 
 describe('GET /api/broadcasts/sales', () => {
-  beforeEach(() => { h.sales.mockReset().mockResolvedValue({ [A]: { orders: 1, revenue: [] } }); h.tenant.mockReset(); });
+  beforeEach(() => { __resetRateLimitForTests(); h.sales.mockReset().mockResolvedValue({ [A]: { orders: 1, revenue: [] } }); h.tenant.mockReset(); });
 
   it("reads the asked campaigns in the member's own workspace", async () => {
     const res = await get(A.toUpperCase());
@@ -28,5 +34,11 @@ describe('GET /api/broadcasts/sales', () => {
   it('refuses missing, malformed or too many ids before any query', async () => {
     for (const ids of ['', 'not-a-uuid', `${A},x`, Array(51).fill(A).join(',')]) expect((await get(ids)).status).toBe(400);
     expect(h.sales).not.toHaveBeenCalled();
+  });
+
+  it('answers as many requests a minute as an analytics report, then 429', async () => {
+    for (let i = 0; i < ANALYTICS_RATE_LIMIT.limit; i++) expect((await get(A)).status).toBe(200);
+    expect((await get(A)).status).toBe(429);
+    expect(h.sales).toHaveBeenCalledTimes(ANALYTICS_RATE_LIMIT.limit);
   });
 });

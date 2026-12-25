@@ -20,7 +20,8 @@ describe('parseConfig', () => {
   it('accepts the real publicConfig() output', () => {
     expect(parseConfig(real(), KEY)).toEqual({ key: KEY, maxMessageLength: 4000, poll: { openMs: 3000, closedMs: 20000 }, away: false,
       labels: { open: 'Open chat', close: 'Close chat', unread: 'Open chat, {count} unread', title: 'Chat with us', dismiss: 'Dismiss message' }, launcher: PLAIN,
-      display: parsePublicDisplay(undefined) });
+      display: parsePublicDisplay(undefined), popups: false });
+    expect(parseConfig({ ...real(), popups: true }, KEY)?.popups).toBe(true);
   });
 
   it('[v1.2-w7] a config cached before display rules is the widget as before', () => {

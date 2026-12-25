@@ -6,29 +6,31 @@ import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { createClient } from '@/lib/data/client';
 import { authFetch } from '@/lib/auth/client';
-import { Button } from '@/components/ui/button';
+import { AuthError, AuthHeader } from '@/components/auth/auth-shell';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { PasswordRequirements } from '@/components/auth/password-requirements';
 import { GoogleSignIn } from '@/components/auth/google-sign-in';
-import { MIN_PASSWORD_LENGTH, meetsPasswordRequirements } from '@/lib/auth/password-policy';
-import { Label } from '@/components/ui/label';
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
-import { MessageSquare, CheckCircle, UsersRound } from 'lucide-react';
+  MIN_PASSWORD_LENGTH,
+  meetsPasswordRequirements,
+} from '@/lib/auth/password-policy';
+import { Label } from '@/components/ui/label';
+import { CheckCircle, LoaderCircle, UsersRound } from 'lucide-react';
 
 // `useSearchParams` opts the component out of static prerendering
 // unless wrapped in Suspense — same pattern as /login.
 // `termsVersion` is TERMS_VERSION from the server page: while it is set the
 // form asks for acceptance of the terms and privacy policy and sends the
 // accepted version with the signup; unset = the form is unchanged.
-export function SignupPageClient({ termsVersion }: { termsVersion: string | null }) {
+export function SignupPageClient({
+  termsVersion,
+}: {
+  termsVersion: string | null;
+}) {
   return (
     <Suspense fallback={null}>
       <SignupPageInner termsVersion={termsVersion} />
@@ -43,11 +45,19 @@ function SignupPageInner({ termsVersion }: { termsVersion: string | null }) {
   // invited role (no personal workspace is created). Keyed so
   // "sign up without the invitation" starts from a clean form.
   const inviteToken = useSearchParams().get('invite');
-  return <SignupForm key={inviteToken ?? ''} inviteToken={inviteToken} termsVersion={termsVersion} />;
+  return (
+    <SignupForm
+      key={inviteToken ?? ''}
+      inviteToken={inviteToken}
+      termsVersion={termsVersion}
+    />
+  );
 }
 
 /** The signup call with the accepted terms version (the auth client has no option for it). */
-async function signUpWithTerms(body: Record<string, unknown>): Promise<{ error: { message: string; code?: string } | null }> {
+async function signUpWithTerms(
+  body: Record<string, unknown>
+): Promise<{ error: { message: string; code?: string } | null }> {
   try {
     const response = await authFetch('/api/auth/signup', {
       method: 'POST',
@@ -55,14 +65,27 @@ async function signUpWithTerms(body: Record<string, unknown>): Promise<{ error: 
       body: JSON.stringify(body),
     });
     if (response.ok) return { error: null };
-    const data = (await response.json().catch(() => null)) as { error?: { message?: string; code?: string } } | null;
-    return { error: { message: data?.error?.message ?? 'Authentication failed', code: data?.error?.code } };
+    const data = (await response.json().catch(() => null)) as {
+      error?: { message?: string; code?: string };
+    } | null;
+    return {
+      error: {
+        message: data?.error?.message ?? 'Authentication failed',
+        code: data?.error?.code,
+      },
+    };
   } catch {
     return { error: { message: 'Unable to reach authentication service' } };
   }
 }
 
-function SignupForm({ inviteToken, termsVersion }: { inviteToken: string | null; termsVersion: string | null }) {
+function SignupForm({
+  inviteToken,
+  termsVersion,
+}: {
+  inviteToken: string | null;
+  termsVersion: string | null;
+}) {
   const t = useTranslations('SignupPage');
   const tRoles = useTranslations('Settings.roles');
   const [invite, setInvite] = useState<{
@@ -149,7 +172,8 @@ function SignupForm({ inviteToken, termsVersion }: { inviteToken: string | null;
           password,
           fullName,
           ...(inviteToken ? {} : { workspaceName }),
-          next: new URL(emailRedirectTo).searchParams.get('next') ?? '/dashboard',
+          next:
+            new URL(emailRedirectTo).searchParams.get('next') ?? '/dashboard',
           ...(inviteToken ? { invite: inviteToken } : {}),
           termsVersion,
         })
@@ -182,225 +206,209 @@ function SignupForm({ inviteToken, termsVersion }: { inviteToken: string | null;
 
   if (success) {
     return (
-      <div className="bg-background flex min-h-screen items-center justify-center px-4">
-        <Card className="border-border bg-card w-full max-w-md">
-          <CardHeader className="items-center text-center">
-            <div className="bg-primary/10 mb-2 flex h-12 w-12 items-center justify-center rounded-xl">
-              <CheckCircle className="text-primary h-6 w-6" />
-            </div>
-            <CardTitle className="text-foreground text-xl">
-              {t('checkEmailTitle')}
-            </CardTitle>
-            <CardDescription className="text-muted-foreground">
-              {t.rich('checkEmailDesc', {
-                email,
-                strong: (chunks) => (
-                  <span className="text-foreground">{chunks}</span>
-                ),
-              })}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Link href="/login">
-              <Button
-                variant="outline"
-                className="border-border text-muted-foreground hover:bg-muted hover:text-foreground w-full"
-              >
-                {t('backToSignIn')}
-              </Button>
-            </Link>
-          </CardContent>
-        </Card>
-      </div>
+      <>
+        <AuthHeader icon={CheckCircle} title={t('checkEmailTitle')}>
+          {t.rich('checkEmailDesc', {
+            email,
+            strong: (chunks) => (
+              <span className="text-foreground">{chunks}</span>
+            ),
+          })}
+        </AuthHeader>
+        <div>
+          <Link
+            href="/login"
+            className={cn(
+              buttonVariants({ variant: 'outline' }),
+              'h-11 w-full text-[15px]'
+            )}
+          >
+            {t('backToSignIn')}
+          </Link>
+        </div>
+      </>
     );
   }
 
   return (
-    <div className="bg-background flex min-h-screen items-center justify-center px-4">
-      <Card className="border-border bg-card w-full max-w-md">
-        <CardHeader className="items-center text-center">
-          <div className="bg-primary/10 mb-2 flex h-12 w-12 items-center justify-center rounded-xl">
-            {inviteToken ? (
-              <UsersRound className="text-primary h-6 w-6" />
-            ) : (
-              <MessageSquare className="text-primary h-6 w-6" />
-            )}
+    <>
+      <AuthHeader
+        icon={inviteToken ? UsersRound : undefined}
+        title={inviteToken ? t('titleJoin') : t('title')}
+      >
+        {invite
+          ? t.rich('descJoinWorkspace', {
+              workspace: invite.account_name,
+              role: tRoles(invite.role),
+              strong: (chunks) => (
+                <span className="text-foreground">{chunks}</span>
+              ),
+            })
+          : inviteToken
+            ? t('descJoin')
+            : t('desc')}
+      </AuthHeader>
+      <div>
+        {/* Hidden without a Google client. While terms apply it stays disabled until the box below is ticked. */}
+        <GoogleSignIn
+          terms={
+            termsVersion
+              ? { version: termsVersion, accepted: termsAccepted }
+              : undefined
+          }
+        />
+        <form onSubmit={handleSignup} className="flex flex-col gap-4">
+          {inviteUnavailable && (
+            <AuthError>
+              {t('inviteUnavailable')}{' '}
+              <Link href="/signup" className="text-primary underline">
+                {t('signupWithoutInvite')}
+              </Link>
+            </AuthError>
+          )}
+          {error && <AuthError>{error}</AuthError>}
+
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="fullName">{t('fullNameLabel')}</Label>
+            <Input
+              id="fullName"
+              type="text"
+              placeholder={t('fullNamePlaceholder')}
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              required
+              className="h-11 px-3.5"
+            />
           </div>
-          <CardTitle className="text-foreground text-xl">
-            {inviteToken ? t('titleJoin') : t('title')}
-          </CardTitle>
-          <CardDescription className="text-muted-foreground">
-            {invite
-              ? t.rich('descJoinWorkspace', {
-                  workspace: invite.account_name,
-                  role: tRoles(invite.role),
-                  strong: (chunks) => (
-                    <span className="text-foreground">{chunks}</span>
-                  ),
-                })
-              : inviteToken
-                ? t('descJoin')
-                : t('desc')}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {/* Hidden without a Google client. While terms apply it stays disabled until the box below is ticked. */}
-          <GoogleSignIn terms={termsVersion ? { version: termsVersion, accepted: termsAccepted } : undefined} />
-          <form onSubmit={handleSignup} className="flex flex-col gap-4">
-            {inviteUnavailable && (
-              <div
-                role="alert"
-                className="rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400"
-              >
-                {t('inviteUnavailable')}{' '}
-                <Link href="/signup" className="text-primary underline">
-                  {t('signupWithoutInvite')}
-                </Link>
-              </div>
-            )}
-            {error && (
-              <div className="rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
-                {error}
-              </div>
-            )}
 
+          {!inviteToken && (
             <div className="flex flex-col gap-2">
-              <Label htmlFor="fullName" className="text-muted-foreground">
-                {t('fullNameLabel')}
-              </Label>
+              <Label htmlFor="workspaceName">{t('workspaceNameLabel')}</Label>
               <Input
-                id="fullName"
+                id="workspaceName"
                 type="text"
-                placeholder={t('fullNamePlaceholder')}
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
+                autoComplete="organization"
+                maxLength={100}
+                placeholder={t('workspaceNamePlaceholder')}
+                value={workspaceName}
+                onChange={(e) => setWorkspaceName(e.target.value)}
                 required
-                className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
+                className="h-11 px-3.5"
               />
             </div>
+          )}
 
-            {!inviteToken && (
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="workspaceName" className="text-muted-foreground">
-                  {t('workspaceNameLabel')}
-                </Label>
-                <Input
-                  id="workspaceName"
-                  type="text"
-                  autoComplete="organization"
-                  maxLength={100}
-                  placeholder={t('workspaceNamePlaceholder')}
-                  value={workspaceName}
-                  onChange={(e) => setWorkspaceName(e.target.value)}
-                  required
-                  className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
-                />
-              </div>
-            )}
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="email">{t('emailLabel')}</Label>
+            <Input
+              id="email"
+              type="email"
+              placeholder={t('emailPlaceholder')}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+              className="h-11 px-3.5"
+            />
+          </div>
 
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="email" className="text-muted-foreground">
-                {t('emailLabel')}
-              </Label>
-              <Input
-                id="email"
-                type="email"
-                placeholder={t('emailPlaceholder')}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
-              />
-            </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="password">{t('passwordLabel')}</Label>
+            <PasswordInput
+              id="password"
+              autoComplete="new-password"
+              minLength={MIN_PASSWORD_LENGTH}
+              aria-describedby="password-requirements"
 
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="password" className="text-muted-foreground">
-                {t('passwordLabel')}
-              </Label>
-              <PasswordInput
-                id="password"
-                autoComplete="new-password"
-                minLength={MIN_PASSWORD_LENGTH}
-                aria-describedby="password-requirements"
-
-                placeholder={t('passwordPlaceholder')}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
-              />
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <Label
-                htmlFor="confirmPassword"
-                className="text-muted-foreground"
-              >
-                {t('confirmPasswordLabel')}
-              </Label>
-              <PasswordInput
-                id="confirmPassword"
-                autoComplete="new-password"
-
-                placeholder={t('confirmPasswordPlaceholder')}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                required
-                className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
-              />
-            </div>
-
+              placeholder={t('passwordPlaceholder')}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              className="h-11 px-3.5"
+            />
             <PasswordRequirements id="password-requirements" />
+          </div>
 
-            {termsVersion ? (
-              <div className="flex items-start gap-2">
-                <Checkbox
-                  id="acceptTerms"
-                  checked={termsAccepted}
-                  onCheckedChange={(checked) => setTermsAccepted(checked === true)}
-                  className="mt-0.5"
-                />
-                <Label htmlFor="acceptTerms" className="text-muted-foreground text-sm leading-snug font-normal">
-                  {tTerms.rich('label', {
-                    terms: (chunks) => (
-                      <Link href="/terms" target="_blank" className="text-primary underline">
-                        {chunks}
-                      </Link>
-                    ),
-                    privacy: (chunks) => (
-                      <Link href="/privacy" target="_blank" className="text-primary underline">
-                        {chunks}
-                      </Link>
-                    ),
-                  })}
-                </Label>
-              </div>
-            ) : null}
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="confirmPassword">{t('confirmPasswordLabel')}</Label>
+            <PasswordInput
+              id="confirmPassword"
+              autoComplete="new-password"
 
-            <Button
-              type="submit"
-              disabled={loading}
-              className="bg-primary text-primary-foreground hover:bg-primary/90 mt-2 h-10 w-full disabled:opacity-50"
-            >
-              {loading ? t('creating') : t('submit')}
-            </Button>
-          </form>
+              placeholder={t('confirmPasswordPlaceholder')}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              required
+              className="h-11 px-3.5"
+            />
+          </div>
 
-          <p className="text-muted-foreground mt-6 text-center text-sm">
-            {t('haveAccount')}{' '}
-            <Link
-              href={
-                inviteToken
-                  ? `/login?invite=${encodeURIComponent(inviteToken)}`
-                  : '/login'
-              }
-              className="text-primary hover:text-primary/80"
-            >
-              {t('signIn')}
-            </Link>
-          </p>
-        </CardContent>
-      </Card>
-    </div>
+          {termsVersion ? (
+            <div className="flex items-start gap-2">
+              <Checkbox
+                id="acceptTerms"
+                checked={termsAccepted}
+                onCheckedChange={(checked) =>
+                  setTermsAccepted(checked === true)
+                }
+                className="mt-0.5"
+              />
+              <Label
+                htmlFor="acceptTerms"
+                className="text-muted-foreground text-sm leading-snug font-normal"
+              >
+                {tTerms.rich('label', {
+                  terms: (chunks) => (
+                    <Link
+                      href="/terms"
+                      target="_blank"
+                      className="text-primary underline"
+                    >
+                      {chunks}
+                    </Link>
+                  ),
+                  privacy: (chunks) => (
+                    <Link
+                      href="/privacy"
+                      target="_blank"
+                      className="text-primary underline"
+                    >
+                      {chunks}
+                    </Link>
+                  ),
+                })}
+              </Label>
+            </div>
+          ) : null}
+
+          <Button
+            type="submit"
+            disabled={loading}
+            className="mt-2 h-11 w-full text-[15px]"
+          >
+            {loading && (
+              <LoaderCircle
+                className="size-4 animate-spin motion-reduce:animate-none"
+                aria-hidden
+              />
+            )}
+            {loading ? t('creating') : t('submit')}
+          </Button>
+        </form>
+
+        <p className="text-muted-foreground mt-8 text-center text-sm lg:absolute lg:top-9 lg:end-10 lg:mt-0">
+          {t('haveAccount')}{' '}
+          <Link
+            href={
+              inviteToken
+                ? `/login?invite=${encodeURIComponent(inviteToken)}`
+                : '/login'
+            }
+            className="text-primary font-medium hover:underline"
+          >
+            {t('signIn')}
+          </Link>
+        </p>
+      </div>
+    </>
   );
 }

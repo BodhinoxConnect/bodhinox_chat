@@ -17,6 +17,7 @@ import {
   agentDayRows, campaignDailyRows, campaignSummaryRows, listReports, MAX_PENDING_REPORTS, memberCampaignRows,
   openReportDownload, requestReport, runReportJob, runReportSweep,
 } from './reports';
+import { ticketSummaryRows } from './tickets';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -141,12 +142,31 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('analytics CSV reports on Po
     const rows = await asApp(ownerCtx, (tx) => agentDayRows(tx, A, range));
     const base = { userId: agentX, name: 'Xia', role: 'agent', conversationsHandled: 1, repliesSent: 1 };
     expect(rows).toEqual([
-      { ...base, day: '2026-10-02', firstResponses: 1, medianFirstResponseSeconds: 300, resolved: 0 },
+      { ...base, day: '2026-10-02', firstResponses: 1, medianFirstResponseSeconds: 300, medianFirstResponseOpenSeconds: null, resolved: 0 },
       // first-reply.ts: the AI answered v2's first wait; Xia answered the next wait (09:30 to 10:30).
-      { ...base, day: '2026-10-03', firstResponses: 1, medianFirstResponseSeconds: 3600, resolved: 1 },
+      { ...base, day: '2026-10-03', firstResponses: 1, medianFirstResponseSeconds: 3600, medianFirstResponseOpenSeconds: null, resolved: 1 },
       // Every wait counts: the 10-04 campaign reply was answered by an unstamped (pre-cutoff) reply, credited to the assignee.
-      { ...base, day: '2026-10-04', firstResponses: 1, medianFirstResponseSeconds: 600, resolved: 0 },
+      { ...base, day: '2026-10-04', firstResponses: 1, medianFirstResponseSeconds: 600, medianFirstResponseOpenSeconds: null, resolved: 0 },
     ]);
+  });
+
+  it('counts customer tickets per local day of the workspace (v2.2-e), in the worker, for that workspace only', async () => {
+    const ticket = (account: string, number: number, created: string, solved: string | null, overdue: string | null) =>
+      q(`INSERT INTO tickets(account_id,number,subject,status,created_at,solved_at,overdue_marked_at) VALUES($1,$2,'Secret subject',$3,$4,$5,$6)`,
+        [account, number, solved ? 'solved' : 'open', created, solved, overdue]);
+    // 1 October 20:00 UTC is already 2 October in India.
+    await ticket(A, 1, '2026-10-01T20:00:00Z', '2026-10-02T05:30:00Z', null);
+    await ticket(A, 2, '2026-10-02T06:00:00Z', null, '2026-10-03T07:00:00Z');
+    await ticket(A, 3, '2026-10-01T06:00:00Z', '2026-10-02T06:00:00Z', null);
+    await ticket(B, 1, '2026-10-02T06:00:00Z', '2026-10-02T07:00:00Z', '2026-10-02T06:30:00Z');
+    const india = parseRange({ from: '2026-10-01', to: '2026-10-03' }, 'Asia/Kolkata', new Date('2026-11-03T00:00:00Z'));
+    expect(await asWorker({ accountId: A }, (tx) => ticketSummaryRows(tx, A, india, 100))).toEqual([
+      { day: '2026-10-01', opened: 1, solved: 0, becameOverdue: 0, avgHoursToSolve: null },
+      { day: '2026-10-02', opened: 2, solved: 2, becameOverdue: 0, avgHoursToSolve: 16.8 },
+      { day: '2026-10-03', opened: 0, solved: 0, becameOverdue: 1, avgHoursToSolve: null },
+    ]);
+    // Row security, not the account_id argument, is what keeps the other workspace out.
+    expect((await asWorker({ accountId: A }, (tx) => ticketSummaryRows(tx, B, india, 100))).every((r) => r.opened + r.solved + r.becameOverdue === 0)).toBe(true);
   });
 
   it('queues a request with its job and audit entry, builds it, and audits the download', async () => {
@@ -172,6 +192,39 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('analytics CSV reports on Po
     expect(await openReportDownload(ownerCtx, run.id)).toEqual({ objectKey: key, filename: 'campaign_daily_2026-10-01_2026-10-07.csv', format: 'csv' });
     const audits = await q('SELECT action FROM audit_logs WHERE account_id=$1 AND resource_id=$2 ORDER BY created_at, action', [A, run.id]);
     expect(audits.rows.map((r) => r.action).sort()).toEqual(['analytics.report_downloaded', 'analytics.report_requested']);
+  });
+
+  it('builds, stores and audits an Excel run, and fails one cleanly while the worker switch is off (v3.0-e)', async () => {
+    vi.stubEnv('REPORT_XLSX_ENABLED', '');
+    await expect(requestReport(ownerCtx, { kind: 'campaign_daily', range: custom, format: 'xlsx' })).rejects.toMatchObject({ code: 'invalid_format' });
+    vi.stubEnv('REPORT_XLSX_ENABLED', 'true');
+    try {
+      const run = await requestReport(ownerCtx, { kind: 'campaign_daily', range: custom, format: 'xlsx' });
+      const late = await requestReport(ownerCtx, { kind: 'campaign_daily', range: custom, format: 'xlsx' });
+      await runReportJob(A, { reportId: run.id });
+      const key = `${A}/reports/${run.id}.xlsx`;
+      const row = await q('SELECT status, format, object_key, row_count FROM report_runs WHERE id=$1', [run.id]);
+      expect(row.rows).toEqual([{ status: 'ready', format: 'xlsx', object_key: key, row_count: 2 }]);
+      expect([...files.puts.get(key)!.slice(0, 2)]).toEqual([0x50, 0x4b]);
+      expect(await openReportDownload(ownerCtx, run.id)).toEqual({ objectKey: key, filename: 'campaign_daily_2026-10-01_2026-10-07.xlsx', format: 'xlsx' });
+      const audits = await q('SELECT action FROM audit_logs WHERE account_id=$1 AND resource_id=$2', [A, run.id]);
+      expect(audits.rows.map((r) => r.action).sort()).toEqual(['analytics.report_downloaded', 'analytics.report_requested']);
+      // The database ties a key to its row's format, both ways.
+      await expect(q("UPDATE report_runs SET object_key=replace(object_key,'.xlsx','.csv') WHERE id=$1", [run.id])).rejects.toThrow(/report_runs_object_key_check/);
+      await expect(q("UPDATE report_runs SET format='csv' WHERE id=$1", [run.id])).rejects.toThrow(/report_runs_object_key_check/);
+      await expect(q("UPDATE report_runs SET format='xls' WHERE id=$1", [run.id])).rejects.toThrow(/report_runs_(format|object_key)_check/);
+
+      vi.stubEnv('REPORT_XLSX_ENABLED', '');
+      const puts = files.puts.size;
+      await runReportJob(A, { reportId: late.id });
+      expect((await q('SELECT status, error, object_key FROM report_runs WHERE id=$1', [late.id])).rows)
+        .toEqual([{ status: 'failed', error: 'format_unavailable', object_key: null }]);
+      expect(files.puts.size).toBe(puts);
+      await q('DELETE FROM report_runs WHERE id = ANY($1::uuid[])', [[run.id, late.id]]);
+      files.puts.delete(key);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('keeps reports to admins of the workspace, and writes to the worker', async () => {

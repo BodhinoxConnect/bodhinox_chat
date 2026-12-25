@@ -1,0 +1,469 @@
+/* The shop's frame: a header that lies over the home page's first section, the panels of the menu, and what product cards do under the
+   pointer. All of it belongs to choices of the shop (headerOver, menu links with links under them, cardHover); without them nothing here
+   applies. Widths are container queries on the frame, like everywhere in the shop. */
+
+/* ---- The shop's own header (design.header): colors, line, height and logo, each only when it is set ---- */
+.filled { background-color: var(--shop-header-fill); }
+.worded { color: var(--shop-header-text); }
+/* The search field in it has the color of a card. */
+.worded form { color: var(--shop-text); }
+.lined { border-bottom: var(--shop-header-border, 1px) solid var(--shop-header-line, color-mix(in srgb, currentColor 14%, transparent)); }
+.tall { min-height: var(--shop-bar-low); }
+.logo { height: var(--shop-logo-low, 2.25rem); max-width: min(10rem, 45cqw); }
+@container (min-width: 42rem) {
+  .tall, .tallWide { min-height: var(--shop-bar); }
+  .logo { height: var(--shop-logo, 2.25rem); max-width: max(10rem, min(30cqw, calc(var(--shop-logo, 2rem) * 5))); }
+}
+
+/* The letters of the menu, wide and folded (design.header.menuSize, menuCase); a badge keeps its size. */
+.letters { font-size: var(--shop-menu-size, revert-layer); text-transform: var(--shop-menu-case, revert-layer); }
+
+/* What opens from the menu, and account, search and cart as words. */
+.opened { font-size: var(--shop-open-size); }
+.toolLetters { font-size: var(--shop-tool-size); }
+/* The row of the menu, below the logo and on phones, and the number on the cart. */
+.menuRow { background-color: var(--shop-row-fill); color: var(--shop-row-text); }
+.menuRow :is(a, button, summary):focus-visible { outline-color: currentColor; }
+.count { background-color: var(--shop-count-fill); color: var(--shop-count-text); }
+/* The line under the header as wide as the page. It goes where the whole header is see-through. */
+.pageLine { border-bottom-width: 0; }
+.pageLine::after {
+  position: absolute;
+  inset-inline: max(1rem, calc(50cqw - var(--shop-width, 72rem) / 2 + 1rem));
+  bottom: 0;
+  height: var(--shop-header-border, 1px);
+  background: var(--shop-see-line, var(--shop-header-line, color-mix(in srgb, currentColor 14%, transparent)));
+  content: '';
+  pointer-events: none;
+}
+/* The picture in a wide panel, there and in the folded menu. */
+.ownShot [data-part='header'] details img { aspect-ratio: var(--shop-shot-shape, revert-layer); border-radius: var(--shop-shot-corners, revert-layer); }
+/* A header that goes away while the page scrolls down (HeaderBar says when), but never with the keyboard or an open menu in it. */
+.comesBack[data-gone]:not(:has(:focus-visible, nav > details[open], nav > div > details[open])) { translate: 0 -100%; }
+
+/* ---- The shop's own letters above the header (design.news): the announcement, and the lines of the offer bar ---- */
+.ownNews :is([data-part='announcement'], [data-module='promo_bar'] div[class~='font-medium']) {
+  font-size: var(--shop-news-size, revert-layer);
+  text-transform: var(--shop-news-case, revert-layer);
+  letter-spacing: var(--shop-news-spacing, revert-layer);
+}
+.ownNews :is([data-part='announcement'], [data-module='promo_bar']) { background-color: var(--shop-news-fill, revert-layer); color: var(--shop-news-text, revert-layer); }
+.ownNews [data-module='promo_bar'] :is(a, button):focus-visible { outline-color: var(--shop-news-text, var(--shop-text)); }
+
+/* ---- The shop's own footer (design.footer): colors, lines, the space above and below, and the size of its words ---- */
+.ownFooter > [data-part='footer'] {
+  background-color: var(--shop-footer-fill, revert-layer);
+  color: var(--shop-footer-text, revert-layer);
+  border-top-width: var(--shop-footer-border, revert-layer);
+  border-top-color: var(--shop-footer-line, revert-layer);
+}
+/* Columns that fold on phones have a line under each of them. */
+.ownFooter > [data-part='footer'] details { border-bottom-width: var(--shop-footer-border, revert-layer); border-bottom-color: var(--shop-footer-line, revert-layer); }
+.footSmall { font-size: var(--shop-footer-small); }
+.ownFooter > [data-part='footer'] :is(a, button, summary):focus-visible { outline-color: currentColor; }
+.ownFooter > [data-part='footer'] > div {
+  padding-block: var(--shop-footer-pad, revert-layer);
+  font-size: var(--shop-footer-size, revert-layer);
+}
+
+/* ---- The shop's own buttons (design.main, design.second) ----
+   Every button of the shop has the theme's button corners in its classes, and the main color behind it, or only an edge. What is not set
+   goes back to what those classes say (revert-layer), and so does what buttonFit takes back on a section of other colors. A block with a
+   design of its own has it on the element, which wins. Heights are not touched, so a button stays easy to press. */
+.ownMain [class~='rounded-[var(--shop-button-radius)]']:is([class~='bg-[var(--shop-primary)]'], [class~='bg-[var(--shop-accent)]'], [class~='bg-[#25d366]']):not([class~='[--pad-y:0.25rem]']) {
+  border-radius: var(--shop-main-corners, revert-layer);
+  font-family: var(--shop-main-font, revert-layer);
+  text-transform: var(--shop-main-case, revert-layer);
+  letter-spacing: var(--shop-main-spacing, revert-layer);
+}
+.ownMain [class~='bg-[var(--shop-primary)]']:is([class~='rounded-[var(--shop-button-radius)]'], [data-product-card] [class~='rounded-full']):not([class~='[--pad-y:0.25rem]']) {
+  background-color: var(--shop-main-fill, revert-layer);
+  color: var(--shop-main-text, revert-layer);
+  border: var(--shop-main-border, 0px) solid var(--shop-main-line, currentColor);
+}
+.ownSecond [class~='rounded-[var(--shop-button-radius)]'][class~='border']:not([class~='[--pad-y:0.25rem]']) {
+  background-color: var(--shop-second-fill, revert-layer);
+  color: var(--shop-second-text, revert-layer);
+  border-width: var(--shop-second-border, revert-layer);
+  border-color: var(--shop-second-line, revert-layer);
+  border-radius: var(--shop-second-corners, revert-layer);
+  font-family: var(--shop-second-font, revert-layer);
+  text-transform: var(--shop-second-case, revert-layer);
+  letter-spacing: var(--shop-second-spacing, revert-layer);
+}
+/* Without a color behind it, a second button on a banner's picture or on a band of the main color keeps the color of the words there. */
+.bareSecond :is(section, div, a):is([class~='bg-[var(--shop-primary)]'], [class~='text-white']) { --shop-second-text: initial; --shop-second-line: initial; }
+/* One that fills with the main color under the pointer has the words that go with it. */
+@media (hover: hover) {
+  .ownSecond [class~='rounded-[var(--shop-button-radius)]'][class~='border'][class~='hover:bg-[var(--shop-primary)]']:hover { background-color: revert-layer; color: revert-layer; }
+}
+
+/* ---- The shop's own options, color circles, fields, windows, panels and small buttons (shop-design.ts) ----
+   As with the buttons: each rule is found by the classes the thing has anyway, and a value that is not set goes back to them. */
+
+/* The product page's options. Their height is not touched; the ones the buyer picked have colors of their own. */
+.ownOptions [data-product-layout] fieldset button[class~='border'] {
+  background-color: var(--shop-option-fill, revert-layer);
+  color: var(--shop-option-text, revert-layer);
+  border-width: var(--shop-option-border, revert-layer);
+  border-color: var(--shop-option-line, revert-layer);
+  border-radius: var(--shop-option-corners, revert-layer);
+  flex-grow: var(--shop-option-grow, revert-layer);
+}
+.ownOptions [data-product-layout] fieldset button[class~='border'][aria-pressed='true'] {
+  background-color: var(--shop-chosen-fill, revert-layer);
+  color: var(--shop-chosen-text, revert-layer);
+  border-color: var(--shop-chosen-line, revert-layer);
+}
+/* In the window of a card, where see-through colors lie on the window. */
+.ownOptions [data-sheet] [data-product-layout] fieldset button[class~='border'] { color: var(--shop-window-option-text, var(--shop-option-text, revert-layer)); }
+.ownOptions [data-sheet] [data-product-layout] fieldset button[class~='border'][aria-pressed='true'] { color: var(--shop-window-chosen-text, var(--shop-chosen-text, revert-layer)); }
+/* The same options as a dropdown list. The list a browser opens has dark words on white (the classes of its lines). */
+.ownOptions [data-product-layout] [data-option-list] select {
+  background-color: var(--shop-option-fill, revert-layer);
+  color: var(--shop-option-text, revert-layer);
+  border-width: var(--shop-option-border, revert-layer);
+  border-color: var(--shop-option-line, revert-layer);
+  border-radius: var(--shop-option-corners, revert-layer);
+}
+.ownOptions [data-sheet] [data-product-layout] [data-option-list] select { color: var(--shop-window-option-text, var(--shop-option-text, revert-layer)); }
+/* A color circle, and the button around it, which is never smaller than a finger. */
+.ownCircles [data-product-layout] fieldset button[class~='place-items-center'] { width: var(--shop-circle-box, revert-layer); height: var(--shop-circle-box, revert-layer); }
+.ownCircles [data-product-layout] fieldset button[class~='place-items-center'] > span {
+  width: var(--shop-circle-size, revert-layer);
+  height: var(--shop-circle-size, revert-layer);
+  border-radius: var(--shop-circle-corners, revert-layer);
+  border-width: var(--shop-circle-border, revert-layer);
+  border-color: var(--shop-circle-line, revert-layer);
+}
+
+/* Named one by one: the fields of sign-in, account and checkout are not among them. */
+.ownFields :is(main form[method='get'] :is(input, select, summary), [id='cart-pincode'], [id='cart-coupon'], [id='pincode-check'])[class~='border'],
+.ownFields form[role='search'] > div {
+  background-color: var(--shop-field-fill, revert-layer);
+  color: var(--shop-field-text, revert-layer);
+  border-width: var(--shop-field-border, revert-layer);
+  border-color: var(--shop-field-line, revert-layer);
+  border-radius: var(--shop-field-corners, revert-layer);
+}
+/* A see-through color has other words where something else than the page is behind it: the filters' panel, the cart's box, the header. */
+.ownFields main form[method='get'] :is(input, select, summary)[class~='border'] { color: var(--shop-panel-field-text, var(--shop-field-text, revert-layer)); }
+.ownFields main aside form :is([id='cart-pincode'], [id='cart-coupon'])[class~='border'] { color: var(--shop-card-field-text, var(--shop-field-text, revert-layer)); }
+.ownFields header form[role='search'] > div { color: var(--shop-header-field-text, var(--shop-field-text, revert-layer)); }
+/* The list a browser opens for a select would take light words, but not always the dark color behind them. */
+.ownFields main form[method='get'] select :is(option, optgroup) { background-color: #ffffff; color: #000000; }
+
+/* Windows: the pop-ups, and the full-screen photo, which has no edge. */
+.ownWindow [class~='w-[min(26rem,calc(100%-2rem))]'] {
+  border: var(--shop-window-border, 0px) solid var(--shop-window-line, color-mix(in srgb, currentColor 22%, transparent));
+  border-radius: var(--shop-window-corners, revert-layer);
+  box-shadow: var(--shop-window-shadow, revert-layer);
+}
+/* The window of a card's options stands on the bottom edge of a phone, so only its upper corners are round there. */
+.ownWindow [data-sheet] {
+  border: var(--shop-window-border, 0px) solid var(--shop-window-line, color-mix(in srgb, currentColor 22%, transparent));
+  border-top-left-radius: var(--shop-window-corners, revert-layer);
+  border-top-right-radius: var(--shop-window-corners, revert-layer);
+  box-shadow: var(--shop-window-shadow, revert-layer);
+}
+@media (min-width: 48rem) { .ownWindow [data-sheet] { border-radius: var(--shop-window-corners, revert-layer); } }
+/* Panels: the side cart on the screen's right edge, the filters, and the menus of the header. */
+.ownPanel :is(main form[method='get'][class~='ring-1'], header details [class~='shadow-lg']) {
+  border: var(--shop-panel-border, 0px) solid var(--shop-panel-line, color-mix(in srgb, currentColor 22%, transparent));
+  border-radius: var(--shop-panel-corners, revert-layer);
+  box-shadow: var(--shop-panel-shadow, revert-layer);
+}
+.ownPanel [class~='max-w-[26rem]'][class~='ml-auto'] {
+  border-left: var(--shop-panel-border, 0px) solid var(--shop-panel-line, color-mix(in srgb, currentColor 22%, transparent));
+  border-radius: var(--shop-panel-corners, 0px) 0 0 var(--shop-panel-corners, 0px);
+  box-shadow: var(--shop-panel-shadow, revert-layer);
+}
+/* With a color of their own, all that is in them takes the colors made for it (overVars). */
+.paintWindow :is([class~='w-[min(26rem,calc(100%-2rem))]'], [data-sheet], dialog[class~='open:flex']) {
+  --shop-primary: var(--shop-window-primary);
+  --shop-on-primary: var(--shop-window-on-primary);
+  --shop-accent: var(--shop-window-accent);
+  --shop-on-accent: var(--shop-window-on-accent);
+  --shop-bg: var(--shop-window-bg);
+  --shop-surface: var(--shop-window-surface);
+  --shop-text: var(--shop-window-text);
+  --shop-main-fill: var(--shop-window-main-fill);
+  --shop-main-text: var(--shop-window-main-text);
+  --shop-main-line: var(--shop-window-main-line);
+  --shop-second-fill: var(--shop-window-second-fill);
+  --shop-second-text: var(--shop-window-second-text);
+  --shop-second-line: var(--shop-window-second-line);
+}
+.paintPanel :is(main form[method='get'][class~='ring-1'], header details [class~='shadow-lg'], [class~='max-w-[26rem]'][class~='ml-auto']) {
+  --shop-primary: var(--shop-panel-primary);
+  --shop-on-primary: var(--shop-panel-on-primary);
+  --shop-accent: var(--shop-panel-accent);
+  --shop-on-accent: var(--shop-panel-on-accent);
+  --shop-bg: var(--shop-panel-bg);
+  --shop-surface: var(--shop-panel-surface);
+  --shop-text: var(--shop-panel-text);
+  --shop-main-fill: var(--shop-panel-main-fill);
+  --shop-main-text: var(--shop-panel-main-text);
+  --shop-main-line: var(--shop-panel-main-line);
+  --shop-second-fill: var(--shop-panel-second-fill);
+  --shop-second-text: var(--shop-panel-second-text);
+  --shop-second-line: var(--shop-panel-second-line);
+  color: var(--shop-text);
+}
+
+/* Small buttons: the categories, the suggestions under the search field, and the discount code of the pop-up. */
+.ownPill :is(main a[class~='rounded-full'][class~='border'][class~='h-11'], [role='listbox'] [role='option'] > a, [data-module='welcome_popup'] [class~='border-dashed']) {
+  background-color: var(--shop-pill-fill, revert-layer);
+  color: var(--shop-pill-text, revert-layer);
+  border-color: var(--shop-pill-line, revert-layer);
+  border-radius: var(--shop-pill-corners, revert-layer);
+}
+/* The suggestions lie on the color of a card, the code on the window. */
+.ownPill [role='listbox'] [role='option'][aria-selected] > a[class] { color: var(--shop-card-pill-text, var(--shop-pill-text, revert-layer)); }
+.ownPill [data-module='welcome_popup'] [class~='flex'][class~='border'][class~='border-dashed'] { color: var(--shop-window-pill-text, var(--shop-pill-text, revert-layer)); }
+/* In the list each suggestion stands for itself, and the one the arrow keys are on has a ring. */
+.paintPill [role='listbox'] [role='option'] + [role='option'] { margin-top: 0.25rem; }
+.paintPill [role='listbox'] [role='option'][aria-selected='true'] > a { box-shadow: inset 0 0 0 2px currentColor; }
+
+/* The cart: names of products, and the pictures of the products. */
+.cartCaps :is([data-module='side_cart'] li a[class~='hover:underline'], section[aria-labelledby='cart-heading'] li a[class~='hover:underline'], section[aria-labelledby='cart-suggestions'] li [class~='line-clamp-2']) { text-transform: uppercase; }
+.ownCart :is(section[aria-labelledby='cart-suggestions'] li a, [data-module='side_cart'] li, section[aria-labelledby='cart-heading'] > ul > li) > [class~='size-14'] {
+  border: var(--shop-cart-border, 0px) solid var(--shop-cart-line, color-mix(in srgb, currentColor 22%, transparent));
+  border-radius: var(--shop-cart-corners, revert-layer);
+}
+
+/* The products of a cart, on its page and in the side cart: the room between them, lines instead of boxes, and the letters of all prices. */
+.cartGap :is([data-module='side_cart'] ul, section[aria-labelledby='cart-heading'] > ul) { gap: var(--shop-cart-gap); }
+.cartDivide :is([data-module='side_cart'] ul, section[aria-labelledby='cart-heading'] > ul) > li { padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.cartDivide :is([data-module='side_cart'] ul, section[aria-labelledby='cart-heading'] > ul) > li + li { padding-top: var(--shop-cart-gap, 0.75rem); border-top: 1px solid var(--shop-divide, color-mix(in srgb, currentColor 16%, transparent)); }
+.cartDivide [data-module='side_cart'] { --shop-divide: var(--shop-panel-inner); }
+.cartPrices :is(:is([data-module='side_cart'] ul, section[aria-labelledby='cart-heading'] > ul) > li p:is([class='text-sm'], [class='font-semibold']), [data-module='side_cart'] span[class='tabular-nums'], section[aria-labelledby='cart-suggestions'] span[class='block text-sm'], section[aria-labelledby='cart-heading'] + aside dd) { font-family: var(--shop-cart-font); }
+/* The box with the total on the cart page; the fields in it are those of .ownFields. */
+.ownSummary section[aria-labelledby='cart-heading'] + aside {
+  border: var(--shop-summary-border, 0px) solid var(--shop-summary-line, color-mix(in srgb, currentColor 22%, transparent));
+  border-radius: var(--shop-summary-corners, revert-layer);
+  box-shadow: var(--shop-summary-shadow, revert-layer);
+}
+.paintSummary section[aria-labelledby='cart-heading'] + aside {
+  --shop-primary: var(--shop-summary-primary);
+  --shop-on-primary: var(--shop-summary-on-primary);
+  --shop-accent: var(--shop-summary-accent);
+  --shop-on-accent: var(--shop-summary-on-accent);
+  --shop-bg: var(--shop-summary-bg);
+  --shop-surface: var(--shop-summary-surface);
+  --shop-text: var(--shop-summary-text);
+  --shop-main-fill: var(--shop-summary-main-fill);
+  --shop-main-text: var(--shop-summary-main-text);
+  --shop-main-line: var(--shop-summary-main-line);
+  --shop-second-fill: var(--shop-summary-second-fill);
+  --shop-second-text: var(--shop-summary-second-text);
+  --shop-second-line: var(--shop-summary-second-line);
+  color: var(--shop-text);
+}
+/* What is wrong stays readable on any color. */
+.paintSummary section[aria-labelledby='cart-heading'] + aside [class~='text-red-700'] { color: inherit; font-weight: 600; }
+/* The lines inside a panel: in the side cart, and beside the links under a link. */
+.ownPanel :is(header details [class~='shadow-lg'], [class~='max-w-[26rem]'][class~='ml-auto']) :is([class~='border-black/10'], [class~='border-current/15']) { border-color: var(--shop-panel-inner, revert-layer); }
+/* The list under the search field. */
+.ownFind form[role='search'] > :is(ul, p[role='status']) { border-radius: var(--shop-find-corners, revert-layer); }
+.ownFind [role='listbox'] [role='option'] span[class~='font-medium'] { text-transform: var(--shop-find-case, revert-layer); }
+
+/* The filled stars of reviews; on a section where their color could not be seen they have the usual one (buttonFit). */
+.ownStars span[role='img'] > [class~='text-[var(--shop-primary)]'] { color: var(--shop-star, revert-layer); }
+
+/* The shop's accent font (theme.font.accent): the badges on cards and the bar above the header. */
+.accentFont :is([data-part='announcement'], [data-module='promo_bar'], [data-product-card] span[class~='absolute'][class~='rounded-full']) { font-family: var(--shop-font-accent); }
+
+/* Line icons that have the usual thickness; not those at checkout, whose box sets the app's own colors. */
+.ownIcons svg[class~='lucide'][stroke-width='2']:not([style*='--primary-foreground'] *) { stroke-width: var(--shop-icon); }
+
+/* ---- The light logo: only while the header is see-through and its words are light ---- */
+.logoUsual { display: var(--shop-logo-usual, block); }
+.logoLight { display: var(--shop-logo-light, none); }
+:is(.over[data-words='dark'], .pageOver:has(~ main [data-lead-words='dark'])) .logoUsual { display: block; }
+:is(.over[data-words='dark'], .pageOver:has(~ main [data-lead-words='dark'])) .logoLight { display: none; }
+
+/* ---- The header over the first section ----
+   The page is pulled up under the header by the header's height, and the first section keeps that much room free inside, so its picture or
+   color starts at the top of the page and its words do not. Only while that section draws something (a section with nothing to show is
+   empty); otherwise, and in a browser without :has(), the header is the usual one. */
+.over { transition: background-color 0.2s, color 0.2s, box-shadow 0.2s; }
+.over:not([data-at='away']):has(~ main [data-spacing] > [data-section]:first-child:not(:empty)):not(:has(~ main [data-spacing] > [data-section]:first-child > div:last-child:empty)) {
+  background-color: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  color: var(--over);
+  --shop-see-line: transparent;
+  --shop-logo-usual: none;
+  --shop-logo-light: block;
+}
+.over:not([data-at='away']):has(~ main [data-spacing] > [data-section]:first-child:not(:empty)):not(:has(~ main [data-spacing] > [data-section]:first-child > div:last-child:empty)) nav { border-color: transparent; }
+/* Until the script has told whether the page is scrolled, the header goes away with the page. */
+.over:not([data-at]):has(~ main [data-spacing] > [data-section]:first-child:not(:empty)):not(:has(~ main [data-spacing] > [data-section]:first-child > div:last-child:empty)) { position: relative; }
+/* The search box in a header keeps its own color, so it keeps the words that go with it; a ring follows the words it is around. */
+.over form { color: var(--shop-text); }
+.over[data-part] :is(a, button, summary):focus-visible { outline-color: currentColor; }
+/* A picture can be light at the top: a soft shade keeps light words readable on any of them. */
+.over[data-picture]::before {
+  position: absolute;
+  inset: 0 0 -50% 0;
+  z-index: -1;
+  background: linear-gradient(rgb(0 0 0 / 0.55) 66%, transparent);
+  content: '';
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.over[data-picture]:not([data-at='away']):has(~ main [data-spacing] > [data-section]:first-child:not(:empty)):not(:has(~ main [data-spacing] > [data-section]:first-child > div:last-child:empty))::before { opacity: 1; }
+
+/* The header's height is measured in the browser (--shop-header); until then it is what its layout makes it. */
+.over ~ main { --usual: calc(3.5rem + 1px); --row: 0px; }
+[data-header='band'] > .over ~ main { --usual: 4rem; }
+[data-header='minimal'] > .over ~ main { --usual: calc(3.75rem + 1px); }
+[data-header='minimal'] > .over:has(form) ~ main { --usual: calc(7.125rem + 1px); }
+@container (min-width: 42rem) {
+  [data-header='inline'] > .over ~ main { --usual: calc(4rem + 1px); }
+  [data-header='band'] > .over ~ main { --usual: 5rem; }
+  [data-header='centered'] > .over ~ main { --usual: calc(5rem + 1px); }
+}
+@container (min-width: 48rem) {
+  [data-header='centered'] > .over ~ main { --usual: 7.875rem; }
+  [data-header='minimal'] > .over:has(form) ~ main { --usual: calc(3.875rem + 1px); }
+}
+/* The search bar's own row (12px, then a 46px field) lies on the section too, just under the header. */
+.rowed.over ~ main { --row: 58px; }
+.over ~ .row { position: relative; z-index: 10; }
+
+.over:has(~ main [data-spacing] > [data-section]:first-child:not(:empty)):not(:has(~ main [data-spacing] > [data-section]:first-child > div:last-child:empty)) ~ main {
+  --under: calc(var(--shop-header, calc(var(--usual) + var(--links, 0px))) + var(--row));
+  --shop-lead: -1rem;
+  margin-top: calc(-1 * var(--under));
+}
+@container (min-width: 42rem) {
+  .over:has(~ main [data-spacing] > [data-section]:first-child:not(:empty)):not(:has(~ main [data-spacing] > [data-section]:first-child > div:last-child:empty)) ~ main { --shop-lead: -1.5rem; }
+}
+/* The room itself: inside a banner or a blank section with a picture, inside every slide, or at the top of the section's own color. */
+.over[data-room='inside'] ~ main [data-spacing] > [data-section]:first-child > section::before,
+.over[data-room='inside'] ~ main [data-spacing] > [data-section]:first-child > div > section::before,
+.over[data-room='slides'] ~ main [data-spacing] > [data-section]:first-child [aria-roledescription='slide']::before,
+.over[data-room='box'] ~ main [data-spacing] > [data-section]:first-child::before {
+  display: block;
+  flex: none;
+  height: var(--under, 0px);
+  content: '';
+}
+/* Where the box is a grid, what is written takes all the height that is left. */
+.over[data-room='inside'] ~ main [data-spacing] > [data-section]:first-child > section,
+.over[data-room='inside'] ~ main [data-spacing] > [data-section]:first-child > div > section { grid-template-rows: auto 1fr; }
+
+/* ---- The same on the other pages (design.header.over) ----
+   There the box around the page's first sections says what it starts with (leadAttributes in shop-frame.tsx): where it makes room, and
+   whether words on it are light or dark. These are the rules above, for that box. */
+.pageOver { --page-over: #ffffff; }
+.pageOver:has(~ main [data-lead-words='dark']) { --page-over: #000000; }
+.pageOver { transition: background-color 0.2s, color 0.2s, box-shadow 0.2s; }
+.pageOver:not([data-at='away']):has(~ main [data-lead] > [data-spacing] > [data-section]:first-child:not(:empty)):not(:has(~ main [data-lead] > [data-spacing] > [data-section]:first-child > div:last-child:empty)) {
+  background-color: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  color: var(--page-over);
+  --shop-see-line: transparent;
+  --shop-logo-usual: none;
+  --shop-logo-light: block;
+}
+.pageOver:not([data-at='away']):has(~ main [data-lead] > [data-spacing] > [data-section]:first-child:not(:empty)):not(:has(~ main [data-lead] > [data-spacing] > [data-section]:first-child > div:last-child:empty)) nav { border-color: transparent; }
+.pageOver:not([data-at]):has(~ main [data-lead] > [data-spacing] > [data-section]:first-child:not(:empty)):not(:has(~ main [data-lead] > [data-spacing] > [data-section]:first-child > div:last-child:empty)) { position: relative; }
+.pageOver form { color: var(--shop-text); }
+.pageOver[data-part] :is(a, button, summary):focus-visible { outline-color: currentColor; }
+.pageOver::before {
+  position: absolute;
+  inset: 0 0 -50% 0;
+  z-index: -1;
+  background: linear-gradient(rgb(0 0 0 / 0.55) 66%, transparent);
+  content: '';
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.pageOver:not([data-at='away']):has(~ main [data-lead-picture] > [data-spacing] > [data-section]:first-child:not(:empty)):not(:has(~ main [data-lead] > [data-spacing] > [data-section]:first-child > div:last-child:empty))::before { opacity: 1; }
+.pageOver ~ main { --usual: calc(3.5rem + 1px); --row: 0px; }
+[data-header='band'] > .pageOver ~ main { --usual: 4rem; }
+[data-header='minimal'] > .pageOver ~ main { --usual: calc(3.75rem + 1px); }
+[data-header='minimal'] > .pageOver:has(form) ~ main { --usual: calc(7.125rem + 1px); }
+@container (min-width: 42rem) {
+  [data-header='inline'] > .pageOver ~ main { --usual: calc(4rem + 1px); }
+  [data-header='band'] > .pageOver ~ main { --usual: 5rem; }
+  [data-header='centered'] > .pageOver ~ main { --usual: calc(5rem + 1px); }
+}
+@container (min-width: 48rem) {
+  [data-header='centered'] > .pageOver ~ main { --usual: 7.875rem; }
+  [data-header='minimal'] > .pageOver:has(form) ~ main { --usual: calc(3.875rem + 1px); }
+}
+.rowed.pageOver ~ main { --row: 58px; }
+.pageOver ~ .row { position: relative; z-index: 10; }
+.pageOver:has(~ main [data-lead] > [data-spacing] > [data-section]:first-child:not(:empty)):not(:has(~ main [data-lead] > [data-spacing] > [data-section]:first-child > div:last-child:empty)) ~ main {
+  --under: calc(var(--shop-header, calc(var(--usual) + var(--links, 0px))) + var(--row));
+  --shop-lead: -1rem;
+  margin-top: calc(-1 * var(--under));
+}
+@container (min-width: 42rem) {
+  .pageOver:has(~ main [data-lead] > [data-spacing] > [data-section]:first-child:not(:empty)):not(:has(~ main [data-lead] > [data-spacing] > [data-section]:first-child > div:last-child:empty)) ~ main { --shop-lead: -1.5rem; }
+}
+.pageOver ~ main [data-lead='inside'] > [data-spacing] > [data-section]:first-child > section::before,
+.pageOver ~ main [data-lead='inside'] > [data-spacing] > [data-section]:first-child > div > section::before,
+.pageOver ~ main [data-lead='slides'] > [data-spacing] > [data-section]:first-child [aria-roledescription='slide']::before,
+.pageOver ~ main [data-lead='box'] > [data-spacing] > [data-section]:first-child::before {
+  display: block;
+  flex: none;
+  height: var(--under, 0px);
+  content: '';
+}
+.pageOver ~ main [data-lead='inside'] > [data-spacing] > [data-section]:first-child > section,
+.pageOver ~ main [data-lead='inside'] > [data-spacing] > [data-section]:first-child > div > section { grid-template-rows: auto 1fr; }
+
+/* With a height or places of the shop's own: what the header will be, until it is measured. The menu's own row is a nav right inside it. */
+.ownBar > :is(.over, .pageOver) ~ main { --usual: max(var(--shop-bar-low, 3.5rem), var(--shop-logo-low, 0px) + 0.5rem); }
+@container (min-width: 42rem) { .ownBar > :is(.over, .pageOver) ~ main { --usual: max(var(--shop-bar, 4rem), var(--shop-logo, 0px) + 0.5rem); } }
+@container (min-width: 48rem) { .ownBar > :is(.over, .pageOver):has(> nav) ~ main { --usual: calc(max(var(--shop-bar, 4rem), var(--shop-logo, 0px) + 0.5rem) + 2.875rem); } }
+
+/* The same for the row of links on phones. */
+@container (max-width: 47.99rem) { :is(.over, .pageOver):has(> .phoneRow) ~ main { --links: calc(3.25rem + 1px); } }
+@media (prefers-reduced-motion: no-preference) {
+  .comesBack { transition: translate 0.25s ease, background-color 0.2s, color 0.2s, box-shadow 0.2s; }
+}
+
+/* ---- Panels of the menu: as wide as their words, never wider than what is left of the screen, and scrolling when they are long ---- */
+.folded { width: min(18rem, calc(100cqw - 8rem)); max-height: calc(100svh - 8rem); overflow-y: auto; overflow-wrap: anywhere; }
+/* With the search icon there are three icons after the menu button, from the width where the account joins them. */
+@container (min-width: 24rem) { .folded.beside { width: min(18rem, calc(100cqw - 11rem)); } }
+.panel { left: 0; }
+[data-end] > .panel { right: 0; left: auto; }
+.drop { width: max-content; min-width: 12rem; max-width: 18rem; max-height: calc(100svh - 10rem); overflow-y: auto; overflow-wrap: anywhere; }
+
+/* The wide panel under the whole header: as tall as the window has room under it, measured when it opens (MenuDrop). */
+.wide { max-height: var(--shop-panel-room, calc(100svh - 10rem)); overflow-y: auto; overflow-wrap: anywhere; }
+
+/* ---- Product cards under the pointer, and the same for the one in use with the keyboard ---- */
+.second { opacity: 0; transition: opacity 0.35s; }
+[data-product-card]:is(:focus-visible, :has(:focus-visible)) .second { opacity: 1; }
+@media (hover: hover) { [data-product-card]:hover .second { opacity: 1; } }
+/* Where nothing can point, the second picture is not drawn, and so not loaded. */
+@media (hover: none) { [data-product-card]:not(:focus-visible, :has(:focus-visible)) .second { display: none; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Growing from the bottom edge keeps the card under the pointer, where one that moved away from it would start to shake. */
+  .lift [data-product-card] { transform-origin: bottom; transition: transform 0.25s ease, box-shadow 0.25s ease; }
+  .lift [data-product-card]:is(:focus-visible, :has(:focus-visible)) { transform: scale(1.025); box-shadow: var(--tw-ring-shadow, 0 0 #0000), 0 12px 24px -8px rgb(0 0 0 / 0.28); }
+  .zoom [data-product-card] img { transition: scale 0.5s ease; }
+  .zoom [data-product-card]:is(:focus-visible, :has(:focus-visible)) img { scale: 1.1; }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .lift [data-product-card]:hover { transform: scale(1.025); box-shadow: var(--tw-ring-shadow, 0 0 #0000), 0 12px 24px -8px rgb(0 0 0 / 0.28); }
+  .zoom [data-product-card]:hover img { scale: 1.1; }
+}
+/* A plain card has no box for a shadow to belong to. */
+.lift[data-card='plain'] [data-product-card]:not([style*='box-shadow']) { box-shadow: none !important; }
+/* A slider cuts off what rises out of it: it gets that much room above and below, taken from the space around it. */
+.lift [role='group']:has(> [data-product-card]) { margin-block: -0.625rem -2rem; padding-block: 0.625rem 2rem; }

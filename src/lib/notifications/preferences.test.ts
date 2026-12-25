@@ -49,6 +49,10 @@ describe('task reminders (v1.3-h)', () => {
     expect(visibleNotificationEvents({ TASKS_ON_LEADS_ENABLED: '1' })).not.toContain('task_due');
     expect(visibleNotificationEvents({ TASKS_ON_LEADS_ENABLED: 'true' })).toContain('task_due');
   });
+  it('also carry the customer ticket alerts (v2.2-e)', () => {
+    expect(visibleNotificationEvents({ CUSTOMER_TICKETS_ENABLED: '1' })).not.toContain('task_due');
+    expect(visibleNotificationEvents({ CUSTOMER_TICKETS_ENABLED: 'true' })).toContain('task_due');
+  });
 });
 
 describe('parsePreferenceUpdate', () => {

@@ -1,6 +1,6 @@
 # Privacy, data and your account
 
-Open **Settings → Privacy & access** for everything on this page.
+Open **Settings → Privacy & access** for exports, support access and deleting your account. Leaving or deleting a workspace is in **Settings → General**.
 
 ## Export your workspace data
 

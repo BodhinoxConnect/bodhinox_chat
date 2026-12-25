@@ -1,28 +1,32 @@
 'use client';
 
 /**
- * Settings › Workspace: the workspace name, time zone, default language and
- * region format, and its working hours with "Copy Monday to weekdays". One draft for the
- * whole section, saved from the shared Unsaved changes bar.
+ * Settings › General: the workspace name, link, time zone and default language,
+ * one draft saved from the shared Unsaved changes bar. Working hours are the
+ * same saved setting as Inbox rules › Working hours, so they are edited there
+ * only and this page links to it. The default currency is a row here too (deals-settings.tsx; ?tab=deals lands on it).
+ * Then Add another workspace, the owner's email check behind Advanced, and Leave / Delete workspace last.
  *
- * Storage is reused, never duplicated: name, default language and region format live on the
- * workspace (PUT /api/account/workspace); time zone and working hours are the
- * inbox settings Inbox › Working hours also edits (PUT /api/inbox/settings,
- * sending only that card's own fields). Everyone reads; owners and admins save.
+ * Storage is reused, never duplicated: name and default language live on the
+ * workspace (PUT /api/account/workspace); time zone is an inbox setting
+ * (PUT /api/inbox/settings, sending only the working-hours card's own fields).
+ * Everyone reads; owners and admins save.
  * The workspace link name (/w/<slug>) is saved with the name; changing it breaks the old link.
  */
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { Copy, Plus, Trash2 } from 'lucide-react';
+import { Building2, Globe, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { InlineError } from '@/components/ui/inline-error';
-import { PageLoading } from '@/components/ui/page-loading';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
+import { formatDate } from '@/lib/format/date';
+import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { authFetch } from '@/lib/auth/client';
 import { regionExample, regionLabel, type RegionFormat } from '@/lib/format/region';
@@ -30,12 +34,18 @@ import { normalizeSlug, slugProblem, suggestWorkspaceSlug } from '@/lib/account/
 import { syncLocale } from '@/lib/i18n/locale-client';
 import { APP_LOCALES, baseLocale, DAILY_ONLY_LOCALES, type AppLocale } from '@/lib/i18n/locales';
 import type { WorkspaceInboxSettings } from '@/lib/inbox/inbox-settings';
-import { MAX_RANGES_PER_DAY, WEEKDAYS, type TimeRange, type Weekday, type WorkingHours } from '@/lib/inbox/working-hours';
+import { WEEKDAYS, type Weekday, type WorkingHours } from '@/lib/inbox/working-hours';
+import { AddWorkspaceCard } from './add-workspace-card';
+import { CurrencyRow } from './deals-settings';
+import { EmailTestCard } from './email-test-card';
 import { workingHoursBody } from './inbox/working-hours-card';
 import { SettingsPanelHead } from './settings-panel-head';
-import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsRow } from './settings-row';
-import { useReloadWhenSaved, useSettingsDraft } from './settings-draft';
+import { SettingsAdvanced, SettingsGroup, SettingsLoading, SettingsRow } from './settings-row';
+import { SettingsHero } from './settings-hero';
+import { CopyValue } from './numbers/number-summary-card';
+import { useReloadWhenSaved, useSettingsDraft, useUnsavedSections } from './settings-draft';
 import { TimeZonePicker } from './time-zone-picker';
+import { WorkspaceActions } from './workspace-actions';
 
 interface Draft {
   name: string;
@@ -47,7 +57,6 @@ interface Draft {
   working_hours: WorkingHours;
 }
 
-const DEFAULT_RANGE: TimeRange = { start: '09:00', end: '18:00' };
 /** The language menu's "not set" choice (null). */
 const UNSET = '__unset__';
 
@@ -82,12 +91,40 @@ export function workspaceErrors(draft: Draft, savedSlug = ''): Record<string, Fi
   return errors;
 }
 
-export function WorkspaceSection() {
+/** The PUT body of the time zone and hours. The away reply mode is the working hours card's: left out, the stored one is kept. */
+export function workspaceHoursBody(inbox: WorkspaceInboxSettings, draft: Pick<Draft, 'timezone' | 'working_hours'>): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    ...workingHoursBody(inbox),
+    timezone: draft.timezone.trim(),
+    working_hours: Object.fromEntries(WEEKDAYS.map((d) => [d, draft.working_hours[d] ?? []])),
+  };
+  delete body.away_reply_mode;
+  return body;
+}
+
+/** The workspace's time of day and today's open hours, for the card at the top. Ticks once a minute. */
+function useNowIn(timeZone: string | undefined) {
+  const locale = useLocale();
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  if (!timeZone) return null;
+  return {
+    time: formatDate(now, { style: 'time', locale, timeZone }),
+    day: new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone }).format(now).toLowerCase() as Weekday,
+  };
+}
+
+export function WorkspaceSection({ focus }: { focus?: 'currency' } = {}) {
   const t = useTranslations('SettingsRedesign.workspace');
   const tHours = useTranslations('Settings.workingHours');
-  const tDay = useTranslations('Weekdays');
   const tSettings = useTranslations('SettingsRedesign');
   const tLang = useTranslations('SettingsRedesign.languages');
+  const tLeave = useTranslations('SettingsRedesign.saveBar');
+  const { accountRole } = useAuth();
+  const confirm = useConfirm();
   const router = useRouter();
   const shownLocale = useLocale();
   const reloadWhenSaved = useReloadWhenSaved();
@@ -135,6 +172,12 @@ export function WorkspaceSection() {
     return () => { live = false; };
   }, []);
 
+  // The old Currency page's link opens this page at the currency row.
+  const loaded = draft !== null;
+  useEffect(() => {
+    if (focus && loaded) document.getElementById(focus)?.scrollIntoView({ block: 'center' });
+  }, [focus, loaded]);
+
   const errors: Record<string, FieldError> = draft ? workspaceErrors(draft, saved?.slug) : {};
   if (slugTaken && !errors.slug) errors.slug = 'slugTaken';
   const dirty = canEdit && !sameDraft(draft, saved);
@@ -181,11 +224,7 @@ export function WorkspaceSection() {
         const res = await authFetch('/api/inbox/settings', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            ...workingHoursBody(inbox),
-            timezone: draft.timezone.trim(),
-            working_hours: Object.fromEntries(WEEKDAYS.map((d) => [d, draft.working_hours[d] ?? []])),
-          }),
+          body: JSON.stringify(workspaceHoursBody(inbox, draft)),
         });
         const body = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : t('saveFailed'));
@@ -219,33 +258,49 @@ export function WorkspaceSection() {
     setShowErrors(false);
   }, [saved]);
 
+  const unsaved = useUnsavedSections();
   useSettingsDraft('workspace', { dirty, saving, save, discard });
 
-  const setDay = (day: Weekday, ranges: TimeRange[]) =>
-    setDraft((d) => (d ? { ...d, working_hours: { ...d.working_hours, [day]: ranges } } : d));
   const err = (key: string) => (showErrors && errors[key] ? t(`errors.${errors[key]}`) : null);
   const editable = canEdit && !saving;
+  const now = useNowIn(saved?.timezone);
+  const hours = saved?.working_hours ?? {};
+  const today = (now && hours[now.day]) ?? [];
+  // No hours on any day means the inbox is always open.
+  const openToday = !WEEKDAYS.some((day) => hours[day]?.length) ? t('alwaysOpen')
+    : today.length ? today.map((range) => <span key={range.start} className="block whitespace-nowrap">{range.start}–{range.end}</span>) : tHours('closed');
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
-  const copyLink = async () => {
-    if (!saved?.slug) return;
-    try {
-      await navigator.clipboard.writeText(`${origin}/w/${saved.slug}`);
-      toast.success(t('linkCopied'));
-    } catch {
-      toast.error(t('saveFailed'));
-    }
-  };
-
   return (
-    <section className="max-w-3xl animate-in fade-in-50 duration-200" data-support-area="settings.workspace">
-      <SettingsPanelHead title={t('title')} description={t('description')} />
+    <section data-support-area="settings.workspace" className="animate-in fade-in-50 duration-200">
+      <SettingsPanelHead title={t('title')} />
       {loadFailed ? (
-        <InlineError message={t('loadFailed')} />
+        <div className="space-y-8">
+          <InlineError message={t('loadFailed')} />
+          <SettingsGroup title={t('regionTitle')}><CurrencyRow /></SettingsGroup>
+          <AddWorkspaceCard />
+          {accountRole === 'owner' ? <SettingsAdvanced><EmailTestCard /></SettingsAdvanced> : null}
+          {/* Leaving or deleting the workspace must not depend on the card above loading. */}
+          <SettingsGroup icon={TriangleAlert} tone="danger" title={t('dangerTitle')}><WorkspaceActions /></SettingsGroup>
+        </div>
       ) : !draft ? (
-        <PageLoading rows={4} />
+        <SettingsLoading rows={4} />
       ) : (
         <div className="space-y-8">
-          <SettingsGroup footer={!canEdit ? t('adminsOnly') : undefined}>
+          <SettingsHero
+            testId="workspace-card"
+            title={draft.name || '—'}
+            media={
+              <span aria-hidden className="grid size-14 place-items-center rounded-xl bg-primary text-xl font-bold text-primary-foreground">
+                {(draft.name.trim() || '—').charAt(0).toUpperCase()}
+              </span>
+            }
+            meta={saved?.slug ? <CopyValue value={`${origin}/w/${saved.slug}`} label={t('link')} /> : null}
+            facts={[
+              { label: t('localTime'), value: now?.time ?? '—' },
+              { label: t('openToday'), value: openToday },
+            ]}
+          />
+          <SettingsGroup icon={Building2} title={t('detailsTitle')} footer={!canEdit ? t('adminsOnly') : undefined}>
             <SettingsRow label={t('name')} hint={t('nameHint')} htmlFor="workspace-name" error={err('name')} errorId="workspace-name-error">
               <Input
                 id="workspace-name"
@@ -261,29 +316,24 @@ export function WorkspaceSection() {
             <SettingsRow label={t('link')} hint={t('linkHint')} htmlFor="workspace-slug" error={err('slug')} errorId="workspace-slug-error">
               <div className="space-y-1.5 sm:max-w-md">
                 <p className="truncate text-xs text-muted-foreground">{origin}/w/</p>
-                <div className="flex items-center gap-2">
-                  <Input
-                    id="workspace-slug"
-                    value={draft.slug}
-                    maxLength={32}
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    disabled={!editable}
-                    aria-invalid={Boolean(err('slug'))}
-                    aria-describedby={err('slug') ? 'workspace-slug-error' : undefined}
-                    onChange={(e) => { setSlugTaken(false); setLinkEdited(true); setDraft({ ...draft, slug: e.target.value }); }}
-                    className="min-w-0 bg-muted"
-                  />
-                  {saved?.slug ? (
-                    <Button type="button" variant="ghost" size="icon-sm" onClick={copyLink} aria-label={t('copyLink')} title={t('copyLink')}>
-                      <Copy className="size-3.5" />
-                    </Button>
-                  ) : null}
-                </div>
-                {canEdit && <p className="text-xs text-muted-foreground">{t('linkNote')}</p>}
+                <Input
+                  id="workspace-slug"
+                  value={draft.slug}
+                  maxLength={32}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  disabled={!editable}
+                  aria-invalid={Boolean(err('slug'))}
+                  aria-describedby={err('slug') ? 'workspace-slug-error' : undefined}
+                  onChange={(e) => { setSlugTaken(false); setLinkEdited(true); setDraft({ ...draft, slug: e.target.value }); }}
+                  className="min-w-0 bg-muted"
+                />
               </div>
             </SettingsRow>
+          </SettingsGroup>
+
+          <SettingsGroup icon={Globe} title={t('regionTitle')}>
             <SettingsRow label={tHours('timezone')} hint={t('timezoneHint')} htmlFor="workspace-timezone">
               <TimeZonePicker
                 id="workspace-timezone"
@@ -330,65 +380,29 @@ export function WorkspaceSection() {
                 </div>
               </SettingsRow>
             )}
+            <CurrencyRow />
+            {/* Working hours are edited on Inbox rules only (the same saved setting); this row links there. */}
+            <SettingsRow label={tHours('hours')}>
+              <div className="flex flex-col items-start">
+                <Button variant="outline" className="min-h-11 sm:min-h-8" render={<Link href="/settings?tab=inbox" onClick={(event) => {
+                  // Leaving General with unsaved edits (this form's or the currency row's) drops them; ask first, like the rail does.
+                  if (!dirty && unsaved.size === 0) return;
+                  event.preventDefault();
+                  void confirm({ title: tLeave('leaveConfirm'), confirmLabel: tLeave('leave'), destructive: true })
+                    .then((leave) => { if (leave) router.push('/settings?tab=inbox'); });
+                }} />} nativeButton={false}>
+                  {t('hoursEdit')}
+                </Button>
+              </div>
+            </SettingsRow>
           </SettingsGroup>
 
-          <SettingsGroup
-            title={tHours('hours')}
-            footer={t('hoursHint')}
-            action={canEdit ? (
-              <Button type="button" variant="ghost" size="sm" disabled={!editable}
-                onClick={() => { setDraft({ ...draft, working_hours: copyMondayToWeekdays(draft.working_hours) }); toast.success(t('copied')); }}>
-                <Copy className="size-3.5" /> {t('copyMonday')}
-              </Button>
-            ) : undefined}
-          >
-              {WEEKDAYS.map((day) => {
-                const ranges = draft.working_hours[day] ?? [];
-                return (
-                  <div key={day} className={`${SETTINGS_ROW_HAIRLINE} flex min-h-11 flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:gap-4`}>
-                    <label className="flex w-40 shrink-0 items-center gap-3 text-sm font-medium text-foreground sm:pt-1.5">
-                      <Switch
-                        checked={ranges.length > 0}
-                        disabled={!editable}
-                        onCheckedChange={(open) => setDay(day, open ? [DEFAULT_RANGE] : [])}
-                        aria-label={tHours('openOn', { day: tDay(day) })}
-                      />
-                      {tDay(day)}
-                    </label>
-                    <div className="min-w-0 flex-1 space-y-2">
-                      {ranges.length === 0 && <p className="py-1.5 text-sm text-muted-foreground">{tHours('closed')}</p>}
-                      {ranges.map((range, i) => (
-                        <div key={i}>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Input type="time" aria-label={tHours('opensAt', { day: tDay(day) })} value={range.start} disabled={!editable}
-                              onChange={(e) => setDay(day, ranges.map((r, j) => (j === i ? { ...r, start: e.target.value } : r)))}
-                              className="w-32 bg-muted" />
-                            <span className="text-xs text-muted-foreground">{tHours('to')}</span>
-                            <Input type="time" aria-label={tHours('closesAt', { day: tDay(day) })}
-                              aria-invalid={Boolean(err(`${day}.${i}`))}
-                              value={range.end === '24:00' ? '23:59' : range.end} disabled={!editable}
-                              onChange={(e) => setDay(day, ranges.map((r, j) => (j === i ? { ...r, end: e.target.value === '23:59' ? '24:00' : e.target.value } : r)))}
-                              className="w-32 bg-muted" />
-                            {editable && (
-                              <Button type="button" variant="ghost" size="icon-sm" aria-label={tHours('removeRange')}
-                                onClick={() => setDay(day, ranges.filter((_, j) => j !== i))}>
-                                <Trash2 className="size-3.5" />
-                              </Button>
-                            )}
-                          </div>
-                          {err(`${day}.${i}`) && <p role="alert" className="mt-1 text-xs text-destructive">{err(`${day}.${i}`)}</p>}
-                        </div>
-                      ))}
-                      {editable && ranges.length > 0 && ranges.length < MAX_RANGES_PER_DAY && ranges[ranges.length - 1].end < '23:59' && (
-                        <Button type="button" variant="ghost" size="sm"
-                          onClick={() => setDay(day, [...ranges, { start: ranges[ranges.length - 1].end, end: '24:00' }])}>
-                          <Plus className="size-3.5" /> {tHours('addRange')}
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+          <AddWorkspaceCard />
+          {accountRole === 'owner' ? <SettingsAdvanced><EmailTestCard /></SettingsAdvanced> : null}
+
+          {/* Leave and Delete workspace: their own last card, at the bottom of the page. */}
+          <SettingsGroup icon={TriangleAlert} tone="danger" title={t('dangerTitle')}>
+            <WorkspaceActions name={saved?.name ?? draft.name} />
           </SettingsGroup>
         </div>
       )}

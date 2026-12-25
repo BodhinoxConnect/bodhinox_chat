@@ -86,15 +86,15 @@ function Tile({ kind }: { kind: keyof typeof GROUP_TILE }) {
 function Group({ label, children }: { label: string; children: ReactNode }) {
   return (
     <li>
-      <p className="text-muted-foreground px-2.5 pt-3 pb-1 text-[11px] font-semibold tracking-wide uppercase">{label}</p>
+      <p className="text-muted-foreground px-2.5 pt-3 pb-1 text-xs font-semibold">{label}</p>
       <ul className="space-y-px">{children}</ul>
     </li>
   );
 }
 
-/** `hideTrigger`: the page has its own search box (the inbox), or "desktop" where its bar needs the
- *  room (the flow editor); Cmd/Ctrl+K still opens this one. */
-export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'desktop' } = {}) {
+/** `hideTrigger`: "mobile" on phones where the page has its own search box (the inbox, the Automation lists),
+ *  "desktop" where its bar needs the room (the flow editor); Cmd/Ctrl+K still opens this one. */
+export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'desktop' | 'mobile' } = {}) {
   const t = useTranslations('PageSearch');
   const plan = usePlan();
   const locked = (href: string) => {
@@ -114,7 +114,7 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
   const groupLabel = (group: NavPage['group']) => (group === 'workspace' ? '' : nav(`groups.${group}`));
   // The Support page is listed only while Khaga Support is on for this workspace.
   const supportOn = useSupport().enabled === true;
-  const pages = filterPages(query, (key) => nav(key), channels?.enabled, groupLabel, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true }).filter((p) => supportOn || p.href !== '/support');
+  const pages = filterPages(query, (key) => nav(key), channels?.enabled, groupLabel, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true, tickets: channels?.tickets === true }).filter((p) => supportOn || p.href !== '/support');
   const server = useRemoteSearch<GlobalSearchResult>(open ? globalSearchUrl(query) : null, 250);
   const records = RECORD_GROUPS.filter((group) => server.data?.[group].length);
   const canCreate = !!accountRole && hasMinRole(accountRole, 'agent');
@@ -150,13 +150,13 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
       <DialogTrigger
         className={cn(
           'border-border bg-muted/70 text-muted-foreground hover:bg-muted flex h-9 pointer-coarse:h-11 items-center gap-2 rounded-[10px] border px-3 text-xs transition-colors',
-          hideTrigger === 'desktop' ? 'lg:hidden' : hideTrigger && 'hidden'
+          hideTrigger === 'desktop' ? 'lg:hidden' : hideTrigger === 'mobile' ? 'max-lg:hidden' : hideTrigger && 'hidden'
         )}
         aria-label={t('trigger')}
       >
         <Search className="size-3.5" />
-        <span className="hidden 2xl:inline">{t('trigger')}</span>
-        <kbd className="border-border ms-5 hidden rounded border px-1.5 py-0.5 text-[9px] font-medium 2xl:inline">
+        <span className="header-word hidden 2xl:inline">{t('trigger')}</span>
+        <kbd className="header-word border-border ms-5 hidden rounded border px-1.5 py-0.5 text-xs font-medium 2xl:inline">
           ⌘ / Ctrl K
         </kbd>
       </DialogTrigger>
@@ -172,7 +172,7 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
           onChange={(event) => setQuery(event.target.value)}
           placeholder={t('placeholder')}
           aria-label={t('trigger')}
-          className="h-14 flex-1 rounded-none border-0 bg-transparent px-0 text-[17px] shadow-none focus-visible:ring-0 md:text-[17px] dark:bg-transparent"
+          className="h-14 flex-1 rounded-none border-0 bg-transparent! px-0 text-[17px] shadow-none focus-visible:ring-0 md:text-[17px]"
           onKeyDown={(event) => {
             if (event.key === 'ArrowDown' || event.key === 'Enter') {
               const first = results.current?.querySelector<HTMLAnchorElement>('a');
@@ -190,7 +190,7 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
           ref={results}
           aria-label={t('results')}
           aria-busy={server.loading}
-          className="max-h-[min(56dvh,420px)] overflow-y-auto px-2 pb-2"
+          className="max-h-[min(56dvh,420px)] overflow-y-auto px-2 pb-2 slim-scroll"
           onKeyDown={(event) => {
             if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
             const links = Array.from(results.current?.querySelectorAll<HTMLAnchorElement>('a') ?? []);
@@ -276,7 +276,6 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
         <div aria-hidden className="border-border/70 text-muted-foreground bg-muted/40 hidden items-center gap-4 border-t px-4 py-2 text-[11px] sm:flex">
           <span className="inline-flex items-center gap-1"><kbd className="bg-card border-border min-w-5 rounded border px-1 text-center font-semibold shadow-xs">↑</kbd><kbd className="bg-card border-border min-w-5 rounded border px-1 text-center font-semibold shadow-xs">↓</kbd></span>
           <span className="inline-flex items-center gap-1"><kbd className="bg-card border-border min-w-5 rounded border px-1 text-center font-semibold shadow-xs">↵</kbd></span>
-          <span className="ms-auto inline-flex items-center gap-1"><kbd className="bg-card border-border min-w-5 rounded border px-1 text-center font-semibold shadow-xs">⌘</kbd><kbd className="bg-card border-border min-w-5 rounded border px-1 text-center font-semibold shadow-xs">K</kbd></span>
         </div>
       </DialogContent>
     </Dialog>

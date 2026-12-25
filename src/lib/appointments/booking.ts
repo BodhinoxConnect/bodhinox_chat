@@ -25,6 +25,8 @@ import {
 import { applyAttribution, resolveAttribution, whatsappConversationFor } from './attribution';
 import { lockKeys, lockOrder } from './keys';
 import { enqueueEvent, enqueueFollowup, enqueueHoldExpiry, enqueueNotice, scheduleReminders } from './schedule-jobs';
+import { loadExternalBusy } from '@/lib/integrations/google-calendar/busy';
+import { enqueueCalendarSync } from '@/lib/integrations/google-calendar/sync';
 import { enqueueMeetingSync } from '@/lib/meetings/sync';
 import { queueCancelLivePayRequestsTx } from '@/lib/payments/whatsapp-pay/requests';
 import { localParts } from './time';
@@ -32,7 +34,7 @@ import { enabledLinkProviderNames } from '@/lib/payments/payu-enabled';
 import { deriveManageToken, manageTokenHash } from './tokens';
 import {
   APPOINTMENT_PAYMENT_LINK_JOB, AppointmentError, type AppointmentActor, type AppointmentEventKind, type AppointmentRow,
-  type AppointmentSource, type BookingIntake, type CancelReason,
+  isExternalBookingSource, type AppointmentSource, type BookingIntake, type CancelReason,
 } from './types';
 
 const MINUTE = 60_000;
@@ -100,7 +102,7 @@ async function lockWithConfig(
   return { config: fresh, staffIds: still };
 }
 
-async function insertEvent(
+export async function insertEvent(
   tx: TenantTransaction,
   e: { appointmentId: string; version: number; kind: AppointmentEventKind; actor: AppointmentActor; actorUserId?: string | null;
     oldStartAt?: Date | null; newStartAt?: Date | null; detail?: string | null },
@@ -128,7 +130,9 @@ async function recheckSlot(
   tx: TenantTransaction,
   accountId: string,
   config: AvailabilityConfig,
-  input: { startAt: Date; staffIds: string[]; now: Date; excludeAppointmentId?: string; ignoreNotice?: boolean },
+  input: { startAt: Date; staffIds: string[]; now: Date; excludeAppointmentId?: string; ignoreNotice?: boolean;
+    /** False when confirming a hold: a time already offered or paid is never refused because of Google Calendar (v2.2-g). */
+    externalBusy?: boolean },
 ): Promise<{ freeStaff: string[]; busy: BusyRow[]; localDate: string }> {
   const localDate = localParts(input.startAt, config.location.timezone).date;
   const allowed = config.service.allowed_weekdays;
@@ -140,10 +144,11 @@ async function recheckSlot(
   const busy = await loadBusy(tx, accountId, config.pooled
     ? { pool: { serviceId: config.service.id, locationId: config.location.id } }
     : { staffIds: input.staffIds }, window, input.now);
+  const external = config.pooled || input.externalBusy === false ? [] : await loadExternalBusy(tx, accountId, input.staffIds, input.now);
   const offerings = config.pooled ? config.offerings : config.offerings.filter((o) => o.staff_id && input.staffIds.includes(o.staff_id));
   const slots = computeSlots({
     timezone: config.location.timezone, locationId: config.location.id, service: config.service, offerings, hoursByKey: config.hoursByKey,
-    exceptions: config.exceptions, busy, settings: config.settings, fromDay: localDate, days: 1, now: input.now,
+    exceptions: config.exceptions, busy: [...busy, ...external], settings: config.settings, fromDay: localDate, days: 1, now: input.now,
     excludeAppointmentId: input.excludeAppointmentId, ignoreNotice: input.ignoreNotice,
   });
   const slot = slots.find((s) => Date.parse(s.startAt) === input.startAt.getTime());
@@ -238,6 +243,8 @@ export interface BookInput {
   actorUserId?: string | null;
   /** The chat the booking is made in (flow bookings: the run's conversation, WhatsApp or Instagram). */
   conversationId?: string | null;
+  /** Practitioners whose Google Calendar could not be read just now (refreshCalendarBusy): they are told after the booking. */
+  calendarUnchecked?: readonly string[];
   now?: Date;
 }
 
@@ -391,6 +398,8 @@ export async function bookAppointment(tx: TenantTransaction, input: BookInput): 
     // Phase 9: a Zoom meeting for an online service (no job unless Zoom is connected and configured).
     await enqueueMeetingSync(tx, accountId, appointment, 1);
   }
+  // v2.2-g: the practitioner's Google Calendar (no job, and no query, unless that is on).
+  await enqueueCalendarSync(tx, accountId, appointment, 1, !!staffId && !!input.calendarUnchecked?.includes(staffId));
   return { appointment, replayed: false };
 }
 
@@ -471,7 +480,8 @@ export async function confirmHold(tx: TenantTransaction, input: ConfirmHoldInput
   if (row.start_at.getTime() <= now.getTime()) throw new AppointmentError('slot_unavailable');
 
   // The hold already reserved the slot; re-check (excluding itself) in case it expired and was taken.
-  await recheckSlot(tx, accountId, config, { startAt: row.start_at, staffIds, now, excludeAppointmentId: row.id, ignoreNotice: true });
+  await recheckSlot(tx, accountId, config, { startAt: row.start_at, staffIds, now, excludeAppointmentId: row.id, ignoreNotice: true,
+    externalBusy: false });
   if (await contactConflict(tx, accountId, input.contactId, row.start_at, row.end_at, now, row.id))
     throw new AppointmentError('customer_conflict');
 
@@ -516,6 +526,7 @@ export async function confirmHold(tx: TenantTransaction, input: ConfirmHoldInput
   await enqueueNotice(tx, accountId, row.id, version, 'confirmation', row.start_at);
   await scheduleReminders(tx, accountId, { id: row.id, version, start_at: row.start_at }, now);
   await enqueueMeetingSync(tx, accountId, updated, version);
+  await enqueueCalendarSync(tx, accountId, updated, version);
   return { status: 'confirmed', appointment: updated };
 }
 
@@ -599,7 +610,8 @@ export async function confirmPaidHold(tx: TenantTransaction, input: ConfirmPaidH
       // paid hold or a non-confirmed row before locking.
       const { config } = await lockWithConfig(tx, accountId, configBefore,
         [...slotKeys(accountId, configBefore, staffIds), lockKeys.contact(accountId, contactId)], staffIds);
-      await recheckSlot(tx, accountId, config, { startAt: row.start_at, staffIds, now, excludeAppointmentId: row.id, ignoreNotice: true });
+      await recheckSlot(tx, accountId, config, { startAt: row.start_at, staffIds, now, excludeAppointmentId: row.id, ignoreNotice: true,
+        externalBusy: false });
       if (await contactConflict(tx, accountId, contactId, row.start_at, row.end_at, now, row.id)) return lost();
     } catch (error) {
       if (error instanceof AppointmentError
@@ -625,6 +637,7 @@ export async function confirmPaidHold(tx: TenantTransaction, input: ConfirmPaidH
   await enqueueNotice(tx, accountId, row.id, version, 'confirmation', row.start_at);
   await scheduleReminders(tx, accountId, { id: row.id, version, start_at: row.start_at }, now);
   await enqueueMeetingSync(tx, accountId, { ...row, status: 'confirmed' }, version);
+  await enqueueCalendarSync(tx, accountId, { ...row, status: 'confirmed' }, version);
   return { kind: 'confirmed' };
 }
 
@@ -650,6 +663,8 @@ export interface RescheduleInput extends ChangeActor {
   /** A new practitioner; omitted keeps the current one (pooled services have none). */
   staffId?: string | null;
   expectedVersion: number;
+  /** Practitioners whose Google Calendar could not be read just now (refreshCalendarBusy): they are told after the booking. */
+  calendarUnchecked?: readonly string[];
   now?: Date;
 }
 
@@ -665,6 +680,7 @@ export async function rescheduleAppointment(tx: TenantTransaction, input: Resche
   if (Number.isNaN(input.startAt.getTime()) || (input.staffId && !UUID.test(input.staffId))) throw new AppointmentError('invalid');
   const before = await getAppointment(tx, accountId, input.appointmentId);
   if (!before) throw new AppointmentError('not_found');
+  if (isExternalBookingSource(before.source)) throw new AppointmentError('external_read_only');
   if (before.status !== 'confirmed') throw new AppointmentError('conflict');
   assertVersion(before, input.expectedVersion);
   await requireFeature(tx, accountId, 'appointments');
@@ -709,6 +725,7 @@ export async function rescheduleAppointment(tx: TenantTransaction, input: Resche
   await scheduleReminders(tx, accountId, { id: row.id, version, start_at: startAt }, now);
   // A new time or practitioner moves (or re-hosts) the Zoom meeting.
   await enqueueMeetingSync(tx, accountId, updated, version);
+  await enqueueCalendarSync(tx, accountId, updated, version, !!staffId && !!input.calendarUnchecked?.includes(staffId));
   return updated;
 }
 
@@ -720,12 +737,17 @@ export interface CancelInput extends ChangeActor {
   now?: Date;
 }
 
-/** Cancel a confirmed appointment or an unconfirmed hold; a confirmed customer is told. */
+/**
+ * Cancel a confirmed appointment or an unconfirmed hold; a confirmed customer is told. One made in another app is
+ * cancelled there by the customer, but staff may also cancel it here: a cancel made there can be lost (the connection
+ * was removed, the switch is off, Zoho Bookings never repeats a post), and its reminders must be stoppable.
+ */
 export async function cancelAppointment(tx: TenantTransaction, input: CancelInput): Promise<AppointmentRow> {
   const { accountId } = input;
   const now = input.now ?? new Date();
   const row = await getAppointment(tx, accountId, input.appointmentId, true);
   if (!row) throw new AppointmentError('not_found');
+  if (input.actor !== 'staff' && isExternalBookingSource(row.source)) throw new AppointmentError('external_read_only');
   if (row.status !== 'confirmed' && row.status !== 'held') throw new AppointmentError('conflict');
   assertVersion(row, input.expectedVersion);
   if (input.actor === 'customer') {
@@ -746,6 +768,7 @@ export async function cancelAppointment(tx: TenantTransaction, input: CancelInpu
   if (row.payment_status === 'pending') await enqueueLinkCancels(tx, accountId, row.id);
   // A cancelled appointment's Zoom meeting is deleted (no job when it never had one).
   await enqueueMeetingSync(tx, accountId, updated, version);
+  await enqueueCalendarSync(tx, accountId, updated, version);
   return updated;
 }
 
@@ -785,16 +808,18 @@ export async function markOutcome(tx: TenantTransaction, input: OutcomeInput): P
 
   const [service] = await tx.$queryRaw<{ feedback_delay_minutes: number | null; rebook_after_days: number | null }[]>`
     SELECT feedback_delay_minutes, rebook_after_days FROM appointment_services WHERE account_id=${accountId}::uuid AND id=${row.service_id}::uuid`;
+  // A booking made in another app gets no feedback or rebook message from here (v2.2-h).
+  const followUp = !isExternalBookingSource(row.source);
   if (input.outcome === 'completed') {
     const settings = await loadSettings(tx, accountId);
-    if (settings.feedback_template_name && service?.feedback_delay_minutes != null && row.contact_id)
+    if (followUp && settings.feedback_template_name && service?.feedback_delay_minutes != null && row.contact_id)
       await enqueueFollowup(tx, accountId, row.id, version, 'feedback',
         new Date(Math.max(now.getTime(), row.end_at.getTime() + service.feedback_delay_minutes * MINUTE)));
     if (service?.rebook_after_days != null) {
       const due = new Date(row.end_at.getTime() + service.rebook_after_days * 86_400_000);
       await insertTask(tx, { kind: 'rebook', title: row.service_name, contactId: row.contact_id, appointmentId: row.id, dueAt: due,
         assignedTo: null, createdBy: input.actorUserId ?? null });
-      if (settings.rebook_template_name && row.contact_id) await enqueueFollowup(tx, accountId, row.id, version, 'rebook', due);
+      if (followUp && settings.rebook_template_name && row.contact_id) await enqueueFollowup(tx, accountId, row.id, version, 'rebook', due);
     }
   } else {
     const [staff] = row.staff_id ? await tx.$queryRaw<{ user_id: string | null }[]>`

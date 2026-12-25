@@ -39,7 +39,7 @@ describe("pipeline board for viewers", () => {
   });
 
   it("shows no card action menu when neither move nor delete is allowed", () => {
-    expect(wrap(<DealCard deal={deal} stage={stages[0]} onEdit={() => {}} stages={stages} />)).not.toContain("Sales.pipeline.dealActions");
-    expect(wrap(<DealCard deal={deal} stage={stages[0]} onEdit={() => {}} stages={stages} onMove={() => {}} />)).toContain("Sales.pipeline.dealActions");
+    expect(wrap(<DealCard deal={deal} onEdit={() => {}} stages={stages} />)).not.toContain("Sales.pipeline.dealActions");
+    expect(wrap(<DealCard deal={deal} onEdit={() => {}} stages={stages} onMove={() => {}} />)).toContain("Sales.pipeline.dealActions");
   });
 });

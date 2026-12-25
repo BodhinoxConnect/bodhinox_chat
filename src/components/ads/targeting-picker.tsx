@@ -38,6 +38,7 @@ export function TargetingPicker({ id, label, help, type, chosen, max, onAdd, onR
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const latest = useRef(0);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const q = query.trim();
@@ -74,14 +75,14 @@ export function TargetingPicker({ id, label, help, type, chosen, max, onAdd, onR
         </div>
       )}
       <div className="relative">
-        <Input id={id} value={query} disabled={full} maxLength={100} autoComplete="off"
+        <Input ref={inputRef} id={id} value={query} disabled={full} maxLength={100} autoComplete="off"
           placeholder={full ? t('full', { max }) : t(`placeholder.${type}`)}
           onChange={(e) => {
             setQuery(e.target.value);
             // Too short to search: drop the results, and any answer still on its way.
             if (e.target.value.trim().length < 2) { latest.current++; setResults(null); setLoading(false); }
           }} />
-        {loading && <Loader2 className="absolute right-2.5 top-2.5 size-4 animate-spin text-muted-foreground" />}
+        {loading && <Loader2 className="absolute end-2.5 top-2.5 size-4 animate-spin text-muted-foreground" />}
       </div>
       {results && (
         <ul className="max-h-48 overflow-y-auto rounded-lg border border-border bg-card" role="listbox" aria-label={label}>
@@ -90,8 +91,8 @@ export function TargetingPicker({ id, label, help, type, chosen, max, onAdd, onR
           ) : results.map((o) => (
             <li key={`${o.type}:${o.id}`}>
               <button type="button" role="option" aria-selected={isChosen(o)} disabled={isChosen(o) || full}
-                onClick={() => { onAdd(o); setQuery(''); setResults(null); }}
-                className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-muted disabled:opacity-50">
+                onClick={() => { onAdd(o); setQuery(''); setResults(null); inputRef.current?.focus(); }}
+                className="flex w-full items-center justify-between gap-3 px-3 py-2 text-start text-sm hover:bg-muted disabled:opacity-50">
                 <span className="min-w-0">
                   <span className="block truncate text-foreground">{o.name}</span>
                   {(o.detail || o.type === 'city' || o.type === 'region') && (

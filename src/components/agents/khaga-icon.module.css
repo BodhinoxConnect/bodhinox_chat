@@ -2,6 +2,7 @@
 .eyes { transform-origin: 24px 24px; }
 /* The rays turn slowly, like the sun; faster while Khaga thinks. */
 .petals { transform-origin: 24px 24px; animation: sun 18s linear infinite; }
+.still .petals { animation: none; }
 .searching .eyes { animation: look 1.8s ease-in-out infinite; }
 .thinking .petals { animation: sun 3s linear infinite, glow 1.5s ease-in-out infinite; }
 .typing .eyes { animation: blink 1.6s ease-in-out infinite; }

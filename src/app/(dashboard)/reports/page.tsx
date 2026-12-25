@@ -26,8 +26,8 @@ export default function ReportsPage() {
   return (
     <div className="mx-auto w-full max-w-[1440px] min-w-0 space-y-6" data-support-area="analytics.reports">
       <PageHeader
+        titleInBar
         title={ti('pageTitle')}
-        subtitle={ti('pageDescription')}
         className="mb-0"
         primaryAction={<Button className="min-h-11 sm:min-h-8" onClick={() => setBuildRequest({})}><Plus aria-hidden />{ti('build')}</Button>}
       />

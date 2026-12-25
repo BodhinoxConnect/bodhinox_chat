@@ -12,6 +12,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
+import { ShieldCheck } from "lucide-react";
 import { PageLoading } from "@/components/ui/page-loading";
 import { SettingsBlock, SettingsGroup } from "../settings-row";
 import { InlineError } from "@/components/ui/inline-error";
@@ -73,7 +74,7 @@ export function PermissionsMatrix({ canEdit }: { canEdit: boolean }) {
   };
 
   return (
-    <SettingsGroup title={t("title")} footer={view ? `${t("description")} ${t("footnote")}` : t("description")}>
+    <SettingsGroup icon={ShieldCheck} title={t("title")} footer={view ? `${t("description")} ${t("footnote")}` : t("description")}>
       <SettingsBlock>
         {loadFailed ? (
           <InlineError message={t("loadFailed")} onRetry={() => void load()} />

@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { snapDrag } from './shared';
 import type { ScheduleItem } from './schedule-view';
+import { isExternalBookingSource } from '@/lib/appointments/types';
 
 /** A proposed move from a drag or the keyboard: the booking, its new local day and start minute. */
 export interface GridMove { item: ScheduleItem; day: string; minutes: number }
@@ -153,7 +154,8 @@ export function WeekGrid({
 
   // ---------------------------------------------------------------- moving a booking
   type Placed = (typeof items)[number];
-  const movable = (a: Placed) => !!onMove && a.status === 'confirmed' && new Date(a.start_at).getTime() > (now ?? 0);
+  // A booking made in another app is moved there (v2.2-h).
+  const movable = (a: Placed) => !!onMove && a.status === 'confirmed' && !(a.source && isExternalBookingSource(a.source)) && new Date(a.start_at).getTime() > (now ?? 0);
   const press = useRef<{ id: string; x: number; y: number; active: boolean; timer: ReturnType<typeof setTimeout> | null; columnPx: number } | null>(null);
   const suppressClick = useRef(false);
   const step = (a: Placed) => Math.max(5, stepFor?.(a) ?? 15);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { CornerUpLeft, Copy, EyeOff, ListTodo, SmilePlus } from "lucide-react";
+import { CornerUpLeft, Copy, EyeOff, ListTodo, SmilePlus, Ticket } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import {
@@ -25,6 +25,8 @@ interface MessageActionsProps {
   onReact?: (emoji: string) => void;
   /** Omitted while tasks on leads are off or the member cannot write (v1.3-i). Never given the message's text. */
   onCreateTask?: () => void;
+  /** Omitted while customer tickets are off or the member cannot write (v2.2-d). Never given the message's text. */
+  onCreateTicket?: () => void;
   /** v2.4-j: given only while HIDE_MESSAGE_ENABLED is on and the member can write. Opens the confirm dialog. */
   onHide?: () => void;
   children: ReactNode;
@@ -42,11 +44,13 @@ export function MessageActions({
   onReply,
   onReact,
   onCreateTask,
+  onCreateTicket,
   onHide,
   children,
   emojis = QUICK_EMOJIS,
 }: MessageActionsProps) {
   const t = useTranslations("Inbox.actions");
+  const tTickets = useTranslations("CustomerTickets");
 
   // Touch devices have no hover. Long-press fires `contextmenu`; we capture
   // it, suppress the native menu, and pin the toolbar open until the user
@@ -135,13 +139,18 @@ export function MessageActions({
       <ListTodo className="size-3.5" />
     </button>
   ) : null;
+  const ticketButton = onCreateTicket ? (
+    <button key="ticket" type="button" onClick={() => { setTouchOpen(false); onCreateTicket(); }} className={"grid size-7 shrink-0 place-items-center rounded-full bg-black/[0.07] text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-black/[0.12] hover:text-foreground active:scale-90 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 dark:bg-white/10 dark:hover:bg-white/15 pointer-coarse:size-9"} aria-label={tTickets("createFromMessage")} title={tTickets("createFromMessage")}>
+      <Ticket className="size-3.5" />
+    </button>
+  ) : null;
   const hideButton = onHide ? (
     <button key="hide" type="button" onClick={() => { setTouchOpen(false); onHide(); }} className={"grid size-7 shrink-0 place-items-center rounded-full bg-black/[0.07] text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-black/[0.12] hover:text-foreground active:scale-90 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 dark:bg-white/10 dark:hover:bg-white/15 pointer-coarse:size-9"} aria-label={t("hide")} title={t("hide")}>
       <EyeOff className="size-3.5" />
     </button>
   ) : null;
-  // Reply sits nearest the bubble, then react, then copy, then create task, then hide.
-  const buttons = [replyButton, reactButton, copyButton, taskButton, hideButton];
+  // Reply sits nearest the bubble, then react, then copy, then create task, then create ticket, then hide.
+  const buttons = [replyButton, reactButton, copyButton, taskButton, ticketButton, hideButton];
 
   return (
     <div
@@ -151,15 +160,17 @@ export function MessageActions({
     >
       {/* `min-w-0` lets the bubble respect the width cap instead of a long
        *  quote or unbroken URL pushing the row past 100% (issue #165). */}
-      {/* The buttons hang outside the bubble (absolute), so they never take width from it; their
-       *  padding bridges the gap, so moving the pointer onto them keeps them open. */}
+      {/* The buttons hang outside the bubble (absolute), so they never take width from it. A wide
+       *  thread shows them beside it (their padding bridges the gap, so the pointer can reach them);
+       *  a narrow one has no room there, so they sit as a small bar on the bubble's top edge. */}
       <div className="group/actions relative min-w-0 max-w-[85%] @xl:max-w-[min(65%,40rem)]">
         {children}
         <div
           data-touch-open={touchOpen || pickerOpen ? "true" : undefined}
           className={cn(
-            "absolute top-0 bottom-5 z-10 flex items-center gap-1 transition-opacity duration-150",
-            isAgent ? "end-full pe-1.5" : "start-full ps-1.5",
+            "absolute bottom-full z-10 flex translate-y-2 items-center gap-1 rounded-full border border-border bg-popover p-0.5 shadow-md transition-opacity duration-150",
+            "@xl:top-0 @xl:bottom-5 @xl:translate-y-0 @xl:rounded-none @xl:border-0 @xl:bg-transparent @xl:p-0 @xl:shadow-none",
+            isAgent ? "end-0 @xl:end-full @xl:pe-1.5" : "start-0 @xl:start-full @xl:ps-1.5",
             "pointer-events-none opacity-0 group-hover/actions:pointer-events-auto group-hover/actions:opacity-100 group-focus-within/actions:pointer-events-auto group-focus-within/actions:opacity-100 data-[touch-open=true]:pointer-events-auto data-[touch-open=true]:opacity-100",
             isAgent && "flex-row-reverse",
           )}

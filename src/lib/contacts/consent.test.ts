@@ -44,6 +44,12 @@ describe('quickReplyOptOut', () => {
     expect(quickReplyOptOut('No thanks', 'UNSUBSCRIBE')).toBe('opt_out');
     expect(quickReplyOptOut('Stop', null)).toBe('opt_out');
   });
+  it('keeps Devanagari text whole: the Hindi library button and the typed words opt out', () => {
+    expect(quickReplyOptOut('प्रमोशन बंद करें', null)).toBe('opt_out');
+    expect(consentKeyword('  प्रमोशन  बंद करें. ')).toBe('opt_out');
+    expect(consentKeyword('प्रमोशन')).toBeNull();
+  });
+
   it('never opts in from a tap, and ignores ordinary buttons', () => {
     expect(quickReplyOptOut('Start', 'START')).toBeNull();
     expect(quickReplyOptOut('Track my order', 'TRACK')).toBeNull();

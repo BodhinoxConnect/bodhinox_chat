@@ -25,6 +25,7 @@ import { Input } from '@/components/ui/input';
 import { CANVAS_NOTE_LIMITS, type CanvasNote, type FlowChannelScope } from '@/lib/flows/types';
 import type { WorkspaceCapabilities } from '@/lib/flows/node-registry';
 import { CAPABILITY_SETUP_HREF, filterPaletteTypes, paletteBlock } from './palette';
+import { usePhoneCanvas } from './phone-canvas-ui';
 import { NodeIconChip, STEP_GROUP, type NodeType, type StepGroup } from './shared';
 import { TriggerStackRows, type StackTrigger } from './triggers/trigger-stack';
 
@@ -329,6 +330,7 @@ export interface WhenData extends Record<string, unknown> {
 
 export function WhenCard({ data, isConnectable }: NodeProps) {
   const thenClick = useOutputClick(WHEN_NODE_ID, WHEN_HANDLE, !!isConnectable);
+  const phone = usePhoneCanvas();
   const tm = useTranslations('Flows.multiTrigger');
   const d = data as WhenData;
   const c = groupColors('start');
@@ -349,7 +351,7 @@ export function WhenCard({ data, isConnectable }: NodeProps) {
       </div>
       <div className="border-border relative flex items-center justify-end gap-2 border-t px-4 py-2 text-[11px] font-medium text-muted-foreground">
         {tm('then')}
-        <Handle type="source" id={WHEN_HANDLE} position={Position.Right} isConnectable={isConnectable} {...thenClick}
+        <Handle type="source" id={WHEN_HANDLE} position={Position.Right} isConnectable={isConnectable} isConnectableStart={!phone} {...thenClick}
           style={{ borderColor: c.solid }} className="!bg-card !h-3 !w-3 !border-2" />
       </div>
     </div>

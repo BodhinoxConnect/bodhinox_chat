@@ -33,7 +33,7 @@ import {
 import { UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/send-refusal-codes';
 import { FAILURE_REPORT_MAX_DAYS } from './failures-config';
 import type { InsightFilters } from './insights';
-import { AnalyticsRangeError, type AnalyticsRange } from './range';
+import { AnalyticsRangeError, bucketKeys, type AnalyticsRange } from './range';
 
 export interface FailureReasonRow {
   /** Meta's error code; null when none was recorded. */
@@ -56,6 +56,8 @@ export interface FailureReport {
   groups: { group: FailureGroup; total: number }[];
   reasons: FailureReasonRow[];
   metaLimits: FailureReasonRow[];
+  /** Failed messages per bucket of the range (zero-filled). */
+  series: { key: string; chat: number; campaign: number }[];
   maxDays: typeof FAILURE_REPORT_MAX_DAYS;
 }
 
@@ -101,14 +103,15 @@ export async function failureReport(tx: TenantTransaction, accountId: string, ra
     : Prisma.empty;
   const sentAt = Prisma.sql`COALESCE(r.sent_at, b.started_at, b.created_at)`;
 
-  const rows = await tx.$queryRaw<{ code: number | null; uncertain: boolean; chat: number; campaign: number }[]>`
+  const rows = await tx.$queryRaw<{ code: number | null; uncertain: boolean; chat: number; campaign: number; day: string }[]>`
     WITH dn AS (
       SELECT CASE WHEN bool_or(w.is_default) OR count(*)=1 THEN (array_agg(w.id ORDER BY w.is_default DESC, w.created_at))[1] END AS id
       FROM whatsapp_config w WHERE w.account_id=${acc}),
     f AS (
       SELECT COALESCE(m.message_id, 'm:' || m.id::text) AS k,
         CASE WHEN COALESCE(c.channel,'whatsapp') = 'instagram' THEN NULL ELSE m.error_code END AS code,
-        CASE WHEN m.interactive_payload->>'broadcast_id' IS NOT NULL THEN 1 ELSE 0 END AS campaign, false AS uncertain
+        CASE WHEN m.interactive_payload->>'broadcast_id' IS NOT NULL THEN 1 ELSE 0 END AS campaign, false AS uncertain,
+        m.created_at AS at
       FROM messages m JOIN conversations c ON c.account_id = m.account_id AND c.id = m.conversation_id
       WHERE m.account_id=${acc} AND m.created_at >= ${from} AND m.created_at < ${to}
         AND m.status = 'failed' AND m.sender_type <> 'customer'
@@ -116,16 +119,18 @@ export async function failureReport(tx: TenantTransaction, accountId: string, ra
         ${chatChannel} ${chatNumber}
       UNION ALL
       SELECT COALESCE(r.whatsapp_message_id, 'r:' || r.id::text), CASE WHEN b.channel = 'instagram' THEN NULL ELSE r.error_code END, 1,
-        (r.outcome_uncertain_at IS NOT NULL OR r.error_message IS NOT DISTINCT FROM ${UNCERTAIN_SEND_MESSAGE})
+        (r.outcome_uncertain_at IS NOT NULL OR r.error_message IS NOT DISTINCT FROM ${UNCERTAIN_SEND_MESSAGE}),
+        ${sentAt}
       FROM broadcasts b JOIN broadcast_recipients r ON r.account_id = b.account_id AND r.broadcast_id = b.id AND r.status = 'failed'
       WHERE b.account_id=${acc} AND b.created_at < ${to} AND b.created_at >= ${from} - interval '${Prisma.raw(String(FAILURE_REPORT_MAX_DAYS))} days'
         AND ${sentAt} >= ${from} AND ${sentAt} < ${to}
         AND ${Prisma.raw(CAMPAIGN_ACCESS_SQL)}
         ${campaignChannel} ${campaignNumber}
     ),
-    d AS (SELECT k, max(code) AS code, max(campaign) AS campaign, bool_or(uncertain) AS uncertain FROM f GROUP BY k)
-    SELECT code, uncertain, count(*) FILTER (WHERE campaign = 0)::int AS chat, count(*) FILTER (WHERE campaign = 1)::int AS campaign
-    FROM d GROUP BY code, uncertain`;
+    d AS (SELECT k, max(code) AS code, max(campaign) AS campaign, bool_or(uncertain) AS uncertain, min(f.at) AS at FROM f GROUP BY k)
+    SELECT code, uncertain, to_char(date_trunc(${range.bucket}::text, d.at AT TIME ZONE ${range.timezone}), 'YYYY-MM-DD') AS day,
+      count(*) FILTER (WHERE campaign = 0)::int AS chat, count(*) FILTER (WHERE campaign = 1)::int AS campaign
+    FROM d GROUP BY 1, 2, 3`;
 
   let retried: Map<number, number> | null = null;
   if (role === 'owner' || role === 'admin') {
@@ -152,16 +157,21 @@ export async function failureReport(tx: TenantTransaction, accountId: string, ra
       if (Number.isInteger(code)) retried.set(code, (retried.get(code) ?? 0) + Number(l.n));
     }
   }
-  return buildReport(rows, retried);
+  return buildReport(rows, retried, bucketKeys(range));
 }
 
-/** Pure: the report from the query's rows (code, uncertain, chat, campaign) and the retry counts per code. */
-export function buildReport(rows: { code: number | null; uncertain: boolean; chat: number; campaign: number }[],
-  retried: Map<number, number> | null): FailureReport {
+/**
+ * Pure: the report from the query's rows (code, uncertain, chat, campaign, and the bucket `day` they
+ * fell in), the retry counts per code and the range's bucket keys for the series.
+ */
+export function buildReport(rows: { code: number | null; uncertain: boolean; chat: number; campaign: number; day?: string }[],
+  retried: Map<number, number> | null, keys: string[] = []): FailureReport {
   const merged = new Map<string, FailureReasonRow>();
   for (const row of rows) {
-    const code = row.code === null || row.code === undefined ? null : Number(row.code);
-    const reason = failureReasonFor(code, { uncertain: row.uncertain });
+    const raw = row.code === null || row.code === undefined ? null : Number(row.code);
+    const reason = failureReasonFor(raw, { uncertain: row.uncertain });
+    // Our own skips have a negative code that means nothing to a reader; the reason says it.
+    const code = raw !== null && raw < 0 ? null : raw;
     const key = `${code ?? ''}|${reason.id}`;
     const entry = merged.get(key) ?? {
       code, reason: reason.id, group: reason.group, retry: reason.retry, action: reason.action ?? null,
@@ -189,9 +199,17 @@ export function buildReport(rows: { code: number | null; uncertain: boolean; cha
     metaLimits.push({ code, reason: reason.id, group: reason.group, retry: reason.retry, action: reason.action ?? null,
       chat: 0, campaign: 0, total: 0, autoRetried: n });
   }
+  const byDay = new Map(keys.map((key) => [key, { key, chat: 0, campaign: 0 }]));
+  for (const row of rows) {
+    const point = row.day === undefined ? undefined : byDay.get(row.day);
+    if (!point) continue;
+    point.chat += Number(row.chat);
+    point.campaign += Number(row.campaign);
+  }
   return {
     total: chat + campaign, chat, campaign, groups, reasons,
     metaLimits,
+    series: [...byDay.values()],
     maxDays: FAILURE_REPORT_MAX_DAYS,
   };
 }

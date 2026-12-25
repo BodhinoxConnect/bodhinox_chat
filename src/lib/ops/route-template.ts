@@ -10,7 +10,7 @@
 export const DASHBOARD_ROOTS: ReadonlySet<string> = new Set([
   'dashboard', 'analytics', 'inbox', 'contacts', 'pipelines', 'broadcasts', 'ads', 'automations', 'automation',
   'flows', 'forms', 'templates', 'commerce', 'agents', 'appointments', 'notifications', 'workspaces', 'reports',
-  'settings', 'support', 'whatsapp', 'instagram', 'platform',
+  'settings', 'support', 'whatsapp', 'instagram', 'platform', 'tickets',
 ]);
 
 const ROUTE_WORD = /^[a-z][a-z-]{0,30}$/;

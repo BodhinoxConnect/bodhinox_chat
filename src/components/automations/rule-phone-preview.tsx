@@ -14,7 +14,7 @@ import { useTranslations } from 'next-intl';
 import { History } from 'lucide-react';
 
 import { PhoneBubble } from '@/components/flows/flow-preview';
-import { PhoneFrame } from '@/components/flows/phone-frame';
+import { PHONE_SKIN, PhoneFrame } from '@/components/flows/phone-frame';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { useAuth } from '@/hooks/use-auth';
 import { formatRelative } from '@/lib/automations/trigger-meta';
@@ -39,30 +39,30 @@ export function RulePhonePreview({ steps, channel, insights }: { steps: RulePrev
   const [tab, setTab] = useState<'preview' | 'insights'>('preview');
   const showInsights = !!insights && tab === 'insights';
   // The flow phone keeps fixed colours (WhatsApp's dark chat, Instagram's light thread).
-  const muted = channel === 'whatsapp' ? 'text-white/60' : 'text-black/60';
   return (
     <aside data-support-area="automation.rule-builder.phone" aria-label={tb('phoneTitle')} className="border-border bg-card-2 hidden shrink-0 flex-col items-center gap-3 border-l px-5 py-6 xl:flex xl:w-[340px] xl:overflow-y-auto">
       {insights ? (
         <SegmentedControl aria-label={tq('panel')} value={tab} onValueChange={setTab} className="self-stretch"
           options={[{ value: 'preview', label: tq('preview') }, { value: 'insights', label: tq('insights') }]} />
       ) : (
-        <p className="text-muted-foreground self-start text-[11px] font-semibold tracking-wider uppercase">{tb('phoneTitle')}</p>
+        <p className="text-muted-foreground self-start text-xs font-semibold">{tb('phoneTitle')}</p>
       )}
       {showInsights ? (
         <RuleInsightsPanel insights={insights} channel={channel} />
       ) : (
         <div data-testid="rule-phone" className="contents">
           <PhoneFrame channel={channel} title={account?.name || t('phoneBusiness')}
-            subtitle={channel === 'instagram' ? t('phoneSubtitleInstagram') : t('phoneSubtitleWhatsapp')} className="h-[560px]">
+            subtitle={channel === 'instagram' ? t('phoneSubtitleInstagram') : t('phoneSubtitleWhatsapp')} className="w-[280px]">
             {lines.length === 0 ? (
-              <p className={'m-auto px-4 text-center text-xs ' + muted}>{t('phoneNoMessages')}</p>
+              <p className={'m-auto px-4 text-center text-xs ' + PHONE_SKIN[channel].muted}>{t('phoneNoMessages')}</p>
             ) : (
               lines.map((line, i) => (line.kind === 'system' ? (
-                <p key={i} className={'mx-auto max-w-[90%] text-center text-[11px] ' + muted}>
+                <p key={i} className={'mx-auto max-w-[90%] text-center text-[11px] ' + PHONE_SKIN[channel].muted}>
                   {tSteps(line.step)}
                 </p>
               ) : (
                 <PhoneBubble key={i} channel={channel} active={false} t={t}
+                  first={lines[i - 1]?.kind !== 'bot'} avatar={lines[i + 1]?.kind !== 'bot'}
                   message={{ id: i, from: 'bot', text: line.text, header: line.header, footer: line.footer, buttons: line.buttons, list: line.list, template: line.template }} />
               )))
             )}

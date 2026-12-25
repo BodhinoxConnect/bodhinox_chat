@@ -33,7 +33,9 @@ vi.mock('@/lib/contacts/channel-consent', async (original) => {
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => 'worker' }));
 vi.mock('@/lib/db/tenant', () => ({
   withTenant: async (_context: unknown, op: (tx: unknown) => unknown) => op({
-    $queryRaw: async () => [{ created_at: new Date('2026-11-02T20:00:00Z') }],
+    // The customer's message; no away reply was claimed earlier in this closed stretch.
+    $queryRaw: async (sql: TemplateStringsArray) =>
+      sql.join('?').includes('away_message_sends') ? [] : [{ created_at: new Date('2026-11-02T20:00:00Z') }],
     $executeRaw: async () => 1,
     conversations: { findFirst: async () => h.conversation },
   }),

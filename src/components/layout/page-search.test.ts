@@ -14,7 +14,7 @@ describe('global search helpers', () => {
   it('filters the create shortcuts by their label', () => {
     expect(filterCreateEntries('', label)).toHaveLength(CREATE_ENTRIES.length);
     expect(filterCreateEntries('ORDER', label).map((e) => e.href)).toEqual(['/commerce/orders']);
-    expect(filterCreateEntries('new b', label).map((e) => e.key)).toEqual(['booking', 'broadcast']);
+    expect(filterCreateEntries('add c', label).map((e) => e.key)).toEqual(['contact', 'broadcast']);
     expect(filterCreateEntries('asha', label)).toEqual([]);
   });
 

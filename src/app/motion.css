@@ -1,0 +1,80 @@
+/* ---- Motion, everywhere (imported before mobile.css, whose phone rules win) ----
+   Apple moves things with springs, not eases. These are SwiftUI's three presets, worked out from the same formula
+   (WWDC23, "Animate with springs"): smooth (bounce 0), snappy (0.15), bouncy (0.3). The curve includes the spring's
+   settling, so a time here is about 1.4 times the "duration" Apple would name. Going away is always shorter than coming.
+   Reduced motion: studio.css cuts every animation and transition to nothing. */
+:root {
+  --spring-smooth: linear(0, 0.0279, 0.0944, 0.1808, 0.2745, 0.3678, 0.456, 0.5367, 0.6088, 0.672, 0.7267, 0.7734, 0.813, 0.8462, 0.874, 0.8971, 0.9162, 0.932, 0.9449, 0.9554, 0.964, 0.971, 0.9767, 0.9813, 0.985, 0.988, 0.9904, 0.9923, 0.9938, 0.9951, 0.9961, 0.9969, 0.9975, 0.998, 0.9984, 0.9988, 1);
+  --spring-snappy: linear(0, 0.026, 0.0906, 0.1774, 0.2747, 0.3743, 0.4704, 0.5596, 0.6399, 0.7104, 0.771, 0.8222, 0.8646, 0.8992, 0.9269, 0.9488, 0.9657, 0.9785, 0.988, 0.9949, 0.9997, 1.0028, 1.0048, 1.0058, 1.0063, 1.0062, 1.0059, 1.0054, 1.0048, 1.0042, 1.0036, 1.003, 1.0025, 1.002, 1.0016, 1.0012, 1);
+  --spring-bouncy: linear(0, 0.0357, 0.1243, 0.2423, 0.3721, 0.5011, 0.621, 0.7267, 0.8158, 0.8878, 0.9436, 0.9848, 1.0134, 1.0316, 1.0417, 1.0457, 1.0453, 1.042, 1.037, 1.0311, 1.0251, 1.0194, 1.0143, 1.0099, 1.0063, 1.0035, 1.0013, 0.9998, 0.9988, 0.9982, 0.9979, 0.9979, 0.998, 0.9982, 0.9985, 0.9987, 1);
+}
+
+/* Buttons give under the finger at once, then spring back. */
+[data-slot="button"] { transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease, opacity 150ms ease, transform 150ms ease, translate 150ms ease, rotate 150ms ease, scale 460ms var(--spring-bouncy); }
+[data-slot="button"]:active:not(:disabled, [aria-disabled="true"]) { scale: .96; transition-duration: 90ms; transition-timing-function: ease-out; }
+[data-slot="button"][data-size^="icon"]:active:not(:disabled, [aria-disabled="true"]) { scale: .9; }
+
+/* A switch's knob stretches while it is held, and springs across. */
+[data-slot="switch"] > [data-slot="switch-thumb"] { transition: translate 460ms var(--spring-bouncy), width 260ms var(--spring-smooth); }
+[data-slot="switch"]:active:not([data-disabled]) > [data-slot="switch-thumb"] { width: 20px; }
+[data-slot="switch"]:active:not([data-disabled]) > [data-slot="switch-thumb"][data-checked] { translate: 12px 0; }
+[dir="rtl"] [data-slot="switch"]:active:not([data-disabled]) > [data-slot="switch-thumb"][data-checked] { translate: -12px 0; }
+
+/* Ticks and radio dots pop in. */
+[data-slot="checkbox"], [data-slot="radio-group-item"] { transition: background-color 150ms ease, border-color 150ms ease, scale 460ms var(--spring-bouncy); }
+:is([data-slot="checkbox"], [data-slot="radio-group-item"]):active:not([data-disabled]) { scale: .86; transition-duration: 90ms; }
+:is([data-slot="checkbox-indicator"], [data-slot="radio-group-indicator"]) { animation: tick-in 420ms var(--spring-bouncy) backwards; }
+@keyframes tick-in { from { opacity: 0; scale: .3; } }
+
+/* Menus, pickers and tips grow out of the button that opened them. */
+:is([data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"]:not([data-align-trigger="true"]))[data-open] { animation: grow-in 400ms var(--spring-snappy) backwards; }
+:is([data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"], [data-slot="tooltip-content"])[data-closed] { animation: grow-out 150ms ease-in both; }
+[data-slot="tooltip-content"]:is([data-open], [data-instant]) { animation: grow-in 320ms var(--spring-snappy) backwards; }
+@keyframes grow-in { from { opacity: 0; scale: .72; } 35% { opacity: 1; } }
+@keyframes grow-out { to { opacity: 0; scale: .92; } }
+
+/* Windows: a dialog comes forward, a panel slides in and settles; both leave quicker. */
+[data-slot="dialog-content"][data-open] { animation: window-in 460ms var(--spring-snappy) backwards; }
+[data-slot="dialog-content"][data-closed] { animation: grow-out 180ms ease-in both; }
+@keyframes window-in { from { opacity: 0; scale: .88; } 40% { opacity: 1; } }
+[data-slot="sheet-content"], [data-slot="confirm-dialog"] { transition: translate 540ms var(--spring-smooth), scale 460ms var(--spring-snappy), opacity 220ms ease; }
+[data-slot="sheet-content"][data-ending-style], [data-slot="confirm-dialog"][data-ending-style] { transition: translate 260ms cubic-bezier(.4, 0, 1, 1), scale 180ms ease-in, opacity 220ms ease-in; }
+
+/* Many panels are created already open, so the library gives them no "before": this does. */
+@starting-style {
+  [data-slot="sheet-content"], [data-slot="sheet-overlay"] { opacity: 0; }
+  [data-slot="sheet-content"][data-side="right"] { translate: 100% 0; }
+  [data-slot="sheet-content"][data-side="left"] { translate: -100% 0; }
+  [data-slot="sheet-content"][data-side="bottom"] { translate: 0 100%; }
+  [data-slot="sheet-content"][data-side="top"] { translate: 0 -100%; }
+}
+@media (max-width: 1023px) {
+  @starting-style { [data-slot="sheet-content"]:is([data-side="left"], [data-side="right"], [data-side="bottom"]) { translate: 0 calc(100% + 16px); opacity: 1; } }
+}
+
+/* What opens in place unfolds. */
+[data-slot="accordion-content"][data-open] { animation-duration: 440ms; animation-timing-function: var(--spring-smooth); }
+[data-slot="accordion-content"][data-closed] { animation-duration: 260ms; animation-timing-function: var(--spring-smooth); }
+[data-slot="tabs-content"] { animation: part-in 420ms var(--spring-smooth) backwards; }
+
+/* A page arrives part by part. "backwards" and no "to": nothing stays transformed, so fixed things inside keep working. */
+@keyframes part-in { from { opacity: 0; translate: 0 12px; } }
+@media (min-width: 1024px) {
+  :where(.studio-main > :not(.studio-inbox, .studio-fill, .flow-studio-page, .fixed)) > :where(:not([class*="animate-"], .fixed)) { animation: part-in 520ms var(--spring-smooth) backwards; }
+  :where(.studio-main > *) > :where(:nth-child(2)) { animation-delay: 35ms; }
+  :where(.studio-main > *) > :where(:nth-child(3)) { animation-delay: 70ms; }
+  :where(.studio-main > *) > :where(:nth-child(4)) { animation-delay: 105ms; }
+  :where(.studio-main > *) > :where(:nth-child(n+5)) { animation-delay: 140ms; }
+}
+
+/* The open section's lozenge glides down the app menu. */
+.studio-sidebar nav[data-slid] > [data-slot="segmented-pill"] { background: var(--sidebar-accent); box-shadow: 0 1px 2px rgb(0 0 0 / .06), 0 4px 14px rgb(0 0 0 / .05); transition: top 460ms var(--spring-snappy), height 300ms ease, left 300ms ease, right 300ms ease, scale 260ms ease; }
+html[data-mode="dark"] .studio-sidebar nav[data-slid] > [data-slot="segmented-pill"] { box-shadow: none; }
+
+/* Notices drop in with a spring. */
+[data-sonner-toast][data-mounted="true"] { transition-timing-function: var(--spring-snappy); }
+
+/* Light and dark cross-fade as one picture (use-theme.tsx), instead of each part at its own pace. */
+html[data-mode-changing] *, html[data-mode-changing] *::before, html[data-mode-changing] *::after { transition: none !important; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 380ms; }
+@media (prefers-reduced-motion: reduce) { ::view-transition-old(root), ::view-transition-new(root) { animation: none; } }

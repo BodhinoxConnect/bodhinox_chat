@@ -9,14 +9,16 @@
 //      contact's number on a phone number only this workspace has ever held (receipts on a
 //      number that moved between workspaces are left to the 30-day retention sweep);
 //   3. clears finished job payloads of this workspace that mention the contact and
-//      cancels its still-pending outbound webhook deliveries that name the contact's id;
+//      cancels its still-pending outbound webhook deliveries that name the contact's id; deletes, whatever their status,
+//      the instagram.comment_received deliveries naming one of its Instagram ids (also the second id of Unified Login);
 //   4. in one transaction: blanks campaign parameters and errors, flow run variables,
 //      automation step logs and pending-step context; tombstones ad leads; deletes
-//      unanswered AI questions, tasks on its chats, WhatsApp form sessions and answers and its notifications;
+//      unanswered AI questions, tasks and customer tickets on it or its chats, WhatsApp form sessions and answers and its notifications;
+//      clears the contact's number where it was typed in a website pop-up and the code was never sent (v2.2-f);
 //      deletes the contact (conversations, messages with their message_transcripts, notes, tags, identities cascade);
 //      the link to the person's CRM record goes with the contact, and the CRM fields copied into it (v2.1-h); the CRM itself is not touched;
 //      deletes the realtime outbox copies of those rows; writes an audit row (counts only);
-//   5. expires the workspace's message log exports (best effort).
+//   5. deletes the prepared exports of the contact's chats and expires the workspace's message log exports (best effort).
 // Orders, payments, payment links, appointments and coupon redemptions are kept as
 // business and tax records with contact_id cleared. Each step is idempotent, so a
 // retried job repeats safely; a contact already gone makes the job a no-op.
@@ -26,6 +28,7 @@ import { Prisma } from '@prisma/client';
 import { MESSAGE_LOG_KIND } from '@/lib/analytics/report-kinds';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { removeChatExportsOfDeletedChats } from '@/lib/inbox/chat-export-storage';
 import { removeMedia, storageConfigured } from '@/lib/storage/server';
 
 export const CONTACT_ERASE_JOB = 'contact.erase';
@@ -90,6 +93,15 @@ async function expireMessageLogExports(accountId: string): Promise<void> {
   }
 }
 
+/** v3.0-f: the prepared exports of the contact's chats. Best effort: a file left behind is gone within 24 hours of its making. */
+async function removeChatExports(accountId: string): Promise<void> {
+  try {
+    if (await removeChatExportsOfDeletedChats(accountId)) console.error('[contact-erasure] chat export files left for the sweep');
+  } catch (error) {
+    console.error('[contact-erasure] chat exports not removed', error instanceof Error ? error.name : 'unknown');
+  }
+}
+
 /** The contact.erase job. Returns what was removed (counts only), or null when the contact is already gone. */
 export async function runContactErasure(accountId: string, payload: Record<string, unknown>, jobId?: string): Promise<ErasureCounts | null> {
   const contactId = payload.contactId;
@@ -111,10 +123,20 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     // number can move between workspaces (crm_erasure_phone_number_ids reads the tenant setting).
     const numbers = await tx.$queryRaw<{ phone_number_id: string }[]>`
       SELECT n AS phone_number_id FROM crm_erasure_phone_number_ids() n`;
-    return { contact: contact[0], media: media.map((r) => r.media_url), phoneNumberIds: numbers.map((r) => r.phone_number_id) };
+    // v3.2-d: the ids Instagram comments name this contact by (Unified Login: another id than their DMs, joined by dm_igsid).
+    const commenters = await tx.$queryRaw<{ id: string }[]>`
+      WITH own AS (SELECT instagram_account_id, external_id FROM contact_channel_identities
+        WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND instagram_account_id IS NOT NULL)
+      SELECT external_id AS id FROM own
+      UNION SELECT e.from_igsid FROM instagram_comment_events e JOIN own
+        ON e.instagram_account_id=own.instagram_account_id AND e.dm_igsid=own.external_id
+        WHERE e.account_id=${accountId}::uuid AND e.from_igsid IS NOT NULL`;
+    return { contact: contact[0], media: media.map((r) => r.media_url), phoneNumberIds: numbers.map((r) => r.phone_number_id),
+      commenterIds: commenters.map((r) => r.id) };
   }, worker);
   if (!found) {
     // A retry after the erasure committed: the step after it may not have run.
+    await removeChatExports(accountId);
     await expireMessageLogExports(accountId);
     return null;
   }
@@ -160,14 +182,23 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     WHERE tenant_id=${accountId}::uuid AND status IN ('done','failed') AND id<>${self}::uuid AND payload<>'{}'::jsonb AND ${mentions}`;
   const pendingDeliveries = await worker.$executeRaw`DELETE FROM jobs
     WHERE tenant_id=${accountId}::uuid AND type='webhook.delivery' AND status='pending' AND ${byId}`;
+  // v3.2-d: a comment webhook holds the comment's text and names only the commenter's Instagram id, never the contact's id.
+  // Whatever its status: a running one would keep its payload or be tried again. Its worker finds no row to finish.
+  // The key and its quotes cannot come from the text: inside it a quote is escaped.
+  const commentDeliveries = found.commenterIds.length ? await worker.$executeRaw`DELETE FROM jobs
+    WHERE tenant_id=${accountId}::uuid AND type='webhook.delivery'
+      AND payload->>'event'='instagram.comment_received'
+      AND EXISTS (SELECT 1 FROM unnest(${found.commenterIds}::text[]) AS c(id)
+        WHERE strpos(payload->>'payload', '"from_instagram_user_id":"' || c.id || '"') > 0)` : 0;
 
   // 4. Rows, in one transaction with the contact delete.
   const counts = await withTenant(scope, async (tx) => {
     const conversations = await tx.$queryRaw<{ id: string }[]>`
       SELECT id::text AS id FROM conversations WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid`;
     const where = Prisma.sql`account_id=${accountId}::uuid AND contact_id=${contactId}::uuid`;
-    const c: ErasureCounts = { mediaFiles, webhookReceipts, jobPayloads: jobPayloads + pendingDeliveries };
-    c.campaignRecipients = await tx.$executeRaw`UPDATE broadcast_recipients SET template_params=NULL, error_message=NULL WHERE ${where}`;
+    const c: ErasureCounts = { mediaFiles, webhookReceipts, jobPayloads: jobPayloads + pendingDeliveries + commentDeliveries };
+    c.campaignRecipients = await tx.$executeRaw`UPDATE broadcast_recipients SET template_params=NULL, error_message=NULL,
+      header_media_url=NULL WHERE ${where}`;
     c.flowRuns = await tx.$executeRaw`UPDATE flow_runs SET vars='{}'::jsonb WHERE ${where} AND vars<>'{}'::jsonb`;
     c.automationLogs = await tx.$executeRaw`UPDATE automation_logs SET steps_executed='[]'::jsonb, error_message=NULL WHERE ${where}`;
     c.automationSteps = await tx.$executeRaw`UPDATE automation_pending_executions SET context='{}'::jsonb WHERE ${where}`;
@@ -184,6 +215,12 @@ export async function runContactErasure(accountId: string, payload: Record<strin
       conversation_id = ANY(${conversations.map((r) => r.id)}::uuid[])
       OR (appointment_id IS NULL AND (contact_id=${contactId}::uuid
         OR deal_id IN (SELECT id FROM deals WHERE ${where}))))`;
+    // v2.2-d: customer tickets of the contact or its chats, with their history (cascade); also ones made before the switch went off.
+    c.tickets = await tx.$executeRaw`DELETE FROM tickets WHERE account_id=${accountId}::uuid AND (contact_id=${contactId}::uuid
+      OR conversation_id = ANY(${conversations.map((r) => r.id)}::uuid[]))`;
+    // v2.2-f: an unclaimed pop-up code has no contact, only the number somebody typed ('+<digits>'); a claimed one holds no number.
+    c.popupPhones = found.contact.phone ? await tx.$executeRaw`UPDATE web_popup_codes SET typed_phone=NULL
+      WHERE account_id=${accountId}::uuid AND claimed_at IS NULL AND typed_phone=${`+${found.contact.phone}`}` : 0;
     c.taskNotes = await tx.$executeRaw`UPDATE tasks SET note=NULL WHERE ${where} AND note IS NOT NULL`;
     // v1.3-o: failed webhook payloads are encrypted and cannot be searched for one contact, so the workspace's all go.
     c.webhookFailedPayloads = await tx.$executeRaw`DELETE FROM webhook_failed_payloads WHERE account_id=${accountId}::uuid`;
@@ -211,6 +248,7 @@ export async function runContactErasure(accountId: string, payload: Record<strin
       VALUES(${accountId}::uuid,${requestedBy}::uuid,'contact.erased',${contactId},${JSON.stringify(c)}::jsonb)`;
     return c;
   }, worker);
+  await removeChatExports(accountId);
   await expireMessageLogExports(accountId);
   return counts;
 }

@@ -6,7 +6,7 @@ import type { MessageTemplate } from '@/types';
 import type { TemplateDraftInput } from '@/components/templates/types';
 import { cardVariableKey } from '@/lib/whatsapp/template-send-params';
 
-export type PreviewMapping = { type: string; value: string };
+export type PreviewMapping = { type: string; value: string; fallback?: string };
 
 /** The contact whose values fill the preview: the newest contact, or none yet. */
 export interface PreviewSample {
@@ -20,9 +20,14 @@ export interface PreviewSample {
 /**
  * The value one mapped variable shows in the preview, or '' when it is not
  * known (nothing mapped yet, or the sample contact has no such value): the
- * preview then keeps the {{n}} chip.
+ * preview then keeps the {{n}} chip. A person without a value gets the mapping's fallback text (v3.1-a).
  */
 export function previewValue(mapping: PreviewMapping | undefined, sample: PreviewSample): string {
+  const own = ownValue(mapping, sample);
+  return own.trim() ? own : (mapping?.type !== 'static' && mapping?.value && mapping.fallback?.trim()) || own;
+}
+
+function ownValue(mapping: PreviewMapping | undefined, sample: PreviewSample): string {
   if (!mapping || !mapping.value) return '';
   switch (mapping.type) {
     case 'static':

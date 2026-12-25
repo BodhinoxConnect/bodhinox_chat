@@ -8,6 +8,7 @@
 import { appOrigin } from '@/lib/auth/csrf';
 import { gateLimit, requireItemRoom } from '@/lib/billing/limits';
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { queueRelinkedPractitioner } from '@/lib/integrations/google-calendar/connection';
 import { parseWorkingHours, type TimeRange, type WorkingHours } from '@/lib/inbox/working-hours';
 import { loadSettings } from './availability';
 import { CURRENT_ZONE_NAMES } from './time-zone-names';
@@ -422,6 +423,8 @@ export async function updateStaff(tx: TenantTransaction, accountId: string, user
       updated_at=now()
     WHERE account_id=${accountId}::uuid AND id=${id}::uuid
     RETURNING id, display_name, user_id, archived_at, meeting_host_email`.catch((e) => mapDbError(e, 'user_id'));
+  // v2.2-g: the coming appointments follow the practitioner to the new member's Google Calendar.
+  if (row.user_id !== current.user_id) await queueRelinkedPractitioner(tx, accountId, id);
   await audit(tx, accountId, userId, 'appointments.staff.updated', id, { fields: Object.keys(b) });
   return row;
 }

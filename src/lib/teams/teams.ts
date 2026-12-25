@@ -164,6 +164,8 @@ export async function updateTeam(tenant: TenantContext, id: string, input: TeamI
 export async function deleteTeam(tenant: TenantContext, id: string): Promise<void> {
   if (!isUuid(id)) throw new TeamError('not_found', 404);
   await withTenant(tenant, async (tx) => {
+    // v3.0-c: the team's own working hours go with it (no foreign key).
+    await tx.$executeRaw`DELETE FROM working_hours_overrides WHERE account_id=${tenant.accountId}::uuid AND scope_type='team' AND scope_id=${id}::uuid`;
     const deleted = await tx.$executeRaw`DELETE FROM teams WHERE account_id=${tenant.accountId}::uuid AND id=${id}::uuid`;
     if (!deleted) throw new TeamError('not_found', 404);
     await audit(tx, tenant, 'team.deleted', id, {});

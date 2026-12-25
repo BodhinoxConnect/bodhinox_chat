@@ -4,7 +4,7 @@
  * Commerce → Settings → Marketing, browse reminders (v1.4-b): one message to a signed-in shop buyer who looked at products and added
  * nothing. Renders nothing while BROWSE_REMINDER_ENABLED is off. Admins edit; agents read (the API and RLS enforce the same rule).
  */
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { AlertTriangle, Loader2 } from "lucide-react";
@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { OptionSelect } from "@/components/ui/option-select";
 import { BROWSE_LIMITS, type BrowseSettingsInput, type BrowseSettingsView } from "@/lib/commerce/browse-reminder-config";
 import type { NoticeTemplateOption, NoticeTemplatesView } from "@/lib/commerce/notice-templates";
+import { LoadFailedCard, useCardLoad } from "./card-load";
 import { useReportDirty } from "./section-dirty";
 
 const URL = "/api/commerce/marketing-settings/browse-reminder";
@@ -47,22 +48,21 @@ export function BrowseReminderCard({ canEdit }: { canEdit: boolean }) {
   const [busy, setBusy] = useState(false);
   useReportDirty("browse-reminder", view !== null && JSON.stringify(draft) !== JSON.stringify(toBrowseDraft(view)));
 
-  const show = (next: View) => {
+  const show = useCallback((next: View) => {
     setView(next);
     setDraft(toBrowseDraft(next));
-  };
-  useEffect(() => {
-    void (async () => {
-      const res = await authFetch(URL, { cache: "no-store" });
-      const data = res.ok ? ((await res.json()) as BrowseSettingsView) : null;
-      if (!data?.available) return;
-      show(data);
-      const templates = await authFetch("/api/commerce/notice-templates", { cache: "no-store" });
-      if (templates.ok) setOptions(((await templates.json()) as { templates: NoticeTemplatesView }).templates.options.filter((o) => o.category === "MARKETING"));
-    })().catch(() => undefined);
   }, []);
+  const { failed, load } = useCardLoad(useCallback(async () => {
+    const res = await authFetch(URL, { cache: "no-store" });
+    const data = res.ok ? ((await res.json()) as BrowseSettingsView) : null;
+    if (!data?.available) return res;
+    show(data);
+    const templates = await authFetch("/api/commerce/notice-templates", { cache: "no-store" });
+    if (templates.ok) setOptions(((await templates.json()) as { templates: NoticeTemplatesView }).templates.options.filter((o) => o.category === "MARKETING"));
+    return templates;
+  }, [show]));
 
-  if (!view || !draft) return null;
+  if (!view || !draft) return failed ? <LoadFailedCard title={t("title")} onRetry={() => void load()} /> : null;
   const save = async () => {
     const body = toBrowseInput(draft);
     if (!body) return void toast.error(t("errors.invalid"));

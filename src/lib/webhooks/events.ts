@@ -49,6 +49,11 @@ export const WEBHOOK_EVENTS = [
   'conversation.assigned', // a conversation was assigned to a team member
   'conversation.closed', // a conversation was closed
   'deal.created', // a deal was created
+  // Customer tickets (v2.2-e): queued with the change, delivered by tickets.event while CUSTOMER_TICKETS_ENABLED is on.
+  'ticket.created', // a customer ticket was created (ids only)
+  'ticket.status_changed', // a customer ticket changed status (ids only)
+  // v3.2-d: queued in the comment's own transaction (comment-event.ts), only while WEBHOOK_SOURCE_ENABLED is on.
+  'instagram.comment_received', // a comment was left on a connected Instagram account's post, ad or Live
 ] as const;
 
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
@@ -72,9 +77,28 @@ export function isCrmWebhookEvent(value: unknown): value is CrmWebhookEvent {
   return typeof value === 'string' && (CRM_WEBHOOK_EVENTS as readonly string[]).includes(value);
 }
 
+/** The customer ticket events (v2.2-e), selectable only while CUSTOMER_TICKETS_ENABLED is on. */
+export const TICKET_WEBHOOK_EVENTS = ['ticket.created', 'ticket.status_changed'] as const satisfies readonly WebhookEvent[];
+
+export function isTicketWebhookEvent(value: unknown): value is (typeof TICKET_WEBHOOK_EVENTS)[number] {
+  return typeof value === 'string' && (TICKET_WEBHOOK_EVENTS as readonly string[]).includes(value);
+}
+
 /** Server only (web and worker), off unless exactly "true". The browser reads it from GET /api/account/webhooks. */
 export function webhookCrmEventsEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return (env.WEBHOOK_CRM_EVENTS_ENABLED ?? '').trim() === 'true';
+}
+
+/** v3.2-d: selectable only while WEBHOOK_SOURCE_ENABLED is on. */
+export const SOURCE_WEBHOOK_EVENTS = ['instagram.comment_received'] as const satisfies readonly WebhookEvent[];
+
+export function isSourceWebhookEvent(value: unknown): value is (typeof SOURCE_WEBHOOK_EVENTS)[number] {
+  return typeof value === 'string' && (SOURCE_WEBHOOK_EVENTS as readonly string[]).includes(value);
+}
+
+/** Server only (web and worker), off unless exactly "true": the comment event, and `source` on webhooks and API conversations. */
+export function webhookSourceEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return (env.WEBHOOK_SOURCE_ENABLED ?? '').trim() === 'true';
 }
 
 /** Human-readable descriptions (surfaced in docs / a future UI). */
@@ -116,6 +140,9 @@ export const WEBHOOK_EVENT_DESCRIPTIONS: Record<WebhookEvent, string> = {
   'conversation.assigned': 'A conversation was assigned to a team member',
   'conversation.closed': 'A conversation was closed',
   'deal.created': 'A deal was created',
+  'ticket.created': 'A customer ticket was created (ids only, never its text)',
+  'ticket.status_changed': 'A customer ticket changed status (ids only, never its text)',
+  'instagram.comment_received': 'A comment was left on one of your Instagram posts or ads (sent only to endpoints that receive Instagram)',
 };
 
 /** Type-narrow an unknown value into a valid `WebhookEvent`. */
@@ -165,10 +192,11 @@ const ALL_CHANNELS: readonly WebhookChannel[] = [...WEBHOOK_CHANNELS, WEBCHAT_WE
  * - `conversation`: the channel of the conversation it is about (the caller
  *   passes it, or delivery reads it from `data.conversation_id`);
  * - `whatsapp`: a WhatsApp-only event (campaigns, templates);
+ * - `instagram`: an Instagram-only event (comments);
  * - `workspace`: not tied to a channel (orders, payments, appointments);
  *   every subscribed endpoint receives it, whatever its channels.
  */
-export type WebhookEventScope = 'conversation' | 'whatsapp' | 'workspace';
+export type WebhookEventScope = 'conversation' | 'whatsapp' | 'instagram' | 'workspace';
 
 export const WEBHOOK_EVENT_SCOPE: Record<WebhookEvent, WebhookEventScope> = {
   'message.received': 'conversation',
@@ -207,6 +235,9 @@ export const WEBHOOK_EVENT_SCOPE: Record<WebhookEvent, WebhookEventScope> = {
   'conversation.assigned': 'conversation',
   'conversation.closed': 'conversation',
   'deal.created': 'workspace',
+  'ticket.created': 'workspace',
+  'ticket.status_changed': 'workspace',
+  'instagram.comment_received': 'instagram',
 };
 
 export function isWebhookChannel(value: unknown): value is WebhookChannel {

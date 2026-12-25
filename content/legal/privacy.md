@@ -1,6 +1,6 @@
 # Privacy policy
 
-*Last updated: 22 December 2026*
+*Last updated: 23 December 2026*
 
 This policy explains what personal data Bodhinox Connect, operated by Bodhinox ("Bodhinox", "we", "us"), collects, why, who it is shared with, how long it is kept, and the choices and rights you have. It applies to the Bodhinox Connect website, the web application, the Bodhinox Connect app for Android and its public pages (booking and shop links), and to the messages the service sends and receives for its customers.
 
@@ -131,8 +131,8 @@ We may update this policy. We will post the new version here with its date, and 
 
 For privacy questions, requests and grievances, write to the address on our [Contact page](/contact). We acknowledge requests within 3 working days and complete verified requests within 30 days.
 
-**Grievance Officer:** Grievance Officer, Bodhinox, Boddavalasa, 19-124 Kondaveeti Sanakararao Narasannapeta 1, Narasannapeta, Andhra Pradesh 532421, India. Email: [contact@bodhinoxconnect.in](mailto:contact@bodhinoxconnect.in). We acknowledge within 3 working days and resolve verified requests within 30 days.
+**Grievance Officer:** Grievance Officer, Bodhinox, J9-2, Jagananna Colony, Jammu, Narasannapeta Mandal, Srikakulam District, Andhra Pradesh 532421, India. Email: [contact@bodhinoxconnect.in](mailto:contact@bodhinoxconnect.in). We acknowledge within 3 working days and resolve verified requests within 30 days.
 
 ## 14. Business details
 
-Bodhinox Connect is operated by Bodhinox. Udyam registration number: UDYAM-AP-09-0078130. Registered address: Boddavalasa, 19-124 Kondaveeti Sanakararao Narasannapeta 1, Narasannapeta, Andhra Pradesh 532421, India. Phone: +91 76758 16040. Email: [contact@bodhinoxconnect.in](mailto:contact@bodhinoxconnect.in).
+Bodhinox Connect is operated by Bodhinox. Udyam registration number: UDYAM-AP-09-0078130. Registered address: J9-2, Jagananna Colony, Jammu, Narasannapeta Mandal, Srikakulam District, Andhra Pradesh 532421, India. Phone: +91 76758 16040. Email: [contact@bodhinoxconnect.in](mailto:contact@bodhinoxconnect.in).

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { fixtures, login } from './fixtures';
 import { removeWorkspaces, seedWorkspace, withDb, type Workspace } from './journeys';
 
-// Settings → Privacy: the workspace export card and the owner's deletion request
+// Settings → Privacy: the workspace export card; Settings → General: the owner's deletion request
 // with its 30-day grace period and cancel. End-to-end runs have no private file
 // storage, so the export card must say exports are unavailable rather than offer
 // a request that cannot complete (export jobs are unit-tested in lib/jobs).
@@ -31,7 +31,7 @@ test.describe('[SEC-01] workspace export and deletion', () => {
 
   test('the owner requests deletion with a 30-day grace period and cancels it', async ({ page }) => {
     await login(page, workspace.owner);
-    await page.goto('/settings?tab=privacy');
+    await page.goto('/settings?tab=workspace');
     await page.getByRole('button', { name: 'Delete this workspace' }).click();
     const confirm = page.getByRole('button', { name: 'Request deletion' });
     await expect(confirm).toBeDisabled();
@@ -54,8 +54,8 @@ test.describe('[SEC-01] workspace export and deletion', () => {
 
   test('a non-owner cannot request deletion', async ({ page }) => {
     await login(page, fixtures().users.admin);
-    await page.goto('/settings?tab=privacy');
+    await page.goto('/settings?tab=workspace');
     await expect(page.getByText('Only the workspace owner can request deletion.')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Delete this workspace' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Delete this workspace' })).toBeDisabled();
   });
 });

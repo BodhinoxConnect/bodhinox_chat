@@ -25,15 +25,15 @@ vi.mock('./dom', () => ({
   },
 }));
 
-interface Chat { open(): void; close(): void; toggle(): void; on(event: string, fn: (count?: number) => void): () => void }
+interface Chat { open(): void; close(): void; toggle(): void; on(event: string, fn: (count?: number) => void): () => void; isOpen(): boolean }
 type Listener = (event?: unknown) => void;
 let page: Record<string, Listener[]>, win: Record<string, unknown>, where: { pathname: string; search: string; hash: string; origin: string };
-let store: Map<string, string>, blocked: boolean;
+let store: Map<string, string>, blocked: boolean, attrs: Record<string, string>, added: Record<string, unknown>[], extra: object;
 const chat = () => win.BodhinoxChat as Chat;
 const fire = (name: string, event?: unknown) => [...(page[name] ?? [])].forEach((fn) => fn(event));
 
 const body = (display?: unknown) => ({ key: KEY, max_message_length: 4000, poll: { open_ms: 3000, closed_ms: 20000 }, away: false,
-  labels: { open: 'Open', close: 'Close', unread: '{count}', title: 'Chat', dismiss: 'Dismiss' }, ...(display ? { display } : {}) });
+  labels: { open: 'Open', close: 'Close', unread: '{count}', title: 'Chat', dismiss: 'Dismiss' }, ...(display ? { display } : {}), ...extra });
 
 /** Runs the loader; `answer: false` leaves the config request open until the returned function is called. */
 async function load(display?: unknown, { answer = true, status = 200 } = {}): Promise<() => Promise<void>> {
@@ -63,18 +63,57 @@ beforeEach(() => {
   page = {};
   store = new Map();
   blocked = false;
+  attrs = { 'data-bodhinox-widget': KEY };
+  added = [];
+  extra = {};
   where = { pathname: '/', search: '', hash: '', origin: 'https://shop.example.com' };
   const listen = (name: string, fn: Listener) => { (page[name] ??= []).push(fn); };
   win = { addEventListener: listen, removeEventListener: (name: string, fn: Listener) => { page[name] = (page[name] ?? []).filter((f) => f !== fn); },
     scrollY: 0, innerHeight: 500 };
   vi.stubGlobal('window', win);
-  vi.stubGlobal('document', { currentScript: { getAttribute: () => KEY, src: `${APP}/widget/v1.js` }, addEventListener: listen, referrer: '', documentElement: { scrollHeight: 2000 } });
+  vi.stubGlobal('document', { currentScript: { getAttribute: (name: string) => attrs[name] ?? null, src: `${APP}/widget/v1.js`, nonce: 'n0nce' },
+    createElement: (tag: string) => ({ tag, set: {} as Record<string, string>, setAttribute(name: string, value: string) { this.set[name] = value; } }),
+    head: { appendChild: (node: Record<string, unknown>) => { added.push(node); } }, addEventListener: listen, referrer: '', documentElement: { scrollHeight: 2000 } });
   vi.stubGlobal('location', where);
   const guard = () => { if (blocked) throw new Error('blocked'); };
   vi.stubGlobal('localStorage', { getItem: (k: string) => { guard(); return store.get(k) ?? null; }, setItem: (k: string, v: string) => { guard(); store.set(k, v); },
     removeItem: (k: string) => { guard(); store.delete(k); } });
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+describe('[v2.2-f] website pop-ups', () => {
+  it('tells their script, which may arrive late, whether the chat is open, also when it opened by itself', async () => {
+    extra = { popups: true };
+    await load({ auto: { seconds: 1 } });
+    expect(chat().isOpen()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.state.open).toBe(true);
+    expect(chat().isOpen()).toBe(true);
+    chat().close();
+    expect(chat().isOpen()).toBe(false);
+  });
+
+  it('adds their script once, with the widget key and the nonce, when the config says so', async () => {
+    extra = { popups: true };
+    await load();
+    expect(added).toHaveLength(1);
+    expect(added[0]).toMatchObject({ tag: 'script', async: true, src: `${APP}/widget/popups-v1.js`, nonce: 'n0nce', set: { 'data-bodhinox-widget': KEY } });
+    expect(h.state.created).toBe(1);
+  });
+
+  it('adds nothing without pop-ups, for a value that is not true, or when the site switched them off', async () => {
+    await load();
+    leavePage();
+    extra = { popups: 'true' };
+    await load();
+    leavePage();
+    extra = { popups: true };
+    attrs['data-bodhinox-popups'] = 'off';
+    await load();
+    expect(added).toEqual([]);
+    expect(h.state.created).toBe(3);
+  });
+});
 
 describe('where it shows', () => {
   it('a config without display is the widget as before', async () => {

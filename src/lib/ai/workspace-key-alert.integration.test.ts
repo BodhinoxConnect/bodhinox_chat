@@ -66,7 +66,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('own AI key failures on Post
     await fail(acc, 'invalid_key')
     const raised = await alerts(acc)
     expect(raised.map((n) => n.user_id).sort()).toEqual([boss, admin].sort())
-    for (const n of raised) expect(n).toMatchObject({ type: 'ai_key_failing', title: 'Your AI provider key is failing', link: '/agents?tab=setup' })
+    for (const n of raised) expect(n).toMatchObject({ type: 'ai_key_failing', title: 'Your AI provider key is failing', link: '/settings?tab=ai-setup' })
     expect(JSON.stringify(raised)).not.toContain('secret')
     expect(await banner(acc)).toEqual({ code: 'invalid_key', since: expect.any(String) })
     await fail(acc, 'invalid_key', 2)

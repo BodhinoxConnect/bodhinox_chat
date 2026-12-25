@@ -18,7 +18,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { ArrowLeft, CalendarClock, Clock, FlaskConical, Send, Loader2, Users, Save, RotateCw } from 'lucide-react';
+import { ChevronLeft, CalendarClock, Clock, FlaskConical, Send, Loader2, Users, Save, RotateCw } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { timeZoneShortLabel } from '@/lib/time/workspace-time';
 import { templateTtlUiEnabled } from '@/lib/whatsapp/template-ttl';
@@ -47,6 +47,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { OptionSelect } from '@/components/ui/option-select';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useSendGuard } from '@/hooks/use-send-guard';
+import { DatePicker, TimePicker } from '@/components/ui/date-picker';
 
 const TEST_NUMBERS_KEY = 'bodhinox.campaignTestNumbers';
 
@@ -307,7 +308,7 @@ export function Step4ScheduleSend({
       )}
 
       {/* Summary Card */}
-      <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+      <div className="rounded-xl border border-border p-4 space-y-3">
         <p className="text-sm font-medium text-foreground">{t('scheduleSend.summary')}</p>
         <div className="grid grid-cols-2 gap-3 text-sm">
           <div>
@@ -405,7 +406,7 @@ export function Step4ScheduleSend({
       )}
 
       {/* Test send */}
-      <div className="rounded-xl border border-border bg-card p-4 space-y-2">
+      <div className="rounded-xl border border-border p-4 space-y-2">
         <div className="flex items-center gap-1">
           <p className="text-sm font-medium text-foreground">{t('scheduleSend.testTitle')}</p>
           <InfoHint text={t('scheduleSend.testHint')} />
@@ -427,7 +428,7 @@ export function Step4ScheduleSend({
       </div>
 
       {/* When to send */}
-      <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+      <div className="rounded-xl border border-border p-4 space-y-3">
         <p className="text-sm font-medium text-foreground">{t('scheduleSend.whenLabel')}</p>
         <div className="flex flex-wrap items-center gap-2">
           <SegmentedControl
@@ -444,14 +445,7 @@ export function Step4ScheduleSend({
         {later && (
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <Input
-                type="datetime-local"
-                aria-label={t('scheduleSend.scheduleAt')}
-                aria-describedby="broadcast-schedule-zone"
-                value={scheduleAt}
-                onChange={(e) => setScheduleAt(e.target.value)}
-                className="w-60 border-border bg-muted text-foreground"
-              />
+              <DatePicker time label={t('scheduleSend.scheduleAt')} value={scheduleAt} onChange={(v) => setScheduleAt(v)} aria-describedby="broadcast-schedule-zone" className="w-60" />
               <span id="broadcast-schedule-zone" className="text-sm text-muted-foreground">
                 {timeZone ? `${timeZone.replace(/_/g, ' ')} (${timeZoneShortLabel(timeZone, locale)})` : <Loader2 className="size-3.5 animate-spin" aria-label={tUi('loading')} />}
               </span>
@@ -466,7 +460,7 @@ export function Step4ScheduleSend({
       </div>
 
       {/* Quiet hours: sends outside the window wait until it opens. */}
-      <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+      <div className="rounded-xl border border-border p-4 space-y-3">
         <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm text-foreground">
           <span className="flex items-center gap-1">
             {tc('quietHours')}
@@ -479,21 +473,9 @@ export function Step4ScheduleSend({
         </label>
         {sendWindow && (
           <div className="flex flex-wrap items-center gap-2 text-sm text-foreground">
-            <Input
-              type="time"
-              aria-label={tc('windowFrom')}
-              value={formatClock(sendWindow.start)}
-              onChange={(e) => { const v = parseClock(e.target.value); if (v !== null) onSendWindowChange({ ...sendWindow, start: v }); }}
-              className="h-11 w-32 border-border bg-muted text-foreground"
-            />
+            <TimePicker label={tc('windowFrom')} value={formatClock(sendWindow.start)} onChange={(x) => { const v = parseClock(x); if (v !== null) onSendWindowChange({ ...sendWindow, start: v }); }} className="w-32" />
             <span className="text-muted-foreground">{tc('windowTo')}</span>
-            <Input
-              type="time"
-              aria-label={tc('windowUntil')}
-              value={formatClock(sendWindow.end)}
-              onChange={(e) => { const v = parseClock(e.target.value); if (v !== null) onSendWindowChange({ ...sendWindow, end: v }); }}
-              className="h-11 w-32 border-border bg-muted text-foreground"
-            />
+            <TimePicker label={tc('windowUntil')} value={formatClock(sendWindow.end)} onChange={(x) => { const v = parseClock(x); if (v !== null) onSendWindowChange({ ...sendWindow, end: v }); }} className="w-32" />
             <p className="w-full text-xs text-muted-foreground">
               {sendWindow.start === sendWindow.end ? tc('windowSame') : tc('windowZone', { zone: timeZone ?? 'UTC' })}
             </p>
@@ -504,7 +486,7 @@ export function Step4ScheduleSend({
         )}
       </div>
       {showFailedTag && onFailedTagChange && (
-        <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+        <div className="rounded-xl border border-border p-4 space-y-3">
           <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm text-foreground">
             <span className="flex items-center gap-1">
               {tc('failedTag')}
@@ -550,7 +532,7 @@ export function Step4ScheduleSend({
           disabled={isProcessing}
           className="text-muted-foreground"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ChevronLeft className="h-4 w-4" />
           {t('back')}
         </Button>
 

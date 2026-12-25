@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
 import { getDeliveryOptions, parseDeliveryOptions, saveDeliveryOptions } from '@/lib/commerce/delivery-options';
+import { revalidateShop } from '@/lib/commerce/shop-cache';
 import { storeErrorResponse } from '@/lib/commerce/store-settings';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
@@ -24,7 +25,9 @@ export async function PUT(request: Request) {
     const limit = await checkRateLimit(`commerce:delivery:${ctx.userId}`, RATE_LIMITS.adminAction);
     if (!limit.success) return rateLimitResponse(limit);
     const input = parseDeliveryOptions(await request.json().catch(() => null));
-    return NextResponse.json({ options: await saveDeliveryOptions({ ...tenantOf(ctx), userId: ctx.userId }, input) });
+    const options = await saveDeliveryOptions({ ...tenantOf(ctx), userId: ctx.userId }, input);
+    revalidateShop(ctx.accountId); // cash on delivery is said on product pages
+    return NextResponse.json({ options });
   } catch (error) {
     return storeErrorResponse(error);
   }

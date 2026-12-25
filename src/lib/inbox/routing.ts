@@ -1,7 +1,11 @@
+import { Prisma } from '@prisma/client';
+import { ownerFromAssignment } from '@/lib/contacts/owner-auto';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { agentStatusV2Enabled } from '@/lib/presence-away';
 import { teamExists, teamMemberIds } from '@/lib/teams/teams';
 import { membersWithChannelAccess, type ConversationChannelRef } from './channel-access';
+import { membersOnShift } from './hours';
 import { notSpamSql } from './spam/config';
 import { AUTO_ASSIGN_MODES, type AutoAssignMethod, type AutoAssignMode } from '@/types';
 import { webchatEnabled } from '@/lib/webchat/config';
@@ -26,6 +30,13 @@ import { webchatEnabled } from '@/lib/webchat/config';
  * 'basic' mode and the reassign hand-off). Equal counts go by rotation, so the
  * position still advances. Who is eligible does not change.
  *
+ * v3.0-d (ROUTING_V2_ENABLED): conditions.contact_fields compares the contact's
+ * fields and custom fields; while the switch is off, or once a named custom field
+ * is deleted, such a rule matches nothing. Every automatic pick also skips members
+ * outside their shift at the time of the pick (shifts exist only while
+ * WORKING_HOURS_V2_ENABLED is on too). AGENT_STATUS_V2_ENABLED: Busy members are
+ * skipped wherever Away ones are, and in 'basic' mode.
+ *
  * Admins manage rules through /api/inbox/routing-rules as themselves (RLS
  * admin write). The worker only reads rules and advances the round-robin
  * position. Only owners, admins and agents can receive conversations; a member
@@ -33,15 +44,15 @@ import { webchatEnabled } from '@/lib/webchat/config';
  */
 
 import {
-  MAX_KEYWORD_LENGTH, MAX_KEYWORDS, MAX_REASSIGN_MINUTES, MAX_ROUND_ROBIN_MEMBERS, MAX_ROUTING_RULES, MAX_RULE_NAME, MAX_TAG_CONDITIONS,
-  type AssignTo, type RoutingConditions, type RoutingRule, type RoutingRuleInput,
+  CONTACT_FIELD_KEYS, FIELD_OPS, MAX_FIELD_CONDITIONS, MAX_FIELD_VALUE, MAX_KEYWORD_LENGTH, MAX_KEYWORDS, MAX_REASSIGN_MINUTES, MAX_ROUND_ROBIN_MEMBERS, MAX_ROUTING_RULES, MAX_RULE_NAME, MAX_TAG_CONDITIONS,
+  type AssignTo, type ContactFieldCondition, type ContactFieldKey, type FieldOp, type RoutingConditions, type RoutingRule, type RoutingRuleInput,
 } from './routing-contract';
 
 export * from './routing-contract';
 
 export type RoutingErrorCode =
   | 'invalid_name' | 'invalid_conditions' | 'invalid_assignee' | 'invalid_reassign' | 'invalid_order'
-  | 'unknown_tag' | 'unknown_member' | 'unknown_number' | 'unknown_team' | 'unknown_widget' | 'limit' | 'not_found' | 'invalid_capacity';
+  | 'unknown_tag' | 'unknown_member' | 'unknown_number' | 'unknown_team' | 'unknown_widget' | 'unknown_field' | 'limit' | 'not_found' | 'invalid_capacity';
 
 export class RoutingRuleError extends Error {
   constructor(readonly code: RoutingErrorCode, readonly status: 400 | 404 | 409 = 400) {
@@ -65,15 +76,45 @@ export function normalizeKeywordText(text: string): string {
   return text.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
+export const routingV2Enabled = (env: Record<string, string | undefined> = process.env): boolean => env.ROUTING_V2_ENABLED === 'true';
+
+/** The text two field values are compared as; a phone number is its digits. */
+const fieldText = (text: string, phone: boolean) => (phone ? normalizeKeywordText(text).replace(/\D/g, '') : normalizeKeywordText(text));
+
+function parseFieldConditions(value: unknown): ContactFieldCondition[] | null {
+  if (!Array.isArray(value) || value.length > MAX_FIELD_CONDITIONS) return null;
+  const out: ContactFieldCondition[] = [];
+  for (const item of value) {
+    if (!isObject(item) || Object.keys(item).some((key) => !['field', 'custom_field_id', 'op', 'value'].includes(key))) return null;
+    if (!(FIELD_OPS as readonly unknown[]).includes(item.op)) return null;
+    const op = item.op as FieldOp;
+    let target: { field: ContactFieldKey } | { custom_field_id: string };
+    if (item.field !== undefined && item.custom_field_id === undefined && (CONTACT_FIELD_KEYS as readonly unknown[]).includes(item.field))
+      target = { field: item.field as ContactFieldKey };
+    else if (item.field === undefined && isUuid(item.custom_field_id)) target = { custom_field_id: item.custom_field_id.toLowerCase() };
+    else return null;
+    if (op === 'is_set' || op === 'is_not_set') {
+      out.push({ ...target, op });
+      continue;
+    }
+    if (typeof item.value !== 'string') return null;
+    const text = fieldText(item.value, item.field === 'phone');
+    if (!text || text.length > MAX_FIELD_VALUE) return null;
+    out.push({ ...target, op, value: text });
+  }
+  return out;
+}
+
 /**
  * allowWebchat: writes pass webchatEnabled() so 'webchat' is refused while the switch is off; reads of
  * stored rules pass true so a rule saved while it was on keeps its channel after a rollback (otherwise
- * it would list as 'Any channel' and a re-save would turn it into a catch-all).
+ * it would list as 'Any channel' and a re-save would turn it into a catch-all). allowFields: the same for
+ * contact_fields (v3.0-d), with routingV2Enabled().
  */
-export function parseConditions(value: unknown, allowWebchat = false): RoutingConditions | null {
+export function parseConditions(value: unknown, allowWebchat = false, allowFields = false): RoutingConditions | null {
   if (value === undefined || value === null) return {};
   if (!isObject(value)) return null;
-  const allowed = new Set(['tags_any', 'keywords_any', 'whatsapp_config_id', 'channel', 'web_widget_id', 'within_working_hours']);
+  const allowed = new Set(['tags_any', 'keywords_any', 'whatsapp_config_id', 'channel', 'web_widget_id', 'within_working_hours', 'contact_fields']);
   if (Object.keys(value).some((key) => !allowed.has(key))) return null;
   const out: RoutingConditions = {};
   if (value.tags_any !== undefined) {
@@ -109,6 +150,11 @@ export function parseConditions(value: unknown, allowWebchat = false): RoutingCo
     if (typeof value.within_working_hours !== 'boolean') return null;
     out.within_working_hours = value.within_working_hours;
   }
+  if (value.contact_fields !== undefined && value.contact_fields !== null) {
+    const fields = parseFieldConditions(value.contact_fields);
+    if (!fields || (fields.length && !allowFields)) return null;
+    if (fields.length) out.contact_fields = fields;
+  }
   return out;
 }
 
@@ -123,12 +169,15 @@ export function parseAssignTo(value: unknown): AssignTo | null {
   return null;
 }
 
-/** Validate a create/update body. Throws RoutingRuleError with a field code. */
-export function parseRoutingRuleInput(body: unknown): RoutingRuleInput {
+/**
+ * Validate a create/update body. Throws RoutingRuleError with a field code. `update`: contact conditions pass while
+ * ROUTING_V2_ENABLED is off too; updateRoutingRule then takes only the ones the rule already has.
+ */
+export function parseRoutingRuleInput(body: unknown, update = false): RoutingRuleInput {
   if (!isObject(body)) throw new RoutingRuleError('invalid_name');
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   if (!name || name.length > MAX_RULE_NAME) throw new RoutingRuleError('invalid_name');
-  const conditions = parseConditions(body.conditions, webchatEnabled());
+  const conditions = parseConditions(body.conditions, webchatEnabled(), update || routingV2Enabled());
   if (!conditions) throw new RoutingRuleError('invalid_conditions');
   const assignTo = parseAssignTo(body.assign_to);
   if (!assignTo) throw new RoutingRuleError('invalid_assignee');
@@ -141,9 +190,15 @@ export function parseRoutingRuleInput(body: unknown): RoutingRuleInput {
 
 /** Rule rows read from the database: anything malformed matches nothing. */
 export function readRule(row: { conditions: unknown; assign_to: unknown }): { conditions: RoutingConditions; assignTo: AssignTo } | null {
-  const conditions = parseConditions(row.conditions, true);
+  const conditions = parseConditions(row.conditions, true, true);
   const assignTo = parseAssignTo(row.assign_to);
   return conditions && assignTo ? { conditions, assignTo } : null;
+}
+
+/** The contact's values for contact_fields conditions; custom holds only fields that still exist. */
+export interface ContactFacts {
+  fields: Record<ContactFieldKey, string | null>;
+  custom: ReadonlyMap<string, string | null>;
 }
 
 export interface RoutingContext {
@@ -161,11 +216,32 @@ export interface RoutingContext {
   /** The website widget of a web chat (v1.2-w7). */
   webWidgetId?: string | null;
   withinWorkingHours: boolean;
+  /** v3.0-d: whose fields contact_fields conditions compare; pickRoutingRule loads `contact` from it when a rule needs it. */
+  contactId?: string;
+  contact?: ContactFacts;
 }
 
 /** The conversation's channel ids for per-channel team access (channel-access.ts). */
 function channelRef(context: RoutingContext): ConversationChannelRef {
   return { channel: context.channel ?? 'whatsapp', whatsapp_config_id: context.whatsappConfigId, instagram_account_id: context.instagramAccountId ?? null };
+}
+
+/** One contact field condition; a custom field that no longer exists never holds, whatever the comparison. */
+export function fieldConditionHolds(condition: ContactFieldCondition, facts: ContactFacts): boolean {
+  const custom = 'custom_field_id' in condition;
+  if (custom && !facts.custom.has(condition.custom_field_id)) return false;
+  const raw = custom ? facts.custom.get(condition.custom_field_id) : facts.fields[condition.field];
+  const text = fieldText(raw ?? '', !custom && condition.field === 'phone');
+  if (condition.op === 'is_set') return text !== '';
+  if (condition.op === 'is_not_set') return text === '';
+  const value = condition.value;
+  if (!value) return false;
+  switch (condition.op) {
+    case 'equals': return text === value;
+    case 'not_equals': return text !== value;
+    case 'contains': return text.includes(value);
+    case 'starts_with': return text.startsWith(value);
+  }
 }
 
 /** Every condition present must hold; a rule without conditions matches everything. */
@@ -179,6 +255,11 @@ export function ruleMatches(conditions: RoutingConditions, context: RoutingConte
   if (conditions.channel && conditions.channel !== context.channel) return false;
   if (conditions.web_widget_id && conditions.web_widget_id !== context.webWidgetId?.toLowerCase()) return false;
   if (conditions.within_working_hours !== undefined && conditions.within_working_hours !== context.withinWorkingHours) return false;
+  if (conditions.contact_fields?.length) {
+    const facts = context.contact;
+    // No facts (the switch is off, or the contact is gone): never broader than the admin wrote.
+    if (!facts || !conditions.contact_fields.every((condition) => fieldConditionHolds(condition, facts))) return false;
+  }
   return true;
 }
 
@@ -233,26 +314,39 @@ export async function eligibleMembers(tx: TenantTransaction, accountId: string, 
 /**
  * `members` without those who switched themselves to Away (member_presence.manual_away,
  * owner decision D2). Automatic picks only (rules, reassignment, round robin): a person
- * assigning a chat by hand may still give it to an away member.
+ * assigning a chat by hand may still give it to an away member. With AGENT_STATUS_V2_ENABLED
+ * (v3.0-d) also without those who are Busy (manual_busy).
  */
 export async function withoutAway(tx: TenantTransaction, accountId: string, members: ReadonlySet<string>): Promise<Set<string>> {
   if (!members.size) return new Set();
   const away = await tx.$queryRaw<{ user_id: string }[]>`SELECT user_id::text AS user_id FROM member_presence
-    WHERE account_id=${accountId}::uuid AND user_id=ANY(${[...members]}::uuid[]) AND manual_away`;
+    WHERE account_id=${accountId}::uuid AND user_id=ANY(${[...members]}::uuid[])
+      AND (manual_away ${agentStatusV2Enabled() ? Prisma.sql`OR manual_busy` : Prisma.empty})`;
   const skip = new Set(away.map((row) => row.user_id.toLowerCase()));
   return new Set([...members].filter((id) => !skip.has(id)));
 }
 
+/** `members` without those outside their shift at `at` (v3.0-d). Everyone, without a query, while ROUTING_V2_ENABLED is off. */
+export async function onShift(tx: TenantTransaction, accountId: string, members: ReadonlySet<string>, at: Date = new Date()): Promise<Set<string>> {
+  if (!routingV2Enabled() || !members.size) return new Set(members);
+  return membersOnShift(tx, accountId, [...members], at);
+}
+
 /**
  * The target with a team resolved to its members, and those who may take this conversation now: an owner, admin or
- * agent with access to its channel, not Away and under their max_open_conversations.
+ * agent with access to its channel, not Away or Busy, under their max_open_conversations and on shift at `at`.
  */
 export async function eligibleForAssignTo(tx: TenantTransaction, accountId: string, target: AssignTo,
-  conversation: ConversationChannelRef): Promise<{ assignTo: AssignTo; eligible: Set<string> }> {
+  conversation: ConversationChannelRef, at: Date = new Date()): Promise<{ assignTo: AssignTo; eligible: Set<string> }> {
   const assignTo = await resolveAssignTo(tx, accountId, target);
-  const eligible = await withinCapacity(tx, accountId, await withoutAway(tx, accountId,
-    await membersWithChannelAccess(tx, accountId, await eligibleMembers(tx, accountId, ruleMembers(assignTo)), conversation)));
+  const eligible = await onShift(tx, accountId, await withinCapacity(tx, accountId, await withoutAway(tx, accountId,
+    await membersWithChannelAccess(tx, accountId, await eligibleMembers(tx, accountId, ruleMembers(assignTo)), conversation))), at);
   return { assignTo, eligible };
+}
+
+/** The custom fields a rule's contact_fields conditions name, each once. */
+function customFieldIds(conditions: RoutingConditions): string[] {
+  return [...new Set((conditions.contact_fields ?? []).flatMap((c) => ('custom_field_id' in c ? [c.custom_field_id] : [])))];
 }
 
 // ---------------------------------------------------------------- admin CRUD
@@ -268,7 +362,7 @@ function toRule(row: RuleRow): RoutingRule {
     name: row.name,
     position: row.position,
     enabled: row.enabled,
-    conditions: parseConditions(row.conditions, true) ?? {},
+    conditions: parseConditions(row.conditions, true, true) ?? {},
     assign_to: parseAssignTo(row.assign_to) ?? { mode: 'round_robin', user_ids: [] },
     reassign_after_minutes: row.reassign_after_minutes,
     created_at: row.created_at.toISOString(),
@@ -281,8 +375,8 @@ async function selectRules(tx: TenantTransaction, accountId: string): Promise<Ru
     FROM routing_rules WHERE account_id=${accountId}::uuid ORDER BY position,created_at,id`;
 }
 
-/** Tags, numbers, widgets and members a rule names must belong to this workspace. */
-async function assertReferences(tx: TenantTransaction, accountId: string, input: RoutingRuleInput): Promise<void> {
+/** Tags, numbers, widgets, custom fields and members a rule names must belong to this workspace. */
+async function assertReferences(tx: TenantTransaction, accountId: string, input: RoutingRuleInput, fieldsKept = false): Promise<void> {
   const tags = input.conditions.tags_any ?? [];
   if (tags.length) {
     const found = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM tags
@@ -298,6 +392,12 @@ async function assertReferences(tx: TenantTransaction, accountId: string, input:
     const found = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM web_widgets
       WHERE account_id=${accountId}::uuid AND id=${input.conditions.web_widget_id}::uuid AND deleted_at IS NULL`;
     if (!found.length) throw new RoutingRuleError('unknown_widget');
+  }
+  const customFields = fieldsKept ? [] : customFieldIds(input.conditions);
+  if (customFields.length) {
+    const found = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM custom_fields
+      WHERE account_id=${accountId}::uuid AND id=ANY(${customFields}::uuid[])`;
+    if (found[0]?.n !== customFields.length) throw new RoutingRuleError('unknown_field');
   }
   if (input.assign_to.mode === 'team') {
     if (!(await teamExists(tx, accountId, input.assign_to.team_id))) throw new RoutingRuleError('unknown_team');
@@ -330,7 +430,17 @@ export async function createRoutingRule(tenant: TenantContext, input: RoutingRul
 export async function updateRoutingRule(tenant: TenantContext, id: string, input: RoutingRuleInput): Promise<RoutingRule> {
   if (!isUuid(id)) throw new RoutingRuleError('not_found', 404);
   return withTenant(tenant, async (tx) => {
-    await assertReferences(tx, tenant.accountId, input);
+    // While the switch is off a rule keeps the contact conditions it has, so it can still be renamed or turned off; new
+    // or changed ones are refused. A custom field deleted since is no obstacle: the sheet cannot remove the condition.
+    const fieldsKept = !routingV2Enabled() && !!input.conditions.contact_fields?.length;
+    if (fieldsKept) {
+      const [stored] = await tx.$queryRaw<{ conditions: unknown }[]>`SELECT conditions FROM routing_rules
+        WHERE account_id=${tenant.accountId}::uuid AND id=${id}::uuid FOR UPDATE`;
+      if (!stored) throw new RoutingRuleError('not_found', 404);
+      const kept = parseConditions(stored.conditions, true, true)?.contact_fields;
+      if (JSON.stringify(kept) !== JSON.stringify(input.conditions.contact_fields)) throw new RoutingRuleError('invalid_conditions');
+    }
+    await assertReferences(tx, tenant.accountId, input, fieldsKept);
     const rows = await tx.$queryRaw<RuleRow[]>`UPDATE routing_rules SET name=${input.name},enabled=${input.enabled},
         conditions=${JSON.stringify(input.conditions)}::jsonb,assign_to=${JSON.stringify(input.assign_to)}::jsonb,
         reassign_after_minutes=${input.reassign_after_minutes}
@@ -479,16 +589,18 @@ export async function withinCapacity(tx: TenantTransaction, accountId: string, m
  * already in the count.
  */
 async function pickBasicAssignee(tx: TenantTransaction, accountId: string, conversation: ConversationChannelRef,
-  method: AutoAssignMethod): Promise<string | null> {
+  method: AutoAssignMethod, at: Date): Promise<string | null> {
   const online = await tx.$queryRaw<{ user_id: string }[]>`
     SELECT m.user_id::text AS user_id FROM account_memberships m
     JOIN member_presence p ON p.account_id=m.account_id AND p.user_id=m.user_id
     WHERE m.account_id=${accountId}::uuid AND m.role IN ('owner','admin','agent')
       AND p.status='online' AND p.last_seen_at > now() - make_interval(secs => ${ONLINE_WITHIN_SECONDS})
+      ${agentStatusV2Enabled() ? Prisma.sql`AND NOT p.manual_busy` : Prisma.empty}
     ORDER BY m.user_id::text`;
   const ordered = online.map((row) => row.user_id.toLowerCase());
   // A member limited to other channels is skipped (per-channel team access).
-  const eligible = await withinCapacity(tx, accountId, await membersWithChannelAccess(tx, accountId, ordered, conversation));
+  const eligible = await onShift(tx, accountId,
+    await withinCapacity(tx, accountId, await membersWithChannelAccess(tx, accountId, ordered, conversation)), at);
   if (!eligible.size) return null;
   await tx.$executeRaw`INSERT INTO assignment_cursors(account_id) VALUES (${accountId}::uuid) ON CONFLICT (account_id) DO NOTHING`;
   const [cursor] = await tx.$queryRaw<{ last_user_id: string | null }[]>`
@@ -504,9 +616,20 @@ async function pickBasicAssignee(tx: TenantTransaction, accountId: string, conve
   return next;
 }
 
+/** The contact's fields and the named custom fields that still exist; undefined when the contact is not in this workspace. */
+async function loadContactFacts(tx: TenantTransaction, accountId: string, contactId: string, fieldIds: string[]): Promise<ContactFacts | undefined> {
+  const [fields] = await tx.$queryRaw<ContactFacts['fields'][]>`SELECT name,email,company,city,phone FROM contacts
+    WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`;
+  if (!fields) return undefined;
+  const custom = fieldIds.length ? await tx.$queryRaw<{ id: string; value: string | null }[]>`SELECT f.id::text AS id,v.value FROM custom_fields f
+    LEFT JOIN contact_custom_values v ON v.account_id=f.account_id AND v.custom_field_id=f.id AND v.contact_id=${contactId}::uuid
+    WHERE f.account_id=${accountId}::uuid AND f.id=ANY(${fieldIds}::uuid[])` : [];
+  return { fields, custom: new Map(custom.map((row) => [row.id.toLowerCase(), row.value])) };
+}
+
 /**
  * Picks an assignee for an unassigned conversation from the enabled rules in
- * position order. Runs in the worker's tenant transaction; the caller writes
+ * position order. `at` is the time of the pick (shifts). Runs in the worker's tenant transaction; the caller writes
  * the assignment. Locks the winning rule row so concurrent inbounds advance a
  * round robin one step each.
  */
@@ -514,6 +637,7 @@ export async function pickRoutingRule(
   tx: TenantTransaction,
   accountId: string,
   context: RoutingContext,
+  at: Date = new Date(),
 ): Promise<RouteResult | null> {
   // Stage 5: 'off' assigns nothing; 'basic' spreads over online agents; 'rules' (the default) is below.
   const mode = await readAssignMode(tx, accountId);
@@ -521,20 +645,24 @@ export async function pickRoutingRule(
   const method = await readAssignMethod(tx, accountId);
   if (method === 'fewest_open') await lockWorkload(tx, accountId);
   if (mode === 'basic') {
-    const assignee = await pickBasicAssignee(tx, accountId, channelRef(context), method);
+    const assignee = await pickBasicAssignee(tx, accountId, channelRef(context), method, at);
     return assignee ? { ruleId: null, assignee, reassignAfterMinutes: null } : null;
   }
-  const rules = await tx.$queryRaw<{ id: string; conditions: unknown; assign_to: unknown; reassign_after_minutes: number | null }[]>`
+  const rows = await tx.$queryRaw<{ id: string; conditions: unknown; assign_to: unknown; reassign_after_minutes: number | null }[]>`
     SELECT id::text AS id,conditions,assign_to,reassign_after_minutes FROM routing_rules
     WHERE account_id=${accountId}::uuid AND enabled ORDER BY position,created_at,id LIMIT ${MAX_ROUTING_RULES}`;
-  for (const rule of rules) {
-    const parsed = readRule(rule);
+  const rules = rows.map((rule) => ({ rule, parsed: readRule(rule) }));
+  // v3.0-d: the contact is read once, and only when an enabled rule asks about its fields.
+  if (routingV2Enabled() && isUuid(context.contactId) && rules.some(({ parsed }) => parsed?.conditions.contact_fields?.length))
+    context = { ...context, contact: await loadContactFacts(tx, accountId, context.contactId,
+      [...new Set(rules.flatMap(({ parsed }) => (parsed ? customFieldIds(parsed.conditions) : [])))]) };
+  for (const { rule, parsed } of rules) {
     if (!parsed || !ruleMatches(parsed.conditions, context)) continue;
     const locked = await tx.$queryRaw<{ last: string | null }[]>`SELECT round_robin_last_user_id::text AS last FROM routing_rules
       WHERE account_id=${accountId}::uuid AND id=${rule.id}::uuid AND enabled FOR UPDATE`;
     if (!locked.length) continue;
-    // An agent at their max_open_conversations, limited to other channels, or Away is skipped; if none is left the rule falls through.
-    const { assignTo, eligible } = await eligibleForAssignTo(tx, accountId, parsed.assignTo, channelRef(context));
+    // An agent at their max_open_conversations, limited to other channels, Away, Busy or off shift is skipped; if none is left the rule falls through.
+    const { assignTo, eligible } = await eligibleForAssignTo(tx, accountId, parsed.assignTo, channelRef(context), at);
     // Counted under lockWorkload: the assignment made before this one is committed.
     const assignee = method === 'fewest_open' && assignTo.mode === 'round_robin'
       ? fewestOpen(rotationAfter(assignTo.user_ids, locked[0].last).filter((id) => eligible.has(id)), await openCounts(tx, accountId, [...eligible]))
@@ -628,9 +756,9 @@ export async function runReassign(accountId: string, raw: Record<string, unknown
     const assignTo = await resolveAssignTo(tx, accountId, parsed.assignTo);
     const byWorkload = assignTo.mode === 'round_robin' && (await readAssignMethod(tx, accountId)) === 'fewest_open';
     if (byWorkload) await lockWorkload(tx, accountId);
-    // A member who switched to Away is not handed the chat (D2).
-    const eligible = await withinCapacity(tx, accountId, await withoutAway(tx, accountId,
-      await membersWithChannelAccess(tx, accountId, await eligibleMembers(tx, accountId, ruleMembers(assignTo)), row)));
+    // A member who switched to Away (D2) or Busy, or is off shift (v3.0-d), is not handed the chat.
+    const eligible = await onShift(tx, accountId, await withinCapacity(tx, accountId, await withoutAway(tx, accountId,
+      await membersWithChannelAccess(tx, accountId, await eligibleMembers(tx, accountId, ruleMembers(assignTo)), row))), now);
     const next = byWorkload && assignTo.mode === 'round_robin'
       ? fewestOpen(rotationAfter(assignTo.user_ids, job.assignee).filter((id) => id !== job.assignee && eligible.has(id)),
         await openCounts(tx, accountId, [...eligible]))
@@ -638,6 +766,7 @@ export async function runReassign(accountId: string, raw: Record<string, unknown
     if (!next) return 'no_member';
     const assigned = await tx.$queryRaw<{ at: Date }[]>`UPDATE conversations SET assigned_agent_id=${next}::uuid
       WHERE account_id=${accountId}::uuid AND id=${job.conversationId}::uuid RETURNING now() AS at`;
+    await ownerFromAssignment(tx, { accountId }, [job.conversationId], next);
     if (job.attempt + 1 < MAX_REASSIGNS)
       await queueReassign(tx, {
         accountId, conversationId: job.conversationId, ruleId: job.ruleId, assignee: next, cycle: job.cycle, attempt: job.attempt + 1,

@@ -247,12 +247,28 @@ describe('when enabled', () => {
   });
 
   it('probes a Page link for health and treats a Page that links nothing as no account', async () => {
-    fetchMock.mockResolvedValueOnce(json({ id: '501', instagram_business_account: { id: '17841400000000001' } }));
-    expect(await probePageLink('501', PAGE_TOKEN)).toBe('17841400000000001');
+    fetchMock.mockResolvedValueOnce(json({ id: '501', instagram_business_account: { id: '17841400000000001', username: 'shop' } }));
+    expect(await probePageLink('501', PAGE_TOKEN)).toEqual({ id: '17841400000000001', username: 'shop' });
+    expect(String(fetchMock.mock.calls[0][0])).toContain('fields=instagram_business_account%7Bid%2Cusername%7D');
     expect((fetchMock.mock.calls[0][1] as RequestInit).headers).toMatchObject({ Authorization: `Bearer ${PAGE_TOKEN}` });
     expect(String(fetchMock.mock.calls[0][0])).not.toContain(PAGE_TOKEN);
     fetchMock.mockResolvedValueOnce(json({ id: '501' }));
     expect(await probePageLink('501', PAGE_TOKEN)).toBeNull();
     expect(await codeOf(probePageLink('5/../x', PAGE_TOKEN))).toBe('invalid_request');
+  });
+
+  it('still reads the Page link when Meta refuses the username, and passes every other refusal on', async () => {
+    const refuse = (code: number, status = 400) => json({ error: { message: 'no', type: 'OAuthException', code } }, status);
+    fetchMock.mockResolvedValueOnce(refuse(10)).mockResolvedValueOnce(json({ id: '501', instagram_business_account: { id: '17841400000000001' } }));
+    expect(await probePageLink('501', PAGE_TOKEN)).toEqual({ id: '17841400000000001', username: null });
+    expect(String(fetchMock.mock.calls[1][0])).toMatch(/fields=instagram_business_account$/);
+    fetchMock.mockClear();
+    fetchMock.mockResolvedValueOnce(refuse(200)).mockResolvedValueOnce(refuse(200));
+    await expect(probePageLink('501', PAGE_TOKEN)).rejects.toMatchObject({ code: 200 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    fetchMock.mockClear();
+    fetchMock.mockResolvedValueOnce(refuse(190));
+    await expect(probePageLink('501', PAGE_TOKEN)).rejects.toMatchObject({ code: 190 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

@@ -22,7 +22,7 @@ export function BridgeBar({ bridges, invites, now: fixedNow }: Pick<CallsSnapsho
   return (
     <div
       data-testid="bridge-bar" data-status={guest.joinedAt === null ? 'connecting' : 'joined'}
-      className="fixed bottom-4 left-1/2 z-50 flex w-[min(94vw,34rem)] -translate-x-1/2 flex-wrap items-center gap-2 rounded-2xl border border-border/60 bg-popover/90 p-3 text-popover-foreground shadow-lg backdrop-blur-xl"
+      className="fixed bottom-4 max-lg:bottom-[calc(var(--mobile-tabs,8px)+8px)] left-1/2 z-50 flex w-[min(94vw,34rem)] -translate-x-1/2 flex-wrap items-center gap-2 rounded-2xl border border-border/60 bg-popover/90 p-3 text-popover-foreground shadow-lg backdrop-blur-xl"
     >
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">{callerName(guest.call, t('unknownCaller'))}</p>

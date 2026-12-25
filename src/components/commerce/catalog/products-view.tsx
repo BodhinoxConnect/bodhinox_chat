@@ -20,7 +20,6 @@ import { fetchProducts, type CatalogPublic, type ProductFilter, type ProductPubl
 import { productPrice } from "./product-picker";
 import { OptionSelect } from "@/components/ui/option-select";
 import { Checkbox } from "@/components/ui/checkbox";
-import { PageHeader } from "@/components/ui/page-header";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { PageLoading } from "@/components/ui/page-loading";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -78,8 +77,6 @@ export function ProductsView() {
 
   return (
     <div className="space-y-5" data-support-area="commerce.products">
-      <PageHeader className="mb-0" title={t("title")} subtitle={t("description")} />
-
       <CatalogManager canManage={canManage} onChanged={setCatalogs} />
 
       <section className="space-y-3" aria-labelledby="products-heading">
@@ -147,7 +144,7 @@ export function ProductsView() {
                             <span className="h-10 w-10 shrink-0 rounded-lg bg-muted" aria-hidden />
                           )}
                           <div className="min-w-0">
-                            <p className="truncate font-medium text-foreground">{p.name}</p>
+                            <p className="whitespace-normal wrap-anywhere font-medium text-foreground">{p.name}</p>
                             {p.is_hidden && <Badge variant="secondary">{t("hidden")}</Badge>}
                           </div>
                         </div>

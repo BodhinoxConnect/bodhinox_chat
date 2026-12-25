@@ -390,7 +390,7 @@ describe.skipIf(!fixtureDatabaseUrls())('message log on PostgreSQL', { timeout: 
     await expect(requestMessageLogExport({ ...actor(a), userId: a.users.agent.userId, role: 'agent' }, input())).rejects.toMatchObject({ code: 'not_found' });
     const insert = (kind: string) => q(`INSERT INTO report_runs(account_id,kind,format,params,requested_by,email_requested,expires_at)
       VALUES($1,$2,'csv','{}',$3,false,now()) RETURNING kind`, [b.accountId, kind, b.users.owner.userId]);
-    for (const kind of ['campaign_daily', 'ads_summary', 'call_summary', 'message_log']) expect(await insert(kind)).toEqual([{ kind }]);
+    for (const kind of ['campaign_daily', 'ads_summary', 'call_summary', 'message_log', 'ticket_summary']) expect(await insert(kind)).toEqual([{ kind }]);
     await expect(insert('everything')).rejects.toThrow(/report_runs_kind_check/);
   });
 });

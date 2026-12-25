@@ -45,6 +45,18 @@ describe('GET /api/appointments/staff', () => {
     expect(h.sql[0]).not.toMatch(/meeting_host_email/);
   });
 
+  it('says from the settings alone whether the Google Calendar card has anything to show', async () => {
+    for (const [enabled, id, mode] of [['', '', 'off'], ['', 'x', 'remove_only'], ['true', 'x', 'on']]) {
+      vi.stubEnv('GOOGLE_CALENDAR_ENABLED', enabled);
+      vi.stubEnv('GOOGLE_CALENDAR_CLIENT_ID', id);
+      vi.stubEnv('GOOGLE_CALENDAR_CLIENT_SECRET', id);
+      vi.stubEnv('APP_URL', 'https://app.test');
+      expect((await list()).body).toMatchObject({ google_calendar: mode });
+    }
+    vi.unstubAllEnvs();
+    expect(h.sql).toHaveLength(3);
+  });
+
   it.each(['agent', 'admin', 'owner'])('returns the Zoom host email to %s', async (role) => {
     h.role = role;
     const { status, body } = await list();

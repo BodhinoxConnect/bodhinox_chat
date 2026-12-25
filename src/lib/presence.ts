@@ -28,30 +28,38 @@ export const IDLE_AFTER_MS = 5 * 60_000;
 /** What the active client reports (and what the DB stores). */
 export type StoredPresence = "online" | "away";
 
-/** What a viewer sees — adds the derived 'offline' state. */
-export type PresenceStatus = "online" | "away" | "offline";
+/** v3.0-d: what a member, or an admin for them, sets by hand. */
+export const MANUAL_STATUSES = ["available", "busy", "away"] as const;
+export type ManualStatus = (typeof MANUAL_STATUSES)[number];
+
+/** What a viewer sees — adds the derived 'offline' state, and 'busy' (v3.0-d). */
+export type PresenceStatus = "online" | "busy" | "away" | "offline";
 
 /** Raw presence row as read from the `member_presence` table. */
 export interface PresenceRow {
   status: StoredPresence;
   last_seen_at: string;
+  /** v3.0-d: the member is Busy; shown only while the server offers the status. */
+  manual_busy?: boolean;
 }
 
 /**
  * Derive the user-facing presence for a member. A missing row, or a
  * heartbeat staler than OFFLINE_AFTER_MS, reads as offline; otherwise
- * the member's last reported status (online / away) stands.
+ * the member's last reported status (online / away) stands, or 'busy'
+ * when the member is Busy.
  */
 export function derivePresence(
   stored: StoredPresence | undefined,
   lastSeenAt: string | null | undefined,
   now: number,
+  busy = false,
 ): PresenceStatus {
   if (!stored || !lastSeenAt) return "offline";
   const last = new Date(lastSeenAt).getTime();
   if (Number.isNaN(last)) return "offline";
   if (now - last > OFFLINE_AFTER_MS) return "offline";
-  return stored;
+  return busy ? "busy" : stored;
 }
 
 /**
@@ -71,7 +79,8 @@ export function formatLastSeen(
 ): string {
   if (!lastSeenAt) return "a while ago";
   const last = new Date(lastSeenAt).getTime();
-  if (Number.isNaN(last)) return "a while ago";
+  // The epoch marks a member who was never here (an admin set their status first).
+  if (Number.isNaN(last) || last <= 0) return "a while ago";
 
   const diff = Math.max(0, now - last);
   const mins = Math.floor(diff / 60_000);
@@ -91,6 +100,7 @@ export function formatLastSeen(
 /**
  * Tooltip / aria label for a presence dot, e.g.
  *   "Online — active now"
+ *   "Busy — not taking new chats"
  *   "Away — idle"
  *   "Offline — last seen 2 hours ago"
  */
@@ -102,6 +112,8 @@ export function presenceLabel(
   switch (status) {
     case "online":
       return "Online — active now";
+    case "busy":
+      return "Busy — not taking new chats";
     case "away":
       return "Away — idle";
     case "offline":
@@ -112,10 +124,11 @@ export function presenceLabel(
 /** Roster header summary, e.g. for "3 online · 1 away · 1 offline". */
 export function summarize(statuses: PresenceStatus[]): {
   online: number;
+  busy: number;
   away: number;
   offline: number;
 } {
-  const counts = { online: 0, away: 0, offline: 0 };
+  const counts = { online: 0, busy: 0, away: 0, offline: 0 };
   for (const s of statuses) counts[s] += 1;
   return counts;
 }

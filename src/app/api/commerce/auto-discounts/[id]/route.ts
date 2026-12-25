@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
 import { deleteAutoDiscount, parseAutoDiscount, updateAutoDiscount } from '@/lib/commerce/auto-discount-rules';
+import { revalidateShop } from '@/lib/commerce/shop-cache';
 import { storeErrorResponse } from '@/lib/commerce/store-settings';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
@@ -20,6 +21,7 @@ export async function PATCH(request: Request, { params }: Params) {
     const body: unknown = await request.json().catch(() => null);
     const input = parseAutoDiscount(body);
     const discount = await updateAutoDiscount({ ...tenantOf(ctx), userId: ctx.userId }, id, (body as Record<string, unknown>).expected_version, input);
+    revalidateShop(ctx.accountId);
     return NextResponse.json({ discount });
   } catch (error) {
     return storeErrorResponse(error);
@@ -33,6 +35,7 @@ export async function DELETE(_request: Request, { params }: Params) {
     if (!limit.success) return rateLimitResponse(limit);
     const { id } = await params;
     await deleteAutoDiscount({ ...tenantOf(ctx), userId: ctx.userId }, id);
+    revalidateShop(ctx.accountId);
     return NextResponse.json({ ok: true });
   } catch (error) {
     return storeErrorResponse(error);

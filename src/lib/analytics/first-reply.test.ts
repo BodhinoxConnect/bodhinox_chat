@@ -37,6 +37,16 @@ describe('the one first-reply definition', () => {
     expect(text(scoped)).toContain('AND m.conversation_id IN (SELECT id FROM scope)');
   });
 
+  it('reads no business-hours table unless asked, then joins the stored seconds of exactly that wait and answer', () => {
+    const at = Prisma.sql`now()`;
+    const off = text(firstRepliesSql(A, at, at));
+    expect(off).not.toContain('first_reply_open_times');
+    expect(off).toContain('NULL::float8 AS open_secs');
+    const on = text(firstRepliesSql(A, at, at, Prisma.empty, true));
+    expect(on).toMatch(/LEFT JOIN first_reply_open_times o ON o\.account_id=\$\d+::uuid AND o\.conversation_id=w\.conversation_id AND o\.wait_at=w\.wait_at AND o\.reply_at=a\.reply_at/);
+    expect(on).not.toContain('NULL::float8 AS open_secs');
+  });
+
   it('medians in SQL with percentile_cont, rounded to whole seconds', () => {
     expect(text(medianSecondsSql())).toContain('percentile_cont(0.5) WITHIN GROUP (ORDER BY secs)');
   });

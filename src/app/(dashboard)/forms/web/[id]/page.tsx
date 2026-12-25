@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Globe } from "lucide-react";
 
@@ -17,6 +17,8 @@ import { getWebForm, type WebForm } from "@/components/web-forms/web-form-api";
 
 export default function WebFormEditorPage() {
   const params = useParams<{ id: string }>();
+  // The web forms list opens a form on its responses with ?tab=responses.
+  const onResponses = useSearchParams().get("tab") === "responses";
   const t = useTranslations("WebForms.builder");
   const canManage = useCan("edit-settings");
   const [loaded, setLoaded] = useState<{ id: string; form: WebForm | null; url: string } | null>(null);
@@ -38,5 +40,5 @@ export default function WebFormEditorPage() {
         action={<Link href="/forms/web" className={buttonVariants({ variant: "outline" })}>{t("back")}</Link>} />
     );
   }
-  return <WebFormBuilder key={loaded.form.id} initialForm={loaded.form} url={loaded.url} canManage={canManage} />;
+  return <WebFormBuilder key={loaded.form.id} initialForm={loaded.form} url={loaded.url} canManage={canManage} initialTab={onResponses ? "responses" : "build"} />;
 }

@@ -13,6 +13,7 @@ export function recipientFailure(
   if (r.status !== 'failed') return text;
   if (r.error_message === UNCERTAIN_SEND_MESSAGE) return { reason: failureReasonFor(null, { uncertain: true }), code: null, metaText: null };
   if (typeof r.error_code === 'number' && Number.isInteger(r.error_code))
-    return { reason: failureReasonFor(r.error_code), code: r.error_code, metaText: r.error_message || null };
+    // Our own skips have negative codes, which mean nothing to a reader; metaText then holds our stored detail.
+    return { reason: failureReasonFor(r.error_code), code: r.error_code < 0 ? null : r.error_code, metaText: r.error_message || null };
   return text;
 }

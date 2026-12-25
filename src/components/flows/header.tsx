@@ -1,15 +1,16 @@
 "use client";
 
 /**
- * Editor top bar (Stage 5 layout, AU9).
+ * Editor top bar (Stage 5 layout, AU9; ManyChat's, December 2026 redesign).
  *
  * One row, so the canvas gets everything below it. Left: back, breadcrumb
  * (Automations › inline-editable name) and the autosave state (Saving… /
- * Saved / Not saved with the reason). Right: Undo, Redo, Preview, the Canvas /
- * Simple builder switch, Settings, then the version bar: the Draft / Live
- * pill, Dry run, Set live and one ⋮ menu (Save now, Duplicate, Runs, Test mode
- * on a draft,
- * Versions, Revert, Pause, Archive, Delete). Labels fold into icons as the
+ * Saved / Not saved with the reason). Right: Undo, Redo, Preview, then the
+ * version bar: Set live (the one filled button) and one ⋮ menu holding
+ * everything else in headed groups: Test (Dry run, Test mode on a draft), the
+ * Canvas / Simple builder switch, Flow (Settings as a side panel, Save now,
+ * Duplicate, Convert, Runs, Versions, Revert, Pause), Danger (Move to Deleted,
+ * Delete forever). Labels fold into icons as the
  * editor narrows (container queries). The description lives in Flow settings.
  *
  * Autosave saves 1.5 s after the last edit (use-autosave.ts); when someone
@@ -26,7 +27,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import {
-  ArrowLeft,
+  ChevronLeft,
   ArrowLeftRight,
   Check,
   ChevronRight,
@@ -43,6 +44,7 @@ import {
   Redo2,
   RotateCcw,
   Save,
+  Settings2,
   Smartphone,
   Trash2,
   Undo2,
@@ -55,9 +57,13 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { DryRunPanel } from "./dry-run-panel";
 import { WhyFailingSheet } from "@/components/automation/health/why-failing-sheet";
 import { CommentCatchupDialog, showCommentCatchup, type CatchupTrigger } from "@/components/instagram/comment-catchup-dialog";
 import { cn } from "@/lib/utils";
@@ -65,6 +71,7 @@ import { channelPath, flowEditorPath, flowListPath } from "@/lib/channels/routes
 import { useFlowEditor } from "./flow-editor-state";
 import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
 import { ChannelStatusBanner } from "@/components/channels/channel-gate";
+import { EditorMenuGroup, type EditorMenuParts } from "./editor-menu-group";
 import { navChannels } from "@/components/layout/page-search-navigation";
 import { flowNodesFor, triggerAvailableOn } from "@/lib/channels/capabilities";
 import { stackTriggers } from "./triggers/trigger-stack";
@@ -95,21 +102,21 @@ export function saveStateView(status: AutosaveStatus, dirty: boolean): { key: "s
 
 export type EditorView = "canvas" | "list";
 
-export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview, settings, lifecycle, inHeader = false }: {
+export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview, settingsPanel, lifecycle, inHeader = false }: {
   /** Shown inside the app header (desktop): one row that never wraps. */
   inHeader?: boolean;
-  /** Canvas or the simple (list) builder; omitted on phones, where only the list exists. */
+  /** Canvas or the simple (list) builder; omitted on a phone without the phone canvas (v2.2-c), where only the list exists. */
   view?: EditorView;
   onViewChange?: (view: EditorView) => void;
   previewOpen?: boolean;
   onTogglePreview?: () => void;
-  /** The Settings popover (FlowEditorShell owns it). */
-  settings?: ReactNode;
+  /** The Flow settings form (FlowEditorShell gives it); ⋮ › Settings opens it as a side panel. */
+  settingsPanel?: ReactNode;
   /**
    * The version bar (status, dry run, Set live and the ⋮ menu), given this
    * header's menu items to put in that menu. Absent: the header shows its own ⋮.
    */
-  lifecycle?: (menu: { top: ReactNode; bottom: ReactNode; statusEl: HTMLElement | null }) => ReactNode;
+  lifecycle?: (menu: EditorMenuParts & { statusEl: HTMLElement | null }) => ReactNode;
 } = {}) {
   const router = useRouter();
   const t = useTranslations("Flows.header");
@@ -147,7 +154,11 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
     if (saved || (await confirm({ title: tAuto("leaveWarning"), confirmLabel: tAuto("leave"), destructive: true }))) router.push(`/flows/${flow.id}/runs`);
   };
   const tTest = useTranslations("Flows.testMode");
+  const tDryRun = useTranslations("Flows.dryRun");
   const [testOpen, setTestOpen] = useState(false);
+  // Opened from the ⋮ menu, so they live out here: the menu's content unmounts when it closes.
+  const [dryRunOpen, setDryRunOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const testers = (state.test_numbers ?? []).length + (state.test_usernames ?? []).length;
   const [duplicating, setDuplicating] = useState(false);
   // The copy is made from the saved draft, so save what is pending first.
@@ -210,9 +221,38 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
   };
   const saveView = saveStateView(saveStatus, dirty);
   const backHref = flowListPath(section);
-  // The ⋮ menu's items from here; the version bar adds Versions, Revert, Pause and Archive between them.
-  const menuTop = (
+  // The ⋮ menu's items from here, by group; the version bar adds Versions, Revert and Pause to Flow and Move to Deleted to Danger.
+  const menuTest = (
     <>
+      <DropdownMenuItem onClick={() => setDryRunOpen(true)} data-testid="dry-run-open">
+        <FlaskConical className="h-4 w-4" />{tDryRun("open")}
+      </DropdownMenuItem>
+      {/* AU10: a draft runs only for its test numbers before it goes live. */}
+      {state.status === "draft" && section !== "webchat" && (
+        <DropdownMenuItem onClick={() => setTestOpen(true)}>
+          <FlaskConical className="h-4 w-4" />{tTest("menu")}
+          {testers > 0 && <span className="ml-auto font-mono text-xs text-muted-foreground">{testers}</span>}
+        </DropdownMenuItem>
+      )}
+    </>
+  );
+  const menuView = view && onViewChange ? (
+          <DropdownMenuRadioGroup aria-label={tBuilder("editorView")} value={view} onValueChange={(v) => onViewChange(v as EditorView)}>
+            <DropdownMenuRadioItem value="canvas" closeOnClick>
+              <GitFork className="h-4 w-4" />{tCanvas("canvasBuilder")}
+            </DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="list" closeOnClick>
+              <List className="h-4 w-4" />{tCanvas("simpleBuilder")}
+            </DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+  ) : null;
+  const menuFlow = (
+    <>
+      {settingsPanel && (
+        <DropdownMenuItem onClick={() => setSettingsOpen(true)} data-testid="flow-settings-open">
+          <Settings2 className="h-4 w-4" />{tBuilder("studioSettings")}
+        </DropdownMenuItem>
+      )}
       {/* Autosave does the saving; "Save now" stays for anyone who wants it at once. */}
       <DropdownMenuItem onClick={() => void save()} disabled={conflict}>
         <Save className="h-4 w-4" />{tAuto("saveNow")}
@@ -227,7 +267,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
       )}
       <DropdownMenuItem onClick={() => void openRuns()}>
         <History className="h-4 w-4" />{t("runs")}
-        <span className="ml-auto font-mono text-[11px] text-muted-foreground">{flow.execution_count}</span>
+        <span className="ml-auto font-mono text-xs text-muted-foreground">{flow.execution_count}</span>
       </DropdownMenuItem>
       {canCatchup && (
         <DropdownMenuItem onClick={() => setCatchupOpen(true)}>
@@ -239,27 +279,21 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
           <HeartPulse className="h-4 w-4" />{tHealth("whyFailing")}
         </DropdownMenuItem>
       )}
-      {/* AU10: a draft runs only for its test numbers before it goes live. */}
-      {state.status === "draft" && section !== "webchat" && (
-        <DropdownMenuItem onClick={() => setTestOpen(true)}>
-          <FlaskConical className="h-4 w-4" />{tTest("menu")}
-          {testers > 0 && <span className="ml-auto font-mono text-[11px] text-muted-foreground">{testers}</span>}
-        </DropdownMenuItem>
-      )}
     </>
   );
   const menuBottom = (
     <DropdownMenuItem variant="destructive" onClick={() => void deleteFlow()}>
-      <Trash2 className="h-4 w-4" />{t("delete")}
+      <Trash2 className="h-4 w-4" />{t("deleteForever")}
     </DropdownMenuItem>
   );
+  const menu: EditorMenuParts = { test: menuTest, view: menuView, flow: menuFlow, bottom: menuBottom };
 
   return (
     // One row (a size container, so labels fold into icons as the editor narrows):
     // every pixel below it belongs to the canvas.
     <div data-support-area="automation.flow-builder.header" className={cn("@container flex items-center gap-x-2 gap-y-1", inHeader ? "min-w-0 flex-1 flex-nowrap" : "flex-wrap px-2 py-1.5 sm:px-3")}>
       {/* ---- left: back · the name, with what state it is in underneath · the channel's warning ---- */}
-      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+      <div className={cn("flex min-w-0 flex-1 items-center gap-1.5", !inHeader && "max-sm:basis-full")}>
         {/* A link (not router.push) so the leave guard can hold it while a save is pending. */}
         <Link
           href={backHref}
@@ -267,7 +301,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
           aria-label={t("backToFlows")}
           className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ChevronLeft className="h-4 w-4" />
         </Link>
         <div className="flex min-w-0 flex-col justify-center">
           <nav aria-label={t("breadcrumb")} className="flex min-w-0 items-center gap-1">
@@ -288,7 +322,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
             />
           </nav>
           {/* Saved / Saving… / Not saved, then the version bar's Live / Draft and unpublished changes (portalled in). */}
-          <div data-testid="flow-status" className="flex h-4 min-w-0 items-center gap-2 px-1.5 text-[11px] font-medium leading-none">
+          <div data-testid="flow-status" className={cn("flex min-w-0 items-center gap-x-2 gap-y-1 px-1.5 text-[11px] font-medium leading-none", inHeader ? "h-4" : "min-h-4 flex-wrap")}>
             {saveView && (
               <span
                 role="status"
@@ -312,7 +346,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
               </span>
             )}
             {saveView && <span aria-hidden className="text-muted-foreground/50">·</span>}
-            <span ref={setStatusEl} className="flex min-w-0 items-center gap-2" />
+            <span ref={setStatusEl} className="flex shrink-0 items-center gap-2" />
             {/* The channel needs setting up or attention: said on this line, with Fix it, not as a pill beside the name. */}
             {channelState && (channelState.state === "setup" || channelState.state === "attention") && (
               <>
@@ -324,7 +358,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
         </div>
       </div>
 
-      {/* ---- right: undo · redo | view · preview · settings | dry run · ⋯ · Update live ---- */}
+      {/* ---- right: undo · redo | preview | Set live · ⋯ (everything else) ---- */}
       <div className={cn("flex max-w-full items-center gap-1", inHeader ? "shrink-0 flex-nowrap" : "flex-wrap")}>
         <Button variant="ghost" size="icon-sm" onClick={history.undo} disabled={!history.canUndo}
           aria-label={tHistory("undo")} title={history.canUndo ? tHistory("undoShortcut") : tHistory("nothingToUndo")}>
@@ -334,23 +368,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
           aria-label={tHistory("redo")} title={history.canRedo ? tHistory("redoShortcut") : tHistory("nothingToRedo")}>
           <Redo2 className="h-4 w-4" />
         </Button>
-        <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border" />
-        {view && onViewChange && (
-          <div role="group" aria-label={tBuilder("editorView")} className="inline-flex gap-0.5 rounded-full bg-muted p-0.5">
-            {(["canvas", "list"] as const).map((v) => {
-              const label = v === "canvas" ? tCanvas("canvasBuilder") : tCanvas("simpleBuilder");
-              return (
-                <button key={v} type="button" onClick={() => onViewChange(v)} aria-pressed={view === v}
-                  aria-label={label} title={label}
-                  className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary",
-                    view === v ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
-                  {v === "canvas" ? <GitFork className="h-3.5 w-3.5" /> : <List className="h-3.5 w-3.5" />}
-                  <span className="hidden @5xl:inline">{label}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
+        <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border max-sm:hidden" />
         {onTogglePreview && (
           <Button variant="ghost" size="sm" onClick={onTogglePreview} aria-pressed={!!previewOpen}
             aria-label={tCanvas("preview")} title={tCanvas("preview")}
@@ -358,26 +376,59 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
             <Smartphone className="h-3.5 w-3.5" /><span className="hidden @4xl:inline">{tCanvas("preview")}</span>
           </Button>
         )}
-        {settings}
-        <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border" />
-        {lifecycle ? lifecycle({ top: menuTop, bottom: menuBottom, statusEl }) : (
+        <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border max-sm:hidden" />
+        {lifecycle ? lifecycle({ ...menu, statusEl }) : (
           <DropdownMenu>
             <DropdownMenuTrigger aria-label={tCanvas("more")} title={tCanvas("more")}
               className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">
               <MoreHorizontal className="h-4 w-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-48">
-              {menuTop}
-              <DropdownMenuItem onClick={() => window.dispatchEvent(new Event(OPEN_VERSIONS_EVENT))}>
-                <GitBranch className="h-4 w-4" />{t("versionHistory")}
-              </DropdownMenuItem>
+              <EditorMenuGroup group="test">{menuTest}</EditorMenuGroup>
+              {menuView && <><DropdownMenuSeparator />{menuView}</>}
               <DropdownMenuSeparator />
-              {menuBottom}
+              <EditorMenuGroup group="flow">
+                {menuFlow}
+                <DropdownMenuItem onClick={() => window.dispatchEvent(new Event(OPEN_VERSIONS_EVENT))}>
+                  <GitBranch className="h-4 w-4" />{t("versionHistory")}
+                </DropdownMenuItem>
+              </EditorMenuGroup>
+              <DropdownMenuSeparator />
+              <EditorMenuGroup group="danger">{menuBottom}</EditorMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
         )}
       </div>
 
+      {/* ⋮ › Dry run: walks the saved draft in a side panel; nothing is sent. */}
+      <DryRunPanel open={dryRunOpen} onOpenChange={setDryRunOpen} />
+
+      {/* ⋮ › Settings: the flow's settings as a side panel. */}
+      {settingsPanel && (
+        <Sheet open={settingsOpen} onOpenChange={setSettingsOpen}>
+          <SheetContent side="right" size="md" className="slim-scroll flex w-full flex-col gap-0 overflow-y-auto p-0" data-testid="flow-settings-panel">
+            <SheetHeader className="border-border border-b px-4 py-3.5 pr-12">
+              <SheetTitle>{tBuilder("studioSettings")}</SheetTitle>
+              {/* The panel autosaves with the draft: the same Saving / Saved state as the top bar. */}
+              {saveView && (
+                <p data-settings-save-state={saveView.key}
+                  className={cn("flex min-w-0 items-center gap-1 text-[13px]",
+                    saveView.key === "saved" || saveView.key === "saving" ? "text-muted-foreground" : "text-amber-700 dark:text-amber-400")}>
+                  {saveView.key === "saving" ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden />
+                    : saveView.key === "saved" ? <Check className="h-3.5 w-3.5 shrink-0" aria-hidden /> : <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />}
+                  <span className="truncate">
+                    {saveView.key === "notSavedReason"
+                      ? tAuto("notSavedReason", { reason: saveView.message ?? tAuto(saveView.reason ?? "failed") })
+                      : tAuto(saveView.key)}
+                  </span>
+                </p>
+              )}
+            </SheetHeader>
+            {/* The form brings its own padding. */}
+            <div>{settingsPanel}</div>
+          </SheetContent>
+        </Sheet>
+      )}
       {channelData?.automationHealth && <WhyFailingSheet item={{ kind: "flow", id: flow.id }} open={whyOpen} onOpenChange={setWhyOpen} />}
       {canCatchup && <CommentCatchupDialog flowId={flow.id} triggers={commentTriggers} open={catchupOpen} onOpenChange={setCatchupOpen} />}
 

@@ -14,6 +14,7 @@ import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { GroupedListRow } from '@/components/ui/grouped-list';
+import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { authFetch } from '@/lib/auth/client';
@@ -22,7 +23,7 @@ import { SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow } from './s
 
 const accountLabel = (a: AvailableAdAccount) => `${a.name ?? a.adAccountId}${a.currency ? ` · ${a.currency}` : ''}`;
 
-export function MetaAdAccounts({ canEdit }: { canEdit: boolean }) {
+export function MetaAdAccounts({ canEdit, onChanged }: { canEdit: boolean; onChanged?: () => void }) {
   const t = useTranslations('Ads.accounts');
   const { formatWith } = useWorkspaceTime();
   const confirm = useConfirm();
@@ -31,12 +32,15 @@ export function MetaAdAccounts({ canEdit }: { canEdit: boolean }) {
   const [choice, setChoice] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
+    setFailed(false);
     try {
       const res = await authFetch('/api/meta-ads/accounts', { cache: 'no-store' });
-      if (res.ok) setAccounts(((await res.json()) as { accounts: LinkedAdAccount[] }).accounts);
+      if (!res.ok) throw new Error();
+      setAccounts(((await res.json()) as { accounts: LinkedAdAccount[] }).accounts);
     } catch {
-      setAccounts([]);
+      setFailed(true);
     }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -66,6 +70,7 @@ export function MetaAdAccounts({ canEdit }: { canEdit: boolean }) {
       if (!res.ok) throw new Error();
       setAccounts(((await res.json()) as { accounts: LinkedAdAccount[] }).accounts);
       setAvailable(null);
+      onChanged?.();
       toast.success(action === 'add' ? t('added') : t('removed'));
     } catch {
       toast.error(t('changeFailed'));
@@ -82,12 +87,12 @@ export function MetaAdAccounts({ canEdit }: { canEdit: boolean }) {
 
   const picking = canEdit && available !== null && available.length > 0;
   const action = !canEdit || !accounts ? undefined : available === null ? (
-    <Button type="button" size="sm" className="min-h-11 sm:min-h-8" disabled={busy} onClick={() => void findMore()}>
+    <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy} onClick={() => void findMore()}>
       {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />} {t('add')}
     </Button>
   ) : (
     <>
-      <Button type="button" size="sm" variant="ghost" className="min-h-11 sm:min-h-8" onClick={() => setAvailable(null)}>{t('cancel')}</Button>
+      <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => setAvailable(null)}>{t('cancel')}</Button>
       {picking && (
         <Button type="button" size="sm" className="min-h-11 sm:min-h-8" disabled={busy || !choice} onClick={() => void change('add', choice)}>
           {busy && <Loader2 className="size-3.5 animate-spin" />}
@@ -99,7 +104,7 @@ export function MetaAdAccounts({ canEdit }: { canEdit: boolean }) {
 
   return (
     <SettingsGroup testId="meta-ad-accounts" title={t('title')} footer={t('description')} action={action}>
-      {!accounts && <SettingsBlock><PageLoading rows={2} /></SettingsBlock>}
+      {!accounts && <SettingsBlock>{failed ? <InlineError className="py-4" message={t('loadFailed')} onRetry={() => void load()} /> : <PageLoading rows={2} />}</SettingsBlock>}
       {accounts?.map((a) => (
         <GroupedListRow
           key={a.adAccountId}
@@ -109,7 +114,7 @@ export function MetaAdAccounts({ canEdit }: { canEdit: boolean }) {
             {a.lastErrorCode ? ` · ${t('syncError', { code: a.lastErrorCode })}` : a.insightsSyncedAt ? ` · ${t('synced', { time: formatWith(a.insightsSyncedAt, { dateStyle: 'medium', timeStyle: 'short' }) })}` : ''}
           </>}
           trailing={a.isPrimary
-            ? <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">{t('primary')}</span>
+            ? <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-[color-mix(in_srgb,var(--primary)_70%,black)] dark:text-primary">{t('primary')}</span>
             : canEdit && (
               <SettingsMoreMenu
                 label={t('moreFor', { name: a.name ?? a.adAccountId })}
@@ -122,7 +127,7 @@ export function MetaAdAccounts({ canEdit }: { canEdit: boolean }) {
                 }]}
               />
             )}
-          className="py-1.5"
+          className="py-1.5 [&_.truncate]:whitespace-normal"
         />
       ))}
       {canEdit && available !== null && available.length === 0 && (

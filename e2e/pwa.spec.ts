@@ -156,5 +156,12 @@ test('on a phone the back gesture leaves an open chat for the list', async ({ pa
   await expect(page.locator('[data-mobile-thread]')).toBeVisible();
   await page.goBack();
   await expect(page.locator('[data-mobile-thread]')).toHaveCount(0);
+  await expect(page).toHaveURL(/\/whatsapp\/inbox$/);
   await expect(page.getByText(`Installed app ${fixtures().runId}`).first()).toBeVisible();
+
+  // The arrow in the chat goes back to the same list.
+  await page.getByText(`Installed app ${fixtures().runId}`).first().click();
+  await page.locator('[data-mobile-thread]').getByRole('button', { name: 'Back to conversations' }).click();
+  await expect(page.locator('[data-mobile-thread]')).toHaveCount(0);
+  await expect(page).toHaveURL(/\/whatsapp\/inbox$/);
 });

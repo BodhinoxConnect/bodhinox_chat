@@ -1,0 +1,11 @@
+-- The lookup of a renewed API key's previous secret (v3.2-c), built CONCURRENTLY: every /api/v1 call updates
+-- api_keys.last_used_at, and a plain CREATE INDEX would block those writes for the whole build. Not unique on
+-- purpose, so an interrupted build cannot leave a failed unique index that refuses writes.
+--
+-- This file holds a single statement on purpose: CREATE INDEX CONCURRENTLY
+-- cannot run inside a transaction block. If a deploy is interrupted mid-build,
+-- PostgreSQL leaves an INVALID index; drop it (DROP INDEX CONCURRENTLY
+-- api_keys_previous_key_hash_idx) and mark the migration rolled back
+-- (prisma migrate resolve --rolled-back 20270323200100_api_keys_previous_hash_idx)
+-- before re-running.
+CREATE INDEX CONCURRENTLY api_keys_previous_key_hash_idx ON api_keys (previous_key_hash) WHERE previous_key_hash IS NOT NULL;

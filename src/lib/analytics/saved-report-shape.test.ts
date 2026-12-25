@@ -14,6 +14,10 @@ describe('saved report definitions', () => {
     expect(minimal).toMatchObject({ ok: true, value: { channel: 'all', format: 'csv' } });
   });
 
+  it('knows Excel as a file type; whether it may be used now is checked by saved-reports.ts', () => {
+    expect(parseSavedReport({ ...valid, format: 'xlsx' })).toMatchObject({ ok: true, value: { format: 'xlsx' } });
+  });
+
   it.each([
     [{ ...valid, name: '' }, 'name'],
     [{ ...valid, name: 'x'.repeat(SAVED_REPORT_NAME_MAX + 1) }, 'name'],
@@ -25,7 +29,7 @@ describe('saved report definitions', () => {
     [{ ...valid, group: 'contact' }, 'group'],
     [{ ...valid, channel: 'sms' }, 'channel'],
     [{ ...valid, preset: 'forever' }, 'range'],
-    [{ ...valid, format: 'xlsx' }, 'format'],
+    [{ ...valid, format: 'xls' }, 'format'],
     [{ ...valid, preset: 'custom' }, 'dates'],
     [{ ...valid, preset: 'custom', from: '2026-02-30', to: '2026-03-01' }, 'dates'],
     [{ ...valid, preset: 'custom', from: '2026-03-02', to: '2026-03-01' }, 'dates'],

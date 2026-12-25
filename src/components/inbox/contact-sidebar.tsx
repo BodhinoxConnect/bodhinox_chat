@@ -5,8 +5,9 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link';
 import { useNow, useTranslations } from 'next-intl';
 import { useFormatter } from '@/lib/format/use-formatter';
-import { ArrowUp, Clock, RefreshCw, Copy, Check, ChevronRight, IdCard, ListChecks, Pencil, Plus, StickyNote, Tag, UserRound, Workflow } from 'lucide-react';
+import { ArrowUp, Clock, RefreshCw, Copy, Check, ChevronRight, IdCard, ListChecks, Pencil, Plus, StickyNote, Tag, Ticket, UserRound, Workflow } from 'lucide-react';
 import { PanelIcon } from '@/components/inbox/panel-icon';
+import { NewTagForm, TAGS_CHANGED } from '@/components/inbox/new-tag-form';
 import { BotPauseControl } from '@/components/inbox/bot-pause-control';
 import { KhagaSection } from '@/components/inbox/khaga-section';
 import { useAssistAvailability } from '@/components/inbox/ai-assist/use-ai-assist';
@@ -14,6 +15,8 @@ import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { LeadTasks } from '@/components/tasks/lead-tasks';
 import { leadTaskCount } from '@/components/tasks/use-lead-tasks';
+import { ContactTickets } from '@/components/customer-tickets/contact-tickets';
+import { ticketCount } from '@/components/customer-tickets/use-tickets';
 import { createClient } from '@/lib/data/client';
 import { addContactTag, deleteContactTag } from '@/lib/contacts/tag-api';
 import {
@@ -97,6 +100,7 @@ export function ContactSidebar({
   lastMessageAt = null,
 }: ContactSidebarProps) {
   const t = useTranslations('Inbox.sidebar');
+  const tTags = useTranslations('Settings.tagsAndFields');
   const tThread = useTranslations('Inbox.messageThread');
   const tChannel = useTranslations('Inbox.channel');
   const { numbers: whatsappNumbers } = useWhatsAppNumbers();
@@ -126,8 +130,13 @@ export function ContactSidebar({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
   // v1.3-i: the contact's open tasks (hidden while tasks on leads are off).
-  const tasksOn = useWorkspaceChannels().data?.tasks === true;
+  const workspaceChannels = useWorkspaceChannels().data;
+  const tasksOn = workspaceChannels?.tasks === true;
   const [openTasks, setOpenTasks] = useState<number | null>(null);
+  // v2.2-d: the contact's customer tickets (hidden while they are off).
+  const ticketsOn = workspaceChannels?.tickets === true;
+  const tTickets = useTranslations('CustomerTickets');
+  const [openTickets, setOpenTickets] = useState<number | null>(null);
   const [pickingTags, setPickingTags] = useState(false);
   /** Details shows only fields with a value until this is on. */
   const [showAllFields, setShowAllFields] = useState(false);
@@ -217,6 +226,26 @@ export function ContactSidebar({
     } finally {
       setBusy(false);
     }
+  }
+  /** Makes a tag and puts it on the contact; a tag that already has this name is used instead of a second one. */
+  async function createTag(name: string, color: string) {
+    let made = false;
+    await mutate(async () => {
+      if (!contactId || !user || !accountId) return;
+      let id = lists?.availableTags.find((tag) => tag.name.trim().toLowerCase() === name.toLowerCase())?.id;
+      if (!id) {
+        // account_id is mandatory on every account-scoped insert (NOT NULL + row rules, no default).
+        const { data: row, error: failed } = await createClient()
+          .from('tags').insert({ user_id: user.id, account_id: accountId, name, color }).select('id').single();
+        if (failed || !row) throw new Error(tTags('failedToCreateTag'));
+        id = (row as { id: string }).id;
+        window.dispatchEvent(new Event(TAGS_CHANGED));
+        setLists(await loadWorkspaceLists(accountId, { fresh: true }));
+      }
+      made = true;
+      await addContactTag(contactId, id);
+    });
+    return made;
   }
   if (!contact) return null;
   const current = data?.contact ?? contact;
@@ -403,10 +432,13 @@ export function ContactSidebar({
               </button>
             </div>
           )}
+          {/* The panel's sections in outline while they load. */}
           {loading && !data && (
-            <p role="status" className="text-muted-foreground px-4 pb-3 text-xs">
-              {t('loading')}
-            </p>
+            <div role="status" aria-label={t('loading')} className="space-y-2 px-4 pb-3">
+              {[0, 1, 2, 3].map((row) => (
+                <div key={row} className="bg-muted h-9 animate-pulse rounded-lg motion-reduce:animate-none" />
+              ))}
+            </div>
           )}
           {data && (
             <>
@@ -431,11 +463,11 @@ export function ContactSidebar({
                 </section>
               )}
               {channel === 'instagram' && <InstagramFacts contactId={contact.id} refreshToken={panelToken} />}
-              {channel === 'webchat' && conversationId && <WebsiteVisitSection key={conversationId} conversationId={conversationId} refreshToken={panelToken} />}
+              {channel === 'webchat' && conversationId && <WebsiteVisitSection key={`visit-${conversationId}`} conversationId={conversationId} refreshToken={panelToken} />}
               <div aria-hidden className="studio-panel-gap" />
               {conversationId && (
                 <KhagaSection
-                  key={conversationId}
+                  key={`khaga-${conversationId}`}
                   conversationId={conversationId}
                   refreshToken={panelToken}
                   canSummarize={canSendMessages && !!assist?.summary.ok}
@@ -476,7 +508,7 @@ export function ContactSidebar({
                         <li
                           key={tag.id}
                           className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium"
-                          style={{ backgroundColor: `${tag.color}1f`, color: tag.color }}
+                          style={{ backgroundColor: `${tag.color}1f`, color: `color-mix(in srgb, ${tag.color} 55%, var(--foreground))` }}
                         >
                           <span aria-hidden className="size-1.5 rounded-full" style={{ backgroundColor: tag.color }} />
                           <span className="max-w-32 truncate"><Bdi>{tag.name}</Bdi></span>
@@ -499,9 +531,9 @@ export function ContactSidebar({
                     )
                   )}
                   {canSendMessages && pickingTags && (
-                    <div className="border-border rounded-xl border p-2">
+                    <div className="border-border space-y-2 rounded-xl border p-2">
                       {lists && !lists.availableTags.length ? (
-                        <p className="text-muted-foreground text-xs">{t('noAvailableTags')}</p>
+                        !canEditSettings && <p className="text-muted-foreground text-xs">{t('noAvailableTags')}</p>
                       ) : (
                         <ul className="flex flex-wrap gap-1.5">
                           {(lists?.availableTags ?? []).map((tag) => {
@@ -531,6 +563,7 @@ export function ContactSidebar({
                           })}
                         </ul>
                       )}
+                      {canEditSettings && <NewTagForm key={contact.id} disabled={disabled} onCreate={createTag} />}
                     </div>
                   )}
                 </div>
@@ -777,6 +810,20 @@ export function ContactSidebar({
                     </summary>
                     <LeadTasks key={contact.id} filter={{ contactId: contact.id }} canWrite={canSendMessages} onCount={setOpenTasks}
                       link={conversationId ? { conversation_id: conversationId } : { contact_id: contact.id }} />
+                  </details>
+                </>
+              )}
+              {ticketsOn && (
+                <>
+                  <div aria-hidden className="studio-panel-gap" />
+                  <details data-panel-section="tickets" data-support-area="inbox.contact-sidebar.tickets">
+                    <summary className={summaryClass}>
+                      <PanelIcon icon={Ticket} tone="blue" />
+                      <h3>{tTickets('title')}</h3>
+                      {!!openTickets && <span className={countClass} title={tTickets('openCount', { count: openTickets })}>{ticketCount(openTickets)}</span>}
+                    </summary>
+                    <ContactTickets key={contact.id} contactId={contact.id} conversationId={conversationId ?? null} canWrite={canSendMessages}
+                      onCount={setOpenTickets} />
                   </details>
                 </>
               )}

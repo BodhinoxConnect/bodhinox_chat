@@ -8,7 +8,7 @@ export const DEFAULT_SUPPORT_EMAIL = 'contact@bodhinoxconnect.in';
 /** The operator's published business details (also in content/legal/*.md; keep them the same). */
 export const BUSINESS = {
   udyam: 'UDYAM-AP-09-0078130',
-  address: 'Boddavalasa, 19-124 Kondaveeti Sanakararao Narasannapeta 1, Narasannapeta, Andhra Pradesh 532421, India',
+  address: 'J9-2, Jagananna Colony, Jammu, Narasannapeta Mandal, Srikakulam District, Andhra Pradesh 532421, India',
   phone: '+91 76758 16040',
   email: DEFAULT_SUPPORT_EMAIL,
 } as const;

@@ -12,13 +12,13 @@ vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
 import type { LeadDto } from '@/lib/meta-ads/leads';
-import { LeadsTable, createRequestSequencer, leadSummary } from './leads-table';
+import { LeadsSwitch, LeadsTable, createRequestSequencer, leadSummary } from './leads-table';
 
-const render = (canManage: boolean) =>
+const render = (canManage: boolean, initialFormId?: string) =>
   renderToStaticMarkup(
     <NextIntlClientProvider locale="en" messages={{}} onError={() => {}} getMessageFallback={({ namespace, key }) => `${namespace}.${key}`}>
       <ConfirmProvider>
-        <LeadsTable canManage={canManage} />
+        <LeadsTable canManage={canManage} initialFormId={initialFormId} />
       </ConfirmProvider>
     </NextIntlClientProvider>,
   );
@@ -28,16 +28,47 @@ describe('LeadsTable', () => {
     auth.role = null;
   });
 
-  it('hides "Broadcast to these leads" from viewers, who cannot create segments', () => {
+  it('hides "Message these people" from viewers, who cannot create segments', () => {
     auth.role = 'viewer';
-    expect(render(false)).not.toContain('Ads.broadcastLeads');
+    expect(render(false)).not.toContain('Ads.chatLeads.message');
   });
 
-  it('shows "Broadcast to these leads" to agents and above', () => {
+  it('shows "Message these people" to agents and above', () => {
     for (const role of ['agent', 'admin', 'owner'] as const) {
       auth.role = role;
-      expect(render(role !== 'agent')).toContain('Ads.broadcastLeads');
+      expect(render(role !== 'agent')).toContain('Ads.chatLeads.message');
     }
+  });
+
+  it('starts on form answers', () => {
+    auth.role = 'agent';
+    for (const html of [render(false), render(false, '555')]) {
+      expect(html).toContain('Ads.chatLeads.message');
+    }
+  });
+
+  it('switches between form answers and people from chats', () => {
+    const html = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={{}} onError={() => {}} getMessageFallback={({ namespace, key }) => `${namespace}.${key}`}>
+        <LeadsSwitch value="chats" onChange={() => {}} />
+      </NextIntlClientProvider>,
+    );
+    for (const key of ['fromForms', 'fromChats']) expect(html).toContain(`Ads.chatLeads.${key}`);
+    expect(html).toMatch(/aria-checked="true"[^>]*>Ads\.chatLeads\.fromChats/);
+  });
+
+  it('shows the form, ad and date filters in the row, started from the given form and ad', () => {
+    const html = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={{}} onError={() => {}} getMessageFallback={({ namespace, key }) => `${namespace}.${key}`}>
+        <ConfirmProvider>
+          <LeadsTable canManage initialFormId="555" initialAd={{ id: '42', name: null }} />
+        </ConfirmProvider>
+      </NextIntlClientProvider>,
+    );
+    const row = html.slice(html.indexOf('data-testid="leads-filters"'));
+    for (const key of ['form', 'ad', 'from', 'to']) expect(row).toContain(`Ads.leads.${key}`);
+    expect(row).toContain('42');
+    expect(row).toContain('Commerce.filters.clear');
   });
 
   it('keeps CSV export to admins', () => {
@@ -84,5 +115,6 @@ describe('leadSummary (phone rows)', () => {
     expect(text({ ...base, followup: null })).not.toContain('followup');
     expect(text({ ...base, followup: { status: 'sent', reason: null } })).toMatch(/leads\.followup\.sent$/);
     expect(text({ ...base, followup: { status: 'skipped', reason: 'no_phone' } })).toContain('leads.followup.skipped: leads.followup.reason.no_phone');
+    expect(text({ ...base, followup: { status: 'skipped', reason: 'daily_limit' } })).toContain('leads.followup.skipped: leads.followup.reason.daily_limit');
   });
 });

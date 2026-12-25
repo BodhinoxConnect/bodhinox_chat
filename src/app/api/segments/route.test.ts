@@ -27,4 +27,9 @@ describe('GET /api/segments', () => {
     expect(await body('agent', 'true', false)).toBe('{"segments":[{"id":"s1"}]}');
     expect(await body('viewer', 'true', true)).toBe('{"segments":[{"id":"s1"}]}');
   });
+  it('says the audience tools are on (v3.1-b) to agents and above only', async () => {
+    vi.stubEnv('AUDIENCE_TOOLS_ENABLED', 'true');
+    expect(await body('agent', '', false)).toBe('{"segments":[{"id":"s1"}],"audience_tools":true}');
+    expect(await body('viewer', '', false)).toBe('{"segments":[{"id":"s1"}]}');
+  });
 });

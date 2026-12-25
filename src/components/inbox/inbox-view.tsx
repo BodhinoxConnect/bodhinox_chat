@@ -49,13 +49,15 @@ import { useAuth } from '@/hooks/use-auth';
 import { isHiddenMessage } from '@/lib/inbox/hidden-message';
 import { MessageThread } from '@/components/inbox/message-thread';
 import { ContactSidebar } from '@/components/inbox/contact-sidebar';
+import { InboxBanners, type InboxBannerRow } from '@/components/inbox/inbox-banners';
 import { conversationChannel } from '@/components/inbox/channel-badge';
 import { authFetch } from '@/lib/auth/client';
 import { useConversationPresence } from '@/components/inbox/use-conversation-presence';
 import Link from 'next/link';
 import { InboxSearch } from '@/components/inbox/search/inbox-search';
 import { useInboxFolders } from '@/components/inbox/use-inbox-folders';
-import { parseInboxFilter } from '@/lib/inbox/inbox-filters';
+import { isArchived, parseInboxFilter, withoutSnoozed } from '@/lib/inbox/inbox-filters';
+import { archiveConversation, leavesArchiveList, resolveWithFollowUps } from '@/components/inbox/resolve-api';
 import { leavesList } from '@/components/inbox/spam/use-thread-spam';
 import { panelReloadFor, type PanelChange } from '@/lib/inbox/panel-reload';
 import {
@@ -94,6 +96,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   const tChannel = useTranslations('Inbox.channel');
   const tSearch = useTranslations('InboxSearch');
   const tRow = useTranslations('Inbox.rowMenu');
+  const tResolve = useTranslations('InboxResolve');
   const { user, canSendMessages, accountRole } = useAuth();
   const tNew = useTranslations('Inbox.newMessage');
   const [newMessageOpen, setNewMessageOpen] = useState(false);
@@ -224,6 +227,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   // back to the deep-linked conversation if they've already clicked
   // elsewhere.
   const autoSelectedForDeepLinkRef = useRef<string | null>(null);
+  /** The chat whose opening added a step to the browser history (phones). */
+  const pushedForRef = useRef<string | null>(null);
   // Search-hit jump for the open thread (see handleOpenSearchResult).
   const [jumpRequest, setJumpRequest] = useState<JumpRequest | null>(null);
   const jumpNonceRef = useRef(0);
@@ -429,7 +434,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   const folders = useInboxFolders(scope, resyncToken);
   // The member's own pending snoozes: a snoozed conversation leaves their list until the time passes
   // (or they wake it) and comes back by itself. Personal; nobody else's list changes. The Reminders
-  // folder lists snoozed conversations too.
+  // and Archived folders list snoozed conversations too (showsSnoozed).
   const [snoozeClock, setSnoozeClock] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setSnoozeClock(Date.now()), 60_000);
@@ -446,16 +451,10 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
       if (r.kind === 'snooze' && at > since && at <= snoozeClock) hydrateConversation(r.conversation_id);
     }
   }, [snoozeClock, folders.reminders, hydrateConversation]);
-  const listedConversations = useMemo(() => {
-    if (folderFilter === 'reminders') return conversations;
-    const hidden = new Set(
-      folders.reminders
-        .filter((s) => s.kind === 'snooze' && Date.parse(s.remind_at) > snoozeClock)
-        .map((s) => s.conversation_id)
-    );
-    // An open conversation stays visible even if it was just snoozed.
-    return hidden.size === 0 ? conversations : conversations.filter((c) => !hidden.has(c.id) || c.id === activeConversation?.id);
-  }, [folderFilter, folders.reminders, snoozeClock, conversations, activeConversation?.id]);
+  const listedConversations = useMemo(
+    () => withoutSnoozed(conversations, folderFilter, folders.reminders, snoozeClock, activeConversation?.id),
+    [folderFilter, folders.reminders, snoozeClock, conversations, activeConversation?.id]
+  );
 
   // Handle realtime message events
   const handleMessageEvent = useCallback(
@@ -558,8 +557,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
             return upsertListRows(prev, [patched], { order: listStateRef.current.order, hasMore: listStateRef.current.hasMore, activeId: activeConversation?.id });
           });
           // In place; a filtered list also asks whether it still matches (resolved, reassigned, read), and every list
-          // does for a chat that went to Spam.
-          if (listFiltered() || (features?.spam && conv.spam_at)) hydrateConversation(conv.id);
+          // does for a chat that went to Spam or was archived.
+          if (listFiltered() || (features?.spam && conv.spam_at) || (features?.archive && isArchived(conv))) hydrateConversation(conv.id);
         } else {
           // UPDATE arrived before the INSERT (or after a missed INSERT)
           // — fetch the row so it surfaces with its contact joined. The
@@ -786,8 +785,16 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
       // Reflect the selection in the URL so a refresh lands the user
       // back in the same thread, and so copy-paste links work. Use
       // replace() to avoid polluting browser history with every click.
+      // Below lg the chat covers the list, so opening one is a step the
+      // phone's back gesture can undo.
       const params = new URLSearchParams(searchParams.toString());
       params.set('c', conv.id);
+      if (!activeConversation?.id && !window.matchMedia('(min-width: 1024px)').matches) {
+        pushedForRef.current = conv.id;
+        // Straight to the browser: router.push() adds the step only after the server answers.
+        window.history.pushState(null, '', `${basePath}?${params}`);
+        return;
+      }
       router.replace(`${basePath}?${params}`, { scroll: false });
     },
     [activeConversation?.id, router, searchParams, basePath]
@@ -796,7 +803,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   // Mobile "back" — deselect the conversation so the list pane comes
   // back. Also clears the ?c= param so a refresh lands on the list
   // instead of re-opening the thread the user just backed out of.
-  const handleCloseConversation = useCallback(() => {
+  const clearConversation = useCallback(() => {
     setJumpRequest(null);
     setActiveConversation(null);
     setActiveContact(null);
@@ -804,12 +811,30 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
     // Clearing the ref lets the deep-link auto-selector fire again if
     // the user later visits /inbox?c=<same-id> — desirable UX.
     autoSelectedForDeepLinkRef.current = null;
+    pushedForRef.current = null;
+  }, []);
+  const handleCloseConversation = useCallback(() => {
+    const pushed = !!activeConversation?.id && pushedForRef.current === activeConversation.id;
+    clearConversation();
+    if (pushed) {
+      router.back();
+      return;
+    }
     const params = new URLSearchParams(searchParams.toString());
     params.delete('c');
     router.replace(`${basePath}${params.size ? `?${params}` : ''}`, {
       scroll: false,
     });
-  }, [router, searchParams, basePath]);
+  }, [activeConversation?.id, clearConversation, router, searchParams, basePath]);
+
+  // The phone's back gesture: the address lost ?c=, so the open chat closes too.
+  useEffect(() => {
+    const onPop = () => {
+      if (pushedForRef.current && !new URLSearchParams(window.location.search).has('c')) clearConversation();
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [clearConversation]);
 
   const handleMessagesLoaded = useCallback(
     (loaded: Message[], conversationId: string, older = false) => {
@@ -838,11 +863,12 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
 
   const handleStatusChange = useCallback(
     (conversationId: string, status: ConversationStatus) => {
+      // v3.0-a: archived ends when a chat is reopened, and a new resolve never brings it back (isArchived).
       setConversations((prev) =>
-        prev.map((c) => (c.id === conversationId ? { ...c, status } : c))
+        prev.map((c) => (c.id === conversationId ? { ...c, status, archived_at: null } : c))
       );
       if (activeConversation?.id === conversationId) {
-        setActiveConversation((prev) => (prev ? { ...prev, status } : prev));
+        setActiveConversation((prev) => (prev ? { ...prev, status, archived_at: null } : prev));
       }
     },
     [activeConversation]
@@ -975,6 +1001,28 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
         toast.success(tRow('assignedToYou'));
         return;
       }
+      if (action === 'archive' || action === 'unarchive') {
+        const result = await archiveConversation(conversation.id, action === 'archive');
+        if (!result.ok) {
+          toast.error(result.code === 'not_resolved' ? tResolve('notResolved') : tResolve('archiveFailed'));
+          return;
+        }
+        handleConversationPatch(conversation.id, { archived_at: result.archivedAt, ...(result.archived ? { unread_count: 0 } : {}) });
+        // The chat leaves the view it was in and, when open, stays open.
+        if (leavesArchiveList(result.archived, new URLSearchParams(listStateRef.current.params).get('filter')))
+          setConversations((prev) => prev.filter((c) => c.id !== conversation.id));
+        toast.success(tResolve(result.archived ? 'archived' : 'unarchived'));
+        return;
+      }
+      // v3.0-a: with a resolve switch on, the server closes the chat and runs what follows (handback, summary note).
+      if (action === 'close' && features?.resolve_actions) {
+        const patch = await resolveWithFollowUps(conversation.id);
+        if (!patch) throw new Error('status');
+        handleStatusChange(conversation.id, 'closed');
+        if (patch.handedBack) handleConversationPatch(conversation.id, patch.conversation);
+        toast.success(patch.handedBack ? tResolve('handedBack') : tRow('closed'));
+        return;
+      }
       const status: ConversationStatus = action === 'close' ? 'closed' : 'open';
       const { error } = await db.from('conversations').update({ status }).eq('id', conversation.id);
       if (error) throw new Error('status');
@@ -983,7 +1031,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
     } catch {
       toast.error(tRow('failed'));
     }
-  }, [markUnreadInList, activeConversation?.id, handleCloseConversation, user?.id, handleAssignChange, handleStatusChange, tRow]);
+  }, [markUnreadInList, activeConversation?.id, handleCloseConversation, user?.id, handleAssignChange, handleStatusChange, handleConversationPatch, features?.resolve_actions, tRow, tResolve]);
 
   // On mobile (<lg) we show a SINGLE pane — either the list or the
   // thread — rather than cramming both side-by-side. Selecting a
@@ -1001,38 +1049,46 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
     whatsappBannerShown: whatsappConnected === false,
     instagramBannersShown: instagramBanners.length > 0,
   });
-
-  return (
-    <div
-      data-inbox-scope={scope}
-      data-support-area="inbox.page"
-      className="studio-inbox bg-card -m-4 flex h-[calc(100dvh-3.5rem)] flex-col overflow-hidden sm:-m-6"
-    >
-      {statusBanners.map((state) => (
-        <div key={state.channel} className="shrink-0 border-b border-amber-500/20 [&>div]:mb-0 [&>div]:rounded-none [&>div]:border-0">
+  // One banner at a time (InboxBanners): blocked first (no connected number, an
+  // Instagram account that cannot send), then needs attention, then set-up hints.
+  const bannerRows: InboxBannerRow[] = [
+    ...statusBanners.map((state): InboxBannerRow => ({
+      key: `channel-${state.channel}`,
+      rank: state.state === 'attention' ? 1 : 2,
+      render: (trailing) => (
+        <div className="flex flex-wrap items-center justify-center border-b border-amber-500/20 bg-amber-500/10 pe-2 [&>div]:mb-0 [&>div]:rounded-none [&>div]:border-0 [&>div]:bg-transparent">
           <ChannelStatusBanner state={state} />
+          {trailing}
         </div>
-      ))}
-
-      {/* WhatsApp connection banner — in the flex column, not absolute,
-          so it pushes the panels down instead of overlapping them. */}
-      {scope === 'whatsapp' && whatsappConnected === false && (
-        <div className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2">
-          <WifiOff className="h-4 w-4 text-amber-700 dark:text-amber-400" />
-          <p className="text-xs text-amber-700 dark:text-amber-400">
-            {t('whatsappNotConnected')}
-          </p>
-        </div>
-      )}
-
-      {instagramBanners.map((row) => (
+      ),
+    })),
+    // WhatsApp connection banner: in the flex column, not absolute, so it
+    // pushes the panels down instead of overlapping them.
+    ...(scope === 'whatsapp' && whatsappConnected === false
+      ? [{
+          key: 'whatsapp-not-connected',
+          rank: 0,
+          render: (trailing) => (
+            <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2">
+              <WifiOff className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden />
+              <p className="min-w-0 text-xs text-amber-700 dark:text-amber-400">
+                {t('whatsappNotConnected')}
+              </p>
+              {trailing}
+            </div>
+          ),
+        } satisfies InboxBannerRow]
+      : []),
+    ...instagramBanners.map((row): InboxBannerRow => ({
+      key: `instagram-${row.id}`,
+      rank: 0,
+      render: (trailing) => (
         <div
-          key={row.id}
           data-instagram-banner={row.kind}
-          className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2"
+          className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2"
         >
-          <Camera className="h-4 w-4 text-amber-700 dark:text-amber-400" aria-hidden />
-          <p className="text-xs text-amber-700 dark:text-amber-400">
+          <Camera className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden />
+          <p className="min-w-0 text-xs text-amber-700 dark:text-amber-400">
             {tChannel(row.kind === 'disconnected' ? 'accountDisconnected' : 'reconnectNeeded')}
             {row.username ? ` (@${row.username})` : ''}
           </p>
@@ -1042,8 +1098,19 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
           >
             {tChannel('openSettings')}
           </Link>
+          {trailing}
         </div>
-      ))}
+      ),
+    })),
+  ];
+
+  return (
+    <div
+      data-inbox-scope={scope}
+      data-support-area="inbox.page"
+      className="studio-inbox bg-card -m-4 flex h-[calc(100dvh-3.5rem)] flex-col overflow-hidden sm:-m-6"
+    >
+      <InboxBanners rows={bannerRows} />
 
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         {/* Folder rail (xl+), filled by the list. */}

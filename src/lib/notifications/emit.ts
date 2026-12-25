@@ -9,6 +9,7 @@
  */
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { getT } from '@/lib/i18n/translate';
 import { PHONE_LIKE } from '@/lib/inbox/masking-apply';
 import { createNotification, MAX_NOTIFICATION_RECIPIENTS, type CreateNotificationResult, type NotificationEvent } from '@/lib/inbox/notify';
 import { notifyAllChatsEnabled } from './all-chats';
@@ -428,6 +429,39 @@ export async function notifyAdsAlert(tx: TenantTransaction, accountId: string,
   });
 }
 
+/** At most this many ad lead alerts in a workspace in an hour; the Leads tab still lists every lead. */
+export const AD_LEAD_ALERT_HOURLY_CAP = 30;
+
+/**
+ * Tell the owners and admins that a Meta lead form was filled in, once per lead (same setting as notifyAdsAlert).
+ * Runs in the transaction that stores the answers, so the two commit together. The text names the ad only, never
+ * the person: the email digest sends titles, and erasing a lead does not reach stored alerts.
+ */
+export async function notifyNewAdLead(tx: TenantTransaction, accountId: string,
+  lead: { leadgenId: string; adName: string | null }): Promise<CreateNotificationResult> {
+  if (!UUID.test(accountId) || !/^\d{1,32}$/.test(lead.leadgenId)) return EMPTY;
+  const userIds = await workspaceAdmins(tx, accountId);
+  if (!userIds.length) return EMPTY;
+  // Counted over all three channels: a member may have in-app off and email or push on.
+  const [recent] = await tx.$queryRaw<{ used: number }[]>`
+    SELECT count(DISTINCT dedupe_key)::int AS used FROM (
+      SELECT dedupe_key FROM notifications
+        WHERE account_id=${accountId}::uuid AND user_id=ANY(${userIds}::uuid[]) AND dedupe_key LIKE 'ad-lead:%' AND created_at > now() - interval '1 hour'
+      UNION ALL SELECT dedupe_key FROM notification_email_queue
+        WHERE account_id=${accountId}::uuid AND user_id=ANY(${userIds}::uuid[]) AND dedupe_key LIKE 'ad-lead:%' AND created_at > now() - interval '1 hour'
+      UNION ALL SELECT dedupe_key FROM notification_push_queue
+        WHERE account_id=${accountId}::uuid AND user_id=ANY(${userIds}::uuid[]) AND dedupe_key LIKE 'ad-lead:%' AND created_at > now() - interval '1 hour') sent`;
+  if ((recent?.used ?? 0) >= AD_LEAD_ALERT_HOURLY_CAP) return EMPTY;
+  const ad = lead.adName?.trim().slice(0, 120);
+  return createNotification(tx, {
+    accountId, userIds, event: 'automation_notice',
+    title: ad ? `New lead from the ad "${ad}"` : 'New lead from your lead form',
+    body: 'Open Leads to see the answers.',
+    link: '/ads?tab=leads',
+    dedupeKey: `ad-lead:${lead.leadgenId}`,
+  });
+}
+
 type HandoffContact = { name: string | null; phone: string | null; wa_username: string | null; wa_user_id: string | null };
 
 const digits = (value: string) => value.replace(/\D/g, '');
@@ -488,5 +522,27 @@ export async function notifyHandoffUnassigned(
     dedupeKey: `${input.reminder ? 'handoff-reminder' : 'handoff-unassigned'}:${input.conversationId}:${ms}`,
     conversationId: input.conversationId,
     contactId: input.contactId,
+  });
+}
+
+/**
+ * Tell a ticket's people that it is due soon or overdue (v2.2-e, src/lib/customer-tickets/due.ts), through the task reminder
+ * setting. Fixed text: no number, subject, contact or chat. The caller passes only members who can see the ticket. The
+ * dedupe key carries the ticket's last change, not its due time: a due date moved away and back to a time that was already
+ * alerted must alert again (as task reminders do). A repeated call for the same change is a no-op.
+ */
+export async function notifyTicketDue(
+  tx: TenantTransaction,
+  accountId: string,
+  input: { ticketId: string; userIds: string[]; kind: 'due_soon' | 'overdue'; updatedAt: Date },
+): Promise<CreateNotificationResult> {
+  if (!input.userIds.length) return EMPTY;
+  return createNotification(tx, {
+    accountId,
+    userIds: input.userIds,
+    event: 'task_due',
+    title: getT('CustomerTickets.notification')(input.kind === 'overdue' ? 'overdue' : 'dueSoon'),
+    link: `/tickets?ticket=${input.ticketId}`,
+    dedupeKey: `${input.kind === 'overdue' ? 'ticket-overdue' : 'ticket-due'}:${input.ticketId}:${input.updatedAt.getTime()}`,
   });
 }

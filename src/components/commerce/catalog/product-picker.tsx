@@ -112,8 +112,8 @@ export function ProductPicker({
                   <span className="size-9 shrink-0 rounded-lg bg-muted" aria-hidden />
                 )}
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] font-medium text-foreground">{product.name}</span>
-                  <span className="block truncate text-[12px] text-muted-foreground">
+                  <span className="block break-words text-[13px] leading-[18px] font-medium text-foreground">{product.name}</span>
+                  <span className="block break-words text-[12px] leading-4 text-muted-foreground">
                     {[price, product.retailer_id].filter(Boolean).join(" · ")}
                   </span>
                 </span>

@@ -65,6 +65,8 @@ process.env.TASKS_ON_LEADS_ENABLED = 'true';
 // v1.4-l A/B test of campaign messages is off by default; e2e/campaign-ab-test.spec.ts needs it on.
 process.env.CAMPAIGN_AB_TEST_ENABLED = 'true';
 process.env.NEXT_PUBLIC_CAMPAIGN_AB_TEST_ENABLED = 'true';
+// v3.1-d tidy templates is off by default; e2e/template-organise.spec.ts needs it on. No worker runs here, so a delete stays queued.
+process.env.TEMPLATE_ORGANISE_ENABLED = 'true';
 // v1.5-a voice note transcripts are off by default; e2e/voice-transcripts.spec.ts needs them on. No worker runs here, so a
 // queued note stays pending and the made-up key is never used.
 process.env.VOICE_TRANSCRIPTS_ENABLED = 'true';
@@ -74,6 +76,8 @@ process.env.AI_TRANSCRIBE_API_KEY = 'e2e-only-speech-key';
 // loader, the frame and the visitor API answer 404 while it is off). A workspace without a widget keeps
 // its inbox as before.
 process.env.WEBCHAT_ENABLED = 'true';
+// v2.2-f website pop-ups are off by default; e2e/webchat-popups.spec.ts needs them on. A widget without a pop-up is as before.
+process.env.WEBCHAT_POPUPS_ENABLED = 'true';
 // v2.0-b WhatsApp calling is off by default; e2e/calls.spec.ts needs it on. Meta is never called: the spec
 // intercepts the browser's answer and hang-up requests and never declines.
 process.env.WHATSAPP_CALLING_ENABLED = 'true';
@@ -94,6 +98,8 @@ process.env.SHOP_CUSTOM_DOMAIN_ENABLED = 'true';
 delete process.env.SHOP_APP_HOSTS;
 // v1.4-g hiding the Bodhinox name on the shop is off by default; e2e/shop-white-label.spec.ts needs it on.
 process.env.SHOP_WHITE_LABEL_ENABLED = 'true';
+// v2.2-c the flow canvas on a phone is off by default; e2e/flow-phone-canvas.spec.ts builds a flow at 375 px.
+process.env.FLOW_PHONE_CANVAS_ENABLED = 'true';
 // Test case ids on bug notes: one made-up testing workspace (e2e/khaga-support.spec.ts seeds it) is on the
 // allow-list, and the support app's lookup is a local stub on 127.0.0.1 that knows two made-up test cases.
 // The link secret is a test-only placeholder; nothing here reaches the real support app.

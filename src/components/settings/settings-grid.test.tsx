@@ -1,28 +1,16 @@
-// Settings overhaul: the Integrations app grid, the grouped Overview and each channel page's shortcuts.
+// Settings overhaul: the grouped Overview and each channel page's shortcuts.
 import React from 'react';
 import { existsSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it } from 'vitest';
 
-import { cardAction } from './integrations-section';
 import { integrationCounts } from './settings-overview';
 import { CHANNEL_SHORTCUTS, ChannelShortcuts } from './channel-shortcuts';
 import type { IntegrationHealthRow } from '@/lib/platform/health';
 
 const row = (kind: IntegrationHealthRow['kind'], state: IntegrationHealthRow['state']): IntegrationHealthRow =>
   ({ kind, id: `${kind}-${state}`, label: null, status: 'x', state, lastSuccessAt: null, lastErrorCode: null, tokenExpiresAt: null, href: '' });
-
-describe('Integrations grid', () => {
-  it('offers Connect for a tool with nothing connected, and Manage once it has a connection or has no connection at all', () => {
-    expect(cardAction('shopify', null)).toBe('connect');
-    expect(cardAction('shopify', 'ok')).toBe('manage');
-    expect(cardAction('shopify', 'attention')).toBe('manage');
-    expect(cardAction('shopify', 'disconnected')).toBe('manage');
-    // Webhooks, API keys and Sheets have no health row: they always open their settings.
-    expect(cardAction(null, null)).toBe('manage');
-  });
-});
 
 describe('Settings overview', () => {
   it('counts connected tools and those needing attention, leaving the channels to their own rows', () => {

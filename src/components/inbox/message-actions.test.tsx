@@ -31,3 +31,16 @@ it('shows Hide from team (v2.4-j) only with a handler and not on a deleted messa
   expect(renderHide({}, vi.fn())).toContain('aria-label="Hide from team"');
   expect(renderHide({ deleted_by_customer_at: '2027-01-01T00:00:00Z' }, vi.fn())).not.toContain('Hide from team');
 });
+
+const renderTicket = (over: Partial<Message>, onCreateTicket?: () => void) => renderToStaticMarkup(
+  <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+    <MessageActions message={{ ...message, ...over }} onCreateTicket={onCreateTicket}><p>bubble</p></MessageActions>
+  </NextIntlClientProvider>);
+
+it('shows Create ticket (v2.2-d) only with a handler, without the message\'s text, and not on a deleted message', () => {
+  expect(renderTicket({})).not.toContain('Create ticket');
+  const html = renderTicket({}, vi.fn());
+  expect(html).toContain('aria-label="Create ticket"');
+  expect(html).not.toContain('my secret text');
+  expect(renderTicket({ deleted_by_customer_at: '2027-01-01T00:00:00Z' }, vi.fn())).not.toContain('Create ticket');
+});

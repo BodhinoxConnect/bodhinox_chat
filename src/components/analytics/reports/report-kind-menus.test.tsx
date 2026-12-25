@@ -14,6 +14,9 @@ vi.mock('@/components/ui/select', () => ({
   SelectItem: ({ value, children }: { value: string; children: React.ReactNode }) => <span data-item={value}>{children}</span>,
 }));
 
+const state = vi.hoisted(() => ({ channels: null as { tickets: boolean } | null }));
+vi.mock('@/hooks/use-workspace-channels', () => ({ useWorkspaceChannels: () => ({ data: state.channels }) }));
+
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
 import { REPORT_KIND_OPTIONS, ReportsTab } from './reports-tab';
 import { SchedulesPanel } from './schedules-panel';
@@ -25,7 +28,7 @@ const render = (node: React.ReactNode) =>
     </NextIntlClientProvider>,
   );
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => { vi.unstubAllEnvs(); state.channels = null; });
 
 describe('report kind menus', () => {
   it.each([undefined, '', 'TRUE', '1'])('omit call_summary while the public calling switch is %s', (value) => {
@@ -43,5 +46,13 @@ describe('report kind menus', () => {
     vi.stubEnv('NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED', 'true');
     for (const html of [render(<ReportsTab canManage />), render(<SchedulesPanel />)])
       expect(html).toContain('data-item="call_summary"');
+  });
+
+  it('offer ticket_summary only while the workspace has customer tickets (v2.2-e)', () => {
+    for (const channels of [null, { tickets: false }, { tickets: true }]) {
+      state.channels = channels;
+      for (const html of [render(<ReportsTab canManage />), render(<SchedulesPanel />)])
+        expect(html.includes('data-item="ticket_summary"')).toBe(channels?.tickets === true);
+    }
   });
 });

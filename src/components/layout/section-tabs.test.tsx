@@ -12,6 +12,14 @@ vi.mock('@/hooks/use-rules-into-flows', async (original) => ({
   useRulesIntoFlows: () => h.state,
 }));
 
+// Rules and Sequences sit in the More menu: drawn open here.
+vi.mock('@/components/ui/dropdown-menu', () => ({
+  DropdownMenu: ({ children }: { children: React.ReactNode }) => children,
+  DropdownMenuTrigger: () => null,
+  DropdownMenuContent: ({ children }: { children: React.ReactNode }) => children,
+  DropdownMenuItem: ({ render, children }: { render: React.ReactElement; children: React.ReactNode }) => React.cloneElement(render, undefined, children),
+}));
+
 import { SectionTabs } from './section-tabs';
 
 const render = () => renderToStaticMarkup(

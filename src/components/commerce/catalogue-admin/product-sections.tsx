@@ -19,13 +19,15 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { MediaPicker } from "@/components/inbox/media-library/media-picker";
 import { createClient } from "@/lib/data/client";
-import { fetchInventory, type InventoryRow, type ShopProduct } from "./catalogue-api";
+import { fetchInventory, fetchShopProducts, type InventoryRow, type ShopProduct, type ShopProductSummary } from "./catalogue-api";
+import { SortableList } from "./sortable-list";
 import { MovementsList } from "./inventory-panel";
 import { PreorderFields } from "./product-options";
 import { SearchListingFields } from "./search-listing-fields";
 import { tagList, type FormErrors, type ProductFormState, type RowErrorKey, type VariantRow } from "./product-form-state";
 import { OptionSelect } from "@/components/ui/option-select";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
+import { DatePicker } from "@/components/ui/date-picker";
 
 /** What every section gets: the shared form state, a patch function and read-only context. */
 export interface SectionProps {
@@ -60,10 +62,9 @@ function AllRowsInput({ form, update, ctx, k, label, error, ...input }: SectionP
   return (
     <div className="space-y-1">
       <Label>{label}</Label>
-      <Input {...input} value={value} readOnly={ctx.readOnly} placeholder={varies ? t("varies") : input.placeholder}
+      <Input {...input} aria-label={label} value={value} readOnly={ctx.readOnly} placeholder={varies ? t("varies") : input.placeholder}
         onChange={(e) => setAll(update, { [k]: e.target.value })} />
       {rowsHave(form, ctx.errors, [error]) && <p className="text-xs text-destructive">{t(`invalid.${error}`)}</p>}
-      {form.rows.length > 1 && <p className="text-xs text-muted-foreground">{t("appliesToAll")}</p>}
     </div>
   );
 }
@@ -74,6 +75,7 @@ function TaxSection(p: SectionProps) {
     <div className="grid gap-3 sm:grid-cols-2">
       <AllRowsInput {...p} k="tax" label={t("taxRate")} error="tax" inputMode="decimal" placeholder={t("taxDefault")} />
       <AllRowsInput {...p} k="hsn" label={t("hsn")} error="hsn" inputMode="numeric" maxLength={8} />
+      {p.form.rows.length > 1 && <p className="text-xs text-muted-foreground sm:col-span-2">{t("appliesToAll")}</p>}
     </div>
   );
 }
@@ -82,7 +84,9 @@ function ShippingSection(p: SectionProps) {
   const t = useTranslations("Commerce.catalogue.form");
   return (
     <div className="space-y-3">
-      <div className="sm:max-w-xs"><AllRowsInput {...p} k="weight" label={t("weight")} error="weight" inputMode="numeric" /></div>
+      <div className="sm:max-w-xs"><AllRowsInput {...p} k="weight" label={t("weight")} error="weight" inputMode="numeric" />
+        {p.form.rows.length > 1 && <p className="mt-1 text-xs text-muted-foreground">{t("appliesToAll")}</p>}
+      </div>
       <label className="flex items-start justify-between gap-3 text-sm">
         <span>
           <span className="block font-medium text-foreground">{t("codAvailable")}</span>
@@ -223,11 +227,11 @@ function ScheduleSection({ form, update, ctx }: SectionProps) {
     <div className="grid gap-3 sm:grid-cols-2">
       <div className="space-y-1">
         <Label htmlFor="pf-publish">{t("publishAt")} ({zoneShort})</Label>
-        <Input id="pf-publish" type="datetime-local" value={form.publishAt} readOnly={ctx.readOnly} onChange={(e) => update(() => ({ publishAt: e.target.value }))} />
+        <DatePicker id="pf-publish" time label={t("publishAt")} value={form.publishAt} onChange={(v) => update(() => ({ publishAt: v }))} disabled={ctx.readOnly} variant="field" />
       </div>
       <div className="space-y-1">
         <Label htmlFor="pf-hide">{t("hideAt")} ({zoneShort})</Label>
-        <Input id="pf-hide" type="datetime-local" value={form.hideAt} readOnly={ctx.readOnly} onChange={(e) => update(() => ({ hideAt: e.target.value }))} />
+        <DatePicker id="pf-hide" time label={t("hideAt")} value={form.hideAt} onChange={(v) => update(() => ({ hideAt: v }))} disabled={ctx.readOnly} variant="field" />
       </div>
       <p className="text-xs text-muted-foreground sm:col-span-2">{t("scheduleHint")}</p>
       {ctx.errors.schedule && <p className="text-xs text-destructive sm:col-span-2" role="alert">{t("invalid.scheduleOrder")}</p>}
@@ -368,7 +372,79 @@ function StockHistorySection({ ctx }: SectionProps) {
   const tracked = (ctx.product?.variants ?? []).filter((v) => v.track_inventory && !v.archived);
   return (
     <div className="space-y-3">
-      {tracked.map((v) => <MovementsList key={v.id} variantId={v.id} label={v.sku} reload={0} />)}
+      {tracked.map((v) => <MovementsList key={v.id} variantId={v.id} label={tracked.length > 1 ? v.sku : undefined} />)}
+    </div>
+  );
+}
+
+function VideoSection({ form, update, ctx }: SectionProps) {
+  const t = useTranslations("Commerce.catalogue.form");
+  return (
+    <div className="space-y-1">
+      <Label htmlFor="pf-video">{t("videoUrl")}</Label>
+      <Input id="pf-video" type="url" inputMode="url" placeholder="https://" maxLength={2048} value={form.video} readOnly={ctx.readOnly}
+        aria-invalid={ctx.errors.video} onChange={(e) => update(() => ({ video: e.target.value }))} />
+      {ctx.errors.video && <p className="text-xs text-destructive" role="alert">{t("invalid.video")}</p>}
+      <p className="text-xs text-muted-foreground">{t("videoHint")}</p>
+    </div>
+  );
+}
+
+const MAX_RELATED = 12;
+
+/** Products chosen by hand to show under this one, in the order set here. */
+function RelatedSection({ form, update, ctx }: SectionProps) {
+  const t = useTranslations("Commerce.catalogue.form");
+  const [search, setSearch] = useState("");
+  const [found, setFound] = useState<ShopProductSummary[] | null>(null);
+  const ro = ctx.readOnly;
+  useEffect(() => {
+    if (search.trim().length < 2) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      fetchShopProducts({ q: search.trim(), limit: 8 }).then((r) => { if (live && r.ok) setFound(r.data.products); });
+    }, 250);
+    return () => { live = false; clearTimeout(timer); };
+  }, [search]);
+  const offered = found?.filter((p) => p.id !== ctx.product?.id && !form.related.some((x) => x.id === p.id));
+  return (
+    <div className="space-y-2">
+      <p className="text-xs text-muted-foreground">{t("relatedHint")}</p>
+      {form.related.length > 0 && (
+        <SortableList listId="pf-related" items={form.related} nameOf={(p) => p.name} disabled={ro} className="space-y-1"
+          onReorder={(ids) => update((f) => ({ related: ids.flatMap((id) => f.related.filter((p) => p.id === id)) }))}
+          row={(p) => (
+            <span className="flex min-w-0 flex-1 items-center gap-2 text-sm">
+              <span className="min-w-0 flex-1 break-words">{p.name}</span>
+              {!ro && (
+                <Button type="button" size="icon-sm" variant="ghost" aria-label={t("relatedRemove", { name: p.name })}
+                  onClick={() => update((f) => ({ related: f.related.filter((x) => x.id !== p.id) }))}>
+                  <Trash2 className="size-4" />
+                </Button>
+              )}
+            </span>
+          )} />
+      )}
+      {!ro && form.related.length < MAX_RELATED && (
+        <div className="space-y-1">
+          <Label htmlFor="pf-related-search">{t("relatedAdd")}</Label>
+          <Input id="pf-related-search" value={search} placeholder={t("relatedSearch")}
+            onChange={(e) => { setSearch(e.target.value); if (e.target.value.trim().length < 2) setFound(null); }}
+            onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} />
+          {offered && (offered.length === 0 ? <p className="text-xs text-muted-foreground">{t("relatedNone")}</p> : (
+            <ul className="rounded-md border border-border">
+              {offered.map((p) => (
+                <li key={p.id}>
+                  <button type="button" className="flex min-h-11 w-full items-center px-3 py-2 text-start text-sm hover:bg-muted"
+                    onClick={() => { update((f) => ({ related: [...f.related, { id: p.id, name: p.name }] })); setSearch(""); setFound(null); }}>
+                    <span className="min-w-0 break-words">{p.name}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -381,6 +457,8 @@ export const PRODUCT_SECTIONS: SectionDef[] = [
   { key: "searchListing", Component: SearchListingSection, invalid: (p) => p.ctx.errors.listing },
   { key: "details", Component: DetailsSection, invalid: (p) => p.ctx.errors.details },
   { key: "disclosure", Component: DisclosureSection },
+  { key: "video", Component: VideoSection, invalid: (p) => p.ctx.errors.video },
+  { key: "related", Component: RelatedSection },
   { key: "followUp", Component: FollowUpSection, invalid: (p) => p.ctx.errors.followUp },
   { key: "schedule", Component: ScheduleSection, invalid: (p) => p.ctx.errors.schedule },
   { key: "digital", Component: DigitalSection, invalid: (p) => p.ctx.errors.digital },

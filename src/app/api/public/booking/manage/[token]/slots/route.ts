@@ -6,6 +6,7 @@
 import { listSlots } from '@/lib/appointments/availability';
 import { isManageTokenFormat } from '@/lib/appointments/tokens';
 import { AppointmentError, PUBLIC_SLOT_DAYS_MAX } from '@/lib/appointments/types';
+import { refreshCalendarBusy } from '@/lib/integrations/google-calendar/busy';
 import { RATE_LIMITS } from '@/lib/rate-limit';
 import {
   burstAllowed, enforceManageLimit, inPublicTenant, isLocalDate, json, notFound, publicError, publicSlots, resolveToken, tooMany,
@@ -28,6 +29,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
     await enforceManageLimit(token);
     const ref = await resolveToken(token);
     if (!ref) return notFound();
+    await refreshCalendarBusy(ref.accountId, { appointmentId: ref.appointmentId }, 'list');
     const result = await inPublicTenant(ref.accountId, async (tx) => {
       const row = await manageRow(tx, ref.accountId, ref.appointmentId);
       if (!row) return null;

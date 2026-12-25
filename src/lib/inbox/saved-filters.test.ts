@@ -149,3 +149,30 @@ describe('the Instagram account in a saved view', () => {
     expect(savedViewChannel('all', null, TAG2, TAG)).toBe('whatsapp');
   });
 });
+
+describe('v3.0-b filters in a saved view', () => {
+  const extra = { lastFrom: '2027-01-01', lastTo: '2027-01-31', campaign: TAG, customField: { id: TAG2, op: 'is' as const, value: 'Pune' }, lastReplyBy: 'team' as const };
+  const view = { ...DEFAULT_INBOX_FILTERS, ...extra };
+  it('leaves a view saved before them as it was', () => {
+    const old = parseInboxFilters({ filter: 'open', tagIds: [TAG] });
+    for (const key of Object.keys(extra)) expect(key in old, key).toBe(false);
+    expect(sameInboxFilters(old, { ...DEFAULT_INBOX_FILTERS, filter: 'open', tagIds: [TAG] })).toBe(true);
+    expect(isDefaultInboxFilters(parseInboxFilters({}))).toBe(true);
+  });
+  it('round-trips, holding the filter and no chat ids', () => {
+    const stored = parseInboxFilters({ ...JSON.parse(JSON.stringify(view)), conversationIds: [TAG] });
+    expect(stored).toEqual(view);
+    expect(Object.keys(stored).sort()).toEqual([...Object.keys(DEFAULT_INBOX_FILTERS), ...Object.keys(extra)].sort());
+    expect(parseInboxFilters({ filter: 'blocked' }).filter).toBe('blocked');
+  });
+  it('drops junk', () => {
+    expect(parseInboxFilters({ lastFrom: 'soon', lastTo: 5, campaign: 'x', customField: 'city', lastReplyBy: 'bot' })).toEqual(DEFAULT_INBOX_FILTERS);
+    expect(parseInboxFilters({ customField: { id: TAG, op: 'is', value: '' } })).toEqual(DEFAULT_INBOX_FILTERS);
+  });
+  it('tells two views apart by any one of them', () => {
+    expect(sameInboxFilters(view, { ...view })).toBe(true);
+    for (const change of [{ lastFrom: '2027-01-02' }, { lastTo: undefined }, { campaign: 'any' }, { customField: { ...extra.customField, value: 'Delhi' } }, { lastReplyBy: 'customer' as const }])
+      expect(sameInboxFilters(view, { ...view, ...change }), JSON.stringify(change)).toBe(false);
+    expect(isDefaultInboxFilters(view)).toBe(false);
+  });
+});

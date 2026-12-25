@@ -125,7 +125,7 @@ export function CommerceStepForm({ node, allNodes, onUpdateConfig, t }: { node: 
               {section.product_retailer_ids.map((rid) => (
                 <li key={rid} className="flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px]">
                   {rid}
-                  <button type="button" aria-label={tc("removeProduct", { id: rid })}
+                  <button type="button" className="-me-1 inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary" aria-label={tc("removeProduct", { id: rid })}
                     onClick={() => update(index, { product_retailer_ids: section.product_retailer_ids.filter((x) => x !== rid) })}>
                     <X className="h-3 w-3" />
                   </button>

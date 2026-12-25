@@ -26,6 +26,16 @@ describe('writing a cash on delivery answer to WooCommerce (v1.4-d)', () => {
     expect(JSON.parse(codAnswerBody({ orderId: '77', answer: 'confirmed', declinedStatus: 'on-hold', answeredAt: null, now }))).toMatchObject({ answered_at: null, set_status: null });
   });
 
+  it('v3.1-f: asks for a cancel when nobody answered, and only there takes an old plugin as final', () => {
+    const now = new Date('2026-12-17T10:00:00Z'), requested = new Date('2026-12-17T09:00:00Z');
+    expect(JSON.parse(codAnswerBody({ orderId: '77', answer: 'unanswered', declinedStatus: null, answeredAt: requested, now })))
+      .toEqual({ v: 1, type: 'cod_answer', sent_at: 1797501600, answered_at: 1797498000, order_id: '77', answer: 'unanswered', set_status: 'cancelled' });
+    const refused = reply(400, { code: 'bodhinox_invalid' });
+    expect(classifyCodAnswer(refused, { invalidIsFinal: true })).toEqual({ code: 'plugin_outdated', final: true });
+    expect(classifyCodAnswer(refused)).toEqual({ code: 'store_bad_answer', final: false });
+    expect(classifyCodAnswer(reply(400, '<html>'), { invalidIsFinal: true })).toEqual({ code: 'store_bad_answer', final: false });
+  });
+
   it('knows a saved answer from every failure, and which failures are final', () => {
     expect(classifyCodAnswer(reply(200, { ok: true, result: 'already' }))).toBe('saved');
     expect(classifyCodAnswer(reply(200, { ok: true, result: 'saved', status_kept: false }))).toBe('saved');

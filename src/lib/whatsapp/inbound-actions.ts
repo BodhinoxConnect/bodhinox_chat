@@ -10,6 +10,7 @@ import { applyConsentAllChannels, applyInstagramConsent, customKeywords, workerC
 import { clearExpiredPause, pauseActive } from "@/lib/inbox/automation-pause";
 import { dispatchInboundToAiReply, recordUnreadableInbound } from "@/lib/ai/auto-reply";
 import { dispatchWebhookEvent } from "@/lib/webhooks/deliver";
+import { messageWebhookSource, webhookSourceOptions } from "@/lib/webhooks/source";
 import { dispatchQuickReplyAction } from "./quick-reply-actions";
 import { runInboundStage, type InboundActionsPayload } from "./ingest";
 import { applyConsentKeyword, consentKeyword, quickReplyOptOut, type ConsentKeyword, type CustomConsentKeywords } from "@/lib/contacts/consent";
@@ -51,7 +52,9 @@ import { spamProtectionEnabled } from "@/lib/inbox/spam/config";
 import { NotDispatchedError } from "@/lib/jobs/dispatch";
 import { addContactTagAndDispatch } from "@/lib/contacts/tag-events";
 import { ContactTagWriteError } from "@/lib/contacts/tag-write";
-import { webchatAiEnabled, webchatFlowsEnabled } from "@/lib/webchat/config";
+import { webchatAiEnabled, webchatFlowsEnabled, webchatPopupsEnabled } from "@/lib/webchat/config";
+import { handlePopupCode } from "@/lib/webchat/popup-claim";
+import { parsePopupCodeMessage } from "@/lib/webchat/popups";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function validatePayload(input: InboundActionsPayload): void {
@@ -131,9 +134,12 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     // STOP/START (with its one confirmation), a submitted form and the customer's own order (its confirmation, and the Yes or
     // Cancel on the cash-on-delivery question) are still recorded and answered.
     const spam=spamProtectionEnabled()&&(stored.spam||input.spam===true);
+    // v3.2-d: read only while WEBHOOK_SOURCE_ENABLED is on and an endpoint will receive the webhook. The text goes in only when it can name a tracked link.
+    const source=()=>messageWebhookSource({accountId:input.accountId,conversationId:input.conversationId,messageId:input.messageId,
+      metaMessageId:input.metaMessageId,linkText:chatSourceTrackingEnabled()&&input.contentType==="text"&&!input.interactiveReplyId ? input.contentText??null : null});
     if(input.wasConversationCreated&&!spam) await stage("conversation_webhook",()=>dispatchWebhookEvent(db,input.accountId,"conversation.created",{
       conversation_id:input.conversationId,contact_id:input.contactId,
-    }));
+    },...webhookSourceOptions(source)));
     // This local update is idempotent and retryable; external stages carry checkpoints below.
     await markBroadcastReply(db,input);
     // v1.3-j: "(ref CODE)" in a typed message names the tracked link that brought it. The STOP/START words never count
@@ -202,6 +208,14 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       const stockAlert=alertCode ? await handleStockAlertCode({accountId:input.accountId,contactId:input.contactId,
         conversationId:input.conversationId,whatsappConfigId:input.whatsappConfigId??null,code:alertCode},
         send=>stage("stock_alert_ack",send)) : {handled:false};
+      // "... CODE <8 characters>" from a website pop-up's "Get it on WhatsApp" button (v2.2-f): the sender claims the code (first sender
+      // wins, replay-safe, outside the stage), their opt-in is recorded and the owner's reply is one send inside a stage checkpoint.
+      // An unknown, expired, foreign, second or repeated code is ordinary text for the bots.
+      const popupCode=webchatPopupsEnabled()&&!holdCode&&!cartCode&&!alertCode&&input.contentType==="text"&&!input.interactiveReplyId&&!form&&!order
+        ? parsePopupCodeMessage(text) : null;
+      const popup=popupCode ? await handlePopupCode({accountId:input.accountId,contactId:input.contactId,messageId:input.messageId,
+        conversationId:input.conversationId,whatsappConfigId:input.whatsappConfigId??null,code:popupCode},
+        send=>stage("web_popup_reply",send)) : {handled:false,outcome:null};
       // A tap on the COD confirmation buttons (codc:<order>:yes|no) from the order's own contact: the answer is stored
       // (replay-safe, outside the stage) and the one thank-you reply is a stage checkpoint. Any other id is ordinary.
       const codConfirm=!holdCode&&input.interactiveReplyId&&parseCodConfirmReply(input.interactiveReplyId)
@@ -213,8 +227,8 @@ export async function processInboundActions(input: InboundActionsPayload, assert
         ? await handleReviewRating({accountId:input.accountId,contactId:input.contactId,conversationId:input.conversationId,
           messageId:input.messageId,replyId:input.interactiveReplyId},send=>stage("review_rating_ack",send)) : {handled:false};
       // A plain 1 to 5 after a template review request, or the words after a rating (next message within 30 minutes). Shop
-      // commands and STOP are never taken. A thank-you after a typed rating is a stage checkpoint.
-      const reviewText=!holdCode&&!cartCode&&!alertCode&&!reviewTap.handled&&input.contentType==="text"&&!input.interactiveReplyId&&!form&&!order
+      // commands, a pop-up's own code and STOP are never taken. A thank-you after a typed rating is a stage checkpoint.
+      const reviewText=!holdCode&&!cartCode&&!alertCode&&(!popupCode||popup.outcome==="code_unknown")&&!reviewTap.handled&&input.contentType==="text"&&!input.interactiveReplyId&&!form&&!order
         ? await handleReviewText({accountId:input.accountId,contactId:input.contactId,conversationId:input.conversationId,
           messageId:input.messageId,text},send=>stage("review_text_ack",send)) : {handled:false};
       const review=reviewTap.handled||reviewText.handled;
@@ -223,7 +237,7 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       const reminderTap=!holdCode&&input.interactiveReplyId&&parseReminderActionId(input.interactiveReplyId)
         ? await handleReminderAction({accountId:input.accountId,contactId:input.contactId,conversationId:input.conversationId,
           messageId:input.messageId,replyId:input.interactiveReplyId},send=>stage("appointment_reminder_reply",send)) : {handled:false};
-      const aiDeferred=!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!codConfirm.handled&&!review
+      const aiDeferred=!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!popup.handled&&!codConfirm.handled&&!review
         ? await respondAutomatically(db,input,text,stage,Boolean(form)||Boolean(order)) : false;
       // After the flow and automations, so an unresolved confirmation never holds them back.
       if(order) await stage("order_confirmation",()=>sendOrderConfirmation({accountId:input.accountId,userId:input.userId,
@@ -234,7 +248,7 @@ export async function processInboundActions(input: InboundActionsPayload, assert
         contactId:input.contactId,messageId:input.messageId,text,...(aiDeferred ? {aiTurn:aiDeferred} : {})});
       await alertTeam(input);
       // Out of hours and nobody automatic answered: the away message, once per window.
-      if(!aiDeferred&&!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!codConfirm.handled&&!review&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
+      if(!aiDeferred&&!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!popup.handled&&!codConfirm.handled&&!review&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
         userId:input.userId,conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId}));
     }
     const tagId=chatLink?.tagId, linkContact=chatLink?.contactId;
@@ -243,7 +257,7 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     if(!spam) await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
       conversation_id:input.conversationId,contact_id:input.contactId,whatsapp_message_id:input.metaMessageId,
       content_type:input.contentType,content_text:input.contentText,
-    }));
+    },...webhookSourceOptions(source)));
     // The only send for a STOP/START, so it comes last: an unclear result stops the job here, after the consent, the
     // ended flows and the webhook.
     if(consent?.keyword) await replyToWhatsAppConsent(input,consent,stage);
@@ -336,7 +350,7 @@ async function storedConversation(db:Db,input:MessageInput): Promise<{channel:"i
 async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Promise<void> {
   if(input.wasConversationCreated) await stage("conversation_webhook",()=>dispatchWebhookEvent(db,input.accountId,"conversation.created",{
     conversation_id:input.conversationId,contact_id:input.contactId,channel:"webchat",
-  },{channel:"webchat"}));
+  },...webhookSourceOptions(null,{channel:"webchat"})));
   const {data:contact,error}=await db.from("contacts").select("blocked_at")
     .eq("id",input.contactId).eq("account_id",input.accountId).maybeSingle();
   if(error) throw new Error("Contact lookup failed");
@@ -370,7 +384,7 @@ async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Prom
   await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
     conversation_id:input.conversationId,contact_id:input.contactId,channel:"webchat",webchat_message_id:input.messageId,
     content_type:input.contentType,content_text:input.contentText,
-  },{channel:"webchat"}));
+  },...webhookSourceOptions(null,{channel:"webchat"})));
 }
 
 /**
@@ -391,7 +405,7 @@ async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Prom
 async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Promise<void> {
   if(input.wasConversationCreated) await stage("conversation_webhook",()=>dispatchWebhookEvent(db,input.accountId,"conversation.created",{
     conversation_id:input.conversationId,contact_id:input.contactId,channel:"instagram",
-  },{channel:"instagram"}));
+  },...webhookSourceOptions(null,{channel:"instagram"})));
   const text=input.contentText??"";
   // Stage 5: Instagram consent is per channel. STOP (built-in or the workspace's
   // own words) sets instagram_opted_out_at only and ends the contact's Instagram
@@ -454,7 +468,7 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
   await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
     conversation_id:input.conversationId,contact_id:input.contactId,channel:"instagram",instagram_message_id:input.metaMessageId,
     content_type:input.contentType,content_text:input.contentText,
-  },{channel:"instagram"}));
+  },...webhookSourceOptions(null,{channel:"instagram"})));
   if(planned&&!keyword&&!contact?.blocked_at&&!unsubscribed&&instagramAiReadable(input.contentType,text)&&!input.interactiveReplyId&&aiDeploymentEnabled())
     await aiAssistantStages(input,text,stage);
   if(planned&&!keyword&&!contact?.blocked_at&&!unsubscribed) await transcribeStage(input,stage);
