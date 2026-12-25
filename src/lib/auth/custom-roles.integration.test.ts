@@ -1,5 +1,5 @@
-// v3.2-a custom roles through the real session, routes and row rules. The role routes come later: the tests give roles as
-// the identity role does.
+// v3.2-a custom roles through the real session, routes and row rules. The tests give roles as the
+// identity role does; the role routes are in custom-role-routes.integration.test.ts.
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases, getAuthPrisma, getPlatformPrisma, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
@@ -11,6 +11,7 @@ import {
   apiKeyRequest, cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type TenantPair,
 } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
+import { platformClearCustomRole } from '@/lib/platform/db';
 import { memberAreaRole, standingRole, type CustomBaseRole, type CustomRole } from './custom-roles';
 import { can } from './permissions';
 import { setRouteHeader } from './route-header';
@@ -318,6 +319,11 @@ describe.skipIf(!fixtureDatabaseUrls())('custom roles on PostgreSQL', { timeout:
     expect((await q("SELECT admin_email FROM platform_audit_log WHERE target_account_id=$1 AND action='member.custom_role_cleared'", [pair.a.accountId])).rows).toEqual([{ admin_email: 'support@example.invalid' }]);
     expect(await clear(member.userId)).toEqual({ changed: false });
     expect(await clear(pair.b.users.agent.userId)).toMatchObject({ changed: false, code: 'not_member' });
+    // The console's wrapper: gives it again, removes it once.
+    await give('agent', { chats: 'agent' });
+    const wrapped = (userId: string) => platformClearCustomRole({ accountId: pair.a.accountId, userId, adminEmail: 'support@example.invalid', reason: 'Owner asked in writing' });
+    expect([await wrapped(member.userId), await wrapped(member.userId), await wrapped(pair.b.users.agent.userId)])
+      .toEqual([{ member: true, changed: true }, { member: true, changed: false }, { member: false, changed: false }]);
     for (const prisma of [getPrisma(), getWorkerPrisma(), getAuthPrisma()])
       await expect(prisma.$queryRaw`SELECT crm_platform_clear_custom_role(${pair.a.accountId}::uuid,${member.userId}::uuid,'a@b.c','ten characters')`).rejects.toThrow(/permission denied/);
   });
