@@ -130,7 +130,8 @@ function PaymentGroupDialog({ campaign, group, onClose }: { campaign: Campaign; 
           <PaymentGroupPeople id={campaign.id} group={group} />
         </div>
         <DialogFooter>
-          <Button disabled={saving} onClick={() => void makeSegment()}>
+          {/* Not where the keyboard starts: a second Enter would make a segment. */}
+          <Button data-skip-first-focus="" disabled={saving} onClick={() => void makeSegment()}>
             {saving && <Loader2 className="animate-spin" aria-hidden />}
             {ts('createSegment')}
           </Button>

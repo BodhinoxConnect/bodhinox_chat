@@ -3158,7 +3158,7 @@
       "payments": {
         "title": "Payments after this campaign",
         "hint": "Payments made outside Bodhinox are only seen when your store's orders are connected.",
-        "note": "Each person is in one group at most. People who paid for something ordered more than 7 days later, paid without an order or bought after a later campaign are in no group, and neither is anyone who did not get the message. So the numbers can add up to less than the total.",
+        "note": "Each person is in one group at most. People who paid for something ordered more than 7 days later, paid without an order or bought after a later campaign are in no group. The same goes for people with a cash on delivery order that is not shipped yet, and for anyone who did not get the message. So the numbers can add up to less than the total.",
         "groups": {
           "paid": "Paid",
           "payment_pending": "Payment pending",
@@ -3169,7 +3169,7 @@
           "paid": "Ordered within 7 days of this campaign and paid.",
           "payment_pending": "Have an online order or payment link from the 7 days after this campaign that is not paid yet or has expired.",
           "payment_failed": "Tried to pay an order or payment link from this campaign, but the payment failed.",
-          "did_not_buy": "Got this campaign, but did not pay or start an online payment. People with a cash on delivery order that is not shipped yet are here too."
+          "did_not_buy": "Got this campaign, but did not pay, start an online payment or order with cash on delivery."
         },
         "showList": "{group}: {count}, show the list",
         "empty": "Nobody is in this group right now."
@@ -31579,8 +31579,8 @@
         "advice": "The link for this person was missing, not public, or not a file WhatsApp accepts. Fix the link in your CSV and send these people a new campaign."
       },
       "campaign_already_paid": {
-        "title": "Already paid",
-        "advice": "This person paid before their turn, so the reminder was not sent. Nothing to do."
+        "title": "Already paid or ordered",
+        "advice": "This person paid, or ordered with cash on delivery, before their turn, so the reminder was not sent. Nothing to do."
       }
     },
     "retry": {

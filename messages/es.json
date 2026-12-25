@@ -3158,7 +3158,7 @@
       "payments": {
         "title": "Pagos después de esta campaña",
         "hint": "Los pagos hechos fuera de Bodhinox solo se ven cuando los pedidos de tu tienda están conectados.",
-        "note": "Cada persona está como máximo en un grupo. Quienes pagaron algo pedido más de 7 días después, pagaron sin un pedido o compraron después de una campaña posterior no están en ningún grupo, ni tampoco quienes no recibieron el mensaje. Por eso los números pueden sumar menos que el total.",
+        "note": "Cada persona está como máximo en un grupo. Quienes pagaron algo pedido más de 7 días después, pagaron sin un pedido o compraron después de una campaña posterior no están en ningún grupo. Tampoco quienes tienen un pedido contra reembolso aún sin enviar ni quienes no recibieron el mensaje. Por eso los números pueden sumar menos que el total.",
         "groups": {
           "paid": "Pagó",
           "payment_pending": "Pago pendiente",
@@ -3169,7 +3169,7 @@
           "paid": "Hicieron un pedido en los 7 días siguientes a esta campaña y lo pagaron.",
           "payment_pending": "Tienen un pedido en línea o un enlace de pago de los 7 días siguientes a esta campaña que aún no está pagado o que ha caducado.",
           "payment_failed": "Intentaron pagar un pedido o un enlace de pago de esta campaña, pero el pago falló.",
-          "did_not_buy": "Recibieron esta campaña, pero no pagaron ni iniciaron un pago en línea. Aquí también están quienes tienen un pedido contra reembolso que aún no se ha enviado."
+          "did_not_buy": "Recibieron esta campaña, pero no pagaron, no iniciaron un pago en línea ni hicieron un pedido contra reembolso."
         },
         "showList": "{group}: {count}, ver la lista",
         "empty": "Ahora mismo no hay nadie en este grupo."
@@ -31579,8 +31579,8 @@
         "advice": "El enlace de esta persona faltaba, no era público o no era un archivo que WhatsApp acepte. Corrige el enlace en tu CSV y envía a estas personas una campaña nueva."
       },
       "campaign_already_paid": {
-        "title": "Ya pagó",
-        "advice": "Esta persona pagó antes de su turno, así que no se envió el recordatorio. No hay que hacer nada."
+        "title": "Ya pagó o hizo un pedido",
+        "advice": "Esta persona pagó o hizo un pedido contra reembolso antes de su turno, así que no se envió el recordatorio. No hay que hacer nada."
       }
     },
     "retry": {

@@ -3158,7 +3158,7 @@
       "payments": {
         "title": "Pagamentos após esta campanha",
         "hint": "Pagamentos feitos fora do Bodhinox só aparecem quando os pedidos da sua loja estão conectados.",
-        "note": "Cada pessoa está em no máximo um grupo. Quem pagou algo pedido mais de 7 dias depois, pagou sem um pedido ou comprou após uma campanha posterior não está em nenhum grupo, nem quem não recebeu a mensagem. Por isso, a soma dos números pode ser menor que o total.",
+        "note": "Cada pessoa está em no máximo um grupo. Quem pagou algo pedido mais de 7 dias depois, pagou sem um pedido ou comprou após uma campanha posterior não está em nenhum grupo. O mesmo vale para quem tem um pedido com pagamento na entrega ainda não enviado e para quem não recebeu a mensagem. Por isso, a soma dos números pode ser menor que o total.",
         "groups": {
           "paid": "Pagou",
           "payment_pending": "Pagamento pendente",
@@ -3169,7 +3169,7 @@
           "paid": "Fizeram um pedido em até 7 dias após esta campanha e pagaram.",
           "payment_pending": "Têm um pedido on-line ou link de pagamento dos 7 dias após esta campanha que ainda não foi pago ou que expirou.",
           "payment_failed": "Tentaram pagar um pedido ou link de pagamento desta campanha, mas o pagamento falhou.",
-          "did_not_buy": "Receberam esta campanha, mas não pagaram nem iniciaram um pagamento on-line. Quem tem um pedido com pagamento na entrega ainda não enviado também está aqui."
+          "did_not_buy": "Receberam esta campanha, mas não pagaram, não iniciaram um pagamento on-line nem fizeram um pedido com pagamento na entrega."
         },
         "showList": "{group}: {count}, ver a lista",
         "empty": "Não há ninguém neste grupo no momento."
@@ -31579,8 +31579,8 @@
         "advice": "O link desta pessoa estava ausente, não era público ou não era um arquivo aceito pelo WhatsApp. Corrija o link no seu CSV e envie uma nova campanha para essas pessoas."
       },
       "campaign_already_paid": {
-        "title": "Já pagou",
-        "advice": "Esta pessoa pagou antes da sua vez, por isso o lembrete não foi enviado. Não é preciso fazer nada."
+        "title": "Já pagou ou fez um pedido",
+        "advice": "Esta pessoa pagou ou fez um pedido com pagamento na entrega antes da sua vez, por isso o lembrete não foi enviado. Não é preciso fazer nada."
       }
     },
     "retry": {

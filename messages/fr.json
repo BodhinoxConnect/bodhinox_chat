@@ -2875,7 +2875,7 @@
       "payments": {
         "title": "Paiements après cette campagne",
         "hint": "Les paiements effectués hors de Bodhinox ne sont visibles que si les commandes de votre boutique sont connectées.",
-        "note": "Chaque personne figure dans un seul groupe au plus. Les personnes qui ont payé une commande passée plus de 7 jours après, payé sans commande ou acheté après une campagne ultérieure ne sont dans aucun groupe, tout comme celles qui n'ont pas reçu le message. La somme des chiffres peut donc être inférieure au total.",
+        "note": "Chaque personne figure dans un seul groupe au plus. Les personnes qui ont payé une commande passée plus de 7 jours après, payé sans commande ou acheté après une campagne ultérieure ne sont dans aucun groupe. C'est aussi le cas de celles qui ont une commande à payer à la livraison pas encore expédiée et de celles qui n'ont pas reçu le message. La somme des chiffres peut donc être inférieure au total.",
         "groups": {
           "paid": "Payé",
           "payment_pending": "Paiement en attente",
@@ -2886,7 +2886,7 @@
           "paid": "Ont commandé dans les 7 jours suivant cette campagne et ont payé.",
           "payment_pending": "Ont une commande en ligne ou un lien de paiement datant des 7 jours suivant cette campagne, pas encore payé ou expiré.",
           "payment_failed": "Ont essayé de payer une commande ou un lien de paiement de cette campagne, mais le paiement a échoué.",
-          "did_not_buy": "Ont reçu cette campagne, mais n'ont ni payé ni commencé un paiement en ligne. Les personnes ayant une commande à payer à la livraison pas encore expédiée sont aussi ici."
+          "did_not_buy": "Ont reçu cette campagne, mais n'ont ni payé, ni commencé un paiement en ligne, ni commandé avec paiement à la livraison."
         },
         "showList": "{group} : {count}, afficher la liste",
         "empty": "Personne n'est dans ce groupe pour le moment."

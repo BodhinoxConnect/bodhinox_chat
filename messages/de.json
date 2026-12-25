@@ -2875,7 +2875,7 @@
       "payments": {
         "title": "Zahlungen nach dieser Kampagne",
         "hint": "Zahlungen außerhalb von Bodhinox sind nur sichtbar, wenn die Bestellungen deines Shops verbunden sind.",
-        "note": "Jede Person ist in höchstens einer Gruppe. Wer etwas bezahlt hat, das mehr als 7 Tage später bestellt wurde, ohne Bestellung bezahlt oder nach einer späteren Kampagne gekauft hat, ist in keiner Gruppe. Das gilt auch für alle, die die Nachricht nicht erhalten haben. Die Zahlen können daher zusammen weniger als die Gesamtzahl ergeben.",
+        "note": "Jede Person ist in höchstens einer Gruppe. Wer etwas bezahlt hat, das mehr als 7 Tage später bestellt wurde, ohne Bestellung bezahlt oder nach einer späteren Kampagne gekauft hat, ist in keiner Gruppe. Das gilt auch für Personen mit einer noch nicht versandten Nachnahme-Bestellung und für alle, die die Nachricht nicht erhalten haben. Die Zahlen können daher zusammen weniger als die Gesamtzahl ergeben.",
         "groups": {
           "paid": "Bezahlt",
           "payment_pending": "Zahlung offen",
@@ -2886,7 +2886,7 @@
           "paid": "Haben innerhalb von 7 Tagen nach dieser Kampagne bestellt und bezahlt.",
           "payment_pending": "Haben eine Online-Bestellung oder einen Zahlungslink aus den 7 Tagen nach dieser Kampagne, der noch nicht bezahlt oder abgelaufen ist.",
           "payment_failed": "Wollten eine Bestellung oder einen Zahlungslink aus dieser Kampagne bezahlen, aber die Zahlung ist fehlgeschlagen.",
-          "did_not_buy": "Haben diese Kampagne erhalten, aber weder bezahlt noch eine Online-Zahlung begonnen. Auch Personen mit einer noch nicht versandten Nachnahme-Bestellung sind hier."
+          "did_not_buy": "Haben diese Kampagne erhalten, aber weder bezahlt noch eine Online-Zahlung begonnen noch per Nachnahme bestellt."
         },
         "showList": "{group}: {count}, Liste anzeigen",
         "empty": "Zurzeit ist niemand in dieser Gruppe."

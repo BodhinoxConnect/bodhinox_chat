@@ -19,13 +19,13 @@ export const TRANSIENT_REFUSAL_CODES: ReadonlySet<number> = new Set([4, 80007, 1
 export const TEMPLATE_UNAVAILABLE_CODES: ReadonlySet<number> = new Set([132015, 132016]);
 /**
  * Bodhinox's own skips (v3.1-a), never sent to Meta: negative, because Meta's codes are positive. A value was missing with
- * no fallback text; the person's own picture or file link cannot be used. Backlog 347: a person who paid before their turn in
+ * no fallback text; the person's own picture or file link cannot be used. Backlog 347: a person who paid, or ordered with cash on delivery, before their turn in
  * a campaign to people who had not paid (lib/broadcasts/payment-groups).
  */
 export const MISSING_VALUE_SKIP_CODE = -4701;
 export const MEDIA_LINK_SKIP_CODE = -4702;
 export const ALREADY_PAID_SKIP_CODE = -4703;
-export const ALREADY_PAID_SKIP_MESSAGE = 'Already paid';
+export const ALREADY_PAID_SKIP_MESSAGE = 'Already paid or ordered';
 /** Failed for good in this campaign: never picked up by "Retry failed". Bodhinox's own skips are final here too. */
 export const FINAL_RECIPIENT_CODES: ReadonlySet<number> = new Set([MARKETING_LIMIT_CODE, CANNOT_RECEIVE_CODE, MISSING_VALUE_SKIP_CODE, MEDIA_LINK_SKIP_CODE, ALREADY_PAID_SKIP_CODE]);
 /** Data-client `.or()` filter keeping recipient rows that are not a final refusal (resume and retry). */

@@ -4,7 +4,9 @@
  *
  *   paid             an order counted for X by lib/broadcasts/attribution (last touch, 7 days, a paid order status).
  *   (no group)       any other payment since X was sent: an order that belongs to a later campaign or was placed before X, a
- *                    payment link or a WhatsApp Pay request. They paid, so they are never asked again.
+ *                    payment link or a WhatsApp Pay request; or an open cash-on-delivery order (new, confirmed or
+ *                    awaiting_payment) placed since then. They paid or bought, so they are never asked again. Once shipped,
+ *                    a cash-on-delivery order of X makes them "paid"; cancelled, it no longer counts.
  *   payment_failed   an unpaid order or link of X on whose link a payment attempt failed (payment_links.last_failed_at; only
  *                    written while PAYMENT_EVENT_TRIGGERS_ENABLED is on, so without it this group is empty).
  *   payment_pending  any other unpaid order or link of X, expired ones included.
@@ -34,10 +36,14 @@ const unpaidOrder = (o: Prisma.Sql) => Prisma.sql`${o}.payment_method<>'cod' AND
 const sentSince = (accountId: string, contact: Prisma.Sql, campaigns: readonly string[]) => Prisma.sql`(SELECT min(LEAST(m.sent_at, m.delivered_at, m.read_at))
   FROM broadcast_recipients m WHERE m.account_id=${accountId}::uuid AND m.contact_id=${contact} AND m.broadcast_id = ANY(${[...campaigns]}::uuid[]))`;
 
-/** Whether the contact paid anything since a time. A shipped order counts from when it was placed: it may have no payment date. */
-const paidSince = (accountId: string, contact: Prisma.Sql, since: Prisma.Sql) => Prisma.sql`(
+/**
+ * Whether the contact paid anything, or placed a cash-on-delivery order that is still open, since a time. A shipped order
+ * counts from when it was placed: it may have no payment date.
+ */
+const paidOrOrderedSince = (accountId: string, contact: Prisma.Sql, since: Prisma.Sql) => Prisma.sql`(
   EXISTS(SELECT 1 FROM orders p WHERE p.account_id=${accountId}::uuid AND p.contact_id=${contact}
-    AND (p.paid_at >= ${since} OR (p.status = ${anyOf([...ATTRIBUTED_ORDER_STATUSES, 'payment_review'])} AND p.created_at >= ${since})))
+    AND (p.paid_at >= ${since} OR (p.status = ${anyOf([...ATTRIBUTED_ORDER_STATUSES, 'payment_review'])} AND p.created_at >= ${since})
+      OR (p.payment_method='cod' AND p.status IN ('new','confirmed','awaiting_payment') AND p.created_at >= ${since})))
   OR EXISTS(SELECT 1 FROM payment_links p WHERE p.account_id=${accountId}::uuid AND p.contact_id=${contact}
     AND (p.paid_at >= ${since} OR (p.status='partially_paid' AND p.updated_at >= ${since})))
   OR EXISTS(SELECT 1 FROM whatsapp_pay_requests p WHERE p.account_id=${accountId}::uuid AND p.contact_id=${contact} AND p.paid_at >= ${since}))`;
@@ -61,7 +67,7 @@ function groupOf(accountId: string, broadcastId: string): Prisma.Sql {
   return Prisma.sql`(SELECT CASE
       WHEN EXISTS(SELECT 1 FROM orders o WHERE o.account_id=${accountId}::uuid AND o.contact_id=${contact}
         AND o.status = ${anyOf(ATTRIBUTED_ORDER_STATUSES)} AND ${ofCampaign(o)}) THEN 'paid'
-      WHEN ${paidSince(accountId, contact, Prisma.sql`s.since`)} THEN NULL
+      WHEN ${paidOrOrderedSince(accountId, contact, Prisma.sql`s.since`)} THEN NULL
       WHEN ${unpaidItem(true)} THEN 'payment_failed'
       WHEN ${unpaidItem(false)} THEN 'payment_pending'
       WHEN r.status = ${anyOf(OUTCOME_STATUSES.received)} THEN 'did_not_buy' END
@@ -96,8 +102,8 @@ export async function paymentGroupCounts(tx: TenantTransaction, accountId: strin
  * A campaign to people who had not paid checks each of them again right before the send, because recipients are fixed when
  * the campaign is made. What it needs is frozen in broadcasts.audience_filter.skipIfPaidSince, so a later change to the
  * segment does not matter: the campaigns whose unpaid people it was made for. Null when the filter names no unpaid group.
- * With "any" and other conditions a person may be in the audience for another reason, so only payments made after this
- * campaign was created count: an empty list.
+ * With "any" and other conditions a person may be in the audience for another reason, so only payments and orders made
+ * after this campaign was created count: an empty list.
  */
 export function unpaidSources(filter: AudienceFilter): string[] | null {
   const sources = [...new Set(filter.conditions.flatMap((c) =>
@@ -113,7 +119,7 @@ export function storedUnpaidSources(audienceFilter: unknown): string[] | null {
 }
 
 /**
- * Whether this recipient paid since the campaign they had not paid for (or, when that is gone, since this one was
+ * Whether this recipient paid (or ordered with cash on delivery) since the campaign they had not paid for (or, when that is gone, since this one was
  * created) and must be skipped. Never true once one of their send intents went out or may have: that send is replayed by
  * dispatchOnce, not repeated, and must keep its own result.
  */
@@ -121,7 +127,7 @@ export async function alreadyPaid(tx: TenantTransaction, accountId: string,
   input: { broadcastId: string; contactId: string; sources: readonly string[]; intentKeys: readonly string[] }): Promise<boolean> {
   const contact = Prisma.sql`${input.contactId}::uuid`;
   const [row] = await tx.$queryRaw<{ paid: boolean }[]>`
-    SELECT ${paidSince(accountId, contact, Prisma.sql`s.since`)} AND NOT EXISTS(SELECT 1 FROM outbound_intents i
+    SELECT ${paidOrOrderedSince(accountId, contact, Prisma.sql`s.since`)} AND NOT EXISTS(SELECT 1 FROM outbound_intents i
       WHERE i.account_id=${accountId}::uuid AND i.idempotency_key = ANY(${input.intentKeys.map((key) => `${accountId}:${key}`)}::text[]) AND i.status<>'failed') AS paid
     FROM (SELECT LEAST(b.created_at, ${sentSince(accountId, contact, input.sources)}) AS since
       FROM broadcasts b WHERE b.account_id=${accountId}::uuid AND b.id=${input.broadcastId}::uuid) s`;

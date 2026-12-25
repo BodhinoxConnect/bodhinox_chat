@@ -107,8 +107,17 @@ describe.skipIf(!fixtureDatabaseUrls())('payment groups of a campaign on Postgre
       ['failed attempt on the order link', 'payment_failed', async (c) => link(c, 3, 'created', { failed: true, order: await order(c, 3, 'awaiting_payment') })],
       ['nothing', 'did_not_buy', async () => undefined],
       ['nothing, delivery not confirmed', 'did_not_buy', async () => undefined, 'sent'],
-      ['cash on delivery', 'did_not_buy', (c) => order(c, 3, 'confirmed', { method: 'cod' })],
-      ['link offered on a cash on delivery order', 'did_not_buy', async (c) => link(c, 3, 'created', { order: await order(c, 3, 'confirmed', { method: 'cod' }) })],
+      // An open cash-on-delivery order made after the message: they bought.
+      ['cash on delivery, new', undefined, (c) => order(c, 3, 'new', { method: 'cod' })],
+      ['cash on delivery, confirmed', undefined, (c) => order(c, 3, 'confirmed', { method: 'cod' })],
+      ['cash on delivery, after the 7 days', undefined, (c) => order(c, 1, 'confirmed', { method: 'cod' })],
+      ['cash on delivery and an open online order', undefined, async (c) => { await order(c, 3, 'confirmed', { method: 'cod' }); await order(c, 3, 'awaiting_payment'); }],
+      ['cash on delivery and a failed attempt', undefined, async (c) => { await order(c, 3, 'confirmed', { method: 'cod' }); await link(c, 3, 'created', { failed: true }); }],
+      ['cash on delivery, shipped', 'paid', (c) => order(c, 3, 'dispatched', { method: 'cod' })],
+      ['cash on delivery, cancelled', 'did_not_buy', (c) => order(c, 3, 'cancelled', { method: 'cod' })],
+      ['cash on delivery, cancelled, and an open online order', 'payment_pending', async (c) => { await order(c, 3, 'cancelled', { method: 'cod' }); await order(c, 3, 'awaiting_payment'); }],
+      ['cash on delivery before the message', 'did_not_buy', (c) => order(c, 12, 'confirmed', { method: 'cod' })],
+      ['link offered on a cash on delivery order', undefined, async (c) => link(c, 3, 'created', { order: await order(c, 3, 'confirmed', { method: 'cod' }) })],
       ['cancelled order', 'did_not_buy', (c) => order(c, 3, 'cancelled')],
       ['link of a cancelled order', 'did_not_buy', async (c) => link(c, 3, 'created', { failed: true, order: await order(c, 3, 'cancelled') })],
       ['cancelled link', 'did_not_buy', (c) => link(c, 3, 'cancelled', { failed: true })],
@@ -213,7 +222,7 @@ describe.skipIf(!fixtureDatabaseUrls())('payment groups of a campaign on Postgre
     payload: { broadcastId, ...payload }, attempts: 1, max_attempts: 5, lease_token: randomUUID() });
   const people = async (broadcastId: string) => Object.fromEntries((await q('SELECT contact_id::text AS c, status, error_message AS m, error_code AS e FROM broadcast_recipients WHERE broadcast_id=$1', [broadcastId]))
     .map((r) => [r.c, [r.status, r.m, r.e]]));
-  const SKIPPED = ['failed', 'Already paid', -4703], SENT = ['sent', null, null];
+  const SKIPPED = ['failed', 'Already paid or ordered', -4703], SENT = ['sent', null, null];
   /** A campaign that `n` people got and nobody paid for, and the segment of them. */
   const unpaid = async (n: number) => {
     const id = await campaign();
@@ -246,6 +255,15 @@ describe.skipIf(!fixtureDatabaseUrls())('payment groups of a campaign on Postgre
     await pass(reminder);
     expect(await people(reminder)).toEqual({ [c]: SKIPPED });
     expect(sent.whatsapp).not.toHaveBeenCalled();
+  });
+
+  it('skips who ordered with cash on delivery in between, but not when that order was cancelled', async () => {
+    const { contacts: [ordered, cancelled], segment } = await unpaid(2);
+    const reminder = await followUp(segment);
+    await order(ordered, 0, 'confirmed', { method: 'cod' });
+    await order(cancelled, 0, 'cancelled', { method: 'cod' });
+    await pass(reminder);
+    expect(await people(reminder)).toEqual({ [ordered]: SKIPPED, [cancelled]: SENT });
   });
 
   it('checks again on Resume and on Retry failed, and never tries a payer again', async () => {
