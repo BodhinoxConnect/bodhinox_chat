@@ -10,7 +10,7 @@ import {
   setRecoveryCookie,
   setVerifyCookie,
 } from '@/lib/auth/cookies';
-import { safeNextPath } from '@/lib/auth/callback';
+import { PHONE_APP_NEXT_PATH, safeNextPath } from '@/lib/auth/callback';
 import { loginDeviceAlertsEnabled } from '@/lib/auth/device-alerts-config';
 import { deviceLinkStatus } from '@/lib/auth/device-trust';
 export const dynamic = 'force-dynamic';
@@ -32,7 +32,7 @@ export async function GET(request: Request) {
     return redirect('/login?error=link_invalid');
   try {
     if (purpose === 'reset' && (await isRecoveryTokenValid(token))) {
-      const response = redirect('/reset-password');
+      const response = redirect(params.get('next') === PHONE_APP_NEXT_PATH ? '/reset-password?from=app' : '/reset-password');
       setRecoveryCookie(response, token);
       return response;
     }

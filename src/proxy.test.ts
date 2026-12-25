@@ -61,6 +61,11 @@ describe('proxy cookie protections', () => {
     expect((await open('/api/auth/mfa-enroll', 'POST')).status).toBe(200);
     expect((await open('/mfa')).status).toBe(200);
   });
+  it('lets the phone app ask what its sign-in page may offer without a sign-in', async () => {
+    const response = await proxy(new NextRequest('https://crm.test/api/auth/app-options'));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('set-cookie')).toBeNull();
+  });
   it('denies cookie mutations before route work without CSRF', async () => {
     mocks.resolve.mockResolvedValue({ userId: 'user' });
     mocks.mutation.mockRejectedValue(new ForbiddenError('Invalid CSRF token'));

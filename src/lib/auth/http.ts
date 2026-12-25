@@ -1,6 +1,8 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { readContent } from '@/app/(marketing)/markdown';
 import { getAuthPrisma } from '@/lib/db/prisma';
+import { PHONE_APP_NEXT_PATH } from './callback';
 import { AuthError, UnauthorizedError } from './errors';
 import { checkAuthEmailTransport, sendAuthEmail } from './email';
 import { userEmailLocale } from './user-email-locale';
@@ -184,11 +186,72 @@ function tokenResponse(issued: IssuedSession & { deviceToken?: string; enrollmen
     ...(issued.enrollmentOnly ? { enrollment_required: true } : {}),
   });
 }
+/** Phone app sign-up and email requests: the website action each one is, so both count on the same limits. */
+const TOKEN_SIGNUP_ACTIONS: Record<string, 'signup' | 'reset-request' | 'verify-request'> = {
+  'token-signup': 'signup',
+  'token-reset-request': 'reset-request',
+  'token-verify-request': 'verify-request',
+};
+/**
+ * Answers before the address is looked up; the rest runs on after the answer. So neither the answer,
+ * its time nor a failed email tells whether the address has an account. A later failure is only logged.
+ */
+async function answerBeforeLookup(run: (onChecked: () => void) => Promise<void>): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    let checked = false;
+    const work = run(() => {
+      checked = true;
+      resolve();
+    }).then(resolve, (error) => {
+      if (!checked) return reject(error);
+      console.error('Phone app sign-up or email request failed after its answer', error instanceof Error ? error.name : 'unknown');
+    });
+    after(work); // A restart waits for it, as long as the host's draining time allows.
+  });
+}
+async function tokenSignup(request: Request, action: 'signup' | 'reset-request' | 'verify-request'): Promise<NextResponse> {
+  assertTokenClient(request);
+  await enforceAuthRateLimit(`global-${action}`, 'application', action === 'signup' ? 100 : 1000, 900);
+  await enforceIpLimit(request, action);
+  const input = await body(request);
+  const clientMode = z.literal('token');
+  if (action !== 'signup') {
+    const parsed = z.object({ clientMode, email }).strict().parse(input);
+    await answerBeforeLookup((onChecked) => requestEmail(
+      { email: parsed.email, purpose: action === 'reset-request' ? 'reset' : 'verify', next: PHONE_APP_NEXT_PATH }, onChecked));
+    return json({ ok: true });
+  }
+  // The website's sign-up fields without `next` and `invite`: invitations stay on the website.
+  const { email: address, password: chosen, fullName, workspaceName, termsVersion } = z
+    .object({
+      clientMode,
+      email,
+      password,
+      fullName: z.string().min(1).max(200),
+      workspaceName: z.string().max(200).optional(),
+      termsVersion: z.string().max(40).optional(),
+    })
+    .strict()
+    .parse(input);
+  try {
+    await answerBeforeLookup((onChecked) => signup(
+      { email: address, password: chosen, fullName, workspaceName, termsVersion, next: PHONE_APP_NEXT_PATH }, onChecked));
+  } catch (error) {
+    if (!(error instanceof AuthError) || error.code !== 'terms_required') throw error;
+    // The website's checkbox covers both documents, so the app shows both.
+    const termsText = `${readContent('legal', 'terms')}\n\n${readContent('legal', 'privacy')}`;
+    return json({ error: { message: error.message, code: error.code, termsVersion: currentTermsVersion(), termsText } }, 409);
+  }
+  return json({ ok: true });
+}
 export async function handleAuthGet(
   request: Request,
   action: string
 ): Promise<NextResponse> {
   try {
+    // What the phone app's sign-in page may offer, before anyone is signed in. Nothing else goes in here.
+    if (action === 'app-options')
+      return json({ sign_up: process.env.TOKEN_SIGNUP_ENABLED === 'true', google: false });
     if (action === 'email-status') {
       const context = await requireSession(request);
       if (context.role !== 'owner') throw new AuthError('Owner access required', 403, 'forbidden');
@@ -271,6 +334,11 @@ export async function handleAuthPost(
     const ip = requestIp(request); // For the audit log; null when unknown.
     const deviceAction = action === 'device-approve' || action === 'device-block';
     if (deviceAction && !loginDeviceAlertsEnabled()) return json({ error: { message: 'Not found' } }, 404);
+    if (Object.hasOwn(TOKEN_SIGNUP_ACTIONS, action)) {
+      if (process.env.TOKEN_SIGNUP_ENABLED !== 'true')
+        return json({ error: { message: 'Not found', code: 'not_enabled' } }, 404);
+      return await tokenSignup(request, TOKEN_SIGNUP_ACTIONS[action]);
+    }
     if (action === 'token-login' || action === 'token-refresh') {
       assertTokenClient(request);
       await enforceAuthRateLimit(`global-${action}`, 'application', 1000, 900);

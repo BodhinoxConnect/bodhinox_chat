@@ -230,7 +230,10 @@ export async function signup(input: {
   invite?: string;
   /** The terms version the person accepted; required to equal TERMS_VERSION while that is set. */
   termsVersion?: string;
-}): Promise<void> {
+},
+  /** Called once every check that says nothing about the address has passed, before it is looked up. */
+  onChecked?: () => void
+): Promise<void> {
   const email = normalizeEmail(input.email);
   const terms = assertTermsAccepted(input.termsVersion);
   await enforceAuthRateLimit('signup', email, 5, 3600);
@@ -244,6 +247,7 @@ export async function signup(input: {
   if (workspaceName === null) throw new AuthError('Enter a business name of up to 100 characters', 400);
   if (invite !== undefined && !INVITE_TOKEN_PATTERN.test(invite))
     throw inviteUnavailable();
+  onChecked?.();
   const userId = randomUUID();
   const user = await getAuthPrisma().$transaction(async (tx) => {
     // Check the invitation before touching auth_users, so a dead link gets the same 410 whether
@@ -608,10 +612,14 @@ export async function requestEmail(input: {
   email: string;
   purpose: 'reset' | 'verify';
   next?: string;
-}): Promise<void> {
+},
+  /** As in signup(). */
+  onChecked?: () => void
+): Promise<void> {
   const email = normalizeEmail(input.email);
   await enforceAuthRateLimit(input.purpose, email, 5, 3600);
   emailTransport();
+  onChecked?.();
   const users = await getAuthPrisma().$queryRaw<
     Identity[]
   >`SELECT * FROM auth_users WHERE email=${email} AND disabled_at IS NULL`;
