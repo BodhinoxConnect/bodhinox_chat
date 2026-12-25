@@ -33785,7 +33785,6 @@
       }
     },
     "settings": {
-      "title": "Chamadas telefônicas com IA",
       "help": "Estas configurações valem para todas as chamadas telefônicas com IA deste espaço de trabalho.",
       "loading": "Carregando as configurações",
       "retry": "Tentar novamente",
@@ -33794,7 +33793,6 @@
         "unavailable": "As chamadas telefônicas com IA não estão disponíveis no momento.",
         "failed": "Não foi possível carregar as configurações."
       },
-      "save": "Salvar",
       "saved": "Configurações salvas",
       "saveFailed": "Não foi possível salvar as configurações. Tente novamente.",
       "planRequired": "Seu plano não inclui chamadas telefônicas com IA.",

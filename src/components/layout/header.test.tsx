@@ -61,6 +61,10 @@ describe('Header', () => {
     expect(render('/agents/abc')).toMatch(/<a[^>]*href="\/agents"[^>]*>Sidebar.ai<\/a>/);
   });
 
+  it('takes an AI call back to the call list on a phone', () => {
+    expect(render('/inbox/calls/ai/abc')).toMatch(/<a[^>]*href="\/inbox\/calls"/);
+  });
+
   it('gives inbox routes, and only them, the desktop slot for the open-windows strip', () => {
     for (const path of ['/inbox', '/whatsapp/inbox', '/instagram/inbox', '/inbox/abc']) expect(hasHeaderSlot(path)).toBe(true);
     for (const path of ['/contacts', '/whatsapp/flows', '/instagram/automations', '/inboxes', '/settings/inbox', '/inbox/calls']) expect(hasHeaderSlot(path)).toBe(false);

@@ -36,7 +36,7 @@ export const AUDIT_CATEGORIES = {
   billing: ['billing.%', 'plan.%', 'settings.billing%', 'subscription.%'],
   security: ['auth.%', 'support.%', 'mfa.%', 'session%', 'api_key%', 'security.%'],
   integrations: ['integrations.%', 'webhook%', 'shopify%', 'woocommerce%', 'razorpay%', 'payments.%', 'zoom%', 'meta_ads%', 'ads.%', 'google%'],
-  settings: ['settings.%', 'workspace.%', 'account.%', 'inbox.%', 'quick_repl%', 'tags.%', 'custom_fields.%', 'audit_log.%'],
+  settings: ['settings.%', 'workspace.%', 'account.%', 'inbox.%', 'quick_repl%', 'tags.%', 'custom_fields.%', 'audit_log.%', 'voice.%'],
 } as const;
 export type AuditCategory = keyof typeof AUDIT_CATEGORIES;
 

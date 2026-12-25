@@ -5660,7 +5660,6 @@
       }
     },
     "settings": {
-      "title": "KI-Telefonanrufe",
       "help": "Diese Einstellungen gelten für jeden KI-Telefonanruf dieses Workspace.",
       "loading": "Einstellungen werden geladen",
       "retry": "Erneut versuchen",
@@ -5669,7 +5668,6 @@
         "unavailable": "KI-Telefonanrufe sind zurzeit nicht verfügbar.",
         "failed": "Die Einstellungen konnten nicht geladen werden."
       },
-      "save": "Speichern",
       "saved": "Einstellungen gespeichert",
       "saveFailed": "Die Einstellungen konnten nicht gespeichert werden. Versuchen Sie es erneut.",
       "planRequired": "Ihr Tarif enthält keine KI-Telefonanrufe.",

@@ -27,6 +27,7 @@ describe('audit log search, categories and export', () => {
     expect(categoryOf('auth.google_linked')).toBe('security');
     expect(categoryOf('integrations.zoom_connect')).toBe('integrations');
     expect(categoryOf('settings.workspace')).toBe('settings');
+    expect(categoryOf('voice.settings.updated')).toBe('settings');
     expect(categoryOf('contacts.export')).toBeNull();
     expect(Object.keys(AUDIT_CATEGORIES).sort()).toEqual(['billing', 'channels', 'integrations', 'security', 'settings', 'team']);
   });

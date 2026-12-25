@@ -71,7 +71,7 @@ describe('Audit log section', () => {
   });
 
   it('labels rows with the same categories the server filters by', () => {
-    for (const action of ['team.created', 'whatsapp_number.disconnected', 'webchat.widget_created', 'settings.billing', 'auth.google_linked', 'integrations.zoom_connect', 'settings.workspace', 'workspace.slug_changed', 'contacts.export'])
+    for (const action of ['team.created', 'whatsapp_number.disconnected', 'webchat.widget_created', 'settings.billing', 'auth.google_linked', 'integrations.zoom_connect', 'settings.workspace', 'workspace.slug_changed', 'voice.settings.updated', 'contacts.export'])
       expect(categoryFor(action) || null, action).toBe(categoryOf(action));
   });
 });

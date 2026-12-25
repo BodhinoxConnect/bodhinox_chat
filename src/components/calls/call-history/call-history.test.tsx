@@ -41,6 +41,12 @@ describe('call history', () => {
     expect(view({ calls: [call({ contact: null, conversation_id: null })] })).not.toContain('/whatsapp/inbox');
   });
 
+  it('keeps names and phone numbers in their own direction (Arabic)', () => {
+    expect(view()).toMatch(/<bdi[^>]*>Asha<\/bdi>/);
+    expect(view()).toMatch(/<bdi[^>]*>Sales line<\/bdi>/);
+    expect(view({ calls: [call({ contact: { id: 'c', name: null, phone: '+91 ••••• 1234' } })] })).toMatch(/dir="ltr"[^>]*>\+91 ••••• 1234</);
+  });
+
   it('marks a call that came in outside calling hours (left-a)', () => {
     expect(view()).not.toContain('data-call-outside-hours');
     const html = view({ calls: [call({ outside_hours: true })] });

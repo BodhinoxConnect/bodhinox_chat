@@ -33785,7 +33785,6 @@
       }
     },
     "settings": {
-      "title": "AI phone calls",
       "help": "These settings apply to every AI phone call of this workspace.",
       "loading": "Loading the settings",
       "retry": "Try again",
@@ -33794,7 +33793,6 @@
         "unavailable": "AI phone calls are not available right now.",
         "failed": "The settings could not be loaded."
       },
-      "save": "Save",
       "saved": "Settings saved",
       "saveFailed": "The settings could not be saved. Try again.",
       "planRequired": "Your plan does not include AI phone calls.",

@@ -118,7 +118,7 @@ test('an admin sees both kinds of call in one list, reads and plays an AI call, 
 
   await login(page, workspace.owner);
   await page.goto('/inbox');
-  await page.locator('[data-calls-link]').first().click({ timeout: 60_000 });
+  await page.locator('[data-calls-link], [data-rail-item="calls"]').first().click({ timeout: 60_000 });
   await expect(page).toHaveURL(/\/inbox\/calls$/, { timeout: 60_000 });
   await expect(rowOf(page, callId)).toContainText(voiceName, { timeout: 60_000 });
   // The AI call is the newer one.
@@ -194,12 +194,12 @@ test('turning AI calls on with recording needs the confirmation, and stays after
   await enabled.click();
   const consent = page.locator('[data-voice-consent]');
   await expect(consent).toHaveAttribute('aria-checked', 'false');
-  await page.locator('[data-voice-settings-save]').click();
+  await page.getByRole('region', { name: 'Unsaved changes' }).getByRole('button', { name: 'Save' }).click();
   await expect(page.locator('#voice-consent-error')).toBeVisible();
   await expect(consent).toBeFocused();
   expect(await withDb(async (db) => (await db.query('SELECT 1 FROM voice_settings WHERE account_id=$1 AND enabled', [workspace.accountId])).rowCount)).toBe(0);
   await consent.click();
-  await page.locator('[data-voice-settings-save]').click();
+  await page.getByRole('region', { name: 'Unsaved changes' }).getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Settings saved')).toBeVisible({ timeout: 40_000 });
   await page.reload();
   await expect(enabled).toHaveAttribute('aria-checked', 'true', { timeout: 60_000 });
@@ -213,6 +213,14 @@ test('the Phone calls tab of an agent saves its language and greeting', async ({
   await openPhoneCallsTab(page);
   await pickOption(page, page.locator('#agent-calls-language'), 'Telugu');
   await page.locator('#agent-calls-greeting').fill(greeting);
+  // Going to the other tab and back keeps what is typed, in both forms.
+  await page.getByRole('tab', { name: 'General' }).click();
+  await page.locator('#agent-name').fill(`${AGENT_NAME} draft`);
+  await page.locator('[data-agent-calls-tab]').click();
+  await expect(page.locator('#agent-calls-greeting')).toHaveValue(greeting);
+  await page.getByRole('tab', { name: 'General' }).click();
+  await expect(page.locator('#agent-name')).toHaveValue(`${AGENT_NAME} draft`);
+  await page.locator('[data-agent-calls-tab]').click();
   await page.locator('[data-agent-calls-save]').click();
   await expect(page.getByText('Phone call settings saved')).toBeVisible({ timeout: 40_000 });
   await page.reload();
@@ -324,14 +332,6 @@ test('the left menu has Calling agent, whose page opens the calls and, for an ad
   // The first visit compiles the page.
   await expect(page).toHaveURL(/\/calling-agent$/, { timeout: 40_000 });
   await expect(page.locator('h1')).toHaveText('Calling agent');
-  if (process.env.VOICE_MENU_SHOTS) {
-    for (const [name, width] of [['desktop', 1280], ['phone', 390]] as const) {
-      await page.setViewportSize({ width, height: 850 });
-      await settled(page);
-      await page.screenshot({ path: path.join(process.env.VOICE_MENU_SHOTS, `menu-${name}.png`) });
-    }
-    await page.setViewportSize({ width: 1280, height: 850 });
-  }
   await page.locator('[data-calling-link="settings"]').click();
   await expect(page).toHaveURL(/\/settings\?tab=voice$/);
   await page.goto('/calling-agent');

@@ -5660,7 +5660,6 @@
       }
     },
     "settings": {
-      "title": "Appels téléphoniques IA",
       "help": "Ces réglages s’appliquent à tous les appels téléphoniques IA de cet espace de travail.",
       "loading": "Chargement des réglages",
       "retry": "Réessayer",
@@ -5669,7 +5668,6 @@
         "unavailable": "Les appels téléphoniques IA ne sont pas disponibles pour le moment.",
         "failed": "Impossible de charger les réglages."
       },
-      "save": "Enregistrer",
       "saved": "Réglages enregistrés",
       "saveFailed": "Impossible d’enregistrer les réglages. Réessayez.",
       "planRequired": "Votre formule n’inclut pas les appels téléphoniques IA.",

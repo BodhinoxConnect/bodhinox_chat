@@ -32,6 +32,7 @@ import {
   type AgentForm, type AgentFormErrors, type AgentView, type HoursMode, type VoiceNotes,
 } from './agent-view';
 import { AgentCallsTabs, agentMayTakeCalls } from '@/components/voice/agent-calls-tab';
+import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { AgentAssets } from './agent-assets';
 import { KhagaMini } from '@/components/ai/alive/khaga-mini';
 import { TimePicker } from '@/components/ui/date-picker';
@@ -154,9 +155,12 @@ export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false
   );
   // ca1-e: where this workspace has AI phone calls, this form (with its own sections) is the first of two tabs.
   const takesCalls = agentMayTakeCalls(agent);
+  const { data: channels } = useWorkspaceChannels();
+  // Without the plan feature there are no tabs, and the sections stay in the header as always.
+  const callsTab = takesCalls && channels?.voice?.available === true;
   const generalForm = (
       <>
-        {takesCalls && <div className="px-4 py-3">{sections}</div>}
+        {callsTab && <div className="px-4 py-3">{sections}</div>}
         <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => { e.preventDefault(); void save(); }} noValidate>
           <div className="slim-scroll min-h-0 flex-1 overflow-y-auto border-y border-separator bg-muted/40 px-4 py-5">
             {panel('about', (
@@ -355,7 +359,7 @@ export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false
             <KhagaMini state={agent && !agent.enabled ? 'asleep' : 'idle'} />
             <SheetTitle className="min-w-0 truncate">{agent ? t('editor.editTitle', { name: agent.name }) : t('editor.newTitle')}</SheetTitle>
           </div>
-          {!takesCalls && sections}
+          {!callsTab && sections}
         </SheetHeader>
         {agent && takesCalls ? <AgentCallsTabs agentId={agent.id}>{generalForm}</AgentCallsTabs> : generalForm}
       </SheetContent>

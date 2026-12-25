@@ -5660,7 +5660,6 @@
       }
     },
     "settings": {
-      "title": "AI 电话通话",
       "help": "这些设置适用于此工作区的所有 AI 电话通话。",
       "loading": "正在加载设置",
       "retry": "重试",
@@ -5669,7 +5668,6 @@
         "unavailable": "AI 电话通话暂时不可用。",
         "failed": "无法加载设置。"
       },
-      "save": "保存",
       "saved": "设置已保存",
       "saveFailed": "无法保存设置。请重试。",
       "planRequired": "您的套餐不包含 AI 电话通话。",

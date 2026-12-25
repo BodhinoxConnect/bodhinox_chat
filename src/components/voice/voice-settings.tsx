@@ -7,6 +7,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
+import { useSettingsDraft } from '@/components/settings/settings-draft';
+import { SettingsPanelHead } from '@/components/settings/settings-panel-head';
 import { SettingsBlock, SettingsGroup, SettingsRow, SettingsSwitchRow } from '@/components/settings/settings-row';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -44,6 +46,7 @@ export const loadProblem = (status: number | undefined): 'forbidden' | 'unavaila
   status === 403 ? 'forbidden' : status === 404 ? 'unavailable' : 'failed';
 
 export function VoiceSettings({ onOpenWorkspace }: { onOpenWorkspace: () => void }) {
+  const tSettings = useTranslations('Settings');
   const t = useTranslations('Voice.settings');
   const [page, setPage] = useState<VoiceSettingsPage | ReturnType<typeof loadProblem> | null>(null);
   const load = useCallback(async () => {
@@ -58,7 +61,9 @@ export function VoiceSettings({ onOpenWorkspace }: { onOpenWorkspace: () => void
   }, [load]);
 
   return (
-    <div className="space-y-10" data-support-area="settings.voice">
+    <div data-support-area="settings.voice">
+      <SettingsPanelHead title={tSettings('sections.voice')} />
+      <div className="space-y-10">
       {page === null ? <p role="status" className="text-muted-foreground text-sm">{t('loading')}</p>
         : typeof page === 'string' ? (
           <div role="alert" className="space-y-3 text-sm">
@@ -74,6 +79,7 @@ export function VoiceSettings({ onOpenWorkspace }: { onOpenWorkspace: () => void
             <VoiceLines />
           </>
         )}
+      </div>
     </div>
   );
 }
@@ -125,9 +131,25 @@ export function VoiceSettingsForm({ initial, onOpenWorkspace }: { initial: Voice
     } else toast.error(reply?.code === 'plan_required' ? t('planRequired') : t('saveFailed'));
   }
 
+  // Saved from the page's Save bar, which also asks before the section is left with unsaved changes.
+  const storedMinutes = Math.round(stored.default_max_call_seconds / 60);
+  useSettingsDraft('voice', {
+    dirty: enabled !== stored.enabled || recording !== (stored.recording_mode === 'on') || days !== String(stored.retention_days)
+      || minutes !== storedMinutes || agreed,
+    saving: busy,
+    save,
+    discard: () => {
+      setEnabled(stored.enabled);
+      setRecording(stored.recording_mode === 'on');
+      setDays(String(stored.retention_days));
+      setMinutes(storedMinutes);
+      setAgreed(false);
+      setError(null);
+    },
+  });
+
   return (
-    <SettingsGroup testId="voice-settings" title={t('title')} footer={t('help')}
-      action={<Button size="sm" className="min-h-11 sm:min-h-8" disabled={busy} onClick={() => void save()} data-voice-settings-save>{t('save')}</Button>}>
+    <SettingsGroup testId="voice-settings" footer={t('help')}>
       <SettingsSwitchRow title={t('enabled')} description={initial.plan ? t('enabledHint') : t('planRequired')}
         control={<Switch aria-label={t('enabled')} checked={enabled} disabled={busy || (!initial.plan && !stored.enabled)} onCheckedChange={setEnabled}
           data-voice-enabled />} />

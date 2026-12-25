@@ -246,7 +246,7 @@ export function CallHistoryView({
         {!inContacts && (
           <Link href={ALL_INBOXES_PATH} data-calls-back aria-label={t('back')}
             className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'size-11 max-lg:hidden lg:size-9')}>
-            <ChevronLeft aria-hidden />
+            <ChevronLeft aria-hidden className="rtl:-scale-x-100" />
           </Link>
         )}
         <span aria-hidden className="text-foreground me-1 text-[15px] font-semibold max-sm:-order-1">{t('title')}</span>

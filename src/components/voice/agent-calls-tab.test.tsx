@@ -61,6 +61,14 @@ describe('the tabs of the agent editor', () => {
     for (const data of [null, {}, { voice: { available: false } }]) { h.data = data; none(dialog()); }
   });
 
+  it('take the sections into the form only when they show; without the plan these stay in the header', () => {
+    const sections = 'editor.sections.label', tabs = 'data-slot="tabs-content"';
+    expect(dialog().indexOf(sections)).toBeGreaterThan(dialog().indexOf(tabs));
+    h.data = { voice: { available: false } };
+    expect(dialog().indexOf(sections)).toBeGreaterThan(-1);
+    expect(dialog().indexOf(sections)).toBeLessThan(dialog().indexOf(tabs));
+  });
+
   it('leave the sheet exactly as it was while the build switch is off', () => {
     vi.stubEnv('NEXT_PUBLIC_VOICE_AGENT_ENABLED', '');
     const html = dialog();

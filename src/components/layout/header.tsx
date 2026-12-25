@@ -64,8 +64,8 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
     return () => document.removeEventListener('scroll', onScroll, { capture: true });
   }, [pathname]);
   // A record's page (its last crumb is still a link): phones get a round back button.
-  // A Settings pane goes back to the list of settings.
-  const back = settingsPane ? '/settings' : !showMenuToggle ? crumbs[crumbs.length - 1]?.href : undefined;
+  // A Settings pane goes back to the list of settings, an AI call to the call list.
+  const back = settingsPane ? '/settings' : pathname.startsWith('/inbox/calls/ai/') ? '/inbox/calls' : !showMenuToggle ? crumbs[crumbs.length - 1]?.href : undefined;
 
   return (
     <header data-scrolled={scrolledOn === pathname || undefined} className="studio-header material-chrome border-border flex h-[60px] shrink-0 items-center justify-between gap-3 border-b px-4 lg:px-6" data-support-area="shell.header">

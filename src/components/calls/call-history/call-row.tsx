@@ -9,6 +9,7 @@ import { MessageCircle } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { Badge } from '@/components/ui/badge';
+import { Bdi, Ltr } from '@/components/ui/bdi';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import type { CallListItem } from '@/lib/calls/call-list';
 import { avatarTone, initials } from '@/lib/ui/avatar-tone';
@@ -50,7 +51,9 @@ export function CallRow({ call, chatHref }: { call: CallListItem; chatHref: stri
         </span>
       </span>
       <span className="min-w-0 flex-1">
-        <span className={cn('block truncate text-[15px] font-medium', missed ? 'text-red-600 dark:text-red-400' : 'text-foreground')}>{name}</span>
+        <span className={cn('block truncate text-[15px] font-medium', missed ? 'text-red-600 dark:text-red-400' : 'text-foreground')}>
+          {call.contact?.name ? <Bdi>{name}</Bdi> : call.contact?.phone ? <Ltr>{name}</Ltr> : name}
+        </span>
         {/* One line that shortens with "…" on a narrow screen, as in Apple's Recents; who answered shows from sm up. */}
         <span className="text-muted-foreground block truncate text-[13px]">
           <span className="tabular-nums min-[360px]:hidden">{time}{' · '}</span>
@@ -58,8 +61,8 @@ export function CallRow({ call, chatHref }: { call: CallListItem; chatHref: stri
             {t(`statuses.${status}`)}
           </span>
           {/* The narrowest phones show the time here instead of the number's name. */}
-          <span className="hidden min-[360px]:inline">{' · '}{call.number.label}</span>
-          {answeredBy && <span className="hidden sm:inline">{' · '}{answeredBy}</span>}
+          <span className="hidden min-[360px]:inline">{' · '}<Bdi>{call.number.label}</Bdi></span>
+          {answeredBy && <span className="hidden sm:inline">{' · '}<Bdi>{answeredBy}</Bdi></span>}
         </span>
         {(call.outside_hours || call.returned === false) && (
           <span className="mt-1 flex flex-wrap items-center gap-1.5">
