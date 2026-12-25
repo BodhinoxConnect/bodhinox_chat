@@ -208,6 +208,7 @@ export const CASES: Case[] = [
   // A01: nor muted, marked unread or starred.
   { route: 'conversations/[id]/mute', method: 'PUT', params: id('conversationId'), env: CHAT_TOOLS_ON },
   { route: 'conversations/[id]/mute', method: 'DELETE', params: id('conversationId'), as: 'viewer', env: CHAT_TOOLS_ON },
+  { route: 'conversations/[id]/files', method: 'GET', params: id('conversationId'), as: 'viewer', env: CHAT_TOOLS_ON },
   { route: 'conversations/[id]/unread-for-me', method: 'PUT', params: id('conversationId'), env: CHAT_TOOLS_ON },
   { route: 'conversations/[id]/unread-for-me', method: 'DELETE', params: id('conversationId'), as: 'viewer', env: CHAT_TOOLS_ON },
   { route: 'inbox/messages/[messageId]/star', method: 'PUT', params: (b) => ({ messageId: b.messageId }), env: CHAT_TOOLS_ON },
