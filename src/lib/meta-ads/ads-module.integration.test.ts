@@ -16,6 +16,7 @@ const graph = vi.hoisted(() => ({
   createCampaign: vi.fn(), createAdSet: vi.fn(), createCreative: vi.fn(), createAd: vi.fn(), find: vi.fn(),
   insights: vi.fn(), platforms: vi.fn(), reach: vi.fn(),
 }));
+vi.mock('@/lib/meta/page-subscription', () => ({ subscribePageFor: vi.fn(async () => {}), releasePageFor: vi.fn(async () => {}) }));
 vi.mock('./graph', async (original) => ({
   ...(await original<typeof import('./graph')>()),
   exchangeLoginToken: vi.fn(async () => ({ accessToken: 'user-token' })),
@@ -25,7 +26,6 @@ vi.mock('./graph', async (original) => ({
     { id: ID.second, name: 'Second', currency: 'USD', businessId: null },
   ]),
   listPages: vi.fn(async () => [{ id: ID.page, name: 'Page', accessToken: 'page-token' }]),
-  subscribePageLeadgen: vi.fn(async () => {}),
   listCampaigns: vi.fn(async () => []),
   listAdObjects: vi.fn(async () => []),
   getInsights: graph.insights,

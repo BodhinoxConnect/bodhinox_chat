@@ -4381,6 +4381,11 @@
       "autoHideSaved": "隐藏规则已保存。",
       "autoHiddenLastDay": "{count, plural, other {过去 24 小时自动隐藏了 # 条评论}}",
       "autoHideFooter": "被隐藏的评论不会启动任何自动化。可在“Moderate”中找到并重新显示。直播中的评论不会因链接或屏蔽词而隐藏。"
+    },
+    "pageLogin": {
+      "errors": {
+        "pageRefused": "Facebook 拒绝了此主页的这次登录。请使用连接 Ads 的 Facebook 账号重新开始，并接受所有权限。"
+      }
     }
   },
   "FailureReasons": {
@@ -5804,6 +5809,11 @@
         "time_limit": "测试通话已达最长时长并结束。",
         "call_ended": "测试通话已结束。"
       }
+    }
+  },
+  "Api": {
+    "instagram": {
+      "page_busy": "此 Facebook 主页的另一项更改仍在进行中；请一分钟后重试"
     }
   }
 }

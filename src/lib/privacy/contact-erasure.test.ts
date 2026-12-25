@@ -211,6 +211,18 @@ describe('[SEC-01] contact erasure', () => {
     expect(await callers('00919000012345')).toEqual(['919000012345', '9109000012345']);
   });
 
+  it('empties the send records of this contact only, before its rows go, without touching key or state', async () => {
+    await runContactErasure(A, { contactId: CONTACT }, JOB);
+    const at = h.sql.findIndex((s) => s.sql.includes('outbound_intents'));
+    const { sql, values } = h.sql[at];
+    expect(sql).toContain("UPDATE outbound_intents i SET result='{}'::jsonb\n");
+    expect(sql).toContain('i.account_id=?::uuid');
+    expect(sql).not.toMatch(/SET[^W]*(status|idempotency_key|updated_at)/);
+    expect(values).toEqual(expect.arrayContaining([CONTACT, A, ['conv-1']]));
+    expect(at).toBeLessThan(h.sql.findIndex((s) => s.sql.includes('DELETE FROM contacts')));
+    expect(h.sql.some((s) => s.sql.includes('DELETE FROM outbound_intents'))).toBe(false);
+  });
+
   it('matches a number only as a whole token, and cancels only pending deliveries naming the contact id', async () => {
     const re = new RegExp(wholeTokenPattern('919000012345'));
     expect(re.test('{"phone":"919000012345"}')).toBe(true);

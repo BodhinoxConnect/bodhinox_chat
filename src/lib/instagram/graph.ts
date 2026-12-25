@@ -265,6 +265,8 @@ export interface InstagramProfileFacts {
 export interface InstagramProfile {
   name: string | null;
   username: string | null;
+  /** The customer's profile photo (profile_pic): an expiring Instagram CDN link. Only with `photo: true`, and only when it is one. */
+  photoUrl?: string;
   /** Present only when asked for with `facts: true`. */
   facts?: InstagramProfileFacts;
 }
@@ -272,18 +274,51 @@ export interface InstagramProfile {
 export const PROFILE_FACT_FIELDS = ['is_user_follow_business', 'is_business_follow_user', 'is_verified_user', 'follower_count'] as const;
 
 const bool = (value: unknown): boolean | null => (typeof value === 'boolean' ? value : null);
+
+/** Hosts Meta serves Instagram profile photos from. */
+const PHOTO_HOSTS = ['.cdninstagram.com', '.fbcdn.net'] as const;
+
+/**
+ * A profile_pic value kept only when it is an https link on Instagram's CDN
+ * (at most 2048 characters): anything else (another host, http, a data: or
+ * javascript: URL, credentials in the URL) is dropped, so the browser only
+ * ever loads a photo from Meta.
+ */
+export function instagramPhotoUrl(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 2048) return null;
+  let url: URL;
+  try { url = new URL(value); } catch { return null; }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
+  const host = url.hostname.toLowerCase();
+  return PHOTO_HOSTS.some((suffix) => host.endsWith(suffix)) ? url.toString() : null;
+}
+
+/** Meta does not know or allow a requested field: code 100 (invalid parameter), but not subcode 33 (no such object). */
+const isFieldRefusal = (error: unknown): boolean =>
+  error instanceof MetaApiError && error.httpStatus === 400 && error.code === 100 && error.subcode !== 33;
+
 const count = (value: unknown): number | null =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
 
 /**
  * A customer's display name and username (needs their consent; a 4xx means no
- * profile). With `facts: true` it also asks for the follow and verified fields;
- * without it the request is exactly the Phase 11 one.
+ * profile). With `facts: true` it also asks for the follow and verified fields,
+ * with `photo: true` for profile_pic (Meta's documented user profile; needs live
+ * capture, like the facts); without them the request is exactly the Phase 11 one.
+ * When Meta refuses a field (code 100) of a read with the photo, the same read is
+ * made once more without it, so the photo never costs the name.
  */
-export async function getProfile(igsid: string, token: string, options: { facts?: boolean } = {}): Promise<InstagramProfile> {
-  const fields = ['name', 'username', ...(options.facts ? PROFILE_FACT_FIELDS : [])].join(',');
-  const row = await call<Record<string, unknown>>('GET', graph(assertId(igsid), { fields }), token);
+export async function getProfile(igsid: string, token: string, options: { facts?: boolean; photo?: boolean } = {}): Promise<InstagramProfile> {
+  const read = (photo: boolean) => call<Record<string, unknown>>('GET', graph(assertId(igsid), {
+    fields: ['name', 'username', ...(photo ? ['profile_pic'] : []), ...(options.facts ? PROFILE_FACT_FIELDS : [])].join(','),
+  }), token);
+  const row = await read(!!options.photo).catch((error: unknown) => {
+    if (options.photo && isFieldRefusal(error)) return read(false);
+    throw error;
+  });
   const profile: InstagramProfile = { name: str(row.name, 500), username: str(row.username, 64) };
+  const photo = options.photo ? instagramPhotoUrl(row.profile_pic) : null;
+  if (photo) profile.photoUrl = photo;
   if (options.facts) profile.facts = {
     followsBusiness: bool(row.is_user_follow_business),
     businessFollows: bool(row.is_business_follow_user),
@@ -864,23 +899,32 @@ export async function listPagesWithInstagram(userToken: string): Promise<Faceboo
   return links;
 }
 
-/**
- * Webhook fields a Page subscription carries. A Page connection asks for the messaging fields (pages_messaging);
- * a Unified Login connection subscribes `feed` only (pages_manage_metadata), which is enough for Meta to deliver
- * the linked Instagram account's events through the app's Instagram webhook.
- */
-export type PageSubscribedField = 'messages' | 'messaging_postbacks' | 'feed';
+// The three calls below have one caller, src/lib/meta/page-subscription.ts: a Page can also carry the Meta Ads lead
+// field, so nobody else may write or remove its subscription.
+const PAGE_FIELD = /^[a-z_]{1,64}$/;
 
 /** Subscribe this app to the Page's webhook fields (POST /{page-id}/subscribed_apps) with the Page token. */
-export async function subscribePage(pageId: string, pageToken: string, fields: readonly PageSubscribedField[]): Promise<void> {
-  if (fields.length === 0) throw new InstagramGraphInputError('No webhook fields');
+export async function subscribePage(pageId: string, pageToken: string, fields: readonly string[]): Promise<void> {
+  if (fields.length === 0 || !fields.every((f) => PAGE_FIELD.test(f))) throw new InstagramGraphInputError('No webhook fields');
   const result = await call<{ success?: unknown }>('POST',
     withQuery(`${FACEBOOK_BASE}/${assertId(pageId)}/subscribed_apps`, { subscribed_fields: [...new Set(fields)].join(',') }), pageToken);
   if (result.success !== true) throw new MetaApiError('Meta API error: page subscribe', { httpStatus: 502 });
 }
 
-/** The Page subscription field of a Unified Login connection (needs pages_manage_metadata, not pages_messaging). */
-export const UNIFIED_PAGE_FIELDS = ['feed'] as const;
+/**
+ * The webhook fields this Page sends our app (GET /{page-id}/subscribed_apps; the list can name other apps too).
+ * Empty when our app is not on the Page; null when the answer does not tell.
+ */
+export async function pageSubscribedFields(pageId: string, pageToken: string): Promise<string[] | null> {
+  const appId = process.env.META_APP_ID?.trim() || process.env.NEXT_PUBLIC_META_APP_ID?.trim();
+  const result = await call<{ data?: unknown }>('GET', withQuery(`${FACEBOOK_BASE}/${assertId(pageId)}/subscribed_apps`, { fields: 'id,subscribed_fields', limit: 100 }), pageToken);
+  if (!appId || !Array.isArray(result.data)) return null;
+  const app = (result.data as ({ id?: unknown; subscribed_fields?: unknown } | null)[]).find((row) => String(row?.id) === appId);
+  if (!app) return [];
+  const fields = Array.isArray(app.subscribed_fields)
+    ? app.subscribed_fields.filter((f): f is string => typeof f === 'string' && PAGE_FIELD.test(f)) : [];
+  return fields.length ? fields : null;
+}
 
 /**
  * The Facebook Page linked to this Instagram account, when the login shared it (pages_show_list): Meta delivers
@@ -898,7 +942,7 @@ export async function linkedPage(token: string, instagramUserId: string): Promis
   return links.find((link) => link.instagramUserId === instagramUserId) ?? null;
 }
 
-/** Remove this app's Page webhook subscription (best effort on disconnect). */
+/** Remove this app from the Page, with every field it was subscribed to. */
 export async function unsubscribePage(pageId: string, pageToken: string): Promise<void> {
   await call<unknown>('DELETE', `${FACEBOOK_BASE}/${assertId(pageId)}/subscribed_apps`, pageToken);
 }
