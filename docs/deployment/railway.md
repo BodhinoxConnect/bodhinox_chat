@@ -2489,6 +2489,17 @@ One additive migration, applied by the normal CI `migrate` job before the code d
 - **Check:** signed in, open `/api/account/mobile-config` as an agent and as an admin: `needs_review` is false, then true.
 - **Rollback:** unset the variable, or roll back the web service.
 
+### Phones for push alerts, off by default
+
+Stores which phones of a member may get push alerts. Nothing is sent yet, and nothing changes in the web app.
+
+- **Migrations (additive, four):** `20270401101400_push_devices` (new table `push_devices` with forced RLS, one function), `20270401101401_push_devices_member` and `20270401101402_push_devices_session` (its foreign keys to `account_memberships` and `auth_sessions`, and a trigger on `auth_sessions` that removes a phone when its session is revoked), `20270401101403_push_devices_validate`. No table is rewritten; each file waits at most 5 seconds for its lock. If one gives up: `prisma migrate resolve --rolled-back <name>`, then deploy again.
+- **One new variable (Bodhinox-Web only):** `PHONE_PUSH_ENABLED=true` (exactly). Read at run time. The web service needs its existing `WORKER_DATABASE_URL` and `ENCRYPTION_KEY`. No job, dependency or build variable; the worker does not read it yet.
+- **Before turning it on:** wait for the change that sends the alerts, or members turn on something that does nothing.
+- **Check:** signed in, open `/api/notifications/devices`: `available` is false, then true with the variable set. Register a phone from the app, sign out there: `SELECT count(*) FROM push_devices` goes back down.
+- **Watch:** `Account context operation failed` on these routes. A registration that meets a sign-out or another change of the same session gives up after half a second (500) and the app tries again at the next sign-in or workspace change.
+- **Rollback:** unset the variable. Leave the migrations in place; stored phones go with their sign-ins.
+
 ### More chat list filters (v3.0-b), off by default
 
 - **Migration (additive, one):** `20270320100000_contacts_blocked_idx` builds a small partial index on `contacts` with `CREATE INDEX CONCURRENTLY` (no write lock). If it is interrupted: `DROP INDEX CONCURRENTLY contacts_blocked_idx`, then `prisma migrate resolve --rolled-back 20270320100000_contacts_blocked_idx`, then deploy again.
