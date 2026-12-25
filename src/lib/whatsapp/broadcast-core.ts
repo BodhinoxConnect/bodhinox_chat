@@ -61,7 +61,6 @@ import { recordFailedRecipient } from '@/lib/broadcasts/failed-tags';
 import { broadcastGuardKey, checkSendGuard, definitelyNotSent, loadActiveSendGuard, MARKETING_LIMIT_SKIP_MESSAGE, releaseSendGuard } from '@/lib/send-guard/guard';
 import { campaignFailureTagEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import { alreadyPaid } from '@/lib/broadcasts/payment-groups';
-import { CHECKOUT_OFF_SKIP_MESSAGE, recipientOneTimeCode } from '@/lib/broadcasts/one-time-codes';
 import { withOneTimeCode } from '@/lib/commerce/one-time-code-config';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
 import { assertFeature, assertWithinLimit, getEntitlements, PlanLimitError } from '@/lib/billing/entitlements';
@@ -678,6 +677,8 @@ export async function deliverBroadcast(
     // Backlog 341: this person's own code, made after every reason to leave them out and saved before the provider call.
     if (options && extras.oneTimeCode) {
       options.assertLease();
+      // Loaded here: it brings the shop code along, which no other campaign needs.
+      const { CHECKOUT_OFF_SKIP_MESSAGE, recipientOneTimeCode } = await import('@/lib/broadcasts/one-time-codes');
       const { oneTimeCode, ...fixed } = extras;
       const code = await recipientOneTimeCode({ accountId: options.accountId, recipientId: recipient.recipientRowId, intentKeys, setting: oneTimeCode });
       if (!code) {
