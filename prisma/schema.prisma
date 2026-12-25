@@ -4262,6 +4262,28 @@ model conversation_pins {
   @@index([account_id, conversation_id], map: "conversation_pins_conversation_idx")
 }
 
+/// A01 (20270402100000): messages a member starred (own rows only; INBOX_CHAT_TOOLS_ENABLED).
+model message_stars {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  user_id String @db.Uuid
+  message_id String @db.Uuid
+  starred_at DateTime @default(now()) @db.Timestamptz(3)
+  @@id([account_id, user_id, message_id])
+  @@index([account_id, user_id, starred_at(sort: Desc), message_id(sort: Desc)], map: "message_stars_list_idx")
+  @@index([account_id, message_id], map: "message_stars_message_idx")
+}
+
+/// A01 (20270402100100): what a member set on a chat for themselves: muted, marked unread (own rows only; the worker reads mutes).
+model conversation_member_state {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  user_id String @db.Uuid
+  conversation_id String @db.Uuid
+  muted_at DateTime? @db.Timestamptz(6)
+  unread_marked_at DateTime? @db.Timestamptz(6)
+  @@id([account_id, user_id, conversation_id])
+  @@index([account_id, conversation_id], map: "conversation_member_state_conversation_idx")
+}
+
 /// v1.1-f (20270206100000): who has a chat open or is typing in it (one row per member per chat;
 /// INBOX_COLLISION_ENABLED). Short-lived: ignored after 20 s, swept after 10 minutes.
 model conversation_presence {
