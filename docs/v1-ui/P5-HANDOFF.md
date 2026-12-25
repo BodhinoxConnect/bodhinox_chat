@@ -32,7 +32,7 @@ No migration, no new package, no worker change.
 | Type check, lint, production build | Clean |
 | Unit tests | 21,848 run on the merged code. The five that still failed were translations, now filled in and passing |
 | Database tests | 5,402 passed in three parallel parts; five files that need the exact database name passed when run alone |
-| Playwright | Still running when this was pushed: 70 of 202 passed so far. Any fix follows as a second commit |
+| Playwright | On GitHub all six parts ran. One test failed: it clicked the WhatsApp Settings shortcut that this branch removes. That test now checks only the moved address |
 
 ## Steps to bring main and the UI branch in line
 
