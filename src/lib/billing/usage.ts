@@ -2,6 +2,7 @@
 // Monthly metrics use the calendar month in India time (Asia/Kolkata), the same
 // period usage_counters and billing_increment_usage use.
 
+import { Prisma } from '@prisma/client';
 import { creditsToQuarters, quartersToCredits } from '@/lib/ai/credits';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import type { LimitKey } from './entitlements';
@@ -12,7 +13,8 @@ import { countIntegrations } from './integration-count';
 export type UsageKey = Exclude<LimitKey, (typeof PER_USE_LIMITS)[number]>;
 /** Metered counters kept in usage_counters. */
 // ai_credit_quarters: AI credits in quarter credits (src/lib/ai/credits.ts); ai_messages is history from before credits.
-export const USAGE_METRICS = ['ai_messages', 'monthly_active_contacts', 'storage_bytes', 'ai_tokens', 'ai_credit_quarters'] as const;
+// removed_outbound_messages: this month's agent and bot messages that a clear or delete of a chat removed (removeCountedMessages).
+export const USAGE_METRICS = ['ai_messages', 'monthly_active_contacts', 'storage_bytes', 'ai_tokens', 'ai_credit_quarters', 'removed_outbound_messages'] as const;
 export type UsageMetric = (typeof USAGE_METRICS)[number];
 
 export const BILLING_TIME_ZONE = 'Asia/Kolkata';
@@ -123,6 +125,27 @@ export async function knowledgeBaseBytes(tx: TenantTransaction, accountId: strin
 const outboundCache = new Map<string, { value: number; at: Date }>();
 const OUTBOUND_CACHE_MAX = 10_000;
 
+/** SQL: this IST month's outbound messages that were removed since; both counts below add them. */
+export const removedOutboundMessages = (accountId: string): Prisma.Sql => Prisma.sql`(SELECT COALESCE(max(u.value), 0) FROM usage_counters u
+  WHERE u.account_id=${accountId}::uuid AND u.metric='removed_outbound_messages' AND u.period=to_char(now() AT TIME ZONE ${BILLING_TIME_ZONE}, 'YYYY-MM'))`;
+
+/**
+ * Removes messages of one chat (A01 225) and keeps what the plan counted: this IST month's outbound messages go to the
+ * counter, and the contact stays one of the month's active contacts. In the caller's transaction, counted from the rows
+ * this statement really removed, so a repeated or a rolled-back job never counts one twice.
+ */
+export async function removeCountedMessages(tx: TenantTransaction, accountId: string, conversationId: string, messageIds: string[]): Promise<void> {
+  const [row] = await tx.$queryRaw<{ outbound: number; any: number }[]>`
+    WITH month AS (SELECT date_trunc('month', now() AT TIME ZONE ${BILLING_TIME_ZONE}) AT TIME ZONE ${BILLING_TIME_ZONE} AS start),
+      gone AS (DELETE FROM messages WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid AND id=ANY(${messageIds}::uuid[])
+        RETURNING sender_type, created_at)
+    SELECT count(*) FILTER (WHERE g.sender_type IN ('agent','bot'))::int AS outbound, count(*)::int AS any FROM gone g, month WHERE g.created_at >= month.start`;
+  if (row?.outbound) await incrementUsage(tx, 'removed_outbound_messages', row.outbound);
+  if (row?.any) await tx.$executeRaw`UPDATE contacts SET messages_removed_at=now() WHERE account_id=${accountId}::uuid
+    AND id=(SELECT contact_id FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid)
+    AND (messages_removed_at IS NULL OR messages_removed_at < date_trunc('month', now() AT TIME ZONE ${BILLING_TIME_ZONE}) AT TIME ZONE ${BILLING_TIME_ZONE})`;
+}
+
 /**
  * Outbound messages (sent by an agent or a bot) since the IST month began, for
  * display only (messages_monthly is a soft limit). Counting rows is naturally
@@ -135,8 +158,8 @@ export async function outboundMessagesThisMonth(tx: TenantTransaction, accountId
   if (hit && meterIsFresh(hit.at, now)) return hit.value;
   const [row] = await tx.$queryRaw<{ n: number }[]>`
     WITH month AS (SELECT date_trunc('month', now() AT TIME ZONE ${BILLING_TIME_ZONE}) AT TIME ZONE ${BILLING_TIME_ZONE} AS start)
-    SELECT count(*)::int AS n FROM messages m, month
-    WHERE m.account_id=${accountId}::uuid AND m.created_at >= month.start AND m.sender_type IN ('agent','bot')`;
+    SELECT ((SELECT count(*) FROM messages m, month
+      WHERE m.account_id=${accountId}::uuid AND m.created_at >= month.start AND m.sender_type IN ('agent','bot')) + ${removedOutboundMessages(accountId)})::int AS n`;
   const n = row?.n ?? 0;
   if (outboundCache.size >= OUTBOUND_CACHE_MAX) outboundCache.clear();
   outboundCache.set(key, { value: n, at: now });
@@ -160,7 +183,7 @@ export function meterIsFresh(updatedAt: Date | null | undefined, now: Date = new
 
 /**
  * Distinct contacts with any message (inbound or outbound) since the IST month
- * began. Kept per period in usage_counters and recomputed at most every
+ * began, also when that message was removed since (contacts.messages_removed_at). Kept per period in usage_counters and recomputed at most every
  * ACTIVE_CONTACTS_CACHE_MS, so reading the panel stays cheap.
  */
 export async function monthlyActiveContacts(tx: TenantTransaction, accountId: string, now: Date = new Date()): Promise<number> {
@@ -170,9 +193,11 @@ export async function monthlyActiveContacts(tx: TenantTransaction, accountId: st
   if (cached && meterIsFresh(cached.updated_at, now)) return Number(cached.value);
   const [row] = await tx.$queryRaw<{ n: number }[]>`
     WITH month AS (SELECT date_trunc('month', now() AT TIME ZONE ${BILLING_TIME_ZONE}) AT TIME ZONE ${BILLING_TIME_ZONE} AS start)
-    SELECT count(DISTINCT c.contact_id)::int AS n FROM conversations c
-    WHERE c.account_id=${accountId}::uuid AND c.contact_id IS NOT NULL AND EXISTS (
-      SELECT 1 FROM messages m, month WHERE m.account_id=c.account_id AND m.conversation_id=c.id AND m.created_at >= month.start)`;
+    SELECT count(*)::int AS n FROM (
+      SELECT c.contact_id FROM conversations c
+      WHERE c.account_id=${accountId}::uuid AND c.contact_id IS NOT NULL AND EXISTS (
+        SELECT 1 FROM messages m, month WHERE m.account_id=c.account_id AND m.conversation_id=c.id AND m.created_at >= month.start)
+      UNION SELECT k.id FROM contacts k, month WHERE k.account_id=${accountId}::uuid AND k.messages_removed_at >= month.start) active`;
   const n = row?.n ?? 0;
   await tx.$executeRaw`INSERT INTO usage_counters(account_id, metric, period, value)
     VALUES (${accountId}::uuid, 'monthly_active_contacts', ${period}, ${n})
