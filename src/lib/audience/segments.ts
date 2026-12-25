@@ -11,10 +11,12 @@ import {
   AudienceFilterError,
   AudienceNotFoundError,
   assertFilterReferences,
+  assertPaymentGroupsVisible,
   compileAudienceFilter,
-  parseAudienceFilter, planPaymentGroups,
+  parseAudienceFilter, paymentGroupsHidden, planPaymentGroups,
   type AudienceFilter,
 } from './filter';
+import { PlanLimitError } from '@/lib/billing/entitlements';
 import { gateLimit } from '@/lib/billing/limits';
 import { queueStaleProfileRechecks } from '@/lib/instagram/profile';
 import {
@@ -141,6 +143,7 @@ export async function previewAudience(
   return withTenant(ctx, async (tx) => {
     if (filter) await assertFilterAllowed(tx, ctx, filter);
     const resolved = filter ?? (await loadSegmentFilter(tx, ctx.accountId, (source as { segmentId: string }).segmentId));
+    assertPaymentGroupsVisible(ctx.role, resolved);
     // A saved segment's tags, lists or campaigns may have been deleted since it was saved.
     await assertFilterReferences(tx, ctx.accountId, resolved);
     // The profile facts a segment reads are stored; counting by them queues a re-read of the stale ones.
@@ -191,8 +194,10 @@ export async function pageContacts(
 export interface SegmentCard extends Segment {
   /** Contacts matching now; null when the segment names a tag, list, field or campaign that is gone. */
   total: number | null;
-  /** The count itself failed or took too long; the segment is fine (total and sendable are null). */
+  /** Not counted, but the segment is fine (total and sendable are null): the count failed or took too long, or see agents_only. */
   unavailable?: true;
+  /** With unavailable: a viewer may not see this segment's people (campaign payment groups). */
+  agents_only?: true;
   /** Of those, how many may receive marketing (not opted out, not blocked). */
   sendable: number | null;
   /** Up to four matching contacts (newest first) for the card's faces. */
@@ -200,7 +205,7 @@ export interface SegmentCard extends Segment {
 }
 
 /** How many cards are counted at the same time; the app pool has 10 connections. */
-const CARDS_AT_ONCE = 3;
+const CARDS_AT_ONCE = 2;
 
 /** Every segment with its live count and a few members (the Contacts > Segments tab). */
 export async function segmentCards(ctx: TenantContext): Promise<SegmentCard[]> {
@@ -220,11 +225,15 @@ async function segmentCard(ctx: TenantContext, segment: Segment): Promise<Segmen
   } catch {
     return uncounted;
   }
+  if (paymentGroupsHidden(ctx.role, filter)) return { ...uncounted, unavailable: true, agents_only: true };
   try {
     return await withTenant(ctx, async (tx) => {
       // A deleted tag, list, field or campaign (or retargeting no longer in the plan) makes
       // the segment unusable until it is edited; the card says so instead of a count.
-      const broken = await assertFilterReferences(tx, ctx.accountId, filter).then(() => false, () => true);
+      const broken = await assertFilterReferences(tx, ctx.accountId, filter).then(() => false, (error) => {
+        if (error instanceof AudienceFilterError || error instanceof PlanLimitError) return true;
+        throw error;
+      });
       if (broken) return uncounted;
       const where = compileAudienceFilter(ctx.accountId, filter);
       const [count] = await tx.$queryRaw<{ total: number; sendable: number }[]>(Prisma.sql`
@@ -243,6 +252,9 @@ async function segmentCard(ctx: TenantContext, segment: Segment): Promise<Segmen
 
 /** One page of a segment's contacts. */
 export async function segmentContacts(ctx: TenantContext, id: string, page: ContactPage) {
-  return withTenant(ctx, async (tx) =>
-    pageContacts(tx, ctx.accountId, await loadSegmentFilter(tx, ctx.accountId, id), { ...page, maskPhones: await loadPhoneMask(tx, ctx) }));
+  return withTenant(ctx, async (tx) => {
+    const filter = await loadSegmentFilter(tx, ctx.accountId, id);
+    assertPaymentGroupsVisible(ctx.role, filter);
+    return pageContacts(tx, ctx.accountId, filter, { ...page, maskPhones: await loadPhoneMask(tx, ctx) });
+  });
 }

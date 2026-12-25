@@ -2,6 +2,7 @@
 // how many may receive marketing, and up to four matching contacts' names (the Contacts >
 // Segments tab). A segment whose tag, list, field or campaign was deleted has null counts; one whose count failed or took
 // too long has null counts and `unavailable: true`, and never fails the others.
+// A viewer gets `unavailable: true` with `agents_only: true` for a segment with a campaign payment group.
 // While RFM_SEGMENTS_ENABLED is on (v1.4-i) the answer also has `rfm`: the automatic best-customer groups with their
 // counts for agents and above, null for a viewer (shop data). While it is off there is no such key.
 // While AUDIENCE_TOOLS_ENABLED is on (v3.1-b) it also has `audience_tools: true` for agents and above.

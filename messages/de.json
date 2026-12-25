@@ -2624,6 +2624,8 @@
         "deleteFailed": "Das Segment konnte nicht gelöscht werden",
         "exportFailed": "Das Segment konnte nicht exportiert werden",
         "broken": "Ein Tag, eine Liste, ein Feld oder eine Kampagne dieses Segments wurde gelöscht. Bearbeiten Sie das Segment, um es wieder zu verwenden.",
+        "notCounted": "Die Zählung ist gerade nicht möglich. Versuchen Sie es später erneut.",
+        "agentsOnly": "Nur Agenten und höhere Rollen können dieses Segment sehen.",
         "deletedItem": "ein gelöschtes Element",
         "subscribed": "abonniert",
         "unsubscribed": "abgemeldet",

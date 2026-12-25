@@ -37,9 +37,18 @@ import { SegmentBuilderDialog } from './segment-builder-dialog';
 interface SegmentCard extends SegmentSummary {
   /** The count failed or took too long: no number, but the segment is not broken. */
   unavailable?: true;
+  /** With unavailable: only agents and above may see this segment's people. */
+  agents_only?: true;
   total: number | null;
   sendable: number | null;
   sample: { id: string; name: string | null }[];
+}
+
+/** Why a segment has no number (a segmentsTab key); null when it has one. */
+export function uncountedReason(card: Pick<SegmentCard, 'total' | 'unavailable' | 'agents_only'>): 'broken' | 'agentsOnly' | 'notCounted' | null {
+  if (card.total !== null) return null;
+  if (!card.unavailable) return 'broken';
+  return card.agents_only ? 'agentsOnly' : 'notCounted';
 }
 
 export function SegmentsTab() {
@@ -274,6 +283,7 @@ export function SegmentsTab() {
           {rfm && <h2 id="saved-segments" className="mb-2 px-4 text-headline text-foreground">{t('segmentsTab.saved')}</h2>}
           <ManageGroup data-segment-list>
             {cards.map((card) => {
+              const reason = uncountedReason(card);
               const summary = `${card.filter.match === 'any' ? t('segmentsTab.matchesAny') : t('segmentsTab.matchesAll')} ${card.filter.conditions.map(describe).join(' · ')}`;
               return (
                 <ManageRow
@@ -283,10 +293,13 @@ export function SegmentsTab() {
                   name={card.name}
                   title={card.name}
                   href={`/contacts?segment=${card.id}`}
-                  detail={card.total === null && !card.unavailable ? (
+                  detail={reason === 'broken' ? (
                     <p className="mt-0.5 text-[13px] text-amber-700 dark:text-amber-300">{t('segmentsTab.broken')}</p>
                   ) : (
-                    <p className="mt-0.5 truncate text-[13px] text-muted-foreground max-sm:line-clamp-2 max-sm:whitespace-normal" title={summary}>{summary}</p>
+                    <>
+                      <p className="mt-0.5 truncate text-[13px] text-muted-foreground max-sm:line-clamp-2 max-sm:whitespace-normal" title={summary}>{summary}</p>
+                      {reason && <p className="mt-0.5 text-[13px] text-muted-foreground">{t(`segmentsTab.${reason}`)}</p>}
+                    </>
                   )}
                   value={card.total === null ? undefined : <PeopleCount count={card.total.toLocaleString(locale)} unit={t('segmentsTab.people', { count: card.total })} />}
                   menuLabel={t('segmentsTab.actionsFor', { name: card.name })}

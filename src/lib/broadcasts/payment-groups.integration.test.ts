@@ -13,7 +13,8 @@ vi.mock('@/lib/instagram/config', async (original) => ({ ...(await original<obje
 import { AudienceFilterError } from '@/lib/audience/filter';
 import { contactInSegment } from '@/lib/audience/membership';
 import { PAYMENT_GROUPS, type PaymentGroup } from '@/lib/audience/outcomes';
-import { createSegment, deleteSegment, previewAudience, segmentContacts, updateSegment } from '@/lib/audience/segments';
+import { createSegment, deleteSegment, previewAudience, segmentCards, segmentContacts, updateSegment } from '@/lib/audience/segments';
+import { scopeContacts } from '@/lib/contacts/bulk';
 import { mergeContacts } from '@/lib/contacts/merge';
 import { createAdminClient } from '@/lib/data/admin';
 import { disconnectDatabases } from '@/lib/db/prisma';
@@ -212,6 +213,30 @@ describe.skipIf(!fixtureDatabaseUrls())('payment groups of a campaign on Postgre
     expect((await get(pair.b.users.owner, id)).status).toBe(404);
     expect(await counts(id, 'b')).toEqual({ paid: 0, payment_pending: 0, payment_failed: 0, did_not_buy: 0 });
     await expect(members(id, 'payment_pending', 'b')).rejects.toThrow(AudienceFilterError);
+  });
+
+  it('refuses a viewer, who cannot read orders, instead of showing a wrong number', async () => {
+    const id = await campaign(), c = await contact();
+    await reach(id, c, 5);
+    await order(c, 3, 'paid', { paid: 2 });
+    const segment = await createResultSegment(owner(), id, 'did_not_buy');
+    const older = await createResultSegment(owner(), id, 'read_not_replied');
+    const viewer = pair.a.users.viewer.context, agent = pair.a.users.agent.context;
+    const page = { offset: 0, limit: 10 }, refusal = 'Only agents and above can see this segment';
+    const card = async (who: typeof viewer, segmentId: string) => (await segmentCards(who)).find((s) => s.id === segmentId);
+    await expect(previewAudience(viewer, { segmentId: segment.id })).rejects.toThrow(refusal);
+    await expect(previewAudience(viewer, { filter: segment.filter })).rejects.toThrow(refusal);
+    await expect(segmentContacts(viewer, segment.id, page)).rejects.toThrow(refusal);
+    await expect(scopeContacts(viewer, { segmentId: segment.id }, page)).rejects.toThrow(refusal);
+    expect(await card(viewer, segment.id)).toMatchObject({ total: null, sendable: null, sample: [], unavailable: true, agents_only: true });
+    // Agents, and a viewer on a segment without a payment group, see what they saw before.
+    expect((await previewAudience(agent, { segmentId: segment.id })).total).toBe(0);
+    expect((await scopeContacts(agent, { segmentId: segment.id }, page)).total).toBe(0);
+    expect((await card(agent, segment.id))?.total).toBe(0);
+    expect((await card(viewer, older.id))?.total).toEqual(expect.any(Number));
+    vi.stubEnv('CAMPAIGN_PAYMENT_RESULTS_ENABLED', '');
+    expect((await segmentContacts(viewer, segment.id, page)).total).toBe(0);
+    await expect(previewAudience(viewer, { segmentId: segment.id })).rejects.toThrow('switched off');
   });
 
   it('switched off: the route is gone, new values are refused, and a saved segment matches nobody', async () => {

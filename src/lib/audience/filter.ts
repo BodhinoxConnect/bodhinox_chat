@@ -7,7 +7,7 @@
 
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
-import type { TenantTransaction } from '@/lib/db/tenant';
+import type { TenantContext, TenantTransaction } from '@/lib/db/tenant';
 import { BUTTON_LABEL_MAX, CAMPAIGN_BUTTON_OPS, CAMPAIGN_OUTCOMES, FORM_ANSWER_OPS, isPaymentGroup, OUTCOME_STATUSES, PAYMENT_GROUPS } from './outcomes';
 import { audienceToolsEnabled } from './tools-flag';
 import { inPaymentGroup, paymentGroupsJitOff } from '@/lib/broadcasts/payment-groups';
@@ -307,6 +307,19 @@ export function assertAudienceToolsReady(filter: AudienceFilter): void {
 export function assertPaymentGroupsReady(filter: AudienceFilter): void {
   if (!campaignPaymentResultsEnabled() && filter.conditions.some((c) => c.field === 'campaign' && isPaymentGroup(c.op)))
     throw new AudienceFilterError('Campaign payment results are switched off');
+}
+
+/** Shown to a viewer for a segment with a payment group. */
+export const PAYMENT_GROUP_VIEWER_MESSAGE = 'Only agents and above can see this segment';
+
+/** The caller is a viewer and the filter has a payment group (backlog 347): row-level security hides orders and payments from viewers, so the result would be wrong. */
+export function paymentGroupsHidden(role: TenantContext['role'], filter: AudienceFilter): boolean {
+  return role === 'viewer' && campaignPaymentResultsEnabled() && filter.conditions.some((c) => c.field === 'campaign' && isPaymentGroup(c.op));
+}
+
+/** Throws when paymentGroupsHidden. */
+export function assertPaymentGroupsVisible(role: TenantContext['role'], filter: AudienceFilter): void {
+  if (paymentGroupsHidden(role, filter)) throw new AudienceFilterError(PAYMENT_GROUP_VIEWER_MESSAGE);
 }
 
 /** Before a query with this filter: payment groups (backlog 347) are planned without JIT. Also done for every saved segment as it is loaded. */
