@@ -45,6 +45,7 @@ import { POST as webhook } from '@/app/api/payments/payu/webhook/[accountId]/rou
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { connectedLinkProviders, resolveLinkProvider, savePaymentProvider, savePayuProvider, setDefaultLinkProvider } from './providers';
 import { cancelPaymentLinkRecord, createPaymentLinkRecord, PAYU_EVENT_JOB, reconcilePaymentLink } from './links';
+import { handleFailedPaymentJob } from './payment-failed';
 import { handlePayuEventJob } from './payu-events';
 import { listPaymentExceptions, resolvePaymentException } from './exceptions';
 import { PayuError } from './payu';
@@ -230,6 +231,24 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('PayU payment links on Postg
     expect(await one('SELECT status FROM payment_links WHERE id=$1', [link.id])).toEqual({ status: 'partially_paid' });
     expect(await one('SELECT status FROM orders WHERE id=$1', [order])).toEqual({ status: 'awaiting_payment' });
     expect(await count("SELECT count(*) AS n FROM customer_payments WHERE account_id=$1 AND order_id=$2 AND settlement='settled'", [accountA, order])).toBe(0);
+  });
+
+  it('backlog 348: failures of one link give one payment.failed, and none while the switch is off', async () => {
+    const order = await pricedOrder();
+    const link = await payuLinkFor(order);
+    const failure = () => signedForm(accountA, { mihpayid: String(++mihpay), status: 'failure', unmappedstatus: 'failed', txnid: 'tfail348', amount: '100.00', udf1: link.reference_id });
+    const checks = async () => (await owner.query("DELETE FROM jobs WHERE tenant_id=$1 AND type='payments.failed_check' RETURNING payload", [accountA])).rows;
+    expect(await deliver(accountA, failure())).toBe(200);
+    expect(await checks()).toEqual([]);
+    vi.stubEnv('PAYMENT_EVENT_TRIGGERS_ENABLED', 'true');
+    for (let i = 0; i < 2; i++) expect(await deliver(accountA, failure())).toBe(200);
+    await runPayuJobs();
+    const results: string[] = [];
+    for (const { payload } of await checks()) results.push(await withJobScope({ accountId: accountA, role: 'owner' }, () => handleFailedPaymentJob(accountA, payload)));
+    expect(results).toEqual(['recorded', 'already_recorded']);
+    expect((await owner.query("SELECT data->>'source' AS source, data->>'order_id' AS order_id FROM domain_events WHERE type='payment.failed' AND subject_id=$1", [link.id])).rows)
+      .toEqual([{ source: 'payu', order_id: order }]);
+    vi.unstubAllEnvs();
   });
 
   it('tenancy: B\'s salt or path never reaches A; a paid reference with no PayU row is held for review, never credited', async () => {

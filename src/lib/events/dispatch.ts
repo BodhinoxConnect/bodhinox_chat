@@ -7,6 +7,7 @@ import { startFlowsForEvent } from '@/lib/flows/event-start';
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver';
 import { isWebhookEvent } from '@/lib/webhooks/events';
 import { exitSequencesFor } from '@/lib/sequences/subscriptions';
+import { marketingOptedOut } from '@/lib/contacts/send-suppression';
 import { orderRef } from '@/lib/commerce/order-state';
 import { isStoreOrderSource } from '@/lib/commerce/store-order';
 import { externalOrdersEnabled } from '@/lib/integrations/external-orders';
@@ -32,7 +33,7 @@ export { eventVars } from './vars';
  * only its webhooks go out. While it is on, it starts those whose source filter names the store (eventFiltersMatch), and
  * every order event also carries the order's visible number ({{vars.event_order_number}}).
  * payment.failed and refund.completed do nothing at all while PAYMENT_EVENT_TRIGGERS_ENABLED is off: the job ends, so an
- * event recorded then never fires later.
+ * event recorded then never fires later. While it is on they start nothing for a contact who opted out.
  * A WhatsApp call event only goes to outbound webhooks, and only while calling is on.
  */
 export async function handleEventDispatchJob(accountId: string, payload: Record<string, unknown>): Promise<void> {
@@ -60,7 +61,9 @@ export async function handleEventDispatchJob(accountId: string, payload: Record<
   const key = `domain-event:${event.id}`;
 
   const dormant = event.subject_kind === 'order' && isStoreOrderSource(event.data.source) && !externalOrdersEnabled();
-  if (event.contact_id && !dormant) {
+  // A rule's free text still reaches a contact who opted out of marketing only; these two events, like every flow, start nothing for one.
+  const optedOut = event.contact_id && isPaymentSwitchEvent(event.type) && await marketingOptedOut(accountId, event.contact_id);
+  if (event.contact_id && !dormant && !optedOut) {
     const contactId = event.contact_id;
     await dispatchOnce(accountId, `${key}:rules`, async () => ({
       matched: await runAutomationsForTrigger({
