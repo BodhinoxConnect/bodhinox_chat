@@ -65,7 +65,8 @@ async function link(account = A) {
   const linkId = await id(`INSERT INTO payment_links(account_id,provider,provider_link_id,reference_id,short_url,amount_minor,currency,contact_id,conversation_id,status,expires_at)
     VALUES($1,'razorpay',$2,$3,'https://rzp.io/i/x',50000,'INR',$4,$5,'created',now() + interval '1 day') RETURNING id`, [account, plink, reference, contact, conversation]);
   gateway.set(`/orders/${order}`, { id: order, amount: 50000, currency: 'INR', status: 'attempted', receipt: reference, notes: [] });
-  gateway.set(`/payment_links/${plink}`, { id: plink, reference_id: reference, status: 'created', amount: 50000, amount_paid: 0, currency: 'INR', short_url: 'https://rzp.io/i/x', payments: [] });
+  gateway.set(`/payment_links/${plink}`, { id: plink, reference_id: reference, status: 'created', amount: 50000, amount_paid: 0, currency: 'INR', short_url: 'https://rzp.io/i/x',
+    payments: [{ payment_id: `pay_X${k}`, amount: 50000, status: 'failed' }] });
   attempts(order, 'failed');
   return { contact, conversation, linkId, plink, order, reference, k };
 }
