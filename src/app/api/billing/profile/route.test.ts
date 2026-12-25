@@ -62,7 +62,7 @@ it('rejects an invalid GSTIN with a stable code and never writes', async () => {
   expect((await put([])).status).toBe(400);
 });
 
-it("needs origin/CSRF proof and the 'settings.billing' permission to write", async () => {
+it("needs origin/CSRF proof and the 'settings.billing' permission to write, and the permission to read", async () => {
   const body = { legal_name: 'Acme LLP', address_line1: '1 Link Rd', city: 'Mumbai', state_code: '27', postal_code: '400001', email: 'ap@acme.example' };
   h.assertMutation.mockRejectedValue(Object.assign(new Error('csrf'), { status: 403 }));
   expect((await put(body)).status).toBe(403);
@@ -71,8 +71,7 @@ it("needs origin/CSRF proof and the 'settings.billing' permission to write", asy
   expect((await put(body)).status).toBe(403);
   expect(h.requirePermission).toHaveBeenCalledWith(expect.objectContaining({ accountId: ctx.accountId, role: 'admin' }), 'settings.billing');
   expect(h.stored).toBeNull();
-  // Reading stays with the admin role.
-  expect((await GET()).status).toBe(200);
+  expect((await GET()).status).toBe(403);
 });
 
 it('is admin only', async () => {
