@@ -112,7 +112,7 @@ describe('[SEC-01] data retention sweep', () => {
     const a = { accountId: A, role: 'owner' }, b = { accountId: B, role: 'owner' };
     // outbox, send records, event feed, Khaga Support files (one empty look), Khaga Support drafts, website chat orphans, website pop-up codes,
     // incoming webhook receipts, Instagram comment actions, Instagram comment catch-up runs, chat link clicks, API request log (age, then cap), failed webhook payloads, audit IPs, shop product views, contact nudges, counted marketing sends, automation health runs, CRM log, web form drafts, link page clicks, Instagram account insights, Mailchimp pushes
-    expect(h.contexts).toEqual([...Array(24).fill(a), ...Array(24).fill(b)]);
+    expect(h.contexts).toEqual([...Array(25).fill(a), ...Array(25).fill(b)]);
     const outbox = h.statements.filter((s) => s.sql.includes('outbox_events'));
     expect(outbox.map((s) => s.values[0])).toEqual([A, B]);
   });
@@ -137,7 +137,7 @@ describe('[SEC-01] data retention sweep', () => {
       expect(values).toContain(DATA_RETENTION.outboundIntentDays);
     }
     expect(of('events').map((s) => s.values)).toEqual([[A, 400, DATA_RETENTION.batchSize], [B, 400, DATA_RETENTION.batchSize]]);
-    expect(h.contexts.filter((c) => (c as { accountId: string }).accountId === A)).toHaveLength(24);
+    expect(h.contexts.filter((c) => (c as { accountId: string }).accountId === A)).toHaveLength(25);
     expect(of('scheduleJobs')[0].values[0]).toEqual(expect.arrayContaining(['automation.schedule', 'inbox.notification_push']));
     expect(of('scheduleJobs')[0].values[1]).toBe(2);
     expect(of('scheduleJobs')[0].sql).toContain("status='done'");

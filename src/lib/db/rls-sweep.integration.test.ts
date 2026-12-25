@@ -613,6 +613,32 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(secrets.rows).toEqual(["credentials_enc", "dc"].map((name) => ({ name, app: false, worker: true })));
   });
 
+  it("[TEN-01] covers the SMS tables (v2.3-a): forced RLS, the provider key is worker-only, only the worker resolves a connection", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        (SELECT bool_and(pg_get_expr(COALESCE(p.polqual, p.polwithcheck), p.polrelid) LIKE '%app_account_id()%') FROM pg_policy p
+          WHERE p.polrelid = c.oid AND p.polname <> 'sms_connections_migration_owner') AS scoped,
+        has_table_privilege('bodhinox_app', c.oid, 'INSERT') AS app_inserts, has_table_privilege('bodhinox_app', c.oid, 'DELETE') AS app_deletes,
+        ARRAY(SELECT a.attname::text FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0
+          AND has_column_privilege('bodhinox_app', c.oid, a.attnum, 'UPDATE') ORDER BY 1) AS app_updates,
+        has_any_column_privilege('bodhinox_auth', c.oid, 'SELECT') OR has_any_column_privilege('bodhinox_platform', c.oid, 'SELECT') AS others_read
+      FROM pg_class c WHERE c.oid = ANY(ARRAY['sms_connections','sms_senders','sms_templates','sms_messages']::regclass[]) ORDER BY 1`);
+    const all = { forced: true, scoped: true, app_deletes: false, others_read: false };
+    const written = ["admin_insert", "admin_update", "tenant_read"];
+    expect(rows).toEqual([
+      { name: "sms_connections", ...all, policies: ["sms_connections_migration_owner", "tenant_read", "worker_all"], app_inserts: false, app_updates: [] },
+      { name: "sms_messages", ...all, policies: ["admin_mark_sent", "admin_read", "worker_all"], app_inserts: false, app_updates: ["accepted_at", "reason_code", "status"] },
+      { name: "sms_senders", ...all, policies: written, app_inserts: true, app_updates: ["archived_at", "use"] },
+      { name: "sms_templates", ...all, policies: [...written, "worker_update"], app_inserts: true, app_updates: expect.any(Array) },
+    ]);
+    const { rows: [key] } = await pool.query(`SELECT has_column_privilege('bodhinox_app', 'sms_connections', 'credentials_enc', 'SELECT') AS app,
+      has_column_privilege('bodhinox_worker', 'sms_connections', 'credentials_enc', 'SELECT') AS worker,
+      has_function_privilege('bodhinox_app', 'resolve_sms_connection(uuid)', 'EXECUTE') AS app_resolves,
+      has_function_privilege('bodhinox_worker', 'resolve_sms_connection(uuid)', 'EXECUTE') AS worker_resolves`);
+    expect(key).toEqual({ app: false, worker: true, app_resolves: false, worker_resolves: true });
+  });
+
   it("[TEN-01] covers the link page grid and click tables (v2.4-e2): forced RLS, admins choose, only the worker counts and fills the grid", async () => {
     const { rows } = await pool.query(`
       SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,

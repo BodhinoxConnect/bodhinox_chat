@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { UUID_RE } from '@/lib/contacts/profile';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { dataError } from '@/lib/data/errors'
 import { auditTx } from '@/lib/payments/ledger';
 import { SMS_BODY_MAX, SMS_UNUSED_WARNING_DAYS } from './config';
 import { smsBodyObject, smsTenant, type SmsActor } from './connection';
@@ -34,8 +35,7 @@ export const smsId = (value: unknown): string => {
 /** The one unique index each write can hit, as its fixed code. */
 async function unique<T>(code: SmsErrorCode, write: Promise<T>): Promise<T> {
   try { return await write; } catch (error) {
-    const known = error as { code?: string; meta?: { code?: string } };
-    if (known.code === 'P2002' || known.meta?.code === '23505') throw new SmsRequestError(code);
+    if (dataError(error).code === '23505') throw new SmsRequestError(code);
     throw error;
   }
 }

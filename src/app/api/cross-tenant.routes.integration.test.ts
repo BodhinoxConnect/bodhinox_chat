@@ -41,7 +41,7 @@ type Extra = Record<'task' | 'ticket' | 'ticketView' | 'ticketField' | 'list' | 
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget' | 'webPopup'
-  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'emailToolLabel' | 'indiamartLead' | 'externalBooking' | 'productQuestion', string>;
+  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'smsTemplate' | 'smsMessage' | 'emailToolLabel' | 'indiamartLead' | 'externalBooking' | 'productQuestion', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -390,6 +390,7 @@ export const CASES: Case[] = [
   { route: 'contacts/[id]/crm/[provider]/refresh', method: 'POST', params: (b) => ({ id: b.contactId, provider: 'hubspot' }), body: () => ({ auto: false }), env: CRM_ON },
   { route: 'contacts/[id]/crm/[provider]/add', method: 'POST', params: (b) => ({ id: b.contactId, provider: 'hubspot' }), env: CRM_ON },
   { route: 'account/incoming-hooks/[id]', method: 'PATCH', params: extra('incomingHook'), body: () => ({ enabled: false }), env: INCOMING_HOOKS_ON },
+  { route: 'sms/templates/[id]', method: 'DELETE', params: extra('smsTemplate'), env: { SMS_ENABLED: 'true' } },
   { route: 'account/incoming-hooks/[id]', method: 'DELETE', params: extra('incomingHook'), env: INCOMING_HOOKS_ON },
   { route: 'account/incoming-hooks/[id]/receipts', method: 'GET', params: extra('incomingHook'), env: INCOMING_HOOKS_ON },
   { route: 'account/incoming-hooks/[id]/regenerate', method: 'POST', params: extra('incomingHook'), env: INCOMING_HOOKS_ON },
@@ -747,7 +748,7 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'stock_locations', 'purchase_orders', 'purchase_order_lines', 'shop_bundle_parts', 'member_preferences',
   'support_conversations', 'support_messages', 'support_attachments', 'support_drafts', 'incoming_hooks', 'incoming_hook_receipts', 'chat_links',
   'crm_connections', 'crm_record_links', 'crm_sync_log', 'crm_backfill_runs', 'web_forms', 'web_form_drafts',
-  'email_tool_connections', 'email_tool_pushes', 'indiamart_connections', 'indiamart_leads', 'tickets', 'ticket_events', 'ticket_counters',
+  'email_tool_connections', 'email_tool_pushes', 'sms_connections', 'sms_senders', 'sms_templates', 'sms_messages', 'indiamart_connections', 'indiamart_leads', 'tickets', 'ticket_events', 'ticket_counters',
   'ticket_fields', 'ticket_field_values', 'ticket_views', 'ticket_settings', 'ticket_customer_notices',
   'calendar_connections', 'appointment_calendar_events',
   'external_booking_connections'];
@@ -775,6 +776,12 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
   const u = t.users.owner.userId, a = t.accountId;
   const mediaKey = `account-${a}/library/${randomUUID()}.png`;
   const emailToolLabel = `p15 mailchimp ${tag} ${randomUUID()}`;
+  // v2.3-a: an SMS connection, a sender, a template and one sent SMS; the lists must show only the caller's own.
+  await pool.query("INSERT INTO sms_connections(account_id,provider,credentials_enc,account_sid,region,dlt_entity_id) VALUES($1,'exotel','test-only','p15','in','1234567890123')", [a]);
+  const smsSender = await one('INSERT INTO sms_senders(account_id,header,"use") VALUES($1,$2,\'service\')', [a, 'PFTEEN']);
+  const smsTemplate = await one("INSERT INTO sms_templates(account_id,name,body,dlt_template_id,category,sender_id) VALUES($1,$2,'Hello','1107160000000012345','service_implicit',$3)",
+    [a, `p15 sms ${tag}`, smsSender]);
+  const smsMessage = await one("INSERT INTO sms_messages(account_id,template_id,source,intent_key,status) VALUES($1,$2,'test',$3,'accepted')", [a, smsTemplate, `sms:${randomUUID()}`]);
   // Makes the workspace's campaign an A/B campaign, so its results route has something to answer.
   await one("INSERT INTO broadcast_variants(account_id,broadcast_id,position,template_name) VALUES($1,$2,0,$3)", [a, t.broadcastId, `p15 version ${tag}`]);
   // ... whose held back people wait for a choice (v1.4-m).
@@ -898,6 +905,7 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
         bridgeInvite: await join(await live(t.users.agent.userId), t.users.agent.userId, u, 'invited') };
     })()),
     // v2.4-g: a connected Mailchimp account with one recorded push; the list routes must show only the caller's own.
+    smsTemplate, smsMessage,
     emailToolLabel,
     emailToolPush: await one(`WITH c AS (INSERT INTO email_tool_connections(account_id,provider,credentials_enc,dc,external_account_id,external_label)
       VALUES($1,'mailchimp','test-only','us1','p15',$2) RETURNING id)
@@ -1086,6 +1094,8 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
       ['commerce/link-page/grid', 'GET'], ['commerce/link-page/stats', 'GET', 'days=30'], ['analytics/instagram-account', 'GET', 'preset=30d'],
       // v2.4-g: the Mailchimp connection and its push log (EMAIL_TOOLS_ENABLED set below).
       ['integrations/email-tools', 'GET'], ['integrations/email-tools/pushes', 'GET'],
+      // v2.3-a: SMS (SMS_ENABLED set below).
+      ['sms/connection', 'GET'], ['sms/senders', 'GET'], ['sms/templates', 'GET'], ['sms/messages', 'GET'],
       // ie-g: the IndiaMART connection and its newest enquiries (INDIAMART_ENABLED set below).
       ['integrations/indiamart', 'GET'], ['integrations/indiamart/leads', 'GET']];
     const bIds = [...Object.values(b.ids), ...Object.values(b.extra),
@@ -1094,7 +1104,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     const checked: string[] = [];
     const wrong: string[] = [];
     const bodies: string[] = [];
-    const listEnv: Record<string, string> = { KHAGA_SUPPORT_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true', IG_INSIGHTS_ENABLED: 'true', EMAIL_TOOLS_ENABLED: 'true', INDIAMART_ENABLED: 'true', ...INSTAGRAM_ON };
+    const listEnv: Record<string, string> = { KHAGA_SUPPORT_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true', IG_INSIGHTS_ENABLED: 'true', EMAIL_TOOLS_ENABLED: 'true', SMS_ENABLED: 'true', INDIAMART_ENABLED: 'true', ...INSTAGRAM_ON };
     const savedEnv = Object.fromEntries(Object.keys(listEnv).map((key) => [key, process.env[key]]));
     Object.assign(process.env, listEnv);
     try {
@@ -1125,7 +1135,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     const ownIds = { list: a.extra.list, segment: a.extra.segment, team: a.extra.team, schedule: a.extra.schedule,
       savedFilter: a.extra.savedFilter, form: a.extra.form, flow: a.ids.flows, automation: a.ids.automations, appointment: a.appointmentId,
       supportConversation: a.extra.supportConversation, supportDraft: a.extra.supportDraft, supportAttachment: a.extra.supportAttachment,
-      emailToolLabel: a.extra.emailToolLabel, emailToolPush: a.extra.emailToolPush, indiamartLead: a.extra.indiamartLead };
+      emailToolLabel: a.extra.emailToolLabel, emailToolPush: a.extra.emailToolPush, smsTemplate: a.extra.smsTemplate, smsMessage: a.extra.smsMessage, indiamartLead: a.extra.indiamartLead };
     expect(Object.entries(ownIds).filter(([, value]) => !all.includes(value)).map(([key]) => key)).toEqual([]);
   }, 120000);
 

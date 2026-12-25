@@ -160,7 +160,8 @@ export async function handleSmsSendJob(accountId: string, payload: Record<string
   await sendSms({ accountId, messageId: payload.messageId, to: sealed.to, values: sealed.values ?? {} }, turn);
 }
 
-/** Queues a test SMS to a typed number: the row and its job in one transaction, before anything is acknowledged. */
+/** Queues a test SMS to a typed number: the row and its job (the intent key is its dedupe key, by which Needs review finds it) in one
+ * transaction, before anything is acknowledged. */
 export async function queueTestSms(actor: SmsActor, body: unknown): Promise<string> {
   assertLiveEffects('job');
   const input = smsBodyObject(body);
@@ -189,7 +190,7 @@ export async function queueTestSms(actor: SmsActor, body: unknown): Promise<stri
     const [{ id }] = await tx.$queryRaw<{ id: string }[]>`SELECT gen_random_uuid()::text AS id`;
     await tx.$executeRaw`INSERT INTO sms_messages(id, account_id, template_id, source, intent_key) VALUES(${id}::uuid, ${accountId}::uuid, ${templateId}::uuid, 'test', ${smsIntentKey(id)})`;
     await tx.$executeRaw`INSERT INTO jobs(type, tenant_id, payload, dedupe_key, lane_key, max_attempts)
-      VALUES(${SMS_SEND_JOB}, ${accountId}::uuid, ${JSON.stringify({ messageId: id, sealed })}::jsonb, ${`${SMS_SEND_JOB}:${id}`}, ${smsLaneKey(accountId)}, ${SMS_SEND_ATTEMPTS})`;
+      VALUES(${SMS_SEND_JOB}, ${accountId}::uuid, ${JSON.stringify({ messageId: id, sealed })}::jsonb, ${smsIntentKey(id)}, ${smsLaneKey(accountId)}, ${SMS_SEND_ATTEMPTS})`;
     await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata) VALUES(${accountId}::uuid, ${userId}::uuid, 'sms.test', ${id}, '{}'::jsonb)`;
     return id;
   });

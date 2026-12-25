@@ -47,7 +47,7 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS foundation (v2.3-a, real database)'
     const response = await TEST.POST(await req(t, 'admin', 'POST', 'test', { template_id: id, to: '98765 43210', values }));
     expect(response.status).toBe(202);
     const messageId = (await response.json()).message_id;
-    return { id: messageId, payload: (await q<{ payload: Record<string, unknown> }>('SELECT payload FROM jobs WHERE dedupe_key=$1', [`sms.send:${messageId}`]))[0].payload };
+    return { id: messageId, payload: (await q<{ payload: Record<string, unknown> }>('SELECT payload FROM jobs WHERE dedupe_key=$1', [`sms:${messageId}`]))[0].payload };
   };
   const row = async (id: string) => (await q('SELECT status, reason_code, provider_message_id, dispatched_at, accepted_at, delivered_at, body, parts FROM sms_messages WHERE id=$1', [id]))[0];
   const intents = (id: string) => q<{ id: string; status: string }>('SELECT id, status FROM outbound_intents WHERE idempotency_key LIKE $1', [`%:sms:${id}%`]);
@@ -249,7 +249,7 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS foundation (v2.3-a, real database)'
     vi.stubEnv('SMS_ENABLED', 'false');
     await off.send();
     vi.stubEnv('SMS_ENABLED', 'true');
-    await q("INSERT INTO account_lifecycle(account_id, status) VALUES($1, 'admin_suspended') ON CONFLICT (account_id) DO UPDATE SET status='admin_suspended'", [a.accountId]);
+    await q("INSERT INTO account_lifecycle(account_id,status,suspended_at,suspend_reason,suspended_by_email) VALUES($1,'admin_suspended',now(),'integration test','ops@example.invalid')", [a.accountId]);
     try { await paused.send(); } finally { await q('DELETE FROM account_lifecycle WHERE account_id=$1', [a.accountId]); }
     vi.stubEnv('APP_ENV', 'staging');
     vi.stubEnv('STAGING_ALLOWED_RECIPIENTS', '919999999999');
