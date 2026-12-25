@@ -73,12 +73,20 @@ export const inPaymentGroup = (accountId: string, broadcastId: string, group: Pa
   Prisma.sql`EXISTS(SELECT 1 FROM broadcast_recipients r WHERE r.account_id=${accountId}::uuid AND r.contact_id=c.id
     AND r.broadcast_id=${broadcastId}::uuid AND ${groupOf(accountId, broadcastId)}=${group})`;
 
-/** How many contacts of the campaign are in each group. */
+/**
+ * JIT off for this transaction: the per-recipient subplans above trigger a compilation that costs more than the query
+ * (2.2 of 3.4 seconds for 40,000 recipients; see analytics/calls.ts).
+ */
+export async function paymentGroupsJitOff(tx: TenantTransaction): Promise<void> {
+  await tx.$queryRaw(Prisma.sql`SELECT set_config('jit', 'off', true)`);
+}
+
+/** How many contacts of the campaign are in each group. OFFSET 0 keeps the group from being worked out twice per recipient. */
 export async function paymentGroupCounts(tx: TenantTransaction, accountId: string, broadcastId: string): Promise<Record<PaymentGroup, number>> {
   const rows = await tx.$queryRaw<{ g: PaymentGroup; n: number }[]>`
     SELECT g, count(DISTINCT contact_id)::int AS n FROM (
       SELECT r.contact_id, ${groupOf(accountId, broadcastId)} AS g FROM broadcast_recipients r
-      WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.contact_id IS NOT NULL) x
+      WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.contact_id IS NOT NULL OFFSET 0) x
     WHERE g IS NOT NULL GROUP BY g`;
   const found = new Map(rows.map((row) => [row.g, row.n]));
   return Object.fromEntries(PAYMENT_GROUPS.map((group) => [group, found.get(group) ?? 0])) as Record<PaymentGroup, number>;

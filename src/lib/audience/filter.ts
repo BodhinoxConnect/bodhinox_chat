@@ -10,7 +10,7 @@ import { z } from 'zod';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { BUTTON_LABEL_MAX, CAMPAIGN_BUTTON_OPS, CAMPAIGN_OUTCOMES, FORM_ANSWER_OPS, isPaymentGroup, OUTCOME_STATUSES, PAYMENT_GROUPS } from './outcomes';
 import { audienceToolsEnabled } from './tools-flag';
-import { inPaymentGroup } from '@/lib/broadcasts/payment-groups';
+import { inPaymentGroup, paymentGroupsJitOff } from '@/lib/broadcasts/payment-groups';
 import { campaignPaymentResultsEnabled } from '@/lib/broadcasts/payment-results-flag';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { STANDARD_WINDOW_MS } from '@/lib/instagram/window';
@@ -335,6 +335,7 @@ export async function assertFilterReferences(tx: TenantTransaction, accountId: s
   await assertRfmGroupsReady(tx, accountId, filter);
   assertAudienceToolsReady(filter);
   assertPaymentGroupsReady(filter);
+  if (filter.conditions.some((c) => c.field === 'campaign' && isPaymentGroup(c.op))) await paymentGroupsJitOff(tx);
   const tagIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'tags' ? c.tagIds : [])))];
   const listIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'list' ? c.listIds : [])))];
   const fieldIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'custom_field' ? [c.fieldId] : [])))];

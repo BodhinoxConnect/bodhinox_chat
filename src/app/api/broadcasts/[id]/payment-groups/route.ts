@@ -11,7 +11,7 @@ import { audienceError, tenantOf } from '@/lib/audience/http';
 import { isPaymentGroup } from '@/lib/audience/outcomes';
 import { pageContacts } from '@/lib/audience/segments';
 import { requireRole } from '@/lib/auth/account';
-import { paymentGroupCounts } from '@/lib/broadcasts/payment-groups';
+import { paymentGroupCounts, paymentGroupsJitOff } from '@/lib/broadcasts/payment-groups';
 import { campaignPaymentResultsEnabled } from '@/lib/broadcasts/payment-results-flag';
 import { withTenant } from '@/lib/db/tenant';
 import { isUuid } from '@/lib/inbox/labels';
@@ -39,6 +39,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       const campaign = await tx.$queryRaw<unknown[]>`
         SELECT 1 FROM broadcasts WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid`;
       if (!campaign.length) return null;
+      await paymentGroupsJitOff(tx);
       if (!group) return { groups: await paymentGroupCounts(tx, ctx.accountId, id) };
       const page = await pageContacts(tx, ctx.accountId, { conditions: [{ field: 'campaign', broadcastId: id, op: group }] },
         { offset: Number(offset), limit: PAGE, maskPhones: await loadPhoneMask(tx, tenant) });
