@@ -5432,6 +5432,23 @@
         "file_not_stored": "Die Datei ist nicht mehr gespeichert und kann nicht weitergeleitet werden",
         "sending": "Wird noch gesendet"
       }
+    },
+    "list": {
+      "sort": "Sortieren",
+      "sortedBy": "Sortierung: {order}",
+      "newest": "Neueste zuerst",
+      "oldest": "Älteste zuerst",
+      "waiting": "Wartet am längsten auf Antwort",
+      "open": "Am längsten offen",
+      "sortFailed": "Die Reihenfolge wurde nicht gespeichert. Versuchen Sie es erneut.",
+      "mute": "Stummschalten",
+      "unmute": "Stummschaltung aufheben",
+      "muted": "Stumm",
+      "mutedDone": "Für Sie stummgeschaltet. Erwähnungen, Zuweisungen und Anrufe melden sich weiterhin.",
+      "unmutedDone": "Stummschaltung aufgehoben",
+      "unreadForMe": "Für mich als ungelesen markieren",
+      "unreadMark": "Für Sie als ungelesen markiert",
+      "starredEmpty": "Noch keine Nachrichten mit Stern"
     }
   }
 }

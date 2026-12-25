@@ -5432,6 +5432,23 @@
         "file_not_stored": "文件已不再保存，无法转发",
         "sending": "仍在发送"
       }
+    },
+    "list": {
+      "sort": "排序",
+      "sortedBy": "排序：{order}",
+      "newest": "最新优先",
+      "oldest": "最早优先",
+      "waiting": "等待回复最久",
+      "open": "打开时间最长",
+      "sortFailed": "无法保存排序。请重试。",
+      "mute": "静音",
+      "unmute": "取消静音",
+      "muted": "已静音",
+      "mutedDone": "已为你静音。提及、分配和来电仍会提醒你。",
+      "unmutedDone": "已取消静音",
+      "unreadForMe": "仅对我标为未读",
+      "unreadMark": "已为你标为未读",
+      "starredEmpty": "还没有星标消息"
     }
   }
 }

@@ -5432,6 +5432,23 @@
         "file_not_stored": "Le fichier n’est plus stocké et ne peut pas être transféré",
         "sending": "Envoi encore en cours"
       }
+    },
+    "list": {
+      "sort": "Trier",
+      "sortedBy": "Tri : {order}",
+      "newest": "Plus récentes d’abord",
+      "oldest": "Plus anciennes d’abord",
+      "waiting": "En attente de réponse depuis le plus longtemps",
+      "open": "Ouvertes depuis le plus longtemps",
+      "sortFailed": "Impossible d’enregistrer l’ordre. Réessayez.",
+      "mute": "Mettre en sourdine",
+      "unmute": "Réactiver",
+      "muted": "En sourdine",
+      "mutedDone": "En sourdine pour vous. Les mentions, attributions et appels vous alertent toujours.",
+      "unmutedDone": "Sourdine désactivée",
+      "unreadForMe": "Marquer comme non lue pour moi",
+      "unreadMark": "Marquée comme non lue pour vous",
+      "starredEmpty": "Aucun message avec étoile pour l’instant"
     }
   }
 }

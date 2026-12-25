@@ -33585,6 +33585,23 @@
         "file_not_stored": "The file is no longer stored, so it can’t be forwarded",
         "sending": "Still being sent"
       }
+    },
+    "list": {
+      "sort": "Sort",
+      "sortedBy": "Sort: {order}",
+      "newest": "Newest first",
+      "oldest": "Oldest first",
+      "waiting": "Longest waiting for a reply",
+      "open": "Longest open",
+      "sortFailed": "Couldn’t save the order. Try again.",
+      "mute": "Mute",
+      "unmute": "Unmute",
+      "muted": "Muted",
+      "mutedDone": "Muted for you. Mentions, assignments and calls still alert you.",
+      "unmutedDone": "Unmuted",
+      "unreadForMe": "Mark unread for me",
+      "unreadMark": "Marked unread for you",
+      "starredEmpty": "No starred messages yet"
     }
   }
 }

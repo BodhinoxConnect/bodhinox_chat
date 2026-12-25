@@ -33585,6 +33585,23 @@
         "file_not_stored": "O arquivo não está mais armazenado e não pode ser encaminhado",
         "sending": "Ainda sendo enviada"
       }
+    },
+    "list": {
+      "sort": "Ordenar",
+      "sortedBy": "Ordem: {order}",
+      "newest": "Mais recentes primeiro",
+      "oldest": "Mais antigas primeiro",
+      "waiting": "Há mais tempo aguardando resposta",
+      "open": "Abertas há mais tempo",
+      "sortFailed": "Não foi possível salvar a ordem. Tente novamente.",
+      "mute": "Silenciar",
+      "unmute": "Reativar som",
+      "muted": "Silenciada",
+      "mutedDone": "Silenciada para você. Menções, atribuições e chamadas continuam avisando.",
+      "unmutedDone": "Som reativado",
+      "unreadForMe": "Marcar como não lida para mim",
+      "unreadMark": "Marcada como não lida para você",
+      "starredEmpty": "Ainda não há mensagens com estrela"
     }
   }
 }
