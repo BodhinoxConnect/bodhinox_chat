@@ -1,0 +1,326 @@
+// A01 225 on PostgreSQL: Clear messages and Delete chat, from the accepted request to the finished job. Other workspaces
+// and agents are refused; a crash in the middle is finished by the next try; messages that arrive meanwhile stay; what must
+// stay stays; shared files stay; no copy of the text is left; the audit rows have no text. File storage is a stand-in.
+// Runs against the disposable test database only (CI and test:all:local).
+import { randomUUID } from 'node:crypto';
+import { config } from 'dotenv';
+import pg from 'pg';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({ removed: [] as string[], failOn: null as string | null }));
+vi.mock('@/lib/storage/server', async (original) => ({
+  ...(await original<typeof import('@/lib/storage/server')>()),
+  storageConfigured: () => true,
+  deletePrivateObjects: async () => undefined,
+  removeMedia: async (_scope: unknown, _bucket: string, key: string) => {
+    if (h.failOn && key.includes(h.failOn)) throw new Error('storage down');
+    h.removed.push(key);
+  },
+}));
+
+import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { ForbiddenError } from '@/lib/auth/errors';
+import { mediaObjectUrl } from '@/lib/storage/client';
+import { encrypt } from '@/lib/whatsapp/encryption';
+import { ingestInboundMessageTx } from '@/lib/whatsapp/ingest';
+import { CHAT_DELETE_JOB, requestChatDelete, runChatDelete } from './chat-delete-job';
+
+const configured = config({ path: '.env.test', quiet: true }).parsed;
+const ownerUrl = process.env.TEST_DATABASE_URL;
+const appUrl = process.env.TEST_APP_DATABASE_URL || configured?.DATABASE_URL;
+const workerUrl = process.env.TEST_WORKER_DATABASE_URL || configured?.WORKER_DATABASE_URL;
+if (appUrl) process.env.DATABASE_URL = appUrl;
+if (workerUrl) process.env.WORKER_DATABASE_URL = workerUrl;
+
+const A = randomUUID(), B = randomUUID();
+const adminA = randomUUID(), agentA = randomUUID(), ownerB = randomUUID();
+const users = [adminA, agentA, ownerB];
+const asAdmin = { accountId: A, userId: adminA, role: 'admin' } satisfies TenantContext;
+const asAgent = { accountId: A, userId: agentA, role: 'agent' } satisfies TenantContext;
+const asOwnerB = { accountId: B, userId: ownerB, role: 'owner' } satisfies TenantContext;
+const seed = String(Date.now()).slice(-8);
+/** In every text the customer or the team wrote: must be nowhere once the job is done. */
+let SECRET = '';
+let owner: pg.Client;
+let serial = 0;
+const q = (sql: string, params: unknown[] = []) => owner.query(sql, params);
+const one = async (sql: string, params: unknown[] = []) => (await q(sql, params)).rows[0];
+const count = async (sql: string, params: unknown[] = []) => Number((await one(`SELECT count(*) AS n FROM ${sql}`, params)).n);
+
+async function chat(channel = 'whatsapp') {
+  const contactId = (await one('INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,$4) RETURNING id',
+    [A, adminA, `9198${seed}${String(++serial).padStart(2, '0')}`, 'Erase test'])).id as string;
+  const instagram = channel === 'instagram' ? (await one(`INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,connected_by_user_id)
+    VALUES($1,$2,'erase','synthetic',$3) RETURNING id`, [A, `${seed}${++serial}`, adminA])).id : null;
+  const id = (await one(`INSERT INTO conversations(account_id,user_id,contact_id,status,channel,last_message_text,last_message_at,unread_count,ai_handoff_summary,instagram_account_id)
+    VALUES($1,$2,$3,'open',$4,$5,now(),2,$5,$6) RETURNING id`, [A, adminA, contactId, channel, SECRET, instagram])).id as string;
+  return { id, contactId };
+}
+async function message(conversationId: string, over: Record<string, unknown> = {}) {
+  return (await one(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,status,message_id,media_url,interactive_payload,created_at)
+    VALUES($1,$2,$3,'text',$4,$5,$6,$7,$8,now() - $9 * interval '1 minute') RETURNING id,message_id`,
+    [A, conversationId, over.sender ?? 'customer', SECRET, over.status ?? 'delivered', `wamid.${seed}.${++serial}`, over.media ?? null,
+      over.payload ? JSON.stringify(over.payload) : null, over.minutesAgo ?? 60])) as { id: string; message_id: string };
+}
+const arrive = (c: { id: string; contactId: string }, text: string) => withTenant({ accountId: A, role: 'owner' }, (tx) => ingestInboundMessageTx(tx, {
+  accountId: A, userId: adminA, contactId: c.contactId, conversationId: c.id, metaMessageId: `wamid.${seed}.${++serial}`, contentType: 'text',
+  contentText: text, mediaUrl: null, mediaType: null, interactiveReplyId: null, replyToMessageId: null, createdAt: new Date(),
+  wasContactCreated: false, wasConversationCreated: false,
+}), getWorkerPrisma());
+const jobsOf = async (conversationId: string) => (await q(`SELECT id, payload, dedupe_key, run_at > now() AS later FROM jobs
+  WHERE tenant_id=$1 AND type=$2 AND payload->>'conversationId'=$3 AND status='pending' ORDER BY created_at, id`, [A, CHAT_DELETE_JOB, conversationId])).rows;
+/** Runs the queued job, and the ones it queues to go on, as the worker would. */
+async function work(conversationId: string) {
+  let result = null;
+  for (let i = 0; i < 5; i++) {
+    const [job] = (await jobsOf(conversationId)).filter((row) => !row.later);
+    if (!job) break;
+    result = await runChatDelete(A, job.payload, job.id);
+    await q("UPDATE jobs SET status='done' WHERE id=$1", [job.id]);
+  }
+  return result;
+}
+const file = async (name: string, inLibrary = false) => {
+  const key = `account-${A}/${name}`;
+  await q(`INSERT INTO media_objects(account_id,bucket,object_key,content_type,byte_size,uploaded_by,in_library) VALUES($1,'chat-media',$2,'image/png',1,$3,$4)`, [A, key, adminA, inLibrary]);
+  return { key, url: mediaObjectUrl('chat-media', key) };
+};
+/** Tables of the workspace that still hold the text anywhere, read as the database owner. */
+async function whereIsSecret(): Promise<string[]> {
+  const tables = (await q(`SELECT DISTINCT table_name AS t, column_name AS c FROM information_schema.columns
+    WHERE table_schema='public' AND column_name IN ('account_id','tenant_id') AND table_name IN (SELECT tablename FROM pg_tables WHERE schemaname='public')`)).rows;
+  const found: string[] = [];
+  for (const { t, c } of tables) {
+    if (await count(`"${t}" x WHERE x."${c}"=$1 AND strpos(to_jsonb(x)::text,$2)>0`, [A, SECRET])) found.push(t);
+  }
+  return found.sort();
+}
+
+describe('clear messages and delete chat (A01 225)', { timeout: 120_000 }, () => {
+  beforeAll(async () => {
+    owner = new pg.Client({ connectionString: ownerUrl });
+    await owner.connect();
+    if (!/test/i.test((await one('SELECT current_database() AS name')).name)) throw new Error('Requires an isolated test database');
+    const role = await getPrisma().$queryRaw<{ role: string }[]>`SELECT current_user AS role`;
+    if (role[0].role !== 'bodhinox_app') throw new Error('Requires constrained test app credentials');
+    vi.stubEnv('ENCRYPTION_KEY', process.env.ENCRYPTION_KEY || 'a'.repeat(64));
+    await q("INSERT INTO auth_users(id,email,full_name,password_hash) SELECT x, x::text || '@example.invalid', 'Erase test', 'test-only-hash' FROM unnest($1::uuid[]) x", [users]);
+    await q("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'Erase A',$2),($3,'Erase B',$4)", [A, adminA, B, ownerB]);
+    await q(`INSERT INTO account_memberships(account_id,user_id,role) VALUES ($1,$2,'owner'),($1,$3,'agent'),($4,$5,'owner')`, [A, adminA, agentA, B, ownerB]);
+  });
+  beforeEach(() => { h.removed = []; h.failOn = null; SECRET = `zq${seed}secret${++serial}x`; });
+  afterAll(async () => {
+    vi.unstubAllEnvs();
+    if (owner) {
+      await q('DELETE FROM jobs WHERE tenant_id=ANY($1::uuid[])', [[A, B]]).catch(() => undefined);
+      await q('DELETE FROM accounts WHERE id=ANY($1::uuid[])', [[A, B]]).catch(() => undefined);
+      await q('DELETE FROM auth_users WHERE id=ANY($1::uuid[])', [users]).catch(() => undefined);
+      await owner.end();
+    }
+    await disconnectDatabases();
+  });
+
+  it('refuses another workspace and an agent, and changes nothing', async () => {
+    const c = await chat();
+    await message(c.id);
+    expect(await requestChatDelete(asOwnerB, c.id, 'delete')).toBe(false);
+    await expect(requestChatDelete(asAgent, c.id, 'clear')).rejects.toBeInstanceOf(ForbiddenError);
+    expect(await jobsOf(c.id)).toEqual([]);
+    // A job that names another workspace's chat finds nothing either.
+    expect(await runChatDelete(B, { conversationId: c.id, action: 'delete', cutoff: '9999999999', requestedAt: '2026-12-26 10:00:00+00' }, randomUUID())).toBe('gone');
+    expect(await count('messages WHERE conversation_id=$1', [c.id])).toBe(1);
+    expect(await count('audit_logs WHERE resource_id=$1', [c.id])).toBe(0);
+  });
+
+  for (const action of ['clear', 'delete'] as const) {
+    it(`${action}: removes the messages and every copy, keeps the records, stops what runs`, async () => {
+      const c = await chat();
+      const photo = await file(`inbound/${action}.png`);
+      const m = await message(c.id, { media: photo.url });
+      const reply = await message(c.id, { sender: 'agent' });
+      await q('INSERT INTO message_reactions(account_id,conversation_id,message_id,actor_type,emoji) VALUES($1,$2,$3,$4,$5)', [A, c.id, m.id, 'customer', '+']);
+      await q("INSERT INTO message_transcripts(account_id,message_id,status,text) VALUES($1,$2,'ready',$3)", [A, m.id, SECRET]);
+      // Copies.
+      await q("INSERT INTO ai_reply_events(account_id,conversation_id,contact_id,inbound_message_id,outcome,reason,customer_text,reply_text) VALUES($1,$2,$3,$4,'replied','answered',$5,$5)",
+        [A, c.id, c.contactId, m.message_id, SECRET]);
+      await q("INSERT INTO ai_unanswered_questions(account_id,conversation_id,contact_id,question,normalized_question) VALUES($1,$2,$3,$4,$5)", [A, c.id, c.contactId, SECRET, `${SECRET} ${action}`]);
+      await q("INSERT INTO ai_suggestions(account_id,conversation_id,kind,prompt_version,created_by,output) VALUES($1,$2,'reply','v1',$3,$4)", [A, c.id, adminA, JSON.stringify({ text: SECRET })]);
+      await q("INSERT INTO scheduled_replies(account_id,conversation_id,channel,created_by_user_id,content,send_at,status) VALUES($1,$2,'whatsapp',$3,$4,now() + interval '1 hour','cancelled')", [A, c.id, adminA, SECRET]);
+      await q("INSERT INTO notifications(account_id,user_id,type,conversation_id,contact_id,title,body) VALUES($1,$2,'automation_notice',$3,$4,'Notice',$5)", [A, adminA, c.id, c.contactId, SECRET]);
+      await q("INSERT INTO jobs(type,tenant_id,payload,dedupe_key,status) VALUES('inbound.actions',$1,$2,$3,'done')",
+        [A, JSON.stringify({ kind: 'message', conversationId: c.id, messageId: m.id, contentText: SECRET }), `inbound:${m.id}`]);
+      const hook = JSON.stringify({ event: 'message.received', data: { conversation_id: c.id, whatsapp_message_id: m.message_id, text: SECRET } });
+      await q("INSERT INTO jobs(type,tenant_id,payload,dedupe_key) VALUES('webhook.delivery',$1,$2,$3)", [A, JSON.stringify({ endpointId: randomUUID(), event: 'message.received', payload: hook }), `hook:${m.id}`]);
+      const endpoint = (await one("INSERT INTO webhook_endpoints(account_id,created_by,url,secret,events) VALUES($1,$2,'https://example.invalid/h','test-only','{message.received}') RETURNING id", [A, adminA])).id;
+      await q("INSERT INTO webhook_failed_payloads(account_id,endpoint_id,delivery_id,event,payload_encrypted) VALUES($1,$2,$3,'message.received',$4),($1,$2,$5,'message.received',$6)",
+        [A, endpoint, randomUUID(), encrypt(hook), randomUUID(), encrypt(hook.replace(c.id, randomUUID()))]);
+      // Running: a chatbot flow and a waiting automation.
+      const flow = (await one("INSERT INTO flows(account_id,user_id,name,trigger_type) VALUES($1,$2,'F','manual') RETURNING id", [A, adminA])).id;
+      const run = (await one("INSERT INTO flow_runs(account_id,flow_id,user_id,contact_id,conversation_id,status,vars,last_prompt_message_id) VALUES($1,$2,$3,$4,$5,'active',$6,$7) RETURNING id",
+        [A, flow, adminA, c.contactId, c.id, JSON.stringify({ answer: SECRET }), reply.id])).id;
+      await q("INSERT INTO outbound_intents(account_id,conversation_id,idempotency_key,status,result) VALUES($1,$2,$3,'accepted',$4)",
+        [A, c.id, `${A}:flow:${run}:ask:0:0`, JSON.stringify({ text: SECRET, whatsapp_message_id: 'w' })]);
+      const automation = (await one("INSERT INTO automations(account_id,user_id,name,trigger_type) VALUES($1,$2,'Wait','keyword_match') RETURNING id", [A, adminA])).id;
+      const log = (await one("INSERT INTO automation_logs(account_id,automation_id,user_id,contact_id,trigger_event,status) VALUES($1,$2,$3,$4,'keyword_match','success') RETURNING id", [A, automation, adminA, c.contactId])).id;
+      await q("INSERT INTO automation_pending_executions(account_id,automation_id,user_id,contact_id,log_id,next_step_position,context,status,run_at) VALUES($1,$2,$3,$4,$5,1,$6,'pending',now() + interval '1 day')",
+        [A, automation, adminA, c.contactId, log, JSON.stringify({ conversation_id: c.id, message_text: SECRET })]);
+      // Records that stay and only lose the link.
+      const order = (await one("INSERT INTO orders(account_id,contact_id,conversation_id,source,currency,subtotal_minor,message_id) VALUES($1,$2,$3,'whatsapp','INR',100,$4) RETURNING id", [A, c.contactId, c.id, m.message_id])).id;
+      const task = (await one("INSERT INTO tasks(account_id,contact_id,conversation_id,message_id,about_chat,kind,title,created_by) VALUES($1,$2,$3,$4,true,'manual','Call back',$5) RETURNING id", [A, c.contactId, c.id, m.id, adminA])).id;
+      const ticket = (await one("INSERT INTO tickets(account_id,contact_id,conversation_id,message_id,number,subject,created_by) VALUES($1,$2,$3,$4,$5,'Refund',$6) RETURNING id", [A, c.contactId, c.id, m.id, 1000 + serial, adminA])).id;
+      const link = (await one("INSERT INTO payment_links(account_id,contact_id,conversation_id,provider,reference_id,amount_minor,currency,status) VALUES($1,$2,$3,'razorpay',$4,100,'INR','paid') RETURNING id",
+        [A, c.contactId, c.id, randomUUID().replace(/-/g, '')])).id;
+      const pipeline = (await one("INSERT INTO pipelines(account_id,user_id,name) VALUES($1,$2,'P') RETURNING id", [A, adminA])).id;
+      const stage = (await one("INSERT INTO pipeline_stages(account_id,pipeline_id,name) VALUES($1,$2,'S') RETURNING id", [A, pipeline])).id;
+      const deal = (await one("INSERT INTO deals(account_id,user_id,pipeline_id,stage_id,contact_id,conversation_id,title) VALUES($1,$2,$3,$4,$5,$6,'D') RETURNING id", [A, adminA, pipeline, stage, c.contactId, c.id])).id;
+      await q("INSERT INTO conversation_notes(account_id,conversation_id,author_id,body,mentions) VALUES($1,$2,$3,'A staff note','{}')", [A, c.id, adminA]);
+      // An unclear send of this chat stays on Needs review.
+      const unclear = (await one("INSERT INTO outbound_intents(account_id,conversation_id,idempotency_key,status) VALUES($1,$2,$3,'unknown') RETURNING id", [A, c.id, `${A}:ig_send:${reply.id}`])).id;
+      expect(await whereIsSecret()).toContain('outbox_events');
+
+      expect(await requestChatDelete(asAdmin, c.id, action)).toBe(true);
+      // Stopped at once, before the worker runs.
+      expect(await one('SELECT status, end_reason FROM flow_runs WHERE id=$1', [run])).toEqual({ status: 'cancelled', end_reason: action === 'clear' ? 'chat_cleared' : 'chat_deleted' });
+      expect((await one('SELECT status FROM automation_pending_executions WHERE log_id=$1', [log])).status).toBe('expired');
+      expect(await work(c.id)).toBe(action === 'clear' ? 'cleared' : 'deleted');
+
+      expect(await whereIsSecret()).toEqual([]);
+      expect(h.removed).toEqual([photo.key]);
+      expect(await count('messages WHERE conversation_id=$1', [c.id])).toBe(0);
+      expect(await count('conversations WHERE id=$1', [c.id])).toBe(action === 'clear' ? 1 : 0);
+      expect(await count('conversation_notes WHERE conversation_id=$1', [c.id])).toBe(action === 'clear' ? 1 : 0);
+      expect(await count('contacts WHERE id=$1', [c.contactId])).toBe(1);
+      const kept = action === 'clear' ? c.id : null;
+      for (const [table, id] of [['orders', order], ['tasks', task], ['tickets', ticket], ['payment_links', link], ['deals', deal]])
+        expect(await one(`SELECT conversation_id, contact_id FROM ${table} WHERE id=$1`, [id]), table).toEqual({ conversation_id: kept, contact_id: c.contactId });
+      for (const [table, id] of [['tasks', task], ['tickets', ticket]]) expect((await one(`SELECT message_id FROM ${table} WHERE id=$1`, [id])).message_id).toBeNull();
+      expect(await one('SELECT status FROM outbound_intents WHERE id=$1', [unclear])).toEqual({ status: 'unknown' });
+      expect(await count('webhook_failed_payloads WHERE endpoint_id=$1', [endpoint])).toBe(1);
+      await q('DELETE FROM webhook_failed_payloads WHERE endpoint_id=$1', [endpoint]);
+      if (action === 'clear') expect(await one('SELECT last_message_text, unread_count, ai_handoff_summary, status FROM conversations WHERE id=$1', [c.id]))
+        .toEqual({ last_message_text: null, unread_count: 0, ai_handoff_summary: null, status: 'open' });
+      // The open inboxes hear about it once, without content.
+      const events = (await q("SELECT event_type, payload FROM outbox_events WHERE account_id=$1 AND (payload->'old'->>'id'=$2 OR payload->'new'->>'id'=$2 OR payload->'old'->>'conversation_id'=$2) AND split_part(event_type,'.',1) IN ('messages','conversations') ORDER BY event_type", [A, c.id])).rows;
+      expect(events.map((e) => e.event_type)).toEqual(action === 'clear' ? ['conversations.UPDATE', 'messages.DELETE'] : ['conversations.DELETE']);
+      // Who, when and which action; never the text.
+      const audit = (await q('SELECT action, user_id, metadata FROM audit_logs WHERE account_id=$1 AND resource_id=$2 ORDER BY created_at', [A, c.id])).rows;
+      expect(audit.map((row) => [row.action, row.user_id])).toEqual([[`inbox.chat_${action}_requested`, adminA], [action === 'clear' ? 'inbox.chat_cleared' : 'inbox.chat_deleted', adminA]]);
+      expect(audit.map((row) => Object.keys(row.metadata))).toEqual([[], ['requested_at']]);
+    });
+  }
+
+  it('goes on after a crash in the middle, and a repeated job changes nothing more', async () => {
+    const c = await chat();
+    const first = await file('inbound/crash-1.png'), second = await file('inbound/crash-2.png');
+    await message(c.id, { media: first.url, minutesAgo: 90 });
+    await message(c.id, { media: second.url, minutesAgo: 80 });
+    await requestChatDelete(asAdmin, c.id, 'delete');
+    const [job] = await jobsOf(c.id);
+    h.failOn = 'crash-2';
+    await expect(runChatDelete(A, job.payload, job.id)).rejects.toThrow('storage down');
+    // Nothing is forgotten: the messages stay until their files are gone.
+    expect(await count('messages WHERE conversation_id=$1', [c.id])).toBe(2);
+    h.failOn = null;
+    expect(await runChatDelete(A, job.payload, job.id)).toBe('deleted');
+    expect(h.removed).toEqual([first.key, first.key, second.key]);
+    expect(await runChatDelete(A, job.payload, job.id)).toBe('gone');
+    expect(await count("audit_logs WHERE resource_id=$1 AND action='inbox.chat_deleted'", [c.id])).toBe(1);
+  });
+
+  it('cuts a long pass and goes on in a new job, queued once', async () => {
+    const c = await chat();
+    await message(c.id);
+    await requestChatDelete(asAdmin, c.id, 'clear');
+    const [job] = await jobsOf(c.id);
+    expect(await runChatDelete(A, job.payload, job.id, () => {}, 0)).toBe('continued');
+    expect(await runChatDelete(A, job.payload, job.id, () => {}, 0)).toBe('continued');
+    const queued = await jobsOf(c.id);
+    expect(queued.map((row) => row.payload)).toEqual([job.payload, job.payload]);
+    expect(await work(c.id)).toBe('cleared');
+    // The second job repeated the whole clear: still one finished row.
+    expect(await count("audit_logs WHERE resource_id=$1 AND action='inbox.chat_cleared'", [c.id])).toBe(1);
+  });
+
+  it('keeps a message that arrives meanwhile; a deleted chat with one stays as the new chat', async () => {
+    for (const action of ['clear', 'delete'] as const) {
+      const c = await chat();
+      await message(c.id);
+      await q("INSERT INTO conversation_notes(account_id,conversation_id,author_id,body,mentions) VALUES($1,$2,$3,'Old note','{}')", [A, c.id, adminA]);
+      await requestChatDelete(asAdmin, c.id, action);
+      const kept = await arrive(c, 'Hello again');
+      expect(await work(c.id)).toBe(action === 'clear' ? 'cleared' : 'kept_new_messages');
+      expect((await q('SELECT id, content_text FROM messages WHERE conversation_id=$1', [c.id])).rows).toEqual([{ id: kept.messageId, content_text: 'Hello again' }]);
+      expect(await one('SELECT last_message_text, unread_count FROM conversations WHERE id=$1', [c.id])).toEqual({ last_message_text: 'Hello again', unread_count: 1 });
+      expect(await count('conversation_notes WHERE conversation_id=$1', [c.id])).toBe(action === 'clear' ? 1 : 0);
+      // Its own work is still queued.
+      expect(await count("jobs WHERE dedupe_key=$1 AND status='pending'", [`inbound:${kept.messageId}`])).toBe(1);
+    }
+  });
+
+  it('after a delete the contact can have a new chat', async () => {
+    const c = await chat();
+    await message(c.id);
+    await requestChatDelete(asAdmin, c.id, 'delete');
+    expect(await work(c.id)).toBe('deleted');
+    // The delivery that still named the old chat is refused, so the webhook's retry looks the chat up again.
+    await expect(arrive(c, 'Hi')).rejects.toThrow();
+    const id = (await one("INSERT INTO conversations(account_id,user_id,contact_id,status) VALUES($1,$2,$3,'open') RETURNING id", [A, adminA, c.contactId])).id;
+    expect((await arrive({ id, contactId: c.contactId }, 'Hi')).inserted).toBe(true);
+  });
+
+  it('keeps a file that another message, the library or a template still uses', async () => {
+    const c = await chat(), other = await chat();
+    const shared = await file('library-copy/shared.png'), card = await file('card.png'), library = await file('library/logo.png', true),
+      template = await file('header.png'), alone = await file('alone.png'), inCard = await file('in-card.png');
+    for (const f of [shared, card, library, template, alone]) await message(c.id, { sender: 'agent', media: f.url });
+    await message(c.id, { sender: 'agent', payload: { header: { image: { link: inCard.url } } } });
+    // The same file twice in this chat is no reason to keep it.
+    await message(c.id, { sender: 'agent', media: alone.url });
+    await message(other.id, { sender: 'agent', media: shared.url });
+    await message(other.id, { sender: 'agent', payload: { header: { image: { link: card.url } } } });
+    await q("INSERT INTO message_templates(account_id,user_id,name,body_text,header_media_url) VALUES($1,$2,$3,'b',$4)", [A, adminA, `t_${seed}`, template.url]);
+    await requestChatDelete(asAdmin, c.id, 'clear');
+    expect(await work(c.id)).toBe('cleared');
+    expect([...h.removed].sort()).toEqual([alone.key, inCard.key].sort());
+    // The last user of the shared file is cleared too: now it goes.
+    h.removed = [];
+    await requestChatDelete(asAdmin, other.id, 'clear');
+    await work(other.id);
+    expect([...h.removed].sort()).toEqual([card.key, shared.key].sort());
+  });
+
+  it('waits for a message that is still going out, then removes one whose outcome stays unclear', async () => {
+    const c = await chat();
+    const sending = await message(c.id, { sender: 'agent', status: 'sending', minutesAgo: 1 });
+    await message(c.id);
+    const intent = (await one("INSERT INTO outbound_intents(account_id,conversation_id,idempotency_key,status) VALUES($1,$2,$3,'dispatching') RETURNING id", [A, c.id, `${A}:ig_send:${sending.id}`])).id;
+    await requestChatDelete(asAdmin, c.id, 'delete');
+    expect(await work(c.id)).toBe('continued');
+    expect((await q('SELECT id FROM messages WHERE conversation_id=$1', [c.id])).rows).toEqual([{ id: sending.id }]);
+    const [next] = await jobsOf(c.id);
+    expect(next.later).toBe(true);
+    await q("UPDATE messages SET created_at=now() - interval '11 minutes' WHERE id=$1", [sending.id]);
+    expect(await runChatDelete(A, next.payload, next.id)).toBe('deleted');
+    // The record of the send stays, so nothing sends it a second time.
+    expect(await one('SELECT status, conversation_id FROM outbound_intents WHERE id=$1', [intent])).toEqual({ status: 'dispatching', conversation_id: null });
+    await q('DELETE FROM jobs WHERE id=$1', [next.id]);
+  });
+
+  it('empties the raw Instagram deliveries of the removed messages only', async () => {
+    const c = await chat('instagram');
+    const m = await message(c.id);
+    const receipt = async (mid: string) => (await one(`INSERT INTO webhook_receipts(provider,dedupe_key,payload,status) VALUES('meta_instagram',$1,$2,'processed') RETURNING id`,
+      [randomUUID(), JSON.stringify({ entry: [{ messaging: [{ message: { mid, text: SECRET } }] }] })])).id;
+    const own = await receipt(m.message_id), other = await receipt(`mid.${seed}.other`);
+    await requestChatDelete(asAdmin, c.id, 'clear');
+    await work(c.id);
+    expect((await one('SELECT payload FROM webhook_receipts WHERE id=$1', [own])).payload).toEqual({});
+    expect((await one('SELECT payload FROM webhook_receipts WHERE id=$1', [other])).payload).not.toEqual({});
+    await q('DELETE FROM webhook_receipts WHERE id=ANY($1::uuid[])', [[own, other]]);
+  });
+
+  it('refuses a damaged job', async () => {
+    await expect(runChatDelete(A, { conversationId: randomUUID(), action: 'clear', cutoff: '1; DROP', requestedAt: 'x' }, randomUUID())).rejects.toThrow('Invalid chat delete job');
+  });
+});

@@ -45,14 +45,16 @@ export async function deleteChatExportFile(accountId: string, key: string): Prom
  * chat, so a repeated erasure finishes what an earlier one could not. Waiting requests are failed first: a build still
  * going finds its row closed and removes its own file. A ready file expires now, and a failed export keeps its key, so one
  * that storage does not delete here is taken by the hourly sweep. Returns how many files were not deleted.
+ * With a conversationId: that chat's exports, also while the chat still exists (its messages are being cleared).
  */
-export async function removeChatExportsOfDeletedChats(accountId: string): Promise<number> {
+export async function removeChatExportsOfDeletedChats(accountId: string, conversationId: string | null = null): Promise<number> {
   const scope = { accountId, role: 'owner' as const };
   const rows = await withTenant(scope, (tx) => tx.$queryRaw<{ id: string; status: string; extension: ChatFileExtension }[]>`
     UPDATE chat_exports e SET status=CASE WHEN e.status='ready' THEN 'ready' ELSE 'failed' END,
       error=CASE WHEN e.status='ready' THEN NULL ELSE 'no_access' END, finished_at=COALESCE(e.finished_at, now()), expires_at=now()
     WHERE e.account_id=${accountId}::uuid AND e.status IN ('queued','running','ready')
-      AND NOT EXISTS (SELECT 1 FROM conversations c WHERE c.account_id=e.account_id AND c.id=e.conversation_id)
+      AND CASE WHEN ${conversationId}::uuid IS NULL THEN NOT EXISTS (SELECT 1 FROM conversations c WHERE c.account_id=e.account_id AND c.id=e.conversation_id)
+        ELSE e.conversation_id=${conversationId}::uuid END
     RETURNING e.id::text AS id, e.status, CASE WHEN e.include_media THEN 'zip' ELSE e.format END AS extension`, getWorkerPrisma());
   let left = 0;
   for (const row of rows) {

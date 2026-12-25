@@ -84,7 +84,7 @@ export const wholeTokenPattern = (value: string): string =>
  * built) ones expire now: a download is refused at once and the hourly report sweep deletes the files. Best effort:
  * never fails the erasure; a missed one still ends at its own 7 days.
  */
-async function expireMessageLogExports(accountId: string): Promise<void> {
+export async function expireMessageLogExports(accountId: string): Promise<void> {
   try {
     await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`UPDATE report_runs SET expires_at=now()
       WHERE account_id=${accountId}::uuid AND kind=${MESSAGE_LOG_KIND} AND status IN ('ready','running') AND expires_at > now()`, getWorkerPrisma());
