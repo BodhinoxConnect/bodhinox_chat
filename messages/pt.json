@@ -3307,6 +3307,10 @@
         "noFields": "Ainda não há campos personalizados. Crie um em Contatos."
       },
       "personalize": {
+        "oneTimeCode": "Código único por pessoa",
+        "couponSame": "O mesmo código para todos",
+        "oneTimeHint": "Cada pessoa recebe o próprio código, criado quando a mensagem dela é enviada. As horas contam a partir daí. O código funciona uma única vez, para quem o digitar primeiro.",
+        "oneTimeLimits": "Defina um desconto de {percentMin} a {percentMax}% e uma duração de {hoursMin} a {hoursMax} horas",
         "title": "Personalizar variáveis",
         "subtitle": "Preencha cada variável com um campo do contato ou com o mesmo texto para todos.",
         "headerImage": "Imagem do cabeçalho",
@@ -5599,6 +5603,12 @@
         "badFact": "Escolha um dado do perfil do Instagram para verificar."
       },
       "actions": {
+        "discountCodeVar": "Salvar o código como",
+        "discountCodeHelp": "Use {variable} em uma mensagem posterior. O código funciona uma única vez, para quem o digitar primeiro. No máximo {max}%.",
+        "discountCodeOff": "Os códigos de desconto em fluxos não estão ativados",
+        "discountCodeLimits": "Defina um desconto de {percentMin} a {percentMax}% e uma duração de {hoursMin} a {hoursMax} horas",
+        "discountCodeNeedsName": "Dê ao código um nome com letras, números e _, começando com uma letra",
+        "discountCodeNeedsShop": "Ative primeiro o checkout da sua loja em Comércio para que os clientes possam usar o código",
         "title": "Executar estas ações",
         "add": "Ação",
         "empty": "Adicione pelo menos uma ação.",
@@ -5614,6 +5624,7 @@
           "ads": "Anúncios"
         },
         "types": {
+          "create_discount_code": "Criar código de desconto",
           "add_tag": "Adicionar tag",
           "remove_tag": "Remover tag",
           "set_field": "Definir campo do contato",
@@ -10586,6 +10597,8 @@
       "footerTooLong": "O footerText interativo excede {max} caracteres."
     },
     "templateSend": {
+      "oneTimeCodeLimits": "Defina um desconto de {percentMin} a {percentMax}% e uma duração de {hoursMin} a {hoursMax} horas",
+      "oneTimeCodeOrFixed": "Escolha um código para todos ou um código por pessoa, não os dois",
       "uncertain": "Não conseguimos confirmar se o modelo foi enviado. Confirme com o cliente, ou peça a um administrador para olhar em Para revisar, antes de enviar de novo.",
       "authOnlyInbox": "Modelos de autenticação só podem ser enviados pela caixa de entrada ou pela API, onde um código de uso único é digitado para uma pessoa. Campanhas, automações e fluxos não podem enviá-los.",
       "namedPlaceholders": "Este modelo usa marcadores com nome, como {example}. Campanhas, automações e fluxos só conseguem preencher marcadores numerados, como {numbered}.",
@@ -11093,6 +11106,7 @@
       "tagIdRequired": "tag_id é obrigatório"
     },
     "flows": {
+      "discountCodeNeedsAdmin": "Só um administrador pode adicionar ou alterar uma etapa que cria códigos de desconto.",
       "statusInvalid": "O status deve ser 'draft', 'active' ou 'archived'",
       "cannotActivate": "Não é possível ativar o fluxo. Corrija os problemas abaixo primeiro.",
       "nameEmpty": "O nome não pode ficar vazio",

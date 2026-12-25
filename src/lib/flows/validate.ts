@@ -258,7 +258,8 @@ export function validateFlowForActivation(
         ancestors.add(key);
         backwards.push(...(predecessors.get(key) ?? []));
       }
-      const available = new Set<string>();
+      // A step's own code is made before its later actions run.
+      const available = new Set<string>(discountCodeVars(node.config));
       const visited = new Set<string>();
       const pending = [flow.entry_node_id];
       while (pending.length) {

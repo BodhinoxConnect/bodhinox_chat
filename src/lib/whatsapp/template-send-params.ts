@@ -369,12 +369,6 @@ export function parseSendTimeParams(
     if (offer !== undefined) out.offerExpirationTimeMs = offer;
     const coupon = unwrap(parseCouponCode(r.couponCode));
     if (coupon !== undefined) out.couponCode = coupon;
-    if (r.oneTimeCode != null) {
-      const own = readOneTimeCode(r.oneTimeCode);
-      if (!own) return { ok: false, error: t('oneTimeCodeLimits', ONE_TIME_CODE_LIMITS) };
-      if (coupon !== undefined) return { ok: false, error: t('oneTimeCodeOrFixed') };
-      out.oneTimeCode = own;
-    }
     if (r.cards != null) {
       if (!Array.isArray(r.cards)) fail('valueNotList', { field: 'cards' });
       const list = r.cards as unknown[];
@@ -458,6 +452,12 @@ export function parseCampaignSendExtras(
     if (offer !== undefined) out.offerExpirationTimeMs = offer;
     const coupon = unwrap(parseCouponCode(r.couponCode));
     if (coupon !== undefined) out.couponCode = coupon;
+    if (r.oneTimeCode != null) {
+      const own = readOneTimeCode(r.oneTimeCode);
+      if (!own) return { ok: false, error: t('oneTimeCodeLimits', ONE_TIME_CODE_LIMITS) };
+      if (coupon !== undefined) return { ok: false, error: t('oneTimeCodeOrFixed') };
+      out.oneTimeCode = own;
+    }
     if (r.cards != null) {
       if (!Array.isArray(r.cards)) fail('valueNotList', { field: 'cards' });
       const list = r.cards as unknown[];

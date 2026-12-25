@@ -613,6 +613,7 @@ function NewBroadcastWizard() {
               sendExtras={sendExtras}
               onSendExtrasChange={setSendExtras}
               fallbackEnabled={fallbackEnabled}
+              oneTimeCodesEnabled={personalise?.oneTimeCodes === true}
               missingValues={missingValues}
               onMissingValuesChange={setMissingValues}
               hideMissingChoice={abTest}
@@ -654,6 +655,7 @@ function NewBroadcastWizard() {
               sendExtras={sendExtrasB}
               onSendExtrasChange={setSendExtrasB}
               fallbackEnabled={fallbackEnabled}
+              oneTimeCodesEnabled={personalise?.oneTimeCodes === true}
               hideMissingChoice
               onNext={() => go('send')}
               onBack={() => go('templateB')}
