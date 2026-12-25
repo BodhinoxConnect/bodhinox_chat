@@ -18,9 +18,9 @@ The status, plans and working rules of the project are in the `bodhinox-docs` fo
 
 Older plans in `docs/superpowers/plans` are history. Where they differ from `RULES.md`, `RULES.md` wins; the security, tenancy and durability rules in this file always stay.
 
-## Four computers
+## All computers
 
-Systems A, B, C and D work on this repo with the `bodhinoxtech` GitHub account. GitHub is the only shared state. Follow docs/two-system-workflow.md, section 10 for Claude: fetch and branch from a fresh origin/main, one change per new branch and PR, check open PRs for overlapping files before editing, push early, merge origin/main before merging, never force-push or push to main, and keep migration timestamps later than main's.
+Every system (A, B, C, D and any added later) and every developer follows docs/team-workflow.md; its section 10 is for Claude. GitHub `main` is the only shared copy of the code, and merging into it goes live. In short: update the main folder, branch from a fresh origin/main in a worktree, check open PRs for overlapping files, build and test on the local Docker database only (`npm run setup:local`), push early, merge origin/main into the branch before merging, never force-push or push to main, keep migration timestamps later than main's, and delete the worktree after the merge.
 
 ## ponytail
 
