@@ -18,7 +18,6 @@
  */
 import { createAdminClient } from '@/lib/data/admin';
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
-import { appOrigin } from '@/lib/auth/csrf';
 import { isSuspended } from '@/lib/billing/suspension';
 import { engineSendTemplate, engineSendText } from '@/lib/automations/meta-send';
 import type { TenantTransaction } from '@/lib/db/tenant';
@@ -32,7 +31,7 @@ import {
   consentRefusal, followupBodyValues, loadTemplate, noticeTemplate, NOTICE_TEMPLATE_CATEGORY, orderTemplateOutcome, worker, type TemplateRow,
 } from './order-followup';
 import { CART_CODE, codeLimitReached, countMiss } from './public-shop';
-import { PUBLIC_SHOP_PATH } from './shop-templates';
+import { shopBaseUrlTx } from './shop-base-url';
 import { BACK_IN_STOCK_BATCH, BACK_IN_STOCK_JOB, queueBackInStockTx, STOCK_ALERT_CLAIM_DAYS } from './stock-alerts';
 import { linkMessageText, sendStorefrontText } from './storefront';
 import { StoreError } from './store-settings';
@@ -196,7 +195,7 @@ function planAlert(accountId: string, alert: AlertRow, facts: VariantFacts, now:
     const options = optionText(facts.options);
     const name = options ? `${facts.productName} (${options})` : facts.productName;
     // A long-lived link: the id address on purpose, which 308s to the product's current slug.
-    const url = `${appOrigin()}${PUBLIC_SHOP_PATH}${facts.handle}/p/${facts.productId}`;
+    const url = `${await shopBaseUrlTx(tx, accountId, facts.handle)}/p/${facts.productId}`;
     if (windowOpen(conversation, now))
       return { kind: 'send', contactId: contact.id, conversationId: conversation.id, template: null, values: [],
         text: linkMessageText(getT('ShopPublic.stockAlert')('back', { product: name }), url) };

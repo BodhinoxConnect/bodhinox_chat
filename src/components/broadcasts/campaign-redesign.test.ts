@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { availableActions, primaryAction } from './broadcast-actions';
 import { bodySamples } from './broadcast-message-card';
-import { COUNTS_REFRESH_MS, broadcastStarted, broadcastWhen, sentPercent, shouldRefreshCounts, statusSignature } from './broadcast-display';
+import { COUNTS_REFRESH_MS, broadcastStarted, broadcastWhen, pauseReasonKey, sentPercent, shouldRefreshCounts, statusSignature } from './broadcast-display';
 import { defaultCampaignName, prefillFromBroadcast } from './wizard-prefill';
 import type { Broadcast } from '@/types';
 
@@ -37,12 +37,32 @@ describe('campaign actions by status', () => {
     expect(availableActions(row('scheduled'), { canSend: true, inDetail: true })).not.toContain('createSegment');
   });
 
+  it('adds labels and the archive only while they are on (v3.1-c), and never the archive for a live campaign', () => {
+    for (const status of ['draft', 'scheduled', 'sending', 'paused', 'sent', 'failed', 'cancelled'] as const) {
+      const before = availableActions(row(status), { canSend: true });
+      for (const action of ['labels', 'archive', 'unarchive'] as const) expect(before).not.toContain(action);
+      expect(availableActions(row(status, { archived_at: '2027-03-22T00:00:00Z' }), { canSend: true, organise: false })).toEqual(before);
+      const added = ['scheduled', 'sending', 'paused'].includes(status) ? ['labels'] : ['labels', 'archive'];
+      expect(availableActions(row(status), { canSend: true, organise: true })).toEqual([...before.slice(0, -2), ...added, 'duplicate', 'delete']);
+      expect(availableActions(row(status), { canSend: false, organise: true })).toEqual(['open']);
+    }
+    expect(availableActions(row('sent', { archived_at: '2027-03-22T00:00:00Z' }), { canSend: true, organise: true }))
+      .toEqual(['open', 'labels', 'unarchive', 'duplicate', 'delete']);
+  });
+
   it('leads the campaign page with the next step for its status', () => {
     expect(primaryAction(row('draft'), true)).toBe('edit');
     expect(primaryAction(row('scheduled'), true)).toBe('sendNow');
     expect(primaryAction(row('sending'), true)).toBe('pause');
     expect(primaryAction(row('paused'), true)).toBe('resume');
-    expect(primaryAction(row('failed', { failed_count: 10 }), true)).toBe('retryFailed');
+  });
+
+  it('leaves Retry failed on the campaign page to its card', () => {
+    expect(primaryAction(row('failed', { failed_count: 10 }), true)).toBeNull();
+    expect(availableActions(row('sent', { failed_count: 3 }), { canSend: true, inDetail: true })).toEqual(['createSegment', 'duplicate', 'delete']);
+  });
+
+  it('has nothing to lead with once everything was sent', () => {
     expect(primaryAction(row('sent'), true)).toBeNull();
   });
 });
@@ -61,8 +81,18 @@ describe('campaign row display', () => {
     expect(broadcastWhen({ status: 'draft', created_at: '2026-11-01T10:00:00Z' }, t)).toBe('when.draft');
     expect(broadcastWhen({ status: 'scheduled', scheduled_at: '2026-11-14T09:00:00Z', created_at: '' }, t)).toBe('when.scheduled:when');
     expect(broadcastWhen({ status: 'paused', created_at: '' }, t)).toBe('when.paused');
+    expect(broadcastWhen({ status: 'paused', created_at: '', pause_reason: 'awaiting_template' }, t)).toBe('when.awaitingTemplate');
     expect(broadcastWhen({ status: 'failed', created_at: '2026-11-01T10:00:00Z' }, t)).toBe('when.failed:when');
     expect(broadcastWhen({ status: 'sent', created_at: '2026-11-01T10:00:00Z' }, t)).toBe('when.sent:when');
+  });
+
+  it('says a waiting campaign starts by itself only with the approval switch on', () => {
+    expect(pauseReasonKey({ pause_reason: 'awaiting_template' })).toBe('awaiting_template_manual');
+    vi.stubEnv('NEXT_PUBLIC_TEMPLATE_APPROVAL_AUTOSEND_ENABLED', 'true');
+    expect(pauseReasonKey({ pause_reason: 'awaiting_template' })).toBe('awaiting_template');
+    vi.unstubAllEnvs();
+    expect(pauseReasonKey({ pause_reason: 'spam_limit' })).toBe('spam_limit');
+    for (const hit of ['campaign', 'month', 'unpriced'] as const) expect(pauseReasonKey({ pause_reason: 'cost_cap', cost_cap_hit: hit })).toBe(`cost_cap_${hit}`);
   });
 
   it('dates sending and finished campaigns by the send, not by when the row was made', () => {

@@ -1,0 +1,27 @@
+{
+  "name": "list_templates",
+  "label": "List templates",
+  "connection": "bodhinox-connect",
+  "communication": {
+    "url": "/templates",
+    "method": "GET",
+    "qs": {
+      "status": "APPROVED",
+      "limit": "100"
+    },
+    "response": {
+      "limit": 500,
+      "iterate": "{{body.data}}",
+      "output": {
+        "label": "{{item.name}} ({{item.language}})",
+        "value": "{{item.name}}|{{item.language}}"
+      }
+    },
+    "pagination": {
+      "qs": {
+        "cursor": "{{body.meta.next_cursor}}"
+      },
+      "condition": "{{body.meta.next_cursor}}"
+    }
+  }
+}

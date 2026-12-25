@@ -1,7 +1,10 @@
+import { Prisma } from '@prisma/client';
 import { requireIntegrationRoom } from '@/lib/billing/limits';
+import { stopSeriesTx } from '@/lib/commerce/event-followups';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
+import type { CodDeclinedStatus, WooCodSettings } from './cod';
 import { generateWooSecret } from './signature';
 
 /**
@@ -18,6 +21,10 @@ export interface WooStorePublic {
   store_url: string;
   consent_meta_key: string | null;
   connected_at: string;
+  /** v1.4-d: ask buyers to confirm cash on delivery, and the store status of a declined order (null = a note only). */
+  cod_confirm_enabled: boolean;
+  cod_declined_status: CodDeclinedStatus | null;
+  cod_confirm_on_hold: boolean;
 }
 
 export class WooStoreInputError extends Error {
@@ -53,18 +60,21 @@ export function normalizeConsentKey(input: unknown): string | null {
   return input.trim();
 }
 
-type Row = { id: string; store_url: string; consent_meta_key: string | null; connected_at: Date };
+type Row = Omit<WooStorePublic, 'connected_at'> & { connected_at: Date };
 const toPublic = (r: Row): WooStorePublic => ({
   id: r.id,
   store_url: r.store_url,
   consent_meta_key: r.consent_meta_key,
   connected_at: r.connected_at.toISOString(),
+  cod_confirm_enabled: r.cod_confirm_enabled,
+  cod_declined_status: r.cod_declined_status,
+  cod_confirm_on_hold: r.cod_confirm_on_hold,
 });
 
 /** Stores of the account. `tx` is an app-role tenant transaction. */
 export async function listWooStores(tx: TenantTransaction, accountId: string): Promise<WooStorePublic[]> {
   const rows = await tx.$queryRaw<Row[]>`
-    SELECT id,store_url,consent_meta_key,connected_at FROM woocommerce_stores
+    SELECT id,store_url,consent_meta_key,connected_at,cod_confirm_enabled,cod_declined_status,cod_confirm_on_hold FROM woocommerce_stores
     WHERE account_id=${accountId}::uuid ORDER BY created_at`;
   return rows.map(toPublic);
 }
@@ -90,7 +100,7 @@ export async function createWooStore(
     INSERT INTO woocommerce_stores(account_id,store_url,webhook_secret_enc,consent_meta_key)
     VALUES(${accountId}::uuid,${storeUrl},${encrypt(webhookSecret)},${consentMetaKey})
     ON CONFLICT (account_id,store_url) DO NOTHING
-    RETURNING id,store_url,consent_meta_key,connected_at`;
+    RETURNING id,store_url,consent_meta_key,connected_at,cod_confirm_enabled,cod_declined_status,cod_confirm_on_hold`;
   if (!rows[0]) throw new WooStoreInputError('store_exists');
   return { store: toPublic(rows[0]), webhookSecret };
 }
@@ -104,7 +114,20 @@ export async function updateWooStoreConsentKey(
   const rows = await tx.$queryRaw<Row[]>`
     UPDATE woocommerce_stores SET consent_meta_key=${key}
     WHERE id=${id}::uuid AND account_id=${accountId}::uuid
-    RETURNING id,store_url,consent_meta_key,connected_at`;
+    RETURNING id,store_url,consent_meta_key,connected_at,cod_confirm_enabled,cod_declined_status,cod_confirm_on_hold`;
+  return rows[0] ? toPublic(rows[0]) : null;
+}
+
+/** Changes the cash on delivery settings (admin; RLS refuses other roles). Null when the store is not the account's. */
+export async function updateWooStoreCod(
+  tx: TenantTransaction, accountId: string, id: string, settings: WooCodSettings,
+): Promise<WooStorePublic | null> {
+  if (!UUID.test(id)) return null;
+  const rows = await tx.$queryRaw<Row[]>`
+    UPDATE woocommerce_stores SET cod_confirm_enabled=${settings.enabled}, cod_declined_status=${settings.declinedStatus},
+      cod_confirm_on_hold=${settings.onHold}
+    WHERE id=${id}::uuid AND account_id=${accountId}::uuid
+    RETURNING id,store_url,consent_meta_key,connected_at,cod_confirm_enabled,cod_declined_status,cod_confirm_on_hold`;
   return rows[0] ? toPublic(rows[0]) : null;
 }
 
@@ -127,10 +150,10 @@ export async function wooStoreExists(tx: TenantTransaction, accountId: string, i
 }
 
 /**
- * After a disconnect: skips the store's WooCommerce events still waiting to be
- * sent and, when the account has no WooCommerce store left, switches every
+ * After a disconnect: skips the store's WooCommerce events and reminders still
+ * waiting to be sent and, when the account has no WooCommerce store left, switches every
  * WooCommerce rule off so a later store does not start sending unreviewed.
- * An event whose outcome is unknown keeps its reconciliation reason.
+ * An event whose outcome is unknown keeps its reconciliation reason; its series is stopped all the same (stopSeriesTx).
  * Does nothing while the store still exists, so it is safe to repeat (a retried
  * DELETE that finds no row still finishes an interrupted cleanup).
  * `tx` must be a worker-role tenant transaction. Returns the events skipped.
@@ -138,14 +161,16 @@ export async function wooStoreExists(tx: TenantTransaction, accountId: string, i
 export async function stopWooStore(tx: TenantTransaction, accountId: string, id: string): Promise<number> {
   if (!UUID.test(id) || (await wooStoreExists(tx, accountId, id))) return 0;
   const prefix = `woocommerce:${id.toLowerCase()}:%`;
-  const skipped = await tx.$executeRaw`
-    UPDATE commerce_events SET status='skipped', reason='store_disconnected'
-    WHERE account_id=${accountId}::uuid AND source='woocommerce' AND status='scheduled' AND reason IS NULL
-      AND dedupe_key ILIKE ${prefix}`;
+  // The rule first: the same lock order as the job that queues the next reminder (settleSentAndQueueNext).
   await tx.$executeRaw`
     UPDATE commerce_event_rules SET enabled=false
     WHERE account_id=${accountId}::uuid AND source='woocommerce' AND enabled
       AND NOT EXISTS (SELECT 1 FROM woocommerce_stores WHERE account_id=${accountId}::uuid)`;
+  const skipped = await tx.$executeRaw`
+    UPDATE commerce_events SET status='skipped', reason='store_disconnected'
+    WHERE account_id=${accountId}::uuid AND source='woocommerce' AND status='scheduled' AND reason IS NULL
+      AND dedupe_key ILIKE ${prefix}`;
+  await stopSeriesTx(tx, accountId, Prisma.sql`e.source='woocommerce' AND e.dedupe_key ILIKE ${prefix}`, 'store_disconnected', true);
   return skipped;
 }
 

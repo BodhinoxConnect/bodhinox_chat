@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useIceBreakers, useQuickReplyTemplates } from "./forms/use-pickers";
+import { COMMON_MATCH_MODES, KEYWORD_MATCH_MODES, MatchModeChips, type KeywordMatchMode } from "./triggers/match-mode-chips";
 import { useWorkspaceCapabilities } from "./palette";
 
 type T = ReturnType<typeof useTranslations>;
@@ -43,7 +44,7 @@ function KeywordChips({ keywords, onChange, t }: { keywords: string[]; onChange:
       {keywords.map((k) => (
         <span key={k} className={chip}>
           {k}
-          <button type="button" aria-label={t("removeKeyword", { keyword: k })} onClick={() => onChange(keywords.filter((x) => x !== k))}>
+          <button type="button" className="-me-1 inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary" aria-label={t("removeKeyword", { keyword: k })} onClick={() => onChange(keywords.filter((x) => x !== k))}>
             <X className="size-3" />
           </button>
         </span>
@@ -59,6 +60,11 @@ function KeywordChips({ keywords, onChange, t }: { keywords: string[]; onChange:
       />
     </div>
   );
+}
+
+/** The stored match_type as a chip: anything unknown reads as "contains", as the matcher treats it. */
+export function keywordMatchMode(value: unknown): KeywordMatchMode {
+  return (KEYWORD_MATCH_MODES as readonly unknown[]).includes(value) ? (value as KeywordMatchMode) : "contains";
 }
 
 /**
@@ -85,9 +91,9 @@ function KeywordModeSwitch({ config, onChange }: { config: Config; onChange: (c:
     </button>
   );
   return (
-    <div role="radiogroup" aria-label={ti("mode")} className="inline-flex gap-0.5 rounded-lg border border-border bg-muted p-0.5">
-      {option(!meaning, ti("modeKeywords"), false)}
-      {option(meaning, ti("mode"), true)}
+    <div role="radiogroup" aria-label={ti("switchLabel")} className="inline-flex gap-0.5 rounded-lg border border-border bg-muted p-0.5">
+      {option(!meaning, ti("detectWords"), false)}
+      {option(meaning, ti("aiIntent"), true)}
     </div>
   );
 }
@@ -104,13 +110,17 @@ function IntentFields({ config, onChange }: { config: Config; onChange: (c: Conf
       <Textarea id="trigger-intent" rows={2} value={intent} placeholder={ti("placeholder")} aria-invalid={tooLong || undefined}
         onChange={(e) => onChange({ ...config, intent: e.target.value })} className="bg-muted" />
       <p className="mt-1 text-[10px] text-muted-foreground">{intent.length}/{FLOW_TRIGGER_LIMITS.intentChars} · {ti("help")}</p>
-      {tooLong && <p className="mt-1 text-[10px] text-amber-500">{ti("tooLong")}</p>}
-      {caps && !caps.ai && <p className="mt-1 text-[10px] text-amber-500">{ti("needsAi")}</p>}
+      {tooLong && <p className="mt-1 text-[10px] text-amber-700 dark:text-amber-400">{ti("tooLong")}</p>}
+      {caps && !caps.ai && <p className="mt-1 text-[10px] text-amber-700 dark:text-amber-400">{ti("needsAi")}</p>}
     </div>
   );
 }
 
-export function KeywordTriggerFields({ config, onChange, t }: { config: Config; onChange: (c: Config) => void; t: T }) {
+export function KeywordTriggerFields({ config, onChange, t, webchat = false }: {
+  config: Config; onChange: (c: Config) => void; t: T;
+  /** left-e: a website chat keyword matches words only, and WhatsApp's ice breakers do not apply. */
+  webchat?: boolean;
+}) {
   const iceBreakers = useIceBreakers();
   const keywords = Array.isArray(config.keywords) ? (config.keywords as string[]) : [];
   const matchType = typeof config.match_type === "string" ? config.match_type : "contains";
@@ -124,23 +134,12 @@ export function KeywordTriggerFields({ config, onChange, t }: { config: Config; 
   }
   return (
     <div className="space-y-3 md:col-span-2">
-      <KeywordModeSwitch config={config} onChange={onChange} />
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <div>
-          <label htmlFor="trigger-match" className={label}>{t("matchTypeLabel")}</label>
-          <Select value={matchType} onValueChange={(match_type) => onChange({ ...config, match_type })}>
-            <SelectTrigger id="trigger-match" className="bg-muted"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="contains">{t("matchContains")}</SelectItem>
-              <SelectItem value="exact">{t("matchExact")}</SelectItem>
-              <SelectItem value="word">{t("matchWord")}</SelectItem>
-              <SelectItem value="starts_with">{t("matchStartsWith")}</SelectItem>
-              <SelectItem value="not_contains">{t("matchNotContains")}</SelectItem>
-              <SelectItem value="regex">{t("matchRegex")}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <label className="flex items-center gap-2 self-end pb-2 text-xs">
+      {!webchat && <KeywordModeSwitch config={config} onChange={onChange} />}
+      <div>
+        <span className={label}>{t("matchTypeLabel")}</span>
+        <MatchModeChips modes={KEYWORD_MATCH_MODES} common={COMMON_MATCH_MODES} value={keywordMatchMode(matchType)} label={t("matchTypeLabel")}
+          onChange={(match_type) => onChange({ ...config, match_type })} ignoresCase={!config.case_sensitive} />
+        <label className="mt-1.5 flex items-center gap-2 text-xs">
           <Checkbox checked={Boolean(config.case_sensitive)} onCheckedChange={(checked) => onChange({ ...config, case_sensitive: checked })} />
           {t("caseSensitive")}
         </label>
@@ -158,7 +157,7 @@ export function KeywordTriggerFields({ config, onChange, t }: { config: Config; 
           <KeywordChips keywords={keywords} onChange={(k) => onChange({ ...config, keywords: k })} t={t} />
         </div>
       )}
-      {iceBreakers.length > 0 && matchType !== "regex" && (
+      {!webchat && iceBreakers.length > 0 && matchType !== "regex" && (
         <div>
           <span className={label}>{t("iceBreakersLabel")}</span>
           <div className="flex flex-wrap gap-1.5">
@@ -262,7 +261,7 @@ export function AdClickTriggerFields({ config, onChange, t, instagram = false }:
           {ids.map((id) => (
             <span key={id} className={chip}>
               <span className="font-mono">{id}</span>
-              <button type="button" aria-label={t("removeKeyword", { keyword: id })} onClick={() => set(ids.filter((x) => x !== id))}>
+              <button type="button" className="-me-1 inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary" aria-label={t("removeKeyword", { keyword: id })} onClick={() => set(ids.filter((x) => x !== id))}>
                 <X className="size-3" />
               </button>
             </span>

@@ -9,6 +9,7 @@ import { assertOrigin } from '@/lib/auth/csrf';
 import { bookAppointment } from '@/lib/appointments/booking';
 import { sourceRefs } from '@/lib/appointments/keys';
 import type { BookingIntake } from '@/lib/appointments/types';
+import { refreshCalendarBusy } from '@/lib/integrations/google-calendar/busy';
 import { RATE_LIMITS } from '@/lib/rate-limit';
 import {
   burstAllowed, enforceCreateLimit, holdClientHash, inPublicTenant, isId, json, notFound, publicError, readBody, resolvePage, tooMany,
@@ -58,11 +59,15 @@ export async function POST(request: Request, { params }: Params) {
     const page = await resolvePage((await params).slug);
     if (!page) return notFound();
     await enforceCreateLimit(request);
+    const staffId = (body.staffId as string | null | undefined) ?? null;
+    const calendar = await refreshCalendarBusy(page.accountId,
+      { serviceId: body.serviceId as string, locationId: body.locationId as string, staffId, startAt }, 'book');
     const result = await inPublicTenant(page.accountId, async (tx) => {
       const { appointment } = await bookAppointment(tx, {
         accountId: page.accountId, source: 'public', serviceId: body.serviceId as string, locationId: body.locationId as string,
-        staffId: (body.staffId as string | null | undefined) ?? null, startAt, bookingPageId: page.pageId, clientHash: holdClientHash(request),
+        staffId, startAt, bookingPageId: page.pageId, clientHash: holdClientHash(request),
         sourceRef: sourceRefs.public(page.pageId, (body.requestId as string).toLowerCase()), intake,
+        calendarUnchecked: calendar.unchecked,
       });
       // A replayed request whose hold has moved on gets no code back.
       if (appointment.status !== 'held' || !appointment.hold_code || !appointment.hold_expires_at) return null;

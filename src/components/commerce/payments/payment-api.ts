@@ -1,9 +1,10 @@
 import { authFetch } from "@/lib/auth/client";
+import type { WaPayRequestStatus, WaPayRequestView } from "@/lib/payments/whatsapp-pay/requests";
 
 /** A payment link as the API returns it (lib/payments/links PaymentLinkView). */
 export interface PaymentLinkItem {
   id: string;
-  provider: "razorpay";
+  provider: "razorpay" | "payu";
   provider_link_id: string | null;
   short_url: string | null;
   amount_minor: number;
@@ -119,6 +120,36 @@ export async function fetchLinkStats(): Promise<{ stats: LinkStatsRow[]; by_stat
   if (!res.ok) return null;
   return (await res.json()) as { stats: LinkStatsRow[]; by_status: Partial<Record<PaymentLinkStatus, number>> };
 }
+
+/** A WhatsApp Pay request as the API returns it. */
+export type PayRequestItem = WaPayRequestView;
+export type PayRequestStatus = WaPayRequestStatus;
+export const PAY_REQUEST_STATUSES = ["claimed", "sent", "paid", "failed", "cancelled", "expired", "rejected", "unknown"] as const satisfies readonly PayRequestStatus[];
+
+/** Requests to pay in the chat, newest first; `next_before` loads the next page. */
+export async function listPayRequests(params: { status?: string; before?: string }, fallback: string): Promise<{ requests: PayRequestItem[]; next_before: string | null }> {
+  const q = new URLSearchParams();
+  if (params.status) q.set("status", params.status);
+  if (params.before) q.set("before", params.before);
+  const res = await authFetch(`/api/payments/whatsapp-pay/requests?${q.toString()}`, { cache: "no-store" });
+  return json(res, fallback);
+}
+
+async function payRequestAction<T>(id: string, action: "recheck" | "cancel", fallback: string): Promise<T> {
+  const res = await authFetch(`/api/payments/whatsapp-pay/requests/${encodeURIComponent(id)}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action }),
+  });
+  return json<T>(res, fallback);
+}
+
+/** Looks the payment up at Meta and Razorpay now. */
+export const recheckPayRequest = (id: string, fallback: string) =>
+  payRequestAction<{ request: PayRequestItem; changed: boolean }>(id, "recheck", fallback);
+/** Cancels a request still waiting; `cancelled` is false when it turned out to be paid. */
+export const cancelPayRequest = (id: string, fallback: string) =>
+  payRequestAction<{ request: PayRequestItem; cancelled: boolean }>(id, "cancel", fallback);
 
 /** Links still open for payment. */
 export const LIVE_LINK: ReadonlySet<PaymentLinkStatus> = new Set(["created", "partially_paid"]);

@@ -4,29 +4,40 @@
 // belongs to a contact uses that contact's values; otherwise (and for
 // CSV columns) the variable shows as "[name]" so gaps are visible.
 // Nothing is recorded against a campaign, and opted-out or blocked
-// numbers are refused like any other marketing send.
+// numbers are refused like any other marketing send. A marketing template
+// may take Meta's marketing route (marketing-route.ts), inside one outbound
+// intent per number: an unclear answer is listed under Needs review and
+// never sent again.
 // ============================================================
 
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { AuthError } from '@/lib/auth/errors';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { databaseAdmin } from '@/lib/flows/admin-client';
+import { getT } from '@/lib/i18n/translate';
+import { dispatchOnceOrUncertain, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { loadSenderConfig } from '@/lib/whatsapp/sender-config';
 import { providerMediaUrl } from '@/lib/storage/server';
-import { sendTemplateMessage } from '@/lib/whatsapp/meta-api';
+import { chooseTemplateRoute, MARKETING_ROUTE, sendTemplateRouted, type MarketingRouteCache } from '@/lib/whatsapp/marketing-route';
+import { sendTemplateMessage, type SendTemplateMessageArgs } from '@/lib/whatsapp/meta-api';
 import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
 import { assertMessageTemplate } from '@/lib/whatsapp/template-row-guard';
+import { buildSendComponents } from '@/lib/whatsapp/template-send-builder';
 import { templateKindOf } from '@/lib/whatsapp/template-validators';
 import {
   CAMPAIGN_VARIABLE_KEY, campaignVariableKeys, parseCampaignSendExtras, splitFrozenParams, templateSendRefusal,
 } from '@/lib/whatsapp/template-send-params';
 import { resolveTemplateMediaParams } from '@/lib/whatsapp/template-media';
-import { marketingSuppression } from '@/lib/contacts/consent';
+import { sendSuppression } from '@/lib/contacts/consent';
 import { assertMedia, variableMapping } from './create-campaign';
 import { campaignNumberId } from './api-campaign';
+import { campaignFallbackValuesEnabled } from './personalise-flag';
 import { TEST_CLICK_TOKEN, trackedButtonIndex } from './tracking';
+
+const tSend = getT('Validation.templateSend');
 
 export const MAX_TEST_NUMBERS = 3;
 const inputSchema = z.object({
@@ -40,7 +51,8 @@ const inputSchema = z.object({
   whatsappConfigId: z.string().uuid().nullish(),
 }).strict();
 
-export interface TestSendResult { phone: string; ok: boolean; error?: string }
+/** uncertain: the message may have been sent; `error` says so and is shown as it is, never as "not sent". */
+export interface TestSendResult { phone: string; ok: boolean; error?: string; uncertain?: true }
 type ContactRow = { id: string; name: string | null; phone: string; email: string | null; company: string | null; opted_out_at: string | null; blocked_at: string | null };
 
 type Target = { phone: string; error: string } | { phone: string; to: string; params: string[] };
@@ -57,9 +69,10 @@ export function testParams(
   return keys.map((key) => {
     const v = variables[key];
     if (v.type === 'static') return v.value;
-    if (v.type === 'field') return contact?.[v.value] || `[${v.value}]`;
-    if (v.type === 'custom_field') return custom.get(v.value) || `[${key}]`;
-    return `[${v.value}]`;
+    // The campaign's fallback text (v3.1-a), as a person without a value would get it.
+    const fallback = campaignFallbackValuesEnabled() ? v.fallback : undefined;
+    const own = v.type === 'field' ? contact?.[v.value] : v.type === 'custom_field' ? custom.get(v.value) : undefined;
+    return (own?.trim() ? own : fallback || own) || `[${v.type === 'custom_field' ? key : v.value}]`;
   });
 }
 
@@ -91,7 +104,7 @@ export async function sendCampaignTest(scope: TenantContext, raw: unknown): Prom
       if (!digits) { targets.push({ phone: raw, error: 'Use international format with + and country code' }); continue; }
       const [contact] = await tx.$queryRaw<ContactRow[]>`SELECT id::text, name, phone, email, company, opted_out_at, blocked_at
         FROM contacts WHERE account_id=${accountId}::uuid AND phone_normalized=${digits} LIMIT 1`;
-      if (contact && marketingSuppression(contact)) { targets.push({ phone: raw, error: 'This number has opted out or is blocked' }); continue; }
+      if (contact && sendSuppression(contact)) { targets.push({ phone: raw, error: 'This number has opted out or is blocked' }); continue; }
       const values = contact && fieldIds.length
         ? await tx.$queryRaw<{ custom_field_id: string; value: string | null }[]>`SELECT custom_field_id::text, value FROM contact_custom_values
             WHERE account_id=${accountId}::uuid AND contact_id=${contact.id}::uuid AND custom_field_id = ANY(${fieldIds}::uuid[])`
@@ -128,6 +141,7 @@ export async function sendCampaignTest(scope: TenantContext, raw: unknown): Prom
   // A trackable template's button needs a value: the test link explains itself instead of tracking.
   const tracked = trackedButtonIndex(prepared.template);
   const results: TestSendResult[] = [];
+  const routeCache: MarketingRouteCache = {};
   for (const target of prepared.targets) {
     if (!('to' in target) || !credentials) { results.push({ phone: target.phone, ok: false, error: 'error' in target ? target.error : setupError }); continue; }
     try {
@@ -137,7 +151,7 @@ export async function sendCampaignTest(scope: TenantContext, raw: unknown): Prom
         : undefined;
       const hasExtras = Object.keys(extras.value).length > 0;
       // A deliberate one-off by the agent, like an inbox send: not queued, not retried.
-      await sendTemplateMessage({
+      const args: SendTemplateMessageArgs = {
         phoneNumberId: credentials.phoneNumberId,
         accessToken: credentials.accessToken,
         to: target.to,
@@ -151,10 +165,23 @@ export async function sendCampaignTest(scope: TenantContext, raw: unknown): Prom
           ...(media ? { headerMediaUrl: media } : {}),
           ...(tracked >= 0 ? { buttonParams: { [tracked]: TEST_CLICK_TOKEN } } : {}),
         } } : {}),
+      };
+      const route = await chooseTemplateRoute({
+        accountId, phoneNumberId: credentials.phoneNumberId, category: prepared.template.category, recipient: target.to, cache: routeCache,
       });
+      if (route.marketing) {
+        // Before the intent: a missing value is an input error, not an unclear send.
+        buildSendComponents(prepared.template, { ...args.messageParams, body: args.params });
+        await dispatchOnceOrUncertain(accountId, `campaign-test:${input.templateId}:${randomUUID()}:${MARKETING_ROUTE}`,
+          () => sendTemplateRouted(args, { accountId, category: prepared.template.category, cache: routeCache }));
+      } else {
+        await sendTemplateMessage(args);
+      }
       results.push({ phone: target.phone, ok: true });
     } catch (error) {
-      results.push({ phone: target.phone, ok: false, error: error instanceof Error ? error.message : 'Send failed' });
+      results.push(error instanceof UncertainDispatchError
+        ? { phone: target.phone, ok: false, error: tSend('uncertain'), uncertain: true }
+        : { phone: target.phone, ok: false, error: error instanceof Error ? error.message : 'Send failed' });
     }
   }
   return results;

@@ -13,15 +13,20 @@
  * each locale must keep the full contiguous set. Sample values are one
  * `|`-separated message, in variable order.
  *
+ * Hindi wording (v3.1-d) is template-library-hi.json, not hi.json: a Hindi screen keeps the English default, and an admin on
+ * any screen language chooses Hindi in the gallery. Titles and descriptions stay in the screen's language.
+ *
  * URL and phone buttons carry placeholders (https://example.com,
  * +10000000000) the user replaces before submitting: a draft may keep
  * them, but validateTemplatePayload refuses them at submit time.
  */
 
+import { createTranslator } from 'next-intl';
 import type { TemplateButton } from '@/types';
-import { getT } from '@/lib/i18n/translate';
+import { getT, type Translate } from '@/lib/i18n/translate';
 import type { TemplatePayload } from './template-validators';
 import { bookingLibraryTemplates } from './template-library-booking';
+import hindi from './template-library-hi.json';
 
 export const TEMPLATE_LIBRARY_INDUSTRIES = [
   'retail',
@@ -38,6 +43,19 @@ export const TEMPLATE_LIBRARY_INDUSTRIES = [
 ] as const;
 
 export type TemplateLibraryIndustry = (typeof TEMPLATE_LIBRARY_INDUSTRIES)[number];
+
+/** What a template is for (the gallery's first filter), across industries; seasonal ones are `festivals`. */
+export const TEMPLATE_LIBRARY_USE_CASES = [
+  'offers',
+  'festivals',
+  'cart',
+  'orders',
+  'appointments',
+  'payments',
+  'engagement',
+] as const;
+
+export type TemplateLibraryUseCase = (typeof TEMPLATE_LIBRARY_USE_CASES)[number];
 export type TemplateLibraryCategory = 'Marketing' | 'Utility';
 
 export const LIBRARY_URL_PLACEHOLDER = 'https://example.com';
@@ -47,6 +65,7 @@ export interface LibraryTemplate {
   slug: string;
   industry: TemplateLibraryIndustry;
   category: TemplateLibraryCategory;
+  use_case: TemplateLibraryUseCase;
   /** Gallery card title and one-line description (not sent to Meta). */
   title: string;
   description: string;
@@ -81,6 +100,8 @@ const SPECS: Spec[] = [
   { slug: 'abandoned_cart', industry: 'retail', category: 'Marketing', buttons: ['URL'] },
   { slug: 'price_drop', industry: 'retail', category: 'Marketing', buttons: ['URL'] },
   { slug: 'loyalty_points', industry: 'retail', category: 'Marketing', buttons: ['URL'] },
+  { slug: 'flash_sale', industry: 'retail', category: 'Marketing', header: true, buttons: ['QUICK_REPLY', 'URL'] },
+  { slug: 'cart_offer', industry: 'retail', category: 'Marketing', buttons: ['URL'] },
   // food
   { slug: 'table_reservation', industry: 'food', category: 'Utility', header: true, buttons: ['QUICK_REPLY', 'QUICK_REPLY'] },
   { slug: 'order_ready_pickup', industry: 'food', category: 'Utility', buttons: ['PHONE_NUMBER'] },
@@ -119,7 +140,27 @@ const SPECS: Spec[] = [
   { slug: 'feedback_request', industry: 'general', category: 'Marketing', buttons: ['QUICK_REPLY', 'QUICK_REPLY', 'QUICK_REPLY'] },
   { slug: 'store_opening_hours', industry: 'general', category: 'Marketing', buttons: ['PHONE_NUMBER'] },
   { slug: 'holiday_notice', industry: 'general', category: 'Marketing', header: true },
+  { slug: 'festival_greeting', industry: 'general', category: 'Marketing', header: true, buttons: ['QUICK_REPLY'] },
 ];
+
+/** Each entry's use case; an entry not listed here falls under `engagement` (a test keeps every entry listed). */
+export const USE_CASE_SLUGS: Record<TemplateLibraryUseCase, readonly string[]> = {
+  offers: ['flash_sale', 'back_in_stock', 'price_drop', 'loyalty_points', 'admission_open'],
+  festivals: ['festive_offer', 'festival_greeting', 'holiday_notice'],
+  cart: ['abandoned_cart', 'cart_offer'],
+  orders: ['order_confirmation', 'shipping_update', 'delivery_delayed', 'order_ready_pickup'],
+  appointments: [
+    'appointment_reminder', 'appointment_confirmed', 'appointment_reminder_manage', 'appointment_reminder_actions',
+    'appointment_book_now', 'table_reservation', 'site_visit_confirmed', 'booking_confirmed', 'check_in_details',
+    'class_reminder', 'event_reminder', 'webinar_link',
+  ],
+  payments: ['payment_reminder', 'payment_received', 'emi_due', 'document_request', 'account_update', 'renewal_reminder'],
+  engagement: ['welcome_message', 'feedback_request', 'service_follow_up', 'store_opening_hours'],
+};
+
+export function libraryUseCase(slug: string): TemplateLibraryUseCase {
+  return TEMPLATE_LIBRARY_USE_CASES.find((useCase) => USE_CASE_SLUGS[useCase].includes(slug)) ?? 'engagement';
+}
 
 /** ICU params that turn `{v1}`..`{v9}` into WhatsApp's literal `{{1}}`..`{{9}}`. */
 const VARIABLES: Record<string, string> = Object.fromEntries(
@@ -137,16 +178,32 @@ function button(kind: ButtonKind, text: string): TemplateButton {
   }
 }
 
-function build(spec: Spec): LibraryTemplate {
-  const t = getT(`TemplateLibrary.${spec.slug}`);
+/** The wording an entry is offered in: the build locale's own, or Hindi. */
+export const LIBRARY_WORDINGS = ['default', 'hi'] as const;
+export type LibraryWording = (typeof LIBRARY_WORDINGS)[number];
+
+/** `t` for one entry's customer-facing text (header, body, footer, buttons, samples) in a wording. */
+export function libraryWordingT(slug: string, wording: LibraryWording = 'default'): Translate {
+  if (wording === 'default') return getT(`TemplateLibrary.${slug}`);
+  return createTranslator({
+    locale: 'hi',
+    messages: { TemplateLibrary: hindi } as unknown as Record<string, never>,
+    namespace: `TemplateLibrary.${slug}` as never,
+  }) as unknown as Translate;
+}
+
+function build(spec: Spec, wording: LibraryWording): LibraryTemplate {
+  const screen = getT(`TemplateLibrary.${spec.slug}`);
+  const t = libraryWordingT(spec.slug, wording);
   const body = t('body', VARIABLES);
   const samples = t('samples').split('|').map((s) => s.trim());
   return {
     slug: spec.slug,
     industry: spec.industry,
     category: spec.category,
-    title: t('title'),
-    description: t('description'),
+    use_case: libraryUseCase(spec.slug),
+    title: screen('title'),
+    description: screen('description'),
     name: spec.slug,
     ...(spec.header ? { header: { type: 'text' as const, text: t('header') } } : {}),
     body_text: body,
@@ -156,11 +213,10 @@ function build(spec: Spec): LibraryTemplate {
   };
 }
 
-let cache: LibraryTemplate[] | null = null;
+const cache: Partial<Record<LibraryWording, LibraryTemplate[]>> = {};
 
-export function listLibraryTemplates(): LibraryTemplate[] {
-  cache ??= [...SPECS.map(build), ...bookingLibraryTemplates()];
-  return cache;
+export function listLibraryTemplates(wording: LibraryWording = 'default'): LibraryTemplate[] {
+  return (cache[wording] ??= [...SPECS.map((spec) => build(spec, wording)), ...bookingLibraryTemplates(undefined, wording)]);
 }
 
 export function getLibraryTemplate(slug: string): LibraryTemplate | undefined {

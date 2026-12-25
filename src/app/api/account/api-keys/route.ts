@@ -24,15 +24,18 @@ import {
   requireRole,
   toErrorResponse,
 } from '@/lib/auth/account';
+import { apiLogsEnabled } from '@/lib/api/logs-config';
+import { apiKeyExpiryEnabled } from '@/lib/api-keys/flag';
 import { generateApiKey } from '@/lib/api-keys/keys';
 import { requirePlanFeature } from '@/lib/billing/feature-gate';
-import { normalizeScopes } from '@/lib/api-keys/scopes';
+import { CALL_SCOPES, normalizeScopes } from '@/lib/api-keys/scopes';
 import {
   checkRateLimit,
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit';
 import { getT } from '@/lib/i18n/translate';
+import { callingEnabled } from '@/lib/whatsapp/calling/flag';
 
 const t = getT('Api');
 
@@ -51,10 +54,11 @@ export async function GET() {
     // Any member can view the roster (RLS allows it); we just need a
     // resolved account context.
     const ctx = await getCurrentAccount();
+    const expiryOn = apiKeyExpiryEnabled();
 
     const { data, error } = await ctx.db
       .from('api_keys')
-      .select(SAFE_COLUMNS)
+      .select(expiryOn ? `${SAFE_COLUMNS}, previous_key_expires_at` : SAFE_COLUMNS)
       .eq('account_id', ctx.accountId)
       .order('created_at', { ascending: false });
 
@@ -66,7 +70,12 @@ export async function GET() {
       );
     }
 
-    return NextResponse.json({ keys: data ?? [] });
+    // v1.3-o, v3.2-c: Settings shows the request log, and expiry and renewal, only when the server says they are on.
+    return NextResponse.json({
+      keys: data ?? [],
+      ...(apiLogsEnabled() ? { api_logs_enabled: true } : {}),
+      ...(expiryOn ? { api_key_expiry_enabled: true } : {}),
+    });
   } catch (err) {
     return toErrorResponse(err);
   }
@@ -106,7 +115,8 @@ export async function POST(request: Request) {
     // Scopes default to none if omitted — that yields a key that can
     // only call the scope-free endpoints (e.g. GET /api/v1/me).
     const scopes = normalizeScopes(body?.scopes ?? []);
-    if (scopes === null) {
+    // Calling off: a new key cannot take the call scopes. Keys that already have them are untouched.
+    if (scopes === null || (!callingEnabled() && scopes.some((s) => CALL_SCOPES.includes(s)))) {
       return NextResponse.json(
         { error: t('account.apiKeys.scopesInvalid') },
         { status: 400 }

@@ -1,0 +1,17 @@
+{
+  "source": "docs-derived",
+  "capturedAt": "2026-12-18",
+  "docsUrl": "https://docs.payu.in/reference/payment-links",
+  "request": {
+    "method": "POST",
+    "path": "/payment-links"
+  },
+  "response": {
+    "status": 500,
+    "body": {
+      "status": -1,
+      "message": "Internal server error",
+      "result": null
+    }
+  }
+}

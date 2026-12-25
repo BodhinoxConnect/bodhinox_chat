@@ -35,19 +35,26 @@ import {
 import {
   broadcastDispatchable,
   claimBroadcastStart,
+  failDeletedTemplatePeople,
   lockBroadcastDelivery,
   prepareFailedRetry,
   unlockBroadcastDelivery,
 } from '@/lib/broadcasts/schedule';
 import { broadcastHalted } from '@/lib/broadcasts/pause';
+import { checkCampaignMediaLinks, LINK_RECHECK_DELAY_MS } from '@/lib/broadcasts/person-media';
 import { requeueForSendWindow } from '@/lib/broadcasts/send-window';
 import { broadcastChannel, deliverInstagramBroadcast } from '@/lib/broadcasts/instagram';
 import { NUMBER_DISCONNECTED_REASON } from '@/lib/whatsapp/number-admin';
+import { paceBulkSend } from '@/lib/whatsapp/send-pacing';
+import { haltCampaigns } from '@/lib/whatsapp/send-refusals';
+import { makeCostClaimer } from '@/lib/broadcasts/cost-cap';
+import { campaignCostCapEnabled } from '@/lib/broadcasts/cost-cap-flag';
 import { withJobScope } from './scope';
 import { enqueueJob, enqueueTenantJobs, type Job } from './queue';
 import { deliverQueuedWebhook } from '@/lib/webhooks/deliver';
 import { HEALTH_SYNC_JOB, scheduleHealthSync, syncNumberHealth } from '@/lib/whatsapp/health-sync';
 import { COMMERCE_EVENT_JOB, handleCommerceEventJob } from '@/lib/commerce/event-rules';
+import { heldRecipientIds, queueCampaignWakeUp } from '@/lib/send-guard/campaign';
 import { handleInboxJob, isInboxJob, scheduleInboxSweeps } from '@/lib/inbox/jobs';
 import { isAppointmentJobType } from '@/lib/appointments/types';
 import { NOTIFICATION_DIGEST_JOB, scheduleNotificationDigests, sendNotificationDigest } from '@/lib/notifications/digest';
@@ -97,11 +104,47 @@ export async function scheduleWork() {
       ON CONFLICT(name) DO UPDATE SET last_minute=GREATEST(worker_schedule_state.last_minute,EXCLUDED.last_minute),updated_at=NOW()`;
   // Number health every six hours; its failure must not stop automation scheduling.
   await scheduleHealthSync().catch(() => console.error('[worker] health sync scheduling failed'));
+  // Template sync from Meta once a day per workspace with a connected number; likewise independent.
+  await import('@/lib/whatsapp/template-sync-job').then((m) => m.scheduleTemplateSync())
+    .catch(() => console.error('[worker] template sync scheduling failed'));
+  // Message costs from Meta's pricing analytics once a day per workspace; likewise independent.
+  await import('@/lib/whatsapp/message-cost-sync').then((m) => m.scheduleMessageCostSync())
+    .catch(() => console.error('[worker] message cost sync scheduling failed'));
   // Inbox SLA and auto-resolve sweeps; likewise independent.
   await scheduleInboxSweeps().catch(() => console.error('[worker] inbox sweep scheduling failed'));
+  // v2.0-a: WhatsApp calls left ringing (returns 0 without a query while the calling switch is off).
+  await import('@/lib/whatsapp/calling/sweep').then((m) => m.scheduleCallSweeps())
+    .catch(() => console.error('[worker] call sweep scheduling failed'));
+  // v1.1-e: numbers whose phone app has been silent for days (returns 0 without a query while its switch is off).
+  await import('@/lib/whatsapp/phone-app-inactivity').then((m) => m.schedulePhoneAppInactivity())
+    .catch(() => console.error('[worker] phone app inactivity scheduling failed'));
+  // v1.3-d: the summary of failed automations (returns 0 without a query while its switch is off).
+  await import('@/lib/automations/failure-summary').then((m) => m.scheduleFailureSummaries())
+    .catch(() => console.error('[worker] failure summary scheduling failed'));
+  // v1.5-k: the daily automation health check, one job per workspace (returns 0 without a query while its switch is off).
+  await import('@/lib/automations/doctor/scan').then((m) => m.scheduleHealthScans())
+    .catch(() => console.error('[worker] automation health scheduling failed'));
   // Due reminders and scheduled replies (Stage 4): one job per workspace with something due.
   await import('@/lib/inbox/follow-up-jobs').then((m) => m.scheduleFollowUpSweeps())
     .catch(() => console.error('[worker] inbox follow-up scheduling failed'));
+  // v1.3-h: due task reminders, one job per workspace (returns 0 without a query while its switch is off).
+  await import('@/lib/tasks/reminders').then((m) => m.scheduleTaskReminders())
+    .catch(() => console.error('[worker] task reminder scheduling failed'));
+  // v2.2-e: customer tickets due soon or overdue, one job per workspace (returns 0 without a query while its switch is off).
+  await import('@/lib/customer-tickets/due').then((m) => m.scheduleTicketDueSweeps())
+    .catch(() => console.error('[worker] ticket due scheduling failed'));
+  // v1.3-i: deals closing soon, once a day per workspace (returns 0 without a query while its switch is off).
+  await import('@/lib/tasks/deal-closing').then((m) => m.scheduleDealClosingReminders())
+    .catch(() => console.error('[worker] deal closing scheduling failed'));
+  // v1.4-i: best-customer groups, once a night per workspace with a buyer (returns 0 without a query while its switch is off).
+  await import('@/lib/commerce/rfm').then((m) => m.scheduleRfmRefresh())
+    .catch(() => console.error('[worker] rfm refresh scheduling failed'));
+  // v1.4-j: win-back messages, one scan a day per workspace that turned them on (returns 0 without a query while its switch is off).
+  await import('@/lib/commerce/winback').then((m) => m.scheduleWinbackScans())
+    .catch(() => console.error('[worker] win-back scheduling failed'));
+  // Planned shop designs whose job ran out of attempts, once an hour.
+  await import('@/lib/commerce/shop-publish-plans').then((m) => m.reviveThemePlanJobs())
+    .catch(() => console.error('[worker] planned shop design retry failed'));
   // Notification email digests every 30 minutes per workspace; nothing while SMTP is not configured.
   await scheduleNotificationDigests().catch(() => console.error('[worker] notification digest scheduling failed'));
   // Browser push wake-ups every 30 seconds per workspace; nothing while VAPID keys are not configured.
@@ -114,12 +157,18 @@ export async function scheduleWork() {
   // Hourly expiry of 30-day-old report files.
   await import('@/lib/analytics/reports').then((m) => m.scheduleReportSweeps())
     .catch(() => console.error('[worker] report sweep scheduling failed'));
+  // Hourly expiry of 24-hour chat export files, whatever CHAT_EXPORT_V2_ENABLED says.
+  await import('@/lib/jobs/chat-export').then((m) => m.scheduleChatExportSweeps())
+    .catch(() => console.error('[worker] chat export sweep scheduling failed'));
   // Scheduled report delivery: every 5 minutes, one job per workspace with a due schedule.
   await import('@/lib/analytics/report-schedules').then((m) => m.scheduleReportSchedules())
     .catch(() => console.error('[worker] report schedule scheduling failed'));
   // Meta ads insights and lead backfill; nothing while META_ADS_ENABLED is off or unconfigured.
   await import('@/lib/meta-ads/schedule').then((m) => m.scheduleMetaAds())
     .catch(() => console.error('[worker] meta ads scheduling failed'));
+  // IndiaMART enquiries (ie-g): the workspaces whose next pull is due; nothing while INDIAMART_ENABLED is off.
+  await import('@/lib/integrations/indiamart/schedule').then((m) => m.scheduleIndiamartPulls())
+    .catch(() => console.error('[worker] indiamart scheduling failed'));
   // Customer payments: every 10 minutes per workspace, reconcile unknown links and refunds (never re-sends).
   await import('@/lib/payments/reconcile-sweep').then((m) => m.scheduleReconcileSweeps())
     .catch(() => console.error('[worker] payment reconcile scheduling failed'));
@@ -129,9 +178,18 @@ export async function scheduleWork() {
   // Instagram token refresh and health, daily per workspace with a live account; nothing while INSTAGRAM_ENABLED is off.
   await import('@/lib/instagram/token-sweep').then((m) => m.scheduleInstagramSweeps())
     .catch(() => console.error('[worker] instagram sweep scheduling failed'));
+  // v2.4-h: daily account insights per workspace with a live account; nothing while IG_INSIGHTS_ENABLED is off.
+  await import('@/lib/instagram/account-insights').then((m) => m.scheduleInstagramInsights())
+    .catch(() => console.error('[worker] instagram insights scheduling failed'));
+  // v2.4-d: caption-code posts, every 2 minutes per workspace with a waiting code; nothing while IG_CAPTION_CODE_ENABLED is off.
+  await import('@/lib/instagram/caption-codes').then((m) => m.scheduleCaptionCodePolls())
+    .catch(() => console.error('[worker] instagram caption code scheduling failed'));
   // Stage 3: subscribe accounts connected earlier to live_comments, once per workspace; nothing while the flag is off.
   await import('@/lib/instagram/resubscribe').then((m) => m.scheduleInstagramResubscribe())
     .catch(() => console.error('[worker] instagram resubscribe scheduling failed'));
+  // fix-g: subscribe Shopify stores connected earlier to refunds/create, once per store; nothing while EXTERNAL_ORDERS_ENABLED is off.
+  await import('@/lib/integrations/shopify/resubscribe').then((m) => m.scheduleShopifyResubscribe())
+    .catch(() => console.error('[worker] shopify resubscribe scheduling failed'));
   // Instagram AI comment replies: every 5 minutes per workspace with AI comment work; nothing while Instagram or AI is off.
   await import('@/lib/instagram/ai-comments').then((m) => m.scheduleAiCommentSweeps())
     .catch(() => console.error('[worker] instagram ai comment scheduling failed'));
@@ -148,21 +206,42 @@ export async function scheduleWork() {
   // Usage ledger housekeeping (settled/released rows older than 13 months); independent of billing keys.
   await import('@/lib/jobs/usage-housekeeping').then((m) => m.scheduleUsageHousekeeping())
     .catch(() => console.error('[worker] usage housekeeping scheduling failed'));
+  // fix-l: OpenRouter price refresh, one job per UTC day; nothing while AI_ENABLED is off.
+  await import('@/lib/ai/price-refresh').then((m) => m.scheduleAiPriceRefresh())
+    .catch(() => console.error('[worker] ai price refresh scheduling failed'));
   // Usage alerts at 80% and 100% of a finite limit: every 3 hours per workspace with one; independent of billing keys.
   await import('@/lib/billing/usage-alerts').then((m) => m.scheduleUsageAlerts())
     .catch(() => console.error('[worker] usage alert scheduling failed'));
   // Daily analytics summary: one bulk-lane job per workspace per local day (yesterday and two days before re-rolled).
   await import('@/lib/analytics/rollup-job').then((m) => m.scheduleAnalyticsRollups())
     .catch(() => console.error('[worker] analytics rollup scheduling failed'));
+  // v3.0-e: business-hours reply times, every 15 minutes per workspace that measures them; nothing while the switch is off.
+  await import('@/lib/analytics/reply-open-times').then((m) => m.scheduleReplyOpenTimes())
+    .catch(() => console.error('[worker] reply open time scheduling failed'));
   // Workspace exports: expire ready files after 7 days and fail stuck exports.
   await import('@/lib/jobs/workspace-export').then((m) => m.scheduleWorkspaceExportSweeps())
     .catch(() => console.error('[worker] workspace export sweep scheduling failed'));
   // Hourly retention: done/failed jobs, processed webhook receipts and old realtime events.
   await import('@/lib/jobs/data-retention').then((m) => m.scheduleDataRetention())
     .catch(() => console.error('[worker] data retention scheduling failed'));
+  // Khaga Support link: pending events whose job ran while the link was off; nothing while it is off.
+  await import('@/lib/support/link/deliver').then((m) => m.sweepSupportLink())
+    .catch(() => console.error('[worker] support link sweep failed'));
+  // P3 row 10a: hourly contact_date flow sweeps per workspace; nothing while AUTOMATION_RULES_INTO_FLOWS_ENABLED is off.
+  await import('@/lib/flows/contact-event-start').then((m) => m.scheduleFlowDateSweeps())
+    .catch(() => console.error('[worker] flow date sweep scheduling failed'));
+  // v1.4-f: proven shop addresses are checked once a day; nothing while SHOP_CUSTOM_DOMAIN_ENABLED is off.
+  await import('@/lib/commerce/shop-domains').then((m) => m.scheduleShopDomainChecks())
+    .catch(() => console.error('[worker] shop address check scheduling failed'));
+  // v2.4-e2: the link page's Instagram grid, every 6 hours per workspace that has it on; nothing while LINK_PAGE_V2_ENABLED is off.
+  await import('@/lib/commerce/link-page-grid-sweep').then((m) => m.scheduleLinkPageGridRefresh())
+    .catch(() => console.error('[worker] link page grid scheduling failed'));
   // Closed workspaces past their grace period: a dry run unless WORKSPACE_PURGE_ENABLED=true.
   await import('@/lib/privacy/workspace-purge').then((m) => m.scheduleWorkspacePurges())
     .catch(() => console.error('[worker] workspace purge scheduling failed'));
+  // v3.2-c: API keys that expire soon, once an hour per workspace (returns 0 without a query while its switch is off).
+  await import('@/lib/api-keys/expiry-reminders').then((m) => m.scheduleApiKeyExpiryReminders())
+    .catch(() => console.error('[worker] api key expiry scheduling failed'));
 }
 export async function handleJob(job: Job, assertLease: () => void = () => {}) {
   assertLease();
@@ -189,6 +268,23 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     return (await import('@/lib/instagram/jobs')).handleInstagramWebhookJob(job.payload, assertLease);
   if (job.type === 'data.retention_sweep') {
     await (await import('@/lib/jobs/data-retention')).runDataRetentionSweep();
+    return;
+  }
+  if (job.type === 'ai.price_refresh') {
+    // Platform-wide list prices; belongs to no workspace.
+    await (await import('@/lib/ai/price-refresh')).runAiPriceRefresh(assertLease);
+    return;
+  }
+  if (job.type === 'status.confirm_email')
+    // v1.4-n: the status page belongs to no workspace; the row is claimed before its one email is sent.
+    return (await import('@/lib/status/jobs')).sendStatusConfirmEmail(job.payload);
+  if (job.type === 'status.notify') {
+    await (await import('@/lib/status/jobs')).runStatusNotify(job.payload, assertLease, { jobId: job.id });
+    return;
+  }
+  if (job.type === 'support.link_deliver') {
+    // One support-link event to the SOP app; the event row names its workspace (no job tenant, so a purge keeps it).
+    await (await import('@/lib/support/link/deliver')).deliverOutboxJob(job);
     return;
   }
   if (job.type === 'workspace.purge_storage')
@@ -227,6 +323,20 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         });
         return;
       }
+      // The next pass starts after this one released the delivery lock (else it would wait 60 s).
+      const nextPassAt = () => new Date(Date.now() + 2_000);
+      // A links pass of "Retry failed" carries the pass of pending people that must wait for it (`pendingAfter`).
+      const pendingAfter = job.payload.pendingAfter === true;
+      const queuePendingPass = () => {
+        const { pendingAfter: _after, recipientIds: _ids, ...rest } = job.payload;
+        void _after; void _ids;
+        return enqueueJob('broadcast.dispatch', { ...rest, scope: 'pending', throttles: 0 }, {
+          tenantId: accountId,
+          runAt: nextPassAt(),
+          requeueCompleted: true,
+          dedupeKey: `broadcast:${broadcastId}:next:${job.id}`,
+        });
+      };
       try {
         // A member's Pause is read between recipients; a paused pass leaves the rest pending.
         const shouldStop = () => broadcastHalted(accountId, broadcastId);
@@ -235,8 +345,6 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         // 'pending' once handled, so every pass makes progress, and the per-recipient send intents
         // keep a recipient from being sent twice across passes. Retry-failed passes are not cut.
         const deadline = scope === 'pending' ? Date.now() + BROADCAST_PASS_BUDGET_MS : undefined;
-        // The next pass starts after this one released the delivery lock (else it would wait 60 s).
-        const nextPassAt = () => new Date(Date.now() + 2_000);
         if ((await broadcastChannel(accountId, broadcastId)) === 'instagram') {
           // Instagram: free text inside each recipient's 24-hour window (lib/broadcasts/instagram).
           if (!(await claimBroadcastStart(accountId, broadcastId))) return;
@@ -256,14 +364,49 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         // One "Retry failed" request: rows Meta failed after accepting them get a new send.
         if (scope !== 'pending' && job.payload.retryId !== undefined)
           await prepareFailedRetry(accountId, broadcastId, uuid(job.payload.retryId));
-        const { plan, remaining } = await planBroadcastResume(
+        let { plan, remaining } = await planBroadcastResume(
           db,
           accountId,
           broadcastId,
-          scope
+          scope,
+          // The next pass of a "Retry failed" (quiet hours, or links still to check): only the people that pass left.
+          scope === 'pending' ? undefined : heldRecipientIds(job.payload)
         );
+        // v3.1-a: a picture or file per person. Every link is checked before the first message goes out; people whose link
+        // cannot be used are failed with the reason, and the rest is planned again without them.
+        if (scope === 'pending' && plan.personMediaKind) {
+          const phase = await checkCampaignMediaLinks(accountId, broadcastId, plan.personMediaKind,
+            { deadline: deadline!, assertLease, shouldStop });
+          if (phase.stopped) { await requeueForSendWindow(accountId, broadcastId, job.payload, job.id); return; }
+          if (!phase.done) {
+            await enqueueJob('broadcast.dispatch', { broadcastId, scope: 'pending' }, {
+              tenantId: accountId,
+              runAt: phase.waiting ? new Date(Date.now() + LINK_RECHECK_DELAY_MS) : nextPassAt(),
+              requeueCompleted: true,
+              dedupeKey: `broadcast:${broadcastId}:media:${job.id}`,
+            });
+            return;
+          }
+          if (phase.worked) ({ plan, remaining } = await planBroadcastResume(db, accountId, broadcastId, scope));
+        }
         // Claimed only once the plan succeeded, so a planning error leaves the status as it was.
-        if (!(await claimBroadcastStart(accountId, broadcastId))) return;
+        const templates = [{ versionId: null as string | null, row: plan.templateRow },
+          ...[...(plan.versions ?? [])].map(([versionId, version]) => ({ versionId, row: version.templateRow }))]
+          .flatMap(({ versionId, row }) => (row?.id ? [{ versionId, templateId: row.id }] : []));
+        if (!(await claimBroadcastStart(accountId, broadcastId, templates.map((t) => t.templateId)))) {
+          // Cancelled, paused or not due: nothing to do. Its template deleted since the plan: the campaign ends visibly.
+          const pending = scope !== 'failed' || pendingAfter;
+          const ended = await failDeletedTemplatePeople(accountId, broadcastId, templates, { pending, assertLease });
+          if (!ended) return;
+          await finalizeBroadcastStatus(db, broadcastId);
+          if (ended.left && pending) await queuePendingPass();
+          return;
+        }
+        // ie-e: the estimated cost of each message is claimed before it is sent; at a cap the campaign pauses.
+        const claimCost = campaignCostCapEnabled()
+          ? await makeCostClaimer(accountId, broadcastId, (versionId) =>
+              (versionId ? plan.versions?.get(versionId)?.templateRow?.category : undefined) ?? plan.templateRow?.category)
+          : undefined;
         const result = await deliverBroadcast(db, plan, {
           accountId,
           assertLease,
@@ -277,8 +420,26 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           retryRejected: true,
           shouldStop,
           deadline,
+          // "Retry failed" opens the links itself: for as long as a pass of pending people may take, then in a next pass.
+          linkDeadline: Date.now() + BROADCAST_PASS_BUDGET_MS,
+          // One shared rate per sending number, whichever campaign, automation or worker sends.
+          pace: () => paceBulkSend(accountId, plan.phoneNumberId),
+          ...(claimCost ? { claimCost } : {}),
         });
-        // Paused by a member: the rest stays pending until Resume queues the next pass.
+        // Meta's spam limit, a payment problem or an unavailable template: the campaign (and, for the
+        // first two, the others on that number or WABA) pause with their reason; the rest stays pending.
+        if (result.halted) {
+          const reason = result.halted;
+          await withTenant({ accountId, role: 'owner' }, (tx) => haltCampaigns(tx, accountId, {
+            broadcastId, reason,
+            // An A/B campaign is halted by one version's template.
+            templateName: result.haltedTemplate?.name ?? plan.templateName,
+            templateLanguage: result.haltedTemplate?.language ?? plan.templateLanguage,
+          }), getWorkerPrisma());
+          console.warn('[worker] broadcast paused by a Meta refusal', { broadcastId, reason });
+          return;
+        }
+        // Paused by a member or a cost cap: the rest stays pending until Resume queues the next pass.
         if (result.stopped) {
           // A closed send window queues the rest for when it reopens; this request's retry is already applied.
           const { retryId: _retryApplied, ...rest } = job.payload;
@@ -312,23 +473,36 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           return;
         }
         // Out of time with recipients left in this plan, or more beyond the per-pass cap.
-        if (result.timedOut || remaining > 0)
-          await enqueueJob(
-            'broadcast.dispatch',
-            { ...job.payload, scope: 'pending', throttles: 0 },
-            {
-              tenantId: accountId,
-              runAt: nextPassAt(),
-              requeueCompleted: true,
-              dedupeKey: `broadcast:${broadcastId}:next:${job.id}`,
-            }
-          );
+        // When everyone it reached is held for quiet hours, another pass now would only find the same people.
+        const pendingNext = (result.timedOut || remaining > 0 || pendingAfter) && (!result.guardHeldUntil || result.progressed);
+        // "Retry failed" with links still to check: those people only, so nobody just refused is tried again. The pass of
+        // pending people waits for the last links pass, or it would settle the campaign before those people were sent to.
+        if (result.linksLeft?.length) {
+          const { retryId: _applied, ...rest } = job.payload;
+          void _applied;
+          await enqueueJob('broadcast.dispatch', { ...rest, scope, throttles: 0, recipientIds: result.linksLeft,
+            ...(pendingNext ? { pendingAfter: true } : {}) }, {
+            tenantId: accountId,
+            runAt: nextPassAt(),
+            requeueCompleted: true,
+            dedupeKey: `broadcast:${broadcastId}:links:${job.id}`,
+          });
+        } else if (pendingNext) await queuePendingPass();
+        // ie-a: people held for quiet hours get one pass when the first of them may be sent to.
+        if (result.guardHeldUntil) {
+          const { pendingAfter: _queued, ...payload } = job.payload;
+          void _queued;
+          await queueCampaignWakeUp({ accountId, broadcastId, scope, payload: pendingNext ? payload : job.payload, jobId: job.id,
+            until: result.guardHeldUntil, held: result.guardHeld ?? [] });
+        }
       } catch (error) {
         if (
           error instanceof BroadcastError &&
           error.code === 'nothing_to_resume'
         ) {
           await finalizeBroadcastStatus(db, broadcastId);
+          // A links pass whose people were all handled meanwhile still hands over to the pending people.
+          if (pendingAfter) await queuePendingPass();
           return;
         }
         if (
@@ -345,6 +519,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       } finally {
         await unlockBroadcastDelivery(accountId, broadcastId);
       }
+    } else if (job.type === 'broadcast.ab_decide') {
+      await (await import('@/lib/broadcasts/ab-winner')).decideAbWinner(accountId, uuid(job.payload.broadcastId), job.id);
     } else if (job.type === 'automation.trigger') {
       await executeScheduledOccurrence(
         db,
@@ -429,6 +605,13 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           { pendingId: row.id },
           { tenantId: accountId, dedupeKey: `automation:${row.id}` }
         );
+      // P3 row 10 (Rules into Flows): schedule flows for the same minutes (nothing while the flag is off).
+      try {
+        await (await import('@/lib/flows/schedule-start')).queueFlowScheduleSlots(accountId, from, to, assertLease);
+      } catch (error) {
+        console.error('[flows] scheduled flow occurrence failed', { accountId });
+        retryable ??= error;
+      }
       await sweepFlows(db, accountId);
       if (retryable) throw retryable;
     } else if (job.type === 'flow.sweep') await sweepFlows(db, accountId);
@@ -446,16 +629,106 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         throw new Error('Invalid flow replay contract');
       await handleFlowReplay({ accountId, runId: uuid(job.payload.runId), seq: seq as number | undefined, nodeKey: nodeKey as string | undefined });
     }
+    else if (job.type === 'flow.contact_event')
+      // P3 row 10a: a tag removal, field change or assignment for the workspace's event flows (nothing while the flag is off).
+      await (await import('@/lib/flows/contact-event-start')).handleFlowContactEvent(accountId, job.payload);
+    else if (job.type === 'flow.date_sweep')
+      // P3 row 10a: today's contact_date matches, recorded and queued in one transaction.
+      await (await import('@/lib/flows/contact-event-start')).handleFlowDateSweep(accountId);
+    else if (job.type === 'flow.schedule_start')
+      // P3 row 10: one scheduled flow start; the occurrence is the start key, so a retry finds its run.
+      await (await import('@/lib/flows/schedule-start')).handleFlowScheduleStart(accountId, job.payload);
+    else if (job.type === 'flow.date_start')
+      // P3 row 10a: one date flow start; the occurrence is the start key, so a retry finds its run.
+      await (await import('@/lib/flows/contact-event-start')).handleFlowDateStart(accountId, job.payload);
     else if (job.type === 'webhook.delivery')
-      await deliverQueuedWebhook(db, accountId, job.payload, job.attempts);
+      await deliverQueuedWebhook(db, accountId, job.payload, job.attempts, job.attempts >= job.max_attempts);
     else if (job.type === HEALTH_SYNC_JOB)
       // Meta failures are recorded on the number and retried next cycle, not thrown.
       await syncNumberHealth({ accountId, configId: uuid(job.payload.configId) });
+    else if (job.type === 'whatsapp.template_sync')
+      // Meta failures are logged as a category and retried tomorrow, not thrown.
+      await (await import('@/lib/whatsapp/template-sync-job')).runScheduledTemplateSync(accountId);
+    else if (job.type === 'whatsapp.coexistence_sync')
+      // Batch 7: each one-time Meta request is an outbound intent on the number; an unclear outcome is never resent.
+      await (await import('@/lib/whatsapp/coexistence-sync')).runCoexistenceSync(accountId, job.payload, assertLease);
+    else if (job.type === 'whatsapp.message_cost_sync') {
+      // A Meta error skips that WABA until tomorrow (logged as a category); a database error retries the job.
+      await (await import('@/lib/whatsapp/message-cost-sync')).runMessageCostSync(accountId);
+      // v1.3-e: the month's mark and the notification commit together, so a retried job notifies once.
+      // An error here retries the whole job, which reads Meta's figures again (the sync is idempotent).
+      await (await import('@/lib/billing/usage-alert-settings')).runSpendAlert(accountId);
+    }
+    else if (job.type === 'whatsapp.calls_sweep')
+      // v2.0-a: ringing calls older than 90 s become missed (idempotent).
+      await (await import('@/lib/whatsapp/calling/sweep')).runCallsSweep(accountId);
+    else if (job.type === 'whatsapp.call_permission_request')
+      // v2.0-c: asks once per missed call; an unclear result is never sent again.
+      await (await import('@/lib/whatsapp/calling/permission-job')).runAutoPermissionRequest(accountId, uuid(job.payload.callId));
+    else if (job.type === 'whatsapp.call_orphan_terminate')
+      // v2.0-c: asks Meta once; an unclear result is never sent again.
+      await (await import('@/lib/whatsapp/calling/orphan-call')).runOrphanTerminate(accountId, uuid(job.payload.callId));
+    else if (job.type === 'whatsapp.call_hours_reject')
+      // left-a: asks Meta once to decline; an unclear result is never sent again.
+      await (await import('@/lib/whatsapp/calling/hours-reject')).runHoursReject(accountId, uuid(job.payload.callId));
+    else if (job.type === 'whatsapp.missed_call_message')
+      // left-a: sent at most once per call; an unclear result waits in Needs review.
+      await (await import('@/lib/whatsapp/calling/missed-call-message')).runMissedCallMessage(accountId, uuid(job.payload.callId));
+    else if (job.type === 'whatsapp.call_recording_finalize')
+      // v2.0-e: safe to run again; runs whatever the switch says, so stored chunks always settle.
+      await (await import('@/lib/calls/recordings')).finalizeRecording(accountId, uuid(job.payload.recordingId));
+    else if (job.type === 'whatsapp.call_recording_notice')
+      // v2.0-e: sent once through an outbound intent; an unclear result is never sent again on its own.
+      await (await import('@/lib/calls/recordings')).sendRecordingNotice(accountId, uuid(job.payload.recordingId));
+    else if (job.type === 'whatsapp.call_transcribe')
+      // v2.0-e2: writes out one call recording; stores only whatsapp_call_transcripts, never sends.
+      await (await import('@/lib/calls/transcripts')).handleCallTranscribeJob(accountId,
+        { recordingId: uuid(job.payload.recordingId), request: job.payload.request }, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'whatsapp.revoked_media_delete')
+      // v1.1-r: the stored file of a message the customer deleted.
+      await (await import('@/lib/whatsapp/message-revoke')).handleRevokedMediaJob(accountId, job.payload);
+    else if (job.type === 'whatsapp.message_revoke_retry')
+      // v1.1-r: a delete notice that came before its message.
+      await (await import('@/lib/whatsapp/message-revoke')).handleRevokeRetryJob(accountId, job.payload, job.attempts >= job.max_attempts);
+    else if (job.type === 'whatsapp.mark_read')
+      // v1.3-q: blue ticks; marking a message as read twice changes nothing, so a retry is safe.
+      await (await import('@/lib/whatsapp/read-receipts')).handleMarkReadJob(accountId, job.payload);
+    else if (job.type === 'whatsapp.block_user')
+      // spam-a: one call to Meta per request; an unclear answer is stored for an admin, never tried again.
+      await (await import('@/lib/whatsapp/user-block')).handleWhatsAppBlockJob(accountId, job.payload);
+    else if (job.type === 'whatsapp.phone_app_inactivity')
+      // v1.1-e: day 10, 12 and 13 alerts, once per silent period (dedupe keys).
+      await (await import('@/lib/whatsapp/phone-app-inactivity')).runPhoneAppInactivity(accountId);
+    else if (job.type === 'automations.failure_summary')
+      // v1.3-d: one notification per member and local day (dedupe key).
+      await (await import('@/lib/automations/failure-summary')).runFailureSummary(accountId);
+    else if (job.type === 'automations.health_scan')
+      // v1.5-k: reads only, and writes the day's one result row.
+      await (await import('@/lib/automations/doctor/scan')).runHealthScan(accountId);
+    else if (job.type === 'whatsapp.phone_app_email') {
+      // fix-c: retired; the instant alert email replaced it. A job left by an older release ends here and sends nothing.
+    }
     else if (job.type === COMMERCE_EVENT_JOB)
       // One template send per store event; an ambiguous outcome waits for reconciliation.
-      await handleCommerceEventJob(accountId, job.payload);
+      await handleCommerceEventJob(accountId, job.payload, job.id);
+    else if (job.type === 'tasks.reminders_due')
+      // v1.3-h: each due reminder is stamped and notified in one transaction.
+      await (await import('@/lib/tasks/reminders')).runTaskReminders(accountId);
+    else if (job.type === 'tickets.due_sweep')
+      // v2.2-e: each ticket is marked and its alert created in one transaction.
+      await (await import('@/lib/customer-tickets/due')).runTicketDueSweep(accountId);
+    else if (job.type === 'tickets.event')
+      // v2.2-e: outbound webhooks of one ticket change, queued once (dispatchOnce).
+      await (await import('@/lib/customer-tickets/webhook-events')).handleTicketEventJob(accountId, job.payload);
+    else if (job.type === 'tickets.solved_message')
+      // v2.2-e: at most one message per ticket and status change; an unclear outcome waits for a person.
+      await (await import('@/lib/customer-tickets/solved-message')).runTicketSolvedMessage(accountId, job.payload);
+    else if (job.type === 'deals.closing_reminders')
+      // v1.3-i: one task per deal and close date (unique index); tasks.reminders_due notifies.
+      await (await import('@/lib/tasks/deal-closing')).runDealClosingReminders(accountId);
     else if (isInboxJob(job.type))
-      // SLA breach alerts, auto-resolve and unanswered-conversation reassignment.
+      // SLA breach alerts, auto-resolve, unanswered-conversation reassignment and the one
+      // reminder about an AI handoff nobody took (inbox.handoff_reminder, v1.1-d).
       await handleInboxJob(accountId, job.type, job.payload);
     else if (job.type === 'commerce.catalog_sync') await (await import('@/lib/commerce/catalog-sync')).handleCatalogSyncJob(accountId, job.payload);
     else if (job.type === 'commerce.product_import')
@@ -464,21 +737,41 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'commerce.platform_import')
       // A queued import from a connected Shopify or WooCommerce store, a page at a time with a saved checkpoint (resumable by SKU).
       await (await import('@/lib/commerce/catalogue/platform-import-job')).handlePlatformImportJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts }, assertLease);
+    else if (job.type === 'shopify.refund_sync')
+      // fix-g: the refunded total of one saved store order, asked from Shopify; safe to repeat, sends nothing to the buyer.
+      await (await import('@/lib/integrations/shopify/refunds')).runShopifyRefundSync(accountId, job.payload);
+    else if (job.type === 'shopify.resubscribe')
+      await (await import('@/lib/integrations/shopify/resubscribe')).runShopifyResubscribe(accountId, job.payload);
     else if (job.type === 'commerce.catalog_push')
       // Price and availability of linked variants to the Meta catalogue (queued by stock / price triggers and after each sync).
       await (await import('@/lib/commerce/catalog-push')).handleCatalogPushJob(accountId);
+    else if (job.type === 'commerce.rfm_refresh')
+      // v1.4-i: scores every buyer again; safe to repeat, sends nothing.
+      await (await import('@/lib/commerce/rfm')).runRfmRefresh(accountId);
+    else if (job.type === 'commerce.rfm_refresh_contact')
+      // v1.4-i: one buyer, queued by the trigger on orders.
+      await (await import('@/lib/commerce/rfm')).runRfmContactRefresh(accountId, job.payload);
     else if (job.type === 'commerce.meta_catalogue_sync')
       // Whole products to the Meta catalogue for workspaces that opted in; an unknown CREATE outcome waits for an admin's reconcile.
       await (await import('@/lib/commerce/catalogue/meta-sync-job')).handleMetaCatalogueSyncJob(accountId, job.payload);
     else if (job.type === NOTIFICATION_DIGEST_JOB)
       // Entries are claimed before sending; only a provably undelivered email is retried.
       await sendNotificationDigest(accountId);
+    else if (job.type === 'inbox.notification_instant_email')
+      // v1.3-a: entries are claimed before sending; only a provably undelivered email is retried.
+      await (await import('@/lib/notifications/instant-email')).sendInstantAlertEmails(accountId);
+    else if (job.type === 'auth.device_alert_email')
+      // v1.4-p: the device is claimed before sending; only a provably undelivered email is retried.
+      await (await import('@/lib/auth/device-trust')).sendDeviceAlertEmail(accountId, job.payload);
     else if (job.type === 'inbox.notification_push')
       // Entries are claimed before sending, so a retried job never wakes a device twice for one entry.
       await (await import('@/lib/notifications/push-delivery')).sendNotificationPushes(accountId);
     else if (job.type === 'payments.razorpay_event')
       // One verified Razorpay delivery: link status; a paid link is settled only after an authoritative fetch.
       await (await import('@/lib/payments/links')).handlePaymentEventJob(accountId, job.payload);
+    else if (job.type === 'payments.payu_event')
+      // v1.5-h: one verified PayU delivery; the link is re-read from PayU and a paid one settled only after that fetch.
+      await (await import('@/lib/payments/payu-events')).handlePayuEventJob(accountId, job.payload);
     else if (job.type === 'payments.cancel_link')
       // Cancels the Razorpay link a flow run left unpaid when it ended (queued by the flow_runs trigger).
       await (await import('@/lib/payments/links')).handleCancelLinkJob(accountId, job.payload);
@@ -492,9 +785,15 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'ai.crawl_source')
       // One time-boxed slice of a knowledge-source crawl or re-index; queues its own continuation.
       await (await import('@/lib/ai/knowledge-sources')).handleCrawlSourceJob(accountId, job.payload);
+    else if (job.type === 'ai.embedding_reindex')
+      // A few documents re-embedded with the platform's new embedding model; queues its next slice (idempotent per document and model).
+      await (await import('@/lib/ai/embedding-reindex')).handleEmbeddingReindexJob(accountId, job.payload);
     else if (job.type === 'analytics.report' || job.type === 'analytics.report_sweep')
       // Builds one CSV or PDF report into private storage, or expires old report files.
       await (await import('@/lib/analytics/reports')).handleReportJob(accountId, job.type, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'inbox.chat_export' || job.type === 'inbox.chat_export_sweep')
+      // Builds one chat export as the member who asked, or deletes chat export files past their 24 hours.
+      await (await import('@/lib/jobs/chat-export')).handleChatExportJob(accountId, job.type, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'analytics.report_schedules')
       // Due report schedules: rechecks the creator, inserts one run per period (idempotent) and queues its build.
       await (await import('@/lib/analytics/report-schedules')).runReportSchedules(accountId);
@@ -504,7 +803,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'commerce.create_checkout_link')
       // The placed order's payment link (skipped unless still awaiting payment without a live link).
       await (await import('@/lib/commerce/checkout')).createCheckoutLinkJob(accountId,
-        { orderId: uuid(job.payload.orderId), attempt: counter(job.payload.attempt) });
+        { orderId: uuid(job.payload.orderId), attempt: counter(job.payload.attempt), ...(job.payload.replacesPayInChat === true ? { replacesPayInChat: true } : {}) });
     else if (job.type === 'commerce.reservation_expiry')
       // Release the stock and coupon of an unpaid order whose hold ended, then cancel its link.
       await (await import('@/lib/commerce/checkout')).expireReservation(accountId,
@@ -525,12 +824,35 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         { orderId: uuid(job.payload.orderId), kind: kind as (typeof followup.ORDER_FOLLOWUP_KINDS)[number] },
         { attempts: job.attempts, maxAttempts: job.max_attempts });
     }
-    else if (job.type === 'commerce.abandoned_cart')
-      // The one reminder for a shop session that filled its cart and never ordered; the handler re-checks everything and records why it skipped.
-      await (await import('@/lib/commerce/cart-followup-jobs')).handleAbandonedCartJob(accountId, { sessionId: uuid(job.payload.sessionId) });
+    else if (job.type === 'commerce.abandoned_cart') {
+      // The reminder (or one step of the series) for a shop session that filled its cart and never ordered; the handler re-checks everything and records why it skipped.
+      const step = job.payload.step ?? 1;
+      if (step !== 1 && step !== 2 && step !== 3) throw new Error('Invalid cart reminder step');
+      await (await import('@/lib/commerce/cart-followup-jobs')).handleAbandonedCartJob(accountId,
+        { sessionId: uuid(job.payload.sessionId), step, confirmed: job.payload.confirmed === true });
+    }
     else if (job.type === 'commerce.cod_confirm')
       // The COD confirmation buttons for a placed order; an uncertain send is recorded for staff, never repeated.
       await (await import('@/lib/commerce/cart-followup-jobs')).handleCodConfirmJob(accountId,
+        { orderId: uuid(job.payload.orderId) }, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'commerce.cod_prepaid_offer')
+      // ie-f: the pay-now offer for a cash-on-delivery order; its row, link and intent make a retry safe.
+      await (await import('@/lib/commerce/cod-prepaid-offer')).handleCodPrepaidOfferJob(accountId,
+        { orderId: uuid(job.payload.orderId) }, { jobId: job.id, attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'commerce.store_cod_answer')
+      // v1.4-d: the buyer's answer, written to their WooCommerce order through our plugin; safe to repeat, so a failure is tried again.
+      await (await import('@/lib/integrations/woocommerce/cod-writeback')).handleStoreCodAnswerJob(accountId,
+        { orderId: uuid(job.payload.orderId) }, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'commerce.cod_followup') {
+      // v3.1-f: an unanswered cash-on-delivery question: its one reminder, then the tag and the cancel the workspace chose.
+      const step = job.payload.step;
+      if (step !== 'reminder' && step !== 'final') throw new Error('Invalid COD follow-up step');
+      await (await import('@/lib/commerce/cod-followup')).handleCodFollowupJob(accountId,
+        { orderId: uuid(job.payload.orderId), step }, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    }
+    else if (job.type === 'commerce.store_cod_cancel')
+      // v3.1-f: asks a WooCommerce store to cancel an unconfirmed order; the plugin applies it once, so a failure is tried again.
+      await (await import('@/lib/integrations/woocommerce/cod-writeback')).handleStoreCodCancelJob(accountId,
         { orderId: uuid(job.payload.orderId) }, { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'commerce.back_in_stock')
       // A variant came back in stock: message the buyers who asked and claimed it on WhatsApp (once each, 200 per run).
@@ -546,6 +868,25 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         ...(job.payload.afterId ? { afterId: uuid(job.payload.afterId) } : {}),
       });
     }
+    else if (job.type === 'commerce.browse_reminder') {
+      // A signed-in shop buyer looked at products: one reminder, if every check still allows it (v1.4-b; once per contact and day).
+      const contactId = uuid(job.payload.contactId), { key } = job.payload;
+      if (typeof key !== 'string' || !/^[0-9a-f-]{36}:\d{8}$/.test(key) || !key.startsWith(`${contactId}:`)) throw new Error('Invalid browse reminder');
+      await (await import('@/lib/commerce/browse-reminder-jobs')).handleBrowseReminderJob(accountId, { contactId, key });
+    }
+    else if (job.type === 'web_forms.reminder')
+      // v2.4-f: one "finish your form" reminder for a draft opened from a personal flow link (WEB_FORMS_ENABLED).
+      await (await import('@/lib/web-forms/reminder-jobs')).handleWebFormReminderJob(accountId, { draftId: uuid(job.payload.draftId) });
+    else if (job.type === 'web_forms.save_to')
+      // v2.4-f: a finished personal-link web form's save_to fields on the contact (queued with the finish; idempotent).
+      await (await import('@/lib/web-forms/drafts')).handleWebFormSaveToJob(accountId, { draftId: uuid(job.payload.draftId) });
+    else if (job.type === 'commerce.winback_scan')
+      // Buyers whose last order just became N days old: queues one win-back each (v1.4-j).
+      await (await import('@/lib/commerce/winback')).runWinbackScan(accountId);
+    else if (job.type === 'commerce.winback')
+      // One win-back message, if every check still allows it; once per last order, an uncertain send is recorded, never repeated.
+      await (await import('@/lib/commerce/winback')).handleWinbackJob(accountId,
+        { orderId: uuid(job.payload.orderId), confirmed: job.payload.confirmed === true });
     else if (job.type === 'shop.email_send')
       // One recipient of a shop email campaign: consent re-checked, sent once through an outbound intent; an uncertain send is shown, never repeated.
       await (await import('@/lib/commerce/email-jobs')).handleEmailSendJob(accountId, { campaignId: uuid(job.payload.campaignId), contactId: uuid(job.payload.contactId) });
@@ -555,6 +896,22 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'shop.referral_reward')
       // Settle a referral once the order is paid and the hold has passed: store credit for a customer's code, a commission figure for an affiliate's.
       await (await import('@/lib/commerce/referrals')).handleReferralRewardJob(accountId, { orderId: uuid(job.payload.orderId) });
+    else if (job.type === 'shop.theme_plan') {
+      // A planned shop design goes live, or the one before it comes back; the plan's status under its lock makes a repeat do nothing.
+      const { step } = job.payload;
+      if (step !== 'publish' && step !== 'revert') throw new Error('Invalid theme plan step');
+      await (await import('@/lib/commerce/shop-publish-plans')).handleThemePlanJob(accountId, { planId: uuid(job.payload.planId), step });
+    }
+    else if (job.type === 'commerce.link_page_grid')
+      // v2.4-e2: one GET of the link page's Instagram posts into its 12-tile cache (LINK_PAGE_V2_ENABLED); safe to repeat, sends nothing.
+      await (await import('@/lib/commerce/link-page-grid')).refreshLinkPageGrid(accountId);
+    else if (job.type === 'shop.domain_verify') {
+      // v1.4-f: looks for the TXT record of a claimed or proven shop address (DNS only) and queues its own next check; safe to repeat, sends nothing.
+      const attempt = job.payload.attempt;
+      if (!Number.isInteger(attempt) || (attempt as number) < 0 || (attempt as number) > 200) throw new Error('Invalid job counter');
+      await (await import('@/lib/commerce/shop-domains')).handleShopDomainVerifyJob(accountId,
+        { domainId: uuid(job.payload.domainId), attempt: attempt as number, manual: job.payload.manual === true });
+    }
     else if (job.type === 'commerce.review_request')
       // Ask the buyer to rate the order's main product three days after delivery; an uncertain send is recorded for staff, never repeated.
       await (await import('@/lib/commerce/review-jobs')).handleReviewRequestJob(accountId,
@@ -563,6 +920,12 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // Zoom meeting create/update/delete for one appointment version; claimed, an ambiguous create is reconciled, never repeated.
       await (await import('@/lib/meetings/sync')).handleMeetingSyncJob(accountId,
         { appointmentId: uuid(job.payload.appointmentId), version: positive(job.payload.version) },
+        { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'appointments.calendar_sync')
+      // The Google Calendar event of one appointment: its id is fixed in advance, so a repeat never makes a second event.
+      await (await import('@/lib/integrations/google-calendar/sync')).handleCalendarSyncJob(accountId,
+        { appointmentId: uuid(job.payload.appointmentId), version: positive(job.payload.version), unchecked: job.payload.unchecked === true,
+          sweep: job.payload.sweep === true, late: Number(job.payload.late) || 0 },
         { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'meetings.zoom_event')
       // One verified, minimised Zoom event: attendance evidence only, never an appointment status.
@@ -580,8 +943,19 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // One refund send, claimed requested -> sending first; an ambiguous outcome is reconciled, never re-sent.
       await (await import('@/lib/payments/refunds')).handleRefundJob(accountId,
         { refundId: uuid(job.payload.refundId), attempt: counter(job.payload.attempt) });
+    else if (job.type === 'payments.link_reminder')
+      // ie-f: a reminder for an unpaid payment link; the link is read again directly before the send.
+      await (await import('@/lib/payments/link-reminders')).handleLinkReminderJob(accountId,
+        { reminderId: uuid(job.payload.reminderId) }, { jobId: job.id, attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'payments.reconcile_sweep')
       await (await import('@/lib/payments/reconcile-sweep')).runReconcileSweep(accountId);
+    else if (job.type === 'payments.whatsapp_pay_event')
+      // A WhatsApp Pay payment status: proven with Meta's lookup and the tenant's Razorpay keys before anything settles.
+      await (await import('@/lib/payments/whatsapp-pay/events')).handleWaPayEventJob(accountId, job.payload);
+    else if (job.type === 'payments.whatsapp_pay_order_status')
+      await (await import('@/lib/payments/whatsapp-pay/order-status')).handlePayOrderStatusJob(accountId, job.payload);
+    else if (job.type === 'payments.whatsapp_pay_cancel')
+      await (await import('@/lib/payments/whatsapp-pay/system')).handlePayCancelJob(accountId, job.payload);
     else if (job.type === 'appointments.payment_link')
       // A paid public hold's payment link (created and sent once); confirmation waits for settlement.
       await (await import('@/lib/appointments/paid')).handleAppointmentPaymentLinkJob(accountId,
@@ -594,6 +968,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'ai.assess_conversation')
       // Advisory intent and lead assessment; writes only ai_assessments, never sends.
       await (await import('@/lib/ai/assess/job')).handleAssessConversationJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts, jobId: job.id });
+    else if (job.type === 'inbox.resolve_summary')
+      // v3.0-a: the AI summary of a resolved chat, stored as a private note; never sends.
+      await (await import('@/lib/inbox/resolve-summary')).handleResolveSummaryJob(accountId, { conversationId: uuid(job.payload.conversationId), cycle: counter(job.payload.cycle) });
     else if (job.type === 'ai.auto_reply_burst')
       // The AI reply to an inbound text, a few seconds after it arrived; a newer message
       // supersedes it, so a burst of short messages gets one answer. Runs under the
@@ -604,9 +981,23 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // that it is still the newest readable message and that no person took over,
       // under the inbound's stage checkpoint so a re-leased job never sends twice.
       await (await import('@/lib/ai/auto-reply')).handleAutoReplyRetryJob(accountId, job.payload, assertLease);
+    else if (job.type === 'ai.cart_activate')
+      // v1.5-f: the AI's cart link becomes the contact's one live shop link once Meta accepted it, when the reply's own
+      // activation did not happen (the worker died) or failed. Idempotent; waits while the reply's outcome is unsettled.
+      await (await import('@/lib/ai/reply-commerce')).handleAiCartActivateJob(accountId, job.payload);
+    else if (job.type === 'ai.sales_followup')
+      // v1.5-g: the one follow-up of an order the AI took, if still unpaid and the chat still the AI's; sent once, never repeated.
+      await (await import('@/lib/ai/sales-followup')).handleSalesFollowupJob(accountId, job.payload);
     else if (job.type === 'ai.auto_label')
       // Adds up to two of the workspace's labels to a new conversation; never sends.
       await (await import('@/lib/ai/auto-label')).handleAutoLabelJob(accountId, job.payload);
+    else if (job.type === 'ai.transcribe_audio')
+      // Writes out one customer voice note; stores only message_transcripts, never sends.
+      await (await import('@/lib/ai/transcribe/job')).handleTranscribeAudioJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts, jobId: job.id });
+    else if (job.type === 'ai.voice_followup')
+      // A written-out voice note: keyword flows, keyword automations, then the AI, each under the
+      // inbound's stage checkpoints, so a re-leased job never sends twice.
+      await (await import('@/lib/ai/voice-follow-up')).handleVoiceFollowUpJob(accountId, job.payload, assertLease);
     else if (job.type === 'ai.insight_run')
       // One insight run from a fixed reporting query; skipped (not failed) when AI is unavailable.
       await (await import('@/lib/ai/insights/job')).handleInsightRunJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
@@ -624,6 +1015,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'analytics.rollup')
       // Idempotent upsert of the workspace's last three days into analytics_daily.
       await (await import('@/lib/analytics/rollup-job')).runAnalyticsRollup(accountId);
+    else if (job.type === 'analytics.reply_open_times')
+      // Open seconds of newly answered waits; each is stored once and never recomputed.
+      await (await import('@/lib/analytics/reply-open-times')).runReplyOpenTimes(accountId);
     else if (job.type === 'workspace.export' || job.type === 'workspace.export_sweep')
       // One streamed workspace export into private storage, or the 7-day expiry sweep.
       await (await import('@/lib/jobs/workspace-export')).handleWorkspaceExportJob(accountId, job.type, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
@@ -639,18 +1033,49 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'api.start_flow')
       // Public API start-flow request (Stage 5): ids re-checked in the tenant; the request id makes a retry a duplicate, never a second run.
       await (await import('@/lib/api/v1/start-flow')).handleApiStartFlowJob(accountId, job.payload);
+    else if (job.type === 'hooks.incoming')
+      // One post to an incoming webhook link (receipt id only); the receipt and its outbound intent make a retry a no-op.
+      await (await import('@/lib/integrations/incoming-hooks/job')).handleIncomingHookJob(accountId, job.payload, job.attempts >= job.max_attempts);
+    else if (job.type === 'crm.sync')
+      // One contact to a connected CRM (v2.1-d, ids only): looked up first, created at most once; an unclear outcome waits for an admin.
+      await (await import('@/lib/integrations/crm/sync')).handleCrmSyncJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'email_tools.push')
+      // v2.4-g: one lead to Mailchimp (ids only), as a pending member; the push row and Mailchimp's idempotent upsert make a retry harmless.
+      await (await import('@/lib/integrations/email-tools/push')).handleEmailToolPush(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'sequences.due')
       // Due sequence messages (Stage 5): claimed per subscription, 24-hour window re-checked before each send.
       await (await import('@/lib/sequences/jobs')).handleSequenceJob(accountId);
     else if (job.type === 'events.dispatch')
       // One domain event fanned out once to rules, flows and webhooks (src/lib/events/dispatch.ts).
       await (await import('@/lib/events/dispatch')).handleEventDispatchJob(accountId, job.payload);
+    else if (job.type === 'webhooks.record_event')
+      // One contact, tag, chat or deal change sent once to the subscribed webhooks (v1.2-c); returns early while off.
+      await (await import('@/lib/webhooks/record-event')).handleWebhookRecordEventJob(accountId, job.payload);
+    else if (job.type === 'campaign.failed_tag_sync')
+      // Adds or removes the failure tag for outcomes recorded elsewhere, or after a tagging error (v1.3-p).
+      await (await import('@/lib/broadcasts/failed-tags')).handleFailedTagSyncJob(accountId, job.payload);
+    else if (job.type === 'campaign.failed_tag')
+      // Automations, flows and sequence exits for a tag a failed campaign message added (v1.3-p), once.
+      await (await import('@/lib/broadcasts/failed-tags')).handleFailedTagJob(accountId, job.payload);
     else if (job.type.startsWith('instagram.'))
       // Token sweep, profile fetch and comment private replies; each returns early while Instagram is off.
       await (await import('@/lib/instagram/jobs')).handleInstagramJob(accountId, job.type, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type.startsWith('meta.'))
       // Click-to-WhatsApp ads: lead fetch/backfill, insights sync and Conversions API sends.
       await (await import('@/lib/meta-ads/jobs')).handleMetaAdsJob(accountId, job.type, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type.startsWith('indiamart.'))
+      // IndiaMART (ie-g): one pull of new enquiries, or the one auto-reply to an enquiry.
+      await (await import('@/lib/integrations/indiamart/jobs')).handleIndiamartJob(accountId, job.type, job.payload,
+        { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'whatsapp.template_delete')
+      // v3.1-d: one template marked by a bulk delete (id only); re-checked under a row lock, and deleting twice at Meta is harmless.
+      await (await import('@/lib/whatsapp/template-delete-job')).runTemplateDelete(accountId, job.payload, job.attempts >= job.max_attempts);
+    else if (job.type === 'audience.freeze_segment')
+      // A large segment frozen as a list (v3.1-b): its people are copied in one statement.
+      await (await import('@/lib/audience/freeze')).handleFreezeSegmentJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'api_keys.expiry_reminders')
+      // v3.2-c: each key's date is stamped and announced in one transaction.
+      await (await import('@/lib/api-keys/expiry-reminders')).runApiKeyExpiryReminders(accountId);
     else throw new Error('Unsupported job type');
   });
 }

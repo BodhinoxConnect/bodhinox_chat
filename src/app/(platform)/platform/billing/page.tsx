@@ -78,7 +78,7 @@ function PlatformBillingPageContent() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" data-support-area="platform.billing">
       <ConsolePageHeader title={t('title')} description={t('intro')}>
         <SegmentedControl<Filter> aria-label={t('filterLabel')} value={filter} onValueChange={changeFilter}
           options={FILTERS.map((f) => ({ value: f, label: t(`filters.${f}`) }))} />

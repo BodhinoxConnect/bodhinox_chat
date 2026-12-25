@@ -8,7 +8,9 @@
 // long wait with a closed window is refused with no outbound intent; a stale
 // autosave writes nothing; publishing snapshots extra triggers; node stats,
 // segments, workspace fields and stop_flow stay in their workspace; and a
-// WhatsApp flow runs exactly as before. Meta is never called: fetch is
+// WhatsApp flow runs exactly as before, and runs every Stage 5 logic step
+// (Randomizer, Google Sheets on its own workspace's connection, Smart delay,
+// Actions) end to end. Meta and Google are never called: fetch is
 // stubbed for Instagram and the WhatsApp sender is a fake.
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
@@ -59,6 +61,7 @@ import { writeWorkspaceAttribute } from '@/lib/workspace/attribute-write';
 import { contactInSegment } from '@/lib/audience/membership';
 import { workspaceFieldSubject } from './conditions/workspace-field';
 import { FlowVersionError, publishFlow, readNodeStats, saveDraft } from './versions';
+import { readNodeStops } from './node-metrics';
 import { ALL_CAPABILITIES } from './node-registry';
 import type { FlowAction, FlowRunRow } from './types';
 
@@ -413,6 +416,96 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Stage 5 flow engine on Post
       expect(h.waSend).not.toHaveBeenCalled();
     });
 
+    describe('Stage 5 logic steps on WhatsApp (V1 P3 row 6)', () => {
+      const SHEET_ID = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789';
+      const SECRET_A = `test-only-refresh-${randomUUID()}`;
+      const sheetsFetch = () => {
+        const appends: string[] = [];
+        const fetchMock = vi.fn(async (input: string | URL) => {
+          const url = String(input);
+          if (url === 'https://oauth2.googleapis.com/token') return json(200, { access_token: 'test-access', expires_in: 3600 });
+          if (url.includes(':append')) appends.push(url);
+          return json(200, {});
+        });
+        vi.stubGlobal('fetch', fetchMock);
+        return { fetchMock, appends };
+      };
+      const logicNodes = (tagId: string): Node[] => [
+        { node_key: 'start', node_type: 'start', config: { next_node_key: 'split' } },
+        { node_key: 'split', node_type: 'randomizer', config: { paths: [
+          { id: 'A', weight: 100, next_node_key: 'sheet' }, { id: 'B', weight: 0, next_node_key: 'other' }] } },
+        { node_key: 'sheet', node_type: 'google_sheets', config: { op: 'insert_row', spreadsheet_id: SHEET_ID, sheet: 'Leads',
+          columns: [{ column: 'A', value: 'lead' }], next_node_key: 'wait', failure_next: 'nosheet' } },
+        { node_key: 'wait', node_type: 'smart_delay', config: { mode: 'duration', amount: 1, unit: 'hours', next_node_key: 'act' } },
+        { node_key: 'act', node_type: 'actions', config: { actions: [{ type: 'add_tag', tag_id: tagId }], next_node_key: 'msg' } },
+        { node_key: 'msg', node_type: 'send_message', config: { text: 'Thanks for waiting', next_node_key: 'end' } },
+        { node_key: 'other', node_type: 'send_message', config: { text: 'Path B', next_node_key: 'end' } },
+        { node_key: 'nosheet', node_type: 'send_message', config: { text: 'No sheet', next_node_key: 'end' } },
+        { node_key: 'end', node_type: 'end', config: {} },
+      ];
+      const sayAs = (accountId: string, userId: string, c: { contact: string; conversation: string }, text: string) =>
+        withJobScope({ accountId, role: 'owner' }, () => dispatchInboundToFlows({
+          accountId, userId, contactId: c.contact, conversationId: c.conversation,
+          message: { kind: 'text', text, meta_message_id: `wamid.in.${randomUUID()}` }, isFirstInboundMessage: false,
+        }));
+
+      beforeAll(async () => {
+        await q(`INSERT INTO google_sheets_connections(account_id,google_email,refresh_token_encrypted,status,connected_by)
+          VALUES($1,'owner@shop.example',$2,'active',$3)`, [A, encrypt(SECRET_A), ownerA]);
+      });
+      beforeEach(async () => {
+        vi.stubEnv('GOOGLE_SHEETS_ENABLED', 'true');
+        vi.stubEnv('GOOGLE_SHEETS_CLIENT_ID', 'test-client.apps.googleusercontent.com');
+        vi.stubEnv('GOOGLE_SHEETS_CLIENT_SECRET', 'test-only-client-secret');
+        const { forgetAccessToken } = await import('@/lib/integrations/google-sheets/connection');
+        forgetAccessToken(A);
+        forgetAccessToken(B);
+      });
+
+      it('a published WhatsApp flow runs a Randomizer, Google Sheets, a Smart delay and Actions, then its message', async () => {
+        const { appends, fetchMock } = sheetsFetch();
+        const tag = (await q("INSERT INTO tags(account_id,user_id,name) VALUES($1,$2,'s5-wa-logic') RETURNING id", [A, ownerA])).rows[0].id as string;
+        const flow = await waFlow(A, ownerA, 'logic6', logicNodes(tag));
+        // The publish validator accepts every Stage 5 step on a WhatsApp flow (a one-hour wait gives no warning).
+        await withTenant(member, (tx) => publishFlow(tx, { accountId: A, flowId: flow, userId: ownerA, caps: ALL_CAPABILITIES }));
+        const c = await waContact();
+        await sayAs(A, ownerA, c, 'logic6');
+
+        // Randomizer took path A, the sheet got one row from A's own connection, and the run waits on a durable timer.
+        const run = (await q('SELECT id FROM flow_runs WHERE flow_id=$1 AND contact_id=$2', [flow, c.contact])).rows[0];
+        expect(appends).toHaveLength(1);
+        const tokenBodies = fetchMock.mock.calls.filter(([u]) => String(u) === 'https://oauth2.googleapis.com/token')
+          .map((call) => String((call as unknown as [string, RequestInit])[1]?.body));
+        expect(tokenBodies.length).toBeGreaterThan(0);
+        expect(tokenBodies.every((body) => body.includes(`refresh_token=${SECRET_A}`))).toBe(true);
+        expect(h.waSend).not.toHaveBeenCalled();
+        const [timer] = (await q("SELECT payload FROM jobs WHERE type='flow.timer' AND payload->>'runId'=$1", [run.id])).rows;
+        expect(timer.payload).toMatchObject({ nodeKey: 'wait', kind: 'delay' });
+        expect(await runOf(run.id)).toMatchObject({ status: 'active', current_node_key: 'wait' });
+
+        // The wait ends: Actions tags the contact, the message goes out once, the run completes.
+        await withJobScope({ accountId: A, role: 'owner' }, () => handleFlowTimer({ accountId: A, ...timer.payload }));
+        expect(h.waSend.mock.calls.map((call) => call[0].text)).toEqual(['Thanks for waiting']);
+        expect((await q('SELECT count(*)::int AS n FROM contact_tags WHERE contact_id=$1 AND tag_id=$2', [c.contact, tag])).rows[0].n).toBe(1);
+        expect(await runOf(run.id)).toMatchObject({ status: 'completed', end_reason: 'end_node' });
+        expect(appends).toHaveLength(1);
+      });
+
+      it("a workspace without a Sheets connection follows the failure port and never uses another workspace's", async () => {
+        const { appends, fetchMock } = sheetsFetch();
+        const tag = (await q("INSERT INTO tags(account_id,user_id,name) VALUES($1,$2,'s5-wa-logic') RETURNING id", [B, ownerB])).rows[0].id as string;
+        const flow = await waFlow(B, ownerB, 'logic6b', logicNodes(tag));
+        await withTenant({ accountId: B, userId: ownerB, role: 'owner' }, (tx) =>
+          publishFlow(tx, { accountId: B, flowId: flow, userId: ownerB, caps: ALL_CAPABILITIES }));
+        const c = await waContact(B, ownerB);
+        await sayAs(B, ownerB, c, 'logic6b');
+        expect(appends).toEqual([]);
+        expect(fetchMock.mock.calls.some((call) => String((call as unknown as [string, RequestInit])[1]?.body ?? '').includes(SECRET_A))).toBe(false);
+        expect(h.waSend.mock.calls.map((call) => call[0].text)).toEqual(['No sheet']);
+        expect((await q('SELECT status, end_reason FROM flow_runs WHERE flow_id=$1', [flow])).rows).toEqual([{ status: 'completed', end_reason: 'end_node' }]);
+      });
+    });
+
     it('never writes a secret workspace field, even through the worker connection directly', async () => {
       await q("INSERT INTO workspace_attributes(account_id,key,value_encrypted,is_secret) VALUES($1,'s5_secret','enc','true')", [A]);
       const result = await withTenant({ accountId: A, role: 'owner' }, (tx) =>
@@ -455,8 +548,30 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Stage 5 flow engine on Post
       expect((await q('SELECT status FROM flow_runs WHERE id=$1', [runB])).rows[0].status).toBe('active');
 
       // Node stats: this workspace's flow only.
-      expect(await withTenant(member, (tx) => readNodeStats(tx, A, flowA))).toEqual({ act: { waiting: 1, passed: 0 } });
+      expect(await withTenant(member, (tx) => readNodeStats(tx, A, flowA))).toEqual({ act: { waiting: 1, passed: 0, stopped: 0 } });
       expect(await withTenant(member, (tx) => readNodeStats(tx, A, flowB))).toBeNull();
+
+      // P3 row 9: runs that stopped at a step count as stopped (not passed), and the drill-down lists them
+      // by reason with run ids only. A free-text end reason is reported as "other"; B's runs never show.
+      const stoppedA = (await q(`INSERT INTO flow_runs(account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key,ended_at,end_reason)
+        VALUES($1,$2,$3,$4,$5,'failed','act',now(),'send_text_failed'),($1,$2,$3,$4,$5,'cancelled','act',now(),'Customer wrote: call me')
+        RETURNING id::text`, [A, flowA, ownerA, c.contact, c.conversation])).rows.map((r) => r.id as string);
+      await q(`INSERT INTO flow_run_events(account_id,flow_run_id,event_type,node_key) SELECT $1, unnest($2::uuid[]), 'node_entered', 'act'`, [A, stoppedA]);
+      await q(`INSERT INTO flow_runs(account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key,ended_at,end_reason)
+        VALUES($1,$2,$3,$4,$5,'failed','start',now(),'send_text_failed')`, [B, flowB, ownerB, cb.contact, cb.conversation]);
+      expect(await withTenant(member, (tx) => readNodeStats(tx, A, flowA))).toEqual({ act: { waiting: 1, passed: 0, stopped: 2 } });
+      const range = { from: new Date(Date.now() - 86_400_000), to: new Date(Date.now() + 60_000) };
+      const stops = await withTenant(member, (tx) => readNodeStops(tx, A, flowA, 'act', range));
+      expect(stops?.stopped).toBe(2);
+      expect(stops?.reasons).toEqual(expect.arrayContaining([
+        { status: 'failed', reason: 'send_text_failed', count: 1 }, { status: 'cancelled', reason: 'other', count: 1 }]));
+      expect(stops?.runs.map((r) => r.id).sort()).toEqual([...stoppedA].sort());
+      expect(JSON.stringify(stops)).not.toMatch(/Customer|call me|contact|phone/);
+      // Out of range: nothing. Another workspace's flow, through A's id or B's own session under A's id: null.
+      expect((await withTenant(member, (tx) => readNodeStops(tx, A, flowA, 'act',
+        { from: new Date(Date.now() - 3 * 86_400_000), to: new Date(Date.now() - 2 * 86_400_000) })))?.stopped).toBe(0);
+      expect(await withTenant(member, (tx) => readNodeStops(tx, A, flowB, 'start', range))).toBeNull();
+      expect(await withTenant({ accountId: B, userId: ownerB, role: 'owner' }, (tx) => readNodeStops(tx, A, flowA, 'act', range))).toBeNull();
     });
 
     it('a stale autosave writes nothing; publishing snapshots extra triggers and ends username testing', async () => {
@@ -497,5 +612,26 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Stage 5 flow engine on Post
       const row = (await q(`SELECT f.test_usernames, v.extra_triggers FROM flows f JOIN flow_versions v ON v.id=f.published_version_id WHERE f.id=$1`, [flow])).rows[0];
       expect(row).toEqual({ test_usernames: [], extra_triggers: [{ trigger_type: 'ig_story_reply', config: {} }] });
     });
+  });
+
+  it('v2.4-i: a private reply with two wordings stores the choice on the comment\'s intent and gives the next comment the other one', async () => {
+    vi.stubEnv('DM_VARIATIONS_ENABLED', 'true');
+    const fetchMock = graphStub();
+    vi.stubGlobal('fetch', fetchMock);
+    const flow = await liveIgFlow(A, ownerA, { type: 'ig_comment', config: { post_scope: 'any', include_keywords: ['wording'] } }, [],
+      [COMMENT_NODES[0], COMMENT_NODES[1], { node_key: 'pr', node_type: 'ig_private_reply', config: { text: 'Link one', alt_texts: ['Link two'], next_node_key: '' } }]);
+    const sent: string[] = [];
+    for (const commentId of [next('18'), next('18')]) {
+      await deliver(comment({ id: commentId, text: 'wording please', media: { id: next('17') }, from: { id: next('7') } }));
+      await runJob((await jobPayload((await eventOf(commentId))!.id))!);
+      const intent = (await q('SELECT status, variant_index FROM outbound_intents WHERE idempotency_key=$1', [`${A}:ig_private_reply:${commentId}`])).rows[0];
+      sent.push(`${intent.status}:${intent.variant_index}`);
+    }
+    expect(posted(fetchMock, '/messages').map((m) => m.message.text)).toEqual(['Link one', 'Link two']);
+    expect(sent).toEqual(['accepted:0', 'accepted:1']);
+    expect((await q("SELECT next_index FROM flow_wording_cursors WHERE flow_id=$1 AND node_key='pr'", [flow])).rows[0].next_index).toBe(2);
+    const events = (await q("SELECT e.payload FROM flow_run_events e JOIN flow_runs r ON r.id=e.flow_run_id WHERE r.flow_id=$1 AND e.event_type='message_sent' AND e.node_key='pr' ORDER BY e.created_at", [flow])).rows;
+    expect(events.map((e) => e.payload.wording)).toEqual([0, 1]);
+    expect(JSON.stringify(events)).not.toContain('Link');
   });
 });

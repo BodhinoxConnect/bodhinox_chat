@@ -95,8 +95,9 @@ export function IceBreakersCard({ canEdit, numberId: initialNumberId = null }: {
     <SettingsGroup
       title={t("title")}
       footer={<>{t("description", { max: MAX })} {!loading && status}</>}
+      actionAt="row"
       action={editable && !loading ? (
-        <Button type="button" size="sm" onClick={save} disabled={saving} className="min-h-11 sm:min-h-8">
+        <Button type="button" size="sm" variant="outline" onClick={save} disabled={saving} className="min-h-11 sm:min-h-8">
           {saving && <Loader2 className="size-3.5 animate-spin" />} {t("save")}
         </Button>
       ) : undefined}

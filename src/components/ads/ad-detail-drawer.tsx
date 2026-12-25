@@ -4,19 +4,23 @@
 // KPI tiles for the selected range and a 14-day chart that switches between
 // spend, clicks and conversations started, Meta's own preview of an ad (on
 // request) and the split by age, region, device and placement. Read-only: it shows stored
-// insights; pausing, budgets and edits stay in the Campaigns tab (behind its
-// confirmation) and in Meta Ads Manager.
+// insights; pausing, budgets and edits stay in the Campaigns view (behind its
+// confirmation) and in Meta Ads Manager. Its first buttons lead to the ad's leads and to its line in Campaigns.
 
+import { SlidingPill } from '@/components/ui/sliding-pill';
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { ExternalLink, Loader2 } from 'lucide-react';
+import { ExternalLink, FolderKanban, Inbox, Loader2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { authFetch } from '@/lib/auth/client';
 import type { AdDailySeries } from '@/lib/meta-ads/daily';
 import { cn } from '@/lib/utils';
 import { formatCount, formatSpend, resultOf, type AdRow, type AdsLevel } from './ads-table';
 import { ctr, formatMoneyValue, formatPercent, ratio, type AdsRange } from './ads-shared';
 import { AdsBreakdowns } from './ads-breakdowns';
+import { StatusChip } from './ads-ui';
 
 /** Meta's preview formats (the same list the preview route accepts). */
 const PREVIEW_FORMATS = ['MOBILE_FEED_STANDARD', 'INSTAGRAM_STANDARD', 'INSTAGRAM_STORY', 'FACEBOOK_STORY_MOBILE'] as const;
@@ -65,16 +69,23 @@ function MetaPreview({ adId }: { adId: string }) {
   );
 }
 
-export function AdDetailDrawer({ row, level, adAccountId, range, onClose }: {
+export function AdDetailDrawer({ row, level, adAccountId, range, onSeeLeads, onOpenCampaigns, onClose }: {
   row: AdRow | null;
   level: AdsLevel;
   /** For the "Open in Ads Manager" link. */
   adAccountId?: string | null;
   /** The table's range, for the split by age, region, device and placement. */
   range?: AdsRange;
+  /** Left out when this ad collects no leads. */
+  onSeeLeads?: () => void;
+  onOpenCampaigns: () => void;
   onClose: () => void;
 }) {
   const t = useTranslations('Campaigns.adDrawer');
+  const tAds = useTranslations('Ads');
+  const { formatWith } = useWorkspaceTime();
+  // Noon, so the day stays the same in the workspace's time zone.
+  const dayLabel = (day: string) => formatWith(`${day}T12:00:00Z`, { month: 'short', day: 'numeric' });
   // Keyed by the object it belongs to, so a previous object's figures never show for the next one.
   const [loaded, setLoaded] = useState<{ key: string; series: AdDailySeries | null } | null>(null);
   const [metric, setMetric] = useState<Metric>('conversations');
@@ -106,16 +117,28 @@ export function AdDetailDrawer({ row, level, adAccountId, range, onClose }: {
 
   return (
     <Sheet open={row !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <SheetContent size="md" className="w-full overflow-y-auto">
+      <SheetContent data-support-area="ads.ad-detail" size="md" className="w-full overflow-y-auto">
         {row && (
           <>
-            <SheetHeader className="pr-12">
+            <SheetHeader className="pe-12">
               <SheetTitle className="break-words text-lg font-semibold">{row.name ?? row.id}</SheetTitle>
-              <SheetDescription className="text-xs text-muted-foreground">
-                {(level === 'ad' ? t('ad') : level === 'adset' ? t('adset') : t('campaign'))} · {row.status ?? '-'} · {row.id}
+              <SheetDescription className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+                <span>{level === 'ad' ? t('ad') : level === 'adset' ? t('adset') : t('campaign')}</span>
+                <StatusChip status={row.status} />
+                <bdi>{row.id}</bdi>
               </SheetDescription>
             </SheetHeader>
             <div className="space-y-5 px-4 pb-6">
+              <div className="flex flex-wrap gap-2">
+                {onSeeLeads && (
+                  <Button type="button" variant="outline" size="sm" className="pointer-coarse:min-h-11" onClick={onSeeLeads} data-testid="ad-see-leads">
+                    <Inbox className="size-4" /> {tAds('forms.viewLeads')}
+                  </Button>
+                )}
+                <Button type="button" variant="outline" size="sm" className="pointer-coarse:min-h-11" onClick={onOpenCampaigns} data-testid="ad-open-campaigns">
+                  <FolderKanban className="size-4" /> {tAds('links.openCampaigns')}
+                </Button>
+              </div>
               {row.thumbnailUrl && (
                 // Meta's signed creative URL (refreshed by each sync).
                 // eslint-disable-next-line @next/next/no-img-element
@@ -141,7 +164,8 @@ export function AdDetailDrawer({ row, level, adAccountId, range, onClose }: {
               <section aria-labelledby="ad-chart-title" className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 id="ad-chart-title" className="text-sm font-semibold text-foreground">{t('last14')}</h3>
-                  <div role="tablist" aria-label={t('metric')} className="flex gap-0.5 rounded-xl bg-muted p-[3px]">
+                  <div role="tablist" aria-label={t('metric')} className="relative flex gap-0.5 rounded-xl bg-muted p-[3px]">
+                    <SlidingPill />
                     {METRICS.map((m) => (
                       <button
                         key={m}
@@ -167,15 +191,15 @@ export function AdDetailDrawer({ row, level, adAccountId, range, onClose }: {
                   <figure className="space-y-1.5">
                     <div className="flex h-36 items-end gap-1" role="img" aria-label={t('chartLabel', { metric: t(metric), total: fmt(metric, total) })}>
                       {points.map((p) => (
-                        <div key={p.day} className="flex h-full min-w-0 flex-1 flex-col justify-end" title={`${p.day}: ${fmt(metric, p[metric])}`}>
+                        <div key={p.day} className="flex h-full min-w-0 flex-1 flex-col justify-end" title={`${dayLabel(p.day)}: ${fmt(metric, p[metric])}`}>
                           <div className="rounded-t-[3px] bg-primary/80" style={{ height: `${Math.max(p[metric] > 0 ? 3 : 0, (p[metric] / max) * 100)}%` }} />
                         </div>
                       ))}
                     </div>
-                    <figcaption className="flex justify-between text-[11px] tabular-nums text-muted-foreground">
-                      <span>{points[0]?.day.slice(5)}</span>
+                    <figcaption className="flex justify-between text-xs tabular-nums text-muted-foreground">
+                      <span>{points[0] && dayLabel(points[0].day)}</span>
                       <span>{t('total', { total: fmt(metric, total) })}</span>
-                      <span>{points[points.length - 1]?.day.slice(5)}</span>
+                      <span>{points.length > 0 && dayLabel(points[points.length - 1].day)}</span>
                     </figcaption>
                   </figure>
                 )}

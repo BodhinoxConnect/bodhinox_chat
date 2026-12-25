@@ -74,7 +74,7 @@ export function FormsEncryptionCard({ canEdit, numberId: initialNumberId = null 
       title={t("title")}
       footer={status?.configured && canEdit && !loadFailed ? <>{t("description")} {t("rotateHint")}</> : t("description")}
       action={canEdit && !loadFailed && !loading ? (
-        <Button type="button" size="sm" className="min-h-11 sm:min-h-8" variant={status?.configured ? "outline" : "default"} onClick={generate} disabled={working}>
+        <Button type="button" size="sm" className="min-h-11 sm:min-h-8" variant="outline" onClick={generate} disabled={working}>
           {working ? <Loader2 className="size-3.5 animate-spin" /> : <KeyRound className="size-3.5" />}
           {status?.configured ? t("rotate") : t("generate")}
         </Button>

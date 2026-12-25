@@ -33,7 +33,7 @@ import { dispatchInboundToFlows } from "./engine";
 import { validateFlowForActivation } from "./validate";
 import { applyEdgeConnection, deriveCanvasEdges, outgoingSlots, unlinkNodeReferences } from "./edges";
 import { choose, startPreview } from "./preview";
-import { aiReplyIssues, aiReplyMaxTurns } from "./ai-reply-node";
+import { aiReplyHasGoals, aiReplyIssues, aiReplyMaxTurns } from "./ai-reply-node";
 import type { BuilderNode } from "@/components/flows/shared";
 
 const answered = (text = "We open at 10.", over: Partial<Extract<FlowAiOutcome, { kind: "answered" }>> = {}): FlowAiOutcome =>
@@ -69,6 +69,16 @@ beforeEach(() => {
 });
 
 describe("ai_reply step in the engine", () => {
+  it("row 8: a step whose tasks save to fields runs as a goal step, not a plain answer", async () => {
+    // The fake account id is not a UUID, so the goal turn reports "unavailable" without any model call:
+    // what matters here is that the engine routes the step through the goal path.
+    setup({ tasks: [{ text: "Ask their email", save_to: { target: "contact_field", key: "email" } }], finish_next: "done" });
+    await send("help", "wamid.in.1");
+    expect(h.ai).not.toHaveBeenCalled();
+    expect(events("ai_handoff")[0].payload).toEqual({ goals: true, reason: "unavailable" });
+  });
+
+
   it("answers once, stores the answer, records citations without content and follows the answered port", async () => {
     setup({ var_key: "ai_answer" });
     h.ai.mockResolvedValue(answered());
@@ -151,6 +161,31 @@ describe("ai_reply step in the engine", () => {
     expect(events("error").map((e) => e.payload)).toEqual([{ reason: `ai_reply_${reason}`, turn: 1 }]);
     expect(run()).toMatchObject({ status: "failed" });
     expect(h.jobs.filter((j) => j.payload.kind === "timeout")).toHaveLength(0);
+  });
+
+  it("v1.1-c: keeps waiting on the step when the owner answered from the phone app, then answers the next message", async () => {
+    setup({ max_turns: 3, timeout_minutes: 30, after_timeout: "done" });
+    h.ai.mockResolvedValueOnce({ kind: "unavailable", reason: "phone_app_reply" }).mockResolvedValueOnce(answered("two"));
+    await send("help", "wamid.in.1");
+    expect(events("ai_handoff").map((e) => e.payload)).toEqual([{ reason: "phone_app_reply", turn: 1, waiting: true }]);
+    expect(run()).toMatchObject({ status: "active", current_node_key: "ask_ai" });
+    expect(h.jobs.filter((j) => j.payload.kind === "timeout")).toHaveLength(1);
+
+    const next = await send("still there?", "wamid.in.2");
+    expect(next).toMatchObject({ consumed: true, outcome: "waiting" });
+    expect(events("ai_replied").map((e) => e.payload.turn)).toEqual([2]);
+    expect(run()).toMatchObject({ status: "active", current_node_key: "ask_ai" });
+  });
+
+  it("v1.1-c: a follow-up paused by the phone app waits and schedules a fresh reply timeout", async () => {
+    setup({ max_turns: 3, timeout_minutes: 30, after_timeout: "done" });
+    h.ai.mockResolvedValueOnce(answered()).mockResolvedValueOnce({ kind: "unavailable", reason: "phone_app_reply" });
+    await send("help", "wamid.in.1");
+    const result = await send("and Sunday?", "wamid.in.2");
+    expect(result).toMatchObject({ consumed: true, outcome: "waiting" });
+    expect(events("ai_handoff").map((e) => e.payload)).toEqual([{ reason: "phone_app_reply", turn: 2, waiting: true }]);
+    expect(run()).toMatchObject({ status: "active", current_node_key: "ask_ai" });
+    expect(h.jobs.filter((j) => j.payload.kind === "timeout").map((j) => j.payload.seq)).toEqual([0, 1]);
   });
 
   it("ends the run on an uncertain follow-up send without counting on to the next node", async () => {
@@ -267,6 +302,18 @@ describe("ai_reply authoring", () => {
     expect(state.waiting?.options.map((o) => o.id)).toEqual(["answered", "handoff"]);
     expect(choose(state, "answered").messages.at(-1)).toMatchObject({ note: "end" });
     expect(choose(state, "handoff").messages.at(-1)).toMatchObject({ note: "handoff" });
+  });
+
+  it("row 8: tasks that save to fields make it a goal step: Goals finished port on the canvas and in the preview", () => {
+    const saving = { tasks: [{ text: "Ask their email", save_to: { target: "contact_field", key: "email" } }], finish_next: "done" };
+    expect(aiReplyHasGoals(saving)).toBe(true);
+    expect(aiReplyHasGoals({ tasks: [{ text: "Be kind" }] })).toBe(false);
+    expect(aiReplyHasGoals({ goals: [{ type: "grow_followers" }] })).toBe(true);
+    const node: BuilderNode = { node_key: "ask_ai", node_type: "ai_reply", config: { next_node_key: "done", handoff_next: "human", ...saving } };
+    expect(outgoingSlots(node).map((s) => s.id)).toEqual(["answered", "handoff", "finish"]);
+    const builder = [{ node_key: "start", node_type: "start", config: { next_node_key: "ask_ai" } }, node,
+      { node_key: "done", node_type: "end", config: {} }, { node_key: "human", node_type: "handoff", config: {} }] as BuilderNode[];
+    expect(startPreview(builder, "start").waiting?.options.map((o) => o.id)).toEqual(["answered", "handoff", "finish"]);
   });
 
   it("reads max_turns defensively", () => {

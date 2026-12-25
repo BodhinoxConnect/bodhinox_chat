@@ -75,6 +75,7 @@ const sensitive = new Set([
   'verify_token_hash',
   'token_hash',
   'key_hash',
+  'previous_key_hash',
   'secret',
   'secret_encrypted',
   'signing_secret',
@@ -85,6 +86,10 @@ const sensitive = new Set([
   'fts',
   // A click token alone records a click for its recipient; it stays server-side.
   'click_token',
+  // v2.0-a WhatsApp call session descriptions (whatsapp_calls and, v2.0-h,
+  // whatsapp_call_bridges are not browser tables; defence in depth).
+  'sdp_offer',
+  'sdp_answer',
   // What an AI call cost is platform-only (ai_usage_log; the app role cannot read these columns either).
   'cost_micro_usd',
   'input_price',
@@ -162,8 +167,32 @@ const immutable = new Set([
   'beta_features',
   'last_customer_message_at',
   'last_reply_at',
+  // messages: Meta's pricing from status webhooks (lib/whatsapp/ingest), never set by a member.
+  'pricing_category',
+  'pricing_type',
+  'pricing_billable',
+  // Written only by lib/whatsapp/marketing-route and the health sync (v1.4-e); readable, never set through the data client.
+  'send_route',
+  'marketing_api_enabled',
+  'marketing_activity_sharing',
+  'marketing_api_status',
+  'marketing_api_status_at',
+  'marketing_api_refused_at',
+  'marketing_api_refused_code',
   // Set only by crm_platform_demo_create; a demo workspace must never turn itself into a sending one.
   'is_demo',
+  // Written only by the coexistence webhook worker (v1.1-c phone-app replies); readable, never set through the data client.
+  'phone_app_reply_at',
+  'phone_app_paused_until',
+  'coexistence_origin',
+  // Written only by message-revoke.ts (v1.1-r): no caller may set or clear a message's deleted mark.
+  'deleted_by_customer_at',
+  'deleted_in_phone_app_at',
+  // Written only by message-hide.ts (v2.4-j)
+  'hidden_at',
+  'hidden_by',
+  // Written only by lib/whatsapp/ingest (v3.0-h); readable, never set through the data client.
+  'referred_product_retailer_id',
 ]);
 const metadata = inventory.tables as unknown as Record<
   string,
@@ -557,6 +586,17 @@ export function validateWrite(
         'delivery_locked_at',
         // Tracked destination and click stats are set only by server routes.
         'tracked_url',
+        'utm_source',
+        'utm_medium',
+        'utm_campaign',
+        // The cost cap (ie-e) goes through its own routes; what was counted is written by the worker.
+        'cost_cap_minor',
+        'cost_cap_hit',
+        'cost_unpriced_allowed',
+        'cost_claimed_minor',
+        // Personalised campaigns (v3.1-a): set at creation, checked by the worker.
+        'missing_value_mode',
+        'person_media_kind',
         'click_count',
         'clicked_at',
         // Conversation lifecycle and SLA stamps belong to the conversation_lifecycle
@@ -579,9 +619,12 @@ export function validateWrite(
     // that raised it; a browser may only mark its own notifications read.
     if (browser && name === 'notifications' && ['link', 'dedupe_key', 'instagram_account_id'].includes(field))
       throw new ContractError(`Field ${field} is server-managed`);
-    // A conversation's channel and Instagram account are fixed by the inbound
-    // pipeline that created it; every send route derives the channel from the row.
-    if (browser && name === 'conversations' && ['channel', 'instagram_account_id'].includes(field))
+    // v3.1-d: a template is archived and marked for deletion only through POST /api/whatsapp/templates/organise (audited) and its job.
+    if (browser && name === 'message_templates' && ['archived_at', 'archived_by', 'delete_requested_at', 'delete_error'].includes(field))
+      throw new ContractError(`Field ${field} is server-managed`);
+    // A conversation's channel, Instagram account and website chat widget are fixed by
+    // the inbound pipeline that created it; every send route derives the channel from the row.
+    if (browser && name === 'conversations' && ['channel', 'instagram_account_id', 'web_widget_id'].includes(field))
       throw new ContractError(`Field ${field} is server-managed`);
     // Stage 5: a timed pause (until, by whom) is set only through the pause
     // route and the flow engine (src/lib/inbox/automation-pause.ts), and the
@@ -589,13 +632,22 @@ export function validateWrite(
     // (src/lib/contacts/channel-consent.ts), which keep their audit and rules.
     if (browser && name === 'conversations' && ['bot_paused_until', 'bot_paused_by'].includes(field))
       throw new ContractError(`Field ${field} is server-managed`);
+    // spam-a: a chat enters and leaves Spam only through POST /api/inbox/spam (audited) and the inbound rules.
+    if (browser && name === 'conversations' && ['spam_at', 'spam_reason', 'spam_cleared_at'].includes(field))
+      throw new ContractError(`Field ${field} is server-managed`);
+    // v3.0-a: a chat is archived and taken out of the archive only through POST /api/conversations/[id]/archive and the
+    // bulk route (both audited).
+    // Tags too: readable so pickers can leave archived ones out.
+    if (browser && (name === 'conversations' || name === 'tags') && field === 'archived_at')
+      throw new ContractError(`Field ${field} is server-managed`);
     // Who resolved a conversation is set by the database when it resolves
     // (20261119000000, conversation_resolved_by); the trigger also ignores direct writes.
     if (browser && name === 'conversations' && field === 'resolved_by')
       throw new ContractError(`Field ${field} is server-managed`);
     // WhatsApp consent is changed only by STOP/START and the audited consent route
     // (/api/contacts/[id]/consent), so a browser cannot forge an opt-in or its source.
-    if (browser && name === 'contacts' && ['instagram_opted_out_at', 'instagram_opted_in_at', 'opted_out_at', 'opt_out_source', 'opted_in_at', 'opt_in_source'].includes(field))
+    if (browser && name === 'contacts' && ['instagram_opted_out_at', 'instagram_opted_in_at', 'opted_out_at', 'opt_out_source', 'opted_in_at', 'opt_in_source',
+      'sms_opted_in_at', 'sms_opted_out_at', 'privacy_consent_at', 'privacy_policy_version'].includes(field))
       throw new ContractError(`Field ${field} is server-managed`);
     // A contact's owner must be a member of the workspace, which PATCH /api/contacts/[id]
     // and the bulk "assign owner" action check (src/lib/contacts/profile.ts, bulk.ts).

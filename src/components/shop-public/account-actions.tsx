@@ -2,7 +2,7 @@
 
 /** Small buttons of the buyer's account pages (store plan Phase 5): sign out, and "Order again". */
 import { useState } from 'react';
-import Link from 'next/link';
+import Link from '@/components/shop-public/shop-nav';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Loader2 } from 'lucide-react';
@@ -44,7 +44,7 @@ export function ReorderButton({ handle, orderId }: { handle: string; orderId: st
   return (
     <div className="flex flex-col gap-2">
       <button type="button" onClick={reorder} disabled={busy}
-        className="h-11 rounded-[var(--shop-radius)] bg-[var(--shop-primary)] px-5 font-semibold text-[var(--shop-on-primary)] disabled:opacity-40">
+        className="h-11 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-5 font-semibold text-[var(--shop-on-primary)] disabled:opacity-40">
         {busy ? <Loader2 className="mx-auto size-5 animate-spin" aria-label={t('loading')} /> : t('account.reorder')}
       </button>
       {error && <p role="alert" className="rounded-[var(--shop-radius)] bg-red-50 p-3 text-sm text-red-800">{t(shopErrorKey(error))}</p>}

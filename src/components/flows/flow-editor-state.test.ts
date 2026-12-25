@@ -9,7 +9,7 @@ import {
   triggerTypesForScope,
   uniqueNodeKey,
 } from "./flow-editor-state";
-import { ADD_NODE_TYPES } from "./shared";
+import { ADD_NODE_TYPES, STAGE5_ADD_NODE_TYPES } from "./shared";
 import { INSTAGRAM_ONLY_NODE_TYPES } from "@/lib/flows/types";
 import type { BuilderState } from "./flow-editor-state";
 import { aiReplyIssues } from "@/lib/flows/ai-reply-node";
@@ -217,8 +217,8 @@ describe("publishDraft", () => {
 });
 
 describe("channel palettes (Stage 1)", () => {
-  it("offers a WhatsApp flow every step and trigger it offered before", () => {
-    const whatsappSteps = ADD_NODE_TYPES.filter((type) => !(INSTAGRAM_ONLY_NODE_TYPES as readonly string[]).includes(type));
+  it("offers a WhatsApp flow every step and trigger it offered before, plus the Stage 5 logic steps", () => {
+    const whatsappSteps = [...ADD_NODE_TYPES, ...STAGE5_ADD_NODE_TYPES].filter((type) => !(INSTAGRAM_ONLY_NODE_TYPES as readonly string[]).includes(type));
     expect(nodeTypesForScope("whatsapp")).toEqual(whatsappSteps);
     expect(nodeTypesForScope(undefined)).toEqual(whatsappSteps);
     // The automation list's event triggers sit after first_inbound_message.
@@ -234,18 +234,21 @@ describe("channel palettes (Stage 1)", () => {
     const steps = nodeTypesForScope("instagram");
     for (const whatsappOnly of ["send_template", "send_form", "ask_location", "ask_address", "send_catalog"] as const)
       expect(steps).not.toContain(whatsappOnly);
-    expect(steps).toEqual(expect.arrayContaining(["send_message", "send_buttons", "condition", "ai_reply", "handoff", "end"]));
+    expect(steps).toEqual(expect.arrayContaining(["send_message", "send_buttons", "condition", "ai_reply", "handoff"]));
+    expect(steps).not.toContain("end");
     // Stage 2 (2D): the Instagram-only steps have their forms, so the Instagram palette offers them.
     for (const instagramOnly of INSTAGRAM_ONLY_NODE_TYPES) expect(steps).toContain(instagramOnly);
     // Stage 3: Live comments, ref links and click-to-Direct ads (ad_click).
     expect(triggerTypesForScope("instagram")).toEqual(["keyword", "ig_comment", "ig_live_comment", "ig_story_reply", "ig_story_mention",
       "ig_ref", "first_inbound_message", "contact_created", "tag_added", "outside_hours", "ad_click", "default_reply", "manual",
-      "ig_share_to_story"]);
+      "ig_share_to_story", "ig_shared_post"]);
   });
 
   it("offers a legacy flow on both channels only what both run", () => {
     const instagram = nodeTypesForScope("instagram");
-    expect(nodeTypesForScope("any")).toEqual(nodeTypesForScope("whatsapp").filter((type) => instagram.includes(type)));
+    // The Stage 5 steps stay out of a legacy both-channel flow's menu (row 6 opens them per channel only).
+    expect(nodeTypesForScope("any")).toEqual(nodeTypesForScope("whatsapp")
+      .filter((type) => instagram.includes(type) && !STAGE5_ADD_NODE_TYPES.includes(type)));
     for (const instagramOnly of INSTAGRAM_ONLY_NODE_TYPES) expect(nodeTypesForScope("any")).not.toContain(instagramOnly);
     expect(triggerTypesForScope("any")).toEqual(["keyword", "first_inbound_message", "contact_created", "tag_added", "outside_hours",
       "ad_click", "default_reply", "manual"]);

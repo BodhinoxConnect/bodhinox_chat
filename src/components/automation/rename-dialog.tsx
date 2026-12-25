@@ -57,11 +57,12 @@ function RenameForm({ item, onCancel, onSave }: {
         <label htmlFor="automation-rename" className="text-[13px] font-semibold text-foreground">{t('name')}</label>
         <Input id="automation-rename" value={name} maxLength={100} autoFocus onFocus={(e) => e.currentTarget.select()}
           aria-invalid={error || undefined} aria-describedby={error ? 'automation-rename-error' : undefined}
-          onChange={(e) => { setName(e.target.value); setError(false); }} />
+          onChange={(e) => { setName(e.target.value); setError(false); }}
+          className="rounded-xl border-transparent bg-muted! shadow-none" />
         {error && <p id="automation-rename-error" className="text-xs text-destructive">{t('required')}</p>}
       </div>
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel} disabled={saving}>{t('cancel')}</Button>
+        <Button type="button" variant="ghost" onClick={onCancel} disabled={saving}>{t('cancel')}</Button>
         <Button type="submit" disabled={saving}>
           {saving && <Loader2 className="h-4 w-4 animate-spin" />}
           {t('save')}

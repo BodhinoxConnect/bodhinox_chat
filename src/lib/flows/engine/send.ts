@@ -1,23 +1,32 @@
 // Flow engine, send group: moved out of engine.ts (batch 5) without changes; engine.ts re-exports the public names.
 import { NoNumberError } from "@/lib/whatsapp/numbers";
+import { instagramBackupPublicReplyEnabled, instagramOwnerLimitsEnabled } from "@/lib/instagram/config";
+import { backupReplyText } from "@/lib/instagram/comment-matching";
 import { encodePostback } from "@/lib/instagram/postback-payloads";
-import { PRIVATE_REPLY_RETRY_MS, sendCommentPrivateReply } from "@/lib/instagram/private-reply";
-import { type IgGenericCard, type IgTemplateButton, type QuickReply } from "@/lib/instagram/graph-limits";
+import { PRIVATE_REPLY_RETRY_MS, postCommentPublicReply, sendCommentPrivateReply } from "@/lib/instagram/private-reply";
+import { validCommentReply, type IgGenericCard, type IgTemplateButton, type QuickReply } from "@/lib/instagram/graph-limits";
 import { instagramAutomatedWindowOpen } from "@/lib/channels/sender";
 import { sendTemplateOnce, templateConsentRefusal } from "@/lib/actions/send";
+import { sendGuardEnabled } from "@/lib/send-guard/flag";
+import { checkSendGuard, releaseUntried, type SendGuardVerdict } from "@/lib/send-guard/guard";
+import { resolveTemplateRow } from "@/lib/whatsapp/template-body";
 import { templateFlowTokens } from "@/lib/whatsapp/forms/send";
 import { getWorkerPrisma } from "@/lib/db/prisma";
 import { withTenant } from "@/lib/db/tenant";
 import { trackedUrl } from "../link-tracking";
 import { buyButtonUrl } from "../buy-button";
+import { effectiveTriggers } from "../flow-triggers";
 import { flowSend, runChannel } from "../channel-send";
 import { flowTemplateSendExtras } from "@/lib/whatsapp/template-send-params";
 import { type SendTemplateNodeConfig, type FlowNodeRow, type FlowRunRow, type SendButtonsNodeConfig, type SendListNodeConfig, type IgCard, type IgPrivateReplyNodeConfig } from "../types";
 import { cardWaits, nodeCards, templateWaits } from "./helpers";
-import { type AdminClient, logEvent } from "./run";
+import { type AdminClient, loadRunGraph, logEvent } from "./run";
 import { UUID_RE, errorDetail } from "./commerce";
 import { endRun, interpolateOptionalVars, interpolateVars, scheduleDelay, scheduleReplyTimeout, textValues } from "./control";
+import { LIMIT_WAIT_VAR, limitWaitMark } from "../limit-wait";
 import { advanceCurrentNodeKey } from "../engine";
+import { nodeWordings, pickWording, privateReplyIntentKey, recordWordingSend } from "../wordings";
+import { withIntentVariant } from "@/lib/jobs/intent-variant";
 
 export async function sendButtonsAndSuspend(
   db: AdminClient,
@@ -205,8 +214,10 @@ export async function sendCards(db: AdminClient, run: FlowRunRow, node: FlowNode
  * carries one quick reply whose payload names this run and step, and the run
  * waits for it (handleReplyForActiveRun); without one it moves on at once.
  * Held back by the hourly guard or a Meta throttle, the step waits
- * PRIVATE_REPLY_RETRY_MS and runs again (the intent key makes that safe). Any
- * other outcome ends the run with a reason; nothing here logs text.
+ * PRIVATE_REPLY_RETRY_MS and runs again (the intent key makes that safe); held
+ * back by the owner's own limit (igp-b) it waits for the slot it reserved. Any
+ * other outcome ends the run with a reason; nothing here logs text. Refused by
+ * Meta, the trigger's backup public reply goes first (igp-c).
  */
 export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node: FlowNodeRow):
   Promise<{ next: string; outcome?: undefined } | { next: null; outcome: "advanced" | "completed" }> {
@@ -217,13 +228,24 @@ export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node
     await endRun(db, run.id, "failed", reason);
     return { next: null, outcome: "completed" as const };
   };
-  const ws = await textValues(run, JSON.stringify([cfg.text, cfg.opt_in_label ?? ""]));
+  // v2.4-i: one of the step's wordings, kept the same on a retry of the same intent (only `text` when off).
+  const wordings = nodeWordings(cfg);
+  const flowKey = `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`;
+  let pick: { text: string; index: number | null };
+  let intentKey: string | null = null;
+  try {
+    intentKey = wordings.length > 1 ? (eventId ? await privateReplyIntentKey(run.account_id, eventId) : flowKey) : null;
+    pick = await pickWording({ accountId: run.account_id, flowId: run.flow_id, nodeKey: node.node_key, intentKey, wordings });
+  } catch {
+    return fail("private_reply_failed");
+  }
+  const ws = await textValues(run, JSON.stringify([pick.text, cfg.opt_in_label ?? ""]));
   const label = cfg.opt_in_label?.trim() ? interpolateVars(cfg.opt_in_label, run.vars, ws).trim() : "";
   // Stage 5: a flow that also starts from a message (a keyword next to a comment
   // trigger) reaches this step without a comment. It then goes out as an
   // ordinary message through flowSend (the 24-hour window is re-checked there),
   // with the opening button as a quick reply, and waits for it the same way.
-  if (!eventId) return sendPrivateReplyAsMessage(db, run, node, interpolateVars(cfg.text, run.vars, ws), label);
+  if (!eventId) return withIntentVariant(flowKey, pick.index, () => sendPrivateReplyAsMessage(db, run, node, interpolateVars(pick.text, run.vars, ws), label, pick.index));
   let quickReplies: QuickReply[] | undefined;
   try {
     quickReplies = label ? [{ title: label, payload: encodePostback({ kind: "opt_in", runId: run.id, nodeKey: node.node_key }) }] : undefined;
@@ -231,24 +253,36 @@ export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node
     return fail("private_reply_invalid");
   }
   let outcome: string;
+  const held: { until?: Date } = {};
   try {
-    outcome = await sendCommentPrivateReply({ accountId: run.account_id, eventId, runId: run.id, text: interpolateVars(cfg.text, run.vars, ws), quickReplies });
+    outcome = await withIntentVariant(intentKey ?? "", pick.index, () => sendCommentPrivateReply({ accountId: run.account_id, eventId, runId: run.id, text: interpolateVars(pick.text, run.vars, ws), quickReplies,
+      onLimitWait: (until) => { held.until = until; } }));
   } catch (err) {
     await logEvent(db, run.id, "error", node.node_key, { reason: "private_reply_failed", detail: errorDetail(err) });
     await endRun(db, run.id, "failed", "private_reply_failed");
     return { next: null, outcome: "completed" };
   }
   if (outcome === "rate_limited" || outcome === "throttled") {
-    await logEvent(db, run.id, "error", node.node_key, { reason: `private_reply_${outcome}` });
-    const scheduled = await scheduleDelay(db, run, node, Math.round(PRIVATE_REPLY_RETRY_MS / 1000));
+    // With owner limits on (igp-b) waiting for the next hour is normal, not a failed step.
+    const waiting = outcome === "rate_limited" && instagramOwnerLimitsEnabled();
+    // Still the same wait when the timer of a limit wait has just moved the run on by one: logged once.
+    const again = waiting && run.vars?.[LIMIT_WAIT_VAR] === limitWaitMark(run.id, (run.transition_seq ?? 0) - 1);
+    if (!again) await logEvent(db, run.id, waiting ? "limit_reached" : "error", node.node_key, { reason: `private_reply_${outcome}` });
+    const waitMs = held.until ? Math.max(1000, held.until.getTime() - Date.now()) : PRIVATE_REPLY_RETRY_MS;
+    const scheduled = await scheduleDelay(db, run, node, Math.ceil(waitMs / 1000), waiting);
     return { next: null, outcome: scheduled === "failed" ? "completed" : "advanced" };
+  }
+  if (outcome === "refused") {
+    await postBackupReply(db, run, node, eventId);
+    return fail("private_reply_rejected"); // The stored status, so end reasons and replay stay as they were.
   }
   if (outcome !== "sent" && outcome !== "unknown") return fail(`private_reply_${outcome}`);
   // Unified Login: the send may have moved the run to the commenter's DM conversation
   // (adoptCommenterIgsid); later steps and the reply wait use where it lives now.
   if (outcome === "sent") await refreshRunThread(db, run);
   // 'unknown' may have reached the commenter: never re-sent, and the run carries on as if it had.
-  await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "ig_private_reply", outcome });
+  await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "ig_private_reply", outcome, ...(pick.index !== null ? { wording: pick.index } : {}) });
+  if (outcome === "sent") await recordWordingSend({ accountId: run.account_id, flowId: run.flow_id, nodeKey: node.node_key, index: pick.index });
   if (!label) {
     if (cfg.next_node_key) return { next: cfg.next_node_key };
     await endRun(db, run.id, "completed", "end_node");
@@ -262,6 +296,40 @@ export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node
   return { next: null, outcome: "advanced" };
 }
 
+/**
+ * igp-c: Instagram refused the DM, so the trigger's backup public reply (if it
+ * keeps one, and nobody replied on the Moderate page) is posted under the comment,
+ * through the same once-per-comment intent and the account's own limits. An unclear result is never sent again.
+ * The text is the trigger's own, never interpolated. A failure is logged and
+ * never changes how the run ends; an error while posting may follow a reply Meta
+ * accepted, so it is logged as unknown, not failed.
+ */
+async function postBackupReply(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, eventId: string): Promise<void> {
+  if (!instagramBackupPublicReplyEnabled()) return;
+  let outcome = "failed";
+  try {
+    const { flow } = await loadRunGraph(db, run);
+    const text = flow && backupReplyText(effectiveTriggers(flow), run.vars, validCommentReply);
+    if (!text || (await staffReplied(run.account_id, eventId))) return;
+    outcome = "unknown";
+    outcome = await postCommentPublicReply(run.account_id, eventId, text);
+  } catch {
+    // The outcome of the stage that threw.
+  }
+  if (outcome === "posted") await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "ig_backup_reply" });
+  // v2.4-a: a DM-only catch-up comment: the admin's choice, not a limit, so nothing is logged.
+  else if (outcome !== "capped_catchup") await logEvent(db, run.id, outcome.startsWith("capped_") ? "limit_reached" : "error", node.node_key, { reason: `backup_reply_${outcome}` });
+}
+
+/** igp-d: a person's own reply to this comment is waiting, posted or may have been posted, so the backup would be a second one. */
+async function staffReplied(accountId: string, eventId: string): Promise<boolean> {
+  const rows = await withTenant({ accountId, role: "owner" }, (tx) => tx.$queryRaw<unknown[]>`
+    SELECT 1 AS found FROM instagram_comment_events e JOIN instagram_comment_actions a
+      ON a.account_id=e.account_id AND a.instagram_account_id=e.instagram_account_id AND a.comment_id=e.comment_id
+    WHERE e.account_id=${accountId}::uuid AND e.id=${eventId}::uuid AND a.action='reply' AND a.status IN ('queued','done','unknown') LIMIT 1`, getWorkerPrisma());
+  return rows.length > 0;
+}
+
 /** Reloads the run's contact and conversation (a private reply may have moved it); the in-memory row follows. */
 async function refreshRunThread(db: AdminClient, run: FlowRunRow): Promise<void> {
   const { data, error } = await db.from("flow_runs").select("contact_id, conversation_id")
@@ -273,7 +341,7 @@ async function refreshRunThread(db: AdminClient, run: FlowRunRow): Promise<void>
 }
 
 /** An ig_private_reply step in a run that did not start from a comment (Stage 5): an ordinary message. */
-export async function sendPrivateReplyAsMessage(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, text: string, label: string):
+export async function sendPrivateReplyAsMessage(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, text: string, label: string, wording: number | null = null):
   Promise<{ next: string; outcome?: undefined } | { next: null; outcome: "advanced" | "completed" }> {
   const cfg = node.config as unknown as IgPrivateReplyNodeConfig;
   const key = `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`;
@@ -291,7 +359,8 @@ export async function sendPrivateReplyAsMessage(db: AdminClient, run: FlowRunRow
     const sent = label
       ? await flowSend(run, key, { kind: "buttons", args: { ...base, bodyText: text, buttons: [{ id: payload, title: label }] } })
       : await flowSend(run, key, { kind: "text", args: { ...base, text } });
-    await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "ig_private_reply", as_message: true, whatsapp_message_id: sent.whatsapp_message_id });
+    await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "ig_private_reply", as_message: true, whatsapp_message_id: sent.whatsapp_message_id, ...(wording !== null ? { wording } : {}) });
+    await recordWordingSend({ accountId: run.account_id, flowId: run.flow_id, nodeKey: node.node_key, index: wording });
   } catch (err) {
     await logEvent(db, run.id, "error", node.node_key, { reason: "private_reply_message_failed", detail: errorDetail(err) });
     await endRun(db, run.id, "failed", "private_reply_message_failed");
@@ -322,14 +391,37 @@ export function commentEventOf(run: Pick<FlowRunRow, "vars">): string | null {
  * a value that interpolates to nothing is sent as "-".
  */
 /**
- * WhatsApp-only sends (templates, appointment lists) refuse an Instagram run
+ * WhatsApp-only sends (templates, appointment lists) refuse an Instagram or website chat run
  * BEFORE dispatchOnce, so no outbound intent is ever claimed for them. The main
  * loop already routes these node types away on Instagram; this also covers the
  * resume paths (a waiting appointment step answered later) that skip it.
  */
 export async function assertWhatsAppRun(run: FlowRunRow): Promise<void> {
-  if ((await runChannel(run)) === "instagram") throw new NoNumberError("other_channel");
+  if ((await runChannel(run)) !== "whatsapp") throw new NoNumberError("other_channel");
 }
+
+/** The outbound intent of a send_template step; also the name of its weekly-limit slot. */
+const flowTemplateIntentKey = (run: FlowRunRow, node: FlowNodeRow) =>
+  `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`;
+
+/** ie-a: whether the step's template may go out now (quiet hours, weekly limit; lib/send-guard). */
+export async function flowTemplateGuard(db: AdminClient, run: FlowRunRow, node: FlowNodeRow): Promise<SendGuardVerdict> {
+  const allow: SendGuardVerdict = { kind: "allow", reserved: false };
+  if (!sendGuardEnabled() || !run.contact_id || (await runChannel(run)) !== "whatsapp") return allow;
+  const cfg = node.config as unknown as SendTemplateNodeConfig;
+  const { row } = await resolveTemplateRow(db, run.account_id, cfg.template_name, cfg.language);
+  const key = flowTemplateIntentKey(run, node);
+  const verdict = await checkSendGuard({ accountId: run.account_id, contactId: run.contact_id, category: row?.category, key, source: "flow" });
+  if (verdict.kind === "allow") return verdict;
+  // A worker that died after the send runs this step again. Waiting (or skipping) would move the run on and give the step
+  // a new intent, so the person would get it twice: an attempt already made is always answered by its own intent.
+  const tried = await withTenant({ accountId: run.account_id, role: "owner" }, (tx) => tx.$queryRaw<unknown[]>`
+    SELECT 1 FROM outbound_intents WHERE account_id=${run.account_id}::uuid AND idempotency_key=${`${run.account_id}:${key}`}`, getWorkerPrisma());
+  return tried.length ? allow : verdict;
+}
+
+/** After the step failed: its weekly-limit slot is free again when the send was never tried. */
+export const releaseUntriedTemplate = (run: FlowRunRow, node: FlowNodeRow) => releaseUntried(run.account_id, flowTemplateIntentKey(run, node));
 
 export async function sendTemplateNode(db: AdminClient, run: FlowRunRow, node: FlowNodeRow): Promise<void> {
   await assertWhatsAppRun(run);
@@ -338,7 +430,7 @@ export async function sendTemplateNode(db: AdminClient, run: FlowRunRow, node: F
   const ws = await textValues(run, JSON.stringify([raw, cfg.card_params ?? [], cfg.coupon_code ?? ""]));
   const params = raw.map((p) => interpolateVars(p, run.vars, ws).trim() || "-");
   const buttonParams = Object.fromEntries((cfg.buttons ?? []).map((b) => [b.index, b.reply_id]));
-  const { whatsapp_message_id } = await sendTemplateOnce(`flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`, {
+  const { whatsapp_message_id } = await sendTemplateOnce(flowTemplateIntentKey(run, node), {
     accountId: run.account_id,
     userId: run.user_id,
     conversationId: run.conversation_id!,
@@ -364,7 +456,8 @@ export async function sendTemplateNode(db: AdminClient, run: FlowRunRow, node: F
 
 /**
  * Why the run's contact must not get a template (opted out or blocked), or
- * null. Read fresh each time: a STOP can arrive while the run waits.
+ * null. Read fresh each time: a STOP can arrive while the run waits. A template is always a marketing send here;
+ * the workspace's stronger opt-out (v1.1-i) is applied by the sender itself.
  */
 export function templateSuppression(db: AdminClient, run: FlowRunRow): Promise<string | null> {
   return templateConsentRefusal(db, run.account_id, run.contact_id);

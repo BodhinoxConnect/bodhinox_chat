@@ -17,6 +17,9 @@ import {
   phoneSuffixPattern,
 } from '@/lib/inbox/masking-apply';
 import { conversationIdVisibleSql, conversationVisibleSql, visibilityRestricted } from '@/lib/inbox/inbox-scope';
+import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
+import { templateOrganiseEnabled } from '@/lib/whatsapp/template-organise-flag';
+import { templateVisibleSql } from '@/lib/whatsapp/template-visibility';
 
 export interface CompiledQuery {
   text: string;
@@ -197,9 +200,13 @@ class Compiler {
     // under 'assigned_or_team', or limited to some channels (per-channel team access),
     // reads and changes only the conversations (and their reactions and
     // messages) they may see. Other roles get exactly the query they always had.
+    // v2.4-j: while HIDE_MESSAGE_ENABLED is on, agents and viewers never get a message hidden from the team.
+    // Off: exactly the query main ran (no hidden_at filter), so hidden messages show again.
     if (visibilityRestricted(this.context.role)) {
       if (resource.table === 'conversations') return `${tenant} AND ${conversationVisibleSql(alias)}`;
-      if (resource.table === 'messages' || resource.table === 'message_reactions')
+      if (resource.table === 'messages')
+        return `${tenant} AND ${hideMessagesEnabled() ? `${alias}.hidden_at IS NULL AND ` : ''}${conversationIdVisibleSql(`${alias}.conversation_id`)}`;
+      if (resource.table === 'message_reactions')
         return `${tenant} AND ${conversationIdVisibleSql(`${alias}.conversation_id`)}`;
       // A flow run's variables and its events' payloads quote the conversation.
       if (resource.table === 'flow_runs')
@@ -208,6 +215,10 @@ class Compiler {
         return `${tenant} AND EXISTS (SELECT 1 FROM flow_runs scope_run WHERE scope_run.account_id = ${alias}.account_id AND scope_run.id = ${alias}.flow_run_id
           AND (scope_run.conversation_id IS NULL OR ${conversationIdVisibleSql('scope_run.conversation_id')}))`;
     }
+    // v3.1-d: a member's own screens leave out archived templates, those being deleted and those limited to other teams.
+    // Server code (flows, sequences, campaigns, the worker) still finds them all. Off: exactly the query main ran.
+    if (this.browser && resource.table === 'message_templates' && templateOrganiseEnabled())
+      return `${tenant} AND ${templateVisibleSql(alias, visibilityRestricted(this.context.role))}`;
     return tenant;
   }
   field(resource: Resource, alias: string, name: string): string {

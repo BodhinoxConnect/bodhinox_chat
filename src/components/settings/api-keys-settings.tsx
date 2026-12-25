@@ -18,27 +18,30 @@ import { authFetch } from "@/lib/auth/client";
 
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Copy, KeyRound, Loader2, Plus, Trash2 } from 'lucide-react';
+import { Ban, Copy, KeyRound, Loader2, Plus, RefreshCw } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { PageLoading } from '@/components/ui/page-loading';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { RequireRole } from '@/components/auth/require-role';
 import { useAuth } from '@/hooks/use-auth';
 import {
   API_SCOPES,
+  CALL_SCOPES,
   SCOPE_DESCRIPTIONS,
   type ApiScope,
 } from '@/lib/api-keys/scopes';
+import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
-import { SettingsPanelHead } from './settings-panel-head';
-import { SETTINGS_ROW_HAIRLINE, SettingsGroup } from './settings-row';
+import { InfoHint } from '@/components/ui/info-hint';
+import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsLoading, SettingsMoreMenu, SettingsSheetFooter } from './settings-row';
+import { ApiRequestLog } from './api-request-log';
 
 interface ApiKey {
   id: string;
@@ -49,7 +52,18 @@ interface ApiKey {
   expires_at: string | null;
   revoked_at: string | null;
   created_at: string;
+  /** v3.2-c: the end of a renewed key's old secret; only sent while the server has expiry on. */
+  previous_key_expires_at?: string | null;
 }
+
+const DAY_MS = 86_400_000;
+/** Days a key can be given (v3.2-c); null is no expiry. */
+const EXPIRY_OPTIONS = [null, 30, 60, 90, 180, 365] as const;
+const daysFromNow = (days: number) => new Date(Date.now() + days * DAY_MS).toISOString();
+const expiresSoon = (k: ApiKey) => k.expires_at !== null && new Date(k.expires_at).getTime() - Date.now() <= 7 * DAY_MS;
+/** The end of the old secret while it still works, else null. */
+const oldSecretEnd = (k: ApiKey) =>
+  k.previous_key_expires_at && new Date(k.previous_key_expires_at).getTime() > Date.now() ? k.previous_key_expires_at : null;
 
 function keyStatus(k: ApiKey): 'active' | 'revoked' | 'expired' {
   if (k.revoked_at) return 'revoked';
@@ -63,10 +77,16 @@ export function ApiKeysSettings() {
   const t = useTranslations('Settings.apiKeys');
   const { formatWith } = useWorkspaceTime();
   const fmtDate = (iso: string) => formatWith(iso, { year: 'numeric', month: 'short', day: 'numeric' });
+  const fmtTime = (iso: string) => formatWith(iso, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
   const [keys, setKeys] = useState<ApiKey[]>([]);
+  const [logsEnabled, setLogsEnabled] = useState(false);
+  const [expiryEnabled, setExpiryEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
+  // The key as it was when Renew was pressed: the list reloads behind the open sheet.
+  const [renewKey, setRenewKey] = useState<ApiKey | null>(null);
+  const [renewOpen, setRenewOpen] = useState(false);
   const [revoking, setRevoking] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -77,8 +97,10 @@ export function ApiKeysSettings() {
         toast.error(payload.error || t('loadFailed'));
         return;
       }
-      const data = (await res.json()) as { keys: ApiKey[] };
+      const data = (await res.json()) as { keys: ApiKey[]; api_logs_enabled?: boolean; api_key_expiry_enabled?: boolean };
       setKeys(data.keys);
+      setLogsEnabled(data.api_logs_enabled === true);
+      setExpiryEnabled(data.api_key_expiry_enabled === true);
     } catch (err) {
       console.error('[ApiKeysSettings] load error:', err);
       toast.error(t('networkError'));
@@ -119,32 +141,35 @@ export function ApiKeysSettings() {
 
   if (loading) {
     return (
-      <PageLoading rows={3} />
+      <SettingsLoading rows={3} />
     );
   }
 
-  return (
-    <section className="animate-in fade-in-50 space-y-6 duration-200">
-      <SettingsPanelHead
-        title={t('title')}
-        description={
-          t.rich('description', {
-            apiCode: (chunks: React.ReactNode) => <code className="text-xs">{chunks}</code>,
-            headerCode: (chunks: React.ReactNode) => <code className="text-xs">{chunks}</code>
-          })
-        }
-        action={
-          <RequireRole min="admin">
-            <Button onClick={() => setCreateOpen(true)}>
-              <Plus className="size-4" />
-              {t('newApiKey')}
-            </Button>
-          </RequireRole>
-        }
+  // A card on the API & webhooks page: its title, with the description behind an info button, and one Add button.
+  const groupTitle = (
+    <>
+      <span role="heading" aria-level={3}>{t('title')}</span>
+      <InfoHint
+        text={t.markup('description', { apiCode: (chunks) => chunks, headerCode: (chunks) => chunks })}
+        className="-my-1.5"
       />
+    </>
+  );
+  const addKey = (
+    <RequireRole min="admin">
+      <Button onClick={() => setCreateOpen(true)}>
+        <Plus className="size-4" />
+        {t('newApiKey')}
+      </Button>
+    </RequireRole>
+  );
 
+  return (
+    <section className="animate-in fade-in-50 space-y-10 duration-200" data-support-area="settings.api.keys">
       {keys.length === 0 ? (
         <SettingsGroup
+          title={groupTitle}
+          action={addKey}
           footer={canEditSettings
             ? t.rich('createOneHint', {
                 bold: (chunks: React.ReactNode) => (
@@ -156,11 +181,12 @@ export function ApiKeysSettings() {
           <EmptyState icon={KeyRound} title={t('noApiKeys')} />
         </SettingsGroup>
       ) : (
-        <SettingsGroup>
+        <SettingsGroup title={groupTitle} action={addKey}>
             <ul>
               {keys.map((k) => {
                 const status = keyStatus(k);
                 const inactive = status !== 'active';
+                const oldSecretUntil = expiryEnabled && !inactive ? oldSecretEnd(k) : null;
                 return (
                   <li
                     key={k.id}
@@ -178,13 +204,18 @@ export function ApiKeysSettings() {
                           {k.name}
                         </span>
                         {status === 'revoked' && (
-                          <Badge className="border-transparent bg-muted text-muted-foreground text-[11px] font-medium">
+                          <Badge className="border-transparent bg-muted text-muted-foreground text-xs font-medium">
                             {t('revoked')}
                           </Badge>
                         )}
                         {status === 'expired' && (
-                          <Badge className="border-transparent bg-muted text-muted-foreground text-[11px] font-medium">
+                          <Badge className="border-transparent bg-muted text-muted-foreground text-xs font-medium">
                             {t('expired')}
+                          </Badge>
+                        )}
+                        {expiryEnabled && !inactive && expiresSoon(k) && (
+                          <Badge className="border-transparent bg-amber-500/10 text-amber-800 dark:text-amber-200 text-[11px] font-medium">
+                            {t('expiresSoon')}
                           </Badge>
                         )}
                       </div>
@@ -200,7 +231,7 @@ export function ApiKeysSettings() {
                           k.scopes.map((s) => (
                             <Badge
                               key={s}
-                              className="border-border bg-muted text-muted-foreground text-[10px]"
+                              className="border-border bg-muted text-muted-foreground text-xs"
                             >
                               {s}
                             </Badge>
@@ -217,24 +248,25 @@ export function ApiKeysSettings() {
                           ? ` · ${t('expires', { date: fmtDate(k.expires_at) })}`
                           : ''}
                       </p>
+                      {oldSecretUntil && (
+                        <p className="text-muted-foreground mt-0.5 text-xs">
+                          {t('oldSecretUntil', { date: fmtTime(oldSecretUntil) })}
+                        </p>
+                      )}
                     </div>
 
                     {status === 'active' && (
                       <RequireRole min="admin">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleRevoke(k)}
-                          disabled={revoking === k.id}
-                          className="self-start text-destructive hover:bg-destructive/10 hover:text-destructive sm:self-auto"
-                        >
-                          {revoking === k.id ? (
-                            <Loader2 className="size-4 animate-spin" />
-                          ) : (
-                            <Trash2 className="size-4" />
-                          )}
-                          {t('revoke')}
-                        </Button>
+                        {/* Renew and Revoke sit in the row's more menu, like the webhook rows below. */}
+                        <div className="flex items-center gap-2 self-start sm:self-auto">
+                          {revoking === k.id && <Loader2 className="text-muted-foreground size-4 animate-spin" />}
+                          <SettingsMoreMenu
+                            actions={[
+                              { label: t('renew'), icon: RefreshCw, hidden: !expiryEnabled, onSelect: () => { setRenewKey(k); setRenewOpen(true); } },
+                              { label: t('revoke'), icon: Ban, destructive: true, disabled: revoking === k.id, onSelect: () => void handleRevoke(k) },
+                            ]}
+                          />
+                        </div>
                       </RequireRole>
                     )}
                   </li>
@@ -244,12 +276,206 @@ export function ApiKeysSettings() {
         </SettingsGroup>
       )}
 
+      {logsEnabled && <ApiRequestLog keys={keys.map((k) => ({ id: k.id, name: k.name }))} />}
+
       <CreateKeyDialog
         open={createOpen}
         onOpenChange={setCreateOpen}
         onCreated={load}
+        expiryEnabled={expiryEnabled}
       />
+      {renewKey && (
+        <RenewKeyDialog
+          // A renewed key has a new prefix, so the next renewal starts fresh.
+          key={`${renewKey.id}:${renewKey.key_prefix}`}
+          apiKey={renewKey}
+          open={renewOpen}
+          onOpenChange={setRenewOpen}
+          onRenewed={load}
+        />
+      )}
     </section>
+  );
+}
+
+/** The scopes a new key can be given here: the calling ones only while calling is on. */
+export function apiScopeOptions(): ApiScope[] {
+  return API_SCOPES.filter((scope) => callingPublicEnabled() || !CALL_SCOPES.includes(scope));
+}
+
+/** How long a key lasts, with the date that gives (v3.2-c). */
+function ExpirySelect({ id, value, onChange }: { id: string; value: number | null; onChange: (days: number | null) => void }) {
+  const t = useTranslations('Settings.apiKeys');
+  const { formatWith } = useWorkspaceTime();
+  const label = (days: number | null) => days === null ? t('expiryNone') : days === 365 ? t('expiryYear') : t('expiryDays', { days });
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id} className="text-muted-foreground">{t('expiryLabel')}</Label>
+      <Select value={String(value)} onValueChange={(next) => onChange(next === null || next === 'null' ? null : Number(next))}>
+        <SelectTrigger id={id} className="w-full">
+          <SelectValue>{label(value)}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {EXPIRY_OPTIONS.map((days) => (
+            <SelectItem key={String(days)} value={String(days)}>{label(days)}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {value !== null && (
+        <p className="text-muted-foreground text-xs">
+          {t('expiryOn', { date: formatWith(daysFromNow(value), { year: 'numeric', month: 'short', day: 'numeric' }) })}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The one time a new secret is shown, after creating or renewing a key. */
+function OneTimeSecret({ secret, onDone }: { secret: string; onDone: () => void }) {
+  const t = useTranslations('Settings.apiKeys');
+
+  async function copyKey() {
+    try {
+      await navigator.clipboard.writeText(secret);
+      toast.success(t('copySuccess'));
+    } catch {
+      toast.error(t('copyFailed'));
+    }
+  }
+
+  return (
+    <>
+      <SheetHeader className="p-0 pr-8">
+        <SheetTitle className="text-popover-foreground">
+          {t('copyTitle')}
+        </SheetTitle>
+        <SheetDescription className="text-muted-foreground">
+          {t('copyDesc')}
+        </SheetDescription>
+      </SheetHeader>
+
+      <div className="space-y-1.5">
+        <Label className="text-muted-foreground">{t('apiKeyLabel')}</Label>
+        <div className="flex gap-2">
+          <Input
+            readOnly
+            value={secret}
+            className="font-mono text-xs"
+            onFocus={(e) => e.currentTarget.select()}
+          />
+          <Button type="button" variant="outline" onClick={copyKey}>
+            <Copy className="size-4" />
+            {t('copy')}
+          </Button>
+        </div>
+      </div>
+
+      <SettingsSheetFooter>
+        <Button onClick={onDone}>{t('done')}</Button>
+      </SettingsSheetFooter>
+    </>
+  );
+}
+
+// ------------------------------------------------------------
+// Renew dialog — new secret, the old one works for 24 more hours (v3.2-c).
+// ------------------------------------------------------------
+
+function RenewKeyDialog({
+  apiKey,
+  open,
+  onOpenChange,
+  onRenewed,
+}: {
+  apiKey: ApiKey;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onRenewed: () => void;
+}) {
+  const t = useTranslations('Settings.apiKeys');
+  const { formatWith } = useWorkspaceTime();
+  const [days, setDays] = useState<number | null>(apiKey.expires_at ? 90 : null);
+  const [submitting, setSubmitting] = useState(false);
+  const [secret, setSecret] = useState<string | null>(null);
+  const oldSecretUntil = oldSecretEnd(apiKey);
+  const time = (iso: string) => formatWith(iso, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  // The current secret gets 24 hours, but never more than the key had left.
+  const endsSooner = apiKey.expires_at && new Date(apiKey.expires_at).getTime() - Date.now() < DAY_MS ? apiKey.expires_at : null;
+
+  function change(next: boolean) {
+    // Closing now would lose the one view of the new secret.
+    if (submitting) return;
+    if (!next) setSecret(null);
+    onOpenChange(next);
+  }
+
+  async function handleRenew() {
+    setSubmitting(true);
+    try {
+      const res = await authFetch(`/api/account/api-keys/${apiKey.id}/renew`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expiresInDays: days }),
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(payload.error || t('renewFailed'));
+        return;
+      }
+      setSecret(payload.plaintext as string);
+      toast.success(t('renewSuccess', { name: apiKey.name }));
+      onRenewed();
+    } catch {
+      toast.error(t('networkError'));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Sheet open={open} onOpenChange={change}>
+      <SheetContent size="md" className="w-full gap-4 overflow-y-auto p-4">
+        {secret ? (
+          <OneTimeSecret secret={secret} onDone={() => change(false)} />
+        ) : (
+          <>
+            <SheetHeader className="p-0 pr-8">
+              <SheetTitle className="text-popover-foreground">
+                {t('renewTitle', { name: apiKey.name })}
+              </SheetTitle>
+              <SheetDescription className="text-muted-foreground">
+                {oldSecretUntil
+                  ? t('renewDescPending', { date: time(oldSecretUntil) })
+                  : endsSooner ? t('renewDescExpiring', { date: time(endsSooner) }) : t('renewDesc')}
+              </SheetDescription>
+            </SheetHeader>
+
+            <ExpirySelect id="api-key-renew-expiry" value={days} onChange={setDays} />
+            <p className="text-muted-foreground text-xs">{t('renewLeakHint')}</p>
+
+            <SettingsSheetFooter>
+              <Button
+                variant="outline"
+                onClick={() => change(false)}
+                className="border-border text-muted-foreground hover:bg-muted"
+              >
+                {t('cancel')}
+              </Button>
+              <Button onClick={handleRenew} disabled={submitting}>
+                {submitting ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" />
+                    {t('renewing')}
+                  </>
+                ) : (
+                  t('renew')
+                )}
+              </Button>
+            </SettingsSheetFooter>
+          </>
+        )}
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -261,14 +487,17 @@ function CreateKeyDialog({
   open,
   onOpenChange,
   onCreated,
+  expiryEnabled,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreated: () => void;
+  expiryEnabled: boolean;
 }) {
   const t = useTranslations('Settings.apiKeys');
   const [name, setName] = useState('');
   const [scopes, setScopes] = useState<ApiScope[]>([]);
+  const [expiresInDays, setExpiresInDays] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
   // Once set, we switch from the form to the reveal view.
   const [createdKey, setCreatedKey] = useState<string | null>(null);
@@ -276,6 +505,7 @@ function CreateKeyDialog({
   function reset() {
     setName('');
     setScopes([]);
+    setExpiresInDays(null);
     setSubmitting(false);
     setCreatedKey(null);
   }
@@ -297,7 +527,7 @@ function CreateKeyDialog({
       const res = await authFetch('/api/account/api-keys', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: trimmed, scopes }),
+        body: JSON.stringify({ name: trimmed, scopes, ...(expiresInDays === null ? {} : { expiresInDays }) }),
       });
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -314,16 +544,6 @@ function CreateKeyDialog({
     }
   }
 
-  async function copyKey() {
-    if (!createdKey) return;
-    try {
-      await navigator.clipboard.writeText(createdKey);
-      toast.success(t('copySuccess'));
-    } catch {
-      toast.error(t('copyFailed'));
-    }
-  }
-
   return (
     <Sheet
       open={open}
@@ -334,43 +554,13 @@ function CreateKeyDialog({
     >
       <SheetContent size="md" className="w-full gap-4 overflow-y-auto p-4">
         {createdKey ? (
-          <>
-            <SheetHeader className="p-0 pr-8">
-              <SheetTitle className="text-popover-foreground">
-                {t('copyTitle')}
-              </SheetTitle>
-              <SheetDescription className="text-muted-foreground">
-                {t('copyDesc')}
-              </SheetDescription>
-            </SheetHeader>
-
-            <div className="space-y-1.5">
-              <Label className="text-muted-foreground">{t('apiKeyLabel')}</Label>
-              <div className="flex gap-2">
-                <Input
-                  readOnly
-                  value={createdKey}
-                  className="font-mono text-xs"
-                  onFocus={(e) => e.currentTarget.select()}
-                />
-                <Button type="button" variant="outline" onClick={copyKey}>
-                  <Copy className="size-4" />
-                  {t('copy')}
-                </Button>
-              </div>
-            </div>
-
-            <SheetFooter className="flex-row flex-wrap justify-end p-0">
-              <Button
-                onClick={() => {
-                  reset();
-                  onOpenChange(false);
-                }}
-              >
-                {t('done')}
-              </Button>
-            </SheetFooter>
-          </>
+          <OneTimeSecret
+            secret={createdKey}
+            onDone={() => {
+              reset();
+              onOpenChange(false);
+            }}
+          />
         ) : (
           <>
             <SheetHeader className="p-0 pr-8">
@@ -399,7 +589,7 @@ function CreateKeyDialog({
               <div className="space-y-2">
                 <Label className="text-muted-foreground">{t('scopesLabel')}</Label>
                 <div className="border-border space-y-2 rounded-md border p-3">
-                  {API_SCOPES.map((scope) => (
+                  {apiScopeOptions().map((scope) => (
                     <label
                       key={scope}
                       className="flex cursor-pointer items-start gap-2.5"
@@ -425,21 +615,22 @@ function CreateKeyDialog({
                 <p className="text-muted-foreground text-xs">
                   {t.rich('scopesHint', {
                     code: (chunks: React.ReactNode) => (
-                      <code className="text-[11px]">{chunks}</code>
+                      <code className="text-xs">{chunks}</code>
                     ),
                   })}
                 </p>
               </div>
+
+              {expiryEnabled && <ExpirySelect id="api-key-expiry" value={expiresInDays} onChange={setExpiresInDays} />}
             </div>
 
-            <SheetFooter className="flex-row flex-wrap justify-end p-0">
+            <SettingsSheetFooter>
               <Button
                 variant="outline"
                 onClick={() => {
                   reset();
                   onOpenChange(false);
                 }}
-                className="border-border text-muted-foreground hover:bg-muted"
               >
                 {t('cancel')}
               </Button>
@@ -453,7 +644,7 @@ function CreateKeyDialog({
                   t('createKey')
                 )}
               </Button>
-            </SheetFooter>
+            </SettingsSheetFooter>
           </>
         )}
       </SheetContent>

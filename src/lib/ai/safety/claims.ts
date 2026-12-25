@@ -22,6 +22,8 @@ export const CLAIM_CATEGORIES = [
 export type ClaimCategory = (typeof CLAIM_CATEGORIES)[number];
 
 const STATUS: ReadonlySet<ClaimCategory> = new Set(['payment_confirmed', 'refund_processed', 'attendance_marked', 'appointment_attended', 'order_shipped', 'order_delivered']);
+/** True for an order, payment, refund or visit status; false for a medical claim. */
+export const isStatusClaim = (category: ClaimCategory): boolean => STATUS.has(category);
 
 const PATTERNS: Array<[ClaimCategory, RegExp]> = [
   ['medical_diagnosis', /\b(?:you|it|this|that)\s+(?:most\s+|very\s+)?(?:probably|likely)?\s*(?:have|has|sounds like|seems like|looks like|is likely|could be|might be|is)\b[^.!?\n]{0,30}\b(?:an?\s+)?(?:infection|virus|viral|flu|diabetes|allergy|allergic reaction|disease|disorder|syndrome|deficiency|cancer|migraine|fever|pneumonia|anxiety disorder|depression)\b/i],

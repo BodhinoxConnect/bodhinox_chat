@@ -26,4 +26,14 @@ describe('buyer links back into a storefront session', () => {
       expect(t.$queryRaw).not.toHaveBeenCalled();
     }
   });
+
+  it('opens the checkout on the shop’s own address, but returns from a payment to the app’s address (v1.4-f)', async () => {
+    vi.stubEnv('SHOP_CUSTOM_DOMAIN_ENABLED', 'true');
+    vi.stubEnv('NODE_ENV', 'production');
+    const own = () => ({ $queryRaw: vi.fn(async (sql: TemplateStringsArray) =>
+      (sql.join('').includes('shop_domains') ? [{ hostname: 'shop.brand.com' }] : [{ handle: 'ayur' }])) }) as unknown as TenantTransaction;
+    expect(await sessionLinkTx(own(), 'acc', shop, 'checkout')).toMatch(new RegExp(`^https://shop.brand.com/checkout/${TOKEN}$`));
+    expect(await sessionLinkTx(own(), 'acc', shop, 'done')).toMatch(new RegExp(`^${new URL(process.env.APP_URL!).origin}/s/ayur/checkout/${TOKEN}/done$`));
+    vi.unstubAllEnvs();
+  });
 });

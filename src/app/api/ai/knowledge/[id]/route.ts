@@ -5,7 +5,7 @@ import {
   toErrorResponse,
 } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
-import { loadEmbeddingsKey } from '@/lib/ai/config'
+import { loadEmbeddingRuntime } from '@/lib/ai/embedding-runtime'
 import { ingestDocument } from '@/lib/ai/knowledge'
 import { AiError } from '@/lib/ai/types'
 import { getT } from '@/lib/i18n/translate'
@@ -91,14 +91,11 @@ export async function PATCH(request: Request, { params }: Params) {
     if (!updated) return NextResponse.json({ error: t('common.notFound') }, { status: 404 })
 
     if (content !== undefined) {
-      const { key: embeddingsApiKey, corrupt } = await loadEmbeddingsKey(
-        db,
-        accountId,
-      )
+      const { runtime: embedding, corrupt } = await loadEmbeddingRuntime(db, accountId)
       try {
-        await ingestDocument(db, accountId, { embeddingsApiKey }, id, content)
+        await ingestDocument(db, accountId, { embedding }, id, content)
       } catch (err) {
-        const message = err instanceof AiError ? err.message : t('ai.knowledge.indexingFailed')
+        const message = err instanceof AiError && embedding?.keySource === 'workspace' ? err.message : t('ai.knowledge.indexingFailed')
         console.error('[ai/knowledge/[id] PATCH] ingest error:', err)
         return NextResponse.json(
           {

@@ -1,6 +1,10 @@
+import { randomUUID } from 'node:crypto';
+import { getT } from '@/lib/i18n/translate';
+import { dispatchOnceOrUncertain, NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { providerMediaUrl } from '@/lib/storage/server';
 import { assertInteractiveTargets, bindInteractiveActions } from './interactive-actions';
 import { createInteractiveDelivery } from './interactive-delivery';
+import { chooseTemplateRoute, MARKETING_ROUTE, markMessageRoute, sendTemplateRouted } from './marketing-route';
 import { resolveTemplateMediaParams } from './template-media';
 import { parseSendTimeParams } from './template-send-params';
 import { buildSendComponents, type SendTimeParams } from './template-send-builder';
@@ -33,6 +37,8 @@ import {
   sendMediaMessage,
   sendLocationMessage,
   type MediaKind,
+  type SendTemplateMessageArgs,
+  MetaApiError,
 } from '@/lib/whatsapp/meta-api';
 import {
   validateInteractivePayload,
@@ -55,6 +61,7 @@ import {
 } from '@/lib/whatsapp/sender-config';
 import type { MessageTemplate } from '@/types';
 import { templateFlowTokens } from '@/lib/whatsapp/forms/send';
+import { apiSendMarker } from '@/lib/reports/message-log-config';
 import { getSessionWindow } from '@/lib/inbox/session';
 import { pauseForAgentReplyNow } from '@/lib/inbox/automation-pause';
 import {
@@ -62,6 +69,8 @@ import {
   templateBodyParams,
   templateContentText,
 } from '@/lib/whatsapp/template-body';
+
+const tSend = getT('Validation.templateSend');
 
 export const MEDIA_KINDS = ['image', 'video', 'document', 'audio'] as const;
 export const VALID_MESSAGE_TYPES = [
@@ -105,16 +114,28 @@ export function parseSendLocation(value: unknown): SendLocation | null {
  * Typed failure with a machine `code` and a suggested HTTP `status`.
  * Callers map it to their own response shape (`toErrorResponse` for
  * the dashboard route, the v1 envelope for the public endpoint).
+ *
+ * `send_uncertain` (409): Meta's answer to a template on the marketing route was lost. The send is listed under
+ * Needs review and nothing is sent again.
  */
 export class SendMessageError extends Error {
   readonly code: string;
   readonly status: number;
-  constructor(code: string, message: string, status: number) {
+  /** Meta's error code, only when Meta definitely refused the message (a 4xx answer). */
+  readonly metaCode: number | null;
+  constructor(code: string, message: string, status: number, metaCode: number | null = null) {
     super(message);
     this.name = 'SendMessageError';
     this.code = code;
     this.status = status;
+    this.metaCode = metaCode;
   }
+}
+
+/** Meta's code when its answer is a definite refusal (4xx); null when the message may have gone out. */
+export function definiteMetaCode(err: unknown): number | null {
+  return err instanceof MetaApiError && err.httpStatus >= 400 && err.httpStatus < 500 && Number.isSafeInteger(err.code)
+    ? err.code : null;
 }
 
 /** Map a sender-number failure to the send core's typed error. */
@@ -160,6 +181,8 @@ export interface SendMessageParams {
    * member), so those messages stay unattributed.
    */
   senderId?: string | null;
+  /** Set by the public API only: stored as interactive_payload.sent_via while the message log is on, never sent to Meta. */
+  source?: 'api';
 }
 
 export interface SendMessageResult {
@@ -376,7 +399,7 @@ export async function sendMessageToConversation(
 
   if (messageType === 'interactive') {
     try {
-      await assertInteractiveTargets(db, accountId, interactivePayload!);
+      await assertInteractiveTargets(db, accountId, interactivePayload!, { refuseWebchat: true });
       interactivePayload = bindInteractiveActions(interactivePayload!);
     } catch (error) {
       throw new SendMessageError('bad_request', error instanceof Error ? error.message : 'Invalid interactive action', 400);
@@ -478,18 +501,18 @@ export async function sendMessageToConversation(
   // Anything but a template needs the 24-hour customer service window (the
   // catalogue, form and payment-link sends apply the same rule). Refused here
   // with a clear 409, before the bot is paused or Meta is called.
+  // The newest customer message comes from conversations.last_customer_message_at, a subquery over every
+  // message: a message hidden from the team (v2.4-j) still opened the window, so an agent's
+  // reply is not refused because the agent no longer sees the customer's latest message.
   if (messageType !== 'template') {
-    const { data: lastInbound, error: windowError } = await db
-      .from('messages')
-      .select('created_at')
+    const { data: windowRow, error: windowError } = await db
+      .from('conversations')
+      .select('last_customer_message_at')
       .eq('account_id', accountId)
-      .eq('conversation_id', conversationId)
-      .eq('sender_type', 'customer')
-      .order('created_at', { ascending: false })
-      .limit(1)
+      .eq('id', conversationId)
       .maybeSingle();
     if (windowError) throw new SendMessageError('internal', 'Could not check the customer service window', 503);
-    const lastAt = (lastInbound as { created_at?: string | null } | null)?.created_at ?? null;
+    const lastAt = (windowRow as { last_customer_message_at?: string | null } | null)?.last_customer_message_at ?? null;
     if (!getSessionWindow(lastAt ? new Date(lastAt).toISOString() : null, Date.now()).active) {
       throw new SendMessageError(
         'window_closed',
@@ -509,7 +532,7 @@ export async function sendMessageToConversation(
 
   const interactiveDelivery = messageType === 'interactive' ? createInteractiveDelivery({
     db, accountId, conversationId, senderType: 'agent', senderId, phoneNumberId: config.phone_number_id,
-    accessToken, payload: interactivePayload!, contextMessageId, replyToMessageId: replyToMessageId || undefined,
+    accessToken, payload: interactivePayload!, contextMessageId, replyToMessageId: replyToMessageId || undefined, source: params.source,
   }) : null;
 
   // A template's FLOW buttons each get a fresh form session for this send
@@ -518,20 +541,33 @@ export async function sendMessageToConversation(
     ? await templateFlowTokens({ accountId, buttons: templateRow.buttons, contactId: contact.id, conversationId })
     : undefined;
 
-  const attempt = async (phone: string): Promise<string> => {
+  // Decided once, before the intent and the phone-variant retry, so every variant keeps the route.
+  // No local template row means an unknown category: never the marketing route.
+  const route = messageType === 'template'
+    ? await chooseTemplateRoute({ accountId, phoneNumberId: config.phone_number_id, category: templateRow?.category, recipient: sendTarget })
+    : null;
+  const templateSendParams = () =>
+    resolveTemplateMediaParams(accountId, templateRow, flowTokens ? { ...messageParams, flowTokens } : messageParams);
+  // Marketing route only: resolved before the intent, so a storage failure never looks like an unclear send.
+  let resolvedParams: SendTimeParams | undefined;
+
+  const attempt = async (phone: string): Promise<{ id: string; route?: string }> => {
     if (messageType === 'template') {
-      const result = await sendTemplateMessage({
+      const args: SendTemplateMessageArgs = {
         phoneNumberId: config.phone_number_id,
         accessToken,
         to: phone,
         templateName: templateName!,
         language: sendLanguage,
         template: templateRow ?? undefined,
-        messageParams: await resolveTemplateMediaParams(accountId, templateRow, flowTokens ? { ...messageParams, flowTokens } : messageParams),
+        messageParams: route?.marketing ? resolvedParams : await templateSendParams(),
         params: templateParams || [],
         contextMessageId,
-      });
-      return result.messageId;
+      };
+      const result = route?.marketing
+        ? await sendTemplateRouted(args, { accountId, category: templateRow?.category, cache: route.cache })
+        : await sendTemplateMessage(args);
+      return { id: result.messageId, route: result.route };
     }
     if (isMediaKind) {
       const result = await sendMediaMessage({
@@ -544,10 +580,10 @@ export async function sendMessageToConversation(
         filename: filename || undefined,
         contextMessageId,
       });
-      return result.messageId;
+      return { id: result.messageId };
     }
     if (messageType === 'interactive') {
-      return interactiveDelivery!.send(phone);
+      return { id: await interactiveDelivery!.send(phone) };
     }
     if (location) {
       const result = await sendLocationMessage({
@@ -563,7 +599,7 @@ export async function sendMessageToConversation(
         },
         contextMessageId,
       });
-      return result.messageId;
+      return { id: result.messageId };
     }
     const result = await sendTextMessage({
       phoneNumberId: config.phone_number_id,
@@ -572,7 +608,7 @@ export async function sendMessageToConversation(
       text: contentText!,
       contextMessageId,
     });
-    return result.messageId;
+    return { id: result.messageId };
   };
 
   // Send via Meta — retry across phone-number variants if Meta rejects
@@ -580,18 +616,18 @@ export async function sendMessageToConversation(
   // back to the contact so the next send goes straight through.
   let waMessageId = '';
   let workingPhone = sendTarget;
-  try {
+  let sentRoute: string | undefined;
+  const runVariants = async (): Promise<{ id: string; route?: string }> => {
     // Variants only make sense for a phone number — a BSUID is opaque
     // and has exactly one correct form, so it gets a single attempt.
     const variants = hasValidPhone ? phoneVariants(sanitizedPhone) : [sendTarget];
     let lastError: unknown = null;
 
-    for (const variant of variants) {
+    for (const [variantIndex, variant] of variants.entries()) {
       try {
-        waMessageId = await attempt(variant);
+        const sent = await attempt(variant);
         workingPhone = variant;
-        lastError = null;
-        break;
+        return sent;
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         if (!isRecipientNotAllowedError(message)) {
@@ -599,22 +635,35 @@ export async function sendMessageToConversation(
         }
         lastError = err;
         console.warn(
-          `[send-message] variant "${variant}" rejected by Meta, trying next…`
+          `[send-message] phone variant ${variantIndex + 1}/${variants.length} rejected by Meta, trying next…`
         );
       }
     }
 
-    if (lastError) throw lastError;
+    throw lastError ?? new NotDispatchedError('No phone variant to send to');
+  };
+  try {
+    let sent: { id: string; route?: string };
+    if (route?.marketing) {
+      resolvedParams = await templateSendParams();
+      // One intent for the whole send: an unclear answer is listed under Needs review, never sent again.
+      sent = await dispatchOnceOrUncertain(accountId, `inbox-template:${conversationId}:${randomUUID()}:${MARKETING_ROUTE}`, runVariants);
+    } else {
+      sent = await runVariants();
+    }
+    waMessageId = sent.id;
+    sentRoute = sent.route;
   } catch (err) {
+    if (err instanceof UncertainDispatchError) throw new SendMessageError('send_uncertain', tSend('uncertain'), 409);
     const message =
       err instanceof Error ? err.message : 'Unknown Meta API error';
     console.error('[send-message] Meta send failed for all variants:', message);
-    throw new SendMessageError('meta_error', `Meta API error: ${message}`, 502);
+    throw new SendMessageError('meta_error', `Meta API error: ${message}`, 502, definiteMetaCode(err));
   }
 
   if (hasValidPhone && workingPhone !== sanitizedPhone) {
     console.log(
-      `[send-message] Auto-corrected contact phone: ${sanitizedPhone} → ${workingPhone}`
+      '[send-message] Auto-corrected contact phone to the variant Meta accepted'
     );
     await db
       .from('contacts')
@@ -645,6 +694,16 @@ export async function sendMessageToConversation(
           )
         : (contentText ?? null);
 
+  // A location keeps the same shape an inbound one has (interactive_payload.location).
+  const storedPayload =
+    messageType === 'interactive'
+      ? interactivePayload
+      : location
+        ? { location: { latitude: location.latitude, longitude: location.longitude,
+            name: location.name ?? undefined, address: location.address ?? undefined } }
+        : null;
+  const apiMarker = apiSendMarker(params.source);
+
   const { data: messageRecord, error: msgError } = await db
     .from('messages')
     .insert({
@@ -655,14 +714,7 @@ export async function sendMessageToConversation(
       content_text: persistedText,
       media_url: mediaUrl || null,
       template_name: templateName || null,
-      // A location keeps the same shape an inbound one has (interactive_payload.location).
-      interactive_payload:
-        messageType === 'interactive'
-          ? interactivePayload
-          : location
-            ? { location: { latitude: location.latitude, longitude: location.longitude,
-                name: location.name ?? undefined, address: location.address ?? undefined } }
-            : null,
+      interactive_payload: apiMarker ? { ...storedPayload, ...apiMarker } : storedPayload,
       message_id: waMessageId,
       status: 'sent',
       reply_to_message_id: replyToMessageId || null,
@@ -671,13 +723,16 @@ export async function sendMessageToConversation(
     .single();
 
   if (msgError) {
-    console.error('[send-message] error inserting sent message:', msgError);
+    // Code only: a Postgres error's detail can carry the failing row (message content).
+    console.error('[send-message] error inserting sent message:', msgError.code ?? 'unknown');
     throw new SendMessageError(
       'db_error',
       `Message sent to Meta but failed to save to DB: ${msgError.message}`,
       500
     );
   }
+
+  if (sentRoute) await markMessageRoute(accountId, waMessageId);
 
   const lastMessageText =
     messageType === 'interactive'

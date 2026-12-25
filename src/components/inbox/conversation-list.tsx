@@ -3,6 +3,8 @@
 import './inbox.css';
 import { avatarTone, initials } from '@/lib/ui/avatar-tone';
 import { WindowRing, WindowStrip, WINDOW_TEXT, rowWindow } from './session-rail';
+import { PIN_LIMIT, usePinnedChats, usePinnedConversations } from './pinned-chats';
+import { useStripMode } from './strip-mode';
 import { createPortal } from 'react-dom';
 import { useHeaderSlot } from '@/components/layout/header-slot';
 import { useMatchMedia } from '@/hooks/use-match-media';
@@ -11,19 +13,37 @@ import { contactHandle } from '@/lib/whatsapp/wa-identity';
 
 import { useRouter, useSearchParams } from 'next/navigation';
 import { inboxPath, inScope, type InboxScope } from '@/lib/inbox/inbox-scope';
-import { savedViewChannel } from '@/lib/inbox/saved-filters';
+import {
+  filtersInScope,
+  MAX_SAVED_FILTER_NAME,
+  sameInboxFilters,
+  savedViewChannel,
+  viewsForScope,
+  type SavedFilter,
+} from '@/lib/inbox/saved-filters';
 import {
   labelFilter,
   labelOfFilter,
   listQueryParams,
+  listSession,
   parseInboxFilter,
   type InboxFilter,
   type InboxListQuery,
+  isArchived,
 } from '@/lib/inbox/inbox-filters';
 import { useMyTeamMembers } from '@/components/inbox/use-my-team';
 import { useAgentFilter } from '@/components/inbox/use-agent-filter';
 import type { InboxFolders } from '@/components/inbox/use-inbox-folders';
-import { LabelDot } from '@/components/inbox/label-picker';
+import { AdFreeWindowChip } from '@/components/inbox/ad-referral-badge';
+import { LabelDot, LABEL_DOT_CLASS } from '@/components/inbox/label-picker';
+import { RailCreateDialog } from '@/components/inbox/rail-create-dialog';
+import { useConfirm } from '@/components/ui/confirm-dialog';
+import { useAuth } from '@/hooks/use-auth';
+import { usePresence } from '@/hooks/use-presence';
+import { PresenceDot } from '@/components/presence/presence-dot';
+import { LABEL_COLORS } from '@/types';
+import { InboxFolderBar, buildFolderEntries, isFolderValue } from '@/components/inbox/inbox-folder-bar';
+import { InboxFolderRail, useRailCollapsed, type RailItem, type RailSection } from '@/components/inbox/inbox-folder-rail';
 import type { ConversationLabel } from '@/lib/inbox/labels';
 import {
   Fragment,
@@ -36,6 +56,7 @@ import {
 } from 'react';
 import { createClient } from '@/lib/data/client';
 import { INBOX_FULL_RELOAD_MS, nextSyncCursor, type ListOrder } from '@/lib/inbox/conversations';
+import { TAG_COLOURS, TAG_NAME_MAX, TAGS_CHANGED } from '@/components/inbox/new-tag-form';
 import type { SessionFilter } from '@/lib/inbox/session';
 import {
   BulkRequestError,
@@ -44,15 +65,25 @@ import {
   postBulkAction,
   type BulkAction,
   type InboxListCounts,
+  type InboxFeatures,
 } from '@/components/inbox/inbox-list-api';
+import { DELETED_PREVIEW } from '@/lib/inbox/deleted-message';
+import { HIDDEN_PREVIEW } from '@/lib/inbox/hidden-message';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { toast } from 'sonner';
 import { useSessionClock } from '@/hooks/use-session-clock';
 import { cn } from '@/lib/utils';
+import { Bdi } from '@/components/ui/bdi';
+import { safeName } from '@/lib/ui/bidi';
+import Link from 'next/link';
+import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
+import { CHANNELS_SETTINGS_PATH } from '@/lib/channels/routes';
 import type { Conversation, Tag } from '@/types';
 import { authFetch } from '@/lib/auth/client';
 import { splitSnippet } from '@/lib/inbox/search-snippet';
+import { useMissedCallConversations } from '@/components/calls/call-history/use-missed-call-conversations';
+import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import {
   Search,
   SquarePen,
@@ -63,26 +94,62 @@ import {
   Mail,
   MailOpen,
   SlidersHorizontal,
-  ChevronDown,
+  ListChecks,
+  Activity,
   X,
   Bot,
   Clock,
   AlertTriangle,
+  Megaphone,
+  ShieldAlert,
   Star,
+  Pin,
+  PinOff,
   UserRound,
   Tag as TagIcon,
   Building2,
+  History,
   Phone,
+  PhoneMissed,
   ShieldCheck,
   BellOff,
   CheckCheck,
   AtSign,
+  Bookmark,
+  ChevronDown,
+  MessagesSquare,
+  CircleCheck,
+  Inbox as InboxIcon,
+  TextSearch,
+  UserX,
+  Users,
+  Hash,
+  Layers,
+  Hourglass,
+  TriangleAlert,
+  Zap,
+  Eye,
+  Archive,
+  ArchiveRestore,
+  Ban,
 } from 'lucide-react';
 import { InboxFilterPicker, type FilterCategory } from '@/components/inbox/inbox-filter-picker';
 import { ContactPhoto } from '@/components/inbox/contact-photo';
-import { formatDistanceToNow } from 'date-fns';
+import { NO_FILTERS_V2, listFilterCategories, listFilterChips, useListFilterChoices, type ListFiltersV2 } from '@/components/inbox/list-filters-v2';
+import { format } from 'date-fns';
+
+/** The row's last-message time, short like a phone's chat list: now, 5m, 7h, 3d, then the date. */
+export function shortAgo(at: Date, now: Date = new Date()): string {
+  const minutes = Math.floor((now.getTime() - at.getTime()) / 60000);
+  if (minutes < 1) return 'now';
+  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 1440) return `${Math.floor(minutes / 60)}h`;
+  if (minutes < 7 * 1440) return `${Math.floor(minutes / 1440)}d`;
+  return format(at, 'd MMM');
+}
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
+import { useFormatter } from '@/lib/format/use-formatter';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import { Input } from '@/components/ui/input';
@@ -93,6 +160,9 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
@@ -104,13 +174,15 @@ import {
 } from '@/lib/inbox/lifecycle-view';
 import type { ConversationLifecycleState } from '@/types';
 import {
-  SavedFilterChips,
+  canSaveInboxView,
   SavedFiltersMenu,
   useSavedFilters,
   type InboxFilters,
 } from '@/components/inbox/saved-filters/saved-filters-menu';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { ChannelBadge, conversationChannel } from '@/components/inbox/channel-badge';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { conversationChannel } from '@/components/inbox/channel-badge';
+import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import type { ConversationChannel } from '@/types';
 import {
   ConversationNumberBadge,
@@ -132,6 +204,8 @@ import { useInstagramAccounts, type InstagramAccountOption } from '@/components/
 import { readAccountFilter, withoutStaleIds, writeAccountFilter } from '@/components/inbox/account-filter-storage';
 
 interface ConversationListProps {
+  /** v1.1-f (INBOX_COLLISION_ENABLED): chats another member has open now. Absent while the switch is off. */
+  busyIds?: ReadonlySet<string>;
   activeConversationId: string | null;
   onSelect: (conversation: Conversation) => void;
   /** The loaded rows, in list order: the server filtered and paged them (GET /api/inbox/conversations). */
@@ -150,6 +224,9 @@ interface ConversationListProps {
    * remain, so realtime updates can be checked against the same filter.
    */
   onListState?: (state: { params: string; order: ListOrder; hasMore: boolean }) => void;
+  /** The optional inbox parts that are switched on (the first page reports them); null when none is. */
+  features?: InboxFeatures | null;
+  onFeatures?: (features: InboxFeatures | null) => void;
   /** Ticking rows and the bulk actions (agents and above). */
   canBulk?: boolean;
   /**
@@ -161,6 +238,8 @@ interface ConversationListProps {
   resyncToken?: number;
   /** Extra control in the list header (the page puts message search here). */
   headerAction?: ReactNode;
+  /** Opens message search (the header's search box offers it), seeded with what was typed. */
+  onSearchMessages?: (query: string) => void;
   /** Opens the New message dialog (list header and empty list). */
   onNewMessage?: () => void;
   /** A row's right-click (or Shift+F10) menu action. */
@@ -176,18 +255,27 @@ interface ConversationListProps {
    * data they read. Without it the folders are not offered.
    */
   folders?: InboxFolders;
+  /** Desktop (xl+): where the folder rail renders, left of the list. */
+  railSlot?: HTMLElement | null;
+  /** Desktop (lg+): where the toolbar renders, across the list and the chat. */
+  toolbarSlot?: HTMLElement | null;
 }
 
 /** What a row's context menu can do. */
-export type RowAction = 'read' | 'unread' | 'assign-me' | 'close' | 'reopen';
+export type RowAction = 'read' | 'unread' | 'assign-me' | 'close' | 'reopen' | 'archive' | 'unarchive';
+/** The row menu's actions: the server ones above, plus pinning (kept in this browser). */
+type RowMenuAction = RowAction | 'pin' | 'unpin';
 
 /** The most conversations one "Select all" action reaches (bulk-actions.ts MAX_BULK_CONVERSATIONS). */
 const MAX_BULK = 5000;
 
-/** Views shown as status tabs instead of in the views menu. */
+/** Stages offered in the toolbar's Status menu. */
 const TAB_VIEWS: readonly string[] = ['lifecycle-requesting', 'lifecycle-assigned'];
+/** Views the toolbar shows itself (Status menu and Unread), so they need no chip. */
+const TOOLBAR_VIEWS: readonly string[] = ['all', 'open', 'closed', 'unread', 'waiting', 'expiring-soon', 'favourites', 'failed', 'spam', 'from-ads', 'archived', 'blocked', ...TAB_VIEWS];
 
 export function ConversationList({
+  busyIds,
   activeConversationId,
   onSelect,
   conversations,
@@ -195,19 +283,29 @@ export function ConversationList({
   onConversationsChanged,
   resyncToken = 0,
   headerAction,
+  onSearchMessages,
   channel: scope = 'all',
   folders,
+  railSlot = null,
+  toolbarSlot = null,
   onNewMessage,
   onRowAction,
   onConversationsAppended,
   onListState,
+  features = null,
+  onFeatures,
   canBulk = false,
 }: ConversationListProps) {
   const t = useTranslations('Inbox.conversationList');
   const tFolders = useTranslations('Inbox.folders');
+  const tSaved = useTranslations('Inbox.savedFilters');
   const tl = useTranslations('InboxLifecycle');
   const tn = useTranslations('whatsappNumbers');
   const tci = useTranslations('Inbox.channelInbox');
+  // WhatsApp calls (v2.0-d): the mark on chats with an unreturned missed call, and the link to the call history.
+  const tCalls = useTranslations('Calls');
+  const tResolve = useTranslations('InboxResolve');
+  const missedCalls = useMissedCallConversations(scope !== 'instagram');
   // With two or more numbers each WhatsApp row names its number and a filter
   // appears; Instagram conversations have no number, so the Instagram inbox has neither.
   const { numbers } = useWhatsAppNumbers();
@@ -224,7 +322,19 @@ export function ConversationList({
   // Channel filter: only the All view lists more than one channel.
   const tc = useTranslations('Inbox.channel');
   const allChannels = scope === 'all';
+  // Connected channels: the channel picker shows only with two, and a channel that needs
+  // attention (a lost connection) but is not listed in this inbox is flagged in the header until it is fixed.
+  const { data: workspaceChannels } = useWorkspaceChannels();
+  const channelKinds = ['whatsapp', 'instagram'] as const;
+  const connectedChannels = channelKinds.filter((kind) => workspaceChannels?.channels[kind]?.enabled);
+  const attentionChannels = channelKinds.filter(
+    (kind) => workspaceChannels?.channels[kind]?.enabled && workspaceChannels.channels[kind].state === 'attention'
+      // This inbox's own channels have the banner under the header (inbox-view.tsx).
+      && !allChannels && kind !== scope
+  );
   const [channelFilter, setChannelFilter] = useState<ConversationChannel | null>(null);
+  // Website chat (v1.2-w3): web chats are listed in the All view while the workspace has a widget.
+  const webchatInUse = workspaceChannels?.webchat?.inUse === true;
   const activeChannelFilter = allChannels ? channelFilter : null;
   // Disconnected numbers are offered only while listed conversations are on
   // them (history), marked "(disconnected)".
@@ -262,6 +372,12 @@ export function ConversationList({
   // Written on change; an id the loaded lists no longer have is dropped from storage.
   const numberIds = useMemo(() => numbers.map((n) => n.id), [numbers]);
   const accountIds = useMemo(() => igAccounts.map((a) => a.id), [igAccounts]);
+  // Rows name their channel and number/account only while the workspace has more than one
+  // connected to tell apart (disconnected ones stay in the filter for their history).
+  const connectedNumbers = numbers.filter((n) => !n.removed).length;
+  const connectedAccounts = igAccounts.filter((a) => a.status !== 'disconnected').length;
+  const rowNumbers = multiNumber && connectedNumbers > 1 ? numbers : NO_NUMBERS;
+  const rowAccounts = multiAccount && connectedAccounts > 1 ? igAccounts : NO_ACCOUNTS;
   useEffect(() => {
     writeAccountFilter(scope, withoutStaleIds({ numberId: numberFilter, instagramAccountId: accountFilter }, numberIds, accountIds));
   }, [scope, numberFilter, accountFilter, numberIds, accountIds]);
@@ -315,6 +431,8 @@ export function ConversationList({
   );
 
   const [search, setSearch] = useState('');
+  // The app-header row shows search as an icon until it is opened (or holds a query).
+  const [headerSearchOpen, setHeaderSearchOpen] = useState(false);
   // The server filters by the search box; it waits until typing pauses.
   const [debouncedSearch, setDebouncedSearch] = useState('');
   useEffect(() => {
@@ -364,32 +482,71 @@ export function ConversationList({
   const now = useSessionClock();
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
+  /** The query whose first page has answered: until it is the current one, an empty list is still loading. */
+  const [settledKey, setSettledKey] = useState<string | null>(null);
   // Contact-based filters (issue #272). Tags use OR logic (a conversation
   // matches if its contact carries any selected tag), consistent with
   // Broadcast audience filtering. Company is an exact match on the field.
   const [tags, setTags] = useState<Tag[]>([]);
+  // Bumped after the rail creates or deletes a tag, so the list reloads them.
+  const [tagsVersion, setTagsVersion] = useState(0);
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [selectedCompany, setSelectedCompany] = useState<string | null>(null);
   // WhatsApp consent (opt-in / opt-out); not part of saved views.
   const [consentFilter, setConsentFilter] = useState<ConsentFilter>('any');
   const tConsent = useTranslations('Inbox.consent');
+  // v3.0-b: last message dates, campaign, custom field and who replied last, only while the server has them on.
+  const v2On = features?.filters_v2 === true;
+  const [pickedV2, setPickedV2] = useState<ListFiltersV2>(NO_FILTERS_V2);
+  const filtersV2 = v2On ? pickedV2 : NO_FILTERS_V2;
+  const filterChoices = useListFilterChoices(v2On);
+  const changeV2 = (next: Partial<ListFiltersV2>) => setPickedV2((now) => ({ ...now, ...next }));
+
+  // The member's private saved views capture exactly these controls.
+  const currentFilters: InboxFilters = useMemo(
+    () => ({
+      filter,
+      session: sessionFilter,
+      tagIds: selectedTagIds,
+      company: selectedCompany,
+      numberId: scope === 'instagram' ? null : numberFilter,
+      // Only set when chosen, so views saved before the account filter compare equal.
+      ...(scope !== 'whatsapp' && accountFilter !== null ? { instagramAccountId: accountFilter } : {}),
+      search,
+      channel: savedViewChannel(scope, activeChannelFilter, numberFilter, scope === 'whatsapp' ? null : accountFilter),
+      // v3.0-b: only what is set, for the same reason.
+      ...(filtersV2.lastFrom ? { lastFrom: filtersV2.lastFrom } : {}),
+      ...(filtersV2.lastTo ? { lastTo: filtersV2.lastTo } : {}),
+      ...(filtersV2.campaign ? { campaign: filtersV2.campaign } : {}),
+      ...(filtersV2.customField ? { customField: filtersV2.customField } : {}),
+      ...(filtersV2.lastReplyBy ? { lastReplyBy: filtersV2.lastReplyBy } : {}),
+    }),
+    [filter, sessionFilter, selectedTagIds, selectedCompany, numberFilter, accountFilter, search, scope, activeChannelFilter, filtersV2]
+  );
+  const activeView = viewsForScope(savedStore.allViews, scope).find((view) => sameInboxFilters(filtersInScope(view.filters, scope), currentFilters));
+  // A saved view of one channel shows all its chats; a view with nothing picked is All chats itself.
+  const inSavedView = activeView !== undefined && activeChannelFilter !== null;
 
   // Everything the list filters by, as the server query (inbox-filters.ts).
   const listQuery: InboxListQuery = useMemo(
-    () => ({
-      scope,
-      filter,
-      channel: activeChannelFilter,
-      numberId: activeNumberFilter,
-      instagramAccountId: activeAccountFilter,
-      agent: agentFilter.agent,
-      tagIds: selectedTagIds,
-      company: selectedCompany,
-      consent: consentFilter,
-      search: debouncedSearch,
-      session: sessionFilter,
-    }),
-    [scope, filter, activeChannelFilter, activeNumberFilter, activeAccountFilter, agentFilter.agent, selectedTagIds, selectedCompany, consentFilter, debouncedSearch, sessionFilter]
+    () => {
+      const query: InboxListQuery = {
+        scope,
+        filter,
+        channel: activeChannelFilter,
+        numberId: activeNumberFilter,
+        instagramAccountId: activeAccountFilter,
+        agent: agentFilter.agent,
+        tagIds: selectedTagIds,
+        company: selectedCompany,
+        consent: consentFilter,
+        search: debouncedSearch,
+        session: sessionFilter,
+        ...filtersV2,
+      };
+      return { ...query, session: listSession(query, inSavedView) };
+    },
+    [scope, filter, activeChannelFilter, activeNumberFilter, activeAccountFilter, agentFilter.agent, selectedTagIds, selectedCompany, consentFilter, debouncedSearch, sessionFilter, filtersV2, inSavedView]
   );
   const queryKey = listQueryParams(listQuery).toString();
   const order: ListOrder = sessionFilter === 'active' ? 'window' : 'recent';
@@ -399,10 +556,12 @@ export function ConversationList({
   const loadedRef = useRef(onConversationsLoaded);
   const appendedRef = useRef(onConversationsAppended);
   const changedRef = useRef(onConversationsChanged);
+  const featuresRef = useRef(onFeatures);
   useEffect(() => {
     loadedRef.current = onConversationsLoaded;
     appendedRef.current = onConversationsAppended;
     changedRef.current = onConversationsChanged;
+    featuresRef.current = onFeatures;
   });
   const [counts, setCounts] = useState<InboxListCounts | null>(null);
   const [companies, setCompanies] = useState<string[]>([]);
@@ -429,6 +588,7 @@ export function ConversationList({
         setLoadFailed(false);
         setNextCursor(page.nextCursor);
         if (page.counts) setCounts(page.counts);
+        featuresRef.current?.(page.features ?? null);
         if (page.companies) setCompanies(page.companies);
         loadedRef.current(page.conversations);
       })
@@ -436,7 +596,9 @@ export function ConversationList({
         if (!cancelled) setLoadFailed(true);
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (cancelled) return;
+        setLoading(false);
+        setSettledKey(queryKey);
       });
     return () => {
       cancelled = true;
@@ -513,7 +675,77 @@ export function ConversationList({
     return () => {
       cancelled = true;
     };
+  }, [tagsVersion]);
+  useEffect(() => {
+    const onChanged = () => setTagsVersion((v) => v + 1);
+    window.addEventListener(TAGS_CHANGED, onChanged);
+    return () => window.removeEventListener(TAGS_CHANGED, onChanged);
   }, []);
+
+  // Create and delete labels and tags from the rail. Labels: agents create, owners and admins
+  // delete (D3), through /api/inbox/labels. Tags: admins and above (the tags resource's write role).
+  const { user, accountId, canSendMessages, canManageMembers, canEditSettings } = useAuth();
+  // Pinned chats lead the avatar strip; stored per member on the server (GET /api/inbox/pins).
+  const pins = usePinnedChats(accountId, user?.id);
+  const pinnedSet = useMemo(() => new Set(pins.ids), [pins.ids]);
+  // Who the quick-chat strip shows after the pins: the member's own choice, saved on the server.
+  const [stripMode, setStripMode] = useStripMode(accountId, user?.id);
+  const confirm = useConfirm();
+  const tLabels = useTranslations('Inbox.labels');
+  const tTags = useTranslations('Settings.tagsAndFields');
+  const tNewMessage = useTranslations('Inbox.newMessage');
+  const [creating, setCreating] = useState<'label' | 'tag' | 'view' | null>(null);
+  const createLabel = async (name: string, color: string) => {
+    const res = await authFetch('/api/inbox/labels', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, color }),
+    }).catch(() => null);
+    const body = (await res?.json().catch(() => null)) as { code?: string } | null;
+    if (!res?.ok) {
+      toast.error(body?.code === 'name_taken' ? tLabels('nameTaken') : body?.code === 'limit' ? tLabels('limit') : tLabels('failed'));
+      return false;
+    }
+    folders?.reloadLabels();
+    return true;
+  };
+  const deleteLabel = async (id: string, name: string, value: InboxFilter) => {
+    if (!(await confirm({ title: tLabels('confirmDelete', { name }), confirmLabel: tLabels('deleteAction'), destructive: true }))) return;
+    const res = await authFetch(`/api/inbox/labels/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
+    if (!res?.ok) {
+      toast.error(tLabels('failed'));
+      return;
+    }
+    if (filter === value) selectFilter('all');
+    folders?.reloadLabels();
+  };
+  const createTag = async (name: string, color: string) => {
+    if (!user || !accountId) return false;
+    // account_id is mandatory on every account-scoped insert (NOT NULL + row rules, no default).
+    const { error } = await createClient().from('tags').insert({ user_id: user.id, account_id: accountId, name, color });
+    if (error) {
+      toast.error(tTags('failedToCreateTag'));
+      return false;
+    }
+    toast.success(tTags('tagCreated'));
+    setTagsVersion((v) => v + 1);
+    return true;
+  };
+  const deleteView = async (view: SavedFilter) => {
+    if (!(await confirm({ title: tSaved('deleteTitle'), body: tSaved('deleteBody', { name: view.name }), confirmLabel: tSaved('deleteConfirm'), destructive: true }))) return;
+    await savedStore.remove(view);
+  };
+  const deleteTag = async (tag: Tag) => {
+    if (!(await confirm({ title: tTags('deleteConfirm', { name: tag.name }), confirmLabel: tLabels('deleteAction'), destructive: true }))) return;
+    const { error } = await createClient().from('tags').delete().eq('id', tag.id);
+    if (error) {
+      toast.error(tTags('failedToDeleteTag'));
+      return;
+    }
+    toast.success(tTags('tagDeleted'));
+    setSelectedTagIds((ids) => ids.filter((id) => id !== tag.id));
+    setTagsVersion((v) => v + 1);
+  };
 
   const tagsById = useMemo(() => {
     const m = new Map<string, Tag>();
@@ -524,13 +756,18 @@ export function ConversationList({
   const folderContext = folders?.context;
   // The server filtered and ordered the rows; a channel inbox still shows only
   // its channel, whatever a realtime event put in the list.
-  const filtered = useMemo(
-    () => (allChannels ? conversations : conversations.filter((c) => inScope(scope, c))),
-    [conversations, allChannels, scope]
-  );
+  // One row per conversation, whichever merge (a page, a resync, realtime) listed it twice.
+  const filtered = useMemo(() => {
+    const seen = new Set<string>();
+    return conversations.filter((c) => {
+      if (seen.has(c.id) || (!allChannels && !inScope(scope, c))) return false;
+      seen.add(c.id);
+      return true;
+    });
+  }, [conversations, allChannels, scope]);
 
   // Channel tabs (the All inbox): how many chats each channel holds in the current view.
-  const channelCounts = counts?.channels ?? { all: 0, whatsapp: 0, instagram: 0 };
+  const channelCounts: Record<'all' | ConversationChannel, number> = { webchat: 0, ...(counts?.channels ?? { all: 0, whatsapp: 0, instagram: 0 }) };
   /** Every conversation the filter matches on the server (what "Select all" reaches). */
   const total = Math.max(counts?.total ?? 0, filtered.length);
 
@@ -540,10 +777,35 @@ export function ConversationList({
     return values.map((value) => ({
       value,
       label: (FILTER_OPTIONS.find((o) => o.value === value) ?? FOLDER_OPTIONS.find((o) => o.value === value))?.label ?? value,
-      count: counts?.views[value as keyof InboxListCounts['views']],
+      count: value === 'all' ? counts?.activeWindow : counts?.views[value as keyof InboxListCounts['views']],
     }));
   }, [counts, folders, FILTER_OPTIONS, FOLDER_OPTIONS]);
 
+  // I1: the folder row (All, Unassigned, Mine, Reminders, My team, one per label), each with its count.
+  const folderEntries = useMemo(
+    () =>
+      buildFolderEntries({
+        names: {
+          all: tFolders('all'),
+          unassigned: tFolders('unassigned'),
+          mine: tFolders('mine'),
+          reminders: tFolders('reminders'),
+          myTeam: t('filterMyTeam'),
+        },
+        // All counts the chats it lists: the open windows, without History.
+        views: counts ? { ...counts.views, all: counts.activeWindow } : undefined,
+        hasFolders: Boolean(folders),
+        reminders: folders?.reminders,
+        labels: folders?.labels,
+        links: folders?.links,
+        hasTeam: Boolean(myTeam),
+      }),
+    [tFolders, t, counts, folders, myTeam]
+  );
+
+  // History: every chat whose customer has not written for 24 hours, resolved or not (AiSensy's History).
+  const inHistory = sessionFilter === 'expired' && filter === 'all';
+  const historyCount = counts ? Math.max(0, counts.views.all - counts.activeWindow) : undefined;
   const activeWindowCount = counts?.activeWindow ?? 0;
   const sessionCounts = { expired: counts?.windows.expired ?? 0 };
 
@@ -603,9 +865,9 @@ export function ConversationList({
       setBulkBusy(false);
     }
   }, [allMatching, queryKey, selected, t, folders, clearSelection]);
-  // Every matching conversation, and resolving, ask first; a few ticked rows act at once.
+  // Every matching conversation, resolving and archiving ask first; a few ticked rows act at once.
   const askBulk = (action: BulkAction, label: string) => {
-    if (allMatching || action.type === 'resolve') setConfirmAction({ action, label });
+    if (allMatching || action.type === 'resolve' || action.type === 'archive') setConfirmAction({ action, label });
     else void runBulk(action);
   };
   const loadedIds = filtered.map((c) => c.id);
@@ -626,6 +888,7 @@ export function ConversationList({
     setSelectedCompany(null);
     setSessionFilter('all');
     setNumberFilter(null);
+    setAccountFilter(null);
     setChannelFilter(null);
     setAgentFilter(null);
     setConsentFilter('any');
@@ -652,21 +915,6 @@ export function ConversationList({
     LIFECYCLE_OPTIONS.find((o) => o.value === filter) ??
     (labelOfFilter(filter) ? { label: tFolders('labels'), value: filter } : undefined);
 
-  // The member's private saved views capture exactly these controls.
-  const currentFilters: InboxFilters = useMemo(
-    () => ({
-      filter,
-      session: sessionFilter,
-      tagIds: selectedTagIds,
-      company: selectedCompany,
-      numberId: scope === 'instagram' ? null : numberFilter,
-      // Only set when chosen, so views saved before the account filter compare equal.
-      ...(scope !== 'whatsapp' && accountFilter !== null ? { instagramAccountId: accountFilter } : {}),
-      search,
-      channel: savedViewChannel(scope, activeChannelFilter, numberFilter, scope === 'whatsapp' ? null : accountFilter),
-    }),
-    [filter, sessionFilter, selectedTagIds, selectedCompany, numberFilter, accountFilter, search, scope, activeChannelFilter]
-  );
   const applySavedFilters = (next: InboxFilters) => {
     setSessionFilter(next.session);
     setSelectedTagIds(next.tagIds);
@@ -674,6 +922,9 @@ export function ConversationList({
     setNumberFilter(next.numberId);
     setAccountFilter(next.instagramAccountId ?? null);
     setSearch(next.search);
+    setPickedV2(v2On
+      ? { lastFrom: next.lastFrom ?? null, lastTo: next.lastTo ?? null, campaign: next.campaign ?? null, customField: next.customField ?? null, lastReplyBy: next.lastReplyBy ?? null }
+      : NO_FILTERS_V2);
     if (allChannels) setChannelFilter(next.channel);
     selectFilter(next.filter);
   };
@@ -686,7 +937,60 @@ export function ConversationList({
   // Everything that narrows the list besides the view, channel and sort: the "+ Filter" picker.
   const consentLabel = (value: ConsentFilter) =>
     value === 'any' ? tConsent('any') : tConsent(value === 'opted_in' ? 'optedIn' : value === 'opted_out' ? 'optedOut' : 'none');
+  // Views that are not a folder or a status tab: one pick, shown as a removable chip.
+  // The picker leaves out what the toolbar's Status menu and Unread toggle or a rail folder already offer:
+  // one filter, one place. Whatever view is left (Unassigned without folders, My team) stays here.
+  const viewOptions = [
+    ...FILTER_OPTIONS.filter((opt) => !isFolderValue(folderEntries, opt.value)),
+    ...FOLDER_OPTIONS.filter((opt) => !isFolderValue(folderEntries, opt.value)),
+  ].filter((opt) => !TOOLBAR_VIEWS.includes(opt.value));
+  // Wide screens show the rail, whose Tags section is the same list.
+  const tagsInRail = useMatchMedia('(min-width: 1280px)') && railSlot !== null;
   const filterCategories: FilterCategory[] = [
+    ...(viewOptions.length > 0
+      ? [
+          {
+            id: 'status',
+            label: t('filterStatus'),
+            icon: <ListChecks />,
+            options: [
+              { id: 'all', label: t('filterAll'), reset: true, selected: !viewOptions.some((opt) => opt.value === filter), onSelect: () => selectFilter('all') },
+              ...viewOptions.map((opt) => ({
+                id: opt.value,
+                label: opt.label,
+                hint: viewCount(opt.value)?.toString(),
+                selected: filter === opt.value,
+                onSelect: () => selectFilter(opt.value),
+              })),
+            ],
+          },
+        ]
+      : []),
+    {
+      id: 'session',
+      label: t('session'),
+      icon: <Clock />,
+      // "Active" is in the Status menu; the picker offers only the closed window.
+      options: (['all', 'expired'] as const).map((value) => ({
+        id: value,
+        label: t(value === 'all' ? 'allSessions' : 'sessionExpired'),
+        reset: value === 'all',
+        hint: value === 'expired' ? String(sessionCounts.expired) : undefined,
+        selected: sessionFilter === value,
+        onSelect: () => setSessionFilter(value),
+      })),
+    },
+    {
+      id: 'lifecycle',
+      label: t('lifecycle'),
+      icon: <Activity />,
+      options: LIFECYCLE_OPTIONS.map((opt) => ({
+        id: opt.value,
+        label: opt.label,
+        selected: filter === opt.value,
+        onSelect: () => selectFilter(filter === opt.value ? 'all' : opt.value),
+      })),
+    },
     {
       id: 'consent',
       label: tConsent('filter'),
@@ -726,7 +1030,7 @@ export function ConversationList({
           },
         ]
       : []),
-    ...(tags.length > 0
+    ...(tags.length > 0 && !tagsInRail
       ? [
           {
             id: 'tags',
@@ -804,14 +1108,22 @@ export function ConversationList({
           },
         ]
       : []),
+    ...listFilterCategories({ on: v2On, value: filtersV2, choices: filterChoices, t, onChange: changeV2 }),
   ];
+  const v2Chips = listFilterChips({ value: filtersV2, choices: filterChoices, t });
+  // A view picked in the builder (not a folder or a toolbar status, which show their own state) and an expired-window pick.
+  const viewPicked = !TOOLBAR_VIEWS.includes(filter) && !isFolderValue(folderEntries, filter);
+  const expiredPicked = sessionFilter === 'expired' && !inHistory;
   const pickedCount =
+    (viewPicked ? 1 : 0) +
+    (expiredPicked ? 1 : 0) +
     selectedTagIds.length +
     (selectedCompany !== null ? 1 : 0) +
     (activeNumberFilter !== null ? 1 : 0) +
     (activeAccountFilter !== null ? 1 : 0) +
     (agentFilter.agent ? 1 : 0) +
-    (consentFilter !== 'any' ? 1 : 0);
+    (consentFilter !== 'any' ? 1 : 0) +
+    v2Chips.length;
 
   // Up / Down move through the list (not while typing, or with a menu or dialog open).
   const filteredRef = useRef<Conversation[]>([]);
@@ -846,6 +1158,8 @@ export function ConversationList({
   }, [activeConversationId, onSelect]);
 
   const [rowMenu, setRowMenu] = useState<{ conversation: Conversation; x: number; y: number } | null>(null);
+  // The pinned chats in pin order (newest pin first); one outside the loaded page is read on its own.
+  const pinnedConversations = usePinnedConversations(pins.ids, conversations, scope);
   const remindersById = useMemo(() => {
     const map = new Map<string, string>();
     for (const r of folders?.reminders ?? []) {
@@ -856,116 +1170,61 @@ export function ConversationList({
     return map;
   }, [folders?.reminders]);
 
-  // Desktop: the open-window avatars sit in the app header's middle; phones and tablets keep them in the list.
+  // Desktop: the quick-chat avatars sit in the app header's middle; phones and tablets keep them in the list.
   const headerSlot = useHeaderSlot();
   const desktop = useMatchMedia('(min-width: 1024px)');
   const stripInHeader = desktop && headerSlot !== null;
   const windowStrip = (
-    <WindowStrip conversations={filtered} now={now} activeConversationId={activeConversationId} onSelect={handleSelect} compact={stripInHeader} />
+    <WindowStrip
+      conversations={filtered}
+      pinned={pinnedConversations}
+      now={now}
+      activeConversationId={activeConversationId}
+      onSelect={handleSelect}
+      compact={stripInHeader}
+      mode={stripMode}
+      onModeChange={(mode) => {
+        void setStripMode(mode).then((saved) => {
+          if (!saved) toast.error(t('windowStripSaveFailed'));
+        });
+      }}
+      userId={user?.id}
+    />
   );
 
-  const searchBox = (
-    <div className="relative min-w-0">
-      <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" aria-hidden />
+  const searchField = (className?: string, header = false) => (
+    <div className={cn('relative min-w-0', className)}>
+      <Search className="text-muted-foreground pointer-events-none absolute top-1/2 start-2.5 h-4 w-4 -translate-y-1/2" aria-hidden />
       <Input
         type="search"
         value={search}
         onChange={handleSearchChange}
         placeholder={t('searchPlaceholder')}
         aria-label={t('searchPlaceholder')}
-        className="border-border bg-muted text-foreground placeholder-muted-foreground focus:border-primary/50 h-9 rounded-full pl-9 text-[13px]"
+        data-list-search
+        autoFocus={header}
+        onBlur={header ? () => { if (!search) setHeaderSearchOpen(false); } : undefined}
+        onKeyDown={header ? (event) => { if (event.key === 'Escape' && !search) setHeaderSearchOpen(false); } : undefined}
+        className="border-border bg-muted text-foreground placeholder-muted-foreground focus:border-primary/50 h-8 rounded-lg ps-8 text-[13px] pointer-coarse:h-11"
       />
     </div>
   );
 
-  const chipClass = (on: boolean) =>
-    cn(
-      'inline-flex h-7 pointer-coarse:h-11 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1',
-      on ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-    );
-  const inMoreMenu = (filter !== 'all' && !TAB_VIEWS.includes(filter)) || sessionFilter === 'expired';
-
-  // Every view that is not a chip: waiting, my team, expiring soon, folders, labels, lifecycle.
-  const moreViews = (
-    <DropdownMenu>
-      <DropdownMenuTrigger data-view-menu className={cn(chipClass(inMoreMenu), 'gap-1')}>
-        <span className="max-w-32 truncate">
-          {sessionFilter === 'expired' && filter === 'all' ? t('sessionExpired') : inMoreMenu ? (activeFilter?.label ?? t('moreViews')) : t('moreViews')}
-        </span>
-        <ChevronDown className="size-3.5 opacity-60" aria-hidden />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="border-border bg-popover max-h-[70vh] w-60 overflow-y-auto">
-        {FILTER_OPTIONS.map((opt) => (
-          <DropdownMenuItem
-            key={opt.value}
-            onClick={() => {
-              if (opt.value === 'all') setSessionFilter('all');
-              selectFilter(opt.value);
-            }}
-            className={cn('gap-3 text-sm', filter === opt.value ? 'text-primary' : 'text-popover-foreground')}
-          >
-            <span className="flex-1">{opt.label}</span>
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator className="bg-border" />
-        <DropdownMenuItem
-          onClick={() => setSessionFilter(sessionFilter === 'expired' ? 'all' : 'expired')}
-          className={cn('gap-3 text-sm', sessionFilter === 'expired' ? 'text-primary' : 'text-popover-foreground')}
-        >
-          <span className="flex-1">{t('sessionExpired')}</span>
-          <span className="text-muted-foreground text-xs tabular-nums">{sessionCounts.expired}</span>
-        </DropdownMenuItem>
-        {FOLDER_OPTIONS.length > 0 && (
-          <>
-            <DropdownMenuSeparator className="bg-border" />
-            {FOLDER_OPTIONS.map((opt) => (
-              <DropdownMenuItem
-                key={opt.value}
-                onClick={() => selectFilter(opt.value)}
-                className={cn('gap-3 text-sm', filter === opt.value ? 'text-primary' : 'text-popover-foreground')}
-              >
-                <span className="flex-1">{opt.label}</span>
-              </DropdownMenuItem>
-            ))}
-          </>
-        )}
-        {LABEL_OPTIONS.length > 0 && (
-          <>
-            <DropdownMenuSeparator className="bg-border" />
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>{tFolders('labels')}</DropdownMenuLabel>
-              {LABEL_OPTIONS.map((opt) => (
-                <DropdownMenuItem
-                  key={opt.value}
-                  onClick={() => selectFilter(opt.value)}
-                  className={cn('gap-2 text-sm', filter === opt.value ? 'text-primary' : 'text-popover-foreground')}
-                >
-                  <LabelDot color={opt.labelInfo.color} />
-                  <span className="truncate">{opt.label}</span>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuGroup>
-          </>
-        )}
-        <DropdownMenuSeparator className="bg-border" />
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>{t('lifecycle')}</DropdownMenuLabel>
-          {LIFECYCLE_OPTIONS.map((opt) => (
-            <DropdownMenuItem
-              key={opt.value}
-              onClick={() => selectFilter(opt.value)}
-              className={cn('text-sm', filter === opt.value ? 'text-primary' : 'text-popover-foreground')}
-            >
-              {opt.label}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-
   const pickedChips = (
     <>
+      {viewPicked && (
+        <button type="button" data-view-chip={filter} onClick={() => selectFilter('all')} className={chip}>
+          <span className="max-w-32 truncate">{activeFilter?.label ?? t('views')}</span>
+          <X className="h-3 w-3" aria-hidden />
+        </button>
+      )}
+      {expiredPicked && (
+        <button type="button" onClick={() => setSessionFilter('all')} className={chip}>
+          <Clock className="h-3 w-3" aria-hidden />
+          <span className="max-w-28 truncate">{t('sessionExpired')}</span>
+          <X className="h-3 w-3" aria-hidden />
+        </button>
+      )}
       {agentFilter.agent && (
         <button type="button" data-agent-filter onClick={() => agentFilter.setAgent(null)} className={chip}>
           <span className="max-w-40 truncate">
@@ -1009,70 +1268,53 @@ export function ConversationList({
           <X className="h-3 w-3" aria-hidden />
         </button>
       )}
+      {v2Chips.map(({ id, icon: Icon, label, clear }) => (
+        <button type="button" key={id} data-filter-chip={id} onClick={() => changeV2(clear)} className={chip}>
+          <Icon className="h-3 w-3" aria-hidden />
+          <span className="max-w-28 truncate"><Bdi>{label}</Bdi></span>
+          <X className="h-3 w-3" aria-hidden />
+        </button>
+      ))}
     </>
   );
   // Only real chips, each with its own ×. The channel toggle and status tabs already show their own state.
   const hasPickedChips = pickedCount > 0;
 
-  const tools = (
-    <>
-      <InboxFilterPicker categories={filterCategories} activeCount={pickedCount} iconOnly />
-      <SavedFiltersMenu current={currentFilters} onApply={applySavedFilters} scope={scope} store={savedStore} iconOnly />
-      {headerAction}
-      {canBulk && (
-        <button
-          type="button"
-          onClick={() => (selecting ? clearSelection() : setSelectMode(true))}
-          aria-pressed={selecting}
-          data-select-mode
-          className="text-primary inline-flex h-11 shrink-0 items-center rounded-lg px-2 text-sm font-medium"
-        >
-          {selecting ? t('done') : t('select')}
-        </button>
-      )}
-      {onNewMessage && (
-        <button
-          type="button"
-          onClick={onNewMessage}
-          aria-label={t('newMessage')}
-          title={t('newMessage')}
-          data-new-message
-          className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex size-8 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150"
-        >
-          <SquarePen className="h-4 w-4" aria-hidden />
-        </button>
-      )}
-    </>
-  );
+  // The builder's footer: clear what it picked, or save every current filter as a private view.
+  const clearPicked = () => {
+    if (viewPicked) selectFilter('all');
+    if (expiredPicked) setSessionFilter('all');
+    setSelectedTagIds([]);
+    setSelectedCompany(null);
+    setNumberFilter(null);
+    setAccountFilter(null);
+    setAgentFilter(null);
+    setConsentFilter('any');
+    setPickedV2(NO_FILTERS_V2);
+  };
+  const viewSave =
+    savedStore.loaded && canSaveInboxView(savedStore.allViews, currentFilters, scope)
+      ? {
+          label: t('saveAsView'),
+          placeholder: tSaved('namePlaceholder'),
+          maxLength: MAX_SAVED_FILTER_NAME,
+          onSaveNamed: (name: string) => savedStore.save(name, currentFilters),
+        }
+      : null;
 
-  const channelTabs =
-  allChannels && (
-      <div role="tablist" aria-label={tc('filterLabel')} className="bg-muted grid grid-cols-3 gap-0.5 rounded-lg p-0.5" data-channel-tabs>
-        {([null, 'whatsapp', 'instagram'] as const).map((value) => {
-          const on = activeChannelFilter === value;
-          return (
-            <button
-              key={value ?? 'all'}
-              type="button"
-              role="tab"
-              aria-selected={on}
-              onClick={() => setChannelFilter(value)}
-              className={cn(
-                'flex h-7 min-w-0 items-center justify-center gap-1 rounded-md px-1.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-2',
-                on ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
-              )}
-            >
-              {value && <ChannelDot channel={value} />}
-              <span className="truncate">{value ? tc(value) : t('filterAll')}</span>
-              <span className="text-muted-foreground shrink-0 tabular-nums">{channelCounts[value ?? 'all']}</span>
-            </button>
-          );
-        })}
-      </div>
-  );
+  // ---------------------------------------------------------------- toolbar (ManyChat's one row)
+  // Small outlined pills; a pill that narrows the list turns accent.
+  const pill =
+    'border-border text-foreground hover:bg-muted data-popup-open:bg-muted inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 pointer-coarse:h-11';
+  const pillOn = 'bg-primary/10 text-primary hover:bg-primary/15 border-transparent';
+  // Desktop (lg+): one toolbar row across the list and the chat. It is a size container:
+  // below 56rem the Unread and channel pills drop their names to icons (kept for screen readers).
+  const toolbarInSlot = desktop && toolbarSlot !== null;
+  const pillLabel = toolbarInSlot ? 'sr-only @4xl:not-sr-only' : undefined;
 
-  // Status tabs. Clicking the selected tab again goes back to every chat.
-  const statusTabs = [
+  // The open-window queue (chats you can still answer for free). Requesting and Intervened are not offered:
+  // Requesting is the rail's Unassigned, and the rail's Team covers who has a chat. Picking it again goes back to every chat.
+  const stageOptions = [
     {
       key: 'active',
       label: t('tabActive'),
@@ -1083,71 +1325,714 @@ export function ConversationList({
         selectFilter('all');
       },
     },
-    ...(['lifecycle-requesting', 'lifecycle-assigned'] as const).map((value) => ({
-      key: value,
-      label: t(value === 'lifecycle-requesting' ? 'tabRequesting' : 'tabIntervened'),
-      count: viewCount(value),
-      on: filter === value && sessionFilter !== 'active',
-      pick: () => {
-        setSessionFilter('all');
-        selectFilter(filter === value ? 'all' : value);
-      },
-    })),
   ];
-  const statusTabBar = (
-    <div role="group" aria-label={t('views')} data-status-tabs className="border-border flex border-b">
-      {statusTabs.map((tab) => (
-        <button
-          key={tab.key}
-          type="button"
-          aria-pressed={tab.on}
-          onClick={tab.pick}
-          className={cn(
-            'relative flex h-10 min-w-0 flex-1 items-center justify-center px-1 text-[11px] font-semibold tracking-[0.04em] whitespace-nowrap uppercase transition-colors duration-150',
-            tab.on
-              ? 'text-primary after:bg-primary after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:rounded-t-full'
-              : 'text-muted-foreground hover:text-foreground'
-          )}
-        >
-          <span className="truncate">{tab.label}</span>&nbsp;<span className="tabular-nums">({tab.count ?? 0})</span>
-        </button>
-      ))}
+  const stageOn = stageOptions.find((stage) => stage.on);
+  // "All" here, not "All chats": the rail's first folder already says that.
+  const statusChoices = (['open', 'closed', 'all'] as const).map((value) => ({
+    value,
+    label: t(value === 'open' ? 'statusOpen' : value === 'closed' ? 'statusClosed' : 'filterAll'),
+    on: !stageOn && filter === value,
+  }));
+  // Views without a count of their own (the server counts only the rail's folders), so they live here.
+  // Needs attention: waiting on your reply, the window closing soon, and sends that failed.
+  const attentionViews = [
+    { value: 'waiting' as const, label: t('filterWaiting') },
+    { value: 'expiring-soon' as const, label: t('filterExpiringSoon') },
+    ...(folders ? [{ value: 'failed' as const, label: tFolders('failed') }] : []),
+  ];
+  const favouriteViews = folders ? [{ value: 'favourites' as const, label: tFolders('favourites') }] : [];
+  // spam-a: WhatsApp chats only, and only while the switch is on.
+  const spamViews = features?.spam && scope !== 'instagram' ? [{ value: 'spam' as const, label: tFolders('spam') }] : [];
+  // ie-d: chats that came from an ad; WhatsApp only, and only while the switch is on.
+  const adViews = features?.ad_chats && scope !== 'instagram' ? [{ value: 'from-ads' as const, label: tFolders('fromAds') }] : [];
+  // v3.0-a: resolved chats a member archived, on every channel, only while the switch is on.
+  const archiveViews = features?.archive ? [{ value: 'archived' as const, label: tResolve('view') }] : [];
+  // v3.0-b: chats whose contact is blocked in the app; they stay in the other views too.
+  const blockedViews = v2On ? [{ value: 'blocked' as const, label: tFolders('blocked') }] : [];
+  const moreViews = [...attentionViews, ...favouriteViews, ...adViews, ...spamViews, ...archiveViews, ...blockedViews];
+  const moreViewOn = moreViews.find((view) => view.value === filter);
+  const statusPicked = statusChoices.find((choice) => choice.on && choice.value !== 'all');
+  // Nothing narrowed: the button names what it picks ("Status"), never the rail's "All chats".
+  // A link can still open a lifecycle view (Analytics' handoffs opens Requesting): name it on the button.
+  const linkedStage =
+    filter === 'lifecycle-requesting' ? t('tabRequesting') : filter === 'lifecycle-assigned' ? t('tabIntervened') : null;
+  const statusLabel = stageOn?.label ?? linkedStage ?? moreViewOn?.label ?? statusPicked?.label ?? t('filterStatus');
+  const statusMenu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        data-status-menu
+        title={t('filterStatus')}
+        className={cn(pill, (stageOn || linkedStage || moreViewOn || statusPicked) && pillOn)}
+      >
+        <span className="max-w-32 truncate">{statusLabel}</span>
+        <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="min-w-60">
+        {/* Grouped under small headings; each choice has its icon, its count in a soft pill, and a check when on. */}
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{t('chats')}</DropdownMenuLabel>
+          {statusChoices.map((choice) => (
+            <DropdownMenuItem
+              key={choice.value}
+              data-status-choice={choice.value}
+              onClick={() => {
+                setSessionFilter('all');
+                selectFilter(choice.value);
+              }}
+            >
+              {choice.value === 'open' ? <InboxIcon /> : choice.value === 'closed' ? <CircleCheck /> : <Layers />}
+              <span className="flex-1">{choice.label}</span>
+              <StatusCount value={viewCount(choice.value)} />
+              <Check className={cn('size-3.5', choice.on ? 'text-primary' : 'invisible')} strokeWidth={2.5} aria-hidden />
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{t('needsAttention')}</DropdownMenuLabel>
+          {attentionViews.map((view) => (
+            <DropdownMenuItem
+              key={view.value}
+              data-status-choice={view.value}
+              onClick={() => {
+                setSessionFilter('all');
+                selectFilter(filter === view.value ? 'all' : view.value);
+              }}
+            >
+              {view.value === 'waiting' ? <Clock /> : view.value === 'expiring-soon' ? <Hourglass /> : <TriangleAlert className="text-destructive" />}
+              <span className="flex-1">{view.label}</span>
+              <Check className={cn('size-3.5', filter === view.value ? 'text-primary' : 'invisible')} strokeWidth={2.5} aria-hidden />
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{t('moreViews')}</DropdownMenuLabel>
+          {stageOptions.map((stage) => (
+            <DropdownMenuItem key={stage.key} data-stage={stage.key} onClick={stage.pick}>
+              <Zap />
+              <span className="flex-1">{stage.label}</span>
+              <StatusCount value={stage.count ?? 0} />
+              <Check className={cn('size-3.5', stage.on ? 'text-primary' : 'invisible')} strokeWidth={2.5} aria-hidden />
+            </DropdownMenuItem>
+          ))}
+          {[...favouriteViews, ...adViews, ...spamViews, ...archiveViews, ...blockedViews].map((view) => (
+            <DropdownMenuItem
+              key={view.value}
+              data-status-choice={view.value}
+              onClick={() => {
+                setSessionFilter('all');
+                selectFilter(filter === view.value ? 'all' : view.value);
+              }}
+            >
+              {view.value === 'spam' ? <ShieldAlert /> : view.value === 'from-ads' ? <Megaphone /> : view.value === 'archived' ? <Archive /> : view.value === 'blocked' ? <Ban /> : <Star />}
+              <span className="flex-1">{view.label}</span>
+              {view.value === 'spam' && <StatusCount value={counts?.spam ?? 0} />}
+              <Check className={cn('size-3.5', filter === view.value ? 'text-primary' : 'invisible')} strokeWidth={2.5} aria-hidden />
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  const unreadOn = filter === 'unread';
+  const unreadToggle = (
+    <button
+      type="button"
+      aria-pressed={unreadOn}
+      data-unread-toggle
+      onClick={() => selectFilter(unreadOn ? 'all' : 'unread')}
+      title={t('filterUnread')}
+      className={cn(pill, unreadOn && pillOn)}
+    >
+      <Mail className="size-3.5 shrink-0" aria-hidden />
+      {/* A narrow toolbar keeps the icon and count; the name stays for screen readers. */}
+      <span className={pillLabel}>{t('filterUnread')}</span>
+      {(counts?.views.unread ?? 0) > 0 && <span className="text-muted-foreground tabular-nums">{counts?.views.unread}</span>}
+    </button>
+  );
+
+  // The All inbox lists both channels; a channel inbox has nothing to pick. Each channel lists its
+  // WhatsApp numbers or Instagram accounts below it (when there is more than one): picking one
+  // shows that channel and that number or account (the same filters the Filter picker sets).
+  const pickChannel = (value: ConversationChannel | null) => {
+    setChannelFilter(value);
+    setNumberFilter(null);
+    setAccountFilter(null);
+  };
+  const pickNumber = (id: string) => { setChannelFilter('whatsapp'); setAccountFilter(null); setNumberFilter(id); };
+  const pickAccount = (id: string) => { setChannelFilter('instagram'); setNumberFilter(null); setAccountFilter(id); };
+  const channelSubs = (value: ConversationChannel) =>
+    value === 'webchat' ? []
+    : value === 'whatsapp'
+      ? multiNumber ? filterNumbers.map((n) => ({ id: n.id, label: numberOptionLabel(n, tn), on: activeNumberFilter === n.id, pick: () => pickNumber(n.id) })) : []
+      : multiAccount ? filterAccounts.map((a) => ({ id: a.id, label: accountOptionLabel(a, tAccount), on: activeAccountFilter === a.id, pick: () => pickAccount(a.id) })) : [];
+  const subPicked = activeChannelFilter === 'whatsapp' ? activeNumberFilter !== null && activeNumberFilter !== NO_NUMBER
+    : activeChannelFilter === 'instagram' ? activeAccountFilter !== null && activeAccountFilter !== NO_ACCOUNT : false;
+  const channelMenuLabel = !activeChannelFilter ? tc('all')
+    : subPicked ? (activeChannelFilter === 'whatsapp' ? numberFilterLabel : accountFilterLabel)
+    : tc(activeChannelFilter);
+  const channelMenu = allChannels && (connectedChannels.length + (webchatInUse ? 1 : 0) !== 1 || !!activeChannelFilter) && (
+    <DropdownMenu>
+      <DropdownMenuTrigger data-channel-menu title={tc('filterLabel')} className={cn(pill, activeChannelFilter && pillOn)}>
+        {activeChannelFilter ? (
+          <ChannelDot channel={activeChannelFilter} />
+        ) : (
+          <MessagesSquare className={cn('size-3.5 shrink-0', toolbarInSlot ? '@4xl:hidden' : 'hidden')} aria-hidden />
+        )}
+        <span className={cn(pillLabel, 'max-w-40 truncate')}>{channelMenuLabel}</span>
+        <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="border-border bg-popover w-64">
+        {(webchatInUse ? [null, 'whatsapp', 'instagram', 'webchat'] as const : [null, 'whatsapp', 'instagram'] as const).map((value) => {
+          const subs = value ? channelSubs(value) : [];
+          const row = (
+            <>
+              {value ? <ChannelDot channel={value} /> : <span className="size-2 shrink-0" aria-hidden />}
+              <span className="flex-1">{value ? tc(value) : tc('all')}</span>
+              <span className="text-muted-foreground text-xs tabular-nums">{channelCounts[value ?? 'all']}</span>
+            </>
+          );
+          const picked = activeChannelFilter === value;
+          return (
+            <Fragment key={value ?? 'all'}>
+              {value && <DropdownMenuSeparator className="my-1" />}
+              {value && subs.length > 0 ? (
+                // A channel with several numbers / accounts: clicking it picks the whole channel, and
+                // its side list (on hover or →) holds only the numbers or accounts.
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger data-channel-choice={value} onClick={() => pickChannel(value)} className="gap-2 text-sm">
+                    {row}
+                    <Check className={cn('size-3.5', picked && !subPicked ? 'text-primary' : 'invisible')} aria-hidden />
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent className="w-60 p-1.5">
+                    {subs.map((sub) => (
+                      <DropdownMenuItem key={sub.id} data-channel-account={sub.id} onClick={sub.pick} className="min-h-8 gap-2 text-[13px] font-normal">
+                        <span className="min-w-0 flex-1 truncate">{sub.label}</span>
+                        <Check className={cn('size-3.5', sub.on ? 'text-primary' : 'invisible')} aria-hidden />
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              ) : (
+                <DropdownMenuItem data-channel-choice={value ?? 'all'} onClick={() => pickChannel(value)} className="gap-2 text-sm">
+                  {row}
+                  <Check className={cn('size-3.5', picked && !subPicked ? 'text-primary' : 'invisible')} aria-hidden />
+                </DropdownMenuItem>
+              )}
+            </Fragment>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  // Select, the Apple way: a "Select" pill enters select mode. While selecting, the whole toolbar
+  // becomes one bar: Select All / Deselect All on the left, the count in the middle, Done on the right.
+  const selectAll = canBulk && !selecting && (
+    <button
+      type="button"
+      data-select-mode
+      onClick={() => setSelectMode(true)}
+      aria-label={t('select')}
+      title={t('select')}
+      className={cn(pill, 'px-2')}
+    >
+      <CircleCheck className="size-4" aria-hidden />
+      <span className={pillLabel}>{t('select')}</span>
+    </button>
+  );
+  const selectBar = selecting && (
+    // Kept to the list's width, so Select All and Done sit over the rows they act on.
+    <div data-select-bar data-support-area="inbox.conversation-list.select-bar" className="animate-in fade-in grid h-12 w-full min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 duration-150 lg:max-w-72 xl:max-w-80 2xl:max-w-[340px]">
+      <button
+        type="button"
+        data-select-all
+        onClick={toggleAllLoaded}
+        className="text-primary hover:text-primary/80 h-8 min-w-0 truncate justify-self-start text-start text-[14px] transition-colors pointer-coarse:h-11"
+      >
+        {allLoadedSelected && loadedIds.length > 0 ? t('deselectAll') : t('selectAllLoaded')}
+      </button>
+      <span data-select-count aria-live="polite" className="text-foreground truncate text-center text-[14px] font-semibold tabular-nums">
+        {t('selectedCount', { count: selectedCount })}
+      </span>
+      <button
+        type="button"
+        onClick={clearSelection}
+        data-select-done
+        className="text-primary hover:text-primary/80 h-8 justify-self-end text-end text-[14px] font-semibold transition-colors pointer-coarse:h-11"
+      >
+        {t('done')}
+      </button>
     </div>
   );
 
-  // Search and filters head the list; the open-window avatars join them below lg (desktop puts them in the app header).
-  const listHead = (
-    <div data-inbox-list-head className="studio-chat-filters bg-card flex flex-col">
-      <div className="flex flex-col gap-2 px-3 pt-3 pb-2">
-        <div className="flex min-w-0 items-center justify-end gap-0.5">
-          {moreViews}
-          {tools}
-        </div>
-        {!stripInHeader && windowStrip}
-        {searchBox}
-        {channelTabs}
-        <SavedFilterChips store={savedStore} current={currentFilters} onApply={applySavedFilters} scope={scope} />
-        {hasPickedChips && (
-          <div className="-mx-1 flex min-w-0 items-center gap-1.5 overflow-x-auto px-1 [scrollbar-width:none]">{pickedChips}</div>
+  const newMessageButton = (labelled: boolean) =>
+    onNewMessage && (
+      <button
+        type="button"
+        onClick={onNewMessage}
+        aria-label={t('newMessage')}
+        title={t('newMessage')}
+        data-new-message
+        className={cn(
+          'bg-primary text-primary-foreground hover:bg-primary/90 inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg text-[13px] font-medium whitespace-nowrap transition-colors duration-150 pointer-coarse:h-11',
+          // Labelled (the toolbar): the name shows once the row is 64rem wide, an icon below that.
+          labelled ? 'w-8 pointer-coarse:w-11 @5xl:w-auto @5xl:px-3' : 'w-8 pointer-coarse:w-11'
         )}
+      >
+        <SquarePen className="h-4 w-4" aria-hidden />
+        {labelled && <span className="hidden @5xl:inline">{t('newMessage')}</span>}
+      </button>
+    );
+
+  // The saved view the current filters match, named in the Views icon's tooltip.
+  const filterPicker = (
+    <InboxFilterPicker
+      categories={filterCategories}
+      activeCount={pickedCount}
+      onClear={clearPicked}
+      save={viewSave}
+      triggerClassName="shrink-0 rounded-lg pointer-coarse:h-11"
+    />
+  );
+  // The member's saved views: the one place to save, apply or delete one (the rail lists existing views only).
+  const viewsMenu = (
+    <>
+      <Tooltip>
+        <TooltipTrigger delay={300} render={<span className="inline-flex shrink-0" />}>
+          <SavedFiltersMenu current={currentFilters} onApply={applySavedFilters} scope={scope} store={savedStore} iconOnly />
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{activeView ? `${tSaved('views')}: ${activeView.name}` : tSaved('views')}</TooltipContent>
+      </Tooltip>
+    </>
+  );
+  // The header row: message search sits in the search box.
+  // Reset (ManyChat): shows while anything narrows the list, and puts every filter back at once:
+  // folder, status and Unread, channel, number or account, the Filter picks and the search.
+  const narrowed = filter !== 'all' || sessionFilter !== 'all' || hasPickedChips || !!activeChannelFilter || search.trim() !== '';
+  const resetButton = narrowed && (
+    <button
+      type="button"
+      data-filter-reset
+      onClick={() => {
+        setSearch('');
+        clearContactFilters();
+        selectFilter('all');
+      }}
+      className="text-muted-foreground hover:text-foreground hover:bg-muted inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 pointer-coarse:h-11"
+    >
+      <RotateCcw className="size-3.5" aria-hidden />
+      <span className={pillLabel}>{t('resetFilters')}</span>
+    </button>
+  );
+
+  // The folder rail shows from xl up.
+  const wide = useMatchMedia('(min-width: 1280px)');
+  const railShown = wide && railSlot !== null;
+  // Call history and Views sit in the folder rail; where there is no rail (phones), they are buttons among the pills.
+  const callsOn = scope !== 'instagram' && callingPublicEnabled();
+  const callsLink = callsOn && !railShown && (
+    <Link
+      href="/inbox/calls"
+      aria-label={tCalls('history.headerLink')}
+      title={tCalls('history.headerLink')}
+      data-calls-link
+      className={cn(pill, 'px-2')}
+    >
+      <Phone className="size-4" aria-hidden />
+    </Link>
+  );
+
+  const headerPills = (
+    <>
+      {selectAll}
+      {statusMenu}
+      {unreadToggle}
+      {channelMenu}
+      {filterPicker}
+      {resetButton}
+      {!railShown && viewsMenu}
+      {callsLink}
+    </>
+  );
+
+  // `withReset`: the desktop row has room for Reset beside Filter; on a narrow screen the pill row
+  // scrolls sideways, so there Reset is pinned at the row's right end instead (always in view).
+  const pills = (withReset: boolean) => (
+    <>
+      {selectAll}
+      {statusMenu}
+      {unreadToggle}
+      {channelMenu}
+      {filterPicker}
+      {withReset && resetButton}
+      {!railShown && viewsMenu}
+      {callsLink}
+      {headerAction}
+    </>
+  );
+
+  // Only the filters in use, each with its ×; the row shows only when there are some.
+  const chipRow = hasPickedChips && (
+    <div data-filter-chips data-support-area="inbox.conversation-list.filter-chips" className="flex min-w-0 items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
+      {pickedChips}
+    </div>
+  );
+
+  // Desktop: one row across the list and the chat, then the chips in use. Nothing overlaps or is cut:
+  // the pills keep their size, the search box gives way first (down to 8rem), and below 56rem / 64rem
+  // of row width the Unread, channel and New message buttons fold to icons (the @container queries).
+  const toolbar = (
+    <div data-inbox-toolbar data-support-area="inbox.conversation-list.toolbar" className="border-border bg-card @container flex flex-col border-b">
+      {selectBar || (
+        <div className="flex h-12 min-w-0 items-center gap-1.5 px-3">
+          <div className="flex shrink-0 items-center gap-1.5">{pills(true)}</div>
+          {searchField('ms-auto w-60 min-w-32 shrink')}
+          {newMessageButton(true)}
+        </div>
+      )}
+      {!selecting && chipRow && <div className="px-3 pb-2">{chipRow}</div>}
+    </div>
+  );
+
+  // Desktop with the app header free: one row there holds the toolbar, the open-window
+  // avatars (centred, scrolling when short of room) and search + New message. The row under
+  // the header then shows only while selecting or with filter chips in use.
+  const combinedHeader = toolbarInSlot && stripInHeader;
+  const [railCollapsed, setRailCollapsed] = useRailCollapsed();
+  const railOpen = railShown && !railCollapsed;
+  // Each teammate's online / away / offline dot on the rail's Team list.
+  const { getPresence } = usePresence(railOpen);
+  const tPresence = useTranslations('Analytics.insights.team.presence');
+  // Wide screens with the rail: the labels live in the rail, so the list's own head is one
+  // always-visible search box (as in WhatsApp Web) and the header carries no search icon.
+  const listSearch = combinedHeader && railShown;
+  const pickedLabel = listSearch ? folderEntries.find((entry) => entry.color && entry.value === filter) : undefined;
+  const headerBar = (
+    <div data-inbox-header-bar data-support-area="inbox.conversation-list.header-bar" className="@container flex h-full w-full min-w-0 items-center gap-2 ps-2">
+      <div className="flex shrink-0 items-center gap-1.5">{headerPills}</div>
+      <div className="flex min-w-0 flex-1 justify-center">{windowStrip}</div>
+      {attentionChannels.map((kind) => (
+        <Link
+          key={kind}
+          href={CHANNELS_SETTINGS_PATH}
+          data-channel-attention={kind}
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-amber-500/12 px-2.5 text-[12px] font-semibold text-amber-800 transition-colors duration-150 hover:bg-amber-500/20 dark:text-amber-300"
+        >
+          <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
+          <span className="hidden @5xl:inline">{t('channelAttention', { channel: tc(kind) })}</span>
+          <span className="sr-only @5xl:hidden">{t('channelAttention', { channel: tc(kind) })}</span>
+        </Link>
+      ))}
+      {listSearch ? null : headerSearchOpen || search ? (
+        <div className="animate-in fade-in flex min-w-0 shrink items-center gap-1 duration-150">
+          {searchField('w-52 min-w-32 shrink', true)}
+          {/* One search: the same box can look inside messages instead of chat names. */}
+          {onSearchMessages && (
+            <button
+              type="button"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                onSearchMessages(search);
+                setHeaderSearchOpen(false);
+              }}
+              title={t('searchInMessages')}
+              data-search-messages
+              className="text-primary hover:bg-primary/10 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-[12px] font-semibold whitespace-nowrap transition-colors duration-150"
+            >
+              <TextSearch className="size-3.5" aria-hidden />
+              {t('searchInMessages')}
+            </button>
+          )}
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setHeaderSearchOpen(true)}
+          aria-label={t('searchPlaceholder')}
+          title={t('searchPlaceholder')}
+          data-header-search
+          className="border-border text-foreground hover:bg-muted inline-flex size-8 shrink-0 items-center justify-center rounded-lg border transition-colors duration-150 focus-visible:outline-2"
+        >
+          <Search className="size-4" aria-hidden />
+        </button>
+      )}
+      {newMessageButton(true)}
+    </div>
+  );
+  const underHeader = (selectBar || (!selecting && chipRow)) && (
+    <div data-inbox-toolbar data-support-area="inbox.conversation-list.toolbar" className="border-border bg-card flex flex-col border-b">
+      {selectBar}
+      {!selecting && chipRow && <div className="px-3 py-2">{chipRow}</div>}
+    </div>
+  );
+
+  // ---------------------------------------------------------------- folder rail (xl+)
+  const pickFolder = (value: InboxFilter) => {
+    // Leaving History for a folder shows the whole folder, not only its old chats.
+    if (value === 'all' || inHistory) setSessionFilter('all');
+    selectFilter(value);
+  };
+  const pickHistory = () => {
+    setSessionFilter('expired');
+    selectFilter('all');
+  };
+  const folderItem = (value: InboxFilter, label: string, count?: number, icon?: RailItem['icon']): RailItem => ({
+    key: value,
+    label,
+    count,
+    icon,
+    selected: filter === value,
+    onPick: () => pickFolder(value),
+  });
+  const swatch = (color: string) => <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden />;
+  const railSections: RailSection[] = [
+    {
+      key: 'folders',
+      items: [
+        { ...folderItem('all', t('statusAll'), counts?.activeWindow, InboxIcon), selected: filter === 'all' && sessionFilter === 'all' },
+        { ...folderItem('unassigned', tFolders('unassigned'), counts?.views.unassigned, UserX), dot: (counts?.views.unassigned ?? 0) > 0 },
+        ...(folders
+          ? [
+              folderItem('mine', t('assignedToMe'), counts?.views.mine, UserRound),
+              folderItem('reminders', tFolders('reminders'), folderEntries.find((entry) => entry.value === 'reminders')?.count, Bell),
+            ]
+          : []),
+        { key: 'history', label: tFolders('history'), count: historyCount, icon: History, title: tFolders('historyHint'), selected: inHistory, onPick: pickHistory },
+        ...(callsOn ? [{ key: 'calls', label: tCalls('history.headerLink'), icon: Phone, selected: false, href: '/inbox/calls' }] : []),
+        // Waiting, Expiring soon, Favourites and Failed have no count here: they are in the Status menu.
+        ...(myTeam ? [folderItem('my-team', t('filterMyTeam'), undefined, Users)] : []),
+      ],
+    },
+    {
+      key: 'labels',
+      icon: TagIcon,
+      tone: 'amber',
+      title: tFolders('labels'),
+      items: folderEntries
+        .filter((entry) => entry.color)
+        .map((entry) => {
+          const id = labelOfFilter(entry.value);
+          return {
+            ...folderItem(entry.value, entry.label, entry.count),
+            mark: <LabelDot color={entry.color!} />,
+            onPick: () => pickFolder(filter === entry.value ? 'all' : entry.value),
+            // Only owners and admins delete a label (decision D3); agents create and apply them.
+            ...(canEditSettings && id
+              ? { onDelete: () => void deleteLabel(id, entry.label, entry.value), deleteLabel: tLabels('deleteLabel', { name: entry.label }) }
+              : {}),
+          };
+        }),
+      ...(canSendMessages && folders ? { add: { label: tLabels('add'), onAdd: () => setCreating('label') } } : {}),
+    },
+    {
+      key: 'tags',
+      icon: Hash,
+      tone: 'pink',
+      title: t('tags'),
+      // Coloured dots like Labels: folded until opened, so the two lists are not mistaken for each other.
+      defaultFolded: true,
+      items: tags.map((tag) => ({
+        key: `tag-${tag.id}`,
+        label: tag.name,
+        mark: swatch(tag.color),
+        selected: selectedTagIds.includes(tag.id),
+        onPick: () => toggleTag(tag.id),
+        ...(canManageMembers ? { onDelete: () => void deleteTag(tag), deleteLabel: tTags('deleteAria', { name: tag.name }) } : {}),
+      })),
+      ...(canManageMembers ? { add: { label: tTags('addTag'), onAdd: () => setCreating('tag') } } : {}),
+    },
+    {
+      key: 'views',
+      icon: Bookmark,
+      tone: 'blue',
+      title: t('views'),
+      items: viewsForScope(savedStore.allViews, scope).map((view) => {
+        const viewFilters = filtersInScope(view.filters, scope);
+        return {
+          key: `view-${view.id}`,
+          label: view.name,
+          title: tSaved('apply', { name: view.name }),
+          mark: <Bookmark className="text-muted-foreground size-3.5 shrink-0" aria-hidden />,
+          selected: sameInboxFilters(viewFilters, currentFilters),
+          onPick: () => applySavedFilters(viewFilters),
+          onDelete: () => void deleteView(view),
+          deleteLabel: tSaved('delete', { name: view.name }),
+        };
+      }),
+      add: {
+        label: tSaved('saveCurrent'),
+        // Nothing picked, or already saved: say what to do instead of opening an empty window.
+        onAdd: () => (canSaveInboxView(savedStore.allViews, currentFilters, scope) ? setCreating('view') : toast.info(tSaved('pickFirst'))),
+      },
+    },
+    {
+      key: 'team',
+      icon: Users,
+      tone: 'violet',
+      title: t('team'),
+      items:
+        agentFilter.members.length > 1
+          ? [
+              // No "Everyone": that is All chats; picking the selected member again clears the filter.
+              ...agentFilter.members.map((member) => {
+                const on = agentFilter.agent?.memberId === member.id && agentFilter.agent.mode === 'assigned';
+                const name = member.name || ta('anyAgent');
+                const presence = getPresence(member.id);
+                return {
+                  key: `agent-${member.id}`,
+                  label: name,
+                  title: `${ta('assignedTo', { name })} · ${tPresence(presence)}`,
+                  mark: (
+                    <span className="relative shrink-0">
+                      <span className={cn('flex size-6 items-center justify-center rounded-full text-[10px] font-semibold', avatarTone(name))} aria-hidden>
+                        {initials(name)}
+                      </span>
+                      <PresenceDot status={presence} label={tPresence(presence)} className="ring-card absolute -end-0.5 -bottom-0.5 ring-2" />
+                    </span>
+                  ),
+                  selected: on,
+                  onPick: () => setAgentFilter(on ? null : { memberId: member.id, mode: 'assigned' }),
+                };
+              }),
+            ]
+          : [],
+    },
+  ];
+  const rail = (
+    <InboxFolderRail
+      sections={railSections}
+      collapsed={railCollapsed}
+      onCollapsedChange={setRailCollapsed}
+      label={tFolders('title')}
+      collapseLabel={t('railCollapse')}
+      expandLabel={t('railExpand')}
+    />
+  );
+
+  // The list's own head: below lg the toolbar (search first), the open-window avatars
+  // (desktop puts them in the app header) and, without an open rail, the folder chips.
+  const showHead = !toolbarInSlot || !stripInHeader || !railOpen || listSearch;
+  const listHead = showHead && (
+    <div data-inbox-list-head data-tuck="" data-support-area="inbox.conversation-list.header" className="studio-chat-filters bg-card flex flex-col">
+      <div className="flex flex-col gap-2 px-3 pt-3 pb-2 max-sm:px-4">
+        {!toolbarInSlot && selectBar && <div className="-mx-3 -mt-1.5 max-sm:-mx-4">{selectBar}</div>}
+        {!toolbarInSlot && !selecting && (
+          <>
+            <div className="flex min-w-0 items-center gap-1.5">
+              {searchField('flex-1')}
+              {newMessageButton(false)}
+            </div>
+            <div className="-mx-3 flex min-w-0 items-center max-sm:-mx-4">
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-3 [mask-image:linear-gradient(to_right,black_calc(100%-28px),transparent)] [scrollbar-width:none] max-sm:px-4 max-sm:pe-8 rtl:[mask-image:linear-gradient(to_left,black_calc(100%-28px),transparent)]">{pills(false)}</div>
+              {resetButton && <div className="border-border bg-card shrink-0 border-s pe-2 ps-1">{resetButton}</div>}
+            </div>
+          </>
+        )}
+        {!stripInHeader && windowStrip}
+        {listSearch && (
+          <div data-list-search-row className="flex min-w-0 items-center gap-1.5">
+            {searchField('flex-1')}
+            {pickedLabel && (
+              <button type="button" data-picked-label={pickedLabel.value} onClick={() => pickFolder('all')} className={chip}>
+                <span className="max-w-20 truncate">{pickedLabel.label}</span>
+                <X className="h-3 w-3" aria-hidden />
+              </button>
+            )}
+            {onSearchMessages && (
+              <Tooltip>
+                <TooltipTrigger
+                  delay={300}
+                  render={
+                    <button
+                      type="button"
+                      onClick={() => onSearchMessages(search)}
+                      aria-label={t('searchInMessages')}
+                      data-search-messages
+                      className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-2 pointer-coarse:size-11"
+                    />
+                  }
+                >
+                  <TextSearch className="size-4" aria-hidden />
+                </TooltipTrigger>
+                <TooltipContent side="bottom">{t('searchInMessages')}</TooltipContent>
+              </Tooltip>
+            )}
+          </div>
+        )}
+        {/* With the folded rail beside the list, its icons are All, Unassigned, Mine and Reminders:
+            the row keeps only the labels, so the same folders are not listed twice. */}
+        {!listSearch && !railOpen && (!railShown || folderEntries.some((entry) => entry.color)) && (
+          <InboxFolderBar
+            entries={railShown ? folderEntries.filter((entry) => entry.color) : folderEntries}
+            active={filter}
+            label={tFolders('title')}
+            onPick={pickFolder}
+            history={railShown ? undefined : { label: tFolders('history'), count: historyCount, selected: inHistory, onPick: pickHistory }}
+          />
+        )}
+        {!toolbarInSlot && chipRow}
       </div>
-      {statusTabBar}
+    </div>
+  );
+  // Nothing in All because every chat is older than 24 hours: say where they are.
+  const onlyOlder = listQuery.session === 'current' && !hasPickedChips && !activeChannelFilter && (historyCount ?? 0) > 0;
+  const historyNote = inHistory && (
+    <div data-history-note className="flex gap-2.5 px-4 pt-3 pb-2">
+      <History className="text-muted-foreground size-4 shrink-0" aria-hidden />
+      <p className="text-muted-foreground min-w-0 text-xs leading-4">{tFolders('historyHint')}</p>
     </div>
   );
 
   return (
-    <div className="studio-conversation-list border-border bg-card flex h-full w-full min-w-0 flex-col border-r lg:w-72 xl:w-80 2xl:w-[340px]">
-      {stripInHeader && createPortal(windowStrip, headerSlot)}
+    <div className="studio-conversation-list border-border bg-card flex h-full w-full min-w-0 flex-col border-e lg:w-72 xl:w-80 2xl:w-[340px]">
+      {stripInHeader && createPortal(combinedHeader ? headerBar : windowStrip, headerSlot)}
+      {toolbarInSlot && toolbarSlot && createPortal(combinedHeader ? underHeader : toolbar, toolbarSlot)}
+      {railShown && railSlot && createPortal(rail, railSlot)}
+      <RailCreateDialog
+        key={creating === 'view' ? 'view-open' : 'view-closed'}
+        open={creating === 'view'}
+        onOpenChange={(open) => !open && setCreating(null)}
+        title={tSaved('dialogTitle')}
+        nameLabel={tSaved('nameLabel')}
+        note={tSaved('dialogDescription')}
+        submitLabel={tSaved('save')}
+        cancelLabel={tNewMessage('cancel')}
+        maxLength={MAX_SAVED_FILTER_NAME}
+        onCreate={(name) => savedStore.save(name, currentFilters)}
+      />
+      <RailCreateDialog
+        open={creating === 'label' || creating === 'tag'}
+        onOpenChange={(open) => !open && setCreating(null)}
+        title={creating === 'tag' ? tTags('addTag') : tLabels('add')}
+        nameLabel={creating === 'tag' ? tTags('tagNameLabel') : tLabels('name')}
+        colourLabel={tLabels('color')}
+        submitLabel={creating === 'tag' ? tTags('addTag') : tLabels('add')}
+        cancelLabel={tNewMessage('cancel')}
+        key={creating ?? 'closed'}
+        colours={
+          creating === 'tag'
+            ? TAG_COLOURS.map((c) => ({ value: c.hex, label: tLabels(`colors.${c.name}`), hex: c.hex }))
+            : LABEL_COLORS.map((c) => ({ value: c, label: tLabels(`colors.${c}`), className: LABEL_DOT_CLASS[c] }))
+        }
+        defaultColour={creating === 'tag' ? TAG_COLOURS[5].hex : 'blue'}
+        maxLength={creating === 'tag' ? TAG_NAME_MAX : 40}
+        onCreate={(name, colour) => (creating === 'tag' ? createTag(name, colour) : createLabel(name, colour))}
+      />
       {listHead}
+      {historyNote}
 
       {/* Conversation Items.
           `min-h-0` is load-bearing: a flex child defaults to
           min-height:auto, so without it this ScrollArea grows to fit
           every conversation instead of shrinking to the remaining
           space — the list then overflows and gets clipped by the
-          parent's overflow-hidden with no scrollbar (issue #229). */}
-      <ScrollArea className="min-h-0 flex-1">
-        {loading ? (
+          parent's overflow-hidden with no scrollbar (issue #229).
+          data-support-redact: contact names and previews stay out of Khaga Support notes and screenshots. */}
+      <ScrollArea className="min-h-0 flex-1" data-support-redact="">
+        {loading || (filtered.length === 0 && settledKey !== queryKey) ? (
           <PageLoading rows={8} />
         ) : loadFailed && filtered.length === 0 ? (
           <InlineError message={t('loadFailed')} onRetry={() => setReloadToken((n) => n + 1)} />
@@ -1160,7 +2045,7 @@ export function ConversationList({
               {/* An empty channel inbox (nothing to filter) names its channel. */}
               {scope !== 'all' && counts?.views.all === 0
                 ? tci(scope === 'instagram' ? 'emptyInstagram' : 'emptyWhatsapp')
-                : t('noConversations')}
+                : onlyOlder ? t('olderInHistory') : t('noConversations')}
             </p>
             <div className="mt-3 flex flex-wrap justify-center gap-2">
               {(filter !== 'all' || search || hasPickedChips || activeChannelFilter || sessionFilter !== 'all') && (
@@ -1177,20 +2062,20 @@ export function ConversationList({
                   {t('clearFilters')}
                 </button>
               )}
-              {onNewMessage && (
+              {onlyOlder && (
                 <button
                   type="button"
-                  onClick={onNewMessage}
+                  onClick={pickHistory}
                   className="border-border hover:bg-muted inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium"
                 >
-                  <SquarePen className="size-3.5" aria-hidden />
-                  {t('newMessage')}
+                  <History className="size-3.5" aria-hidden />
+                  {tFolders('history')}
                 </button>
               )}
             </div>
           </div>
         ) : (
-          <div ref={listRef} className="flex flex-col gap-0.5 px-2 pt-1 pb-3">
+          <div ref={listRef} className="flex flex-col gap-0.5 px-2 pt-1 pb-3 max-sm:px-1.5" data-support-area="inbox.conversation-list.items">
             {filtered.map((conv) => (
               <ConversationItem
                 key={conv.id}
@@ -1203,20 +2088,26 @@ export function ConversationList({
                         selecting,
                         selected: allMatching || selected.has(conv.id),
                         onToggle: (range) => toggleSelected(conv.id, range),
-                        label: t('selectRow', { name: conv.contact?.name || conv.contact?.phone || t('unknown') }),
+                        label: t('selectRow', { name: rowName(conv, t) }),
                       }
                     : undefined
                 }
                 t={t}
                 tl={tl}
                 now={now}
-                numbers={multiNumber ? numbers : NO_NUMBERS}
-                igAccounts={multiAccount ? igAccounts : NO_ACCOUNTS}
-                multiChannel={allChannels}
+                numbers={rowNumbers}
+                igAccounts={rowAccounts}
+                hiddenStage={filter === 'mine' || filter === 'lifecycle-assigned' ? 'assigned' : undefined}
                 favourite={folderContext?.favouriteIds?.has(conv.id) ?? false}
+                pinned={pinnedSet.has(conv.id.toLowerCase())}
+                pinnedLabel={t('pinned')}
+                viewing={busyIds?.has(conv.id) ?? false}
+                viewingLabel={t('viewingDot')}
                 labels={labelsFor(folderContext?.labelsByConversation?.get(conv.id), labelsById)}
                 favouriteLabel={tFolders('favourites')}
                 optedOutLabel={tConsent('optedOut')}
+                missedCall={missedCalls.has(conv.id)}
+                missedCallLabel={tCalls('line.missedGlyph')}
                 snippet={
                   search.trim() && !(conv.contact?.name ?? '').toLowerCase().includes(search.trim().toLowerCase())
                     ? (searchHits?.get(conv.id) ?? null)
@@ -1248,21 +2139,22 @@ export function ConversationList({
         <BulkBar
           count={selectedCount}
           busy={bulkBusy}
-          allLoadedSelected={allLoadedSelected}
           canSelectAll={!allMatching && allLoadedSelected && total > selected.size}
           total={total}
           members={agentFilter.members}
           labels={labels ?? []}
-          onToggleAllLoaded={toggleAllLoaded}
           onSelectAll={() => setAllMatching(true)}
           onAction={askBulk}
+          archive={features?.archive && filter !== 'spam' ? (filter === 'archived' ? 'unarchive' : 'archive') : null}
         />
       )}
       <ConfirmDialog
         open={confirmAction !== null}
         onOpenChange={(open) => !open && setConfirmAction(null)}
         title={t('bulkConfirmTitle', { action: confirmAction?.label ?? '', count: selectedCount })}
-        body={allMatching ? t('bulkConfirmMatching') : t('bulkConfirmResolve')}
+        body={confirmAction?.action.type === 'archive'
+          ? [allMatching ? t('bulkConfirmMatching') : '', tResolve('bulkArchiveConfirm')].filter(Boolean).join(' ')
+          : allMatching ? t('bulkConfirmMatching') : t('bulkConfirmResolve')}
         confirmLabel={confirmAction?.label}
         destructive={allMatching}
         onConfirm={async () => {
@@ -1274,10 +2166,19 @@ export function ConversationList({
           x={rowMenu.x}
           y={rowMenu.y}
           conversation={rowMenu.conversation}
+          pinned={pinnedSet.has(rowMenu.conversation.id.toLowerCase())}
+          archiveOn={features?.archive === true && !(features.spam && rowMenu.conversation.spam_at)}
           onClose={() => setRowMenu(null)}
           onAction={(action) => {
             const target = rowMenu.conversation;
             setRowMenu(null);
+            if (action === 'pin' || action === 'unpin') {
+              void pins.setPinned(target.id, action === 'pin').then((result) => {
+                if (result === 'limit') toast.error(t('pinLimit', { count: PIN_LIMIT }));
+                else if (result === 'error') toast.error(t('pinFailed'));
+              });
+              return;
+            }
             onRowAction(target, action);
           }}
         />
@@ -1291,20 +2192,27 @@ export function ConversationList({
  * reopen. Opens at the pointer (or the row, from the keyboard), keeps inside
  * the window, takes focus, and closes on Escape, a click elsewhere or scroll.
  */
-function RowContextMenu({
+export function RowContextMenu({
   x,
   y,
   conversation,
+  pinned,
+  archiveOn = false,
   onClose,
   onAction,
 }: {
   x: number;
   y: number;
   conversation: Conversation;
+  /** Pinned to the front of the avatar strip (stored for this member). */
+  pinned: boolean;
+  /** v3.0-a: chats can be archived here (features.archive), and this one is not spam. */
+  archiveOn?: boolean;
   onClose: () => void;
-  onAction: (action: RowAction) => void;
+  onAction: (action: RowMenuAction) => void;
 }) {
   const t = useTranslations('Inbox.rowMenu');
+  const tResolve = useTranslations('InboxResolve');
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
   useEffect(() => {
@@ -1330,10 +2238,14 @@ function RowContextMenu({
   }, [onClose]);
   const unread = conversation.unread_count > 0;
   const closed = conversation.status === 'closed';
-  const items: { action: RowAction; label: string; icon: ReactNode }[] = [
+  const items: { action: RowMenuAction; label: string; icon: ReactNode }[] = [
+    { action: pinned ? 'unpin' : 'pin', label: pinned ? t('unpin') : t('pin'), icon: pinned ? <PinOff className="size-4" /> : <Pin className="size-4" /> },
     { action: unread ? 'read' : 'unread', label: unread ? t('markRead') : t('markUnread'), icon: unread ? <MailOpen className="size-4" /> : <Mail className="size-4" /> },
     { action: 'assign-me', label: t('assignToMe'), icon: <UserPlus className="size-4" /> },
     { action: closed ? 'reopen' : 'close', label: closed ? t('reopen') : t('close'), icon: closed ? <RotateCcw className="size-4" /> : <Check className="size-4" /> },
+    ...(!archiveOn || !closed ? [] : isArchived(conversation)
+      ? [{ action: 'unarchive' as const, label: tResolve('unarchive'), icon: <ArchiveRestore className="size-4" /> }]
+      : [{ action: 'archive' as const, label: tResolve('archive'), icon: <Archive className="size-4" /> }]),
   ];
   const move = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const buttons = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
@@ -1362,7 +2274,7 @@ function RowContextMenu({
           type="button"
           role="menuitem"
           onClick={() => onAction(item.action)}
-          className="hover:bg-muted focus-visible:bg-muted flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none [&_svg]:text-muted-foreground"
+          className="hover:bg-muted focus-visible:bg-muted flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-sm outline-none [&_svg]:text-muted-foreground"
         >
           {item.icon}
           {item.label}
@@ -1376,32 +2288,32 @@ function RowContextMenu({
 /**
  * Edit mode's bar under the list (Apple's way): Select All or Deselect All
  * and how many are ticked, "Select all N" when every loaded row is ticked and
- * more match, then Assign, Resolve, Label and Mark read as 44px toolbar items.
+ * more match, then Assign, Resolve, Label and Mark (read or unread) as 44px toolbar items.
  */
-function BulkBar({
+export function BulkBar({
   count,
   busy,
-  allLoadedSelected,
   canSelectAll,
   total,
   members,
   labels,
-  onToggleAllLoaded,
   onSelectAll,
   onAction,
+  archive = null,
 }: {
   count: number;
   busy: boolean;
-  allLoadedSelected: boolean;
   canSelectAll: boolean;
   total: number;
   members: { id: string; name: string }[];
   labels: ConversationLabel[];
-  onToggleAllLoaded: () => void;
   onSelectAll: () => void;
   onAction: (action: BulkAction, label: string) => void;
+  /** v3.0-a: the archive button to offer; null while the switch is off and in the Spam view. */
+  archive?: 'archive' | 'unarchive' | null;
 }) {
   const t = useTranslations('Inbox.conversationList');
+  const tResolve = useTranslations('InboxResolve');
   const ta = useTranslations('Inbox.agentFilter');
   const item = 'text-primary hover:bg-muted inline-flex h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1 text-[11px] font-medium disabled:text-muted-foreground disabled:opacity-60';
   const off = busy || count === 0;
@@ -1411,30 +2323,23 @@ function BulkBar({
       role="toolbar"
       aria-label={t('bulkActions')}
       data-bulk-bar
+      data-support-area="inbox.conversation-list.bulk-actions"
       className="border-border bg-card flex shrink-0 flex-col border-t px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]"
     >
-      <div className="flex min-w-0 items-center gap-2 text-sm">
-        <button type="button" onClick={onToggleAllLoaded} className="text-primary h-11 shrink-0 px-1 font-medium" data-bulk-toggle-all>
-          {allLoadedSelected ? t('deselectAll') : t('selectAllLoaded')}
-        </button>
-        <span className="text-foreground min-w-0 flex-1 truncate text-center font-semibold tabular-nums" data-bulk-count aria-live="polite">
-          {t('selectedCount', { count })}
-        </span>
-        {canSelectAll ? (
-          total <= MAX_BULK ? (
-            <button type="button" onClick={onSelectAll} className="text-primary h-11 shrink-0 px-1 font-medium" data-bulk-select-all>
+      {/* The count and Select All live in the top bar; here only the offer to take every match. */}
+      {canSelectAll && (
+        <div className="flex min-w-0 justify-center text-sm">
+          {total <= MAX_BULK ? (
+            <button type="button" onClick={onSelectAll} className="text-primary h-9 px-1 font-medium" data-bulk-select-all>
               {t('selectAllMatching', { count: total })}
             </button>
           ) : (
-            <span className="text-muted-foreground max-w-32 shrink-0 truncate text-xs" title={tooMany}>
+            <span className="text-muted-foreground truncate py-2 text-xs" title={tooMany}>
               {tooMany}
             </span>
-          )
-        ) : (
-          // Keeps the count centred.
-          <span className="w-11 shrink-0" aria-hidden />
-        )}
-      </div>
+          )}
+        </div>
+      )}
       <div className="flex min-w-0 items-stretch gap-0.5">
         <DropdownMenu>
           <DropdownMenuTrigger className={item} disabled={off} data-bulk-assign>
@@ -1457,6 +2362,18 @@ function BulkBar({
           <Check className="size-5" aria-hidden />
           {t('bulkResolve')}
         </button>
+        {archive === 'archive' && (
+          <button type="button" className={item} disabled={off} onClick={() => onAction({ type: 'archive' }, tResolve('bulkArchive'))} data-bulk-archive>
+            <Archive className="size-5" aria-hidden />
+            {tResolve('bulkArchive')}
+          </button>
+        )}
+        {archive === 'unarchive' && (
+          <button type="button" className={item} disabled={off} onClick={() => onAction({ type: 'unarchive' }, tResolve('bulkUnarchive'))} data-bulk-unarchive>
+            <ArchiveRestore className="size-5" aria-hidden />
+            {tResolve('bulkUnarchive')}
+          </button>
+        )}
         <DropdownMenu>
           <DropdownMenuTrigger className={item} disabled={off || labels.length === 0} data-bulk-label>
             <TagIcon className="size-5" aria-hidden />
@@ -1466,25 +2383,47 @@ function BulkBar({
             {labels.map((label) => (
               <DropdownMenuItem key={label.id} onClick={() => onAction({ type: 'label', labelId: label.id }, t('bulkLabel'))} className="min-h-11 gap-2">
                 <LabelDot color={label.color} />
-                <span className="truncate">{label.name}</span>
+                <span className="truncate"><Bdi>{label.name}</Bdi></span>
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
-        <button type="button" className={item} disabled={off} onClick={() => onAction({ type: 'read' }, t('bulkMarkRead'))} data-bulk-read>
-          <CheckCheck className="size-5" aria-hidden />
-          {t('bulkMarkRead')}
-        </button>
+        <DropdownMenu>
+          <DropdownMenuTrigger className={item} disabled={off} data-bulk-mark>
+            <CheckCheck className="size-5" aria-hidden />
+            {t('bulkMark')}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" side="top" className="border-border bg-popover w-56">
+            <DropdownMenuItem className="min-h-11" onClick={() => onAction({ type: 'read' }, t('bulkMarkRead'))} data-bulk-read>
+              {t('bulkMarkRead')}
+            </DropdownMenuItem>
+            <DropdownMenuItem className="min-h-11" onClick={() => onAction({ type: 'unread' }, t('bulkMarkUnread'))} data-bulk-unread>
+              {t('bulkMarkUnread')}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </div>
   );
 }
 
+/** The row's name when the contact has none: Instagram user, website visitor (v1.2-w3), else Unknown. */
+function rowNameFallback(channel: ConversationChannel): string {
+  return channel === 'instagram' ? 'instagramUser' : channel === 'webchat' ? 'websiteVisitor' : 'unknown';
+}
+
+/** The name a row shows, also used in its selection label. */
+export function rowName(conversation: Conversation, t: (key: string) => string): string {
+  return safeName(conversation.contact?.name) || conversation.contact?.phone || t(rowNameFallback(conversationChannel(conversation)));
+}
+
 function ChannelDot({ channel }: { channel: ConversationChannel }) {
-  return <span aria-hidden className={cn('size-2 shrink-0 rounded-full', channel === 'whatsapp' ? 'bg-emerald-500' : 'bg-pink-500')} />;
+  return <ChannelGlyph channel={channel} className="size-3.5" />;
 }
 
 interface ConversationItemProps {
+  /** The stage the open folder already names (Mine is all Assigned): its pill is left out. */
+  hiddenStage?: ConversationLifecycleState;
   conversation: Conversation;
   isActive: boolean;
   onSelect: (conversation: Conversation) => void;
@@ -1496,15 +2435,22 @@ interface ConversationItemProps {
   numbers: WhatsAppNumberDto[];
   /** The workspace's Instagram accounts when it has two or more, else empty. */
   igAccounts: InstagramAccountOption[];
-  /** The All view: every row names its channel. A channel inbox marks none. */
-  multiChannel?: boolean;
   /** Stage 5: the member marked it a favourite. */
   favourite?: boolean;
+  /** Pinned to the front of the avatar strip (stored for this member). */
+  pinned?: boolean;
+  pinnedLabel?: string;
+  /** v1.1-f: another member has this chat open now (eye dot). */
+  viewing?: boolean;
+  viewingLabel?: string;
   /** Stage 5: its labels, in name order. */
   labels?: ConversationLabel[];
   favouriteLabel?: string;
   /** Accessible name of the opted-out mark. */
   optedOutLabel?: string;
+  /** v2.0-d: a WhatsApp call was missed in the last 48 hours and nobody called back. */
+  missedCall?: boolean;
+  missedCallLabel?: string;
   /** A search hit inside an older message, its matches marked (search-snippet.ts). */
   snippet?: string | null;
   /** The member's next follow-up reminder on this chat (ISO), shown as a bell tag. */
@@ -1514,6 +2460,12 @@ interface ConversationItemProps {
   /** The row's tick box (bulk actions); shown on hover, or always while selecting. */
   selection?: { selecting: boolean; selected: boolean; onToggle: (range: boolean) => void; label: string };
 }
+
+/** The stage a chat has until someone acts on it (lifecycleOf's fallback); rows show no pill for it. */
+const DEFAULT_LIFECYCLE: ConversationLifecycleState = 'requesting';
+
+/** Under an hour left in the 24-hour window, the row says so in red. */
+const WINDOW_WARN_MS = 60 * 60 * 1000;
 
 const NO_NUMBERS: WhatsAppNumberDto[] = [];
 const NO_ACCOUNTS: InstagramAccountOption[] = [];
@@ -1525,7 +2477,7 @@ function labelsFor(ids: ReadonlySet<string> | undefined, byId: ReadonlyMap<strin
   return [...byId.values()].filter((label) => ids.has(label.id));
 }
 
-function ConversationItem({
+export function ConversationItem({
   conversation,
   isActive,
   onSelect,
@@ -1534,13 +2486,19 @@ function ConversationItem({
   now,
   numbers,
   igAccounts,
-  multiChannel = false,
   favourite = false,
+  pinned = false,
+  pinnedLabel,
+  viewing = false,
+  viewingLabel,
   labels = NO_LABELS,
   favouriteLabel,
   optedOutLabel,
+  missedCall = false,
+  missedCallLabel,
   snippet = null,
   reminderAt = null,
+  hiddenStage,
   onContextMenu,
   selection,
 }: ConversationItemProps) {
@@ -1549,34 +2507,31 @@ function ConversationItem({
   const channel = conversationChannel(conversation);
   const lifecycle = lifecycleOf(conversation);
   const sla = firstResponseSla(conversation, now);
-  const displayName = contact?.name || contact?.phone || t('unknown');
+  // An Instagram contact has no phone, and only gets a name once Meta shares the profile.
+  const displayName = rowName(conversation, t);
   // Same seed as the thread header and contact panel, so a person keeps one colour.
   const avatarSeed = contact?.name || (contact ? contactHandle(contact) : '') || displayName;
-  const avatarText = initials(avatarSeed);
-  const window24 = rowWindow(conversation.last_customer_message_at, now);
+  const avatarText = initials(safeName(avatarSeed));
+  // A web chat (v1.2-w3) has no 24-hour window.
+  const window24 = channel === 'webchat' ? null : rowWindow(conversation.last_customer_message_at, now);
 
   const handleClick = useCallback(() => {
     onSelect(conversation);
   }, [onSelect, conversation]);
   const shiftRef = useRef(false);
 
-  const timeAgo = conversation.last_message_at
-    ? formatDistanceToNow(new Date(conversation.last_message_at), {
-        addSuffix: false,
-      })
-    : '';
 
   return (
     <div className="group/row relative" data-row-selected={selection?.selected || undefined}>
-    {selection && (
-      // Over the avatar: the shared tick box with a 44px hit area. Shift-click ticks every row from the last one ticked.
+    {selection?.selecting && (
+      // Select mode only (the toolbar's Select). The avatar stays; tapping it turns it into a blue tick disc
+      // (the avatar shrinks away as the disc grows in). Unticked, a dashed ring on hover says it is tappable. Shift-click ticks a range.
       <div
         onClickCapture={(event) => {
           shiftRef.current = event.shiftKey;
         }}
         className={cn(
-          'absolute top-0.5 left-0.5 z-10 flex size-11 items-center justify-center transition-opacity duration-150 focus-within:opacity-100',
-          selection.selecting ? 'opacity-100' : 'opacity-0 group-hover/row:opacity-100'
+          'absolute top-2 start-2.5 z-10 flex size-10 items-center justify-center'
         )}
       >
         <Checkbox
@@ -1584,7 +2539,7 @@ function ConversationItem({
           onCheckedChange={() => selection.onToggle(shiftRef.current)}
           aria-label={selection.label}
           data-row-checkbox
-          className="relative size-5 rounded-md after:absolute after:-inset-3 after:content-['']"
+          className="border-primary/50 size-10 scale-100 rounded-full border-2 border-dashed bg-transparent opacity-100 shadow-none transition-[opacity,transform,background-color,border-color] duration-200 ease-out hover:border-primary focus-visible:border-primary data-[checked]:scale-100 data-[checked]:border-solid data-[checked]:border-primary data-[checked]:opacity-100 data-[checked]:shadow-[0_2px_8px_-2px_color-mix(in_oklab,var(--primary)_60%,transparent)] [&_svg]:size-5 [&_svg]:stroke-[3] [&_[data-slot=checkbox-indicator]]:animate-in [&_[data-slot=checkbox-indicator]]:zoom-in-50 [&_[data-slot=checkbox-indicator]]:duration-200"
         />
       </div>
     )}
@@ -1596,51 +2551,72 @@ function ConversationItem({
       aria-current={isActive ? 'true' : undefined}
       data-unread={conversation.unread_count > 0 || undefined}
       className={cn(
-        'studio-conversation hover:bg-muted/60 flex w-full min-w-0 items-start gap-3 rounded-xl px-2.5 py-2.5 text-left',
-        isActive && 'bg-primary/10 hover:bg-primary/10'
+        'studio-conversation hover:bg-muted/60 flex w-full min-w-0 items-start gap-2.5 rounded-xl px-2.5 py-2 text-start',
+        isActive && 'bg-primary/10 hover:bg-primary/10',
+        selection?.selected && 'bg-primary/[0.07] hover:bg-primary/10'
       )}
     >
       {/* Avatar */}
-      <div className={cn('relative flex size-10 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold', avatarTone(avatarSeed))}>
+      <div
+        className={cn(
+          'relative flex size-10 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold',
+          avatarTone(avatarSeed),
+          // Select mode: the avatar blurs back under the dashed select ring; ticked, it gives way to the blue disc.
+          selection?.selecting && (selection.selected ? 'scale-50 opacity-0' : 'scale-90 opacity-50 blur-[1.5px]'),
+          'transition-[opacity,transform,filter] duration-200 ease-out'
+        )}
+      >
         {window24 && <WindowRing share={window24.share} urgency={window24.urgency} />}
         <ContactPhoto src={contact?.avatar_url} alt={displayName} className="size-10 rounded-full object-cover" fallback={avatarText} />
-        <span
-          aria-hidden
-          data-channel-dot={channel}
-          className={cn(
-            'border-card absolute -right-0.5 -bottom-0.5 size-[15px] rounded-full border-2',
-            channel === 'instagram' ? 'bg-[linear-gradient(45deg,#f9a03f,#d6338a_55%,#7b3fe4)]' : 'bg-emerald-500'
-          )}
-        />
+        <ChannelGlyph channel={channel} className="ring-card absolute -end-1 -bottom-1 size-[18px] ring-2" />
       </div>
 
       {/* Content */}
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-foreground flex min-w-0 items-center gap-1 truncate text-sm font-semibold">
-            <span className="truncate">{displayName}</span>
+            <span className="truncate"><Bdi>{displayName}</Bdi></span>
+            {pinned && (
+              <Pin className="text-muted-foreground h-3 w-3 shrink-0 rotate-45" aria-label={pinnedLabel} data-row-pinned />
+            )}
+            {viewing && (
+              <Eye className="text-muted-foreground h-3 w-3 shrink-0" aria-label={viewingLabel} data-row-viewing />
+            )}
             {favourite && (
               <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-500" aria-label={favouriteLabel} />
             )}
             {channel === 'whatsapp' && contact?.opted_out_at && (
               <BellOff className="h-3 w-3 shrink-0 text-red-500" aria-label={optedOutLabel} data-row-opted-out />
             )}
+            {missedCall && (
+              <PhoneMissed className="h-3 w-3 shrink-0 text-red-500" aria-label={missedCallLabel} data-row-missed-call />
+            )}
           </span>
           <span className="text-muted-foreground flex shrink-0 items-center gap-1.5 text-xs tabular-nums">
-            {window24 && (
+            {/* The avatar ring shows the window; the time left is written only in its last hour. */}
+            {window24 && window24.remainingMs < WINDOW_WARN_MS && (
               <span
                 data-window-left
                 title={t('windowLeft', { time: window24.left })}
-                className={cn('font-semibold', WINDOW_TEXT[window24.urgency])}
+                className={cn('inline-flex items-center gap-0.5 font-semibold', WINDOW_TEXT.closing)}
               >
+                <Clock className="size-3" aria-hidden />
                 {window24.left}
               </span>
             )}
-            {timeAgo}
+            {/* The last message's time shows in the contact panel's profile card, not on every row. */}
+            {conversation.unread_count > 0 && (
+              <span
+                className="studio-unread-count bg-primary size-2 shrink-0 rounded-full"
+                role="img"
+                aria-label={t('unreadCount', { count: conversation.unread_count })}
+                title={t('unreadCount', { count: conversation.unread_count })}
+              />
+            )}
           </span>
         </div>
-        <div className="mt-0.5 flex items-center justify-between gap-2">
-          <p className={cn('truncate text-[13px]', conversation.unread_count > 0 ? 'text-foreground font-medium' : 'text-muted-foreground')}>
+        <div className="mt-0.5 flex items-center gap-2">
+          <p className={cn('customer-text truncate text-[13px]', conversation.unread_count > 0 ? 'text-foreground font-medium' : 'text-muted-foreground')}>
             {snippet
               ? splitSnippet(snippet).map((part, i) =>
                   part.match ? (
@@ -1649,40 +2625,45 @@ function ConversationItem({
                     <Fragment key={i}>{part.text}</Fragment>
                   )
                 )
-              : conversation.last_message_text || t('noMessagesYet')}
+              : conversation.last_message_text === DELETED_PREVIEW
+                ? t('deletedMessage')
+                : conversation.last_message_text === HIDDEN_PREVIEW
+                  ? t('hiddenMessage')
+                  : conversation.last_message_text || t('noMessagesYet')}
           </p>
-          {conversation.unread_count > 0 && (
-            <span className="studio-unread-count bg-primary text-primary-foreground flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums">
-              {conversation.unread_count}
-            </span>
-          )}
         </div>
-        <div className="mt-1.5 flex h-5 min-w-0 flex-wrap content-start items-center gap-x-1.5 overflow-hidden">
-          <LifecycleChip state={lifecycle} label={tl(lifecycle)} />
+        {reminderAt && (
+          <p
+            data-row-reminder
+            title={t('reminderTag', { when: format.dateTime(new Date(reminderAt), { dateStyle: 'medium', timeStyle: 'short' }) })}
+            className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-medium text-red-600 dark:text-red-400"
+          >
+            <Bell className="h-3 w-3 shrink-0" aria-hidden />
+            <span className="truncate">
+              {t('reminderDue', { when: format.dateTime(new Date(reminderAt), { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) })}
+            </span>
+          </p>
+        )}
+        {conversation.ad_referral_at && (
+          <AdFreeWindowChip className="mt-0.5" referralAt={conversation.ad_referral_at} firstReplyAt={conversation.ad_first_reply_at} now={now} />
+        )}
+        {/* Labels first (ManyChat), then the state chips the row already had. */}
+        <div className="mt-1 flex h-5 min-w-0 flex-wrap content-start items-center gap-x-1.5 overflow-hidden">
+          {labels.map((label) => (
+            <span key={label.id} className="bg-muted text-muted-foreground inline-flex min-w-0 items-center gap-1 rounded-full px-2 py-px text-[11px] font-medium">
+              <LabelDot color={label.color} className="h-1.5 w-1.5" />
+              <span className="max-w-20 truncate"><Bdi>{label.name}</Bdi></span>
+            </span>
+          ))}
+          {/* Requesting is where every new chat starts: only the other stages are worth a pill. */}
+          {lifecycle !== DEFAULT_LIFECYCLE && lifecycle !== hiddenStage && <LifecycleChip state={lifecycle} label={tl(lifecycle)} />}
           {sla && <SlaBadge sla={sla} t={t} tl={tl} />}
-          {multiChannel && <ChannelBadge channel={channel} showWhatsApp compact />}
           {channel === 'whatsapp' && (
             <ConversationNumberBadge conversation={conversation} numbers={numbers} className="min-w-0" />
           )}
           {channel === 'instagram' && (
             <ConversationAccountBadge conversation={conversation} accounts={igAccounts} className="min-w-0" />
           )}
-          {reminderAt && (
-            <span
-              data-row-reminder
-              title={t('reminderTag', { when: format.dateTime(new Date(reminderAt), { dateStyle: 'medium', timeStyle: 'short' }) })}
-              className="studio-note inline-flex min-w-0 shrink-0 items-center gap-1 rounded-full px-2 py-px text-[11px] font-medium"
-            >
-              <Bell className="h-2.5 w-2.5 shrink-0" aria-hidden />
-              <span className="max-w-24 truncate">{format.dateTime(new Date(reminderAt), { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>
-            </span>
-          )}
-          {labels.map((label) => (
-            <span key={label.id} className="bg-muted text-muted-foreground inline-flex min-w-0 items-center gap-1 rounded-full px-2 py-px text-[11px] font-medium">
-              <LabelDot color={label.color} className="h-1.5 w-1.5" />
-              <span className="max-w-20 truncate">{label.name}</span>
-            </span>
-          ))}
         </div>
       </div>
     </button>
@@ -1759,4 +2740,10 @@ export function SlaBadge({
       {breached ? t('slaOverdue', duration) : t('slaDueIn', duration)}
     </span>
   );
+}
+
+/** A count in a menu row, as a soft pill; nothing when there is no count. */
+function StatusCount({ value }: { value: number | null | undefined }) {
+  if (value == null) return null;
+  return <span className="bg-muted text-muted-foreground rounded-full px-1.5 text-[11px] leading-[18px] font-semibold tabular-nums">{value}</span>;
 }

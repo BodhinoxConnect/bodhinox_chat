@@ -22,6 +22,7 @@ import {
   ConsoleEmpty, ConsoleError, ConsolePageHeader, ConsoleSection, ConsoleTable, DetailsRow, NoticeMessage, StatusPill, TableSkeleton,
   Td, Th, Tr, usePlanLabel, usePlanNames, widestHide, type DetailItem, type Notice, type Tone,
 } from '../../_components/console-ui';
+import { DatePicker } from '@/components/ui/date-picker';
 
 const ERRORS = ['invalid', 'invalid_announcement', 'reason_required', 'unknown_plan', 'unknown_announcement'] as const;
 const LIMITS = { title: 80, body: 300, reason: 10 } as const;
@@ -120,7 +121,7 @@ function AnnouncementsContent() {
   const planOptions = useMemo(() => plans ?? [], [plans]);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" data-support-area="platform.announcements">
       <ConsolePageHeader title={t('title')} description={t('intro')} />
       {!ending && <NoticeMessage notice={message} />}
       <div className="grid items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_26rem]">
@@ -210,12 +211,11 @@ function AnnouncementsContent() {
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="announcement-starts">{t('fields.startsAt')}</Label>
-                <Input id="announcement-starts" type="datetime-local" required value={draft.startsAt} onChange={(e) => set('startsAt', e.target.value)} />
+                <DatePicker id="announcement-starts" time label={t('fields.startsAt')} value={draft.startsAt} onChange={(v) => set('startsAt', v)} variant="field" />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="announcement-ends">{t('fields.endsAt')}</Label>
-                <Input id="announcement-ends" type="datetime-local" required min={draft.startsAt} value={draft.endsAt}
-                  aria-invalid={(!!draft.endsAt && !datesOk) || undefined} onChange={(e) => set('endsAt', e.target.value)} />
+                <DatePicker id="announcement-ends" time label={t('fields.endsAt')} value={draft.endsAt} onChange={(v) => set('endsAt', v)} min={draft.startsAt} invalid={(!!draft.endsAt && !datesOk) || undefined} variant="field" />
               </div>
             </div>
             {!datesOk && <p className="text-footnote text-destructive">{t('datesHelp')}</p>}

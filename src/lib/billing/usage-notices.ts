@@ -8,6 +8,10 @@
 // keys emit the 80% notice when a gate allows an addition that reaches it, and
 // the 100% notice when a gate refuses. Notices carry the limit name
 // and numbers only. usage_notices is written by the worker role only.
+//
+// v1.3-e, while USAGE_ALERT_SETTINGS_ENABLED is on: a workspace that removed the 80% level gets no 80% notice
+// here, and the in-app rows go to the people it chose (the billing email does not change). Its other levels
+// fire from the sweep only (usage-alerts.ts).
 
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
@@ -16,6 +20,7 @@ import { recordBillingNotice } from './billing-notify';
 import { getEntitlements } from './entitlements';
 import { USAGE_NOTICE_THRESHOLDS, type LimitKey } from './entitlements-catalogue';
 import type { BillingNotice } from './lifecycle';
+import { readUsageAlertConfig, usageAlertRecipients } from './usage-alert-settings';
 import { aiCreditLimitQuarters, aiCreditState, usagePeriod } from './usage';
 
 export type NoticeThreshold = (typeof USAGE_NOTICE_THRESHOLDS)[number];
@@ -43,10 +48,12 @@ export async function recordUsageNotices(tx: TenantTransaction, accountId: strin
 }): Promise<NoticeThreshold[]> {
   const reached = reachedThresholds(input.used, input.limit).filter((t) => !input.only || input.only.includes(t));
   if (!reached.length || input.limit === null) return [];
+  const config = await readUsageAlertConfig(tx, accountId);
   const period = usagePeriod(input.at);
   const label = getT('Settings.plan.limits')(input.key);
   const fresh: NoticeThreshold[] = [];
   for (const threshold of reached) {
+    if (!config.thresholds.includes(threshold)) continue;
     const inserted = await tx.$executeRaw`INSERT INTO usage_notices(account_id, limit_key, period, threshold, limit_value, used_value)
       VALUES (${accountId}::uuid, ${input.key}, ${period}, ${threshold}, ${input.limit}, ${Math.max(0, Math.floor(input.used))})
       ON CONFLICT (account_id, limit_key, period, threshold) DO NOTHING`;
@@ -54,10 +61,14 @@ export async function recordUsageNotices(tx: TenantTransaction, accountId: strin
   }
   const top = fresh.at(-1);
   if (top !== undefined) {
-    await recordBillingNotice(tx, accountId, noticeFor(top), `usage:${input.key}:${period}:${top}`, {
+    const values = {
       plan: input.planName,
       number: `${label}: ${Math.floor(input.used).toLocaleString('en')}/${input.limit.toLocaleString('en')}`,
-    });
+    };
+    const dedupeKey = `usage:${input.key}:${period}:${top}`;
+    if (config.recipients)
+      await recordBillingNotice(tx, accountId, noticeFor(top), dedupeKey, values, await usageAlertRecipients(tx, accountId, config.recipients));
+    else await recordBillingNotice(tx, accountId, noticeFor(top), dedupeKey, values);
   }
   return fresh;
 }

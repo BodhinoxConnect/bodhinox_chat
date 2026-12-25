@@ -11,6 +11,7 @@ import { useTranslations } from 'next-intl';
 import { Loader2 } from 'lucide-react';
 import { accountApiPath } from '@/lib/commerce/shop-customer-cookie';
 import { shopErrorKey, shopPostJson } from './shop-post';
+import css from './shop.module.css';
 
 export function AccountSignIn({ handle, available }: { handle: string; available: boolean }) {
   const t = useTranslations('ShopPublic');
@@ -39,10 +40,10 @@ export function AccountSignIn({ handle, available }: { handle: string; available
   };
 
   const field = 'h-11 rounded-[var(--shop-radius)] border border-black/15 bg-white px-3 text-base text-black';
-  const button = 'h-11 rounded-[var(--shop-radius)] bg-[var(--shop-primary)] font-semibold text-[var(--shop-on-primary)] disabled:opacity-40';
+  const button = 'h-11 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] font-semibold text-[var(--shop-on-primary)] disabled:opacity-40';
   return (
     <section aria-labelledby="account-sign-in" className="mx-auto flex w-full max-w-sm flex-col gap-3 py-8">
-      <h1 id="account-sign-in" className="text-2xl font-semibold" style={{ fontFamily: 'var(--shop-font-heading)' }}>{t('account.signIn')}</h1>
+      <h1 id="account-sign-in" className={`text-2xl font-semibold ${css.heading}`}>{t('account.signIn')}</h1>
       {!available ? <p className="text-sm">{t('account.signInUnavailable')}</p> : (
         <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void (challenge ? verify() : sendCode()); }}>
           <p className="text-sm opacity-80">{t('account.signInIntro')}</p>

@@ -13,11 +13,12 @@
 // depends on is sound.
 // ============================================================
 
+import { withApiLog } from '@/lib/api/request-log';
 import { requireApiKey } from '@/lib/auth/api-context';
 import { getAccountName } from '@/lib/api-keys/store';
 import { ok, toApiErrorResponse } from '@/lib/api/v1/respond';
 
-export async function GET(request: Request) {
+export const GET = withApiLog('/api/v1/me', async function GET(request: Request) {
   try {
     const ctx = await requireApiKey(request);
     const name = await getAccountName(ctx.accountId);
@@ -28,4 +29,4 @@ export async function GET(request: Request) {
   } catch (err) {
     return toApiErrorResponse(err);
   }
-}
+});

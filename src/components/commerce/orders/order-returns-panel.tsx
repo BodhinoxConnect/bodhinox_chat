@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { MoneyError, parseMoney } from "@/lib/commerce/money";
+import { MoneyError } from "@/lib/commerce/money";
+import { parseMoneyInput } from "@/lib/format/money-input";
 import { canStartReturn } from "@/lib/commerce/order-state";
 import {
   createOrderReturn, moveReturn, refundReturn, type ApiResult, type OrderDetail, type OrderReturn, type ReturnAction,
@@ -88,7 +89,7 @@ export function OrderReturnsPanel({ order, returns, canAct, canAdmin, onChanged 
   async function refund(r: OrderReturn) {
     let minor: number;
     try {
-      minor = parseMoney(amount[r.id] ?? "", order.currency);
+      minor = parseMoneyInput(amount[r.id] ?? "", order.currency);
     } catch (error) {
       if (error instanceof MoneyError) return toast.error(t("badAmount"));
       throw error;
@@ -118,13 +119,10 @@ export function OrderReturnsPanel({ order, returns, canAct, canAdmin, onChanged 
   }
 
   return (
-    <div className="space-y-3 rounded-xl border border-border bg-card p-4">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-medium text-foreground">{t("title")}</h2>
-        {canStartReturn(order.status) && canAct && !open && (
-          <Button size="sm" variant="outline" onClick={() => setOpen(true)}>{t("open")}</Button>
-        )}
-      </div>
+    <div className="space-y-3">
+      {canStartReturn(order.status) && canAct && !open && (
+        <Button size="sm" variant="outline" onClick={() => setOpen(true)}>{t("open")}</Button>
+      )}
 
       {open && (
         <div className="space-y-2 rounded-md border border-border p-3">

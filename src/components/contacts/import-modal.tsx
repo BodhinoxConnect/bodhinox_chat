@@ -5,7 +5,7 @@
 // missing phone column or a field chosen twice), then a summary. The matched
 // rows go to POST /api/contacts/import in batches; the server checks custom
 // values against their field's type.
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
 import { authFetch } from '@/lib/auth/client';
@@ -15,26 +15,28 @@ import {
   type ParsedContactRow,
 } from '@/lib/contacts/parse-contact-csv';
 import {
+  type ImportFieldTarget,
   guessImportTargets,
   mappingProblem,
   readCsvTable,
   rowsFromMapping,
-  IMPORT_TARGETS,
+  importTargets,
   type CsvTable,
   type ImportTarget,
 } from '@/lib/contacts/import-mapping';
+import { createList, fetchListsInfo, pickableLists, type ListSummary } from '@/lib/audience/client';
 import { csvCell } from '@/lib/audience/csv-cell';
 import { resolveImportTagIds } from '@/lib/contacts/resolve-import-tags';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetDescription,
-  SheetFooter,
-} from '@/components/ui/sheet';
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -51,10 +53,13 @@ import {
   Check,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { useConsentV2 } from '@/hooks/use-consent-v2';
 import { useCustomFields } from './contacts-client';
 import { OptionSelect } from '@/components/ui/option-select';
 
 const DEFAULT_TAG_COLOR = '#3b82f6';
+/** The "New list..." choice of the list select (never a list id). */
+const NEW_LIST = 'new';
 const PREVIEW_LIMIT = 5;
 /** Rows per POST /api/contacts/import request (IMPORT_BATCH_SIZE in lib/contacts/import.ts). */
 const BATCH_SIZE = 200;
@@ -128,7 +133,7 @@ function ImportPreviewTags({
             className="inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-[10px] leading-none font-medium"
             style={{
               backgroundColor: `${color}18`,
-              color,
+              color: `color-mix(in srgb, ${color} 55%, var(--foreground))`,
               border: `1px solid ${color}${isKnown ? '55' : '30'}`,
             }}
             title={isKnown ? name : t('willBeCreated', { name })}
@@ -141,6 +146,38 @@ function ImportPreviewTags({
           </span>
         );
       })}
+    </div>
+  );
+}
+
+/** The list's part of a batch body: no key at all without a list. */
+export const listKey = (list: { id: string } | null): { listId?: string } => (list ? { listId: list.id } : {});
+
+/** v3.1-b: the list everyone in the file joins. `lists` null = the audience tools are off: nothing is shown. */
+export function ImportListField({ lists, choice, onChoice, newName, onNewName, disabled }: {
+  lists: ListSummary[] | null;
+  choice: string;
+  onChoice: (choice: string) => void;
+  newName: string;
+  onNewName: (name: string) => void;
+  disabled: boolean;
+}) {
+  const tm = useTranslations('Contacts.redesign.importMap');
+  if (!lists) return null;
+  return (
+    <div className="space-y-1">
+      <Label htmlFor="import-list" className="text-xs text-popover-foreground">{tm('addToList')}</Label>
+      <OptionSelect id="import-list" value={choice} onValueChange={onChoice} disabled={disabled}
+        options={[
+          { value: '', label: tm('noList') },
+          // A list a frozen segment is still being copied into cannot take people yet.
+          ...pickableLists(lists).map((list) => ({ value: list.id, label: list.name })),
+          { value: NEW_LIST, label: tm('newList') },
+        ]} />
+      {choice === NEW_LIST && (
+        <Input aria-label={tm('newListName')} placeholder={tm('newListName')} maxLength={100} value={newName} disabled={disabled}
+          onChange={(e) => onNewName(e.target.value)} />
+      )}
     </div>
   );
 }
@@ -160,6 +197,8 @@ interface ImportResult {
   failedDetails: { phone: string; name?: string; reason: string }[];
   tagsAssigned: number;
   fieldsRejected: number;
+  /** v3.1-b: the chosen list and how many people joined it; null without one. */
+  list: { name: string; count: number } | null;
 }
 
 export function ImportModal({
@@ -170,6 +209,7 @@ export function ImportModal({
   const t = useTranslations('Contacts.importModal');
   const tm = useTranslations('Contacts.redesign.importMap');
   const tr = useTranslations('Contacts.redesign');
+  const consentV2 = useConsentV2();
   const db = createClient();
   const { accountId, canEditSettings } = useAuth();
   const { fields: customFields } = useCustomFields();
@@ -181,6 +221,10 @@ export function ImportModal({
   const [tags, setTags] = useState<{ id: string; name: string; color: string }[]>([]);
   const [everyoneTagId, setEveryoneTagId] = useState('');
   const [countryCode, setCountryCode] = useState('');
+  // v3.1-b: null while the audience tools are off (or not read yet).
+  const [lists, setLists] = useState<ListSummary[] | null>(null);
+  const [listChoice, setListChoice] = useState('');
+  const [newListName, setNewListName] = useState('');
   const [updateExisting, setUpdateExisting] = useState(false);
   const [importing, setImporting] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -199,11 +243,22 @@ export function ImportModal({
     return colors;
   }, [tags]);
 
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    fetchListsInfo()
+      .then((info) => { if (live) setLists(info.audienceTools ? info.lists : null); })
+      .catch(() => { if (live) setLists(null); });
+    return () => { live = false; };
+  }, [open]);
+
   function reset() {
     setFile(null);
     setTable(null);
     setTargets([]);
     setEveryoneTagId('');
+    setListChoice('');
+    setNewListName('');
     setResult(null);
     setProgress(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
@@ -227,7 +282,7 @@ export function ImportModal({
     setFile(selected);
     setResult(null);
     setTable(parsed);
-    setTargets(guessImportTargets(parsed.headers, customFields));
+    setTargets(guessImportTargets(parsed.headers, customFields, consentV2));
     if (accountId) {
       const { data } = await db.from('tags').select('id, name, color').order('name');
       setTags((data ?? []) as { id: string; name: string; color: string }[]);
@@ -258,6 +313,7 @@ export function ImportModal({
       let failed = 0;
       let tagsAssigned = 0;
       let fieldsRejected = 0;
+      let listed = 0;
       const failedDetails: { phone: string; name?: string; reason: string }[] = [];
 
       // 1) Normalise numbers (with the chosen default country) and keep the
@@ -305,6 +361,21 @@ export function ImportModal({
         ]),
       ].slice(0, 50);
 
+      // v3.1-b: the list everyone joins. A new one is made first, so a refused name or a full plan stops here.
+      let list = lists?.find((l) => l.id === listChoice) ?? null;
+      if (lists && listChoice === NEW_LIST) {
+        try {
+          const made = await createList(newListName.trim());
+          list = made;
+          // Chosen from now on, so a second try does not make it again.
+          setLists((prev) => (prev ? [...prev, made] : prev));
+          setListChoice(made.id);
+        } catch (error) {
+          toast.error((error instanceof Error && error.message) || tm('listCreateFailed'));
+          return;
+        }
+      }
+
       // 3) Send batches to the server, which inserts with ON CONFLICT on
       //    the workspace's number index (a duplicate never fails a batch)
       //    and, when chosen, updates contacts that already exist.
@@ -316,6 +387,7 @@ export function ImportModal({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             updateExisting,
+            ...listKey(list),
             rows: chunk.map((row) => ({
               phone: row.digits,
               name: row.name?.slice(0, 200),
@@ -326,6 +398,7 @@ export function ImportModal({
               customValues: Object.fromEntries(Object.entries(row.customValues ?? {}).map(([id, v]) => [id, v.slice(0, 1000)])),
               optedOutAt: importConsentAt(row.optedOut),
               blockedAt: importConsentAt(row.blocked),
+              ...(row.smsConsent ? { smsConsent: row.smsConsent.slice(0, 100) } : {}),
             })),
           }),
         }).catch(() => null);
@@ -335,6 +408,7 @@ export function ImportModal({
           skipped?: number;
           tagsAssigned?: number;
           fieldsRejected?: number;
+          listed?: number;
           error?: string;
         } | null;
         if (res?.ok && payload) {
@@ -343,6 +417,7 @@ export function ImportModal({
           skipped += payload.skipped ?? 0;
           tagsAssigned += payload.tagsAssigned ?? 0;
           fieldsRejected += payload.fieldsRejected ?? 0;
+          listed += payload.listed ?? 0;
         } else {
           // The plan's contact limit refuses every later batch too, so stop there.
           const rest = res?.status === 402 ? unique.slice(i) : chunk;
@@ -354,9 +429,10 @@ export function ImportModal({
         setProgress({ done: Math.min(i + BATCH_SIZE, unique.length), total: unique.length });
       }
 
-      setResult({ imported, updated, skipped, invalidPhone, failed, failedDetails, tagsAssigned, fieldsRejected });
-      if (imported > 0 || updated > 0) onImported();
+      setResult({ imported, updated, skipped, invalidPhone, failed, failedDetails, tagsAssigned, fieldsRejected, list: list && { name: list.name, count: listed } });
+      if (imported > 0 || updated > 0 || list) onImported();
       if (imported > 0) toast.success(t('toastImported', { count: imported }));
+      if (list && listed > 0) toast.success(tm('listedCount', { count: listed, name: list.name }));
       if (tagsAssigned > 0) toast.success(t('toastTagsAssigned', { count: tagsAssigned }));
       if (skippedNames.length > 0) {
         const sample = skippedNames.slice(0, 3).join(', ');
@@ -382,13 +458,13 @@ export function ImportModal({
   const steps = [tm('steps.file'), tm('steps.match'), tm('steps.done')];
 
   return (
-    <Sheet open={open} onOpenChange={handleOpenChange}>
-      <SheetContent side="right" size="xl" className="gap-0 p-0">
-        <div className="shrink-0 space-y-4 border-b border-border/50 pt-4 pr-12 pb-4 pl-4 sm:pl-6">
-          <SheetHeader className="gap-1.5 p-0">
-            <SheetTitle>{t('title')}</SheetTitle>
-            <SheetDescription className="leading-relaxed">{tm('desc')}</SheetDescription>
-          </SheetHeader>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent data-support-area="contacts.import" className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 p-0 sm:max-w-3xl">
+        <div className="shrink-0 space-y-4 border-b border-border/50 pt-4 pe-12 pb-4 ps-4 sm:ps-6">
+          <DialogHeader className="gap-1.5 p-0">
+            <DialogTitle>{t('title')}</DialogTitle>
+            <DialogDescription className="leading-relaxed">{tm('desc')}</DialogDescription>
+          </DialogHeader>
           <ol className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs" aria-label={tm('steps.label')}>
             {steps.map((label, i) => {
               const n = i + 1;
@@ -432,7 +508,7 @@ export function ImportModal({
                   if (dropped) void loadFile(dropped);
                 }}
                 className={cn(
-                  'group flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-8 text-center transition-all focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+                  'group flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-8 text-center transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
                   dragging ? 'border-primary/50 bg-primary/[0.06]' : 'border-border/80 bg-background/40 hover:border-primary/40 hover:bg-background/70'
                 )}
               >
@@ -480,7 +556,7 @@ export function ImportModal({
                         className="min-w-0"
                         options={[
                           { value: '', label: tm('skip') },
-                          ...IMPORT_TARGETS.map((target) => ({ value: target, label: targetLabel(target) })),
+                          ...importTargets(consentV2).map((target) => ({ value: target, label: targetLabel(target) })),
                           ...customFields.map((f) => ({ value: `cf:${f.id}`, label: f.field_name, group: tr('profile.customFields') })),
                         ]}
                       />
@@ -501,6 +577,8 @@ export function ImportModal({
                   <OptionSelect id="import-everyone-tag" value={everyoneTagId} onValueChange={setEveryoneTagId}
                     options={[{ value: '', label: tm('noTag') }, ...tags.map((tag) => ({ value: tag.id, label: tag.name }))]} />
                 </div>
+                <ImportListField lists={lists} choice={listChoice} onChoice={setListChoice} newName={newListName}
+                  onNewName={setNewListName} disabled={importing} />
                 <div className="space-y-1">
                   <Label htmlFor="import-country-code" className="text-xs text-popover-foreground">
                     {t('countryCodeLabel')}
@@ -539,11 +617,11 @@ export function ImportModal({
                       <table className="w-full min-w-[28rem] text-xs">
                         <thead>
                           <tr className="border-b border-border bg-background/60">
-                            <th className="px-3 py-2 text-left font-medium whitespace-nowrap text-muted-foreground">{t('columns.phone')}</th>
-                            <th className="px-3 py-2 text-left font-medium whitespace-nowrap text-muted-foreground">{t('columns.name')}</th>
-                            <th className="px-3 py-2 text-left font-medium whitespace-nowrap text-muted-foreground">{t('columns.email')}</th>
-                            {previewHasCompany && <th className="px-3 py-2 text-left font-medium whitespace-nowrap text-muted-foreground">{t('columns.company')}</th>}
-                            {previewHasTags && <th className="px-3 py-2 text-left font-medium whitespace-nowrap text-muted-foreground">{t('columns.tags')}</th>}
+                            <th className="px-3 py-2 text-start font-medium whitespace-nowrap text-muted-foreground">{t('columns.phone')}</th>
+                            <th className="px-3 py-2 text-start font-medium whitespace-nowrap text-muted-foreground">{t('columns.name')}</th>
+                            <th className="px-3 py-2 text-start font-medium whitespace-nowrap text-muted-foreground">{t('columns.email')}</th>
+                            {previewHasCompany && <th className="px-3 py-2 text-start font-medium whitespace-nowrap text-muted-foreground">{t('columns.company')}</th>}
+                            {previewHasTags && <th className="px-3 py-2 text-start font-medium whitespace-nowrap text-muted-foreground">{t('columns.tags')}</th>}
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-border/70">
@@ -602,6 +680,12 @@ export function ImportModal({
                     {t('resultTags', { count: result.tagsAssigned })}
                   </div>
                 )}
+                {result.list && (
+                  <div className={cn('flex items-center gap-1.5 text-sm', result.list.count > 0 ? 'text-primary' : 'text-amber-700 dark:text-amber-300')}>
+                    {result.list.count > 0 ? <CheckCircle className="size-4 shrink-0" /> : <AlertTriangle className="size-4 shrink-0" />}
+                    {tm('listedCount', { count: result.list.count, name: result.list.name })}
+                  </div>
+                )}
                 {result.fieldsRejected > 0 && (
                   <div className="flex items-center gap-1.5 text-sm text-amber-700 dark:text-amber-300">
                     <AlertTriangle className="size-4 shrink-0" />
@@ -614,7 +698,7 @@ export function ImportModal({
                       <AlertTriangle className="size-4 shrink-0" />
                       {t('resultInvalidPhone', { count: result.invalidPhone })}
                     </div>
-                    <p className="pl-[1.375rem] text-xs text-muted-foreground">{t('invalidPhoneHint')}</p>
+                    <p className="ps-[1.375rem] text-xs text-muted-foreground">{t('invalidPhoneHint')}</p>
                   </div>
                 )}
                 {result.failed > 0 && (
@@ -648,14 +732,14 @@ export function ImportModal({
           )}
         </div>
 
-        <SheetFooter className="mt-0 shrink-0 flex-row justify-end border-t border-border/50 px-4 py-4 sm:px-6">
+        <DialogFooter className="m-0 shrink-0 flex-row justify-end rounded-none border-t border-border/50 bg-transparent px-4 py-4 sm:px-6">
           {step === 1 && (
             <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>{t('cancel')}</Button>
           )}
           {step === 2 && (
             <>
               <Button type="button" variant="outline" disabled={importing} onClick={reset}>{tm('back')}</Button>
-              <Button type="button" disabled={parsedRows.length === 0 || importing || !!problem} onClick={handleImport}>
+              <Button type="button" disabled={parsedRows.length === 0 || importing || !!problem || (listChoice === NEW_LIST && !newListName.trim())} onClick={handleImport}>
                 {importing && <Loader2 className="size-4 animate-spin" />}
                 {progress
                   ? t('importProgress', { done: progress.done, total: progress.total })
@@ -669,10 +753,9 @@ export function ImportModal({
               <Button type="button" onClick={() => handleOpenChange(false)}>{tm('done')}</Button>
             </>
           )}
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
-type ImportFieldTarget = (typeof IMPORT_TARGETS)[number];

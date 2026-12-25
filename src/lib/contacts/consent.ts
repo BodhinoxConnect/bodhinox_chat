@@ -6,14 +6,23 @@
 // still allowed. Blocked (`blocked_at`): no automated messages at all —
 // no flows, automations, AI replies or broadcasts. Agents can still
 // write manually from the inbox.
+//
+// v1.1-i: a workspace can make an opt-out stop more (consent_settings.opt_out_blocks, applied by
+// ./send-suppression while CONSENT_STATUS_V2_ENABLED is on):
+//   marketing              the rule above (the default)
+//   marketing_and_utility  also every automated template (order notices, reminders)
+//   all_automated          also every automated message: flows, rules, AI replies, the away message
 // ============================================================
 
 import type { DataClient } from '@/lib/data/types';
 
 // Built-in English keywords on every channel. Instagram workspaces can add their
-// own words in any language (instagram_consent_settings, Stage 5); WhatsApp keeps this set.
-// 'STOP PROMOTIONS' is the label of Meta's marketing opt-out quick-reply button.
-const OPT_OUT = new Set(['STOP', 'STOP ALL', 'STOP PROMOTIONS', 'UNSUBSCRIBE', 'OPT OUT', 'OPTOUT']);
+// own words in any language (instagram_consent_settings, Stage 5), and so can WhatsApp ones
+// (consent_settings, v1.1-h) while WHATSAPP_CONSENT_SETTINGS_ENABLED is on.
+// Client components import this file: keep it free of server imports.
+// 'STOP PROMOTIONS' is the label of Meta's marketing opt-out quick-reply button; the Hindi one is that button in our Hindi
+// template library (template-library-hi.json). Meta returns the label as the payload, so a new wording must be added here.
+const OPT_OUT = new Set(['STOP', 'STOP ALL', 'STOP PROMOTIONS', 'UNSUBSCRIBE', 'OPT OUT', 'OPTOUT', 'प्रमोशन बंद करें']);
 const OPT_IN = new Set(['START', 'SUBSCRIBE', 'UNSTOP', 'OPT IN', 'OPTIN']);
 
 /** The built-in keywords, for display next to a workspace's own. */
@@ -66,11 +75,24 @@ export interface ConsentState {
   blocked_at?: string | null;
 }
 
-/** Why a contact must not get a marketing send, or null when it may. */
-export function marketingSuppression(contact: ConsentState | null | undefined): string | null {
+/** What a workspace's opt-out stops, weakest first. */
+export const OPT_OUT_BLOCKS = ['marketing', 'marketing_and_utility', 'all_automated'] as const;
+export type OptOutBlocks = (typeof OPT_OUT_BLOCKS)[number];
+
+/** `utility`: an automated template. `automated`: any other automated message. */
+export type SendKind = 'marketing' | 'utility' | 'automated' | 'authentication';
+
+/**
+ * Why a contact must not get this send, or null when it may. A marketing send (the default) is refused after an
+ * opt-out whatever the workspace chose; a stronger choice only ever refuses more. A one-time code is never refused.
+ */
+export function sendSuppression(contact: ConsentState | null | undefined, kind: SendKind = 'marketing',
+  blocks: OptOutBlocks = 'marketing'): string | null {
+  if (kind === 'authentication') return null;
   if (contact?.blocked_at) return 'Contact is blocked';
-  if (contact?.opted_out_at) return 'Contact opted out';
-  return null;
+  if (!contact?.opted_out_at) return null;
+  const stopped = kind === 'marketing' || blocks === 'all_automated' || (kind === 'utility' && blocks === 'marketing_and_utility');
+  return stopped ? 'Contact opted out' : null;
 }
 
 /** Records a keyword opt-out or clears it on opt-in. Idempotent. */

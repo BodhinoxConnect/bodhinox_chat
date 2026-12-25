@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { expect, test, type Page, type Route } from '@playwright/test';
@@ -13,8 +14,7 @@ import { orderTrackingToken } from '../src/lib/commerce/order-tracking-token';
 // a placed order to track, and a second workspace whose checkout link must not open on this shop.
 // Nothing is paid and nothing is sent: wa.me navigations are answered locally.
 
-const SHOTS = process.env.STORE_JOURNEY_SHOTS
-  || 'C:\\Users\\uday\\AppData\\Local\\Temp\\claude\\d4b95d3a2ba16373\\2ca93409-144a-41e5-97ac-0a02ececdb34\\scratchpad\\journey';
+const SHOTS = process.env.STORE_JOURNEY_SHOTS || path.join(os.tmpdir(), 'bodhinox-e2e', 'store-journey');
 // A 1x1 pixel (product images are https URLs the image route redirects to; answered here, never fetched).
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 const IMAGE_HOST = 'https://img.e2e.invalid';
@@ -111,6 +111,8 @@ test.beforeAll(async () => {
         [ids.number, a.accountId, a.owner.id, `pn-journey-${run}`]);
       await q(`INSERT INTO shop_storefronts(account_id,handle,published,template,whatsapp_config_id,whatsapp_phone)
         VALUES($1,$2,true,'wellness',$3,'919800000123')`, [a.accountId, handle, ids.number]);
+      await q(`INSERT INTO shop_link_page(account_id,enabled,links) VALUES($1,true,$2::jsonb)`,
+        [a.accountId, JSON.stringify([{ label: 'Our clinic', url: 'https://example.com/clinic' }])]);
       await q(`INSERT INTO shop_categories(id,account_id,name,position,slug) VALUES($1,$3,'Herbal oils',1,'herbal-oils'),($2,$3,'Teas',2,'teas')`,
         [ids.oils, ids.teas, a.accountId]);
 
@@ -221,8 +223,12 @@ test('browse: home, a category with sort and paging', async ({ page }) => {
   await shot(page, '03-category-page-2');
 
   await page.goto(`${s}/c/herbal-oils`);
+  // On phones sorting is in a sheet: a change there shows at once, and its button only closes the sheet.
+  await page.getByRole('button', { name: 'Filter and sort' }).click();
+  const show = page.getByRole('button', { name: 'Show 27 products' });
+  await expect(show).toBeVisible();
   await page.getByLabel('Sort').selectOption('price_asc');
-  await page.getByRole('button', { name: 'Apply' }).click();
+  await show.click();
   await expect(page).toHaveURL(/sort=price_asc/);
   await expect(page.locator('main h3').first()).toHaveText('Herbal Oil 01');
   await shot(page, '04-category-sorted');
@@ -358,6 +364,14 @@ test('tracking: an order of this shop', async ({ page }) => {
   await expect(page.locator('main')).toContainText('Order placed');
   await shot(page, '09-tracking');
   await layoutReport(page, 'tracking');
+});
+
+test('link page: inside the shop frame, with its links', async ({ page }) => {
+  const response = await page.goto(`/s/${seed.handle}/links`);
+  expect(response?.status()).toBe(200);
+  await expect(page.locator('header')).toContainText(`E2E Journey ${seed.run}`);
+  await expect(page.locator('main').getByRole('link', { name: 'Our clinic' })).toBeVisible();
+  await layoutReport(page, 'link page');
 });
 
 test('sitemap lists the slug address and robots keeps crawlers out of checkout', async ({ request, baseURL }) => {

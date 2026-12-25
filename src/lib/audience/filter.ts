@@ -8,9 +8,15 @@
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { CAMPAIGN_OUTCOMES, OUTCOME_STATUSES } from './outcomes';
+import { BUTTON_LABEL_MAX, CAMPAIGN_BUTTON_OPS, CAMPAIGN_OUTCOMES, FORM_ANSWER_OPS, OUTCOME_STATUSES } from './outcomes';
+import { audienceToolsEnabled } from './tools-flag';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { STANDARD_WINDOW_MS } from '@/lib/instagram/window';
+import { rfmSegmentsEnabled } from '@/lib/commerce/rfm-config';
+import { RFM_GROUPS } from '@/lib/commerce/rfm-groups';
+import { normaliseFormDefinition } from '@/lib/whatsapp/forms/definition';
+import { formInputFields } from '@/lib/whatsapp/forms/flow-json';
+import { FORM_CHOICE_FIELD_TYPES } from '@/lib/whatsapp/forms/types';
 
 /** Boolean profile facts a segment can test; each maps to a fixed contact_channel_identities column. */
 export const IG_SEGMENT_FACTS = ['follows_business', 'business_follows', 'is_verified'] as const;
@@ -18,6 +24,14 @@ const IG_FACT_COLUMNS = {
   follows_business: Prisma.sql`i.follows_business`,
   business_follows: Prisma.sql`i.business_follows`,
   is_verified: Prisma.sql`i.is_verified`,
+};
+
+/** The consents a segment can test; each maps to a fixed condition. */
+const CONSENT_KINDS = ['whatsapp_opt_in', 'sms', 'privacy'] as const;
+const CONSENT_GIVEN = {
+  whatsapp_opt_in: Prisma.sql`(c.opted_out_at IS NULL AND c.opted_in_at IS NOT NULL)`,
+  sms: Prisma.sql`(c.sms_opted_in_at IS NOT NULL AND c.sms_opted_out_at IS NULL)`,
+  privacy: Prisma.sql`(c.privacy_consent_at IS NOT NULL)`,
 };
 
 const uuid = z.string().uuid();
@@ -43,8 +57,12 @@ const condition = z.discriminatedUnion('field', [
   }).strict(),
   z.object({ field: z.literal('created_at'), op: z.enum(['before', 'after']), value: z.string().date() }).strict(),
   z.object({ field: z.enum(['opted_out', 'blocked']), op: z.literal('is'), value: z.boolean() }).strict(),
+  // v1.1-i: consent on record. whatsapp_opt_in: opted in and not opted out since; sms: the same for SMS; privacy: the website chat form.
+  z.object({ field: z.literal('consent'), kind: z.enum(CONSENT_KINDS), op: z.enum(['given', 'not_given']) }).strict(),
   // Click-to-WhatsApp ads: contacts who started a conversation from these ads (empty = any ad).
   z.object({ field: z.literal('ad'), op: z.enum(['clicked_any', 'clicked_none']), adIds: z.array(metaId).max(50) }).strict(),
+  // v1.3-j: contacts who wrote through these tracked chat links or QR codes (empty = any tracked link).
+  z.object({ field: z.literal('chat_link'), op: z.enum(['came_any', 'came_none']), linkIds: z.array(uuid).max(50) }).strict(),
   // Meta lead ads: contacts matched to a lead from these forms (empty = any form).
   z.object({ field: z.literal('lead_form'), op: z.enum(['submitted_any', 'submitted_none']), formIds: z.array(metaId).max(50) }).strict(),
   // Phase 11: contacts with (or without) an Instagram identity. Never a broadcast channel: campaigns still need a phone.
@@ -66,6 +84,13 @@ const condition = z.discriminatedUnion('field', [
   z.object({ field: z.literal('shop_order_date'), which: z.enum(['first', 'last']), op: z.enum(['before', 'after']), value: z.string().date() }).strict(),
   // A product or a category (exactly one of the two; a free gift does not count as bought).
   z.object({ field: z.literal('shop_bought'), op: z.enum(['bought', 'not_bought']), productId: uuid.optional(), categoryId: uuid.optional() }).strict(),
+  // v1.4-i: the automatic best-customer groups (RFM_SEGMENTS_ENABLED), as last scored by lib/commerce/rfm.
+  z.object({ field: z.literal('shop_rfm'), op: z.enum(['in_any', 'in_none']), groups: z.array(z.enum(RFM_GROUPS)).min(1).max(RFM_GROUPS.length) }).strict(),
+  // v3.1-b (AUDIENCE_TOOLS_ENABLED): tapped the reply button with this label on a campaign's message (exact label).
+  z.object({ field: z.literal('campaign_button'), broadcastId: uuid, button: z.string().trim().min(1).max(BUTTON_LABEL_MAX), op: z.enum(CAMPAIGN_BUTTON_OPS) }).strict(),
+  // v3.1-b: chose this option of a choice question in a WhatsApp form (never free text).
+  z.object({ field: z.literal('form_answer'), formId: uuid, questionId: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
+    optionId: z.string().regex(/^[A-Za-z0-9_]{1,40}$/), op: z.enum(FORM_ANSWER_OPS) }).strict(),
 ]).superRefine((c, ctx) => {
   if (c.field === 'shop_bought' && (c.productId === undefined) === (c.categoryId === undefined))
     ctx.addIssue({ code: 'custom', message: 'Pick a product or a category' });
@@ -106,7 +131,10 @@ function compileCondition(accountId: string, c: AudienceCondition): Prisma.Sql {
     }
     case 'list': {
       const member = Prisma.sql`EXISTS(SELECT 1 FROM contact_list_members m WHERE m.account_id=${accountId}::uuid AND m.contact_id=c.id AND m.list_id IN (${ids(c.listIds)}))`;
-      return c.op === 'in_any' ? member : Prisma.sql`NOT ${member}`;
+      if (c.op === 'in_any') return member;
+      // A frozen segment still being copied, or whose copy failed (v3.1-b), has no members yet: match nobody, or in_none would match every contact.
+      const unready = Prisma.sql`EXISTS(SELECT 1 FROM contact_lists l WHERE l.account_id=${accountId}::uuid AND l.id IN (${ids(c.listIds)}) AND l.freeze_state IS NOT NULL)`;
+      return Prisma.sql`(NOT ${unready} AND NOT ${member})`;
     }
     case 'campaign': {
       const outcome = Prisma.sql`EXISTS(SELECT 1 FROM broadcast_recipients r WHERE r.account_id=${accountId}::uuid AND r.contact_id=c.id
@@ -138,12 +166,19 @@ function compileCondition(accountId: string, c: AudienceCondition): Prisma.Sql {
       return c.value ? Prisma.sql`c.opted_out_at IS NOT NULL` : Prisma.sql`c.opted_out_at IS NULL`;
     case 'blocked':
       return c.value ? Prisma.sql`c.blocked_at IS NOT NULL` : Prisma.sql`c.blocked_at IS NULL`;
+    case 'consent':
+      return c.op === 'given' ? CONSENT_GIVEN[c.kind] : Prisma.sql`NOT ${CONSENT_GIVEN[c.kind]}`;
     case 'ad': {
       // A stored click-to-WhatsApp referral from an ad; an empty list means any ad.
       const only = c.adIds.length ? Prisma.sql` AND r.source_id IN (${textIds(c.adIds)})` : Prisma.empty;
       const clicked = Prisma.sql`EXISTS(SELECT 1 FROM ad_referrals r WHERE r.account_id=${accountId}::uuid AND r.contact_id=c.id
         AND r.source_type='ad'${only})`;
       return c.op === 'clicked_any' ? clicked : Prisma.sql`NOT ${clicked}`;
+    }
+    case 'chat_link': {
+      const only = c.linkIds.length ? Prisma.sql` AND a.link_id IN (${ids(c.linkIds)})` : Prisma.empty;
+      const came = Prisma.sql`EXISTS(SELECT 1 FROM chat_link_attributions a WHERE a.account_id=${accountId}::uuid AND a.contact_id=c.id${only})`;
+      return c.op === 'came_any' ? came : Prisma.sql`NOT ${came}`;
     }
     case 'lead_form': {
       // A Meta lead matched to this contact; an empty list means any form.
@@ -190,10 +225,44 @@ function compileCondition(accountId: string, c: AudienceCondition): Prisma.Sql {
         WHERE ${countedOrders(accountId)} AND ${target})`;
       return c.op === 'bought' ? bought : Prisma.sql`NOT ${bought}`;
     }
+    case 'shop_rfm': {
+      // Switched off, the groups are out of date: match nobody, for in_none too, so an audience never widens.
+      if (!rfmSegmentsEnabled()) return Prisma.sql`FALSE`;
+      const base = c.groups.filter((g) => g !== 'big_spenders');
+      const tests = [
+        ...(base.length ? [Prisma.sql`s.segment IN (${Prisma.join(base)})`] : []),
+        ...(c.groups.includes('big_spenders') ? [Prisma.sql`s.big_spender`] : []),
+      ];
+      const member = Prisma.sql`EXISTS(SELECT 1 FROM contact_purchase_stats s WHERE s.account_id=${accountId}::uuid AND s.contact_id=c.id
+        AND (${Prisma.join(tests, ' OR ')}))`;
+      // Before the first nightly run (and after the groups are cleared) nobody has a row, so in_none would match every contact.
+      const scored = Prisma.sql`EXISTS(SELECT 1 FROM commerce_rfm_state x WHERE x.account_id=${accountId}::uuid)`;
+      return c.op === 'in_any' ? Prisma.sql`(${scored} AND ${member})` : Prisma.sql`(${scored} AND NOT ${member})`;
+    }
     case 'instagram_subscription': {
       if (c.op === 'unsubscribed') return Prisma.sql`c.instagram_opted_out_at IS NOT NULL`;
       return Prisma.sql`(c.instagram_opted_out_at IS NULL AND EXISTS(SELECT 1 FROM contact_channel_identities i
         WHERE i.account_id=${accountId}::uuid AND i.contact_id=c.id AND i.channel='instagram'))`;
+    }
+    case 'campaign_button': {
+      // Switched off: match nobody, so an audience never widens.
+      if (!audienceToolsEnabled()) return Prisma.sql`FALSE`;
+      // The campaign message in the chat (p) carries the recipient's Meta message id; the tap (m) replies to it.
+      // The conditions on m repeat the partial index messages_button_reply_idx; a tap always has a reply id (a shared
+      // address or a sent form is 'interactive' too, without one).
+      return Prisma.sql`EXISTS(SELECT 1 FROM broadcast_recipients r
+        JOIN messages p ON p.account_id=r.account_id AND p.message_id=r.whatsapp_message_id
+        JOIN messages m ON m.account_id=p.account_id AND m.reply_to_message_id=p.id
+        WHERE r.account_id=${accountId}::uuid AND r.contact_id=c.id AND r.broadcast_id=${c.broadcastId}::uuid AND r.whatsapp_message_id IS NOT NULL
+        AND m.reply_to_message_id IS NOT NULL AND m.sender_type='customer' AND m.content_type='interactive'
+        AND m.interactive_reply_id IS NOT NULL AND m.content_text=${c.button})`;
+    }
+    case 'form_answer': {
+      if (!audienceToolsEnabled()) return Prisma.sql`FALSE`;
+      // Only through the workspace's own form. Containment covers one option id (a string) and a checkbox list (an array).
+      return Prisma.sql`EXISTS(SELECT 1 FROM whatsapp_form_responses fr JOIN whatsapp_forms f ON f.account_id=fr.account_id AND f.id=fr.form_id
+        WHERE fr.account_id=${accountId}::uuid AND fr.contact_id=c.id AND fr.form_id=${c.formId}::uuid
+        AND (fr.response -> ${c.questionId}::text) @> to_jsonb(${c.optionId}::text))`;
     }
   }
 }
@@ -211,19 +280,62 @@ export function compileAudienceFilter(accountId: string, filter: AudienceFilter)
   return Prisma.join([scope, ...conditions], ' AND ');
 }
 
+/** Throws when the filter uses the best-customer groups (v1.4-i) while they are switched off or not yet calculated here. */
+export async function assertRfmGroupsReady(tx: TenantTransaction, accountId: string, filter: AudienceFilter): Promise<void> {
+  if (!filter.conditions.some((c) => c.field === 'shop_rfm')) return;
+  if (!rfmSegmentsEnabled()) throw new AudienceFilterError('Best-customer groups are switched off');
+  const scored = await tx.$queryRaw<unknown[]>(Prisma.sql`SELECT 1 FROM commerce_rfm_state WHERE account_id=${accountId}::uuid`);
+  if (!scored.length) throw new AudienceFilterError('Best-customer groups have not been calculated yet');
+}
+
+/** Throws when the filter uses a v3.1-b condition (campaign button, form answer) while the audience tools are switched off. */
+export function assertAudienceToolsReady(filter: AudienceFilter): void {
+  if (!audienceToolsEnabled() && filter.conditions.some((c) => c.field === 'campaign_button' || c.field === 'form_answer'))
+    throw new AudienceFilterError('Audience tools are switched off');
+}
+
+/** Throws when the filter names a list a frozen segment is still being copied into, or whose copy failed (v3.1-b): its members are not known. */
+export async function assertListsReady(tx: TenantTransaction, accountId: string, filter: AudienceFilter): Promise<void> {
+  const listIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'list' ? c.listIds : [])))];
+  if (!listIds.length) return;
+  const unready = await tx.$queryRaw<unknown[]>(Prisma.sql`SELECT 1 FROM contact_lists
+    WHERE account_id=${accountId}::uuid AND id IN (${ids(listIds)}) AND freeze_state IS NOT NULL LIMIT 1`);
+  if (unready.length) throw new AudienceFilterError(LIST_NOT_READY);
+}
+
+/** A form-answer condition must name one of this workspace's own forms, a choice question in it and one of its options. */
+async function assertFormAnswers(tx: TenantTransaction, accountId: string, filter: AudienceFilter): Promise<void> {
+  const answers = filter.conditions.flatMap((c) => (c.field === 'form_answer' ? [c] : []));
+  if (!answers.length) return;
+  const formIds = [...new Set(answers.map((c) => c.formId))];
+  const forms = new Map((await tx.$queryRaw<{ id: string; definition: unknown }[]>(Prisma.sql`SELECT id::text, definition FROM whatsapp_forms
+    WHERE account_id=${accountId}::uuid AND id IN (${ids(formIds)}) AND system_kind IS NULL`)).map((form) => [form.id, form.definition]));
+  for (const c of answers) {
+    // An id in capital letters is the same uuid.
+    const definition = forms.get(c.formId.toLowerCase());
+    if (definition === undefined) throw new AudienceFilterError('Some forms in this filter are unavailable in this workspace');
+    const question = formInputFields(normaliseFormDefinition(definition)).find((field) => field.id === c.questionId);
+    if (!question || !FORM_CHOICE_FIELD_TYPES.includes(question.type) || !question.options?.some((option) => option.id === c.optionId))
+      throw new AudienceFilterError('A form question or answer in this filter is no longer available');
+  }
+}
+
 /** Tags, lists, campaigns and custom fields named by the filter must belong to the account. */
 export async function assertFilterReferences(tx: TenantTransaction, accountId: string, filter: AudienceFilter): Promise<void> {
+  await assertRfmGroupsReady(tx, accountId, filter);
+  assertAudienceToolsReady(filter);
   const tagIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'tags' ? c.tagIds : [])))];
   const listIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'list' ? c.listIds : [])))];
   const fieldIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'custom_field' ? [c.fieldId] : [])))];
-  const broadcastIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'campaign' ? [c.broadcastId] : [])))];
+  const broadcastIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'campaign' || c.field === 'campaign_button' ? [c.broadcastId] : [])))];
   // Ad and lead-form conditions are retargeting too; their ids are Meta ids, not rows, so nothing is looked up.
-  if (broadcastIds.length || filter.conditions.some((c) => c.field === 'ad' || c.field === 'lead_form'))
+  if (broadcastIds.length || filter.conditions.some((c) => c.field === 'ad' || c.field === 'lead_form' || c.field === 'form_answer'))
     await requireFeature(tx, accountId, 'retargeting');
   if (broadcastIds.length) {
     const found = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM broadcasts WHERE account_id=${accountId}::uuid AND id IN (${ids(broadcastIds)})`);
     if (found.length !== broadcastIds.length) throw new AudienceFilterError('Some campaigns in this filter are unavailable in this workspace');
   }
+  await assertFormAnswers(tx, accountId, filter);
   const productIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'shop_bought' && c.productId ? [c.productId] : [])))];
   const categoryIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'shop_bought' && c.categoryId ? [c.categoryId] : [])))];
   if (productIds.length) {
@@ -237,6 +349,12 @@ export async function assertFilterReferences(tx: TenantTransaction, accountId: s
   if (listIds.length) {
     const found = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM contact_lists WHERE account_id=${accountId}::uuid AND id IN (${ids(listIds)})`);
     if (found.length !== listIds.length) throw new AudienceFilterError('Some lists in this filter are unavailable in this workspace');
+    await assertListsReady(tx, accountId, filter);
+  }
+  const linkIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'chat_link' ? c.linkIds : [])))];
+  if (linkIds.length) {
+    const found = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM chat_links WHERE account_id=${accountId}::uuid AND id IN (${ids(linkIds)})`);
+    if (found.length !== linkIds.length) throw new AudienceFilterError('Some chat links in this filter are unavailable in this workspace');
   }
   if (tagIds.length) {
     const found = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM tags WHERE account_id=${accountId}::uuid AND id IN (${ids(tagIds)})`);
@@ -247,6 +365,9 @@ export async function assertFilterReferences(tx: TenantTransaction, accountId: s
     if (found.length !== fieldIds.length) throw new AudienceFilterError('Some custom fields in this filter are unavailable in this workspace');
   }
 }
+
+/** Shown for a list with a freeze_state (v3.1-b), wherever its members would be read or changed. */
+export const LIST_NOT_READY = 'This list is still being copied, or its copy failed. Wait until it is done, or delete the list and freeze the segment again';
 
 /** Invalid filter input; the message is safe to show (HTTP 400). */
 export class AudienceFilterError extends Error {}

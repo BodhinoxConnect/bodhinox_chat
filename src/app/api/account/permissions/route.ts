@@ -14,8 +14,8 @@ import { tenantOf } from '@/lib/audience/http';
 import { withTenant } from '@/lib/db/tenant';
 import { ACCOUNT_ROLES, type AccountRole } from '@/lib/auth/roles';
 import {
-  canRestrictRole, FEATURE_PERMISSIONS, isFeaturePermission, isRestrictableRole, listRestrictions, PERMISSIONS,
-  permissionMatrix, RESTRICTABLE_ROLES, restrictionKeys, setRestriction, type Restriction,
+  canRestrictRole, FEATURE_PERMISSIONS, isFeaturePermission, isRestrictableRole, listRestrictions,
+  permissionMatrix, RESTRICTABLE_ROLES, restrictionKeys, setRestriction, visiblePermissions, type Restriction,
 } from '@/lib/auth/permissions';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 import { getT } from '@/lib/i18n/translate';
@@ -23,12 +23,15 @@ import { getT } from '@/lib/i18n/translate';
 const t = getT('Validation.permissions');
 const noStore = { 'Cache-Control': 'private, no-store' };
 
-function view(role: AccountRole, restrictions: Restriction[]) {
+// Features behind an off switch (calls.*) are not listed and are unknown on write.
+function view(role: AccountRole, all: Restriction[]) {
+  const permissions = visiblePermissions();
+  const restrictions = all.filter((r) => permissions.includes(r.permission));
   return {
-    permissions: PERMISSIONS.map((key) => ({ key, minimum_role: FEATURE_PERMISSIONS[key] })),
+    permissions: permissions.map((key) => ({ key, minimum_role: FEATURE_PERMISSIONS[key] })),
     roles: ACCOUNT_ROLES,
     restrictions,
-    matrix: permissionMatrix(restrictionKeys(restrictions)),
+    matrix: permissionMatrix(restrictionKeys(restrictions), permissions),
     editable_roles: RESTRICTABLE_ROLES.filter((r) => canRestrictRole(role, r)),
   };
 }
@@ -51,7 +54,8 @@ export async function PUT(request: Request) {
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
     const role = body?.role;
     const permission = body?.permission;
-    if (!isRestrictableRole(role) || !isFeaturePermission(permission) || typeof body?.allowed !== 'boolean')
+    if (!isRestrictableRole(role) || !isFeaturePermission(permission) || !visiblePermissions().includes(permission)
+      || typeof body?.allowed !== 'boolean')
       return NextResponse.json({ error: t('invalid'), code: 'invalid' }, { status: 400 });
     if (!canRestrictRole(ctx.role, role)) throw new ForbiddenError(t('ownerOnly'));
     const restrictions = await setRestriction({ ...tenantOf(ctx), userId: ctx.userId }, role, permission, body.allowed);

@@ -82,7 +82,7 @@ export function ActivityFeed({ items, loading }: ActivityFeedProps) {
           <EmptyState
             icon={Inbox}
             title={t('noActivity')}
-            className="h-full min-h-40" body={t('noActivityHint')}
+            className="h-full min-h-40"
           />
         </div>
       ) : (

@@ -28,7 +28,7 @@ import { PlanLimitError } from '@/lib/billing/entitlements';
 import { leaseFetch } from '@/lib/jobs/lease';
 import { MetaApiError, readMetaError } from '@/lib/whatsapp/meta-api';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
-import { BASIC_SCOPE, COMMENTS_SCOPE, MESSAGES_SCOPE, pageLoginConfig, type PageLoginConfig } from './config';
+import { BASIC_SCOPE, COMMENTS_SCOPE, instagramInsightsEnabled, MESSAGES_SCOPE, pageLoginConfig, type PageLoginConfig } from './config';
 import {
   asWorker, metaFailure, ownerOf, requireAdmin, requireEntitled, requireRoomUnlessHeld, saveConnection, type InstagramActor,
 } from './connection';
@@ -160,14 +160,21 @@ export function scopesFromPermissions(granted: readonly string[]): string[] {
 
 /**
  * Health probe for a Page-connected account (the Instagram Login /me probe does not apply): the
- * Instagram account the Page links to, or null when it links none. Throws on Meta errors.
+ * Instagram account the Page links to (its username is null when Meta leaves it out), or null when it links none. Throws on Meta errors.
  */
-export async function probePageLink(pageId: string, pageToken: string): Promise<string | null> {
+export async function probePageLink(pageId: string, pageToken: string): Promise<{ id: string; username: string | null } | null> {
   if (!/^\d{1,32}$/.test(pageId)) throw new InstagramError('invalid_request');
-  const result = await metaGet<{ instagram_business_account?: { id?: unknown } }>(
-    `${FACEBOOK_BASE}/${pageId}?fields=instagram_business_account%7Bid%7D`, pageToken, 'page link');
-  const id = result.instagram_business_account?.id;
-  return typeof id === 'string' && /^\d{1,32}$/.test(id) ? id : null;
+  const ask = (fields: string) => metaGet<{ instagram_business_account?: { id?: unknown; username?: unknown } }>(
+    `${FACEBOOK_BASE}/${pageId}?fields=${fields}`, pageToken, 'page link');
+  // The username is an extra: a token that may not read it (codes 10, 100, 2xx) must not fail the whole health check.
+  const result = await ask('instagram_business_account%7Bid%2Cusername%7D').catch((error: unknown) => {
+    const code = error instanceof MetaApiError ? error.code ?? 0 : 0;
+    if (code === 10 || code === 100 || (code >= 200 && code <= 299)) return ask('instagram_business_account');
+    throw error;
+  });
+  const { id, username } = result.instagram_business_account ?? {};
+  if (typeof id !== 'string' || !/^\d{1,32}$/.test(id)) return null;
+  return { id, username: typeof username === 'string' ? username.trim().slice(0, 64) || null : null };
 }
 
 // ---------------------------------------------------------------- start
@@ -180,7 +187,7 @@ export async function startPageLogin(actor: InstagramActor): Promise<PageLoginSt
   requireAdmin(actor);
   await requireEntitled(actor.accountId);
   const nonce = randomBytes(24).toString('base64url');
-  const url = buildFacebookLoginUrl(config, { state: nonce });
+  const url = buildFacebookLoginUrl(config, { state: nonce, insights: instagramInsightsEnabled() });
   const stateCookie = signPageLoginState(config.appSecret, {
     nonce, accountId: actor.accountId, userId: actor.userId, expiresAt: Date.now() + PAGE_LOGIN_TTL_MS,
   });

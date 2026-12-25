@@ -11,18 +11,19 @@
  */
 
 import { use, useEffect, useState } from "react";
-import { Download, FileText, Loader2 } from "lucide-react";
+import { Download, Loader2 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 
+import { GROUP_SURFACE } from "@/components/ai/kit/page-kit";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { authFetch } from "@/lib/auth/client";
 import { isReportFileResponse, needsSignIn } from "@/lib/analytics/report-download";
+import type { ReportFormat } from "@/lib/analytics/report-kinds";
 
 const FILENAME = /filename="([^"]+)"/;
 
-type ShareInfo = { kind: string; format: "csv" | "pdf"; expiresAt: string };
+type ShareInfo = { kind: string; format: ReportFormat; expiresAt: string };
 
 export default function SharedReportPage({ params }: { params: Promise<{ shareId: string }> }) {
   const { shareId } = use(params);
@@ -77,37 +78,32 @@ export default function SharedReportPage({ params }: { params: Promise<{ shareId
   };
 
   return (
-    <div className="mx-auto w-full max-w-xl space-y-6 pt-4">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-foreground">
-            <span className="flex size-9 items-center justify-center rounded-[10px] bg-primary/10 text-primary"><FileText className="size-4" aria-hidden /></span>
-            {t("title")}
-          </CardTitle>
-          <CardDescription className="text-muted-foreground">{t("description")}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {info && (
-            <p className="text-sm text-foreground" data-testid="shared-report-info">
-              {t("details", {
-                kind: tReports(`kinds.${info.kind}`),
-                format: info.format.toUpperCase(),
-                expires: format.dateTime(new Date(info.expiresAt), { dateStyle: "medium", timeStyle: "short" }),
-              })}
-            </p>
-          )}
-          <Button type="button" onClick={download} disabled={state === "loading"}>
-            {state === "loading" ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
-            {t("download")}
-          </Button>
-          {state === "done" && <p className="text-xs text-muted-foreground" role="status">{t("downloaded")}</p>}
-          {state === "unavailable" && (
-            <p className="text-sm text-destructive" role="alert">{t("unavailable")}</p>
-          )}
-          {state === "failed" && <p className="text-sm text-destructive" role="alert">{t("failed")}</p>}
-          <p className="text-xs text-muted-foreground">{t("privacy")}</p>
-        </CardContent>
-      </Card>
+    <div className="mx-auto w-full max-w-xl space-y-2.5 pt-4" data-support-area="analytics.reports.shared">
+      <div className="px-1">
+        <h1 className="text-title-3 text-balance">{t("title")}</h1>
+        <p className="mt-0.5 text-subhead text-muted-foreground">{t("description")}</p>
+      </div>
+      <div className={`${GROUP_SURFACE} space-y-3 p-4 sm:p-5`}>
+        {info && (
+          <p className="text-sm text-foreground" data-testid="shared-report-info">
+            {t("details", {
+              kind: tReports(`kinds.${info.kind}`),
+              format: info.format.toUpperCase(),
+              expires: format.dateTime(new Date(info.expiresAt), { dateStyle: "medium", timeStyle: "short" }),
+            })}
+          </p>
+        )}
+        <Button type="button" onClick={download} disabled={state === "loading"}>
+          {state === "loading" ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
+          {t("download")}
+        </Button>
+        {state === "done" && <p className="text-xs text-muted-foreground" role="status">{t("downloaded")}</p>}
+        {state === "unavailable" && (
+          <p className="text-sm text-destructive" role="alert">{t("unavailable")}</p>
+        )}
+        {state === "failed" && <p className="text-sm text-destructive" role="alert">{t("failed")}</p>}
+      </div>
+      <p className="px-1 text-xs text-muted-foreground">{t("privacy")}</p>
     </div>
   );
 }

@@ -3,7 +3,7 @@
 // A definition (analytics_saved_reports, FORCE RLS) names metrics, a
 // grouping, a channel, a range and a file type. The app lists, creates, edits,
 // duplicates and deletes them; previews one as a table; exports it straight
-// away as CSV or PDF (audit-logged, built inside withTenant with a statement
+// away as CSV, PDF or Excel (audit-logged, built inside withTenant with a statement
 // timeout); and emails it on a schedule (a report_schedules row of kind
 // 'saved_report', one per definition, delivered by the existing scheduled
 // report pipeline in report-schedules.ts and reports.ts). Deleting a
@@ -18,7 +18,8 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { runAnalytics } from './queries';
 import { parseRange, workspaceTimezone, type AnalyticsRange, type ReportCadence } from './range';
 import { renderReport, type ReportTable } from './reports';
-import { SAVED_REPORT_KIND } from './report-kinds';
+import { formatAvailable, SAVED_REPORT_KIND, storedFormat, type ReportFormat } from './report-kinds';
+import { reportXlsxEnabled } from './report-switches';
 import {
   assertAdminRecipients, MAX_REPORT_SCHEDULES, nextRunAt, parseRecipients, REPORT_CADENCES, SCHEDULE_COLUMNS, ScheduleError,
   toSchedules, type ReportSchedule, type ScheduleRow,
@@ -82,7 +83,7 @@ function definition(row: Row): SavedReportDefinition {
     group: row.group_by as SavedReportDefinition['group'],
     channel: row.channel as SavedReportDefinition['channel'],
     range: { preset: row.range_preset as SavedReportDefinition['range']['preset'], from: row.from_day, to: row.to_day },
-    format: row.format === 'pdf' ? 'pdf' : 'csv',
+    format: storedFormat(row.format),
   };
 }
 
@@ -129,7 +130,13 @@ async function assertNameFree(tx: TenantTransaction, accountId: string, name: st
 function parse(input: unknown): SavedReportDefinition {
   const parsed = parseSavedReport(input);
   if (!parsed.ok) throw new SavedReportError('invalid', 400, parsed.issue);
+  assertFormat(parsed.value.format);
   return parsed.value;
+}
+
+/** Excel only while REPORT_XLSX_ENABLED is on; otherwise refused like any unknown file type. */
+function assertFormat(format: ReportFormat): void {
+  if (!formatAvailable(format, reportXlsxEnabled())) throw new SavedReportError('invalid', 400, 'format');
 }
 
 // ------------------------------------------------------------------ definitions
@@ -182,14 +189,14 @@ export async function updateSavedReport(actor: SavedReportActor, id: string, inp
   });
 }
 
-/** A copy named "<name> copy" (then "copy 2", ...), without the schedule. */
+/** A copy named "<name> copy" (then "copy 2", ...), without the schedule. A copy of an Excel report is CSV while Excel is off. */
 export async function duplicateSavedReport(actor: SavedReportActor, id: string): Promise<SavedReport> {
   assertAdmin(actor);
   assertId(id);
   return withTenant(actor, async (tx) => {
     const source = definition(await loadRow(tx, actor.accountId, id));
     const names = await tx.$queryRaw<{ name: string }[]>`SELECT name FROM analytics_saved_reports WHERE account_id=${actor.accountId}::uuid`;
-    const copy = await insert(tx, actor, { ...source, name: copyName(source.name, names.map((n) => n.name)) });
+    const copy = await insert(tx, actor, { ...source, format: formatAvailable(source.format, reportXlsxEnabled()) ? source.format : 'csv', name: copyName(source.name, names.map((n) => n.name)) });
     await audit(tx, actor, 'analytics.saved_report_created', copy, { duplicateOf: id });
     return (await toReports(tx, actor.accountId, [await loadRow(tx, actor.accountId, copy)]))[0];
   });
@@ -233,19 +240,20 @@ export async function previewSavedReport(actor: SavedReportActor, id: string): P
 }
 
 /**
- * Builds the file now (CSV or PDF; the report's own type unless asked) and
+ * Builds the file now (CSV, PDF or Excel; the report's own type unless asked) and
  * audit-logs the export in the same transaction as the query. Rendering runs
  * after the transaction commits.
  */
-export async function exportSavedReport(actor: SavedReportActor, id: string, format?: 'csv' | 'pdf'):
-  Promise<{ bytes: Uint8Array; filename: string; format: 'csv' | 'pdf' }> {
+export async function exportSavedReport(actor: SavedReportActor, id: string, format?: ReportFormat):
+  Promise<{ bytes: Uint8Array; filename: string; format: ReportFormat }> {
   assertAdmin(actor);
   assertId(id);
   const built = await runAnalytics(actor, async (tx, timezone) => {
     const d = definition(await loadRow(tx, actor.accountId, id));
+    const chosen = format ?? d.format;
+    assertFormat(chosen);
     const range = rangeOf(d, timezone);
     const data = await savedReportData(tx, actor.accountId, snapshot(d), range);
-    const chosen = format ?? d.format;
     await audit(tx, actor, 'analytics.saved_report_exported', id, { format: chosen, rows: data.rows.length, from: range.startDay, to: range.endDay });
     return { d, data, range, timezone, chosen };
   });
@@ -283,6 +291,7 @@ export async function setSavedReportSchedule(actor: SavedReportActor, id: string
     // The same lock createSchedule takes, so the workspace limit holds across both paths.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`report-schedules:${actor.accountId}`}, 0))`;
     const report = await loadRow(tx, actor.accountId, id, true);
+    assertFormat(storedFormat(report.format));
     await assertAdminRecipients(tx, actor.accountId, recipients);
     const next = nextRunAt(cadence, hour, await workspaceTimezone(tx, actor.accountId), new Date(), minute);
     const existing = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM report_schedules

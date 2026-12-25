@@ -1,37 +1,64 @@
 // GET /api/inbox/settings (any member) — the workspace's inbox settings:
 //   200 { settings: { timezone, working_hours, away_message_enabled, away_message,
-//   auto_resolve_after_hours, sla_first_response_minutes, instagram_away_message_enabled } }
+//   auto_resolve_after_hours, sla_first_response_minutes, instagram_away_message_enabled }, read_receipts_available,
+//   message_delete_available, workload_routing_available, resolve_handback_available, resolve_summary_available,
+//   working_hours_v2_available }
 //   (defaults when never saved).
 // PUT /api/inbox/settings (admins and owners) — replaces them with the same shape;
 //   instagram_away_message_enabled is optional (absent keeps it; it needs the away text).
 //   Stage 5: agent_reply_pause_minutes (1-10080 or null = until resumed), auto_assign_mode
 //   (off | basic | rules) and agent_visibility (all | assigned_or_team) are optional too
-//   (absent keeps the stored value). CSRF/mutation origin is enforced by src/proxy.ts.
-//   200 { settings }; 400 { error, code } with code invalid_timezone | invalid_working_hours |
+//   (absent keeps the stored value). v1.1-d: handoff_reminder_minutes (integer 0-1440, 0 = off;
+//   minutes before one reminder about an AI handoff nobody took) is optional the same way.
+//   v1.3-q: send_read_receipts (boolean) is optional the same way, and ignored while READ_RECEIPTS_ENABLED
+//   is off; both answers carry read_receipts_available, that switch.
+//   left-c: keep_customer_deleted_messages (boolean) is optional the same way, and ignored while
+//   WHATSAPP_MESSAGE_DELETE_ENABLED is off; both answers carry message_delete_available, that switch.
+//   ie-c: auto_assign_method (round_robin | fewest_open) is optional the same way, and ignored while
+//   ROUTING_WORKLOAD_ENABLED is off; both answers carry workload_routing_available, that switch.
+//   v3.0-a: resolve_handback_enabled and resolve_summary_enabled (booleans) are optional the same way, each ignored
+//   while RESOLVE_HANDBACK_ENABLED / RESOLVE_SUMMARY_ENABLED is off; both answers carry the two switches.
+//   v3.0-c: away_reply_mode (customer | note: who gets the away text) is optional the same way, and ignored while
+//   WORKING_HOURS_V2_ENABLED is off; both answers carry working_hours_v2_available, that switch.
+//   v3.0-d: auto_contact_owner (the assignee becomes the owner of a contact without one) is optional the same way, and
+//   ignored while CONTACT_OWNER_AUTO_ENABLED is off; both answers carry contact_owner_auto_available, that switch.
+//   CSRF/mutation origin is enforced by src/proxy.ts.
+//   200 { settings, the same *_available switches }; 400 { error, code } with code invalid_timezone | invalid_working_hours |
 //   invalid_away_message | invalid_auto_resolve | invalid_sla | invalid_pause |
-//   invalid_assignment | invalid_visibility.
+//   invalid_assignment | invalid_visibility | invalid_handoff_reminder |
+//   invalid_read_receipts | invalid_keep_deleted | invalid_assignment_method |
+//   invalid_resolve_handback | invalid_resolve_summary | invalid_away_mode | invalid_contact_owner_auto.
 
 import { NextResponse } from 'next/server';
 
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
 import { revalidateShop } from '@/lib/commerce/shop-cache';
+import { contactOwnerAutoEnabled } from '@/lib/contacts/owner-auto';
 import { getT } from '@/lib/i18n/translate';
+import { messageDeleteEnabled } from '@/lib/inbox/deleted-message';
+import { workingHoursV2Enabled } from '@/lib/inbox/hours';
 import {
   InboxSettingsError,
   loadInboxSettings,
   parseInboxSettingsInput,
   saveInboxSettings,
 } from '@/lib/inbox/inbox-settings';
+import { resolveHandbackEnabled, resolveSummaryEnabled } from '@/lib/inbox/resolve-flags';
+import { workloadRoutingEnabled } from '@/lib/inbox/routing';
+import { readReceiptsEnabled } from '@/lib/whatsapp/read-receipts';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
 const t = getT('Validation.inboxSettings');
 const headers = { 'Cache-Control': 'private, no-store' };
+const available = () => ({ read_receipts_available: readReceiptsEnabled(), message_delete_available: messageDeleteEnabled(), workload_routing_available: workloadRoutingEnabled(),
+  resolve_handback_available: resolveHandbackEnabled(), resolve_summary_available: resolveSummaryEnabled(),
+  working_hours_v2_available: workingHoursV2Enabled(), contact_owner_auto_available: contactOwnerAutoEnabled() });
 
 export async function GET() {
   try {
     const ctx = await requireRole('viewer');
-    return NextResponse.json({ settings: await loadInboxSettings(tenantOf(ctx)) }, { headers });
+    return NextResponse.json({ settings: await loadInboxSettings(tenantOf(ctx)), ...available() }, { headers });
   } catch (error) {
     return toErrorResponse(error);
   }
@@ -43,10 +70,17 @@ export async function PUT(request: Request) {
     const limit = await checkRateLimit(`inboxSettings:${ctx.userId}`, RATE_LIMITS.send);
     if (!limit.success) return rateLimitResponse(limit);
     const settings = parseInboxSettingsInput(await request.json().catch(() => null));
+    if (!readReceiptsEnabled()) delete settings.send_read_receipts;
+    if (!messageDeleteEnabled()) delete settings.keep_customer_deleted_messages;
+    if (!workloadRoutingEnabled()) delete settings.auto_assign_method;
+    if (!resolveHandbackEnabled()) delete settings.resolve_handback_enabled;
+    if (!resolveSummaryEnabled()) delete settings.resolve_summary_enabled;
+    if (!workingHoursV2Enabled()) delete settings.away_reply_mode;
+    if (!contactOwnerAutoEnabled()) delete settings.auto_contact_owner;
     const saved = await saveInboxSettings(tenantOf(ctx), settings);
     // The public shop shows its dates in the workspace time zone: drop its cached pages.
     revalidateShop(ctx.accountId);
-    return NextResponse.json({ settings: saved }, { headers });
+    return NextResponse.json({ settings: saved, ...available() }, { headers });
   } catch (error) {
     if (error instanceof InboxSettingsError)
       return NextResponse.json({ error: t(error.code), code: error.code }, { status: 400 });

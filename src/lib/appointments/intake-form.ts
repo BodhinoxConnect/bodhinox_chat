@@ -19,11 +19,14 @@ import { isSuspended } from '@/lib/billing/suspension';
 import { getT } from '@/lib/i18n/translate';
 import { botRepliesPaused } from '@/lib/whatsapp/bot-pause';
 import { FormSendError, sendForm } from '@/lib/whatsapp/forms/send';
+import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { getAppointment } from './booking';
 import { formatAppointmentTime, OPEN_WINDOW_MS, settleMessage } from './customer-send';
 import { insertJob } from './schedule-jobs';
-import { APPOINTMENT_JOB_TYPES, type AppointmentMessageStatus, type AppointmentRow, type IntakeFormJobPayload } from './types';
+import {
+  APPOINTMENT_JOB_TYPES, EXTERNAL_BOOKING_SOURCES, type AppointmentMessageStatus, type AppointmentRow, type IntakeFormJobPayload,
+} from './types';
 
 type Outcome = { status: AppointmentMessageStatus; reason: string | null };
 
@@ -56,7 +59,8 @@ export async function enqueueIntakeForm(accountId: string, appointmentId: string
     const [row] = await tx.$queryRaw<{ intake_form_id: string | null }[]>`
       SELECT s.intake_form_id::text AS intake_form_id FROM appointments a
       JOIN appointment_services s ON s.account_id=a.account_id AND s.id=a.service_id
-      WHERE a.account_id=${accountId}::uuid AND a.id=${appointmentId}::uuid AND a.status='confirmed'`;
+      WHERE a.account_id=${accountId}::uuid AND a.id=${appointmentId}::uuid AND a.status='confirmed'
+        AND NOT (a.source = ANY(${[...EXTERNAL_BOOKING_SOURCES]}::text[]))`;
     if (!row?.intake_form_id) return false;
     const payload: IntakeFormJobPayload = { appointmentId, version };
     return insertJob(tx, accountId, APPOINTMENT_JOB_TYPES.intakeForm, payload, intakeFormKey(appointmentId, version));
@@ -149,6 +153,7 @@ export async function handleIntakeFormJob(accountId: string, payload: IntakeForm
     }
     if (error instanceof FormSendError) outcome = intakeRefusalOutcome(error.code);
     else if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) outcome = { status: 'failed', reason: 'provider_rejected' };
+    else if (isConsentSuppressed(error)) outcome = { status: 'skipped', reason: 'opted_out' };
     else throw error;
     console.warn('[appointments] intake form not sent', { accountId, appointmentId: payload.appointmentId, reason: outcome.reason });
     await settle(outcome);

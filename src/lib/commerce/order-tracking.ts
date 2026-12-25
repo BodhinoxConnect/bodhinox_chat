@@ -10,10 +10,9 @@
 import type { TrackingStatus } from '@/lib/fulfilment/types';
 import { shipmentTrackingUrl } from '@/lib/fulfilment/types';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
-import { appOrigin } from '@/lib/auth/csrf';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { buildOrderTimeline, type TimelineStep } from './order-tracking-timeline';
-import { orderTrackingPathTx } from './order-tracking-link';
+import { orderTrackingUrlTx } from './order-tracking-link';
 import { readOrderTrackingToken } from './order-tracking-token';
 import { minorFromDb } from './money';
 import { withPublicShop } from './public-shop';
@@ -92,6 +91,5 @@ export async function loadOrderTracking(handle: string, token: string): Promise<
 
 /** The absolute tracking link for a message ('' when the workspace has no published shop). */
 export async function orderTrackingLink(accountId: string, orderId: string): Promise<string> {
-  const path = await withTenant({ accountId, role: 'owner' }, (tx) => orderTrackingPathTx(tx, accountId, orderId), getWorkerPrisma());
-  return path ? `${appOrigin()}${path}` : '';
+  return (await withTenant({ accountId, role: 'owner' }, (tx) => orderTrackingUrlTx(tx, accountId, orderId), getWorkerPrisma())) ?? '';
 }

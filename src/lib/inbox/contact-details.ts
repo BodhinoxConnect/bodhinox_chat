@@ -97,6 +97,21 @@ export async function loadContactDetails(
   };
 }
 
+/** One contact's custom values by custom field id (the data client enforces account scope and the caller's read rights). */
+export async function loadContactCustomValues(
+  contactId: string
+): Promise<Record<string, string>> {
+  const rows = checked(
+    await createClient()
+      .from('contact_custom_values')
+      .select<ContactCustomValue>('*')
+      .eq('contact_id', contactId)
+  );
+  return Object.fromEntries(
+    rows.map((row) => [row.custom_field_id, row.value ?? ''])
+  );
+}
+
 const listsCache = new Map<string, Promise<WorkspaceLists>>();
 
 /**

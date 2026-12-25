@@ -2,8 +2,17 @@
 // validation shared by the API and the inbox. Pure (no I/O) so the client
 // bundle can import it; persistence lives in saved-filters-store.ts.
 
-import type { Channel } from '@/types';
-import { parseInboxFilter, type InboxFilter } from './inbox-filters';
+import type { ConversationChannel } from '@/types';
+import {
+  parseInboxFilter,
+  parseListCampaign,
+  parseListCustomField,
+  parseListDateRange,
+  parseListLastBy,
+  type InboxFilter,
+  type ListCustomField,
+  type ListLastBy,
+} from './inbox-filters';
 import type { InboxScope } from './inbox-scope';
 import type { SessionFilter } from './session';
 
@@ -29,9 +38,16 @@ export interface InboxFilters {
   /**
    * The channel the view belongs to: the inbox it was saved in, or the
    * channel filter of the All view. Null for any channel (views saved before
-   * the channel inboxes, unless they filter by a WhatsApp number).
+   * the channel inboxes, unless they filter by a WhatsApp number). A website
+   * chat view (v1.2-w3) is offered only in the All view.
    */
-  channel: Channel | null;
+  channel: ConversationChannel | null;
+  /** v3.0-b filters: present only when set, so views saved earlier compare equal. The filter is stored, never chat ids. */
+  lastFrom?: string;
+  lastTo?: string;
+  campaign?: 'any' | string;
+  customField?: ListCustomField;
+  lastReplyBy?: ListLastBy;
 }
 
 export const DEFAULT_INBOX_FILTERS: InboxFilters = {
@@ -92,20 +108,30 @@ export function parseInboxFilters(value: unknown): InboxFilters {
   // A number filter only ever matched WhatsApp conversations, so a view
   // without a channel that filters by number is a WhatsApp view (and one
   // that filters by Instagram account only, an Instagram view).
-  const channel: Channel | null = input.channel === 'whatsapp' || input.channel === 'instagram'
+  const channel: ConversationChannel | null = input.channel === 'whatsapp' || input.channel === 'instagram' || input.channel === 'webchat'
     ? input.channel
     : numberId !== null ? 'whatsapp' : instagramAccountId !== null ? 'instagram' : null;
+  const { lastFrom, lastTo } = parseListDateRange(input.lastFrom, input.lastTo);
+  const campaign = parseListCampaign(input.campaign);
+  const field = input.customField && typeof input.customField === 'object' ? (input.customField as Record<string, unknown>) : {};
+  const customField = parseListCustomField(field.id, field.op, field.value);
+  const lastReplyBy = parseListLastBy(input.lastReplyBy);
   return {
     filter: parseInboxFilter(typeof input.filter === 'string' ? input.filter : null),
     session: SESSIONS.includes(input.session as SessionFilter) ? (input.session as SessionFilter) : 'all',
     tagIds,
     company: text(input.company) || null,
     // Instagram conversations have no number.
-    numberId: channel === 'instagram' ? null : numberId,
+    numberId: channel === 'instagram' || channel === 'webchat' ? null : numberId,
     // WhatsApp conversations have no Instagram account; the key is left out when there is none.
-    ...(channel !== 'whatsapp' && instagramAccountId !== null ? { instagramAccountId } : {}),
+    ...(channel !== 'whatsapp' && channel !== 'webchat' && instagramAccountId !== null ? { instagramAccountId } : {}),
     search: text(input.search),
     channel,
+    ...(lastFrom ? { lastFrom } : {}),
+    ...(lastTo ? { lastTo } : {}),
+    ...(campaign ? { campaign } : {}),
+    ...(customField ? { customField } : {}),
+    ...(lastReplyBy ? { lastReplyBy } : {}),
   };
 }
 
@@ -117,10 +143,10 @@ export function parseInboxFilters(value: unknown): InboxFilters {
  */
 export function savedViewChannel(
   scope: InboxScope,
-  channelFilter: Channel | null,
+  channelFilter: ConversationChannel | null,
   numberId: string | null,
   instagramAccountId: string | null = null
-): Channel | null {
+): ConversationChannel | null {
   if (scope !== 'all') return scope;
   return channelFilter ?? (numberId !== null ? 'whatsapp' : instagramAccountId !== null ? 'instagram' : null);
 }
@@ -153,6 +179,7 @@ export function isDefaultInboxFilters(filters: InboxFilters): boolean {
 /** Order-insensitive equality on tags; everything else compared directly. */
 export function sameInboxFilters(a: InboxFilters, b: InboxFilters): boolean {
   const tags = (ids: string[]) => [...ids].map((id) => id.toLowerCase()).sort().join(',');
+  const field = (f?: ListCustomField) => (f ? `${f.id}|${f.op}|${f.value}` : null);
   return a.filter === b.filter
     && a.session === b.session
     && tags(a.tagIds) === tags(b.tagIds)
@@ -160,5 +187,10 @@ export function sameInboxFilters(a: InboxFilters, b: InboxFilters): boolean {
     && (a.numberId ?? null) === (b.numberId ?? null)
     && (a.instagramAccountId ?? null) === (b.instagramAccountId ?? null)
     && a.search.trim() === b.search.trim()
-    && (a.channel ?? null) === (b.channel ?? null);
+    && (a.channel ?? null) === (b.channel ?? null)
+    && (a.lastFrom ?? null) === (b.lastFrom ?? null)
+    && (a.lastTo ?? null) === (b.lastTo ?? null)
+    && (a.campaign ?? null) === (b.campaign ?? null)
+    && field(a.customField) === field(b.customField)
+    && (a.lastReplyBy ?? null) === (b.lastReplyBy ?? null);
 }

@@ -1,6 +1,7 @@
 /**
  * Emails to staff in the recipient's own language. Server-only: it loads every
- * locale's catalogue (the browser bundle carries one, via @app-messages).
+ * locale's catalogue (the browser bundle carries one, via @app-messages), the
+ * extra languages only when somebody uses one.
  *
  * The language is the member's own choice (member_preferences.language), else
  * the workspace default (accounts.default_language), else the deployment
@@ -13,16 +14,41 @@ import es from '../../../messages/es.json';
 import ko from '../../../messages/ko.json';
 import pt from '../../../messages/pt.json';
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { effectiveLocale, type AppLocale } from './locales';
+import { mergeMessages } from './fallback';
+import { effectiveLocale, intlLocale, isCoreLocale, type AppLocale, type CoreLocale } from './locales';
 import type { Translate, TranslateValues } from './translate';
 
-const CATALOGUES: Record<AppLocale, Record<string, unknown>> = { en, es, ko, pt };
+type Messages = Record<string, unknown>;
+const CATALOGUES: Partial<Record<AppLocale, Messages>> = { en, es, ko, pt };
+// Extra languages: read, and merged over English for what they lack, on first use. Each takes about 4 MB, so web and
+// worker load only the ones somebody uses. One literal path per code: the code never becomes part of a path.
+/* eslint-disable @typescript-eslint/no-require-imports -- getLocaleT is synchronous, so a dynamic import() cannot be used */
+const EXTRA: Record<Exclude<AppLocale, CoreLocale>, () => Messages> = {
+  hi: () => require('../../../messages/hi.json'),
+  te: () => require('../../../messages/te.json'),
+  ta: () => require('../../../messages/ta.json'),
+  kn: () => require('../../../messages/kn.json'),
+  ml: () => require('../../../messages/ml.json'),
+  mr: () => require('../../../messages/mr.json'),
+  bn: () => require('../../../messages/bn.json'),
+  gu: () => require('../../../messages/gu.json'),
+  pa: () => require('../../../messages/pa.json'),
+  ar: () => require('../../../messages/ar.json'),
+  de: () => require('../../../messages/de.json'),
+  fr: () => require('../../../messages/fr.json'),
+  zh: () => require('../../../messages/zh.json'),
+};
+/* eslint-enable @typescript-eslint/no-require-imports */
+
+function catalogue(locale: AppLocale): Messages {
+  return (CATALOGUES[locale] ??= isCoreLocale(locale) ? en : mergeMessages(en, EXTRA[locale]()));
+}
 
 /** A `t(key, values)` for `namespace` in `locale` (getT, with the locale chosen per recipient). */
 export function getLocaleT(locale: AppLocale, namespace: string): Translate {
   const t = createTranslator({
-    locale,
-    messages: CATALOGUES[locale],
+    locale: intlLocale(locale),
+    messages: catalogue(locale) as typeof en,
     namespace: namespace as never,
   }) as unknown as (key: string, values?: TranslateValues) => string;
   return (key, values) => t(key, values);

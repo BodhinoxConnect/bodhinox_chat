@@ -9,7 +9,7 @@
 // conversation's inbox, so every old link still opens its conversation.
 import { ALL_INBOXES_PATH, channelPath } from '@/lib/channels/routes';
 import type { WorkspaceChannel } from '@/lib/channels/workspace';
-import type { Channel, Conversation } from '@/types';
+import type { Channel, Conversation, ConversationChannel } from '@/types';
 
 /** The inbox a page shows: one channel, or every channel (the All view). */
 export type InboxScope = Channel | 'all';
@@ -19,9 +19,18 @@ export function channelOfConversation(conversation: Pick<Conversation, 'channel'
   return conversation?.channel === 'instagram' ? 'instagram' : 'whatsapp';
 }
 
-/** Whether a conversation belongs in an inbox of this scope. */
+/**
+ * A conversation's channel including website chat (v1.2-w3). Web chats have no channel inbox of
+ * their own: they are listed only in the All view.
+ */
+export function conversationChannelOf(conversation: { channel?: string | null } | null | undefined): ConversationChannel {
+  if (conversation?.channel === 'instagram') return 'instagram';
+  return conversation?.channel === 'webchat' ? 'webchat' : 'whatsapp';
+}
+
+/** Whether a conversation belongs in an inbox of this scope (a web chat: the All view only). */
 export function inScope(scope: InboxScope, conversation: { channel?: string | null } | null | undefined): boolean {
-  return scope === 'all' || channelOfConversation(conversation) === scope;
+  return scope === 'all' || conversationChannelOf(conversation) === scope;
 }
 
 /** The inbox page's own path. */
@@ -39,8 +48,8 @@ const withSearch = (path: string, search: URLSearchParams) => {
  * inbox while that channel is enabled, else the All view (which lists every
  * channel and does not redirect a conversation whose channel is off).
  */
-export function conversationInboxPath(channel: Channel, enabled: readonly Channel[], conversationId: string): string {
-  return enabled.includes(channel)
+export function conversationInboxPath(channel: ConversationChannel, enabled: readonly Channel[], conversationId: string): string {
+  return channel !== 'webchat' && enabled.includes(channel)
     ? channelPath(channel, 'inbox', conversationId)
     : `${ALL_INBOXES_PATH}?c=${encodeURIComponent(conversationId)}`;
 }
@@ -55,22 +64,27 @@ export function conversationInboxPath(channel: Channel, enabled: readonly Channe
  *   it); with both enabled, the All view stays.
  * - /{channel}/inbox?c= of a conversation on the other channel: that
  *   conversation's inbox (see conversationInboxPath).
+ * - Website chat (v1.2-w3): while `webchatInUse`, /inbox stays the All view (web chats are listed
+ *   only there), and a web chat's ?c= in a channel inbox goes to the All view.
  */
 export function inboxRedirectTarget(input: {
   scope: InboxScope;
   enabled: readonly Channel[];
-  conversationChannel: Channel | null;
+  conversationChannel: ConversationChannel | null;
   search: URLSearchParams;
+  webchatInUse?: boolean;
 }): string | null {
   const { scope, enabled, conversationChannel, search } = input;
   if (scope === 'all') {
+    if (input.webchatInUse || conversationChannel === 'webchat') return null;
     if (enabled.length !== 1) return null;
     const only = enabled[0];
     if (conversationChannel && conversationChannel !== only) return null;
     return withSearch(inboxPath(only), search);
   }
   if (!conversationChannel || conversationChannel === scope) return null;
-  const target = enabled.includes(conversationChannel) ? inboxPath(conversationChannel) : ALL_INBOXES_PATH;
+  const target = conversationChannel !== 'webchat' && enabled.includes(conversationChannel)
+    ? inboxPath(conversationChannel) : ALL_INBOXES_PATH;
   return withSearch(target, search);
 }
 
@@ -118,14 +132,28 @@ export function visibilityRestricted(role: string | null | undefined): boolean {
   return (VISIBILITY_RESTRICTED_ROLES as readonly string[]).includes(role ?? '');
 }
 
+/** SQL: the member and role of the current tenant transaction (no role, as on the worker, is an owner). */
+export const SESSION_USER_SQL = 'app_user_id()';
+export const SESSION_ROLE_SQL = `COALESCE(NULLIF(current_setting('app.account_role', true), ''), 'owner')`;
+
+/**
+ * v2.4-j SQL boolean: the message row aliased `alias` is not hidden from the member of the current tenant transaction.
+ * Agents and viewers never get a message hidden from the team; owners, admins and the worker (no role) do. Used only
+ * while HIDE_MESSAGE_ENABLED is on (visibility-sql.ts messageNotHidden); off, hidden messages show again.
+ */
+export function messageNotHiddenSql(alias: string): string {
+  return `(${alias}.hidden_at IS NULL OR ${SESSION_ROLE_SQL} NOT IN ('agent','viewer'))`;
+}
+
 /**
  * SQL boolean: the conversation row aliased `alias` is visible to the member
- * of the current tenant transaction. Pure text over fixed identifiers; `alias`
- * must be a trusted SQL alias (letters, digits, underscore).
+ * of the current tenant transaction, or to the member `userSql` with the role
+ * `roleSql`. Pure text over fixed identifiers; every argument must be trusted
+ * SQL (`alias`: letters, digits, underscore).
  */
-export function conversationVisibleSql(alias: string): string {
+export function conversationVisibleSql(alias: string, userSql = SESSION_USER_SQL, roleSql = SESSION_ROLE_SQL): string {
   if (!/^[a-z_][a-z0-9_]*$/i.test(alias)) throw new Error('Invalid SQL alias');
-  return `(${agentVisibilitySql(alias)} AND ${channelAccessSql(alias)})`;
+  return `(${agentVisibilitySql(alias, userSql, roleSql)} AND ${memberChannelAllowsSql(alias, userSql, roleSql)})`;
 }
 
 // ---------------------------------------------------------------- per-channel team access
@@ -137,8 +165,9 @@ export function conversationVisibleSql(alias: string): string {
 // Owners, admins and the worker are never limited. A conversation without a
 // channel id (legacy rows) is visible only to unlimited members. The same rule
 // is the SQL function member_channel_allows, which the assignment trigger uses.
+// Website chat (v1.2-w3): a limited member sees web chats only when their scope
+// row has webchat = true (every widget together).
 
-const SESSION_ROLE_SQL = `COALESCE(NULLIF(current_setting('app.account_role', true), ''), 'owner')`;
 const SQL_EXPR = /^[a-z_][a-z0-9_.()]*$/i;
 
 /**
@@ -149,36 +178,39 @@ export function memberChannelAllowsSql(alias: string, userSql: string, roleSql: 
   if (!/^[a-z_][a-z0-9_]*$/i.test(alias) || !SQL_EXPR.test(userSql)) throw new Error('Invalid SQL alias');
   return `(${roleSql} NOT IN ('agent','viewer')
     OR NOT EXISTS (SELECT 1 FROM member_channel_scopes mcs WHERE mcs.account_id = ${alias}.account_id AND mcs.user_id = ${userSql})
-    OR EXISTS (SELECT 1 FROM member_channel_grants mcg WHERE mcg.account_id = ${alias}.account_id AND mcg.user_id = ${userSql}
-      AND CASE WHEN ${alias}.channel = 'instagram' THEN mcg.instagram_account_id = ${alias}.instagram_account_id
-               ELSE mcg.whatsapp_config_id = ${alias}.whatsapp_config_id END))`;
+    OR CASE WHEN ${alias}.channel = 'webchat'
+      THEN EXISTS (SELECT 1 FROM member_channel_scopes mcw WHERE mcw.account_id = ${alias}.account_id AND mcw.user_id = ${userSql} AND mcw.webchat)
+      ELSE EXISTS (SELECT 1 FROM member_channel_grants mcg WHERE mcg.account_id = ${alias}.account_id AND mcg.user_id = ${userSql}
+        AND CASE WHEN ${alias}.channel = 'instagram' THEN mcg.instagram_account_id = ${alias}.instagram_account_id
+                 ELSE mcg.whatsapp_config_id = ${alias}.whatsapp_config_id END)
+    END)`;
 }
 
 /** SQL boolean: the member of the current tenant transaction may work on the channel of row `alias`. */
 export function channelAccessSql(alias: string): string {
-  return memberChannelAllowsSql(alias, 'app_user_id()', SESSION_ROLE_SQL);
+  return memberChannelAllowsSql(alias, SESSION_USER_SQL, SESSION_ROLE_SQL);
 }
 
 /** The Stage 5 agent_visibility rule alone (assigned, team or unassigned). */
-function agentVisibilitySql(alias: string): string {
-  return `(${SESSION_ROLE_SQL} NOT IN ('agent','viewer')
+function agentVisibilitySql(alias: string, userSql: string, roleSql: string): string {
+  return `(${roleSql} NOT IN ('agent','viewer')
     OR ${alias}.assigned_agent_id IS NULL
-    OR ${alias}.assigned_agent_id = app_user_id()
+    OR ${alias}.assigned_agent_id = ${userSql}
     OR NOT EXISTS (SELECT 1 FROM workspace_inbox_settings vis
       WHERE vis.account_id = app_account_id() AND vis.agent_visibility = 'assigned_or_team')
     OR EXISTS (SELECT 1 FROM team_members mine
       JOIN team_members theirs ON theirs.account_id = mine.account_id AND theirs.team_id = mine.team_id
-      WHERE mine.account_id = app_account_id() AND mine.user_id = app_user_id()
+      WHERE mine.account_id = app_account_id() AND mine.user_id = ${userSql}
         AND theirs.user_id = ${alias}.assigned_agent_id))`;
 }
 
 /**
  * SQL boolean: the conversation `idSql` (an expression of its id, in the
- * current workspace) exists and is visible to the member.
+ * current workspace) exists and is visible to the member (as conversationVisibleSql).
  */
-export function conversationIdVisibleSql(idSql: string): string {
+export function conversationIdVisibleSql(idSql: string, userSql = SESSION_USER_SQL, roleSql = SESSION_ROLE_SQL): string {
   return `EXISTS (SELECT 1 FROM conversations vis_c WHERE vis_c.account_id = app_account_id() AND vis_c.id = ${idSql}
-    AND ${conversationVisibleSql('vis_c')})`;
+    AND ${conversationVisibleSql('vis_c', userSql, roleSql)})`;
 }
 
 /** Next's page searchParams as URLSearchParams (repeated keys kept in order). */

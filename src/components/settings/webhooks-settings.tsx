@@ -1,4 +1,5 @@
 'use client';
+import { readableCode } from "@/lib/readable-code";
 import { authFetch } from "@/lib/auth/client";
 
 // ============================================================
@@ -21,7 +22,7 @@ import { Button } from '@/components/ui/button';
 import { PageLoading } from '@/components/ui/page-loading';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -29,21 +30,30 @@ import { RequireRole } from '@/components/auth/require-role';
 import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import {
+  CALL_WEBHOOK_EVENTS,
+  WEBCHAT_WEBHOOK_CHANNEL,
   WEBHOOK_CHANNELS,
   WEBHOOK_EVENTS,
   WEBHOOK_EVENT_DESCRIPTIONS,
+  isCrmWebhookEvent,
+  isSourceWebhookEvent,
+  isTicketWebhookEvent,
   type WebhookChannel,
   type WebhookEvent,
 } from '@/lib/webhooks/events';
+import { whatsappPayUiEnabled } from '@/lib/payments/whatsapp-pay/enabled';
+import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import type { ApiWebhookEndpoint } from '@/lib/webhooks/endpoints';
+import type { StoredFailedDelivery } from '@/lib/webhooks/failed-payloads';
 import type { WebhookDelivery } from '@/lib/webhooks/manage';
 
 /** Hours of failure before delivery switches an endpoint off (DISABLE_AFTER_FAILING_MINUTES / 60). */
 const DISABLE_AFTER_HOURS = 24;
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
-import { SettingsPanelHead } from './settings-panel-head';
-import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from './settings-row';
+import { InfoHint } from '@/components/ui/info-hint';
+import { StoredDeliveries, WebhookResendButton, WebhookSuccessRate, type DeliveryStats } from './webhook-resend-button';
+import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsLoading, SettingsMoreMenu, SettingsSheetFooter } from './settings-row';
 
 export function WebhooksSettings() {
   const { canEditSettings } = useAuth();
@@ -52,14 +62,22 @@ export function WebhooksSettings() {
   const fmtDate = (iso: string) => formatWith(iso, { year: 'numeric', month: 'short', day: 'numeric' });
 
   const [webhooks, setWebhooks] = useState<ApiWebhookEndpoint[]>([]);
+  // WEBHOOK_CRM_EVENTS_ENABLED (v1.2-c), read from the list response.
+  const [crmEvents, setCrmEvents] = useState(false);
+  const [sourceEvents, setSourceEvents] = useState(false);
+  // v1.3-o: sent to admins only, and only while API_LOGS_ENABLED is on.
+  const [stats, setStats] = useState<DeliveryStats>({});
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [logFor, setLogFor] = useState<ApiWebhookEndpoint | null>(null);
   // Channel choices appear once the workspace uses Instagram (or an endpoint already opted in).
   const { data: workspaceChannels } = useWorkspaceChannels();
+  // Website chat (v1.2-w2): only while the workspace state carries it (WEBCHAT_ENABLED), or an endpoint already lists it.
+  const workspaceWebchat = Boolean(workspaceChannels?.webchat);
   const showChannels = Boolean(workspaceChannels?.channels.instagram.enabled)
-    || webhooks.some((w) => w.channels.includes('instagram'));
+    || webhooks.some((w) => w.channels.includes('instagram'))
+    || workspaceWebchat || webhooks.some((w) => w.channels.includes(WEBCHAT_WEBHOOK_CHANNEL));
 
   const load = useCallback(async () => {
     try {
@@ -70,6 +88,9 @@ export function WebhooksSettings() {
         return;
       }
       setWebhooks((payload as { webhooks: ApiWebhookEndpoint[] }).webhooks);
+      setCrmEvents((payload as { crm_events_enabled?: boolean }).crm_events_enabled === true);
+      setSourceEvents((payload as { source_events_enabled?: boolean }).source_events_enabled === true);
+      setStats((payload as { delivery_stats?: DeliveryStats }).delivery_stats ?? {});
     } catch {
       toast.error(t('networkError'));
     } finally {
@@ -143,31 +164,34 @@ export function WebhooksSettings() {
 
   if (loading) {
     return (
-      <PageLoading rows={3} />
+      <SettingsLoading rows={3} />
     );
   }
 
-  return (
-    <section className="animate-in fade-in-50 space-y-6 duration-200">
-      <SettingsPanelHead
-        title={t('title')}
-        description={t('description')}
-        action={
-          <RequireRole min="admin">
-            <Button onClick={() => setCreateOpen(true)}>
-              <Plus className="size-4" />
-              {t('add')}
-            </Button>
-          </RequireRole>
-        }
-      />
+  // A card on the API & webhooks page: its title, with the description behind an info button, and one Add button.
+  const groupTitle = (
+    <>
+      <span role="heading" aria-level={3}>{t('title')}</span>
+      <InfoHint text={t('description')} className="-my-1.5" />
+    </>
+  );
+  const addWebhook = (
+    <RequireRole min="admin">
+      <Button variant="outline" onClick={() => setCreateOpen(true)}>
+        <Plus className="size-4" />
+        {t('add')}
+      </Button>
+    </RequireRole>
+  );
 
+  return (
+    <section className="animate-in fade-in-50 duration-200">
       {webhooks.length === 0 ? (
-        <SettingsGroup footer={canEditSettings ? t('emptyAdminHint') : t('askAdminHint')}>
+        <SettingsGroup title={groupTitle} action={addWebhook} footer={canEditSettings ? t('emptyAdminHint') : t('askAdminHint')}>
           <EmptyState icon={Webhook} title={t('empty')} />
         </SettingsGroup>
       ) : (
-        <SettingsGroup>
+        <SettingsGroup title={groupTitle} action={addWebhook}>
             <ul>
               {webhooks.map((w) => (
                 <li
@@ -178,15 +202,15 @@ export function WebhooksSettings() {
                     <div className="flex items-center gap-2">
                       <span className="text-foreground truncate font-mono text-xs">{w.url}</span>
                       {!w.is_active && (
-                        <Badge className="border-transparent bg-muted text-muted-foreground text-[11px] font-medium">
+                        <Badge className="border-transparent bg-muted text-muted-foreground text-xs font-medium">
                           {t('paused')}
                         </Badge>
                       )}
                     </div>
                     <div className="mt-1.5 flex flex-wrap gap-1">
                       {w.events.map((e) => (
-                        <Badge key={e} className="border-border bg-muted text-muted-foreground text-[10px]">
-                          {e}
+                        <Badge key={e} title={e} className="border-border bg-muted text-muted-foreground text-xs">
+                          {readableCode(e)}
                         </Badge>
                       ))}
                     </div>
@@ -194,6 +218,7 @@ export function WebhooksSettings() {
                       <ChannelChecks
                         idPrefix={`webhook-${w.id}`}
                         value={w.channels}
+                        webchat={workspaceWebchat}
                         disabled={!canEditSettings || busy === w.id}
                         onChange={(channels) => setChannels(w, channels)}
                       />
@@ -205,12 +230,10 @@ export function WebhooksSettings() {
                         ? t('lastDelivery', { date: fmtDate(w.last_delivery_at) })
                         : t('noDelivery')}
                       {w.failure_count > 0 ? ` · ${t('failures', { count: w.failure_count })}` : ''}
+                      <WebhookSuccessRate stats={stats[w.id]} />
                     </p>
                     {!w.is_active && w.disabled_at && (
-                      <p role="status" className="mt-1.5 flex items-start gap-1.5 text-xs text-amber-500">
-                        <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-                        {t('disabledNotice', { date: fmtDate(w.disabled_at), hours: DISABLE_AFTER_HOURS })}
-                      </p>
+                      <WebhookDisabledNotice date={fmtDate(w.disabled_at)} reason={w.disabled_reason} />
                     )}
                   </div>
 
@@ -238,7 +261,8 @@ export function WebhooksSettings() {
         </SettingsGroup>
       )}
 
-      <CreateWebhookDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={load} showChannels={showChannels} />
+      <CreateWebhookDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={load} showChannels={showChannels}
+        webchat={workspaceWebchat} crmEvents={crmEvents} tickets={workspaceChannels?.tickets === true} sourceEvents={sourceEvents} />
       {logFor && <DeliveryLogDialog key={logFor.id} hook={logFor} onClose={() => setLogFor(null)} />}
     </section>
   );
@@ -253,6 +277,7 @@ function DeliveryLogDialog({ hook, onClose }: { hook: ApiWebhookEndpoint; onClos
   const t = useTranslations('Settings.webhooks');
   const { formatWith } = useWorkspaceTime();
   const [rows, setRows] = useState<WebhookDelivery[] | null>(null);
+  const [stored, setStored] = useState<StoredFailedDelivery[]>([]);
   const [failed, setFailed] = useState(false);
   const id = hook.id;
 
@@ -263,7 +288,11 @@ function DeliveryLogDialog({ hook, onClose }: { hook: ApiWebhookEndpoint; onClos
         const payload = await res.json().catch(() => ({}));
         if (cancelled) return;
         if (!res.ok) setFailed(true);
-        else setRows((payload as { deliveries: WebhookDelivery[] }).deliveries);
+        else {
+          const log = payload as { deliveries: WebhookDelivery[]; stored?: StoredFailedDelivery[] };
+          setRows(log.deliveries);
+          setStored(log.stored ?? []);
+        }
       })
       .catch(() => {
         if (!cancelled) setFailed(true);
@@ -290,13 +319,13 @@ function DeliveryLogDialog({ hook, onClose }: { hook: ApiWebhookEndpoint; onClos
         ) : rows.length === 0 ? (
           <p className="text-muted-foreground text-sm">{t('logEmpty')}</p>
         ) : (
-          <ul className="divide-border max-h-80 divide-y overflow-y-auto text-xs">
+          <ul className="divide-border divide-y text-xs">
             {rows.map((row) => (
               <li key={row.id} className="flex items-center gap-2 py-2">
                 <Badge
                   className={
                     row.outcome === 'delivered'
-                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-500'
+                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
                       : 'border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400'
                   }
                 >
@@ -306,13 +335,20 @@ function DeliveryLogDialog({ hook, onClose }: { hook: ApiWebhookEndpoint; onClos
                 <span className="text-muted-foreground">
                   {t('logAttempt', { attempt: row.attempt })}
                   {row.http_status ? ` · HTTP ${row.http_status}` : ''}
-                  {row.error && row.error !== 'http_status' ? ` · ${row.error}` : ''}
+                  {row.error && row.error !== 'http_status' ? ` · ${t.has(`logErrors.${row.error}`) ? t(`logErrors.${row.error}`) : t('logErrors.other')}` : ''}
                 </span>
+                {row.resend && row.delivery_id && (
+                  <WebhookResendButton endpointId={id} deliveryId={row.delivery_id} state={row.resend}
+                    onQueued={() => setRows((prev) => prev?.map((r) => (r.id === row.id ? { ...r, resend: 'queued' } : r)) ?? null)} />
+                )}
                 <span className="text-muted-foreground ml-auto shrink-0">{formatWith(row.created_at, { dateStyle: 'medium', timeStyle: 'medium' })}</span>
               </li>
             ))}
           </ul>
         )}
+        <StoredDeliveries endpointId={id} rows={stored}
+          formatTime={(iso) => formatWith(iso, { dateStyle: 'medium', timeStyle: 'medium' })}
+          onQueued={(deliveryId) => setStored((prev) => prev.map((r) => (r.delivery_id === deliveryId ? { ...r, resend: 'queued' } : r)))} />
       </SheetContent>
     </Sheet>
   );
@@ -322,6 +358,11 @@ function DeliveryLogDialog({ hook, onClose }: { hook: ApiWebhookEndpoint; onClos
 // Create dialog — form → one-time secret reveal.
 // ------------------------------------------------------------
 
+/** The channel boxes: website chat (v1.2-w2) only while the workspace state carries it, or the endpoint already lists it. */
+export function webhookChannelOptions(webchat: boolean, value: readonly WebhookChannel[]): WebhookChannel[] {
+  return webchat || value.includes(WEBCHAT_WEBHOOK_CHANNEL) ? [...WEBHOOK_CHANNELS, WEBCHAT_WEBHOOK_CHANNEL] : [...WEBHOOK_CHANNELS];
+}
+
 /**
  * The channels an endpoint receives events from. The last checked channel
  * cannot be unchecked: an endpoint always receives at least one.
@@ -329,20 +370,24 @@ function DeliveryLogDialog({ hook, onClose }: { hook: ApiWebhookEndpoint; onClos
 function ChannelChecks({
   idPrefix,
   value,
+  webchat = false,
   disabled,
   onChange,
 }: {
   idPrefix: string;
   value: WebhookChannel[];
+  /** Offer website chat (the workspace state carries it); an endpoint that lists it always shows it. */
+  webchat?: boolean;
   disabled: boolean;
   onChange: (channels: WebhookChannel[]) => void;
 }) {
   const t = useTranslations('Settings.webhooks.channels');
+  const options = webhookChannelOptions(webchat, value);
   return (
     <fieldset className="mt-1.5 space-y-1">
       <legend className="text-muted-foreground text-xs">{t('label')}</legend>
       <div className="flex flex-wrap gap-3">
-        {WEBHOOK_CHANNELS.map((channel) => {
+        {options.map((channel) => {
           const checked = value.includes(channel);
           const id = `${idPrefix}-${channel}`;
           return (
@@ -352,7 +397,7 @@ function ChannelChecks({
                 checked={checked}
                 disabled={disabled || (checked && value.length === 1)}
                 onCheckedChange={(next) =>
-                  onChange(WEBHOOK_CHANNELS.filter((c) => (c === channel ? next === true : value.includes(c))))
+                  onChange(options.filter((c) => (c === channel ? next === true : value.includes(c))))
                 }
               />
               {t(channel)}
@@ -363,8 +408,29 @@ function ChannelChecks({
       <p className="text-muted-foreground text-xs">
         {value.includes('instagram') ? t('instagramNote') : t('help')}
       </p>
+      {value.includes(WEBCHAT_WEBHOOK_CHANNEL) && <p className="text-muted-foreground text-xs">{t('webchatNote')}</p>}
     </fieldset>
   );
+}
+
+/** When and why delivery switched an endpoint off. */
+export function WebhookDisabledNotice({ date, reason }: { date: string; reason: string | null }) {
+  const t = useTranslations('Settings.webhooks');
+  return (
+    <p role="status" className="mt-1.5 flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+      <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+      {reason === 'receiver_gone' ? t('disabledGoneNotice', { date }) : t('disabledNotice', { date, hours: DISABLE_AFTER_HOURS })}
+    </p>
+  );
+}
+
+/** The events an endpoint can subscribe to here: those of a feature that is off are left out. */
+export function webhookEventOptions(crmEvents = false, tickets = false, sourceEvents = false): WebhookEvent[] {
+  return WEBHOOK_EVENTS.filter((event) => (event !== 'whatsapp_pay.paid' || whatsappPayUiEnabled())
+    && (callingPublicEnabled() || !CALL_WEBHOOK_EVENTS.includes(event))
+    && (crmEvents || !isCrmWebhookEvent(event))
+    && (tickets || !isTicketWebhookEvent(event))
+    && (sourceEvents || !isSourceWebhookEvent(event)));
 }
 
 function CreateWebhookDialog({
@@ -372,11 +438,19 @@ function CreateWebhookDialog({
   onOpenChange,
   onCreated,
   showChannels,
+  webchat,
+  crmEvents,
+  tickets,
+  sourceEvents,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreated: () => void;
   showChannels: boolean;
+  webchat: boolean;
+  crmEvents: boolean;
+  tickets: boolean;
+  sourceEvents: boolean;
 }) {
   const t = useTranslations('Settings.webhooks');
   const [url, setUrl] = useState('');
@@ -442,9 +516,9 @@ function CreateWebhookDialog({
                 {t('copy')}
               </Button>
             </div>
-            <SheetFooter className="flex-row flex-wrap justify-end p-0">
+            <SettingsSheetFooter>
               <Button onClick={close}>{t('done')}</Button>
-            </SheetFooter>
+            </SettingsSheetFooter>
           </>
         ) : (
           <>
@@ -469,7 +543,7 @@ function CreateWebhookDialog({
               <div className="space-y-2">
                 <Label className="text-muted-foreground">{t('eventsLabel')}</Label>
                 <div className="border-border space-y-2 rounded-md border p-3">
-                  {WEBHOOK_EVENTS.map((event) => (
+                  {webhookEventOptions(crmEvents, tickets, sourceEvents).map((event) => (
                     <label key={event} className="flex cursor-pointer items-start gap-2.5">
                       <Checkbox
                         checked={events.includes(event)}
@@ -491,14 +565,13 @@ function CreateWebhookDialog({
                 </div>
               </div>
               {showChannels && (
-                <ChannelChecks idPrefix="webhook-new" value={channels} disabled={submitting} onChange={setChannels} />
+                <ChannelChecks idPrefix="webhook-new" value={channels} webchat={webchat} disabled={submitting} onChange={setChannels} />
               )}
             </div>
-            <SheetFooter className="flex-row flex-wrap justify-end p-0">
+            <SettingsSheetFooter>
               <Button
                 variant="outline"
                 onClick={close}
-                className="border-border text-muted-foreground hover:bg-muted"
               >
                 {t('cancel')}
               </Button>
@@ -506,7 +579,7 @@ function CreateWebhookDialog({
                 {submitting ? <Loader2 className="size-4 animate-spin" /> : null}
                 {t('create')}
               </Button>
-            </SheetFooter>
+            </SettingsSheetFooter>
           </>
         )}
       </SheetContent>

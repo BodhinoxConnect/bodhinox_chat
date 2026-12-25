@@ -15,12 +15,14 @@ import { isCodConfirmation, type CodConfirmation } from './cart-followups';
 import { isVariableMap } from './event-rules';
 import { parseDiscountDetails, type StoredDiscountDetail } from './auto-discounts';
 import { minorFromDb } from './money';
+import { openPrepaidOfferTx, type PrepaidOfferHold } from '@/lib/payments/cod-prepaid-rules';
 import { classifyMaskedPhoneSearch, loadPhoneMask } from '@/lib/inbox/masking-apply';
 import { transitionOrder } from './order-lifecycle';
 import { loadOrderRisks, type OrderRisk } from './order-risk';
 import { readBuyerExtras, type BuyerExtras } from './checkout-extras';
 import { parseTags } from './order-tags';
 import { canChangeStatusByHand, transitionOpts } from './order-state';
+import { isStoreOrderSource, storeOrderAdminUrl } from './store-order';
 import {
   isOrderSource,
   isOrderStatus,
@@ -34,13 +36,21 @@ import {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export type OrderErrorCode = 'invalid' | 'not_found' | 'bad_transition' | 'conflict' | 'shipment_live' | 'order_refunded'
-  | 'return_window_closed' | 'invalid_gstin' | 'seller_gstin_missing' | 'buyer_gstin_missing' | 'invoice_issued';
+  | 'return_window_closed' | 'invalid_gstin' | 'seller_gstin_missing' | 'buyer_gstin_missing' | 'invoice_issued'
+  /** An order of a connected Shopify or WooCommerce store: only its internal note and tags change here. */
+  | 'external_readonly'
+  /** A pay-now offer of a cash-on-delivery order can still be paid online (ie-f). */
+  | 'prepaid_offer_open'
+  /** The offer was paid online and that payment is not recorded here yet: the order waits for it. */
+  | 'prepaid_offer_paid';
 export class OrderError extends Error {
   constructor(readonly status: number, readonly code: OrderErrorCode, message: string) {
     super(message);
     this.name = 'OrderError';
   }
 }
+
+export const storeOrderReadOnly = () => new OrderError(409, 'external_readonly', 'This order is managed in the store');
 
 export function orderErrorResponse(error: unknown): NextResponse {
   if (error instanceof OrderError) return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
@@ -113,6 +123,8 @@ export interface OrderListItem {
   id: string;
   source: OrderSource;
   external_id: string | null;
+  /** A store order's number in the store, as the buyer sees it ("#1001"). */
+  external_number: string | null;
   status: OrderStatus;
   currency: string;
   subtotal_minor: number;
@@ -138,6 +150,12 @@ export interface OrderListItem {
 }
 
 export interface OrderDetail extends OrderListItem {
+  /** True for an order of a connected store: every write but the note and tags answers 409 external_readonly. */
+  read_only: boolean;
+  /** The store's own status word. */
+  external_status: string | null;
+  /** The order in the store's admin; null when the store is gone or a stored value is malformed. */
+  store_url: string | null;
   catalog_id: string | null;
   whatsapp_config_id: string | null;
   note: string | null;
@@ -163,6 +181,9 @@ export interface OrderDetail extends OrderListItem {
   reservation_expires_at: string | null;
   paid_at: string | null;
   amount_paid_minor: number;
+  /** The offer to pay online instead of cash on delivery (ie-f), or null; and its discount once the order was paid that way. */
+  prepaid_offer: PrepaidOfferView | null;
+  prepaid_discount_minor: number;
   /** Store credit and loyalty points the order was placed with (Phase 8). They are payments, counted in amount_paid_minor while they hold. */
   store_credit_minor: number;
   points_redeemed: number;
@@ -182,6 +203,13 @@ export interface OrderDetail extends OrderListItem {
     /** A free gift line added by a gift rule. */
     is_gift: boolean;
   }>;
+}
+
+/** `link_status` null: its payment link was not made. */
+export interface PrepaidOfferView {
+  status: string; discount_minor: number; amount_minor: number; expires_at: string; settled: boolean; link_id: string | null; link_status: string | null;
+  /** Why the goods must wait for this offer, or null when it holds nothing (cod-prepaid-rules.ts decides). */
+  holds: PrepaidOfferHold | null;
 }
 
 export interface OrderFilters {
@@ -204,6 +232,8 @@ export interface OrderFilters {
   limit?: number;
   /** Opaque cursor from a previous page's next_cursor. */
   cursor?: string;
+  /** Only these orders. Server-side only, never parsed from the URL (a campaign's orders, v3.1-c). */
+  ids?: readonly string[];
 }
 
 export const PAYMENT_FILTERS = ['paid', 'waiting', 'refunded', 'partly_refunded', 'cod'] as const;
@@ -306,7 +336,7 @@ const EPOCH_MICROS = Prisma.sql`(extract(epoch from date_trunc('second', created
   + extract(microseconds from created_at)::bigint % 1000000)`;
 
 const listSelect = {
-  id: true, source: true, external_id: true, status: true, currency: true, subtotal_minor: true, total_minor: true,
+  id: true, source: true, external_id: true, external_number: true, status: true, currency: true, subtotal_minor: true, total_minor: true,
   contact_id: true, conversation_id: true, created_at: true, updated_at: true, payment_method: true, paid_at: true, refund_state: true,
   cod_confirmation: true, tags: true, shipping_address: true, buyer_extras: true,
 } as const;
@@ -326,7 +356,7 @@ async function decorate(tx: TenantTransaction, accountId: string, rows: ListRow[
     const contact = r.contact_id ? contactOf.get(r.contact_id) : undefined;
     return {
       tags: r.tags, risk: risks.get(r.id)!, extras: readBuyerExtras(r.buyer_extras),
-      id: r.id, source: r.source as OrderSource, external_id: r.external_id, status: r.status as OrderStatus,
+      id: r.id, source: r.source as OrderSource, external_id: r.external_id, external_number: r.external_number, status: r.status as OrderStatus,
       currency: r.currency, subtotal_minor: minorFromDb(r.subtotal_minor)!, total_minor: minorFromDb(r.total_minor),
       payment_method: r.payment_method === 'cod' ? 'cod' : 'online',
       cod_confirmation: r.payment_method === 'cod' && isCodConfirmation(r.cod_confirmation) ? r.cod_confirmation : null, item_count: countOf.get(r.id) ?? 0,
@@ -368,6 +398,7 @@ export async function listOrders(ctx: TenantContext, filters: OrderFilters = {})
     if (filters.tag) and.push({ tags: { has: filters.tag } });
     if (filters.payment) and.push(paymentWhere(filters.payment));
     if (filters.cashDue) and.push(CASH_DUE);
+    if (filters.ids) and.push({ id: { in: [...filters.ids] } });
     if (filters.q) {
       // A member whose numbers are masked may search a number only by its last digits.
       const phoneSearch = /\d/.test(filters.q) && (await loadPhoneMask(tx, ctx)) ? classifyMaskedPhoneSearch(filters.q) : null;
@@ -381,7 +412,12 @@ export async function listOrders(ctx: TenantContext, filters: OrderFilters = {})
       const external = filters.q.replace(/^#/, '');
       const idRange = orderRefRange(filters.q);
       and.push({ OR: [
-        ...(external ? [{ external_id: { contains: external, mode: 'insensitive' as const } }] : []),
+        // A WooCommerce external_id starts with the store's id, which is nobody's search: match what follows it.
+        ...(external ? [
+          { external_number: { contains: external, mode: 'insensitive' as const } },
+          { source: { not: 'woocommerce' }, external_id: { contains: external, mode: 'insensitive' as const } },
+          { source: 'woocommerce', external_id: { endsWith: `:${external}`, mode: 'insensitive' as const } },
+        ] : []),
         { contact_id: { in: contacts.map((c) => c.id) } },
         // The on-screen reference of an order with no store number: the first characters of its id.
         ...(idRange ? [{ id: idRange }] : []),
@@ -412,6 +448,24 @@ export async function listOrders(ctx: TenantContext, filters: OrderFilters = {})
   });
 }
 
+/** The store order's page in its store's admin. The WooCommerce address comes from this workspace's own store row. */
+async function storeAdminUrl(tx: TenantTransaction, accountId: string, row: { source: string; external_id: string | null; external_store_id: string | null }) {
+  const storeId = row.external_store_id;
+  const [store] = row.source === 'woocommerce' && storeId && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(storeId)
+    ? await tx.$queryRaw<{ store_url: string }[]>`SELECT store_url FROM woocommerce_stores WHERE account_id=${accountId}::uuid AND id=${storeId}::uuid`
+    : [];
+  return storeOrderAdminUrl({ source: row.source, externalId: row.external_id, shopDomain: storeId, storeUrl: store?.store_url ?? null });
+}
+
+async function readPrepaidOffer(tx: TenantTransaction, accountId: string, orderId: string): Promise<PrepaidOfferView | null> {
+  const [row] = await tx.$queryRaw<{ status: string; discount_minor: bigint; amount_minor: bigint; expires_at: Date; settled: boolean; link_id: string | null; link_status: string | null }[]>`
+    SELECT f.status, f.discount_minor, f.amount_minor, f.expires_at, (f.settled_at IS NOT NULL) AS settled, l.id::text AS link_id, l.status AS link_status
+    FROM cod_prepaid_offers f LEFT JOIN payment_links l ON l.account_id=f.account_id AND l.reference_id=f.reference_id
+    WHERE f.account_id=${accountId}::uuid AND f.order_id=${orderId}::uuid`;
+  return row ? { ...row, discount_minor: minorFromDb(row.discount_minor)!, amount_minor: minorFromDb(row.amount_minor)!, expires_at: row.expires_at.toISOString(),
+    holds: await openPrepaidOfferTx(tx, accountId, orderId) } : null;
+}
+
 async function readOrder(tx: TenantTransaction, accountId: string, id: string): Promise<OrderDetail> {
   if (!UUID.test(id)) throw new OrderError(404, 'not_found', 'Order not found');
   const row = await tx.orders.findFirst({
@@ -422,6 +476,7 @@ async function readOrder(tx: TenantTransaction, accountId: string, id: string): 
       delivery_method: true, preorder_ship_date: true, reservation_expires_at: true, amount_paid_minor: true, amount_refunded_minor: true,
       dispatched_at: true, delivered_at: true, tracking_note: true, feedback_score: true,
       store_credit_minor: true, points_redeemed: true, points_value_minor: true,
+      external_status: true, external_store_id: true,
     },
   });
   if (!row) throw new OrderError(404, 'not_found', 'Order not found');
@@ -436,8 +491,11 @@ async function readOrder(tx: TenantTransaction, accountId: string, id: string): 
   });
   const iso = (d: Date | null) => (d ? d.toISOString() : null);
   const address = row.shipping_address;
+  const storeOrder = isStoreOrderSource(row.source);
+  const prepaidOffer = row.payment_method === 'cod' && !storeOrder ? await readPrepaidOffer(tx, accountId, id) : null;
   return {
-    ...base, catalog_id: row.catalog_id, whatsapp_config_id: row.whatsapp_config_id, note: row.note, customer_note: row.customer_note,
+    ...base, prepaid_offer: prepaidOffer, prepaid_discount_minor: prepaidOffer?.settled ? prepaidOffer.discount_minor : 0, read_only: storeOrder, external_status: row.external_status,
+    store_url: storeOrder ? await storeAdminUrl(tx, accountId, row) : null, catalog_id: row.catalog_id, whatsapp_config_id: row.whatsapp_config_id, note: row.note, customer_note: row.customer_note,
     priced_at: iso(row.priced_at), discount_minor: minorFromDb(row.discount_minor)!, shipping_minor: minorFromDb(row.shipping_minor)!,
     cod_fee_minor: minorFromDb(row.cod_fee_minor) ?? 0, auto_discount_minor: minorFromDb(row.auto_discount_minor) ?? 0,
     discount_details: parseDiscountDetails(row.discount_details), tax_minor: minorFromDb(row.tax_minor)!, tax_inclusive: row.tax_inclusive, coupon_code: row.coupon_code,
@@ -495,10 +553,12 @@ export function parseOrderPatch(body: unknown): OrderPatch {
  * order-lifecycle.transitionOrder, which releases stock and cancels links as
  * needed; it is conditional on the status read, so two agents moving the same
  * order at once get one success and one 409. The Conversions API Purchase is
- * queued by settlement now, not here.
+ * queued by settlement now, not here. A connected store's order keeps the store's
+ * status: any status in the patch is refused (external_readonly) before anything is written.
  */
 export async function updateOrder(ctx: TenantContext, id: string, patch: OrderPatch): Promise<OrderDetail> {
   const current = await withTenant(ctx, (tx) => readOrder(tx, ctx.accountId, id));
+  if (patch.status !== undefined && current.read_only) throw storeOrderReadOnly();
   if (patch.status !== undefined && patch.status !== current.status) {
     if (!canChangeStatusByHand(current.status, patch.status, transitionOpts(current)))
       throw new OrderError(409, 'bad_transition', `An order cannot move from ${current.status} to ${patch.status}`);

@@ -117,7 +117,7 @@ export function MediaLightbox({
   if (!item) return null;
 
   const authorLabel = item.fromCustomer ? contactLabel : t("you");
-  const timestamp = formatWith(item.createdAt, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const timestamp = formatWith(item.createdAt, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 
   return (
     <Dialog
@@ -127,17 +127,17 @@ export function MediaLightbox({
       }}
     >
       <DialogContent className="flex w-auto max-w-[95vw] flex-col gap-3 p-3 sm:max-w-[min(95vw,72rem)]">
-        {/* pr-9 keeps the toolbar clear of the dialog's own close button. */}
-        <DialogHeader className="flex-row items-start gap-3 pr-9">
+        {/* The end padding keeps the toolbar clear of the dialog's own close button, which is larger on phones. */}
+        <DialogHeader className="flex-row items-start gap-3 pe-9 max-sm:gap-2 max-sm:pe-12">
           <div className="min-w-0 flex-1">
-            <DialogTitle className="truncate">{authorLabel}</DialogTitle>
-            <DialogDescription className="truncate text-xs">
+            <DialogTitle className="[overflow-wrap:anywhere]">{authorLabel}</DialogTitle>
+            <DialogDescription className="text-xs">
               {timestamp}
             </DialogDescription>
           </div>
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1 max-sm:gap-0">
             {items.length > 1 && (
-              <span className="mr-1 text-xs tabular-nums text-muted-foreground">
+              <span className="me-1 text-xs tabular-nums text-muted-foreground">
                 {t("counter", { index: index + 1, total: items.length })}
               </span>
             )}
@@ -206,7 +206,7 @@ export function MediaLightbox({
         </div>
 
         {item.caption && (
-          <p className="max-h-24 overflow-y-auto whitespace-pre-wrap break-words text-sm">
+          <p className="customer-text max-h-24 overflow-y-auto whitespace-pre-wrap break-words text-sm">
             {item.caption}
           </p>
         )}
@@ -261,6 +261,8 @@ function LightboxImage({
       <img
         src={src}
         alt={item.caption || t("imageAlt")}
+        // Instagram's photos are refused when the request names our page.
+        referrerPolicy="no-referrer"
         onClick={onToggleZoom}
         onError={() => setBroken(true)}
         className={cn(
@@ -325,6 +327,7 @@ function NavButton({
       title={label}
       className={cn(
         "absolute top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-border/60 bg-background/85 text-foreground shadow-md backdrop-blur-sm transition-colors hover:bg-background disabled:pointer-events-none disabled:opacity-0",
+        // eslint-disable-next-line no-restricted-syntax -- the photo viewer is not mirrored
         side === "left" ? "left-1" : "right-1",
       )}
     >

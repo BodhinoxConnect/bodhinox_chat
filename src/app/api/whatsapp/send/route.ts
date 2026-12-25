@@ -9,6 +9,7 @@ import {
 import {
   sendMessageToConversation,
   validateSendMessageParams,
+  definiteMetaCode,
   SendMessageError,
 } from '@/lib/whatsapp/send-message'
 import { getT } from '@/lib/i18n/translate'
@@ -19,7 +20,7 @@ import { UncertainDispatchError } from '@/lib/jobs/dispatch'
 import { isUniqueViolation } from '@/lib/contacts/dedupe'
 import { NoNumberError } from '@/lib/whatsapp/numbers'
 import { loadPickableNumbers, loadSenderConfig, numberErrorText, pickDefaultNumber } from '@/lib/whatsapp/sender-config'
-import { allowsNumber, channelAccessFor } from '@/lib/inbox/channel-access'
+import { allowsConversation, allowsNumber, channelAccessFor } from '@/lib/inbox/channel-access'
 import { claimOnAgentReply } from '@/lib/inbox/lifecycle'
 import { instagramConfig } from '@/lib/instagram/config'
 import { InstagramError } from '@/lib/instagram/errors'
@@ -29,6 +30,8 @@ import { logAiEvent } from '@/lib/ai/log'
 import { manualReplyBlock } from '@/lib/platform/lifecycle'
 import { demoNotSentResponse, storeDemoReply } from '@/lib/platform/demo'
 import { logContactActivity } from '@/lib/contacts/profile'
+import { webchatEnabled } from '@/lib/webchat/config'
+import { TEMPLATE_REFUSALS, templateSendRefusalFor } from '@/lib/whatsapp/template-team-gate'
 
 const t = getT('Api')
 const tForm = getT('Validation.formSend')
@@ -43,7 +46,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 // `sendMessageToConversation` core, which the public `/api/v1/messages`
 // endpoint reuses. This route is a thin adapter: resolve the
 // conversation, delegate, then map `SendMessageError` back onto the
-// dashboard's internal `{ error }` shape.
+// dashboard's internal shape: `{ error, code, meta_code? }`. `code` is our machine code;
+// `meta_code` (a number) is there only when Meta definitely refused the message, so its
+// absence on a `meta_error` means the outcome is unclear (v1.3-l).
 export async function POST(request: Request) {
   try {
     // Requires the 'agent' role, matching both `canSendMessages` and the
@@ -149,9 +154,19 @@ export async function POST(request: Request) {
       })
     } catch (err) {
       if (err instanceof SendMessageError) {
-        return NextResponse.json({ error: err.message }, { status: err.status })
+        return NextResponse.json(refusalBody(err), { status: err.status })
       }
       throw err
+    }
+
+    // v3.1-d: a template limited to other teams, or being deleted, is refused before a conversation is opened or anything is sent.
+    if (message_type === 'template') {
+      const refusal = await templateSendRefusalFor({ accountId, userId, role },
+        { name: String(template_name), language: template_language ? String(template_language) : null })
+      if (refusal) {
+        const { code, status } = TEMPLATE_REFUSALS[refusal]
+        return NextResponse.json({ error: t(`templates.organise.${refusal}`), code }, { status })
+      }
     }
 
     // Resolve the target conversation. With `conversation_id` we load the
@@ -177,6 +192,11 @@ export async function POST(request: Request) {
       // The channel comes from the conversation row, never from the client.
       if ((data as { channel?: string | null }).channel === 'instagram') {
         return sendInstagramMessage({ accountId, userId, role, conversationId: data.id, body, aiSuggestionId })
+      }
+      // v1.2-w3: a website chat, only while the switch is on (off: it falls through to the
+      // WhatsApp core, which refuses it as before).
+      if ((data as { channel?: string | null }).channel === 'webchat' && webchatEnabled()) {
+        return sendWebchatMessage({ accountId, userId, role, conversationId: data.id, body })
       }
       conversationId = data.id
     } else {
@@ -281,7 +301,7 @@ export async function POST(request: Request) {
     } catch (err) {
       if (err instanceof SendMessageError) {
         return NextResponse.json(
-          { error: err.message },
+          refusalBody(err),
           { status: err.status }
         )
       }
@@ -294,6 +314,11 @@ export async function POST(request: Request) {
     console.error('Error in WhatsApp send POST:', error instanceof Error ? error.name : typeof error)
     return toErrorResponse(error)
   }
+}
+
+/** The error body of a refused WhatsApp send. */
+function refusalBody(err: SendMessageError) {
+  return { error: err.message, code: err.code, ...(err.metaCode !== null ? { meta_code: err.metaCode } : {}) }
 }
 
 /**
@@ -352,7 +377,8 @@ async function sendFormMessage(args: {
   } catch (err) {
     if (err instanceof FormSendError) return NextResponse.json({ error: err.message, code: err.code }, { status: err.status })
     if (err instanceof UncertainDispatchError) return NextResponse.json({ error: tForm('uncertain') }, { status: 409 })
-    if (err instanceof MetaApiError) return NextResponse.json({ error: `Meta API error: ${err.message}` }, { status: 502 })
+    if (err instanceof MetaApiError)
+      return NextResponse.json(refusalBody(new SendMessageError('meta_error', `Meta API error: ${err.message}`, 502, definiteMetaCode(err))), { status: 502 })
     throw err
   }
 }
@@ -406,6 +432,46 @@ async function sendInstagramMessage(args: {
     if (err instanceof InstagramSendRejectedError)
       return NextResponse.json({ error: err.code, message: tIg('meta_error'), message_id: err.messageId },
         { status: 502, headers: NO_STORE })
+    throw err
+  }
+}
+
+/**
+ * A website chat reply (v1.2-w3): text, an image (optional caption) or a PDF, stored as 'sent' with no
+ * provider call (src/lib/webchat/composer-send.ts). A member whose channel access leaves out website
+ * chat gets the same 404 as an unknown conversation. The client's channel is never read.
+ */
+async function sendWebchatMessage(args: {
+  accountId: string
+  userId: string
+  role: 'owner' | 'admin' | 'agent' | 'viewer'
+  conversationId: string
+  body: Record<string, unknown>
+}) {
+  const member = { accountId: args.accountId, userId: args.userId, role: args.role }
+  if (!allowsConversation(await channelAccessFor(member), { channel: 'webchat' }))
+    return NextResponse.json({ error: t('common.conversationNotFound') }, { status: 404 })
+  // Loaded only for web chats, so the WhatsApp path's module graph is unchanged.
+  const { WebchatSendError, sendWebchatFromComposer } = await import('@/lib/webchat/composer-send')
+  const { body } = args
+  try {
+    const result = await sendWebchatFromComposer({
+      accountId: args.accountId,
+      userId: args.userId,
+      conversationId: args.conversationId,
+      messageType: body.message_type,
+      contentText: body.content_text,
+      mediaUrl: body.media_url,
+      filename: body.filename,
+      replyToMessageId: body.reply_to_message_id,
+    })
+    await claimOnAgentReply(member, args.conversationId).catch(() => console.error('[send] conversation claim failed'))
+    return NextResponse.json({ success: true, message_id: result.messageId })
+  } catch (err) {
+    if (err instanceof WebchatSendError) {
+      const message = err.code === 'not_found' ? t('common.conversationNotFound') : t(`webchat.${err.code}`)
+      return NextResponse.json({ error: err.code, message }, { status: err.status })
+    }
     throw err
   }
 }

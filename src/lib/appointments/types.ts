@@ -7,8 +7,15 @@
 export const APPOINTMENT_STATUSES = ['held', 'confirmed', 'cancelled', 'completed', 'no_show', 'expired'] as const;
 export type AppointmentStatus = (typeof APPOINTMENT_STATUSES)[number];
 
-export const APPOINTMENT_SOURCES = ['staff', 'public', 'flow'] as const;
+export const APPOINTMENT_SOURCES = ['staff', 'public', 'flow', 'calendly', 'zoho_bookings'] as const;
 export type AppointmentSource = (typeof APPOINTMENT_SOURCES)[number];
+
+/** v2.2-h: bookings made in another app. Read-only here: only that app moves or cancels them. */
+export const EXTERNAL_BOOKING_SOURCES = ['calendly', 'zoho_bookings'] as const;
+export type ExternalBookingSource = (typeof EXTERNAL_BOOKING_SOURCES)[number];
+export function isExternalBookingSource(source: unknown): source is ExternalBookingSource {
+  return (EXTERNAL_BOOKING_SOURCES as readonly unknown[]).includes(source);
+}
 
 export const APPOINTMENT_EVENT_KINDS = [
   'held', 'confirmed', 'rescheduled', 'reassigned', 'cancelled', 'expired',
@@ -65,10 +72,12 @@ export type LocationKind = (typeof LOCATION_KINDS)[number];
 
 /** Kinds a member may create. */
 export const TASK_KINDS = ['next_step', 'rebook', 'manual'] as const;
-/** Phase 9: opened by the worker only (at most one open task per appointment and kind). */
-export const SYSTEM_TASK_KINDS = ['meeting_sync', 'meeting_outcome'] as const;
+/** Phase 9 (calendar_check: v2.2-g): opened by the worker only (at most one open task per appointment and kind). */
+export const SYSTEM_TASK_KINDS = ['meeting_sync', 'meeting_outcome', 'calendar_check'] as const;
 export type SystemTaskKind = (typeof SYSTEM_TASK_KINDS)[number];
-export type TaskKind = (typeof TASK_KINDS)[number] | SystemTaskKind;
+/** v1.3-h: tasks the worker opens on a deal (used by part 2, v1.3-i). */
+export const LEAD_SYSTEM_TASK_KINDS = ['deal_closing'] as const;
+export type TaskKind = (typeof TASK_KINDS)[number] | SystemTaskKind | (typeof LEAD_SYSTEM_TASK_KINDS)[number];
 export const TASK_STATUSES = ['open', 'done', 'cancelled'] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
@@ -85,7 +94,7 @@ export type NoticeKind = 'confirmation' | 'rescheduled' | 'cancelled' | 'hold_re
  */
 export const APPOINTMENT_ERROR_CODES = [
   'slot_unavailable', 'day_not_allowed', 'customer_conflict', 'too_many', 'hold_expired',
-  'conflict', 'not_yet_supported', 'not_found', 'invalid', 'feature_unavailable',
+  'conflict', 'not_yet_supported', 'not_found', 'invalid', 'feature_unavailable', 'external_read_only',
 ] as const;
 export type AppointmentErrorCode = (typeof APPOINTMENT_ERROR_CODES)[number];
 
@@ -100,6 +109,7 @@ const ERROR_STATUS: Record<AppointmentErrorCode, number> = {
   not_found: 404,
   invalid: 400,
   feature_unavailable: 403,
+  external_read_only: 409,
 };
 
 /** A typed, code-only domain refusal. */

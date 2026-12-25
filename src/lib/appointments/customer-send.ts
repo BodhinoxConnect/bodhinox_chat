@@ -30,6 +30,8 @@ import {
 import { InstagramError } from '@/lib/instagram/errors';
 import { botRepliesPaused } from '@/lib/whatsapp/bot-pause';
 import { getT } from '@/lib/i18n/translate';
+import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
+import { automatedConsentRefusal } from '@/lib/contacts/send-suppression';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
@@ -46,8 +48,9 @@ import { actionButtonIndexes, REMINDER_ACTIONS, REMINDER_ACTIONS_TEMPLATE, remin
 import { appointmentTemplateRefusal, manageButtonIndex, type AppointmentCheckedTemplate } from './template-check';
 import { zoneLabel } from './time';
 import { deriveManageToken, manageUrl } from './tokens';
-import type {
-  AppointmentMessageKind, AppointmentMessageStatus, AppointmentRow, AppointmentSettingsRow, AppointmentTemplateSlot,
+import {
+  isExternalBookingSource, type AppointmentMessageKind, type AppointmentMessageStatus, type AppointmentRow, type AppointmentSettingsRow,
+  type AppointmentTemplateSlot,
 } from './types';
 
 /** The customer window counts as open only below 23h, a 1h margin against it closing mid-send (D6). */
@@ -137,6 +140,8 @@ type Plan =
     template: TemplateRow | null;
     /** Quick-reply indexes of the actions template (Confirm, Reschedule, Cancel), or null. */
     actionIndexes: number[] | null;
+    /** Reminder buttons may be used: asked for, and not a booking another app owns (v2.2-h). */
+    actions: boolean;
     ctx: PlainContext;
   };
 
@@ -330,7 +335,8 @@ async function plan(spec: CustomerMessageSpec, now: Date): Promise<Plan> {
 
     let template: TemplateRow | null = null;
     let actionIndexes: number[] | null = null;
-    if (!(spec.freeForm && windowOpen) && spec.actions) {
+    const useActions = spec.actions === true && !isExternalBookingSource(row.source);
+    if (!(spec.freeForm && windowOpen) && useActions) {
       // The approved actions template when there is one; any problem with it falls back to the settings slot.
       const actions = await loadTemplate(tx, accountId, REMINDER_ACTIONS_TEMPLATE, settings[`${spec.templateSlot}_template_language`]);
       const indexes = actions ? actionButtonIndexes(actions) : null;
@@ -349,7 +355,7 @@ async function plan(spec: CustomerMessageSpec, now: Date): Promise<Plan> {
     }
     return {
       kind: 'send', row, contactId: contact.id, contactPhone: contact.phone, conversationId: conversation?.id ?? null,
-      configId: config.id, windowOpen, template, actionIndexes, ctx,
+      configId: config.id, windowOpen, template, actionIndexes, actions: useActions, ctx,
     };
   }, getWorkerPrisma());
 }
@@ -362,6 +368,11 @@ async function settleThrown(spec: CustomerMessageSpec, error: unknown, channel: 
   }
   if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) {
     const outcome: Outcome = { status: 'failed', reason: 'provider_rejected' };
+    await settle(spec, outcome, channel);
+    return outcome;
+  }
+  if (isConsentSuppressed(error)) {
+    const outcome: Outcome = { status: 'skipped', reason: 'opted_out' };
     await settle(spec, outcome, channel);
     return outcome;
   }
@@ -429,8 +440,10 @@ export async function sendCustomerMessage(spec: CustomerMessageSpec): Promise<Ou
   const links = linksFor(p.row, p.ctx);
   const base = { accountId, userId, conversationId, contactId: p.contactId, serviceMessage: true as const };
   // Interactive messages are held back while an agent has paused the bot; the reminder then goes as plain text,
-  // decided before the intent so the pause can never turn into an ambiguous send.
-  const buttons = !p.template && spec.actions === true && !(await botRepliesPaused(accountId, conversationId));
+  // decided before the intent so the pause can never turn into an ambiguous send. Same when the workspace's opt-out
+  // stops every automated message (v1.1-i): the plain text is a service message and still goes.
+  const buttons = !p.template && p.actions && !(await botRepliesPaused(accountId, conversationId))
+    && !(await automatedConsentRefusal(accountId, { conversationId }, 'automated'));
 
   try {
     if (!p.template) {

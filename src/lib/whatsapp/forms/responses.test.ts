@@ -2,15 +2,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import type { DataClient } from '@/lib/data/types';
 
-const writes = vi.hoisted(() => ({ calls: [] as Array<[string, string]>, result: true }));
+const writes = vi.hoisted(() => ({ calls: [] as Array<[string, string]>, result: true, fills: {} as Record<string, string> }));
 vi.mock('@/lib/contacts/field-write', () => ({
   writeContactField: async (_db: unknown, _a: string, _c: string, field: string, value: string) => {
     writes.calls.push([field, value]);
     return writes.result;
   },
+  fillEmptyContactField: async (_db: unknown, _a: string, _c: string, field: string, value: string) => {
+    writes.calls.push([field, value]);
+    return writes.fills[field] ?? 'written';
+  },
 }));
 
-import { applyFormSaveTo, formSummaryText, parseFormReply, recordFormResponse } from './responses';
+import { applyFormSaveTo, fillFormSaveTo, formSummaryText, parseFormReply, recordFormResponse } from './responses';
 import { newFlowToken } from './sessions';
 import type { FormDefinition } from './types';
 
@@ -146,5 +150,43 @@ describe('applyFormSaveTo', () => {
     writes.result = false;
     expect(await applyFormSaveTo({} as DataClient, ACCOUNT, 'contact-1', definition, { plan: 'free' })).toBe(0);
     expect(writes.calls).toEqual([[`custom:${CUSTOM}`, 'Free']]);
+  });
+});
+
+describe('fillFormSaveTo', () => {
+  const fill = (fills: Record<string, string>) => {
+    writes.calls = [];
+    writes.fills = fills;
+    return fillFormSaveTo({} as DataClient, ACCOUNT, 'contact-1', definition, { full_name: ' Ana ', plan: 'pro', topics: ['t1'] });
+  };
+
+  it('sends the same values as applyFormSaveTo and returns the form fields that differ', async () => {
+    expect(await fill({})).toEqual({ written: 2, different: [] });
+    expect(writes.calls).toEqual([['name', 'Ana'], [`custom:${CUSTOM}`, 'Pro plan']]);
+    expect(await fill({ name: 'different' })).toEqual({ written: 1, different: ['full_name'] });
+    expect(await fill({ name: 'same', [`custom:${CUSTOM}`]: 'different' })).toEqual({ written: 0, different: ['plan'] });
+    expect(await fill({ name: 'refused', [`custom:${CUSTOM}`]: 'refused' })).toEqual({ written: 0, different: [] });
+  });
+
+  it('uses the first answer when two fields save to the same contact field', async () => {
+    const saveTo = { kind: 'contact_field', field: 'name' } as const;
+    const twice: FormDefinition = { version: 1, screens: [{ id: 'MAIN', title: 'Details', button_label: 'Send', fields: [
+      { id: 'first', type: 'short_text', label: 'Name', save_to: saveTo },
+      { id: 'second', type: 'short_text', label: 'Name again', save_to: saveTo },
+    ] }] };
+    const run = (fills: Record<string, string>, answers: Record<string, string>) => {
+      writes.calls = [];
+      writes.fills = fills;
+      return fillFormSaveTo({} as DataClient, ACCOUNT, 'contact-1', twice, answers);
+    };
+    const both = { first: 'Ana', second: 'Bea' };
+    expect(await run({}, both)).toEqual({ written: 1, different: [] });
+    expect(await run({ name: 'same' }, both)).toEqual({ written: 0, different: [] });
+    expect(writes.calls).toEqual([['name', 'Ana']]);
+    expect(await run({ name: 'different' }, both)).toEqual({ written: 0, different: ['first'] });
+    await run({}, { second: 'Bea' });
+    expect(writes.calls).toEqual([['name', 'Bea']]);
+    await run({ name: 'refused' }, both);
+    expect(writes.calls).toEqual([['name', 'Ana'], ['name', 'Bea']]);
   });
 });

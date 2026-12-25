@@ -6,32 +6,33 @@ import { buildSections } from './sections';
 const BOTH = ['whatsapp', 'instagram'] as const;
 const hrefs = (enabled: Parameters<typeof navigationPages>[0]) => navigationPages(enabled).map((page) => page.href);
 
-const CONTACTS = ['/contacts', '/contacts/segments', '/contacts/fields'];
-const CAMPAIGNS = ['/broadcasts', '/templates', '/ads', '/forms'];
+const CONTACTS = ['/contacts', '/contacts/segments', '/contacts/lists', '/contacts/tags', '/contacts/fields'];
+const CAMPAIGNS = ['/broadcasts', '/templates', '/forms', '/ads'];
 const SELLING = [
   '/agents',
-  '/pipelines', '/appointments', '/commerce/orders', '/commerce/payments',
+  '/pipelines', '/appointments', '/commerce/orders', '/commerce/orders/customers', '/commerce/orders/abandoned', '/commerce/payments',
   '/commerce/catalogue', '/commerce/products',
-  '/commerce/store', '/commerce/reviews', '/commerce/settings', '/commerce/insights',
-  '/analytics', '/analytics/conversations', '/analytics/team', '/analytics/campaigns', '/reports',
+  '/commerce/store', '/commerce/store/discounts', '/commerce/store/posts', '/commerce/reviews', '/commerce/store/files', '/commerce/settings',
+  '/analytics', '/analytics/custom', '/analytics/conversations', '/commerce/insights', '/analytics/campaigns', '/analytics/team', '/reports',
   '/settings',
 ];
+const AUTOMATION = ['/automation', '/automation/basic', '/automation/keywords', '/automation/sequences', '/automation/rules'];
 const INSTAGRAM_OWN = [
-  '/instagram/automations', '/instagram/comments', '/instagram/conversation-starters', '/instagram/default-reply',
-  '/instagram/quick-automations', '/instagram/ref-links', '/instagram/menu', '/instagram/insights',
+  '/instagram/home', '/instagram/automations', '/instagram/comments', '/instagram/conversation-starters', '/instagram/default-reply',
+  '/instagram/ref-links', '/instagram/menu', '/instagram/insights',
 ];
 
 describe('navigation per channel set', () => {
   it('only WhatsApp: every section tab, the WhatsApp inbox, Campaigns, then WhatsApp rules and Notifications', () => {
     expect(hrefs(['whatsapp'])).toEqual([
-      '/dashboard', '/whatsapp/inbox', ...CONTACTS, '/automation', ...CAMPAIGNS, ...SELLING, '/whatsapp/automations', '/notifications', '/workspaces',
+      '/dashboard', '/whatsapp/inbox', ...CONTACTS, ...AUTOMATION, ...CAMPAIGNS, ...SELLING, '/whatsapp/automations', '/notifications', '/workspaces', '/support',
     ]);
     expect(navigationPages(['whatsapp'])[1]).toMatchObject({ labelKey: 'inbox', unread: 'whatsapp' });
   });
 
-  it('only Instagram: Instagram tools and pages; broadcasts, templates, forms and ads are hidden', () => {
+  it('only Instagram: the Automation tabs and Instagram pages; broadcasts, templates, forms and ads are hidden', () => {
     expect(hrefs(['instagram'])).toEqual([
-      '/dashboard', '/instagram/inbox', ...CONTACTS, '/automation', '/instagram/home', ...SELLING, ...INSTAGRAM_OWN, '/notifications', '/workspaces',
+      '/dashboard', '/instagram/inbox', ...CONTACTS, ...AUTOMATION, ...SELLING, ...INSTAGRAM_OWN, '/notifications', '/workspaces', '/support',
     ]);
     for (const href of ['/broadcasts', '/templates', '/forms', '/ads', '/inbox'])
       expect(hrefs(['instagram'])).not.toContain(href);
@@ -39,8 +40,8 @@ describe('navigation per channel set', () => {
 
   it('both: one Inbox for every channel, then each channel inbox for the search', () => {
     expect(hrefs(BOTH)).toEqual([
-      '/dashboard', '/inbox', ...CONTACTS, '/automation', '/instagram/home', ...CAMPAIGNS, ...SELLING,
-      '/whatsapp/automations', ...INSTAGRAM_OWN, '/whatsapp/inbox', '/instagram/inbox', '/notifications', '/workspaces',
+      '/dashboard', '/inbox', ...CONTACTS, ...AUTOMATION, ...CAMPAIGNS, ...SELLING,
+      '/whatsapp/automations', ...INSTAGRAM_OWN, '/whatsapp/inbox', '/instagram/inbox', '/notifications', '/workspaces', '/support',
     ]);
   });
 
@@ -56,8 +57,9 @@ describe('navigation per channel set', () => {
   it('keeps the channel on channel pages and the section on tabs', () => {
     const page = (href: string) => navigationPages(BOTH).find((p) => p.href === href);
     expect(page('/broadcasts')).toMatchObject({ group: 'whatsapp', sectionKey: 'campaigns' });
-    expect(page('/instagram/home')).toMatchObject({ group: 'instagram', labelKey: 'instagramTools', sectionKey: 'automation' });
-    expect(page('/commerce/reviews')).toMatchObject({ group: 'workspace', labelKey: 'reviews', sectionKey: 'store' });
+    expect(page('/automation/keywords')).toMatchObject({ group: 'workspace', labelKey: 'keywords', sectionKey: 'automation' });
+    expect(page('/instagram/home')).toMatchObject({ group: 'instagram', labelKey: 'home' });
+    expect(page('/commerce/reviews')).toMatchObject({ group: 'workspace', labelKey: 'reviews', sectionKey: 'onlineStore' });
     expect(page('/dashboard')).toMatchObject({ group: 'workspace', labelKey: 'home' });
   });
 
@@ -112,7 +114,7 @@ describe('page search', () => {
 
   it('finds the tabs of a section by its name', () => {
     expect(filterPages('store', (key) => key, BOTH).map((page) => page.href)).toEqual(
-      ['/commerce/store', '/commerce/reviews', '/commerce/settings', '/commerce/insights']);
+      ['/commerce/store', '/commerce/store/discounts', '/commerce/store/posts', '/commerce/reviews', '/commerce/store/files', '/commerce/settings', '/commerce/insights']);
   });
 
   it('searches translated labels, channel names and routes without case or whitespace sensitivity', () => {

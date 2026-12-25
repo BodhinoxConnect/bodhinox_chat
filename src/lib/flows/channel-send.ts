@@ -2,7 +2,12 @@
 //
 // Every flow step that messages the customer goes through flowSend with the
 // step's existing outbound intent key, so the WhatsApp path is exactly what it
-// was: dispatchOnce(key, engineSend*) (meta-send.ts, unchanged).
+// was: dispatchOnce(key, engineSend*) (meta-send.ts, unchanged). Batch D: a
+// single-message WhatsApp send (text, payment link, media, buttons/list without
+// media) that Meta refuses with a throughput limit is retried at most twice in
+// process (lib/jobs/dispatch-retry.ts). Bot pause, suspension and the conversation are
+// re-checked after each wait, before the intent is re-claimed, so an agent takeover stops
+// the retry with the intent still 'failed'. Instagram is never retried.
 //
 // On an Instagram conversation the send is prepared and refused BEFORE any
 // intent exists (src/lib/channels/sender.ts): window closed, account
@@ -17,12 +22,17 @@
 // Stage 2 adds the Instagram-only shapes: cards and galleries (generic
 // template) and button templates (text with link or postback buttons).
 //
+// left-e: on a website chat a send is a stored message, no provider call (lib/webchat/flow-send.ts), still under the
+// step's intent so a replay, "needs review" and the wording stats behave as on the other channels. Everything that
+// can refuse it is checked before the intent. A website chat never falls back to the WhatsApp senders.
+//
 // The channel always comes from the conversation row, never from the run's
 // variables or the inbound payload. Nothing here logs customer content.
 import { dispatchOnce } from '@/lib/jobs/dispatch';
+import { dispatchWithTransientRetry } from '@/lib/jobs/dispatch-retry';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import { assertBotRepliesEnabled } from '@/lib/whatsapp/bot-pause';
+import { assertBotRepliesEnabled, automatedSendStopReason } from '@/lib/whatsapp/bot-pause';
 import { providerMediaUrl } from '@/lib/storage/server';
 import {
   ChannelUnavailableError,
@@ -42,8 +52,10 @@ import {
   type InstagramSendContext,
   type InstagramTarget,
 } from '@/lib/channels/sender';
-import type { Channel } from '@/lib/channels/capabilities';
+import type { ConversationChannel } from '@/lib/channels/capabilities';
+import { webchatFlowsEnabled } from '@/lib/webchat/config';
 import type { IgGenericCard, IgTemplateButton, QuickReply, SentMessage } from '@/lib/instagram/graph';
+import type { WebchatFlowContent } from '@/lib/webchat/flow-send';
 import { paymentCard, paymentCardPayload } from '@/lib/payments/payment-card';
 import { databaseAdmin } from './admin-client';
 import {
@@ -92,10 +104,10 @@ interface RunRef {
   conversation_id: string | null;
 }
 
-const channelCache = new WeakMap<object, Promise<Channel>>();
+const channelCache = new WeakMap<object, Promise<ConversationChannel>>();
 
 /** The conversation's channel from its row; a missing row or a pre-Phase 11 row is WhatsApp. */
-export async function conversationChannel(accountId: string, conversationId: string | null): Promise<Channel> {
+export async function conversationChannel(accountId: string, conversationId: string | null): Promise<ConversationChannel> {
   if (!conversationId) return 'whatsapp';
   const { data, error } = await databaseAdmin()
     .from('conversations')
@@ -104,11 +116,12 @@ export async function conversationChannel(accountId: string, conversationId: str
     .eq('id', conversationId)
     .maybeSingle();
   if (error) throw new Error('Conversation channel lookup failed');
-  return (data as { channel?: string | null } | null)?.channel === 'instagram' ? 'instagram' : 'whatsapp';
+  const channel = (data as { channel?: string | null } | null)?.channel;
+  return channel === 'instagram' || channel === 'webchat' ? channel : 'whatsapp';
 }
 
 /** The run's conversation channel, read once per loaded run object (a conversation never changes channel). */
-export function runChannel(run: RunRef): Promise<Channel> {
+export function runChannel(run: RunRef): Promise<ConversationChannel> {
   let channel = channelCache.get(run);
   if (!channel) {
     channel = conversationChannel(run.account_id, run.conversation_id);
@@ -130,15 +143,66 @@ function whatsappSend(send: WhatsAppSend): Promise<FlowSendResult> {
 
 /**
  * Send a flow step's message on the run's channel under the step's intent key.
- * WhatsApp: unchanged. Instagram: refused before the intent when it cannot go.
+ * WhatsApp: unchanged. Instagram and website chat: refused before the intent when it cannot go.
  */
 export async function flowSend(run: RunRef, key: string, send: FlowSend): Promise<FlowSendResult> {
-  if ((await runChannel(run)) !== 'instagram') {
+  const channel = await runChannel(run);
+  if (channel === 'webchat') return webchatFlowSend(key, send);
+  if (channel !== 'instagram') {
     // Instagram-only shapes never reach WhatsApp, and no intent is claimed for them.
     if (send.kind === 'cards' || send.kind === 'button_template') throw new ChannelUnavailableError('interactive');
+    // A single provider message is retried a bounded number of times after a rate-limit refusal (Batch D);
+    // interactive sends with media go as two messages (prelude, then the interactive) and are never retried.
+    const singleMessage = send.kind === 'text' || send.kind === 'payment_link' || send.kind === 'media'
+      || ((send.kind === 'buttons' || send.kind === 'list') && !send.args.media);
+    if (singleMessage && run.conversation_id) {
+      const conversationId = run.conversation_id;
+      return dispatchWithTransientRetry(run.account_id, key, () => whatsappSend(send), {
+        source: 'flow', conversationId, providerMessageId: (r) => r.whatsapp_message_id || null,
+        // Before the intent is re-claimed: an agent takeover during the wait stops the retry cleanly.
+        recheck: () => automatedSendStopReason(run.account_id, conversationId) });
+    }
     return dispatchOnce(run.account_id, key, () => whatsappSend(send));
   }
   return instagramFlowSend(key, send);
+}
+
+const WEBCHAT_BUTTONS_MAX = 4;
+const WEBCHAT_BUTTON_TITLE_MAX = 40;
+
+/** A flow send as website chat content; a shape the widget cannot show is refused. */
+function webchatContent(send: FlowSend): WebchatFlowContent {
+  switch (send.kind) {
+    case 'text':
+      if (send.args.request) throw new ChannelUnavailableError(send.args.request === 'location' ? 'location_request' : 'address_request');
+      return { kind: 'text', text: send.args.text };
+    case 'buttons': {
+      const { bodyText, headerText, footerText, buttons, media } = send.args;
+      if (media) throw new ChannelUnavailableError('media_type');
+      if (buttons.length < 1 || buttons.length > WEBCHAT_BUTTONS_MAX
+        || buttons.some(({ title }) => !title.trim() || [...title].length > WEBCHAT_BUTTON_TITLE_MAX)) throw new ChannelUnavailableError('list');
+      return { kind: 'buttons', text: joinText(headerText, bodyText, footerText), buttons: buttons.map(({ id, title }) => ({ id, title })) };
+    }
+    case 'media': {
+      const { kind, link, caption, filename } = send.args;
+      if (kind !== 'image' && kind !== 'document') throw new ChannelUnavailableError('media_type');
+      return { kind: 'media', media: kind, link, caption, filename };
+    }
+    default:
+      throw new ChannelUnavailableError('interactive');
+  }
+}
+
+async function webchatFlowSend(key: string, send: FlowSend): Promise<FlowSendResult> {
+  const { accountId, conversationId } = send.args;
+  const webchat = await import('@/lib/webchat/flow-send');
+  if (!webchatFlowsEnabled()) throw new webchat.WebchatFlowRefusal('flows_off');
+  await assertBotRepliesEnabled(accountId, conversationId);
+  const prepared = await webchat.prepareWebchatFlowMessage(accountId, conversationId, webchatContent(send));
+  return dispatchOnce(accountId, key, async (): Promise<FlowSendResult> => {
+    await webchat.storeWebchatFlowMessage(accountId, conversationId, key, prepared);
+    return { whatsapp_message_id: key, provider_message_id: key };
+  });
 }
 
 const joinText = (...parts: Array<string | undefined>): string =>
@@ -222,7 +286,7 @@ async function prepare(target: InstagramTarget, send: FlowSend, ctx: InstagramSe
           interactive_payload: {
             kind: 'cards',
             cards: cards.map((card) => ({ title: card.title, subtitle: card.subtitle ?? null, image_url: card.imageUrl ?? null,
-              buttons: (card.buttons ?? []).map((b) => ({ type: b.type, title: b.title })) })),
+              buttons: (card.buttons ?? []).map((b) => ({ type: b.type, title: b.title, ...(b.type === 'postback' ? { id: b.payload } : {}) })) })),
             ig: { generic_template: true },
           },
         },

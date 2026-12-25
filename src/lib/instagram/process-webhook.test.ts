@@ -29,6 +29,7 @@ import {
   parseMessagingEvent,
   processInstagramWebhookJob,
 } from './process-webhook';
+import { isOwnComment } from './own-comment';
 
 const ACCOUNT_IG = '17840000000001';
 const NOW = new Date('2026-11-04T10:00:00Z');
@@ -70,8 +71,108 @@ describe('parseMessagingEvent', () => {
       ['m2#3', 'unsupported', null],
       ['m2#4', 'unsupported', null],
     ]);
-    expect(event.items[2].ig).toEqual({ url: 'https://cdn.example/reel' });
+    expect(event.items[2].ig).toEqual({ url: 'https://cdn.example/reel', shared_post: true });
     expect(event.items[3].ig).toEqual({ type: 'sticker_pack' });
+  });
+
+  describe('shared posts and reels (v2.4-b)', () => {
+    const items = (mid: string, attachments: unknown[], text?: string) => {
+      const event = parseMessagingEvent(ACCOUNT_IG, msg({ mid, attachments, ...(text ? { text } : {}) }), NOW);
+      if (event.kind !== 'message') throw new Error('expected a message');
+      return event.items;
+    };
+
+    it('marks an ig_post share, storing only the url (no title or media id)', () => {
+      const [item] = items('sp1', [{ type: 'ig_post', payload: { ig_post_media_id: '17900001', title: 'Secret caption', url: 'https://cdn.example/p' } }]);
+      expect(item).toMatchObject({ messageId: 'sp1', contentType: 'share', mediaUrl: null });
+      expect(item.ig).toEqual({ url: 'https://cdn.example/p', shared_post: true });
+    });
+
+    it('marks ig_reel, reel and the legacy share type', () => {
+      expect(items('sp2', [{ type: 'ig_reel', payload: { reel_video_id: '17900002', url: 'https://cdn.example/r' } }])[0].ig)
+        .toEqual({ url: 'https://cdn.example/r', shared_post: true });
+      expect(items('sp3', [{ type: 'reel', payload: { url: 'https://cdn.example/r' } }])[0].ig)
+        .toEqual({ url: 'https://cdn.example/r', shared_post: true });
+      expect(items('sp4', [{ type: 'share', payload: { url: 'https://cdn.example/s' } }])[0].ig)
+        .toEqual({ url: 'https://cdn.example/s', shared_post: true });
+    });
+
+    it('marks only the first of a transition [share, ig_post] pair, so one share starts one run', () => {
+      const pair = items('sp5', [
+        { type: 'share', payload: { url: 'https://cdn.example/p' } },
+        { type: 'ig_post', payload: { ig_post_media_id: '17900003', url: 'https://cdn.example/p' } },
+      ], 'look');
+      expect(pair.map((i) => [i.messageId, i.contentType, i.text])).toEqual([['sp5', 'share', 'look'], ['sp5#1', 'share', null]]);
+      expect(pair[0].ig).toEqual({ url: 'https://cdn.example/p', shared_post: true });
+      expect(pair[1].ig).toEqual({ url: 'https://cdn.example/p' });
+    });
+
+    it('with IG_SHARE_TRIGGER_ENABLED on, keeps a share with a media id but no url, without a url', () => {
+      vi.stubEnv('INSTAGRAM_ENABLED', 'true');
+      vi.stubEnv('IG_SHARE_TRIGGER_ENABLED', 'true');
+      try {
+        const [item] = items('sp6', [{ type: 'ig_post', payload: { ig_post_media_id: '17900004', title: 'x' } }]);
+        expect(item.contentType).toBe('share');
+        expect(item.ig).toEqual({ shared_post: true, shared_media_id: '17900004' });
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it('with the switch on, keeps the id of the shared post, also when only the second of the pair has it (left-c)', () => {
+      vi.stubEnv('INSTAGRAM_ENABLED', 'true');
+      vi.stubEnv('IG_SHARE_TRIGGER_ENABLED', 'true');
+      try {
+        const url = 'https://cdn.example/p';
+        const ig = (payload: Record<string, unknown>, type = 'ig_post') => items('sp7', [{ type, payload: { url, ...payload } }])[0].ig;
+        expect(ig({ ig_post_media_id: '17900007', title: 'Secret caption' })).toEqual({ url, shared_post: true, shared_media_id: '17900007' });
+        expect(ig({ reel_video_id: 17900008 }, 'ig_reel')).toEqual({ url, shared_post: true, shared_media_id: '17900008' });
+        for (const bad of [{ ig_post_media_id: '1790x' }, { ig_post_media_id: '1'.repeat(65) }, { ig_post_media_id: { id: '1' } }, {}]) expect(ig(bad)).toEqual({ url, shared_post: true });
+        const pair = items('sp8', [{ type: 'share', payload: { url } }, { type: 'ig_post', payload: { ig_post_media_id: '17900009', url } }]);
+        expect(pair.map((i) => i.ig)).toEqual([{ url, shared_post: true, shared_media_id: '17900009' }, { url }]);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it('switched off, a share with a media id but no url stays unsupported exactly as before', () => {
+      vi.stubEnv('IG_SHARE_TRIGGER_ENABLED', '');
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        for (const payload of [{ ig_post_media_id: '17900005', title: 'x' }, { reel_video_id: '17900006' }]) {
+          const [item] = items('sp6b', [{ type: 'ig_post', payload }]);
+          expect(item).toMatchObject({ contentType: 'unsupported', mediaUrl: null });
+          expect(item.ig).toEqual({ type: 'ig_post' });
+        }
+      } finally {
+        warn.mockRestore();
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it('logs a share with no media by type only, and keeps it unsupported', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        const [item] = items('sp7', [{ type: 'ig_post', payload: { title: 'Private title' } }], 'my caption');
+        expect(item.contentType).toBe('unsupported');
+        expect(item.ig).toEqual({ type: 'ig_post' });
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn.mock.calls[0][1]).toEqual({ type: 'ig_post' });
+        const logged = JSON.stringify(warn.mock.calls);
+        for (const secret of ['Private title', 'my caption', 'cdn.example']) expect(logged).not.toContain(secret);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('leaves an echo of a shared post an echo, and other attachment types unsupported', () => {
+      const echo = parseMessagingEvent(ACCOUNT_IG, msg({ mid: 'sp8', is_echo: true,
+        attachments: [{ type: 'ig_post', payload: { ig_post_media_id: '1', url: 'https://cdn.example/p' } }] }, ACCOUNT_IG, '9001'), NOW);
+      expect(echo.kind).toBe('echo');
+      const [story] = items('sp9', [{ type: 'ig_story', payload: { url: 'https://cdn.example/st' } }]);
+      expect(story.contentType).toBe('unsupported');
+      expect(story.ig).toEqual({ type: 'ig_story' });
+    });
   });
 
   it('parses story replies, quick replies and Meta-flagged unsupported messages', () => {
@@ -79,6 +180,10 @@ describe('parseMessagingEvent', () => {
     expect(story).toMatchObject({ kind: 'message', items: [{ contentType: 'story_reply', text: 'nice', ig: { story: true, url: 'https://cdn.example/story' } }] });
     const quick = parseMessagingEvent(ACCOUNT_IG, msg({ mid: 'm4', text: 'Yes', quick_reply: { payload: 'YES' } }), NOW);
     expect(quick).toMatchObject({ items: [{ contentType: 'interactive', interactiveReplyId: 'YES', text: 'Yes' }] });
+    // A tap on an AI agent's quick reply is plain typed text: no interactive id for a flow or automation to match.
+    const aiTap = parseMessagingEvent(ACCOUNT_IG, msg({ mid: 'm4b', text: 'See prices', quick_reply: { payload: 'ai-qr:1' } }), NOW);
+    expect(aiTap).toMatchObject({ items: [{ contentType: 'text', interactiveReplyId: null, text: 'See prices',
+      ig: { quick_reply: true, ai_quick_reply: true } }] });
     const unsupported = parseMessagingEvent(ACCOUNT_IG, msg({ mid: 'm5', is_unsupported: true }), NOW);
     expect(unsupported).toMatchObject({ items: [{ contentType: 'unsupported' }] });
     const reply = parseMessagingEvent(ACCOUNT_IG, msg({ mid: 'm6', text: 'x', reply_to: { mid: 'm1' } }), NOW);
@@ -101,11 +206,19 @@ describe('parseMessagingEvent', () => {
     expect(parseMessagingEvent(ACCOUNT_IG, msg({ mid: 'm8', text: 'x' }, ACCOUNT_IG, '9001'), NOW).kind).toBe('echo');
   });
 
-  it('counts reactions, read receipts, deletions and unknown events as unsupported', () => {
+  it('counts reactions, read receipts and unknown events as unsupported', () => {
     const base = { sender: { id: '9001' }, recipient: { id: ACCOUNT_IG }, timestamp: 1 };
     expect(parseMessagingEvent(ACCOUNT_IG, { ...base, reaction: { mid: 'm1', action: 'react', reaction: 'love' } }).kind).toBe('unsupported');
     expect(parseMessagingEvent(ACCOUNT_IG, { ...base, read: { mid: 'm1' } }).kind).toBe('unsupported');
-    expect(parseMessagingEvent(ACCOUNT_IG, { ...base, message: { mid: 'm1', is_deleted: true } }).kind).toBe('unsupported');
+  });
+
+  it("reads a customer's unsent message, and never clears one the business unsent", () => {
+    const base = { sender: { id: '9001' }, recipient: { id: ACCOUNT_IG }, timestamp: 1 };
+    expect(parseMessagingEvent(ACCOUNT_IG, { ...base, message: { mid: 'm1', is_deleted: true } }))
+      .toMatchObject({ kind: 'unsend', igsid: '9001', mid: 'm1' });
+    expect(parseMessagingEvent(ACCOUNT_IG, { ...base, message: { mid: 'm1', is_deleted: true, is_echo: true } }).kind).toBe('unsupported');
+    expect(parseMessagingEvent(ACCOUNT_IG, { sender: { id: ACCOUNT_IG }, recipient: { id: '9001' }, timestamp: 1, message: { mid: 'm1', is_deleted: true } }).kind).toBe('unsupported');
+    expect(parseMessagingEvent(ACCOUNT_IG, { ...base, message: { is_deleted: true } }).kind).toBe('unsupported');
   });
 
   it('ignores malformed events', () => {
@@ -152,18 +265,47 @@ describe('referrals (ref links and click-to-Direct ads, Stage 3)', () => {
 describe('comments', () => {
   it('parses a comments change and counts other fields as unsupported', () => {
     expect(parseCommentChange({ field: 'comments', value: { id: '555', text: 'Price?', media: { id: '777' }, from: { id: '9001', username: 'u' } } }))
-      .toEqual({ commentId: '555', mediaId: '777', fromIgsid: '9001', text: 'Price?' });
+      .toEqual({ commentId: '555', mediaId: '777', fromIgsid: '9001', text: 'Price?', parentCommentId: null, fromUsername: 'u' });
     expect(parseCommentChange({ field: 'mentions', value: {} })).toBe('unsupported');
     expect(parseCommentChange({ field: 'story_insights', value: {} })).toBe('unsupported');
     expect(parseCommentChange({ field: 'comments', value: { id: 'x' } })).toBeNull();
     expect(parseCommentChange({ field: 'live_comments', value: { id: 'x' } })).toBeNull();
   });
 
+  it('v2.4-c: reads Meta\'s media.ad_id when it is a valid id, and nothing else changes', () => {
+    const value = (adId: unknown) => ({ id: '560', text: 'Price?', media: { id: '777', ad_id: adId, ad_title: 'Sale', original_media_id: '776' }, from: { id: '9001' } });
+    const base = { commentId: '560', mediaId: '777', fromIgsid: '9001', text: 'Price?', parentCommentId: null };
+    expect(parseCommentChange({ field: 'comments', value: value('120200000000001') })).toEqual({ ...base, adId: '120200000000001' });
+    expect(parseCommentChange({ field: 'comments', value: value(120200000000001) })).toEqual({ ...base, adId: '120200000000001' });
+    expect(parseCommentChange({ field: 'live_comments', value: value('42') })).toEqual({ ...base, live: true, adId: '42' });
+    for (const bad of [undefined, 'abc', '1'.repeat(33), '', 1.5]) {
+      expect(parseCommentChange({ field: 'comments', value: value(bad) })).toEqual(base);
+    }
+  });
+
   it('parses a Live comment (live_comments, Stage 3) like a comment, marked live', () => {
     expect(parseCommentChange({ field: 'live_comments', value: { id: '556', text: 'Link?', media: { id: '888', media_product_type: 'LIVE' }, from: { id: '9002', username: 'u' } } }))
-      .toEqual({ commentId: '556', mediaId: '888', fromIgsid: '9002', text: 'Link?', live: true });
+      .toEqual({ commentId: '556', mediaId: '888', fromIgsid: '9002', text: 'Link?', live: true, parentCommentId: null, fromUsername: 'u' });
     expect(parseCommentChange({ field: 'comments', value: { id: '557', text: 'x', media: { id: '1' }, from: { id: '9' } } }))
       .not.toHaveProperty('live');
+  });
+
+  it('reads the parent of a reply under a comment (igp-a), and no parent from anything that is not an id', () => {
+    const parse = (value: Record<string, unknown>, field = 'comments') => parseCommentChange({ field, value: { id: '558', text: 'x', from: { id: '9' }, ...value } });
+    expect(parse({ parent_id: '17900' })).toMatchObject({ parentCommentId: '17900' });
+    expect(parse({ parent_id: '17900' }, 'live_comments')).toMatchObject({ parentCommentId: '17900', live: true });
+    for (const parent_id of [undefined, null, '', 'abc', '1'.repeat(33), {}]) expect(parse({ parent_id })).toMatchObject({ parentCommentId: null });
+    expect(parse({})).not.toHaveProperty('fromUsername');
+  });
+
+  it('knows the account’s own comment by id, and by username only with the guard on (igp-a)', () => {
+    const from = (fromIgsid: string | null, fromUsername?: string) => ({ fromIgsid, fromUsername });
+    expect(isOwnComment(from(ACCOUNT_IG), ACCOUNT_IG, null, false)).toBe(true);
+    expect(isOwnComment(from('9', 'shop'), ACCOUNT_IG, 'shop', false)).toBe(false);
+    expect(isOwnComment(from('9', ' @Shop '), ACCOUNT_IG, 'sHop', true)).toBe(true);
+    expect(isOwnComment(from('9', 'shopper'), ACCOUNT_IG, 'shop', true)).toBe(false);
+    for (const [commenter, account] of [[undefined, null], ['', ''], ['@', '@'], ['shop', null], [undefined, 'shop']] as const)
+      expect(isOwnComment(from('9', commenter), ACCOUNT_IG, account, true)).toBe(false);
   });
 
   it('matches a post rule before an any-post rule, by lower-cased keyword', () => {

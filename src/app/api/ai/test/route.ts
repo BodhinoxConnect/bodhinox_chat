@@ -9,6 +9,7 @@ import { geminiApiKey } from '@/lib/ai/gemini-key'
 import { getT } from '@/lib/i18n/translate'
 import { aiDeploymentEnabled } from '@/lib/ai/gate'
 import { logAiEvent } from '@/lib/ai/log'
+import { clearWorkspaceKeyFailures } from '@/lib/ai/workspace-key-alert'
 
 const t = getT('Api')
 
@@ -19,7 +20,9 @@ const t = getT('Api')
  * the provider WITHOUT saving. When `api_key` is omitted the stored
  * key is used, so an admin can re-test an existing config (e.g. after
  * changing the model). Returns `{ ok: true }` on success, 400 with the
- * provider's message on failure.
+ * provider's message on failure. When the saved setup itself passed (stored
+ * key and saved model), its failure alert is cleared and the answer also
+ * carries `key_alert_cleared: true` (v1.3-c).
  */
 export async function POST(request: Request) {
   try {
@@ -51,24 +54,24 @@ export async function POST(request: Request) {
     }
     const baseUrlProvided = 'base_url' in body
     const requestedBaseUrl = typeof body.base_url === 'string' ? body.base_url.trim() : ''
-    let existing: { api_key: string | null; provider: AiProvider; base_url: string | null } | null = null
+    let existing: { api_key: string | null; provider: AiProvider; model: string; base_url: string | null } | null = null
 
     const rawKey = typeof body.api_key === 'string' ? body.api_key.trim() : ''
     if (provider === 'gemini' && rawKey) {
-      return NextResponse.json({ error: 'Gemini uses the server-side GEMINI_API_KEY.' }, { status: 400 })
+      return NextResponse.json({ error: t('ai.geminiNoKey') }, { status: 400 })
     }
     let apiKeyPlain = provider === 'gemini' ? geminiApiKey() : rawKey
     if (provider !== 'gemini' && (!apiKeyPlain || provider === 'openai_compatible')) {
       const { data } = await db
         .from('ai_configs')
-        .select('api_key, provider, base_url')
+        .select('api_key, provider, model, base_url')
         .eq('account_id', accountId)
         .maybeSingle()
-      existing = data as unknown as { api_key: string | null; provider: AiProvider; base_url: string | null } | null
+      existing = data as unknown as { api_key: string | null; provider: AiProvider; model: string; base_url: string | null } | null
     }
     if (!apiKeyPlain) {
       if (provider === 'gemini') {
-        return NextResponse.json({ error: 'GEMINI_API_KEY is not configured on the server.' }, { status: 400 })
+        return NextResponse.json({ error: t('ai.geminiUnavailable') }, { status: 400 })
       }
       if (!existing?.api_key || existing.provider !== provider) {
         return NextResponse.json(
@@ -133,6 +136,11 @@ export async function POST(request: Request) {
       )
     }
 
+    // Another model working on the stored key does not fix a saved model that fails.
+    if (provider !== 'gemini' && !rawKey && existing?.model === model) {
+      await clearWorkspaceKeyFailures(accountId)
+      return NextResponse.json({ ok: true, key_alert_cleared: true })
+    }
     return NextResponse.json({ ok: true })
   } catch (err) {
     return toErrorResponse(err)

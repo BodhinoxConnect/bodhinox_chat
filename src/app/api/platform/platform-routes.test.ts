@@ -23,6 +23,11 @@ const h = vi.hoisted(() => ({
     platformIntegrationHealth: vi.fn(async () => []),
     platformJobBacklog: vi.fn(async () => []),
     platformFailedJobs: vi.fn(async () => []),
+    platformUnroutableWebhooks: vi.fn(async () => []),
+    platformSlowQueries: vi.fn(async () => []),
+    platformWhatsAppNumbers: vi.fn(async () => []),
+    platformEmbeddedSignups: vi.fn(async () => []),
+    platformEmbeddedSignupWeek: vi.fn(async () => 0),
     platformRequeueJob: vi.fn(async (): Promise<string> => 'requeued'),
     platformAuditList: vi.fn(async () => []),
     platformSupportGrants: vi.fn(async () => []),
@@ -46,6 +51,8 @@ const h = vi.hoisted(() => ({
     platformDeletionPreview: vi.fn(async () => ({ account_id: '11111111-1111-4111-8111-111111111111', name: 'Acme', is_demo: false, deletion_locked: false,
       live_subscription: false, ordered: false, members: 2, sole_members: 1, contacts: 5, conversations: 3, messages: 9, whatsapp_numbers: 1, instagram_accounts: 0 })),
     platformDeleteWorkspace: vi.fn(async () => ({ created: true })),
+    platformResetMemberMfa: vi.fn(async () => ({ member: true, changed: true })),
+    platformDisableIpAllowlist: vi.fn(async () => ({ changed: true })),
     platformDeletionOrders: vi.fn(async () => new Set<string>()),
     platformDbError: vi.fn((e: unknown) => { throw e; }),
     platformEntitlements: vi.fn(async (): Promise<unknown> => ({
@@ -83,12 +90,15 @@ vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: () => ({ success: true }) }
 vi.mock('@/lib/platform/db', async (original) => ({ ...h.db, platformStaffRole: async () => h.staffRole,
   PlatformDbError: (await original<typeof import('@/lib/platform/db')>()).PlatformDbError }));
 vi.mock('@/lib/billing/downgrade', () => ({ enforcePlanLimits: h.enforcePlanLimits }));
-vi.mock('@/lib/auth/mfa', () => ({ checkMfa: h.checkMfa }));
+vi.mock('@/lib/auth/mfa', () => ({ checkMfa: h.checkMfa, mfaTransaction: async (fn: (tx: unknown) => unknown) => fn({}) }));
 
 import { GET as tenantsGET } from './tenants/route';
 import { DELETE as tenantDELETE, GET as tenantGET } from './tenants/[id]/route';
 import { GET as deletionGET } from './tenants/[id]/deletion/route';
+import { POST as mfaResetPOST } from './tenants/[id]/members/mfa-reset/route';
+import { POST as ipOffPOST } from './tenants/[id]/ip-allowlist/disable/route';
 import { GET as healthGET } from './health/route';
+import { GET as whatsappGET } from './whatsapp/route';
 import { POST as requeuePOST } from './health/jobs/[id]/requeue/route';
 import { GET as auditGET } from './audit/route';
 import { POST as lifecyclePOST } from './lifecycle/route';
@@ -104,6 +114,7 @@ import { GET as teamGET, POST as teamPOST } from './team/route';
 import { DELETE as staffDELETE, PATCH as staffPATCH } from './team/[id]/route';
 import { GET as demoGET, POST as demoPOST } from './demo/route';
 import { POST as demoResetPOST } from './demo/reset/route';
+import * as ipAllowlist from '@/lib/auth/ip-allowlist';
 import type { PlatformPermission } from '@/lib/platform/permissions';
 
 const req = (path: string, body?: unknown) =>
@@ -117,11 +128,14 @@ const SUBSCRIPTION = { plan: 'pro', status: 'active', trialEndsAt: null, current
 const ENTITLEMENTS = { features: { contact_export: true }, limits: { segments: 2, contacts: null }, expiresAt: '2099-01-31T23:59:59.000Z',
   reason: 'Pilot for a partner' };
 const DELETION = { confirmName: 'Acme', reason: 'Customer asked us to erase it', mfaCode: '123456' };
+const IP_OFF = { reason: 'Owner called back, locked out' };
+const MFA_RESET = { userId: STAFF, reason: 'Lost the phone, checked by call' };
 
 const calls: [string, () => Promise<Response>][] = [
   ['tenants', () => tenantsGET(req('/api/platform/tenants'))],
   ['tenant', () => tenantGET(req(`/api/platform/tenants/${ACCOUNT}`), params(ACCOUNT))],
   ['health', () => healthGET(req('/api/platform/health'))],
+  ['whatsapp accounts', () => whatsappGET(req('/api/platform/whatsapp?status=disconnected&problem=1&failures=1'))],
   ['audit', () => auditGET(req('/api/platform/audit'))],
   ['requeue job', () => requeuePOST(req(`/api/platform/health/jobs/${JOB}/requeue`, { reason: 'Storage outage is over' }), params(JOB))],
   ['lifecycle', () => lifecyclePOST(req('/api/platform/lifecycle', { accountId: ACCOUNT, status: 'admin_suspended', blockManual: true, reason: 'Abuse report filed' }))],
@@ -141,6 +155,8 @@ const calls: [string, () => Promise<Response>][] = [
   ['demo reset', () => demoResetPOST(req('/api/platform/demo/reset', { reason: 'Sales demo tomorrow morning' }))],
   ['deletion preview', () => deletionGET(req(`/api/platform/tenants/${ACCOUNT}/deletion`), params(ACCOUNT))],
   ['delete workspace', () => tenantDELETE(send('DELETE', `/api/platform/tenants/${ACCOUNT}`, DELETION), params(ACCOUNT))],
+  ['reset two-step login', () => mfaResetPOST(req(`/api/platform/tenants/${ACCOUNT}/members/mfa-reset`, MFA_RESET), params(ACCOUNT))],
+  ['turn off address list', () => ipOffPOST(req(`/api/platform/tenants/${ACCOUNT}/ip-allowlist/disable`, IP_OFF), params(ACCOUNT))],
   ['entitlements', () => entitlementsGET(req(`/api/platform/tenants/${ACCOUNT}/entitlements`), params(ACCOUNT))],
   ['set entitlements', () => entitlementsPUT(put(`/api/platform/tenants/${ACCOUNT}/entitlements`, ENTITLEMENTS), params(ACCOUNT))],
 ];
@@ -148,12 +164,13 @@ const calls: [string, () => Promise<Response>][] = [
 /** The permission each route family needs (src/lib/platform/permissions.ts). */
 const NEEDS: Record<string, PlatformPermission> = {
   tenants: 'read', tenant: 'read', overview: 'read', audit: 'read',
-  health: 'health', 'requeue job': 'health', lifecycle: 'lifecycle',
+  health: 'health', 'whatsapp accounts': 'health', 'requeue job': 'health', lifecycle: 'lifecycle',
   'support list': 'support', 'support request': 'support', diagnostics: 'support',
   'set subscription': 'subscriptions', plans: 'plans', reconciliation: 'billing', refetch: 'billing',
   'team list': 'team', 'team add': 'team', 'team role': 'team', 'team remove': 'team',
   demo: 'demo', 'demo create': 'demo', 'demo reset': 'demo',
-  'deletion preview': 'delete_workspace', 'delete workspace': 'delete_workspace',
+  'deletion preview': 'delete_workspace', 'delete workspace': 'delete_workspace', 'reset two-step login': 'delete_workspace',
+  'turn off address list': 'delete_workspace',
   entitlements: 'read', 'set entitlements': 'entitlements',
 };
 const ROLE_CAN: Record<string, PlatformPermission[]> = {
@@ -169,6 +186,9 @@ function reachedDatabase(): boolean {
 
 beforeEach(() => {
   vi.stubEnv('PLATFORM_ADMIN_EMAILS', ADMIN);
+  vi.stubEnv('MFA_TEAM_ENFORCEMENT_ENABLED', 'true');
+  vi.stubEnv('IP_ALLOWLIST_ENABLED', 'true');
+  vi.stubEnv('RATE_LIMIT_REAL_IP_ENABLED', 'true');
   h.configured = true;
   h.session = { userId: 'u1', sessionId: 's1', accountId: SESSION_ACCOUNT, user: { email: 'Ops@Bodhinox.test' } };
   h.mfa = { factor: true, mfa_verified_at: new Date() };
@@ -528,5 +548,49 @@ describe('platform console routes', () => {
     h.assertMutation.mockRejectedValueOnce(new ForbiddenError());
     expect((await teamPOST(req('/api/platform/team', { email: 'a@b.co', role: 'support', reason: 'Joins support' }))).status).toBe(403);
     expect(reachedDatabase()).toBe(false);
+  });
+});
+
+describe("resetting a member's two-step login (v1.4-q)", () => {
+  const reset = (body: unknown, id = ACCOUNT) => mfaResetPOST(req(`/api/platform/tenants/${id}/members/mfa-reset`, body), params(id));
+  it('passes the session email, never one from the request', async () => {
+    const response = await reset(MFA_RESET);
+    expect(await response.json()).toEqual({ changed: true });
+    expect(h.db.platformResetMemberMfa).toHaveBeenCalledWith({ accountId: ACCOUNT, userId: STAFF, adminEmail: ADMIN, reason: MFA_RESET.reason });
+    expect(h.assertMutation).toHaveBeenCalled();
+  });
+  it('refuses a bad body, an unknown workspace id and someone who is not a member', async () => {
+    for (const body of [{}, { ...MFA_RESET, reason: 'short' }, { ...MFA_RESET, userId: 'x' }, { ...MFA_RESET, adminEmail: 'a@b.test' }])
+      expect((await reset(body)).status).toBe(400);
+    expect((await reset(MFA_RESET, 'nope')).status).toBe(404);
+    expect(h.db.platformResetMemberMfa).not.toHaveBeenCalled();
+    h.db.platformResetMemberMfa.mockResolvedValueOnce({ member: false, changed: false });
+    const missing = await reset(MFA_RESET);
+    expect([missing.status, (await missing.json()).code]).toEqual([404, 'not_member']);
+  });
+  it('is 404 with the switch off, even for an admin', async () => {
+    vi.stubEnv('MFA_TEAM_ENFORCEMENT_ENABLED', '');
+    expect((await reset(MFA_RESET)).status).toBe(404);
+    expect(h.db.platformResetMemberMfa).not.toHaveBeenCalled();
+  });
+});
+
+describe("turning off a workspace's list of allowed addresses (v1.4-s)", () => {
+  const turnOff = (body: unknown, id = ACCOUNT) => ipOffPOST(req(`/api/platform/tenants/${id}/ip-allowlist/disable`, body), params(id));
+  it('passes the session email, drops the cached list and says whether it was on', async () => {
+    const forget = vi.spyOn(ipAllowlist, 'forgetIpAllowlist');
+    expect(await (await turnOff(IP_OFF)).json()).toEqual({ changed: true });
+    expect(h.db.platformDisableIpAllowlist).toHaveBeenCalledWith({ accountId: ACCOUNT, adminEmail: ADMIN, reason: IP_OFF.reason });
+    expect(h.assertMutation).toHaveBeenCalled();
+    expect(forget).toHaveBeenCalledWith(ACCOUNT);
+    h.db.platformDisableIpAllowlist.mockResolvedValueOnce({ changed: false });
+    expect(await (await turnOff(IP_OFF)).json()).toEqual({ changed: false });
+  });
+  it('refuses a bad body or id, and is 404 with the switch off', async () => {
+    for (const body of [{}, { reason: 'short' }, { ...IP_OFF, adminEmail: 'a@b.test' }]) expect((await turnOff(body)).status).toBe(400);
+    expect((await turnOff(IP_OFF, 'nope')).status).toBe(404);
+    vi.stubEnv('IP_ALLOWLIST_ENABLED', '');
+    expect((await turnOff(IP_OFF)).status).toBe(404);
+    expect(h.db.platformDisableIpAllowlist).not.toHaveBeenCalled();
   });
 });

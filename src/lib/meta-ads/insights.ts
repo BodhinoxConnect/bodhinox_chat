@@ -23,6 +23,7 @@ import {
 } from './graph';
 import { syncedAdAccountsTx } from './accounts';
 import { isCurrencyCode, minorToDecimalString } from '@/lib/commerce/money';
+import { countsAsRevenueSql } from '@/lib/commerce/revenue-cohort';
 
 export const INSIGHTS_WINDOW_DAYS = 30;
 /** The hourly sync refreshes the last week; the first sync of each day refreshes 90 days. */
@@ -256,7 +257,7 @@ export interface AdInsightSummary {
 export const REVENUE_WINDOW_DAYS = 28;
 
 /**
- * Paid orders (net of refunds) and paid payment links that are not part of an
+ * Paid orders (net of refunds, without store orders cancelled in the store) and paid payment links that are not part of an
  * order (so nothing counts twice), each joined to the contact's latest ad click
  * in the 28 days before the payment. Columns: source_id (the ad), currency,
  * minor. Expects the caller's alias for the result to be joined on source_id.
@@ -268,6 +269,7 @@ export function attributedPaymentsSql(accountId: string, start: Prisma.Sql, end:
         greatest(coalesce(o.amount_paid_minor, o.total_minor, 0) - coalesce(o.amount_refunded_minor, 0), 0) AS minor
       FROM orders o
       WHERE o.account_id=${accountId}::uuid AND o.paid_at >= ${start} AND o.paid_at < ${end} AND o.contact_id IS NOT NULL
+        AND ${countsAsRevenueSql}
       UNION ALL
       SELECT p.contact_id, p.paid_at, p.currency, p.amount_minor
       FROM payment_links p
@@ -403,7 +405,9 @@ export async function listAdsWithInsights(actor: MetaAdsActor, query: AdsQuery, 
       )
       SELECT ids.id, coalesce(i.ad_account_id, latest.ad_account_id) AS ad_account_id,
         coalesce(i.campaign_id, latest.campaign_id) AS campaign_id, coalesce(i.adset_id, latest.adset_id) AS adset_id,
-        coalesce(i.name, latest.name, o.name) AS name, coalesce(i.status, latest.status, o.status) AS status,
+        coalesce(i.name, latest.name, o.name) AS name,
+        -- The real delivery state first (rejected, in review), as Campaigns shows it; status alone is only on or off.
+        coalesce(o.effective_status, i.status, latest.status, o.status) AS status,
         coalesce(i.objective, latest.objective) AS objective, coalesce(i.currency, latest.currency) AS currency,
         i.spend, i.impressions, i.clicks, i.link_clicks, i.conversations_started, i.leads, i.meta_purchases,
         rc.reach, rc.frequency, coalesce(refs.n, 0) AS conversations_in_bodhinox, coalesce(buys.n, 0) AS purchases,

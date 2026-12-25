@@ -68,6 +68,26 @@ describe.skipIf(!ownerUrl || !workerUrl || !appUrl)('[OPS-01] worker heartbeat o
     expect(after.beat_at.getTime()).toBe(row.beat_at.getTime());
   });
 
+  it('[v1.1-b] stores the memory percentage, and a failing memory update never fails the beat', async () => {
+    const write = writeWorkerHeartbeat(getWorkerPrisma());
+    await write({ workerId: `${prefix}-mem`, startedAt: new Date(), release: null, currentJobType: null, scheduleFailures: 0, memoryPct: 91 });
+    expect((await owner.query('SELECT memory_pct FROM worker_heartbeats WHERE worker_id=$1', [`${prefix}-mem`])).rows[0].memory_pct).toBe(91);
+    await write({ workerId: `${prefix}-mem`, startedAt: new Date(), release: null, currentJobType: null, scheduleFailures: 0, memoryPct: 5000 });
+    expect((await owner.query('SELECT memory_pct FROM worker_heartbeats WHERE worker_id=$1', [`${prefix}-mem`])).rows[0].memory_pct).toBe(999);
+
+    // A database where the memory UPDATE fails (column missing before its migration): the beat still lands.
+    const real = getWorkerPrisma();
+    const broken = { $executeRaw: (strings: TemplateStringsArray, ...values: unknown[]) => strings.join('').includes('SET memory_pct')
+      ? Promise.reject(new Error('column "memory_pct" does not exist')) : real.$executeRaw(strings, ...values) };
+    const before = (await owner.query('SELECT beat_at FROM worker_heartbeats WHERE worker_id=$1', [`${prefix}-mem`])).rows[0].beat_at as Date;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await expect(writeWorkerHeartbeat(broken as never)({ workerId: `${prefix}-mem`, startedAt: new Date(), release: null, currentJobType: null,
+      scheduleFailures: 0, memoryPct: 12 })).resolves.toBeUndefined();
+    const row = (await owner.query('SELECT beat_at, memory_pct FROM worker_heartbeats WHERE worker_id=$1', [`${prefix}-mem`])).rows[0];
+    expect(row.beat_at.getTime()).toBeGreaterThan(before.getTime());
+    expect(row.memory_pct).toBe(999);
+  });
+
   it('a heartbeat write that fails (e.g. table missing before its migration) never throws', async () => {
     const logs: string[] = [];
     const beat = startWorkerHeartbeat({ workerId: 'x'.repeat(300), release: null, everyMs: 60_000, log: (m) => logs.push(m),

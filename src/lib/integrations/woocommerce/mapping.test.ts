@@ -68,6 +68,16 @@ describe('wooOrderEvents', () => {
   });
 });
 
+describe('the cart token on an order', () => {
+  it('is read from a placed order with the switch on, never from a draft', () => {
+    const token = 'a'.repeat(32), meta_data = [{ key: 'bodhinox_cart_token', value: token }];
+    const payload = (status: string, on: boolean) => wooEventPayload(parseWooOrder(orderBody({ status, meta_data }))!, 'https://shop.example.com', on);
+    expect(payload('pending', true).checkout_token).toBe(token);
+    expect(payload('checkout-draft', true).checkout_token).toBeUndefined();
+    expect(payload('pending', false).checkout_token).toBeUndefined();
+  });
+});
+
 describe('wooPhoneToInternational', () => {
   it('keeps international numbers and completes national ones from the billing country', () => {
     expect(wooPhoneToInternational('+91 98765 43210', 'US')).toBe('+919876543210');
@@ -106,6 +116,11 @@ describe('wooEventPayload', () => {
       order_id: '1001', order_number: '1001', order_status: 'processing', item_count: 3, store_url: 'https://shop.example.com',
       currency: 'INR', total_minor: 149950, payment_method: 'UPI', payment_url: 'https://shop.example.com/checkout/order-pay/1001',
     });
+    // The order's own time, in UTC whatever the server's zone; never later than now.
+    const at = (date_created_gmt: string) => wooEventPayload(parseWooOrder(orderBody({ date_created_gmt }))!, 'x').order_created_at;
+    expect(at('2026-11-02T09:59:00')).toBe('2026-11-02T09:59:00.000Z');
+    expect(at('garbage')).toBeUndefined();
+    expect(Date.parse(String(at('2999-01-01T00:00:00')))).toBeLessThanOrEqual(Date.now());
     expect(wooEventPayload(parseWooOrder(orderBody({ currency: 'JPY', total: '1000.00' }))!, 'x').total_minor).toBe(1000);
     expect(wooEventPayload(parseWooOrder(orderBody({ total: '1.999' }))!, 'x').total_minor).toBeUndefined();
     expect(wooEventPayload(parseWooOrder(orderBody({ currency: '' }))!, 'x').currency).toBeUndefined();
@@ -132,6 +147,20 @@ describe('buildWooCommerceInputs', () => {
     });
     expect(input).toMatchObject({ event: 'order_paid', phone: '+919000000001', marketingConsent: null, name: null });
   });
+
+  it('reads the WordPress plugin meta only when told to, and a configured consent key wins (v1.4-c)', () => {
+    const token = 'c'.repeat(32);
+    const meta = (cartToken: unknown, optin: string) => [{ key: 'bodhinox_cart_token', value: cartToken }, { key: 'bodhinox_whatsapp_optin', value: optin }, { key: '_wa', value: 'no' }];
+    const build = (meta_data: unknown, pluginMeta: boolean | undefined, consentMetaKey: string | null = null) => buildWooCommerceInputs({
+      accountId: ACCOUNT, storeId: STORE, storeUrl: 'https://s.example', consentMetaKey, topic: 'order.updated', order: parseWooOrder(orderBody({ meta_data }))!, pluginMeta })[0];
+    expect(build(meta(token, 'yes'), true)).toMatchObject({ marketingConsent: true, payload: { checkout_token: token } });
+    expect(build(meta(token, 'no'), true)).toMatchObject({ marketingConsent: false, marketingDeclined: true });
+    expect(build([], true)).toMatchObject({ marketingConsent: null, marketingDeclined: false });
+    expect(build(meta(token, 'yes'), true, '_wa').marketingConsent).toBe(false);
+    for (const bad of ['short', 5, null, 'x y'.repeat(8)]) expect(build(meta(bad, 'yes'), true).payload).not.toHaveProperty('checkout_token');
+    // Off: the same output as an order without the plugin.
+    for (const off of [false, undefined]) expect(build(meta(token, 'yes'), off)).toEqual(build([], undefined));
+  });
 });
 
 describe('normalizeStoreUrl', () => {
@@ -143,5 +172,30 @@ describe('normalizeStoreUrl', () => {
     expect(normalizeStoreUrl('https://intranet')).toBeNull();
     expect(normalizeStoreUrl('not a url')).toBeNull();
     expect(normalizeStoreUrl(42)).toBeNull();
+  });
+});
+
+describe('the fields read for saving the order', () => {
+  it('reads them as the store sent them, and leaves them empty when absent', () => {
+    expect(parseWooOrder(orderBody({
+      payment_method: 'cod', total_tax: '18.00', shipping_total: '40.00', discount_total: '5.00', prices_include_tax: false,
+      date_created_gmt: '2026-12-01T09:00:00', date_modified_gmt: '2026-12-01T10:00:00',
+      line_items: [{ name: 'Soap', sku: 'S-1', quantity: 2, subtotal: '200.00', total: '190.00' }, 'junk'],
+    }))).toMatchObject({
+      paymentMethod: 'cod', totalTax: '18.00', shippingTotal: '40.00', discountTotal: '5.00', pricesIncludeTax: false,
+      dateCreated: '2026-12-01T09:00:00', dateModified: '2026-12-01T10:00:00', itemCount: 2,
+      lineItems: [{ name: 'Soap', sku: 'S-1', quantity: 2, subtotal: '200.00', total: '190.00' }, { name: '', sku: '', subtotal: '', total: '' }],
+    });
+    expect(parseWooOrder({ id: 1 })).toMatchObject({
+      paymentMethod: '', totalTax: '', pricesIncludeTax: null, dateCreated: null, dateModified: null, lineItems: [],
+    });
+    expect(parseWooOrder({ id: 1, line_items: Array.from({ length: 600 }, () => ({ quantity: 1 })) })!.lineItems).toHaveLength(500);
+  });
+
+  it('reads the refunds, and null when the body does not list them', () => {
+    expect(parseWooOrder({ id: 1 })!.refunds).toBeNull();
+    expect(parseWooOrder({ id: 1, refunds: {} })!.refunds).toBeNull();
+    expect(parseWooOrder({ id: 1, refunds: [{ id: 7, reason: 'private words', total: '-10.00' }, { total: '-1.00' }, 'junk'] })!.refunds)
+      .toEqual([{ id: '7', total: '-10.00' }]);
   });
 });

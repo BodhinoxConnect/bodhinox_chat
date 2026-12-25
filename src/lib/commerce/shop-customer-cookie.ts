@@ -20,9 +20,12 @@ export const accountApiPath = (handle: string) => `/s/${handle}/account/api`;
 
 export interface CustomerCookieOptions { httpOnly: true; secure: boolean; sameSite: 'lax'; path: string; maxAge: number }
 
-/** `maxAge` 0 clears the cookie (sign-out). */
-export function customerCookieOptions(handle: string, maxAge = CUSTOMER_SESSION_DAYS * 86_400): CustomerCookieOptions {
-  return { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: customerCookiePath(handle), maxAge };
+/**
+ * `maxAge` 0 clears the cookie (sign-out). `custom`: the request came in on the shop's own address (v1.4-f), whose pages have no
+ * /s/<handle> in front and where only this shop exists, so the path is "/".
+ */
+export function customerCookieOptions(handle: string, maxAge = CUSTOMER_SESSION_DAYS * 86_400, custom = false): CustomerCookieOptions {
+  return { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: custom ? '/' : customerCookiePath(handle), maxAge };
 }
 
 /** The account cookie's value in a request's Cookie header, when it has the token's shape. */

@@ -15,6 +15,11 @@
 //        call. The outbound intent is what stops a second send: a lease that
 //        expires after a crash is claimed again, and the intent either replays
 //        the accepted result or reports the outcome as uncertain;
+//        WhatsApp (Batch D): a throughput-limit refusal (Meta 4xx, codes 4, 80007,
+//        130429, 131056) is retried at most twice in process, 1.5 s then 4 s
+//        apart, under the same intent (lib/jobs/dispatch-retry.ts); before each
+//        retry the claim's rules are read again (closed, blocked, replies
+//        blocked, number disconnected, window closed) and any of them stops it;
 //     3. the row becomes sent / failed (provider rejected it) / unknown
 //        (ambiguous). 'unknown' is never retried or cleared automatically:
 //        staff check the conversation and reconcile it.
@@ -34,6 +39,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { databaseAdmin } from '@/lib/flows/admin-client';
 import { conversationNumberDisconnected, loadAccountMetaCredentials } from '@/lib/flows/meta-send';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { dispatchWithTransientRetry } from '@/lib/jobs/dispatch-retry';
 import {
   ChannelUnavailableError,
   checkInstagramText,
@@ -60,6 +66,7 @@ import {
 
 import { SCHEDULED_REPLIES_JOB } from './follow-up-jobs';
 import { pauseForAgentReply } from './automation-pause';
+import { isWebchat } from '@/lib/webchat/channel-guard';
 export { SCHEDULED_REPLIES_JOB };
 export const SCHEDULED_REPLY_WRITE_LIMIT = { limit: 30, windowMs: 60_000 };
 /** A claimed reply whose worker vanished is taken again after this long (the intent still prevents a second send). */
@@ -202,6 +209,8 @@ async function conversationChannel(me: Member, conversationId: string): Promise<
     SELECT channel FROM conversations WHERE account_id=${me.accountId}::uuid AND id=${conversationId}::uuid
       AND ${conversationVisible('conversations')}`);
   if (!rows.length) throw new ScheduledReplyError('notFound', 404);
+  // Website chat replies are not schedulable (v1.2-w2).
+  if (isWebchat(rows[0].channel)) throw new ScheduledReplyError('invalid_request', 400);
   return rows[0].channel === 'instagram' ? 'instagram' : 'whatsapp';
 }
 
@@ -456,6 +465,29 @@ async function prepareSend(c: Claimed): Promise<() => Promise<{ messageId: strin
   };
 }
 
+/**
+ * Before an automatic retry of a rate-limited WhatsApp reply: the same rules the claim checks (step 1),
+ * read fresh. A machine reason when the reply must no longer go, else null.
+ */
+async function retryRefusal(c: Claimed): Promise<string | null> {
+  const state = await workerTenant(c.accountId, async (tx) => {
+    const [row] = await tx.$queryRaw<{ conv_status: string | null; blocked_at: Date | null; last_customer_at: Date | null }[]>`
+      SELECT c.status AS conv_status, ct.blocked_at,
+        (SELECT max(m.created_at) FROM messages m WHERE m.account_id=c.account_id AND m.conversation_id=c.id
+           AND m.sender_type='customer') AS last_customer_at
+      FROM conversations c JOIN contacts ct ON ct.account_id=c.account_id AND ct.id=c.contact_id
+      WHERE c.account_id=${c.accountId}::uuid AND c.id=${c.conversationId}::uuid`;
+    return { row, repliesBlocked: row ? await manualRepliesBlockedIn(tx, c.accountId) : false };
+  });
+  const row = state.row;
+  if (!row || row.conv_status === 'closed') return 'conversation_closed';
+  if (row.blocked_at) return 'blocked';
+  if (state.repliesBlocked) return 'replies_blocked';
+  if (await conversationNumberDisconnected(databaseAdmin(), c.accountId, c.conversationId).catch(() => true)) return 'number_disconnected';
+  if (!getSessionWindow(row.last_customer_at ? row.last_customer_at.toISOString() : null, Date.now()).active) return 'window_closed';
+  return null;
+}
+
 /** True when a send intent for this reply exists, i.e. an earlier attempt may have reached the provider. */
 async function intentExists(accountId: string, id: string): Promise<boolean> {
   const rows = await workerTenant(accountId, (tx) => tx.$queryRaw<{ n: number }[]>`
@@ -513,7 +545,12 @@ export async function runScheduledReplies(accountId: string, now: Date = new Dat
       continue;
     }
     try {
-      const sent = await dispatchOnce(accountId, `scheduled-reply:${c.id}`, send);
+      const key = `scheduled-reply:${c.id}`;
+      // WhatsApp: a rate-limit refusal is retried at most twice in process, re-checking the claim's rules first.
+      const sent = c.channel === 'whatsapp'
+        ? await dispatchWithTransientRetry(accountId, key, send, { source: 'scheduled_reply', conversationId: c.conversationId,
+            messageRowId: c.messageRowId, providerMessageId: (r) => r.messageId, recheck: () => retryRefusal(c) })
+        : await dispatchOnce(accountId, key, send);
       await settle(c, { status: 'sent', messageId: sent.messageId });
     } catch (error) {
       if (error instanceof UncertainDispatchError) await settle(c, { status: 'unknown' });

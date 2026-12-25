@@ -1,6 +1,7 @@
 // WhatsApp consent recorded by a member (inbox contact panel, contact sheet).
 // STOP / START from customers go through applyConsentKeyword in ./consent.
 import { withTenant } from '@/lib/db/tenant';
+import { setConsentSource } from './consent-events';
 import { recordContactActivity } from './profile';
 
 /** 'cleared' removes an opt-out without recording an opt-in (the contact sheet's switch). */
@@ -19,6 +20,8 @@ export async function setWhatsAppConsent(
   state: WhatsAppConsentState
 ): Promise<{ changed: boolean; contact: { opted_out_at: string | null; opt_out_source: string | null; opted_in_at: string | null; opt_in_source: string | null } } | null> {
   return withTenant(tenant, async (tx) => {
+    // Clearing an opt-out leaves the older opt-in's source on the contact; the history must say it was a member.
+    await setConsentSource(tx, 'agent');
     const changed = state === 'cleared'
       ? await tx.$executeRaw`UPDATE contacts SET opted_out_at=NULL, opt_out_source=NULL, updated_at=now()
           WHERE account_id=${tenant.accountId}::uuid AND id=${contactId}::uuid AND opted_out_at IS NOT NULL`

@@ -10,12 +10,22 @@ vi.mock('@/lib/platform/demo', async (importOriginal) => ({
   storeDemoReply,
 }))
 // Per-channel team access: the numbers the caller may send from (null = every number).
-const channelAccess = vi.hoisted(() => ({ allowed: null as string[] | null }))
+const channelAccess = vi.hoisted(() => ({ allowed: null as string[] | null, webchat: false }))
 vi.mock('@/lib/inbox/channel-access', () => ({
   channelAccessFor: async () => (channelAccess.allowed
-    ? { restricted: true, whatsapp: new Set(channelAccess.allowed), instagram: new Set() } : { restricted: false }),
+    ? { restricted: true, whatsapp: new Set(channelAccess.allowed), instagram: new Set(), webchat: channelAccess.webchat } : { restricted: false }),
   allowsNumber: (access: { restricted: boolean; whatsapp?: Set<string> }, id: string) => !access.restricted || !!access.whatsapp?.has(id),
+  allowsConversation: (access: { restricted: boolean; webchat?: boolean }, row: { channel?: string | null }) =>
+    !access.restricted || (row.channel === 'webchat' && access.webchat === true),
 }))
+// v1.2-w3: the website chat branch stores the reply through composer-send (mocked here).
+const webchatSend = vi.hoisted(() => ({ fn: null as null | ((input: Record<string, unknown>) => Promise<{ messageId: string }>) }))
+vi.mock('@/lib/webchat/composer-send', () => {
+  class WebchatSendError extends Error {
+    constructor(readonly code: string, readonly status: number) { super(code) }
+  }
+  return { WebchatSendError, sendWebchatFromComposer: vi.fn((input: Record<string, unknown>) => webchatSend.fn!(input)) }
+})
 const logContactActivity = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('@/lib/contacts/profile', () => ({ logContactActivity }))
 
@@ -202,12 +212,21 @@ vi.mock('@/lib/inbox/automation-pause', async (importOriginal) => ({
 const { sendTemplateMessage } = vi.hoisted(() => ({
   sendTemplateMessage: vi.fn(async () => ({ messageId: 'wamid-1' })),
 }))
-vi.mock('@/lib/whatsapp/meta-api', () => ({
+vi.mock('@/lib/whatsapp/meta-api', async (importOriginal) => ({
+  MetaApiError: (await importOriginal<typeof import('@/lib/whatsapp/meta-api')>()).MetaApiError,
   sendTemplateMessage,
   sendTextMessage: vi.fn(),
   sendMediaMessage: vi.fn(),
 }))
 
+// v3.1-d: the team limit; its own rules are in template-team-gate.test.ts.
+const templateGate = vi.hoisted(() => vi.fn<(...args: unknown[]) => Promise<'team' | 'deleting' | null>>(async () => null))
+vi.mock('@/lib/whatsapp/template-team-gate', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/whatsapp/template-team-gate')>()),
+  templateSendRefusalFor: templateGate,
+}))
+
+import { MetaApiError } from '@/lib/whatsapp/meta-api'
 import { POST } from './route'
 
 function postContactTemplate(overrides: Record<string, unknown> = {}) {
@@ -288,6 +307,21 @@ describe('POST /api/whatsapp/send — contact_id template path', () => {
       { template: 'order_update' },
     )
   })
+
+  it.each([['team', 403, 'template_team_restricted'], ['deleting', 409, 'template_being_deleted']] as const)(
+    'refuses a template the gate answers %s for, before a conversation is opened or anything is sent', async (refusal, status, code) => {
+      templateGate.mockResolvedValueOnce(refusal)
+      const res = await postContactTemplate()
+      expect(res.status).toBe(status)
+      const json = await res.json()
+      expect(json.code).toBe(code)
+      expect(json.error).not.toContain('templates.organise')
+      expect(templateGate).toHaveBeenCalledWith(
+        { accountId: 'acct-1', userId: 'user-1', role: 'admin' }, { name: 'order_update', language: 'en_US' })
+      expect(sendTemplateMessage).not.toHaveBeenCalled()
+      expect(conversationInserts).toHaveLength(0)
+      expect(messageInserts).toHaveLength(0)
+    })
 
   it('still answers 200 when the timeline row cannot be written', async () => {
     logContactActivity.mockRejectedValueOnce(new Error('db down'))
@@ -400,6 +434,26 @@ describe('POST /api/whatsapp/send — role enforcement', () => {
 
     expect(res.status).toBe(200)
     expect(error).toHaveBeenCalledWith('[send] conversation claim failed')
+    error.mockRestore()
+  })
+
+  it('answers our code on a refusal, and a Meta code only when Meta definitely refused (v1.3-l)', async () => {
+    callerRole = 'agent'
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const bad = await postContactTemplate({ template_name: undefined })
+    expect(bad.status).toBe(400)
+    expect(await bad.json()).toEqual({ error: expect.any(String), code: 'bad_request' })
+
+    sendTemplateMessage.mockRejectedValueOnce(new MetaApiError('refused', { code: 131042, httpStatus: 400, details: 'private detail' }))
+    const refused = await postContactTemplate()
+    expect(refused.status).toBe(502)
+    expect(await refused.json()).toEqual({ error: 'Meta API error: refused', code: 'meta_error', meta_code: 131042 })
+
+    sendTemplateMessage.mockRejectedValueOnce(new MetaApiError('broken', { code: 2, httpStatus: 503 }))
+    const unclear = await postContactTemplate()
+    expect(unclear.status).toBe(502)
+    expect(await unclear.json()).toEqual({ error: 'Meta API error: broken', code: 'meta_error' })
+    expect(messageInserts).toHaveLength(0)
     error.mockRestore()
   })
 
@@ -606,3 +660,79 @@ describe('POST /api/whatsapp/send — contact_id with two numbers', () => {
   })
 })
 
+
+describe('POST /api/whatsapp/send — website chat (v1.2-w3)', () => {
+  const WEB_CONV = '33333333-3333-4333-8333-333333333333'
+  const post = (body: Record<string, unknown>) => POST(new Request('http://localhost/api/whatsapp/send', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  }))
+
+  beforeEach(async () => {
+    existingConversation = { id: WEB_CONV, account_id: 'acct-1', channel: 'webchat', contact: CONTACT }
+    createdConversation = null
+    numberList = null
+    conversationList = null
+    callerRole = 'agent'
+    channelAccess.allowed = null
+    channelAccess.webchat = false
+    dbMock = makeDbMock()
+    messageInserts.length = 0
+    webchatSend.fn = async () => ({ messageId: 'web-msg-1' })
+    vi.stubEnv('WEBCHAT_ENABLED', 'true')
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.clearAllMocks()
+  })
+
+  it('stores the reply through composer-send, claims the chat and never reaches Meta', async () => {
+    const { sendWebchatFromComposer } = await import('@/lib/webchat/composer-send')
+    const res = await post({ conversation_id: WEB_CONV, message_type: 'text', content_text: 'Hello there', channel: 'whatsapp' })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ success: true, message_id: 'web-msg-1' })
+    expect(sendWebchatFromComposer).toHaveBeenCalledWith(expect.objectContaining({
+      accountId: 'acct-1', userId: 'user-1', conversationId: WEB_CONV, messageType: 'text', contentText: 'Hello there',
+    }))
+    expect(claimOnAgentReply).toHaveBeenCalledWith({ accountId: 'acct-1', userId: 'user-1', role: 'agent' }, WEB_CONV)
+    expect(sendTemplateMessage).not.toHaveBeenCalled()
+    expect(messageInserts).toHaveLength(0)
+  })
+
+  it('answers a member whose channels leave out website chat with the not-found 404', async () => {
+    const { sendWebchatFromComposer } = await import('@/lib/webchat/composer-send')
+    channelAccess.allowed = ['cfg-1']
+    const res = await post({ conversation_id: WEB_CONV, message_type: 'text', content_text: 'Hi' })
+    expect(res.status).toBe(404)
+    expect(sendWebchatFromComposer).not.toHaveBeenCalled()
+    channelAccess.webchat = true
+    expect((await post({ conversation_id: WEB_CONV, message_type: 'text', content_text: 'Hi' })).status).toBe(200)
+  })
+
+  it('maps a refusal to its code and status with a translated message', async () => {
+    const { WebchatSendError } = await import('@/lib/webchat/composer-send')
+    for (const [code, status] of [['widget_off', 409], ['unsupported_media', 400], ['channel_not_supported', 409], ['not_found', 404]] as const) {
+      webchatSend.fn = async () => { throw new (WebchatSendError as unknown as new (c: string, s: number) => Error)(code, status) }
+      const res = await post({ conversation_id: WEB_CONV, message_type: 'text', content_text: 'Hi' })
+      expect(res.status).toBe(status)
+      const body = await res.json()
+      expect(body.error).toBe(code)
+      expect(typeof body.message).toBe('string')
+      expect(body.message).not.toContain('webchat.')
+    }
+  })
+
+  it('a viewer is refused before anything is stored', async () => {
+    const { sendWebchatFromComposer } = await import('@/lib/webchat/composer-send')
+    callerRole = 'viewer'
+    expect((await post({ conversation_id: WEB_CONV, message_type: 'text', content_text: 'Hi' })).status).toBe(403)
+    expect(sendWebchatFromComposer).not.toHaveBeenCalled()
+  })
+
+  it('switch off: the web chat branch is never taken', async () => {
+    const { sendWebchatFromComposer } = await import('@/lib/webchat/composer-send')
+    vi.stubEnv('WEBCHAT_ENABLED', '')
+    await post({ conversation_id: WEB_CONV, message_type: 'text', content_text: 'Hi' })
+    expect(sendWebchatFromComposer).not.toHaveBeenCalled()
+  })
+})

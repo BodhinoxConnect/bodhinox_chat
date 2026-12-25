@@ -1,4 +1,5 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
+import { WEBHOOK_SAMPLE_DATA } from '@/lib/webhooks/samples';
 import type { DataClient } from '@/lib/data/types';
 import {
   createBroadcast,
@@ -308,6 +309,7 @@ function statusDb(
       const b: Record<string, unknown> = {
         select: () => b,
         neq: () => b,
+        maybeSingle: async () => ({ data: { account_id: 'acct-1' }, error: null }),
         eq: (col: string, val: unknown) => {
           if (col === 'status') status = val as string;
           return b;
@@ -329,7 +331,22 @@ function statusDb(
   } as unknown as DataClient;
 }
 
+const abWait = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('@/lib/broadcasts/ab-winner', () => ({ beginAbWait: abWait }));
+
 describe('finalizeBroadcastStatus', () => {
+  it('starts the A/B wait, and finishes nothing, while people are held back (v1.4-m)', async () => {
+    const writes: { update?: Record<string, unknown> } = {};
+    await finalizeBroadcastStatus(statusDb({ pending: 3, held: 5 }, 25, writes), 'b-1');
+    expect(abWait).not.toHaveBeenCalled();
+    await finalizeBroadcastStatus(statusDb({ pending: 0, held: 5 }, 25, writes), 'b-1');
+    expect(abWait).toHaveBeenCalledExactlyOnceWith('acct-1', 'b-1');
+    expect(writes.update).toBeUndefined();
+    await finalizeBroadcastStatus(statusDb({ pending: 0 }, 25, writes), 'b-1');
+    expect(abWait).toHaveBeenCalledOnce();
+    expect(writes.update).toBeDefined();
+  });
+
   it('leaves a capped pass in "sending" while recipients are still pending', async () => {
     const writes: { update?: Record<string, unknown> } = {};
     await finalizeBroadcastStatus(statusDb({ pending: 25 }, 1025, writes), 'b-1');
@@ -364,6 +381,8 @@ describe('finalizeBroadcastStatus', () => {
     const row = { id: 'b-1', account_id: 'acc', name: 'July', status: 'sent', total_recipients: 10, sent_count: 10, delivered_count: 9, read_count: 4, replied_count: 1, failed_count: 0 };
     await finalizeBroadcastStatus(statusDb({ pending: 0 }, 10, {}, [row]), 'b-1');
     expect(webhook.dispatch).toHaveBeenCalledWith(expect.anything(), 'acc', 'broadcast.completed', expect.objectContaining({ broadcast_id: 'b-1', status: 'sent', delivered: 9 }));
+    // The API sample shows the same fields (v1.2-e).
+    expect(Object.keys((webhook.dispatch.mock.calls as unknown as object[][])[0][3]).sort()).toEqual(Object.keys(WEBHOOK_SAMPLE_DATA['broadcast.completed']).sort());
   });
 
   it('does not condemn a campaign whose resume pass sent nothing new', async () => {

@@ -9,11 +9,13 @@ import {
   ImageIcon,
   MapPin,
   Phone,
+  PhoneCall,
   Reply,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { TemplateButton } from '@/types';
 import { cn } from '@/lib/utils';
+import { PHONE_SKIN } from '@/components/flows/phone-frame';
 import { mediaFileName, previewSegments } from './template-studio-helpers';
 import type { TemplateDraftInput } from './types';
 
@@ -39,7 +41,7 @@ function VarText({
         ) : (
           <span
             key={i}
-            className="mx-0.5 rounded bg-primary/15 px-1 font-mono text-[0.7rem] text-primary"
+            className="mx-0.5 rounded bg-primary/15 px-1 font-mono text-xs text-primary"
           >
             {`{{${seg.index}}}`}
           </span>
@@ -78,9 +80,9 @@ function MediaPlaceholder({
       )}
     >
       <Icon className="size-6" aria-hidden />
-      <span className="text-[0.7rem]">{t(`media.${type}`)}</span>
+      <span className="text-xs">{t(`media.${type}`)}</span>
       {fileName && (
-        <span className="max-w-full truncate px-2 text-[0.65rem]">{fileName}</span>
+        <span className="max-w-full truncate px-2 text-xs">{fileName}</span>
       )}
     </div>
   );
@@ -94,7 +96,9 @@ function ButtonRow({ button }: { button: TemplateButton }) {
         ? Phone
         : button.type === 'COPY_CODE'
           ? Copy
-          : Reply;
+          : button.type === 'VOICE_CALL'
+            ? PhoneCall
+            : Reply;
   return (
     <div className="flex items-center justify-center gap-1.5 border-t border-border/60 py-1.5 text-xs font-semibold text-primary">
       <Icon className="size-3.5" aria-hidden />
@@ -108,7 +112,11 @@ function ButtonRow({ button }: { button: TemplateButton }) {
  * kind. Variables show their sample value when one is set, otherwise a
  * {{n}} chip. Purely presentational: no fetches, no remote media.
  */
-export function TemplatePreview({ template }: { template: TemplateDraftInput }) {
+export function TemplatePreview({ template, bare = false }: {
+  template: TemplateDraftInput;
+  /** Inside a phone frame: no grey backdrop of its own. */
+  bare?: boolean;
+}) {
   const t = useTranslations('Templates.studio.preview');
   const kind = template.template_kind ?? 'standard';
   const bodySamples = template.sample_values?.body;
@@ -116,7 +124,7 @@ export function TemplatePreview({ template }: { template: TemplateDraftInput }) 
   if (kind === 'authentication') {
     const auth = template.auth_options;
     return (
-      <div className="rounded-xl bg-muted p-3" aria-label={t('label')}>
+      <div className={bare ? undefined : 'rounded-xl bg-muted p-3'} aria-label={t('label')}>
         <div className="max-w-[18rem] overflow-hidden rounded-[4px_14px_14px_14px] bg-card text-sm shadow-sm">
           <div className="space-y-1 px-3 pt-2 pb-1.5">
             <p>
@@ -132,12 +140,12 @@ export function TemplatePreview({ template }: { template: TemplateDraftInput }) 
           <ButtonRow
             button={{
               type: 'COPY_CODE',
-              text: auth?.button_text || t('copyCode'),
+              text: auth?.otp_type === 'ONE_TAP' ? auth.autofill_text || t('autofill') : auth?.button_text || t('copyCode'),
               example: SAMPLE_AUTH_CODE,
             }}
           />
         </div>
-        <p className="mt-2 text-[0.7rem] text-muted-foreground">{t('authNote')}</p>
+        <p className="mt-2 text-xs text-muted-foreground">{t('authNote')}</p>
       </div>
     );
   }
@@ -163,8 +171,8 @@ export function TemplatePreview({ template }: { template: TemplateDraftInput }) 
   })();
 
   return (
-    <div className="rounded-xl bg-muted p-3" aria-label={t('label')}>
-      <div className="max-w-[18rem] overflow-hidden rounded-[4px_14px_14px_14px] bg-card text-sm shadow-sm">
+    <div className={bare ? undefined : 'rounded-xl bg-muted p-3'} aria-label={t('label')}>
+      <div className={cn('max-w-[18rem] overflow-hidden rounded-[4px_14px_14px_14px] text-sm', bare ? PHONE_SKIN.whatsapp.incoming : 'bg-card shadow-sm')}>
         {header}
         {kind === 'limited_time_offer' && template.lto && (
           <div className="mx-1 mt-1 flex items-center gap-2 rounded-md bg-muted px-2 py-1.5">
@@ -174,7 +182,7 @@ export function TemplatePreview({ template }: { template: TemplateDraftInput }) 
                 {template.lto.text || t('ltoPlaceholder')}
               </p>
               {template.lto.has_expiration && (
-                <p className="text-[0.7rem] text-muted-foreground">{t('ltoExpires')}</p>
+                <p className="text-xs text-muted-foreground">{t('ltoExpires')}</p>
               )}
             </div>
           </div>
@@ -185,6 +193,8 @@ export function TemplatePreview({ template }: { template: TemplateDraftInput }) 
           ) : (
             <span className="text-muted-foreground">{t('emptyBody')}</span>
           )}
+          {/* Inside the phone: the time it arrived, at the bubble's corner as WhatsApp draws it. */}
+          {bare && <span aria-hidden className="float-end ms-3 mt-1.5 text-xs leading-none opacity-55">9:41</span>}
         </p>
         {template.footer_text && (
           <p className="px-3 pb-1.5 text-xs text-muted-foreground">

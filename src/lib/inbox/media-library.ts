@@ -5,7 +5,8 @@
 //
 // Deleting respects retention. A file that a message sent in the last
 // MEDIA_REFERENCE_DAYS days, a template, flow, automation, quick reply,
-// product, form or a queued/running campaign dispatch still points at is
+// product, form, an AI agent's list of files (v1.5-e, whatever its switch
+// says) or a queued/running campaign dispatch still points at is
 // only hidden from the library; its object stays so those sends keep
 // working. Anything else is removed.
 // ============================================================
@@ -29,7 +30,7 @@ export const MEDIA_LIBRARY_MAX_PAGE_SIZE = 100;
 export const MEDIA_FILENAME_MAX = 200;
 export const MEDIA_SEARCH_MAX = 100;
 
-export type MediaReferenceSource = 'message' | 'template' | 'flow' | 'automation' | 'quick_reply' | 'product' | 'form' | 'campaign';
+export type MediaReferenceSource = 'message' | 'template' | 'flow' | 'automation' | 'quick_reply' | 'product' | 'form' | 'campaign' | 'webchat' | 'ai_agent';
 
 export interface MediaLibraryItem {
   id: string;
@@ -237,9 +238,29 @@ export async function findMediaReferences(tx: TenantTransaction, accountId: stri
     UNION ALL SELECT 'product' WHERE EXISTS (SELECT 1 FROM media_objects m JOIN shop_storefronts s ON s.account_id=m.account_id
       WHERE m.account_id=${accountId}::uuid AND m.bucket=${bucket} AND m.object_key=${objectKey}
         AND strpos(s.theme::text || s.document::text || COALESCE(s.draft::text,''), 'media:' || m.id::text) > 0)
+    -- Also: named drafts, published versions that can be brought back, designs planned to go live (with the shop they bring back), articles, and category and collection pictures.
+    UNION ALL SELECT 'product' WHERE EXISTS (SELECT 1 FROM media_objects m WHERE m.account_id=${accountId}::uuid AND m.bucket=${bucket} AND m.object_key=${objectKey} AND (
+      EXISTS (SELECT 1 FROM shop_theme_drafts d WHERE d.account_id=m.account_id AND strpos(d.document::text, 'media:' || m.id::text) > 0)
+      OR EXISTS (SELECT 1 FROM shop_theme_versions v WHERE v.account_id=m.account_id AND strpos(v.theme::text || v.document::text, 'media:' || m.id::text) > 0)
+      OR EXISTS (SELECT 1 FROM shop_publish_plans p WHERE p.account_id=m.account_id AND p.status IN ('waiting','live')
+        AND strpos(p.document::text || COALESCE(p.before::text,''), 'media:' || m.id::text) > 0)
+      OR EXISTS (SELECT 1 FROM shop_posts p WHERE p.account_id=m.account_id AND strpos(COALESCE(p.image,'') || p.body, 'media:' || m.id::text) > 0)
+      OR EXISTS (SELECT 1 FROM shop_categories c WHERE c.account_id=m.account_id AND c.image = 'media:' || m.id::text)
+      OR EXISTS (SELECT 1 FROM shop_collections c WHERE c.account_id=m.account_id AND c.image = 'media:' || m.id::text)))
     UNION ALL SELECT 'form' WHERE EXISTS (SELECT 1 FROM whatsapp_forms WHERE account_id=${accountId}::uuid AND ${has(Prisma.sql`definition::text`)})
     UNION ALL SELECT 'campaign' WHERE EXISTS (SELECT 1 FROM jobs WHERE tenant_id=${accountId}::uuid AND type='broadcast.dispatch'
-      AND status IN ('pending','running') AND ${has(Prisma.sql`payload::text`)})`;
+      AND status IN ('pending','running') AND ${has(Prisma.sql`payload::text`)})
+    -- An A/B campaign keeps its header and card media per version, not in the job payload.
+    UNION ALL SELECT 'campaign' WHERE EXISTS (SELECT 1 FROM broadcast_variants v JOIN broadcasts b ON b.account_id=v.account_id AND b.id=v.broadcast_id
+      WHERE v.account_id=${accountId}::uuid AND b.status IN ('scheduled','sending','paused')
+        AND (${has(Prisma.sql`v.header_media_url`)} OR ${has(Prisma.sql`v.template_variables::text`)}))
+    -- A website chat widget names its launcher and header pictures by id (web_widgets.appearance).
+    UNION ALL SELECT 'webchat' WHERE EXISTS (SELECT 1 FROM media_objects m JOIN web_widgets w ON w.account_id=m.account_id
+      WHERE m.account_id=${accountId}::uuid AND m.bucket=${bucket} AND m.object_key=${objectKey}
+        AND w.deleted_at IS NULL AND strpos(w.appearance::text, m.id::text) > 0)
+    -- An AI agent may send it to customers (ai_agent_files).
+    UNION ALL SELECT 'ai_agent' WHERE EXISTS (SELECT 1 FROM media_objects m JOIN ai_agent_files f ON f.account_id=m.account_id AND f.media_id=m.id
+      WHERE m.account_id=${accountId}::uuid AND m.bucket=${bucket} AND m.object_key=${objectKey})`;
   return [...new Set(rows.map((row) => row.source))];
 }
 

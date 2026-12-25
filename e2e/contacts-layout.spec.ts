@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fixtures, login, settled } from './fixtures';
 
-// The Contacts pages (People, Segments, Custom fields and the full-page
+// The Contacts pages (People, Segments, Lists, Tags, Custom fields and the full-page
 // profile) at desktop, small laptop, tablet and phone widths: nothing scrolls
 // sideways and no two visible controls sit on top of each other.
 
@@ -45,10 +45,10 @@ async function sidewaysOverflow(page: Page): Promise<number> {
 }
 
 test('the Contacts pages fit every width without overlapping controls', async ({ page }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(process.env.CI ? 420_000 : 240_000);
   const { contact } = fixtures();
   await login(page, fixtures().users.admin);
-  const paths = ['/contacts', '/contacts/segments', '/contacts/fields', `/contacts/${contact.id}`];
+  const paths = ['/contacts', '/contacts/segments', '/contacts/lists', '/contacts/tags', '/contacts/fields', `/contacts/${contact.id}`];
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
     for (const path of paths) {
@@ -70,9 +70,8 @@ test('narrow screens show the contact number under the name', async ({ page }) =
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/contacts');
   await page.getByRole('searchbox').fill(contact.name);
-  const row = page.getByRole('row').filter({ hasText: contact.name });
+  const row = page.locator('[data-contact-row]').filter({ hasText: contact.name });
   await expect(row).toBeVisible();
-  // The Channels column is hidden; the row itself still names the channel.
-  await expect(page.getByRole('columnheader', { name: 'Channels' })).toBeHidden();
-  await expect(row.getByText(/^\+?\d[\d\s]+$/).first()).toBeVisible();
+  // The list row shows the number under the name.
+  await expect(row.getByText(/\+?\d[\d\s]{6,}/).first()).toBeVisible();
 });

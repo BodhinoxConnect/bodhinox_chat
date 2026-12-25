@@ -33,7 +33,7 @@ export async function POST(request: Request) {
     if (!config) return NextResponse.json({ error: t('ai.noAgentConfigured'), code: 'ai_not_configured' }, { status: 400 });
 
     // One AI message per request (a corrective retry included), held before the first model call and settled once.
-    const meter = requestMeter(accountId, ROUTE_GENERATION_TOKENS, { conversationId: null, mode: 'draft', provider: config.provider, model: config.model });
+    const meter = requestMeter(accountId, ROUTE_GENERATION_TOKENS, { conversationId: null, mode: 'draft', provider: config.provider, model: config.model, keySource: config.keySource });
     const description = await writeProductDescription({ config, input, hooks: meter.hooks }).catch(async (error: unknown) => {
       await meter.finish(error);
       throw error;

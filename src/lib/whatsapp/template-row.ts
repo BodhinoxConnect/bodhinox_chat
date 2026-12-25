@@ -33,4 +33,4 @@ export function templateRowFields(payload: TemplatePayload) {
 
 /** Columns copied when duplicating a stored template row. */
 export const TEMPLATE_CONTENT_COLUMNS =
-  'id, name, category, language, template_kind, header_type, header_content, header_media_url, header_handle, body_text, footer_text, buttons, sample_values, cards, auth_options, lto'
+  'id, name, category, language, template_kind, header_type, header_content, header_media_url, header_handle, body_text, footer_text, buttons, sample_values, cards, auth_options, lto, message_send_ttl_seconds'

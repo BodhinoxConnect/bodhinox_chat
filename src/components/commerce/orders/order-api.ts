@@ -12,6 +12,8 @@ export interface OrderListItem {
   id: string;
   source: OrderSource;
   external_id: string | null;
+  /** A connected store's own order number; absent from older responses. */
+  external_number?: string | null;
   status: OrderStatus;
   currency: string;
   subtotal_minor: number;
@@ -37,6 +39,10 @@ export interface OrderListItem {
 }
 
 export interface OrderDetail extends OrderListItem {
+  /** An order of a connected store: shown, never changed here. With the store's own status word and its admin page. */
+  read_only?: boolean;
+  external_status?: string | null;
+  store_url?: string | null;
   catalog_id: string | null;
   whatsapp_config_id: string | null;
   note: string | null;
@@ -65,6 +71,11 @@ export interface OrderDetail extends OrderListItem {
   reservation_expires_at: string | null;
   paid_at: string | null;
   amount_paid_minor: number;
+  /** The offer to pay online instead of cash on delivery, and its discount once paid that way; absent from older responses. */
+  prepaid_offer?: { status: string; discount_minor: number; amount_minor: number; expires_at: string; settled: boolean; link_id: string | null; link_status: string | null;
+    /** Why the goods wait for it; null or absent when it holds nothing. */
+    holds?: "open" | "paid" | null } | null;
+  prepaid_discount_minor?: number;
   amount_refunded_minor: number;
   refund_state: RefundState;
   dispatched_at: string | null;
@@ -292,16 +303,16 @@ export function tenderRows(
 }
 
 /**
- * The discount rows of an order's breakdown: one per automatic discount (a free-shipping rule shows 0,
- * its saving is the shipping line), then the coupon's part of discount_minor.
+ * The discount rows of an order's breakdown: one per automatic discount (a free-shipping rule has
+ * no amount: its saving is the shipping line), then the coupon's part of discount_minor.
  */
 export function discountRows(
   order: Pick<OrderDetail, "discount_minor" | "auto_discount_minor" | "discount_details" | "coupon_code">,
-  tLife: (key: "discount" | "discountCode" | "freeShipping", values?: Record<string, string>) => string,
-): Array<[string, number]> {
+  tLife: (key: "discount" | "discountCode", values?: Record<string, string>) => string,
+): Array<[string, number | null]> {
   const auto = order.auto_discount_minor ?? 0;
-  const rows: Array<[string, number]> = (order.discount_details ?? []).map((d) =>
-    d.kind === "free_shipping_over" ? [tLife("freeShipping", { name: d.name }), 0] : [d.name, -d.saving_minor]);
+  const rows: Array<[string, number | null]> = (order.discount_details ?? []).map((d) =>
+    d.kind === "free_shipping_over" ? [d.name, null] : [d.name, -d.saving_minor]);
   // An order whose details are missing still shows its whole discount.
   const rest = order.discount_minor - (rows.length ? auto : 0);
   if (rest > 0) rows.push([order.coupon_code ? tLife("discountCode", { code: order.coupon_code }) : tLife("discount"), -rest]);
@@ -359,7 +370,7 @@ export interface OrderEditRecord {
 
 export interface OrderEditState {
   version: number;
-  blocked: "not_editable" | "payment_link_open" | "refund_in_flight" | null;
+  blocked: "not_editable" | "payment_link_open" | "payment_link_paid" | "refund_in_flight" | null;
   currency: string;
   lines: Array<{ id: string; variant_id: string | null; name: string | null; sku: string | null; quantity: number; shipped: number; unit_price_minor: number }>;
   balance_due_minor: number;

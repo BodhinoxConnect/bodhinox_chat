@@ -49,6 +49,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 
 interface GatedButtonProps extends Omit<ComponentProps<typeof Button>, "title"> {
@@ -76,8 +77,10 @@ export function GatedButton({
   ...rest
 }: GatedButtonProps) {
   const t = useTranslations("GatedButton");
+  // While the role is still loading, the button waits quietly: "your role can't" would be a wrong claim for an owner.
+  const { profileLoading } = useAuth();
   const effectivelyDisabled = disabled || !canAct;
-  const tooltip = !canAct && gateReason
+  const tooltip = !canAct && gateReason && !profileLoading
     ? t("readOnly", { action: gateReason })
     : title;
 
@@ -88,7 +91,7 @@ export function GatedButton({
       // here (not on the button) is what makes the tooltip work
       // in Safari / older Firefox — those browsers don't fire
       // mouseover on disabled buttons.
-      className={cn("inline-flex", !canAct && "cursor-not-allowed")}
+      className={cn("inline-flex", !canAct && !profileLoading && "cursor-not-allowed", !canAct && profileLoading && "cursor-progress")}
       title={tooltip}
     >
       <Button

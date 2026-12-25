@@ -111,3 +111,24 @@ describe('uncertain sends (finding 12)', () => {
     expect(updates().at(-1)?.row).toMatchObject({ status: 'failed', outcome_uncertain_at: null });
   });
 });
+
+describe('a recipient who withholds their number (WhatsApp username)', () => {
+  beforeEach(() => { h.intents.clear(); h.send.mockReset(); });
+  const BSUID = 'US.13491208655302741918';
+
+  it('sends once to the BSUID, never a trunk-prefix variant of it', async () => {
+    h.send.mockRejectedValue(new Error('(#131030) Recipient phone number not in allowed list'));
+    await deliverBroadcast(recordingDb().db, plan({ phone: BSUID }), options);
+    expect(h.send).toHaveBeenCalledTimes(1);
+    expect(h.send.mock.calls[0][0]).toMatchObject({ to: BSUID });
+  });
+
+  it('records the send like any other', async () => {
+    h.send.mockResolvedValue({ messageId: 'wamid.B' });
+    const { db, updates } = recordingDb();
+    const result = await deliverBroadcast(db, plan({ phone: BSUID }), options);
+    expect(result.sent).toBe(1);
+    expect(updates()).toEqual([{ id: 'r1', row: expect.objectContaining({ status: 'sent', whatsapp_message_id: 'wamid.B' }) }]);
+    expect(h.intents.get(broadcastIntentKey('b', 'r1', BSUID))).toMatchObject({ status: 'accepted' });
+  });
+});

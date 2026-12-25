@@ -87,7 +87,11 @@ describe('prices', () => {
     expect(toMinor('1000', 'JPY')).toBe(1000);
     expect(toMinor('', 'INR')).toBeNull();
     expect(toMinor('12,5', 'INR')).toBeUndefined();
+    for (const text of ['USD 500', '$500', '500 USD']) expect(toMinor(text, 'INR')).toBeUndefined();
+    expect(toMinor('1.999', 'INR')).toBeUndefined(); // was rounded to 2.00
+    expect(toMinor('1,234.50', 'inr')).toBe(123450);
     expect(fromMinor(49950, 'INR')).toBe('499.50');
+    for (const c of ['INR', 'JPY', 'KWD', null]) expect(toMinor(fromMinor(49950, c), c)).toBe(49950);
     expect(fromMinor(null, 'INR')).toBe('');
   });
 
@@ -175,18 +179,18 @@ describe('ScheduleView', () => {
   const render = (manage: boolean, view: 'today' | 'week' | 'list' = 'today') => renderToStaticMarkup(
     <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
       <ConfirmProvider>
-        <ScheduleView config={config} abilities={{ manage, settings: false, resolve: false }} onOpen={() => {}} onNew={() => {}} refreshKey={0}
+        <ScheduleView title="Appointments" config={config} abilities={{ manage, settings: false, resolve: false }} onOpen={() => {}} onNew={() => {}} refreshKey={0}
           view={view} onViewChange={() => {}} onChanged={() => {}} />
       </ConfirmProvider>
     </NextIntlClientProvider>,
   );
 
-  it('shows the Today, Week and List views with the chosen one selected, and a skeleton while loading', () => {
+  it('shows the Day, Week and List views with the chosen one selected, and a skeleton while loading', () => {
     const html = render(true, 'list');
-    for (const label of ['Today', 'Week', 'List']) expect(html).toContain(label);
+    for (const label of ['Day', 'Week', 'List']) expect(html).toContain(label);
     const radios = [...html.matchAll(/<button[^>]*role="radio"[^>]*>[\s\S]*?<\/button>/g)].map((m) => m[0]);
     expect(radios.find((s) => s.includes('>List<'))).toContain('aria-checked="true"');
-    expect(radios.find((s) => s.includes('>Today<'))).toContain('aria-checked="false"');
+    expect(radios.find((s) => s.includes('>Day<'))).toContain('aria-checked="false"');
     expect(html).not.toContain('animate-spin');
   });
 });

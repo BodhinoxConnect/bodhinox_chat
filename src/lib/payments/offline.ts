@@ -12,7 +12,8 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { requirePermission } from '@/lib/auth/permissions';
 import { getT } from '@/lib/i18n/translate';
-import { parseMoney } from '@/lib/commerce/money';
+import { parseAmountField } from '@/lib/commerce/money';
+import { isStoreOrderSource } from '@/lib/commerce/store-order';
 import { cancelPaymentLinkRecord, PaymentLinkError } from './links';
 import { creditOrderTx, lockOrderTx, orderSettlementPlan, type OrderLockRow } from './settle';
 import { auditTx, stableUuid, UUID } from './ledger';
@@ -23,11 +24,11 @@ export const REFERENCE_MAX = 100;
 
 export type OfflinePaymentErrorCode =
   | 'not_found' | 'invalid_amount' | 'invalid_method' | 'invalid_reference' | 'not_payable' | 'amount_not_due'
-  | 'currency_mismatch' | 'link_pending' | 'link_paid' | 'shipment_live';
+  | 'currency_mismatch' | 'link_pending' | 'link_paid' | 'shipment_live' | 'external_readonly';
 
 const ERROR_STATUS: Record<OfflinePaymentErrorCode, number> = {
   not_found: 404, invalid_amount: 400, invalid_method: 400, invalid_reference: 400, not_payable: 409, amount_not_due: 409,
-  currency_mismatch: 409, link_pending: 409, link_paid: 409, shipment_live: 409,
+  currency_mismatch: 409, link_pending: 409, link_paid: 409, shipment_live: 409, external_readonly: 409,
 };
 
 export class OfflinePaymentError extends Error {
@@ -49,6 +50,8 @@ export interface OfflinePaymentInput {
 }
 
 function planOrThrow(order: OrderLockRow, amountMinor: number): void {
+  // A connected store's order is paid in that store, never here.
+  if (isStoreOrderSource(order.source)) throw new OfflinePaymentError('external_readonly');
   const plan = orderSettlementPlan(order, { amountMinor, currency: order.currency });
   if (plan === 'amount_mismatch' || (plan === 'duplicate_payment' && order.status === 'awaiting_payment')) throw new OfflinePaymentError('amount_not_due');
   if (plan === 'currency_mismatch') throw new OfflinePaymentError('currency_mismatch');
@@ -109,7 +112,7 @@ export async function recordOfflinePayment(ctx: TenantContext & { userId: string
   if (head[0].replay) return { paymentId };
   let amountMinor: number;
   try {
-    amountMinor = parseMoney(input.amount, head[0].currency);
+    amountMinor = parseAmountField(input.amount, head[0].currency);
   } catch {
     throw new OfflinePaymentError('invalid_amount');
   }

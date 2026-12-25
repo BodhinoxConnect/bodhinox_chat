@@ -9,6 +9,7 @@ import { enqueueJob } from '@/lib/jobs/queue';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError, sendTextMessage } from './meta-api';
 import { healthSyncDedupeKey, HEALTH_SYNC_JOB, syncNumberHealth, type FetchedHealth } from './health-sync';
+import { listNumbers } from './numbers';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -24,6 +25,7 @@ let owner: pg.Client;
 let numberA = '', numberB = '';
 const dedupeKeys: string[] = [];
 
+// Account-status fields are left out (unknown) unless a test sets them.
 const health = (s: Partial<FetchedHealth>): FetchedHealth => ({
   quality_rating: null, messaging_limit_tier: null, name_status: null, code_verification_status: null,
   display_phone_number: '+1 555 0100', ...s,
@@ -84,8 +86,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp number health sync
   it('stores health, alerts owners and admins once per change, and never twice', async () => {
     const first = await syncNumberHealth({ accountId: accountA, configId: numberA, fetchHealth: fetcher({ quality_rating: 'GREEN', messaging_limit_tier: 'TIER_1K', name_status: 'APPROVED', code_verification_status: 'VERIFIED' }) });
     expect(first).toMatchObject({ status: 'synced', changes: [], notified: 0 });
-    const row = (await owner.query('SELECT quality_rating,messaging_limit_tier,name_status,code_verification_status,health_checked_at FROM whatsapp_config WHERE id=$1', [numberA])).rows[0];
-    expect(row).toMatchObject({ quality_rating: 'GREEN', messaging_limit_tier: 'TIER_1K', name_status: 'APPROVED', code_verification_status: 'VERIFIED' });
+    const row = (await owner.query('SELECT quality_rating,messaging_limit_tier,name_status,code_verification_status,health_checked_at,display_phone_number FROM whatsapp_config WHERE id=$1', [numberA])).rows[0];
+    // The display phone is kept as digits, so Meta's per-number webhooks can find the number.
+    expect(row).toMatchObject({ quality_rating: 'GREEN', messaging_limit_tier: 'TIER_1K', name_status: 'APPROVED', code_verification_status: 'VERIFIED', display_phone_number: '15550100' });
     expect(row.health_checked_at).toBeInstanceOf(Date);
 
     const drop = await syncNumberHealth({ accountId: accountA, configId: numberA, fetchHealth: fetcher({ quality_rating: 'YELLOW', messaging_limit_tier: 'TIER_1K' }) });
@@ -130,6 +133,43 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp number health sync
     await syncNumberHealth({ accountId: accountA, configId: numberA, fetchHealth: fetcher({ quality_rating: 'YELLOW' }) });
     row = (await owner.query('SELECT health_error,health_error_at FROM whatsapp_config WHERE id=$1', [numberA])).rows[0];
     expect(row).toEqual({ health_error: null, health_error_at: null });
+  });
+
+  it('a refused token shows "reconnect needed" and pauses only that number\'s sending campaigns, without disconnecting it', async () => {
+    const campaign = async (accountId: string, userId: string, configId: string, status: string, kind = 'standard') => (await owner.query(
+      `INSERT INTO broadcasts(account_id,user_id,name,template_name,status,kind,whatsapp_config_id)
+       VALUES($1,$2,'Token test','hello_world',$3,$4,$5) RETURNING id`, [accountId, userId, status, kind, configId],
+    )).rows[0].id as string;
+    const sending = await campaign(accountA, ownerA, numberA, 'sending');
+    const scheduled = await campaign(accountA, ownerA, numberA, 'scheduled');
+    const api = await campaign(accountA, ownerA, numberA, 'sending', 'api');
+    const otherWorkspace = await campaign(accountB, ownerB, numberB, 'sending');
+    const statusOf = async (id: string) => (await owner.query('SELECT status, paused_at, pause_reason FROM broadcasts WHERE id=$1', [id])).rows[0];
+
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await syncNumberHealth({ accountId: accountA, configId: numberA,
+      fetchHealth: async () => { throw new MetaApiError('Invalid OAuth access token', { code: 190, httpStatus: 401 }); } });
+    expect((await statusOf(sending)).status).toBe('paused');
+    expect((await statusOf(sending)).paused_at).toBeInstanceOf(Date);
+    expect((await statusOf(sending)).pause_reason).toBe('token_invalid');
+    expect((await statusOf(scheduled)).status).toBe('scheduled');
+    expect((await statusOf(api)).status).toBe('sending');
+    expect((await statusOf(otherWorkspace)).status).toBe('sending');
+    const audit = (await owner.query("SELECT resource_id, metadata FROM audit_logs WHERE account_id=$1 AND action='campaigns.paused'", [accountA])).rows;
+    expect(audit).toEqual([{ resource_id: sending, metadata: { broadcast_id: sending, reason: 'whatsapp_token_invalid', whatsapp_config_id: numberA } }]);
+
+    // Still connected; listed as needing a reconnect (to every member), the other workspace's number not.
+    expect((await owner.query('SELECT status FROM whatsapp_config WHERE id=$1', [numberA])).rows[0].status).toBe('connected');
+    const listed = await withTenant({ accountId: accountA, userId: agentA, role: 'agent' }, (tx) => listNumbers(tx, accountA));
+    expect(listed.find((n) => n.id === numberA)?.needs_reconnect).toBe(true);
+    expect((await withTenant({ accountId: accountB, userId: ownerB, role: 'owner' }, (tx) => listNumbers(tx, accountB)))[0].needs_reconnect).toBe(false);
+
+    // A good sync (as after reconnecting) clears it; the paused campaign waits for an admin to resume it.
+    await syncNumberHealth({ accountId: accountA, configId: numberA, fetchHealth: fetcher({ quality_rating: 'YELLOW' }) });
+    expect((await withTenant({ accountId: accountA, userId: agentA, role: 'agent' }, (tx) => listNumbers(tx, accountA)))
+      .find((n) => n.id === numberA)?.needs_reconnect).toBe(false);
+    expect((await statusOf(sending)).status).toBe('paused');
+    await owner.query('DELETE FROM broadcasts WHERE id=ANY($1::uuid[])', [[sending, scheduled, api, otherWorkspace]]);
   });
 
   it('lets an admin sync on demand under tenant RLS, but not an agent or another workspace', async () => {
@@ -182,6 +222,57 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp number health sync
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('stores the WABA status, alerts owners and admins once about a missing payment method, and keeps unknowns', async () => {
+    const asAdmin = { accountId: accountA, userId: adminA, role: 'admin' as const };
+    const sync = (s: Partial<FetchedHealth>) =>
+      syncNumberHealth({ accountId: accountA, configId: numberA, tenant: asAdmin, db: getPrisma(), fetchHealth: fetcher(s) });
+    expect(await sync({ payment_method_status: 'missing', business_verification_status: 'NOT_VERIFIED', account_review_status: 'PENDING' }))
+      .toMatchObject({ status: 'synced', notified: 2 });
+    const status = 'SELECT payment_method_status,business_verification_status,account_review_status FROM whatsapp_config WHERE id=$1';
+    expect((await owner.query(status, [numberA])).rows[0])
+      .toEqual({ payment_method_status: 'missing', business_verification_status: 'NOT_VERIFIED', account_review_status: 'PENDING' });
+    const missing = async () => (await alerts(accountA)).filter((r) => r.title === 'Add a payment method in WhatsApp Manager');
+    expect((await missing()).map((r) => r.user_id).sort()).toEqual([ownerA, adminA].sort());
+    // A refused read (fields absent) keeps what was stored and alerts nobody again.
+    await sync({ payment_method_status: 'missing' });
+    await sync({});
+    expect((await owner.query(status, [numberA])).rows[0].account_review_status).toBe('PENDING');
+    expect(await missing()).toHaveLength(2);
+    expect((await alerts(accountB)).some((r) => r.title === 'Add a payment method in WhatsApp Manager')).toBe(false);
+    // Only Meta-shaped values fit the columns.
+    await expect(owner.query("UPDATE whatsapp_config SET payment_method_status='maybe' WHERE id=$1", [numberA])).rejects.toThrow(/check/i);
+    await expect(owner.query("UPDATE whatsapp_config SET account_review_status='<b>' WHERE id=$1", [numberA])).rejects.toThrow(/check/i);
+  });
+
+  it('finish-setup progress and dismissal stay inside the workspace', async () => {
+    const { loadSetupProgress } = await import('./numbers');
+    const { dismissSetupChecklist } = await import('./number-admin');
+    const waba = `77${seed}`;
+    await owner.query("UPDATE whatsapp_config SET waba_id=$2, onboarded_via='embedded_signup' WHERE id=$1", [numberA, waba]);
+    const asAdmin = { accountId: accountA, userId: adminA, role: 'admin' as const };
+    const progress = () => withTenant(asAdmin, (tx) => loadSetupProgress(tx, accountA, [{ id: numberA, waba_id: waba }]), getPrisma());
+    // Another workspace's approved template and sent message never count.
+    await owner.query("INSERT INTO message_templates(account_id,user_id,name,body_text,status,waba_id) VALUES($1,$2,'b_tpl','Hi','APPROVED',$3)", [accountB, ownerB, waba]);
+    expect((await progress()).get(numberA)).toEqual({ approved_template: false, test_message_sent: false });
+    await owner.query("INSERT INTO message_templates(account_id,user_id,name,body_text,status,waba_id) VALUES($1,$2,'a_tpl','Hi','PENDING',$3)", [accountA, ownerA, waba]);
+    expect((await progress()).get(numberA)?.approved_template).toBe(false);
+    await owner.query("UPDATE message_templates SET status='APPROVED' WHERE account_id=$1 AND name='a_tpl'", [accountA]);
+    const contact = randomUUID(), conversation = randomUUID();
+    await owner.query("INSERT INTO contacts(id,account_id,user_id,name,phone) VALUES($1,$2,$3,'Setup test','14155550901')", [contact, accountA, ownerA]);
+    await owner.query('INSERT INTO conversations(id,account_id,user_id,contact_id,whatsapp_config_id) VALUES($1,$2,$3,$4,$5)', [conversation, accountA, ownerA, contact, numberA]);
+    await owner.query("INSERT INTO messages(account_id,conversation_id,sender_type,content_text,status) VALUES($1,$2,'customer','hello','sent')", [accountA, conversation]);
+    expect((await progress()).get(numberA)).toEqual({ approved_template: true, test_message_sent: false });
+    await owner.query("INSERT INTO messages(account_id,conversation_id,sender_type,content_text,status) VALUES($1,$2,'agent','hi back','delivered')", [accountA, conversation]);
+    expect((await progress()).get(numberA)).toEqual({ approved_template: true, test_message_sent: true });
+
+    // Workspace B cannot dismiss A's checklist; A's admin can.
+    expect(await withTenant({ accountId: accountB, userId: ownerB, role: 'owner' }, (tx) => dismissSetupChecklist(tx, accountB, numberA), getPrisma())).toBe(false);
+    expect((await owner.query('SELECT setup_checklist_dismissed_at FROM whatsapp_config WHERE id=$1', [numberA])).rows[0].setup_checklist_dismissed_at).toBeNull();
+    expect(await withTenant(asAdmin, (tx) => dismissSetupChecklist(tx, accountA, numberA), getPrisma())).toBe(true);
+    expect((await owner.query('SELECT setup_checklist_dismissed_at FROM whatsapp_config WHERE id=$1', [numberA])).rows[0].setup_checklist_dismissed_at).toBeInstanceOf(Date);
+    await owner.query('DELETE FROM message_templates WHERE account_id=ANY($1::uuid[])', [[accountA, accountB]]);
   });
 
   it('keeps the alert when its number is deleted', async () => {

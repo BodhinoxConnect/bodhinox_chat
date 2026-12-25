@@ -1,6 +1,6 @@
 # Terms of service
 
-*Last updated: 1 December 2026*
+*Last updated: 23 December 2026*
 
 These terms are an agreement between you and Bodhinox, the operator of Bodhinox Connect ("Bodhinox", "we", "us"), for the use of the Bodhinox Connect website and service. By creating an account, accepting an invitation or using a workspace, you agree to them. If you use the service for a business, you confirm that you may bind that business, and "you" includes it.
 
@@ -91,4 +91,4 @@ Questions about these terms: write to the address on our [Contact page](/contact
 
 ## 16. Business details
 
-Bodhinox Connect is operated by Bodhinox. Udyam registration number: UDYAM-AP-09-0078130. Registered address: Boddavalasa, 19-124 Kondaveeti Sanakararao Narasannapeta 1, Narasannapeta, Andhra Pradesh 532421, India. Phone: +91 76758 16040. Email: [contact@bodhinoxconnect.in](mailto:contact@bodhinoxconnect.in).
+Bodhinox Connect is operated by Bodhinox. Udyam registration number: UDYAM-AP-09-0078130. Registered address: J9-2, Jagananna Colony, Jammu, Narasannapeta Mandal, Srikakulam District, Andhra Pradesh 532421, India. Phone: +91 76758 16040. Email: [contact@bodhinoxconnect.in](mailto:contact@bodhinoxconnect.in).

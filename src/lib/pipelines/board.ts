@@ -15,6 +15,8 @@ import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { maskPhone } from '@/lib/inbox/masking';
 import { loadPhoneMask } from '@/lib/inbox/masking-apply';
 import { contactMatchSql } from '@/lib/search/contacts';
+import { openTaskCountsByDeal } from '@/lib/tasks/core';
+import { tasksOnLeadsEnabled } from '@/lib/tasks/flag';
 
 export const BOARD_PAGE_SIZE = 25;
 export const DEAL_SEARCH_MAX = 100;
@@ -52,6 +54,8 @@ export interface BoardDeal {
   lost_reason: string | null;
   contact: { id: string; name: string | null; phone: string } | null;
   assignee: { id: string; full_name: string; email: string } | null;
+  /** v1.3-i: open tasks on the deal this member can see; absent while TASKS_ON_LEADS_ENABLED is off. */
+  open_tasks?: number;
 }
 
 export interface CurrencyTotal { currency: string; count: number; total: number }
@@ -139,6 +143,13 @@ function toDeal(r: DealRow, maskPhones: boolean): BoardDeal {
   };
 }
 
+/** Adds each deal's open-task count, one query for all of them. Unchanged and no query while the switch is off. */
+async function withOpenTasks(tx: Prisma.TransactionClient, ctx: TenantContext, deals: BoardDeal[]): Promise<BoardDeal[]> {
+  if (!tasksOnLeadsEnabled()) return deals;
+  const open = await openTaskCountsByDeal(tx, ctx.accountId, deals.map((d) => d.id));
+  return deals.map((d) => ({ ...d, open_tasks: open.get(d.id) ?? 0 }));
+}
+
 async function assertPipeline(tx: Prisma.TransactionClient, ctx: TenantContext, pipelineId: string) {
   const found = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM pipelines
     WHERE account_id=${ctx.accountId}::uuid AND id=${pipelineId}::uuid`;
@@ -176,7 +187,7 @@ export async function loadBoard(ctx: TenantContext, pipelineId: string, f: Board
     const overview = rows.map((r) => ({ ...r, total: Number(r.total) }));
     return {
       stages: groupStageTotals(overview.filter((r) => r.status === f.view)),
-      deals: deals.map((r) => toDeal(r, mask)),
+      deals: await withOpenTasks(tx, ctx, deals.map((r) => toDeal(r, mask))),
       overview,
     };
   });
@@ -205,7 +216,7 @@ export async function loadStageDeals(ctx: TenantContext, pipelineId: string, sta
       SELECT ${DEAL_COLUMNS} FROM deals d ${DEAL_JOINS}
       WHERE ${scope(ctx, pipelineId, f, mask)} AND d.stage_id=${stageId}::uuid AND ${statusOf}=${f.view}
       ORDER BY ${DEAL_ORDER} LIMIT ${BOARD_PAGE_SIZE + 1} OFFSET ${offset}`);
-    return { deals: rows.slice(0, BOARD_PAGE_SIZE).map((r) => toDeal(r, mask)), hasMore: rows.length > BOARD_PAGE_SIZE };
+    return { deals: await withOpenTasks(tx, ctx, rows.slice(0, BOARD_PAGE_SIZE).map((r) => toDeal(r, mask))), hasMore: rows.length > BOARD_PAGE_SIZE };
   });
 }
 
@@ -217,6 +228,6 @@ export async function getDeal(ctx: TenantContext, dealId: string): Promise<Board
       SELECT ${DEAL_COLUMNS} FROM deals d ${DEAL_JOINS}
       WHERE d.account_id=${ctx.accountId}::uuid AND d.id=${dealId}::uuid`);
     if (!rows[0]) throw new BoardError('not_found', 404);
-    return toDeal(rows[0], await loadPhoneMask(tx, ctx));
+    return (await withOpenTasks(tx, ctx, [toDeal(rows[0], await loadPhoneMask(tx, ctx))]))[0];
   });
 }

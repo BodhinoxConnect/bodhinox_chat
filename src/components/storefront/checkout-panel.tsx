@@ -20,7 +20,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { readWishlist, writeWishlist } from '@/components/shop-public/wishlist-store';
+import { markWishlistSent, readWishlist, unsentWishlist, writeWishlist } from '@/components/shop-public/wishlist-store';
 import { validateGstin } from '@/lib/billing/gst';
 import { formatShipDate } from '@/lib/commerce/selling-rules';
 import {
@@ -47,7 +47,7 @@ export function useCheckoutSession(token: string, onView?: (view: StorefrontView
   // What the buyer types for the checkout extras; sent with the order (the server checks it again), seeded from the session once.
   const [extrasDraft, setExtrasDraft] = useState<ExtrasValues>({});
   const extrasSeeded = useRef(false);
-  // The contact's saved variants (their wishlist); a visitor's browser list is saved here once, when they come in through a session.
+  // The contact's saved variants (their wishlist); what a visitor's browser list holds is saved here once, when they come in through a session.
   const [wishlist, setWishlist] = useState<ReadonlySet<string>>(new Set());
   const wishlistSynced = useRef(false);
   const justPlacedRef = useRef(false);
@@ -75,19 +75,25 @@ export function useCheckoutSession(token: string, onView?: (view: StorefrontView
 
   useEffect(() => { void load(); }, [load]);
 
-  // A visitor's browser wishlist joins their contact the first time they are here through a session; then the browser list is cleared.
+  // A visitor's browser wishlist joins their contact the first time they are here through a session. It stays in the browser for the shop's wish list page.
   useEffect(() => {
     if (loadState !== 'ready' || view?.purpose !== 'shop' || !view.open || wishlistSynced.current) return;
     wishlistSynced.current = true;
-    const saved = readWishlist();
+    const saved = unsentWishlist();
     if (!saved.length) return;
     shopApi.wishlist(token, { action: 'sync', variantIds: saved })
-      .then((list) => { setWishlist(new Set(list.items.map((i) => i.variantId))); writeWishlist([]); })
-      .catch(() => { /* keep the browser list for next time */ });
+      .then((list) => {
+        const kept = new Set(list.items.map((i) => i.variantId));
+        setWishlist(kept);
+        // One the shop skipped (off sale now) is tried again next time.
+        markWishlistSent(saved.filter((id) => kept.has(id)));
+      })
+      .catch(() => { /* tried again next time */ });
   }, [loadState, view, token]);
 
-  // While the payment link is being prepared, poll the order (database only) and open the link once it exists.
-  const pending = view?.order?.status === 'awaiting_payment' && view.order.paymentPending;
+  // While the payment link is being prepared (or the payment waits in the customer's chat), poll the order (database only)
+  // and open the link once it exists.
+  const pending = view?.order?.status === 'awaiting_payment' && (view.order.paymentPending || view.order.paymentInChat);
   useEffect(() => {
     if (!pending) return;
     const timer = setInterval(async () => {
@@ -133,7 +139,11 @@ export function useCheckoutSession(token: string, onView?: (view: StorefrontView
     const saved = wishlist.has(variantId);
     setError(null);
     shopApi.wishlist(token, { action: saved ? 'remove' : 'add', variantId })
-      .then((list) => setWishlist(new Set(list.items.map((i) => i.variantId))))
+      .then((list) => {
+        setWishlist(new Set(list.items.map((i) => i.variantId)));
+        // Taken out here, it is not on the shop's wish list page either.
+        if (saved) writeWishlist(readWishlist().filter((id) => id !== variantId));
+      })
       .catch((e) => setError(shopErrorCode(e)));
   }, [wishlist, token]);
 
@@ -201,8 +211,8 @@ export function CheckoutPanel({ session, variantInfo, beforeCart, emptyCart }: {
   // Store credit and loyalty points: switches only. The server decides how much each pays, from its own balances.
   const wallet = view.wallet;
   const chooseTender = (useStoreCredit: boolean, usePoints: boolean) => void run(() => shopApi.tender(token, view.version, useStoreCredit, usePoints));
-  // Credit and points cover the whole order: nothing is left to pay, so no payment method is needed.
-  const nothingToPay = !!quote && quote.payableMinor === 0 && quote.storeCreditMinor + quote.pointsValueMinor > 0;
+  // Nothing is left to pay (credit and points cover it, or the total is zero): no payment method is needed.
+  const nothingToPay = !!quote && quote.payableMinor === 0;
   const delivery = view.delivery;
   // 'ship' is always there; pickup and local delivery only when the store offers them. The server prices the choice.
   const chooseDelivery = (method: 'ship' | 'pickup' | 'local') => {
@@ -352,7 +362,8 @@ export function CheckoutPanel({ session, variantInfo, beforeCart, emptyCart }: {
                       ))}
                     </fieldset>
                   )}
-                  {(codOffered || cod || !onlineAvailable) && (
+                  {/* A free order needs no payment method; with COD picked it stays so the buyer can switch. */}
+                  {!(nothingToPay && !cod) && (codOffered || cod || !onlineAvailable) && (
                     <fieldset className="space-y-2" disabled={busy}>
                       <legend className="mb-1 text-sm font-medium">{t('paymentHeading')}</legend>
                       <label className="flex items-center gap-2 text-sm">

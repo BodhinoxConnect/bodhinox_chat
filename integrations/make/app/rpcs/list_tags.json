@@ -1,0 +1,26 @@
+{
+  "name": "list_tags",
+  "label": "List tags",
+  "connection": "bodhinox-connect",
+  "communication": {
+    "url": "/tags",
+    "method": "GET",
+    "qs": {
+      "limit": "100"
+    },
+    "response": {
+      "limit": 500,
+      "iterate": "{{body.data}}",
+      "output": {
+        "label": "{{item.name}}",
+        "value": "{{item.name}}"
+      }
+    },
+    "pagination": {
+      "qs": {
+        "cursor": "{{body.meta.next_cursor}}"
+      },
+      "condition": "{{body.meta.next_cursor}}"
+    }
+  }
+}

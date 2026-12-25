@@ -8,7 +8,8 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
-  Activity, ArrowLeft, Building2, Layers, LayoutDashboard, LifeBuoy, Megaphone, Menu, MonitorPlay, ReceiptText, ScrollText, Sparkles, Users,
+  Activity, ArrowLeft, Globe, Ticket, Building2, CircleDollarSign, Layers, LayoutDashboard, LifeBuoy, Megaphone, Menu, MessageCircle, MonitorPlay, RadioTower, ReceiptText, ScrollText,
+  Sparkles, Tags, Users,
   type LucideIcon,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -18,20 +19,27 @@ import { cn } from '@/lib/utils';
 import type { PlatformRole } from '@/lib/platform/permissions';
 import { Initials } from './console-ui';
 
-export type ConsoleNavKey = 'overview' | 'tenants' | 'support' | 'plans' | 'billing' | 'health' | 'audit' | 'team' | 'announcements' | 'ai' | 'demo';
+export type ConsoleNavKey = 'overview' | 'tenants' | 'tickets' | 'support' | 'plans' | 'billing' | 'health' | 'audit' | 'team' | 'announcements' | 'ai' | 'aiUsage' | 'aiPrices'
+  | 'demo' | 'whatsapp' | 'shopDomains' | 'status';
 
 export const CONSOLE_NAV: { group: 'top' | 'customers' | 'revenue' | 'operations' | 'administration'; items: { key: ConsoleNavKey; href: string }[] }[] = [
   { group: 'top', items: [{ key: 'overview', href: '/platform' }] },
-  { group: 'customers', items: [{ key: 'tenants', href: '/platform/tenants' }, { key: 'support', href: '/platform/support' }] },
-  { group: 'revenue', items: [{ key: 'plans', href: '/platform/plans' }, { key: 'billing', href: '/platform/billing' }] },
-  { group: 'operations', items: [{ key: 'health', href: '/platform/health' }, { key: 'audit', href: '/platform/audit' }] },
+  { group: 'customers', items: [{ key: 'tenants', href: '/platform/tenants' }, { key: 'tickets', href: '/platform/tickets' },
+    { key: 'support', href: '/platform/support' }] },
+  { group: 'revenue', items: [{ key: 'plans', href: '/platform/plans' }, { key: 'billing', href: '/platform/billing' },
+    { key: 'aiUsage', href: '/platform/ai/usage' }, { key: 'aiPrices', href: '/platform/ai/prices' }] },
+  { group: 'operations', items: [{ key: 'health', href: '/platform/health' }, { key: 'whatsapp', href: '/platform/whatsapp' },
+    { key: 'shopDomains', href: '/platform/shop-domains' },
+    { key: 'status', href: '/platform/status' },
+    { key: 'audit', href: '/platform/audit' }] },
   { group: 'administration', items: [{ key: 'team', href: '/platform/team' }, { key: 'announcements', href: '/platform/announcements' },
     { key: 'ai', href: '/platform/ai' }, { key: 'demo', href: '/platform/demo' }] },
 ];
 
 const ICONS: Record<ConsoleNavKey, LucideIcon> = {
-  overview: LayoutDashboard, tenants: Building2, support: LifeBuoy, plans: Layers, billing: ReceiptText,
-  health: Activity, audit: ScrollText, team: Users, announcements: Megaphone, ai: Sparkles, demo: MonitorPlay,
+  overview: LayoutDashboard, tenants: Building2, tickets: Ticket, support: LifeBuoy, plans: Layers, billing: ReceiptText,
+  health: Activity, audit: ScrollText, team: Users, announcements: Megaphone, ai: Sparkles, aiUsage: CircleDollarSign,
+  aiPrices: Tags, demo: MonitorPlay, whatsapp: MessageCircle, shopDomains: Globe, status: RadioTower,
 };
 
 const brandSrcSet = (name: string) => `/brand/${name}@1x.webp 1x, /brand/${name}@2x.webp 2x, /brand/${name}@3x.webp 3x`;
@@ -40,8 +48,13 @@ function activeKey(pathname: string): ConsoleNavKey | null {
   if (pathname === '/platform' || pathname === '/platform/') return 'overview';
   // Owner pages are opened from Subscribers.
   if (pathname.startsWith('/platform/owners')) return 'tenants';
-  for (const { items } of CONSOLE_NAV) for (const item of items) if (item.key !== 'overview' && pathname.startsWith(item.href)) return item.key;
-  return null;
+  // The longest matching link wins (/platform/ai/usage is AI usage, not AI keys).
+  let best: { key: ConsoleNavKey; href: string } | null = null;
+  for (const { items } of CONSOLE_NAV) for (const item of items) {
+    if (item.key === 'overview' || !(pathname === item.href || pathname.startsWith(`${item.href}/`))) continue;
+    if (!best || item.href.length > best.href.length) best = item;
+  }
+  return best?.key ?? null;
 }
 
 function Brand({ className }: { className?: string }) {

@@ -6,6 +6,7 @@
 // tags via the shared CONVERSATION_SELECT.
 // ============================================================
 
+import { withApiLog } from '@/lib/api/request-log';
 import { requireApiKey } from '@/lib/auth/api-context';
 import { okList, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import {
@@ -18,9 +19,11 @@ import {
   normalizeConversation,
 } from '@/lib/inbox/conversations';
 import { serializeConversation } from '@/lib/api/v1/conversations';
+import { webhookSourceEnabled } from '@/lib/webhooks/events';
+import { conversationSources, EMPTY_WEBHOOK_SOURCE } from '@/lib/webhooks/source';
 import type { Conversation } from '@/types';
 
-export async function GET(request: Request) {
+export const GET = withApiLog('/api/v1/conversations', async function GET(request: Request) {
   try {
     const ctx = await requireApiKey(request, 'conversations:read');
     const { limit, cursor } = parseListParams(request);
@@ -54,13 +57,14 @@ export async function GET(request: Request) {
       (data ?? []) as Array<{ created_at: string; id: string }>,
       limit
     );
+    const sources = webhookSourceEnabled() ? await conversationSources(ctx.accountId, items.map((r) => r.id)) : null;
     return okList(
       items.map((r) =>
-        serializeConversation(normalizeConversation(r as Conversation))
+        serializeConversation(normalizeConversation(r as Conversation), sources ? sources.get(r.id) ?? EMPTY_WEBHOOK_SOURCE : undefined)
       ),
       nextCursor
     );
   } catch (err) {
     return toApiErrorResponse(err);
   }
-}
+});

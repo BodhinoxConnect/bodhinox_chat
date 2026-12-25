@@ -6,27 +6,41 @@ import {
   hasUsableIdentity,
   identityDisplayName,
   resolveInboundIdentity,
+  parseBsuidChange,
   type WaContactPayload,
   type WaIdentity,
+  type WaSystemPayload,
 } from '@/lib/whatsapp/wa-identity'
 import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
+import { webhookSourceOptions } from '@/lib/webhooks/source'
 import {
   handleTemplateWebhookChange,
   isTemplateWebhookField,
 } from '@/lib/whatsapp/template-webhook'
 import { ACCOUNT_UPDATE_FIELD, applyAccountUpdate, parseAccountUpdate } from '@/lib/whatsapp/account-update'
+import { handleWabaWebhookChange, isWabaWebhookField, metaEnum } from '@/lib/whatsapp/waba-webhooks'
+import { applyCustomerRevoke } from '@/lib/whatsapp/message-revoke'
+import { messageDeleteEnabled } from '@/lib/inbox/deleted-message'
+import { handleCoexistenceChange, isCoexistenceWebhookField, type CoexistenceContactResolver } from '@/lib/whatsapp/coexistence-webhooks'
+import { CALLS_WEBHOOK_FIELD, callingEnabled } from '@/lib/whatsapp/calling/flag'
+import { handleCallsChange } from '@/lib/whatsapp/calling/call-webhook'
+import { callingOutboundEnabled } from '@/lib/whatsapp/calling/flag'
+import { applyCallPermissionReply, failPermissionRequest } from '@/lib/whatsapp/calling/permissions'
 
 import { createAdminClient } from '@/lib/data/admin';
 import { currentJobScope, withJobScope } from '@/lib/jobs/scope';
-import { resolveWhatsAppAccount, resolveWabaAccount } from '@/lib/repositories/routing';
+import { recordUnroutableWebhook, resolveWhatsAppAccount, resolveWabaAccount } from '@/lib/repositories/routing';
 import { createServerStorageFacade } from '@/lib/storage/server';
 import { applyProviderStatus, ingestInboundMessage, type ProviderStatus } from '@/lib/whatsapp/ingest';
+import { statusPricing } from '@/lib/whatsapp/status-pricing';
 import { enqueueJob } from '@/lib/jobs/queue';
 import { inboundAddress, inboundLocation, type InboundStructuredPayload } from '@/lib/whatsapp/inbound-structured';
 import { parseFormReply, type FormAnswers } from '@/lib/whatsapp/forms/responses';
 import { parseInboundOrder, type InboundOrder } from '@/lib/commerce/order-format';
 import { parseReferral, type WhatsAppReferral } from '@/lib/meta-ads/referrals';
+import { parseReferredProduct, productInquiryEnabled } from '@/lib/commerce/product-inquiry';
+import { isWaPayStatus, queueWaPayEvent } from '@/lib/payments/whatsapp-pay/events';
 export { processInboundActions } from '@/lib/whatsapp/inbound-actions';
 export type { InboundActionsPayload } from '@/lib/whatsapp/ingest';
 function databaseAdmin() { return createAdminClient(currentJobScope()); }
@@ -54,6 +68,8 @@ interface WhatsAppMessage {
   sticker?: { id: string; mime_type: string }
   location?: { latitude: number; longitude: number; name?: string; address?: string }
   reaction?: { message_id: string; emoji: string }
+  /** v1.1-r: the customer deleted a message they had sent (type 'revoke'). */
+  revoke?: { original_message_id?: string }
   /**
    * Set when the customer taps a button or list row on an interactive
    * message we sent. `button_reply.id` / `list_reply.id` is whatever id
@@ -61,7 +77,7 @@ interface WhatsAppMessage {
    * to advance the per-contact run.
    */
   interactive?: {
-    type: 'button_reply' | 'list_reply'
+    type?: 'button_reply' | 'list_reply' | 'call_permission_reply'
     button_reply?: { id: string; title: string }
     list_reply?: { id: string; title: string; description?: string }
     /**
@@ -69,6 +85,8 @@ interface WhatsAppMessage {
      * or a submitted WhatsApp form (`name: 'flow'`, answers plus our flow_token).
      */
     nfm_reply?: { name?: string; response_json?: string }
+    /** v2.0-c: the customer's (or WhatsApp's own) answer to a request to call; read by calling/permissions.ts. */
+    call_permission_reply?: unknown
   }
   /**
    * Set when the customer taps a QUICK_REPLY button on a *template*
@@ -85,8 +103,17 @@ interface WhatsAppMessage {
     text?: string
     product_items?: Array<{ product_retailer_id?: string; quantity?: number | string; item_price?: number | string; currency?: string }>
   }
-  /** Present when the customer swipe-replies to one of our messages. */
-  context?: { id: string }
+  /**
+   * Present when the customer swipe-replies to one of our messages; also present, with
+   * referred_product, when the customer used "Message business" on a product.
+   */
+  context?: { id: string; referred_product?: { catalog_id?: string; product_retailer_id?: string } }
+  /**
+   * `type: 'system'`: the user changed number or BSUID. `user_changed_user_id`
+   * carries no `from`, `from_user_id` or contacts[]: only the new `user_id` and
+   * the `previous_user_id` (lib/whatsapp/wa-identity applyBsuidChange).
+   */
+  system?: WaSystemPayload
   /** Present on the first message after the customer taps a click-to-WhatsApp ad or post. Untrusted. */
   referral?: WhatsAppReferral
 }
@@ -123,7 +150,9 @@ interface WhatsAppWebhookEntry {
         id: string
         status: string
         timestamp: string
-        recipient_id: string
+        recipient_id?: string
+        /** BSUID; the only recipient id when a send went to one and Meta withholds the number. */
+        recipient_user_id?: string
         /**
          * Only present when `status === 'failed'`. Meta's reason for the
          * failure — `code` is a stable numeric error code (e.g. 131049),
@@ -131,56 +160,148 @@ interface WhatsAppWebhookEntry {
          * explanation. See #535.
          */
         errors?: MetaStatusError[]
+        /** Meta's per-message pricing (category, billable, type); stored from the first delivered status. */
+        pricing?: ProviderStatus['pricing']
+        /** 'payment' on WhatsApp Pay status entries: never a delivery status (applyProviderStatus ignores them). */
+        type?: string
+        /** WhatsApp Pay status entries only: ours (wp_ reference) are queued for verified settlement. */
+        payment?: { reference_id?: string; transaction?: { id?: string; pg_transaction_id?: string } }
       }>
     }
     field: string
   }>
 }
 
+/**
+ * Routes every change of a signed delivery: account_update by the WABA it
+ * names, template and other WABA-level fields (waba-webhooks.ts) by entry.id,
+ * everything else by metadata.phone_number_id. A change no workspace (or no
+ * number) takes, or one we do not understand, is counted in the platform's
+ * unroutable record (ids and enum names only) instead of vanishing.
+ */
 export async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }, assertLease: () => void = () => {}) {
   if (!body.entry) return;
   for (const entry of body.entry) {
-    for (const change of entry.changes) {
+    const entryId = String(entry.id ?? '');
+    for (const change of entry.changes ?? []) {
       assertLease();
-      if (change.field === ACCOUNT_UPDATE_FIELD) {
-        // Partner removed, app uninstalled, account banned or restricted: routed by its WABA.
-        const update = parseAccountUpdate(entry.id, entry.time, change.value as unknown);
-        const owner = update ? await resolveWabaAccount(update.wabaId) : null;
-        if (update && owner) await withJobScope({ accountId: owner, role: 'owner' }, () => applyAccountUpdate(owner, update));
+      const field = String(change.field ?? '');
+      const raw = (change.value ?? {}) as unknown as Record<string, unknown>;
+      if (field === ACCOUNT_UPDATE_FIELD) {
+        // Partner added or removed, app uninstalled, account banned or restricted: routed by its WABA.
+        const update = parseAccountUpdate(entry.id, entry.time, raw);
+        if (!update) {
+          await recordUnroutableWebhook({ field, entryId, event: metaEnum(raw.event), reason: 'unhandled' });
+          continue;
+        }
+        const owner = await resolveWabaAccount(update.wabaId);
+        if (!owner) {
+          await recordUnroutableWebhook({ field, entryId: update.wabaId, event: update.event, reason: 'no_workspace' });
+          continue;
+        }
+        await withJobScope({ accountId: owner, role: 'owner' }, () => applyAccountUpdate(owner, update));
         continue;
       }
-      const templateEvent = isTemplateWebhookField(change.field);
-      // A malformed provider id is unroutable (skipped), not a retryable error that burns every attempt.
-      const phoneNumberId = change.value.metadata?.phone_number_id;
-      const accountId = templateEvent
-        ? (PROVIDER_ID.test(String(entry.id ?? '')) ? await resolveWabaAccount(entry.id) : null)
+      if (isCoexistenceWebhookField(field)) {
+        // WhatsApp Business app contacts, history and echoes: routed by the number, like messages.
+        const coexistencePhone = change.value?.metadata?.phone_number_id;
+        const owner = typeof coexistencePhone === 'string' && PROVIDER_ID.test(coexistencePhone) ? await resolveWhatsAppAccount(coexistencePhone) : null;
+        if (!owner) {
+          await recordUnroutableWebhook({ field, entryId, phoneNumberId: typeof coexistencePhone === 'string' ? coexistencePhone : null, event: null, reason: 'no_workspace' });
+          continue;
+        }
+        const outcome = await withJobScope({ accountId: owner, role: 'owner' }, () => handleCoexistenceChange(
+          { accountId: owner, phoneNumberId: coexistencePhone as string, field, value: raw },
+          coexistenceContactResolver(owner), assertLease));
+        // Not a coexistence number of that workspace (or the switch was never used): nothing is stored.
+        if (!outcome.handled) await recordUnroutableWebhook({ field, entryId, phoneNumberId: coexistencePhone as string, event: null, reason: 'unhandled' });
+        continue;
+      }
+      if (field === CALLS_WEBHOOK_FIELD && callingEnabled()) {
+        // WhatsApp calls (v2.0-a): their own branch, so a call's statuses[] never reach message status handling.
+        const callPhone = change.value?.metadata?.phone_number_id;
+        const owner = typeof callPhone === 'string' && PROVIDER_ID.test(callPhone) ? await resolveWhatsAppAccount(callPhone) : null;
+        if (!owner) {
+          await recordUnroutableWebhook({ field, entryId, phoneNumberId: typeof callPhone === 'string' ? callPhone : null, event: null, reason: 'no_workspace' });
+          continue;
+        }
+        const outcome = await withJobScope({ accountId: owner, role: 'owner' }, () => handleCallsChange(
+          { accountId: owner, phoneNumberId: callPhone as string, value: raw }, callContactResolver(owner), assertLease));
+        if (!outcome.handled) await recordUnroutableWebhook({ field, entryId, phoneNumberId: callPhone as string, event: outcome.event, reason: 'unhandled' });
+        continue;
+      }
+      const templateEvent = isTemplateWebhookField(field);
+      const wabaEvent = isWabaWebhookField(field);
+      // A malformed provider id is unroutable (recorded), not a retryable error that burns every attempt.
+      const phoneNumberId = change.value?.metadata?.phone_number_id;
+      const accountId = templateEvent || wabaEvent
+        ? (PROVIDER_ID.test(entryId) ? await resolveWabaAccount(entryId) : null)
         : typeof phoneNumberId === 'string' && PROVIDER_ID.test(phoneNumberId) ? await resolveWhatsAppAccount(phoneNumberId) : null;
-      if (!accountId) continue;
+      if (!accountId) {
+        await recordUnroutableWebhook({ field, entryId, phoneNumberId: typeof phoneNumberId === 'string' ? phoneNumberId : null,
+          event: metaEnum(raw.event), reason: 'no_workspace' });
+        continue;
+      }
+      if (wabaEvent) {
+        const outcome = await withJobScope({ accountId, role: 'owner' },
+          () => handleWabaWebhookChange(accountId, { field, value: raw, wabaId: entryId, entryTime: entry.time }));
+        if (!outcome.handled) await recordUnroutableWebhook({ field, entryId, event: outcome.event, reason: outcome.reason });
+        continue;
+      }
       await withJobScope({ accountId, role: 'owner' }, async () => {
         if (templateEvent) {
-          await handleTemplateWebhookChange({ field: change.field, value: change.value as unknown, wabaId: entry.id }, databaseAdmin());
+          await handleTemplateWebhookChange({ field, value: raw, wabaId: entry.id, entryTime: entry.time }, databaseAdmin());
           return;
         }
         const value = change.value;
-        if (value.statuses) for (const status of value.statuses) await handleStatusUpdate(status);
+        if (value.statuses) for (const status of value.statuses) {
+          if (isWaPayStatus(status)) { await queueWaPayEvent(accountId, status); continue; }
+          await handleStatusUpdate(status);
+        }
         if (!value.messages) return;
         const { data: config, error } = await databaseAdmin().from('whatsapp_config').select('*').eq('account_id', accountId).eq('phone_number_id', value.metadata.phone_number_id).single();
         if (error || !config) throw new Error('WhatsApp account configuration unavailable');
         const decryptedAccessToken = decrypt(config.access_token);
         await withJobScope({ accountId, userId: config.user_id, role: 'owner' }, async () => {
           for (let index = 0; index < value.messages!.length; index++) {
-            await processMessage(value.messages![index], value.contacts?.[index] || value.contacts?.[0], accountId, config.user_id, decryptedAccessToken, config.mirror_inbound_media !== false, config.id);
+            const outcome = await processMessage(value.messages![index], value.contacts?.[index] || value.contacts?.[0], accountId, config.user_id, decryptedAccessToken, config.mirror_inbound_media !== false, config.id);
+            // Neither a phone number nor a BSUID: no contact can be keyed on it, so it is
+            // counted in the unroutable record (ids and an enum only) instead of vanishing.
+            if (outcome === 'no_sender') {
+              await recordUnroutableWebhook({ field, entryId, phoneNumberId: value.metadata.phone_number_id,
+                event: 'MESSAGE_NO_SENDER', reason: 'unhandled' });
+            }
           }
         });
       });
     }
   }
 }
-async function handleStatusUpdate(status: { id: string; status: string; timestamp: string; recipient_id: string; errors?: MetaStatusError[] }) {
+/** Inbound's contact matching (BSUID, then phone), as the number's owner; a first-time sender becomes a contact. */
+function inboundContactResolver(accountId: string, failureMessage: string): CoexistenceContactResolver {
+  return async (userId, identity, marker) => {
+    const outcome = await withJobScope({ accountId, userId, role: 'owner' }, () => findOrCreateContact(accountId, userId, identity, marker));
+    if (!outcome) throw new Error(failureMessage);
+    return String(outcome.contact.id);
+  };
+}
+/** For coexistence webhooks. */
+const coexistenceContactResolver = (accountId: string) => inboundContactResolver(accountId, 'Coexistence contact persistence failed');
+/** For `calls` webhooks: the marker is `call:<meta call id>`. */
+const callContactResolver = (accountId: string) => inboundContactResolver(accountId, 'Call contact persistence failed');
+async function applyStatus(accountId: string, status: ProviderStatus) {
+  await applyProviderStatus(accountId, status);
+  // v2.0-c: a failed call permission request never reached the customer.
+  if (status.status === 'failed' && status.type !== 'payment' && callingOutboundEnabled())
+    await failPermissionRequest(accountId, status.id, status.errors?.[0]?.code);
+}
+// recipient_id (phone) is absent when the send went to a BSUID and Meta withholds the number;
+// recipient_user_id carries the BSUID. Neither is read: a status matches by its message id.
+async function handleStatusUpdate(status: { id: string; status: string; timestamp: string; recipient_id?: string; recipient_user_id?: string; errors?: MetaStatusError[]; pricing?: ProviderStatus['pricing']; type?: string }) {
   const context=currentJobScope();
   if(!context) throw new Error('Provider status requires a resolved tenant');
   try {
-    await applyProviderStatus(context.accountId,status);
+    await applyStatus(context.accountId,status);
   } catch (error) {
     // A callback that beat the sender's commit retries on its own job, so it
     // cannot fail (and replay) the sibling statuses and messages of this delivery.
@@ -203,10 +324,14 @@ function isAwaitingPersistence(error: unknown) {
 /** Only what applyProviderStatus reads; the recipient's phone number stays out of the job row. */
 function retryableStatus(status: ProviderStatus): ProviderStatus {
   const failure = status.errors?.[0];
+  const pricing = statusPricing(status.pricing);
   return {
     id: status.id, status: status.status, timestamp: status.timestamp,
     ...(failure ? { errors: [{ code: failure.code, title: failure.title,
       ...(failure.error_data?.details ? { error_data: { details: failure.error_data.details } } : {}) }] } : {}),
+    ...(pricing ? { pricing: { category: pricing.category, type: pricing.type, billable: pricing.billable } } : {}),
+    // Kept so a deferred payment status is still never read as a delivery failure.
+    ...(typeof status.type === 'string' ? { type: status.type } : {}),
   };
 }
 
@@ -235,7 +360,7 @@ function parseRetryableStatus(value: unknown): ProviderStatus {
  */
 export async function retryProviderStatus(accountId: string, payload: Record<string, unknown>) {
   if (payload.accountId !== accountId) throw new Error('Provider status retry tenant mismatch');
-  await applyProviderStatus(accountId, parseRetryableStatus(payload.status));
+  await applyStatus(accountId, parseRetryableStatus(payload.status));
 }
 
 /**
@@ -336,18 +461,39 @@ async function processMessage(
   // The number (whatsapp_config.id) the message arrived on; the
   // conversation is per (contact, number).
   whatsappConfigId: string
-) {
+): Promise<'no_sender' | void> {
+  // The user's BSUID rotated (e.g. after a number change): move it on the
+  // contact so their next message still lands in the same thread. Not a
+  // chat message, and it carries no phone number or sender id.
+  if (message.type === 'system') {
+    const change = parseBsuidChange(message.system)
+    if (change) {
+      await applyBsuidChange(accountId, change)
+      return
+    }
+  }
+
   // Phone number OR business-scoped user ID — Meta sends only the
   // latter for a sender who has adopted a WhatsApp username (#519).
   const identity = resolveInboundIdentity(message, contact)
   if (!hasUsableIdentity(identity)) {
     // Neither key present. Creating a row anyway would mean an
-    // unreachable contact that can never be matched again, so drop the
-    // delivery loudly instead of silently accumulating them.
-    console.error(
-      '[webhook] inbound message carries neither a phone number nor a BSUID; skipping:',
-      message.id
-    )
+    // unreachable contact that can never be matched again; the caller
+    // records it as unroutable rather than dropping it silently.
+    return 'no_sender'
+  }
+
+  // v1.1-r: the customer deleted a message. Never a message of its own, and it creates no contact or
+  // conversation. With the switch off it is stored as an unsupported message, as before.
+  if (message.type === 'revoke' && messageDeleteEnabled()) {
+    const seconds = Number(message.timestamp)
+    await applyCustomerRevoke({
+      accountId,
+      whatsappConfigId,
+      originalMessageId: message.revoke?.original_message_id,
+      identity,
+      at: seconds > 0 && seconds < 1e11 ? new Date(seconds * 1000) : null,
+    })
     return
   }
 
@@ -360,6 +506,13 @@ async function processMessage(
   )
   if (!contactOutcome) throw new Error('Inbound contact persistence failed')
   const contactRecord = contactOutcome.contact
+
+  // v2.0-c: a reply about permission to call is a system event, never customer text (no message, unread
+  // count, AI, flow or rule), and starts no conversation. Meta may omit the top-level type, so the object decides.
+  if (message.interactive?.call_permission_reply && callingOutboundEnabled()) {
+    await applyCallPermissionReply({ accountId, whatsappConfigId, contactId: contactRecord.id, message })
+    return
+  }
 
   // Find or create conversation
   const convResult = await findOrCreateConversation(
@@ -376,7 +529,7 @@ async function processMessage(
   // into `messages`, never bump unread_count, never update last_message_text.
   // Done before parseMessageContent so the media-URL fetch is skipped.
   if (message.type === 'reaction') {
-    if(convResult.created) await dispatchWebhookEvent(databaseAdmin(),accountId,'conversation.created',{conversation_id:conversation.id,contact_id:contactRecord.id});
+    if(convResult.created) await dispatchWebhookEvent(databaseAdmin(),accountId,'conversation.created',{conversation_id:conversation.id,contact_id:contactRecord.id},...webhookSourceOptions(null));
     await handleReaction(message, conversation.id, contactRecord.id)
     return
   }
@@ -438,6 +591,7 @@ async function processMessage(
     wasContactCreated:contactOutcome.wasCreated,wasConversationCreated:convResult.created,whatsappConfigId,
     // Bounded and never throws; null when absent or unusable.
     referral:parseReferral(message.referral),
+    referredProductRetailerId: productInquiryEnabled() ? parseReferredProduct(message.context) : null,
   });
 }
 
@@ -698,6 +852,29 @@ async function findContactByWaUserId(
     throw new Error('Inbound contact identity lookup failed')
   }
   return data ?? null
+}
+
+/**
+ * `user_changed_user_id`: move the contact holding the previous BSUID to the
+ * new one. Nobody holds the previous id (a stranger, or already moved): nothing
+ * to do; their next message is matched or created as usual. The new id already
+ * on another contact (a message beat this event): both rows are left as they
+ * are for staff to merge, never guessed.
+ */
+async function applyBsuidChange(
+  accountId: string,
+  change: { previousUserId: string; userId: string; parentUserId: string | null }
+): Promise<void> {
+  const { error } = await databaseAdmin()
+    .from('contacts')
+    .update({
+      wa_user_id: change.userId,
+      ...(change.parentUserId ? { wa_parent_user_id: change.parentUserId } : {}),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('account_id', accountId)
+    .eq('wa_user_id', change.previousUserId)
+  if (error && !isUniqueViolation(error)) throw new Error('Inbound BSUID change persistence failed')
 }
 
 /**

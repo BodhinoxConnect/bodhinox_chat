@@ -1,8 +1,8 @@
 'use client';
 
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { useState } from 'react';
 import Link from 'next/link';
-import { Loader2, Sparkles } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { authFetch } from '@/lib/auth/client';
 import { Button } from '@/components/ui/button';
@@ -108,10 +108,10 @@ export function TemplateAiDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+      <DialogContent data-support-area="campaigns.templates.ai-writer" className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Sparkles className="size-4 text-primary" aria-hidden /> {t('title')}
+            <AiSparkles className="size-4 text-primary" aria-hidden /> {t('title')}
           </DialogTitle>
           <DialogDescription>{t('description')}</DialogDescription>
         </DialogHeader>
@@ -204,8 +204,8 @@ export function TemplateAiDialog({
               />
               <Label htmlFor="tpl-ai-buttons">{t('includeButtons')}</Label>
             </div>
-            <Button type="submit" disabled={busy || !goal.trim()}>
-              {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
+            <Button type="submit" data-ai={busy ? 'busy' : ''} disabled={busy || !goal.trim()}>
+              <AiSparkles className="size-4" />
               {busy ? t('generating') : draft ? t('regenerate') : t('generate')}
             </Button>
           </form>
@@ -215,7 +215,7 @@ export function TemplateAiDialog({
               <div className="rounded-lg border border-border bg-muted/40 p-3 text-sm" role="alert">
                 <p className="font-medium">{t('notConfiguredTitle')}</p>
                 <p className="mt-1 text-muted-foreground">{t('notConfiguredHint')}</p>
-                <Link href="/agents" className="mt-2 inline-block text-primary underline">
+                <Link href="/settings?tab=ai-setup" className="mt-2 inline-block text-primary underline">
                   {t('openAgentSetup')}
                 </Link>
               </div>

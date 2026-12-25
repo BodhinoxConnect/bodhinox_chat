@@ -72,3 +72,32 @@ describe('stripSentinels', () => {
     expect(stripSentinels(`a ${NO_ANSWER_SENTINEL} b [[HANDOFF]]`)).toEqual({ text: 'a  b', noAnswer: true, handoff: true })
   })
 })
+
+describe('hybrid evidence (managed AI PR 8)', () => {
+  // similarity 0.5 -> semantic 0.75; rank 1 -> lexical 0.4
+  const s = 0.75
+  const l = 0.4
+
+  it('a chunk both searches found is stronger evidence than either score alone', () => {
+    const alone = retrievalScore({ semanticDistances: [0.5], lexicalRanks: [1] })
+    const both = retrievalScore({ semanticDistances: [0.5], lexicalRanks: [1], agreed: [{ distance: 0.5, rank: 1 }] })
+    expect(alone).toBeCloseTo(s, 6)
+    expect(both).toBeCloseTo(1 - (1 - s) * (1 - l), 6)
+    expect(both).toBeGreaterThan(alone)
+  })
+
+  it('a keyword-only match counts next to a weaker semantic match', () => {
+    expect(retrievalScore({ semanticDistances: [0.75], lexicalRanks: [4] })).toBeCloseTo((4 / 5) * 0.8, 6)
+  })
+
+  it('stays within 0..1 and ignores bad numbers', () => {
+    expect(retrievalScore({ agreed: [{ distance: 0, rank: 1e9 }] })).toBeLessThanOrEqual(1)
+    expect(retrievalScore({ agreed: [{ distance: Number.NaN, rank: -1 }] })).toBe(0)
+  })
+
+  it('lifts a borderline answer over a high threshold only when both searches agree', () => {
+    const reply = 'We ship in 3 days.'
+    expect(assessConfidence({ reply, threshold: 0.9, retrieval: { semanticDistances: [0.5], lexicalRanks: [1] } }).confident).toBe(false)
+    expect(assessConfidence({ reply, threshold: 0.9, retrieval: { semanticDistances: [0.5], lexicalRanks: [1], agreed: [{ distance: 0.5, rank: 1 }] } }).confident).toBe(true)
+  })
+})

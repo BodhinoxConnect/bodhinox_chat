@@ -104,6 +104,8 @@ describe('parseWizardInput', () => {
     expect(refused({ ...commentLinks, post_scope: 'specific' })).toEqual({ field: 'media_ids', problem: 'posts' });
     expect(refused({ ...commentLinks, post_scope: 'specific', media_ids: ['abc'] })).toEqual({ field: 'media_ids', problem: 'posts' });
     expect(refused({ ...commentLinks, post_scope: 'any', media_ids: ['1789'] })).toEqual({ field: 'media_ids', problem: 'posts' });
+    // v2.4-d: caption codes are set in the builder only.
+    expect(refused({ ...commentLinks, post_scope: 'caption_code' })).toEqual({ field: 'post_scope', problem: 'posts' });
     expect(refused({ ...commentLinks, post_scope: 'last' })).toEqual({ field: 'post_scope', problem: 'posts' });
   });
 });
@@ -149,10 +151,12 @@ describe('buildWizardFlow', () => {
     const targets = new Set(edges.map((e) => e.target));
     for (const node of nodes) if (node.node_key !== draft.entry_node_id) expect(targets.has(node.node_key), node.node_key).toBe(true);
     // Every main port is wired to an existing step (an unwired optional port, such as "attempts used up",
-    // follows the flow's fallback policy as in the other starters).
+    // follows the flow's fallback policy as in the other starters), or left empty where the run ends (no End step).
     for (const node of nodes) {
       const optional = new Set(extraPorts(node).map((port) => port.handle));
-      for (const slot of outgoingSlots(node).filter((s) => !optional.has(s.id))) expect(edges.some((e) => e.source === node.node_key && e.sourceHandle === slot.id), `${node.node_key}:${slot.id}`).toBe(true);
+      const field: Record<string, string> = { next: 'next_node_key', true: 'true_next', false: 'false_next' };
+      const ends = (id: string) => field[id] !== undefined && node.config[field[id]] === '';
+      for (const slot of outgoingSlots(node).filter((s) => !optional.has(s.id) && !ends(s.id))) expect(edges.some((e) => e.source === node.node_key && e.sourceHandle === slot.id), `${node.node_key}:${slot.id}`).toBe(true);
     }
     expect(draft.entry_node_id).toBe('start');
   });
@@ -169,7 +173,7 @@ describe('buildWizardFlow', () => {
       trigger_config: { post_scope: 'any', include_keywords: ['LINK', 'guide'], include_mode: 'contains', public_replies: ['Sent you a DM!'] },
     });
     expect(draft.nodes.map((n) => [n.node_key, n.node_type])).toEqual([
-      ['start', 'start'], ['opening', 'ig_private_reply'], ['link', 'send_card'], ['end', 'end'],
+      ['start', 'start'], ['opening', 'ig_private_reply'], ['link', 'send_card'],
     ]);
     expect(draft.nodes[2].config).toMatchObject({
       card: { buttons: [{ type: 'web_url', title: 'Open link', url: 'https://shop.example.com/guide' }] },
@@ -211,7 +215,7 @@ describe('buildWizardFlow', () => {
     expect(draft.trigger_config).toMatchObject({ post_scope: 'specific', media_ids: ['17890001'], public_replies: ['Sent!', 'Check your DMs'] });
     expect(draft.nodes.map((n) => [n.node_key, n.node_type])).toEqual([
       ['start', 'start'], ['opening', 'ig_private_reply'], ['ask_email', 'collect_input'], ['save_email', 'set_attribute'],
-      ['check_follow', 'condition'], ['ask_follow', 'send_buttons'], ['link', 'send_card'], ['end', 'end'],
+      ['check_follow', 'condition'], ['ask_follow', 'send_buttons'], ['link', 'send_card'],
     ]);
     const byKey = Object.fromEntries(draft.nodes.map((n) => [n.node_key, n.config as Record<string, unknown>]));
     expect(byKey.opening.next_node_key).toBe('ask_email');
@@ -240,5 +244,42 @@ describe('buildWizardFlow', () => {
     const draft = buildWizardFlow(parseWizardInput({ ...commentLinks, keywords: [], public_replies: [' '] }), NOW);
     expect(draft.trigger_config).toEqual({ post_scope: 'any' });
     expect(draft.name).toBe('Auto-DM links from comments');
+  });
+});
+
+describe('the link setup follow-up', () => {
+  it('leaves the graph exactly as before while it is off', () => {
+    const off = buildWizardFlow(parseWizardInput(commentLinksFull), NOW);
+    const explicitOff = buildWizardFlow(parseWizardInput({ ...commentLinksFull, ask_follow_up: false, follow_up_text: 'ignored' }), NOW);
+    expect(explicitOff.nodes).toEqual(off.nodes);
+    expect(off.nodes.find((n) => n.node_key === 'link')!.config).not.toHaveProperty('track_clicks');
+  });
+
+  it('tracks the link, waits, and sends the reminder only when no link on the card was opened', () => {
+    const draft = buildWizardFlow(parseWizardInput({ ...commentLinksFull, ask_follow_up: true, follow_up_text: 'Still keen?', follow_up_hours: 6 }), NOW);
+    expect(draft.nodes.map((n) => n.node_key)).toEqual(
+      ['start', 'opening', 'ask_email', 'save_email', 'check_follow', 'ask_follow', 'link', 'wait', 'clicked', 'reminder']);
+    const byKey = Object.fromEntries(draft.nodes.map((n) => [n.node_key, n]));
+    expect(byKey.link.config).toMatchObject({ track_clicks: true, next_node_key: 'wait' });
+    expect(byKey.wait).toMatchObject({ node_type: 'smart_delay', config: { mode: 'duration', amount: 6, unit: 'hours', next_node_key: 'clicked' } });
+    expect(byKey.clicked).toMatchObject({
+      node_type: 'condition', config: { subject: 'link_click', subject_key: 'link', value: 'true', true_next: '', false_next: 'reminder' },
+    });
+    expect(byKey.reminder).toMatchObject({ node_type: 'send_message', config: { text: 'Still keen?', next_node_key: '' } });
+    expect(publishErrors(draft)).toEqual([]);
+  });
+
+  it('fills the reminder text and the 22-hour wait from the defaults', () => {
+    expect(parseWizardInput({ ...commentLinks, ask_follow_up: true })).toMatchObject({ follow_up: { text: expect.any(String), hours: 22 } });
+    expect(parseWizardInput({ ...commentLinks, follow_up_text: 'ignored' })).toMatchObject({ follow_up: null });
+  });
+
+  it('keeps the wait inside the 24-hour window and refuses it on the other wizards', () => {
+    for (const hours of [0, 24, 1.5, '6']) {
+      expect(refused({ ...commentLinks, ask_follow_up: true, follow_up_hours: hours })).toEqual({ field: 'follow_up_hours', problem: 'invalid' });
+    }
+    expect(refused({ ...commentLinks, ask_follow_up: true, follow_up_text: 'x'.repeat(1001) })).toEqual({ field: 'follow_up_text', problem: 'text' });
+    expect(refused({ ...commentLinks, ask_follow_up: 'yes' })).toEqual({ field: 'ask_follow_up', problem: 'invalid' });
+    expect(refused({ ...growFollowers, ask_follow_up: true })).toEqual({ field: 'ask_follow_up', problem: 'invalid' });
   });
 });

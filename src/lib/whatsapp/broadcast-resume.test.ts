@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { RETRYABLE_RECIPIENT_FILTER } from '@/lib/whatsapp/send-refusal-codes';
+import { CAMPAIGN_SEND_EXTRAS_KEY } from '@/lib/whatsapp/template-send-params';
 import type { DataClient } from '@/lib/data/types';
 
 import { BroadcastError, UNCERTAIN_SEND_MESSAGE } from './broadcast-core';
@@ -12,6 +14,11 @@ import {
 vi.mock('@/lib/whatsapp/encryption', () => ({
   decrypt: (v: string) => `decrypted:${v}`,
 }));
+
+const versions = vi.hoisted(() => ({ load: vi.fn(), lost: vi.fn(async (): Promise<string | null> => null) }));
+vi.mock('@/lib/broadcasts/ab-variants', () => ({ loadBroadcastVersions: versions.load, lostVersionUnavailable: versions.lost }));
+vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
+vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_scope: unknown, fn: (tx: unknown) => unknown) => fn({}) }));
 
 // ============================================================
 // Claim / release — the mutex that stops a double-send.
@@ -131,6 +138,8 @@ interface PlanWrites {
   isFilters?: Record<string, unknown>;
   /** The update that flags legacy uncertain rows, with its filters. */
   legacyFlag?: { filters: Record<string, unknown>; is: Record<string, unknown> };
+  /** The `.or()` on the recipient read that leaves out final Meta refusals. */
+  orFilter?: string;
 }
 
 function planDb(fx: PlanFixture, writes: PlanWrites = {}): DataClient {
@@ -154,6 +163,11 @@ function planDb(fx: PlanFixture, writes: PlanWrites = {}): DataClient {
         },
         order: () => b,
         range: () => b,
+        // Final Meta refusals (131049, 131026) are left out of every pass.
+        or: (expr: string) => {
+          if (table === 'broadcast_recipients') writes.orFilter = expr;
+          return b;
+        },
         in: (col: string, vals: unknown) => {
           if (col === 'status') writes.statusFilter = vals;
           if (col === 'id') {
@@ -344,6 +358,32 @@ describe('planBroadcastResume', () => {
     expect(plan.planned).toHaveLength(1);
   });
 
+  it('sends to the BSUID of a contact who withholds their number (WhatsApp username), phone first', async () => {
+    const writes: PlanWrites = {};
+    const { plan, unsendable } = await planBroadcastResume(
+      planDb(
+        {
+          broadcast: BROADCAST,
+          config: CONFIG,
+          recipients: [
+            { id: 'r1', template_params: ['A'], contact: { phone: '', wa_user_id: 'US.13491208655302741918' } },
+            { id: 'r2', template_params: ['B'], contact: { phone: '+15551234567', wa_user_id: 'US.99991208655302741918' } },
+            // Neither a phone nor a well-formed BSUID: still unsendable.
+            { id: 'r3', template_params: ['C'], contact: { phone: '', wa_user_id: 'not-a-bsuid' } },
+          ],
+        },
+        writes,
+      ),
+      'acct-1',
+      'bc-1',
+      'pending',
+    );
+
+    expect(plan.planned.map((p) => p.phone)).toEqual(['US.13491208655302741918', '15551234567']);
+    expect(unsendable).toBe(1);
+    expect(writes.failedIds).toEqual(['r3']);
+  });
+
   it('fails recipients who opted out or were blocked after creation, with the reason', async () => {
     const writes: PlanWrites = {};
     const { plan, unsendable } = await planBroadcastResume(
@@ -489,6 +529,18 @@ describe('planBroadcastResume: retries and uncertain sends (audit findings 11, 1
     expect(pending.legacyFlag).toBeUndefined();
   });
 
+  it("leaves Meta's final refusals for a person (131049, 131026) out of every pass", async () => {
+    for (const scope of ['pending', 'failed', 'all'] as const) {
+      const writes: PlanWrites = {};
+      await planBroadcastResume(
+        planDb({ broadcast: BROADCAST, config: CONFIG, recipients: [recipient('r1', '+15551234567')] }, writes),
+        'acct-1', 'bc-1', scope,
+      );
+      expect(writes.orFilter).toBe(RETRYABLE_RECIPIENT_FILTER);
+    }
+    expect(RETRYABLE_RECIPIENT_FILTER).toBe('error_code.is.null,and(error_code.neq.131049,error_code.neq.131026,error_code.neq.-4701,error_code.neq.-4702)');
+  });
+
   it('carries the retry generation and the message id already on the row into the plan', async () => {
     const { plan } = await planBroadcastResume(
       planDb({
@@ -505,6 +557,35 @@ describe('planBroadcastResume: retries and uncertain sends (audit findings 11, 1
     expect(plan.planned[0]).not.toHaveProperty('previousMessageId');
     expect(plan.planned[1]).toMatchObject({ recipientRowId: 'r2', previousMessageId: 'wamid.OLD' });
     expect(plan.planned[1]).not.toHaveProperty('retryGeneration');
+  });
+});
+
+describe('planBroadcastResume: A/B versions (v1.4-l)', () => {
+  const stored = (id: string, name: string, extra = {}) => ({ id, template_name: name, template_language: 'en_US', template_variables: {}, header_media_url: null, ...extra });
+  const rows = [{ ...recipient('r1', '+15551234567'), variant_id: 'va' }, { ...recipient('r2', '+15559876543'), variant_id: 'vb' }];
+  const run = (recipients: Record<string, unknown>[]) => planBroadcastResume(planDb({ broadcast: BROADCAST, config: CONFIG, recipients }), 'acct-1', 'bc-1', 'pending');
+
+  it('keeps each recipient on the stored version and loads what it sends', async () => {
+    versions.load.mockReset().mockResolvedValue([stored('va', 'order_update'), stored('vb', 'order_b', {
+      header_media_url: 'https://x.example/b.png', template_variables: { [CAMPAIGN_SEND_EXTRAS_KEY]: { couponCode: 'B10' } } })]);
+    const { plan } = await run(rows);
+    expect(versions.load).toHaveBeenCalledWith('acct-1', 'bc-1');
+    expect(plan.planned.map((p) => p.versionId)).toEqual(['va', 'vb']);
+    expect([...plan.versions!.keys()]).toEqual(['va', 'vb']);
+    expect(plan.versions!.get('vb')).toMatchObject({ templateName: 'order_b', headerMediaUrl: 'https://x.example/b.png', sendExtras: { couponCode: 'B10' } });
+  });
+
+  it('loads no versions for a campaign without a test', async () => {
+    versions.load.mockReset();
+    const { plan } = await run([recipient('r1', '+15551234567')]);
+    expect(versions.load).not.toHaveBeenCalled();
+    expect(plan).not.toHaveProperty('versions');
+    expect(plan.planned[0]).not.toHaveProperty('versionId');
+  });
+
+  it('refuses to plan when a version is missing: never sent as version A', async () => {
+    versions.load.mockReset().mockResolvedValue([stored('va', 'order_update')]);
+    await expect(run(rows)).rejects.toMatchObject({ code: 'internal' });
   });
 });
 

@@ -5,8 +5,9 @@ import { createClient } from "@/lib/data/client";
 import type { MessageTemplate } from "@/types";
 import { templateOnNumber } from "@/components/templates/template-manager-helpers";
 import { Button } from "@/components/ui/button";
+import { InlineError } from "@/components/ui/inline-error";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { GroupedList, GroupedListField, groupedControl } from "@/components/ui/grouped-list";
 import {
   Dialog,
   DialogContent,
@@ -15,13 +16,26 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Badge } from "@/components/ui/badge";
 import {
-  ArrowLeft,
-  ChevronRight,
+  ChevronLeft,
+  Copy,
+  ExternalLink,
+  FileText,
+  Image as ImageIcon,
   LayoutTemplate,
+  ListChecks,
   Loader2,
+  MapPin,
+  Phone,
+  PhoneCall,
+  Reply,
+  Search,
+  Video,
 } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { useAuth } from "@/hooks/use-auth";
+import { PhoneFrame } from "@/components/flows/phone-frame";
+
 import {
   COUPON_CODE_MAX_LENGTH,
   templateSendNeeds,
@@ -32,6 +46,7 @@ import {
   type SendTimeParams,
 } from "@/lib/whatsapp/template-send-builder";
 import { useTranslations } from "next-intl";
+import { DatePicker } from "@/components/ui/date-picker";
 
 /** Everything the picker collected; sent as `template_message_params`. */
 export type TemplateSendValues = SendTimeParams & { body: string[] };
@@ -50,6 +65,44 @@ function renderBodyPreview(body: string, params: string[]): string {
     const value = params[idx];
     return value && value.trim().length > 0 ? value : `{{${raw}}}`;
   });
+}
+
+const BUTTON_ICON = { QUICK_REPLY: Reply, URL: ExternalLink, PHONE_NUMBER: Phone, COPY_CODE: Copy, FLOW: ListChecks, VOICE_CALL: PhoneCall } as const;
+const MEDIA_ICON = { image: ImageIcon, video: Video, document: FileText, location: MapPin } as const;
+
+/**
+ * The template as WhatsApp draws it on the customer's phone: the header (text,
+ * or a tile for media), the body with the values typed so far, the footer and
+ * the buttons as full-width rows. Shown in the phone beside the list.
+ */
+function TemplateBubble({ template, body, header }: { template: MessageTemplate; body: string; header?: string }) {
+  const media = template.header_type && template.header_type !== "text" ? template.header_type : null;
+  const MediaIcon = media ? MEDIA_ICON[media] : null;
+  return (
+    <div data-template-bubble className="bg-card text-foreground w-full max-w-[220px] overflow-hidden rounded-lg rounded-ss-sm shadow-sm">
+      {MediaIcon && (
+        <div className="bg-muted text-muted-foreground m-1 mb-0 grid h-24 place-items-center rounded-md">
+          <MediaIcon className="size-7" aria-hidden />
+        </div>
+      )}
+      <div className="px-2.5 py-2">
+        {template.header_type === "text" && template.header_content && (
+          <p className="mb-1 text-[12px] font-semibold break-words">{header || template.header_content}</p>
+        )}
+        <p className="customer-text text-[12px] leading-[17px] break-words whitespace-pre-wrap">{body}</p>
+        {template.footer_text && <p className="text-muted-foreground mt-1 text-[12px]">{template.footer_text}</p>}
+      </div>
+      {(template.buttons ?? []).map((b, i) => {
+        const Icon = BUTTON_ICON[b.type] ?? Reply;
+        return (
+          <div key={i} className="border-border text-primary flex items-center justify-center gap-1.5 border-t px-2 py-1.5 text-[12px] font-medium">
+            <Icon className="size-3 shrink-0" aria-hidden />
+            <span className="truncate">{b.text}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 /**
@@ -98,7 +151,13 @@ function localDateTimeMs(raw: string): number | null {
 }
 
 const inputClass =
-  "border-border bg-muted text-foreground placeholder:text-muted-foreground";
+  "!bg-muted ring-1 ring-separator !shadow-none dark:!bg-muted/60 text-foreground placeholder:text-muted-foreground h-9 rounded-xl border-transparent text-[13px] focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-primary/45";
+/** A value typed in a grouped row: no box of its own, at the row's end. */
+const rowInput = cn(groupedControl, "h-9 min-w-0 flex-1 px-2 text-end text-[15px] md:text-[15px]");
+/** A value on its own line under the label, or in a row with no visible label. */
+const stackedInput = cn(groupedControl, "-mx-2 h-9 w-[calc(100%+1rem)] px-2 text-[15px] md:text-[15px]");
+/** A grouped row without a label, with the same inset hairline as GroupedListField. */
+const bareRow = "relative px-4 py-2.5 not-first:before:absolute not-first:before:top-0 not-first:before:end-0 not-first:before:start-4 not-first:before:h-px not-first:before:bg-separator";
 
 export function TemplatePicker({
   open,
@@ -111,7 +170,15 @@ export function TemplatePicker({
   const [loaded, setLoaded] = useState<MessageTemplate[]>([]);
   const templates = useMemo(() => loaded.filter((tpl) => templateOnNumber(tpl, numberWabaId)), [loaded, numberWabaId]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState<MessageTemplate | null>(null);
+  const [search, setSearch] = useState("");
+  // The list's category filter and the row the pointer or keyboard is on (its template fills the phone).
+  const [category, setCategory] = useState("ALL");
+  const [hovered, setHovered] = useState<string | null>(null);
+  const { account } = useAuth();
+  const tI = useTranslations("Interactive");
   const [params, setParams] = useState<string[]>([]);
   const [headerText, setHeaderText] = useState<string>("");
   const [buttonParams, setButtonParams] = useState<Record<number, string>>({});
@@ -153,8 +220,9 @@ export function TemplatePicker({
       if (cancelled) return;
       if (error) {
         console.error("Failed to fetch templates:", error);
-        setLoaded([]);
+        setFailed(true);
       } else {
+        setFailed(false);
         setLoaded((data as MessageTemplate[]) ?? []);
       }
       setLoading(false);
@@ -163,7 +231,7 @@ export function TemplatePicker({
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, [open, attempt]);
 
   function resetSelection() {
     setSelected(null);
@@ -256,294 +324,314 @@ export function TemplatePicker({
     setCards((prev) => prev.map((c, i) => (i === ci ? patch(c) : c)));
   }
 
+  const categories = [...new Set(templates.map((tpl) => String(tpl.category).toUpperCase()))];
+  const query = search.trim().toLowerCase();
+  const shown = templates.filter((tpl) =>
+    (category === "ALL" || String(tpl.category).toUpperCase() === category) &&
+    (!query || `${tpl.name} ${tpl.body_text ?? ""}`.toLowerCase().includes(query)));
+  const previewTpl = selected ?? shown.find((tpl) => tpl.id === hovered) ?? shown[0] ?? null;
+
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="border-border bg-popover sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-popover-foreground">
-            <LayoutTemplate className="h-4 w-4 text-primary" />
-            {selected ? selected.name : t("sendTemplate")}
-          </DialogTitle>
-          <DialogDescription className="text-muted-foreground">
-            {selected
-              ? t("fillPlaceholders")
-              : t("pickTemplate")}
-          </DialogDescription>
+      <DialogContent className="flex max-h-[90vh] flex-col gap-0 p-0 sm:max-w-3xl" data-support-area="inbox.composer.template-picker">
+        <DialogHeader className="flex-row items-center gap-3 px-4 pt-4 pb-3 pe-12">
+          <span className="bg-primary/12 text-primary grid size-9 shrink-0 place-items-center rounded-xl" aria-hidden>
+            <LayoutTemplate className="size-[18px]" />
+          </span>
+          <div className="min-w-0 space-y-0.5">
+            <DialogTitle className="truncate text-[17px] font-semibold text-popover-foreground">
+              {selected ? selected.name : t("sendTemplate")}
+            </DialogTitle>
+            <DialogDescription className="text-[12px] leading-4 text-muted-foreground">
+              {selected ? t("fillPlaceholders") : t("pickTemplate")}
+            </DialogDescription>
+          </div>
         </DialogHeader>
 
+        <div className="slim-scroll min-h-0 flex-1 overflow-y-auto border-y border-separator bg-muted/40 px-4 py-5">
+        <div className="@container">
+        <div className="flex flex-col gap-4 @2xl:flex-row">
+        <div className="flex min-w-0 flex-1 flex-col">
         {!selected ? (
-          <div className="max-h-[60vh] space-y-2 overflow-y-auto">
+          <div className="flex flex-1 flex-col gap-2">
+            <div className="relative">
+              <Search className="text-muted-foreground pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2" aria-hidden />
+              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("searchTemplates")}
+                aria-label={t("searchTemplates")} className={cn(inputClass, "ps-9")} />
+            </div>
+            {categories.length > 1 && (
+              <div role="group" aria-label={t("category")} className="bg-muted flex gap-0.5 overflow-x-auto rounded-[10px] p-0.5 ring-1 ring-separator [scrollbar-width:none]">
+                {["ALL", ...categories].map((c) => (
+                  <button key={c} type="button" aria-pressed={category === c} onClick={() => setCategory(c)}
+                    className={cn("h-7 shrink-0 grow whitespace-nowrap rounded-lg px-2.5 text-[12px] font-medium capitalize transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:h-9",
+                      category === c ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+                    {c === "ALL" ? t("allCategories") : c.toLowerCase()}
+                  </button>
+                ))}
+              </div>
+            )}
+          <div className="bg-grouped-surface border-separator rounded-group slim-scroll h-0 min-h-[min(340px,calc(64vh-96px))] grow overflow-y-auto overscroll-contain border">
             {loading ? (
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="h-5 w-5 animate-spin text-primary" />
               </div>
+            ) : failed ? (
+              <InlineError onRetry={() => setAttempt((n) => n + 1)} />
             ) : templates.length === 0 ? (
-              <div className="rounded-md border border-border bg-background/50 p-6 text-center">
+              <div className="p-6 text-center">
                 <p className="text-sm text-popover-foreground">{t("noApprovedTemplates")}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {t("noApprovedTemplatesHint")}
                 </p>
               </div>
+            ) : shown.length === 0 ? (
+              <p className="text-muted-foreground p-6 text-center text-[13px]">{t("noTemplateMatches")}</p>
             ) : (
-              templates.map((t) => (
+              shown.map((tpl) => (
                 <button
-                  key={t.id}
+                  key={tpl.id}
                   type="button"
-                  onClick={() => pickTemplate(t)}
-                  className="w-full rounded-md border border-border bg-background/50 p-3 text-left transition-colors hover:border-primary/40 hover:bg-popover"
+                  data-template-row
+                  data-active={previewTpl?.id === tpl.id ? "" : undefined}
+                  onClick={() => pickTemplate(tpl)}
+                  onMouseEnter={() => setHovered(tpl.id)}
+                  onFocus={() => setHovered(tpl.id)}
+                  className="hover:bg-muted/60 data-active:bg-muted/60 focus-visible:bg-muted focus-visible:ring-ring/50 active:bg-muted not-first:before:bg-separator relative flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-start transition-colors duration-100 outline-none not-first:before:absolute not-first:before:start-4 not-first:before:end-0 not-first:before:top-0 not-first:before:h-px focus-visible:ring-3 focus-visible:ring-inset"
                 >
-                  <div className="flex items-start gap-2">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="truncate text-sm font-medium text-popover-foreground">
-                          {t.name}
-                        </p>
-                        <Badge className="border border-primary/30 bg-primary/20 text-[10px] text-primary">
-                          {t.category}
-                        </Badge>
-                        {t.language && (
-                          <span className="text-[10px] uppercase text-muted-foreground">
-                            {t.language}
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
-                        {t.body_text}
-                      </p>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                      <p className="truncate text-[15px] font-medium text-popover-foreground">{tpl.name}</p>
+                      <span className="bg-muted text-muted-foreground shrink-0 rounded-full px-1.5 py-px text-[12px] font-medium capitalize">
+                        {String(tpl.category).toLowerCase()}
+                      </span>
+                      {tpl.language && (
+                        <span className="text-muted-foreground shrink-0 text-[12px] font-medium">{tpl.language.replace("_", "-")}</span>
+                      )}
                     </div>
-                    <ChevronRight className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
+                    <p className="mt-0.5 line-clamp-1 text-[12px] leading-4 text-muted-foreground">{tpl.body_text}</p>
                   </div>
+                  {/* The word, not an arrow: a template without variables is sent on this click. */}
+                  <span className="text-primary shrink-0 text-[12px] font-medium">{t("use")}</span>
                 </button>
               ))
             )}
           </div>
+          </div>
         ) : (
-          <div className="space-y-3">
-            <div className="rounded-md border border-border bg-background/50 p-3">
-              <p className="mb-1 text-xs text-muted-foreground">{t("preview")}</p>
-              <p className="whitespace-pre-wrap text-sm text-popover-foreground">
-                {needs?.authCode
-                  ? t("authPreview")
-                  : renderBodyPreview(selected.body_text, params)}
-              </p>
-              {selected.footer_text && (
-                <p className="mt-2 text-xs italic text-muted-foreground">
-                  {selected.footer_text}
-                </p>
-              )}
-            </div>
+          <div className="space-y-6">
             {needs?.authCode && (
-              <div className="space-y-1">
-                <Label htmlFor="tpl-auth-code" className="text-xs text-popover-foreground">
-                  {t("authCodeLabel")}
-                </Label>
-                <Input
-                  id="tpl-auth-code"
-                  value={authCode}
-                  maxLength={AUTH_CODE_MAX_LENGTH}
-                  autoComplete="off"
-                  onChange={(e) => setAuthCode(e.target.value)}
-                  placeholder={t("authCodePlaceholder")}
-                  className={inputClass}
-                />
-                <p className="text-[10px] text-muted-foreground">
-                  {t("authCodeHint", { max: AUTH_CODE_MAX_LENGTH })}
-                </p>
-              </div>
+              <GroupedList footer={t("authCodeHint", { max: AUTH_CODE_MAX_LENGTH })}>
+                <GroupedListField stacked htmlFor="tpl-auth-code" label={t("authCodeLabel")}>
+                  <Input
+                    id="tpl-auth-code"
+                    value={authCode}
+                    maxLength={AUTH_CODE_MAX_LENGTH}
+                    autoComplete="off"
+                    onChange={(e) => setAuthCode(e.target.value)}
+                    placeholder={t("authCodePlaceholder")}
+                    className={stackedInput}
+                  />
+                </GroupedListField>
+              </GroupedList>
             )}
             {needs?.location && (
-              <div className="space-y-2 rounded-md border border-border p-3">
-                <p className="text-xs font-medium text-popover-foreground">{t("locationTitle")}</p>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-1">
-                    <Label htmlFor="tpl-loc-lat" className="text-xs text-popover-foreground">{t("latitude")}</Label>
-                    <Input
-                      id="tpl-loc-lat"
-                      inputMode="decimal"
-                      value={location.latitude}
-                      onChange={(e) => setLocation((l) => ({ ...l, latitude: e.target.value }))}
-                      placeholder="37.4847"
-                      aria-invalid={!!location.latitude && lat === null}
-                      className={inputClass}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="tpl-loc-lng" className="text-xs text-popover-foreground">{t("longitude")}</Label>
-                    <Input
-                      id="tpl-loc-lng"
-                      inputMode="decimal"
-                      value={location.longitude}
-                      onChange={(e) => setLocation((l) => ({ ...l, longitude: e.target.value }))}
-                      placeholder="-122.1484"
-                      aria-invalid={!!location.longitude && lng === null}
-                      className={inputClass}
-                    />
-                  </div>
+              <GroupedList
+                header={t("locationTitle")}
+                footer={((location.latitude && lat === null) || (location.longitude && lng === null)) ? (
+                  <span className="text-destructive">{t("locationInvalid")}</span>
+                ) : undefined}
+              >
+                <GroupedListField htmlFor="tpl-loc-lat" label={t("latitude")}>
+                  <Input
+                    id="tpl-loc-lat"
+                    inputMode="decimal"
+                    value={location.latitude}
+                    onChange={(e) => setLocation((l) => ({ ...l, latitude: e.target.value }))}
+                    placeholder="37.4847"
+                    aria-invalid={!!location.latitude && lat === null}
+                    className={rowInput}
+                  />
+                </GroupedListField>
+                <GroupedListField htmlFor="tpl-loc-lng" label={t("longitude")}>
+                  <Input
+                    id="tpl-loc-lng"
+                    inputMode="decimal"
+                    value={location.longitude}
+                    onChange={(e) => setLocation((l) => ({ ...l, longitude: e.target.value }))}
+                    placeholder="-122.1484"
+                    aria-invalid={!!location.longitude && lng === null}
+                    className={rowInput}
+                  />
+                </GroupedListField>
+                <div className={bareRow}>
+                  <Input
+                    aria-label={t("locationName")}
+                    value={location.name}
+                    onChange={(e) => setLocation((l) => ({ ...l, name: e.target.value }))}
+                    placeholder={t("locationName")}
+                    className={stackedInput}
+                  />
                 </div>
-                {((location.latitude && lat === null) || (location.longitude && lng === null)) && (
-                  <p className="text-[10px] text-destructive">{t("locationInvalid")}</p>
-                )}
-                <Input
-                  aria-label={t("locationName")}
-                  value={location.name}
-                  onChange={(e) => setLocation((l) => ({ ...l, name: e.target.value }))}
-                  placeholder={t("locationName")}
-                  className={inputClass}
-                />
-                <Input
-                  aria-label={t("locationAddress")}
-                  value={location.address}
-                  onChange={(e) => setLocation((l) => ({ ...l, address: e.target.value }))}
-                  placeholder={t("locationAddress")}
-                  className={inputClass}
-                />
-              </div>
+                <div className={bareRow}>
+                  <Input
+                    aria-label={t("locationAddress")}
+                    value={location.address}
+                    onChange={(e) => setLocation((l) => ({ ...l, address: e.target.value }))}
+                    placeholder={t("locationAddress")}
+                    className={stackedInput}
+                  />
+                </div>
+              </GroupedList>
             )}
             {needs?.offerExpiration && (
-              <div className="space-y-1">
-                <Label htmlFor="tpl-offer-ends" className="text-xs text-popover-foreground">
-                  {t("offerEndsLabel")}
-                </Label>
-                <Input
-                  id="tpl-offer-ends"
-                  type="datetime-local"
-                  value={offerEnds}
-                  onChange={(e) => setOfferEnds(e.target.value)}
-                  aria-invalid={offerInPast}
-                  className={inputClass}
-                />
-                {offerInPast && (
-                  <p className="text-[10px] text-destructive">{t("offerEndsPast")}</p>
-                )}
-              </div>
+              <GroupedList footer={offerInPast ? <span className="text-destructive">{t("offerEndsPast")}</span> : undefined}>
+                <GroupedListField stacked htmlFor="tpl-offer-ends" label={t("offerEndsLabel")}>
+                  <DatePicker id="tpl-offer-ends" time label={t("offerEndsLabel")} value={offerEnds} onChange={(v) => setOfferEnds(v)} invalid={offerInPast} variant="field" />
+                </GroupedListField>
+              </GroupedList>
             )}
             {needs?.couponButtons.map((b) => (
-              <div key={`coupon-${b.index}`} className="space-y-1">
-                <Label htmlFor="tpl-coupon" className="text-xs text-popover-foreground">
-                  {t("couponLabel", { text: b.text })}
-                </Label>
-                <Input
-                  id="tpl-coupon"
-                  value={couponCode}
-                  maxLength={COUPON_CODE_MAX_LENGTH}
-                  onChange={(e) => setCouponCode(e.target.value)}
-                  placeholder={b.example}
-                  className={inputClass}
-                />
-                <p className="text-[10px] text-muted-foreground">{t("couponHint")}</p>
-              </div>
+              <GroupedList key={`coupon-${b.index}`} footer={t("couponHint")}>
+                <GroupedListField stacked htmlFor="tpl-coupon" label={t("couponLabel", { text: b.text })}>
+                  <Input
+                    id="tpl-coupon"
+                    value={couponCode}
+                    maxLength={COUPON_CODE_MAX_LENGTH}
+                    onChange={(e) => setCouponCode(e.target.value)}
+                    placeholder={b.example}
+                    className={stackedInput}
+                  />
+                </GroupedListField>
+              </GroupedList>
             ))}
-            {needs && needs.headerVarCount > 0 && (
-              <div className="space-y-1">
-                <Label className="text-xs text-popover-foreground">
-                  {t("headerVarLabel", { var: "{{1}}" })}
-                </Label>
-                <Input
-                  value={headerText}
-                  onChange={(e) => setHeaderText(e.target.value)}
-                  placeholder={t("headerValuePlaceholder")}
-                  className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
-                />
-              </div>
+            {needs && (needs.headerVarCount > 0 || needs.bodyVars.length > 0) && (
+              <GroupedList>
+                {needs.headerVarCount > 0 && (
+                  <GroupedListField label={t("headerVarLabel", { var: "{{1}}" })}>
+                    <Input
+                      value={headerText}
+                      onChange={(e) => setHeaderText(e.target.value)}
+                      placeholder={t("headerValuePlaceholder")}
+                      className={rowInput}
+                    />
+                  </GroupedListField>
+                )}
+                {needs.bodyVars.map((v, i) => (
+                  <GroupedListField key={v} label={t("bodyVarLabel", { var: `{{${v}}}` })}>
+                    <Input
+                      value={params[i] ?? ""}
+                      onChange={(e) => {
+                        const next = [...params];
+                        next[i] = e.target.value;
+                        setParams(next);
+                      }}
+                      placeholder={t("bodyValuePlaceholder", { val: `{{${v}}}` })}
+                      className={rowInput}
+                    />
+                  </GroupedListField>
+                ))}
+              </GroupedList>
             )}
-            {needs?.bodyVars.map((v, i) => (
-              <div key={v} className="space-y-1">
-                <Label className="text-xs text-popover-foreground">{t("bodyVarLabel", { var: `{{${v}}}` })}</Label>
-                <Input
-                  value={params[i] ?? ""}
-                  onChange={(e) => {
-                    const next = [...params];
-                    next[i] = e.target.value;
-                    setParams(next);
-                  }}
-                  placeholder={t("bodyValuePlaceholder", { val: `{{${v}}}` })}
-                  className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
-                />
-              </div>
-            ))}
             {needs?.urlButtons.map((slot) => (
-              <div key={slot.index} className="space-y-1">
-                <Label className="text-xs text-popover-foreground">
-                  {t("urlButtonVarLabel", { text: slot.text, var: "{{1}}" })}
-                </Label>
-                <Input
-                  value={buttonParams[slot.index] ?? ""}
-                  onChange={(e) =>
-                    setButtonParams((prev) => ({
-                      ...prev,
-                      [slot.index]: e.target.value,
-                    }))
-                  }
-                  placeholder={t("urlSuffixValuePlaceholder")}
-                  className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
-                />
-                <p className="text-[10px] text-muted-foreground break-all">
+              <GroupedList key={slot.index} footer={
+                <span className="break-all">
                   {t("finalUrl", { url: slot.url.replace(/\{\{1\}\}/g, buttonParams[slot.index] || "{{1}}") })}
-                </p>
-              </div>
+                </span>
+              }>
+                <GroupedListField stacked label={t("urlButtonVarLabel", { text: slot.text, var: "{{1}}" })}>
+                  <Input
+                    value={buttonParams[slot.index] ?? ""}
+                    onChange={(e) =>
+                      setButtonParams((prev) => ({
+                        ...prev,
+                        [slot.index]: e.target.value,
+                      }))
+                    }
+                    placeholder={t("urlSuffixValuePlaceholder")}
+                    className={stackedInput}
+                  />
+                </GroupedListField>
+              </GroupedList>
             ))}
             {needs?.cards
               .filter((c) => c.bodyVars.length > 0 || c.urlButtons.length > 0)
               .map((c) => (
-                <div key={`card-${c.index}`} className="space-y-2 rounded-md border border-border p-3">
-                  <p className="text-xs font-medium text-popover-foreground">
-                    {t("cardTitle", { n: c.index + 1 })}
-                  </p>
+                <GroupedList key={`card-${c.index}`} header={t("cardTitle", { n: c.index + 1 })}>
                   {selected.cards?.[c.index]?.body_text && (
-                    <p className="whitespace-pre-wrap text-xs text-muted-foreground">
+                    <p className={cn(bareRow, "customer-text text-muted-foreground text-[13px] break-words whitespace-pre-wrap")}>
                       {renderBodyPreview(selected.cards[c.index].body_text, cards[c.index]?.body ?? [])}
                     </p>
                   )}
                   {c.bodyVars.map((v, i) => (
-                    <Input
-                      key={v}
-                      aria-label={t("cardBodyVarLabel", { n: c.index + 1, var: `{{${v}}}` })}
-                      value={cards[c.index]?.body[i] ?? ""}
-                      onChange={(e) =>
-                        updateCard(c.index, (card) => ({
-                          ...card,
-                          body: card.body.map((x, j) => (j === i ? e.target.value : x)),
-                        }))
-                      }
-                      placeholder={t("bodyValuePlaceholder", { val: `{{${v}}}` })}
-                      className={inputClass}
-                    />
+                    <div key={v} className={bareRow}>
+                      <Input
+                        aria-label={t("cardBodyVarLabel", { n: c.index + 1, var: `{{${v}}}` })}
+                        value={cards[c.index]?.body[i] ?? ""}
+                        onChange={(e) =>
+                          updateCard(c.index, (card) => ({
+                            ...card,
+                            body: card.body.map((x, j) => (j === i ? e.target.value : x)),
+                          }))
+                        }
+                        placeholder={t("bodyValuePlaceholder", { val: `{{${v}}}` })}
+                        className={stackedInput}
+                      />
+                    </div>
                   ))}
                   {c.urlButtons.map((slot) => (
-                    <Input
-                      key={`url-${slot.index}`}
-                      aria-label={t("urlButtonVarLabel", { text: slot.text, var: "{{1}}" })}
-                      value={cards[c.index]?.buttonParams[slot.index] ?? ""}
-                      onChange={(e) =>
-                        updateCard(c.index, (card) => ({
-                          ...card,
-                          buttonParams: { ...card.buttonParams, [slot.index]: e.target.value },
-                        }))
-                      }
-                      placeholder={t("urlSuffixValuePlaceholder")}
-                      className={inputClass}
-                    />
+                    <div key={`url-${slot.index}`} className={bareRow}>
+                      <Input
+                        aria-label={t("urlButtonVarLabel", { text: slot.text, var: "{{1}}" })}
+                        value={cards[c.index]?.buttonParams[slot.index] ?? ""}
+                        onChange={(e) =>
+                          updateCard(c.index, (card) => ({
+                            ...card,
+                            buttonParams: { ...card.buttonParams, [slot.index]: e.target.value },
+                          }))
+                        }
+                        placeholder={t("urlSuffixValuePlaceholder")}
+                        className={stackedInput}
+                      />
+                    </div>
                   ))}
-                </div>
+                </GroupedList>
               ))}
           </div>
         )}
+        </div>
 
-        <DialogFooter className="gap-2">
+        {previewTpl && (
+          // The phone, as in the other send dialogs: the template as the customer will see it.
+          <div className="hidden shrink-0 justify-center @2xl:sticky @2xl:top-0 @2xl:flex @2xl:w-[264px] @2xl:self-start">
+            <PhoneFrame channel="whatsapp" title={account?.name || tI("phoneBusiness")} subtitle={tI("phoneSubtitle")}
+              compact>
+              <TemplateBubble
+                template={previewTpl}
+                header={selected ? headerText : undefined}
+                body={selected && needs?.authCode ? t("authPreview") : renderBodyPreview(previewTpl.body_text, selected ? params : [])}
+              />
+            </PhoneFrame>
+          </div>
+        )}
+        </div>
+        </div>
+        </div>
+
+        <DialogFooter className="mx-0 mb-0 flex-row flex-wrap justify-end gap-2 border-t-0">
           {selected ? (
             <>
               <Button
                 variant="outline"
                 onClick={resetSelection}
-                className="border-border text-popover-foreground hover:bg-muted"
+                className="rounded-full"
               >
-                <ArrowLeft className="h-4 w-4" />
+                <ChevronLeft className="h-4 w-4 rtl:-scale-x-100" />
                 {t("back")}
               </Button>
               <Button
                 disabled={!canConfirm}
                 onClick={confirm}
-                className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                className="rounded-full"
               >
                 {t("send")}
               </Button>
@@ -552,7 +640,7 @@ export function TemplatePicker({
             <Button
               variant="outline"
               onClick={() => handleOpenChange(false)}
-              className="border-border text-popover-foreground hover:bg-muted"
+              className="rounded-full"
             >
               {t("cancel")}
             </Button>

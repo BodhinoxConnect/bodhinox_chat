@@ -1,0 +1,92 @@
+{
+  "name": "send_template",
+  "label": "Send WhatsApp Template Message",
+  "description": "Sends an approved message template to a phone number.",
+  "type": "action",
+  "connection": "bodhinox-connect",
+  "communication": {
+    "url": "/messages",
+    "method": "POST",
+    "body": {
+      "to": "{{parameters.to}}",
+      "type": "template",
+      "template": {
+        "name": "{{first(split(parameters.template, '|'))}}",
+        "language": "{{ifempty(get(split(parameters.template, '|'), 2), undefined)}}",
+        "params": "{{if(length(parameters.params) > 0, parameters.params, undefined)}}"
+      }
+    },
+    "response": {
+      "output": "{{body.data}}",
+      "error": {
+        "type": "RuntimeError",
+        "message": "[{{statusCode}}] {{body.error.message}}",
+        "429": {
+          "type": "RateLimitError",
+          "message": "[{{statusCode}}] {{body.error.message}}"
+        }
+      }
+    }
+  },
+  "static_parameters": [],
+  "mappable_parameters": [
+    {
+      "name": "to",
+      "type": "text",
+      "label": "To",
+      "required": true,
+      "help": "With + and the country code, for example +15550100000."
+    },
+    {
+      "name": "template",
+      "type": "select",
+      "label": "Template",
+      "required": true,
+      "options": "rpc://list_templates",
+      "help": "Only approved templates are listed. When mapping, use name|language; a name alone sends the English version when there is one."
+    },
+    {
+      "name": "params",
+      "type": "array",
+      "label": "Template values",
+      "spec": {
+        "type": "text"
+      },
+      "help": "One value for each numbered placeholder in the template's text, in that order."
+    }
+  ],
+  "interface": [
+    {
+      "name": "message_id",
+      "type": "text",
+      "label": "Message ID"
+    },
+    {
+      "name": "whatsapp_message_id",
+      "type": "text",
+      "label": "WhatsApp message ID"
+    },
+    {
+      "name": "conversation_id",
+      "type": "text",
+      "label": "Conversation ID"
+    },
+    {
+      "name": "contact_id",
+      "type": "text",
+      "label": "Contact ID"
+    },
+    {
+      "name": "contact_created",
+      "type": "boolean",
+      "label": "Contact created"
+    }
+  ],
+  "samples": {
+    "message_id": "00000000-0000-4000-8000-000000000030",
+    "whatsapp_message_id": "wamid.SAMPLE",
+    "conversation_id": "00000000-0000-4000-8000-000000000002",
+    "contact_id": "00000000-0000-4000-8000-000000000001",
+    "contact_created": false
+  }
+}

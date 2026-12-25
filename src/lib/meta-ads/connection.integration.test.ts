@@ -26,6 +26,7 @@ vi.mock('./graph', async (original) => ({
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { disconnect, finishConnection, getConnection, MetaAdsError, startConnection, type MetaAdsActor } from './connection';
+import { listAdAccounts } from './graph';
 import { handleInsightsSyncJob, insightsWindow, listAdsWithInsights, queueInsightsSync } from './insights';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -132,7 +133,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Meta ad connection on Postg
     await owner.query(`INSERT INTO ad_referrals(account_id,contact_id,wa_message_id,source_id,source_type,ctwa_clid)
       VALUES($1,$2,$3,$4,'ad','clid')`, [accountB, contact, `wamid.${seed}`, `84${seed}`]);
     await handleInsightsSyncJob(accountB, {});
-    const { since, until } = insightsWindow();
+    // Chats are counted on workspace-timezone days; ending the range a day after the UTC date keeps today's chat
+    // inside it when the two dates differ (00:00-05:30 IST).
+    const { since } = insightsWindow();
+    const until = insightsWindow(Date.now() + 86_400_000).until;
     const ads = await listAdsWithInsights({ ...asB, role: 'viewer' }, { level: 'ad', from: since, to: until });
     expect(ads.rows).toEqual([expect.objectContaining({ id: `84${seed}`, spend: 12.5, conversationsStarted: 3, conversationsInBodhinox: 1 })]);
     expect(ads.insightsSyncedAt).not.toBeNull();
@@ -162,5 +166,28 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Meta ad connection on Postg
     expect((await listAdsWithInsights(viewer, { level: 'ad', from: '2026-01-10', to: '2026-01-10' })).rows).toEqual([]);
     // Workspace B never sees workspace A's chats.
     expect((await listAdsWithInsights(asB, { level: 'ad', from: '2026-01-11', to: '2026-01-11' })).rows).toEqual([]);
+  });
+
+  it('keeps the daily budget cap when the same ad account is connected again, and not for another ad account or workspace', async () => {
+    const live = async (account: string) => (await owner.query(
+      "SELECT ad_account_id, max_daily_budget_minor::text AS cap FROM meta_ad_connections WHERE account_id=$1 AND status='active'", [account])).rows[0];
+    const reconnect = async (actor: MetaAdsActor, adAccountId = choice.adAccountId) => {
+      await disconnect(actor);
+      await startConnection(actor, 'cap');
+      await finishConnection(actor, { ...choice, adAccountId });
+    };
+    await owner.query("UPDATE meta_ad_connections SET max_daily_budget_minor=70000 WHERE account_id=$1 AND status='active'", [accountB]);
+    await reconnect(asB);
+    expect(await live(accountB)).toEqual({ ad_account_id: choice.adAccountId, cap: '70000' });
+
+    const other = `86${seed}`;
+    vi.mocked(listAdAccounts).mockResolvedValueOnce([{ id: other, name: 'Other', currency: 'INR', businessId: null }]);
+    await reconnect(asB, other);
+    expect(await live(accountB)).toEqual({ ad_account_id: other, cap: null });
+
+    // Workspace A connects the ad account B had a cap for: it gets none of it.
+    await disconnect(asB);
+    await reconnect(asA);
+    expect(await live(accountA)).toEqual({ ad_account_id: choice.adAccountId, cap: null });
   });
 });

@@ -7,16 +7,14 @@
 // admins and owners save. The save re-reads the stored settings first and sends
 // only this setting's change, so it never reverts another card's edit.
 import { useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
-import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { authFetch } from '@/lib/auth/client';
 import { PAUSE_MINUTES_CHOICES } from '@/lib/flows/types';
 import type { WorkspaceInboxSettings } from '@/lib/inbox/inbox-settings';
-import { INBOX_BEHAVIOUR_KEYS } from '@/types';
+import { OTHER_CARD_INBOX_KEYS } from '@/types';
 import { cn } from '@/lib/utils';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsRow } from '../settings-row';
 
@@ -32,7 +30,7 @@ async function readSettings(): Promise<WorkspaceInboxSettings> {
 /** The PUT body: the stored settings without the other Stage 5 settings (kept as stored), plus this one. */
 export function pauseSettingsBody(stored: WorkspaceInboxSettings, minutes: number | null): Record<string, unknown> {
   const body: Record<string, unknown> = { ...stored };
-  for (const key of INBOX_BEHAVIOUR_KEYS) delete body[key];
+  for (const key of OTHER_CARD_INBOX_KEYS) delete body[key];
   return { ...body, agent_reply_pause_minutes: minutes };
 }
 
@@ -62,20 +60,24 @@ export function AutomationPauseCard({ canEdit }: { canEdit: boolean }) {
   const options: (number | null)[] = [null, ...(PAUSE_MINUTES_CHOICES as readonly (number | null)[]).filter((m) => m !== null)];
   if (minutes !== null && !options.includes(minutes)) options.push(minutes);
 
-  const save = async () => {
+  // The choice saves at once; one that could not be saved goes back.
+  const save = async (next: number | null) => {
+    const before = minutes;
+    setMinutes(next);
     setSaving(true);
     try {
       const stored = await readSettings();
       const res = await authFetch('/api/inbox/settings', {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(pauseSettingsBody(stored, minutes)),
+        body: JSON.stringify(pauseSettingsBody(stored, next)),
       });
       if (!res.ok) throw new Error('save failed');
       const json = (await res.json()) as { settings: WorkspaceInboxSettings };
       setMinutes(json.settings.agent_reply_pause_minutes ?? null);
       toast.success(t('saved'));
     } catch {
+      setMinutes(before);
       toast.error(tCommon('error'));
     } finally {
       setSaving(false);
@@ -87,13 +89,7 @@ export function AutomationPauseCard({ canEdit }: { canEdit: boolean }) {
   return (
     <SettingsGroup
       title={t('title')}
-      footer={<>{t('description')}{ready && !canEdit ? <> {tCommon('readOnly')}</> : null}</>}
-      action={ready && canEdit ? (
-        <Button size="sm" className="min-h-11 sm:min-h-8" onClick={save} disabled={saving}>
-          {saving && <Loader2 className="size-4 animate-spin" aria-hidden />}
-          {t('save')}
-        </Button>
-      ) : undefined}
+      footer={ready && !canEdit ? `${t('description')} ${tCommon('readOnly')}` : t('description')}
     >
         {loading ? (
           <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-4 px-4 py-3')} role="status" aria-label={tCommon('loading')}>
@@ -105,7 +101,7 @@ export function AutomationPauseCard({ canEdit }: { canEdit: boolean }) {
         ) : (
           <SettingsRow label={t('label')} htmlFor="agent-reply-pause">
             <Select value={toValue(minutes)} disabled={!canEdit || saving}
-              onValueChange={(value) => setMinutes(value === NEVER || value === null ? null : Number(value))}>
+              onValueChange={(value) => { if (value && value !== toValue(minutes)) void save(value === NEVER ? null : Number(value)); }}>
               <SelectTrigger id="agent-reply-pause" className="w-full">
                 <SelectValue>{label(minutes)}</SelectValue>
               </SelectTrigger>

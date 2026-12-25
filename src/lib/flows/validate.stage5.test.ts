@@ -2,10 +2,14 @@
 // intent match, the new steps (actions, randomizer, smart delay, Google
 // Sheets), the new condition subjects, "save answer to", AI goals, buy
 // buttons, and the mixed comment-and-message flow shape.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { findCrossFlowLoop, validateFlowForActivation } from './validate';
 import { previewAcceptsText, startPreview, choose } from './preview';
 import type { BuilderNode } from '@/components/flows/shared';
+import { getT } from '@/lib/i18n/translate';
+import { getFlowTemplate } from './templates';
+
+const tDelay = getT('Flows.nodes.smartDelay');
 
 const FLOW_ID = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -19,6 +23,109 @@ const end = n('end', 'end', {});
 const via = (step: ReturnType<typeof n>) => [n('start', 'start', { next_node_key: step.node_key }), step, end];
 const errors = (issues: ReturnType<typeof validateFlowForActivation>) => issues.filter((i) => i.severity === 'error');
 const fields = (issues: ReturnType<typeof validateFlowForActivation>) => errors(issues).map((i) => i.field);
+
+describe('Record consent on WhatsApp (v1.1-i)', () => {
+  const t = getT('Validation.flows');
+  const step = (channel: string, state = 'opted_in') => via(n('act', 'actions', { actions: [{ type: 'set_channel_consent', channel, state }], next_node_key: 'end' }));
+  const messages = (flow: Parameters<typeof validateFlowForActivation>[0], channel: string, consentV2?: boolean, state?: string) =>
+    errors(validateFlowForActivation(flow, step(channel, state), { consentV2 })).map((i) => i.message);
+
+  it('is valid only in a WhatsApp flow with the switch on', () => {
+    expect(messages(wa, 'whatsapp', true)).toEqual([]);
+    expect(messages(wa, 'whatsapp', true, 'opted_out')).toEqual([]);
+    for (const off of [false, undefined]) expect(messages(wa, 'whatsapp', off).join()).toContain(t('consentStepUnavailable'));
+    expect(messages(ig, 'whatsapp', true).join()).toContain(t('consentStepUnavailable'));
+    expect(messages({ ...ig, channel_scope: 'any' as const }, 'whatsapp', true)).not.toEqual([]);
+    expect(messages(wa, 'whatsapp', true, 'maybe')).not.toEqual([]);
+    expect(messages(ig, 'instagram')).toEqual([]);
+  });
+
+  describe('publish warning when it is not the direct target of a button', () => {
+    const consent = (state = 'opted_in', channel = 'whatsapp') => ({ type: 'set_channel_consent', channel, state });
+    const act = (action = consent()) => n('act', 'actions', { actions: [action], next_node_key: 'end' });
+    const start = (next: string) => n('start', 'start', { next_node_key: next });
+    const ask = (next: string) => n('ask', 'send_buttons', { text: 'Offers?', buttons: [
+      { reply_id: 'yes', title: 'Yes', next_node_key: next }, { reply_id: 'no', title: 'No', next_node_key: 'end' }] });
+    const warnings = (nodes: ReturnType<typeof n>[], flow: Parameters<typeof validateFlowForActivation>[0] = wa) =>
+      validateFlowForActivation(flow, nodes, { consentV2: true }).filter((i) => i.message === getT('Flows.nodes.actions')('consentNeedsButton'));
+
+    it('is silent right after a button, a list option or a template button', () => {
+      const list = n('ask', 'send_list', { text: 'Pick', button_label: 'Open', sections: [{ title: 'S', rows: [{ reply_id: 'yes', title: 'Yes', next_node_key: 'act' }] }] });
+      const template = n('ask', 'send_template', { template_name: 'offer', language: 'en', buttons: [{ reply_id: 'yes', title: 'Yes', next_node_key: 'act' }] });
+      for (const question of [ask('act'), list, template]) expect(warnings([start('ask'), question, act(), end])).toEqual([]);
+    });
+
+    it('warns after a plain step, after a message that follows the button, and when only one of two ways in is a button', () => {
+      const expected = [expect.objectContaining({ severity: 'warning', scope: 'node', node_key: 'act', field: 'actions.0' })];
+      const say = n('say', 'send_message', { text: 'Thanks', next_node_key: 'act' });
+      expect(warnings([start('act'), act(), end])).toEqual(expected);
+      expect(warnings([start('ask'), ask('say'), say, act(), end])).toEqual(expected);
+      const split = n('split', 'randomizer', { paths: [{ next_node_key: 'ask' }, { next_node_key: 'act' }] });
+      expect(warnings([start('split'), split, ask('act'), act(), end])).toEqual(expected);
+      // A template without buttons goes on by itself, so it proves nothing.
+      expect(warnings([start('tpl'), n('tpl', 'send_template', { template_name: 'offer', language: 'en', next_node_key: 'act' }), act(), end])).toEqual(expected);
+    });
+
+    it('always warns for a question’s typed answer', () => {
+      const question = n('q', 'collect_input', { text: 'Offers?', var_key: 'offers', next_node_key: 'end', on_success_actions: [consent()] });
+      expect(warnings([start('ask'), ask('q'), question, end])).toEqual([expect.objectContaining({ severity: 'warning', node_key: 'q', field: 'on_success_actions.0' })]);
+    });
+
+    it('is silent for an opt-out, for Instagram and for the "Ask for consent" starter', () => {
+      expect(warnings([start('act'), act(consent('opted_out')), end])).toEqual([]);
+      expect(warnings([start('act'), act(consent('opted_in', 'instagram')), end], ig)).toEqual([]);
+      // The starter is listed only with its switch on.
+      vi.stubEnv('CONSENT_STATUS_V2_ENABLED', 'true');
+      const starter = getFlowTemplate('ask_for_consent')!;
+      vi.unstubAllEnvs();
+      const nodes = starter.nodes.map((node) => n(node.node_key, node.node_type, node.config as unknown as Record<string, unknown>));
+      expect(warnings(nodes)).toEqual([]);
+      expect(errors(validateFlowForActivation({ ...wa, entry_node_id: starter.entry_node_id }, nodes, { consentV2: true }))).toEqual([]);
+    });
+  });
+});
+
+describe('Add to Mailchimp list (v2.4-g)', () => {
+  const ask = (key: string, yesId: string, next: string) => n(key, 'send_buttons', { text: 'Emails too?', buttons: [
+    { reply_id: yesId, title: 'Yes', next_node_key: next }, { reply_id: `${key}_no`, title: 'No', next_node_key: 'end' }] });
+  const act = (action: Record<string, unknown>) => n('act', 'actions', { actions: [action], next_node_key: 'end' });
+  const step = (action: Record<string, unknown>) => [n('start', 'start', { next_node_key: 'ask' }), ask('ask', 'yes_emails', 'act'), act(action), end];
+  it('wave 27 review: the consent button must be on exactly one step', () => {
+    const tA = getT('Flows.nodes.actions');
+    const action = { type: 'add_to_email_list', consent_reply_id: 'btn_1' };
+    // Two questions both use btn_1 (reply ids are only unique within a step): a "Yes" on the other one must not count.
+    const two = [n('start', 'start', { next_node_key: 'q1' }), ask('q1', 'btn_1', 'q2'), ask('q2', 'btn_1', 'act'), act(action), end];
+    const issues = errors(validateFlowForActivation(wa, two));
+    expect(issues).toContainEqual(expect.objectContaining({ node_key: 'act', field: 'actions.0', message: tA('emailListButtonNotUnique') }));
+    // No step has the id.
+    const none = [n('start', 'start', { next_node_key: 'act' }), act(action), end];
+    expect(errors(validateFlowForActivation(wa, none))).toContainEqual(expect.objectContaining({ node_key: 'act', field: 'actions.0', message: tA('emailListNeedsButton') }));
+    // A list row counts as a step too.
+    const list = n('q2', 'send_list', { text: 'Pick', button_label: 'Open', sections: [{ title: 'S', rows: [{ reply_id: 'btn_1', title: 'Yes', next_node_key: 'act' }] }] });
+    expect(errors(validateFlowForActivation(wa, [n('start', 'start', { next_node_key: 'q1' }), ask('q1', 'btn_1', 'q2'), list, act(action), end])))
+      .toContainEqual(expect.objectContaining({ message: tA('emailListButtonNotUnique') }));
+    // A question's actions on a valid answer get the same check.
+    const q = n('q', 'collect_input', { text: 'Email?', var_key: 'email', next_node_key: 'end', on_success_actions: [action] });
+    expect(errors(validateFlowForActivation(wa, [n('start', 'start', { next_node_key: 'q' }), q, end])))
+      .toContainEqual(expect.objectContaining({ node_key: 'q', field: 'on_success_actions.0', message: tA('emailListNeedsButton') }));
+  });
+  it('left-c: in an Instagram flow the consent button needs plain text', () => {
+    const plain = getT('Flows.nodes.actions')('emailListButtonPlainTitle');
+    const titled = (title: string) => step({ type: 'add_to_email_list', consent_reply_id: 'yes_emails' }).map((node) => (node.node_key !== 'ask' ? node
+      : { ...node, config: { ...node.config, buttons: [{ reply_id: 'yes_emails', title, next_node_key: 'act' }] } }));
+    const refused = (flow: typeof ig | typeof wa, title: string) => errors(validateFlowForActivation(flow, titled(title))).some((i) => i.message === plain && i.field === 'actions.0');
+    expect(refused(ig, 'Yes {{contact.name}}')).toBe(true);
+    expect(refused(ig, 'Yes please')).toBe(false);
+    expect(refused(wa, 'Yes {{contact.name}}')).toBe(false);
+  });
+  it('needs its consent button: one naming it is valid on both channels; none, a blank one or extra keys are refused', () => {
+    expect(errors(validateFlowForActivation(wa, step({ type: 'add_to_email_list', consent_reply_id: 'yes_emails' })))).toEqual([]);
+    expect(errors(validateFlowForActivation(ig, step({ type: 'add_to_email_list', consent_reply_id: 'yes_emails' })))).toEqual([]);
+    for (const bad of [{}, { consent_reply_id: '' }, { consent_reply_id: '  ' }, { consent_reply_id: 7 }, { consent_reply_id: 'y'.repeat(257) }])
+      expect(errors(validateFlowForActivation(wa, step({ type: 'add_to_email_list', ...bad })))).not.toEqual([]);
+    expect(errors(validateFlowForActivation(wa, step({ type: 'add_to_email_list', consent_reply_id: 'yes_emails', list_id: 'abc' })))).not.toEqual([]);
+  });
+});
 
 describe('multiple triggers', () => {
   const nodes = via(n('msg', 'send_message', { text: 'Hi', next_node_key: 'end' }));
@@ -83,6 +190,16 @@ describe('trigger settings', () => {
     }
   });
 
+  it('accepts when the public reply is posted, and needs a reply to keep as a backup (igp-c)', () => {
+    const check = (config: Record<string, unknown>) =>
+      fields(validateFlowForActivation({ ...comment, trigger_config: { post_scope: 'any', ...config } }, nodes));
+    for (const ok of [{}, { public_reply_when: 'always' }, { public_reply_when: 'dm_refused', public_replies: ['Please message us'] }])
+      expect(check(ok)).toEqual([]);
+    for (const bad of ['never', 1, true, null]) expect(check({ public_reply_when: bad })).toContain('trigger_config.public_reply_when');
+    for (const public_replies of [undefined, [], [' ']])
+      expect(check({ public_reply_when: 'dm_refused', public_replies })).toEqual(['trigger_config.public_replies']);
+  });
+
   it('needs an intent sentence of at most 300 characters, and warns without AI', () => {
     const msg = via(n('msg', 'send_message', { text: 'Hi', next_node_key: 'end' }));
     const intent = (text: unknown, aiConfigured?: boolean) => validateFlowForActivation({ ...ig, trigger_config: { keywords: [], match_type: 'intent', intent: text } }, msg, { aiConfigured });
@@ -114,21 +231,29 @@ describe('new steps', () => {
     expect(errors(split([{ id: 'A', weight: 50, next_node_key: 'end' }, { id: 'B', weight: 50, next_node_key: 'b' }]))).toEqual([]);
     expect(fields(split([{ id: 'A', weight: 60, next_node_key: 'end' }, { id: 'B', weight: 30, next_node_key: 'b' }]))).toEqual(['paths']);
     expect(fields(split([{ id: 'A', weight: 100, next_node_key: 'end' }]))).toEqual(['paths']);
-    expect(fields(split([{ id: 'A', weight: 50, next_node_key: 'end' }, { id: 'B', weight: 50, next_node_key: '' }]))).toEqual(['paths.1.next_node_key']);
+    expect(fields(split([{ id: 'A', weight: 50, next_node_key: 'end' }, { id: 'B', weight: 50, next_node_key: '' }]))).toEqual([]);
+    expect(fields(split([{ id: 'A', weight: 50, next_node_key: 'end' }, { id: 'B', weight: 50, next_node_key: 'gone' }]))).toEqual(['paths.1.next_node_key']);
   });
 
-  it('Smart delay: a valid wait and next step; on Instagram a long wait is a warning, not a block', () => {
+  it('Smart delay: a valid wait and next step; on Instagram and WhatsApp a long wait is a warning, not a block', () => {
     const delay = (config: Record<string, unknown>, flow: typeof ig | typeof wa = ig) => validateFlowForActivation(flow, via(n('d', 'smart_delay', { next_node_key: 'end', ...config })));
     expect(delay({ mode: 'duration', amount: 2, unit: 'hours' })).toEqual([]);
     const long = delay({ mode: 'duration', amount: 2, unit: 'days' });
     expect(errors(long)).toEqual([]);
     expect(long).toEqual([expect.objectContaining({ severity: 'warning', node_key: 'd' })]);
-    expect(delay({ mode: 'duration', amount: 2, unit: 'days' }, wa)).toEqual([]);
+    expect(long[0].message).toBe(tDelay('instagramWarning'));
+    // WhatsApp (row 6): a wait past 24 hours warns that only a template gets through; it still publishes.
+    const waLong = delay({ mode: 'duration', amount: 2, unit: 'days' }, wa);
+    expect(waLong).toEqual([expect.objectContaining({ severity: 'warning', node_key: 'd', field: 'mode', message: tDelay('whatsappWarning') })]);
+    expect(delay({ mode: 'until_date', date: '2030-01-01T10:00:00Z' }, wa)).toEqual([expect.objectContaining({ severity: 'warning', message: tDelay('whatsappWarning') })]);
+    expect(delay({ mode: 'duration', amount: 2, unit: 'hours' }, wa)).toEqual([]);
+    expect(delay({ mode: 'duration', amount: 23, unit: 'hours' }, wa)).toEqual([]);
+    expect(delay({ mode: 'duration', amount: 25, unit: 'hours' }, wa)).toEqual([expect.objectContaining({ severity: 'warning' })]);
     expect(fields(delay({ mode: 'duration', amount: 400, unit: 'days' }, wa))).toEqual(['amount']);
     expect(fields(delay({ mode: 'until_date', date: 'soon' }, wa))).toEqual(['date']);
     expect(fields(delay({ mode: 'duration', amount: 1, unit: 'hours', send_window: { from: '25:00', to: '10:00', weekdays: [] } }, wa))).toEqual(['send_window']);
     expect(fields(delay({ mode: 'duration', amount: 1, unit: 'hours', timezone: 'Mars/Base' }, wa))).toEqual(['timezone']);
-    expect(fields(validateFlowForActivation(wa, via(n('d', 'smart_delay', { mode: 'duration', amount: 1, unit: 'hours' }))))).toEqual(['next_node_key']);
+    expect(fields(validateFlowForActivation(wa, via(n('d', 'smart_delay', { mode: 'duration', amount: 1, unit: 'hours' }))))).toEqual([]);
   });
 
   it('Google Sheets: an operation, a sheet, columns and a next step', () => {
@@ -183,10 +308,33 @@ describe('conditions, save to, goals and buy buttons', () => {
       n('ai', 'ai_reply', { next_node_key: 'end', handoff_next: 'end', ...config }), end]));
     expect(ai({ goals: [{ type: 'share_link', url: 'https://shop.example/x' }, { type: 'capture_lead', fields: ['email', `custom:${UUID}`], on_refusal: 'continue' }],
       finish_next: 'end' })).not.toEqual(expect.arrayContaining(['goals', 'finish_next']));
-    expect(ai({ goals: [{ type: 'grow_followers' }] })).toContain('finish_next');
+    // No finish step: the run ends when the goals are done.
+    expect(ai({ goals: [{ type: 'grow_followers' }] })).not.toContain('finish_next');
+    expect(ai({ goals: [{ type: 'grow_followers' }], finish_next: 'gone' })).toContain('finish_next');
     expect(ai({ goals: Array.from({ length: 4 }, () => ({ type: 'grow_followers' })), finish_next: 'end' })).toContain('goals');
     expect(ai({ goals: [{ type: 'capture_lead', fields: ['password'], on_refusal: 'maybe' }], finish_next: 'end' }))
       .toEqual(expect.arrayContaining(['goals.0.fields', 'goals.0.on_refusal']));
+  });
+
+  it('row 8: tasks that save to fields need the finish step, like a lead goal', () => {
+    const ai = (config: Record<string, unknown>) => fields(validateFlowForActivation(wa, [n('start', 'start', { next_node_key: 'ai' }),
+      n('ai', 'ai_reply', { next_node_key: 'end', handoff_next: 'end', ...config }), end]));
+    const tasks = [{ text: 'Ask for their email', save_to: { target: 'contact_field', key: 'email' } }];
+    expect(ai({ tasks })).not.toContain('finish_next');
+    expect(ai({ tasks, finish_next: 'gone' })).toContain('finish_next');
+    expect(ai({ tasks, finish_next: 'end' })).not.toContain('finish_next');
+    // Tasks that save nothing keep the plain AI step (no finish port).
+    expect(ai({ tasks: [{ text: 'Be kind' }] })).not.toContain('finish_next');
+  });
+
+  it('row 8: grow followers is refused on WhatsApp, a warning on both channels, fine on Instagram', () => {
+    const steps = [n('start', 'start', { next_node_key: 'ai' }),
+      n('ai', 'ai_reply', { next_node_key: 'end', handoff_next: 'end', finish_next: 'end', goals: [{ type: 'grow_followers' }] }), end];
+    const goalIssues = (scope: 'whatsapp' | 'instagram' | 'any') =>
+      validateFlowForActivation({ ...ig, channel_scope: scope }, steps).filter((i) => i.node_key === 'ai' && i.field === 'goals');
+    expect(goalIssues('whatsapp').map((i) => i.severity)).toEqual(['error']);
+    expect(goalIssues('any').map((i) => i.severity)).toEqual(['warning']);
+    expect(goalIssues('instagram')).toEqual([]);
   });
 
   it('a buy button needs a valid amount and currency, and payments on publish', () => {

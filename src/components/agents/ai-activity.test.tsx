@@ -11,7 +11,7 @@ import {
   ActivityDetailBody, ActivityResults, AiActivity, INITIAL_ACTIVITY_STATE, createActivityLoader,
   type ActivityDetail, type ActivityEvent, type ActivityState, type Filters,
 } from './ai-activity';
-import { requestedActivitySection, requestedTab, visibleActivitySections, visibleAgentTabs } from './agent-tabs';
+import { movedTabHref, requestedTab, visibleAgentTabs } from './agent-tabs';
 import { ALL_REPLY_EVENT_REASONS, REPLY_EVENT_OUTCOMES } from '@/lib/ai/reply-event-codes';
 
 type Catalogue = Record<string, Record<string, unknown>>;
@@ -45,7 +45,7 @@ describe('AI activity labels', () => {
 
   it('renders the filters and a loading state before the first page arrives', () => {
     const html = render(<AiActivity />);
-    expect(html).toContain('AI activity');
+    expect(html).toContain('Khaga activity');
     expect(html).toContain('Any outcome');
     expect(html).toContain('Any reason');
     expect(html).toContain('Last 7 days');
@@ -84,6 +84,25 @@ describe('AI activity states', () => {
     expect(html).toContain('href="/inbox?c=44444444-4444-4444-8444-444444444444"');
     expect(html).toContain('Open conversation');
     expect(render(<ActivityDetailBody detail={{ ...detail, conversation_id: null }} onClose={noop} />)).not.toContain('/inbox');
+  });
+
+  it('leaves out the numbers a skipped message never had', () => {
+    const detail: ActivityDetail = {
+      ...event('e1'), conversation_id: null, customer_text: 'hi', reply_text: null, sources: [], confidence: null, guard_flags: [],
+      provider: null, model: null, latency_ms: null, total_tokens: 0, prompt_tokens: 0, completion_tokens: 0,
+    };
+    const html = render(<ActivityDetailBody detail={detail} onClose={noop} />);
+    for (const label of ['Confidence', 'Provider', 'Model', 'Tokens', 'Time taken']) expect(html).not.toContain(label);
+  });
+
+  it('names safety flags in words, a new one too', () => {
+    const detail: ActivityDetail = {
+      ...event('e1'), conversation_id: null, customer_text: 'hi', reply_text: null, sources: [], confidence: null,
+      guard_flags: ['claim_dosage', 'brand_new_flag'], provider: null, prompt_tokens: 0, completion_tokens: 0,
+    };
+    const html = render(<ActivityDetailBody detail={detail} onClose={noop} />);
+    for (const text of ['Gave a medicine dose', 'Another safety check']) expect(html).toContain(text);
+    expect(html).not.toMatch(/claim_dosage|brand_new_flag/);
   });
 });
 
@@ -149,39 +168,40 @@ describe('AI activity loader', () => {
 });
 
 describe('AI Agents tabs', () => {
-  it('has at most five tabs, with Learnings, Usage and Quality inside Activity', () => {
-    expect(visibleAgentTabs('owner')).toEqual(['agents', 'knowledge', 'features', 'setup', 'activity']);
-    expect(visibleActivitySections('owner')).toEqual(['quality', 'learnings', 'usage', 'log']);
+  it('has Agents, Knowledge, Activity, Quality and Learnings, in order', () => {
+    expect(visibleAgentTabs('owner')).toEqual(['agents', 'knowledge', 'activity', 'quality', 'learnings']);
   });
 
-  it('shows an agent only Learnings inside Activity', () => {
-    expect(visibleAgentTabs('agent')).toContain('activity');
-    expect(visibleAgentTabs('agent')).not.toContain('features');
-    expect(visibleActivitySections('agent')).toEqual(['learnings']);
+  it('shows an agent Learnings, never Activity or Quality', () => {
+    expect(visibleAgentTabs('agent')).toEqual(['agents', 'knowledge', 'learnings']);
   });
 
-  it('hides Activity from a viewer', () => {
-    expect(visibleAgentTabs('viewer')).not.toContain('activity');
-    expect(visibleActivitySections('viewer')).toEqual([]);
+  it('hides Activity, Quality and Learnings from a viewer', () => {
+    expect(visibleAgentTabs('viewer')).toEqual(['agents', 'knowledge']);
   });
 
-  it.each(['owner', 'admin'] as const)('shows Activity to an %s', (role) => {
-    expect(visibleAgentTabs(role)).toContain('activity');
+  it.each(['owner', 'admin'] as const)('shows Activity and Quality to an %s', (role) => {
+    expect(visibleAgentTabs(role)).toEqual(expect.arrayContaining(['activity', 'quality', 'learnings']));
   });
 
   it('shows no admin tab before the role is known', () => {
     expect(visibleAgentTabs(null)).not.toContain('activity');
+    expect(visibleAgentTabs(null)).not.toContain('quality');
   });
 
-  it('opens old Quality, Learnings and Usage links on Activity', () => {
-    expect(requestedTab('usage')).toBe('activity');
-    expect(requestedTab('learnings')).toBe('activity');
-    expect(requestedTab('quality')).toBe('activity');
+  it('opens every link on its own tab, and the old playground link on Agents', () => {
+    expect(requestedTab('learnings')).toBe('learnings');
+    expect(requestedTab('quality')).toBe('quality');
+    expect(requestedTab('activity')).toBe('activity');
     expect(requestedTab('playground')).toBe('agents');
     expect(requestedTab('nope')).toBeNull();
-    // Old links open their section inside Activity.
-    expect(requestedActivitySection('quality')).toBe('quality');
-    expect(requestedActivitySection('usage')).toBe('usage');
-    expect(requestedActivitySection('activity')).toBeNull();
+  });
+
+  it('sends an old link to a moved page to its Settings section', () => {
+    expect(movedTabHref('setup')).toBe('/settings?tab=ai-setup');
+    expect(movedTabHref('features')).toBe('/settings?tab=ai');
+    expect(movedTabHref('channels')).toBe('/settings?tab=ai-channels');
+    expect(movedTabHref('usage')).toBe('/settings?tab=ai-usage');
+    for (const value of ['activity', 'nope', 'toString', null]) expect(movedTabHref(value)).toBeNull();
   });
 });

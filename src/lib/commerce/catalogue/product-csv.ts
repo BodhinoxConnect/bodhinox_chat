@@ -9,8 +9,8 @@
  * is" on an update and "not set" on a create, so a file can never wipe a field.
  * Errors name the row, the column and a code, never the cell contents.
  */
-import { currencyExponent, minorToDecimalString, MoneyError, parseMoney } from '../money';
-import { CatalogueError, MAX_IMAGES, parseOptionValues, parseTags, PRODUCT_STATUSES, SKU, type ProductStatus } from './products';
+import { currencyExponent, minorToDecimalString, MoneyError, parseAmountField } from '../money';
+import { BARCODE, CatalogueError, MAX_IMAGES, parseOptionValues, parseTags, PRODUCT_STATUSES, SKU, type ProductStatus } from './products';
 
 export const MAX_CSV_BYTES = 5 * 1024 * 1024;
 export const MAX_IMPORT_ROWS = 5000;
@@ -96,13 +96,14 @@ export function parseCsv(input: string): string[][] {
 }
 
 export const COLUMNS = ['sku', 'name', 'description', 'category', 'tags', 'brand', 'product_type', 'status', 'options', 'price',
-  'compare_at_price', 'stock', 'track_inventory', 'weight_grams', 'image_urls'] as const;
+  'compare_at_price', 'stock', 'track_inventory', 'weight_grams', 'image_urls', 'cost', 'barcode'] as const;
 export type Column = (typeof COLUMNS)[number];
 
 const ALIASES: Record<string, Column> = {
   variant_sku: 'sku', title: 'name', product_name: 'name', product: 'name', type: 'product_type', category_name: 'category',
   compare_at: 'compare_at_price', compare_price: 'compare_at_price', quantity: 'stock', qty: 'stock', on_hand: 'stock',
   images: 'image_urls', image_url: 'image_urls', tracked: 'track_inventory', weight: 'weight_grams',
+  cost_price: 'cost', cost_per_item: 'cost', ean: 'barcode', gtin: 'barcode', upc: 'barcode',
 };
 const headerKey = (h: string) => h.trim().toLowerCase().replace(/[\s-]+/g, '_');
 
@@ -146,6 +147,8 @@ export interface ImportRow {
   trackInventory?: boolean;
   weightGrams?: number;
   imageUrls?: string[];
+  costMinor?: number;
+  barcode?: string;
 }
 
 const CONTROL = /[\u0000-\u001f\u007f]/;
@@ -204,10 +207,10 @@ export function validateRow(raw: RawRow, currency: string | null): { row: Import
       if (Object.keys(out.options).length !== pairs.length) fail('options', 'invalid');
     } catch { fail('options', 'invalid'); }
   }
-  for (const [column, key] of [['price', 'priceMinor'], ['compare_at_price', 'compareAtMinor']] as const) {
+  for (const [column, key] of [['price', 'priceMinor'], ['compare_at_price', 'compareAtMinor'], ['cost', 'costMinor']] as const) {
     if (!present(column)) continue;
     if (!currency) { fail(column, 'store_not_configured'); continue; }
-    try { out[key] = parseMoney(c[column]!, currency); } catch (e) { if (e instanceof MoneyError) fail(column, 'invalid'); else throw e; }
+    try { out[key] = parseAmountField(c[column]!, currency); } catch (e) { if (e instanceof MoneyError) fail(column, 'invalid'); else throw e; }
   }
   if (present('stock')) {
     if (/^\d{1,7}$/.test(c.stock!) && Number(c.stock) <= 1_000_000) out.stock = Number(c.stock); else fail('stock', 'invalid');
@@ -218,6 +221,9 @@ export function validateRow(raw: RawRow, currency: string | null): { row: Import
   }
   if (present('weight_grams')) {
     if (/^\d{1,7}$/.test(c.weight_grams!) && Number(c.weight_grams) <= 1_000_000) out.weightGrams = Number(c.weight_grams); else fail('weight_grams', 'invalid');
+  }
+  if (present('barcode')) {
+    if (BARCODE.test(c.barcode!)) out.barcode = c.barcode; else fail('barcode', 'invalid');
   }
   if (present('image_urls')) {
     const urls = c.image_urls!.split('|').map((u) => u.trim()).filter(Boolean);
@@ -334,6 +340,9 @@ export interface ExportRow {
   trackInventory: boolean;
   weightGrams: number | null;
   imageUrls: readonly string[];
+  /** Staff only: the export is for admins. */
+  costMinor?: number | null;
+  barcode?: string | null;
 }
 
 /** The catalogue as CSV text: one row per variant, product fields repeated, prices in major units of the store currency. */
@@ -345,7 +354,7 @@ export function buildProductCsv(rows: readonly ExportRow[], currency: string | n
     ...rows.map((r) => [
       r.sku, r.name, r.description ?? '', r.category ?? '', r.tags.join('|'), r.brand ?? '', r.productType ?? '', r.status,
       Object.entries(r.options).map(([k, v]) => `${k}=${v}`).join('|'), money(r.priceMinor), money(r.compareAtMinor),
-      r.stock ?? '', r.trackInventory ? 'yes' : 'no', r.weightGrams ?? '', r.imageUrls.join('|'),
+      r.stock ?? '', r.trackInventory ? 'yes' : 'no', r.weightGrams ?? '', r.imageUrls.join('|'), money(r.costMinor ?? null), r.barcode ?? '',
     ]),
   ]);
 }

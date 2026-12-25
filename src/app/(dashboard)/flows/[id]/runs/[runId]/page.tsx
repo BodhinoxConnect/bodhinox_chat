@@ -11,7 +11,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
-import { ArrowLeft, Loader2, RotateCcw, SearchX, XCircle } from "lucide-react";
+import { ChevronLeft, Loader2, RotateCcw, SearchX, XCircle } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -24,7 +24,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { PageLoading } from "@/components/ui/page-loading";
 import { authFetch } from "@/lib/auth/client";
 import { cn } from "@/lib/utils";
-import { EventLine, STATUS_META, runStatusKey, type EventRow, type RunRow } from "../run-shared";
+import { EventLine, STATUS_META, readKey, runStatusKey, useRunStepNames, type EventRow, type RunRow } from "../run-shared";
 
 interface Intent {
   kind: "flow" | "flow-api" | "flow-ai" | "flow-fallback";
@@ -48,11 +48,11 @@ interface RunDetail {
 }
 
 const INTENT_COLOR: Record<string, string> = {
-  accepted: "text-emerald-300",
-  failed: "text-red-300",
-  unknown: "text-amber-300",
-  pending: "text-amber-300",
-  dispatching: "text-amber-300",
+  accepted: "text-emerald-700 dark:text-emerald-300",
+  failed: "text-red-700 dark:text-red-300",
+  unknown: "text-amber-700 dark:text-amber-300",
+  pending: "text-amber-700 dark:text-amber-300",
+  dispatching: "text-amber-700 dark:text-amber-300",
 };
 
 export default function FlowRunDetailPage() {
@@ -62,6 +62,7 @@ export default function FlowRunDetailPage() {
   const tRun = useTranslations("Flows.runDetail");
   const tEdit = useTranslations("Flows.edit");
   const { formatWith } = useWorkspaceTime();
+  const stepName = useRunStepNames(params.id);
   const [detail, setDetail] = useState<RunDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
@@ -141,10 +142,10 @@ export default function FlowRunDetailPage() {
   const contactLabel = run.contact?.name?.trim() || run.contact?.phone || t("unknownContact");
 
   return (
-    <div className="mx-auto max-w-4xl p-6" data-testid="flow-run-detail">
+    <div data-support-area="automation.run-logs.detail" className="mx-auto max-w-4xl p-6" data-testid="flow-run-detail">
       <button type="button" onClick={() => router.push(`/flows/${flow.id}/runs`)}
-        className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="h-3 w-3" />
+        className="mb-2 inline-flex items-center gap-1 text-left text-xs text-muted-foreground hover:text-foreground">
+        <ChevronLeft className="h-3 w-3 shrink-0" />
         {flow.name}
       </button>
       <PageHeader
@@ -163,7 +164,7 @@ export default function FlowRunDetailPage() {
             </div>
             <p className="text-xs">
               {t("started", { time: formatWith(run.started_at, { dateStyle: "medium", timeStyle: "short" }) })}
-              {run.end_reason ? ` · ${tRun("endReason", { reason: run.end_reason })}` : ""}
+              {run.end_reason && run.end_reason !== run.status ? ` · ${tRun("endReason", { reason: readKey(run.end_reason) })}` : ""}
               {detail.failed_node ? ` · ${tRun("failedAt", { node: detail.failed_node })}` : ""}
             </p>
           </div>
@@ -190,10 +191,10 @@ export default function FlowRunDetailPage() {
         }
       />
       {run.status === "failed" && !detail.replayable.ok && (
-        <p className="-mt-2 mb-4 text-xs text-amber-400" data-testid="replay-refusal">{tRun(`refusal.${detail.replayable.reason ?? "not_failed"}`)}</p>
+        <p className="-mt-2 mb-4 text-xs text-amber-700 dark:text-amber-400" data-testid="replay-refusal">{tRun(`refusal.${detail.replayable.reason ?? "not_failed"}`)}</p>
       )}
 
-      <section className="mt-6">
+      <section data-support-area="automation.run-logs.detail.intents" className="mt-6">
         <h2 className="mb-2 text-sm font-semibold">{tRun("intentsTitle")}</h2>
         {detail.intents.length === 0 ? (
           <p className="text-xs text-muted-foreground">{tRun("noIntents")}</p>
@@ -212,11 +213,11 @@ export default function FlowRunDetailPage() {
               <tbody>
                 {detail.intents.map((intent, i) => (
                   <tr key={i} className="border-t border-border">
-                    <td className="px-3 py-1.5"><code className="text-[10px]">{intent.node_key ?? "—"}{intent.part ? ` (${intent.part})` : ""}</code></td>
+                    <td className="px-3 py-1.5"><span className="text-xs">{intent.node_key ? stepName(intent.node_key) : "—"}{intent.part ? ` (${intent.part})` : ""}</span></td>
                     <td className="px-3 py-1.5 text-muted-foreground">{tRun(`kind.${intent.kind}`)}</td>
                     <td className="px-3 py-1.5 text-muted-foreground">{intent.seq ?? "—"}{intent.attempt !== null ? ` / ${intent.attempt}` : ""}</td>
-                    <td className={cn("px-3 py-1.5 font-mono", INTENT_COLOR[intent.status] ?? "text-muted-foreground")}>
-                      {intent.status}{intent.last_error ? ` · ${intent.last_error}` : ""}
+                    <td className={cn("px-3 py-1.5", INTENT_COLOR[intent.status] ?? "text-muted-foreground")}>
+                      {readKey(intent.status)}{intent.last_error ? ` · ${intent.last_error}` : ""}
                     </td>
                     <td className="px-3 py-1.5 text-muted-foreground">{formatWith(intent.updated_at, { dateStyle: "medium", timeStyle: "medium", hourCycle: "h23" })}</td>
                   </tr>
@@ -225,17 +226,17 @@ export default function FlowRunDetailPage() {
             </table>
           </div>
         )}
-        <p className="mt-2 text-[11px] text-muted-foreground">{tRun("intentsHelp")}</p>
+        {detail.intents.length > 0 && <p className="mt-2 text-[11px] text-muted-foreground">{tRun("intentsHelp")}</p>}
       </section>
 
-      <section className="mt-6">
+      <section data-support-area="automation.run-logs.detail.timeline" className="mt-6">
         <h2 className="mb-2 text-sm font-semibold">{tRun("timelineTitle")}</h2>
         <GroupedList>
           <div className="flex flex-col gap-1 p-2">
             {detail.events.length === 0 ? (
               <p className="text-xs text-muted-foreground">{t("noEvents")}</p>
             ) : (
-              detail.events.map((ev, ix) => <EventLine key={ix} ev={ev} />)
+              detail.events.map((ev, ix) => <EventLine key={ix} ev={ev} stepName={stepName} />)
             )}
           </div>
         </GroupedList>

@@ -115,6 +115,105 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('needs review on PostgreSQL'
     expect(send).not.toHaveBeenCalled();
   });
 
+  it('never offers or queues an Instagram comment action again (igp-d)', async () => {
+    const item = await intent(accountA, `ig-comment-action:${randomUUID()}`, { job: { status: 'done' } });
+    expect((await listNeedsReview(asA)).items.find((i) => i.id === item.id)).toMatchObject({ kind: 'instagram_comment', can_send_again: false });
+    expect((await listNeedsReview(asA, { kind: 'instagram_comment' })).items.map((i) => i.id)).toEqual([item.id]);
+    expect(await resolveNeedsReview(asA, item.id, 'send_again')).toMatchObject({ requeued: false });
+    expect((await db.query('SELECT 1 FROM jobs WHERE dedupe_key=$1', [`needs-review:${item.id}`])).rows).toEqual([]);
+  });
+
+  it.each(['ai-handoff', 'ai-reply'])('an AI message (%s) names its chat, and "mark not sent" queues nothing and keeps the key', async (head) => {
+    const wamid = `wamid.${randomUUID()}`;
+    const chat = async (account: string, owner: string, contact: string) => {
+      await db.query('DELETE FROM conversations WHERE contact_id=$1', [contact]);
+      const { rows } = await db.query('INSERT INTO conversations(account_id,user_id,contact_id) VALUES($1,$2,$3) RETURNING id::text AS id', [account, owner, contact]);
+      await db.query("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id) VALUES($1,$2,'customer','text','secret words',$3)",
+        [account, rows[0].id, wamid]);
+      return rows[0].id as string;
+    };
+    // The same provider id in the other workspace must not show.
+    await chat(accountB, ownerB, contactB);
+    const conversation = await chat(accountA, ownerA, contactA);
+    const item = await intent(accountA, `${head}:${wamid}`, { job: { status: 'done' } });
+    const listed = (await listNeedsReview(asA)).items.filter((i) => i.id === item.id);
+    expect(listed).toMatchObject([{ kind: 'other', can_send_again: false, contact: { id: contactA, name: 'Asha' }, conversation_id: conversation }]);
+    expect(JSON.stringify(listed)).not.toContain('secret');
+    expect(await resolveNeedsReview(asA, item.id, 'send_again')).toMatchObject({ requeued: false });
+    expect((await db.query('SELECT status, idempotency_key FROM outbound_intents WHERE id=$1', [item.id])).rows[0])
+      .toEqual({ status: 'failed', idempotency_key: `${accountA}:${head}:${wamid}` });
+    expect((await db.query('SELECT 1 FROM jobs WHERE dedupe_key=$1', [`needs-review:${item.id}`])).rows).toEqual([]);
+    expect(await audits(item.id)).toMatchObject([{ action: 'needs_review.send_again', metadata: { requeued: false } }]);
+  });
+
+  it('an unclear inbox template on the marketing route names its chat, and is settled by its own workspace only (fix-f)', async () => {
+    await db.query('DELETE FROM conversations WHERE contact_id=$1', [contactA]);
+    const chat = (await db.query('INSERT INTO conversations(account_id,user_id,contact_id) VALUES($1,$2,$3) RETURNING id::text AS id', [accountA, ownerA, contactA])).rows[0].id;
+    const key = () => `inbox-template:${chat}:${randomUUID()}:marketing_api`;
+    const again = await intent(accountA, key()), sent = await intent(accountA, key());
+    // Another workspace's intent that names A's chat shows neither the chat nor its contact.
+    const foreign = await intent(accountB, key());
+    const listed = (await listNeedsReview(asA)).items;
+    for (const { id } of [again, sent]) {
+      expect(listed.find((i) => i.id === id)).toMatchObject({
+        kind: 'other', reason: 'outcome_unknown', contact: { id: contactA, name: 'Asha' }, conversation_id: chat, can_send_again: false,
+      });
+    }
+    const listedB = (await listNeedsReview(asB)).items;
+    expect(listedB.map((i) => i.id)).not.toContain(again.id);
+    expect(listedB.find((i) => i.id === foreign.id)).toMatchObject({ contact: null, conversation_id: null });
+    await expect(resolveNeedsReview(asB, again.id, 'send_again')).rejects.toMatchObject({ code: 'not_found' });
+
+    expect(await resolveNeedsReview(asA, again.id, 'send_again')).toMatchObject({ requeued: false });
+    expect((await db.query('SELECT 1 FROM jobs WHERE dedupe_key=$1', [`needs-review:${again.id}`])).rows).toEqual([]);
+    expect(await resolveNeedsReview(asA, sent.id, 'was_sent')).toMatchObject({ requeued: false });
+    const status = async (id: string) => (await db.query('SELECT status FROM outbound_intents WHERE id=$1', [id])).rows[0].status;
+    expect(await status(again.id)).toBe('failed');
+    expect(await status(sent.id)).toBe('accepted');
+    expect(await audits(sent.id)).toMatchObject([{ action: 'needs_review.was_sent', user_id: ownerA }]);
+  });
+
+  it('a missed-call message (left-a) names the caller and the chat; "mark not sent" queues nothing and keeps the key', async () => {
+    const setup = async (account: string, owner: string, contact: string) => {
+      await db.query('DELETE FROM conversations WHERE contact_id=$1', [contact]);
+      const phone = String(Date.now()) + Math.floor(Math.random() * 1000);
+      const cfg = (await db.query(`INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,waba_id,access_token,verify_token,status)
+        VALUES($1,$2,$3,$3,'test-only','test-only','connected') RETURNING id::text AS id`, [account, owner, phone])).rows[0].id as string;
+      const chat = (await db.query('INSERT INTO conversations(account_id,user_id,contact_id,whatsapp_config_id) VALUES($1,$2,$3,$4) RETURNING id::text AS id',
+        [account, owner, contact, cfg])).rows[0].id as string;
+      const call = async (conversation: string | null) => (await db.query(`INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,contact_id,conversation_id,started_at,ended_at,last_event_at)
+        VALUES($1,$2,$3,'inbound','missed',$4,$5,now(),now(),now()) RETURNING id::text AS id`, [account, cfg, `wacid.${randomUUID()}`, contact, conversation])).rows[0].id as string;
+      return { chat, call };
+    };
+    const a = await setup(accountA, ownerA, contactA);
+    const b = await setup(accountB, ownerB, contactB);
+    const linked = await intent(accountA, `missed-call:${await a.call(a.chat)}`, { job: { status: 'done' } });
+    const unlinkedCall = await a.call(null);
+    const unlinked = await intent(accountA, `missed-call:${unlinkedCall}`, { job: { status: 'done' } });
+    // Another workspace's call never lends its contact or chat.
+    const foreign = await intent(accountA, `missed-call:${await b.call(b.chat)}`);
+    const items = (await listNeedsReview(asA)).items;
+    for (const { id } of [linked, unlinked]) {
+      expect(items.filter((i) => i.id === id)).toMatchObject([{ kind: 'other', can_send_again: false, contact: { id: contactA, name: 'Asha' }, conversation_id: a.chat }]);
+    }
+    expect(items.find((i) => i.id === foreign.id)).toMatchObject({ contact: null, conversation_id: null });
+
+    expect(await resolveNeedsReview(asA, unlinked.id, 'send_again')).toMatchObject({ requeued: false });
+    expect((await db.query('SELECT status, idempotency_key FROM outbound_intents WHERE id=$1', [unlinked.id])).rows[0])
+      .toEqual({ status: 'failed', idempotency_key: `${accountA}:missed-call:${unlinkedCall}` });
+    expect((await db.query('SELECT 1 FROM jobs WHERE dedupe_key=$1', [`needs-review:${unlinked.id}`])).rows).toEqual([]);
+    expect(await resolveNeedsReview(asA, linked.id, 'was_sent')).toMatchObject({ requeued: false });
+    expect((await listNeedsReview(asA)).items.map((i) => i.id)).not.toContain(linked.id);
+  });
+
+  it('leaves out requests to decline or end a call: they are not messages', async () => {
+    const before = await countNeedsReview(asA);
+    const ids = [(await intent(accountA, `call-hours-reject:${randomUUID()}`)).id, (await intent(accountA, `call-orphan-terminate:${randomUUID()}`)).id];
+    expect(await countNeedsReview(asA)).toBe(before);
+    const listed = (await listNeedsReview(asA)).items.map((i) => i.id);
+    for (const id of ids) expect(listed).not.toContain(id);
+  });
+
   it('send_again clicked twice at once queues its job once, and the job then sends exactly once', async () => {
     const orderA = await order(accountA, contactA);
     const key = `order:${orderA}:delivered`;

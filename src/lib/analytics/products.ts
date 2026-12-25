@@ -20,6 +20,7 @@
  */
 import { Prisma } from '@prisma/client';
 import { minorFromDb } from '@/lib/commerce/money';
+import { countsAsRevenueSql } from '@/lib/commerce/revenue-cohort';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import type { AnalyticsRange } from './range';
 
@@ -49,7 +50,7 @@ export async function productStats(tx: TenantTransaction, accountId: string, ran
       FROM orders o
       WHERE o.account_id=${accountId}::uuid AND o.paid_at >= ${range.from.toISOString()}::timestamptz
         AND o.paid_at < ${range.to.toISOString()}::timestamptz
-        AND o.status IN ('paid','partially_shipped','dispatched','fulfilled','cancelled')
+        AND o.status IN ('paid','partially_shipped','dispatched','fulfilled','cancelled') AND ${countsAsRevenueSql}
     ), lines AS (
       SELECT c.id AS order_id, c.currency, c.discount_minor, c.tax_inclusive, c.amount_refunded_minor,
         COALESCE(NULLIF(i.retailer_id, ''), NULLIF(i.sku, ''), i.variant_id::text, NULLIF(i.name, ''), '?') AS key,

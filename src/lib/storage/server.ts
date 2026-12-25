@@ -5,6 +5,10 @@ import {
   DeleteObjectCommand,
   DeleteObjectsCommand,
   ListObjectsV2Command,
+  CreateMultipartUploadCommand,
+  UploadPartCommand,
+  CompleteMultipartUploadCommand,
+  AbortMultipartUploadCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Prisma } from '@prisma/client';
@@ -49,14 +53,16 @@ export async function putMedia(
   body: Uint8Array,
   contentType: string,
   upsert = false,
-  worker = false
+  worker = false,
+  enforceStorage = !worker
 ) {
   authorizeObject(bucket, path, context, 'write');
   validateUpload(bucket, contentType, body.byteLength);
   // The bytes are checked and recorded in one locked transaction before the
   // put, so concurrent uploads cannot each pass on the same total. A member's
   // upload must fit the plan's storage; media the system stores for customers
-  // (inbound messages, worker) is never refused.
+  // (inbound messages, worker) is never refused, unless the caller asks (website chat
+  // visitors' uploads, which are anonymous).
   const db = worker ? getWorkerPrisma() : undefined;
   const reservation = await withTenant(
     context,
@@ -69,7 +75,7 @@ export async function putMedia(
         contentType,
         bytes: body.byteLength,
         upsert,
-        enforce: !worker,
+        enforce: enforceStorage,
       }),
     db
   );
@@ -282,4 +288,113 @@ export async function deleteWorkspaceObjects(accountId: string, maxPages = 20): 
     deleted += keys.length;
   }
   return { deleted, done: false };
+}
+
+/**
+ * Private objects that are not media library entries (Khaga Support files): stored, read and deleted
+ * by exact storage key, with no media_objects row and no plan storage reservation. Callers build the
+ * key with a policy.ts helper that pins it under the workspace prefix (supportStorageKey).
+ */
+export async function putPrivateObject(key: string, body: Uint8Array, contentType: string): Promise<void> {
+  await s3().send(new PutObjectCommand({ Bucket: process.env.S3_BUCKET, Key: key, Body: body, ContentType: contentType, IfNoneMatch: '*' }));
+}
+export async function getPrivateObject(key: string): Promise<{ body: ReadableStream<Uint8Array>; size: number | undefined }> {
+  const object = await s3().send(new GetObjectCommand({ Bucket: process.env.S3_BUCKET, Key: key }));
+  if (!object.Body) throw new Error('Object not found');
+  return { body: object.Body.transformToWebStream() as ReadableStream<Uint8Array>, size: object.ContentLength };
+}
+/** A presigned GET for one private object (the support link's files/url: the SOP app fetches it server side). */
+export async function privateObjectUrl(key: string, expiresIn: number): Promise<string> {
+  return getSignedUrl(s3(), new GetObjectCommand({ Bucket: process.env.S3_BUCKET, Key: key }), { expiresIn });
+}
+export async function deletePrivateObjects(keys: string[]): Promise<void> {
+  if (!keys.length) return;
+  if (keys.length > 1000) throw new Error('Too many objects');
+  const result = await s3().send(new DeleteObjectsCommand({
+    Bucket: process.env.S3_BUCKET, Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
+  }));
+  if (result.Errors?.length) throw new Error('Object delete failed');
+}
+/** Stores a private object unless its key is already taken ('exists'): a repeated upload or a job run again changes nothing. */
+export async function putPrivateObjectOnce(key: string, body: Uint8Array, contentType: string): Promise<'stored' | 'exists'> {
+  try {
+    await putPrivateObject(key, body, contentType);
+    return 'stored';
+  } catch (error) {
+    const e = error as { name?: string; $metadata?: { httpStatusCode?: number } };
+    if (e?.name === 'PreconditionFailed' || e?.$metadata?.httpStatusCode === 412) return 'exists';
+    throw error;
+  }
+}
+/** Whether a storage read failed because the object is not there (rather than storage being unreachable). */
+export function isMissingObject(error: unknown): boolean {
+  const e = error as { name?: string; $metadata?: { httpStatusCode?: number } };
+  return e?.name === 'NoSuchKey' || e?.$metadata?.httpStatusCode === 404;
+}
+/** One private object, or the byte range `start`-`end` (inclusive) of it, streamed. `contentRange` is storage's own header. */
+export async function getPrivateObjectRange(key: string, range?: { start: number; end?: number }): Promise<{
+  body: ReadableStream<Uint8Array>; length: number | undefined; total: number | undefined; contentRange: string | undefined;
+}> {
+  const object = await s3().send(new GetObjectCommand({
+    Bucket: process.env.S3_BUCKET, Key: key, ...(range ? { Range: `bytes=${range.start}-${range.end ?? ''}` } : {}),
+  }));
+  if (!object.Body) throw new Error('Object not found');
+  const total = /\/(\d+)$/.exec(object.ContentRange ?? '')?.[1];
+  return {
+    body: object.Body.transformToWebStream() as ReadableStream<Uint8Array>,
+    length: object.ContentLength,
+    total: total ? Number(total) : object.ContentLength,
+    contentRange: object.ContentRange,
+  };
+}
+/** S3 parts other than the last must be at least 5 MiB; 8 MiB keeps memory bounded. */
+const PRIVATE_PART_BYTES = 8 * 1024 * 1024;
+export interface PrivateObjectSink {
+  write(chunk: Uint8Array): Promise<void>;
+  /** Completes the object; returns its size in bytes. */
+  finish(): Promise<number>;
+  /** Discards everything written (best effort). */
+  abort(): Promise<void>;
+}
+/**
+ * Streams a private object as a multipart upload, about one part in memory. Nothing is visible under the key until
+ * finish(); writing the same key again replaces it, so a retried job is safe. The caller pins the key to its workspace.
+ */
+export function privateObjectSink(key: string, contentType: string): PrivateObjectSink {
+  const target = { Bucket: process.env.S3_BUCKET, Key: key };
+  const parts: { ETag: string | undefined; PartNumber: number }[] = [];
+  let uploadId: string | undefined;
+  let pending: Uint8Array[] = [];
+  let pendingBytes = 0;
+  let total = 0;
+  const flush = async () => {
+    if (!uploadId) {
+      uploadId = (await s3().send(new CreateMultipartUploadCommand({ ...target, ContentType: contentType }))).UploadId;
+      if (!uploadId) throw new Error('Upload could not start');
+    }
+    const body = Buffer.concat(pending, pendingBytes);
+    pending = [];
+    pendingBytes = 0;
+    const PartNumber = parts.length + 1;
+    const uploaded = await s3().send(new UploadPartCommand({ ...target, UploadId: uploadId, PartNumber, Body: body }));
+    parts.push({ ETag: uploaded.ETag, PartNumber });
+  };
+  return {
+    async write(chunk) {
+      if (!chunk.byteLength) return;
+      pending.push(chunk);
+      pendingBytes += chunk.byteLength;
+      total += chunk.byteLength;
+      if (pendingBytes >= PRIVATE_PART_BYTES) await flush();
+    },
+    async finish() {
+      if (pendingBytes > 0 || parts.length === 0) await flush();
+      await s3().send(new CompleteMultipartUploadCommand({ ...target, UploadId: uploadId, MultipartUpload: { Parts: parts } }));
+      return total;
+    },
+    async abort() {
+      pending = [];
+      if (uploadId) await s3().send(new AbortMultipartUploadCommand({ ...target, UploadId: uploadId })).catch(() => undefined);
+    },
+  };
 }

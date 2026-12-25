@@ -24,9 +24,9 @@ import { PageLoading } from '@/components/ui/page-loading';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
-import { SettingsBlock, SettingsGroup, SettingsMoreMenu } from '@/components/settings/settings-row';
+import { SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsSheetFooter } from '@/components/settings/settings-row';
 import { NumberSelect } from '@/components/settings/numbers/number-select';
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { useAuth } from '@/hooks/use-auth';
@@ -61,6 +61,22 @@ export function templateVariableCount(body: string | null | undefined): number {
   return Math.min(max, 20);
 }
 
+/**
+ * How many variables a chosen template has. One missing from the list (archived, or no longer approved) counts what is saved
+ * for it: otherwise saving anything else about the rule would drop its values and Meta would refuse every later send.
+ * With no template chosen (`chosen` false) there are none.
+ */
+export function templateVariables(template: { body_text: string | null } | undefined, saved: Record<string, string>, chosen: boolean): number {
+  if (!chosen) return 0;
+  return template ? templateVariableCount(template.body_text) : Math.max(0, ...Object.keys(saved).map(Number));
+}
+
+/** The variable map to save: only the variables the template has, each with a field. */
+export function savedVariableMap(template: { body_text: string | null } | undefined, map: Record<string, string>): Record<string, string> {
+  const count = templateVariables(template, map, true);
+  return Object.fromEntries(Object.entries(map).filter(([n, field]) => Number(n) <= count && field));
+}
+
 const keyOf = (name: string, language: string | null) => `${name}|${language ?? ''}`;
 
 function toDraft(rule: CommerceRulePublic | undefined): Draft {
@@ -78,6 +94,7 @@ export function CommerceRulesEditor({
   source,
   events,
   fields,
+  onRulesChanged,
 }: {
   /** The settings group's header. */
   title: ReactNode;
@@ -85,6 +102,8 @@ export function CommerceRulesEditor({
   events: CommerceEventName[];
   /** Event fields a template variable can show, e.g. order_number, total. */
   fields: string[];
+  /** After a rule was saved or removed. */
+  onRulesChanged?: () => void;
 }) {
   const t = useTranslations('Integrations.commerceRules');
   const fieldLabel = (f: string) => (t.has(`fields.${f}`) ? t(`fields.${f}`) : f);
@@ -145,10 +164,7 @@ export function CommerceRulesEditor({
       toast.error(t('errors.template_invalid'));
       return;
     }
-    const count = templateVariableCount(templateByKey.get(draft.templateKey)?.body_text);
-    const variableMap = Object.fromEntries(
-      Object.entries(draft.variableMap).filter(([k, v]) => Number(k) <= count && v),
-    );
+    const variableMap = savedVariableMap(templateByKey.get(draft.templateKey), draft.variableMap);
     setBusy(event);
     try {
       const res = await authFetch('/api/integrations/commerce-rules', {
@@ -173,6 +189,7 @@ export function CommerceRulesEditor({
       setRules((prev) => ({ ...prev, [event]: payload.rule }));
       setDrafts((prev) => ({ ...prev, [event]: toDraft(payload.rule) }));
       setOpen(null);
+      onRulesChanged?.();
       toast.success(t('saved'));
     } catch {
       toast.error(t('saveFailed'));
@@ -197,6 +214,7 @@ export function CommerceRulesEditor({
         return;
       }
       setRules((prev) => ({ ...prev, [event]: undefined }));
+      onRulesChanged?.();
       setDrafts((prev) => ({ ...prev, [event]: toDraft(undefined) }));
     } catch {
       toast.error(t('saveFailed'));
@@ -222,7 +240,7 @@ export function CommerceRulesEditor({
 
   const draft = open ? (drafts[open] ?? toDraft(undefined)) : null;
   const template = draft ? templateByKey.get(draft.templateKey) : undefined;
-  const count = templateVariableCount(template?.body_text);
+  const count = templateVariables(template, draft?.variableMap ?? {}, !!draft?.templateKey);
   const disabled = !canEditSettings || (open !== null && busy === open);
   const id = `${source}-${open ?? ''}`;
 
@@ -294,12 +312,12 @@ export function CommerceRulesEditor({
                     onValueChange={(v) => patch(open, { templateKey: !v || v === NONE ? '' : String(v) })}
                   >
                     <SelectTrigger id={`${id}-template`} className="min-h-11 w-full bg-card sm:min-h-9">
-                      <SelectValue>{(v: string) => (v === NONE ? t('chooseTemplate') : v.replace('|', ' · '))}</SelectValue>
+                      <SelectValue>{(v: string) => (v === NONE ? t('chooseTemplate') : v.replaceAll('|', ' · '))}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value={NONE}>{t('chooseTemplate')}</SelectItem>
                       {draft.templateKey && !template && (
-                        <SelectItem value={draft.templateKey}>{draft.templateKey.replace('|', ' · ')}</SelectItem>
+                        <SelectItem value={draft.templateKey}>{draft.templateKey.replaceAll('|', ' · ')}</SelectItem>
                       )}
                       {templates.map((tpl) => (
                         <SelectItem key={tpl.id} value={keyOf(tpl.name, tpl.language)}>
@@ -360,13 +378,13 @@ export function CommerceRulesEditor({
                 )}
               </div>
               {canEditSettings && (
-                <SheetFooter className="flex-row justify-end">
+                <SettingsSheetFooter flush>
                   <Button type="button" variant="outline" onClick={close}>{t('cancel')}</Button>
                   <Button type="button" disabled={disabled || !draft.templateKey} onClick={() => void save(open)}>
                     {busy === open && <Loader2 className="h-4 w-4 animate-spin" />}
                     {t('save')}
                   </Button>
-                </SheetFooter>
+                </SettingsSheetFooter>
               )}
             </>
           )}

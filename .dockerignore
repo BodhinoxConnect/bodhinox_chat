@@ -10,4 +10,5 @@ coverage
 .env*
 docs
 mcp-server
+integrations
 *.tsbuildinfo

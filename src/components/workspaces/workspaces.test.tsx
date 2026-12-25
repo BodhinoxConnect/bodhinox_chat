@@ -80,12 +80,12 @@ describe('WorkspaceSwitcherSection', () => {
   const render = (workspaces: WorkspaceItem[] | null, error = false) =>
     withIntl(<WorkspaceSwitcherSection workspaces={workspaces} error={error} switching={false} onSwitch={() => {}} onCreate={() => {}} />);
 
-  it('with one workspace: no switch list, but "All workspaces" and "Create workspace"', () => {
+  it('with one workspace: no switch list, but "All workspaces" and "Add workspace"', () => {
     const html = render([ws(1, { current: true })]);
     expect(html).not.toContain('Switch workspace');
     expect(html).toContain('All workspaces');
     expect(html).toContain('href="/workspaces"');
-    expect(html).toContain('Create workspace');
+    expect(html).toContain('Add workspace');
   });
 
   it('lists the other workspaces with their channels, never the current one', () => {
@@ -109,24 +109,19 @@ describe('the shared create form', () => {
     expect(createWorkspaceBody('Acme', ' Acme-Shop ')).toEqual({ name: 'Acme', slug: 'acme-shop' });
   });
 
-  it('renders the same name and link-name fields in the Settings card and the dialog', () => {
+  it('renders the name and link-name fields in the dialog, which the Settings card opens with one button', () => {
     function Dialog() {
       const form = useCreateWorkspace();
       return <CreateWorkspaceFields form={form} idPrefix="create-workspace-dialog" />;
     }
     const card = withIntl(<CreateWorkspaceCard />);
     const dialog = withIntl(<Dialog />);
-    for (const html of [card, dialog]) {
-      expect(html).toContain('Workspace name');
-      expect(html).toContain('Link name (optional)');
-      expect(html).toContain('maxLength="100"');
-      expect(html).toContain('maxLength="32"');
-    }
-    // The card keeps its ids and title; its submit waits for a name.
-    expect(card).toContain('id="create-workspace-name"');
-    expect(card).toContain('id="create-workspace-slug"');
-    expect(card).toContain('Create another workspace');
-    expect(card).toMatch(/<button[^>]*disabled=""[^>]*>Create workspace<\/button>/);
+    expect(dialog).toContain('Workspace name');
+    expect(dialog).toContain('Link name (optional)');
+    expect(dialog).toContain('maxLength="100"');
+    expect(dialog).toContain('maxLength="32"');
+    expect(card).toContain('Add another workspace');
+    expect(card).toMatch(/<button[^>]*>Add workspace<\/button>/);
     expect(dialog).toContain('id="create-workspace-dialog-name"');
   });
 });

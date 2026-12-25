@@ -25,6 +25,8 @@
  *   (dedupe ofu:<orderId>:<kind>).
  * - A paid order with a live courier shipment is not cancelled (409
  *   shipment_live): the shipment is cancelled first, or Returns used after pickup.
+ * - An unconfirmed cash-on-delivery order may be cancelled by the system (v3.1-f, systemCancelUnconfirmedCodTx), and
+ *   releases exactly what a staff cancel releases.
  *
  * Logs and audit metadata carry ids and codes only.
  */
@@ -33,8 +35,10 @@ import { ForbiddenError } from '@/lib/auth/errors';
 import { hasMinRole } from '@/lib/auth/roles';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { openPrepaidOfferTx } from '@/lib/payments/cod-prepaid-rules';
 import { orderEventTx } from '@/lib/payments/ledger';
 import { applyRefundStateTx, RefundError, requestRefund, restockSoldUnitsTx } from '@/lib/payments/refunds';
+import { queueCancelLivePayRequestsTx } from '@/lib/payments/whatsapp-pay/requests';
 import { listOrderShipments, orderShipmentCoverage } from '@/lib/fulfilment/shipments';
 import { ShipmentError, type OrderShipmentView } from '@/lib/fulfilment/types';
 import { reverseEarnTx, reverseOrderTenderTx } from './customer-ledger';
@@ -42,9 +46,10 @@ import { minorFromDb } from './money';
 import { fulfilmentEvidence, type FulfilmentEvidence, type OrderStatus } from './order-format';
 import { canCancelAndRefund, canChangeStatusByHand, canTransition, isReadyToShip } from './order-state';
 import { repeatPurchaseDueAt, type OrderFollowupKind } from './order-followup';
-import { OrderError } from './orders';
+import { OrderError, storeOrderReadOnly } from './orders';
 import { queueReviewRequestTx } from './reviews';
 import { releaseTx } from './stock';
+import { isStoreOrderSource } from './store-order';
 
 export type StaffContext = TenantContext & { userId: string };
 
@@ -75,13 +80,24 @@ export function asStaff<T>(ctx: StaffContext, fn: (tx: TenantTransaction) => Pro
   return withTenant({ accountId: ctx.accountId, userId: ctx.userId, role: ctx.role }, fn, getWorkerPrisma());
 }
 
+/**
+ * Locks the order for a change. An order of a connected Shopify or WooCommerce store is changed only in that store
+ * (409 external_readonly), so every action that starts here refuses it.
+ */
 export async function lockOrder(tx: TenantTransaction, accountId: string, orderId: string): Promise<LockedOrder> {
-  const [row] = await tx.$queryRaw<LockedOrder[]>`
-    SELECT id::text AS id, status, priced_at IS NOT NULL AS priced,
+  const [row] = await tx.$queryRaw<(LockedOrder & { source: string })[]>`
+    SELECT id::text AS id, status, source, priced_at IS NOT NULL AS priced,
       (payment_method='cod' AND paid_at IS NULL AND priced_at IS NOT NULL) AS "unpaidCod" FROM orders
     WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid FOR UPDATE`;
   if (!row) throw new OrderError(404, 'not_found', 'Order not found');
+  if (isStoreOrderSource(row.source)) throw storeOrderReadOnly();
   return row;
+}
+
+/** The same refusal for an action that does not start with lockOrder. Silent for an unknown order: the caller answers that. */
+export async function assertOwnOrderTx(tx: TenantTransaction, accountId: string, orderId: string): Promise<void> {
+  const [row] = await tx.$queryRaw<{ source: string }[]>`SELECT source FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid`;
+  if (row && isStoreOrderSource(row.source)) throw storeOrderReadOnly();
 }
 
 export async function auditOrder(tx: TenantTransaction, ctx: StaffContext, action: string, resourceId: string, metadata: object = {}) {
@@ -116,7 +132,7 @@ async function setStatus(tx: TenantTransaction, accountId: string, order: Locked
  * Close what an order still holds before it is cancelled: its reserved stock
  * and coupon (a priced order awaiting payment, or an unpaid cash-on-delivery
  * order, also when its parcel comes back from dispatched) and any open payment
- * link (the cancel job re-reads the link first and never cancels one already
+ * link or WhatsApp Pay request (the cancel job re-reads the link first and never cancels one already
  * paid; a payment that still arrives is recorded as payment_on_closed_order).
  */
 async function closeOrderTx(tx: TenantTransaction, accountId: string, order: LockedOrder): Promise<void> {
@@ -135,6 +151,7 @@ async function closeOrderTx(tx: TenantTransaction, accountId: string, order: Loc
     SELECT 'payments.cancel_link', l.account_id, jsonb_build_object('linkId', l.id::text), 'payment-link-cancel:' || l.id::text
     FROM payment_links l WHERE l.account_id=${accountId}::uuid AND l.order_id=${order.id}::uuid AND l.status='created'
     ON CONFLICT (dedupe_key) DO NOTHING`;
+  await queueCancelLivePayRequestsTx(tx, accountId, { orderId: order.id });
 }
 
 function expectStatus(order: LockedOrder, from: OrderStatus | undefined) {
@@ -164,6 +181,13 @@ export async function transitionOrder(ctx: StaffContext, orderId: string, input:
   });
 }
 
+/** While a pay-now offer (ie-f) can still be paid online, the goods must not leave: the courier would collect the cash as well. */
+async function assertNoOpenOffer(tx: TenantTransaction, accountId: string, order: LockedOrder): Promise<void> {
+  const hold = order.unpaidCod ? await openPrepaidOfferTx(tx, accountId, order.id) : null;
+  if (hold === 'paid') throw new OrderError(409, 'prepaid_offer_paid', 'The buyer paid online and the payment is not recorded yet');
+  if (hold) throw new OrderError(409, 'prepaid_offer_open', 'A pay-now offer is still open for this order');
+}
+
 /** Staff-recorded dispatch of a paid order, with an optional tracking note; queues the customer notice. */
 export async function recordDispatch(
   ctx: StaffContext, orderId: string, input: { from?: OrderStatus; trackingNote?: string | null } = {},
@@ -176,6 +200,7 @@ export async function recordDispatch(
     expectStatus(order, input.from);
     if (!canTransition(order.status, 'dispatched', { priced: order.priced, unpaidCod: order.unpaidCod }))
       throw new OrderError(409, 'bad_transition', `An order cannot move from ${order.status} to dispatched`);
+    await assertNoOpenOffer(tx, ctx.accountId, order);
     // Cancel and refund (or a restocking refund) is under way: shipping now would refund goods that leave.
     if (await restockRefundInFlight(tx, ctx.accountId, orderId))
       throw new OrderError(409, 'bad_transition', 'A refund that restocks this order is in progress');
@@ -199,6 +224,7 @@ export async function recordDelivery(ctx: StaffContext, orderId: string, input: 
     expectStatus(order, input.from);
     if (!canTransition(order.status, 'fulfilled', { priced: order.priced, unpaidCod: order.unpaidCod }))
       throw new OrderError(409, 'bad_transition', `An order cannot move from ${order.status} to fulfilled`);
+    await assertNoOpenOffer(tx, ctx.accountId, order);
     // Straight from paid to delivered is a dispatch too: refused once everything was refunded (as recordDispatch).
     if (order.status !== 'dispatched' && (await fullyRefunded(tx, ctx.accountId, orderId)))
       throw new OrderError(409, 'order_refunded', 'This order was refunded in full and cannot be delivered');
@@ -309,6 +335,20 @@ export async function systemDeliver(tx: TenantTransaction, accountId: string, or
   }
   await setStatus(tx, accountId, order, 'fulfilled');
   await scheduleDeliveryFollowups(tx, accountId, orderId);
+  return 'applied';
+}
+
+/**
+ * v3.1-f: cancels an unpaid cash-on-delivery order whose customer never confirmed it. The caller (cod-followup.ts) decided the
+ * rest under the same row lock; here only the order's own rules are checked, and `conflict` changes nothing.
+ */
+export async function systemCancelUnconfirmedCodTx(tx: TenantTransaction, accountId: string, orderId: string): Promise<'applied' | 'conflict'> {
+  const order = await lockOrder(tx, accountId, orderId);
+  if (!order.unpaidCod || (order.status !== 'new' && order.status !== 'confirmed')
+    || !canTransition(order.status, 'cancelled', { priced: order.priced, unpaidCod: order.unpaidCod })
+    || (await liveShipmentExists(tx, accountId, orderId))) return 'conflict';
+  await closeOrderTx(tx, accountId, order);
+  await setStatus(tx, accountId, order, 'cancelled');
   return 'applied';
 }
 

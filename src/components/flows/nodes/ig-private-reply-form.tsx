@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { INSTAGRAM_LIMITS } from "@/lib/instagram/graph-limits";
 import { NextNodeRow } from "../forms/fields";
+import { WordingsFieldWithStats } from "../forms/wordings-field";
 import { insertAtCursor, VariablePicker } from "../forms/variable-picker";
 import type { BuilderNode } from "../shared";
 import { bytesLeft, clipBytes, clipChars } from "./ig-node-config";
@@ -44,7 +45,7 @@ export function IgPrivateReplyForm({ node, allNodes, onUpdateConfig, notice, t }
   return (
     <>
       <p className="text-muted-foreground text-xs">{tn("help")}</p>
-      {notice && <p role="note" className="text-xs text-amber-500">{notice}</p>}
+      {notice && <p role="note" className="text-xs text-amber-700 dark:text-amber-400">{notice}</p>}
       <div>
         <div className="mb-1 flex items-center justify-between gap-2">
           <label htmlFor={`private-text-${key}`} className="block text-xs text-muted-foreground">{tn("text")}</label>
@@ -58,8 +59,10 @@ export function IgPrivateReplyForm({ node, allNodes, onUpdateConfig, notice, t }
         </div>
         <Textarea ref={textRef} id={`private-text-${key}`} rows={3} value={text} className="bg-muted"
           onChange={(e) => onUpdateConfig({ text: clipBytes(e.target.value) })} />
-        <p className={left < 50 ? "mt-1 text-[10px] text-amber-500" : help}>{tn("bytesLeft", { count: Math.max(left, 0) })}</p>
+        <p className={left < 50 ? "mt-1 text-[10px] text-amber-700 dark:text-amber-400" : help}>{tn("bytesLeft", { count: Math.max(left, 0) })}</p>
       </div>
+      <WordingsFieldWithStats nodeKey={key} value={Array.isArray(cfg.alt_texts) ? (cfg.alt_texts as string[]) : undefined} onChange={(v) => onUpdateConfig({ alt_texts: v })}
+        maxLength={INSTAGRAM_LIMITS.textBytes} bytes variables={{ nodes: allNodes, currentKey: key }} />
       <div>
         <label htmlFor={`private-optin-${key}`} className={label}>{tn("optIn")}</label>
         <Input id={`private-optin-${key}`} value={optIn} placeholder={tn("optInPlaceholder")} className="bg-muted"

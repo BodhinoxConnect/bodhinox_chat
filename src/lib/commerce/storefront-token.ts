@@ -44,8 +44,8 @@ export function storefrontUrl(token: string): string {
   return `${appOrigin()}${STOREFRONT_PATH}${token}`;
 }
 
-/** The public shop's own checkout page (themed, inside the shop): `/s/<handle>/checkout/<token>`. Staff links stay on storefrontUrl. */
+/** The public shop's own checkout page (themed, inside the shop): `<base>/checkout/<token>`, where `base` is the shop's address (shopBaseUrlTx; default the app's /s/<handle>). Staff links stay on storefrontUrl. */
 export const SHOP_CHECKOUT_SEGMENT = '/checkout/';
-export function shopCheckoutUrl(handle: string, token: string): string {
-  return `${appOrigin()}/s/${handle}${SHOP_CHECKOUT_SEGMENT}${token}`;
+export function shopCheckoutUrl(handle: string, token: string, base = `${appOrigin()}/s/${handle}`): string {
+  return `${base}${SHOP_CHECKOUT_SEGMENT}${token}`;
 }

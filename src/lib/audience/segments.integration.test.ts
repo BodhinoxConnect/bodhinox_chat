@@ -75,6 +75,22 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('segments, export and segmen
     expect(await previewAudience(a, { filter: { conditions: [{ field: 'tags', op: 'has_any', tagIds: [vip] }] } })).toEqual({ total: 3, sendable: 1 });
   });
 
+  it('finds consent on record in its own workspace only (v1.1-i)', async () => {
+    const foreign = randomUUID();
+    await owner.query('UPDATE contacts SET sms_opted_in_at=now() WHERE id = ANY($1::uuid[])', [[asha, bilal]]);
+    await owner.query('UPDATE contacts SET sms_opted_out_at=now() WHERE id=$1', [bilal]);
+    await owner.query("INSERT INTO contacts(id,account_id,user_id,name,phone,sms_opted_in_at) VALUES($1,$2,$3,'Foreign','14155550199',now())", [foreign, accountB, outsider]);
+    const filter = { conditions: [{ field: 'consent', kind: 'sms', op: 'given' }] };
+    const mine = await createSegment(a, { name: 'SMS yes', filter }), theirs = await createSegment(b, { name: 'SMS yes', filter });
+    const ids = async (context: TenantContext, id: string) => (await segmentContacts(context, id, { offset: 0, limit: 25 })).contacts.map((c) => c.id);
+    expect(await ids(a, mine.id)).toEqual([asha]);
+    expect(await ids(b, theirs.id)).toEqual([foreign]);
+    expect(await count([{ field: 'consent', kind: 'sms', op: 'not_given' }])).toBe(3);
+    await deleteSegment(a, mine.id);
+    await deleteSegment(b, theirs.id);
+    await owner.query('DELETE FROM contacts WHERE id=$1', [foreign]);
+  });
+
   it('saves, pages, renames and deletes a segment, and keeps names unique', async () => {
     const segment = await createSegment(a, { name: 'VIPs', filter: { conditions: [{ field: 'tags', op: 'has_any', tagIds: [vip] }] } });
     expect((await listSegments(a)).map((s) => s.name)).toEqual(['VIPs']);

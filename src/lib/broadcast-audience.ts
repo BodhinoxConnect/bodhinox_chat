@@ -3,7 +3,7 @@ import type { DataClient } from '@/lib/data/types';
 import { fetchAllInChunks, fetchAllPages } from '@/lib/data/paged-query';
 import type { PageResult } from '@/lib/data/paged-query';
 import type { Contact } from '@/types';
-import { marketingSuppression } from '@/lib/contacts/consent';
+import { sendSuppression } from '@/lib/contacts/consent';
 
 export type CustomFieldOperator = 'is' | 'is_not' | 'contains';
 
@@ -35,6 +35,8 @@ export interface AudienceConfig {
   allowDuplicates?: boolean;
   /** Wizard only, never sent to the server: the picked CSV file's text. */
   csvText?: string;
+  /** Wizard only, never sent: the country code the CSV was checked with (ie-b); undefined = read without the check. */
+  csvCountryCode?: string;
   /** Leave out contacts sent a campaign or sequence message in the last N days (0/omitted = off). */
   skipRecentDays?: number;
   /** CSV only: "These people agreed to get WhatsApp messages from us" was ticked. */
@@ -192,7 +194,7 @@ export async function resolveAudienceContacts(
   const excluded = await fetchExcludedIds(db, audience, options.maxRows);
   // Opted-out and blocked contacts are never an audience (lib/contacts/consent).
   const keep = (contact: Contact) =>
-    !excluded.has(contact.id) && !marketingSuppression(contact);
+    !excluded.has(contact.id) && !sendSuppression(contact);
 
   if (audience.type === 'all') {
     return (await fetchAllContacts(db, options.maxRows)).filter(keep);

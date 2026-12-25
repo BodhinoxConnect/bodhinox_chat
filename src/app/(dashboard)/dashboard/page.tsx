@@ -1,360 +1,102 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+/**
+ * Home: where the workspace stands and what to do next. Under the greeting the
+ * WhatsApp status and plan, then the next setup step, or once set up the
+ * shortcuts and the large cards; channel status and starter templates. Right: the
+ * business, plan usage and tools. Figures and charts live in Analytics.
+ */
+
 import Link from 'next/link';
-import Image from 'next/image';
-import { createClient } from '@/lib/data/client';
-import { useAuth } from '@/hooks/use-auth';
-import { formatCurrency } from '@/lib/currency';
-import {
-  MessageSquare,
-  UserPlus,
-  DollarSign,
-  Send,
-  ArrowUpRight,
-  ChevronRight,
-} from 'lucide-react';
-
-import {
-  fetchDashboardCharts,
-  loadActivity,
-  loadMetrics,
-  loadPipelineDonut,
-} from '@/lib/dashboard/queries';
-import type {
-  ActivityItem,
-  ConversationsSeriesPoint,
-  MetricsBundle,
-  PipelineDonutData,
-  ResponseTimeSummary,
-} from '@/lib/dashboard/types';
-
-import { MetricCard } from '@/components/dashboard/metric-card';
-import { BusinessCards } from '@/components/dashboard/business-cards';
-import { SkeletonCard } from '@/components/dashboard/skeleton';
-import { QuickActions } from '@/components/dashboard/quick-actions';
-import { ConversationsChart } from '@/components/dashboard/conversations-chart';
-import { PipelineDonut } from '@/components/dashboard/pipeline-donut';
-import { ResponseTimeChart } from '@/components/dashboard/response-time-chart';
-import { ActivityFeed } from '@/components/dashboard/activity-feed';
-import { OperationsPanel } from '@/components/dashboard/operations-panel';
-import { OnboardingChecklist } from '@/components/dashboard/onboarding-checklist';
-import { ChannelPickerCard } from '@/components/dashboard/channel-picker-card';
-import { buttonVariants } from '@/components/ui/button';
-import { PageHeader } from '@/components/ui/page-header';
-import { InlineError } from '@/components/ui/inline-error';
-import { cn } from '@/lib/utils';
-
+import { BarChart3, BookOpen, LifeBuoy } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
-type RangeDays = 7 | 30 | 90;
+import { GROUP_SURFACE } from '@/components/ai/kit/page-kit';
+import { ChannelPickerCard } from '@/components/dashboard/channel-picker-card';
+import { PromoCards, usePromos } from '@/components/dashboard/home-promos';
+import { BusinessCard, PlanUsageCard, ToolCards } from '@/components/dashboard/home-side';
+import { HomeChecklist, setupOpen, useOnboardingProgress } from '@/components/dashboard/onboarding-checklist';
+import { QuickActions } from '@/components/dashboard/quick-actions';
+import { SetupGuideButton } from '@/components/dashboard/setup-guide';
+import { HomeStatusLine, InstagramStatusRow, useWhatsAppHealth, WhatsAppHealthStripView } from '@/components/dashboard/whatsapp-health-strip';
+import { buttonVariants } from '@/components/ui/button';
+import { useAuth } from '@/hooks/use-auth';
+import { useCan } from '@/hooks/use-can';
+import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
+import { usePlanState } from '@/lib/billing/client';
+import { cn } from '@/lib/utils';
 
 export default function DashboardPage() {
+  // A workspace switch starts the page afresh, so one workspace's number never shows on another.
+  const { accountId } = useAuth();
+  return <Home key={accountId ?? ''} accountId={accountId} />;
+}
+
+function Home({ accountId }: { accountId: string | null }) {
   const t = useTranslations('Dashboard.page');
-  const { defaultCurrency } = useAuth();
-  const [metrics, setMetrics] = useState<MetricsBundle | null>(null);
-  const [metricsLoading, setMetricsLoading] = useState(true);
-  const [replyTargetMinutes, setReplyTargetMinutes] = useState(0);
-
-  const [range, setRange] = useState<RangeDays>(30);
-  // Keep a cache per range so switching tabs doesn't re-fetch what we
-  // already have. Ranges the user hasn't opened yet stay null and
-  // trigger a fetch on first view.
-  const [series, setSeries] = useState<
-    Record<RangeDays, ConversationsSeriesPoint[] | null>
-  >({
-    7: null,
-    30: null,
-    90: null,
-  });
-  const [seriesLoading, setSeriesLoading] = useState(true);
-
-  const [pipeline, setPipeline] = useState<PipelineDonutData | null>(null);
-  const [pipelineLoading, setPipelineLoading] = useState(true);
-
-  const [responseTime, setResponseTime] = useState<ResponseTimeSummary | null>(
-    null
-  );
-  const [responseTimeLoading, setResponseTimeLoading] = useState(true);
-
-  const [activity, setActivity] = useState<ActivityItem[] | null>(null);
-  const [activityLoading, setActivityLoading] = useState(true);
-
-  // A widget whose request failed shows what happened and Retry, never a skeleton forever.
-  const [failed, setFailed] = useState<Record<Widget, boolean>>(NONE_FAILED);
-  const fail = useCallback((widget: Widget) => setFailed((prev) => ({ ...prev, [widget]: true })), []);
-
-  const loadAll = useCallback(() => {
-    const db = createClient();
-
-    // Kick everything off in parallel. Each block has its own
-    // setState + finally so a slow query doesn't hold up faster
-    // sections — each widget shows its own skeleton independently.
-    // One SQL-aggregated request feeds the series, response time,
-    // open deal totals and the pipeline donut.
-    const charts = fetchDashboardCharts(30);
-
-    void loadMetrics(db, charts)
-      .then((m) => setMetrics(m))
-      .catch((err) => {
-        console.error('[dashboard] metrics failed:', err);
-        fail('metrics');
-      })
-      .finally(() => setMetricsLoading(false));
-
-    void charts
-      .then((c) => {
-        setSeries((prev) => ({ ...prev, 30: c.series }));
-        setResponseTime(c.responseTime);
-      })
-      .catch((err) => {
-        console.error('[dashboard] charts failed:', err);
-        fail('charts');
-      })
-      .finally(() => {
-        setSeriesLoading(false);
-        setResponseTimeLoading(false);
-      });
-
-    void loadPipelineDonut(db, charts)
-      .then((p) => setPipeline(p))
-      .catch((err) => {
-        console.error('[dashboard] pipeline failed:', err);
-        fail('pipeline');
-      })
-      .finally(() => setPipelineLoading(false));
-
-    // Fetch up to 50 so the biggest page-size option in the feed
-    // (50 rows) is already in memory — switching sizes then becomes
-    // a pure client-side slice with no extra round trip.
-    void loadActivity(db, 50)
-      .then((a) => setActivity(a))
-      .catch((err) => {
-        console.error('[dashboard] activity failed:', err);
-        fail('activity');
-      })
-      .finally(() => setActivityLoading(false));
-  }, [fail]);
-
-  // Retry reloads every widget (one request feeds most of them).
-  const retry = useCallback(() => {
-    setFailed(NONE_FAILED);
-    setMetricsLoading(true);
-    setSeriesLoading(true);
-    setResponseTimeLoading(true);
-    setPipelineLoading(true);
-    setActivityLoading(true);
-    setSeries({ 7: null, 30: null, 90: null });
-    setRange(30);
-    loadAll();
-  }, [loadAll]);
-
-  useEffect(() => {
-    loadAll();
-  }, [loadAll]);
-
-  // Range switch handler — kept in an event callback (not an effect)
-  // so the setState calls stay out of the react-hooks/set-state-in-effect
-  // rule's way. The cached bucket check means switching back to a
-  // previously-viewed range is instant and doesn't re-fetch.
-  const handleRangeChange = useCallback(
-    (r: RangeDays) => {
-      setRange(r);
-      if (series[r] !== null) return;
-      setSeriesLoading(true);
-      fetchDashboardCharts(r)
-        .then((c) => setSeries((prev) => ({ ...prev, [r]: c.series })))
-        .catch((err) => {
-          console.error('[dashboard] series failed:', err);
-          fail('charts');
-        })
-        .finally(() => setSeriesLoading(false));
-    },
-    [series, fail]
-  );
+  // Named like its sidebar entry until the member's name is known.
+  const tNav = useTranslations('Sidebar');
+  const { profile } = useAuth();
+  const firstName = profile?.full_name?.trim().split(/\s+/)[0] ?? '';
+  const canCreate = useCan('send-messages');
+  const canEdit = useCan('edit-settings');
+  const { data: channels } = useWorkspaceChannels();
+  // Until the channel state loads, WhatsApp shows (the default channel).
+  const whatsapp = channels ? channels.enabled.includes('whatsapp') : true;
+  const instagram = channels?.enabled.includes('instagram') ? channels.channels.instagram : null;
+  const progress = useOnboardingProgress();
+  const { health, failed, retry } = useWhatsAppHealth(whatsapp ? accountId : null);
+  const { plan, reload } = usePlanState();
+  const number = whatsapp ? (health?.displayPhoneNumber ?? null) : null;
+  const setup = setupOpen(progress);
+  // Until the steps are counted the shortcuts and the lead cards are placeholders, so nothing swaps under the pointer.
+  const known = progress.done !== null;
+  const promos = usePromos(plan ?? null, whatsapp);
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] space-y-5">
-      {/* One large title, one line, and the one primary action. */}
-      <PageHeader
-        className="mb-0"
-        title={t('title')}
-        subtitle={t('description')}
-        primaryAction={
-          <Link href="/inbox" className={buttonVariants({ size: 'lg' })}>
-            {t('openInbox')} <ArrowUpRight aria-hidden />
-          </Link>
-        }
-      />
-
-      <ChannelPickerCard />
-      <OnboardingChecklist />
-
-      {/* Metric cards */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {failed.metrics ? (
-          <WidgetError className="col-span-2 lg:col-span-4" onRetry={retry} />
-        ) : metricsLoading || !metrics ? (
-          Array.from({ length: 4 }).map((_, i) => <SkeletonCard key={i} />)
-        ) : (
-          <>
-            <MetricCard
-              title={t('activeConversations')}
-              value={metrics.activeConversations.current.toLocaleString()}
-              icon={MessageSquare}
-              delta={{
-                sign: metrics.activeConversations.previous,
-                label: deltaLabel(
-                  metrics.activeConversations.previous,
-                  t('newTodayVsYesterday'),
-                  t('noChange', { suffix: t('newTodayVsYesterday') })
-                ),
-              }}
-            />
-            <MetricCard
-              title={t('newContactsToday')}
-              value={metrics.newContactsToday.current.toLocaleString()}
-              icon={UserPlus}
-              delta={{
-                sign:
-                  metrics.newContactsToday.current -
-                  metrics.newContactsToday.previous,
-                label: deltaLabel(
-                  metrics.newContactsToday.current -
-                    metrics.newContactsToday.previous,
-                  t('vsYesterday'),
-                  t('noChange', { suffix: t('vsYesterday') })
-                ),
-              }}
-            />
-            <MetricCard
-              title={t('openDealsValue')}
-              value={formatCurrency(metrics.openDealsValue, defaultCurrency)}
-              icon={DollarSign}
-              subtitle={t('openDeals', { count: metrics.openDealsCount })}
-            />
-            <MetricCard
-              title={t('messagesSentToday')}
-              value={metrics.messagesSentToday.current.toLocaleString()}
-              icon={Send}
-              delta={{
-                sign:
-                  metrics.messagesSentToday.current -
-                  metrics.messagesSentToday.previous,
-                label: deltaLabel(
-                  metrics.messagesSentToday.current -
-                    metrics.messagesSentToday.previous,
-                  t('vsYesterday'),
-                  t('noChange', { suffix: t('vsYesterday') })
-                ),
-              }}
-            />
-          </>
-        )}
-      </div>
-
-      {/* Business cards: revenue, bookings, ad spend, AI handled (each opens its records) */}
-      <BusinessCards currency={defaultCurrency} />
-
-      {/* Quick actions, with the AI workspace as one more calm row */}
-      <QuickActions />
-      <Link
-        href="/agents"
-        className="border-border bg-card hover:bg-muted/60 group flex items-center gap-3 rounded-xl border p-3 pr-4 transition-colors duration-150"
-      >
-        <Image src="/brand/khaga-sun-orange.webp" alt="" aria-hidden="true"
-          width={80} height={80} sizes="40px"
-          className="bg-muted size-10 shrink-0 rounded-xl object-contain p-1" />
-        <span className="min-w-0 flex-1">
-          <span className="text-foreground block text-sm font-semibold">{t('aiTitle')}</span>
-          <span className="text-muted-foreground block truncate text-xs">{t('aiDescription')}</span>
-        </span>
-        <span className="text-primary hidden items-center gap-1 text-[13px] font-medium sm:inline-flex">
-          {t('openAi')}
-        </span>
-        <ChevronRight className="text-muted-foreground size-4 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden />
-      </Link>
-
-      <OperationsPanel onReplyTarget={setReplyTargetMinutes} />
-
-      {/* Charts row */}
-      {/* items-stretch (the grid default) stretches the two columns to
-          match the tallest sibling; adding h-full on each wrapper and
-          on the inner panels makes both cards actually fill that
-          stretched height so their rounded borders line up. Without
-          this, the pipeline card rendered at its natural (shorter)
-          height while the line chart drove the row height. */}
-      <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
-        <div className="h-full min-w-0 lg:col-span-7">
-          {failed.charts ? (
-            <WidgetError onRetry={retry} />
-          ) : (
-            <ConversationsChart
-              series={series}
-              loading={seriesLoading}
-              range={range}
-              onRangeChange={handleRangeChange}
-            />
-          )}
+    <div className="mx-auto w-full max-w-[1200px] space-y-6" data-support-area="home.page">
+      <header data-slot="page-header" className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+        <div className="min-w-0">
+          {/* A greeting may take two lines on a phone; mobile.css keeps other titles on one. */}
+          <h1 className="text-large-title text-foreground text-balance whitespace-normal! max-lg:mb-2">{firstName ? t('greeting', { name: firstName }) : tNav('home')}</h1>
+          <HomeStatusLine whatsapp={whatsapp} health={health} failed={failed} onRetry={retry} planName={plan?.planName ?? null} canEdit={canEdit} />
         </div>
-        <div className="h-full min-w-0 lg:col-span-5">
-          {failed.pipeline ? (
-            <WidgetError onRetry={retry} />
-          ) : (
-            <PipelineDonut
-              data={pipeline}
-              loading={pipelineLoading}
-              currency={defaultCurrency}
-            />
-          )}
+        <nav aria-label={t('help')} className="flex flex-wrap items-center gap-x-5 gap-y-1">
+          <SetupGuideButton guide={whatsapp ? 'whatsapp' : 'instagram'} className={QUIET}><BookOpen aria-hidden className="size-4" />{t('setupGuide')}</SetupGuideButton>
+          <Link href="/support" className={QUIET}><LifeBuoy aria-hidden className="size-4" />{tNav('support')}</Link>
+          <Link href="/analytics" className={QUIET}><BarChart3 aria-hidden className="size-4" />{t('seeAnalytics')}</Link>
+          {/* The page's one filled button is the next setup step, else the first large card's; without either, the inbox. */}
+          {known && !setup && !promos.length && <Link href="/inbox" className={buttonVariants({ size: 'lg' })}>{t('openInbox')}</Link>}
+        </nav>
+      </header>
+      {/* Once set up, the shortcuts come first, across the page. */}
+      {!known ? <div aria-hidden className="@container"><div className="bg-muted rounded-group h-52 animate-pulse motion-reduce:animate-none @md:h-34 @min-[54rem]:h-15.5" /></div> : !setup && <QuickActions campaignShown={promos.includes('campaign')} />}
+      <div className="grid items-start gap-6 lg:grid-cols-3">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
+          <ChannelPickerCard />
+          {!known && <div aria-hidden className="bg-muted rounded-group h-96 animate-pulse motion-reduce:animate-none" />}
+          {known && !setup && <PromoCards promos={promos} lead />}
+          <HomeChecklist progress={progress} canCreate={canCreate}>
+            {setup && <QuickActions campaignShown={promos.includes('campaign')} />}
+            {setup ? <PromoCards promos={promos} lead={false} /> : (whatsapp || instagram) && (
+              <section aria-labelledby="home-channels">
+                <h2 id="home-channels" className="text-headline text-foreground mb-2 px-4">{t('channels')}</h2>
+                <div data-slot="grouped-list-group" className={cn(GROUP_SURFACE, 'overflow-hidden')}>
+                  {whatsapp && <WhatsAppHealthStripView health={health} failed={failed} canEdit={canEdit} />}
+                  {instagram && <InstagramStatusRow connection={instagram.connection} canEdit={canEdit} />}
+                </div>
+              </section>
+            )}
+          </HomeChecklist>
         </div>
-      </div>
-
-      {/* Response time beside the most recent activity */}
-      <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
-        <div className="min-w-0 lg:col-span-7">
-          {failed.charts ? (
-            <WidgetError onRetry={retry} />
-          ) : (
-            <ResponseTimeChart
-              data={responseTime}
-              loading={responseTimeLoading}
-              thresholdMinutes={replyTargetMinutes}
-            />
-          )}
-        </div>
-        <div className="min-w-0 lg:col-span-5">
-          {failed.activity ? (
-            <WidgetError onRetry={retry} />
-          ) : (
-            <ActivityFeed items={activity} loading={activityLoading} />
-          )}
-        </div>
+        <aside aria-label={t('workspace')} className="grid min-w-0 items-start gap-6 sm:max-lg:grid-cols-2">
+          <BusinessCard number={number} whatsapp={whatsapp} />
+          <PlanUsageCard plan={plan} onRetry={reload} />
+          <ToolCards plan={plan ?? null} whatsapp={whatsapp} number={number} />
+        </aside>
       </div>
     </div>
   );
 }
 
-// ------------------------------------------------------------
-
-type Widget = 'metrics' | 'charts' | 'pipeline' | 'activity';
-const NONE_FAILED: Record<Widget, boolean> = { metrics: false, charts: false, pipeline: false, activity: false };
-
-/** A dashboard card whose request failed: what happened, then Retry. */
-function WidgetError({ onRetry, className }: { onRetry: () => void; className?: string }) {
-  return (
-    <section className={cn('border-border bg-card flex h-full items-center justify-center rounded-xl border', className)}>
-      <InlineError onRetry={onRetry} />
-    </section>
-  );
-}
-
-function deltaLabel(
-  delta: number,
-  suffix: string,
-  noChangeLabel: string
-): string {
-  if (delta === 0) return noChangeLabel;
-  const sign = delta > 0 ? '+' : '';
-  return `${sign}${delta.toLocaleString()} ${suffix}`;
-}
+const QUIET = 'text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 inline-flex min-h-9 items-center gap-1.5 rounded text-sm font-medium outline-none transition-colors duration-150 focus-visible:ring-2 pointer-coarse:min-h-11';

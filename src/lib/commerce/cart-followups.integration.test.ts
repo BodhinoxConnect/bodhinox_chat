@@ -35,7 +35,7 @@ const account = randomUUID(), other = randomUUID(), owner = randomUUID(), admin 
 const asAdmin: TenantContext & { userId: string } = { accountId: account, userId: admin, role: 'admin' };
 const asAgent: TenantContext & { userId: string } = { accountId: account, userId: agent, role: 'agent' };
 const product = randomUUID(), variant = randomUUID(), otherProduct = randomUUID(), otherVariant = randomUUID(), number = randomUUID(), otherNumber = randomUUID();
-const names = ['buyer', 'blocked', 'optedOut', 'late', 'lateTemplate', 'cod', 'codTwo', 'codThree', 'stranger', 'otherShop'] as const;
+const names = ['buyer', 'blocked', 'optedOut', 'late', 'lateTemplate', 'cod', 'codTwo', 'codThree', 'stranger', 'otherShop', 'codSpam'] as const;
 const contacts = Object.fromEntries(names.map((n) => [n, randomUUID()])) as Record<(typeof names)[number], string>;
 const conversations: Record<string, string> = {};
 const meta = { attempts: 1, maxAttempts: 5 };
@@ -299,6 +299,24 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('store phase 3 abandoned car
     // A rerun of the job sends nothing more.
     expect(await handleCodConfirmJob(account, { orderId }, meta)).toBeNull();
     expect(sends.interactive).toHaveBeenCalledTimes(1);
+  });
+
+  it('still asks in a chat that is in Spam, but not in one an agent took over', async () => {
+    vi.stubEnv('WHATSAPP_SPAM_PROTECTION_ENABLED', 'true');
+    const conversation = conversations[contacts.codSpam];
+    try {
+      const inSpam = await codOrder(contacts.codSpam);
+      await customerWrote(contacts.codSpam);
+      await db.query("UPDATE conversations SET spam_at=now(), spam_reason='manual' WHERE id=$1", [conversation]);
+      expect(await handleCodConfirmJob(account, { orderId: inSpam.orderId }, meta)).toEqual({ status: 'sent', reason: null });
+      expect(sends.interactive).toHaveBeenCalledWith(expect.objectContaining({ orderNotice: true }));
+      const taken = await codOrder(contacts.codSpam);
+      await db.query('UPDATE conversations SET bot_paused=true WHERE id=$1', [conversation]);
+      expect(await handleCodConfirmJob(account, { orderId: taken.orderId }, meta)).toEqual({ status: 'blocked', reason: 'bot_paused' });
+    } finally {
+      vi.unstubAllEnvs();
+      await db.query('UPDATE conversations SET spam_at=NULL, spam_reason=NULL, bot_paused=false WHERE id=$1', [conversation]);
+    }
   });
 
   it('outside the window leaves the order pending: blocked without a UTILITY template, a template send with one', async () => {

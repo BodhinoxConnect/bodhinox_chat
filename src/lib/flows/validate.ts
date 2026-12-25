@@ -28,21 +28,28 @@ import { getT } from "@/lib/i18n/translate";
 import { flowTemplateExtrasIssues, type FlowTemplateExtras } from "@/lib/whatsapp/template-send-params";
 import { isValidTimeZone } from "@/lib/automations/time-of-day";
 import { WRITABLE_CONTACT_FIELDS } from "@/lib/contacts/writable-fields";
+import { parseScheduledAudience, validCronSchedule } from "@/lib/automations/scheduled-contract";
 import { commerceNodeIssues, isCommerceNodeType } from "./commerce-nodes";
 import { FALLBACK_MESSAGE_MAX, resolveFallbackMessage, resolveFallbackPolicy } from "./fallback";
-import { PAYMENT_LINK_VARS, paymentLinkEdges, paymentLinkIssues } from "./payment-node";
+import { PAY_IN_CHAT_VARS, PAYMENT_LINK_VARS, paymentLinkEdges, paymentLinkIssues } from "./payment-node";
 import { BOOK_APPOINTMENT_VARS, bookAppointmentEdges, bookAppointmentIssues, bookAppointmentPaidIssues } from "./appointment-node";
 import { aiReplyEdges, aiReplyIssues, aiReplyMaxTurns, aiReplyWaits } from "./ai-reply-node";
 import { conversionEdges, conversionIssues } from "./conversion-node";
 import { storefrontLinkEdges, storefrontLinkIssues } from "./storefront-link-validation";
 import { parseDateInput } from "./input-formats";
+import { ANSWER_EXPIRY_MAX_HOURS, answerExpiry, isValidExpiryHours } from "./answer-expiry";
 import { nodeAvailableOn, scopeChannels, triggerAvailableOn } from "@/lib/channels/capabilities";
+import { webchatIssues, webchatStepIssue } from "./webchat-validation";
 import { isEventTriggerType } from "@/lib/events/types";
-import { eventFilterProblems } from "@/lib/events/trigger-filters";
-import { FLOW_CHANNEL_SCOPES, FLOW_TRIGGER_LIMITS, FLOW_TRIGGER_TYPES, STAGE5_CONDITION_SUBJECTS, isCombinableTrigger, type ConditionRule, type FlowChannelScope, type FlowNodeType, type FlowTriggerType, type NodeTiming } from "./types";
-import { buyButtonIssues, stage5NodeIssues, stage5SubjectProblem } from "./stage5-validation";
+import { dormantOrderSource, eventFilterProblems } from "@/lib/events/trigger-filters";
+import { FLOW_CHANNEL_SCOPES, FLOW_TRIGGER_LIMITS, FLOW_TRIGGER_TYPES, STAGE5_CONDITION_SUBJECTS, isCombinableTrigger, isEventRunTrigger, type ConditionRule, type FlowChannelScope, type FlowNodeType, type FlowTriggerType, type NodeTiming } from "./types";
+import { buyButtonIssues, consentStepIssues, emailConsentIssues, stage5NodeIssues, stage5SubjectProblem } from "./stage5-validation";
+import { wordingIssues } from "./wording-rules";
 import { nodeCapabilityBlock, type WorkspaceCapabilities } from "./node-registry";
-import { cardRouteTargets, igFlowIssues, igNodeIssues, igTriggerIssues, privateReplyWaits } from "./instagram-validation";
+import { END_WHEN_EMPTY_PORTS } from "./end-steps";
+import { cardHasPostbacks, cardRouteTargets, igFlowIssues, igNodeIssues, igTriggerIssues, privateReplyWaits } from "./instagram-validation";
+import { SEND_FAILURE_VAR, sendFailureNext } from "./send-failure-port";
+import { offersDateTaps, readDateAnswer, usesDateAnswer } from "./date-answer";
 
 const t = getT("Validation.flows");
 const tMulti = getT("Flows.multiTrigger");
@@ -119,6 +126,19 @@ export interface FlowValidationContext {
    * without customer input is an error.
    */
   otherFlows?: ReadonlyArray<CrossFlowSnapshot>;
+  /**
+   * When given, whether the number's date calendar form is Ready (GET
+   * /api/whatsapp/numbers/[id]/date-calendar). A Date answer step that offers the calendar while it
+   * is not Ready gets a warning, never an error: the step falls back to typing, so Set live is never
+   * blocked.
+   */
+  dateCalendarReady?: boolean;
+  /** v1.1-i: CONSENT_STATUS_V2_ENABLED, given by the server and the builder. Without it a WhatsApp "Record consent" action is an error. */
+  consentV2?: boolean;
+  /** v1.3-f: FLOW_SEND_FAILURE_PATH_ENABLED, given by the server and the builder. Without it a connected Failed path gets a warning, never an error. */
+  sendFailurePath?: boolean;
+  /** v2.4-c: IG_AD_COMMENTS_ENABLED, given by the server. False refuses an "any of my ads" comment trigger. */
+  adComments?: boolean;
 }
 
 /** A flow as the cross-flow loop check sees it: its published (or, for this flow, publishing) graph. */
@@ -147,8 +167,9 @@ export function validateFlowForActivation(
   }
 
   // ---- trigger ----
-  issues.push(...validateTrigger(flow.trigger_type, flow.trigger_config, context.aiConfigured), ...igTriggerIssues(flow.trigger_type, flow.trigger_config ?? {}));
-  issues.push(...extraTriggerIssues(flow, context.aiConfigured));
+  issues.push(...validateTrigger(flow.trigger_type, flow.trigger_config, context.aiConfigured),
+    ...igTriggerIssues(flow.trigger_type, flow.trigger_config ?? {}, context.adComments));
+  issues.push(...extraTriggerIssues(flow, context.aiConfigured, context.adComments));
 
   // ---- graph integrity ----
   if (!flow.entry_node_id) {
@@ -204,14 +225,20 @@ export function validateFlowForActivation(
   for (const n of nodes) {
     issues.push(...validateNode(n, keys), ...timingIssues(n, keys, runTimeoutHours), ...igNodeIssues(n, keys));
     // Stage 5 steps and settings (stage5-validation.ts).
-    issues.push(...stage5NodeIssues(n, keys, { flowId: flow.id, channelScope: flow.channel_scope }),
+    issues.push(...stage5NodeIssues(n, keys, { flowId: flow.id, channelScope: flow.channel_scope, consentV2: context.consentV2 }),
       ...buyButtonIssues(n, context.caps ? context.caps.payments === true : undefined));
+    issues.push(...sendFailureIssues(n, keys, context.sendFailurePath === true));
     if (n.node_type === "send_form") issues.push(...sendFormIssues(n, keys, context.forms));
+    if (n.node_type === "collect_input") issues.push(...dateAnswerIssues(n, context.dateCalendarReady));
     if (n.node_type === "ai_reply") issues.push(...aiReplyIssues(n, keys, context.aiConfigured));
     if (n.node_type === "book_appointment") issues.push(...bookAppointmentPaidIssues(n, context.paidServices));
   }
+  issues.push(...emailConsentIssues(nodes, flow.channel_scope === "instagram"));
+  issues.push(...consentStepIssues(nodes, outgoingEdges));
   issues.push(...channelScopeIssues(flow.channel_scope, flow.trigger_type, nodes));
+  if (flow.channel_scope === "webchat") issues.push(...webchatIssues(flow, nodes));
   issues.push(...igFlowIssues(flow, nodes, outgoingEdges));
+  issues.push(...eventFlowIssues(flow, nodes));
 
   // Warn rather than block: explicit starts may supply variables externally.
   if (flow.entry_node_id && keys.has(flow.entry_node_id)) {
@@ -311,7 +338,33 @@ export function validateFlowForActivation(
     }
   }
 
-  return issues;
+  return withoutEmptyNextIssues(issues, nodes);
+}
+
+/**
+ * Whether `field` of this node is a port left empty, so the run ends there: the End step is optional
+ * (end-steps.ts). Skip, timeout and answer-expiry ports still need a target (unset, they mean "not
+ * offered"), and the Start step still needs its first step. A port naming a missing step is an error.
+ */
+export function portEndsRun(node: NodeInput, field: string): boolean {
+  if (node.node_type === "start") return false;
+  const path = field.split(".");
+  if (!END_WHEN_EMPTY_PORTS.has(path[path.length - 1])) return false;
+  let value: unknown = node.config;
+  for (const part of path) {
+    if (!value || typeof value !== "object") return false;
+    value = (value as Record<string, unknown>)[part];
+  }
+  return value === undefined || value === null || value === "";
+}
+
+function withoutEmptyNextIssues(issues: ValidationIssue[], nodes: NodeInput[]): ValidationIssue[] {
+  const byKey = new Map(nodes.map((n) => [n.node_key, n]));
+  return issues.filter((issue) => {
+    if (issue.severity !== "error" || issue.scope !== "node" || !issue.node_key || !issue.field) return true;
+    const node = byKey.get(issue.node_key);
+    return !node || !portEndsRun(node, issue.field);
+  });
 }
 
 /**
@@ -325,11 +378,13 @@ function isAutoNode(n: NodeInput): boolean {
   const autoTemplate = n.node_type === "send_template" && !(Array.isArray(n.config.buttons) && n.config.buttons.length);
   // A one-turn AI reply answers and moves on without waiting for the customer.
   const autoAiReply = n.node_type === "ai_reply" && aiReplyMaxTurns(n.config) === 1;
-  const timesOut = waitsForReply(n) && Boolean(n.config.timeout_minutes) && typeof n.config.after_timeout === "string";
+  const timesOut = (waitsForReply(n) && Boolean(n.config.timeout_minutes) && typeof n.config.after_timeout === "string") ||
+    answerExpiry(n.node_type, n.config) !== null;
   // Instagram: the comment reply always moves on; a private reply or card does unless it waits for a tap.
   const autoIg = n.node_type === "ig_comment_reply" ||
     (["ig_private_reply", "send_card", "send_gallery"].includes(n.node_type) && !waitsForReply(n));
-  return timesOut || autoTemplate || autoAiReply || autoIg ||
+  // A failed send moves on through its Failed path (v1.3-f), on a waiting step too.
+  return timesOut || sendFailureNext(n) !== null || autoTemplate || autoAiReply || autoIg ||
     ["start", "send_message", "send_media", "condition", "set_tag", "set_attribute", "api_request", "assign_agent", "conversion_event", "send_storefront_link",
       // Stage 5 logic steps move on by themselves (a smart delay too: a loop of waits would message forever).
       "actions", "randomizer", "smart_delay", "google_sheets"].includes(n.node_type) ||
@@ -338,8 +393,10 @@ function isAutoNode(n: NodeInput): boolean {
 
 /** The next nodes an auto node can move to without customer input. */
 function autoSuccessors(node: NodeInput): string[] {
-  // Only the timeout port of a waiting node needs no customer input.
-  return waitsForReply(node) ? [node.config.after_timeout as string] : outgoingEdges(node);
+  // Only the timeout port (an expired answer's port for a question) and the Failed path of a waiting node need no customer input.
+  if (!waitsForReply(node)) return outgoingEdges(node);
+  return [node.config.timeout_minutes ? (node.config.after_timeout as string) : answerExpiry(node.node_type, node.config)?.next, sendFailureNext(node)]
+    .filter((next): next is string => Boolean(next));
 }
 
 /**
@@ -501,6 +558,11 @@ export function channelScopeIssues(
     }
     for (const node of nodes) {
       const availability = nodeAvailableOn(node.node_type as FlowNodeType, channel, node.config ?? {});
+      const webchatIssue = channel === "webchat" ? webchatStepIssue(node, availability) : null;
+      if (webchatIssue) {
+        issues.push(webchatIssue);
+        continue;
+      }
       if (!availability.ok) {
         issues.push({
           severity: "error",
@@ -529,7 +591,8 @@ export function channelScopeIssues(
  * FLOW_TRIGGER_LIMITS.extraTriggers more, and each extra trigger passes the
  * same checks as a primary one. A flow without extra triggers gets none.
  */
-export function extraTriggerIssues(flow: Pick<FlowInput, "trigger_type" | "extra_triggers" | "channel_scope">, aiConfigured?: boolean): ValidationIssue[] {
+export function extraTriggerIssues(flow: Pick<FlowInput, "trigger_type" | "extra_triggers" | "channel_scope">, aiConfigured?: boolean,
+  adComments?: boolean): ValidationIssue[] {
   const raw = flow.extra_triggers;
   if (raw === undefined || raw === null || (Array.isArray(raw) && raw.length === 0)) return [];
   const issues: ValidationIssue[] = [];
@@ -552,7 +615,7 @@ export function extraTriggerIssues(flow: Pick<FlowInput, "trigger_type" | "extra
     }
     const base = `extra_triggers.${i}.config`;
     issues.push(...validateTrigger(type as FlowTriggerType, config, aiConfigured, base));
-    issues.push(...igTriggerIssues(type as FlowTriggerType, config).map((issue) => ({
+    issues.push(...igTriggerIssues(type as FlowTriggerType, config, adComments).map((issue) => ({
       ...issue, field: issue.field?.replace(/^trigger_config/, base),
     })));
   });
@@ -589,9 +652,48 @@ function validateTrigger(
   } else if (trigger_type === "tag_added") {
     // Which tag starts it: a tag id of this workspace (the editor lists only those).
     if (typeof trigger_config.tag_id !== "string" || !UUID.test(trigger_config.tag_id)) at("trigger_config.tag_id", "triggerTagRequired");
+  } else if (trigger_type === "tag_removed") {
+    // P3 row 10a: as tag_added.
+    if (typeof trigger_config.tag_id !== "string" || !UUID.test(trigger_config.tag_id)) at("trigger_config.tag_id", "triggerTagRequired");
+  } else if (trigger_type === "field_changed") {
+    // A built-in contact field or `custom:<custom field id>`, as the rule trigger.
+    const field = trigger_config.field;
+    if (typeof field !== "string" || !((WRITABLE_CONTACT_FIELDS as readonly string[]).includes(field)
+      || (field.startsWith("custom:") && UUID.test(field.slice("custom:".length))))) at("trigger_config.field", "triggerFieldRequired");
+  } else if (trigger_type === "conversation_assigned") {
+    // Optional: only assignments to this member.
+    const agent = trigger_config.agent_id;
+    if (agent !== undefined && agent !== null && agent !== "" && (typeof agent !== "string" || !UUID.test(agent))) at("trigger_config.agent_id", "triggerAgentInvalid");
+  } else if (trigger_type === "contact_date") {
+    if (typeof trigger_config.field_id !== "string" || !UUID.test(trigger_config.field_id)) at("trigger_config.field_id", "triggerDateFieldRequired");
+    const hour = trigger_config.hour;
+    if (hour !== undefined && hour !== null && (typeof hour !== "number" || !Number.isInteger(hour) || hour < 0 || hour > 23)) {
+      at("trigger_config.hour", "triggerDateHourInvalid");
+    }
+    if (trigger_config.yearly !== undefined && typeof trigger_config.yearly !== "boolean") at("trigger_config.yearly", "triggerDateFieldRequired");
+  } else if (trigger_type === "button_reply") {
+    // The tapped button or list row ids, exact, as the rule trigger interactive_reply.
+    const ids = trigger_config.reply_ids;
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > 20
+      || ids.some((id) => typeof id !== "string" || !id.trim() || id.length > 256)) at("trigger_config.reply_ids", "triggerReplyIdsRequired");
+  } else if (trigger_type === "schedule") {
+    // As the rule trigger time_based: five cron fields, an optional time zone and an explicit audience.
+    if (!validCronSchedule(trigger_config.schedule)) at("trigger_config.schedule", "triggerScheduleInvalid");
+    const zone = trigger_config.timezone;
+    if (zone !== undefined && zone !== null && zone !== "" && (typeof zone !== "string" || !isValidTimeZone(zone))) {
+      at("trigger_config.timezone", "triggerScheduleTimezoneInvalid");
+    }
+    let audienceOk = true;
+    try { parseScheduledAudience(trigger_config.audience); } catch { audienceOk = false; }
+    if (!audienceOk) at("trigger_config.audience", "triggerScheduleAudienceInvalid");
+    if (trigger_config.once_per_contact !== undefined && typeof trigger_config.once_per_contact !== "boolean") {
+      at("trigger_config.once_per_contact", "triggerScheduleAudienceInvalid");
+    }
   } else if (isEventTriggerType(trigger_type)) {
     // Batch 5: the event feed's optional filters (src/lib/events/trigger-filters.ts).
     for (const field of eventFilterProblems(trigger_type, trigger_config)) at(`trigger_config.${field}`, "triggerEventFilterInvalid");
+    // A Shopify/WooCommerce source is valid but no order event carries it yet: warn, never block.
+    if (dormantOrderSource(trigger_type, trigger_config)) at("trigger_config.source", "triggerEventSourceNeverFires", "warning");
   } else if (trigger_type === "outside_hours") {
     if (trigger_config.frequency !== "every_time" && trigger_config.frequency !== "once_per_24h") at("trigger_config.frequency", "triggerBadFrequency");
   } else if (trigger_type === "ad_click") {
@@ -676,7 +778,7 @@ function validateNode(
     }
 
     case "send_message": {
-      const cfg = node.config as { text?: string; next_node_key?: string };
+      const cfg = node.config as { text?: string; alt_texts?: unknown; next_node_key?: string };
       if (!cfg.text?.trim()) {
         issues.push({
           severity: "error",
@@ -686,6 +788,7 @@ function validateNode(
           message: t("sendMessageNeedsText"),
         });
       }
+      issues.push(...wordingIssues(node.node_key, cfg, { chars: 4096 }));
       if (!cfg.next_node_key) {
         issues.push({
           severity: "error",
@@ -1052,7 +1155,8 @@ function validateNode(
         });
       }
       // These prompts go out as interactive messages, which have a shorter body limit.
-      const interactivePrompt = Boolean(cfg.skip_label) || node.node_type === "ask_location" || node.node_type === "ask_address";
+      const interactivePrompt = Boolean(cfg.skip_label) || node.node_type === "ask_location" || node.node_type === "ask_address"
+        || (legacy && usesDateAnswer(node.config) && offersDateTaps(readDateAnswer(node.config)));
       if (interactivePrompt && (cfg.prompt_text?.length ?? 0) > INTERACTIVE_LIMITS.bodyMaxLength) {
         issues.push({ severity: 'error', scope: 'node', node_key: node.node_key, field: 'prompt_text', message: t('promptTooLongForInteractive', { max: INTERACTIVE_LIMITS.bodyMaxLength }) });
       }
@@ -1111,7 +1215,7 @@ function validateNode(
         if (!knownKeys.has(cfg.exhausted_next)) {
           issues.push({ severity: 'error', scope: 'node', node_key: node.node_key, field: 'exhausted_next', message: t('exhaustedMissingNext', { key: cfg.exhausted_next }) });
         }
-        if (cfg.max_attempts === undefined || cfg.max_attempts === null) {
+        if ((cfg.max_attempts === undefined || cfg.max_attempts === null) && !(node.node_type === 'collect_input' && node.config.expire_after_hours != null)) {
           issues.push({ severity: 'warning', scope: 'node', node_key: node.node_key, field: 'exhausted_next', message: t('exhaustedNeedsAttempts') });
         }
       }
@@ -1437,6 +1541,65 @@ const CONDITION_OPERATORS: unknown[] = ["equals", "not_equals", "contains", "pre
 const MAX_CONDITION_RULES = 10;
 const SET_ATTRIBUTE_MAX = 1000;
 const MAX_API_ROUTES = 5;
+/**
+ * The Date answer options of a collect_input step (src/lib/flows/date-answer.ts). Unknown quick
+ * choices and a max outside 1-365 are errors; the calendar while it is not Ready is a warning.
+ */
+export function dateAnswerIssues(node: NodeInput, calendarReady?: boolean): ValidationIssue[] {
+  const cfg = node.config as { validation?: unknown; date_quick?: unknown; date_calendar?: unknown; date_window?: unknown;
+    date_max_days?: unknown; date_skip_closed?: unknown };
+  const issues: ValidationIssue[] = [];
+  const at = (field: string, message: string, severity: "error" | "warning" = "error") =>
+    issues.push({ severity, scope: "node", node_key: node.node_key, field, message });
+  const set = (v: unknown) => v !== undefined && v !== null;
+  if (set(cfg.date_quick) && !(Array.isArray(cfg.date_quick) && cfg.date_quick.length <= 2
+      && cfg.date_quick.every((q) => q === "today" || q === "tomorrow") && new Set(cfg.date_quick).size === cfg.date_quick.length)) {
+    at("date_quick", t("invalidDateQuick"));
+  }
+  if (set(cfg.date_max_days) && !(typeof cfg.date_max_days === "number" && Number.isInteger(cfg.date_max_days)
+      && cfg.date_max_days >= 1 && cfg.date_max_days <= 365)) {
+    at("date_max_days", t("invalidDateMaxDays", { max: 365 }));
+  }
+  if ((set(cfg.date_calendar) && typeof cfg.date_calendar !== "boolean")
+      || (set(cfg.date_skip_closed) && typeof cfg.date_skip_closed !== "boolean")
+      || (set(cfg.date_window) && cfg.date_window !== "future" && cfg.date_window !== "any")) {
+    at("date_window", t("invalidDateOptions"));
+  }
+  if (cfg.validation === "date" && cfg.date_calendar === true && calendarReady === false) {
+    at("date_calendar", t("dateCalendarNotReady"), "warning");
+  }
+  return issues;
+}
+
+/**
+ * P3 row 10a: a flow started by a contact event (EVENT_RUN_TRIGGERS) runs as an event run alongside
+ * a chat run on the conversation, so it may only send and end: a step that waits for the customer (a
+ * question, buttons, a list, a form, a payment or booking, a multi-turn AI reply) or a Smart delay
+ * would fight the chat run over the next message, and is an error. On WhatsApp these starts are
+ * business-initiated and usually outside the 24-hour window, where only a template is delivered: a
+ * date flow without a template step is an error, the other event flows get a warning.
+ */
+export function eventFlowIssues(flow: Pick<FlowInput, "trigger_type" | "channel_scope">, nodes: NodeInput[]): ValidationIssue[] {
+  if (!isEventRunTrigger(flow.trigger_type)) return [];
+  const issues: ValidationIssue[] = [];
+  for (const n of nodes) {
+    if (waitsForReply(n) || n.node_type === "smart_delay") {
+      issues.push({ severity: "error", scope: "node", node_key: n.node_key, field: "node_type", message: t("eventFlowWaits", { key: n.node_key }) });
+    }
+  }
+  // A message_received run starts on a message just received: the window is open, no template needed.
+  if (flow.trigger_type !== "message_received" && scopeChannels(flow.channel_scope).includes("whatsapp")
+    && !nodes.some((n) => n.node_type === "send_template")) {
+    // Business-initiated on a date or a schedule: nearly always outside the window, so a template is required.
+    issues.push(flow.trigger_type === "contact_date"
+      ? { severity: "error", scope: "flow", message: t("eventFlowNeedsTemplate") }
+      : flow.trigger_type === "schedule"
+        ? { severity: "error", scope: "flow", message: t("eventFlowScheduleNeedsTemplate") }
+        : { severity: "warning", scope: "flow", message: t("eventFlowTemplateHint") });
+  }
+  return issues;
+}
+
 /** Nodes that wait for the customer, so a reply timeout means something. */
 const WAITING_TYPES = ["send_buttons", "send_list", "send_template", "collect_input", "ask_media", "ask_location", "ask_address", "send_form", "payment_link", "book_appointment"];
 const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -1477,7 +1640,7 @@ function waitsForReply(node: NodeInput): boolean {
   if (node.node_type === "ai_reply") return aiReplyWaits(node.config);
   // A private reply waits for its opening button; a card for a tap on a "go to a step" button.
   if (node.node_type === "ig_private_reply") return privateReplyWaits(node.config);
-  if (node.node_type === "send_card" || node.node_type === "send_gallery") return cardRouteTargets(node).length > 0;
+  if (node.node_type === "send_card" || node.node_type === "send_gallery") return cardHasPostbacks(node);
   return WAITING_TYPES.includes(node.node_type);
 }
 /** Config keys that hold routing or patterns rather than customer-visible text. */
@@ -1485,12 +1648,16 @@ const NOT_TEXT_FIELDS = ["regex", "media_url", "reply_id", "next_node_key", "tru
 
 /** Variables a node stores for the nodes after it. */
 function producedVars(node: NodeInput, forms?: FlowFormLookup): string[] {
+  return sendFailureNext(node) ? [...stepVars(node, forms), SEND_FAILURE_VAR] : stepVars(node, forms);
+}
+
+function stepVars(node: NodeInput, forms?: FlowFormLookup): string[] {
   const cfg = node.config;
   if (node.node_type === "set_attribute") return cfg.target === "var" && typeof cfg.key === "string" ? [cfg.key] : [];
   if (node.node_type === "api_request") {
     return Array.isArray(cfg.mappings) ? (cfg.mappings as Array<{ var_key?: unknown }>).map((m) => m?.var_key).filter((k): k is string => typeof k === "string") : [];
   }
-  if (node.node_type === "payment_link") return [...PAYMENT_LINK_VARS];
+  if (node.node_type === "payment_link") return cfg.method === "pay_in_chat" ? [...PAYMENT_LINK_VARS, ...PAY_IN_CHAT_VARS] : [...PAYMENT_LINK_VARS];
   if (node.node_type === "book_appointment") return [...BOOK_APPOINTMENT_VARS];
   if (node.node_type === "google_sheets") {
     return Array.isArray(cfg.var_map) ? (cfg.var_map as Array<{ var_key?: unknown }>).map((m) => m?.var_key).filter((k): k is string => typeof k === "string") : [];
@@ -1499,7 +1666,8 @@ function producedVars(node: NodeInput, forms?: FlowFormLookup): string[] {
   const key = typeof cfg.var_key === "string" ? cfg.var_key : null;
   if (!key) return [];
   switch (node.node_type) {
-    case "collect_input": return [key];
+    // A Date answer step also stores the friendly date (date-answer.ts).
+    case "collect_input": return usesDateAnswer(cfg) ? [key, `${key}_text`] : [key];
     case "ask_media": return [key, `${key}_type`];
     case "ask_location": return [key, `${key}_latitude`, `${key}_longitude`, `${key}_name`, `${key}_address`];
     case "ask_address": return [key, ...["name", "phone_number", "in_pin_code", "house_number", "floor_number", "tower_number",
@@ -1519,6 +1687,16 @@ function portIssues(node: NodeInput, knownKeys: Set<string>, field: string, need
     return [{ severity: "error", scope: "node", node_key: node.node_key, field, message: t(missing, { key: String(key) }) }];
   }
   return [];
+}
+
+/** The Failed path of a message step (v1.3-f). An unconnected port is fine: the run then fails as before. */
+function sendFailureIssues(node: NodeInput, knownKeys: Set<string>, enabled: boolean): ValidationIssue[] {
+  const next = sendFailureNext(node);
+  if (!next) return [];
+  const issue = { scope: "node" as const, node_key: node.node_key, field: "failure_next" };
+  if (!knownKeys.has(next)) return [{ ...issue, severity: "error", message: t("failureMissingNext", { key: next }) }];
+  // A warning, so turning the switch off never blocks saving a live flow.
+  return enabled ? [] : [{ ...issue, severity: "warning", message: t("failurePathOff") }];
 }
 
 /** Delay and reply-timeout settings, which any node may carry. */
@@ -1541,6 +1719,19 @@ function timingIssues(node: NodeInput, knownKeys: Set<string>, runTimeoutHours?:
         at("timeout_minutes", t("timeoutAfterRunTimeout", { hours: runTimeoutHours }), "warning");
       }
       issues.push(...portIssues(node, knownKeys, "after_timeout", "timeoutNeedsNext", "timeoutMissingNext"));
+    }
+  }
+  // Answer expiry (Ask Question only): its port is exhausted_next, checked with the step itself.
+  const expiry = (node.config as { expire_after_hours?: unknown }).expire_after_hours;
+  if (expiry !== undefined && expiry !== null) {
+    if (node.node_type !== "collect_input") at("expire_after_hours", t("expiryNotAllowed"));
+    else if (!isValidExpiryHours(expiry)) at("expire_after_hours", t("invalidExpiry", { max: ANSWER_EXPIRY_MAX_HOURS }));
+    else {
+      if (cfg.timeout_minutes !== undefined && cfg.timeout_minutes !== null) at("expire_after_hours", t("expiryWithTimeout"));
+      if (!node.config.exhausted_next) at("exhausted_next", t("expiryNeedsNext"));
+      if (runTimeoutHours !== undefined && expiry > runTimeoutHours) {
+        at("expire_after_hours", t("timeoutAfterRunTimeout", { hours: runTimeoutHours }), "warning");
+      }
     }
   }
   return issues;
@@ -1675,5 +1866,6 @@ function outgoingEdges(node: NodeInput): string[] {
       return [];
   }
   if (waitsForReply(node) && cfg.timeout_minutes) add(cfg.after_timeout);
+  add(sendFailureNext(node));
   return out;
 }

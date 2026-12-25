@@ -13,13 +13,21 @@
 // An admin checks the chat (or WhatsApp Manager) and picks one:
 //   - was_sent: the intent becomes 'accepted', so nothing sends it again, and the module's own
 //     record is resolved through the module's function (order and appointment messages, store
-//     event messages, campaign recipients).
+//     event messages, campaign recipients, a contact sent to a CRM). A step of an abandoned cart series, reminder 2 or 3 of a store checkout and
+//     a browse reminder are settled by their job, queued once more, and so is a later change sent to a CRM (left-b), the
+//     auto-reply to a Meta lead (ie-d, `ad-lead:<lead>`) and the one to an IndiaMART enquiry (ie-g, `indiamart-lead:<enquiry>`),
+//     both listed under 'other', and the "ticket solved" message (v2.2-e, `ticket-solved:<ticket>:<change>`). So are a win-back and the one cart reminder, only while
+//     SHOP_AUTOMATION_RESULTS_ENABLED is on.
 //   - send_again: the uncertain intent is retired (its key gets a '#reviewed:<id>' suffix and it
 //     becomes 'failed'), which frees the key, and the job that claimed it is queued once more
 //     (a copy, unless that job is still pending or running); the job's next dispatchOnce claims
 //     the key afresh and sends once. A send that ran outside a job has nothing to queue: the
 //     intent is retired and staff send again from the chat. A campaign recipient goes back to
-//     its campaign's "Retry failed", which re-claims a failed intent.
+//     its campaign's "Retry failed", which re-claims a failed intent. An Instagram comment action is
+//     only marked not sent: its key stays taken, so its job can never run it a second time.
+// An inbox or public API template on Meta's marketing route (`inbox-template:<conversation>:...`) and a campaign
+// test send on it (`campaign-test:<template>:...`) ran outside a job (fix-f): "send again" only retires the
+// intent, and staff send again from the chat or the campaign screen.
 // The intent row is locked (FOR UPDATE) and re-checked, so a second click or a concurrent one
 // finds it no longer open: one send at most. Every resolution writes an audit_logs row.
 // Rows carry ids, a kind, a reason code, the contact's name and times; never message text.
@@ -28,10 +36,24 @@ import { Prisma } from '@prisma/client';
 import { resolveMessage } from '@/lib/appointments/listing';
 import { AppointmentError } from '@/lib/appointments/types';
 import { reconcileBroadcastRecipients, ReconcileError } from '@/lib/broadcasts/reconcile';
+import { shopAutomationResultsEnabled } from '@/lib/commerce/automation-results';
+import { queueConfirmedCodQuestionTx } from '@/lib/commerce/cod-followup-rules';
+import { queueConfirmedCartReminderTx, queueConfirmedCartStepTx } from '@/lib/commerce/cart-followups';
+import { queueConfirmedBrowseReminderTx } from '@/lib/commerce/browse-reminder';
 import { AttentionError, resolveCommerceEventTx } from '@/lib/commerce/event-attention';
+import { queueConfirmedFollowupTx } from '@/lib/commerce/event-followups';
+import { COMMERCE_EVENT_JOB } from '@/lib/commerce/event-rules';
+import { queueConfirmedWinbackTx } from '@/lib/commerce/winback';
+import { queueConfirmedSolvedNoticeTx } from '@/lib/customer-tickets/outbox';
+import { queueConfirmedIndiamartFollowupTx } from '@/lib/integrations/indiamart/followup-queue';
+import { queueConfirmedLeadFollowupTx } from '@/lib/meta-ads/lead-followup-queue';
+import { queueConfirmedCodPrepaidOfferTx } from '@/lib/payments/cod-prepaid-rules';
+import { queueConfirmedLinkReminderTx } from '@/lib/payments/link-reminder-queue';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { crmBackfillEnabled } from '@/lib/integrations/crm/config';
+import { queueCrmSyncTx } from '@/lib/integrations/crm/sync-queue';
 
-export const NEEDS_REVIEW_KINDS = ['order', 'appointment', 'store_event', 'flow', 'rule', 'campaign', 'scheduled_reply', 'other'] as const;
+export const NEEDS_REVIEW_KINDS = ['order', 'appointment', 'store_event', 'flow', 'rule', 'campaign', 'scheduled_reply', 'instagram_comment', 'crm', 'other'] as const;
 export type NeedsReviewKind = (typeof NEEDS_REVIEW_KINDS)[number];
 export const NEEDS_REVIEW_ACTIONS = ['was_sent', 'send_again'] as const;
 export type NeedsReviewAction = (typeof NEEDS_REVIEW_ACTIONS)[number];
@@ -76,6 +98,12 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const UUID_SQL = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
 // An account id is 36 characters; dispatchOnce keys are '<account>:<key>' (37 characters of prefix),
 // so the key starts at character 38 (the SQL below uses these literals).
+/** An AI agent's hand-over message (v1.5-c), or its reply with buttons, a list or an allowed message (v1.5-d), keyed by Meta's id of the customer message. */
+const isAiSend = (key: string) => key.startsWith('ai-handoff:') || key.startsWith('ai-reply:');
+/** The message after a missed call (left-a), `missed-call:<call id>`: sent only within 30 minutes of the call, so a later run would send nothing. */
+const isMissedCallSend = (key: string) => key.startsWith('missed-call:');
+/** Its key stays taken and nothing is queued: staff write from the chat. */
+const answeredFromChat = (key: string) => isAiSend(key) || isMissedCallSend(key);
 const STUCK_INTERVAL = Prisma.raw(`interval '${STUCK_DISPATCHING_MINUTES} minutes'`);
 
 export interface ParsedReviewKey {
@@ -109,6 +137,9 @@ export function parseReviewKey(key: string): ParsedReviewKey {
   if (head === 'contact-event') return { ...base, kind: 'rule' };
   if (head === 'broadcast') return { ...base, kind: 'campaign' };
   if (head === 'scheduled-reply') return { ...base, kind: 'scheduled_reply' };
+  if (head === 'ig-comment-action') return { ...base, kind: 'instagram_comment' };
+  // crm:<connection>:<contact>:<sync kind> (v2.1-d)
+  if (head === 'crm') return { ...base, kind: 'crm', subKind: parts[3] ?? null };
   return { ...base, kind: 'other' };
 }
 
@@ -120,6 +151,8 @@ const KIND_SQL = Prisma.sql`CASE
     WHEN t.head IN ('automation','contact-event') THEN 'rule'
     WHEN t.head = 'broadcast' THEN 'campaign'
     WHEN t.head = 'scheduled-reply' THEN 'scheduled_reply'
+    WHEN t.head = 'ig-comment-action' THEN 'instagram_comment'
+    WHEN t.head = 'crm' THEN 'crm'
     ELSE 'other' END`;
 
 /** The intent alias i is open for review, in this workspace. */
@@ -131,7 +164,10 @@ function openIntent(accountId: string): Prisma.Sql {
       AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.id = i.job_id AND j.status = 'running' AND j.lease_until > now())))`;
 }
 
-/** The open intents with their kind, ids and links; filtered and without rows another screen already resolved. */
+/**
+ * The open intents with their kind, ids and links; filtered and without rows another screen already resolved. Requests
+ * to end or decline a call are not messages and are final by design, so they are left out.
+ */
 function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql {
   const ref = (n: 2 | 3) => Prisma.sql`CASE WHEN split_part(b.k, ':', ${Prisma.raw(String(n))}) ~* ${UUID_SQL} THEN split_part(b.k, ':', ${Prisma.raw(String(n))})::uuid END`;
   return Prisma.sql`
@@ -143,11 +179,11 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
         split_part(b.k, ':', 3) AS part3, split_part(b.k, ':', 4) AS part4
       FROM b
     ), r AS (
-      SELECT t.*, ${KIND_SQL} AS kind FROM t
+      SELECT t.*, ${KIND_SQL} AS kind FROM t WHERE t.head NOT IN ('call-hours-reject','call-orphan-terminate')
     )
     SELECT r.id::text AS id, r.kind, r.status, r.created_at, r.k, r.job_id,
       c.id::text AS contact_id, c.name AS contact_name,
-      COALESCE(o.conversation_id, a.conversation_id, f.conversation_id, s.conversation_id)::text AS conversation_id
+      COALESCE(o.conversation_id, a.conversation_id, f.conversation_id, s.conversation_id, h.conversation_id, wc.conversation_id, wv.id, cc.id, ic.id, pl.conversation_id, tv.id)::text AS conversation_id
     FROM r
     LEFT JOIN orders o ON r.kind = 'order' AND o.account_id = ${accountId}::uuid AND o.id = r.ref1
     LEFT JOIN appointments a ON r.kind = 'appointment' AND a.account_id = ${accountId}::uuid AND a.id = r.ref1
@@ -155,8 +191,32 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
     LEFT JOIN flow_runs f ON r.kind = 'flow' AND f.account_id = ${accountId}::uuid AND f.id = r.ref1
     LEFT JOIN broadcast_recipients br ON r.kind = 'campaign' AND br.account_id = ${accountId}::uuid AND br.id = r.ref2
     LEFT JOIN scheduled_replies s ON r.kind = 'scheduled_reply' AND s.account_id = ${accountId}::uuid AND s.id = r.ref1
+    LEFT JOIN LATERAL (SELECT hc.id AS conversation_id, hc.contact_id FROM messages hm
+      JOIN conversations hc ON hc.account_id = hm.account_id AND hc.id = hm.conversation_id
+      WHERE r.head IN ('ai-handoff','ai-reply') AND hm.account_id = ${accountId}::uuid AND hm.message_id = substr(r.k, length(r.head) + 2)
+        AND hm.sender_type = 'customer' LIMIT 1) h ON true
+    -- v2.1-j: a CRM call activity's key holds the call id, not the contact id. left-a: so does a missed-call message's.
+    LEFT JOIN whatsapp_calls wc ON wc.account_id = ${accountId}::uuid
+      AND wc.id = CASE WHEN r.head = 'missed-call' THEN r.ref1 WHEN r.head = 'crm' AND r.part4 = 'call_log' THEN r.ref2 END
+    -- A call not linked to a chat: the contact's oldest one on that number, the one the message went to.
+    LEFT JOIN LATERAL (SELECT v.id FROM conversations v
+      WHERE r.head = 'missed-call' AND wc.conversation_id IS NULL AND v.account_id = ${accountId}::uuid AND v.contact_id = wc.contact_id
+        AND v.whatsapp_config_id = wc.whatsapp_config_id AND v.channel = 'whatsapp'
+      ORDER BY v.created_at ASC NULLS LAST, v.id LIMIT 1) wv ON true
+    -- v2.1-i: a CRM chat note's or summary's key holds the message id.
+    LEFT JOIN messages cm ON r.head = 'crm' AND r.part4 IN ('chat_log','ai_summary') AND cm.account_id = ${accountId}::uuid AND cm.id = r.ref2
+    LEFT JOIN conversations cc ON cc.account_id = cm.account_id AND cc.id = cm.conversation_id
+    LEFT JOIN conversations ic ON r.head = 'inbox-template' AND ic.account_id = ${accountId}::uuid AND ic.id = r.ref1
+    LEFT JOIN meta_leads ml ON r.head = 'ad-lead' AND ml.account_id = ${accountId}::uuid AND ml.id = r.ref1
+    LEFT JOIN indiamart_leads il ON r.head = 'indiamart-lead' AND il.account_id = ${accountId}::uuid AND il.id = r.ref1
+    -- ie-f: a payment reminder's key holds the payment link id.
+    LEFT JOIN payment_links pl ON r.head = 'payment_reminder' AND pl.account_id = ${accountId}::uuid AND pl.id = r.ref1
+    -- v2.2-e: the "ticket solved" message's key holds the ticket and its history row; the chat may be gone.
+    LEFT JOIN ticket_customer_notices tn ON r.head = 'ticket-solved' AND tn.account_id = ${accountId}::uuid AND tn.ticket_id = r.ref1 AND tn.event_id = r.ref2
+    LEFT JOIN conversations tv ON tv.account_id = tn.account_id AND tv.id = tn.conversation_id
+    LEFT JOIN tickets tk ON tk.account_id = tn.account_id AND tk.id = tn.ticket_id
     LEFT JOIN contacts c ON c.account_id = ${accountId}::uuid AND c.id = COALESCE(o.contact_id, a.contact_id, e.contact_id,
-      f.contact_id, br.contact_id, CASE WHEN r.head = 'contact-event' THEN r.ref2 END)
+      f.contact_id, br.contact_id, h.contact_id, wc.contact_id, cc.contact_id, ic.contact_id, ml.contact_id, il.contact_id, pl.contact_id, tv.contact_id, tk.contact_id, CASE WHEN r.head IN ('contact-event','crm') THEN r.ref2 END)
     WHERE (${kind}::text IS NULL OR r.kind = ${kind}::text)
       AND NOT (r.kind = 'store_event' AND e.resolved_at IS NOT NULL)
       AND NOT (r.kind = 'order' AND EXISTS (SELECT 1 FROM order_messages m WHERE m.account_id = ${accountId}::uuid
@@ -202,7 +262,10 @@ export async function listNeedsReview(ctx: TenantContext, options: { kind?: Need
         contact: row.contact_id ? { id: row.contact_id, name: row.contact_name } : null,
         conversation_id: row.conversation_id,
         created_at: new Date(row.created_at).toISOString(),
-        can_send_again: row.kind === 'campaign' || row.queueable,
+        // An AI message: its job had its one turn under the customer message's checkpoint, so it would send nothing.
+        // A missed-call message: its job sends nothing once the call is 30 minutes old.
+        can_send_again: row.kind === 'campaign'
+          || (row.queueable && row.kind !== 'instagram_comment' && !answeredFromChat(row.k)),
       })),
       total,
       page,
@@ -221,7 +284,7 @@ export async function countNeedsReview(ctx: TenantContext): Promise<number> {
 }
 
 /** Resolves the module's own record of a send that went out, through that module's function. */
-async function resolveModuleRecord(tx: TenantTransaction, ctx: TenantContext & { userId: string }, key: ParsedReviewKey): Promise<void> {
+async function resolveModuleRecord(tx: TenantTransaction, ctx: TenantContext & { userId: string }, key: ParsedReviewKey, intentId: string): Promise<void> {
   const { accountId, userId } = ctx;
   try {
     if (key.kind === 'order' && key.ref1 && key.subKind) {
@@ -236,6 +299,14 @@ async function resolveModuleRecord(tx: TenantTransaction, ctx: TenantContext & {
       if (message) await resolveMessage(tx, accountId, userId, message.id);
     } else if (key.kind === 'store_event' && key.ref1) {
       await resolveCommerceEventTx(tx, ctx, key.ref1, 'sent');
+    } else if (key.kind === 'crm' && key.ref1 && key.ref2 && key.subKind) {
+      await tx.$executeRaw`UPDATE crm_sync_log SET status = 'done', code = 'marked_sent', settled_at = now()
+        WHERE account_id = ${accountId}::uuid AND connection_id = ${key.ref1}::uuid AND subject_id = ${key.ref2}::uuid
+          AND kind = ${key.subKind} AND status <> 'done'`;
+      // left-b: changes made while the update was unclear were held back. This job settles it and queues what still differs.
+      if (key.subKind === 'contact_update' && crmBackfillEnabled())
+        await queueCrmSyncTx(tx, { accountId, connectionId: key.ref1, kind: 'contact_update', subjectId: key.ref2,
+          dedupeKey: `crm:${key.ref1}:contact_update:${key.ref2}:reviewed:${intentId}` });
     } else if (key.kind === 'campaign' && key.ref1 && key.ref2) {
       await reconcileBroadcastRecipients(tx, { accountId, userId, broadcastId: key.ref1, recipientIds: [key.ref2], resolution: 'sent' });
     }
@@ -270,7 +341,21 @@ export async function resolveNeedsReview(ctx: TenantContext & { userId: string }
       // result '{}' when none was stored: a later dispatchOnce on this key returns it instead of sending.
       await tx.$executeRaw`UPDATE outbound_intents SET status = 'accepted', result = COALESCE(result, '{}'::jsonb),
         last_error = 'Marked sent after review', updated_at = now() WHERE id = ${row.id}::uuid`;
-      await resolveModuleRecord(tx, ctx, key);
+      // Reminders 2 and 3 of a store checkout have a row of their own; the event itself is not what is unclear.
+      if (!(await queueConfirmedFollowupTx(tx, accountId, row.k, row.id, COMMERCE_EVENT_JOB))) await resolveModuleRecord(tx, ctx, key, row.id);
+      await queueConfirmedCartStepTx(tx, accountId, row.k, row.id);
+      await queueConfirmedBrowseReminderTx(tx, accountId, row.k, row.id);
+      await queueConfirmedLeadFollowupTx(tx, accountId, row.k, row.id);
+      await queueConfirmedIndiamartFollowupTx(tx, accountId, row.k, row.id);
+      await queueConfirmedCodPrepaidOfferTx(tx, accountId, row.k, row.id);
+      await queueConfirmedCodQuestionTx(tx, accountId, row.k);
+      await queueConfirmedLinkReminderTx(tx, accountId, row.k, row.id);
+      await queueConfirmedSolvedNoticeTx(tx, accountId, row.k, row.id);
+      // The results report (v1.4-k) reads the ledgers of these two as well, so there their rows must be settled too.
+      if (shopAutomationResultsEnabled()) {
+        await queueConfirmedCartReminderTx(tx, accountId, row.k, row.id);
+        await queueConfirmedWinbackTx(tx, accountId, row.k, row.id);
+      }
     } else if (key.kind === 'campaign') {
       // The campaign's "Retry failed" re-claims a failed intent (retryRejected) and sends it once.
       await tx.$executeRaw`UPDATE outbound_intents SET status = 'failed', last_error = 'Marked not sent after review',
@@ -279,6 +364,12 @@ export async function resolveNeedsReview(ctx: TenantContext & { userId: string }
         await reconcileBroadcastRecipients(tx, { accountId, userId, broadcastId: key.ref1, recipientIds: [key.ref2], resolution: 'not_sent' })
           .catch((error) => { if (!(error instanceof ReconcileError)) throw error; });
       }
+    } else if (key.kind === 'instagram_comment' || answeredFromChat(row.k)) {
+      // An Instagram comment action (igp-d) runs once. Its key stays taken: a job still pending or running then
+      // finds the intent 'failed', calls nothing and settles the action as unknown. The admin asks again in Moderate.
+      // An AI message or a missed-call message also keeps its key, so a replayed job never sends it: a person answers in the chat.
+      await tx.$executeRaw`UPDATE outbound_intents SET status = 'failed', last_error = 'Marked not sent after review',
+        updated_at = now() WHERE id = ${row.id}::uuid`;
     } else {
       // Retire the intent: its key is free, so the job's next dispatchOnce claims it and sends once.
       await tx.$executeRaw`UPDATE outbound_intents SET idempotency_key = idempotency_key || '#reviewed:' || id::text,

@@ -15,8 +15,14 @@ import { minorFromDb } from '@/lib/commerce/money';
 import { creditOrderTx, lockOrderTx, orderDue } from './settle';
 import { auditTx, EXCEPTION_KINDS, resolveExceptionsTx, UUID, type ExceptionKind } from './ledger';
 import { selectLink } from './links';
+import { recordOutsideRefundTx } from './refunds';
 
-export const RESOLUTIONS = ['refunded', 'restocked', 'accepted', 'dismissed'] as const;
+/**
+ * 'refunded_outside' is for PayU only: Bodhinox cannot send PayU refunds, so the
+ * admin refunds in the PayU dashboard and records it here. It is stored as
+ * 'refunded' (with the external refund row and the audit entry saying so).
+ */
+export const RESOLUTIONS = ['refunded', 'restocked', 'accepted', 'dismissed', 'refunded_outside'] as const;
 export type Resolution = (typeof RESOLUTIONS)[number];
 
 /** Kinds that hold the customer's money: only a full refund (or restock-and-accept) closes them. */
@@ -24,10 +30,11 @@ const HOLDS_MONEY: ReadonlySet<ExceptionKind> = new Set([
   'late_payment_no_stock', 'late_payment_slot_lost', 'payment_on_closed_order', 'duplicate_payment', 'amount_mismatch', 'currency_mismatch',
 ]);
 
-/** The resolutions an admin may choose for a kind (the UI offers exactly these). */
-export function allowedResolutions(kind: ExceptionKind): Resolution[] {
-  if (kind === 'late_payment_no_stock') return ['refunded', 'restocked'];
-  if (HOLDS_MONEY.has(kind)) return ['refunded'];
+/** The resolutions an admin may choose for a kind (the UI offers exactly these); a PayU payment is refunded outside the app. */
+export function allowedResolutions(kind: ExceptionKind, paymentSource: string | null = null): Resolution[] {
+  const refund: Resolution = paymentSource === 'payu' ? 'refunded_outside' : 'refunded';
+  if (kind === 'late_payment_no_stock') return [refund, 'restocked'];
+  if (HOLDS_MONEY.has(kind)) return [refund];
   return ['dismissed'];
 }
 
@@ -53,7 +60,7 @@ export interface PaymentExceptionView {
 interface ExceptionRow {
   id: string; kind: ExceptionKind; status: 'open' | 'resolved'; resolution: Resolution | null; detail: string | null;
   order_id: string | null; payment_id: string | null; refund_id: string | null; appointment_id: string | null; payment_link_id: string | null;
-  amount_minor: bigint | number | null; currency: string | null; resolved_by: string | null; resolved_at: Date | null; created_at: Date;
+  amount_minor: bigint | number | null; currency: string | null; payment_source: string | null; resolved_by: string | null; resolved_at: Date | null; created_at: Date;
 }
 
 const iso = (d: Date | null) => (d ? new Date(d).toISOString() : null);
@@ -64,7 +71,7 @@ export async function listPaymentExceptions(tx: TenantTransaction, accountId: st
   const rows = await tx.$queryRaw<ExceptionRow[]>`
     SELECT e.id::text AS id,e.kind,e.status,e.resolution,e.detail,e.order_id::text AS order_id,e.payment_id::text AS payment_id,
       e.refund_id::text AS refund_id,e.appointment_id::text AS appointment_id,e.payment_link_id::text AS payment_link_id,
-      COALESCE(r.amount_minor,p.amount_minor) AS amount_minor, COALESCE(r.currency,p.currency) AS currency,
+      COALESCE(r.amount_minor,p.amount_minor) AS amount_minor, COALESCE(r.currency,p.currency) AS currency,p.source AS payment_source,
       e.resolved_by::text AS resolved_by,e.resolved_at,e.created_at
     FROM payment_exceptions e
       LEFT JOIN customer_payments p ON p.account_id=e.account_id AND p.id=e.payment_id
@@ -77,7 +84,7 @@ export async function listPaymentExceptions(tx: TenantTransaction, accountId: st
   return rows.map((r) => ({
     id: r.id, kind: r.kind, status: r.status, resolution: r.resolution, detail: r.detail, order_id: r.order_id, payment_id: r.payment_id,
     refund_id: r.refund_id, appointment_id: r.appointment_id, payment_link_id: r.payment_link_id,
-    amount_minor: minorFromDb(r.amount_minor), currency: r.currency, allowed_resolutions: r.status === 'open' ? allowedResolutions(r.kind) : [],
+    amount_minor: minorFromDb(r.amount_minor), currency: r.currency, allowed_resolutions: r.status === 'open' ? allowedResolutions(r.kind, r.payment_source) : [],
     resolved_by: r.resolved_by, resolved_at: iso(r.resolved_at), created_at: iso(r.created_at)!,
   }));
 }
@@ -108,16 +115,22 @@ export async function resolvePaymentException(ctx: TenantContext & { userId: str
       WHERE account_id=${ctx.accountId}::uuid AND id=${exceptionId}::uuid`;
     if (!heads[0]) throw new ExceptionError('not_found');
     // Lock order: payment -> exception -> order.
-    const payments = heads[0].payment_id ? await tx.$queryRaw<{ id: string; amount_minor: bigint | number; refunded_minor: bigint | number; settlement: string; payment_link_id: string | null }[]>`
-      SELECT id::text AS id,amount_minor,refunded_minor,settlement,payment_link_id::text AS payment_link_id FROM customer_payments
+    const payments = heads[0].payment_id ? await tx.$queryRaw<{ id: string; source: string; amount_minor: bigint | number; refunded_minor: bigint | number; settlement: string; payment_link_id: string | null }[]>`
+      SELECT id::text AS id,source,amount_minor,refunded_minor,settlement,payment_link_id::text AS payment_link_id FROM customer_payments
       WHERE account_id=${ctx.accountId}::uuid AND id=${heads[0].payment_id}::uuid FOR UPDATE` : [];
     const rows = await tx.$queryRaw<{ kind: ExceptionKind; status: string; order_id: string | null; subject_key: string }[]>`
       SELECT kind,status,order_id::text AS order_id,subject_key FROM payment_exceptions WHERE account_id=${ctx.accountId}::uuid AND id=${exceptionId}::uuid FOR UPDATE`;
     const exception = rows[0];
     if (!exception) throw new ExceptionError('not_found');
     if (exception.status !== 'open') throw new ExceptionError('not_open');
-    if (!allowedResolutions(exception.kind).includes(resolution)) throw new ExceptionError('invalid_resolution');
     const payment = payments[0];
+    if (!allowedResolutions(exception.kind, payment?.source ?? null).includes(resolution)) throw new ExceptionError('invalid_resolution');
+    let refundedOutsideMinor: number | null = null;
+    if (resolution === 'refunded_outside') {
+      // The PayU refund the admin made in the PayU dashboard, recorded by them; the order leaves payment review as a refund would.
+      refundedOutsideMinor = payment ? await recordOutsideRefundTx(tx, ctx.accountId, payment.id, ctx.userId) : null;
+      if (refundedOutsideMinor === null) throw new ExceptionError('not_refunded');
+    }
     if (resolution === 'refunded' && (!payment || minorFromDb(payment.refunded_minor) !== minorFromDb(payment.amount_minor))) throw new ExceptionError('not_refunded');
     if (resolution === 'restocked') {
       if (!payment || !exception.order_id || minorFromDb(payment.refunded_minor) !== 0) throw new ExceptionError('not_payable');
@@ -134,9 +147,11 @@ export async function resolvePaymentException(ctx: TenantContext & { userId: str
       const credited = await creditOrderTx(tx, { accountId: ctx.accountId, order, paymentId: payment.id, amountMinor: amount, link, late: true, actorUserId: ctx.userId });
       if (!credited) throw new ExceptionError('out_of_stock');
     }
-    await tx.$executeRaw`UPDATE payment_exceptions SET status='resolved', resolution=${resolution}, resolved_by=${ctx.userId}::uuid, resolved_at=now()
+    const stored = resolution === 'refunded_outside' ? 'refunded' : resolution;
+    await tx.$executeRaw`UPDATE payment_exceptions SET status='resolved', resolution=${stored}, resolved_by=${ctx.userId}::uuid, resolved_at=now()
       WHERE account_id=${ctx.accountId}::uuid AND id=${exceptionId}::uuid`;
-    await auditTx(tx, ctx.accountId, ctx.userId, 'commerce.payment_exception_resolved', exceptionId, { kind: exception.kind, resolution });
+    await auditTx(tx, ctx.accountId, ctx.userId, 'commerce.payment_exception_resolved', exceptionId,
+      refundedOutsideMinor === null ? { kind: exception.kind, resolution } : { kind: exception.kind, resolution, payment_id: payment!.id, refunded_minor: refundedOutsideMinor });
   }, getWorkerPrisma());
 }
 

@@ -15,8 +15,11 @@ import {
   setTriggerConfig,
   stackTriggers,
   triggerDetail,
+  triggerGroupOf,
+  triggerPickerGroups,
   triggerPickerOptions,
 } from "./trigger-stack";
+import { triggerTypesForScope } from "../flow-editor-state";
 
 const base = (patch: Partial<BuilderState> = {}): BuilderState => ({
   name: "f", description: "", trigger_type: "keyword", trigger_config: { keywords: ["price"] }, entry_node_id: "hello",
@@ -45,6 +48,38 @@ describe("addTriggerBlock", () => {
       { type: "manual", combinable: false },
     ]);
     for (const type of COMBINABLE_TRIGGERS) expect(triggerPickerOptions([type])[0].combinable).toBe(true);
+  });
+});
+
+describe("trigger picker sections", () => {
+  it("lists an Instagram flow's triggers under Instagram, then contact events", () => {
+    const groups = triggerPickerGroups(triggerTypesForScope("instagram"), "instagram");
+    expect(groups.map((g) => g.group)).toEqual(["instagram", "contact"]);
+    const instagram = groups[0].options.map((o) => o.type);
+    expect(instagram).toEqual(expect.arrayContaining(["keyword", "ig_comment", "ig_story_reply", "ad_click"]));
+    expect(groups[1].options.map((o) => o.type)).toEqual(expect.arrayContaining(["contact_created", "tag_added", "manual"]));
+  });
+
+  it("lists a WhatsApp flow's message triggers under WhatsApp, then contacts, orders, forms and leads, and appointments", () => {
+    const groups = triggerPickerGroups(triggerTypesForScope("whatsapp"), "whatsapp");
+    expect(groups.map((g) => g.group)).toEqual(["whatsapp", "contact", "orders", "leads", "appointments"]);
+    const of = (group: string) => groups.find((g) => g.group === group)!.options.map((o) => o.type);
+    expect(of("whatsapp")).toEqual(expect.arrayContaining(["keyword", "template_reply", "order_received", "outside_hours"]));
+    expect(of("contact")).toEqual(expect.arrayContaining(["contact_created", "tag_added", "manual"]));
+    expect(of("orders")).toEqual(expect.arrayContaining(["order_paid", "payment_received", "cart_abandoned"]));
+    expect(of("leads")).toEqual(expect.arrayContaining(["form_submitted", "deal_stage_changed"]));
+    expect(of("appointments")).toEqual(expect.arrayContaining(["appointment_booked", "appointment_no_show"]));
+  });
+
+  it("puts every offered trigger in exactly one section, and only triggers the flow offers", () => {
+    for (const scope of ["whatsapp", "instagram", "any"] as const) {
+      const offered = triggerTypesForScope(scope);
+      const listed = triggerPickerGroups(offered, scope).flatMap((g) => g.options.map((o) => o.type));
+      expect([...listed].sort()).toEqual([...offered].sort());
+    }
+    expect(triggerGroupOf("ig_ref", "whatsapp")).toBe("instagram");
+    expect(triggerGroupOf("keyword", "instagram")).toBe("instagram");
+    expect(triggerGroupOf("keyword", "whatsapp")).toBe("whatsapp");
   });
 });
 

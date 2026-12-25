@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/data/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
+import { igAdCommentsEnabled } from '@/lib/instagram/config';
+import { flowSendFailurePathEnabled } from '@/lib/flows/send-failure-flag';
+import { flowPhoneCanvasEnabled } from '@/lib/flows/phone-canvas-flag';
 import { parseChannelScope, validateFlowForActivation } from '@/lib/flows/validate';
 import { CANVAS_NOTE_LIMITS, FLOW_TRIGGER_LIMITS, IG_TEST_USERNAME, type CanvasNote, type FlowRow, type FlowNodeRow, type FlowTriggerConfig, type FlowTriggerType } from '@/lib/flows/types';
 import { getT } from '@/lib/i18n/translate';
@@ -14,6 +18,7 @@ import { requirePermission } from '@/lib/auth/permissions';
 import { FlowVersionError, lockAccountPublishing, readPublishState, saveDraft, type DraftPatch, type VersionNode } from '@/lib/flows/versions';
 import { flowVersionErrorResponse, requireFlowMutation } from '@/lib/flows/version-http';
 import { normalizeTestUsername } from '@/lib/flows/triggers';
+import { flowTriggerGatedOff } from '@/lib/flows/contact-event-start';
 import { assertScopeChangeAllowed, FlowChannelError, flowChannelErrorResponse, scopeChangeAllowed } from '@/lib/flows/channel-section';
 
 const t = getT('Api');
@@ -74,6 +79,12 @@ function parseTestNumbers(raw: unknown): string[] | null {
   return numbers.length <= MAX_TEST_NUMBERS && numbers.every((n) => n.length >= 8 && n.length <= 15) ? numbers : null;
 }
 
+/** Deployment switches the builder reads at run time; nothing is added while they are off. */
+const builderSwitches = () => ({
+  ...(flowSendFailurePathEnabled() ? { send_failure_path: true } : {}),
+  ...(flowPhoneCanvasEnabled() ? { phone_canvas: true } : {}),
+});
+
 /**
  * GET   /api/flows/[id]  — fetch one flow with its draft nodes, plus
  *                          { published_version, draft_hash,
@@ -96,6 +107,10 @@ function parseTestNumbers(raw: unknown): string[] | null {
  * `base_updated_at` (the draft the editor last saw: when the stored draft is
  * newer the save is refused with 409 draft_changed and nothing is written;
  * omitted, the save goes through as before).
+ *
+ * v1.3-f: GET and PUT add `send_failure_path: true` while
+ * FLOW_SEND_FAILURE_PATH_ENABLED is on, so the builder offers the Failed path.
+ * v2.2-c: and `phone_canvas: true` while FLOW_PHONE_CANVAS_ENABLED is on (the canvas on a phone).
  *
  * All three require a signed-in caller who owns the flow. Flows is in
  * soft-GA — the beta gate that previously 404'd non-beta accounts is
@@ -157,7 +172,7 @@ export async function GET(
   try {
     const ctx = await requireRole('viewer');
     const state = await withTenant(tenantOf(ctx), (tx) => readPublishState(tx, ctx.accountId, id));
-    return NextResponse.json({ flow, nodes: nodes ?? [], ...state });
+    return NextResponse.json({ flow, nodes: nodes ?? [], ...state, ...builderSwitches() });
   } catch (err) {
     return flowVersionErrorResponse(err);
   }
@@ -273,10 +288,18 @@ export async function PUT(
   if (testUsernames?.length && (channelScope ?? currentScope) !== 'instagram') {
     return NextResponse.json({ error: getT('Flows.testUsernames')('invalid') }, { status: 400 });
   }
+  // left-e: a website visitor has no number to test with; a website chat draft never runs.
+  if (testNumbers?.length && currentScope === 'webchat') {
+    return NextResponse.json({ error: t('flows.testNumbersInvalid', { max: MAX_TEST_NUMBERS }) }, { status: 400 });
+  }
   // A published flow (Phase 12) runs its version, so editing its draft changes nothing live:
   // validation and 'flows.publish' apply when it is published. An active flow not yet
   // versioned (deploy-window straggler) still runs its draft, so it keeps the old rules.
   const draftIsLive = (current as FlowRow | null)?.status === 'active' && !(current as FlowRow | null)?.published_version_id;
+  // P3 row 10a: switching to a Rules-into-Flows trigger only while AUTOMATION_RULES_INTO_FLOWS_ENABLED is on.
+  if (body.trigger_type !== undefined && body.trigger_type !== (current as FlowRow | null)?.trigger_type && flowTriggerGatedOff(body.trigger_type)) {
+    return NextResponse.json({ error: t('flows.triggerNotEnabled'), code: 'trigger_not_enabled' }, { status: 400 });
+  }
   // New test numbers start a draft running on real phones: that publishes flow behaviour
   // too, so it needs 'flows.publish' like /activate.
   const storedNumbers = (current as FlowRow | null)?.test_numbers ?? [];
@@ -310,7 +333,7 @@ export async function PUT(
       fallback_policy: body.fallback_policy ?? flow.fallback_policy,
       channel_scope: channelScope ?? flow.channel_scope,
       id,
-    }, (existing.data ?? []) as FlowNodeRow[]);
+    }, (existing.data ?? []) as FlowNodeRow[], { consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled() });
     if (issues.some((issue) => issue.severity === 'error')) {
       return NextResponse.json({ error: t('flows.cannotSaveActive'), issues }, { status: 422 });
     }
@@ -372,7 +395,7 @@ export async function PUT(
       .eq('flow_id', id)
       .order('created_at', { ascending: true }),
   ]);
-  return NextResponse.json({ flow, nodes: nodes ?? [], ...state });
+  return NextResponse.json({ flow, nodes: nodes ?? [], ...state, ...builderSwitches() });
 }
 
 export async function DELETE(

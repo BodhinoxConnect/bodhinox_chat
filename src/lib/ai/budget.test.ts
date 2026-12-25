@@ -77,6 +77,34 @@ beforeEach(() => {
 });
 
 describe('reserveAi', () => {
+  it("costs no AI credits on the workspace's own key, but still holds and counts its tokens (managed AI PR 5)", async () => {
+    h.limits = { ai_messages: 100, ai_tokens_monthly: 50_000 };
+    const r = await reserveAi(ACCOUNT, 'inbound:own', { site: 'auto_reply', tokens: 900, keySource: 'workspace' });
+    expect(r.quarters).toBe(0);
+    expect(h.reserveCredits).not.toHaveBeenCalled();
+    expect(h.reserve).toHaveBeenCalledWith(expect.anything(), 'ai_tokens', 'inbound:own', 900, 50_000);
+    expect(r.held).toEqual({ credits: false, tokens: true });
+    await settleAi(r, { tokens: 300, log });
+    expect(h.settleCredits).not.toHaveBeenCalled();
+    expect(h.record).not.toHaveBeenCalledWith(expect.anything(), 'ai_credit_quarters', expect.anything(), expect.anything());
+    expect(h.settle).toHaveBeenCalledWith(expect.anything(), 'ai_tokens', 'inbound:own', 300);
+  });
+
+  it('charges credits on the platform key and on an unknown key', async () => {
+    h.limits = { ai_messages: 100, ai_tokens_monthly: null };
+    await reserveAi(ACCOUNT, 'inbound:managed', { site: 'auto_reply', tokens: 10, keySource: 'platform' });
+    expect(h.reserveCredits).toHaveBeenLastCalledWith(expect.anything(), 'inbound:managed', 4, 400);
+    await reserveAi(ACCOUNT, 'inbound:unknown', { site: 'auto_reply', tokens: 10 });
+    expect(h.reserveCredits).toHaveBeenLastCalledWith(expect.anything(), 'inbound:unknown', 4, 400);
+  });
+
+  it("refuses an own-key call when the plan's tokens are used up (the safety cap still applies)", async () => {
+    h.limits = { ai_messages: 100, ai_tokens_monthly: 1_000 };
+    h.reserve.mockResolvedValueOnce('over_limit');
+    await expect(reserveAi(ACCOUNT, 'k-own', { site: 'auto_reply', tokens: 5_000, keySource: 'workspace' })).rejects.toBeInstanceOf(PlanLimitError);
+    expect(h.reserveCredits).not.toHaveBeenCalled();
+  });
+
   it('refuses a plan without AI before holding anything, with no usage notice', async () => {
     h.features = { ai_assistant: false };
     const refused = reserveAi(ACCOUNT, 'inbound:wamid.0', { site: 'auto_reply', tokens: 10 });

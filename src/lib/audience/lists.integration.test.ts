@@ -57,11 +57,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('static lists, workspace att
 
   it('creates a list, adds only this workspace\'s contacts, pages, removes and deletes', async () => {
     const list = await createList(a, { name: 'Event' });
+    expect(list.freeze_state).toBeNull();
     await expect(createList(a, { name: 'Event' })).rejects.toBeInstanceOf(AudienceFilterError);
     // The foreign contact is silently skipped; re-adding is idempotent.
     expect(await changeListMembers(a, list.id, { add: [asha, bilal, chen, foreignContact] })).toEqual({ added: 3, removed: 0 });
     expect(await changeListMembers(a, list.id, { add: [asha] })).toEqual({ added: 0, removed: 0 });
     expect((await listLists(a)).map((l) => [l.name, l.member_count])).toEqual([['Event', 3]]);
+    expect((await listLists(a))[0].freeze_state).toBeNull();
     expect((await listContacts(a, list.id, { offset: 0, limit: 25, search: 'bil' }))?.contacts.map((c) => c.id)).toEqual([bilal]);
     expect(await previewAudience(a, { filter: { conditions: [{ field: 'list', op: 'in_any', listIds: [list.id] }] } })).toEqual({ total: 3, sendable: 1 });
     expect(await changeListMembers(a, list.id, { remove: [chen] })).toEqual({ added: 0, removed: 1 });

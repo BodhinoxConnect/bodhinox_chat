@@ -7,6 +7,7 @@ const B = '22222222-2222-4222-8222-222222222222';
 
 describe('parseReviewKey', () => {
   it('reads each module key into its kind and ids', () => {
+    expect(parseReviewKey(`ad-lead:${A}`)).toMatchObject({ kind: 'other', ref1: A, ref2: null });
     expect(parseReviewKey(`order:${A}:dispatched`)).toMatchObject({ kind: 'order', ref1: A, subKind: 'dispatched', ref2: null });
     expect(parseReviewKey(`appt-rem:${A}:v3:24h`)).toMatchObject({ kind: 'appointment', ref1: A, version: 3, subKind: '24h' });
     expect(parseReviewKey(`appt-fbk:${A}:v2`)).toMatchObject({ kind: 'appointment', version: 2, subKind: 'feedback' });
@@ -18,6 +19,9 @@ describe('parseReviewKey', () => {
     expect(parseReviewKey(`automation:${A}:step`)).toMatchObject({ kind: 'rule' });
     expect(parseReviewKey(`broadcast:${A}:${B}:text:0`)).toMatchObject({ kind: 'campaign', ref1: A, ref2: B });
     expect(parseReviewKey(`scheduled-reply:${A}`)).toMatchObject({ kind: 'scheduled_reply', ref1: A });
+    expect(parseReviewKey(`ig-comment-action:${A}`)).toMatchObject({ kind: 'instagram_comment', ref1: A });
+    expect(parseReviewKey(`inbox-template:${A}:${B}:marketing_api`)).toMatchObject({ kind: 'other', ref1: A });
+    expect(parseReviewKey(`campaign-test:${A}:${B}:marketing_api`)).toMatchObject({ kind: 'other', ref1: A });
     expect(parseReviewKey('shop-otp:abc')).toMatchObject({ kind: 'other', ref1: null });
   });
 

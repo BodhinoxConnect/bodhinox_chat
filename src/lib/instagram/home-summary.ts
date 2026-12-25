@@ -20,7 +20,7 @@
 // ids only: no message text, contact, username or token leaves these queries.
 import { Prisma } from '@prisma/client';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
-import { channelPath } from '@/lib/channels/routes';
+import { channelPath, guidedSetupPath } from '@/lib/channels/routes';
 import { clickThroughRate, flowLinkStats } from '@/lib/flows/link-tracking';
 import { accountFilterSql } from './account-filter';
 
@@ -44,7 +44,8 @@ export const NEXT_MOVE_HREF: Record<NextMoveKey, string> = {
   defaultReply: channelPath('instagram', 'defaultReply'),
   refLink: channelPath('instagram', 'refLinks'),
   aiComments: channelPath('instagram', 'comments'),
-  leadCapture: channelPath('instagram', 'quickAutomations'),
+  // Collecting emails: the story-replies setup, opened over My Automations.
+  leadCapture: guidedSetupPath('story_leads'),
 };
 
 const DEFAULT_HREF: Record<HomeDefaultKey, string> = {

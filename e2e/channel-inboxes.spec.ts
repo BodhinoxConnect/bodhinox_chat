@@ -45,17 +45,17 @@ test.describe('channel inboxes', () => {
     await login(page, fixtures().users.agent);
     await page.goto(`/inbox?c=${conversationId}`);
     await expect(page).toHaveURL(new RegExp(`/whatsapp/inbox\\?c=${conversationId}$`));
-    // The linked conversation is the selected row.
-    await expect(page.locator('[aria-current="true"]')).toContainText(fixtures().contact.name);
+    // The linked conversation is open. (Nobody wrote in the last 24 hours, so its row sits under History.)
+    await expect(page.locator('[data-thread-who]')).toContainText(fixtures().contact.name);
     // A reload keeps the canonical URL and the conversation open.
     await page.reload();
     await expect(page).toHaveURL(new RegExp(`/whatsapp/inbox\\?c=${conversationId}$`));
-    await expect(page.locator('[aria-current="true"]')).toContainText(fixtures().contact.name);
+    await expect(page.locator('[data-thread-who]')).toContainText(fixtures().contact.name);
   });
 
   test('the WhatsApp inbox has no channel filter and no Instagram banner', async ({ page }) => {
     await login(page, fixtures().users.agent);
-    await page.goto('/whatsapp/inbox');
+    await page.goto('/whatsapp/inbox?filter=unassigned');
     await expect(page.getByText(fixtures().contact.name).first()).toBeVisible();
     await expect(page.getByRole('button', { name: /^Channel:/ })).toHaveCount(0);
     await expect(page.getByText('All channels')).toHaveCount(0);
@@ -77,6 +77,30 @@ test.describe('channel inboxes', () => {
     await login(page, fixtures().users.agent);
     await page.goto(`/instagram/inbox?c=${conversationId}`);
     await expect(page).toHaveURL(new RegExp(`/whatsapp/inbox\\?c=${conversationId}$`));
-    await expect(page.locator('[aria-current="true"]')).toContainText(fixtures().contact.name);
+    await expect(page.locator('[data-thread-who]')).toContainText(fixtures().contact.name);
+  });
+
+  test('the moved WhatsApp automations page opens the Automation list, by address and from Settings', async ({ page }) => {
+    await login(page, fixtures().users.owner);
+    await page.goto('/whatsapp/automations?x=1');
+    await expect(page).toHaveURL(/\/automation\?channel=whatsapp$/);
+    await expect(page.getByTestId('automation-page')).toBeVisible();
+    // The shortcut is an in-app navigation (an RSC request), not a page load.
+    await page.goto('/settings?tab=whatsapp');
+    await page.locator('a[href="/whatsapp/automations"]').click();
+    await expect(page).toHaveURL(/\/automation\?channel=whatsapp$/);
+    await expect(page.getByTestId('automation-page')).toBeVisible();
+  });
+
+  test('the moved Instagram pages explain Instagram is not available, not WhatsApp\'s settings', async ({ page }) => {
+    await login(page, fixtures().users.agent);
+    await page.goto('/instagram/basics?x=1');
+    await expect(page).toHaveURL(/\/automation\/basic\?channel=instagram$/);
+    await expect(page.locator('[data-channel-gate="unavailable"]')).toBeVisible();
+    await expect(page.getByTestId('automation-basics')).toHaveCount(0);
+    await page.goto('/instagram/automations');
+    await expect(page).toHaveURL(/\/automation\?channel=instagram$/);
+    await expect(page.locator('[data-channel-gate="unavailable"]')).toBeVisible();
+    await expect(page.getByTestId('automation-page')).toHaveCount(0);
   });
 });

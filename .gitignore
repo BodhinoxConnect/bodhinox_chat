@@ -54,3 +54,6 @@ graphify-out/
 *.dump
 restore-drill/
 /test-results/
+
+# Translation chunks of scripts/i18n-fill.ts
+/.i18n-work/

@@ -6,6 +6,8 @@
  *
  * - Abandoned cart: when a shop session first gets items and the store has a
  *   delay set, one commerce.abandoned_cart job is queued (dedupe abandon:<id>).
+ *   With a series (v1.4-a) each later step is queued by the step before it, only
+ *   once that one is settled as sent (dedupe abandon:<id>:2 and :3).
  * - COD confirmation: a placed COD order whose store asks for it starts
  *   'pending' and queues one commerce.cod_confirm job (dedupe cod_confirm:<id>).
  *   The customer's tap on the Yes / Cancel button carries codc:<orderId>:yes|no.
@@ -66,6 +68,51 @@ export function abandonedCartSkip(f: AbandonedCartFacts): string | null {
   return null;
 }
 
+/** The job of one step; step 1 keeps the key the single reminder always had. */
+export const cartStepJobKey = (sessionId: string, step: number) => (step === 1 ? `abandon:${sessionId}` : `abandon:${sessionId}:${step}`);
+
+export const cartStepDueAt = (sentAt: Date, delayMinutes: number) => new Date(sentAt.getTime() + delayMinutes * 60_000);
+
+/** Queue a later step; called in the transaction that settles the step before it as sent. */
+export async function queueCartStepTx(tx: TenantTransaction, accountId: string, sessionId: string, step: number, runAt: Date): Promise<void> {
+  await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
+    VALUES(${ABANDONED_CART_JOB},${accountId}::uuid,${JSON.stringify({ sessionId, step })}::jsonb,${cartStepJobKey(sessionId, step)},${runAt})
+    ON CONFLICT(dedupe_key) DO NOTHING`;
+}
+
+const CART_STEP_KEY = new RegExp(`^session:(${UUID}):abandoned_cart(?::([23]))?$`, 'i');
+
+/**
+ * An admin confirmed that an unclear reminder did go out (Settings > Needs review): run its job once more, so the worker records
+ * the step as sent and queues the next one. It sends nothing itself: the intent is accepted in the same transaction. A no-op for any
+ * other key, and for the one reminder, which has no step row (queueConfirmedCartReminderTx).
+ */
+export async function queueConfirmedCartStepTx(tx: TenantTransaction, accountId: string, intentKey: string, intentId: string): Promise<void> {
+  const match = CART_STEP_KEY.exec(intentKey);
+  if (!match) return;
+  const sessionId = match[1], step = Number(match[2] ?? 1);
+  await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
+    SELECT ${ABANDONED_CART_JOB},${accountId}::uuid,${JSON.stringify({ sessionId, step })}::jsonb,${`needs-review:${intentId}`}
+    WHERE EXISTS (SELECT 1 FROM storefront_session_reminders WHERE account_id=${accountId}::uuid AND session_id=${sessionId}::uuid
+      AND step=${step}::smallint AND status IN ('pending','outcome_unknown'))
+    ON CONFLICT(dedupe_key) DO NOTHING`;
+}
+
+/**
+ * The same for the one reminder, which has no step row: its job only records the session as reminded (`confirmed`), whatever the
+ * settings say now. A no-op for any other key and for a session of a series.
+ */
+export async function queueConfirmedCartReminderTx(tx: TenantTransaction, accountId: string, intentKey: string, intentId: string): Promise<void> {
+  const match = CART_STEP_KEY.exec(intentKey);
+  if (!match || match[2]) return;
+  const sessionId = match[1];
+  await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
+    SELECT ${ABANDONED_CART_JOB},${accountId}::uuid,${JSON.stringify({ sessionId, confirmed: true })}::jsonb,${`needs-review:${intentId}`}
+    WHERE EXISTS (SELECT 1 FROM storefront_sessions WHERE account_id=${accountId}::uuid AND id=${sessionId}::uuid AND reminded_at IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM storefront_session_reminders WHERE account_id=${accountId}::uuid AND session_id=${sessionId}::uuid AND step=1)
+    ON CONFLICT(dedupe_key) DO NOTHING`;
+}
+
 /**
  * Queue the one reminder for a session that has just gone from an empty cart to
  * a non-empty one, when the store has a delay set at this moment. Same
@@ -77,7 +124,7 @@ export async function queueAbandonedCartTx(tx: TenantTransaction, accountId: str
   if (!row?.delay) return false;
   const runAt = new Date(now.getTime() + row.delay * 60_000);
   await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
-    VALUES(${ABANDONED_CART_JOB},${accountId}::uuid,${JSON.stringify({ sessionId })}::jsonb,${`abandon:${sessionId}`},${runAt})
+    VALUES(${ABANDONED_CART_JOB},${accountId}::uuid,${JSON.stringify({ sessionId })}::jsonb,${cartStepJobKey(sessionId, 1)},${runAt})
     ON CONFLICT(dedupe_key) DO NOTHING`;
   return true;
 }

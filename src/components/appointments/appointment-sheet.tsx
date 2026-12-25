@@ -6,6 +6,7 @@
  * with "mark resolved" for blocked or uncertain sends. Every change sends the
  * version it was based on; a 409 asks the user to reload instead of guessing.
  */
+import { TaskCheck } from '@/components/tasks/task-check';
 import { formatMoney } from '@/lib/format/money';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -19,24 +20,26 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
-import { SegmentedControl } from '@/components/ui/segmented-control';
 import { OptionSelect } from '@/components/ui/option-select';
-import type {
-  AppointmentEventKind, AppointmentMessageKind, AppointmentMessageStatus, AppointmentStatus, Slot, TaskKind, TaskStatus,
+import {
+  isExternalBookingSource, type AppointmentEventKind, type AppointmentMessageKind, type AppointmentMessageStatus, type AppointmentSource,
+  type AppointmentStatus, type Slot, type TaskKind, type TaskStatus,
 } from '@/lib/appointments/types';
 import { zoneLabel } from '@/lib/appointments/time';
+import type { AppointmentCalendarView } from '@/lib/integrations/google-calendar/sync';
 import { MEETING_ERROR_CODES, type AppointmentMeetingView, type MeetingSyncState } from '@/lib/meetings/types';
 import { AppointmentStatusBadge } from './appointment-status-badge';
 import { SlotSelector } from './slot-selector';
 import {
   apiRequest, canBook, dueAtFromDay, formatDateTime, formatTime, useFailureText, type Abilities, type AppointmentConfig, type ApiFailure,
 } from './shared';
+import { DatePicker } from '@/components/ui/date-picker';
 
 export interface AppointmentDetailDto {
   appointment: {
     id: string; status: AppointmentStatus; version: number; start_at: string; end_at: string; timezone: string;
     service_id: string; service_name: string; staff_id: string | null; location_id: string; contact_id: string | null;
-    contact_name: string | null; conversation_id: string | null; source: 'staff' | 'public' | 'flow';
+    contact_name: string | null; conversation_id: string | null; source: AppointmentSource;
     price_minor: number | null; currency: string | null; meeting_url: string | null; cancel_reason: string | null;
     payment_status?: 'none' | 'pending' | 'paid' | 'refunded';
     deal_id?: string | null;
@@ -56,13 +59,22 @@ export interface AppointmentDetailDto {
     broadcast: { id: string; name: string } | null;
     ad: { id: string; headline: string | null; source_type: string } | null;
   };
+  /** v2.2-g: the event in the practitioner's Google Calendar (null or absent while that is off). */
+  calendar?: AppointmentCalendarView | null;
+}
+
+/** One muted line about the practitioner's Google Calendar; nothing while the event is being written or is gone. */
+export function CalendarLine({ calendar }: { calendar?: AppointmentCalendarView | null }) {
+  const t = useTranslations('Appointments.googleCalendar');
+  if (calendar?.state !== 'active' && calendar?.state !== 'error') return null;
+  return <p className="text-xs text-muted-foreground" data-testid="calendar-state">{t(calendar.state === 'active' ? 'inCalendar' : 'notInCalendar')}</p>;
 }
 
 /** The chip shown for each meeting sync state. */
 const MEETING_CHIP: Record<MeetingSyncState, 'creating' | 'ready' | 'attention' | 'removed' | 'supplied' | 'previous'> = {
   creating: 'creating', active: 'ready', unknown: 'attention', failed: 'attention', deleted: 'removed', manual: 'supplied', detached: 'previous',
 };
-const SYSTEM_TASK_KINDS = new Set<TaskKind>(['meeting_sync', 'meeting_outcome']);
+const SYSTEM_TASK_KINDS = new Set<TaskKind>(['meeting_sync', 'meeting_outcome', 'calendar_check']);
 
 /** Zoom attendance evidence as one sentence key, or null when there is nothing to say yet. */
 export function meetingEvidence(m: AppointmentMeetingView | null | undefined):
@@ -86,6 +98,31 @@ export function messageReasonKey(reason: string | null): string {
   if (MESSAGE_REASONS.has(reason)) return reason;
   return reason.startsWith('past_due') ? 'past_due' : 'other';
 }
+/** What staff can do with a confirmed booking. One made in another app is moved there; cancelling here does not reach it (v2.2-h). */
+export function SheetActions({ appointment: a, abilities, started, busy, onReschedule, onCancel, onOutcome }: {
+  appointment: Pick<AppointmentDetailDto['appointment'], 'status' | 'source'>; abilities: Abilities; started: boolean; busy: boolean;
+  onReschedule: () => void; onCancel: () => void; onOutcome: (outcome: 'completed' | 'no_show') => void;
+}) {
+  const t = useTranslations('Appointments');
+  if (a.status !== 'confirmed') return null;
+  const external = isExternalBookingSource(a.source);
+  return (
+    <>
+      {external && <p className="text-xs text-muted-foreground">{t('sheet.externalReadOnly', { app: t(`source.${a.source}`) })}</p>}
+      {abilities.manage && (
+        <div className="flex flex-wrap gap-2">
+          {!external && !started && canBook(abilities) && <Button type="button" size="sm" variant="outline" onClick={onReschedule}>{t('sheet.reschedule')}</Button>}
+          {started && (<>
+            <Button type="button" size="sm" disabled={busy} onClick={() => onOutcome('completed')}>{t('sheet.markCompleted')}</Button>
+            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onOutcome('no_show')}>{t('sheet.markNoShow')}</Button>
+          </>)}
+          <Button type="button" size="sm" variant="outline" onClick={onCancel}>{t('sheet.cancel')}</Button>
+        </div>
+      )}
+    </>
+  );
+}
+
 const RESOLVABLE: AppointmentMessageStatus[] = ['blocked', 'failed', 'outcome_unknown'];
 
 export function AppointmentSheet({
@@ -216,10 +253,10 @@ export function AppointmentSheet({
 
   return (
     <Sheet open={!!id} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <SheetContent side="right" size="md" className="overflow-y-auto">
+      <SheetContent data-support-area="appointments.appointment-sheet" side="right" size="md" className="overflow-y-auto">
         <SheetHeader>
           <SheetTitle>{a?.service_name ?? t('sheet.title')}</SheetTitle>
-          {a && <SheetDescription>{fmt(a.start_at)} ({zoneLabel(new Date(a.start_at), a.timezone, locale)})</SheetDescription>}
+          {a && <SheetDescription>{fmt(a.start_at)} – {formatTime(a.end_at, a.timezone, locale)} ({zoneLabel(new Date(a.start_at), a.timezone, locale)})</SheetDescription>}
         </SheetHeader>
 
         <div className="space-y-5 px-4 pb-6 text-sm">
@@ -254,8 +291,6 @@ export function AppointmentSheet({
                 <dd>{staffName ?? t('schedule.pool')}</dd>
                 <dt className="text-muted-foreground">{t('sheet.location')}</dt>
                 <dd>{location?.name ?? '—'}{location?.address ? ` · ${location.address}` : ''}</dd>
-                <dt className="text-muted-foreground">{t('sheet.when')}</dt>
-                <dd>{fmt(a.start_at)} – {formatTime(a.end_at, a.timezone, locale)}</dd>
                 <dt className="text-muted-foreground">{t('sheet.source')}</dt>
                 <dd>{t(`source.${a.source}`)}</dd>
                 {(links?.broadcast || links?.ad) && (<><dt className="text-muted-foreground">{t('links.cameFrom')}</dt>
@@ -285,6 +320,7 @@ export function AppointmentSheet({
                   )}
                 </div>
               )}
+              <CalendarLine calendar={detail?.calendar} />
               {meeting?.sync_state === 'detached' && <p className="text-xs text-muted-foreground">{t('meeting.previousHelp')}</p>}
               {meeting?.last_error_code === 'registration_unavailable' && meeting.sync_state === 'active' && (
                 <p className="text-xs text-muted-foreground">{t('meeting.registrationUnavailable')}</p>
@@ -298,18 +334,11 @@ export function AppointmentSheet({
 
               {a.status === 'held' && <p className="rounded-md bg-muted p-2 text-xs text-muted-foreground">{t('sheet.confirmHoldHelp')}</p>}
 
-              <PaymentSection appointment={a} abilities={abilities} locale={locale} onChanged={changedHere} />
-              <DealSection appointmentId={a.id} deal={links?.deal ?? null} canManage={abilities.manage} onChanged={changedHere} />
-
-              {abilities.manage && a.status === 'confirmed' && mode === 'view' && (
-                <div className="flex flex-wrap gap-2">
-                  {!started && canBook(abilities) && <Button type="button" size="sm" variant="outline" onClick={() => { setNewStaff(a.staff_id ?? ''); setMode('reschedule'); }}>{t('sheet.reschedule')}</Button>}
-                  <Button type="button" size="sm" variant="outline" onClick={() => setMode('cancel')}>{t('sheet.cancel')}</Button>
-                  {started && (<>
-                    <Button type="button" size="sm" disabled={busy} onClick={() => void act({ action: 'outcome', outcome: 'completed', expected_version: a.version, note: note || null })}>{t('sheet.markCompleted')}</Button>
-                    <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void act({ action: 'outcome', outcome: 'no_show', expected_version: a.version, note: note || null })}>{t('sheet.markNoShow')}</Button>
-                  </>)}
-                </div>
+              {mode === 'view' && (
+                <SheetActions appointment={a} abilities={abilities} started={started} busy={busy}
+                  onReschedule={() => { setNewStaff(a.staff_id ?? ''); setMode('reschedule'); }}
+                  onCancel={() => setMode('cancel')}
+                  onOutcome={(outcome) => void act({ action: 'outcome', outcome, expected_version: a.version, note: note || null })} />
               )}
 
               {mode === 'reschedule' && (
@@ -338,10 +367,10 @@ export function AppointmentSheet({
               {mode === 'cancel' && (
                 <div className="space-y-3 rounded-xl border border-destructive/40 p-3">
                   <p>{t('sheet.cancelConfirm')}</p>
-                  <div className="space-y-1">
-                    <p className="text-sm font-medium">{t('sheet.cancelReason')}</p>
-                    <SegmentedControl aria-label={t('sheet.cancelReason')} value={cancelReason}
-                      onValueChange={setCancelReason}
+                  <div className="flex items-center justify-between gap-3">
+                    <Label htmlFor="appt-cancel-reason">{t('sheet.cancelReason')}</Label>
+                    <OptionSelect fit id="appt-cancel-reason" value={cancelReason}
+                      onValueChange={(v) => setCancelReason(v as typeof cancelReason)}
                       options={(['staff', 'customer', 'other'] as const).map((r) => ({ value: r, label: t(`cancelReasons.${r}`) }))} />
                   </div>
                   <div className="flex gap-2">
@@ -352,13 +381,16 @@ export function AppointmentSheet({
                 </div>
               )}
 
+              <PaymentSection appointment={a} abilities={abilities} locale={locale} onChanged={changedHere} />
+              <DealSection appointmentId={a.id} deal={links?.deal ?? null} canManage={abilities.manage} onChanged={changedHere} />
+
               {'outcome_note' in a && (
                 <div className="space-y-2">
                   <Label htmlFor="appt-note">{t('sheet.outcomeNote')}</Label>
                   <Textarea id="appt-note" maxLength={1000} rows={3} value={note} disabled={!abilities.manage || busy} onChange={(e) => setNote(e.target.value)} />
                   <p className="text-xs text-amber-600 dark:text-amber-400">{t('sheet.outcomeNoteWarning')}</p>
-                  <div className="flex flex-wrap items-end gap-2">
-                    <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-3">
                       <Label htmlFor="appt-score">{t('sheet.feedbackScore')}</Label>
                       <OptionSelect id="appt-score" className="w-24" value={score} disabled={!abilities.manage || busy} onValueChange={setScore}
                         options={[{ value: '', label: '—' }, ...[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: n }))]} />
@@ -380,20 +412,18 @@ export function AppointmentSheet({
                 <ul className="space-y-1">
                   {detail.tasks.map((task) => (
                     <li key={task.id} className="flex items-center gap-2">
+                      {abilities.manage && task.status === 'open' && <TaskCheck label={t('tasks.markDone')} onClick={() => void taskDone(task.id)} />}
                       {SYSTEM_TASK_KINDS.has(task.kind) && <span className="rounded bg-muted px-1.5 py-0.5 text-[10px]">{t(`tasks.kinds.${task.kind}`)}</span>}
-                      <span className="flex-1 truncate">{task.title}</span>
+                      <span className="flex-1 min-w-0 wrap-anywhere">{task.title}</span>
                       <span className="text-xs text-muted-foreground">{t(`tasks.statuses.${task.status}`)}</span>
-                      {abilities.manage && task.status === 'open' && (
-                        <Button type="button" size="sm" variant="ghost" onClick={() => void taskDone(task.id)}>{t('tasks.markDone')}</Button>
-                      )}
                     </li>
                   ))}
                 </ul>
                 {abilities.manage && (
                   <div className="flex flex-wrap items-end gap-2">
-                    <Input aria-label={t('tasks.titleLabel')} placeholder={t('tasks.titleLabel')} maxLength={200} className="flex-1"
+                    <Input aria-label={t('tasks.titleLabel')} placeholder={t('tasks.titleLabel')} maxLength={200} className="w-full sm:w-auto sm:flex-1"
                       value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} />
-                    <Input aria-label={t('tasks.due')} type="date" className="w-36" value={taskDue} onChange={(e) => setTaskDue(e.target.value)} />
+                    <DatePicker label={t('tasks.due')} value={taskDue} onChange={(v) => setTaskDue(v)} variant="field" className="w-36" />
                     <Button type="button" size="sm" variant="outline" disabled={busy || !taskTitle.trim()} onClick={() => void addTask()}>{t('sheet.createTask')}</Button>
                   </div>
                 )}

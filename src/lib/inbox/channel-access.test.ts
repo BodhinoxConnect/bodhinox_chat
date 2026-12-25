@@ -31,7 +31,7 @@ describe('resolveChannelAccess', () => {
 
   it('gives a scoped member whose grants are all gone no channels, never every channel', () => {
     const access = resolveChannelAccess('agent', true, []);
-    expect(access).toEqual({ restricted: true, whatsapp: new Set(), instagram: new Set() });
+    expect(access).toEqual({ restricted: true, whatsapp: new Set(), instagram: new Set(), webchat: false });
     expect(allowsConversation(access, { channel: 'whatsapp', whatsapp_config_id: WA })).toBe(false);
   });
 });
@@ -93,8 +93,37 @@ describe('channel access SQL', () => {
     expect(sql).toContain('mcg.user_id = m.user_id');
   });
 
+  it('checks the whole rule, agent visibility included, for another member', () => {
+    const sql = conversationVisibleSql('v', 'm.user_id', 'm.role');
+    expect(sql).toContain(memberChannelAllowsSql('v', 'm.user_id', 'm.role'));
+    expect(sql).not.toMatch(/app_user_id|account_role/);
+  });
+
   it('refuses untrusted identifiers', () => {
     expect(() => channelAccessSql('c; DROP TABLE x')).toThrow();
     expect(() => memberChannelAllowsSql('c', "x' OR 1=1", 'm.role')).toThrow();
+  });
+});
+
+describe('website chat access (v1.2-w3)', () => {
+  it('limits a scoped member to website chat only when ticked; owners and unscoped members see it', () => {
+    expect(allowsConversation(resolveChannelAccess('agent', true, []), { channel: 'webchat' })).toBe(false);
+    expect(allowsConversation(resolveChannelAccess('agent', true, [], true), { channel: 'webchat' })).toBe(true);
+    expect(allowsConversation(resolveChannelAccess('admin', true, []), { channel: 'webchat' })).toBe(true);
+    expect(allowsConversation(resolveChannelAccess('viewer', false, []), { channel: 'webchat' })).toBe(true);
+    // A webchat tick never opens a WhatsApp or Instagram conversation.
+    expect(allowsConversation(resolveChannelAccess('agent', true, [], true), { channel: 'whatsapp', whatsapp_config_id: WA })).toBe(false);
+  });
+
+  it('reads webchat from a selected body only as a boolean, and ignores anything else', () => {
+    expect(parseChannelAccessInput({ mode: 'selected', webchat: true })).toEqual({ mode: 'selected', whatsapp: [], instagram: [], webchat: true });
+    expect(parseChannelAccessInput({ mode: 'selected', webchat: false })).toEqual({ mode: 'selected', whatsapp: [], instagram: [], webchat: false });
+    expect(parseChannelAccessInput({ mode: 'selected', webchat: 'yes' })).toEqual({ mode: 'selected', whatsapp: [], instagram: [] });
+  });
+
+  it('the SQL checks the webchat column for a web chat row and the grants otherwise', () => {
+    const sql = channelAccessSql('c');
+    expect(sql).toContain("CASE WHEN c.channel = 'webchat'");
+    expect(sql).toContain('mcw.webchat');
   });
 });

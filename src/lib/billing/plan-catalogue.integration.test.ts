@@ -14,6 +14,7 @@ import { createCustomField } from '@/lib/contacts/custom-fields';
 import { createForm, duplicateForm } from '@/lib/whatsapp/forms/service';
 import { archiveProduct, duplicateProduct, upsertProduct } from '@/lib/commerce/catalogue/products';
 import { createAgent } from '@/lib/ai/agents';
+import { createWidget } from '@/lib/webchat/widgets';
 import { getEntitlements, PlanLimitError } from './entitlements';
 import { FEATURES } from './entitlements-catalogue';
 import type { ItemLimit } from './limits';
@@ -78,6 +79,12 @@ const CASES: Record<ItemLimit, { create: (i: number) => Promise<unknown>; seed: 
     create: (i) => createAgent(ctxA, { name: `Agent ${i}` } as Parameters<typeof createAgent>[1]),
     seed: (a, _u, i) => q('INSERT INTO ai_agents(account_id,name,position) VALUES($1,$2,$3)', [a, `Seed agent ${i}`, 100 + i]),
     table: 'ai_agents', kept: 'true',
+  },
+  web_widgets: {
+    create: (i) => withTenant(ctxA, (tx) => createWidget(tx, { accountId: A, userId: users.A }, { name: `Widget ${i}`, allowed_domains: [] })),
+    seed: (a, _u, i) => q('INSERT INTO web_widgets(account_id,name,public_key) VALUES($1,$2,$3)',
+      [a, `Seed widget ${i}`, `wk_${randomUUID().replace(/-/g, '').slice(0, 24)}`]),
+    table: 'web_widgets', kept: 'deleted_at IS NULL',
   },
 };
 const KEYS = Object.keys(CASES) as ItemLimit[];
@@ -184,8 +191,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('pricing-page plan catalogue
     const [scale] = await q<{ name: string; sort: number; features: Record<string, unknown>; limits: Record<string, unknown> }>(
       "SELECT p.name, p.sort, v.features, v.limits FROM plans p JOIN plan_versions v ON v.plan_id=p.id AND v.version=1 WHERE p.id='scale'");
     expect(scale).toMatchObject({ name: 'Scale', sort: 3, limits: { seats: 20, active_flows: 100, ai_agents: 10, segments: null, storage_bytes: 53687091200 } });
-    // Version 1 has every feature that existed then (the keys before the feature locks of 20261229000000).
-    expect(scale.features).toEqual(Object.fromEntries(FEATURES.slice(0, FEATURES.indexOf('broadcasts')).map((f) => [f, true])));
+    // Version 1 has every feature that existed then (the keys before the feature locks of 20261229000000), plus link_page_plus and
+    // link_page, which 20270303100020_link_page_plus_all_plans and 20270309300100_link_page_all_plans added to every earlier version.
+    expect(scale.features).toEqual({ ...Object.fromEntries(FEATURES.slice(0, FEATURES.indexOf('broadcasts')).map((f) => [f, true])), link_page_plus: true, link_page: true });
     expect((await q<{ sort: number }>("SELECT sort FROM plans WHERE id='enterprise'"))[0].sort).toBeGreaterThan(3);
   });
 

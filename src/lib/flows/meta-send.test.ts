@@ -1,12 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { engineSendInteractiveButtons, engineSendText } from './meta-send'
+import { engineSendInteractiveButtons, engineSendInteractiveList, engineSendMedia, engineSendText } from './meta-send'
 import { engineSendInteractive } from '@/lib/automations/meta-send'
+import { assertBotRepliesEnabled } from '@/lib/whatsapp/bot-pause'
+import { assertOutboundAllowed } from '@/lib/billing/suspension'
+import { providerMediaUrl } from '@/lib/storage/server'
 import { sendInteractiveButtons, sendMediaMessage, sendTextMessage } from '@/lib/whatsapp/meta-api'
 
-const h = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[], active: true,
+const h = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[], active: true, flowScope: 'whatsapp',
   numbers: null as Record<string, unknown>[] | null, conversationNumber: null as string | null,
   insertError: null as { message: string } | null }))
 vi.mock('@/lib/whatsapp/bot-pause', () => ({ assertBotRepliesEnabled: vi.fn(async () => {}) }))
+vi.mock('@/lib/billing/suspension', () => ({ assertOutboundAllowed: vi.fn(async () => {}) }))
 vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: (s: string) => s }))
 vi.mock('@/lib/storage/server', () => ({ providerMediaUrl: vi.fn(async (_account: string, url: string) => `signed:${url}`) }))
 vi.mock('@/lib/whatsapp/meta-api', async importOriginal => ({
@@ -19,7 +23,7 @@ vi.mock('@/lib/whatsapp/meta-api', async importOriginal => ({
 vi.mock('./admin-client', () => ({ databaseAdmin: () => ({ from: (table: string) => {
   const filters: Record<string, unknown> = {}
   let inserting = false
-  const data = table === 'contacts' ? { id: 'contact', phone: '+15551234567' } : table === 'whatsapp_config' ? (h.numbers ?? { phone_number_id: 'phone', access_token: 'token' }) : table === 'flows' ? { id: 'flow', status: h.active ? 'active' : 'draft' } : { id: 'conversation', whatsapp_config_id: h.conversationNumber }
+  const data = table === 'contacts' ? { id: 'contact', phone: '+15551234567' } : table === 'whatsapp_config' ? (h.numbers ?? { phone_number_id: 'phone', access_token: 'token' }) : table === 'flows' ? { id: 'flow', status: h.active ? 'active' : 'draft', channel_scope: h.flowScope } : { id: 'conversation', whatsapp_config_id: h.conversationNumber }
   const one = () => table === 'whatsapp_config' && h.numbers ? h.numbers.find((n) => n.id === filters.id) ?? null : data
   const builder = { select: () => builder, eq: (field: string, value: unknown) => { filters[field] = value; return builder }, update: () => builder,
     insert: (row: Record<string, unknown>) => { h.rows.push(row); inserting = true; return builder },
@@ -29,7 +33,7 @@ vi.mock('./admin-client', () => ({ databaseAdmin: () => ({ from: (table: string)
 } }) }))
 describe('engine interactive delivery', () => {
   const base = { accountId: 'account', userId: 'user', conversationId: 'conversation', contactId: 'contact' }
-  beforeEach(() => { h.rows = []; h.active = true; h.numbers = null; h.conversationNumber = null; h.insertError = null; vi.clearAllMocks() })
+  beforeEach(() => { h.rows = []; h.active = true; h.flowScope = 'whatsapp'; h.numbers = null; h.conversationNumber = null; h.insertError = null; vi.clearAllMocks() })
   it('rechecks AI ownership immediately before the external text send', async () => {
     await expect(engineSendText({ ...base, text: 'Reply', beforeSend: async () => { throw new Error('Human takeover') } })).rejects.toThrow('Human takeover')
     expect(sendTextMessage).not.toHaveBeenCalled()
@@ -53,9 +57,27 @@ describe('engine interactive delivery', () => {
     expect(args.buttons[0].id).toMatch(/^qr_/)
     expect(h.rows[0]).toMatchObject({ sender_type: 'bot', interactive_payload: { media: { url: 'https://cdn.test/image' }, buttons: args.buttons } })
   })
+  it('still sends an automation message whose button points at a website chat flow', async () => {
+    h.flowScope = 'webchat'
+    await engineSendInteractive({ ...base, payload: { kind: 'buttons', body: 'Pick', buttons: [{ id: 'old', title: 'Start', action: { type: 'flow', targetId: '11111111-1111-4111-8111-111111111111' } }] } })
+    expect(sendInteractiveButtons).toHaveBeenCalledTimes(1)
+  })
   it('retains flow edge IDs when no workflow action is configured', async () => {
     await engineSendInteractiveButtons({ ...base, bodyText: 'Pick', buttons: [{ id: 'edge-id', title: 'Next' }] })
     expect(vi.mocked(sendInteractiveButtons).mock.calls[0][0].buttons[0].id).toBe('edge-id')
+  })
+  it('sends a service button message past an agent pause, never past a suspended workspace', async () => {
+    const args = { ...base, bodyText: 'Done', buttons: [{ id: 'again', title: 'Again' }] }
+    vi.mocked(assertBotRepliesEnabled).mockRejectedValue(new Error('paused'))
+    await engineSendInteractiveButtons({ ...args, serviceMessage: true })
+    expect(assertBotRepliesEnabled).not.toHaveBeenCalled()
+    expect(assertOutboundAllowed).toHaveBeenCalledTimes(2) // on entry and right before the request
+    expect(h.rows[0].interactive_payload).not.toHaveProperty('serviceMessage')
+    vi.mocked(assertOutboundAllowed).mockRejectedValueOnce(new Error('suspended'))
+    await expect(engineSendInteractiveButtons({ ...args, serviceMessage: true })).rejects.toThrow('suspended')
+    await expect(engineSendInteractiveButtons(args)).rejects.toThrow('paused')
+    expect(sendInteractiveButtons).toHaveBeenCalledTimes(1)
+    vi.mocked(assertBotRepliesEnabled).mockResolvedValue(undefined)
   })
   it('rejects inactive targets before sending', async () => {
     h.active = false
@@ -90,5 +112,54 @@ describe('engine interactive delivery', () => {
       await engineSendText({ ...base, text: 'Hi' })
       expect(sendTextMessage).toHaveBeenCalledWith(expect.objectContaining({ phoneNumberId: 'pn-default' }))
     })
+  })
+})
+
+describe('an AI reply with buttons or a list (v1.5-d)', () => {
+  const base = { accountId: 'account', userId: 'user', conversationId: 'conversation', contactId: 'contact', bodyText: 'Pick' }
+  beforeEach(() => { h.rows = []; h.active = true; h.flowScope = 'whatsapp'; h.numbers = null; h.insertError = null; vi.clearAllMocks() })
+  it('marks the message, checks right before the send and reports it before saving', async () => {
+    const order: string[] = []
+    const hooks = { aiGenerated: true, beforeSend: async () => { order.push('check') }, onSent: () => { order.push(`sent:${h.rows.length}`) } }
+    await engineSendInteractiveButtons({ ...base, ...hooks, buttons: [{ id: 'ai:b1', title: 'Yes' }] })
+    await engineSendInteractiveList({ ...base, ...hooks, buttonLabel: 'Go', sections: [{ rows: [{ id: 'ai:r1', title: 'A' }] }] })
+    expect(order).toEqual(['check', 'sent:0', 'check', 'sent:1'])
+    expect(h.rows.map((r) => r.ai_generated)).toEqual([true, true])
+    expect(vi.mocked(sendInteractiveButtons).mock.calls[0][0].buttons[0].id).toBe('ai:b1')
+  })
+  it('sends nothing when the check refuses, and a flow message stores no AI mark', async () => {
+    const onSent = vi.fn()
+    const buttons = [{ id: 'a', title: 'A' }]
+    await expect(engineSendInteractiveButtons({ ...base, buttons, onSent, beforeSend: async () => { throw new Error('Human takeover') } })).rejects.toThrow('Human takeover')
+    expect(sendInteractiveButtons).not.toHaveBeenCalled()
+    expect(onSent).not.toHaveBeenCalled()
+    await engineSendInteractiveButtons({ ...base, buttons })
+    expect(h.rows[0]).not.toHaveProperty('ai_generated')
+  })
+})
+
+describe('an AI reply with a picture or document (v1.5-e)', () => {
+  const base = { accountId: 'account', userId: 'user', conversationId: 'conversation', contactId: 'contact', kind: 'document' as const, link: '/api/media/object?k', caption: 'Here', filename: 'a.pdf' }
+  beforeEach(() => { h.rows = []; h.active = true; h.flowScope = 'whatsapp'; h.numbers = null; h.insertError = null; vi.clearAllMocks() })
+  it('signs the link first, checks right before the send, and stores the file with the AI mark', async () => {
+    const order: string[] = []
+    vi.mocked(providerMediaUrl).mockImplementationOnce(async (_a, url) => { order.push('link'); return `signed:${url}` })
+    vi.mocked(sendMediaMessage).mockImplementationOnce(async () => { order.push('send'); return { messageId: 'media' } })
+    await engineSendMedia({ ...base, aiGenerated: true, beforeSend: async () => { order.push('check') }, onSent: () => { order.push(`sent:${h.rows.length}`) } })
+    expect(order).toEqual(['link', 'check', 'send', 'sent:0'])
+    expect(vi.mocked(sendMediaMessage).mock.calls[0][0]).toMatchObject({ link: 'signed:/api/media/object?k', caption: 'Here', filename: 'a.pdf' })
+    expect(h.rows).toEqual([expect.objectContaining({ content_type: 'document', content_text: 'Here', ai_generated: true, media_url: '/api/media/object?k' })])
+  })
+  it('sends nothing without a link or when the check refuses', async () => {
+    const beforeSend = vi.fn(async () => { throw new Error('Human takeover') })
+    vi.mocked(providerMediaUrl).mockRejectedValueOnce(new Error('Media not found in this workspace'))
+    await expect(engineSendMedia({ ...base, beforeSend })).rejects.toThrow('Media not found')
+    expect(beforeSend).not.toHaveBeenCalled()
+    await expect(engineSendMedia({ ...base, beforeSend })).rejects.toThrow('Human takeover')
+    expect(sendMediaMessage).not.toHaveBeenCalled()
+  })
+  it('a flow or sequence message is stored as before', async () => {
+    await engineSendMedia(base)
+    expect(h.rows).toEqual([{ conversation_id: 'conversation', sender_type: 'bot', content_type: 'document', content_text: 'Here', message_id: 'media', status: 'sent' }])
   })
 })

@@ -5,10 +5,12 @@
  * workspace with unsent entries per 30-minute window, so a member gets at most
  * one digest email per window. The job claims the workspace's unsent entries
  * (sets sent_at) and commits before any email goes out, so a crash or retry
- * never sends the same entries twice. A send that failed before the SMTP
- * server accepted anything (bad credentials, no connection) releases that
- * member's entries and fails the job, which retries them; any other failure
- * is ambiguous and the entries stay claimed.
+ * never sends the same entries twice. The mail server is checked before the
+ * claim, so an outage claims nothing and the job retries. A send the server
+ * provably refused (bad credentials, refused address) releases that member's
+ * entries and fails the job, which retries them; any other failure, a lost
+ * connection included, is unclear: the entries stay claimed, are marked
+ * send_unclear_at for review and are never sent again.
  *
  * Each email lists titles and links only, never notification bodies or
  * customer message content. Entries already read in the app, entries for an
@@ -18,6 +20,9 @@
  * mentions through). Nothing is scheduled while SMTP or the app URL is
  * not configured. Addresses, titles and provider errors are never logged.
  * Each email is in the member's language (their own, else the workspace's).
+ *
+ * Urgent entries marked `instant` (v1.3-a) belong to instant-email.ts for their first ten minutes; what it
+ * did not send by then (quiet hours, hourly cap, SMTP down) goes out here like any other entry.
  */
 import { authEmailTransport } from '@/lib/auth/email';
 import { getLocaleT, staffEmailLocale } from '@/lib/i18n/email-locale';
@@ -25,6 +30,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { maskPhonesInText } from '@/lib/inbox/masking';
 import { enqueueJob } from '@/lib/jobs/queue';
+import { INSTANT_FRESH_MS } from './alert-settings';
 import { emailDigestAvailable } from './preferences';
 import { isQuietFor } from './quiet-hours';
 
@@ -39,8 +45,12 @@ export const DIGEST_CLAIM_LIMIT = 2000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ADDRESS = /^[^\s@<>",;]{1,64}@[^\s@<>",;]{1,255}$/;
-/** nodemailer codes raised before the server accepted the message: nothing was delivered. */
-const NOT_DELIVERED = new Set(['EAUTH', 'ECONNECTION', 'EDNS', 'ETLS', 'EENVELOPE', 'ECONFIG', 'EOAUTH2']);
+/**
+ * nodemailer codes raised only before the message text leaves: nothing was delivered. Not here on purpose: ECONNECTION,
+ * ESOCKET and ETIMEDOUT, which also come when the line drops after the whole message was handed over (isUndelivered
+ * picks out the cases of those that cannot).
+ */
+const NOT_DELIVERED = new Set(['EAUTH', 'EDNS', 'ETLS', 'EENVELOPE', 'ECONFIG', 'EOAUTH2']);
 
 export interface DigestEntry {
   id: string;
@@ -52,7 +62,7 @@ export interface DigestEntry {
   address: string | null;
   /** The linked in-app notification was already read. */
   read: boolean;
-  /** The member's current email preference for the entry's event. */
+  /** The member's current email choice for the entry's event, or the entry is forced. */
   wants_email: boolean;
   /** The member's numbers are masked (mask_phone_numbers, or no membership any more). */
   mask_phones?: boolean;
@@ -107,7 +117,7 @@ function line(value: string, max: number): string {
  * Group claimed entries into one email per member (pure). Entries that should
  * not be sent are left out; members with nothing left get no email.
  */
-export function buildDigestEmails(entries: DigestEntry[], options: { origin: string; now: Date }): DigestEmail[] {
+export function buildDigestEmails(entries: DigestEntry[], options: { origin: string; now: Date; kind?: 'digest' | 'instant' }): DigestEmail[] {
   const origin = new URL(options.origin).origin;
   const byUser = new Map<string, DigestEntry[]>();
   for (const entry of entries) {
@@ -121,11 +131,12 @@ export function buildDigestEmails(entries: DigestEntry[], options: { origin: str
   for (const [userId, list] of byUser) {
     const to = list[0].address?.trim() ?? '';
     if (!ADDRESS.test(to)) continue;
-    const t = getLocaleT(staffEmailLocale(list[0].language, list[0].workspace_language), 'AuthEmails.digest');
+    const t = getLocaleT(staffEmailLocale(list[0].language, list[0].workspace_language), options.kind === 'instant' ? 'AuthEmails.instant' : 'AuthEmails.digest');
     list.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
     const shown = list.slice(-DIGEST_MAX_ITEMS);
+    const titleOf = (entry: DigestEntry) => line(entry.mask_phones ? maskPhonesInText(entry.title) : entry.title, 200);
     const lines = shown.map((entry) => {
-      const title = `- ${line(entry.mask_phones ? maskPhonesInText(entry.title) : entry.title, 200)}`;
+      const title = `- ${titleOf(entry)}`;
       return entry.link ? `${title}\n  ${new URL(entry.link, origin).toString()}` : title;
     });
     const more = list.length - shown.length;
@@ -134,7 +145,7 @@ export function buildDigestEmails(entries: DigestEntry[], options: { origin: str
       userId,
       to,
       entryIds: list.map((entry) => entry.id),
-      subject: t('subject', { count: total }),
+      subject: t('subject', { count: total, title: titleOf(shown[0]) }),
       text: [
         t('intro', { count: total }),
         '',
@@ -149,13 +160,32 @@ export function buildDigestEmails(entries: DigestEntry[], options: { origin: str
   return emails;
 }
 
-/** A nodemailer error code that proves the message was not delivered. */
+/**
+ * Proves the message was not delivered: its nodemailer code, a connection that never opened (refused, unreachable, no
+ * greeting before the timeout), or a server that ended the session at EHLO, which always comes before the message. A server
+ * that closes the line without a greeting stays unclear: nodemailer gives it the same error as a drop after the message.
+ */
 export function isUndelivered(error: unknown): boolean {
+  const { code, command, syscall, timeoutType } = (error ?? {}) as { code?: unknown; command?: unknown; syscall?: unknown; timeoutType?: unknown };
+  return (typeof code === 'string' && NOT_DELIVERED.has(code))
+    || (code === 'ECONNECTION' && command === 'EHLO')
+    || syscall === 'connect' || timeoutType === 'CONNECT_TIMEOUT' || timeoutType === 'GREETING_TIMEOUT';
+}
+
+/** The staging guard refused the recipient: nothing left the process, so the send is neither unclear nor worth a retry. */
+export function isStagingRefusal(error: unknown): boolean {
+  return error instanceof Error && error.name === 'StagingSendRefusedError';
+}
+
+/** The nodemailer code only (EAUTH: wrong sign-in; ETIMEDOUT: outage). Its message can hold an address or a server reply. */
+export function mailErrorCode(error: unknown): string {
   const code = (error as { code?: unknown } | null)?.code;
-  return typeof code === 'string' && NOT_DELIVERED.has(code);
+  return typeof code === 'string' && /^[A-Z_0-9]{2,30}$/.test(code) ? code : 'unknown';
 }
 
 export type DigestSender = (message: DigestMessage) => Promise<void>;
+/** Throws when the mail server does not answer or refuses the sign-in. */
+export type MailCheck = () => Promise<void>;
 
 export interface DigestResult {
   status: 'unconfigured' | 'done';
@@ -172,24 +202,55 @@ export class DigestDeferredError extends Error {
 }
 
 /**
+ * One mail transport for a whole digest or instant run, checked before `work` claims anything: without an
+ * answer from the mail server the job fails and is retried. A sender given by a test is checked only by its own `check`.
+ */
+export async function withDigestMailer<T>(
+  options: { send?: DigestSender; check?: MailCheck },
+  prefix: string,
+  work: (send: DigestSender) => Promise<T>,
+): Promise<T> {
+  const transport = options.send ? null : authEmailTransport();
+  const from = process.env.AUTH_EMAIL_FROM;
+  const send: DigestSender = options.send ?? (async (message) => { await transport!.sendMail({ from, ...message }); });
+  const check: MailCheck | undefined = options.check ?? (transport ? async () => { await transport.verify(); } : undefined);
+  try {
+    try {
+      await check?.();
+    } catch (error) {
+      console.error(`${prefix} mail server check failed`, { code: mailErrorCode(error) });
+      throw new DigestDeferredError();
+    }
+    return await work(send);
+  } finally {
+    transport?.close();
+  }
+}
+
+/**
  * Send one workspace's pending digest emails. Throws DigestDeferredError when
- * some member's email could not be handed to SMTP, after releasing only those
- * entries, so the job retries them.
+ * the mail server did not answer (nothing claimed) or provably refused some
+ * member's email (only those entries released), so the job retries them.
  */
 export async function sendNotificationDigest(
   accountId: string,
-  options: { send?: DigestSender; now?: Date } = {},
+  options: { send?: DigestSender; check?: MailCheck; now?: Date } = {},
 ): Promise<DigestResult> {
   if (!UUID.test(accountId)) throw new Error('Invalid digest account');
   const origin = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL;
   if (!emailDigestAvailable() || !origin) return { status: 'unconfigured', claimed: 0, sent: 0, deferred: 0 };
-  const now = options.now ?? new Date();
+  return withDigestMailer(options, '[notifications] digest', (send) => deliverDigest(accountId, origin, options.now ?? new Date(), send));
+}
+
+async function deliverDigest(accountId: string, origin: string, now: Date, send: DigestSender): Promise<DigestResult> {
   const tenant = { accountId, role: 'owner' as const };
 
   const entries = await withTenant(tenant, async (tx) => {
     const locked = await tx.$queryRaw<(DigestEntry & QuietColumns)[]>`
       SELECT q.id::text AS id, q.user_id::text AS user_id, q.event, q.title, q.link, q.created_at,
-        pr.email AS address, (n.read_at IS NOT NULL) AS read, COALESCE(p.email, false) AS wants_email,
+        pr.email AS address, (n.read_at IS NOT NULL) AS read,
+        -- Only a forced entry ignores the member's email choice as it is now; a former member gets nothing from it.
+        (COALESCE(p.email, false) OR (q.forced AND m.user_id IS NOT NULL)) AS wants_email,
         COALESCE(m.role::text NOT IN ('owner','admin') AND m.mask_phone_numbers, true) AS mask_phones,
         mp.quiet_enabled, mp.quiet_start, mp.quiet_end, mp.quiet_time_zone, mp.quiet_allow_mentions,
         mp.language, a.default_language AS workspace_language
@@ -201,6 +262,7 @@ export async function sendNotificationDigest(
       LEFT JOIN member_preferences mp ON mp.account_id=q.account_id AND mp.user_id=q.user_id
       LEFT JOIN profiles pr ON pr.user_id=q.user_id
       WHERE q.account_id=${accountId}::uuid AND q.sent_at IS NULL
+        AND NOT (q.instant AND q.created_at > ${new Date(now.getTime() - INSTANT_FRESH_MS)})
       ORDER BY q.created_at, q.id
       LIMIT ${DIGEST_CLAIM_LIMIT}
       FOR UPDATE OF q SKIP LOCKED`;
@@ -215,36 +277,30 @@ export async function sendNotificationDigest(
   if (!entries.length) return { status: 'done', claimed: 0, sent: 0, deferred: 0 };
 
   const emails = buildDigestEmails(entries, { origin, now });
-  let send = options.send;
-  let transport: ReturnType<typeof authEmailTransport> | null = null;
-  if (!send) {
-    const from = process.env.AUTH_EMAIL_FROM;
-    send = async (message) => {
-      transport ??= authEmailTransport();
-      await transport.sendMail({ from, ...message });
-    };
-  }
   const released: string[] = [];
+  const unclear: string[] = [];
   let sent = 0;
-  try {
-    for (const email of emails) {
-      try {
-        await send({ to: email.to, subject: email.subject, text: email.text });
-        sent++;
-      } catch (error) {
-        const undelivered = isUndelivered(error);
-        console.error('[notifications] digest email failed', { userId: email.userId, retry: undelivered });
-        if (undelivered) released.push(...email.entryIds);
-      }
+  for (const email of emails) {
+    try {
+      await send({ to: email.to, subject: email.subject, text: email.text });
+      sent++;
+    } catch (error) {
+      const undelivered = isUndelivered(error);
+      console.error('[notifications] digest email failed', { userId: email.userId, retry: undelivered });
+      if (undelivered) released.push(...email.entryIds);
+      else if (!isStagingRefusal(error)) unclear.push(...email.entryIds);
     }
-  } finally {
-    (transport as ReturnType<typeof authEmailTransport> | null)?.close();
   }
-  if (released.length) {
-    await withTenant(tenant, (tx) => tx.$executeRaw`UPDATE notification_email_queue SET sent_at=NULL
-      WHERE account_id=${accountId}::uuid AND id = ANY(${released}::uuid[]) AND sent_at=${now}`, getWorkerPrisma());
-    throw new DigestDeferredError();
-  }
+  if (released.length || unclear.length)
+    await withTenant(tenant, async (tx) => {
+      if (unclear.length)
+        await tx.$executeRaw`UPDATE notification_email_queue SET send_unclear_at=${now}
+          WHERE account_id=${accountId}::uuid AND id = ANY(${unclear}::uuid[]) AND sent_at=${now}`;
+      if (released.length)
+        await tx.$executeRaw`UPDATE notification_email_queue SET sent_at=NULL
+          WHERE account_id=${accountId}::uuid AND id = ANY(${released}::uuid[]) AND sent_at=${now}`;
+    }, getWorkerPrisma());
+  if (released.length) throw new DigestDeferredError();
   return { status: 'done', claimed: entries.length, sent, deferred: 0 };
 }
 

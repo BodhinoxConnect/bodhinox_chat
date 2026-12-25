@@ -38,10 +38,10 @@ const empty: DashboardOperations = {
     conversation: false,
   },
 };
-const render = (data: DashboardOperations, whatsapp?: boolean) =>
+const render = (data: DashboardOperations) =>
   renderToStaticMarkup(
     <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
-      <OperationsContent data={data} whatsapp={whatsapp} />
+      <OperationsContent data={data} />
     </NextIntlClientProvider>
   );
 
@@ -54,7 +54,7 @@ it('offers actionable inbox filters and honest empty states with no fabricated r
     'No customers are waiting',
     'No failed messages',
     'No pipelines yet',
-    'No broadcasts yet',
+    'No campaigns yet',
     'Automated replies',
     'Reply target: 15 minutes',
   ])
@@ -123,13 +123,9 @@ it('links queues and failures to conversations and shows human and automated met
   expect(html).toContain('&lt;script&gt;');
 });
 
-it('leaves out the WhatsApp setup steps for a workspace that does not use WhatsApp', () => {
-  const withWhatsApp = render(empty);
-  expect(withWhatsApp).toContain('href="/settings?tab=whatsapp"');
-  expect(withWhatsApp).toContain('href="/templates"');
-  const without = render(empty, false);
-  expect(without).not.toContain('href="/settings?tab=whatsapp"');
-  expect(without).not.toContain('href="/templates"');
-  expect(without).toContain('href="/contacts"');
-  expect(without).toContain('href="/settings?tab=members"');
+it('leaves setup to the Home checklist: no second setup list here', () => {
+  const html = render(empty);
+  expect(html).not.toContain('Workspace setup');
+  expect(html).not.toContain('href="/settings?tab=whatsapp"');
+  expect(html).not.toContain('href="/templates"');
 });

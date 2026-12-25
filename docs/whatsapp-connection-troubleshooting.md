@@ -1,11 +1,44 @@
 # WhatsApp connection troubleshooting
 
+## Connecting with Facebook
+
+Most businesses connect through **Settings → WhatsApp → Connect WhatsApp →
+A number not on WhatsApp yet**, which opens Facebook's own signup window.
+If it goes wrong:
+
+- **The Facebook window does not open or closes at once:** allow pop-ups
+  for this site and make sure facebook.com is not blocked.
+- **The number is in use on the WhatsApp Business app:** numbers still on
+  WhatsApp are not supported yet. Use a number that is not on WhatsApp.
+- **Meta did not accept the signup code:** the signup took too long. Start
+  Connect WhatsApp again.
+- **The number is not in the WhatsApp Business Account you picked:** start
+  again and pick the number inside the same WhatsApp Business account.
+- **Already connected to another workspace:** disconnect it there first.
+- **Wrong or locked two-step PIN (codes 133005, 136025, 133008, 133009):**
+  enter the number's current PIN in the box shown; you do not need to log
+  in with Facebook again. After too many wrong PINs Meta locks attempts for
+  a while. A PIN we set is shown once only; if it is lost, reset it in
+  WhatsApp Manager → Phone numbers → Two-step verification.
+- **Connected, but sends fail:** the number's card says *Add a payment
+  method in WhatsApp Manager before you can send.* until your WhatsApp
+  account has a payment method. You pay Meta directly: add one in
+  WhatsApp Manager (business.facebook.com/wa/manage/home). The **Finish
+  setting up** checklist also shows the display name, business
+  verification, template and test-message steps.
+
+The rest of this page is about the advanced path, **Connect WhatsApp →
+Advanced: connect with an access token**, used by businesses that manage
+their own Meta app.
+
+## About the access-token path
+
 Settings → WhatsApp connection talks to the Meta Graph API in a fixed
 order when you click **Save Configuration**. When one of those calls
-fails, wacrm now tells you *which* call failed, *which field* to check,
+fails, Bodhinox Connect now tells you *which* call failed, *which field* to check,
 and gives you the Meta error code and trace id to quote to Meta support
 (issue #505). This page lists the common causes and the exact text
-wacrm shows for each.
+Bodhinox Connect shows for each.
 
 ## What Save Configuration does
 
@@ -48,7 +81,7 @@ The HTTP status also tells you who has to act: **400** means the fix
 is on the settings form (token, ids, PIN); **502** means Meta has to
 change something (rate limit, restriction, outage).
 
-## Common causes and what wacrm shows
+## Common causes and what Bodhinox Connect shows
 
 ### Phone Number ID is not an id
 
@@ -120,7 +153,7 @@ webhook simply never fired.
 ### Number not registered with the Cloud API (code 133010)
 
 > This phone number is not registered with the WhatsApp Cloud API yet.
-> Enter the two-step verification PIN below and save again so wacrm can
+> Enter the two-step verification PIN below and save again so Bodhinox Connect can
 > register it (POST /register).
 
 ### Wrong two-step PIN (codes 133005, 136025)
@@ -137,11 +170,11 @@ Too many wrong guesses (133008 / 133009) lock attempts for a while:
 
 ### Account restricted by Meta (code 131031, 368)
 
-Nothing in wacrm fixes this — it is a Meta policy or verification
+Nothing in Bodhinox Connect fixes this — it is a Meta policy or verification
 state.
 
 > Meta has restricted or locked this WhatsApp Business Account, so
-> nothing in wacrm can connect it. Open Meta Business Manager → Account
+> nothing in Bodhinox Connect can connect it. Open Meta Business Manager → Account
 > quality (or WhatsApp Manager → Overview) to see the restriction and
 > appeal it.
 
@@ -185,7 +218,7 @@ If the server cannot reach `graph.facebook.com` at all:
    the verify token must match the one saved here, and the `messages`
    field must be subscribed. `META_APP_SECRET` in the server
    environment must be *that* app's secret, or every delivery is
-   rejected with a 401 before wacrm looks at it.
+   rejected with a 401 before Bodhinox Connect looks at it.
 
 ## Where the mapping lives
 

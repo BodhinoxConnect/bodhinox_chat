@@ -13,6 +13,10 @@
   --inbox-muted: var(--muted);
   --inbox-note: #fff6d6;
   --inbox-note-fg: #5c4a00;
+  /* Apple Messages: a white chat with light grey received bubbles; in dark mode a near-black chat with
+     mid-grey bubbles, so a bubble always stands clear of the chat behind it. */
+  --inbox-thread-bg: var(--card);
+  --inbox-in-bubble: #e9e9eb;
   background: var(--card);
   color: var(--foreground);
 }
@@ -20,6 +24,23 @@
 html[data-mode='dark'] .studio-inbox {
   --inbox-note: #3a3210;
   --inbox-note-fg: #f3dc8a;
+  --inbox-thread-bg: var(--background);
+  --inbox-in-bubble: #262628;
+  --inbox-muted: #262628;
+}
+
+/* The open chat (header, messages, reply box) on the chat colour. */
+.studio-inbox .studio-thread,
+.studio-inbox .studio-thread-header,
+.studio-inbox .studio-messages,
+.studio-inbox .studio-composer {
+  background: var(--inbox-thread-bg);
+}
+
+/* Received bubbles on Messages' grey. */
+.studio-inbox .studio-message:not(.studio-message-outgoing),
+.studio-inbox .ig-message:not(.ig-message-outgoing) {
+  background: var(--inbox-in-bubble);
 }
 
 .studio-inbox .studio-conversation-list {
@@ -55,11 +76,6 @@ html[data-mode='dark'] .studio-inbox {
 .studio-inbox .studio-conversation:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
-}
-
-.studio-inbox .studio-thread,
-.studio-inbox .studio-messages {
-  background: var(--card);
 }
 
 .studio-inbox .studio-thread {
@@ -142,7 +158,10 @@ html[data-mode='dark'] .studio-inbox {
   color: var(--inbox-note-fg);
 }
 
+/* The reply box: a clear rounded field on the chat, like the Messages text field. */
 .studio-inbox .studio-composer-box {
+  background: var(--inbox-thread-bg);
+  border-color: color-mix(in srgb, var(--foreground) 16%, transparent);
   transition: border-color 150ms var(--studio-ease, ease), box-shadow 150ms var(--studio-ease, ease);
 }
 
@@ -163,13 +182,17 @@ html[data-mode='dark'] .studio-inbox {
 
 .studio-inbox .studio-sec-summary::after {
   content: '';
-  margin-left: auto;
+  margin-inline-start: auto;
   width: 7px;
   height: 7px;
   border-right: 1.7px solid var(--muted-foreground);
   border-bottom: 1.7px solid var(--muted-foreground);
   transform: rotate(-45deg);
   transition: transform 150ms var(--studio-ease, ease);
+}
+
+[dir="rtl"] .studio-inbox details:not([open]) > .studio-sec-summary::after {
+  transform: rotate(135deg);
 }
 
 .studio-inbox details[open] > .studio-sec-summary::after {
@@ -182,7 +205,7 @@ html[data-mode='dark'] .studio-inbox {
 .studio-inbox .studio-panel-body > details {
   border-top: 1px solid var(--border);
   margin: 0;
-  padding: 14px 16px;
+  padding: 8px 14px;
 }
 
 .studio-inbox .studio-panel-body > section > h3,
@@ -197,3 +220,63 @@ html[data-mode='dark'] .studio-inbox {
   height: 28px;
 }
 
+/* Contact panel groups (status, tags, details, notes, orders, activity): a grouped-list gap between them. */
+.studio-inbox .studio-panel-body > .studio-panel-gap {
+  height: 6px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in oklab, var(--muted) 55%, transparent);
+}
+
+/* A group that rendered nothing leaves one gap, not two; a gap right after a gap or at the end is dropped. */
+.studio-inbox .studio-panel-body > .studio-panel-gap + .studio-panel-gap,
+.studio-inbox .studio-panel-body > .studio-panel-gap:last-child {
+  display: none;
+}
+
+/* An opened section: its content uses the section's full width (from the icon tile's
+   left edge to the chevron's right edge), eases in, and ends with a little room
+   before the next hairline. */
+.studio-inbox .studio-panel-body > details[open] {
+  padding-bottom: 12px;
+}
+
+/* The same small step from the title to the first thing under it, in every section. */
+.studio-inbox .studio-panel-body > details > summary + * {
+  margin-top: 6px;
+}
+
+.studio-inbox .studio-panel-body > details[open] > :not(summary) {
+  animation: studio-panel-open 180ms var(--studio-ease, ease-out);
+}
+
+@keyframes studio-panel-open {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-inbox .studio-panel-body > details[open] > :not(summary) {
+    animation: none;
+  }
+}
+
+/* No browser triangles inside the panel: nested disclosures draw their own chevron. */
+.studio-inbox .studio-panel-body details > summary {
+  list-style: none;
+}
+
+.studio-inbox .studio-panel-body details > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* The section right after a gap needs no second hairline. */
+.studio-inbox .studio-panel-body > .studio-panel-gap + section,
+.studio-inbox .studio-panel-body > .studio-panel-gap + details {
+  border-top-color: transparent;
+}

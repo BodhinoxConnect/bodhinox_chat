@@ -1,19 +1,34 @@
 // Flow engine, entry group: moved out of engine.ts (batch 5) without changes; engine.ts re-exports the public names.
-import { adClickMatch, byPrecedence, defaultReplyApplies, defaultReplyForAccount, igAdClickMatch, isTestContact, isTestUsername, keywordTriggerMatches, orderReceivedMatch, outsideHoursApplies, refTriggerMatch, shareToStoryMatches, storyReplyMatches, templateReplyMatch, type InstagramInboundFacts } from "../triggers";
-import { instagramConfig } from "@/lib/instagram/config";
+import { adClickMatch, byPrecedence, defaultReplyApplies, defaultReplyForAccount, igAdClickMatch, isTestContact, isTestUsername, keywordTriggerMatches, orderReceivedMatch, outsideHoursApplies, refTriggerMatch, shareToStoryMatches, sharedPostMatches, storyReplyMatches, templateReplyMatch, type InstagramInboundFacts } from "../triggers";
+import { instagramConfig, instagramSharedPostTriggerEnabled } from "@/lib/instagram/config";
 import { decodePostback } from "@/lib/instagram/postback-payloads";
 import { getWorkerPrisma } from "@/lib/db/prisma";
 import { withTenant } from "@/lib/db/tenant";
-import { readInboxSettings } from "@/lib/inbox/inbox-settings";
-import { DEFAULT_INBOX_SETTINGS, type InboxSettings } from "@/lib/inbox/working-hours";
+import { scheduleFor } from "@/lib/inbox/hours";
+import { DEFAULT_INBOX_SETTINGS, type HoursSchedule } from "@/lib/inbox/working-hours";
 import { effectiveFlow, loadPublishedVersions, type EffectiveFlow, type FlowVersionRow } from "../versions";
 import { effectiveTriggers } from "../flow-triggers";
 import { intentMatches, type IntentCandidate } from "@/lib/ai/intent-match";
 import { instagramAutomationAllowed } from "@/lib/contacts/channel-consent";
-import { triggerAvailableOn, type Channel } from "@/lib/channels/capabilities";
-import { type FlowRow, type ParsedInbound, type KeywordTriggerConfig, type TemplateReplyTriggerConfig, type AdClickTriggerConfig, type DefaultReplyTriggerConfig, type OutsideHoursTriggerConfig, type IgShareToStoryTriggerConfig, type IgStoryMentionTriggerConfig, type IgRefTriggerConfig, type IgStoryReplyTriggerConfig } from "../types";
+import { triggerAvailableOn, type ConversationChannel } from "@/lib/channels/capabilities";
+import { type ButtonReplyTriggerConfig, type FlowRow, type ParsedInbound, type KeywordTriggerConfig, type TemplateReplyTriggerConfig, type AdClickTriggerConfig, type DefaultReplyTriggerConfig, type OutsideHoursTriggerConfig, type IgShareToStoryTriggerConfig, type IgSharedPostTriggerConfig, type IgStoryMentionTriggerConfig, type IgRefTriggerConfig, type IgStoryReplyTriggerConfig, type FirstInboundTriggerConfig } from "../types";
 import { entryTriggerTexts, messageText } from "./helpers";
+import { rulesIntoFlowsEnabled } from "../contact-event-start";
 import { type AdminClient, flowListensOnConversation, frequencyAllows, storedInstagramFacts } from "./run";
+import { isWebchat } from "@/lib/webchat/channel-guard";
+import { webchatFlowsEnabled } from "@/lib/webchat/config";
+import { commentReplyDelaySeconds } from "./start";
+
+/** left-e: whether this website chat's visitor sent the pre-chat form, on any of its visits. */
+async function prechatSubmitted(accountId: string, conversationId: string): Promise<boolean> {
+  const [row] = await withTenant({ accountId, role: "owner" }, (tx) => tx.$queryRaw<{ sent: boolean }[]>`
+    SELECT EXISTS(SELECT 1 FROM web_chat_sessions s JOIN conversations c ON c.account_id=s.account_id AND c.contact_id=s.contact_id
+      WHERE s.account_id=${accountId}::uuid AND c.id=${conversationId}::uuid AND c.channel='webchat' AND s.lead_at IS NOT NULL) AS sent`, getWorkerPrisma());
+  return row?.sent === true;
+}
+
+const wantsPrechat = (trigger: { trigger_type: string; config: unknown }): boolean =>
+  trigger.trigger_type === "first_inbound_message" && (trigger.config as FirstInboundTriggerConfig | null)?.webchat_when === "prechat_submitted";
 
 export async function findEntryFlow(
   db: AdminClient,
@@ -27,7 +42,9 @@ export async function findEntryFlow(
   contactUsername: () => Promise<string> = async () => "",
   /** This message created the contact (contact_created triggers). */
   isNewContact = false,
-): Promise<{ flow: EffectiveFlow; vars: Record<string, string>; version?: FlowVersionRow } | null> {
+  /** Only keyword triggers: a written-out voice note, whose audio the other triggers already saw (v1.5-b). */
+  keywordsOnly = false,
+): Promise<{ flow: EffectiveFlow; vars: Record<string, string>; version?: FlowVersionRow; delaySeconds?: number } | null> {
   // A tap used to be rejected outright here, on the reasoning that
   // interactive replies are responses to existing prompts. That holds
   // only while a prompt is outstanding — and this function runs solely
@@ -44,8 +61,11 @@ export async function findEntryFlow(
     .eq("account_id", accountId).eq("id", conversationId).maybeSingle();
   if (error) return null;
   const row = data as { channel?: string | null; whatsapp_config_id?: string | null; instagram_account_id?: string | null } | null;
+  // Website chat starts flows only behind WEBCHAT_FLOWS_ENABLED (left-e).
+  const webchat = isWebchat(row?.channel);
+  if (webchat && !webchatFlowsEnabled()) return null;
   const conversation = {
-    channel: (row?.channel === "instagram" ? "instagram" : "whatsapp") as Channel,
+    channel: (webchat ? "webchat" : row?.channel === "instagram" ? "instagram" : "whatsapp") as ConversationChannel,
     whatsappConfigId: row?.whatsapp_config_id ?? null,
   };
   const instagramAccountId = row?.instagram_account_id ?? null;
@@ -73,7 +93,9 @@ export async function findEntryFlow(
   const instagram = conversation.channel === "instagram";
   const [active, drafts, usernameDrafts] = await Promise.all([
     db.from("flows").select("*").eq("account_id", accountId).eq("status", "active").order("created_at", { ascending: true }),
-    db.from("flows").select("*").eq("account_id", accountId).eq("status", "draft").neq("test_numbers", []).in("channel_scope", scopes).order("created_at", { ascending: true }),
+    // A website visitor has neither a number nor a username to test with, so no draft runs there.
+    webchat ? Promise.resolve({ data: [] as FlowRow[], error: null })
+      : db.from("flows").select("*").eq("account_id", accountId).eq("status", "draft").neq("test_numbers", []).in("channel_scope", scopes).order("created_at", { ascending: true }),
     // Stage 5: an Instagram draft runs for its test usernames.
     instagram
       ? db.from("flows").select("*").eq("account_id", accountId).eq("status", "draft").neq("test_usernames", []).in("channel_scope", scopes).order("created_at", { ascending: true })
@@ -117,23 +139,35 @@ export async function findEntryFlow(
   const typed = byPrecedence(candidatesByStatus.filter((f) => flowListensOnConversation(f, conversation)).flatMap((flow) =>
     effectiveTriggers(flow)
       .filter((trigger, i) => i === 0 || triggerAvailableOn(trigger.trigger_type, conversation.channel))
-      .map((trigger) => ({ flow, trigger, trigger_type: trigger.trigger_type, created_at: flow.created_at, status: flow.status }))));
+      .map((trigger) => ({ flow, trigger, trigger_type: trigger.trigger_type, created_at: flow.created_at, status: flow.status }))))
+    .filter((p) => !keywordsOnly || p.trigger_type === "keyword");
+  if (webchat) {
+    // "Pre-chat form sent" is the more specific of the two new-chat triggers: it is tried before a plain "New website chat".
+    const firsts = typed.filter((p) => p.trigger_type === "first_inbound_message");
+    const ordered = [...firsts.filter((p) => wantsPrechat(p.trigger)), ...firsts.filter((p) => !wantsPrechat(p.trigger))];
+    typed.forEach((p, i) => { if (p.trigger_type === "first_inbound_message") typed[i] = ordered.shift()!; });
+  }
+  let prechat: Promise<boolean> | undefined;
   const found = (flow: EffectiveFlow, vars: Record<string, string>) => ({ flow, vars, version: versionOf.get(flow.id) });
   // Story replies and mentions, and (Stage 3) the ref link or ad a chat was opened from, are read from the stored message (Instagram only).
   const needsFacts = instagram &&
     typed.some((p) => p.trigger_type === "ig_story_reply" || p.trigger_type === "ig_story_mention" || p.trigger_type === "default_reply"
-      || p.trigger_type === "ig_ref" || p.trigger_type === "ad_click" || p.trigger_type === "ig_share_to_story");
+      || p.trigger_type === "ig_ref" || p.trigger_type === "ad_click" || p.trigger_type === "ig_share_to_story"
+      || p.trigger_type === "ig_shared_post");
   const storedFacts: InstagramInboundFacts = needsFacts ? await storedInstagramFacts(db, accountId, conversationId, message.meta_message_id) : {};
   // Flag off: a share to story is treated as any other unrecognised attachment (the default reply still applies), exactly as before Stage 4.
-  const igFacts: InstagramInboundFacts = storedFacts.shareToStory && !instagramConfig()?.shareToStoryEnabled
+  const shareFacts: InstagramInboundFacts = storedFacts.shareToStory && !instagramConfig()?.shareToStoryEnabled
     ? { ...storedFacts, shareToStory: undefined } : storedFacts;
+  // v2.4-b: switch off, a shared post is any other share (the default reply still applies), exactly as before.
+  const igFacts: InstagramInboundFacts = shareFacts.sharedPost && !instagramSharedPostTriggerEnabled()
+    ? { ...shareFacts, sharedPost: undefined } : shareFacts;
   // An Instagram account with a live default reply of its own skips the workspace-wide one.
   const accountHasOwnDefaultReply = instagramAccountId !== null && typed.some((p) => p.trigger_type === "default_reply"
     && (p.trigger.config as DefaultReplyTriggerConfig | null)?.instagram_account_id === instagramAccountId);
-  // The workspace's working hours, read at most once and only for an outside_hours trigger.
+  // The chat's working hours (v3.0-c switch off: the workspace's), read at most once and only for an outside_hours trigger.
   // A failed read counts as open: an away flow then stays quiet rather than firing by mistake.
-  let hours: Promise<Pick<InboxSettings, "timezone" | "working_hours">> | undefined;
-  const workingHours = () => (hours ??= withTenant({ accountId, role: "owner" }, (tx) => readInboxSettings(tx, accountId), getWorkerPrisma())
+  let hours: Promise<HoursSchedule> | undefined;
+  const workingHours = () => (hours ??= withTenant({ accountId, role: "owner" }, (tx) => scheduleFor(tx, accountId, { kind: "conversation", conversationId }), getWorkerPrisma())
     .catch(() => {
       console.error("[flows] working hours lookup failed", { accountId });
       return DEFAULT_INBOX_SETTINGS;
@@ -169,6 +203,14 @@ export async function findEntryFlow(
       const cfg = config as IgShareToStoryTriggerConfig;
       if (instagramConfig()?.shareToStoryEnabled && shareToStoryMatches(igFacts, cfg, instagramAccountId)
         && await frequencyAllows(db, accountId, flow.id, contactId, cfg?.frequency)) return found(flow, {});
+    } else if (trigger.trigger_type === "ig_shared_post") {
+      // v2.4-b: any post or reel shared into the DM, behind IG_SHARE_TRIGGER_ENABLED (a flow stored while it is off never fires).
+      // The trigger's reply delay holds the first step like a comment trigger's (engine.ts startNewRun).
+      const cfg = config as IgSharedPostTriggerConfig;
+      if (instagramSharedPostTriggerEnabled() && sharedPostMatches(igFacts, cfg, instagramAccountId)
+        && await frequencyAllows(db, accountId, flow.id, contactId, cfg?.frequency)) {
+        return { ...found(flow, {}), delaySeconds: commentReplyDelaySeconds(cfg ?? {}) };
+      }
     } else if (trigger.trigger_type === "default_reply") {
       // Lowest tier (triggers.ts): reached only when no other flow matched (and no intent).
       const meant = await askIntents();
@@ -202,12 +244,20 @@ export async function findEntryFlow(
       const cfg = config as AdClickTriggerConfig;
       const vars = instagram ? igAdClickMatch(igFacts, cfg) : adClickMatch(message, cfg);
       if (vars) return found(flow, vars);
+    } else if (trigger.trigger_type === "button_reply") {
+      // P3 row 10 (Rules into Flows): a tap no run was waiting for, by its exact id (the rule trigger
+      // interactive_reply). Never one of our own Instagram postback codes. Dark while the flag is off.
+      const ids = (config as ButtonReplyTriggerConfig | null)?.reply_ids;
+      if (rulesIntoFlowsEnabled() && message.kind === "interactive_reply" && !ourPostback && Array.isArray(ids)
+        && ids.includes(message.reply_id)) return found(flow, {});
     } else if (trigger.trigger_type === "template_reply") {
       const vars = templateReplyMatch(message, config as TemplateReplyTriggerConfig);
       if (vars) return found(flow, vars);
     } else if (trigger.trigger_type === "keyword") {
       const cfg = config as KeywordTriggerConfig;
       if (cfg?.match_type === "intent") {
+        // Refused at publish on website chat; never an AI call for an anonymous message.
+        if (webchat) continue;
         if (typeof cfg.intent === "string" && cfg.intent.trim()) intents.push({ flow, candidate: { flowId: flow.id, intent: cfg.intent.trim() } });
         continue;
       }
@@ -221,6 +271,7 @@ export async function findEntryFlow(
       // treated a tap that way (the webhook pushes
       // `first_inbound_message` regardless of envelope) — flows were
       // the inconsistent half.
+      if (webchat && wantsPrechat(trigger) && !(await (prechat ??= prechatSubmitted(accountId, conversationId)))) continue;
       return found(flow, {});
     }
     // 'manual' triggers do not auto-start from inbound messages; comment triggers start from comments;

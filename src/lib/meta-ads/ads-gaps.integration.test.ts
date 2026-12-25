@@ -10,7 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 const seed = String(Date.now()).slice(-9);
 const ID = { adAccount: `51${seed}`, page: `53${seed}`, camp: `54${seed}`, set: `55${seed}`, ad: `56${seed}`, video: `57${seed}` };
 const graph = vi.hoisted(() => ({
-  createCampaign: vi.fn(), createAdSet: vi.fn(), createCreative: vi.fn(), createAd: vi.fn(), video: vi.fn(), objects: vi.fn(),
+  createCampaign: vi.fn(), createAdSet: vi.fn(), createCreative: vi.fn(), createAd: vi.fn(), video: vi.fn(), objects: vi.fn(), reach: vi.fn(),
 }));
 vi.mock('./graph', async (original) => ({
   ...(await original<typeof import('./graph')>()),
@@ -26,12 +26,13 @@ vi.mock('./graph', async (original) => ({
   createCreative: graph.createCreative,
   createAd: graph.createAd,
   getVideoStatus: graph.video,
+  getReachEstimate: graph.reach,
   findCreatedByName: vi.fn(async () => []),
 }));
 
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { finishConnection, MetaAdsError, startConnection, type MetaAdsActor } from './connection';
-import { duplicateAdDraft, handleAdCreateJob, parseAdCreateInput, requestAdCreate, requestAdVariant } from './create';
+import { duplicateAdDraft, estimateAdReach, handleAdCreateJob, parseAdCreateInput, parseAdReachInput, requestAdCreate, requestAdVariant, getAdDraftSetup } from './create';
 import { handleAdObjectsSyncJob } from './manage';
 import { createAdRule, deleteAdRule, handleAdRulesJob, listAdRules, setAdRuleEnabled } from './rules';
 
@@ -143,9 +144,12 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads gaps on PostgreSQL', { 
     expect(graph.createCampaign).toHaveBeenCalledTimes(1);
     expect((await draftRow(copy.id)).status).toBe('created');
 
-    const source = await draftRow(created);
-    const variant = await requestAdVariant(asA, { sourceId: created, name: null, primaryText: 'Variant text', headline: null, description: null, imageHash: HASH, imageUrl: null, replace: false });
-    expect(variant.variantOf).toBe(created);
+    // Only an image ad takes a variant (the copy carries one image).
+    const image = await requestAdCreate(asA, input());
+    await handleAdCreateJob(accountA, { draftId: image.id }, attempt);
+    const source = await draftRow(image.id);
+    const variant = await requestAdVariant(asA, { sourceId: image.id, name: null, primaryText: 'Variant text', headline: null, description: null, imageHash: HASH, imageUrl: null, replace: false });
+    expect(variant.variantOf).toBe(image.id);
     expect(await draftRow(variant.id)).toMatchObject({ step: 'creative', campaign_id: source.campaign_id, adset_id: source.adset_id });
     vi.clearAllMocks();
     makeAll();
@@ -158,6 +162,53 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads gaps on PostgreSQL', { 
     const queued = await requestAdCreate(asA, input());
     expect(await failure(requestAdVariant(asA, { sourceId: queued.id, name: null, primaryText: 'x', headline: null, description: null, imageHash: HASH, imageUrl: null, replace: false })))
       .toBe('invalid_choice');
+  });
+
+  it('keeps the cost cap on a copy, and never turns a video ad into an image one', async () => {
+    const capped = await requestAdCreate(asA, input({ bidCapMinor: 1000 }));
+    const copy = await duplicateAdDraft(asA, capped.id);
+    const cap = async (id: string) => String((await owner.query('SELECT bid_cap_minor FROM meta_ad_drafts WHERE id=$1', [id])).rows[0].bid_cap_minor);
+    expect(await cap(copy.id)).toBe('1000');
+    const video = await requestAdCreate(asA, input({ format: 'video', videoId: ID.video }));
+    await owner.query("UPDATE meta_ad_drafts SET status='created', step='done', campaign_id=$2, adset_id=$3, ad_id=$4 WHERE id=$1", [video.id, ID.camp, ID.set, ID.ad]);
+    expect(await failure(requestAdVariant(asA, { sourceId: video.id, name: null, primaryText: 'x', headline: null, description: null, imageHash: HASH, imageUrl: null, replace: true })))
+      .toBe('invalid_choice');
+  });
+
+  it('reads an earlier ad to start from: admins of the same workspace only', async () => {
+    const source = await requestAdCreate(asA, input());
+    expect(await getAdDraftSetup(asA, source.id)).toMatchObject({ kind: 'whatsapp', format: 'image' });
+    expect(await failure(getAdDraftSetup(viewer, source.id))).toBe('forbidden');
+    expect(await failure(getAdDraftSetup(asB, source.id))).toBe('not_found');
+  });
+
+  it("gives an earlier ad's audiences back as this workspace's own, and counts the ones that are gone", async () => {
+    const add = async (accountId: string, userId: string, adAccountId: string, metaId: string) => (await owner.query(
+      `INSERT INTO meta_audiences(account_id, connection_id, ad_account_id, kind, name, meta_audience_id, status, created_by)
+       SELECT $1, id, $2, 'customer_list', $3, $4, 'ready', $5 FROM meta_ad_connections WHERE account_id=$6 LIMIT 1 RETURNING id::text AS id`,
+      [accountId, adAccountId, `Setup ${metaId}`, metaId, userId, accountId])).rows[0].id as string;
+    const [inMeta, outMeta] = [nextId(), nextId()];
+    const [include, exclude] = [await add(accountA, adminA, ID.adAccount, inMeta), await add(accountA, adminA, ID.adAccount, outMeta)];
+    const source = await requestAdCreate(asA, input({ audienceIds: [include], excludedAudienceIds: [exclude] }));
+    expect(await getAdDraftSetup(asA, source.id)).toMatchObject({ audienceIds: [include], excludedAudienceIds: [exclude], audiencesGone: 0 });
+    // The same audience under another ad account is not this ad's audience.
+    await owner.query('DELETE FROM meta_audiences WHERE id=$1', [exclude]);
+    await add(accountA, adminA, `59${seed}`, outMeta);
+    expect(await getAdDraftSetup(asA, source.id)).toMatchObject({ audienceIds: [include], excludedAudienceIds: [], audiencesGone: 1 });
+  });
+
+  it('does not start a new campaign from an edit or A/B variant that was not made', async () => {
+    makeAll();
+    const source = await requestAdCreate(asA, input());
+    await handleAdCreateJob(accountA, { draftId: source.id }, attempt);
+    for (const replace of [false, true]) {
+      const variant = await requestAdVariant(asA, { sourceId: source.id, name: null, primaryText: 'B', headline: null, description: null, imageHash: HASH, imageUrl: null, replace });
+      await owner.query("UPDATE meta_ad_drafts SET status='failed' WHERE id=$1", [variant.id]);
+      expect(await failure(getAdDraftSetup(asA, variant.id))).toBe('invalid_choice');
+      // Once made it is an ad like any other.
+      await owner.query("UPDATE meta_ad_drafts SET status='created', ad_id=$2 WHERE id=$1", [variant.id, nextId()]);
+      expect(await getAdDraftSetup(asA, variant.id)).toMatchObject({ primaryText: 'B' });
+    }
   });
 
   const object = (over: Record<string, unknown> = {}) => ({
@@ -194,6 +245,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads gaps on PostgreSQL', { 
         SELECT $1, id, $2, 'adset', $3, $4, $3, 'India 18-35', $5::date, 300, 'INR', 10000, 50, 0, 0 FROM meta_ad_connections WHERE account_id=$1 AND status='active'`,
       [accountA, ID.adAccount, ID.set, ID.camp, day(ago)]);
     }
+    // A zero is only a real zero for an ad set bought for chats.
+    await owner.query("UPDATE meta_ad_objects SET optimization_goal='CONVERSATIONS' WHERE account_id=$1 AND object_id=$2", [accountA, ID.set]);
     const rule = { name: 'Stop costly', level: 'adset' as const, metric: 'cost_per_result' as const, operator: 'gt' as const, threshold: 100, windowDays: 3, minSpend: 500 };
     expect(await failure(createAdRule(viewer, { ...rule, action: 'pause' }))).toBe('forbidden');
     const pause = await createAdRule(asA, { ...rule, action: 'pause' });
@@ -228,6 +281,54 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads gaps on PostgreSQL', { 
     expect((await listAdRules(asB)).rules).toEqual([]);
   });
 
+  it('a cost-per-result rule counts link clicks for traffic ads, only alerts about ads it cannot measure, and waits for the minimum spend', async () => {
+    const day = new Date().toISOString().slice(0, 10);
+    // Rules left on by the test above would pause these first.
+    await owner.query('DELETE FROM meta_ad_rules WHERE account_id=$1', [accountA]);
+    // name, objective, goal, spend, link clicks, chats
+    const cases = [
+      ['Traffic cheap', 'OUTCOME_TRAFFIC', 'LINK_CLICKS', 600, 100, 0], ['Traffic costly', 'OUTCOME_TRAFFIC', 'LINK_CLICKS', 600, 2, 0],
+      ['Traffic early', 'OUTCOME_TRAFFIC', 'LINK_CLICKS', 400, 1, 0], ['Video views', 'OUTCOME_ENGAGEMENT', 'THRUPLAY', 600, 5, 1],
+      ['Traffic for chats', 'OUTCOME_TRAFFIC', 'CONVERSATIONS', 600, 100, 0],
+      ['Sales none', 'OUTCOME_SALES', 'OFFSITE_CONVERSIONS', 600, 90, 0],
+    ] as const;
+    const names = new Map<string, string>();
+    for (const [name, objective, goal, spend, linkClicks, chats] of cases) {
+      const [camp, set, ad, old] = [nextId(), nextId(), nextId(), nextId()];
+      for (const id of [camp, set, ad, old]) names.set(id, name);
+      for (const [level, id] of [['campaign', camp], ['adset', set], ['ad', ad]]) {
+        await owner.query(`INSERT INTO meta_ad_objects(account_id, connection_id, ad_account_id, level, object_id, campaign_id, adset_id, name, status, effective_status, optimization_goal)
+          SELECT $1, id, $2, $3, $4, $5, $6, $7, 'ACTIVE', 'ACTIVE', $8 FROM meta_ad_connections WHERE account_id=$1 AND status='active'`,
+        [accountA, ID.adAccount, level, id, camp, level === 'campaign' ? null : set, name, level === 'adset' ? goal : null]);
+        await owner.query(`INSERT INTO meta_ad_insights(account_id, connection_id, ad_account_id, level, object_id, campaign_id, name, objective, day, spend, currency, impressions, clicks, link_clicks, conversations_started)
+          SELECT $1, id, $2, $3, $4, $5, $6, $7, $8::date, $9, 'INR', 10000, 200, $10, $11 FROM meta_ad_connections WHERE account_id=$1 AND status='active'`,
+        [accountA, ID.adAccount, level, id, camp, name, objective, day, spend, linkClicks, chats]);
+      }
+      // A long-paused ad set with another goal and no spend does not decide for its campaign.
+      await owner.query(`INSERT INTO meta_ad_objects(account_id, connection_id, ad_account_id, level, object_id, campaign_id, name, status, effective_status, optimization_goal)
+        SELECT $1, id, $2, 'adset', $3, $4, 'Old', 'PAUSED', 'PAUSED', 'REACH' FROM meta_ad_connections WHERE account_id=$1 AND status='active'`, [accountA, ID.adAccount, old, camp]);
+    }
+    try {
+      for (const level of ['campaign', 'adset', 'ad'] as const) {
+        const rule = await createAdRule(asA, { name: `Cost ${level}`, level, metric: 'cost_per_result', operator: 'gt', threshold: 100, windowDays: 1, minSpend: 500, action: 'pause' });
+        await handleAdRulesJob(accountA);
+        const acted = (await listAdRules(asA)).actions.filter((a) => a.ruleId === rule.id && names.has(a.objectId));
+        expect(acted.map((a) => [names.get(a.objectId), a.outcome]).sort(), level).toEqual([
+          ['Sales none', 'queued'], ['Traffic costly', 'queued'], ['Traffic for chats', 'queued'], ['Video views', 'notified'],
+        ]);
+        await deleteAdRule(asA, rule.id);
+      }
+      const paused = (await owner.query("SELECT object_id FROM meta_ad_changes WHERE account_id=$1 AND to_value='PAUSED'", [accountA])).rows.map((r) => names.get(r.object_id));
+      expect(paused).not.toContain('Video views');
+      expect(paused).not.toContain('Traffic cheap');
+      expect((await notes()).find((r) => r.title === 'Rule "Cost ad": the ad "Video views" needs a look')?.body).toContain('cannot measure');
+    } finally {
+      const ids = [...names.keys()];
+      for (const table of ['meta_ad_changes', 'meta_ad_insights', 'meta_ad_objects'])
+        await owner.query(`DELETE FROM ${table} WHERE account_id=$1 AND object_id=ANY($2::text[])`, [accountA, ids]);
+    }
+  });
+
   it("credits paid orders (net of refunds) and payment links to the contact's latest ad click within 28 days", async () => {
     const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
     const contact = (await owner.query("INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,'Buyer',$3) RETURNING id",
@@ -239,6 +340,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads gaps on PostgreSQL', { 
     [accountA, contact, late, `wamid.a${seed}`, `wamid.b${seed}`, ID.ad]);
     await owner.query(`INSERT INTO orders(account_id, source, currency, subtotal_minor, total_minor, contact_id, status, paid_at, amount_paid_minor, amount_refunded_minor)
       VALUES ($1,'manual','INR',120000,120000,$2,'paid', now() - interval '1 day', 120000, 20000),
+             ($1,'shopify','INR',70000,70000,$2,'cancelled', now() - interval '1 day', 70000, 0),
+             ($1,'woocommerce','INR',70000,70000,$2,'cancelled', now() - interval '1 day', 70000, 0),
              ($1,'manual','INR',99900,99900,$3,'paid', now() - interval '1 day', 99900, 0)`, [accountA, contact, late]);
     await owner.query(`INSERT INTO payment_links(account_id, provider, reference_id, amount_minor, currency, contact_id, status, paid_at)
       VALUES ($1,'razorpay',$3,5000,'INR',$2,'paid', now() - interval '1 day')`, [accountA, contact, `ref_gaps_${seed}_000`]);
@@ -250,7 +353,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads gaps on PostgreSQL', { 
     const { listAdsWithInsights } = await import('./insights');
     const { getAdsOverview } = await import('./overview');
     const ad = (await listAdsWithInsights(asA, { level: 'ad', ...range })).rows.find((r) => r.id === ID.ad)!;
-    // 1,200 paid - 200 refunded + 50 link = 1,050; the 40-day-old click earns nothing.
+    // 1,200 paid - 200 refunded + 50 link = 1,050; the 40-day-old click and the two store orders cancelled in the store earn nothing.
     expect([ad.revenue, ad.sales, ad.spend]).toEqual([1050, 2, 250]);
     const campaign = (await listAdsWithInsights(asA, { level: 'campaign', ...range })).rows.find((r) => r.id === ID.camp)!;
     expect([campaign.revenue, campaign.sales]).toEqual([1050, 2]);
@@ -259,6 +362,29 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads gaps on PostgreSQL', { 
     expect((await listAdsWithInsights(viewer, { level: 'ad', ...range })).rows.find((r) => r.id === ID.ad)?.revenue).toBeNull();
     expect((await getAdsOverview(viewer, range)).revenueByCurrency).toEqual([]);
     expect((await getAdsOverview(asB, range)).revenueByCurrency).toEqual([]);
+  });
+
+  it("sizes an audience for admins of the linked ad account only, and never with another workspace's audience", async () => {
+    graph.reach.mockResolvedValue({ low: 1000, high: 2000 });
+    const who = (over: Record<string, unknown> = {}) => parseAdReachInput({ adAccountId: ID.adAccount, countries: ['IN'], ...over })!;
+    const audienceFor = async (accountId: string, userId: string, name: string, metaId: string) => (await owner.query(
+      `INSERT INTO meta_audiences(account_id, connection_id, ad_account_id, kind, name, meta_audience_id, status, created_by)
+       SELECT $1, id, $2, 'customer_list', $3, $4, 'ready', $5 FROM meta_ad_connections WHERE account_id=$1 LIMIT 1 RETURNING id::text AS id`,
+      [accountId, ID.adAccount, name, metaId, userId])).rows[0].id as string;
+    expect(await failure(estimateAdReach(asB, who()))).toBe('not_connected');
+    await startConnection(asB, 'login-token');
+    const [own, foreign] = [await audienceFor(accountA, adminA, 'Reach A', nextId()), await audienceFor(accountB, adminB, 'Reach B', nextId())];
+
+    expect(await failure(estimateAdReach(viewer, who()))).toBe('forbidden');
+    expect(await failure(estimateAdReach(asA, who({ adAccountId: '999' })))).toBe('invalid_choice');
+    expect(await failure(estimateAdReach(asA, who({ audienceIds: [foreign] })))).toBe('invalid_choice');
+    expect(await failure(estimateAdReach(asA, who({ excludedAudienceIds: [foreign] })))).toBe('invalid_choice');
+    expect(graph.reach).not.toHaveBeenCalled();
+
+    expect(await estimateAdReach(asA, who({ audienceIds: [own] }))).toEqual({ low: 1000, high: 2000 });
+    expect(graph.reach).toHaveBeenCalledTimes(1);
+    expect(graph.reach.mock.calls[0][0]).toBe(ID.adAccount);
+    expect(graph.reach.mock.calls[0][2].audienceIds).toEqual([expect.stringMatching(/^\d+$/)]);
   });
 
   it('the app role cannot write rules or their actions', async () => {

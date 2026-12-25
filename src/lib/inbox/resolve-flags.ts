@@ -1,0 +1,33 @@
+// v3.0-a: the three switches of the resolve and archive batch. Each is off unless exactly 'true', is read at run time,
+// and is independent of the others.
+//   RESOLVE_HANDBACK_ENABLED (web): a member's resolve gives the chat back to the bot. Off: a resolve only closes it.
+//   RESOLVE_SUMMARY_ENABLED (web queues, worker runs): an AI summary note after a member resolves one chat. Off: nothing
+//     is queued, and a queued job ends without calling the AI.
+//   INBOX_ARCHIVE_ENABLED (web): archive resolved chats, and the Archived view. Off: nothing reads archived_at, so a chat
+//     archived earlier is back in the normal views, and the archive actions are refused.
+import { Prisma } from '@prisma/client';
+
+type Env = Record<string, string | undefined>;
+
+export function resolveHandbackEnabled(env: Env = process.env): boolean {
+  return env.RESOLVE_HANDBACK_ENABLED === 'true';
+}
+
+export function resolveSummaryEnabled(env: Env = process.env): boolean {
+  return env.RESOLVE_SUMMARY_ENABLED === 'true';
+}
+
+export function inboxArchiveEnabled(env: Env = process.env): boolean {
+  return env.INBOX_ARCHIVE_ENABLED === 'true';
+}
+
+/**
+ * SQL boolean: the conversation row aliased `alias` is archived. Only a resolved chat can be, and only until it is
+ * reopened: a later resolve has a newer resolved_at, so an old archived_at never hides the chat again. The browser's twin
+ * is isArchived (inbox-filters.ts).
+ */
+export function archivedSql(alias: string): Prisma.Sql {
+  if (!/^[a-z_]+$/.test(alias)) throw new Error('Invalid SQL alias');
+  return Prisma.raw(`(${alias}.archived_at IS NOT NULL AND ${alias}.status = 'closed'
+    AND ${alias}.archived_at >= COALESCE(${alias}.resolved_at, '-infinity'::timestamptz))`);
+}

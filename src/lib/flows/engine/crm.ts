@@ -16,6 +16,7 @@ import { scopeIncludes } from "@/lib/channels/capabilities";
 import { workspaceValuesFor } from "@/lib/workspace/attributes";
 import { type ApiRequestNodeConfig, type AssignAgentNodeConfig, type ConnectFlowNodeConfig, type SendFormNodeConfig, type AskMediaNodeConfig, type CollectInputNodeConfig, type ConditionNodeConfig, type ConditionRule, type FlowNodeRow, type FlowRow, type FlowRunRow } from "../types";
 import { SKIP_REPLY_ID } from "./helpers";
+import { appDateLanguage, dateTaps, offersDateTaps, readDateAnswer, usesDateAnswer } from "../date-answer";
 import { type AdminClient, logEvent, startGraph } from "./run";
 import { errorDetail } from "./commerce";
 import { endRun, interpolateOptionalVars, interpolateVars, textValues } from "./control";
@@ -243,7 +244,11 @@ export async function conditionSubject(
   if (rule.subject === "time" || rule.subject === "date") return undefined;
   if (rule.subject === "ig_profile") return igProfileSubject(run, rule.subject_key);
   // Stage 5 subjects; each read is scoped to the run's workspace.
-  if (rule.subject === "system") return systemSubject(run, rule.subject_key, await runChannel(run));
+  if (rule.subject === "system") {
+    // left-e: a read only. A website chat has no window or opt-out of its own, so the WhatsApp facts of the contact are read.
+    const channel = await runChannel(run);
+    return systemSubject(run, rule.subject_key, channel === "webchat" ? "whatsapp" : channel);
+  }
   if (rule.subject === "segment") return segmentSubject(run, rule.subject_key);
   if (rule.subject === "workspace_field") return workspaceFieldSubject(run.account_id, rule.subject_key);
   if (rule.subject === "link_click") {
@@ -321,6 +326,17 @@ export async function sendAskPrompt(
   };
   const key = `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${attempt}`;
   const skip = (node.node_type === "collect_input" || node.node_type === "ask_media") && cfg.skip_label && cfg.skip_next;
+  // A Date answer step with taps (date-answer.ts): reply buttons on WhatsApp (3 at most), quick
+  // replies on Instagram and website chat (at most 4 there: three days and Skip), with the prompt or the re-ask as the body; a Skip button keeps its place.
+  const date = node.node_type === "collect_input" && usesDateAnswer(node.config) ? readDateAnswer(node.config) : null;
+  if (date && offersDateTaps(date)) {
+    const channel = (await runChannel(run)) === "whatsapp" ? "whatsapp" : "instagram";
+    const skipTap = skip ? [{ id: SKIP_REPLY_ID, title: interpolateVars(cfg.skip_label!, run.vars, ws) }] : [];
+    const max = channel === "whatsapp" ? 3 : 13;
+    const buttons = [...dateTaps(date, channel, appDateLanguage()).slice(0, max - skipTap.length), ...skipTap];
+    const { whatsapp_message_id } = await flowSend(run, key, { kind: "buttons", args: { ...base, bodyText: interpolateVars(body, run.vars, ws), buttons } });
+    return whatsapp_message_id;
+  }
   const { whatsapp_message_id } = await flowSend(run, key,
     skip
       ? { kind: "buttons", args: {

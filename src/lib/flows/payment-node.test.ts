@@ -20,8 +20,17 @@ describe('paymentLinkIssues', () => {
     expect(fields({ ...good, amount: '' })).toContain('amount');
     expect(fields({ ...good, amount: '0' })).toContain('amount');
     expect(fields({ ...good, amount: '12.345' })).toContain('amount');
+    expect(fields({ ...good, amount: '500,00' })).toEqual(['amount']);
+    for (const amount of ['1,500', '499.00', '{{vars.a}},00']) expect(fields({ ...good, amount })).toEqual([]);
     expect(fields({ ...good, currency: 'rs' })).toContain('currency');
     expect(fields({ ...good, paid_next: '' })).toContain('paid_next');
+  });
+  it('takes a payment link (the default) or pay in chat, and warns that pay in chat is INR only', () => {
+    for (const method of [undefined, 'link', 'pay_in_chat']) expect(paymentLinkIssues(node({ ...good, method }), keys)).toEqual([]);
+    expect(fields({ ...good, method: 'card' })).toContain('method');
+    const usd = paymentLinkIssues(node({ ...good, currency: 'USD', method: 'pay_in_chat' }), keys);
+    expect(usd).toEqual([expect.objectContaining({ field: 'method', severity: 'warning' })]);
+    expect(paymentLinkIssues(node({ ...good, currency: 'USD' }), keys)).toEqual([]);
   });
   it('charges the run order without an amount or currency when link_order is on', () => {
     expect(fields({ ...good, amount: '', currency: '', link_order: true })).toEqual([]);
@@ -74,6 +83,10 @@ describe('payment_link in the flow', () => {
     // A later step may use what the payment step stores without a "never set" warning.
     const usesVars = [builder({ ...good, paid_next: 'say' }), { node_key: 'say', node_type: 'send_message' as const, config: { text: 'Paid {{vars.payment_status}} {{vars.payment_link_url}}', next_node_key: 'thanks' } }, end('thanks'), end('sorry'), end('oops')];
     expect(validateFlowForActivation(flow, usesVars).filter((i) => i.node_key === 'say')).toEqual([]);
+    // The pay in chat variables are offered only after a step set to pay in chat.
+    const usesMethod = (method?: string) => [builder({ ...good, paid_next: 'say', ...(method ? { method } : {}) }), { node_key: 'say', node_type: 'send_message' as const, config: { text: '{{vars.payment_method}}', next_node_key: 'thanks' } }, end('thanks'), end('sorry'), end('oops')];
+    expect(validateFlowForActivation(flow, usesMethod('pay_in_chat')).filter((i) => i.node_key === 'say')).toEqual([]);
+    expect(validateFlowForActivation(flow, usesMethod()).filter((i) => i.node_key === 'say')).not.toEqual([]);
   });
   it('previews the link and lets the author pick the outcome', () => {
     const state = startPreview(nodes, 'pay');

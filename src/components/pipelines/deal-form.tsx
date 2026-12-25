@@ -10,15 +10,19 @@
  * reopen stay one click; delete asks first.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useFormatter } from "next-intl";
 import { createClient } from "@/lib/data/client";
 import { authFetch } from "@/lib/auth/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useCan } from "@/hooks/use-can";
+import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
+import { LeadTasks } from "@/components/tasks/lead-tasks";
+import { LEAD_TASKS_LIMIT } from "@/components/tasks/use-lead-tasks";
 import { CURRENCIES } from "@/lib/currency";
-import { searchContacts, type ContactOption } from "@/lib/contacts/contact-search";
+import type { ContactOption } from "@/lib/contacts/contact-search";
+import { ContactField } from "@/components/contacts/contact-field";
 import type {
   Conversation,
   Deal,
@@ -50,7 +54,10 @@ import {
   Loader2,
   Plus,
   User,
+  CalendarDays,
 } from "lucide-react";
+import { isoDay, MonthCalendar } from "@/components/inbox/month-calendar";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
@@ -97,7 +104,13 @@ interface DealNote {
 /** Matches the database check on deals.lost_reason. */
 const LOST_REASON_MAX = 200;
 
-const triggerClass = "min-h-11 w-full bg-card sm:min-h-9";
+/** A group's name over its soft filled field. */
+const labelClass = "px-1 text-[13px] font-semibold text-foreground";
+const inputClass = "h-9 rounded-xl border-transparent bg-muted/60 text-[13px] text-foreground";
+/** A settings row (iOS style): the label on the left, its control on the right. */
+const rowClass = "flex min-h-11 items-center justify-between gap-3 px-3 py-1";
+const rowLabel = "shrink-0 text-[13px] font-medium text-foreground";
+const rowTrigger = "h-8 w-auto min-w-0 max-w-[60%] justify-end gap-1 rounded-lg border-transparent bg-transparent px-2 text-[13px] text-muted-foreground shadow-none hover:bg-card data-[popup-open]:bg-card dark:bg-transparent";
 /** The Select's stand-in for "no choice" (Select items cannot have an empty value); maps to "". */
 const NONE = "__none__";
 
@@ -122,6 +135,10 @@ export function DealForm({
   const { accountId, defaultCurrency, user } = useAuth();
   const canWrite = useCan("send-messages");
   const isAdmin = useCan("edit-settings");
+  const tasksOn = useWorkspaceChannels().data?.tasks === true;
+  // The open tasks listed here; the card's badge is refreshed on close only, so unsaved fields are never reset.
+  const openTasks = useRef<number | null>(null);
+  const countTasks = useCallback((count: number | null) => { openTasks.current = count; }, []);
 
   const [title, setTitle] = useState("");
   const [value, setValue] = useState("");
@@ -132,9 +149,6 @@ export function DealForm({
   const [expectedCloseDate, setExpectedCloseDate] = useState("");
   const [notes, setNotes] = useState("");
 
-  // The picker shows up to 20 contacts matching the search (name or phone), never the whole list.
-  const [contactSearch, setContactSearch] = useState("");
-  const [contactOptions, setContactOptions] = useState<ContactOption[]>([]);
   const [contact, setContact] = useState<ContactOption | null>(null);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [linkedConversation, setLinkedConversation] =
@@ -163,7 +177,6 @@ export function DealForm({
     setSavedField(null);
     setNoteDraft("");
     setNoteError("");
-    setContactSearch("");
     if (deal) {
       setTitle(deal.title);
       setValue(String(deal.value ?? ""));
@@ -216,21 +229,6 @@ export function DealForm({
     };
   }, [open, db]);
 
-  // Contact search waits 300ms after typing.
-  useEffect(() => {
-    if (!open) return;
-    let live = true;
-    const timer = setTimeout(() => {
-      searchContacts(contactSearch)
-        .then((rows) => { if (live) setContactOptions(rows); })
-        .catch(() => { if (live) toast.error(ts("contactSearchFailed")); });
-    }, 300);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [open, contactSearch, ts]);
-
   // The chosen contact, which may not be among the search results.
   useEffect(() => {
     if (!open || !contactId) {
@@ -253,10 +251,10 @@ export function DealForm({
     };
   }, [open, contactId, contact?.id, db, deal, defaultContact]);
 
-  const chooseContact = (id: string) => {
-    setContactId(id);
-    setContact(contactOptions.find((c) => c.id === id) ?? null);
-    if (deal) void saveField("contact_id", id);
+  const chooseContact = (next: ContactOption) => {
+    setContactId(next.id);
+    setContact(next);
+    if (deal && next.id !== deal.contact_id) void saveField("contact_id", next.id);
   };
 
   const loadNotes = useCallback(async (dealId: string) => {
@@ -439,26 +437,36 @@ export function DealForm({
 
   const readOnly = !canWrite;
 
+  function handleOpenChange(next: boolean) {
+    // The list stops at LEAD_TASKS_LIMIT, the card's count does not.
+    const tasksChanged = !next && !!deal && openTasks.current !== null && openTasks.current !== Math.min(deal.open_tasks ?? 0, LEAD_TASKS_LIMIT);
+    openTasks.current = null;
+    onOpenChange(next);
+    if (tasksChanged) onSaved();
+  }
+
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={handleOpenChange}>
       <SheetContent
         side="right"
         size="lg"
         className="bg-popover border-border text-popover-foreground w-full p-0"
       >
-        <div className="flex h-full min-h-0 flex-col">
-          <SheetHeader className="border-b border-border/50 p-4 pr-12">
-            <SheetTitle className="text-popover-foreground">
-              {deal ? t("editDeal") : t("newDeal")}
-            </SheetTitle>
-            {editing && (
-              <SheetDescription className="text-xs" aria-live="polite">
-                {savedField === "saving" ? ts("saving") : savedField === "saved" ? ts("saved") : ts("autosaveHint")}
-              </SheetDescription>
-            )}
+        <div className="flex h-full min-h-0 flex-col" data-support-area="sales.deal-form">
+          <SheetHeader className="flex-row items-center gap-3 border-b border-border/50 p-4 pr-12">
+            <div className="min-w-0 space-y-0.5">
+              <SheetTitle className="text-[15px] font-semibold text-popover-foreground">
+                {deal ? t("editDeal") : t("newDeal")}
+              </SheetTitle>
+              {editing && (
+                <SheetDescription className="text-[12px] leading-4" aria-live="polite">
+                  {savedField === "saving" ? ts("saving") : savedField === "saved" ? ts("saved") : ts("autosaveHint")}
+                </SheetDescription>
+              )}
+            </div>
           </SheetHeader>
 
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          <div className="flex-1 space-y-3.5 overflow-y-auto overscroll-contain p-4">
             {editing && status !== "open" && (
               <div className={`rounded-xl px-3 py-2 text-sm ${status === "won" ? "bg-emerald-500/10" : "bg-destructive/10"}`}>
                 <p className="font-medium">{status === "won" ? ts("closedWon") : ts("closedLost")}</p>
@@ -467,45 +475,39 @@ export function DealForm({
                 )}
               </div>
             )}
-            <div className="grid gap-2">
-              <Label htmlFor="deal-title" className="text-muted-foreground">{t("title")}</Label>
-              <Input
+            {/* The lead itself, as a card: its title large, then its value with the currency beside it. */}
+            <div data-lead-hero className="space-y-1 rounded-2xl bg-muted/60 px-4 pt-3 pb-3.5">
+              <Label htmlFor="deal-title" className="sr-only">{t("title")}</Label>
+              <input
                 id="deal-title"
                 value={title}
                 readOnly={readOnly}
                 onChange={(e) => setTitle(e.target.value)}
                 onBlur={() => editing && deal && title.trim() !== deal.title && void saveField("title", title)}
                 placeholder={t("titlePlaceholder")}
-                className="border-border bg-card text-foreground"
+                className="w-full bg-transparent text-[20px] leading-7 font-semibold tracking-tight outline-none placeholder:text-muted-foreground/60"
               />
-            </div>
-
-            <div className="grid grid-cols-[minmax(0,1fr)_110px] gap-3">
-              <div className="grid gap-2">
-                <Label htmlFor="deal-value" className="text-muted-foreground">{t("value")}</Label>
-                <div className="relative">
-                  <span aria-hidden className="absolute left-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{currencySymbol(currency)}</span>
-                  <Input
-                    id="deal-value"
-                    type="number"
-                    min={0}
-                    value={value}
-                    readOnly={readOnly}
-                    onChange={(e) => setValue(e.target.value)}
-                    onBlur={() => editing && deal && (parseFloat(value) || 0) !== Number(deal.value || 0) && void saveField("value", value)}
-                    placeholder="0"
-                    className="border-border bg-card pl-7 text-foreground"
-                  />
-                </div>
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="deal-currency" className="text-muted-foreground">{t("currency")}</Label>
+              <div className="flex items-center gap-2">
+                <Label htmlFor="deal-value" className="sr-only">{t("value")}</Label>
+                <span aria-hidden className="text-[22px] font-semibold text-muted-foreground">{currencySymbol(currency)}</span>
+                <input
+                  id="deal-value"
+                  type="number"
+                  min={0}
+                  value={value}
+                  readOnly={readOnly}
+                  onChange={(e) => setValue(e.target.value)}
+                  onBlur={() => editing && deal && (parseFloat(value) || 0) !== Number(deal.value || 0) && void saveField("value", value)}
+                  placeholder="0"
+                  className="min-w-0 flex-1 bg-transparent text-[22px] leading-8 font-semibold tracking-tight tabular-nums outline-none placeholder:text-muted-foreground/50 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+                />
+                <Label htmlFor="deal-currency" className="sr-only">{t("currency")}</Label>
                 <Select
                   value={currency}
                   disabled={readOnly}
                   onValueChange={(v) => { if (!v) return; setCurrency(v); if (editing) void saveField("currency", v); }}
                 >
-                  <SelectTrigger id="deal-currency" className={triggerClass}>
+                  <SelectTrigger id="deal-currency" className="h-8 w-auto shrink-0 rounded-full border-transparent bg-card px-3 font-mono text-[12px] font-semibold shadow-none ring-1 ring-border/60">
                     <SelectValue>{(v: string) => v}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
@@ -517,31 +519,49 @@ export function DealForm({
               </div>
             </div>
 
-            {!editing && pipelineChoice && pipelineChoice.pipelines.length > 1 && (
-              <div className="grid gap-2">
-                <Label htmlFor="deal-pipeline" className="text-muted-foreground">{ts("pipeline")}</Label>
-                <Select value={pipelineId} onValueChange={(v) => { if (v) pipelineChoice.onChange(v); }}>
-                  <SelectTrigger id="deal-pipeline" className={triggerClass}>
-                    <SelectValue>{(v: string) => pipelineChoice.pipelines.find((p) => p.id === v)?.name ?? ""}</SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {pipelineChoice.pipelines.map((p) => (
-                      <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
+            <div className="grid gap-1.5">
+              <Label htmlFor="deal-contact" className={labelClass}>{t("contact")}</Label>
+              <ContactField id="deal-contact" value={contact} onChange={chooseContact} readOnly={readOnly}>
+                {contact && (
+                  <>
+                    {linkedConversation && (
+                      <Link href={`/inbox?c=${encodeURIComponent(linkedConversation.id)}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                        <MessageSquare aria-hidden /> {ts("chatButton")}
+                      </Link>
+                    )}
+                    <Link href={`/contacts?contact=${encodeURIComponent(contact.id)}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                      <User aria-hidden /> {ts("profileButton")}
+                    </Link>
+                  </>
+                )}
+              </ContactField>
+            </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="grid gap-2">
-                <Label htmlFor="deal-stage" className="text-muted-foreground">{t("stage")}</Label>
+            {/* Where it stands, as settings rows: the label on the left, its value on the right. */}
+            <div data-lead-rows className="divide-y divide-border/60 rounded-2xl bg-muted/60 px-1">
+              {!editing && pipelineChoice && pipelineChoice.pipelines.length > 1 && (
+                <div className={rowClass}>
+                  <Label htmlFor="deal-pipeline" className={rowLabel}>{ts("pipeline")}</Label>
+                  <Select value={pipelineId} onValueChange={(v) => { if (v) pipelineChoice.onChange(v); }}>
+                    <SelectTrigger id="deal-pipeline" className={rowTrigger}>
+                      <SelectValue>{(v: string) => pipelineChoice.pipelines.find((p) => p.id === v)?.name ?? ""}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {pipelineChoice.pipelines.map((p) => (
+                        <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+              <div className={rowClass}>
+                <Label htmlFor="deal-stage" className={rowLabel}>{t("stage")}</Label>
                 <Select
                   value={stageId}
                   disabled={readOnly}
                   onValueChange={(v) => { if (!v) return; setStageId(v); if (editing) void saveField("stage_id", v); }}
                 >
-                  <SelectTrigger id="deal-stage" className={triggerClass}>
+                  <SelectTrigger id="deal-stage" className={rowTrigger}>
                     <SelectValue>{(v: string) => stages.find((s) => s.id === v)?.name ?? ""}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
@@ -551,8 +571,8 @@ export function DealForm({
                   </SelectContent>
                 </Select>
               </div>
-              <div className="grid gap-2">
-                <Label htmlFor="deal-owner" className="text-muted-foreground">{t("assignedTo")}</Label>
+              <div className={rowClass}>
+                <Label htmlFor="deal-owner" className={rowLabel}>{t("assignedTo")}</Label>
                 <Select
                   value={assignedTo || NONE}
                   disabled={readOnly}
@@ -562,7 +582,7 @@ export function DealForm({
                     if (editing) void saveField("assigned_to", next);
                   }}
                 >
-                  <SelectTrigger id="deal-owner" className={triggerClass}>
+                  <SelectTrigger id="deal-owner" className={rowTrigger}>
                     <SelectValue>
                       {(v: string) => {
                         const p = profiles.find((x) => x.id === v);
@@ -578,84 +598,25 @@ export function DealForm({
                   </SelectContent>
                 </Select>
               </div>
-            </div>
-
-            <div className="grid gap-2">
-              <Label htmlFor="deal-close" className="text-muted-foreground">{t("expectedCloseDate")}</Label>
-              <Input
-                id="deal-close"
-                type="date"
+              <CloseDateField
+                label={t("expectedCloseDate")}
+                clearLabel={ts("clearDate")}
                 value={expectedCloseDate}
                 readOnly={readOnly}
-                onChange={(e) => { setExpectedCloseDate(e.target.value); if (editing) void saveField("expected_close_date", e.target.value); }}
-                className="border-border bg-card text-foreground"
+                onChange={(day) => { setExpectedCloseDate(day); if (editing) void saveField("expected_close_date", day); }}
               />
-            </div>
-
-            <div className="grid gap-2">
-              <Label htmlFor="deal-contact" className="text-muted-foreground">{t("contact")}</Label>
-              {!readOnly && (
-                <Input
-                  type="search"
-                  value={contactSearch}
-                  onChange={(e) => setContactSearch(e.target.value)}
-                  placeholder={ts("contactSearchPlaceholder")}
-                  aria-label={ts("contactSearchPlaceholder")}
-                  maxLength={80}
-                  className="border-border bg-card text-foreground"
-                />
-              )}
-              <Select
-                value={contactId || NONE}
-                disabled={readOnly}
-                onValueChange={(v) => chooseContact(!v || v === NONE ? "" : v)}
-              >
-                <SelectTrigger id="deal-contact" className={triggerClass}>
-                  <SelectValue>
-                    {(v: string) => {
-                      const c = contactOptions.find((x) => x.id === v) ?? (contact?.id === v ? contact : null);
-                      if (!c) return t("selectContact");
-                      return c.name && c.phone ? `${c.name} · ${c.phone}` : c.name || c.phone;
-                    }}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>{t("selectContact")}</SelectItem>
-                  {contact && !contactOptions.some((c) => c.id === contact.id) && (
-                    <SelectItem value={contact.id}>{contact.name || contact.phone}</SelectItem>
-                  )}
-                  {contactOptions.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name && c.phone ? `${c.name} · ${c.phone}` : c.name || c.phone}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {contact && (
-                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border p-3">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold" aria-hidden>
-                    {(contact.name || contact.phone || "?").charAt(0).toUpperCase()}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{contact.name || contact.phone}</p>
-                    {contact.phone && <p className="truncate text-xs text-muted-foreground">{contact.phone}</p>}
-                  </div>
-                  <div className="flex gap-1.5">
-                    <Link href={`/contacts?contact=${encodeURIComponent(contact.id)}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-                      <User className="h-3.5 w-3.5" /> {ts("contactButton")}
-                    </Link>
-                    {linkedConversation && (
-                      <Link href={`/inbox?c=${encodeURIComponent(linkedConversation.id)}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-                        <MessageSquare className="h-3.5 w-3.5" /> {ts("chatButton")}
-                      </Link>
-                    )}
-                  </div>
+              {deal && canWrite && (
+                <div className={rowClass}>
+                  <span className={rowLabel}>{ts("paymentLink")}</span>
+                  <Button type="button" size="sm" variant="ghost" className="text-primary" onClick={() => setLinkOpen(true)}>
+                    <Link2 aria-hidden /> {ts("createLink")}
+                  </Button>
                 </div>
               )}
             </div>
 
-            <div className="grid gap-2">
-              <Label htmlFor="deal-summary" className="text-muted-foreground">{ts("summary")}</Label>
+            <div className="grid gap-1.5">
+              <Label htmlFor="deal-summary" className={labelClass}>{ts("summary")}</Label>
               <Textarea
                 id="deal-summary"
                 value={notes}
@@ -663,19 +624,17 @@ export function DealForm({
                 onChange={(e) => setNotes(e.target.value)}
                 onBlur={() => editing && deal && notes.trim() !== (deal.notes ?? "").trim() && void saveField("notes", notes)}
                 placeholder={t("notesPlaceholder")}
-                className="min-h-[72px] border-border bg-card text-foreground"
+                className="field-sizing-content min-h-[72px] max-h-48 resize-none rounded-2xl border-transparent bg-muted/60 text-[13px] text-foreground"
               />
             </div>
 
             {deal && (
               <section className="space-y-2" aria-labelledby="deal-team-notes">
-                <h3 id="deal-team-notes" className="text-[13px] font-semibold text-muted-foreground">{ts("teamNotes")}</h3>
-                {teamNotes.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">{ts("noNotes")}</p>
-                ) : (
+                <h3 id="deal-team-notes" className={labelClass}>{ts("teamNotes")}</h3>
+                {teamNotes.length > 0 && (
                   <ul className="space-y-2">
                     {teamNotes.map((n) => (
-                      <li key={n.id} className="relative rounded-xl bg-amber-500/10 py-2 pr-9 pl-3 text-sm">
+                      <li key={n.id} className="relative rounded-xl bg-muted/60 py-2 pr-9 pl-3 text-sm">
                         <p className="whitespace-pre-wrap break-words">{n.body}</p>
                         <p className="mt-1 text-[11px] text-muted-foreground">
                           {n.author_name || ts("teamMember")} · {format.dateTime(new Date(n.created_at), { dateStyle: "medium", timeStyle: "short" })}
@@ -701,28 +660,32 @@ export function DealForm({
                       aria-invalid={noteError ? true : undefined}
                       onChange={(e) => setNoteDraft(e.target.value)}
                       placeholder={ts("notePlaceholder")}
-                      className="border-border bg-card text-foreground"
+                      className={inputClass}
                     />
                     {noteError && <p className="text-xs font-medium text-destructive">{noteError}</p>}
-                    <div className="flex flex-wrap gap-2">
-                      <Button type="button" size="sm" variant="outline" disabled={noteBusy} onClick={() => void addNote()}>
+                    <div className="flex justify-end">
+                      <Button type="button" size="sm" variant="outline" disabled={noteBusy || !noteDraft.trim()} onClick={() => void addNote()}>
                         {noteBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />} {ts("addNote")}
-                      </Button>
-                      <Button type="button" size="sm" variant="ghost" onClick={() => setLinkOpen(true)}>
-                        <Link2 className="h-3.5 w-3.5" /> {ts("paymentLink")}
                       </Button>
                     </div>
                   </div>
                 )}
               </section>
             )}
+
+            {deal && tasksOn && (
+              <section className="space-y-2" aria-labelledby="deal-tasks">
+                <h3 id="deal-tasks" className={labelClass}>{t("tasks")}</h3>
+                <LeadTasks key={deal.id} filter={{ dealId: deal.id }} link={{ deal_id: deal.id }} canWrite={canWrite} onCount={countTasks} />
+              </section>
+            )}
           </div>
 
-          <div className="border-t border-border bg-popover p-4">
+          <div className="border-t border-border/70 bg-popover p-4">
             {editing && deal ? (
               <div className="flex flex-wrap items-center gap-2">
                 {canWrite && onDelete && (
-                  <Button type="button" variant="ghost" className="text-destructive" onClick={() => onDelete(deal)}>
+                  <Button type="button" variant="ghost" className="rounded-full text-destructive" onClick={() => onDelete(deal)}>
                     <Trash2 className="h-4 w-4" /> {ts("delete")}
                   </Button>
                 )}
@@ -733,12 +696,12 @@ export function DealForm({
                   </Button>
                 )}
                 {canWrite && status !== "lost" && (
-                  <Button type="button" variant="outline" disabled={!!statusAction} onClick={() => { setLostDraft(""); setLostOpen(true); }}>
+                  <Button type="button" variant="outline" className="rounded-full" disabled={!!statusAction} onClick={() => { setLostDraft(""); setLostOpen(true); }}>
                     {statusAction === "lost" ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />} {ts("markLost")}
                   </Button>
                 )}
                 {canWrite && status !== "won" && (
-                  <Button type="button" disabled={!!statusAction} onClick={() => void handleStatusChange("won")}>
+                  <Button type="button" className="rounded-full" disabled={!!statusAction} onClick={() => void handleStatusChange("won")}>
                     {statusAction === "won" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} {ts("markWon")}
                   </Button>
                 )}
@@ -748,14 +711,14 @@ export function DealForm({
                 <Button
                   variant="outline"
                   onClick={() => onOpenChange(false)}
-                  className="flex-1 border-border bg-transparent text-muted-foreground hover:bg-muted"
+                  className="flex-1 rounded-full"
                 >
                   {t("cancel")}
                 </Button>
                 <Button
                   onClick={() => void handleCreate()}
                   disabled={saving || !title.trim() || !contactId || !stageId}
-                  className="flex-1"
+                  className="flex-1 rounded-full"
                 >
                   {saving ? t("saving") : t("createDeal")}
                 </Button>
@@ -773,7 +736,7 @@ export function DealForm({
           confirmLabel={ts("markLost")}
           onConfirm={() => handleStatusChange("lost", lostDraft)}
           body={
-            <div className="grid gap-2">
+            <div className="grid gap-1">
               <p>{ts("lostBody")}</p>
               <Label htmlFor="deal-lost-reason" className="text-foreground">{ts("lostReason")}</Label>
               <Input
@@ -799,5 +762,64 @@ export function DealForm({
         />
       )}
     </Sheet>
+  );
+}
+
+/**
+ * The expected close date as a settings row: the day (or a dash) opens an inline month calendar under
+ * the row (no browser date box); picking a day closes it. The clear button sends "".
+ */
+export function CloseDateField({ label, clearLabel, value, readOnly, onChange, defaultOpen = false }: {
+  label: string;
+  clearLabel: string;
+  /** YYYY-MM-DD, or "" for none: a calendar day, shown in UTC so no time zone moves it. */
+  value: string;
+  readOnly: boolean;
+  onChange: (day: string) => void;
+  defaultOpen?: boolean;
+}) {
+  const format = useFormatter();
+  const [open, setOpen] = useState(defaultOpen && !readOnly);
+  return (
+    <div>
+      <div className={rowClass}>
+        <Label htmlFor="deal-close" className={rowLabel}>{label}</Label>
+        <div className="flex min-w-0 items-center gap-0.5">
+          <button
+            id="deal-close"
+            type="button"
+            disabled={readOnly}
+            aria-expanded={open}
+            onClick={() => setOpen((o) => !o)}
+            className={cn(
+              "inline-flex h-8 min-w-0 items-center gap-1.5 rounded-lg px-2 text-[13px] transition-colors hover:bg-card disabled:pointer-events-none",
+              open ? "bg-card text-primary" : value ? "text-foreground" : "text-muted-foreground"
+            )}
+          >
+            <CalendarDays className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">
+              {value ? format.dateTime(new Date(`${value}T12:00:00Z`), { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "—"}
+            </span>
+          </button>
+          {value && !readOnly && (
+            <button
+              type="button"
+              aria-label={clearLabel}
+              onClick={() => { setOpen(false); onChange(""); }}
+              className="grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-card hover:text-foreground"
+            >
+              <X className="size-3.5" aria-hidden />
+            </button>
+          )}
+        </div>
+      </div>
+      {open && (
+        <MonthCalendar
+          className="mx-1 mb-2 bg-card"
+          value={value || isoDay(new Date())}
+          onChange={(day) => { setOpen(false); onChange(day); }}
+        />
+      )}
+    </div>
   );
 }

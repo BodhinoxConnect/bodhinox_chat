@@ -58,15 +58,20 @@ import {
 import { useTranslations } from "next-intl";
 import { getT } from "@/lib/i18n/translate";
 import { unlinkNodeReferences } from "@/lib/flows/edges";
-import { startsFromComment, type CanvasNote, type FlowChannelScope, type FlowNodeRow, type FlowNodeType, type FlowRow, type FlowTriggerType } from "@/lib/flows/types";
+import { withoutEndSteps } from "@/lib/flows/end-steps";
+import { RULES_INTO_FLOWS_TRIGGERS, startsFromComment, type CanvasNote, type FlowChannelScope, type FlowNodeRow, type FlowNodeType, type FlowRow, type FlowTriggerType } from "@/lib/flows/types";
 import { focusedFieldKey, historyShortcut, isTextEditingTarget, useHistory } from "./use-history";
 import { useAutosave, type AutosaveStatus, type SaveOutcome } from "./use-autosave";
 import { resolveFallbackPolicy } from "@/lib/flows/fallback";
 import { flowNodesFor, scopeChannels, triggerAvailableOn } from "@/lib/channels/capabilities";
-import { channelPath } from "@/lib/channels/routes";
-import type { Channel } from "@/types";
+import { flowListPath } from "@/lib/channels/routes";
+import type { ConversationChannel } from "@/types";
 import { ADD_NODE_TYPES, NODE_META, STAGE5_ADD_NODE_TYPES, slugify, type BuilderNode, type NodeType } from "./shared";
 import { placeableNodeTypes, withPrivateReplyEntry } from "./nodes/ig-node-config";
+import { useFlowList } from "./forms/use-pickers";
+import { useConsentV2 } from "@/hooks/use-consent-v2";
+import { useRulesIntoFlows } from "@/hooks/use-rules-into-flows";
+import { connectChannelIssues, issueId, nextIssueToReveal, revealOf, type IssueReveal } from "./go-live";
 
 // ============================================================
 // State shape
@@ -143,6 +148,8 @@ export interface FlowEditorContextValue {
   overwriteDraft: () => Promise<void>;
   issues: ValidationIssue[];
   canActivate: boolean;
+  /** v1.3-f: message steps may carry a Failed path on this deployment. */
+  sendFailurePath: boolean;
 
   // Node mutations. addNode returns the generated key so the caller
   // (a NodeCard "Add" button or canvas "+" button) can scroll to /
@@ -191,6 +198,17 @@ export interface FlowEditorContextValue {
   /** Counts requestFlash calls, so a repeat jump to the same node is still seen. */
   flashSeq: number;
   requestFlash: (key: string) => void;
+  /**
+   * "Set live" on a flow with errors: where the editor should go (the step,
+   * the trigger or the name). Each view opens it; null until the first press.
+   */
+  reveal: IssueReveal | null;
+  /**
+   * Shows the next error (a toast that explains it, and a jump to its step or
+   * trigger), cycling through the errors on each call. Resolves false when
+   * there is none, so the caller can go ahead and publish.
+   */
+  revealNextIssue: () => boolean;
 
   /**
    * The WhatsApp number the flow triggers on (null = every number).
@@ -205,7 +223,7 @@ export interface FlowEditorContextValue {
   channelScope: FlowChannelScope;
   setChannelScope: (next: FlowChannelScope) => void;
   /** The channel section the editor is open in (Stage 1): its back and delete links go there. */
-  section: Channel;
+  section: ConversationChannel;
   /** The steps the add-step menus offer: those every channel of the flow runs (canvas and list). */
   nodeTypes: NodeType[];
   /** The triggers the trigger picker offers, likewise. */
@@ -267,33 +285,43 @@ export function isDraftConflict(status: number, json: unknown): boolean {
 const BUILDER_TRIGGER_ORDER = {
   keyword: 1, ig_comment: 2, ig_live_comment: 3, ig_story_reply: 4, ig_story_mention: 5, ig_ref: 6, template_reply: 7,
   first_inbound_message: 8, contact_created: 9, tag_added: 10, outside_hours: 11, order_received: 12, ad_click: 13, default_reply: 14,
-  manual: 15, ig_share_to_story: 16,
+  manual: 15, ig_share_to_story: 16, ig_shared_post: 16.5,
   order_created: 17, order_paid: 18, order_shipped: 19, order_delivered: 20, order_returned: 21, payment_received: 22, form_submitted: 23, deal_stage_changed: 24, cart_abandoned: 25, appointment_booked: 26, appointment_cancelled: 27, appointment_rescheduled: 28, appointment_completed: 29, appointment_no_show: 30,
+  tag_removed: 31, field_changed: 32, conversation_assigned: 33, contact_date: 34, message_received: 35, button_reply: 36, schedule: 37,
 } satisfies Record<FlowTriggerType, number>;
 const BUILDER_TRIGGERS = (Object.keys(BUILDER_TRIGGER_ORDER) as FlowTriggerType[])
   .sort((a, b) => BUILDER_TRIGGER_ORDER[a] - BUILDER_TRIGGER_ORDER[b]);
+const isRulesIntoFlows = (trigger: FlowTriggerType) => (RULES_INTO_FLOWS_TRIGGERS as readonly string[]).includes(trigger);
 
 /**
  * The add-step menu for a scope: steps every channel it runs on offers ('any'
  * gets the overlap). The Stage 5 steps (Actions, Randomizer, Smart delay,
- * Google Sheets) join Instagram flows' menus; WhatsApp builder menus stay as
- * they were (capabilities.ts still decides per channel what can run).
+ * Google Sheets) join Instagram and WhatsApp flows' menus (a flow without a
+ * scope is a WhatsApp flow); capabilities.ts says both channels run them. A
+ * legacy flow on both channels keeps the older menu.
  */
 export function nodeTypesForScope(scope: FlowChannelScope | null | undefined): NodeType[] {
   const offered = scopeChannels(scope).map((channel) => new Set<string>(flowNodesFor(channel)));
-  const types = scope === "instagram" ? [...ADD_NODE_TYPES, ...STAGE5_ADD_NODE_TYPES] : ADD_NODE_TYPES;
+  const single = (scope ?? "whatsapp") !== "any";
+  const types = single ? [...ADD_NODE_TYPES, ...STAGE5_ADD_NODE_TYPES] : ADD_NODE_TYPES;
   return types.filter((type) => offered.every((set) => set.has(type as FlowNodeType)));
 }
 
-/** The trigger picker for a scope: triggers every channel it runs on offers. */
-export function triggerTypesForScope(scope: FlowChannelScope | null | undefined): BuilderState["trigger_type"][] {
+/**
+ * The trigger picker for a scope: triggers every channel it runs on offers.
+ * The Rules-into-Flows triggers (P3 row 10a, forms in row 10c) join only while
+ * the workspace's switch is on (useRulesIntoFlows().enabled); off or still
+ * loading, the picker is exactly as before.
+ */
+export function triggerTypesForScope(scope: FlowChannelScope | null | undefined, rulesIntoFlows = false): BuilderState["trigger_type"][] {
   const channels = scopeChannels(scope);
-  return BUILDER_TRIGGERS.filter((trigger) => channels.every((channel) => triggerAvailableOn(trigger, channel)));
+  return BUILDER_TRIGGERS.filter((trigger) => (rulesIntoFlows || !isRulesIntoFlows(trigger))
+    && channels.every((channel) => triggerAvailableOn(trigger, channel)));
 }
 
 /** The section a flow opens in when the page does not say: its own channel, WhatsApp for a legacy 'any' flow. */
-export function defaultSection(scope: FlowChannelScope | null | undefined): Channel {
-  return scope === "instagram" ? "instagram" : "whatsapp";
+export function defaultSection(scope: FlowChannelScope | null | undefined): ConversationChannel {
+  return scope === "instagram" || scope === "webchat" ? scope : "whatsapp";
 }
 
 // ============================================================
@@ -470,6 +498,11 @@ export function applyNodePositions(
 
 const FlowEditorCtx = createContext<FlowEditorContextValue | null>(null);
 
+/** The editor when inside one (forms also render alone, in tests and previews). */
+export function useOptionalFlowEditor(): FlowEditorContextValue | null {
+  return useContext(FlowEditorCtx);
+}
+
 export function useFlowEditor(): FlowEditorContextValue {
   const ctx = useContext(FlowEditorCtx);
   if (!ctx) {
@@ -490,7 +523,9 @@ interface ProviderProps {
   /** draft_hash from the page-load GET. */
   initialDraftHash?: string | null;
   /** The channel section the editor is open in; defaults to the flow's own channel. */
-  section?: Channel;
+  section?: ConversationChannel;
+  /** v1.3-f: from the page-load GET; off unless the server says so. */
+  sendFailurePath?: boolean;
   children: ReactNode;
 }
 
@@ -549,12 +584,14 @@ export function FlowEditorProvider({
   initialNodes,
   initialDraftHash = null,
   section: sectionProp,
+  sendFailurePath = false,
   children,
 }: ProviderProps) {
   const router = useRouter();
   const t = useTranslations("Flows.editorState");
   const tAuto = useTranslations("Flows.autosave");
   const tHeader = useTranslations("Flows.header");
+  const tGoLive = useTranslations("Flows.goLive");
   const confirm = useConfirm();
 
   // Authored state with undo / redo (use-history.ts). Status changes and the
@@ -571,13 +608,15 @@ export function FlowEditorProvider({
     test_numbers: initialFlow.test_numbers ?? [],
     test_usernames: initialFlow.test_usernames ?? [],
     canvas_notes: initialFlow.canvas_notes ?? [],
-    nodes: initialNodes.map((n) => ({
+    // End steps are optional: an old flow opens without the ones it does not need (end-steps.ts).
+    // Not an edit, so the flow is not dirty until the author changes something and it is saved.
+    nodes: withoutEndSteps(initialNodes.map((n) => ({
       node_key: n.node_key,
       node_type: n.node_type as NodeType,
       config: n.config as Record<string, unknown>,
       position_x: n.position_x,
       position_y: n.position_y,
-    })),
+    })), initialFlow.entry_node_id),
   }));
   const state = history.present;
   const { record, replace } = history;
@@ -605,7 +644,8 @@ export function FlowEditorProvider({
   // The channel palette, less the comment steps this flow cannot take (ig-node-config.ts).
   const nodeTypes = useMemo(() => placeableNodeTypes(nodeTypesForScope(channelScope), commentTrigger, state.nodes),
     [channelScope, commentTrigger, state.nodes]);
-  const triggerTypes = useMemo(() => triggerTypesForScope(channelScope), [channelScope]);
+  const { enabled: rulesIntoFlows } = useRulesIntoFlows();
+  const triggerTypes = useMemo(() => triggerTypesForScope(channelScope, rulesIntoFlows), [channelScope, rulesIntoFlows]);
 
   // ---- Dirty tracking: history.seq counts edits; savedSeq is the seq the last save included. ----
   const seqRef = useRef(history.seq);
@@ -654,6 +694,9 @@ export function FlowEditorProvider({
   );
 
   // ---- Validation ----
+  // The flows a Start-another-automation step can go to, with their channels (go-live.ts).
+  const connectTargets = useFlowList();
+  const consentV2 = useConsentV2();
   const issues = useMemo<ValidationIssue[]>(
     () =>
       validateFlowForActivation(
@@ -668,13 +711,30 @@ export function FlowEditorProvider({
           id: initialFlow.id,
         },
         state.nodes,
-      ),
-    [state, channelScope, initialFlow.id],
+        { consentV2, sendFailurePath },
+      ).concat(connectChannelIssues(state.nodes, channelScope, connectTargets, (name, target) => tGoLive(target === "webchat" ? "connectsToWebchat" : "connectsToWhatsapp", { name }))),
+    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath],
   );
   const canActivate = useMemo(
     () => issues.every((i) => i.severity !== "error"),
     [issues],
   );
+
+  // ---- Set live on a flow that is not ready: jump to each error in turn ----
+  const [reveal, setReveal] = useState<IssueReveal | null>(null);
+  const revealedRef = useRef<string | null>(null);
+  const revealNextIssue = useCallback(() => {
+    const next = nextIssueToReveal(issues, revealedRef.current);
+    if (!next) return false;
+    revealedRef.current = issueId(next.issue);
+    toast.error(next.issue.message, {
+      id: "flow-go-live",
+      description: next.total > 1 ? tGoLive("progress", { index: next.index + 1, total: next.total }) : undefined,
+    });
+    if (next.issue.node_key) requestFlash(next.issue.node_key);
+    setReveal((prev) => revealOf(next.issue, (prev?.seq ?? 0) + 1));
+    return true;
+  }, [issues, requestFlash, tGoLive]);
 
   // ---- Save (PUT) ----
   // The latest state for the save callbacks, which the autosave controller
@@ -885,7 +945,7 @@ export function FlowEditorProvider({
 
   // ---- Delete ----
   const deleteFlow = useCallback(async () => {
-    const yes = await confirm({ title: t("deleteConfirm", { name: state.name }), confirmLabel: tHeader("delete"), destructive: true });
+    const yes = await confirm({ title: t("deleteConfirm", { name: state.name }), confirmLabel: tHeader("deleteForever"), destructive: true });
     if (!yes) return;
     try {
       const res = await authFetch(`/api/flows/${initialFlow.id}`, {
@@ -901,7 +961,7 @@ export function FlowEditorProvider({
       savedSeqRef.current = seqRef.current;
       setSavedSeq(seqRef.current);
       controller.dispose();
-      router.push(channelPath(section, "flows"));
+      router.push(flowListPath(section));
     } catch (err) {
       const msg = err instanceof Error ? err.message : t("deleteFailed");
       toast.error(msg);
@@ -1038,6 +1098,7 @@ export function FlowEditorProvider({
       overwriteDraft,
       issues,
       canActivate,
+      sendFailurePath,
       addNode,
       updateNode,
       updateNodeConfig,
@@ -1052,6 +1113,8 @@ export function FlowEditorProvider({
       flashKey,
       flashSeq,
       requestFlash,
+      reveal,
+      revealNextIssue,
       triggerNumber,
       setTriggerNumber,
       channelScope,
@@ -1076,6 +1139,7 @@ export function FlowEditorProvider({
       overwriteDraft,
       issues,
       canActivate,
+      sendFailurePath,
       addNode,
       updateNode,
       updateNodeConfig,
@@ -1090,6 +1154,8 @@ export function FlowEditorProvider({
       flashKey,
       flashSeq,
       requestFlash,
+      reveal,
+      revealNextIssue,
       triggerNumber,
       channelScope,
       section,

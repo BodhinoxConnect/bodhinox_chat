@@ -6,6 +6,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { AlertTriangle } from "lucide-react";
 
+import { AttentionRow } from "@/components/commerce/orders/attention-row";
 import { useCan } from "@/hooks/use-can";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { authFetch } from "@/lib/auth/client";
@@ -65,15 +66,7 @@ export function EventsAttention() {
   const reasonText = (reason: string | null) => (reason && tReason.has(reason) ? tReason(reason) : t("failedGeneric"));
 
   return (
-    <section className="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4" aria-labelledby="events-attention-title">
-      <div className="flex items-start gap-2">
-        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
-        <div className="min-w-0">
-          <h2 id="events-attention-title" className="text-sm font-semibold">{t("title", { count: events.length })}</h2>
-          <p className="text-muted-foreground text-xs">{t("description")}</p>
-        </div>
-      </div>
-      <ul className="mt-3 divide-y">
+    <AttentionRow id="events-attention" area="commerce.orders.attention" icon={AlertTriangle} title={t("title", { count: events.length })} description={t("description")}>
         {events.map((event) => (
           <li key={event.id} className="flex flex-col gap-2 py-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0 text-sm">
@@ -103,7 +96,6 @@ export function EventsAttention() {
             </div>
           </li>
         ))}
-      </ul>
-    </section>
+    </AttentionRow>
   );
 }

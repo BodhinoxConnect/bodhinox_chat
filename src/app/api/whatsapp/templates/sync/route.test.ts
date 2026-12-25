@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // "Sync from Meta" rewrites the local catalog from Meta's components.
 // Covered here: a stored carousel keeps the per-card media URL that every
@@ -250,5 +250,116 @@ describe('POST /api/whatsapp/templates/sync — one number', () => {
     expect((await POST(syncRequest({ whatsapp_config_id: 7 }))).status).toBe(400)
     expect(metaUrls()).toHaveLength(0)
     expect(state.inserts).toHaveLength(0)
+  })
+})
+
+describe('POST /api/whatsapp/templates/sync — delivery time limit (TEMPLATE_TTL_ENABLED)', () => {
+  const template = (over: Record<string, unknown> = {}) => ({
+    id: 'meta-1', name: 'order_ready', language: 'en_US', status: 'APPROVED', category: 'UTILITY', components: [{ type: 'BODY', text: 'Ready' }], ...over,
+  })
+  const urls = () => (fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.map((c) => String(c[0]))
+  beforeEach(() => {
+    vi.stubEnv('TEMPLATE_TTL_ENABLED', 'true')
+    state.existing = { id: 'row-1', template_kind: 'standard', waba_id: 'WABA-1', category: 'Utility' }
+  })
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('asks Meta for it and stores the answer; a missing or odd one means the default', async () => {
+    metaReturns([template({ message_send_ttl_seconds: 300 }), template(), template({ message_send_ttl_seconds: 5 })])
+    expect((await POST(syncRequest())).status).toBe(200)
+    expect(urls()[0]).toMatch(/rejected_reason,message_send_ttl_seconds$/)
+    expect(state.updates.map((u) => u.message_send_ttl_seconds)).toEqual([300, null, null])
+  })
+
+  it('reads once more without the field when Meta answers 400, and leaves stored limits alone', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.includes('message_send_ttl_seconds')
+      ? new Response(JSON.stringify({ error: { message: 'nonexisting field' } }), { status: 400 })
+      : new Response(JSON.stringify({ data: [template()] }), { status: 200 })))
+    expect((await POST(syncRequest())).status).toBe(200)
+    expect(urls()).toHaveLength(2)
+    expect(state.updates[0]).not.toHaveProperty('message_send_ttl_seconds')
+  })
+
+  it('leaves stored limits alone when no template of that WABA names the field', async () => {
+    state.numbers.push({ id: NUMBER_2, account_id: 'acct-1', waba_id: 'WABA-2', access_token: 'enc', status: 'connected', is_default: false, created_at: '2026-02-01T00:00:00Z' })
+    state.existing = { id: 'row-1', template_kind: 'standard', category: 'Utility' }
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify({
+      data: url.includes('/WABA-2/') ? [template({ message_send_ttl_seconds: 300 }), template()] : [template(), template()],
+    }), { status: 200 })))
+    expect((await POST(syncRequest())).status).toBe(200)
+    expect(state.updates.map((u) => [u.waba_id, 'message_send_ttl_seconds' in u ? u.message_send_ttl_seconds : 'untouched']))
+      .toEqual([['WABA-1', 'untouched'], ['WABA-1', 'untouched'], ['WABA-2', 300], ['WABA-2', null]])
+  })
+
+  it('clears the stored limit of a template Meta moved to another category when the limit was not read', async () => {
+    metaReturns([template(), template({ category: 'MARKETING' })])
+    expect((await POST(syncRequest())).status).toBe(200)
+    expect(state.updates[0]).not.toHaveProperty('message_send_ttl_seconds')
+    expect(state.updates[1]).toMatchObject({ category: 'Marketing', message_send_ttl_seconds: null })
+    vi.stubEnv('TEMPLATE_TTL_ENABLED', '')
+    metaReturns([template({ category: 'MARKETING' })])
+    await POST(syncRequest())
+    expect(state.updates[2]).not.toHaveProperty('message_send_ttl_seconds')
+  })
+
+  it('retries a 400 only once', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 400 })))
+    expect((await POST(syncRequest())).status).not.toBe(200)
+    expect(urls()).toHaveLength(2)
+    expect(state.updates).toHaveLength(0)
+  })
+
+  it('never asks or writes with the switch off', async () => {
+    vi.stubEnv('TEMPLATE_TTL_ENABLED', '')
+    metaReturns([template({ message_send_ttl_seconds: 300 })])
+    await POST(syncRequest())
+    expect(urls()[0]).toMatch(/rejected_reason$/)
+    expect(state.updates[0]).not.toHaveProperty('message_send_ttl_seconds')
+  })
+})
+
+describe('POST /api/whatsapp/templates/sync — one-tap login codes (v3.1-d)', () => {
+  afterEach(() => vi.unstubAllEnvs())
+  const app = { package_name: 'com.example.app', signature_hash: 'K8a/AINcGX7' }
+  const otp = (button: Record<string, unknown>) => ({
+    id: 'meta-otp', name: 'otp', language: 'en_US', status: 'APPROVED', category: 'AUTHENTICATION',
+    components: [{ type: 'BODY', text: '{{1}} is your code' }, { type: 'BUTTONS', buttons: [button] }],
+  })
+  const synced = async (button: Record<string, unknown>) => {
+    metaReturns([otp(button)])
+    expect((await POST(syncRequest())).status).toBe(200)
+    return state.updates[0]
+  }
+  const stored = { id: 'row-1', template_kind: 'authentication', cards: null, auth_options: { otp_type: 'ONE_TAP', supported_apps: [app] } }
+
+  it('reads one as a login code with its apps, in both of Meta\'s forms, while the switch is on', async () => {
+    vi.stubEnv('TEMPLATE_ONE_TAP_ENABLED', 'true')
+    state.existing = { id: 'row-1', template_kind: 'standard', cards: null }
+    for (const form of [{ supported_apps: [app] }, app]) {
+      state.updates.length = 0
+      expect(await synced({ type: 'OTP', otp_type: 'ONE_TAP', autofill_text: 'Autofill', ...form }))
+        .toMatchObject({ template_kind: 'authentication', auth_options: { otp_type: 'ONE_TAP', autofill_text: 'Autofill', supported_apps: [app] } })
+    }
+  })
+
+  it('stays a standard row, as before, while the switch is off', async () => {
+    vi.stubEnv('TEMPLATE_ONE_TAP_ENABLED', '')
+    state.existing = { id: 'row-1', template_kind: 'standard', cards: null }
+    expect(await synced({ type: 'OTP', otp_type: 'ONE_TAP', supported_apps: [app] })).toMatchObject({ template_kind: 'standard' })
+  })
+
+  it.each(['true', ''])('keeps a stored one when Meta lists its button as a link (switch %j)', async (flag) => {
+    vi.stubEnv('TEMPLATE_ONE_TAP_ENABLED', flag)
+    state.existing = stored
+    expect(await synced({ type: 'URL', text: 'Copy code', url: 'https://www.whatsapp.com/otp/code/?code=otp{{1}}' }))
+      .toMatchObject({ template_kind: 'authentication', auth_options: stored.auth_options, buttons: null })
+  })
+
+  it('keeps the stored apps when Meta leaves them out, and reads a copy code as before', async () => {
+    vi.stubEnv('TEMPLATE_ONE_TAP_ENABLED', 'true')
+    state.existing = stored
+    expect((await synced({ type: 'OTP', otp_type: 'ONE_TAP' })).auth_options).toMatchObject({ otp_type: 'ONE_TAP', supported_apps: [app] })
+    state.updates.length = 0
+    expect((await synced({ type: 'OTP', otp_type: 'COPY_CODE', text: 'Copy' })).auth_options).toMatchObject({ otp_type: 'COPY_CODE', button_text: 'Copy' })
   })
 })

@@ -10,7 +10,10 @@
 //            masked for the provider, classified and answered in ONE model call
 //            (sentiment, intent, reply). Health topics, spam, hidden comments,
 //            guard-blocked and over-long drafts are recorded as expired with an
-//            error_code (so they are never read again), not as drafts.
+//            error_code (so they are never read again), not as drafts. A reply
+//            under a comment is skipped while its account ignores them (igp-a).
+//            A comment hidden automatically is never read. One the model calls
+//            spam is hidden too when the account asks for it (igp-e).
 //   post     approved rows, one public reply each
 //
 // Nothing is posted in public on the model's say-so alone:
@@ -24,6 +27,8 @@
 // outbound intent `ig-comment-reply:{commentId}` (shared with the flow's "Reply
 // to comment" step), so a comment gets at most one public reply and an
 // ambiguous outcome is recorded as `unknown` for reconciliation, never re-sent.
+// Over the account's own hourly or per-post limit (igp-b) an approved reply is
+// not posted: it ends as `failed` with code `capped`, without an intent or a retry.
 // The workspace's daily cap counts drafts since midnight IST. No comment text,
 // draft, token or provider message is ever logged: only counts and codes.
 import { z } from 'zod';
@@ -46,9 +51,11 @@ import { redactForProvider } from '@/lib/ai/safety/redact';
 import { delimitUntrusted } from '@/lib/ai/safety/untrusted';
 import { logAiEvent } from '@/lib/ai/log';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
-import { instagramConfig, missingScopes } from './config';
+import { queueAutoHide } from './comment-auto-hide';
+import { instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, missingScopes } from './config';
 import { recordHealthTx } from './health';
 import { isMetaThrottle, isMetaTokenInvalid, getComment, metaErrorCode, onConnection, validCommentReply } from './graph';
+import { isOwnComment, ownCommentsKnown } from './own-comment';
 import { postCommentPublicReply } from './private-reply';
 import { INSTAGRAM_AI_COMMENTS_JOB } from './jobs';
 
@@ -178,9 +185,11 @@ interface Candidate {
   media_id: string | null;
   instagram_account_id: string;
   ig_user_id: string;
+  username: string | null;
   access_token_enc: string;
   scopes: string[] | null;
   connection_kind: string | null;
+  auto_hide_ai_spam: boolean;
 }
 
 async function insertRow(tx: TenantTransaction, accountId: string, c: Candidate, row: {
@@ -217,12 +226,13 @@ async function draftOne(accountId: string, c: Candidate, settings: SettingsRow, 
   };
 
   const tokenEnc = c.access_token_enc;
-  let text: string | null;
+  let text: string | null, author: string | null;
   try {
     const comment = await onConnection(c.connection_kind, () => getComment(c.comment_id, decrypt(tokenEnc)));
     // A hidden comment is the account's own moderation decision: never answered.
     if (comment.hidden === true) return skip('comment_unavailable');
     text = comment.text?.trim() || null;
+    author = comment.username;
   } catch (error) {
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) {
       if (isMetaThrottle(error)) return 'stop';
@@ -253,7 +263,7 @@ async function draftOne(accountId: string, c: Candidate, settings: SettingsRow, 
   // One source event per comment: a retried run never meters or bills it twice.
   let reservation;
   try {
-    reservation = await reserveAi(accountId, `igai:${c.event_id}`, { site: 'instagram_comment_reply', tokens: chatTokenEstimate(systemPrompt, messages, 400) }, getWorkerPrisma());
+    reservation = await reserveAi(accountId, `igai:${c.event_id}`, { site: 'instagram_comment_reply', tokens: chatTokenEstimate(systemPrompt, messages, 400), keySource: config.keySource }, getWorkerPrisma());
   } catch (error) {
     if (error instanceof PlanLimitError) {
       logAiEvent({ feature: 'instagram_comment', reason: 'quota', accountId });
@@ -281,7 +291,20 @@ async function draftOne(accountId: string, c: Candidate, settings: SettingsRow, 
     // Recorded as skipped: an unparseable answer would otherwise be asked for again every run until the comment is a day old.
     return skip('reply_invalid');
   }
-  if (draft.intent === 'spam') return skip('spam', draft.sentiment, 'spam');
+  if (draft.intent === 'spam') {
+    // Never the account's own comment, as in the webhook path (process-webhook).
+    const mayHide = c.auto_hide_ai_spam && instagramCommentAutoHideEnabled() && ownCommentsKnown(c.connection_kind, c.username)
+      && !isOwnComment({ fromIgsid: null, fromUsername: author ?? undefined }, c.ig_user_id, c.username, true);
+    const mediaId = mayHide ? c.media_id : null;
+    if (!mediaId) return skip('spam', draft.sentiment, 'spam');
+    // One transaction: the skip row keeps the comment from being read again, so the hide must not be lost after it.
+    // Over the hourly limit for automatic hides the comment is recorded as not hidden instead.
+    await worker(accountId, async (tx) => {
+      await insertRow(tx, accountId, c, { sentiment: draft.sentiment, intent: 'spam', reply: '-', auto: false, skip: 'spam' });
+      await queueAutoHide(tx, { accountId, instagramAccountId: c.instagram_account_id, mediaId, commentId: c.comment_id, reason: 'ai_spam' });
+    });
+    return 'skipped';
+  }
   if (!draft.reply) return skip('no_reply', draft.sentiment, draft.intent);
   // The same output guards as every customer-facing AI text: no medical or status claims, only listed links.
   const guarded = guardCustomerText(draft.reply, { allow: urlAllowlist({ profile }), healthWorkspace: healthy });
@@ -301,7 +324,7 @@ async function draftOne(accountId: string, c: Candidate, settings: SettingsRow, 
 async function findCandidates(accountId: string, limit: number): Promise<Candidate[]> {
   return worker(accountId, (tx) => tx.$queryRaw<Candidate[]>(Prisma.sql`
     SELECT e.id::text AS event_id, e.comment_id, e.media_id, e.instagram_account_id::text AS instagram_account_id,
-      a.ig_user_id, a.access_token_enc, a.scopes, a.connection_kind
+      a.ig_user_id, a.username, a.access_token_enc, a.scopes, a.connection_kind, a.auto_hide_ai_spam
     FROM instagram_comment_events e
     JOIN instagram_accounts a ON a.account_id=e.account_id AND a.id=e.instagram_account_id
     LEFT JOIN instagram_ai_comment_queue q ON q.account_id=e.account_id AND q.comment_event_id=e.id
@@ -314,6 +337,9 @@ async function findCandidates(accountId: string, limit: number): Promise<Candida
       AND e.private_reply_status IN ('none','no_rule')
       AND e.received_at > now() - make_interval(hours => ${COMMENT_MAX_AGE_HOURS})
       AND ct.blocked_at IS NULL
+      AND NOT (${instagramIgnoreThreadRepliesEnabled()}::boolean AND a.ignore_thread_replies AND e.parent_comment_id IS NOT NULL)
+      AND NOT EXISTS (SELECT 1 FROM instagram_comment_actions x WHERE x.account_id=e.account_id
+        AND x.instagram_account_id=e.instagram_account_id AND x.comment_id=e.comment_id AND x.source='auto')
     ORDER BY e.received_at ASC
     LIMIT ${limit}`));
 }
@@ -378,7 +404,9 @@ async function postApproved(accountId: string, summary: AiCommentRunSummary): Pr
   for (const row of rows) {
     let outcome: Awaited<ReturnType<typeof postCommentPublicReply>>;
     try {
-      outcome = await postCommentPublicReply(accountId, row.comment_event_id, row.reply_text);
+      outcome = await postCommentPublicReply(accountId, row.comment_event_id, row.reply_text,
+        // Someone (or the auto-approve rule) chose this reply, so "1 in N comments" and the catch-up gate do not apply to it.
+        { sample: false, approved: true });
     } catch (error) {
       // The next run asks again: the outbound intent decides whether Meta may be called.
       console.error('[instagram] ai comment post failed', error instanceof Error ? error.name : 'unknown');
@@ -406,7 +434,7 @@ async function postApproved(accountId: string, summary: AiCommentRunSummary): Pr
       await settle('unknown', 'outcome_unknown');
       summary.unknown++;
     } else {
-      await settle('failed', outcome === 'rejected' ? 'meta_rejected' : 'account_unavailable');
+      await settle('failed', outcome === 'rejected' ? 'meta_rejected' : outcome.startsWith('capped_') ? 'capped' : 'account_unavailable');
       summary.failed++;
     }
   }

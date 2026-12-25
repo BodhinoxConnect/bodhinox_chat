@@ -3,10 +3,11 @@
 import { ALL_INBOXES_PATH, channelPath, type InstagramTool } from '@/lib/channels/routes';
 import type { Feature } from '@/lib/billing/entitlements-catalogue';
 import type { Channel } from '@/types';
+import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 
 export type SectionId =
-  | 'home' | 'inbox' | 'contacts' | 'automation' | 'campaigns' | 'ai'
-  | 'sales' | 'products' | 'store' | 'analytics' | 'settings';
+  | 'home' | 'inbox' | 'contacts' | 'automation' | 'campaigns' | 'ads' | 'ai'
+  | 'sales' | 'orders' | 'products' | 'store' | 'analytics' | 'settings';
 
 export interface SectionTab {
   href: string;
@@ -14,6 +15,8 @@ export interface SectionTab {
   labelKey: string;
   /** Names the channel when a section has one tab per channel ("Rules · Instagram"). */
   channel?: Channel;
+  /** Shown under the "More" tab instead of in the row, so a section shows four tabs plus More (the UI pattern). */
+  more?: boolean;
 }
 
 export interface Section {
@@ -22,12 +25,23 @@ export interface Section {
   /** Key in the Sidebar namespace. */
   labelKey: string;
   tabs: SectionTab[];
+  /** The page is a full-bleed frame (Contacts): below lg the tab row above it brings its own padding. */
+  framed?: boolean;
+  /** From lg the tabs are a left list inside the page (Contacts, like the Inbox), so the header shows no tab row. */
+  railTabs?: boolean;
   /** The unread badge: one channel's conversations, or every channel's. */
   unread?: Channel | 'all';
 }
 
-/** No section has more tabs than this: more would not fit one row of tabs. */
-export const MAX_TABS = 5;
+/** Automation › Basic: each channel's always-on replies. */
+export const AUTOMATION_BASIC_PATH = '/automation/basic';
+/** Automation's other tabs, as ManyChat lays them out: every keyword, sequences, rules. */
+export const AUTOMATION_KEYWORDS_PATH = '/automation/keywords';
+export const AUTOMATION_SEQUENCES_PATH = '/automation/sequences';
+export const AUTOMATION_RULES_PATH = '/automation/rules';
+
+/** No section has more tabs than this. The row shows four; the rest sit under More. */
+export const MAX_TABS = 7;
 
 /** The channels the nav shows. With none known (still loading, or a load failed) the no-row default: WhatsApp. */
 export function navChannels(enabled: readonly Channel[] | null | undefined): Channel[] {
@@ -40,30 +54,41 @@ export function navChannels(enabled: readonly Channel[] | null | undefined): Cha
 const under = (pathname: string, href: string) =>
   !href.includes('?') && (pathname === href || pathname.startsWith(`${href}/`));
 
-/** The sections for a workspace's enabled channels, in sidebar order (Settings last). */
-export function buildSections(enabled: readonly Channel[] | null | undefined): Section[] {
+/**
+ * The sections for a workspace's enabled channels, in sidebar order (Settings last). `webchat`
+ * (v1.2-w3, the workspace has a website chat widget): web chats are listed only in the All view, so
+ * Inbox links there even with one channel enabled. `tasks` (v1.3-h, its switch is on): Leads has a Tasks tab. `tickets` (v2.2-e): and a Tickets tab.
+ */
+export function buildSections(enabled: readonly Channel[] | null | undefined, opts?: { webchat?: boolean; tasks?: boolean; tickets?: boolean }): Section[] {
   const channels = navChannels(enabled);
-  const both = channels.length > 1;
+  const both = channels.length > 1 || opts?.webchat === true;
   const sections: Section[] = [
     { id: 'home', href: '/dashboard', labelKey: 'home', tabs: [] },
     both
       ? { id: 'inbox', href: ALL_INBOXES_PATH, labelKey: 'inbox', tabs: [], unread: 'all' }
       : { id: 'inbox', href: channelPath(channels[0], 'inbox'), labelKey: 'inbox', tabs: [], unread: channels[0] },
     {
-      id: 'contacts', href: '/contacts', labelKey: 'contacts',
+      // Four tabs and More, like every section; Find duplicates (admins) is in All contacts' menu.
+      id: 'contacts', href: '/contacts', labelKey: 'contacts', framed: true, railTabs: true,
       tabs: [
         { href: '/contacts', labelKey: 'people' },
         { href: '/contacts/segments', labelKey: 'segments' },
-        { href: '/contacts/fields', labelKey: 'customFields' },
+        { href: '/contacts/lists', labelKey: 'lists' },
+        { href: '/contacts/tags', labelKey: 'tags' },
+        { href: '/contacts/fields', labelKey: 'customFields', more: true },
+        ...(callingPublicEnabled() ? [{ href: '/contacts/calls', labelKey: 'callHistory', more: true }] : []),
       ],
     },
     {
       id: 'automation', href: '/automation', labelKey: 'automation',
-      // Flows, rules and sequences share one list at /automation (All / Flows / Rules / Sequences);
-      // the per-channel rule pages keep their URLs and open from that list.
+      // Automations, Always-on replies and Keywords, both channels in each; Sequences and Rules
+      // under More. The per-channel pages keep their URLs and open under the tab they belong to.
       tabs: [
-        { href: '/automation', labelKey: 'automation' },
-        ...(channels.includes('instagram') ? [{ href: channelPath('instagram', 'home'), labelKey: 'instagramTools' }] : []),
+        { href: '/automation', labelKey: 'automations' },
+        { href: AUTOMATION_BASIC_PATH, labelKey: 'alwaysOn' },
+        { href: AUTOMATION_KEYWORDS_PATH, labelKey: 'keywords' },
+        { href: AUTOMATION_SEQUENCES_PATH, labelKey: 'sequences', more: true },
+        { href: AUTOMATION_RULES_PATH, labelKey: 'rules', more: true },
       ],
     },
   ];
@@ -71,49 +96,65 @@ export function buildSections(enabled: readonly Channel[] | null | undefined): S
     sections.push({
       id: 'campaigns', href: channelPath('whatsapp', 'broadcasts'), labelKey: 'campaigns',
       tabs: [
-        { href: channelPath('whatsapp', 'broadcasts'), labelKey: 'broadcasts' },
+        { href: channelPath('whatsapp', 'broadcasts'), labelKey: 'allCampaigns' },
         { href: channelPath('whatsapp', 'templates'), labelKey: 'templates' },
-        // The prototype's order: Broadcasts, Templates, Ads, Forms.
-        { href: channelPath('whatsapp', 'ads'), labelKey: 'ads' },
         { href: channelPath('whatsapp', 'forms'), labelKey: 'forms' },
       ],
     });
+    // Its views are the page's own side menu (ads-rail.tsx), so no tabs here.
+    sections.push({ id: 'ads', href: channelPath('whatsapp', 'ads'), labelKey: 'ads', tabs: [] });
   }
   sections.push(
     { id: 'ai', href: '/agents', labelKey: 'ai', tabs: [] },
     {
-      id: 'sales', href: '/pipelines', labelKey: 'sales',
+      // Leads (the id stays 'sales'): the people who may buy, and the work around them.
+      id: 'sales', href: '/pipelines', labelKey: 'leads',
       tabs: [
         { href: '/pipelines', labelKey: 'pipelines' },
         { href: '/appointments', labelKey: 'appointments' },
+        ...(opts?.tasks ? [{ href: '/tasks', labelKey: 'tasks' }] : []),
+        ...(opts?.tickets ? [{ href: '/tickets', labelKey: 'tickets' }] : []),
+      ],
+    },
+    {
+      // Orders and the money they bring, beside Products and the online store (Shopify's way).
+      id: 'orders', href: '/commerce/orders', labelKey: 'orders',
+      tabs: [
         { href: '/commerce/orders', labelKey: 'orders' },
+        { href: '/commerce/orders/customers', labelKey: 'shopCustomers', more: true },
+        { href: '/commerce/orders/abandoned', labelKey: 'abandonedCarts', more: true },
         { href: '/commerce/payments', labelKey: 'payments' },
       ],
     },
     {
       id: 'products', href: '/commerce/catalogue', labelKey: 'productsSection',
       tabs: [
-        { href: '/commerce/catalogue', labelKey: 'catalogue' },
-        { href: '/commerce/products', labelKey: 'whatsappSync' },
+        { href: '/commerce/catalogue', labelKey: 'allProducts' },
+        { href: '/commerce/products', labelKey: 'whatsappSync', more: true },
       ],
     },
     {
-      id: 'store', href: '/commerce/store', labelKey: 'store',
+      id: 'store', href: '/commerce/store', labelKey: 'onlineStore',
       tabs: [
-        { href: '/commerce/store', labelKey: 'onlineStore' },
+        { href: '/commerce/store', labelKey: 'store' },
+        { href: '/commerce/store/discounts', labelKey: 'discounts' },
+        { href: '/commerce/store/posts', labelKey: 'shopBlog' },
         { href: '/commerce/reviews', labelKey: 'reviews' },
-        { href: '/commerce/settings', labelKey: 'storeSettings' },
-        { href: '/commerce/insights', labelKey: 'shopReports' },
+        { href: '/commerce/store/files', labelKey: 'shopFiles', more: true },
+        { href: '/commerce/settings', labelKey: 'storeSettings', more: true },
       ],
     },
     {
+      // Every number in one place: the shop's reports sit here too.
       id: 'analytics', href: '/analytics', labelKey: 'analytics',
       tabs: [
         { href: '/analytics', labelKey: 'analyticsOverview' },
+        { href: '/analytics/custom', labelKey: 'analyticsCustom' },
         { href: '/analytics/conversations', labelKey: 'analyticsConversations' },
-        { href: '/analytics/team', labelKey: 'analyticsTeam' },
-        { href: '/analytics/campaigns', labelKey: 'campaignResults' },
-        { href: '/reports', labelKey: 'reports' },
+        { href: '/commerce/insights', labelKey: 'store' },
+        { href: '/analytics/campaigns', labelKey: 'campaignResults', more: true },
+        { href: '/analytics/team', labelKey: 'analyticsTeam', more: true },
+        { href: '/reports', labelKey: 'reports', more: true },
       ],
     },
     { id: 'settings', href: '/settings', labelKey: 'settings', tabs: [] },
@@ -124,14 +165,15 @@ export function buildSections(enabled: readonly Channel[] | null | undefined): S
 /** The sidebar's quiet groups (Settings sits apart at the bottom). A null label is the unlabelled top group. */
 const SIDEBAR_GROUPS: { labelKey: string | null; ids: SectionId[] }[] = [
   { labelKey: null, ids: ['home', 'inbox', 'contacts'] },
-  { labelKey: 'groupGrow', ids: ['automation', 'campaigns', 'ai'] },
-  { labelKey: 'groupSell', ids: ['sales', 'products', 'store'] },
+  { labelKey: 'groupGrow', ids: ['campaigns', 'ads', 'automation', 'ai'] },
+  { labelKey: 'groupSell', ids: ['sales', 'orders', 'products', 'store'] },
   { labelKey: 'groupInsights', ids: ['analytics'] },
 ];
 
 export function sidebarGroups(sections: readonly Section[]): { labelKey: string | null; sections: Section[] }[] {
   return SIDEBAR_GROUPS
-    .map((group) => ({ labelKey: group.labelKey, sections: sections.filter((s) => group.ids.includes(s.id)) }))
+    // In the group's own order (Campaigns before Automation), whatever order the sections were built in.
+    .map((group) => ({ labelKey: group.labelKey, sections: group.ids.flatMap((id) => sections.filter((s) => s.id === id)) }))
     .filter((group) => group.sections.length > 0);
 }
 
@@ -151,14 +193,13 @@ export function sectionFor(pathname: string, sections: readonly Section[]): Sect
 export function activeTab(pathname: string, section: Section): SectionTab | null {
   const matching = section.tabs.filter((tab) => under(pathname, tab.href));
   if (matching.length) return matching.sort((a, b) => b.href.length - a.href.length)[0];
-  // Rules (the old channel-less URLs too), sequences and the Instagram automation rail open from the one Automation list.
-  if (/^\/((whatsapp|instagram)\/)?automations(\/|$)/.test(pathname) || /^\/(instagram\/(sequences|basics)|whatsapp\/sequences)(\/|$)/.test(pathname)) {
-    return section.tabs.find((tab) => tab.href === '/automation') ?? null;
-  }
-  // Instagram tools other than its home page sit under the Instagram tools tab.
-  if (/^\/instagram(\/|$)/.test(pathname) && !/^\/instagram\/(automations|inbox)(\/|$)/.test(pathname)) {
-    return section.tabs.find((tab) => tab.labelKey === 'instagramTools') ?? null;
-  }
+  const tabAt = (href: string) => section.tabs.find((tab) => tab.href === href) ?? null;
+  // Rules (the old channel-less URLs too) sit under Rules, sequences under Sequences.
+  if (/^\/((whatsapp|instagram)\/)?automations(\/|$)/.test(pathname)) return tabAt(AUTOMATION_RULES_PATH);
+  if (/^\/(instagram|whatsapp)\/sequences(\/|$)/.test(pathname)) return tabAt(AUTOMATION_SEQUENCES_PATH);
+  // Instagram's always-on replies are Basic; its other tools (home, comments, quick setups) My Automations.
+  if (/^\/instagram\/(basics|default-reply|conversation-starters|menu|subscription)(\/|$)/.test(pathname)) return tabAt(AUTOMATION_BASIC_PATH);
+  if (/^\/instagram(\/|$)/.test(pathname) && !/^\/instagram\/inbox(\/|$)/.test(pathname)) return tabAt('/automation');
   if (/^\/(flows|whatsapp\/flows|instagram\/flows)(\/|$)/.test(pathname)) return section.tabs.find((tab) => tab.href === '/automation') ?? null;
   return null;
 }
@@ -197,11 +238,12 @@ export function featureForPath(href: string): Feature | null {
 export const OUTSIDE_PAGES: readonly { href: string; labelKey: string }[] = [
   { href: '/notifications', labelKey: 'notifications' },
   { href: '/workspaces', labelKey: 'workspaces' },
+  { href: '/support', labelKey: 'support' },
 ];
 
 // Instagram's own pages under Automation: the tool name is also its Sidebar label key.
 const INSTAGRAM_PAGES: readonly InstagramTool[] = [
-  'comments', 'conversationStarters', 'defaultReply', 'quickAutomations', 'refLinks', 'menu', 'insights',
+  'comments', 'conversationStarters', 'defaultReply', 'refLinks', 'menu', 'insights',
   'basics', 'sequences', 'subscription',
 ];
 
@@ -228,7 +270,8 @@ export function breadcrumbFor(pathname: string, sections: readonly Section[]): C
   if (tab && tab.labelKey !== section.labelKey) crumbs.push({ labelKey: tab.labelKey, href: tab.href });
   const tool = INSTAGRAM_PAGES.map((name) => ({ labelKey: name, href: channelPath('instagram', name) }))
     .find((page) => under(pathname, page.href));
-  if (section.id === 'automation' && tool && tool.href !== tab?.href) crumbs.push(tool);
+  // An Instagram tool named like its tab (Sequences under Sequences) is not repeated.
+  if (section.id === 'automation' && tool && tool.href !== tab?.href && tool.labelKey !== tab?.labelKey) crumbs.push(tool);
   const last = crumbs[crumbs.length - 1];
   // The last crumb is the current page unless the page sits deeper (a record): then it stays a link.
   if (last.href === pathname) delete last.href;

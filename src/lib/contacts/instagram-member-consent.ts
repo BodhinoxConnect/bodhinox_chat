@@ -19,7 +19,7 @@ export async function setInstagramConsentByMember(
       FROM contacts c WHERE c.account_id=${tenant.accountId}::uuid AND c.id=${contactId}::uuid FOR UPDATE OF c`;
     if (!rows[0]) return 'not_found';
     if (!rows[0].has_identity) return 'no_identity';
-    const changed = await setChannelConsent(tx, tenant.accountId, contactId, 'instagram', state);
+    const changed = await setChannelConsent(tx, tenant.accountId, contactId, 'instagram', state, 'agent');
     if (changed) {
       await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
         VALUES(${tenant.accountId}::uuid, ${tenant.userId}::uuid, 'contact.consent_changed', ${contactId},

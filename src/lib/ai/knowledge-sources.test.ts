@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // A fake tenant transaction: enough SQL routing to drive the job handler without a database.
 // Every plan feature is on here; the plan gates themselves are covered by plan-feature-locks.integration.test.ts.
@@ -96,7 +96,7 @@ vi.mock('@/lib/billing/entitlements', async (original) => ({
 import type { CrawlFetcher } from './crawler'
 import { PlanLimitError } from '@/lib/billing/entitlements'
 import {
-  createSource, deleteSource, handleCrawlSourceJob, KnowledgeSourceError, listSources, parseSourceInput, queueReindexAllSources,
+  createSource, deleteSource, exactFieldsOf, handleCrawlSourceJob, KnowledgeSourceError, listSources, parseContentInput, parseSourceInput, queueReindexAllSources,
   recrawlSource, REINDEX_BATCH,
 } from './knowledge-sources'
 
@@ -113,7 +113,8 @@ const fetcher: CrawlFetcher = async (url) => site[url]
 
 const ingest = vi.fn(async () => {})
 const deps = () => ({
-  fetcher, ingest, embeddingsKey: { key: 'sk-test', corrupt: false }, sleep: async () => {}, delayMs: 0,
+  fetcher, ingest, embedding: { provider: 'openai', apiKey: 'sk-test', previousApiKey: null, model: 'text-embedding-3-small', baseUrl: null, keySource: 'platform' as const },
+  sleep: async () => {}, delayMs: 0,
   now: () => (h.clock += 1), budgetMs: 1_000_000,
 })
 
@@ -157,6 +158,39 @@ describe('parseSourceInput', () => {
   })
 })
 
+describe('exact answers (ie-h)', () => {
+  afterEach(() => { vi.unstubAllEnvs() })
+  const qa = { question: 'Your timings?', answer: '9 to 5' }
+  const five = ['a', 'b', 'c', 'd', 'x'.repeat(300)]
+
+  it('takes the two optional keys on create and edit', () => {
+    const extra = { exact: true, alt_questions: five }
+    expect(parseSourceInput({ kind: 'qa', ...qa, ...extra })).toEqual({ kind: 'qa', ...qa, ...extra })
+    expect(parseContentInput({ ...qa, ...extra })).toEqual({ ...qa, ...extra })
+    expect(parseContentInput(qa)).toEqual(qa)
+  })
+  it.each([
+    [{ alt_questions: [...five, 'f'] }], [{ alt_questions: [' '] }], [{ alt_questions: ['x'.repeat(301)] }], [{ exact: 'yes' }], [{ exact_answer: true }],
+  ])('refuses %j', (extra) => {
+    expect(() => parseSourceInput({ kind: 'qa', ...qa, ...extra })).toThrow(expect.objectContaining({ code: 'invalid_input' }))
+    expect(() => parseContentInput({ ...qa, ...extra })).toThrow(expect.objectContaining({ code: 'invalid_input' }))
+  })
+  it('stores nothing while the switch is off or the choice is left out', () => {
+    vi.stubEnv('AI_EXACT_ANSWERS_ENABLED', '')
+    expect(exactFieldsOf({ ...qa, exact: true, alt_questions: ['a'] })).toBeNull()
+    vi.stubEnv('AI_EXACT_ANSWERS_ENABLED', 'true')
+    expect(exactFieldsOf({ ...qa, alt_questions: ['a'] })).toBeNull()
+  })
+  it('drops wordings that say the same, and all of them when the pair is not exact', () => {
+    vi.stubEnv('AI_EXACT_ANSWERS_ENABLED', 'true')
+    const alt_questions = ['Hi, YOUR timings', 'Open when?', 'open WHEN', '???', 'Opening hours']
+    expect(exactFieldsOf({ ...qa, exact: true, alt_questions })).toEqual({ exact: true, alts: ['Open when?', 'Opening hours'] })
+    expect(exactFieldsOf({ ...qa, exact: false, alt_questions })).toEqual({ exact: false, alts: [] })
+    // Wordings left out: the stored ones stay.
+    expect(exactFieldsOf({ ...qa, exact: true })).toEqual({ exact: true, alts: null })
+  })
+})
+
 describe('roles', () => {
   it('needs admin to add, re-crawl or delete and a member to list', async () => {
     const agent = { accountId: ACCOUNT, role: 'agent' as const }
@@ -175,11 +209,12 @@ describe('roles', () => {
 })
 
 describe('handleCrawlSourceJob', () => {
-  it('marks the source failed without an embeddings key and fetches nothing', async () => {
+  it('still crawls and indexes for keyword search without any embeddings (no key is asked for)', async () => {
     const spy = vi.fn(fetcher)
-    await handleCrawlSourceJob(ACCOUNT, { sourceId: SOURCE, runId: RUN }, { ...deps(), fetcher: spy, embeddingsKey: { key: null, corrupt: false } })
-    expect(h.statusUpdates).toEqual([{ status: 'failed', error: 'embeddings_key_missing' }])
-    expect(spy).not.toHaveBeenCalled()
+    await handleCrawlSourceJob(ACCOUNT, { sourceId: SOURCE, runId: RUN }, { ...deps(), fetcher: spy, embedding: null })
+    expect(spy).toHaveBeenCalled()
+    expect(h.statusUpdates).not.toContainEqual(expect.objectContaining({ error: 'embeddings_key_missing' }))
+    for (const call of ingest.mock.calls as unknown[][]) expect(call[2]).toEqual({ embedding: null })
   })
 
   it('does nothing for a deleted or finished source', async () => {
@@ -258,7 +293,7 @@ describe('handleCrawlSourceJob', () => {
     const spy = vi.fn(fetcher)
     await handleCrawlSourceJob(ACCOUNT, { sourceId: SOURCE, runId: RUN }, { ...deps(), fetcher: spy })
     expect(spy).not.toHaveBeenCalled()
-    expect(ingest).toHaveBeenCalledWith({}, ACCOUNT, { embeddingsApiKey: 'sk-test' }, 'd1', 'Our hours are 9 to 5.')
+    expect(ingest).toHaveBeenCalledWith({}, ACCOUNT, { embedding: expect.objectContaining({ apiKey: 'sk-test', keySource: 'platform' }) }, 'd1', 'Our hours are 9 to 5.')
     expect(h.docs[0].hash).toMatch(/^[0-9a-f]{64}$/)
     expect(h.statusUpdates.at(-1)).toEqual({ status: 'ready', error: null })
   })

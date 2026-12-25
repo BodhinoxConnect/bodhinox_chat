@@ -97,7 +97,7 @@ function TeamContent() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" data-support-area="platform.team">
       <ConsolePageHeader title={t('title')} description={t('intro')} />
       {failed && <ConsoleError message={t('loadFailed')} onRetry={() => { setFailed(false); void load(); }} />}
       {!staff && !failed && <TableSkeleton columns={5} rows={3} />}

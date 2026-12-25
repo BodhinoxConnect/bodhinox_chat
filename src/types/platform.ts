@@ -200,6 +200,132 @@ export interface PlatformJobBacklogRow {
   oldest: string | null;
 }
 
+/**
+ * A WhatsApp webhook entry no workspace or number took (deduplicated, counted). Meta ids and enum
+ * names only: never message content.
+ */
+export interface PlatformUnroutableWebhookRow {
+  field: string;
+  /** entry.id: usually the WABA id; '' when Meta sent none. */
+  entryId: string;
+  phoneNumberId: string;
+  event: string;
+  reason: 'no_workspace' | 'no_number' | 'unhandled' | 'overflow';
+  hits: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+}
+
+/**
+ * One slow database statement shape (crm_platform_slow_queries, v1.1-b): literals replaced by ?,
+ * never parameters or values. Times in milliseconds.
+ */
+export interface PlatformSlowQueryRow {
+  fingerprint: string;
+  dbRole: 'app' | 'auth' | 'worker' | 'platform';
+  shape: string;
+  hits: number;
+  totalMs: number;
+  maxMs: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+}
+
+/**
+ * A WhatsApp number in the console's WhatsApp accounts list (crm_platform_whatsapp_numbers). Ids, Meta's
+ * stored status values and categories only: never a token, verify token, forms key, account detail or message.
+ */
+export interface PlatformWhatsAppNumberRow {
+  id: string;
+  accountId: string;
+  accountName: string;
+  displayName: string | null;
+  /** Digits only, as Meta reports it; null until the health sync or a connect fills it. */
+  displayPhoneNumber: string | null;
+  phoneNumberId: string;
+  wabaId: string | null;
+  status: string;
+  /** Not 'disconnected' and a token is stored. */
+  connected: boolean;
+  /** 'embedded_signup' when an Embedded Signup connected it, else 'token' (manual connect with a token). */
+  connectedVia: 'embedded_signup' | 'token';
+  qualityRating: string | null;
+  messagingLimitTier: string | null;
+  nameStatus: string | null;
+  /** The current health check failure category ('token', 'unavailable', ...), null when the last check passed. */
+  healthError: string | null;
+  healthCheckedAt: string | null;
+  /** Meta's current account problem event name (account_update and friends), null when none. */
+  accountIssue: string | null;
+  accountIssueAt: string | null;
+  connectedAt: string | null;
+  /** The WABA's payment method ('added' | 'missing'), business verification and account review status; null until the health sync reads them. */
+  paymentMethodStatus: string | null;
+  businessVerificationStatus: string | null;
+  accountReviewStatus: string | null;
+  /** Disconnected, failing its health check, quality RED or a current Meta account problem. */
+  hasProblem: boolean;
+}
+
+/** One Embedded Signup attempt (audit_logs whatsapp_number.embedded_signup_*), fixed fields only. */
+export interface PlatformEmbeddedSignupRow {
+  id: string;
+  at: string;
+  accountId: string | null;
+  accountName: string | null;
+  outcome: 'connected' | 'failed';
+  attempt: 'connect' | 'retry' | null;
+  /** The failure code ('codeExchangeFailed', 'pinMismatch', ...); null on success. */
+  code: string | null;
+  step: string | null;
+  httpStatus: number | null;
+  metaCode: string | null;
+  metaSubcode: string | null;
+  fbtraceId: string | null;
+  /** A success that created a new number (counts toward the weekly onboarding limit). */
+  created: boolean;
+}
+
+/** WABAs newly onboarded through Embedded Signup in the last rolling 7 days, against Meta's limit. */
+export interface PlatformOnboardingWeek {
+  count: number;
+  limit: number;
+  /** 'warning' from 80% of the limit, 'limit' at 100%. */
+  level: 'ok' | 'warning' | 'limit';
+}
+
+/** GET /api/platform/whatsapp response. */
+export interface PlatformWhatsAppAccounts {
+  numbers: PlatformWhatsAppNumberRow[];
+  /** More numbers match than the list shows (the first 1000). */
+  truncated: boolean;
+  signups: PlatformEmbeddedSignupRow[];
+  onboarding: PlatformOnboardingWeek;
+}
+
+/** A shop's own web address in the console's list (crm_platform_shop_domains, v1.4-f). Never an unproven claim. */
+export interface PlatformShopDomainRow {
+  id: string;
+  accountId: string;
+  accountName: string;
+  handle: string | null;
+  hostname: string;
+  status: 'verified' | 'active' | 'stopped' | 'removing';
+  /** The records the hosting console gave for this address, typed in by staff. */
+  cnameTarget: string | null;
+  txtName: string | null;
+  txtValue: string | null;
+  verifiedAt: string | null;
+  activatedAt: string | null;
+  updatedAt: string | null;
+  /** Why a stopped address was stopped, or a proven one's record was missed at its last check. */
+  checkError: 'not_found' | 'mismatch' | 'taken' | null;
+  lastCheckedAt: string | null;
+  /** The same address is proven by another workspace too: it must stay in the hosting console. */
+  liveElsewhere: boolean;
+}
+export type PlatformShopDomainAction = 'records' | 'activate' | 'deactivate' | 'release' | 'purge';
+
 /** A failed job (last 7 days) in the Health console. No payload or error text. */
 export interface PlatformFailedJobRow {
   id: string;
@@ -523,5 +649,6 @@ export const PLATFORM_DB_ERRORS = ['unknown_plan', 'invalid_plan_terms', 'plan_l
   'invalid_payment', 'invalid_staff_email', 'invalid_staff_role', 'staff_exists', 'unknown_staff', 'staff_self',
   'demo_exists', 'demo_owner_invalid', 'no_demo', 'demo_workspace', 'own_workspace', 'live_subscription', 'name_mismatch', 'locked_workspace',
   'invalid_entitlement_override', 'invalid_override_expiry', 'provider_subscription_live', 'paid_until_required',
-  'staff_last_super_admin', 'platform_forbidden', 'trial_not_extendable'] as const;
+  'staff_last_super_admin', 'platform_forbidden', 'trial_not_extendable',
+  'unknown_shop_domain', 'shop_domain_state', 'invalid_shop_domain_records'] as const;
 export type PlatformDbErrorCode = (typeof PLATFORM_DB_ERRORS)[number];

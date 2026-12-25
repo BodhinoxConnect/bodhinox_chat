@@ -1,4 +1,4 @@
-// Downloadable analytics reports (CSV or PDF).
+// Downloadable analytics reports (CSV, PDF, or Excel while REPORT_XLSX_ENABLED is on).
 //
 // Flow: an admin or owner requests a report (requestReport). The report_runs
 // row and its 'analytics.report' job commit in one transaction before the
@@ -8,13 +8,16 @@
 // download is audit-logged (openReportDownload). Scheduled runs
 // (report-schedules.ts) email each of the schedule's current recipients who is
 // still an admin or owner of the workspace when the file is ready, once each.
-// PDF files are rendered by report-pdf.ts (pdf-lib, no browser); CSV is the
+// PDF files are rendered by report-pdf.ts (pdf-lib, no browser), Excel files by
+// src/lib/reports/xlsx.ts (text and numbers only, never a formula); CSV is the
 // lossless format. Reports expire 30 days after
 // the request; the hourly 'analytics.report_sweep' deletes the file and marks
 // the row expired, and fails requests stuck for six hours.
 //
 // Contents are counts, durations, campaign/template names and member names
-// only: never message text, contact names or phone numbers. Files are capped at
+// only: never message text, contact names or phone numbers. The one exception is
+// the message log export (kind 'message_log', src/lib/reports), which has its own
+// request route, limits and 7-day life and shares this queue, job and download. Files are capped at
 // MAX_REPORT_ROWS rows (the row is flagged `truncated`). Cells are
 // formula-safe and the file starts with a UTF-8 BOM so Excel reads it as UTF-8.
 //
@@ -29,29 +32,43 @@
 // conversation's current assignee; later rows without a sender (public API)
 // are not credited to anyone. A member's first responses are the customer
 // waits they answered ("Median first reply", first-reply.ts, as on the
-// leaderboard).
+// leaderboard); while REPORT_BUSINESS_HOURS_ENABLED is on, their median in
+// business hours follows as the last column. The call summary (call_summary, calls.ts) exists only while
+// WHATSAPP_CALLING_ENABLED is on: counts and durations per day and number. The ticket
+// summary (ticket_summary, tickets.ts) exists only while CUSTOMER_TICKETS_ENABLED is on.
 
 import { Prisma } from '@prisma/client';
 import { authEmailTransport } from '@/lib/auth/email';
+import { ForbiddenError } from '@/lib/auth/errors';
+import { can } from '@/lib/auth/permissions';
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
+import { requireFeature } from '@/lib/billing/entitlements';
 import { csvCell } from '@/lib/audience/export';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { getLocaleT, staffEmailLocale } from '@/lib/i18n/email-locale';
 import { appointmentStats, bookingRevenue } from '@/lib/appointments/stats';
+import { buildMessageLogExport, parseMessageLogExportParams, type MessageLogExportParams } from '@/lib/reports/message-log-export';
+import { toXlsx, XLSX_MAX_ROWS } from '@/lib/reports/xlsx';
 import { minorToDecimalString } from '@/lib/commerce/money';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { customerTicketsEnabled } from '@/lib/customer-tickets/flag';
+import { callingEnabled } from '@/lib/whatsapp/calling/flag';
+import { callSummaryRows, type CallSummaryRow } from './calls';
 import { commerceStats, type CommerceDay } from './commerce';
 import { adsReportRows, type AdsReportRow } from '@/lib/meta-ads/reports';
 import { productStats, type ProductStatsRow } from './products';
-import { AGENT_ATTRIBUTION_CUTOFF } from './queries';
+import { AGENT_ATTRIBUTION_CUTOFF, resolvedAgentOf } from './queries';
 import { firstRepliesSql } from './first-reply';
 import { parseRange, workspaceTimezone, type AnalyticsRange, type RangeInput } from './range';
 import { PDF_MAX_ROWS, toPdf } from './report-pdf';
+import { ticketSummaryRows, type TicketSummaryRow } from './tickets';
 import { deleteReportFile, putReportFile, reportObjectKey } from './report-storage';
 
-import { isReportFormat, isReportKind, isRunKind, SAVED_REPORT_KIND, type ReportFormat, type ReportKind, type RunKind } from './report-kinds';
+import { formatAvailable, isReportFormat, isReportKind, isRunKind, kindAvailable, MESSAGE_LOG_KIND, SAVED_REPORT_KIND, storedFormat, type ReportFormat, type ReportKind, type RunKind } from './report-kinds';
+import { replyOpenTimesEnabled } from './reply-time-config';
+import { reportXlsxEnabled, runKindAvailable } from './report-switches';
 import { fileStem, parseSnapshot, type SavedReportSnapshot } from './saved-report-shape';
 import { savedReportColumns, savedReportData } from './saved-report-table';
 
@@ -86,6 +103,8 @@ export interface ReportParams {
   timezone: string;
   /** A saved report's definition, snapshotted when its schedule queued the run (kind 'saved_report' only). */
   report?: SavedReportSnapshot;
+  /** A message log export's filters (kind 'message_log' only). */
+  log?: MessageLogExportParams;
 }
 
 export interface ReportRun {
@@ -114,6 +133,8 @@ export interface ReportRun {
 export interface CsvColumn<R> {
   header: string;
   value: (row: R) => unknown;
+  /** A decimal amount or rate held as text: Excel gets it as a number. CSV and PDF print the text. */
+  numeric?: true;
 }
 
 /** UTF-8 BOM, CRLF lines, every cell quoted and formula-neutralised. */
@@ -253,24 +274,28 @@ export interface AgentDayRow {
   repliesSent: number;
   firstResponses: number;
   medianFirstResponseSeconds: number | null;
+  /** The same waits in business hours; null while the switch is off or none was measured. */
+  medianFirstResponseOpenSeconds: number | null;
   resolved: number;
 }
 
 /**
  * Per agent per local day with any activity: conversations replied in,
  * replies, first responses (the customer waits the agent answered, counted on
- * the day the wait started; first-reply.ts) with their median, and conversations resolved while assigned to the agent.
+ * the day the wait started; first-reply.ts) with their median, and conversations resolved while assigned to the agent
+ * (also when the resolve handed the chat back to the bot).
  */
 export function agentDayRows(tx: TenantTransaction, accountId: string, range: AnalyticsRange): Promise<AgentDayRow[]> {
   return tx.$queryRaw<AgentDayRow[]>(Prisma.sql`
-    WITH ${firstRepliesSql(accountId, from(range), to(range))}, fr AS (
+    WITH ${firstRepliesSql(accountId, from(range), to(range), Prisma.empty, replyOpenTimesEnabled())}, fr AS (
       SELECT COALESCE(f.replier_id, CASE WHEN f.reply_at < ${AGENT_ATTRIBUTION_CUTOFF}::timestamptz THEN c.assigned_agent_id END) AS agent_id,
-        ${localDay('f.wait_at', range)} AS day, f.secs
+        ${localDay('f.wait_at', range)} AS day, f.secs, f.open_secs
       FROM first_replies f JOIN conversations c ON c.account_id=${accountId}::uuid AND c.id=f.conversation_id
       WHERE f.replier_type='agent'
     ), fr_t AS (
       SELECT agent_id, day, count(*)::int AS n,
-        round((percentile_cont(0.5) WITHIN GROUP (ORDER BY secs))::numeric)::int AS median
+        round((percentile_cont(0.5) WITHIN GROUP (ORDER BY secs))::numeric)::int AS median,
+        round((percentile_cont(0.5) WITHIN GROUP (ORDER BY open_secs))::numeric)::int AS open_median
       FROM fr WHERE agent_id IS NOT NULL GROUP BY agent_id, day
     ), rep AS (
       SELECT COALESCE(m.sender_id, CASE WHEN m.created_at < ${AGENT_ATTRIBUTION_CUTOFF}::timestamptz THEN c.assigned_agent_id END) AS agent_id,
@@ -281,10 +306,9 @@ export function agentDayRows(tx: TenantTransaction, accountId: string, range: An
         AND m.sender_type='agent' AND (${isReply('m')})
       GROUP BY 1, 2
     ), res AS (
-      SELECT assigned_agent_id AS agent_id, ${localDay('resolved_at', range)} AS day, count(*)::int AS resolved
-      FROM conversations
-      WHERE account_id=${accountId}::uuid AND resolved_at >= ${from(range)} AND resolved_at < ${to(range)}
-        AND assigned_agent_id IS NOT NULL
+      SELECT ${resolvedAgentOf(accountId, 'c')} AS agent_id, ${localDay('c.resolved_at', range)} AS day, count(*)::int AS resolved
+      FROM conversations c
+      WHERE c.account_id=${accountId}::uuid AND c.resolved_at >= ${from(range)} AND c.resolved_at < ${to(range)}
       GROUP BY 1, 2
     ), k AS (
       SELECT agent_id, day FROM rep UNION SELECT agent_id, day FROM fr_t UNION SELECT agent_id, day FROM res
@@ -292,7 +316,8 @@ export function agentDayRows(tx: TenantTransaction, accountId: string, range: An
     SELECT k.day, k.agent_id::text AS "userId", ${memberName('k.agent_id')} AS name,
       (SELECT am.role FROM account_memberships am WHERE am.account_id=${accountId}::uuid AND am.user_id=k.agent_id) AS role,
       COALESCE(rep.handled, 0) AS "conversationsHandled", COALESCE(rep.replies, 0) AS "repliesSent",
-      COALESCE(fr_t.n, 0) AS "firstResponses", fr_t.median AS "medianFirstResponseSeconds", COALESCE(res.resolved, 0) AS resolved
+      COALESCE(fr_t.n, 0) AS "firstResponses", fr_t.median AS "medianFirstResponseSeconds",
+      fr_t.open_median AS "medianFirstResponseOpenSeconds", COALESCE(res.resolved, 0) AS resolved
     FROM k
     LEFT JOIN rep ON rep.agent_id=k.agent_id AND rep.day=k.day
     LEFT JOIN fr_t ON fr_t.agent_id=k.agent_id AND fr_t.day=k.day
@@ -313,10 +338,10 @@ const FUNNEL_COLUMNS: CsvColumn<FunnelRow>[] = [
   { header: 'failed', value: (r) => r.failed },
 ];
 const RATE_COLUMNS: CsvColumn<FunnelRow>[] = [
-  { header: 'delivery_rate_pct', value: (r) => rate(r.delivered, r.sent) },
-  { header: 'read_rate_pct', value: (r) => rate(r.read, r.delivered) },
-  { header: 'reply_rate_pct', value: (r) => rate(r.replied, r.delivered) },
-  { header: 'click_rate_pct', value: (r) => rate(r.clicked, r.delivered) },
+  { header: 'delivery_rate_pct', value: (r) => rate(r.delivered, r.sent), numeric: true },
+  { header: 'read_rate_pct', value: (r) => rate(r.read, r.delivered), numeric: true },
+  { header: 'reply_rate_pct', value: (r) => rate(r.replied, r.delivered), numeric: true },
+  { header: 'click_rate_pct', value: (r) => rate(r.clicked, r.delivered), numeric: true },
 ];
 
 export interface BuiltReport {
@@ -398,10 +423,10 @@ export async function reportTable(tx: TenantTransaction, accountId: string, kind
       { header: 'currency', value: (r) => r.currency },
       { header: 'orders', value: (r) => r.orders },
       { header: 'units', value: (r) => r.units },
-      { header: 'gross', value: (r) => money(r.grossMinor, r.currency) },
-      { header: 'discounts', value: (r) => money(r.discountsMinor, r.currency) },
-      { header: 'refunds', value: (r) => money(r.refundsMinor, r.currency) },
-      { header: 'net', value: (r) => money(r.netMinor, r.currency) },
+      { header: 'gross', value: (r) => money(r.grossMinor, r.currency), numeric: true },
+      { header: 'discounts', value: (r) => money(r.discountsMinor, r.currency), numeric: true },
+      { header: 'refunds', value: (r) => money(r.refundsMinor, r.currency), numeric: true },
+      { header: 'net', value: (r) => money(r.netMinor, r.currency), numeric: true },
     ], await productStats(tx, accountId, range));
   if (kind === 'service_summary')
     return finish<ServiceSummaryRow>([
@@ -412,8 +437,8 @@ export async function reportTable(tx: TenantTransaction, accountId: string, kind
       { header: 'cancelled', value: (r) => r.cancelled },
       { header: 'completed', value: (r) => r.completed },
       { header: 'no_show', value: (r) => r.noShow },
-      { header: 'no_show_rate_pct', value: (r) => rate(r.noShow, r.completed + r.noShow) },
-      { header: 'show_rate_pct', value: (r) => rate(r.completed, r.completed + r.noShow) },
+      { header: 'no_show_rate_pct', value: (r) => rate(r.noShow, r.completed + r.noShow), numeric: true },
+      { header: 'show_rate_pct', value: (r) => rate(r.completed, r.completed + r.noShow), numeric: true },
       { header: 'paid_bookings', value: (r) => r.paidBookings },
       { header: 'revenue', value: (r) => revenueText(r.revenue) },
     ], await serviceSummaryRows(tx, accountId, range));
@@ -423,10 +448,10 @@ export async function reportTable(tx: TenantTransaction, accountId: string, kind
       { header: 'campaign_id', value: (r) => r.campaignId },
       { header: 'campaign', value: (r) => r.campaign },
       { header: 'currency', value: (r) => r.currency },
-      { header: 'spend', value: (r) => r.spend.toFixed(2) },
+      { header: 'spend', value: (r) => r.spend.toFixed(2), numeric: true },
       { header: 'impressions', value: (r) => r.impressions },
       { header: 'clicks', value: (r) => r.clicks },
-      { header: 'ctr_pct', value: (r) => rate(r.clicks, r.impressions) },
+      { header: 'ctr_pct', value: (r) => rate(r.clicks, r.impressions), numeric: true },
       { header: 'link_clicks', value: (r) => r.linkClicks },
       { header: 'chats_started_meta', value: (r) => r.chatsStarted },
       { header: 'leads', value: (r) => r.leads },
@@ -434,13 +459,38 @@ export async function reportTable(tx: TenantTransaction, accountId: string, kind
       { header: 'sales', value: (r) => r.sales },
       { header: 'revenue', value: (r) => r.revenue },
     ], await adsReportRows(tx, accountId, range));
+  if (kind === 'call_summary')
+    return finish<CallSummaryRow>([
+      { header: `day (${tz})`, value: (r) => r.day },
+      { header: 'number_id', value: (r) => r.numberId },
+      { header: 'number', value: (r) => r.number },
+      { header: 'incoming', value: (r) => r.incoming },
+      { header: 'answered', value: (r) => r.answered },
+      { header: 'missed', value: (r) => r.missed },
+      { header: 'rejected', value: (r) => r.rejected },
+      { header: 'answer_rate_pct', value: (r) => rate(r.answered, r.answered + r.missed + r.rejected), numeric: true },
+      { header: 'outgoing', value: (r) => r.outgoing },
+      { header: 'outgoing_answered', value: (r) => r.outgoingAnswered },
+      { header: 'talk_seconds', value: (r) => r.talkSeconds },
+      { header: 'avg_talk_seconds', value: (r) => r.avgTalkSeconds },
+      { header: 'avg_ring_seconds', value: (r) => r.avgRingSeconds },
+      { header: 'missed_returned_within_1h', value: (r) => r.missedReturned },
+    ], await callSummaryRows(tx, accountId, range, MAX_REPORT_ROWS + 1));
+  if (kind === 'ticket_summary')
+    return finish<TicketSummaryRow>([
+      { header: `day (${tz})`, value: (r) => r.day },
+      { header: 'opened', value: (r) => r.opened },
+      { header: 'solved', value: (r) => r.solved },
+      { header: 'became_overdue', value: (r) => r.becameOverdue },
+      { header: 'avg_hours_to_solve', value: (r) => r.avgHoursToSolve },
+    ], await ticketSummaryRows(tx, accountId, range, MAX_REPORT_ROWS + 1));
   if (kind === 'commerce_daily')
     return finish<CommerceDay>([
       { header: `day (${tz})`, value: (r) => r.day },
       { header: 'currency', value: (r) => r.currency },
-      { header: 'collected', value: (r) => money(r.collectedMinor, r.currency) },
-      { header: 'refunds', value: (r) => money(r.refundsMinor, r.currency) },
-      { header: 'net_collected', value: (r) => money(r.collectedMinor - r.refundsMinor, r.currency) },
+      { header: 'collected', value: (r) => money(r.collectedMinor, r.currency), numeric: true },
+      { header: 'refunds', value: (r) => money(r.refundsMinor, r.currency), numeric: true },
+      { header: 'net_collected', value: (r) => money(r.collectedMinor - r.refundsMinor, r.currency), numeric: true },
     ], (await commerceStats(tx, accountId, range)).daily);
   if (kind === 'campaign_daily')
     return finish<CampaignDailyRow>([
@@ -481,6 +531,7 @@ export async function reportTable(tx: TenantTransaction, accountId: string, kind
     { header: 'first_responses', value: (r) => r.firstResponses },
     { header: 'median_first_response_seconds', value: (r) => r.medianFirstResponseSeconds },
     { header: 'resolved', value: (r) => r.resolved },
+    ...(replyOpenTimesEnabled() ? [{ header: 'median_first_response_business_seconds', value: (r: AgentDayRow) => r.medianFirstResponseOpenSeconds }] : []),
   ], await agentDayRows(tx, accountId, range));
 }
 
@@ -490,11 +541,19 @@ export interface RenderMeta {
   generatedAt?: Date;
 }
 
-/** Renders a table: CSV up to MAX_REPORT_ROWS rows, PDF up to PDF_MAX_ROWS (each flags truncation). */
+const decimal = (value: unknown) => (typeof value === 'string' && /^-?\d+(\.\d+)?$/.test(value) ? Number(value) : value);
+
+/** Renders a table: CSV up to MAX_REPORT_ROWS rows, PDF up to PDF_MAX_ROWS, Excel up to XLSX_MAX_ROWS (each flags truncation). */
 export async function renderReport(table: ReportTable, format: ReportFormat, meta: RenderMeta): Promise<BuiltReport> {
+  const title = () => (meta.kind === SAVED_REPORT_KIND && meta.params.report ? meta.params.report.name : getT('Analytics.reports')(`kinds.${meta.kind}`));
+  if (format === 'xlsx') {
+    const kept = table.rows.slice(0, XLSX_MAX_ROWS);
+    const bytes = await toXlsx({ name: title(), columns: table.columns.map((c) => c.header), rows: kept.map((row) => table.columns.map((c) => (c.numeric ? decimal(c.value(row)) : c.value(row)))) });
+    return { bytes, rowCount: kept.length, truncated: table.rows.length > kept.length };
+  }
   if (format === 'pdf') {
     const pdf = await toPdf({
-      title: meta.kind === SAVED_REPORT_KIND && meta.params.report ? meta.params.report.name : getT('Analytics.reports')(`kinds.${meta.kind}`),
+      title: title(),
       rangeLabel: `${meta.params.from} to ${meta.params.to} (${meta.params.timezone})`,
       columns: table.columns.map((c) => c.header),
       rows: table.rows.slice(0, PDF_MAX_ROWS).map((row) => table.columns.map((c) => c.value(row))),
@@ -536,7 +595,7 @@ const RUN_COLUMNS = Prisma.sql`r.id::text AS id, r.kind, r.format, r.schedule_id
 
 function toRun(row: RunRow): ReportRun {
   return {
-    id: row.id, kind: row.kind, format: row.format === 'pdf' ? 'pdf' : 'csv', status: row.status, params: row.params,
+    id: row.id, kind: row.kind, format: storedFormat(row.format), status: row.status, params: row.params,
     reportName: row.kind === SAVED_REPORT_KIND ? parseSnapshot(row.params?.report)?.name ?? null : null,
     scheduled: row.schedule_id != null,
     requestedBy: row.requested_by ? { userId: row.requested_by, name: row.requester_name } : null,
@@ -563,10 +622,11 @@ const audit = (tx: TenantTransaction, actor: ReportActor, action: string, report
 export async function requestReport(actor: ReportActor,
   input: { kind: unknown; range: RangeInput; email?: boolean; format?: unknown }): Promise<ReportRun> {
   assertAdmin(actor);
-  if (!isReportKind(input.kind)) throw new ReportError('invalid_kind', 400);
-  if (input.format !== undefined && !isReportFormat(input.format)) throw new ReportError('invalid_format', 400);
+  // call_summary exists only while WHATSAPP_CALLING_ENABLED is on, ticket_summary while CUSTOMER_TICKETS_ENABLED is; off, it is refused like an unknown kind.
+  if (!isReportKind(input.kind) || !kindAvailable(input.kind, callingEnabled(), customerTicketsEnabled())) throw new ReportError('invalid_kind', 400);
+  const format: unknown = input.format ?? 'csv';
+  if (input.format === null || !isReportFormat(format) || !formatAvailable(format, reportXlsxEnabled())) throw new ReportError('invalid_format', 400);
   const kind = input.kind;
-  const format: ReportFormat = input.format === 'pdf' ? 'pdf' : 'csv';
   return withTenant(actor, async (tx) => {
     const timezone = await workspaceTimezone(tx, actor.accountId);
     const range = parseRange(input.range, timezone);
@@ -599,14 +659,15 @@ export async function listReports(actor: ReportActor, limit = REPORT_LIST_LIMIT)
 
 export function reportFilename(kind: RunKind, params: ReportParams, format: ReportFormat = 'csv'): string {
   const day = (d: string) => (DAY.test(d) ? d : 'range');
-  const stem = kind === SAVED_REPORT_KIND && params.report ? fileStem(params.report.name) : kind;
-  return `${stem}_${day(params.from)}_${day(params.to)}.${format === 'pdf' ? 'pdf' : 'csv'}`;
+  const stem = kind === SAVED_REPORT_KIND && params.report ? fileStem(params.report.name) : kind === MESSAGE_LOG_KIND ? 'message-log' : kind;
+  return `${stem}_${day(params.from)}_${day(params.to)}.${format}`;
 }
 
 /**
  * Authorises one download and audit-logs it in the same transaction. Returns
  * the private object key; the caller streams the file. Not ready, failed or
- * expired reports are refused.
+ * expired reports are refused. A message log export holds customers' numbers, so
+ * it also needs contacts.export and the contact_export plan feature, as asking for one does.
  */
 export async function openReportDownload(actor: ReportActor, reportId: string): Promise<{ objectKey: string; filename: string; format: ReportFormat }> {
   assertAdmin(actor);
@@ -616,9 +677,14 @@ export async function openReportDownload(actor: ReportActor, reportId: string): 
       SELECT kind, format, status, params, object_key, row_count, expires_at > now() AS live FROM report_runs
       WHERE account_id=${actor.accountId}::uuid AND id=${reportId}::uuid`;
     const row = rows[0];
-    if (!row) throw new ReportError('not_found', 404);
+    // A call summary or message log built while its switch was on is not served once the switch is off.
+    if (!row || !runKindAvailable(row.kind)) throw new ReportError('not_found', 404);
+    if (row.kind === MESSAGE_LOG_KIND) {
+      if (!(await can(tx, actor, 'contacts.export'))) throw new ForbiddenError('This feature is turned off for your role');
+      await requireFeature(tx, actor.accountId, 'contact_export');
+    }
     if (row.status !== 'ready' || !row.object_key || !row.live) throw new ReportError('not_ready', 409);
-    const format: ReportFormat = row.format === 'pdf' ? 'pdf' : 'csv';
+    const format = storedFormat(row.format);
     await audit(tx, actor, 'analytics.report_downloaded', reportId, { kind: row.kind, format, rows: row.row_count ?? 0 });
     return { objectKey: row.object_key, filename: reportFilename(row.kind, row.params, format), format };
   });
@@ -634,12 +700,32 @@ export function validParams(value: unknown): ReportParams | null {
     && typeof p.timezone === 'string')) return null;
   const report = p.report === undefined ? undefined : parseSnapshot(p.report);
   if (report === null) return null;
+  if (p.log !== undefined) {
+    const log = parseMessageLogExportParams(p.log);
+    return log && !report ? { from: p.from, to: p.to, timezone: p.timezone, log } : null;
+  }
   return report ? { from: p.from, to: p.to, timezone: p.timezone, report } : { from: p.from, to: p.to, timezone: p.timezone };
 }
 
 async function markFailed(accountId: string, reportId: string, error: string): Promise<void> {
   await withTenant(worker(accountId), (tx) => tx.$executeRaw`UPDATE report_runs SET status='failed',error=${error},finished_at=now()
     WHERE account_id=${accountId}::uuid AND id=${reportId}::uuid AND status IN ('queued','running')`, getWorkerPrisma());
+}
+
+/** Marks the stored file's run ready; false when the row left 'running' meanwhile. */
+async function markReady(accountId: string, reportId: string, key: string,
+  built: { rowCount: number; truncated: boolean; byteSize: number }): Promise<boolean> {
+  const marked = await withTenant(worker(accountId), (tx) => tx.$executeRaw`UPDATE report_runs SET status='ready',object_key=${key},
+    row_count=${built.rowCount},truncated=${built.truncated},byte_size=${built.byteSize},error=NULL,finished_at=now()
+    WHERE account_id=${accountId}::uuid AND id=${reportId}::uuid AND status='running'`, getWorkerPrisma());
+  if (marked !== 0) return true;
+  // The row timed out by the sweep, expired or is gone. Remove the file just written unless a concurrent
+  // run of this job already made the same file ready; the sweep also deletes it by its deterministic key
+  // at expiry.
+  const now = await withTenant(worker(accountId), (tx) => tx.$queryRaw<{ status: string }[]>`
+    SELECT status FROM report_runs WHERE account_id=${accountId}::uuid AND id=${reportId}::uuid`, getWorkerPrisma());
+  if (now[0]?.status !== 'ready') await deleteReportFile(accountId, key).catch(() => undefined);
+  return false;
 }
 
 /**
@@ -652,18 +738,28 @@ export async function runReportJob(accountId: string, payload: Record<string, un
   const reportId = typeof payload.reportId === 'string' && UUID.test(payload.reportId) ? payload.reportId : null;
   if (!reportId) throw new Error('Invalid report job');
   const claimed = await withTenant(worker(accountId), (tx) => tx.$queryRaw<{ kind: RunKind; format?: string | null; params: unknown;
-    email_requested: boolean; requested_by: string | null; schedule_id?: string | null }[]>`
+    email_requested: boolean; requested_by: string | null; schedule_id?: string | null; created_at: Date }[]>`
     UPDATE report_runs SET status='running' WHERE account_id=${accountId}::uuid AND id=${reportId}::uuid
       AND status IN ('queued','running') AND expires_at > now()
-    RETURNING kind, format, params, email_requested, requested_by::text AS requested_by, schedule_id::text AS schedule_id`, getWorkerPrisma());
+    RETURNING kind, format, params, email_requested, requested_by::text AS requested_by, schedule_id::text AS schedule_id, created_at`, getWorkerPrisma());
   const run = claimed[0];
   if (!run) return; // Already finished, failed, expired or gone.
   const params = validParams(run.params);
   const format: ReportFormat | null = run.format == null ? 'csv' : isReportFormat(run.format) ? run.format : null;
-  if (!isRunKind(run.kind) || !params || !format || (run.kind === SAVED_REPORT_KIND) !== Boolean(params.report))
+  // An Excel run queued before the switch was turned off is failed, not built.
+  if (format && !formatAvailable(format, reportXlsxEnabled())) return markFailed(accountId, reportId, 'format_unavailable');
+  // A call_summary, ticket_summary or message_log run queued before its switch was turned off is failed, not built.
+  if (!isRunKind(run.kind) || !params || !format || (run.kind === SAVED_REPORT_KIND) !== Boolean(params.report)
+    || (run.kind === MESSAGE_LOG_KIND) !== Boolean(params.log) || !runKindAvailable(run.kind))
     return markFailed(accountId, reportId, 'invalid_request');
   const kind = run.kind;
   try {
+    if (params.log) {
+      // Streamed into storage in chunks; never emailed.
+      const { key, ...built } = await buildMessageLogExport(accountId, reportId, { ...params, log: params.log }, run.created_at);
+      await markReady(accountId, reportId, key, built);
+      return;
+    }
     // The query runs inside the transaction; rendering (PDF) happens after it commits.
     const table = await withTenant(worker(accountId), async (tx) => {
       await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(REPORT_STATEMENT_TIMEOUT_MS)}, true)`;
@@ -677,19 +773,7 @@ export async function runReportJob(accountId: string, payload: Record<string, un
     const built = await renderReport(table, format, { kind, params });
     const key = reportObjectKey(accountId, reportId, format);
     await putReportFile(accountId, key, built.bytes);
-    const marked = await withTenant(worker(accountId), (tx) => tx.$executeRaw`UPDATE report_runs SET status='ready',object_key=${key},
-      row_count=${built.rowCount},truncated=${built.truncated},byte_size=${built.bytes.byteLength},error=NULL,finished_at=now()
-      WHERE account_id=${accountId}::uuid AND id=${reportId}::uuid AND status='running'`, getWorkerPrisma());
-    if (marked === 0) {
-      // The row left 'running' meanwhile (timed out by the sweep, expired or
-      // gone). Remove the file just written unless a concurrent run of this
-      // job already made the same file ready; the sweep also deletes it by
-      // its deterministic key at expiry.
-      const now = await withTenant(worker(accountId), (tx) => tx.$queryRaw<{ status: string }[]>`
-        SELECT status FROM report_runs WHERE account_id=${accountId}::uuid AND id=${reportId}::uuid`, getWorkerPrisma());
-      if (now[0]?.status !== 'ready') await deleteReportFile(accountId, key).catch(() => undefined);
-      return;
-    }
+    if (!(await markReady(accountId, reportId, key, { rowCount: built.rowCount, truncated: built.truncated, byteSize: built.bytes.byteLength }))) return;
   } catch (error) {
     // Only the category is kept; errors can carry SQL or provider details.
     console.error('[reports] build failed', { kind: run.kind, attempt: attempt.attempts });
@@ -809,7 +893,7 @@ export async function runReportSweep(accountId: string): Promise<{ failed: numbe
     // File first: a failed delete leaves the row for the next sweep.
     // Always by the deterministic key: a file can exist without object_key
     // (uploaded, then the ready update failed or found the row timed out).
-    await deleteReportFile(accountId, row.object_key ?? reportObjectKey(accountId, row.id, row.format === 'pdf' ? 'pdf' : 'csv'));
+    await deleteReportFile(accountId, row.object_key ?? reportObjectKey(accountId, row.id, storedFormat(row.format)));
     expired += await withTenant(worker(accountId), (tx) => tx.$executeRaw`UPDATE report_runs SET status='expired',object_key=NULL
       WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status <> 'expired'`, getWorkerPrisma());
   }

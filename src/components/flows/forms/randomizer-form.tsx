@@ -78,7 +78,7 @@ export function RandomizerForm({ node, allNodes, onUpdateConfig }: { node: Build
       </div>
       <div className="space-y-2">
         {paths.map((path, i) => (
-          <div key={path.id} className="grid grid-cols-[2rem_1fr_5rem_auto] items-center gap-2 rounded-md border border-border p-2">
+          <div key={path.id} className="grid grid-cols-[2rem_1fr_5rem_auto] items-center gap-2 rounded-xl border border-border/70 p-2">
             <span className="flex size-7 items-center justify-center rounded-md bg-muted text-xs font-semibold">{path.id}</span>
             <input type="range" min={0} max={100} step={1} value={path.weight} aria-label={t("weight")}
               onChange={(e) => save(paths.map((p, j) => (j === i ? { ...p, weight: Number(e.target.value) } : p)))}
@@ -90,7 +90,7 @@ export function RandomizerForm({ node, allNodes, onUpdateConfig }: { node: Build
               <span className="text-xs text-muted-foreground">%</span>
             </div>
             <Button type="button" variant="ghost" size="icon-sm" aria-label={tf("removeButton")} disabled={paths.length <= FLOW_STEP_LIMITS.randomizerPathsMin}
-              onClick={() => save(removePath(paths, i))} className="text-red-400 hover:bg-red-500/10 hover:text-red-300">
+              onClick={() => save(removePath(paths, i))} className="text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300">
               <Trash2 className="size-3.5" />
             </Button>
             <div className="col-span-4">
@@ -100,7 +100,7 @@ export function RandomizerForm({ node, allNodes, onUpdateConfig }: { node: Build
           </div>
         ))}
       </div>
-      <p className={valid ? "text-xs text-muted-foreground" : "text-xs text-amber-500"} aria-live="polite">
+      <p className={valid ? "text-xs text-muted-foreground" : "text-xs text-amber-700 dark:text-amber-400"} aria-live="polite">
         {t("total", { total })}{valid ? "" : ` · ${paths.length < FLOW_STEP_LIMITS.randomizerPathsMin || paths.length > FLOW_STEP_LIMITS.randomizerPathsMax ? t("limit") : t("totalInvalid")}`}
       </p>
       <Button type="button" variant="outline" size="sm" className="self-start" disabled={paths.length >= FLOW_STEP_LIMITS.randomizerPathsMax}

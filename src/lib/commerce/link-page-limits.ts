@@ -1,6 +1,8 @@
 /** Client-safe parts of the link-in-bio page rules (link-page-rules.ts holds the validators and pulls in server code). */
 
-export const LINK_PAGE_LIMITS = { bio: 280, links: 12, label: 60, url: 500, featured: 6 } as const;
+// linksPlus is v2.4-e1 (LINK_PAGE_V2_ENABLED with the plan key link_page_plus); links stays the default. linksBytes keeps a save
+// under the table's 64 KiB check (shop_link_page_links_check), so an oversized list is a 400, not a database error.
+export const LINK_PAGE_LIMITS = { bio: 280, links: 12, label: 60, url: 500, featured: 6, linksPlus: 100, linksBytes: 60000 } as const;
 
 const CONTROL = /[\u0000-\u001f\u007f]/;
 

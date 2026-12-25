@@ -1,5 +1,5 @@
 vi.mock('@/lib/auth/session', () => ({ requireSession: async () => ({ userId: 'user-1', accountId: ACCOUNT, role: callerRole, sessionId: 'session-1' }) }));
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Draft save never reaches Meta: these tests pin the role gate, the
 // "submitted templates are not drafts" rule, the name clash guard, the
@@ -163,5 +163,51 @@ describe('POST /api/whatsapp/templates/draft', () => {
     const res = await save(DRAFT)
     expect(res.status).toBe(409)
     expect(history.record).not.toHaveBeenCalled()
+  })
+})
+
+describe('delivery time limit (TEMPLATE_TTL_ENABLED)', () => {
+  const UTILITY = { name: 'order_ready', language: 'en_US', category: 'Utility', body_text: 'Ready', message_send_ttl_seconds: 300 }
+  const stored = () => ops.find((o) => o.kind === 'insert')!.values!
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('is stored only with the switch on, never on a marketing draft', async () => {
+    vi.stubEnv('TEMPLATE_TTL_ENABLED', 'true')
+    expect((await save(UTILITY)).status).toBe(200)
+    expect(stored().message_send_ttl_seconds).toBe(300)
+    ops.length = 0
+    await save({ ...UTILITY, category: 'Marketing' })
+    expect(stored().message_send_ttl_seconds).toBeNull()
+    expect((await save({ ...UTILITY, message_send_ttl_seconds: 'x' })).status).toBe(400)
+  })
+
+  it('is left alone when the body does not name it', async () => {
+    vi.stubEnv('TEMPLATE_TTL_ENABLED', 'true')
+    expect((await save({ ...UTILITY, message_send_ttl_seconds: undefined })).status).toBe(200)
+    expect(stored()).not.toHaveProperty('message_send_ttl_seconds')
+    ops.length = 0
+    await save({ ...UTILITY, message_send_ttl_seconds: null })
+    expect(stored().message_send_ttl_seconds).toBeNull()
+  })
+
+  it('is ignored with the switch off, whatever it is', async () => {
+    vi.stubEnv('TEMPLATE_TTL_ENABLED', '')
+    expect((await save({ ...UTILITY, message_send_ttl_seconds: 'x' })).status).toBe(200)
+    expect(stored()).not.toHaveProperty('message_send_ttl_seconds')
+  })
+})
+
+describe('one-tap login codes (v3.1-d)', () => {
+  afterEach(() => vi.unstubAllEnvs())
+  const auth_options = { otp_type: 'ONE_TAP', supported_apps: [{ package_name: 'com.example.app', signature_hash: 'K8a/AINcGX7' }] }
+  const oneTap = { name: 'otp', language: 'en_US', category: 'Authentication', template_kind: 'authentication', body_text: '', auth_options }
+
+  it('are refused while the switch is off and saved while it is on', async () => {
+    vi.stubEnv('TEMPLATE_ONE_TAP_ENABLED', '')
+    expect((await save(oneTap)).status).toBe(400)
+    expect(ops.some((o) => o.kind === 'insert')).toBe(false)
+    vi.stubEnv('TEMPLATE_ONE_TAP_ENABLED', 'true')
+    expect((await save(oneTap)).status).toBe(200)
+    expect(ops.find((o) => o.kind === 'insert')!.values).toMatchObject({ auth_options })
   })
 })

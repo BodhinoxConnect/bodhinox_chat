@@ -43,6 +43,11 @@ describe('switchSendWindow', () => {
     expect(switchSendWindow(node('send_message', { text: 'Hi' }), true)?.config).not.toHaveProperty('delay_seconds');
   });
 
+  it('keeps the step\'s Failed path across the switch', () => {
+    expect(switchSendWindow(node('send_message', { text: 'Hi', next_node_key: 'after', failure_next: 'backup' }), true)?.config).toMatchObject({ failure_next: 'backup' });
+    expect(switchSendWindow(node('send_template', { template_name: 'offer', failure_next: '' }), false)?.config).toMatchObject({ failure_next: '' });
+  });
+
   it('does nothing when the step is already on that side', () => {
     expect(switchSendWindow(node('send_message', { text: 'Hi' }), false)).toBeNull();
     expect(switchSendWindow(node('send_template', { template_name: 'offer' }), true)).toBeNull();

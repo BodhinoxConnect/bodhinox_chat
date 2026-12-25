@@ -12,6 +12,7 @@
  *
  * Logs carry ids and codes only: no addresses, subjects, bodies or provider answers.
  */
+import { isExternalOrderSource } from '@/lib/integrations/external-orders';
 import { withTenant } from '@/lib/db/tenant';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import type { TenantTransaction } from '@/lib/db/tenant';
@@ -21,6 +22,7 @@ import { campaignIntentKey, campaignText, emailRefusal, isEmailAddress, orderEma
 import { emailConnected, readUnsubscribeToken, sendShopMail, unsubscribeToken, unsubscribeUrl } from './email-send';
 import { loadMarketingSettingsTx } from './marketing-settings';
 import { minorFromDb, minorToDecimalString } from './money';
+import { shopUnbrandedTx } from './shop-branding';
 import { isUuid } from './store-settings';
 
 export const ORDER_EMAIL_JOB = 'shop.order_email';
@@ -32,6 +34,13 @@ type RecipientStatus = 'sent' | 'skipped' | 'failed' | 'unknown';
 async function shopHandle(tx: TenantTransaction, accountId: string): Promise<string | null> {
   const [row] = await tx.$queryRaw<{ handle: string }[]>`SELECT handle FROM shop_storefronts WHERE account_id=${accountId}::uuid`;
   return row?.handle ?? null;
+}
+
+/** The shop's public name. */
+async function shopNameTx(tx: TenantTransaction, accountId: string): Promise<string | null> {
+  const [shop] = await tx.$queryRaw<{ name: string | null }[]>`SELECT COALESCE(NULLIF(cs.storefront_title,''), a.name) AS name FROM accounts a
+    LEFT JOIN commerce_settings cs ON cs.account_id=a.id WHERE a.id=${accountId}::uuid`;
+  return shop?.name ?? null;
 }
 
 export async function handleEmailSendJob(accountId: string, payload: { campaignId: string; contactId: string }): Promise<RecipientStatus | 'done'> {
@@ -58,11 +67,13 @@ export async function handleEmailSendJob(accountId: string, payload: { campaignI
     if (!emailConnected()) return { kind: 'close' as const, reason: 'email_not_connected' };
     const settings = await loadMarketingSettingsTx(tx, accountId);
     if (!settings.sender_address) return { kind: 'close' as const, reason: 'sender_details_required' };
+    // v1.4-g: a shop without the Bodhinox name never sends from the bare platform address.
+    const fromName = settings.sender_name || (await shopUnbrandedTx(tx, accountId) ? await shopNameTx(tx, accountId) : null);
     await tx.$executeRaw`UPDATE shop_email_recipients SET status='sending' WHERE account_id=${accountId}::uuid AND campaign_id=${campaignId}::uuid
       AND contact_id=${contactId}::uuid AND status='queued'`;
     return {
       kind: 'send' as const, to: contact!.email!.trim().toLowerCase(), subject: campaign.subject, body: campaign.body,
-      senderName: settings.sender_name, senderAddress: settings.sender_address, replyTo: settings.reply_to, handle: await shopHandle(tx, accountId),
+      fromName, senderName: settings.sender_name, senderAddress: settings.sender_address, replyTo: settings.reply_to, handle: await shopHandle(tx, accountId),
     };
   });
   if (plan.kind === 'done') return 'done';
@@ -75,7 +86,7 @@ export async function handleEmailSendJob(accountId: string, payload: { campaignI
   });
   try {
     await dispatchOnce(accountId, campaignIntentKey(campaignId, contactId), async () => {
-      await sendShopMail({ to: plan.to, subject: plan.subject, text, senderName: plan.senderName, replyTo: plan.replyTo, unsubscribe: link });
+      await sendShopMail({ to: plan.to, subject: plan.subject, text, senderName: plan.fromName, replyTo: plan.replyTo, unsubscribe: link });
       return { sent: true };
     });
   } catch (error) {
@@ -136,9 +147,9 @@ export async function handleOrderEmailJob(accountId: string, payload: { orderId:
   const plan = await worker(accountId, async (tx) => {
     const [done] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM shop_order_emails WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid`;
     if (done) return { kind: 'done' as const };
-    // An order of another workspace (or one that is gone) is nothing to record.
-    const [exists] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid`;
-    if (!exists) return { kind: 'done' as const };
+    // An order of another workspace (or one that is gone) is nothing to record; a Shopify or WooCommerce store emails its own buyers.
+    const [exists] = await tx.$queryRaw<{ source: string }[]>`SELECT source FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid`;
+    if (!exists || isExternalOrderSource(exists.source)) return { kind: 'done' as const };
     const settings = await loadMarketingSettingsTx(tx, accountId);
     if (!settings.order_emails_enabled) return { kind: 'close' as const, reason: 'switched_off' };
     if (!emailConnected()) return { kind: 'close' as const, reason: 'email_not_connected' };
@@ -149,10 +160,9 @@ export async function handleOrderEmailJob(accountId: string, payload: { orderId:
     if (order.status === 'cancelled' || order.status === 'expired') return { kind: 'close' as const, reason: 'order_closed' };
     const items = await tx.$queryRaw<{ name: string; quantity: number }[]>`SELECT name, quantity FROM order_items
       WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid ORDER BY id LIMIT 30`;
-    const [shop] = await tx.$queryRaw<{ name: string | null }[]>`SELECT COALESCE(NULLIF(cs.storefront_title,''), a.name) AS name FROM accounts a
-      LEFT JOIN commerce_settings cs ON cs.account_id=a.id WHERE a.id=${accountId}::uuid`;
+    const shop = await shopNameTx(tx, accountId);
     return {
-      kind: 'send' as const, to: order.email!.trim().toLowerCase(), shop: shop?.name ?? '', items, currency: order.currency,
+      kind: 'send' as const, to: order.email!.trim().toLowerCase(), shop: shop ?? '', items, currency: order.currency,
       total: minorToDecimalString(minorFromDb(order.total_minor ?? order.subtotal_minor) ?? 0, order.currency), cod: order.payment_method === 'cod',
       senderName: settings.sender_name, replyTo: settings.reply_to,
     };

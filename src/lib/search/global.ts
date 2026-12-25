@@ -10,6 +10,7 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { loadPhoneMask } from '@/lib/inbox/masking-apply';
 import { searchAppointments } from '@/lib/appointments/search';
+import { orderRef } from '@/lib/commerce/order-state';
 import { contactHit, contactMatchSql, contactRows } from './contacts';
 import { containsPattern, referenceTerm } from './normalise';
 
@@ -35,11 +36,6 @@ export const GLOBAL_SEARCH_MAX_LIMIT = 8;
 
 const empty = (): GlobalSearchResult => ({ contacts: [], orders: [], products: [], bookings: [] });
 
-/** How an order is named on screen (order-state.ts orderRef): its channel reference, else the id's first 8 characters. */
-export function orderTitle(id: string, externalId: string | null): string {
-  return externalId ? `#${externalId}` : id.slice(0, 8).toUpperCase();
-}
-
 export async function globalSearch(ctx: TenantContext, input: { q: string; limit?: number }): Promise<GlobalSearchResult> {
   const q = input.q.trim();
   if (q.length < GLOBAL_SEARCH_MIN_LENGTH) return empty();
@@ -59,16 +55,18 @@ export async function globalSearch(ctx: TenantContext, input: { q: string; limit
     });
 
     if (staff) {
-      // The on-screen reference is "#<external id>" or the id's first 8 characters.
+      // The on-screen reference (orderRef) is the order's own or store number, or the id's first 8 characters. A WooCommerce
+      // external_id starts with the store's id, so only what follows it counts.
       const idPrefix = /^[0-9a-f-]{2,36}$/.test(ref) ? Prisma.sql`OR o.id::text LIKE ${`${ref}%`}` : Prisma.empty;
-      const orders = await tx.$queryRaw<{ id: string; external_id: string | null; created_at: Date; contact_name: string | null }[]>(Prisma.sql`
-        SELECT o.id::text AS id, o.external_id, o.created_at, c.name AS contact_name
+      const orders = await tx.$queryRaw<{ id: string; source: string; external_id: string | null; external_number: string | null; created_at: Date; contact_name: string | null }[]>(Prisma.sql`
+        SELECT o.id::text AS id, o.source, o.external_id, o.external_number, o.created_at, c.name AS contact_name
         FROM orders o LEFT JOIN contacts c ON c.account_id=o.account_id AND c.id=o.contact_id
         WHERE o.account_id=${ctx.accountId}::uuid
-          AND (o.external_id ILIKE ${containsPattern(ref)} ${idPrefix} OR (c.id IS NOT NULL ${match}))
+          AND ((CASE WHEN o.source='woocommerce' THEN split_part(o.external_id, ':', 2) ELSE o.external_id END) ILIKE ${containsPattern(ref)}
+            OR o.external_number ILIKE ${containsPattern(ref)} ${idPrefix} OR (c.id IS NOT NULL ${match}))
         ORDER BY o.created_at DESC, o.id DESC LIMIT ${limit}`);
       result.orders = orders.map((o) => ({
-        id: o.id, title: orderTitle(o.id, o.external_id), subtitle: o.contact_name ?? '',
+        id: o.id, title: orderRef(o), subtitle: o.contact_name ?? '',
         href: `/commerce/orders/${o.id}`, at: o.created_at.toISOString(),
       }));
 

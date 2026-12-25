@@ -22,7 +22,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { cn } from '@/lib/utils';
 import { authFetch } from '@/lib/auth/client';
 import type { RateCard, RateCategory } from '@/lib/analytics/rate-card';
-import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsRow } from './settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsRow, SettingsSheetFooter } from './settings-row';
 
 const ENDPOINT = '/api/analytics/rate-card';
 // lib/analytics/rate-card's RATE_CATEGORIES (that module is server-only).
@@ -203,7 +203,7 @@ export function RateCardEditor() {
             <SheetDescription>{t(`categories.${category}`)}</SheetDescription>
           </SheetHeader>
           <form
-            className="space-y-4"
+            className="flex flex-1 flex-col gap-4"
             onSubmit={(e) => { e.preventDefault(); if (addDraft()) setAdding(false); }}
           >
             <div className="space-y-1.5">
@@ -221,7 +221,9 @@ export function RateCardEditor() {
               <Input id="rate-card-price" placeholder="78.46" inputMode="decimal"
                 value={draft.price} onChange={(e) => setDraft({ ...draft, price: e.target.value })} />
             </div>
-            <Button type="submit" className="min-h-11 w-full">{t('add')}</Button>
+            <SettingsSheetFooter cancel>
+              <Button type="submit" className="min-h-11 sm:min-h-9">{t('add')}</Button>
+            </SettingsSheetFooter>
           </form>
         </SheetContent>
       </Sheet>

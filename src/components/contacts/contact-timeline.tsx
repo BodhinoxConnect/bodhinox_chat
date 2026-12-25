@@ -1,7 +1,7 @@
 'use client';
 
 // A contact's activity from the event feed: orders, payments, bookings, form answers and deal
-// moves, newest first, 30 at a time from GET /api/contacts/[id]/timeline (a viewer gets no order
+// moves, and their WhatsApp calls (v2.0-d, while calling is on), newest first, 30 at a time from GET /api/contacts/[id]/timeline (a viewer gets no order
 // or payment events). One line per event with its time; "Show more" follows the cursor. It
 // re-reads its first page when the chat's + menu records something for this contact.
 import { useCallback, useEffect, useState } from 'react';
@@ -14,13 +14,16 @@ import {
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { CallIcon } from '@/components/calls/call-history/call-line';
+import { callSentence } from '@/components/calls/call-history/format';
 import { authFetch } from '@/lib/auth/client';
+import type { CallListItem } from '@/lib/calls/call-list';
 import type { DomainEventType } from '@/lib/events/types';
 import type { TimelineItem, TimelinePage } from '@/lib/events/timeline';
 import { formatMajor, formatMoney } from '@/lib/format/money';
 import { CONTACT_RECORDS_CHANGED } from '@/lib/inbox/panel-reload';
-import { cn } from '@/lib/utils';
 import { formatWhen } from './format';
+import { ActivityRow, EmptyLine, MoreRow, ProfileSection } from './profile-section';
 
 const ICONS: Record<DomainEventType, LucideIcon> = {
   'order.created': ShoppingBag,
@@ -42,12 +45,26 @@ const ICONS: Record<DomainEventType, LucideIcon> = {
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 const num = (value: unknown) => (typeof value === 'number' ? value : null);
 
-export function ContactTimeline({ contactId, className, titleClassName }: { contactId: string; className?: string; titleClassName?: string }) {
+type Entry = { at: string; event: TimelineItem; call?: undefined } | { at: string; call: CallListItem; event?: undefined };
+
+/** Events and calls in one list, newest first; an event comes before a call of the same moment. */
+export function mergeTimeline(events: readonly TimelineItem[], calls: readonly CallListItem[]): Entry[] {
+  const entries: Entry[] = [
+    ...events.map((event): Entry => ({ at: event.occurred_at, event })),
+    ...calls.map((call): Entry => ({ at: call.started_at, call })),
+  ];
+  // Nothing to merge: the feed's own order stays.
+  return calls.length ? entries.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)) : entries;
+}
+
+export function ContactTimeline({ contactId }: { contactId: string }) {
   const t = useTranslations('Contacts.activity');
   const tDates = useTranslations('Contacts.redesign');
+  const tCall = useTranslations('Calls.line');
   const locale = useLocale();
   const { timeZone } = useWorkspaceTime();
   const [events, setEvents] = useState<TimelineItem[] | null>(null);
+  const [calls, setCalls] = useState<CallListItem[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -61,6 +78,7 @@ export function ContactTimeline({ contactId, className, titleClassName }: { cont
       if (!res.ok) throw new Error(String(res.status));
       const page = (await res.json()) as TimelinePage;
       setEvents((current) => (after && current ? [...current, ...page.events] : page.events));
+      setCalls((current) => (after ? [...current, ...(page.calls ?? [])] : (page.calls ?? [])));
       setCursor(page.next_cursor);
     } catch {
       setFailed(true);
@@ -117,56 +135,49 @@ export function ContactTimeline({ contactId, className, titleClassName }: { cont
   };
 
   return (
-    <section className={className} aria-labelledby="ct-activity">
-      <h2 id="ct-activity" className={cn(titleClassName, 'mb-3')}>{t('title')}</h2>
+    <ProfileSection id="ct-activity" title={t('title')} area="contacts.profile.activity">
       {failed && !events ? (
-        <div role="alert" className="text-[13px] text-muted-foreground">
+        <div role="alert" className="px-4 py-3 text-[13px] text-muted-foreground">
           {t('failed')}{' '}
           <Button variant="link" size="sm" className="h-auto p-0" onClick={() => void load(null)}>{t('retry')}</Button>
         </div>
       ) : !events ? (
-        <div aria-hidden className="space-y-3">
+        <div aria-hidden className="space-y-3 px-4 py-3.5">
           <div className="h-9 animate-pulse rounded-lg bg-muted" />
           <div className="h-9 animate-pulse rounded-lg bg-muted" />
         </div>
-      ) : events.length === 0 ? (
-        <p className="text-[13px] text-muted-foreground">{t('empty')}</p>
+      ) : events.length + calls.length === 0 ? (
+        <EmptyLine>{t('empty')}</EmptyLine>
       ) : (
         <>
-          <ul className="flex flex-col gap-3">
-            {events.map((event) => {
+          <ul className="px-4 py-3.5">
+            {mergeTimeline(events, calls).map(({ event, call }) => {
+              if (call) {
+                return (
+                  <ActivityRow key={`call-${call.id}`} data-call-line={call.status} icon={<CallIcon call={call} className="size-3.5" />}
+                    text={callSentence(call, tCall)} when={formatWhen(call.started_at, locale, timeZone, tDates)} />
+                );
+              }
               const Icon = ICONS[event.type] ?? ShoppingBag;
               const href = orderHref(event);
               const line = describe(event);
               return (
-                <li key={event.id} className="flex items-start gap-2.5">
-                  <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                    <Icon className="size-3.5" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-[13px] text-foreground [overflow-wrap:anywhere]">
-                      {href ? <Link href={href} className="hover:underline">{line}</Link> : line}
-                    </p>
-                    <small className="text-xs text-muted-foreground">{formatWhen(event.occurred_at, locale, timeZone, tDates)}</small>
-                  </div>
-                </li>
+                <ActivityRow key={event.id} icon={<Icon className="size-3.5" />}
+                  text={href ? <Link href={href} className="hover:underline">{line}</Link> : line} when={formatWhen(event.occurred_at, locale, timeZone, tDates)} />
               );
             })}
           </ul>
           {failed && (
-            <div role="alert" className="mt-3 text-[13px] text-muted-foreground">
+            <div role="alert" className="border-t border-separator px-4 py-3 text-[13px] text-muted-foreground">
               {t('failed')}{' '}
               <Button variant="link" size="sm" className="h-auto p-0" onClick={() => void load(cursor)}>{t('retry')}</Button>
             </div>
           )}
           {cursor && !failed && (
-            <button type="button" disabled={loadingMore} onClick={() => void load(cursor)}
-              className="mt-3 min-h-11 rounded-md text-[13px] font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60 sm:min-h-0">
-              {t('loadMore')}
-            </button>
+            <MoreRow disabled={loadingMore} onClick={() => void load(cursor)}>{t('loadMore')}</MoreRow>
           )}
         </>
       )}
-    </section>
+    </ProfileSection>
   );
 }

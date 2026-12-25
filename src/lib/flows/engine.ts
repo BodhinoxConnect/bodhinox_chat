@@ -2,6 +2,8 @@
 // ./engine/* (batch 5 split, pure moves); every name callers imported from here is re-exported.
 import { markRunTimedOut } from "./timeout";
 import { botRepliesPaused } from "@/lib/whatsapp/bot-pause";
+import { automatedConsentRefusal } from "@/lib/contacts/send-suppression";
+import { CONSENT_NOT_RECORDED } from "./nodes/actions";
 import { normalizeCollectedInput } from "./input-validation";
 import { writeContactField } from "@/lib/contacts/field-write";
 import { isTestContact, isTestUsername, phoneDigits } from "./triggers";
@@ -9,6 +11,7 @@ import { decodePostback } from "@/lib/instagram/postback-payloads";
 import { postCommentPublicReply, recordCommentOptIn } from "@/lib/instagram/private-reply";
 import { pickPublicReply } from "@/lib/instagram/comment-matching";
 import { validCommentReply } from "@/lib/instagram/graph-limits";
+import { instagramSharedPostTriggerEnabled } from "@/lib/instagram/config";
 import { instagramAutomatedWindowOpen } from "@/lib/channels/sender";
 import { needsMessagingWindow } from "./instagram-validation";
 import { sendOnChannel } from "@/lib/actions/send";
@@ -17,7 +20,6 @@ import { CommerceSendError, commerceMessageFromNode, isCommerceNodeType, sendCom
 import { getWorkerPrisma } from "@/lib/db/prisma";
 import { withTenant } from "@/lib/db/tenant";
 import { runStorefrontLinkNode, type StorefrontNodeResult } from "./storefront-node";
-import { findLinkByReference, flowOutcomeFor, flowPaymentReference } from "@/lib/payments/links";
 import { versionNodeMap, type EffectiveFlow } from "./versions";
 import { writeContactValue } from "./nodes/actions";
 import { chooseRandomizerPath, pickVar } from "./nodes/randomizer";
@@ -25,17 +27,27 @@ import { executeSheetsNode } from "@/lib/integrations/google-sheets/node";
 import { instagramAutomationAllowed } from "@/lib/contacts/channel-consent";
 import { databaseAdmin } from "./admin-client";
 import { flowSend, runChannel } from "./channel-send";
+import { webchatFlowsEnabled, WEBCHAT_FLOW_SESSION_MINUTES } from "@/lib/webchat/config";
+import { webchatSessionOpen, webchatWroteBefore } from "@/lib/ai/webchat-send";
 import { nodeAvailableOn, scopeIncludes } from "@/lib/channels/capabilities";
 import { decideFallback, resolveFallbackPolicy } from "./fallback";
 import { type AssignAgentNodeConfig, type SendTemplateNodeConfig, type SendFormNodeConfig, type SendStorefrontLinkNodeConfig, type AskMediaNodeConfig, type AskRetry, type CollectInputNodeConfig, type ConditionNodeConfig, type DispatchInboundInput, type SetAttributeNodeConfig, type DispatchInboundResult, type FlowNodeRow, type FlowRow, type FlowRunRow, type ParsedInbound, type SendMediaNodeConfig, type SendMessageNodeConfig, type SetTagNodeConfig, type StartNodeConfig, type IgCommentReplyNodeConfig, type IgPrivateReplyNodeConfig, type ActionsNodeConfig, type SmartDelayNodeConfig } from "./types";
 import { type ActiveRunClosure, SKIP_REPLY_ID, cardWaits, closureForActiveRun, isAskNode, matchReplyId, messageText, nodeDelaySeconds, templateWaits } from "./engine/helpers";
 import { type AdminClient, isDuplicateInbound, loadActiveRunForConversation, loadAllNodes, loadRunGraph, logEvent, storedInstagramUsername } from "./engine/run";
 import { findEntryFlow } from "./engine/entry";
-import { commentEventOf, runPrivateReplyStep, sendButtonsAndSuspend, sendCards, sendListAndSuspend, sendTemplateNode, templateSuppression } from "./engine/send";
+import { commentEventOf, flowTemplateGuard, releaseUntriedTemplate, runPrivateReplyStep, sendButtonsAndSuspend, sendCards, sendListAndSuspend, sendTemplateNode, templateSuppression } from "./engine/send";
 import { evaluateConditionNode, executeApiRequest, executeAssignAgent, executeConnectFlow, executeHandoff, formAnswerVars, sendAskPrompt, sendFormForNode } from "./engine/crm";
-import { errorDetail, handleAppointmentReply, paymentEnd, resumeInterruptedBooking, resumePaymentLinkRun, sendPaymentLinkText, setRunVars, startAppointmentStep, startPaymentLinkNode } from "./engine/commerce";
+import { catchUpPaymentStep, errorDetail, handleAppointmentReply, paymentEnd, resumeInterruptedBooking, sendPaymentLinkText, setRunVars, startAppointmentStep, startPaymentLinkNode } from "./engine/commerce";
 import { aiReplyTurn, channelFailurePort, continueAiReplyNode, endRun, goalTurn, handOffUnavailable, interpolateVars, planSmartDelayFor, runActionsNode, runConversionEvent, scheduleDelay, scheduleReplyTimeout, textValues } from "./engine/control";
-import { holdCommentRun, startIceBreakerFlow } from "./engine/start";
+import { isLimitWait } from "./limit-wait";
+import { COMMENT_DELAY_VAR, holdCommentRun, startIceBreakerFlow } from "./engine/start";
+import { contactEventOptions } from "./contact-event-origin";
+import { queueFlowMessageEvent } from "./contact-event-start";
+import { aiReplyHasGoals } from "./ai-reply-node";
+import { divertSendFailure, recordedFailurePath, takeSendFailurePath, windowClosedFailurePath } from "./engine/send-failure";
+import { dateReplyFor, isOwnCalendarSubmission, sendDatePicker } from "./engine/date-step";
+import { nodeWordings, pickWording, recordWordingReply, recordWordingSend } from "./wordings";
+import { withIntentVariant } from "@/lib/jobs/intent-variant";
 
 // ============================================================
 // Pure helpers — extracted so engine.test.ts can exercise them
@@ -48,8 +60,8 @@ export { flowListensOnConversation, flowListensOnNumber, loadRunGraph } from "./
 export { CONNECT_HOPS_VAR, MAX_CONNECT_HOPS, formAnswerVars, igProfileValue } from "./engine/crm";
 export { errorDetail, paymentPortFor, resumePaymentLinkRun } from "./engine/commerce";
 export { handleFlowTimer } from "./engine/control";
-export { commentReplyDelaySeconds, handleFlowReplay, replayRun, startCommentFlow, startFlowById, startTagAddedFlows } from "./engine/start";
-export type { CommentFlowStart, TagAddedFlowStart } from "./engine/start";
+export { commentReplyDelaySeconds, handleFlowReplay, replayRun, startCommentFlow, startEventRun, startFlowById, startTagAddedFlows } from "./engine/start";
+export type { CommentFlowStart, EventRunStart, TagAddedFlowStart } from "./engine/start";
 
 export async function advanceFromNodeKey(
   db: AdminClient,
@@ -64,10 +76,9 @@ export async function advanceFromNodeKey(
   // SHOULD catch but doesn't yet in v1), we bail rather than loop.
   for (let safety = 0; safety < 64; safety += 1) {
     if (!currentKey) {
-      await logEvent(db, run.id, "error", null, {
-        reason: "next_node_key was null mid-advance",
-      });
-      await endRun(db, run.id, "failed", "missing_next_node");
+      // A step with no next step ends the run: the End step is optional.
+      await logEvent(db, run.id, "completed", null, { reason: "no_next_step" });
+      await endRun(db, run.id, "completed", "end_node");
       return { outcome: "completed" };
     }
     const node: FlowNodeRow | null = nodes.get(currentKey) ?? null;
@@ -89,11 +100,24 @@ export async function advanceFromNodeKey(
       node_type: node.node_type,
     });
 
+    // v1.3-f: a job re-run after a crash follows the Failed path this visit already took.
+    const taken = await recordedFailurePath(db, run, node);
+    if (taken) {
+      currentKey = taken;
+      continue;
+    }
+
     const channel = node.node_type === "start" ? null : await runChannel(run);
+    // left-e: website chat flows were switched off while this run waited: it does nothing more.
+    if (channel === "webchat" && !webchatFlowsEnabled()) {
+      await logEvent(db, run.id, "error", node.node_key, { reason: "channel_off", node_type: node.node_type });
+      await endRun(db, run.id, "cancelled", "channel_off");
+      return { outcome: "completed" };
+    }
     // Each channel runs only its own steps (Stage 2: the Instagram-only steps never run on WhatsApp).
     if (channel && !nodeAvailableOn(node.node_type, channel, node.config).ok) {
       await logEvent(db, run.id, "error", node.node_key, { reason: "unavailable_on_channel", node_type: node.node_type });
-      const failure = channelFailurePort(node.config);
+      const failure: string | null = channelFailurePort(node.config) ?? (await takeSendFailurePath(db, run, node, "channel_not_supported"));
       if (failure) {
         currentKey = failure;
         continue;
@@ -107,9 +131,37 @@ export async function advanceFromNodeKey(
       const open = await withTenant({ accountId: run.account_id, role: "owner" },
         (tx) => instagramAutomatedWindowOpen(tx, run.account_id, run.conversation_id!), getWorkerPrisma());
       if (!open) {
+        const failure = await takeSendFailurePath(db, run, node, "window_closed");
+        if (failure) {
+          currentKey = failure;
+          continue;
+        }
         await logEvent(db, run.id, "error", node.node_key, { reason: "window_closed", node_type: node.node_type });
         await endRun(db, run.id, "cancelled", "window_closed");
         return { outcome: "completed" };
+      }
+    }
+    // left-e: a website visitor who left gets nothing more: a run that resumes after the visit ended (a delay, a timeout) ends here.
+    if (channel === "webchat" && needsMessagingWindow(node.node_type) && run.conversation_id) {
+      const open = await withTenant({ accountId: run.account_id, role: "owner" },
+        (tx) => webchatSessionOpen(tx, run.account_id, run.conversation_id!), getWorkerPrisma());
+      if (!open) {
+        const failure = await takeSendFailurePath(db, run, node, "session_ended");
+        if (failure) {
+          currentKey = failure;
+          continue;
+        }
+        await logEvent(db, run.id, "error", node.node_key, { reason: "session_ended", node_type: node.node_type });
+        await endRun(db, run.id, "cancelled", "session_ended");
+        return { outcome: "completed" };
+      }
+    }
+    // v1.3-f: WhatsApp's window, checked only for a step with a connected Failed port (its sender does not check it).
+    if (channel === "whatsapp") {
+      const failure = await windowClosedFailurePath(db, run, node, channel);
+      if (failure) {
+        currentKey = failure;
+        continue;
       }
     }
 
@@ -119,10 +171,15 @@ export async function advanceFromNodeKey(
     }
     // ---- Stage 5 logic steps (send nothing themselves) ----
     if (node.node_type === "actions") {
-      const result = await runActionsNode(db, run, node, (node.config as unknown as ActionsNodeConfig).actions, "");
+      const result = await runActionsNode(db, run, node, (node.config as unknown as ActionsNodeConfig).actions, "", nodes);
       if (result.paused) {
         // The step paused automations on this conversation: this run sends nothing more.
         await endRun(db, run.id, "completed", "automations_paused");
+        return { outcome: "completed" };
+      }
+      if (result.skipped.some((s) => CONSENT_NOT_RECORDED.has(s.reason))) {
+        // The next message would tell the customer their choice was saved, and it was not (v1.1-i).
+        await endRun(db, run.id, "cancelled", "consent_not_recorded");
         return { outcome: "completed" };
       }
       currentKey = typeof node.config.next_node_key === "string" ? node.config.next_node_key : null;
@@ -134,7 +191,7 @@ export async function advanceFromNodeKey(
     }
     if (node.node_type === "randomizer") {
       const choice = chooseRandomizerPath({ config: node.config, nodeKey: node.node_key, contactId: run.contact_id, vars: run.vars });
-      if (!choice || !choice.path.next_node_key) {
+      if (!choice) {
         await logEvent(db, run.id, "error", node.node_key, { reason: "randomizer_no_path" });
         await endRun(db, run.id, "failed", "randomizer_no_path");
         return { outcome: "completed" };
@@ -198,19 +255,29 @@ export async function advanceFromNodeKey(
     if (node.node_type === "send_message") {
       const cfg = node.config as unknown as SendMessageNodeConfig;
       try {
-        const ws = await textValues(run, cfg.text);
-        const { whatsapp_message_id } = await sendOnChannel({ ref: run, key: `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`, send: { kind: "text", args: {
+        const key = `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`;
+        // v2.4-i: one of the step's wordings (only `text` with DM_VARIATIONS_ENABLED off: no database work).
+        const pick = await pickWording({ accountId: run.account_id, flowId: run.flow_id, nodeKey: node.node_key, intentKey: key, wordings: nodeWordings(cfg) });
+        const ws = await textValues(run, pick.text);
+        const { whatsapp_message_id } = await withIntentVariant(key, pick.index, () => sendOnChannel({ ref: run, key, send: { kind: "text", args: {
           accountId: run.account_id,
           userId: run.user_id,
           conversationId: run.conversation_id!,
           contactId: run.contact_id!,
-          text: interpolateVars(cfg.text, run.vars, ws),
-        } } });
+          text: interpolateVars(pick.text, run.vars, ws),
+        } } }));
         await logEvent(db, run.id, "message_sent", node.node_key, {
           node_type: "send_message",
           whatsapp_message_id,
+          ...(pick.index !== null ? { wording: pick.index } : {}),
         });
+        await recordWordingSend({ accountId: run.account_id, flowId: run.flow_id, nodeKey: node.node_key, index: pick.index });
       } catch (err) {
+        const failure = await divertSendFailure(db, run, node, err);
+        if (failure) {
+          currentKey = failure;
+          continue;
+        }
         await logEvent(db, run.id, "error", node.node_key, {
           reason: "send_text_failed",
           detail: errorDetail(err),
@@ -243,6 +310,11 @@ export async function advanceFromNodeKey(
           whatsapp_message_id,
         });
       } catch (err) {
+        const failure = await divertSendFailure(db, run, node, err);
+        if (failure) {
+          currentKey = failure;
+          continue;
+        }
         await logEvent(db, run.id, "error", node.node_key, {
           reason: "send_media_failed",
           detail: errorDetail(err),
@@ -266,6 +338,11 @@ export async function advanceFromNodeKey(
         });
         await logEvent(db, run.id, "message_sent", node.node_key, { node_type: node.node_type, whatsapp_message_id: whatsappMessageId });
       } catch (err) {
+        const failure = await divertSendFailure(db, run, node, err);
+        if (failure) {
+          currentKey = failure;
+          continue;
+        }
         await logEvent(db, run.id, "error", node.node_key, {
           reason: `${node.node_type}_failed`,
           detail: err instanceof CommerceSendError ? err.code : err instanceof Error ? err.message : String(err),
@@ -297,6 +374,11 @@ export async function advanceFromNodeKey(
           })
           .eq("id", run.id);
       } catch (err) {
+        const failure = await divertSendFailure(db, run, node, err);
+        if (failure) {
+          currentKey = failure;
+          continue;
+        }
         const reason = `${node.node_type}_prompt_failed`;
         await logEvent(db, run.id, "error", node.node_key, {
           reason,
@@ -320,8 +402,8 @@ export async function advanceFromNodeKey(
       }
       return { outcome: "advanced" };
     }
-    if (node.node_type === "ai_reply" && Array.isArray(node.config.goals) && node.config.goals.length > 0) {
-      // Stage 5: a goal-driven step works through its goals over several messages.
+    if (node.node_type === "ai_reply" && aiReplyHasGoals(node.config)) {
+      // Stage 5: a goal-driven step (goals, or tasks that save to fields) works through them over several messages.
       const turn = await goalTurn(db, run, node, null);
       if (turn.vars && Object.keys(turn.vars).length) await setRunVars(db, run, turn.vars).catch(() => undefined);
       if (turn.next !== null) {
@@ -369,6 +451,11 @@ export async function advanceFromNodeKey(
           whatsapp_message_id,
         });
       } catch (err) {
+        const failure = await divertSendFailure(db, run, node, err);
+        if (failure) {
+          currentKey = failure;
+          continue;
+        }
         await logEvent(db, run.id, "error", node.node_key, {
           reason: "send_form_failed",
           detail: errorDetail(err),
@@ -402,13 +489,7 @@ export async function advanceFromNodeKey(
         return { outcome: "advanced" };
       }
       await scheduleReplyTimeout(db, run, node);
-      // A payment that settled before the run started waiting found no waiting run: catch up now.
-      const reference = flowPaymentReference(run.id, node.node_key, run.transition_seq ?? 0);
-      const latest = await findLinkByReference(run.account_id, reference).catch(() => null);
-      const outcome = latest ? flowOutcomeFor(latest.status) : null;
-      if (latest && outcome) {
-        await resumePaymentLinkRun({ accountId: run.account_id, runId: run.id, nodeKey: node.node_key, referenceId: reference, outcome, status: latest.status });
-      }
+      await catchUpPaymentStep(run, node);
       return { outcome: "advanced" };
     }
     if (node.node_type === "book_appointment") {
@@ -446,9 +527,33 @@ export async function advanceFromNodeKey(
         currentKey = cfg.next_node_key;
         continue;
       }
+      // ie-a: before the step's outbound intent, so a held or skipped template never claims one.
+      const guard = await flowTemplateGuard(db, run, node);
+      if (guard.kind === "hold") {
+        await logEvent(db, run.id, "limit_reached", node.node_key, { reason: "quiet_hours" });
+        // The timer runs this same step again when quiet hours end. A limit wait, not a delay: what the customer writes
+        // meanwhile is still answered by the rules and the AI.
+        const scheduled = await scheduleDelay(db, run, node, Math.max(1, Math.ceil((guard.until.getTime() - Date.now()) / 1000)), true);
+        return { outcome: scheduled === "failed" ? "completed" : "advanced" };
+      }
+      if (guard.kind === "skip") {
+        await logEvent(db, run.id, "limit_reached", node.node_key, { reason: guard.reason });
+        if (!cfg.next_node_key) {
+          await endRun(db, run.id, "completed", guard.reason);
+          return { outcome: "completed" };
+        }
+        currentKey = cfg.next_node_key;
+        continue;
+      }
       try {
         await sendTemplateNode(db, run, node);
       } catch (err) {
+        if (guard.reserved) await releaseUntriedTemplate(run, node);
+        const failure = await divertSendFailure(db, run, node, err);
+        if (failure) {
+          currentKey = failure;
+          continue;
+        }
         await logEvent(db, run.id, "error", node.node_key, {
           reason: "send_template_failed",
           detail: errorDetail(err),
@@ -539,7 +644,8 @@ export async function advanceFromNodeKey(
             .eq("status", "active");
           if (error) throw new Error("Run variable write failed");
           run.vars = vars;
-        } else if (!(await writeContactField(db, run.account_id, run.contact_id!, cfg.target === "custom_field" ? `custom:${cfg.key}` : cfg.key, value))) {
+        } else if (!(await writeContactField(db, run.account_id, run.contact_id!, cfg.target === "custom_field" ? `custom:${cfg.key}` : cfg.key, value,
+          contactEventOptions(run.vars)))) {
           throw new Error(`field ${cfg.key} is not writable`);
         }
         // The value itself may be customer input, so only its size is logged.
@@ -591,7 +697,7 @@ export async function advanceFromNodeKey(
               vars: run.vars,
             },
           });
-        } else if (await removeTag({ db, accountId: run.account_id, contactId: run.contact_id!, tagId: cfg.tag_id }) === "not_found") {
+        } else if (await removeTag({ db, accountId: run.account_id, contactId: run.contact_id!, tagId: cfg.tag_id, ...contactEventOptions(run.vars) }) === "not_found") {
           throw new Error("tag not found");
         }
       } catch (err) {
@@ -616,6 +722,11 @@ export async function advanceFromNodeKey(
       try {
         await sendButtonsAndSuspend(db, run, node);
       } catch (err) {
+        const failure = await divertSendFailure(db, run, node, err);
+        if (failure) {
+          currentKey = failure;
+          continue;
+        }
         await logEvent(db, run.id, "error", node.node_key, {
           reason: "send_buttons_failed",
           detail: errorDetail(err),
@@ -643,6 +754,11 @@ export async function advanceFromNodeKey(
       try {
         await sendListAndSuspend(db, run, node);
       } catch (err) {
+        const failure = await divertSendFailure(db, run, node, err);
+        if (failure) {
+          currentKey = failure;
+          continue;
+        }
         await logEvent(db, run.id, "error", node.node_key, {
           reason: "send_list_failed",
           detail: errorDetail(err),
@@ -683,6 +799,10 @@ export async function advanceFromNodeKey(
         }
       }
       if (outcome === "posted") await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "ig_comment_reply" });
+      // v2.4-a: a DM-only or already answered catch-up comment: the admin's choice, not a limit, so nothing is logged.
+      else if (outcome === "capped_catchup") { /* nothing to log */ }
+      // Skipped by one of the account's own limits (igp-b): not a failure, and the DM still goes.
+      else if (outcome.startsWith("capped_")) await logEvent(db, run.id, "limit_reached", node.node_key, { reason: `comment_reply_${outcome}` });
       else await logEvent(db, run.id, "error", node.node_key, { reason: `comment_reply_${outcome}` });
       currentKey = cfg.next_node_key || null;
       if (!currentKey) {
@@ -701,6 +821,11 @@ export async function advanceFromNodeKey(
       try {
         await sendCards(db, run, node);
       } catch (err) {
+        const failure = await divertSendFailure(db, run, node, err);
+        if (failure) {
+          currentKey = failure;
+          continue;
+        }
         await logEvent(db, run.id, "error", node.node_key, { reason: `${node.node_type}_failed`, detail: errorDetail(err) });
         await endRun(db, run.id, "failed", `${node.node_type}_failed`);
         return { outcome: "completed" };
@@ -789,7 +914,8 @@ export async function advanceCurrentNodeKey(
 export async function claimReplyTransition(
   db: AdminClient,
   run: FlowRunRow,
-  nextNodeKey: string,
+  /** Empty: the step has no next step, so the run stays on it and the advance that follows ends it. */
+  nextNodeKey: string | null | undefined,
   extra: Record<string, unknown> = {},
 ): Promise<boolean> {
   const fromKey = run.current_node_key;
@@ -799,7 +925,7 @@ export async function claimReplyTransition(
     .from("flow_runs")
     .update({
       ...extra,
-      current_node_key: nextNodeKey,
+      current_node_key: nextNodeKey || fromKey,
       transition_seq: nextSeq,
       reprompt_count: 0,
       wait_until: null,
@@ -817,7 +943,7 @@ export async function claimReplyTransition(
     return false;
   }
   if (!Array.isArray(data) || data.length !== 1) return false;
-  run.current_node_key = nextNodeKey;
+  run.current_node_key = nextNodeKey || fromKey;
   run.transition_seq = nextSeq;
   run.reprompt_count = 0;
   committedRuns.add(run);
@@ -912,7 +1038,8 @@ export async function closeActiveRun(
 // ============================================================
 
 export async function dispatchInboundToFlows(
-  input: DispatchInboundInput & { isFirstInboundMessage: boolean; /** This message created the contact. */ isNewContact?: boolean },
+  input: DispatchInboundInput & { isFirstInboundMessage: boolean; /** This message created the contact. */ isNewContact?: boolean;
+    /** The text of a voice note whose audio was dispatched before (v1.5-b): it may start a keyword flow and nothing else. */ spoken?: true },
 ): Promise<DispatchInboundResult> {
   const db = databaseAdmin();
   // The contact's number is needed only when a draft flow is being tested; read it at most once.
@@ -924,14 +1051,30 @@ export async function dispatchInboundToFlows(
   // Stage 5: the Instagram username, for drafts tested by username; read at most once.
   let username: Promise<string> | undefined;
   const contactUsername = () => (username ??= storedInstagramUsername(input.accountId, input.contactId, input.conversationId));
+  // left-c: the first reply to a worded DM, whoever answers it next. Never throws; nothing with the switch off.
+  if (!input.spoken) await recordWordingReply({ accountId: input.accountId, contactId: input.contactId, conversationId: input.conversationId,
+    messageId: input.message.meta_message_id });
   try {
     if (await botRepliesPaused(input.accountId, input.conversationId)) return { consumed: true, outcome: 'no_match' };
+    // v1.1-i: opted out of every automated message. A run still waiting here ends; nothing new starts.
+    if (await automatedConsentRefusal(input.accountId, { conversationId: input.conversationId }, "automated")) {
+      const waiting = await loadActiveRunForConversation(db, input.accountId, input.contactId, input.conversationId);
+      if (waiting) await endRun(db, waiting.id, "cancelled", "contact_opted_out");
+      return { consumed: false, outcome: "no_match" };
+    }
+    // P3 row 10 (Rules into Flows): message_received flows get every message as an event run, next to
+    // whatever chat run takes it; queued before the message is handled (nothing while the flag is off).
+    if (!input.spoken) await queueFlowMessageEvent({ accountId: input.accountId, contactId: input.contactId, conversationId: input.conversationId,
+      messageId: input.message.meta_message_id });
     const activeRun = await loadActiveRunForConversation(
       db,
       input.accountId,
       input.contactId,
       input.conversationId,
     );
+
+    // A run that started after the voice note is never fed this older answer.
+    if (input.spoken && activeRun) return { consumed: !isLimitWait(activeRun), flow_run_id: activeRun.id, outcome: "no_match" };
 
     // Idempotency — only matters if there's already a run on this
     // conversation. For new runs, the partial unique index catches duplicate
@@ -958,13 +1101,21 @@ export async function dispatchInboundToFlows(
       const now = new Date();
       const testContact = runFlow?.status === "draft" && (isTestContact(runFlow, await contactDigits())
         || ((runFlow.test_usernames ?? []).length > 0 && isTestUsername(runFlow, await contactUsername())));
-      const closure = closureForActiveRun({ run: activeRun, flow: runFlow, nodeKeys: nodes, now, testContact });
+      const closure = closureForActiveRun({ run: activeRun, flow: runFlow, nodeKeys: nodes, now, testContact,
+        ...(runFlow?.channel_scope === "webchat" ? { sessionMinutes: WEBCHAT_FLOW_SESSION_MINUTES,
+          lastWroteAt: await webchatWroteBefore(input.accountId, input.conversationId, input.message.meta_message_id) } : {}) });
       // Stage 5: unsubscribed on Instagram, the run sends nothing more (agents can still answer by hand).
       // A WhatsApp-only flow never asks (its runs are exactly as before Stage 5).
       if (!closure && scopeIncludes(runFlow?.channel_scope, "instagram") && (await runChannel(activeRun)) === "instagram"
         && !(await instagramAutomationAllowed(input.accountId, input.contactId))) {
         await endRun(db, activeRun.id, "cancelled", "contact_opted_out");
         return { consumed: false, outcome: "no_match" };
+      }
+      // v2.4-b (switch on): a delayed run whose job crashed after the insert but before its timer was
+      // queued is still unparked at its entry; park it now instead of taking this message as its answer.
+      if (!closure && instagramSharedPostTriggerEnabled() && runFlow && activeRun.current_node_key === runFlow.entry_node_id
+        && (activeRun.transition_seq ?? 0) === 0 && !activeRun.delay_until && typeof activeRun.vars?.[COMMENT_DELAY_VAR] === "number") {
+        return await guardCommitted(activeRun, () => holdCommentRun(db, activeRun, nodes));
       }
       if (!closure) return await guardCommitted(activeRun, () => handleReplyForActiveRun(db, activeRun, runFlow!, input.message, nodes));
       if (!(await closeActiveRun(db, activeRun, closure, now))) {
@@ -987,11 +1138,16 @@ export async function dispatchInboundToFlows(
       contactDigits,
       contactUsername,
       input.isNewContact === true,
+      input.spoken === true,
     );
     if (!entry || !entry.flow.entry_node_id) {
       return { consumed: false, outcome: "no_match" };
     }
     const nodes = entry.version ? versionNodeMap(entry.version) : await loadAllNodes(db, entry.flow.id);
+    // v2.4-b: a shared-post trigger's reply delay parks the new run on its timer, like a comment run's.
+    if (entry.delaySeconds) {
+      return await startNewRun(db, entry.flow, input, nodes, { ...entry.vars, [COMMENT_DELAY_VAR]: entry.delaySeconds }, undefined, true);
+    }
     return await startNewRun(db, entry.flow, input, nodes, entry.vars);
   } catch (err) {
     if (err instanceof FlowAdvanceInterrupted) return endInterruptedRun(db, err.run);
@@ -1043,6 +1199,10 @@ async function handleReplyForActiveRun(
     return { consumed: true, flow_run_id: run.id, outcome: "no_match" };
   }
 
+  // Waiting only for a free comment DM slot (igp-b) or for quiet hours to end (ie-a): nothing was sent, so this message
+  // answers nothing in the run. It is recorded and left to the automations and the AI; the run stays the one active run and sends later.
+  if (isLimitWait(run)) return { consumed: false, flow_run_id: run.id, outcome: "no_match" };
+
   // A reply during a delay is recorded but changes nothing: the run
   // carries on when the delay ends, and no automation answers instead.
   if (run.delay_until) {
@@ -1068,7 +1228,8 @@ async function handleReplyForActiveRun(
     const cfg = currentNode.config as unknown as IgPrivateReplyNodeConfig;
     const tapped = code?.kind === "opt_in" && code.runId === run.id && code.nodeKey === currentNode.node_key;
     const typed = message.kind === "text" && message.text.trim() !== "";
-    if (!(tapped || typed) || !cfg.next_node_key) return { consumed: true, flow_run_id: run.id, outcome: "waiting" };
+    // No next step: the opt-in still counts, then the run ends.
+    if (!(tapped || typed)) return { consumed: true, flow_run_id: run.id, outcome: "waiting" };
     if (!(await claimReplyTransition(db, run, cfg.next_node_key))) return lostReplyRace(db, run, currentNode.node_key);
     const eventId = commentEventOf(run);
     if (eventId) await recordCommentOptIn(run.account_id, eventId, run.id).catch(() => console.error("[flows] opt-in record failed", { runId: run.id }));
@@ -1091,14 +1252,16 @@ async function handleReplyForActiveRun(
   //   2. An answer on a question node — captured into vars.
   //
   // Everything else falls through to the fallback policy below.
-  if (message.kind === "form") {
+  // The date calendar a Date answer step sent comes back as a form: the step itself checks the day.
+  if (message.kind === "form" && !isOwnCalendarSubmission(run, currentNode, message)) {
     // Only the submission of the form this run's current node sent (its
     // own trusted session) resumes the run. Any other submission is
     // stored with its message and changes nothing here.
     const cfg = currentNode.config as unknown as SendFormNodeConfig;
     const ours = currentNode.node_type === "send_form" && message.trusted &&
       message.flow_run_id === run.id && message.node_key === currentNode.node_key;
-    if (!ours || !cfg.var_key || !cfg.next_node_key) return { consumed: true, flow_run_id: run.id, outcome: "waiting" };
+    // No next step: the answers are kept, then the run ends.
+    if (!ours || !cfg.var_key) return { consumed: true, flow_run_id: run.id, outcome: "waiting" };
     const newVars = { ...run.vars, ...formAnswerVars(cfg.var_key, message.answers) };
     if (!(await claimReplyTransition(db, run, cfg.next_node_key, { vars: newVars }))) {
       return lostReplyRace(db, run, currentNode.node_key);
@@ -1129,7 +1292,7 @@ async function handleReplyForActiveRun(
   }
 
   // Stage 5: a goal-driven AI step takes the person's next message as its next turn.
-  if (currentNode.node_type === "ai_reply" && Array.isArray(currentNode.config.goals) && currentNode.config.goals.length > 0) {
+  if (currentNode.node_type === "ai_reply" && aiReplyHasGoals(currentNode.config)) {
     if (message.kind !== "text" || !message.text.trim()) return { consumed: true, flow_run_id: run.id, outcome: "waiting" };
     // The turn is claimed first (transition_seq moves on), so two messages cannot both answer it.
     const seq = (run.transition_seq ?? 0) + 1;
@@ -1168,6 +1331,8 @@ async function handleReplyForActiveRun(
   }
 
   let matched: string | null = null;
+  // A Date answer step's polite re-ask (a past, closed or too-far day), used as the error message.
+  let dateRefusal: string | undefined;
   if (
     message.kind === "interactive_reply" &&
     (currentNode.node_type === "send_buttons" ||
@@ -1189,7 +1354,16 @@ async function handleReplyForActiveRun(
       const outcome = await advanceFromNodeKey(db, run, cfg.skip_next, nodes);
       return { consumed: true, flow_run_id: run.id, outcome: outcome.outcome };
     }
-    const captured = await captureAnswer(currentNode, message);
+    // A Date answer step (date-answer.ts): a tap, a typed day or the calendar's day, checked here.
+    const date = await dateReplyFor(run, currentNode, message);
+    if (date?.kind === "pick") {
+      await sendDatePicker(db, run, currentNode, message.meta_message_id);
+      return { consumed: true, flow_run_id: run.id, outcome: "waiting" };
+    }
+    if (date?.kind === "refused") dateRefusal = date.text;
+    const captured = date
+      ? (date.kind === "answer" && cfg.var_key ? { [cfg.var_key]: date.day, [`${cfg.var_key}_text`]: date.text } : null)
+      : await captureAnswer(currentNode, message);
     if (captured && cfg.var_key) {
       const newVars = { ...run.vars, ...captured };
       if (!(await claimReplyTransition(db, run, cfg.next_node_key, { vars: newVars }))) {
@@ -1205,9 +1379,13 @@ async function handleReplyForActiveRun(
         await saveAnswer(db, run, currentNode, captured[cfg.var_key]);
         const onSuccess = (currentNode.config as unknown as CollectInputNodeConfig).on_success_actions;
         if (Array.isArray(onSuccess) && onSuccess.length) {
-          const result = await runActionsNode(db, run, currentNode, onSuccess, ":ok");
+          const result = await runActionsNode(db, run, currentNode, onSuccess, ":ok", nodes);
           if (result.paused) {
             await endRun(db, run.id, "completed", "automations_paused");
+            return { consumed: true, flow_run_id: run.id, outcome: "completed" };
+          }
+          if (result.skipped.some((s) => CONSENT_NOT_RECORDED.has(s.reason))) {
+            await endRun(db, run.id, "cancelled", "consent_not_recorded");
             return { consumed: true, flow_run_id: run.id, outcome: "completed" };
           }
         }
@@ -1216,11 +1394,12 @@ async function handleReplyForActiveRun(
       return { consumed: true, flow_run_id: run.id, outcome: outcome.outcome };
     }
     if (typeof cfg.max_attempts === "number" && cfg.max_attempts >= 1) {
-      return retryQuestion(db, run, flow, currentNode, nodes);
+      return retryQuestion(db, run, flow, currentNode, nodes, dateRefusal);
     }
   }
 
-  if (matched) {
+  // "" is a tapped option with no next step: the run ends after the tap.
+  if (matched !== null) {
     if (!(await claimReplyTransition(db, run, matched))) {
       return lostReplyRace(db, run, currentNode.node_key);
     }
@@ -1286,12 +1465,12 @@ async function handleReplyForActiveRun(
         await sendCards(db, run, currentNode);
       } else if (isAskNode(currentNode.node_type)) {
         // The customer sent something we couldn't accept. Re-send the
-        // prompt so they try again.
-        await sendAskPrompt(run, currentNode, newReprompts);
+        // prompt so they try again (a refused day says why first).
+        await sendAskPrompt(run, currentNode, newReprompts, dateRefusal);
       } else if (currentNode.node_type === "send_form") {
         // Each re-send issues its own session for this run and node; either submission resumes it.
         await sendFormForNode(run, currentNode, newReprompts);
-      } else if (currentNode.node_type === "payment_link" && typeof run.vars.payment_link_url === "string" && run.vars.payment_link_url) {
+      } else if (currentNode.node_type === "payment_link" && run.vars.payment_method !== "pay_in_chat" && typeof run.vars.payment_link_url === "string" && run.vars.payment_link_url) {
         // The same link again; the step never creates a second one.
         await sendPaymentLinkText(run, currentNode, run.vars.payment_link_url, newReprompts);
       }
@@ -1411,6 +1590,11 @@ async function captureAnswer(node: FlowNodeRow, message: ParsedInbound): Promise
  */
 async function saveAnswer(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, value: string): Promise<void> {
   const saveTo = (node.config as unknown as CollectInputNodeConfig).save_to;
+  // left-e: an anonymous visitor's typed number never becomes a contact's phone (publish refuses the step too).
+  if (saveTo?.target === "contact_field" && saveTo.key === "phone" && (await runChannel(run)) === "webchat") {
+    await logEvent(db, run.id, "error", node.node_key, { reason: "save_refused", target: saveTo.target, key: saveTo.key });
+    return;
+  }
   if (!saveTo || !run.contact_id || (saveTo.target !== "contact_field" && saveTo.target !== "custom_field") || typeof saveTo.key !== "string") return;
   try {
     const written = await writeContactValue(db, { accountId: run.account_id, contactId: run.contact_id, target: saveTo.target, key: saveTo.key, value: value.slice(0, 1000) });
@@ -1432,6 +1616,8 @@ async function retryQuestion(
   flow: FlowRow,
   node: FlowNodeRow,
   nodes: Map<string, FlowNodeRow>,
+  /** A Date answer step's reason for a refused day; it replaces the error message. */
+  refusal?: string,
 ): Promise<DispatchInboundResult> {
   const cfg = node.config as unknown as AskRetry;
   const attempt = run.reprompt_count + 1;
@@ -1453,7 +1639,7 @@ async function retryQuestion(
     }
     run.reprompt_count = attempt;
     try {
-      await sendAskPrompt(run, node, attempt, cfg.error_text?.trim() ? cfg.error_text : undefined);
+      await sendAskPrompt(run, node, attempt, refusal ?? (cfg.error_text?.trim() ? cfg.error_text : undefined));
     } catch (err) {
       await logEvent(db, run.id, "error", node.node_key, {
         reason: "reprompt_send_failed",
@@ -1517,6 +1703,10 @@ export async function startNewRun(
   nodes: Map<string, FlowNodeRow>,
   /** Variables carried over by Connect Flow. */
   vars: Record<string, unknown> = {},
+  /** P3 row 10a: an event run (send and end, alongside a chat run) and its unique start key. */
+  event?: { startKey: string },
+  /** v2.4-b: park the run on its entry for vars[COMMENT_DELAY_VAR] seconds (a shared-post reply delay). */
+  hold = false,
 ): Promise<DispatchInboundResult> {
   // INSERT — partial unique index `idx_one_active_run_per_conversation`
   // catches concurrent inserts with 23505. We catch and return as
@@ -1541,6 +1731,8 @@ export async function startNewRun(
       vars,
       // Pinned to the version it starts on (Phase 12); a draft test run has none.
       ...(flow.version_id ? { flow_version_id: flow.version_id } : {}),
+      // An event run is outside idx_one_active_chat_run_per_conversation; flow_runs_event_start_key_idx makes its start key unique.
+      ...(event ? { run_kind: "event", start_key: event.startKey } : {}),
     })
     .select("*")
     .maybeSingle();
@@ -1555,7 +1747,7 @@ export async function startNewRun(
   }
   const run = inserted as FlowRunRow;
   committedRuns.add(run);
-  return guardCommitted(run, () => continueNewRun(db, run, flow, input, nodes));
+  return guardCommitted(run, () => continueNewRun(db, run, flow, input, nodes, hold && !event));
 }
 
 export async function continueNewRun(
@@ -1564,7 +1756,7 @@ export async function continueNewRun(
   flow: EffectiveFlow,
   input: DispatchInboundInput,
   nodes: Map<string, FlowNodeRow>,
-  /** Stage 5: a comment run with a reply delay is parked on its timer instead of advancing now. */
+  /** Stage 5: a comment (or v2.4-b shared-post) run with a reply delay is parked on its timer instead of advancing now. */
   hold = false,
 ): Promise<DispatchInboundResult> {
   await logEvent(db, run.id, "started", flow.entry_node_id, {

@@ -4,23 +4,30 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { ClipboardList, Copy, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { Check, ChevronRight, ClipboardList, Copy, Inbox, Loader2, MoreHorizontal, Pencil, PencilLine, Plus, Search, Trash2, TriangleAlert, X, type LucideIcon } from "lucide-react";
 
 import { useCan } from "@/hooks/use-can";
 import { Button } from "@/components/ui/button";
 import { GatedButton } from "@/components/ui/gated-button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
-import { GroupedList } from "@/components/ui/grouped-list";
+import { GroupedList, GroupedListField, groupedInput, groupedSelect } from "@/components/ui/grouped-list";
 import { PageLoading } from "@/components/ui/page-loading";
 import { InlineError } from "@/components/ui/inline-error";
 import { OptionSelect } from "@/components/ui/option-select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { FormStatusBadge } from "@/components/forms/form-status-badge";
-import { CampaignEmpty, CampaignHeader, SearchField } from "@/components/broadcasts/campaign-ui";
+import { cn } from "@/lib/utils";
+import { CampaignEmpty, PILL_TONES, SearchField, type PillTone } from "@/components/broadcasts/campaign-ui";
+import { PageHeader } from "@/components/ui/page-header";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   createForm,
   deleteForm,
@@ -29,7 +36,18 @@ import {
   type FormListItem,
 } from "@/components/forms/form-api";
 import { singleFlight } from "@/components/forms/form-editing";
-import { FORM_CATEGORIES, type FormCategory } from "@/lib/whatsapp/forms/types";
+import { FORM_CATEGORIES, type FormCategory, type FormStatus } from "@/lib/whatsapp/forms/types";
+import { webFormsUiEnabled } from "@/lib/web-forms/config";
+
+/** Each form's icon says where it stands; the line under its name says it in words. */
+const STATUS_LOOK: Record<FormStatus, { icon: LucideIcon; tone: PillTone }> = {
+  draft: { icon: PencilLine, tone: "neutral" },
+  published: { icon: Check, tone: "ok" },
+  deprecated: { icon: X, tone: "neutral" },
+  blocked: { icon: TriangleAlert, tone: "bad" },
+  throttled: { icon: TriangleAlert, tone: "warn" },
+  error: { icon: TriangleAlert, tone: "bad" },
+};
 
 /**
  * WhatsApp Forms list. Every member can browse forms and their responses;
@@ -40,7 +58,10 @@ export default function FormsPage() {
   const router = useRouter();
   const t = useTranslations("Forms.list");
   const tc = useTranslations("Campaigns");
+  // The page is named after its own tab (Forms), not the section (Campaigns).
+  const tSection = useTranslations("Sidebar");
   const tCat = useTranslations("Forms.categories");
+  const tStatus = useTranslations("Forms.status");
   const tGate = useTranslations("GatedButton");
   const format = useFormatter();
   const canManage = useCan("edit-settings");
@@ -141,8 +162,37 @@ export default function FormsPage() {
     setCreateOpen(true);
   }
 
+  const header = (
+    <PageHeader
+      className="mb-0!"
+      titleInBar
+      title={tSection("forms")}
+      primaryAction={
+        <GatedButton canAct={canManage} gateReason={tGate("reasons.manageForms")} onClick={openCreate} className="h-9 px-4">
+          <Plus className="h-4 w-4" />
+          {t("newForm")}
+        </GatedButton>
+      }
+      // v2.4-f: web forms (NEXT_PUBLIC_WEB_FORMS_ENABLED, off by default) sit in the header's ⋮ menu.
+      moreActions={webFormsUiEnabled() ? [{ label: t("webForms"), href: "/forms/web" }] : undefined}
+    >
+      {!loading && forms.length > 0 ? (
+        <>
+          <p className="me-auto text-[15px] font-semibold text-foreground">{tc("forms.summary", { count: forms.length, published })}</p>
+          <SearchField ariaLabel={tc("forms.search")} placeholder={tc("forms.search")} value={query} onChange={setQuery} />
+        </>
+      ) : null}
+    </PageHeader>
+  );
+
   if (loading) {
-    return <PageLoading />;
+    // The page's own shape while it loads: its header, then list rows.
+    return (
+      <div className="flex flex-col gap-6">
+        {header}
+        <PageLoading />
+      </div>
+    );
   }
 
   if (loadFailed) {
@@ -158,24 +208,8 @@ export default function FormsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <CampaignHeader
-        title={tc("title")}
-        description={tc("blurbs.forms")}
-        actions={
-          <GatedButton canAct={canManage} gateReason={tGate("reasons.manageForms")} onClick={openCreate} className="h-9 px-4">
-            <Plus className="h-4 w-4" />
-            {t("newForm")}
-          </GatedButton>
-        }
-      />
-
-      {forms.length > 0 && (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-muted-foreground">{tc("forms.summary", { count: forms.length, published })}</p>
-          <SearchField ariaLabel={tc("forms.search")} placeholder={tc("forms.search")} value={query} onChange={setQuery} />
-        </div>
-      )}
+    <div data-support-area="forms.list" className="flex flex-col gap-6">
+      {header}
 
       {forms.length === 0 ? (
         <EmptyState
@@ -198,134 +232,127 @@ export default function FormsPage() {
         />
       ) : (
         <GroupedList>
-          <Table>
-            <TableHeader className="bg-muted">
-              <TableRow className="border-border hover:bg-transparent">
-                <TableHead className="h-9 px-4 text-xs font-semibold text-muted-foreground">{t("colName")}</TableHead>
-                <TableHead className="hidden h-9 px-3 text-xs font-semibold text-muted-foreground md:table-cell">{t("colCategory")}</TableHead>
-                <TableHead className="h-9 px-3 text-xs font-semibold text-muted-foreground">{t("colStatus")}</TableHead>
-                <TableHead className="hidden h-9 px-3 text-right text-xs font-semibold text-muted-foreground sm:table-cell">{t("colResponses")}</TableHead>
-                <TableHead className="hidden h-9 px-3 text-xs font-semibold text-muted-foreground lg:table-cell">{t("colUpdated")}</TableHead>
-                <TableHead className="h-9 px-3 pr-4 text-right">
-                  <span className="sr-only">{t("colActions")}</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visible.map((form) => (
-                <TableRow key={form.id} className="border-border/70 transition-colors duration-150 hover:bg-muted/60">
-                  <TableCell className="max-w-[18rem] px-4 py-3">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-primary/10 text-primary" aria-hidden>
-                        <ClipboardList className="size-[18px]" />
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => router.push(`/forms/${form.id}`)}
-                        className="min-w-0 truncate text-left font-semibold text-foreground transition-colors duration-150 hover:text-primary"
+          {/* The columns are named once, above the rows (as in Campaigns). */}
+          <div aria-hidden className="border-separator text-muted-foreground hidden items-center gap-3 border-b px-4 py-2 text-xs font-medium sm:flex">
+            <span className="min-w-0 flex-1 truncate">{t("colName")}</span>
+            <span className="w-24 shrink-0 text-end">{t("colResponses")}</span>
+            <span className="w-14 shrink-0" />
+          </div>
+          <ul data-support-area="forms.list.table" aria-label={tSection("forms")}>
+            {visible.map((form) => {
+              const { icon: StatusIcon, tone } = STATUS_LOOK[form.status];
+              return (
+                <li
+                  key={form.id}
+                  className="before:bg-separator relative flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors duration-150 before:absolute before:start-16 before:end-0 before:top-0 before:h-px first:before:hidden hover:bg-foreground/[0.04]"
+                  onClick={(e) => {
+                    if ((e.target as HTMLElement).closest('a,button,[role="menu"]')) return;
+                    router.push(`/forms/${form.id}`);
+                  }}
+                >
+                  <span aria-hidden className={cn("grid size-9 shrink-0 place-items-center rounded-full", PILL_TONES[tone])}>
+                    <StatusIcon className="size-4" />
+                  </span>
+                  <div className="flex min-w-0 flex-1 flex-col leading-snug">
+                    <Link
+                      href={`/forms/${form.id}`}
+                      className="rounded-sm text-[15px] font-medium text-foreground outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring max-sm:line-clamp-2 sm:-my-1 sm:truncate sm:py-1"
+                    >
+                      {form.name}
+                    </Link>
+                    <span className="mt-0.5 truncate text-[13px] text-muted-foreground">
+                      {[tStatus(form.status), tCat(form.category), format.dateTime(new Date(form.updated_at), { dateStyle: "medium" })].join(" · ")}
+                    </span>
+                  </div>
+                  <span className="hidden w-24 shrink-0 text-end sm:block">
+                    <Link href={`/forms/${form.id}?tab=responses`} title={t("colResponses")}
+                      className={cn("inline-flex h-8 min-w-8 items-center justify-center rounded-full px-2.5 text-[15px] tabular-nums outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring", form.response_count ? "bg-primary/10 font-medium text-primary hover:bg-primary/20" : "text-muted-foreground hover:bg-foreground/[0.06]")}>
+                      <span className="sr-only">{t("colResponses")} </span>
+                      {form.response_count ?? 0}
+                    </Link>
+                  </span>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={tc("actions.moreFor", { name: form.name })}
+                          disabled={busyId === form.id}
+                        />
+                      }
+                    >
+                      {busyId === form.id ? <Loader2 className="animate-spin" /> : <MoreHorizontal />}
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-52">
+                      <DropdownMenuItem onClick={() => router.push(`/forms/${form.id}`)}>
+                        <Pencil />
+                        {t("open")}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => router.push(`/forms/${form.id}?tab=responses`)}>
+                        <Inbox />
+                        {t("colResponses")}
+                        <span className="ms-auto text-xs tabular-nums text-muted-foreground">{form.response_count ?? 0}</span>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        disabled={!canManage}
+                        title={canManage ? undefined : tGate("reasons.manageForms")}
+                        onClick={() => void handleDuplicate(form)}
                       >
-                        {form.name}
-                      </button>
-                    </div>
-                  </TableCell>
-                  <TableCell className="hidden px-3 text-muted-foreground md:table-cell">{tCat(form.category)}</TableCell>
-                  <TableCell className="px-3">
-                    <FormStatusBadge status={form.status} />
-                  </TableCell>
-                  <TableCell className="hidden px-3 text-right font-semibold tabular-nums sm:table-cell">
-                    {form.response_count ?? 0}
-                  </TableCell>
-                  <TableCell className="hidden whitespace-nowrap px-3 text-muted-foreground lg:table-cell">
-                    {format.dateTime(new Date(form.updated_at), { dateStyle: "medium" })}
-                  </TableCell>
-                  <TableCell className="px-3 pr-4">
-                    <div className="flex justify-end gap-1">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t("openNamed", { name: form.name })}
-                        onClick={() => router.push(`/forms/${form.id}`)}
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </Button>
-                      <GatedButton
-                        variant="ghost"
-                        size="icon-sm"
-                        canAct={canManage}
-                        gateReason={tGate("reasons.manageForms")}
-                        aria-label={t("duplicateNamed", { name: form.name })}
-                        disabled={busyId === form.id}
-                        onClick={() => handleDuplicate(form)}
-                      >
-                        {busyId === form.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Copy className="h-3.5 w-3.5" />}
-                      </GatedButton>
-                      <GatedButton
-                        variant="ghost"
-                        size="icon-sm"
-                        canAct={canManage}
-                        gateReason={tGate("reasons.manageForms")}
-                        aria-label={t("deleteNamed", { name: form.name })}
-                        className="text-destructive hover:bg-destructive/10"
-                        disabled={busyId === form.id}
+                        <Copy />
+                        {t("duplicate")}
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        variant="destructive"
+                        disabled={!canManage}
+                        title={canManage ? undefined : tGate("reasons.manageForms")}
                         onClick={() => void handleDelete(form)}
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </GatedButton>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+                        <Trash2 />
+                        {t("delete")}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  <ChevronRight aria-hidden className="hidden size-4 shrink-0 text-muted-foreground/60 sm:block rtl:-scale-x-100" />
+                </li>
+              );
+            })}
+          </ul>
         </GroupedList>
       )}
 
-      <Sheet open={createOpen} onOpenChange={setCreateOpen}>
-        <SheetContent side="right" size="md" className="w-full overflow-y-auto">
-          <SheetHeader>
-            <SheetTitle>{t("createTitle")}</SheetTitle>
-            <SheetDescription>{t("createDesc")}</SheetDescription>
-          </SheetHeader>
-          <div className="space-y-4 px-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="form-create-name">{t("nameLabel")}</Label>
-              <Input
-                id="form-create-name"
-                value={name}
-                maxLength={200}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={t("namePlaceholder")}
-                className="bg-muted"
-                readOnly={creating}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !creating) void handleCreate();
-                }}
-              />
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent data-support-area="forms.list.create" className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
+          <DialogHeader className="px-4 pt-4 pb-3">
+            <DialogTitle>{t("createTitle")}</DialogTitle>
+            <DialogDescription>{t("createDesc")}</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={(e) => { e.preventDefault(); if (name.trim() && !creating) void handleCreate(); }} className="flex min-h-0 flex-col">
+            <div className="slim-scroll min-h-0 flex-1 overflow-y-auto border-y border-separator bg-muted/40 px-4 py-4">
+              <GroupedList footer={t("categoryHint")}>
+                <GroupedListField htmlFor="form-create-name" label={t("nameLabel")}>
+                  <Input id="form-create-name" value={name} maxLength={200} autoComplete="off" onChange={(e) => setName(e.target.value)} placeholder={t("namePlaceholder")} className={groupedInput} readOnly={creating} />
+                </GroupedListField>
+                <GroupedListField htmlFor="form-create-category" label={t("categoryLabel")}>
+                  <OptionSelect id="form-create-category" className={groupedSelect} value={category} onValueChange={(value) => setCategory(value as FormCategory)}
+                    options={FORM_CATEGORIES.map((c) => ({ value: c, label: tCat(c) }))} />
+                </GroupedListField>
+              </GroupedList>
+              {createError && <p role="alert" className="mt-3 px-4 text-sm text-destructive">{createError}</p>}
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="form-create-category">{t("categoryLabel")}</Label>
-              <OptionSelect
-                id="form-create-category"
-                className="h-9"
-                value={category}
-                onValueChange={(value) => setCategory(value as FormCategory)}
-                options={FORM_CATEGORIES.map((c) => ({ value: c, label: tCat(c) }))}
-              />
-              <p className="text-xs text-muted-foreground">{t("categoryHint")}</p>
-            </div>
-            {createError && <p role="alert" className="text-sm text-destructive">{createError}</p>}
-          </div>
-          <SheetFooter className="sm:flex-row sm:justify-end">
-            <Button variant="ghost" onClick={() => setCreateOpen(false)} disabled={creating}>
-              {t("cancel")}
-            </Button>
-            <Button onClick={handleCreate} disabled={!name.trim() || creating}>
-              {creating && <Loader2 className="h-4 w-4 animate-spin" />}
-              {t("create")}
-            </Button>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
+            <DialogFooter className="m-0 border-t-0 bg-transparent">
+              <Button type="button" variant="outline" onClick={() => setCreateOpen(false)} disabled={creating}>
+                {t("cancel")}
+              </Button>
+              <Button type="submit" disabled={!name.trim() || creating}>
+                {creating && <Loader2 className="h-4 w-4 animate-spin" />}
+                {t("create")}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
     </div>
   );

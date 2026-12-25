@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { enableRegionFormats, REGION_COOKIE } from "@/lib/format/region";
 import { bpsToPercent, moneyInput, moneyText, percentToBps, priceRange } from "./catalogue-format";
 
 describe("catalogue form helpers", () => {
@@ -27,6 +28,21 @@ describe("catalogue form helpers", () => {
     expect(moneyText(null, "INR")).toBe("");
     expect(priceRange(19900, 49900, "INR", "en-IN")).toBe("₹199.00 – ₹499.00");
     expect(priceRange(null, null, "INR", "en")).toBeNull();
+  });
+
+  it("reads and fills prices in the region's format", () => {
+    expect(moneyInput("500,00", "EUR")).toBeUndefined();
+    vi.stubGlobal("document", { cookie: `${REGION_COOKIE}=de-DE` });
+    const off = enableRegionFormats();
+    try {
+      expect(moneyInput("500,00", "EUR")).toBe(50000);
+      expect(moneyInput("500.00", "EUR")).toBeUndefined();
+      expect(moneyText(123450, "EUR")).toBe("1234,50");
+      expect(moneyInput(moneyText(123450, "EUR"), "EUR")).toBe(123450);
+    } finally {
+      off();
+      vi.unstubAllGlobals();
+    }
   });
 
 });

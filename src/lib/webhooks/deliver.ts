@@ -7,7 +7,7 @@ import { planIncludes } from '@/lib/billing/feature-gate';
 // an event and queues one signed `webhook.delivery` job per endpoint; the
 // worker POSTs it (`deliverQueuedWebhook`) and throws on failure so the job
 // queue retries with exponential backoff (WEBHOOK_DELIVERY_MAX_ATTEMPTS
-// attempts over roughly a quarter of an hour). Delivery is at-least-once:
+// attempts over about 15 hours). Delivery is at-least-once:
 // receivers dedupe on the payload `id`.
 //
 // Every attempt is logged in webhook_deliveries (bounded: newest 100 per
@@ -17,6 +17,18 @@ import { planIncludes } from '@/lib/billing/feature-gate';
 // row over at least DISABLE_AFTER_FAILING_MINUTES. Then disabled_at and
 // disabled_reason say why in Settings, and the owners and admins get an
 // in-app notification (type webhook_disabled).
+//
+// One answer switches an endpoint off at once: HTTP 410 (Gone), how a
+// receiver such as an automation tool says "unsubscribed" (disabled_reason
+// receiver_gone). That delivery is not retried. A 410 from a URL that was changed
+// meanwhile is an ordinary failure.
+//
+// While API_LOGS_ENABLED is on, the body of a delivery whose last attempt failed
+// is kept encrypted (7 days, newest 200 per endpoint) so an admin can send it
+// again: a Resend job names that row (`failedPayloadId`) instead of carrying the
+// body, and goes through the same checks, signature and log (failed-payloads.ts).
+// A delivery still being retried when a day of failures switches its endpoint off has no
+// further attempt, so its body is kept then.
 // ============================================================
 
 import { randomUUID } from 'node:crypto';
@@ -28,17 +40,20 @@ import { buildSignatureHeader } from '@/lib/webhooks/sign';
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf';
 import { safeFetch } from '@/lib/webhooks/safe-fetch';
 import { endpointChannels, WEBHOOK_EVENT_SCOPE, type WebhookChannel, type WebhookEvent } from '@/lib/webhooks/events';
+import type { WebhookSource } from '@/lib/webhooks/source';
 import { withTenant } from '@/lib/db/tenant';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { getT } from '@/lib/i18n/translate';
+import { apiLogsEnabled } from '@/lib/api/logs-config';
+import { deleteFailedPayload, loadFailedPayload, releaseResendClaim, storeFailedPayload } from '@/lib/webhooks/failed-payloads';
 import { createNotification, MAX_NOTIFICATION_RECIPIENTS } from '@/lib/inbox/notify';
 
 /** Per-attempt HTTP timeout. */
 export const DELIVERY_TIMEOUT_MS = 5000;
 
 /**
- * Attempts per event. The queue backs off 2 s, 4 s, ... capped at 5 min, so 10 attempts span
- * about 13 minutes: a receiver restart or a short outage no longer loses the event.
+ * Attempts per event. The queue backs off 10 s, 1 min, ... up to 4 h (jobs/retry.ts), so 10 attempts span
+ * about 15 hours: a receiver restart or a short outage no longer loses the event.
  */
 export const WEBHOOK_DELIVERY_MAX_ATTEMPTS = 10;
 
@@ -63,6 +78,11 @@ export interface DispatchWebhookOptions {
    * `data.conversation_id` (no id: WhatsApp, the pre-Instagram default).
    */
   channel?: WebhookChannel;
+  /**
+   * v3.2-d (webhookSourceOptions): reads where the event came from, added to `data` as its last key. Called only when an
+   * endpoint will receive the event, before anything is queued; its error is the caller's.
+   */
+  source?: () => Promise<WebhookSource>;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -73,14 +93,30 @@ async function eventChannel(db: DataClient, accountId: string, event: WebhookEve
   const scope = WEBHOOK_EVENT_SCOPE[event];
   if (scope === 'workspace') return null;
   if (scope === 'whatsapp') return 'whatsapp';
+  if (scope === 'instagram') return 'instagram';
   if (given) return given;
   const conversationId = (data as { conversation_id?: unknown } | null)?.conversation_id;
   if (typeof conversationId !== 'string' || !UUID.test(conversationId)) return 'whatsapp';
   const { data: row, error } = await db.from('conversations').select('channel')
     .eq('account_id', accountId).eq('id', conversationId).maybeSingle();
-  // Fail closed: never guess a channel and send an Instagram event to a WhatsApp-only endpoint.
+  // Fail closed: never guess a channel and send an Instagram or website chat event to a WhatsApp-only endpoint.
   if (error) throw new Error('Webhook channel lookup failed');
-  return (row as { channel?: string | null } | null)?.channel === 'instagram' ? 'instagram' : 'whatsapp';
+  const stored = (row as { channel?: string | null } | null)?.channel;
+  return stored === 'instagram' ? 'instagram' : stored === 'webchat' ? 'webchat' : 'whatsapp';
+}
+
+/** The body of every delivery, also used by GET /api/v1/webhooks/samples/{event}. `channel` only on a channel event. */
+export function buildWebhookEnvelope(input: {
+  id: string; event: WebhookEvent; occurredAt: string; accountId: string; channel: WebhookChannel | null; data: unknown;
+}) {
+  return {
+    id: input.id,
+    event: input.event,
+    occurred_at: input.occurredAt,
+    account_id: input.accountId,
+    ...(input.channel ? { channel: input.channel } : {}),
+    data: input.data,
+  };
 }
 
 /**
@@ -112,19 +148,15 @@ export async function dispatchWebhookEvent(
   const rows = (subscribed as (EndpointRow & { channels?: unknown })[])
     .filter((row) => channel === null || endpointChannels(row.channels).includes(channel));
   if (rows.length === 0) return;
+  const body = options.source ? { ...(data as object), source: await options.source() } : data;
 
   // Sign the exact bytes we send so a receiver can recompute the
   // HMAC over the raw request body. `id` is a per-delivery uuid the
   // receiver can dedupe on (deliveries are at-least-once and may
   // repeat / arrive out of order).
-  const payload = JSON.stringify({
-    id: randomUUID(),
-    event,
-    occurred_at: new Date().toISOString(),
-    account_id: accountId,
-    ...(channel ? { channel } : {}),
-    data,
-  });
+  const payload = JSON.stringify(buildWebhookEnvelope({
+    id: randomUUID(), event, occurredAt: new Date().toISOString(), accountId, channel, data: body,
+  }));
   for (const row of rows) {
     await enqueueJob('webhook.delivery', { endpointId: row.id, event, payload }, {
       tenantId: accountId,
@@ -226,8 +258,25 @@ async function recordAttempt(
   return data === true;
 }
 
+/**
+ * A 410 switches the endpoint off, but only while it still has the URL that answered: an admin may have
+ * changed it during the request. `alreadyOff`: this attempt also ended a day of failures. Returns whether
+ * it switched it off; never throws (a database error leaves the job to retry).
+ */
+async function switchOffGone(accountId: string, row: EndpointRow, alreadyOff: boolean): Promise<boolean> {
+  try {
+    return (await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`
+      UPDATE webhook_endpoints SET is_active=false, disabled_at=now(), disabled_reason='receiver_gone'
+      WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND url=${row.url} AND (is_active OR ${alreadyOff}::boolean)`,
+    getWorkerPrisma())) > 0;
+  } catch {
+    console.error('[webhooks] switching off after a 410 failed for', row.id);
+    return false;
+  }
+}
+
 /** In-app notice to the workspace's owners and admins that an endpoint was switched off. */
-async function notifyDisabled(accountId: string, endpoint: EndpointRow): Promise<void> {
+async function notifyDisabled(accountId: string, endpoint: EndpointRow, gone: boolean): Promise<void> {
   const t = getT('Settings.webhooks.notifications');
   let host = 'webhook';
   try {
@@ -237,7 +286,7 @@ async function notifyDisabled(accountId: string, endpoint: EndpointRow): Promise
   }
   const hours = Math.round(DISABLE_AFTER_FAILING_MINUTES / 60);
   const title = t('disabledTitle', { host }).slice(0, 200);
-  const body = t('disabledBody', { host, hours }).slice(0, 1000);
+  const body = (gone ? t('goneBody', { host }) : t('disabledBody', { host, hours })).slice(0, 1000);
   await withTenant({ accountId, role: 'owner' }, async (tx) => {
     const [stamp] = await tx.$queryRaw<{ epoch: string }[]>`
       SELECT floor(extract(epoch FROM disabled_at))::bigint::text AS epoch FROM webhook_endpoints
@@ -268,24 +317,78 @@ function deliveryIdOf(payload: string): string | null {
   }
 }
 
-/** One attempt of a queued delivery; `attempt` is the job's attempt number (1-based). */
-export async function deliverQueuedWebhook(db: DataClient, accountId: string, job: Record<string, unknown>, attempt = 1) {
-  if (typeof job.endpointId !== 'string' || typeof job.payload !== 'string' || typeof job.event !== 'string') throw new Error('Invalid delivery job');
+/** Bookkeeping of a stored payload: a failure is logged (ids only) and never changes the delivery's outcome. */
+async function keepOutcome(endpointId: string, work: () => Promise<void>): Promise<void> {
+  try {
+    await work();
+  } catch {
+    console.error('[webhooks] stored payload update failed for', endpointId);
+  }
+}
+
+/**
+ * One attempt of a queued delivery; `attempt` is the job's attempt number (1-based) and `lastAttempt` says
+ * the queue will not retry it. A Resend job carries `failedPayloadId` instead of `payload`.
+ */
+export async function deliverQueuedWebhook(db: DataClient, accountId: string, job: Record<string, unknown>, attempt = 1, lastAttempt = false): Promise<void> {
+  try {
+    await deliverOnce(db, accountId, job, attempt, lastAttempt);
+  } catch (error) {
+    // Whatever ended the last attempt, a Resend that will not run again can be asked for again.
+    const { failedPayloadId: id, endpointId } = job;
+    if (lastAttempt && typeof id === 'string') await keepOutcome(String(endpointId), () => releaseResendClaim(accountId, id));
+    throw error;
+  }
+}
+
+/**
+ * The endpoint is off. If a day of failures switched it off while this delivery was being retried, this is
+ * the delivery's end, so its body is kept. Not for one never tried: it has no entry in the log to resend from.
+ */
+async function keepIfSwitchedOffByFailures(db: DataClient, accountId: string, endpointId: string, event: string, payload: string, attempt: number) {
+  if (!apiLogsEnabled() || attempt <= 1) return;
+  await keepOutcome(endpointId, async () => {
+    const { data, error } = await db.from('webhook_endpoints').select('disabled_reason').eq('id', endpointId).eq('account_id', accountId).maybeSingle();
+    if (error) throw new Error('Webhook lookup failed');
+    if ((data as { disabled_reason?: string | null } | null)?.disabled_reason !== 'sustained_failure') return;
+    await storeFailedPayload(accountId, endpointId, deliveryIdOf(payload), event, payload);
+  });
+}
+
+async function deliverOnce(db: DataClient, accountId: string, job: Record<string, unknown>, attempt: number, lastAttempt: boolean): Promise<void> {
+  const resendId = typeof job.failedPayloadId === 'string' ? job.failedPayloadId : null;
+  if (typeof job.endpointId !== 'string' || typeof job.event !== 'string' || (!resendId && typeof job.payload !== 'string')) throw new Error('Invalid delivery job');
+  const endpointId = job.endpointId;
+  const release = async () => { if (resendId) await keepOutcome(endpointId, () => releaseResendClaim(accountId, resendId)); };
+  // Switched off since the click (a rollback): nothing is sent.
+  if (resendId && !apiLogsEnabled()) return release();
   const { data, error } = await db.from('webhook_endpoints').select('id,url,secret').eq('id', job.endpointId).eq('account_id', accountId).eq('is_active', true).maybeSingle();
   if (error) throw new Error('Webhook lookup failed');
-  if (!data) return;
+  if (!data) return resendId ? release() : keepIfSwitchedOffByFailures(db, accountId, endpointId, job.event, job.payload as string, attempt);
+  const payload = resendId ? await loadFailedPayload(accountId, resendId) : job.payload as string;
+  // Past its 7 days, removed by a contact erasure, or unreadable.
+  if (payload === null) return release();
   const row = data as EndpointRow;
   const event = job.event as WebhookEvent;
-  const result = await attemptOne(row, event, job.payload, Math.floor(Date.now() / 1000));
-  const disabledNow = await recordAttempt(db, row, event, deliveryIdOf(job.payload), Math.max(1, attempt), result);
-  if (disabledNow) {
+  const result = await attemptOne(row, event, payload, Math.floor(Date.now() / 1000));
+  const disabledNow = await recordAttempt(db, row, event, deliveryIdOf(payload), Math.max(1, attempt), result);
+  // 410 Gone: the receiver asks to be unsubscribed.
+  const gone = result.httpStatus === 410 && await switchOffGone(accountId, row, disabledNow);
+  if (disabledNow || gone) {
     try {
-      await notifyDisabled(accountId, row);
+      await notifyDisabled(accountId, row, gone);
     } catch {
       console.error('[webhooks] disable notice failed for', row.id);
     }
+    // The receiver unsubscribed: nothing to retry.
+    if (gone) return release();
   }
-  if (!result.delivered) {
+  if (result.delivered) {
+    if (resendId) await keepOutcome(endpointId, () => deleteFailedPayload(accountId, resendId));
+  } else {
+    if (lastAttempt && !resendId) {
+      await keepOutcome(endpointId, () => storeFailedPayload(accountId, endpointId, deliveryIdOf(payload), event, payload));
+    }
     console.warn(`[webhooks] delivery to ${row.id} failed: ${result.error}${result.httpStatus ? ` (${result.httpStatus})` : ''}`);
     // Throw so the queue retries with backoff; once disabled, the next attempt is a no-op.
     throw new Error(result.error === 'blocked_target' || result.error === 'secret_unreadable'

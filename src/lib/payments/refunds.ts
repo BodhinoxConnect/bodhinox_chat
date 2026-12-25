@@ -25,9 +25,10 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { requirePermission } from '@/lib/auth/permissions';
 import { getT } from '@/lib/i18n/translate';
-import { minorFromDb, parseMoney } from '@/lib/commerce/money';
+import { minorFromDb, parseAmountField } from '@/lib/commerce/money';
 import { reverseEarnTx } from '@/lib/commerce/customer-ledger';
 import { restockTx, type StockLine } from '@/lib/commerce/stock';
+import { isStoreOrderSource } from '@/lib/commerce/store-order';
 import { loadRazorpaySecrets, PaymentProviderError } from './providers';
 import { createRefund, listRefunds, type RazorpayRefund, type RazorpayRefundStatus } from './razorpay';
 
@@ -71,12 +72,12 @@ export interface RefundJobPayload {
 export type RefundErrorCode =
   | 'not_found' | 'invalid_amount' | 'invalid_reason' | 'invalid_note' | 'not_refundable' | 'offline_payment'
   | 'amount_exceeds' | 'return_mismatch' | 'not_retryable' | 'not_reconcilable' | 'not_connected' | 'provider_unreachable'
-  | 'shipment_live';
+  | 'shipment_live' | 'external_readonly';
 
 const ERROR_STATUS: Record<RefundErrorCode, number> = {
   not_found: 404, invalid_amount: 400, invalid_reason: 400, invalid_note: 400, not_refundable: 409, offline_payment: 409,
   amount_exceeds: 409, return_mismatch: 400, not_retryable: 409, not_reconcilable: 409, not_connected: 409, provider_unreachable: 502,
-  shipment_live: 409,
+  shipment_live: 409, external_readonly: 409,
 };
 
 export class RefundError extends Error {
@@ -89,6 +90,13 @@ export class RefundError extends Error {
 }
 
 const worker = <T>(ctx: TenantContext, op: (tx: TenantTransaction) => Promise<T>) => withTenant(ctx, op, getWorkerPrisma());
+
+/** Money of a connected store's order is refunded in that store, never here. */
+export async function refuseStoreOrderRefundTx(tx: TenantTransaction, accountId: string, orderId: string | null): Promise<void> {
+  if (!orderId) return;
+  const [order] = await tx.$queryRaw<{ source: string }[]>`SELECT source FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid`;
+  if (isStoreOrderSource(order?.source)) throw new RefundError('external_readonly');
+}
 
 interface LockedPayment {
   id: string;
@@ -138,7 +146,7 @@ async function refundableTx(tx: TenantTransaction, accountId: string, payment: L
 /** Amount entered as decimal text in the payment's currency (e.g. "120.50"). */
 export function refundAmountFrom(input: string | number, currency: string): number {
   try {
-    return parseMoney(input, currency);
+    return parseAmountField(input, currency);
   } catch {
     throw new RefundError('invalid_amount');
   }
@@ -166,6 +174,7 @@ export async function requestRefund(ctx: TenantContext & { userId: string }, inp
       const replay = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM customer_refunds WHERE account_id=${ctx.accountId}::uuid AND id=${refundId}::uuid`;
       if (replay[0]) return { refundId: replay[0].id };
     }
+    await refuseStoreOrderRefundTx(tx, ctx.accountId, payment.order_id);
     if (payment.source !== 'razorpay' || !payment.provider_payment_id) throw new RefundError('offline_payment');
     if (payment.status !== 'captured') throw new RefundError('not_refundable');
     if (input.amountMinor > (await refundableTx(tx, ctx.accountId, payment))) throw new RefundError('amount_exceeds');
@@ -386,6 +395,30 @@ export async function recordExternalRefundTx(tx: TenantTransaction, accountId: s
   }
   const existing = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM customer_refunds WHERE account_id=${accountId}::uuid AND provider_refund_id=${refund.id}`;
   return existing[0].id;
+}
+
+/**
+ * A PayU payment's remainder that an admin says was refunded in the PayU dashboard
+ * (Bodhinox never sends PayU refunds): recorded as an 'external' refund by that admin
+ * and processed at once, so the payment, its order and its open exceptions move
+ * exactly as a processed Razorpay refund moves them. Returns the amount recorded
+ * (0 when nothing was left to refund). Only for source 'payu'; the caller holds the
+ * payment row lock and has checked the admin role.
+ */
+export async function recordOutsideRefundTx(tx: TenantTransaction, accountId: string, paymentId: string, actorUserId: string): Promise<number | null> {
+  const payment = await lockPayment(tx, accountId, paymentId);
+  if (!payment || payment.source !== 'payu') return null;
+  const remaining = await refundableTx(tx, accountId, payment);
+  if (remaining !== (minorFromDb(payment.amount_minor) ?? 0) - (minorFromDb(payment.refunded_minor) ?? 0)) return null; // a refund is in flight
+  if (remaining <= 0) return 0;
+  const rows = await tx.$queryRaw<{ id: string }[]>`INSERT INTO customer_refunds(account_id,payment_id,order_id,appointment_id,source,amount_minor,currency,
+      reason_code,status,attempt,requested_by,restock)
+    VALUES(${accountId}::uuid,${payment.id}::uuid,${payment.order_id}::uuid,${payment.appointment_id}::uuid,'external',${BigInt(remaining)},
+      ${payment.currency},'other','pending',1,${actorUserId}::uuid,false)
+    RETURNING id::text AS id`;
+  if (payment.order_id) await orderEventTx(tx, accountId, payment.order_id, 'refund_external', { actorUserId });
+  await applyRefundStateTx(tx, accountId, payment, rows[0].id, 'processed', null);
+  return remaining;
 }
 
 /**

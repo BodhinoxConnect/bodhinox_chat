@@ -22,11 +22,17 @@ import { addTag, ContactTagWriteError, removeTag } from '@/lib/actions/tags';
 import { createDeal, dealThatStartedRun, moveDealStage } from '@/lib/actions/deals';
 import { noticeAudience, notifyTeam } from '@/lib/actions/notify';
 import { writeContactField } from '@/lib/contacts/field-write';
+import { contactEventOptions } from '../contact-event-origin';
 import { setChannelConsent } from '@/lib/contacts/channel-consent';
+import { consentStatusV2Enabled, withConsentSource } from '@/lib/contacts/consent-events';
 import { pauseAutomations, resumeAutomations } from '@/lib/inbox/automation-pause';
 import { logConversion } from '@/lib/analytics/conversion-log';
 import { writeWorkspaceAttribute } from '@/lib/workspace/attribute-write';
+import { INSTAGRAM_LIMITS } from '@/lib/instagram/graph-limits';
+import { stepsWithReplyId, titlesOfReplyId } from '../stage5-validation';
 import type { Channel } from '@/lib/channels/capabilities';
+import { emailToolsEnabled } from '@/lib/integrations/email-tools/config';
+import { queueEmailToolPushTx } from '@/lib/integrations/email-tools/queue';
 import { FLOW_ACTION_TYPES, FLOW_STEP_LIMITS, PAUSE_MINUTES_CHOICES, type FlowAction, type FlowRunRow } from '../types';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -71,10 +77,13 @@ export type ContactWriteResult = 'written' | 'conflict' | 'not_writable';
  */
 export async function writeContactValue(db: DataClient, input: {
   accountId: string; contactId: string; target: 'contact_field' | 'custom_field'; key: string; value: string;
+  /** P3 row 10a loop guard: the contact event the run was started by, passed on to the field_changed event. */
+  eventId?: string;
 }): Promise<ContactWriteResult> {
+  const options = input.eventId ? { eventId: input.eventId } : {};
   if (input.target === 'custom_field') {
     if (!UUID.test(input.key)) return 'not_writable';
-    return (await writeContactField(db, input.accountId, input.contactId, `custom:${input.key}`, input.value)) ? 'written' : 'not_writable';
+    return (await writeContactField(db, input.accountId, input.contactId, `custom:${input.key}`, input.value, options)) ? 'written' : 'not_writable';
   }
   if (!(SAVE_CONTACT_FIELDS as readonly string[]).includes(input.key)) return 'not_writable';
   if (input.key === 'phone') return fillContactPhone(input.accountId, input.contactId, input.value);
@@ -88,7 +97,7 @@ export async function writeContactValue(db: DataClient, input: {
     }, getWorkerPrisma());
     if (owner) return 'conflict';
   }
-  return (await writeContactField(db, input.accountId, input.contactId, input.key, input.value)) ? 'written' : 'not_writable';
+  return (await writeContactField(db, input.accountId, input.contactId, input.key, input.value, options)) ? 'written' : 'not_writable';
 }
 
 /** A phone number a flow may store: 8 to 15 digits, an optional leading +, spaces, dots, dashes and brackets ignored. */
@@ -133,6 +142,8 @@ export interface ActionsContext {
   interpolate: (text: string) => Promise<string>;
   /** Cursor suffix: '' for the Actions step, ':ok' for a question's actions on success. */
   cursorSuffix?: string;
+  /** The run's graph: "Add to Mailchimp list" finds the one step that asks with its consent button. */
+  nodes?: ReadonlyMap<string, { node_key: string; node_type: string; config: unknown }>;
 }
 
 export interface ActionSkip { index: number; type: string; reason: string }
@@ -201,6 +212,127 @@ export async function runActions(ctx: ActionsContext, actions: readonly FlowActi
   return result;
 }
 
+/** How long after the customer's button tap the step may still record their opt-in. */
+const CONSENT_TAP_MINUTES = 15;
+/** Skips of the WhatsApp consent step after which the run must not go on as if the choice was saved. */
+export const CONSENT_NOT_RECORDED: ReadonlySet<string> = new Set(['consent_needs_button_tap', 'consent_unavailable']);
+
+/**
+ * v1.1-i, the "Record consent" step on WhatsApp. An opt-in is recorded only when the customer's newest message in this
+ * conversation is their own button or list tap on a message the bot sent since this run started (never the tap on a
+ * campaign or template that started the run): the contact row is locked before that check, so a STOP that arrives at
+ * the same time either is the newest message (nothing is recorded) or is applied after this. An opt-out saved after the
+ * tap wins, also one from an import with an older date of its own (hence the history check). An opt-out needs no proof;
+ * it only blocks more. The contact keeps no source (its column has no 'flow' value); the consent history says 'flow'.
+ */
+async function recordWhatsAppConsent({ run, channel }: ActionsContext, state: unknown): Promise<Outcome> {
+  const { account_id: accountId, contact_id: contactId, conversation_id: conversationId } = run;
+  if (!consentStatusV2Enabled()) return skip('consent_unavailable');
+  if (!contactId || !conversationId || channel !== 'whatsapp' || (state !== 'opted_in' && state !== 'opted_out')) return skip('consent_invalid');
+  return worker(accountId, (tx) => withConsentSource(tx, 'flow', async () => {
+    if (state === 'opted_out') {
+      await tx.$executeRaw(Prisma.sql`UPDATE contacts SET opted_out_at=now(), opt_out_source=NULL, updated_at=now()
+        WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid AND opted_out_at IS NULL`);
+      return ok;
+    }
+    await tx.$queryRaw(Prisma.sql`SELECT 1 FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid FOR UPDATE`);
+    // WhatsApp times are whole seconds: a typed message of the same second counts as the newer one.
+    const [newest] = await tx.$queryRaw<{ tapped: boolean }[]>(Prisma.sql`
+      SELECT m.interactive_reply_id IS NOT NULL AND m.created_at > now() - make_interval(mins => ${CONSENT_TAP_MINUTES}::int)
+        AND EXISTS (SELECT 1 FROM messages asked JOIN flow_runs r ON r.account_id=asked.account_id AND r.id=${run.id}::uuid
+          WHERE asked.account_id=m.account_id AND asked.conversation_id=m.conversation_id AND asked.id=m.reply_to_message_id
+            AND asked.sender_type='bot' AND asked.created_at >= r.started_at)
+        AND NOT EXISTS (SELECT 1 FROM contacts c WHERE c.account_id=m.account_id AND c.id=v.contact_id AND c.opted_out_at >= m.created_at)
+        AND NOT EXISTS (SELECT 1 FROM contact_consent_events e WHERE e.account_id=m.account_id AND e.contact_id=v.contact_id
+          AND e.channel='whatsapp' AND e.state='opted_out' AND e.created_at >= m.created_at) AS tapped
+      FROM messages m JOIN conversations v ON v.account_id=m.account_id AND v.id=m.conversation_id AND v.contact_id=${contactId}::uuid
+      WHERE m.account_id=${accountId}::uuid AND m.conversation_id=${conversationId}::uuid AND m.sender_type='customer'
+      ORDER BY m.created_at DESC, (m.interactive_reply_id IS NULL) DESC LIMIT 1`);
+    if (!newest?.tapped) return skip('consent_needs_button_tap');
+    await tx.$executeRaw(Prisma.sql`UPDATE contacts SET opted_out_at=NULL, opt_out_source=NULL, opted_in_at=now(), opt_in_source=NULL, updated_at=now()
+      WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid AND (opted_out_at IS NOT NULL OR opted_in_at IS NULL)`);
+    return ok;
+  }));
+}
+
+/**
+ * v2.4-g: the customer's newest message in the run's conversation is their own button or list tap on a message the bot sent since this
+ * run started, within CONSENT_TAP_MINUTES (the proof recordWhatsAppConsent uses, without its opt-out checks: this records nothing).
+ * A typed message, a tap on the campaign that started the run, or an old tap is no proof. With `replyId`, only a tap on exactly that
+ * button or list row counts (the "Add to Mailchimp list" step's consent button), so a "No" or any other tap is no proof either.
+ * With `askNodeKey`, the tapped message must also be one this run sent from that step (its message_sent event), since reply ids
+ * are only unique within a step.
+ */
+export async function customerTappedInRun(tx: TenantTransaction, run: Pick<FlowRunRow, 'id' | 'account_id' | 'conversation_id'>,
+  replyId?: string, askNodeKey?: string): Promise<boolean> {
+  if (!run.conversation_id) return false;
+  const [newest] = await tx.$queryRaw<{ tapped: boolean }[]>(Prisma.sql`
+    SELECT m.interactive_reply_id IS NOT NULL ${replyId === undefined ? Prisma.empty : Prisma.sql`AND m.interactive_reply_id = ${replyId}`}
+      AND m.created_at > now() - make_interval(mins => ${CONSENT_TAP_MINUTES}::int)
+      AND EXISTS (SELECT 1 FROM messages asked JOIN flow_runs r ON r.account_id=asked.account_id AND r.id=${run.id}::uuid
+        WHERE asked.account_id=m.account_id AND asked.conversation_id=m.conversation_id AND asked.id=m.reply_to_message_id
+          AND asked.sender_type='bot' AND asked.created_at >= r.started_at
+          ${askNodeKey === undefined ? Prisma.empty : Prisma.sql`AND EXISTS (SELECT 1 FROM flow_run_events e
+            WHERE e.account_id=r.account_id AND e.flow_run_id=r.id AND e.event_type='message_sent' AND e.node_key=${askNodeKey}
+              AND asked.message_id IS NOT NULL AND e.payload->>'whatsapp_message_id' = asked.message_id)`}) AS tapped
+    FROM messages m
+    WHERE m.account_id=${run.account_id}::uuid AND m.conversation_id=${run.conversation_id}::uuid AND m.sender_type='customer'
+    ORDER BY m.created_at DESC, (m.interactive_reply_id IS NULL) DESC LIMIT 1`);
+  return newest?.tapped === true;
+}
+
+/**
+ * left-c: the same proof on Instagram, where a tap names no message it answers (and its payload is the bare reply id). True only when the
+ * customer's newest message carries this reply id and one of these button titles, is under CONSENT_TAP_MINUTES old, and came after this
+ * run last sent the step that asks. Typed text has no reply id; no title or no such event is no proof. Nor is a tap when a different
+ * question with the same reply id and title went out in this chat in the 24 hours before it (another flow's old "Yes"): the tap may
+ * answer that one. The same question asked twice, word for word, is one question.
+ */
+export async function customerTappedInRunInstagram(tx: TenantTransaction, run: Pick<FlowRunRow, 'id' | 'account_id' | 'conversation_id'>,
+  replyId: string, askNodeKey: string, titles: readonly string[]): Promise<boolean> {
+  const plain = titles.map((title) => [...title.trim()].slice(0, INSTAGRAM_LIMITS.buttonTitleChars).join('').trim()).filter(Boolean);
+  if (!run.conversation_id || !plain.length) return false;
+  const [newest] = await tx.$queryRaw<{ tapped: boolean | null }[]>(Prisma.sql`
+    SELECT m.interactive_reply_id = ${replyId} AND btrim(m.content_text) = ANY(${plain}::text[])
+      AND m.created_at > now() - make_interval(mins => ${CONSENT_TAP_MINUTES}::int)
+      AND m.created_at >= (SELECT max(e.created_at) FROM flow_run_events e WHERE e.account_id=m.account_id AND e.flow_run_id=${run.id}::uuid
+        AND e.event_type='message_sent' AND e.node_key=${askNodeKey})
+      AND NOT EXISTS (SELECT 1 FROM messages o WHERE o.account_id=m.account_id AND o.conversation_id=m.conversation_id AND o.sender_type<>'customer'
+        AND o.created_at > m.created_at - interval '24 hours' AND o.created_at <= m.created_at
+        AND EXISTS (SELECT 1 FROM jsonb_path_query(o.interactive_payload, '$.**.buttons[*]') b WHERE b->>'id' = ${replyId}
+          AND btrim(left(btrim(b->>'title'), ${INSTAGRAM_LIMITS.buttonTitleChars}::int)) = btrim(m.content_text))
+        AND o.content_text IS DISTINCT FROM (SELECT asked.content_text FROM flow_run_events e JOIN messages asked ON asked.account_id=e.account_id
+            AND asked.conversation_id=m.conversation_id AND asked.message_id = e.payload->>'whatsapp_message_id'
+          WHERE e.account_id=m.account_id AND e.flow_run_id=${run.id}::uuid AND e.event_type='message_sent' AND e.node_key=${askNodeKey}
+          ORDER BY e.created_at DESC LIMIT 1)) AS tapped
+    FROM messages m
+    WHERE m.account_id=${run.account_id}::uuid AND m.conversation_id=${run.conversation_id}::uuid AND m.sender_type='customer'
+    ORDER BY m.created_at DESC, (m.interactive_reply_id IS NULL) DESC LIMIT 1`);
+  return newest?.tapped === true;
+}
+
+/**
+ * v2.4-g, "Add to Mailchimp list": queued with the proof of the customer's tap on the step's consent button; the job reads the contact's
+ * email and sends it as pending. A step without a consent button (saved before it was required) never queues anything.
+ */
+async function addToEmailList({ run, nodeKey, nodes, channel }: ActionsContext, consentReplyId: unknown, index: number): Promise<Outcome> {
+  if (!emailToolsEnabled()) return skip('email_tools_off');
+  if (!run.contact_id) return skip('contact_missing');
+  const contactId = run.contact_id;
+  // The one step whose button or list row has the consent id (publish refuses zero or several; a graph that still has them proves nothing).
+  const askSteps = typeof consentReplyId === 'string' && consentReplyId.trim() && nodes ? stepsWithReplyId(nodes.values(), consentReplyId) : [];
+  return worker(run.account_id, async (tx) => {
+    // A code of its own, not in CONSENT_NOT_RECORDED: nothing was promised to the customer, so the run goes on to its next step.
+    if (typeof consentReplyId !== 'string' || askSteps.length !== 1 || !(channel === 'instagram'
+      ? await customerTappedInRunInstagram(tx, run, consentReplyId, askSteps[0], titlesOfReplyId(nodes!.values(), consentReplyId))
+      : await customerTappedInRun(tx, run, consentReplyId, askSteps[0])))
+      return skip('email_consent_needs_button_tap');
+    await queueEmailToolPushTx(tx, { accountId: run.account_id, source: 'flow', subjectId: run.id, contactId, nodeKey,
+      dedupeKey: `etp:flow:${run.id}:${nodeKey}:${index}:${run.transition_seq ?? 0}` });
+    return ok;
+  });
+}
+
 async function runOne(ctx: ActionsContext, action: FlowAction, index: number): Promise<Outcome> {
   const { run, db } = ctx;
   const accountId = run.account_id;
@@ -211,7 +343,7 @@ async function runOne(ctx: ActionsContext, action: FlowAction, index: number): P
       if (!contactId || !UUID.test(action.tag_id ?? '')) return skip('tag_invalid');
       // A tag or contact that is not this workspace's (or was deleted) is skipped; anything else retries.
       if (action.type === 'remove_tag') {
-        return (await removeTag({ db, accountId, contactId, tagId: action.tag_id })) === 'not_found' ? skip('tag_unavailable') : ok;
+        return (await removeTag({ db, accountId, contactId, tagId: action.tag_id, ...contactEventOptions(run.vars) })) === 'not_found' ? skip('tag_unavailable') : ok;
       }
       try {
         await addTag({ db, accountId, contactId, tagId: action.tag_id,
@@ -225,12 +357,13 @@ async function runOne(ctx: ActionsContext, action: FlowAction, index: number): P
     case 'set_field': {
       if (!contactId || (action.target !== 'contact_field' && action.target !== 'custom_field') || typeof action.value !== 'string') return skip('field_invalid');
       const value = (await ctx.interpolate(action.value)).slice(0, 1000);
-      const written = await writeContactValue(db, { accountId, contactId, target: action.target, key: action.key, value });
+      const written = await writeContactValue(db, { accountId, contactId, target: action.target, key: action.key, value, ...contactEventOptions(run.vars) });
       return written === 'written' ? ok : skip(written === 'conflict' ? 'save_conflict' : 'field_not_writable');
     }
     case 'set_channel_consent': {
+      if (action.channel === 'whatsapp') return recordWhatsAppConsent(ctx, action.state);
       if (!contactId || action.channel !== 'instagram' || (action.state !== 'opted_in' && action.state !== 'opted_out')) return skip('consent_invalid');
-      await worker(accountId, (tx) => setChannelConsent(tx, accountId, contactId, 'instagram', action.state));
+      await worker(accountId, (tx) => setChannelConsent(tx, accountId, contactId, 'instagram', action.state, 'flow'));
       return ok;
     }
     case 'subscribe_sequence':
@@ -309,6 +442,8 @@ async function runOne(ctx: ActionsContext, action: FlowAction, index: number): P
       });
       return notified.length ? ok : skip('nobody_to_notify');
     }
+    case 'add_to_email_list':
+      return addToEmailList(ctx, action.consent_reply_id, index);
     default:
       return skip('action_unknown');
   }

@@ -1,12 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, GalleryHorizontal, Loader2, MousePointerClick, Pencil, Plus, Send, Trash2, X } from 'lucide-react';
+import { ChevronLeft, GalleryHorizontal, Loader2, MousePointerClick, Pencil, Plus, Send, Trash2, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { InlineError } from '@/components/ui/inline-error';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { cn } from '@/lib/utils';
 import { cardViews, IgButtonsPreview, IgCardsPreview } from './instagram-template-preview';
@@ -106,6 +107,7 @@ interface PickerProps {
 export function InstagramTemplatePicker({ open, onOpenChange, onSend, canEdit }: PickerProps) {
   const t = useTranslations('Inbox.igTemplates');
   const [templates, setTemplates] = useState<InstagramTemplate[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -113,9 +115,10 @@ export function InstagramTemplatePicker({ open, onOpenChange, onSend, canEdit }:
     try {
       const res = await authFetch('/api/instagram/message-templates', { cache: 'no-store' });
       const data = (await res.json().catch(() => ({}))) as { templates?: InstagramTemplate[] };
-      setTemplates(res.ok ? (data.templates ?? []) : []);
+      if (res.ok) setTemplates(data.templates ?? []);
+      setFailed(!res.ok);
     } catch {
-      setTemplates([]);
+      setFailed(true);
     }
   }, []);
 
@@ -169,7 +172,7 @@ export function InstagramTemplatePicker({ open, onOpenChange, onSend, canEdit }:
           <div className="flex items-center gap-2">
             {draft && (
               <Button type="button" variant="ghost" size="icon-sm" aria-label={t('back')} onClick={() => setDraft(null)}>
-                <ArrowLeft className="size-4" />
+                <ChevronLeft className="size-4 rtl:-scale-x-100" />
               </Button>
             )}
             <DialogTitle>{draft ? (draft.id ? t('editTitle') : t('newTitle')) : t('title')}</DialogTitle>
@@ -180,6 +183,8 @@ export function InstagramTemplatePicker({ open, onOpenChange, onSend, canEdit }:
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
           {draft ? (
             <TemplateEditor draft={draft} onChange={setDraft} />
+          ) : failed ? (
+            <InlineError onRetry={() => { setFailed(false); setTemplates(null); void load(); }} />
           ) : templates === null ? (
             <div className="flex justify-center py-10"><Loader2 className="text-muted-foreground size-5 animate-spin" /></div>
           ) : templates.length === 0 ? (
@@ -228,7 +233,7 @@ export function InstagramTemplatePicker({ open, onOpenChange, onSend, canEdit }:
                   {canEdit && (
                     <div className="mt-3 flex justify-end">
                       <Button type="button" size="sm" className="rounded-full" onClick={() => { onSend(template); close(false); }}>
-                        <Send className="size-3.5" />
+                        <Send className="size-3.5 rtl:-scale-x-100" />
                         {t('send')}
                       </Button>
                     </div>

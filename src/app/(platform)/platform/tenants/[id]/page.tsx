@@ -7,6 +7,7 @@
 // replies (reason required, both audit trails, tenant notified), ask the workspace for diagnostics
 // access, delete. No customer content is shown or reachable from here.
 
+import { SlidingPill } from '@/components/ui/sliding-pill';
 import { Suspense, use, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -19,6 +20,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import type { PlatformTenantDetail } from '@/types/platform';
 import { platformApi, PlatformApiError, useErrorText } from '../../../_components/platform-api';
+import { ipAllowlistUiEnabled } from '@/lib/auth/ip-allowlist-config';
 import { cn } from '@/lib/utils';
 import { usePlatformCan } from '../../../_components/platform-role';
 import {
@@ -28,6 +30,7 @@ import {
 import { parseTab, WORKSPACE_TABS, type WorkspaceTab } from '../../../_components/console-model';
 import { ChannelsTab } from './channels-tab';
 import { DeleteWorkspaceCard } from './delete-workspace-card';
+import { IpAllowlistCard } from './ip-allowlist-card';
 import { NotesCard } from './notes-card';
 import { PlanTab } from './plan-tab';
 import { SubscriptionCard } from './subscription-card';
@@ -65,8 +68,9 @@ function BackLink() {
 function WorkspaceTabs({ id, current, tabs }: { id: string; current: WorkspaceTab; tabs: readonly WorkspaceTab[] }) {
   const t = useTranslations('Platform.workspace');
   return (
-    <nav aria-label={t('tabsLabel')} data-testid="workspace-tabs" className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none]">
-      <ul className="bg-muted inline-flex min-w-max gap-0.5 rounded-xl p-[3px]">
+    <nav aria-label={t('tabsLabel')} data-testid="workspace-tabs" className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none]" data-support-area="platform.tenants.detail.tabs">
+      <ul className="bg-muted relative inline-flex min-w-max gap-0.5 rounded-xl p-[3px]">
+        <SlidingPill as="li" />
         {tabs.map((tab) => (
           <li key={tab}>
             <Link href={tab === 'overview' ? `/platform/tenants/${id}` : `/platform/tenants/${id}?tab=${tab}`} replace scroll={false}
@@ -219,7 +223,7 @@ function TenantPage({ params }: { params: Promise<{ id: string }> }) {
   const members = Object.entries(tenant.members);
   const memberTotal = members.reduce((sum, [, n]) => sum + n, 0);
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" data-support-area="platform.tenants.detail">
       <BackLink />
       <ConsolePageHeader
         title={tenant.name}
@@ -380,6 +384,7 @@ function TenantPage({ params }: { params: Promise<{ id: string }> }) {
               </div>
             </ConsoleSection>
           )}
+          {canDelete && ipAllowlistUiEnabled() && <IpAllowlistCard accountId={tenant.account_id} />}
           {canDelete && <DeleteWorkspaceCard tenant={tenant} />}
         </div>
       )}

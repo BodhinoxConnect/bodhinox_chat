@@ -16,10 +16,10 @@ vi.mock('@/lib/inbox/masking-apply', async (importOriginal) => ({
 }));
 
 import { validateWrite } from '@/lib/data/contracts';
-import { bulkContactAction, scopeFromQuery, sortFromQuery, sortSql } from './bulk';
+import { bulkContactAction, scopeContacts, scopeFromQuery, sortFromQuery, sortSql } from './bulk';
 import { checkChoices, fieldChoices, isValidDate, normalizeFieldValue, parseChoices } from './custom-field-types';
 import { createCustomField, deleteCustomField, staleChoiceConditions, updateCustomField } from './custom-fields';
-import { guessImportTargets, mappingProblem, readCsvTable, rowsFromMapping } from './import-mapping';
+import { guessImportTargets, importTargets, mappingProblem, readCsvTable, rowsFromMapping } from './import-mapping';
 import { ProfileError, setContactCustomValue, updateContactField } from './profile';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
@@ -35,7 +35,13 @@ function fakeTx(answers: unknown[]) {
   const text = (q: unknown) => (q as Prisma.Sql)?.sql ?? (Array.isArray(q) ? (q as string[]).join('?') : String(q));
   const tx = {
     $queryRaw: vi.fn(async (q: unknown) => { statements.push(text(q)); return next(); }),
-    $executeRaw: vi.fn(async (q: unknown) => { statements.push(text(q)); const n = next(); return typeof n === 'number' ? n : 1; }),
+    $executeRaw: vi.fn(async (q: unknown) => {
+      statements.push(text(q));
+      // The bulk marker of the webhook triggers (v1.2-c) writes no row, so it takes no answer.
+      if (text(q).includes('app.bulk_action')) return 1;
+      const n = next();
+      return typeof n === 'number' ? n : 1;
+    }),
     $queryRawUnsafe: vi.fn(async () => []),
   };
   h.tenant.mockImplementation(async (_ctx: unknown, op: (t: typeof tx) => unknown) => op(tx));
@@ -111,6 +117,12 @@ describe('import column matching', () => {
   it('reads rows through the matching, custom values by field id', () => {
     const table = readCsvTable('﻿First,Last,Mobile,Plan,Skip\nRitu,Malhotra,\'+91 98765 43210,Growth,x\n\n,,,,\nAsha,,9876543210,,y\n');
     expect(table?.rows).toHaveLength(2);
+    // v1.1-i: SMS consent is offered and read only with its switch.
+    expect(importTargets()).not.toContain('smsConsent');
+    expect(importTargets(true)).toContain('smsConsent');
+    expect(guessImportTargets(['Phone', 'SMS consent'], [])).toEqual(['phone', '']);
+    expect(guessImportTargets(['Phone', 'SMS consent'], [], true)).toEqual(['phone', 'smsConsent']);
+    expect(rowsFromMapping(readCsvTable('Phone,SMS consent\n+919800000001,yes')!, ['phone', 'smsConsent'])[0].smsConsent).toBe('yes');
     const rows = rowsFromMapping(table!, ['firstName', 'lastName', 'phone', `cf:${FIELD}`, '']);
     expect(rows[0]).toMatchObject({ name: 'Ritu Malhotra', phone: '+91 98765 43210', customValues: { [FIELD]: 'Growth' }, tagNames: [] });
     expect(rows[1]).toMatchObject({ name: 'Asha', phone: '9876543210', customValues: {} });
@@ -122,6 +134,7 @@ describe('contacts table owner and consent filters, and sorting', () => {
   it('reads the owner and consent filters from the query string', () => {
     expect(scopeFromQuery(new URLSearchParams(`ownerId=${USER}&consent=opted_out`))).toEqual({ ownerId: USER, consent: 'opted_out' });
     expect(scopeFromQuery(new URLSearchParams('ownerId=none'))).toEqual({ ownerId: 'none' });
+    expect(scopeFromQuery(new URLSearchParams('lead=hot'))).toEqual({ lead: 'hot' });
   });
 
   it('only sorts by fixed columns, newest first by default', () => {
@@ -137,6 +150,14 @@ describe('contacts table owner and consent filters, and sorting', () => {
     await expect(bulkContactAction(ctx, { scope: { ownerId: 'someone' }, action: { type: 'delete' }, expected: 1 })).rejects.toThrow();
     await expect(bulkContactAction(ctx, { scope: { consent: 'maybe' }, action: { type: 'delete' }, expected: 1 })).rejects.toThrow();
     expect(h.tenant).not.toHaveBeenCalled();
+  });
+
+  it('refuses the lead score filter, on the list and on a bulk action, without the AI permission', async () => {
+    const viewer = { ...ctx, role: 'viewer' as const };
+    await expect(scopeContacts(viewer, { lead: 'hot' }, { offset: 0, limit: 25 })).rejects.toMatchObject({ status: 403 });
+    await expect(bulkContactAction(viewer, { scope: { lead: 'hot' }, action: { type: 'delete' }, expected: 1 })).rejects.toMatchObject({ status: 403 });
+    expect(h.tenant).not.toHaveBeenCalled();
+    await expect(scopeContacts(ctx, { lead: 'boiling' }, { offset: 0, limit: 25 })).rejects.toThrow();
   });
 });
 

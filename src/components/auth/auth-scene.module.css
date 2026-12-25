@@ -1,0 +1,169 @@
+/* The sign-in page's film (auth-scene.tsx, scene-phone.tsx). */
+
+/* The picture keeps its proportions and grows or shrinks with the room it has:
+   tan(atan2()) turns "room / size" into the plain number that scale needs. */
+.room { container-type: size; }
+.stage {
+  --lean-x: 0;
+  --lean-y: 0;
+  --shade: 70 30 5;
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  width: 540px;
+  height: 580px;
+  margin-left: -270px;
+  transform-origin: 50% 0;
+  scale: min(1.4, tan(atan2(100cqh, 604px)), tan(atan2(100cqw, 610px)));
+}
+
+/* ---- The phone ---- */
+.rise { position: absolute; top: 0; left: 134px; perspective: 1300px; animation: rise 1000ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(90px); } }
+.lean {
+  transform: rotateY(calc(-7deg + var(--lean-x) * 14deg)) rotateX(calc(3deg - var(--lean-y) * 8deg));
+  transition: transform 500ms ease-out;
+}
+.phone {
+  position: relative;
+  width: 272px;
+  height: 568px;
+  padding: 9px;
+  border-radius: 48px;
+  background: #0b0b0c;
+  /* A metal edge lit from one side, the body's thickness, then its shadow. */
+  box-shadow: inset 0 0 0 2px #8b8580, inset 2px 0 1px 1px #d9d2ca, inset -1px 0 1px 1px #4c4743,
+    3px 2px 0 -1px #57514c, 22px 34px 50px -14px rgb(var(--shade) / 0.45), 60px 70px 90px -30px rgb(var(--shade) / 0.28);
+  animation: float 7s ease-in-out infinite;
+}
+.phone::before, .phone::after { content: ''; position: absolute; left: -2.5px; width: 3px; border-radius: 2px 0 0 2px; background: #8b8580; }
+.phone::before { top: 120px; height: 44px; }
+.phone::after { top: 174px; height: 44px; }
+/* The side button, on the other edge. */
+.glass::after { content: ''; position: absolute; top: 147px; right: -11.5px; width: 3px; height: 70px; border-radius: 0 2px 2px 0; background: #57514c; }
+@keyframes float { 0%, 100% { transform: translateY(0) rotate(-0.5deg); } 50% { transform: translateY(-7px) rotate(0.5deg); } }
+.screen { position: relative; display: flex; flex-direction: column; height: 100%; overflow: hidden; border-radius: 39px; isolation: isolate; }
+/* A window's reflection on the glass. */
+.glass { position: absolute; inset: 9px; border-radius: 39px; pointer-events: none; background: linear-gradient(118deg, rgb(255 255 255 / 0.14) 0 22%, transparent 22.4%); }
+
+/* ---- Inside the chats ---- */
+.message {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translateY(14px) scale(0.92);
+  transform-origin: 0 100%;
+  transition: grid-template-rows 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease-out, transform 460ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+.mine { transform-origin: 100% 100%; }
+.messageOn { grid-template-rows: 1fr; opacity: 1; transform: none; }
+
+.keyboard { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 380ms cubic-bezier(0.22, 1, 0.36, 1); }
+.keyboardOn { grid-template-rows: 1fr; }
+
+.typing i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.5; animation: dot 1s ease-in-out infinite; }
+.typing i:nth-child(2) { animation-delay: 140ms; }
+.typing i:nth-child(3) { animation-delay: 280ms; }
+@keyframes dot { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(-4px); } }
+
+.caret { display: inline-block; width: 1.5px; height: 14px; margin-left: 1px; vertical-align: -2px; background: #00a884; animation: caret 1s steps(1) infinite; }
+@keyframes caret { 50% { opacity: 0; } }
+
+.tap {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 38px;
+  height: 38px;
+  margin: -19px;
+  border-radius: 50%;
+  background: rgb(60 60 67 / 0.32);
+  box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.7);
+  opacity: 0;
+  transform: translate(14px, 26px) scale(1.3);
+  transition: opacity 160ms ease-out, transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.tapOn { opacity: 1; transform: scale(0.86); }
+
+.paid {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #15803d;
+  color: #fff;
+  clip-path: circle(0 at 50% 82%);
+  transition: clip-path 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.paidOn { clip-path: circle(130% at 50% 82%); }
+.paid :is(circle, path) { stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; transition: stroke-dashoffset 500ms ease-out 250ms, opacity 1ms 250ms; }
+.paid path { transition-delay: 600ms; }
+.paidOn :is(circle, path) { stroke-dashoffset: 0; opacity: 1; }
+
+.bigHeart { position: absolute; top: 50%; left: 50%; width: 84px; height: 84px; margin: -42px; opacity: 0; filter: drop-shadow(0 4px 12px rgb(0 0 0 / 0.3)); }
+.bigHeartOn { animation: heart 1000ms ease-out both; }
+@keyframes heart {
+  0% { opacity: 0; transform: scale(0.3) rotate(-14deg); }
+  25% { opacity: 1; transform: scale(1.15) rotate(-6deg); }
+  40%, 70% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.05) translateY(-16px); }
+}
+
+/* ---- Around the phone ---- */
+.card {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px 10px 10px;
+  border-radius: 18px;
+  background: #fff;
+  color: #1d1d1f;
+  box-shadow: 0 14px 34px -10px rgb(var(--shade) / 0.4);
+  opacity: 0;
+  translate: calc(var(--lean-x) * 22px) calc(var(--lean-y) * 16px);
+  transition: opacity 220ms ease-out, transform 620ms cubic-bezier(0.34, 1.5, 0.64, 1), translate 500ms ease-out;
+}
+.cardLeft { transform: translateX(70px) scale(0.6); }
+.cardRight { transform: translateX(-70px) scale(0.6); }
+.cardOn { opacity: 1; }
+
+.stream { position: absolute; top: 0; bottom: 0; display: flex; flex-direction: column; width: 220px; }
+.ask {
+  position: absolute;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 12px 6px 7px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.75);
+  color: #4a2a12;
+  font-size: 12px;
+  will-change: transform, opacity;
+  animation: drift 21s linear infinite;
+}
+@keyframes drift {
+  from { opacity: 0; transform: translateY(560px); }
+  12%, 88% { opacity: 1; }
+  to { opacity: 0; transform: translateY(-20px); }
+}
+/* Answered: the empty circle fills with a tick as the message passes the middle. Transform only, so it costs nothing. */
+.tick { display: flex; width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px rgb(120 80 50 / 0.3); animation-delay: inherit; }
+.tick > span { display: flex; flex: 1; align-items: center; justify-content: center; border-radius: 50%; background: #1f9d4d; color: #fff; will-change: transform; animation: ticked 21s linear infinite; animation-delay: inherit; }
+@keyframes ticked { 0%, 45% { transform: scale(0); } 46.2% { transform: scale(1.2); } 47%, 100% { transform: none; } }
+
+:global([data-mode='dark']) .stage { --shade: 0 0 0; }
+:global([data-mode='dark']) .card { background: #3a312b; color: #fff; }
+:global([data-mode='dark']) .ask { background: rgb(58 49 43 / 0.9); color: #f3dcc8; }
+
+[data-paused] :is(.phone, .ask, .tick > span, .typing i, .caret) { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .rise, .phone, .typing i, .caret, .bigHeartOn { animation: none; }
+  .ask, .tick > span { animation-play-state: paused; }
+  .message, .keyboard, .card, .paid, .lean { transition: none; }
+}
+/* Nothing unseen keeps moving. */
+.message:not(.messageOn) .typing i, .phone svg g { animation: none; }

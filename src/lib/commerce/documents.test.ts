@@ -98,12 +98,16 @@ describe('renderCommerceDocumentHtml', () => {
 
   it('escapes every value and has no script or external resource', () => {
     const html = renderCommerceDocumentHtml(doc, labels);
-    expect(html).not.toMatch(/<script|<img|onerror=alert\(1\)>/);
+    expect(html).not.toMatch(/<script|<img|onerror=alert\(1\)>/i);
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     expect(html).toContain('&lt;b&gt;Tea&lt;/b&gt;');
     expect(html).toContain('Veda &amp; Co');
     // The injected text stays text: no element carries a src or href attribute.
     expect(html).not.toMatch(/<[^>]+\s(src|href)=/);
+  });
+
+  it('never names Bodhinox, in any kind of document (v1.4-g)', () => {
+    for (const kind of ['receipt', 'tax_invoice', 'credit_note'] as const) expect(renderCommerceDocumentHtml({ ...doc, kind }, labels)).not.toMatch(/bodhinox/i);
   });
 
   it('titles a receipt with a GSTIN as a tax invoice and prints the split', () => {

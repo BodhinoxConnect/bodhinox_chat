@@ -6,7 +6,7 @@
 // (broadcasts, templates, forms, ads); Instagram's tools live under
 // /instagram. /inbox stays the all-channels inbox when both are enabled.
 import type { FlowChannelScope } from '@/lib/flows/types';
-import type { Channel } from '@/types';
+import type { Channel, ConversationChannel } from '@/types';
 
 /** Sections every channel has. */
 export type ChannelSection = 'inbox' | 'flows' | 'automations' | 'automationNew' | 'automationLogs';
@@ -91,6 +91,21 @@ export function channelPath(channel: Channel, section: ChannelSection | WhatsApp
   return path;
 }
 
+/** left-e: a flow's editor. A website chat flow has no channel section: its editor is /flows/webchat/<id>. */
+export function flowEditorPath(channel: ConversationChannel, id: string): string {
+  return channel === 'webchat' ? `/flows/webchat/${segment(id)}` : channelPath(channel, 'flows', id);
+}
+
+/** Whether a pathname is a flow's editor: in a channel section, at the legacy /flows/<id>, or /flows/webchat/<id>. */
+export function isFlowEditorPath(pathname: string): boolean {
+  return /^(?:(?:\/(?:whatsapp|instagram))?\/flows|\/flows\/webchat)\/[^/]+$/.test(pathname);
+}
+
+/** left-e: where a flow's list is: its channel's section, or Settings > Channels > Website chat. */
+export function flowListPath(channel: ConversationChannel): string {
+  return channel === 'webchat' ? '/settings?tab=webchat' : channelPath(channel, 'flows');
+}
+
 /** Settings page that connects a channel (numbers or Instagram accounts). */
 export function channelSettingsPath(channel: Channel): string {
   return `/settings?tab=${channel}`;
@@ -114,4 +129,9 @@ export function firstEnabledChannel(enabled: readonly Channel[]): Channel {
 export function sectionForFlowScope(scope: FlowChannelScope | null | undefined, enabled: readonly Channel[]): Channel {
   if (scope === 'whatsapp' || scope === 'instagram') return scope;
   return scope === 'any' ? firstEnabledChannel(enabled) : 'whatsapp';
+}
+
+/** An Instagram guided setup, opened as a side sheet over My Automations (comment_links, grow_followers, story_leads). */
+export function guidedSetupPath(wizard: string): string {
+  return `/automation?wizard=${encodeURIComponent(wizard)}`;
 }

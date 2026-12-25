@@ -34,7 +34,7 @@ import { isSuspended } from '@/lib/billing/suspension';
 import { instagramAutomatedWindowOpen } from '@/lib/channels/sender';
 import { pickConversation, rejectedByProvider, windowOpen } from '@/lib/commerce/cart-followup-jobs';
 import { instagramAutomationAllowed } from '@/lib/contacts/channel-consent';
-import { marketingSuppression } from '@/lib/contacts/consent';
+import { sendSuppression } from '@/lib/contacts/consent';
 import { createAdminClient } from '@/lib/data/admin';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
@@ -43,6 +43,8 @@ import { engineSendMedia } from '@/lib/flows/meta-send';
 import { customPlaceholderIds, fillPlaceholders, type PlaceholderContact } from '@/lib/flows/placeholders';
 import { instagramConfig } from '@/lib/instagram/config';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { sendGuardEnabled } from '@/lib/send-guard/flag';
+import { checkSendGuard, releaseSendGuard, sequenceGuardKey, watchSend } from '@/lib/send-guard/guard';
 import { assertWhatsAppConversation, getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { assertTemplateOnNumber } from '@/lib/whatsapp/sender-config';
 import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
@@ -69,7 +71,8 @@ const RUN_BATCH = 25;
 
 export type SequenceSkipReason =
   | 'window_closed' | 'flow_not_live' | 'inactive' | 'no_conversation' | 'unavailable' | 'channel_off' | 'start_failed'
-  | 'outside_window_no_template' | 'template_unavailable' | 'no_content' | 'bot_paused' | 'provider_rejected' | 'outcome_unknown';
+  | 'outside_window_no_template' | 'template_unavailable' | 'no_content' | 'bot_paused' | 'provider_rejected' | 'outcome_unknown'
+  | 'marketing_limit';
 
 /** The outbound intent of one WhatsApp sequence delivery row (dispatchOnce prefixes the workspace). */
 export const sequenceSendIntentKey = (sendId: string) => `sequence_send:${sendId}`;
@@ -99,6 +102,8 @@ interface StartJob {
 interface WhatsAppJob {
   accountId: string; subscriptionId: string; sequenceId: string; sendId: string; position: number; contactId: string;
   conversationId: string;
+  /** ie-a: the weekly-limit slot this template took. */
+  guardKey?: string;
   send:
     | { kind: 'text'; text: string }
     | { kind: 'media'; type: WaMediaType; url: string; caption: string | null; filename: string | null }
@@ -125,9 +130,12 @@ async function advance(tx: TenantTransaction, accountId: string, subscriptionId:
 }
 
 /** Try the same message again later (nothing was written for it). */
-async function deferSubscription(tx: TenantTransaction, accountId: string, subscriptionId: string, now: Date): Promise<void> {
-  await tx.$executeRaw`UPDATE sequence_subscriptions SET status = 'active', claimed_at = NULL,
-      next_due_at = ${new Date(now.getTime() + SEQUENCE_BUSY_RETRY_MS)}
+function deferSubscription(tx: TenantTransaction, accountId: string, subscriptionId: string, now: Date): Promise<void> {
+  return deferSubscriptionUntil(tx, accountId, subscriptionId, new Date(now.getTime() + SEQUENCE_BUSY_RETRY_MS));
+}
+
+async function deferSubscriptionUntil(tx: TenantTransaction, accountId: string, subscriptionId: string, until: Date): Promise<void> {
+  await tx.$executeRaw`UPDATE sequence_subscriptions SET status = 'active', claimed_at = NULL, next_due_at = ${until}
     WHERE account_id = ${accountId}::uuid AND id = ${subscriptionId}::uuid AND status IN ('active','sending')`;
 }
 
@@ -279,6 +287,7 @@ async function planWhatsApp(tx: TenantTransaction, accountId: string, due: DueRo
   if (plan.kind === 'skip') return skip(plan.reason, conversation.id);
 
   let send: WhatsAppJob['send'];
+  let guardKey: string | undefined;
   if (plan.kind === 'template') {
     const template = await loadStepTemplate(tx, accountId, message.template_name!, message.template_language);
     let refused = stepTemplateRefusal(template) !== null;
@@ -290,6 +299,15 @@ async function planWhatsApp(tx: TenantTransaction, accountId: string, due: DueRo
       }
     }
     if (refused || !template) return skip('template_unavailable', conversation.id);
+    // ie-a: quiet hours and the weekly limit, before the delivery row, so a held step has no row and no intent.
+    const key = sequenceGuardKey(due.id, message.id, due.subscribed_at);
+    const verdict = await checkSendGuard({ accountId, contactId: due.contact_id, category: template.category, key, source: 'sequence', now, tx });
+    if (verdict.kind === 'hold') {
+      await deferSubscriptionUntil(tx, accountId, due.id, verdict.until);
+      return { kind: 'ended' };
+    }
+    if (verdict.kind === 'skip') return skip(verdict.reason, conversation.id);
+    if (verdict.reserved) guardKey = key;
     const indices = extractVariableIndices(template.body_text ?? '');
     const count = indices.length ? Math.max(...indices) : 0;
     const contact = await placeholderContact(tx, accountId, due.contact_id, params);
@@ -313,7 +331,7 @@ async function planWhatsApp(tx: TenantTransaction, accountId: string, due: DueRo
     kind: 'whatsapp',
     job: {
       accountId, subscriptionId: due.id, sequenceId: due.sequence_id, sendId: row.id, position: message.position, contactId: due.contact_id,
-      conversationId: conversation.id, send,
+      conversationId: conversation.id, send, guardKey,
     },
   };
 }
@@ -338,7 +356,7 @@ async function claimNext(accountId: string, now: Date, instagramOn: boolean): Pr
     // Consent ends the subscription at once. WhatsApp: the same rule as campaigns (blocked or opted out).
     // Instagram: WhatsApp STOP covers every channel, plus Instagram's own opt-out.
     if (whatsapp) {
-      const refusal = marketingSuppression({
+      const refusal = sendSuppression({
         blocked_at: due.blocked_at?.toISOString() ?? null, opted_out_at: due.opted_out_at?.toISOString() ?? null,
       });
       if (refusal) {
@@ -379,6 +397,10 @@ async function claimNext(accountId: string, now: Date, instagramOn: boolean): Pr
       if (whatsapp) {
         // An earlier claim may have sent it: its outbound intent decides, and nothing is sent twice.
         const outcome = await intentOutcome(tx, accountId, existing.id);
+        // ie-a: that claim sent nothing, so its weekly slot is free again; a claim that goes on to send takes it anew.
+        if (sendGuardEnabled() && (outcome === 'none' || ('reason' in outcome && outcome.reason === 'provider_rejected')))
+          await tx.$executeRaw`DELETE FROM send_guard_ledger WHERE account_id = ${accountId}::uuid
+            AND guard_key = ${sequenceGuardKey(due.id, message.id, due.subscribed_at)}`;
         if (outcome !== 'none') {
           await finishWhatsAppSend(tx, accountId, existing.id, outcome);
           await advance(tx, accountId, due.id, due.sequence_id, message.position, now);
@@ -471,11 +493,12 @@ async function settle(job: StartJob, outcome: 'started' | 'unavailable' | 'confl
 async function sendWhatsApp(job: WhatsAppJob, now: Date): Promise<void> {
   const { accountId } = job;
   let outcome: { messageId: string } | { reason: 'provider_rejected' | 'outcome_unknown' };
+  let stopped = () => false;
   try {
     const userId = await resolveAuditUserId(createAdminClient({ accountId, role: 'owner' }), accountId);
     const base = { accountId, userId, conversationId: job.conversationId, contactId: job.contactId };
     const send = job.send;
-    const result = await dispatchOnce(accountId, sequenceSendIntentKey(job.sendId), () => {
+    const watched = watchSend(() => {
       if (send.kind === 'template')
         return engineSendTemplate({
           ...base, templateName: send.name, language: send.language ?? undefined, params: send.values, bodyValuesOnly: true,
@@ -485,6 +508,8 @@ async function sendWhatsApp(job: WhatsAppJob, now: Date): Promise<void> {
         return engineSendMedia({ ...base, kind: send.type, link: send.url, caption: send.caption ?? undefined, filename: send.filename ?? undefined });
       return engineSendText({ ...base, text: send.text });
     });
+    stopped = watched.stopped;
+    const result = await dispatchOnce(accountId, sequenceSendIntentKey(job.sendId), watched.send);
     outcome = { messageId: result.whatsapp_message_id };
   } catch (error) {
     if (error instanceof UncertainDispatchError) outcome = { reason: 'outcome_unknown' };
@@ -494,6 +519,8 @@ async function sendWhatsApp(job: WhatsAppJob, now: Date): Promise<void> {
       return;
     }
   }
+  // Refused, or stopped before Meta was called (a paused chat): the person's weekly slot is free again. An unclear send stays counted.
+  if (job.guardKey && 'reason' in outcome && (outcome.reason === 'provider_rejected' || stopped())) await releaseSendGuard(accountId, job.guardKey);
   await workerTenant(accountId, async (tx) => {
     await finishWhatsAppSend(tx, accountId, job.sendId, outcome);
     await advance(tx, accountId, job.subscriptionId, job.sequenceId, job.position, now);

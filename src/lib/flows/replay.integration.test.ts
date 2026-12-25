@@ -28,7 +28,7 @@ vi.mock('@/lib/webhooks/deliver', () => ({ dispatchWebhookEvent: vi.fn(async () 
 import { dispatchInboundToFlows, handleFlowReplay } from './engine';
 import { publishFlow } from './versions';
 import { ALL_CAPABILITIES } from './node-registry';
-import { inspectReplayable, readRunIntents, ReplayError, replayFlowRun } from './replay';
+import { inspectReplayable, readFailedNode, readRunIntents, ReplayError, replayFlowRun } from './replay';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -166,6 +166,15 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('flow run replay on PostgreS
     const inspected = await withTenant(admin, (tx) => readRunIntents(tx, A, run));
     expect(inspected.map((i) => [i.node_key, i.seq, i.attempt, i.status])).toEqual(expect.arrayContaining([['thanks', 2, 0, 'failed'], ['thanks', 3, 0, 'accepted']]));
     expect(JSON.stringify(inspected)).not.toContain('wamid');
+  });
+
+  it('a step whose Failed path was taken is not the step the run failed on (v1.3-f)', async () => {
+    const { run } = await failedRun({ endReason: 'missing_next_node', intent: null });
+    const failed = () => withTenant(admin, (tx) => readFailedNode(tx, A, run, 'missing_next_node'));
+    await q("UPDATE flow_run_events SET payload='{\"reason\":\"send_failed_path_taken\"}' WHERE flow_run_id=$1 AND event_type='error'", [run]);
+    expect(await failed()).toBeNull();
+    await q("INSERT INTO flow_run_events(account_id,flow_run_id,event_type,node_key,payload) VALUES($1,$2,'error','done','{}')", [A, run]);
+    expect(await failed()).toEqual({ node_key: 'done', reason: null });
   });
 
   it('never replays a payment link failure, and allows a step that never claimed a send', async () => {

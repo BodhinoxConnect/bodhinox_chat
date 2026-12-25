@@ -33,14 +33,17 @@ function numberOrUndefined(raw: string, parse: (n: number) => number): number | 
   return Number.isFinite(n) ? parse(n) : undefined;
 }
 
-export function AiReplyForm({ node, allNodes, onUpdateConfig, t, instagram = false }: {
+export function AiReplyForm({ node, allNodes, onUpdateConfig, t, instagram = false, webchat = false }: {
   node: BuilderNode;
   allNodes: BuilderNode[];
   onUpdateConfig: Patch;
   t: T;
   /** Instagram flows (Stage 5): tasks, context, goals and the "Goals finished" port. */
   instagram?: boolean;
+  /** left-e: a website chat flow: the step answers only while the widget's AI replies are on. */
+  webchat?: boolean;
 }) {
+  const tWebchat = useTranslations("Flows.webchat");
   const cfg = node.config as unknown as Partial<AiReplyNodeConfig> & NodeTiming;
   const id = (field: string) => `ai-reply-${node.node_key}-${field}`;
   const waits = aiReplyMaxTurns(node.config) > 1;
@@ -59,7 +62,7 @@ export function AiReplyForm({ node, allNodes, onUpdateConfig, t, instagram = fal
         />
         <p className={help}>{t("aiReplyInstructionsHelp")}</p>
       </div>
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-3 rounded-xl bg-muted/50 px-3 py-2.5">
         <label htmlFor={id("knowledge")} className="text-xs text-muted-foreground">{t("aiReplyUseKnowledge")}</label>
         <Switch
           id={id("knowledge")}
@@ -67,7 +70,8 @@ export function AiReplyForm({ node, allNodes, onUpdateConfig, t, instagram = fal
           onCheckedChange={(checked) => onUpdateConfig({ use_knowledge: checked })}
         />
       </div>
-      <div className="grid grid-cols-2 gap-2">
+      {/* Each number keeps its own help note under it. */}
+      <div className="grid grid-cols-2 items-start gap-2">
         <div>
           <label htmlFor={id("turns")} className={label}>{t("aiReplyMaxTurns")}</label>
           <Input
@@ -85,6 +89,7 @@ export function AiReplyForm({ node, allNodes, onUpdateConfig, t, instagram = fal
             }}
             className="bg-muted"
           />
+          <p className={help}>{t("aiReplyTurnsHelp", { max: AI_REPLY_LIMITS.maxTurns })}</p>
         </div>
         <div>
           <label htmlFor={id("threshold")} className={label}>{t("aiReplyThreshold")}</label>
@@ -100,11 +105,10 @@ export function AiReplyForm({ node, allNodes, onUpdateConfig, t, instagram = fal
             onChange={(e) => onUpdateConfig({ confidence_threshold: numberOrUndefined(e.target.value, (n) => Math.min(1, Math.max(0, n))) })}
             className="bg-muted"
           />
+          <p className={help}>{t("aiReplyThresholdHelp")}</p>
         </div>
       </div>
-      <p className={help}>{t("aiReplyTurnsHelp", { max: AI_REPLY_LIMITS.maxTurns })}</p>
-      <p className={help}>{t("aiReplyThresholdHelp")}</p>
-      <div>
+      <div className="pt-1">
         <label htmlFor={id("var")} className={label}>{t("aiReplyVarKey")}</label>
         <Input
           id={id("var")}
@@ -114,6 +118,7 @@ export function AiReplyForm({ node, allNodes, onUpdateConfig, t, instagram = fal
           className="bg-muted font-mono"
         />
       </div>
+      <div className="space-y-2 pt-1">
       <NextNodeRow
         label={t("aiReplyAnsweredNext")}
         value={cfg.next_node_key ?? ""}
@@ -129,6 +134,7 @@ export function AiReplyForm({ node, allNodes, onUpdateConfig, t, instagram = fal
         onChange={(v) => onUpdateConfig({ handoff_next: v })}
       />
       <p className={help}>{t("aiReplyHandoffHelp")}</p>
+      </div>
       {waits && (
         <>
           <div>
@@ -159,7 +165,7 @@ export function AiReplyForm({ node, allNodes, onUpdateConfig, t, instagram = fal
           )}
         </>
       )}
-      <p className={help}>{t("aiReplyWindowHelp")}</p>
+      <p className={help}>{webchat ? tWebchat("aiHint") : t("aiReplyWindowHelp")}</p>
       {instagram && <AiGoalsEditor node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} />}
     </>
   );

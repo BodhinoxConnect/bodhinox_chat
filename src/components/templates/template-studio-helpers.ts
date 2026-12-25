@@ -55,17 +55,20 @@ export interface LibraryFilter {
   query: string;
   industry: string | null;
   category: 'Marketing' | 'Utility' | null;
+  /** What the template is for (sale, festival, cart reminder...); null for all. */
+  useCase?: string | null;
 }
 
 export function filterLibrary(
   entries: readonly LibraryEntry[],
-  { query, industry, category }: LibraryFilter
+  { query, industry, category, useCase }: LibraryFilter
 ): LibraryEntry[] {
   const q = query.trim().toLowerCase();
   return entries.filter(
     (e) =>
       (!industry || e.industry === industry) &&
       (!category || e.category === category) &&
+      (!useCase || e.use_case === useCase) &&
       (!q ||
         [e.title, e.description, e.body_text, e.name, e.industry_label].some(
           (s) => s.toLowerCase().includes(q)

@@ -1,8 +1,9 @@
 // Pure helpers for the catalogue screens: money in integer minor units and
 // tax rates in basis points, parsed from the decimal text staff type.
 
-import { minorToDecimalString, MoneyError, parseMoney } from "@/lib/commerce/money";
+import { MoneyError } from "@/lib/commerce/money";
 import { formatMoney } from "@/lib/format/money";
+import { moneyInputText, parseMoneyInput } from "@/lib/format/money-input";
 
 /** "18" -> 1800, "12.5" -> 1250, "" -> null; anything else (or above 100%) -> undefined (invalid). */
 export function percentToBps(text: string): number | null | undefined {
@@ -26,7 +27,7 @@ export function moneyInput(text: string, currency: string | null): number | null
   if (!text.trim()) return null;
   if (!currency) return undefined;
   try {
-    return parseMoney(text, currency);
+    return parseMoneyInput(text, currency);
   } catch (error) {
     if (error instanceof MoneyError) return undefined;
     throw error;
@@ -36,7 +37,7 @@ export function moneyInput(text: string, currency: string | null): number | null
 /** Minor units back to the decimal text an input shows (no grouping, no symbol). */
 export function moneyText(minor: number | null, currency: string | null): string {
   if (minor === null || !currency) return "";
-  return minorToDecimalString(minor, currency);
+  return moneyInputText(minor, currency);
 }
 
 /** "₹499.00", or the range "₹199.00 – ₹499.00"; null without a price or currency. */

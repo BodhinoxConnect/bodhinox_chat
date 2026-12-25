@@ -8,7 +8,7 @@
 import { withTenant } from '@/lib/db/tenant';
 import { orderEventTx } from '@/lib/payments/ledger';
 import { DocumentError, issueTaxInvoiceTx } from './documents';
-import { asStaff, assertStaff, auditOrder, lockOrder, type StaffContext } from './order-lifecycle';
+import { assertOwnOrderTx, asStaff, assertStaff, auditOrder, lockOrder, type StaffContext } from './order-lifecycle';
 import { OrderError } from './orders';
 import { parseBuyerTaxIdentity } from './tax-invoice';
 
@@ -60,7 +60,10 @@ export async function requestOrderTaxInvoice(ctx: StaffContext, orderId: string)
   assertStaff(ctx);
   if (!UUID.test(orderId)) throw new OrderError(404, 'not_found', 'Order not found');
   try {
-    return await asStaff(ctx, (tx) => issueTaxInvoiceTx(tx, ctx.accountId, orderId));
+    return await asStaff(ctx, async (tx) => {
+      await assertOwnOrderTx(tx, ctx.accountId, orderId);
+      return issueTaxInvoiceTx(tx, ctx.accountId, orderId);
+    });
   } catch (error) {
     if (!(error instanceof DocumentError)) throw error;
     if (error.code === 'not_found') throw new OrderError(404, 'not_found', 'Order not found');

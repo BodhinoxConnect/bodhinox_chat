@@ -27,14 +27,22 @@ export interface StartNodeConfig {
   next_node_key: string;
 }
 
-export interface SendMessageNodeConfig {
+/** v1.3-f: message steps may carry a Failed port (send-failure-port.ts). */
+export interface SendFailurePort {
+  /** Where the run continues when this step's message is definitely refused; '' or absent: the run fails as before. */
+  failure_next?: string;
+}
+
+export interface SendMessageNodeConfig extends SendFailurePort {
   /** Plain text sent to the customer; can interpolate {{vars.X}}. */
   text: string;
+  /** v2.4-i: extra wordings (0-4), rotated per step when DM_VARIATIONS_ENABLED; `text` is wording 1. */
+  alt_texts?: string[];
   /** Auto-advance target after the message lands at Meta. */
   next_node_key: string;
 }
 
-export interface SendButtonsNodeConfig {
+export interface SendButtonsNodeConfig extends SendFailurePort {
   text: string;
   /** Optional header / footer lines around the buttons. */
   header_text?: string;
@@ -59,7 +67,7 @@ export interface SendButtonsNodeConfig {
   track_clicks?: boolean;
 }
 
-export interface SendListNodeConfig {
+export interface SendListNodeConfig extends SendFailurePort {
   text: string;
   /** Label of the tap-to-expand button on the message bubble. */
   button_label: string;
@@ -94,7 +102,7 @@ export interface SendListNodeConfig {
 export const SEND_MEDIA_TYPES = ["image", "video", "document", "audio"] as const;
 export type SendMediaType = (typeof SEND_MEDIA_TYPES)[number];
 
-export interface SendMediaNodeConfig {
+export interface SendMediaNodeConfig extends SendFailurePort {
   /**
    * `audio` (Stage 3): on Instagram only AAC, M4A, MP4 and WAV files play
    * (nodeAvailableOn checks the file name); WhatsApp takes AAC, M4A, MP3 and
@@ -159,7 +167,7 @@ export type InputFormat = "any" | "email" | "phone" | "regex" | "number" | "date
  * `flow_runs.vars[var_key]`, then advances. The node type keeps its
  * original name so stored flows run unchanged.
  */
-export interface CollectInputNodeConfig extends AskRetry {
+export interface CollectInputNodeConfig extends AskRetry, SendFailurePort {
   /** Prompt text sent to the customer before they reply. */
   prompt_text: string;
   /**
@@ -181,6 +189,8 @@ export interface CollectInputNodeConfig extends AskRetry {
   /** Adds a Skip button to the prompt; tapping it goes to `skip_next` without capturing. */
   skip_label?: string;
   skip_next?: string;
+  /** Stop waiting after this many hours (1–168) and follow `exhausted_next` (answer-expiry.ts). */
+  expire_after_hours?: number;
   /** Node to advance to after capture. */
   next_node_key: string;
   /**
@@ -191,6 +201,22 @@ export interface CollectInputNodeConfig extends AskRetry {
   save_to?: FlowSaveTo;
   /** Stage 5: actions run once after a valid answer (same rules as the Actions step). */
   on_success_actions?: FlowAction[];
+  /**
+   * The Date answer (V1 P3 row 11, src/lib/flows/date-answer.ts); read only when `validation ===
+   * 'date'`. A step with none of these behaves as before: typed, the two numeric formats, any day.
+   * With them the answer is still stored as YYYY-MM-DD in `vars[var_key]`, plus the friendly form
+   * ("Thu, 24 Dec") in `vars[var_key + "_text"]`.
+   */
+  /** Quick reply buttons to offer; missing = none. */
+  date_quick?: Array<"today" | "tomorrow">;
+  /** Offer the number's calendar form on WhatsApp ("Pick a date"); "Other date" (typed) on Instagram. */
+  date_calendar?: boolean;
+  /** "future" = today onwards; missing = any day. */
+  date_window?: "future" | "any";
+  /** How many days can be picked, counting today (1-365); missing = no limit. */
+  date_max_days?: number;
+  /** Refuse days the business is closed (InboxSettings working_hours). */
+  date_skip_closed?: boolean;
 }
 
 /** Where an Ask Question answer is also stored (Stage 5). */
@@ -202,7 +228,7 @@ export interface FlowSaveTo {
 export type MediaReplyType = "image" | "video" | "document" | "audio";
 
 /** Ask Media: waits for a photo, video, document or voice note and stores its link. */
-export interface AskMediaNodeConfig extends AskRetry {
+export interface AskMediaNodeConfig extends AskRetry, SendFailurePort {
   prompt_text: string;
   /** Accepted kinds; empty accepts any. */
   media_types?: MediaReplyType[];
@@ -216,7 +242,7 @@ export interface AskMediaNodeConfig extends AskRetry {
  * Ask Location: sends a share-location request. Stores "lat,lng" in
  * `var_key` plus `<var_key>_latitude`, `_longitude`, `_name`, `_address`.
  */
-export interface AskLocationNodeConfig extends AskRetry {
+export interface AskLocationNodeConfig extends AskRetry, SendFailurePort {
   prompt_text: string;
   var_key: string;
   next_node_key: string;
@@ -227,7 +253,7 @@ export interface AskLocationNodeConfig extends AskRetry {
  * elsewhere. Stores the full address in `var_key` and each form field
  * as `<var_key>_<field>` (city, state, in_pin_code, …).
  */
-export interface AskAddressNodeConfig extends AskRetry {
+export interface AskAddressNodeConfig extends AskRetry, SendFailurePort {
   prompt_text: string;
   var_key: string;
   next_node_key: string;
@@ -239,7 +265,7 @@ export interface AskAddressNodeConfig extends AskRetry {
  * each one as `<var_key>_<field_id>` so prompts can use `{{vars.x}}`.
  * Like the ask nodes it may carry a reply timeout (`after_timeout` port).
  */
-export interface SendFormNodeConfig {
+export interface SendFormNodeConfig extends SendFailurePort {
   /** whatsapp_forms.id; the form must be published when the flow is activated. */
   form_id: string;
   /** Button that opens the form (≤ 30 chars). */
@@ -259,7 +285,8 @@ export interface SendFormNodeConfig {
  * fetch resumes the run on `paid_next`; an expired or cancelled link on
  * `expired_next`; a link that could not be created or sent on `failed_next`.
  * An unwired expired/failed port ends the run. Stores `payment_link_url`,
- * `payment_status` and `payment_link_id` in vars. May carry a reply timeout
+ * `payment_status` and `payment_link_id` in vars (pay in chat stores
+ * `payment_request_id` and `payment_method` instead of the link's). May carry a reply timeout
  * (`after_timeout` port) like the other waiting steps.
  */
 export interface PaymentLinkNodeConfig {
@@ -281,6 +308,13 @@ export interface PaymentLinkNodeConfig {
    * enabled, so a Meta catalogue price is never charged.
    */
   link_order?: boolean;
+  /**
+   * How the customer pays. Unset is 'link'. 'pay_in_chat' sends a WhatsApp
+   * "Review and pay" message (v2.1-c) and falls back to the link whenever that
+   * is not possible: another channel or currency, a closed window, WhatsApp
+   * Pay not set up or switched off.
+   */
+  method?: "link" | "pay_in_chat";
   paid_next: string;
   expired_next?: string;
   failed_next?: string;
@@ -321,7 +355,7 @@ export interface BookAppointmentNodeConfig {
  * advances to `next_node_key`. Templates may be sent outside the 24-hour
  * window, so this is the step to re-engage after a long wait.
  */
-export interface SendTemplateNodeConfig {
+export interface SendTemplateNodeConfig extends SendFailurePort {
   template_name: string;
   language?: string;
   /** One value per {{n}} in the body; each may use {{vars.x}} / {{workspace.x}}. */
@@ -492,14 +526,14 @@ export type EndNodeConfig = Record<string, never>;
  * Products are named by their catalogue content id (retailer id), so a
  * flow survives re-syncs; texts may use {{vars.X}}.
  */
-export interface SendProductNodeConfig {
+export interface SendProductNodeConfig extends SendFailurePort {
   product_retailer_id: string;
   body_text?: string;
   footer_text?: string;
   next_node_key: string;
 }
 
-export interface SendProductListNodeConfig {
+export interface SendProductListNodeConfig extends SendFailurePort {
   header_text: string;
   body_text: string;
   footer_text?: string;
@@ -508,7 +542,7 @@ export interface SendProductListNodeConfig {
   next_node_key: string;
 }
 
-export interface SendCatalogNodeConfig {
+export interface SendCatalogNodeConfig extends SendFailurePort {
   body_text: string;
   footer_text?: string;
   thumbnail_product_retailer_id?: string;
@@ -680,13 +714,15 @@ export interface IgCommentReplyNodeConfig {
 export interface IgPrivateReplyNodeConfig {
   /** ≤ 1000 UTF-8 bytes; may use {{vars.x}}. */
   text: string;
+  /** v2.4-i: extra wordings (0-4), rotated per step when DM_VARIATIONS_ENABLED; `text` is wording 1. */
+  alt_texts?: string[];
   /** Quick-reply title (≤ 20 characters). */
   opt_in_label?: string;
   next_node_key: string;
 }
 
 /** One card (generic template), then auto-advance. Postback buttons route like send_buttons. */
-export interface SendCardNodeConfig {
+export interface SendCardNodeConfig extends SendFailurePort {
   card: IgCard;
   next_node_key: string;
   /** Stage 5: link buttons go through a tracked /r/<token> link (lib/flows/link-tracking.ts). */
@@ -694,7 +730,7 @@ export interface SendCardNodeConfig {
 }
 
 /** A gallery: 1–10 cards in one horizontally scrolling message, then auto-advance. */
-export interface SendGalleryNodeConfig {
+export interface SendGalleryNodeConfig extends SendFailurePort {
   cards: IgCard[];
   next_node_key: string;
   /** Stage 5: as on send_card. */
@@ -723,6 +759,7 @@ export const FLOW_ACTION_TYPES = [
   "notify_team",
   "create_deal",
   "move_deal_stage",
+  "add_to_email_list",
 ] as const;
 export type FlowActionType = (typeof FLOW_ACTION_TYPES)[number];
 
@@ -745,6 +782,7 @@ export const FLOW_ACTION_GROUPS = {
   // Batch 5: the deal actions rules have (src/lib/actions/deals.ts).
   create_deal: "contact",
   move_deal_stage: "contact",
+  add_to_email_list: "contact",
 } as const satisfies Record<FlowActionType, "contact" | "automation" | "inbox" | "ads">;
 export type FlowActionGroup = (typeof FLOW_ACTION_GROUPS)[FlowActionType];
 
@@ -759,7 +797,8 @@ export type FlowAction =
   | { type: "set_field"; target: "contact_field" | "custom_field"; key: string; value: string }
   /** A non-secret workspace attribute; `increment` adds a number in one atomic UPDATE. */
   | { type: "set_workspace_field"; key: string; mode: "set" | "increment"; value: string }
-  | { type: "set_channel_consent"; channel: "instagram"; state: "opted_in" | "opted_out" }
+  /** `whatsapp` (v1.1-i, "Record consent"): an opt-in counts only right after the customer's own button tap. */
+  | { type: "set_channel_consent"; channel: "instagram" | "whatsapp"; state: "opted_in" | "opted_out" }
   | { type: "subscribe_sequence"; sequence_id: string }
   | { type: "unsubscribe_sequence"; sequence_id: string }
   /** Queues another active flow for the contact; this run carries on. Never this flow. */
@@ -776,7 +815,12 @@ export type FlowAction =
   /** An open deal for the contact in the pipeline's stage; skipped when the contact already has one there. Title may use placeholders. */
   | { type: "create_deal"; pipeline_id: string; stage_id: string; title: string; value?: number }
   /** The contact's newest open deal in the pipeline goes to the stage; `status` also marks it won or lost. */
-  | { type: "move_deal_stage"; pipeline_id: string; stage_id: string; status?: "won" | "lost" };
+  | { type: "move_deal_stage"; pipeline_id: string; stage_id: string; status?: "won" | "lost" }
+  /**
+   * v2.4-g: sends the contact's email to Mailchimp only when the customer's newest message is their tap on exactly this button
+   * (a send_buttons button or send_list row `reply_id`) on a message the bot sent in this run. Required: any other tap is no consent.
+   */
+  | { type: "add_to_email_list"; consent_reply_id: string };
 
 /** Pause lengths an action or the inbox may choose, in minutes (null = until resumed). */
 export const PAUSE_MINUTES_CHOICES = [30, 60, 180, 360, 720, 1440, null] as const;
@@ -974,7 +1018,15 @@ export interface TemplateReplyTriggerConfig {
 // No knobs in v1 — the trigger has a single semantic. Kept as a type
 // alias (not an empty interface) for forward compat without tripping
 // the no-empty-object-type lint rule.
-export type FirstInboundTriggerConfig = Record<string, never>;
+export interface FirstInboundTriggerConfig {
+  /**
+   * left-e, website chat flows only (ignored on other channels): 'prechat_submitted' starts the flow only
+   * when the visitor sent the pre-chat form; absent or 'any' starts it for every new chat.
+   */
+  webchat_when?: WebchatWhen;
+}
+export const WEBCHAT_WHEN = ["any", "prechat_submitted"] as const;
+export type WebchatWhen = (typeof WEBCHAT_WHEN)[number];
 
 /** Starts the flow when a customer sends a WhatsApp cart. No knobs yet. */
 export type OrderReceivedTriggerConfig = Record<string, never>;
@@ -998,16 +1050,24 @@ export interface AdClickTriggerConfig {
 export type IgKeywordMode = "contains" | "exact";
 
 /** Which posts a comment trigger listens on. */
-export type IgPostScope = "any" | "specific" | "next";
+export type IgPostScope = "any" | "specific" | "next" | "caption_code" | "ad";
+
+/** v2.4-d: a caption code is 'bx' plus 4 lowercase letters or digits. */
+export const CAPTION_CODE_PATTERN = /^bx[a-z0-9]{4}$/;
+/** v2.4-d: a caption code stops being polled this many days after it was chosen. */
+export const CAPTION_CODE_WAIT_DAYS = 30;
 
 /**
  * A comment on a post. Fires on a person's first comment per post only.
  * - `post_scope`: `any` post; `specific` posts (`media_ids`); or the `next`
  *   post published after `next_after`, resolved on its first comment and kept
- *   in `resolved_media_id`.
+ *   in `resolved_media_id`; or (v2.4-d) `caption_code`, the first post published
+ *   after `code_after` whose caption has `#caption_code` (bound by the worker);
+ *   or (v2.4-c) `ad` with `any_ad`, any of the account's ads.
  * - `include_keywords`: empty or absent matches any comment; `exclude_keywords`
  *   wins over a match. Each list has its own mode.
- * - `public_replies`: 0–3 variants; one is posted under the comment (rotated).
+ * - `public_replies`: 0–3 variants; one is posted under the comment (rotated),
+ *   when the run starts or only as a backup (`public_reply_when`).
  */
 export interface IgCommentTriggerConfig {
   /** instagram_accounts.id; absent listens on every connected account of the workspace. */
@@ -1019,11 +1079,22 @@ export interface IgCommentTriggerConfig {
   next_after?: string;
   /** The post `next` resolved to (set by the engine on that post's first comment). */
   resolved_media_id?: string;
+  /** v2.4-c: only comments on any of the account's ads (Meta's webhook ad id); stored with post_scope 'ad' (both or neither). Matches nothing while IG_AD_COMMENTS_ENABLED is off. */
+  any_ad?: boolean;
+  /** v2.4-d: 'bx' + 4 lowercase letters/digits; the trigger binds to the first post whose caption has #code (caption_code only). */
+  caption_code?: string;
+  /** v2.4-d: ISO time the code was chosen; only posts published at or after it bind. */
+  code_after?: string;
   include_keywords?: string[];
   include_mode?: IgKeywordMode;
   exclude_keywords?: string[];
   exclude_mode?: IgKeywordMode;
   public_replies?: string[];
+  /**
+   * igp-c: absent or `always` posts one of `public_replies` when the run starts; `dm_refused` posts one only when
+   * Instagram refuses the DM (INSTAGRAM_BACKUP_PUBLIC_REPLY_ENABLED; while it is off, none is posted).
+   */
+  public_reply_when?: IgPublicReplyWhen;
   /** Stage 5: hold the first step this long (0 – FLOW_TRIGGER_LIMITS.replyDelaySecondsMax), via flow.timer. */
   reply_delay_seconds?: number;
   /** Which comments start the flow: a person's first on each post (absent, the default) or every matching one. */
@@ -1033,6 +1104,10 @@ export interface IgCommentTriggerConfig {
 /** ig_comment `comment_frequency` values; `first_per_post` is the default. */
 export const IG_COMMENT_FREQUENCIES = ["first_per_post", "every_comment"] as const;
 export type IgCommentFrequency = (typeof IG_COMMENT_FREQUENCIES)[number];
+
+/** ig_comment `public_reply_when` values; `always` is the default. */
+export const IG_PUBLIC_REPLY_WHEN = ["always", "dm_refused"] as const;
+export type IgPublicReplyWhen = (typeof IG_PUBLIC_REPLY_WHEN)[number];
 
 /**
  * A reply to one of the account's stories. `story_ids` empty or absent means
@@ -1142,6 +1217,21 @@ export interface IgShareToStoryTriggerConfig {
   frequency: TriggerFrequency;
 }
 
+/**
+ * v2.4-b: someone shares a post or reel into an Instagram DM: any one, or
+ * (left-c) one of media_ids. Exists only while
+ * IG_SHARE_TRIGGER_ENABLED (and INSTAGRAM_ENABLED) is on; Meta's ig_post /
+ * ig_reel payloads need live capture before it is turned on.
+ * reply_delay_seconds (0..600) holds the first step like a comment trigger.
+ */
+export interface IgSharedPostTriggerConfig {
+  instagram_account_id?: string;
+  /** Chosen posts, at most IG_TRIGGER_LIMITS.mediaIds; absent = any post. */
+  media_ids?: string[];
+  frequency: TriggerFrequency;
+  reply_delay_seconds?: number;
+}
+
 /** Sizes the trigger editors and the validator enforce. */
 export const IG_TRIGGER_LIMITS = {
   mediaIds: 50,
@@ -1167,6 +1257,60 @@ export interface FormSubmittedTriggerConfig { form_id?: string }
 export interface DealStageChangedTriggerConfig { pipeline_id?: string; to_stage_id?: string }
 export interface AppointmentEventTriggerConfig { service_ids?: string[] }
 export type NoFilterEventTriggerConfig = Record<string, never>;
+
+// ------------------------------------------------------------ Rules-into-Flows triggers (P3 row 10a)
+
+/**
+ * The rule-only contact events that flows can start on (behind
+ * AUTOMATION_RULES_INTO_FLOWS_ENABLED, src/lib/flows/contact-event-start.ts).
+ * They start an *event run* (flow_runs.run_kind 'event'): it runs alongside a
+ * chat run on the conversation, may only send and end (the publish validator
+ * refuses waiting steps), starts at most once per 30 s per contact and flow,
+ * and never from a bulk action. Not an inbound message: a queued job starts it.
+ */
+/** A tag was removed from the contact (as the rule trigger tag_removed). */
+export interface TagRemovedTriggerConfig { tag_id: string }
+/** A contact field changed: `name` | `email` | `company` | `custom:<custom field id>` (as the rule trigger field_changed). */
+export interface FieldChangedFlowTriggerConfig { field: string }
+/** A member assigned the conversation; `agent_id` limits it to assignments to that member. */
+export interface ConversationAssignedTriggerConfig { agent_id?: string }
+/**
+ * The date in a contact's date custom field (`field_id`) is today in the
+ * workspace time zone; `yearly` matches the day and month every year
+ * (birthdays), else the exact date once. `hour` (0-23, default 9) is the local
+ * hour from which the day's runs start. WhatsApp only.
+ */
+export interface ContactDateTriggerConfig { field_id: string; yearly?: boolean; hour?: number }
+
+/**
+ * Every inbound message (as the rule trigger new_message_received): an event run
+ * next to whatever chat run the message goes to, at most once per 30 s per
+ * contact and flow. No config.
+ */
+export type MessageReceivedTriggerConfig = Record<string, never>;
+/**
+ * A tapped button or list row whose id is one of `reply_ids` (exact), when no
+ * run is waiting for the tap (as the rule trigger interactive_reply). A chat run.
+ */
+export interface ButtonReplyTriggerConfig { reply_ids: string[] }
+/**
+ * A cron schedule (as the rule trigger time_based): at each occurrence in
+ * `timezone` (default the AUTOMATION_TIMEZONE env, then UTC), one event run per
+ * contact of `audience` (the rules' scheduled audience: all, tags, custom field
+ * or segment). `once_per_contact` skips contacts this flow already ran for.
+ */
+export interface ScheduleTriggerConfig { schedule: string; timezone?: string; audience: Record<string, unknown>; once_per_contact?: boolean }
+
+/** The Rules-into-Flows triggers that start an event run. */
+export const EVENT_RUN_TRIGGERS = ["tag_removed", "field_changed", "conversation_assigned", "contact_date", "message_received", "schedule"] as const;
+/** Every Rules-into-Flows trigger (behind AUTOMATION_RULES_INTO_FLOWS_ENABLED): the event-run ones and button_reply (a chat run). */
+export const RULES_INTO_FLOWS_TRIGGERS = [...EVENT_RUN_TRIGGERS, "button_reply"] as const;
+export type EventRunTriggerType = (typeof EVENT_RUN_TRIGGERS)[number];
+
+/** Whether a trigger starts an event run (run_kind 'event'), so its flow may only send and end. */
+export function isEventRunTrigger(trigger: unknown): trigger is EventRunTriggerType {
+  return typeof trigger === "string" && (EVENT_RUN_TRIGGERS as readonly string[]).includes(trigger);
+}
 
 export type FlowTriggerConfig =
   | { trigger_type: "order_created"; config: OrderEventTriggerConfig }
@@ -1196,9 +1340,17 @@ export type FlowTriggerConfig =
   | { trigger_type: "ig_live_comment"; config: IgLiveCommentTriggerConfig }
   | { trigger_type: "ig_ref"; config: IgRefTriggerConfig }
   | { trigger_type: "ig_share_to_story"; config: IgShareToStoryTriggerConfig }
+  | { trigger_type: "ig_shared_post"; config: IgSharedPostTriggerConfig }
   | { trigger_type: "contact_created"; config: ContactCreatedTriggerConfig }
   | { trigger_type: "tag_added"; config: TagAddedTriggerConfig }
-  | { trigger_type: "outside_hours"; config: OutsideHoursTriggerConfig };
+  | { trigger_type: "outside_hours"; config: OutsideHoursTriggerConfig }
+  | { trigger_type: "tag_removed"; config: TagRemovedTriggerConfig }
+  | { trigger_type: "field_changed"; config: FieldChangedFlowTriggerConfig }
+  | { trigger_type: "conversation_assigned"; config: ConversationAssignedTriggerConfig }
+  | { trigger_type: "contact_date"; config: ContactDateTriggerConfig }
+  | { trigger_type: "message_received"; config: MessageReceivedTriggerConfig }
+  | { trigger_type: "button_reply"; config: ButtonReplyTriggerConfig }
+  | { trigger_type: "schedule"; config: ScheduleTriggerConfig };
 
 export type FlowTriggerType = FlowTriggerConfig["trigger_type"];
 
@@ -1217,6 +1369,7 @@ export const FLOW_TRIGGER_TYPES = Object.keys({
   ig_live_comment: true,
   ig_ref: true,
   ig_share_to_story: true,
+  ig_shared_post: true,
   contact_created: true,
   tag_added: true,
   outside_hours: true,
@@ -1234,6 +1387,13 @@ export const FLOW_TRIGGER_TYPES = Object.keys({
   appointment_rescheduled: true,
   appointment_completed: true,
   appointment_no_show: true,
+  tag_removed: true,
+  field_changed: true,
+  conversation_assigned: true,
+  contact_date: true,
+  message_received: true,
+  button_reply: true,
+  schedule: true,
 } satisfies Record<FlowTriggerType, true>) as FlowTriggerType[];
 
 /**
@@ -1314,15 +1474,19 @@ export interface FlowTemplateMeta {
 // DB-row shapes (read by the engine via databaseAdmin)
 // ============================================================
 
-/** Which channels a flow runs on (flows.channel_scope, Phase 11). Existing flows are 'whatsapp'. */
-export type FlowChannelScope = "whatsapp" | "instagram" | "any";
-export const FLOW_CHANNEL_SCOPES: readonly FlowChannelScope[] = ["whatsapp", "instagram", "any"];
+/**
+ * Which channels a flow runs on (flows.channel_scope, Phase 11). Existing flows are 'whatsapp'. left-e: 'webchat'
+ * is the website chat (WEBCHAT_FLOWS_ENABLED); 'any' never covers it.
+ */
+export type FlowChannelScope = "whatsapp" | "instagram" | "any" | "webchat";
+export const FLOW_CHANNEL_SCOPES: readonly FlowChannelScope[] = ["whatsapp", "instagram", "any", "webchat"];
 /**
  * Scopes a new flow may get (Stage 1): each flow belongs to one channel's
  * section. 'any' stays legal in the database for legacy flows, which keep
- * running on both channels until the user splits them.
+ * running on both channels until the user splits them. A 'webchat' flow is
+ * created from Settings > Channels > Website chat, behind its own switch.
  */
-export const CREATABLE_CHANNEL_SCOPES: readonly Exclude<FlowChannelScope, "any">[] = ["whatsapp", "instagram"];
+export const CREATABLE_CHANNEL_SCOPES: readonly Exclude<FlowChannelScope, "any" | "webchat">[] = ["whatsapp", "instagram"];
 
 export interface FlowRow {
   id: string;
@@ -1416,6 +1580,10 @@ export interface FlowRunRow {
    * 12 still type-check; the engine treats absent as null.
    */
   flow_version_id?: string | null;
+  /** P3 row 10a: 'event' for a run started by a contact event (send and end, alongside a chat run); absent means 'chat'. */
+  run_kind?: "chat" | "event";
+  /** P3 row 10a: an event run's unique start key (flow_runs_event_start_key_idx). */
+  start_key?: string | null;
 }
 
 // ============================================================

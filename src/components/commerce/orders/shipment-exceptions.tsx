@@ -6,6 +6,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { PackageX } from "lucide-react";
 
+import { AttentionRow } from "@/components/commerce/orders/attention-row";
 import { useCan } from "@/hooks/use-can";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { resolutionsFor } from "@/lib/fulfilment/status-map";
@@ -58,15 +59,7 @@ export function ShipmentExceptions() {
   };
 
   return (
-    <section className="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4" aria-labelledby="shipment-exceptions-title">
-      <div className="flex items-start gap-2">
-        <PackageX className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
-        <div className="min-w-0">
-          <h2 id="shipment-exceptions-title" className="text-sm font-semibold">{t("title", { count: items.length })}</h2>
-          <p className="text-muted-foreground text-xs">{t("description")}</p>
-        </div>
-      </div>
-      <ul className="mt-3 divide-y">
+    <AttentionRow id="shipment-exceptions" area="commerce.orders.shipment-exceptions" icon={PackageX} title={t("title", { count: items.length })} description={t("description")}>
         {items.map((item) => {
           const observed = statusText(item.observed_status);
           return (
@@ -98,7 +91,6 @@ export function ShipmentExceptions() {
             </li>
           );
         })}
-      </ul>
-    </section>
+    </AttentionRow>
   );
 }

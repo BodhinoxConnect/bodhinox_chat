@@ -10,7 +10,9 @@ const h = vi.hoisted(() => ({
   isAdmin: false,
   unread: { all: 0, whatsapp: 0, instagram: 0 },
   data: null as WorkspaceChannels | null,
+  support: { enabled: true as boolean | null, open: false, unread: 0, drafts: 0, annotating: false },
 }));
+vi.mock('@/components/support/support-store', () => ({ useSupport: () => h.support, toggleSupport: vi.fn(), setSupport: vi.fn() }));
 vi.mock('next/navigation', () => ({ usePathname: () => h.pathname }));
 vi.mock('@/hooks/use-auth', () => ({
   useAuth: () => ({ profile: null, profileLoading: false, account: null, accountRole: 'agent', signOut: vi.fn() }),
@@ -22,6 +24,7 @@ vi.mock('@/hooks/use-workspace-channels', () => ({
   useWorkspaceChannels: () => ({ data: h.data, loading: false, error: false, refresh: vi.fn(), save: vi.fn() }),
 }));
 
+import { AppDirection } from '@/components/app-direction';
 import { Sidebar } from './sidebar';
 
 const channel = (over: Partial<WorkspaceChannel> & Pick<WorkspaceChannel, 'channel'>): WorkspaceChannel => ({
@@ -50,13 +53,32 @@ beforeEach(() => {
   h.isAdmin = false;
   h.unread = { all: 0, whatsapp: 0, instagram: 0 };
   h.data = null;
+  h.support = { enabled: true, open: false, unread: 0, drafts: 0, annotating: false };
+});
+
+describe('Sidebar in a right-to-left language', () => {
+  it('is anchored to the leading edge and flips its arrow, with the same classes in both directions', () => {
+    h.data = workspace({}, {});
+    const html = (dir: 'ltr' | 'rtl') => renderToStaticMarkup(
+      <NextIntlClientProvider locale={dir === 'rtl' ? 'ar' : 'en'} messages={{}} onError={() => {}} getMessageFallback={({ key }) => key}>
+        <AppDirection dir={dir}><Sidebar onToggleCompact={() => {}} /></AppDirection>
+      </NextIntlClientProvider>,
+    );
+    const root = (markup: string) => /<aside class="([^"]*)"/.exec(markup)![1].split(' ');
+    expect(root(html('rtl'))).toEqual(root(html('ltr')));
+    expect(root(html('rtl'))).toContain('start-0');
+    expect(root(html('rtl'))).not.toContain('left-0');
+    // Closed on a phone it leaves to the right; from 1024px the sidebar never moves.
+    expect(root(html('rtl'))).toEqual(expect.arrayContaining(['-translate-x-full', 'max-lg:rtl:translate-x-full', 'lg:translate-x-0']));
+    expect(html('rtl')).toMatch(/lucide-panel-left[^"]*rtl:-scale-x-100/);
+  });
 });
 
 describe('Sidebar per channel set', () => {
   it('only WhatsApp: every section, the WhatsApp inbox as the one Inbox, Campaigns on, no Instagram', () => {
     h.data = workspace({}, off);
     const html = render();
-    expect(sectionsIn(html)).toEqual(['home', 'inbox', 'contacts', 'automation', 'campaigns', 'ai', 'sales', 'products', 'store', 'analytics', 'settings']);
+    expect(sectionsIn(html)).toEqual(['home', 'inbox', 'contacts', 'campaigns', 'ads', 'automation', 'ai', 'sales', 'orders', 'products', 'store', 'analytics', 'settings']);
     for (const href of ['/dashboard', '/whatsapp/inbox', '/contacts', '/automation', '/broadcasts', '/agents', '/pipelines',
       '/commerce/catalogue', '/commerce/store', '/analytics', '/settings'])
       expect(html).toContain(`href="${href}"`);
@@ -67,7 +89,7 @@ describe('Sidebar per channel set', () => {
   it('only Instagram: no Campaigns (WhatsApp tools), the Instagram inbox', () => {
     h.data = workspace(off, {});
     const html = render();
-    expect(sectionsIn(html)).toEqual(['home', 'inbox', 'contacts', 'automation', 'ai', 'sales', 'products', 'store', 'analytics', 'settings']);
+    expect(sectionsIn(html)).toEqual(['home', 'inbox', 'contacts', 'automation', 'ai', 'sales', 'orders', 'products', 'store', 'analytics', 'settings']);
     expect(html).toContain('href="/instagram/inbox"');
     for (const href of ['/broadcasts', '/whatsapp/inbox', '/inbox']) expect(html).not.toContain(`href="${href}"`);
   });
@@ -113,16 +135,20 @@ describe('Sidebar per channel set', () => {
         </NextIntlClientProvider>,
       );
     expect(withToggle(false)).toMatch(/data-testid="sidebar-collapse" aria-expanded="true"[^>]*title="Sidebar.collapseSidebar"/);
-    expect(withToggle(true)).toMatch(/data-testid="sidebar-collapse" aria-expanded="false"[^>]*title="Sidebar.expandSidebar"/);
+    // Folded, the button shows a hover label instead of the browser's title tip; its name stays in the text.
+    const folded = withToggle(true);
+    expect(folded).toMatch(/data-testid="sidebar-collapse" aria-expanded="false"/);
+    expect(folded).not.toMatch(/data-testid="sidebar-collapse"[^>]*title=/);
+    expect(folded).toMatch(/data-testid="sidebar-collapse"[\s\S]*?Sidebar\.expandSidebar<\/span><\/button>/);
   });
 
   it('marks the right section active for pages that live elsewhere (flows, Instagram tools, commerce, reports)', () => {
     h.data = workspace({}, {});
     const activeSection = () => /data-nav-section="([a-z]+)"[^>]*aria-current="page"/.exec(render())?.[1];
-    for (const [path, id] of [['/dashboard', 'home'], ['/commerce/orders/abc', 'sales'], ['/commerce/catalogue/9', 'products'],
+    for (const [path, id] of [['/dashboard', 'home'], ['/commerce/orders/abc', 'orders'], ['/commerce/catalogue/9', 'products'],
       ['/commerce/products', 'products'], ['/commerce/reviews', 'store'], ['/analytics/team', 'analytics'], ['/automation', 'automation'], ['/whatsapp/flows/abc', 'automation'], ['/instagram/flows/abc', 'automation'],
-      ['/instagram/comments', 'automation'], ['/commerce/orders', 'sales'], ['/appointments', 'sales'], ['/reports', 'analytics'],
-      ['/ads', 'campaigns'], ['/settings', 'settings']] as const) {
+      ['/instagram/comments', 'automation'], ['/commerce/orders', 'orders'], ['/appointments', 'sales'], ['/reports', 'analytics'],
+      ['/ads', 'ads'], ['/settings', 'settings']] as const) {
       h.pathname = path;
       expect(activeSection()).toBe(id);
     }
@@ -157,7 +183,7 @@ describe('Sidebar per channel set', () => {
   it('names every section link, so the icon rail still says where it goes', () => {
     h.data = workspace({}, {});
     const html = render();
-    expect(html).toMatch(/<a[^>]*href="\/pipelines"[^>]*title="Sidebar.sales"|<a[^>]*title="Sidebar.sales"[^>]*href="\/pipelines"/);
+    expect(html).toMatch(/<a[^>]*href="\/pipelines"[^>]*title="Sidebar.leads"|<a[^>]*title="Sidebar.leads"[^>]*href="\/pipelines"/);
     expect(html).toMatch(/title="Sidebar.analytics"/);
   });
 
@@ -171,6 +197,20 @@ describe('Sidebar per channel set', () => {
 
   it('is see-through chrome with the solid sidebar colour as the fallback', () => {
     expect(render()).toMatch(/<aside class="[^"]*material-chrome[^"]*bg-sidebar/);
+  });
+
+  it('shows Khaga Support as a Support row right after Settings, only while it is on', () => {
+    h.data = workspace({}, {});
+    let html = render();
+    const settings = html.indexOf('href="/settings"');
+    const support = html.indexOf('data-testid="khaga-launcher"');
+    expect(settings).toBeGreaterThan(0);
+    expect(support).toBeGreaterThan(settings);
+    expect(html.slice(settings, support)).not.toMatch(/data-nav-section=/);
+    expect(html).toContain('KhagaSupport.button');
+    h.support = { ...h.support, enabled: false };
+    html = render();
+    expect(html).not.toContain('khaga-launcher');
   });
 
   it('never links to ?tab=whatsapp', () => {

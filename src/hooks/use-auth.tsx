@@ -20,6 +20,7 @@ import {
   isAccountRole,
   type AccountRole,
 } from '@/lib/auth/roles';
+import { forgetPlaces } from '@/components/inbox/saved-places';
 
 interface Profile {
   id: string;
@@ -323,14 +324,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const db = createClient();
     let mounted = true;
 
-    const safetyTimer = setTimeout(() => {
-      if (mounted) {
-        console.warn('[AuthProvider] getSession() timed out after 3s');
-        setLoading(false);
-        setProfileLoading(false);
-      }
-    }, 3000);
-
+    // No time limit here: a slow answer is not a signed-out user. Ending the wait early sent people on
+    // slow connections to /login, and from there to Home, losing the page they had opened.
     const init = async () => {
       try {
         const {
@@ -361,7 +356,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         console.error('[AuthProvider] init threw:', err);
       } finally {
         if (mounted) setLoading(false);
-        clearTimeout(safetyTimer);
       }
     };
 
@@ -394,7 +388,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => {
       mounted = false;
-      clearTimeout(safetyTimer);
       subscription.unsubscribe();
     };
   }, [fetchProfile]);
@@ -403,6 +396,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const db = createClient();
     const result = await db.auth.signOut();
     if (result.error) throw new Error(result.error.message);
+    forgetPlaces();
     setUser(null);
     setProfile(null);
     setAccount(null);

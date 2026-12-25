@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Validation runs before any database work: a refused input never opens a transaction.
 const h = vi.hoisted(() => ({ withTenant: vi.fn() }));
@@ -23,6 +23,8 @@ describe('importContactBatch input', () => {
     ['too short', { rows: [{ phone: '1234567' }] }],
     ['an empty batch', { rows: [] }],
     ['an unknown column', { rows: [{ phone: '919876543210', account_id: LIST }] }],
+    ['a bad list id', { rows: [{ phone: '919876543210' }], listId: 'vip' }],
+    ['a list while the audience tools are off (v3.1-b)', { rows: [{ phone: '919876543210' }], listId: LIST }],
     ['a bad tag id', { rows: [{ phone: '919876543210', tagIds: ['vip'] }] }],
     ['too many rows', { rows: Array.from({ length: IMPORT_BATCH_SIZE + 1 }, (_, i) => ({ phone: `91987654${String(i).padStart(4, '0')}` })) }],
     ['no body', null],
@@ -42,6 +44,15 @@ describe('importContactBatch input', () => {
     }));
     await expect(importContactBatch(ctx, { rows, updateExisting: true })).resolves.toEqual({ ok: true });
     expect(h.withTenant).toHaveBeenCalledOnce();
+  });
+});
+
+describe('importContactBatch into a list (v3.1-b)', () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+  it('accepts a list id only while the audience tools are on', async () => {
+    vi.stubEnv('AUDIENCE_TOOLS_ENABLED', 'true');
+    await expect(importContactBatch(ctx, { rows: [{ phone: '919876543210' }], listId: LIST })).resolves.toEqual({ ok: true });
+    await expect(importContactBatch(ctx, { rows: [{ phone: '919876543210' }], listId: 'vip' })).rejects.toBeInstanceOf(AudienceFilterError);
   });
 });
 

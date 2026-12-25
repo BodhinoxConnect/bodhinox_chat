@@ -1,0 +1,44 @@
+name: Integration packages
+# The Zapier, Make and n8n packages and the WordPress plugin in integrations/. They are not part of the app, so they have their own checks, which
+# run only on a pull request that changes a package (or by hand) and publish nothing. Never on a push to main: Railway's
+# Wait for CI skips the production deploy when any workflow on the commit fails.
+on:
+  pull_request:
+    paths: ['integrations/**', '.github/workflows/integrations.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: integrations-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  package:
+    name: ${{ matrix.package }} package
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [zapier, make, n8n]
+    defaults:
+      run:
+        working-directory: integrations/${{ matrix.package }}
+    env:
+      DISABLE_ZAPIER_ANALYTICS: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          # Zapier runs an integration on Node 22.
+          node-version: '22'
+      # No package here needs a dependency's install script.
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - if: matrix.package == 'zapier'
+        run: npm run validate
+  wordpress:
+    name: WordPress plugin syntax
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # PHP is part of the runner image. xargs fails the step when a file does not parse.
+      - run: php -v && find integrations/wordpress -name '*.php' -print0 | xargs -0 -n1 php -l

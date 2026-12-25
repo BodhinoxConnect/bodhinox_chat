@@ -3,6 +3,7 @@
 // (scope: conversations:read). Account-scoped: a foreign id → 404.
 // ============================================================
 
+import { withApiLog } from '@/lib/api/request-log';
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import {
@@ -10,9 +11,11 @@ import {
   normalizeConversation,
 } from '@/lib/inbox/conversations';
 import { serializeConversation } from '@/lib/api/v1/conversations';
+import { webhookSourceEnabled } from '@/lib/webhooks/events';
+import { conversationSources, EMPTY_WEBHOOK_SOURCE } from '@/lib/webhooks/source';
 import type { Conversation } from '@/types';
 
-export async function GET(
+export const GET = withApiLog('/api/v1/conversations/:id', async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -33,8 +36,12 @@ export async function GET(
     }
     if (!data) return fail('not_found', 'Conversation not found', 404);
 
-    return ok(serializeConversation(normalizeConversation(data as Conversation)));
+    const conversation = normalizeConversation(data as Conversation);
+    const source = webhookSourceEnabled()
+      ? (await conversationSources(ctx.accountId, [conversation.id])).get(conversation.id) ?? EMPTY_WEBHOOK_SOURCE
+      : undefined;
+    return ok(serializeConversation(conversation, source));
   } catch (err) {
     return toApiErrorResponse(err);
   }
-}
+});

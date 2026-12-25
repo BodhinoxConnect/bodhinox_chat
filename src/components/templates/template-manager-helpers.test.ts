@@ -7,8 +7,11 @@ import {
 import {
   addCard,
   addCardButton,
+  BUTTON_TYPES_BY_KIND,
+  buttonTypesFor,
   canRemoveCard,
   countTemplateTabs,
+  emptyButton,
   emptyTemplateForm,
   filterTemplates,
   templateFormChanged,
@@ -223,6 +226,7 @@ describe('templatePayloadFromForm', () => {
       footer_text: 'Thanks',
       buttons: [{ type: 'QUICK_REPLY', text: 'OK' }],
       sample_values: { body: ['Ana'] },
+      message_send_ttl_seconds: null,
     });
   });
 
@@ -245,6 +249,7 @@ describe('templatePayloadFromForm', () => {
         code_expiration_minutes: 10,
         button_text: 'Copy',
       },
+      message_send_ttl_seconds: null,
     });
   });
 
@@ -433,5 +438,57 @@ describe('templateFormChanged', () => {
     expect(templateFormChanged(opened, { ...opened })).toBe(false);
     expect(templateFormChanged(opened, { ...opened, body_text: 'Hi' })).toBe(true);
     expect(templateFormChanged(opened, { ...opened, buttons: [{ type: 'QUICK_REPLY', text: 'Yes' }] })).toBe(true);
+  });
+});
+
+describe('delivery time limit in the form', () => {
+  const stored = { name: 'order_ready', category: 'Utility', body_text: 'Ready', message_send_ttl_seconds: 300 } as Partial<MessageTemplate>;
+  it('is read from the row, sent back, and counts as a change', () => {
+    const form = formFromTemplate(stored);
+    expect(form.ttl_seconds).toBe(300);
+    expect(templatePayloadFromForm(form).message_send_ttl_seconds).toBe(300);
+    expect(templateFormChanged(form, { ...form, ttl_seconds: null })).toBe(true);
+    const auth = { ...withTemplateKind(emptyTemplateForm(), 'authentication'), ttl_seconds: 60 };
+    expect(templatePayloadFromForm(auth).message_send_ttl_seconds).toBe(60);
+  });
+  it('is dropped with the kind and never sent for a marketing template', () => {
+    expect(withTemplateKind(formFromTemplate(stored), 'authentication').ttl_seconds).toBeNull();
+    const marketing = formFromTemplate({ ...stored, category: 'Marketing', message_send_ttl_seconds: 86_400 });
+    expect(templatePayloadFromForm(marketing).message_send_ttl_seconds).toBeNull();
+  });
+});
+
+describe('WhatsApp call button (left-a)', () => {
+  it('is offered only on standard templates and only while it is switched on', () => {
+    expect(buttonTypesFor('standard', true)).toEqual([...BUTTON_TYPES_BY_KIND.standard, 'VOICE_CALL']);
+    expect(buttonTypesFor('standard', false)).toEqual(BUTTON_TYPES_BY_KIND.standard);
+    for (const kind of ['carousel', 'limited_time_offer', 'authentication'] as const) expect(buttonTypesFor(kind, true)).not.toContain('VOICE_CALL');
+  });
+
+  it('holds only its text', () => {
+    expect(emptyButton('VOICE_CALL')).toEqual({ type: 'VOICE_CALL', text: '' });
+    expect(patchButton(emptyButton('VOICE_CALL'), { text: 'Call now', url: 'https://x.example' })).toEqual({ type: 'VOICE_CALL', text: 'Call now' });
+  });
+});
+
+describe('one-tap login codes in the form (v3.1-d)', () => {
+  const apps = [
+    { package_name: 'com.example.app', signature_hash: 'K8a/AINcGX7' },
+    { package_name: 'com.example.two', signature_hash: 'ABCDEFGHIJ1' },
+  ];
+
+  it('round-trips two apps and the autofill text', () => {
+    const stored = {
+      name: 'otp', category: 'Authentication' as const, language: 'en_US', body_text: '', template_kind: 'authentication' as const,
+      auth_options: { otp_type: 'ONE_TAP' as const, add_security_recommendation: true, autofill_text: 'Autofill', supported_apps: apps },
+    };
+    const form = formFromTemplate(stored);
+    expect(form).toMatchObject({ auth_otp_type: 'ONE_TAP', auth_autofill_text: 'Autofill', auth_apps: apps });
+    expect(templatePayloadFromForm(form).auth_options).toEqual(stored.auth_options);
+  });
+
+  it('drops the one-tap fields when the code goes back to copy code', () => {
+    const form = { ...withTemplateKind(emptyTemplateForm(), 'authentication'), auth_autofill_text: 'Autofill', auth_apps: apps };
+    expect(templatePayloadFromForm(form).auth_options).toEqual({ otp_type: 'COPY_CODE', add_security_recommendation: true });
   });
 });

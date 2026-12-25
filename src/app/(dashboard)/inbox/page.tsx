@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { InboxView } from '@/components/inbox/inbox-view';
 import { resolveInboxRedirect } from '@/lib/inbox/channel-inbox';
+import { inboxCollisionEnabled } from '@/lib/inbox/conversation-presence-shared';
 
 // /inbox: the All view (every channel) while both channels are enabled. With
 // one channel enabled it redirects to that channel's inbox, and an old
@@ -13,5 +14,5 @@ export default async function InboxPage({
 }) {
   const target = await resolveInboxRedirect('all', await searchParams);
   if (target) redirect(target);
-  return <InboxView channel="all" />;
+  return <InboxView channel="all" collision={inboxCollisionEnabled() || undefined} />;
 }

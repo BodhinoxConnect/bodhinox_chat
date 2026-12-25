@@ -14,7 +14,6 @@
  */
 import { createAdminClient } from '@/lib/data/admin';
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
-import { appOrigin } from '@/lib/auth/csrf';
 import { isSuspended } from '@/lib/billing/suspension';
 import { engineSendTemplate, engineSendText } from '@/lib/automations/meta-send';
 import type { TenantTransaction } from '@/lib/db/tenant';
@@ -31,7 +30,7 @@ import {
   type TemplateRow,
 } from './order-followup';
 import { dropStillHolds, inCooldown, isNudgeWorthyDrop, PRICE_DROP_BATCH, PRICE_DROP_JOB, priceNudgeIntentKey, type PriceDropPayload } from './price-drops';
-import { PUBLIC_SHOP_PATH } from './shop-templates';
+import { shopBaseUrlTx } from './shop-base-url';
 import { linkMessageText } from './storefront';
 
 interface Facts { productId: string; name: string; handle: string; currency: string; priceMinor: number }
@@ -96,7 +95,7 @@ function plan(accountId: string, dropId: string, contactId: string, variantId: s
     }
     if (isNumberDisconnected(config)) return { kind: 'close', reason: 'number_unavailable' };
     // A long-lived link: the id address on purpose, which 308s to the product's current slug.
-    const url = `${appOrigin()}${PUBLIC_SHOP_PATH}${facts.handle}/p/${facts.productId}`;
+    const url = `${await shopBaseUrlTx(tx, accountId, facts.handle)}/p/${facts.productId}`;
     const priceNow = priceText(facts.priceMinor, facts.currency);
     if (windowOpen(conversation, now))
       return { kind: 'send', contactId: contact.id, conversationId: conversation.id, template: null, values: [],

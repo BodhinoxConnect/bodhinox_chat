@@ -36,7 +36,7 @@ vi.mock('@/lib/jobs/dispatch', () => ({
 }));
 vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: () => 'token' }));
 vi.mock('@/lib/whatsapp/meta-api', () => ({ MetaApiError: class extends Error { httpStatus = 400; } }));
-vi.mock('./config', () => ({ instagramConfig: () => ({}), missingScopes: () => [] }));
+vi.mock('./config', () => ({ instagramConfig: () => ({}), instagramOwnerLimitsEnabled: () => false, missingScopes: () => [] }));
 vi.mock('./health', () => ({ recordHealthTx: async () => {} }));
 vi.mock('./graph', () => ({
   onConnection: (_kind: unknown, run: () => unknown) => run(),

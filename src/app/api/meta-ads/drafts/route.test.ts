@@ -20,6 +20,7 @@ vi.mock('@/lib/meta-ads/config', () => ({ metaAdsConfig: () => (h.enabled ? { ap
 vi.mock('@/lib/meta-ads/create', async (original) => ({
   ...(await original<typeof import('@/lib/meta-ads/create')>()),
   listAdDrafts: async () => [{ id: 'd1' }],
+  getAdDraftSetup: async (...args: unknown[]) => { h.calls.push(['setup', args[1]]); return { kind: 'whatsapp' }; },
   requestAdCreate: async (...args: unknown[]) => {
     h.calls.push(['create', ...args]);
     return { id: 'd2', status: 'queued' };
@@ -61,6 +62,13 @@ it('answers 503 before any session work while disabled', async () => {
 it('lists drafts for any member', async () => {
   const res = await GET(new Request('http://x/api/meta-ads/drafts'));
   expect(await res.json()).toEqual({ drafts: [{ id: 'd1' }] });
+});
+
+it('reads one ad to start a new one from; a malformed id never reaches the library', async () => {
+  expect((await GET(new Request('http://x/api/meta-ads/drafts?setup=x'))).status).toBe(400);
+  const res = await GET(new Request(`http://x/api/meta-ads/drafts?setup=${ID}`));
+  expect(await res.json()).toEqual({ setup: { kind: 'whatsapp' } });
+  expect(h.calls).toEqual([['setup', ID]]);
 });
 
 it('checks the mutation origin before anything else', async () => {

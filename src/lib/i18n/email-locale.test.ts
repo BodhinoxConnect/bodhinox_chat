@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getLocaleT, staffEmailLocale } from './email-locale';
-import { verificationEmail, deliveryTestEmail } from '@/lib/auth/email-content';
+import { verificationEmail, deliveryTestEmail, newDeviceEmail } from '@/lib/auth/email-content';
 import { buildDigestEmails, type DigestEntry } from '@/lib/notifications/digest';
 import { billingEmailKey, groupByLocale, noticeText } from '@/lib/billing/billing-notify';
 
@@ -32,6 +32,53 @@ describe('staff email language', () => {
     expect(getLocaleT('es', 'AuthEmails')('resetSubject')).not.toBe('Reset your Bodhinox password');
     expect(getLocaleT('ko', 'AuthEmails')('verifySubject')).toBe('Bodhinox 이메일 인증');
     expect(getLocaleT('pt', 'AuthEmails')('verifySubject')).toBe('Verifique seu e-mail do Bodhinox');
+  });
+});
+
+describe('an extra language', () => {
+  it('shows English, never a key path, for what it does not translate', () => {
+    expect(getLocaleT('hi', 'Pwa')('shortcutInbox')).toBe('इनबॉक्स');
+    expect(getLocaleT('hi', 'AuthEmails')('resetSubject')).toBe('अपना Bodhinox पासवर्ड रीसेट करें');
+    expect(getLocaleT('hi', 'AiHolding')('default')).toBe(getLocaleT('en', 'AiHolding')('default'));
+    expect([getLocaleT('de', 'Pwa')('shortcutInbox'), getLocaleT('fr', 'Pwa')('shortcutInbox'), getLocaleT('zh', 'Pwa')('shortcutInbox')])
+      .toEqual(['Posteingang', 'Boîte de réception', '收件箱']);
+    for (const code of ['de', 'fr', 'zh', 'ar'] as const) expect(getLocaleT(code, 'AuthEmails')('resetSubject'), code).toBe('Reset your Bodhinox password');
+  });
+
+  it('speaks Arabic for what ar.json translates', () => {
+    expect(getLocaleT('ar', 'Notifications')('title')).toBe('الإشعارات');
+    expect(getLocaleT('ar', 'Inbox')('bubble.info.retrySent', { count: 3 })).toMatch(/[\u0600-\u06ff]/);
+  });
+
+  it('writes the notification digest in Hindi with its count', () => {
+    const t = getLocaleT('hi', 'AuthEmails.digest');
+    const mail = `${t('subject', { count: 12, title: 'Shop' })} ${t('intro', { count: 12 })}`;
+    expect(mail).toMatch(/[\u0900-\u097f]/);
+    expect(mail).toContain('12');
+    expect(mail).not.toMatch(/[{}]|AuthEmails/);
+  });
+
+  it.each([['te', /[\u0c00-\u0c7f]/], ['mr', /[\u0900-\u097f]/], ['bn', /[\u0980-\u09ff]/], ['gu', /[\u0a80-\u0aff]/], ['pa', /[\u0a00-\u0a7f]/]] as const)('writes account emails in %s', (code, script) => {
+    const subject = getLocaleT(code, 'AuthEmails')('resetSubject');
+    expect(subject).toMatch(script);
+    expect(subject).toContain('Bodhinox');
+  });
+
+  it.each(['mr', 'bn'] as const)('writes numbers and dates in Latin digits in %s', (code) => {
+    const text = getLocaleT(code, 'Inbox')('bubble.info.retrySent', { count: 12 });
+    expect(text).toMatch(/[\u0900-\u09ff]/);
+    expect(text).toContain('12');
+    expect(noticeText('trial_ending', { plan: 'Pro', date: '2026-12-22T10:00:00Z' }, code).body).not.toMatch(/[\u0966-\u096f\u09e6-\u09ef]/);
+    const mail = newDeviceEmail({ userAgent: null, at: new Date('2026-12-22T10:30:00Z'), ip: null, country: 'IN', workspace: 'Shop' }, 'https://x.test/b', code);
+    expect(mail.text).toContain('2026');
+    expect(mail.text).not.toMatch(/[\u0966-\u096f\u09e6-\u09ef]/);
+  });
+
+  it('is used for emails only while the switch lists it', () => {
+    vi.stubEnv('APP_EXTRA_LOCALES', '');
+    expect(staffEmailLocale('hi', 'pt')).toBe('pt');
+    vi.stubEnv('APP_EXTRA_LOCALES', 'hi');
+    expect(staffEmailLocale('hi', 'pt')).toBe('hi');
   });
 });
 

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { loadAiConfig } from '@/lib/ai/config'
+import { withTenant } from '@/lib/db/tenant'
 import { requestMeter, ROUTE_GENERATION_TOKENS } from '@/lib/ai/budget'
 import { AiError } from '@/lib/ai/types'
 import {
@@ -12,9 +13,11 @@ import {
   type CampaignTemplate,
 } from '@/lib/ai/campaign-assistant'
 import { getT } from '@/lib/i18n/translate'
+import { listedApprovedTemplateIds } from '@/lib/whatsapp/template-team-gate'
 
 const t = getT('Api')
 
+const TEMPLATES_MAX = 50
 const TEMPLATE_COLUMNS = 'id,name,language,category,body_text,header_type,header_content,buttons,template_kind,cards,lto'
 
 /**
@@ -28,7 +31,7 @@ const TEMPLATE_COLUMNS = 'id,name,language,category,body_text,header_type,header
  */
 export async function POST(request: Request) {
   try {
-    const { db, accountId, userId } = await requireRole('agent')
+    const { db, accountId, userId, role } = await requireRole('agent')
 
     const userLimit = await checkRateLimit(`ai-campaign-assistant:${userId}`, RATE_LIMITS.aiDraft)
     if (!userLimit.success) return rateLimitResponse(userLimit)
@@ -55,11 +58,20 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: t('ai.noAgentConfigured'), code: 'ai_not_configured' }, { status: 400 })
     }
 
+    // v3.1-d: only templates this member's own lists show (not archived, being deleted or limited to other teams).
+    const listed = await listedApprovedTemplateIds({ accountId, userId, role }, TEMPLATES_MAX)
+    if (listed?.length === 0) {
+      return NextResponse.json({ error: t('aiAssist.noApprovedTemplates'), code: 'no_approved_templates' }, { status: 400 })
+    }
+    const approved = db.from('message_templates').select(TEMPLATE_COLUMNS).eq('status', 'APPROVED')
+
     // RLS scopes every read to the caller's workspace.
-    const [templatesRes, tagsRes, listsRes, fieldsRes] = await Promise.all([
-      db.from('message_templates').select(TEMPLATE_COLUMNS).eq('status', 'APPROVED').order('created_at', { ascending: false }).limit(50),
+    const [templatesRes, tagsRes, lists, fieldsRes] = await Promise.all([
+      (listed ? approved.in('id', listed) : approved).order('created_at', { ascending: false }).limit(TEMPLATES_MAX),
       db.from('tags').select('id,name').is('archived_at', null).limit(100),
-      db.from('contact_lists').select('id,name').is('archived_at', null).limit(100),
+      // Lists are not a data client resource.
+      withTenant({ accountId, userId, role }, (tx) => tx.$queryRaw<Array<{ id: string; name: string }>>`
+        SELECT id::text, name FROM contact_lists WHERE account_id=${accountId}::uuid AND archived_at IS NULL AND freeze_state IS NULL ORDER BY name LIMIT 100`),
       db.from('custom_fields').select('id,field_name').limit(100),
     ])
     if (templatesRes.error) {
@@ -72,7 +84,7 @@ export async function POST(request: Request) {
 
     // One AI message per request (a corrective retry included), held before the
     // first model call and settled once with every attempt's tokens.
-    const meter = requestMeter(accountId, ROUTE_GENERATION_TOKENS, { conversationId: null, mode: 'draft', provider: config.provider, model: config.model })
+    const meter = requestMeter(accountId, ROUTE_GENERATION_TOKENS, { conversationId: null, mode: 'draft', provider: config.provider, model: config.model, keySource: config.keySource })
     const { draft, issues } = await suggestCampaign({
       config,
       goal,
@@ -80,7 +92,7 @@ export async function POST(request: Request) {
       context: {
         templates,
         tags: (tagsRes.data ?? []) as Array<{ id: string; name: string }>,
-        lists: (listsRes.data ?? []) as Array<{ id: string; name: string }>,
+        lists,
         customFields: (fieldsRes.data ?? []) as Array<{ id: string; field_name: string }>,
         now: new Date(),
         timezone: safeTimeZone(body?.timezone),
@@ -92,7 +104,7 @@ export async function POST(request: Request) {
     })
     await meter.finish()
 
-    // The full approved row, so the wizard can select it like a manual pick.
+    // The full approved row, so the wizard can select it like a manual pick. It is one of the templates read above.
     const { data: template } = await db.from('message_templates').select('*').eq('id', draft.templateId).eq('status', 'APPROVED').maybeSingle()
     if (!template) {
       return NextResponse.json({ error: t('aiAssist.noApprovedTemplates'), code: 'no_approved_templates' }, { status: 409 })

@@ -7,16 +7,17 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
+import { LifeBuoy } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SegmentedControl } from '@/components/ui/segmented-control';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import type { TenantSupportGrant } from '@/lib/platform/support';
-import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsRow } from '../settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsRow, SettingsSheetFooter } from '../settings-row';
 
 const DURATIONS = [60, 240, 1440] as const;
 const ERROR_CODES = ['invalid', 'not_found', 'grant_open', 'not_pending', 'not_active', 'request_expired'];
@@ -103,10 +104,11 @@ export function SupportAccess(): React.ReactElement | null {
   );
   return (
     <SettingsGroup
+      icon={LifeBuoy}
       title={t('title')}
       footer={t('description')}
       action={
-        <Button type="button" size="sm" className="min-h-11 sm:min-h-8" onClick={() => setSheetOpen(true)}>
+        <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => setSheetOpen(true)}>
           {t('grant.submit')}
         </Button>
       }
@@ -140,13 +142,13 @@ export function SupportAccess(): React.ReactElement | null {
                   <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy !== null} onClick={() => decide(grant, 'deny')}>
                     {t('deny')}
                   </Button>
-                  <Button type="button" size="sm" className="min-h-11 sm:min-h-8" disabled={busy !== null} onClick={() => decide(grant, 'approve')}>
+                  <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy !== null} onClick={() => decide(grant, 'approve')}>
                     {t('approve')}
                   </Button>
                 </>
               )}
               {grant.status === 'approved' && (
-                <Button type="button" size="sm" variant="destructive" className="min-h-11 sm:min-h-8" disabled={busy !== null} onClick={() => decide(grant, 'revoke')}>
+                <Button type="button" size="sm" variant="outline" className="min-h-11 text-destructive sm:min-h-8" disabled={busy !== null} onClick={() => decide(grant, 'revoke')}>
                   {t('revoke')}
                 </Button>
               )}
@@ -181,11 +183,11 @@ export function SupportAccess(): React.ReactElement | null {
               </SettingsGroup>
               {message && sheetOpen ? <p role="status" className="mt-3 px-4 text-sm">{message}</p> : null}
             </div>
-            <SheetFooter>
+            <SettingsSheetFooter cancel flush>
               <Button type="submit" className="min-h-11" disabled={busy !== null || reason.trim().length < 10 || !email.includes('@')}>
                 {t('grant.submit')}
               </Button>
-            </SheetFooter>
+            </SettingsSheetFooter>
           </form>
         </SheetContent>
       </Sheet>

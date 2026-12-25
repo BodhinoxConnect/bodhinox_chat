@@ -3,6 +3,8 @@
 // Days and times are those of the workspace time zone.
 
 import { dayInZone } from '@/lib/time/workspace-time';
+import { initials } from '@/lib/ui/avatar-tone';
+import { safeName } from '@/lib/ui/bidi';
 
 type Translate = (key: string, values?: Record<string, string | number>) => string;
 
@@ -42,3 +44,10 @@ export function formatDay(iso: string, locale: string, timeZone: string): string
   const at = new Date(iso);
   return Number.isNaN(at.getTime()) ? '' : fmt(at, locale, timeZone, { day: 'numeric', month: 'short', year: 'numeric' });
 }
+
+/** A contact's name for a row's label: without hidden direction characters, else the number or Instagram name. */
+export const contactLabel = (c: { name?: string | null; phone?: string | null; instagram_username?: string | null }): string =>
+  safeName(c.name) || c.phone || c.instagram_username || '';
+
+/** The letters in a contact's avatar, from the same cleaned name. */
+export const contactInitials = (c: { name?: string | null }): string => initials(safeName(c.name));

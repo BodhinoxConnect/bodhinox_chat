@@ -3,10 +3,11 @@
 // Workspace lists the flow forms pick from. Each loads once per form
 // mount and falls back to an empty list, leaving manual entry possible.
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/data/client";
 import { authFetch } from "@/lib/auth/client";
 import { loadFlowTags, type FlowTag } from "../load-tags";
+import type { FlowChannelScope } from "@/lib/flows/types";
 import type { TemplateKind } from "@/types";
 import { templateSendRefusal } from "@/lib/whatsapp/template-send-params";
 
@@ -15,11 +16,18 @@ export interface FlowCustomField {
   field_name: string;
 }
 
+const WAITING: never[] = [];
+const FAILED: never[] = [];
+/** Whether a list from these hooks is still on its way, so "nothing here" is not said too soon. */
+export const stillLoading = (items: readonly unknown[]) => items === WAITING;
+/** Whether that list could not be read: it is empty then, and must not be called missing or "none yet". */
+export const loadFailed = (items: readonly unknown[]) => items === FAILED;
+
 function useLoaded<T>(load: () => Promise<T[]>): T[] {
-  const [items, setItems] = useState<T[]>([]);
+  const [items, setItems] = useState<T[]>(WAITING);
   useEffect(() => {
     let cancelled = false;
-    load().then((loaded) => !cancelled && setItems(loaded)).catch(() => {});
+    load().then((loaded) => !cancelled && setItems(loaded)).catch(() => { if (!cancelled) setItems(FAILED); });
     return () => {
       cancelled = true;
     };
@@ -34,6 +42,19 @@ async function loadCustomFields(): Promise<FlowCustomField[]> {
   } catch {
     return [];
   }
+}
+
+// Every step on a canvas names its tag; they share one load (refreshed after 30 seconds).
+let sharedTags: { at: number; promise: Promise<FlowTag[]> } | null = null;
+function loadSharedTags(): Promise<FlowTag[]> {
+  if (!sharedTags || Date.now() - sharedTags.at > 30_000) sharedTags = { at: Date.now(), promise: loadFlowTags() };
+  return sharedTags.promise;
+}
+
+/** Tag id → name, for step summaries ("Add tag VIP", never a raw id). */
+export function useTagNames(): ReadonlyMap<string, string> {
+  const tags = useLoaded(loadSharedTags);
+  return useMemo(() => new Map(tags.map((tag) => [tag.id, tag.name])), [tags]);
 }
 
 /** Shared by `condition` (subject=tag) and `set_tag`; manual UUID entry remains a fallback. */
@@ -57,6 +78,7 @@ export interface FlowTemplate {
   template_kind?: TemplateKind | null;
   cards?: Array<{ header_media_url?: string; body_text: string; buttons?: Array<{ type: string; url?: string }> }> | null;
   lto?: { text: string; has_expiration: boolean } | null;
+  message_send_ttl_seconds?: number | null;
 }
 
 /**
@@ -79,6 +101,8 @@ export interface FlowSummary {
   id: string;
   name: string;
   status: string;
+  /** Which channels the flow runs on (go-live.ts warns about an Instagram flow handing over to a WhatsApp one). */
+  channel_scope?: FlowChannelScope | null;
 }
 
 export interface FlowMember {
@@ -90,7 +114,7 @@ export interface FlowMember {
 async function loadApprovedTemplates(): Promise<FlowTemplate[]> {
   try {
     const { data, error } = await createClient().from<FlowTemplate>("message_templates")
-      .select("id,name,language,body_text,header_type,header_content,header_media_url,buttons,template_kind,cards,lto").eq("status", "APPROVED").order("name");
+      .select("id,name,language,body_text,header_type,header_content,header_media_url,buttons,template_kind,cards,lto,message_send_ttl_seconds").eq("status", "APPROVED").order("name");
     return error ? [] : data ?? [];
   } catch {
     return [];
@@ -99,7 +123,7 @@ async function loadApprovedTemplates(): Promise<FlowTemplate[]> {
 
 async function loadFlows(): Promise<FlowSummary[]> {
   try {
-    const { data, error } = await createClient().from<FlowSummary>("flows").select("id,name,status").order("name");
+    const { data, error } = await createClient().from<FlowSummary>("flows").select("id,name,status,channel_scope").order("name");
     return error ? [] : data ?? [];
   } catch {
     return [];
@@ -149,6 +173,14 @@ export function useIceBreakers(): string[] {
 
 export function useFlowList(): FlowSummary[] {
   return useLoaded(loadFlows);
+}
+
+/**
+ * The flows a step of a `scope` flow can start (left-e): website chat flows start only from website chat, and nothing
+ * else starts there. The saved target stays listed, so its name still shows.
+ */
+export function startableFlows(flows: readonly FlowSummary[], scope: FlowChannelScope, savedId: string): FlowSummary[] {
+  return flows.filter((f) => f.id === savedId || (f.channel_scope === "webchat") === (scope === "webchat"));
 }
 
 /** A pipeline stage, with its pipeline, for the deal actions. */
@@ -241,19 +273,15 @@ export interface PublishedForm {
   status: string;
 }
 
-/** Forms come from the forms API: the table has no browser resource. */
-async function loadPublishedForms(): Promise<PublishedForm[]> {
-  try {
-    const res = await authFetch("/api/whatsapp/forms", { cache: "no-store" });
-    if (!res.ok) return [];
-    const json = (await res.json()) as { forms?: PublishedForm[] };
-    return (json.forms ?? []).filter((f) => f.status === "published");
-  } catch {
-    return [];
-  }
+/** Forms come from the forms API: the table has no browser resource. Throws when they cannot be read (loadFailed). */
+export async function loadPublishedForms(): Promise<PublishedForm[]> {
+  const res = await authFetch("/api/whatsapp/forms", { cache: "no-store" });
+  if (!res.ok) throw new Error("forms_unavailable");
+  const json = (await res.json()) as { forms?: PublishedForm[] };
+  return (json.forms ?? []).filter((f) => f.status === "published");
 }
 
-/** Published WhatsApp forms: Meta sends nothing else. */
+/** Published WhatsApp forms: Meta sends nothing else. Ask stillLoading and loadFailed before calling one missing. */
 export function usePublishedForms(): PublishedForm[] {
   return useLoaded(loadPublishedForms);
 }

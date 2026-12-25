@@ -3,11 +3,14 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { loadAiConfig } from '@/lib/ai/config'
 import { retrieveKnowledgeScored } from '@/lib/ai/knowledge'
+import { KNOWLEDGE_REPLY_CANDIDATES } from '@/lib/ai/defaults'
 import { generateReply } from '@/lib/ai/generate'
-import { buildAgentSystemPrompt, loadAgentProfile, loadReplyContextTokens, matchHandoffKeyword, type AgentProfile } from '@/lib/ai/agent-profile'
+import { buildAgentSystemPrompt, loadAgentProfile, loadReplyContextTokens, matchHandoffKeyword, quotedKnowledge, type AgentProfile } from '@/lib/ai/agent-profile'
 import { agentProfileFor, getAgent, isAgentId } from '@/lib/ai/agents'
 import { assessConfidence, noKnowledgeHandoff } from '@/lib/ai/confidence'
-import { autoReplyThreshold } from '@/lib/ai/auto-reply'
+import { autoReplyThreshold, healthWorkspace } from '@/lib/ai/auto-reply'
+import { assetText, loadRichContext, planReply, richPromptSection } from '@/lib/ai/agent-assets'
+import { urlAllowlist } from '@/lib/ai/assist/guards'
 import { latestUserMessage } from '@/lib/ai/query'
 import { AiError, type ChatMessage } from '@/lib/ai/types'
 import { getT } from '@/lib/i18n/translate'
@@ -38,6 +41,11 @@ const MAX_TURNS = 20
  * and handoff rules, whatever its switch, channels and hours. 404 when it is
  * not an agent of this workspace. The reply names the knowledge sources it
  * was grounded in (`sources`: document titles) and the handoff `reason`.
+ * `rich` { kind, name, text, options } is added when the live WhatsApp reply
+ * would be buttons, a list or one of the agent's allowed messages or files
+ * (kind 'file' with `file_kind`, never an address). No product photos and no
+ * shop items: there is no customer here, so a selling agent (v1.5-f) is never
+ * offered product cards or a cart link in the test console (plain text only).
  */
 export async function POST(request: Request) {
   const startedAt = performance.now()
@@ -129,11 +137,10 @@ export async function POST(request: Request) {
 
     const retrievalStartedAt = performance.now()
     // The playground previews the customer agent, so it retrieves what customers may be shown.
-    const { chunks, retrieval, citations } = await retrieveKnowledgeScored(db, accountId, config, question, 5, 'customer')
-    const knowledge = chunks.map((c) => c.content)
+    const scored = await retrieveKnowledgeScored(db, accountId, config, question, KNOWLEDGE_REPLY_CANDIDATES, 'customer')
     const retrievalMs = Math.round(performance.now() - retrievalStartedAt)
     // "Hand off when nothing in knowledge matched", before any model call, as in auto-reply.
-    if (noKnowledgeHandoff(rules, knowledge.length)) {
+    if (noKnowledgeHandoff(rules, scored.chunks.length)) {
       return NextResponse.json({
         reply: '', handoff: true, reason: 'no_knowledge', score: 0, sources: [],
         diagnostics: diagnostics({ knowledgeMatches: 0, retrievalMs, generationMs: 0 }),
@@ -141,18 +148,24 @@ export async function POST(request: Request) {
     }
     // The plan's per-reply budget: the conversation first, then as much knowledge as fits.
     const contextTokens = await loadReplyContextTokens({ accountId, userId, role })
+    const context = contextTokens === null ? null : { tokens: contextTokens, history: messages }
+    // Sources and confidence evidence cover only the excerpts the prompt quotes.
+    const { knowledge, retrieval, citations } = quotedKnowledge(scored, context)
+    // Buttons, lists and the agent's allowed messages, as the live WhatsApp reply has them; null unless they are on.
+    const rich = await loadRichContext({ accountId, userId, role }, agent, 'whatsapp')
     const systemPrompt = buildAgentSystemPrompt(profile, {
       mode: 'auto_reply',
       knowledge,
       legacyPrompt: config.systemPrompt,
       agent: agent && !agent.is_default ? { name: agent.name, role: agent.role } : null,
-      context: contextTokens === null ? null : { tokens: contextTokens, history: messages },
+      context,
+      ...(rich ? { richReplies: richPromptSection(rich) } : {}),
     })
 
     const generationStartedAt = performance.now()
     // One AI message per test turn, held before the call and settled once.
     const promptChars = promptCharsOf(systemPrompt, messages)
-    const reservation = await reserveAi(accountId, newRequestKey(), { site: 'playground', tokens: chatTokenEstimate(systemPrompt, messages) })
+    const reservation = await reserveAi(accountId, newRequestKey(), { site: 'playground', tokens: chatTokenEstimate(systemPrompt, messages), keySource: config.keySource })
     let generated: Awaited<ReturnType<typeof generateReply>>
     try {
       generated = await generateReply({ config, systemPrompt, messages })
@@ -163,8 +176,9 @@ export async function POST(request: Request) {
     const { text: rawText, handoff, noAnswer, usage } = generated
     // Tokens count against the monthly meters; a test turn writes no ai_usage_log row (as before).
     await settleAi(reservation, { tokens: (usage ?? estimateUsage({ promptChars, outputChars: rawText.length })).totalTokens })
+    const action = rich ? generated.action ?? null : null
     const confidence = assessConfidence({
-      reply: rawText,
+      reply: rawText || assetText(action, rich),
       handoff,
       noAnswer,
       retrieval,
@@ -172,16 +186,21 @@ export async function POST(request: Request) {
     })
     const lowConfidence = confidence.reason === 'low_score' && (rules?.on_low_confidence ?? false)
     const handingOff = !confidence.confident && (confidence.reason !== 'low_score' || lowConfidence)
+    const plan = rich && action && !handingOff ? await planReply({ accountId, userId, role }, {
+      action, context: rich, text: confidence.text, allow: urlAllowlist({ citations, profile, legacyPrompt: config.systemPrompt }),
+      healthWorkspace: () => healthWorkspace(accountId, profile),
+    }) : null
     return NextResponse.json({
-      // On a handoff the live bot sends nothing.
+      // On a handoff the live bot sends no answer (at most the agent's hand-over message, not shown here).
       reply: handingOff ? '' : confidence.text,
       handoff: handingOff,
+      ...(plan ? { rich: { ...(plan.kind === 'file' ? { kind: 'file', file_kind: plan.mediaKind } : { kind: plan.asset?.kind ?? 'buttons' }), name: plan.asset?.name ?? null, text: plan.text, options: plan.options } } : {}),
       reason: confidence.reason,
       score: confidence.score,
       // The documents the answer was grounded in (titles only), as the live log keeps them.
       sources: handingOff ? [] : [...new Set((citations ?? []).map((c) => c.title?.trim()).filter((v): v is string => !!v))].slice(0, 3),
       diagnostics: diagnostics({
-        knowledgeMatches: knowledge.length,
+        knowledgeMatches: scored.chunks.length,
         retrievalMs,
         generationMs: Math.round(performance.now() - generationStartedAt),
       }),

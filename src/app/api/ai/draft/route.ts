@@ -9,8 +9,9 @@ import {
 import { loadAiConfig } from '@/lib/ai/config';
 import { buildConversationContext } from '@/lib/ai/context';
 import { retrieveKnowledgeScored } from '@/lib/ai/knowledge';
+import { KNOWLEDGE_REPLY_CANDIDATES } from '@/lib/ai/defaults';
 import { generateReply } from '@/lib/ai/generate';
-import { buildAgentSystemPrompt, loadAgentProfile, loadReplyContextTokens, type AgentProfile } from '@/lib/ai/agent-profile';
+import { buildAgentSystemPrompt, loadAgentProfile, loadReplyContextTokens, quotedKnowledge, type AgentProfile } from '@/lib/ai/agent-profile';
 import { latestUserMessage, recentCustomerText } from '@/lib/ai/query';
 import { promptCharsOf, usageLog } from '@/lib/ai/usage';
 import { chatTokenEstimate, failAi, reserveAi, settleAi } from '@/lib/ai/budget';
@@ -22,6 +23,7 @@ import { AiError } from '@/lib/ai/types';
 import { withTenant } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { newRequestKey } from '@/lib/billing/usage-ledger';
+import { isWebchat, WEBCHAT_UNSUPPORTED } from '@/lib/webchat/channel-guard';
 
 const t = getT('Api');
 
@@ -77,7 +79,7 @@ export async function POST(request: Request) {
     // row means "not yours / not found" either way.
     const { data: conversation, error: convErr } = await db
       .from('conversations')
-      .select('id')
+      .select('id, channel')
       .eq('id', conversationId)
       .maybeSingle();
     if (convErr) {
@@ -92,6 +94,10 @@ export async function POST(request: Request) {
         { error: t('common.conversationNotFound') },
         { status: 404 }
       );
+    }
+    // Website chat has no AI drafts (v1.2-w2): refused before any provider call.
+    if (isWebchat((conversation as { channel?: string | null }).channel)) {
+      return NextResponse.json({ error: WEBCHAT_UNSUPPORTED }, { status: 409 });
     }
 
     // Emergency kill switch: no provider call (and no paid retrieval embedding).
@@ -142,8 +148,7 @@ export async function POST(request: Request) {
 
     // Ground the draft in the account's customer-facing knowledge
     // (best-effort — empty when there's no KB or retrieval fails).
-    const knowledge = await retrieveKnowledgeScored(db, accountId, config, question, 5, 'customer');
-    const excerpts = knowledge.chunks.map((c) => c.content);
+    const scored = await retrieveKnowledgeScored(db, accountId, config, question, KNOWLEDGE_REPLY_CANDIDATES, 'customer');
 
     // Same prompt as the live agent: the workspace's agent profile (its
     // business context and instructions), else the legacy system prompt
@@ -151,11 +156,14 @@ export async function POST(request: Request) {
     const profile: AgentProfile | null = await loadAgentProfile({ accountId, userId, role }).catch(() => null);
     // The plan's per-reply budget: the conversation first, then as much knowledge as fits.
     const contextTokens = await loadReplyContextTokens({ accountId, userId, role });
+    const context = contextTokens === null ? null : { tokens: contextTokens, history: messages };
+    // Citations cover only the excerpts the prompt quotes.
+    const knowledge = quotedKnowledge(scored, context);
     const systemPrompt = buildAgentSystemPrompt(profile, {
       mode: 'draft',
-      knowledge: excerpts,
+      knowledge: knowledge.knowledge,
       legacyPrompt: config.systemPrompt,
-      context: contextTokens === null ? null : { tokens: contextTokens, history: messages },
+      context,
     });
     const healthWorkspace = await withTenant({ accountId, userId, role }, (tx) => isHealthWorkspace(tx, accountId, profile))
       .catch(() => true);
@@ -165,7 +173,7 @@ export async function POST(request: Request) {
     // ai_usage_log row. settleAi and failAi never throw.
     const redacted = redactChat(messages);
     const promptChars = promptCharsOf(systemPrompt, redacted.messages);
-    const reservation = await reserveAi(accountId, newRequestKey(), { site: 'draft', tokens: chatTokenEstimate(systemPrompt, redacted.messages) });
+    const reservation = await reserveAi(accountId, newRequestKey(), { site: 'draft', tokens: chatTokenEstimate(systemPrompt, redacted.messages), keySource: config.keySource });
     let generated: Awaited<ReturnType<typeof generateReply>>;
     try {
       generated = await generateReply({

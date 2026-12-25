@@ -9,7 +9,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { Check, Copy, CreditCard, Loader2, Unplug } from "lucide-react";
+import { Check, Copy, Loader2, Unplug } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
@@ -19,7 +19,6 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { useCan } from "@/hooks/use-can";
 import { authFetch } from "@/lib/auth/client";
-import { SettingsPanelHead } from "./settings-panel-head";
 import { SettingsGroup, SettingsRow, SettingsSwitchRow } from "./settings-row";
 
 interface RazorpayStatus {
@@ -106,21 +105,15 @@ export function PaymentsCard() {
 
   return (
     <div>
-      <SettingsPanelHead title={t("title")} description={t("description")} />
-      {/* Connect or replace is the one primary action; Disconnect sits in the group's more menu. */}
+      {/* Connect or replace sits under the key fields it saves; Disconnect sits in the group's more menu. */}
       <SettingsGroup
-        title={
-          <span className="inline-flex items-center gap-2">
-            <CreditCard className="h-4 w-4" />
-            {t("razorpay")}
-            {status?.connected && (
-              <Badge variant={status.mode === "live" ? "default" : "secondary"} className="normal-case">{status.mode === "live" ? t("live") : t("test")}</Badge>
-            )}
-          </span>
-        }
-        footer={canEdit ? t("keysHelp") : t("adminOnly")}
+        actionAt="row"
+        title={status?.connected && (
+          <Badge variant={status.mode === "live" ? "default" : "secondary"} className="normal-case">{status.mode === "live" ? t("live") : t("test")}</Badge>
+        )}
+        footer={canEdit ? `${t("description")} ${t("keysHelp")}` : t("adminOnly")}
         action={canEdit ? (
-          <Button size="sm" className="min-h-11 sm:min-h-8" onClick={() => void save()} disabled={!ready}>
+          <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => void save()} disabled={!ready}>
             {saving && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
             {status?.connected ? t("replace") : t("connect")}
           </Button>
@@ -130,7 +123,7 @@ export function PaymentsCard() {
         ]}
       >
         <SettingsSwitchRow
-          title={t("razorpay")}
+          title={t("statusRow")}
           description={loadFailed ? t("loadFailed") : !status ? t("loading") : status.connected
             ? t("connectedAs", { keyId: status.key_id ?? "" })
             : t("notConnected")}

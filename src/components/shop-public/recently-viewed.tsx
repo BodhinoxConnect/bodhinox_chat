@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
-import type { ShopLayout } from '@/lib/commerce/shop-templates';
+import type { DrawnLayout } from '@/lib/commerce/shop-templates';
 import { ProductCard, ProductGrid } from './product-card';
 
 /**
@@ -36,7 +36,7 @@ export function RecordRecentlyViewed({ handle, productId }: { handle: string; pr
   return null;
 }
 
-export interface RecentLabels { soldOut: string; from: string; add: string; added: string; /** With "{percent}" in it. */ sale: string }
+export interface RecentLabels { soldOut: string; from: string; add: string; added: string; /** With "{percent}" in it. */ sale: string; choose?: string }
 
 /**
  * The home page's "Recently viewed" section. Fetches the cards for the ids in
@@ -44,7 +44,7 @@ export interface RecentLabels { soldOut: string; from: string; add: string; adde
  * nothing when there are none. `preview` (the theme editor) shows `sample` instead.
  */
 export function RecentlyViewed({ handle, limit, layout, currency, locale, labels, title, preview = false, sample = [] }: {
-  handle: string; limit: number; layout: ShopLayout; currency: string | null; locale: string; labels: RecentLabels; title: ReactNode;
+  handle: string; limit: number; layout: DrawnLayout; currency: string | null; locale: string; labels: RecentLabels; title: ReactNode;
   preview?: boolean; sample?: PublicProduct[];
 }) {
   const [products, setProducts] = useState<PublicProduct[]>(preview ? sample.slice(0, limit) : []);
@@ -64,7 +64,7 @@ export function RecentlyViewed({ handle, limit, layout, currency, locale, labels
   return (
     <section className="flex flex-col gap-3">
       {title}
-      <ProductGrid columns={layout.columns}>
+      <ProductGrid columns={layout.columns} look={layout.look}>
         {products.map((p) => <ProductCard key={p.id} handle={handle} product={p} currency={currency} layout={layout} locale={locale} labels={cardLabels} />)}
       </ProductGrid>
     </section>

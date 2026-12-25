@@ -20,7 +20,11 @@ import {
   apiKeyRequest, cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool,
   type TenantFixture, type TenantPair,
 } from '@/test/tenancy/fixtures';
-import { FEATURES, type Feature } from './entitlements-catalogue';
+import { FEATURES, SWITCHED_PLAN_KEYS, type Feature } from './entitlements-catalogue';
+
+// The keys 20261229000000 published. Switched V1.2 keys (web_chat) are on no plan until the owner decides.
+const SWITCHED: readonly string[] = SWITCHED_PLAN_KEYS.features;
+const LOCK_FEATURES = FEATURES.filter((f) => !SWITCHED.includes(f));
 import { getEntitlements, PlanLimitError } from './entitlements';
 import { requirePlanFeature } from './feature-gate';
 
@@ -69,17 +73,20 @@ describe.skipIf(!databases)('plan feature locks on PostgreSQL', { timeout: 120_0
   it('publishes the plan values and leaves a workspace without a subscription with every feature', async () => {
     const plans = Object.fromEntries((await pool().query(`SELECT p.id, p.features, v.note FROM plans p
       JOIN plan_versions v ON v.plan_id=p.id AND v.version=p.current_version`)).rows.map((r) => [r.id, r]));
-    const on = (plan: string) => FEATURES.filter((f) => plans[plan].features[f] === true);
+    const on = (plan: string) => LOCK_FEATURES.filter((f) => plans[plan].features[f] === true);
     expect(on('free')).toEqual(['instagram']);
     expect(on('basic').sort()).toEqual(['ai_assistant', 'appointments', 'broadcasts', 'campaign_scheduling', 'click_tracking',
       'contact_export', 'instagram', 'meta_ads', 'storefront']);
     expect(on('pro')).not.toContain('audit_log');
-    expect(on('pro')).toHaveLength(FEATURES.length - 1);
-    expect(on('scale')).toEqual([...FEATURES]);
-    expect(on('enterprise')).toEqual([...FEATURES]);
-    // Every key is written explicitly (a missing key would read as off).
+    expect(on('pro')).toHaveLength(LOCK_FEATURES.length - 1);
+    expect(on('scale')).toEqual([...LOCK_FEATURES]);
+    expect(on('enterprise')).toEqual([...LOCK_FEATURES]);
+    // Every key is written explicitly (a missing key would read as off). link_page_plus and link_page came later
+    // (20270303100020_link_page_plus_all_plans, 20270309300100_link_page_all_plans: on for every plan).
     for (const plan of ['free', 'basic', 'pro', 'scale', 'enterprise']) {
-      expect(Object.keys(plans[plan].features).sort(), plan).toEqual([...FEATURES].sort());
+      expect(Object.keys(plans[plan].features).sort(), plan).toEqual([...LOCK_FEATURES, 'link_page_plus', 'link_page'].sort());
+      expect(plans[plan].features.link_page_plus, plan).toBe(true);
+      expect(plans[plan].features.link_page, plan).toBe(true);
     }
     // The feature-locks version was published for every plan (later migrations publish on top of it,
     // e.g. 20270110000000_ai_knowledge_limits, keeping its features).
@@ -90,7 +97,7 @@ describe.skipIf(!databases)('plan feature locks on PostgreSQL', { timeout: 120_0
     // Neither workspace has a subscription yet: the live enterprise row, every feature on.
     const e = await withTenant(a.context, (tx) => getEntitlements(tx, a.accountId));
     expect(e.planId).toBe('enterprise');
-    for (const feature of FEATURES) expect(e.features[feature], feature).toBe(true);
+    for (const feature of LOCK_FEATURES) expect(e.features[feature], feature).toBe(true);
     for (const key of NEW_KEYS) await requirePlanFeature(a.context, key);
   });
 

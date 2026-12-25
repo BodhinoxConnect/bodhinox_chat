@@ -16,7 +16,7 @@ export const SAFE_FETCH_TIMEOUT_MS = 10_000
 export const SAFE_FETCH_MAX_BYTES = 256 * 1024
 
 export type SafeFetchResult =
-  | { ok: true; status: number; contentType: string; body: string; retryAfter?: string }
+  | { ok: true; status: number; contentType: string; body: string; bytes?: Buffer; retryAfter?: string; /** Content-Length, when the server declares one. */ contentLength?: number }
   | { ok: false; error: 'invalid_url' | 'blocked' | 'timeout' | 'too_large' | 'network' }
 
 type LookupCallback = (err: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void
@@ -41,8 +41,9 @@ function isLocalName(host: string): boolean {
 export async function safeFetch(
   rawUrl: string,
   init: { method: string; headers: Record<string, string>; body?: string },
-  { timeoutMs = SAFE_FETCH_TIMEOUT_MS, maxBytes = SAFE_FETCH_MAX_BYTES, discardBody = false }:
-    { timeoutMs?: number; maxBytes?: number; discardBody?: boolean } = {},
+  { timeoutMs = SAFE_FETCH_TIMEOUT_MS, maxBytes = SAFE_FETCH_MAX_BYTES, discardBody = false, asBytes = false }:
+    // asBytes: binary bodies (media samples) come back as `bytes`; `body` is '' then.
+    { timeoutMs?: number; maxBytes?: number; discardBody?: boolean; asBytes?: boolean } = {},
 ): Promise<SafeFetchResult> {
   assertLiveEffects('fetch')
   let url: URL
@@ -72,12 +73,14 @@ export async function safeFetch(
       // An IP literal skips DNS; it was checked above.
       ...(isIP(host) ? {} : { lookup: safeLookup as unknown as typeof lookup }),
     }, (res) => {
+      const lengthHeader = res.headers['content-length']
+      const contentLength = lengthHeader !== undefined && Number.isFinite(Number(lengthHeader)) ? { contentLength: Number(lengthHeader) } : {}
       // A caller that only needs the status (webhook delivery) is answered on
       // the headers: a large or slow reply body must not turn an accepted
       // POST into a failure (and a re-POST). body is '' then.
       if (discardBody) {
         res.resume()
-        return done({ ok: true, status: res.statusCode ?? 0, contentType: String(res.headers['content-type'] ?? ''), body: '' })
+        return done({ ok: true, status: res.statusCode ?? 0, contentType: String(res.headers['content-type'] ?? ''), body: '', ...contentLength })
       }
       const declared = Number(res.headers['content-length'])
       if (Number.isFinite(declared) && declared > maxBytes) return done({ ok: false, error: 'too_large' })
@@ -92,8 +95,9 @@ export async function safeFetch(
         ok: true,
         status: res.statusCode ?? 0,
         contentType: String(res.headers['content-type'] ?? ''),
-        body: Buffer.concat(chunks).toString('utf8'),
+        ...(asBytes ? { body: '', bytes: Buffer.concat(chunks) } : { body: Buffer.concat(chunks).toString('utf8') }),
         ...(typeof res.headers['retry-after'] === 'string' ? { retryAfter: res.headers['retry-after'] } : {}),
+        ...contentLength,
       }))
       res.on('error', () => done({ ok: false, error: 'network' }))
     })

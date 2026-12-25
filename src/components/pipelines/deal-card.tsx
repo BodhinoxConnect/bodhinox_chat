@@ -1,9 +1,11 @@
 "use client";
 
 import type { Deal, PipelineStage } from "@/types";
-import { ArrowRight, Calendar, Check, Eye, MoreHorizontal, Trash2, X } from "lucide-react";
-import { formatCurrency } from "@/lib/currency";
-import { useTranslations } from "next-intl";
+import { useAuth } from "@/hooks/use-auth";
+import { ArrowRight, Calendar, Check, Eye, ListChecks, MoreHorizontal, Trash2, X } from "lucide-react";
+import { formatMajor } from "@/lib/format/money";
+import { cn } from "@/lib/utils";
+import { useFormatter, useTranslations } from "next-intl";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,7 +16,6 @@ import {
 
 interface DealCardProps {
   deal: Deal;
-  stage: PipelineStage | null;
   onEdit: (deal: Deal) => void;
   isOverlay?: boolean;
   /** The pipeline's stages, for the card menu's "Move to" (touch screens cannot drag). */
@@ -26,15 +27,8 @@ interface DealCardProps {
 /** Keeps a press on the card menu from starting a drag (pointer or keyboard sensor) or opening the deal. */
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
 
-// expected_close_date is a calendar date (YYYY-MM-DD), not an instant: shown as that day in any zone.
-function formatDate(dateStr: string) {
-  return new Date(dateStr).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-}
+/** Today as YYYY-MM-DD on this computer, to compare with a close date. */
+const today = () => new Date().toLocaleDateString("en-CA");
 
 function initials(name?: string, fallback?: string) {
   const source = (name || fallback || "?").trim();
@@ -42,11 +36,16 @@ function initials(name?: string, fallback?: string) {
   return source.charAt(0).toUpperCase();
 }
 
-export function DealCard({ deal, stage, onEdit, isOverlay, stages, onMove, onDelete }: DealCardProps) {
+export function DealCard({ deal, onEdit, isOverlay, stages, onMove, onDelete }: DealCardProps) {
   const t = useTranslations("Pipelines.card");
   const ts = useTranslations("Sales.pipeline");
+  const format = useFormatter();
+  const closes = deal.expected_close_date?.slice(0, 10);
+  const late = Boolean(closes) && (deal.status ?? "open") === "open" && closes! < today();
+  const { defaultCurrency } = useAuth();
   const contactLabel = deal.contact?.name || deal.contact?.phone || t("noContact");
   const assigneeLabel = deal.assignee?.full_name || null;
+  const openTasks = deal.open_tasks ?? 0;
   const showMenu = !isOverlay && Boolean(onMove || onDelete);
   const otherStages = (stages ?? []).filter((s) => s.id !== deal.stage_id);
 
@@ -68,24 +67,17 @@ export function DealCard({ deal, stage, onEdit, isOverlay, stages, onMove, onDel
         }`}
       >
         <div className="flex items-start justify-between gap-1.5">
-          <span className="flex min-w-0 flex-1 items-start gap-2">
-            <span
-              aria-hidden
-              className="mt-[5px] size-2 shrink-0 rounded-full"
-              style={{ backgroundColor: stage?.color ?? "var(--muted-foreground)" }}
-            />
-            <h4 className="min-w-0 flex-1 text-sm font-semibold leading-snug text-foreground break-words">
-              {deal.title}
-            </h4>
-          </span>
+          <h3 className="min-w-0 flex-1 text-sm font-semibold leading-snug text-foreground break-words">
+            {deal.title}
+          </h3>
           {deal.status === "won" && (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:text-emerald-400">
               <Check className="h-3 w-3" />
               {t("won")}
             </span>
           )}
           {deal.status === "lost" && (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
               <X className="h-3 w-3" />
               {t("lost")}
             </span>
@@ -98,29 +90,32 @@ export function DealCard({ deal, stage, onEdit, isOverlay, stages, onMove, onDel
           </p>
         )}
 
-        {/* Contact row */}
-        <div className="flex min-w-0 items-center gap-[7px] text-[13px] text-muted-foreground">
-          <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-semibold text-foreground">
-            {initials(deal.contact?.name, deal.contact?.phone)}
-          </span>
-          <span className="truncate">{contactLabel}</span>
-        </div>
+        <p className="-mt-1 truncate text-[13px] text-muted-foreground">{contactLabel}</p>
 
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <span className="text-sm font-semibold tabular-nums text-foreground">
-            {formatCurrency(deal.value, deal.currency)}
+            {formatMajor(Number(deal.value) || 0, deal.currency ?? defaultCurrency)}
           </span>
           <span className="flex items-center gap-2">
+            {openTasks > 0 && (
+              <span title={t("openTasks", { count: openTasks })} className="flex items-center gap-1 text-xs tabular-nums text-muted-foreground" data-testid="deal-open-tasks">
+                <ListChecks className="h-3 w-3" aria-hidden />
+                <span aria-hidden>{openTasks}</span>
+                <span className="sr-only">{t("openTasks", { count: openTasks })}</span>
+              </span>
+            )}
             {deal.expected_close_date && (
-              <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                <Calendar className="h-3 w-3" />
-                {formatDate(deal.expected_close_date)}
+              <span className={cn("flex items-center gap-1 whitespace-nowrap text-xs", late ? "font-medium text-destructive" : "text-muted-foreground")}>
+                <Calendar className="h-3 w-3" aria-hidden />
+                {/* A calendar day, not an instant: shown as that day in any zone. */}
+                {format.dateTime(new Date(`${closes}T12:00:00Z`), { day: "numeric", month: "short", year: closes!.startsWith(today().slice(0, 4)) ? undefined : "numeric", timeZone: "UTC" })}
+                {late && <span className="sr-only">{ts("closeDatePassed")}</span>}
               </span>
             )}
             {assigneeLabel && (
               <span
                 title={assigneeLabel}
-                className="flex size-5 items-center justify-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary"
+                className="flex size-5 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground"
               >
                 {initials(assigneeLabel)}
               </span>

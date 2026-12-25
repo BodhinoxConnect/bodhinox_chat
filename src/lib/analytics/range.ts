@@ -34,7 +34,8 @@ export interface RangeInput {
 }
 
 export class AnalyticsRangeError extends Error {
-  constructor(message: string) {
+  /** `code`, when given, reaches the browser with the 400. */
+  constructor(message: string, public readonly code?: 'range_too_long') {
     super(message);
     this.name = 'AnalyticsRangeError';
   }
@@ -105,6 +106,8 @@ export function localMidnight(day: string, timezone: string): Date {
   const guess = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
   let instant = guess - offsetAt(guess, timezone);
   instant = guess - offsetAt(instant, timezone);
+  // Where the clocks go forward at midnight the day starts at 01:00.
+  if (localDay(new Date(instant), timezone) < day) instant = guess - offsetAt(guess - offsetAt(guess, timezone) - 3_600_000, timezone);
   return new Date(instant);
 }
 

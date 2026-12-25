@@ -3,13 +3,17 @@
 // Every route checks the session, role and campaigns.send on the server.
 import { authFetch } from '@/lib/auth/client';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
+import type { AbHoldoutChoice, LinkTags } from '@/lib/broadcast-create';
+import type { OrderListItem } from '@/lib/commerce/orders';
+import type { CampaignCostStatus, WorkspaceCost } from './cost-cap-flag';
+import type { MissingValueMode } from './personalise-flag';
 
 export interface InstagramAudienceCount {
   onInstagram: number;
   eligible: number;
 }
 
-/** Only the audience fields the server accepts; wizard-only fields (csvText) never travel. */
+/** Only the audience fields the server accepts; wizard-only fields (csvText, csvCountryCode) never travel. */
 function audienceBody(audience: AudienceConfig) {
   return {
     type: audience.type,
@@ -52,7 +56,7 @@ export function pauseCampaign(id: string): Promise<unknown> {
 }
 
 /** Resume a paused or stalled campaign (pending), or retry its failed recipients. */
-export function resumeCampaign(id: string, scope: 'pending' | 'failed'): Promise<{ resuming?: number; remaining?: number }> {
+export function resumeCampaign(id: string, scope: 'pending' | 'failed'): Promise<{ resuming?: number; remaining?: number; waits_for_quiet_hours?: boolean }> {
   return call(`/api/whatsapp/broadcast/${encodeURIComponent(id)}/resume`, { method: 'POST', body: JSON.stringify({ scope }) },
     'Could not resume the campaign');
 }
@@ -82,10 +86,15 @@ export function cancelRemaining(id: string): Promise<{ cancelled: number; heldFo
   return call(`/api/broadcasts/${encodeURIComponent(id)}/cancel-remaining`, { method: 'POST', body: '{}' }, 'Could not cancel the campaign');
 }
 
-/** Who a WhatsApp campaign reaches now, by the rules creation applies; and the workspace time zone. */
-export function campaignReach(audience: AudienceConfig): Promise<{ count: number; timeZone: string }> {
-  const { csvText: _text, csvFileName: _file, ...rest } = audience;
-  void _text; void _file;
+/**
+ * Who a WhatsApp campaign reaches now, by the rules creation applies; the workspace time zone; and the
+ * sending number's (the default when none is chosen) daily limit with what it used in the last 24 hours.
+ */
+export function campaignReach(audience: AudienceConfig, whatsappConfigId?: string | null): Promise<{
+  count: number; timeZone: string; dailyLimit?: { perDay: number; sentLast24h: number } | null;
+}> {
+  const { csvText: _text, csvFileName: _file, csvCountryCode: _code, ...rest } = audience;
+  void _text; void _file; void _code;
   const body = {
     ...rest,
     // CSV rows need only their number to be counted.
@@ -93,7 +102,89 @@ export function campaignReach(audience: AudienceConfig): Promise<{ count: number
     allowDuplicates: audience.type === 'csv' && audience.allowDuplicates ? true : undefined,
     consentConfirmed: undefined,
   };
-  return call('/api/broadcasts/reach', { method: 'POST', body: JSON.stringify({ audience: body }) }, 'Could not count the audience');
+  return call('/api/broadcasts/reach', {
+    method: 'POST', body: JSON.stringify({ audience: body, ...(whatsappConfigId ? { whatsappConfigId } : {}) }),
+  }, 'Could not count the audience');
+}
+
+/** The campaign list tools (ie-b): check numbers, paste numbers and link tags. */
+export interface CampaignListTools {
+  /** The default sending number's country code; null when no number is connected. */
+  defaultCountryCode: string | null;
+  pasteLimit: number;
+}
+
+/** null when the tools are off (404) or could not be read: the wizard then shows nothing new. */
+export async function fetchCampaignListTools(): Promise<CampaignListTools | null> {
+  const read = () => authFetch('/api/broadcasts/list-tools', { cache: 'no-store' });
+  try {
+    let response = await read().catch(() => null);
+    // Once more after a network or server error; 404 means switched off.
+    if (!response || response.status >= 500) response = await read();
+    if (!response.ok) return null;
+    const body = await response.json() as { default_country_code?: string | null; paste_limit?: number };
+    return typeof body.paste_limit === 'number' ? { defaultCountryCode: body.default_country_code ?? null, pasteLimit: body.paste_limit } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What the wizard may offer to personalise safely (v3.1-a). */
+export interface CampaignPersonalise {
+  /** A fallback text per variable, and what happens to people with a missing value. */
+  fallbackValues: boolean;
+  /** A picture or file per person, from a CSV column. */
+  mediaPerPerson: boolean;
+}
+
+/** null when both are off (404) or it could not be read: the wizard then shows nothing new. */
+export async function fetchCampaignPersonalise(): Promise<CampaignPersonalise | null> {
+  const read = () => authFetch('/api/broadcasts/personalise', { cache: 'no-store' });
+  try {
+    let response = await read().catch(() => null);
+    // Once more after a network or server error; 404 means switched off.
+    if (!response || response.status >= 500) response = await read();
+    if (!response.ok) return null;
+    const body = await response.json() as { fallback_values?: boolean; media_per_person?: boolean };
+    return { fallbackValues: body.fallback_values === true, mediaPerPerson: body.media_per_person === true };
+  } catch {
+    return null;
+  }
+}
+
+/** Save pasted numbers as contacts and one list. */
+export function createPastedList(input: { text: string; defaultCountryCode: string | null; consentConfirmed: boolean }): Promise<{
+  list: { id: string; name: string; member_count: number }; counts: { opted_out: number };
+}> {
+  return call('/api/lists/pasted', { method: 'POST', body: JSON.stringify(input) }, 'Could not save these numbers');
+}
+
+async function readOrNull<T>(url: string): Promise<T | null> {
+  try {
+    const response = await authFetch(url, { cache: 'no-store' });
+    return response.ok ? await response.json() as T : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The month's estimated campaign spend and limit (ie-e); null when cost caps are off (404) or it could not be read. */
+export function fetchWorkspaceCost(): Promise<WorkspaceCost | null> {
+  return readOrNull('/api/broadcasts/cost-cap');
+}
+
+/** Set (paise) or remove (null) the workspace's monthly limit; admins only. */
+export function saveMonthlyCap(monthlyCapMinor: number | null): Promise<WorkspaceCost> {
+  return call('/api/broadcasts/cost-cap', { method: 'PUT', body: JSON.stringify({ monthlyCapMinor }) }, 'Could not save the limit');
+}
+
+/** One campaign's estimated spend and cap (ie-e); null when cost caps are off or it could not be read. */
+export function fetchCampaignCost(id: string): Promise<CampaignCostStatus | null> {
+  return readOrNull(`/api/broadcasts/${encodeURIComponent(id)}/cost-cap`);
+}
+
+export function saveCampaignCap(id: string, body: { capMinor: number | null } | { allowUnpriced: true }): Promise<CampaignCostStatus> {
+  return call(`/api/broadcasts/${encodeURIComponent(id)}/cost-cap`, { method: 'PATCH', body: JSON.stringify(body) }, 'Could not save the cost cap');
 }
 
 /** A draft as the wizard saves and reopens it (lib/broadcasts/drafts). */
@@ -102,20 +193,35 @@ export interface CampaignDraftPayload {
   channel: 'whatsapp' | 'instagram';
   text?: string;
   templateId?: string | null;
-  variables?: Record<string, { type: string; value: string }>;
+  variables?: Record<string, { type: string; value: string; fallback?: string }>;
   headerMediaUrl?: string;
   trackedUrl?: string;
+  /** Link tags for the tracked link (ie-b), as typed. */
+  utm?: LinkTags;
   sendExtras?: Record<string, unknown>;
   scheduledAt?: string;
   whatsappConfigId?: string | null;
   sendWindow?: { start: number; end: number } | null;
+  /** Tag contacts whose message fails (v1.3-p). */
+  failedTag?: { tagId: string; onlyNotOnWhatsapp?: boolean } | null;
+  /** The cost cap in paise (ie-e). */
+  costCap?: { capMinor: number } | null;
+  /** Version B of an A/B test (v1.4-l), as far as it is filled in. */
+  abTest?: {
+    templateId: string | null; variables: Record<string, { type: string; value: string; fallback?: string }>;
+    headerMediaUrl?: string; sendExtras?: Record<string, unknown>; holdout?: AbHoldoutChoice;
+  } | null;
   audience: AudienceConfig;
+  /** People with a missing value: skipped or sent empty (v3.1-a). */
+  missingValues?: MissingValueMode;
+  /** The CSV column with each person's own header file (v3.1-a). */
+  headerMediaColumn?: string;
 }
 
 /** Save a draft (new, or replacing `id`); returns its id. */
 export async function saveCampaignDraft(draft: CampaignDraftPayload, id?: string | null): Promise<string> {
-  const { csvText: _text, ...audience } = draft.audience;
-  void _text;
+  const { csvText: _text, csvCountryCode: _code, ...audience } = draft.audience;
+  void _text; void _code;
   const result = await call<{ id?: unknown }>(id ? `/api/broadcasts/drafts/${encodeURIComponent(id)}` : '/api/broadcasts/drafts', {
     method: id ? 'PUT' : 'POST',
     body: JSON.stringify({ ...draft, audience }),
@@ -133,9 +239,41 @@ export async function loadCampaignDraft(id: string): Promise<CampaignDraftPayloa
   return (await call<{ draft: CampaignDraftPayload }>(`/api/broadcasts/drafts/${encodeURIComponent(id)}`, { method: 'GET' }, 'Could not open the draft')).draft;
 }
 
+/** Send version A or B to the held back people of an A/B campaign (v1.4-m). */
+export function releaseAbWinner(id: string, version: 'A' | 'B'): Promise<{ released: number }> {
+  return call(`/api/broadcasts/${encodeURIComponent(id)}/ab-release`, { method: 'POST', body: JSON.stringify({ version }) }, 'Could not send this version');
+}
+
 /** "Create segment from this result" on a campaign report. */
 export async function createResultSegment(id: string, result: string): Promise<{ id: string; name: string }> {
   return (await call<{ segment: { id: string; name: string } }>(`/api/broadcasts/${encodeURIComponent(id)}/segment`, {
     method: 'POST', body: JSON.stringify({ result }),
   }, 'Could not create the segment')).segment;
+}
+
+/** Put a finished campaign or a draft in the archive of the Broadcasts list, or take it out (v3.1-c). */
+export function archiveCampaign(id: string): Promise<unknown> {
+  return call(`/api/broadcasts/${encodeURIComponent(id)}/archive`, { method: 'POST', body: '{}' }, 'Could not archive the campaign');
+}
+
+export function unarchiveCampaign(id: string): Promise<unknown> {
+  return call(`/api/broadcasts/${encodeURIComponent(id)}/archive`, { method: 'DELETE' }, 'Could not take the campaign out of the archive');
+}
+
+/** Replace a campaign's labels; returns them as stored. */
+export async function setCampaignLabels(id: string, labels: readonly string[]): Promise<string[]> {
+  return (await call<{ labels: string[] }>(`/api/broadcasts/${encodeURIComponent(id)}/labels`, {
+    method: 'PUT', body: JSON.stringify({ labels }),
+  }, 'Could not save the labels')).labels;
+}
+
+/** An order with its part of the campaign's revenue: the total less refunds. */
+export type CampaignOrder = OrderListItem & { net_minor: number };
+
+/** One page of the orders behind a campaign's order count, newest first. */
+export function fetchCampaignOrders(id: string, cursor?: string | null): Promise<{
+  orders: CampaignOrder[]; next_cursor: string | null; total: number | null; capped: boolean;
+}> {
+  return call(`/api/broadcasts/${encodeURIComponent(id)}/orders${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`,
+    { method: 'GET', cache: 'no-store' }, 'Could not load the orders');
 }

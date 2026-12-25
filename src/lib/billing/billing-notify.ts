@@ -13,7 +13,7 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { getT } from '@/lib/i18n/translate';
 import { getLocaleT, staffEmailLocale, workspaceEmailLocale } from '@/lib/i18n/email-locale';
-import type { AppLocale } from '@/lib/i18n/locales';
+import { intlLocale, type AppLocale } from '@/lib/i18n/locales';
 import type { BillingNotice } from './lifecycle';
 
 export const BILLING_EMAIL_JOB = 'billing.email';
@@ -32,7 +32,7 @@ export interface NoticeValues {
 }
 
 const dateText = (iso: string | null | undefined, locale?: AppLocale) =>
-  iso ? new Date(iso).toLocaleDateString(locale && locale !== 'en' ? locale : 'en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  iso ? new Date(iso).toLocaleDateString(locale && locale !== 'en' ? intlLocale(locale) : 'en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' }) : '';
 
 /** Title and body for a notice, in the app's locale (or the given one, for email). */
 export function noticeText(notice: BillingNotice, values: NoticeValues, locale?: AppLocale): { title: string; body: string } {
@@ -46,14 +46,16 @@ export function noticeText(notice: BillingNotice, values: NoticeValues, locale?:
 /**
  * Records a notice inside the caller's worker-role tenant transaction. A
  * repeated dedupe key changes nothing (per member, and for the email job).
+ * `userIds` (usage notices, v1.3-e) limits the in-app rows to those owners and admins; the email is unchanged.
  */
-export async function recordBillingNotice(tx: TenantTransaction, accountId: string, notice: BillingNotice, dedupeKey: string, values: NoticeValues = {}): Promise<void> {
+export async function recordBillingNotice(tx: TenantTransaction, accountId: string, notice: BillingNotice, dedupeKey: string, values: NoticeValues = {},
+  userIds?: string[]): Promise<void> {
   if (!UUID.test(accountId) || !DEDUPE.test(dedupeKey)) throw new Error('Invalid billing notice');
   const { title, body } = noticeText(notice, values);
   const admins = await tx.$queryRaw<{ user_id: string }[]>`
     SELECT user_id::text AS user_id FROM account_memberships WHERE account_id=${accountId}::uuid AND role IN ('owner','admin') LIMIT 200`;
   const key = `billing:${dedupeKey}`;
-  for (const { user_id } of admins)
+  for (const { user_id } of userIds ? admins.filter((a) => userIds.includes(a.user_id)) : admins)
     await tx.$executeRaw`
       INSERT INTO notifications(id,account_id,user_id,type,title,body,link,dedupe_key)
       VALUES(${randomUUID()}::uuid,${accountId}::uuid,${user_id}::uuid,'billing',${title.slice(0, 200)},${body.slice(0, 1000)},${BILLING_LINK},${key})

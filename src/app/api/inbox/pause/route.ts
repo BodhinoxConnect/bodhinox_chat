@@ -4,7 +4,8 @@
 //   minutes null (or absent) pauses until someone resumes. scope 'contact' covers every
 //   conversation of the conversation's contact. The conversation must be this workspace's
 //   (read and written as the member, under RLS): another workspace's id is 404, like an unknown one.
-//   200 { paused, until, paused_by }; 400 { error, code: 'invalid_pause' }; 404.
+//   A resume also hands the chat back to the AI where the AI answers its channel (resumeFromInbox).
+//   200 { paused, until, paused_by, assigned_agent_id }; 400 { error, code: 'invalid_pause' }; 404.
 //   CSRF/mutation origin is enforced by src/proxy.ts.
 import { NextResponse } from 'next/server';
 
@@ -17,7 +18,7 @@ import {
   parsePauseRequest,
   pauseActive,
   pauseAutomations,
-  resumeAutomations,
+  resumeFromInbox,
 } from '@/lib/inbox/automation-pause';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
@@ -42,9 +43,9 @@ export async function POST(request: Request) {
       const target = body.scope === 'contact' && conversation.contact_id
         ? { contactId: conversation.contact_id } : { conversationId: body.conversationId };
       if (body.action === 'pause') await pauseAutomations(ctx.accountId, { ...target, minutes: body.minutes, byUserId: ctx.userId }, tx);
-      else await resumeAutomations(ctx.accountId, { ...target, byUserId: ctx.userId }, tx);
-      const [row] = await tx.$queryRaw<{ bot_paused: boolean; bot_paused_until: Date | null; bot_paused_by: string | null }[]>`
-        SELECT bot_paused, bot_paused_until, bot_paused_by::text AS bot_paused_by
+      else await resumeFromInbox(ctx.accountId, { ...target, byUserId: ctx.userId }, tx);
+      const [row] = await tx.$queryRaw<{ bot_paused: boolean; bot_paused_until: Date | null; bot_paused_by: string | null; assigned_agent_id: string | null }[]>`
+        SELECT bot_paused, bot_paused_until, bot_paused_by::text AS bot_paused_by, assigned_agent_id::text AS assigned_agent_id
         FROM conversations WHERE account_id=${ctx.accountId}::uuid AND id=${body.conversationId}::uuid`;
       return row ?? null;
     });
@@ -54,6 +55,7 @@ export async function POST(request: Request) {
       paused,
       until: paused && result.bot_paused_until ? new Date(result.bot_paused_until).toISOString() : null,
       paused_by: paused ? result.bot_paused_by : null,
+      assigned_agent_id: result.assigned_agent_id,
     }, { headers });
   } catch (error) {
     if (error instanceof AutomationPauseError) return invalid();

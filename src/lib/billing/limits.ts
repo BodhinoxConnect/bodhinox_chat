@@ -120,6 +120,8 @@ const ITEM_COUNTS = {
   whatsapp_forms: (a: string) => Prisma.sql`SELECT count(*)::int AS n FROM whatsapp_forms WHERE account_id=${a}::uuid`,
   products: (a: string) => Prisma.sql`SELECT count(*)::int AS n FROM shop_products WHERE account_id=${a}::uuid AND status<>'archived'`,
   ai_agents: (a: string) => Prisma.sql`SELECT count(*)::int AS n FROM ai_agents WHERE account_id=${a}::uuid`,
+  // Live website chat widgets (soft-deleted ones free their slot).
+  web_widgets: (a: string) => Prisma.sql`SELECT count(*)::int AS n FROM web_widgets WHERE account_id=${a}::uuid AND deleted_at IS NULL`,
 } satisfies Partial<Record<LimitKey, (accountId: string) => Prisma.Sql>>;
 export type ItemLimit = keyof typeof ITEM_COUNTS;
 
@@ -153,7 +155,7 @@ export async function requireContactRoom(tx: TenantTransaction, accountId: strin
 /**
  * Outbound messages this IST month for the messages_monthly gate: messages
  * already sent by an agent or a bot, plus campaign recipients still waiting to
- * be sent (queued campaigns use up the allowance before they go out, so two
+ * be sent, held back by an A/B test included (queued campaigns use up the allowance before they go out, so two
  * campaigns created back to back cannot both pass). Uncached, unlike the meter.
  */
 export async function outboundMessagesCommitted(tx: TenantTransaction, accountId: string): Promise<number> {
@@ -162,7 +164,7 @@ export async function outboundMessagesCommitted(tx: TenantTransaction, accountId
     SELECT ((SELECT count(*) FROM messages m, month
         WHERE m.account_id=${accountId}::uuid AND m.created_at >= month.start AND m.sender_type IN ('agent','bot'))
       + (SELECT count(*) FROM broadcast_recipients r, month
-        WHERE r.account_id=${accountId}::uuid AND r.status='pending' AND r.created_at >= month.start))::bigint AS n`;
+        WHERE r.account_id=${accountId}::uuid AND r.status IN ('pending','held') AND r.created_at >= month.start))::bigint AS n`;
   return Number(row?.n ?? 0);
 }
 

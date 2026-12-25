@@ -1,6 +1,7 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import { physicalClassRule } from "./scripts/lint/physical-classes.mjs";
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -33,6 +34,8 @@ const eslintConfig = defineConfig([
       }],
     },
   },
+  // v1.1-p: the screens that mirror in Arabic use logical classes only (scripts/lint/physical-classes.mjs).
+  physicalClassRule,
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:
@@ -40,10 +43,14 @@ const eslintConfig = defineConfig([
     ".reference/**",
     ".superpowers/**",
     ".firecrawl/**",
+    // The built website chat loader (v1.2-w4; source in src/widget-loader).
+    "public/widget/**",
     // Agent worktrees and local tool state.
     ".claude/**",
     ".certs/**",
     "mcp-server/dist/**",
+    // Packages for Zapier, Make and n8n, checked by their own workflow (.github/workflows/integrations.yml).
+    "integrations/**",
     "out/**",
     "build/**",
     "next-env.d.ts",

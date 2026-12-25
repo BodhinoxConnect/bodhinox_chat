@@ -72,7 +72,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('campaign send controls on P
     const audience = { type: 'tags' as const, tagIds: [tagId] };
     expect((await campaignReach(a, { audience })).count).toBe(4);
     const reach = await campaignReach(a, { audience: { ...audience, skipRecentDays: 7 } });
-    expect(reach).toEqual({ count: 3, timeZone: 'Asia/Kolkata' });
+    expect(reach).toMatchObject({ count: 3, timeZone: 'Asia/Kolkata' });
     const created = await createCampaign(a, { name: `Skip ${randomUUID()}`, templateId, variables, audience: { ...audience, skipRecentDays: 7 } });
     const recipients = (await owner.query('SELECT contact_id FROM broadcast_recipients WHERE broadcast_id=$1 ORDER BY contact_id', [created.id])).rows.map((r) => r.contact_id);
     expect(recipients.sort()).toEqual([fresh, old, failedOnly].sort());

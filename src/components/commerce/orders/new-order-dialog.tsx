@@ -14,25 +14,21 @@
 import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Textarea } from "@/components/ui/textarea";
-import { searchContacts, type ContactOption } from "@/lib/contacts/contact-search";
+import { ContactField } from "@/components/contacts/contact-field";
+import type { PickedContact } from "@/components/ui/contact-picker";
+import type { ContactOption } from "@/lib/contacts/contact-search";
 import { formatMoney } from "@/lib/format/money";
-import { createManualOrder, createQuote, listSellableVariants, type OrderDetail, type SellableVariant } from "./order-api";
+import { createManualOrder, createQuote, type OrderDetail } from "./order-api";
+import { linesTotal, OrderLines, type OrderLine } from "./order-lines";
 import { sendOrderPaymentLink } from "./order-actions";
 import { orderRef } from "@/lib/commerce/order-state";
-import { withChosenOption } from "./customer-options";
-import { OptionSelect } from "@/components/ui/option-select";
-
-const MAX_QTY = 99;
-
-interface Line { key: number; variantId: string; qty: string }
 
 export function NewOrderDialog({ open, mode = "order", onOpenChange, onCreated, defaultContact }: {
   open: boolean;
@@ -48,106 +44,43 @@ export function NewOrderDialog({ open, mode = "order", onOpenChange, onCreated, 
   const quote = mode === "quote";
   const [hours, setHours] = useState("24");
   const locale = useLocale();
-  const [search, setSearch] = useState("");
-  const [contacts, setContacts] = useState<ContactOption[]>([]);
-  const [contactId, setContactId] = useState("");
-  /** The chosen customer, kept so a later search that does not return them still shows them in the select. */
-  const [chosenContact, setChosenContact] = useState<ContactOption | null>(null);
-  const [catalogue, setCatalogue] = useState<{ variants: SellableVariant[]; currency: string | null } | null>(null);
-  const [lines, setLines] = useState<Line[]>([]);
+  const [contact, setContact] = useState<PickedContact | null>(null);
+  const [currency, setCurrency] = useState<string | null>(null);
+  const [lines, setLines] = useState<OrderLine[]>([]);
   const [note, setNote] = useState("");
   const [sendLink, setSendLink] = useState(true);
   const [requestId, setRequestId] = useState("");
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<{ contact?: string; lines?: string }>({});
-  const [productSearch, setProductSearch] = useState("");
-  /** Every variant seen in this dialog (the picker lists at most 100 per search), so a chosen line keeps its price. */
-  const [known, setKnown] = useState<Map<string, SellableVariant>>(new Map());
-
   useEffect(() => {
     if (!open) return;
      
     setRequestId(crypto.randomUUID());
-    setContactId(defaultContact?.id ?? "");
-    setChosenContact(defaultContact ?? null);
-    setSearch("");
+    setContact(defaultContact ?? null);
+    setLines([]);
     setNote("");
     setHours("24");
     setSendLink(true);
     setErrors({});
-    setCatalogue(null);
-    setProductSearch("");
-    setKnown(new Map());
-     
-    let live = true;
-    void listSellableVariants().then((r) => {
-      if (!live) return;
-      const value = r ?? { variants: [], currency: null };
-      setCatalogue(value);
-      setKnown(new Map(value.variants.map((v) => [v.id, v])));
-      setLines(value.variants[0] ? [{ key: 1, variantId: value.variants[0].id, qty: "1" }] : []);
-    });
-    return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset on open only; the default customer is read then
   }, [open]);
 
-  // Product search: narrows the picker on the server (name or SKU); lines already chosen keep their product.
-  useEffect(() => {
-    if (!open || catalogue === null) return;
-    let live = true;
-    const timer = setTimeout(() => {
-      void listSellableVariants(productSearch).then((r) => {
-        if (!live || !r) return;
-        setKnown((prev) => {
-          const next = new Map(prev);
-          for (const v of r.variants) next.set(v.id, v);
-          return next;
-        });
-        setCatalogue((prev) => (prev ? { variants: r.variants, currency: r.currency ?? prev.currency } : prev));
-      });
-    }, 250);
-    return () => { live = false; clearTimeout(timer); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch on the search text only
-  }, [open, productSearch]);
-
-  useEffect(() => {
-    if (!open) return;
-    let live = true;
-    // Name or phone; waits 300ms after typing.
-    const timer = setTimeout(() => {
-      searchContacts(search, 25).then((rows) => { if (live) setContacts(rows); }).catch(() => { if (live) setContacts([]); });
-    }, 300);
-    return () => { live = false; clearTimeout(timer); };
-  }, [open, search]);
-
-  const byId = known;
-  const currency = catalogue?.currency ?? null;
-  const qtyOf = (l: Line) => Math.min(Math.max(Math.floor(Number(l.qty) || 0), 0), MAX_QTY);
-  const total = lines.reduce((sum, l) => sum + (byId.get(l.variantId)?.price_minor ?? 0) * qtyOf(l), 0);
+  const total = linesTotal(lines);
   const money = (minor: number) => {
     if (!currency) return String(minor);
     return formatMoney(minor, currency, { locale });
   };
 
-  const update = (key: number, patch: Partial<Line>) => setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
-  const addLine = () => setLines((prev) => [...prev, { key: Math.max(0, ...prev.map((l) => l.key)) + 1, variantId: catalogue?.variants[0]?.id ?? "", qty: "1" }]);
-
   async function submit() {
-    const merged = new Map<string, number>();
-    for (const l of lines) if (l.variantId && qtyOf(l) > 0) merged.set(l.variantId, (merged.get(l.variantId) ?? 0) + qtyOf(l));
-    const short = [...merged].find(([id, qty]) => { const v = byId.get(id); return v && v.available !== null && qty > v.available; });
-    const next = {
-      contact: contactId ? undefined : t("needCustomer"),
-      lines: merged.size === 0 ? t("needItems") : short ? t("errors.out_of_stock") : [...merged.values()].some((q) => q > MAX_QTY) ? t("errors.invalid") : undefined,
-    };
+    const next = { contact: contact ? undefined : t("needCustomer"), lines: lines.length === 0 ? t("needItems") : undefined };
     setErrors(next);
-    if (next.contact || next.lines) return;
+    if (!contact || lines.length === 0) return;
     setBusy(true);
     try {
       if (quote) {
         const q = await createQuote({
-          contact_id: contactId, client_request_id: requestId, note: note.trim() || null, expires_in_hours: Number(hours),
-          lines: [...merged].map(([variant_id, qty]) => ({ variant_id, qty })),
+          contact_id: contact.id, client_request_id: requestId, note: note.trim() || null, expires_in_hours: Number(hours),
+          lines: lines.map((l) => ({ variant_id: l.variant.id, qty: l.qty })),
         });
         if (!q.ok) {
           toast.error(q.code && tQuote.has(`errors.${q.code}`) ? tQuote(`errors.${q.code}`)
@@ -161,8 +94,8 @@ export function NewOrderDialog({ open, mode = "order", onOpenChange, onCreated, 
         return;
       }
       const r = await createManualOrder({
-        contact_id: contactId, client_request_id: requestId, note: note.trim() || null,
-        lines: [...merged].map(([variant_id, qty]) => ({ variant_id, qty })),
+        contact_id: contact.id, client_request_id: requestId, note: note.trim() || null,
+        lines: lines.map((l) => ({ variant_id: l.variant.id, qty: l.qty })),
       });
       if (!r.ok) {
         const key = r.code && t.has(`errors.${r.code}`) ? `errors.${r.code}` : "errors.generic";
@@ -192,113 +125,56 @@ export function NewOrderDialog({ open, mode = "order", onOpenChange, onCreated, 
     }
   }
 
-  const noProducts = catalogue !== null && known.size === 0;
-  const contactOptions = withChosenOption(contacts, chosenContact);
+  const label = "block px-1 pb-1.5 text-[13px] font-semibold text-foreground";
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent size="md" className="w-full gap-0">
-        <SheetHeader>
+        <SheetHeader className="pr-12">
           <SheetTitle>{quote ? tQuote("title") : t("title")}</SheetTitle>
           <SheetDescription>{quote ? tQuote("description") : t("totalHelp")}</SheetDescription>
         </SheetHeader>
-        <div className="flex-1 space-y-4 overflow-y-auto px-4 pb-4">
-        <div className="space-y-4 text-sm">
-          <div className="space-y-1.5">
-            <Label htmlFor="new-order-customer-search">{t("customer")}</Label>
-            <Input id="new-order-customer-search" placeholder={t("customerSearch")} value={search} onChange={(e) => setSearch(e.target.value)} />
-            <OptionSelect fit
-              aria-label={t("customer")}
-              invalid={!!errors.contact}
-              value={contactId}
-              onValueChange={(id) => {
-                setContactId(id);
-                setChosenContact(contactOptions.find((c) => c.id === id) ?? null);
-              }}
-              options={[
-                { value: "", label: t("chooseCustomer") },
-                ...contactOptions.map((c) => ({ value: c.id, label: c.name || c.phone || c.id.slice(0, 8) })),
-              ]}
-            />
-            {errors.contact && <p className="text-xs font-medium text-destructive">{errors.contact}</p>}
+        <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 pb-4 text-sm">
+          <div>
+            <label htmlFor="new-order-customer" className={label}>{t("customer")}</label>
+            <ContactField id="new-order-customer" value={contact} invalid={!!errors.contact}
+              onChange={(next) => { setContact(next); setErrors((e) => ({ ...e, contact: undefined })); }} />
+            {errors.contact && <p className="text-destructive px-1 pt-1.5 text-xs font-medium" role="alert">{errors.contact}</p>}
           </div>
 
-          <fieldset className="space-y-2">
-            <legend className="mb-1.5 text-sm font-medium">{t("items")}</legend>
-            {catalogue !== null && (
-              <Input aria-label={t("productSearch")} placeholder={t("productSearch")} value={productSearch} maxLength={100}
-                onChange={(e) => setProductSearch(e.target.value)} />
-            )}
-            {catalogue === null && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
-            {noProducts && <p className="text-xs text-muted-foreground">{t("noProducts")}</p>}
-            {lines.map((l) => {
-              const v = byId.get(l.variantId);
-              return (
-                <div key={l.key} className="flex flex-wrap items-center gap-2">
-                  <OptionSelect fit
-                    aria-label={t("product")}
-                    className="flex-1 basis-48"
-                    value={l.variantId}
-                    onValueChange={(id) => update(l.key, { variantId: id })}
-                    options={[
-                      ...(v && !catalogue?.variants.some((opt) => opt.id === v.id) ? [{ value: v.id, label: `${v.name} · ${money(v.price_minor)}` }] : []),
-                      ...(catalogue?.variants ?? []).map((opt) => ({ value: opt.id, label: `${opt.name} · ${money(opt.price_minor)}` })),
-                    ]}
-                  />
-                  <Input aria-label={t("qty")} type="number" inputMode="numeric" min={1} max={MAX_QTY} step={1} className="w-20 shrink-0"
-                    value={l.qty} onChange={(e) => update(l.key, { qty: e.target.value })} />
-                  <Button type="button" variant="ghost" size="icon-sm" aria-label={t("removeItem")} disabled={lines.length === 1}
-                    onClick={() => setLines((prev) => prev.filter((x) => x.key !== l.key))}>
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                  {v && (
-                    <p className="basis-full text-xs text-muted-foreground">
-                      {v.available === null ? t("madeToOrder") : t("stock", { count: v.available })} · {v.sku}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
-            {!noProducts && catalogue !== null && (
-              <Button type="button" variant="outline" size="sm" onClick={addLine}><Plus className="h-3.5 w-3.5" /> {t("addItem")}</Button>
-            )}
-            {errors.lines && <p className="text-xs font-medium text-destructive">{errors.lines}</p>}
-          </fieldset>
-
-          <div className="flex items-center justify-between rounded-lg bg-muted px-3 py-2.5">
-            <span className="text-muted-foreground">{t("total")}</span>
-            <strong className="tabular-nums" aria-live="polite">{money(total)}</strong>
+          <div>
+            <label htmlFor="new-order-products" className={label}>{t("items")}</label>
+            <OrderLines id="new-order-products" lines={lines} onCurrency={setCurrency} money={money} invalid={!!errors.lines}
+              onLines={(change) => { setLines(change); setErrors((e) => ({ ...e, lines: undefined })); }} />
+            {errors.lines && <p className="text-destructive px-1 pt-1.5 text-xs font-medium" role="alert">{errors.lines}</p>}
           </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="new-order-note">{quote ? tQuote("note") : t("note")}</Label>
+          <div>
+            <label htmlFor="new-order-note" className={label}>{quote ? tQuote("note") : t("note")}</label>
             <Textarea id="new-order-note" rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
 
           {quote ? (
-            <div className="space-y-1.5">
-              <Label htmlFor="new-quote-hours">{tQuote("expires")}</Label>
-              <OptionSelect fit
-                id="new-quote-hours"
-                value={hours}
-                onValueChange={(v) => setHours(v)}
-                options={[
-                  ...["24", "48", "72", "168"].map((h) => ({ value: h, label: tQuote(`h${h}`) })),
-                ]}
-              />
+            <div>
+              <span className={label}>{tQuote("expires")}</span>
+              <SegmentedControl aria-label={tQuote("expires")} value={hours} onValueChange={setHours}
+                options={["24", "48", "72", "168"].map((h) => ({ value: h, label: tQuote(`h${h}`) }))} />
             </div>
           ) : (
-            <label className="flex items-center gap-2">
-              <Checkbox checked={sendLink} onCheckedChange={(v) => setSendLink(v === true)} />
-              <span>{t("sendLink")}</span>
+            <label className="bg-muted/60 flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl px-4 py-2.5">
+              <span className="min-w-0 flex-1 text-[13px] font-medium">{t("sendLink")}</span>
+              <Switch checked={sendLink} onCheckedChange={(v) => setSendLink(v === true)} />
             </label>
           )}
         </div>
-        </div>
-        <SheetFooter className="border-t border-border sm:flex-row sm:justify-end">
+        <SheetFooter className="flex-row items-center gap-2 border-t border-border/70">
+          <span className="me-auto min-w-0">
+            <span className="block text-xs text-muted-foreground">{t("total")}</span>
+            <strong className="block text-[17px] font-semibold tabular-nums" aria-live="polite">{currency ? money(total) : "—"}</strong>
+          </span>
           <Button variant="outline" onClick={() => onOpenChange(false)}>{tOrders("cancel")}</Button>
-          <Button disabled={busy || noProducts || catalogue === null || !requestId} onClick={() => void submit()}>
-            {busy && <Loader2 className="h-4 w-4 animate-spin" />} {quote ? tQuote("send") : t("create")}
+          <Button disabled={busy || !requestId} onClick={() => void submit()}>
+            {busy && <Loader2 className="size-4 animate-spin" />} {quote ? tQuote("send") : t("create")}
           </Button>
         </SheetFooter>
       </SheetContent>

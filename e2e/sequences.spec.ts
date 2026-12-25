@@ -24,7 +24,7 @@ test.describe('sequences with INSTAGRAM_ENABLED unset', () => {
     expect(await create.json()).toMatchObject({ code: 'instagram_not_enabled' });
     await page.goto('/instagram/sequences');
     await expect(page.locator('[data-channel-gate="unavailable"]')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'New sequence' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Add sequence' })).toHaveCount(0);
   });
 });
 
@@ -92,7 +92,7 @@ test.describe('sequence editor', () => {
     await login(page, fixtures().users.agent);
     const writes = await standIn(page);
     await page.goto('/instagram/sequences');
-    await page.getByRole('button', { name: 'New sequence' }).click();
+    await page.getByRole('button', { name: 'Add sequence' }).click();
     await page.getByLabel('Name', { exact: true }).fill('Welcome series');
     await page.getByRole('button', { name: 'Create sequence' }).click();
     await expect(page).toHaveURL(/\/instagram\/sequences\/[0-9a-f-]{36}$/);

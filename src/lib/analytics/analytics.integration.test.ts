@@ -153,7 +153,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('analytics reports on Postgr
     expect(stats).toEqual({
       started: { total: 4, inbound: 1, business: 1, campaignReply: 0, ad: 2 },
       byLifecycle: { bot: 0, requesting: 1, assigned: 2, resolved: 2 },
-      firstResponse: { count: 4, unanswered: 1, medianSeconds: 210, p90Seconds: 510 },
+      firstResponse: { count: 4, unanswered: 1, medianSeconds: 210, p90Seconds: 510, openCount: 0, openMedianSeconds: null, openP90Seconds: null },
       resolution: { resolved: 2, count: 2, medianSeconds: 5400, p90Seconds: 6840 },
     });
   });
@@ -161,7 +161,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('analytics reports on Postgr
   it('filters conversations by number and by team', async () => {
     const byNumber = await runAnalytics(ctxA, (tx) => conversationStats(tx, A, range, { whatsappConfigId: number1 }));
     expect(byNumber.started.total).toBe(1);
-    expect(byNumber.firstResponse).toEqual({ count: 1, unanswered: 0, medianSeconds: 300, p90Seconds: 300 });
+    expect(byNumber.firstResponse).toEqual({ count: 1, unanswered: 0, medianSeconds: 300, p90Seconds: 300, openCount: 0, openMedianSeconds: null, openP90Seconds: null });
     const byTeam = await runAnalytics(ctxA, (tx) => conversationStats(tx, A, range, { teamId: team }));
     expect(byTeam.started.total).toBe(1);
     expect(byTeam.firstResponse.count).toBe(2);
@@ -172,7 +172,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('analytics reports on Postgr
     const board = await runAnalytics(ctxA, (tx) => agentLeaderboard(tx, A, range));
     expect(board.map((r) => r.userId)).toEqual([agentX, owner, agentY]);
     expect(board[0]).toEqual({ userId: agentX, name: 'Xia', role: 'agent', conversationsHandled: 2, repliesSent: 2,
-      firstResponseCount: 2, medianFirstResponseSeconds: 450, resolved: 1 });
+      firstResponseCount: 2, medianFirstResponseSeconds: 450, medianFirstResponseOpenSeconds: null, resolved: 1 });
     expect(board[2]).toMatchObject({ name: 'Yan', repliesSent: 0, medianFirstResponseSeconds: null, resolved: 0 });
   });
 
@@ -253,7 +253,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('analytics reports on Postgr
     await q("UPDATE conversations SET reopened_count=2, resolved_at='2026-10-16T12:00:00Z' WHERE id=$1", [legacy]);
 
     const stats = await runAnalytics(ctxA, (tx) => conversationStats(tx, A, days));
-    expect(stats.firstResponse).toEqual({ count: 1, unanswered: 0, medianSeconds: 60, p90Seconds: 60 });
+    expect(stats.firstResponse).toEqual({ count: 1, unanswered: 0, medianSeconds: 60, p90Seconds: 60, openCount: 0, openMedianSeconds: null, openP90Seconds: null });
     // 45 minutes from the reopen, not a day from creation.
     expect(stats.resolution).toEqual({ resolved: 2, count: 1, medianSeconds: 2700, p90Seconds: 2700 });
 
@@ -370,6 +370,23 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('analytics reports on Postgr
       { day: '2026-10-04', templateName: 'promo', sent: 2, delivered: 2, read: 1, replied: 1, clicked: 1, failed: 0 },
     ]);
     expect(await runAnalytics(ctxA, (tx) => templateDaily(tx, A, range, 'other'))).toEqual([]);
+  });
+
+  it("counts an A/B campaign's recipients under their own version's template", async () => {
+    const [test, versionA, versionB] = [randomUUID(), randomUUID(), randomUUID()];
+    const days = parseRange({ from: '2026-08-01', to: '2026-08-07' }, 'UTC', new Date('2026-11-03T00:00:00Z'));
+    await q(`INSERT INTO broadcasts(id,account_id,user_id,name,template_name,status,created_at) VALUES($1,$2,$3,'AB','ab_one','sent','2026-08-02T06:00:00Z')`, [test, A, owner]);
+    await q(`INSERT INTO broadcast_variants(id,account_id,broadcast_id,position,template_name) VALUES($1,$3,$4,0,'ab_one'),($2,$3,$4,1,'ab_two')`, [versionA, versionB, A, test]);
+    await q(`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,variant_id,status,sent_at,delivered_at,read_at,clicked_at) VALUES
+      ($1,$2,$3,$6,'delivered','2026-08-02T07:00:00Z','2026-08-02T07:01:00Z',NULL,NULL),
+      ($1,$2,$4,$7,'read','2026-08-02T07:00:00Z','2026-08-02T07:01:00Z','2026-08-02T07:02:00Z','2026-08-02T07:03:00Z'),
+      ($1,$2,$5,$7,'sent','2026-08-02T07:00:00Z',NULL,NULL,NULL)`, [A, test, c1, c2, c3, versionA, versionB]);
+    const one = { day: '2026-08-02', templateName: 'ab_one', sent: 1, delivered: 1, read: 0, replied: 0, clicked: 0, failed: 0 };
+    const two = { day: '2026-08-02', templateName: 'ab_two', sent: 2, delivered: 1, read: 1, replied: 0, clicked: 1, failed: 0 };
+    expect(await runAnalytics(ctxA, (tx) => templateDaily(tx, A, days))).toEqual([one, two]);
+    expect(await runAnalytics(ctxA, (tx) => templateDaily(tx, A, days, 'ab_one'))).toEqual([one]);
+    expect(await runAnalytics(ctxA, (tx) => templateDaily(tx, A, days, 'ab_two'))).toEqual([two]);
+    await q('DELETE FROM broadcasts WHERE id=$1', [test]);
   });
 
   it('keeps workspaces apart even when a caller passes another account id', async () => {

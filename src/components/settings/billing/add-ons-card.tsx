@@ -11,7 +11,7 @@
 // is reconciled.
 
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { AtSign, HardDrive, Loader2, PackagePlus, Phone, Sparkles, Stethoscope, UserPlus, type LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { useFormatter, useTranslations } from 'next-intl';
 
@@ -25,9 +25,13 @@ import type { AddonKind } from '@/lib/billing/entitlements-catalogue';
 import type { BillingInterval } from '@/lib/billing/provider';
 import { InlineError } from '@/components/ui/inline-error';
 import { cn } from '@/lib/utils';
-import { SETTINGS_ROW_HAIRLINE, SettingsGroup } from '../settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsIcon } from '../settings-row';
 import { addonTerm, cancelMode, packId, priceKey } from './add-ons-model';
 import { splitBytes } from './usage-meters';
+
+const ICONS: Record<AddonKind, LucideIcon> = {
+  ai_messages: Sparkles, extra_seats: UserPlus, extra_numbers: Phone, extra_instagram_accounts: AtSign, extra_staff: Stethoscope, extra_storage: HardDrive,
+};
 
 /** amountMinor: one pack for the workspace's billing period (AI credits: one-time, valid validDays), excl. GST. */
 export interface AddonPackView { kind: AddonKind; quantity: number; amountMinor: number; currency: string; recurring: boolean; validDays?: number | null }
@@ -129,11 +133,15 @@ export function AddOnsCard({ onChanged }: { onChanged?: () => void }) {
   const row = cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 flex-wrap items-center gap-3 px-4 py-3');
   const ready = data !== null && data !== 'failed';
 
+  // Nothing to buy and nothing bought: no card.
+  if (ready && !data.configured && data.addOns.length === 0) return null;
+
   return (
     <SettingsGroup
       testId="add-ons-card"
+      icon={PackagePlus}
       title={t('title')}
-      footer={<>{t('description')}{ready && data.configured ? <> {t('coverage')}</> : null}</>}
+      footer={t('description')}
     >
       {data === null ? (
         <div className={cn(row, 'flex-nowrap')} role="status" aria-busy="true">
@@ -151,6 +159,7 @@ export function AddOnsCard({ onChanged }: { onChanged?: () => void }) {
               const id = packId(pack);
               return (
               <div key={id} className={row}>
+                <SettingsIcon icon={ICONS[pack.kind]} tone="neutral" />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-foreground">{kindLabel(pack.kind, pack.quantity)}</p>
                   <p className="text-xs text-muted-foreground">
@@ -163,7 +172,7 @@ export function AddOnsCard({ onChanged }: { onChanged?: () => void }) {
                   <Input type="number" min={1} max={MAX_PACKS} className="h-11 w-20 sm:h-8" value={packs[id] ?? 1}
                     onChange={(e) => setPacks((p) => ({ ...p, [id]: Math.min(MAX_PACKS, Math.max(1, Math.floor(Number(e.target.value) || 1))) }))} />
                 </label>
-                <Button size="sm" className="min-h-11 sm:min-h-8" disabled={busy !== null} onClick={() => void buy(pack)}>
+                <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy !== null} onClick={() => void buy(pack)}>
                   {busy === id && <Loader2 className="mr-1 size-3.5 animate-spin" />}
                   {t('buy', { price: money(pack.amountMinor * (packs[id] ?? 1), pack.currency) })}
                 </Button>
@@ -171,6 +180,7 @@ export function AddOnsCard({ onChanged }: { onChanged?: () => void }) {
               );
             })
           )}
+          {data.configured && <div className={row}><p className="text-xs text-muted-foreground">{t('coverage')}</p></div>}
           {data.addOns.length === 0 ? (
             <div className={row}><p className="text-sm text-muted-foreground">{t('empty')}</p></div>
           ) : (

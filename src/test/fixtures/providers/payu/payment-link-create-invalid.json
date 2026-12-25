@@ -1,0 +1,17 @@
+{
+  "source": "docs-derived",
+  "capturedAt": "2026-12-18",
+  "docsUrl": "https://docs.payu.in/reference/create-payment-link",
+  "request": {
+    "method": "POST",
+    "path": "/payment-links"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "status": -1,
+      "message": "subAmount is invalid",
+      "result": null
+    }
+  }
+}

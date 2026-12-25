@@ -2,6 +2,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest'
 import en from '../../../messages/en.json'
 import es from '../../../messages/es.json'
 import ko from '../../../messages/ko.json'
+import hi from './template-library-hi.json'
 import pt from '../../../messages/pt.json'
 
 const ORIGINAL_LOCALE = process.env.NEXT_PUBLIC_APP_LOCALE
@@ -48,6 +49,15 @@ describe.each([['en', en], ['es', es], ['pt', pt], ['ko', ko]] as const)('%s tem
     }
   })
 
+  it.each(['default', 'hi'] as const)('no entry is flagged by the structure check in the editor (%s wording)', async (wording) => {
+    const { listLibraryTemplates } = await loadFor(locale, messages)
+    const { checkTemplateStructure } = await import('./template-ai')
+    for (const tpl of listLibraryTemplates(wording)) {
+      const issues = checkTemplateStructure({ kind: 'standard', body_text: tpl.body_text, body_samples: tpl.sample_values.body })
+      expect(issues, tpl.slug).toEqual([])
+    }
+  })
+
   it('refuses to submit an entry that still has its placeholder link or number', async () => {
     const { listLibraryTemplates, libraryTemplatePayload, validateTemplatePayload, templateLanguageForAppLocale, LIBRARY_URL_PLACEHOLDER, LIBRARY_PHONE_PLACEHOLDER } =
       await loadFor(locale, messages)
@@ -85,6 +95,17 @@ describe.each([['en', en], ['es', es], ['pt', pt], ['ko', ko]] as const)('%s tem
     }
   })
 
+  it('files every entry under exactly one use case, each with entries', async () => {
+    const { listLibraryTemplates, TEMPLATE_LIBRARY_USE_CASES, USE_CASE_SLUGS } = await loadFor(locale, messages)
+    const list = listLibraryTemplates()
+    const listed = Object.values(USE_CASE_SLUGS).flat()
+    expect(new Set(listed).size, 'a slug is under two use cases').toBe(listed.length)
+    expect([...listed].sort()).toEqual(list.map(t => t.slug).sort())
+    for (const useCase of TEMPLATE_LIBRARY_USE_CASES) expect(list.some(t => t.use_case === useCase), useCase).toBe(true)
+    const bySlug = Object.fromEntries(list.map(t => [t.slug, t.use_case]))
+    expect(bySlug).toMatchObject({ flash_sale: 'offers', festival_greeting: 'festivals', abandoned_cart: 'cart', order_confirmation: 'orders', appointment_reminder: 'appointments', appointment_book_now: 'appointments' })
+  })
+
   it('uses only Marketing or Utility, known industries and placeholder CTAs', async () => {
     const { listLibraryTemplates, TEMPLATE_LIBRARY_INDUSTRIES, libraryIndustryLabel, LIBRARY_URL_PLACEHOLDER, LIBRARY_PHONE_PLACEHOLDER } =
       await loadFor(locale, messages)
@@ -103,5 +124,65 @@ describe.each([['en', en], ['es', es], ['pt', pt], ['ko', ko]] as const)('%s tem
       expect(list.some(t => t.industry === industry), industry).toBe(true)
       expect(libraryIndustryLabel(industry)).not.toBe(`TemplateLibrary.industries.${industry}`)
     }
+  })
+})
+
+describe('Hindi wording (v3.1-d)', () => {
+  type Text = { header?: string; body: string; footer?: string; buttons?: Record<string, string>; samples: string }
+  const english = en.TemplateLibrary as unknown as Record<string, Text>
+  const hindi = hi as unknown as Record<string, Text>
+  const variables = (text: string) => [...new Set(text.match(/\{v\d+\}/g) ?? [])].sort()
+
+  it('covers every entry and nothing else, part by part', async () => {
+    const { listLibraryTemplates } = await loadFor('en', en)
+    expect(Object.keys(hindi).sort()).toEqual(listLibraryTemplates().map(t => t.slug).sort())
+    for (const [slug, text] of Object.entries(hindi)) {
+      const source = english[slug]
+      const parts = Object.keys(source).filter(key => key !== 'title' && key !== 'description').sort()
+      expect(Object.keys(text).sort(), slug).toEqual(parts)
+      expect(Object.keys(text.buttons ?? {}).sort(), slug).toEqual(Object.keys(source.buttons ?? {}).sort())
+      expect(variables(text.body), slug).toEqual(variables(source.body))
+      expect(text.samples.split('|').length, slug).toBe(variables(text.body).length)
+      expect(text.body, slug).toMatch(/[\u0900-\u097F]/)
+      expect(text.body, slug).not.toMatch(/^\s*\{v|\{v\d+\}\s*$/)
+    }
+  })
+
+  it('passes the template validator as a Hindi template once its placeholders are replaced', async () => {
+    const { listLibraryTemplates, libraryTemplatePayload, validateTemplatePayload } = await loadFor('en', en)
+    for (const tpl of listLibraryTemplates('hi')) {
+      const payload = libraryTemplatePayload(tpl, 'hi')
+      payload.buttons = payload.buttons?.map(b =>
+        b.type === 'URL' ? { ...b, url: 'https://shop.test/orders' }
+          : b.type === 'PHONE_NUMBER' ? { ...b, phone_number: '+14155550100' } : b)
+      const result = validateTemplatePayload(payload)
+      expect(tpl.sample_values.body.length, tpl.slug).toBe(result.bodyVarCount)
+      expect(JSON.stringify(tpl), tpl.slug).not.toMatch(/\{v\d|TemplateLibrary\./)
+    }
+  })
+
+  it('labels every stop-promotions button with words that opt the customer out, in both wordings', async () => {
+    const { listLibraryTemplates } = await loadFor('en', en)
+    const { quickReplyOptOut } = await import('@/lib/contacts/consent')
+    const standard = listLibraryTemplates(), inHindi = listLibraryTemplates('hi')
+    let found = 0
+    standard.forEach((tpl, i) => tpl.buttons?.forEach((button, n) => {
+      const isStop = button.type === 'QUICK_REPLY' && /stop/i.test(button.text)
+      if (isStop) found++
+      for (const label of [button.text, inHindi[i].buttons![n].text])
+        expect(quickReplyOptOut(label, label), `${tpl.slug}: ${label}`).toBe(isStop ? 'opt_out' : null)
+    }))
+    expect(found).toBeGreaterThanOrEqual(3)
+  })
+
+  it('leaves the default wording, titles and structure as they were', async () => {
+    const { listLibraryTemplates } = await loadFor('en', en)
+    const standard = listLibraryTemplates()
+    expect(listLibraryTemplates('default')).toBe(standard)
+    listLibraryTemplates('hi').forEach((tpl, i) => {
+      expect([tpl.slug, tpl.name, tpl.title, tpl.description, tpl.buttons?.map(b => b.type)])
+        .toEqual([standard[i].slug, standard[i].name, standard[i].title, standard[i].description, standard[i].buttons?.map(b => b.type)])
+      expect(standard[i].body_text).not.toMatch(/[\u0900-\u097F]/)
+    })
   })
 })

@@ -4,6 +4,12 @@ vi.mock('@/lib/whatsapp/bot-pause', () => ({
   assertBotRepliesEnabled: async () => {},
 }));
 
+const consent = vi.hoisted(() => ({ optedOut: vi.fn<(accountId: string, contactId: string) => Promise<boolean>>() }));
+vi.mock('@/lib/contacts/send-suppression', () => ({
+  automatedConsentRefusal: async () => null,
+  marketingOptedOut: consent.optedOut,
+}));
+
 const state = vi.hoisted(() => ({
   templateRows: [] as unknown[],
   insertedMessage: null as Record<string, unknown> | null,
@@ -63,7 +69,7 @@ vi.mock('./admin-client', () => ({
   }),
 }));
 
-import { engineSendTemplate } from './meta-send';
+import { engineSendTemplate, engineSendText } from './meta-send';
 import { TemplateSendRefusedError } from '@/lib/whatsapp/template-send-params';
 
 type FetchResult = { ok: boolean; json: () => Promise<unknown> };
@@ -117,6 +123,7 @@ beforeEach(() => {
   state.numbers = SINGLE_NUMBER;
   state.conversationNumber = null;
   fetchMock.mockClear();
+  consent.optedOut.mockReset().mockResolvedValue(false);
   vi.stubGlobal('fetch', fetchMock);
 });
 
@@ -248,5 +255,77 @@ describe('engineSendTemplate — two numbers in one workspace', () => {
     state.templateRows = [{ ...BASE_ROW, waba_id: 'waba-a' }];
     await expect(engineSendTemplate(SEND_ARGS)).rejects.toThrow(TemplateSendRefusedError);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('engineSendTemplate as an AI reply (v1.5-d)', () => {
+  const args = { ...SEND_ARGS, params: [], bodyValuesOnly: true as const };
+  beforeEach(() => { state.templateRows = [{ ...BASE_ROW, body_text: 'Our menu', status: 'APPROVED' }]; });
+  it('marks the message, checks right before the send and reports it before saving', async () => {
+    const order: string[] = [];
+    await engineSendTemplate({ ...args, aiGenerated: true,
+      beforeSend: async () => { order.push(`check:${fetchMock.mock.calls.length}`); },
+      onSent: () => { order.push(`sent:${state.insertedMessage === null}`); } });
+    expect(order).toEqual(['check:0', 'sent:true']);
+    expect(state.insertedMessage).toMatchObject({ ai_generated: true });
+  });
+  it('sends nothing when the check refuses, and an automation stores no AI mark', async () => {
+    await expect(engineSendTemplate({ ...args, beforeSend: async () => { throw new Error('Human takeover'); } })).rejects.toThrow('Human takeover');
+    expect(fetchMock).not.toHaveBeenCalled();
+    await engineSendTemplate(args);
+    expect(state.insertedMessage).not.toHaveProperty('ai_generated');
+  });
+});
+
+describe('engineSendText with a last check (v1.5-g)', () => {
+  const args = { accountId: 'acct-1', userId: 'u-1', conversationId: 'cv-1', contactId: 'ct-1', text: 'Still want it?' };
+  it('runs the check right before the provider call', async () => {
+    const order: string[] = [];
+    await engineSendText({ ...args, beforeSend: async () => { order.push(`check:${fetchMock.mock.calls.length}`); } });
+    expect(order).toEqual(['check:0']);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it('sends nothing and stores nothing when the check refuses', async () => {
+    await expect(engineSendText({ ...args, beforeSend: async () => { throw new Error('Stood down'); } })).rejects.toThrow('Stood down');
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(state.insertedMessage).toBeNull();
+  });
+  it('sends as before without a check', async () => {
+    await engineSendText(args);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(state.insertedMessage).toMatchObject({ content_text: 'Still want it?' });
+  });
+});
+
+describe('engineSendTemplate — marketing opt-out', () => {
+  const marketing = { ...BASE_ROW, category: 'Marketing' };
+
+  // automatedConsentRefusal answers null here, as with CONSENT_STATUS_V2_ENABLED off: this check does not depend on it.
+  it('refuses a MARKETING template for an opted-out contact before Meta is called', async () => {
+    state.templateRows = [marketing];
+    consent.optedOut.mockResolvedValue(true);
+    const beforeSend = vi.fn(async () => {});
+    await expect(engineSendTemplate({ ...SEND_ARGS, beforeSend })).rejects.toMatchObject({ name: 'ConsentSuppressedError' });
+    expect(consent.optedOut).toHaveBeenCalledWith('acct-1', 'ct-1');
+    expect(beforeSend).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(state.insertedMessage).toBeNull();
+  });
+
+  it('sends a MARKETING template to a contact that has not opted out', async () => {
+    state.templateRows = [marketing];
+    await engineSendTemplate(SEND_ARGS);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask for a utility template, an unknown template or a text', async () => {
+    consent.optedOut.mockResolvedValue(true);
+    state.templateRows = [BASE_ROW];
+    await engineSendTemplate(SEND_ARGS);
+    state.templateRows = [];
+    await engineSendTemplate(SEND_ARGS);
+    await engineSendText({ accountId: 'acct-1', userId: 'u-1', conversationId: 'cv-1', contactId: 'ct-1', text: 'Hello' });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(consent.optedOut).not.toHaveBeenCalled();
   });
 });

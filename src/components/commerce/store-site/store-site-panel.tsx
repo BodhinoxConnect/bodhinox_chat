@@ -1,264 +1,267 @@
 "use client";
 
 /**
- * Commerce → Online store (store plan Phase 1): the public shop's setup
- * checklist, its address and publish switch, a share link and QR code, and
- * how buyers order (WhatsApp code and/or "Order on WhatsApp"). Template,
- * brand, sections, menus and pages live in the theme editor
- * (/commerce/store/editor, Phase 2), which publishes through a draft.
- * Admins edit; agents read (the API and RLS enforce the same rule). Every
- * value is validated again on the server.
+ * Commerce → Online store: the theme in use as a live picture, the setup steps that are left, the theme
+ * library, and the shop's details (address and link, ordering, who can see it, redirects) as rows that each
+ * open their own dialog. Sections, colors, menus and pages are edited in the builder
+ * (/commerce/store/editor), which publishes through a draft; using a theme here also only changes that draft.
+ * Admins edit; agents read (the API and RLS enforce the same rule). Every value is validated again on the server.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Check, Circle, Copy, Download, ExternalLink, Loader2, Paintbrush } from "lucide-react";
+import { ChevronRight, Circle, ExternalLink, TriangleAlert } from "lucide-react";
 import { authFetch } from "@/lib/auth/client";
 import { useCan } from "@/hooks/use-can";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
-import type { ShopSiteView } from "@/lib/commerce/shop-site";
-import { ShopAccessCard } from "./shop-access-card";
-import { RedirectsCard } from "./redirects-card";
-import { encodeQr, qrSvgPath } from "@/lib/qr/encode";
-import { OptionSelect } from "@/components/ui/option-select";
+import { InlineError } from "@/components/ui/inline-error";
+import { ShopBrandingCard } from "./shop-branding-card";
+import { ShopDomainCard } from "./shop-domain-card";
 import { PageHeader } from "@/components/ui/page-header";
 import { FeatureLocked } from "@/components/billing/feature-locked";
+import { Skeleton } from "@/components/dashboard/skeleton";
+import type { ChecklistItem, ShopSiteView } from "@/lib/commerce/shop-site";
+import type { ShopDocument } from "@/lib/commerce/shop-sections";
+import type { ThemeEditorView } from "@/lib/commerce/shop-theme";
+import { currentTheme } from "@/lib/commerce/shop-theme-library";
+import { cn } from "@/lib/utils";
+import { RedirectsSheet, useRedirects } from "./redirects-card";
+import { ShopAccessDialog, useShopAccess } from "./shop-access-card";
+import { CurrentThemeCard, type ShopStatus } from "./store-current-theme";
+import { AddressDialog, OrderingDialog } from "./store-dialogs";
+import { ThemeGallery } from "./theme-gallery";
 
-function QrCode({ url, label }: { url: string; label: string }) {
-  const { path, size } = useMemo(() => {
-    try {
-      const modules = encodeQr(url);
-      return { path: qrSvgPath(modules), size: modules.length + 8 };
-    } catch {
-      return { path: "", size: 0 };
-    }
-  }, [url]);
-  if (!path) return null;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
-  const download = () => {
-    const blob = new Blob([svg], { type: "image/svg+xml" });
-    const href = URL.createObjectURL(blob);
-    const a = Object.assign(document.createElement("a"), { href, download: "shop-qr.svg" });
-    a.click();
-    URL.revokeObjectURL(href);
-  };
-  return (
-    <div className="flex flex-col items-start gap-2">
-      <svg viewBox={`0 0 ${size} ${size}`} className="size-40 rounded-md border bg-white" shapeRendering="crispEdges" role="img" aria-label={label}>
-        <rect width="100%" height="100%" fill="#fff" />
-        <path d={path} fill="#000" />
-      </svg>
-      <Button type="button" variant="outline" size="sm" onClick={download}><Download className="size-4" />{label}</Button>
-    </div>
-  );
-}
+type Detail = "address" | "ordering" | "access" | "redirects";
+/** Where the setup steps and links from other pages point, and what opens there. */
+const ANCHORS: Record<string, Detail> = { "#publish": "address", "#ordering": "ordering" };
+const EDITOR = "/commerce/store/editor";
+const THEME_API = "/api/commerce/store-site/theme";
+const headerButton = "min-h-11 sm:min-h-9";
+
+const readTheme = async (): Promise<ThemeEditorView | "error"> => {
+  const res = await authFetch(THEME_API, { cache: "no-store" }).catch(() => null);
+  return res?.ok ? (await res.json()) as ThemeEditorView : "error";
+};
 
 export function StoreSitePanel() {
   const t = useTranslations("Commerce.storeSite");
+  const tl = useTranslations("Commerce.storeThemes");
   const te = useTranslations("Commerce.settings.errors");
+  const router = useRouter();
   const canEdit = useCan("edit-settings");
   const [view, setView] = useState<ShopSiteView | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [planLocked, setPlanLocked] = useState(false);
-  const [draft, setDraft] = useState<ShopSiteView["site"] | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [theme, setTheme] = useState<ThemeEditorView | "error" | null>(null);
+  const [open, setOpen] = useState<Detail | null>(null);
+  const { access, setAccess, reload: reloadAccess } = useShopAccess();
+  const { redirects, reload: reloadRedirects } = useRedirects();
 
+  const load = useCallback(() => authFetch("/api/commerce/store-site", { cache: "no-store" })
+    .then(async (res) => {
+      // 402: the plan does not include the online store (the shell usually shows this first).
+      if (res.status === 402) return setPlanLocked(true);
+      if (!res.ok) throw new Error(String(res.status));
+      setView((await res.json()) as ShopSiteView);
+      setLoadError(false);
+      const anchor = window.location.hash;
+      if (ANCHORS[anchor]) setOpen(ANCHORS[anchor]);
+      // The page was still loading when the browser looked for the anchor.
+      if (anchor) requestAnimationFrame(() => document.getElementById(anchor.slice(1))?.scrollIntoView({ block: "center" }));
+    })
+    .catch(() => setLoadError(true)), []);
+  useEffect(() => { void load(); }, [load]);
   useEffect(() => {
-    authFetch("/api/commerce/store-site", { cache: "no-store" })
-      .then(async (res) => {
-        // 402: the plan does not include the online store (the shell usually shows this first).
-        if (res.status === 402) return setPlanLocked(true);
-        if (!res.ok) throw new Error(String(res.status));
-        const data = (await res.json()) as ShopSiteView;
-        setView(data);
-        setDraft(data.site);
-      })
-      .catch(() => setLoadError(true));
+    let live = true;
+    void readTheme().then((next) => { if (live) setTheme(next); });
+    return () => { live = false; };
   }, []);
 
-  if (planLocked) return <FeatureLocked feature="storefront" />;
-  if (loadError) return <p className="text-sm text-destructive" role="alert">{t("loadError")}</p>;
-  if (!view || !draft) return <Loader2 className="size-5 animate-spin text-muted-foreground" aria-label={t("loading")} />;
+  if (planLocked) return <div className="space-y-4"><FeatureLocked feature="storefront" /><ShopDomainCard canEdit={canEdit} locked /></div>;
+  if (loadError) return <div data-support-area="commerce.store"><InlineError message={t("loadError")} onRetry={() => void load()} /></div>;
+  if (!view) return (
+    <div className="mx-auto w-full max-w-5xl space-y-6" role="status" aria-label={t("loading")}>
+      <Skeleton className="h-9 w-48" /><Skeleton className="aspect-[2/1] w-full rounded-xl" /><Skeleton className="h-48 w-full rounded-xl" />
+    </div>
+  );
 
-  const doneCount = view.checklist.filter((i) => i.done).length;
-  const shopUrl = view.site.url;
-  const selectedNumber = view.numbers.find((n) => n.id === draft.whatsappConfigId) ?? null;
-  const templates = view.otpTemplates.filter((tpl) => !selectedNumber?.wabaId || !tpl.wabaId || tpl.wabaId === selectedNumber.wabaId);
+  const { site } = view;
+  const close = () => {
+    setOpen(null);
+    // Closing a dialog a link opened: a reload must not open it again.
+    if (ANCHORS[window.location.hash]) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+  };
 
-  const save = async () => {
-    setSaving(true);
+  const saveSite = async (next: ShopSiteView["site"]): Promise<boolean> => {
     const res = await authFetch("/api/commerce/store-site", {
       method: "PUT", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        expectedVersion: draft.version, handle: draft.handle, published: draft.published,
-        whatsappConfigId: draft.whatsappConfigId, whatsappPhone: draft.whatsappPhone, otpTemplateId: draft.otpTemplateId,
+        expectedVersion: next.version, handle: next.handle, published: next.published,
+        whatsappConfigId: next.whatsappConfigId, whatsappPhone: next.whatsappPhone, otpTemplateId: next.otpTemplateId,
       }),
     }).catch(() => null);
-    setSaving(false);
-    const data = (await res?.json().catch(() => ({}))) as ShopSiteView & { code?: string; field?: string };
-    if (!res?.ok) {
-      const code = typeof data.code === "string" ? data.code : "invalid";
-      toast.error(data.field ? `${te(code as never)} (${data.field})` : te(code as never));
-      return;
+    const data = (await res?.json().catch(() => ({}))) as (ShopSiteView & { code?: string; field?: string }) | undefined;
+    if (!res?.ok || !data) {
+      const code = data?.code && te.has(data.code as never) ? data.code : "invalid";
+      toast.error(data?.field ? `${te(code as never)} (${data.field})` : te(code as never));
+      return false;
     }
     setView(data);
-    setDraft(data.site);
     toast.success(t("saved"));
+    // The address shows in the theme's preview, in the redirects and (the first time) unlocks the other rows.
+    void Promise.all([readTheme().then(setTheme), reloadAccess(), reloadRedirects()]);
+    return true;
   };
 
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(shopUrl);
-      toast.success(t("copied"));
-    } catch {
-      toast.error(t("copyFailed"));
+  /** Saves the theme as the draft, with the same version check as the builder, then opens the builder. */
+  const saveTheme = async (document: ShopDocument) => {
+    if (!theme || theme === "error") return;
+    const res = await authFetch(THEME_API, {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ account: theme.accountId, expectedDraftVersion: theme.draftVersion, document }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      const data = (await res?.json().catch(() => ({}))) as { code?: string } | undefined;
+      toast.error(data?.code && te.has(data.code as never) ? te(data.code as never) : te("invalid"));
+      if (res?.status === 409) setTheme(await readTheme());
+      return;
     }
+    const preset = currentTheme(document);
+    if (preset) toast.success(t("themeSaved", { name: tl(`themes.${preset.id}.name` as never) }));
+    router.push(EDITOR);
   };
+
+  const status: ShopStatus = !site.published ? "hidden" : !access || access.mode === "open" ? "live" : access.mode;
+  const left = view.checklist.filter((item) => !item.done);
+  const number = view.numbers.find((n) => n.id === site.whatsappConfigId);
+  const way = site.otpTemplateId && site.whatsappPhone ? t("withCode") : site.otpTemplateId ? t("codeOnly") : site.whatsappPhone ? t("chatOnly") : null;
+  const ordering = number && way ? `${way} · ${number.name ?? site.whatsappPhone ?? ""}${number.connected ? "" : ` (${t("disconnected")})`}` : t("orderingOff");
+  const themeReady = theme && theme !== "error" && theme.ready ? theme : null;
+  const detailButton = (detail: Detail, ready: boolean) => (
+    <Button type="button" variant="outline" size="sm" className="min-h-11 shrink-0 sm:min-h-8" disabled={!ready} aria-haspopup="dialog"
+      aria-label={`${canEdit ? t("change") : t("view")}: ${t(`rows.${detail}`)}`} onClick={() => setOpen(detail)}>
+      {canEdit ? t("change") : t("view")}
+    </Button>
+  );
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-5">
-      <PageHeader
-        className="mb-0"
-        title={t("title")}
-        subtitle={t("subtitle")}
-        primaryAction={view.site.saved && view.site.published ? (
-          <a href={shopUrl} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline", className: "min-h-11 sm:min-h-8" })}>
-            <ExternalLink className="size-4" />{t("openShop")}
-          </a>
-        ) : undefined}
-      />
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-8" data-support-area="commerce.store">
+      <PageHeader className="mb-0" titleInBar title={t("title")} primaryAction={(
+        <>
+          {site.saved && site.published && (
+            <a href={site.url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline", className: headerButton })}>
+              <ExternalLink className="size-4" aria-hidden />{t("openShop")}
+            </a>
+          )}
+          {site.saved
+            ? <Link href={EDITOR} className={buttonVariants({ className: headerButton })}>{t("openEditor")}</Link>
+            : canEdit && <Button type="button" className={headerButton} onClick={() => setOpen("address")}>{t("setAddress")}</Button>}
+        </>
+      )}>
+        <p className="min-w-0 flex-1 text-sm text-muted-foreground">{t("subtitle")}</p>
+      </PageHeader>
 
-      {view.limits.length > 0 && (
-        <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
-          <p className="font-medium">{t("limits.title")}</p>
-          <ul className="mt-1 list-disc space-y-1 pl-5">
-            {view.limits.map((hit) => <li key={hit.key}>{t(`limits.${hit.key}`, { limit: hit.limit })}</li>)}
-          </ul>
-        </div>
+      {!site.saved ? (
+        <section id="template" className="rounded-group border border-separator bg-grouped-surface px-4 py-5 sm:px-6">
+          <h2 className="text-base font-semibold">{t("startTitle")}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{t("editorNeedsSave")}</p>
+        </section>
+      ) : theme === "error" ? (
+        <section id="template" className="rounded-group border border-separator bg-grouped-surface">
+          <InlineError onRetry={() => { setTheme(null); void readTheme().then(setTheme); }} />
+        </section>
+      ) : themeReady ? <CurrentThemeCard view={themeReady} status={status} /> : <Skeleton className="aspect-[2/1] w-full rounded-xl" />}
+
+      {left.length > 0 && <SetupCard left={left} total={view.checklist.length} onOpen={setOpen} />}
+
+      {themeReady && (
+        <section aria-labelledby="store-themes" className="space-y-4">
+          <div>
+            <h2 id="store-themes" className="text-lg font-semibold">{t("libraryTitle")}</h2>
+            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{t("libraryHint")}</p>
+          </div>
+          <ThemeGallery view={themeReady} doc={themeReady.draft} canEdit={canEdit} compact onUse={(doc) => void saveTheme(doc)} />
+        </section>
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("checklistTitle")}</CardTitle>
-          <CardDescription>{t("checklistProgress", { done: doneCount, total: view.checklist.length })}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {view.checklist.map((item) => (
-              <li key={item.key}>
-                <Link href={item.href} className="flex items-center gap-2 rounded-md p-2 text-sm hover:bg-muted">
-                  {item.done ? <Check className="size-4 text-emerald-600" aria-hidden /> : <Circle className="size-4 text-muted-foreground" aria-hidden />}
-                  <span className={item.done ? "text-muted-foreground line-through" : ""}>{t(`checklist.${item.key}`)}</span>
-                  <span className="sr-only">{item.done ? t("done") : t("todo")}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </CardContent>
-      </Card>
-
-      <Card id="publish">
-        <CardHeader>
-          <CardTitle>{t("addressTitle")}</CardTitle>
-          <CardDescription>{t("addressHint")}</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-5 md:grid-cols-[1fr_auto]">
-          <div className="space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="shop-handle">{t("handle")}</Label>
-              <div className="flex items-center gap-1 text-sm">
-                <span className="shrink-0 text-muted-foreground">/s/</span>
-                <Input id="shop-handle" value={draft.handle} disabled={!canEdit} maxLength={40}
-                  onChange={(e) => setDraft({ ...draft, handle: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "") })} />
-              </div>
-              <p className="text-xs text-muted-foreground">{t("handleHint")}</p>
+      <section aria-labelledby="store-details" className="space-y-3">
+        <h2 id="store-details" className="text-lg font-semibold">{t("detailsTitle")}</h2>
+        {view.limits.length > 0 && (
+          <div role="status" className="flex gap-2.5 text-sm">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+            <div>
+              <p className="font-medium">{t("limits.title")}</p>
+              <ul className="mt-0.5 space-y-0.5 text-muted-foreground">
+                {view.limits.map((hit) => <li key={hit.key}>{t(`limits.${hit.key}`, { limit: hit.limit })}</li>)}
+              </ul>
             </div>
-            <div className="flex items-center gap-3">
-              <Switch id="shop-published" checked={draft.published} disabled={!canEdit} onCheckedChange={(on) => setDraft({ ...draft, published: on })} />
-              <Label htmlFor="shop-published">{draft.published ? t("published") : t("hidden")}</Label>
-            </div>
-            {view.site.saved && (
-              <div className="flex flex-wrap items-center gap-2">
-                <code className="rounded bg-muted px-2 py-1 text-xs">{shopUrl}</code>
-                <Button type="button" size="sm" variant="outline" onClick={copy}><Copy className="size-4" />{t("copyLink")}</Button>
-              </div>
-            )}
-            <p className="text-xs text-muted-foreground">{t("shareHint")}</p>
           </div>
-          {view.site.saved && <QrCode url={shopUrl} label={t("downloadQr")} />}
-        </CardContent>
-      </Card>
-
-      <Card id="template">
-        <CardHeader>
-          <CardTitle>{t("editorTitle")}</CardTitle>
-          <CardDescription>{t("editorHint")}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {view.site.saved
-            ? <Link href="/commerce/store/editor" className={buttonVariants()}><Paintbrush className="size-4" />{t("openEditor")}</Link>
-            : <p className="text-sm text-muted-foreground">{t("editorNeedsSave")}</p>}
-        </CardContent>
-      </Card>
-
-      <Card id="ordering">
-        <CardHeader>
-          <CardTitle>{t("orderingTitle")}</CardTitle>
-          <CardDescription>{t("orderingHint")}</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="shop-number">{t("number")}</Label>
-            <OptionSelect fit
-              id="shop-number"
-              className="w-full"
-              disabled={!canEdit}
-              value={draft.whatsappConfigId ?? ""}
-              onValueChange={(v) => setDraft({ ...draft, whatsappConfigId: v || null, otpTemplateId: null })}
-              options={[
-                { value: "", label: t("noNumber") },
-                ...view.numbers.map((n) => ({ value: n.id, label: `${n.name ?? n.id.slice(0, 8)}${n.connected ? "" : ` (${t("disconnected")})`}` })),
-              ]}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="shop-wa-phone">{t("whatsappPhone")}</Label>
-            <Input id="shop-wa-phone" inputMode="tel" disabled={!canEdit || !draft.whatsappConfigId} placeholder="919876543210"
-              value={draft.whatsappPhone ?? ""} onChange={(e) => setDraft({ ...draft, whatsappPhone: e.target.value || null })} />
-            <p className="text-xs text-muted-foreground">{t("whatsappPhoneHint")}</p>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="shop-otp-template">{t("otpTemplate")}</Label>
-            <OptionSelect fit
-              id="shop-otp-template"
-              className="w-full"
-              disabled={!canEdit || !draft.whatsappConfigId}
-              value={draft.otpTemplateId ?? ""}
-              onValueChange={(v) => setDraft({ ...draft, otpTemplateId: v || null })}
-              options={[
-                { value: "", label: t("noOtp") },
-                ...templates.map((tpl) => ({ value: tpl.id, label: `${tpl.name}${tpl.language ? ` (${tpl.language})` : ""}` })),
-              ]}
-            />
-            <p className="text-xs text-muted-foreground">{templates.length ? t("otpHint") : t("otpNoneHint")}</p>
-          </div>
-        </CardContent>
-      </Card>
-
-      <ShopAccessCard canEdit={canEdit} />
-
-      <RedirectsCard canEdit={canEdit} />
-
-      {canEdit && (
-        <div className="sticky bottom-4 flex justify-end">
-          <Button type="button" onClick={save} disabled={saving}>{saving && <Loader2 className="size-4 animate-spin" />}{t("save")}</Button>
+        )}
+        <div className="overflow-hidden rounded-group border border-separator bg-grouped-surface">
+          <DetailRow id="publish" label={t("rows.address")} value={site.saved ? `${site.url.replace(/^https?:\/\//, "")}${site.published ? "" : ` (${t("notPublished")})`}` : t("noAddress")}
+            action={detailButton("address", true)} />
+          <DetailRow id="ordering" label={t("rows.ordering")} value={ordering} action={detailButton("ordering", site.saved)} />
+          <DetailRow id="access" label={t("rows.access")} value={access ? t(`access.modes.${access.mode}`) : "–"} action={detailButton("access", site.saved && !!access)} />
+          <DetailRow id="redirects" label={t("rows.redirects")} value={redirects ? t("redirectCount", { count: redirects.rules.length }) : "–"}
+            action={detailButton("redirects", site.saved && !!redirects)} />
         </div>
-      )}
+      </section>
+
+      {/* v1.4-f: the shop on its own domain; v1.4-g: without the Bodhinox name. Each card shows only while its switch is on. */}
+      <ShopDomainCard canEdit={canEdit} />
+      {view.branding && <ShopBrandingCard branding={view.branding} shopSaved={view.site.saved} canEdit={canEdit}
+        onSaved={(branding) => setView((now) => now && { ...now, branding })} />}
+
+      {open === "address" && <AddressDialog view={view} canEdit={canEdit} onSave={saveSite} onClose={close} />}
+      {open === "ordering" && site.saved && <OrderingDialog view={view} canEdit={canEdit} onSave={saveSite} onClose={close} />}
+      {open === "access" && access && <ShopAccessDialog access={access} canEdit={canEdit} onSaved={setAccess} onClose={close} />}
+      {open === "redirects" && redirects && <RedirectsSheet redirects={redirects} canEdit={canEdit} onChanged={reloadRedirects} onClose={close} />}
+    </div>
+  );
+}
+
+/** Only the steps that are left, with how far the setup is. */
+function SetupCard({ left, total, onOpen }: { left: ChecklistItem[]; total: number; onOpen: (detail: Detail) => void }) {
+  const t = useTranslations("Commerce.storeSite");
+  const done = total - left.length;
+  const row = "flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-muted/60 sm:px-6";
+  return (
+    <section aria-labelledby="store-setup" className="overflow-hidden rounded-group border border-separator bg-grouped-surface">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 pb-3 pt-4 sm:px-6">
+        <h2 id="store-setup" className="text-base font-semibold">{t("checklistTitle")}</h2>
+        <span className="text-sm text-muted-foreground">{t("checklistProgress", { done, total })}</span>
+        <span className="h-1.5 w-full overflow-hidden rounded-full bg-muted sm:ml-auto sm:w-40" aria-hidden>
+          <span className="block h-full rounded-full bg-primary" style={{ width: `${(done / total) * 100}%` }} />
+        </span>
+      </div>
+      <ul className="divide-y divide-separator border-t border-separator">
+        {left.map((item) => {
+          // The look is chosen once the shop has an address, so both of those steps start there.
+          const detail = item.key === "template" ? "address" : ANCHORS[item.href];
+          const content = (
+            <><Circle className="size-4 shrink-0 text-muted-foreground" aria-hidden /><span className="min-w-0 flex-1">{t(`checklist.${item.key}`)}</span>
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden /></>
+          );
+          return (
+            <li key={item.key}>
+              {detail ? <button type="button" className={row} onClick={() => onOpen(detail)}>{content}</button> : <Link href={item.href} className={row}>{content}</Link>}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function DetailRow({ id, label, value, action }: { id: string; label: string; value: string; action: ReactNode }) {
+  return (
+    <div id={id} className={cn("flex items-center gap-4 px-4 py-3.5 sm:px-6", "not-first:border-t not-first:border-separator")}>
+      <div className="min-w-0 flex-1 sm:grid sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-6">
+        <p className="text-sm font-medium">{label}</p>
+        <p className="mt-0.5 break-words text-sm text-muted-foreground [overflow-wrap:anywhere] sm:mt-0">{value}</p>
+      </div>
+      {action}
     </div>
   );
 }

@@ -2,76 +2,56 @@
 import { authFetch } from '@/lib/auth/client';
 
 import { useEffect, useRef, useState, useCallback } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import {
-  Eye,
-  EyeOff,
-  Copy,
   CheckCircle2,
   XCircle,
   Loader2,
-  ExternalLink,
-  Zap,
   AlertTriangle,
   RotateCcw,
-  Store,
 } from 'lucide-react';
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
-import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
-import { PageLoading } from '@/components/ui/page-loading';
 import { useConfirm } from '@/components/ui/confirm-dialog';
-import { Input } from '@/components/ui/input';
 import { GroupedListRow } from '@/components/ui/grouped-list';
-import { SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow, SettingsSwitchRow } from './settings-row';
+import { SettingsGroup, SettingsSwitchRow, SettingsLoading } from './settings-row';
 import { IceBreakersCard } from './ice-breakers-card';
 import { FormsEncryptionCard } from './forms-encryption-card';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SettingsPanelHead } from './settings-panel-head';
-import {
-  Accordion,
-  AccordionItem,
-  AccordionTrigger,
-  AccordionContent,
-} from '@/components/ui/accordion';
+import { ChannelGlyph } from '@/components/inbox/channel-glyph';
+import { ChannelEnableRow, useChannelEnabled } from './channel-enable-row';
 import type { WhatsAppConfig as WhatsAppConfigType } from '@/types';
+import { CallRecordingCard } from './numbers/call-recording-card';
 import { NumbersList } from './numbers/numbers-list';
+import { NumberSummaryCard } from './numbers/number-summary-card';
+import { MetaErrorDetails, type MetaErrorMeta } from './numbers/meta-error-details';
+import { TokenConnectForm, type MetaFailure, type WhatsAppHealth } from './numbers/token-connect-form';
+import { ConsentKeywordsCard } from './consent-keywords-card';
+import { SendGuardCard } from './send-guard-card';
+import { ConsentPolicySection } from './consent-policy-section';
+import { embeddedSignupPublicConfig } from '@/lib/whatsapp/embedded-signup';
+import { SignupPinDialog, type EmbeddedSignupConnected } from './numbers/embedded-signup-button';
+import { WhatsAppLinkCard } from './numbers/whatsapp-link-card';
+import { FinishSetupChecklist, showsSetupChecklist } from './numbers/finish-setup-checklist';
+import { TrackedLinksCard } from './numbers/tracked-links-card';
+import { chatSourceTrackingUiEnabled } from '@/lib/chat-links/config';
 import { WhatsAppConnectChooser } from './numbers/whatsapp-connect-chooser';
 import { BusinessProfileDialog } from './numbers/business-profile-dialog';
 import { GreenTickChecklist } from './numbers/green-tick-checklist';
 import { numberLabel, useWhatsAppNumbers } from './numbers/use-whatsapp-numbers';
 
-const MASKED_TOKEN = '••••••••••••••••';
-
 type ConnectionStatus = 'connected' | 'disconnected' | 'unknown';
 // 'number_disconnected': an admin disconnected this number; it needs reconnecting, not fixing.
 type ResetReason = 'token_corrupted' | 'meta_api_error' | 'number_disconnected' | null;
 
-// Meta ids are decimal digit strings — mirrors the server-side check in
-// POST /api/whatsapp/config so the obvious paste mistakes get a named
-// field before a round-trip.
-const META_ID_RE = /^\d+$/;
-
-// `meta` object the config route attaches to every failed Meta call
-// (issue #505): what a user quotes to Meta support.
-type MetaErrorMeta = {
-  code: number | null;
-  subcode: number | null;
-  fbtrace_id: string | null;
-  step: string;
-  field?: string | null;
-  message?: string | null;
-};
-type MetaFailure = { message: string; meta: MetaErrorMeta | null };
-type WabaSubscription = {
-  checked: boolean;
-  subscribed: boolean | null;
-  app_id_match: boolean | null;
-  error?: string;
-};
+type WabaSubscription = NonNullable<WhatsAppHealth['waba_subscription']>;
 
 /** What a failed health check (GET /api/whatsapp/config) asks the user to do. */
 function healthResetReason(payload: { needs_reset?: boolean; reason?: string }): ResetReason {
@@ -81,16 +61,72 @@ function healthResetReason(payload: { needs_reset?: boolean; reason?: string }):
   return null;
 }
 
+/** The WhatsApp page's tabs, kept in the address as ?section= (Numbers, the first, leaves it out). */
+const WHATSAPP_TABS = ['numbers', 'links', 'conversations', 'calls', 'advanced'] as const;
+type WhatsAppTab = (typeof WHATSAPP_TABS)[number];
+
+function useWhatsAppTab() {
+  const searchParams = useSearchParams();
+  const fromUrl = searchParams.get('section');
+  // Local state switches at once; the address follows with replace, so Back leaves the page, not the tab.
+  const [tab, setTabState] = useState<WhatsAppTab>(
+    (WHATSAPP_TABS as readonly string[]).includes(fromUrl ?? '') ? (fromUrl as WhatsAppTab) : 'numbers',
+  );
+  const setTab = useCallback((next: WhatsAppTab) => {
+    setTabState(next);
+    const params = new URLSearchParams(window.location.search);
+    if (next === 'numbers') params.delete('section');
+    else params.set('section', next);
+    window.history.replaceState(null, '', `/settings?${params.toString()}`);
+  }, []);
+  // A settings search result whose card sits on another tab opens that tab before it scrolls.
+  useEffect(() => {
+    const reveal = (event: Event) => {
+      const id = (event as CustomEvent<string>).detail;
+      const owner = document.getElementById(id)?.closest<HTMLElement>('[data-wa-tab]')?.dataset.waTab;
+      if (owner) setTab(owner as WhatsAppTab);
+    };
+    window.addEventListener('settings:reveal', reveal);
+    return () => window.removeEventListener('settings:reveal', reveal);
+  }, [setTab]);
+  return [tab, setTab] as const;
+}
+
 export function WhatsAppConfig() {
   const t = useTranslations('Settings.whatsapp');
+  const enabled = useChannelEnabled('whatsapp');
+  // The two-step PIN is shown once. It lives here, above the loading and tab branches of the body,
+  // because connecting a number reloads the body. It keeps its workspace: another tab can switch this page to another
+  // one, which must not show it.
+  const { accountId } = useAuth();
+  const [pin, setPin] = useState<{ value: string; accountId: string | null } | null>(null);
+  return (
+    <section className="animate-in fade-in-50 duration-200">
+      <SettingsPanelHead
+        title={t('title')}
+        icon={<ChannelGlyph channel="whatsapp" className="size-8" />}
+        description={t('description')}
+      />
+      <div className="space-y-6">
+        <ChannelEnableRow channel="whatsapp" />
+        {/* WhatsApp off for this workspace: only the switch above, no numbers are loaded. */}
+        {enabled === null ? <SettingsLoading rows={4} /> : enabled ? <WhatsAppConfigBody onPin={(value) => setPin({ value, accountId })} /> : null}
+      </div>
+      <SignupPinDialog pin={pin && pin.accountId === accountId ? pin.value : null} onClose={() => setPin(null)} />
+    </section>
+  );
+}
+
+function WhatsAppConfigBody({ onPin }: { onPin: (pin: string) => void }) {
+  const t = useTranslations('Settings.whatsapp');
   const tn = useTranslations('whatsappNumbers');
-  const { formatWith } = useWorkspaceTime();
   const confirm = useConfirm();
+  const [tab, setTab] = useWhatsAppTab();
+  const { formatWith } = useWorkspaceTime();
   const db = createClient();
   // A workspace can connect several numbers (whatsapp_config rows keyed by
-  // account_id). The list at the top picks which one the form below edits;
-  // "Add number manually" empties the form to connect another one. Every
-  // read is keyed off `accountId` so all members see the same numbers.
+  // account_id). The list at the top picks which one the page shows.
+  // Every read is keyed off `accountId` so all members see the same numbers.
   const {
     user,
     accountId,
@@ -100,16 +136,29 @@ export function WhatsAppConfig() {
   } = useAuth();
 
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [testing, setTesting] = useState(false);
   const [resetting, setResetting] = useState(false);
-  const [showToken, setShowToken] = useState(false);
   const [config, setConfig] = useState<WhatsAppConfigType | null>(null);
-  const { numbers, reload: reloadNumbers } = useWhatsAppNumbers();
+  const { numbers, reload: reloadNumbers, manualConnect } = useWhatsAppNumbers();
+  // On a narrow screen the tab bar scrolls sideways: keep the open tab in view.
+  useEffect(() => {
+    const list = document.querySelector<HTMLElement>('[data-wa-tabs]');
+    const active = list?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!list || !active) return;
+    const l = list.getBoundingClientRect();
+    const a = active.getBoundingClientRect();
+    list.scrollTo({ left: list.scrollLeft + a.left - l.left - (l.width - a.width) / 2 });
+  }, [tab, loading, config, numbers.length]);
   const selectedNumber = config ? numbers.find((n) => n.id === config.id) ?? null : null;
-  // True while the form is connecting an additional number.
+  // True while another number is being connected with an access token.
   const [adding, setAdding] = useState(false);
-  // The business profile dialog of the number the form is showing.
+  // Once Embedded Signup is configured, "Connect with Facebook" is how numbers connect. The
+  // access-token form stays for numbers connected by token, for owners and platform admins
+  // (manualConnect, through the chooser's Advanced option) and while adding a number that way.
+  const signupConfigured = embeddedSignupPublicConfig() !== null;
+  const showTokenForm = !signupConfigured || adding
+    || (config !== null && (selectedNumber?.onboarded_via !== 'embedded_signup' || manualConnect));
+  const [saveFailure, setSaveFailure] = useState<MetaFailure | null>(null);
+  // The business profile dialog of the number the page is showing.
   const [profileOpen, setProfileOpen] = useState(false);
   const [connectionStatus, setConnectionStatus] =
     useState<ConnectionStatus>('unknown');
@@ -118,30 +167,19 @@ export function WhatsAppConfig() {
   // Structured details of the last failed Meta call (health check or
   // save) — rendered as small muted text under the actionable message.
   const [statusMeta, setStatusMeta] = useState<MetaErrorMeta | null>(null);
-  const [saveFailure, setSaveFailure] = useState<MetaFailure | null>(null);
   const [wabaSubscription, setWabaSubscription] =
     useState<WabaSubscription | null>(null);
-  // Guards against re-hydrating the form when the load effect below
+  // Guards against reloading the page state when the load effect below
   // re-runs for reasons unrelated to actually switching accounts —
   // e.g. the auth client's onAuthStateChange fires a token refresh (new
   // `user` object, profileLoading flips true/false) when the browser
   // tab regains focus. Without this, that churn calls fetchConfig()
-  // again and overwrites whatever the user typed but hadn't saved yet.
+  // again and flashes the page back to its loading state.
   const loadedAccountIdRef = useRef<string | null>(null);
 
-  const [phoneNumberId, setPhoneNumberId] = useState('');
-  const [wabaId, setWabaId] = useState('');
-  const [accessToken, setAccessToken] = useState('');
-  const [verifyToken, setVerifyToken] = useState('');
-  const [pin, setPin] = useState('');
-  const [tokenEdited, setTokenEdited] = useState(false);
-  const [verifyEdited, setVerifyEdited] = useState(false);
-
   // Inbound-media mirror (issue #466). Unlike everything else on this
-  // page it is NOT part of handleSave: that path insists on re-entering
-  // the access token so it can re-verify with Meta, which is a silly
-  // toll to pay for flipping a boolean. The switch writes straight to
-  // the row instead — RLS (migration 017) restricts whatsapp_config
+  // page it writes straight to the row (no token
+  // re-entry just to flip a boolean) — RLS (migration 017) restricts whatsapp_config
   // UPDATE to admins, hence the canEditSettings gate below; without it
   // a viewer's toggle would match zero rows and appear to work.
   const [mirrorMedia, setMirrorMedia] = useState(true);
@@ -166,10 +204,24 @@ export function WhatsAppConfig() {
   const [registrationProbe, setRegistrationProbe] =
     useState<RegistrationProbe | null>(null);
 
-  const webhookUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}/api/whatsapp/webhook`
-      : '';
+  /** Shows what the health check with Meta answered (null: it could not be reached). */
+  const applyHealth = useCallback((health: WhatsAppHealth | null) => {
+    if (!health) {
+      setConnectionStatus('disconnected');
+    } else if (health.connected) {
+      setConnectionStatus('connected');
+      setResetReason(null);
+      setStatusMessage('');
+      setStatusMeta(null);
+      setWabaSubscription(health.waba_subscription ?? null);
+    } else {
+      setConnectionStatus('disconnected');
+      setResetReason(healthResetReason(health));
+      setStatusMessage(health.reason === 'disconnected' ? '' : health.message || '');
+      setStatusMeta(health.meta ?? null);
+      setWabaSubscription(null);
+    }
+  }, []);
 
   const fetchConfig = useCallback(
     async (acctId: string, wantedId: string | null) => {
@@ -194,28 +246,11 @@ export function WhatsAppConfig() {
 
         if (data) {
           setConfig(data);
-          setPhoneNumberId(data.phone_number_id || '');
-          setWabaId(data.waba_id || '');
-          setAccessToken(MASKED_TOKEN);
-          // Same treatment as the access token: the row carries the encrypted
-          // value, which is enough to know one exists. Show a mask instead of
-          // an empty box so nobody concludes the token was never saved.
-          setVerifyToken(data.verify_token ? MASKED_TOKEN : '');
-          setVerifyEdited(false);
-          setPin('');
-          setTokenEdited(false);
           // Undefined on a row read before migration 039 — treat that as
           // on, matching the webhook's own default.
           setMirrorMedia(data.mirror_inbound_media !== false);
         } else {
           setConfig(null);
-          setPhoneNumberId('');
-          setWabaId('');
-          setAccessToken('');
-          setVerifyToken('');
-          setPin('');
-          setTokenEdited(false);
-          setVerifyEdited(false);
           setMirrorMedia(true);
         }
         // Clear any stale probe result when reloading the row.
@@ -228,21 +263,7 @@ export function WhatsAppConfig() {
               `/api/whatsapp/config?id=${encodeURIComponent(data.id)}`,
               { method: 'GET' }
             );
-            const payload = await res.json();
-
-            if (payload.connected) {
-              setConnectionStatus('connected');
-              setResetReason(null);
-              setStatusMessage('');
-              setStatusMeta(null);
-              setWabaSubscription(payload.waba_subscription ?? null);
-            } else {
-              setConnectionStatus('disconnected');
-              setResetReason(healthResetReason(payload));
-              setStatusMessage(payload.reason === 'disconnected' ? '' : payload.message || '');
-              setStatusMeta(payload.meta ?? null);
-              setWabaSubscription(null);
-            }
+            applyHealth(await res.json());
           } catch (err) {
             console.error('Health check failed:', err);
             setConnectionStatus('disconnected');
@@ -261,7 +282,7 @@ export function WhatsAppConfig() {
         setLoading(false);
       }
     },
-    [db, t]
+    [db, t, applyHealth]
   );
 
   useEffect(() => {
@@ -281,25 +302,23 @@ export function WhatsAppConfig() {
     fetchConfig(accountId, null);
   }, [authLoading, profileLoading, user?.id, accountId, fetchConfig]);
 
-  // Empty the form to connect another number; the list stays as it is.
+  // After Embedded Signup: reload the list and show the number just connected
+  // (a revived number keeps its id, so its status panels must refetch too).
+  async function handleConnected(number: EmbeddedSignupConnected) {
+    await reloadNumbers();
+    if (accountId) await fetchConfig(accountId, number.id);
+  }
+
+  // The access-token form saved a number.
+  async function handleTokenSaved(id: string | null) {
+    await reloadNumbers();
+    if (accountId) await fetchConfig(accountId, id);
+  }
+
+  // Empty form to connect another number with a token; the list stays as it is.
   function startAdding() {
     setAdding(true);
-    setConfig(null);
-    setPhoneNumberId('');
-    setWabaId('');
-    setAccessToken('');
-    setVerifyToken('');
-    setPin('');
-    setTokenEdited(false);
-    setVerifyEdited(false);
-    setShowToken(false);
-    setConnectionStatus('unknown');
-    setResetReason(null);
-    setStatusMessage('');
-    setStatusMeta(null);
     setSaveFailure(null);
-    setWabaSubscription(null);
-    setRegistrationProbe(null);
   }
 
   async function handleNumbersChanged(change: { removedId?: string }) {
@@ -328,173 +347,6 @@ export function WhatsAppConfig() {
       toast.error(t('mirrorInboundSaveFailed'));
     } finally {
       setSavingMirror(false);
-    }
-  }
-
-  async function handleSave() {
-    if (!phoneNumberId.trim()) {
-      toast.error(t('phoneNumberIdRequired'));
-      return;
-    }
-    if (!META_ID_RE.test(phoneNumberId.trim())) {
-      toast.error(t('phoneNumberIdNotNumeric'));
-      return;
-    }
-    if (wabaId.trim() && !META_ID_RE.test(wabaId.trim())) {
-      toast.error(t('wabaIdNotNumeric'));
-      return;
-    }
-    if (!config && (!accessToken.trim() || !tokenEdited)) {
-      toast.error(t('accessTokenRequired'));
-      return;
-    }
-
-    try {
-      setSaving(true);
-
-      // Always POST through the API — it verifies with Meta and encrypts
-      // the access_token server-side with ENCRYPTION_KEY. Skipping this
-      // and writing direct to the database stores the token in plaintext,
-      // which then fails decryption on every subsequent health check.
-      const payload: Record<string, unknown> = {
-        phone_number_id: phoneNumberId.trim(),
-        waba_id: wabaId.trim() || null,
-        // Only sent when the user actually typed one. Left out otherwise
-        // (undefined is dropped from the JSON body) so the server keeps the
-        // stored token instead of nulling it — see resolveVerifyTokenForSave.
-        ...(verifyEdited &&
-        verifyToken.trim() &&
-        verifyToken.trim() !== MASKED_TOKEN
-          ? { verify_token: verifyToken.trim() }
-          : {}),
-        // Optional — only sent when the user filled it in. The server
-        // requires it on first save or when changing numbers; for a
-        // simple token rotation, leaving it blank skips re-register.
-        pin: pin.trim() || null,
-      };
-
-      if (tokenEdited && accessToken !== MASKED_TOKEN && accessToken.trim()) {
-        payload.access_token = accessToken.trim();
-      } else if (config) {
-        // Existing config — reuse stored encrypted token by decrypting on the
-        // server. But our POST handler requires an access_token to verify
-        // with Meta. If the user didn't change the token, we need to signal
-        // that. Simplest: require token re-entry if they're updating.
-        toast.error(t('reenterAccessToken'));
-        setSaving(false);
-        return;
-      }
-
-      const res = await authFetch('/api/whatsapp/config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        // The route names the failing step and which field to check
-        // (issue #505). Keep the details on screen — a toast is too
-        // short-lived to copy a trace id out of.
-        setSaveFailure({
-          message: data.error || t('saveFailed'),
-          meta: data.meta ?? null,
-        });
-        toast.error(data.error || t('saveFailed'), { duration: 10000 });
-        setSaving(false);
-        return;
-      }
-      setSaveFailure(null);
-
-      // The route now returns a structured outcome:
-      //   * registered=true   → number is live, events will flow
-      //   * registered=false  → credentials saved but /register
-      //                         failed; UI shows the specific error
-      //                         and a retry path. registration_error
-      //                         is human-readable from Meta.
-      if (data.registered === false && data.registration_error) {
-        setSaveFailure({
-          message: t('savedButRegistrationFailed', {
-            error: data.registration_error,
-          }),
-          meta: data.meta ?? null,
-        });
-        toast.error(
-          t('savedButRegistrationFailed', { error: data.registration_error }),
-          { duration: 12000 }
-        );
-      } else if (data.registration_skipped) {
-        // Credentials saved + verified, but /register was skipped
-        // because no PIN was supplied (e.g. a Meta test number).
-        // Don't claim the number is "Live" — point at the
-        // Registration status banner instead.
-        toast.success(t('savedRegistrationSkipped'), { duration: 10000 });
-        setPin('');
-      } else {
-        toast.success(
-          data.phone_info?.verified_name
-            ? t('liveWithName', { name: data.phone_info.verified_name })
-            : t('connectedGeneric')
-        );
-        // Clear the PIN so subsequent saves don't accidentally
-        // re-register (which would void the active subscription if
-        // the PIN became stale).
-        setPin('');
-      }
-
-      await reloadNumbers();
-      if (accountId) await fetchConfig(accountId, data.number_id ?? config?.id ?? null);
-    } catch (err) {
-      console.error('Save error:', err);
-      toast.error(t('saveFailed'));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handleTestConnection() {
-    try {
-      setTesting(true);
-      const res = await authFetch(
-        `/api/whatsapp/config${config ? `?id=${encodeURIComponent(config.id)}` : ''}`,
-        { method: 'GET' }
-      );
-      const payload = await res.json();
-
-      if (payload.connected) {
-        setConnectionStatus('connected');
-        setResetReason(null);
-        setStatusMessage('');
-        setStatusMeta(null);
-        setWabaSubscription(payload.waba_subscription ?? null);
-        toast.success(
-          payload.phone_info?.verified_name
-            ? t('connectedTo', { name: payload.phone_info.verified_name })
-            : t('apiConnectionOk')
-        );
-      } else {
-        setConnectionStatus('disconnected');
-        setResetReason(healthResetReason(payload));
-        setStatusMeta(payload.meta ?? null);
-        setWabaSubscription(null);
-        if (payload.reason === 'disconnected') {
-          // Not a failure: an admin disconnected it. Say how to bring it back.
-          setStatusMessage('');
-          toast.info(t('numberDisconnectedHint'), { duration: 10000 });
-        } else {
-          setStatusMessage(payload.message || '');
-          toast.error(payload.message || t('apiConnectionFailed'), {
-            duration: 10000,
-          });
-        }
-      }
-    } catch (err) {
-      console.error('Test connection error:', err);
-      setConnectionStatus('disconnected');
-      toast.error(t('connectionTestFailed'));
-    } finally {
-      setTesting(false);
     }
   }
 
@@ -564,17 +416,10 @@ export function WhatsAppConfig() {
         return;
       }
       setConfig(null);
-      setPhoneNumberId('');
-      setWabaId('');
-      setAccessToken('');
-      setVerifyToken('');
-      setTokenEdited(false);
-      setVerifyEdited(false);
       setConnectionStatus('disconnected');
       setResetReason(null);
       setStatusMessage('');
       setStatusMeta(null);
-      setSaveFailure(null);
       setWabaSubscription(null);
     } catch (err) {
       console.error('Reset error:', err);
@@ -584,626 +429,299 @@ export function WhatsAppConfig() {
     }
   }
 
-  function handleCopyWebhookUrl() {
-    navigator.clipboard.writeText(webhookUrl);
-    toast.success(t('webhookCopied'));
-  }
-
-  if (loading) {
-    return (
-      <section className="animate-in fade-in-50 duration-200">
-        <SettingsPanelHead title={t('title')} description={t('description')} />
-        <PageLoading rows={4} />
-      </section>
-    );
-  }
+  if (loading) return <SettingsLoading rows={4} />;
 
   const showResetBanner = resetReason === 'token_corrupted';
   // An admin disconnected this number: a reconnect hint, not an error.
   const numberDisconnected = resetReason === 'number_disconnected' || Boolean(selectedNumber?.removed);
+  // The number itself is connected but the page's check with Meta failed: a warning, not "not connected".
+  const checkFailed = connectionStatus !== 'connected' && !numberDisconnected && selectedNumber?.status === 'connected';
+  // The number's own row offers "Reconnect with Facebook" where that is set up; otherwise the banner explains it.
+  const needsReconnect = checkFailed && Boolean(selectedNumber?.needs_reconnect);
+  const rowReconnects = needsReconnect && canEditSettings && embeddedSignupPublicConfig() !== null;
+  // The page's header button: once a number exists it reads "Add number".
+  const addAction = tn('chooser.addNumber');
 
-  // Step + code + trace id in small muted text, so a user can quote
-  // them to Meta support (issue #505). The step names are wire values
-  // from the route, shown verbatim.
-  const renderMetaDetails = (meta: MetaErrorMeta) => (
-    <div className="text-muted-foreground mt-2 space-y-0.5 text-[11px] leading-relaxed break-all">
-      <p>
-        {t('metaErrorStep')}: <code>{meta.step}</code>
-        {meta.code !== null && meta.code !== undefined && (
+  // One short line under Registration; the long hint, Meta's error and the last check's results fold
+  // under Details in the summary card. "Verify with Meta" is offered in both states.
+  const registrationNote = isRegistered
+    ? t('subscribedSince', { date: config?.registered_at ? formatWith(config.registered_at, { dateStyle: 'medium', timeStyle: 'short' }) : t('unknownDate') })
+    : lastRegistrationError ? t('lastAttemptFailedNote') : t('notRegisteredNote');
+  const registrationDetails = isRegistered && !registrationProbe ? null : (
+    <div className="space-y-2 text-xs leading-relaxed">
+      {!isRegistered && <p className="text-muted-foreground">
+        {lastRegistrationError ? (
           <>
-            {' · '}
-            {t('metaErrorCode')}:{' '}
-            <code>
-              {meta.code}
-              {meta.subcode !== null && meta.subcode !== undefined
-                ? `/${meta.subcode}`
-                : ''}
-            </code>
+            {t('lastAttemptFailed')}
+            <span className="text-red-700 dark:text-red-300">&quot;{lastRegistrationError}&quot;</span>
+            . {t('retryHint')}
           </>
+        ) : (
+          t('noRegistrationHint', { action: addAction })
         )}
-        {meta.fbtrace_id && (
-          <>
-            {' · '}
-            {t('metaErrorTrace')}: <code>{meta.fbtrace_id}</code>
-          </>
-        )}
-      </p>
-      {meta.message && (
-        <p>
-          {t('metaErrorMessage')}: {meta.message}
-        </p>
+      </p>}
+      {registrationProbe && (
+        <div className="border-border bg-card/60 space-y-1.5 rounded border px-3 py-2">
+          <p className="text-foreground font-medium">
+            {t('diagnosticLastRun')}
+            <span className={registrationProbe.live ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}>
+              {registrationProbe.live ? t('live') : t('notLive')}
+            </span>
+          </p>
+          <ul className="text-muted-foreground space-y-0.5">
+            {Object.entries(registrationProbe.checks).map(([k, v]) => (
+              <li key={k} className="flex items-center gap-1.5">
+                {v === true ? (
+                  <CheckCircle2 className="size-3 shrink-0 text-emerald-400" />
+                ) : v === false ? (
+                  <XCircle className="size-3 shrink-0 text-red-400" />
+                ) : (
+                  <span className="border-border size-3 shrink-0 rounded-full border" />
+                )}
+                <code className="text-muted-foreground">{k}</code>
+              </li>
+            ))}
+          </ul>
+          {(registrationProbe.errors ?? []).length > 0 && (
+            <ul className="space-y-0.5 pt-1 text-red-700 dark:text-red-300">
+              {registrationProbe.errors?.map((e, i) => (
+                <li key={i}>• {e}</li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
-      <p>{t('metaErrorDetailsHint')}</p>
     </div>
   );
 
+  // No tabs before a number is connected: only the list, its Add number button and the token form where it applies.
+  const showTabs = !adding && (Boolean(config) || numbers.length > 0);
+  // Tracked links are for admins, and only when tracking is switched on; without them the tab would be empty.
+  const showLinksTab = numbers.length > 0 && canEditSettings && chatSourceTrackingUiEnabled();
+  const tokenForm = showTokenForm ? (
+    <TokenConnectForm
+      key={adding ? 'new' : config?.id ?? 'new'}
+      config={adding ? null : config}
+      editingName={selectedNumber && numbers.length > 1 ? numberLabel(selectedNumber, tn) : undefined}
+      onSaveFailure={setSaveFailure}
+      onSaved={handleTokenSaved}
+      onTested={applyHealth}
+      onCancel={adding && (numbers.length > 0 || signupConfigured) ? () => { setAdding(false); setSaveFailure(null); } : undefined}
+    />
+  ) : null;
+  // The list of numbers heads the Numbers tab, or stands alone before any number is connected.
+  const numbersList = (
+    <NumbersList
+      numbers={numbers}
+      selectedId={config?.id ?? null}
+      explainedId={needsReconnect && !rowReconnects ? config?.id : undefined}
+      canEdit={canEditSettings}
+      onSelect={(id) => {
+        if (accountId) void fetchConfig(accountId, id);
+      }}
+      onChanged={handleNumbersChanged}
+      onPin={onPin}
+      action={canEditSettings ? <WhatsAppConnectChooser onConnected={handleConnected} onPin={onPin} onAddManually={startAdding} manualAllowed={manualConnect} label={numbers.length > 0 ? tn('chooser.addNumber') : undefined} /> : undefined}
+    />
+  );
+
   return (
-    <section className="animate-in fade-in-50 duration-200">
-      <SettingsPanelHead title={t('title')} description={t('description')} />
-      <div className="grid grid-cols-1 gap-6 min-[1400px]:grid-cols-[minmax(0,1fr)_380px]">
-        {/* Main config form */}
-        <div className="space-y-6">
-          {canEditSettings && <div className="flex justify-end"><WhatsAppConnectChooser onConnected={() => void reloadNumbers()} onAddManually={startAdding} /></div>}
-          {/* Every connected number; picks which one the form below edits. */}
-          {(numbers.length > 0 || adding) && (
-            <NumbersList
-              numbers={numbers}
-              selectedId={config?.id ?? null}
-              adding={adding}
-              canEdit={canEditSettings}
-              onSelect={(id) => {
-                if (accountId) void fetchConfig(accountId, id);
-              }}
-              onAdd={startAdding}
-              onChanged={handleNumbersChanged}
-            />
-          )}
-
-          {/* Corrupted-token reset banner */}
-          {showResetBanner && (
-            <Alert className="border-amber-500/30 bg-amber-500/10">
-              <div className="flex items-start gap-3">
-                <AlertTriangle className="mt-0.5 size-5 shrink-0 text-amber-500" />
-                <div className="flex-1">
-                  <AlertTitle className="mb-1 text-amber-800 dark:text-amber-200">
-                    {t('tokenCorrupted')}
-                  </AlertTitle>
-                  <AlertDescription className="text-sm text-amber-800/90 dark:text-amber-100/80">
-                    {statusMessage}
-                  </AlertDescription>
-                  <Button
-                    onClick={handleReset}
-                    disabled={resetting}
-                    size="sm"
-                    className="mt-3 bg-amber-600 text-white hover:bg-amber-700"
-                  >
-                    {resetting ? (
-                      <>
-                        <Loader2 className="size-4 animate-spin" />
-                        {t('resetting')}
-                      </>
-                    ) : (
-                      <>
-                        <RotateCcw className="size-4" />
-                        {t('resetConfig')}
-                      </>
-                    )}
-                  </Button>
-                </div>
+      <div className="space-y-6">
+        {/* Problems show above the tabs, so they are seen whichever tab is open. */}
+        {/* Corrupted-token reset banner */}
+        {showResetBanner && (
+          <Alert className="border-amber-500/30 bg-amber-500/10">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="mt-0.5 size-5 shrink-0 text-amber-500" />
+              <div className="flex-1">
+                <AlertTitle className="mb-1 text-amber-800 dark:text-amber-200">
+                  {t('tokenCorrupted')}
+                </AlertTitle>
+                <AlertDescription className="text-sm text-amber-800/90 dark:text-amber-100/80">
+                  {statusMessage}
+                </AlertDescription>
+                <Button
+                  onClick={handleReset}
+                  disabled={resetting}
+                  size="sm"
+                  className="mt-3 bg-amber-600 text-white hover:bg-amber-700"
+                >
+                  {resetting ? (
+                    <>
+                      <Loader2 className="size-4 animate-spin" />
+                      {t('resetting')}
+                    </>
+                  ) : (
+                    <>
+                      <RotateCcw className="size-4" />
+                      {t('resetConfig')}
+                    </>
+                  )}
+                </Button>
               </div>
-            </Alert>
-          )}
+            </div>
+          </Alert>
+        )}
 
-          {/* Last save failed — why, which field, and what to quote to Meta */}
-          {saveFailure && (
-            <Alert className="border-red-500/30 bg-red-500/10">
-              <div className="flex items-start gap-3">
-                <XCircle className="mt-0.5 size-5 shrink-0 text-red-400" />
-                <div className="min-w-0 flex-1">
-                  <AlertTitle className="mb-1 text-red-800 dark:text-red-200">
-                    {t('lastSaveFailed')}
-                  </AlertTitle>
-                  <AlertDescription className="text-sm text-red-800/90 dark:text-red-100/80">
-                    {saveFailure.message}
-                  </AlertDescription>
-                  {saveFailure.meta && renderMetaDetails(saveFailure.meta)}
-                </div>
+        {/* The last save with an access token failed: why, which field, and what to quote to Meta */}
+        {saveFailure && (
+          <Alert className="border-red-500/30 bg-red-500/10">
+            <div className="flex items-start gap-3">
+              <XCircle className="mt-0.5 size-5 shrink-0 text-red-400" />
+              <div className="min-w-0 flex-1">
+                <AlertTitle className="mb-1 text-red-800 dark:text-red-200">{t('lastSaveFailed')}</AlertTitle>
+                <AlertDescription className="text-sm text-red-800/90 dark:text-red-100/80">{saveFailure.message}</AlertDescription>
+                {saveFailure.meta && <MetaErrorDetails meta={saveFailure.meta} />}
               </div>
-            </Alert>
-          )}
+            </div>
+          </Alert>
+        )}
 
-          {/* Connection Status */}
-          <Alert className="bg-card border-border">
+        {/* Something else to fix on the shown number: one short line; Meta's own words and ids fold under Details. */}
+        {config && !showResetBanner && (connectionStatus !== 'connected' || wabaSubscription?.subscribed === false) && (
+          <Alert className={numberDisconnected || checkFailed || connectionStatus === 'connected' ? 'border-amber-500/30 bg-amber-500/10' : 'border-red-500/30 bg-red-500/5'}>
             <div className="flex items-center gap-2">
-              {connectionStatus === 'connected' ? (
-                <CheckCircle2 className="text-primary size-4" />
-              ) : numberDisconnected ? (
-                <AlertTriangle className="size-4 text-amber-500" />
-              ) : (
+              {connectionStatus !== 'connected' && !numberDisconnected && !checkFailed ? (
                 <XCircle className="size-4 text-red-500" />
+              ) : (
+                <AlertTriangle className="size-4 text-amber-500" />
               )}
               <AlertTitle className="text-foreground mb-0">
                 {connectionStatus === 'connected'
-                  ? t('credentialsValid')
+                  ? t('wabaNotSubscribed', { action: addAction })
                   : numberDisconnected
                     ? t('numberDisconnectedTitle')
-                    : t('notConnected')}
+                    : checkFailed
+                      ? t('connectionCheckFailed')
+                      : t('notConnected')}
               </AlertTitle>
             </div>
-            <AlertDescription className="text-muted-foreground">
-              {connectionStatus === 'connected'
-                ? t('connectedDesc')
-                : numberDisconnected
-                  ? t('numberDisconnectedHint')
-                  : statusMessage || t('notConnectedDesc')}
-            </AlertDescription>
-            {connectionStatus === 'connected' && wabaSubscription?.checked && (
-              <p
-                className={
-                  'mt-1 text-xs ' +
-                  (wabaSubscription.subscribed === false
-                    ? 'text-amber-700 dark:text-amber-300'
-                    : 'text-muted-foreground')
-                }
-              >
-                {wabaSubscription.subscribed === false
-                  ? t('wabaNotSubscribed')
-                  : wabaSubscription.subscribed === true
-                    ? t('wabaSubscribed')
-                    : wabaSubscription.error}
-              </p>
-            )}
-            {connectionStatus !== 'connected' &&
-              statusMeta &&
-              renderMetaDetails(statusMeta)}
-          </Alert>
-
-          {/* Registration Status — the "is it actually live?" check.
-            Credentials being valid is necessary but not sufficient;
-            without a successful /register call the number won't
-            receive inbound events. Surface this dimension separately
-            so users don't trust a misleading green banner. */}
-          {config && (
-            <Alert
-              className={
-                isRegistered
-                  ? 'border-emerald-500/30 bg-emerald-500/10'
-                  : 'border-amber-500/30 bg-amber-500/10'
-              }
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  {isRegistered ? (
-                    <CheckCircle2 className="size-4 text-emerald-400" />
-                  ) : (
-                    <AlertTriangle className="size-4 text-amber-500" />
-                  )}
-                  <AlertTitle
-                    className={
-                      'mb-0 ' +
-                      (isRegistered ? 'text-emerald-800 dark:text-emerald-200' : 'text-amber-800 dark:text-amber-200')
-                    }
-                  >
-                    {isRegistered ? t('registered') : t('notRegistered')}
-                  </AlertTitle>
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleVerifyRegistration}
-                  disabled={verifyingRegistration}
-                  className="border-border text-foreground hover:bg-muted h-7 bg-transparent"
-                >
-                  {verifyingRegistration ? (
-                    <Loader2 className="size-3.5 animate-spin" />
-                  ) : (
-                    <Zap className="size-3.5" />
-                  )}
-                  {t('verifyWithMeta')}
-                </Button>
-              </div>
-              <AlertDescription className="text-muted-foreground mt-2 text-xs leading-relaxed">
-                {isRegistered ? (
-                  <span
-                    dangerouslySetInnerHTML={{
-                      __html: t('subscribedSince', {
-                        date: config.registered_at
-                          ? formatWith(config.registered_at, { dateStyle: 'medium', timeStyle: 'short' })
-                          : t('unknownDate'),
-                      }),
-                    }}
-                  />
-                ) : lastRegistrationError ? (
-                  <>
-                    {t('lastAttemptFailed')}
-                    <span className="text-red-700 dark:text-red-300">
-                      &quot;{lastRegistrationError}&quot;
-                    </span>
-                    . {t('retryHint')}
-                  </>
-                ) : (
-                  <>{t('noRegistrationHint')}</>
-                )}
+            {connectionStatus !== 'connected' && !rowReconnects && (
+              <AlertDescription className="text-muted-foreground">
+                {needsReconnect ? tn('settings.reconnectHint') : t(numberDisconnected ? 'numberDisconnectedHint' : 'notConnectedDesc', { action: addAction })}
               </AlertDescription>
+            )}
+            {connectionStatus !== 'connected' && (statusMessage || statusMeta) && (
+              <details className="mt-2 text-sm">
+                <summary className="text-muted-foreground hover:text-foreground cursor-pointer">{tn('summary.details')}</summary>
+                {statusMessage && <p className="text-muted-foreground mt-2 text-xs leading-relaxed">{statusMessage}</p>}
+                {statusMeta && <MetaErrorDetails meta={statusMeta} />}
+              </details>
+            )}
+          </Alert>
+        )}
 
-              {registrationProbe && (
-                <div className="border-border bg-card/60 mt-3 space-y-1.5 rounded border px-3 py-2 text-[11px]">
-                  <p className="text-foreground font-medium">
-                    {t('diagnosticLastRun')}
-                    <span
-                      className={
-                        registrationProbe.live
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-amber-500'
-                      }
-                    >
-                      {registrationProbe.live ? t('live') : t('notLive')}
-                    </span>
-                  </p>
-                  <ul className="text-muted-foreground space-y-0.5">
-                    {Object.entries(registrationProbe.checks).map(([k, v]) => (
-                      <li key={k} className="flex items-center gap-1.5">
-                        {v === true ? (
-                          <CheckCircle2 className="size-3 shrink-0 text-emerald-400" />
-                        ) : v === false ? (
-                          <XCircle className="size-3 shrink-0 text-red-400" />
-                        ) : (
-                          <span className="border-border size-3 shrink-0 rounded-full border" />
-                        )}
-                        <code className="text-muted-foreground">{k}</code>
-                      </li>
-                    ))}
-                  </ul>
-                  {(registrationProbe.errors ?? []).length > 0 && (
-                    <ul className="space-y-0.5 pt-1 text-red-700 dark:text-red-300">
-                      {registrationProbe.errors?.map((e, i) => (
-                        <li key={i}>• {e}</li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
+        {/* Numbers connected through Embedded Signup: what is left before they can send. */}
+        {numbers.filter(showsSetupChecklist).map((n) => (
+          <FinishSetupChecklist key={n.id} number={n} canEdit={canEditSettings} onChanged={reloadNumbers} />
+        ))}
+
+        {showTabs ? (
+          <Tabs value={tab === 'links' && !showLinksTab ? 'numbers' : tab} onValueChange={(v) => setTab(v as WhatsAppTab)} className="gap-6">
+            <TabsList data-wa-tabs aria-label={t('tabs.label')} className="no-scrollbar max-w-full justify-start overflow-x-auto overflow-y-hidden">
+              {WHATSAPP_TABS.filter((id) => id !== 'links' || showLinksTab).map((id) => (
+                <TabsTrigger key={id} value={id} className="px-3">
+                  {t(`tabs.${id}`)}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+            {/* Every tab stays mounted: a switch keeps unsaved edits in its forms. */}
+            <TabsContent value="numbers" keepMounted data-wa-tab="numbers" className="space-y-6">
+              {numbersList}
+              {/* The shown number at a glance (ManyChat's account card). */}
+              {config && selectedNumber && (
+                <NumberSummaryCard
+                  number={selectedNumber}
+                  registered={isRegistered}
+                  verifying={verifyingRegistration}
+                  onVerify={handleVerifyRegistration}
+                  registrationNote={registrationNote}
+                  registrationDetails={registrationDetails}
+                />
               )}
-            </Alert>
-          )}
 
-          {/* API Credentials */}
-          <SettingsGroup
-            title={adding
-              ? tn('settings.addingTitle')
-              : selectedNumber && numbers.length > 1
-                ? tn('settings.editing', { name: numberLabel(selectedNumber, tn) })
-                : t('apiCredentialsTitle')}
-            footer={adding ? tn('settings.addingDesc') : t('apiCredentialsDesc')}
-          >
-            <SettingsRow label={t('phoneNumberId')} htmlFor="wa-phone-number-id" hint={config ? tn('settings.phoneLocked') : undefined}>
-              <Input
-                id="wa-phone-number-id"
-                placeholder={t('phoneNumberIdPlaceholder')}
-                value={phoneNumberId}
-                // A saved number keeps its id: a different id is another
-                // number, connected through "Add number manually".
-                readOnly={Boolean(config)}
-                onChange={(e) => setPhoneNumberId(e.target.value)}
-                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
-              />
-            </SettingsRow>
-
-            <SettingsRow label={t('wabaId')} htmlFor="wa-waba-id">
-              <Input
-                id="wa-waba-id"
-                placeholder={t('wabaIdPlaceholder')}
-                value={wabaId}
-                onChange={(e) => setWabaId(e.target.value)}
-                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
-              />
-            </SettingsRow>
-
-            <SettingsRow label={t('accessToken')} htmlFor="wa-access-token" hint={config && !tokenEdited ? t('tokenHidden') : undefined}>
-              <div className="relative">
-                <Input
-                  id="wa-access-token"
-                  type={showToken ? 'text' : 'password'}
-                  placeholder={t('accessTokenPlaceholder')}
-                  value={accessToken}
-                  onChange={(e) => {
-                    setAccessToken(e.target.value);
-                    setTokenEdited(true);
-                  }}
-                  onFocus={() => {
-                    if (accessToken === MASKED_TOKEN) {
-                      setAccessToken('');
-                      setTokenEdited(true);
-                    }
-                  }}
-                  className="bg-muted border-border text-foreground placeholder:text-muted-foreground pr-11"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowToken(!showToken)}
-                  className="text-muted-foreground hover:text-foreground absolute top-1/2 right-0 flex size-11 -translate-y-1/2 items-center justify-center transition-colors sm:size-9"
-                >
-                  {showToken ? (
-                    <EyeOff className="size-4" />
-                  ) : (
-                    <Eye className="size-4" />
-                  )}
-                </button>
-              </div>
-            </SettingsRow>
-
-            <SettingsRow
-              label={t('webhookVerifyToken')}
-              htmlFor="wa-verify-token"
-              hint={config?.verify_token && !verifyEdited ? t('webhookVerifyTokenSaved') : t('webhookVerifyTokenHint')}
-            >
-              <Input
-                id="wa-verify-token"
-                placeholder={t('webhookVerifyTokenPlaceholder')}
-                value={verifyToken}
-                onChange={(e) => {
-                  setVerifyToken(e.target.value);
-                  setVerifyEdited(true);
-                }}
-                onFocus={() => {
-                  if (verifyToken === MASKED_TOKEN) {
-                    setVerifyToken('');
-                    setVerifyEdited(true);
-                  }
-                }}
-                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
-              />
-            </SettingsRow>
-
-            <SettingsRow
-              label={<>{t('twoStepPin')}<span className="text-muted-foreground ml-1 font-normal">{t('optional')}</span></>}
-              htmlFor="wa-two-step-pin"
-              hint={<span dangerouslySetInnerHTML={{ __html: t('pinHint') }} />}
-            >
-              <Input
-                id="wa-two-step-pin"
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
-                placeholder={t('pinPlaceholder')}
-                value={pin}
-                onChange={(e) =>
-                  setPin(e.target.value.replace(/\D/g, '').slice(0, 6))
-                }
-                className="bg-muted border-border text-foreground placeholder:text-muted-foreground tracking-widest"
-              />
-            </SettingsRow>
-          </SettingsGroup>
-
-          {/* Webhook URL */}
-          <SettingsGroup title={t('webhookTitle')} footer={t('webhookDesc')}>
-            <SettingsRow label={t('webhookUrl')} htmlFor="wa-webhook-url">
-              <div className="flex gap-2">
-                <Input
-                  id="wa-webhook-url"
-                  readOnly
-                  value={webhookUrl}
-                  className="bg-muted border-border text-muted-foreground font-mono text-sm"
-                />
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={handleCopyWebhookUrl}
-                  aria-label={t('copyWebhookUrl')}
-                  className="border-border text-muted-foreground hover:text-foreground hover:bg-muted shrink-0"
-                >
-                  <Copy className="size-4" />
-                </Button>
-              </div>
-            </SettingsRow>
-          </SettingsGroup>
-
-          {/* The business profile of the number the form is showing (Meta's copy).
-              Hidden for a removed number: it has no token, so the route answers 409. */}
-          {config && selectedNumber && !selectedNumber.removed && (
-            <SettingsGroup title={t('businessProfileTitle')}>
-              <GroupedListRow
-                leading={<Store className="size-4 text-muted-foreground" />}
-                title={canEditSettings ? t('businessProfileEdit') : t('businessProfileView')}
-                subtitle={t('businessProfileDesc', { name: numberLabel(selectedNumber, tn) })}
-                chevron
-                onClick={() => setProfileOpen(true)}
-              />
-              <BusinessProfileDialog
-                key={selectedNumber.id}
-                numberId={selectedNumber.id}
-                numberLabel={numberLabel(selectedNumber, tn)}
-                open={profileOpen}
-                onOpenChange={setProfileOpen}
-                canEdit={canEditSettings}
-              />
-            </SettingsGroup>
-          )}
-
-          {/* Both are per number; they start on the number the form is showing. */}
-          {config && <IceBreakersCard key={config.id} numberId={config.id} canEdit={canEditSettings} />}
-
-          {config && <FormsEncryptionCard key={config.id} numberId={config.id} canEdit={canEditSettings} />}
-
-          {/* Attachment retention. Only meaningful once a number is
-            connected, since it governs what the webhook does with
-            inbound media. */}
-          {config && (
-            <SettingsGroup title={t('mediaTitle')} footer={t('mediaDesc')}>
-              <SettingsSwitchRow
-                title={t('mirrorInbound')}
-                description={
-                  <>
-                    {t('mirrorInboundDesc')}
-                    {!mirrorMedia && (
-                      <span className="mt-1 block text-amber-600 dark:text-amber-500">
-                        {t('mirrorInboundOffWarning')}
-                      </span>
-                    )}
-                  </>
-                }
-                control={
-                  <Switch
-                    checked={mirrorMedia}
-                    onCheckedChange={handleToggleMirrorMedia}
-                    disabled={savingMirror || !canEditSettings}
-                    aria-label={t('mirrorInbound')}
+              {/* The business profile of the number the page is showing (Meta's copy).
+                  Hidden for a removed number: it has no token, so the route answers 409. */}
+              {config && selectedNumber && !selectedNumber.removed && (
+                <SettingsGroup>
+                  <GroupedListRow title={t('businessProfileTitle')} subtitle={t('businessProfileDesc', { name: numberLabel(selectedNumber, tn) })}
+                    trailing={canEditSettings ? undefined : t('businessProfileView')} chevron onClick={() => setProfileOpen(true)} />
+                  <BusinessProfileDialog
+                    key={selectedNumber.id}
+                    numberId={selectedNumber.id}
+                    numberLabel={numberLabel(selectedNumber, tn)}
+                    open={profileOpen}
+                    onOpenChange={setProfileOpen}
+                    canEdit={canEditSettings}
                   />
-                }
-              />
-            </SettingsGroup>
-          )}
-
-          {/* Save is the one primary action; Test connection and Disconnect sit in its more menu. */}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              onClick={handleSave}
-              disabled={saving}
-              className="bg-primary hover:bg-primary/90 text-primary-foreground"
-            >
-              {saving ? (
-                <>
-                  <Loader2 className="size-4 animate-spin" />
-                  {t('saving')}
-                </>
-              ) : (
-                t('saveConfig')
+                </SettingsGroup>
               )}
-            </Button>
-            {adding && numbers.length > 0 && (
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  if (accountId) void fetchConfig(accountId, null);
-                }}
-                disabled={saving}
-              >
-                {tn('settings.cancel')}
-              </Button>
-            )}
-            {(testing || resetting) && (
-              <span role="status" className="text-muted-foreground inline-flex items-center gap-1.5 text-sm">
-                <Loader2 className="size-4 animate-spin" />
-                {testing ? t('testing') : t('resetting')}
-              </span>
-            )}
-            <SettingsMoreMenu
-              actions={[
-                { label: t('testConnection'), icon: Zap, disabled: testing || !config, onSelect: () => void handleTestConnection() },
-                { label: t('resetConfig'), icon: RotateCcw, destructive: true, disabled: resetting, hidden: !config || numberDisconnected, onSelect: () => void handleReset() },
-              ]}
-            />
-          </div>
-        </div>
 
-        {/* Setup Instructions Sidebar */}
-        <div className="space-y-6">
-          <SettingsGroup title={t('setupInstructions')} footer={t('setupInstructionsDesc')}>
-            <SettingsBlock className="py-1">
-              <Accordion>
-                <AccordionItem className="border-border">
-                  <AccordionTrigger className="text-muted-foreground hover:text-foreground hover:no-underline">
-                    <span className="flex items-center gap-2">
-                      <span className="bg-primary text-primary-foreground flex size-5 items-center justify-center rounded-full text-xs font-bold">
-                        1
-                      </span>
-                      {t('step1')}
-                    </span>
-                  </AccordionTrigger>
-                  <AccordionContent className="text-muted-foreground">
-                    <ol className="list-inside list-decimal space-y-1 text-sm">
-                      <li dangerouslySetInnerHTML={{ __html: t('step1_1') }} />
-                      <li>{t('step1_2')}</li>
-                      <li>{t('step1_3')}</li>
-                      <li>{t('step1_4')}</li>
-                    </ol>
-                  </AccordionContent>
-                </AccordionItem>
+              {/* Green tick guidance; the display-name step follows the shown number's name status. */}
+              {/* A chat link, QR code and website button for a number (built in the browser). */}
+              {numbers.length > 0 && <WhatsAppLinkCard numbers={numbers} />}
 
-                <AccordionItem className="border-border">
-                  <AccordionTrigger className="text-muted-foreground hover:text-foreground hover:no-underline">
-                    <span className="flex items-center gap-2">
-                      <span className="bg-primary text-primary-foreground flex size-5 items-center justify-center rounded-full text-xs font-bold">
-                        2
-                      </span>
-                      {t('step2')}
-                    </span>
-                  </AccordionTrigger>
-                  <AccordionContent className="text-muted-foreground">
-                    <ol className="list-inside list-decimal space-y-1 text-sm">
-                      <li>{t('step2_1')}</li>
-                      <li>{t('step2_2')}</li>
-                      <li>{t('step2_3')}</li>
-                    </ol>
-                  </AccordionContent>
-                </AccordionItem>
+              {config && <GreenTickChecklist nameStatus={selectedNumber?.name_status ?? null} />}
+            </TabsContent>
+            <TabsContent value="links" keepMounted data-wa-tab="links" className="space-y-6">
+              {/* v1.3-j: links and QR codes that say which one brought the customer. Admins only. */}
+              {showLinksTab && <TrackedLinksCard numbers={numbers} />}
+            </TabsContent>
+            <TabsContent value="conversations" keepMounted data-wa-tab="conversations" className="space-y-6">
+              {/* STOP / START words: who stops getting marketing and who comes back. */}
+              {config && <ConsentKeywordsCard channel="whatsapp" className="" withPolicy={false} />}
+              {/* ie-a: quiet hours and the weekly marketing limit; renders nothing while SEND_GUARD_ENABLED is off. */}
+              <SendGuardCard className="" />
 
-                <AccordionItem className="border-border">
-                  <AccordionTrigger className="text-muted-foreground hover:text-foreground hover:no-underline">
-                    <span className="flex items-center gap-2">
-                      <span className="bg-primary text-primary-foreground flex size-5 items-center justify-center rounded-full text-xs font-bold">
-                        3
-                      </span>
-                      {t('step3')}
-                    </span>
-                  </AccordionTrigger>
-                  <AccordionContent className="text-muted-foreground">
-                    <ol className="list-inside list-decimal space-y-1 text-sm">
-                      <li>{t('step3_1')}</li>
-                      <li
-                        dangerouslySetInnerHTML={{ __html: t.raw('step3_2') }}
-                      />
-                      <li
-                        dangerouslySetInnerHTML={{ __html: t.raw('step3_3') }}
-                      />
-                      <li
-                        dangerouslySetInnerHTML={{ __html: t.raw('step3_4') }}
-                      />
-                    </ol>
-                  </AccordionContent>
-                </AccordionItem>
+              {/* Both are per number; they start on the number the page is showing. */}
+              {config && <IceBreakersCard key={`ice-${config.id}`} numberId={config.id} canEdit={canEditSettings} />}
 
-                <AccordionItem className="border-border">
-                  <AccordionTrigger className="text-muted-foreground hover:text-foreground hover:no-underline">
-                    <span className="flex items-center gap-2">
-                      <span className="bg-primary text-primary-foreground flex size-5 items-center justify-center rounded-full text-xs font-bold">
-                        4
-                      </span>
-                      {t('step4')}
-                    </span>
-                  </AccordionTrigger>
-                  <AccordionContent className="text-muted-foreground">
-                    <ol className="list-inside list-decimal space-y-1 text-sm">
-                      <li>{t('step4_1')}</li>
-                      <li>{t('step4_2')}</li>
-                      <li
-                        dangerouslySetInnerHTML={{ __html: t.raw('step4_3') }}
+              {/* Attachment retention. Only meaningful once a number is
+                connected, since it governs what the webhook does with
+                inbound media. */}
+              {config && (
+                <SettingsGroup title={t('mediaTitle')}>
+                  <SettingsSwitchRow
+                    title={t('mirrorInbound')}
+                    description={
+                      <>
+                        {t('mirrorInboundDesc')}
+                        {!mirrorMedia && (
+                          <span className="mt-1 block text-amber-600 dark:text-amber-500">
+                            {t('mirrorInboundOffWarning')}
+                          </span>
+                        )}
+                      </>
+                    }
+                    control={
+                      <Switch
+                        checked={mirrorMedia}
+                        onCheckedChange={handleToggleMirrorMedia}
+                        disabled={savingMirror || !canEditSettings}
+                        aria-label={t('mirrorInbound')}
                       />
-                      <li
-                        dangerouslySetInnerHTML={{ __html: t.raw('step4_4') }}
-                      />
-                      <li>{t('step4_5')}</li>
-                    </ol>
-                  </AccordionContent>
-                </AccordionItem>
-              </Accordion>
-            </SettingsBlock>
-            <SettingsBlock className="flex min-h-11 items-center py-2">
-                <a
-                  href="https://developers.facebook.com/docs/whatsapp/cloud-api/get-started"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-primary hover:text-primary/80 inline-flex items-center gap-1.5 text-sm transition-colors"
-                >
-                  <ExternalLink className="size-3.5" />
-                  {t('metaDocs')}
-                </a>
-            </SettingsBlock>
-          </SettingsGroup>
-
-          {/* Green tick guidance; the display-name step follows the shown number's name status. */}
-          {config && <GreenTickChecklist nameStatus={selectedNumber?.name_status ?? null} />}
-        </div>
+                    }
+                  />
+                </SettingsGroup>
+                )}
+            </TabsContent>
+            <TabsContent value="calls" keepMounted data-wa-tab="calls" className="space-y-6">
+              {numbers.length > 0 && <CallRecordingCard canEdit={canEditSettings} />}
+            </TabsContent>
+            <TabsContent value="advanced" keepMounted data-wa-tab="advanced" className="space-y-6">
+              {/* Who stops getting what after an opt-out, and the privacy wording label: rarely changed. */}
+              {config && <ConsentPolicySection className="" />}
+              {config && <FormsEncryptionCard key={`forms-${config.id}`} numberId={config.id} canEdit={canEditSettings} />}
+              {/* The access-token path: ids, token, webhook address and Meta's setup steps. */}
+              {config && tokenForm}
+            </TabsContent>
+          </Tabs>
+        ) : (
+          <>
+            {numbersList}
+            {tokenForm}
+          </>
+        )}
       </div>
-    </section>
   );
 }

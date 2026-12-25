@@ -200,6 +200,15 @@ describe.skipIf(!ownerUrl || !appUrl)('Contact duplicates and merge on PostgreSQ
       list2 = await id("INSERT INTO contact_lists(account_id,user_id,name) VALUES($1,$2,'Events') RETURNING id", [accountA, ownerA]);
       await q('INSERT INTO contact_list_members(account_id,list_id,contact_id) VALUES($1,$2,$3),($1,$2,$4),($1,$5,$4)',
         [accountA, list1, keep, merged, list2]);
+      // v1.4-b: both contacts viewed the same product and had a browse reminder the same day.
+      const product = await id("INSERT INTO shop_products(account_id,name,status) VALUES($1,'Soap','draft') RETURNING id", [accountA]);
+      await q('INSERT INTO shop_product_views(account_id,contact_id,product_id) VALUES($1,$2,$4),($1,$3,$4)', [accountA, keep, merged, product]);
+      await q("INSERT INTO contact_nudges(account_id,contact_id,kind,subject_key) VALUES($1,$2::uuid,'browse_reminder',$2::uuid::text || ':20270221'),($1,$3::uuid,'browse_reminder',$3::uuid::text || ':20270221')",
+        [accountA, keep, merged]);
+      await q("INSERT INTO send_guard_ledger(account_id,contact_id,guard_key,source) VALUES($1,$2::uuid,'merge:' || $2::uuid::text,'flow'),($1,$3::uuid,'merge:' || $3::uuid::text,'flow')",
+        [accountA, keep, merged]);
+      // ie-g: an IndiaMART enquiry of the merged contact.
+      await q("INSERT INTO indiamart_leads(account_id,connection_id,unique_query_id,contact_id) VALUES($1,gen_random_uuid(),'merge-1',$2)", [accountA, merged]);
       const [low, high] = [merged, third].sort();
       await q('INSERT INTO contact_duplicate_dismissals(account_id,contact_low_id,contact_high_id) VALUES($1,$2,$3)', [accountA, low, high]);
     });
@@ -276,10 +285,13 @@ describe.skipIf(!ownerUrl || !appUrl)('Contact duplicates and merge on PostgreSQ
         .map((r) => r.list_id)).toEqual([list1, list2].sort());
       expect(await one('SELECT value FROM contact_custom_values WHERE contact_id = $1 AND custom_field_id = $2', [keep, field]))
         .toEqual({ value: 'Gold' });
-      for (const table of ['contact_notes', 'orders', 'deals', 'appointments', 'whatsapp_form_responses', 'contact_activity', 'tasks']) {
+      for (const table of ['contact_notes', 'orders', 'deals', 'appointments', 'whatsapp_form_responses', 'contact_activity', 'tasks', 'indiamart_leads']) {
         expect({ table, n: (await one<{ n: number }>(`SELECT count(*)::int AS n FROM ${table} WHERE contact_id = $1`, [keep])).n })
           .toEqual({ table, n: 1 });
       }
+      // send_guard_ledger (ie-a): the marketing messages both numbers got count for the kept contact.
+      for (const table of ['shop_product_views', 'contact_nudges', 'send_guard_ledger'])
+        expect({ table, n: (await one<{ n: number }>(`SELECT count(*)::int AS n FROM ${table} WHERE contact_id = $1`, [keep])).n }).toEqual({ table, n: 2 });
       expect(await one("SELECT subject_id FROM domain_events WHERE account_id = $1 AND contact_id = $2 AND subject_kind = 'contact'", [accountA, keep]))
         .toEqual({ subject_id: keep });
       expect(await one('SELECT count(*)::int AS n FROM contact_duplicate_dismissals WHERE account_id = $1', [accountA])).toEqual({ n: 0 });
@@ -299,6 +311,112 @@ describe.skipIf(!ownerUrl || !appUrl)('Contact duplicates and merge on PostgreSQ
 
       // The merged id is gone: a second merge is not found.
       expect(await errorCode(mergeContacts(asAdmin, keep, merged))).toBe('not_found');
+    });
+
+    it('keeps the latest Block on WhatsApp request when both contacts have one for the same number', async () => {
+      let n = 100;
+      const pair = async (keptAt: string, mergedAt: string) => {
+        n++;
+        const kept = await contact(accountA, ownerA, { phone: `+44 7700 900${n}` }), other = await contact(accountA, ownerA, { phone: `+44 07700 900${n}` });
+        const block = (contactId: string, action: string, at: string) => id(`INSERT INTO whatsapp_user_blocks(account_id,contact_id,whatsapp_config_id,action,state,requested_at)
+          VALUES($1,$2,$3,$4,'done',$5) RETURNING id`, [accountA, contactId, config, action, at]);
+        return { kept, other, keptRow: await block(kept, 'block', keptAt), otherRow: await block(other, 'unblock', mergedAt) };
+      };
+      const rows = (contactId: string) => q('SELECT id, action, state FROM whatsapp_user_blocks WHERE contact_id = $1', [contactId]);
+      const newer = await pair('2026-12-01T10:00:00Z', '2026-12-02T10:00:00Z');
+      await mergeContacts(asAdmin, newer.kept, newer.other);
+      expect(await rows(newer.kept)).toEqual([{ id: newer.otherRow, action: 'unblock', state: 'done' }]);
+      for (const mergedAt of ['2026-12-01T10:00:00Z', '2026-12-02T10:00:00Z']) {
+        const older = await pair('2026-12-02T10:00:00Z', mergedAt);
+        await mergeContacts(asAdmin, older.kept, older.other);
+        expect(await rows(older.kept)).toEqual([{ id: older.keptRow, action: 'block', state: 'done' }]);
+      }
+    });
+
+    // Rows with the contact in a unique key, on both contacts of one person (20270221600000_contact_merge_call_rows).
+    describe('rows both contacts have', () => {
+      let serial = 500;
+      const pair = async () => {
+        const n = ++serial;
+        return { kept: await contact(accountA, ownerA, { phone: `+44 7700 900${n}` }), other: await contact(accountA, ownerA, { phone: `+44 07700 900${n}` }) };
+      };
+      const DAY = 86_400_000, ago = (days: number) => new Date(Date.now() - days * DAY);
+      interface Permission { status: string; permanent?: boolean; expires?: Date | null; source?: string | null; reply?: Date | null; request?: Date | null; updated?: Date }
+      const permission = (contactId: string, p: Permission) => q(`INSERT INTO whatsapp_call_permissions
+          (account_id,whatsapp_config_id,contact_id,status,is_permanent,expires_at,response_source,last_reply_at,last_request_at,updated_at)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [accountA, config, contactId, p.status, p.permanent ?? false, p.expires ?? null,
+        p.source === undefined ? 'user_action' : p.source, p.reply ?? null, p.request ?? null, p.updated ?? p.reply ?? new Date()]);
+      const permissions = (contactId: string) => q('SELECT status, is_permanent AS permanent FROM whatsapp_call_permissions WHERE contact_id = $1', [contactId]);
+
+      const granted = (days: number, over: Partial<Permission> = {}): Permission => ({ status: 'granted', permanent: true, reply: ago(days), ...over });
+      const declined = (days: number, over: Partial<Permission> = {}): Permission => ({ status: 'declined', reply: ago(days), ...over });
+      const none: Permission = { status: 'none', source: null };
+      const same = ago(3), YES = { status: 'granted', permanent: true }, NO = { status: 'declined', permanent: false };
+      it.each([
+        ['an older yes never beats a newer no on the merged contact', granted(5), declined(1), NO],
+        ['an older yes of the merged contact never beats a newer no', declined(1), granted(5), NO],
+        ['the newest decision is a yes', declined(5), granted(1), YES],
+        ['two decisions at the same time keep the no', { ...granted(0), reply: same }, { ...declined(0), reply: same }, NO],
+        ['a request without an answer changes no decision', none, granted(2), YES],
+        ['a later check of an old yes does not make it newer than the no', granted(9, { source: 'sync', request: ago(9), updated: ago(0) }), declined(1), NO],
+        ['a check that found the yes withdrawn is the newest decision', granted(5), { status: 'none', source: 'sync', updated: ago(1) }, { status: 'none', permanent: false }],
+      ] as [string, Permission, Permission, object][])('call permission: %s', async (_name, kept, other, expected) => {
+        const p = await pair();
+        await permission(p.kept, kept);
+        await permission(p.other, other);
+        await mergeContacts(asAdmin, p.kept, p.other);
+        expect(await permissions(p.kept)).toEqual([expected]);
+      });
+
+      it('call permission: the latest request time stays, so the limits on asking again still hold', async () => {
+        const p = await pair();
+        await permission(p.kept, granted(5, { request: ago(6) }));
+        await permission(p.other, { ...none, request: ago(1) });
+        await mergeContacts(asAdmin, p.kept, p.other);
+        const [row] = await q<{ last_request_at: Date; last_reply_at: Date }>('SELECT last_request_at, last_reply_at FROM whatsapp_call_permissions WHERE contact_id = $1', [p.kept]);
+        expect(Date.now() - row.last_request_at.getTime()).toBeLessThan(2 * DAY);
+        expect(Date.now() - row.last_reply_at.getTime()).toBeGreaterThan(4 * DAY);
+      });
+
+      it('two outbound calls in progress: the merge waits for one to end', async () => {
+        const p = await pair();
+        const call = (contactId: string) => id(`INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,contact_id,started_at,last_event_at)
+          VALUES($1,$2,$3,'outbound','dialing',$4,now(),now()) RETURNING id`, [accountA, config, `call.${randomUUID()}`, contactId]);
+        await call(p.kept);
+        const second = await call(p.other);
+        expect(await errorCode(previewMerge(asAdmin, p.kept, p.other))).toBe('contact_busy');
+        expect(await errorCode(mergeContacts(asAdmin, p.kept, p.other))).toBe('contact_busy');
+        await q("UPDATE whatsapp_calls SET status='completed' WHERE id=$1", [second]);
+        await mergeContacts(asAdmin, p.kept, p.other);
+        expect(await one('SELECT count(*)::int AS n FROM whatsapp_calls WHERE contact_id=$1', [p.kept])).toEqual({ n: 2 });
+      });
+
+      it('a date trigger that ran for both stays recorded once, so it never runs again for that date', async () => {
+        const p = await pair();
+        const flow = await id("INSERT INTO flows(account_id,user_id,name,trigger_type) VALUES($1,$2,'Birthday','manual') RETURNING id", [accountA, ownerA]);
+        await q(`INSERT INTO flow_date_trigger_fires(account_id,flow_id,contact_id,occurrence_key)
+          VALUES($1,$2,$3,'2027-01-05'),($1,$2,$4,'2027-01-05'),($1,$2,$4,'2027-01-06')`, [accountA, flow, p.kept, p.other]);
+        await mergeContacts(asAdmin, p.kept, p.other);
+        expect((await q<{ occurrence_key: string }>('SELECT occurrence_key FROM flow_date_trigger_fires WHERE contact_id=$1 ORDER BY 1', [p.kept])).map((r) => r.occurrence_key))
+          .toEqual(['2027-01-05', '2027-01-06']);
+      });
+
+      it('the same day\'s browse reminder, the same viewed product, purchase scores, and a pinned and open chat on both', async () => {
+        const p = await pair();
+        const product = await id("INSERT INTO shop_products(account_id,name,status) VALUES($1,'Tea','draft') RETURNING id", [accountA]);
+        await q('INSERT INTO shop_product_views(account_id,contact_id,product_id) VALUES($1,$2,$4),($1,$3,$4)', [accountA, p.kept, p.other, product]);
+        for (const c of [p.kept, p.other]) {
+          await q("INSERT INTO contact_nudges(account_id,contact_id,kind,subject_key) VALUES($1,$2::uuid,'browse_reminder',$2::uuid::text || ':20270222')", [accountA, c]);
+          await q(`INSERT INTO contact_purchase_stats(account_id,contact_id,orders_count,net_minor,first_order_at,last_order_at,recency_score,frequency_score,monetary_score,segment,currency)
+            VALUES($1,$2,1,1000,now(),now(),5,1,1,'new','INR')`, [accountA, c]);
+          const chat = await id(`INSERT INTO conversations(account_id,user_id,contact_id,channel,whatsapp_config_id) VALUES($1,$2,$3,'whatsapp',$4) RETURNING id`, [accountA, ownerA, c, config]);
+          await q('INSERT INTO conversation_pins(account_id,user_id,conversation_id) VALUES($1,$2,$3)', [accountA, adminA, chat]);
+          await q('INSERT INTO conversation_presence(account_id,user_id,conversation_id) VALUES($1,$2,$3)', [accountA, adminA, chat]);
+        }
+        await mergeContacts(asAdmin, p.kept, p.other);
+        for (const [table, n] of [['shop_product_views', 2], ['contact_nudges', 2], ['contact_purchase_stats', 1], ['conversations', 1]] as const)
+          expect({ table, n: (await one<{ n: number }>(`SELECT count(*)::int AS n FROM ${table} WHERE contact_id = $1`, [p.kept])).n }).toEqual({ table, n });
+      });
     });
   });
 });

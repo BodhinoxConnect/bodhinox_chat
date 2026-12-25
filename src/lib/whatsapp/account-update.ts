@@ -20,7 +20,10 @@
  *   connected again.
  * - clear: DISABLED_UPDATE with REINSTATE, ACCOUNT_RECONNECTED. Recorded, so
  *   the warning disappears.
- * Other events (pricing tiers, verification status, partner added) are ignored.
+ * - note: PARTNER_ADDED (a business shared the WABA with us). Audited in the
+ *   workspace that already holds the WABA; usually none does yet (Embedded
+ *   Signup finishes afterwards), so the caller records it as unroutable.
+ * Other events (pricing tiers, verification status) are ignored.
  *
  * The stored detail is built from Meta enum values only (checked against
  * ^[A-Z_]+$), never free text. An event older than the stored one, or a removal
@@ -34,7 +37,7 @@ import { disconnectNumber } from './number-admin';
 
 export const ACCOUNT_UPDATE_FIELD = 'account_update';
 
-export type AccountUpdateAction = 'remove' | 'warn' | 'clear';
+export type AccountUpdateAction = 'remove' | 'warn' | 'clear' | 'note';
 
 export interface AccountUpdate {
   wabaId: string;
@@ -100,6 +103,8 @@ export function parseAccountUpdate(entryId: unknown, entryTime: unknown, value: 
     }
     case 'ACCOUNT_DELETED':
       return { ...base, action: 'remove' };
+    case 'PARTNER_ADDED':
+      return { ...base, action: 'note' };
     case 'DISABLED_UPDATE': {
       const state = enumValue(obj(v.ban_info).waba_ban_state);
       if (state === 'DISABLE') return { ...base, action: 'remove', detail: state };
@@ -155,7 +160,8 @@ export async function applyAccountUpdate(
       if (update.action === 'remove' && !stale && !row.removed) {
         if (await disconnectNumber(tx, accountId, row.id, null)) disconnected++;
       }
-      // Newest event wins; an older delivery never overwrites a newer one.
+      // Newest event wins; an older delivery never overwrites a newer one. A note is only audited.
+      if (update.action === 'note') continue;
       await tx.$executeRaw`UPDATE whatsapp_config SET meta_account_event=${update.event},
           meta_account_detail=${update.detail}, meta_account_event_at=${update.at}, meta_account_until=${update.until}
         WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid

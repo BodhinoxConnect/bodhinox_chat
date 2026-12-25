@@ -71,7 +71,7 @@ it('lists schedules for admins only, never cached', async () => {
   const res = await GET(new Request('http://x/api/analytics/reports/schedules'));
   expect(res.status).toBe(200);
   expect(res.headers.get('cache-control')).toBe('private, no-store');
-  expect(await res.json()).toEqual({ schedules: [{ id: 's1' }] });
+  expect(await res.json()).toEqual({ schedules: [{ id: 's1' }], formats: ['csv', 'pdf'] });
   h.role = 'agent';
   expect((await GET(new Request('http://x/api/analytics/reports/schedules'))).status).toBe(403);
   h.signedIn = false;

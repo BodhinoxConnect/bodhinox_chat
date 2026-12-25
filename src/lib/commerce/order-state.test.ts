@@ -3,7 +3,7 @@ import { ORDER_STATUSES, type OrderStatus } from './order-format';
 import {
   allowedActions, amountDue, amountRefundable, canCancelAndRefund, canCancelUnpaid, canChangeStatusByHand, canDeliver, canRecordPayment,
   canShip, canStartReturn, canTakeLinkPayment, canTransition, fulfilmentState, FULFILMENT_TONE, isReadyToShip, nextStep, nextStepAction,
-  ORDER_TRANSITIONS, orderRef, PAYMENT_TONE, paymentState, updateTextKey, refundedBeforeShipping, selectableStatuses, STATUS_TONE, WORKER_ONLY_STATUSES,
+  ORDER_TRANSITIONS, orderRef, PAYMENT_TONE, paymentState, closedUnpaid, updateTextKey, refundedBeforeShipping, selectableStatuses, STATUS_TONE, WORKER_ONLY_STATUSES,
   type NextStep, type OrderAction, type OrderFacts,
 } from './order-state';
 
@@ -112,6 +112,34 @@ describe('allowedActions', () => {
   });
 });
 
+describe('orders of a connected store', () => {
+  it('offer no step, action or status to anyone, in any status', () => {
+    for (const source of ['shopify', 'woocommerce']) for (const status of ORDER_STATUSES) {
+      for (const order of [online(status, { source }), cod(status, { source }), paidOnline(status, { source }), { ...legacy(status), source }]) {
+        for (const who of [AGENT, ADMIN]) expect(allowedActions({ ...order, conversation_id: null }, who)).toEqual([]);
+        expect(nextStep(order)).toBeNull();
+        expect(selectableStatuses(order)).toEqual([]);
+        for (const can of [canShip, canDeliver, canTakeLinkPayment, canRecordPayment, canCancelUnpaid]) expect(can(order)).toBe(false);
+      }
+    }
+  });
+
+  it('leave an order of the Bodhinox shop as it was', () => {
+    for (const status of ORDER_STATUSES) for (const order of [online(status), cod(status), paidOnline(status), legacy(status)]) {
+      expect(allowedActions({ ...order, source: 'storefront' }, ADMIN)).toEqual(allowedActions(order, ADMIN));
+      expect(nextStep({ ...order, source: 'storefront' })).toBe(nextStep(order));
+    }
+  });
+
+  it('are named by the number the store shows', () => {
+    const id = 'abcdef12-0000-4000-8000-000000000000', store = '22222222-2222-4222-8222-222222222222';
+    expect(orderRef({ id, source: 'shopify', external_id: '450789469', external_number: '#1001' })).toBe('#1001');
+    expect(orderRef({ id, source: 'woocommerce', external_id: `${store}:77`, external_number: null })).toBe('#77');
+    expect(orderRef({ id, source: 'manual', external_id: null })).toBe('ABCDEF12');
+    expect(orderRef({ id, source: 'whatsapp', external_id: '1042' })).toBe('#1042');
+  });
+});
+
 describe('nextStepAction', () => {
   it('collects payment with a link when the member can, otherwise by recording it', () => {
     expect(nextStepAction('collect_payment', ['send_payment_link', 'record_payment'])).toBe('send_payment_link');
@@ -135,6 +163,12 @@ describe('selectableStatuses', () => {
 });
 
 describe('payment rules', () => {
+  it('takes the pay-now discount of a cash-on-delivery order off what is due', () => {
+    expect(amountDue({ ...money, amount_paid_minor: 9_500, prepaid_discount_minor: 500 })).toBe(0);
+    expect(amountDue({ ...money, prepaid_discount_minor: 0 })).toBe(10_000);
+    expect(amountDue(money)).toBe(10_000);
+  });
+
   it('offers a link or a plain cancel only while nothing is paid', () => {
     expect(canTakeLinkPayment(online('confirmed'))).toBe(true);
     expect(canTakeLinkPayment(cod('confirmed'))).toBe(false);
@@ -187,6 +221,13 @@ describe('display states', () => {
     expect(paymentState({ status: 'confirmed', paid_at: null, payment_method: 'cod' })).toBe('cod');
     expect(paymentState({ status: 'cancelled', paid_at: null, payment_method: 'cod' })).toBe('pending');
     expect(paymentState({ status: 'awaiting_payment' })).toBe('pending');
+  });
+  it('waits for no payment on a closed order nobody paid', () => {
+    expect(closedUnpaid({ status: 'cancelled', paid_at: null })).toBe(true);
+    expect(closedUnpaid({ status: 'expired', paid_at: null })).toBe(true);
+    expect(closedUnpaid({ status: 'cancelled', paid_at: 'x' })).toBe(false);
+    expect(closedUnpaid({ status: 'cancelled', paid_at: 'x', refund_state: 'full' })).toBe(false);
+    expect(closedUnpaid({ status: 'awaiting_payment' })).toBe(false);
   });
   it('maps every status to a fulfilment state and every state to a tone', () => {
     expect(ORDER_STATUSES.map(fulfilmentState)).toEqual([

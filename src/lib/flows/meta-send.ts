@@ -1,4 +1,5 @@
 import { assertBotRepliesEnabled } from '@/lib/whatsapp/bot-pause'
+import { assertOutboundAllowed } from '@/lib/billing/suspension'
 import { providerMediaUrl } from '@/lib/storage/server'
 import {
   MetaApiError,
@@ -27,6 +28,8 @@ import {
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity'
 import { assertConversationInAccount } from '@/lib/whatsapp/conversation-scope'
 import { databaseAdmin } from './admin-client'
+import { getWorkerPrisma } from '@/lib/db/prisma'
+import { withTenant } from '@/lib/db/tenant'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('LibErrors')
@@ -93,6 +96,27 @@ export async function conversationNumberDisconnected(
   } catch (error) {
     // The sender lookup refuses a disconnected number outright; that is still a yes here.
     return error instanceof NoNumberError && error.reason === 'disconnected'
+  }
+}
+
+/**
+ * True when the conversation's number is also used in the WhatsApp Business
+ * phone app (coexistence). The owner can answer from the phone, and the AI does
+ * not see that reply in time, so the AI auto-reply stands down on such numbers.
+ * Read inside the tenant (the table client does not return the coexistence
+ * columns); a thread without its own number uses the default one. A lookup
+ * failure answers false: the AI then behaves as on any other number.
+ */
+export async function conversationNumberOnPhoneApp(accountId: string, conversationId: string): Promise<boolean> {
+  try {
+    return await withTenant({ accountId, role: 'owner' }, async (tx) => {
+      const rows = await tx.$queryRaw<unknown[]>`SELECT 1 FROM conversations c JOIN whatsapp_config w
+        ON w.account_id=c.account_id AND (w.id=c.whatsapp_config_id OR (c.whatsapp_config_id IS NULL AND w.is_default))
+        WHERE c.id=${conversationId}::uuid AND c.account_id=${accountId}::uuid AND w.coexistence_onboarded_at IS NOT NULL LIMIT 1`
+      return rows.length > 0
+    }, getWorkerPrisma())
+  } catch {
+    return false
   }
 }
 
@@ -251,6 +275,11 @@ interface SendMediaEngineArgs {
   caption?: string
   /** Document-only; ignored by Meta for image/video. */
   filename?: string
+  /** An AI reply (v1.5-e): see SendTextEngineArgs. The stored message then also keeps `link`, so the inbox shows the file
+   *  and the media library knows it was sent. */
+  aiGenerated?: boolean
+  beforeSend?: () => Promise<void>
+  onSent?: () => void
 }
 
 /**
@@ -298,14 +327,17 @@ export async function engineSendMedia(
     args.conversationId,
   )
 
+  // Worked out once, before any attempt: a missing file or unset storage fails while it is certain that nothing was sent.
+  const link = await providerMediaUrl(args.accountId, args.link)
   const attempt = async (phone: string): Promise<string> => {
     await assertBotRepliesEnabled(args.accountId, args.conversationId)
+    await args.beforeSend?.()
     const r = await sendMediaMessage({
       phoneNumberId,
       accessToken,
       to: phone,
       kind: args.kind,
-      link: await providerMediaUrl(args.accountId, args.link),
+      link,
       caption: args.caption,
       filename: args.filename,
     })
@@ -329,6 +361,7 @@ export async function engineSendMedia(
     }
   }
   if (lastError) throw lastError
+  args.onSent?.()
 
   if (sendTarget.isPhone && workingPhone !== sanitized) {
     await db.from('contacts').update({ phone: workingPhone }).eq('id', contact.id)
@@ -346,6 +379,7 @@ export async function engineSendMedia(
     content_text: args.caption ?? null,
     message_id: waMessageId,
     status: 'sent',
+    ...(args.aiGenerated ? { ai_generated: true, media_url: args.link } : {}),
   })
   if (msgErr) {
     throw new Error(t('send.dbInsertFailed', { message: msgErr.message }))
@@ -374,6 +408,15 @@ interface SendInteractiveButtonsEngineArgs {
   headerText?: string
   footerText?: string
   media?: InteractiveMedia
+  /** Answers the customer's own request (an opt-out confirmation): an agent taking over the chat does not hold
+   *  it back, a suspended workspace still does. Same as automations/meta-send.ts. */
+  serviceMessage?: true
+  /** About the customer's own order: a chat in Spam still gets it. An agent's pause and an opt-out hold it back. */
+  orderNotice?: true
+  /** An AI reply (v1.5-d): see SendTextEngineArgs. */
+  aiGenerated?: boolean
+  beforeSend?: () => Promise<void>
+  onSent?: () => void
 }
 
 interface SendInteractiveListEngineArgs {
@@ -387,6 +430,10 @@ interface SendInteractiveListEngineArgs {
   headerText?: string
   footerText?: string
   media?: InteractiveMedia
+  /** An AI reply (v1.5-d): see SendTextEngineArgs. */
+  aiGenerated?: boolean
+  beforeSend?: () => Promise<void>
+  onSent?: () => void
 }
 
 /**
@@ -423,7 +470,10 @@ type SendInput =
 async function sendInteractiveViaMeta(
   input: SendInput,
 ): Promise<{ whatsapp_message_id: string }> {
-  await assertBotRepliesEnabled(input.accountId, input.conversationId)
+  const assertMaySend = () => input.kind === 'buttons' && input.serviceMessage
+    ? assertOutboundAllowed(input.accountId)
+    : assertBotRepliesEnabled(input.accountId, input.conversationId, input.kind === 'buttons' && input.orderNotice)
+  await assertMaySend()
   const db = databaseAdmin()
   const sourcePayload: InteractiveMessagePayload = input.kind === 'buttons'
     ? { kind: 'buttons', body: input.bodyText, header: input.headerText, footer: input.footerText, buttons: input.buttons, ...(input.media ? { media: input.media } : {}) }
@@ -469,7 +519,8 @@ async function sendInteractiveViaMeta(
 
   const delivery = createInteractiveDelivery({ db, accountId: input.accountId,
     conversationId: input.conversationId, senderType: 'bot', phoneNumberId, accessToken,
-    payload: interactivePayload, beforeSend: () => assertBotRepliesEnabled(input.accountId, input.conversationId) })
+    payload: interactivePayload,
+    beforeSend: async () => { await assertMaySend(); await input.beforeSend?.() } })
   const attempt = (phone: string) => delivery.send(phone)
 
   // Same phone-variant retry as automations/meta-send.ts. Numbers
@@ -492,6 +543,7 @@ async function sendInteractiveViaMeta(
     }
   }
   if (lastError) throw lastError
+  input.onSent?.()
 
   if (sendTarget.isPhone && workingPhone !== sanitized) {
     await db.from('contacts').update({ phone: workingPhone }).eq('id', contact.id)
@@ -516,6 +568,7 @@ async function sendInteractiveViaMeta(
     interactive_payload: interactivePayload,
     message_id: waMessageId,
     status: 'sent',
+    ...(input.aiGenerated ? { ai_generated: true } : {}),
   })
   if (msgErr) {
     throw new Error(t('send.dbInsertFailed', { message: msgErr.message }))

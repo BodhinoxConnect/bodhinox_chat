@@ -11,13 +11,46 @@
 //     send records (outbound_intents) in a final state ('accepted', 'failed') older than
 //     30 days, never 'pending', 'dispatching' or 'unknown' (uncertain sends wait for review);
 //     event feed rows (domain_events) older than 400 days (domain_events_occurred_idx);
+//   - Khaga Support (plan §3, §8), per workspace: unsent page notes and draft files older than
+//     30 days or whose author is no longer a member, and sent files 12 months after their ticket
+//     closed (objects deleted first, then rows); inbound support link receipts after 30 days;
+//   - website chat (v1.2-w2), per workspace: visitors and sessions that never chatted (no contact) and
+//     were last seen more than 30 days ago; a visitor's sessions cascade with it;
+//   - website pop-up codes (v2.2-f), per workspace: never claimed and expired more than 30 days ago;
+//   - call recordings (v2.0-e), per workspace: past the workspace's own retention or without their call (objects
+//     deleted first, then rows); unfinished ones are finished from what was uploaded (src/lib/calls/recordings.ts);
+//   - incoming webhook links (v1.2-d), per workspace: receipts older than 30 days; the mapped values of one still
+//     waiting (a send that needs review) are cleared after 7 days;
+//   - Instagram comment moderation actions (igp-d), per workspace: settled ones (never 'queued') older than 90 days;
+//   - clicks on tracked chat links (v1.3-j), per workspace: older than 90 days (the chats they brought are kept);
+//   - API request log (v1.3-o), per workspace: rows older than 30 days, then all but the newest 100,000;
+//     stored failed webhook payloads older than 7 days;
+//   - files of messages the customer deleted (v1.1-r, WHATSAPP_MESSAGE_DELETE_ENABLED on), per workspace, that their own
+//     job did not remove (src/lib/whatsapp/message-revoke.ts);
+//   - shop product views (v1.4-b), per workspace: older than 30 days; contact nudges older than 400 days (never 'pending');
+//   - counted marketing sends (ie-a, send_guard_ledger), per workspace: older than 30 days (the limit looks back 7);
+//   - the log of what was sent to a CRM (v2.1-d), per workspace: older than 90 days, never 'unknown' (it waits for review);
+//   - web form drafts (v2.4-f), per workspace: open drafts past their expiry (a linked one that had its reminder only has
+//     its answers cleared, keeping the one-reminder history); finished ones with no contact after the workspace's own
+//     setting (accounts.web_form_answer_retention_days, 180 by default); ones with a contact stay until the form or contact goes;
+//   - Instagram account insights (v2.4-h), per workspace: daily rows older than 400 days;
+//   - the IP address on audit rows (v1.4-o), per workspace: cleared after 180 days, or at the next run once the
+//     person has deleted their account; the row itself stays;
+//   - status page (v1.4-n), no workspace: subscribers who never confirmed after 7 days; email send records after 90 days;
 //   - on the auth role (the only one with those grants): expired sign-in sessions (their
 //     refresh tokens cascade) and request rate-limit rows past their window.
 // Pending and running jobs are never deleted. A job's dedupe key is freed with its row;
 // every handler re-checks its own state rows, so a re-queued key is not a re-send.
 
+import { FAILED_PAYLOAD_DAYS } from '@/lib/api/logs-config';
+import { CLICK_RETENTION_DAYS } from '@/lib/chat-links/config';
+import { KNOWN_DEVICE_RETENTION_DAYS } from '@/lib/auth/device-alerts-config';
 import { getAuthPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { deleteSupportObjects } from '@/lib/support/objects';
+import { WEB_POPUP_CODE_KEEP_DAYS, WEBCHAT_ORPHAN_DAYS } from '@/lib/webchat/config';
+import { sweepWebchatOrphans } from '@/lib/webchat/ingest';
+import { sweepPopupCodes } from '@/lib/webchat/popup-codes';
 
 export const DATA_RETENTION_JOB = 'data.retention_sweep';
 export const DATA_RETENTION = {
@@ -28,15 +61,56 @@ export const DATA_RETENTION = {
   scheduleJobDays: 2,
   outboundIntentDays: 30,
   domainEventDays: 400,
+  supportDraftDays: 30,
+  supportClosedFileMonths: 12,
+  supportReceiptDays: 30,
+  supportFileBatch: 500,
+  webchatOrphanDays: WEBCHAT_ORPHAN_DAYS,
+  webPopupCodeDays: WEB_POPUP_CODE_KEEP_DAYS,
+  incomingHookReceiptDays: 30,
+  incomingHookFieldDays: 7,
+  instagramCommentActionDays: 90,
+  /** v2.4-a: comment catch-up runs; a preview or cancelled run after 1 day, a finished one after 90 (queued or running: never). */
+  instagramCatchupPreviewDays: 1,
+  instagramCatchupRunDays: 90,
+  chatLinkClickDays: CLICK_RETENTION_DAYS,
+  apiRequestLogDays: 30,
+  apiRequestLogMaxRows: 100_000,
+  webhookFailedPayloadDays: FAILED_PAYLOAD_DAYS,
+  auditIpDays: 180,
+  productViewDays: 30,
+  contactNudgeDays: 400,
+  sendGuardLedgerDays: 30,
+  statusUnconfirmedDays: 7,
+  statusDeliveryDays: 90,
+  automationHealthRunDays: 90,
+  crmSyncLogDays: 90,
+  /** v2.4-e2: link page click day counts. */
+  linkPageClickDays: 400,
+  instagramInsightsDays: 400,
+  /** v2.4-g: the Mailchimp push log (ids and codes only), also a row a dead job left working (no job lasts 90 days). */
+  emailToolPushDays: 90,
   batchSize: 5000,
   maxBatches: 20,
+  // The API request log grows with the callers' traffic: its sweep must always catch up, so this is only a safety stop.
+  apiRequestLogMaxBatches: 1000,
 } as const;
 
 /** Recurring per-workspace scheduler jobs: their done rows are kept DATA_RETENTION.scheduleJobDays. */
 export const SCHEDULE_JOB_TYPES = [
   'automation.schedule', 'flow.sweep', 'inbox.notification_push', 'inbox.notification_digest', 'inbox.sla_check',
   'inbox.auto_resolve', 'inbox.reminders_due', 'inbox.scheduled_replies_due', 'sequences.due',
-  'payments.reconcile_sweep', 'analytics.report_schedules', 'whatsapp.health_sync', DATA_RETENTION_JOB,
+  'payments.reconcile_sweep', 'analytics.report_schedules', 'whatsapp.health_sync', 'whatsapp.template_sync',
+  'whatsapp.message_cost_sync', 'whatsapp.calls_sweep', 'whatsapp.phone_app_inactivity', DATA_RETENTION_JOB,
+  'automations.failure_summary',
+  'automations.health_scan',
+  'tasks.reminders_due',
+  'deals.closing_reminders',
+  'commerce.winback_scan',
+  'commerce.link_page_grid',
+  'tickets.due_sweep',
+  'analytics.reply_open_times',
+  'api_keys.expiry_reminders',
 ];
 
 const SCHEDULE_INTERVAL_MS = 60 * 60_000;
@@ -58,19 +132,25 @@ export function resetDataRetentionScheduleForTests(): void {
 }
 
 /** Runs `step` until it removes less than a full batch or the per-run cap is reached. */
-async function inBatches(step: () => Promise<number>): Promise<number> {
+async function inBatches(step: () => Promise<number>, batchSize: number = DATA_RETENTION.batchSize,
+  maxBatches: number = DATA_RETENTION.maxBatches): Promise<number> {
   let removed = 0;
-  for (let i = 0; i < DATA_RETENTION.maxBatches; i++) {
+  for (let i = 0; i < maxBatches; i++) {
     const n = await step();
     removed += n;
-    if (n < DATA_RETENTION.batchSize) break;
+    if (n < batchSize) break;
   }
   return removed;
 }
 
 export interface RetentionResult {
   doneJobs: number; scheduleJobs: number; failedJobs: number; webhookReceipts: number; outboxEvents: number;
-  outboundIntents: number; domainEvents: number; authSessions: number; rateLimits: number;
+  outboundIntents: number; domainEvents: number; supportFiles: number; supportDrafts: number; supportReceipts: number;
+  authSessions: number; rateLimits: number; webchatOrphans: number; webPopupCodes: number; callRecordings: number; revokedMedia: number;
+  incomingHookReceipts: number; instagramCommentActions: number; instagramCommentCatchupRuns: number;
+  apiRequestLogs: number; webhookFailedPayloads: number; auditIps: number; chatLinkClicks: number;
+  productViews: number; contactNudges: number; sendGuardLedger: number; automationHealthRuns: number; webFormDrafts: number; linkPageClicks: number;
+  instagramInsights: number; emailToolPushes: number;
 }
 
 /** A clean-up step that failed: its name and the PostgreSQL error code only (never row content). */
@@ -111,6 +191,35 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   let outboxEvents = 0;
   let outboundIntents = 0;
   let domainEvents = 0;
+  let supportFiles = 0;
+  let supportDrafts = 0;
+  let webchatOrphans = 0;
+  let webPopupCodes = 0;
+  let callRecordings = 0;
+  let revokedMedia = 0;
+  let incomingHookReceipts = 0;
+  let instagramCommentActions = 0;
+  let instagramCommentCatchupRuns = 0;
+  let apiRequestLogs = 0;
+  let webhookFailedPayloads = 0;
+  let auditIps = 0;
+  let chatLinkClicks = 0;
+  let productViews = 0;
+  let contactNudges = 0;
+  let sendGuardLedger = 0;
+  let automationHealthRuns = 0;
+  let crmSyncLog = 0;
+  let webFormDrafts = 0;
+  let linkPageClicks = 0;
+  let instagramInsights = 0;
+  let emailToolPushes = 0;
+  // Only the auth role reads identities. Older deletions need no look-up: every address from then is past its 180 days.
+  let deletedUsers: string[] = [];
+  await step('deleted_users', failed, async () => {
+    deletedUsers = (await getAuthPrisma().$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM auth_users
+      WHERE deleted_at > now() - make_interval(days => ${DATA_RETENTION.auditIpDays + 1}::int)`).map((row) => row.id);
+    return 0;
+  });
   const accounts = await db.$queryRaw<{ account_id: string }[]>`SELECT account_id::text AS account_id FROM crm_accounts_for_retention()`;
   for (const { account_id: accountId } of accounts) {
     if (!UUID.test(accountId)) continue;
@@ -118,6 +227,8 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     outboxEvents += await step('outbox_events', failed, () => inBatches(() => withTenant(scope, async (tx) => {
       // The shop's live-view counters (aggregate page hits per minute, no visitor data) are kept for two hours.
       await tx.$executeRaw`DELETE FROM shop_live_hits WHERE account_id=${accountId}::uuid AND minute < now() - interval '2 hours'`;
+      // v1.1-f: who-is-in-this-chat beats are ignored after 20 s and removed after 10 minutes.
+      await tx.$executeRaw`DELETE FROM conversation_presence WHERE account_id=${accountId}::uuid AND last_seen_at < now() - interval '10 minutes'`;
       return tx.$executeRaw`DELETE FROM outbox_events WHERE id IN (
         SELECT id FROM outbox_events WHERE account_id=${accountId}::uuid
           AND created_at < now() - make_interval(days => ${DATA_RETENTION.outboxEventDays}::int) LIMIT ${batchSize})`;
@@ -129,15 +240,156 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     domainEvents += await step('domain_events', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM domain_events WHERE id IN (
       SELECT id FROM domain_events WHERE account_id=${accountId}::uuid
         AND occurred_at < now() - make_interval(days => ${DATA_RETENTION.domainEventDays}::int) LIMIT ${batchSize})`, db)));
+    supportFiles += await step('support_files', failed, () => sweepSupportFiles(accountId));
+    supportDrafts += await step('support_drafts', failed, () => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM support_drafts d
+      WHERE d.account_id=${accountId}::uuid AND (d.created_at < now() - make_interval(days => ${DATA_RETENTION.supportDraftDays}::int)
+        OR NOT EXISTS (SELECT 1 FROM account_memberships m WHERE m.account_id=d.account_id AND m.user_id=d.user_id))`, db));
+    webchatOrphans += await step('webchat_orphans', failed, () => inBatches(() => withTenant(scope,
+      (tx) => sweepWebchatOrphans(tx, accountId, DATA_RETENTION.webchatOrphanDays, batchSize), db)));
+    // v2.2-f: website pop-up codes nobody claimed; claimed ones stay (a used code counts as used).
+    webPopupCodes += await step('web_popup_codes', failed, () => inBatches(() => withTenant(scope,
+      (tx) => sweepPopupCodes(tx, accountId, DATA_RETENTION.webPopupCodeDays, batchSize), db)));
+    callRecordings += await step('call_recordings', failed, async () => (await import('@/lib/calls/recordings')).sweepCallRecordings(accountId));
+    revokedMedia += await step('revoked_media', failed, async () => (await import('@/lib/whatsapp/message-revoke')).sweepRevokedMedia(accountId));
+    incomingHookReceipts += await step('incoming_hook_receipts', failed, () => inBatches(() => withTenant(scope, async (tx) => {
+      await tx.$executeRaw`UPDATE incoming_hook_receipts SET fields=NULL WHERE account_id=${accountId}::uuid AND fields IS NOT NULL
+        AND received_at < now() - make_interval(days => ${DATA_RETENTION.incomingHookFieldDays}::int)`;
+      // A receipt whose send is still open under Needs review stays (its values are gone), so the log explains that item.
+      return tx.$executeRaw`DELETE FROM incoming_hook_receipts WHERE id IN (
+        SELECT r.id FROM incoming_hook_receipts r WHERE r.account_id=${accountId}::uuid
+          AND r.received_at < now() - make_interval(days => ${DATA_RETENTION.incomingHookReceiptDays}::int)
+          AND NOT (r.status='needs_review' AND EXISTS (SELECT 1 FROM outbound_intents i WHERE i.account_id=r.account_id
+            AND i.idempotency_key = r.account_id::text || ':hook:' || r.id::text AND i.status IN ('dispatching','unknown')))
+        LIMIT ${batchSize})`;
+    }, db)));
+    instagramCommentActions += await step('instagram_comment_actions', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM instagram_comment_actions WHERE id IN (
+      SELECT id FROM instagram_comment_actions WHERE account_id=${accountId}::uuid AND status <> 'queued'
+        AND created_at < now() - make_interval(days => ${DATA_RETENTION.instagramCommentActionDays}::int) LIMIT ${batchSize})`, db)));
+    // The comments a run recorded keep their rows; ON DELETE SET NULL clears their catchup_run_id.
+    instagramCommentCatchupRuns += await step('instagram_comment_catchup_runs', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM instagram_comment_catchup_runs WHERE id IN (
+      SELECT id FROM instagram_comment_catchup_runs WHERE account_id=${accountId}::uuid AND (
+        (status IN ('preview','cancelled') AND created_at < now() - make_interval(days => ${DATA_RETENTION.instagramCatchupPreviewDays}::int))
+        OR (status IN ('done','failed') AND created_at < now() - make_interval(days => ${DATA_RETENTION.instagramCatchupRunDays}::int)))
+      LIMIT ${batchSize})`, db)));
+    chatLinkClicks += await step('chat_link_clicks', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM chat_link_clicks WHERE id IN (
+      SELECT id FROM chat_link_clicks WHERE account_id=${accountId}::uuid
+        AND clicked_at < now() - make_interval(days => ${DATA_RETENTION.chatLinkClickDays}::int) LIMIT ${batchSize})`, db)));
+    apiRequestLogs += await step('api_request_log', failed, () => sweepApiRequestLog(accountId));
+    webhookFailedPayloads += await step('webhook_failed_payloads', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM webhook_failed_payloads WHERE id IN (
+      SELECT id FROM webhook_failed_payloads WHERE account_id=${accountId}::uuid
+        AND created_at < now() - make_interval(days => ${DATA_RETENTION.webhookFailedPayloadDays}::int) LIMIT ${batchSize})`, db)));
+    auditIps += await step('audit_ips', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`UPDATE audit_logs SET ip=NULL WHERE id IN (
+      SELECT id FROM audit_logs WHERE account_id=${accountId}::uuid AND ip IS NOT NULL
+        AND (created_at < now() - make_interval(days => ${DATA_RETENTION.auditIpDays}::int) OR user_id = ANY(${deletedUsers}::uuid[])) LIMIT ${batchSize})`, db)));
+    productViews += await step('shop_product_views', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM shop_product_views WHERE id IN (
+      SELECT id FROM shop_product_views WHERE account_id=${accountId}::uuid
+        AND viewed_at < now() - make_interval(days => ${DATA_RETENTION.productViewDays}::int) LIMIT ${batchSize})`, db)));
+    contactNudges += await step('contact_nudges', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM contact_nudges WHERE id IN (
+      SELECT id FROM contact_nudges WHERE account_id=${accountId}::uuid AND status IN ('sent','skipped','failed','outcome_unknown')
+        AND created_at < now() - make_interval(days => ${DATA_RETENTION.contactNudgeDays}::int) LIMIT ${batchSize})`, db)));
+    sendGuardLedger += await step('send_guard_ledger', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM send_guard_ledger WHERE id IN (
+      SELECT id FROM send_guard_ledger WHERE account_id=${accountId}::uuid
+        AND created_at < now() - make_interval(days => ${DATA_RETENTION.sendGuardLedgerDays}::int) LIMIT ${batchSize})`, db)));
+    automationHealthRuns += await step('automation_health_runs', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM automation_health_runs WHERE id IN (
+      SELECT id FROM automation_health_runs WHERE account_id=${accountId}::uuid
+        AND created_at < now() - make_interval(days => ${DATA_RETENTION.automationHealthRunDays}::int) LIMIT ${batchSize})`, db)));
+    crmSyncLog += await step('crm_sync_log', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM crm_sync_log WHERE id IN (
+      SELECT id FROM crm_sync_log WHERE account_id=${accountId}::uuid AND status <> 'unknown'
+        AND created_at < now() - make_interval(days => ${DATA_RETENTION.crmSyncLogDays}::int) LIMIT ${batchSize})`, db)));
+    // An expired linked draft that had its reminder is kept with its answers cleared: the row is the contact's
+    // "one reminder per contact and form" history (drafts.ts openDraft restarts on it), so it is never deleted here.
+    // Finished answers with no contact go after the workspace's own setting, whatever WEB_FORMS_ENABLED says; one with a
+    // contact never matches. Were the setting not readable, the comparison is NULL and nothing is deleted.
+    webFormDrafts += await step('web_form_drafts', failed, () => inBatches(() => withTenant(scope, async (tx) => await tx.$executeRaw`DELETE FROM web_form_drafts WHERE id IN (
+      SELECT id FROM web_form_drafts WHERE account_id=${accountId}::uuid AND status='open' AND expires_at < now()
+        AND (contact_id IS NULL OR reminder_status IS NULL) LIMIT ${batchSize})`
+      + await tx.$executeRaw`UPDATE web_form_drafts SET answers='{}'::jsonb, step=0 WHERE id IN (
+      SELECT id FROM web_form_drafts WHERE account_id=${accountId}::uuid AND status='open' AND expires_at < now()
+        AND contact_id IS NOT NULL AND reminder_status IS NOT NULL AND (answers <> '{}'::jsonb OR step <> 0) LIMIT ${batchSize})`
+      + await tx.$executeRaw`DELETE FROM web_form_drafts WHERE id IN (
+      SELECT id FROM web_form_drafts WHERE account_id=${accountId}::uuid AND status='finished' AND contact_id IS NULL
+        AND finished_at < now() - make_interval(days => (SELECT web_form_answer_retention_days FROM accounts WHERE id=${accountId}::uuid)) LIMIT ${batchSize})`, db)));
+    linkPageClicks += await step('shop_link_page_clicks', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM shop_link_page_clicks
+      WHERE (account_id, day, target_key) IN (SELECT account_id, day, target_key FROM shop_link_page_clicks WHERE account_id=${accountId}::uuid
+        AND day < (now() AT TIME ZONE 'UTC')::date - ${DATA_RETENTION.linkPageClickDays}::int LIMIT ${batchSize})`, db)));
+    instagramInsights += await step('instagram_insights_daily', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM instagram_insights_daily WHERE id IN (
+      SELECT id FROM instagram_insights_daily WHERE account_id=${accountId}::uuid
+        AND day < current_date - ${DATA_RETENTION.instagramInsightsDays}::int LIMIT ${batchSize})`, db)));
+    emailToolPushes += await step('email_tool_pushes', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM email_tool_pushes WHERE id IN (
+      SELECT id FROM email_tool_pushes WHERE account_id=${accountId}::uuid
+        AND created_at < now() - make_interval(days => ${DATA_RETENTION.emailToolPushDays}::int) LIMIT ${batchSize})`, db)));
   }
+  const supportReceipts = await step('support_receipts', failed, () => inBatches(() => db.$executeRaw`DELETE FROM support_link_receipts
+    WHERE event_id IN (SELECT event_id FROM support_link_receipts
+      WHERE received_at < now() - make_interval(days => ${DATA_RETENTION.supportReceiptDays}::int) LIMIT ${batchSize})`));
+  // v1.4-n: whatever the switch says, so turning the status page off never keeps addresses longer.
+  const statusSubscribers = await step('status_subscribers', failed, () => inBatches(() => db.$executeRaw`DELETE FROM status_subscribers WHERE id IN (
+    SELECT id FROM status_subscribers WHERE confirmed_at IS NULL
+      AND confirm_requested_at < now() - make_interval(days => ${DATA_RETENTION.statusUnconfirmedDays}::int) LIMIT ${batchSize})`));
+  const statusDeliveries = await step('status_deliveries', failed, () => inBatches(() => db.$executeRaw`DELETE FROM status_deliveries
+    WHERE (update_id, subscriber_id) IN (SELECT update_id, subscriber_id FROM status_deliveries
+      WHERE created_at < now() - make_interval(days => ${DATA_RETENTION.statusDeliveryDays}::int) LIMIT ${batchSize})`));
   // Identity tables: the auth role. A session past expires_at can never be used or refreshed again.
   const authSessions = await step('auth_sessions', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_sessions WHERE id IN (
     SELECT id FROM auth_sessions WHERE expires_at < now() LIMIT ${batchSize})`));
   // Login and request limit rows past their window (a new request starts a fresh window anyway).
   const rateLimits = await step('rate_limits', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_rate_limits WHERE key IN (
     SELECT key FROM auth_rate_limits WHERE reset_at < now() LIMIT ${batchSize})`));
-  const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents, authSessions, rateLimits };
+  // v1.4-p: browsers not seen for 180 days count as new again. Sessions live 7 days, so none points at one.
+  const knownDevices = await step('auth_known_devices', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_known_devices WHERE id IN (
+    SELECT id FROM auth_known_devices WHERE last_seen_at < now() - make_interval(days => ${KNOWN_DEVICE_RETENTION_DAYS}::int) LIMIT ${batchSize})`));
+  // v1.4-q: emailed sign-in codes, a day after they stopped working.
+  const mfaChallenges = await step('auth_mfa_challenges', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_mfa_challenges WHERE id IN (
+    SELECT id FROM auth_mfa_challenges WHERE expires_at < now() - interval '1 day' LIMIT ${batchSize})`));
+  const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
+    supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, webPopupCodes, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions, instagramCommentCatchupRuns,
+    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, sendGuardLedger, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, emailToolPushes, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
   console.info('[data-retention] sweep', JSON.stringify(result));
   if (failed.length) throw new RetentionStepsFailedError([...new Set(failed)]);
   return result;
+}
+
+/** One workspace's API request log (v1.3-o): rows past 30 days, then everything older than its newest `maxRows`. */
+export async function sweepApiRequestLog(accountId: string, maxRows: number = DATA_RETENTION.apiRequestLogMaxRows,
+  batchSize: number = DATA_RETENTION.batchSize): Promise<number> {
+  const db = getWorkerPrisma();
+  const scope = { accountId, role: 'owner' } as const;
+  const { apiRequestLogMaxBatches } = DATA_RETENTION;
+  const old = await inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM api_request_log WHERE id IN (
+    SELECT id FROM api_request_log WHERE account_id=${accountId}::uuid
+      AND created_at < now() - make_interval(days => ${DATA_RETENTION.apiRequestLogDays}::int) LIMIT ${batchSize})`, db), batchSize, apiRequestLogMaxBatches);
+  // The newest row over the cap, read once; as text, which keeps its microseconds.
+  const [cutoff] = await withTenant(scope, (tx) => tx.$queryRaw<{ id: string; at: string }[]>`SELECT id::text AS id, created_at::text AS at
+    FROM api_request_log WHERE account_id=${accountId}::uuid ORDER BY created_at DESC, id DESC OFFSET ${maxRows} LIMIT 1`, db);
+  if (!cutoff) return old;
+  return old + await inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM api_request_log WHERE id IN (
+    SELECT id FROM api_request_log WHERE account_id=${accountId}::uuid
+      AND (created_at, id) <= (${cutoff.at}::timestamptz, ${cutoff.id}::uuid) LIMIT ${batchSize})`, db), batchSize, apiRequestLogMaxBatches);
+}
+
+/**
+ * Khaga Support files past retention in one workspace: drafts after 30 days or once their uploader
+ * left the workspace, and sent files 12 months after their ticket closed. Objects are deleted before
+ * rows, so a storage failure leaves the rows for the next sweep. Returns rows removed.
+ */
+async function sweepSupportFiles(accountId: string): Promise<number> {
+  const db = getWorkerPrisma();
+  const scope = { accountId, role: 'owner' } as const;
+  let removed = 0;
+  for (let i = 0; i < DATA_RETENTION.maxBatches; i++) {
+    const rows = await withTenant(scope, (tx) => tx.$queryRaw<{ id: string; object_key: string }[]>`SELECT a.id::text, a.object_key
+      FROM support_attachments a
+      WHERE a.account_id=${accountId}::uuid AND (
+        (a.state='draft' AND (a.created_at < now() - make_interval(days => ${DATA_RETENTION.supportDraftDays}::int)
+          OR NOT EXISTS (SELECT 1 FROM account_memberships m WHERE m.account_id=a.account_id AND m.user_id=a.user_id)))
+        OR (a.state='attached' AND EXISTS (SELECT 1 FROM support_conversations c WHERE c.account_id=a.account_id
+          AND c.id=a.conversation_id AND c.closed_at < now() - make_interval(months => ${DATA_RETENTION.supportClosedFileMonths}::int))))
+      ORDER BY a.created_at LIMIT ${DATA_RETENTION.supportFileBatch}`, db);
+    if (!rows.length) break;
+    await deleteSupportObjects(accountId, rows.map((r) => r.object_key));
+    removed += await withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM support_attachments
+      WHERE account_id=${accountId}::uuid AND id = ANY(${rows.map((r) => r.id)}::uuid[])`, db);
+    if (rows.length < DATA_RETENTION.supportFileBatch) break;
+  }
+  return removed;
 }

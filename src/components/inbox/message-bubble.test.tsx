@@ -2,7 +2,10 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { expect, it } from 'vitest';
-import { instagramReceipt, MessageBubble } from './message-bubble';
+import { instagramReceipt, MessageBubble, messageRetryFromLog } from './message-bubble';
+import { buildReplyPreview } from './reply-quote';
+import { MessageActions } from './message-actions';
+import en from '../../../messages/en.json';
 import type { Message, MessageTemplate } from '@/types';
 const message: Message = {
   id: 'm',
@@ -100,4 +103,99 @@ it('keeps the WhatsApp bubble for WhatsApp chats', () => {
   );
   expect(html).toContain('studio-message-outgoing');
   expect(html).not.toContain('ig-message');
+});
+
+it('renders an outbound WhatsApp Pay request as the pay bubble; other interactive messages are unchanged', () => {
+  const pay = { kind: 'whatsapp_pay', request_id: 'r1', reference_id: 'wp_x', body: 'Please pay', currency: 'INR', total_minor: 49900,
+    items: [{ name: 'Consultation', quantity: 1, amount_minor: 49900 }], status: 'waiting', expires_at: null };
+  const renderMsg = (patch: Partial<Message>) => renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={{ Interactive: {}, Inbox: { bubble: {}, channel: {}, whatsappPay: { title: 'WhatsApp Pay', total: 'Total', reviewAndPay: 'Review and pay', status_waiting: 'Waiting' } } }}>
+      <MessageBubble message={{ ...message, content_type: 'interactive', template_name: undefined, media_url: undefined, ...patch } as Message} />
+    </NextIntlClientProvider>
+  );
+  const html = renderMsg({ content_text: 'Please pay', interactive_payload: pay } as unknown as Partial<Message>);
+  expect(html).toContain('data-whatsapp-pay="r1"');
+  expect(html).toContain('data-chip="waiting"');
+  // A customer message carrying the same shape is never shown as our pay request.
+  expect(renderMsg({ sender_type: 'customer', content_text: 'Please pay', interactive_payload: pay } as unknown as Partial<Message>)).not.toContain('data-whatsapp-pay');
+  const buttons = renderMsg({ content_text: 'Pick one', interactive_payload: { kind: 'buttons', body: 'Pick one', buttons: [{ title: 'Yes', id: 'a' }] } } as unknown as Partial<Message>);
+  expect(buttons).not.toContain('data-whatsapp-pay');
+  expect(buttons).toContain('Pick one');
+});
+
+it('adds the automatic-retry line to the message info only when the send was retried', () => {
+  const info = { sent: 'Sent', delivered: 'Delivered', read: 'Read', failed: 'Not delivered',
+    retrySent: 'Sent after {count, plural, one {# automatic retry} other {# automatic retries}}',
+    retryFailed: 'Not sent after {count, plural, one {# automatic retry} other {# automatic retries}}',
+    retryStopped: 'Automatic retry stopped: sending was no longer allowed' };
+  const text: Message = { ...message, content_type: 'text', template_name: undefined, media_url: undefined, content_text: 'Hi' };
+  const html = (msg: Message, retry?: React.ComponentProps<typeof MessageBubble>['retry']) => renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={{ Inbox: { bubble: { info }, channel: {} } }}>
+      <MessageBubble message={msg} retry={retry} />
+    </NextIntlClientProvider>
+  );
+  expect(html(text, { attempts: 1, outcome: 'sent' })).toContain('Sent after 1 automatic retry');
+  expect(html({ ...text, status: 'failed' }, { attempts: 2, outcome: 'gave_up' })).toContain('Not sent after 2 automatic retries');
+  expect(html({ ...text, status: 'failed' }, { attempts: 1, outcome: 'stopped' })).toContain('Automatic retry stopped: sending was no longer allowed');
+  const plain = html(text);
+  expect(plain).not.toContain('data-info-step="retry"');
+  expect(plain).not.toContain('automatic retr');
+  expect(html(text, { attempts: 1, outcome: 'sent' })).toContain('data-info-step="retry"');
+});
+
+it('maps retry-log rows to info lines: uncertain shows none, a different refusal reads as not sent', () => {
+  expect(messageRetryFromLog({ attempts: 1, outcome: 'stopped', reason_code: 'outcome_uncertain' })).toBeNull();
+  expect(messageRetryFromLog({ attempts: 2, outcome: 'stopped', reason_code: 'refused' })).toEqual({ attempts: 2, outcome: 'gave_up' });
+  expect(messageRetryFromLog({ attempts: 1, outcome: 'stopped', reason_code: 'bot_paused' })).toEqual({ attempts: 1, outcome: 'stopped' });
+  expect(messageRetryFromLog({ attempts: 1, outcome: 'sent', reason_code: 'meta_130429' })).toEqual({ attempts: 1, outcome: 'sent' });
+});
+
+it('shows a deleted message as a notice only, with no media, text, buttons or toolbar (v1.1-r)', () => {
+  const show = (patch: Partial<Message>, actions = false) => {
+    const value = { ...message, ...patch } as Message;
+    return renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={en}>
+        {actions ? <MessageActions message={value} onReply={() => {}} onReact={() => {}}>child</MessageActions> : <MessageBubble message={value} template={template} />}
+      </NextIntlClientProvider>
+    );
+  };
+  // An erased message has no content left; a kept one (left-c) shows it under a label.
+  const erased = show({ sender_type: 'customer', content_type: 'image', content_text: undefined, media_url: undefined, interactive_payload: undefined, deleted_by_customer_at: message.created_at });
+  expect(erased).toContain('data-message-deleted');
+  expect(erased).toContain('The customer deleted this message');
+  expect(erased).not.toContain('data-message-deleted-kept');
+  const kept = show({ sender_type: 'customer', content_type: 'text', content_text: 'Please call me', media_url: undefined, interactive_payload: undefined, deleted_by_customer_at: message.created_at });
+  expect(kept).toContain('data-message-deleted-kept');
+  expect(kept).toContain('Please call me');
+  expect(kept).toContain('Deleted by the customer');
+  const phone = show({ deleted_in_phone_app_at: message.created_at });
+  expect(phone).toContain('This message was deleted in the WhatsApp Business app');
+  for (const text of ['Order 10 ready', 'Track order', 'sent.jpg']) expect(phone).not.toContain(text);
+  expect(show({})).not.toContain('data-message-deleted');
+
+  expect(show({ deleted_in_phone_app_at: message.created_at }, true)).not.toContain('<button');
+  expect(show({}, true)).toContain('<button');
+  const t = ((key: string) => key) as unknown as Parameters<typeof buildReplyPreview>[1];
+  expect(buildReplyPreview({ ...message, deleted_by_customer_at: message.created_at }, t)).toBe('deleted');
+  expect(buildReplyPreview(message, t)).toBe('Order 10 ready');
+});
+
+it('lets a customer message keep its own direction on a right-to-left page', () => {
+  const html = renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={{ Inbox: { bubble: en.Inbox.bubble } }}>
+      <MessageBubble message={{ ...message, sender_type: 'customer', content_type: 'text', template_name: undefined, media_url: undefined, content_text: 'Hello \u05D0' }} />
+    </NextIntlClientProvider>,
+  );
+  expect(html).toMatch(/<p class="customer-text [^"]*">Hello/);
+});
+
+it('shows the quick replies sent under an Instagram answer, as text and not as buttons', () => {
+  const payload = (quick_replies: unknown) => ({ ...igText, interactive_payload: { ig: { quick_replies: true }, quick_replies } as unknown as Message['interactive_payload'] });
+  const html = igRender({ message: payload(['See prices', 'Talk to a person']) });
+  expect(html).toContain('See you there');
+  expect(html).toContain('See prices');
+  expect(html).toContain('Talk to a person');
+  expect(html).not.toContain('<button');
+  for (const none of [igRender({}), igRender({ message: payload([]) }), igRender({ message: payload('bad') })])
+    expect(none).not.toContain('data-quick-replies');
 });

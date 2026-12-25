@@ -24,10 +24,11 @@
  * Every send is an outbound intent (dispatchOnce). Logs carry codes only,
  * never a phone number, a one-time code or cart contents.
  */
+import { productVideo, type ProductVideo } from './catalogue/product-video';
 import { createHmac, hkdfSync, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { cache } from 'react';
 import { AuthError } from '@/lib/auth/errors';
-import { appOrigin, hashToken } from '@/lib/auth/csrf';
+import { hashToken } from '@/lib/auth/csrf';
 import { enforceAuthRateLimit } from '@/lib/auth/service';
 import { findOrCreateContact, resolveAuditUserId } from '@/lib/api/v1/contacts';
 import { PlanLimitError, requireFeature } from '@/lib/billing/entitlements';
@@ -50,24 +51,35 @@ import { queueAbandonedCartTx } from './cart-followups';
 import { loadShopAccessTx, visitorMayEnterTx } from './shop-access';
 import { STOCK_ALERT_CODE_HOURS, stockAlertMessage } from './stock-alerts';
 import { currencyExponent, minorFromDb } from './money';
-import { loadProductReviews, type ProductReviews } from './review-data';
+import { loadProductReviews, loadShopReviews, type ProductReviews, type ShopReviews } from './review-data';
 import { CART_LIMITS, normaliseCart, type CartLine } from './pricing';
-import { pickSuggestions } from './bought-together';
+import { pickSuggestions, SUGGESTION_LIMIT } from './bought-together';
+import { loadAutoDiscountsTx } from './auto-discount-rules';
+import { offerRules, offersFor, type OfferRule, type ShopCod, type ShopOffer } from './shop-offers';
 import { readShopKey } from './shop-paths';
-import { PUBLIC_SHOP_PATH, resolveTheme, SHOP_HANDLE, type ResolvedShopTheme } from './shop-templates';
-import { pagesOn, PRODUCT_SORTS, readShopContent, type ShopContent, type ShopFooter, type ShopMenuLink } from './shop-sections';
+import { resolveTheme, SHOP_HANDLE, type ResolvedShopTheme } from './shop-templates';
+import { allSections, contentOf, designFor, drawnContent, isCustomPageSlug, listOff, pagesOn, partIsOn, PRODUCT_SORTS, readShopContent, reviewParts, reviewsKey, shownBlocks, shownLinks, showsAt, type ShopCustomPage, type ShopContent, type DesignedPage, type ListPage, type ListPart, type ProductPage, type ShopFooter, type ShopMenuLink, type ShopModules, type ShopSection } from './shop-sections';
 import { shopCached } from './shop-cache';
+import { loadSectionForms, loadSectionPosts, type SectionForm, type SectionPost } from './shop-section-data';
+import type { ShopLocale } from './shop-languages';
+import { allowedPicks, hasPicks, optionGroups, readPagesShown, readPicks, type ListFacets, type ListPicks, type ListPicksQuery } from './shop-list-filter';
+import type { SearchWords } from './shop-insights-rules';
+import { shopBaseUrlTx } from './shop-base-url';
+import { shopUnbrandedTx } from './shop-branding';
+import { shownFooter } from './shop-menu';
 import { shopImageUrl, themeImageUrl } from './shop-images';
 import {
-  categoryOptionValues, countProducts, LIST_PAGE_SIZE, loadProductPage, loadProductsInOrder, loadProductsWith, pageProductIds, toPublicProduct,
-  type ImageUrlStrategy, type ListSort, type ProductWhere, type PublicProduct,
+  countProducts, LIST_PAGE_SIZE, listFacets, offsetProductIds, loadProductPage, loadProductsInOrder, loadProductsWith, pageProductIds, toPublicProduct,
+  type ImageUrlStrategy, type ListFilter, type ListSort, type ProductWhere, type PublicProduct,
 } from './shop-products';
 import {
   assertStoreOpenTx, issueSessionTx, linkMessageText, loadCatalogueCategories, loadVariants, seededUuid,
   sendStorefrontText, STOREFRONT_TTL,
 } from './storefront';
+import { shopShownHere } from './shop-page-host';
+import { drawPreview, previewIn, previewVisit, type PreviewVisit } from './shop-preview-visit';
 import { deriveStorefrontToken, isStorefrontTokenFormat, shopCheckoutUrl, storefrontTokenHash } from './storefront-token';
-import { isUuid, loadPricingSettings, StoreError } from './store-settings';
+import { isUuid, loadPricingSettings, onlinePaymentReady, StoreError } from './store-settings';
 import { lookupReferralCodeTx } from './referrals';
 import { loadHomeBestSellers } from './shop-best-sellers';
 import type { CartEstimate } from './cart-estimate';
@@ -140,8 +152,24 @@ export interface PublicShop {
   menu: ShopMenuLink[];
   footer: ShopFooter;
   pages: Record<'about' | 'contact' | 'faq', boolean>;
+  /** Switched parts of the shop: chat button, popup, phone tab bar and so on (theme editor). */
+  modules?: ShopModules;
   /** The owning workspace's time zone (IANA name only): order dates and times on the shop are shown in it. */
   timeZone: string;
+  /** The sections that can be the home page's first one, by their dates, only when the header lies over it. */
+  leads?: ShopSection[];
+  /** The not-found page has sections. Said here, with what the layout reads anyway: Next draws that page's element with every page of the shop. */
+  missing?: true;
+  /** The product page leaves out the stock line, and so does the window of options on the cards. */
+  stockOff?: true;
+  /** The campaign words that sections for some visitors ask for, in small letters; left out when every section is for everyone. */
+  visitorWords?: string[];
+  /** The languages a visitor can have the shop's own words in, the shop's first; left out: as the app is set. */
+  languages?: ShopLocale[];
+  /** v1.4-g: no Bodhinox name on this shop's pages. Present only when true. */
+  unbranded?: boolean;
+  /** A preview link's draft: nothing can be ordered or sent, and nothing is counted. Present only when true. */
+  preview?: true;
 }
 
 export type { PublicProduct } from './shop-products';
@@ -156,7 +184,8 @@ async function loadStorefrontRow(tx: TenantTransaction, accountId: string): Prom
     SELECT handle, template, theme, whatsapp_config_id::text AS whatsapp_config_id, whatsapp_phone, otp_template_id::text AS otp_template_id,
       document
     FROM shop_storefronts WHERE account_id=${accountId}::uuid`;
-  return row ?? null;
+  const draft = row && previewIn(tx);
+  return draft ? { ...row, template: draft.template, theme: draft.theme, document: contentOf(draft) } : row ?? null;
 }
 
 /** A product image of this shop as its public URL (the one image URL helper module: shop-images.ts). */
@@ -167,14 +196,26 @@ export async function loadPublicShopTx(tx: TenantTransaction, accountId: string)
   return (await loadPublicShopWithContent(tx, accountId))?.shop ?? null;
 }
 
+/**
+ * The first section in view and, before it, those that are only there for a while: which one it is now is decided when the page is drawn.
+ * One for some visitors is not among them, as the server cannot know whether it is there.
+ */
+function firstOnes(sections: ShopSection[]): ShopSection[] {
+  const shown = sections.filter((s) => !s.hidden && !s.visitors);
+  const always = shown.findIndex((s) => !s.style?.from && !s.style?.until);
+  return always < 0 ? shown : shown.slice(0, always + 1);
+}
+
 /** The shop and its published content (sections, menu, footer, pages). */
 export async function loadPublicShopWithContent(tx: TenantTransaction, accountId: string): Promise<{ shop: PublicShop; content: ShopContent } | null> {
   const row = await loadStorefrontRow(tx, accountId);
   if (!row) return null;
-  const content = readShopContent(row.document);
+  const theme = resolveTheme(row.template, row.theme);
+  // Colors that follow the palette are its colors from here on.
+  const content = drawnContent(readShopContent(row.document), theme.colors);
+  const aimed = allSections(content).flatMap((s) => (s.hidden ? [] : s.visitors ?? []));
   const settings = await loadPricingSettings(tx, accountId);
   const [account] = await tx.$queryRaw<{ name: string }[]>`SELECT name FROM accounts WHERE id=${accountId}::uuid`;
-  const theme = resolveTheme(row.template, row.theme);
   const shop: PublicShop = {
     handle: row.handle, name: settings?.storefront_title || account?.name || row.handle, currency: settings?.currency ?? null,
     pricesIncludeTax: settings?.prices_include_tax ?? true, theme,
@@ -182,8 +223,15 @@ export async function loadPublicShopWithContent(tx: TenantTransaction, accountId
     whatsappPhone: row.whatsapp_phone,
     ordering: { otp: !!row.otp_template_id && !!row.whatsapp_config_id, whatsapp: !!row.whatsapp_phone && !!row.whatsapp_config_id },
     checkoutOpen: !!settings?.checkout_enabled,
-    menu: content.menu, footer: content.footer, pages: pagesOn(content),
+    menu: shownLinks(content.menu, content.customPages), footer: shownFooter(content.footer, content.customPages), pages: pagesOn(content), modules: content.modules,
     timeZone: await workspaceTimezone(tx, accountId),
+    ...(theme.style.headerOver === 'first' && { leads: firstOnes(content.sections) }),
+    ...(content.pageSections?.missing?.some((s) => !s.hidden) && { missing: true as const }),
+    ...(content.languages && { languages: content.languages }),
+    ...(content.productPage?.off?.includes('stock') && { stockOff: true as const }),
+    ...(aimed.length && { visitorWords: [...new Set(aimed.flatMap(({ words = [] }) => words.map((word) => word.toLowerCase())))] }),
+    ...(await shopUnbrandedTx(tx, accountId) ? { unbranded: true } : {}),
+    ...(previewIn(tx) && { preview: true as const, ordering: { otp: false, whatsapp: false }, checkoutOpen: false }),
   };
   return { shop, content };
 }
@@ -199,19 +247,41 @@ function loadProducts(tx: TenantTransaction, accountId: string, handle: string, 
 /**
  * A visitor page's data: the gate first (every request, never cached), then `load` through the shop's data cache (shop-cache.ts:
  * keyed by name, account, handle and every argument; tag shop:<accountId>; about SHOP_CACHE_SECONDS). `load` must read only what
- * its arguments name and return plain JSON. null when the shop is not open to this visitor.
+ * its arguments name and return plain JSON. null when the shop is not open to this visitor. Without a name nothing is kept: for views
+ * that a visitor puts together, which are too many to keep (rareView).
  */
-export async function withPublicShopData<A extends unknown[], R>(handle: string, name: string,
+export async function withPublicShopData<A extends unknown[], R>(handle: string, name: string | null,
   load: (tx: TenantTransaction, accountId: string, handle: string, ...args: A) => Promise<R>, ...args: A): Promise<R | null> {
-  const accountId = await visitorShop(handle);
-  if (!accountId) return null;
-  return shopCached(name, accountId, handle, (...a: A) =>
-    withTenant({ accountId, role: 'owner' }, (tx) => load(tx, accountId, handle, ...a), getWorkerPrisma()), ...args);
+  const gate = await gateState(handle);
+  if (!gate?.open) return null;
+  const { accountId } = gate;
+  const visit = await previewVisit(handle);
+  // A draft never goes through the cache that other visitors read.
+  if (visit) return inPreview(visit, (tx) => load(tx, accountId, handle, ...args));
+  const read = (...a: A) => withTenant({ accountId, role: 'owner' }, (tx) => load(tx, accountId, handle, ...a), getWorkerPrisma());
+  return name === null ? read(...args) : shopCached(`${name}@${gate.version}`, accountId, handle, read, ...args);
 }
 
+/** A list narrowed by the visitor, or further down than its first page. */
+export const rareView = (picks: ListPicks, after: string | null, shown: number): boolean => hasPicks(picks) || after !== null || shown > 1;
+
+/**
+ * Run read-only `work` for the shop this visitor sees: the published one, or the draft of their preview link (also of a shop that is
+ * not published yet). `preview` says that the answer may not be kept for others. Nothing that writes may use this.
+ */
+export async function withShownShop<T>(handle: string, work: (tx: TenantTransaction, accountId: string, preview: boolean) => Promise<T>,
+  gate: 'visitor' | 'none' = 'visitor'): Promise<T | null> {
+  const visit = await previewVisit(handle);
+  return visit ? inPreview(visit, (tx) => work(tx, visit.accountId, true)) : withPublicShop(handle, (tx, accountId) => work(tx, accountId, false), gate);
+}
+
+/** Work that reads the draft of a preview link in place of the live design. */
+export const inPreview = <R>({ accountId, document }: PreviewVisit, work: (tx: TenantTransaction) => Promise<R>): Promise<R> =>
+  withTenant({ accountId, role: 'owner' }, (tx) => { drawPreview(tx, document); return work(tx); }, getWorkerPrisma());
+
 /** The shop row alone (the layout's header and theme, the lock screen), cached. */
-function cachedShop(accountId: string, handle: string): Promise<PublicShop | null> {
-  return shopCached('shop', accountId, handle, () => withTenant({ accountId, role: 'owner' }, (tx) => loadPublicShopTx(tx, accountId), getWorkerPrisma()));
+function cachedShop(accountId: string, handle: string, version: number): Promise<PublicShop | null> {
+  return shopCached(`shop@${version}`, accountId, handle, () => withTenant({ accountId, role: 'owner' }, (tx) => loadPublicShopTx(tx, accountId), getWorkerPrisma()));
 }
 
 /** What the home page's sections draw from: the published content, the products its sections show and the categories. */
@@ -221,64 +291,166 @@ export interface ShopHome {
   /** The products every product section shows (each section's own first `limit`, asked in SQL), in catalogue order. */
   products: PublicProduct[];
   categories: Array<{ id: string; slug?: string | null; name: string }>;
-  /** Category rows, for "featured collection" sections (a category and its sub-categories). */
-  tree: Array<{ id: string; slug?: string | null; parentId: string | null }>;
+  /** Category rows, for what shows a category's products (with its sub-categories'); with their names when a categories section has cards of its own. */
+  tree: Array<{ id: string; slug?: string | null; parentId: string | null; name?: string }>;
   /** Published collections that "featured collection" sections name: address, title and product ids in order. */
   collections: Record<string, { slug: string; title: string; productIds: string[] }>;
+  /** The ids of those products, the latest added first; [] when no section asks for that order. */
+  newest: string[];
   /** "Best sellers" sections' products in sales rank order (shop-best-sellers.ts); [] when no such section is visible. */
   bestSellers: PublicProduct[];
+  /** The shop's reviews that its sections show, by reviewsKey(); left out when none asks. */
+  reviews?: Record<string, ShopReviews>;
+  /** The live web forms its sections show, by id; left out when none asks. */
+  forms?: Record<string, SectionForm>;
+  /** The articles its sections of articles show, by postsKey(); left out when none asks. */
+  posts?: Record<string, SectionPost[]>;
 }
 
 /** The most categories the category rows of the home page and the theme editor hold. */
 export const CATEGORY_TREE_LIMIT = 500;
 
 export async function loadCategoryTree(tx: TenantTransaction, accountId: string): Promise<Array<{ id: string; slug: string | null; parentId: string | null }>> {
-  const rows = await tx.$queryRaw<{ id: string; slug: string | null; parent_id: string | null }[]>`SELECT id::text AS id, slug, parent_id::text AS parent_id
-    FROM shop_categories WHERE account_id=${accountId}::uuid AND archived_at IS NULL ORDER BY position, name LIMIT ${CATEGORY_TREE_LIMIT}`;
-  return rows.map((r) => ({ id: r.id, slug: r.slug, parentId: r.parent_id }));
+  return (await loadNamedCategories(tx, accountId)).map(({ id, slug, parentId }) => ({ id, slug, parentId }));
 }
+
+async function loadNamedCategories(tx: TenantTransaction, accountId: string): Promise<Array<{ id: string; slug: string | null; parentId: string | null; name: string }>> {
+  const rows = await tx.$queryRaw<{ id: string; slug: string | null; parent_id: string | null; name: string }[]>`SELECT id::text AS id, slug, parent_id::text AS parent_id, name
+    FROM shop_categories WHERE account_id=${accountId}::uuid AND archived_at IS NULL ORDER BY position, name LIMIT ${CATEGORY_TREE_LIMIT}`;
+  return rows.map((r) => ({ id: r.id, slug: r.slug, parentId: r.parent_id, name: r.name }));
+}
+
+/** The most products a featured collection or a products block shows. */
+const ROW_LIMIT = 12;
 
 /** A section's `limit` setting within its bounds. */
 const sectionLimit = (value: unknown, fallback: number, max: number) => (typeof value === 'number' && Number.isInteger(value) ? Math.min(Math.max(value, 1), max) : fallback);
 
 /**
  * The products each visible product section shows, asked one section at a time in SQL: a product grid its first `limit` in its
- * sort; a featured collection its collection's first `limit`, or its category's (with sub-categories) first `limit`. The union is
+ * sort; a featured collection its collection's first `limit`, or its category's (with sub-categories) first `limit`, or
+ * with neither the shop's first `limit`, each in its own order; a products block of a blank section the same. The union is
  * loaded once, in catalogue order, so the sections' own picking (pickProducts, pickCollectionProducts) finds exactly these.
  */
 async function homeProductsTx(tx: TenantTransaction, accountId: string, handle: string, visible: ShopContent['sections']) {
   const wanted = new Set<string>();
   const collections: ShopHome['collections'] = {};
-  for (const s of visible) {
-    if (s.type === 'product_grid') {
-      const sort = (PRODUCT_SORTS as readonly string[]).includes(s.settings.sort as string) ? s.settings.sort as ListSort : 'featured';
-      for (const id of (await pageProductIds(tx, accountId, { sort }, null, sectionLimit(s.settings.limit, 8, 24))).ids) wanted.add(id);
-    } else if (s.type === 'featured_collection') {
-      const limit = sectionLimit(s.settings.limit, 4, 12);
-      const collectionId = typeof s.settings.collection === 'string' && isUuid(s.settings.collection) ? s.settings.collection : null;
-      if (collectionId) {
-        const found = collections[collectionId] ? null : await loadPublishedCollection(tx, accountId, { id: collectionId });
-        if (found) collections[collectionId] = { slug: found.slug, title: found.title, productIds: await collectionProductIds(tx, accountId, found.def, 12) };
-        for (const id of collections[collectionId]?.productIds.slice(0, limit) ?? []) wanted.add(id);
-      } else if (typeof s.settings.category === 'string' && isUuid(s.settings.category)) {
-        for (const id of (await pageProductIds(tx, accountId, { sort: 'featured', categoryId: s.settings.category, withChildren: true }, null, limit)).ids) wanted.add(id);
-      }
+  const asked = new Set<string>();
+  const addCollection = async (id: unknown): Promise<string[]> => {
+    if (typeof id !== 'string' || !isUuid(id)) return [];
+    // Asked once, also for one that is gone.
+    const found = asked.has(id) ? null : await loadPublishedCollection(tx, accountId, { id });
+    asked.add(id);
+    if (found) collections[id] = { slug: found.slug, title: found.title, productIds: await collectionProductIds(tx, accountId, found.def, ROW_LIMIT) };
+    return collections[id]?.productIds ?? [];
+  };
+  const addProduct = (id: unknown) => { if (typeof id === 'string' && isUuid(id)) wanted.add(id); };
+  /** The products of a collection, of a category, or the shop's first ones. Asked once for each category and order, so many blocks with the same one cost one read. */
+  const firstOf = new Map<string, string[]>();
+  const sortOf = (from: ShopSection['settings']): ListSort => ((PRODUCT_SORTS as readonly string[]).includes(from.sort as string) ? from.sort as ListSort : 'featured');
+  const addRow = async (from: ShopSection['settings']) => {
+    const limit = sectionLimit(from.limit, 4, ROW_LIMIT);
+    if (typeof from.collection === 'string' && isUuid(from.collection)) {
+      for (const id of (await addCollection(from.collection)).slice(0, limit)) wanted.add(id);
+      return;
     }
+    // Nothing picked: the shop's first products, as the builder shows.
+    const categoryId = typeof from.category === 'string' && isUuid(from.category) ? from.category : null;
+    const sort = sortOf(from), key = `${sort} ${categoryId ?? ''}`;
+    const ids = firstOf.get(key) ?? (await pageProductIds(tx, accountId, { sort, ...(categoryId && { categoryId, withChildren: true }) }, null, ROW_LIMIT)).ids;
+    firstOf.set(key, ids);
+    for (const id of ids.slice(0, limit)) wanted.add(id);
+  };
+  for (const s of visible) {
+    // loadProducts keeps only published products of this workspace, so a product picked here and later hidden simply does not come back.
+    if (s.type === 'featured_product') addProduct(s.settings.product);
+    else if (s.type === 'lookbook') s.items.forEach((item) => addProduct(item.product));
+    else if (s.type === 'blocks') {
+      for (const item of s.items) { if (item.kind === 'products') await addRow(item); else addProduct(item.product); }
+    } else if (s.type === 'collection_list') {
+      for (const item of s.items) for (const id of (await addCollection(item.collection)).slice(0, 1)) wanted.add(id);
+    } else if (s.type === 'product_grid') {
+      for (const id of (await pageProductIds(tx, accountId, { sort: sortOf(s.settings) }, null, sectionLimit(s.settings.limit, 8, 24))).ids) wanted.add(id);
+    } else if (s.type === 'featured_collection') {
+      // With nothing chosen it asks for no products of its own, so shops that saved it that way look as they always did.
+      if (s.settings.collection || s.settings.category) await addRow(s.settings);
+    } else if (s.type === 'quick_order') await addRow(s.settings);
   }
   const products = wanted.size ? await loadProducts(tx, accountId, handle, { productIds: [...wanted], limit: wanted.size }) : [];
-  return { products, collections };
+  const dated = visible.some((s) => [s.settings, ...s.items].some((part) => part.sort === 'newest'));
+  return { products, collections, newest: dated ? await newestFirst(tx, accountId, products.map((p) => p.id)) : [] };
+}
+
+/** These products' ids, the latest added first (the order of the list pages' "newest"). */
+export async function newestFirst(tx: TenantTransaction, accountId: string, ids: string[]): Promise<string[]> {
+  if (!ids.length) return [];
+  const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM shop_products
+    WHERE account_id=${accountId}::uuid AND id = ANY(${ids}::uuid[]) ORDER BY created_at DESC, name, id`;
+  return rows.map((r) => r.id);
+}
+
+/** The reviews that sections and blocks of reviews show, read once for each order and scope. A collection that is gone or not published has none. */
+export async function loadSectionReviews(tx: TenantTransaction, accountId: string, sections: ShopSection[]): Promise<Record<string, ShopReviews>> {
+  const out: Record<string, ShopReviews> = {};
+  for (const values of reviewParts(sections)) {
+    const key = reviewsKey(values), best = values.reviewOrder === 'best', { collection: collectionId, category } = values;
+    if (out[key]) continue;
+    if (collectionId) {
+      const collection = isUuid(collectionId) ? await loadPublishedCollection(tx, accountId, { id: collectionId }) : null;
+      out[key] = await loadShopReviews(tx, accountId, { best, productIds: collection ? await collectionProductIds(tx, accountId, collection.def) : [] });
+    } else out[key] = await loadShopReviews(tx, accountId, { best, ...(isUuid(category) && { categoryId: category }) });
+  }
+  return out;
+}
+
+/** What a list of sections draws from: their products, categories, collections and best sellers. */
+async function sectionsDataTx(tx: TenantTransaction, accountId: string, handle: string, sections: ShopContent['sections']): Promise<Omit<ShopHome, 'shop' | 'content'>> {
+  const now = Date.now();
+  // With those still to come: the data is kept for a while (shop-cache.ts), and the page itself shows them on time.
+  // A hidden block is not drawn, so nothing is read for it.
+  const visible = sections.filter((s) => !s.hidden && !(s.style?.until && Date.parse(s.style.until) <= now)).map((s) => (s.type === 'blocks' ? { ...s, items: shownBlocks(s.items) } : s));
+  const { products, collections, newest } = await homeProductsTx(tx, accountId, handle, visible);
+  const categories = visible.some((s) => s.type === 'categories') ? await loadCatalogueCategories(tx, accountId) : [];
+  const byCategory = visible.some((s) => s.type === 'featured_collection' || (s.type === 'quick_order' && s.settings.category) || (s.type === 'blocks' && s.items.some((item) => item.kind === 'products' && item.category)));
+  const tree = visible.some((s) => s.type === 'categories' && s.items.length) ? await loadNamedCategories(tx, accountId) : byCategory ? await loadCategoryTree(tx, accountId) : [];
+  // Ranked over the days of the first section it is given: one that shows now, where there is one.
+  const showing = [...visible.filter((s) => showsAt(s, now)), ...visible.filter((s) => !showsAt(s, now))];
+  const bestSellers = await loadHomeBestSellers(tx, accountId, showing, (ids) => loadProducts(tx, accountId, handle, { productIds: ids, limit: ids.length }));
+  const reviews = reviewParts(visible).length ? await loadSectionReviews(tx, accountId, visible) : undefined;
+  const forms = await loadSectionForms(tx, accountId, visible);
+  const posts = visible.some((s) => s.type === 'blog_posts') ? await loadSectionPosts(tx, accountId, visible) : undefined;
+  return { products, categories, tree, collections, newest, bestSellers, ...(reviews && { reviews }), ...(Object.keys(forms).length && { forms }), ...(posts && { posts }) };
 }
 
 async function homeTx(tx: TenantTransaction, accountId: string, handle: string): Promise<ShopHome | null> {
   const loaded = await loadPublicShopWithContent(tx, accountId);
-  if (!loaded) return null;
-  const visible = loaded.content.sections.filter((s) => !s.hidden);
-  const { products, collections } = await homeProductsTx(tx, accountId, handle, visible);
-  const categories = visible.some((s) => s.type === 'categories') ? await loadCatalogueCategories(tx, accountId) : [];
-  const tree = visible.some((s) => s.type === 'featured_collection') ? await loadCategoryTree(tx, accountId) : [];
-  const bestSellers = await loadHomeBestSellers(tx, accountId, visible, (ids) => loadProducts(tx, accountId, handle, { productIds: ids, limit: ids.length }));
-  return { ...loaded, products, categories, tree, collections, bestSellers };
+  return loaded && { ...loaded, ...(await sectionsDataTx(tx, accountId, handle, loaded.content.sections)) };
 }
+
+async function customPageTx(tx: TenantTransaction, accountId: string, handle: string, slug: string): Promise<(ShopHome & { page: ShopCustomPage }) | null> {
+  const loaded = await loadPublicShopWithContent(tx, accountId);
+  const page = loaded?.content.customPages?.find((p) => p.slug === slug && !p.hidden);
+  return loaded && page ? { ...loaded, ...(await sectionsDataTx(tx, accountId, handle, page.sections)), page } : null;
+}
+
+/** A page the shop built itself, with what its sections need; null when there is none at `slug` or it is hidden. */
+export async function loadShopCustomPage(handle: string, slug: string): Promise<(ShopHome & { page: ShopCustomPage }) | null> {
+  return isCustomPageSlug(slug) ? withPublicShopData(handle, 'custom-page', customPageTx, slug) : null;
+}
+
+async function pageSectionsTx(tx: TenantTransaction, accountId: string, handle: string, page: DesignedPage, design: string | null): Promise<(ShopHome & { sections: ShopSection[] }) | null> {
+  const loaded = await loadPublicShopWithContent(tx, accountId);
+  const own = design ? loaded?.content.designs?.find((d) => d.id === design && d.page === page) : undefined;
+  const sections = own ? own.sections : loaded?.content.pageSections?.[page];
+  return loaded && sections?.length ? { ...loaded, ...(await sectionsDataTx(tx, accountId, handle, sections)), sections } : null;
+}
+
+/**
+ * The sections the shop put over and under a product, the product lists or the cart, with their data; null when it has none.
+ * `design`: the page design of this product or list (PageDesign), which has sections of its own. Once per request.
+ */
+export const loadShopPageSections = cache((handle: string, page: DesignedPage, design: string | null = null): Promise<(ShopHome & { sections: ShopSection[] }) | null> =>
+  withPublicShopData(handle, 'page-sections', pageSectionsTx, page, design));
 
 export function loadShopHome(handle: string): Promise<ShopHome | null> {
   return withPublicShopData(handle, 'home', homeTx);
@@ -295,17 +467,34 @@ export interface ShopPolicyFacts {
 }
 
 export async function loadPolicyFacts(tx: TenantTransaction, accountId: string): Promise<ShopPolicyFacts> {
-  const [settings] = await tx.$queryRaw<{ legal_name: string | null; address: string | null; currency: string; return_window_days: number;
-    cod_enabled: boolean; cod_fee_minor: bigint }[]>`SELECT legal_name, address, currency, return_window_days, cod_enabled, cod_fee_minor
+  const [settings] = await tx.$queryRaw<{ legal_name: string | null; address: string | null; currency: string; return_window_days: number }[]>`
+    SELECT legal_name, address, currency, return_window_days
     FROM commerce_settings WHERE account_id=${accountId}::uuid`;
   const rates = await tx.$queryRaw<{ name: string; country: string | null; fee_minor: bigint; min_subtotal_minor: bigint }[]>`SELECT name, country, fee_minor, min_subtotal_minor
     FROM shipping_rates WHERE account_id=${accountId}::uuid AND active ORDER BY fee_minor, name LIMIT 20`;
+  // As the checkout decides it: the switch alone promises nothing when no delivery price allows it.
+  const cod = await loadShopCod(tx, accountId);
   return {
     legalName: settings?.legal_name ?? null, address: settings?.address ?? null, currency: settings?.currency ?? null,
     returnWindowDays: settings?.return_window_days ?? 7,
-    cod: { enabled: !!settings?.cod_enabled, feeMinor: minorFromDb(settings?.cod_fee_minor ?? null) ?? 0 },
+    cod: { enabled: cod.available, feeMinor: cod.feeMinor },
     shippingRates: rates.map((r) => ({ name: r.name, country: r.country, feeMinor: minorFromDb(r.fee_minor) ?? 0, minSubtotalMinor: minorFromDb(r.min_subtotal_minor) ?? 0 })),
   };
+}
+
+/** The automatic discounts that are switched on. Those for paying online only while the shop can take it: the checkout refuses it otherwise. */
+export async function loadOfferRules(tx: TenantTransaction, accountId: string): Promise<OfferRule[]> {
+  const rules = offerRules(await loadAutoDiscountsTx(tx, accountId));
+  return rules.some((r) => r.kind === 'prepaid') && !(await onlinePaymentReady(tx, accountId)) ? rules.filter((r) => r.kind !== 'prepaid') : rules;
+}
+
+/** Whether the shop takes cash on delivery anywhere, as pricing.ts decides it for an address: a delivery price that allows it, or local delivery, which always does. */
+export async function loadShopCod(tx: TenantTransaction, accountId: string): Promise<ShopCod> {
+  const [row] = await tx.$queryRaw<{ available: boolean; cod_fee_minor: bigint }[]>`SELECT s.cod_fee_minor, s.cod_enabled AND (
+      EXISTS (SELECT 1 FROM shipping_rates r WHERE r.account_id=s.account_id AND r.active AND r.cod_allowed)
+      OR EXISTS (SELECT 1 FROM shop_delivery_options d WHERE d.account_id=s.account_id AND d.local_enabled)) AS available
+    FROM commerce_settings s WHERE s.account_id=${accountId}::uuid`;
+  return { available: !!row?.available, feeMinor: minorFromDb(row?.cod_fee_minor ?? null) ?? 0 };
 }
 
 async function pageTx(tx: TenantTransaction, accountId: string): Promise<{ shop: PublicShop; content: ShopContent; facts: ShopPolicyFacts } | null> {
@@ -326,14 +515,25 @@ export interface ShopProductPage {
   /** True when too few shared sales exist and `boughtTogether` is just `related`. */
   togetherIsRelated: boolean;
   /** Store Batch 6: the seller's search listing (null = name / description / first image), the first SKU and the last change. */
-  seo: { title: string | null; description: string | null; imageUrl: string | null; sku: string | null; updatedAt: string };
+  seo: { title: string | null; description: string | null; imageUrl: string | null; sku: string | null; updatedAt: string; brand?: string | null; gtin?: string | null };
+  /** The product's video, drawn with its photos. */
+  video?: ProductVideo;
+  /** How many of `boughtTogether` the seller chose by hand: they are all shown. */
+  picked?: number;
+  /** The page design made for this product or its category, and how the page is put together (the design's, else the usual). */
+  design: string | null;
+  main?: ProductPage;
+  /** Rules that can count for this product, also those still to come: runningOffers() when the page is drawn. Read while "offers" or "cod" is on the page. */
+  offers?: ShopOffer[];
+  /** Read while "cod" is on the page. */
+  cod?: ShopCod;
 }
 
 /** Candidates fetched before unsellable ones are dropped; the page shows at most SUGGESTION_LIMIT. */
-const SUGGESTION_CANDIDATES = 12;
+const SUGGESTION_CANDIDATES = 20;
 
 /**
- * Up to four other published, sellable products that most often share a real
+ * Up to eight other published, sellable products that most often share a real
  * sale (paid, confirmed cash on delivery, dispatched or fulfilled; the last
  * 365 days) with any of `seedIds`, ranked by shared orders then name. One SQL
  * ranking, then the ordinary public product load, so nothing but the public
@@ -361,24 +561,47 @@ export async function loadBoughtTogether(tx: TenantTransaction, accountId: strin
 }
 
 async function productTx(tx: TenantTransaction, accountId: string, handle: string, by: { id: string } | { slug: string }): Promise<ShopProductPage | null> {
-  const shop = await loadPublicShopTx(tx, accountId);
+  const loaded = await loadPublicShopWithContent(tx, accountId);
+  const shop = loaded?.shop;
   const [product] = await loadProducts(tx, accountId, handle, { ...('id' in by ? { productId: by.id } : { productSlug: by.slug }), limit: 1 });
   if (!shop || !product) return null;
-  const [meta] = await tx.$queryRaw<{ seo_title: string | null; seo_description: string | null; seo_image_id: string | null; sku: string | null; updated_at: Date }[]>`
-    SELECT p.seo_title, p.seo_description, p.seo_image_id::text AS seo_image_id, p.updated_at,
+  const [meta] = await tx.$queryRaw<{ seo_title: string | null; seo_description: string | null; seo_image_id: string | null; sku: string | null; updated_at: Date; cod_available: boolean;
+    brand: string | null; gtin: string | null; video_url: string | null; related_ids: string[] | null }[]>`
+    SELECT p.seo_title, p.seo_description, p.seo_image_id::text AS seo_image_id, p.updated_at, p.cod_available, p.brand, p.video_url, p.related_ids::text[] AS related_ids,
+      (SELECT v.barcode FROM shop_variants v WHERE v.account_id=p.account_id AND v.product_id=p.id AND v.archived_at IS NULL AND v.price_minor IS NOT NULL
+        AND v.barcode ~ '^([0-9]{8}|[0-9]{12,14})$' ORDER BY v.position, v.sku LIMIT 1) AS gtin,
       (SELECT v.sku FROM shop_variants v WHERE v.account_id=p.account_id AND v.product_id=p.id AND v.archived_at IS NULL AND v.price_minor IS NOT NULL
         ORDER BY v.position, v.sku LIMIT 1) AS sku
     FROM shop_products p WHERE p.account_id=${accountId}::uuid AND p.id=${product.id}::uuid`;
   const seo: ShopProductPage['seo'] = {
     title: meta?.seo_title ?? null, description: meta?.seo_description ?? null,
     imageUrl: meta?.seo_image_id ? shopImageUrl(handle, meta.seo_image_id) : null, sku: meta?.sku ?? null,
-    updatedAt: (meta?.updated_at ?? new Date()).toISOString(),
+    updatedAt: (meta?.updated_at ?? new Date()).toISOString(), brand: meta?.brand ?? null, gtin: meta?.gtin ?? null,
   };
-  const related = product.categoryId
-    ? (await loadProducts(tx, accountId, handle, { categoryId: product.categoryId, limit: 5 })).filter((p) => p.id !== product.id).slice(0, 4)
+  const video = productVideo(meta?.video_url);
+  // Chosen by hand (in the seller's order), ahead of the automatic ones; only those a buyer can open.
+  const chosenIds = meta?.related_ids ?? [];
+  const found = chosenIds.length ? await loadProducts(tx, accountId, handle, { productIds: chosenIds, limit: chosenIds.length }) : [];
+  const chosen = chosenIds.flatMap((id) => found.filter((p) => p.id === id));
+  const first = (auto: PublicProduct[]) => [...chosen, ...auto.filter((p) => !chosen.some((c) => c.id === p.id))].slice(0, Math.max(SUGGESTION_LIMIT, chosen.length));
+  const shelf = product.categoryId
+    ? (await loadProducts(tx, accountId, handle, { categoryId: product.categoryId, limit: SUGGESTION_LIMIT + 1 })).filter((p) => p.id !== product.id).slice(0, SUGGESTION_LIMIT)
     : [];
+  const related = first(shelf);
   const together = await loadBoughtTogether(tx, accountId, handle, [product.id]);
-  return { shop, product, related, boughtTogether: together.length >= 2 ? together : related, togetherIsRelated: together.length < 2, reviews: await loadProductReviews(tx, accountId, product.id), seo };
+  const { designs, productPage } = loaded.content;
+  // Only a shop with designs for categories needs to know the one over the product's.
+  const [above] = product.categoryId && designs?.some((d) => d.page === 'product' && d.categories.length)
+    ? await tx.$queryRaw<{ parent: string | null }[]>`SELECT parent_id::text AS parent FROM shop_categories WHERE account_id=${accountId}::uuid AND id=${product.categoryId}::uuid` : [];
+  const design = designFor(designs, 'product', { product: product.id, category: product.categoryId, parent: above?.parent });
+  const main = design ? design.product : productPage;
+  const codOn = partIsOn('cod', loaded.content.modules, main);
+  const offers = codOn || partIsOn('offers', loaded.content.modules, main) ? offersFor(await loadOfferRules(tx, accountId), product) : undefined;
+  const shopCod = codOn ? await loadShopCod(tx, accountId) : undefined;
+  return { shop, product, related, boughtTogether: together.length >= 2 ? first(together) : related, togetherIsRelated: chosen.length > 0 || together.length < 2, reviews: await loadProductReviews(tx, accountId, product.id), seo,
+    design: design?.id ?? null, ...(main && { main }), ...(offers && { offers }), ...(video && { video }), ...(chosen.length > 0 && { picked: chosen.length }),
+    // The same as at the checkout (pricing.ts), but for the address, which is not known yet.
+    ...(shopCod && { cod: { available: shopCod.available && !!meta?.cod_available && !product.digital, feeMinor: shopCod.feeMinor } }) };
 }
 
 /**
@@ -396,30 +619,27 @@ export const CATEGORY_PAGE_SIZE = LIST_PAGE_SIZE;
 export const CATEGORY_SORTS = ['featured', 'price_asc', 'price_desc', 'name', 'newest'] as const satisfies readonly ListSort[];
 export type CategorySort = (typeof CATEGORY_SORTS)[number];
 
-/** A category page's query string: sort, price range in whole currency units, one option ("Size:M") and the keyset cursor. */
-export interface CategoryQuery { sort?: unknown; min?: unknown; max?: unknown; option?: unknown; after?: unknown }
+/** A category page's query string: sort, the filters (shop-list-filter.ts), the keyset cursor and how many pages are shown. */
+export interface CategoryQuery extends ListPicksQuery { sort?: unknown; after?: unknown; more?: unknown }
 
 export interface ShopCategoryPage {
   shop: PublicShop;
   /** Store Batch 6: `slug` for categoryPath(); `parentSlug` for the "up" link. */
-  category: { id: string; slug: string | null; name: string; parentId: string | null; parentSlug: string | null };
+  category: { id: string; slug: string | null; name: string; parentId: string | null; parentSlug: string | null; description?: string | null } & ListingHead;
   children: Array<{ id: string; slug: string | null; name: string }>;
   products: PublicProduct[];
   /** Option filters on offer: name -> values, from the category's products. */
   options: Record<string, string[]>;
+  /** Every filter on offer, with how many products each choice has. */
+  facets: ListFacets;
   sort: CategorySort;
   /** Matching products in all. */
   total: number;
   /** The cursor of the next page (?after=), or null on the last. */
   next: string | null;
-}
-
-/** Parse "Size:M" into a name and value, or null. */
-function parseOptionFilter(value: unknown): { name: string; value: string } | null {
-  if (typeof value !== 'string' || value.length > 120) return null;
-  const at = value.indexOf(':');
-  if (at <= 0) return null;
-  return { name: value.slice(0, at), value: value.slice(at + 1) };
+  /** The page design made for this category, and how the list is put together (the design's, else the usual). */
+  design: string | null;
+  list?: ListPage;
 }
 
 const wholeNumber = (value: unknown): number | null => {
@@ -430,14 +650,59 @@ const wholeNumber = (value: unknown): number | null => {
 /** A cursor as the client sent it (decoded and checked by the list loader), or null. */
 const cursorParam = (value: unknown): string | null => (typeof value === 'string' && value.length > 0 && value.length <= 500 ? value : null);
 
-type CategoryArgs = { by: { id: string } | { slug: string }; sort: CategorySort; min: number | null; max: number | null;
-  option: { name: string; value: string } | null; after: string | null };
+/** What an address asks of a list, read and checked; all of it is part of the cache key. */
+interface ListArgs { sort: CategorySort; picks: ListPicks; after: string | null; shown: number }
+
+const listArgs = (query: CategoryQuery): ListArgs => ({
+  sort: (CATEGORY_SORTS as readonly unknown[]).includes(query.sort) ? query.sort as CategorySort : 'featured',
+  picks: readPicks(query), after: cursorParam(query.after), shown: readPagesShown(query.more),
+});
+
+/** The chosen filters as the list loader takes them. */
+export function picksFilter(picks: ListPicks, currency: string | null): Omit<ListFilter, 'sort'> {
+  // The price filter is in whole currency units (₹500), the prices in minor units.
+  const unit = 10 ** currencyExponent(currency ?? 'INR');
+  const minor = (value: number | null) => (value === null ? null : value * unit);
+  return {
+    minMinor: minor(picks.min), maxMinor: minor(picks.max), options: optionGroups(picks.options), brands: picks.brands, types: picks.types,
+    tags: picks.tags, inStock: picks.stock, onSale: picks.sale, minRating: picks.rating,
+  };
+}
+
+/** The filter of a list page. What the shop does not offer is not asked for either: a buyer is never filtered by something they cannot see. */
+function listFilter(q: ListArgs, shop: PublicShop, list: ListPage | undefined) {
+  return {
+    sort: listOff(list).includes('sort') ? 'featured' : q.sort, ...picksFilter(allowedPicks(q.picks, listOff(list)), shop.currency),
+    ...(list?.soldOutLast && { soldOutLast: true }),
+  } satisfies ListFilter;
+}
+
+/** The filters a list offers that come from its products (price is typed, not offered). */
+const FACET_PARTS = ['option', 'stock', 'sale', 'brand', 'type', 'tag', 'rating'] as const satisfies readonly ListPart[];
+
+/** What a list can be filtered by; nothing is read where the shop switched all of it off. */
+export async function facetsFor(tx: TenantTransaction, accountId: string, scope: ListFilter, list: ListPage | undefined): Promise<ListFacets> {
+  if (FACET_PARTS.every((part) => listOff(list).includes(part))) return { options: {}, brands: [], types: [], tags: [], counts: {} };
+  return listFacets(tx, accountId, scope);
+}
+
+/** How the usual lists are put together and the owner's words that mean the same, without the rest of the shop (search reads nothing else of it). */
+export async function loadListSetup(tx: TenantTransaction, accountId: string): Promise<{ list?: ListPage; words?: SearchWords }> {
+  const row = await loadStorefrontRow(tx, accountId);
+  if (!row) return {};
+  const content = readShopContent(row.document);
+  return { list: content.listPage, words: content.searchWords };
+}
+
+type CategoryArgs = ListArgs & { by: { id: string } | { slug: string } };
 
 async function categoryTx(tx: TenantTransaction, accountId: string, handle: string, q: CategoryArgs): Promise<ShopCategoryPage | null> {
-  const shop = await loadPublicShopTx(tx, accountId);
+  const loaded = await loadPublicShopWithContent(tx, accountId);
+  const shop = loaded?.shop;
   const byId = 'id' in q.by ? q.by.id : null, bySlug = 'slug' in q.by ? q.by.slug : null;
-  const [category] = await tx.$queryRaw<{ id: string; slug: string | null; name: string; parent_id: string | null; parent_slug: string | null }[]>`
-    SELECT c.id::text AS id, c.slug, c.name, c.parent_id::text AS parent_id, pc.slug AS parent_slug FROM shop_categories c
+  const [category] = await tx.$queryRaw<{ id: string; slug: string | null; name: string; parent_id: string | null; parent_slug: string | null;
+    description: string | null; image: string | null; seo_title: string | null; seo_description: string | null }[]>`
+    SELECT c.id::text AS id, c.slug, c.name, c.parent_id::text AS parent_id, pc.slug AS parent_slug, c.description, c.image, c.seo_title, c.seo_description FROM shop_categories c
     LEFT JOIN shop_categories pc ON pc.account_id=c.account_id AND pc.id=c.parent_id
     WHERE c.account_id=${accountId}::uuid AND (${byId}::uuid IS NULL OR c.id=${byId}::uuid) AND (${bySlug}::text IS NULL OR c.slug=${bySlug}::text)
       AND c.archived_at IS NULL`;
@@ -445,15 +710,17 @@ async function categoryTx(tx: TenantTransaction, accountId: string, handle: stri
   const children = await tx.$queryRaw<{ id: string; slug: string | null; name: string }[]>`
     SELECT id::text AS id, slug, name FROM shop_categories WHERE account_id=${accountId}::uuid AND parent_id=${category.id}::uuid
       AND archived_at IS NULL ORDER BY position, name LIMIT 50`;
-  // The price filter is in whole currency units (₹500), the prices in minor units.
-  const unit = 10 ** currencyExponent(shop.currency ?? 'INR');
-  const filter = { sort: q.sort, categoryId: category.id, withChildren: true, option: q.option,
-    minMinor: q.min === null ? null : q.min * unit, maxMinor: q.max === null ? null : q.max * unit };
-  const page = await loadProductPage(tx, accountId, filter, q.after, publicImage(handle));
+  const design = designFor(loaded.content.designs, 'catalogue', { category: category.id, parent: category.parent_id });
+  const list = design ? design.list : loaded.content.listPage;
+  const filter = { ...listFilter(q, shop, list), categoryId: category.id, withChildren: true };
+  const page = await loadProductPage(tx, accountId, filter, q.after, publicImage(handle), q.shown * CATEGORY_PAGE_SIZE);
+  const facets = await facetsFor(tx, accountId, { sort: 'featured', categoryId: category.id, withChildren: true }, list);
   return {
-    shop, category: { id: category.id, slug: category.slug, name: category.name, parentId: category.parent_id, parentSlug: category.parent_slug }, children,
-    products: page.products.map(toPublicProduct), options: await categoryOptionValues(tx, accountId, category.id),
-    sort: q.sort, total: await countProducts(tx, accountId, filter), next: page.next,
+    shop, category: { id: category.id, slug: category.slug, name: category.name, parentId: category.parent_id, parentSlug: category.parent_slug,
+      description: category.description, image: themeImageUrl(handle, category.image), seoTitle: category.seo_title, seoDescription: category.seo_description }, children,
+    products: page.products.map(toPublicProduct), options: listOff(list).includes('option') ? {} : facets.options, facets,
+    sort: filter.sort, total: await countProducts(tx, accountId, filter), next: page.next,
+    design: design?.id ?? null, ...(list && { list }),
   };
 }
 
@@ -465,85 +732,120 @@ export function loadShopCategory(handle: string, key: string, query: CategoryQue
   // Store Batch 6: `key` is the slug or the old id link (the page answers an id with a 308); both only inside this account.
   const by = readShopKey(key);
   if (!by) return Promise.resolve(null);
-  const args: CategoryArgs = {
-    by, sort: (CATEGORY_SORTS as readonly unknown[]).includes(query.sort) ? query.sort as CategorySort : 'featured',
-    min: wholeNumber(query.min), max: wholeNumber(query.max), option: parseOptionFilter(query.option), after: cursorParam(query.after),
-  };
-  return withPublicShopData(handle, 'category', categoryTx, args);
+  const q = listArgs(query);
+  return withPublicShopData(handle, rareView(q.picks, q.after, q.shown) ? null : 'category', categoryTx, { by, ...q });
 }
 
 // ---------------------------------------------------------------------------
 // Collections (store plan Phase 4)
 
+/** A category's or collection's picture (an address ready to draw) and search listing. */
+export interface ListingHead { image?: string | null; seoTitle?: string | null; seoDescription?: string | null }
+
 interface PublishedCollection {
   id: string; slug: string; title: string; description: string | null;
+  image: string | null; seoTitle: string | null; seoDescription: string | null;
   def: { id: string; kind: CollectionKind; rules: ReturnType<typeof readStoredRules>; match: CollectionMatch; sort: CollectionSort };
 }
 
 /** A published collection by id or slug, or null. */
 async function loadPublishedCollection(tx: TenantTransaction, accountId: string, by: { id?: string; slug?: string }): Promise<PublishedCollection | null> {
   const [row] = await tx.$queryRaw<{ id: string; slug: string; title: string; description: string | null; kind: CollectionKind; rules: unknown;
-    match: CollectionMatch; sort: CollectionSort }[]>`
-    SELECT id::text AS id, slug, title, description, kind, rules, match, sort FROM shop_collections
+    match: CollectionMatch; sort: CollectionSort; image: string | null; seo_title: string | null; seo_description: string | null }[]>`
+    SELECT id::text AS id, slug, title, description, kind, rules, match, sort, image, seo_title, seo_description FROM shop_collections
     WHERE account_id=${accountId}::uuid AND published AND (${by.id ?? null}::uuid IS NULL OR id=${by.id ?? null}::uuid)
       AND (${by.slug ?? null}::text IS NULL OR slug=${by.slug ?? null}) AND (${by.id ?? null}::uuid IS NOT NULL OR ${by.slug ?? null}::text IS NOT NULL)`;
   if (!row) return null;
   return { id: row.id, slug: row.slug, title: row.title, description: row.description,
-    def: { id: row.id, kind: row.kind, rules: readStoredRules(row.rules), match: row.match, sort: row.sort } };
+    image: row.image, seoTitle: row.seo_title, seoDescription: row.seo_description,
+    def:{ id: row.id, kind: row.kind, rules: readStoredRules(row.rules), match: row.match, sort: row.sort } };
 }
 
 export interface ShopCollectionPage {
   shop: PublicShop;
-  collection: { id: string; slug: string; title: string; description: string | null };
+  collection: { id: string; slug: string; title: string; description: string | null } & ListingHead;
   products: PublicProduct[];
+  /** Every filter on offer, with how many products each choice has. */
+  facets: ListFacets;
   sort: CollectionSort;
   page: number;
   pages: number;
   total: number;
+  /** The page design made for this collection, and how the list is put together (the design's, else the usual). */
+  design: string | null;
+  list?: ListPage;
 }
 
 /** The deepest collection page an address may ask for. */
 const COLLECTION_MAX_PAGE = 500;
 
-async function collectionTx(tx: TenantTransaction, accountId: string, handle: string, slug: string, wantedSort: CollectionSort | null, wantedPage: number):
+async function collectionTx(tx: TenantTransaction, accountId: string, handle: string, slug: string, wantedSort: CollectionSort | null, wantedPage: number,
+  wanted: ListPicks, shown: number):
   Promise<ShopCollectionPage | null> {
-  const shop = await loadPublicShopTx(tx, accountId);
+  const loaded = await loadPublicShopWithContent(tx, accountId);
+  const shop = loaded?.shop;
   const found = await loadPublishedCollection(tx, accountId, { slug });
   if (!shop || !found) return null;
-  const sort = wantedSort ?? found.def.sort;
+  const design = designFor(loaded.content.designs, 'catalogue', { collection: found.id });
+  const list = design ? design.list : loaded.content.listPage;
+  const sort = (listOff(list).includes('sort') ? null : wantedSort) ?? found.def.sort;
   // Paged in SQL: only this page's ids are read (an address past the end shows the last page).
+  const picks = allowedPicks(wanted, listOff(list));
+  const def = { ...found.def, sort };
+  const read = (at: number) => (hasPicks(picks) || list?.soldOutLast || shown > 1
+    ? offsetProductIds(tx, accountId, { ...picksFilter(picks, shop.currency), sort, collection: def, soldOutLast: list?.soldOutLast },
+      (at - 1) * CATEGORY_PAGE_SIZE, shown * CATEGORY_PAGE_SIZE)
+    : collectionProductPage(tx, accountId, def, (at - 1) * CATEGORY_PAGE_SIZE, CATEGORY_PAGE_SIZE));
   let page = wantedPage;
-  let slice = await collectionProductPage(tx, accountId, { ...found.def, sort }, (page - 1) * CATEGORY_PAGE_SIZE, CATEGORY_PAGE_SIZE);
+  let slice = await read(page);
   const pages = Math.max(1, Math.ceil(slice.total / CATEGORY_PAGE_SIZE));
   if (page > pages) {
     page = pages;
-    slice = await collectionProductPage(tx, accountId, { ...found.def, sort }, (page - 1) * CATEGORY_PAGE_SIZE, CATEGORY_PAGE_SIZE);
+    slice = await read(page);
   }
   const products = await loadProductsInOrder(tx, accountId, slice.ids, publicImage(handle));
   return {
-    shop, collection: { id: found.id, slug: found.slug, title: found.title, description: found.description },
+    shop, collection: { id: found.id, slug: found.slug, title: found.title, description: found.description,
+      image: themeImageUrl(handle, found.image), seoTitle: found.seoTitle, seoDescription: found.seoDescription },
     products: products.map(toPublicProduct), sort, page, pages, total: slice.total,
+    facets: await facetsFor(tx, accountId, { sort: 'featured', collection: def }, list),
+    design: design?.id ?? null, ...(list && { list }),
   };
 }
 
-/** A collection page: its published, sellable products in the collection's order (or ?sort=), 24 per page, paged in SQL. */
-export function loadShopCollection(handle: string, slug: string, query: { sort?: unknown; page?: unknown } = {}): Promise<ShopCollectionPage | null> {
+/** A collection page: its published, sellable products in the collection's order (or ?sort=), filtered, 24 per page, paged in SQL. */
+export function loadShopCollection(handle: string, slug: string, query: ListPicksQuery & { sort?: unknown; page?: unknown; more?: unknown } = {}):
+  Promise<ShopCollectionPage | null> {
   if (typeof slug !== 'string' || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) || slug.length > 60) return Promise.resolve(null);
   const sort = COLLECTION_SORTS.includes(query.sort as CollectionSort) ? query.sort as CollectionSort : null;
   const page = Math.min(COLLECTION_MAX_PAGE, Math.max(1, wholeNumber(query.page) ?? 1));
-  return withPublicShopData(handle, 'collection', collectionTx, slug, sort, page);
+  const picks = readPicks(query), shown = readPagesShown(query.more);
+  return withPublicShopData(handle, page > 1 || rareView(picks, null, shown) ? null : 'collection', collectionTx, slug, sort, page, picks, shown);
 }
 
-async function allTx(tx: TenantTransaction, accountId: string, handle: string, after: string | null) {
-  const shop = await loadPublicShopTx(tx, accountId);
-  if (!shop) return null;
-  const page = await loadProductPage(tx, accountId, { sort: 'featured' }, after, publicImage(handle));
-  return { shop, products: page.products.map(toPublicProduct), next: page.next };
+export interface ShopAllPage {
+  shop: PublicShop; products: PublicProduct[]; next: string | null; list?: ListPage;
+  /** Only where the shop asked for sorting and filters on this page: the sort it is in, the filters on offer and how many match. */
+  sort?: CategorySort; options?: Record<string, string[]>; facets?: ListFacets; total?: number;
 }
 
-/** The "all products" page: the catalogue order, 24 a page with a keyset cursor (?after=). */
-export function loadShopAll(handle: string, cursor?: string): Promise<{ shop: PublicShop; products: PublicProduct[]; next: string | null } | null> {
-  return withPublicShopData(handle, 'all', allTx, cursorParam(cursor));
+async function allTx(tx: TenantTransaction, accountId: string, handle: string, q: ListArgs): Promise<ShopAllPage | null> {
+  const loaded = await loadPublicShopWithContent(tx, accountId);
+  if (!loaded) return null;
+  const { shop, content: { listPage: list } } = loaded;
+  const filter: ListFilter = list?.all ? listFilter(q, shop, list) : { sort: 'featured', ...(list?.soldOutLast && { soldOutLast: true }) };
+  const page = await loadProductPage(tx, accountId, filter, q.after, publicImage(handle), q.shown * LIST_PAGE_SIZE);
+  const facets = list?.all ? await facetsFor(tx, accountId, { sort: 'featured' }, list) : null;
+  return {
+    shop, products: page.products.map(toPublicProduct), next: page.next, ...(list && { list }),
+    ...(facets && { sort: filter.sort as CategorySort, options: listOff(list).includes('option') ? {} : facets.options, facets, total: await countProducts(tx, accountId, filter) }),
+  };
+}
+
+/** The "all products" page: the catalogue order, 24 a page with a keyset cursor (?after=); sorted and filtered like a category where the shop asked for it. */
+export function loadShopAll(handle: string, query: CategoryQuery = {}): Promise<ShopAllPage | null> {
+  const q = listArgs(query);
+  return withPublicShopData(handle, rareView(q.picks, q.after, q.shown) ? null : 'all', allTx, q);
 }
 
 // ---------------------------------------------------------------------------
@@ -563,6 +865,8 @@ export interface CartPreviewLine {
   shipsBy: string | null;
   /** A digital download. */
   digital: boolean;
+  /** The variant's own picture, else the product's first. Only where the shop's handle is known. */
+  image?: string | null;
 }
 export interface CartPreview {
   lines: CartPreviewLine[];
@@ -589,8 +893,18 @@ export function parseCartLines(input: unknown): CartLine[] {
   return lines;
 }
 
-/** Current names and prices for the browser cart. Unsellable lines are reported, not priced. */
-export async function previewCartTx(tx: TenantTransaction, accountId: string, lines: CartLine[]): Promise<CartPreview> {
+/** variant id -> image row id: the variant's own picture, else the first one of its product. */
+async function cartImageIds(tx: TenantTransaction, accountId: string, variantIds: string[]): Promise<Map<string, string>> {
+  if (!variantIds.length) return new Map();
+  const rows = await tx.$queryRaw<{ id: string; image: string }[]>`
+    SELECT v.id::text AS id, COALESCE(v.image_id, first.id)::text AS image FROM shop_variants v
+    LEFT JOIN LATERAL (SELECT i.id FROM shop_product_images i WHERE i.account_id=v.account_id AND i.product_id=v.product_id ORDER BY i.position LIMIT 1) first ON true
+    WHERE v.account_id=${accountId}::uuid AND v.id = ANY(${variantIds}::uuid[]) AND COALESCE(v.image_id, first.id) IS NOT NULL`;
+  return new Map(rows.map((r) => [r.id, r.image]));
+}
+
+/** Current names and prices for the browser cart. Unsellable lines are reported, not priced. With `handle`, each line carries its picture. */
+export async function previewCartTx(tx: TenantTransaction, accountId: string, lines: CartLine[], handle?: string): Promise<CartPreview> {
   const settings = await loadPricingSettings(tx, accountId);
   const variants = await loadVariants(tx, accountId, lines.map((l) => l.variantId));
   const out: CartPreviewLine[] = [];
@@ -606,6 +920,10 @@ export async function previewCartTx(tx: TenantTransaction, accountId: string, li
       unitPriceMinor: v.priceMinor, lineTotalMinor: v.priceMinor * line.qty, available: v.available,
       shipsBy: v.preorderShipDate ?? null, digital: v.digital === true,
     });
+  }
+  if (handle) {
+    const images = await cartImageIds(tx, accountId, out.map((l) => l.variantId));
+    for (const line of out) line.image = images.has(line.variantId) ? shopImageUrl(handle, images.get(line.variantId)!) : null;
   }
   return { lines: out, removed, subtotalMinor: out.reduce((s, l) => s + l.lineTotalMinor, 0), currency: settings?.currency ?? null };
 }
@@ -647,6 +965,8 @@ export const PUBLIC_SHOP_LIMITS = {
   stockAlertIp: { action: 'shop_stock_alert_ip', maximum: 20, windowSeconds: 3600 },
   /** identity: sha256 of the buyer's account cookie; changes and "check out as" from a signed-in buyer */
   customerMutate: { action: 'shop_customer_mutate', maximum: 60, windowSeconds: 600 },
+  /** identity: sha256 of the buyer's account cookie; product views kept for browse reminders (v1.4-b) */
+  browseView: { action: 'shop_browse_view', maximum: 60, windowSeconds: 600 },
 } as const;
 
 export function enforceShopLimit(kind: keyof typeof PUBLIC_SHOP_LIMITS, identity: string): Promise<void> {
@@ -862,7 +1182,7 @@ export async function verifyOtp(handle: string, input: OtpVerifyInput): Promise<
       if (issued.created) await seedSessionCart(tx, accountId, sessionId, storedCart(checked.row.cart));
       await tx.$executeRaw`UPDATE shop_otp_challenges SET session_id=${sessionId}::uuid
         WHERE account_id=${accountId}::uuid AND id=${challengeId}::uuid`;
-      return shopCheckoutUrl(handle, issued.token);
+      return shopCheckoutUrl(handle, issued.token, await shopBaseUrlTx(tx, accountId, handle));
     });
     return { url };
   } catch (error) {
@@ -872,11 +1192,13 @@ export async function verifyOtp(handle: string, input: OtpVerifyInput): Promise<
 }
 
 async function sessionUrl(accountId: string, handle: string, sessionId: string): Promise<string> {
-  const [row] = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ token_epoch: number; revoked: boolean }[]>`
-    SELECT token_epoch, revoked_at IS NOT NULL AS revoked FROM storefront_sessions WHERE account_id=${accountId}::uuid AND id=${sessionId}::uuid`,
-  getWorkerPrisma());
+  const { row, base } = await withTenant({ accountId, role: 'owner' }, async (tx) => {
+    const [found] = await tx.$queryRaw<{ token_epoch: number; revoked: boolean }[]>`
+      SELECT token_epoch, revoked_at IS NOT NULL AS revoked FROM storefront_sessions WHERE account_id=${accountId}::uuid AND id=${sessionId}::uuid`;
+    return { row: found, base: await shopBaseUrlTx(tx, accountId, handle) };
+  }, getWorkerPrisma());
   if (!row || row.revoked) throw new StoreError('session_expired');
-  return shopCheckoutUrl(handle, deriveStorefrontToken(sessionId, row.token_epoch));
+  return shopCheckoutUrl(handle, deriveStorefrontToken(sessionId, row.token_epoch), base);
 }
 
 /**
@@ -1055,7 +1377,7 @@ export async function handleShopCartCode(input: ShopCartCodeInput,
     const [hit] = await tx.$queryRaw<{ id: string; cart: unknown; expires_at: Date; contact_id: string | null; session_id: string | null }[]>`
       SELECT id::text AS id, cart, expires_at, contact_id::text AS contact_id, session_id::text AS session_id FROM shop_cart_codes
       WHERE account_id=${accountId}::uuid AND code=${input.code}`;
-    return { row, hit: hit ?? null };
+    return { row, hit: hit ?? null, shopLink: await shopBaseUrlTx(tx, accountId, row.handle) };
   }, worker);
   if (!scope) return { handled: false, outcome: 'not_shop' };
   if (await codeLimitReached(input.contactId)) return { handled: false, outcome: 'rate_limited' };
@@ -1065,12 +1387,11 @@ export async function handleShopCartCode(input: ShopCartCodeInput,
     await countMiss(input.contactId);
     return { handled: false, outcome: 'code_unknown' };
   }
-  const shopLink = `${appOrigin()}${PUBLIC_SHOP_PATH}${scope.row.handle}`;
   const t = getT('ShopPublic.whatsapp');
   if (!hit.contact_id && hit.expires_at.getTime() <= Date.now()) {
     return runSend(() => replyOnce(() => sendStorefrontText({
       accountId, contactId: input.contactId, conversationId: input.conversationId, intentKey: `shop-cart:${hit.id}:expired:${input.contactId}`,
-      text: linkMessageText(t('expired'), shopLink), sender: { kind: 'bot', service: true },
+      text: linkMessageText(t('expired'), scope.shopLink), sender: { kind: 'bot', service: true },
     }), 'expired'));
   }
 
@@ -1090,7 +1411,7 @@ export async function handleShopCartCode(input: ShopCartCodeInput,
       // An open shop: the link opens its own themed checkout. A password or coming-soon shop would show its lock screen to the
       // buyer's cookieless WhatsApp browser, so it gets the plain /shop/<token> link instead.
       const access = await loadShopAccessTx(tx, accountId);
-      return access?.mode === 'open' ? shopCheckoutUrl(scope.row.handle, issued.token) : issued.url;
+      return access?.mode === 'open' ? shopCheckoutUrl(scope.row.handle, issued.token, scope.shopLink) : issued.url;
     }, 'inbound');
   } catch (error) {
     // The store closed (checkout off, plan, suspension) since the code was made: ordinary text.
@@ -1135,33 +1456,33 @@ export type ShopGate =
   | { state: 'open'; shop: PublicShop; accountId: string }
   | { state: 'password' | 'coming_soon'; shop: PublicShop; accountId: string; message: string | null };
 
-type GateState = { accountId: string } & ({ open: true } | { open: false; mode: 'password' | 'coming_soon'; message: string | null });
+/** `version`: how often the shop's design went live, so a design the worker put there is not hidden by pages kept from before. */
+type GateState = { accountId: string; version: number } & ({ open: true } | { open: false; mode: 'password' | 'coming_soon'; message: string | null });
 
 /**
  * The gate, on every request (never cached): the handle resolves (resolve_public_shop), the plan feature and the suspension check
  * pass, and the visitor may enter (access mode; a password shop needs this visitor's cookie). Once per request (React cache), so
- * the layout and the page share one check. null when there is no such shop for the public.
+ * the layout and the page share one check. On a shop's own address every other shop is missing (v1.4-f). null when there is no such shop for the public.
  */
 const gateState = cache(async (handle: string): Promise<GateState | null> => {
+  if (!(await shopShownHere(handle))) return null;
+  // A preview link opens the shop also before it is published, and while it is locked.
+  const visit = await previewVisit(handle);
+  if (visit) return { accountId: visit.accountId, version: 0, open: true };
   const accountId = await resolvePublicShop(handle);
   if (!accountId) return null;
   try {
     return await inShopTenant(accountId, async (tx): Promise<GateState> => {
-      if (await visitorMayEnterTx(tx, accountId)) return { accountId, open: true };
+      const [{ version }] = await tx.$queryRaw<{ version: number }[]>`SELECT version FROM shop_storefronts WHERE account_id=${accountId}::uuid`;
+      if (await visitorMayEnterTx(tx, accountId)) return { accountId, version, open: true };
       const row = await loadShopAccessTx(tx, accountId);
-      return { accountId, open: false, mode: row?.mode === 'password' ? 'password' : 'coming_soon', message: row?.message ?? null };
+      return { accountId, version, open: false, mode: row?.mode === 'password' ? 'password' : 'coming_soon', message: row?.message ?? null };
     }, 'none');
   } catch (error) {
     if (isShopHidden(error)) return null;
     throw error;
   }
 });
-
-/** The account of a shop this visitor may enter now, or null. */
-async function visitorShop(handle: string): Promise<string | null> {
-  const gate = await gateState(handle);
-  return gate?.open ? gate.accountId : null;
-}
 
 /**
  * What the shop layout shows: the shop itself, or its lock screen (a password form, or "coming soon" with the owner's message).
@@ -1170,7 +1491,8 @@ async function visitorShop(handle: string): Promise<string | null> {
 export async function loadShopGate(handle: string): Promise<ShopGate | null> {
   const gate = await gateState(handle);
   if (!gate) return null;
-  const shop = await cachedShop(gate.accountId, handle);
+  const visit = await previewVisit(handle);
+  const shop = visit ? await inPreview(visit, (tx) => loadPublicShopTx(tx, visit.accountId)) : await cachedShop(gate.accountId, handle, gate.version);
   if (!shop) return null;
   return gate.open ? { state: 'open', shop, accountId: gate.accountId } : { state: gate.mode, shop, accountId: gate.accountId, message: gate.message };
 }

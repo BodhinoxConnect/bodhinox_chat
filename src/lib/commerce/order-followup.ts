@@ -25,10 +25,19 @@
  *   service message, so an agent's takeover of the chat holds it back: it is
  *   recorded blocked/bot_paused before any outbound intent exists, and is
  *   not sent later when the bot resumes.
+ * - a Shopify or WooCommerce order gets nothing from here, with one exception
+ *   (v1.4-j, WINBACK_REMINDERS_ENABLED): repeat_purchase, queued by
+ *   external-reorder.ts. It stops when the workspace cleared the setting or the
+ *   buyer ordered again, takes consent from contact-marketing-consent.ts, and
+ *   opens a chat for a buyer who has none.
+ * - while that switch is on, no repeat_purchase (of any shop) within a day of
+ *   the contact's win-back message, and the reverse (marketing-gap.ts).
  * Logs carry ids and codes only.
  */
+import { isExternalOrderSource } from '@/lib/integrations/external-orders';
 import { createAdminClient } from '@/lib/data/admin';
 import { getWorkerPrisma } from '@/lib/db/prisma';
+import { botPausedSql } from '@/lib/inbox/spam/config';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { digitalDownloadUrl, orderDigitalItemsTx } from './digital-delivery';
@@ -36,9 +45,15 @@ import { engineSendTemplate, engineSendText } from '@/lib/automations/meta-send'
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
 import { appointmentTemplateRefusal } from '@/lib/appointments/template-check';
 import { isSuspended } from '@/lib/billing/suspension';
+import { contactMarketingRefusalTx, resolveBuyerConversation } from './contact-marketing-consent';
+import { externalReorderDaysTx } from './external-reorder';
 import { marketingConsentRefusal } from './marketing-consent';
+import { lockContactNudgesTx, recentWinbackTx } from './marketing-gap';
+import { storeOrderNumber } from './store-order';
+import { winbackRemindersEnabled } from './winback-config';
 import { shipmentTrackingUrl } from '@/lib/fulfilment/types';
 import { getT } from '@/lib/i18n/translate';
+import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { assertWhatsAppConversation, getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { assertTemplateOnNumber } from '@/lib/whatsapp/sender-config';
@@ -187,7 +202,10 @@ type Plan =
   | { kind: 'done' }
   | { kind: 'settle'; outcome: Outcome; uncertain?: boolean }
   | { kind: 'send'; contactId: string; conversationId: string; text: string | null; template: TemplateRow | null; values: string[];
-      marketing: boolean };
+      marketing: boolean }
+  // A store buyer without a WhatsApp chat: it is opened on this number just before the send.
+  | { kind: 'send'; contactId: string; conversationId: null; buyer: { phone: string | null; configId: string }; text: null;
+      template: TemplateRow | null; values: string[]; marketing: true };
 
 async function settleTx(tx: TenantTransaction, accountId: string, orderId: string, kind: OrderFollowupKind, outcome: Outcome) {
   await tx.$executeRaw`INSERT INTO order_messages(account_id,order_id,kind,status,reason)
@@ -234,18 +252,41 @@ export async function repeatPurchaseDueAt(tx: TenantTransaction, accountId: stri
   return row?.days ? new Date(deliveredAt.getTime() + row.days * 86_400_000) : null;
 }
 
+/** Why a store order's reorder reminder no longer applies (a skip code), or null. */
+async function externalReorderSkipTx(tx: TenantTransaction, accountId: string,
+  order: FollowupOrderRow & { id: string; contact_id: string | null; created_at: Date; source: string; external_store_id: string | null }): Promise<string | null> {
+  if (await externalReorderDaysTx(tx, accountId) === null) return 'reorder_off';
+  if (order.status !== 'dispatched' && order.status !== 'fulfilled') return 'stale_status';
+  if (order.refund_state === 'full') return 'refunded';
+  // Queued up to a year ahead. A store disconnected since then no longer reports new orders, and its merchant is done with it.
+  const [{ connected }] = await tx.$queryRaw<{ connected: boolean }[]>`SELECT CASE ${order.source}::text
+    WHEN 'shopify' THEN EXISTS (SELECT 1 FROM shopify_stores WHERE account_id=${accountId}::uuid AND shop_domain=${order.external_store_id} AND uninstalled_at IS NULL)
+    ELSE EXISTS (SELECT 1 FROM woocommerce_stores WHERE account_id=${accountId}::uuid AND id::text=lower(${order.external_store_id})) END AS connected`;
+  if (!connected) return 'store_disconnected';
+  const [{ newer }] = await tx.$queryRaw<{ newer: boolean }[]>`SELECT EXISTS (SELECT 1 FROM orders WHERE account_id=${accountId}::uuid
+    AND contact_id=${order.contact_id}::uuid AND id<>${order.id}::uuid AND created_at >= ${order.created_at}
+    AND status NOT IN ('cancelled','expired')) AS newer`;
+  return newer ? 'order_placed' : null;
+}
+
+/** With the switch off a Bodhinox reorder reminder takes no lock and keeps no distance. */
+const sharesMarketingGap = (kind: OrderFollowupKind) => kind === 'repeat_purchase' && winbackRemindersEnabled();
+
 async function plan(accountId: string, orderId: string, kind: OrderFollowupKind, now: Date): Promise<Plan> {
   return worker(accountId, async (tx): Promise<Plan> => {
     const [order] = await tx.$queryRaw<(FollowupOrderRow & {
-      id: string; external_id: string | null; contact_id: string | null; conversation_id: string | null;
+      id: string; external_id: string | null; external_number: string | null; contact_id: string | null; conversation_id: string | null;
       whatsapp_config_id: string | null; paid_at: Date | null; created_at: Date; tracking_note: string | null;
-      marketing_opt_in: boolean | null;
+      marketing_opt_in: boolean | null; source: string; external_store_id: string | null;
     })[]>`
-      SELECT id::text AS id, external_id, status, refund_state, feedback_score, contact_id::text AS contact_id,
+      SELECT id::text AS id, external_id, external_number, status, refund_state, feedback_score, contact_id::text AS contact_id,
         conversation_id::text AS conversation_id, whatsapp_config_id::text AS whatsapp_config_id, paid_at, created_at, tracking_note,
-        marketing_opt_in
+        marketing_opt_in, source, external_store_id
       FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid`;
     if (!order) return { kind: 'done' };
+    // A Shopify or WooCommerce order: the store writes to its own buyer, except for the reorder reminder a workspace turned on.
+    const external = isExternalOrderSource(order.source);
+    if (external && !(kind === 'repeat_purchase' && winbackRemindersEnabled())) return { kind: 'done' };
     const [existing] = await tx.$queryRaw<{ status: string; resolved_at: Date | null }[]>`
       SELECT status, resolved_at FROM order_messages WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid AND kind=${kind}`;
     if (existing?.resolved_at || existing?.status === 'sent') return { kind: 'done' };
@@ -261,7 +302,7 @@ async function plan(accountId: string, orderId: string, kind: OrderFollowupKind,
     const block = (reason: string): Plan => ({ kind: 'settle', outcome: { status: 'blocked', reason } });
     const fail = (reason: string): Plan => ({ kind: 'settle', outcome: { status: 'failed', reason } });
 
-    const notApplicable = followupApplies(order, kind);
+    const notApplicable = external ? await externalReorderSkipTx(tx, accountId, order) : followupApplies(order, kind);
     if (notApplicable) return skip(notApplicable);
     if (!order.contact_id) return skip('contact_missing');
     const [contact] = await tx.$queryRaw<{ id: string; name: string | null; phone: string | null; wa_user_id: string | null;
@@ -269,17 +310,21 @@ async function plan(accountId: string, orderId: string, kind: OrderFollowupKind,
       SELECT id::text AS id, name, phone, wa_user_id, blocked_at, opted_out_at FROM contacts
       WHERE account_id=${accountId}::uuid AND id=${order.contact_id}::uuid`;
     if (!contact) return skip('contact_missing');
-    const consent = kind === 'repeat_purchase'
-      ? marketingConsentRefusal(order, contact)
-      : consentRefusal(contact, order.paid_at ?? order.created_at);
+    const consent = external ? await contactMarketingRefusalTx(tx, accountId, contact)
+      : kind === 'repeat_purchase' ? marketingConsentRefusal(order, contact)
+        : consentRefusal(contact, order.paid_at ?? order.created_at);
     if (consent) return skip(consent);
+    if (sharesMarketingGap(kind)) {
+      await lockContactNudgesTx(tx, accountId, contact.id);
+      if (await recentWinbackTx(tx, accountId, contact.id)) return skip('cooldown');
+    }
     if (await isSuspended(tx, accountId)) return block('workspace_suspended');
     if (!resolveContactSendTarget(contact)) return fail('no_address');
 
     // The order's own conversation first, else the contact's most recent one.
     const [conversation] = await tx.$queryRaw<{ id: string; whatsapp_config_id: string | null; channel: string;
       last_customer_at: Date | null; bot_paused: boolean }[]>`
-      SELECT c.id::text AS id, c.whatsapp_config_id::text AS whatsapp_config_id, c.channel, c.bot_paused,
+      SELECT c.id::text AS id, c.whatsapp_config_id::text AS whatsapp_config_id, c.channel, ${botPausedSql('c')},
         (SELECT max(m.created_at) FROM messages m WHERE m.account_id=c.account_id AND m.conversation_id=c.id
           AND m.sender_type='customer') AS last_customer_at
       FROM conversations c WHERE c.account_id=${accountId}::uuid AND c.contact_id=${contact.id}::uuid
@@ -287,20 +332,33 @@ async function plan(accountId: string, orderId: string, kind: OrderFollowupKind,
         -- else only the contact's WhatsApp conversations.
         AND (c.channel='whatsapp' OR c.id=${order.conversation_id}::uuid)
       ORDER BY (c.id=${order.conversation_id}::uuid) DESC NULLS LAST, last_customer_at DESC NULLS LAST, c.created_at DESC LIMIT 1`;
-    if (!conversation) return fail('no_conversation');
+    if (!conversation && !external) return fail('no_conversation');
     // Decided here, before any outbound intent: the send path would refuse it
     // later inside dispatchOnce and leave an ambiguous intent for a message that never left.
-    const held = agentHoldRefusal(kind, conversation.bot_paused);
+    const held = conversation ? agentHoldRefusal(kind, conversation.bot_paused) : null;
     if (held) return block(held);
     let config;
     try {
-      assertWhatsAppConversation(conversation);
-      config = await getNumberConfig(tx, accountId, conversation.whatsapp_config_id ?? order.whatsapp_config_id);
+      if (conversation) assertWhatsAppConversation(conversation);
+      config = await getNumberConfig(tx, accountId, conversation?.whatsapp_config_id ?? order.whatsapp_config_id);
     } catch (error) {
       if (error instanceof NoNumberError) return fail('number_unavailable');
       throw error;
     }
     if (isNumberDisconnected(config)) return fail('number_unavailable');
+    if (external || !conversation) {
+      const setting = await noticeTemplate(tx, accountId, 'repeat_purchase');
+      if (!setting) return block('no_template');
+      const template = await loadTemplate(tx, accountId, setting.name, setting.language);
+      const refusal = orderTemplateOutcome(template, config, NOTICE_TEMPLATE_CATEGORY.repeat_purchase);
+      if (refusal) return { kind: 'settle', outcome: refusal };
+      // Its lines name no Bodhinox product, and a WooCommerce external_id also holds the store's id: only the store's own number is shown.
+      const number = storeOrderNumber(order);
+      const message = { kind: 'send' as const, contactId: contact.id, template, text: null, marketing: true as const,
+        values: [contact.name || '-', await firstItemName(tx, accountId, orderId) ?? '-', number ? `#${number}` : order.id.slice(0, 8).toUpperCase()] };
+      return conversation ? { ...message, conversationId: conversation.id }
+        : { ...message, conversationId: null, buyer: { phone: contact.phone, configId: config.id } };
+    }
     const last = conversation.last_customer_at ? new Date(conversation.last_customer_at).getTime() : NaN;
     const windowOpen = Number.isFinite(last) && now.getTime() - last < OPEN_WINDOW_MS;
     const ref = orderReference(order);
@@ -393,10 +451,27 @@ export async function handleOrderFollowupJob(
     return p.outcome;
   }
 
+  const conversationId = p.conversationId ?? await resolveBuyerConversation(accountId, { contactId: p.contactId, ...p.buyer });
+  if (!conversationId) {
+    const outcome: Outcome = { status: 'failed', reason: 'no_conversation' };
+    await settle(outcome);
+    return outcome;
+  }
+  if (sharesMarketingGap(kind)) {
+    // Once more just before the send, and claimed in the same step: from here on a win-back sees this one. The row says
+    // 'uncertain' until the result is known, which is also the truth if this process dies.
+    const held = await worker(accountId, async (tx) => {
+      await lockContactNudgesTx(tx, accountId, p.contactId);
+      const recent = await recentWinbackTx(tx, accountId, p.contactId);
+      await settleTx(tx, accountId, orderId, kind, recent ? { status: 'skipped', reason: 'cooldown' } : { status: 'outcome_unknown', reason: 'uncertain' });
+      return recent;
+    });
+    if (held) return { status: 'skipped', reason: 'cooldown' };
+  }
   const db = createAdminClient({ accountId, role: 'owner' });
   const userId = await resolveAuditUserId(db, accountId);
   // A marketing reminder is not a service message: an agent's takeover of the chat holds it back.
-  const base = { accountId, userId, conversationId: p.conversationId, contactId: p.contactId,
+  const base = { accountId, userId, conversationId, contactId: p.contactId,
     ...(p.marketing ? {} : { serviceMessage: true as const }) };
   try {
     if (p.text !== null) {
@@ -418,6 +493,11 @@ export async function handleOrderFollowupJob(
     }
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) {
       const outcome: Outcome = { status: 'failed', reason: 'provider_rejected' };
+      await settle(outcome);
+      return outcome;
+    }
+    if (isConsentSuppressed(error)) {
+      const outcome: Outcome = { status: 'skipped', reason: 'opted_out' };
       await settle(outcome);
       return outcome;
     }

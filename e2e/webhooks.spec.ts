@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { fixtures, login } from './fixtures';
 
 const panel = (page: import('@playwright/test').Page) =>
-  page.locator('section').filter({ has: page.getByRole('heading', { name: 'Webhooks' }) });
+  page.locator('#webhooks').filter({ has: page.getByRole('heading', { name: 'Webhooks' }) });
 
 test.describe('Settings → API & webhooks', () => {
   test('an admin adds, pauses and deletes a webhook; the secret is shown once', async ({ page }) => {
@@ -22,7 +22,7 @@ test.describe('Settings → API & webhooks', () => {
 
     const row = panel(page).locator('li').filter({ hasText: url });
     await expect(row).toBeVisible();
-    await expect(row.getByText('flow.completed')).toBeVisible();
+    await expect(row.getByTitle('flow.completed')).toBeVisible();
     await expect(page.locator('body')).not.toContainText('whsec_');
 
     await row.getByRole('switch').click();

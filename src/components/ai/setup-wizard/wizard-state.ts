@@ -1,5 +1,6 @@
 // Pure state helpers for the AI agent setup wizard (no React, unit tested).
 import type { AgentProfile, AgentTone, HandoffRules } from '@/lib/ai/agent-profile'
+import { optionsFromRules, optionsToPatch, type HandoffOptions } from '@/lib/ai/handoff-options'
 import { storedConfidenceThreshold } from '@/lib/ai/confidence-choices'
 
 /** Mirrors AGENT_TONES; kept here so the client bundle never imports the server module. */
@@ -26,6 +27,8 @@ export interface WizardDraft {
   confidence_threshold: number
   on_no_knowledge: boolean
   max_turns_before_handoff: number
+  /** The hand-over message and who gets the chat (v1.5-c); sent only with `fallback`. */
+  handoff: HandoffOptions
 }
 
 export function profileToDraft(p: AgentProfile): WizardDraft {
@@ -42,6 +45,7 @@ export function profileToDraft(p: AgentProfile): WizardDraft {
     confidence_threshold: storedConfidenceThreshold(p.handoff_rules.confidence_threshold),
     on_no_knowledge: p.handoff_rules.on_no_knowledge,
     max_turns_before_handoff: p.handoff_rules.max_turns_before_handoff,
+    handoff: optionsFromRules(p.handoff_rules),
   }
 }
 
@@ -57,8 +61,8 @@ export function parseKeywords(text: string): string[] {
 
 const clampInt = (n: number, min: number, max: number) => (Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : min)
 
-/** The PUT /api/ai/agent-profile body for the fields one step edits. */
-export function draftToInput(d: WizardDraft, step: WizardStep): Record<string, unknown> {
+/** The PUT /api/ai/agent-profile body for the fields one step edits. `fallback`: the deployment offers the hand-over choices. */
+export function draftToInput(d: WizardDraft, step: WizardStep, opts: { fallback?: boolean } = {}): Record<string, unknown> {
   switch (step) {
     case 'business':
       return { website_url: d.website_url, business_name: d.business_name, business_type: d.business_type }
@@ -74,7 +78,7 @@ export function draftToInput(d: WizardDraft, step: WizardStep): Record<string, u
         on_no_knowledge: d.on_no_knowledge,
         max_turns_before_handoff: clampInt(d.max_turns_before_handoff, 0, 50),
       }
-      return { handoff_rules: rules }
+      return { handoff_rules: opts.fallback ? { ...rules, ...optionsToPatch(d.handoff) } : rules }
     }
     default:
       return {}
@@ -82,11 +86,11 @@ export function draftToInput(d: WizardDraft, step: WizardStep): Record<string, u
 }
 
 /** Everything the wizard edits, for the final save. */
-export function fullDraftInput(d: WizardDraft): Record<string, unknown> {
+export function fullDraftInput(d: WizardDraft, opts: { fallback?: boolean } = {}): Record<string, unknown> {
   return {
     ...draftToInput(d, 'business'),
     ...draftToInput(d, 'instructions'),
     ...draftToInput(d, 'greeting'),
-    ...draftToInput(d, 'handoff'),
+    ...draftToInput(d, 'handoff', opts),
   }
 }

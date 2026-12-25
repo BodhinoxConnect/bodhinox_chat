@@ -150,7 +150,8 @@ describe.skipIf(!ownerUrl || !workerUrl)('flow runs across WhatsApp numbers on P
     // Legacy rows without a conversation stay at one active run per contact.
     await insert(null);
     await expect(insert(null)).rejects.toMatchObject({ code: '23505' });
-    const indexes = (await owner.query("SELECT indexname FROM pg_indexes WHERE tablename='flow_runs' AND indexname LIKE 'idx_one_active_run%'")).rows;
-    expect(indexes).toEqual([{ indexname: 'idx_one_active_run_per_conversation' }]);
+    // P3 row 10a: the guard covers chat runs only (an event run runs alongside); the old index is gone.
+    const indexes = (await owner.query("SELECT indexname FROM pg_indexes WHERE tablename='flow_runs' AND indexname LIKE 'idx_one_active%'")).rows;
+    expect(indexes).toEqual([{ indexname: 'idx_one_active_chat_run_per_conversation' }]);
   });
 });

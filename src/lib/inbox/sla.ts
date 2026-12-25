@@ -2,6 +2,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { readInboxSettings } from './inbox-settings';
 import { createNotification } from './notify';
+import { notSpamSql } from './spam/config';
 
 /**
  * First-response SLA breaches. The conversation_lifecycle trigger stamps
@@ -45,7 +46,7 @@ export async function notifySlaBreaches(tx: TenantTransaction, accountId: string
     FROM conversations c
     WHERE c.account_id=${accountId}::uuid AND c.first_responded_at IS NULL AND c.first_response_due_at IS NOT NULL
       AND c.first_response_due_at <= ${now} AND c.first_response_due_at > ${since}
-      AND c.status<>'closed' AND c.lifecycle_state<>'bot'
+      AND c.status<>'closed' AND c.lifecycle_state<>'bot' ${notSpamSql('c')}
       AND NOT EXISTS(SELECT 1 FROM notifications n WHERE n.account_id=c.account_id AND n.type='sla_breach'
         AND n.dedupe_key='sla_breach:' || c.id::text || ':' || c.reopened_count::text)
       AND NOT EXISTS(SELECT 1 FROM notification_email_queue q WHERE q.account_id=c.account_id AND q.event='sla_breach'

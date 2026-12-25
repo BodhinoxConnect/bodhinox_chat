@@ -1,12 +1,13 @@
 'use client';
 
-// Contacts > People: the contact table with search, filters (segment, list,
-// labels, owner, channel, consent), sorting, bulk actions and 25-per-page
+// Contacts > All contacts, laid out like the Inbox: one toolbar bar (search, filters, view, add), the
+// contact list on the left and the open contact beside it. Search, filters (segment, list,
+// tags, owner, channel, consent), sorting, bulk actions and 25-per-page
 // pagination. Every row lists through GET /api/contacts/bulk/view, so the
 // count shown is the count a bulk action on "every matching contact" checks.
-// A row opens the full-page profile at /contacts/[id].
+// From xl a row opens the profile in the panel (?c=<id>); below that it opens /contacts/[id].
 
-import { Suspense, useState, useEffect, useCallback, useRef } from 'react';
+import { Suspense, useState, useEffect, useCallback, useContext, useRef, useSyncExternalStore } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/data/client';
@@ -14,23 +15,21 @@ import { toast } from 'sonner';
 import type { Contact, Tag, ContactTag } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
+  DropdownMenuCheckboxItem,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
   Dialog,
@@ -41,11 +40,6 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '@/components/ui/popover';
-import {
   Search,
   Plus,
   Upload,
@@ -55,7 +49,8 @@ import {
   Loader2,
   Users,
   SlidersHorizontal,
-  Filter,
+  ShieldCheck,
+  AtSign,
   Download,
   List,
   X,
@@ -63,16 +58,20 @@ import {
   PauseCircle,
   BellOff,
   ArrowUpDown,
+  Table2,
   ArrowUp,
   ArrowDown,
   UserRound,
+  Flame,
   Send,
   UserPlus,
   UsersRound,
 } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
 import { cn } from '@/lib/utils';
-import { changeListMembers, fetchLists, fetchSegments, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
+import { Bdi, Ltr } from '@/components/ui/bdi';
+import { safeName } from '@/lib/ui/bidi';
+import { changeListMembers, fetchLists, fetchSegmentList, pickableLists, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import { groupTagsByCategory } from '@/lib/contacts/tag-groups';
 import { Label } from '@/components/ui/label';
 import { planAllows, usePlan } from '@/lib/billing/client';
@@ -82,23 +81,29 @@ import { avatarTone, initials } from '@/lib/ui/avatar-tone';
 import { SegmentBuilderDialog } from '@/components/contacts/segment-builder-dialog';
 import { ContactForm } from '@/components/contacts/contact-form';
 import { ImportModal } from '@/components/contacts/import-modal';
-import { LeadScoreCell, useLeadScores } from '@/components/contacts/lead-score-cell';
+import { NewListDialog } from '@/components/contacts/new-list-dialog';
+import { filtersAsSegmentConditions } from '@/components/contacts/filter-segment';
+import { LeadScoreCell, TEMPERATURE_STYLE, useLeadScores } from '@/components/contacts/lead-score-cell';
+import { LEAD_BOUNDS, LEAD_TEMPERATURES, type LeadTemperature } from '@/lib/ai/assess/temperature';
 import { ContactsHeader } from '@/components/contacts/contacts-header';
-import { useConfirm } from '@/components/ui/confirm-dialog';
+import { ConfirmDialog, useConfirm } from '@/components/ui/confirm-dialog';
 import { InlineError } from '@/components/ui/inline-error';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageLoading } from '@/components/ui/page-loading';
 import { CustomFieldInput } from '@/components/contacts/custom-field-input';
 import { OptionSelect } from '@/components/ui/option-select';
-import { SegmentedControl } from '@/components/ui/segmented-control';
 import { downloadContactsCsv, useContactMembers, useCustomFields } from '@/components/contacts/contacts-client';
-import { formatLastSeen } from '@/components/contacts/format';
+import { ContactProfile } from '@/components/contacts/contact-profile';
+import { ShopStatsSwitch } from '@/components/contacts/contact-shop-stats';
+import { CONTACT_COLUMNS, useContactColumns, useContactsLayout, type ContactColumn } from '@/components/contacts/contact-columns';
+import { contactInitials, contactLabel, formatDay, formatLastSeen } from '@/components/contacts/format';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { InboxFilterPicker, type FilterCategory } from '@/components/inbox/inbox-filter-picker';
+import type { AudienceCondition } from '@/lib/audience/filter';
 import { useCan } from '@/hooks/use-can';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { GatedButton } from '@/components/ui/gated-button';
-import { Switch } from '@/components/ui/switch';
 import { useLocale, useTranslations } from 'next-intl';
-import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { PAUSE_MINUTES_CHOICES } from '@/lib/flows/types';
 import type { ContactSort } from '@/lib/contacts/bulk';
 
@@ -108,20 +113,39 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A filter rendered as a soft chip (a menu or a popover trigger). */
 const CHIP =
   'h-8 max-w-56 shrink-0 cursor-pointer truncate rounded-full border border-border bg-card px-3 text-[13px] text-muted-foreground transition-colors duration-150 hover:bg-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
-const CHIP_ON = 'border-transparent bg-primary/10 font-semibold text-primary hover:bg-primary/15';
 
-/** One filter in use, shown under the bar with a way to remove it. */
-function FilterChip({ label, onRemove, removeLabel }: { label: string; onRemove: () => void; removeLabel: string }) {
+/** One filter in use, shown under the bar with a way to remove it (and, for a segment or list, a link to its page). */
+function FilterChip({ label, onRemove, removeLabel, removeAria, href, hrefLabel, dot }: {
+  label: string;
+  onRemove: () => void;
+  removeLabel: string;
+  removeAria?: string;
+  href?: string;
+  hrefLabel?: string;
+  dot?: string;
+}) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-      {label}
-      <button type="button" onClick={onRemove} aria-label={`${removeLabel}: ${label}`} className="hover:opacity-70">
-        <X className="size-3" />
+    <span className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-full bg-primary/10 ps-3 pe-1 text-[13px] font-semibold text-primary">
+      {dot && <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: dot }} aria-hidden />}
+      {href ? (
+        <Link href={href} title={hrefLabel} className="min-w-0 truncate rounded-sm underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-primary">
+          {label}
+          {hrefLabel && <span className="sr-only">, {hrefLabel}</span>}
+        </Link>
+      ) : (
+        <span className="min-w-0 truncate">{label}</span>
+      )}
+      <button
+        type="button"
+        onClick={onRemove}
+        aria-label={removeAria ?? `${removeLabel}: ${label}`}
+        className="flex size-6 shrink-0 items-center justify-center rounded-full transition-colors duration-150 hover:bg-primary/15 focus-visible:outline-2 focus-visible:outline-primary"
+      >
+        <X className="size-3.5" aria-hidden />
       </button>
     </span>
   );
 }
-const TH = 'h-11 text-xs font-medium text-muted-foreground';
 
 /** A row of the table: the contact, its tags and the columns the list endpoint adds. */
 interface ContactRow extends Contact {
@@ -145,8 +169,12 @@ type Stage5BulkAction =
   | { type: 'set_field'; fieldId: string; value: string }
   | { type: 'assign_owner'; ownerId: string | null };
 
+const TH = 'h-11 text-xs font-medium text-muted-foreground';
 const SORTS: ContactSort[] = ['name', 'city', 'owner', 'seen', 'created'];
 const defaultDir = (sort: ContactSort): 'asc' | 'desc' => (sort === 'created' || sort === 'seen' ? 'desc' : 'asc');
+
+/** The round tick of the list. Its ring is darker than a field's edge, so an empty one still shows in dark mode. */
+const ROUND_TICK = 'size-[18px] rounded-full border-[1.5px]! border-muted-foreground/60! data-[checked]:border-primary! data-[indeterminate]:border-primary!';
 
 export default function ContactsPage() {
   return (
@@ -156,15 +184,29 @@ export default function ContactsPage() {
   );
 }
 
+/** True from xl (1280px), where the open contact shows beside the list. */
+function subscribeWide(notify: () => void) {
+  const query = window.matchMedia('(min-width: 1280px)');
+  query.addEventListener('change', notify);
+  return () => query.removeEventListener('change', notify);
+}
+function useIsWide() {
+  return useSyncExternalStore(subscribeWide, () => window.matchMedia('(min-width: 1280px)').matches, () => false);
+}
+
 function ContactsPeople() {
   const t = useTranslations('Contacts.page');
   const tr = useTranslations('Contacts.redesign');
   const tGate = useTranslations('GatedButton');
   const tDup = useTranslations('Contacts.duplicates');
-  const locale = useLocale();
-  const { timeZone } = useWorkspaceTime();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const isWide = useIsWide();
+  const locale = useLocale();
+  const { timeZone } = useWorkspaceTime();
+  const [layout, setLayout] = useContactsLayout();
+  const [visibleColumns, setVisibleColumns] = useContactColumns();
+  const tableMode = layout === 'table';
   const db = createClient();
   const canEdit = useCan('send-messages');
   const canEditSettings = useCan('edit-settings');
@@ -172,9 +214,10 @@ function ContactsPeople() {
   const members = useContactMembers();
   const { fields: customFields } = useCustomFields();
 
+  const shopStats = useContext(ShopStatsSwitch);
   const [contacts, setContacts] = useState<ContactRow[]>([]);
   // Advisory AI lead scores for the contacts on screen (agents and above).
-  const leadScores = useLeadScores(contacts.map((c) => c.id));
+  const { scores: leadScores, allowed: canUseLeads } = useLeadScores(contacts.map((c) => c.id));
   const [loading, setLoading] = useState(true);
   // The last load failed: the table shows what happened and Retry, never the old rows.
   const [loadError, setLoadError] = useState(false);
@@ -197,18 +240,29 @@ function ContactsPeople() {
     return UUID.test(id) ? id : '';
   });
   const [builderOpen, setBuilderOpen] = useState(false);
+  // v1.4-i: the builder offers the best-customer groups.
+  const [rfmReady, setRfmReady] = useState(false);
+  // v3.1-b: the builder offers the campaign-button and form-answer conditions.
+  const [audienceTools, setAudienceTools] = useState(false);
   const [editingSegment, setEditingSegment] = useState<SegmentSummary | null>(null);
-  // Static list view; like a segment, it replaces the tag filter.
+  // "Save as segment": the filters in use as the new segment's conditions.
+  const [segmentPrefill, setSegmentPrefill] = useState<AudienceCondition[] | null>(null);
+  // Static list view; like a segment, it replaces the tag filter. ?list= comes from the Lists tab.
   const [lists, setLists] = useState<ListSummary[]>([]);
-  const [listId, setListId] = useState('');
+  const [listId, setListId] = useState(() => {
+    // A segment link wins: the two views never apply together.
+    const id = searchParams.get('list') ?? '';
+    return UUID.test(id) && !UUID.test(searchParams.get('segment') ?? '') ? id : '';
+  });
   const [newListOpen, setNewListOpen] = useState(false);
-  const [newListName, setNewListName] = useState('');
   const [listBusy, setListBusy] = useState(false);
   const [campaigns, setCampaigns] = useState<{ id: string; name: string }[]>([]);
   const [exporting, setExporting] = useState(false);
   // Contacts redesign: owner and consent filters, and the table's sort.
   const [ownerFilter, setOwnerFilter] = useState<OwnerFilter>('');
   const [consentFilter, setConsentFilter] = useState<ConsentFilter>('');
+  const [leadFilter, setLeadFilter] = useState<'' | LeadTemperature>('');
+  const tAssess = useTranslations('AiAssessment');
   const [sort, setSort] = useState<{ key: ContactSort; dir: 'asc' | 'desc' }>({ key: 'created', dir: 'desc' });
 
   // Modals
@@ -223,6 +277,9 @@ function ContactsPeople() {
   // Bulk selection: rows ticked on this page, or (allMatching) every
   // contact matching the current view, acted on server-side by filter.
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // "Select" in the list: every row shows its tick, and a click ticks the row instead of opening it.
+  const [selectMode, setSelectMode] = useState(false);
+  const selecting = selectMode || selected.size > 0;
   const [allMatching, setAllMatching] = useState(false);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
 
@@ -233,6 +290,7 @@ function ContactsPeople() {
   const tb = useTranslations('Contacts.bulk');
   const confirm = useConfirm();
   const tPause = useTranslations('Inbox.pause');
+  const tList = useTranslations('Inbox.conversationList');
   const { data: channels } = useWorkspaceChannels();
   const instagramOn = channels?.enabled.includes('instagram') ?? false;
   const [channelView, setChannelView] = useState<ChannelView>('');
@@ -271,14 +329,17 @@ function ContactsPeople() {
     }
   }, [db]);
 
-  const fetchContacts = useCallback(async () => {
+  const fetchContacts = useCallback(async (opts?: { quiet?: boolean }) => {
+    const quiet = opts?.quiet === true;
     const seq = ++fetchSeq.current;
-    setLoading(true);
+    if (!quiet) setLoading(true);
     // The visible rows are about to change — drop any selection that
     // referred to the old page/search results so the bulk bar can't
     // act on rows the user can no longer see.
-    setSelected(new Set());
-    setAllMatching(false);
+    if (!quiet) {
+      setSelected(new Set());
+      setAllMatching(false);
+    }
 
     const term = searchTerm;
     const query = new URLSearchParams({ offset: String(page * PAGE_SIZE), limit: String(PAGE_SIZE), sort: sort.key, dir: sort.dir });
@@ -290,6 +351,7 @@ function ContactsPeople() {
     if (subscribedOnly) query.set('subscribed', '1');
     if (ownerFilter) query.set('ownerId', ownerFilter);
     if (consentFilter) query.set('consent', consentFilter);
+    if (leadFilter) query.set('lead', leadFilter);
     const res = await authFetch(`/api/contacts/bulk/view?${query}`, { cache: 'no-store' }).catch(() => null);
     if (seq !== fetchSeq.current) return;
     const payload = res?.ok
@@ -330,7 +392,7 @@ function ContactsPeople() {
       tags: (tagsByContact[c.id] ?? []).map((tid) => tagsMap[tid]).filter(Boolean),
     })));
     setLoading(false);
-  }, [db, page, searchTerm, selectedTagIds, segmentId, listId, tagsMap, channelView, subscribedOnly, ownerFilter, consentFilter, sort]);
+  }, [db, page, searchTerm, selectedTagIds, segmentId, listId, tagsMap, channelView, subscribedOnly, ownerFilter, consentFilter, leadFilter, sort]);
 
   // Stage 5: the Instagram status of the rows on screen, read from stored state.
   const contactIdsKey = contacts.map((c) => c.id).join(',');
@@ -352,7 +414,10 @@ function ContactsPeople() {
 
   const loadSegments = useCallback(async () => {
     try {
-      setSegments(await fetchSegments());
+      const list = await fetchSegmentList();
+      setSegments(list.segments);
+      setRfmReady(list.rfmReady);
+      setAudienceTools(list.audienceTools);
     } catch {
       toast.error(t('segments.loadFailed'));
     }
@@ -385,43 +450,6 @@ function ContactsPeople() {
     setPage(0);
   }
 
-  async function createList() {
-    setListBusy(true);
-    try {
-      const res = await authFetch('/api/lists', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: newListName.trim() }),
-      });
-      const payload = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast.error(payload.error || t('lists.createFailed'));
-        return;
-      }
-      toast.success(t('lists.created'));
-      setNewListOpen(false);
-      setNewListName('');
-      await loadLists();
-      selectList((payload as { list: ListSummary }).list.id);
-    } catch {
-      toast.error(t('lists.createFailed'));
-    } finally {
-      setListBusy(false);
-    }
-  }
-
-  async function deleteSelectedList() {
-    const name = lists.find((l) => l.id === listId)?.name ?? '';
-    if (!(await confirm({ title: t('lists.deleteConfirm', { name }), confirmLabel: t('lists.deleteList'), destructive: true }))) return;
-    const res = await authFetch(`/api/lists/${listId}`, { method: 'DELETE' }).catch(() => null);
-    if (!res?.ok) {
-      toast.error(t('lists.deleteFailed'));
-      return;
-    }
-    toast.success(t('lists.deleted'));
-    selectList('');
-    loadLists();
-  }
 
   /** The current view as a bulk scope (POST /api/contacts/bulk). */
   function viewScope() {
@@ -434,6 +462,7 @@ function ContactsPeople() {
       ...(subscribedOnly ? { subscribedOnly: true } : {}),
       ...(ownerFilter ? { ownerId: ownerFilter } : {}),
       ...(consentFilter ? { consent: consentFilter } : {}),
+      ...(leadFilter ? { lead: leadFilter } : {}),
     };
   }
 
@@ -488,26 +517,14 @@ function ContactsPeople() {
     }
   }
 
-  async function openSegmentBuilder(segment: SegmentSummary | null) {
+  async function openSegmentBuilder(segment: SegmentSummary | null, prefill: AudienceCondition[] | null = null) {
     // Recent campaigns that actually went out, for retargeting conditions.
     const { data: sent } = await db.from('broadcasts').select('id,name')
       .in('status', ['sending', 'sent', 'failed']).order('created_at', { ascending: false }).limit(200);
     setCampaigns(sent ?? []);
     setEditingSegment(segment);
+    setSegmentPrefill(prefill);
     setBuilderOpen(true);
-  }
-
-  async function deleteSelectedSegment() {
-    const name = segments.find((s) => s.id === segmentId)?.name ?? '';
-    if (!(await confirm({ title: t('segments.deleteConfirm', { name }), confirmLabel: t('segments.deleteSegment'), destructive: true }))) return;
-    const res = await authFetch(`/api/segments/${segmentId}`, { method: 'DELETE' }).catch(() => null);
-    if (!res?.ok) {
-      toast.error(t('segments.deleteFailed'));
-      return;
-    }
-    toast.success(t('segments.deleted'));
-    selectSegment('');
-    loadSegments();
   }
 
   async function exportCsv(query: string) {
@@ -549,6 +566,15 @@ function ContactsPeople() {
     setDeleteConfirmOpen(true);
   }
 
+  /** Close the panel when the contact it shows was deleted. */
+  function closePanelIf(ids: string[]) {
+    if (!selectedId || !ids.includes(selectedId)) return;
+    const next = new URLSearchParams(searchParams.toString());
+    next.delete('c');
+    const query = next.toString();
+    router.replace(query ? `/contacts?${query}` : '/contacts', { scroll: false });
+  }
+
   async function handleDelete() {
     if (!deleteTarget) return;
     setDeleting(true);
@@ -562,6 +588,7 @@ function ContactsPeople() {
       toast.error(t('toastFailedDelete'));
     } else {
       toast.success(t('toastDeleted'));
+      closePanelIf([deleteTarget.id]);
       fetchContacts();
     }
 
@@ -636,6 +663,7 @@ function ContactsPeople() {
       toast.error(t('toastBulkFailedDelete'));
     } else {
       toast.success(t('toastBulkDeleted', { count }));
+      closePanelIf(ids);
       setSelected(new Set());
       setAllMatching(false);
       fetchContacts();
@@ -718,10 +746,9 @@ function ContactsPeople() {
   );
   const tagGroups = groupTagsByCategory(allTags);
   const filtersOn = selectedTagIds.length > 0 || segmentId !== '' || listId !== ''
-    || channelView !== '' || subscribedOnly || ownerFilter !== '' || consentFilter !== '';
+    || channelView !== '' || subscribedOnly || ownerFilter !== '' || consentFilter !== '' || leadFilter !== '';
   const hasActiveFilters = search.trim().length > 0 || filtersOn;
   const showChannelFilters = instagramOn || channelView !== '' || subscribedOnly;
-  const selectedSegment = segments.find((s) => s.id === segmentId) ?? null;
 
   function toggleTagFilter(tagId: string) {
     setSelectedTagIds((prev) =>
@@ -732,20 +759,12 @@ function ContactsPeople() {
     setPage(0);
   }
 
-  /** Filters in the Filters menu (segment and list sit on the bar itself). */
-  const moreFilters =
-    selectedTagIds.length + (ownerFilter ? 1 : 0) + (consentFilter ? 1 : 0) + (channelView ? 1 : 0) + (subscribedOnly ? 1 : 0);
+  /** Every filter in use from the Filters panel (segment and list included); each shows as a chip. */
+  const filterCount =
+    (segmentId ? 1 : 0) + (listId ? 1 : 0)
+    + selectedTagIds.length + (ownerFilter ? 1 : 0) + (consentFilter ? 1 : 0) + (leadFilter ? 1 : 0) + (channelView ? 1 : 0) + (subscribedOnly ? 1 : 0);
   // A segment or list already decides who is shown, so tags apply only to everyone.
   const tagsLocked = segmentId !== '' || listId !== '';
-
-  function clearMoreFilters() {
-    setSelectedTagIds([]);
-    setChannelView('');
-    setSubscribedOnly(false);
-    setOwnerFilter('');
-    setConsentFilter('');
-    setPage(0);
-  }
 
   function clearFilters() {
     setSelectedTagIds([]);
@@ -755,8 +774,141 @@ function ContactsPeople() {
     setSubscribedOnly(false);
     setOwnerFilter('');
     setConsentFilter('');
+    setLeadFilter('');
     setPage(0);
   }
+
+  // The Filter builder: the same two-pane picker as the inbox list. Every option sets the page's own filter state.
+  const resetPage = <T,>(set: (value: T) => void) => (value: T) => {
+    set(value);
+    setPage(0);
+  };
+  const ownerName = (id: string) => (id === 'none' ? tr('owner.noOne') : members.find((m) => m.user_id === id)?.full_name || tr('owner.unnamedMember'));
+  const leadLabel = (value: LeadTemperature) => `${tAssess(`temperatureShort.${value}`)} (${LEAD_BOUNDS[value].join('–')})`;
+  const filterCategories: FilterCategory[] = [
+    {
+      id: 'segment',
+      label: t('segments.selectLabel'),
+      icon: <Users />,
+      options: [
+        { id: '', label: t('segments.allContacts'), reset: true, selected: segmentId === '', onSelect: () => selectSegment('') },
+        ...segments.map((sg) => ({ id: sg.id, label: sg.name, selected: segmentId === sg.id, onSelect: () => selectSegment(sg.id) })),
+      ],
+    },
+    {
+      id: 'list',
+      label: t('lists.selectLabel'),
+      icon: <List />,
+      options: [
+        { id: '', label: t('lists.none'), reset: true, selected: listId === '', onSelect: () => selectList('') },
+        ...pickableLists(lists, [listId]).map((l) => ({ id: l.id, label: `${l.name} (${l.member_count})`, selected: listId === l.id, onSelect: () => selectList(l.id) })),
+      ],
+    },
+    {
+      id: 'owner',
+      label: tr('filters.owner'),
+      icon: <UserRound />,
+      options: [
+        { id: '', label: tr('filters.anyOwner'), reset: true, selected: ownerFilter === '', onSelect: () => resetPage(setOwnerFilter)('') },
+        ...members.map((m) => ({
+          id: m.user_id,
+          label: m.full_name || tr('owner.unnamedMember'),
+          selected: ownerFilter === m.user_id,
+          onSelect: () => resetPage(setOwnerFilter)(m.user_id),
+        })),
+        { id: 'none', label: tr('owner.noOne'), selected: ownerFilter === 'none', onSelect: () => resetPage(setOwnerFilter)('none') },
+      ],
+    },
+    {
+      id: 'consent',
+      label: tr('filters.consent'),
+      icon: <ShieldCheck />,
+      options: ([['', tr('filters.anyConsent')], ['opted_in', tr('filters.optedIn')], ['opted_out', tr('filters.optedOut')]] as const).map(([value, label]) => ({
+        id: value,
+        label,
+        reset: value === '',
+        selected: consentFilter === value,
+        onSelect: () => resetPage(setConsentFilter)(value),
+      })),
+    },
+    // Khaga's score, for the members who see the badges.
+    ...(canUseLeads
+      ? [
+          {
+            id: 'lead',
+            label: tAssess('leadScore'),
+            icon: <Flame />,
+            options: [
+              { id: '', label: tr('filters.anyScore'), reset: true, selected: leadFilter === '', onSelect: () => resetPage(setLeadFilter)('') },
+              ...LEAD_TEMPERATURES.map((value) => ({
+                id: value,
+                label: leadLabel(value),
+                selected: leadFilter === value,
+                onSelect: () => resetPage(setLeadFilter)(value),
+              })),
+            ],
+          },
+        ]
+      : []),
+    ...(showChannelFilters
+      ? [
+          {
+            id: 'channel',
+            label: tc('channel'),
+            icon: <AtSign />,
+            options: ([['', tc('allChannels')], ['whatsapp', tc('hasWhatsApp')], ['instagram', tc('hasInstagram')]] as const).map(([value, label]) => ({
+              id: value,
+              label,
+              reset: value === '',
+              selected: channelView === value,
+              onSelect: () => resetPage(setChannelView)(value),
+            })),
+          },
+          {
+            id: 'subscription',
+            label: tc('instagramSubscriptionField'),
+            icon: <BellOff />,
+            options: [
+              { id: 'any', label: tc('allChannels'), reset: true, selected: !subscribedOnly, onSelect: () => resetPage(setSubscribedOnly)(false) },
+              { id: 'subscribed', label: tc('subscribedOnly'), selected: subscribedOnly, onSelect: () => resetPage(setSubscribedOnly)(true) },
+            ],
+          },
+        ]
+      : []),
+    // A segment or list already decides who is shown, so tags apply only to everyone.
+    ...(!tagsLocked && allTags.length > 0
+      ? [
+          {
+            id: 'tags',
+            label: t('tableColumns.tags'),
+            icon: <TagIcon />,
+            multi: true,
+            options: tagGroups.flatMap((group) =>
+              group.tags.map((tag) => ({
+                id: tag.id,
+                label: tag.name,
+                section: tagGroups.length > 1 ? (group.category ?? t('otherTags')) : undefined,
+                mark: <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} aria-hidden />,
+                selected: selectedTagIds.includes(tag.id),
+                onSelect: () => toggleTagFilter(tag.id),
+              }))
+            ),
+          },
+        ]
+      : []),
+  ];
+
+  // "Save as segment": only when every filter in use is a segment condition (owner and search are not).
+  const segmentConditions = filtersAsSegmentConditions({
+    tagIds: selectedTagIds,
+    owner: ownerFilter,
+    consent: consentFilter,
+    lead: leadFilter,
+    channel: channelView,
+    subscribedOnly,
+    search,
+    viewLocked: tagsLocked,
+  });
 
   function sortBy(key: ContactSort, dir?: 'asc' | 'desc') {
     setSort((prev) => ({ key, dir: dir ?? (prev.key === key ? (prev.dir === 'asc' ? 'desc' : 'asc') : defaultDir(key)) }));
@@ -764,6 +916,9 @@ function ContactsPeople() {
   }
 
   const sortLabel = (key: ContactSort) => tr(`sort.${key}`);
+  const columnLabel = (column: ContactColumn) =>
+    column === 'tags' ? t('tableColumns.tags') : column === 'email' || column === 'company' ? tr(`fields.${column}`) : tr(`columns.${column}`);
+  const show = (column: ContactColumn) => visibleColumns.has(column);
 
   /** A sortable column header (aria-sort names the order). */
   function sortHead(id: ContactSort, label: string, className?: string) {
@@ -781,47 +936,40 @@ function ContactsPeople() {
       </TableHead>
     );
   }
+  const selectedId = (() => { const c = searchParams.get('c'); return c && UUID.test(c) ? c : null; })();
+
+  /** From xl a row opens in the panel beside the list (?c=); below that it opens the full page. */
+  function contactUrl(id: string) {
+    const next = new URLSearchParams(searchParams.toString());
+    next.set('c', id);
+    return `/contacts?${next.toString()}`;
+  }
+  function openContact(e: React.MouseEvent, id: string) {
+    if (selectMode && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) {
+      e.preventDefault();
+      toggleSelect(id);
+      return;
+    }
+    if (!isWide || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    router.replace(contactUrl(id), { scroll: false });
+  }
+  function openContactById(id: string) {
+    if (isWide) router.replace(contactUrl(id), { scroll: false });
+    else router.push(`/contacts/${id}`);
+  }
 
   const exportQuery = segmentId ? `segmentId=${segmentId}` : listId ? `listId=${listId}` : '';
 
   return (
-    <div className="min-w-0 space-y-5">
-      <ContactsHeader
-        primaryAction={
-          <>
-            {canEditSettings && !canExport && <UpgradeBadge />}
-            <GatedButton
-              canAct={canEdit}
-              gateReason={tGate('reasons.addOrImportContacts')}
-              onClick={openAddForm}
-            >
-              <Plus className="size-4" />
-              {t('addContactBtn')}
-            </GatedButton>
-          </>
-        }
-        moreActions={[
-          ...(canEdit ? [{ label: t('lists.newList'), icon: List, onSelect: () => setNewListOpen(true) }] : []),
-          { label: t('importBtn'), icon: Upload, disabled: !canEdit, onSelect: () => setImportOpen(true) },
-          ...(canEditSettings
-            ? [{
-                label: segmentId ? t('segments.exportSegment') : listId ? t('lists.exportList') : t('segments.exportAll'),
-                icon: Download,
-                disabled: exporting || !canExport,
-                onSelect: () => exportCsv(exportQuery),
-              }]
-            : []),
-          // Find duplicates and merge are for admins and owners.
-          ...(canEditSettings ? [{ label: tDup('findDuplicates'), icon: UsersRound, href: '/contacts/duplicates' }] : []),
-        ]}
-      />
-
-      {/* One line: search, the two saved views (segment and list), one Filters menu and sort.
-          The filters in use show underneath as chips, each removable on its own. */}
-      <div className="space-y-2">
+    <div data-support-area="contacts.page" className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="contacts-people">
+      <h1 className="sr-only">{t('title')}</h1>
+      {/* One line: search, one Filters panel (segment, list, tags, owner, consent, channel) and one View menu,
+          then the ... menu and Add contact. The filters in use show underneath as chips, each removable on its own. */}
+      <div data-tuck="" data-support-area="contacts.toolbar" className="border-border shrink-0 space-y-2 border-b px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-full min-w-0 sm:w-auto sm:max-w-sm sm:flex-1">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <div className="relative min-w-0 flex-1 max-sm:-order-2 sm:max-w-sm">
+            <Search className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               type="search"
               value={search}
@@ -833,217 +981,165 @@ function ContactsPeople() {
                 setPage(0);
               }}
               placeholder={t('searchPlaceholder')}
-              className="h-9 rounded-xl border-transparent bg-muted pl-10 text-foreground placeholder:text-muted-foreground focus-visible:bg-card"
+              className="h-9 rounded-xl border-transparent bg-muted ps-10 text-foreground placeholder:text-muted-foreground focus-visible:bg-card"
             />
           </div>
 
-          <OptionSelect
-            aria-label={t('segments.selectLabel')}
-            value={segmentId}
-            onValueChange={selectSegment}
-            className={cn(CHIP, 'w-auto', segmentId && CHIP_ON)}
-            options={[{ value: '', label: t('segments.allContacts') }, ...segments.map((s) => ({ value: s.id, label: s.name }))]}
+          <InboxFilterPicker
+            categories={filterCategories}
+            activeCount={filterCount}
+            onClear={clearFilters}
+            label={tr('filters.title')}
+            doneLabel={tr('filters.done')}
+            save={canEdit && segmentConditions ? { label: tr('filters.saveSegment'), onSave: () => void openSegmentBuilder(null, segmentConditions) } : null}
           />
-          {canEdit && selectedSegment && (
-            <>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={() => openSegmentBuilder(selectedSegment)}
-                aria-label={t('segments.editSegment')}
-                className="text-muted-foreground"
+
+          {/* Lead score, one press away; the same choice is in the Filters panel. */}
+          {canUseLeads && (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                data-lead-filter
+                render={
+                  <button
+                    type="button"
+                    aria-label={leadFilter ? `${tAssess('leadScore')}: ${leadLabel(leadFilter)}` : tAssess('leadScore')}
+                    className={cn(CHIP, 'inline-flex items-center gap-1.5', leadFilter && 'bg-primary/10 text-primary hover:bg-primary/15 border-transparent font-medium')}
+                  />
+                }
               >
-                <Pencil className="size-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={deleteSelectedSegment}
-                aria-label={t('segments.deleteSegment')}
-                className="text-muted-foreground hover:text-destructive"
-              >
-                <Trash2 className="size-4" />
-              </Button>
-            </>
+                <Flame className="size-3.5 shrink-0" aria-hidden />
+                <span className="truncate max-[379px]:hidden">{leadFilter ? tAssess(`temperature.${leadFilter}`) : tAssess('leadScore')}</span>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="bg-popover border-border w-52">
+                <DropdownMenuRadioGroup value={leadFilter} onValueChange={(value) => resetPage(setLeadFilter)(value as '' | LeadTemperature)}>
+                  <DropdownMenuRadioItem value="" closeOnClick>{tr('filters.anyScore')}</DropdownMenuRadioItem>
+                  {LEAD_TEMPERATURES.map((value) => {
+                    const { icon: Icon, chip } = TEMPERATURE_STYLE[value];
+                    return (
+                      <DropdownMenuRadioItem key={value} value={value} closeOnClick>
+                        <span aria-hidden className={cn('grid size-6 place-items-center rounded-full ring-1', chip)}><Icon className="size-3.5 text-inherit!" /></span>
+                        {leadLabel(value)}
+                      </DropdownMenuRadioItem>
+                    );
+                  })}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
 
-          <OptionSelect
-            aria-label={t('lists.selectLabel')}
-            value={listId}
-            onValueChange={selectList}
-            className={cn(CHIP, 'w-auto', listId && CHIP_ON)}
-            options={[{ value: '', label: t('lists.none') }, ...lists.map((l) => ({ value: l.id, label: `${l.name} (${l.member_count})` }))]}
-          />
-          {canEdit && listId && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={deleteSelectedList}
-              aria-label={t('lists.deleteList')}
-              className="text-muted-foreground hover:text-destructive"
-            >
-              <Trash2 className="size-4" />
-            </Button>
-          )}
-
-          <Popover>
-            <PopoverTrigger
-              data-contact-filters
-              render={<button type="button" className={cn(CHIP, 'inline-flex items-center gap-1.5', moreFilters > 0 && CHIP_ON)} />}
-            >
-              <Filter className="size-3.5" />
-              {tr('filters.title')}
-              {moreFilters > 0 && (
-                <span className="inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold tabular-nums text-primary-foreground">
-                  {moreFilters}
-                </span>
-              )}
-            </PopoverTrigger>
-            <PopoverContent align="start" className="w-72 p-0">
-              <div className="flex items-center justify-between border-b border-border px-3 py-2">
-                <span className="text-sm font-semibold text-popover-foreground">{tr('filters.title')}</span>
-                {moreFilters > 0 && (
-                  <button type="button" onClick={clearMoreFilters} className="text-xs text-muted-foreground hover:text-foreground">
-                    {t('clearAll')}
-                  </button>
-                )}
-              </div>
-              <div className="max-h-[70vh] space-y-3 overflow-y-auto p-3">
-                <div className="space-y-1">
-                  <span className="text-xs font-medium text-muted-foreground">{tr('filters.owner')}</span>
-                  <OptionSelect
-                    aria-label={tr('filters.owner')}
-                    value={ownerFilter}
-                    onValueChange={(v) => {
-                      setOwnerFilter(v);
-                      setPage(0);
-                    }}
-                    className="h-9"
-                    options={[
-                      { value: '', label: tr('filters.anyOwner') },
-                      ...members.map((m) => ({ value: m.user_id, label: m.full_name || tr('owner.unnamedMember') })),
-                      { value: 'none', label: tr('owner.noOne') },
-                    ]}
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <span className="text-xs font-medium text-muted-foreground">{tr('filters.consent')}</span>
-                  <SegmentedControl<ConsentFilter>
-                    aria-label={tr('filters.consent')}
-                    size="sm"
-                    value={consentFilter}
-                    onValueChange={(v) => {
-                      setConsentFilter(v);
-                      setPage(0);
-                    }}
-                    options={[
-                      { value: '', label: tr('filters.anyConsent') },
-                      { value: 'opted_in', label: tr('filters.optedIn') },
-                      { value: 'opted_out', label: tr('filters.optedOut') },
-                    ]}
-                  />
-                </div>
-
-                {showChannelFilters && (
-                  <>
-                    <div className="space-y-1">
-                      <span className="text-xs font-medium text-muted-foreground">{tc('channel')}</span>
-                      <SegmentedControl<ChannelView>
-                        aria-label={tc('channel')}
-                        size="sm"
-                        value={channelView}
-                        onValueChange={(v) => {
-                          setChannelView(v);
-                          setPage(0);
-                        }}
-                        options={[
-                          { value: '', label: tc('allChannels') },
-                          { value: 'whatsapp', label: tc('hasWhatsApp') },
-                          { value: 'instagram', label: tc('hasInstagram') },
-                        ]}
-                      />
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <Label htmlFor="contacts-subscribed-only" className="text-sm font-normal text-popover-foreground">
-                        {tc('subscribedOnly')}
-                      </Label>
-                      <Switch
-                        id="contacts-subscribed-only"
-                        checked={subscribedOnly}
-                        onCheckedChange={(checked) => {
-                          setSubscribedOnly(checked === true);
-                          setPage(0);
-                        }}
-                      />
-                    </div>
-                  </>
-                )}
-
-                <div className="space-y-1 border-t border-border pt-3">
-                  <span className="text-xs font-medium text-muted-foreground">{t('filterByTags')}</span>
-                  {/* A segment or list already decides who is shown, so tags apply only to everyone. */}
-                  {allTags.length === 0 ? (
-                    <p className="py-2 text-sm text-muted-foreground">{t('noTagsYet')}</p>
-                  ) : (
-                    <div className={cn('-mx-1 max-h-48 overflow-y-auto', tagsLocked && 'opacity-50')}>
-                      {tagGroups.map((group) => (
-                        <div key={group.category ?? ''}>
-                          {/* Headings only once categories are in use. */}
-                          {tagGroups.length > 1 && (
-                            <p className="px-1 pt-2 pb-1 text-xs font-medium text-muted-foreground">
-                              {group.category ?? t('otherTags')}
-                            </p>
-                          )}
-                          {group.tags.map((tag) => (
-                            <label key={tag.id} className="flex cursor-pointer items-center gap-2.5 rounded-md px-1 py-1.5 hover:bg-muted/50">
-                              <Checkbox
-                                checked={selectedTagIds.includes(tag.id)}
-                                onCheckedChange={() => toggleTagFilter(tag.id)}
-                                disabled={tagsLocked}
-                                aria-label={t('filterByTag', { name: tag.name })}
-                              />
-                              <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} />
-                              <span className="truncate text-sm text-popover-foreground">{tag.name}</span>
-                            </label>
-                          ))}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </PopoverContent>
-          </Popover>
-
+          {/* One View menu: how the list is ordered. */}
           <DropdownMenu>
             <DropdownMenuTrigger
-              render={<button type="button" className={cn(CHIP, 'ml-auto inline-flex items-center gap-1.5')} aria-label={tr('sort.label', { order: sortLabel(sort.key) })} />}
+              render={<button type="button" className={cn(CHIP, 'inline-flex items-center gap-1.5')} aria-label={tr('view')} />}
             >
               <ArrowUpDown className="size-3.5" aria-hidden />
-              {sortLabel(sort.key)}
+              <span className="max-sm:hidden">{tr('view')}</span>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="bg-popover border-border">
-              <DropdownMenuRadioGroup value={sort.key} onValueChange={(value) => sortBy(value as ContactSort, defaultDir(value as ContactSort))}>
-                {SORTS.map((key) => (
-                  <DropdownMenuRadioItem key={key} value={key}>{sortLabel(key)}</DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-              <DropdownMenuSeparator className="bg-border" />
-              <DropdownMenuItem onClick={() => sortBy(sort.key, sort.dir === 'asc' ? 'desc' : 'asc')}>
-                <ArrowUpDown className="size-4" />
-                {tr('sort.reverse')}
-              </DropdownMenuItem>
+            <DropdownMenuContent align="end" className="bg-popover border-border w-52">
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>{tr('sortBy')}</DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="bg-popover border-border">
+                  <DropdownMenuRadioGroup value={sort.key} onValueChange={(value) => sortBy(value as ContactSort, defaultDir(value as ContactSort))}>
+                    {SORTS.map((key) => (
+                      <DropdownMenuRadioItem key={key} value={key}>{sortLabel(key)}</DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                  <DropdownMenuSeparator className="bg-border" />
+                  <DropdownMenuItem onClick={() => sortBy(sort.key, sort.dir === 'asc' ? 'desc' : 'asc')}>
+                    {sort.dir === 'asc' ? <ArrowUp className="size-4" /> : <ArrowDown className="size-4" />}
+                    {tr('sort.reverse')}
+                  </DropdownMenuItem>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+              {tableMode && (
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>{tr('columns.picker')}</DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent className="bg-popover border-border w-48">
+                    {CONTACT_COLUMNS.map((column) => (
+                      <DropdownMenuCheckboxItem
+                        key={column}
+                        checked={visibleColumns.has(column)}
+                        onCheckedChange={(checked) => void setVisibleColumns(column, checked === true).then((saved) => { if (!saved) toast.error(tr('columns.saveFailed')); })}
+                      >
+                        {columnLabel(column)}
+                      </DropdownMenuCheckboxItem>
+                    ))}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
+
+          {/* Table or list, one press each. */}
+          <SegmentedControl
+            size="sm"
+            aria-label={tr('view')}
+            value={layout}
+            onValueChange={setLayout}
+            options={[
+              { value: 'table', label: <><Table2 className="size-4" aria-hidden /><span className="sr-only">{tr('layoutTable')}</span></> },
+              { value: 'list', label: <><List className="size-4" aria-hidden /><span className="sr-only">{tr('layoutList')}</span></> },
+            ]}
+          />
+          {/* Phones: search, ... and + share the first line. */}
+          <div data-mobile-bar="" className="max-sm:-order-1 sm:contents">
+          <ContactsHeader
+            primaryAction={
+              <>
+                {canEditSettings && !canExport && <UpgradeBadge />}
+                <GatedButton
+                  canAct={canEdit}
+                  gateReason={tGate('reasons.addOrImportContacts')}
+                  onClick={openAddForm}
+                >
+                  <Plus className="size-4" />
+                  {t('addContactBtn')}
+                </GatedButton>
+              </>
+            }
+            moreActions={[
+              ...(canEdit ? [{ label: t('lists.newList'), icon: List, onSelect: () => setNewListOpen(true) }] : []),
+              { label: t('importBtn'), icon: Upload, disabled: !canEdit, onSelect: () => setImportOpen(true) },
+              ...(canEditSettings
+                ? [{
+                    label: segmentId ? t('segments.exportSegment') : listId ? t('lists.exportList') : t('segments.exportAll'),
+                    icon: Download,
+                    disabled: exporting || !canExport,
+                    onSelect: () => exportCsv(exportQuery),
+                  }]
+                : []),
+              // Find duplicates and merge are for admins and owners.
+              ...(canEditSettings ? [{ label: tDup('findDuplicates'), icon: UsersRound, href: '/contacts/duplicates' }] : []),
+            ]}
+          />
+          </div>
+          <span aria-hidden className="-order-1 h-0 basis-full sm:hidden" />
         </div>
 
-        {/* The filters from the Filters menu that are in use, each removable on its own. */}
-        {moreFilters > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5" data-active-filters>
+        {/* The filters in use, each removable on its own. A segment or list chip links to its own page, where it is edited. */}
+        {filterCount > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5" data-active-filters data-support-area="contacts.toolbar.active-filters">
+            {segmentId && (
+              <FilterChip
+                label={`${t('segments.selectLabel')}: ${segments.find((s) => s.id === segmentId)?.name ?? ''}`}
+                href="/contacts/segments"
+                hrefLabel={tr('filters.openSegments')}
+                onRemove={() => selectSegment('')}
+                removeLabel={tr('filters.clear')}
+              />
+            )}
+            {listId && (
+              <FilterChip
+                label={`${t('lists.selectLabel')}: ${lists.find((l) => l.id === listId)?.name ?? ''}`}
+                href="/contacts/lists"
+                hrefLabel={tr('filters.openLists')}
+                onRemove={() => selectList('')}
+                removeLabel={tr('filters.clear')}
+              />
+            )}
             {ownerFilter && (
               <FilterChip
-                label={`${tr('filters.owner')}: ${ownerFilter === 'none' ? tr('owner.noOne') : members.find((m) => m.user_id === ownerFilter)?.full_name || tr('owner.unnamedMember')}`}
+                label={`${tr('filters.owner')}: ${ownerName(ownerFilter)}`}
                 onRemove={() => { setOwnerFilter(''); setPage(0); }}
                 removeLabel={tr('filters.clear')}
               />
@@ -1052,6 +1148,13 @@ function ContactsPeople() {
               <FilterChip
                 label={consentFilter === 'opted_in' ? tr('filters.optedIn') : tr('filters.optedOut')}
                 onRemove={() => { setConsentFilter(''); setPage(0); }}
+                removeLabel={tr('filters.clear')}
+              />
+            )}
+            {leadFilter && (
+              <FilterChip
+                label={`${tAssess('leadScore')}: ${leadLabel(leadFilter)}`}
+                onRemove={() => { setLeadFilter(''); setPage(0); }}
                 removeLabel={tr('filters.clear')}
               />
             )}
@@ -1069,57 +1172,68 @@ function ContactsPeople() {
               const tag = tagsMap[id];
               if (!tag) return null;
               return (
-                <span
+                <FilterChip
                   key={id}
-                  className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium"
-                  style={{ backgroundColor: tag.color + '20', color: tag.color }}
-                >
-                  {tag.name}
-                  <button type="button" onClick={() => toggleTagFilter(id)} aria-label={t('removeTagFilter', { name: tag.name })} className="hover:opacity-70">
-                    <X className="size-3" />
-                  </button>
-                </span>
+                  label={tag.name}
+                  dot={tag.color}
+                  onRemove={() => toggleTagFilter(id)}
+                  removeLabel={tr('filters.clear')}
+                  removeAria={t('removeTagFilter', { name: tag.name })}
+                />
               );
             })}
+            {filterCount > 1 && (
+              <button type="button" onClick={clearFilters} className="h-8 rounded-lg px-2 text-[13px] text-muted-foreground transition-colors duration-150 hover:text-foreground">
+                {t('clearAll')}
+              </button>
+            )}
           </div>
         )}
       </div>
 
-      {/* Bulk action bar */}
+
+      <div className="flex min-h-0 flex-1">
+        <section
+          aria-label={tr('title')}
+          data-contact-list
+          className={cn('flex min-h-0 min-w-0 flex-1 flex-col', !tableMode && 'xl:w-[380px] xl:flex-none xl:border-e xl:border-border')}
+        >
+      {/* Bulk action bar: shown once rows are ticked, at the top of the list.
+          The everyday actions sit on the bar; the rest wait under More. */}
       {selected.size > 0 && (
         <div
           role="toolbar"
           aria-label={t('selectedCount', { count: selectionCount })}
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-primary/10 py-2 pl-4 pr-2"
+          data-support-area="contacts.bulk-actions"
+          className="mx-2 mt-2 flex shrink-0 flex-wrap items-center gap-2 rounded-xl border border-border bg-card py-1.5 ps-2 pe-1.5 shadow-sm"
         >
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-foreground">
-            <p className="font-semibold tabular-nums">
-              {allMatching
-                ? t('allMatchingSelected', { count: totalCount })
-                : t('selectedCount', { count: selected.size })}
-            </p>
-            {!allMatching && allOnPageSelected && totalCount > contacts.length && (
-              <button
-                type="button"
-                onClick={() => setAllMatching(true)}
-                className="text-primary underline-offset-2 hover:underline"
-              >
-                {t('selectAllMatching', { count: totalCount })}
-              </button>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setSelected(new Set());
-                setAllMatching(false);
-              }}
-              className="text-muted-foreground hover:text-foreground"
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => {
+              setSelected(new Set());
+              setAllMatching(false);
+            }}
+            aria-label={t('clearSelection')}
+            className="text-muted-foreground hover:text-foreground"
+          >
+            <X className="size-4" />
+          </Button>
+          <p className="text-[13px] font-semibold tabular-nums text-foreground">
+            {allMatching
+              ? t('allMatchingSelected', { count: totalCount })
+              : t('selectedCount', { count: selected.size })}
+          </p>
+          {!allMatching && allOnPageSelected && totalCount > contacts.length && (
+            <button
+              type="button"
+              onClick={() => setAllMatching(true)}
+              className="text-[13px] text-primary underline-offset-2 hover:underline"
             >
-              {t('clearSelection')}
-            </Button>
+              {t('selectAllMatching', { count: totalCount })}
+            </button>
+          )}
+          <div className="ms-auto flex flex-wrap items-center gap-1.5">
             {canEdit && allTags.length > 0 && (
               <DropdownMenu>
                 <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={listBusy} />}>
@@ -1136,74 +1250,20 @@ function ContactsPeople() {
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-            {canEdit && (
+            {canEdit && pickableLists(lists).length > 0 && (
               <DropdownMenu>
                 <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={listBusy} />}>
-                  <UserPlus className="size-4" />
-                  {tr('bulk.assignOwner')}
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="max-h-72 overflow-y-auto bg-popover border-border">
-                  {members.map((m) => (
-                    <DropdownMenuItem key={m.user_id} onClick={() => void runStage5Bulk({ type: 'assign_owner', ownerId: m.user_id })}>
-                      <UserRound className="size-4" />
-                      {m.full_name || tr('owner.unnamedMember')}
-                    </DropdownMenuItem>
-                  ))}
-                  <DropdownMenuSeparator className="bg-border" />
-                  <DropdownMenuItem onClick={() => void runStage5Bulk({ type: 'assign_owner', ownerId: null })}>
-                    {tr('owner.noOne')}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-            {canEditSettings && canExport && !allMatching && (
-              <Button variant="outline" size="sm" disabled={exporting} onClick={() => exportCsv(`ids=${[...selected].join(',')}`)}>
-                <Download className="size-4" />
-                {tr('bulk.export')}
-              </Button>
-            )}
-            {canEdit && allTags.length > 0 && (
-              <DropdownMenu>
-                <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={listBusy} />}>
-                  <TagIcon className="size-4" />
-                  {tb('removeTag')}
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="max-h-72 overflow-y-auto bg-popover border-border">
-                  {allTags.map((tag) => (
-                    <DropdownMenuItem key={tag.id} onClick={() => void runStage5Bulk({ type: 'remove_tag', tagId: tag.id })}>
-                      <span className="size-2 rounded-full" style={{ backgroundColor: tag.color }} />
-                      {tag.name}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-            {canEdit && (
-              <DropdownMenu>
-                <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={listBusy} />}>
-                  <PauseCircle className="size-4" />
-                  {tb('pauseAutomations')}
+                  <List className="size-4" />
+                  {t('lists.addToList')}
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="bg-popover border-border">
-                  {PAUSE_MINUTES_CHOICES.map((minutes) => (
-                    <DropdownMenuItem key={String(minutes)} onClick={() => void runStage5Bulk({ type: 'pause_automations', minutes })}>
-                      {tPause(`choices.${minutes === null ? 'forever' : String(minutes)}`)}
+                  {pickableLists(lists).map((l) => (
+                    <DropdownMenuItem key={l.id} onClick={() => changeSelectedMembers(l.id, 'add')}>
+                      {l.name}
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuContent>
               </DropdownMenu>
-            )}
-            {canEdit && (
-              <Button variant="outline" size="sm" disabled={listBusy} onClick={openSetField}>
-                <SlidersHorizontal className="size-4" />
-                {tb('setField')}
-              </Button>
-            )}
-            {canEdit && instagramOn && (
-              <Button variant="outline" size="sm" disabled={listBusy} onClick={() => void runStage5Bulk({ type: 'unsubscribe_instagram' })}>
-                <BellOff className="size-4" />
-                {tb('unsubscribeInstagram')}
-              </Button>
             )}
             {canEdit && listId && (
               <Button variant="outline" size="sm" disabled={listBusy} onClick={() => changeSelectedMembers(listId, 'remove')}>
@@ -1211,18 +1271,76 @@ function ContactsPeople() {
                 {t('lists.removeFromList')}
               </Button>
             )}
-            {canEdit && lists.length > 0 && (
+            {canEditSettings && canExport && !allMatching && (
+              <Button variant="outline" size="sm" disabled={exporting} onClick={() => exportCsv(`ids=${[...selected].join(',')}`)}>
+                <Download className="size-4" />
+                {tr('bulk.export')}
+              </Button>
+            )}
+            {canEdit && (
               <DropdownMenu>
-                <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={listBusy} />}>
-                  <List className="size-4" />
-                  {t('lists.addToList')}
+                <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={listBusy} aria-label={tr('bulk.moreLabel')} />}>
+                  <MoreHorizontal className="size-4" />
+                  <span className="hidden sm:inline">{tr('bulk.more')}</span>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="bg-popover border-border">
-                  {lists.map((l) => (
-                    <DropdownMenuItem key={l.id} onClick={() => changeSelectedMembers(l.id, 'add')}>
-                      {l.name}
+                <DropdownMenuContent align="end" className="w-56 bg-popover border-border">
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger>
+                      <UserPlus className="size-4" />
+                      {tr('bulk.assignOwner')}
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent className="max-h-72 overflow-y-auto bg-popover border-border">
+                      {members.map((m) => (
+                        <DropdownMenuItem key={m.user_id} onClick={() => void runStage5Bulk({ type: 'assign_owner', ownerId: m.user_id })}>
+                          <UserRound className="size-4" />
+                          {m.full_name || tr('owner.unnamedMember')}
+                        </DropdownMenuItem>
+                      ))}
+                      <DropdownMenuSeparator className="bg-border" />
+                      <DropdownMenuItem onClick={() => void runStage5Bulk({ type: 'assign_owner', ownerId: null })}>
+                        {tr('owner.noOne')}
+                      </DropdownMenuItem>
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                  {allTags.length > 0 && (
+                    <DropdownMenuSub>
+                      <DropdownMenuSubTrigger>
+                        <TagIcon className="size-4" />
+                        {tb('removeTag')}
+                      </DropdownMenuSubTrigger>
+                      <DropdownMenuSubContent className="max-h-72 overflow-y-auto bg-popover border-border">
+                        {allTags.map((tag) => (
+                          <DropdownMenuItem key={tag.id} onClick={() => void runStage5Bulk({ type: 'remove_tag', tagId: tag.id })}>
+                            <span className="size-2 rounded-full" style={{ backgroundColor: tag.color }} />
+                            {tag.name}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuSubContent>
+                    </DropdownMenuSub>
+                  )}
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger>
+                      <PauseCircle className="size-4" />
+                      {tb('pauseAutomations')}
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent className="bg-popover border-border">
+                      {PAUSE_MINUTES_CHOICES.map((minutes) => (
+                        <DropdownMenuItem key={String(minutes)} onClick={() => void runStage5Bulk({ type: 'pause_automations', minutes })}>
+                          {tPause(`choices.${minutes === null ? 'forever' : String(minutes)}`)}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                  <DropdownMenuItem onClick={openSetField}>
+                    <SlidersHorizontal className="size-4" />
+                    {tb('setField')}
+                  </DropdownMenuItem>
+                  {instagramOn && (
+                    <DropdownMenuItem onClick={() => void runStage5Bulk({ type: 'unsubscribe_instagram' })}>
+                      <BellOff className="size-4" />
+                      {tb('unsubscribeInstagram')}
                     </DropdownMenuItem>
-                  ))}
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
@@ -1232,289 +1350,468 @@ function ContactsPeople() {
               canAct={canEdit}
               gateReason={tGate('reasons.deleteContacts')}
               onClick={() => setBulkDeleteOpen(true)}
+              aria-label={t('deleteSelected')}
             >
               <Trash2 className="size-4" />
-              {t('deleteSelected')}
+              <span className="hidden sm:inline">{t('deleteSelected')}</span>
             </GatedButton>
           </div>
         </div>
       )}
 
-      {/* Table */}
-      <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-        <div className="overflow-x-auto">
-        <Table className="table-fixed">
-          <TableHeader>
-            <TableRow className="border-border bg-muted/50 hover:bg-muted/50">
-              <TableHead className="h-11 w-12 pl-5">
-                <Checkbox
-                  checked={allOnPageSelected}
-                  indeterminate={!allOnPageSelected && someOnPageSelected}
-                  onCheckedChange={toggleSelectAll}
-                  disabled={contacts.length === 0}
-                  aria-label={t('selectAllOnPage')}
-                />
-              </TableHead>
-              {sortHead('name', t('tableColumns.name'))}
-              <TableHead className={cn(TH, 'hidden w-[20%] truncate sm:table-cell')}>{tr('columns.channels')}</TableHead>
-              <TableHead className={cn(TH, 'hidden w-[15%] truncate md:table-cell')}>{t('tableColumns.tags')}</TableHead>
-              {sortHead('owner', tr('columns.owner'), 'hidden w-[12%] lg:table-cell')}
-              {sortHead('city', tr('columns.city'), 'hidden w-[10%] xl:table-cell')}
-              {sortHead('seen', tr('columns.lastSeen'), 'hidden w-[10%] xl:table-cell')}
-              <TableHead className="w-12"><span className="sr-only">{tr('columns.actions')}</span></TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {loading ? (
-              <TableRow className="border-border hover:bg-transparent">
-                <TableCell colSpan={8} className="p-0">
-                  <PageLoading rows={8} />
-                </TableCell>
-              </TableRow>
-            ) : loadError ? (
-              <TableRow className="border-border hover:bg-transparent">
-                <TableCell colSpan={8} className="whitespace-normal">
-                  <InlineError message={t('toastFailedLoad')} onRetry={() => void fetchContacts()} />
-                </TableCell>
-              </TableRow>
-            ) : contacts.length === 0 ? (
-              <TableRow className="border-border hover:bg-transparent">
-                <TableCell colSpan={8} className="whitespace-normal">
-                  <EmptyState
-                    icon={hasActiveFilters ? Search : Users}
-                    title={hasActiveFilters ? t('noContactsMatch') : t('noContactsYet')}
-                    className="py-16"
-                    action={hasActiveFilters ? (
-                      <Button variant="outline" onClick={() => { clearFilters(); setSearch(''); }}>
-                        {tr('filters.clearAll')}
-                      </Button>
-                    ) : (
-                      <GatedButton
-                        canAct={canEdit}
-                        gateReason={tGate('reasons.addOrImportContacts')}
-                        variant="outline"
-                        onClick={openAddForm}
-                      >
-                        <Plus className="size-4" />
-                        {t('addFirstContact')}
-                      </GatedButton>
-                    )}
-                  />
-                </TableCell>
-              </TableRow>
-            ) : (
-              contacts.map((contact) => {
-                const label = contact.name || contact.phone || contact.instagram_username || '';
-                const sub = contact.email || contact.city || '';
-                return (
-                <TableRow
-                  key={contact.id}
-                  data-state={selected.has(contact.id) ? 'selected' : undefined}
-                  className="h-16 cursor-pointer border-border transition-colors duration-150 hover:bg-muted/40 data-[state=selected]:bg-primary/5"
-                  onClick={() => router.push(`/contacts/${contact.id}`)}
-                >
-                  <TableCell className="pl-5" onClick={(e) => e.stopPropagation()}>
-                    <Checkbox
-                      checked={selected.has(contact.id)}
-                      onCheckedChange={() => toggleSelect(contact.id)}
-                      aria-label={t('selectContact', { name: label })}
-                    />
-                  </TableCell>
-                  <TableCell className="min-w-0 font-medium text-foreground">
-                    <Link
-                      href={`/contacts/${contact.id}`}
-                      onClick={(e) => e.stopPropagation()}
-                      className="flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                    >
-                      <span
-                        aria-hidden
-                        className={cn('flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold', avatarTone(label))}
-                      >
-                        {initials(contact.name)}
-                      </span>
-                      <span className="flex min-w-0 flex-col">
-                        <span className="flex min-w-0 items-center gap-1.5">
-                          <span className="truncate text-[14px] font-semibold">
-                            {contact.name || <span className="font-normal italic text-muted-foreground">{t('unnamed')}</span>}
-                          </span>
-                          <LeadScoreCell entry={leadScores[contact.id]} />
-                        </span>
-                        {sub && <span className="truncate text-xs font-normal text-muted-foreground">{sub}</span>}
-                        {/* Narrow screens: the hidden Channels and Labels columns, stacked under the name. */}
-                        {(contact.phone || contact.instagram_username || contact.opted_out_at || contact.blocked_at) && (
-                          <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-normal text-muted-foreground sm:hidden">
-                            {(contact.phone || contact.instagram_username) && (
-                              <span className="min-w-0 truncate tabular-nums">{contact.phone || `@${contact.instagram_username}`}</span>
-                            )}
-                            {contact.opted_out_at && <span className="text-amber-700 dark:text-amber-300">{tr('badges.optedOut')}</span>}
-                            {contact.blocked_at && <span className="text-destructive">{tr('badges.blocked')}</span>}
-                          </span>
-                        )}
-                        {contact.tags && contact.tags.length > 0 && (
-                          <span className="mt-1 flex min-w-0 flex-wrap gap-1 md:hidden">
-                            {contact.tags.slice(0, 2).map((tag) => (
-                              <span key={tag.id} className="max-w-[9rem] truncate rounded-full px-2 py-px text-[11px] font-medium" style={{ backgroundColor: tag.color + '20', color: tag.color }}>
-                                {tag.name}
-                              </span>
-                            ))}
-                            {contact.tags.length > 2 && <span className="text-[11px] tabular-nums text-muted-foreground">+{contact.tags.length - 2}</span>}
-                          </span>
-                        )}
-                      </span>
-                    </Link>
-                  </TableCell>
-                  <TableCell className="hidden min-w-0 sm:table-cell">
-                    <div className="flex min-w-0 flex-col gap-1 text-[13px] text-foreground/80">
-                      {contact.phone && (
-                        <span className="inline-flex min-w-0 items-center gap-2 tabular-nums">
-                          <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-emerald-500" />
-                          <span className="truncate">{contact.phone}</span>
-                        </span>
-                      )}
-                      {contact.instagram_username && (
-                        <span className="inline-flex min-w-0 items-center gap-2">
-                          <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-pink-500" />
-                          <span className="truncate">@{contact.instagram_username}</span>
-                        </span>
-                      )}
-                      <span className="flex flex-wrap gap-1">
-                        {contact.opted_out_at && (
-                          <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">{tr('badges.optedOut')}</span>
-                        )}
-                        {contact.blocked_at && (
-                          <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive">{tr('badges.blocked')}</span>
-                        )}
-                        {instagramOn && igStatus[contact.id] && igStatus[contact.id] !== 'none' && (
-                          <span
-                            data-testid="contact-instagram-status"
-                            className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium',
-                              igStatus[contact.id] === 'subscribed'
-                                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                                : 'bg-muted text-muted-foreground')}
-                          >
-                            {tcs('instagram')}: {igStatus[contact.id] === 'subscribed' ? tcs('subscribed') : tcs('unsubscribed')}
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                  </TableCell>
-                  <TableCell className="hidden md:table-cell">
-                    <div className="flex flex-wrap items-center gap-1">
-                      {contact.tags && contact.tags.length > 0 ? (
-                        contact.tags.slice(0, 3).map((tag) => (
-                          <span
-                            key={tag.id}
-                            className="inline-flex max-w-full items-center truncate rounded-full px-2.5 py-0.5 text-xs font-medium"
-                            style={{
-                              backgroundColor: tag.color + '20',
-                              color: tag.color,
-                            }}
-                          >
-                            {tag.name}
-                          </span>
-                        ))
-                      ) : (
-                        <span aria-hidden className="text-xs text-muted-foreground">—</span>
-                      )}
-                      {contact.tags && contact.tags.length > 3 && (
-                        <span className="text-xs tabular-nums text-muted-foreground">
-                          +{contact.tags.length - 3}
-                        </span>
-                      )}
-                    </div>
-                  </TableCell>
-                  <TableCell className="hidden text-[13px] lg:table-cell">
-                    {contact.owner_id ? (
-                      <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
-                        <span aria-hidden className={cn('flex size-5 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold', avatarTone(contact.owner_name || contact.owner_id))}>
-                          {initials(contact.owner_name || '')}
-                        </span>
-                        <span className="truncate">{contact.owner_name || tr('owner.formerMember')}</span>
-                      </span>
-                    ) : (
-                      <span className="text-muted-foreground">{tr('owner.noOne')}</span>
-                    )}
-                  </TableCell>
-                  <TableCell className="hidden truncate text-[13px] text-muted-foreground xl:table-cell">
-                    {contact.city || <span aria-hidden>—</span>}
-                  </TableCell>
-                  <TableCell className="hidden truncate text-[13px] tabular-nums text-muted-foreground xl:table-cell">
-                    {contact.last_seen_at ? formatLastSeen(contact.last_seen_at, locale, timeZone, tr) : <span aria-hidden>—</span>}
-                  </TableCell>
-                  <TableCell className="pr-3 text-right" onClick={(e) => e.stopPropagation()}>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            className="text-muted-foreground hover:text-foreground"
-                            aria-label={t('rowActions', { name: label })}
-                          />
-                        }
-                      >
-                        <MoreHorizontal className="size-4" />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent
-                        align="end"
-                        className="bg-popover border-border"
-                      >
-                        <DropdownMenuItem onClick={() => router.push(`/contacts/${contact.id}`)}>
-                          <UserRound className="size-4" />
-                          {tr('row.open')}
-                        </DropdownMenuItem>
-                        {canEdit && (
-                          <DropdownMenuItem onClick={() => router.push(`/contacts/${contact.id}?message=1`)}>
-                            <Send className="size-4" />
-                            {tr('row.message')}
-                          </DropdownMenuItem>
-                        )}
-                        <DropdownMenuItem
-                          onClick={() => openEditForm(contact)}
-                          className="text-popover-foreground focus:bg-muted focus:text-foreground"
-                        >
-                          <Pencil className="size-4" />
-                          {t('editAction')}
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator className="bg-border" />
-                        <DropdownMenuItem
-                          variant="destructive"
-                          onClick={() => confirmDelete(contact)}
-                        >
-                          <Trash2 className="size-4" />
-                          {t('deleteAction')}
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
-                </TableRow>
-                );
-              })
-            )}
-          </TableBody>
-        </Table>
-        </div>
 
-        {!loading && !loadError && totalCount > 0 && (
-          <TablePagination
-            className="border-t border-border"
-            page={page}
-            totalPages={totalPages}
-            onPageChange={setPage}
-            summary={t('showingPagination', {
-              start: page * PAGE_SIZE + 1,
-              end: Math.min((page + 1) * PAGE_SIZE, totalCount),
-              total: totalCount
-            })}
-            labels={{
-              nav: t('paginationLabel'),
-              previous: t('previousPage'),
-              next: t('nextPage'),
-              page: (n) => t('goToPage', { page: n }),
-            }}
-          />
+          {!tableMode && !loading && !loadError && contacts.length > 0 && (
+            <div className="flex h-10 shrink-0 items-center gap-2.5 border-b border-separator ps-[1.125rem] pe-2 text-[13px]">
+              {selecting && (
+                <label className="grid w-9 shrink-0 cursor-pointer place-items-center self-stretch">
+                  <Checkbox
+                    checked={allOnPageSelected}
+                    indeterminate={!allOnPageSelected && someOnPageSelected}
+                    onCheckedChange={toggleSelectAll}
+                    aria-label={t('selectAllOnPage')}
+                    className={ROUND_TICK}
+                  />
+                </label>
+              )}
+              <span className="min-w-0 flex-1 truncate tabular-nums text-muted-foreground">{tr('countLabel', { count: totalCount })}</span>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-primary hover:text-primary"
+                onClick={() => {
+                  setSelectMode(!selecting);
+                  if (selecting) {
+                    setAllMatching(false);
+                    setSelected(new Set());
+                  }
+                }}
+              >
+                {selecting ? tList('done') : tList('select')}
+              </Button>
+            </div>
+          )}
+          {/* Contact rows: kept out of Khaga Support notes and screenshots. */}
+          <div className="slim-scroll min-h-0 flex-1 overflow-y-auto" data-support-area="contacts.table" data-support-redact="">
+            {loading ? (
+              <PageLoading rows={8} />
+            ) : loadError ? (
+              <div className="p-4"><InlineError message={t('toastFailedLoad')} onRetry={() => void fetchContacts()} /></div>
+            ) : contacts.length === 0 ? (
+              <EmptyState
+                icon={hasActiveFilters ? Search : Users}
+                title={hasActiveFilters ? t('noContactsMatch') : t('noContactsYet')}
+                className="py-16"
+                action={hasActiveFilters ? (
+                  <Button variant="outline" onClick={() => { clearFilters(); setSearch(''); }}>
+                    {tr('filters.clearAll')}
+                  </Button>
+                ) : (
+                  <GatedButton
+                    canAct={canEdit}
+                    gateReason={tGate('reasons.addOrImportContacts')}
+                    variant="outline"
+                    onClick={openAddForm}
+                  >
+                    <Plus className="size-4" />
+                    {t('addFirstContact')}
+                  </GatedButton>
+                )}
+              />
+            ) : tableMode ? (
+              <Table className="table-fixed">
+                <TableHeader className="bg-card sticky top-0 z-10">
+                  <TableRow className="border-border bg-muted/50 hover:bg-muted/50">
+                    <TableHead className="h-11 w-12 ps-4">
+                      <Checkbox
+                        checked={allOnPageSelected}
+                        indeterminate={!allOnPageSelected && someOnPageSelected}
+                        onCheckedChange={toggleSelectAll}
+                        disabled={contacts.length === 0}
+                        aria-label={t('selectAllOnPage')}
+                      />
+                    </TableHead>
+                    {sortHead('name', t('tableColumns.name'))}
+                    {show('channels') && <TableHead className={cn(TH, 'hidden w-[20%] truncate sm:table-cell')}>{tr('columns.channels')}</TableHead>}
+                    {show('tags') && <TableHead className={cn(TH, 'hidden w-[15%] truncate md:table-cell')}>{t('tableColumns.tags')}</TableHead>}
+                    {show('owner') && sortHead('owner', tr('columns.owner'), 'hidden w-[12%] lg:table-cell')}
+                    {show('city') && sortHead('city', tr('columns.city'), 'hidden w-[10%] xl:table-cell')}
+                    {show('lastSeen') && sortHead('seen', tr('columns.lastSeen'), 'hidden w-[10%] xl:table-cell')}
+                    {show('email') && <TableHead className={cn(TH, 'hidden w-[15%] truncate lg:table-cell')}>{tr('fields.email')}</TableHead>}
+                    {show('company') && <TableHead className={cn(TH, 'hidden w-[12%] truncate lg:table-cell')}>{tr('fields.company')}</TableHead>}
+                    {show('created') && sortHead('created', tr('columns.created'), 'hidden w-[10%] xl:table-cell')}
+                    <TableHead className="w-12"><span className="sr-only">{tr('columns.actions')}</span></TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {contacts.map((contact) => {
+                    const label = contactLabel(contact);
+                    const sub = contact.email || contact.city || '';
+                    return (
+                      <TableRow
+                        key={contact.id}
+                        data-contact-row
+                        data-state={selected.has(contact.id) ? 'selected' : undefined}
+                        className="h-14 cursor-pointer border-border transition-colors duration-150 hover:bg-muted/40 data-[state=selected]:bg-primary/5"
+                        onClick={() => router.push(`/contacts/${contact.id}`)}
+                      >
+                        <TableCell className="ps-4" onClick={(e) => e.stopPropagation()}>
+                          <Checkbox
+                            checked={selected.has(contact.id)}
+                            onCheckedChange={() => toggleSelect(contact.id)}
+                            aria-label={t('selectContact', { name: label })}
+                          />
+                        </TableCell>
+                        <TableCell className="min-w-0 font-medium text-foreground">
+                          <Link
+                            href={`/contacts/${contact.id}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                          >
+                            <span aria-hidden className={cn('flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold', avatarTone(label))}>
+                              {contactInitials(contact)}
+                            </span>
+                            <span className="flex min-w-0 flex-col">
+                              <span className="flex min-w-0 items-center gap-1.5">
+                                <span className="truncate text-[14px] font-semibold">
+                                  {safeName(contact.name) ? <Bdi>{contact.name}</Bdi> : <span className="font-normal italic text-muted-foreground">{t('unnamed')}</span>}
+                                </span>
+                                <LeadScoreCell entry={leadScores[contact.id]} />
+                              </span>
+                              {/* From xl the City column shows it already. */}
+                              {sub && <span className={cn('truncate text-xs font-normal text-muted-foreground', !contact.email && show('city') && 'xl:hidden')}>{sub}</span>}
+                              {/* Narrow screens: the hidden Channels and Tags columns, stacked under the name. */}
+                              {(contact.phone || contact.instagram_username || contact.opted_out_at || contact.blocked_at) && (
+                                <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-normal text-muted-foreground sm:hidden">
+                                  {(contact.phone || contact.instagram_username) && (
+                                    <span className="min-w-0 truncate tabular-nums"><Ltr>{contact.phone || `@${contact.instagram_username}`}</Ltr></span>
+                                  )}
+                                  {contact.opted_out_at && <span className="text-amber-700 dark:text-amber-300">{tr('badges.optedOut')}</span>}
+                                  {contact.blocked_at && <span className="text-destructive">{tr('badges.blocked')}</span>}
+                                </span>
+                              )}
+                            </span>
+                          </Link>
+                        </TableCell>
+                        {show('channels') && (
+                          <TableCell className="hidden min-w-0 sm:table-cell">
+                            <div className="flex min-w-0 flex-col gap-1 text-[13px] text-foreground/80">
+                              {contact.phone && (
+                                <span className="inline-flex min-w-0 items-center gap-2 tabular-nums">
+                                  <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-emerald-500" />
+                                  <span className="truncate"><Ltr>{contact.phone}</Ltr></span>
+                                </span>
+                              )}
+                              {!contact.phone && contact.wa_user_id && (
+                                <span className="inline-flex min-w-0 items-center gap-2">
+                                  <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-emerald-500" />
+                                  <span className="truncate">{contact.wa_username ? `@${contact.wa_username}` : tr('whatsappUser')}</span>
+                                </span>
+                              )}
+                              {contact.instagram_username && (
+                                <span className="inline-flex min-w-0 items-center gap-2">
+                                  <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-pink-500" />
+                                  <span className="truncate">@{contact.instagram_username}</span>
+                                </span>
+                              )}
+                              <span className="flex flex-wrap gap-1">
+                                {contact.opted_out_at && (
+                                  <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">{tr('badges.optedOut')}</span>
+                                )}
+                                {contact.blocked_at && (
+                                  <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">{tr('badges.blocked')}</span>
+                                )}
+                                {instagramOn && igStatus[contact.id] && igStatus[contact.id] !== 'none' && (
+                                  <span
+                                    data-testid="contact-instagram-status"
+                                    className={cn('rounded-full px-2 py-0.5 text-xs font-medium',
+                                      igStatus[contact.id] === 'subscribed'
+                                        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                        : 'bg-muted text-muted-foreground')}
+                                  >
+                                    {tcs('instagram')}: {igStatus[contact.id] === 'subscribed' ? tcs('subscribed') : tcs('unsubscribed')}
+                                  </span>
+                                )}
+                              </span>
+                            </div>
+                          </TableCell>
+                        )}
+                        {show('tags') && (
+                          <TableCell className="hidden md:table-cell">
+                            <div className="flex flex-wrap items-center gap-1">
+                              {contact.tags && contact.tags.length > 0 ? (
+                                contact.tags.slice(0, 3).map((tag) => (
+                                  <span key={tag.id} className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground">
+                                    <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} aria-hidden />
+                                    <span className="truncate">{tag.name}</span>
+                                  </span>
+                                ))
+                              ) : (
+                                <span aria-hidden className="text-xs text-muted-foreground">—</span>
+                              )}
+                              {contact.tags && contact.tags.length > 3 && (
+                                <span className="text-xs tabular-nums text-muted-foreground">+{contact.tags.length - 3}</span>
+                              )}
+                            </div>
+                          </TableCell>
+                        )}
+                        {show('owner') && (
+                          <TableCell className="hidden text-[13px] lg:table-cell">
+                            {contact.owner_id ? (
+                              <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+                                <span aria-hidden className={cn('flex size-5 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold', avatarTone(contact.owner_name || contact.owner_id))}>
+                                  {initials(contact.owner_name || '')}
+                                </span>
+                                <span className="truncate">{contact.owner_name || tr('owner.formerMember')}</span>
+                              </span>
+                            ) : (
+                              <span className="text-muted-foreground">{tr('owner.noOne')}</span>
+                            )}
+                          </TableCell>
+                        )}
+                        {show('city') && (
+                          <TableCell className="hidden truncate text-[13px] text-muted-foreground xl:table-cell">
+                            {contact.city || <span aria-hidden>—</span>}
+                          </TableCell>
+                        )}
+                        {show('lastSeen') && (
+                          <TableCell className="hidden truncate text-[13px] tabular-nums text-muted-foreground xl:table-cell">
+                            {contact.last_seen_at ? formatLastSeen(contact.last_seen_at, locale, timeZone, tr) : <span aria-hidden>—</span>}
+                          </TableCell>
+                        )}
+                        {show('email') && (
+                          <TableCell className="hidden truncate text-[13px] text-muted-foreground lg:table-cell">
+                            {contact.email || <span aria-hidden>—</span>}
+                          </TableCell>
+                        )}
+                        {show('company') && (
+                          <TableCell className="hidden truncate text-[13px] text-muted-foreground lg:table-cell">
+                            {contact.company || <span aria-hidden>—</span>}
+                          </TableCell>
+                        )}
+                        {show('created') && (
+                          <TableCell className="hidden truncate text-[13px] tabular-nums text-muted-foreground xl:table-cell">
+                            {formatDay(contact.created_at, locale, timeZone)}
+                          </TableCell>
+                        )}
+                        <TableCell className="pe-3 text-end" onClick={(e) => e.stopPropagation()}>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger
+                              render={<Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground" aria-label={t('rowActions', { name: label })} />}
+                            >
+                              <MoreHorizontal className="size-4" />
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="bg-popover border-border">
+                              <DropdownMenuItem onClick={() => router.push(`/contacts/${contact.id}`)}>
+                                <UserRound className="size-4" />
+                                {tr('row.open')}
+                              </DropdownMenuItem>
+                              {canEdit && (
+                                <DropdownMenuItem onClick={() => router.push(`/contacts/${contact.id}?message=1`)}>
+                                  <Send className="size-4" />
+                                  {tr('row.message')}
+                                </DropdownMenuItem>
+                              )}
+                              <DropdownMenuItem onClick={() => openEditForm(contact)}>
+                                <Pencil className="size-4" />
+                                {t('editAction')}
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator className="bg-border" />
+                              <DropdownMenuItem variant="destructive" onClick={() => confirmDelete(contact)}>
+                                <Trash2 className="size-4" />
+                                {t('deleteAction')}
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            ) : (
+              <ul className="p-2">
+                {contacts.map((contact) => {
+                  const label = contactLabel(contact);
+                  const handle = contact.phone || (contact.instagram_username ? `@${contact.instagram_username}` : contact.wa_username ? `@${contact.wa_username}` : contact.wa_user_id ? tr('whatsappUser') : '');
+                  const sub = [handle, contact.email || contact.city].filter(Boolean).join(' · ');
+                  const current = isWide && selectedId === contact.id;
+                  // While selecting, only ticked rows are filled, so the open contact never looks ticked.
+                  const open = current && !selecting;
+                  const igState = instagramOn ? igStatus[contact.id] : undefined;
+                  const tags = contact.tags ?? [];
+                  // On the open row every word is the row's own text colour, so it reads on the fill.
+                  const quiet = open ? 'text-primary-foreground' : 'text-muted-foreground';
+                  return (
+                    <li
+                      key={contact.id}
+                      data-contact-row
+                      data-open={open || undefined}
+                      data-state={selected.has(contact.id) ? 'selected' : undefined}
+                      className={cn(
+                        'group/row relative flex items-center gap-1 rounded-[10px] py-2 ps-2.5 pe-1.5 transition-colors duration-150',
+                        // The line between rows starts at the name and steps aside for a filled row.
+                        'after:pointer-events-none after:absolute after:bottom-0 after:start-14 after:end-2.5 after:h-px after:bg-separator last:after:hidden hover:after:opacity-0 data-open:after:opacity-0 has-[+[data-open]]:after:opacity-0 has-[+:hover]:after:opacity-0',
+                        // The dark blue accent is too light for small white text, so there the row takes the Mac's own dark selection blue.
+                        open ? 'bg-primary text-primary-foreground dark:in-data-[theme=blue]:bg-[#0059d1]' : selected.has(contact.id) ? 'bg-primary/10' : 'hover:bg-muted/70'
+                      )}
+                    >
+                      {/* The tick takes the picture's place: under the pointer, from the keyboard, or while selecting. */}
+                      <label
+                        data-tick
+                        className={cn(
+                          'absolute start-2.5 top-1/2 z-1 grid size-9 -translate-y-1/2 cursor-pointer place-items-center transition-opacity duration-150',
+                          !selecting && 'opacity-0 hover:opacity-100 has-[:focus-visible]:opacity-100 pointer-coarse:pointer-events-none'
+                        )}
+                      >
+                        <Checkbox
+                          checked={selected.has(contact.id)}
+                          onCheckedChange={() => toggleSelect(contact.id)}
+                          aria-label={t('selectContact', { name: label })}
+                          className={ROUND_TICK}
+                        />
+                      </label>
+                      <Link
+                        href={`/contacts/${contact.id}`}
+                        onClick={(e) => openContact(e, contact.id)}
+                        aria-current={current ? 'true' : undefined}
+                        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                      >
+                        <span
+                          aria-hidden
+                          className={cn(
+                            'flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-opacity duration-150',
+                            open ? 'bg-primary-foreground/20 text-primary-foreground' : avatarTone(label),
+                            selecting ? 'opacity-0' : 'group-has-[[data-tick]:hover]/row:opacity-0 group-has-[[data-tick]_:focus-visible]/row:opacity-0'
+                          )}
+                        >
+                          {contactInitials(contact)}
+                        </span>
+                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            <span className={cn('truncate text-[14px] font-semibold', open ? 'text-primary-foreground' : 'text-foreground')}>
+                              {safeName(contact.name) ? <Bdi>{contact.name}</Bdi> : <span className={cn('font-normal italic', quiet)}>{t('unnamed')}</span>}
+                            </span>
+                            <span className={cn('contents', open && '**:data-lead-temperature:bg-primary-foreground/20! **:data-lead-temperature:text-primary-foreground! **:data-lead-temperature:ring-primary-foreground/40!')}>
+                              <LeadScoreCell entry={leadScores[contact.id]} />
+                            </span>
+                            {contact.opted_out_at && <span className={cn('shrink-0 text-xs', open ? quiet : 'text-amber-700 dark:text-amber-300')}>{tr('badges.optedOut')}</span>}
+                            {contact.blocked_at && <span className={cn('shrink-0 text-xs', open ? quiet : 'text-destructive')}>{tr('badges.blocked')}</span>}
+                            {tags.length > 0 && (
+                              <span className={cn('ms-auto flex max-w-[45%] shrink-0 items-center gap-1.5 ps-1 text-xs', quiet)} title={tags.map((tag) => tag.name).join(', ')}>
+                                <span className={cn('size-2 shrink-0 rounded-full', open && 'ring-1 ring-primary-foreground')} style={{ backgroundColor: tags[0].color }} aria-hidden />
+                                <span className="truncate">{tags[0].name}</span>
+                                {tags.length > 1 && <span className="tabular-nums">+{tags.length - 1}</span>}
+                              </span>
+                            )}
+                          </span>
+                          <span className="flex min-w-0 items-center gap-2 text-xs">
+                            <span className={cn('min-w-0 flex-1 truncate tabular-nums', quiet)}>{sub || '\u00a0'}</span>
+                            {igState && igState !== 'none' && (
+                              <span
+                                data-testid="contact-instagram-status"
+                                className={cn('shrink-0', open ? quiet : igState === 'subscribed' ? 'text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground')}
+                              >
+                                {tcs('instagram')}: {igState === 'subscribed' ? tcs('subscribed') : tcs('unsubscribed')}
+                              </span>
+                            )}
+                          </span>
+                        </span>
+                      </Link>
+                      <span className="flex shrink-0 items-center">
+                        <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className={cn(
+                      'transition-opacity duration-150 focus-visible:opacity-100 data-popup-open:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100',
+                      open ? 'text-primary-foreground hover:bg-primary-foreground/20 hover:text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
+                    )}
+                    aria-label={t('rowActions', { name: label })}
+                  />
+                    }
+                  >
+                    <MoreHorizontal className="size-4" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    align="end"
+                    className="bg-popover border-border"
+                  >
+                    <DropdownMenuItem onClick={() => openContactById(contact.id)}>
+                  <UserRound className="size-4" />
+                  {tr('row.open')}
+                    </DropdownMenuItem>
+                    {canEdit && (
+                  <DropdownMenuItem onClick={() => router.push(`/contacts/${contact.id}?message=1`)}>
+                    <Send className="size-4" />
+                    {tr('row.message')}
+                  </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem
+                  onClick={() => openEditForm(contact)}
+                    >
+                  <Pencil className="size-4" />
+                  {t('editAction')}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator className="bg-border" />
+                    <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => confirmDelete(contact)}
+                    >
+                  <Trash2 className="size-4" />
+                  {t('deleteAction')}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+          {!loading && !loadError && totalCount > 0 && (
+            <div data-tuck="bottom" className="shrink-0">
+            <TablePagination
+              className="shrink-0 border-t border-border"
+              compact={!tableMode}
+              page={page}
+              totalPages={totalPages}
+              onPageChange={setPage}
+              summary={t('showingPagination', {
+                start: page * PAGE_SIZE + 1,
+                end: Math.min((page + 1) * PAGE_SIZE, totalCount),
+                total: totalCount
+              })}
+              labels={{
+                nav: t('paginationLabel'),
+                previous: t('previousPage'),
+                next: t('nextPage'),
+                page: (n) => t('goToPage', { page: n }),
+              }}
+            />
+            </div>
+          )}
+        </section>
+
+        {/* The open contact, beside the list (xl and up; below that a row opens the full page). */}
+        {isWide && !tableMode && (
+          <div className="slim-scroll bg-card min-h-0 min-w-0 flex-1 overflow-y-auto" data-contact-detail>
+            {selectedId ? (
+              <ContactProfile key={selectedId} contactId={selectedId} embedded shopStats={shopStats} onChanged={() => void fetchContacts({ quiet: true })} />
+            ) : (
+              <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+                <span className="bg-muted flex size-14 items-center justify-center rounded-2xl">
+                  <UserRound className="text-muted-foreground size-6" aria-hidden />
+                </span>
+                <p className="text-sm font-semibold text-foreground">{tr('selectContact')}</p>
+              </div>
+            )}
+          </div>
         )}
       </div>
+
       {/* Contact Form Dialog */}
       <ContactForm
         open={formOpen}
@@ -1535,55 +1832,39 @@ function ContactsPeople() {
       <ImportModal
         open={importOpen}
         onOpenChange={setImportOpen}
-        onImported={fetchContacts}
+        onImported={() => { void fetchContacts(); if (audienceTools) void loadLists(); }}
       />
 
       <SegmentBuilderDialog
         open={builderOpen}
         onOpenChange={setBuilderOpen}
         segment={editingSegment}
+        rfmOn={rfmReady}
+        toolsOn={audienceTools}
+        initialConditions={segmentPrefill ?? undefined}
         tags={allTags}
         lists={lists}
         campaigns={campaigns}
         customFields={customFields.map((f) => ({ id: f.id, field_name: f.field_name, field_type: f.field_type, user_id: '', account_id: '', created_at: f.created_at }))}
         onSaved={(saved) => {
           loadSegments();
+          // A segment saved from the filters in use now holds them: show it on its own.
+          if (segmentPrefill) clearFilters();
+          setSegmentPrefill(null);
           if (saved.id === segmentId) fetchContacts();
           else selectSegment(saved.id);
         }}
       />
 
       {/* New static list */}
-      <Dialog open={newListOpen} onOpenChange={setNewListOpen}>
-        <DialogContent className="bg-popover border-border text-popover-foreground sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="text-popover-foreground">{t('lists.newTitle')}</DialogTitle>
-            <DialogDescription className="text-muted-foreground">{t('lists.newDesc')}</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-1.5">
-            <Label htmlFor="list-name" className="text-muted-foreground">{t('lists.nameLabel')}</Label>
-            <Input
-              id="list-name"
-              value={newListName}
-              maxLength={100}
-              placeholder={t('lists.namePlaceholder')}
-              onChange={(e) => setNewListName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && newListName.trim()) createList();
-              }}
-            />
-          </div>
-          <DialogFooter className="bg-popover border-border">
-            <Button variant="outline" onClick={() => setNewListOpen(false)} className="border-border text-muted-foreground hover:bg-muted">
-              {t('cancel')}
-            </Button>
-            <Button onClick={createList} disabled={listBusy || !newListName.trim()}>
-              {listBusy && <Loader2 className="size-4 animate-spin" />}
-              {t('lists.create')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <NewListDialog
+        open={newListOpen}
+        onOpenChange={setNewListOpen}
+        onCreated={async (list) => {
+          await loadLists();
+          selectList(list.id);
+        }}
+      />
 
       {/* Delete Confirmation */}
       <Dialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
@@ -1591,7 +1872,7 @@ function ContactsPeople() {
           <DialogHeader>
             <DialogTitle className="text-popover-foreground">{t('deleteContactTitle')}</DialogTitle>
             <DialogDescription className="text-muted-foreground">
-              {t('deleteContactDesc', { name: deleteTarget?.name || deleteTarget?.phone || '' })}
+              {t('deleteContactDesc', { name: safeName(deleteTarget?.name) || deleteTarget?.phone || '' })}
             </DialogDescription>
             {canEditSettings && <p className="text-xs text-muted-foreground">{t('eraseHint')}</p>}
           </DialogHeader>
@@ -1622,7 +1903,7 @@ function ContactsPeople() {
 
       {/* Set a custom field on the selection (checked against the field's type) */}
       <Dialog open={setFieldOpen} onOpenChange={setSetFieldOpen}>
-        <DialogContent className="bg-popover border-border text-popover-foreground sm:max-w-sm">
+        <DialogContent className="bg-popover border-border text-popover-foreground sm:max-w-sm" data-support-area="contacts.bulk-actions.set-field">
           <DialogHeader>
             <DialogTitle className="text-popover-foreground">{tb('setField')}</DialogTitle>
             <DialogDescription className="text-muted-foreground">
@@ -1678,35 +1959,8 @@ function ContactsPeople() {
       </Dialog>
 
       {/* Bulk Delete Confirmation */}
-      <Dialog open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen}>
-        <DialogContent className="bg-popover border-border text-popover-foreground sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="text-popover-foreground">
-              {t('deleteBulkTitle')}
-            </DialogTitle>
-            <DialogDescription className="text-muted-foreground">
-              {t('deleteBulkDesc', { count: selectionCount })}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="bg-popover border-border">
-            <Button
-              variant="outline"
-              onClick={() => setBulkDeleteOpen(false)}
-              className="border-border text-muted-foreground hover:bg-muted"
-            >
-              {t('cancel')}
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={handleBulkDelete}
-              disabled={deleting}
-            >
-              {deleting && <Loader2 className="size-4 animate-spin" />}
-              {t('deleteBtn')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen} destructive title={t('deleteBulkTitle')}
+        body={t('deleteBulkDesc', { count: selectionCount })} confirmLabel={t('deleteBtn')} onConfirm={handleBulkDelete} />
     </div>
   );
 }

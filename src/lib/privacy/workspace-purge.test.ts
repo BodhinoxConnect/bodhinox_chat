@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   check: null as string | null,
   finish: null as string | null,
   ordered: false,
+  support: false,
   purgeRow: [] as { cleared: boolean }[],
   storage: { configured: true, done: true, calls: 0 },
   updates: 0,
@@ -43,6 +44,7 @@ vi.mock('@/lib/db/tenant', () => ({
         if (q.includes('crm_workspace_purge_check')) return [{ reason: h.check }];
         if (q.includes('crm_workspace_purge_finish')) return [{ reason: h.finish }];
         if (q.includes('count(*)')) return [{ contacts: BigInt(3), messages: BigInt(12) }];
+        if (q.includes('support_conversations')) return [{ any: h.support }];
         throw new Error(`unexpected tenant query ${q}`);
       },
       $executeRaw: async (s: TemplateStringsArray) => { h.sql.push(text(s)); return 2; },
@@ -64,7 +66,7 @@ const ON = { WORKSPACE_PURGE_ENABLED: 'true' };
 
 beforeEach(() => {
   resetWorkspacePurgeScheduleForTests();
-  Object.assign(h, { due: [], inserted: [], sql: [], contexts: [], options: [], check: null, finish: null, ordered: false, purgeRow: [{ cleared: false }], updates: 0 });
+  Object.assign(h, { due: [], inserted: [], sql: [], contexts: [], options: [], check: null, finish: null, ordered: false, support: false, purgeRow: [{ cleared: false }], updates: 0 });
   h.storage = { configured: true, done: true, calls: 0 };
   vi.spyOn(console, 'info').mockImplementation(() => undefined);
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -105,8 +107,8 @@ describe('[BIL-03][SEC-01] workspace purge', () => {
     const result = await runWorkspacePurge(A, {});
     expect(result).toEqual({ state: 'purged', counts: { contacts: 3, messages: 12 }, invoicesRetained: 2, storageCleared: true });
     const order = h.sql.map((q) => (q.includes('deletion_ordered') ? 'order' : q.includes('purged_invoices') ? 'copy'
-      : q.includes('purge_finish') ? 'finish' : q.includes('purge_check') ? 'check' : 'count'));
-    expect(order).toEqual(['order', 'check', 'count', 'copy', 'finish']);
+      : q.includes('purge_finish') ? 'finish' : q.includes('purge_check') ? 'check' : q.includes('support_conversations') ? 'tickets' : 'count'));
+    expect(order).toEqual(['order', 'check', 'count', 'copy', 'tickets', 'finish']);
     expect(h.contexts).toEqual([{ accountId: A, role: 'owner' }]);
     expect(h.storage.calls).toBe(1);
     // With the flag on, the order is not consulted.
@@ -125,11 +127,20 @@ describe('[BIL-03][SEC-01] workspace purge', () => {
   it('copies invoices, finishes inside the workspace scope with a long timeout, then clears storage', async () => {
     const result = await runWorkspacePurge(A, ON);
     expect(result).toEqual({ state: 'purged', counts: { contacts: 3, messages: 12 }, invoicesRetained: 2, storageCleared: true });
-    const order = h.sql.map((q) => (q.includes('purged_invoices') ? 'copy' : q.includes('purge_finish') ? 'finish' : q.includes('purge_check') ? 'check' : 'count'));
-    expect(order).toEqual(['check', 'count', 'copy', 'finish']);
+    const step = (q: string) => (q.includes('purged_invoices') ? 'copy' : q.includes('purge_finish') ? 'finish' : q.includes('purge_check') ? 'check'
+      : q.includes('support_link_outbox') ? 'link' : q.includes('support_conversations') ? 'tickets' : 'count');
+    expect(h.sql.map(step)).toEqual(['check', 'count', 'copy', 'tickets', 'finish']);
     expect(h.contexts[0]).toEqual({ accountId: A, role: 'owner' });
     expect(h.options[0]).toEqual({ timeoutMs: 10 * 60_000 });
     expect(h.updates).toBe(1);
+  });
+
+  it('tells the support app in the purge transaction when the workspace ever had a ticket', async () => {
+    h.support = true;
+    await runWorkspacePurge(A, ON);
+    const step = (q: string) => (q.includes('purged_invoices') ? 'copy' : q.includes('purge_finish') ? 'finish' : q.includes('purge_check') ? 'check'
+      : q.includes('support_link_outbox') ? 'link' : q.includes('support_conversations') ? 'tickets' : 'count');
+    expect(h.sql.map(step)).toEqual(['check', 'count', 'copy', 'tickets', 'link', 'finish']);
   });
 
   it('rolls back when the final re-check refuses', async () => {

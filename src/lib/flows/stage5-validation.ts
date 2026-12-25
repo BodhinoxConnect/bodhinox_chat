@@ -60,8 +60,14 @@ export function validSaveTarget(target: unknown, key: unknown): boolean {
   return false;
 }
 
+/** Whether a flow may use the WhatsApp "Record consent" action: a WhatsApp-only flow, with CONSENT_STATUS_V2_ENABLED on (v1.1-i). */
+export interface ConsentStepContext {
+  channelScope?: FlowChannelScope | null;
+  consentV2?: boolean;
+}
+
 /** The rule an action breaks, as a message, or null when it is well formed. `flowId`: this flow (never started or stopped by itself). */
-export function actionProblem(raw: unknown, flowId?: string): string | null {
+export function actionProblem(raw: unknown, flowId?: string, consent: ConsentStepContext = {}): string | null {
   if (!raw || typeof raw !== "object") return tActions("invalid");
   const a = raw as Record<string, unknown>;
   if (!(FLOW_ACTION_TYPES as readonly unknown[]).includes(a.type)) return tActions("invalid");
@@ -80,6 +86,8 @@ export function actionProblem(raw: unknown, flowId?: string): string | null {
       return a.mode === "increment" && /^-?\d{1,12}(\.\d{1,6})?$/.test(a.value.trim()) ? null : tActions("invalid");
     }
     case "set_channel_consent":
+      if (a.channel === "whatsapp" && (a.state === "opted_in" || a.state === "opted_out"))
+        return consent.consentV2 === true && (consent.channelScope ?? "whatsapp") === "whatsapp" ? null : tFlows("consentStepUnavailable");
       return a.channel === "instagram" && (a.state === "opted_in" || a.state === "opted_out") ? null : tActions("invalid");
     case "subscribe_sequence":
     case "unsubscribe_sequence":
@@ -103,6 +111,11 @@ export function actionProblem(raw: unknown, flowId?: string): string | null {
     case "move_deal_stage":
       if (!isUuid(a.pipeline_id) || !isUuid(a.stage_id)) return tActions("dealNeedsStage");
       return a.status === undefined || a.status === "won" || a.status === "lost" ? null : tActions("invalid");
+    case "add_to_email_list":
+      // v2.4-g: the audience is the workspace's Mailchimp connection; the step names the one button that counts as email consent.
+      if (Object.keys(a).some((k) => k !== "type" && k !== "consent_reply_id")) return tActions("invalid");
+      return typeof a.consent_reply_id === "string" && a.consent_reply_id.trim() && a.consent_reply_id.length <= 256
+        ? null : tActions("emailListNeedsButton");
     case "notify_team":
       if (a.target !== "assignee" && a.target !== "admins") return tActions("invalid");
       return a.note === undefined || (typeof a.note === "string" && a.note.length <= FLOW_STEP_LIMITS.notifyNoteChars) ? null : tActions("invalid");
@@ -111,8 +124,103 @@ export function actionProblem(raw: unknown, flowId?: string): string | null {
   }
 }
 
+/** The keys of the send_buttons and send_list steps that have a button or list row with this reply id. */
+export function stepsWithReplyId(nodes: Iterable<{ node_key: string; node_type: string; config: unknown }>, replyId: string): string[] {
+  const keys: string[] = [];
+  for (const node of nodes) {
+    const cfg = (node.config ?? {}) as { buttons?: unknown; sections?: unknown };
+    const items = node.node_type === "send_buttons" && Array.isArray(cfg.buttons) ? cfg.buttons
+      : node.node_type === "send_list" && Array.isArray(cfg.sections)
+        ? (cfg.sections as Array<{ rows?: unknown }>).flatMap((s) => (Array.isArray(s?.rows) ? s.rows : []))
+        : [];
+    if ((items as Array<{ reply_id?: unknown }>).some((item) => item?.reply_id === replyId)) keys.push(node.node_key);
+  }
+  return keys;
+}
+
+/** The titles of the buttons and list rows with this reply id (a list goes out on Instagram as quick replies with the row titles). */
+export function titlesOfReplyId(nodes: Iterable<{ node_type: string; config: unknown }>, replyId: string): string[] {
+  const titles: string[] = [];
+  for (const node of nodes) {
+    const cfg = (node.config ?? {}) as { buttons?: unknown; sections?: unknown };
+    const items = node.node_type === "send_buttons" && Array.isArray(cfg.buttons) ? cfg.buttons
+      : node.node_type === "send_list" && Array.isArray(cfg.sections)
+        ? (cfg.sections as Array<{ rows?: unknown }>).flatMap((s) => (Array.isArray(s?.rows) ? s.rows : []))
+        : [];
+    for (const item of items as Array<{ reply_id?: unknown; title?: unknown }>)
+      if (item?.reply_id === replyId) titles.push(typeof item.title === "string" ? item.title : "");
+  }
+  return titles;
+}
+
+/**
+ * v2.4-g: an "Add to Mailchimp list" consent button must be on exactly one step. Reply ids are only unique within a step
+ * (btn_1, btn_2...), so a "Yes" with the same id on another question would otherwise count as email consent.
+ * left-c: in an Instagram flow its title must be plain text, because the tap is proved there by comparing titles.
+ */
+export function emailConsentIssues(nodes: readonly NodeInput[], instagram = false): Stage5Issue[] {
+  const issues: Stage5Issue[] = [];
+  for (const node of nodes) {
+    for (const field of ["actions", "on_success_actions"] as const) {
+      const list = node.config?.[field];
+      if (!Array.isArray(list)) continue;
+      list.slice(0, FLOW_STEP_LIMITS.actionsMax).forEach((raw, i) => {
+        const a = (raw ?? {}) as { type?: unknown; consent_reply_id?: unknown };
+        // A missing or malformed id is already reported by actionProblem.
+        if (a.type !== "add_to_email_list" || typeof a.consent_reply_id !== "string" || !a.consent_reply_id.trim()) return;
+        const steps = stepsWithReplyId(nodes, a.consent_reply_id).length;
+        if (steps !== 1) issues.push({ severity: "error", scope: "node", node_key: node.node_key, field: `${field}.${i}`,
+          message: tActions(steps === 0 ? "emailListNeedsButton" : "emailListButtonNotUnique") });
+        else if (instagram && titlesOfReplyId(nodes, a.consent_reply_id).some((title) => !title.trim() || title.includes("{{")))
+          issues.push({ severity: "error", scope: "node", node_key: node.node_key, field: `${field}.${i}`, message: tActions("emailListButtonPlainTitle") });
+      });
+    }
+  }
+  return issues;
+}
+
+/** The steps a customer's tap on this step's buttons or list options leads to. */
+function tapTargets({ node_type, config }: NodeInput): unknown[] {
+  const cfg = config as { buttons?: unknown; sections?: unknown };
+  const items = node_type === "send_buttons" || node_type === "send_template" ? cfg.buttons
+    : node_type === "send_list" && Array.isArray(cfg.sections)
+      ? (cfg.sections as Array<{ rows?: unknown }>).flatMap((s) => (Array.isArray(s?.rows) ? s.rows : []))
+      : [];
+  return Array.isArray(items) ? (items as Array<{ next_node_key?: unknown }>).map((item) => item?.next_node_key) : [];
+}
+
+/**
+ * Record consent (WhatsApp opt-in) is saved only when the customer's newest message is a tap (nodes/actions.ts recordWhatsAppConsent);
+ * otherwise the run ends. Warns when the step can be reached any other way than straight from a button or list option. A question's
+ * actions on a valid answer follow a typed message, so there it always warns. A warning never blocks publishing.
+ */
+export function consentStepIssues(nodes: readonly NodeInput[], outgoingEdges: (node: NodeInput) => string[]): Stage5Issue[] {
+  const issues: Stage5Issue[] = [];
+  const onlyByTap = (key: string) => {
+    let taps = 0, all = 0;
+    for (const from of nodes) {
+      taps += tapTargets(from).filter((target) => target === key).length;
+      all += outgoingEdges(from).filter((target) => target === key).length;
+    }
+    return taps > 0 && all <= taps;
+  };
+  for (const node of nodes) {
+    for (const field of ["actions", "on_success_actions"] as const) {
+      const list = node.config?.[field];
+      if (!Array.isArray(list)) continue;
+      list.slice(0, FLOW_STEP_LIMITS.actionsMax).forEach((raw, i) => {
+        const a = (raw ?? {}) as { type?: unknown; channel?: unknown; state?: unknown };
+        if (a.type !== "set_channel_consent" || a.channel !== "whatsapp" || a.state !== "opted_in") return;
+        if (field === "actions" && onlyByTap(node.node_key)) return;
+        issues.push({ severity: "warning", scope: "node", node_key: node.node_key, field: `${field}.${i}`, message: tActions("consentNeedsButton") });
+      });
+    }
+  }
+  return issues;
+}
+
 /** A list of actions (the Actions step, or a question's actions on a valid answer). */
-export function actionListIssues(nodeKey: string, field: string, raw: unknown, required: boolean, flowId?: string): Stage5Issue[] {
+export function actionListIssues(nodeKey: string, field: string, raw: unknown, required: boolean, flowId?: string, consent: ConsentStepContext = {}): Stage5Issue[] {
   const issues: Stage5Issue[] = [];
   const at = (f: string, message: string) => issues.push({ severity: "error", scope: "node", node_key: nodeKey, field: f, message });
   if (raw === undefined || raw === null) {
@@ -129,7 +237,7 @@ export function actionListIssues(nodeKey: string, field: string, raw: unknown, r
   }
   if (raw.length > FLOW_STEP_LIMITS.actionsMax) at(field, tActions("limit", { max: FLOW_STEP_LIMITS.actionsMax }));
   raw.slice(0, FLOW_STEP_LIMITS.actionsMax).forEach((action, i) => {
-    const problem = actionProblem(action, flowId);
+    const problem = actionProblem(action, flowId, consent);
     if (problem) at(`${field}.${i}`, problem);
   });
   return issues;
@@ -146,6 +254,7 @@ function nextIssue(node: NodeInput, knownKeys: ReadonlySet<string>, field: strin
 export interface Stage5NodeContext {
   flowId?: string;
   channelScope?: FlowChannelScope | null;
+  consentV2?: boolean;
 }
 
 /** Checks for one Stage 5 step, or for the Stage 5 settings on an older step. */
@@ -156,7 +265,7 @@ export function stage5NodeIssues(node: NodeInput, knownKeys: ReadonlySet<string>
     issues.push({ severity, scope: "node", node_key: node.node_key, field, message });
   switch (node.node_type) {
     case "actions":
-      issues.push(...actionListIssues(node.node_key, "actions", cfg.actions, true, ctx.flowId));
+      issues.push(...actionListIssues(node.node_key, "actions", cfg.actions, true, ctx.flowId, ctx));
       // The last step of a flow may be an Actions step: the run ends after it.
       issues.push(...nextIssue(node, knownKeys, "next_node_key", false));
       break;
@@ -207,19 +316,20 @@ export function stage5NodeIssues(node: NodeInput, knownKeys: ReadonlySet<string>
         const s = saveTo as Record<string, unknown>;
         if (typeof saveTo !== "object" || !validSaveTarget(s.target, s.key)) at("save_to", tSaveTo("label"));
       }
-      issues.push(...actionListIssues(node.node_key, "on_success_actions", cfg.on_success_actions, false, ctx.flowId));
+      issues.push(...actionListIssues(node.node_key, "on_success_actions", cfg.on_success_actions, false, ctx.flowId, ctx));
       break;
     }
 
     case "ai_reply":
       issues.push(...aiGoalIssues(node, knownKeys));
+      issues.push(...growFollowersIssues(node, ctx.channelScope));
       break;
   }
   if (cfg.save_to !== undefined && cfg.save_to !== null && node.node_type !== "collect_input" && node.node_type !== "ai_reply") at("save_to", tSaveTo("label"));
   return issues;
 }
 
-/** The delay itself: mode, amount or date, send hours, time zone, and the Instagram 24-hour warning. */
+/** The delay itself: mode, amount or date, send hours, time zone, and the 24-hour window warnings. */
 function smartDelayIssues(node: NodeInput, scope?: FlowChannelScope | null): Stage5Issue[] {
   const cfg = node.config;
   const issues: Stage5Issue[] = [];
@@ -247,12 +357,27 @@ function smartDelayIssues(node: NodeInput, scope?: FlowChannelScope | null): Sta
   }
   if (cfg.send_window !== undefined && cfg.send_window !== null && !sendWindowOf(cfg.send_window)) at("send_window", tDelay("invalid"));
   if (cfg.timezone !== undefined && cfg.timezone !== "" && !isValidTimeZone(cfg.timezone)) at("timezone", tFlows("conditionBadTimezone"));
-  // Instagram: a long wait usually ends with the 24-hour window closed (a warning, not a block).
-  if (scopeIncludes(scope, "instagram")) {
-    const longest = maxWaitMs(cfg);
-    if (longest === null || longest > INSTAGRAM_LONG_WAIT_MS) at("mode", tDelay("instagramWarning"), "warning");
-  }
+  // A long wait usually ends with the 24-hour window closed (a warning, not a block). Instagram then
+  // sends nothing; WhatsApp refuses any message but an approved template.
+  const longest = maxWaitMs(cfg);
+  const long = longest === null || longest > INSTAGRAM_LONG_WAIT_MS;
+  if (long && scopeIncludes(scope, "instagram")) at("mode", tDelay("instagramWarning"), "warning");
+  if (long && scopeIncludes(scope, "whatsapp")) at("mode", tDelay("whatsappWarning"), "warning");
   return issues;
+}
+
+/**
+ * Row 8 (P3 B5): the AI step runs on both channels, but "grow followers" is
+ * met only by Instagram's follow fact. On a WhatsApp flow it could never be
+ * met (an error); on a flow for both channels it is given up on WhatsApp only
+ * after the step's answer limit (a warning).
+ */
+function growFollowersIssues(node: NodeInput, scope?: FlowChannelScope | null): Stage5Issue[] {
+  const goals = Array.isArray(node.config?.goals) ? node.config.goals : [];
+  if (!goals.some((g) => g && typeof g === "object" && (g as Record<string, unknown>).type === "grow_followers")) return [];
+  if (!scopeIncludes(scope, "whatsapp")) return [];
+  return [{ severity: scopeIncludes(scope, "instagram") ? "warning" : "error", scope: "node", node_key: node.node_key, field: "goals",
+    message: tGoals("errors.instagramOnly") }];
 }
 
 /** Goal-driven AI (Stage 5): up to three goals, a finish port, and the task list's limits. */

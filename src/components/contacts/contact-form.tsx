@@ -15,20 +15,30 @@ import {
 import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
 import { MASK_CHAR } from '@/lib/inbox/masking';
 import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetDescription,
-  SheetFooter,
-} from '@/components/ui/sheet';
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Loader2, AlertTriangle } from 'lucide-react';
+import { GroupedList, groupedControl } from '@/components/ui/grouped-list';
+import { Loader2, AlertTriangle, Check, UserRound } from 'lucide-react';
+import { avatarTone, initials } from '@/lib/ui/avatar-tone';
+import { cn } from '@/lib/utils';
 import { useTranslations } from 'next-intl';
 import { saveContactField, useContactMembers } from './contacts-client';
 import { OptionSelect } from '@/components/ui/option-select';
+
+/** A grouped row: label column at the start, borderless value after it, hairline above all but the first. */
+const hairline =
+  'relative not-first:before:absolute not-first:before:top-0 not-first:before:end-0 not-first:before:start-4 not-first:before:h-px not-first:before:bg-separator';
+const row = 'grid min-h-11 grid-cols-[5.75rem_minmax(0,1fr)] sm:grid-cols-[7.75rem_minmax(0,1fr)] items-center gap-2 py-1.5 ps-4 pe-2';
+const rowLabel = 'block min-w-0 text-[15px] leading-tight font-normal break-words';
+const rowField = cn(groupedControl, 'min-w-0');
 
 interface ContactFormProps {
   open: boolean;
@@ -261,181 +271,202 @@ export function ContactForm({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent size="md" className="overflow-y-auto">
-        <SheetHeader>
-          <SheetTitle>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent data-support-area="contacts.contact-form" className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
+        <DialogHeader className="px-4 pt-4 pb-3">
+          <DialogTitle>
             {isEdit ? t('editTitle') : t('addTitle')}
-          </SheetTitle>
-          <SheetDescription>
+          </DialogTitle>
+          <DialogDescription>
             {isEdit
               ? t('editDesc')
               : t('addDesc')}
-          </SheetDescription>
-        </SheetHeader>
+          </DialogDescription>
+        </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4 px-4">
-          <div className="space-y-2">
-            <Label htmlFor="cf-name" className="text-muted-foreground">
-              {t('nameLabel')}
-            </Label>
-            <Input
-              id="cf-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={t('namePlaceholder')}
-              className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
-            />
-          </div>
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="slim-scroll min-h-0 flex-1 space-y-5 overflow-x-hidden overflow-y-auto border-y border-separator bg-muted/40 px-4 py-4">
+            <div
+              aria-hidden
+              className={cn(
+                'mx-auto flex size-16 items-center justify-center rounded-full text-xl font-medium',
+                name.trim() ? avatarTone(name) : 'bg-muted text-muted-foreground',
+              )}
+            >
+              {name.trim() ? initials(name) : <UserRound className="size-7" />}
+            </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="cf-phone" className="text-muted-foreground">
-              {t('phoneLabel')} <span className="text-destructive">*</span>
-            </Label>
-            <Input
-              id="cf-phone"
-              value={phone}
-              readOnly={phoneMasked}
-              aria-readonly={phoneMasked}
-              onChange={(e) => {
-                setPhone(e.target.value);
-                if (dupMatch) setDupMatch(null);
-              }}
-              onBlur={checkDuplicate}
-              placeholder={t('phonePlaceholder')}
-              className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
-            />
-            {dupMatch ? (
-              <div
-                className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-xs ${
-                  dupMatch.exact
-                    ? 'border-destructive/30 bg-destructive/10 text-destructive'
-                    : 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                }`}
-              >
-                <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-                <div className="space-y-1">
-                  <p>
-                    {dupMatch.exact
-                      ? t('dupExact')
-                      : t('dupSimilar')}
-                  </p>
-                  {onViewExisting && (
-                    <button
-                      type="button"
-                      onClick={() => onViewExisting(dupMatch.contact.id)}
-                      className="font-medium underline underline-offset-2 hover:no-underline"
-                    >
-                      {t('viewExisting', { name: dupMatch.contact.name || dupMatch.contact.phone })}
-                    </button>
-                  )}
+            <GroupedList>
+              <div className={cn(hairline, row)}>
+                <Label htmlFor="cf-name" className={rowLabel}>
+                  {t('nameLabel')}
+                </Label>
+                <Input
+                  id="cf-name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder={t('namePlaceholder')}
+                  className={rowField}
+                />
+              </div>
+              <div className={hairline}>
+                <div className={row}>
+                  <Label htmlFor="cf-phone" className={rowLabel}>
+                    <span>
+                      {t('phoneLabel')}&nbsp;<span className="text-destructive">*</span>
+                    </span>
+                  </Label>
+                  <Input
+                    id="cf-phone"
+                    value={phone}
+                    readOnly={phoneMasked}
+                    aria-readonly={phoneMasked}
+                    onChange={(e) => {
+                      setPhone(e.target.value);
+                      if (dupMatch) setDupMatch(null);
+                    }}
+                    onBlur={checkDuplicate}
+                    placeholder={t('phonePlaceholder')}
+                    className={rowField}
+                  />
                 </div>
+                {dupMatch ? (
+                  <div
+                    className={`mx-4 mb-3 flex items-start gap-2 rounded-xl border px-3 py-2 text-xs ${
+                      dupMatch.exact
+                        ? 'border-destructive/30 bg-destructive/10 text-destructive'
+                        : 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                    }`}
+                  >
+                    <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                    <div className="space-y-1">
+                      <p>
+                        {dupMatch.exact
+                          ? t('dupExact')
+                          : t('dupSimilar')}
+                      </p>
+                      {onViewExisting && (
+                        <button
+                          type="button"
+                          onClick={() => onViewExisting(dupMatch.contact.id)}
+                          className="font-medium underline underline-offset-2 hover:no-underline"
+                        >
+                          {t('viewExisting', { name: dupMatch.contact.name || dupMatch.contact.phone })}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <p className="px-4 pb-2.5 text-xs text-muted-foreground">
+                    {phoneMasked ? t('phoneMaskedHint') : t('phoneHint')}
+                  </p>
+                )}
               </div>
-            ) : (
-              <p className="text-xs text-muted-foreground">
-                {phoneMasked ? t('phoneMaskedHint') : t('phoneHint')}
-              </p>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="cf-email" className="text-muted-foreground">
-              {t('emailLabel')}
-            </Label>
-            <Input
-              id="cf-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder={t('emailPlaceholder')}
-              className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
-            />
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="min-w-0 space-y-2">
-              <Label htmlFor="cf-company" className="text-muted-foreground">
-                {t('companyLabel')}
-              </Label>
-              <Input
-                id="cf-company"
-                value={company}
-                onChange={(e) => setCompany(e.target.value)}
-                placeholder={t('companyPlaceholder')}
-                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
-              />
-            </div>
-            <div className="min-w-0 space-y-2">
-              <Label htmlFor="cf-city" className="text-muted-foreground">
-                {tx('fields.city')}
-              </Label>
-              <Input
-                id="cf-city"
-                value={city}
-                maxLength={200}
-                onChange={(e) => setCity(e.target.value)}
-                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="cf-owner" className="text-muted-foreground">
-              {tx('fields.owner')}
-            </Label>
-            <OptionSelect
-              id="cf-owner"
-              value={ownerId}
-              onValueChange={setOwnerId}
-              className="h-9 bg-muted"
-              options={[
-                { value: '', label: tx('owner.noOne') },
-                ...members.map((m) => ({ value: m.user_id, label: m.full_name || tx('owner.unnamedMember') })),
-                ...(ownerId && !members.some((m) => m.user_id === ownerId) && members.length > 0 ? [{ value: ownerId, label: tx('owner.formerMember') }] : []),
-              ]}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label className="text-muted-foreground">{t('tagsLabel')}</Label>
-            {loadingTags ? (
-              <div className="flex items-center gap-2 text-muted-foreground text-sm">
-                <Loader2 className="size-3 animate-spin" />
-                {t('loadingTags')}
+              <div className={cn(hairline, row)}>
+                <Label htmlFor="cf-email" className={rowLabel}>
+                  {t('emailLabel')}
+                </Label>
+                <Input
+                  id="cf-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder={t('emailPlaceholder')}
+                  className={rowField}
+                />
               </div>
-            ) : tags.length === 0 ? (
-              <p className="text-xs text-muted-foreground">
-                {t('noTagsAvailable')}
-              </p>
-            ) : (
-              <div className="flex flex-wrap gap-1.5">
-                {tags.map((tag) => {
-                  const selected = selectedTagIds.includes(tag.id);
-                  return (
-                    <button
-                      key={tag.id}
-                      type="button"
-                      onClick={() => toggleTag(tag.id)}
-                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors cursor-pointer ${
-                        selected
-                          ? 'ring-2 ring-primary ring-offset-1 ring-offset-border'
-                          : 'opacity-60 hover:opacity-100'
-                      }`}
-                      style={{
-                        backgroundColor: tag.color + '20',
-                        color: tag.color,
-                        borderColor: tag.color,
-                      }}
-                    >
-                      {tag.name}
-                    </button>
-                  );
-                })}
+            </GroupedList>
+
+            <GroupedList>
+              <div className={cn(hairline, row)}>
+                <Label htmlFor="cf-company" className={rowLabel}>
+                  {t('companyLabel')}
+                </Label>
+                <Input
+                  id="cf-company"
+                  value={company}
+                  onChange={(e) => setCompany(e.target.value)}
+                  placeholder={t('companyPlaceholder')}
+                  className={rowField}
+                />
               </div>
-            )}
+              <div className={cn(hairline, row)}>
+                <Label htmlFor="cf-city" className={rowLabel}>
+                  {tx('fields.city')}
+                </Label>
+                <Input
+                  id="cf-city"
+                  value={city}
+                  maxLength={200}
+                  onChange={(e) => setCity(e.target.value)}
+                  className={rowField}
+                />
+              </div>
+              <div className={cn(hairline, row)}>
+                <Label htmlFor="cf-owner" className={rowLabel}>
+                  {tx('fields.owner')}
+                </Label>
+                <OptionSelect
+                  id="cf-owner"
+                  value={ownerId}
+                  onValueChange={setOwnerId}
+                  className={cn(rowField, 'h-9')}
+                  options={[
+                    { value: '', label: tx('owner.noOne') },
+                    ...members.map((m) => ({ value: m.user_id, label: m.full_name || tx('owner.unnamedMember') })),
+                    ...(ownerId && !members.some((m) => m.user_id === ownerId) && members.length > 0 ? [{ value: ownerId, label: tx('owner.formerMember') }] : []),
+                  ]}
+                />
+              </div>
+            </GroupedList>
+
+            <GroupedList header={t('tagsLabel')}>
+              <div className="px-4 py-3">
+                {loadingTags ? (
+                  <div className="flex items-center gap-2 text-muted-foreground text-sm">
+                    <Loader2 className="size-3 animate-spin" />
+                    {t('loadingTags')}
+                  </div>
+                ) : tags.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    {t('noTagsAvailable')}
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {tags.map((tag) => {
+                      const selected = selectedTagIds.includes(tag.id);
+                      return (
+                        <button
+                          key={tag.id}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => toggleTag(tag.id)}
+                          className={cn(
+                            'inline-flex min-h-7 max-w-full cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+                            !selected && 'border-border text-foreground hover:bg-muted',
+                          )}
+                          style={
+                            selected
+                              ? { backgroundColor: tag.color + '20', color: `color-mix(in srgb, ${tag.color} 55%, var(--foreground))`, borderColor: tag.color }
+                              : undefined
+                          }
+                        >
+                          {selected ? (
+                            <Check aria-hidden className="size-3 shrink-0" />
+                          ) : (
+                            <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} />
+                          )}
+                          <span className="min-w-0 truncate">{tag.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </GroupedList>
           </div>
 
-          <SheetFooter className="flex-row justify-end px-0">
+          <DialogFooter className="m-0 flex-row justify-end border-t-0 bg-transparent">
             <Button
               type="button"
               variant="outline"
@@ -451,9 +482,9 @@ export function ContactForm({
               {saving && <Loader2 className="size-4 animate-spin" />}
               {isEdit ? t('update') : t('create')}
             </Button>
-          </SheetFooter>
+          </DialogFooter>
         </form>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 }

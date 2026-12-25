@@ -18,8 +18,7 @@
 
 import { z } from 'zod';
 import { AuthError } from '@/lib/auth/errors';
-import { checkMfa } from '@/lib/auth/mfa';
-import { getAuthPrisma } from '@/lib/db/prisma';
+import { checkMfa, mfaTransaction } from '@/lib/auth/mfa';
 import { checkRateLimit } from '@/lib/rate-limit';
 import type { PlatformAdmin, PlatformDeletionPreview } from '@/types/platform';
 import { PlatformDbError, platformDeleteWorkspace, platformDeletionPreview } from './db';
@@ -59,7 +58,7 @@ export async function orderWorkspaceDeletion(admin: PlatformAdmin, accountId: st
     if (preview.live_subscription) throw new PlatformDbError('live_subscription');
     if (input.confirmName !== preview.name) throw new PlatformDbError('name_mismatch');
   }
-  const checked = await getAuthPrisma().$transaction((tx) => checkMfa(tx, admin.userId, input.mfaCode));
+  const checked = await mfaTransaction((tx) => checkMfa(tx, admin.userId, input.mfaCode));
   // Every console admin has a verified factor (requirePlatformAdmin); refuse rather than skip the check.
   if (!checked) throw new AuthError('Set up two-step verification to use platform administration', 403, 'mfa_enrollment_required');
   return platformDeleteWorkspace({

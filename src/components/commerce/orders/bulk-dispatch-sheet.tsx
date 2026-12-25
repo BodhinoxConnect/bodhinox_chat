@@ -13,6 +13,7 @@ export interface BulkOrder { id: string; ref: string }
 const SHIPMENT_CODES = new Set([
   "not_connected", "not_configured", "auth", "provider_unreachable", "order_not_paid", "shipment_exists", "refund_in_flight",
   "order_refunded", "address_incomplete", "not_found", "conflict", "invalid", "throttled", "feature_unavailable", "over_shipped", "pickup_order",
+  "external_readonly", "prepaid_offer_open", "prepaid_offer_paid",
 ]);
 
 /**
@@ -71,14 +72,14 @@ export function BulkDispatchSheet({ action, orders, onOpenChange, onDone }: {
             {(results ?? orders.map((o) => ({ order_id: o.id, pending: true as const }))).map((r) => (
               <li key={r.order_id} className="flex min-h-11 items-start gap-3 px-3 py-2.5 text-sm">
                 {"pending" in r ? (
-                  busy ? <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-muted-foreground" /> : <span className="mt-0.5 h-4 w-4 shrink-0" />
+                  busy ? <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-muted-foreground" /> : null
                 ) : r.ok ? (
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                 ) : (
                   <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
                 )}
                 <div className="min-w-0 flex-1">
-                  <div className="font-medium tabular-nums">{refOf(r.order_id)}</div>
+                  <div className="font-medium">{refOf(r.order_id)}</div>
                   {"pending" in r ? null : r.ok ? (
                     action === "labels" && r.url ? null : <div className="text-xs text-muted-foreground">{t("created")}</div>
                   ) : (
@@ -95,16 +96,16 @@ export function BulkDispatchSheet({ action, orders, onOpenChange, onDone }: {
           </ul>
         </div>
 
-        <SheetFooter>
+        <SheetFooter className="border-t border-border sm:flex-row sm:justify-end">
           {results ? (
             <Button className="min-h-11 sm:min-h-9" onClick={() => close(false)}>{t("done")}</Button>
           ) : (
             <>
+              <Button variant="outline" className="min-h-11 sm:min-h-9" onClick={() => close(false)} disabled={busy}>{t("cancel")}</Button>
               <Button className="min-h-11 sm:min-h-9" onClick={() => void run()} disabled={busy || orders.length === 0}>
                 {busy && <Loader2 className="h-4 w-4 animate-spin" />}
                 {action === "labels" ? t("labelsGo", { count: orders.length }) : t("createGo", { count: orders.length })}
               </Button>
-              <Button variant="ghost" className="min-h-11 sm:min-h-9" onClick={() => close(false)} disabled={busy}>{t("cancel")}</Button>
             </>
           )}
         </SheetFooter>

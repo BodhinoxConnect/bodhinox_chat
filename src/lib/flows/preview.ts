@@ -16,7 +16,9 @@
  */
 
 import type { BuilderNode } from "@/components/flows/shared";
+import { aiReplyHasGoals } from "./ai-reply-node";
 import { extraPorts } from "./edges";
+import { sendFailureNext } from "./send-failure-port";
 import { parseDateInput, parseNumberInput } from "./input-formats";
 
 /** Automatic steps allowed between two customer choices before we call it a loop. */
@@ -46,6 +48,8 @@ export type PreviewNote =
   | "condition_result"
   /** Dry run only: the API port the author picked up front. */
   | "api_port"
+  /** Dry run only: a send the author marked as refused; the walk goes on at the step's Failed path. */
+  | "send_failed"
   // Stage 5 logic steps (they send nothing).
   | "actions"
   | "randomizer"
@@ -117,6 +121,8 @@ export interface PreviewOptions {
   apiPort?: (nodeKey: string) => string | undefined;
   /** A condition node's result for a sample contact, or undefined to wait for the author. */
   condition?: (node: BuilderNode, vars: Readonly<Record<string, string>>) => boolean | undefined;
+  /** Whether a step's send is simulated as refused; it matters only when the step's Failed path is connected. */
+  sendFails?: (nodeKey: string) => boolean;
 }
 
 export interface PreviewState {
@@ -368,7 +374,8 @@ function walk(start: PreviewState, firstKey: string): PreviewState {
   let key = firstKey;
   for (let steps = 0; ; steps += 1) {
     if (steps >= PREVIEW_STEP_LIMIT) return stop("loop");
-    if (!key) return stop("dead_end");
+    // No next step: the run ends there (the End step is optional).
+    if (!key) return stop("end");
     const node = byKey.get(key);
     if (!node) return stop("missing_node", key);
     const cfg = node.config as Cfg;
@@ -381,6 +388,13 @@ function walk(start: PreviewState, firstKey: string): PreviewState {
     const footer = fillOpt(str(cfg.footer_text) || undefined);
     const skip = fill(skipLabel(node));
     const ports = simulatedPorts(node);
+
+    const failureNext = sendFailureNext(node);
+    if (failureNext && start.options?.sendFails?.(nodeKey)) {
+      push({ from: "system", nodeKey, note: "send_failed" });
+      key = failureNext;
+      continue;
+    }
 
     switch (node.node_type) {
       case "start":
@@ -499,9 +513,9 @@ function walk(start: PreviewState, firstKey: string): PreviewState {
         // author picks whether it answered or handed off. With more than one turn,
         // "answered" stands for the last answer the step sends.
         push({ from: "system", nodeKey, note: "ai_reply", detail: str(cfg.var_key) || undefined });
-        // Stage 5: a step with goals also leaves through "finish" once they are done.
+        // Stage 5: a step with goals (or tasks that save to fields) also leaves through "finish" once they are done.
         return wait(nodeKey, { kind: "branch", options: [{ id: "answered", label: "answered" }, { id: "handoff", label: "handoff" },
-          ...(Array.isArray(cfg.goals) && cfg.goals.length ? [{ id: "finish", label: "finish" }] : [])] }, ports);
+          ...(aiReplyHasGoals(cfg) ? [{ id: "finish", label: "finish" }] : [])] }, ports);
 
       case "send_form":
         // The form opens from its button; typed replies are off-script, as in the engine.

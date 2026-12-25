@@ -15,12 +15,32 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FormRow, FormRows } from "@/components/ui/form-rows";
 import { useAuth } from "@/hooks/use-auth";
+import { isCurrencyCode, MoneyError, parseMoney } from "@/lib/commerce/money";
+import { canonicalAmount, moneyInputExample, moneyInputText, parseMoneyInput } from "@/lib/format/money-input";
 import { createPaymentLinkWithSend, type PaymentLinkItem } from "./payment-api";
+
+/**
+ * The dot-decimal `initialAmount` as the amount field shows it. Text that is not an amount of this currency
+ * stays for staff to fix, unless the region would read it as another amount ("499.999" is 499,999 in Germany).
+ */
+export function initialAmountText(machine: string, currency: string): string {
+  try {
+    return moneyInputText(parseMoney(machine, currency), currency);
+  } catch (err) {
+    if (!(err instanceof MoneyError)) throw err;
+  }
+  try {
+    parseMoneyInput(machine, currency);
+    return "";
+  } catch {
+    return machine;
+  }
+}
 
 export function CreatePaymentLinkDialog({
   open, onOpenChange, onCreated, orderId, initialAmount, initialCurrency, initialDescription, contactId, conversationId,
@@ -30,6 +50,7 @@ export function CreatePaymentLinkDialog({
   onCreated?: (link: PaymentLinkItem) => void;
   /** Ties the link to an order; the order turns 'paid' when it is paid. */
   orderId?: string;
+  /** A dot decimal the app built ("1234.50"), never typed text. */
   initialAmount?: string;
   initialCurrency?: string;
   initialDescription?: string;
@@ -39,6 +60,7 @@ export function CreatePaymentLinkDialog({
   conversationId?: string;
 }) {
   const t = useTranslations("Payments.create");
+  const tm = useTranslations("MoneyInput");
   const ts = useTranslations("Sales.paymentLink");
   const { defaultCurrency } = useAuth();
   const [amount, setAmount] = useState("");
@@ -55,8 +77,9 @@ export function CreatePaymentLinkDialog({
      
     setRequestId(crypto.randomUUID());
     setCreated(null);
-    setAmount(initialAmount ?? "");
-    setCurrency(initialCurrency || defaultCurrency || "INR");
+    const openCurrency = initialCurrency || defaultCurrency || "INR";
+    setAmount(initialAmount ? initialAmountText(initialAmount, openCurrency) : "");
+    setCurrency(openCurrency);
     setDescription(initialDescription ?? "");
     setSendNow(true);
      
@@ -65,10 +88,17 @@ export function CreatePaymentLinkDialog({
   const willSend = Boolean(conversationId) && sendNow;
 
   const submit = async () => {
+    let canonical: string;
+    try {
+      canonical = canonicalAmount(amount, currency);
+    } catch (err) {
+      if (!(err instanceof MoneyError)) throw err;
+      return void toast.error(tm("retype", { example: moneyInputExample(currency) }));
+    }
     setBusy(true);
     try {
       const { link, send } = await createPaymentLinkWithSend({
-        amount: amount.trim(),
+        amount: canonical,
         currency,
         description: description.trim() || undefined,
         order_id: orderId,
@@ -123,39 +153,36 @@ export function CreatePaymentLinkDialog({
             )}
           </div>
         ) : (
-          <div className="space-y-3">
-            <div className="grid grid-cols-[minmax(0,1fr)_96px] gap-2">
-              <div>
-                <Label htmlFor="new-link-amount" className="mb-1 block text-xs text-muted-foreground">{t("amount")}</Label>
-                <Input id="new-link-amount" inputMode="decimal" value={amount} maxLength={20} placeholder="499.00" onChange={(e) => setAmount(e.target.value)} />
-              </div>
-              <div>
-                <Label htmlFor="new-link-currency" className="mb-1 block text-xs text-muted-foreground">{t("currency")}</Label>
-                <Input id="new-link-currency" value={currency} maxLength={3} className="font-mono uppercase"
-                  onChange={(e) => setCurrency(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))} />
-              </div>
-            </div>
-            <div>
-              <Label htmlFor="new-link-description" className="mb-1 block text-xs text-muted-foreground">{t("description")}</Label>
-              <Input id="new-link-description" value={description} maxLength={200} onChange={(e) => setDescription(e.target.value)} />
-            </div>
+          <FormRows>
+            <FormRow label={t("amount")} htmlFor="new-link-amount">
+              <Input id="new-link-amount" inputMode="decimal" value={amount} maxLength={20} placeholder={isCurrencyCode(currency) ? moneyInputExample(currency) : "499.00"} className="w-40 max-w-full border-transparent bg-card text-right tabular-nums" onChange={(e) => setAmount(e.target.value)} />
+            </FormRow>
+            <FormRow label={t("currency")} htmlFor="new-link-currency">
+              <Input id="new-link-currency" value={currency} maxLength={3} className="w-20 border-transparent bg-card text-center uppercase"
+                onChange={(e) => setCurrency(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))} />
+            </FormRow>
+            <FormRow label={t("description")} htmlFor="new-link-description">
+              <Input id="new-link-description" value={description} maxLength={200} className="w-56 max-w-full border-transparent bg-card" onChange={(e) => setDescription(e.target.value)} />
+            </FormRow>
             {conversationId && (
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox checked={sendNow} onCheckedChange={(v) => setSendNow(v === true)} />
-                <span>{ts("sendNow")}</span>
-              </label>
+              <FormRow label={ts("sendNow")}>
+                <Switch aria-label={ts("sendNow")} checked={sendNow} onCheckedChange={setSendNow} />
+              </FormRow>
             )}
-          </div>
+          </FormRows>
         )}
         </div>
         <SheetFooter className="border-t border-border sm:flex-row sm:justify-end">
           {created ? (
             <Button variant="outline" onClick={() => onOpenChange(false)}>{t("done")}</Button>
           ) : (
+            <>
+            <Button variant="outline" onClick={() => onOpenChange(false)}>{t("cancel")}</Button>
             <Button onClick={() => void submit()} disabled={busy || !amount.trim() || !/^[A-Z]{3}$/.test(currency) || !requestId}>
               {busy && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
               {t("submit")}
             </Button>
+            </>
           )}
         </SheetFooter>
       </SheetContent>

@@ -1,4 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
+import { WEBHOOK_SAMPLE_DATA } from '@/lib/webhooks/samples';
 
 vi.mock('@/lib/whatsapp/bot-pause', () => ({ botRepliesPaused: async () => false, assertBotRepliesEnabled: async () => {} }));
 
@@ -145,6 +146,14 @@ describe("matchReplyId", () => {
     };
     expect(matchReplyId(node, "yes")).toBe("confirmed");
     expect(matchReplyId(node, "no")).toBe("declined");
+  });
+
+  it("returns \"\" for a tapped option with no next step (the run ends after the tap)", () => {
+    expect(matchReplyId({ node_type: "send_buttons", config: { buttons: [{ reply_id: "a", title: "A", next_node_key: "" }, { reply_id: "b", title: "B" }] } }, "b")).toBe("");
+    expect(matchReplyId({ node_type: "send_list", config: { sections: [{ rows: [{ reply_id: "r", title: "R" }] }] } }, "r")).toBe("");
+    expect(matchReplyId({ node_type: "send_template", config: { buttons: [{ reply_id: "y", title: "Yes" }] } }, "Yes")).toBe("");
+    expect(matchReplyId({ node_type: "send_card", config: { card: { title: "C", buttons: [{ type: "postback", reply_id: "p", title: "Go" }] } } }, "p")).toBe("");
+    expect(matchReplyId({ node_type: "send_buttons", config: { buttons: [{ reply_id: "a", title: "A" }] } }, "zzz")).toBeNull();
   });
 
   it("returns null when no button reply_id matches", () => {
@@ -658,6 +667,8 @@ describe("send_buttons / send_list interpolate {{vars.*}} (#553)", () => {
     h.webhook.mockClear();
     expect(await dispatch({ kind: 'interactive_reply', reply_id: 'yes', meta_message_id: 'tap-end', reply_title: 'Yes' })).toMatchObject({ consumed: true, outcome: 'completed' });
     expect(h.webhook).toHaveBeenCalledWith(expect.anything(), 'acc-1', 'flow.completed', expect.objectContaining({ flow_run_id: RUN.id, vars: { name: 'Alice' }, end_reason: 'end_node' }));
+    // The API sample shows the same fields (v1.2-e).
+    expect(Object.keys((h.webhook.mock.calls as unknown as object[][])[0][3]).sort()).toEqual(Object.keys(WEBHOOK_SAMPLE_DATA['flow.completed']).sort());
   });
 
   it('keeps collect_input capture semantics under AI menu fallback', async () => {

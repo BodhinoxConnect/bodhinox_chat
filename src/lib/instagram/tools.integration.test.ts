@@ -240,9 +240,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram tools (2E) on Pos
       const nodes = (await owner.query('SELECT account_id::text, node_key, node_type, config FROM flow_nodes WHERE flow_id=$1 ORDER BY position_y',
         [flowId])).rows;
       expect(nodes.map((n) => [n.account_id, n.node_key, n.node_type])).toEqual([
-        [accountA, 'start', 'start'], [accountA, 'private_reply', 'ig_private_reply'], [accountA, 'end', 'end'],
+        [accountA, 'start', 'start'], [accountA, 'private_reply', 'ig_private_reply'],
       ]);
-      expect(nodes[1].config).toEqual({ text: 'Here is the link', next_node_key: 'end' });
+      expect(nodes[1].config).toEqual({ text: 'Here is the link', next_node_key: '' });
       expect((await owner.query('SELECT active FROM instagram_comment_rules WHERE id=$1', [ruleA])).rows[0].active).toBe(false);
       expect((await owner.query("SELECT metadata FROM audit_logs WHERE account_id=$1 AND action='instagram.comment_rule.convert' AND resource_id=$2",
         [accountA, ruleA])).rows.map((r) => r.metadata)).toEqual([{ instagram_account_id: igA, flow_id: flowId }]);

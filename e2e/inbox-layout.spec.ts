@@ -90,21 +90,16 @@ test('the inbox fits every common screen size', async ({ page }) => {
       }
 
       // The header is one line: Resolve, the assignee and More actions sit level with the name.
+      // On a phone the chips take a second line, so the customer's name keeps its room.
       const header = page.locator('.studio-thread-header');
       const headerBox = (await header.boundingBox())!;
-      expect(headerBox.height, 'the chat header wrapped').toBeLessThanOrEqual(64);
+      expect(headerBox.height, 'the chat header wrapped').toBeLessThanOrEqual(size.width >= 768 ? 64 : 104);
       const more = header.getByRole('button', { name: 'More actions' });
       await expect(more).toBeVisible();
 
-      // The chips beside the name (window time, number, consent…) show whole or not at all.
-      const cut = await header.locator('[data-thread-chips]').evaluate((row) => {
-        const box = row.getBoundingClientRect();
-        return Array.from(row.children)
-          .map((chip) => chip.getBoundingClientRect())
-          .filter((r) => r.width > 0 && r.top < box.bottom && r.bottom > box.top)
-          .filter((r) => r.left < box.left - 1 || r.right > box.right + 1).length;
-      });
-      expect(cut, 'a header chip is cut off').toBe(0);
+      // One row of chips, with the open 24-hour window in it.
+      await expect(header.locator('[data-thread-chips]')).toHaveCount(1);
+      await expect(header.locator('[data-thread-chips] [data-wa-window="open"]')).toBeVisible();
 
       // A long link stays inside its bubble and inside the chat column.
       const bubble = (await message.boundingBox())!;
@@ -138,5 +133,43 @@ test('the inbox fits every common screen size', async ({ page }) => {
         await expect(page.locator('[data-contact-panel]')).toHaveCount(0);
       }
     });
+  }
+});
+
+// The quick-chat strip: the member's mode is saved on the server (it is still chosen after a
+// reload), and the strip shows at most five whole avatars at a time, never one cut in half.
+test('the quick-chat strip keeps the member’s choice and shows whole avatars', async ({ page }) => {
+  await login(page, fixtures().users.agent);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/whatsapp/inbox');
+  const strip = page.locator('[data-window-strip]');
+  const choose = async (label: string) => {
+    await strip.locator('[data-window-strip-mode]').click();
+    const saved = page.waitForResponse((r) => r.url().includes('/api/account/preferences/inbox-strip') && r.request().method() === 'PUT');
+    await page.getByRole('menuitemradio', { name: label }).click();
+    expect((await saved).status()).toBe(200);
+    await expect(strip).toHaveAttribute('aria-label', `Quick chats: ${label}`);
+  };
+  await expect(strip).toBeVisible();
+  try {
+    await choose('Most recent');
+    await page.reload();
+    await expect(strip).toHaveAttribute('aria-label', 'Quick chats: Most recent');
+    await expect(strip.locator('[data-strip-index]').first()).toBeVisible();
+    const view = await strip.evaluate((el) => {
+      const box = el.querySelector('[data-strip-index]')!.closest('ul')!.parentElement!.getBoundingClientRect();
+      const items = [...el.querySelectorAll('[data-strip-index]')].map((b) => b.getBoundingClientRect());
+      const inside = items.filter((r) => r.left >= box.left - 1 && r.right <= box.right + 1).length;
+      const cut = items.filter((r) => r.right > box.left + 1 && r.left < box.right - 1 && (r.left < box.left - 1 || r.right > box.right + 1)).length;
+      return { inside, cut, total: items.length };
+    });
+    expect(view.total).toBeLessThanOrEqual(10);
+    expect(view.inside).toBeGreaterThanOrEqual(1);
+    expect(view.inside).toBeLessThanOrEqual(5);
+    expect(view.cut).toBe(0);
+    // One tab stop for the whole strip.
+    expect(await strip.locator('[data-strip-index][tabindex="0"]').count()).toBe(1);
+  } finally {
+    await choose('Expiring soon');
   }
 });

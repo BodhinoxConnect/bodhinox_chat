@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { disconnectDatabases, getAuthPrisma, getPlatformPrisma, getPrisma } from '@/lib/db/prisma';
-import { deepHealth, readOpsHealth } from './health';
+import { disconnectDatabases, getAuthPrisma, getPlatformPrisma, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
+import { deepHealth, readOpsHealth, readWorkerMemoryPct } from './health';
 import { GET } from '@/app/api/health/route';
 import { __resetRateLimitForTests } from '@/lib/rate-limit';
 
@@ -11,6 +11,7 @@ const ownerUrl = process.env.TEST_DATABASE_URL;
 const appUrl = process.env.TEST_APP_DATABASE_URL;
 const authUrl = process.env.TEST_AUTH_DATABASE_URL;
 const platformUrl = process.env.TEST_PLATFORM_DATABASE_URL;
+const workerUrl = process.env.TEST_WORKER_DATABASE_URL;
 const prefix = `it-ops-health-${process.pid}-${Date.now()}`;
 const TOKEN = randomUUID() + randomUUID();
 let owner: pg.Client;
@@ -27,6 +28,7 @@ async function beatAgo(seconds: number) {
 describe.skipIf(!ownerUrl || !appUrl || !authUrl || !platformUrl)('[OPS-01] deep health on real PostgreSQL', { timeout: 60_000 }, () => {
   beforeAll(async () => {
     Object.assign(process.env, { DATABASE_URL: appUrl, AUTH_DATABASE_URL: authUrl, PLATFORM_DATABASE_URL: platformUrl, HEALTH_TOKEN: TOKEN });
+    if (workerUrl) process.env.WORKER_DATABASE_URL = workerUrl;
     owner = new pg.Client({ connectionString: ownerUrl });
     await owner.connect();
     const name = (await owner.query('SELECT current_database() AS name')).rows[0].name as string;
@@ -115,5 +117,27 @@ describe.skipIf(!ownerUrl || !appUrl || !authUrl || !platformUrl)('[OPS-01] deep
     await expect(getAuthPrisma().$queryRaw`SELECT * FROM crm_ops_health()`).rejects.toThrow();
     await expect(readOpsHealth(getPrisma())).rejects.toThrow();
     await expect(readOpsHealth(getPlatformPrisma())).resolves.toMatchObject({ pendingDue: expect.any(Number) });
+  });
+  it('[v1.1-b] crm_ops_worker_memory_pct: highest fresh beat, NULL when stale, platform and worker only; deep health shows it', async () => {
+    await owner.query('DELETE FROM worker_heartbeats');
+    await owner.query(`INSERT INTO worker_heartbeats(worker_id,started_at,beat_at,memory_pct) VALUES
+      ($1,NOW()-INTERVAL '1 hour',NOW()-INTERVAL '2 seconds',40),($2,NOW()-INTERVAL '1 hour',NOW()-INTERVAL '5 seconds',77),
+      ($3,NOW()-INTERVAL '1 hour',NOW()-INTERVAL '120 seconds',95)`, [`${prefix}-m1`, `${prefix}-m2`, `${prefix}-m3`]);
+    expect(await readWorkerMemoryPct(getPlatformPrisma())).toBe(77);
+    if (workerUrl) expect(await readWorkerMemoryPct(getWorkerPrisma())).toBe(77);
+    await expect(getPrisma().$queryRaw`SELECT crm_ops_worker_memory_pct()`).rejects.toThrow();
+    await expect(getAuthPrisma().$queryRaw`SELECT crm_ops_worker_memory_pct()`).rejects.toThrow();
+    expect(await readWorkerMemoryPct(getPrisma())).toBeNull();
+    const health = await deepHealth();
+    expect(health.checks.memory?.worker).toEqual({ pct: 77, ok: true });
+    expect(health.checks.memory?.web).toEqual({ pct: expect.any(Number), ok: expect.any(Boolean) });
+
+    await owner.query('UPDATE worker_heartbeats SET memory_pct = 90 WHERE worker_id = $1', [`${prefix}-m1`]);
+    const high = await deepHealth();
+    expect(high.checks.memory?.worker).toEqual({ pct: 90, ok: false });
+    expect(high.status).not.toBe('ok');
+
+    await owner.query(`UPDATE worker_heartbeats SET beat_at = NOW() - INTERVAL '120 seconds'`);
+    expect(await readWorkerMemoryPct(getPlatformPrisma())).toBeNull();
   });
 });

@@ -11,6 +11,10 @@ describe('audit log search, categories and export', () => {
       expect(() => parse(bad), bad).toThrow(AuditQueryError);
   });
 
+  it('every category pattern is a plain prefix with one wildcard, at the end', () => {
+    // The query escapes everything before it (likePrefix), so another wildcard would silently stop matching.
+    for (const pattern of Object.values(AUDIT_CATEGORIES).flat()) expect(pattern).toMatch(/^[a-z_.]+%$/);
+  });
   it('escapes LIKE wildcards in the search text', () => {
     expect(containsPattern('50%_off\\')).toBe('%50\\%\\_off\\\\%');
   });
@@ -18,6 +22,7 @@ describe('audit log search, categories and export', () => {
   it('files actions under the prototype categories', () => {
     expect(categoryOf('team.created')).toBe('team');
     expect(categoryOf('whatsapp_number.disconnected')).toBe('channels');
+    expect(categoryOf('webchat.widget_created')).toBe('channels');
     expect(categoryOf('settings.billing')).toBe('billing');
     expect(categoryOf('auth.google_linked')).toBe('security');
     expect(categoryOf('integrations.zoom_connect')).toBe('integrations');
@@ -45,6 +50,15 @@ describe('audit log query', () => {
     const parsed = q(`actor=${ID}&action=team.&from=2026-11-01&to=2026-11-02T10:00:00Z&limit=10`);
     expect(parsed).toMatchObject({ actor: ID, action: 'team.', limit: 10 });
     expect(parsed.from?.toISOString()).toBe('2026-11-01T00:00:00.000Z');
+  });
+
+  it('takes one exact IP address, normalised', () => {
+    expect(q('ip=203.0.113.9').ip).toBe('203.0.113.9');
+    expect(q('ip=2001:DB8::1').ip).toBe('2001:db8::1');
+    expect(q('ip=::ffff:203.0.113.9').ip).toBe('203.0.113.9');
+    expect(q('ip=').ip).toBeUndefined();
+    for (const bad of ['ip=1.2.3', 'ip=203.0.113.0/24', 'ip=1.2.3.4%00', 'ip=fe80::1%25eth0', 'ip=999.1.1.1', "ip=1.2.3.4' OR 1=1"])
+      expect(() => q(bad), bad).toThrow(AuditQueryError);
   });
 
   it('rejects malformed input', () => {

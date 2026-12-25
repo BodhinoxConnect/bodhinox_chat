@@ -9,10 +9,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({
   editor: { channelScope: "instagram", flow: { id: "flow-1" }, state: { nodes: [] } } as Record<string, unknown>,
   caps: null as Record<string, boolean> | null,
+  consentV2: false,
 }));
+vi.mock("@/hooks/use-consent-v2", () => ({ useConsentV2: () => h.consentV2 }));
+// Always open, so the action picker's choices are in the markup.
+vi.mock("@/components/ui/dialog", () => {
+  const Open = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>;
+  return { Dialog: Open, DialogContent: Open, DialogHeader: Open, DialogTitle: Open, DialogDescription: Open, DialogFooter: Open, DialogTrigger: Open, DialogClose: Open };
+});
 vi.mock("next-intl", async (original) => ({
   ...(await original<typeof import("next-intl")>()),
   useTranslations: (ns?: string) => (key: string) => `${ns ? `${ns}.` : ""}${key}`,
+  useLocale: () => "en",
 }));
 vi.mock("@/lib/auth/client", async (original) => ({
   ...(await original<typeof import("@/lib/auth/client")>()),
@@ -42,6 +50,7 @@ const node = (node_type: BuilderNode["node_type"], config: Record<string, unknow
 beforeEach(() => {
   h.editor = { channelScope: "instagram", flow: { id: "flow-1" }, state: { nodes: [] } };
   h.caps = null;
+  h.consentV2 = false;
 });
 
 describe("Actions form", () => {
@@ -57,9 +66,21 @@ describe("Actions form", () => {
     expect(html).not.toContain("Flows.nodes.actions.empty");
   });
 
-  it("asks for at least one action", () => {
+  it("offers Record consent in a WhatsApp flow only while the v1.1-i switch is on", () => {
+    const html = (channelScope: string, on: boolean) => {
+      h.editor = { ...h.editor, channelScope };
+      h.consentV2 = on;
+      return renderToStaticMarkup(<ActionsForm node={node("actions", { actions: [] })} allNodes={[]} onUpdateConfig={noop} />);
+    };
+    expect(html("whatsapp", false)).toContain("types.add_tag");
+    expect(html("whatsapp", false)).not.toMatch(/recordConsent|set_channel_consent/);
+    expect(html("whatsapp", true)).toContain("Flows.nodes.actions.recordConsent");
+    expect(html("instagram", true)).not.toContain("recordConsent");
+  });
+
+  it("leaves the \"add at least one action\" warning to the step's own notice, so it is not said twice", () => {
     const html = renderToStaticMarkup(<ActionsForm node={node("actions", { actions: [] })} allNodes={[]} onUpdateConfig={noop} />);
-    expect(html).toContain("Flows.nodes.actions.empty");
+    expect(html).not.toContain("Flows.nodes.actions.empty");
   });
 });
 
@@ -80,6 +101,16 @@ describe("Smart delay form", () => {
     expect(renderToStaticMarkup(<SmartDelayForm node={long} allNodes={[]} onUpdateConfig={noop} instagram={false} />)).not.toContain("instagramWarning");
     const short = node("smart_delay", { mode: "duration", amount: 2, unit: "hours" });
     expect(renderToStaticMarkup(<SmartDelayForm node={short} allNodes={[]} onUpdateConfig={noop} instagram />)).not.toContain("instagramWarning");
+  });
+
+  it("on WhatsApp, says a long wait needs an approved template", () => {
+    const long = node("smart_delay", { mode: "duration", amount: 2, unit: "days" });
+    const wa = renderToStaticMarkup(<SmartDelayForm node={long} allNodes={[]} onUpdateConfig={noop} instagram={false} whatsapp />);
+    expect(wa).toContain("whatsappWarning");
+    expect(wa).not.toContain("instagramWarning");
+    expect(renderToStaticMarkup(<SmartDelayForm node={long} allNodes={[]} onUpdateConfig={noop} instagram />)).not.toContain("whatsappWarning");
+    const short = node("smart_delay", { mode: "duration", amount: 2, unit: "hours" });
+    expect(renderToStaticMarkup(<SmartDelayForm node={short} allNodes={[]} onUpdateConfig={noop} instagram={false} whatsapp />)).not.toContain("whatsappWarning");
   });
 
   it("the date tab says a past date stops the automation", () => {
@@ -154,5 +185,26 @@ describe("AI step", () => {
     expect(html).toContain("Flows.aiGoals.types.capture_lead");
     expect(html).toContain("Flows.aiGoals.finish");
     expect(renderToStaticMarkup(<AiReplyForm node={ai} allNodes={[ai]} onUpdateConfig={noop} t={t} />)).not.toContain("Flows.aiGoals");
+  });
+});
+
+describe("Ask Question answer expiry (P3 row 7)", () => {
+  it("offers the expiry field and its next step only on an Ask Question", () => {
+    const ask = node("collect_input", { prompt_text: "Email?", var_key: "email", expire_after_hours: 6 });
+    const html = renderToStaticMarkup(<QuestionForm node={ask} allNodes={[ask]} onUpdateConfig={noop} t={t} />);
+    expect(html).toContain("form.expiryLabel");
+    expect(html).toContain('value="6"');
+    expect(html).toContain("form.expiredLabel");
+    expect(html).not.toContain("form.errorTextLabel");
+    const media = node("ask_media", { prompt_text: "Photo?", var_key: "photo" });
+    expect(renderToStaticMarkup(<QuestionForm node={media} allNodes={[media]} onUpdateConfig={noop} t={t} />)).not.toContain("form.expiryLabel");
+  });
+
+  it("a step saved before shows no expiry next step", () => {
+    const ask = node("collect_input", { prompt_text: "Email?", var_key: "email" });
+    const html = renderToStaticMarkup(<QuestionForm node={ask} allNodes={[ask]} onUpdateConfig={noop} t={t} />);
+    expect(html).toContain("form.expiryLabel");
+    expect(html).not.toContain("form.expiredLabel");
+    expect(html).not.toContain("form.exhaustedLabel");
   });
 });

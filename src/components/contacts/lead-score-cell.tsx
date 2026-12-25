@@ -9,9 +9,10 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { ShieldAlert } from 'lucide-react';
+import { Flame, ShieldAlert, Snowflake, Sun } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
 import { useCan } from '@/hooks/use-can';
+import { leadTemperature, type LeadTemperature } from '@/lib/ai/assess/temperature';
 import { cn } from '@/lib/utils';
 
 export interface LeadScoreEntry {
@@ -26,10 +27,14 @@ export interface LeadScoreEntry {
 
 const MAX_IDS = 100;
 
-/** The stored assessments of the given contacts, keyed by contact id (empty when unavailable). */
-export function useLeadScores(contactIds: readonly string[]): Record<string, LeadScoreEntry> {
+/**
+ * The stored assessments of the given contacts, keyed by contact id (empty when unavailable), and whether this member
+ * may use scores: only the server knows 'ai.assist' (a role can be restricted), so it is false until it has answered.
+ */
+export function useLeadScores(contactIds: readonly string[]): { scores: Record<string, LeadScoreEntry>; allowed: boolean } {
   const canUse = useCan('send-messages');
   const [scores, setScores] = useState<Record<string, LeadScoreEntry>>({});
+  const [allowed, setAllowed] = useState(false);
   const key = contactIds.slice(0, MAX_IDS).join(',');
   useEffect(() => {
     if (!canUse || !key) return;
@@ -37,6 +42,7 @@ export function useLeadScores(contactIds: readonly string[]): Record<string, Lea
     void (async () => {
       try {
         const res = await authFetch(`/api/ai/assess/contacts?ids=${encodeURIComponent(key)}`);
+        if (!cancelled && (res.ok || res.status === 403)) setAllowed(res.ok);
         if (!res.ok) return;
         const body = (await res.json()) as { assessments?: Record<string, LeadScoreEntry> };
         if (!cancelled) setScores(body.assessments ?? {});
@@ -46,13 +52,16 @@ export function useLeadScores(contactIds: readonly string[]): Record<string, Lea
     })();
     return () => { cancelled = true; };
   }, [canUse, key]);
-  return canUse && key ? scores : {};
+  return { scores: canUse && key ? scores : {}, allowed: canUse && allowed };
 }
 
-const tone = (score: number) =>
-  score >= 70 ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-    : score >= 40 ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-      : 'bg-muted text-muted-foreground';
+export { leadTemperature, type LeadTemperature };
+/** The look of each temperature. Shared by the list chip and the panel ring. */
+export const TEMPERATURE_STYLE: Record<LeadTemperature, { chip: string; ring: string; icon: typeof Flame }> = {
+  hot: { chip: 'bg-orange-500/12 text-orange-700 ring-orange-500/25 dark:text-orange-300', ring: '#f97316', icon: Flame },
+  warm: { chip: 'bg-amber-400/15 text-amber-700 ring-amber-500/25 dark:text-amber-300', ring: '#f59e0b', icon: Sun },
+  cold: { chip: 'bg-sky-500/10 text-sky-700 ring-sky-500/20 dark:text-sky-300', ring: '#38bdf8', icon: Snowflake },
+};
 
 /** A small lead-score badge (or the route-to-staff marker); nothing without an assessment. */
 export function LeadScoreCell({ entry }: { entry: LeadScoreEntry | undefined }) {
@@ -61,18 +70,22 @@ export function LeadScoreCell({ entry }: { entry: LeadScoreEntry | undefined }) 
   const intent = t.has(`intents.${entry.intent}`) ? t(`intents.${entry.intent}`) : entry.intent;
   if (entry.route_to_staff)
     return (
-      <span className="text-destructive ml-2 inline-flex align-middle" title={t('routeToStaff')} aria-label={t('routeToStaff')}>
+      <span className="text-destructive ms-2 inline-flex align-middle" title={t('routeToStaff')} aria-label={t('routeToStaff')}>
         <ShieldAlert className="size-3.5" aria-hidden />
       </span>
     );
   if (entry.lead_score === null) return null;
+  const temp = TEMPERATURE_STYLE[leadTemperature(entry.lead_score)];
+  const Icon = temp.icon;
   return (
     <span
-      className={cn('ml-2 inline-flex rounded-full px-1.5 py-0.5 align-middle text-[10px] font-semibold', tone(entry.lead_score))}
+      data-lead-temperature={leadTemperature(entry.lead_score)}
+      className={cn('ms-2 inline-flex items-center gap-0.5 rounded-full py-0.5 pe-1.5 ps-1 align-middle text-xs font-semibold ring-1', temp.chip)}
       title={t('leadScoreTitle', { score: entry.lead_score, intent })}
       aria-label={t('leadScoreTitle', { score: entry.lead_score, intent })}
     >
-      {entry.lead_score}
+      <Icon className="size-3" aria-hidden />
+      <span>{entry.lead_score}</span>
     </span>
   );
 }

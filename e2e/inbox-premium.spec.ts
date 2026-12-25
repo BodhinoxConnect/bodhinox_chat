@@ -138,7 +138,7 @@ test.describe('inbox premium', () => {
   test('message search finds a message and opens its conversation', async ({ page }) => {
     await login(page, fixtures().users.agent);
     await page.goto('/whatsapp/inbox');
-    await page.getByRole('button', { name: label('Search messages', 'InboxSearch.placeholder') }).click();
+    await page.getByRole('button', { name: label('Search in messages', 'Inbox.conversationList.searchInMessages') }).click();
 
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('searchbox').fill(needle);
@@ -156,15 +156,26 @@ test.describe('inbox premium', () => {
     await login(page, users.admin);
     await page.goto('/settings?tab=inbox');
 
-    // Time zone, the days and Save sit in separate groups of the one working-hours section.
+    // The hours and the time zone are saved from the page's Save bar.
     const card = page.getByTestId('working-hours');
     await expect(card.locator('#inbox-timezone')).toBeEditable();
     await card.locator('#inbox-timezone').fill('Asia/Kolkata');
+    await card.getByRole('option', { name: /^Asia\/Kolkata/ }).click();
     const monday = card.getByRole('switch', { name: label('Open on Monday', 'Settings.workingHours.openOn') }).first();
     if ((await monday.getAttribute('aria-checked')) !== 'true') await monday.click();
-    await card.getByLabel(label('Opens on Monday', 'Settings.workingHours.opensAt')).first().fill('08:00');
-    await card.getByLabel(label('Closes on Monday', 'Settings.workingHours.closesAt')).first().fill('18:00');
-    await card.getByRole('button', { name: label('Save', 'Settings.workingHours.save') }).click();
+    // A day's time pickers open under its row from its Edit button.
+    await card.getByRole('button', { name: label('Edit hours for Monday', 'Settings.workingHours.editDay') }).click();
+    // The wheels are hour, minute and AM/PM: a typed digit, Home (first) and End (last) set them.
+    for (const [name, keys, shown] of [['Opens on Monday', ['8', 'Home', 'Home'], /8:00\sAM$/], ['Closes on Monday', ['6', 'Home', 'End'], /6:00\sPM$/]] as const) {
+      const time = card.getByRole('button', { name: new RegExp(`^${name}: `) }).first();
+      await time.click();
+      const picker = page.locator('[data-slot="popover-content"]').filter({ hasText: name });
+      for (const [i, key] of keys.entries()) await picker.getByRole('spinbutton').nth(i).press(key);
+      await expect(time).toHaveText(shown);
+      await picker.getByRole('button', { name: 'Done', exact: true }).click();
+      await expect(picker).toHaveCount(0);
+    }
+    await page.getByRole('button', { name: label('Save', 'SettingsRedesign.saveBar.save'), exact: true }).click();
 
     const db = await testDatabase();
     try {
@@ -188,22 +199,20 @@ test.describe('inbox premium', () => {
     await login(page, users.agent);
     await page.goto('/whatsapp/inbox?filter=unread');
 
-    const views = page.getByRole('button', { name: label('Views', 'Inbox.savedFilters.views') });
-    await views.click();
-    await page.getByRole('menuitem', { name: label('Save current view…', 'Inbox.savedFilters.saveCurrent') }).click();
+    // The folder rail's Views heading: its + saves the filters in use.
+    await page.locator('[data-rail-add="views"]').click();
     const dialog = page.getByRole('dialog');
     const name = `Unread ${runId}`;
     await dialog.getByRole('textbox', { name: label('View name', 'Inbox.savedFilters.nameLabel') }).fill(name);
     await dialog.getByRole('button', { name: label('Save', 'Inbox.savedFilters.save') }).click();
-    await expect(dialog.getByText(name)).toBeVisible();
-    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-rail-section="views"]').getByText(name)).toBeVisible();
 
     // The view survives a reload and re-applies its filter from another one,
     // in the WhatsApp inbox it was saved in (here reached through the old URL).
     await page.goto('/inbox');
     await expect(page).toHaveURL(/\/whatsapp\/inbox$/);
-    await page.getByRole('button', { name: label('Views', 'Inbox.savedFilters.views') }).click();
-    await page.getByRole('menuitem', { name }).click();
+    // The + left the section open, and the browser remembers that.
+    await page.locator('[data-rail-section="views"]').getByText(name).click();
     await expect(page).toHaveURL(/\/whatsapp\/inbox\?filter=unread/);
 
     // The view belongs to WhatsApp, so the stored filters name the channel.

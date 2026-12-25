@@ -12,6 +12,7 @@ import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/acco
 import { appOrigin } from '@/lib/auth/csrf';
 import { tenantOf } from '@/lib/audience/http';
 import { getWorkerPrisma } from '@/lib/db/prisma';
+import { revalidateShop } from '@/lib/commerce/shop-cache';
 import { withTenant } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { deletePaymentProvider, getPaymentProvider, PaymentProviderError, savePaymentProvider } from '@/lib/payments/providers';
@@ -113,6 +114,7 @@ export async function PUT(request: Request) {
         : NextResponse.json({ error: t('providerUnreachable'), code: 'unreachable' }, { status: 502 });
     }
     const provider = await withTenant(tenantOf(ctx), (tx) => savePaymentProvider(tx, ctx.accountId, { keyId, keySecret, webhookSecret }));
+    revalidateShop(ctx.accountId); // how a buyer can pay is said on shop pages
     return NextResponse.json(await body(ctx.accountId, provider), { headers });
   } catch (error) {
     if (error instanceof PaymentProviderError) return NextResponse.json({ error: t('invalidKey'), code: 'invalid_key' }, { status: 400 });
@@ -126,6 +128,7 @@ export async function DELETE() {
     const limit = await checkRateLimit(`razorpaySettings:${ctx.userId}`, RATE_LIMITS.adminAction);
     if (!limit.success) return rateLimitResponse(limit);
     const removed = await withTenant(tenantOf(ctx), (tx) => deletePaymentProvider(tx, ctx.accountId));
+    revalidateShop(ctx.accountId);
     return NextResponse.json({ removed }, { headers });
   } catch (error) {
     return toErrorResponse(error);

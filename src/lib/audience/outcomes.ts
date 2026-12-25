@@ -31,3 +31,12 @@ export const OUTCOME_STATUSES: Record<CampaignOutcome, readonly string[]> = {
 /** The "Create segment from this result" buttons on a finished campaign report. */
 export const SEGMENT_RESULTS = ['read_not_replied', 'delivered_not_read', 'failed', 'clicked'] as const satisfies readonly CampaignOutcome[];
 export type SegmentResult = (typeof SEGMENT_RESULTS)[number];
+
+/**
+ * v3.1-b (AUDIENCE_TOOLS_ENABLED): two more retargeting facts. `campaign_button`: tapped the reply button with exactly
+ * this label on a campaign's message; `form_answer`: chose this option of a form's choice question.
+ */
+export const CAMPAIGN_BUTTON_OPS = ['tapped'] as const;
+export const FORM_ANSWER_OPS = ['answered'] as const;
+/** Longest button label a condition may name (Meta allows 25 characters on a template button). */
+export const BUTTON_LABEL_MAX = 60;

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
@@ -75,11 +75,49 @@ describe('routing rules routes', () => {
     expect(h.create).not.toHaveBeenCalled();
   });
 
+  it('[v1.2-w7] takes a website widget condition only while website chat is on', async () => {
+    const payload = { ...body, conditions: { channel: 'webchat', web_widget_id: RULE } };
+    vi.stubEnv('WEBCHAT_ENABLED', '');
+    const refused = await POST(req('POST', payload));
+    expect([refused.status, (await refused.json()).code]).toEqual([400, 'invalid_conditions']);
+    expect(h.create).not.toHaveBeenCalled();
+    vi.stubEnv('WEBCHAT_ENABLED', 'true');
+    expect((await POST(req('POST', payload))).status).toBe(201);
+    h.create.mockRejectedValueOnce(new RoutingRuleError('unknown_widget'));
+    const gone = await POST(req('POST', payload));
+    expect([gone.status, await gone.json()]).toEqual([400, { error: 'That website widget no longer exists.', code: 'unknown_widget' }]);
+    vi.unstubAllEnvs();
+  });
+
   it('maps a reference or limit error from the database layer', async () => {
     h.create.mockRejectedValueOnce(new RoutingRuleError('unknown_member'));
     expect(await (await POST(req('POST', body))).json()).toMatchObject({ code: 'unknown_member' });
     h.create.mockRejectedValueOnce(new RoutingRuleError('limit', 409));
     expect((await POST(req('POST', body))).status).toBe(409);
+  });
+
+  describe('contact field conditions (v3.0-d)', () => {
+    afterEach(() => vi.unstubAllEnvs());
+    const withFields = { ...body, conditions: { contact_fields: [{ field: 'city', op: 'equals', value: 'Pune' }] } };
+    it('are refused while the switch is off, and the list says so', async () => {
+      expect(await (await GET()).json()).toEqual({ rules: [], routing_v2_available: false });
+      const res = await POST(req('POST', withFields));
+      expect([res.status, (await res.json()).code]).toEqual([400, 'invalid_conditions']);
+      expect(h.create).not.toHaveBeenCalled();
+    });
+    it('reach the update while the switch is off, which compares them with the stored rule', async () => {
+      expect((await PUT(req('PUT', { ...withFields, enabled: false }), params)).status).toBe(200);
+      expect(h.update).toHaveBeenCalledWith(tenant, RULE, expect.objectContaining({ enabled: false, conditions: { contact_fields: [{ field: 'city', op: 'equals', value: 'pune' }] } }));
+    });
+    it('are saved while it is on; an unknown custom field is a 400', async () => {
+      vi.stubEnv('ROUTING_V2_ENABLED', 'true');
+      expect(await (await GET()).json()).toEqual({ rules: [], routing_v2_available: true });
+      expect((await POST(req('POST', withFields))).status).toBe(201);
+      expect(h.create).toHaveBeenCalledWith(tenant, expect.objectContaining({ conditions: { contact_fields: [{ field: 'city', op: 'equals', value: 'pune' }] } }));
+      h.create.mockRejectedValueOnce(new RoutingRuleError('unknown_field'));
+      const gone = await POST(req('POST', withFields));
+      expect([gone.status, await gone.json()]).toEqual([400, { error: 'One of the custom fields no longer exists.', code: 'unknown_field' }]);
+    });
   });
 
   it('updates, deletes and 404s an unknown rule', async () => {

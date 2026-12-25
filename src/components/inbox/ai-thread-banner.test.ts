@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ accountId: null }) }));
 
-import { aiAccountStatus, autoReplyOnFor } from './ai-thread-banner';
+import { aiAccountStatus, autoReplyOnFor, khagaMood } from './ai-thread-banner';
 
 const config = (patch: Record<string, unknown> = {}) => ({
   configured: true, is_active: true, auto_reply_enabled: false, instagram_auto_reply_enabled: false, ...patch,
@@ -32,5 +32,27 @@ describe('the AI banner follows the conversation channel switch', () => {
       const status = aiAccountStatus(json);
       expect(autoReplyOnFor(status, 'instagram')).toBe(false);
     }
+  });
+
+  it('a website chat uses its own switch only when the server sent it (v1.5-i); otherwise it shows what it showed before', () => {
+    const flagOff = aiAccountStatus(config({ auto_reply_enabled: true }));
+    expect(autoReplyOnFor(flagOff, 'webchat')).toBe(true);
+    const webchatOff = aiAccountStatus(config({ auto_reply_enabled: true, webchat_auto_reply_enabled: false }));
+    expect(autoReplyOnFor(webchatOff, 'webchat')).toBe(false);
+    const webchatOn = aiAccountStatus(config({ webchat_auto_reply_enabled: true }));
+    expect(autoReplyOnFor(webchatOn, 'webchat')).toBe(true);
+    expect(autoReplyOnFor(webchatOn, 'whatsapp')).toBe(false);
+  });
+});
+
+describe("Khaga's state on a thread", () => {
+  it('is paused whenever ai_autoreply_disabled is set (take over, handoff, or a reply from the Instagram app)', () => {
+    expect(khagaMood(true, null)).toBe('paused');
+    expect(khagaMood(true, 'agent-1')).toBe('paused');
+  });
+  it('is owned while a person is assigned, and replying otherwise', () => {
+    expect(khagaMood(false, 'agent-1')).toBe('owned');
+    expect(khagaMood(false, null)).toBe('on');
+    expect(khagaMood(false, undefined)).toBe('on');
   });
 });

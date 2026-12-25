@@ -104,3 +104,24 @@ describe("payment_link with link_order", () => {
     expect(errors()).toEqual([]);
   });
 });
+
+describe("payment_link with an amount the customer typed", () => {
+  beforeEach(() => {
+    const pay = h.tables.flow_nodes.find((n) => n.node_key === "pay") as { config: Record<string, unknown> };
+    pay.config = { ...pay.config, link_order: false, amount: "{{vars.order_id}}", currency: "INR" };
+  });
+
+  it("refuses 1500,50 instead of charging a hundred times more", async () => {
+    await say("pay");
+    await say("1500,50");
+    expect(h.create).not.toHaveBeenCalled();
+    expect(errors()).toEqual(["payment_link_invalid_amount"]);
+  });
+
+  it("still charges 1500.50", async () => {
+    await say("pay");
+    await say("1500.50");
+    expect(h.create.mock.calls.map(([input]) => input.amountMinor)).toEqual([150_050]);
+    expect(errors()).toEqual([]);
+  });
+});

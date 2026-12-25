@@ -46,13 +46,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import type { SendMediaType } from "@/lib/flows/types";
+import { SEND_FAILURE_NODE_TYPES, hasSendFailurePort } from "@/lib/flows/send-failure-port";
 import { uploadAccountMedia, MEDIA_MAX_BYTES } from "@/lib/storage/upload-media";
 import type { BuilderNode } from "../shared";
 import { INTERACTIVE_LIMITS } from "@/lib/whatsapp/interactive-limits";
 import { INSTAGRAM_LIMITS } from "@/lib/instagram/graph-limits";
+import { WEBCHAT_IMAGE_TYPES, WEBCHAT_PDF } from "@/lib/webchat/capabilities";
+import { WEBCHAT_MAX_TEXT } from "@/lib/webchat/config";
 import { NextNodeRow, TextRow } from "./fields";
 import { AddRowButton, BubbleInput, MessageBubble, ReplyRow, SendWindowLine, WINDOW_STEPS } from "./message-bubble";
+import { WordingsFieldWithStats } from "./wordings-field";
 import { ConditionForm, QuestionForm, SetAttributeForm, TimingFields } from "./question-forms";
 import { useUserTags } from "./use-pickers";
 import { ApiRequestForm, AssignAgentForm, ConnectFlowForm, SendTemplateForm } from "./integration-forms";
@@ -63,7 +68,7 @@ import { AiReplyForm } from "./ai-reply-form";
 import { ConversionEventForm } from "./conversion-event-form";
 import { StorefrontLinkForm } from "./storefront-link-form";
 import { CommerceStepForm } from "./commerce-forms";
-import { commentTriggerOf, useFlowEditor } from "../flow-editor-state";
+import { commentTriggerOf, useFlowEditor, useOptionalFlowEditor } from "../flow-editor-state";
 import { commentStepIssue } from "../nodes/ig-node-config";
 import { IgCommentReplyForm } from "../nodes/ig-comment-reply-form";
 import { IgPrivateReplyForm } from "../nodes/ig-private-reply-form";
@@ -79,6 +84,8 @@ interface NodeConfigFormProps {
   node: BuilderNode;
   allNodes: BuilderNode[];
   showAdvanced: boolean;
+  /** The Simple builder folds Timing into its "More options"; elsewhere it shows. */
+  showTiming?: boolean;
   onUpdateConfig: (patch: Record<string, unknown>) => void;
 }
 
@@ -88,10 +95,41 @@ export function NodeConfigForm(props: NodeConfigFormProps) {
     <>
       <NodeFields {...props} />
       {/* A private reply takes no typing delay (its form has its own reply timeout); a smart delay is the wait itself. */}
-      {props.node.node_type !== "ig_private_reply" && props.node.node_type !== "smart_delay" && (
+      {props.showTiming !== false && props.node.node_type !== "ig_private_reply" && props.node.node_type !== "smart_delay" && props.node.node_type !== "end" && (
         <TimingFields node={props.node} allNodes={props.allNodes} onUpdateConfig={props.onUpdateConfig} t={t} />
       )}
+      <SendFailureFields {...props} />
     </>
+  );
+}
+
+/**
+ * v1.3-f: a message step's Failed path. Offered while the deployment has it switched on; a step that
+ * already has one always shows it, so it can be taken off again.
+ */
+export function SendFailureFields({ node, allNodes, showTiming, onUpdateConfig }: Pick<NodeConfigFormProps, "node" | "allNodes" | "showTiming" | "onUpdateConfig">) {
+  const t = useTranslations("Flows.builder");
+  const offered = (useOptionalFlowEditor()?.sendFailurePath ?? false) && showTiming !== false && SEND_FAILURE_NODE_TYPES.has(node.node_type);
+  const on = hasSendFailurePort(node);
+  if (!offered && !on) return null;
+  const id = `failure-path-${node.node_key}`;
+  return (
+    <div className="space-y-2 rounded-xl bg-muted/50 px-3 py-2.5">
+      <div className="flex items-center justify-between gap-3">
+        <label htmlFor={id} className="text-xs font-medium text-foreground">{t("form.failurePath")}</label>
+        <Switch id={id} checked={on} onCheckedChange={(checked) => onUpdateConfig({ failure_next: checked ? "" : undefined })} />
+      </div>
+      <p className="text-xs text-muted-foreground">{t("form.failurePathHint")}</p>
+      {on && (
+        <NextNodeRow
+          value={node.config.failure_next as string}
+          allNodes={allNodes}
+          currentKey={node.node_key}
+          onChange={(v) => onUpdateConfig({ failure_next: v })}
+          label={t("ports.failed")}
+        />
+      )}
+    </div>
   );
 }
 
@@ -150,11 +188,14 @@ function StepFields({
               onChange={(v) => onUpdateConfig({ text: v })}
               rows={3}
               variables={{ nodes: allNodes, currentKey: node.node_key }}
-              // WhatsApp takes 4,096 characters in a text message, Instagram 1,000 bytes.
-              maxLength={channelScope === "instagram" ? INSTAGRAM_LIMITS.textBytes : 4096}
+              // WhatsApp takes 4,096 characters in a text message, Instagram 1,000 bytes, website chat 4,000 characters.
+              maxLength={channelScope === "instagram" ? INSTAGRAM_LIMITS.textBytes : channelScope === "webchat" ? WEBCHAT_MAX_TEXT : 4096}
               bytes={channelScope === "instagram"}
             />
           </MessageBubble>
+          <WordingsFieldWithStats nodeKey={node.node_key} value={(cfg as { alt_texts?: string[] }).alt_texts} onChange={(v) => onUpdateConfig({ alt_texts: v })}
+            maxLength={channelScope === "instagram" ? INSTAGRAM_LIMITS.textBytes : channelScope === "webchat" ? WEBCHAT_MAX_TEXT : 4096} bytes={channelScope === "instagram"}
+            variables={{ nodes: allNodes, currentKey: node.node_key }} />
           <NextNodeRow
             value={(cfg as { next_node_key?: string }).next_node_key ?? ""}
             allNodes={allNodes}
@@ -197,6 +238,7 @@ function StepFields({
           allNodes={allNodes}
           currentKey={node.node_key}
           onUpdateConfig={onUpdateConfig}
+          webchat={channelScope === "webchat"}
           t={t}
         />
       );
@@ -216,13 +258,13 @@ function StepFields({
       return <SendFormStepForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} t={t} />;
 
     case "payment_link":
-      return <PaymentLinkForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} t={t} />;
+      return <PaymentLinkForm key={node.node_key} node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} t={t} />;
 
     case "book_appointment":
       return <BookAppointmentForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} t={t} />;
 
     case "ai_reply":
-      return <AiReplyForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} t={t} instagram={channelScope === "instagram"} />;
+      return <AiReplyForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} t={t} instagram={channelScope === "instagram"} webchat={channelScope === "webchat"} />;
 
     case "conversion_event":
       return <ConversionEventForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} t={t} />;
@@ -277,7 +319,8 @@ function StepFields({
       return <RandomizerForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} />;
 
     case "smart_delay":
-      return <SmartDelayForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} instagram={channelScope === "instagram"} />;
+      return <SmartDelayForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} instagram={channelScope === "instagram"}
+        whatsapp={channelScope !== "instagram" && channelScope !== "any"} />;
 
     case "google_sheets":
       return <GoogleSheetsForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} />;
@@ -318,11 +361,13 @@ function StepFields({
 export function switchSendMode(node: BuilderNode, mode: "window" | "private_reply", optInLabel: string): Partial<BuilderNode> | null {
   const text = typeof node.config.text === "string" ? node.config.text : "";
   const next = typeof node.config.next_node_key === "string" ? node.config.next_node_key : "";
+  // Both step types carry extra wordings; keep them, and add no key when there are none.
+  const alts = Array.isArray(node.config.alt_texts) ? { alt_texts: node.config.alt_texts } : {};
   if (mode === "private_reply" && node.node_type === "send_message") {
-    return { node_type: "ig_private_reply", config: { text, opt_in_label: optInLabel, next_node_key: next } };
+    return { node_type: "ig_private_reply", config: { text, opt_in_label: optInLabel, next_node_key: next, ...alts } };
   }
   if (mode === "window" && node.node_type === "ig_private_reply") {
-    return { node_type: "send_message", config: { text, next_node_key: next } };
+    return { node_type: "send_message", config: { text, next_node_key: next, ...alts } };
   }
   return null;
 }
@@ -444,10 +489,12 @@ function SendButtonsForm({
         ))}
         {buttons.length + linkCount < 3 && <AddRowButton label={t("addButton")} onClick={addButton} />}
       </MessageBubble>
-      <p className="text-muted-foreground -mt-1 text-[11px]">{tc("buttonsHint")}</p>
+      <p className="text-muted-foreground px-1 text-[11px]">{tc("buttonsHint")}</p>
       {instagram && (
         <IgLinkButtons value={cfg.link_buttons} replyButtons={buttons.length} removeLabel={t("removeButton")}
-          onChange={(link_buttons) => onUpdateConfig({ link_buttons })} />
+          onChange={(link_buttons) => onUpdateConfig({ link_buttons })}
+          // The form opens as this contact's own (a personal link) only through a tracked link.
+          onPickForm={() => onUpdateConfig({ track_clicks: true })} />
       )}
     </>
   );
@@ -594,7 +641,7 @@ function SendListForm({
                 placeholder={t("sectionTitlePlaceholder", { count: sIdx + 1 })}
                 aria-label={t("sectionTitlePlaceholder", { count: sIdx + 1 })}
                 maxLength={24}
-                className="min-w-0 flex-1 bg-transparent px-1.5 py-2 text-[11px] font-semibold tracking-wider uppercase outline-none placeholder:font-normal placeholder:tracking-normal placeholder:normal-case placeholder:text-muted-foreground"
+                className="min-w-0 flex-1 bg-transparent px-1.5 py-2 text-[11px] font-semibold outline-none placeholder:font-normal placeholder:text-muted-foreground"
               />
               {sections.length > 1 && (
                 <Button variant="ghost" size="icon-sm" onClick={() => removeSection(sIdx)} aria-label={t("removeSection")}
@@ -755,17 +802,23 @@ export const MEDIA_ACCEPT: Record<NonNullable<SendMediaCfg["media_type"]>, strin
 
 export const FLOW_MEDIA_BUCKET = "flow-media";
 
+/** left-e: what the website chat widget shows (lib/webchat/capabilities.ts WEBCHAT_FILE_TYPES). */
+const WEBCHAT_ACCEPT = { image: WEBCHAT_IMAGE_TYPES.join(","), document: WEBCHAT_PDF };
+
 function SendMediaForm({
   cfg,
   allNodes,
   currentKey,
   onUpdateConfig,
+  webchat = false,
   t,
 }: {
   cfg: SendMediaCfg;
   allNodes: BuilderNode[];
   currentKey: string;
   onUpdateConfig: (patch: Record<string, unknown>) => void;
+  /** A website chat flow: photos and PDFs only, and a PDF shows as its name (no caption). */
+  webchat?: boolean;
   t: ReturnType<typeof useTranslations>;
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -833,11 +886,11 @@ function SendMediaForm({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="image">{t("imageLabel")}</SelectItem>
-            <SelectItem value="video">{t("videoLabel")}</SelectItem>
+            {!webchat && <SelectItem value="video">{t("videoLabel")}</SelectItem>}
             <SelectItem value="document">
               {t("documentLabel")}
             </SelectItem>
-            <SelectItem value="audio">{t("audioLabel")}</SelectItem>
+            {!webchat && <SelectItem value="audio">{t("audioLabel")}</SelectItem>}
           </SelectContent>
         </Select>
       </div>
@@ -845,7 +898,7 @@ function SendMediaForm({
       <div>
         <label className="mb-1 block text-xs text-muted-foreground">{t("fileLabel")}</label>
         {cfg.media_url ? (
-          <div className="flex items-center gap-2 rounded-md border border-border bg-muted px-3 py-2 text-xs">
+          <div className="flex items-center gap-2 rounded-xl border border-border/70 bg-muted px-3 py-2 text-xs">
             <Paperclip className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
             <a
               href={cfg.media_url}
@@ -889,7 +942,7 @@ function SendMediaForm({
         <input
           ref={fileInputRef}
           type="file"
-          accept={MEDIA_ACCEPT[mediaType]}
+          accept={webchat ? WEBCHAT_ACCEPT[isDocument ? "document" : "image"] : MEDIA_ACCEPT[mediaType]}
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0];
@@ -900,13 +953,13 @@ function SendMediaForm({
         />
       </div>
 
-      <TextRow
+      {!(webchat && isDocument && !cfg.caption) && <TextRow
         label={t("captionLabel")}
         value={cfg.caption ?? ""}
         onChange={(v) => onUpdateConfig({ caption: v })}
         rows={2}
         variables={{ nodes: allNodes, currentKey }}
-      />
+      />}
 
       {isDocument && (
         <div>

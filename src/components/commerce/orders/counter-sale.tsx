@@ -10,71 +10,46 @@
  * payment" repeats the same call and nothing is sold or paid twice.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Banknote, CheckCircle2, Loader2, Minus, Plus, Smartphone, Trash2 } from "lucide-react";
+import { Banknote, CheckCircle2, Loader2, Smartphone } from "lucide-react";
 
+import { useAuth } from "@/hooks/use-auth";
 import { useCan } from "@/hooks/use-can";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { searchContacts, type ContactOption } from "@/lib/contacts/contact-search";
+import { ContactField } from "@/components/contacts/contact-field";
+import type { PickedContact } from "@/components/ui/contact-picker";
 import { formatMoney } from "@/lib/format/money";
-import { createCounterSale, documentUrl, getOrderTimeline, listSellableVariants, type CounterSaleResult, type SellableVariant } from "./order-api";
+import { createCounterSale, documentUrl, getOrderTimeline, type CounterSaleResult } from "./order-api";
+import { linesTotal, OrderLines, type OrderLine } from "./order-lines";
 import { orderRef } from "@/lib/commerce/order-state";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { PageHeader } from "@/components/ui/page-header";
 
-const MAX_QTY = 99;
 type Method = "cash" | "upi";
 
 export function CounterSale() {
   const t = useTranslations("Commerce.counter");
   const locale = useLocale();
+  const { profileLoading } = useAuth();
   const canSell = useCan("edit-settings");
   const [requestId, setRequestId] = useState("");
   const [walkIn, setWalkIn] = useState(true);
-  const [search, setSearch] = useState("");
-  const [contacts, setContacts] = useState<ContactOption[]>([]);
-  const [contact, setContact] = useState<ContactOption | null>(null);
-  const [productSearch, setProductSearch] = useState("");
-  const [results, setResults] = useState<SellableVariant[] | null>(null);
+  const [contact, setContact] = useState<PickedContact | null>(null);
   const [currency, setCurrency] = useState<string | null>(null);
-  const [cart, setCart] = useState<Array<{ variant: SellableVariant; qty: number }>>([]);
+  const [cart, setCart] = useState<OrderLine[]>([]);
   const [method, setMethod] = useState<Method>("cash");
   const [reference, setReference] = useState("");
   const [busy, setBusy] = useState(false);
   const [sale, setSale] = useState<CounterSaleResult | null>(null);
   const [receiptId, setReceiptId] = useState<string | null>(null);
-  const searchBox = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setRequestId(crypto.randomUUID());
   }, []);
-
-  useEffect(() => {
-    let live = true;
-    const timer = setTimeout(() => {
-      void listSellableVariants(productSearch).then((r) => {
-        if (!live) return;
-        setResults(r?.variants ?? []);
-        if (r?.currency) setCurrency(r.currency);
-      });
-    }, 200);
-    return () => { live = false; clearTimeout(timer); };
-  }, [productSearch]);
-
-  useEffect(() => {
-    if (walkIn) return;
-    let live = true;
-    // Name or phone; waits 300ms after typing.
-    const timer = setTimeout(() => {
-      searchContacts(search, 10).then((rows) => { if (live) setContacts(rows); }).catch(() => { if (live) setContacts([]); });
-    }, 300);
-    return () => { live = false; clearTimeout(timer); };
-  }, [walkIn, search]);
 
   // The receipt is issued by a background job just after the payment: look for it a few times.
   useEffect(() => {
@@ -97,31 +72,11 @@ export function CounterSale() {
     if (!cur) return String(minor);
     return formatMoney(minor, cur, { locale });
   };
-  const estimate = cart.reduce((n, l) => n + l.variant.price_minor * l.qty, 0);
-  const room = (v: SellableVariant) => (v.available === null ? MAX_QTY : Math.min(MAX_QTY, v.available));
-
-  const add = (v: SellableVariant) => {
-    setCart((prev) => {
-      const at = prev.findIndex((l) => l.variant.id === v.id);
-      if (at < 0) return room(v) > 0 ? [...prev, { variant: v, qty: 1 }] : prev;
-      return prev.map((l, i) => (i === at ? { ...l, qty: Math.min(l.qty + 1, room(v)) } : l));
-    });
-  };
-  const setQty = (id: string, qty: number) =>
-    setCart((prev) => prev.flatMap((l) => (l.variant.id !== id ? [l] : qty <= 0 ? [] : [{ ...l, qty: Math.min(qty, room(l.variant)) }])));
-
-  // Scanner: it types the SKU and presses Enter. An exact SKU match (or the only result) goes straight in the cart.
-  const onEnter = () => {
-    const term = productSearch.trim().toLowerCase();
-    if (!term || !results) return;
-    const exact = results.find((v) => v.sku.toLowerCase() === term) ?? (results.length === 1 ? results[0] : null);
-    if (exact) { add(exact); setProductSearch(""); }
-  };
+  const estimate = linesTotal(cart);
 
   const fresh = () => {
     setRequestId(crypto.randomUUID());
-    setCart([]); setSale(null); setReceiptId(null); setReference(""); setProductSearch("");
-    searchBox.current?.focus();
+    setCart([]); setSale(null); setReceiptId(null); setReference(""); setContact(null); setWalkIn(true);
   };
 
   async function pay() {
@@ -146,14 +101,16 @@ export function CounterSale() {
     }
   }
 
+  // The role is not known yet: an owner must not read that they may not sell.
+  if (profileLoading) return null;
   if (!canSell) return <p className="p-4 text-sm text-muted-foreground">{t("adminOnly")}</p>;
 
   if (sale) {
     const ref = orderRef(sale.order);
     return (
-      <div className="mx-auto w-full max-w-lg space-y-4 p-4">
+      <div className="mx-auto w-full max-w-lg space-y-4">
         {sale.paid ? (
-          <div className="space-y-3 rounded-xl border border-border bg-card p-4 text-center">
+          <div className="space-y-3 rounded-2xl border border-border bg-card p-6 text-center">
             <CheckCircle2 className="mx-auto h-10 w-10 text-primary" />
             <h1 className="text-lg font-semibold">{t("paidTitle")}</h1>
             <p className="text-sm text-muted-foreground">
@@ -169,7 +126,7 @@ export function CounterSale() {
             <Button className="w-full" onClick={fresh}>{t("newSale")}</Button>
           </div>
         ) : (
-          <div className="space-y-3 rounded-xl border border-destructive/40 bg-card p-4">
+          <div className="space-y-3 rounded-2xl border border-border bg-card p-6">
             <h1 className="text-lg font-semibold">{t("unpaidTitle")}</h1>
             <p className="text-sm text-muted-foreground">
               {t("unpaidBody", { ref })} {sale.paymentError && t.has(`paymentErrors.${sale.paymentError}`) ? t(`paymentErrors.${sale.paymentError}`) : t("paymentErrors.generic")}
@@ -184,97 +141,54 @@ export function CounterSale() {
     );
   }
 
+  const label = "block px-1 pb-1.5 text-[13px] font-semibold text-foreground";
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-5 p-4 pb-28">
+    <div data-support-area="commerce.orders.counter" className="space-y-5">
       <PageHeader className="mb-0" title={t("title")} subtitle={t("description")} />
 
-      <section className="space-y-2" aria-label={t("customer")}>
-        <Label>{t("customer")}</Label>
-        <SegmentedControl
-          aria-label={t("customer")}
-          value={walkIn ? "walkIn" : "named"}
-          onValueChange={(v) => setWalkIn(v === "walkIn")}
-          options={[{ value: "walkIn", label: t("walkIn") }, { value: "named", label: t("namedCustomer") }]}
-        />
-        {!walkIn && (
-          <div className="space-y-2">
-            <Input aria-label={t("customerSearch")} placeholder={t("customerSearch")} value={search} onChange={(e) => setSearch(e.target.value)} />
-            {contact && <p className="text-sm font-medium">{t("chosen", { name: contact.name || contact.phone || contact.id.slice(0, 8) })}</p>}
-            <ul className="max-h-40 divide-y divide-border overflow-y-auto rounded-lg border border-border">
-              {contacts.map((c) => (
-                <li key={c.id}>
-                  <button type="button" className="w-full px-3 py-2.5 text-left text-sm hover:bg-muted" onClick={() => setContact(c)}>
-                    {c.name || c.phone || c.id.slice(0, 8)}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </section>
+      {/* The till: what is sold on the left, who pays and how on the right. */}
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <section>
+          <label htmlFor="counter-product-search" className={label}>{t("products")}</label>
+          <OrderLines id="counter-product-search" autoFocus lines={cart} onLines={setCart} onCurrency={setCurrency} money={money} />
+        </section>
 
-      <section className="space-y-2" aria-label={t("products")}>
-        <Label htmlFor="counter-product-search">{t("products")}</Label>
-        <Input id="counter-product-search" ref={searchBox} autoFocus placeholder={t("productSearch")} maxLength={100} value={productSearch}
-          onChange={(e) => setProductSearch(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onEnter(); } }} />
-        {results === null && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
-        {results !== null && results.length === 0 && <p className="text-sm text-muted-foreground">{t("noProducts")}</p>}
-        <ul className="max-h-64 divide-y divide-border overflow-y-auto rounded-lg border border-border">
-          {(results ?? []).map((v) => (
-            <li key={v.id}>
-              <button type="button" disabled={room(v) <= 0} className="flex w-full items-center justify-between gap-3 px-3 py-3 text-left text-sm hover:bg-muted disabled:opacity-50"
-                onClick={() => add(v)}>
-                <span className="min-w-0">
-                  <span className="block truncate font-medium">{v.name}</span>
-                  <span className="block text-xs text-muted-foreground">{v.sku} · {v.available === null ? t("madeToOrder") : t("stock", { count: v.available })}</span>
-                </span>
-                <span className="shrink-0 tabular-nums">{money(v.price_minor)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
+        <div className="space-y-5">
+          <section>
+            <p className={label}>{t("customer")}</p>
+            <SegmentedControl
+              aria-label={t("customer")}
+              value={walkIn ? "walkIn" : "named"}
+              onValueChange={(v) => setWalkIn(v === "walkIn")}
+              options={[{ value: "walkIn", label: t("walkIn") }, { value: "named", label: t("namedCustomer") }]}
+            />
+            {!walkIn && <div className="pt-2"><ContactField value={contact} onChange={setContact} /></div>}
+          </section>
 
-      <section className="space-y-2" aria-label={t("cart")}>
-        <Label>{t("cart")}</Label>
-        {cart.length === 0 && <p className="text-sm text-muted-foreground">{t("emptyCart")}</p>}
-        {cart.map((l) => (
-          <div key={l.variant.id} className="flex items-center gap-2 rounded-lg border border-border px-3 py-2">
+          <section>
+            <p className={label}>{t("payment")}</p>
+            <SegmentedControl
+              aria-label={t("payment")}
+              value={method}
+              onValueChange={setMethod}
+              options={[
+                { value: "cash", label: <><Banknote className="h-4 w-4" /> {t("method.cash")}</> },
+                { value: "upi", label: <><Smartphone className="h-4 w-4" /> {t("method.upi")}</> },
+              ]}
+            />
+            <Input className="mt-2" aria-label={t("reference")} placeholder={method === "upi" ? t("referenceUpi") : t("reference")} maxLength={100}
+              value={reference} onChange={(e) => setReference(e.target.value)} />
+          </section>
+
+          <div className="flex items-center gap-3 rounded-2xl bg-muted p-3 max-lg:sticky max-lg:bottom-3 max-lg:z-10 max-lg:shadow-md">
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{l.variant.name}</p>
-              <p className="text-xs tabular-nums text-muted-foreground">{money(l.variant.price_minor)}</p>
+              <p className="text-xs text-muted-foreground">{t("estimate")}</p>
+              <p className="text-lg font-semibold tabular-nums" aria-live="polite">{currency ? money(estimate) : "—"}</p>
             </div>
-            <Button type="button" variant="outline" size="icon" aria-label={t("less")} onClick={() => setQty(l.variant.id, l.qty - 1)}><Minus className="h-4 w-4" /></Button>
-            <span className="w-7 text-center text-sm tabular-nums" aria-live="polite">{l.qty}</span>
-            <Button type="button" variant="outline" size="icon" aria-label={t("more")} disabled={l.qty >= room(l.variant)} onClick={() => setQty(l.variant.id, l.qty + 1)}><Plus className="h-4 w-4" /></Button>
-            <Button type="button" variant="ghost" size="icon" aria-label={t("remove")} onClick={() => setQty(l.variant.id, 0)}><Trash2 className="h-4 w-4" /></Button>
+            <Button size="lg" className="pointer-coarse:h-11" disabled={busy || cart.length === 0 || (!walkIn && !contact) || !requestId} onClick={() => void pay()}>
+              {busy && <Loader2 className="h-4 w-4 animate-spin" />} {t("takePayment")}
+            </Button>
           </div>
-        ))}
-      </section>
-
-      <section className="space-y-2" aria-label={t("payment")}>
-        <Label>{t("payment")}</Label>
-        <SegmentedControl
-          aria-label={t("payment")}
-          value={method}
-          onValueChange={setMethod}
-          options={[
-            { value: "cash", label: <><Banknote className="h-4 w-4" /> {t("method.cash")}</> },
-            { value: "upi", label: <><Smartphone className="h-4 w-4" /> {t("method.upi")}</> },
-          ]}
-        />
-        <Input aria-label={t("reference")} placeholder={method === "upi" ? t("referenceUpi") : t("reference")} maxLength={100} value={reference} onChange={(e) => setReference(e.target.value)} />
-      </section>
-
-      <div className="fixed inset-x-0 bottom-0 border-t border-border bg-background p-3">
-        <div className="mx-auto flex max-w-2xl items-center gap-3">
-          <div className="min-w-0 flex-1">
-            <p className="text-xs text-muted-foreground">{t("estimate")}</p>
-            <p className="text-lg font-semibold tabular-nums" aria-live="polite">{money(estimate)}</p>
-          </div>
-          <Button size="lg" className="h-11 px-6" disabled={busy || cart.length === 0 || (!walkIn && !contact) || !requestId} onClick={() => void pay()}>
-            {busy && <Loader2 className="h-4 w-4 animate-spin" />} {t("takePayment")}
-          </Button>
         </div>
       </div>
     </div>

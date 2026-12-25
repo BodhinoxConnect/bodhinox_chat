@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filterAgents, formFrom, formToBody, solvedPct, type AgentView } from './agents/agent-view'
+import { draftFromSentence, filterAgents, formFrom, formToBody, quickRepliesFrom, solvedPct, type AgentView } from './agents/agent-view'
 import { parseLimit, usedPct } from './features/features-view'
 import { applyVote, type QualityView } from './quality/quality-view'
 import { filterSources, kindKey, sourceGroup, syncProgress } from './knowledge/source-view'
@@ -50,6 +50,34 @@ describe('agents tab', () => {
     const result = formToBody({ ...formFrom(null), name: 'sales', channels: [], maxTurns: '-1', mode: 'outside', from: '18:00', to: '09:00' },
       { isDefault: false, takenNames: ['Sales'] })
     expect(result).toEqual({ ok: false, errors: { name: true, goal: true, channels: true, maxTurns: true, hours: true } })
+  })
+
+  it('saves the filled Instagram quick replies and refuses long or repeated ones', () => {
+    const form = formFrom(view({ channels: ['instagram'], instagram_quick_replies: ['Prices'] }))
+    expect(form.quickReplies).toEqual(['Prices', '', ''])
+    const result = formToBody({ ...form, quickReplies: [' Prices ', '', 'Book  a visit'] }, { isDefault: false, takenNames: [] })
+    expect(result.ok && result.body.instagram_quick_replies).toEqual(['Prices', 'Book a visit'])
+    expect(quickRepliesFrom(['x'.repeat(21), '', ''])).toBeNull()
+    expect(quickRepliesFrom(['Prices', 'prices', ''])).toBeNull()
+    expect(formToBody({ ...form, quickReplies: ['A', 'a', ''] }, { isDefault: false, takenNames: [] })).toEqual({ ok: false, errors: { quickReplies: true } })
+  })
+
+  it('carries Answer voice notes only when the deployment offers it (off for a new agent)', () => {
+    expect(formFrom(null).answerVoiceNotes).toBe(false)
+    const form = formFrom(view({ answer_voice_notes: true }))
+    expect(form.answerVoiceNotes).toBe(true)
+    const body = (voice?: boolean) => { const r = formToBody(form, { isDefault: false, takenNames: [], voice }); return r.ok ? r.body : null }
+    expect(body(true)).toMatchObject({ answer_voice_notes: true })
+    expect(body(false)).not.toHaveProperty('answer_voice_notes')
+    expect(body()).toEqual(body(false))
+  })
+
+  it('carries Buttons and ready-made messages only when the deployment offers it', () => {
+    expect(formFrom(null).richReplies).toBe(false)
+    const form = formFrom(view({ rich_replies: true }))
+    const body = (richReplies?: boolean) => { const r = formToBody(form, { isDefault: false, takenNames: [], richReplies }); return r.ok ? r.body : null }
+    expect(body(true)).toMatchObject({ rich_replies: true })
+    expect(body()).not.toHaveProperty('rich_replies')
   })
 
   it('lets the default agent keep empty instructions', () => {
@@ -118,5 +146,43 @@ describe('knowledge sources table', () => {
     expect(syncProgress({ kind: 'website', status: 'crawling', pages_indexed: 0, page_limit: 10 })).toBe(4)
     expect(syncProgress({ kind: 'website', status: 'ready', pages_indexed: 5, page_limit: 10 })).toBeNull()
     expect(syncProgress({ kind: 'file', status: 'queued', pages_indexed: 0, page_limit: 1 })).toBeNull()
+  })
+})
+
+describe('draftFromSentence', () => {
+  it('picks a role and channels from one sentence and keeps the sentence as the goal', () => {
+    expect(draftFromSentence('  We run a hair   salon and take appointments on Instagram ')).toEqual({
+      role: 'bookings', channels: ['whatsapp', 'instagram'], goal: 'We run a hair salon and take appointments on Instagram',
+    })
+    expect(draftFromSentence('Answer questions about delivery and order status')?.role).toBe('orders')
+    expect(draftFromSentence('Vendemos zapatos y queremos más ventas')?.role).toBe('sales')
+    expect(draftFromSentence('A friendly helper for our bakery')?.role).toBe('support')
+    expect(draftFromSentence('Our bakery')).toEqual({ role: 'general', channels: ['whatsapp'], goal: 'Our bakery' })
+    expect(draftFromSentence('   ')).toBeNull()
+  })
+})
+
+describe('hand-over choices (v1.5-c)', () => {
+  const PERSON = '33333333-3333-4333-8333-333333333333'
+  const agent = view({ handoff_rules: { keywords: [], on_low_confidence: true, confidence_threshold: 0.5, max_turns_before_handoff: 6,
+    handoff_message_mode: 'custom', handoff_message: 'Hi', handoff_to: 'person', handoff_user_id: PERSON } })
+  const opts = { isDefault: false, takenNames: [] }
+
+  it('are sent only when the deployment offers them', () => {
+    const rules = (fallback?: boolean) => {
+      const built = formToBody(formFrom(agent), { ...opts, fallback })
+      return built.ok ? Object.keys(built.body.handoff_rules as object) : []
+    }
+    expect(rules()).toEqual(['keywords', 'max_turns_before_handoff', 'on_low_confidence', 'on_no_knowledge'])
+    expect(rules(true)).toHaveLength(9)
+    expect(formToBody(formFrom(agent), { ...opts, fallback: true }))
+      .toMatchObject({ body: { handoff_rules: { handoff_message_mode: 'custom', handoff_message: 'Hi', handoff_to: 'person', handoff_user_id: PERSON } } })
+  })
+
+  it('an incomplete choice blocks saving only when they are shown', () => {
+    const form = formFrom(agent)
+    const broken = { ...form, handoff: { ...form.handoff, message: ' ' } }
+    expect(formToBody(broken, { ...opts, fallback: true })).toEqual({ ok: false, errors: { handoff: true } })
+    expect(formToBody(broken, opts).ok).toBe(true)
   })
 })

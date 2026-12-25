@@ -28,6 +28,8 @@ interface TablePaginationProps {
   /** "Showing 1–25 of 40", already translated. */
   summary: string;
   labels: { nav: string; previous: string; next: string; page: (n: number) => string };
+  /** Beside a narrow list: only the page buttons, in the middle. The summary is still read out. */
+  compact?: boolean;
   className?: string;
 }
 
@@ -35,12 +37,13 @@ const PAGE_BTN =
   'inline-flex size-8 items-center justify-center rounded-lg text-[13px] tabular-nums transition-colors duration-150 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
 
 /** A table footer: the row summary on the left, numbered page buttons on the right. */
-export function TablePagination({ page, totalPages, onPageChange, summary, labels, className }: TablePaginationProps) {
+export function TablePagination({ page, totalPages, onPageChange, summary, labels, compact, className }: TablePaginationProps) {
   return (
-    <div className={cn('flex flex-wrap items-center justify-between gap-3 px-4 py-3', className)}>
-      <p className="text-muted-foreground text-[13px] tabular-nums">{summary}</p>
+    <div className={cn('flex flex-wrap items-center', compact ? 'justify-center px-2 py-2' : 'justify-between gap-3 px-4 py-3', className)}>
+      <p className={compact && totalPages > 1 ? 'sr-only' : 'text-muted-foreground text-[13px] tabular-nums'}>{summary}</p>
       {totalPages > 1 && (
-        <nav aria-label={labels.nav} className="flex items-center gap-1">
+        <nav aria-label={labels.nav} // Phones: the buttons share one full row, so the next arrow never drops to a line of its own.
+          className={cn('flex flex-wrap items-center max-sm:w-full max-sm:justify-between max-sm:gap-0', compact ? 'gap-0.5' : 'gap-1')}>
           <button
             type="button"
             disabled={page === 0}
@@ -48,7 +51,7 @@ export function TablePagination({ page, totalPages, onPageChange, summary, label
             aria-label={labels.previous}
             className={cn(PAGE_BTN, 'text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30')}
           >
-            <ChevronLeft className="size-4" />
+            <ChevronLeft className="size-4 rtl:-scale-x-100" />
           </button>
           {pageItems(page, totalPages).map((item, index) =>
             item === 'gap' ? (
@@ -66,7 +69,7 @@ export function TablePagination({ page, totalPages, onPageChange, summary, label
                   PAGE_BTN,
                   'min-w-8 px-2',
                   item === page
-                    ? 'bg-foreground text-background font-semibold'
+                    ? 'bg-primary/10 text-primary font-semibold'
                     : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                 )}
               >
@@ -81,7 +84,7 @@ export function TablePagination({ page, totalPages, onPageChange, summary, label
             aria-label={labels.next}
             className={cn(PAGE_BTN, 'text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30')}
           >
-            <ChevronRight className="size-4" />
+            <ChevronRight className="size-4 rtl:-scale-x-100" />
           </button>
         </nav>
       )}

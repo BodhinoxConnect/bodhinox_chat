@@ -9,12 +9,13 @@ import type { MetaCatalogProduct } from '@/lib/whatsapp/meta-api';
 import { CatalogError, connectCatalog, deleteCatalog, listCatalogs, listProducts, requestCatalogSync } from './catalog';
 import { syncCatalog, type CatalogPageFetcher } from './catalog-sync';
 import { CommerceSendError, sendCommerceMessage } from './catalog-send';
-import { UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
 
 const meta = vi.hoisted(() => ({
   catalogs: vi.fn(async () => [{ id: '0', name: 'x' }]),
   settings: vi.fn(async () => {}),
   product: vi.fn(async () => ({ messageId: 'wamid.product' })),
+  carousel: vi.fn(async () => ({ messageId: 'wamid.carousel' })),
   list: vi.fn(async () => ({ messageId: 'wamid.list' })),
   catalog: vi.fn(async () => ({ messageId: 'wamid.catalog' })),
 }));
@@ -24,6 +25,7 @@ vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
   setCommerceSettings: meta.settings,
   sendProductMessage: meta.product,
   sendProductListMessage: meta.list,
+  sendProductCarouselMessage: meta.carousel,
   sendCatalogMessage: meta.catalog,
 }));
 
@@ -85,7 +87,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp catalogues on Post
   });
   beforeEach(() => {
     meta.catalogs.mockResolvedValue([{ id: catalogMetaId, name: 'Main shop' }]);
-    for (const fn of [meta.settings, meta.product, meta.list, meta.catalog]) fn.mockClear();
+    for (const fn of [meta.settings, meta.product, meta.list, meta.catalog, meta.carousel]) fn.mockClear();
   });
   afterAll(async () => {
     if (owner) {
@@ -195,6 +197,47 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp catalogues on Post
     expect((await owner.query("SELECT status FROM outbound_intents WHERE idempotency_key=$1", [`${accountA}:${args.intentKey}`])).rows[0].status).toBe('accepted');
   });
 
+  it('sends a product carousel once, and refuses products it may not show (v3.0-h)', async () => {
+    const products = (await withTenant(asAgentA, (tx) => listProducts(tx, accountA))).products.map((p) => ({ id: p.id }));
+    expect(products).toHaveLength(2);
+    const base = { accountId: accountA, userId: agentA, role: 'agent' as const, sender: 'agent' as const, conversationId: conversationA };
+    const message = { kind: 'product_carousel' as const, body: 'Swipe', products };
+    const key = `commerce:inbox:${conversationA}:${randomUUID()}`;
+    await owner.query('UPDATE conversations SET bot_paused=false WHERE id=$1', [conversationA]);
+    expect((await sendCommerceMessage({ ...base, message, intentKey: key })).whatsappMessageId).toBe('wamid.carousel');
+    expect(meta.carousel).toHaveBeenCalledWith(expect.objectContaining({ phoneNumberId: `81${seed}`, catalogId: catalogMetaId,
+      bodyText: 'Swipe', productRetailerIds: ['A', 'SHOE-50%'] }));
+    expect((await sendCommerceMessage({ ...base, message, intentKey: key })).whatsappMessageId).toBe('wamid.carousel');
+    expect(meta.carousel).toHaveBeenCalledTimes(1);
+    expect((await owner.query("SELECT content_type,content_text,sender_type FROM messages WHERE conversation_id=$1 AND message_id='wamid.carousel'", [conversationA])).rows)
+      .toEqual([{ content_type: 'interactive', sender_type: 'agent', content_text: 'Swipe\n[Item A, Red shoe]' }]);
+    expect((await owner.query('SELECT bot_paused FROM conversations WHERE id=$1', [conversationA])).rows[0].bot_paused).toBe(true);
+    expect((await owner.query('SELECT status FROM outbound_intents WHERE idempotency_key=$1', [`${accountA}:${key}`])).rows).toEqual([{ status: 'accepted' }]);
+
+    // Hidden, from the workspace's other catalogue, or another workspace's: refused before Meta is called.
+    meta.carousel.mockClear();
+    const other = async (account: string, sku: string) => {
+      const catalog = (await owner.query("INSERT INTO whatsapp_catalogs(account_id,catalog_id,name) VALUES($1,$2,'Other') RETURNING id", [account, `7${seed}`])).rows[0].id;
+      const id = (await owner.query('INSERT INTO products(account_id,catalog_row_id,retailer_id,name) VALUES($1,$2,$3,$3) RETURNING id', [account, catalog, sku])).rows[0].id as string;
+      return { catalog, id };
+    };
+    const hidden = (await owner.query("SELECT id FROM products WHERE account_id=$1 AND retailer_id='C'", [accountA])).rows[0].id as string;
+    const mine = await other(accountA, 'OTHER-CATALOGUE'), theirs = await other(accountB, 'OTHER-WORKSPACE');
+    for (const id of [hidden, mine.id, theirs.id]) {
+      await expect(sendCommerceMessage({ ...base, intentKey: randomUUID(), message: { ...message, products: [products[0], { id }] } }))
+        .rejects.toMatchObject({ code: 'product_not_found' });
+    }
+    await owner.query('DELETE FROM whatsapp_catalogs WHERE id=ANY($1::uuid[])', [[mine.catalog, theirs.catalog]]);
+    expect(meta.carousel).not.toHaveBeenCalled();
+
+    // A timeout is unknown and never sent again.
+    meta.carousel.mockRejectedValueOnce(Object.assign(new Error('The operation timed out'), { name: 'TimeoutError' }));
+    const unclear = { ...base, message, intentKey: `commerce:inbox:${conversationA}:${randomUUID()}` };
+    await expect(sendCommerceMessage(unclear)).rejects.toBeInstanceOf(UncertainDispatchError);
+    await expect(sendCommerceMessage(unclear)).rejects.toBeInstanceOf(UncertainDispatchError);
+    expect(meta.carousel).toHaveBeenCalledTimes(1);
+  });
+
   it('refuses before sending: closed window, number without catalogue, hidden product, unknown outcome', async () => {
     const base = { accountId: accountA, userId: agentA, role: 'agent' as const, sender: 'agent' as const };
     const hidden = (await owner.query("SELECT id FROM products WHERE account_id=$1 AND retailer_id='C'", [accountA])).rows[0].id;
@@ -214,6 +257,43 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp catalogues on Post
     await expect(sendCommerceMessage(once)).rejects.toBeInstanceOf(UncertainDispatchError);
     await expect(sendCommerceMessage(once)).rejects.toBeInstanceOf(UncertainDispatchError);
     expect(meta.catalog).toHaveBeenCalledTimes(1);
+  });
+
+  it('an AI send (v1.5-f): its check runs first inside the intent, a stop is "not sent", and the row is marked as AI', async () => {
+    const base = { accountId: accountA, role: 'owner' as const, sender: 'bot' as const, conversationId: conversationA, message: { kind: 'catalog' as const, body: 'Shop' } };
+    const status = async (key: string) => (await owner.query('SELECT status FROM outbound_intents WHERE idempotency_key=$1', [`${accountA}:${key}`])).rows[0]?.status;
+    await owner.query('UPDATE conversations SET bot_paused=false, bot_paused_until=NULL WHERE id=$1', [conversationA]);
+    meta.catalog.mockClear();
+
+    // The reply's own check stood down: Meta is never called and the intent is failed, not unknown.
+    const stood = `ai-reply:${randomUUID()}`;
+    await expect(sendCommerceMessage({ ...base, intentKey: stood, beforeSend: async () => { throw new NotDispatchedError('handed over') } }))
+      .rejects.toBeInstanceOf(NotDispatchedError);
+    expect(meta.catalog).not.toHaveBeenCalled();
+    expect(await status(stood)).toBe('failed');
+
+    // Accepted: onAccepted once, and the row says the AI wrote it.
+    const onAccepted = vi.fn();
+    meta.catalog.mockResolvedValueOnce({ messageId: 'wamid.ai-catalog' });
+    const order: string[] = [];
+    await sendCommerceMessage({ ...base, intentKey: `ai-reply:${randomUUID()}`, aiGenerated: true,
+      beforeSend: async () => { order.push('check') }, onAccepted: () => { order.push('accepted'); onAccepted() } });
+    expect(order).toEqual(['check', 'accepted']);
+    expect((await owner.query("SELECT ai_generated, sender_type FROM messages WHERE conversation_id=$1 AND message_id='wamid.ai-catalog'", [conversationA])).rows)
+      .toEqual([{ ai_generated: true, sender_type: 'bot' }]);
+
+    // A chat an agent paused: with the AI's check it is "not sent"; the flow engine's send (no check) is unchanged.
+    await owner.query('UPDATE conversations SET bot_paused=true WHERE id=$1', [conversationA]);
+    const paused = `ai-reply:${randomUUID()}`;
+    await expect(sendCommerceMessage({ ...base, intentKey: paused, beforeSend: async () => {} })).rejects.toBeInstanceOf(NotDispatchedError);
+    expect(await status(paused)).toBe('failed');
+    const flow = `flow:${randomUUID()}`;
+    await expect(sendCommerceMessage({ ...base, intentKey: flow })).rejects.toBeInstanceOf(UncertainDispatchError);
+    expect(await status(flow)).toBe('unknown');
+    expect(meta.catalog).toHaveBeenCalledTimes(1);
+    // An inbox send without the flag stays a person's message.
+    expect((await owner.query("SELECT ai_generated FROM messages WHERE conversation_id=$1 AND message_id='wamid.list'", [conversationA])).rows)
+      .toEqual([{ ai_generated: false }]);
   });
 
   it('a disconnected number refuses sends and syncs, and unlinking ends the chain', async () => {

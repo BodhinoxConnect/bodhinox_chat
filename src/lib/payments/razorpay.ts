@@ -2,6 +2,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { leaseFetch as fetch } from '@/lib/jobs/lease';
 import { isCurrencyCode } from '@/lib/commerce/money';
 import { appOrigin } from '@/lib/auth/csrf';
+import { isStaging } from '@/lib/runtime/app-env';
 
 /**
  * Razorpay Payment Links client. Server only: key secrets and webhook secrets
@@ -73,20 +74,22 @@ export interface CreatePaymentLinkArgs extends RazorpayCredentials {
   expireBy?: Date;
   /** Up to 15 string notes (each ≤ 256 chars). Never put secrets here. */
   notes?: Record<string, string>;
-  /** Where Razorpay sends the customer after paying: our own /shop/ or /my-booking/ page only (isAllowedCallbackUrl). */
+  /** Where Razorpay sends the customer after paying: our own /shop/, /my-booking/ or themed shop checkout page only (isAllowedCallbackUrl). */
   callbackUrl?: string;
 }
 
 /**
- * A callback is allowed only on this app's origin under /shop/<token>[/done] or
- * /my-booking/<token>. The page it opens is read-only (design E13).
+ * A callback is allowed only on this app's origin under /shop/<token>[/done], /my-booking/<token> or the public shop's own
+ * /s/<handle>/checkout/<token>/done (orderReturnUrl, for an open shop). The page it opens is read-only (design E13). A shop's own
+ * web address is refused: the proxy sends the buyer there from here (v1.4-f).
  */
 export function isAllowedCallbackUrl(value: string, origin: string): boolean {
   if (typeof value !== 'string' || value.length > 1024) return false;
   let url: URL;
   try { url = new URL(value); } catch { return false; }
   if (url.origin !== origin || url.username || url.password || url.search || url.hash) return false;
-  return /^\/(shop|my-booking)\/[A-Za-z0-9_-]{1,100}(\/done)?$/.test(url.pathname);
+  return /^\/(shop|my-booking)\/[A-Za-z0-9_-]{1,100}(\/done)?$/.test(url.pathname)
+    || /^\/s\/[a-z0-9][a-z0-9-]{1,38}[a-z0-9]\/checkout\/[A-Za-z0-9_-]{43}\/done$/.test(url.pathname);
 }
 
 const REFERENCE = /^[A-Za-z0-9_-]{16,40}$/;
@@ -98,6 +101,8 @@ export function newReferenceId(): string {
 
 function authHeader({ keyId, keySecret }: RazorpayCredentials): string {
   if (!keyId || !keySecret) throw new RazorpayError('auth', null);
+  // Staging (APP_ENV) only ever uses Razorpay test keys; a live key is refused before any request.
+  if (isStaging() && keyMode(keyId) !== 'test') throw new RazorpayError('auth', null);
   return `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}`;
 }
 
@@ -314,6 +319,19 @@ export interface RazorpayPayment {
   amountRefundedMinor: number;
   /** Unix seconds. */
   createdAt: number | null;
+  /** The Razorpay order it was paid against (WhatsApp Pay), when well-formed. */
+  orderId: string | null;
+  /** notes.bodhinox_reference, when a well-formed string. */
+  notesReference: string | null;
+}
+
+export const ORDER_ID = /^order_[A-Za-z0-9]{1,40}$/;
+const NOTES_REFERENCE = /^[A-Za-z0-9_-]{1,40}$/;
+
+function notesReferenceOf(notes: unknown): string | null {
+  if (!notes || typeof notes !== 'object' || Array.isArray(notes)) return null;
+  const value = (notes as Record<string, unknown>).bodhinox_reference;
+  return typeof value === 'string' && NOTES_REFERENCE.test(value) ? value : null;
 }
 
 /** Reads one payment by id with the tenant's keys. Throws RazorpayError. */
@@ -331,6 +349,33 @@ export async function fetchPayment(args: RazorpayCredentials & { id: string }): 
     method: typeof raw.method === 'string' && /^[a-z_]{1,32}$/.test(raw.method) ? raw.method : null,
     amountRefundedMinor: int(raw.amount_refunded),
     createdAt: typeof raw.created_at === 'number' && raw.created_at > 0 ? raw.created_at : null,
+    orderId: typeof raw.order_id === 'string' && ORDER_ID.test(raw.order_id) ? raw.order_id : null,
+    notesReference: notesReferenceOf(raw.notes),
+  };
+}
+
+export interface RazorpayOrder {
+  id: string;
+  amountMinor: number;
+  currency: string;
+  status: string;
+  /** The order's receipt, when it is a well-formed reference. */
+  receipt: string | null;
+  notesReference: string | null;
+}
+
+/** Reads one order by id with the tenant's keys (WhatsApp Pay reference binding). Ids, amounts and statuses only. Throws RazorpayError. */
+export async function fetchOrder(args: RazorpayCredentials & { id: string }): Promise<RazorpayOrder> {
+  if (!ORDER_ID.test(args.id)) throw new RazorpayError('invalid_request', null);
+  const raw = await call(args, `/orders/${args.id}`);
+  if (raw.id !== args.id) throw new RazorpayError('unknown', null);
+  return {
+    id: args.id,
+    amountMinor: typeof raw.amount === 'number' && Number.isSafeInteger(raw.amount) && raw.amount >= 0 ? raw.amount : 0,
+    currency: typeof raw.currency === 'string' ? raw.currency.slice(0, 8) : '',
+    status: typeof raw.status === 'string' ? raw.status.slice(0, 32) : 'unknown',
+    receipt: typeof raw.receipt === 'string' && NOTES_REFERENCE.test(raw.receipt) ? raw.receipt : null,
+    notesReference: notesReferenceOf(raw.notes),
   };
 }
 

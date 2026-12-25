@@ -1,15 +1,22 @@
 "use client";
 
 /**
- * Commerce → Settings → Marketing (store plan Phase 8, batch 6): email and order-confirmation settings, email campaigns, referrals and
+ * Commerce → Settings → Marketing (store plan Phase 8, batch 6): email and order-confirmation settings, the abandoned cart series, browse reminders, win-back messages, email campaigns, referrals and
  * affiliates, and the link-in-bio page. Admins edit; agents read (every API and its table enforce the same rule).
  */
 import { useCallback, useState } from "react";
 import type { MarketingSettings } from "@/lib/commerce/marketing-settings";
+import { BrowseReminderCard } from "./browse-reminder-card";
+import { CartSeriesCard } from "./cart-series-card";
 import { EmailCampaignsCard } from "./email-campaigns-card";
 import { LinkPageCard } from "./link-page-card";
+import { LinkPageGridCard } from "./link-page-grid-card";
+import { LinkPageStatsCard } from "./link-page-stats-card";
 import { MarketingSettingsCard } from "./marketing-settings-card";
 import { ReferralsCard } from "./referrals-card";
+import { CodFollowupCard } from "./cod-followup-card";
+import { PaymentNudgesCard } from "./payment-nudges-card";
+import { WinbackCard } from "./winback-card";
 
 export function MarketingPanel({ canEdit, currency }: { canEdit: boolean; currency: string }) {
   const [connected, setConnected] = useState(false);
@@ -19,9 +26,16 @@ export function MarketingPanel({ canEdit, currency }: { canEdit: boolean; curren
   return (
     <>
       <MarketingSettingsCard canEdit={canEdit} currency={currency} onChanged={onChanged} />
+      <CartSeriesCard canEdit={canEdit} />
+      <BrowseReminderCard canEdit={canEdit} />
+      <WinbackCard canEdit={canEdit} />
+      <PaymentNudgesCard canEdit={canEdit} />
+      <CodFollowupCard canEdit={canEdit} />
       <EmailCampaignsCard canEdit={canEdit} connected={connected} />
       <ReferralsCard canEdit={canEdit} refreshKey={version} />
       <LinkPageCard canEdit={canEdit} />
+      <LinkPageGridCard canEdit={canEdit} />
+      <LinkPageStatsCard />
     </>
   );
 }

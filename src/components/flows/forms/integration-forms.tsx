@@ -20,11 +20,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { authFetch } from "@/lib/auth/client";
+import { TemplateTtlNote } from "@/components/templates/template-ttl-note";
 import type { ApiRequestNodeConfig, SendTemplateNodeConfig } from "@/lib/flows/types";
+import { useFlowEditor } from "../flow-editor-state";
 import type { BuilderNode } from "../shared";
 import { NextNodeRow } from "./fields";
 import { FLOW_OFFER_MAX_MINUTES } from "@/lib/whatsapp/template-send-params";
-import { useApprovedTemplates, useAssignableMembers, useFlowList, type FlowTemplate } from "./use-pickers";
+import { useApprovedTemplates, useAssignableMembers, useFlowList, startableFlows, type FlowTemplate } from "./use-pickers";
 
 type T = ReturnType<typeof useTranslations>;
 type Patch = (patch: Record<string, unknown>) => void;
@@ -99,6 +101,7 @@ export function SendTemplateForm({ node, allNodes, onUpdateConfig, t }: FormProp
         <p className={help}>{t("templateHelp")}</p>
       </div>
       {selected && <p className="whitespace-pre-wrap rounded-md bg-muted p-2 text-xs text-muted-foreground">{selected.body_text}</p>}
+      {selected && <TemplateTtlNote seconds={selected.message_send_ttl_seconds} />}
       {params.map((value, i) => (
         <div key={i}>
           <label htmlFor={`tpl-${node.node_key}-p${i}`} className={label}>{t("templateParam", { n: i + 1 })}</label>
@@ -111,7 +114,7 @@ export function SendTemplateForm({ node, allNodes, onUpdateConfig, t }: FormProp
         </div>
       ))}
       {cfg.location && (
-        <div className="space-y-2 rounded-md border border-border p-2">
+        <div className="space-y-2 rounded-xl border border-border/70 p-2">
           <p className="text-xs font-medium">{t("templateLocation")}</p>
           <div className="grid grid-cols-2 gap-2">
             {(["latitude", "longitude"] as const).map((k) => (
@@ -377,7 +380,7 @@ export function ApiRequestForm({ node, allNodes, onUpdateConfig, t }: FormProps)
           {testing && <Loader2 className="size-3.5 animate-spin" />} {t("testRequest")}
         </Button>
         {result && ("failed" in result ? (
-          <p role="alert" className="text-xs text-red-500">{result.failed}</p>
+          <p role="alert" className="text-xs text-red-600 dark:text-red-400">{result.failed}</p>
         ) : (
           <div className="space-y-1 text-xs" data-testid="api-test-result">
             <p className="text-foreground">
@@ -435,8 +438,9 @@ export function AssignAgentForm({ node, allNodes, onUpdateConfig, t }: FormProps
 }
 
 export function ConnectFlowForm({ node, onUpdateConfig, t }: FormProps) {
-  const flows = useFlowList();
+  const { channelScope } = useFlowEditor();
   const flowId = typeof node.config.flow_id === "string" ? node.config.flow_id : "";
+  const flows = startableFlows(useFlowList(), channelScope, flowId);
   return (
     <div>
       <label htmlFor={`connect-${node.node_key}`} className={label}>{t("connectTarget")}</label>

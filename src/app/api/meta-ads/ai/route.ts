@@ -1,7 +1,8 @@
 // POST /api/meta-ads/ai — admin, CSRF. AI help for the Create ad dialog.
-//   { action: 'copy', kind, brief, language? } -> 200 { variants: [{ primaryText, headline, description }] }
-//   { action: 'image', adAccountId, prompt } -> 200 { hash, url, preview } — the image is made by the
-//     workspace's AI provider (Gemini or OpenAI) and uploaded to the ad account's image library.
+//   { action: 'copy', kind, brief, language?, tone? } -> 200 { variants: [{ primaryText, headline, description }] }
+//   { action: 'image', adAccountId, prompt, shape? } -> 200 { hash, url, preview } — the image is made by
+//     the workspace's AI provider (Gemini or OpenAI) and uploaded to the ad account's image library.
+//     tone: direct | warm | urgent. shape: square (default) | portrait (3:4) | tall (9:16).
 // Suggestions only: nothing is created until the admin submits the ad. Each request is billed as one AI
 // message. 503 meta_ads_not_enabled / manage_not_enabled, 400 invalid_request / ai_not_configured /
 // image_not_supported, 403, 422 image_refused, 429, 502. The brief, prompt and output are never logged.
@@ -11,7 +12,7 @@ import { requireRole } from '@/lib/auth/account';
 import { assertMutation, requireSession } from '@/lib/auth/session';
 import { loadAiConfig } from '@/lib/ai/config';
 import { requestMeter, ROUTE_GENERATION_TOKENS } from '@/lib/ai/budget';
-import { AD_BRIEF_MAX, AD_IMAGE_PROMPT_MAX, canGenerateImages, generateAdImage, suggestAdCopy, type AdCopyKind } from '@/lib/ai/ad-creative';
+import { AD_BRIEF_MAX, AD_IMAGE_PROMPT_MAX, AD_IMAGE_SHAPES, AD_TONES, canGenerateImages, generateAdImage, suggestAdCopy, type AdCopyKind, type AdImageShape, type AdTone } from '@/lib/ai/ad-creative';
 import { AiError } from '@/lib/ai/types';
 import { metaAdsConfig, metaAdsManageEnabled } from '@/lib/meta-ads/config';
 import { isAdImage, uploadImageForAd } from '@/lib/meta-ads/create';
@@ -19,7 +20,7 @@ import { actorOf, metaAdsErrorResponse, metaAdsRouteError, notEnabledResponse, N
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
-const KINDS: readonly AdCopyKind[] = ['whatsapp', 'instagram_direct', 'lead_form', 'website'];
+const KINDS: readonly AdCopyKind[] = ['whatsapp', 'instagram_direct', 'lead_form', 'website', 'messenger'];
 /** An image generation is a large token spend; reserve generously, settle the estimate. */
 const IMAGE_TOKENS = 4_000;
 
@@ -46,9 +47,10 @@ export async function POST(request: Request) {
       const kind = body?.kind as AdCopyKind;
       const brief = typeof body?.brief === 'string' ? body.brief.trim() : '';
       const language = typeof body?.language === 'string' && /^[A-Za-z ()-]{2,40}$/.test(body.language) ? body.language : null;
-      if (!KINDS.includes(kind) || !brief || brief.length > AD_BRIEF_MAX) return metaAdsErrorResponse('invalid_request');
-      const meter = requestMeter(accountId, ROUTE_GENERATION_TOKENS, { conversationId: null, mode: 'draft', provider: config.provider, model: config.model });
-      const variants = await suggestAdCopy({ config, kind, brief, language, hooks: meter.hooks }).catch(async (error: unknown) => {
+      const tone = body?.tone as AdTone | undefined;
+      if (!KINDS.includes(kind) || !brief || brief.length > AD_BRIEF_MAX || (tone !== undefined && !AD_TONES.includes(tone))) return metaAdsErrorResponse('invalid_request');
+      const meter = requestMeter(accountId, ROUTE_GENERATION_TOKENS, { conversationId: null, mode: 'draft', provider: config.provider, model: config.model, keySource: config.keySource });
+      const variants = await suggestAdCopy({ config, kind, brief, language, tone, hooks: meter.hooks }).catch(async (error: unknown) => {
         await meter.finish(error);
         throw error;
       });
@@ -58,13 +60,14 @@ export async function POST(request: Request) {
 
     const adAccountId = typeof body?.adAccountId === 'string' ? body.adAccountId : '';
     const prompt = typeof body?.prompt === 'string' ? body.prompt.trim() : '';
-    if (!/^\d{1,32}$/.test(adAccountId) || !prompt || prompt.length > AD_IMAGE_PROMPT_MAX) return metaAdsErrorResponse('invalid_request');
+    const shape = body?.shape as AdImageShape | undefined;
+    if (!/^\d{1,32}$/.test(adAccountId) || !prompt || prompt.length > AD_IMAGE_PROMPT_MAX || (shape !== undefined && !AD_IMAGE_SHAPES.includes(shape))) return metaAdsErrorResponse('invalid_request');
     if (!canGenerateImages(config)) return NextResponse.json({ error: 'image_not_supported' }, { status: 400, headers: NO_STORE });
-    const meter = requestMeter(accountId, IMAGE_TOKENS, { conversationId: null, mode: 'draft', provider: config.provider, model: config.model });
+    const meter = requestMeter(accountId, IMAGE_TOKENS, { conversationId: null, mode: 'draft', provider: config.provider, model: config.model, keySource: config.keySource });
     let bytes: Uint8Array;
     try {
       await meter.hooks.beforeAttempt();
-      bytes = await generateAdImage(config, prompt);
+      bytes = await generateAdImage(config, prompt, undefined, shape);
       meter.hooks.afterAttempt(null, { promptChars: prompt.length, outputChars: IMAGE_TOKENS * 4 });
       await meter.finish();
     } catch (error) {

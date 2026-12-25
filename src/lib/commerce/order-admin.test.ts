@@ -110,6 +110,15 @@ describe('orders csv', () => {
     expect(row).toContain('"Happy birthday","2026-12-05","9am - 12pm","Wrap: yes"');
   });
 
+  it('names a store order by the number its store shows, guarded, and never by the store id', () => {
+    const store = '22222222-2222-4222-8222-222222222222';
+    const row = (over: object) => orderCsvRow({ ...order, ...over } as OrderListItem, false, 'Asia/Kolkata');
+    expect(row({ source: 'shopify', external_id: '450789469', external_number: '#1001' })).toMatch(/^"#1001",.*"shopify"/);
+    const woo = row({ source: 'woocommerce', external_id: `${store}:77`, external_number: null });
+    expect(woo).toMatch(/^"#77",/);
+    expect(woo).not.toContain(store);
+  });
+
   it('masks the number for a member who cannot see it', () => {
     const row = orderCsvRow(order, true, 'Asia/Kolkata');
     expect(row).not.toContain('9876543210');

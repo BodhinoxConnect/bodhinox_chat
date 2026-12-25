@@ -120,6 +120,11 @@ export interface Contact {
   owner_id?: string | null;
   /** Instagram-only subscription (Stage 5); opted_out_at stays the WhatsApp STOP. */
   instagram_opted_out_at?: string | null;
+  /** v1.1-i: SMS consent (import only; nothing sends SMS) and privacy consent (website chat form). */
+  sms_opted_in_at?: string | null;
+  sms_opted_out_at?: string | null;
+  privacy_consent_at?: string | null;
+  privacy_policy_version?: string | null;
   avatar_url?: string;
   created_at: string;
   updated_at: string;
@@ -179,8 +184,12 @@ export type ConversationStatus = 'open' | 'pending' | 'closed';
  */
 export type Channel = 'whatsapp' | 'instagram';
 
-/** The channel a conversation is on (Phase 11). Read-only for the browser. */
-export type ConversationChannel = Channel;
+/**
+ * The channel a conversation is on (Phase 11). Read-only for the browser. 'webchat' (V1.2 website chat)
+ * is a conversation channel only, not an app section: no webchat row exists before v1.2-w2.
+ * left-e: also the channel a flow runs on (flow scope 'webchat', WEBCHAT_FLOWS_ENABLED).
+ */
+export type ConversationChannel = Channel | 'webchat';
 
 /** AI comment replies (Stage 3): the comment's classified tone and what it asks for. */
 export const INSTAGRAM_AI_COMMENT_SENTIMENTS = ['positive', 'neutral', 'negative'] as const;
@@ -260,6 +269,10 @@ export type ScheduledReplyReason = (typeof SCHEDULED_REPLY_REASONS)[number];
 export const AUTO_ASSIGN_MODES = ['off', 'basic', 'rules'] as const;
 export type AutoAssignMode = (typeof AUTO_ASSIGN_MODES)[number];
 
+/** ie-c, workspace_inbox_settings.auto_assign_method: who gets the next chat when several members share them. */
+export const AUTO_ASSIGN_METHODS = ['round_robin', 'fewest_open'] as const;
+export type AutoAssignMethod = (typeof AUTO_ASSIGN_METHODS)[number];
+
 /** workspace_inbox_settings.agent_visibility: `all` is the behaviour before Stage 5. */
 export const AGENT_VISIBILITY_MODES = ['all', 'assigned_or_team'] as const;
 export type AgentVisibility = (typeof AGENT_VISIBILITY_MODES)[number];
@@ -279,17 +292,54 @@ export interface InboxBehaviourSettings {
   agent_reply_pause_minutes: number | null;
   auto_assign_mode: AutoAssignMode;
   agent_visibility: AgentVisibility;
+  /** v1.1-d: minutes before one reminder about an AI handoff nobody took; 0 = off. */
+  handoff_reminder_minutes: number;
+  /** v1.3-q: opening an unread WhatsApp chat shows the customer blue ticks (acts only while READ_RECEIPTS_ENABLED is on). */
+  send_read_receipts: boolean;
+  /** left-c: a WhatsApp message the customer deleted keeps its content, with a label (acts only while WHATSAPP_MESSAGE_DELETE_ENABLED is on). */
+  keep_customer_deleted_messages: boolean;
+  /** ie-c: in turn, or the member with the fewest open chats (acts only while ROUTING_WORKLOAD_ENABLED is on). */
+  auto_assign_method: AutoAssignMethod;
+  /** v3.0-a: a member's resolve gives the chat back to the bot (acts only while RESOLVE_HANDBACK_ENABLED is on). */
+  resolve_handback_enabled: boolean;
+  /** v3.0-a: a member's resolve writes an AI summary note (acts only while RESOLVE_SUMMARY_ENABLED is on). */
+  resolve_summary_enabled: boolean;
+  /** v3.0-d: the assignee becomes the owner of a contact without one (acts only while CONTACT_OWNER_AUTO_ENABLED is on). */
+  auto_contact_owner: boolean;
 }
 
 export const DEFAULT_INBOX_BEHAVIOUR: InboxBehaviourSettings = {
   agent_reply_pause_minutes: null,
   auto_assign_mode: 'rules',
   agent_visibility: 'all',
+  handoff_reminder_minutes: 15,
+  send_read_receipts: false,
+  keep_customer_deleted_messages: false,
+  auto_assign_method: 'round_robin',
+  resolve_handback_enabled: true,
+  resolve_summary_enabled: false,
+  auto_contact_owner: false,
 };
 
 /** The Stage 5 inbox setting keys; a PUT that leaves one out keeps the stored value. */
-export const INBOX_BEHAVIOUR_KEYS = ['agent_reply_pause_minutes', 'auto_assign_mode', 'agent_visibility'] as const satisfies
-  readonly (keyof InboxBehaviourSettings)[];
+export const INBOX_BEHAVIOUR_KEYS = [
+  'agent_reply_pause_minutes', 'auto_assign_mode', 'agent_visibility', 'handoff_reminder_minutes', 'send_read_receipts',
+  'keep_customer_deleted_messages',
+  'auto_assign_method',
+  'resolve_handback_enabled',
+  'resolve_summary_enabled',
+  'auto_contact_owner',
+] as const satisfies readonly (keyof InboxBehaviourSettings)[];
+
+/**
+ * v3.0-c: what a settings card leaves out of its PUT unless it is that card's own setting. The away reply
+ * mode belongs to the working hours card: sent from another card, a stale 'customer' would undo a saved
+ * 'note' and customers would get away messages again.
+ */
+export const OTHER_CARD_INBOX_KEYS = [...INBOX_BEHAVIOUR_KEYS, 'away_reply_mode'] as const;
+
+/** v1.1-d: the handoff reminder delay the database check allows (0 = off). */
+export const HANDOFF_REMINDER_LIMITS = { minMinutes: 0, maxMinutes: 1440 } as const;
 
 /** Sizes the Stage 5 tables check. */
 export const STAGE5_LIMITS = {
@@ -346,10 +396,26 @@ export interface ScheduledReply {
 
 export interface Conversation {
   bot_paused?: boolean;
+  /** Stage 5: NULL with bot_paused pauses until resumed; a time ends the pause then. */
+  bot_paused_until?: string | null;
+  /** v1.1-c: newest reply sent from the WhatsApp Business phone app (server-managed). */
+  phone_app_reply_at?: string | null;
+  /** v1.1-c: the end time the phone-app pause wrote; equals bot_paused_until while that pause runs. */
+  phone_app_paused_until?: string | null;
+  /** spam-a: set while the chat is in Spam (server-managed; read only while the switch is on). */
+  spam_at?: string | null;
+  /** v3.0-a: when it was archived (server-managed; read only while the switch is on; see isArchived in inbox-filters.ts). */
+  archived_at?: string | null;
+  /** spam-a: why it is in Spam: a fixed code, never the text. */
+  spam_reason?: 'manual' | 'link' | 'blocked_word' | 'repeated' | 'ai' | null;
+  /** spam-a: a person chose "Not spam"; the rules never move the chat again. */
+  spam_cleared_at?: string | null;
   /** Fixed by the inbound pipeline; send routes derive the channel from the row, never from a client. */
   channel?: ConversationChannel;
   /** The Instagram account an Instagram conversation is on; null for WhatsApp. */
   instagram_account_id?: string | null;
+  /** The website chat widget a 'webchat' conversation is on (V1.2); null otherwise. */
+  web_widget_id?: string | null;
   id: string;
   user_id: string;
   contact_id: string;
@@ -361,6 +427,9 @@ export interface Conversation {
   last_customer_message_at?: string | null;
   /** Latest successful non-template business reply, maintained by PostgreSQL. */
   last_reply_at?: string | null;
+  /** ie-d: the newest ad referral and the first answer to it; only in the inbox From ads view, while AD_LEAD_FOLLOWUP_ENABLED is on. */
+  ad_referral_at?: string | null;
+  ad_first_reply_at?: string | null;
   unread_count: number;
   created_at: string;
   updated_at: string;
@@ -412,6 +481,17 @@ export const NOTIFICATION_TYPES = [
   'appointment_no_show',
   'automation_notice',
   'webhook_disabled',
+  'support_update',
+  'flow_failed',
+  'handoff_unassigned',
+  'incoming_call',
+  'missed_call',
+  'new_message_any',
+  'new_lead',
+  'template_approved',
+  'ai_key_failing',
+  'automation_summary',
+  'task_due',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -478,6 +558,10 @@ export interface Message {
   message_id?: string;
   status: MessageStatus;
   created_at: string;
+  /** When WhatsApp reported each delivery step (outbound; null before migration 20270120 or when not reported). */
+  sent_at?: string | null;
+  delivered_at?: string | null;
+  read_at?: string | null;
   reply_to_message_id?: string;
   /**
    * Only set when `content_type === 'interactive'` — the stable id of
@@ -508,6 +592,18 @@ export interface Message {
   error_code?: number | null;
   error_title?: string | null;
   error_details?: string | null;
+  /** Browser only: why a send was refused before it was stored (v1.3-l). Never saved or sent to the server. */
+  failure_reason?: import('@/lib/whatsapp/failure-reasons').FailureReasonId;
+  /** WhatsApp Business app coexistence: 'history' (imported) or 'echo' (sent from the phone app). */
+  coexistence_origin?: 'history' | 'echo' | null;
+  /** v1.1-r: deleted by the customer, or by the business in the WhatsApp Business app; the content is cleared. */
+  deleted_by_customer_at?: string | null;
+  deleted_in_phone_app_at?: string | null;
+  /** v2.4-j: hidden from the team; only owners and admins ever receive such a row. */
+  hidden_at?: string | null;
+  hidden_by?: string | null;
+  /** v3.0-h: the catalogue product the customer asked about (Meta's product_retailer_id); the card is loaded from /api/inbox/messages/[id]/product. */
+  referred_product_retailer_id?: string | null;
 }
 
 export type ReactionActor = 'customer' | 'agent';
@@ -569,6 +665,8 @@ export type TemplateButton =
   | { type: 'URL'; text: string; url: string; example?: string }
   | { type: 'PHONE_NUMBER'; text: string; phone_number: string }
   | { type: 'COPY_CODE'; text: string; example: string }
+  /** left-a: starts a WhatsApp call to the number that sent the template. */
+  | { type: 'VOICE_CALL'; text: string }
   /**
    * Opens a WhatsApp form (Meta Flow). `flow_id` is the form's Meta flow
    * id; each send carries a fresh flow token so the submission maps back.
@@ -601,8 +699,19 @@ export interface AuthTemplateOptions {
   /** 1-90 minutes; shown as a footer by Meta when set. */
   code_expiration_minutes?: number;
   add_security_recommendation?: boolean;
-  otp_type: 'COPY_CODE';
+  /** ONE_TAP: Android fills the code in the business's own app; other phones show the copy-code button (v3.1-d). */
+  otp_type: 'COPY_CODE' | 'ONE_TAP';
   button_text?: string;
+  /** ONE_TAP: the autofill button's text, at most 25 characters. */
+  autofill_text?: string;
+  /** ONE_TAP: one to five Android apps that may read the code. */
+  supported_apps?: AuthSupportedApp[];
+}
+
+/** An Android app a one-tap code may be filled into: its package name and 11-character signing hash. */
+export interface AuthSupportedApp {
+  package_name: string;
+  signature_hash: string;
 }
 
 export interface LimitedTimeOffer {
@@ -629,6 +738,8 @@ export interface MessageTemplate {
   cards?: CarouselCard[];
   auth_options?: AuthTemplateOptions;
   lto?: LimitedTimeOffer;
+  /** Seconds Meta keeps trying to deliver; null = Meta's default, -1 = 30 days (lib/whatsapp/template-ttl.ts). */
+  message_send_ttl_seconds?: number | null;
   status?: MessageTemplateStatus;
   meta_template_id?: string;
   /** The WABA the template was submitted to or synced from; null for a local draft or a template from before multi-number. */
@@ -638,6 +749,12 @@ export interface MessageTemplate {
   submission_error?: string;
   last_submitted_at?: string;
   created_at: string;
+  /** v3.1-d: hidden from members' lists; what already uses the template keeps sending. */
+  archived_at?: string | null;
+  /** v3.1-d: waiting for the delete job. */
+  delete_requested_at?: string | null;
+  /** v3.1-d: why the last requested delete stopped (template-delete-job.ts TemplateDeleteError). */
+  delete_error?: string | null;
 }
 
 export interface Pipeline {
@@ -645,6 +762,8 @@ export interface Pipeline {
   user_id: string;
   name: string;
   created_at: string;
+  /** v1.3-i: closing-date reminders, days before (0 to 30); null = off. */
+  closing_reminder_days?: number | null;
 }
 
 export interface PipelineStage {
@@ -682,6 +801,8 @@ export interface Deal {
   closed_at?: string | null;
   /** Optional short note kept while the deal is lost. */
   lost_reason?: string | null;
+  /** v1.3-i: open tasks on the deal this member can see; absent while TASKS_ON_LEADS_ENABLED is off. */
+  open_tasks?: number;
   contact?: Contact;
   stage?: PipelineStage;
   assignee?: Profile;
@@ -690,7 +811,7 @@ export interface Deal {
 export type BroadcastStatus =
   'draft' | 'scheduled' | 'sending' | 'sent' | 'failed' | 'cancelled' | 'paused';
 export type RecipientStatus =
-  'pending' | 'sent' | 'delivered' | 'read' | 'replied' | 'failed' | 'cancelled';
+  'pending' | 'sent' | 'delivered' | 'read' | 'replied' | 'failed' | 'cancelled' | 'held';
 
 export interface Broadcast {
   id: string;
@@ -705,6 +826,10 @@ export interface Broadcast {
   kind?: 'standard' | 'api';
   /** Destination of a click-tracked link button. */
   tracked_url?: string | null;
+  /** Link tags added to tracked_url when someone clicks (ie-b). */
+  utm_source?: string | null;
+  utm_medium?: string | null;
+  utm_campaign?: string | null;
   /** Recipients who clicked the tracked link at least once. */
   click_count?: number;
   /** 'whatsapp' (approved template) or 'instagram' (free text inside the 24-hour window). */
@@ -713,10 +838,32 @@ export interface Broadcast {
   message_text?: string | null;
   /** When a member paused it; null while not paused. */
   paused_at?: string | null;
+  /**
+   * Why the system paused it: a Meta refusal (lib/whatsapp/send-refusals), or a template still in review or changed
+   * during it (lib/broadcasts/awaiting-template), or a cost cap (lib/broadcasts/cost-cap); null for a member's pause.
+   */
+  pause_reason?: 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'token_invalid' | 'awaiting_template' | 'template_changed' | 'cost_cap' | null;
+  /** ie-e: the campaign's cost cap in paise of Meta's list prices; null = none. */
+  cost_cap_minor?: number | string | null;
+  /** v3.1-a: people with a missing value were skipped or sent the value empty; null = sent empty, as before. */
+  missing_value_mode?: 'skip' | 'send_empty' | null;
+  /** v3.1-a: each person gets their own header file of this kind. */
+  person_media_kind?: 'image' | 'video' | 'document' | null;
+  /** ie-e: why the last cost pause happened; read only while pause_reason is 'cost_cap'. */
+  cost_cap_hit?: 'campaign' | 'month' | 'unpriced' | null;
+  /** ie-e: an admin chose to send people without a price, uncounted. */
+  cost_unpriced_allowed?: boolean;
+  /** v1.3-p: the tag for contacts whose message fails; null = none. `failed_tag_invalid_only`: only Meta's "cannot receive" failures. */
+  failed_tag_id?: string | null;
+  failed_tag_invalid_only?: boolean;
+  /** v1.4-e: 'marketing_api' when at least one message used Meta's optimised marketing delivery. */
+  send_route?: 'marketing_api' | null;
   /** When it first started sending (set by the database on the move to 'sending'). */
   started_at?: string | null;
   /** When it last finished ('sent' or 'failed'); null while sending again. */
   finished_at?: string | null;
+  /** When a member archived it (v3.1-c); null = in the normal list. */
+  archived_at?: string | null;
   status: BroadcastStatus;
   total_recipients: number;
   sent_count: number;
@@ -748,6 +895,12 @@ export interface BroadcastRecipient {
   read_at?: string;
   replied_at?: string;
   error_message?: string;
+  /** Meta's numeric error code for a failed send; 131049 and 131026 are final (never retried). Negative: our own skip. */
+  error_code?: number | null;
+  /** v3.1-a: this person's own header picture or file. */
+  header_media_url?: string | null;
+  /** The A/B version this person gets (v1.4-l); null without a test, and while this person is held back (v1.4-m). */
+  variant_id?: string | null;
   /**
    * Meta's message id, persisted when the broadcast send succeeds so
    * the webhook can mirror status updates back onto the recipient row.

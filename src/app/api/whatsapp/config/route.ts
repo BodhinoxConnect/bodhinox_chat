@@ -6,7 +6,7 @@ import { PlanLimitError } from '@/lib/billing/entitlements'
 import { requireWhatsAppNumberRoom } from '@/lib/billing/limits'
 import { ensureChannelEnabled } from '@/lib/channels/workspace'
 import { demoWorkspaceResponse, isDemoWorkspace } from '@/lib/platform/demo'
-import { resolveWhatsAppAccount } from '@/lib/repositories/routing'
+import { isWabaHeldElsewhereError, resolveWhatsAppAccount, wabaHeldElsewhere } from '@/lib/repositories/routing'
 import { createHash } from 'node:crypto'
 import { Prisma } from '@prisma/client'
 import {
@@ -34,6 +34,7 @@ import { getT } from '@/lib/i18n/translate'
 import { DISPLAY_NAME_MAX, disconnectAndReport, disconnectResponse } from '@/lib/whatsapp/number-admin'
 import { getNumberConfig, isNumberDisconnected, listNumbers, NoNumberError, type NumberConfig } from '@/lib/whatsapp/numbers'
 import { reuploadFormsKey } from '@/lib/whatsapp/forms/keys'
+import { displayPhoneDigits } from '@/lib/whatsapp/phone-health'
 
 const t = getT('Api')
 const tn = getT('whatsappNumbers')
@@ -286,6 +287,12 @@ export async function POST(request: Request) {
     // whatsapp_config_phone_number_id_connected_key ignore such rows.
     const claimed = await resolveWhatsAppAccount(phone_number_id)
     if (claimed && claimed !== accountId) return NextResponse.json({ error: t('whatsappConfig.numberLinkedElsewhere') }, { status: 409 })
+    // One WABA, one workspace: its template and account webhooks route by WABA.
+    // Checked before any Meta call; the whatsapp_config_waba_single_workspace
+    // trigger refuses the save if another workspace won a race meanwhile.
+    if (waba_id && await wabaHeldElsewhere(waba_id, accountId)) {
+      return NextResponse.json({ error: t('whatsappConfig.wabaLinkedElsewhere'), field: 'waba_id' }, { status: 409 })
+    }
 
     // Verify credentials with Meta BEFORE saving
     let phoneInfo
@@ -482,7 +489,12 @@ export async function POST(request: Request) {
       registered_at: registrationError ? null : registeredAt,
       subscribed_apps_at: subscribedAppsAt ?? null,
       last_registration_error: registrationError,
+      // A new token Meta just accepted ends a "reconnect needed" state.
+      health_error: null,
+      health_error_at: null,
       updated_at: new Date().toISOString(),
+      // Meta's per-number webhooks (quality, name, security) name the number by it.
+      ...(displayPhoneDigits(phoneInfo?.display_phone_number) ? { display_phone_number: displayPhoneDigits(phoneInfo?.display_phone_number) } : {}),
     }
 
     // A new number gets Meta's verified name and display phone as its label,
@@ -533,6 +545,9 @@ export async function POST(request: Request) {
       // workspace connected it between the check and this write.
       if (code === 'P2002') {
         return NextResponse.json({ error: t('whatsappConfig.numberLinkedElsewhere') }, { status: 409 })
+      }
+      if (isWabaHeldElsewhereError(err)) {
+        return NextResponse.json({ error: t('whatsappConfig.wabaLinkedElsewhere'), field: 'waba_id' }, { status: 409 })
       }
       return NextResponse.json(
         { error: t(existing ? 'whatsappConfig.updateFailed' : 'whatsappConfig.saveFailed') },
@@ -615,8 +630,9 @@ export async function DELETE(request: Request) {
         if (numbers.length > 1) return 'ambiguous' as const
         id = numbers[0].id
       }
-      return (await disconnectAndReport(tx, accountId, id, ctx.userId)) ?? ('not_found' as const)
-    })
+      // An admin disconnect: unsubscribes the WABA in Meta when this was its last number (best effort).
+      return (await disconnectAndReport(tx, accountId, id, ctx.userId, {})) ?? ('not_found' as const)
+    }, undefined, { timeoutMs: 45_000 })
 
     if (outcome === 'ambiguous') {
       return NextResponse.json({ error: tn('api.chooseNumber') }, { status: 400 })
