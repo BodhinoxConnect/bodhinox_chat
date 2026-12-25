@@ -4636,6 +4636,9 @@ model meta_ad_drafts {
   bid_cap_minor BigInt?
   /// The Meta ad this draft replaces (paused once this one exists)
   replaces_ad_id String?
+  /// The request's own id and a hash of its body (20270401101300): a repeat gets this draft. The SQL owns the partial unique index.
+  client_request_id String? @db.Uuid
+  client_request_hash String?
   @@unique([account_id, id])
   @@index([account_id, created_at(sort: Desc)], map: "meta_ad_drafts_recent")
 }

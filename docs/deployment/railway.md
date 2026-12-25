@@ -2489,6 +2489,14 @@ One additive migration, applied by the normal CI `migrate` job before the code d
 - **Check:** signed in, open `/api/account/mobile-config` as an agent and as an admin: `needs_review` is false, then true.
 - **Rollback:** unset the variable, or roll back the web service.
 
+### Request key on ad creation (clientRequestId)
+
+- **Migration (additive, one):** `20270401101300_ad_request_key` adds two nullable columns and a partial unique index to `meta_ad_drafts` (a small table) under `lock_timeout = '5s'`. If it aborts, nothing is applied: `prisma migrate resolve --rolled-back 20270401101300_ad_request_key`, then deploy again.
+- **Deploy order:** the migration must be in before web: every new ad writes the columns, so without them Create ad, Duplicate and variants fail with 500 and make nothing. The worker does not read them.
+- **No switch, variable, job type or dependency.** Nothing changes for a request without `clientRequestId`.
+- **Check:** as an admin, `ad_request_key` is true in `/api/account/mobile-config` when `META_ADS_MANAGE_ENABLED=true` and the plan has Meta ads; as an agent it is false.
+- **Rollback:** roll the code back and leave the migration in place. The previous release ignores the field, so while it runs a repeated request makes a second ad; it also reports `ad_request_key` false.
+
 ### More chat list filters (v3.0-b), off by default
 
 - **Migration (additive, one):** `20270320100000_contacts_blocked_idx` builds a small partial index on `contacts` with `CREATE INDEX CONCURRENTLY` (no write lock). If it is interrupted: `DROP INDEX CONCURRENTLY contacts_blocked_idx`, then `prisma migrate resolve --rolled-back 20270320100000_contacts_blocked_idx`, then deploy again.
