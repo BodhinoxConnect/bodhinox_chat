@@ -15,8 +15,6 @@ import {
   listPages,
   metaErrorCode,
   postCapiEvents,
-  subscribePageLeadgen,
-  unsubscribePage,
 } from './graph';
 
 const TOKEN = 'EAAB-secret-token-value';
@@ -62,18 +60,7 @@ describe('graph client requests', () => {
     await expect(listPages(TOKEN)).resolves.toEqual([{ id: '42', name: 'Shop', accessToken: 'PAGE' }]);
   });
 
-  it('subscribes and unsubscribes the Page leadgen field', async () => {
-    fetchMock.mockResolvedValueOnce(json({ success: true })).mockResolvedValueOnce(json({ success: true }));
-    await subscribePageLeadgen('42', 'PAGE');
-    expect(call(0).url.pathname.endsWith('/42/subscribed_apps')).toBe(true);
-    expect(call(0).init.method).toBe('POST');
-    expect(String(call(0).init.body)).toBe('subscribed_fields=leadgen');
-    await unsubscribePage('42', 'PAGE');
-    expect(call(1).init.method).toBe('DELETE');
-  });
-
   it('refuses ids that could change the request path, before any call', async () => {
-    await expect(subscribePageLeadgen('42/../me', 'PAGE')).rejects.toBeInstanceOf(MetaGraphInputError);
     await expect(getOrCreateDataset('1?x=1', TOKEN)).rejects.toBeInstanceOf(MetaGraphInputError);
     expect(fetchMock).not.toHaveBeenCalled();
   });

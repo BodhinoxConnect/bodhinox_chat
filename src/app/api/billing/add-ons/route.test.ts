@@ -99,7 +99,8 @@ describe('/api/billing/add-ons', () => {
     expect(h.permissionChecks).toContainEqual({ tenant: { accountId: ACCOUNT, userId: USER, role: 'admin' }, permission: 'settings.billing' });
     expect(h.purchaseAddon).not.toHaveBeenCalled();
     expect(h.cancelAddon).not.toHaveBeenCalled();
-    expect((await GET(new Request('http://localhost/api/billing/add-ons'))).status).toBe(200);
+    expect((await GET(new Request('http://localhost/api/billing/add-ons'))).status).toBe(403);
+    expect(h.listAddons).not.toHaveBeenCalled();
   });
 
   it('buys packs through the provider', async () => {

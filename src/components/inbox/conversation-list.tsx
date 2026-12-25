@@ -135,6 +135,7 @@ import {
   Ban,
 } from 'lucide-react';
 import { InboxFilterPicker, type FilterCategory } from '@/components/inbox/inbox-filter-picker';
+import { ContactPhoto } from '@/components/inbox/contact-photo';
 import { NO_FILTERS_V2, listFilterCategories, listFilterChips, useListFilterChoices, type ListFiltersV2 } from '@/components/inbox/list-filters-v2';
 import { format } from 'date-fns';
 
@@ -2569,15 +2570,7 @@ export function ConversationItem({
         )}
       >
         {window24 && <WindowRing share={window24.share} urgency={window24.urgency} />}
-        {contact?.avatar_url ? (
-          <img
-            src={contact.avatar_url}
-            alt={displayName}
-            className="size-10 rounded-full object-cover"
-          />
-        ) : (
-          avatarText
-        )}
+        <ContactPhoto src={contact?.avatar_url} alt={displayName} className="size-10 rounded-full object-cover" fallback={avatarText} />
         <ChannelGlyph channel={channel} className="ring-card absolute -end-1 -bottom-1 size-[18px] ring-2" />
       </div>
 

@@ -9,6 +9,7 @@ import { ArrowUp, Clock, RefreshCw, Copy, Check, ChevronRight, IdCard, ListCheck
 import { PanelIcon } from '@/components/inbox/panel-icon';
 import { NewTagForm, TAGS_CHANGED } from '@/components/inbox/new-tag-form';
 import { BotPauseControl } from '@/components/inbox/bot-pause-control';
+import { ContactPhoto } from '@/components/inbox/contact-photo';
 import { KhagaSection } from '@/components/inbox/khaga-section';
 import { useAssistAvailability } from '@/components/inbox/ai-assist/use-ai-assist';
 import { useAuth } from '@/hooks/use-auth';
@@ -351,13 +352,7 @@ export function ContactSidebar({
                   avatarTone(current.name || handle || visitorName)
                 )}
               >
-                {current.avatar_url ? (
-                  // Existing contact avatars may come from connected WhatsApp accounts.
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={current.avatar_url} alt="" className="size-16 rounded-full object-cover" />
-                ) : (
-                  initials(safeName(current.name) || handle || visitorName)
-                )}
+                <ContactPhoto src={current.avatar_url} className="size-16 rounded-full object-cover" fallback={initials(safeName(current.name) || handle || visitorName)} />
                 <ChannelGlyph channel={channel} className="ring-card absolute -end-0.5 -bottom-0.5 size-[22px] ring-[3px]" />
               </div>
               <h3 className="mt-3 max-w-full truncate text-[16px] leading-6 font-semibold tracking-[-0.015em]">
