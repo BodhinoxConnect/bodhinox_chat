@@ -24,7 +24,7 @@ const CUSTOM: MemberAccess = { name: 'Marketing', role: 'viewer', levels: { camp
 
 function Probe() {
   const { accountRole, canSendMessages, canManageMembers } = useAuth();
-  const can = [useCan('view-only'), useCan('send-messages'), useCan('edit-settings'), useCan('edit-settings', 'campaigns')];
+  const can = [useCan('send-messages'), useCan('edit-settings'), useCan('edit-settings', 'campaigns')];
   return <>{[accountRole, canSendMessages, canManageMembers, ...can].join(' ')}<RequireRole min="admin"> admin</RequireRole></>;
 }
 const render = (accountRole: AccountRole, access: MemberAccess | null, children: ReactNode, profileLoading = false) => renderToStaticMarkup(
@@ -38,12 +38,12 @@ const render = (accountRole: AccountRole, access: MemberAccess | null, children:
 beforeEach(() => h.authFetch.mockReset());
 
 it('answers with the level of the screen around it', () => {
-  expect(render('viewer', CUSTOM, <AreaScope area="campaigns"><Probe /></AreaScope>)).toBe('admin true true true true true true admin');
-  expect(render('viewer', CUSTOM, <AreaScope area="chats"><Probe /></AreaScope>)).toBe('agent true false true true false true');
-  expect(render('viewer', CUSTOM, <AreaScope area="contacts"><Probe /></AreaScope>)).toBe('viewer false false true false false true');
+  expect(render('viewer', CUSTOM, <AreaScope area="campaigns"><Probe /></AreaScope>)).toBe('admin true true true true true admin');
+  expect(render('viewer', CUSTOM, <AreaScope area="chats"><Probe /></AreaScope>)).toBe('agent true false true false true');
+  expect(render('viewer', CUSTOM, <AreaScope area="contacts"><Probe /></AreaScope>)).toBe('viewer false false false false true');
   // Outside every area, and in settings of the member's own: the standing role.
-  expect(render('viewer', CUSTOM, <Probe />)).toBe('viewer false false true false false true');
-  expect(render('viewer', CUSTOM, <AreaScope area="campaigns"><AreaScope area="own"><Probe /></AreaScope></AreaScope>)).toBe('viewer false false true false false true');
+  expect(render('viewer', CUSTOM, <Probe />)).toBe('viewer false false false false true');
+  expect(render('viewer', CUSTOM, <AreaScope area="campaigns"><AreaScope area="own"><Probe /></AreaScope></AreaScope>)).toBe('viewer false false false false true');
 });
 
 it('shows the message, a link to the profile and not the page in a closed area', () => {
@@ -57,8 +57,8 @@ it('shows the message, a link to the profile and not the page in a closed area',
 
 it('changes nothing without a custom role, in any area', () => {
   for (const area of ['own', 'shop', 'campaigns'] as const) {
-    expect(render('admin', null, <AreaScope area={area}><Probe /></AreaScope>)).toBe('admin true true true true true true admin');
-    expect(render('agent', null, <AreaScope area={area}><Probe /></AreaScope>)).toBe('agent true false true true false false');
+    expect(render('admin', null, <AreaScope area={area}><Probe /></AreaScope>)).toBe('admin true true true true true admin');
+    expect(render('agent', null, <AreaScope area={area}><Probe /></AreaScope>)).toBe('agent true false true false false');
   }
   const Open = () => { const { limited, isOpen } = useAreaAccess(); return <>{`${limited} ${isOpen('/commerce/orders')} ${isOpen('/inbox')}`}</>; };
   expect(render('viewer', null, <Open />)).toBe('false true true');
