@@ -1,25 +1,29 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ queryRaw: vi.fn(), executeRaw: vi.fn(), getProfile: vi.fn() }));
-vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
+const h = vi.hoisted(() => ({ queryRaw: vi.fn(), executeRaw: vi.fn(), getProfile: vi.fn(), photos: true }));
+vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({ $queryRaw: h.queryRaw }) }));
 vi.mock('@/lib/db/tenant', () => ({
   withTenant: (_ctx: unknown, work: (tx: unknown) => unknown) => work({ $queryRaw: h.queryRaw, $executeRaw: h.executeRaw }),
 }));
 vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: () => 'token' }));
-vi.mock('./config', () => ({ instagramConfig: () => ({}) }));
+vi.mock('./config', () => ({ instagramConfig: () => ({}), instagramProfilePhotosEnabled: () => h.photos }));
 vi.mock('./graph', () => ({ getProfile: h.getProfile, onConnection: (_kind: unknown, run: () => unknown) => run(), }));
 
-import { handleProfileFetchJob, INSTAGRAM_PHOTO_PATTERN, PROFILE_RECHECK_BATCH, PROFILE_STALE_MS, queueStaleProfileRechecks, refreshProfileFacts } from './profile';
+import type { Prisma } from '@prisma/client';
+import { INSTAGRAM_PHOTO_PATTERN, PHOTO_ACTIVE_DAYS, PHOTO_REFRESH_BATCH, scheduleInstagramPhotoRefresh } from './profile-photo';
+import { handleProfileFetchJob, PROFILE_RECHECK_BATCH, PROFILE_STALE_MS, queueStaleProfileRechecks, refreshProfileFacts } from './profile';
 
 const ACCOUNT = '22222222-2222-4222-8222-222222222222';
 const IDENTITY = '33333333-3333-4333-8333-333333333333';
-const sqlOf = (call: unknown[]) => (call[0] as TemplateStringsArray).join('?');
+// A tagged-template call, or a composed Prisma.Sql.
+const sqlOf = (call: unknown[]) => (Array.isArray(call[0]) ? call[0].join('?') : (call[0] as Prisma.Sql).sql);
 const CONTACT = '55555555-5555-4555-8555-555555555555';
 const PHOTO = 'https://scontent-bom1-1.cdninstagram.com/v/t51/p.jpg?oe=6800';
 const photoUpdates = () => h.executeRaw.mock.calls.filter((c) => sqlOf(c).includes('SET avatar_url='));
 
 beforeEach(() => {
   vi.clearAllMocks();
+  h.photos = true;
   h.queryRaw.mockResolvedValue([{ external_id: '9001', contact_id: 'c1', access_token_enc: 'enc', status: 'active', username: null, display_name: null }]);
   h.executeRaw.mockResolvedValue(1);
 });
@@ -46,40 +50,83 @@ describe('handleProfileFetchJob', () => {
 });
 
 describe('the Instagram profile photo', () => {
-  it('the first fetch sets the photo only on a contact without one or with an older Instagram one, without reordering', async () => {
-    h.queryRaw.mockResolvedValue([{ external_id: '9001', contact_id: CONTACT, access_token_enc: 'enc', status: 'active', username: null, display_name: null }]);
+  const nameless = { external_id: '9001', contact_id: CONTACT, access_token_enc: 'enc', status: 'active', username: null, display_name: null };
+  const factsRow = { identity_id: IDENTITY, contact_id: CONTACT, external_id: '9001', access_token_enc: 'enc', status: 'active',
+    follows_business: null, business_follows: null, is_verified: null, ig_follower_count: null };
+  const facts = { followsBusiness: true, businessFollows: false, isVerified: false, followerCount: 3 };
+  const written = () => h.executeRaw.mock.calls.map((c) => (sqlOf(c).includes('SET avatar_url=') ? 'photo'
+    : sqlOf(c).includes('UPDATE contacts') ? 'name' : 'identity'));
+
+  it('switch off: never asks for the photo, saves none even if one came back, and a queued photo job makes no call', async () => {
+    h.photos = false;
+    h.queryRaw.mockResolvedValue([nameless]);
+    h.getProfile.mockResolvedValue({ name: 'Jane Doe', username: 'janedoe', photoUrl: PHOTO, facts });
+    await handleProfileFetchJob(ACCOUNT, { identityId: IDENTITY });
+    expect(h.getProfile).toHaveBeenLastCalledWith('9001', 'token', {});
+    h.queryRaw.mockResolvedValue([factsRow]);
+    await handleProfileFetchJob(ACCOUNT, { identityId: IDENTITY, facts: true });
+    expect(h.getProfile).toHaveBeenLastCalledWith('9001', 'token', { facts: true });
+    expect(photoUpdates()).toHaveLength(0);
+    vi.clearAllMocks();
+    await handleProfileFetchJob(ACCOUNT, { identityId: IDENTITY, photo: true });
+    expect(h.queryRaw).not.toHaveBeenCalled();
+    expect(h.getProfile).not.toHaveBeenCalled();
+  });
+
+  it('switch on: asks for the photo and saves it after the name, scoped to the account and contact', async () => {
+    h.queryRaw.mockResolvedValue([nameless]);
     h.getProfile.mockResolvedValue({ name: 'Jane Doe', username: 'janedoe', photoUrl: PHOTO });
     await handleProfileFetchJob(ACCOUNT, { identityId: IDENTITY });
-    const [update] = photoUpdates();
-    const sql = sqlOf(update);
-    expect(sql).toContain('avatar_url IS NULL OR avatar_url ~');
-    expect(sql).toContain('IS DISTINCT FROM');
-    expect(sql).toContain('account_id=');
-    expect(sql).not.toContain('updated_at');
-    expect(update.slice(1)).toEqual([PHOTO, ACCOUNT, CONTACT, INSTAGRAM_PHOTO_PATTERN, PHOTO]);
+    expect(h.getProfile).toHaveBeenCalledWith('9001', 'token', { photo: true });
+    expect(written()).toEqual(['identity', 'name', 'photo']);
+    const update = photoUpdates()[0][0] as unknown as Prisma.Sql;
+    expect(update.sql).toContain('account_id=');
+    expect(update.values).toEqual(expect.arrayContaining([PHOTO, ACCOUNT, CONTACT, INSTAGRAM_PHOTO_PATTERN]));
   });
 
   it('stores a photo even when the profile has no name, and nothing when there is no photo', async () => {
-    h.queryRaw.mockResolvedValue([{ external_id: '9001', contact_id: CONTACT, access_token_enc: 'enc', status: 'active', username: null, display_name: null }]);
+    h.queryRaw.mockResolvedValue([nameless]);
     h.getProfile.mockResolvedValueOnce({ name: null, username: null, photoUrl: PHOTO });
     await handleProfileFetchJob(ACCOUNT, { identityId: IDENTITY });
-    expect(photoUpdates()).toHaveLength(1);
-    expect(h.executeRaw.mock.calls.some((c) => sqlOf(c).includes('UPDATE contact_channel_identities'))).toBe(false);
+    expect(written()).toEqual(['photo']);
     vi.clearAllMocks();
     h.getProfile.mockResolvedValueOnce({ name: 'Jane', username: 'jane' });
     await handleProfileFetchJob(ACCOUNT, { identityId: IDENTITY });
     expect(photoUpdates()).toHaveLength(0);
   });
 
-  it('the weekly re-check refreshes the photo of the identity\'s contact', async () => {
-    h.queryRaw.mockResolvedValue([{ identity_id: IDENTITY, contact_id: CONTACT, external_id: '9001', access_token_enc: 'enc', status: 'active',
-      follows_business: null, business_follows: null, is_verified: null, ig_follower_count: null }]);
-    h.getProfile.mockResolvedValue({ name: 'X', username: 'x', photoUrl: PHOTO,
-      facts: { followsBusiness: true, businessFollows: false, isVerified: false, followerCount: 3 } });
+  it('a photo job reads a customer whose name is already known and writes the photo only; a plain job still skips them', async () => {
+    h.queryRaw.mockResolvedValue([{ ...nameless, username: 'janedoe', display_name: 'Jane Doe' }]);
+    h.getProfile.mockResolvedValue({ name: 'New Name', username: 'newname', photoUrl: PHOTO });
+    await handleProfileFetchJob(ACCOUNT, { identityId: IDENTITY });
+    expect(h.getProfile).not.toHaveBeenCalled();
+    await handleProfileFetchJob(ACCOUNT, { identityId: IDENTITY, photo: true });
+    expect(written()).toEqual(['photo']);
+  });
+
+  it('a facts read saves the facts first, then the photo', async () => {
+    h.queryRaw.mockResolvedValue([factsRow]);
+    h.getProfile.mockResolvedValue({ name: 'X', username: 'x', photoUrl: PHOTO, facts });
     await handleProfileFetchJob(ACCOUNT, { identityId: IDENTITY, facts: true });
-    expect(sqlOf(h.queryRaw.mock.calls[0])).toContain('i.contact_id');
-    const [update] = photoUpdates();
-    expect(update.slice(1)).toEqual([PHOTO, ACCOUNT, CONTACT, INSTAGRAM_PHOTO_PATTERN, PHOTO]);
+    expect(h.getProfile).toHaveBeenCalledWith('9001', 'token', { facts: true, photo: true });
+    expect(written()).toEqual(['identity', 'photo']);
+  });
+
+  it('a photo that cannot be saved fails neither the job nor the follow gate, and logs no URL, id or name', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    h.executeRaw.mockImplementation(async (...call: unknown[]) => {
+      if (sqlOf(call).includes('SET avatar_url=')) throw new Error(`refused ${PHOTO} for ${CONTACT}`);
+      return 1;
+    });
+    h.queryRaw.mockResolvedValue([nameless]);
+    h.getProfile.mockResolvedValue({ name: 'Jane Doe', username: 'janedoe', photoUrl: PHOTO, facts });
+    await expect(handleProfileFetchJob(ACCOUNT, { identityId: IDENTITY })).resolves.toBeUndefined();
+    h.queryRaw.mockResolvedValue([factsRow]);
+    await expect(refreshProfileFacts(ACCOUNT, CONTACT)).resolves.toEqual(facts);
+    expect(written()).toEqual(['identity', 'name', 'photo', 'identity', 'photo']);
+    expect(warn.mock.calls).toEqual(Array(2).fill(['[instagram] profile photo not saved', { error: 'Error' }]));
+    warn.mockRestore();
+    h.executeRaw.mockReset();
   });
 
   it('the stored-photo pattern matches Instagram CDN links only', () => {
@@ -88,6 +135,34 @@ describe('the Instagram profile photo', () => {
     expect(re.test('https://scontent.xx.fbcdn.net/p.jpg')).toBe(true);
     expect(re.test('https://example.com/me.jpg')).toBe(false);
     expect(re.test('https://cdninstagram.com.evil.example/p.jpg')).toBe(false);
+  });
+});
+
+describe('scheduleInstagramPhotoRefresh', () => {
+  const NOW = Date.UTC(2026, 11, 26, 10);
+  const OTHER = '66666666-6666-4666-8666-666666666666';
+
+  it('queues nothing and reads nothing while the switch is off', async () => {
+    h.photos = false;
+    await expect(scheduleInstagramPhotoRefresh(NOW, true)).resolves.toBe(0);
+    expect(h.queryRaw).not.toHaveBeenCalled();
+    expect(h.executeRaw).not.toHaveBeenCalled();
+  });
+
+  it('acts once an hour, per workspace, capped, and one failing workspace does not stop the next', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    h.queryRaw.mockResolvedValue([{ account_id: ACCOUNT }, { account_id: OTHER }]);
+    h.executeRaw.mockRejectedValueOnce(new Error('database unavailable')).mockResolvedValue(4);
+    await expect(scheduleInstagramPhotoRefresh(NOW)).resolves.toBe(4);
+    await expect(scheduleInstagramPhotoRefresh(NOW + 30 * 60_000)).resolves.toBe(0);
+    expect(h.executeRaw).toHaveBeenCalledTimes(2);
+    const query = h.executeRaw.mock.calls[1][0] as unknown as Prisma.Sql;
+    expect(query.values).toEqual(expect.arrayContaining([OTHER, PHOTO_REFRESH_BATCH, new Date(NOW - PHOTO_ACTIVE_DAYS * 86_400_000)]));
+    expect(query.values).not.toContain(ACCOUNT);
+    await expect(scheduleInstagramPhotoRefresh(NOW + 61 * 60_000)).resolves.toBe(8);
+    expect(error).toHaveBeenCalledTimes(1);
+    error.mockRestore();
+    h.executeRaw.mockReset();
   });
 });
 
@@ -137,7 +212,7 @@ describe('the stale-profile re-check (Stage 3)', () => {
     expect(sqlOf(find)).toContain('i.account_id=');
     expect(sqlOf(find)).toContain("i.channel='instagram'");
     expect(find.slice(1)).toEqual([ACCOUNT, IDENTITY]);
-    expect(h.getProfile).toHaveBeenCalledWith('9001', 'token', { facts: true });
+    expect(h.getProfile).toHaveBeenCalledWith('9001', 'token', { facts: true, photo: true });
     const update = h.executeRaw.mock.calls.find((c) => sqlOf(c).includes('UPDATE contact_channel_identities'))!;
     expect(sqlOf(update)).toContain('profile_checked_at=now()');
     expect(sqlOf(update)).toContain('account_id=');

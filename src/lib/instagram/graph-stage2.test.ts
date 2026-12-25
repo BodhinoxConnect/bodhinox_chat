@@ -217,7 +217,7 @@ describe('Stage 2 graph payloads', () => {
   it('asks for profile follow fields only when asked (needs live capture) and keeps only typed values', async () => {
     fetchMock.mockResolvedValueOnce(json({ name: 'Asha', username: 'asha' }));
     await expect(getProfile('222', TOKEN)).resolves.toEqual({ name: 'Asha', username: 'asha' });
-    expect(call(0).url.searchParams.get('fields')).toBe('name,username,profile_pic');
+    expect(call(0).url.searchParams.get('fields')).toBe('name,username');
 
     fetchMock.mockResolvedValueOnce(json({
       name: 'Asha', username: 'asha', is_user_follow_business: true, is_business_follow_user: 'no', is_verified_user: false, follower_count: 1520,
@@ -227,19 +227,43 @@ describe('Stage 2 graph payloads', () => {
       facts: { followsBusiness: true, businessFollows: null, isVerified: false, followerCount: 1520 },
     });
     expect(call(1).url.searchParams.get('fields'))
-      .toBe('name,username,profile_pic,is_user_follow_business,is_business_follow_user,is_verified_user,follower_count');
+      .toBe('name,username,is_user_follow_business,is_business_follow_user,is_verified_user,follower_count');
     expect(call(1).url.searchParams.get('access_token')).toBeNull();
 
     fetchMock.mockResolvedValueOnce(json({ follower_count: -3 }));
     expect((await getProfile('222', TOKEN, { facts: true })).facts?.followerCount).toBeNull();
   });
 
-  it('keeps the profile photo only when it is an https Instagram CDN link', async () => {
+  it('asks for the profile photo only when asked, and keeps it only when it is an https Instagram CDN link', async () => {
     const photo = 'https://scontent-bom1-1.cdninstagram.com/v/t51/p.jpg?stp=dst&oh=abc&oe=6800';
     fetchMock.mockResolvedValueOnce(json({ name: 'Asha', username: 'asha', profile_pic: photo }));
-    await expect(getProfile('222', TOKEN)).resolves.toEqual({ name: 'Asha', username: 'asha', photoUrl: photo });
-    fetchMock.mockResolvedValueOnce(json({ name: 'Asha', profile_pic: 'https://evil.example/p.jpg' }));
+    await expect(getProfile('222', TOKEN, { photo: true })).resolves.toEqual({ name: 'Asha', username: 'asha', photoUrl: photo });
+    expect(call(0).url.searchParams.get('fields')).toBe('name,username,profile_pic');
+    fetchMock.mockResolvedValueOnce(json({ name: 'Asha', profile_pic: photo }));
     expect(await getProfile('222', TOKEN)).not.toHaveProperty('photoUrl');
+    fetchMock.mockResolvedValueOnce(json({ name: 'Asha', profile_pic: 'https://evil.example/p.jpg' }));
+    expect(await getProfile('222', TOKEN, { photo: true })).not.toHaveProperty('photoUrl');
+  });
+
+  it('reads the profile once more without the photo when Meta refuses a field, and only then', async () => {
+    const refusal = (status: number, code: number, subcode?: number) => json({ error: { message: 'x', code, error_subcode: subcode } }, status);
+    fetchMock.mockResolvedValueOnce(refusal(400, 100)).mockResolvedValueOnce(json({ name: 'Asha', username: 'asha' }));
+    await expect(getProfile('222', TOKEN, { photo: true, facts: true })).resolves.toMatchObject({ name: 'Asha', username: 'asha' });
+    expect(call(1).url.searchParams.get('fields'))
+      .toBe('name,username,is_user_follow_business,is_business_follow_user,is_verified_user,follower_count');
+    // Refused again: no third read.
+    fetchMock.mockClear();
+    fetchMock.mockResolvedValueOnce(refusal(400, 100)).mockResolvedValueOnce(refusal(400, 100));
+    await expect(getProfile('222', TOKEN, { photo: true })).rejects.toMatchObject({ code: 100 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // Unknown person, no consent, throttled, token, Meta down, or no photo asked for: one read.
+    for (const [status, code, subcode, photo] of [[400, 100, 33, true], [403, 230, undefined, true], [400, 4, undefined, true],
+      [401, 190, undefined, true], [500, 100, undefined, true], [400, 100, undefined, false]] as const) {
+      fetchMock.mockClear();
+      fetchMock.mockResolvedValueOnce(refusal(status, code, subcode));
+      await expect(getProfile('222', TOKEN, { photo })).rejects.toMatchObject({ code });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    }
   });
 
   it('instagramPhotoUrl accepts only Instagram CDN https links', () => {

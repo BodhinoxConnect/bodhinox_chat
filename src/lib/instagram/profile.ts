@@ -1,10 +1,7 @@
-// Instagram profile fetch (Phase 11): GET /{igsid}?fields=name,username,profile_pic with the
+// Instagram profile fetch (Phase 11): GET /{igsid}?fields=name,username with the
 // account's token updates the identity's display fields, and sets the contact
 // name to the profile's display name while the contact still has no name (a
-// name staff typed is never overwritten). The profile photo becomes the contact's
-// avatar_url while it has none or still has an Instagram one: Meta's photo links
-// expire, so the weekly re-check below refreshes it, and a photo set any other
-// way is never replaced. A refresh does not touch updated_at (no reordering). The IGSID and username are
+// name staff typed is never overwritten). The IGSID and username are
 // identifiers that masking hides (maskIdentityRow), so neither is ever written
 // into contacts.name, which every list, search and event returns unmasked. A 4xx (for example no profile consent) is a pre-send rejection:
 // the placeholder stays, the refusal codes are logged and a later message asks again (at most daily). A disconnected, token-invalid
@@ -14,40 +11,31 @@
 // adds the stale-profile re-check: segments read the stored facts, so
 // queueStaleProfileRechecks queues one { identityId, facts: true } job per identity
 // whose facts are older than PROFILE_STALE_MS (or never read), and the job re-reads them.
+// While INSTAGRAM_PROFILE_PHOTOS_ENABLED is on every read also asks for profile_pic, saved last
+// (profile-photo.ts, which also queues the { identityId, photo: true } refresh jobs).
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
-import { instagramConfig } from './config';
+import { instagramConfig, instagramProfilePhotosEnabled } from './config';
 import { getProfile, onConnection, type InstagramProfile } from './graph';
+import { storeProfilePhoto } from './profile-photo';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-interface Target { igsid: string; contactId: string; tokenEnc: string; kind: string | null }
+interface Target { igsid: string; contactId: string; tokenEnc: string; kind: string | null; named: boolean }
 
-type Run = <T>(work: (tx: TenantTransaction) => Promise<T>) => Promise<T>;
+/** profile_pic is asked for only while the photo switch is on. */
+const photoOption = () => (instagramProfilePhotosEnabled() ? { photo: true } : {});
 
-/**
- * Sets the contact's photo to an Instagram profile photo while it has none or
- * still shows an earlier Instagram one (the link expired or changed). The URL is
- * already checked to be an https Instagram CDN link (instagramPhotoUrl).
- */
-async function storeProfilePhoto(run: Run, accountId: string, contactId: string, photoUrl: string | undefined): Promise<void> {
-  if (!photoUrl || !UUID.test(contactId)) return;
-  await run((tx) => tx.$executeRaw`UPDATE contacts SET avatar_url=${photoUrl}
-    WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid
-      AND (avatar_url IS NULL OR avatar_url ~ ${INSTAGRAM_PHOTO_PATTERN}) AND avatar_url IS DISTINCT FROM ${photoUrl}`);
-}
-
-/** An avatar_url that came from Instagram (and may be replaced by a fresher one). */
-export const INSTAGRAM_PHOTO_PATTERN = '^https://([a-z0-9-]+\\.)*(cdninstagram\\.com|fbcdn\\.net)/';
-
-/** The instagram.profile_fetch job: { identityId }. */
+/** The instagram.profile_fetch job: { identityId }, with facts: true (the facts re-check) or photo: true (the photo refresh). */
 export async function handleProfileFetchJob(accountId: string, payload: Record<string, unknown>): Promise<void> {
   if (!instagramConfig()) return;
   const identityId = payload.identityId;
   if (typeof identityId !== 'string' || !UUID.test(identityId)) throw new Error('Invalid job identifier');
   if (payload.facts === true) return void (await refreshIdentityFacts(accountId, identityId));
+  const photoJob = payload.photo === true;
+  if (photoJob && !instagramProfilePhotosEnabled()) return;
   const run = <T,>(work: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
   const target = await run(async (tx): Promise<Target | null> => {
     const [row] = await tx.$queryRaw<{ external_id: string; contact_id: string; access_token_enc: string | null; status: string;
@@ -57,14 +45,15 @@ export async function handleProfileFetchJob(accountId: string, payload: Record<s
       JOIN instagram_accounts a ON a.account_id=i.account_id AND a.id=i.instagram_account_id
       WHERE i.account_id=${accountId}::uuid AND i.id=${identityId}::uuid`;
     if (!row || row.status !== 'active' || !row.access_token_enc) return null;
-    if (row.username || row.display_name) return null;
-    return { igsid: row.external_id, contactId: row.contact_id, tokenEnc: row.access_token_enc, kind: row.connection_kind };
+    const named = !!(row.username || row.display_name);
+    if (named && !photoJob) return null;
+    return { igsid: row.external_id, contactId: row.contact_id, tokenEnc: row.access_token_enc, kind: row.connection_kind, named };
   });
   if (!target) return;
   let profile: InstagramProfile;
   try {
     const token = decrypt(target.tokenEnc);
-    profile = await onConnection(target.kind, () => getProfile(target.igsid, token));
+    profile = await onConnection(target.kind, () => getProfile(target.igsid, token, photoOption()));
   } catch (error) {
     // No consent, unknown user, throttled: keep the placeholder; the next message asks again (at most daily).
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) {
@@ -76,14 +65,14 @@ export async function handleProfileFetchJob(accountId: string, payload: Record<s
   }
   const username = profile.username && /^[A-Za-z0-9._]{1,64}$/.test(profile.username) ? profile.username : null;
   const displayName = profile.name ? profile.name.slice(0, 500) : null;
-  await storeProfilePhoto(run, accountId, target.contactId, profile.photoUrl);
-  if (!username && !displayName) return;
-  await run(async (tx) => {
+  // A photo refresh leaves a name that was already read as it is.
+  if (!target.named && (username || displayName)) await run(async (tx) => {
     await tx.$executeRaw`UPDATE contact_channel_identities SET username=${username}, display_name=${displayName}
       WHERE account_id=${accountId}::uuid AND id=${identityId}::uuid`;
     if (displayName) await tx.$executeRaw`UPDATE contacts SET name=${displayName}, updated_at=now()
       WHERE account_id=${accountId}::uuid AND id=${target.contactId}::uuid AND (name IS NULL OR btrim(name)='')`;
   });
+  await storeProfilePhoto(accountId, target.contactId, profile.photoUrl);
 }
 
 /** A conversation's Instagram profile facts (null: unknown). */
@@ -159,19 +148,18 @@ async function readAndStoreFacts(accountId: string, run: <T>(work: (tx: TenantTr
   try { token = decrypt(row.access_token_enc); } catch { return unanswered(); }
   let profile: InstagramProfile;
   try {
-    profile = await onConnection(row.connection_kind, () => getProfile(row.external_id, token, { facts: true }));
+    profile = await onConnection(row.connection_kind, () => getProfile(row.external_id, token, { facts: true, ...photoOption() }));
   } catch {
     // Refused by Meta, or a network failure or timeout: a read changes nothing on
     // Meta's side, so the run goes on with the stored facts rather than failing.
     return unanswered();
   }
-  // The re-check keeps the contact's Instagram photo fresh (its links expire).
-  await storeProfilePhoto(run, accountId, row.contact_id, profile.photoUrl);
   const f = profile.facts;
   if (!f) return unanswered();
   await run((tx) => tx.$executeRaw`UPDATE contact_channel_identities SET follows_business=${f.followsBusiness},
     business_follows=${f.businessFollows}, is_verified=${f.isVerified}, ig_follower_count=${f.followerCount}, profile_checked_at=now()
     WHERE account_id=${accountId}::uuid AND id=${row.identity_id}::uuid`);
+  await storeProfilePhoto(accountId, row.contact_id, profile.photoUrl);
   return { followsBusiness: f.followsBusiness, businessFollows: f.businessFollows, isVerified: f.isVerified, followerCount: f.followerCount };
 }
 

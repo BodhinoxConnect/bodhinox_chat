@@ -265,7 +265,7 @@ export interface InstagramProfileFacts {
 export interface InstagramProfile {
   name: string | null;
   username: string | null;
-  /** The customer's profile photo (profile_pic): an expiring Instagram CDN link, present only when it is one. */
+  /** The customer's profile photo (profile_pic): an expiring Instagram CDN link. Only with `photo: true`, and only when it is one. */
   photoUrl?: string;
   /** Present only when asked for with `facts: true`. */
   facts?: InstagramProfileFacts;
@@ -292,20 +292,32 @@ export function instagramPhotoUrl(value: unknown): string | null {
   const host = url.hostname.toLowerCase();
   return PHOTO_HOSTS.some((suffix) => host.endsWith(suffix)) ? url.toString() : null;
 }
+
+/** Meta does not know or allow a requested field: code 100 (invalid parameter), but not subcode 33 (no such object). */
+const isFieldRefusal = (error: unknown): boolean =>
+  error instanceof MetaApiError && error.httpStatus === 400 && error.code === 100 && error.subcode !== 33;
+
 const count = (value: unknown): number | null =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
 
 /**
- * A customer's display name, username and profile photo (needs their consent;
- * a 4xx means no profile). With `facts: true` it also asks for the follow and
- * verified fields. profile_pic follows Meta's documented user profile (needs
- * live capture, like the facts); a photo that is not an Instagram CDN link is dropped.
+ * A customer's display name and username (needs their consent; a 4xx means no
+ * profile). With `facts: true` it also asks for the follow and verified fields,
+ * with `photo: true` for profile_pic (Meta's documented user profile; needs live
+ * capture, like the facts); without them the request is exactly the Phase 11 one.
+ * When Meta refuses a field (code 100) of a read with the photo, the same read is
+ * made once more without it, so the photo never costs the name.
  */
-export async function getProfile(igsid: string, token: string, options: { facts?: boolean } = {}): Promise<InstagramProfile> {
-  const fields = ['name', 'username', 'profile_pic', ...(options.facts ? PROFILE_FACT_FIELDS : [])].join(',');
-  const row = await call<Record<string, unknown>>('GET', graph(assertId(igsid), { fields }), token);
+export async function getProfile(igsid: string, token: string, options: { facts?: boolean; photo?: boolean } = {}): Promise<InstagramProfile> {
+  const read = (photo: boolean) => call<Record<string, unknown>>('GET', graph(assertId(igsid), {
+    fields: ['name', 'username', ...(photo ? ['profile_pic'] : []), ...(options.facts ? PROFILE_FACT_FIELDS : [])].join(','),
+  }), token);
+  const row = await read(!!options.photo).catch((error: unknown) => {
+    if (options.photo && isFieldRefusal(error)) return read(false);
+    throw error;
+  });
   const profile: InstagramProfile = { name: str(row.name, 500), username: str(row.username, 64) };
-  const photo = instagramPhotoUrl(row.profile_pic);
+  const photo = options.photo ? instagramPhotoUrl(row.profile_pic) : null;
   if (photo) profile.photoUrl = photo;
   if (options.facts) profile.facts = {
     followsBusiness: bool(row.is_user_follow_business),

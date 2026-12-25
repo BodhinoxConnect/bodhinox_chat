@@ -1,8 +1,8 @@
 'use client';
 
 // A contact's photo, falling back to the given initials when there is none or
-// the image does not load (an Instagram profile photo's link expires until the
-// weekly profile re-check refreshes it). No referrer is sent to the photo's host.
+// the image does not load (an Instagram profile photo's link expires and may
+// not be refreshed yet). No referrer is sent to the photo's host.
 
 import { useState, type ReactNode } from 'react';
 
