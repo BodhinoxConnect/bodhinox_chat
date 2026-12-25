@@ -131,7 +131,7 @@ describe('channel capabilities', () => {
       expect(automationTriggerAvailableOn(trigger, 'instagram')).toBe(false);
       expect(automationTriggerAvailableOn(trigger, 'whatsapp')).toBe(true);
     }
-    expect(automationTriggersFor('whatsapp')).toHaveLength(25);
+    expect(automationTriggersFor('whatsapp')).toHaveLength(27);
   });
 
   it('Stage 5: offers the contact-event triggers on both channels and Instagram schedules only behind their flag', () => {

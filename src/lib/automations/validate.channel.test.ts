@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AUTOMATION_STEPS_BY_CHANNEL, AUTOMATION_TRIGGERS_BY_CHANNEL } from '@/lib/channels/capabilities';
 import {
   automationChannel,
@@ -19,8 +19,14 @@ const buttons = (n: number, title = 'Option') => ({
 
 describe('channel palettes', () => {
   it('leaves WhatsApp with every trigger and step', () => {
-    for (const trigger of AUTOMATION_TRIGGERS_BY_CHANNEL.whatsapp)
-      expect(channelPaletteIssues('whatsapp', trigger, [])).toEqual([]);
+    for (const trigger of AUTOMATION_TRIGGERS_BY_CHANNEL.whatsapp) {
+      // Backlog 348: the two payment triggers only while PAYMENT_EVENT_TRIGGERS_ENABLED is on.
+      const gated = trigger === 'payment_failed' || trigger === 'refund_completed';
+      expect(channelPaletteIssues('whatsapp', trigger, []).map((i) => i.path), trigger).toEqual(gated ? ['trigger.type'] : []);
+      vi.stubEnv('PAYMENT_EVENT_TRIGGERS_ENABLED', 'true');
+      expect(channelPaletteIssues('whatsapp', trigger, []), trigger).toEqual([]);
+      vi.unstubAllEnvs();
+    }
     const steps = AUTOMATION_STEPS_BY_CHANNEL.whatsapp.map((step_type) => ({ step_type, step_config: {} }));
     expect(channelPaletteIssues('whatsapp', 'new_message_received', steps)).toEqual([]);
   });

@@ -13,6 +13,7 @@ import { externalOrdersEnabled } from '@/lib/integrations/external-orders';
 import { callEventAllowed, callWebhookData } from '@/lib/whatsapp/calling/call-events';
 import type { AutomationTriggerType } from '@/types';
 import { getFeedEvent, isCallEvent, type CallEventRow, type DomainEventRow } from './store';
+import { isPaymentSwitchEvent, paymentEventTriggersEnabled } from './payment-events-flag';
 import { triggerForEvent } from './types';
 import { paymentLinkPaidData, webhookDataForEvent } from './webhook-data';
 import { eventVars } from './vars';
@@ -30,6 +31,8 @@ export { eventVars } from './vars';
  * An order of a connected store (Shopify, WooCommerce) starts no rule and no flow while EXTERNAL_ORDERS_ENABLED is off:
  * only its webhooks go out. While it is on, it starts those whose source filter names the store (eventFiltersMatch), and
  * every order event also carries the order's visible number ({{vars.event_order_number}}).
+ * payment.failed and refund.completed do nothing at all while PAYMENT_EVENT_TRIGGERS_ENABLED is off: the job ends, so an
+ * event recorded then never fires later.
  * A WhatsApp call event only goes to outbound webhooks, and only while calling is on.
  */
 export async function handleEventDispatchJob(accountId: string, payload: Record<string, unknown>): Promise<void> {
@@ -39,6 +42,7 @@ export async function handleEventDispatchJob(accountId: string, payload: Record<
     const event = await getFeedEvent(tx, accountId, eventId);
     if (!event) return null;
     if (isCallEvent(event)) return { call: event };
+    if (isPaymentSwitchEvent(event.type) && !paymentEventTriggersEnabled()) return null;
     // Sequences set to "Exit when bought" stop for the buyer (idempotent, so a retried job is harmless).
     if (event.contact_id && (event.type === 'order.paid' || (event.type === 'order.created' && event.data.status === 'paid')))
       await exitSequencesFor(tx, { accountId, contactId: event.contact_id, reason: 'bought', at: event.occurred_at });

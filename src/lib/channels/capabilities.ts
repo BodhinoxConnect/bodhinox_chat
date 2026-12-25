@@ -339,6 +339,9 @@ const FLOW_TRIGGER_CHANNELS = {
   appointment_rescheduled: ['whatsapp'],
   appointment_completed: ['whatsapp'],
   appointment_no_show: ['whatsapp'],
+  // Backlog 348: only while PAYMENT_EVENT_TRIGGERS_ENABLED is on (hidden from the pickers and refused by the APIs while off; this map is pure).
+  payment_failed: ['whatsapp'],
+  refund_completed: ['whatsapp'],
   // P3 row 10a (Rules into Flows): only while AUTOMATION_RULES_INTO_FLOWS_ENABLED is on (API create refuses and the
   // event path ignores them while off; this map is pure). Each starts an event run (src/lib/flows/contact-event-start.ts).
   tag_removed: ['whatsapp', 'instagram'],
@@ -394,6 +397,8 @@ const ALL_AUTOMATION_TRIGGERS = Object.keys({
   order_delivered: true,
   order_returned: true,
   payment_received: true,
+  payment_failed: true,
+  refund_completed: true,
   form_submitted: true,
   deal_stage_changed: true,
   cart_abandoned: true,

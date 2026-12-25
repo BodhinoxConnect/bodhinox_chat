@@ -2770,6 +2770,8 @@
         "order_returned": "استُلم المرتجع",
         "payment_received": "استُلمت الدفعة",
         "payment_received_amount": "دفع {amount}",
+        "payment_failed": "فشلت الدفعة",
+        "refund_completed": "اكتمل استرداد المبلغ",
         "form_submitted": "ملأ نموذجًا",
         "deal_stage_changed": "نُقل العميل المحتمل",
         "deal_stage_changed_named": "نُقل العميل المحتمل إلى {stage}",

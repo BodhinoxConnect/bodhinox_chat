@@ -2770,6 +2770,8 @@
         "order_returned": "రిటర్న్ అందింది",
         "payment_received": "పేమెంట్ అందింది",
         "payment_received_amount": "{amount} చెల్లించారు",
+        "payment_failed": "పేమెంట్ విఫలమైంది",
+        "refund_completed": "రీఫండ్ పూర్తయింది",
         "form_submitted": "ఫారమ్ నింపారు",
         "deal_stage_changed": "లీడ్ మారింది",
         "deal_stage_changed_named": "లీడ్ {stage}కు మారింది",
@@ -3654,6 +3656,14 @@
         "payment_received": {
           "label": "పేమెంట్ అందింది"
         },
+        "payment_failed": {
+          "label": "పేమెంట్ విఫలమైంది",
+          "hint": "పేమెంట్ లింక్ పేమెంట్ విఫలమైంది, 10 నిమిషాల తర్వాత కూడా పేమెంట్ జరగలేదు"
+        },
+        "refund_completed": {
+          "label": "రీఫండ్ పూర్తయింది",
+          "hint": "కస్టమర్ రీఫండ్ పూర్తయింది, పాక్షిక రీఫండ్ కూడా"
+        },
         "form_submitted": {
           "label": "ఫారమ్ సమర్పించబడింది",
           "hint": "కస్టమర్ WhatsApp ఫారమ్ సమర్పిస్తారు"
@@ -4082,6 +4092,8 @@
         "order_delivered": "ఆర్డర్ డెలివరీ అయింది",
         "order_returned": "ఆర్డర్ రిటర్న్ అయింది",
         "payment_received": "పేమెంట్ అందింది",
+        "payment_failed": "పేమెంట్ విఫలమైంది",
+        "refund_completed": "రీఫండ్ పూర్తయింది",
         "form_submitted": "ఫారమ్ సమర్పించబడింది",
         "deal_stage_changed": "లీడ్ స్టేజ్ మారింది",
         "cart_abandoned": "కార్ట్ వదిలేశారు",
@@ -4848,6 +4860,8 @@
       "triggerOrderDeliveredTitle": "ఆర్డర్ డెలివరీ అయింది",
       "triggerOrderReturnedTitle": "ఆర్డర్ రిటర్న్ అయింది",
       "triggerPaymentReceivedTitle": "పేమెంట్ అందింది",
+      "triggerPaymentFailedTitle": "పేమెంట్ విఫలమైంది",
+      "triggerRefundCompletedTitle": "రీఫండ్ పూర్తయింది",
       "triggerFormSubmittedTitle": "ఫారమ్ సబ్మిట్ అయింది",
       "triggerDealStageChangedTitle": "లీడ్ స్టేజ్ మారింది",
       "triggerCartAbandonedTitle": "కార్ట్ వదిలేశారు",
@@ -5918,6 +5932,8 @@
         "order_delivered": "ఆర్డర్ డెలివరీ అయింది",
         "order_returned": "ఆర్డర్ రిటర్న్ అయింది",
         "payment_received": "పేమెంట్ అందింది",
+        "payment_failed": "పేమెంట్ విఫలమైంది",
+        "refund_completed": "రీఫండ్ పూర్తయింది",
         "form_submitted": "ఫారమ్ సబ్మిట్ అయింది",
         "deal_stage_changed": "లీడ్ స్టేజ్ మారింది",
         "cart_abandoned": "కార్ట్ వదిలేశారు",

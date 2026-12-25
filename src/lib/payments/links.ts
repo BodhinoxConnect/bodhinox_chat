@@ -64,6 +64,18 @@ export const TERMINAL_STATUSES: ReadonlySet<PaymentLinkStatus> = new Set(['paid'
 export const PAYMENT_EVENT_JOB = 'payments.razorpay_event';
 /** Job that applies one verified PayU webhook delivery (v1.5-h, payu-events.ts). */
 export const PAYU_EVENT_JOB = 'payments.payu_event';
+/** Job that looks, some minutes after a failed payment attempt, whether its link is still unpaid (backlog 348, payment-failed.ts). */
+export const FAILED_PAYMENT_JOB = 'payments.failed_check';
+/** The customer's time to try again before a "payment failed" message. */
+const FAILED_PAYMENT_DELAY_MINUTES = 10;
+
+/** Queues that check in the transaction that claims the verified delivery; once per receipt. */
+export async function queueFailedPaymentCheckTx(tx: Pick<TenantTransaction, '$executeRaw'>, accountId: string, receiptId: string): Promise<void> {
+  await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
+    VALUES(${FAILED_PAYMENT_JOB},${accountId}::uuid,${JSON.stringify({ receiptId })}::jsonb,${`payment-failed:${receiptId}`},
+      now() + make_interval(mins => ${FAILED_PAYMENT_DELAY_MINUTES}::int))
+    ON CONFLICT(dedupe_key) DO NOTHING`;
+}
 
 /** A creating row older than this is treated as an unknown outcome (the provider call times out at 15 s). */
 export const STALE_CREATING_MS = 2 * 60_000;

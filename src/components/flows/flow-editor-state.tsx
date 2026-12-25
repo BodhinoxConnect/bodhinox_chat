@@ -71,6 +71,8 @@ import { placeableNodeTypes, withPrivateReplyEntry } from "./nodes/ig-node-confi
 import { useFlowList } from "./forms/use-pickers";
 import { useConsentV2 } from "@/hooks/use-consent-v2";
 import { useRulesIntoFlows } from "@/hooks/use-rules-into-flows";
+import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
+import { isPaymentEventTrigger } from "@/lib/events/payment-events-flag";
 import { connectChannelIssues, issueId, nextIssueToReveal, revealOf, type IssueReveal } from "./go-live";
 
 // ============================================================
@@ -286,7 +288,7 @@ const BUILDER_TRIGGER_ORDER = {
   keyword: 1, ig_comment: 2, ig_live_comment: 3, ig_story_reply: 4, ig_story_mention: 5, ig_ref: 6, template_reply: 7,
   first_inbound_message: 8, contact_created: 9, tag_added: 10, outside_hours: 11, order_received: 12, ad_click: 13, default_reply: 14,
   manual: 15, ig_share_to_story: 16, ig_shared_post: 16.5,
-  order_created: 17, order_paid: 18, order_shipped: 19, order_delivered: 20, order_returned: 21, payment_received: 22, form_submitted: 23, deal_stage_changed: 24, cart_abandoned: 25, appointment_booked: 26, appointment_cancelled: 27, appointment_rescheduled: 28, appointment_completed: 29, appointment_no_show: 30,
+  order_created: 17, order_paid: 18, order_shipped: 19, order_delivered: 20, order_returned: 21, payment_received: 22, payment_failed: 22.3, refund_completed: 22.6, form_submitted: 23, deal_stage_changed: 24, cart_abandoned: 25, appointment_booked: 26, appointment_cancelled: 27, appointment_rescheduled: 28, appointment_completed: 29, appointment_no_show: 30,
   tag_removed: 31, field_changed: 32, conversation_assigned: 33, contact_date: 34, message_received: 35, button_reply: 36, schedule: 37,
 } satisfies Record<FlowTriggerType, number>;
 const BUILDER_TRIGGERS = (Object.keys(BUILDER_TRIGGER_ORDER) as FlowTriggerType[])
@@ -311,11 +313,13 @@ export function nodeTypesForScope(scope: FlowChannelScope | null | undefined): N
  * The trigger picker for a scope: triggers every channel it runs on offers.
  * The Rules-into-Flows triggers (P3 row 10a, forms in row 10c) join only while
  * the workspace's switch is on (useRulesIntoFlows().enabled); off or still
- * loading, the picker is exactly as before.
+ * loading, the picker is exactly as before. "Payment failed" and "Refund completed" the same way, while
+ * `paymentEvents` (PAYMENT_EVENT_TRIGGERS_ENABLED, from the workspace's channel state) is on.
  */
-export function triggerTypesForScope(scope: FlowChannelScope | null | undefined, rulesIntoFlows = false): BuilderState["trigger_type"][] {
+export function triggerTypesForScope(scope: FlowChannelScope | null | undefined, rulesIntoFlows = false, paymentEvents = false): BuilderState["trigger_type"][] {
   const channels = scopeChannels(scope);
   return BUILDER_TRIGGERS.filter((trigger) => (rulesIntoFlows || !isRulesIntoFlows(trigger))
+    && (paymentEvents || !isPaymentEventTrigger(trigger))
     && channels.every((channel) => triggerAvailableOn(trigger, channel)));
 }
 
@@ -645,7 +649,8 @@ export function FlowEditorProvider({
   const nodeTypes = useMemo(() => placeableNodeTypes(nodeTypesForScope(channelScope), commentTrigger, state.nodes),
     [channelScope, commentTrigger, state.nodes]);
   const { enabled: rulesIntoFlows } = useRulesIntoFlows();
-  const triggerTypes = useMemo(() => triggerTypesForScope(channelScope, rulesIntoFlows), [channelScope, rulesIntoFlows]);
+  const paymentEvents = useWorkspaceChannels().data?.paymentEvents === true;
+  const triggerTypes = useMemo(() => triggerTypesForScope(channelScope, rulesIntoFlows, paymentEvents), [channelScope, rulesIntoFlows, paymentEvents]);
 
   // ---- Dirty tracking: history.seq counts edits; savedSeq is the seq the last save included. ----
   const seqRef = useRef(history.seq);

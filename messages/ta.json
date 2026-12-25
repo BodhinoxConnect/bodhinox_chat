@@ -2770,6 +2770,8 @@
         "order_returned": "ரிட்டர்ன் பெறப்பட்டது",
         "payment_received": "பேமெண்ட் பெறப்பட்டது",
         "payment_received_amount": "{amount} செலுத்தினார்",
+        "payment_failed": "பேமெண்ட் தோல்வியடைந்தது",
+        "refund_completed": "ரீஃபண்ட் முடிந்தது",
         "form_submitted": "ஒரு படிவத்தை நிரப்பினார்",
         "deal_stage_changed": "லீட் நகர்த்தப்பட்டது",
         "deal_stage_changed_named": "லீட் {stage} கட்டத்திற்கு நகர்ந்தது",
@@ -3654,6 +3656,14 @@
         "payment_received": {
           "label": "பேமெண்ட் பெறப்பட்டது"
         },
+        "payment_failed": {
+          "label": "பேமெண்ட் தோல்வியடைந்தது",
+          "hint": "பேமெண்ட் லிங்க்கின் பேமெண்ட் தோல்வியடைந்து, 10 நிமிடங்களுக்குப் பிறகும் பணம் செலுத்தப்படவில்லை"
+        },
+        "refund_completed": {
+          "label": "ரீஃபண்ட் முடிந்தது",
+          "hint": "வாடிக்கையாளருக்கான ரீஃபண்ட் முடிந்தது, பகுதி ரீஃபண்டும்"
+        },
         "form_submitted": {
           "label": "படிவம் சமர்ப்பிக்கப்பட்டது",
           "hint": "வாடிக்கையாளர் WhatsApp படிவத்தைச் சமர்ப்பிக்கிறார்"
@@ -4082,6 +4092,8 @@
         "order_delivered": "ஆர்டர் டெலிவரி ஆனது",
         "order_returned": "ஆர்டர் திரும்பியது",
         "payment_received": "பேமெண்ட் பெறப்பட்டது",
+        "payment_failed": "பேமெண்ட் தோல்வியடைந்தது",
+        "refund_completed": "ரீஃபண்ட் முடிந்தது",
         "form_submitted": "படிவம் சமர்ப்பிக்கப்பட்டது",
         "deal_stage_changed": "லீட் கட்டம் மாறியது",
         "cart_abandoned": "கார்ட் கைவிடப்பட்டது",
@@ -4848,6 +4860,8 @@
       "triggerOrderDeliveredTitle": "ஆர்டர் டெலிவரி ஆனது",
       "triggerOrderReturnedTitle": "ஆர்டர் திருப்பி அனுப்பப்பட்டது",
       "triggerPaymentReceivedTitle": "பேமெண்ட் பெறப்பட்டது",
+      "triggerPaymentFailedTitle": "பேமெண்ட் தோல்வியடைந்தது",
+      "triggerRefundCompletedTitle": "ரீஃபண்ட் முடிந்தது",
       "triggerFormSubmittedTitle": "படிவம் சமர்ப்பிக்கப்பட்டது",
       "triggerDealStageChangedTitle": "லீட் கட்டம் மாறியது",
       "triggerCartAbandonedTitle": "கார்ட் கைவிடப்பட்டது",
@@ -5918,6 +5932,8 @@
         "order_delivered": "ஆர்டர் டெலிவரி ஆனது",
         "order_returned": "ஆர்டர் திரும்பியது",
         "payment_received": "பேமெண்ட் பெறப்பட்டது",
+        "payment_failed": "பேமெண்ட் தோல்வியடைந்தது",
+        "refund_completed": "ரீஃபண்ட் முடிந்தது",
         "form_submitted": "படிவம் சமர்ப்பிப்பு",
         "deal_stage_changed": "லீட் கட்டம் மாறியது",
         "cart_abandoned": "கார்ட் கைவிடப்பட்டது",

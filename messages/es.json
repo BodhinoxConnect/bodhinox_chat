@@ -2771,6 +2771,8 @@
         "order_returned": "Devolución recibida",
         "payment_received": "Pago recibido",
         "payment_received_amount": "Pagó {amount}",
+        "payment_failed": "Pago fallido",
+        "refund_completed": "Reembolso completado",
         "form_submitted": "Completó un formulario",
         "deal_stage_changed": "Lead movido",
         "deal_stage_changed_named": "Lead movido a {stage}",
@@ -3655,6 +3657,14 @@
         "payment_received": {
           "label": "Pago recibido"
         },
+        "payment_failed": {
+          "label": "Pago fallido",
+          "hint": "Un pago de un enlace de pago falló y el enlace sigue sin pagarse 10 minutos después"
+        },
+        "refund_completed": {
+          "label": "Reembolso completado",
+          "hint": "Se completa un reembolso a un cliente, también uno parcial"
+        },
         "form_submitted": {
           "label": "Formulario enviado",
           "hint": "Un cliente envía un formulario de WhatsApp"
@@ -4083,6 +4093,8 @@
         "order_delivered": "Pedido entregado",
         "order_returned": "Pedido devuelto",
         "payment_received": "Pago recibido",
+        "payment_failed": "Pago fallido",
+        "refund_completed": "Reembolso completado",
         "form_submitted": "Formulario enviado",
         "deal_stage_changed": "Etapa del lead cambiada",
         "cart_abandoned": "Carrito abandonado",
@@ -4867,6 +4879,8 @@
       "triggerOrderDeliveredTitle": "Pedido entregado",
       "triggerOrderReturnedTitle": "Pedido devuelto",
       "triggerPaymentReceivedTitle": "Pago recibido",
+      "triggerPaymentFailedTitle": "Pago fallido",
+      "triggerRefundCompletedTitle": "Reembolso completado",
       "triggerFormSubmittedTitle": "Formulario enviado",
       "triggerDealStageChangedTitle": "Etapa del lead cambiada",
       "triggerCartAbandonedTitle": "Carrito abandonado",
@@ -5940,6 +5954,8 @@
         "order_delivered": "Pedido entregado",
         "order_returned": "Pedido devuelto",
         "payment_received": "Pago recibido",
+        "payment_failed": "Pago fallido",
+        "refund_completed": "Reembolso completado",
         "form_submitted": "Formulario enviado",
         "deal_stage_changed": "Etapa del lead cambiada",
         "cart_abandoned": "Carrito abandonado",

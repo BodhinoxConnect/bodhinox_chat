@@ -10,6 +10,7 @@ import {
 } from '@/lib/channels/capabilities';
 import { instagramScheduledAutomationsEnabled } from '@/lib/instagram/config';
 import { quickRepliesFit } from '@/lib/instagram/graph-limits';
+import { isPaymentEventTrigger, paymentEventTriggersEnabled } from '@/lib/events/payment-events-flag';
 import { isEventTriggerType } from '@/lib/events/types';
 import { eventFilterProblems } from '@/lib/events/trigger-filters';
 import {
@@ -412,11 +413,14 @@ const KNOWN_STEPS: ReadonlySet<string> = new Set(AUTOMATION_STEPS_BY_CHANNEL.wha
 /**
  * The trigger is a known type the channel does not offer. Stage 5: a schedule
  * (`time_based`) on Instagram is offered only while
- * INSTAGRAM_SCHEDULED_AUTOMATIONS_ENABLED is on (read on the server).
+ * INSTAGRAM_SCHEDULED_AUTOMATIONS_ENABLED is on (read on the server). Backlog 348:
+ * payment_failed and refund_completed only while PAYMENT_EVENT_TRIGGERS_ENABLED is on.
  */
 export function triggerPaletteIssues(triggerType: string, channel: Channel,
   instagramScheduled: boolean = instagramScheduledAutomationsEnabled()): ValidationIssue[] {
   if (!KNOWN_TRIGGERS.has(triggerType)) return [];
+  if (isPaymentEventTrigger(triggerType) && !paymentEventTriggersEnabled())
+    return [{ path: 'trigger.type', message: getT('Api')('flows.triggerNotEnabled') }];
   return automationTriggerAvailableOn(triggerType as AutomationTriggerType, channel, { instagramScheduled })
     ? []
     : [unavailable('trigger.type', channel)];

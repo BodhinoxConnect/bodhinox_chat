@@ -2771,6 +2771,8 @@
         "order_returned": "반품 수령",
         "payment_received": "결제 받음",
         "payment_received_amount": "{amount} 결제함",
+        "payment_failed": "결제 실패",
+        "refund_completed": "환불 완료",
         "form_submitted": "양식을 작성함",
         "deal_stage_changed": "리드 이동됨",
         "deal_stage_changed_named": "리드가 {stage}(으)로 이동됨",
@@ -3655,6 +3657,14 @@
         "payment_received": {
           "label": "결제 수신"
         },
+        "payment_failed": {
+          "label": "결제 실패",
+          "hint": "결제 링크의 결제가 실패했고 10분 후에도 아직 결제되지 않았을 때"
+        },
+        "refund_completed": {
+          "label": "환불 완료",
+          "hint": "고객 환불이 완료되었을 때(부분 환불 포함)"
+        },
         "form_submitted": {
           "label": "양식 제출",
           "hint": "고객이 WhatsApp 양식을 제출할 때"
@@ -4083,6 +4093,8 @@
         "order_delivered": "주문 배송 완료",
         "order_returned": "주문 반품",
         "payment_received": "결제 수신",
+        "payment_failed": "결제 실패",
+        "refund_completed": "환불 완료",
         "form_submitted": "양식 제출",
         "deal_stage_changed": "리드 단계 변경",
         "cart_abandoned": "장바구니 이탈",
@@ -4867,6 +4879,8 @@
       "triggerOrderDeliveredTitle": "주문 배송 완료",
       "triggerOrderReturnedTitle": "주문 반품",
       "triggerPaymentReceivedTitle": "결제 수신",
+      "triggerPaymentFailedTitle": "결제 실패",
+      "triggerRefundCompletedTitle": "환불 완료",
       "triggerFormSubmittedTitle": "양식 제출",
       "triggerDealStageChangedTitle": "리드 단계 변경",
       "triggerCartAbandonedTitle": "장바구니 이탈",
@@ -5940,6 +5954,8 @@
         "order_delivered": "주문 배송 완료",
         "order_returned": "주문 반품",
         "payment_received": "결제 수신",
+        "payment_failed": "결제 실패",
+        "refund_completed": "환불 완료",
         "form_submitted": "양식 제출",
         "deal_stage_changed": "리드 단계 변경",
         "cart_abandoned": "장바구니 이탈",

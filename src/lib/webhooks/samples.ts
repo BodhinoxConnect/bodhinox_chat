@@ -107,6 +107,13 @@ export const WEBHOOK_SAMPLE_DATA: Record<WebhookEvent, Record<string, unknown>> 
     payment_id: id(22), order_id: ORDER, payment_link_id: PAYMENT_LINK, appointment_id: null, amount_minor: 49_900, currency: 'INR',
     source: 'razorpay', method: 'upi', ...feed,
   },
+  'payment.failed': {
+    payment_link_id: PAYMENT_LINK, order_id: ORDER, appointment_id: null, amount_minor: 49_900, currency: 'INR', source: 'razorpay', ...feed,
+  },
+  'refund.completed': {
+    refund_id: id(32), payment_id: id(22), order_id: ORDER, payment_link_id: PAYMENT_LINK, appointment_id: null, amount_minor: 10_000, currency: 'INR',
+    source: 'bodhinox', ...feed,
+  },
   'form.submitted': { form_id: id(23), response_id: id(24), conversation_id: CONVERSATION, ...feed },
   'deal.stage_changed': {
     deal_id: DEAL, pipeline_id: PIPELINE, from_stage_id: id(25), to_stage_id: STAGE, stage_name: 'Qualified', value: 1200.5, currency: 'INR', ...feed,

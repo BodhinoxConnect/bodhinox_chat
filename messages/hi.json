@@ -2770,6 +2770,8 @@
         "order_returned": "रिटर्न मिला",
         "payment_received": "पेमेंट मिला",
         "payment_received_amount": "{amount} का पेमेंट किया",
+        "payment_failed": "पेमेंट फ़ेल हुआ",
+        "refund_completed": "रिफ़ंड पूरा हुआ",
         "form_submitted": "फ़ॉर्म भरा",
         "deal_stage_changed": "लीड का चरण बदला",
         "deal_stage_changed_named": "लीड {stage} में गई",
@@ -3654,6 +3656,14 @@
         "payment_received": {
           "label": "पेमेंट मिला"
         },
+        "payment_failed": {
+          "label": "पेमेंट फ़ेल हुआ",
+          "hint": "पेमेंट लिंक का पेमेंट फ़ेल हुआ और 10 मिनट बाद भी पेमेंट नहीं हुआ है"
+        },
+        "refund_completed": {
+          "label": "रिफ़ंड पूरा हुआ",
+          "hint": "ग्राहक का रिफ़ंड पूरा हुआ, आंशिक रिफ़ंड भी"
+        },
         "form_submitted": {
           "label": "फ़ॉर्म सबमिट हुआ",
           "hint": "ग्राहक WhatsApp फ़ॉर्म सबमिट करे"
@@ -4082,6 +4092,8 @@
         "order_delivered": "ऑर्डर डिलीवर हुआ",
         "order_returned": "ऑर्डर वापस आया",
         "payment_received": "पेमेंट मिला",
+        "payment_failed": "पेमेंट फ़ेल हुआ",
+        "refund_completed": "रिफ़ंड पूरा हुआ",
         "form_submitted": "फ़ॉर्म सबमिट हुआ",
         "deal_stage_changed": "लीड का चरण बदला",
         "cart_abandoned": "कार्ट अधूरा छोड़ा",
@@ -4848,6 +4860,8 @@
       "triggerOrderDeliveredTitle": "ऑर्डर डिलीवर हुआ",
       "triggerOrderReturnedTitle": "ऑर्डर वापस आया",
       "triggerPaymentReceivedTitle": "पेमेंट मिला",
+      "triggerPaymentFailedTitle": "पेमेंट फ़ेल हुआ",
+      "triggerRefundCompletedTitle": "रिफ़ंड पूरा हुआ",
       "triggerFormSubmittedTitle": "फ़ॉर्म सबमिट हुआ",
       "triggerDealStageChangedTitle": "लीड का चरण बदला",
       "triggerCartAbandonedTitle": "कार्ट अधूरा छोड़ा",
@@ -5918,6 +5932,8 @@
         "order_delivered": "ऑर्डर डिलीवर हुआ",
         "order_returned": "ऑर्डर वापस आया",
         "payment_received": "पेमेंट मिला",
+        "payment_failed": "पेमेंट फ़ेल हुआ",
+        "refund_completed": "रिफ़ंड पूरा हुआ",
         "form_submitted": "फ़ॉर्म सबमिट हुआ",
         "deal_stage_changed": "लीड का चरण बदला",
         "cart_abandoned": "कार्ट अधूरा छोड़ा",

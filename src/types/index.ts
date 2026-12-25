@@ -952,6 +952,9 @@ export type AutomationTriggerType =
   | 'order_delivered'
   | 'order_returned'
   | 'payment_received'
+  // Backlog 348: only while PAYMENT_EVENT_TRIGGERS_ENABLED is on.
+  | 'payment_failed'
+  | 'refund_completed'
   | 'form_submitted'
   | 'deal_stage_changed'
   | 'cart_abandoned'

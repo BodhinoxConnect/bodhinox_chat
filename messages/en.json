@@ -2771,6 +2771,8 @@
         "order_returned": "Return received",
         "payment_received": "Payment received",
         "payment_received_amount": "Paid {amount}",
+        "payment_failed": "Payment failed",
+        "refund_completed": "Refund completed",
         "form_submitted": "Filled in a form",
         "deal_stage_changed": "Lead moved",
         "deal_stage_changed_named": "Lead moved to {stage}",
@@ -3655,6 +3657,14 @@
         "payment_received": {
           "label": "Payment received"
         },
+        "payment_failed": {
+          "label": "Payment failed",
+          "hint": "A payment on a payment link failed and the link is still unpaid 10 minutes later"
+        },
+        "refund_completed": {
+          "label": "Refund completed",
+          "hint": "A refund to a customer is completed, also a partial one"
+        },
         "form_submitted": {
           "label": "Form submitted",
           "hint": "A customer submits a WhatsApp form"
@@ -4083,6 +4093,8 @@
         "order_delivered": "Order delivered",
         "order_returned": "Order returned",
         "payment_received": "Payment received",
+        "payment_failed": "Payment failed",
+        "refund_completed": "Refund completed",
         "form_submitted": "Form submitted",
         "deal_stage_changed": "Lead stage changed",
         "cart_abandoned": "Cart abandoned",
@@ -4867,6 +4879,8 @@
       "triggerOrderDeliveredTitle": "Order delivered",
       "triggerOrderReturnedTitle": "Order returned",
       "triggerPaymentReceivedTitle": "Payment received",
+      "triggerPaymentFailedTitle": "Payment failed",
+      "triggerRefundCompletedTitle": "Refund completed",
       "triggerFormSubmittedTitle": "Form submitted",
       "triggerDealStageChangedTitle": "Lead stage changed",
       "triggerCartAbandonedTitle": "Cart abandoned",
@@ -5940,6 +5954,8 @@
         "order_delivered": "Order delivered",
         "order_returned": "Order returned",
         "payment_received": "Payment received",
+        "payment_failed": "Payment failed",
+        "refund_completed": "Refund completed",
         "form_submitted": "Form submitted",
         "deal_stage_changed": "Lead stage changed",
         "cart_abandoned": "Cart abandoned",

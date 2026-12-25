@@ -52,6 +52,9 @@ export const WEBHOOK_EVENTS = [
   // Customer tickets (v2.2-e): queued with the change, delivered by tickets.event while CUSTOMER_TICKETS_ENABLED is on.
   'ticket.created', // a customer ticket was created (ids only)
   'ticket.status_changed', // a customer ticket changed status (ids only)
+  // Backlog 348: the event feed's payment events, selectable and sent only while PAYMENT_EVENT_TRIGGERS_ENABLED is on (events/payment-events-flag.ts).
+  'payment.failed', // a payment attempt on a payment link failed and the link is still unpaid
+  'refund.completed', // a refund to a customer was completed (each partial refund on its own)
   // v3.2-d: queued in the comment's own transaction (comment-event.ts), only while WEBHOOK_SOURCE_ENABLED is on.
   'instagram.comment_received', // a comment was left on a connected Instagram account's post, ad or Live
 ] as const;
@@ -142,6 +145,8 @@ export const WEBHOOK_EVENT_DESCRIPTIONS: Record<WebhookEvent, string> = {
   'deal.created': 'A deal was created',
   'ticket.created': 'A customer ticket was created (ids only, never its text)',
   'ticket.status_changed': 'A customer ticket changed status (ids only, never its text)',
+  'payment.failed': 'A payment on a payment link failed and the link is still unpaid (at most once per link)',
+  'refund.completed': 'A refund to a customer was completed (one event for each partial refund)',
   'instagram.comment_received': 'A comment was left on one of your Instagram posts or ads (sent only to endpoints that receive Instagram)',
 };
 
@@ -237,6 +242,8 @@ export const WEBHOOK_EVENT_SCOPE: Record<WebhookEvent, WebhookEventScope> = {
   'deal.created': 'workspace',
   'ticket.created': 'workspace',
   'ticket.status_changed': 'workspace',
+  'payment.failed': 'workspace',
+  'refund.completed': 'workspace',
   'instagram.comment_received': 'instagram',
 };
 

@@ -2770,6 +2770,8 @@
         "order_returned": "रिटर्न मिळाले",
         "payment_received": "पेमेंट मिळाले",
         "payment_received_amount": "{amount} दिले",
+        "payment_failed": "पेमेंट अयशस्वी झाले",
+        "refund_completed": "रिफंड पूर्ण झाला",
         "form_submitted": "फॉर्म भरला",
         "deal_stage_changed": "लीड हलवली",
         "deal_stage_changed_named": "लीड {stage} मध्ये हलवली",
@@ -3654,6 +3656,14 @@
         "payment_received": {
           "label": "पेमेंट मिळाले"
         },
+        "payment_failed": {
+          "label": "पेमेंट अयशस्वी झाले",
+          "hint": "पेमेंट लिंकचे पेमेंट अयशस्वी झाले आणि 10 मिनिटांनंतरही पेमेंट झालेले नाही"
+        },
+        "refund_completed": {
+          "label": "रिफंड पूर्ण झाला",
+          "hint": "ग्राहकाचा रिफंड पूर्ण झाला, अंशतः रिफंडही"
+        },
         "form_submitted": {
           "label": "फॉर्म सबमिट झाला",
           "hint": "ग्राहक WhatsApp फॉर्म सबमिट करतो"
@@ -4082,6 +4092,8 @@
         "order_delivered": "ऑर्डर डिलिव्हर झाली",
         "order_returned": "ऑर्डर परत आली",
         "payment_received": "पेमेंट मिळाले",
+        "payment_failed": "पेमेंट अयशस्वी झाले",
+        "refund_completed": "रिफंड पूर्ण झाला",
         "form_submitted": "फॉर्म सबमिट झाला",
         "deal_stage_changed": "लीडचा टप्पा बदलला",
         "cart_abandoned": "कार्ट सोडले",
@@ -4848,6 +4860,8 @@
       "triggerOrderDeliveredTitle": "ऑर्डर डिलिव्हर झाली",
       "triggerOrderReturnedTitle": "ऑर्डर परत आली",
       "triggerPaymentReceivedTitle": "पेमेंट मिळाले",
+      "triggerPaymentFailedTitle": "पेमेंट अयशस्वी झाले",
+      "triggerRefundCompletedTitle": "रिफंड पूर्ण झाला",
       "triggerFormSubmittedTitle": "फॉर्म सबमिट झाला",
       "triggerDealStageChangedTitle": "लीडचा टप्पा बदलला",
       "triggerCartAbandonedTitle": "कार्ट सोडले",
@@ -5918,6 +5932,8 @@
         "order_delivered": "ऑर्डर डिलिव्हर झाली",
         "order_returned": "ऑर्डर परत आली",
         "payment_received": "पेमेंट मिळाले",
+        "payment_failed": "पेमेंट अयशस्वी झाले",
+        "refund_completed": "रिफंड पूर्ण झाला",
         "form_submitted": "फॉर्म सबमिट झाला",
         "deal_stage_changed": "लीडचा टप्पा बदलला",
         "cart_abandoned": "कार्ट सोडले",

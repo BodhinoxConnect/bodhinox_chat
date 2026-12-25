@@ -90,6 +90,18 @@ describe('handleEventDispatchJob', () => {
     h.order = null;
   });
 
+  it('payment.failed and refund.completed do nothing while their switch is off, and reach every target while it is on (backlog 348)', async () => {
+    for (const [type, subject_kind] of [['payment.failed', 'payment_link'], ['refund.completed', 'refund']]) {
+      h.row = { ...row(type, { amount_minor: 500 }), subject_kind };
+      for (const flag of ['', 'false', 'true']) {
+        vi.stubEnv('PAYMENT_EVENT_TRIGGERS_ENABLED', flag);
+        h.once = [];
+        await handleEventDispatchJob(A, { eventId: E });
+        expect(h.once, `${type} ${flag}`).toEqual(flag === 'true' ? ['rules', 'flows', 'webhook'].map((to) => `domain-event:${E}:${to}`) : []);
+      }
+    }
+  });
+
   it('still sends any other event to rules, flows and webhooks, with calling on or off', async () => {
     h.row = { ...row('deal.stage_changed', { deal_id: C }), subject_kind: 'deal' };
     for (const flag of ['true', '']) {

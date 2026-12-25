@@ -2770,6 +2770,8 @@
         "order_returned": "ರಿಟರ್ನ್ ಸ್ವೀಕರಿಸಲಾಗಿದೆ",
         "payment_received": "ಪೇಮೆಂಟ್ ಬಂದಿದೆ",
         "payment_received_amount": "{amount} ಪಾವತಿಸಿದ್ದಾರೆ",
+        "payment_failed": "ಪೇಮೆಂಟ್ ವಿಫಲವಾಗಿದೆ",
+        "refund_completed": "ರೀಫಂಡ್ ಪೂರ್ಣಗೊಂಡಿದೆ",
         "form_submitted": "ಫಾರ್ಮ್ ತುಂಬಿದ್ದಾರೆ",
         "deal_stage_changed": "ಲೀಡ್ ಸರಿಸಲಾಗಿದೆ",
         "deal_stage_changed_named": "ಲೀಡ್ {stage} ಗೆ ಸರಿಸಲಾಗಿದೆ",
@@ -3654,6 +3656,14 @@
         "payment_received": {
           "label": "ಪೇಮೆಂಟ್ ಬಂದಿದೆ"
         },
+        "payment_failed": {
+          "label": "ಪೇಮೆಂಟ್ ವಿಫಲವಾಗಿದೆ",
+          "hint": "ಪೇಮೆಂಟ್ ಲಿಂಕ್‌ನ ಪೇಮೆಂಟ್ ವಿಫಲವಾಗಿದೆ ಮತ್ತು 10 ನಿಮಿಷಗಳ ನಂತರವೂ ಪೇಮೆಂಟ್ ಆಗಿಲ್ಲ"
+        },
+        "refund_completed": {
+          "label": "ರೀಫಂಡ್ ಪೂರ್ಣಗೊಂಡಿದೆ",
+          "hint": "ಗ್ರಾಹಕರ ರೀಫಂಡ್ ಪೂರ್ಣಗೊಂಡಿದೆ, ಭಾಗಶಃ ರೀಫಂಡ್ ಕೂಡ"
+        },
         "form_submitted": {
           "label": "ಫಾರ್ಮ್ ಸಲ್ಲಿಸಲಾಗಿದೆ",
           "hint": "ಗ್ರಾಹಕ WhatsApp ಫಾರ್ಮ್ ಸಲ್ಲಿಸುತ್ತಾರೆ"
@@ -4082,6 +4092,8 @@
         "order_delivered": "ಆರ್ಡರ್ ಡೆಲಿವರಿ ಆಗಿದೆ",
         "order_returned": "ಆರ್ಡರ್ ವಾಪಸ್ ಬಂದಿದೆ",
         "payment_received": "ಪೇಮೆಂಟ್ ಬಂದಿದೆ",
+        "payment_failed": "ಪೇಮೆಂಟ್ ವಿಫಲವಾಗಿದೆ",
+        "refund_completed": "ರೀಫಂಡ್ ಪೂರ್ಣಗೊಂಡಿದೆ",
         "form_submitted": "ಫಾರ್ಮ್ ಸಲ್ಲಿಸಲಾಗಿದೆ",
         "deal_stage_changed": "ಲೀಡ್ ಹಂತ ಬದಲಾಗಿದೆ",
         "cart_abandoned": "ಕಾರ್ಟ್ ಬಿಡಲಾಗಿದೆ",
@@ -4848,6 +4860,8 @@
       "triggerOrderDeliveredTitle": "ಆರ್ಡರ್ ಡೆಲಿವರಿ ಆಗಿದೆ",
       "triggerOrderReturnedTitle": "ಆರ್ಡರ್ ರಿಟರ್ನ್ ಆಗಿದೆ",
       "triggerPaymentReceivedTitle": "ಪೇಮೆಂಟ್ ಬಂದಿದೆ",
+      "triggerPaymentFailedTitle": "ಪೇಮೆಂಟ್ ವಿಫಲವಾಗಿದೆ",
+      "triggerRefundCompletedTitle": "ರೀಫಂಡ್ ಪೂರ್ಣಗೊಂಡಿದೆ",
       "triggerFormSubmittedTitle": "ಫಾರ್ಮ್ ಸಲ್ಲಿಕೆಯಾಗಿದೆ",
       "triggerDealStageChangedTitle": "ಲೀಡ್ ಹಂತ ಬದಲಾಗಿದೆ",
       "triggerCartAbandonedTitle": "ಕಾರ್ಟ್ ಅರ್ಧಕ್ಕೆ ಬಿಡಲಾಗಿದೆ",
@@ -5918,6 +5932,8 @@
         "order_delivered": "ಆರ್ಡರ್ ಡೆಲಿವರಿ ಆಗಿದೆ",
         "order_returned": "ಆರ್ಡರ್ ರಿಟರ್ನ್ ಆಗಿದೆ",
         "payment_received": "ಪೇಮೆಂಟ್ ಬಂದಿದೆ",
+        "payment_failed": "ಪೇಮೆಂಟ್ ವಿಫಲವಾಗಿದೆ",
+        "refund_completed": "ರೀಫಂಡ್ ಪೂರ್ಣಗೊಂಡಿದೆ",
         "form_submitted": "ಫಾರ್ಮ್ ಸಲ್ಲಿಕೆಯಾಗಿದೆ",
         "deal_stage_changed": "ಲೀಡ್ ಹಂತ ಬದಲಾಗಿದೆ",
         "cart_abandoned": "ಕಾರ್ಟ್ ಅರ್ಧಕ್ಕೆ ಬಿಟ್ಟಿದೆ",

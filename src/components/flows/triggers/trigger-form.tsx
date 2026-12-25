@@ -64,6 +64,8 @@ export const TRIGGER_TITLE_KEYS: Record<FlowTriggerType, string> = {
   order_delivered: "triggerOrderDeliveredTitle",
   order_returned: "triggerOrderReturnedTitle",
   payment_received: "triggerPaymentReceivedTitle",
+  payment_failed: "triggerPaymentFailedTitle",
+  refund_completed: "triggerRefundCompletedTitle",
   form_submitted: "triggerFormSubmittedTitle",
   deal_stage_changed: "triggerDealStageChangedTitle",
   cart_abandoned: "triggerCartAbandonedTitle",

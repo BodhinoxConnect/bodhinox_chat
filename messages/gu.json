@@ -2770,6 +2770,8 @@
         "order_returned": "રિટર્ન મળ્યું",
         "payment_received": "પેમેન્ટ મળ્યું",
         "payment_received_amount": "{amount} ચૂકવ્યા",
+        "payment_failed": "પેમેન્ટ નિષ્ફળ થયું",
+        "refund_completed": "રિફંડ પૂરું થયું",
         "form_submitted": "ફોર્મ ભર્યું",
         "deal_stage_changed": "લીડ ખસી",
         "deal_stage_changed_named": "લીડ {stage} માં ખસી",
@@ -3654,6 +3656,14 @@
         "payment_received": {
           "label": "પેમેન્ટ મળ્યું"
         },
+        "payment_failed": {
+          "label": "પેમેન્ટ નિષ્ફળ થયું",
+          "hint": "પેમેન્ટ લિંકનું પેમેન્ટ નિષ્ફળ થયું અને 10 મિનિટ પછી પણ પેમેન્ટ થયું નથી"
+        },
+        "refund_completed": {
+          "label": "રિફંડ પૂરું થયું",
+          "hint": "ગ્રાહકનું રિફંડ પૂરું થયું, આંશિક રિફંડ પણ"
+        },
         "form_submitted": {
           "label": "ફોર્મ સબમિટ થયું",
           "hint": "ગ્રાહક WhatsApp ફોર્મ સબમિટ કરે"
@@ -4082,6 +4092,8 @@
         "order_delivered": "ઓર્ડર ડિલિવર થયો",
         "order_returned": "ઓર્ડર રિટર્ન થયો",
         "payment_received": "પેમેન્ટ મળ્યું",
+        "payment_failed": "પેમેન્ટ નિષ્ફળ થયું",
+        "refund_completed": "રિફંડ પૂરું થયું",
         "form_submitted": "ફોર્મ સબમિટ થયું",
         "deal_stage_changed": "લીડનો તબક્કો બદલાયો",
         "cart_abandoned": "કાર્ટ અધૂરું છોડ્યું",
@@ -4848,6 +4860,8 @@
       "triggerOrderDeliveredTitle": "ઓર્ડર ડિલિવર થયો",
       "triggerOrderReturnedTitle": "ઓર્ડર રિટર્ન થયો",
       "triggerPaymentReceivedTitle": "પેમેન્ટ મળ્યું",
+      "triggerPaymentFailedTitle": "પેમેન્ટ નિષ્ફળ થયું",
+      "triggerRefundCompletedTitle": "રિફંડ પૂરું થયું",
       "triggerFormSubmittedTitle": "ફોર્મ સબમિટ થયું",
       "triggerDealStageChangedTitle": "લીડનો તબક્કો બદલાયો",
       "triggerCartAbandonedTitle": "કાર્ટ અધૂરું રહ્યું",
@@ -5918,6 +5932,8 @@
         "order_delivered": "ઓર્ડર ડિલિવર થયો",
         "order_returned": "ઓર્ડર રિટર્ન થયો",
         "payment_received": "પેમેન્ટ મળ્યું",
+        "payment_failed": "પેમેન્ટ નિષ્ફળ થયું",
+        "refund_completed": "રિફંડ પૂરું થયું",
         "form_submitted": "ફોર્મ સબમિટ થયું",
         "deal_stage_changed": "લીડનો તબક્કો બદલાયો",
         "cart_abandoned": "કાર્ટ અધૂરું રહ્યું",
