@@ -33,6 +33,7 @@ import { useAuth } from '@/hooks/use-auth';
 import {
   API_SCOPES,
   CALL_SCOPES,
+  EXTRA_SCOPES,
   SCOPE_DESCRIPTIONS,
   type ApiScope,
 } from '@/lib/api-keys/scopes';
@@ -298,9 +299,9 @@ export function ApiKeysSettings() {
   );
 }
 
-/** The scopes a new key can be given here: the calling ones only while calling is on. */
+/** The scopes a new key can be given here: the calling ones only while calling is on, never those of v3.2-e (the server offers them). */
 export function apiScopeOptions(): ApiScope[] {
-  return API_SCOPES.filter((scope) => callingPublicEnabled() || !CALL_SCOPES.includes(scope));
+  return API_SCOPES.filter((scope) => !EXTRA_SCOPES.includes(scope) && (callingPublicEnabled() || !CALL_SCOPES.includes(scope)));
 }
 
 /** How long a key lasts, with the date that gives (v3.2-c). */
