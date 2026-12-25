@@ -1,9 +1,10 @@
 # Rules for every system
 
-**Last updated:** 25 December 2026, 19:43 IST
+**Last updated:** 25 December 2026, 20:40 IST
 
 | Date | Change |
 |---|---|
+| 25 December 2026 | Daily sync steps for work in progress added to SYNC.md. Sonnet may also run at low effort. Code maps and ponytail work on every system. |
 | 25 December 2026 | Rules moved here from `bodhinox-docs`. Systems named Alpha, Bravo, Charlie, Delta. |
 
 These rules and [team-workflow.md](../team-workflow.md) in GitHub `main` are the only ones. If a note, memory or older file differs, `main` wins. Code and security rules are in `CLAUDE.md` and `AGENTS.md`.
@@ -41,6 +42,7 @@ Before a new task in the same chat, and before every merge: `git fetch origin`, 
 3. Write each owner decision under Decisions, with the date.
 4. Finish a wave: put its features in `WAVE.md`, delete the feature pages, update the version page and `PROJECT.md`. Building a wave also needs `BUILDING.md` in `bodhinox-docs`.
 5. Edit only your own system's state page and the waves you are building.
+6. Once a day and before every merge, do [In the middle of work](SYNC.md#in-the-middle-of-work): push your branch, bring `main` into it, update the main folder, delete merged branches.
 
 ## Tokens
 
@@ -48,7 +50,8 @@ Before a new task in the same chat, and before every merge: `git fetch origin`, 
 2. Do short work yourself: every helper start costs a full startup. Group small jobs.
 3. Stay in the same chat for a whole wave. At 250,000 tokens: finish the step, save the pages, compact, read the state, wave and feature pages again, go on.
 4. New chat only for a finished wave or unrelated work. `/handoff` does it.
-5. The plugin says which worker fits which job. Never use Fable. Sonnet runs at medium only, never for bug finding or review; if it fails once, builder takes the job.
+5. The plugin says which worker fits which job. Never use Fable. Sonnet never runs above medium, and never for bug finding or review; if it fails once, builder takes the job.
+6. Ponytail (lite) for all code. Ask the Graphify code map before searching code. The plugin installs both and keeps the maps up to date; a worktree uses the main folder's map.
 
 ## Code and release
 
