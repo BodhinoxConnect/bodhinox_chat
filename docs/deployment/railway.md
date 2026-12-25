@@ -2653,7 +2653,7 @@ Inbox writing tools (A02): new switch `INBOX_COMPOSER_TOOLS_ENABLED`, default of
 
 - **Migrations:** `20270404100000` to `20270404100600`, additive, applied by the normal CI `migrate` job before the code. They add `quick_replies.files` (default `[]`), `quick_replies.owner_user_id` (empty = the whole team, as every reply today), the restrictive policy `own_or_shared`, and the table `template_member_state`. Each waits at most 5 seconds for its lock. `20270404100100` briefly blocks writes to both `account_memberships` and `quick_replies`, because a key between two existing tables has to; if it times out, run the `migrate resolve` line at the top of the file and deploy again.
 - **Off (default):** `POST /api/inbox/link-preview` and `/api/whatsapp/templates/state` answer 404, saved reply requests that use `file_ids` or `private` answer 404, and replies are sent to WhatsApp exactly as before. Private replies made earlier stay private: the database keeps them so.
-- **Turning it on:** `true` (exactly) on Bodhinox-Web, then restart. The worker does not read it.
+- **Turning it on:** `true` (exactly) on Bodhinox-Web, then restart. The worker does not read it. **Keep it off until the composer screens of this batch are live:** the inbox screens before them know nothing of files in a saved reply and send it without them, with no message.
 - **Check:** send a reply with a link and `link_preview: true` to a test number: WhatsApp shows the preview. Only a real number can prove this.
 - **Watch:** nothing new is logged; links and pages are never stored.
 - **Private saved replies:** support and admins cannot see one. A member's private replies are deleted with their membership; ask them to share what the team needs first.
