@@ -291,7 +291,7 @@ export default function BroadcastsPage() {
             {canCreate ? (
               <>
                 {!canApi && <UpgradeBadge />}
-                <NewBroadcastMenu canApi={canApi} onApi={() => setApiOpen(true)} />
+                <NewBroadcastMenu canApi={canApi} onApi={() => setApiOpen(true)} numbers={numbers} />
               </>
             ) : (
               <GatedButton

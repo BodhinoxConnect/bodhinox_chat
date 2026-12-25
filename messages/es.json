@@ -306,7 +306,7 @@
     },
     "activityFeed": {
       "title": "Actividad reciente",
-      "viewAll": "Ver todo →",
+      "viewAll": "Ver todo",
       "noActivity": "Aún no hay actividad",
       "showingOf": "Mostrando {visible} de {totalLoaded}{plus}",
       "show": "Mostrar",
@@ -493,7 +493,7 @@
       "conversationStarters": "Añadir iniciadores de conversación",
       "menu": "Configurar el menú del chat",
       "defaultReply": "Activar una respuesta predeterminada",
-      "refLink": "Crear un enlace ref",
+      "refLink": "Añadir un enlace ref",
       "aiComments": "Responder comentarios con Khaga AI",
       "leadCapture": "Captar contactos con una automatización",
       "open": "Abrir"
@@ -820,7 +820,7 @@
       "noCustomerMessages": "Sin mensajes del cliente"
     },
     "composer": {
-      "draftHint": "Toca ✨ para redactar una respuesta con IA; puedes editarla antes de enviarla",
+      "draftHint": "Toca el botón de IA para redactar una respuesta; puedes editarla antes de enviarla",
       "sessionExpiredHint": "La sesión de 24 horas expiró. Usa una plantilla para retomar el contacto.",
       "templates": "Plantillas",
       "readOnlyPlaceholder": "Solo lectura: los observadores pueden navegar, pero no responder",
@@ -999,7 +999,7 @@
       "fillPlaceholders": "Completa las variables para renderizar esta plantilla. Meta exige que todas las variables estén definidas.",
       "pickTemplate": "Elige una plantilla aprobada de WhatsApp para enviar a este contacto.",
       "noApprovedTemplates": "No hay plantillas aprobadas",
-      "noApprovedTemplatesHint": "Aprueba una plantilla en el Administrador de WhatsApp de Meta y luego sincronízala desde Configuración → Plantillas.",
+      "noApprovedTemplatesHint": "Aprueba una plantilla en el Administrador de WhatsApp de Meta y luego sincronízala en la página Plantillas.",
       "preview": "Vista previa",
       "headerValuePlaceholder": "Valor para la variable del encabezado",
       "bodyValuePlaceholder": "Valor para {val}",
@@ -1905,7 +1905,7 @@
       "segments": {
         "selectLabel": "Segmento",
         "allContacts": "Todos los contactos",
-        "newSegment": "Nuevo segmento",
+        "newSegment": "Añadir segmento",
         "editSegment": "Editar segmento",
         "deleteSegment": "Eliminar segmento",
         "deleted": "Segmento eliminado",
@@ -1927,11 +1927,11 @@
         "loadFailed": "No se pudieron cargar las listas",
         "created": "Lista creada",
         "createFailed": "No se pudo crear la lista",
-        "newTitle": "Nueva lista",
+        "newTitle": "Añadir lista",
         "newDesc": "Una lista fija de contactos que eliges. Selecciona contactos con las casillas y usa Añadir a lista.",
         "nameLabel": "Nombre",
         "namePlaceholder": "p. ej. Asistentes al evento",
-        "create": "Crear lista",
+        "create": "Añadir lista",
         "addToList": "Añadir a lista",
         "added": "{count} añadidos a {name}",
         "removeFromList": "Quitar de la lista",
@@ -1963,7 +1963,7 @@
       "tagsLabel": "Etiquetas",
       "tagsPlaceholder": "Selecciona etiquetas...",
       "noTagsFound": "No se encontraron etiquetas.",
-      "createTagAction": "Crear etiqueta \"{value}\"",
+      "createTagAction": "Añadir etiqueta \"{value}\"",
       "cancel": "Cancelar",
       "save": "Guardar contacto",
       "update": "Actualizar",
@@ -2010,7 +2010,7 @@
       "company": "Empresa",
       "createdAt": "Fecha de creación",
       "customFields": "Campos personalizados",
-      "noCustomFields": "No hay campos personalizados definidos. Créalos en Configuración.",
+      "noCustomFields": "Aún no hay campos personalizados. Agrégalos en Contactos, en Campos personalizados.",
       "manageFields": "Administrar campos",
       "enterCustomField": "Ingresa {name}...",
       "activityTab": {
@@ -2122,7 +2122,7 @@
       "title": "Campos personalizados",
       "desc": "Define campos adicionales para los contactos (p. ej. código postal, origen del lead). Aparecen en todos los contactos y en la acción de automatización “Actualizar campo del contacto”.",
       "addField": "Agregar",
-      "fieldName": "Nombre del nuevo campo…",
+      "fieldName": "Nombre del campo",
       "loading": "Cargando…",
       "empty": "Aún no hay campos personalizados.",
       "renameAria": "Renombrar {name}",
@@ -6166,7 +6166,7 @@
       "pendingInvitations": "Invitaciones pendientes",
       "inviteHint": "El enlace de invitación se muestra solo una vez, al crearlo. Para compartirlo de nuevo, elimina la invitación y añade otra.",
       "noPendingTitle": "No hay invitaciones pendientes.",
-      "noPendingDesc": "Haz clic en <bold>Invitar miembro</bold> arriba para generar un enlace para compartir.",
+      "noPendingDesc": "Haz clic en <bold>Añadir miembro</bold> arriba para generar un enlace para compartir.",
       "untitledInvite": "Invitación sin título",
       "created": "Creada el {date}",
       "expiresInDays": "expira en {days} {days, plural, =1 {día} other {días}}",
@@ -6669,9 +6669,9 @@
       "tokenCorrupted": "Hay que volver a conectar este número",
       "resetting": "Desconectando...",
       "resetConfig": "Desconectar número",
-      "credentialsValid": "Credenciales válidas",
+      "credentialsValid": "Conectado",
       "notConnected": "No conectado",
-      "connectedDesc": "Tu token de acceso se autentica con Meta. Revisa el estado de registro abajo para saber si los webhooks están realmente conectados.",
+      "connectedDesc": "Meta acepta este número. Revisa el estado de registro abajo para saber si los webhooks están realmente conectados.",
       "notConnectedDesc": "Meta no aceptó la conexión de este número. Desconéctalo y vuelve a conectarlo con \"{action}\".",
       "registered": "Registrado: Meta entregará los eventos a Bodhinox Connect",
       "notRegistered": "No registrado. Meta no entregará eventos",
@@ -6818,7 +6818,11 @@
       "ai-setup": "Configuración de IA",
       "ai": "Comportamiento de la IA",
       "ai-channels": "Canales de la IA",
-      "ai-usage": "Uso de la IA"
+      "ai-usage": "Uso de la IA",
+      "shop-store": "Tienda",
+      "shop-selling": "Ventas",
+      "shop-customers": "Clientes",
+      "shop-other": "Otros"
     },
     "groups": {
       "account": "Cuenta",
@@ -8433,7 +8437,7 @@
       "title": "Privacidad y acceso",
       "description": "Exporta tus datos, controla el acceso de soporte y elimina tu cuenta.",
       "stepUp": {
-        "password": "Contraseña actual",
+        "password": "Tu contraseña actual",
         "code": "Código del autenticador o de recuperación",
         "codePlaceholder": "123456",
         "googleHint": "Tu cuenta inicia sesión con Google. Si se te pide, vuelve a iniciar sesión con Google y regresa aquí en unos minutos."
@@ -8676,7 +8680,7 @@
     "title": "Crear cuenta",
     "descJoin": "Crea tu acceso para unirte a tu equipo. Serás miembro en cuanto verifiques tu correo.",
     "descJoinWorkspace": "Te unes a <strong>{workspace}</strong> como {role}. Verifica tu correo y listo.",
-    "desc": "Empieza a usar la Plantilla de CRM para WhatsApp",
+    "desc": "Empieza a usar Bodhinox Connect",
     "fullNameLabel": "Nombre completo",
     "fullNamePlaceholder": "Juan Pérez",
     "workspaceNameLabel": "Nombre de la empresa",
@@ -8891,7 +8895,7 @@
       "reset": "Reiniciar",
       "emptyTitle": "Envía un mensaje para ver cómo respondería tu agente.",
       "emptyDesc": "Usa tu base de conocimiento y se comporta exactamente como el bot de respuesta automática, incluida la derivación.",
-      "goToSetup": "¿Aún no está configurado? Ve a Configuración",
+      "goToSetup": "¿Aún no está configurado? Ve a Configuración de IA",
       "handoff": "Aquí derivaría la conversación a una persona",
       "thinking": "Pensando…",
       "thinkingElapsed": "Preparando respuesta… {seconds}s",
@@ -10625,7 +10629,7 @@
       "number_has_catalog": "Este número ya tiene un catálogo. Desvincúlalo primero.",
       "meta_error": "WhatsApp no respondió como se esperaba. Inténtalo de nuevo en unos minutos.",
       "catalog_permission": "WhatsApp rechazó el acceso a los catálogos de esta cuenta. Da al token de acceso guardado para este número el permiso catalog_management y asigna el catálogo a su usuario del sistema en la configuración del negocio de Meta, y vuelve a intentarlo.",
-      "token_invalid": "El token de acceso guardado para este número de WhatsApp caducó o fue revocado. Actualízalo en Configuración → WhatsApp y vuelve a intentarlo."
+      "token_invalid": "El acceso de WhatsApp para este número caducó o se retiró. Vuelve a conectar el número en Ajustes, WhatsApp, e inténtalo de nuevo."
     },
     "commerceSend": {
       "invalid_message": "Revisa el mensaje: elige productos y completa el texto obligatorio dentro de los límites.",
@@ -11002,11 +11006,11 @@
       "deleteConfigFailed": "Error al eliminar la configuración de IA",
       "conversationIdRequired": "conversation_id es obligatorio",
       "storedKeyUndecryptable": "No se pudo descifrar la clave de API guardada.",
-      "notConfigured": "El asistente de IA no está configurado. Actívalo en Configuración → Asistente de IA.",
+      "notConfigured": "La IA no está configurada. Actívala en Configuración › Configuración de IA.",
       "noMessages": "Aún no hay mensajes para generar un borrador.",
       "messagesRequired": "messages es obligatorio",
       "sendMessageToTest": "Envía un mensaje para probar el agente.",
-      "noAgentConfigured": "Aún no hay ningún agente configurado. Agrega la clave de tu proveedor en Configuración.",
+      "noAgentConfigured": "Aún no hay ningún agente configurado. Agrega la clave de tu proveedor en Configuración › Configuración de IA.",
       "enterApiKey": "Ingresa una clave de API para probar.",
       "validateFailed": "No se pudo validar la clave de API.",
       "loadUsageFailed": "Error al cargar el uso",
@@ -11095,7 +11099,7 @@
     "whatsappConfig": {
       "fetchFailed": "Error al obtener la configuración",
       "noConfig": "Aún no hay ninguna configuración de WhatsApp guardada. Completa el formulario y haz clic en Guardar configuración.",
-      "tokenCorrupted": "El token de acceso guardado no se puede descifrar con la ENCRYPTION_KEY actual. Normalmente significa que la clave cambió o que es distinta entre entornos (local vs Hostinger vs Vercel). Haz clic en \"Restablecer configuración\" abajo y vuelve a guardar.",
+      "tokenCorrupted": "Ya no podemos leer el acceso guardado de este número, así que no se envía nada desde él. Desconéctalo abajo y vuelve a conectarlo.",
       "credentialsRequired": "access_token y phone_number_id son obligatorios",
       "phoneIdDigits": "El Phone Number ID debe contener solo dígitos: es el ID numérico que aparece en Meta → WhatsApp → API Setup, no el número de teléfono en sí.",
       "wabaIdDigits": "El WhatsApp Business Account ID debe contener solo dígitos: cópialo de Meta → WhatsApp → API Setup.",
@@ -11103,12 +11107,12 @@
       "validateFailed": "Error al validar la configuración",
       "numberLinkedElsewhere": "Este número de WhatsApp ya está vinculado a otra cuenta en esta instancia. Cada número de teléfono solo puede conectarse a un usuario de Bodhinox Connect.",
       "wabaLinkedElsewhere": "Esta cuenta de WhatsApp Business ya tiene un número conectado en otro espacio de trabajo. Una cuenta de WhatsApp Business solo puede conectarse a un espacio de trabajo; desconéctala allí primero o usa un número de otra cuenta.",
-      "encryptFailed": "Error al cifrar el token. Verifica que ENCRYPTION_KEY sea una cadena hexadecimal válida de 64 caracteres en tus variables de entorno.",
+      "encryptFailed": "No se pudo guardar el acceso. Inténtalo de nuevo o contacta con el soporte de Bodhinox.",
       "updateFailed": "Error al actualizar la configuración",
       "saveFailed": "Error al guardar la configuración",
       "deleteFailed": "Error al eliminar la configuración",
       "noConfigShort": "Aún no hay ninguna configuración de WhatsApp guardada.",
-      "tokenUndecryptable": "No se puede descifrar el token de acceso guardado; probablemente cambió ENCRYPTION_KEY. Vuelve a ingresar el token para repararlo.",
+      "tokenUndecryptable": "Ya no podemos leer el acceso guardado de este número. Desconéctalo y vuelve a conectarlo.",
       "phoneCheckFailed": "Falló la verificación de los datos del número: {message}",
       "wabaNoApps": "La WABA no tiene apps suscritas. Vuelve a guardar la configuración para suscribirla.",
       "wabaCheckFailed": "Falló la verificación de la suscripción de la WABA: {message}",
@@ -11184,7 +11188,7 @@
         "categoryInvalid": "Los borradores con IA admiten las categorías Marketing y Utilidad.",
         "languageInvalid": "Elige un idioma de plantilla válido.",
         "businessTooLong": "La descripción del negocio debe tener 200 caracteres o menos.",
-        "notConfigured": "El asistente de IA no está configurado. Añade un proveedor en Ajustes → Asistente de IA para escribir plantillas con IA.",
+        "notConfigured": "La IA no está configurada. Añade un proveedor en Configuración › Configuración de IA para escribir plantillas con IA.",
         "invalidDraft": "La IA no pudo generar una plantilla válida: {reason}",
         "unreadable": "No se pudo interpretar la respuesta de la IA como plantilla. Inténtalo de nuevo o reformula el objetivo."
       },
@@ -12051,8 +12055,8 @@
         "draftName": "Nombre de la plantilla: {name}",
         "reviewHint": "Revisa la redacción y los valores de ejemplo antes de enviarla.",
         "notConfiguredTitle": "Khaga AI aún no está configurada",
-        "notConfiguredHint": "Un administrador debe elegir un proveedor en Agentes → Configuración del agente para que Khaga AI pueda redactar plantillas.",
-        "openAgentSetup": "Abrir configuración del agente",
+        "notConfiguredHint": "Un administrador debe añadir un modelo en Configuración › Configuración de IA antes de que Khaga AI pueda escribir plantillas.",
+        "openAgentSetup": "Abrir Configuración",
         "invalidDraft": "Khaga AI no pudo generar una plantilla válida. Prueba a redactar tu objetivo de otra forma.",
         "failed": "No se pudo redactar un borrador. Inténtalo de nuevo.",
         "cancel": "Cancelar",
@@ -15484,7 +15488,7 @@
       "restore": "Recuperar",
       "saveBeforeRestore": "Guarda o descarta tus cambios antes de recuperar una versión.",
       "device": "Tamaño de vista previa",
-      "phone": "Móvil",
+      "phone": "Teléfono",
       "desktop": "Computadora",
       "previewOf": "Página a ver",
       "sections": {
@@ -15501,7 +15505,7 @@
         "text": "Texto",
         "whatsapp": "Botón de WhatsApp",
         "offer": "Offer with countdown",
-        "trust_badges": "Trust badges",
+        "trust_badges": "Sellos de confianza",
         "logo_strip": "Logo strip",
         "gallery": "Gallery",
         "signup": "Sign up",
@@ -16302,7 +16306,7 @@
         "slideshow": "Diapositiva {n}",
         "testimonials": "Opinión {n}",
         "faq": "Pregunta {n}",
-        "trust_badges": "Badge {n}",
+        "trust_badges": "Sello {n}",
         "logo_strip": "Logo {n}",
         "gallery": "Picture {n}",
         "columns": "Columna {n}",
@@ -19584,7 +19588,7 @@
     },
     "automation_notice": {
       "label": "Avisos de automatizaciones",
-      "description": "El paso Avisar al equipo de una automatización te avisa sobre una conversación."
+      "description": "El paso Avisar al equipo de una automatización te avisa sobre una conversación. Los propietarios y administradores también reciben aquí los avisos de anuncios: un nuevo lead, un anuncio rechazado o una regla de anuncios."
     },
     "webhook_disabled": {
       "label": "Webhooks desactivados",
@@ -22027,7 +22031,9 @@
           "rejected": "Rechazadas",
           "failed": "Fallidas",
           "unknown": "Resultado desconocido",
-          "none": "Se desconoce"
+          "none": "Se desconoce",
+          "completed": "Completadas",
+          "accepted": "En curso"
         },
         "service": {
           "none": "Sin servicio"
@@ -23115,7 +23121,7 @@
       "is": "Está",
       "percent": "Porcentaje",
       "amount": "Importe",
-      "over": "En",
+      "over": "En los últimos",
       "days": "{days, plural, one {# día} other {# días}}",
       "minSpend": "Después de gastar al menos",
       "currencyHelp": "Los importes están en la moneda de cada cuenta publicitaria.",
@@ -23567,7 +23573,7 @@
       "all": "Todas",
       "needsOutcome": "Falta resultado",
       "empty": "No hay citas en este periodo.",
-      "newAppointment": "Nueva cita",
+      "newAppointment": "Agregar cita",
       "timesIn": "Horas en {zone}",
       "awaitingContact": "Esperando el código de WhatsApp del cliente",
       "anyStaff": "Cualquier profesional",
@@ -23910,25 +23916,25 @@
     },
     "settings": {
       "reminderButtons": {
-        "title": "Reminder buttons",
-        "description": "Let customers confirm, reschedule or cancel from a reminder with one tap. Inside the 24-hour window the buttons always work; outside it they need the appointment_reminder_actions template approved by Meta.",
+        "title": "Botones de recordatorio",
+        "description": "Permite que los clientes confirmen, reprogramen o cancelen desde un recordatorio con un toque. Dentro de la ventana de 24 horas los botones siempre funcionan; fuera de ella necesitan la plantilla appointment_reminder_actions aprobada por Meta.",
         "state": {
           "none": "Aún no se envió a revisión",
           "draft": "Guardada, pero no enviada a revisión",
-          "pending": "Waiting for Meta review",
-          "approved": "Approved: reminders show Confirm, Reschedule and Cancel",
-          "rejected": "Rejected by Meta"
+          "pending": "Esperando la revisión de Meta",
+          "approved": "Aprobada: los recordatorios muestran Confirmar, Reprogramar y Cancelar",
+          "rejected": "Rechazada por Meta"
         },
-        "rejectedReason": "Meta said: {reason}",
-        "fallback": "Until it is approved, reminders outside the 24-hour window use your reminder template with the manage link.",
+        "rejectedReason": "Meta dijo: {reason}",
+        "fallback": "Hasta que se apruebe, los recordatorios fuera de la ventana de 24 horas usan tu plantilla de recordatorio con el enlace para gestionar la cita.",
         "submit": "Enviar a revisión",
         "submitting": "Enviando",
         "submitFailed": "No se pudo enviar la plantilla a revisión. Inténtalo de nuevo.",
         "adminOnly": "Un administrador puede enviarla a revisión.",
-        "loadFailed": "Could not load the template state.",
+        "loadFailed": "No se pudo cargar el estado de la plantilla.",
         "confirmTitle": "¿Enviar la plantilla de recordatorio a Meta para revisión?",
-        "confirmBody": "Meta reviews it, usually within a day. Reminders keep using your current template until it is approved.",
-        "nameTaken": "A template with this name was already submitted. Refresh to see its state."
+        "confirmBody": "Meta la revisa, normalmente en un día. Los recordatorios siguen usando tu plantilla actual hasta que se apruebe.",
+        "nameTaken": "Ya se envió una plantilla con este nombre. Actualiza para ver su estado."
       }
     },
     "campaignLink": {
@@ -26685,7 +26691,7 @@
         },
         "crm": {
           "title": "Contactos y embudo",
-          "body": "Mantén juntos a cada cliente, nota y negocio y ve qué necesita atención."
+          "body": "Ten juntos a cada cliente, nota y lead, y ve qué necesita atención."
         },
         "commerce": {
           "title": "Tienda y pagos",
@@ -27272,7 +27278,7 @@
       "autoApproveWarning": "Las respuestas de la IA se publicarán sin que nadie las revise antes.",
       "dailyCap": "Respuestas por día",
       "dailyCapHelp": "Entre 1 y {max}. Los comentarios que superen el límite se omiten hasta mañana.",
-      "needsAi": "Primero configura un proveedor de IA en Ajustes › IA.",
+      "needsAi": "Primero configura un proveedor de IA en Configuración › Configuración de IA.",
       "settingsSaved": "Ajustes de respuestas con IA guardados.",
       "settingsFailed": "No se pudieron guardar los ajustes. Inténtalo de nuevo.",
       "adminOnly": "Solo los administradores pueden cambiar estos ajustes o aprobar respuestas.",
@@ -28666,7 +28672,7 @@
       "roleTone": "Agente de {role} · tono {tone}",
       "roleOnly": "Agente de {role}",
       "toggleLabel": "{name} responde a los clientes",
-      "noGoal": "Usa las instrucciones de Configuración.",
+      "noGoal": "Usa las instrucciones de Configuración › Configuración de IA.",
       "defaultBadge": "Predeterminado",
       "handled": "conversaciones atendidas",
       "solved": "resueltas sin una persona",
@@ -28697,7 +28703,7 @@
         "loadFailed": "No se pudieron cargar los agentes."
       },
       "errors": {
-        "not_configured": "Primero añade un modelo en Configuración.",
+        "not_configured": "Primero añade un modelo en Configuración › Configuración de IA.",
         "account_disconnected": "Este número o cuenta está desconectado. Vuelve a conectarlo primero.",
         "forbidden": "Solo los administradores pueden cambiar los agentes.",
         "invalid_input": "Revisa los datos del agente e inténtalo de nuevo.",
@@ -29786,7 +29792,8 @@
       "goneOption": "{value}, no disponible",
       "noMoreAdded": "No se puede añadir más.",
       "taxLater": "Los impuestos, si los hay, se añaden al pagar.",
-      "askTextQty": "Hola, tengo una pregunta sobre {product}, cantidad {quantity}: {url}"
+      "askTextQty": "Hola, tengo una pregunta sobre {product}, cantidad {quantity}: {url}",
+      "optionMoved": "{name}: ahora {value}."
     },
     "home": "Inicio",
     "allProducts": "Todos los productos",
@@ -30347,7 +30354,7 @@
   "ContactPicker": {
     "label": "Contacto",
     "placeholder": "Busca por nombre o número…",
-    "results": "Contactos",
+    "results": "Contactos encontrados",
     "clear": "Quitar contacto",
     "noName": "Sin nombre",
     "loading": "Buscando…",
@@ -30458,7 +30465,7 @@
       "plan": "Plan y facturación",
       "audit-log": "Registro de auditoría",
       "contact-fields": "Campos de contacto",
-      "store-settings": "Ajustes de la tienda",
+      "store-settings": "Configuración de la tienda",
       "booking-settings": "Ajustes de reservas",
       "needs-review": "Por revisar",
       "consent-keywords": "Palabras de baja",
@@ -30468,7 +30475,11 @@
       "invoices": "Facturas",
       "billing-details": "Datos de facturación",
       "workspace-attributes": "Atributos del espacio de trabajo",
-      "consent-policy": "Alcance de la baja y texto de privacidad"
+      "consent-policy": "Alcance de la baja y texto de privacidad",
+      "shop-store": "Tienda",
+      "shop-selling": "Ventas",
+      "shop-customers": "Clientes",
+      "shop-other": "Otros"
     }
   },
   "Workspaces": {

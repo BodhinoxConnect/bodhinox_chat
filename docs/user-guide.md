@@ -48,7 +48,7 @@ For a new Railway production workspace, deploy and verify the web/worker first, 
 | Automations `/automations` | Event/keyword/schedule rules and logs | Clone a starter automation, then review its steps |
 | Flows `/flows` | Multi-step conversation journeys and run history | Clone Welcome menu or build a keyword flow |
 | Khaga AI `/agents` | Agents, Knowledge, Activity, Quality, Learnings (Activity and Quality for admins). AI setup, behaviour, channels and usage are in Settings | Follow the setup card, then **Add agent** |
-| Settings `/settings` | You, Workspace, Channels, Inbox, Khaga AI (AI setup, AI behaviour, AI channels, AI usage), Connections. Switches and choices save at once; typed changes wait for the **Save** bar at the bottom | Configure owner security and WhatsApp |
+| Settings `/settings` | You, Workspace, Channels, Inbox, Khaga AI (AI setup, AI behaviour, AI channels, AI usage), Shop (Store, Selling, Customers, Other), Connections. Switches and choices save at once; typed changes wait for the **Save** bar at the bottom | Configure owner security and WhatsApp |
 
 Owner and admin can manage account-wide settings and team members. Agent can work on operational records, messages, deals and workflows. Viewer is read-only. The **Team members** page is for human agents; the **Agents** page is for AI configuration. Owner-only operations include ownership transfer and account deletion. In production, privileged owner/admin access requires MFA.
 
@@ -208,7 +208,7 @@ The **Appointments** page (sidebar) books consultations, confirms them on WhatsA
 
 ## 9c. Store, orders and payments
 
-Commerce in the sidebar holds **Orders**, **Catalogue**, **Meta catalogue** (the products mirrored from your WhatsApp catalogue), **Payments** and **Store settings**.
+Commerce in the sidebar holds **Orders**, **Catalogue**, **Meta catalogue** (the products mirrored from your WhatsApp catalogue), **Payments** and **Store settings** (these open **Settings › Shop**; old links still work).
 
 ### Catalogue
 

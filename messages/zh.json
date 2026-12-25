@@ -99,7 +99,10 @@
     "availability": {
       "available": "在线",
       "away": "离开",
-      "awayHint": "新对话不会分配给您"
+      "awayHint": "新对话不会分配给您",
+      "busy": "忙碌",
+      "busyHint": "新对话不会分配给您",
+      "offShift": "您的班次已结束。您将显示为离线，不会自动分配到对话。"
     },
     "campaigns": "营销活动",
     "sales": "销售",
@@ -208,7 +211,8 @@
     "shopFiles": "文件",
     "shopBlog": "博客",
     "analyticsCustom": "我的仪表板",
-    "callHistory": "通话记录"
+    "callHistory": "通话记录",
+    "tickets": "工单"
   },
   "Header": {
     "notificationsUnread": "{count, plural, other {通知，# 条未读}}",
@@ -302,7 +306,7 @@
     },
     "activityFeed": {
       "title": "近期动态",
-      "viewAll": "查看全部 →",
+      "viewAll": "查看全部",
       "noActivity": "暂无动态",
       "showingOf": "显示 {visible} 条，共 {totalLoaded}{plus} 条",
       "show": "显示",
@@ -687,7 +691,27 @@
       "bulkConfirmResolve": "已解决的对话会移出“进行中”视图。",
       "loadingMore": "正在加载更多",
       "websiteVisitor": "网站访客",
-      "olderInHistory": "过去 24 小时内没有消息。更早的对话在“历史”中。"
+      "olderInHistory": "过去 24 小时内没有消息。更早的对话在“历史”中。",
+      "hiddenMessage": "消息已隐藏",
+      "lastMessage": "最后一条消息",
+      "lastMessageFrom": "开始日期",
+      "lastMessageTo": "结束日期",
+      "presetToday": "今天",
+      "preset7Days": "最近 7 天",
+      "preset30Days": "最近 30 天",
+      "lastReplyBy": "最后回复者",
+      "lastReplyAny": "任何人",
+      "lastReplyCustomer": "客户",
+      "lastReplyTeam": "团队",
+      "campaign": "营销活动",
+      "anyCampaignReset": "任意对话",
+      "anyCampaign": "收到过任意营销活动",
+      "customField": "自定义字段",
+      "customFieldIs": "等于",
+      "customFieldContains": "包含",
+      "customFieldSet": "有值",
+      "customFieldValue": "值",
+      "applyFilter": "应用"
     },
     "messageThread": {
       "backToConversations": "返回对话列表",
@@ -783,7 +807,11 @@
       "blockBody": "自动消息、流程和 AI 回复都不会再发送给对方，此对话将标为已解决。您可以随时取消屏蔽。",
       "cancel": "取消",
       "blockConfirm": "屏蔽",
-      "loadFailed": "无法加载这些消息。"
+      "loadFailed": "无法加载这些消息。",
+      "notesOnlyOn": "仅显示备注",
+      "notesOnlyOff": "显示所有消息",
+      "notesOnlyBar": "当前仅显示备注",
+      "showAllMessages": "显示所有消息"
     },
     "sessionTimer": {
       "expired": "已过期",
@@ -792,7 +820,7 @@
       "noCustomerMessages": "没有客户消息"
     },
     "composer": {
-      "draftHint": "点按 ✨ 让 AI 起草回复，发送前可以编辑",
+      "draftHint": "点按 AI 按钮起草回复，发送前可以编辑",
       "sessionExpiredHint": "24 小时会话已过期。请使用模板重新联系。",
       "templates": "模板",
       "readOnlyPlaceholder": "只读：查看者可以浏览但不能回复",
@@ -920,7 +948,8 @@
         "sending": "正在发送…",
         "sent": "已发送",
         "seen": "已查看"
-      }
+      },
+      "deletedByCustomerKept": "已被客户删除"
     },
     "mediaViewer": {
       "counter": "{index}/{total}",
@@ -944,7 +973,8 @@
       "nothingToCopy": "没有可复制的内容",
       "copied": "已复制",
       "copyFailed": "复制失败",
-      "createTask": "创建任务"
+      "createTask": "创建任务",
+      "hide": "对团队隐藏"
     },
     "replyQuote": {
       "photo": "[照片]",
@@ -956,7 +986,8 @@
       "location": "[位置]",
       "template": "[模板]",
       "message": "[消息]",
-      "cancelReply": "取消回复"
+      "cancelReply": "取消回复",
+      "hidden": "已隐藏的消息"
     },
     "templatePicker": {
       "allCategories": "全部",
@@ -1416,7 +1447,8 @@
       "spam": "垃圾消息",
       "fromAds": "来自广告",
       "history": "历史",
-      "historyHint": "客户已超过 24 小时未发消息。在 WhatsApp 上发送模板即可重新开始对话。"
+      "historyHint": "客户已超过 24 小时未发消息。在 WhatsApp 上发送模板即可重新开始对话。",
+      "blocked": "已屏蔽"
     },
     "history": {
       "title": "对话历史",
@@ -1510,7 +1542,8 @@
           "form": "网站表单",
           "flow": "流程",
           "bulk": "批量更改",
-          "system": "系统"
+          "system": "系统",
+          "popup": "网站弹窗"
         },
         "policyVersion": "隐私条款 {version}",
         "loadFailed": "无法加载授权历史。请重试。"
@@ -1648,7 +1681,14 @@
       "started": "已开始与 {name} 的对话",
       "cancel": "取消",
       "start": "开始对话",
-      "whatsappUser": "WhatsApp 用户"
+      "whatsappUser": "WhatsApp 用户",
+      "noChatYet": "与此号码还没有对话。",
+      "newNumberTitle": "给 {number} 发消息",
+      "newNumberSub": "新号码。对话需以已批准的模板开始。",
+      "hintNewNumber": "向 {to} 发送已批准的模板，并将该号码保存为联系人。",
+      "newNumberNeedsPlus": "要给新号码发消息，请输入 + 和国家/地区代码，例如 +91 98765 43210。",
+      "maybeSent": "模板可能已发送，但我们无法确认。再次发送前，请先查看收件箱。",
+      "savedAs": "此号码已保存为 {number}。请重新开始，以便给该联系人发消息。"
     },
     "whatsappPay": {
       "title": "WhatsApp Pay",
@@ -1730,6 +1770,79 @@
         "suspended": "您的工作区已被暂停，因此未向 WhatsApp 发送任何内容。",
         "meta_error": "WhatsApp 拒绝了该请求。"
       }
+    },
+    "hiddenMessage": {
+      "hiddenBy": "{name} 已对团队隐藏此消息",
+      "show": "显示",
+      "collapse": "收起",
+      "unhide": "取消隐藏",
+      "confirmTitle": "对团队隐藏此消息？",
+      "confirmBody": "客服将无法再看到此消息，管理员仍可显示它。客户那边仍会保留：WhatsApp 和 Instagram 不允许商家为客户删除消息。",
+      "confirm": "隐藏",
+      "hidden": "已对团队隐藏消息",
+      "shown": "团队可以重新看到此消息",
+      "failed": "无法更改此消息。请重试。"
+    },
+    "chatExport": {
+      "title": "导出对话",
+      "description": "将此对话保存为文件。",
+      "format": "格式",
+      "formats": {
+        "csv": "CSV",
+        "xlsx": "Excel",
+        "txt": "纯文本"
+      },
+      "from": "开始日期",
+      "to": "结束日期",
+      "rangeHint": "留空则导出整个对话。",
+      "media": "包含照片和文件 (zip)",
+      "mediaHint": "最新的文件，最多 {mb, number} MB 或 500 个文件。",
+      "download": "下载",
+      "prepare": "准备导出",
+      "recent": "最近的导出",
+      "withFiles": "含文件",
+      "range": {
+        "all": "整个对话",
+        "between": "{from} – {to}",
+        "from": "从 {from} 起",
+        "to": "截至 {to}"
+      },
+      "status": {
+        "queued": "准备中",
+        "running": "准备中",
+        "ready": "已就绪",
+        "failed": "失败",
+        "expired": "已过期"
+      },
+      "skipped": "{count, plural, other {# 个文件未包含（超出大小限制或已不再存储）}}",
+      "truncated": "仅包含最新的消息。",
+      "expires": "链接过期时间：{time}",
+      "saved": "已保存为 {name}",
+      "preparing": "我们正在准备文件，完成后会显示在下方。",
+      "longChat": "此对话较长。我们正在准备文件，完成后会显示在下方。",
+      "errors": {
+        "not_found": "您已无法访问此对话或导出文件。",
+        "invalid_request": "请检查日期后重试。",
+        "too_large": "此对话太长，无法一次下载。",
+        "too_many_pending": "您已有 3 个导出正在准备。请等待其中一个完成。",
+        "storage_not_configured": "此服务器未设置文件存储，无法准备导出。",
+        "email_unavailable": "此服务器未设置邮件。请不使用邮件链接进行导出。",
+        "not_ready": "此导出尚未就绪，或其链接已过期。",
+        "not_available": "此文件生成后，您的访问权限已更改。请重新导出对话。",
+        "rate_limited": "请求过多。请一分钟后重试。",
+        "failed": "无法导出此对话。请重试。"
+      },
+      "email": {
+        "option": "准备好后通过邮件将链接发给我",
+        "hint": "将发送到您的登录邮箱。链接在 {hours, number} 小时内有效，需要登录才能打开。",
+        "subject": "您的对话导出已就绪",
+        "body": "您请求的对话导出已就绪。请登录后下载：",
+        "footer": "只有您可以打开此链接。文件生成 24 小时后，链接将失效。"
+      }
+    },
+    "productInquiry": {
+      "label": "咨询了此商品",
+      "notFound": "未找到商品"
     }
   },
   "Contacts": {
@@ -2070,7 +2183,9 @@
         "shop_spend": "店铺消费额",
         "shop_order_date": "店铺下单日期",
         "shop_bought": "店铺购买",
-        "shop_rfm": "优质客户"
+        "shop_rfm": "优质客户",
+        "campaign_button": "点按了营销活动按钮",
+        "form_answer": "回答了表单问题"
       },
       "ops": {
         "has_any": "包含任一",
@@ -2100,7 +2215,9 @@
         "open": "开放中（对方在过去 24 小时内发过消息）",
         "closed": "已关闭",
         "bought": "购买过",
-        "not_bought": "从未购买"
+        "not_bought": "从未购买",
+        "tapped": "点按了",
+        "answered": "回答了"
       },
       "noLists": "暂无列表",
       "campaignLabel": "营销活动",
@@ -2192,7 +2309,14 @@
       "addAnother": "再添加一个",
       "typeId": "输入 ID",
       "removeItem": "移除{name}",
-      "nameHint": "填写名称后即可保存。"
+      "nameHint": "填写名称后即可保存。",
+      "chooseButton": "选择按钮",
+      "noReplyButtons": "此营销活动的模板没有回复按钮",
+      "chooseForm": "选择表单",
+      "chooseQuestion": "选择问题",
+      "chooseAnswer": "选择答案",
+      "buttonTapped": "点按了“{button}”",
+      "notListed": "（已不在列表中）"
     },
     "identity": {
       "title": "渠道身份",
@@ -2499,11 +2623,18 @@
         "deletedItem": "已删除的项目",
         "subscribed": "已订阅",
         "unsubscribed": "已退订",
-        "saved": "已保存的分群"
+        "saved": "已保存的分群",
+        "freeze": "固定为列表",
+        "frozenDone": "已创建列表“{name}”，包含 {count, plural, other {# 人}}",
+        "frozenQueued": "正在将联系人复制到“{name}”，很快就好。",
+        "freezeFailed": "无法将分群固定为列表",
+        "openLists": "打开列表"
       },
       "listsTab": {
         "emptyTitle": "暂无列表",
-        "emptyText": "手动挑选联系人组成列表，然后群发消息或导出。"
+        "emptyText": "手动挑选联系人组成列表，然后群发消息或导出。",
+        "copying": "正在复制联系人…",
+        "copyFailed": "复制失败。请删除此列表，然后重新将分群固定为列表。"
       },
       "fieldsTab": {
         "hint": "自定义字段会显示在每位联系人上，并可用于分群。",
@@ -2609,7 +2740,13 @@
           "updated": "已更新",
           "skipped": "已跳过（已存在）"
         },
-        "fieldsRejected": "{count, plural, other {# 个自定义值不符合其字段，已跳过}}"
+        "fieldsRejected": "{count, plural, other {# 个自定义值不符合其字段，已跳过}}",
+        "addToList": "将所有人添加到列表",
+        "noList": "不添加到列表",
+        "newList": "新建列表…",
+        "newListName": "新列表的名称",
+        "listedCount": "已将 {count, plural, other {# 人}}添加到“{name}”",
+        "listCreateFailed": "无法创建列表"
       },
       "whatsappUser": "WhatsApp 用户",
       "view": "视图",
@@ -2763,7 +2900,11 @@
       "ai-setup": "AI 设置",
       "ai": "AI 行为",
       "ai-channels": "AI 渠道",
-      "ai-usage": "AI 用量"
+      "ai-usage": "AI 用量",
+      "shop-store": "店铺",
+      "shop-selling": "销售",
+      "shop-customers": "客户",
+      "shop-other": "其他"
     },
     "groups": {
       "account": "账户",
@@ -3322,7 +3463,13 @@
       "saveFailed": "无法保存。请重试。",
       "loadFailed": "无法加载分配设置。",
       "openNow": "{count, plural, other {当前进行中 # 个}}",
-      "noLimit": "无限制"
+      "noLimit": "无限制",
+      "methodTitle": "下一个对话分配给谁",
+      "methodHelp": "用于平均分配对话时，以及规则将对话分配给多位客服或一个团队时。",
+      "method_round_robin": "轮流分配",
+      "method_fewest_open": "进行中对话最少的客服",
+      "ownerAuto": "将对话的负责人设为联系人的负责人",
+      "ownerAutoHint": "仅当联系人还没有负责人时生效。您设置的负责人不会被替换。"
     },
     "visibility": {
       "title": "客服可查看的内容",
@@ -3358,7 +3505,15 @@
     "hoursTitle": "工作时间",
     "hoursDescription": "团队何时在线、非工作时间客户会收到什么，以及回复过晚时何时发出提醒。",
     "assignmentTitle": "对话分配",
-    "assignmentDescription": "每个新对话分配给谁、客服能看到什么，以及自动化何时暂停并交由人工处理。"
+    "assignmentDescription": "每个新对话分配给谁、客服能看到什么，以及自动化何时暂停并交由人工处理。",
+    "deletedMessages": {
+      "title": "客户删除的消息",
+      "description": "设置客户删除 WhatsApp 消息后的处理方式。选择保留意味着您会存储客户已删除的文字和文件。在 Instagram 上撤回的消息始终会被清除。",
+      "erase": "清除消息",
+      "keep": "保留消息并标记为已删除",
+      "save": "保存",
+      "saved": "已删除消息的设置已保存"
+    }
   },
   "FormMessages": {
     "submitted": "已提交表单：{name}",
@@ -3416,7 +3571,7 @@
     },
     "automation_notice": {
       "label": "自动化通知",
-      "description": "自动化的“通知团队”步骤告知您某个对话。"
+      "description": "自动化的“通知团队”步骤告知您某个对话。所有者和管理员还会在此收到广告提醒：新线索、被拒的广告或广告规则。"
     },
     "webhook_disabled": {
       "label": "Webhook 已关闭",
@@ -3783,6 +3938,10 @@
         },
         "whatsappPay": {
           "text": "让客户在 WhatsApp 内付款。"
+        },
+        "crm": {
+          "name": "CRM",
+          "text": "将新联系人发送到您的 CRM。"
         }
       },
       "connect": "连接",
@@ -3863,6 +4022,25 @@
       "policyVersionHelp": "当前条款的简短标签，例如 2027-01。它会随每次新的同意一起保存。",
       "policySaved": "退订范围已保存",
       "invalidPolicy": "请选择一个选项，版本标签不超过 40 个字符。"
+    },
+    "sendGuard": {
+      "title": "免打扰时段和营销上限",
+      "quietHours": "夜间暂缓发送自动营销消息",
+      "zoneNote": "如果联系人所在国家/地区有对应时区，则使用联系人的时区，否则使用工作区的时区 ({zone})。",
+      "from": "开始时间",
+      "until": "结束时间",
+      "weeklyLimit": "每人 7 天内的营销消息数",
+      "noLimit": "无上限",
+      "scope": "适用于由营销活动、序列、流程、规则和店铺事件消息发送的营销模板。购物车、浏览、价格和库存提醒、评价邀请以及其他内置店铺消息暂不包括在内。",
+      "neverHeld": "以下消息不会暂缓，也不计入上限：进行中对话的回复（包括流程或规则在客户发消息后 15 分钟内的回复）、服务类和身份验证模板，以及您的团队手动发送的消息。",
+      "alreadyWaiting": "更改这些设置后，已在等待发送的消息仍按原定时间发送。",
+      "save": "保存",
+      "saved": "设置已保存",
+      "saveFailed": "无法保存。请重试。",
+      "invalidQuietHours": "请选择不同的开始时间和结束时间。",
+      "missingTime": "请为“{field}”输入时间。",
+      "invalidLimit": "请输入 1 到 {max} 之间的整数，留空则无上限。",
+      "adminOnly": "只有管理员和所有者可以更改此设置。"
     }
   },
   "UiKit": {
@@ -3921,7 +4099,8 @@
       "campaign": "营销活动消息",
       "scheduled_reply": "定时回复",
       "instagram_comment": "Instagram 评论操作",
-      "other": "消息"
+      "other": "消息",
+      "crm": "联系人已发送到您的 CRM"
     },
     "reasons": {
       "outcome_unknown": "服务商未响应",
@@ -3993,7 +4172,12 @@
       "invoices": "账单发票",
       "billing-details": "账单信息",
       "workspace-attributes": "工作区属性",
-      "consent-policy": "退订范围和隐私文案"
+      "consent-policy": "退订范围和隐私文案",
+      "send-guard": "免打扰时段和营销上限",
+      "shop-store": "店铺",
+      "shop-selling": "销售",
+      "shop-customers": "客户",
+      "shop-other": "其他"
     }
   },
   "Workspaces": {
@@ -4039,7 +4223,13 @@
     "label": "Bodhinox 公告",
     "learnMore": "了解更多",
     "newTab": "（在新标签页中打开）",
-    "dismiss": "关闭公告"
+    "dismiss": "关闭公告",
+    "incident": {
+      "degraded": "部分功能运行缓慢",
+      "partial_outage": "部分功能无法使用",
+      "major_outage": "应用正受到严重故障影响",
+      "link": "查看状态页面"
+    }
   },
   "SupportLink": {
     "notifications": {

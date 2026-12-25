@@ -197,7 +197,7 @@
     "lists": "Lists",
     "tags": "Tags",
     "basic": "Basic",
-    "myAutomations": "My Automations",
+    "myAutomations": "My automations",
     "keywords": "Keywords",
     "support": "Support",
     "adsBar": "Ads Manager",
@@ -268,7 +268,7 @@
   },
   "AccountAccess": {
     "unlinkedTitle": "This user is not linked to an account",
-    "unlinkedBody": "Nothing you change will be saved while this is unresolved — the database rejects every write from a user with no account or role. If you were invited to a team, ask the owner to re-send the invitation. On a self-hosted install, check that the account-bootstrap migration ran for this user.",
+    "unlinkedBody": "Nothing you change will be saved while this is unresolved. The database rejects every write from a user with no account or role. If you were invited to a team, ask the owner to re-send the invitation. On a self-hosted install, check that the account-bootstrap migration ran for this user.",
     "errorTitle": "Could not load your permissions",
     "errorBody": "Your account role did not load, so every action is treated as read-only and changes will not save. Check your connection and try again.",
     "retry": "Retry"
@@ -305,8 +305,8 @@
       "instagramHome": "Instagram home"
     },
     "activityFeed": {
-      "title": "Recent Activity",
-      "viewAll": "View all →",
+      "title": "Recent activity",
+      "viewAll": "View all",
       "noActivity": "No activity yet",
       "showingOf": "Showing {visible} of {totalLoaded}{plus}",
       "show": "Show",
@@ -319,8 +319,8 @@
         "newContact": "New contact: {name}",
         "dealInStage": "Lead \"{title}\" in {stage}",
         "dealUpdated": "Lead \"{title}\" updated",
-        "broadcastSent": "Broadcast \"{name}\" sent to {count} contacts",
-        "broadcastStatus": "Broadcast \"{name}\" {status} ({count} recipients)",
+        "broadcastSent": "Campaign \"{name}\" sent to {count} contacts",
+        "broadcastStatus": "Campaign \"{name}\" {status} ({count} recipients)",
         "broadcastStatusNames": {
           "draft": "draft",
           "scheduled": "scheduled",
@@ -342,7 +342,7 @@
       "outgoing": "Outgoing"
     },
     "pipelineDonut": {
-      "title": "Pipeline Value",
+      "title": "Pipeline value",
       "noOpenDeals": "No open leads yet",
       "dealCount": "{count} {count, plural, =1 {lead} other {leads}}",
       "total": "Total",
@@ -493,7 +493,7 @@
       "conversationStarters": "Add conversation starters",
       "menu": "Set up the chat menu",
       "defaultReply": "Turn on a default reply",
-      "refLink": "Create a ref link",
+      "refLink": "Add a ref link",
       "aiComments": "Reply to comments with Khaga AI",
       "leadCapture": "Collect leads with an automation",
       "open": "Open"
@@ -595,7 +595,7 @@
       "allCompanies": "All companies",
       "session": "Session",
       "allSessions": "All sessions",
-      "sessionActive": "24H Active",
+      "sessionActive": "Active (24 h)",
       "sessionExpired": "Expired",
       "clearAll": "Clear all",
       "noConversations": "No conversations found",
@@ -820,7 +820,7 @@
       "noCustomerMessages": "No customer messages"
     },
     "composer": {
-      "draftHint": "Tap the ✨ to draft a reply with AI — you can edit it before sending",
+      "draftHint": "Tap the AI button to draft a reply. You can edit it before sending",
       "sessionExpiredHint": "24-hour session expired. Use a template to re-engage.",
       "templates": "Templates",
       "readOnlyPlaceholder": "Read-only: viewers can browse but not reply",
@@ -999,7 +999,7 @@
       "fillPlaceholders": "Fill in the placeholders to render this template. Meta requires every variable to be set.",
       "pickTemplate": "Pick an approved WhatsApp template to send to this contact.",
       "noApprovedTemplates": "No approved templates",
-      "noApprovedTemplatesHint": "Approve a template in Meta WhatsApp Manager, then sync it from Settings → Templates.",
+      "noApprovedTemplatesHint": "Approve a template in Meta WhatsApp Manager, then sync it on the Templates page.",
       "preview": "Preview",
       "headerValuePlaceholder": "Value for the header variable",
       "bodyValuePlaceholder": "Value for {val}",
@@ -1010,7 +1010,7 @@
       "send": "Send template",
       "headerVarLabel": "Header {var}",
       "bodyVarLabel": "Body {var}",
-      "urlButtonVarLabel": "URL button \"{text}\" — value for {var}",
+      "urlButtonVarLabel": "URL button \"{text}\": value for {var}",
       "authPreview": "WhatsApp writes this verification message and adds the code you enter below.",
       "authCodeLabel": "One-time code",
       "authCodePlaceholder": "e.g. 482913",
@@ -1551,7 +1551,7 @@
     },
     "igTemplates": {
       "title": "Instagram templates",
-      "newTitle": "New Instagram template",
+      "newTitle": "Add Instagram template",
       "editTitle": "Edit Instagram template",
       "back": "Back to templates",
       "description": "Saved card and button messages for Instagram. Meta approves templates for WhatsApp only, so these send like any message inside the 24-hour window.",
@@ -1562,7 +1562,7 @@
       "edit": "Edit {name}",
       "delete": "Delete {name}",
       "send": "Send",
-      "new": "New template",
+      "new": "Add template",
       "save": "Save template",
       "saved": "Template saved",
       "windowHint": "Sends only while the 24-hour window is open.",
@@ -1731,7 +1731,7 @@
     "spam": {
       "markSpam": "Mark as spam",
       "notSpam": "Not spam",
-      "marked": "Moved to Spam",
+      "marked": "Moved to spam",
       "cleared": "Moved back to your inbox",
       "actionFailed": "That did not work. Try again.",
       "bannerHint": "No bots, replies or alerts run for this chat.",
@@ -1905,7 +1905,7 @@
       "segments": {
         "selectLabel": "Segment",
         "allContacts": "All contacts",
-        "newSegment": "New segment",
+        "newSegment": "Add segment",
         "editSegment": "Edit segment",
         "deleteSegment": "Delete segment",
         "deleted": "Segment deleted",
@@ -1927,11 +1927,11 @@
         "loadFailed": "Could not load lists",
         "created": "List created",
         "createFailed": "Could not create the list",
-        "newTitle": "New list",
+        "newTitle": "Add list",
         "newDesc": "A fixed list of contacts you pick. Select contacts with the checkboxes, then use Add to list.",
         "nameLabel": "Name",
         "namePlaceholder": "e.g. Event attendees",
-        "create": "Create list",
+        "create": "Add list",
         "addToList": "Add to list",
         "added": "{count} added to {name}",
         "removeFromList": "Remove from list",
@@ -1963,7 +1963,7 @@
       "tagsLabel": "Tags",
       "tagsPlaceholder": "Select tags...",
       "noTagsFound": "No tags found.",
-      "createTagAction": "Create tag \"{value}\"",
+      "createTagAction": "Add tag \"{value}\"",
       "cancel": "Cancel",
       "save": "Save contact",
       "update": "Update",
@@ -2001,16 +2001,16 @@
         "message": "Message",
         "delete": "Delete"
       },
-      "contactInfo": "Contact Information",
+      "contactInfo": "Contact information",
       "unnamed": "Unknown",
       "contactDetailsDesc": "Contact details",
       "name": "Name",
       "phone": "Phone",
       "email": "Email",
       "company": "Company",
-      "createdAt": "Created At",
+      "createdAt": "Created at",
       "customFields": "Custom fields",
-      "noCustomFields": "No custom fields defined. Create them in Settings.",
+      "noCustomFields": "No custom fields yet. Add them in Contacts, under Custom fields.",
       "manageFields": "Manage fields",
       "enterCustomField": "Enter {name}...",
       "activityTab": {
@@ -2020,7 +2020,7 @@
       "notesTab": {
         "title": "Internal notes",
         "placeholder": "Write a note...",
-        "save": "Add Note",
+        "save": "Add note",
         "noNotes": "No notes yet."
       },
       "dealsTab": {
@@ -2031,10 +2031,10 @@
         "noTagsAvailable": "No tags yet. Add them in Contacts, under Tags."
       },
       "sendTemplateBtn": "Send template",
-      "saveChangesBtn": "Save Changes",
-      "saveCustomFieldsBtn": "Save Custom Fields",
+      "saveChangesBtn": "Save changes",
+      "saveCustomFieldsBtn": "Save custom fields",
       "toastPhoneRequired": "Phone number is required",
-      "toastPhoneNeedsCountryCode": "Include the country code — the number must start with + (e.g. +14155550123)",
+      "toastPhoneNeedsCountryCode": "Include the country code. The number must start with + (e.g. +14155550123)",
       "toastUpdateFailed": "Failed to update contact",
       "toastUpdated": "Contact updated",
       "toastNotAuthenticated": "Not authenticated",
@@ -2049,7 +2049,7 @@
       "networkError": "network error",
       "consent": {
         "optedOut": "Opted out of marketing",
-        "optedOutHint": "No broadcasts or template messages. Set when they reply STOP.",
+        "optedOutHint": "No campaigns or template messages. Set when they reply STOP.",
         "blocked": "Blocked",
         "blockedHint": "No automated messages, flows or AI replies."
       },
@@ -2120,9 +2120,9 @@
     },
     "customFields": {
       "title": "Custom fields",
-      "desc": "Define extra contact fields (e.g. ZIP code, lead source). They appear on every contact and in the “Update Contact Field” automation action.",
+      "desc": "Define extra contact fields (e.g. ZIP code, lead source). They appear on every contact and in the “Update contact field” automation action.",
       "addField": "Add",
-      "fieldName": "New field name…",
+      "fieldName": "Field name",
       "loading": "Loading…",
       "empty": "No custom fields yet.",
       "renameAria": "Rename {name}",
@@ -2868,7 +2868,7 @@
     "page": {
       "selectPipeline": "Select pipeline",
       "noPipelinesYet": "No pipelines yet",
-      "managePipelines": "Manage Pipelines",
+      "managePipelines": "Manage pipelines",
       "addPipeline": "Add pipeline",
       "addDeal": "Add lead",
       "createToStartTracking": "Add a pipeline to start tracking leads",
@@ -2913,7 +2913,7 @@
       "title": "Title",
       "titlePlaceholder": "Lead title",
       "contact": "Contact",
-      "linkToConversation": "Link to Conversation",
+      "linkToConversation": "Link to conversation",
       "value": "Value",
       "currency": "Currency",
       "expectedCloseDate": "Close date",
@@ -2923,8 +2923,8 @@
       "notes": "Notes",
       "notesPlaceholder": "What this lead is about",
       "status": "Status",
-      "markAsWon": "Mark as Won",
-      "markAsLost": "Mark as Lost",
+      "markAsWon": "Mark as won",
+      "markAsLost": "Mark as lost",
       "reopenDeal": "Reopen lead",
       "cancel": "Cancel",
       "saving": "Saving...",
@@ -6166,7 +6166,7 @@
       "pendingInvitations": "Pending invitations",
       "inviteHint": "An invitation link is shown only once, when you create it. To share it again, delete the invitation and add a new one.",
       "noPendingTitle": "No pending invitations.",
-      "noPendingDesc": "Click <bold>Invite member</bold> above to generate a shareable link.",
+      "noPendingDesc": "Click <bold>Add member</bold> above to generate a shareable link.",
       "untitledInvite": "Untitled invite",
       "created": "Created {date}",
       "expiresInDays": "expires in {days} {days, plural, =1 {day} other {days}}",
@@ -6669,11 +6669,11 @@
       "tokenCorrupted": "This number needs reconnecting",
       "resetting": "Disconnecting...",
       "resetConfig": "Disconnect number",
-      "credentialsValid": "Credentials valid",
+      "credentialsValid": "Connected",
       "notConnected": "Not connected",
-      "connectedDesc": "Your access token authenticates with Meta. See Registration status below for whether webhooks are actually wired.",
+      "connectedDesc": "Meta accepts this number. See Registration status below for whether webhooks are actually wired.",
       "notConnectedDesc": "Meta did not accept this number's connection. Disconnect it, then connect it again with \"{action}\".",
-      "registered": "Registered — Meta will deliver events to Bodhinox Connect",
+      "registered": "Registered. Meta will deliver events to Bodhinox Connect",
       "notRegistered": "Not registered. Meta will not deliver events",
       "verifyWithMeta": "Verify with Meta",
       "subscribedSince": "Subscribed since {date}. Click Verify with Meta if events stop arriving.",
@@ -6765,7 +6765,7 @@
       "metaErrorDetailsHint": "Quote these details when contacting Meta support.",
       "phoneNumberIdNotNumeric": "Phone Number ID must contain only digits. Copy the numeric id from Meta → WhatsApp → API Setup, not the phone number itself.",
       "wabaIdNotNumeric": "WhatsApp Business Account ID must contain only digits. Copy it from Meta → WhatsApp → API Setup.",
-      "wabaSubscribed": "The WhatsApp Business Account is subscribed to this app — inbound webhooks can be delivered.",
+      "wabaSubscribed": "The WhatsApp Business Account is subscribed to this app. Inbound webhooks can be delivered.",
       "wabaNotSubscribed": "The WhatsApp Business Account is not subscribed to this app, so Meta will not deliver inbound webhooks. Disconnect this number and connect it again with \"{action}\" to subscribe it.",
       "businessProfileTitle": "Business profile",
       "businessProfileDesc": "The about text, address, websites and photo customers see for {name}.",
@@ -6818,7 +6818,11 @@
       "ai-setup": "AI setup",
       "ai": "AI behaviour",
       "ai-channels": "AI channels",
-      "ai-usage": "AI usage"
+      "ai-usage": "AI usage",
+      "shop-store": "Store",
+      "shop-selling": "Selling",
+      "shop-customers": "Customers",
+      "shop-other": "Other"
     },
     "groups": {
       "account": "Account",
@@ -6876,7 +6880,7 @@
       "passwordUpdateFailed": "Password update failed: {message}",
       "passwordUpdated": "Password updated",
       "sessionsTitle": "Active sessions",
-      "sessionsDesc": "Sign out of every device where you're logged in — including this one. Useful if you lost a laptop or shared your password.",
+      "sessionsDesc": "Sign out of every device where you're logged in, including this one. Useful if you lost a laptop or shared your password.",
       "signOutAll": "Sign out of all devices",
       "signOutConfirmTitle": "Sign out everywhere?",
       "signOutConfirmDesc": "Every device logged into this account will be signed out and will need to log in again. You will be redirected to the login page.",
@@ -8433,7 +8437,7 @@
       "title": "Privacy & access",
       "description": "Export your data, control support access, and delete your account.",
       "stepUp": {
-        "password": "Current password",
+        "password": "Your current password",
         "code": "Authenticator or recovery code",
         "codePlaceholder": "123456",
         "googleHint": "Your account signs in with Google. If asked, sign in with Google again, then return here within a few minutes."
@@ -8881,7 +8885,7 @@
   },
   "Agents": {
     "title": "Khaga AI",
-    "description": "Your bring-your-own-key AI agent — set it up, then test it in the playground before it replies to customers in the inbox.",
+    "description": "Your bring-your-own-key AI agent. Set it up, then test it in the playground before it replies to customers in the inbox.",
     "tabPlayground": "Playground",
     "tabSetup": "Setup",
     "tabUsage": "Usage",
@@ -8891,7 +8895,7 @@
       "reset": "Reset",
       "emptyTitle": "Send a message to see how your agent would reply.",
       "emptyDesc": "It uses your knowledge base and behaves exactly like the auto-reply bot, including handoff.",
-      "goToSetup": "Not set up yet? Go to Setup",
+      "goToSetup": "Not set up yet? Go to AI setup",
       "handoff": "Would hand off to a human here",
       "thinking": "Thinking…",
       "thinkingElapsed": "Preparing a reply… {seconds}s",
@@ -10625,7 +10629,7 @@
       "number_has_catalog": "This number already has a catalogue. Unlink it first.",
       "meta_error": "WhatsApp did not respond as expected. Try again in a few minutes.",
       "catalog_permission": "WhatsApp refused access to this account's catalogues. Give the access token saved for this number the catalog_management permission and assign the catalogue to its system user in Meta Business settings, then try again.",
-      "token_invalid": "The access token saved for this WhatsApp number has expired or was revoked. Update it in Settings → WhatsApp, then try again."
+      "token_invalid": "WhatsApp access for this number has expired or was removed. Reconnect the number in Settings, WhatsApp, then try again."
     },
     "commerceSend": {
       "invalid_message": "Check the message: pick products and fill in the required text within the limits.",
@@ -10995,18 +10999,18 @@
       "handoffNotMember": "handoff_agent_id must be a member of this account",
       "geminiUnavailable": "Gemini is not available right now. Contact Bodhinox support, or choose another provider.",
       "geminiNoKey": "Gemini does not take a key. Remove the key and try again.",
-      "storedKeyReenter": "Stored API key could not be decrypted — re-enter your key.",
+      "storedKeyReenter": "Stored API key could not be decrypted. Re-enter your key.",
       "apiKeyRequired": "api_key is required",
       "validateWithProviderFailed": "Could not validate the API key with the provider.",
       "saveConfigFailed": "Failed to save AI configuration",
       "deleteConfigFailed": "Failed to delete AI configuration",
       "conversationIdRequired": "conversation_id is required",
       "storedKeyUndecryptable": "Stored API key could not be decrypted.",
-      "notConfigured": "AI assistant is not set up. Enable it in Settings → AI Assistant.",
+      "notConfigured": "AI is not set up. Turn it on in Settings › AI setup.",
       "noMessages": "No messages to draft from yet.",
       "messagesRequired": "messages is required",
       "sendMessageToTest": "Send a message to test the agent.",
-      "noAgentConfigured": "No agent configured yet. Add your provider key in Setup.",
+      "noAgentConfigured": "No agent configured yet. Add your provider key in Settings › AI setup.",
       "enterApiKey": "Enter an API key to test.",
       "validateFailed": "Could not validate the API key.",
       "loadUsageFailed": "Failed to load usage",
@@ -11095,24 +11099,24 @@
     "whatsappConfig": {
       "fetchFailed": "Failed to fetch configuration",
       "noConfig": "No WhatsApp configuration saved yet. Fill in the form and click Save Configuration.",
-      "tokenCorrupted": "The stored access token cannot be decrypted with the current ENCRYPTION_KEY. This usually means the key changed, or it differs between environments (local vs Hostinger vs Vercel). Click \"Reset Configuration\" below, then re-save.",
+      "tokenCorrupted": "We can no longer read the saved access for this number, so nothing sends from it. Disconnect it below, then connect it again.",
       "credentialsRequired": "access_token and phone_number_id are required",
-      "phoneIdDigits": "Phone Number ID must contain only digits — it is the numeric id shown under Meta → WhatsApp → API Setup, not the phone number itself.",
-      "wabaIdDigits": "WhatsApp Business Account ID must contain only digits — copy it from Meta → WhatsApp → API Setup.",
+      "phoneIdDigits": "Phone Number ID must contain only digits. It is the numeric id shown under Meta → WhatsApp → API Setup, not the phone number itself.",
+      "wabaIdDigits": "WhatsApp Business Account ID must contain only digits. Copy it from Meta → WhatsApp → API Setup.",
       "pinDigits": "PIN must be exactly 6 digits.",
       "validateFailed": "Failed to validate configuration",
       "numberLinkedElsewhere": "This WhatsApp phone number is already linked to another account on this instance. Each phone number can only be connected to one Bodhinox Connect user.",
       "wabaLinkedElsewhere": "This WhatsApp Business Account already has a number connected in another workspace. One WhatsApp Business Account can only be connected to one workspace; disconnect it there first, or use a number from another account.",
-      "encryptFailed": "Failed to encrypt token. Check that ENCRYPTION_KEY is a valid 64-character hex string in your environment variables.",
+      "encryptFailed": "The access could not be saved. Try again, or contact Bodhinox support.",
       "updateFailed": "Failed to update configuration",
       "saveFailed": "Failed to save configuration",
       "deleteFailed": "Failed to delete configuration",
       "noConfigShort": "No WhatsApp configuration saved yet.",
-      "tokenUndecryptable": "Stored access token can't be decrypted — likely ENCRYPTION_KEY changed. Re-enter the token to repair.",
+      "tokenUndecryptable": "We can no longer read the saved access for this number. Disconnect it, then connect it again.",
       "phoneCheckFailed": "Phone metadata check failed: {message}",
       "wabaNoApps": "WABA has no subscribed apps. Re-save the configuration to subscribe.",
       "wabaCheckFailed": "WABA subscription check failed: {message}",
-      "noWabaId": "No WABA ID on file — webhooks can't be wired without it. Add it in the form and re-save.",
+      "noWabaId": "No WABA ID on file. Webhooks can't be wired without it. Add it in the form and re-save.",
       "notConnected": "Connect a WhatsApp number first.",
       "iceBreakersInvalid": "Use up to {max} different prompts of 1–{length} characters.",
       "iceBreakersSyncFailed": "WhatsApp did not accept the ice breakers. Check the number's connection and try again."
@@ -11184,7 +11188,7 @@
         "categoryInvalid": "AI drafts support the Marketing and Utility categories.",
         "languageInvalid": "Choose a valid template language.",
         "businessTooLong": "Keep the business description to 200 characters or fewer.",
-        "notConfigured": "The AI assistant is not set up. Add a provider in Settings → AI Assistant to write templates with AI.",
+        "notConfigured": "AI is not set up. Add a provider in Settings › AI setup to write templates with AI.",
         "invalidDraft": "The AI could not produce a valid template: {reason}",
         "unreadable": "The AI reply could not be read as a template. Try again or rephrase the goal."
       },
@@ -12051,8 +12055,8 @@
         "draftName": "Template name: {name}",
         "reviewHint": "Check the wording and sample values before you submit.",
         "notConfiguredTitle": "Khaga AI is not set up yet",
-        "notConfiguredHint": "An admin needs to choose a provider in Agents → Agent setup before Khaga AI can write templates.",
-        "openAgentSetup": "Open Agent setup",
+        "notConfiguredHint": "An admin needs to add a model in Settings › AI setup before Khaga AI can write templates.",
+        "openAgentSetup": "Open setup",
         "invalidDraft": "Khaga AI could not produce a valid template. Try rewording your goal.",
         "failed": "Could not write a draft. Try again.",
         "cancel": "Cancel",
@@ -19584,7 +19588,7 @@
     },
     "automation_notice": {
       "label": "Automation notices",
-      "description": "An automation's Notify team step tells you about a conversation."
+      "description": "An automation's Notify team step tells you about a conversation. Owners and admins also get ads alerts here: a new lead, a rejected ad or an ad rule."
     },
     "webhook_disabled": {
       "label": "Webhooks switched off",
@@ -20019,7 +20023,7 @@
       "adminsOnly": "Only admins can change the AI agent",
       "agentsOnly": "Agents and above can manage unanswered questions",
       "teachAdminsOnly": "Only admins can teach the AI agent",
-      "invalidSettings": "Invalid AI agent settings",
+      "invalidSettings": "Check the agent settings and try again.",
       "websiteInvalid": "Enter a valid website address",
       "websiteTooLong": "The website address is too long",
       "textTooLong": "{label} is at most {max} characters",
@@ -22027,7 +22031,9 @@
           "rejected": "Declined",
           "failed": "Failed",
           "unknown": "Result unknown",
-          "none": "Not known"
+          "none": "Not known",
+          "completed": "Completed",
+          "accepted": "In progress"
         },
         "service": {
           "none": "No service"
@@ -23567,7 +23573,7 @@
       "all": "All",
       "needsOutcome": "Needs outcome",
       "empty": "No appointments in this period.",
-      "newAppointment": "New appointment",
+      "newAppointment": "Add appointment",
       "timesIn": "Times in {zone}",
       "awaitingContact": "Waiting for the customer's WhatsApp code",
       "anyStaff": "Any practitioner",
@@ -26685,7 +26691,7 @@
         },
         "crm": {
           "title": "Contacts and pipeline",
-          "body": "Keep every customer, note and deal together and see what needs attention."
+          "body": "Keep every customer, note and lead together and see what needs attention."
         },
         "commerce": {
           "title": "Store and payments",
@@ -27272,7 +27278,7 @@
       "autoApproveWarning": "AI replies will be posted in public without anyone checking them first.",
       "dailyCap": "Replies per day",
       "dailyCapHelp": "Between 1 and {max}. Comments past the limit are skipped until tomorrow.",
-      "needsAi": "Set up an AI provider in Settings › AI first.",
+      "needsAi": "Set up an AI provider in Settings › AI setup first.",
       "settingsSaved": "AI reply settings saved.",
       "settingsFailed": "Couldn’t save the settings. Try again.",
       "adminOnly": "Only admins can change these settings or approve replies.",
@@ -28666,7 +28672,7 @@
       "roleTone": "{role} agent · {tone} tone",
       "roleOnly": "{role} agent",
       "toggleLabel": "{name} replies to customers",
-      "noGoal": "Uses the instructions from Setup.",
+      "noGoal": "Uses the instructions from Settings › AI setup.",
       "defaultBadge": "Default",
       "handled": "conversations handled",
       "solved": "solved without a person",
@@ -28697,7 +28703,7 @@
         "loadFailed": "The agents could not be loaded."
       },
       "errors": {
-        "not_configured": "Add a model in Setup first.",
+        "not_configured": "Add a model in Settings › AI setup first.",
         "account_disconnected": "This number or account is disconnected. Reconnect it first.",
         "forbidden": "Only admins can change agents.",
         "invalid_input": "Check the agent's details and try again.",
@@ -29786,7 +29792,8 @@
       "goneOption": "{value}, not available",
       "noMoreAdded": "No more can be added.",
       "taxLater": "Tax, if any, is added at checkout.",
-      "askTextQty": "Hi, I have a question about {product}, quantity {quantity}: {url}"
+      "askTextQty": "Hi, I have a question about {product}, quantity {quantity}: {url}",
+      "optionMoved": "{name} is now {value}."
     },
     "home": "Home",
     "allProducts": "All products",
@@ -30347,7 +30354,7 @@
   "ContactPicker": {
     "label": "Contact",
     "placeholder": "Search by name or number…",
-    "results": "Contacts",
+    "results": "Matching contacts",
     "clear": "Clear contact",
     "noName": "No name",
     "loading": "Searching…",
@@ -30468,7 +30475,11 @@
       "invoices": "Invoices",
       "billing-details": "Billing details",
       "workspace-attributes": "Workspace attributes",
-      "consent-policy": "Opt-out strength and privacy wording"
+      "consent-policy": "Opt-out strength and privacy wording",
+      "shop-store": "Store",
+      "shop-selling": "Selling",
+      "shop-customers": "Customers",
+      "shop-other": "Other"
     }
   },
   "Workspaces": {
