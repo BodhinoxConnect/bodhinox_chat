@@ -6,7 +6,7 @@ import { isInstagramOrderTrigger, scopeIncludes } from '@/lib/channels/capabilit
 import { instagramAutomationAllowed } from '@/lib/contacts/channel-consent';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import { instagramOrderFlowsEnabled } from '@/lib/instagram/config';
+import { instagramOrderFlowsEnabled } from './instagram-orders-flag';
 import { databaseAdmin } from './admin-client';
 import { effectiveFlow, loadPublishedVersions, type EffectiveFlow } from './versions';
 import { effectiveTriggers } from './flow-triggers';

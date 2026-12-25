@@ -25,7 +25,7 @@ import { withDryRun } from '@/lib/runtime/dry-run-guard';
 import { loadPhoneMask, maskContactRow } from '@/lib/inbox/masking-apply';
 import { fillPlaceholders } from './placeholders';
 import type { BuilderNode } from '@/components/flows/shared';
-import { instagramOrderFlowsEnabled } from '@/lib/instagram/config';
+import { instagramOrderFlowsEnabled } from './instagram-orders-flag';
 import { loadWorkspaceCapabilities } from './capabilities';
 import { clockTimezone, conditionRules, ruleHolds } from './conditions';
 import type { WorkspaceCapabilities } from './node-registry';

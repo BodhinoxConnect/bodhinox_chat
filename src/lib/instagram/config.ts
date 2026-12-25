@@ -240,15 +240,6 @@ export function igAdCommentsEnabled(env: Env = process.env): boolean {
   return instagramEnabled(env) && env.IG_AD_COMMENTS_ENABLED?.trim() === 'true';
 }
 
-/**
- * Backlog 339: the order and payment triggers also start Instagram flows, in the Instagram chat of the order
- * (flows/event-start.ts). Off by default: the picker hides them for Instagram flows, publishing such a flow is refused and
- * an event only looks at WhatsApp, until INSTAGRAM_ORDER_FLOWS_ENABLED=true (with INSTAGRAM_ENABLED). Set it on web and worker.
- */
-export function instagramOrderFlowsEnabled(env: Env = process.env): boolean {
-  return instagramEnabled(env) && env.INSTAGRAM_ORDER_FLOWS_ENABLED?.trim() === 'true';
-}
-
 /** v2.4-h: the insights permission the Instagram Login asks for while IG_INSIGHTS_ENABLED is on. */
 export const INSIGHTS_SCOPE = 'instagram_business_manage_insights';
 /** v2.4-h: the insights permissions the Facebook Page login asks for while IG_INSIGHTS_ENABLED is on. */

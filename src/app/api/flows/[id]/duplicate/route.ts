@@ -9,7 +9,7 @@ import { apiNodeUsesSecrets } from '@/lib/flows/api-request';
 import { secretAttributeKeys } from '@/lib/workspace/attributes';
 import { parseChannelScope, type ValidationIssue } from '@/lib/flows/validate';
 import { copyIssues, triggersForChannel } from '@/lib/flows/copy-to-channel';
-import { instagramOrderFlowsEnabled } from '@/lib/instagram/config';
+import { instagramOrderFlowsEnabled } from '@/lib/flows/instagram-orders-flag';
 import { webchatFlowsEnabled } from '@/lib/webchat/config';
 import type { FlowTriggerType } from '@/lib/flows/types';
 

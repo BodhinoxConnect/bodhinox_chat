@@ -9,7 +9,7 @@ import type { FlowTriggerType } from '@/lib/flows/types';
 import { FlowChannelError, flowChannelErrorResponse, webchatScopeRefusal } from '@/lib/flows/channel-section';
 import { tenantOf } from '@/lib/audience/http';
 import { webchatFlowsEnabled } from '@/lib/webchat/config';
-import { instagramOrderFlowsEnabled } from '@/lib/instagram/config';
+import { instagramOrderFlowsEnabled } from '@/lib/flows/instagram-orders-flag';
 import { flowTriggerGatedOff } from '@/lib/flows/contact-event-start';
 import { requireSession } from '@/lib/auth/session';
 import { withTenant } from '@/lib/db/tenant';
