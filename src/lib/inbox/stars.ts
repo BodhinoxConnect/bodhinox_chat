@@ -39,7 +39,7 @@ export interface StarredPage {
 
 export interface StarsQuery {
   conversationId?: string;
-  cursor?: { createdAt: Date; id: string };
+  cursor?: { createdAt: string; id: string };
   limit: number;
 }
 
