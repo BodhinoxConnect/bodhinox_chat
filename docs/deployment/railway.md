@@ -2659,3 +2659,11 @@ Payment failed and refund completed as triggers (backlog 348, `b/feat/b01-paymen
 - **Refunds as store credit** give no `refund.completed`: no money went back.
 - **Turning it off:** unset it on web first, then on the worker. Checks still waiting end without an event; saved rules and flows stay and do not fire.
 - **Rollback:** unset the variable at least forty minutes before redeploying the previous image, so no `payments.failed_check` job is left for a worker that does not know it. No migration rollback.
+
+Payment reminders in Instagram chats (backlog 352, `b/feat/b01-instagram-reminders`): one additive migration (`20270401150000`), applied by the normal CI `migrate` job before the code deploys. It adds one empty column, `payment_nudge_settings.reminders_instagram_enabled_at`. One new variable, no new job type.
+- **Behaviour change:** none while the variable is unset. WhatsApp reminders do not change, also when it is on.
+- **Turning it on:** `INSTAGRAM_PAYMENT_REMINDERS_ENABLED=true` (exactly) on Bodhinox-Worker first, then on Bodhinox-Web; `PAYMENT_REMINDERS_ENABLED` and `INSTAGRAM_ENABLED` must be on too. Read at run time: a restart is enough. Each workspace then ticks **Also on Instagram** in Commerce > Store settings > Marketing.
+- **Check:** let a flow send a payment link in an Instagram chat and leave it unpaid. After the first reminder time the customer gets one card with a "Pay now" button. Pay another link before its reminder: nothing comes.
+- **Known limits:** a reminder goes only within 24 hours of the customer's last message, so the second one is often skipped. A link sent from the inbox pauses automated replies in that chat, and no reminder goes while they are paused.
+- **Turning it off:** unset it on web first, then on the worker. Reminders still queued end without sending.
+- **Rollback:** unset the variable, then redeploy the previous image; old code ignores the column and closes a queued Instagram reminder as `channel`. No migration rollback.

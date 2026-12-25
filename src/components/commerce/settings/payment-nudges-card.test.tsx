@@ -23,7 +23,7 @@ const view: PaymentNudgeView = {
   options: [{ name: "pay_now", language: "en", category: "MARKETING" }, { name: "pay_reminder", language: "en", category: "UTILITY" }], provider_connected: true,
 };
 const form = (over: Partial<PaymentNudgeView> = {}, { canEdit = true, locale = "en" } = {}) => render(
-  <PaymentNudgesForm view={{ ...view, ...over }} draft={toNudgesDraft(view)} canEdit={canEdit} busy={false} onChange={() => {}} onSave={() => {}} />, locale);
+  <PaymentNudgesForm view={{ ...view, ...over }} draft={toNudgesDraft({ ...view, ...over })} canEdit={canEdit} busy={false} onChange={() => {}} onSave={() => {}} />, locale);
 
 describe("payment nudges card", () => {
   it("renders nothing until the server answers", () => {
@@ -61,6 +61,17 @@ describe("payment nudges card", () => {
       expect(toNudgesInput({ ...draft, ...patch }, view)).toBeNull();
   });
 
+  it("offers Instagram only when the server does, and saves the tick (backlog 352)", () => {
+    expect(form()).not.toContain('id="pn-instagram"');
+    const reminders = { ...view.reminders, instagram: false };
+    const html = form({ reminders });
+    expect(html).toContain("Also on Instagram");
+    expect(html).toContain("within 24 hours of the customer");
+    expect(html).toContain('aria-describedby="pn-instagram-help"');
+    const offered = { ...view, reminders };
+    expect(toNudgesInput({ ...toNudgesDraft(offered), instagram: true }, offered)!.reminders).toEqual({ ...reminders, instagram: true });
+  });
+
   it("blames the numbers only when the server does, and shows the ranges", () => {
     expect(saveErrorKey("invalid")).toBe("errors.invalid");
     expect(saveErrorKey("wrong_category")).toBe("errors.wrongCategory");
@@ -73,11 +84,12 @@ describe("payment nudges card", () => {
     expect(html).toContain("Second reminder, counted from the first");
   });
 
-  it.each(["en", "es", "ko", "pt", "hi"])("has every text (%s)", (locale) => {
-    const html = form({ provider_connected: false }, { locale });
+  it.each(["en", "es", "ko", "pt", "hi", "bn", "gu", "kn", "ml", "mr", "pa", "ta", "te"])("has every text (%s)", (locale) => {
+    const html = form({ provider_connected: false, reminders: { ...view.reminders, instagram: true } }, { locale });
     expect(html).not.toContain("paymentNudges.");
     const texts = messages(locale).Commerce.settings.marketing.paymentNudges;
-    for (const text of [texts.title, texts.noProvider, texts.offer.title, texts.offer.courier, texts.reminders.title, texts.reminders.stops]) expect(html).toContain(text);
+    for (const text of [texts.title, texts.noProvider, texts.offer.title, texts.offer.courier, texts.reminders.title, texts.reminders.stops, texts.reminders.instagram, texts.reminders.instagramHelp])
+      expect(html).toContain(text.replaceAll("'", "&#x27;"));
     for (const key of ["invalid", "template", "wrongCategory", "unavailable", "failed"]) expect(texts.errors[key]).toBeTruthy();
   });
 });

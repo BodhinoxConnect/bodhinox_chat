@@ -14814,7 +14814,9 @@
             "gap2": "Second reminder, counted from the first (hours, empty = none)",
             "template": "Template when the chat window is closed (utility)",
             "variables": "Template variables: {name} customer name, {about} what the payment is for, {amount} amount, {link} payment link.",
-            "stops": "Stops when the link is paid, cancelled or expired. Links sent before you turn this on get no reminder."
+            "stops": "Stops when the link is paid, cancelled or expired. Links sent before you turn this on get no reminder.",
+            "instagram": "Also on Instagram",
+            "instagramHelp": "Instagram allows a reminder only within 24 hours of the customer's last message, so the second one will often be skipped. None goes out while automated replies are paused in the chat, for example after your team wrote there. Only for links sent after you turn this on."
           },
           "save": "Save",
           "saved": "Payment settings saved",
@@ -24550,6 +24552,7 @@
     "abandonedCartCoupon": "Use code {code} for {percent}% off. Valid for {hours} hours.",
     "codPrepaidOffer": "Your order {ref} is set for cash on delivery. Pay now and save {save}: {amount} instead of {total}. Pay here: {url}\nTo pay on delivery you do not need to do anything.",
     "paymentReminder": "A friendly reminder: your payment of {amount} is still open. You can pay here: {url}",
+    "paymentReminderCard": "A friendly reminder: your payment of {amount} is still open. You can pay with the button below.",
     "codReminderBody": "Reminder: please confirm your cash on delivery order {ref}. Tap Yes to confirm it, or Cancel if you do not want it.",
     "codReminderBodyCancel": "Reminder: please confirm your cash on delivery order {ref}. Tap Yes to confirm it, or Cancel if you do not want it. Without an answer the order will be cancelled.",
     "codLateAnswer": "Thank you for your answer. The time to confirm order {ref} had already passed. Our team will check it and contact you."

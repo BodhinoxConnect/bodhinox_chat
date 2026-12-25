@@ -14814,7 +14814,9 @@
             "gap2": "Segundo recordatorio, contado desde el primero (horas, vacío = ninguno)",
             "template": "Plantilla cuando la ventana de chat está cerrada (utilidad)",
             "variables": "Variables de la plantilla: {name} nombre del cliente, {about} concepto del pago, {amount} importe, {link} enlace de pago.",
-            "stops": "Se detiene cuando el enlace se paga, se cancela o vence. Los enlaces enviados antes de activarlo no reciben recordatorio."
+            "stops": "Se detiene cuando el enlace se paga, se cancela o vence. Los enlaces enviados antes de activarlo no reciben recordatorio.",
+            "instagram": "También en Instagram",
+            "instagramHelp": "Instagram solo permite un recordatorio dentro de las 24 horas siguientes al último mensaje del cliente, así que el segundo se omitirá a menudo. No se envía ninguno mientras las respuestas automáticas estén en pausa en el chat, por ejemplo después de que tu equipo haya escrito allí. Solo para enlaces enviados después de activarlo."
           },
           "save": "Guardar",
           "saved": "Ajustes de pago guardados",
@@ -24550,6 +24552,7 @@
     "abandonedCartCoupon": "Usa el código {code} y obtén un {percent}% de descuento. Válido durante {hours} horas.",
     "codPrepaidOffer": "Tu pedido {ref} es contra reembolso. Paga ahora y ahorra {save}: {amount} en lugar de {total}. Paga aquí: {url}\nPara pagar en la entrega no tienes que hacer nada.",
     "paymentReminder": "Un recordatorio: tu pago de {amount} sigue pendiente. Puedes pagar aquí: {url}",
+    "paymentReminderCard": "Un recordatorio: tu pago de {amount} sigue pendiente. Puedes pagar con el botón de abajo.",
     "codReminderBody": "Recordatorio: confirma tu pedido contra reembolso {ref}. Pulsa Sí para confirmarlo o Cancelar si no lo quieres.",
     "codReminderBodyCancel": "Recordatorio: confirma tu pedido contra reembolso {ref}. Pulsa Sí para confirmarlo o Cancelar si no lo quieres. Sin respuesta, el pedido se cancelará.",
     "codLateAnswer": "Gracias por tu respuesta. El plazo para confirmar el pedido {ref} ya había terminado. Nuestro equipo lo revisará y te contactará."
