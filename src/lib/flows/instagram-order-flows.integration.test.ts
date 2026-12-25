@@ -225,7 +225,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('order and payment events st
       const paymentId = await payment(linkId, orderId);
       await dispatch(c.contact, 'payment.received');
       await q(`INSERT INTO customer_refunds(account_id,payment_id,order_id,source,provider_refund_id,amount_minor,currency,reason_code,status)
-        VALUES($1,$2,$3,'razorpay',$4,10000,'INR','other','processed')`, [A, paymentId, orderId, `rfnd_I${seed}${++n}`]);
+        VALUES($1,$2,$3,'bodhinox',$4,10000,'INR','other','processed')`, [A, paymentId, orderId, `rfnd_I${seed}${++n}`]);
       await dispatch(c.contact, 'refund.completed');
       expect((await runs(c.contact)).map((r) => [r.flow_id, r.conversation_id]), String(viaOrder)).toEqual(
         ['payment_failed', 'payment_received', 'refund_completed'].map((t) => [flows[`instagram:${t}`], c.instagram]));

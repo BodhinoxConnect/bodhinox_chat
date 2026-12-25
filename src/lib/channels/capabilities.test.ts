@@ -87,6 +87,16 @@ describe('channel capabilities', () => {
     }
   });
 
+  it('gives Instagram the order and payment triggers only with their switch, and no other event trigger (backlog 339)', () => {
+    const added = EVENT_TRIGGER_TYPES.filter((trigger) => triggerAvailableOn(trigger, 'instagram', { instagramOrders: true }));
+    expect(added).toEqual(EVENT_TRIGGER_TYPES.filter((trigger) => /^(order|payment|refund)_/.test(trigger)));
+    for (const trigger of added) {
+      expect(triggerAvailableOn(trigger, 'instagram')).toBe(false);
+      expect(triggerAvailableOn(trigger, 'webchat', { instagramOrders: true })).toBe(false);
+    }
+    expect(triggerAvailableOn('order_received', 'instagram', { instagramOrders: true })).toBe(false);
+  });
+
   it('builds each channel flow palette from one exhaustive map', () => {
     expect(flowTriggersFor('whatsapp')).toEqual(['keyword', 'first_inbound_message', 'manual', 'template_reply', 'order_received', 'ad_click',
       'default_reply', 'contact_created', 'tag_added', 'outside_hours', ...EVENT_TRIGGER_TYPES,

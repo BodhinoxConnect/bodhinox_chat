@@ -2659,3 +2659,10 @@ Payment failed and refund completed as triggers (backlog 348, `b/feat/b01-paymen
 - **Refunds as store credit** give no `refund.completed`: no money went back.
 - **Turning it off:** unset it on web first, then on the worker. Checks still waiting end without an event; saved rules and flows stay and do not fire.
 - **Rollback:** unset the variable at least forty minutes before redeploying the previous image, so no `payments.failed_check` job is left for a worker that does not know it. No migration rollback.
+
+Order and payment triggers for Instagram flows (backlog 339, `b/feat/b01-instagram-orders`): no migration, no new job type. One new variable. Merge after backlog 348.
+- **Behaviour change:** none while the variable is unset.
+- **Turning it on:** `INSTAGRAM_ORDER_FLOWS_ENABLED=true` (exactly, with `INSTAGRAM_ENABLED=true`) on Bodhinox-Worker first, then on Bodhinox-Web. Read at run time: a restart is enough. Payment failed and Refund completed also need `PAYMENT_EVENT_TRIGGERS_ENABLED`.
+- **Check:** set an Instagram flow on "Order created" live, write to the shop from a test Instagram account, and make an order in that chat: the flow answers there, and no WhatsApp flow starts for the same order.
+- **Known limits:** Instagram takes messages only within 24 hours of the customer's last message; after that the run ends with `window_closed`, nothing is sent and WhatsApp is not used instead, so "shipped" and "delivered" often cannot be sent. The same holds for a contact who unsubscribed on Instagram. A buyer who opens the public shop without a chat is matched by phone number only and stays on WhatsApp.
+- **Turning it off / rollback:** unset it on web first, then on the worker. Saved Instagram flows stay and do not fire; orders use WhatsApp flows again.
