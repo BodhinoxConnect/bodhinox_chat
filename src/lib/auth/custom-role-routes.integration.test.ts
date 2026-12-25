@@ -158,6 +158,21 @@ describe.skipIf(!fixtureDatabaseUrls())('custom role routes on PostgreSQL', { ti
     expect((await drop(admin, role.id)).status).toBe(200);
   });
 
+  it('lists the team also when a profile has no date or picture', async () => {
+    await q('UPDATE profiles SET created_at=NULL,avatar_url=NULL WHERE user_id=$1', [viewer.userId]);
+    try {
+      for (const user of [owner, agent]) {
+        const answer = await call(user, 'GET', 'members', '/api/account/members');
+        expect(answer.status).toBe(200);
+        const dates = Object.fromEntries(answer.body.members.map((m: { user_id: string; joined_at: string | null }) => [m.user_id, m.joined_at]));
+        expect(dates[viewer.userId]).toBeNull();
+        expect(Date.parse(dates[agent.userId])).not.toBeNaN();
+      }
+    } finally {
+      await q('UPDATE profiles SET created_at=now() WHERE user_id=$1', [viewer.userId]);
+    }
+  });
+
   it('never gives another workspace\'s role, one to the owner, or two changes at once', async () => {
     const [{ id: foreign }] = await q("INSERT INTO account_roles(account_id,name,base_role) VALUES($1,'Theirs','agent') RETURNING id::text AS id", [pair.b.accountId]);
     for (const id of [foreign, randomUUID(), 'nope']) expect(await assign(owner, agent, id), id).toMatchObject({ status: 404, code: 'role_not_found' });

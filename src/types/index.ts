@@ -74,7 +74,8 @@ export interface AccountMember {
   email: string | null;
   avatar_url: string | null;
   role: AccountRole;
-  joined_at: string;
+  /** Null when the profile has no stored date. */
+  joined_at: string | null;
   /** Present for admins only: customers' numbers are masked for this member. */
   mask_phone_numbers?: boolean;
   /**

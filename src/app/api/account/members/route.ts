@@ -33,7 +33,7 @@ interface MemberRow {
   email: string | null;
   avatar_url: string | null;
   account_role: string;
-  created_at: Date;
+  created_at: Date | null;
   mask_phone_numbers: boolean;
   custom_role: NonNullable<AccountMember["custom_role"]> | null;
 }
@@ -72,7 +72,7 @@ export async function GET() {
           email: canSeeEmails ? row.email : null,
           avatar_url: row.avatar_url,
           role: row.account_role,
-          joined_at: row.created_at.toISOString(),
+          joined_at: row.created_at?.toISOString() ?? null,
           custom_role: row.custom_role,
           ...(channels ? { mask_phone_numbers: row.mask_phone_numbers, channels: channels.get(row.user_id.toLowerCase()) ?? null } : {}),
         },
