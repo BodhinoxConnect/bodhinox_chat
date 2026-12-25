@@ -2232,7 +2232,11 @@
         "not_received": "no la recibió",
         "read_not_replied": "la leyó pero no respondió",
         "delivered_not_read": "se le entregó pero no la leyó",
-        "clicked": "hizo clic en su enlace"
+        "clicked": "hizo clic en su enlace",
+        "paid": "pagó después de recibirla",
+        "payment_pending": "no terminó de pagar después de recibirla",
+        "payment_failed": "tuvo un pago fallido después de recibirla",
+        "did_not_buy": "la recibió, pero no compró"
       },
       "olderCampaign": "(una campaña anterior)",
       "adIdsLabel": "ID de anuncios",
@@ -3150,6 +3154,25 @@
           "status": "Estado",
           "total": "Total"
         }
+      },
+      "payments": {
+        "title": "Pagos después de esta campaña",
+        "hint": "Los pagos hechos fuera de Bodhinox solo se ven cuando los pedidos de tu tienda están conectados.",
+        "note": "Cada persona está como máximo en un grupo. Quienes pagaron algo pedido más de 7 días después, pagaron sin un pedido o compraron después de una campaña posterior no están en ningún grupo, ni tampoco quienes no recibieron el mensaje. Por eso los números pueden sumar menos que el total.",
+        "groups": {
+          "paid": "Pagó",
+          "payment_pending": "Pago pendiente",
+          "payment_failed": "Pago fallido",
+          "did_not_buy": "No compró"
+        },
+        "about": {
+          "paid": "Hicieron un pedido en los 7 días siguientes a esta campaña y lo pagaron.",
+          "payment_pending": "Tienen un pedido en línea o un enlace de pago de los 7 días siguientes a esta campaña que aún no está pagado o que ha caducado.",
+          "payment_failed": "Intentaron pagar un pedido o un enlace de pago de esta campaña, pero el pago falló.",
+          "did_not_buy": "Recibieron esta campaña, pero no pagaron ni iniciaron un pago en línea. Aquí también están quienes tienen un pedido contra reembolso que aún no se ha enviado."
+        },
+        "showList": "{group}: {count}, ver la lista",
+        "empty": "Ahora mismo no hay nadie en este grupo."
       },
       "pauseReason": {
         "spam_limit": "Pausada por el límite de spam de Meta (131048): demasiados mensajes recientes de este número no tuvieron interacción. Espera a que su calidad se recupere antes de reanudar y envía a menos personas por día.",

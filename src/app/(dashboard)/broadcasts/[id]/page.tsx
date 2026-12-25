@@ -48,6 +48,7 @@ import { BROADCAST_STATUS_TONE as STATUS_TONE, SearchField, StatusPill } from '@
 import { BroadcastActionsMenu, primaryAction, useBroadcastActions } from '@/components/broadcasts/broadcast-actions';
 import { fetchSentTemplates } from '@/lib/whatsapp/sent-templates-client';
 import { CampaignLabelChips, useCampaignLabels } from '@/components/broadcasts/campaign-organise';
+import { CampaignPaymentsCard } from '@/components/broadcasts/campaign-payments';
 import { CampaignOrdersDialog } from '@/components/broadcasts/campaign-orders-dialog';
 import { BroadcastMessageCard } from '@/components/broadcasts/broadcast-message-card';
 import { ChannelDot, FailedTagNote, broadcastStarted, campaignFunnel, pauseReasonKey } from '@/components/broadcasts/broadcast-display';
@@ -735,6 +736,10 @@ export default function BroadcastDetailPage() {
           </div>
           <p className="text-xs text-muted-foreground">{t('sales.hint')}</p>
         </div>
+      )}
+
+      {canSend && showFigures && (
+        <CampaignPaymentsCard campaign={broadcast} refreshKey={`${broadcast.status}:${broadcast.sent_count}`} />
       )}
 
       {broadcast.tracked_url && (
