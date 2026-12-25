@@ -33,8 +33,9 @@ export function safeLookup(hostname: string, options: { all?: boolean; family?: 
   })
 }
 
-/** Names that resolve inside the network (the same rule as isDeliverableUrl). */
-function isLocalName(host: string): boolean {
+/** Names that resolve inside the network (the same rule as isDeliverableUrl); "localhost." is localhost. */
+function isLocalName(name: string): boolean {
+  const host = name.replace(/\.+$/, '')
   return host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')
 }
 

@@ -67,7 +67,9 @@ export type CrawlFetchResult =
 export interface CrawlFetchOptions { maxBytes: number; accept: string; truncate?: boolean }
 export type CrawlFetcher = (url: string, opts: CrawlFetchOptions) => Promise<CrawlFetchResult>
 
-function isLocalName(host: string): boolean {
+/** Final dots do not change a name: "localhost." is localhost. */
+function isLocalName(name: string): boolean {
+  const host = name.replace(/\.+$/, '')
   return host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')
     || host.endsWith('.internal') || !host.includes('.')
 }
