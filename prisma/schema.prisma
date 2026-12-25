@@ -1922,6 +1922,9 @@ model push_devices {
   enabled Boolean @default(true)
   last_seen_at DateTime @db.Timestamptz(6) @default(now())
   created_at DateTime @db.Timestamptz(6) @default(now())
+  /// The last failed alert: Firebase's code word or our own. 'UNREGISTERED': a dead token, not sent to until the phone registers again.
+  last_error_code String?
+  failed_at DateTime? @db.Timestamptz(6)
   @@index([account_id, user_id], map: "push_devices_member_idx")
 }
 
@@ -1939,6 +1942,8 @@ model notification_push_queue {
   outcome String?
   /// v1.1-k (20270209500000_push_preview): the chat the entry is about (no FK); NULL = not about a chat.
   conversation_id String? @db.Uuid
+  /// Taken by the phone app's alerts (PHONE_PUSH_SEND_ENABLED), set before they are sent; sent_at is the browsers' claim.
+  phone_claimed_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
 }
 

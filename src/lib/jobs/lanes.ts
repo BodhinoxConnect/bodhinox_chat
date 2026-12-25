@@ -67,6 +67,8 @@ export const BULK_JOB_TYPES = [
   'crm.sync',
   // v2.4-g: one lead to Mailchimp: one call of up to 10 s to someone else's server, after a form or a flow step.
   'email_tools.push',
+  // Alerts for the phone app: calls to Firebase of up to 5 s each. One runs at a time over all workspaces (lane_key phone-push).
+  'inbox.notification_phone_push',
   // ie-g: new IndiaMART enquiries of one workspace: one call of up to 10 s to someone else's server, then up to thousands of rows.
   'indiamart.pull',
   // v2.2-g: one appointment to Google Calendar: a few calls of up to 10 s each to someone else's server.
@@ -124,11 +126,12 @@ export const TIMER_JOB_TYPES = [
 
 /**
  * The key whose advisory lock a run holds, null for none. The lock pins a second connection for the whole run, which workerConnections counts for
- * the inbound slots only. A crm.sync job (and v2.4-g's email_tools.push) waits on someone else's server, so it runs without one: the claim still takes one job per connection at a
- * time, and should a run outlive its lease, its create goes through dispatchOnce and its token renewal holds its own lock.
+ * the inbound slots only. A crm.sync job (and v2.4-g's email_tools.push, and the phone app's alerts) waits on someone else's server, so it runs without one: the claim still takes one job per connection at a
+ * time, and should a run outlive its lease, its create goes through dispatchOnce and its token renewal holds its own lock
+ * (the phone alerts are claimed before they are sent).
  */
 export const runLockKey = (job: { type: string; lane_key?: string | null }): string | null =>
-  (job.type === 'crm.sync' || job.type === 'email_tools.push' ? null : job.lane_key ?? null);
+  (['crm.sync', 'email_tools.push', 'inbox.notification_phone_push'].includes(job.type) ? null : job.lane_key ?? null);
 
 /** 'all': any due job (one-lane worker and tests); otherwise the lane's own types. */
 export type JobLane = 'all' | 'inbound' | 'timers' | 'bulk';
