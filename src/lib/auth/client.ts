@@ -14,6 +14,8 @@ export interface Session {
   accountId: string;
   role: AccountRole;
   mfaRequired?: boolean;
+  /** v3.2-a: the member has a custom role (GET /api/account/my-access has its levels). */
+  customRole?: boolean;
 }
 export interface DeviceLink {
   action: 'approve' | 'block';

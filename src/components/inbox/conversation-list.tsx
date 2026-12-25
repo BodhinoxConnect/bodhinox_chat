@@ -39,6 +39,7 @@ import { LabelDot, LABEL_DOT_CLASS } from '@/components/inbox/label-picker';
 import { RailCreateDialog } from '@/components/inbox/rail-create-dialog';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { useAuth } from '@/hooks/use-auth';
+import { useCan } from '@/hooks/use-can';
 import { usePresence } from '@/hooks/use-presence';
 import { PresenceDot } from '@/components/presence/presence-dot';
 import { LABEL_COLORS } from '@/types';
@@ -683,7 +684,9 @@ export function ConversationList({
 
   // Create and delete labels and tags from the rail. Labels: agents create, owners and admins
   // delete (D3), through /api/inbox/labels. Tags: admins and above (the tags resource's write role).
-  const { user, accountId, canSendMessages, canManageMembers, canEditSettings } = useAuth();
+  const { user, accountId, canSendMessages, canEditSettings } = useAuth();
+  // v3.2-a: tags belong to contacts.
+  const canManageTags = useCan('edit-settings', 'contacts');
   // Pinned chats lead the avatar strip; stored per member on the server (GET /api/inbox/pins).
   const pins = usePinnedChats(accountId, user?.id);
   const pinnedSet = useMemo(() => new Set(pins.ids), [pins.ids]);
@@ -1839,9 +1842,9 @@ export function ConversationList({
         mark: swatch(tag.color),
         selected: selectedTagIds.includes(tag.id),
         onPick: () => toggleTag(tag.id),
-        ...(canManageMembers ? { onDelete: () => void deleteTag(tag), deleteLabel: tTags('deleteAria', { name: tag.name }) } : {}),
+        ...(canManageTags ? { onDelete: () => void deleteTag(tag), deleteLabel: tTags('deleteAria', { name: tag.name }) } : {}),
       })),
-      ...(canManageMembers ? { add: { label: tTags('addTag'), onAdd: () => setCreating('tag') } } : {}),
+      ...(canManageTags ? { add: { label: tTags('addTag'), onAdd: () => setCreating('tag') } } : {}),
     },
     {
       key: 'views',

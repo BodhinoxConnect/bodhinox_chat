@@ -19,7 +19,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub,
   DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useAuth } from '@/hooks/use-auth';
+import { useCan } from '@/hooks/use-can';
 import { MAX_FILTER_KEYS, MAX_FILTERS, MAX_ROWS, MEASURES, SOURCES, type MeasureId } from '@/lib/analytics/explore/catalogue';
 import { CARD_WIDTHS, type CardFilter, type CardSize, type DashboardCard } from '@/lib/analytics/explore/dashboard';
 import { setKind, shapeOf } from '@/lib/analytics/explore/dashboard-ops';
@@ -27,7 +27,6 @@ import { appliedTo, drilled, insideOf, markFilter, type DrillStep } from '@/lib/
 import { MAX_HEIGHT, MIN_HEIGHT, ROW } from '@/lib/analytics/explore/layout';
 import type { ExploreAnswer, ExploreFilter } from '@/lib/analytics/explore/types';
 import { bestKind, misfit, type VizData, type VizKind } from '@/lib/analytics/viz';
-import { hasMinRole } from '@/lib/auth/roles';
 import { cn } from '@/lib/utils';
 import { FocusView } from './focus-view';
 import { KindMenu } from './kind-menu';
@@ -306,11 +305,10 @@ function Closed({ card, status }: { card: DashboardCard; status: ExploreAnswer['
   const t = useTranslations('Analytics.builder.card');
   const plan = useTranslations('Plan');
   const names = useTranslations('Settings.plan.features');
-  const { accountRole } = useAuth();
   if (status === 'role') return <Note text={t('role')} hint={t('roleHint')} />;
   if (status !== 'locked') return <Note text={t('off')} hint={t('offHint')} />;
   const feature = card.measures.map((m) => SOURCES[MEASURES[m].source].feature).find(Boolean);
-  const canUpgrade = !!accountRole && hasMinRole(accountRole, 'admin');
+  const canUpgrade = useCan('edit-settings', 'billing');
   return (
     <Note text={feature ? plan('lockedTitle', { feature: names(feature) }) : t('locked')} hint={canUpgrade ? undefined : plan('lockedAskAdmin')}>
       {canUpgrade && (

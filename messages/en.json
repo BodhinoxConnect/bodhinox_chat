@@ -33523,6 +33523,10 @@
     "title": "API key \"{name}\" expires soon",
     "text": "It stops working in {days, plural, one {# day} other {# days}}. Renew it in Settings, API & webhooks."
   },
+  "NoAccess": {
+    "message": "You do not have access to this page. Ask the workspace owner.",
+    "profile": "Open your profile"
+  },
   "DatePicker": {
     "choose": "Pick a date",
     "today": "Today",
