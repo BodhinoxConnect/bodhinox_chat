@@ -8,8 +8,10 @@
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { BUTTON_LABEL_MAX, CAMPAIGN_BUTTON_OPS, CAMPAIGN_OUTCOMES, FORM_ANSWER_OPS, OUTCOME_STATUSES } from './outcomes';
+import { BUTTON_LABEL_MAX, CAMPAIGN_BUTTON_OPS, CAMPAIGN_OUTCOMES, FORM_ANSWER_OPS, isPaymentGroup, OUTCOME_STATUSES, PAYMENT_GROUPS } from './outcomes';
 import { audienceToolsEnabled } from './tools-flag';
+import { inPaymentGroup } from '@/lib/broadcasts/payment-groups';
+import { campaignPaymentResultsEnabled } from '@/lib/broadcasts/payment-results-flag';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { STANDARD_WINDOW_MS } from '@/lib/instagram/window';
 import { rfmSegmentsEnabled } from '@/lib/commerce/rfm-config';
@@ -42,8 +44,8 @@ const metaId = z.string().regex(/^\d{1,32}$/);
 const condition = z.discriminatedUnion('field', [
   z.object({ field: z.literal('tags'), op: z.enum(['has_any', 'has_none']), tagIds: z.array(uuid).min(1).max(50) }).strict(),
   z.object({ field: z.literal('list'), op: z.enum(['in_any', 'in_none']), listIds: z.array(uuid).min(1).max(50) }).strict(),
-  // Retargeting: how a contact fared in one earlier campaign.
-  z.object({ field: z.literal('campaign'), broadcastId: uuid, op: z.enum(CAMPAIGN_OUTCOMES) }).strict(),
+  // Retargeting: how a contact fared in one earlier campaign, or whether they paid after it (backlog 347).
+  z.object({ field: z.literal('campaign'), broadcastId: uuid, op: z.enum([...CAMPAIGN_OUTCOMES, ...PAYMENT_GROUPS]) }).strict(),
   z.object({
     field: z.literal('custom_field'),
     fieldId: uuid,
@@ -137,6 +139,8 @@ function compileCondition(accountId: string, c: AudienceCondition): Prisma.Sql {
       return Prisma.sql`(NOT ${unready} AND NOT ${member})`;
     }
     case 'campaign': {
+      // Switched off: match nobody, so an audience never widens.
+      if (isPaymentGroup(c.op)) return campaignPaymentResultsEnabled() ? inPaymentGroup(accountId, c.broadcastId, c.op) : Prisma.sql`FALSE`;
       const outcome = Prisma.sql`EXISTS(SELECT 1 FROM broadcast_recipients r WHERE r.account_id=${accountId}::uuid AND r.contact_id=c.id
         AND r.broadcast_id=${c.broadcastId}::uuid AND r.status IN (${Prisma.join([...OUTCOME_STATUSES[c.op]])})${c.op === 'clicked' ? Prisma.sql` AND r.clicked_at IS NOT NULL` : Prisma.empty})`;
       // A deleted campaign must match nobody, or "did not receive X" would match every contact.
@@ -294,6 +298,12 @@ export function assertAudienceToolsReady(filter: AudienceFilter): void {
     throw new AudienceFilterError('Audience tools are switched off');
 }
 
+/** Throws when the filter uses a payment group of a campaign (backlog 347) while they are switched off. */
+export function assertPaymentGroupsReady(filter: AudienceFilter): void {
+  if (!campaignPaymentResultsEnabled() && filter.conditions.some((c) => c.field === 'campaign' && isPaymentGroup(c.op)))
+    throw new AudienceFilterError('Campaign payment results are switched off');
+}
+
 /** Throws when the filter names a list a frozen segment is still being copied into, or whose copy failed (v3.1-b): its members are not known. */
 export async function assertListsReady(tx: TenantTransaction, accountId: string, filter: AudienceFilter): Promise<void> {
   const listIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'list' ? c.listIds : [])))];
@@ -324,6 +334,7 @@ async function assertFormAnswers(tx: TenantTransaction, accountId: string, filte
 export async function assertFilterReferences(tx: TenantTransaction, accountId: string, filter: AudienceFilter): Promise<void> {
   await assertRfmGroupsReady(tx, accountId, filter);
   assertAudienceToolsReady(filter);
+  assertPaymentGroupsReady(filter);
   const tagIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'tags' ? c.tagIds : [])))];
   const listIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'list' ? c.listIds : [])))];
   const fieldIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'custom_field' ? [c.fieldId] : [])))];
