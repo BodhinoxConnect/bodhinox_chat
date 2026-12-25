@@ -11,10 +11,12 @@ export async function confirmInApp(page: Page, name: string) {
   await page.getByRole('alertdialog').getByRole('button', { name, exact: true }).click();
 }
 
-/** Picks tomorrow in a shared date picker (keeping the time it suggests, if it has one); gives back YYYY-MM-DD. */
+/**
+ * Picks tomorrow in a shared date picker (keeping the time it suggests, if it has one); gives back YYYY-MM-DD. Tomorrow in
+ * the test workspace's time zone: the machine's own day is behind it from midnight to 5:30 in India.
+ */
 export async function pickTomorrow(page: Page, label: string) {
-  const day = new Date(Date.now() + 86_400_000);
-  const iso = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+  const iso = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(Date.now() + 86_400_000);
   await page.getByRole('button', { name: new RegExp(`^${label}: `) }).click();
   const cell = page.locator(`[data-iso="${iso}"]`);
   await cell.click();

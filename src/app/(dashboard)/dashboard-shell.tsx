@@ -56,6 +56,9 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   const t = useTranslations('DashboardShell');
   const { plan } = usePlanState();
   const pageLock = pageLockForPath(pathname);
+  // The store builder has the whole window: its own top bar and panels take the place of the sidebar and the header. A plan
+  // without the store sees the notice in the normal page, so there is a way back.
+  const storeBuilder = pathname === '/commerce/store/editor' && (!pageLock || plan === undefined || planAllows(plan, pageLock.feature));
   const canEditSettings = useCan('edit-settings');
   const nav = useMoveDirection(pathname);
   useTuckBars(pathname);
@@ -109,27 +112,26 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
       {/* Desktop alerts for new customer messages (opt-in via Settings →
           Your profile). Headless — renders nothing. */}
       <BrowserNotificationsListener />
-      <Sidebar open={sidebarOpen} onClose={closeSidebar} compact={(flowEditor || collapsed) && !sidebarOpen} onToggleCompact={toggleCompact} />
+      {!storeBuilder && <Sidebar open={sidebarOpen} onClose={closeSidebar} compact={(flowEditor || collapsed) && !sidebarOpen} onToggleCompact={toggleCompact} />}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <Header showMenuToggle={flowEditor} menuExpanded={sidebarOpen} onOpenSidebar={() => setSidebarOpen(previous => !previous)} />
+        {!storeBuilder && <Header showMenuToggle={flowEditor} menuExpanded={sidebarOpen} onOpenSidebar={() => setSidebarOpen(previous => !previous)} />}
         {/* Thinner horizontal padding on mobile so cards have room to breathe. */}
         {/* relative: absolutely positioned content (screen-reader-only labels, badges) is placed and
             clipped inside this scroll area; without it, one far down a long page made the whole
             browser window scroll and left an empty band under the app. */}
-        <main data-nav={nav} className="studio-main relative flex-1 overflow-y-auto p-4 sm:p-6 xl:px-9 xl:py-8">
+        <main data-nav={nav} className={storeBuilder ? 'relative min-h-0 flex-1 overflow-hidden' : 'studio-main relative flex-1 overflow-y-auto p-4 sm:p-6 xl:px-9 xl:py-8'}>
           {/* Above every page: writes are being rejected and here's why.
               Renders nothing unless the account/role failed to resolve. */}
-          <AccountAccessAlert />
+          {!storeBuilder && <AccountAccessAlert />}
           {/* Nothing unless TERMS_VERSION is set and this user has not accepted it. */}
-          <TermsBanner />
-          <TwoStepDueBanner />
+          {!storeBuilder && <><TermsBanner /><TwoStepDueBanner /></>}
           {/* Nothing unless this is the demo workspace, which never sends. */}
-          <DemoBanner />
-          <AnnouncementBanner />
+          {!storeBuilder && <DemoBanner />}
+          {!storeBuilder && <AnnouncementBanner />}
           {/* Owners/admins on a no-card trial: days left, then that it ended. */}
-          <TrialBanner />
+          {!storeBuilder && <TrialBanner />}
           {/* The section's pages as tabs, below lg only: on desktop they sit in the toolbar (Header). */}
-          {!flowEditor && <SectionTabs placement="page" />}
+          {!flowEditor && !storeBuilder && <SectionTabs placement="page" />}
           {/* A gated page waits for the plan (no flash of a page that is about to lock); an unreadable
               plan shows the page (the server still refuses). Appointments keep the page under a notice. */}
           {!pageLock || (plan !== undefined && planAllows(plan, pageLock.feature)) ? children
@@ -141,7 +143,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
                 {pathname === '/commerce/store' && <ShopDomainCard canEdit={canEditSettings} locked />}
               </div>}
         </main>
-        {!flowEditor && <MobileTabBar menuOpen={sidebarOpen} onOpenMenu={openMenu} />}
+        {!storeBuilder && !flowEditor && <MobileTabBar menuOpen={sidebarOpen} onOpenMenu={openMenu} />}
       </div>
       {/* Khaga Support: the help and support panel, opened from the sidebar's Support row. */}
       <KhagaSupport />

@@ -6,6 +6,7 @@ import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getShop } from '@/components/shop-public/load';
 import { OrderTracking } from '@/components/shop-public/order-tracking';
+import { PageSections } from '@/components/shop-public/page-sections';
 import { loadOrderTracking } from '@/lib/commerce/order-tracking';
 
 export const dynamic = 'force-dynamic';
@@ -13,7 +14,8 @@ export const dynamic = 'force-dynamic';
 type Props = { params: Promise<{ handle: string; token: string }> };
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: (await getTranslations('ShopPublic'))('track.title'), robots: { index: false, follow: false } };
+  // The address carries the order's token: no other site is told it.
+  return { title: (await getTranslations('ShopPublic'))('track.title'), referrer: 'no-referrer', robots: { index: false, follow: false } };
 }
 
 export default async function ShopTrackPage({ params }: Props) {
@@ -23,5 +25,11 @@ export default async function ShopTrackPage({ params }: Props) {
   // loadOrderTracking matched the token to this handle's workspace, so the handle's shop zone is the order's own.
   const shop = await getShop(handle);
   if (!shop) notFound();
-  return <OrderTracking view={view} locale={await getLocale()} timeZone={shop.timeZone} />;
+  return (
+    <>
+      <PageSections handle={handle} page="track" above />
+      <OrderTracking view={view} locale={await getLocale()} timeZone={shop.timeZone} />
+      <PageSections handle={handle} page="track" />
+    </>
+  );
 }

@@ -121,6 +121,8 @@ export function buildSections(enabled: readonly Channel[] | null | undefined, op
       id: 'orders', href: '/commerce/orders', labelKey: 'orders',
       tabs: [
         { href: '/commerce/orders', labelKey: 'orders' },
+        { href: '/commerce/orders/customers', labelKey: 'shopCustomers', more: true },
+        { href: '/commerce/orders/abandoned', labelKey: 'abandonedCarts', more: true },
         { href: '/commerce/payments', labelKey: 'payments' },
       ],
     },
@@ -135,7 +137,10 @@ export function buildSections(enabled: readonly Channel[] | null | undefined, op
       id: 'store', href: '/commerce/store', labelKey: 'onlineStore',
       tabs: [
         { href: '/commerce/store', labelKey: 'store' },
+        { href: '/commerce/store/discounts', labelKey: 'discounts' },
+        { href: '/commerce/store/posts', labelKey: 'shopBlog' },
         { href: '/commerce/reviews', labelKey: 'reviews' },
+        { href: '/commerce/store/files', labelKey: 'shopFiles', more: true },
         { href: '/commerce/settings', labelKey: 'storeSettings', more: true },
       ],
     },

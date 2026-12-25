@@ -9,7 +9,8 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { Download } from "lucide-react";
-import { DataTable, Panel, ReportState, useReport } from "@/components/analytics/shared";
+import { Block } from "@/components/analytics/kit/block";
+import { DataTable, ReportState, useReport } from "@/components/analytics/shared";
 import { formatMajor, formatMoney } from "@/lib/format/money";
 import type { AutomationResults } from "@/lib/commerce/automation-results";
 
@@ -18,17 +19,17 @@ const RULES = ["lastTouch", "window", "stores", "cod", "updates", "refunds", "re
 
 export function AutomationsPanel({ query }: { query: string }) {
   const t = useTranslations("Commerce.insights.automations");
-  const report = useReport<Report>("shop-automations", query);
+  const report = useReport<Report>("shop-automations", query, true, true);
   // Switched off after the page was opened.
   if (report.data?.available === false) return null;
   const results = report.data?.available ? report.data.results : null;
   return (
-    <Panel title={t("title")} description={t("description")}
-      actions={<a href={`/api/analytics/shop-automations/export?${query}`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-input px-3 text-xs font-medium hover:bg-muted"><Download className="size-3.5" aria-hidden />{t("download")}</a>}>
-      <ReportState loading={report.loading} error={report.error} onRetry={report.retry} empty={!!results && results.rows.length === 0}>
+    <Block title={t("title")} sub={t("description")} loading={report.loading} refreshing={report.refreshing} error={report.error} onRetry={report.retry}
+      tools={<a href={`/api/analytics/shop-automations/export?${query}`} className="inline-flex h-8 items-center gap-1.5 rounded-full border border-input px-3 text-xs font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11"><Download className="size-3.5" aria-hidden />{t("download")}</a>}>
+      <ReportState loading={false} error={false} onRetry={report.retry} empty={!!results && results.rows.length === 0}>
         {results && <AutomationsReport results={results} />}
       </ReportState>
-    </Panel>
+    </Block>
   );
 }
 

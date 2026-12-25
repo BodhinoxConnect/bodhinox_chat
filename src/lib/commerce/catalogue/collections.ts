@@ -19,6 +19,7 @@ import {
   COLLECTION_KINDS, COLLECTION_MATCHES, COLLECTION_SORTS, isSlug, parseRules, readStoredRules, RuleError, slugify,
   type CollectionKind, type CollectionMatch, type CollectionRule, type CollectionSort,
 } from './collection-rules';
+import { checkListingImage, listingImageUrls, parseListingArt } from './listing-art';
 import { asBody, auditCatalogue, CatalogueError, has, isId } from './products';
 
 export const MAX_MANUAL_PRODUCTS = 200;
@@ -37,6 +38,11 @@ export interface ShopCollection {
   match: CollectionMatch;
   sort: CollectionSort;
   published: boolean;
+  /** 'media:<id>' or https, and where the dashboard shows it from. */
+  image?: string | null;
+  image_url?: string | null;
+  seo_title?: string | null;
+  seo_description?: string | null;
   /** Products a visitor would see (published, with a priced active variant). */
   product_count: number;
   created_at: string;
@@ -211,24 +217,26 @@ export function parseCollectionInput(raw: unknown, current: ShopCollectionDetail
 
 type Row = {
   id: string; title: string; slug: string; description: string | null; kind: CollectionKind; rules: unknown; match: CollectionMatch;
-  sort: CollectionSort; published: boolean; created_at: Date; updated_at: Date;
+  sort: CollectionSort; published: boolean; image: string | null; seo_title: string | null; seo_description: string | null;
+  created_at: Date; updated_at: Date;
 };
 
 async function rowsOf(tx: TenantTransaction, accountId: string, id: string | null): Promise<Row[]> {
   return tx.$queryRaw<Row[]>`
-    SELECT id::text AS id, title, slug, description, kind, rules, match, sort, published, created_at, updated_at
+    SELECT id::text AS id, title, slug, description, kind, rules, match, sort, published, image, seo_title, seo_description, created_at, updated_at
     FROM shop_collections WHERE account_id=${accountId}::uuid AND (${id}::uuid IS NULL OR id=${id}::uuid)
-    ORDER BY lower(title), id LIMIT ${MAX_COLLECTIONS}`;
+    ORDER BY position, lower(title), id LIMIT ${MAX_COLLECTIONS}`;
 }
 
 async function count(tx: TenantTransaction, accountId: string, def: CollectionDef): Promise<number> {
   return (await collectionProductIds(tx, accountId, def)).length;
 }
 
-async function toCollection(tx: TenantTransaction, accountId: string, r: Row): Promise<ShopCollection> {
+async function toCollection(tx: TenantTransaction, accountId: string, r: Row, urls: Map<string, string>): Promise<ShopCollection> {
   const rules = readStoredRules(r.rules);
   return {
     id: r.id, title: r.title, slug: r.slug, description: r.description, kind: r.kind, rules, match: r.match, sort: r.sort,
+    image: r.image, image_url: r.image ? urls.get(r.image) ?? null : null, seo_title: r.seo_title, seo_description: r.seo_description,
     published: r.published, created_at: r.created_at.toISOString(), updated_at: r.updated_at.toISOString(),
     product_count: await count(tx, accountId, { id: r.id, kind: r.kind, rules, match: r.match, sort: r.sort }),
   };
@@ -236,7 +244,9 @@ async function toCollection(tx: TenantTransaction, accountId: string, r: Row): P
 
 export async function listCollections(tx: TenantTransaction, accountId: string): Promise<ShopCollection[]> {
   const out: ShopCollection[] = [];
-  for (const r of await rowsOf(tx, accountId, null)) out.push(await toCollection(tx, accountId, r));
+  const rows = await rowsOf(tx, accountId, null);
+  const urls = await listingImageUrls(tx, accountId, rows.map((r) => r.image));
+  for (const r of rows) out.push(await toCollection(tx, accountId, r, urls));
   return out;
 }
 
@@ -248,7 +258,7 @@ export async function getCollection(tx: TenantTransaction, accountId: string, id
     SELECT p.id::text AS id, p.name, p.status FROM shop_collection_products cp
     JOIN shop_products p ON p.account_id=cp.account_id AND p.id=cp.product_id
     WHERE cp.account_id=${accountId}::uuid AND cp.collection_id=${id}::uuid ORDER BY cp.position, lower(p.name), p.id`;
-  return { ...(await toCollection(tx, accountId, row)), products };
+  return { ...(await toCollection(tx, accountId, row, await listingImageUrls(tx, accountId, [row.image]))), products };
 }
 
 // ------------------------------------------------------------ writes
@@ -278,13 +288,17 @@ export async function upsertCollection(tx: TenantTransaction, accountId: string,
   Promise<ShopCollectionDetail> {
   const current = id ? await getCollection(tx, accountId, id) : null;
   const next = parseCollectionInput(raw, current);
+  const art = parseListingArt(raw, current ? { image: current.image ?? null, seo_title: current.seo_title ?? null, seo_description: current.seo_description ?? null } : undefined);
+  // An unchanged picture is not checked again: a library file removed since must not block other edits.
+  if (art.image !== (current?.image ?? null)) await checkListingImage(tx, accountId, art.image);
   if (!current) {
     const total = await tx.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM shop_collections WHERE account_id=${accountId}::uuid`;
     if (Number(total[0]?.n ?? 0) >= MAX_COLLECTIONS) throw new CatalogueError('invalid', 'title', 'too_many');
     const rows = await tx.$queryRaw<{ id: string }[]>`
-      INSERT INTO shop_collections(account_id,title,slug,description,kind,rules,match,sort,published,created_by)
+      INSERT INTO shop_collections(account_id,title,slug,description,kind,rules,match,sort,published,created_by,image,seo_title,seo_description,position)
       VALUES(${accountId}::uuid,${next.title},${next.slug},${next.description},${next.kind},${JSON.stringify(next.rules)}::jsonb,${next.match},
-        ${next.sort},${next.published},${userId}::uuid)
+        ${next.sort},${next.published},${userId}::uuid,${art.image},${art.seo_title},${art.seo_description},
+        (SELECT CASE WHEN COALESCE(max(position),0)>0 THEN LEAST(max(position)+1,10000) ELSE 0 END FROM shop_collections WHERE account_id=${accountId}::uuid))
       RETURNING id::text AS id`.catch(mapSlugError);
     await setMembers(tx, accountId, rows[0].id, next.productIds);
     await auditCatalogue(tx, accountId, userId, 'commerce.collection_created', rows[0].id, { kind: next.kind });
@@ -293,7 +307,8 @@ export async function upsertCollection(tx: TenantTransaction, accountId: string,
   // RLS hides the row from a non-admin: no row updated is a refusal, not a silent no-op.
   const changed = await tx.$executeRaw`
     UPDATE shop_collections SET title=${next.title}, slug=${next.slug}, description=${next.description}, kind=${next.kind},
-      rules=${JSON.stringify(next.rules)}::jsonb, match=${next.match}, sort=${next.sort}, published=${next.published}
+      rules=${JSON.stringify(next.rules)}::jsonb, match=${next.match}, sort=${next.sort}, published=${next.published},
+      image=${art.image}, seo_title=${art.seo_title}, seo_description=${art.seo_description}
     WHERE account_id=${accountId}::uuid AND id=${current.id}::uuid`.catch(mapSlugError);
   if (changed !== 1) throw new CatalogueError('not_found');
   await setMembers(tx, accountId, current.id, next.productIds);

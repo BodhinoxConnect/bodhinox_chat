@@ -10,8 +10,10 @@ import { GET as sitemapRoute } from '@/app/s/[handle]/sitemap.xml/route';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { CatalogueError, createCategory, duplicateProduct, updateCategory, upsertProduct } from './catalogue/products';
-import { loadShopCategory, loadShopProduct } from './public-shop';
+import { loadShopAll, loadShopCategory, loadShopGate, loadShopProduct } from './public-shop';
 import { resolveShopRedirect } from './shop-redirects';
+import { searchShop } from './shop-search';
+import { newSection } from './shop-sections';
 import { loadShopSitemap } from './shop-sitemap';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -141,6 +143,45 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('store batch 6: shop slugs a
     const moved = await withTenant(asAdmin, (tx) => updateCategory(tx, A, admin, cat.id, { name: 'Hair' }));
     expect(moved.slug).toBe('hair');
     expect(await resolveShopRedirect(handleA, '/c/hair-care')).toEqual({ location: `/s/${handleA}/c/hair`, permanent: true });
+  });
+
+  it('sorts and filters "All products" only where the shop asked for it, and never by a part it does not show', async () => {
+    const document = (content: unknown) => q('UPDATE shop_storefronts SET document=$2::jsonb WHERE account_id=$1', [A, JSON.stringify(content)]);
+    const add = async (who: Staff, name: string, priceMinor: number, options: Record<string, string>) => {
+      const p = await create(who, { name });
+      await makeLive(who.accountId, p.id, `${p.slug}-${who.accountId.slice(0, 4)}`);
+      await q('UPDATE shop_variants SET price_minor=$2, option_values=$3::jsonb WHERE product_id=$1', [p.id, priceMinor, JSON.stringify(options)]);
+    };
+    // In no category: their options are on offer all the same.
+    await add(asAdmin, 'Listed Small', 10000, { Fit: 'S' });
+    await add(asAdmin, 'Listed Large', 60000, { Fit: 'L' });
+    await add(bAdmin, 'Listed Foreign', 60000, { Fit: 'Foreign' });
+    const listed = (page: { products: Array<{ name: string }> } | null) => page!.products.map((p) => p.name).filter((name) => name.startsWith('Listed'));
+    const asked = { sort: 'price_desc', min: '500', option: 'Fit:L' };
+
+    const usual = (await loadShopAll(handleA, asked))!;
+    expect(listed(usual)).toEqual(['Listed Large', 'Listed Small']);
+    expect(usual).not.toHaveProperty('total');
+
+    await document({ listPage: { all: true } });
+    const filtered = (await loadShopAll(handleA, asked))!;
+    expect(listed(filtered)).toEqual(['Listed Large']);
+    expect(filtered).toMatchObject({ sort: 'price_desc', total: 1, options: { Fit: ['L', 'S'] } });
+    expect(listed(await loadShopAll(handleA, { max: '100' }))).toEqual(['Listed Small']);
+
+    await document({ listPage: { all: true, off: ['sort', 'price', 'option'] } });
+    const hidden = (await loadShopAll(handleA, asked))!;
+    expect(listed(hidden)).toEqual(['Listed Large', 'Listed Small']);
+    expect(hidden).toMatchObject({ sort: 'featured', options: {} });
+    expect(await searchShop(handleA, 'listed', { sort: 'price_desc' })).toMatchObject({ sort: 'relevance', total: 2, list: { all: true } });
+
+    // The not-found page is asked for its sections only where there is one in view.
+    const section = newSection('text', 'missing1');
+    await document({ pageSections: { missing: [section] } });
+    expect((await loadShopGate(handleA))?.shop.missing).toBe(true);
+    await document({ pageSections: { missing: [{ ...section, hidden: true }] } });
+    expect((await loadShopGate(handleA))?.shop).not.toHaveProperty('missing');
+    await document({});
   });
 
   it('lists only the shop\'s own live products in its sitemap, and none for a hidden shop', async () => {

@@ -16,11 +16,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { InlineError } from "@/components/ui/inline-error";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { AudiencePreview, CampaignView } from "@/lib/commerce/email-campaigns";
 import { EMAIL_LIMITS } from "@/lib/commerce/email-limits";
+import { useCardLoad } from "./card-load";
 import { useReportDirty } from "./section-dirty";
 import { OptionSelect } from "@/components/ui/option-select";
 
@@ -38,15 +40,14 @@ export function EmailCampaignsCard({ canEdit, connected }: { canEdit: boolean; c
   const [confirm, setConfirm] = useState<string | null>(null);
   useReportDirty("email-campaign", [form.name, form.subject, form.body].some((v) => v.trim() !== ""));
 
-  const load = useCallback(async () => {
-    const res = await authFetch("/api/commerce/email-campaigns", { cache: "no-store" }).catch(() => null);
-    if (res?.ok) setCampaigns(((await res.json()) as { campaigns: CampaignView[] }).campaigns);
-  }, []);
+  const { failed, load } = useCardLoad(useCallback(async () => {
+    const res = await authFetch("/api/commerce/email-campaigns", { cache: "no-store" });
+    if (res.ok) setCampaigns(((await res.json()) as { campaigns: CampaignView[] }).campaigns);
+    return res;
+  }, []));
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- load on mount, as the other settings panels do
-    void load();
     authFetch("/api/segments", { cache: "no-store" }).then(async (res) => { if (res.ok) setSegments(((await res.json()) as { segments: Segment[] }).segments); }).catch(() => undefined);
-  }, [load]);
+  }, []);
   useEffect(() => {
     const query = form.segment_id ? `?segment_id=${encodeURIComponent(form.segment_id)}` : "";
     authFetch(`/api/commerce/email-campaigns/audience${query}`, { cache: "no-store" })
@@ -145,6 +146,7 @@ export function EmailCampaignsCard({ canEdit, connected }: { canEdit: boolean; c
           </div>
         )}
 
+        {!campaigns && failed && <InlineError onRetry={() => void load()} className="py-4" />}
         {campaigns && campaigns.length === 0 && <p className="text-sm text-muted-foreground">{t("none")}</p>}
         <ul className="space-y-3">
           {(campaigns ?? []).map((c) => (

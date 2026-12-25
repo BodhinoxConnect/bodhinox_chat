@@ -1,8 +1,12 @@
 // The server catalogue (and so the browser's: the root layout sends getMessages() to the provider).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ cookie: undefined as string | undefined }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => (h.cookie === undefined ? undefined : { value: h.cookie }) }) }));
+const h = vi.hoisted(() => ({ cookie: undefined as string | undefined, shop: null as string | null, picked: undefined as string | undefined, gate: vi.fn() }));
+vi.mock('next/headers', () => ({
+  cookies: async () => ({ get: (name: string) => { const value = name === 'bodhinox_shop_locale' ? h.picked : h.cookie; return value === undefined ? undefined : { value }; } }),
+  headers: async () => ({ get: (name: string) => (name === 'x-shop-handle' ? h.shop : null) }),
+}));
+vi.mock('@/components/shop-public/load', () => ({ getShopGate: h.gate }));
 vi.mock('next-intl/server', () => ({ getRequestConfig: (fn: unknown) => fn }));
 
 import ar from '../../messages/ar.json';
@@ -17,7 +21,7 @@ type Messages = typeof en;
 const load = config as unknown as () => Promise<{ locale: string; messages: Messages }>;
 
 beforeEach(() => {
-  h.cookie = undefined;
+  h.cookie = undefined; h.shop = null; h.picked = undefined;
   vi.stubEnv('APP_EXTRA_LOCALES', '');
   vi.stubEnv('NEXT_PUBLIC_APP_LOCALE', '');
 });
@@ -81,6 +85,20 @@ describe('request messages', () => {
     expect(locale).toBe('te');
     expect(messages.Sidebar.inbox).toMatch(/[\u0c00-\u0c7f]/);
     expect(messages.StarterFlows).toEqual(en.StarterFlows);
+  });
+
+  it('serves a shop in its own language or the one its buyer picked, whatever the staff cookie says', async () => {
+    h.cookie = 'es'; h.shop = 'ayur';
+    h.gate.mockResolvedValue({ shop: { languages: ['hi', 'en'] } });
+    expect((await load()).locale).toBe('hi');
+    h.picked = 'en';
+    expect((await load()).locale).toBe('en');
+    h.picked = 'ko';
+    expect((await load()).locale).toBe('hi');
+    // None chosen, no such shop, or it cannot be read: as on every other page.
+    for (const gate of [{ shop: {} }, null]) { h.gate.mockResolvedValue(gate); expect((await load()).locale).toBe('es'); }
+    h.gate.mockRejectedValue(new Error('down'));
+    expect((await load()).locale).toBe('es');
   });
 
   it.each(['../../package', 'xx', ''])('never imports for the cookie %j', async (cookie) => {

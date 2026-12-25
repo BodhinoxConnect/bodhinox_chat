@@ -261,6 +261,10 @@ export function paymentState(o: Pick<OrderFacts, 'status' | 'paid_at' | 'refund_
   return 'pending';
 }
 
+/** A cancelled or expired order nobody paid: no payment is awaited, so the screens show no payment state for it. */
+export const closedUnpaid = (o: Parameters<typeof paymentState>[0]): boolean =>
+  (o.status === 'cancelled' || o.status === 'expired') && paymentState(o) === 'pending';
+
 export function fulfilmentState(status: OrderStatus): FulfilmentState {
   switch (status) {
     case 'partially_shipped': return 'partlyShipped';

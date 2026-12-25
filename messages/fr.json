@@ -202,6 +202,11 @@
     "allCampaigns": "Toutes les campagnes",
     "allProducts": "Tous les produits",
     "alwaysOn": "Réponses permanentes",
+    "discounts": "Remises",
+    "abandonedCarts": "Paniers abandonnés",
+    "shopCustomers": "Clients",
+    "shopFiles": "Fichiers",
+    "shopBlog": "Blog",
     "analyticsCustom": "Mes tableaux de bord",
     "callHistory": "Historique des appels"
   },
@@ -4315,6 +4320,852 @@
     "time": "Heure",
     "done": "Terminé",
     "anyDate": "Toutes les dates"
+  },
+  "Commerce": {
+    "catalogue": {
+      "csv": {
+        "fields": {
+          "cost": "Coût",
+          "barcode": "Code-barres"
+        },
+        "moreColumns": "Également : cost (votre équipe seulement) et barcode."
+      },
+      "form": {
+        "photos": {
+          "describe": "Décrire les photos",
+          "describeHint": "Quelques mots sur ce que montre chaque photo. Ils sont lus aux personnes qui ne peuvent pas la voir.",
+          "describeN": "Ce que montre la photo {n}"
+        },
+        "sections": {
+          "video": "Vidéo",
+          "related": "Produits associés"
+        },
+        "invalid": {
+          "cost": "Saisissez un montant.",
+          "barcode": "Utilisez 4 à 32 lettres, chiffres ou tirets.",
+          "video": "Saisissez le lien d’un fichier MP4 ou WebM, ou une page YouTube ou Vimeo."
+        },
+        "margin": "Marge {amount} ({percent} %)",
+        "cost": "Coût par unité",
+        "costHint": "Visible uniquement par votre équipe.",
+        "barcode": "Code-barres",
+        "setAll": "Définir pour toutes les variantes",
+        "apply": "Appliquer",
+        "videoUrl": "Lien de la vidéo",
+        "videoHint": "Un fichier MP4 ou WebM, ou une page YouTube ou Vimeo. Elle apparaît avec les photos.",
+        "relatedHint": "Affichés en premier sous ce produit, avant les suggestions automatiques.",
+        "relatedRemove": "Retirer {name}",
+        "relatedAdd": "Ajouter un produit",
+        "relatedSearch": "Rechercher par nom",
+        "relatedNone": "Aucun autre produit ne correspond."
+      },
+      "list": {
+        "bulkEdit": "Modifier prix et étiquettes"
+      },
+      "order": {
+        "drag": "Faire glisser {name}",
+        "up": "Monter {name}",
+        "down": "Descendre {name}",
+        "help": "Pour déplacer un élément, appuyez sur espace, utilisez les flèches, puis appuyez à nouveau sur espace. Échap pour annuler.",
+        "picked": "{name} saisi",
+        "over": "{name} est en position {position} sur {total}",
+        "dropped": "{name} placé en position {position} sur {total}",
+        "cancelled": "Déplacement de {name} annulé"
+      },
+      "art": {
+        "picture": "Image",
+        "noPicture": "Aucune image",
+        "choose": "Choisir une image",
+        "remove": "Retirer l’image",
+        "imageOnly": "Choisissez un fichier image."
+      },
+      "bulkEdit": {
+        "title": "{count, plural, =1 {Modifier 1 produit} other {Modifier # produits}}",
+        "description": "Toutes les variantes des produits choisis changent. Rien n’est enregistré tant que vous n’appliquez pas l’aperçu.",
+        "price": "Prix",
+        "priceModes": {
+          "keep": "Ne pas changer",
+          "set": "Fixer à",
+          "raisePercent": "Augmenter d’un pourcentage",
+          "lowerPercent": "Baisser d’un pourcentage",
+          "raiseAmount": "Augmenter d’un montant",
+          "lowerAmount": "Baisser d’un montant"
+        },
+        "percent": "Pourcentage",
+        "amount": "Montant ({currency})",
+        "rounding": "Arrondi",
+        "roundings": {
+          "none": "Sans arrondi",
+          "whole": "Au nombre entier",
+          "nine": "Arrondir au 9 supérieur"
+        },
+        "compareAt": "Prix barré",
+        "compareModes": {
+          "keep": "Ne pas changer",
+          "set": "Fixer à",
+          "old": "Utiliser le prix d’avant ce changement",
+          "clear": "Retirer"
+        },
+        "addTags": "Ajouter des étiquettes",
+        "removeTags": "Retirer des étiquettes",
+        "tagsHint": "Séparez les étiquettes par des virgules.",
+        "preview": "Aperçu",
+        "summary": "Produits modifiés : {products}. Prix de variantes modifiés : {variants}. Produits inchangés : {skipped}.",
+        "priceLine": "Prix : {from} à {to}",
+        "compareLine": "Prix barré : {from} à {to}",
+        "more": "{count, plural, =1 {1 ligne de plus non affichée} other {# lignes de plus non affichées}}",
+        "cancel": "Annuler",
+        "apply": "Appliquer les changements",
+        "done": "{count, plural, =1 {1 produit mis à jour} other {# produits mis à jour}}"
+      }
+    },
+    "settings": {
+      "errors": {
+        "draft_limit": "Vous pouvez garder jusqu’à 10 brouillons enregistrés. Supprimez-en un d’abord.",
+        "preview_link_limit": "Vous pouvez avoir jusqu’à 10 liens d’aperçu. Désactivez-en un d’abord.",
+        "plan_limit": "Vous pouvez programmer jusqu’à 10 présentations à la fois. Annulez-en une d’abord.",
+        "plan_overlap": "Une autre présentation est prévue à ce moment. Choisissez un autre horaire ou annulez-la."
+      },
+      "sections": {
+        "discounts": {
+          "all": "Voir toutes les remises"
+        }
+      },
+      "deleteRateTitle": "Supprimer {name} ?",
+      "deleteRateBody": "Les commandes passées gardent leurs frais de livraison. Les nouveaux paniers n’auront plus ce tarif."
+    },
+    "storeEditor": {
+      "sections": {
+        "form": "Formulaire web",
+        "blog_posts": "Articles du blog",
+        "quick_order": "Commande rapide",
+        "content_tabs": "Onglets",
+        "branches": "Magasins"
+      },
+      "fields": {
+        "form": "Formulaire",
+        "tag": "Seulement avec cette étiquette",
+        "label": "Nom court",
+        "branchAddress": "Adresse",
+        "branchPhone": "Numéro de téléphone",
+        "branchHours": "Horaires",
+        "tab": "Bouton",
+        "slideShade": "Assombrissement de cette diapo",
+        "arrange": "Disposition des tuiles",
+        "buyHere": "Achat sur la page",
+        "pinNames": "Noms sur les points",
+        "lettering": "Lettres",
+        "promoImage": "Image de la carte en plus",
+        "promoHeading": "Titre de la carte en plus",
+        "promoText": "Texte de la carte en plus",
+        "promoLink": "Lien de la carte en plus",
+        "promoAt": "Position de la carte en plus",
+        "postCount": "Nombre d’articles"
+      },
+      "choices": {
+        "kind": {
+          "form": "Formulaire web"
+        },
+        "arrange": {
+          "even": "Égales",
+          "bento": "Tailles variées"
+        },
+        "buyHere": {
+          "no": "Non",
+          "yes": "Oui"
+        },
+        "pinNames": {
+          "no": "Non",
+          "yes": "Oui"
+        },
+        "lettering": {
+          "filled": "Pleines",
+          "outline": "Contour"
+        },
+        "tab": {
+          "home": "Accueil",
+          "shop": "Catégories",
+          "search": "Recherche",
+          "cart": "Panier",
+          "account": "Compte",
+          "whatsapp": "WhatsApp",
+          "link": "Lien"
+        }
+      },
+      "items": {
+        "content_tabs": "Onglet {n}",
+        "branches": "Magasin {n}",
+        "tab_bar": "Bouton {n}"
+      },
+      "sectionHints": {
+        "form": "L’un de vos formulaires publiés, à remplir sur la page.",
+        "blog_posts": "Vos derniers articles, ou ceux d’une étiquette.",
+        "quick_order": "Des produits en lignes avec quantités, ajoutés d’un coup.",
+        "content_tabs": "Texte et images en onglets, un à la fois.",
+        "branches": "Vos boutiques avec adresse, téléphone, horaires et itinéraire."
+      },
+      "modules": {
+        "missing_page": {
+          "name": "Page introuvable",
+          "hint": "Vos propres mots, image et bouton pour une mauvaise adresse. Activez pour les utiliser."
+        },
+        "lock_screen": {
+          "name": "Écran de verrouillage",
+          "hint": "Vos propres mots, image et bouton tant que la boutique est fermée ou protégée par mot de passe. Activez pour les utiliser. Le bouton ouvre uniquement des adresses web."
+        }
+      },
+      "sectionStyle": {
+        "width": {
+          "narrow": "Étroit"
+        },
+        "edgeTop": {
+          "label": "Bord supérieur",
+          "straight": "Droit",
+          "wave": "Vague",
+          "curve": "Courbe",
+          "slant": "Pente montant à droite",
+          "slant_back": "Pente montant à gauche"
+        },
+        "edgeBottom": {
+          "label": "Bord inférieur",
+          "straight": "Droit",
+          "wave": "Vague",
+          "curve": "Courbe",
+          "slant": "Pente montant à droite",
+          "slant_back": "Pente montant à gauche"
+        }
+      },
+      "pageNames": {
+        "track": "Suivi de commande",
+        "about": "À propos",
+        "contact": "Nous contacter",
+        "faq": "Questions fréquentes",
+        "shipping": "Politique de livraison",
+        "refund": "Retours et remboursements",
+        "privacy": "Politique de confidentialité",
+        "terms": "Conditions d’utilisation"
+      },
+      "mainPart": {
+        "about": "Texte de la page",
+        "track": "État de la commande",
+        "contact": "Texte de la page",
+        "faq": "Texte de la page",
+        "shipping": "Texte de la page",
+        "refund": "Texte de la page",
+        "privacy": "Texte de la page",
+        "terms": "Texte de la page"
+      },
+      "list": {
+        "parts": {
+          "stock": "En stock uniquement",
+          "sale": "En promotion",
+          "brand": "Marque",
+          "type": "Type de produit",
+          "tag": "Étiquette",
+          "rating": "Note"
+        },
+        "soldOutLast": "Produits épuisés à la fin",
+        "showMoreButton": "Ajouter un bouton « Voir plus »",
+        "tagHint": "Les acheteurs verront alors les étiquettes de vos produits. Laissez désactivé si elles vous servent de notes.",
+        "search": "Recherche",
+        "words": "Mots qui veulent dire la même chose",
+        "wordsHint": "Un groupe par ligne, avec des virgules entre les mots. Chercher l’un trouve aussi les autres.",
+        "wordsPlaceholder": "pull, chandail",
+        "wordsWrong": "Jusqu’à {groups} lignes, avec {words} mots courts au plus sur chacune."
+      },
+      "check": {
+        "why": {
+          "dates": "La section se termine avant de commencer, les acheteurs ne la voient jamais",
+          "noForm": "Aucun formulaire actif choisi",
+          "noArticle": "Aucun article publié à afficher"
+        }
+      },
+      "sectionMove": {
+        "moveTo": "Déplacer vers la page",
+        "copyTo": "Copier vers la page",
+        "moved": "Déplacée vers {page}",
+        "copied": "Copiée vers {page}"
+      },
+      "browse": {
+        "switch": "Parcourir la boutique",
+        "note": "Les liens ouvrent leur page. Rien ne peut être acheté ici.",
+        "done": "Revenir à la modification",
+        "noPage": "Ce lien n’ouvre aucune page dans l’éditeur."
+      },
+      "example": {
+        "product": "Produit affiché",
+        "usualProduct": "Produit d’exemple",
+        "list": "Produits affichés",
+        "usualList": "Liste d’exemple"
+      },
+      "board": {
+        "title": "Toutes les pages",
+        "close": "Fermer",
+        "open": "Ouvrir {name}",
+        "shown": "Visible dans la boutique",
+        "earlier": "Déplacer avant",
+        "later": "Déplacer après"
+      },
+      "find": {
+        "open": "Rechercher",
+        "placeholder": "Pages, sections, réglages, actions",
+        "results": "Résultats",
+        "nothing": "Aucun résultat",
+        "previewSize": "Taille d’aperçu : {size}",
+        "check": "Vérifier avant de publier",
+        "add": "Ajouter une section : {name}",
+        "groups": {
+          "actions": "Action",
+          "pages": "Page",
+          "sections": "Section",
+          "blocks": "Bloc",
+          "settings": "Réglages"
+        }
+      },
+      "shortcuts": {
+        "title": "Raccourcis clavier",
+        "groups": {
+          "general": "Partout",
+          "selected": "Avec un élément sélectionné",
+          "typing": "En écrivant sur la page"
+        },
+        "rows": {
+          "find": "Rechercher",
+          "shortcuts": "Afficher ces raccourcis",
+          "undo": "Annuler",
+          "redo": "Rétablir",
+          "save": "Enregistrer le brouillon",
+          "hidePanels": "Masquer ou afficher les panneaux",
+          "copy": "Copier",
+          "paste": "Coller, aussi depuis un autre onglet",
+          "duplicate": "Dupliquer",
+          "remove": "Supprimer",
+          "stepOut": "Sortir de la sélection",
+          "menu": "Ouvrir le menu",
+          "keepWords": "Garder le texte",
+          "dropWords": "Laisser le texte d’origine",
+          "move": "Prendre et poser sur la poignée, les flèches déplacent"
+        }
+      },
+      "designFile": {
+        "export": "Exporter le design",
+        "import": "Importer un design",
+        "cannotExport": "Corrigez le réglage impossible à enregistrer, puis exportez.",
+        "bad": "Ce n’est pas un fichier de design complet.",
+        "replaceTitle": "Remplacer votre brouillon ?",
+        "replaceBody": "Le design du fichier remplace votre brouillon. La boutique en ligne ne change pas avant la publication, et vous pouvez annuler.",
+        "replace": "Remplacer",
+        "done": "Design importé",
+        "doneWithout": "{count, plural, one {Design importé. # image d’une autre boutique a été écartée.} other {Design importé. # images d’une autre boutique ont été écartées.}}"
+      },
+      "noForm": "Aucun formulaire",
+      "formHint": "Seuls les formulaires publiés sont listés. Créez-en un dans Formulaires web.",
+      "languages": {
+        "title": "Langues",
+        "main": "Langue de la boutique",
+        "hint": "Pour les boutons, libellés et messages. Vos textes restent tels quels, et cet aperçu reste dans votre langue.",
+        "asApp": "Automatique",
+        "more": "Les acheteurs peuvent aussi choisir"
+      },
+      "myColors": {
+        "title": "Vos couleurs",
+        "hint": "Ajoutez-en jusqu’à six. Elles apparaissent partout où vous choisissez une couleur.",
+        "name": "Couleur {n}",
+        "remove": "Retirer la couleur {n}",
+        "add": "Ajouter une couleur"
+      },
+      "create": {
+        "product": "Créer un produit",
+        "collection": "Créer une collection",
+        "name": "Nom",
+        "price": "Prix",
+        "priceIn": "Prix ({currency})",
+        "live": "Afficher dans la boutique maintenant",
+        "save": "Créer",
+        "cancel": "Annuler",
+        "failed": "Cela n’a pas fonctionné. Réessayez.",
+        "badPrice": "Saisissez un prix, par exemple 499.",
+        "draftName": "{name} (brouillon)",
+        "savedDraft": "Enregistré comme brouillon. Les acheteurs le verront après publication."
+      },
+      "aiChange": {
+        "open": "Modifier avec l’IA",
+        "title": "Modifier votre page",
+        "description": "Dites ce qui doit être différent. Vous voyez les changements sur la page avant tout enregistrement.",
+        "idea": "Que faut-il changer ?",
+        "placeholder": "Réduire la hauteur de la bannière et ajouter dessous une ligne sur les soldes",
+        "hint": "Utilise un message IA. Votre boutique en ligne ne change pas avant la publication.",
+        "write": "Proposer des changements",
+        "writing": "En cours…",
+        "failed": "Impossible de faire ces changements. Réessayez ou formulez autrement.",
+        "unfinished": "Un champ de cette page est incomplet. Corrigez-le d’abord.",
+        "proposed": "Changements proposés",
+        "notSaved": "Pas encore enregistré. Votre boutique en ligne n’a pas changé.",
+        "keep": "Garder",
+        "did": {
+          "edit": "{name} : modifier {fields}",
+          "add": "Ajouter {name}",
+          "remove": "Retirer {name}",
+          "move": "Déplacer {name}",
+          "hide": "Masquer {name}",
+          "show": "Afficher {name}",
+          "change": "Modifier {name}"
+        }
+      }
+    },
+    "reviews": {
+      "search": "Rechercher des avis",
+      "rating": "Étoiles",
+      "product": "Produit",
+      "reply": "Répondre",
+      "editReply": "Modifier la réponse",
+      "replyLabel": "Votre réponse",
+      "replyHint": "Visible par tous sous cet avis dans votre boutique. Laissez vide pour la retirer.",
+      "saveReply": "Enregistrer la réponse",
+      "replySaved": "Réponse enregistrée",
+      "cancel": "Annuler",
+      "noMatch": "Aucun avis ne correspond."
+    },
+    "storeReady": {
+      "festive": {
+        "title": "Styles de fête",
+        "button": "Acheter",
+        "diwali": {
+          "name": "Diwali",
+          "heading": "Joyeux Diwali",
+          "text": "Nous vous souhaitons lumière et joie. Découvrez notre sélection pour la fête.",
+          "shelf": "Pour Diwali"
+        },
+        "holi": {
+          "name": "Holi",
+          "heading": "Joyeux Holi",
+          "text": "Une journée pleine de couleurs. Découvrez notre sélection pour la fête.",
+          "shelf": "Pour Holi"
+        },
+        "eid": {
+          "name": "Aïd",
+          "heading": "Aïd Moubarak",
+          "text": "Nos meilleurs vœux à vous et à votre famille. Découvrez notre sélection pour l’Aïd.",
+          "shelf": "Pour l’Aïd"
+        },
+        "christmas": {
+          "name": "Noël",
+          "heading": "Joyeux Noël",
+          "text": "Joyeuses fêtes. Découvrez notre sélection pour Noël.",
+          "shelf": "Pour Noël"
+        },
+        "newYear": {
+          "name": "Nouvel An",
+          "heading": "Bonne année",
+          "text": "Une belle année à vous. Commencez-la par une petite visite.",
+          "shelf": "Pour bien commencer l’année"
+        },
+        "summerSale": {
+          "name": "Soldes d’été",
+          "heading": "Soldes d’été",
+          "text": "Découvrez notre sélection pour l’été.",
+          "shelf": "Pour l’été"
+        }
+      }
+    },
+    "storeDrafts": {
+      "failed": "Cela n'a pas fonctionné. Veuillez réessayer.",
+      "loadError": "Chargement impossible.",
+      "loading": "Chargement",
+      "name": "Nom",
+      "cancel": "Annuler",
+      "save": "Enregistrer",
+      "delete": "Supprimer",
+      "rename": "Renommer",
+      "duplicate": "Dupliquer",
+      "open": "Ouvrir",
+      "copyOf": "Copie de {name}",
+      "copyFailed": "Copie impossible. Copiez le lien à la main.",
+      "moreFor": "Plus d’options pour {name}",
+      "drafts": "Brouillons enregistrés",
+      "draftsHint": "Gardez d’autres présentations de votre boutique sous un nom. Votre boutique en ligne ne change pas.",
+      "saveAs": "Enregistrer ce brouillon sous un nom",
+      "noDrafts": "Aucun brouillon enregistré pour le moment",
+      "noDraftsBody": "Enregistrez la présentation en cours, puis essayez-en une autre. Vous pouvez la rouvrir à tout moment.",
+      "openTitle": "Ouvrir {name} ?",
+      "openBody": "Il remplace le brouillon en cours. Enregistrez d’abord celui-ci sous un nom si vous voulez le garder.",
+      "opened": "{name} est ouvert. Vérifiez-le, puis publiez.",
+      "replaceWith": "Remplacer par ce brouillon",
+      "replaceTitle": "Remplacer {name} ?",
+      "replaceBody": "La présentation enregistrée sous ce nom est remplacée par le brouillon en cours.",
+      "replace": "Remplacer",
+      "saved": "{name} enregistré.",
+      "renamed": "Renommé en {name}.",
+      "deleteTitle": "Supprimer {name} ?",
+      "deleteBody": "Ce brouillon enregistré et ses liens d’aperçu seront supprimés. Votre boutique en ligne ne change pas.",
+      "deleted": "{name} supprimé.",
+      "saveName": "Enregistrer le brouillon",
+      "renameName": "Renommer le brouillon",
+      "duplicateName": "Dupliquer le brouillon",
+      "versionName": "Nommer cette version",
+      "nameVersion": "Nommer {version}",
+      "share": "Partager un aperçu",
+      "shareHint": "Montrez un brouillon avant sa mise en ligne. Aucun compte n’est nécessaire et aucune commande n’est possible.",
+      "shows": "Ce qu’il affiche",
+      "workingDraft": "Le brouillon en cours",
+      "showsWorking": "Le lien suit votre brouillon au fil de vos modifications.",
+      "showsNamed": "Le lien affiche ce brouillon enregistré.",
+      "worksFor": "Valable pendant",
+      "days": "{count, plural, one {# jour} other {# jours}}",
+      "forWhom": "Pour qui (facultatif)",
+      "forWhomPlaceholder": "Par exemple : photographe",
+      "makeLink": "Créer un lien",
+      "linkMade": "Lien créé et copié.",
+      "linkCopied": "Lien copié.",
+      "copyLink": "Copier le lien",
+      "openLink": "Ouvrir",
+      "endsOn": "Se termine le {date}",
+      "unlink": "Désactiver",
+      "unlinkTitle": "Désactiver ce lien ?",
+      "unlinkBody": "Les personnes ayant le lien ne pourront plus voir le brouillon.",
+      "unlinked": "Lien désactivé.",
+      "noLinks": "Aucun lien d’aperçu",
+      "noLinksBody": "Les liens encore actifs apparaissent ici.",
+      "plans": "Publier plus tard",
+      "plansHint": "Mettez une présentation en ligne à une heure précise, pour une fête ou des soldes, puis retrouvez votre boutique habituelle.",
+      "design": "Présentation",
+      "ownCopy": "La programmation garde sa propre copie. Les modifications ultérieures du brouillon n’y figurent pas.",
+      "nothingToPublish": "Votre brouillon est identique à la boutique en ligne. Modifiez quelque chose ou choisissez un brouillon enregistré.",
+      "planName": "Nom (facultatif)",
+      "planNamePlaceholder": "Par exemple : soldes de Diwali",
+      "goLive": "Mise en ligne",
+      "comeBack": "Rétablir ensuite la boutique d’avant",
+      "backAt": "Retour",
+      "backHint": "Si vous publiez autre chose entre-temps, cela reste.",
+      "pastTime": "Choisissez une heure à venir.",
+      "backTooSoon": "Choisissez une heure au moins 10 minutes après la mise en ligne.",
+      "schedule": "Programmer",
+      "planned": "Programmé pour le {date}.",
+      "noPlans": "Rien de prévu",
+      "noPlansBody": "Les présentations programmées apparaissent ici.",
+      "cancelPlan": "Annuler",
+      "cancelTitle": "Annuler {name} ?",
+      "cancelBody": "Elle ne sera pas mise en ligne. Votre boutique reste telle quelle.",
+      "planCancelled": "Annulé.",
+      "endNow": "Terminer maintenant",
+      "endTitle": "Terminer {name} maintenant ?",
+      "endBody": "La boutique d’avant revient immédiatement.",
+      "planEnded": "Terminé. Votre boutique d’avant est de retour.",
+      "removePlan": "Retirer",
+      "planRemoved": "Retiré de la liste.",
+      "goesLive": "En ligne le {date}",
+      "fromTo": "Du {from} au {to}",
+      "liveUntil": "En ligne jusqu’au {date}",
+      "keptNewer": "Terminé. Vous avez publié autre chose entre-temps, cela a donc été conservé.",
+      "failedLate": "Non publié : son horaire était déjà passé.",
+      "failedPlan": "Non publié : votre forfait n’inclut pas la boutique en ligne.",
+      "failedDesign": "Non publié : un élément de la présentation n’est plus autorisé. Ouvrez le brouillon, vérifiez-le et programmez-le à nouveau.",
+      "status": {
+        "waiting": "Programmé",
+        "live": "En ligne",
+        "done": "Terminé",
+        "cancelled": "Annulé",
+        "failed": "Non publié"
+      }
+    },
+    "posts": {
+      "title": "Blog",
+      "add": "Nouvel article",
+      "search": "Rechercher des articles",
+      "statusLabel": "Statut",
+      "status": {
+        "all": "Tous",
+        "published": "Publié",
+        "scheduled": "Programmé",
+        "draft": "Brouillon"
+      },
+      "changed": "Modifié le {date}",
+      "empty": "Aucun article pour le moment",
+      "emptyHint": "Les articles apparaissent sur la page blog de votre boutique.",
+      "noMatch": "Aucun article correspondant",
+      "loadError": "Impossible de charger les articles.",
+      "readOnly": "Seuls les administrateurs peuvent modifier les articles.",
+      "editor": {
+        "editTitle": "Modifier l’article",
+        "save": "Enregistrer",
+        "saved": "Enregistré",
+        "view": "Voir",
+        "title": "Titre",
+        "picture": "Image",
+        "choosePicture": "Choisir une image",
+        "changePicture": "Changer d’image",
+        "removePicture": "Retirer l’image",
+        "pictureAlt": "Description de l’image",
+        "text": "Texte",
+        "excerpt": "Texte court",
+        "excerptHint": "Affiché sur la page blog sous le titre.",
+        "author": "Auteur",
+        "tags": "Étiquettes",
+        "tagsHint": "Séparez par des virgules. Jusqu’à {max} étiquettes de {length} caractères.",
+        "products": "Produits liés",
+        "noProducts": "Aucun produit lié.",
+        "productsFull": "Jusqu’à {max} produits peuvent être liés.",
+        "searchProducts": "Rechercher des produits",
+        "searching": "Recherche en cours",
+        "noProductFound": "Aucun produit trouvé.",
+        "productsFailed": "La recherche de produits a échoué. Réessayez.",
+        "removeProduct": "Retirer {name}",
+        "visibility": "Visibilité",
+        "publish": {
+          "draft": "Brouillon",
+          "now": "Publier",
+          "live": "Publié",
+          "at": "Programmer"
+        },
+        "publishAt": "Publier le",
+        "listing": "Référencement",
+        "listingHint": "Aspect de l’article dans Google et les liens partagés. Laissez un champ vide pour utiliser le titre et le texte court.",
+        "addressHint": "Minuscules, chiffres et traits d’union. Laissez vide pour utiliser le titre. Le modifier casse l’ancien lien.",
+        "delete": "Supprimer l’article",
+        "deleteTitle": "Supprimer cet article ?",
+        "deleteBody": "{title} sera retiré de votre boutique. Cette action est irréversible.",
+        "deleted": "Article supprimé",
+        "leaveTitle": "Quitter sans enregistrer ?",
+        "leaveBody": "Vos modifications de cet article seront perdues.",
+        "leave": "Quitter",
+        "errors": {
+          "save": "Impossible d’enregistrer l’article.",
+          "delete": "Impossible de supprimer l’article.",
+          "conflict": "Quelqu’un d’autre a enregistré cet article. Revenez en arrière et rouvrez-le.",
+          "title": "Saisissez un titre.",
+          "slug": "Cette adresse web est déjà prise ou non autorisée.",
+          "body": "Le texte est trop long.",
+          "image": "Choisissez une image de votre bibliothèque.",
+          "productIds": "Un produit lié n’est plus disponible. Retirez-le et enregistrez à nouveau.",
+          "tags": "Vérifiez les étiquettes.",
+          "publishAt": "Choisissez une date et une heure.",
+          "limit": "Vous pouvez avoir jusqu’à 500 articles. Supprimez-en un pour en ajouter un autre."
+        }
+      }
+    },
+    "discountsPage": {
+      "title": "Remises",
+      "new": "Nouvelle remise",
+      "loading": "Chargement des remises",
+      "loadError": "Impossible de charger les remises.",
+      "needsSetup": "Choisissez d’abord la devise de la boutique.",
+      "openSettings": "Ouvrir les réglages de la boutique",
+      "search": "Rechercher des remises",
+      "filterType": "Type",
+      "filterStatus": "Statut",
+      "allTypes": "Tous les types",
+      "allStatuses": "Tous les statuts",
+      "types": {
+        "coupon": "Code de réduction",
+        "auto": "Remise automatique",
+        "rule": "Règle de prix",
+        "gift": "Cadeau offert"
+      },
+      "statuses": {
+        "active": "Active",
+        "scheduled": "Programmée",
+        "paused": "En pause",
+        "ended": "Terminée",
+        "used_up": "Épuisée"
+      },
+      "noMatches": "Aucun résultat pour ces filtres.",
+      "empty": "Aucune remise pour le moment.",
+      "used": "{count, plural, =0 {Pas encore utilisée} one {Utilisée sur # commande} other {Utilisée sur # commandes}}",
+      "usedOf": "{count} sur {max} utilisations",
+      "actions": "Actions pour {name}",
+      "edit": "Modifier",
+      "pause": "Mettre en pause",
+      "resume": "Reprendre",
+      "duplicate": "Dupliquer",
+      "delete": "Supprimer",
+      "deleteTitle": "Supprimer {name} ?",
+      "deleteBody": "Aucune commande ne l’a utilisée. Cette action est définitive.",
+      "keptNote": "Les codes et les remises déjà utilisées peuvent être mis en pause, pas supprimés.",
+      "percentOff": "{percent} % de remise",
+      "amountOff": "{amount} de remise",
+      "freeShipping": "Livraison offerte dès {amount}",
+      "buyGet": "{buy} achetés, {get} offerts",
+      "freeGift": "Cadeau : {name}",
+      "between": "Du {from} au {to}",
+      "from": "À partir du {date}",
+      "until": "Jusqu’au {date}",
+      "noEnd": "Sans date de fin"
+    },
+    "abandoned": {
+      "title": "Paniers abandonnés",
+      "loading": "Chargement des paniers",
+      "loadError": "Impossible de charger les paniers.",
+      "empty": "Aucun panier abandonné.",
+      "emptyBody": "Les paniers de vos liens boutique sans commande apparaissent ici.",
+      "unknown": "Client inconnu",
+      "recovered": "Récupéré",
+      "gone": "Ces produits ne sont plus au catalogue.",
+      "started": "Commencé le {date}",
+      "reminder": {
+        "sent": "{count, plural, one {# rappel envoyé} other {# rappels envoyés}}",
+        "pending": "Rappel en attente",
+        "skipped": "Rappel non envoyé",
+        "failed": "Échec du rappel",
+        "unknown": "Le rappel n’est peut-être pas arrivé",
+        "none": "Aucun rappel"
+      },
+      "openChat": "Ouvrir la discussion",
+      "loadMore": "Afficher plus"
+    },
+    "shopCustomers": {
+      "title": "Clients",
+      "loading": "Chargement des clients",
+      "loadError": "Impossible de charger les clients.",
+      "search": "Rechercher un nom ou un numéro",
+      "sort": "Trier par",
+      "sorts": {
+        "recent": "Dernière commande",
+        "spent": "Dépense la plus élevée",
+        "orders": "Plus de commandes"
+      },
+      "noMatches": "Aucun client correspondant.",
+      "empty": "Aucun client pour le moment.",
+      "unknown": "Client inconnu",
+      "spent": "{amount} payés",
+      "orders": "{count, plural, one {# commande} other {# commandes}}",
+      "average": "{amount} en moyenne",
+      "lastOrder": "Dernière commande le {date}",
+      "loadMore": "Afficher plus"
+    },
+    "packingSlip": {
+      "action": "Bon de préparation",
+      "withoutPrices": "Sans les prix",
+      "withPrices": "Avec les prix",
+      "title": "Bon de préparation",
+      "order": "Commande",
+      "date": "Date",
+      "shipTo": "Livrer à",
+      "item": "Article",
+      "sku": "Référence",
+      "qty": "Qté",
+      "price": "Prix",
+      "total": "Total",
+      "note": "Note de l’acheteur"
+    },
+    "shopFiles": {
+      "title": "Fichiers",
+      "upload": "Importer",
+      "uploadError": "Impossible d’importer {name}.",
+      "search": "Rechercher par nom",
+      "type": "Type",
+      "allTypes": "Tous les types",
+      "kinds": {
+        "image": "Images",
+        "video": "Vidéos",
+        "audio": "Audio",
+        "document": "Documents"
+      },
+      "loading": "Chargement",
+      "loadError": "Impossible de charger les fichiers.",
+      "noMatches": "Aucun fichier correspondant.",
+      "empty": "Aucun fichier pour le moment.",
+      "loadMore": "Afficher plus",
+      "usedIn": "Utilisé dans la boutique",
+      "usesError": "Impossible de vérifier où il est utilisé.",
+      "notUsed": "Non utilisé dans la boutique.",
+      "useKinds": {
+        "design": "Design publié",
+        "draft": "Brouillon de design",
+        "product": "Produit",
+        "category": "Catégorie",
+        "collection": "Collection",
+        "post": "Article"
+      },
+      "copyLink": "Copier le lien",
+      "copied": "Lien copié. Seuls les membres connectés peuvent l’ouvrir.",
+      "copyError": "Impossible de copier le lien.",
+      "delete": "Supprimer",
+      "deleteError": "Impossible de supprimer le fichier.",
+      "deleteTitle": "Supprimer ce fichier ?",
+      "deleteBody": "Il quitte la médiathèque. S’il est encore utilisé ailleurs, le fichier est conservé.",
+      "deleteUsedBody": "Votre boutique utilise ce fichier. Il quitte la médiathèque, et la boutique l’affiche jusqu’à ce que vous le remplaciez."
+    }
+  },
+  "ShopPublic": {
+    "buy": {
+      "askTextQty": "Bonjour, j’ai une question sur {product}, quantité {quantity} : {url}"
+    },
+    "reviews": {
+      "reply": "Réponse de la boutique"
+    },
+    "wishlist": {
+      "title": "Articles enregistrés",
+      "view": "Voir les articles enregistrés",
+      "empty": "Rien n’est encore enregistré sur cet appareil.",
+      "retry": "Réessayer"
+    },
+    "search": {
+      "recent": "Recherches récentes",
+      "clearRecent": "Effacer les recherches récentes",
+      "categories": "Catégories",
+      "collections": "Collections",
+      "similar": "Voici des produits similaires"
+    },
+    "tabs": {
+      "whatsapp": "WhatsApp",
+      "link": "Plus"
+    },
+    "filters": {
+      "inStock": "En stock uniquement",
+      "onSale": "En promotion",
+      "brand": "Marque",
+      "type": "Type",
+      "tag": "Étiquette",
+      "rating": "Note",
+      "stars": "{count, plural, one {# étoile et plus} other {# étoiles et plus}}",
+      "clear": "Tout effacer",
+      "close": "Fermer les filtres",
+      "show": "{count, plural, one {Voir # produit} other {Voir # produits}}"
+    },
+    "preview": {
+      "label": "Aperçu",
+      "bar": "Ceci est l’aperçu d’un brouillon. Il est visible jusqu’au {until}.",
+      "leave": "Quitter l’aperçu",
+      "endedTitle": "Cet aperçu est terminé",
+      "endedText": "Demandez un nouveau lien à la boutique."
+    },
+    "blog": {
+      "title": "Blog",
+      "empty": "Aucun article pour le moment.",
+      "tagged": "Articles avec l’étiquette {tag}",
+      "all": "Tous les articles",
+      "by": "Par {author}",
+      "products": "Produits de cet article",
+      "more": "Autres articles"
+    },
+    "showMore": "Voir plus",
+    "showingMore": "Chargement",
+    "resultShown": "{count, plural, one {# produit affiché} other {# produits affichés}}",
+    "sectionForm": {
+      "preview": "Votre formulaire"
+    },
+    "sectionPosts": {
+      "title": "Sur notre blog"
+    },
+    "quickOrder": {
+      "title": "Commande rapide",
+      "option": "Option",
+      "quantity": "Quantité",
+      "added": "{count, plural, one {# article ajouté.} other {# articles ajoutés.}}",
+      "choose": "Indiquez une quantité pour au moins un produit.",
+      "fewer": "Moins d’articles ont été ajoutés là où vous en demandiez trop."
+    },
+    "sectionTabs": {
+      "label": "Rubriques",
+      "tab": "Onglet {n}"
+    },
+    "sectionMarquee": {
+      "picture": "Image"
+    },
+    "noCollections": "Il n’y a pas encore de collections.",
+    "playVideo": "Lire la vidéo",
+    "watchOnVimeo": "Regarder sur Vimeo",
+    "language": "Langue"
   },
   "WebForms": {
     "notice": {

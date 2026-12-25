@@ -32,10 +32,10 @@ describe('sections', () => {
     const tabs = (id: string) => both.find((s) => s.id === id)!.tabs.map((t) => [t.href, t.labelKey]);
     expect(both.find((s) => s.id === 'sales')!.labelKey).toBe('leads');
     expect(tabs('sales')).toEqual([['/pipelines', 'pipelines'], ['/appointments', 'appointments']]);
-    expect(tabs('orders')).toEqual([['/commerce/orders', 'orders'], ['/commerce/payments', 'payments']]);
+    expect(tabs('orders')).toEqual([['/commerce/orders', 'orders'], ['/commerce/orders/customers', 'shopCustomers'], ['/commerce/orders/abandoned', 'abandonedCarts'], ['/commerce/payments', 'payments']]);
     expect(tabs('products')).toEqual([['/commerce/catalogue', 'allProducts'], ['/commerce/products', 'whatsappSync']]);
     expect(both.find((s) => s.id === 'store')!.labelKey).toBe('onlineStore');
-    expect(tabs('store')).toEqual([['/commerce/store', 'store'], ['/commerce/reviews', 'reviews'], ['/commerce/settings', 'storeSettings']]);
+    expect(tabs('store')).toEqual([['/commerce/store', 'store'], ['/commerce/store/discounts', 'discounts'], ['/commerce/store/posts', 'shopBlog'], ['/commerce/reviews', 'reviews'], ['/commerce/store/files', 'shopFiles'], ['/commerce/settings', 'storeSettings']]);
     expect(both.find((s) => s.id === 'analytics')!.href).toBe('/analytics');
     expect(tabs('analytics').map(([, key]) => key)).toEqual(['analyticsOverview', 'analyticsCustom', 'analyticsConversations', 'store', 'campaignResults', 'analyticsTeam', 'reports']);
   });

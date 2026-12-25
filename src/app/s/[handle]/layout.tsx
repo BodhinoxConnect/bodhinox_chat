@@ -3,7 +3,7 @@
 // published products. An unknown, unpublished, suspended or downgraded shop is
 // the plain 404.
 
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
@@ -11,13 +11,18 @@ import { CartWatcher } from '@/components/shop-public/browse-beacon';
 import { ShopFrame } from '@/components/shop-public/shop-frame';
 import { ShopHostProvider } from '@/components/shop-public/shop-nav';
 import { getShopGate } from '@/components/shop-public/load';
+import { PreviewBar } from '@/components/shop-public/preview-bar';
 import { ShopLock } from '@/components/shop-public/shop-lock';
+import { VisitStart } from '@/components/shop-public/shop-visitors';
+import { themeImageUrl } from '@/lib/commerce/shop-images';
 import { shopBranding } from '@/lib/commerce/shop-branding-config';
 import { shouldReportBrowse } from '@/lib/commerce/browse-reminder-config';
 import { foreignPageHost } from '@/lib/commerce/shop-page-host';
 import { absoluteUrl } from '@/lib/commerce/shop-seo';
 
 export const dynamic = 'force-dynamic';
+/** A shop has its own colors: a visitor's dark mode must not turn its boxes and scroll bar dark. */
+export const viewport: Viewport = { colorScheme: 'light' };
 
 type Props = { params: Promise<{ handle: string }> };
 
@@ -35,12 +40,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // below would inherit them; the home, product, category and collection pages set their own.
   const image = shop.bannerUrl ?? shop.logoUrl;
   const imageUrl = image ? absoluteUrl(image) : undefined;
+  // The tab picture the seller chose, else the logo; an unbranded shop's own icon (above) wins.
+  const tabIcon = themeImageUrl(shop.handle, shop.theme.design?.tab?.picture ?? null) ?? shop.logoUrl;
   return {
     // absolute: a seller's shop never carries the app's own name in the tab.
     title: { absolute: shop.name, template: `%s | ${shop.name}` },
     description,
-    robots: { index: true, follow: true },
-    icons: icon ? { icon } : shop.logoUrl ? { icon: shop.logoUrl } : undefined,
+    robots: shop.preview ? { index: false, follow: false } : { index: true, follow: true },
+    icons: icon ? { icon } : tabIcon ? { icon: tabIcon } : undefined,
     openGraph: { title: shop.name, description, type: 'website', siteName: shop.name, images: imageUrl },
     twitter: { card: imageUrl ? 'summary_large_image' : 'summary', title: shop.name, description, images: imageUrl },
   };
@@ -55,10 +62,14 @@ export default async function ShopLayout({ children, params }: Props & { childre
   const host = { handle: gate.shop.handle, custom: (await foreignPageHost()) !== null };
   if (gate.state !== 'open') return <ShopHostProvider {...host}><ShopLock shop={gate.shop} mode={gate.state} message={gate.message} /></ShopHostProvider>;
   // v1.4-b: a signed-in buyer's cart is reported from every page, since a listing or the account page can fill it too.
-  const watch = shouldReportBrowse(requestHeaders.get('cookie'));
+  const watch = !gate.shop.preview && shouldReportBrowse(requestHeaders.get('cookie'));
   return (
     <ShopHostProvider {...host}>
-      <ShopFrame shop={gate.shop}>{watch && <CartWatcher handle={gate.shop.handle} />}{children}</ShopFrame>
+      {gate.shop.preview && <PreviewBar handle={gate.shop.handle} base={host.custom ? '' : `/s/${gate.shop.handle}`} timeZone={gate.shop.timeZone} />}
+      <ShopFrame shop={gate.shop}>
+        {watch && <CartWatcher handle={gate.shop.handle} />}
+        {gate.shop.visitorWords ? <><VisitStart handle={gate.shop.handle} words={gate.shop.visitorWords} />{children}</> : children}
+      </ShopFrame>
     </ShopHostProvider>
   );
 }

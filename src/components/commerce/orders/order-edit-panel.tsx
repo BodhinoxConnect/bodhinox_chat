@@ -93,15 +93,12 @@ export function OrderEditPanel({ orderId, canEdit, onChanged }: {
   };
 
   return (
-    <div className="space-y-3 rounded-xl border border-border bg-card p-4 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-medium text-foreground">{t("title")}</h2>
-        {showButton && (
-          <Button size="sm" variant="outline" disabled={state.blocked !== null} onClick={() => setOpen(true)}>
-            <Pencil className="h-3.5 w-3.5" /> {t("open")}
-          </Button>
-        )}
-      </div>
+    <div className="space-y-3 text-sm">
+      {showButton && (
+        <Button size="sm" variant="outline" disabled={state.blocked !== null} onClick={() => setOpen(true)}>
+          <Pencil className="h-3.5 w-3.5" /> {t("open")}
+        </Button>
+      )}
       {showButton && state.blocked && <p className="text-xs text-muted-foreground">{t(`blocked.${state.blocked}`)}</p>}
 
       {state.balance_due_minor > 0 && latest && (
@@ -272,7 +269,7 @@ function OrderEditDialog({ orderId, state, money, onClose, onSaved, onStale }: {
             {lines.map((l) => (
               <div key={l.variantId} className="flex flex-wrap items-center gap-2">
                 <div className="min-w-0 flex-1 basis-40">
-                  <p className="truncate font-medium text-foreground">{l.name}</p>
+                  <p className="wrap-anywhere font-medium text-foreground">{l.name}</p>
                   <p className="text-xs text-muted-foreground">
                     {money(l.unitMinor)}{l.shipped > 0 ? ` · ${t("shipped", { count: l.shipped })}` : ""}{!l.existing ? ` · ${t("added")}` : ""}
                   </p>
@@ -283,7 +280,7 @@ function OrderEditDialog({ orderId, state, money, onClose, onSaved, onStale }: {
                     <Minus className="h-3.5 w-3.5" />
                   </Button>
                   <Input aria-label={t("qty", { name: l.name })} type="number" inputMode="numeric" min={Math.max(1, l.shipped)} max={MAX_QTY} step={1}
-                    className="h-8 w-16 text-center" value={l.qty}
+                    className="h-8 w-16 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" value={l.qty}
                     onChange={(e) => { const n = Number(e.target.value); if (Number.isInteger(n)) setQty(l.variantId, n); }} />
                   <Button type="button" variant="outline" size="icon-sm" aria-label={t("more", { name: l.name })}
                     disabled={l.qty >= MAX_QTY} onClick={() => setQty(l.variantId, l.qty + 1)}>
@@ -308,7 +305,7 @@ function OrderEditDialog({ orderId, state, money, onClose, onSaved, onStale }: {
                 {addable.map((v) => (
                   <li key={v.id} className="flex items-center justify-between gap-2 px-2.5 py-1.5">
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-foreground">{v.name}</span>
+                      <span className="block wrap-anywhere text-foreground">{v.name}</span>
                       <span className="block text-xs text-muted-foreground">
                         {money(v.price_minor)} · {v.available === null ? t("madeToOrder") : t("stock", { count: v.available })}
                       </span>

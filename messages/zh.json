@@ -202,6 +202,11 @@
     "allCampaigns": "所有营销活动",
     "allProducts": "所有商品",
     "alwaysOn": "常驻自动回复",
+    "discounts": "折扣",
+    "abandonedCarts": "弃购购物车",
+    "shopCustomers": "客户",
+    "shopFiles": "文件",
+    "shopBlog": "博客",
     "analyticsCustom": "我的仪表板",
     "callHistory": "通话记录"
   },
@@ -4315,6 +4320,852 @@
     "time": "时间",
     "done": "完成",
     "anyDate": "任意日期"
+  },
+  "Commerce": {
+    "catalogue": {
+      "csv": {
+        "fields": {
+          "cost": "成本",
+          "barcode": "条形码"
+        },
+        "moreColumns": "另有：cost（仅团队可见）和 barcode。"
+      },
+      "form": {
+        "photos": {
+          "describe": "描述照片",
+          "describeHint": "简单说明每张照片的内容。看不到图片的人会听到这些文字。",
+          "describeN": "照片 {n} 的内容"
+        },
+        "sections": {
+          "video": "视频",
+          "related": "相关商品"
+        },
+        "invalid": {
+          "cost": "请输入金额。",
+          "barcode": "请使用 4 到 32 个字母、数字或短横线。",
+          "video": "请输入 MP4 或 WebM 文件链接，或 YouTube、Vimeo 页面。"
+        },
+        "margin": "利润 {amount}（{percent}%）",
+        "cost": "单件成本",
+        "costHint": "仅您的团队可见。",
+        "barcode": "条形码",
+        "setAll": "为所有规格设置",
+        "apply": "应用",
+        "videoUrl": "视频链接",
+        "videoHint": "MP4 或 WebM 文件，或 YouTube、Vimeo 页面。它会与照片一起显示。",
+        "relatedHint": "显示在本商品下方，排在自动推荐之前。",
+        "relatedRemove": "移除 {name}",
+        "relatedAdd": "添加商品",
+        "relatedSearch": "按名称搜索",
+        "relatedNone": "没有其他匹配的商品。"
+      },
+      "list": {
+        "bulkEdit": "修改价格和标签"
+      },
+      "order": {
+        "drag": "拖动 {name}",
+        "up": "上移 {name}",
+        "down": "下移 {name}",
+        "help": "要移动项目，请按空格键，用方向键移动，再按一次空格键。按 Esc 取消。",
+        "picked": "已拿起 {name}",
+        "over": "{name} 现在位于第 {position} 位，共 {total} 位",
+        "dropped": "{name} 已放到第 {position} 位，共 {total} 位",
+        "cancelled": "已取消移动 {name}"
+      },
+      "art": {
+        "picture": "图片",
+        "noPicture": "没有图片",
+        "choose": "选择图片",
+        "remove": "移除图片",
+        "imageOnly": "请选择图片文件。"
+      },
+      "bulkEdit": {
+        "title": "{count, plural, other {修改 # 件商品}}",
+        "description": "所选商品的所有规格都会修改。应用预览之前不会保存任何内容。",
+        "price": "价格",
+        "priceModes": {
+          "keep": "保持不变",
+          "set": "设为",
+          "raisePercent": "按百分比上调",
+          "lowerPercent": "按百分比下调",
+          "raiseAmount": "按金额上调",
+          "lowerAmount": "按金额下调"
+        },
+        "percent": "百分比",
+        "amount": "金额（{currency}）",
+        "rounding": "取整",
+        "roundings": {
+          "none": "不取整",
+          "whole": "取整数",
+          "nine": "向上取到以 9 结尾"
+        },
+        "compareAt": "原价",
+        "compareModes": {
+          "keep": "保持不变",
+          "set": "设为",
+          "old": "使用本次修改前的价格",
+          "clear": "移除"
+        },
+        "addTags": "添加标签",
+        "removeTags": "移除标签",
+        "tagsHint": "用逗号分隔标签。",
+        "preview": "预览",
+        "summary": "将修改的商品：{products}。将修改的规格价格：{variants}。不变的商品：{skipped}。",
+        "priceLine": "价格：{from} 改为 {to}",
+        "compareLine": "原价：{from} 改为 {to}",
+        "more": "{count, plural, other {另有 # 行未显示}}",
+        "cancel": "取消",
+        "apply": "应用修改",
+        "done": "{count, plural, other {已更新 # 件商品}}"
+      }
+    },
+    "settings": {
+      "errors": {
+        "draft_limit": "最多可保存 10 个草稿。请先删除一个。",
+        "preview_link_limit": "最多可有 10 个预览链接。请先停用一个。",
+        "plan_limit": "最多可同时定时 10 个设计。请先取消一个。",
+        "plan_overlap": "该时间已安排了其他设计。请选择其他时间或取消那个计划。"
+      },
+      "sections": {
+        "discounts": {
+          "all": "查看所有折扣"
+        }
+      },
+      "deleteRateTitle": "删除 {name}？",
+      "deleteRateBody": "已下订单的运费保持不变。新购物车将不再使用此运费。"
+    },
+    "storeEditor": {
+      "sections": {
+        "form": "网页表单",
+        "blog_posts": "博客文章",
+        "quick_order": "快速下单",
+        "content_tabs": "标签页",
+        "branches": "门店"
+      },
+      "fields": {
+        "form": "表单",
+        "tag": "仅限此标签",
+        "label": "短名称",
+        "branchAddress": "地址",
+        "branchPhone": "电话号码",
+        "branchHours": "营业时间",
+        "tab": "按钮",
+        "slideShade": "此幻灯片的变暗程度",
+        "arrange": "图块布局",
+        "buyHere": "页面内购买",
+        "pinNames": "标点上显示商品名",
+        "lettering": "文字样式",
+        "promoImage": "附加卡片图片",
+        "promoHeading": "附加卡片标题",
+        "promoText": "附加卡片文字",
+        "promoLink": "附加卡片链接",
+        "promoAt": "附加卡片位置",
+        "postCount": "文章数量"
+      },
+      "choices": {
+        "kind": {
+          "form": "网页表单"
+        },
+        "arrange": {
+          "even": "大小一致",
+          "bento": "大小错落"
+        },
+        "buyHere": {
+          "no": "否",
+          "yes": "是"
+        },
+        "pinNames": {
+          "no": "否",
+          "yes": "是"
+        },
+        "lettering": {
+          "filled": "实心",
+          "outline": "描边"
+        },
+        "tab": {
+          "home": "首页",
+          "shop": "分类",
+          "search": "搜索",
+          "cart": "购物车",
+          "account": "账户",
+          "whatsapp": "WhatsApp",
+          "link": "链接"
+        }
+      },
+      "items": {
+        "content_tabs": "标签 {n}",
+        "branches": "门店 {n}",
+        "tab_bar": "按钮 {n}"
+      },
+      "sectionHints": {
+        "form": "您已发布的表单，可直接在页面上填写。",
+        "blog_posts": "最新文章，或带某个标签的文章。",
+        "quick_order": "按行填写数量，一次加入购物车。",
+        "content_tabs": "图文分标签显示，每次一个。",
+        "branches": "门店地址、电话、营业时间和路线。"
+      },
+      "modules": {
+        "missing_page": {
+          "name": "页面未找到",
+          "hint": "网址有误时显示您自己的文字、图片和按钮。打开后生效。"
+        },
+        "lock_screen": {
+          "name": "锁定页面",
+          "hint": "商店关闭或设有密码时显示您自己的文字、图片和按钮。打开后生效。按钮只能打开网址。"
+        }
+      },
+      "sectionStyle": {
+        "width": {
+          "narrow": "窄"
+        },
+        "edgeTop": {
+          "label": "顶部边缘",
+          "straight": "直线",
+          "wave": "波浪",
+          "curve": "弧形",
+          "slant": "向右上倾斜",
+          "slant_back": "向左上倾斜"
+        },
+        "edgeBottom": {
+          "label": "底部边缘",
+          "straight": "直线",
+          "wave": "波浪",
+          "curve": "弧形",
+          "slant": "向右上倾斜",
+          "slant_back": "向左上倾斜"
+        }
+      },
+      "pageNames": {
+        "track": "订单跟踪",
+        "about": "关于我们",
+        "contact": "联系我们",
+        "faq": "常见问题",
+        "shipping": "配送政策",
+        "refund": "退货与退款",
+        "privacy": "隐私政策",
+        "terms": "服务条款"
+      },
+      "mainPart": {
+        "about": "页面正文",
+        "track": "订单状态",
+        "contact": "页面正文",
+        "faq": "页面正文",
+        "shipping": "页面正文",
+        "refund": "页面正文",
+        "privacy": "页面正文",
+        "terms": "页面正文"
+      },
+      "list": {
+        "parts": {
+          "stock": "仅看有货",
+          "sale": "促销",
+          "brand": "品牌",
+          "type": "产品类型",
+          "tag": "标签",
+          "rating": "评分"
+        },
+        "soldOutLast": "售罄商品排在最后",
+        "showMoreButton": "添加“显示更多”按钮",
+        "tagHint": "买家将看到您的商品标签。如果标签是您自己的备注，请保持关闭。",
+        "search": "搜索",
+        "words": "意思相同的词",
+        "wordsHint": "每行一组，词之间用逗号分隔。搜索其中一个，也会找到其他的。",
+        "wordsPlaceholder": "T恤, 短袖",
+        "wordsWrong": "最多 {groups} 行，每行最多 {words} 个短词。"
+      },
+      "check": {
+        "why": {
+          "dates": "该版块的结束时间早于开始时间，买家永远看不到",
+          "noForm": "未选择已上线的表单",
+          "noArticle": "没有可显示的已发布文章"
+        }
+      },
+      "sectionMove": {
+        "moveTo": "移到页面",
+        "copyTo": "复制到页面",
+        "moved": "已移到{page}",
+        "copied": "已复制到{page}"
+      },
+      "browse": {
+        "switch": "浏览店铺",
+        "note": "点击链接会打开对应页面。这里无法购买任何商品。",
+        "done": "返回编辑",
+        "noPage": "该链接在编辑器中没有对应页面。"
+      },
+      "example": {
+        "product": "展示的商品",
+        "usualProduct": "示例商品",
+        "list": "展示的商品列表",
+        "usualList": "示例列表"
+      },
+      "board": {
+        "title": "所有页面",
+        "close": "关闭",
+        "open": "打开{name}",
+        "shown": "在店铺中显示",
+        "earlier": "前移",
+        "later": "后移"
+      },
+      "find": {
+        "open": "查找",
+        "placeholder": "页面、版块、设置、操作",
+        "results": "结果",
+        "nothing": "未找到任何内容",
+        "previewSize": "预览尺寸：{size}",
+        "check": "发布前检查",
+        "add": "添加版块：{name}",
+        "groups": {
+          "actions": "操作",
+          "pages": "页面",
+          "sections": "版块",
+          "blocks": "区块",
+          "settings": "设置"
+        }
+      },
+      "shortcuts": {
+        "title": "键盘快捷键",
+        "groups": {
+          "general": "任意位置",
+          "selected": "选中内容时",
+          "typing": "在页面上输入时"
+        },
+        "rows": {
+          "find": "查找",
+          "shortcuts": "显示这些快捷键",
+          "undo": "撤销",
+          "redo": "重做",
+          "save": "保存草稿",
+          "hidePanels": "隐藏或显示面板",
+          "copy": "复制",
+          "paste": "粘贴（也可来自其他标签页）",
+          "duplicate": "创建副本",
+          "remove": "删除",
+          "stepOut": "退出当前选择",
+          "menu": "打开菜单",
+          "keepWords": "保留文字",
+          "dropWords": "还原文字",
+          "move": "在拖动手柄上拿起和放下，用方向键移动"
+        }
+      },
+      "designFile": {
+        "export": "导出设计",
+        "import": "导入设计",
+        "cannotExport": "请先修正无法保存的设置，再导出。",
+        "bad": "这不是完整的设计文件。",
+        "replaceTitle": "要替换您的草稿吗？",
+        "replaceBody": "文件中的设计将替换您的草稿。发布前线上店铺不会改变，并且可以撤销。",
+        "replace": "替换",
+        "done": "设计已导入",
+        "doneWithout": "{count, plural, other {设计已导入。已省略来自其他店铺的 # 张图片。}}"
+      },
+      "noForm": "不选表单",
+      "formHint": "仅列出已发布的表单。请在网页表单中创建。",
+      "languages": {
+        "title": "语言",
+        "main": "商店语言",
+        "hint": "用于按钮、标签和消息。您写的内容保持不变，此预览仍使用您的语言。",
+        "asApp": "自动",
+        "more": "买家还可以选择"
+      },
+      "myColors": {
+        "title": "自定义颜色",
+        "hint": "最多添加六种。选择颜色时都会显示。",
+        "name": "颜色 {n}",
+        "remove": "删除颜色 {n}",
+        "add": "添加颜色"
+      },
+      "create": {
+        "product": "新建商品",
+        "collection": "新建商品系列",
+        "name": "名称",
+        "price": "价格",
+        "priceIn": "价格（{currency}）",
+        "live": "立即在店铺中显示",
+        "save": "创建",
+        "cancel": "取消",
+        "failed": "操作失败，请重试。",
+        "badPrice": "请输入价格，例如 499。",
+        "draftName": "{name}（草稿）",
+        "savedDraft": "已存为草稿。发布后买家才能看到。"
+      },
+      "aiChange": {
+        "open": "用 AI 修改",
+        "title": "修改页面",
+        "description": "说明哪里需要改变。保存之前，您会先在页面上看到改动。",
+        "idea": "需要改什么？",
+        "placeholder": "把横幅调矮一些，并在下面加一行促销文字",
+        "hint": "消耗一条 AI 消息。发布之前，线上店铺不会改变。",
+        "write": "给出修改建议",
+        "writing": "处理中…",
+        "failed": "未能完成这些修改。请重试，或换一种说法。",
+        "unfinished": "本页有一个字段尚未填完，请先修改。",
+        "proposed": "建议的修改",
+        "notSaved": "尚未保存。线上店铺没有变化。",
+        "keep": "保留",
+        "did": {
+          "edit": "{name}：修改{fields}",
+          "add": "添加{name}",
+          "remove": "删除{name}",
+          "move": "移动{name}",
+          "hide": "隐藏{name}",
+          "show": "显示{name}",
+          "change": "修改{name}"
+        }
+      }
+    },
+    "reviews": {
+      "search": "搜索评价",
+      "rating": "星级",
+      "product": "商品",
+      "reply": "回复",
+      "editReply": "编辑回复",
+      "replyLabel": "您的回复",
+      "replyHint": "在您的店铺中向所有人显示在此评价下方。留空即可删除。",
+      "saveReply": "保存回复",
+      "replySaved": "回复已保存",
+      "cancel": "取消",
+      "noMatch": "没有匹配的评价。"
+    },
+    "storeReady": {
+      "festive": {
+        "title": "节日版式",
+        "button": "立即选购",
+        "diwali": {
+          "name": "排灯节",
+          "heading": "排灯节快乐",
+          "text": "愿您光明喜乐。看看我们为节日挑选的商品。",
+          "shelf": "排灯节精选"
+        },
+        "holi": {
+          "name": "洒红节",
+          "heading": "洒红节快乐",
+          "text": "祝您度过多彩的一天。看看我们为节日挑选的商品。",
+          "shelf": "洒红节精选"
+        },
+        "eid": {
+          "name": "开斋节",
+          "heading": "开斋节快乐",
+          "text": "祝您和家人节日安康。看看我们为开斋节挑选的商品。",
+          "shelf": "开斋节精选"
+        },
+        "christmas": {
+          "name": "圣诞节",
+          "heading": "圣诞快乐",
+          "text": "节日愉快。看看我们为圣诞节挑选的商品。",
+          "shelf": "圣诞精选"
+        },
+        "newYear": {
+          "name": "新年",
+          "heading": "新年快乐",
+          "text": "祝您新的一年顺利。来逛逛，开启新年。",
+          "shelf": "新年精选"
+        },
+        "summerSale": {
+          "name": "夏季特卖",
+          "heading": "夏季特卖",
+          "text": "看看我们为夏天挑选的商品。",
+          "shelf": "夏日精选"
+        }
+      }
+    },
+    "storeDrafts": {
+      "failed": "操作失败。请重试。",
+      "loadError": "无法加载。",
+      "loading": "正在加载",
+      "name": "名称",
+      "cancel": "取消",
+      "save": "保存",
+      "delete": "删除",
+      "rename": "重命名",
+      "duplicate": "复制一份",
+      "open": "打开",
+      "copyOf": "{name} 副本",
+      "copyFailed": "无法复制。请手动复制链接。",
+      "moreFor": "{name} 的更多操作",
+      "drafts": "已保存的草稿",
+      "draftsHint": "为店铺的其他设计命名并保存。线上店铺不会改变。",
+      "saveAs": "将此草稿命名保存",
+      "noDrafts": "还没有已保存的草稿",
+      "noDraftsBody": "保存正在制作的设计，然后尝试另一个。您可以随时重新打开它。",
+      "openTitle": "要打开 {name} 吗？",
+      "openBody": "它将替换您正在编辑的草稿。如需保留当前草稿，请先命名保存。",
+      "opened": "已打开 {name}。请检查后发布。",
+      "replaceWith": "用此草稿替换",
+      "replaceTitle": "要替换 {name} 吗？",
+      "replaceBody": "以此名称保存的设计将被您正在编辑的草稿替换。",
+      "replace": "替换",
+      "saved": "已保存 {name}。",
+      "renamed": "已重命名为 {name}。",
+      "deleteTitle": "要删除 {name} 吗？",
+      "deleteBody": "此已保存的草稿及其预览链接将被删除。线上店铺不会改变。",
+      "deleted": "已删除 {name}。",
+      "saveName": "保存草稿",
+      "renameName": "重命名草稿",
+      "duplicateName": "复制草稿",
+      "versionName": "为此版本命名",
+      "nameVersion": "为 {version} 命名",
+      "share": "分享预览",
+      "shareHint": "在上线前让别人查看草稿。对方无需账户，也无法下单。",
+      "shows": "显示内容",
+      "workingDraft": "我正在编辑的草稿",
+      "showsWorking": "链接会随您对草稿的修改而更新。",
+      "showsNamed": "链接显示此已保存的草稿。",
+      "worksFor": "有效期",
+      "days": "{count, plural, other {# 天}}",
+      "forWhom": "发给谁（选填）",
+      "forWhomPlaceholder": "例如：摄影师",
+      "makeLink": "创建链接",
+      "linkMade": "链接已创建并复制。",
+      "linkCopied": "链接已复制。",
+      "copyLink": "复制链接",
+      "openLink": "打开",
+      "endsOn": "{date} 到期",
+      "unlink": "停用",
+      "unlinkTitle": "要停用此链接吗？",
+      "unlinkBody": "持有链接的人将无法再查看草稿。",
+      "unlinked": "链接已停用。",
+      "noLinks": "没有预览链接",
+      "noLinksBody": "仍然有效的链接会列在这里。",
+      "plans": "定时发布",
+      "plansHint": "在设定时间让设计上线，用于节日或促销，之后再恢复平常的店铺。",
+      "design": "设计",
+      "ownCopy": "定时计划会保存自己的副本。之后对草稿的修改不会包含在内。",
+      "nothingToPublish": "您的草稿与线上店铺相同。请先做些修改，或选择一个已保存的草稿。",
+      "planName": "名称（选填）",
+      "planNamePlaceholder": "例如：排灯节促销",
+      "goLive": "上线时间",
+      "comeBack": "之后恢复原来的店铺",
+      "backAt": "恢复时间",
+      "backHint": "如果期间您发布了其他内容，则保留该内容。",
+      "pastTime": "请选择将来的时间。",
+      "backTooSoon": "请选择上线后至少 10 分钟的时间。",
+      "schedule": "定时",
+      "planned": "已定于 {date}。",
+      "noPlans": "暂无计划",
+      "noPlansBody": "已定时的设计会列在这里。",
+      "cancelPlan": "取消",
+      "cancelTitle": "要取消 {name} 吗？",
+      "cancelBody": "它不会上线。您的店铺保持不变。",
+      "planCancelled": "已取消。",
+      "endNow": "立即结束",
+      "endTitle": "要立即结束 {name} 吗？",
+      "endBody": "原来的店铺会立即恢复。",
+      "planEnded": "已结束。原来的店铺已恢复。",
+      "removePlan": "移除",
+      "planRemoved": "已从列表中移除。",
+      "goesLive": "{date} 上线",
+      "fromTo": "{from} 至 {to}",
+      "liveUntil": "在线至 {date}",
+      "keptNewer": "已结束。期间您发布了其他内容，因此保留了该内容。",
+      "failedLate": "未发布：其时间已过。",
+      "failedPlan": "未发布：您的套餐不包含在线店铺。",
+      "failedDesign": "未发布：设计中有内容已不再允许。请打开草稿检查后重新定时。",
+      "status": {
+        "waiting": "已定时",
+        "live": "当前在线",
+        "done": "已完成",
+        "cancelled": "已取消",
+        "failed": "未发布"
+      }
+    },
+    "posts": {
+      "title": "博客",
+      "add": "新建文章",
+      "search": "搜索文章",
+      "statusLabel": "状态",
+      "status": {
+        "all": "全部",
+        "published": "已发布",
+        "scheduled": "已定时",
+        "draft": "草稿"
+      },
+      "changed": "修改于 {date}",
+      "empty": "还没有文章",
+      "emptyHint": "文章会显示在网店的博客页面上。",
+      "noMatch": "没有匹配的文章",
+      "loadError": "无法加载文章。",
+      "readOnly": "只有管理员可以修改文章。",
+      "editor": {
+        "editTitle": "编辑文章",
+        "save": "保存",
+        "saved": "已保存",
+        "view": "查看",
+        "title": "标题",
+        "picture": "图片",
+        "choosePicture": "选择图片",
+        "changePicture": "更换图片",
+        "removePicture": "移除图片",
+        "pictureAlt": "图片说明",
+        "text": "正文",
+        "excerpt": "摘要",
+        "excerptHint": "显示在博客页面的标题下方。",
+        "author": "作者",
+        "tags": "标签",
+        "tagsHint": "用逗号分隔。最多 {max} 个标签，每个不超过 {length} 个字符。",
+        "products": "关联商品",
+        "noProducts": "没有关联商品。",
+        "productsFull": "最多可关联 {max} 个商品。",
+        "searchProducts": "搜索商品",
+        "searching": "正在搜索",
+        "noProductFound": "未找到商品。",
+        "productsFailed": "无法搜索商品，请重试。",
+        "removeProduct": "移除 {name}",
+        "visibility": "可见性",
+        "publish": {
+          "draft": "草稿",
+          "now": "立即发布",
+          "live": "已发布",
+          "at": "定时"
+        },
+        "publishAt": "发布时间",
+        "listing": "搜索引擎展示",
+        "listingHint": "文章在 Google 和分享链接中的展示效果。留空则使用文章标题和摘要。",
+        "addressHint": "小写字母、数字和连字符。留空则根据标题生成。修改后旧链接将失效。",
+        "delete": "删除文章",
+        "deleteTitle": "删除这篇文章？",
+        "deleteBody": "{title} 将从网店中删除，且无法撤销。",
+        "deleted": "文章已删除",
+        "leaveTitle": "不保存就离开？",
+        "leaveBody": "对这篇文章的修改将丢失。",
+        "leave": "离开",
+        "errors": {
+          "save": "无法保存文章。",
+          "delete": "无法删除文章。",
+          "conflict": "其他人已保存这篇文章。请返回后重新打开。",
+          "title": "请输入标题。",
+          "slug": "该网址已被占用或不可用。",
+          "body": "正文过长。",
+          "image": "请从素材库中选择图片。",
+          "productIds": "某个关联商品已不可用，请移除后重新保存。",
+          "tags": "请检查标签。",
+          "publishAt": "请选择日期和时间。",
+          "limit": "最多可有 500 篇文章。请删除一篇后再添加。"
+        }
+      }
+    },
+    "discountsPage": {
+      "title": "折扣",
+      "new": "新建折扣",
+      "loading": "正在加载折扣",
+      "loadError": "无法加载折扣。",
+      "needsSetup": "请先选择商店货币。",
+      "openSettings": "打开商店设置",
+      "search": "搜索折扣",
+      "filterType": "类型",
+      "filterStatus": "状态",
+      "allTypes": "所有类型",
+      "allStatuses": "所有状态",
+      "types": {
+        "coupon": "优惠码",
+        "auto": "自动折扣",
+        "rule": "价格规则",
+        "gift": "赠品"
+      },
+      "statuses": {
+        "active": "进行中",
+        "scheduled": "已排期",
+        "paused": "已暂停",
+        "ended": "已结束",
+        "used_up": "已用完"
+      },
+      "noMatches": "没有符合筛选条件的内容。",
+      "empty": "暂无折扣。",
+      "used": "{count, plural, =0 {尚未使用} other {已用于 # 个订单}}",
+      "usedOf": "已用 {count}/{max}",
+      "actions": "{name} 的操作",
+      "edit": "编辑",
+      "pause": "暂停",
+      "resume": "恢复",
+      "duplicate": "复制",
+      "delete": "删除",
+      "deleteTitle": "删除 {name}？",
+      "deleteBody": "没有订单使用过它。此操作无法撤销。",
+      "keptNote": "优惠码和订单用过的折扣只能暂停，不能删除。",
+      "percentOff": "减 {percent}%",
+      "amountOff": "减 {amount}",
+      "freeShipping": "满 {amount} 免运费",
+      "buyGet": "买 {buy} 送 {get}",
+      "freeGift": "赠品：{name}",
+      "between": "{from} 至 {to}",
+      "from": "{date} 起",
+      "until": "截至 {date}",
+      "noEnd": "无结束日期"
+    },
+    "abandoned": {
+      "title": "弃购购物车",
+      "loading": "正在加载购物车",
+      "loadError": "无法加载购物车。",
+      "empty": "没有弃购购物车。",
+      "emptyBody": "来自商店链接但未下单的购物车会显示在这里。",
+      "unknown": "未知客户",
+      "recovered": "已挽回",
+      "gone": "这些商品已不在目录中。",
+      "started": "{date} 开始",
+      "reminder": {
+        "sent": "{count, plural, other {已发送 # 次提醒}}",
+        "pending": "提醒待发送",
+        "skipped": "未发送提醒",
+        "failed": "提醒发送失败",
+        "unknown": "提醒可能未送达",
+        "none": "无提醒"
+      },
+      "openChat": "打开聊天",
+      "loadMore": "加载更多"
+    },
+    "shopCustomers": {
+      "title": "客户",
+      "loading": "正在加载客户",
+      "loadError": "无法加载客户。",
+      "search": "搜索姓名或号码",
+      "sort": "排序方式",
+      "sorts": {
+        "recent": "最近下单",
+        "spent": "消费最多",
+        "orders": "订单最多"
+      },
+      "noMatches": "没有匹配的客户。",
+      "empty": "暂无客户。",
+      "unknown": "未知客户",
+      "spent": "已付 {amount}",
+      "orders": "{count, plural, other {# 个订单}}",
+      "average": "平均 {amount}",
+      "lastOrder": "最近下单 {date}",
+      "loadMore": "加载更多"
+    },
+    "packingSlip": {
+      "action": "装箱单",
+      "withoutPrices": "不含价格",
+      "withPrices": "含价格",
+      "title": "装箱单",
+      "order": "订单",
+      "date": "日期",
+      "shipTo": "收货人",
+      "item": "商品",
+      "sku": "SKU",
+      "qty": "数量",
+      "price": "单价",
+      "total": "合计",
+      "note": "买家留言"
+    },
+    "shopFiles": {
+      "title": "文件",
+      "upload": "上传",
+      "uploadError": "无法上传 {name}。",
+      "search": "按文件名搜索",
+      "type": "类型",
+      "allTypes": "所有类型",
+      "kinds": {
+        "image": "图片",
+        "video": "视频",
+        "audio": "音频",
+        "document": "文档"
+      },
+      "loading": "加载中",
+      "loadError": "无法加载文件。",
+      "noMatches": "没有匹配的文件。",
+      "empty": "暂无文件。",
+      "loadMore": "加载更多",
+      "usedIn": "商店中的使用位置",
+      "usesError": "无法检查使用位置。",
+      "notUsed": "商店中未使用。",
+      "useKinds": {
+        "design": "已发布的设计",
+        "draft": "设计草稿",
+        "product": "商品",
+        "category": "分类",
+        "collection": "专辑",
+        "post": "文章"
+      },
+      "copyLink": "复制链接",
+      "copied": "链接已复制。只有已登录的团队成员可以打开。",
+      "copyError": "无法复制链接。",
+      "delete": "删除",
+      "deleteError": "无法删除文件。",
+      "deleteTitle": "删除此文件？",
+      "deleteBody": "它将从媒体库中移除。如果消息或其他功能仍在使用，文件会保留。",
+      "deleteUsedBody": "您的商店正在使用此文件。它将从媒体库移除，在您替换之前商店仍会显示它。"
+    }
+  },
+  "ShopPublic": {
+    "buy": {
+      "askTextQty": "您好，我想咨询 {product}，数量 {quantity}：{url}"
+    },
+    "reviews": {
+      "reply": "店铺回复"
+    },
+    "wishlist": {
+      "title": "已收藏的商品",
+      "view": "查看已收藏的商品",
+      "empty": "此设备上还没有收藏任何商品。",
+      "retry": "重试"
+    },
+    "search": {
+      "recent": "最近搜索",
+      "clearRecent": "清除最近搜索",
+      "categories": "分类",
+      "collections": "系列",
+      "similar": "为您显示相似商品"
+    },
+    "tabs": {
+      "whatsapp": "WhatsApp",
+      "link": "更多"
+    },
+    "filters": {
+      "inStock": "仅看有货",
+      "onSale": "促销中",
+      "brand": "品牌",
+      "type": "类型",
+      "tag": "标签",
+      "rating": "评分",
+      "stars": "{count, plural, other {# 星及以上}}",
+      "clear": "全部清除",
+      "close": "关闭筛选",
+      "show": "{count, plural, other {查看 # 件商品}}"
+    },
+    "preview": {
+      "label": "预览",
+      "bar": "这是草稿预览。可查看至 {until}。",
+      "leave": "退出预览",
+      "endedTitle": "此预览已结束",
+      "endedText": "请向店铺索取新链接。"
+    },
+    "blog": {
+      "title": "博客",
+      "empty": "还没有文章。",
+      "tagged": "标签为 {tag} 的文章",
+      "all": "全部文章",
+      "by": "作者：{author}",
+      "products": "文中商品",
+      "more": "更多文章"
+    },
+    "showMore": "显示更多",
+    "showingMore": "正在加载",
+    "resultShown": "{count, plural, other {已显示 # 件商品}}",
+    "sectionForm": {
+      "preview": "您的表单"
+    },
+    "sectionPosts": {
+      "title": "博客文章"
+    },
+    "quickOrder": {
+      "title": "快速下单",
+      "option": "款式",
+      "quantity": "数量",
+      "added": "{count, plural, other {已添加 # 件商品。}}",
+      "choose": "请至少为一件商品填写数量。",
+      "fewer": "超过可购买数量的商品按可购数量添加。"
+    },
+    "sectionTabs": {
+      "label": "内容分区",
+      "tab": "标签 {n}"
+    },
+    "sectionMarquee": {
+      "picture": "图片"
+    },
+    "noCollections": "还没有任何系列。",
+    "playVideo": "播放视频",
+    "watchOnVimeo": "在 Vimeo 上观看",
+    "language": "语言"
   },
   "WebForms": {
     "notice": {
