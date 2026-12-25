@@ -3,7 +3,8 @@ import { authFetch } from "@/lib/auth/client";
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Plus, Trash2, Pencil, RefreshCw, BookOpen } from 'lucide-react';
+import { Loader2, Plus, Trash2, Pencil, RefreshCw, FileText } from 'lucide-react';
+import { AppIcon } from '@/components/ai/kit/app-icon';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -12,7 +13,7 @@ import { useTranslations } from 'next-intl';
 import { GroupedListRow } from '@/components/ui/grouped-list';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
-import { SETTINGS_ROW_HAIRLINE, SettingsGroup } from './settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsSheetFooter } from './settings-row';
 
 interface DocSummary {
   id: string;
@@ -158,7 +159,7 @@ export function AiKnowledgeCard({
 
   return (
     <SettingsGroup
-      title={<><BookOpen className="h-4 w-4 text-primary" /> {t('title')}</>}
+      title={t('title')}
       footer={<>{t('description', {
             searchType: semanticSearch ? t('semanticSearchOn') : t('keywordSearchOn')
           })}
@@ -179,20 +180,21 @@ export function AiKnowledgeCard({
       ) : (
         <>
           {docs.length === 0 && (
-            <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center px-4 py-3 text-sm text-muted-foreground')}>
+            <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center px-4 py-3 text-[15px] text-muted-foreground')}>
               {t('noDocs')}
             </div>
           )}
 
           {docs.map((doc) => (
-            <div key={doc.id} className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center justify-between gap-2 px-4 py-1.5')}>
-              <span className="min-w-0 truncate text-sm text-foreground">{doc.title}</span>
+            <div key={doc.id} className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-3 px-4 py-1.5 not-first:before:start-14')}>
+              <AppIcon icon={FileText} tone="orange" />
+              <span className="min-w-0 flex-1 break-words text-body text-foreground">{doc.title}</span>
               {canEdit && (
                 <span className="flex shrink-0 gap-1">
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="size-11 sm:size-9"
+                    className="size-11 text-muted-foreground sm:size-9"
                     onClick={() => void openEdit(doc.id)}
                     title={t('editDoc')}
                     aria-label={t('editDoc')}
@@ -202,7 +204,7 @@ export function AiKnowledgeCard({
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="size-11 text-destructive hover:text-destructive sm:size-9"
+                    className="size-11 text-muted-foreground hover:text-destructive sm:size-9"
                     onClick={() => void remove(doc.id)}
                     title={t('deleteDoc')}
                     aria-label={t('deleteDoc')}
@@ -229,7 +231,7 @@ export function AiKnowledgeCard({
           <SheetHeader className="p-0 pr-8">
             <SheetTitle>{editing === 'new' ? t('addDoc') : t('editDoc')}</SheetTitle>
           </SheetHeader>
-          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+          <form className="flex flex-1 flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
             <div className="space-y-1.5">
               <Label htmlFor="kb-title">{t('editDocTitle')}</Label>
               <Input
@@ -251,10 +253,12 @@ export function AiKnowledgeCard({
                 disabled={saving}
               />
             </div>
-            <Button type="submit" className="min-h-11 w-full" disabled={saving}>
-              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {t('saveDoc')}
-            </Button>
+            <SettingsSheetFooter cancel>
+              <Button type="submit" className="min-h-11 sm:min-h-9" disabled={saving}>
+                {saving && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+                {t('saveDoc')}
+              </Button>
+            </SettingsSheetFooter>
           </form>
         </SheetContent>
       </Sheet>

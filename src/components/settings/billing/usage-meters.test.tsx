@@ -33,10 +33,11 @@ describe('UsageMeters', () => {
     expect(html).toContain('Settings.plan.meters.how.inbound');
   });
 
-  it('shows no policy line for an unlimited workspace (every workspace without a subscription)', () => {
+  it('shows no policy line for an unlimited workspace (every workspace without a subscription), and says so once', () => {
     const html = render(plan({}, { contacts: 50_000 }));
     expect(html).not.toContain('data-testid="policy-');
-    expect(html).toContain('Settings.plan.unlimited');
+    expect(html).toContain('50,000');
+    expect(html.split('Settings.plan.noLimitNote')).toHaveLength(2);
   });
 
   it('marks only the limits a platform admin adjusted for this workspace', () => {
@@ -70,7 +71,7 @@ describe('UsageMeters with the website chat switch (V1.2)', () => {
     const env = { VOICE_AGENT_ENABLED: 'true' };
     const html = render(withoutSwitchedPlanKeys(view(true), env));
     expect(html).toContain('data-testid="meter-voice_lines"');
-    expect(html).toMatch(/data-testid="policy-voice_minutes_included">Settings\.plan\.policies\.soft</);
+    expect(html).toMatch(/data-testid="policy-voice_minutes_included".*?Settings\.plan\.policies\.soft\./);
     // 3 of 0 minutes used is no reached limit; 1 of 1 lines is (one red bar and one text).
     expect(html.match(/Settings\.plan\.meters\.reached/g)).toHaveLength(1);
     expect(html.match(/bg-red-500/g)).toHaveLength(1);

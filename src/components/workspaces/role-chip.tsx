@@ -19,7 +19,7 @@ export function RoleChip({ role, className }: { role: AccountRole | null | undef
   const chip = role ? ROLE_CHIP[role] : null;
   if (!chip) return null;
   return (
-    <span className={cn('inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold', chip.className, className)}>
+    <span className={cn('inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold', chip.className, className)}>
       <chip.icon className="size-3" />
       {t(chip.labelKey)}
     </span>

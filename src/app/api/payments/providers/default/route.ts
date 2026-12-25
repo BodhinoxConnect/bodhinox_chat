@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server';
 
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
+import { revalidateShop } from '@/lib/commerce/shop-cache';
 import { withTenant } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { isLinkProviderName } from '@/lib/payments/link-provider';
@@ -31,6 +32,7 @@ export async function PUT(request: Request) {
       if (error instanceof PaymentProviderError) return NextResponse.json({ error: t('providerNotConnected'), code: 'not_connected' }, { status: 404 });
       throw error;
     }
+    revalidateShop(ctx.accountId);
     return NextResponse.json({ default_provider: provider }, { headers });
   } catch (error) {
     return toErrorResponse(error);

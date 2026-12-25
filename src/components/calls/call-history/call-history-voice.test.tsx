@@ -112,14 +112,6 @@ describe('the combined list', () => {
   });
 });
 
-describe('the first column on a phone', () => {
-  it('is narrower only where AI calls are in the list, so a WhatsApp recording keeps its room elsewhere', () => {
-    const first = (html: string) => /<td[^>]*class="([^"]*)"/.exec(html)![1];
-    expect(first(view({ voice: false, calls: [whatsappCall] }))).toContain('max-w-60 sm:max-w-80');
-    expect(first(view({ calls: [whatsappCall] }))).toContain('max-w-42 sm:max-w-80');
-  });
-});
-
 describe('the page', () => {
   const page = (whatsapp = true) => render(<CallHistory whatsapp={whatsapp} />);
   it('has the source filter with the voice key, and not without it or while it is unknown', () => {

@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Bot, CalendarCheck, Banknote, Megaphone } from 'lucide-react';
+import { CalendarCheck, Banknote, Megaphone } from 'lucide-react';
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { useLocale, useTranslations } from 'next-intl';
 
 import { authFetch } from '@/lib/auth/client';
@@ -20,7 +21,7 @@ export function headlineCurrency(amounts: Record<string, number>, preferred: str
 }
 
 /**
- * Home: revenue, bookings, ad spend and AI handled. Each card opens its
+ * Analytics: revenue, bookings, ad spend and AI handled. Each card opens its
  * records. Viewers get the bookings card only (the API leaves the rest out).
  */
 export function BusinessCards({ currency }: { currency?: string | null }) {
@@ -42,14 +43,14 @@ export function BusinessCards({ currency }: { currency?: string | null }) {
 
   if (failed) {
     return (
-      <section className="border-border bg-card flex items-center justify-center rounded-xl border" data-support-area="home.business-cards">
+      <section className="border-border bg-card flex items-center justify-center rounded-xl border" data-support-area="analytics.business-cards">
         <InlineError message={t('failed')} onRetry={retry} />
       </section>
     );
   }
   if (!data) {
     return (
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-busy="true" data-support-area="home.business-cards">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-busy="true" data-support-area="analytics.business-cards">
         {Array.from({ length: 4 }).map((_, i) => <SkeletonCard key={i} />)}
       </div>
     );
@@ -65,7 +66,7 @@ export function BusinessCards({ currency }: { currency?: string | null }) {
   const spendHead = spend.find((s) => s.currency === currency) ?? spend[0];
 
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-support-area="home.business-cards">
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-support-area="analytics.business-cards">
       {data.revenue && (
         <MetricCard
           title={t('revenue')}
@@ -95,7 +96,7 @@ export function BusinessCards({ currency }: { currency?: string | null }) {
         <MetricCard
           title={t('aiHandled')}
           value={String(data.aiHandled.today)}
-          icon={Bot}
+          icon={AiSparkles}
           subtitle={t('aiHandledSub', { week: data.aiHandled.last7Days })}
           href="/analytics"
         />

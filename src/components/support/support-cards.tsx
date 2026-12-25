@@ -89,7 +89,7 @@ function Thumbnail({ id, alt, className }: { id: string; alt: string; className?
 export function ElementChip({ element }: { element: SupportAnnotation["element"] }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5">
-      <code className="bg-muted text-foreground/80 shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[11px]">{elementChip(element)}</code>
+      <code className="bg-muted text-foreground/80 shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[12px]">{elementChip(element)}</code>
       {element.label && <span className="min-w-0 truncate text-[12px] font-medium">{element.label}</span>}
     </span>
   );
@@ -105,33 +105,33 @@ export function AnnotationCard({ a, index }: { a: SupportAnnotation; index?: num
       <div className="flex items-start gap-2.5">
         {a.screenshot_id
           ? <Thumbnail id={a.screenshot_id} alt={t("screenshotOf", { number: index ?? 1 })} className="h-[60px] w-[96px]" />
-          : <span className="bg-muted text-muted-foreground grid h-[60px] w-[96px] shrink-0 place-items-center rounded-lg text-[11px]">{t("noScreenshot")}</span>}
+          : <span className="bg-muted text-muted-foreground grid h-[60px] w-[96px] shrink-0 place-items-center rounded-lg text-[12px]">{t("noScreenshot")}</span>}
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="min-w-0 flex-1"><ElementChip element={a.element} /></span>
             {a.test_case?.id && (
               <span data-testid="support-annotation-test-case" title={a.test_case.title}
-                className="bg-primary/10 text-primary shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold">
+                className="bg-primary/10 text-primary shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[12px] font-semibold">
                 {a.test_case.id}
               </span>
             )}
             {a.report?.kind && (
               <span data-testid="support-annotation-kind"
-                className="bg-muted text-muted-foreground shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold">
+                className="bg-muted text-muted-foreground shrink-0 rounded-full px-1.5 py-0.5 text-[12px] font-semibold">
                 {t(`report.kinds.${a.report.kind}`)}
               </span>
             )}
           </span>
           {a.location?.crumbs.length
             ? <span data-testid="support-annotation-crumbs" title={a.location.crumbs.join(" › ")}
-                className="text-muted-foreground truncate text-[11px]">{a.location.crumbs.slice(1, -1).join(" › ")}</span>
-            : <span className="text-muted-foreground truncate font-mono text-[11px]">{a.path}</span>}
+                className="text-muted-foreground truncate text-[12px]">{a.location.crumbs.slice(1, -1).join(" › ")}</span>
+            : <span className="text-muted-foreground truncate font-mono text-[12px]">{a.path}</span>}
           <span className="line-clamp-2 text-[12px] leading-snug whitespace-pre-line">{a.note}</span>
         </span>
       </div>
       <details className="group mt-1.5">
         <summary className={cn("text-primary w-fit cursor-pointer list-none rounded-md text-[12px] font-medium", FOCUS)}>{t("moreDetails")}</summary>
-        <dl className="text-muted-foreground mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[11px]">
+        <dl className="text-muted-foreground mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12px]">
           <dt>{t("details.note")}</dt><dd className="text-foreground whitespace-pre-line break-words">{a.note}</dd>
           {(["did", "expected", "happened"] as const).map((f) => a.report?.[f] && (
             <Fragment key={f}><dt>{t(`report.${f}`)}</dt><dd className="text-foreground break-words">{a.report[f]}</dd></Fragment>
@@ -176,7 +176,7 @@ export function FileCard({ file, onDownloadFailed }: { file: SupportAttachmentVi
         : <span className="bg-muted grid size-10 shrink-0 place-items-center rounded-lg"><FileIcon mime={file.mime} /></span>}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[13px] font-medium">{file.name}</span>
-        <span className="text-muted-foreground block text-[11px] tabular-nums">{formatBytes(file.size)}</span>
+        <span className="text-muted-foreground block text-[12px] tabular-nums">{formatBytes(file.size)}</span>
       </span>
       <button type="button" onClick={() => { download(file).catch(() => onDownloadFailed?.()); }}
         aria-label={t("download", { name: file.name })} title={t("downloadShort")}

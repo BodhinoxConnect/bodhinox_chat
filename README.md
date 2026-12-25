@@ -25,23 +25,19 @@ This foundation uses the official Meta integration from the upstream project. Wa
 
 ## Local setup
 
-Use Node.js 24.11 or newer within the 24.x series. From a fresh checkout:
+Use Node.js 24.11 or newer within the 24.x series, with Docker Desktop running. From a fresh checkout:
 
 ```sh
 npm ci
-cp .env.local.example .env.local
-# Fill server-only credentials. Never commit .env.local.
-npm run db:preflight
-npm run db:migrate
-npm run db:roles
+npm run setup:local   # local Docker database and mailbox; writes .env.local and .env.test
 npm run dev
 ```
 
-Working from more than one computer? Follow [docs/two-system-workflow.md](docs/two-system-workflow.md) for the branch, pull request and sync routine that avoids conflicts.
+Every computer and developer follows [docs/team-workflow.md](docs/team-workflow.md): setup, the local database, and the way from a new branch to `main`.
 
 Run `npm run worker` in a second terminal. It handles persisted incoming messages, broadcasts, scheduled automation, delayed executions, flow timeout sweeps and webhook deliveries.
 
-For this Railway database, the local public endpoint is `iriguchi.proxy.rlwy.net:26854`. `5432` is the database container's private port. Set `sslrootcert` to the absolute path of `deploy/railway-postgres-ca.crt`, with `sslmode=verify-ca&uselibpqcompat=true`. Certificate-chain verification remains enabled. The project CA is public; database passwords remain secret.
+Operators only, never for building or testing: the public endpoint of the Railway database is `iriguchi.proxy.rlwy.net:26854`. `5432` is the database container's private port. Set `sslrootcert` to the absolute path of `deploy/railway-postgres-ca.crt`, with `sslmode=verify-ca&uselibpqcompat=true`. Certificate-chain verification remains enabled. The project CA is public; database passwords remain secret.
 
 Generate independent role passwords and RSA JWT keys. `DATABASE_URL`, `AUTH_DATABASE_URL` and `WORKER_DATABASE_URL` must use `bodhinox_app`, `bodhinox_auth` and `bodhinox_worker`. The owner credential belongs only in `MIGRATION_DATABASE_URL` for operator migration commands. Deployed web and worker services do not receive it.
 

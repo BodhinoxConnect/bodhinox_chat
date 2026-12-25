@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label';
 import { STAGE5_LIMITS } from '@/types';
 
 export function KeywordEditor({ id, label, words, builtInText, helpText, disabled, onChange }: {
-  id: string; label: string; words: string[]; builtInText: string; helpText: string; disabled: boolean; onChange: (words: string[]) => void;
+  id: string; label: string; words: string[]; builtInText: string; helpText?: string; disabled: boolean; onChange: (words: string[]) => void;
 }) {
   const [draft, setDraft] = useState('');
   const add = () => {
@@ -31,7 +31,7 @@ export function KeywordEditor({ id, label, words, builtInText, helpText, disable
       <p className="text-muted-foreground text-xs">{builtInText}</p>
       <div className="flex flex-wrap gap-1.5" aria-live="polite">
         {words.map((word) => (
-          <Badge key={word} variant="secondary" className="gap-1">
+          <Badge key={word} variant="secondary" className="h-auto min-h-6 gap-1 overflow-visible whitespace-normal py-1">
             {word}
             {!disabled && (
               <button type="button" aria-label={`${label}: ${word}`}
@@ -47,7 +47,7 @@ export function KeywordEditor({ id, label, words, builtInText, helpText, disable
         <Input id={id} value={draft} maxLength={STAGE5_LIMITS.consentKeywordChars} onChange={(e) => setDraft(e.target.value)}
           onKeyDown={onKey} onBlur={add} disabled={words.length >= STAGE5_LIMITS.consentKeywords} />
       )}
-      <p className="text-muted-foreground text-xs">{helpText}</p>
+      {helpText && <p className="text-muted-foreground text-xs">{helpText}</p>}
     </div>
   );
 }

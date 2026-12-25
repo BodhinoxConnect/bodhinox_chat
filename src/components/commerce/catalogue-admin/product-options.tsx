@@ -8,9 +8,9 @@
  * seller confirms first (they are archived, never deleted). Each row opens for
  * the rest of its settings (old price, tax, HSN, weight, picture, pre-order).
  */
-import { Fragment, useState } from "react";
+import { Fragment, cloneElement, isValidElement, useState } from "react";
 import { ChevronDown, ChevronUp, Plus, X } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,8 +20,12 @@ import { Label } from "@/components/ui/label";
 import {
   comboCount, mapRows, MAX_OPTION_NAMES, MAX_OPTION_VALUES, MAX_VARIANTS, optionCombos, type ProductOption,
 } from "@/lib/commerce/catalogue/variant-matrix";
+import { formatMoney } from "@/lib/format/money";
+import { moneyInput } from "./catalogue-format";
 import { freshRow, imageKey, type FormImage, type ProductFormState, type RowErrorKey, type VariantRow } from "./product-form-state";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
+import { DatePicker } from "@/components/ui/date-picker";
 
 type Patch = (fn: (f: ProductFormState) => Partial<ProductFormState>) => void;
 
@@ -174,7 +178,7 @@ export function VariantMatrix({ form, update, currency, readOnly, errors, physic
                     ) : <span className="text-xs text-muted-foreground">{t("madeToOrder")}</span>}
                   </td>
                   <td className="px-3 py-2">
-                    <Input aria-label={t("skuFor", { variant: rowLabel(r) })} aria-invalid={bad.has("sku")} className="h-9 w-36 font-mono" maxLength={64}
+                    <Input aria-label={t("skuFor", { variant: rowLabel(r) })} aria-invalid={bad.has("sku")} className="h-9 w-full min-w-44 font-mono" maxLength={64}
                       value={r.sku} placeholder={t("skuAuto")} readOnly={readOnly} onChange={(e) => setRow(r.key, { sku: e.target.value })} />
                   </td>
                   <td className="px-1 py-2">
@@ -210,14 +214,14 @@ export function VariantDetails({ row, images, currency, readOnly, physical, erro
   row: VariantRow; images: FormImage[]; currency: string | null; readOnly: boolean; physical: boolean; errors: Set<RowErrorKey>;
   onChange: (patch: Partial<VariantRow>) => void;
   /** Show only these groups (the single-variant sections); all when omitted. */
-  only?: Array<"compareAt" | "tax" | "weight" | "track" | "image" | "preorder">;
+  only?: Array<"compareAt" | "cost" | "tax" | "weight" | "track" | "image" | "preorder">;
 }) {
   const t = useTranslations("Commerce.catalogue.form");
   const show = (k: NonNullable<typeof only>[number]) => !only || only.includes(k);
   const field = (key: RowErrorKey, label: string, input: React.ReactNode) => (
     <div className="space-y-1">
       <Label className="text-xs">{label}</Label>
-      {input}
+      {isValidElement<{ "aria-label"?: string }>(input) && input.type === Input ? cloneElement(input, { "aria-label": label }) : input}
       {errors.has(key) && <p className="text-xs text-destructive">{t(`invalid.${key}`)}</p>}
     </div>
   );
@@ -233,6 +237,7 @@ export function VariantDetails({ row, images, currency, readOnly, physical, erro
         {show("weight") && field("weight", t("weight"), <Input inputMode="numeric" value={row.weight} readOnly={readOnly}
           onChange={(e) => onChange({ weight: e.target.value })} />)}
       </div>
+      {show("cost") && <CostFields row={row} currency={currency} readOnly={readOnly} errors={errors} onChange={onChange} />}
       {show("track") && (
         <label className="flex min-h-11 items-center gap-2 text-sm sm:min-h-0">
           <Checkbox checked={row.track} disabled={readOnly} onCheckedChange={(checked) => onChange({ track: checked })} />
@@ -264,24 +269,82 @@ export function VariantDetails({ row, images, currency, readOnly, physical, erro
   );
 }
 
+/** What one unit costs the seller, with the margin it leaves, and the barcode. Staff only: buyers never see the cost. */
+export function CostFields({ row, currency, readOnly, errors, onChange }: {
+  row: VariantRow; currency: string | null; readOnly: boolean; errors: Set<RowErrorKey>; onChange: (patch: Partial<VariantRow>) => void;
+}) {
+  const t = useTranslations("Commerce.catalogue.form");
+  const locale = useLocale();
+  const price = moneyInput(row.price, currency), cost = moneyInput(row.cost, currency);
+  const margin = currency && price && typeof cost === "number"
+    ? t("margin", { amount: formatMoney(price - cost, currency, { locale }), percent: Math.round(((price - cost) / price) * 100) }) : null;
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <div className="space-y-1">
+        <Label htmlFor={`pf-cost-${row.key}`} className="text-xs">{t("cost")}</Label>
+        <Input id={`pf-cost-${row.key}`} inputMode="decimal" value={row.cost} readOnly={readOnly || !currency} aria-invalid={errors.has("cost")}
+          onChange={(e) => onChange({ cost: e.target.value })} />
+        {errors.has("cost") && <p className="text-xs text-destructive">{t("invalid.cost")}</p>}
+        <p className="text-xs text-muted-foreground">{margin ?? t("costHint")}</p>
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor={`pf-barcode-${row.key}`} className="text-xs">{t("barcode")}</Label>
+        <Input id={`pf-barcode-${row.key}`} className="font-mono" maxLength={32} value={row.barcode} readOnly={readOnly} aria-invalid={errors.has("barcode")}
+          onChange={(e) => onChange({ barcode: e.target.value })} />
+        {errors.has("barcode") && <p className="text-xs text-destructive">{t("invalid.barcode")}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** Price, stock and weight typed once and put on every variant; a box left empty changes nothing. */
+export function SetAllVariants({ update, currency }: { update: Patch; currency: string | null }) {
+  const t = useTranslations("Commerce.catalogue.form");
+  const [values, setValues] = useState({ price: "", stock: "", weight: "" });
+  const patch = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim()));
+  const apply = () => {
+    update((f) => ({ rows: f.rows.map((r) => ({ ...r, ...patch, ...(!r.track && { stock: r.stock }) })) }));
+    setValues({ price: "", stock: "", weight: "" });
+  };
+  const box = (k: keyof typeof values, label: string, decimal = false) => (
+    <div className="space-y-1">
+      <Label htmlFor={`pf-all-${k}`} className="text-xs">{label}</Label>
+      <Input id={`pf-all-${k}`} className="h-9 w-28" inputMode={decimal ? "decimal" : "numeric"} value={values[k]} disabled={k === "price" && !currency}
+        onChange={(e) => setValues((v) => ({ ...v, [k]: e.target.value }))}
+        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); apply(); } }} />
+    </div>
+  );
+  return (
+    <fieldset className="space-y-1">
+      <legend className="text-xs font-medium text-foreground">{t("setAll")}</legend>
+      <div className="flex flex-wrap items-end gap-2">
+        {box("price", t("price", { currency: currency ?? "—" }), true)}
+        {box("stock", t("stock"))}
+        {box("weight", t("weight"))}
+        <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-9" disabled={!Object.keys(patch).length} onClick={apply}>{t("apply")}</Button>
+      </div>
+    </fieldset>
+  );
+}
+
 export function PreorderFields({ row, readOnly, errors, onChange }: {
   row: Pick<VariantRow, "preorder" | "shipDate" | "cap">; readOnly: boolean; errors: Set<RowErrorKey>; onChange: (patch: Partial<VariantRow>) => void;
 }) {
   const t = useTranslations("Commerce.catalogue.form");
   return (
     <div className="space-y-2">
-      <label className="flex items-start gap-2 text-sm">
-        <Checkbox className="mt-0.5" checked={row.preorder} disabled={readOnly} onCheckedChange={(checked) => onChange({ preorder: checked })} />
+      <label className="flex items-start justify-between gap-3 text-sm">
         <span>
           <span className="block font-medium">{t("preorder")}</span>
           <span className="block text-xs text-muted-foreground">{t("preorderHint")}</span>
         </span>
+        <Switch checked={row.preorder} disabled={readOnly} aria-label={t("preorder")} onCheckedChange={(on) => onChange({ preorder: !!on })} />
       </label>
       {row.preorder && (
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">
             <Label className="text-xs">{t("preorderShipDate")}</Label>
-            <Input type="date" value={row.shipDate} readOnly={readOnly} onChange={(e) => onChange({ shipDate: e.target.value })} />
+            <DatePicker label={t("preorderShipDate")} value={row.shipDate} onChange={(v) => onChange({ shipDate: v })} disabled={readOnly} variant="field" />
             {errors.has("preorderShipDate") && <p className="text-xs text-destructive">{t("invalid.preorderShipDate")}</p>}
           </div>
           <div className="space-y-1">

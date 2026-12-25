@@ -6,10 +6,10 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { ChevronRight, PhoneIncoming, PhoneMissed, PhoneOutgoing } from 'lucide-react';
 
+import { CALL_ROW } from '@/components/calls/call-history/call-row';
 import { formatCallDuration } from '@/components/calls/call-history/format';
 import { Badge } from '@/components/ui/badge';
 import { Bdi, Ltr } from '@/components/ui/bdi';
-import { TableCell, TableRow } from '@/components/ui/table';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { cn } from '@/lib/utils';
 import type { VoiceCallListItem } from '@/lib/voice/call-list';
@@ -74,41 +74,40 @@ export function VoiceCallRow({ call }: { call: VoiceCallListItem }) {
   const tHistory = useTranslations('Calls.history');
   const tLine = useTranslations('Calls.line');
   const { formatDate } = useWorkspaceTime();
-  const started = formatDate(call.started_at, 'datetime');
+  const time = formatDate(call.started_at, 'time');
+  const duration = formatCallDuration(call.duration_seconds, tLine);
   // `returned` is set for missed calls only, a call our side failed to answer included.
   const missed = call.returned !== null;
   const Icon = missed ? PhoneMissed : call.direction === 'inbound' ? PhoneIncoming : PhoneOutgoing;
+  const red = 'text-red-600 dark:text-red-400';
   return (
-    <TableRow data-call-row={call.id} data-call-kind="voice">
-      <TableCell className="max-w-42 sm:max-w-80">
-        <span className="flex min-w-0 items-center gap-2.5">
-          <Icon aria-hidden className={cn('text-muted-foreground size-4 shrink-0', missed && 'text-red-500')} />
-          <span className="min-w-0">
-            <span className={cn('text-foreground block truncate text-sm font-medium', CUT_NAME)}><VoiceCaller call={call} /></span>
-            {call.channel === 'web_test'
-              ? <span className="text-muted-foreground block truncate text-xs"><VoiceStarter call={call} /></span>
-              : call.line && <span className="text-muted-foreground hidden truncate text-xs sm:block"><Bdi>{call.line.label}</Bdi></span>}
-            <span className="text-muted-foreground block text-xs sm:hidden">{started}</span>
-          </span>
+    <div role="listitem" data-call-row={call.id} data-call-kind="voice" className={CALL_ROW}>
+      <span aria-hidden className={cn('bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-full', missed && red)}>
+        <Icon className="size-4" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={cn('block truncate text-[15px] font-medium', CUT_NAME, missed ? red : 'text-foreground')}><VoiceCaller call={call} /></span>
+        <span className="text-muted-foreground block truncate text-[13px]">
+          <span className="tabular-nums min-[360px]:hidden">{time}{' · '}</span>
+          <span className={cn(missed && `font-medium ${red}`)} data-voice-result={call.status}>{t(`results.${voiceResult(call)}`)}</span>
+          {call.channel === 'web_test'
+            ? <span className="hidden min-[360px]:inline">{' · '}<VoiceStarter call={call} /></span>
+            : call.line && <span className="hidden min-[360px]:inline">{' · '}<Bdi>{call.line.label}</Bdi></span>}
+          {call.answered_at && call.agent && <span className="hidden sm:inline">{' · '}<Bdi>{call.agent.name}</Bdi></span>}
         </span>
-      </TableCell>
-      <TableCell>
-        <span className="flex flex-wrap items-center gap-1.5">
+        <span className="mt-1 flex flex-wrap items-center gap-1.5">
           <VoiceBadges call={call} />
-          <Badge variant="secondary" className={wrapping} data-voice-result={call.status}>{t(`results.${voiceResult(call)}`)}</Badge>
-          {call.returned === false && <Badge variant="destructive" className={wrapping} data-call-not-returned>{tHistory('notReturned')}</Badge>}
+          {call.returned === false && <Badge variant="outline" className={wrapping} data-call-not-returned>{tHistory('notReturned')}</Badge>}
         </span>
-      </TableCell>
-      <TableCell className="text-muted-foreground hidden lg:table-cell">{call.answered_at && call.agent ? <Bdi>{call.agent.name}</Bdi> : '–'}</TableCell>
-      <TableCell className="text-muted-foreground hidden tabular-nums md:table-cell">{formatCallDuration(call.duration_seconds, tLine) || '–'}</TableCell>
-      <TableCell className="text-muted-foreground hidden tabular-nums sm:table-cell">{started}</TableCell>
-      <TableCell className="text-end">
-        <Link href={voiceCallPath(call.id)} data-voice-call-open
-          className="text-primary relative inline-flex min-h-11 min-w-11 items-center justify-end text-sm font-medium whitespace-nowrap hover:underline sm:min-h-0">
-          <span className="max-sm:sr-only">{t('openCall')}</span>
-          <ChevronRight aria-hidden className="size-5 sm:hidden rtl:-scale-x-100" />
-        </Link>
-      </TableCell>
-    </TableRow>
+      </span>
+      <span className="shrink-0 text-end tabular-nums max-[359px]:hidden">
+        <span className="text-muted-foreground block text-[13px]">{time}</span>
+        {duration && <span className="text-muted-foreground hidden text-xs sm:block">{duration}</span>}
+      </span>
+      <Link href={voiceCallPath(call.id)} data-voice-call-open aria-label={t('openCall')} title={t('openCall')}
+        className="text-primary hover:bg-primary/10 focus-visible:ring-ring/50 flex size-9 shrink-0 items-center justify-center rounded-full transition-colors outline-none focus-visible:ring-3 pointer-coarse:size-11">
+        <ChevronRight aria-hidden className="size-[18px] rtl:-scale-x-100" />
+      </Link>
+    </div>
   );
 }

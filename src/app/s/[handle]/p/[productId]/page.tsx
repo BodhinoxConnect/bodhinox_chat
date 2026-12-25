@@ -5,22 +5,26 @@ import { permanentRedirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { BrowseBeacon } from '@/components/shop-public/browse-beacon';
 import { ProductBuy } from '@/components/shop-public/product-buy';
-import { ProductCard, ProductGrid } from '@/components/shop-public/product-card';
-import { ProductReviewsSection } from '@/components/shop-public/product-reviews';
+import { ProductMedia } from '@/components/shop-public/product-gallery';
+import { ReviewsBlock, TogetherBlock } from '@/components/shop-public/product-extras';
+import { PageSections } from '@/components/shop-public/page-sections';
 import { RecordRecentlyViewed } from '@/components/shop-public/recently-viewed';
+import type { ShopT } from '@/components/shop-public/shop-link';
 import { shouldReportBrowse } from '@/lib/commerce/browse-reminder-config';
 import { loadShopProduct } from '@/lib/commerce/public-shop';
 import { shopLinker } from '@/lib/commerce/shop-base-url';
 import { notFoundOrRedirect } from '@/lib/commerce/shop-not-found';
-import { categoryPath, isUuidShaped, jsonLdScript, productPath } from '@/lib/commerce/shop-paths';
+import { runningOffers } from '@/lib/commerce/shop-offers';
+import { moduleOf, type ShopModuleId } from '@/lib/commerce/shop-sections';
+import { categoryPath, isUuidShaped, jsonLdScript, productPath, withCampaign, type AddressQuery } from '@/lib/commerce/shop-paths';
 import { absoluteUrl, productJsonLd, productListing, shopOrigin } from '@/lib/commerce/shop-seo';
 
 export const dynamic = 'force-dynamic';
 
 // `productId` is the address segment: the product's slug, or its id from an old link (answered with a 308 to the slug address).
-type Props = { params: Promise<{ handle: string; productId: string }> };
+type Props = { params: Promise<{ handle: string; productId: string }>; searchParams: Promise<AddressQuery> };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params }: Pick<Props, 'params'>): Promise<Metadata> {
   const { handle, productId } = await params;
   const page = await loadShopProduct(handle, productId);
   if (!page) return { robots: { index: false, follow: false } };
@@ -36,24 +40,36 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function ShopProductPage({ params }: Props) {
+export default async function ShopProductPage({ params, searchParams }: Props) {
   const { handle, productId } = await params;
   const page = await loadShopProduct(handle, productId);
-  if (!page) return notFoundOrRedirect(handle, `/p/${productId}`);
-  // An old id link moves for good to the readable address (308).
-  if (isUuidShaped(productId) && page.product.slug) permanentRedirect(productPath(handle, page.product));
-  const t = await getTranslations('ShopPublic');
+  if (!page) return notFoundOrRedirect(handle, `/p/${productId}`, await searchParams);
+  // An old id link moves for good to the readable address (308), keeping its campaign words.
+  if (isUuidShaped(productId) && page.product.slug) permanentRedirect(withCampaign(productPath(handle, page.product), await searchParams));
+  const t = await getTranslations('ShopPublic') as unknown as ShopT;
   const link = await shopLinker(handle);
   const locale = await getLocale();
   const { product, reviews } = page;
-  const summary = reviews.summary;
+  const on = (id: ShopModuleId) => moduleOf(page.shop.modules, id).on;
   // v1.4-b: only a buyer with an account cookie reports the view (the server checks the session).
-  const remind = shouldReportBrowse((await headers()).get('cookie'));
+  const remind = !page.shop.preview && shouldReportBrowse((await headers()).get('cookie'));
+  // What the search engines are told: the product (with its brand, barcode and latest reviews; the shop's answers stay out) and the trail to it.
+  const [productLd, ...otherLd] = productJsonLd({ handle, shopName: page.shop.name, currency: page.shop.currency, product, seo: page.seo }, shopOrigin(), link);
+  const ld = [{
+    ...productLd,
+    ...(page.seo.brand && { brand: { '@type': 'Brand', name: page.seo.brand } }),
+    ...(page.seo.gtin && { gtin: page.seo.gtin }),
+    ...(on('reviews') && reviews.latest.length && { review: reviews.latest.slice(0, 5).map((r) => ({
+      '@type': 'Review', reviewRating: { '@type': 'Rating', ratingValue: r.rating, bestRating: 5, worstRating: 1 },
+      author: { '@type': 'Person', name: r.reviewer ?? t('reviews.customer') }, datePublished: r.date, ...(r.body && { reviewBody: r.body }),
+    })) }),
+  }, ...otherLd];
+  const alts = Object.fromEntries(product.images.flatMap((url, i) => (product.imageAlts?.[i] ? [[url, product.imageAlts[i]]] : [])));
   return (
     <div className="flex flex-col gap-10">
       {/* JSON is escaped for a script body (no "</script>" break-out): jsonLdScript. */}
-      <script type="application/ld+json" dangerouslySetInnerHTML={{
-        __html: jsonLdScript(productJsonLd({ handle, shopName: page.shop.name, currency: page.shop.currency, product, seo: page.seo }, shopOrigin(), link)) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(ld) }} />
+      <PageSections handle={handle} page="product" design={page.design} above />
       <nav aria-label={t('breadcrumb')} className="text-sm opacity-70">
         <Link href={`/s/${handle}`} className="hover:underline">{t('home')}</Link>
         {product.categoryId && product.categoryName && (
@@ -63,23 +79,16 @@ export default async function ShopProductPage({ params }: Props) {
           </>
         )}
       </nav>
+      <ProductMedia alts={alts} video={page.video}>
       <ProductBuy handle={handle} product={product} currency={page.shop.currency} canNotify={page.shop.ordering.whatsapp}
-        layout={page.shop.theme.layout} whatsappPhone={page.shop.whatsappPhone} />
+        layout={page.shop.theme.layout} whatsappPhone={page.shop.whatsappPhone} modules={page.shop.modules} main={page.main} offers={page.offers && runningOffers(page.offers)} cod={page.cod} taxIncluded={page.shop.pricesIncludeTax} />
+      </ProductMedia>
       <RecordRecentlyViewed handle={handle} productId={product.id} />
       {remind && <BrowseBeacon handle={handle} productId={product.id} />}
-      <ProductReviewsSection reviews={reviews} locale={locale} timeZone={page.shop.timeZone} labels={{
-        title: t('reviews.title'), customer: t('reviews.customer'), stars: (rating) => t('reviews.stars', { rating }),
-        average: summary ? t('reviews.average', { average: summary.average }) : '', count: summary ? t('reviews.count', { count: summary.count }) : '',
-      }} />
-      {page.boughtTogether.length > 0 && (
-        <section className="flex flex-col gap-4">
-          <h2 className="text-xl font-semibold" style={{ fontFamily: 'var(--shop-font-heading)' }}>{t(page.togetherIsRelated ? 'related' : 'boughtTogether')}</h2>
-          <ProductGrid columns={page.shop.theme.layout.columns}>
-            {page.boughtTogether.map((p) => <ProductCard key={p.id} handle={handle} product={p} currency={page.shop.currency}
-              layout={page.shop.theme.layout} locale={locale} labels={{ soldOut: t('soldOut'), from: t('from') }} />)}
-          </ProductGrid>
-        </section>
-      )}
+      {on('reviews') && <ReviewsBlock reviews={reviews} locale={locale} timeZone={page.shop.timeZone} t={t} linked={page.shop.theme.design?.prices?.stars} noCount={!!page.shop.theme.design?.stars?.count} look={page.shop.theme.layout.look?.stars} />}
+      {on('bought_together') && <TogetherBlock products={page.boughtTogether} related={page.togetherIsRelated} handle={handle} currency={page.shop.currency}
+        layout={page.shop.theme.layout} locale={locale} t={t} picked={page.picked} />}
+      <PageSections handle={handle} page="product" design={page.design} />
     </div>
   );
 }

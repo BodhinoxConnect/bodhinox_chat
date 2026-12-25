@@ -8,7 +8,7 @@
  * first photo is the cover. Up to ten.
  */
 import { useRef, useState } from "react";
-import { Camera, ChevronLeft, ChevronRight, ImagePlus, Library, Link2, Loader2, Trash2 } from "lucide-react";
+import { Camera, ChevronLeft, ChevronRight, Captions, ImagePlus, Library, Link2, Loader2, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
@@ -30,6 +30,7 @@ export function ProductPhotos({ images, onChange, readOnly }: {
   const [dropActive, setDropActive] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
+  const [altOpen, setAltOpen] = useState(false);
   const [url, setUrl] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
@@ -65,7 +66,7 @@ export function ProductPhotos({ images, onChange, readOnly }: {
 
   return (
     <div
-      className={`space-y-3 rounded-xl border border-dashed p-3 ${dropActive ? "border-primary bg-primary/5" : "border-border"}`}
+      className={`space-y-3 rounded-2xl border border-dashed p-3 ${dropActive ? "border-primary bg-primary/5" : "border-border"}`}
       onDragOver={(e) => { if (!readOnly && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDropActive(true); } }}
       onDragLeave={() => setDropActive(false)}
       onDrop={(e) => {
@@ -82,7 +83,7 @@ export function ProductPhotos({ images, onChange, readOnly }: {
             onDragOver={(e) => { if (dragFrom !== null) e.preventDefault(); }}
             onDrop={(e) => { if (dragFrom === null) return; e.preventDefault(); e.stopPropagation(); move(dragFrom, i); setDragFrom(null); }}
             onDragEnd={() => setDragFrom(null)}
-            className={`group relative h-24 w-24 overflow-hidden rounded-lg border border-border bg-muted ${dragFrom === i ? "opacity-50" : ""}`}>
+            className={`group relative h-24 w-24 pointer-coarse:size-35 overflow-hidden rounded-lg border border-border bg-muted ${dragFrom === i ? "opacity-50" : ""}`}>
             {img.display
               // eslint-disable-next-line @next/next/no-img-element -- seller-provided https or library images
               ? <img src={img.display} alt="" className="size-full object-cover" referrerPolicy="no-referrer" loading="lazy" />
@@ -105,12 +106,31 @@ export function ProductPhotos({ images, onChange, readOnly }: {
           </li>
         ))}
         {Array.from({ length: uploading }, (_, i) => (
-          <li key={`up-${i}`} className="flex h-24 w-24 animate-pulse items-center justify-center rounded-lg bg-muted" aria-label={t("uploading")}>
+          <li key={`up-${i}`} className="flex h-24 w-24 pointer-coarse:size-35 animate-pulse items-center justify-center rounded-lg bg-muted" aria-label={t("uploading")}>
             <Loader2 className="size-5 animate-spin text-muted-foreground" />
           </li>
         ))}
       </ul>
       {images.length === 0 && uploading === 0 && <p className="text-sm text-muted-foreground">{t("empty")}</p>}
+      {images.length > 0 && (altOpen || readOnly) && (
+        <div className="space-y-2">
+          {(altOpen || images.some((i) => i.alt)) && (
+            <>
+              <p className="text-xs text-muted-foreground">{t("describeHint")}</p>
+              {images.map((img, i) => (
+                <div key={"media_id" in img ? img.media_id : `${img.url}-${i}`} className="flex items-center gap-2">
+                  {img.display
+                    // eslint-disable-next-line @next/next/no-img-element -- seller-provided https or library images
+                    ? <img src={img.display} alt="" className="size-9 shrink-0 rounded border border-border object-cover" referrerPolicy="no-referrer" loading="lazy" />
+                    : <span className="size-9 shrink-0 rounded border border-border" />}
+                  <Input value={img.alt ?? ""} maxLength={200} readOnly={readOnly} aria-label={t("describeN", { n: i + 1 })} placeholder={t("describeN", { n: i + 1 })}
+                    className="min-w-0 flex-1" onChange={(e) => { const alt = e.target.value; onChange((imgs) => imgs.map((x, j) => (j === i ? { ...x, alt } : x))); }} />
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+      )}
       {!readOnly && (
         <>
           <div className="flex flex-wrap gap-2">
@@ -130,6 +150,11 @@ export function ProductPhotos({ images, onChange, readOnly }: {
             <Button type="button" variant="ghost" className="min-h-11 sm:min-h-9" disabled={room <= 0} aria-expanded={linkOpen} onClick={() => setLinkOpen((o) => !o)}>
               <Link2 className="size-4" />{t("link")}
             </Button>
+            {images.length > 0 && (
+              <Button type="button" variant="ghost" className="min-h-11 sm:min-h-9" aria-expanded={altOpen} onClick={() => setAltOpen((o) => !o)}>
+                <Captions className="size-4" />{t("describe")}
+              </Button>
+            )}
           </div>
           {linkOpen && (
             <div className="flex flex-wrap gap-2">

@@ -299,23 +299,22 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
           iconSize={15}
           className="rounded-lg"
         />
-        <span className="flex min-w-0 items-center gap-1.5">
+        <span className="min-w-0">
+          <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate text-[13px] font-semibold leading-tight text-foreground">
             {t(`nodes.${node.node_type}.label`)}
           </span>
           {channelLabel && channelScope !== 'any' && <ChannelGlyph channel={channelScope} title={channelLabel} className="size-3.5 shrink-0" />}
-        </span>
-        {isEntry && (
-          <span className="ml-auto shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-[10px] font-semibold text-primary">
-            {t('badgeEntry')}
           </span>
-        )}
+          {/* Under the name: beside it, with the buttons' room kept free, the name was cut to two letters. */}
+          {isEntry && <span className="block text-[11px] font-semibold leading-tight text-primary">{t('badgeEntry')}</span>}
+        </span>
         {openPreviewAt && (
           // The eye: this step in the phone Preview, starting here. Shown on hover and while selected (always on touch).
           <button type="button" onClick={(event) => { event.stopPropagation(); openPreviewAt(node.node_key); }}
             aria-label={t('previewFromHere')} title={t('previewFromHere')}
             className={cn('nodrag nopan flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-[opacity,background-color,color] hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:opacity-100',
-              isEntry ? '' : 'ml-auto', selected ? 'opacity-100' : 'opacity-0 group-hover/card:opacity-100')}>
+              'ml-auto', selected ? 'opacity-100' : 'opacity-0 group-hover/card:opacity-100')}>
             <Eye className="size-4" aria-hidden />
           </button>
         )}
@@ -324,7 +323,7 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
           <button type="button" onClick={(event) => { event.stopPropagation(); deleteStep(node.node_key); }}
             aria-label={t('deleteNode')} title={t('deleteNode')}
             className={cn('nodrag nopan flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-[opacity,background-color,color] hover:bg-red-500/10 hover:text-red-600 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:opacity-100 dark:hover:text-red-400',
-              !openPreviewAt && !isEntry && 'ml-auto', selected ? 'opacity-100' : 'opacity-0 group-hover/card:opacity-100')}>
+              !openPreviewAt && 'ml-auto', selected ? 'opacity-100' : 'opacity-0 group-hover/card:opacity-100')}>
             <Trash2 className="size-4" aria-hidden />
           </button>
         )}
@@ -1339,7 +1338,7 @@ function FlowCanvasInner({ phone }: { phone: boolean }) {
             maskStrokeWidth={1.5}
             className={cn('!border-border !bg-card !overflow-hidden !rounded-xl !border !shadow-sm !bottom-16 transition-[margin]', sidePanel && '!mr-[392px]')}
           />}
-          {/* Top right: the one primary action, "+ Add step" (left of the step panel when it is open). */}
+          {/* Top right: "+ Add step" as an outline button (Set live is the one filled button), left of the step panel when it is open. */}
           <Panel position="top-right" className={cn('!top-4 transition-[right] duration-200', sidePanel ? '!right-[404px]' : '!right-4')}>
             <div className="flex flex-col items-center gap-2">
               {phone ? (
@@ -1458,7 +1457,7 @@ const PANEL_ROOM = 404;
 const SIDE_PANEL = 'soft-fields absolute top-3 right-3 bottom-3 z-20 flex w-[380px] max-w-[calc(100%-1.5rem)] min-h-0 flex-col overflow-hidden rounded-[20px] border border-border/80 bg-card shadow-[0_24px_60px_-20px_rgb(15_23_42/0.35)]';
 /** The same editors on a phone: a sheet from the bottom, at most SHEET_FRACTION of the canvas. */
 const PHONE_SHEET = 'soft-fields absolute inset-x-0 bottom-0 z-20 flex max-h-[70%] min-h-0 flex-col overflow-hidden rounded-t-[20px] border-t border-border/80 bg-card pb-[env(safe-area-inset-bottom)] shadow-[0_-16px_40px_-20px_rgb(15_23_42/0.35)]';
-const ADD_STEP_BUTTON = 'inline-flex size-11 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50';
+const ADD_STEP_BUTTON = 'inline-flex size-11 items-center justify-center rounded-full border border-primary/40 bg-card text-primary shadow-md transition-[transform,background-color] hover:scale-105 hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50 dark:bg-card';
 
 /** The zoom level as a percentage; a click goes back to 100%. Its own component, so panning re-renders only it. */
 function ZoomReadout({ onReset, label }: { onReset: () => void; label: string }) {
@@ -1666,7 +1665,7 @@ function NodeInspector({
             </div>
           )}
           <fieldset disabled={readOnly} inert={readOnly} data-invalid={outlined || undefined}
-            className={cn('m-0 min-w-0 border-0 p-0', outlined && 'rounded-xl outline-2 outline-offset-4 outline-red-500/60 outline-dashed')}>
+            className={cn('m-0 flex min-w-0 flex-col gap-3 border-0 p-0', outlined && 'rounded-xl outline-2 outline-offset-4 outline-red-500/60 outline-dashed')}>
             <NodeConfigForm
               // Remount per node so per-form state (the delay unit) never carries across nodes.
               key={node.node_key}
@@ -1749,9 +1748,8 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, sh
           </fieldset>
         ) : (
           <div className="rounded-lg border border-border bg-background p-3">
-            <p className="text-xs font-medium text-foreground">{t(triggerTitleKey(trigger.trigger_type, channelScope))}</p>
-            {detail && <p className="mt-1 break-words text-xs text-muted-foreground">{detail}</p>}
-            <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => setEditing(true)} disabled={readOnly}>
+            {detail && <p className="mb-3 break-words text-xs text-foreground">{detail}</p>}
+            <Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)} disabled={readOnly}>
               {tm('edit')}
             </Button>
           </div>
@@ -1759,7 +1757,7 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, sh
       </div>
       {triggers.length > 1 && !readOnly && (
         <div className="border-border flex justify-end border-t px-3 py-3">
-          <Button variant="ghost" size="sm" onClick={() => onRemove(index)} className="text-red-400 hover:bg-red-500/10 hover:text-red-300">
+          <Button variant="ghost" size="sm" onClick={() => onRemove(index)} className="text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300">
             <Trash2 className="h-3.5 w-3.5" />{tm('removeTrigger')}
           </Button>
         </div>

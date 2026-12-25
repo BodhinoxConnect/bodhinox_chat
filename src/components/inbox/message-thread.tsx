@@ -52,14 +52,6 @@ import { INSTAGRAM_REACTION } from '@/lib/instagram/reaction-emoji';
 import { pauseActive, phoneAppPause } from '@/lib/inbox/pause-state';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
 import { OptedOutBanner } from './consent';
@@ -79,7 +71,7 @@ import {
   MessageSquare,
   ChevronDown,
   Check,
-  ArrowLeft,
+  ChevronLeft,
   PanelRight,
   Bell,
   StickyNote,
@@ -1210,6 +1202,20 @@ export function MessageThread({
   // WhatsApp opens Meta-approved templates; Instagram (which has none) opens the
   // workspace's saved card and button messages.
   const [igTemplatesOpen, setIgTemplatesOpen] = useState(false);
+  // An alert or link can open another chat under an open window: what it was opened for must never reach the next customer.
+  const [windowsFor, setWindowsFor] = useState(conversationId);
+  if (windowsFor !== conversationId) {
+    setWindowsFor(conversationId);
+    setTemplateModalOpen(false);
+    setIgTemplatesOpen(false);
+    setReminderOpen(false);
+    setExportOpen(false);
+    setBlockOpen(false);
+    spam.ask(null);
+    setHideFor(null);
+    setTaskFor(null);
+    setTicketFor(null);
+  }
   const handleOpenTemplates = useCallback(() => {
     if (isWebchat) return;
     if (isInstagram) setIgTemplatesOpen(true);
@@ -1721,7 +1727,7 @@ export function MessageThread({
           the room the thread actually has (the list and contact panel take their
           share), not on the window: the name and Resolve / assignee / ⋯ always fit;
           the handle row's extras appear as space allows. */}
-      <div className="studio-thread-header border-border bg-card flex min-h-14 items-center gap-2 border-b px-2 py-1.5 @md:gap-3 @md:px-4" data-support-area="inbox.thread.header">
+      <div className="studio-thread-header border-border bg-card flex min-h-14 flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-2 py-1.5 @md:flex-nowrap @md:gap-3 @md:px-4" data-support-area="inbox.thread.header">
         <div className="flex min-w-0 flex-1 items-center gap-2 @md:gap-3">
           {/* Back to the list — below lg, where the list and thread take turns. */}
           {onBack && (
@@ -1729,9 +1735,9 @@ export function MessageThread({
               type="button"
               onClick={onBack}
               aria-label={t('backToConversations')}
-              className="text-muted-foreground hover:bg-muted hover:text-foreground flex size-9 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 lg:hidden"
+              className="mobile-bar-circle glass text-foreground flex size-11 shrink-0 items-center justify-center rounded-full lg:hidden"
             >
-              <ArrowLeft className="h-5 w-5 rtl:-scale-x-100" />
+              <ChevronLeft className="size-6 rtl:-scale-x-100" />
             </button>
           )}
           {/* The contact: tapping the name (or avatar) opens their details, like the panel button
@@ -1743,7 +1749,8 @@ export function MessageThread({
               aria-hidden
               onClick={onToggleContactPanel}
               className={cn(
-                'relative flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold',
+                // Under 352px the name needs this room more than the initials do.
+                'relative hidden size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold @[22rem]:flex',
                 onToggleContactPanel && 'cursor-pointer',
                 avatarTone(contact.name || displayName)
               )}
@@ -1784,7 +1791,7 @@ export function MessageThread({
                   {/* Assign to: a roomy list of teammates, each with avatar, presence and last seen. */}
                   <DropdownMenuContent align="start" className="border-border bg-popover w-64 p-1.5">
                     <DropdownMenuGroup>
-                    <DropdownMenuLabel className="text-muted-foreground px-2 pt-1 pb-1.5 text-[11px] font-semibold tracking-wide uppercase">
+                    <DropdownMenuLabel className="text-muted-foreground px-2 pt-1 pb-1.5 text-xs font-semibold">
                       {t('assign')}
                     </DropdownMenuLabel>
                     {profiles.length === 0 ? (
@@ -1850,7 +1857,8 @@ export function MessageThread({
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1 @md:gap-1.5">
+        {/* The window and lead chips. A narrow pane (phones) gives them their own line under the name, so the name keeps its room. */}
+        <div className="order-last flex w-full flex-wrap items-center gap-1.5 ps-[3.5rem] @[22rem]:ps-[6.125rem] empty:hidden lg:ps-[3.375rem] @md:order-none @md:w-auto @md:shrink-0 @md:flex-nowrap @md:ps-0 lg:@md:ps-0" data-thread-chips>
           {/* Time left to reply for free (WhatsApp's 24-hour window); amber in the last hour. */}
           {headerWindow && (
             <Tooltip>
@@ -1869,9 +1877,7 @@ export function MessageThread({
               )}
             >
               <Clock className="size-3.5" aria-hidden />
-              {/* A narrow pane (phones) shows just the time so the contact's name keeps its room. */}
-              <span className="hidden @md:inline">{tChannel('expiresIn', { time: windowTimeLeft(headerWindow.remainingMs) })}</span>
-              <span aria-hidden className="@md:hidden">{windowTimeLeft(headerWindow.remainingMs)}</span>
+              <span>{tChannel('expiresIn', { time: windowTimeLeft(headerWindow.remainingMs) })}</span>
               <span className="sr-only">{headerWindowLabel}</span>
             </TooltipTrigger>
             {/* What the chip means: when the window closes and what happens then. */}
@@ -1896,8 +1902,7 @@ export function MessageThread({
               className="inline-flex h-7 shrink-0 cursor-default items-center gap-1 rounded-full bg-amber-500/15 px-2.5 text-[12px] font-semibold text-amber-700 focus-visible:outline-2 dark:text-amber-300"
             >
               <Clock className="size-3.5" aria-hidden />
-              <span className="hidden @md:inline">{tChannel('windowClosedChip')}</span>
-              <span className="sr-only @md:hidden">{tChannel('windowClosedChip')}</span>
+              <span>{tChannel('windowClosedChip')}</span>
             </TooltipTrigger>
             <TooltipContent side="bottom" className="block max-w-64 px-3 py-2 text-start leading-snug">
               <span className="block font-semibold">{tChannel('windowClosedChip')}</span>
@@ -1905,7 +1910,10 @@ export function MessageThread({
             </TooltipContent>
             </Tooltip>
           )}
-          {canSendMessages && <CallButton conversationId={conversation.id} channel={conversationChannel(conversation)} contact={contact} />}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1 @md:gap-1.5">
+          {canSendMessages && <CallButton key={`call-${conversation.id}`} conversationId={conversation.id} channel={conversationChannel(conversation)} contact={contact} />}
           {canSendMessages && (
             <button
               type="button"
@@ -1965,14 +1973,14 @@ export function MessageThread({
               className="border-border bg-popover w-64 p-1.5 slim-scroll [&_[role=menuitem]]:min-h-8 [&_[role=menuitem]]:gap-2.5 [&_[role=menuitem]]:font-medium [&_[role=separator]]:my-1"
             >
               {(folders || canSendMessages) && (
-                <div className="grid grid-cols-4 gap-1 px-0.5 pb-0.5">
+                <div className="grid grid-cols-[repeat(4,auto)] pb-0.5">
                   {folders && (
                     <DropdownMenuItem
                       onClick={() => void toggleFavourite()}
                       aria-label={isFavourite ? tFavourites('remove') : tFavourites('add')}
                       title={isFavourite ? tFavourites('remove') : tFavourites('add')}
                       data-thread-favourite
-                      className="flex-col justify-center gap-1! px-1 py-1.5 text-[11px] font-medium!"
+                      className="min-w-0 flex-col justify-center gap-1! px-0! py-1.5 text-[11px] font-medium!"
                     >
                       <PanelIcon icon={Star} tone="amber" className={cn('size-8 rounded-lg', isFavourite && '[&_svg]:fill-current')} />
                       <span className="w-full truncate text-center">{t('tileFavourite')}</span>
@@ -1984,7 +1992,7 @@ export function MessageThread({
                       disabled={busyAction}
                       aria-label={t('markUnread')}
                       title={t('markUnread')}
-                      className="flex-col justify-center gap-1! px-1 py-1.5 text-[11px] font-medium!"
+                      className="min-w-0 flex-col justify-center gap-1! px-0! py-1.5 text-[11px] font-medium!"
                     >
                       <PanelIcon icon={Mail} tone="blue" className="size-8 rounded-lg" />
                       <span className="w-full truncate text-center">{t('tileUnread')}</span>
@@ -1996,7 +2004,7 @@ export function MessageThread({
                       aria-label={tReminders('add')}
                       title={tReminders('add')}
                       data-thread-remind
-                      className="flex-col justify-center gap-1! px-1 py-1.5 text-[11px] font-medium!"
+                      className="min-w-0 flex-col justify-center gap-1! px-0! py-1.5 text-[11px] font-medium!"
                     >
                       <PanelIcon icon={Bell} tone="violet" className="size-8 rounded-lg" />
                       <span className="w-full truncate text-center">{t('tileRemind')}</span>
@@ -2008,7 +2016,7 @@ export function MessageThread({
                       disabled={busyAction}
                       aria-label={automationPaused ? t('resumeAutomation') : t('pauseAutomation')}
                       title={automationPaused ? t('resumeAutomation') : t('pauseAutomation')}
-                      className="flex-col justify-center gap-1! px-1 py-1.5 text-[11px] font-medium!"
+                      className="min-w-0 flex-col justify-center gap-1! px-0! py-1.5 text-[11px] font-medium!"
                     >
                       <PanelIcon icon={automationPaused ? PlayCircle : PauseCircle} tone="orange" className="size-8 rounded-lg" />
                       <span className="w-full truncate text-center">{automationPaused ? t('tileResume') : t('tilePause')}</span>
@@ -2044,7 +2052,7 @@ export function MessageThread({
               )}
               <DropdownMenuSeparator className="bg-border" />
               <DropdownMenuGroup>
-                <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t('menuView')}</DropdownMenuLabel>
+                <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-xs font-semibold">{t('menuView')}</DropdownMenuLabel>
                 <DropdownMenuItem onClick={toggleHideSystem} className="text-sm" data-thread-system-toggle>
                   <PanelIcon icon={hideSystem ? Eye : EyeOff} tone="slate" />
                   {hideSystem ? t('showSystemEvents') : t('hideSystemEvents')}
@@ -2062,7 +2070,7 @@ export function MessageThread({
               </DropdownMenuGroup>
               <DropdownMenuSeparator className="bg-border" />
               <DropdownMenuGroup>
-                <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t('menuContact')}</DropdownMenuLabel>
+                <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-xs font-semibold">{t('menuContact')}</DropdownMenuLabel>
                 <DropdownMenuItem onClick={() => router.push(`/contacts?contact=${encodeURIComponent(contact.id)}`)} className="text-sm">
                   <PanelIcon icon={UserRound} tone="blue" />
                   {tSidebar('viewContact')}
@@ -2144,7 +2152,7 @@ export function MessageThread({
                   {/* The same layout as the panel's Automation menu: a heading, the lengths as a
                       two-column grid of tiles with "Until I resume" across the bottom, then settings. */}
                   <DropdownMenuContent align="end" className="w-64 p-1.5">
-                    <p className="text-muted-foreground flex items-center gap-1.5 px-1.5 pt-0.5 pb-2 text-[11px] font-semibold tracking-wide uppercase">
+                    <p className="text-muted-foreground flex items-center gap-1.5 px-1.5 pt-0.5 pb-2 text-xs font-semibold">
                       <Clock className="size-3.5" aria-hidden />
                       {t('resumeLaterLabel')}
                     </p>
@@ -2196,9 +2204,7 @@ export function MessageThread({
         data-support-area="inbox.thread.messages"
       >
         {loading ? (
-          <div className="flex items-center justify-center py-12">
-            <div className="border-primary h-5 w-5 animate-spin rounded-full border-2 border-t-transparent" />
-          </div>
+          <ThreadSkeleton />
         ) : loadFailedFor === conversationId ? (
           <InlineError message={t('loadFailed')} onRetry={() => setRetryToken((n) => n + 1)} />
         ) : messages.length === 0 && !showNotesOnly ? (
@@ -2400,11 +2406,13 @@ export function MessageThread({
       {!isInstagram && !isWebchat && <OptedOutBanner contact={contact} />}
 
       {/* Khaga's summary of this chat, asked for from the contact panel: full width, above the composer. */}
-      <AiSummaryDock conversationId={conversation.id} />
+      <AiSummaryDock conversationId={conversation.id} onAddNote={canSendMessages ? threadNotes.add : undefined} />
       {collision && <CollisionBanner others={collision.others} />}
 
       {/* Composer (a blocked contact gets none: the banner above offers Unblock). */}
       {!contactBlocked && <MessageComposer
+        // A new composer for each chat: its text, attached file, recording and windows belong to one customer.
+        key={conversation.id}
         conversationId={conversation.id}
         collision={composerCollision}
         // AI auto-reply as a toolbar tool: its status, and take over / resume. Nothing without auto-reply.
@@ -2454,12 +2462,14 @@ export function MessageThread({
             canWrite={canSendMessages}
             members={noteMembers}
             revision={notesRevision}
+            onClose={() => setNotesOpen(false)}
           />
         </aside>
       )}
       </div>
 
       <TemplatePicker
+        key={conversation.id}
         open={templateModalOpen}
         onOpenChange={setTemplateModalOpen}
         onSelect={handleSendTemplate}
@@ -2488,7 +2498,7 @@ export function MessageThread({
         <TicketDialog ticket={null} link={{ message_id: ticketFor }} onClose={() => setTicketFor(null)} onSaved={() => toast.success(tTickets('created'))} />
       )}
       <ReminderDialog conversationId={conversation.id} open={reminderOpen} onOpenChange={setReminderOpen} />
-      {exportOpen && <ChatExportDialog key={conversation.id} conversationId={conversation.id} open onOpenChange={setExportOpen} />}
+      {exportOpen && <ChatExportDialog key={`export-${conversation.id}`} conversationId={conversation.id} open onOpenChange={setExportOpen} />}
       <ConfirmDialog
         open={hideFor !== null}
         onOpenChange={(open) => { if (!open) setHideFor(null); }}
@@ -2502,21 +2512,8 @@ export function MessageThread({
           if (target) await changeHidden(target, true);
         }}
       />
-      <Dialog open={blockOpen} onOpenChange={setBlockOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t('blockTitle', { name: displayName })}</DialogTitle>
-            <DialogDescription>{t('blockBody')}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setBlockOpen(false)}>{t('cancel')}</Button>
-            <Button type="button" variant="destructive" disabled={busyAction} onClick={() => void setBlocked(true)}>
-              <Ban className="h-4 w-4" aria-hidden />
-              {t('blockConfirm')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog open={blockOpen} onOpenChange={setBlockOpen} destructive title={t('blockTitle', { name: displayName })}
+        body={t('blockBody')} confirmLabel={t('blockConfirm')} onConfirm={() => setBlocked(true)} />
     </div>
   );
 }
@@ -2534,6 +2531,36 @@ function uncertainSendUpdate(response: unknown): Partial<Message> | null {
   return typeof body.message_id === 'string' && body.message_id
     ? { status: 'unknown', id: body.message_id }
     : { status: 'unknown' };
+}
+
+// The thread's shape while its messages load: bubbles on both sides, not a spinner.
+const THREAD_SKELETON: ReadonlyArray<{ mine: boolean; width: string; tall?: boolean }> = [
+  { mine: false, width: 'w-48' },
+  { mine: false, width: 'w-64', tall: true },
+  { mine: true, width: 'w-56' },
+  { mine: false, width: 'w-40' },
+  { mine: true, width: 'w-72', tall: true },
+  { mine: true, width: 'w-32' },
+];
+
+function ThreadSkeleton() {
+  const t = useTranslations('UiPrimitives');
+  return (
+    <div role="status" aria-label={t('loading')} data-thread-skeleton className="space-y-4">
+      {THREAD_SKELETON.map((bubble, index) => (
+        <div key={index} className={cn('flex', bubble.mine ? 'justify-end' : 'justify-start')}>
+          <div
+            className={cn(
+              'bg-muted max-w-[85%] animate-pulse rounded-2xl motion-reduce:animate-none',
+              bubble.width,
+              bubble.tall ? 'h-16' : 'h-10',
+              bubble.mine && 'bg-primary/10'
+            )}
+          />
+        </div>
+      ))}
+    </div>
+  );
 }
 
 /** The bubble of a refused send: uncertain, or failed with the reason the route gave (v1.3-l). */

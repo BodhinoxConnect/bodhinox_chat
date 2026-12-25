@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { AuthHeader } from '@/components/auth/auth-shell';
 
 export default function MfaPage() {
   return <Suspense fallback={null}><MfaPageInner /></Suspense>;
@@ -117,21 +117,17 @@ function MfaPageInner() {
     action('mfa-enroll', { ...(passwordSet ? { currentPassword: password } : {}), ...(method ? { method } : {}) });
   const needsPassword = passwordSet && !password;
   return (
-    <main className="bg-background flex min-h-screen items-center justify-center px-4">
-      <Card className="w-full max-w-lg">
-        <CardHeader>
-          <CardTitle>{t('title')}</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
+    <>
+      <AuthHeader title={t('title')}>
+        {t('status')}{' '}
+        {t(enabled === null ? 'statusLoading' : !enabled ? 'statusOff' : byEmail ? 'statusEmail' : byWhatsApp ? 'whatsapp.status' : 'statusOn')}
+      </AuthHeader>
+      <div className="flex flex-col gap-4">
           {enforced && (
             <p className="rounded-lg border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-sm">
               {t(enabled ? 'requiredApp' : 'required')}
             </p>
           )}
-          <p>
-            {t('status')}{' '}
-            {t(enabled === null ? 'statusLoading' : !enabled ? 'statusOff' : byEmail ? 'statusEmail' : byWhatsApp ? 'whatsapp.status' : 'statusOn')}
-          </p>
           {message && <p role="status">{message}</p>}
           {reauth && (
             <a
@@ -148,7 +144,7 @@ function MfaPageInner() {
                 {recovery.join('\n')}
               </pre>
               <Button
-                className="mt-2"
+                className="mt-3 h-11 w-full text-[15px]"
                 onClick={() => {
                   // A full load: until now this session could open nothing but this page.
                   if (policy?.enforced) window.location.assign(next);
@@ -177,6 +173,7 @@ function MfaPageInner() {
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                className="h-11 px-3.5"
               />
             </div>
           )}
@@ -191,17 +188,18 @@ function MfaPageInner() {
                 autoComplete="one-time-code"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
+                className="h-11 px-3.5"
               />
             </div>
           )}
           {enabled === false && !settingUp && (
             <>
-              <Button disabled={busy || needsPassword} onClick={() => enroll()}>
+              <Button className="h-11 w-full text-[15px]" disabled={busy || needsPassword} onClick={() => enroll()}>
                 {t('setUpApp')}
               </Button>
               {policy?.allowEmail && policy.emailAvailable && (
                 <div className="flex flex-col gap-1.5">
-                  <Button variant="outline" disabled={busy || needsPassword} onClick={() => enroll('email')}>
+                  <Button className="h-11 w-full text-[15px]" variant="outline" disabled={busy || needsPassword} onClick={() => enroll('email')}>
                     {t('setUpEmail')}
                   </Button>
                   <p className="text-muted-foreground text-sm">{t('emailWeaker')}</p>
@@ -209,7 +207,7 @@ function MfaPageInner() {
               )}
               {whatsapp?.available && policy?.allowEmail !== false && (
                 <div className="flex flex-col gap-1.5">
-                  <Button variant="outline" disabled={busy || needsPassword || !whatsapp.phoneEnding} onClick={() => enroll('whatsapp')}>
+                  <Button className="h-11 w-full text-[15px]" variant="outline" disabled={busy || needsPassword || !whatsapp.phoneEnding} onClick={() => enroll('whatsapp')}>
                     {t('whatsapp.setUp')}
                   </Button>
                   <p className="text-muted-foreground text-sm">
@@ -220,7 +218,7 @@ function MfaPageInner() {
             </>
           )}
           {settingUp && (
-            <Button
+            <Button className="h-11 w-full text-[15px]"
               disabled={busy || !code}
               onClick={() => action('mfa-verify', { code: code.trim() })}
             >
@@ -228,25 +226,25 @@ function MfaPageInner() {
             </Button>
           )}
           {(codeSetup || ((byEmail || byWhatsApp) && !secret && !enforced)) && (
-            <Button variant="ghost" disabled={busy} onClick={() => action('mfa-email-send', newNumber ? { target: 'new-number' } : {})}>
+            <Button className="h-11 w-full text-[15px]" variant="ghost" disabled={busy} onClick={() => action('mfa-email-send', newNumber ? { target: 'new-number' } : {})}>
               {t(codeSetup ? 'sendNewCode' : byWhatsApp ? 'whatsapp.send' : 'emailMeACode')}
             </Button>
           )}
           {whatsapp?.needsConfirmation && whatsapp.available && whatsapp.phoneEnding && !settingUp && !enforced && recovery.length === 0 && (
             <div className="flex flex-col gap-1.5">
-              <Button variant="outline" disabled={busy || needsPassword} onClick={() => enroll('whatsapp')}>
+              <Button className="h-11 w-full text-[15px]" variant="outline" disabled={busy || needsPassword} onClick={() => enroll('whatsapp')}>
                 {t('whatsapp.confirmNew')}
               </Button>
               <p className="text-muted-foreground text-sm">{t('whatsapp.ending', { digits: whatsapp.phoneEnding })}</p>
             </div>
           )}
           {(byEmail || byWhatsApp) && !secret && !newNumber && recovery.length === 0 && (
-            <Button variant={enforced ? 'default' : 'outline'} disabled={busy || needsPassword} onClick={() => enroll()}>
+            <Button className="h-11 w-full text-[15px]" variant={enforced ? 'default' : 'outline'} disabled={busy || needsPassword} onClick={() => enroll()}>
               {t('switchToApp')}
             </Button>
           )}
           {enabled && !enforced && !newNumber && (
-            <Button
+            <Button className="h-11 w-full text-[15px]"
               variant="outline"
               disabled={busy || !password || !code}
               onClick={() =>
@@ -257,11 +255,11 @@ function MfaPageInner() {
             </Button>
           )}
           {enforced ? (
-            <Button variant="outline" disabled={busy} onClick={signOut}>
+            <Button className="h-11 w-full text-[15px]" variant="outline" disabled={busy} onClick={signOut}>
               {t('signOut')}
             </Button>
           ) : (
-            <Button
+            <Button className="h-11 w-full text-[15px]"
               variant="outline"
               disabled={busy}
               onClick={() => action('logout-all', {})}
@@ -274,8 +272,7 @@ function MfaPageInner() {
               {t(enabled && recovery.length === 0 && next !== '/settings' ? 'continue' : 'backToSettings')}
             </Link>
           )}
-        </CardContent>
-      </Card>
-    </main>
+      </div>
+    </>
   );
 }

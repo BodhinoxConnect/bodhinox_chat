@@ -10,7 +10,7 @@ vi.mock('@/lib/auth/client', () => ({ authFetch: h.fetch }));
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ accountRole: 'admin' }) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
-import { ConversionsPanel, appendPage, conversionsUrl, fetchConversionsPage } from './conversions-panel';
+import { ConversionsPanel, appendPage, conversionsUrl, eventBadge, fetchConversionsPage } from './conversions-panel';
 
 const event = (id: string) => ({ id }) as ConversionEventDto;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -64,4 +64,11 @@ describe('ConversionsPanel paging', () => {
     expect(html).not.toContain('Ads.conversions.loadMore');
     expect(h.fetch).not.toHaveBeenCalled();
   });
+});
+
+it('shows the answer a person gave, not that the outcome is unknown', () => {
+  expect(eventBadge({ status: 'unknown', resolution: null })?.label).toBe('status.unknown');
+  expect(eventBadge({ status: 'unknown', resolution: 'confirmed_sent' })?.label).toBe('resolve.confirmedSent');
+  expect(eventBadge({ status: 'unknown', resolution: 'confirmed_not_sent' })?.label).toBe('resolve.confirmedNotSent');
+  expect(eventBadge({ status: 'sent', resolution: null })).toBeNull();
 });

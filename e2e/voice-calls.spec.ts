@@ -76,10 +76,10 @@ function tone(): Buffer {
 
 const rowOf = (page: Page, id: string) => page.locator(`[data-call-row="${id}"]`);
 
-/** Opens the "Phone calls" tab of the seeded agent. `edit` is the button's name in the page's language. */
-async function openPhoneCallsTab(page: Page, edit = 'Edit') {
+/** Opens the "Phone calls" tab of the seeded agent. A press on the card opens the editor. */
+async function openPhoneCallsTab(page: Page) {
   await page.goto('/agents?tab=agents');
-  await page.locator('article').filter({ hasText: AGENT_NAME }).getByRole('button', { name: edit, exact: true }).click({ timeout: 60_000 });
+  await page.locator('li').filter({ hasText: AGENT_NAME }).getByText(AGENT_NAME, { exact: true }).first().click({ timeout: 60_000 });
   await page.locator('[data-agent-calls-tab]').click({ timeout: 40_000 });
   await expect(page.locator('#agent-calls-form')).toBeVisible({ timeout: 60_000 });
 }
@@ -178,7 +178,7 @@ test('an agent reads the phone call settings of an AI agent without changing the
   await stubTestCalls(page);
   await login(page, agentMember);
   await page.goto('/agents?tab=agents');
-  const card = page.locator('article').filter({ hasText: AGENT_NAME });
+  const card = page.locator('li').filter({ hasText: AGENT_NAME });
   await card.locator('[data-agent-calls-open]').click({ timeout: 60_000 });
   await expect(page.locator('#agent-calls-greeting')).toBeDisabled({ timeout: 60_000 });
   await expect(page.locator('[data-agent-calls-save]')).toHaveCount(0);
@@ -310,7 +310,7 @@ test('the screens mirror in Arabic on a phone, without sideways scrolling', asyn
   await expect(page.locator('[data-voice-enabled]')).toBeVisible({ timeout: 60_000 });
   await mirrored(page);
 
-  await openPhoneCallsTab(page, arabic.AiStudio?.agents?.edit);
+  await openPhoneCallsTab(page);
   await mirrored(page);
   // Reachable without a second sheet: the Save button is part of the tab.
   await expect(page.locator('[data-agent-calls-save]')).toBeInViewport();

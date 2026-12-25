@@ -11,6 +11,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/account';
 import { appOrigin } from '@/lib/auth/csrf';
 import { tenantOf } from '@/lib/audience/http';
+import { revalidateShop } from '@/lib/commerce/shop-cache';
 import { withTenant } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { payuEnabled } from '@/lib/payments/payu-enabled';
@@ -109,6 +110,7 @@ export async function PUT(request: Request) {
       const saved = await savePayuProvider(tx, ctx.accountId, { merchantKey, salt, clientId, clientSecret, merchantId, mode });
       return [saved, await getPaymentProvider(tx, ctx.accountId, 'razorpay')] as const;
     });
+    revalidateShop(ctx.accountId); // how a buyer can pay is said on shop pages
     return NextResponse.json(settingsBody(ctx.accountId, payu, razorpay), { headers });
   } catch (error) {
     if (error instanceof PaymentProviderError) return NextResponse.json({ error: t('payuInvalidSettings'), code: 'invalid_settings' }, { status: 400 });
@@ -123,6 +125,7 @@ export async function DELETE() {
     const limit = await checkRateLimit(`payuSettings:${ctx.userId}`, RATE_LIMITS.adminAction);
     if (!limit.success) return rateLimitResponse(limit);
     const removed = await withTenant(tenantOf(ctx), (tx) => deletePaymentProvider(tx, ctx.accountId, 'payu'));
+    revalidateShop(ctx.accountId);
     return NextResponse.json({ removed }, { headers });
   } catch (error) {
     return toErrorResponse(error);

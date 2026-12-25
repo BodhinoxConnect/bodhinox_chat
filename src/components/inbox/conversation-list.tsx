@@ -15,16 +15,17 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { inboxPath, inScope, type InboxScope } from '@/lib/inbox/inbox-scope';
 import {
   filtersInScope,
-  isDefaultInboxFilters,
   MAX_SAVED_FILTER_NAME,
   sameInboxFilters,
   savedViewChannel,
   viewsForScope,
+  type SavedFilter,
 } from '@/lib/inbox/saved-filters';
 import {
   labelFilter,
   labelOfFilter,
   listQueryParams,
+  listSession,
   parseInboxFilter,
   type InboxFilter,
   type InboxListQuery,
@@ -38,6 +39,8 @@ import { LabelDot, LABEL_DOT_CLASS } from '@/components/inbox/label-picker';
 import { RailCreateDialog } from '@/components/inbox/rail-create-dialog';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { useAuth } from '@/hooks/use-auth';
+import { usePresence } from '@/hooks/use-presence';
+import { PresenceDot } from '@/components/presence/presence-dot';
 import { LABEL_COLORS } from '@/types';
 import { InboxFolderBar, buildFolderEntries, isFolderValue } from '@/components/inbox/inbox-folder-bar';
 import { InboxFolderRail, useRailCollapsed, type RailItem, type RailSection } from '@/components/inbox/inbox-folder-rail';
@@ -53,6 +56,7 @@ import {
 } from 'react';
 import { createClient } from '@/lib/data/client';
 import { INBOX_FULL_RELOAD_MS, nextSyncCursor, type ListOrder } from '@/lib/inbox/conversations';
+import { TAG_COLOURS, TAG_NAME_MAX, TAGS_CHANGED } from '@/components/inbox/new-tag-form';
 import type { SessionFilter } from '@/lib/inbox/session';
 import {
   BulkRequestError,
@@ -105,6 +109,7 @@ import {
   UserRound,
   Tag as TagIcon,
   Building2,
+  History,
   Phone,
   PhoneMissed,
   ShieldCheck,
@@ -269,18 +274,6 @@ const TAB_VIEWS: readonly string[] = ['lifecycle-requesting', 'lifecycle-assigne
 /** Views the toolbar shows itself (Status menu and Unread), so they need no chip. */
 const TOOLBAR_VIEWS: readonly string[] = ['all', 'open', 'closed', 'unread', 'waiting', 'expiring-soon', 'favourites', 'failed', 'spam', 'from-ads', 'archived', 'blocked', ...TAB_VIEWS];
 
-// The tag colours Settings offers, so a tag made here looks like one made there (named by the label colour words).
-const TAG_COLOURS = [
-  { name: 'red', hex: '#ef4444' },
-  { name: 'orange', hex: '#f97316' },
-  { name: 'amber', hex: '#f59e0b' },
-  { name: 'green', hex: '#10b981' },
-  { name: 'teal', hex: '#06b6d4' },
-  { name: 'blue', hex: '#3b82f6' },
-  { name: 'violet', hex: '#8b5cf6' },
-  { name: 'pink', hex: '#ec4899' },
-];
-
 export function ConversationList({
   busyIds,
   activeConversationId,
@@ -330,12 +323,14 @@ export function ConversationList({
   const tc = useTranslations('Inbox.channel');
   const allChannels = scope === 'all';
   // Connected channels: the channel picker shows only with two, and a channel that needs
-  // attention (a lost connection) is flagged in the header until it is fixed.
+  // attention (a lost connection) but is not listed in this inbox is flagged in the header until it is fixed.
   const { data: workspaceChannels } = useWorkspaceChannels();
   const channelKinds = ['whatsapp', 'instagram'] as const;
   const connectedChannels = channelKinds.filter((kind) => workspaceChannels?.channels[kind]?.enabled);
   const attentionChannels = channelKinds.filter(
     (kind) => workspaceChannels?.channels[kind]?.enabled && workspaceChannels.channels[kind].state === 'attention'
+      // This inbox's own channels have the banner under the header (inbox-view.tsx).
+      && !allChannels && kind !== scope
   );
   const [channelFilter, setChannelFilter] = useState<ConversationChannel | null>(null);
   // Website chat (v1.2-w3): web chats are listed in the All view while the workspace has a widget.
@@ -487,6 +482,8 @@ export function ConversationList({
   const now = useSessionClock();
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
+  /** The query whose first page has answered: until it is the current one, an empty list is still loading. */
+  const [settledKey, setSettledKey] = useState<string | null>(null);
   // Contact-based filters (issue #272). Tags use OR logic (a conversation
   // matches if its contact carries any selected tag), consistent with
   // Broadcast audience filtering. Company is an exact match on the field.
@@ -505,23 +502,51 @@ export function ConversationList({
   const filterChoices = useListFilterChoices(v2On);
   const changeV2 = (next: Partial<ListFiltersV2>) => setPickedV2((now) => ({ ...now, ...next }));
 
-  // Everything the list filters by, as the server query (inbox-filters.ts).
-  const listQuery: InboxListQuery = useMemo(
+  // The member's private saved views capture exactly these controls.
+  const currentFilters: InboxFilters = useMemo(
     () => ({
-      scope,
       filter,
-      channel: activeChannelFilter,
-      numberId: activeNumberFilter,
-      instagramAccountId: activeAccountFilter,
-      agent: agentFilter.agent,
+      session: sessionFilter,
       tagIds: selectedTagIds,
       company: selectedCompany,
-      consent: consentFilter,
-      search: debouncedSearch,
-      session: sessionFilter,
-      ...filtersV2,
+      numberId: scope === 'instagram' ? null : numberFilter,
+      // Only set when chosen, so views saved before the account filter compare equal.
+      ...(scope !== 'whatsapp' && accountFilter !== null ? { instagramAccountId: accountFilter } : {}),
+      search,
+      channel: savedViewChannel(scope, activeChannelFilter, numberFilter, scope === 'whatsapp' ? null : accountFilter),
+      // v3.0-b: only what is set, for the same reason.
+      ...(filtersV2.lastFrom ? { lastFrom: filtersV2.lastFrom } : {}),
+      ...(filtersV2.lastTo ? { lastTo: filtersV2.lastTo } : {}),
+      ...(filtersV2.campaign ? { campaign: filtersV2.campaign } : {}),
+      ...(filtersV2.customField ? { customField: filtersV2.customField } : {}),
+      ...(filtersV2.lastReplyBy ? { lastReplyBy: filtersV2.lastReplyBy } : {}),
     }),
-    [scope, filter, activeChannelFilter, activeNumberFilter, activeAccountFilter, agentFilter.agent, selectedTagIds, selectedCompany, consentFilter, debouncedSearch, sessionFilter, filtersV2]
+    [filter, sessionFilter, selectedTagIds, selectedCompany, numberFilter, accountFilter, search, scope, activeChannelFilter, filtersV2]
+  );
+  const activeView = viewsForScope(savedStore.allViews, scope).find((view) => sameInboxFilters(filtersInScope(view.filters, scope), currentFilters));
+  // A saved view of one channel shows all its chats; a view with nothing picked is All chats itself.
+  const inSavedView = activeView !== undefined && activeChannelFilter !== null;
+
+  // Everything the list filters by, as the server query (inbox-filters.ts).
+  const listQuery: InboxListQuery = useMemo(
+    () => {
+      const query: InboxListQuery = {
+        scope,
+        filter,
+        channel: activeChannelFilter,
+        numberId: activeNumberFilter,
+        instagramAccountId: activeAccountFilter,
+        agent: agentFilter.agent,
+        tagIds: selectedTagIds,
+        company: selectedCompany,
+        consent: consentFilter,
+        search: debouncedSearch,
+        session: sessionFilter,
+        ...filtersV2,
+      };
+      return { ...query, session: listSession(query, inSavedView) };
+    },
+    [scope, filter, activeChannelFilter, activeNumberFilter, activeAccountFilter, agentFilter.agent, selectedTagIds, selectedCompany, consentFilter, debouncedSearch, sessionFilter, filtersV2, inSavedView]
   );
   const queryKey = listQueryParams(listQuery).toString();
   const order: ListOrder = sessionFilter === 'active' ? 'window' : 'recent';
@@ -571,7 +596,9 @@ export function ConversationList({
         if (!cancelled) setLoadFailed(true);
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (cancelled) return;
+        setLoading(false);
+        setSettledKey(queryKey);
       });
     return () => {
       cancelled = true;
@@ -649,6 +676,11 @@ export function ConversationList({
       cancelled = true;
     };
   }, [tagsVersion]);
+  useEffect(() => {
+    const onChanged = () => setTagsVersion((v) => v + 1);
+    window.addEventListener(TAGS_CHANGED, onChanged);
+    return () => window.removeEventListener(TAGS_CHANGED, onChanged);
+  }, []);
 
   // Create and delete labels and tags from the rail. Labels: agents create, owners and admins
   // delete (D3), through /api/inbox/labels. Tags: admins and above (the tags resource's write role).
@@ -662,7 +694,7 @@ export function ConversationList({
   const tLabels = useTranslations('Inbox.labels');
   const tTags = useTranslations('Settings.tagsAndFields');
   const tNewMessage = useTranslations('Inbox.newMessage');
-  const [creating, setCreating] = useState<'label' | 'tag' | null>(null);
+  const [creating, setCreating] = useState<'label' | 'tag' | 'view' | null>(null);
   const createLabel = async (name: string, color: string) => {
     const res = await authFetch('/api/inbox/labels', {
       method: 'POST',
@@ -698,6 +730,10 @@ export function ConversationList({
     toast.success(tTags('tagCreated'));
     setTagsVersion((v) => v + 1);
     return true;
+  };
+  const deleteView = async (view: SavedFilter) => {
+    if (!(await confirm({ title: tSaved('deleteTitle'), body: tSaved('deleteBody', { name: view.name }), confirmLabel: tSaved('deleteConfirm'), destructive: true }))) return;
+    await savedStore.remove(view);
   };
   const deleteTag = async (tag: Tag) => {
     if (!(await confirm({ title: tTags('deleteConfirm', { name: tag.name }), confirmLabel: tLabels('deleteAction'), destructive: true }))) return;
@@ -741,7 +777,7 @@ export function ConversationList({
     return values.map((value) => ({
       value,
       label: (FILTER_OPTIONS.find((o) => o.value === value) ?? FOLDER_OPTIONS.find((o) => o.value === value))?.label ?? value,
-      count: counts?.views[value as keyof InboxListCounts['views']],
+      count: value === 'all' ? counts?.activeWindow : counts?.views[value as keyof InboxListCounts['views']],
     }));
   }, [counts, folders, FILTER_OPTIONS, FOLDER_OPTIONS]);
 
@@ -756,7 +792,8 @@ export function ConversationList({
           reminders: tFolders('reminders'),
           myTeam: t('filterMyTeam'),
         },
-        views: counts?.views,
+        // All counts the chats it lists: the open windows, without History.
+        views: counts ? { ...counts.views, all: counts.activeWindow } : undefined,
         hasFolders: Boolean(folders),
         reminders: folders?.reminders,
         labels: folders?.labels,
@@ -766,6 +803,9 @@ export function ConversationList({
     [tFolders, t, counts, folders, myTeam]
   );
 
+  // History: every chat whose customer has not written for 24 hours, resolved or not (AiSensy's History).
+  const inHistory = sessionFilter === 'expired' && filter === 'all';
+  const historyCount = counts ? Math.max(0, counts.views.all - counts.activeWindow) : undefined;
   const activeWindowCount = counts?.activeWindow ?? 0;
   const sessionCounts = { expired: counts?.windows.expired ?? 0 };
 
@@ -875,27 +915,6 @@ export function ConversationList({
     LIFECYCLE_OPTIONS.find((o) => o.value === filter) ??
     (labelOfFilter(filter) ? { label: tFolders('labels'), value: filter } : undefined);
 
-  // The member's private saved views capture exactly these controls.
-  const currentFilters: InboxFilters = useMemo(
-    () => ({
-      filter,
-      session: sessionFilter,
-      tagIds: selectedTagIds,
-      company: selectedCompany,
-      numberId: scope === 'instagram' ? null : numberFilter,
-      // Only set when chosen, so views saved before the account filter compare equal.
-      ...(scope !== 'whatsapp' && accountFilter !== null ? { instagramAccountId: accountFilter } : {}),
-      search,
-      channel: savedViewChannel(scope, activeChannelFilter, numberFilter, scope === 'whatsapp' ? null : accountFilter),
-      // v3.0-b: only what is set, for the same reason.
-      ...(filtersV2.lastFrom ? { lastFrom: filtersV2.lastFrom } : {}),
-      ...(filtersV2.lastTo ? { lastTo: filtersV2.lastTo } : {}),
-      ...(filtersV2.campaign ? { campaign: filtersV2.campaign } : {}),
-      ...(filtersV2.customField ? { customField: filtersV2.customField } : {}),
-      ...(filtersV2.lastReplyBy ? { lastReplyBy: filtersV2.lastReplyBy } : {}),
-    }),
-    [filter, sessionFilter, selectedTagIds, selectedCompany, numberFilter, accountFilter, search, scope, activeChannelFilter, filtersV2]
-  );
   const applySavedFilters = (next: InboxFilters) => {
     setSessionFilter(next.session);
     setSelectedTagIds(next.tagIds);
@@ -1094,7 +1113,7 @@ export function ConversationList({
   const v2Chips = listFilterChips({ value: filtersV2, choices: filterChoices, t });
   // A view picked in the builder (not a folder or a toolbar status, which show their own state) and an expired-window pick.
   const viewPicked = !TOOLBAR_VIEWS.includes(filter) && !isFolderValue(folderEntries, filter);
-  const expiredPicked = sessionFilter === 'expired';
+  const expiredPicked = sessionFilter === 'expired' && !inHistory;
   const pickedCount =
     (viewPicked ? 1 : 0) +
     (expiredPicked ? 1 : 0) +
@@ -1569,7 +1588,6 @@ export function ConversationList({
     );
 
   // The saved view the current filters match, named in the Views icon's tooltip.
-  const activeView = viewsForScope(savedStore.allViews, scope).find((view) => sameInboxFilters(filtersInScope(view.filters, scope), currentFilters));
   const filterPicker = (
     <InboxFilterPicker
       categories={filterCategories}
@@ -1610,7 +1628,12 @@ export function ConversationList({
     </button>
   );
 
-  const callsLink = scope !== 'instagram' && (callingPublicEnabled() || voiceCallsShown(workspaceChannels)) && (
+  // The folder rail shows from xl up.
+  const wide = useMatchMedia('(min-width: 1280px)');
+  const railShown = wide && railSlot !== null;
+  // Call history and Views sit in the folder rail; where there is no rail (phones), they are buttons among the pills.
+  const callsOn = scope !== 'instagram' && (callingPublicEnabled() || voiceCallsShown(workspaceChannels));
+  const callsLink = callsOn && !railShown && (
     <Link
       href="/inbox/calls"
       aria-label={tCalls('history.headerLink')}
@@ -1630,7 +1653,7 @@ export function ConversationList({
       {channelMenu}
       {filterPicker}
       {resetButton}
-      {viewsMenu}
+      {!railShown && viewsMenu}
       {callsLink}
     </>
   );
@@ -1645,7 +1668,7 @@ export function ConversationList({
       {channelMenu}
       {filterPicker}
       {withReset && resetButton}
-      {viewsMenu}
+      {!railShown && viewsMenu}
       {callsLink}
       {headerAction}
     </>
@@ -1678,11 +1701,11 @@ export function ConversationList({
   // avatars (centred, scrolling when short of room) and search + New message. The row under
   // the header then shows only while selecting or with filter chips in use.
   const combinedHeader = toolbarInSlot && stripInHeader;
-  // The folder rail shows from xl up.
-  const wide = useMatchMedia('(min-width: 1280px)');
   const [railCollapsed, setRailCollapsed] = useRailCollapsed();
-  const railShown = wide && railSlot !== null;
   const railOpen = railShown && !railCollapsed;
+  // Each teammate's online / away / offline dot on the rail's Team list.
+  const { getPresence } = usePresence(railOpen);
+  const tPresence = useTranslations('Analytics.insights.team.presence');
   // Wide screens with the rail: the labels live in the rail, so the list's own head is one
   // always-visible search box (as in WhatsApp Web) and the header carries no search icon.
   const listSearch = combinedHeader && railShown;
@@ -1748,8 +1771,13 @@ export function ConversationList({
 
   // ---------------------------------------------------------------- folder rail (xl+)
   const pickFolder = (value: InboxFilter) => {
-    if (value === 'all') setSessionFilter('all');
+    // Leaving History for a folder shows the whole folder, not only its old chats.
+    if (value === 'all' || inHistory) setSessionFilter('all');
     selectFilter(value);
+  };
+  const pickHistory = () => {
+    setSessionFilter('expired');
+    selectFilter('all');
   };
   const folderItem = (value: InboxFilter, label: string, count?: number, icon?: RailItem['icon']): RailItem => ({
     key: value,
@@ -1764,7 +1792,7 @@ export function ConversationList({
     {
       key: 'folders',
       items: [
-        { ...folderItem('all', t('statusAll'), counts?.views.all, InboxIcon), selected: filter === 'all' && sessionFilter === 'all' },
+        { ...folderItem('all', t('statusAll'), counts?.activeWindow, InboxIcon), selected: filter === 'all' && sessionFilter === 'all' },
         { ...folderItem('unassigned', tFolders('unassigned'), counts?.views.unassigned, UserX), dot: (counts?.views.unassigned ?? 0) > 0 },
         ...(folders
           ? [
@@ -1772,6 +1800,8 @@ export function ConversationList({
               folderItem('reminders', tFolders('reminders'), folderEntries.find((entry) => entry.value === 'reminders')?.count, Bell),
             ]
           : []),
+        { key: 'history', label: tFolders('history'), count: historyCount, icon: History, title: tFolders('historyHint'), selected: inHistory, onPick: pickHistory },
+        ...(callsOn ? [{ key: 'calls', label: tCalls('history.headerLink'), icon: Phone, selected: false, href: '/inbox/calls' }] : []),
         // Waiting, Expiring soon, Favourites and Failed have no count here: they are in the Status menu.
         ...(myTeam ? [folderItem('my-team', t('filterMyTeam'), undefined, Users)] : []),
       ],
@@ -1819,21 +1849,24 @@ export function ConversationList({
       icon: Bookmark,
       tone: 'blue',
       title: t('views'),
-      // A view that is only "Unread" repeats the toolbar's Unread toggle, so the rail leaves it out.
-      items: viewsForScope(savedStore.allViews, scope).flatMap((view) => {
+      items: viewsForScope(savedStore.allViews, scope).map((view) => {
         const viewFilters = filtersInScope(view.filters, scope);
-        // (A channel inbox's own channel is not something the member chose.)
-        const rest: InboxFilters = { ...viewFilters, filter: 'all', channel: scope === 'all' ? viewFilters.channel : null };
-        if (viewFilters.filter === 'unread' && isDefaultInboxFilters(rest)) return [];
-        return [{
+        return {
           key: `view-${view.id}`,
           label: view.name,
           title: tSaved('apply', { name: view.name }),
           mark: <Bookmark className="text-muted-foreground size-3.5 shrink-0" aria-hidden />,
           selected: sameInboxFilters(viewFilters, currentFilters),
           onPick: () => applySavedFilters(viewFilters),
-        }];
+          onDelete: () => void deleteView(view),
+          deleteLabel: tSaved('delete', { name: view.name }),
+        };
       }),
+      add: {
+        label: tSaved('saveCurrent'),
+        // Nothing picked, or already saved: say what to do instead of opening an empty window.
+        onAdd: () => (canSaveInboxView(savedStore.allViews, currentFilters, scope) ? setCreating('view') : toast.info(tSaved('pickFirst'))),
+      },
     },
     {
       key: 'team',
@@ -1847,13 +1880,17 @@ export function ConversationList({
               ...agentFilter.members.map((member) => {
                 const on = agentFilter.agent?.memberId === member.id && agentFilter.agent.mode === 'assigned';
                 const name = member.name || ta('anyAgent');
+                const presence = getPresence(member.id);
                 return {
                   key: `agent-${member.id}`,
                   label: name,
-                  title: ta('assignedTo', { name }),
+                  title: `${ta('assignedTo', { name })} · ${tPresence(presence)}`,
                   mark: (
-                    <span className={cn('flex size-4 shrink-0 items-center justify-center rounded-full text-[8px] font-semibold', avatarTone(name))} aria-hidden>
-                      {initials(name)}
+                    <span className="relative shrink-0">
+                      <span className={cn('flex size-6 items-center justify-center rounded-full text-[10px] font-semibold', avatarTone(name))} aria-hidden>
+                        {initials(name)}
+                      </span>
+                      <PresenceDot status={presence} label={tPresence(presence)} className="ring-card absolute -end-0.5 -bottom-0.5 ring-2" />
                     </span>
                   ),
                   selected: on,
@@ -1879,17 +1916,17 @@ export function ConversationList({
   // (desktop puts them in the app header) and, without an open rail, the folder chips.
   const showHead = !toolbarInSlot || !stripInHeader || !railOpen || listSearch;
   const listHead = showHead && (
-    <div data-inbox-list-head data-support-area="inbox.conversation-list.header" className="studio-chat-filters bg-card flex flex-col">
-      <div className="flex flex-col gap-2 px-3 pt-3 pb-2">
-        {!toolbarInSlot && selectBar && <div className="-mx-3 -mt-1.5">{selectBar}</div>}
+    <div data-inbox-list-head data-tuck="" data-support-area="inbox.conversation-list.header" className="studio-chat-filters bg-card flex flex-col">
+      <div className="flex flex-col gap-2 px-3 pt-3 pb-2 max-sm:px-4">
+        {!toolbarInSlot && selectBar && <div className="-mx-3 -mt-1.5 max-sm:-mx-4">{selectBar}</div>}
         {!toolbarInSlot && !selecting && (
           <>
             <div className="flex min-w-0 items-center gap-1.5">
               {searchField('flex-1')}
               {newMessageButton(false)}
             </div>
-            <div className="-mx-3 flex min-w-0 items-center">
-              <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-3 [scrollbar-width:none]">{pills(false)}</div>
+            <div className="-mx-3 flex min-w-0 items-center max-sm:-mx-4">
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-3 [mask-image:linear-gradient(to_right,black_calc(100%-28px),transparent)] [scrollbar-width:none] max-sm:px-4 max-sm:pe-8 rtl:[mask-image:linear-gradient(to_left,black_calc(100%-28px),transparent)]">{pills(false)}</div>
               {resetButton && <div className="border-border bg-card shrink-0 border-s pe-2 ps-1">{resetButton}</div>}
             </div>
           </>
@@ -1933,10 +1970,19 @@ export function ConversationList({
             active={filter}
             label={tFolders('title')}
             onPick={pickFolder}
+            history={railShown ? undefined : { label: tFolders('history'), count: historyCount, selected: inHistory, onPick: pickHistory }}
           />
         )}
         {!toolbarInSlot && chipRow}
       </div>
+    </div>
+  );
+  // Nothing in All because every chat is older than 24 hours: say where they are.
+  const onlyOlder = listQuery.session === 'current' && !hasPickedChips && !activeChannelFilter && (historyCount ?? 0) > 0;
+  const historyNote = inHistory && (
+    <div data-history-note className="flex gap-2.5 px-4 pt-3 pb-2">
+      <History className="text-muted-foreground size-4 shrink-0" aria-hidden />
+      <p className="text-muted-foreground min-w-0 text-xs leading-4">{tFolders('historyHint')}</p>
     </div>
   );
 
@@ -1946,7 +1992,19 @@ export function ConversationList({
       {toolbarInSlot && toolbarSlot && createPortal(combinedHeader ? underHeader : toolbar, toolbarSlot)}
       {railShown && railSlot && createPortal(rail, railSlot)}
       <RailCreateDialog
-        open={creating !== null}
+        key={creating === 'view' ? 'view-open' : 'view-closed'}
+        open={creating === 'view'}
+        onOpenChange={(open) => !open && setCreating(null)}
+        title={tSaved('dialogTitle')}
+        nameLabel={tSaved('nameLabel')}
+        note={tSaved('dialogDescription')}
+        submitLabel={tSaved('save')}
+        cancelLabel={tNewMessage('cancel')}
+        maxLength={MAX_SAVED_FILTER_NAME}
+        onCreate={(name) => savedStore.save(name, currentFilters)}
+      />
+      <RailCreateDialog
+        open={creating === 'label' || creating === 'tag'}
         onOpenChange={(open) => !open && setCreating(null)}
         title={creating === 'tag' ? tTags('addTag') : tLabels('add')}
         nameLabel={creating === 'tag' ? tTags('tagNameLabel') : tLabels('name')}
@@ -1960,10 +2018,11 @@ export function ConversationList({
             : LABEL_COLORS.map((c) => ({ value: c, label: tLabels(`colors.${c}`), className: LABEL_DOT_CLASS[c] }))
         }
         defaultColour={creating === 'tag' ? TAG_COLOURS[5].hex : 'blue'}
-        maxLength={creating === 'tag' ? 50 : 40}
+        maxLength={creating === 'tag' ? TAG_NAME_MAX : 40}
         onCreate={(name, colour) => (creating === 'tag' ? createTag(name, colour) : createLabel(name, colour))}
       />
       {listHead}
+      {historyNote}
 
       {/* Conversation Items.
           `min-h-0` is load-bearing: a flex child defaults to
@@ -1973,7 +2032,7 @@ export function ConversationList({
           parent's overflow-hidden with no scrollbar (issue #229).
           data-support-redact: contact names and previews stay out of Khaga Support notes and screenshots. */}
       <ScrollArea className="min-h-0 flex-1" data-support-redact="">
-        {loading ? (
+        {loading || (filtered.length === 0 && settledKey !== queryKey) ? (
           <PageLoading rows={8} />
         ) : loadFailed && filtered.length === 0 ? (
           <InlineError message={t('loadFailed')} onRetry={() => setReloadToken((n) => n + 1)} />
@@ -1986,7 +2045,7 @@ export function ConversationList({
               {/* An empty channel inbox (nothing to filter) names its channel. */}
               {scope !== 'all' && counts?.views.all === 0
                 ? tci(scope === 'instagram' ? 'emptyInstagram' : 'emptyWhatsapp')
-                : t('noConversations')}
+                : onlyOlder ? t('olderInHistory') : t('noConversations')}
             </p>
             <div className="mt-3 flex flex-wrap justify-center gap-2">
               {(filter !== 'all' || search || hasPickedChips || activeChannelFilter || sessionFilter !== 'all') && (
@@ -2003,20 +2062,20 @@ export function ConversationList({
                   {t('clearFilters')}
                 </button>
               )}
-              {onNewMessage && (
+              {onlyOlder && (
                 <button
                   type="button"
-                  onClick={onNewMessage}
+                  onClick={pickHistory}
                   className="border-border hover:bg-muted inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium"
                 >
-                  <SquarePen className="size-3.5" aria-hidden />
-                  {t('newMessage')}
+                  <History className="size-3.5" aria-hidden />
+                  {tFolders('history')}
                 </button>
               )}
             </div>
           </div>
         ) : (
-          <div ref={listRef} className="flex flex-col gap-0.5 px-2 pt-1 pb-3" data-support-area="inbox.conversation-list.items">
+          <div ref={listRef} className="flex flex-col gap-0.5 px-2 pt-1 pb-3 max-sm:px-1.5" data-support-area="inbox.conversation-list.items">
             {filtered.map((conv) => (
               <ConversationItem
                 key={conv.id}
@@ -2038,6 +2097,7 @@ export function ConversationList({
                 now={now}
                 numbers={rowNumbers}
                 igAccounts={rowAccounts}
+                hiddenStage={filter === 'mine' || filter === 'lifecycle-assigned' ? 'assigned' : undefined}
                 favourite={folderContext?.favouriteIds?.has(conv.id) ?? false}
                 pinned={pinnedSet.has(conv.id.toLowerCase())}
                 pinnedLabel={t('pinned')}
@@ -2362,6 +2422,8 @@ function ChannelDot({ channel }: { channel: ConversationChannel }) {
 }
 
 interface ConversationItemProps {
+  /** The stage the open folder already names (Mine is all Assigned): its pill is left out. */
+  hiddenStage?: ConversationLifecycleState;
   conversation: Conversation;
   isActive: boolean;
   onSelect: (conversation: Conversation) => void;
@@ -2436,6 +2498,7 @@ export function ConversationItem({
   missedCallLabel,
   snippet = null,
   reminderAt = null,
+  hiddenStage,
   onContextMenu,
   selection,
 }: ConversationItemProps) {
@@ -2601,7 +2664,7 @@ export function ConversationItem({
             </span>
           ))}
           {/* Requesting is where every new chat starts: only the other stages are worth a pill. */}
-          {lifecycle !== DEFAULT_LIFECYCLE && <LifecycleChip state={lifecycle} label={tl(lifecycle)} />}
+          {lifecycle !== DEFAULT_LIFECYCLE && lifecycle !== hiddenStage && <LifecycleChip state={lifecycle} label={tl(lifecycle)} />}
           {sla && <SlaBadge sla={sla} t={t} tl={tl} />}
           {channel === 'whatsapp' && (
             <ConversationNumberBadge conversation={conversation} numbers={numbers} className="min-w-0" />

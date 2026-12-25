@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageLoading } from "@/components/ui/page-loading";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { OptionSelect } from "@/components/ui/option-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useCan } from "@/hooks/use-can";
 import { formatMoney } from "@/lib/format/money";
@@ -126,10 +126,7 @@ export function PayRequestsTable() {
   const options = [{ value: ALL, label: tl("allStatuses") }, ...PAY_REQUEST_STATUSES.map((s) => ({ value: s as string, label: t(`statuses.${s}`) }))];
   return (
     <div className="space-y-4">
-      <Select items={options} value={status} onValueChange={(v) => setStatus(v ? String(v) : ALL)}>
-        <SelectTrigger className="w-52 max-w-full" aria-label={tl("statusFilter")}><SelectValue /></SelectTrigger>
-        <SelectContent>{options.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectContent>
-      </Select>
+      <OptionSelect fit aria-label={tl("statusFilter")} value={status} onValueChange={setStatus} options={options} />
       <div className="overflow-x-auto rounded-xl border border-border bg-card">
         {loading ? (
           <PageLoading rows={3} />
@@ -139,12 +136,11 @@ export function PayRequestsTable() {
           <Table className="[&_td]:px-3.5 [&_td]:py-2.5">
             <TableHeader className="bg-muted [&_th]:h-9 [&_th]:px-3.5 [&_th]:text-xs [&_th]:font-semibold [&_th]:text-muted-foreground">
               <TableRow>
-                <TableHead>{t("colCreated")}</TableHead>
-                <TableHead>{t("colAmount")}</TableHead>
                 <TableHead>{t("colItem")}</TableHead>
                 <TableHead>{t("colStatus")}</TableHead>
-                <TableHead>{t("colSource")}</TableHead>
-                <TableHead className="text-right">{t("colActions")}</TableHead>
+                <TableHead>{t("colCreated")}</TableHead>
+                <TableHead className="text-right">{t("colAmount")}</TableHead>
+                <TableHead><span className="sr-only">{t("colActions")}</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody data-support-redact="">
@@ -153,15 +149,15 @@ export function PayRequestsTable() {
                 const href = item.order_id ? `/commerce/orders/${item.order_id}` : item.conversation_id ? `/inbox?c=${item.conversation_id}` : null;
                 return (
                   <TableRow key={item.id}>
-                    <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                      {format.dateTime(new Date(item.created_at), { dateStyle: "medium", timeStyle: "short" })}
+                    <TableCell className="max-w-[18rem]">
+                      <div className="truncate font-medium text-foreground">{item.items[0]?.name ?? source}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {href ? <Link href={href} className="hover:text-foreground hover:underline">{source}</Link> : source}
+                      </div>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap font-medium tabular-nums">{formatMoney(item.amount_minor, item.currency, { locale })}</TableCell>
-                    <TableCell className="max-w-[240px] truncate text-sm">{item.items[0]?.name ?? "—"}</TableCell>
                     <TableCell><Badge variant="secondary" className={TONE[item.status]}>{t(`statuses.${item.status}`)}</Badge></TableCell>
-                    <TableCell className="text-xs">
-                      {href ? <Link href={href} className="text-primary hover:underline">{source}</Link> : <span className="text-muted-foreground">{source}</span>}
-                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">{format.dateTime(new Date(item.created_at), { dateStyle: "medium" })}</TableCell>
+                    <TableCell className="whitespace-nowrap text-right font-medium tabular-nums">{formatMoney(item.amount_minor, item.currency, { locale })}</TableCell>
                     <TableCell className="text-right">
                       {canAct && (
                         <PayRequestActions status={item.status} busy={working === item.id} onAct={(action) => void act(item, action)} />

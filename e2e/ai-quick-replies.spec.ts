@@ -33,8 +33,9 @@ test('an admin saves Instagram quick replies for an agent and sees them in the e
 
   try {
     await page.goto('/agents?tab=agents');
-    const card = page.locator('li, article, div').filter({ hasText: agent!.name }).filter({ has: page.getByRole('button', { name: 'Edit', exact: true }) }).last();
-    await card.getByRole('button', { name: 'Edit', exact: true }).click();
+    // The agent's name on its card opens the editor.
+    await page.getByRole('button', { name: agent!.name, exact: true }).click();
+    await page.getByRole('dialog').getByRole('radio', { name: 'Replies', exact: true }).click();
     await expect(page.getByText('Quick replies on Instagram')).toBeVisible();
     await expect(page.getByLabel('Button 1')).toHaveValue('See prices');
     await expect(page.getByLabel('Button 2')).toHaveValue('Book a visit');

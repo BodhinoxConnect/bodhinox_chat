@@ -6,7 +6,7 @@
  * paid once the order is paid and the hold has passed). Email leaves through the platform SMTP only; without it the card says "not
  * connected" and nothing is sent. Admins edit; agents read (the API and RLS enforce the same rule).
  */
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { moneyInputText, parseMoneyInput } from "@/lib/format/money-input";
 import type { MarketingSettings } from "@/lib/commerce/marketing-settings";
+import { LoadFailedCard, useCardLoad } from "./card-load";
 import { useReportDirty } from "./section-dirty";
 
 export function MarketingSettingsCard({ canEdit, currency, onChanged }: { canEdit: boolean; currency: string; onChanged?: (s: MarketingSettings) => void }) {
@@ -30,20 +31,19 @@ export function MarketingSettingsCard({ canEdit, currency, onChanged }: { canEdi
   const [saved, setSaved] = useState<string | null>(null);
   useReportDirty("marketing-settings", saved !== null && JSON.stringify({ settings, reward }) !== saved);
 
-  useEffect(() => {
-    authFetch("/api/commerce/marketing-settings", { cache: "no-store" })
-      .then(async (res) => {
-        if (!res.ok) return;
-        const s = ((await res.json()) as { settings: MarketingSettings }).settings;
-        const r = moneyInputText(s.referral_reward_minor, currency);
-        setSettings(s);
-        setReward(r);
-        setSaved(JSON.stringify({ settings: s, reward: r }));
-        onChanged?.(s);
-      })
-      .catch(() => undefined);
-  }, [currency, onChanged]);
-  if (!settings) return null;
+  const { failed, load } = useCardLoad(useCallback(async () => {
+    const res = await authFetch("/api/commerce/marketing-settings", { cache: "no-store" });
+    if (res.ok) {
+      const s = ((await res.json()) as { settings: MarketingSettings }).settings;
+      const r = moneyInputText(s.referral_reward_minor, currency);
+      setSettings(s);
+      setReward(r);
+      setSaved(JSON.stringify({ settings: s, reward: r }));
+      onChanged?.(s);
+    }
+    return res;
+  }, [currency, onChanged]));
+  if (!settings) return failed ? <LoadFailedCard title={t("title")} onRetry={() => void load()} /> : null;
   const set = (patch: Partial<MarketingSettings>) => setSettings({ ...settings, ...patch });
 
   const save = async () => {

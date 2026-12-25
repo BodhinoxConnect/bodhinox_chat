@@ -86,8 +86,9 @@ describe('HealthFindings', () => {
     const html = (reason: string | null, over: Partial<HealthState> = {}) => show(state({ ai: { ok: reason === null, reason }, ...over }));
     expect(html(null)).toContain(T.ai.explain);
     for (const reason of ['feature_off', 'not_configured', 'quota', 'no_permission', 'deployment_off']) expect(html(reason)).not.toContain(T.ai.explain);
-    for (const reason of ['feature_off', 'not_configured']) expect(html(reason)).toContain('href="/agents"');
-    expect(html('no_permission')).not.toContain('/agents');
+    expect(html('feature_off')).toContain('href="/settings?tab=ai"');
+    expect(html('not_configured')).toContain('href="/settings?tab=ai-setup"');
+    expect(html('no_permission')).not.toContain('/settings?tab=ai');
     expect(html(null, { can_scan: false })).not.toContain(T.ai.explain);
     const explained = html(null, { run: run({ explanations: { ['a'.repeat(16)]: { why: 'The number was offline.', next: '<b>Reconnect</b>' } } }) });
     expect(explained).not.toContain(T.ai.explain);

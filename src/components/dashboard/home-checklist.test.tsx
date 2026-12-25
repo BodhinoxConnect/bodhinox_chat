@@ -34,10 +34,11 @@ const render = (p: OnboardingProgress, canCreate = true) =>
   );
 
 describe('HomeChecklist', () => {
-  it('shows a WhatsApp workspace its steps as cards linking to the setup screens, without channel tabs', () => {
+  it('opens the next step and links the others to the setup screens, without channel tabs', () => {
     const html = render(progress({ done: completedSteps({ whatsapp: 1 }, both) }));
     expect(html).toContain('data-testid="onboarding-checklist"');
-    expect(html).toContain('Get started');
+    expect(html).toContain('Set up your WhatsApp Business account');
+    expect(html).toContain('4 steps left');
     expect(html).toContain('1 of 5 done');
     expect(html).toMatch(/data-onboarding-step="whatsapp" data-done="true"[^>]*href="\/settings\?tab=whatsapp"/);
     expect(html).toMatch(/data-onboarding-step="contacts" class="[^"]*" href="\/contacts"/);
@@ -102,8 +103,11 @@ describe('HomeChecklist', () => {
     expect(html).toContain('Reply to comments with Khaga AI');
   });
 
-  it('shows nothing while loading, or once dismissed for someone who cannot create automations', () => {
-    expect(render(progress({ done: null }))).toBe('');
+  it('shows the starters but no setup while the steps load, and nothing to someone who cannot create automations', () => {
+    const loading = render(progress({ done: null }));
+    expect(loading).toContain('data-testid="home-templates"');
+    expect(loading).not.toContain('data-testid="onboarding-checklist"');
+    expect(render(progress({ done: null }), false)).toBe('');
     expect(render(progress({ setupDismissed: true }), false)).toBe('');
   });
 });

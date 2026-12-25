@@ -35,9 +35,11 @@ import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { EditorMenuGroup, type EditorMenuParts } from './editor-menu-group';
 import { resolveFallbackPolicy } from '@/lib/flows/fallback';
 import type { FlowChannelScope } from '@/lib/flows/types';
 import { authFetch } from '@/lib/auth/client';
+import { readableCode } from '@/lib/readable-code';
 import { cn } from '@/lib/utils';
 import { summarizeNode, type BuilderNode, type NodeType } from './shared';
 import { useFlowEditor, type BuilderState } from './flow-editor-state';
@@ -142,14 +144,12 @@ async function errorOf(res: Response, fallback: string): Promise<string> {
   return typeof json?.error === 'string' ? json.error : fallback;
 }
 
-export function VersionBar({ toolbarExtra, menuTop, menuBottom, statusEl = null }: {
+export function VersionBar({ toolbarExtra, menu: header, statusEl = null }: {
   toolbarExtra?: ReactNode;
   /** The header's status line under the flow's name: Live / Draft and unpublished changes show there instead of as pills here. */
   statusEl?: HTMLElement | null;
-  /** The header's items for the ⋮ menu (Save now, Duplicate, Runs), above this bar's own. */
-  menuTop?: ReactNode;
-  /** Items at the foot of the ⋮ menu (Delete). */
-  menuBottom?: ReactNode;
+  /** The header's ⋮ items by group (Test, the builder switch, Flow, Delete forever); this bar's own join Flow and Danger. */
+  menu?: EditorMenuParts;
 }) {
   const t = useTranslations('Flows.versions');
   const tCanvas = useTranslations('Flows.canvas');
@@ -315,21 +315,38 @@ export function VersionBar({ toolbarExtra, menuTop, menuBottom, statusEl = null 
   // Pause and Archive reload the editor afterwards, which would drop unsaved edits.
   const lifecycleTitle = dirty ? t('saveFirst') : undefined;
 
+  // A live flow says "Update live", never "Set live" beside its Live pill; with nothing new to publish it is a quiet outline button.
+  const setLiveButton = (
+    <Button size="sm" disabled={busy} title={publishTitle} data-ready={canActivate || undefined} onClick={() => void publish()}
+      variant={status === 'active' && !dirty && info && !info.has_unpublished_changes ? 'outline' : 'default'}>
+      {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : status === 'paused' ? <PlayCircle className="h-3.5 w-3.5" /> : <Rocket className="h-3.5 w-3.5" />}
+      {status === 'paused' ? t('resume') : live || status === 'active' ? t('publishNew') : t('publish')}
+    </Button>
+  );
+
   return (
     <div data-support-area="automation.flow-builder.header.versions" className="flex items-center gap-1" data-testid="flow-version-bar">
       {statusView}
 
       <div className="flex items-center gap-1">
         {toolbarExtra}
-        {/* ⋮: the header's actions, then versions, revert, pause and archive, then delete. */}
+        {setLiveButton}
+        {/* ⋮ after Set live, in headed groups: Test, the builder switch, Flow (with versions, revert, pause), Danger (Move to Deleted, Delete forever). */}
         <DropdownMenu>
           <DropdownMenuTrigger aria-label={tCanvas('more')} title={tCanvas('more')} data-testid="editor-more"
             className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">
             <MoreHorizontal className="h-4 w-4" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-52">
-            {menuTop}
-            {menuTop && <DropdownMenuSeparator />}
+            {header && (
+              <>
+                <EditorMenuGroup group="test">{header.test}</EditorMenuGroup>
+                <DropdownMenuSeparator />
+                {header.view && <>{header.view}<DropdownMenuSeparator /></>}
+              </>
+            )}
+            <EditorMenuGroup group="flow">
+            {header?.flow}
             <DropdownMenuItem disabled={menu.versions.disabled} onClick={() => setDrawerOpen(true)}>
               <History className="h-4 w-4" />{t('versionsButton', { count: versionCount })}
             </DropdownMenuItem>
@@ -343,21 +360,22 @@ export function VersionBar({ toolbarExtra, menuTop, menuBottom, statusEl = null 
                 <PauseCircle className="h-4 w-4" />{t('pause')}
               </DropdownMenuItem>
             )}
-            {menu.archive.shown && (
-              <DropdownMenuItem disabled={menu.archive.disabled} title={lifecycleTitle} onClick={() => setConfirm({ kind: 'archive', cancel: false })}>
-                <Archive className="h-4 w-4" />{t('archive')}
-              </DropdownMenuItem>
+            </EditorMenuGroup>
+            {(menu.archive.shown || header?.bottom) && (
+              <>
+                <DropdownMenuSeparator />
+                <EditorMenuGroup group="danger">
+                  {menu.archive.shown && (
+                    <DropdownMenuItem disabled={menu.archive.disabled} title={lifecycleTitle} onClick={() => setConfirm({ kind: 'archive', cancel: false })}>
+                      <Archive className="h-4 w-4" />{t('moveToDeleted')}
+                    </DropdownMenuItem>
+                  )}
+                  {header?.bottom}
+                </EditorMenuGroup>
+              </>
             )}
-            {menuBottom && <DropdownMenuSeparator />}
-            {menuBottom}
           </DropdownMenuContent>
         </DropdownMenu>
-        {/* A live flow says "Update live", never "Set live" beside its Live pill; with nothing new to publish it is a quiet outline button. */}
-        <Button size="sm" disabled={busy} title={publishTitle} data-ready={canActivate || undefined} onClick={() => void publish()}
-          variant={status === 'active' && !dirty && info && !info.has_unpublished_changes ? 'outline' : 'default'}>
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : status === 'paused' ? <PlayCircle className="h-3.5 w-3.5" /> : <Rocket className="h-3.5 w-3.5" />}
-          {status === 'paused' ? t('resume') : live || status === 'active' ? t('publishNew') : t('publish')}
-        </Button>
       </div>
 
       <Dialog open={confirm !== null} onOpenChange={(open) => { if (!open) setConfirm(null); }}>
@@ -391,7 +409,7 @@ export function VersionBar({ toolbarExtra, menuTop, menuBottom, statusEl = null 
                 void changeStatus(next, cancel ? { cancel_active: true } : {});
               }}
             >
-              {confirm?.kind === 'archive' ? t('archive') : t('pause')}
+              {confirm?.kind === 'archive' ? t('moveToDeleted') : t('pause')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -417,7 +435,7 @@ export function VersionBar({ toolbarExtra, menuTop, menuBottom, statusEl = null 
                     <div className="flex items-center gap-2">
                       <span className="font-semibold">v{v.version}</span>
                       {isLive && (
-                        <span className="rounded-full border border-emerald-600/40 px-1.5 text-[10px] text-emerald-300">
+                        <span className="rounded-full border border-emerald-600/40 px-1.5 text-[10px] text-emerald-700 dark:text-emerald-300">
                           {status === 'paused' ? t('pausedTag') : t('liveTag')}
                         </span>
                       )}
@@ -438,7 +456,7 @@ export function VersionBar({ toolbarExtra, menuTop, menuBottom, statusEl = null 
                         </Button>
                       )}
                       {!isLive && v.active_runs > 0 && (
-                        <Button variant="ghost" size="sm" disabled={busy} className="text-red-400 hover:text-red-300"
+                        <Button variant="ghost" size="sm" disabled={busy} className="text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300"
                           onClick={async () => { if (await askConfirm({ title: t('cancelConfirm', { count: v.active_runs, version: v.version }), confirmLabel: t('cancelRuns'), destructive: true })) void runAction('cancel', { version_id: v.id }); }}>
                           <XCircle className="h-3.5 w-3.5" />
                           {t('cancelRuns')}
@@ -460,6 +478,7 @@ export function VersionBar({ toolbarExtra, menuTop, menuBottom, statusEl = null 
 export function VersionSteps({ version }: { version: Pick<VersionSnapshot, 'nodes' | 'entry_node_id'> }) {
   const t = useTranslations('Flows.versions');
   const tSummary = useTranslations('Flows.summary');
+  const tNodes = useTranslations('Flows.builder.nodes');
   const tagNames = useTagNames();
   return version.nodes.map((node) => {
     const summary = summarizeNode(node as BuilderNode, tSummary, tagNames);
@@ -467,7 +486,7 @@ export function VersionSteps({ version }: { version: Pick<VersionSnapshot, 'node
       <div key={node.node_key} className="rounded-lg border border-border bg-card p-2.5 text-sm">
         <div className="flex items-center gap-2">
           <span className="font-mono text-xs text-muted-foreground">{node.node_key}</span>
-          <span className="text-xs font-medium">{node.node_type}</span>
+          <span className="text-xs font-medium">{tNodes.has(`${node.node_type}.label`) ? tNodes(`${node.node_type}.label`) : readableCode(node.node_type)}</span>
           {node.node_key === version.entry_node_id && (
             <span className="rounded bg-primary-soft px-1.5 text-[10px] text-primary">{t('entry')}</span>
           )}

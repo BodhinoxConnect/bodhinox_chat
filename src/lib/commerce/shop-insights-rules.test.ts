@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cleanShopPath, isPageKey, likeContains, likePrefix, LIVE_TOP_PAGES, LIVE_WINDOW_MINUTES, minuteBucket, pageKeyOf, redirectIssue, REDIRECT_LIMIT,
-  resolveRedirectChain, searchTerms, SEARCH_MAX_LENGTH, summarizeLive, type RedirectRule,
+  resolveRedirectChain, readSearchWords, SEARCH_WORD_GROUPS, searchAlternatives, searchTerms, SEARCH_MAX_LENGTH, termAlternatives, summarizeLive, type RedirectRule,
 } from './shop-insights-rules';
 
 const ID = '3f2b8c1e-9d4a-4e6b-8a1c-0d5e7f9a2b34';
@@ -66,6 +66,28 @@ describe('live view bucketing', () => {
 
   it('ignores malformed rows', () => {
     expect(summarizeLive([{ minute: 'nope', page: 'home', hits: 5 }, { minute: at(0), page: 'home', hits: -3 }, { minute: at(0), page: 'home', hits: Number.NaN }], now).active).toBe(0);
+  });
+});
+
+describe('words that mean the same', () => {
+  it('cleans the groups and drops those of one word', () => {
+    expect(readSearchWords([[' Sofa ', 'COUCH', 'sofa'], ['alone'], ['', ' ']])).toEqual([['sofa', 'couch']]);
+  });
+  it('refuses what is not a short list of short groups of words', () => {
+    for (const bad of [null, 'a', [['a', 1]], ['a'], [Array(9).fill('a')], Array(SEARCH_WORD_GROUPS + 1).fill(['a', 'b']), [['x'.repeat(41), 'b']]]) expect(readSearchWords(bad)).toBeNull();
+  });
+  it('gives a typed word every word of its groups', () => {
+    const words = [['sofa', 'couch'], ['couch', 'settee']];
+    expect(termAlternatives('Couch', words)).toEqual(['couch', 'sofa', 'settee']);
+    expect(termAlternatives('lamp', words)).toEqual(['lamp']);
+    expect(termAlternatives('lamp')).toEqual(['lamp']);
+  });
+
+  it('takes an entry of several words as one', () => {
+    const words = [['sofa set', 'couch']];
+    expect(searchAlternatives(['Red', 'Sofa', 'set'], words)).toEqual([['red'], ['sofa set', 'couch']]);
+    expect(searchAlternatives(['couch'], words)).toEqual([['couch', 'sofa set']]);
+    expect(searchAlternatives(['set', 'sofa'], words)).toEqual([['set'], ['sofa']]);
   });
 });
 

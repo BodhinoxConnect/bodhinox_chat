@@ -22,3 +22,19 @@ export async function mirrored(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'no sideways scrolling').toBe(true);
   for (const heading of await page.getByRole('heading').allInnerTexts()) expect(heading).not.toMatch(KEY_PATH);
 }
+
+/**
+ * Picks tomorrow in a shared date picker (keeping the time it suggests, if it has one); gives back YYYY-MM-DD. Tomorrow in
+ * the test workspace's time zone: the machine's own day is behind it from midnight to 5:30 in India.
+ */
+export async function pickTomorrow(page: Page, label: string) {
+  const iso = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(Date.now() + 86_400_000);
+  await page.getByRole('button', { name: new RegExp(`^${label}: `) }).click();
+  const cell = page.locator(`[data-iso="${iso}"]`);
+  await cell.click();
+  const done = page.getByRole('button', { name: 'Done', exact: true });
+  if (await done.isVisible()) await done.click();
+  // Closed before the next one opens, so its days are never on the page twice.
+  await expect(cell).toHaveCount(0);
+  return iso;
+}

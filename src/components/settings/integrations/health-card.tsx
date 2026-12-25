@@ -22,9 +22,11 @@ const STATE_VARIANT: Record<HealthState, 'secondary' | 'destructive' | 'outline'
   disconnected: 'outline',
 };
 
-export function IntegrationHealthCard(): React.ReactElement {
-  const t = useTranslations('Settings.integrationHealth');
-  const format = useFormatter();
+/** Stored codes that all mean the sign-in no longer works. */
+const EXPIRED = new Set(['token', 'auth', 'api_unauthorized', 'invalid_grant', 'refresh_rejected']);
+
+/** The stored state of every connection, for the list of apps and the details below it. */
+export function useIntegrationHealth() {
   const [rows, setRows] = useState<IntegrationHealthRow[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -46,10 +48,24 @@ export function IntegrationHealthCard(): React.ReactElement {
     void load();
   }, [load]);
 
-  const when = (value: string | null) => (value ? format.relativeTime(new Date(value)) : t('never'));
+  return { rows, failed, loading, load };
+}
+
+export function IntegrationHealthCard({ rows, failed, loading, load, hrefFor }: ReturnType<typeof useIntegrationHealth> & {
+  /** Where a connection is put right. */
+  hrefFor: (row: IntegrationHealthRow) => string;
+}): React.ReactElement {
+  const t = useTranslations('Settings.integrationHealth');
+  const format = useFormatter();
+  // Meta's own numbers stay; our codes are shown in words.
+  const errorWords = (code: string) => {
+    if (/^[\d:]+$/.test(code)) return code;
+    const key = `errors.${EXPIRED.has(code) ? 'expired' : code}`;
+    return t.has(key) ? t(key) : t('errors.other');
+  };
+  const when = (value: string | null) => (value ? format.relativeTime(new Date(value), new Date()) : t('never'));
   return (
     <SettingsGroup
-      title={t('title')}
       footer={t('description')}
       action={
         <Button type="button" variant="ghost" size="icon" onClick={() => void load()} disabled={loading} aria-label={t('refresh')}>
@@ -73,13 +89,13 @@ export function IntegrationHealthCard(): React.ReactElement {
                   </p>
                   <p className="text-muted-foreground text-xs">
                     {t('lastSuccess', { when: when(row.lastSuccessAt) })}
-                    {row.lastErrorCode && <> · {t('lastError', { code: row.lastErrorCode })}</>}
+                    {row.lastErrorCode && <> · {t('lastError', { code: errorWords(row.lastErrorCode) })}</>}
                     {row.tokenExpiresAt && <> · {t('tokenExpires', { when: when(row.tokenExpiresAt) })}</>}
                   </p>
                 </div>
                 <Badge variant={STATE_VARIANT[row.state]}>{t(`states.${row.state}`)}</Badge>
                 {row.state !== 'ok' && (
-                  <Link href={row.href} className={buttonVariants({ variant: 'link', size: 'sm', className: 'px-0' })}>
+                  <Link href={hrefFor(row)} className={buttonVariants({ variant: 'link', size: 'sm', className: 'px-0' })}>
                     {t('fix')}
                   </Link>
                 )}

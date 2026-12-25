@@ -71,6 +71,8 @@ export interface CallReport {
   series: CallSeriesPoint[];
   byHour: { incoming: number[]; missed: number[] };
   byWeekday: { incoming: number[]; missed: number[] };
+  /** Incoming calls by local [weekday 0=Monday .. 6][hour 0..23]. */
+  byWeekHour: { incoming: number[][]; missed: number[][] };
   agents: CallAgentRow[];
   numbers: CallNumberRow[];
 }
@@ -221,6 +223,7 @@ interface BreakdownJson {
   weekdays: { slot: number; incoming: number; missed: number }[] | null;
   agents: CallAgentRow[] | null;
   numbers: Omit<CallNumberRow, 'answerRate'>[] | null;
+  grid: { d: number; h: number; incoming: number; missed: number }[] | null;
 }
 
 function slots(n: number, rows: { slot: number; incoming: number; missed: number }[] | null) {
@@ -231,6 +234,16 @@ function slots(n: number, rows: { slot: number; incoming: number; missed: number
       incoming[r.slot] = r.incoming;
       missed[r.slot] = r.missed;
     }
+  }
+  return { incoming, missed };
+}
+
+function weekHourSlots(rows: BreakdownJson['grid']): CallReport['byWeekHour'] {
+  const incoming = Array.from({ length: 7 }, () => Array<number>(24).fill(0));
+  const missed = Array.from({ length: 7 }, () => Array<number>(24).fill(0));
+  for (const r of rows ?? []) {
+    incoming[r.d][r.h] = r.incoming;
+    missed[r.d][r.h] = r.missed;
   }
   return { incoming, missed };
 }
@@ -264,6 +277,10 @@ export async function callReport(tx: TenantTransaction, accountId: string, range
         SELECT (EXTRACT(ISODOW FROM local)::int - 1) AS slot, count(*)::int AS incoming,
           count(*) FILTER (WHERE status='missed')::int AS missed
         FROM scope WHERE direction='inbound' GROUP BY 1) x),
+      'grid', (SELECT json_agg(x) FROM (
+        SELECT (EXTRACT(ISODOW FROM local)::int - 1) AS d, EXTRACT(HOUR FROM local)::int AS h,
+          count(*)::int AS incoming, count(*) FILTER (WHERE status='missed')::int AS missed
+        FROM scope WHERE direction='inbound' GROUP BY 1, 2) x),
       'agents', ${options.agents === false ? Prisma.sql`NULL::json` : Prisma.sql`(SELECT json_agg(x ORDER BY x.answered DESC, x.name NULLS LAST, x."userId" NULLS LAST) FROM (
         SELECT a.answered_by::text AS "userId",
           (SELECT p.full_name FROM profiles p WHERE p.user_id=a.answered_by LIMIT 1) AS name,
@@ -282,13 +299,14 @@ export async function callReport(tx: TenantTransaction, accountId: string, range
         GROUP BY n.whatsapp_config_id, w.display_name
         ORDER BY count(*) DESC, n.whatsapp_config_id LIMIT ${CALL_NUMBER_LIMIT}) x)
     ) AS data`);
-  const data: BreakdownJson = rows[0]?.data ?? { series: null, hours: null, weekdays: null, agents: null, numbers: null };
+  const data: BreakdownJson = rows[0]?.data ?? { series: null, hours: null, weekdays: null, agents: null, numbers: null, grid: null };
   return {
     totals,
     previous: prev,
     series: fillSeries(data.series ?? [], range),
     byHour: slots(24, data.hours),
     byWeekday: slots(7, data.weekdays),
+    byWeekHour: weekHourSlots(data.grid),
     agents: (data.agents ?? []).map((a) => ({ ...a, talkSeconds: Number(a.talkSeconds) })),
     numbers: (data.numbers ?? []).map((n) => ({ ...n, talkSeconds: Number(n.talkSeconds),
       answerRate: answerRate(n.answered, n.missed, n.rejected) })),

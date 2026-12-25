@@ -11,7 +11,6 @@ import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { addDays } from "@/lib/analytics/range";
 import { dayInZone, fromZonedInput, toZonedInput, wallTimeToUtc } from "@/lib/time/workspace-time";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { PanelIcon } from "./panel-icon";
@@ -26,11 +25,13 @@ import {
 } from "@/components/ui/dialog";
 import {
   CONVERSATION_REMINDER_LIMITS,
+  SCHEDULED_REPLY_LIMITS,
   type Channel,
   type ConversationReminder,
   type ConversationReminderKind,
   type ScheduledReply,
 } from "@/types";
+import { DatePicker } from "@/components/ui/date-picker";
 
 /** Fired when the member's snoozes change, so the inbox list can hide or show the conversation. */
 export const SNOOZES_CHANGED_EVENT = "inbox:snoozes-changed";
@@ -64,7 +65,7 @@ const SCHEDULED_ERRORS = [
 interface FollowUpsOptions {
   conversationId: string;
   channel: Channel;
-  /** The composer's current text, offered as the scheduled reply. */
+  /** The composer's current text: what the schedule window starts with, to keep or change there. */
   draftText: string;
   /** A viewer can read what is queued but create nothing. */
   readOnly: boolean;
@@ -98,7 +99,17 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
   const [reminderOpen, setReminderOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [when, setWhen] = useState("");
+  /** The reply being scheduled: the composer's text to start with, or written in the window. */
+  const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  // The composer stays mounted when another chat is opened: its windows close, so a reply written for one is never saved to the next.
+  const [openFor, setOpenFor] = useState(conversationId);
+  if (openFor !== conversationId) {
+    setOpenFor(conversationId);
+    setScheduleOpen(false);
+    setReminderOpen(false);
+    setMessage("");
+  }
 
   const when_ = useCallback(
     (iso: string) => format.dateTime(new Date(iso), { dateStyle: "medium", timeStyle: "short" }),
@@ -151,7 +162,7 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
     const at = fromZonedInput(when, timeZone);
     if (!at) return;
     const ok = await send("/api/inbox/scheduled-replies", "POST", {
-      conversation_id: conversationId, content: draftText, send_at: at.toISOString(),
+      conversation_id: conversationId, content: message, send_at: at.toISOString(),
     }, SCHEDULED_ERRORS, "scheduled");
     if (!ok) return;
     setScheduleOpen(false);
@@ -169,11 +180,10 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
     if (await send(`/api/inbox/scheduled-replies/${id}`, "PATCH", body, SCHEDULED_ERRORS, "scheduled")) await load();
   };
 
-  const openSchedule = () => { setWhen(toLocalInput(presetTime("oneHour", timeZone), timeZone)); setScheduleOpen(true); };
+  const openSchedule = () => { setMessage(draftText); setWhen(toLocalInput(presetTime("oneHour", timeZone), timeZone)); setScheduleOpen(true); };
 
   const visibleReminders = hideReminders ? [] : reminders.filter((r) => r.status === "pending" || r.status === "fired");
   const hasItems = visibleReminders.length > 0 || scheduled.length > 0;
-  const hasDraft = !!draftText.trim();
 
   const menuItems = (
     <>
@@ -184,7 +194,7 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
         </DropdownMenuItem>
       )}
       {!scheduleHidden && (
-        <DropdownMenuItem disabled={readOnly || scheduleDisabled || !hasDraft} onClick={openSchedule} data-follow-up-schedule>
+        <DropdownMenuItem disabled={readOnly || scheduleDisabled} onClick={openSchedule} data-follow-up-schedule>
           <PanelIcon icon={CalendarClock} tone="slate" className="size-6 rounded-md" />
           {ts("schedule")}
         </DropdownMenuItem>
@@ -254,16 +264,20 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
         <DialogContent className="sm:max-w-md">
           <DialogHeader><DialogTitle>{ts("schedule")}</DialogTitle></DialogHeader>
           <div className="space-y-3">
-            <p className="customer-text bg-muted/50 max-h-32 overflow-y-auto rounded-md p-2 text-sm whitespace-pre-wrap">{draftText}</p>
+            <label className="block text-xs font-medium">
+              {ts("message")}
+              <Textarea value={message} maxLength={SCHEDULED_REPLY_LIMITS.contentChars} rows={3} autoFocus
+                onChange={(e) => setMessage(e.target.value)} className="customer-text mt-1 max-h-40 font-normal" data-schedule-message />
+            </label>
             <label className="block text-xs font-medium">
               {ts("sendAt")}
-              <Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className="mt-1" />
+              <DatePicker time label={ts("sendAt")} value={when} onChange={(v) => setWhen(v)} variant="field" className="mt-1" />
               <span className="text-muted-foreground mt-1 block font-normal">{tZone("inZone", { zone: zoneShort })}</span>
             </label>
             <p className="text-muted-foreground text-xs">{channel === "instagram" ? ts("hintInstagram") : ts("hintWhatsapp")}</p>
           </div>
           <DialogFooter>
-            <Button type="button" disabled={busy || !when || !draftText.trim()} onClick={() => void saveSchedule()}>
+            <Button type="button" disabled={busy || !when || !message.trim()} onClick={() => void saveSchedule()}>
               {busy && <Loader2 className="me-1 h-4 w-4 animate-spin" aria-hidden />}
               {ts("confirm")}
             </Button>

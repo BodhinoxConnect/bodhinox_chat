@@ -2,13 +2,14 @@
 // photos, options, every variant row and the selling options. Pure functions:
 // read a product into a form, validate it, and turn it into the one Save body.
 
+import { productVideo } from "@/lib/commerce/catalogue/product-video";
 import { optionsOf, type ProductOption } from "@/lib/commerce/catalogue/variant-matrix";
 import type { ProductFormBody, ShopProduct, VariantRowBody } from "./catalogue-api";
 import { searchListingPayload, searchListingValid, searchListingValues, type SearchListingValues } from "./search-listing-fields";
 import { bpsToPercent, moneyInput, moneyText, percentToBps } from "./catalogue-format";
 import { isoToZonedInput, zonedInputToIso } from "@/lib/time/workspace-time";
 
-export type FormImage = ({ url: string } | { media_id: string }) & { display: string | null };
+export type FormImage = ({ url: string } | { media_id: string }) & { display: string | null; alt?: string };
 /** A photo's identity in the form (its library id or its link), which survives reordering. */
 export const imageKey = (i: FormImage | { media_id: string | null; url: string | null }) => ("media_id" in i && i.media_id ? i.media_id : (i as { url: string }).url);
 
@@ -20,6 +21,9 @@ export interface VariantRow {
   sku: string;
   price: string;
   compareAt: string;
+  /** What one unit costs the seller (staff only). */
+  cost: string;
+  barcode: string;
   tax: string;
   hsn: string;
   weight: string;
@@ -67,6 +71,10 @@ export interface ProductFormState {
   rows: VariantRow[];
   /** Search engine listing: web address, search title and description, share image. */
   listing: SearchListingValues;
+  /** An mp4/webm file or a YouTube/Vimeo page. */
+  video: string;
+  /** Related products chosen by hand, in order. */
+  related: Array<{ id: string; name: string }>;
 }
 
 let localKey = 0;
@@ -75,7 +83,7 @@ export const newRowKey = () => `new-${++localKey}`;
 /** A fresh row for a new combination; copies the shared settings (price, tax, weight...) from `like`. */
 export function freshRow(values: Record<string, string>, like?: VariantRow): VariantRow {
   return {
-    key: newRowKey(), id: null, option_values: values, sku: "", price: like?.price ?? "", compareAt: like?.compareAt ?? "",
+    key: newRowKey(), id: null, option_values: values, sku: "", price: like?.price ?? "", compareAt: like?.compareAt ?? "", cost: like?.cost ?? "", barcode: "",
     tax: like?.tax ?? "", hsn: like?.hsn ?? "", weight: like?.weight ?? "", track: like?.track ?? true, stock: "", baseOnHand: 0, reserved: 0,
     image: null, preorder: like?.preorder ?? false, shipDate: like?.shipDate ?? "", cap: like?.cap ?? "",
     ordered: false, waiting: 0, metaLinked: false,
@@ -92,7 +100,7 @@ export function rowOf(v: Variant, currency: string | null, images: ShopProduct["
   const picked = v.image_id ? images.find((i) => i.id === v.image_id) : undefined;
   return {
     key: v.id, id: v.id, option_values: { ...v.option_values }, sku: v.sku, price: moneyText(v.price_minor, currency),
-    compareAt: moneyText(v.compare_at_minor, currency), tax: bpsToPercent(v.tax_rate_bps), hsn: v.hsn_code ?? "",
+    compareAt: moneyText(v.compare_at_minor, currency), cost: moneyText(v.cost_minor ?? null, currency), barcode: v.barcode ?? "", tax: bpsToPercent(v.tax_rate_bps), hsn: v.hsn_code ?? "",
     weight: v.weight_grams?.toString() ?? "", track: v.track_inventory, stock: v.track_inventory ? String(v.on_hand) : "",
     baseOnHand: v.on_hand, reserved: v.reserved, image: picked ? (picked.media_id ?? picked.url) : null, preorder: v.preorder,
     shipDate: v.preorder_ship_date ?? "", cap: v.preorder_cap?.toString() ?? "", ordered: v.ordered, waiting: v.waiting, metaLinked: v.meta_linked,
@@ -106,6 +114,7 @@ export function emptyForm(categoryId = ""): ProductFormState {
     publishAt: "", hideAt: "", digital: false, digitalUrl: "", digitalMediaId: null, bundle: false, parts: [],
     images: [], options: [], rows: [freshRow({})],
     listing: { slug: "", seoTitle: "", seoDescription: "", seoImageId: "" },
+    video: "", related: [],
   };
 }
 
@@ -121,10 +130,11 @@ export function formOf(p: ShopProduct, timeZone: string): ProductFormState {
     publishAt: toLocalInput(p.publish_at, timeZone), hideAt: toLocalInput(p.hide_at, timeZone),
     digital: p.is_digital, digitalUrl: p.digital_url ?? "", digitalMediaId: p.digital_media_id,
     bundle: p.is_bundle, parts: p.bundle_parts.map((x) => ({ variantId: x.variant_id, quantity: String(x.quantity), label: `${x.name} · ${x.sku}` })),
-    images: p.images.map((i) => (i.media_id ? { media_id: i.media_id, display: i.display_url } : { url: i.url ?? "", display: i.url })),
+    images: p.images.map((i) => ({ ...(i.media_id ? { media_id: i.media_id, display: i.display_url } : { url: i.url ?? "", display: i.url }), ...(i.alt && { alt: i.alt }) })),
     options: optionsOf(active),
     rows: active.length ? active.map((v) => rowOf(v, p.currency, p.images)) : [freshRow({})],
     listing: searchListingValues(p),
+    video: p.video_url ?? "", related: p.related ?? [],
   };
 }
 
@@ -134,7 +144,7 @@ export const archivedPool = (p: ShopProduct | null): VariantRow[] =>
 
 // ------------------------------------------------------------ validation
 
-export type RowErrorKey = "sku" | "price" | "compareAt" | "tax" | "hsn" | "weight" | "stock" | "preorderShipDate" | "preorderCap";
+export type RowErrorKey = "sku" | "price" | "compareAt" | "cost" | "barcode" | "tax" | "hsn" | "weight" | "stock" | "preorderShipDate" | "preorderCap";
 export interface FormErrors {
   name: boolean;
   tags: boolean;
@@ -145,6 +155,7 @@ export interface FormErrors {
   bundle: boolean;
   options: boolean;
   listing: boolean;
+  video: boolean;
   /** Per row key: the fields with a problem. */
   rows: Record<string, RowErrorKey[]>;
 }
@@ -157,6 +168,8 @@ export function rowErrors(r: VariantRow, currency: string | null): RowErrorKey[]
   if (r.sku.trim() && !/^[A-Za-z0-9._-]{1,64}$/.test(r.sku.trim())) out.push("sku");
   if (moneyInput(r.price, currency) === undefined) out.push("price");
   if (moneyInput(r.compareAt, currency) === undefined) out.push("compareAt");
+  if (moneyInput(r.cost, currency) === undefined) out.push("cost");
+  if (r.barcode.trim() && !/^[A-Za-z0-9-]{4,32}$/.test(r.barcode.trim())) out.push("barcode");
   if (percentToBps(r.tax) === undefined) out.push("tax");
   if (r.hsn.trim() && !/^[0-9]{4,8}$/.test(r.hsn.trim())) out.push("hsn");
   const w = r.weight.trim();
@@ -186,12 +199,13 @@ export function validate(f: ProductFormState, currency: string | null, timeZone:
     bundle: f.bundle && (f.digital || !f.parts.length || !f.parts.every((p) => /^\d+$/.test(p.quantity) && Number(p.quantity) >= 1 && Number(p.quantity) <= 99)),
     options: f.rows.length < 1 || f.rows.length > 100,
     listing: !searchListingValid(f.listing),
+    video: !!f.video.trim() && !productVideo(f.video.trim()),
     rows,
   };
 }
 
 export const hasErrors = (e: FormErrors) =>
-  e.name || e.tags || e.details || e.followUp || e.schedule || e.digital || e.bundle || e.options || e.listing || Object.keys(e.rows).length > 0;
+  e.name || e.tags || e.details || e.followUp || e.schedule || e.digital || e.bundle || e.options || e.listing || e.video || Object.keys(e.rows).length > 0;
 
 // ------------------------------------------------------------ the Save body
 
@@ -199,7 +213,7 @@ const indexOfImage = (images: FormImage[], key: string | null) => {
   const i = key ? images.findIndex((x) => imageKey(x) === key) : -1;
   return i >= 0 ? i : null;
 };
-const imageRef = (i: FormImage): { url: string } | { media_id: string } => ("media_id" in i ? { media_id: i.media_id } : { url: i.url });
+const imageRef = (i: FormImage) => ({ ...("media_id" in i && i.media_id ? { media_id: i.media_id } : { url: (i as { url: string }).url }), alt: i.alt?.trim() || null });
 
 /** The Save body. Photos are sent only when they changed (sending them recreates the image rows). */
 export function bodyOf(f: ProductFormState, currency: string | null, base: ProductFormState | null, version: number | null, timeZone: string): ProductFormBody {
@@ -210,6 +224,7 @@ export function bodyOf(f: ProductFormState, currency: string | null, base: Produ
   const variants: VariantRowBody[] = f.rows.map((r) => ({
     id: r.id, option_values: r.option_values, sku: r.sku.trim(),
     price_minor: moneyInput(r.price, currency) ?? null, compare_at_minor: moneyInput(r.compareAt, currency) ?? null,
+    cost_minor: moneyInput(r.cost, currency) ?? null, barcode: r.barcode.trim() || null,
     tax_rate_bps: percentToBps(r.tax) ?? null, hsn_code: r.hsn.trim() || null, track_inventory: r.track,
     weight_grams: intOrNull(r.weight), image_index: indexOfImage(f.images, r.image),
     ...(physical || r.preorder ? { preorder: physical && r.preorder, preorder_ship_date: physical && r.preorder ? r.shipDate : null,
@@ -228,6 +243,7 @@ export function bodyOf(f: ProductFormState, currency: string | null, base: Produ
     digital_media_id: f.digital ? f.digitalMediaId : null, digital_url: f.digital && f.digitalMediaId === null ? f.digitalUrl.trim() || null : null,
     ...(imagesChanged ? { images: f.images.map(imageRef) } : {}),
     ...searchListingPayload(f.listing, base?.listing),
+    video_url: f.video.trim() || null, related_ids: f.related.map((p) => p.id),
     variants,
     ...(f.bundle ? { parts: f.parts.map((p) => ({ variant_id: p.variantId, quantity: Number(p.quantity) })) } : {}),
   };

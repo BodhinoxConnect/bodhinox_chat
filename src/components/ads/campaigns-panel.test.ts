@@ -1,10 +1,12 @@
+// The Campaigns tab's own rules: what a search leaves of the tree, which result a line shows, and what Refresh says.
 // A budget or cap opened for editing and saved untouched keeps its amount, whatever number format the region uses.
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { formatMoney } from '@/lib/format/money';
 import { parseMoneyInput } from '@/lib/format/money-input';
 import { enableRegionFormats, REGION_COOKIE } from '@/lib/format/region';
-import { amountDraft } from './campaigns-panel';
+import type { AdObjectDto } from '@/lib/meta-ads/manage';
+import { amountDraft, budgetShown, currencyRefused, editCurrency, editedAmount, narrowTree, refreshState, resultShown } from './campaigns-panel';
 
 let off = () => {};
 afterEach(() => { off(); vi.unstubAllGlobals(); });
@@ -25,6 +27,69 @@ it('uses dot decimals with no region, and refuses a comma one', () => {
   expect(() => parseMoneyInput('500,00', 'EUR')).toThrow();
 });
 
+it('shows and reads each budget in its own ad account currency, and the cap in the primary one', () => {
+  const budget = (currency: string | null, dailyBudget: number) => ({ id: 'c1', name: 'c', currency, dailyBudget, lifetimeBudget: null }) as AdObjectDto;
+  const inr = { kind: 'daily_budget', object: budget('INR', 500000) } as const;
+  const jpy = { kind: 'daily_budget', object: budget('JPY', 5000) } as const;
+  const unknown = { kind: 'daily_budget', object: budget(null, 5000) } as const;
+  expect(budgetShown(jpy.object)).toEqual({ label: 'perDay', amount: formatMoney(5000, 'JPY', { locale: 'en' }) });
+  expect(budgetShown(jpy.object)?.amount).toMatch(/¥\s?5,000$/);
+  expect(budgetShown(inr.object)?.amount).toMatch(/₹\s?5,000\.00$/);
+  expect(amountDraft(jpy.object.dailyBudget, editCurrency(jpy, 'INR'))).toBe('5000');
+  expect(editedAmount(jpy, '6000', 'INR')).toBe(6000);
+  expect(editedAmount(inr, '6000', 'INR')).toBe(600000);
+  expect(editedAmount({ kind: 'cap' }, '6000', 'INR')).toBe(600000);
+  // Unknown: a plain number, never in the primary currency, and no amount can be sent.
+  expect(budgetShown(unknown.object)?.amount).toBe((5000).toLocaleString());
+  expect(editedAmount(unknown, '6000', 'INR')).toBeNull();
+  // The same for a server that does not send the currencies yet.
+  const old = { kind: 'daily_budget', object: { ...budget(null, 5000), currency: undefined } as unknown as AdObjectDto } as const;
+  expect(budgetShown(old.object)?.amount).toBe((5000).toLocaleString());
+  expect([amountDraft(5000, editCurrency(old, 'INR')), editedAmount(old, '6000', 'INR'), editedAmount({ kind: 'cap' }, '6000', null)]).toEqual(['', null, null]);
+});
+
 it('starts empty without an amount or a currency', () => {
   expect([amountDraft(null, 'INR'), amountDraft(undefined, 'INR'), amountDraft(100, null)]).toEqual(['', '', '']);
+});
+
+const line = (id: string, name: string, status = 'ACTIVE') => ({ id, name, status, effectiveStatus: status }) as AdObjectDto;
+const tree = [
+  { campaign: line('c1', 'Festive sale'), adsets: [
+    { adset: line('s1', 'Metros'), ads: [line('a1', 'Kurta carousel'), line('a2', 'Story', 'DISAPPROVED')] },
+    { adset: line('s2', 'Towns'), ads: [line('a3', 'Reel')] }] },
+  { campaign: line('c2', 'Bulk orders', 'PAUSED'), adsets: [] },
+];
+
+it('keeps everything under a match, and only the way to a match below', () => {
+  expect(narrowTree(tree, '', 'all')).toEqual({ tree, leading: new Set() });
+  expect(narrowTree(tree, 'festive', 'all')).toEqual({ tree: [tree[0]], leading: new Set() });
+  expect(narrowTree(tree, 'KURTA', 'all')).toEqual({
+    tree: [{ campaign: tree[0].campaign, adsets: [{ adset: tree[0].adsets[0].adset, ads: [tree[0].adsets[0].ads[0]] }] }], leading: new Set(['s1', 'c1']),
+  });
+  const rejected = narrowTree(tree, '', 'rejected');
+  expect(rejected.tree[0].adsets[0].ads.map((a) => a.id)).toEqual(['a2']);
+  expect(narrowTree(tree, 'festive', 'paused').tree).toEqual([]);
+});
+
+it('shows the result a campaign is for, and never a 0 for one that is not in the data', () => {
+  expect(resultShown({ conversationsStarted: 0, leads: 7 }, 'leads')).toEqual({ label: 'leads30', value: 7 });
+  expect(resultShown({ conversationsStarted: 0, leads: 0 }, 'conversations')).toEqual({ label: 'chats30', value: 0 });
+  expect(resultShown({ conversationsStarted: 0, leads: 0 }, 'purchases')).toEqual({ label: 'purchases30', value: null });
+  expect(resultShown({ conversationsStarted: 4, leads: 0 }, 'link_clicks')).toEqual({ label: 'chats30', value: 4 });
+});
+
+it('says when it waits for newer data, and when none came', () => {
+  expect(refreshState(null, 't1')).toBeNull();
+  expect(refreshState({ from: 't1', tries: 0 }, 't1')).toBe('refreshing');
+  expect(refreshState({ from: 't1', tries: 30 }, 't1')).toBe('refreshNothing');
+  expect(refreshState({ from: 't1', tries: 30 }, 't2')).toBeNull();
+});
+
+it('says why the worker stopped a budget change, only where it did', () => {
+  const failed = { status: 'failed', field: 'daily_budget', lastErrorCode: null } as const;
+  expect(currencyRefused(failed, 'HUF')).toBe(true);
+  expect(currencyRefused(failed, 'INR')).toBe(false);
+  expect(currencyRefused(failed, null)).toBe(false);
+  expect(currencyRefused({ ...failed, lastErrorCode: '100' }, 'HUF')).toBe(false);
+  expect(currencyRefused({ ...failed, field: 'status' }, 'HUF')).toBe(false);
 });

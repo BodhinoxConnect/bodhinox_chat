@@ -3,12 +3,15 @@
 import * as React from "react"
 
 import { cn } from "@/lib/utils"
+import { useEdgeFade } from "@/components/ui/use-edge-fade"
 
 function Table({ className, ...props }: React.ComponentProps<"table">) {
+  const fadeRef = useEdgeFade<HTMLDivElement>()
   return (
     <div
+      ref={fadeRef}
       data-slot="table-container"
-      className="relative w-full overflow-x-auto"
+      className="edge-fade-x relative w-full overflow-x-auto"
     >
       <table
         data-slot="table"

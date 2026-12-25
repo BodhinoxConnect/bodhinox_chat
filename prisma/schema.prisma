@@ -2838,6 +2838,11 @@ model shop_categories {
   updated_at DateTime @default(now()) @db.Timestamptz(6)
   /// Store Batch 6: /s/<handle>/c/<slug>; unique per account where set (partial index in SQL).
   slug String?
+  /// A picture as in the design: media:<id> or an https address.
+  image String?
+  description String?
+  seo_title String?
+  seo_description String?
   @@unique([account_id, id])
 }
 
@@ -2876,6 +2881,10 @@ model shop_products {
   seo_description String?
   /// One of this product's own images (composite foreign key in SQL), the share image.
   seo_image_id String? @db.Uuid
+  /// An https video file or a YouTube/Vimeo page.
+  video_url String?
+  /// Products chosen by hand to go with this one, in order (at most 12).
+  related_ids String[] @default([]) @db.Uuid
   @@unique([account_id, id])
 }
 
@@ -2887,6 +2896,7 @@ model shop_product_images {
   url String?
   position Int
   created_at DateTime @default(now()) @db.Timestamptz(6)
+  alt String?
   @@unique([account_id, id])
   @@unique([account_id, product_id, position])
   @@unique([account_id, product_id, id])
@@ -2912,6 +2922,9 @@ model shop_variants {
   preorder Boolean @default(false)
   preorder_ship_date DateTime? @db.Date
   preorder_cap Int?
+  /// What it costs the seller: staff only, never on a public page.
+  cost_minor BigInt?
+  barcode String?
   @@unique([account_id, id])
   @@unique([account_id, sku])
 }
@@ -4775,6 +4788,9 @@ model shop_reviews {
   moderated_by String? @db.Uuid
   moderated_at DateTime? @db.Timestamptz(6)
 
+  /// The shop's public answer.
+  reply String?
+  replied_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
   @@unique([account_id, order_id, product_id])
 }
@@ -4827,8 +4843,82 @@ model shop_theme_versions {
   document Json
   published_by String? @db.Uuid
   created_at DateTime @default(now()) @db.Timestamptz(6)
+  /// The name the owner gave this version.
+  name String?
   @@unique([account_id, id])
   @@unique([account_id, number])
+}
+
+/// A parked, named copy of the shop's design (shop_storefronts.draft stays the one working draft).
+model shop_theme_drafts {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  name String
+  document Json
+  created_by String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@index([account_id, updated_at(sort: Desc)], map: "shop_theme_drafts_list_idx")
+}
+
+/// An expiring link that shows a draft without an account. The link is sealed with a key and never stored.
+model shop_preview_links {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// Null: the working draft.
+  draft_id String? @db.Uuid
+  label String?
+  expires_at DateTime @db.Timestamptz(6)
+  created_by String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@index([account_id, created_at(sort: Desc)], map: "shop_preview_links_list_idx")
+}
+
+/// A design that goes live at a set time (job shop.theme_plan), and what to go back to.
+model shop_publish_plans {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  name String
+  document Json
+  publish_at DateTime @db.Timestamptz(6)
+  revert_at DateTime? @db.Timestamptz(6)
+  /// waiting, live, done, cancelled or failed
+  status String @default("waiting")
+  version_number Int?
+  before Json?
+  problem String?
+  created_by String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@index([account_id, publish_at(sort: Desc)], map: "shop_publish_plans_list_idx")
+}
+
+/// The shop's own articles (/blog). Live when published_at has come.
+model shop_posts {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  slug String
+  title String
+  excerpt String?
+  body String @default("")
+  image String?
+  image_alt String?
+  author String?
+  tags String[] @default([])
+  product_ids String[] @default([]) @db.Uuid
+  published_at DateTime? @db.Timestamptz(6)
+  seo_title String?
+  seo_description String?
+  version Int @default(1)
+  created_by String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@unique([account_id, slug])
+  @@index([account_id, updated_at(sort: Desc)], map: "shop_posts_list_idx")
 }
 
 model shop_otp_challenges {
@@ -4914,6 +5004,11 @@ model shop_collections {
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 
+  /// A picture as in the design: media:<id> or an https address.
+  image String?
+  seo_title String?
+  seo_description String?
+  position Int @default(0)
   @@unique([account_id, id])
   @@unique([account_id, slug])
 }

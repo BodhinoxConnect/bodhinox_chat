@@ -10,6 +10,8 @@ import {
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 
 import {
+  cloneElement,
+  isValidElement,
   createContext,
   useContext,
   useEffect,
@@ -21,8 +23,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import {
-  ArrowLeft,
-  ArrowRight,
+    ArrowRight,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -1170,18 +1171,16 @@ export function AutomationBuilder({
       aria-label={state.name.trim() || t('untitled')}
       className="bg-background fixed inset-0 flex flex-col"
     >
-      {/* Top bar. At sub-sm widths the "Active" label is hidden and the
-          switch moves to the right of the save button, so the name input
-          gets maximum width. */}
-      <header data-support-area="automation.rule-builder.header" className="border-border bg-card flex flex-shrink-0 items-center gap-2 border-b px-3 py-2.5 sm:gap-3 sm:px-4">
+      {/* Top bar. On phones the "Active" label is hidden and the name has its own row, so it is not cut. */}
+      <header data-support-area="automation.rule-builder.header" className="border-border bg-card flex flex-shrink-0 items-center gap-2 border-b px-3 py-2.5 max-sm:flex-wrap sm:gap-3 sm:px-4">
         <button
           type="button"
           // Back to Automation › Rules.
           onClick={() => router.push(`/automation/rules?channel=${channel}`)}
-          className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full transition-colors duration-150"
+          className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full transition-colors duration-150 max-sm:mr-auto"
           aria-label={t('backToAutomations')}
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ChevronLeft className="h-4 w-4" />
         </button>
         {/* Read-only: an automation stays on its channel (duplicate it to use another). */}
         <span
@@ -1196,7 +1195,8 @@ export function AutomationBuilder({
           value={state.name}
           onChange={(e) => patchTop('name', e.target.value)}
           placeholder={t('untitled')}
-          className="text-foreground placeholder:text-muted-foreground hover:bg-muted focus:border-primary focus:bg-card focus:ring-primary/15 min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm font-semibold tracking-tight transition-colors duration-150 focus:ring-[3px] focus:outline-none sm:text-base"
+          aria-label={t('untitled')}
+          className="text-foreground placeholder:text-muted-foreground hover:bg-muted focus:border-primary focus:bg-card focus:ring-primary/15 min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 max-sm:order-last max-sm:basis-full text-sm font-semibold tracking-tight transition-colors duration-150 focus:ring-[3px] focus:outline-none sm:text-base"
         />
         {headerExtra}
         <div className="text-muted-foreground flex items-center gap-2 text-xs">
@@ -1300,6 +1300,7 @@ function TriggerCard({
   const triggerLabel = (value: AutomationTriggerType) =>
     value === 'ad_click' && channel === 'instagram' ? tQuick('adClickInstagram') : t(`triggers.${value}.label`);
   const { instagramScheduled } = useResources();
+  const tHours = useTranslations('Settings.workingHours');
   const tEvents = useTranslations('Automations.triggers');
   // A field_changed trigger always names a field: the picker's first choice until one is picked.
   useEffect(() => {
@@ -1343,9 +1344,11 @@ function TriggerCard({
                 label={triggerLabel}
                 onChange={onTypeChange}
               />
-              <p className="text-muted-foreground mt-1 text-[11px]">
-                {type === 'ad_click' && channel === 'instagram' ? tQuick('adClickInstagramHint') : t(`triggers.${type}.hint`)}
-              </p>
+              {t.has(`triggers.${type}.hint`) && (
+                <p className="text-muted-foreground mt-1 text-[11px]">
+                  {t(`triggers.${type}.hint`)}
+                </p>
+              )}
             </div>
             {type === 'keyword_match' && (
               <KeywordMatchConfig
@@ -1408,6 +1411,7 @@ function TriggerCard({
                     {t('schedule')}
                   </label>
                   <Input
+                    aria-label={t('schedule')}
                     placeholder={t('schedulePlaceholder')}
                     value={(config.schedule as string) ?? ''}
                     onChange={(e) =>
@@ -1420,7 +1424,7 @@ function TriggerCard({
                   </p>
                 </div>
                 <label className="text-muted-foreground block space-y-1 text-xs">
-                  <span>Timezone</span>
+                  <span>{tHours('timezone')}</span>
                   <Input
                     value={
                       typeof config.timezone === 'string'
@@ -1677,6 +1681,7 @@ function KeywordMatchConfig({
               commit();
             }
           }}
+          aria-label={t('keywords')}
           placeholder={t('keywordsHint')}
           className="bg-muted text-foreground"
         />
@@ -1752,6 +1757,7 @@ function InteractiveReplyConfig({
             commit();
           }
         }}
+        aria-label={t('replyIds')}
         placeholder={t('replyIdsHint')}
         className="bg-muted text-foreground font-mono"
       />
@@ -1802,6 +1808,7 @@ function AdClickConfig({
             commit();
           }
         }}
+        aria-label={t('adIds')}
         placeholder={t('adIdsHint')}
         inputMode="numeric"
         className="bg-muted text-foreground font-mono"
@@ -2024,7 +2031,7 @@ function ConditionBranches({
             scope={{ kind: 'branch', parentCid: step.cid, branch: 'yes' }}
           />
         </BranchColumn>
-        <BranchColumn label={t('branches.no')} color="text-rose-400">
+        <BranchColumn label={t('branches.no')} color="text-rose-600 dark:text-rose-400">
           <StepList
             {...props}
             steps={no}
@@ -2602,7 +2609,8 @@ function FieldBlock({
       <label className="text-muted-foreground mb-1 block text-xs font-medium">
         {label}
       </label>
-      {children}
+      {isValidElement<{ 'aria-label'?: string }>(children) && (children.type === Input || children.type === Textarea)
+        ? cloneElement(children, { 'aria-label': label }) : children}
     </div>
   );
 }

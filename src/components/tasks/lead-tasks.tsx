@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { dueDay } from './grouping';
+import { TaskCheck } from './task-check';
 import { TaskDialog } from './task-dialog';
 import { taskFailureKey, type LeadTaskDto, type TaskLink } from './task-form';
 import { announceTasksChanged, useLeadTasks, type LeadTaskFilter } from './use-lead-tasks';
@@ -48,7 +49,8 @@ export function LeadTaskList({ tasks, canWrite, onEdit }: {
           {tasks.map((task) => {
             const title = <Bdi className="break-words">{task.title}</Bdi>;
             return (
-              <li key={task.id} data-testid="lead-task" className="flex items-start gap-2 rounded-xl bg-muted/60 px-3 py-2">
+              <li key={task.id} data-testid="lead-task" className="flex items-start gap-2.5 rounded-xl bg-muted/60 px-3 py-2">
+                {canWrite && <TaskCheck label={t('markDone')} onClick={() => void markDone(task)} />}
                 <div className="min-w-0 flex-1 space-y-0.5">
                   {task.kind !== 'manual' && <p className="text-[11px] text-muted-foreground">{t(`kinds.${task.kind}`)}</p>}
                   {canWrite && !task.appointment_id
@@ -56,7 +58,6 @@ export function LeadTaskList({ tasks, canWrite, onEdit }: {
                     : <p className="text-[13px] font-medium">{title}</p>}
                   {task.due_at && <p className="text-[11px] text-muted-foreground">{formatDueDate(dueAtFromDay(dueDay(task.due_at, timeZone)) as string, locale)}</p>}
                 </div>
-                {canWrite && <Button type="button" size="sm" variant="outline" onClick={() => void markDone(task)}>{t('markDone')}</Button>}
               </li>
             );
           })}

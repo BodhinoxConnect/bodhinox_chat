@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { SettingsGroup, SettingsRow, SettingsSwitchRow } from './settings-row';
 
-const LONG = 'A sentence-long explanation of what this setting does and when a team would change it.';
+const LONG = 'A sentence-long explanation of what this setting does and when a team would want to change it.';
 const render = (node: React.ReactNode) =>
   renderToStaticMarkup(<NextIntlClientProvider locale="en" messages={{}} onError={() => {}}>{node}</NextIntlClientProvider>);
 

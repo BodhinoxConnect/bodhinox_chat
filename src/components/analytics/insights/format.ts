@@ -6,6 +6,8 @@ import { useFormatter, useTranslations } from 'next-intl';
 export interface Delta {
   text: string;
   tone: 'good' | 'bad' | 'neutral';
+  /** Set for a real change only: it draws the arrow. */
+  dir?: 'up' | 'down';
 }
 
 /**
@@ -30,8 +32,29 @@ export function useDelta() {
     if (d.kind === 'new') return { text: t('new'), tone: 'neutral' };
     if (d.kind === 'same') return { text: t('same'), tone: 'neutral' };
     const abs = Math.abs(d.percent);
+    // From ten times up a percent says nothing any more: "608×".
+    if (d.percent >= 900) return { text: `${format.number(Math.round(d.percent / 100 + 1))}×`, tone: d.good ? 'good' : 'bad', dir: 'up' };
     const value = format.number(abs < 10 ? Math.round(abs * 10) / 10 : Math.round(abs));
-    return { text: d.percent > 0 ? t('up', { value }) : t('down', { value }), tone: d.good ? 'good' : 'bad' };
+    return { text: d.percent > 0 ? t('up', { value }) : t('down', { value }), tone: d.good ? 'good' : 'bad', dir: d.percent > 0 ? 'up' : 'down' };
+  };
+}
+
+/** Seconds as one short unit for a chart axis ("30s", "15m", "4h", "2d"), in the reader's locale. */
+export function useAxisDuration() {
+  const format = useFormatter();
+  return (seconds: number): string => {
+    const [size, unit] = seconds >= 86_400 ? [86_400, 'day'] as const : seconds >= 3_600 ? [3_600, 'hour'] as const : seconds >= 60 ? [60, 'minute'] as const : [1, 'second'] as const;
+    return seconds ? format.number(seconds / size, { style: 'unit', unit, unitDisplay: 'narrow', maximumFractionDigits: 1 }) : format.number(0);
+  };
+}
+
+/** A share as a percent: whole from 10% up, one decimal under it. */
+export function usePercent() {
+  const format = useFormatter();
+  return (part: number, whole: number): string => {
+    if (!whole) return '–';
+    const share = part / whole;
+    return format.number(share, { style: 'percent', maximumFractionDigits: share > 0 && share < 0.1 ? 1 : 0 });
   };
 }
 
@@ -39,6 +62,13 @@ export function useDelta() {
 export function useHourLabel() {
   const format = useFormatter();
   return (hour: number) => format.dateTime(new Date(Date.UTC(2026, 0, 1, hour % 24)), { hour: 'numeric', timeZone: 'UTC' });
+}
+
+/** Names of the days for a week grid: 0 is Monday. */
+export function useDayLabel() {
+  const format = useFormatter();
+  // 5 January 2026 was a Monday.
+  return (day: number, long = false) => format.dateTime(new Date(Date.UTC(2026, 0, 5 + day)), { weekday: long ? 'long' : 'short', timeZone: 'UTC' });
 }
 
 /** Labels for a bucket key: YYYY-MM-DDTHH (hour), or YYYY-MM-DD (day or week start). */

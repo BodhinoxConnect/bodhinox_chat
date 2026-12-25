@@ -1,19 +1,17 @@
 'use client';
 
-// AI page, Agents tab: the master switch line ("AI answers customers: On"),
-// then every AI agent as a card (role, tone, goal, where it answers as counts
-// such as "WhatsApp 1 of 2", hours, conversations handled, share solved,
-// on/off), with All/On/Off
-// filters, search, a menu (test, edit, duplicate, move, delete), the editor
-// dialog and the docked test chat. Admins change agents; agents and above
+// AI page, Agents tab: Khaga with the main switch, then every AI agent as a
+// card (agent-card.tsx; a press opens the editor) with a menu (edit,
+// duplicate, move, delete), All/On/Off filters and search once the team is
+// big, the editor dialog and the docked test chat. Admins change agents; agents and above
 // test them; everyone sees the list (GET /api/ai/agents).
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { ArrowDown, ArrowUp, Clock, Copy, MessageSquare, MoreHorizontal, Pencil, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -22,25 +20,28 @@ import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Switch } from '@/components/ui/switch';
 import { AgentCallsButton } from '@/components/voice/agent-calls-tab';
+import { useMatchMedia } from '@/hooks/use-match-media';
 import { cn } from '@/lib/utils';
+import { AgentCard } from './agent-card';
 import { AgentDialog } from './agent-dialog';
 import { AgentTestPanel } from './agent-test-panel';
+import { KhagaStage, type AskPhase } from '@/components/ai/alive/khaga-stage';
 import { AiMasterSwitch } from '@/components/ai/channels/ai-master-switch';
 import { useAiChannels } from '@/components/ai/channels/where-ai-answers';
-import { agentCounts, BINDING_CHANNELS } from '@/lib/ai/agent-accounts-view';
-import { filterAgents, solvedPct, type AgentFilter, type AgentView, type VoiceNotes } from './agent-view';
+import { filterAgents, type AgentFilter, type AgentView, type VoiceNotes } from './agent-view';
 
-export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
+export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup, onOpenChannels }: {
   /** Admins: create, edit, switch, duplicate, reorder and delete. */
   canEdit: boolean;
   /** Agents and above: open the test chat. */
   canTest: boolean;
   /** A new object each time the page header's "New agent" button is pressed. */
   newRequest: object | null;
-  /** Opens AI → Setup (master switch line when no provider is saved). */
+  /** Opens Settings › AI setup (master switch line when no provider is saved). */
   onOpenSetup?: () => void;
+  /** Opens Settings › AI channels (Khaga's "Choose an agent"). */
+  onOpenChannels?: () => void;
 }) {
   const t = useTranslations('AiStudio');
   const [agents, setAgents] = useState<AgentView[] | null>(null);
@@ -57,9 +58,12 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<{ agent: AgentView | null; key: string } | null>(null);
   const [testingId, setTestingId] = useState<string | null>(null);
+  // A question asked on the stage (a new object per question), and what the test chat is doing with it.
+  const [asked, setAsked] = useState<{ text: string } | null>(null);
+  const [phase, setPhase] = useState<AskPhase>(null);
   const [deleting, setDeleting] = useState<AgentView | null>(null);
   const [pending, setPending] = useState<string | null>(null);
-  // Where the AI answers: the master switch line and the per-channel counts on each card.
+  // Where the AI answers: the master switch line and the per-channel counts on each row.
   const channels = useAiChannels();
 
   const load = useCallback(async () => {
@@ -88,9 +92,14 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
     if (canEdit) setEditing({ agent: null, key: 'new' });
   }
 
+  const openTest = (id: string, text?: string) => { setPhase(null); setAsked(text ? { text } : null); setTestingId(id); };
+  const closeTest = useCallback(() => { setTestingId(null); setAsked(null); setPhase(null); }, []);
+
   const roleLabel = useCallback((role: AgentView['role']) => t(`agents.roles.${role}`), [t]);
   const list = useMemo(() => filterAgents(agents ?? [], filter, query, roleLabel), [agents, filter, query, roleLabel]);
   const onCount = (agents ?? []).filter((a) => a.enabled).length;
+  // Room for the test chat beside the cards, its whole phone on screen below the page's title and tabs.
+  const docked = useMatchMedia('(min-width: 1280px) and (min-height: 860px)');
   const testing = agents?.find((a) => a.id === testingId) ?? null;
 
   const patch = async (agent: AgentView, body: Record<string, unknown>, success?: string) => {
@@ -103,6 +112,8 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
       if (!res.ok) { toast.error(data.error ?? t('agents.toasts.failed')); return; }
       if (body.move) await load();
       else setAgents((all) => (all ?? []).map((a) => (a.id === agent.id ? { ...data.agent, stats: a.stats } : a)));
+      // Who answers where may have changed: Khaga and the counts read it again.
+      if ('enabled' in body) void channels.load();
       if (success) toast.success(success);
     } catch {
       toast.error(t('agents.toasts.failed'));
@@ -134,7 +145,8 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { toast.error(data.error ?? t('agents.toasts.failed')); return; }
       setAgents((all) => (all ?? []).filter((a) => a.id !== agent.id));
-      if (testingId === agent.id) setTestingId(null);
+      if (testingId === agent.id) closeTest();
+      void channels.load();
       setDeleting(null);
       toast.success(t('agents.toasts.deleted'));
     } catch {
@@ -158,29 +170,39 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
     ['all', t('agents.filterAll'), agents.length], ['on', t('agents.filterOn'), onCount], ['off', t('agents.filterOff'), agents.length - onCount],
   ];
   const ids = agents.map((a) => a.id);
+  // With the main switch off nobody answers, so every small Khaga sleeps too.
+  const paused = !!channels.view && !(channels.view.ai_active && channels.view.configured && channels.view.plan_ai);
 
   return (
-    <div className={cn('min-w-0', testing && 'xl:grid xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start xl:gap-4')}>
+    <div className={cn('min-w-0', testing && docked && 'grid grid-cols-[minmax(0,1fr)_364px] items-start gap-4')}>
       <div className="min-w-0 space-y-4">
-        {channels.view && <AiMasterSwitch view={channels.view} onChange={channels.update} onOpenSetup={onOpenSetup} />}
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <KhagaStage agents={agents} view={channels.view} phase={phase} canEdit={canEdit} canTest={canTest}
+          onViewChange={channels.update} onOpenSetup={onOpenSetup} onOpenChannels={onOpenChannels}
+          onAsk={canTest ? (agent, text) => openTest(agent.id, text) : undefined}>
+          {channels.view && <AiMasterSwitch view={channels.view} onChange={channels.update} onOpenSetup={onOpenSetup} />}
+        </KhagaStage>
+        <div className="flex items-center gap-2 px-1 pt-4">
+          <h2 className="text-[22px] leading-tight font-semibold tracking-tight">{t('agents.title')}</h2>
+          {agents.length > 1 && <InfoHint text={t('agents.orderHint')} />}
+        </div>
+        {/* A small team is all on screen: filters and search come with a bigger one. */}
+        {agents.length > 6 && <div className="flex flex-wrap items-center justify-between gap-3">
           <SegmentedControl
             aria-label={t('agents.filterLabel')}
             value={filter}
             onValueChange={setFilter}
             options={filters.map(([id, label, n]) => ({ value: id, label, count: n }))}
           />
-          {agents.length > 1 && <InfoHint text={t('agents.orderHint')} className="mr-auto -ml-1" />}
           <label className="relative flex min-h-11 w-full min-w-0 items-center sm:w-64">
             <Search className="pointer-events-none absolute left-3 size-4 text-muted-foreground" aria-hidden />
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('agents.search')} aria-label={t('agents.search')}
               className="h-11 w-full rounded-full border border-border bg-card pr-3 pl-9 sm:h-9 text-sm outline-none transition-colors duration-150 placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30" />
           </label>
-        </div>
+        </div>}
 
         {agents.length === 0 ? (
           <EmptyState
-            icon={Sparkles}
+            icon={AiSparkles}
             title={t('agents.emptyTitle')}
             body={t('agents.emptyBody')}
             action={canEdit ? <Button type="button" variant="outline" onClick={() => setEditing({ agent: null, key: 'new' })}><Plus aria-hidden />{t('agents.createFirst')}</Button> : undefined}
@@ -193,99 +215,54 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
             action={<Button type="button" variant="outline" onClick={() => { setFilter('all'); setQuery(''); }}>{t('agents.clearFilters')}</Button>}
           />
         ) : (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3.5">
-            {list.map((a) => {
-              const pct = solvedPct(a.stats);
-              const index = ids.indexOf(a.id);
-              return (
-                <article key={a.id} className={cn('flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4 transition-[border-color,box-shadow] duration-150 hover:shadow-[0_6px_24px_rgb(0_0_0/0.08)]',
-                  testingId === a.id ? 'border-primary' : 'border-border')}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span className={cn('flex size-9 shrink-0 items-center justify-center rounded-[11px]', a.enabled ? 'bg-primary-soft text-primary' : 'bg-muted text-muted-foreground')}>
-                        <Sparkles className="size-4" aria-hidden />
-                      </span>
-                      <div className="min-w-0 leading-tight">
-                        <strong className="block truncate text-[15px] font-semibold">{a.name}</strong>
-                        <small className="block truncate text-xs text-muted-foreground">
-                          {a.tone ? t('agents.roleTone', { role: roleLabel(a.role), tone: t(`agents.tones.${a.tone}`) }) : t('agents.roleOnly', { role: roleLabel(a.role) })}
-                        </small>
-                      </div>
-                    </div>
-                    <Switch checked={a.enabled} disabled={!canEdit || a.synthetic || pending === a.id} aria-label={t('agents.toggleLabel', { name: a.name })}
-                      onCheckedChange={(v: boolean) => void patch(a, { enabled: v }, t(v ? 'agents.toasts.on' : 'agents.toasts.off', { name: a.name }))} />
-                  </div>
-                  <p className="line-clamp-2 min-h-[2.5rem] text-[13px] text-muted-foreground">{a.instructions || t('agents.noGoal')}</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {BINDING_CHANNELS.map((c) => {
-                      // Counts once the numbers and accounts are known: "WhatsApp 1 of 2"; a channel with none on shows no chip.
-                      const count = channels.view ? agentCounts(channels.view, a.id)[c] : null;
-                      if (count ? count.on === 0 : !a.channels.includes(c)) return null;
-                      return (
-                        <Badge key={c} variant="outline" className="rounded-full" data-testid={`agent-count-${c}`}>
-                          <span aria-hidden className={cn('size-1.5 rounded-full', c === 'whatsapp' ? 'bg-emerald-500' : 'bg-pink-500')} />
-                          {count ? t('agents.count', { channel: t(`agents.channels.${c}`), on: count.on, total: count.total }) : t(`agents.channels.${c}`)}
-                        </Badge>
-                      );
-                    })}
-                    <Badge variant="outline" className="rounded-full"><Clock aria-hidden />{hoursText(a)}</Badge>
-                    {a.is_default && <Badge variant="secondary" className="rounded-full">{t('agents.defaultBadge')}</Badge>}
-                  </div>
-                  {a.synthetic && <p className="text-xs text-muted-foreground">{t('agents.legacyHint')}</p>}
-                  {a.stats && (
-                    <div className="grid grid-cols-2 gap-2.5 rounded-lg bg-muted px-3 py-2.5 text-xs text-muted-foreground">
-                      <span><b className="block text-[17px] font-bold tabular-nums text-foreground">{a.stats.handled.toLocaleString()}</b>{t('agents.handled')}</span>
-                      <span><b className="block text-[17px] font-bold tabular-nums text-foreground">{pct === null ? t('agents.newLabel') : `${pct}%`}</b>{pct === null ? t('agents.noChats') : t('agents.solved')}</span>
-                    </div>
-                  )}
-                  <div className="mt-auto flex flex-wrap items-center justify-end gap-2">
-                    <div className="flex items-center gap-1.5">
-                      {canTest && (
-                        <Button type="button" size="sm" variant="outline" onClick={() => setTestingId(a.id)}>
-                          <MessageSquare aria-hidden />{t('agents.test')}
-                        </Button>
+          <div className="@container">
+            <ul data-support-area="khaga-ai.agents.list" className="grid grid-cols-1 gap-3 @xl:grid-cols-2 @4xl:grid-cols-3">
+              {list.map((a) => {
+                const index = ids.indexOf(a.id);
+                const editable = canEdit && !a.synthetic;
+                return (
+                  <AgentCard key={a.id} agent={a} order={index} view={channels.view} hours={hoursText(a)} testing={testingId === a.id}
+                    mood={testingId === a.id && phase === 'thinking' ? 'thinking' : a.enabled && !paused ? 'idle' : 'asleep'}
+                    switchDisabled={!canEdit || !!a.synthetic || pending === a.id}
+                    onEdit={editable ? () => setEditing({ agent: a, key: a.id }) : undefined}
+                    onTest={canTest ? () => openTest(a.id) : undefined}
+                    onToggle={(v) => void patch(a, { enabled: v }, t(v ? 'agents.toasts.on' : 'agents.toasts.off', { name: a.name }))}
+                    menu={editable ? (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger aria-label={t('agents.more', { name: a.name })}
+                      className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground sm:size-9 transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 data-[popup-open]:bg-muted">
+                      <MoreHorizontal className="size-4" aria-hidden />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="min-w-44">
+                      <DropdownMenuItem onClick={() => setEditing({ agent: a, key: a.id })}><Pencil className="size-4" />{t('agents.edit')}</DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => void duplicate(a)}><Copy className="size-4" />{t('agents.duplicate')}</DropdownMenuItem>
+                      <DropdownMenuItem disabled={index <= 0} onClick={() => void patch(a, { move: 'up' }, t('agents.toasts.moved'))}><ArrowUp className="size-4" />{t('agents.moveUp')}</DropdownMenuItem>
+                      <DropdownMenuItem disabled={index >= ids.length - 1} onClick={() => void patch(a, { move: 'down' }, t('agents.toasts.moved'))}><ArrowDown className="size-4" />{t('agents.moveDown')}</DropdownMenuItem>
+                      {!a.is_default && (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem variant="destructive" onClick={() => setDeleting(a)}><Trash2 className="size-4" />{t('agents.delete')}</DropdownMenuItem>
+                        </>
                       )}
-                      {/* ca1-e: admins have these in the editor. */}
-                      {canTest && !canEdit && <AgentCallsButton agent={a} />}
-                      {canEdit && !a.synthetic && <Button type="button" size="sm" variant="ghost" onClick={() => setEditing({ agent: a, key: a.id })}>{t('agents.edit')}</Button>}
-                      {canEdit && !a.synthetic && (
-                        <DropdownMenu>
-                          <DropdownMenuTrigger aria-label={t('agents.more', { name: a.name })}
-                            className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground sm:size-8 transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 data-[popup-open]:bg-muted">
-                            <MoreHorizontal className="size-4" aria-hidden />
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            {canTest && <DropdownMenuItem onClick={() => setTestingId(a.id)}><MessageSquare className="size-4" />{t('agents.test')}</DropdownMenuItem>}
-                            <DropdownMenuItem onClick={() => setEditing({ agent: a, key: a.id })}><Pencil className="size-4" />{t('agents.edit')}</DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => void duplicate(a)}><Copy className="size-4" />{t('agents.duplicate')}</DropdownMenuItem>
-                            <DropdownMenuItem disabled={index <= 0} onClick={() => void patch(a, { move: 'up' }, t('agents.toasts.moved'))}><ArrowUp className="size-4" />{t('agents.moveUp')}</DropdownMenuItem>
-                            <DropdownMenuItem disabled={index >= ids.length - 1} onClick={() => void patch(a, { move: 'down' }, t('agents.toasts.moved'))}><ArrowDown className="size-4" />{t('agents.moveDown')}</DropdownMenuItem>
-                            {!a.is_default && (
-                              <>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem variant="destructive" onClick={() => setDeleting(a)}><Trash2 className="size-4" />{t('agents.delete')}</DropdownMenuItem>
-                              </>
-                            )}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      )}
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                    ) : canTest && !canEdit && <AgentCallsButton agent={a} /> /* ca1-e: admins have these in the editor. */} />
+                );
+              })}
+            </ul>
           </div>
         )}
         {!canEdit && <p className="text-xs text-muted-foreground">{t('agents.readOnly')}</p>}
       </div>
 
-      {testing && <AgentTestPanel key={testing.id} agent={testing} onClose={() => setTestingId(null)} />}
+      {testing && <AgentTestPanel key={testing.id} agent={testing} docked={docked} asked={asked} onPhase={setPhase} onClose={closeTest} />}
 
       {editing && (
         <AgentDialog key={editing.key} open agent={editing.agent} takenNames={agents.map((a) => a.name)} fallbackAvailable={fallbackAvailable} voiceNotes={voiceNotes} richRepliesAvailable={richReplies} sellingAvailable={selling} orderTaking={orderTaking} webchatAvailable={webchatAvailable}
           onChannelsChange={channels.update} onOpenSetup={onOpenSetup}
           onOpenChange={(open) => { if (!open) setEditing(null); }}
           onSaved={(agent, created) => {
+            void channels.load();
             if (created) { setFilter('all'); setQuery(''); void load(); toast.success(t('agents.toasts.created')); }
             else { setAgents((all) => (all ?? []).map((a) => (a.id === agent.id ? agent : a))); toast.success(t('agents.toasts.saved')); }
           }} />

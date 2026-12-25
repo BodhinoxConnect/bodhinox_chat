@@ -27,7 +27,7 @@ vi.mock('react', async (importOriginal) => {
 });
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('next-intl', () => ({
-  useTranslations: () => Object.assign((key: string, values?: Record<string, unknown>) => `${key}${values ? `:${Object.values(values).join()}` : ''}`, { rich: (key: string) => key }),
+  useTranslations: () => Object.assign((key: string, values?: Record<string, unknown>) => `${key}${values ? `:${Object.values(values).join()}` : ''}`, { rich: (key: string) => key, markup: (key: string) => key }),
 }));
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ canEditSettings: true }) }));
 vi.mock('@/hooks/use-workspace-time', () => ({ useWorkspaceTime: () => ({ formatWith: (iso: string) => iso }) }));
@@ -59,7 +59,10 @@ function elements(node: ReactNode, out: Drawn[] = []): Drawn[] {
   }
   return out;
 }
-const text = (drawn: Drawn[]) => drawn.flatMap((e) => [e.props.children].flat(3)).filter((c) => typeof c === 'string').join('|');
+/** The entries a row's more menu offers. */
+type MenuAction = { label: string; hidden?: boolean; onSelect: () => void };
+const menuActions = (drawn: Drawn[]) => drawn.flatMap((e) => (e.props.actions as MenuAction[] | undefined) ?? []).filter((action) => !action.hidden);
+const text = (drawn: Drawn[]) => [...drawn.flatMap((e) => [e.props.children].flat(3)).filter((c) => typeof c === 'string'), ...menuActions(drawn).map((action) => action.label)].join('|');
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 const stores = new Map<unknown, unknown[]>();
@@ -77,8 +80,9 @@ const sheet = (name: string) => {
 };
 const press = async (drawn: Drawn[], label: string) => {
   const button = drawn.find((e) => typeof e.props.onClick === 'function' && [e.props.children].flat(3).includes(label));
-  expect(button, label).toBeDefined();
-  (button!.props.onClick as () => void)();
+  const run = (button?.props.onClick as (() => void) | undefined) ?? menuActions(drawn).find((action) => action.label === label)?.onSelect;
+  expect(run, label).toBeDefined();
+  run!();
   await settle();
 };
 const load = async (list: Record<string, unknown>) => { h.list = list; page(); await settle(); };

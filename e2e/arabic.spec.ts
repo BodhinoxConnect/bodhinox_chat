@@ -93,12 +93,14 @@ test('the daily screens mirror on a phone, and the menu opens from the right', a
     await settled(page);
     await mirrored(page);
   }
+  // The dev server's own "N" badge sits over the menu button here; a real build has none.
+  await page.addStyleTag({ content: 'nextjs-portal { display: none }' });
   await page.getByRole('button', { name: 'فتح القائمة', exact: true }).click();
-  // The drawer slides in from the right edge.
+  // The drawer slides in from the right and floats 8px off the edge.
   await expect.poll(async () => {
     const box = (await page.locator(SIDEBAR).boundingBox())!;
     return Math.round(box.x + box.width);
-  }).toBe(390);
+  }).toBe(382);
 });
 
 test('without Arabic the page reads left to right', async ({ page }) => {

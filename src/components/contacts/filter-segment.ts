@@ -1,4 +1,5 @@
 // "Save as segment" on the People table: the filters in use as segment conditions.
+import type { LeadTemperature } from '@/lib/ai/assess/temperature';
 import type { AudienceCondition } from '@/lib/audience/filter';
 
 export interface PeopleFilters {
@@ -7,6 +8,7 @@ export interface PeopleFilters {
   consent: '' | 'opted_in' | 'opted_out';
   channel: '' | 'whatsapp' | 'instagram';
   subscribedOnly: boolean;
+  lead: '' | LeadTemperature;
   search: string;
   /** A segment or list is open: it already decides who is shown. */
   viewLocked: boolean;
@@ -15,11 +17,11 @@ export interface PeopleFilters {
 /**
  * The conditions a new segment starts with, or null when the filters cannot be saved:
  * nothing to save, a segment or list is open, or a filter that is not a segment condition
- * (owner, search) is in use.
+ * (owner, lead score, search) is in use.
  */
 export function filtersAsSegmentConditions(f: PeopleFilters): AudienceCondition[] | null {
   const any = f.tagIds.length > 0 || f.consent !== '' || f.channel !== '' || f.subscribedOnly;
-  if (!any || f.viewLocked || f.owner !== '' || f.search.trim() !== '') return null;
+  if (!any || f.viewLocked || f.owner !== '' || f.lead !== '' || f.search.trim() !== '') return null;
   return [
     ...(f.tagIds.length > 0 ? [{ field: 'tags' as const, op: 'has_any' as const, tagIds: f.tagIds.slice(0, 50) }] : []),
     ...(f.consent ? [{ field: 'opted_out' as const, op: 'is' as const, value: f.consent === 'opted_out' }] : []),

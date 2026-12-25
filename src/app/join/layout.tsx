@@ -1,5 +1,5 @@
 // ============================================================
-// /join/[token] layout — minimal full-bleed dark shell.
+// /join/[token] layout — the frame of the account pages.
 //
 // The route group sits outside both `(auth)` and `(dashboard)`
 // because it's hybrid: the page must render for anonymous
@@ -10,9 +10,8 @@
 // visitors through its login redirect. A dedicated layout
 // avoids both.
 //
-// Styling matches the login / signup pages — centered card on a
-// slate-950 background — so the join experience feels like a
-// natural step in the auth funnel rather than a foreign page.
+// The frame is the one sign in and sign up use (AuthShell), so
+// joining feels like a step of the same flow.
 //
 // Referrer-Policy: no-referrer
 //   The plaintext invite token lives in the URL path. Without
@@ -27,6 +26,7 @@
 
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+import { AuthShell } from '@/components/auth/auth-shell';
 
 export const metadata: Metadata = {
   referrer: 'no-referrer',
@@ -36,9 +36,5 @@ export const metadata: Metadata = {
 };
 
 export default function JoinLayout({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      {children}
-    </div>
-  );
+  return <AuthShell>{children}</AuthShell>;
 }
