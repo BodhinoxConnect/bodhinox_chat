@@ -28,13 +28,13 @@ vi.mock('react', async (importOriginal) => {
     const c = cell();
     return (c.value ??= { current: initial });
   };
-  const useMemo = (make: () => unknown, deps: unknown[]) => {
+  const memo = (make: () => unknown, deps: unknown[]) => {
     if (!h.on) return actual.useMemo(make, deps);
     const c = cell();
     if (!same(c, deps)) { c.value = make(); c.deps = deps; }
     return c.value;
   };
-  const useCallback = (fn: () => unknown, deps: unknown[]) => useMemo(() => fn, deps);
+  const useCallback = (fn: () => unknown, deps: unknown[]) => memo(() => fn, deps);
   const useEffect = (run: () => unknown, deps?: unknown[]) => {
     if (!h.on) return actual.useEffect(run as () => void, deps);
     const c = cell();
@@ -42,7 +42,7 @@ vi.mock('react', async (importOriginal) => {
     c.deps = deps; c.run = run;
     h.pending.push(c);
   };
-  const hooks = { useState, useRef, useMemo, useCallback, useEffect };
+  const hooks = { useState, useRef, useMemo: memo, useCallback, useEffect };
   return { ...actual, ...hooks, default: { ...actual, ...hooks } };
 });
 vi.mock('next-intl', () => ({
