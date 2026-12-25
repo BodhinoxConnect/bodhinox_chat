@@ -9,6 +9,7 @@ import { apiNodeUsesSecrets } from '@/lib/flows/api-request';
 import { secretAttributeKeys } from '@/lib/workspace/attributes';
 import { parseChannelScope, type ValidationIssue } from '@/lib/flows/validate';
 import { copyIssues, triggersForChannel } from '@/lib/flows/copy-to-channel';
+import { instagramOrderFlowsEnabled } from '@/lib/instagram/config';
 import { webchatFlowsEnabled } from '@/lib/webchat/config';
 import type { FlowTriggerType } from '@/lib/flows/types';
 
@@ -91,8 +92,9 @@ export async function POST(
       const source = flow.channel_scope === 'instagram' || flow.channel_scope === 'webchat' ? flow.channel_scope : 'whatsapp';
       const channel = target ?? source;
       if ((channel === 'webchat' || source === 'webchat') && (channel !== source || !webchatFlowsEnabled())) throw new WrongChannel();
+      const orderTriggers = { instagramOrders: instagramOrderFlowsEnabled() };
       // A copy on its own channel keeps every trigger exactly as stored.
-      const mapped = channel === flow.channel_scope || channel === 'webchat' ? null : triggersForChannel(flow, channel);
+      const mapped = channel === flow.channel_scope || channel === 'webchat' ? null : triggersForChannel(flow, channel, orderTriggers);
       const triggers = mapped ?? { trigger_type: flow.trigger_type, trigger_config: flow.trigger_config,
         extra_triggers: flow.extra_triggers, dropped: [] as FlowTriggerType[] };
 
@@ -125,7 +127,7 @@ export async function POST(
           })),
         });
       }
-      const issues: ValidationIssue[] = mapped && channel !== 'webchat' ? copyIssues(channel, mapped, nodes) : [];
+      const issues: ValidationIssue[] = mapped && channel !== 'webchat' ? copyIssues(channel, mapped, nodes, orderTriggers) : [];
       return { flow: copy, issues, dropped_triggers: triggers.dropped };
     });
     if (!result) return NextResponse.json({ error: t('common.notFound') }, { status: 404 });

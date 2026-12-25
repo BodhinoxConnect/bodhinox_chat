@@ -4881,6 +4881,7 @@
       "triggerPaymentReceivedTitle": "Pago recibido",
       "triggerPaymentFailedTitle": "Pago fallido",
       "triggerPaymentFailedHint": "Este flujo no se inicia mientras otro flujo siga en marcha en el mismo chat, por ejemplo el que envió el enlace de pago y espera el pago. Usa una regla si el mensaje también debe enviarse en ese caso.",
+      "triggerInstagramOrderHint": "Se inicia en el chat de Instagram del que vino el pedido. Instagram solo permite mensajes dentro de las 24 horas siguientes al último mensaje del cliente, así que los mensajes sobre pedidos enviados o entregados a menudo no se pueden enviar. Los pedidos sin chat de Instagram usan tus flujos de WhatsApp.",
       "triggerRefundCompletedTitle": "Reembolso completado",
       "triggerFormSubmittedTitle": "Formulario enviado",
       "triggerDealStageChangedTitle": "Etapa del lead cambiada",

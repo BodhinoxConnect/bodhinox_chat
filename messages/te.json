@@ -4862,6 +4862,7 @@
       "triggerPaymentReceivedTitle": "పేమెంట్ అందింది",
       "triggerPaymentFailedTitle": "పేమెంట్ విఫలమైంది",
       "triggerPaymentFailedHint": "అదే చాట్‌లో మరో ఫ్లో ఇంకా నడుస్తుంటే ఈ ఫ్లో మొదలవదు, ఉదాహరణకు పేమెంట్ లింక్ పంపి పేమెంట్ కోసం ఎదురుచూస్తున్న ఫ్లో. అప్పుడు కూడా మెసేజ్ వెళ్లాలంటే నియమాన్ని వాడండి.",
+      "triggerInstagramOrderHint": "ఆర్డర్ వచ్చిన Instagram చాట్‌లో ఇది మొదలవుతుంది. కస్టమర్ చివరి మెసేజ్ తర్వాత 24 గంటల లోపు మాత్రమే Instagram మెసేజ్‌లు పంపనిస్తుంది, కాబట్టి పంపిన లేదా డెలివరీ అయిన ఆర్డర్‌ల మెసేజ్‌లు చాలాసార్లు పంపడం కుదరదు. Instagram చాట్ లేని ఆర్డర్‌లకు మీ WhatsApp ఫ్లోలు నడుస్తాయి.",
       "triggerRefundCompletedTitle": "రీఫండ్ పూర్తయింది",
       "triggerFormSubmittedTitle": "ఫారమ్ సబ్మిట్ అయింది",
       "triggerDealStageChangedTitle": "లీడ్ స్టేజ్ మారింది",

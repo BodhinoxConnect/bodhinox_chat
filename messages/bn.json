@@ -4862,6 +4862,7 @@
       "triggerPaymentReceivedTitle": "পেমেন্ট পাওয়া গেলে",
       "triggerPaymentFailedTitle": "পেমেন্ট ব্যর্থ হয়েছে",
       "triggerPaymentFailedHint": "একই চ্যাটে অন্য কোনো ফ্লো চলতে থাকলে এই ফ্লো শুরু হয় না, যেমন যে ফ্লো পেমেন্ট লিংক পাঠিয়েছে এবং পেমেন্টের জন্য অপেক্ষা করছে। তখনও মেসেজ পাঠাতে হলে নিয়ম ব্যবহার করুন।",
+      "triggerInstagramOrderHint": "যে Instagram চ্যাট থেকে অর্ডার এসেছে, সেখানেই এটি শুরু হয়। Instagram গ্রাহকের শেষ মেসেজের 24 ঘণ্টার মধ্যেই মেসেজ পাঠাতে দেয়, তাই পাঠানো বা ডেলিভারি হওয়া অর্ডারের মেসেজ অনেক সময় পাঠানো যায় না। যে অর্ডারের Instagram চ্যাট নেই, তার জন্য আপনার WhatsApp ফ্লো চলে।",
       "triggerRefundCompletedTitle": "রিফান্ড সম্পূর্ণ হয়েছে",
       "triggerFormSubmittedTitle": "ফর্ম জমা পড়লে",
       "triggerDealStageChangedTitle": "লিডের স্টেজ বদলালে",

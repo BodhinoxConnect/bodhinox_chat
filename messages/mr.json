@@ -4862,6 +4862,7 @@
       "triggerPaymentReceivedTitle": "पेमेंट मिळाले",
       "triggerPaymentFailedTitle": "पेमेंट अयशस्वी झाले",
       "triggerPaymentFailedHint": "त्याच चॅटमध्ये दुसरा फ्लो अजून चालू असेल तर हा फ्लो सुरू होत नाही, उदाहरणार्थ ज्या फ्लोने पेमेंट लिंक पाठवली आणि जो पेमेंटची वाट पाहत आहे. तेव्हाही मेसेज पाठवायचा असेल तर नियम वापरा.",
+      "triggerInstagramOrderHint": "ज्या Instagram चॅटमधून ऑर्डर आली तिथे हा सुरू होतो. ग्राहकाच्या शेवटच्या मेसेजनंतर 24 तासांच्या आतच Instagram मेसेज पाठवू देते, त्यामुळे पाठवलेल्या किंवा डिलिव्हर झालेल्या ऑर्डरचे मेसेज अनेकदा पाठवता येत नाहीत. ज्या ऑर्डरची Instagram चॅट नाही त्यांच्यासाठी तुमचे WhatsApp फ्लो चालतात.",
       "triggerRefundCompletedTitle": "रिफंड पूर्ण झाला",
       "triggerFormSubmittedTitle": "फॉर्म सबमिट झाला",
       "triggerDealStageChangedTitle": "लीडचा टप्पा बदलला",
