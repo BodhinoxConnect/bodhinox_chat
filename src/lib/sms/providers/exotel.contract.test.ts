@@ -54,7 +54,11 @@ describe('Exotel adapter', () => {
     ['400', { status: 400, body: JSON.stringify({ RestException: { Status: 400, Code: 40206 } }) }, 'refused:sender_not_registered:40206'],
     ['400 unreadable', { status: 400, body: '<x>' }, 'refused:rejected:400'], ['401', { status: 401, body: '{}' }, 'refused:key_invalid:401'],
     ['403 no balance', { status: 403, body: JSON.stringify({ RestException: { Code: 40001 } }) }, 'refused:no_balance:40001'],
-    ['429', { status: 429, body: '{}' }, 'refused:rate_limited:429'], ['200 already failed', { status: 200, body: message({ Status: 'failed-dnd', DetailedStatusCode: 23005 }) }, 'refused:do_not_disturb:23005'],
+    ['429', { status: 429, body: '{}' }, 'refused:rate_limited:429'], ['429 too many', { status: 429, body: JSON.stringify({ RestException: { Code: 40402 } }) }, 'refused:rate_limited:40402'],
+    ['429 trial limit', { status: 429, body: JSON.stringify({ RestException: { Code: 40404 } }) }, 'refused:account_not_ready:40404'],
+    ['503 throttled', { status: 503, body: JSON.stringify({ RestException: { Code: 40405 } }) }, 'refused:rate_limited:40405'],
+    ['503 with another code', { status: 503, body: JSON.stringify({ RestException: { Code: 40100 } }) }, 'unclear'],
+    ['500 with the throttle code', { status: 500, body: JSON.stringify({ RestException: { Code: 40405 } }) }, 'unclear'], ['200 already failed', { status: 200, body: message({ Status: 'failed-dnd', DetailedStatusCode: 23005 }) }, 'refused:do_not_disturb:23005'],
     ['408', { status: 408, body: '{}' }, 'unclear'], ['500', { status: 500, body: '{}' }, 'unclear'], ['503', { status: 503, body: '' }, 'unclear'], ['302', { status: 302, body: '' }, 'unclear'],
     ['200 unreadable', { status: 200, body: '<?xml' }, 'unclear'], ['200 without an id', { status: 200, body: '{"SMSMessage":{}}' }, 'unclear'], ['timeout', 'hang', 'unclear'], ['dropped', 'drop', 'unclear'],
   ])('%s', async (_name, answer, expected) => { reply = answer; expect(await outcome()).toBe(expected); expect(seen.filter((r) => r.method === 'POST')).toHaveLength(1); });
@@ -71,6 +75,10 @@ describe('Exotel adapter', () => {
     expect(read({ Status: 'sent', DetailedStatusCode: 20006 })).toMatchObject({ state: 'accepted' });
     expect(read({ Status: 'failed', DetailedStatusCode: 23020 })).toMatchObject({ state: 'failed', reason: 'opted_out' });
     expect(read({ Status: 'failed', DetailedStatusCode: 24990 })).toMatchObject({ state: 'failed', reason: 'provider_failed' });
+    // The values of Exotel's delivery report pages.
+    expect(read({ Status: 'delivered', DetailedStatus: 'DELIVERED_TO_HANDSET', DetailedStatusCode: '20000' })).toMatchObject({ state: 'delivered' });
+    expect(read({ Status: 'failed', DetailedStatus: 'FAILED_DND', DetailedStatusCode: '30004' })).toMatchObject({ state: 'failed', reason: 'do_not_disturb', providerCode: '30004' });
+    expect(read({ Status: 'expired', DetailedStatus: 'EXPIRED' })).toMatchObject({ state: 'failed', reason: 'phone_unreachable' });
     expect(read({ Status: 'new-word' })).toBeNull();
     expect(exotel.readReport({ Status: 'sent' })).toBeNull();
   });
