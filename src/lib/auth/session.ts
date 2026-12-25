@@ -9,6 +9,7 @@ import { ipAllowlistEnabled } from './ip-allowlist-config';
 import { mfaTeamEnforcementEnabled } from './mfa-config';
 import { requestIp } from './request-ip';
 import { isAccountRole, type AccountRole } from './roles';
+import { sessionEndSql } from './session-lifetime';
 import { readCachedSession, sessionCacheKey, writeCachedSession } from './session-cache';
 
 export interface AuthContext {
@@ -84,11 +85,11 @@ async function resolve(
   if (cached)
     return (await addressAllowed(request, cached.value.accountId)) ? issue(cached.value, cached.csrfHash) : null;
   const rows = await getAuthPrisma().$queryRaw<SessionRow[]>`
-    SELECT s.user_id, s.account_id, s.expires_at, s.csrf_hash, s.enrollment_only, u.email, u.full_name, u.created_at, m.role
+    SELECT s.user_id, s.account_id, ${sessionEndSql()} AS expires_at, s.csrf_hash, s.enrollment_only, u.email, u.full_name, u.created_at, m.role
     FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id
     JOIN account_memberships m ON m.user_id=s.user_id AND m.account_id=s.account_id
     WHERE s.id=${claims.sid}::uuid AND s.user_id=${claims.sub}::uuid AND s.account_id=${claims.tenant_id}::uuid
-      AND s.revoked_at IS NULL AND s.expires_at>NOW() AND u.disabled_at IS NULL AND u.email_verified_at IS NOT NULL
+      AND s.revoked_at IS NULL AND ${sessionEndSql()}>NOW() AND u.disabled_at IS NULL AND u.email_verified_at IS NOT NULL
       AND (NOT EXISTS(SELECT 1 FROM auth_mfa_factors f WHERE f.user_id=u.id AND f.verified_at IS NOT NULL) OR s.mfa_verified_at IS NOT NULL)`;
   const row = rows[0];
   if (!row || !isAccountRole(row.role)) return null;

@@ -5,6 +5,7 @@ import { AuthError } from './errors';
 import { ACCOUNT_ROLES, type AccountRole } from './roles';
 import type { AuthContext } from './session';
 import { forgetCachedSessions } from './session-cache';
+import { sessionEndSql } from './session-lifetime';
 import { parseUserAgent, storableUserAgent, type DeviceInfo } from './user-agent';
 
 export interface DeviceSession extends DeviceInfo {
@@ -42,7 +43,7 @@ export async function listDeviceSessions(
   const rows = await getAuthPrisma().$queryRaw<Row[]>`
     SELECT s.id,s.user_agent,s.created_at,host(s.ip) AS ip,s.country,GREATEST(s.created_at,COALESCE(MAX(r.created_at),s.created_at)) AS last_used_at
     FROM auth_sessions s LEFT JOIN auth_refresh_tokens r ON r.session_id=s.id
-    WHERE s.user_id=${context.userId}::uuid AND s.revoked_at IS NULL AND s.expires_at>NOW()
+    WHERE s.user_id=${context.userId}::uuid AND s.revoked_at IS NULL AND ${sessionEndSql()}>NOW()
     GROUP BY s.id ORDER BY last_used_at DESC LIMIT 100`;
   return rows.map((row) => ({
     id: row.id,
@@ -76,7 +77,7 @@ export async function listMemberSessions(context: ActingMember): Promise<MemberS
     SELECT s.id,s.user_id,s.user_agent,s.created_at,host(s.ip) AS ip,s.country,u.full_name,u.email,m.role::text AS role,
       GREATEST(s.created_at,COALESCE((SELECT MAX(r.created_at) FROM auth_refresh_tokens r WHERE r.session_id=s.id),s.created_at)) AS last_used_at
     FROM auth_sessions s JOIN account_memberships m ON m.account_id=s.account_id AND m.user_id=s.user_id JOIN auth_users u ON u.id=s.user_id
-    WHERE s.account_id=${context.accountId}::uuid AND s.user_id<>${context.userId}::uuid AND s.revoked_at IS NULL AND s.expires_at>NOW()
+    WHERE s.account_id=${context.accountId}::uuid AND s.user_id<>${context.userId}::uuid AND s.revoked_at IS NULL AND ${sessionEndSql()}>NOW()
       AND m.role::text=ANY(${rolesBelow(context.role)}::text[])
     ORDER BY last_used_at DESC LIMIT 500`;
   return rows.map((row) => ({
@@ -98,7 +99,7 @@ export async function revokeMemberSession(context: ActingMember, sessionId: stri
   const [ended] = await getAuthPrisma().$queryRaw<{ user_id: string }[]>`
     UPDATE auth_sessions s SET revoked_at=NOW() FROM account_memberships m
     WHERE s.id=${sessionId}::uuid AND s.account_id=${context.accountId}::uuid AND s.user_id<>${context.userId}::uuid
-      AND s.revoked_at IS NULL AND s.expires_at>NOW() AND m.account_id=s.account_id AND m.user_id=s.user_id
+      AND s.revoked_at IS NULL AND ${sessionEndSql()}>NOW() AND m.account_id=s.account_id AND m.user_id=s.user_id
       AND m.role::text=ANY(${rolesBelow(context.role)}::text[])
     RETURNING s.user_id`;
   if (!ended) return false;

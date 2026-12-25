@@ -1149,6 +1149,8 @@ model auth_sessions {
   enrollment_only Boolean @default(false)
   /// v1.4-r: when a second step last confirmed setting a login phone on this session (member-phones.ts).
   login_phones_confirmed_at DateTime? @db.Timestamptz(6)
+  /// 'token' for the phone app's token-login, null for the website. See src/lib/auth/session-lifetime.ts.
+  client_mode String?
   @@unique([account_id, id])
 }
 

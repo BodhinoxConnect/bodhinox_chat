@@ -335,7 +335,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   // Login and request limit rows past their window (a new request starts a fresh window anyway).
   const rateLimits = await step('rate_limits', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_rate_limits WHERE key IN (
     SELECT key FROM auth_rate_limits WHERE reset_at < now() LIMIT ${batchSize})`));
-  // v1.4-p: browsers not seen for 180 days count as new again. Sessions live 7 days, so none points at one.
+  // v1.4-p: browsers not seen for 180 days count as new again. No session lives longer than that either (session-lifetime.ts).
   const knownDevices = await step('auth_known_devices', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_known_devices WHERE id IN (
     SELECT id FROM auth_known_devices WHERE last_seen_at < now() - make_interval(days => ${KNOWN_DEVICE_RETENTION_DAYS}::int) LIMIT ${batchSize})`));
   // v1.4-q: emailed sign-in codes, a day after they stopped working.

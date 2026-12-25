@@ -48,11 +48,14 @@ import { mfaTeamEnforcementEnabled } from './mfa-config';
 import { mfaPolicyFor } from './mfa-policy';
 import { deleteMyAccount } from './account-deletion';
 import { requestIp, requestIpKey } from './request-ip';
+import { tokenSessionSlidingEnabled } from './session-lifetime';
+import { checkRateLimit, RATE_LIMITS, rateLimitResponse } from '@/lib/rate-limit';
 import {
   enforceAuthRateLimit,
   isRecoveryTokenValid,
   isVerifyTokenValid,
   login,
+  refreshTokenMember,
   requestEmail,
   requestEmailChange,
   resetPassword,
@@ -293,7 +296,7 @@ export async function handleAuthPost(
         const client = signInClient(request);
         try {
           return tokenResponse(
-            await login(credentials, { userAgent: request.headers.get('user-agent'), ip,
+            await login(credentials, { userAgent: request.headers.get('user-agent'), ip, clientMode: 'token',
               ...(client ? { client: { ...client, deviceToken: deviceToken ?? null } } : {}) })
           );
         } catch (error) {
@@ -309,6 +312,12 @@ export async function handleAuthPost(
         })
         .strict()
         .parse(input);
+      // Before the renewal, so a refusal uses nothing up: the same refresh token works again later.
+      if (tokenSessionSlidingEnabled()) {
+        const member = await refreshTokenMember(parsed.refreshToken);
+        const limit = member ? await checkRateLimit(`token-refresh:${member}`, RATE_LIMITS.tokenRefresh) : null;
+        if (limit && !limit.success) return rateLimitResponse(limit);
+      }
       const incoming = new Headers(request.headers);
       incoming.set('x-csrf-token', parsed.csrfToken);
       return tokenResponse(

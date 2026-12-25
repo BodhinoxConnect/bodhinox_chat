@@ -304,6 +304,8 @@ export const RATE_LIMITS = {
   statusSubscribeCallerDay: { limit: 10, windowMs: 86_400_000 },
   statusSubscribeEmail: { limit: 3, windowMs: 86_400_000 },
   statusSubscribeAll: { limit: 300, windowMs: 3_600_000 },
+  /** Phone app sign-in renewals per member, over all their phones; one phone in use needs one every 15 minutes. */
+  tokenRefresh: { limit: 30, windowMs: 900_000 },
 } as const;
 
 /**
