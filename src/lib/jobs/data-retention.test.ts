@@ -13,7 +13,7 @@ const h = vi.hoisted(() => ({
   deletedUsers: [] as { id: string }[],
 }));
 
-const KINDS: [string, string][] = [['email_tool_pushes', 'emailToolPushes'], ['instagram_insights_daily', 'instagramInsights'], ['shop_link_page_clicks', 'linkPageClicks'], ['instagram_comment_catchup_runs', 'catchupRuns'], ['web_form_drafts', 'webFormDrafts'], ['shop_product_views', 'productViews'], ['crm_sync_log', 'crmSyncLog'], ['contact_nudges', 'contactNudges'], ['send_guard_ledger', 'sendGuardLedger'], ['automation_health_runs', 'automationHealthRuns'], ['chat_link_clicks', 'chatLinkClicks'], ['UPDATE audit_logs', 'auditIps'], ['(created_at, id) <=', 'apiLogCap'], ['api_request_log', 'apiLog'], ['webhook_failed_payloads', 'failedPayloads'], ['instagram_comment_actions', 'commentActions'], ['DELETE FROM incoming_hook_receipts', 'hookReceipts'], ['incoming_hook_receipts', 'hookFields'], ['web_chat_sessions', 'webchatSessions'], ['web_visitors', 'webchatVisitors'], ['web_popup_codes', 'popupCodes'], ['support_attachments', 'supportFiles'], ['support_drafts', 'supportDrafts'],
+const KINDS: [string, string][] = [['api_contact_jobs', 'apiContactJobs'], ['email_tool_pushes', 'emailToolPushes'], ['instagram_insights_daily', 'instagramInsights'], ['shop_link_page_clicks', 'linkPageClicks'], ['instagram_comment_catchup_runs', 'catchupRuns'], ['web_form_drafts', 'webFormDrafts'], ['shop_product_views', 'productViews'], ['crm_sync_log', 'crmSyncLog'], ['contact_nudges', 'contactNudges'], ['send_guard_ledger', 'sendGuardLedger'], ['automation_health_runs', 'automationHealthRuns'], ['chat_link_clicks', 'chatLinkClicks'], ['UPDATE audit_logs', 'auditIps'], ['(created_at, id) <=', 'apiLogCap'], ['api_request_log', 'apiLog'], ['webhook_failed_payloads', 'failedPayloads'], ['instagram_comment_actions', 'commentActions'], ['DELETE FROM incoming_hook_receipts', 'hookReceipts'], ['incoming_hook_receipts', 'hookFields'], ['web_chat_sessions', 'webchatSessions'], ['web_visitors', 'webchatVisitors'], ['web_popup_codes', 'popupCodes'], ['support_attachments', 'supportFiles'], ['support_drafts', 'supportDrafts'],
   ['support_link_receipts', 'supportReceipts'], ['outbox_events', 'outbox'], ['outbound_intents', 'intents'], ['domain_events', 'events'],
   ['auth_sessions', 'sessions'], ['auth_known_devices', 'knownDevices'], ['auth_mfa_challenges', 'mfaChallenges'], ['status_subscribers', 'statusSubscribers'], ['status_deliveries', 'statusDeliveries'], ['auth_rate_limits', 'rateLimits'], ['webhook_receipts', 'receipts'], ['type = ANY', 'scheduleJobs'],
   ["status='failed'", 'failed'], ["status='done'", 'done']];
@@ -101,7 +101,7 @@ describe('[SEC-01] data retention sweep', () => {
     h.accounts = [{ account_id: A }, { account_id: 'bad' }, { account_id: B }];
     const result = await runDataRetentionSweep();
     expect(result).toEqual({ doneJobs: DATA_RETENTION.batchSize + 7, scheduleJobs: 0, failedJobs: 3, webhookReceipts: 2 * DATA_RETENTION.batchSize,
-      outboxEvents: 14, outboundIntents: 0, domainEvents: 0, supportFiles: 0, supportDrafts: 0, supportReceipts: 0,
+      apiContactJobs: 0, outboxEvents: 14, outboundIntents: 0, domainEvents: 0, supportFiles: 0, supportDrafts: 0, supportReceipts: 0,
       authSessions: 0, rateLimits: 0, webchatOrphans: 0, webPopupCodes: 0, callRecordings: 0, revokedMedia: 0, incomingHookReceipts: 0, instagramCommentActions: 0, instagramCommentCatchupRuns: 0,
       apiRequestLogs: 0, webhookFailedPayloads: 0, auditIps: 0, chatLinkClicks: 0, productViews: 0, contactNudges: 0, sendGuardLedger: 0, automationHealthRuns: 0, crmSyncLog: 0, webFormDrafts: 0, linkPageClicks: 0, instagramInsights: 0, emailToolPushes: 0, knownDevices: 0, mfaChallenges: 0, statusSubscribers: 0, statusDeliveries: 0 });
     const sql = h.statements.map((s) => s.sql);
@@ -137,7 +137,7 @@ describe('[SEC-01] data retention sweep', () => {
       expect(values).toContain(DATA_RETENTION.outboundIntentDays);
     }
     expect(of('events').map((s) => s.values)).toEqual([[A, 400, DATA_RETENTION.batchSize], [B, 400, DATA_RETENTION.batchSize]]);
-    expect(h.contexts.filter((c) => (c as { accountId: string }).accountId === A)).toHaveLength(24);
+    expect(h.contexts.filter((c) => (c as { accountId: string }).accountId === A)).toHaveLength(25);
     expect(of('scheduleJobs')[0].values[0]).toEqual(expect.arrayContaining(['automation.schedule', 'inbox.notification_push']));
     expect(of('scheduleJobs')[0].values[1]).toBe(2);
     expect(of('scheduleJobs')[0].sql).toContain("status='done'");
@@ -259,6 +259,16 @@ describe('[SEC-01] data retention sweep', () => {
       expect(sql).toMatch(/DELETE FROM email_tool_pushes[\s\S]*created_at < now\(\)/);
       expect(sql).not.toContain('working');
     }
+  });
+
+  it('ends bulk contact updates open for 24 hours and deletes them after 7 days, per workspace (v3.2-e)', async () => {
+    h.accounts = [{ account_id: A }, { account_id: B }];
+    h.results.set('apiContactJobs', [9, 3, 0, 1]);
+    // The rows deleted are counted, not the jobs ended.
+    expect((await runDataRetentionSweep()).apiContactJobs).toBe(4);
+    const steps = h.statements.filter((s) => kind(s.sql) === 'apiContactJobs');
+    expect(steps.map((s) => s.values)).toEqual([[A, 24], [A, 7, DATA_RETENTION.batchSize], [B, 24], [B, 7, DATA_RETENTION.batchSize]]);
+    expect(steps[0].sql).toContain("status='failed', items=NULL, finished_at=now()");
   });
 
   it('removes clicks on tracked chat links after 90 days, per workspace, with the switch off (v1.3-j)', async () => {

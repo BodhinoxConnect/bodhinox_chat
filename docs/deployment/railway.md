@@ -2613,6 +2613,14 @@ One additive migration, applied by the normal CI `migrate` job before the code d
 - **Watch:** `[worker] api key expiry scheduling failed` and failed `api_keys.expiry_reminders` jobs. No log line holds a secret, hash or token.
 - **Rollback:** unset the variable on both services. Old secrets inside their 24 hours and all tokens are refused at once, so clients must already use the new secret; the renewed keys keep working. Leave the migrations in place.
 
+### Public API additions (v3.2-e), off by default
+
+- **Migration (additive, one):** `20270411200000_api_contact_jobs` creates one empty table with forced row security that only the worker role can use (the web process writes it through its worker connection, like the job queue). `lock_timeout = '5s'`; if it aborts, `prisma migrate resolve --rolled-back 20270411200000_api_contact_jobs` and deploy again.
+- **One new switch:** `API_V1_EXTRAS_ENABLED` (off; exactly `true`). Set it on Bodhinox-Worker first, then on Bodhinox-Web. Read at run time: a restart is enough. The new worker code must run before web accepts a bulk update.
+- **Check:** in an internal workspace call `POST /api/v1/contacts/bulk` with two contacts, then `GET /api/v1/contacts/bulk/{id}` until `status` is `done`; send the same call with the same `Idempotency-Key` again: the same `job_id`.
+- **Watch:** `[api contacts bulk] pass failed` (job id and an error code only) and failed `api.contacts_bulk` jobs. `SELECT status, count(*) FROM api_contact_jobs GROUP BY 1;`
+- **Rollback:** unset the variable on web. Updates already accepted finish; leave the worker code and the migration in place.
+
 ### Richer webhooks (v3.2-d), off by default
 
 - **Migrations:** none. **New variable:** `WEBHOOK_SOURCE_ENABLED=true` (exactly), read at run time: a restart is enough.

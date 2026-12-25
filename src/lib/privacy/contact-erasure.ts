@@ -11,7 +11,7 @@
 //   3. clears finished job payloads of this workspace that mention the contact and
 //      cancels its still-pending outbound webhook deliveries that name the contact's id; deletes, whatever their status,
 //      the instagram.comment_received deliveries naming one of its Instagram ids (also the second id of Unified Login);
-//   4. in one transaction: blanks campaign parameters and errors, flow run variables,
+//   4. in one transaction: takes the contact's rows out of open bulk updates of the public API (v3.2-e); blanks campaign parameters and errors, flow run variables,
 //      automation step logs and pending-step context; tombstones ad leads; deletes
 //      unanswered AI questions, tasks and customer tickets on it or its chats, WhatsApp form sessions and answers and its notifications;
 //      clears the contact's number where it was typed in a website pop-up and the code was never sent (v2.2-f);
@@ -31,6 +31,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { removeChatExportsOfDeletedChats } from '@/lib/inbox/chat-export-storage';
 import { removeMedia, storageConfigured } from '@/lib/storage/server';
+import { phoneVariants } from '@/lib/whatsapp/phone-utils';
 
 export const CONTACT_ERASE_JOB = 'contact.erase';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -193,11 +194,21 @@ export async function runContactErasure(accountId: string, payload: Record<strin
         WHERE strpos(payload->>'payload', '"from_instagram_user_id":"' || c.id || '"') > 0)` : 0;
 
   // 4. Rows, in one transaction with the contact delete.
+  const numbers = found.contact.phone ? phoneVariants(found.contact.phone) : [];
   const counts = await withTenant(scope, async (tx) => {
+    // v3.2-e, first of all: a running bulk update holds its job's lock while it changes one contact, so this waits for that
+    // row and the rest of the job then finds no data. Rows are named by contact id or by digits; a number written with or
+    // without its trunk 0 counts too, unless another contact has exactly that number. A row becomes null: the others keep their place.
+    const own = Prisma.sql`(e->>'id' = ${contactId} OR e->>'phone' = ${found.contact.phone} OR (e->>'phone' = ANY(${numbers}::text[])
+      AND NOT EXISTS (SELECT 1 FROM contacts o WHERE o.account_id=${accountId}::uuid AND o.phone_normalized = e->>'phone')))`;
+    const apiContactJobs = await tx.$executeRaw`UPDATE api_contact_jobs j
+      SET items=(SELECT jsonb_agg(CASE WHEN ${own} THEN 'null'::jsonb ELSE e END ORDER BY n) FROM jsonb_array_elements(j.items) WITH ORDINALITY AS x(e, n))
+      WHERE j.account_id=${accountId}::uuid AND j.status IN ('queued','running')
+        AND EXISTS (SELECT 1 FROM jsonb_array_elements(j.items) AS x(e) WHERE ${own})`;
     const conversations = await tx.$queryRaw<{ id: string }[]>`
       SELECT id::text AS id FROM conversations WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid`;
     const where = Prisma.sql`account_id=${accountId}::uuid AND contact_id=${contactId}::uuid`;
-    const c: ErasureCounts = { mediaFiles, webhookReceipts, jobPayloads: jobPayloads + pendingDeliveries + commentDeliveries };
+    const c: ErasureCounts = { mediaFiles, webhookReceipts, apiContactJobs, jobPayloads: jobPayloads + pendingDeliveries + commentDeliveries };
     // Send records whose key or result names the contact or one of its rows. Only the result goes: the key and the state still
     // refuse a second send. An open one is emptied too, so a send that finishes after this stores nothing (dispatch.ts).
     c.sendRecords = await tx.$executeRaw`WITH refs AS MATERIALIZED (
