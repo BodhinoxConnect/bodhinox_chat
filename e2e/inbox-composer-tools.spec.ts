@@ -112,6 +112,49 @@ test('dropped files are drafts, one can be removed, and a pasted photo is added'
   await expect(drafts(page).last()).toContainText('pasted.png');
 });
 
+test('an unclear send keeps the upload, a refused one deletes it, and a quote chosen meanwhile stays', async ({ page }) => {
+  const deleted: string[] = [];
+  page.on('request', (r) => { if (r.method() === 'DELETE' && r.url().includes('/api/media/object')) deleted.push(r.url() + (r.postData() ?? '')); });
+  // In order: no answer at all, a gateway error without Meta's word, a definite refusal, and one held until the quote is chosen.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let sends = 0;
+  await page.route('**/api/whatsapp/send', async (route) => {
+    sends += 1;
+    if (sends === 1) return route.abort();
+    if (sends === 2) return route.fulfill({ status: 502, json: { error: 'x', code: 'meta_error' } });
+    if (sends === 3) return route.fulfill({ status: 400, json: { error: 'x', code: 'bad_request' } });
+    if (sends === 4) await held;
+    return route.fulfill({ json: { success: true, message_id: crypto.randomUUID() } });
+  });
+  await openChat(page);
+  const sendButton = page.getByRole('button', { name: 'Send', exact: true });
+  await give(composer(page), 'drop', ['lost.png', 'unclear.png', 'refused.png']);
+  await expect(drafts(page)).toHaveCount(3);
+  await sendButton.click();
+  await expect(page.getByText('Sending stopped at lost.png.')).toBeVisible();
+  await expect(drafts(page)).toHaveCount(2);
+  await sendButton.click();
+  await expect(drafts(page)).toHaveCount(1);
+  await sendButton.click();
+  await expect(drafts(page)).toHaveCount(0);
+  await expect.poll(() => deleted.length).toBe(1);
+  expect(deleted[0]).toContain('refused');
+
+  await give(composer(page), 'drop', ['four.png', 'five.png']);
+  await expect(drafts(page)).toHaveCount(2);
+  await sendButton.click();
+  await expect.poll(() => sends).toBe(4);
+  const question = page.getByText('Can I see the menu?').last();
+  await question.hover();
+  await page.getByRole('button', { name: 'Reply', exact: true }).first().click();
+  await expect(page.getByRole('button', { name: 'Cancel reply' })).toBeVisible();
+  release();
+  await expect.poll(() => sends).toBe(5);
+  await expect(drafts(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Cancel reply' })).toBeVisible();
+});
+
 test('a starred template and one just sent are on top', async ({ page }) => {
   const [newest, mid, oldest] = TEMPLATES;
   const picker = page.getByRole('dialog', { name: 'Send template' });
