@@ -1319,6 +1319,9 @@ export type FlowTriggerConfig =
   | { trigger_type: "order_delivered"; config: OrderEventTriggerConfig }
   | { trigger_type: "order_returned"; config: NoFilterEventTriggerConfig }
   | { trigger_type: "payment_received"; config: NoFilterEventTriggerConfig }
+  // Backlog 348: only while PAYMENT_EVENT_TRIGGERS_ENABLED is on.
+  | { trigger_type: "payment_failed"; config: NoFilterEventTriggerConfig }
+  | { trigger_type: "refund_completed"; config: NoFilterEventTriggerConfig }
   | { trigger_type: "form_submitted"; config: FormSubmittedTriggerConfig }
   | { trigger_type: "deal_stage_changed"; config: DealStageChangedTriggerConfig }
   | { trigger_type: "cart_abandoned"; config: NoFilterEventTriggerConfig }
@@ -1379,6 +1382,8 @@ export const FLOW_TRIGGER_TYPES = Object.keys({
   order_delivered: true,
   order_returned: true,
   payment_received: true,
+  payment_failed: true,
+  refund_completed: true,
   form_submitted: true,
   deal_stage_changed: true,
   cart_abandoned: true,

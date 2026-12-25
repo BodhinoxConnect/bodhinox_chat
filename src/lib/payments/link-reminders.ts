@@ -91,7 +91,7 @@ type Plan =
   | { kind: 'uncertain' }
   | { kind: 'send'; link: LinkRow; slot: number; contactId: string; conversationId: string; name: string; template: TemplateRow | null };
 
-async function readLinkTx(tx: TenantTransaction, accountId: string, linkId: string): Promise<LinkRow | null> {
+export async function readLinkTx(tx: TenantTransaction, accountId: string, linkId: string): Promise<LinkRow | null> {
   const [row] = await tx.$queryRaw<LinkRow[]>`
     SELECT l.id::text AS id, l.status, l.short_url, l.amount_minor, l.currency, l.description, l.expires_at, l.contact_id::text AS contact_id,
       l.conversation_id::text AS conversation_id, l.order_id::text AS order_id, o.external_id AS order_external_id,
@@ -104,8 +104,8 @@ async function readLinkTx(tx: TenantTransaction, accountId: string, linkId: stri
   return row ?? null;
 }
 
-/** Why the link needs no reminder any more, or null. */
-function linkClosed(link: LinkRow | null, now: Date): string | null {
+/** Why the link needs no reminder (or payment.failed event, payment-failed.ts) any more, or null. */
+export function linkClosed(link: LinkRow | null, now: Date): string | null {
   if (!link || link.status !== 'created' || !link.short_url) return 'link_closed';
   if (link.expires_at && link.expires_at.getTime() <= now.getTime() + MIN_LEFT_MS) return 'link_expired';
   return link.subject_closed ? 'order_closed' : null;

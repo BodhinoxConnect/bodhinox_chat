@@ -40,6 +40,8 @@ export const EVENT_TRIGGER_FILTERS: Record<EventTriggerType, readonly string[]> 
   appointment_rescheduled: [],
   appointment_completed: [],
   appointment_no_show: [],
+  payment_failed: [],
+  refund_completed: [],
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -122,4 +124,6 @@ const EVENT_TRIGGER_VARS: Record<EventTriggerType, readonly string[]> = {
   appointment_rescheduled: ['appointment_id', 'appointment_service', 'appointment_local_time'],
   appointment_completed: ['appointment_id', 'appointment_service', 'appointment_local_time'],
   appointment_no_show: ['appointment_id', 'appointment_service', 'appointment_local_time'],
+  payment_failed: ['event_payment_link_id', 'event_order_id', 'event_amount_minor', 'event_currency'],
+  refund_completed: ['event_refund_id', 'event_payment_id', 'event_order_id', 'event_amount_minor', 'event_currency'],
 };

@@ -2770,6 +2770,8 @@
         "order_returned": "রিটার্ন পাওয়া গেছে",
         "payment_received": "পেমেন্ট পাওয়া গেছে",
         "payment_received_amount": "{amount} পেমেন্ট করেছেন",
+        "payment_failed": "পেমেন্ট ব্যর্থ হয়েছে",
+        "refund_completed": "রিফান্ড সম্পূর্ণ হয়েছে",
         "form_submitted": "একটি ফর্ম পূরণ করেছেন",
         "deal_stage_changed": "লিড সরানো হয়েছে",
         "deal_stage_changed_named": "লিড {stage}-এ গেছে",
@@ -3654,6 +3656,14 @@
         "payment_received": {
           "label": "পেমেন্ট পাওয়া গেছে"
         },
+        "payment_failed": {
+          "label": "পেমেন্ট ব্যর্থ হয়েছে",
+          "hint": "পেমেন্ট লিংকের পেমেন্ট ব্যর্থ হয়েছে এবং 10 মিনিট পরেও পেমেন্ট হয়নি"
+        },
+        "refund_completed": {
+          "label": "রিফান্ড সম্পূর্ণ হয়েছে",
+          "hint": "গ্রাহকের রিফান্ড সম্পূর্ণ হয়েছে, আংশিক রিফান্ডও"
+        },
         "form_submitted": {
           "label": "ফর্ম জমা পড়েছে",
           "hint": "কাস্টমার WhatsApp ফর্ম জমা দিলে"
@@ -4082,6 +4092,8 @@
         "order_delivered": "অর্ডার ডেলিভার হয়েছে",
         "order_returned": "অর্ডার ফেরত এসেছে",
         "payment_received": "পেমেন্ট পাওয়া গেছে",
+        "payment_failed": "পেমেন্ট ব্যর্থ হয়েছে",
+        "refund_completed": "রিফান্ড সম্পূর্ণ হয়েছে",
         "form_submitted": "ফর্ম জমা পড়েছে",
         "deal_stage_changed": "লিডের স্টেজ বদলেছে",
         "cart_abandoned": "কার্ট ফেলে যাওয়া হয়েছে",
@@ -4848,6 +4860,9 @@
       "triggerOrderDeliveredTitle": "অর্ডার ডেলিভার হলে",
       "triggerOrderReturnedTitle": "অর্ডার রিটার্ন হলে",
       "triggerPaymentReceivedTitle": "পেমেন্ট পাওয়া গেলে",
+      "triggerPaymentFailedTitle": "পেমেন্ট ব্যর্থ হয়েছে",
+      "triggerPaymentFailedHint": "একই চ্যাটে অন্য কোনো ফ্লো চলতে থাকলে এই ফ্লো শুরু হয় না, যেমন যে ফ্লো পেমেন্ট লিংক পাঠিয়েছে এবং পেমেন্টের জন্য অপেক্ষা করছে। তখনও মেসেজ পাঠাতে হলে নিয়ম ব্যবহার করুন।",
+      "triggerRefundCompletedTitle": "রিফান্ড সম্পূর্ণ হয়েছে",
       "triggerFormSubmittedTitle": "ফর্ম জমা পড়লে",
       "triggerDealStageChangedTitle": "লিডের স্টেজ বদলালে",
       "triggerCartAbandonedTitle": "কার্ট ফেলে গেলে",
@@ -5918,6 +5933,8 @@
         "order_delivered": "অর্ডার ডেলিভার হয়েছে",
         "order_returned": "অর্ডার রিটার্ন হয়েছে",
         "payment_received": "পেমেন্ট পাওয়া গেছে",
+        "payment_failed": "পেমেন্ট ব্যর্থ হয়েছে",
+        "refund_completed": "রিফান্ড সম্পূর্ণ হয়েছে",
         "form_submitted": "ফর্ম জমা পড়েছে",
         "deal_stage_changed": "লিডের স্টেজ বদলেছে",
         "cart_abandoned": "কার্ট ফেলে গেছেন",

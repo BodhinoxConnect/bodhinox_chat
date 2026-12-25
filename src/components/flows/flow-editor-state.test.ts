@@ -239,6 +239,11 @@ describe("channel palettes (Stage 1)", () => {
     // Stage 2 (2D): the Instagram-only steps have their forms, so the Instagram palette offers them.
     for (const instagramOnly of INSTAGRAM_ONLY_NODE_TYPES) expect(steps).toContain(instagramOnly);
     // Stage 3: Live comments, ref links and click-to-Direct ads (ad_click).
+    // Backlog 348: the payment triggers join after "Payment received", on WhatsApp only, and only while their switch is on.
+    const on = triggerTypesForScope("whatsapp", false, true);
+    expect(on.filter((type) => !triggerTypesForScope("whatsapp").includes(type))).toEqual(["payment_failed", "refund_completed"]);
+    expect(on.indexOf("payment_failed")).toBe(on.indexOf("payment_received") + 1);
+    expect(triggerTypesForScope("instagram", false, true)).toEqual(triggerTypesForScope("instagram"));
     expect(triggerTypesForScope("instagram")).toEqual(["keyword", "ig_comment", "ig_live_comment", "ig_story_reply", "ig_story_mention",
       "ig_ref", "first_inbound_message", "contact_created", "tag_added", "outside_hours", "ad_click", "default_reply", "manual",
       "ig_share_to_story", "ig_shared_post"]);
