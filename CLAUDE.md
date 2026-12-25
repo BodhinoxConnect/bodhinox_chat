@@ -14,7 +14,7 @@ Validate with npm run typecheck, npm run lint, npm run test:all:local, and npm r
 
 ## Project documents and rules
 
-The status, plans and working rules of the project are in the `bodhinox-docs` folder in your user folder (GitHub: `BodhinoxConnect/bodhinox-docs`). Before work on a wave or feature read `RULES.md`, your computer's page in `state/`, then only the wave and feature pages it names. The `bodhinox-usage` plugin downloads the folder when a chat starts and uploads changes after each turn. If the folder is missing, run `git clone https://github.com/BodhinoxConnect/bodhinox-docs.git` in your user folder.
+The working rules are in `docs/systems/`: `RULES.md` for every system and one short page per system. Status and plans are in the `bodhinox-docs` folder in your user folder (GitHub: `BodhinoxConnect/bodhinox-docs`). Before work on a wave or feature read `docs/systems/RULES.md` and your system's page there (from `origin/main`), your page in `bodhinox-docs/state/`, then only the wave and feature pages it names. The `bodhinox-usage` plugin downloads the folder when a chat starts and uploads changes after each turn. If the folder is missing, run `git clone https://github.com/BodhinoxConnect/bodhinox-docs.git` in your user folder.
 
 Older plans in `docs/superpowers/plans` are history. Where they differ from `RULES.md`, `RULES.md` wins; the security, tenancy and durability rules in this file always stay.
 

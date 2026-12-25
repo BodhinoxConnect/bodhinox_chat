@@ -1,8 +1,8 @@
 # Team workflow
 
 The one guide for every computer (System A, B, C, D and any added later) and every developer.
-It lives in `main`. If another copy differs, this one wins. Plans and status are in
-`BodhinoxConnect/bodhinox-docs`.
+It lives in `main`. If another copy differs, this one wins. The working rules and one page per
+system are in [systems/](systems/RULES.md). Plans and status are in `BodhinoxConnect/bodhinox-docs`.
 
 1. [How it works](#1-how-it-works)
 2. [Set up a new computer](#2-set-up-a-new-computer)
@@ -33,10 +33,10 @@ force-pushes and deleting it.
 
 | System | Work |
 |---|---|
-| A | All waves except the calling agent and the phone apps |
-| B | The task the owner names |
-| C | AI Calling Agent |
-| D | Android and iPhone apps |
+| A, Alpha | All waves except the calling agent and the phone apps |
+| B, Bravo | The task the owner names |
+| C, Charlie | Android and iPhone apps |
+| D, Delta | AI Calling Agent, Book_App and other work the owner names |
 | E, F, ... | The owner adds a row here before work starts |
 
 | Folder on every computer | Used for |
@@ -89,8 +89,8 @@ Do this once. The computer needs about 15 GB of free disk space.
    claude plugin install bodhinox-usage --marketplace BodhinoxConnect/bodhinox-usage
    ```
 
-A new system also needs its row in section 1 and a page `state/system-<letter>.md` in
-`bodhinox-docs`. A new developer gets **Write** access to this repo, never the owner's password,
+A new system also needs its row in section 1, a page in `docs/systems/` and a page
+`state/system-<letter>.md` in `bodhinox-docs`. A new developer gets **Write** access to this repo, never the owner's password,
 and no Railway, Meta or Razorpay access.
 
 ---
@@ -366,7 +366,7 @@ merging into `main` is going live.
 Claude on one computer cannot see the branches, notes or memory of another. On every system:
 
 1. At the start: `git fetch --prune`, update the main folder with `git pull --ff-only`, read
-   `RULES.md` and this computer's `state/` page in `bodhinox-docs`.
+   `docs/systems/RULES.md` and this system's page there, then its `state/` page in `bodhinox-docs`.
 2. Follow section 4 in order. Branch from `origin/main`, never from an old local branch.
 3. Check open pull requests for the same files before editing, and tell the user about an overlap.
 4. Before running the app, the worker, a migration or a database test, check that every database
@@ -378,4 +378,4 @@ Claude on one computer cannot see the branches, notes or memory of another. On e
    branch without being asked, and update the state page. Do this only when the worktree is clean
    and its branch is in `main`; otherwise tell the user what it still holds. At the start of a
    session, tell the user about any worktree left from finished work.
-9. A rule for all systems goes into this file through a pull request, not into local memory.
+9. A rule goes into this file or `docs/systems/` through a pull request, not into local memory.
