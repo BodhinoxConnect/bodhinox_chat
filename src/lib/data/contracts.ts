@@ -86,8 +86,6 @@ const sensitive = new Set([
   'fts',
   // A click token alone records a click for its recipient; it stays server-side.
   'click_token',
-  // Backlog 341: a recipient's own discount code works for whoever enters it.
-  'coupon_code',
   // v2.0-a WhatsApp call session descriptions (whatsapp_calls and, v2.0-h,
   // whatsapp_call_bridges are not browser tables; defence in depth).
   'sdp_offer',
@@ -213,7 +211,8 @@ export const resources: Record<string, Resource> = Object.fromEntries(
         table,
         slug: table.replaceAll('_', '-'),
         columns,
-        read: columns.map((c) => c.name).filter((name) => !sensitive.has(name)),
+        // Backlog 341: a recipient's own discount code works for whoever enters it, so no browser reads it here.
+        read: columns.map((c) => c.name).filter((name) => !sensitive.has(name) && !(table === 'broadcast_recipients' && name === 'coupon_code')),
         writable: columns
           .map((c) => c.name)
           .filter((name) => !immutable.has(name) && !internalFields.has(name)),
