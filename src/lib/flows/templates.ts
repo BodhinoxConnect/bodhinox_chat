@@ -455,6 +455,15 @@ const ask = (
   next_node_key: string,
   extra: Partial<CollectInputNodeConfig> = {},
 ) => node(key, "collect_input", { prompt_text, var_key, next_node_key, ...extra } as CollectInputNodeConfig);
+/**
+ * Asks for a day to book: Today, Tomorrow and Pick a date buttons, or a typed date, from today on. The answer is
+ * saved as the real day (date-answer.ts), never as the word "today".
+ */
+const askDay = (prompt_text: string, error_text: string, next_node_key: string) =>
+  ask("ask_date", prompt_text, "date", next_node_key, {
+    validation: "date", max_attempts: 3, error_text,
+    date_quick: ["today", "tomorrow"], date_calendar: true, date_window: "future",
+  });
 const askOther = (
   type: "ask_media" | "ask_location" | "ask_address",
   key: string,
@@ -495,22 +504,6 @@ function choices(varKey: string, next: string, items: Array<[id: string, title: 
     rows: items.map(([id, title, description]): Row => [id, title, `${varKey}_${id}`, description]),
     nodes: items.map(([id, title]) => setVar(`${varKey}_${id}`, varKey, title, next)),
   };
-}
-
-/**
- * Asks for a day with taps, as booking chats do now: Today and Tomorrow save that word in `date`;
- * Other date asks for it typed as DD/MM/YYYY (the format the date check reads). Ends at `next`.
- */
-function askDay(text: string, dateError: string, next: string): FlowTemplateNode[] {
-  const day = choices("date", next, [
-    ["today", t("dateChoice.today")],
-    ["tomorrow", t("dateChoice.tomorrow")],
-  ]);
-  return [
-    buttons("ask_date", text, [...day.options, ["other", t("dateChoice.other"), "type_date"]]),
-    ...day.nodes,
-    ask("type_date", t("dateChoice.typeDate"), "date", next, { validation: "date", max_attempts: 3, error_text: dateError }),
-  ];
 }
 
 function template(
@@ -682,7 +675,7 @@ function tableBooking(): FlowTemplate {
     ask("ask_guests", s("askGuests"), "guests", "ask_date", {
       validation: "number", min: 1, max: 20, max_attempts: 3, error_text: s("guestsError"),
     }),
-    ...askDay(s("askDate"), s("dateError"), "slot"),
+    askDay(s("askDate"), s("dateError"), "slot"),
     list("slot", s("slotText"), s("slotButton"), slot.rows),
     ...slot.nodes,
     ask("ask_name", s("askName"), "guest_name", "save_name"),
@@ -737,7 +730,7 @@ function clinicAppointment(): FlowTemplate {
     ...department.nodes,
     ask("ask_name", s("askName"), "patient_name", "save_name"),
     setContact("save_name", "name", v("patient_name"), "ask_date"),
-    ...askDay(s("askDate"), s("dateError"), "time"),
+    askDay(s("askDate"), s("dateError"), "time"),
     buttons("time", s("timeText"), time.options),
     ...time.nodes,
     say("ack", s("ack"), "agent"),
@@ -936,7 +929,7 @@ function siteVisit(): FlowTemplate {
   return template("site_visit", "real_estate", "CalendarDays", "keyword", [
     startAt("ask_property"),
     ask("ask_property", s("askProperty"), "property", "ask_date"),
-    ...askDay(s("askDate"), s("dateError"), "slot"),
+    askDay(s("askDate"), s("dateError"), "slot"),
     buttons("slot", s("slotText"), slot.options),
     ...slot.nodes,
     ask("ask_phone", s("askPhone"), "phone", "ack", { validation: "phone", max_attempts: 3, error_text: s("phoneError") }),
@@ -1176,7 +1169,7 @@ function salonAppointment(): FlowTemplate {
     book("book", { success: "end", unavailable: "service", cancelled: "end" }),
     list("service", s("text"), s("buttonLabel"), service.rows),
     ...service.nodes,
-    ...askDay(s("askDate"), s("dateError"), "ask_time"),
+    askDay(s("askDate"), s("dateError"), "ask_time"),
     ask("ask_time", s("askTime"), "time", "ask_name"),
     ask("ask_name", s("askName"), "client_name", "save_name"),
     setContact("save_name", "name", v("client_name"), "ack"),
@@ -1204,7 +1197,7 @@ function spaPackages(): FlowTemplate {
       ["book", s("bookButton"), "ask_date"],
       ["question", s("questionButton"), "question_agent"],
     ]),
-    ...askDay(s("askDate"), s("dateError"), "book_ack"),
+    askDay(s("askDate"), s("dateError"), "book_ack"),
     say("book_ack", s("bookAck"), "book_agent"),
     handoff("book_agent", s("bookNote", { package: v("package"), date: v("date") })),
     handoff("question_agent", s("questionNote", { package: v("package") })),

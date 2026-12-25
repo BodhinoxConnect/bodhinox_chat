@@ -38,6 +38,18 @@ For a new Railway production workspace, deploy and verify the web/worker first, 
 ## 3. Find your way around the application
 
 The sidebar has three groups. Each section shows up to four tabs; the rest sit under **More** (Khaga AI shows all five of its tabs in one row, with no More menu). Pages that still show sample data carry a **Preview** label.
+| Page | Purpose | First useful action |
+| --- | --- | --- |
+| Dashboard `/dashboard` | Conversation, contact, message and deal overview | Review activity after adding data |
+| Inbox `/inbox` | Read/reply, assign conversations, mark unread/status, use media/templates and human handoff | Open an incoming conversation; assign it to a teammate |
+| Notifications `/notifications` | Work alerts | Review new items; enable browser notifications if desired |
+| Contacts `/contacts` | Customer records, CSV import, search, tags and custom fields | Add one test contact with an authorized phone number |
+| Pipelines `/pipelines` | Sales stages, deal cards, values and analytics | Add a deal linked to that contact |
+| Broadcasts `/broadcasts` | Template campaign wizard, delivery status and retries | Start with one opted-in test recipient |
+| Automations `/automations` | Event/keyword/schedule rules and logs | Clone a starter automation, then review its steps |
+| Flows `/flows` | Multi-step conversation journeys and run history | Clone Welcome menu or build a keyword flow |
+| Khaga AI `/agents` | Agents, Knowledge, Activity, Quality, Learnings (Activity and Quality for admins). AI setup, behaviour, channels and usage are in Settings | Follow the setup card, then **Add agent** |
+| Settings `/settings` | You, Workspace, Channels, Inbox, Khaga AI (AI setup, AI behaviour, AI channels, AI usage), Shop (Store, Selling, Customers, Other), Connections. Switches and choices save at once; typed changes wait for the **Save** bar at the bottom | Configure owner security and WhatsApp |
 
 | Group | Section | Tabs (More in brackets) | First useful action |
 | --- | --- | --- | --- |
@@ -216,7 +228,7 @@ The **Appointments** page (sidebar) books consultations, confirms them on WhatsA
 
 ## 9c. Store, orders and payments
 
-Commerce in the sidebar holds **Orders**, **Catalogue**, **Meta catalogue** (the products mirrored from your WhatsApp catalogue), **Payments** and **Store settings**.
+Commerce in the sidebar holds **Orders**, **Catalogue**, **Meta catalogue** (the products mirrored from your WhatsApp catalogue), **Payments** and **Store settings** (these open **Settings › Shop**; old links still work).
 
 ### Catalogue
 
