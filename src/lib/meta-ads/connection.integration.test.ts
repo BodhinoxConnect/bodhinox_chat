@@ -5,14 +5,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // Graph is mocked: no Meta network. Each account's Login code maps to a token
 // that sees the same ad account and Page, so two workspaces can race for it.
+vi.mock('@/lib/meta/page-subscription', () => ({ subscribePageFor: vi.fn(async () => {}), releasePageFor: vi.fn(async () => {}) }));
 vi.mock('./graph', async (original) => ({
   ...(await original<typeof import('./graph')>()),
   exchangeLoginToken: vi.fn(async (_c: unknown, code: string) => ({ accessToken: `user-token-${code}` })),
   getGrantedScopes: vi.fn(async () => ['ads_read']),
   listAdAccounts: vi.fn(async () => [{ id: process.env.IT_AD_ACCOUNT, name: 'Acct', currency: 'INR', businessId: null }]),
   listPages: vi.fn(async () => [{ id: process.env.IT_PAGE, name: 'Page', accessToken: 'page-token' }]),
-  subscribePageLeadgen: vi.fn(async () => {}),
-  unsubscribePage: vi.fn(async () => {}),
   listCampaigns: vi.fn(async () => [{ id: process.env.IT_CAMPAIGN, name: 'Camp', status: 'ACTIVE', objective: null }]),
   getInsights: vi.fn(async (_a: string, _t: string, o: { level: 'campaign' | 'adset' | 'ad'; until: string }) => [{
     level: o.level, objectId: o.level === 'ad' ? process.env.IT_AD : process.env.IT_CAMPAIGN, campaignId: process.env.IT_CAMPAIGN,

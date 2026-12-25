@@ -54,7 +54,8 @@ function meta() {
     return json({ error: { message: 'unexpected', code: 100 } }, 400);
   });
 }
-const subscriptionCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('/subscribed_apps'));
+const subscriptionCalls = () => fetchMock.mock.calls
+  .filter(([url, init]) => String(url).includes('/subscribed_apps') && (init as RequestInit).method !== 'GET');
 const stateFor = (a: { accountId: string; userId: string }) =>
   signUnifiedState(SECRET, { nonce: NONCE, accountId: a.accountId, userId: a.userId, expiresAt: Date.now() + UNIFIED_TTL_MS, configId: CONFIG });
 

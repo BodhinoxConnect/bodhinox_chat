@@ -11413,6 +11413,7 @@
       "identity_busy": "Há um fluxo em andamento nesta conversa; tente novamente quando ele terminar",
       "state_mismatch": "O login do Instagram expirou; tente conectar novamente",
       "meta_error": "O Instagram retornou um erro",
+      "page_busy": "Outra alteração nesta Página do Facebook ainda está em andamento; tente novamente em um minuto",
       "delivery_uncertain": "Entrega incerta; verifique o Instagram antes de reenviar",
       "catchup_in_progress": "Já há outra execução em comentários recentes para esta conta do Instagram",
       "catchup_expired": "Esta prévia expirou; verifique os comentários de novo",
@@ -27450,6 +27451,7 @@
         "expired": "Este link de login expirou. Comece novamente.",
         "failed": "Não foi possível conectar pelo Facebook. Tente novamente.",
         "permissionMissing": "O Facebook não concedeu todas as permissões necessárias. Comece novamente e aceite todas.",
+        "pageRefused": "O Facebook recusou este login para a Página. Comece novamente com a conta do Facebook que conectou o Ads e aceite todas as permissões.",
         "alreadyConnected": "Esta conta do Instagram já está conectada a outro espaço de trabalho.",
         "planLimit": "Seu plano não comporta outra conta do Instagram."
       }
