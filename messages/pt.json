@@ -14814,7 +14814,9 @@
             "gap2": "Segundo lembrete, contado a partir do primeiro (horas, vazio = nenhum)",
             "template": "Modelo quando a janela de conversa está fechada (utilidade)",
             "variables": "Variáveis do modelo: {name} nome do cliente, {about} motivo do pagamento, {amount} valor, {link} link de pagamento.",
-            "stops": "Para quando o link é pago, cancelado ou expira. Links enviados antes de ativar não recebem lembrete."
+            "stops": "Para quando o link é pago, cancelado ou expira. Links enviados antes de ativar não recebem lembrete.",
+            "instagram": "Também no Instagram",
+            "instagramHelp": "Um lembrete só pode ser enviado até 23 horas depois da última mensagem do cliente, por isso o segundo muitas vezes não será enviado. Nenhum é enviado enquanto as respostas automáticas estiverem pausadas no chat, por exemplo depois que sua equipe escreveu nele; ainda é enviado se você as reativar dentro desse prazo. Só para links enviados depois de ativar esta opção."
           },
           "save": "Salvar",
           "saved": "Configurações de pagamento salvas",
@@ -24550,6 +24552,7 @@
     "abandonedCartCoupon": "Use o código {code} e ganhe {percent}% de desconto. Válido por {hours} horas.",
     "codPrepaidOffer": "Seu pedido {ref} é com pagamento na entrega. Pague agora e economize {save}: {amount} em vez de {total}. Pague aqui: {url}\nPara pagar na entrega, você não precisa fazer nada.",
     "paymentReminder": "Um lembrete: seu pagamento de {amount} ainda está em aberto. Você pode pagar aqui: {url}",
+    "paymentReminderCard": "Um lembrete: seu pagamento de {amount} ainda está em aberto. Você pode pagar pelo botão abaixo.",
     "codReminderBody": "Lembrete: confirme seu pedido com pagamento na entrega {ref}. Toque em Sim para confirmar ou em Cancelar se não quiser.",
     "codReminderBodyCancel": "Lembrete: confirme seu pedido com pagamento na entrega {ref}. Toque em Sim para confirmar ou em Cancelar se não quiser. Sem resposta, o pedido será cancelado.",
     "codLateAnswer": "Obrigado pela resposta. O prazo para confirmar o pedido {ref} já tinha terminado. Nossa equipe vai verificar e falar com você."

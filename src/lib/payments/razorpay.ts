@@ -34,8 +34,15 @@ export interface RazorpayPaymentLink {
   referenceId: string | null;
   /** Unix seconds, or null when the link does not expire. */
   expireBy: number | null;
-  /** The payments made against this link (ids and amounts only). Evidence to verify, never settlement by itself. */
+  /**
+   * The payments made against this link (ids and amounts only). Evidence to verify, never settlement by itself. Razorpay lists only
+   * captured ones (null until then), so an empty list does not say that nothing was tried: that is on the order.
+   */
   payments: RazorpayLinkPayment[];
+  /** The order every payment on the link belongs to (Razorpay); unset while the link shows none. */
+  orderId?: string;
+  /** Set when the provider listed something in `payments` that we could not read, so the list above is not complete. */
+  unreadablePayments?: true;
 }
 
 export interface RazorpayLinkPayment {
@@ -122,6 +129,8 @@ function toLink(raw: Record<string, unknown>): RazorpayPaymentLink {
   if (typeof raw.id !== 'string') throw new RazorpayError('unknown', null);
   const status = typeof raw.status === 'string' && LINK_STATUSES.has(raw.status) ? (raw.status as RazorpayLinkStatus) : 'unknown';
   const int = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : 0);
+  const payments = linkPayments(raw.payments);
+  const complete = raw.payments == null || (Array.isArray(raw.payments) && raw.payments.length === payments.length);
   return {
     id: raw.id,
     shortUrl: typeof raw.short_url === 'string' ? raw.short_url : null,
@@ -131,7 +140,9 @@ function toLink(raw: Record<string, unknown>): RazorpayPaymentLink {
     currency: typeof raw.currency === 'string' ? raw.currency : '',
     referenceId: typeof raw.reference_id === 'string' && raw.reference_id ? raw.reference_id : null,
     expireBy: typeof raw.expire_by === 'number' && raw.expire_by > 0 ? raw.expire_by : null,
-    payments: linkPayments(raw.payments),
+    payments,
+    ...(raw.order_id ? { orderId: String(raw.order_id) } : {}),
+    ...(complete ? {} : { unreadablePayments: true as const }),
   };
 }
 
