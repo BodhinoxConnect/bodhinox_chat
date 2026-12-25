@@ -59,7 +59,7 @@ export function QuickReplyFilesField({ files, onChange }: { files: DraftFile[]; 
               <li key={file.id} className="flex min-h-11 items-center gap-1 ps-3 pe-1">
                 <Icon className="me-1.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
                 <span className="min-w-0 flex-1 py-1.5">
-                  <span title={file.filename} className={cn("block truncate text-sm", gone ? "text-muted-foreground" : "text-foreground")}>{file.filename}</span>
+                  <span dir="auto" title={file.filename} className={cn("block w-fit max-w-full truncate text-sm", gone ? "text-muted-foreground" : "text-foreground")}>{file.filename}</span>
                   {gone && <span className="block text-xs text-destructive">{t("fileGone")}</span>}
                 </span>
                 {files.length > 1 && (

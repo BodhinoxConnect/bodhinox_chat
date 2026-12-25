@@ -235,7 +235,7 @@ export function QuickRepliesManager() {
                 {composerTools ? (
                   <>
                     <p className="flex min-w-0 items-center gap-2">
-                      <span className="truncate text-sm font-medium text-foreground">{qr.title}</span>
+                      <span dir="auto" className="truncate text-sm font-medium text-foreground">{qr.title}</span>
                       <PrivateMark qr={qr} />
                     </p>
                     <QuickReplyLine qr={qr} className="text-sm" />

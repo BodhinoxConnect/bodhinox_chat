@@ -147,7 +147,7 @@ export function SlashQuickReplies({
             {composerTools ? (
               <>
                 <span className="flex min-w-0 items-center gap-2">
-                  <span className="truncate text-sm font-medium">/{qr.title}</span>
+                  <span dir="auto" className="truncate text-sm font-medium">/{qr.title}</span>
                   <PrivateMark qr={qr} />
                 </span>
                 <QuickReplyLine qr={qr} className="text-xs" />

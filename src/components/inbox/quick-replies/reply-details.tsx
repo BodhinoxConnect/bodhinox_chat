@@ -39,7 +39,7 @@ export function QuickReplyLine({ qr, className }: { qr: QuickReply; className?: 
   return (
     <span className={cn("text-muted-foreground flex min-w-0 items-center gap-1.5", className)}>
       {count > 0 && !qr.content_text && <Paperclip className="size-3 shrink-0" aria-hidden />}
-      <span className="min-w-0 truncate">{text}</span>
+      <span dir="auto" className="min-w-0 truncate">{text}</span>
       {count > 0 && !!qr.content_text && (
         <span className="inline-flex shrink-0 items-center gap-0.5">
           <Paperclip className="size-3" aria-hidden />

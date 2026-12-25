@@ -92,7 +92,7 @@ export function ComposerDrafts({
                   <img src={draft.mediaUrl} alt="" className="size-full object-cover" />
                 )}
                 {draft.kind === "video" && <video src={draft.mediaUrl} preload="metadata" muted playsInline aria-hidden className="size-full object-cover" />}
-                {draft.kind === "audio" && <audio src={draft.mediaUrl} controls aria-label={draft.filename} className="mt-8 w-full" />}
+                {draft.kind === "audio" && <audio src={draft.mediaUrl} controls aria-label={draft.filename} className="mt-8 w-full dark:scheme-dark" />}
                 {draft.kind === "document" && <FileText className="text-muted-foreground size-8" aria-hidden />}
               </div>
               <p dir="auto" title={draft.filename} className="text-muted-foreground mt-1 truncate text-xs">{draft.filename}</p>
