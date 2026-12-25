@@ -1,7 +1,7 @@
 // A02 (220): which photos are made smaller, and that the original is used whenever the browser cannot do it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { shrinkPhoto } from './resize-image';
+import { isMovingWebp, shrinkPhoto } from './resize-image';
 
 const MAX = 5 * 1024 * 1024;
 const ACCEPT = 'image/png,image/jpeg,image/webp';
@@ -17,6 +17,9 @@ beforeEach(() => {
   vi.stubGlobal('document', { createElement: () => canvas });
 });
 afterEach(() => vi.unstubAllGlobals());
+
+/** The first bytes of a WebP with these VP8X flags. */
+const webp = (flags: number) => new File([new Uint8Array([...Buffer.from('RIFF0000WEBPVP8X'), 10, 0, 0, 0, flags])], 'm.webp', { type: 'image/webp' });
 
 describe('shrinkPhoto', () => {
   it('makes a large photo a JPEG with a longest side of 1600 px, right way up', async () => {
@@ -34,6 +37,25 @@ describe('shrinkPhoto', () => {
     expect((await shrinkPhoto(file('b.png', 'image/png', MAX + 1), MAX, ACCEPT)).type).toBe('image/jpeg');
     expect((await shrinkPhoto(file('c.webp', 'image/webp'), MAX, 'image/png,image/jpeg')).type).toBe('image/jpeg');
     expect(canvas.width).toBe(1600);
+  });
+
+  it('keeps a very long screenshot readable, and the original when the JPEG would not be smaller', async () => {
+    size = { width: 1080, height: 8000 };
+    const page = file('page.png', 'image/png');
+    expect(await shrinkPhoto(page, MAX, ACCEPT)).toBe(page);
+    // Not one that is too heavy to send, nor a WebP, which WhatsApp refuses over 4096 px.
+    expect((await shrinkPhoto(file('heavy.png', 'image/png', MAX + 1), MAX, ACCEPT)).type).toBe('image/jpeg');
+    expect((await shrinkPhoto(file('page.webp', 'image/webp'), MAX, ACCEPT)).type).toBe('image/jpeg');
+    size = { width: 2000, height: 1000 };
+    const tiny = file('tiny.png', 'image/png', 3);
+    expect(await shrinkPhoto(tiny, MAX, ACCEPT)).toBe(tiny);
+  });
+
+  it('knows a moving WebP by its first bytes and leaves it alone', async () => {
+    size = { width: 3000, height: 3000 };
+    const moving = webp(0b10);
+    expect([await isMovingWebp(moving), await isMovingWebp(webp(0b10000)), await isMovingWebp(file('a.webp', 'image/webp'))]).toEqual([true, false, false]);
+    expect(await shrinkPhoto(moving, MAX, ACCEPT)).toBe(moving);
   });
 
   it('gives back the original when the browser cannot read it, and never touches documents or moving pictures', async () => {
