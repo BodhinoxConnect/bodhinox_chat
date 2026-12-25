@@ -5362,5 +5362,76 @@
       "title": "表单“{form}”已填写",
       "body": "打开回复即可查看答案。"
     }
+  },
+  "ChatTools": {
+    "messageOptions": "消息选项",
+    "star": "加星标",
+    "unstar": "取消星标",
+    "starredMark": "已加星标",
+    "starred": "星标消息",
+    "starredEmpty": "此聊天中没有星标消息",
+    "starredHint": "只有你能看到自己的星标。",
+    "starFailed": "无法更新星标，请重试。",
+    "copyLink": "复制链接",
+    "linkCopied": "链接已复制",
+    "linkCopyFailed": "无法复制链接",
+    "chatUnavailable": "此聊天不可用。它可能已被删除，或者你没有访问权限。",
+    "messageUnavailable": "此消息不可用。它可能已被删除或隐藏。",
+    "finding": "正在查找消息…",
+    "stop": "停止",
+    "search": {
+      "open": "在此聊天中搜索",
+      "count": "第 {index} 条，共 {total} 条",
+      "countCapped": "第 {index} 条，共 {total}+ 条",
+      "none": "没有结果。请输入完整的词。",
+      "next": "较早的结果",
+      "previous": "较新的结果",
+      "close": "关闭搜索"
+    },
+    "files": {
+      "title": "文件",
+      "kinds": "文件类型",
+      "image": "照片",
+      "video": "视频",
+      "document": "文档",
+      "audio": "语音消息",
+      "search": "按文件名搜索",
+      "empty": "这里还没有内容",
+      "noMatch": "没有该名称的文件",
+      "showInChat": "在聊天中显示"
+    },
+    "forward": {
+      "action": "转发",
+      "title": "转发消息",
+      "hint": "仅列出回复窗口仍开放的 WhatsApp 聊天。",
+      "effect": "转发等同于回复：机器人会暂停，未分配的聊天会分配给你。",
+      "search": "搜索聊天",
+      "noChats": "未找到聊天",
+      "chosen": "已选 {count} 个聊天，最多 {max} 个",
+      "selected": "已选 {count} 条，最多 {max} 条",
+      "select": "选择：{text}",
+      "remove": "移除 {name}",
+      "send": "发送",
+      "progress": "已发送 {sent}/{total}",
+      "done": "完成",
+      "unclearAdvice": "部分消息可能已发送。再次转发前请先查看这些聊天。",
+      "gone": "该消息或聊天已不可用",
+      "targetUnsupported": "此聊天无法接收转发的消息",
+      "state": {
+        "waiting": "等待中",
+        "sending": "正在发送…",
+        "sent": "已发送",
+        "failed": "未发送",
+        "unclear": "可能已发送",
+        "not_sent": "未尝试"
+      },
+      "refusal": {
+        "hidden": "隐藏的消息无法转发",
+        "deleted": "已删除的消息无法转发",
+        "unsupported": "此类消息无法转发",
+        "file_not_stored": "文件已不再保存，无法转发",
+        "sending": "仍在发送"
+      }
+    }
   }
 }

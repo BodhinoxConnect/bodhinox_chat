@@ -5362,5 +5362,76 @@
       "title": "Das Formular \"{form}\" wurde ausgefüllt",
       "body": "Öffnen Sie die Antworten, um sie zu sehen."
     }
+  },
+  "ChatTools": {
+    "messageOptions": "Nachrichtenoptionen",
+    "star": "Mit Stern markieren",
+    "unstar": "Stern entfernen",
+    "starredMark": "Mit Stern markiert",
+    "starred": "Nachrichten mit Stern",
+    "starredEmpty": "Keine Nachrichten mit Stern in diesem Chat",
+    "starredHint": "Nur du siehst deine Sterne.",
+    "starFailed": "Der Stern konnte nicht geändert werden. Versuche es noch einmal.",
+    "copyLink": "Link kopieren",
+    "linkCopied": "Link kopiert",
+    "linkCopyFailed": "Der Link konnte nicht kopiert werden",
+    "chatUnavailable": "Dieser Chat ist nicht verfügbar. Er wurde vielleicht gelöscht, oder du hast keinen Zugriff.",
+    "messageUnavailable": "Diese Nachricht ist nicht verfügbar. Sie wurde vielleicht gelöscht oder ausgeblendet.",
+    "finding": "Nachricht wird gesucht…",
+    "stop": "Stopp",
+    "search": {
+      "open": "In diesem Chat suchen",
+      "count": "{index} von {total}",
+      "countCapped": "{index} von {total}+",
+      "none": "Keine Treffer. Gib ganze Wörter ein.",
+      "next": "Älterer Treffer",
+      "previous": "Neuerer Treffer",
+      "close": "Suche schließen"
+    },
+    "files": {
+      "title": "Dateien",
+      "kinds": "Dateityp",
+      "image": "Fotos",
+      "video": "Videos",
+      "document": "Dokumente",
+      "audio": "Sprachnachrichten",
+      "search": "Nach Dateinamen suchen",
+      "empty": "Hier ist noch nichts",
+      "noMatch": "Keine Datei hat diesen Namen",
+      "showInChat": "Im Chat zeigen"
+    },
+    "forward": {
+      "action": "Weiterleiten",
+      "title": "Nachrichten weiterleiten",
+      "hint": "Es werden nur WhatsApp-Chats mit offenem Antwortfenster angezeigt.",
+      "effect": "Weiterleiten zählt als Antwort: Der Bot wird pausiert, und ein Chat ohne Zuständigen wird dir zugewiesen.",
+      "search": "Chats suchen",
+      "noChats": "Kein Chat gefunden",
+      "chosen": "{count} von {max} Chats",
+      "selected": "{count} von {max} ausgewählt",
+      "select": "Auswählen: {text}",
+      "remove": "{name} entfernen",
+      "send": "Senden",
+      "progress": "{sent} von {total} gesendet",
+      "done": "Fertig",
+      "unclearAdvice": "Einige Nachrichten wurden vielleicht gesendet. Prüfe diese Chats, bevor du noch einmal weiterleitest.",
+      "gone": "Die Nachricht oder der Chat ist nicht mehr verfügbar",
+      "targetUnsupported": "Dieser Chat kann keine weitergeleiteten Nachrichten empfangen",
+      "state": {
+        "waiting": "Wartet",
+        "sending": "Wird gesendet…",
+        "sent": "Gesendet",
+        "failed": "Nicht gesendet",
+        "unclear": "Vielleicht gesendet",
+        "not_sent": "Nicht versucht"
+      },
+      "refusal": {
+        "hidden": "Ausgeblendete Nachrichten können nicht weitergeleitet werden",
+        "deleted": "Gelöschte Nachrichten können nicht weitergeleitet werden",
+        "unsupported": "Diese Art von Nachricht kann nicht weitergeleitet werden",
+        "file_not_stored": "Die Datei ist nicht mehr gespeichert und kann nicht weitergeleitet werden",
+        "sending": "Wird noch gesendet"
+      }
+    }
   }
 }

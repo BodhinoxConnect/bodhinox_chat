@@ -33515,5 +33515,76 @@
     "time": "Hora",
     "done": "Concluir",
     "anyDate": "Qualquer data"
+  },
+  "ChatTools": {
+    "messageOptions": "Opções da mensagem",
+    "star": "Marcar com estrela",
+    "unstar": "Remover estrela",
+    "starredMark": "Com estrela",
+    "starred": "Mensagens com estrela",
+    "starredEmpty": "Nenhuma mensagem com estrela nesta conversa",
+    "starredHint": "Só você vê suas estrelas.",
+    "starFailed": "Não foi possível atualizar a estrela. Tente de novo.",
+    "copyLink": "Copiar link",
+    "linkCopied": "Link copiado",
+    "linkCopyFailed": "Não foi possível copiar o link",
+    "chatUnavailable": "Esta conversa não está disponível. Ela pode ter sido excluída ou você não tem acesso.",
+    "messageUnavailable": "Esta mensagem não está disponível. Ela pode ter sido excluída ou ocultada.",
+    "finding": "Procurando a mensagem…",
+    "stop": "Parar",
+    "search": {
+      "open": "Pesquisar nesta conversa",
+      "count": "{index} de {total}",
+      "countCapped": "{index} de {total}+",
+      "none": "Nenhum resultado. Digite palavras inteiras.",
+      "next": "Resultado mais antigo",
+      "previous": "Resultado mais recente",
+      "close": "Fechar pesquisa"
+    },
+    "files": {
+      "title": "Arquivos",
+      "kinds": "Tipo de arquivo",
+      "image": "Fotos",
+      "video": "Vídeos",
+      "document": "Documentos",
+      "audio": "Mensagens de voz",
+      "search": "Pesquisar pelo nome do arquivo",
+      "empty": "Ainda não há nada aqui",
+      "noMatch": "Nenhum arquivo tem esse nome",
+      "showInChat": "Mostrar na conversa"
+    },
+    "forward": {
+      "action": "Encaminhar",
+      "title": "Encaminhar mensagens",
+      "hint": "Só aparecem conversas do WhatsApp com a janela de resposta aberta.",
+      "effect": "Encaminhar conta como resposta: pausa o bot e atribui a você a conversa sem responsável.",
+      "search": "Pesquisar conversas",
+      "noChats": "Nenhuma conversa encontrada",
+      "chosen": "{count} de {max} conversas",
+      "selected": "{count} de {max} selecionadas",
+      "select": "Selecionar: {text}",
+      "remove": "Remover {name}",
+      "send": "Enviar",
+      "progress": "{sent} de {total} enviadas",
+      "done": "Concluir",
+      "unclearAdvice": "Algumas mensagens podem ter sido enviadas. Confira essas conversas antes de encaminhar de novo.",
+      "gone": "A mensagem ou a conversa não está mais disponível",
+      "targetUnsupported": "Esta conversa não pode receber mensagens encaminhadas",
+      "state": {
+        "waiting": "Aguardando",
+        "sending": "Enviando…",
+        "sent": "Enviada",
+        "failed": "Não enviada",
+        "unclear": "Pode ter sido enviada",
+        "not_sent": "Não tentada"
+      },
+      "refusal": {
+        "hidden": "Mensagens ocultas não podem ser encaminhadas",
+        "deleted": "Mensagens excluídas não podem ser encaminhadas",
+        "unsupported": "Este tipo de mensagem não pode ser encaminhado",
+        "file_not_stored": "O arquivo não está mais armazenado e não pode ser encaminhado",
+        "sending": "Ainda sendo enviada"
+      }
+    }
   }
 }
