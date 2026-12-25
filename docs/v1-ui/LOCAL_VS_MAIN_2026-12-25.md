@@ -59,9 +59,9 @@ All of it is in the merged copy, with 136 more database migrations. Most of it i
 
 - Festive banner texts (Diwali, Holi, Eid, Christmas, New Year, summer sale) stay English in Hindi and Arabic, because they are saved into the shop.
 
-## Known gaps after the merge
+## Translations
 
-- 608 local texts, most of them on sample screens, have no Hindi yet (2,734 before the merge). German, French, Chinese and Arabic cover 93% of the daily screens, and the check asks for 95%. Five tests in `src/i18n/messages.test.ts` fail for this; they failed locally before the merge too. Main would refuse the work until they are translated.
+After the merge 608 texts had no Hindi, and German, French, Chinese and Arabic missed about 250 texts each on the daily screens. All are filled in, so every check in `src/i18n/messages.test.ts` passes. They were written by AI and still need a native reader. The eight newer Indian languages show English on the sample screens until their next catch-up.
 
 ## Backup
 
