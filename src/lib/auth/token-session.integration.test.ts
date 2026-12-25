@@ -1,16 +1,21 @@
 // TOKEN_SESSION_SLIDING_ENABLED on PostgreSQL with the constrained roles: how long a phone app session lives, what
 // still ends or cuts it at once, the limit on renewals, and that website sessions and the switch being off are as before.
 import { randomBytes, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { generate } from 'otplib';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { RATE_LIMITS } from '@/lib/rate-limit';
-import { executeMembershipRpc } from '@/lib/repositories/memberships';
+import { executeMembershipRpc, leaveAccount } from '@/lib/repositories/memberships';
 import { cleanupTenants, closeFixture, createTenantPair, ensureFixtureAuthEnv, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture, type TenantPair } from '@/test/tenancy/fixtures';
+import { deleteMyAccount } from './account-deletion';
+import { hashToken, randomToken } from './csrf';
 import { listDeviceSessions, listMemberSessions, revokeDeviceSession, revokeMemberSession } from './device-sessions';
 import { handleAuthPost } from './http';
+import { disableMfa, enrollMfa, verifyMfaEnrollment } from './mfa';
 import { saveMfaRule } from './mfa-policy';
 import { hashPassword } from './password';
-import { login, revokeSessions, rotateRefreshToken, switchTenant, updatePassword } from './service';
+import { confirmEmailChange, login, resetPassword, revokeSessions, rotateRefreshToken, switchTenant, updatePassword } from './service';
 import { resolveSession } from './session';
 import { clearSessionCacheForTests } from './session-cache';
 
@@ -65,6 +70,14 @@ describe.skipIf(!fixtureDatabaseUrls())('phone app sessions', { timeout: 120_000
     await query("INSERT INTO auth_mfa_factors(user_id,kind,secret_encrypted,verified_at) VALUES($1,$2,'',now())", [userId, kind]);
     await query('UPDATE auth_sessions SET mfa_verified_at=now() WHERE user_id=$1', [userId]);
   };
+  /** The token of an emailed link, stored as the mail step stores it. */
+  async function link(userId: string, purpose: 'reset' | 'change_email', metadata: object = {}): Promise<string> {
+    const token = randomToken();
+    await query("INSERT INTO auth_verifications(user_id,purpose,token_hash,expires_at,metadata) VALUES($1,$2,$3,now()+interval '1 hour',$4)", [userId, purpose, hashToken(token), metadata]);
+    return token;
+  }
+  /** The statement docs/deployment/railway.md requires at every switch-off, exactly as written there. */
+  const switchOffUpdate = () => readFileSync('docs/deployment/railway.md', 'utf8').match(/UPDATE auth_sessions SET expires_at = [^;]+;/)![0];
   const ownerOf = (account: TenantFixture) => ({ accountId: account.accountId, userId: account.users.owner.userId, role: 'owner' as const });
 
   beforeAll(async () => {
@@ -151,6 +164,9 @@ describe.skipIf(!fixtureDatabaseUrls())('phone app sessions', { timeout: 120_000
       password: async (_p, s) => updatePassword(await context(s), 'Changed-test-password-42', password),
       ownRevoke: async (p) => revokeDeviceSession({ userId: p.id, accountId: t.a.accountId, sessionId: randomUUID() }, (await row(p.id)).id),
       adminRevoke: async (p) => revokeMemberSession(ownerOf(t.a), (await row(p.id)).id),
+      passwordReset: async (p) => resetPassword(await link(p.id, 'reset'), 'Changed-test-password-42'),
+      emailChange: async (p) => confirmEmailChange(await link(p.id, 'change_email', { newEmail: `${randomUUID()}@example.invalid`, oldEmail: p.email })),
+      accountDeletion: async (_p, s) => deleteMyAccount(await context(s), { password }),
       removal: (p) => executeMembershipRpc('remove_account_member', { p_user_id: p.id }, ownerOf(t.a)),
     };
     for (const [name, end] of Object.entries(ends)) {
@@ -164,6 +180,53 @@ describe.skipIf(!fixtureDatabaseUrls())('phone app sessions', { timeout: 120_000
       expect((await renew(s)).status, name).toBe(401);
       expect((await row(p.id)).revoked_at, name).not.toBeNull();
     }
+  });
+
+  it('a disabled person is out at once', async () => {
+    const p = await person();
+    const s = await phone(p);
+    await query('UPDATE auth_users SET disabled_at=now() WHERE id=$1', [p.id]);
+    clearSessionCacheForTests();
+    expect(await opens(s)).toBe(false);
+    expect((await renew(s)).status).toBe(401);
+  });
+
+  it('setting two-step login up ends the other phones and keeps this one; turning it off ends every session', async () => {
+    const p = await person();
+    const other = await phone(p);
+    let s = await phone(p);
+    const current = await context(s);
+    const { secret } = await enrollMfa(current, password);
+    const codes = await verifyMfaEnrollment(current, await generate({ secret }));
+    expect(await opens(other)).toBe(false);
+    expect((await renew(other)).status).toBe(401);
+    await pass(p.id, 20);
+    s = await renewed(s);
+    expect(await daysLeft(p.id)).toBeCloseTo(60, 2);
+    await disableMfa(await context(s), password, codes[0]);
+    expect(await opens(s)).toBe(false);
+    expect((await renew(s)).status).toBe(401);
+  });
+
+  it('leaving a workspace into one with a two-step rule: cut to its deadline, or only able to set it up', async () => {
+    await rule(t.b, 2);
+    const [inGrace, late] = [await person([t.a, t.b]), await person([t.a, t.b])];
+    let s = await phone(inGrace);
+    await leaveAccount(await context(s));
+    expect(await daysLeft(inGrace.id)).toBeCloseTo(2, 2);
+    s = await renewed(s);
+    expect(await daysLeft(inGrace.id)).toBeCloseTo(2, 2);
+    expect((await context(s)).accountId).toBe(t.b.accountId);
+
+    await rule(t.b, -1);
+    s = await phone(late);
+    await pass(late.id, 3);
+    await leaveAccount(await context(s));
+    s = await renewed(s);
+    expect(await opens(s)).toBe(false);
+    expect(await daysLeft(late.id)).toBeCloseTo(4, 2);
+    await pass(late.id, 4);
+    expect((await renew(s)).status).toBe(401);
   });
 
   it('a second step the session has not passed stops it at once', async () => {
@@ -194,12 +257,13 @@ describe.skipIf(!fixtureDatabaseUrls())('phone app sessions', { timeout: 120_000
     await factor(secured.id, 'totp');
     await pass(open.id, 20);
     await renewed(s);
-    const before = await daysLeft(site.id);
+    // Not the 7 days the cut gives, so a website session that is cut by mistake shows.
+    await query("UPDATE auth_sessions SET expires_at=now()+interval '30 days' WHERE user_id=$1", [site.id]);
     await saveMfaRule(ownerOf(t.a), { requireMfa: true, allowEmail: true }, true);
     expect(await daysLeft(open.id)).toBeCloseTo(7, 2);
     expect(await daysLeft(secured.id)).toBeCloseTo(60, 2);
     expect(await daysLeft(elsewhere.id)).toBeCloseTo(60, 2);
-    expect(await daysLeft(site.id)).toBeCloseTo(before, 2);
+    expect(await daysLeft(site.id)).toBeCloseTo(30, 2);
   });
 
   it('a renewal under way while the rule is saved is cut as well', async () => {
@@ -298,6 +362,12 @@ describe.skipIf(!fixtureDatabaseUrls())('phone app sessions', { timeout: 120_000
     await renewed(s);
   });
 
+  it('deleting a session finds replaced tokens by index, and that index is valid', async () => {
+    expect(await query(`SELECT i.indisvalid AS valid, pg_get_indexdef(i.indexrelid) AS def FROM pg_index i
+      WHERE i.indexrelid='auth_refresh_tokens_replacement_idx'::regclass`)).toEqual([{ valid: true,
+      def: 'CREATE INDEX auth_refresh_tokens_replacement_idx ON public.auth_refresh_tokens USING btree (replacement_id) WHERE (replacement_id IS NOT NULL)' }]);
+  });
+
   describe('with the switch off', () => {
     it('a phone session has 7 days, is not moved forward and has no renewal limit', async () => {
       vi.stubEnv('TOKEN_SESSION_SLIDING_ENABLED', '');
@@ -331,6 +401,29 @@ describe.skipIf(!fixtureDatabaseUrls())('phone app sessions', { timeout: 120_000
       clearSessionCacheForTests();
       expect(await opens(s)).toBe(false);
       expect((await renew(s)).status).toBe(401);
+    });
+
+    it('a phone that is silent while the switch goes off and on again stays out after the UPDATE of the runbook', async () => {
+      const [silent, recent, site] = [await person(), await person(), await person()];
+      const sessions = [await phone(silent), await phone(recent)];
+      await login({ email: site.email, password });
+      await query("UPDATE auth_sessions SET expires_at=now()+interval '30 days' WHERE user_id=$1", [site.id]);
+      await pass(silent.id, 8);
+      await pass(recent.id, 2);
+      vi.stubEnv('TOKEN_SESSION_SLIDING_ENABLED', '');
+      // Nothing asked the app about it, so without the UPDATE the row still says signed in.
+      expect(await daysLeft(silent.id)).toBeCloseTo(52, 2);
+      await query(switchOffUpdate());
+      await query(switchOffUpdate());
+      expect(await daysLeft(silent.id)).toBeCloseTo(-1, 2);
+      expect(await daysLeft(recent.id)).toBeCloseTo(5, 2);
+      expect(await daysLeft(site.id)).toBeCloseTo(30, 2);
+      vi.stubEnv('TOKEN_SESSION_SLIDING_ENABLED', 'true');
+      clearSessionCacheForTests();
+      expect(await opens(sessions[0])).toBe(false);
+      expect((await renew(sessions[0])).status).toBe(401);
+      await renewed(sessions[1]);
+      expect(await daysLeft(recent.id)).toBeCloseTo(60, 2);
     });
 
     it('one made while it was on and still inside its 7 days goes on with what is left of them', async () => {

@@ -2491,15 +2491,26 @@ One additive migration, applied by the normal CI `migrate` job before the code d
 
 ### Longer phone app sign-in, off by default
 
-One additive migration, applied by the normal CI `migrate` job before the code deploys. One new variable, off. No new job, table, dependency or build variable.
+Two additive migrations, applied by the normal CI `migrate` job before the code deploys. One new variable, off. No new job, table, dependency or build variable.
 
-- **Migration:** `20270401101500_token_session_mode` adds `auth_sessions.client_mode` (nullable text, no default, so no rewrite and no scan). It waits at most 5 seconds for its lock; if it gives up, nothing is kept: run `prisma migrate resolve --rolled-back 20270401101500_token_session_mode` and deploy again.
+- **Migrations:** `20270401101500_token_session_mode` adds `auth_sessions.client_mode` (nullable text, no default, so no rewrite and no scan). It waits at most 5 seconds for its lock; if it gives up, nothing is kept: run `prisma migrate resolve --rolled-back 20270401101500_token_session_mode` and deploy again. `20270401101501_refresh_tokens_replacement_idx` builds one index on `auth_refresh_tokens` CONCURRENTLY, so that deleting a long session does not read the whole table. If the build is interrupted, drop the invalid index and mark the migration rolled back before running it again (its header has the commands).
 - **Order matters:** every sign-in and renewal names this column, switch on or off. Confirm the `migrate` job finished before the web deploy.
 - **Behaviour change with the variable unset:** none. Sign-ins from the phone app are marked, nothing reads the mark.
+- **Raise before a wide launch:** `token-refresh` has a limit for the whole application, 1,000 renewals in 15 minutes (`src/lib/auth/http.ts`, `global-token-refresh`), whatever this switch says. A phone in use renews about every 15 minutes, so from about 1,000 phones in use at once renewals are refused for everyone. `token-login` has the same limit of its own.
 - **Turn on:** `TOKEN_SESSION_SLIDING_ENABLED=true` (exactly) on Bodhinox-Web, read at run time. Phone app sessions signed in after this release become longer at their next renewal; older ones end after their 7 days once more. Website sign-ins do not change.
 - **Check:** sign in with the phone app: `refresh_expires_at` is 60 days ahead. Sign in on the website: the session still ends after 7 days. End the phone's session in Settings > Login & security: the app asks to sign in again.
+- **Clean-up:** the hourly clean-up also deletes sessions that were revoked more than 7 days ago, so their address, country and browser are not kept until day 60.
 - **Watch:** 429 answers on `/api/auth/token-refresh`. More than 30 renewals of one member in 15 minutes point to an app that renews in a loop.
-- **Rollback:** unset the variable: every phone app session ends 7 days after its sign-in again, also those renewed while it was on. Rows of phones that never come back keep their later end in the table until they are checked. **Before running a release from before this one**, or to correct those rows at once, run as the database owner: `UPDATE auth_sessions SET expires_at = LEAST(expires_at, created_at + interval '7 days') WHERE client_mode = 'token';` (an older release reads `expires_at` only). Leave the migration in place.
+- **Switching off (both steps, every time):**
+  1. Unset the variable on Bodhinox-Web and wait until the restart has finished and no old instance runs. Every phone app session now ends 7 days after its sign-in again, also those renewed while it was on.
+  2. Then, as the database owner, run:
+
+     ```sql
+     UPDATE auth_sessions SET expires_at = LEAST(expires_at, created_at + interval '7 days') WHERE client_mode = 'token';
+     ```
+
+  Step 2 is required. The web app corrects a session only when its phone renews, so a phone that was silent keeps its later end in the table: it would be signed in again if the switch came back on, and database functions (push notifications) and older releases read `expires_at` directly and still count it as signed in. Do it after the restart, because an instance that still has the switch on would move sessions forward again. Running it twice does no harm.
+- **Rollback to an older release:** switch off with both steps first. Leave the migrations in place.
 
 ### More chat list filters (v3.0-b), off by default
 
