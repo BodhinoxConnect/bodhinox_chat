@@ -44,7 +44,7 @@ const everything = (but: CustomRole['access']) => ({ ...Object.fromEntries(AREAS
 describe.skipIf(!fixtureDatabaseUrls())('chats of a custom role outside the inbox, on PostgreSQL', { timeout: 120_000 }, () => {
   let pair: TenantPair;
   let member: FixtureUser;
-  let a: string, chat: string, contact: string, phone: string, recorded: string, ticket: string;
+  let a: string, chat: string, contact: string, phone: string, recorded: string, ticket: string, sent: string;
   const q = async (sql: string, values: unknown[] = []) => (await fixtureOwnerPool().query(sql, values)).rows;
   const id = async (sql: string, values: unknown[]) => (await q(`${sql} RETURNING id::text AS id`, values))[0].id as string;
 
@@ -71,7 +71,7 @@ describe.skipIf(!fixtureDatabaseUrls())('chats of a custom role outside the inbo
     return {
       profile: has((await contactOverview(ctx, contact))?.conversations, chat),
       messageLog: has(await inTenant((tx) => listMessageLog(tx, { accountId: a, masked: false }, { from: range.from, to: range.to, channel: null,
-        whatsappConfigId: null, source: null, status: null, contactIds: null, cursor: null, limit: 50 })), 'hello'),
+        whatsappConfigId: null, source: null, status: null, contactIds: null, cursor: null, limit: 50 })), sent),
       point: has(await inTenant((tx) => pointChats(tx, { accountId: a, userId: ctx.userId, role: ctx.role! }, range, { metric: 'new', group: 'channel', key: 'whatsapp' })), chat),
       operations: has(await loadDashboardOperations(ctx), chat),
       tasks: has(await inTenant((tx) => listLeadTasks(tx, a)), 'About the chat'),
@@ -101,6 +101,8 @@ describe.skipIf(!fixtureDatabaseUrls())('chats of a custom role outside the inbo
       VALUES($1,$2,$3,$4,$5,'inbound','completed',$6,now(),now(),now(),now())`, [a, pair.a.whatsappConfigId, contact, chat, `wacid.role.${randomUUID()}`, other]);
     await q("INSERT INTO whatsapp_call_recordings(account_id,call_id,recorded_by,status,mime_type) VALUES($1,$2,$3,'ready','audio/webm')", [a, recorded, other]);
     await q(`INSERT INTO ad_referrals(account_id,contact_id,conversation_id,wa_message_id,source_type,source_id) VALUES($1,$2,$3,'wamid.role','ad','120')`, [a, contact, chat]);
+    sent = await id(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,status,message_id,created_at)
+      VALUES($1,$2,'agent','text','our reply','sent',$3,now() - interval '1 hour')`, [a, chat, `wamid.role.${randomUUID()}`]);
     await q(`INSERT INTO ai_reply_events(account_id,conversation_id,contact_id,outcome,reason,customer_text,reply_text)
       VALUES($1,$2,$3,'replied','answered','customer secret','our reply')`, [a, chat, contact]);
   }, 120_000);
