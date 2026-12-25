@@ -3,7 +3,7 @@
 // contact's number is masked for a masked member by the caller.
 import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { conversationIdVisibleSql, CUSTOM_MEMBER_SQL } from '@/lib/inbox/inbox-scope';
+import { flowRunVisibleSql } from '@/lib/inbox/inbox-scope';
 import { isUuid } from './versions';
 
 export const RUNS_PAGE_SIZE = 50;
@@ -76,11 +76,7 @@ const RUN_COLUMNS = Prisma.sql`r.id::text, r.status, r.current_node_key, r.start
 const RUN_JOINS = Prisma.sql`LEFT JOIN contacts c ON c.account_id=r.account_id AND c.id=r.contact_id
   LEFT JOIN flow_versions v ON v.account_id=r.account_id AND v.id=r.flow_version_id`;
 
-/**
- * v3.2-a: a run's variables and events quote its chat, so a member with a custom role gets only the runs of the chats they
- * may see, as /api/crm does. Everyone else gets every run, as before.
- */
-const RUN_VISIBLE = Prisma.raw(`(NOT ${CUSTOM_MEMBER_SQL} OR r.conversation_id IS NULL OR ${conversationIdVisibleSql('r.conversation_id')})`);
+const RUN_VISIBLE = Prisma.raw(flowRunVisibleSql('r'));
 
 export async function readFlowSummary(tx: TenantTransaction, accountId: string, flowId: string):
   Promise<{ id: string; name: string; status: string } | null> {

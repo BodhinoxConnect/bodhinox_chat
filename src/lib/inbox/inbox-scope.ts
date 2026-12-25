@@ -232,6 +232,16 @@ export function conversationIdVisibleSql(idSql: string, userSql = SESSION_USER_S
     AND ${conversationVisibleSql('vis_c', userSql, roleSql)})`;
 }
 
+/**
+ * v3.2-a SQL boolean: the flow run row aliased `alias` may be read or changed by the member of the current tenant
+ * transaction. A run quotes its chat, so a member with a custom role gets only the runs of the chats they may see, as
+ * /api/crm does. Everyone else gets every run, as before.
+ */
+export function flowRunVisibleSql(alias: string): string {
+  if (!/^[a-z_][a-z0-9_]*$/i.test(alias)) throw new Error('Invalid SQL alias');
+  return `(NOT ${CUSTOM_MEMBER_SQL} OR ${alias}.conversation_id IS NULL OR ${conversationIdVisibleSql(`${alias}.conversation_id`)})`;
+}
+
 /** Next's page searchParams as URLSearchParams (repeated keys kept in order). */
 export function toSearchParams(params: Record<string, string | string[] | undefined>): URLSearchParams {
   const search = new URLSearchParams();

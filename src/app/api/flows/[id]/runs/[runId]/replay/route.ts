@@ -33,7 +33,8 @@ const refused = (reason: ReplayRefusal) =>
  * limited to 10 a minute per member. The run is reactivated and the
  * `flow.replay` job queued in one transaction before the 202. Refusals are
  * 409 with a fixed `reason` (see src/lib/flows/replay.ts); a step whose send
- * has an ambiguous outcome is never re-sent (needs_reconciliation).
+ * has an ambiguous outcome is never re-sent (needs_reconciliation). A run of a
+ * chat hidden from a member with a custom role is 404, as in the run lists.
  */
 export async function POST(request: Request, context: { params: Promise<{ id: string; runId: string }> }) {
   const { id, runId } = await context.params;

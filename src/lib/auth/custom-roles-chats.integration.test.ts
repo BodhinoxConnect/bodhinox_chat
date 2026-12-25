@@ -227,6 +227,63 @@ describe.skipIf(!fixtureDatabaseUrls())('chats of a custom role outside the inbo
     expect(await runs()).toEqual([true, 200]);
   });
 
+  it('restarts, stops and moves only the runs of the chats a custom member may see; plain members keep every run', async () => {
+    const flow = randomUUID(), from = randomUUID(), to = randomUUID(), failed = randomUUID(), active = randomUUID();
+    const owner = pair.a.users.owner.userId;
+    const nodes = JSON.stringify([{ node_key: 'ask', node_type: 'collect_input', config: { prompt_text: 'Name?', var_key: 'name' } }]);
+    await q("INSERT INTO flows(id,account_id,user_id,name,status,trigger_type,trigger_config,entry_node_id) VALUES($1,$2,$3,'Hidden runs','draft','keyword','{}','ask')", [flow, a, owner]);
+    for (const [version, number] of [[from, 1], [to, 2]] as const)
+      await q(`INSERT INTO flow_versions(id,account_id,flow_id,version,trigger_type,trigger_config,entry_node_id,fallback_policy,channel_scope,nodes)
+        VALUES($1,$2,$3,$4,'keyword','{}','ask','{}','whatsapp',$5)`, [version, a, flow, number, nodes]);
+    await q("UPDATE flows SET status='active',published_version_id=$2 WHERE id=$1", [flow, to]);
+    const params = { id: flow };
+    const act = {
+      replay: () => call(member, () => import('@/app/api/flows/[id]/runs/[runId]/replay/route'), `/api/flows/${flow}/runs/${failed}/replay`, { ...params, runId: failed }, 'POST', {}),
+      migrate: () => call(member, () => import('@/app/api/flows/[id]/runs/migrate/route'), `/api/flows/${flow}/runs/migrate`, params, 'POST', { from_version_id: from }),
+      cancel: (body: object) => call(member, () => import('@/app/api/flows/[id]/runs/cancel/route'), `/api/flows/${flow}/runs/cancel`, params, 'POST', body),
+    };
+    const reset = async () => {
+      await q('DELETE FROM flow_runs WHERE flow_id=$1', [flow]);
+      await q(`INSERT INTO flow_runs(id,account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key,flow_version_id,ended_at,end_reason,last_advanced_at)
+        VALUES($1,$2,$3,$4,$5,$6,'failed','ask',$7,now(),'send_text_failed',now() - interval '1 hour')`, [failed, a, flow, owner, contact, chat, from]);
+      await q(`INSERT INTO flow_run_events(account_id,flow_run_id,event_type,node_key,payload) VALUES($1,$2,'error','ask','{"reason":"send_text_failed"}')`, [a, failed]);
+    };
+    // The chat has at most one active run, so the active one replaces the failed one.
+    const activate = () => q(`INSERT INTO flow_runs(id,account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key,flow_version_id,last_advanced_at)
+      VALUES($1,$2,$3,$4,$5,$6,'active','ask',$7,now() - interval '1 hour')`, [active, a, flow, owner, contact, chat, from]);
+    const row = async (run: string) => (await q('SELECT status,flow_version_id::text AS version FROM flow_runs WHERE id=$1', [run]))[0];
+    await q("UPDATE flow_runs SET status='completed',ended_at=now() WHERE conversation_id=$1 AND status='active'", [chat]);
+
+    for (const chats of ['none', 'agent'] as const) {
+      await give('admin', everything({ chats }));
+      await reset();
+      expect((await act.replay()).status, chats).toBe(404);
+      expect(await row(failed)).toEqual({ status: 'failed', version: from });
+      await activate();
+      expect(JSON.parse((await act.migrate()).text), chats).toEqual({ migrated: 0, left: [], to_version: 2 });
+      for (const body of [{ run_id: active }, { version_id: from }]) expect(JSON.parse((await act.cancel(body)).text), chats).toEqual({ cancelled: 0 });
+      expect(await row(active)).toEqual({ status: 'active', version: from });
+    }
+    expect(await q("SELECT 1 FROM jobs WHERE type='flow.replay' AND payload->>'runId'=$1", [failed])).toHaveLength(0);
+
+    /** The run is theirs to see: everything works. */
+    const works = async () => {
+      await reset();
+      const replayed = await act.replay();
+      expect(replayed.status, replayed.text).toBe(202);
+      await reset();
+      await activate();
+      expect(JSON.parse((await act.migrate()).text)).toMatchObject({ migrated: 1, left: [] });
+      expect(JSON.parse((await act.cancel({ run_id: active })).text)).toEqual({ cancelled: 1 });
+    };
+    await give('admin', everything({}));
+    await works();
+    // A plain admin, limited in no way.
+    await q("UPDATE account_memberships SET custom_role_id=NULL,role='admin' WHERE account_id=$1 AND user_id=$2", [a, member.userId]);
+    clearSessionCacheForTests();
+    await works();
+  });
+
   it('needs contacts for lists of customers, and Manage in contacts to send them to another service', async () => {
     const none = randomUUID();
     const lists = async () => [
