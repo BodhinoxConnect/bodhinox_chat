@@ -4881,7 +4881,7 @@
       "triggerPaymentReceivedTitle": "Payment received",
       "triggerPaymentFailedTitle": "Payment failed",
       "triggerPaymentFailedHint": "This flow does not start while another flow is still running in the same chat, for example the one that sent the payment link and waits for the payment. Use a rule if the message must go out then too.",
-      "triggerInstagramOrderHint": "Starts in the Instagram chat the order came from. Instagram only allows messages within 24 hours of the customer's last message, so messages about shipped or delivered orders often cannot be sent. Orders without an Instagram chat use your WhatsApp flows.",
+      "triggerInstagramOrderHint": "Starts in the Instagram chat the order or payment belongs to. Instagram only allows messages within 24 hours of the customer's last message, and that time is often over when an order is shipped or delivered. If it is, or if there is no Instagram chat, the WhatsApp flow is used instead, when there is one.",
       "triggerRefundCompletedTitle": "Refund completed",
       "triggerFormSubmittedTitle": "Form submitted",
       "triggerDealStageChangedTitle": "Lead stage changed",

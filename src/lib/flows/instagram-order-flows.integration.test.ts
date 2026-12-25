@@ -7,8 +7,11 @@ import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { createManualOrder, parseManualOrder } from '@/lib/commerce/manual-orders';
+import { mergeContacts } from '@/lib/contacts/merge';
 import { handleEventDispatchJob } from '@/lib/events/dispatch';
 import { withJobScope } from '@/lib/jobs/scope';
+import { resolveNeedsReview } from '@/lib/needs-review/review';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { publishFlow } from './versions';
 
@@ -20,7 +23,8 @@ if (appUrl) process.env.DATABASE_URL = appUrl;
 if (workerUrl) process.env.WORKER_DATABASE_URL = workerUrl;
 process.env.ENCRYPTION_KEY ??= 'a'.repeat(64);
 
-const A = randomUUID(), B = randomUUID(), adminA = randomUUID(), adminB = randomUUID(), number = randomUUID();
+const A = randomUUID(), B = randomUUID(), adminA = randomUUID(), adminB = randomUUID(), number = randomUUID(), variant = randomUUID();
+const staff = { accountId: A, userId: adminA, role: 'owner' as const };
 const seed = String(Date.now()).slice(-8);
 const ENV = {
   INSTAGRAM_ENABLED: 'true', INSTAGRAM_APP_ID: '123456', INSTAGRAM_APP_SECRET: 'test-only-secret',
@@ -76,7 +80,7 @@ async function customer(opts: { whatsapp?: boolean; lastInstagram?: string } = {
   return { contact, instagram, whatsapp };
 }
 const order = (contact: string, conversation: string | null, status = 'new') => id(`INSERT INTO orders(account_id,source,contact_id,conversation_id,currency,subtotal_minor,status)
-  VALUES($1,'manual',$2,$3,'INR',50000,$4) RETURNING id`, [A, contact, conversation, status]);
+  VALUES($1,'storefront',$2,$3,'INR',50000,$4) RETURNING id`, [A, contact, conversation, status]);
 const link = (contact: string, conversation: string | null, orderId: string | null) => id(`INSERT INTO payment_links(account_id,provider,provider_link_id,reference_id,short_url,amount_minor,currency,contact_id,conversation_id,order_id,status,expires_at)
   VALUES($1,'razorpay',$2,$3,'https://rzp.io/i/x',50000,'INR',$4,$5,$6,'created',now() + interval '1 day') RETURNING id`, [A, `plink_I${seed}${++n}`, `in_ref${seed}${n}`, contact, conversation, orderId]);
 const payment = (linkId: string | null, orderId: string | null) => id(`INSERT INTO customer_payments(account_id,source,provider_payment_id,payment_link_id,order_id,amount_minor,currency,status,settlement,captured_at)
@@ -107,6 +111,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('order and payment events st
       [number, A, adminA, `pn-o${seed}`, encrypt('test-only-wa-token')]);
     for (const trigger of ['order_created', 'payment_received', 'payment_failed', 'refund_completed'])
       for (const channel of ['instagram', 'whatsapp']) flows[`${channel}:${trigger}`] = await liveFlow(A, adminA, channel, trigger);
+    const product = await id("INSERT INTO shop_products(account_id,name,status,content_reviewed_at) VALUES($1,'Face oil','published',now()) RETURNING id", [A]);
+    await q("INSERT INTO commerce_settings(account_id,currency,prices_include_tax,default_tax_rate_bps) VALUES($1,'INR',true,1800)", [A]);
+    await q("INSERT INTO shop_variants(id,account_id,product_id,sku,price_minor) VALUES($1,$2,$3,'OIL-15',129900)", [variant, A, product]);
+    await q('INSERT INTO inventory_levels(account_id,variant_id,on_hand) VALUES($1,$2,50)', [A, variant]);
     // order.paid has a WhatsApp flow only. The other workspace listens too.
     flows['whatsapp:order_paid'] = await liveFlow(A, adminA, 'whatsapp', 'order_paid');
     flows.other = await liveFlow(B, adminB, 'instagram', 'order_created');
@@ -194,8 +202,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('order and payment events st
     expect((await runs(c.contact)).map((r) => r.conversation_id)).toEqual([c.whatsapp]);
   });
 
-  it('sends nothing on either channel to a contact who unsubscribed on Instagram, sent STOP or is blocked', async () => {
-    for (const column of ['instagram_opted_out_at', 'opted_out_at', 'blocked_at']) {
+  it('sends nothing on either channel to a contact who sent STOP or is blocked', async () => {
+    for (const column of ['opted_out_at', 'blocked_at']) {
       const c = await customer();
       await order(c.contact, c.instagram);
       await q(`UPDATE contacts SET ${column}=now() WHERE id=$1`, [c.contact]);
@@ -205,12 +213,163 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('order and payment events st
     expect(sent).toEqual([]);
   });
 
-  it('ends the run without sending once the 24-hour window closed, and does not turn to WhatsApp', async () => {
-    const c = await customer({ lastInstagram: '25 hours' });
-    await order(c.contact, c.instagram);
-    await dispatch(c.contact, 'order.created');
-    expect(await runs(c.contact)).toEqual([{ flow_id: flows['instagram:order_created'], conversation_id: c.instagram, status: 'cancelled', end_reason: 'window_closed' }]);
+  it('uses WhatsApp when the 24-hour window is closed or the contact unsubscribed on Instagram, and nothing without a WhatsApp chat', async () => {
+    const closed = await customer({ lastInstagram: '25 hours' }), left = await customer(), only = await customer({ lastInstagram: '25 hours', whatsapp: false });
+    await q('UPDATE contacts SET instagram_opted_out_at=now() WHERE id=$1', [left.contact]);
+    for (const c of [closed, left, only]) {
+      await order(c.contact, c.instagram);
+      await dispatch(c.contact, 'order.created');
+    }
+    for (const c of [closed, left])
+      expect((await runs(c.contact)).map((r) => [r.flow_id, r.conversation_id])).toEqual([[flows['whatsapp:order_created'], c.whatsapp]]);
+    expect(await runs(only.contact)).toEqual([]);
+    expect(hosts()).toEqual([WA, WA]);
+  });
+
+  it('starts nothing on either channel while a person took over the Instagram chat or another flow runs in it', async () => {
+    const taken = await customer(), busy = await customer();
+    await q('UPDATE conversations SET bot_paused=true WHERE id=$1', [taken.instagram]);
+    await q(`INSERT INTO flow_runs(account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key) VALUES($1,$2,$3,$4,$5,'active','start')`,
+      [A, flows['instagram:payment_received'], adminA, busy.contact, busy.instagram]);
+    for (const c of [taken, busy]) {
+      await order(c.contact, c.instagram);
+      await dispatch(c.contact, 'order.created');
+    }
+    expect(await runs(taken.contact)).toEqual([]);
+    expect(await runs(busy.contact)).toHaveLength(1);
     expect(sent).toEqual([]);
+  });
+
+  it('a payment event follows the chat its link was sent in, not the chat of the order', async () => {
+    for (const [linkChat, orderChat, flow] of [['whatsapp', 'instagram', 'whatsapp'], ['instagram', 'whatsapp', 'instagram']] as const) {
+      const c = await customer();
+      const orderId = await order(c.contact, c[orderChat]);
+      await payment(await link(c.contact, c[linkChat], orderId), orderId);
+      await dispatch(c.contact, 'payment.received');
+      expect((await runs(c.contact)).map((r) => [r.flow_id, r.conversation_id]), linkChat).toEqual([[flows[`${flow}:payment_received`], c[linkChat]]]);
+    }
+  });
+
+  it('a flow on both channels runs in the Instagram chat', async () => {
+    const both = await liveFlow(A, adminA, 'any', 'order_returned');
+    const c = await customer();
+    const orderId = await order(c.contact, c.instagram);
+    const event = (await withTenant({ accountId: A, role: 'owner' }, (tx) => tx.$queryRaw<{ id: string }[]>`SELECT event_id::text AS id FROM emit_domain_event(${A}::uuid,
+      'order.returned','order_return',${randomUUID()}::uuid,${c.contact}::uuid,${JSON.stringify({ order_id: orderId })}::jsonb,NULL)`, getWorkerPrisma()))[0].id;
+    await run(event);
+    expect((await runs(c.contact)).map((r) => [r.flow_id, r.conversation_id])).toEqual([[both, c.instagram]]);
+  });
+
+  it('follows the order to the contact its buyer was merged into', async () => {
+    const buyer = await customer({ whatsapp: false });
+    // Known from Instagram only: no phone number.
+    await q("UPDATE contacts SET phone='' WHERE id=$1", [buyer.contact]);
+    const keep = await id('INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,$3,$4) RETURNING id', [A, adminA, 'Asha', `+9196${`${seed}${++n}`.padStart(10, '0').slice(-10)}`]);
+    await order(buyer.contact, buyer.instagram);
+    const event = await eventOf(buyer.contact, 'order.created');
+    await mergeContacts(staff, keep, buyer.contact);
+    await run(event);
+    expect((await runs(keep)).map((r) => [r.flow_id, r.conversation_id])).toEqual([[flows['instagram:order_created'], buyer.instagram]]);
+  });
+
+  describe('Send again in Needs review', () => {
+    const intent = async (event: string) => (await q('SELECT id, status, result FROM outbound_intents WHERE idempotency_key=$1', [`${A}:domain-event:${event}:flows`]))[0];
+    /** Clears the event's unclear intent as an admin does, and runs its job again. */
+    const sendAgain = async (event: string) => {
+      const row = await intent(event);
+      await q("UPDATE outbound_intents SET status='unknown' WHERE id=$1", [row.id]);
+      await resolveNeedsReview(staff, row.id, 'send_again');
+      await run(event);
+    };
+    /** The flow starts, but the worker cannot record it: the intent stays unclear. */
+    const unclear = async (event: string) => {
+      await q(`CREATE FUNCTION test_339_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+        IF NEW.status='accepted' AND NEW.idempotency_key LIKE '%${event}:flows' THEN RAISE EXCEPTION 'lost'; END IF; RETURN NEW; END $$`);
+      await q('CREATE TRIGGER test_339_fail BEFORE UPDATE ON outbound_intents FOR EACH ROW EXECUTE FUNCTION test_339_fail()');
+      try { await expect(run(event)).rejects.toMatchObject({ name: 'UncertainDispatchError' }); } finally {
+        await q('DROP TRIGGER test_339_fail ON outbound_intents');
+        await q('DROP FUNCTION test_339_fail()');
+      }
+    };
+
+    it('keeps Instagram once it was chosen, also after the window closed or the switch was turned off', async () => {
+      const c = await customer();
+      await order(c.contact, c.instagram);
+      const event = await eventOf(c.contact, 'order.created');
+      await unclear(event);
+      expect(await intent(event)).toMatchObject({ status: 'unknown', result: { channel: 'instagram' } });
+      vi.stubEnv('INSTAGRAM_ORDER_FLOWS_ENABLED', '');
+      await sendAgain(event);
+      vi.stubEnv('INSTAGRAM_ORDER_FLOWS_ENABLED', 'true');
+      await q("UPDATE messages SET created_at=now() - interval '25 hours' WHERE conversation_id=$1", [c.instagram]);
+      await sendAgain(event);
+      expect((await runs(c.contact)).map((r) => r.conversation_id)).toEqual([c.instagram]);
+      expect(hosts()).toEqual([IG]);
+    });
+
+    it('keeps WhatsApp when the first attempt ran with the switch off', async () => {
+      const c = await customer();
+      await order(c.contact, c.instagram);
+      const event = await eventOf(c.contact, 'order.created');
+      vi.stubEnv('INSTAGRAM_ORDER_FLOWS_ENABLED', '');
+      await run(event);
+      vi.stubEnv('INSTAGRAM_ORDER_FLOWS_ENABLED', 'true');
+      await run(event);
+      await sendAgain(event);
+      expect(new Set((await runs(c.contact)).map((r) => r.conversation_id))).toEqual(new Set([c.whatsapp]));
+      expect(new Set(hosts())).toEqual(new Set([WA]));
+    });
+  });
+
+  describe('manual orders', () => {
+    const make = (contact: string, chat?: string | null) => createManualOrder(staff, parseManualOrder({ contact_id: contact, client_request_id: randomUUID(),
+      lines: [{ variant_id: variant, qty: 1 }], ...(chat ? { conversation_id: chat } : {}) }));
+    const stored = async (orderId: string) => (await q('SELECT conversation_id FROM orders WHERE id=$1', [orderId]))[0].conversation_id;
+    /** Instagram is the customer's latest chat. */
+    const newerOnInstagram = async () => {
+      const c = await customer();
+      await q("UPDATE conversations SET last_message_at=now() - CASE WHEN channel='instagram' THEN interval '0' ELSE interval '1 hour' END WHERE contact_id=$1", [c.contact]);
+      return c;
+    };
+
+    it('follow the chat they were made in, whichever chat is newer', async () => {
+      for (const chat of ['whatsapp', 'instagram'] as const) {
+        const c = await newerOnInstagram();
+        const { orderId } = await make(c.contact, c[chat]);
+        expect(await stored(orderId)).toBe(c[chat]);
+        await dispatch(c.contact, 'order.created');
+        expect((await runs(c.contact)).map((r) => [r.flow_id, r.conversation_id])).toEqual([[flows[`${chat}:order_created`], c[chat]]]);
+      }
+    });
+
+    it('made elsewhere keep the latest chat but stay on WhatsApp, also for the payment of their link', async () => {
+      const c = await newerOnInstagram();
+      const { orderId } = await make(c.contact);
+      expect(await stored(orderId)).toBe(c.instagram);
+      await dispatch(c.contact, 'order.created');
+      await payment(await link(c.contact, c.instagram, orderId), orderId);
+      await dispatch(c.contact, 'payment.received');
+      expect((await runs(c.contact)).map((r) => r.conversation_id)).toEqual([c.whatsapp, c.whatsapp]);
+    });
+
+    it('refuse a chat of another customer or one hidden from the member, and ignore the chat while the switch is off', async () => {
+      const c = await newerOnInstagram(), other = await customer();
+      await expect(make(c.contact, other.instagram)).rejects.toMatchObject({ code: 'contact_not_found', status: 404 });
+      await expect(make(c.contact, randomUUID())).rejects.toMatchObject({ code: 'contact_not_found' });
+      const agent = randomUUID();
+      await q("INSERT INTO auth_users(id,email,full_name,password_hash) VALUES($1,$2,'Agent','test-only-hash')", [agent, `${agent}@example.invalid`]);
+      try {
+        await q("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'agent')", [A, agent]);
+        // A scope without grants: this member sees no chat.
+        await q('INSERT INTO member_channel_scopes(account_id,user_id) VALUES($1,$2)', [A, agent]);
+        await expect(createManualOrder({ accountId: A, userId: agent, role: 'agent' }, parseManualOrder({ contact_id: c.contact, client_request_id: randomUUID(),
+          lines: [{ variant_id: variant, qty: 1 }], conversation_id: c.instagram }))).rejects.toMatchObject({ code: 'contact_not_found' });
+      } finally { await q('DELETE FROM auth_users WHERE id=$1', [agent]); }
+      vi.stubEnv('INSTAGRAM_ORDER_FLOWS_ENABLED', '');
+      const { orderId } = await make(c.contact, c.whatsapp);
+      expect(await stored(orderId)).toBe(c.instagram);
+      expect((await q("SELECT detail FROM order_events WHERE order_id=$1 AND kind='manual_created'", [orderId]))).toEqual([{ detail: null }]);
+    });
   });
 
   it('payment and refund events find the chat through the order or the payment link', async () => {
