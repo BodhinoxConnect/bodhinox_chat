@@ -1111,6 +1111,11 @@ model quick_replies {
   interactive_payload Json? @db.JsonB
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
+  /// 20270404100000 (A02): at most 5 library files (src/lib/inbox/quick-reply-files.ts).
+  files Json @default("[]") @db.JsonB
+  /// 20270404100000 (A02): NULL = the whole team. Otherwise only this member sees it (restrictive policy own_or_shared, app and
+  /// worker roles). Composite FK to account_memberships, ON DELETE CASCADE.
+  owner_user_id String? @db.Uuid
   @@unique([account_id, id])
 }
 
@@ -7264,4 +7269,16 @@ model cod_followup_settings {
   auto_cancel Boolean @default(false)
   updated_by String? @db.Uuid
   updated_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// 20270404100200_template_member_state: the templates a member starred and last sent (A02, 232). Composite FKs to
+/// account_memberships and message_templates, both ON DELETE CASCADE; forced RLS, own rows only; the worker has no access.
+model template_member_state {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  user_id String @db.Uuid
+  template_id String @db.Uuid
+  starred_at DateTime? @db.Timestamptz(6)
+  last_used_at DateTime? @db.Timestamptz(6)
+  @@id([account_id, user_id, template_id])
+  @@index([account_id, template_id], map: "template_member_state_template_idx")
 }
