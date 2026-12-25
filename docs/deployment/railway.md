@@ -2489,6 +2489,18 @@ One additive migration, applied by the normal CI `migrate` job before the code d
 - **Check:** signed in, open `/api/account/mobile-config` as an agent and as an admin: `needs_review` is false, then true.
 - **Rollback:** unset the variable, or roll back the web service.
 
+### Longer phone app sign-in, off by default
+
+One additive migration, applied by the normal CI `migrate` job before the code deploys. One new variable, off. No new job, table, dependency or build variable.
+
+- **Migration:** `20270401101500_token_session_mode` adds `auth_sessions.client_mode` (nullable text, no default, so no rewrite and no scan). It waits at most 5 seconds for its lock; if it gives up, nothing is kept: run `prisma migrate resolve --rolled-back 20270401101500_token_session_mode` and deploy again.
+- **Order matters:** every sign-in and renewal names this column, switch on or off. Confirm the `migrate` job finished before the web deploy.
+- **Behaviour change with the variable unset:** none. Sign-ins from the phone app are marked, nothing reads the mark.
+- **Turn on:** `TOKEN_SESSION_SLIDING_ENABLED=true` (exactly) on Bodhinox-Web, read at run time. Phone app sessions signed in after this release become longer at their next renewal; older ones end after their 7 days once more. Website sign-ins do not change.
+- **Check:** sign in with the phone app: `refresh_expires_at` is 60 days ahead. Sign in on the website: the session still ends after 7 days. End the phone's session in Settings > Login & security: the app asks to sign in again.
+- **Watch:** 429 answers on `/api/auth/token-refresh`. More than 30 renewals of one member in 15 minutes point to an app that renews in a loop.
+- **Rollback:** unset the variable: every phone app session ends 7 days after its sign-in again, also those renewed while it was on. Rows of phones that never come back keep their later end in the table until they are checked. **Before running a release from before this one**, or to correct those rows at once, run as the database owner: `UPDATE auth_sessions SET expires_at = LEAST(expires_at, created_at + interval '7 days') WHERE client_mode = 'token';` (an older release reads `expires_at` only). Leave the migration in place.
+
 ### More chat list filters (v3.0-b), off by default
 
 - **Migration (additive, one):** `20270320100000_contacts_blocked_idx` builds a small partial index on `contacts` with `CREATE INDEX CONCURRENTLY` (no write lock). If it is interrupted: `DROP INDEX CONCURRENTLY contacts_blocked_idx`, then `prisma migrate resolve --rolled-back 20270320100000_contacts_blocked_idx`, then deploy again.
