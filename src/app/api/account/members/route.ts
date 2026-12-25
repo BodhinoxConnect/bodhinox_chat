@@ -27,59 +27,40 @@ import { listMemberChannels } from "@/lib/inbox/channel-access";
 
 const t = getT("Api");
 
-interface ProfileRow {
+interface MemberRow {
   user_id: string;
   full_name: string | null;
   email: string | null;
   avatar_url: string | null;
   account_role: string;
-  created_at: string;
+  created_at: Date;
+  mask_phone_numbers: boolean;
+  custom_role: NonNullable<AccountMember["custom_role"]> | null;
 }
 
 export async function GET() {
   try {
     const ctx = await getCurrentAccount();
 
-    // RLS on profiles allows reading any row whose account matches
-    // the caller's, so this query is naturally account-scoped.
-    const { data, error } = await ctx.db
-      .from("profiles")
-      .select("user_id, full_name, email, avatar_url, account_role, created_at")
-      .eq("account_id", ctx.accountId)
-      .order("created_at", { ascending: true });
-
-    if (error) {
-      console.error("[GET /api/account/members] fetch error:", error);
-      return NextResponse.json(
-        { error: t('account.members.loadFailed') },
-        { status: 500 },
-      );
-    }
-
     const canSeeEmails = canManageMembers(ctx.role);
-    // Admins manage per-member phone masking; others never see the flags.
-    // Admins also see each member's channel list (per-channel team access).
-    const { adminView, customRoles } = await withTenant(ctx, async (tx) => ({
-      adminView: canSeeEmails
-        ? {
-            masked: new Set(
-              (await tx.$queryRaw<{ user_id: string }[]>`
-                SELECT user_id::text AS user_id FROM account_memberships
-                WHERE account_id=${ctx.accountId}::uuid AND mask_phone_numbers`).map((row) => row.user_id),
-            ),
-            channels: await listMemberChannels(tx, ctx.accountId),
-          }
-        : null,
-      customRoles: new Map(
-        (await tx.$queryRaw<(NonNullable<AccountMember["custom_role"]> & { user_id: string })[]>`
-          SELECT m.user_id::text AS user_id, r.id::text AS id, r.name, r.base_role
-          FROM account_memberships m JOIN account_roles r ON r.account_id=m.account_id AND r.id=m.custom_role_id
-          WHERE m.account_id=${ctx.accountId}::uuid`).map(({ user_id, ...role }) => [user_id, role]),
-      ),
-    }));
-    const masked = adminView?.masked ?? null;
+    // One transaction and one query for everybody; only an admin's answer needs a second one (the channel lists).
+    const loaded = await withTenant(ctx, async (tx) => ({
+      rows: await tx.$queryRaw<MemberRow[]>`
+        SELECT p.user_id::text AS user_id, p.full_name, p.email, p.avatar_url, p.created_at, m.role AS account_role, m.mask_phone_numbers,
+          CASE WHEN r.id IS NOT NULL THEN jsonb_build_object('id', r.id::text, 'name', r.name, 'base_role', r.base_role) END AS custom_role
+        FROM account_memberships m JOIN profiles p ON p.user_id=m.user_id
+        LEFT JOIN account_roles r ON r.account_id=m.account_id AND r.id=m.custom_role_id
+        WHERE m.account_id=${ctx.accountId}::uuid ORDER BY p.created_at ASC`,
+      // Admins manage per-member phone masking and see each member's channel list (per-channel team access).
+      channels: canSeeEmails ? await listMemberChannels(tx, ctx.accountId) : null,
+    })).catch((error) => {
+      console.error("[GET /api/account/members] fetch error:", error);
+      return null;
+    });
+    if (!loaded) return NextResponse.json({ error: t('account.members.loadFailed') }, { status: 500 });
+    const { rows, channels } = loaded;
 
-    const members: AccountMember[] = (data as ProfileRow[]).flatMap((row) => {
+    const members: AccountMember[] = rows.flatMap((row) => {
       // Defensive: the DB enum should never let an unknown role
       // through, but if a migration ever broadens the enum without
       // updating TS, skip the row rather than crash the page.
@@ -91,10 +72,9 @@ export async function GET() {
           email: canSeeEmails ? row.email : null,
           avatar_url: row.avatar_url,
           role: row.account_role,
-          joined_at: row.created_at,
-          custom_role: customRoles.get(row.user_id) ?? null,
-          ...(masked ? { mask_phone_numbers: masked.has(row.user_id) } : {}),
-          ...(adminView ? { channels: adminView.channels.get(row.user_id.toLowerCase()) ?? null } : {}),
+          joined_at: row.created_at.toISOString(),
+          custom_role: row.custom_role,
+          ...(channels ? { mask_phone_numbers: row.mask_phone_numbers, channels: channels.get(row.user_id.toLowerCase()) ?? null } : {}),
         },
       ];
     });

@@ -306,7 +306,7 @@ describe.skipIf(!fixtureDatabaseUrls())('custom roles on PostgreSQL', { timeout:
     expect((await callRoute(GET as Handler as never, apiKeyRequest(pair.a.apiKey, 'GET', '/api/v1/contacts'))).status).toBe(200);
   });
 
-  it('support can take the role away, which never raises anyone and is written down twice', async () => {
+  it('support can take the role away: a plain agent or viewer, which can open closed areas, written down twice', async () => {
     const id = await give('admin', { chats: 'none', billing: 'admin' });
     const clear = (userId: string, reason = 'Owner asked in writing') => getPlatformPrisma().$queryRaw<{ r: Record<string, unknown> }[]>`
       SELECT crm_platform_clear_custom_role(${pair.a.accountId}::uuid,${userId}::uuid,'support@example.invalid',${reason}) AS r`.then((rows) => rows[0].r);
@@ -317,7 +317,16 @@ describe.skipIf(!fixtureDatabaseUrls())('custom roles on PostgreSQL', { timeout:
     expect((await q('SELECT 1 FROM auth_sessions WHERE account_id=$1 AND user_id=$2 AND revoked_at IS NULL', [pair.a.accountId, member.userId])).rows).toEqual([]);
     expect((await q("SELECT metadata->>'custom_role_id' AS role FROM audit_logs WHERE account_id=$1 AND action='platform.member_custom_role_cleared'", [pair.a.accountId])).rows).toEqual([{ role: id }]);
     expect((await q("SELECT admin_email FROM platform_audit_log WHERE target_account_id=$1 AND action='member.custom_role_cleared'", [pair.a.accountId])).rows).toEqual([{ admin_email: 'support@example.invalid' }]);
+    // Never above agent, but an area the role had closed (contacts at none) is open again until the owner sets a role.
     expect(await clear(member.userId)).toEqual({ changed: false });
+    await q('UPDATE auth_sessions SET revoked_at=NULL WHERE user_id=$1', [member.userId]);
+    const contacts = () => crm(member, { resource: 'contacts', projection: 'id' });
+    await give('viewer', { chats: 'none', contacts: 'none' });
+    expect((await contacts()).status).toBe(403);
+    expect(await clear(member.userId)).toEqual({ changed: true, role: 'viewer' });
+    await q('UPDATE auth_sessions SET revoked_at=NULL WHERE user_id=$1', [member.userId]);
+    clearSessionCacheForTests();
+    expect((await contacts()).status).toBe(200);
     expect(await clear(pair.b.users.agent.userId)).toMatchObject({ changed: false, code: 'not_member' });
     // The console's wrapper: gives it again, removes it once.
     await give('agent', { chats: 'agent' });

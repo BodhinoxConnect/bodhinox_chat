@@ -36,8 +36,8 @@ CREATE OR REPLACE FUNCTION member_channel_allows(p_account uuid, p_user uuid, p_
 $$;
 
 -- Lock-out support: a platform super admin takes a member's custom role away. The member keeps the standing role (agent or
--- viewer), so this never raises anyone; their sessions in this workspace end. One row in the platform trail and one in the
--- workspace's audit log.
+-- viewer) as a plain role: never above agent, but it can open areas the custom role had closed. Their sessions in this
+-- workspace end. One row in the platform trail and one in the workspace's audit log.
 DO $$ BEGIN
   IF NOT (SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user) THEN
     EXECUTE format('CREATE POLICY custom_role_owner_update ON account_memberships FOR UPDATE TO %I USING (true) WITH CHECK (custom_role_id IS NULL)', current_user); -- additive-exception: owner-only policy for crm_platform_clear_custom_role, skipped for a superuser owner

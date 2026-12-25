@@ -4,10 +4,12 @@
  * into the `role` of that request, so requireRole, row-level rules, chat visibility and phone masking follow.
  *
  * The member's own row (account_memberships.role) holds the STANDING role: agent when chats is agent or higher, else
- * viewer. Jobs, SQL and older code read that one, so they see less, never more.
+ * viewer. Jobs, SQL and older code read that one, so they never give more than a plain agent or viewer has
+ * (older code, after a rollback, can still open areas the role had closed).
  */
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { effectivePermission, FEATURE_PERMISSIONS, isFeaturePermission, PERMISSIONS, roleAllows, visiblePermissions, type FeaturePermission } from './permissions';
+import { ForbiddenError } from './errors';
 import { hasMinRole, isAccountRole, type AccountRole } from './roles';
 import { AREAS, isArea, tableArea, type Area, type RouteArea } from './route-areas';
 import { noteMaskedCustomMember } from './session-cache';
@@ -108,6 +110,19 @@ export function areaRole(member: RoleHolder, area: RouteArea): AccountRole | nul
   return isArea(area) ? levelFor(customRole, area) : standingRole(customRole);
 }
 
+/**
+ * 403 unless the member's role in `area` is at least `min`. For a route that also gives data of another area than its own
+ * (chat text in an AI page). Without a custom role: a check of the member's own role.
+ */
+export function requireAreaRole(member: RoleHolder, area: Area, min: AccountRole): void {
+  const role = areaRole(member, area);
+  if (!role || !hasMinRole(role, min)) throw new ForbiddenError('Your role has no access to this part of the workspace');
+}
+
+/** A custom member sees masked numbers when masked by hand, or without access to contacts (no area may list the numbers then). */
+export const customPhoneMask = (custom: CustomRole | undefined, masked: boolean | undefined): boolean =>
+  !!custom && (masked === true || !levelFor(custom, 'contacts'));
+
 /** The member's role for a table of /api/crm or /api/events; null = no access, also for a table without an area. */
 export function tableRole(member: RoleHolder, table: string): AccountRole | null {
   const area = tableArea(table);
@@ -147,7 +162,7 @@ export async function memberAreaRole(tx: TenantTransaction, accountId: string, u
     WHERE m.account_id=${accountId}::uuid AND m.user_id=${userId}::uuid`;
   if (!row || !isAccountRole(row.role)) return null;
   const customRole = customRoleOf(row);
-  noteMaskedCustomMember(accountId, userId, !!customRole && row.mask_phone_numbers === true);
+  noteMaskedCustomMember(accountId, userId, customPhoneMask(customRole, row.mask_phone_numbers));
   return areaRole({ role: row.role, customRole }, area);
 }
 

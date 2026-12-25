@@ -210,7 +210,10 @@ export interface PhoneMaskContext {
   role?: AccountRole | null;
 }
 
-/** v3.2-a: a masked member whose custom role is admin in this request's area still gets masked numbers. */
+/**
+ * v3.2-a: a masked member whose custom role is admin in this request's area still gets masked numbers, and so does every
+ * member whose custom role has no access to contacts (customPhoneMask).
+ */
 const maskedCustomAdmin = ({ accountId, userId, role }: PhoneMaskContext) =>
   role === 'admin' && !!userId && isMaskedCustomMember(accountId, userId);
 
@@ -224,7 +227,9 @@ export async function loadPhoneMask(tx: PhoneMaskTransaction, context: PhoneMask
   if (!context.userId) return false;
   if (context.role === 'owner' || context.role === 'admin') return maskedCustomAdmin(context);
   const rows = await tx.$queryRawUnsafe<{ role: AccountRole; mask_phone_numbers: boolean }[]>(
-    'SELECT role::text AS role, mask_phone_numbers FROM account_memberships WHERE account_id=$1::uuid AND user_id=$2::uuid LIMIT 1',
+    `SELECT m.role::text AS role, m.mask_phone_numbers OR EXISTS (SELECT 1 FROM account_roles r
+      WHERE r.account_id=m.account_id AND r.id=m.custom_role_id AND r.access->>'contacts'='none') AS mask_phone_numbers
+    FROM account_memberships m WHERE m.account_id=$1::uuid AND m.user_id=$2::uuid LIMIT 1`,
     context.accountId,
     context.userId,
   );

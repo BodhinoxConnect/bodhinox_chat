@@ -25122,7 +25122,7 @@
           "button": "Remove custom role",
           "buttonNamed": "Remove the custom role of {name}",
           "title": "Remove the custom role of {name}?",
-          "body": "Use this only when the owner asked in writing from their own email address and cannot do it themselves. The person keeps a lower role (agent or viewer) and is signed out of this workspace. The owner then sets the right role. The workspace sees it in its audit log.",
+          "body": "Use this only when the owner asked in writing from their own email address and cannot do it themselves. The person becomes a plain agent or viewer and is signed out of this workspace. Areas their custom role had closed can open again, so the owner should set the right role at once. The workspace sees it in its audit log.",
           "reason": "Reason (at least 10 characters)",
           "cancel": "Cancel",
           "done": "The custom role was removed. They must sign in again.",

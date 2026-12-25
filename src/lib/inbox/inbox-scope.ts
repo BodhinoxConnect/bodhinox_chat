@@ -122,7 +122,9 @@ export function channelStatusBanners(
 // send route's lookup), message search, the event stream, labels and
 // favourites. The predicate reads the role and member from the tenant
 // transaction's own settings (withTenant sets app.account_role and
-// app.user_id from the live session), so it takes no parameters.
+// app.user_id from the live session), so it takes no parameters. A member with
+// a custom role is judged at their chats level (SESSION_ROLE_SQL), whatever
+// part of the app asks.
 
 /** Roles the visibility setting can restrict; owners and admins always see everything. */
 export const VISIBILITY_RESTRICTED_ROLES = ['agent', 'viewer'] as const;
@@ -132,9 +134,23 @@ export function visibilityRestricted(role: string | null | undefined): boolean {
   return (VISIBILITY_RESTRICTED_ROLES as readonly string[]).includes(role ?? '');
 }
 
-/** SQL: the member and role of the current tenant transaction (no role, as on the worker, is an owner). */
+/** SQL: the member of the current tenant transaction. */
 export const SESSION_USER_SQL = 'app_user_id()';
-export const SESSION_ROLE_SQL = `COALESCE(NULLIF(current_setting('app.account_role', true), ''), 'owner')`;
+/**
+ * SQL: the role that decides which chats the member of the current tenant transaction sees (no role, as on the worker,
+ * is an owner). With a custom role (v3.2-a) app.account_role is the level of the request's own area, so Manage in
+ * reports would show every chat: the chats level counts instead (admin, or the stored role, which is made from it).
+ * The subquery names no outer row, so PostgreSQL runs it at most once per use in a query, never per row.
+ */
+export const SESSION_ROLE_SQL = `(CASE WHEN COALESCE(current_setting('app.account_role', true), '') = '' THEN 'owner'
+  ELSE COALESCE((SELECT CASE WHEN srl.base_role = 'admin' AND srl.access->>'chats' = 'admin' THEN 'admin' ELSE srm.role END
+    FROM account_memberships srm LEFT JOIN account_roles srl ON srl.account_id = srm.account_id AND srl.id = srm.custom_role_id
+    WHERE srm.account_id = app_account_id() AND srm.user_id = app_user_id() AND srm.custom_role_id IS NOT NULL),
+    current_setting('app.account_role', true)) END)`;
+
+/** SQL boolean: the member of the current tenant transaction has a custom role (v3.2-a). Names no outer row. */
+export const CUSTOM_MEMBER_SQL = `EXISTS (SELECT 1 FROM account_memberships cmm
+  WHERE cmm.account_id = app_account_id() AND cmm.user_id = app_user_id() AND cmm.custom_role_id IS NOT NULL)`;
 
 /**
  * v2.4-j SQL boolean: the message row aliased `alias` is not hidden from the member of the current tenant transaction.

@@ -16,7 +16,7 @@ import {
   PHONE_MASKED_MESSAGE,
   phoneSuffixPattern,
 } from '@/lib/inbox/masking-apply';
-import { conversationIdVisibleSql, conversationVisibleSql, SESSION_ROLE_SQL, SESSION_USER_SQL, visibilityRestricted } from '@/lib/inbox/inbox-scope';
+import { conversationIdVisibleSql, conversationVisibleSql, visibilityRestricted } from '@/lib/inbox/inbox-scope';
 import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
 import { templateOrganiseEnabled } from '@/lib/whatsapp/template-organise-flag';
 import { templateVisibleSql } from '@/lib/whatsapp/template-visibility';
@@ -135,9 +135,6 @@ const conflicts: Record<string, string[]> = {
   message_templates: ['account_id,name,language'],
   member_presence: ['user_id'],
 };
-/** SQL: the caller's role for chats, when it is limited. The transaction's own, unless a custom role gives chats another level. */
-export const chatRoleSql = (context: TenantContext): string =>
-  context.roleFor ? (context.roleFor('conversations') === 'agent' ? "'agent'" : "'viewer'") : SESSION_ROLE_SQL;
 class Compiler {
   values: unknown[] = [];
   nextAlias = 0;
@@ -217,19 +214,21 @@ class Compiler {
     // Which chats a row may quote is decided by the chats level of a custom role (v3.2-a), for flow runs too.
     const chatRole = this.context.roleFor ? this.context.roleFor('conversations') ?? 'viewer' : role;
     if (visibilityRestricted(chatRole)) {
-      const roleSql = chatRoleSql(this.context);
-      if (resource.table === 'conversations') return `${tenant} AND ${conversationVisibleSql(alias, SESSION_USER_SQL, roleSql)}`;
+      if (resource.table === 'conversations') return `${tenant} AND ${conversationVisibleSql(alias)}`;
       if (resource.table === 'messages')
-        return `${tenant} AND ${hideMessagesEnabled() ? `${alias}.hidden_at IS NULL AND ` : ''}${conversationIdVisibleSql(`${alias}.conversation_id`, SESSION_USER_SQL, roleSql)}`;
+        return `${tenant} AND ${hideMessagesEnabled() ? `${alias}.hidden_at IS NULL AND ` : ''}${conversationIdVisibleSql(`${alias}.conversation_id`)}`;
       if (resource.table === 'message_reactions')
-        return `${tenant} AND ${conversationIdVisibleSql(`${alias}.conversation_id`, SESSION_USER_SQL, roleSql)}`;
+        return `${tenant} AND ${conversationIdVisibleSql(`${alias}.conversation_id`)}`;
       // A flow run's variables and its events' payloads quote the conversation.
       if (resource.table === 'flow_runs')
-        return `${tenant} AND (${alias}.conversation_id IS NULL OR ${conversationIdVisibleSql(`${alias}.conversation_id`, SESSION_USER_SQL, roleSql)})`;
+        return `${tenant} AND (${alias}.conversation_id IS NULL OR ${conversationIdVisibleSql(`${alias}.conversation_id`)})`;
       if (resource.table === 'flow_run_events')
         return `${tenant} AND EXISTS (SELECT 1 FROM flow_runs scope_run WHERE scope_run.account_id = ${alias}.account_id AND scope_run.id = ${alias}.flow_run_id
-          AND (scope_run.conversation_id IS NULL OR ${conversationIdVisibleSql('scope_run.conversation_id', SESSION_USER_SQL, roleSql)}))`;
+          AND (scope_run.conversation_id IS NULL OR ${conversationIdVisibleSql('scope_run.conversation_id')}))`;
     }
+    // A waiting automation keeps the customer's message in its context (v3.2-a: without Manage in chats, not shown).
+    if (this.context.roleFor && visibilityRestricted(chatRole) && resource.table === 'automation_pending_executions')
+      return `${tenant} AND ${alias}.context->>'message_text' IS NULL`;
     // v3.1-d: a member's own screens leave out archived templates, those being deleted and those limited to other teams.
     // Server code (flows, sequences, campaigns, the worker) still finds them all. Off: exactly the query main ran.
     if (this.browser && resource.table === 'message_templates' && templateOrganiseEnabled())

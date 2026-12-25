@@ -3,7 +3,7 @@ import { getAuthPrisma } from '@/lib/db/prisma';
 import { cookieNames, readCookie } from './cookies';
 import { verifyAccessToken } from './jwt';
 import { assertCsrf, assertOrigin } from './csrf';
-import { areaRole, customRoleOf, type CustomRole, type CustomRoleRow } from './custom-roles';
+import { areaRole, customPhoneMask, customRoleOf, type CustomRole, type CustomRoleRow } from './custom-roles';
 import { ForbiddenError, UnauthorizedError } from './errors';
 import { ipAllowedForSession } from './ip-allowlist';
 import { ipAllowlistEnabled } from './ip-allowlist-config';
@@ -118,7 +118,7 @@ async function resolve(
   const restricted = row.enrollment_only && mfaTeamEnforcementEnabled();
   if (restricted && !allowEnrollment) return null;
   const customRole = customRoleOf(row);
-  noteMaskedCustomMember(row.account_id, row.user_id, !!customRole && row.mask_phone_numbers === true);
+  noteMaskedCustomMember(row.account_id, row.user_id, customPhoneMask(customRole, row.mask_phone_numbers));
   const context: AuthContext = {
     userId: row.user_id,
     accountId: row.account_id,

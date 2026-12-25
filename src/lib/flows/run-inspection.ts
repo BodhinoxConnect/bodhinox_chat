@@ -3,6 +3,7 @@
 // contact's number is masked for a masked member by the caller.
 import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { conversationIdVisibleSql, CUSTOM_MEMBER_SQL } from '@/lib/inbox/inbox-scope';
 import { isUuid } from './versions';
 
 export const RUNS_PAGE_SIZE = 50;
@@ -75,6 +76,12 @@ const RUN_COLUMNS = Prisma.sql`r.id::text, r.status, r.current_node_key, r.start
 const RUN_JOINS = Prisma.sql`LEFT JOIN contacts c ON c.account_id=r.account_id AND c.id=r.contact_id
   LEFT JOIN flow_versions v ON v.account_id=r.account_id AND v.id=r.flow_version_id`;
 
+/**
+ * v3.2-a: a run's variables and events quote its chat, so a member with a custom role gets only the runs of the chats they
+ * may see, as /api/crm does. Everyone else gets every run, as before.
+ */
+const RUN_VISIBLE = Prisma.raw(`(NOT ${CUSTOM_MEMBER_SQL} OR r.conversation_id IS NULL OR ${conversationIdVisibleSql('r.conversation_id')})`);
+
 export async function readFlowSummary(tx: TenantTransaction, accountId: string, flowId: string):
   Promise<{ id: string; name: string; status: string } | null> {
   const rows = await tx.$queryRaw<Array<{ id: string; name: string; status: string }>>(Prisma.sql`SELECT id::text, name, status
@@ -85,7 +92,7 @@ export async function readFlowSummary(tx: TenantTransaction, accountId: string, 
 /** One page of a flow's runs, newest first, plus the cursor of the next page. */
 export async function listRuns(tx: TenantTransaction, accountId: string, flowId: string, filter: RunListFilter):
   Promise<{ runs: RunRow[]; next_cursor: string | null }> {
-  const where: Prisma.Sql[] = [Prisma.sql`r.account_id=${accountId}::uuid`, Prisma.sql`r.flow_id=${flowId}::uuid`];
+  const where: Prisma.Sql[] = [Prisma.sql`r.account_id=${accountId}::uuid`, Prisma.sql`r.flow_id=${flowId}::uuid`, RUN_VISIBLE];
   if (filter.status) where.push(Prisma.sql`r.status=${filter.status}`);
   if (filter.version === 'none') where.push(Prisma.sql`r.flow_version_id IS NULL`);
   else if (filter.version) where.push(Prisma.sql`r.flow_version_id=${filter.version}::uuid`);
@@ -99,7 +106,7 @@ export async function listRuns(tx: TenantTransaction, accountId: string, flowId:
 
 export async function readRunRow(tx: TenantTransaction, accountId: string, flowId: string, runId: string): Promise<RunRow | null> {
   const rows = await tx.$queryRaw<RunRow[]>(Prisma.sql`SELECT ${RUN_COLUMNS} FROM flow_runs r ${RUN_JOINS}
-    WHERE r.account_id=${accountId}::uuid AND r.flow_id=${flowId}::uuid AND r.id=${runId}::uuid`);
+    WHERE r.account_id=${accountId}::uuid AND r.flow_id=${flowId}::uuid AND r.id=${runId}::uuid AND ${RUN_VISIBLE}`);
   return rows[0] ?? null;
 }
 

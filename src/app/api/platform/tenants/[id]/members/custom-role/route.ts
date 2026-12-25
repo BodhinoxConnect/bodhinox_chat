@@ -1,8 +1,8 @@
 // v3.2-a lock-out support (docs/runbooks/custom-role-lockout.md). No switch: members keep their custom role's limits while
 // CUSTOM_ROLES_ENABLED is off.
 // POST (super admins, 'delete_workspace'; recent authenticator, CSRF) { userId, reason: 10..500 characters } - 200
-//   { changed }: the member's custom role is removed and they keep the standing role (agent or viewer), so this never raises
-//   anyone. Their sessions in this workspace end; recorded in the platform trail and in the workspace's audit log. changed
+//   { changed }: the member's custom role is removed and they keep the standing role (agent or viewer) as a plain role: never
+//   above agent, but it can open areas the custom role had closed. Their sessions in this workspace end; recorded in the platform trail and in the workspace's audit log. changed
 //   false: they had no custom role. 404 not_member, 400 invalid.
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
