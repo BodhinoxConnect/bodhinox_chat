@@ -5,7 +5,7 @@
 //             and acts at most once an hour per process: per workspace with a live account it queues
 //             instagram.profile_fetch { identityId, photo: true } for customers who wrote or were written to in the
 //             last PHOTO_ACTIVE_DAYS days and whose photo is missing or (nearly) expired, newest chats first, at most
-//             PHOTO_REFRESH_BATCH.
+//             PHOTO_REFRESH_BATCH per pass (a restart or a second worker makes its own pass, for the customers after those).
 //
 // The job's dedupe key is the only memory of an attempt: a link about to expire (or expired under
 // PHOTO_DAILY_RETRY_DAYS ago) is tried once a day, everything else (no photo, no consent, a link without an expiry, one
@@ -26,7 +26,7 @@ const SCHEDULE_INTERVAL_MS = HOUR_MS;
 const REFRESH_BEFORE_MS = DAY_MS;
 const PHOTO_DAILY_RETRY_DAYS = 2;
 export const PHOTO_ACTIVE_DAYS = 30;
-/** At most this many photo reads are queued per workspace and hour. */
+/** At most this many photo reads are queued per workspace and pass. */
 export const PHOTO_REFRESH_BATCH = 100;
 
 const asWorker = <T,>(accountId: string, work: (tx: TenantTransaction) => Promise<T>) =>
