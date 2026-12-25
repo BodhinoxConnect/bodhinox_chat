@@ -70,6 +70,8 @@ describe('areaOfPath', () => {
     expect(areaOfPath('/api/contacts/abc')).toBe('contacts');
     expect(areaOfPath('/api/account/members/abc')).toBe('own');
     expect(areaOfPath('/api/account/mobile-config')).toBe('own');
+    // Role management and "what may I do" run with the standing role: never an admin, and never closed.
+    for (const path of ['/api/account/roles', '/api/account/roles/abc', '/api/account/my-access']) expect(areaOfPath(path), path).toBe('own');
     expect(areaOfPath('/api/billing/subscription/')).toBe('billing');
   });
 

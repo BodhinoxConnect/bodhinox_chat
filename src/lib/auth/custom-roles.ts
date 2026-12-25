@@ -7,7 +7,7 @@
  * viewer. Jobs, SQL and older code read that one, so they see less, never more.
  */
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { FEATURE_PERMISSIONS, isFeaturePermission, PERMISSIONS, roleAllows, type FeaturePermission } from './permissions';
+import { effectivePermission, FEATURE_PERMISSIONS, isFeaturePermission, PERMISSIONS, roleAllows, visiblePermissions, type FeaturePermission } from './permissions';
 import { hasMinRole, isAccountRole, type AccountRole } from './roles';
 import { AREAS, isArea, tableArea, type Area, type RouteArea } from './route-areas';
 import { noteMaskedCustomMember } from './session-cache';
@@ -157,4 +157,25 @@ export function customPermission(custom: CustomRole, permission: FeaturePermissi
   const level = levelFor(custom, PERMISSION_AREAS[permission]);
   return !!level && hasMinRole(level, FEATURE_PERMISSIONS[permission])
     && !custom.restricted.includes(permission) && !restrictions.has(`${custom.baseRole}:${permission}`);
+}
+
+/** Everything a member may do, for the browser (GET /api/account/my-access); `restrictions` are the workspace's. */
+export function accessOf(member: RoleHolder, restrictions: ReadonlySet<string>) {
+  const { role, customRole } = member;
+  return {
+    name: customRole?.name ?? null,
+    base_role: customRole?.baseRole ?? role,
+    role: areaRole(member, 'own'),
+    levels: Object.fromEntries(AREAS.map((area) => [area, areaRole(member, area) ?? 'none'])) as Record<Area, AccountRole | 'none'>,
+    features: visiblePermissions().filter((permission) =>
+      customRole ? customPermission(customRole, permission, restrictions) : effectivePermission(role, permission, restrictions)),
+  };
+}
+
+/** Is this member's custom role based on admin? Then only the owner changes, limits or removes them, as with an admin. */
+export async function hasAdminCustomRole(tx: Pick<TenantTransaction, '$queryRaw'>, accountId: string, userId: string): Promise<boolean> {
+  const rows = await tx.$queryRaw<unknown[]>`SELECT 1 FROM account_memberships m
+    JOIN account_roles r ON r.account_id=m.account_id AND r.id=m.custom_role_id
+    WHERE m.account_id=${accountId}::uuid AND m.user_id=${userId}::uuid AND r.base_role='admin'`;
+  return rows.length > 0;
 }

@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { getAuthPrisma } from '@/lib/db/prisma';
 import { ContractError } from '@/lib/data/contracts';
 import type { AccountRole } from '@/lib/auth/roles';
@@ -5,6 +6,7 @@ import { currentRequestIp, setAuditIp } from '@/lib/auth/request-ip';
 import { forgetCachedSessions } from '@/lib/auth/session-cache';
 import { unapprovedDevice } from '@/lib/auth/device-trust';
 import { applyPolicyToMovedSession } from '@/lib/auth/mfa-policy';
+import { customRoleOf, standingRole, type CustomRole } from '@/lib/auth/custom-roles';
 import type {
   QueryResult,
   Row,
@@ -12,6 +14,8 @@ import type {
   LegacyData,
 } from '@/lib/data/types';
 import { authorizeMemberChange, validateInviteHash } from './membership-policy';
+
+const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
 export async function peekInvitation(tokenHash: string): Promise<Row> {
   validateInviteHash(tokenHash);
@@ -110,6 +114,21 @@ export async function leaveAccount(context: {
     return { nextAccountId: next };
   });
 }
+/** The workspace's own role, for giving it to a member; another workspace's is not found. */
+async function customRoleFor(tx: Prisma.TransactionClient, accountId: string, id: unknown): Promise<CustomRole> {
+  const rows =
+    typeof id === 'string' && UUID.test(id)
+      ? await tx.$queryRawUnsafe<Row[]>(
+          `SELECT id::text AS custom_role_id,name AS custom_role_name,base_role AS custom_base_role,access AS custom_access,
+             restricted_permissions AS custom_restricted FROM account_roles WHERE account_id=$1::uuid AND id=$2::uuid`,
+          accountId,
+          id
+        )
+      : [];
+  const role = rows[0] && customRoleOf(rows[0]);
+  if (!role) throw new ContractError('Role not found', 'role_not_found', 404);
+  return role;
+}
 export async function executeMembershipRpc(
   name: string,
   args: Row,
@@ -195,13 +214,13 @@ export async function executeMembershipRpc(
         : args.p_user_id;
     if (
       typeof targetId !== 'string' ||
-      !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(
-        targetId
-      )
+      !UUID.test(targetId)
     )
       throw new ContractError('Invalid member ID', '22023');
     const targets = await tx.$queryRawUnsafe<Row[]>(
-      'SELECT role FROM account_memberships WHERE user_id=$1::uuid AND account_id=$2::uuid FOR UPDATE',
+      `SELECT m.role,m.custom_role_id::text AS custom_role_id,r.name AS custom_role_name,r.base_role AS custom_base_role
+       FROM account_memberships m LEFT JOIN account_roles r ON r.account_id=m.account_id AND r.id=m.custom_role_id
+       WHERE m.user_id=$1::uuid AND m.account_id=$2::uuid FOR UPDATE OF m`,
       targetId,
       context.accountId
     );
@@ -214,12 +233,27 @@ export async function executeMembershipRpc(
         : name === 'remove_account_member'
           ? 'remove'
           : 'set';
+    // A custom role instead of a plain one (v3.2-a). The workspace row is locked, so nobody edits the role meanwhile.
+    const custom =
+      operation === 'set' && args.p_custom_role_id !== undefined
+        ? await customRoleFor(tx, context.accountId, args.p_custom_role_id)
+        : null;
+    const newRole = custom ? standingRole(custom) : args.p_new_role;
     authorizeMemberChange(
       actor.role as AccountRole,
       target.role as AccountRole,
       operation,
-      args.p_new_role
+      newRole
     );
+    if (
+      actor.role !== 'owner' &&
+      (target.custom_base_role === 'admin' || custom?.baseRole === 'admin')
+    )
+      throw new ContractError(
+        'Only the owner manages members with a role based on admin',
+        'owner_only',
+        403
+      );
     if (operation === 'transfer') {
       if (targetId === context.userId)
         throw new ContractError('Choose another owner', '22023');
@@ -238,19 +272,20 @@ export async function executeMembershipRpc(
         targetId,
         context.accountId
       );
-    // A plain role always ends a custom one (v3.2-a); an owner can never have one.
     } else if (operation === 'remove')
       await tx.$executeRawUnsafe(
         'DELETE FROM account_memberships WHERE account_id=$1::uuid AND user_id=$2::uuid',
         context.accountId,
         targetId
       );
+    // A plain role always ends a custom one (v3.2-a); with a custom one, role is its standing role.
     else
       await tx.$executeRawUnsafe(
-        'UPDATE account_memberships SET role=$1,custom_role_id=NULL WHERE account_id=$2::uuid AND user_id=$3::uuid',
-        args.p_new_role,
+        'UPDATE account_memberships SET role=$1,custom_role_id=$4::uuid WHERE account_id=$2::uuid AND user_id=$3::uuid',
+        newRole,
         context.accountId,
-        targetId
+        targetId,
+        custom?.id ?? null
       );
     // Old JWT sessions must not retain authority after a role or membership change.
     await tx.$executeRawUnsafe(
@@ -271,14 +306,20 @@ export async function executeMembershipRpc(
       'INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata) VALUES($1::uuid,$2::uuid,$3,$4::uuid,$5::jsonb)',
       context.accountId,
       context.userId,
-      `membership.${operation}`,
+      custom ? 'member.custom_role' : `membership.${operation}`,
       targetId,
       JSON.stringify({
         oldRole: target.role,
-        newRole: operation === 'transfer' ? 'owner' : (args.p_new_role ?? null),
+        newRole: operation === 'transfer' ? 'owner' : (newRole ?? null),
+        ...(custom && { customRole: { id: custom.id, name: custom.name, baseRole: custom.baseRole } }),
+        ...(target.custom_role_id && {
+          oldCustomRole: { id: target.custom_role_id, name: target.custom_role_name, baseRole: target.custom_base_role },
+        }),
       })
     );
     return null;
   });
+  // Again after the commit: a request in between could have cached the old role.
+  if (name !== 'redeem_invitation') forgetCachedSessions({ accountId: context.accountId });
   return { data, error: null };
 }

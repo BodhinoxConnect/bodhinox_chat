@@ -11,7 +11,9 @@
 //   date only. This mirrors the design decision from the planning
 //   phase: "agent/viewer sees names only". Admins also get each
 //   member's mask_phone_numbers flag and channel list (`channels`,
-//   null = every channel; per-channel team access).
+//   null = every channel; per-channel team access). A member with a
+//   custom role (v3.2-a) has `custom_role` { id, name, base_role },
+//   for everyone; `role` is then the standing role (agent or viewer).
 // ============================================================
 
 import { NextResponse } from "next/server";
@@ -57,16 +59,24 @@ export async function GET() {
     const canSeeEmails = canManageMembers(ctx.role);
     // Admins manage per-member phone masking; others never see the flags.
     // Admins also see each member's channel list (per-channel team access).
-    const adminView = canSeeEmails
-      ? await withTenant(ctx, async (tx) => ({
-          masked: new Set(
-            (await tx.$queryRaw<{ user_id: string }[]>`
-              SELECT user_id::text AS user_id FROM account_memberships
-              WHERE account_id=${ctx.accountId}::uuid AND mask_phone_numbers`).map((row) => row.user_id),
-          ),
-          channels: await listMemberChannels(tx, ctx.accountId),
-        }))
-      : null;
+    const { adminView, customRoles } = await withTenant(ctx, async (tx) => ({
+      adminView: canSeeEmails
+        ? {
+            masked: new Set(
+              (await tx.$queryRaw<{ user_id: string }[]>`
+                SELECT user_id::text AS user_id FROM account_memberships
+                WHERE account_id=${ctx.accountId}::uuid AND mask_phone_numbers`).map((row) => row.user_id),
+            ),
+            channels: await listMemberChannels(tx, ctx.accountId),
+          }
+        : null,
+      customRoles: new Map(
+        (await tx.$queryRaw<(NonNullable<AccountMember["custom_role"]> & { user_id: string })[]>`
+          SELECT m.user_id::text AS user_id, r.id::text AS id, r.name, r.base_role
+          FROM account_memberships m JOIN account_roles r ON r.account_id=m.account_id AND r.id=m.custom_role_id
+          WHERE m.account_id=${ctx.accountId}::uuid`).map(({ user_id, ...role }) => [user_id, role]),
+      ),
+    }));
     const masked = adminView?.masked ?? null;
 
     const members: AccountMember[] = (data as ProfileRow[]).flatMap((row) => {
@@ -82,6 +92,7 @@ export async function GET() {
           avatar_url: row.avatar_url,
           role: row.account_role,
           joined_at: row.created_at,
+          custom_role: customRoles.get(row.user_id) ?? null,
           ...(masked ? { mask_phone_numbers: masked.has(row.user_id) } : {}),
           ...(adminView ? { channels: adminView.channels.get(row.user_id.toLowerCase()) ?? null } : {}),
         },
