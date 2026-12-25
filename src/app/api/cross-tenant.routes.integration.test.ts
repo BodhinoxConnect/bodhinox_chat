@@ -104,6 +104,8 @@ const AI_REWRITE_ON = { AI_REWRITE_ENABLED: 'true' };
 const VOICE_TRANSCRIPTS_ON = { VOICE_TRANSCRIPTS_ENABLED: 'true', AI_TRANSCRIBE_PROVIDER: 'openai', AI_TRANSCRIBE_API_KEY: 'test-only-key' };
 const CRM_ON = { CRM_HUBSPOT_ENABLED: 'true', CRM_HUBSPOT_CLIENT_ID: 'test-client', CRM_HUBSPOT_CLIENT_SECRET: 'tenancy-test-secret' };
 const RICH_REPLIES_ON = { AI_RICH_REPLIES_ENABLED: 'true' };
+// Inbox writing tools (A02): files in saved replies and template stars answer 404 while the switch is off.
+const COMPOSER_ON = { INBOX_COMPOSER_TOOLS_ENABLED: 'true' };
 const INCOMING_HOOKS_ON = { INCOMING_HOOKS_ENABLED: 'true' };
 const EXTERNAL_BOOKINGS_ON = { EXTERNAL_BOOKINGS_ENABLED: 'true' };
 const CHAT_LINKS_ON = { CHAT_SOURCE_TRACKING_ENABLED: 'true' };
@@ -407,6 +409,9 @@ export const CASES: Case[] = [
   // Quick replies, templates, knowledge, forms, numbers
   { route: 'quick-replies/[id]', method: 'PATCH', params: rid('quick_replies'), body: () => ({ title: 'p15 tamper' }) },
   { route: 'quick-replies/[id]', method: 'DELETE', params: rid('quick_replies') },
+  // A02: another workspace's library file, in the caller's own reply; another workspace's template, starred.
+  { route: 'quick-replies', method: 'POST', params: () => ({}), body: (_a, b) => ({ title: 'p15 tamper', file_ids: [b.extra.media] }), env: COMPOSER_ON },
+  { route: 'whatsapp/templates/state', method: 'PUT', params: () => ({}), body: (_a, b) => ({ template_id: b.ids.message_templates, starred: true }), env: COMPOSER_ON },
   { route: 'whatsapp/templates/[id]', method: 'DELETE', params: rid('message_templates') },
   { route: 'whatsapp/templates/[id]/duplicate', method: 'POST', params: rid('message_templates'), body: () => ({}) },
   { route: 'whatsapp/templates/[id]/events', method: 'GET', params: rid('message_templates') },
@@ -739,7 +744,7 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'appointment_locations', 'broadcasts', 'broadcast_recipients', 'broadcast_variants', 'broadcast_ab_holdouts', 'broadcast_drafts', 'flows', 'flow_nodes', 'flow_runs', 'automations', 'automation_steps',
   'contact_lists', 'contact_list_members', 'segments', 'teams', 'payment_links', 'media_objects', 'conversation_notes',
   'workspace_attributes', 'report_schedules', 'analytics_saved_reports', 'saved_filters', 'whatsapp_forms', 'webhook_endpoints', 'api_keys',
-  'account_memberships', 'quick_replies', 'message_templates', 'ai_knowledge_documents', 'whatsapp_config', 'accounts',
+  'account_memberships', 'quick_replies', 'message_templates', 'template_member_state', 'ai_knowledge_documents', 'whatsapp_config', 'accounts',
   'instagram_message_templates', 'instagram_accounts', 'custom_fields', 'contact_custom_values', 'contact_activity',
   'deal_notes', 'shop_reviews', 'shop_posts', 'shop_products', 'shop_variants', 'shop_collections', 'shop_platform_imports', 'shop_meta_sync_items', 'ai_agents', 'ai_agent_assets', 'ai_agent_files',
   'ai_knowledge_sources', 'shop_auto_discounts', 'shop_customer_groups', 'shop_customer_group_members', 'shop_price_lists',
@@ -1076,7 +1081,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
 
   it('list routes return no tenant B ids to tenant A', async () => {
     const lists: [string, string, string?][] = [['lists', 'GET'], ['segments', 'GET'], ['teams', 'GET'], ['account/webhooks', 'GET'],
-      ['workspace-attributes', 'GET'], ['notifications/preferences', 'GET'], ['inbox/saved-filters', 'GET'], ['whatsapp/forms', 'GET'],
+      ['workspace-attributes', 'GET'], ['notifications/preferences', 'GET'], ['inbox/saved-filters', 'GET'], ['quick-replies', 'GET'], ['whatsapp/forms', 'GET'],
       ['media/library', 'GET'], ['account/api-keys', 'GET'], ['account/members', 'GET'], ['commerce/orders', 'GET'],
       ['appointments', 'GET', `from=${new Date(Date.now() - 86400000).toISOString()}&to=${new Date(Date.now() + 30 * 86400000).toISOString()}`],
       ['payments/links', 'GET'], ['analytics/reports/schedules', 'GET'], ['flows', 'GET'], ['automations', 'GET'],
