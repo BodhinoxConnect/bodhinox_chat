@@ -77,7 +77,8 @@ async function queued(opts: Parameters<typeof sentLink>[0] = {}): Promise<Sent &
   return { ...link, reminderId: row.id };
 }
 
-describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment link reminders (ie-f) on PostgreSQL', { timeout: 180_000 }, () => {
+// Backlog 352: the same with "Also on Instagram" on; nothing about WhatsApp changes.
+describe.skipIf(!ownerUrl || !appUrl || !workerUrl).each(['off', 'on'])('payment link reminders (ie-f) on PostgreSQL, Instagram reminders %s', { timeout: 180_000 }, (instagram) => {
   beforeAll(async () => {
     db = new pg.Client({ connectionString: ownerUrl });
     await db.connect();
@@ -94,6 +95,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment link reminders (ie-
   });
   beforeEach(async () => {
     vi.stubEnv('PAYMENT_REMINDERS_ENABLED', 'true');
+    vi.stubEnv('INSTAGRAM_PAYMENT_REMINDERS_ENABLED', instagram === 'on' ? 'true' : '');
+    vi.stubEnv('INSTAGRAM_ENABLED', 'true');
     vi.stubEnv('SEND_GUARD_ENABLED', '');
     h.accepted.length = 0;
     const send = async (args: { beforeSend?: () => Promise<void> }) => {
@@ -104,7 +107,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment link reminders (ie-
     h.text.mockReset().mockImplementation(send);
     h.template.mockReset().mockImplementation(send);
     await settings(`reminders_enabled=true, reminders_enabled_at=now()-interval '10 days', reminder_gap1_minutes=180, reminder_gap2_minutes=1440,
-      reminder_template_name=NULL, reminder_template_language=NULL`);
+      reminder_template_name=NULL, reminder_template_language=NULL, reminders_instagram_enabled_at=now()-interval '10 days'`);
   });
   afterEach(async () => {
     vi.unstubAllEnvs();
@@ -213,7 +216,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment link reminders (ie-
     await sentLink({ ageHours: 2 }); // not due yet
     await sentLink({ ageHours: 24 * 11 }); // made before the reminders were turned on
     await sentLink({ written: false }); // never sent in the chat
-    await sentLink({ channel: 'instagram' });
+    if (instagram === 'off') await sentLink({ channel: 'instagram' });
     await sentLink({ over: { expires_at: new Date(Date.now() + 5 * 60_000) } });
     await sentLink({ over: { status: 'paid' } });
     // The link of a pay-now offer ends by itself.

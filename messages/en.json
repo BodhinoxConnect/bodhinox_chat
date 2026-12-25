@@ -14816,7 +14816,7 @@
             "variables": "Template variables: {name} customer name, {about} what the payment is for, {amount} amount, {link} payment link.",
             "stops": "Stops when the link is paid, cancelled or expired. Links sent before you turn this on get no reminder.",
             "instagram": "Also on Instagram",
-            "instagramHelp": "Instagram allows a reminder only within 24 hours of the customer's last message, so the second one will often be skipped. None goes out while automated replies are paused in the chat, for example after your team wrote there. Only for links sent after you turn this on."
+            "instagramHelp": "Instagram allows a reminder only within 24 hours of the customer's last message, so the second one will often be skipped. None goes out while automated replies are paused in the chat, for example after your team wrote there; it still goes if you turn them on again within that time. Only for links sent after you turn this on."
           },
           "save": "Save",
           "saved": "Payment settings saved",

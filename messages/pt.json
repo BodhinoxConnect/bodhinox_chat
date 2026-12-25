@@ -14816,7 +14816,7 @@
             "variables": "Variáveis do modelo: {name} nome do cliente, {about} motivo do pagamento, {amount} valor, {link} link de pagamento.",
             "stops": "Para quando o link é pago, cancelado ou expira. Links enviados antes de ativar não recebem lembrete.",
             "instagram": "Também no Instagram",
-            "instagramHelp": "O Instagram só permite um lembrete até 24 horas depois da última mensagem do cliente, por isso o segundo muitas vezes não será enviado. Nenhum é enviado enquanto as respostas automáticas estiverem pausadas no chat, por exemplo depois que sua equipe escreveu nele. Só para links enviados depois de ativar esta opção."
+            "instagramHelp": "O Instagram só permite um lembrete até 24 horas depois da última mensagem do cliente, por isso o segundo muitas vezes não será enviado. Nenhum é enviado enquanto as respostas automáticas estiverem pausadas no chat, por exemplo depois que sua equipe escreveu nele; ainda é enviado se você as reativar dentro desse prazo. Só para links enviados depois de ativar esta opção."
           },
           "save": "Salvar",
           "saved": "Configurações de pagamento salvas",

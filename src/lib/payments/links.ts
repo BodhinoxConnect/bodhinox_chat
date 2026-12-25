@@ -420,7 +420,7 @@ export async function paymentLinkStatusCounts(tx: TenantTransaction, accountId: 
 }
 
 /** The credentials of the link's own provider; not_connected when it has none (or PayU is switched off). */
-async function secretsOrThrow(accountId: string, provider: string): Promise<LinkSecrets> {
+export async function secretsOrThrow(accountId: string, provider: string): Promise<LinkSecrets> {
   try {
     if (!isLinkProviderName(provider)) throw new PaymentProviderError('not_connected');
     return await loadLinkSecrets(accountId, provider);
@@ -438,7 +438,7 @@ export async function razorpayConnected(accountId: string): Promise<boolean> {
   return (await connectedLinkProviders(accountId)).length > 0;
 }
 
-function providerError(error: unknown): PaymentLinkError {
+export function providerError(error: unknown): PaymentLinkError {
   const failure = providerFailure(error);
   if (failure) {
     if (failure.reason === 'auth') return new PaymentLinkError('provider_auth');

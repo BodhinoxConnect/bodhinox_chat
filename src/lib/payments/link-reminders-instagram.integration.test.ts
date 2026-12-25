@@ -4,7 +4,7 @@ import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** Runs once between the reminder's checks and its send. */
-const h = vi.hoisted(() => ({ between: null as (() => Promise<unknown>) | null }));
+const h = vi.hoisted(() => ({ between: null as (() => Promise<unknown>) | null, fail: null as Error | null }));
 vi.mock('@/lib/whatsapp/bot-pause', async (original) => {
   const real = await original<typeof import('@/lib/whatsapp/bot-pause')>();
   return { ...real, assertBotRepliesEnabled: async (accountId: string, conversationId: string) => {
@@ -12,6 +12,9 @@ vi.mock('@/lib/whatsapp/bot-pause', async (original) => {
     const between = h.between;
     h.between = null;
     await between?.();
+    const fail = h.fail;
+    h.fail = null;
+    if (fail) throw fail;
   } };
 });
 
@@ -19,6 +22,7 @@ import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { withJobScope } from '@/lib/jobs/scope';
 import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
+import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { linkReminderIntentKey } from './link-reminder-queue';
 import { handleLinkReminderJob, schedulePaymentReminders } from './link-reminders';
@@ -62,7 +66,7 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
   const url = new URL(input instanceof Request ? input.url : String(input));
   if (url.hostname === 'api.razorpay.com') {
     const body = gateway.get(url.pathname.replace('/v1/payment_links/', ''));
-    return body ? Response.json(body) : Response.json({ error: { code: 'SERVER_ERROR' } }, { status: 503 });
+    return body ? Response.json(body, { status: body.refused ? 400 : 200 }) : Response.json({ error: { code: 'SERVER_ERROR' } }, { status: 503 });
   }
   if (url.hostname === 'graph.instagram.com' && url.pathname.endsWith('/messages')) {
     const body = JSON.parse(String(init?.body));
@@ -173,21 +177,63 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment link reminders on I
     expect([(await remindersOf(text.id)).length, (await remindersOf(other.id)).length, (await remindersOf(none.id)).length]).toEqual([1, 0, 0]);
   });
 
-  it('finds a link sent from the inbox, and holds the reminder while that takeover lasts', async () => {
+  it('leaves a link sent from the inbox alone while that takeover lasts, and reminds once automated replies are resumed', async () => {
     const link = await sentLink({ as: 'none' });
     await sendPaymentLinkMessage({ ...asAdmin, linkId: link.id, message: 'Here you go', intentKey: `test:${link.id}` });
     sent = [];
+    expect(await schedulePaymentReminders(A)).toBe(0);
+    expect(await remindersOf(link.id)).toEqual([]);
+    await q('UPDATE conversations SET bot_paused=false WHERE id=$1', [link.conversation]);
     expect(await schedulePaymentReminders(A)).toBe(1);
-    const [row] = await remindersOf(link.id);
-    expect(await run(row.id)).toBe('bot_paused');
-    expect((await remindersOf(link.id))[0]).toMatchObject({ status: 'blocked', reason: 'bot_paused' });
-    expect(await intentOf(link.id)).toBeUndefined();
-    // Automated replies turned on again before the reminder is due: it goes.
-    const resumed = await queued();
-    await q('UPDATE conversations SET bot_paused=true WHERE id=$1', [resumed.conversation]);
-    await q('UPDATE conversations SET bot_paused=false WHERE id=$1', [resumed.conversation]);
-    expect(await run(resumed.reminderId)).toBe('sent');
+    expect(await run((await remindersOf(link.id))[0].id)).toBe('sent');
     expect(sent).toHaveLength(1);
+    // The second one waits in the same way.
+    await q("UPDATE payment_link_reminders SET sent_at=now()-interval '11 hours' WHERE payment_link_id=$1", [link.id]);
+    await q('UPDATE conversations SET bot_paused=true WHERE id=$1', [link.conversation]);
+    expect(await schedulePaymentReminders(A)).toBe(0);
+    await q('UPDATE conversations SET bot_paused=false WHERE id=$1', [link.conversation]);
+    expect(await schedulePaymentReminders(A)).toBe(1);
+  });
+
+  it('holds a queued reminder while a person has the chat, and sends it after they hand it back', async () => {
+    const link = await queued(), late = await queued();
+    for (const { conversation } of [link, late]) await q('UPDATE conversations SET bot_paused=true WHERE id=$1', [conversation]);
+    for (const { reminderId } of [link, late]) expect(await run(reminderId)).toBe('held_paused');
+    expect((await remindersOf(link.id))[0]).toMatchObject({ status: 'queued', reason: null });
+    const [again] = await q("SELECT id::text AS id, run_at FROM jobs WHERE dedupe_key=$1", [`payrem:${link.id}:1:paused:${meta.jobId}`]);
+    expect(again.run_at.getTime()).toBeGreaterThan(Date.now() + 25 * 60_000);
+    expect(await intentOf(link.id)).toBeUndefined();
+    expect(sent).toEqual([]);
+    await q('UPDATE conversations SET bot_paused=false WHERE id=$1', [link.conversation]);
+    expect(await run(link.reminderId, { ...meta, jobId: again.id })).toBe('sent');
+    // Still paused when the window closes: it ends with the reason.
+    await customerWrote(late.conversation, new Date(Date.now() - 25 * HOUR));
+    expect(await run(late.reminderId, { ...meta, jobId: randomUUID() })).toBe('window_closed');
+    expect(sent).toHaveLength(1);
+  });
+
+  it('a takeover between the checks and the send holds it too', async () => {
+    const link = await queued();
+    h.fail = new BotRepliesPausedError();
+    expect(await run(link.reminderId)).toBe('held_paused');
+    expect((await remindersOf(link.id))[0].status).toBe('queued');
+    expect(await intentOf(link.id)).toBeUndefined();
+    expect(sent).toEqual([]);
+  });
+
+  it('keeps at most ten waiting, without holding back WhatsApp', async () => {
+    for (let i = 0; i < 12; i++) await sentLink();
+    expect(await schedulePaymentReminders(A)).toBe(10);
+    expect(await schedulePaymentReminders(A)).toBe(0);
+    const [row] = await q("SELECT id::text AS id FROM payment_link_reminders WHERE account_id=$1 AND status='queued' LIMIT 1", [A]);
+    expect(await run(row.id)).toBe('sent');
+    const contact = await id("INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,'Ravi',$3) RETURNING id::text AS id", [A, admin, `+9197${seed.slice(-8)}`]);
+    const chat = await id('INSERT INTO conversations(account_id,user_id,contact_id) VALUES($1,$2,$3) RETURNING id::text AS id', [A, admin, contact]);
+    const whatsapp = await id(`INSERT INTO payment_links(account_id,provider,provider_link_id,reference_id,short_url,amount_minor,currency,contact_id,conversation_id,status,created_at)
+      VALUES($1,'razorpay',$2,$3,'https://rzp.io/l/wa',50000,'INR',$4,$5,'created',now()-interval '4 hours') RETURNING id::text AS id`, [A, `plink_W${seed}`, `wa_reference${seed}0000000`, contact, chat]);
+    await q("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text) VALUES($1,$2,'agent','text','Pay: https://rzp.io/l/wa')", [A, chat]);
+    expect(await schedulePaymentReminders(A)).toBe(2);
+    expect(await remindersOf(whatsapp)).toHaveLength(1);
   });
 
   it('leaves out links made before "Also on Instagram" was turned on, for both reminders', async () => {
@@ -197,6 +243,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment link reminders on I
     await settings("reminders_instagram_enabled_at=now()-interval '1 hour'");
     await sentLink();
     expect(await schedulePaymentReminders(A)).toBe(0);
+  });
+
+  it('drops a waiting reminder when the setting was turned off and on again after the link was made', async () => {
+    const link = await queued();
+    await settings('reminders_instagram_enabled_at=now()');
+    expect(await run(link.reminderId)).toBe('disabled');
+    expect(sent).toEqual([]);
   });
 
   it('sends nothing with the setting or a switch off, also for a reminder already queued', async () => {
@@ -222,6 +275,12 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment link reminders on I
     expect(await run(link.reminderId)).toBe('window_closed');
     expect((await remindersOf(link.id))[0]).toMatchObject({ status: 'skipped', reason: 'window_closed' });
     expect(await intentOf(link.id)).toBeUndefined();
+    // Nor after a click-to-Direct ad, which gives other automated messages seven days.
+    vi.stubEnv('INSTAGRAM_CTD_WINDOW_ENABLED', 'true');
+    const ad = await queued();
+    await customerWrote(ad.conversation, new Date(Date.now() - 25 * HOUR));
+    await q("UPDATE messages SET interactive_payload=$2 WHERE conversation_id=$1 AND sender_type='customer'", [ad.conversation, { ig: { referral: { source: 'ADS' } } }]);
+    expect(await run(ad.reminderId)).toBe('window_closed');
     expect(sent).toEqual([]);
   });
 
@@ -243,7 +302,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment link reminders on I
 
   it('asks the provider first: a link paid there gets nothing, and no answer means no reminder yet', async () => {
     const paid = await queued();
-    gateway.set(paid.plink, { ...paid.open, status: 'paid', amount_paid: 50000, payments: [{ payment_id: `pay_${paid.plink}`, amount: 50000, status: 'captured' }] });
+    gateway.set(paid.plink, { ...paid.open, status: 'paid', amount_paid: 50000, payments: [{ payment_id: `pay_${paid.plink.slice(6)}`, amount: 50000, status: 'captured' }] });
     expect(await run(paid.reminderId)).toBe('link_closed');
     expect((await remindersOf(paid.id))[0]).toMatchObject({ status: 'skipped', reason: 'link_closed' });
     expect((await q('SELECT status FROM payment_links WHERE id=$1', [paid.id]))[0].status).toBe('paid');
@@ -254,6 +313,31 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment link reminders on I
     expect((await remindersOf(down.id))[0].status).toBe('queued');
     expect(await run(down.reminderId, { ...meta, attempts: 5 })).toBe('check_failed');
     expect((await remindersOf(down.id))[0]).toMatchObject({ status: 'failed', reason: 'check_failed' });
+    expect(sent).toEqual([]);
+  });
+
+  it('goes only when the provider clearly says unpaid with every attempt failed', async () => {
+    const attempt = (link: Sent, status: string) => [{ payment_id: `pay_${link.plink.slice(6)}`, amount: 50000, status }];
+    for (const over of [(l: Sent) => ({ payments: attempt(l, 'authorized') }), (l: Sent) => ({ payments: attempt(l, 'created') }), () => ({ status: 'something_new' })]) {
+      const link = await queued();
+      gateway.set(link.plink, { ...link.open, ...over(link) });
+      expect(await run(link.reminderId)).toBe('payment_pending');
+      expect((await remindersOf(link.id))[0]).toMatchObject({ status: 'skipped', reason: 'payment_pending' });
+    }
+    expect(sent).toEqual([]);
+    const failed = await queued();
+    gateway.set(failed.plink, { ...failed.open, payments: attempt(failed, 'failed') });
+    expect(await run(failed.reminderId)).toBe('sent');
+  });
+
+  it('gives up at once when the provider refuses or is disconnected', async () => {
+    const refused = await queued();
+    gateway.set(refused.plink, { refused: true });
+    expect(await run(refused.reminderId)).toBe('provider_rejected');
+    expect((await remindersOf(refused.id))[0]).toMatchObject({ status: 'failed', reason: 'provider_rejected' });
+    const gone = await queued();
+    await q("UPDATE payment_links SET provider='payu' WHERE id=$1", [gone.id]); // never connected here
+    expect(await run(gone.reminderId)).toBe('not_connected');
     expect(sent).toEqual([]);
   });
 
