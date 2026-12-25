@@ -248,6 +248,7 @@ model messages {
   referred_product_retailer_id String?
   // 20270217500200: the partial index messages_outbound_log_idx (WHERE sender_type <> 'customer') is owned by the SQL.
   // 20270322100200: the partial index messages_button_reply_idx (customer interactive replies by reply_to_message_id) is owned by the SQL.
+  // 20270403100000: the partial index messages_reply_to_idx (WHERE reply_to_message_id IS NOT NULL) is owned by the SQL.
   @@unique([account_id, id])
 }
 
@@ -775,6 +776,7 @@ model flow_runs {
   // 20270216100100: the partial index flow_runs_account_failed_ended_idx (WHERE status='failed') is owned by the SQL.
   // 20261110100300: the partial index flow_runs_version_active_idx (WHERE status='active') is owned by the SQL.
   // 20270127100400: idx_one_active_chat_run_per_conversation (WHERE status='active' AND run_kind='chat') is owned by the SQL.
+  // 20270403100100: the partial index flow_runs_prompt_message_idx (WHERE last_prompt_message_id IS NOT NULL) is owned by the SQL.
   @@unique([account_id, id])
 }
 
@@ -2412,6 +2414,7 @@ model ad_referrals {
   @@index([account_id, contact_id, created_at(sort: Desc)], map: "ad_referrals_contact")
   @@index([account_id, source_id, created_at], map: "ad_referrals_source")
   @@index([account_id, conversation_id], map: "ad_referrals_conversation")
+  // 20270403100200: the partial index ad_referrals_message_idx (WHERE message_id IS NOT NULL) is owned by the SQL.
 }
 
 model meta_lead_forms {
