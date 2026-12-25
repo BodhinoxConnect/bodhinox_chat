@@ -57,16 +57,24 @@ const OPEN = new Date(NIGHT.getTime() + 11 * HOUR);
 let db: pg.Client;
 let ig = '';
 let n = 0;
-/** What Razorpay says about each link, and what reached Instagram. */
+/** What Razorpay says about each link and each order's payments (`refused`: the HTTP status), and what reached Instagram. */
 const gateway = new Map<string, Record<string, unknown>>();
+/** Razorpay answers this many requests with 401 first; every request it gets is counted. */
+let unauthorized = 0;
+let asked = 0;
 let sent: { recipient: { id: string }; tag?: string; message: Record<string, unknown> }[] = [];
 let metaAnswer: (() => Response | Promise<Response>) | null = null;
 
 async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = new URL(input instanceof Request ? input.url : String(input));
   if (url.hostname === 'api.razorpay.com') {
-    const body = gateway.get(url.pathname.replace('/v1/payment_links/', ''));
-    return body ? Response.json(body, { status: body.refused ? 400 : 200 }) : Response.json({ error: { code: 'SERVER_ERROR' } }, { status: 503 });
+    asked++;
+    if (unauthorized > 0) {
+      unauthorized--;
+      return Response.json({ error: { code: 'BAD_REQUEST_ERROR' } }, { status: 401 });
+    }
+    const body = gateway.get(url.pathname.replace(/^\/v1\/(payment_links|orders)\//, ''));
+    return body ? Response.json(body, { status: (body.refused as number | undefined) ?? 200 }) : Response.json({ error: { code: 'SERVER_ERROR' } }, { status: 503 });
   }
   if (url.hostname === 'graph.instagram.com' && url.pathname.endsWith('/messages')) {
     const body = JSON.parse(String(init?.body));
@@ -94,7 +102,7 @@ async function sentLink({ ageHours = 4, as = 'card' as 'card' | 'text' | 'other'
   const created = new Date(now.getTime() - ageHours * HOUR);
   const linkId = await id(`INSERT INTO payment_links(account_id,provider,provider_link_id,reference_id,short_url,amount_minor,currency,contact_id,conversation_id,status,created_at)
     VALUES($1,'razorpay',$2,$3,$4,50000,'INR',$5,$6,'created',$7) RETURNING id::text AS id`, [A, plink, reference, url, contact, conversation, created]);
-  const open = { id: plink, reference_id: reference, status: 'created', amount: 50000, amount_paid: 0, currency: 'INR', short_url: url, payments: [] };
+  const open = { id: plink, reference_id: reference, status: 'created', amount: 50000, amount_paid: 0, currency: 'INR', short_url: url, payments: null };
   gateway.set(plink, open);
   await q("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,created_at) VALUES($1,$2,'customer','text','hi',$3)", [A, conversation, new Date(now.getTime() - 60_000)]);
   const card = paymentCard('Here you go', as === 'other' ? 'https://rzp.io/l/another' : url)!;
@@ -103,6 +111,12 @@ async function sentLink({ ageHours = 4, as = 'card' as 'card' | 'text' | 'other'
   return { id: linkId, url, contact, conversation, igsid: `55${k}`, plink, open };
 }
 type Sent = Awaited<ReturnType<typeof sentLink>>;
+/** The customer opened the checkout: the link has an order now, with these payment attempts (none given: Razorpay cannot read them). */
+function opened(link: Sent, attempts?: string[]) {
+  const order = `order_${link.plink.slice(6)}`;
+  gateway.set(link.plink, { ...link.open, order_id: order });
+  if (attempts) gateway.set(`${order}/payments`, { entity: 'collection', count: attempts.length, items: attempts.map((status, i) => ({ id: `pay_${i}${link.plink.slice(6)}`, status })) });
+}
 async function queued(opts: Parameters<typeof sentLink>[0] = {}) {
   const link = await sentLink(opts);
   await schedulePaymentReminders(A, opts?.now);
@@ -130,6 +144,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment link reminders on I
     vi.stubGlobal('fetch', fakeFetch);
     sent = [];
     metaAnswer = null;
+    unauthorized = 0;
     await q(`UPDATE payment_nudge_settings SET reminders_enabled=true, reminders_enabled_at=now()-interval '10 days', reminders_instagram_enabled_at=now()-interval '10 days',
       reminder_gap1_minutes=180, reminder_gap2_minutes=600 WHERE account_id=ANY($1::uuid[])`, [[A, B]]);
   });
@@ -212,6 +227,17 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment link reminders on I
     expect(sent).toHaveLength(1);
   });
 
+  it('gives up a held reminder once its link is 30 days old, also while the customer keeps writing', async () => {
+    const link = await queued();
+    await q('UPDATE conversations SET bot_paused=true WHERE id=$1', [link.conversation]);
+    expect(await run(link.reminderId)).toBe('held_paused');
+    await settings("reminders_enabled_at=now()-interval '40 days', reminders_instagram_enabled_at=now()-interval '40 days'");
+    await q("UPDATE payment_links SET created_at=now()-interval '31 days' WHERE id=$1", [link.id]);
+    expect(await run(link.reminderId, { ...meta, jobId: randomUUID() })).toBe('link_too_old');
+    expect((await remindersOf(link.id))[0]).toMatchObject({ status: 'skipped', reason: 'link_too_old' });
+    expect(sent).toEqual([]);
+  });
+
   it('a takeover between the checks and the send holds it too', async () => {
     const link = await queued();
     h.fail = new BotRepliesPausedError();
@@ -236,6 +262,19 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment link reminders on I
     expect(await remindersOf(whatsapp)).toHaveLength(1);
   });
 
+  it('counts reminders held for quiet hours as waiting, but not those of chats the team has', async () => {
+    vi.stubEnv('SEND_GUARD_ENABLED', 'true');
+    const held = [];
+    for (let i = 0; i < 10; i++) held.push(await sentLink({ now: NIGHT }));
+    expect(await schedulePaymentReminders(A, NIGHT)).toBe(10);
+    for (const link of held) expect(await run((await remindersOf(link.id))[0].id, meta, NIGHT)).toBe('held_quiet_hours');
+    const next = await sentLink({ now: NIGHT });
+    expect(await schedulePaymentReminders(A, NIGHT)).toBe(0);
+    await q('UPDATE conversations SET bot_paused=true WHERE id=$1', [held[0].conversation]);
+    expect(await schedulePaymentReminders(A, NIGHT)).toBe(1);
+    expect(await remindersOf(next.id)).toHaveLength(1);
+  });
+
   it('leaves out links made before "Also on Instagram" was turned on, for both reminders', async () => {
     const link = await queued();
     expect(await run(link.reminderId)).toBe('sent');
@@ -249,6 +288,11 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment link reminders on I
     const link = await queued();
     await settings('reminders_instagram_enabled_at=now()');
     expect(await run(link.reminderId)).toBe('disabled');
+    // The same when all payment reminders were, which leaves the Instagram time as it was.
+    await settings("reminders_instagram_enabled_at=now()-interval '10 days'");
+    const other = await queued();
+    await settings('reminders_enabled_at=now()');
+    expect(await run(other.reminderId)).toBe('disabled');
     expect(sent).toEqual([]);
   });
 
@@ -317,22 +361,55 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment link reminders on I
   });
 
   it('goes only when the provider clearly says unpaid with every attempt failed', async () => {
-    const attempt = (link: Sent, status: string) => [{ payment_id: `pay_${link.plink.slice(6)}`, amount: 50000, status }];
-    for (const over of [(l: Sent) => ({ payments: attempt(l, 'authorized') }), (l: Sent) => ({ payments: attempt(l, 'created') }), () => ({ status: 'something_new' })]) {
+    // Razorpay lists only captured payments on the link itself (`payments` is null until then): the other attempts are on its order.
+    const answers: ((link: Sent) => unknown)[] = [
+      (l) => opened(l, ['authorized']), (l) => opened(l, ['created']), (l) => opened(l, ['failed', 'authorized']), (l) => opened(l, ['something_new']),
+      (l) => gateway.set(l.plink, { ...l.open, status: 'something_new' }),
+      // An entry we cannot read is not "no attempts".
+      (l) => gateway.set(l.plink, { ...l.open, payments: [{ payment_id: 'other-id', amount: 50000, status: 'failed' }] }),
+      (l) => gateway.set(l.plink, { ...l.open, payments: { items: [] } }),
+    ];
+    for (const answer of answers) {
       const link = await queued();
-      gateway.set(link.plink, { ...link.open, ...over(link) });
+      answer(link);
       expect(await run(link.reminderId)).toBe('payment_pending');
       expect((await remindersOf(link.id))[0]).toMatchObject({ status: 'skipped', reason: 'payment_pending' });
     }
     expect(sent).toEqual([]);
-    const failed = await queued();
-    gateway.set(failed.plink, { ...failed.open, payments: attempt(failed, 'failed') });
-    expect(await run(failed.reminderId)).toBe('sent');
+    for (const attempts of [['failed', 'failed'], []]) {
+      const link = await queued();
+      opened(link, attempts);
+      expect(await run(link.reminderId)).toBe('sent');
+    }
+  });
+
+  it("sends nothing when the order's payments cannot be read", async () => {
+    const down = await queued();
+    opened(down);
+    await expect(run(down.reminderId)).rejects.toThrow();
+    expect((await remindersOf(down.id))[0].status).toBe('queued');
+    expect(await run(down.reminderId, { ...meta, attempts: 5 })).toBe('check_failed');
+    const odd = await queued();
+    gateway.set(odd.plink, { ...odd.open, order_id: 'not-an-order' });
+    expect(await run(odd.reminderId)).toBe('provider_rejected');
+    expect(sent).toEqual([]);
+  });
+
+  it('asks once more after refused keys, then gives up', async () => {
+    const link = await queued(), wrong = await queued();
+    unauthorized = 1; // e.g. a PayU token that ended early: the refusal forgets it
+    expect(await run(link.reminderId)).toBe('sent');
+    unauthorized = 5;
+    asked = 0;
+    expect(await run(wrong.reminderId)).toBe('provider_auth');
+    expect(asked).toBe(2);
+    expect((await remindersOf(wrong.id))[0]).toMatchObject({ status: 'failed', reason: 'provider_auth' });
+    expect(sent).toHaveLength(1);
   });
 
   it('gives up at once when the provider refuses or is disconnected', async () => {
     const refused = await queued();
-    gateway.set(refused.plink, { refused: true });
+    gateway.set(refused.plink, { refused: 400 });
     expect(await run(refused.reminderId)).toBe('provider_rejected');
     expect((await remindersOf(refused.id))[0]).toMatchObject({ status: 'failed', reason: 'provider_rejected' });
     const gone = await queued();

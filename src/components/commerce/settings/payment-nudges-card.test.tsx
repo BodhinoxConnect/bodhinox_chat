@@ -66,7 +66,7 @@ describe("payment nudges card", () => {
     const reminders = { ...view.reminders, instagram: false };
     const html = form({ reminders });
     expect(html).toContain("Also on Instagram");
-    expect(html).toContain("within 24 hours of the customer");
+    expect(html).toContain("within 23 hours of the customer");
     expect(html).toContain('aria-describedby="pn-instagram-help"');
     const offered = { ...view, reminders };
     expect(toNudgesInput({ ...toNudgesDraft(offered), instagram: true }, offered)!.reminders).toEqual({ ...reminders, instagram: true });

@@ -14816,7 +14816,7 @@
             "variables": "Variables de la plantilla: {name} nombre del cliente, {about} concepto del pago, {amount} importe, {link} enlace de pago.",
             "stops": "Se detiene cuando el enlace se paga, se cancela o vence. Los enlaces enviados antes de activarlo no reciben recordatorio.",
             "instagram": "También en Instagram",
-            "instagramHelp": "Instagram solo permite un recordatorio dentro de las 24 horas siguientes al último mensaje del cliente, así que el segundo se omitirá a menudo. No se envía ninguno mientras las respuestas automáticas estén en pausa en el chat, por ejemplo después de que tu equipo haya escrito allí; aún se envía si vuelves a activarlas dentro de ese plazo. Solo para enlaces enviados después de activarlo."
+            "instagramHelp": "Un recordatorio solo puede enviarse dentro de las 23 horas siguientes al último mensaje del cliente, así que el segundo se omitirá a menudo. No se envía ninguno mientras las respuestas automáticas estén en pausa en el chat, por ejemplo después de que tu equipo haya escrito allí; aún se envía si vuelves a activarlas dentro de ese plazo. Solo para enlaces enviados después de activarlo."
           },
           "save": "Guardar",
           "saved": "Ajustes de pago guardados",

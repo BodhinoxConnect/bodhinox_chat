@@ -13,10 +13,11 @@
  *
  * Backlog 352: with INSTAGRAM_PAYMENT_REMINDERS_ENABLED and the workspace's "Also on Instagram", links made after that and sent in an
  * Instagram chat are reminded about too, with the same row, job and key per slot. The reminder is the "Pay now" card, and it follows
- * the rules of every automated Instagram message, a little stricter: only within 24 hours of the customer's last message (also after
- * a click-to-Direct ad; never the human agent tag, no template instead), and never while automated replies are paused in the chat. A
+ * the rules of every automated Instagram message, a little stricter: only within 23 hours of the customer's last message, an hour before
+ * Instagram's own limit (also after a click-to-Direct ad; never the human agent tag, no template instead), and never while automated replies are paused in the chat. A
  * paused chat waits: the sweep leaves it out and a queued reminder looks again later, so it still goes when they are resumed in time.
- * The link is also read again at the provider, and only one that is clearly unpaid with no attempt under way is reminded about.
+ * The link and its payment attempts are also read again at the provider, and only one that is clearly unpaid with no attempt under way
+ * is reminded about.
  */
 import { Prisma } from '@prisma/client';
 import { createAdminClient } from '@/lib/data/admin';
@@ -44,12 +45,13 @@ import { enqueueLinkReminderTx, linkReminderIntentKey } from './link-reminder-qu
 import { paymentLinkErrorFromInstagram, PaymentLinkError, providerError, reconcilePaymentLink, secretsOrThrow, selectLink } from './links';
 import { paymentRemindersEnabled } from './nudge-flags';
 import { workerPaymentNudgesTx } from './nudge-settings';
+import { fetchOrderPaymentStatuses } from './razorpay';
 
 /** Links found per workspace, slot and sweep; the rest follow in the next one. */
 const BATCH = 100;
 /**
  * Instagram reminders one workspace may have waiting for a worker at a time: each one asks the payment provider first (up to 15
- * seconds when it is down), in the lane every workspace's timers share.
+ * seconds a request when it is down), in the lane every workspace's timers share.
  */
 const INSTAGRAM_BATCH = 10;
 /** How long a queued reminder waits before it looks again at a chat whose automated replies are paused. */
@@ -102,13 +104,14 @@ export async function schedulePaymentReminders(accountId: string, now = new Date
     const due = [...await findFirst(Prisma.sql`c.channel='whatsapp'`, BATCH), ...await findSecond(Prisma.sql`c.channel IS DISTINCT FROM 'instagram'`, BATCH)];
     if (settings.instagramSince) {
       // Not while automated replies are paused: no row is written, so a later sweep still finds the link.
-      const chat = Prisma.sql`(c.channel='instagram' AND l.created_at > ${settings.instagramSince}
-        AND NOT (c.bot_paused AND (c.bot_paused_until IS NULL OR c.bot_paused_until > ${now})) ${notSpamSql('c')})`;
-      // Waiting now; an hour bounds what a job that ended without an answer can hold back.
+      const notPaused = Prisma.sql`NOT (c.bot_paused AND (c.bot_paused_until IS NULL OR c.bot_paused_until > ${now})) ${notSpamSql('c')}`;
+      const chat = Prisma.sql`(c.channel='instagram' AND l.created_at > ${settings.instagramSince} AND ${notPaused})`;
+      // Waiting now or for quiet hours to end, but not in a paused chat: that can last days and must not hold back other customers.
+      // An hour bounds what a job that ended without an answer can hold back.
       const [{ waiting }] = await tx.$queryRaw<{ waiting: number }[]>`SELECT count(*)::int AS waiting FROM payment_link_reminders r
         JOIN payment_links l ON l.account_id=r.account_id AND l.id=r.payment_link_id
         JOIN conversations c ON c.account_id=l.account_id AND c.id=l.conversation_id AND c.channel='instagram'
-        WHERE r.account_id=${accountId}::uuid AND r.status='queued' AND r.due_at <= ${now} AND r.due_at > ${new Date(now.getTime() - 3_600_000)}`;
+        WHERE r.account_id=${accountId}::uuid AND r.status='queued' AND r.due_at > ${new Date(now.getTime() - 3_600_000)} AND ${notPaused}`;
       const room = INSTAGRAM_BATCH - waiting;
       const first = room > 0 ? await findFirst(chat, room) : [];
       due.push(...first, ...(room > first.length ? await findSecond(chat, room - first.length) : []));
@@ -153,7 +156,7 @@ export function linkClosed(link: LinkRow | null, now: Date): string | null {
 
 /**
  * Why an automated message may not go to the link's Instagram chat now, or null. The chat is looked up again: a deleted one gets nothing.
- * 24 hours only, whatever INSTAGRAM_CTD_WINDOW_ENABLED allows other messages. A pause is not a refusal: it holds the reminder (holdPaused).
+ * 23 hours only (windowOpen), whatever INSTAGRAM_CTD_WINDOW_ENABLED allows other messages. A pause is not a refusal: it holds the reminder (holdPaused).
  */
 async function instagramRefusalTx(tx: TenantTransaction, accountId: string, link: LinkRow | null, now: Date): Promise<string | null> {
   if (!link?.contact_id || !link.conversation_id) return 'channel';
@@ -170,17 +173,27 @@ async function instagramRefusalTx(tx: TenantTransaction, accountId: string, link
 /**
  * What the provider says about the link right now: null = clearly unpaid, with no attempt that could still succeed (as payment-failed.ts).
  * Anything else is applied to our row and gets no reminder. Throws PaymentLinkError when it could not be asked.
+ *
+ * PayU lists every attempt on the link. Razorpay lists only captured payments there, so the others are read from the link's order.
+ * NOT CONFIRMED YET: that Razorpay shows the order as soon as the customer has tried to pay. Its docs do not say it; their samples have
+ * no order_id on a new link and one on an unpaid link that was used. So a link without an order counts as never tried and is reminded
+ * about: waiting for an order would leave out every customer who never opened the link.
  */
 async function paymentUnderWay(accountId: string, linkId: string): Promise<string | null> {
   const row = await worker(accountId, (tx) => selectLink(tx, accountId, { id: linkId }));
   if (!row) return 'link_closed';
   const secrets = await secretsOrThrow(accountId, row.provider);
-  const seen = await linkProvider(secrets.provider).fetch(secrets, row).catch((error: unknown) => { throw providerError(error); });
-  if (seen.status === 'created' && seen.payments.every((payment) => payment.status === 'failed')) return null;
+  const refused = (error: unknown): never => { throw providerError(error); };
+  // The link first, then the order's attempts: one that succeeds in between is seen in the second read.
+  const seen = await linkProvider(secrets.provider).fetch(secrets, row).catch(refused);
+  const attempts = seen.payments.map((payment) => payment.status);
+  if (secrets.provider === 'razorpay' && seen.orderId)
+    attempts.push(...await fetchOrderPaymentStatuses({ keyId: secrets.keyId, keySecret: secrets.keySecret, id: seen.orderId }).catch(refused));
+  if (seen.status === 'created' && !seen.unreadablePayments && attempts.every((status) => status === 'failed')) return null;
   const { link } = await reconcilePaymentLink(accountId, linkId);
   return link.status === 'created' ? 'payment_pending' : 'link_closed';
 }
-/** Asking again cannot help: the provider is disconnected, its keys are wrong, or it refused the request. */
+/** Asking again cannot help: the provider is disconnected, its keys are wrong (refused twice), or it refused the request. */
 const FINAL_PROVIDER_CODES: readonly string[] = ['not_connected', 'provider_auth', 'provider_rejected'];
 
 async function settleTx(tx: TenantTransaction, accountId: string, reminderId: string, status: ReminderStatus, reason: string | null, now: Date): Promise<void> {
@@ -235,8 +248,10 @@ async function planReminder(accountId: string, reminderId: string, guard: Active
     const instagram = link.channel === 'instagram';
     let template: TemplateRow | null = null;
     if (instagram) {
-      // Off, or turned off and on again after the link was made.
-      if (!settings.instagramSince || link.created_at <= settings.instagramSince) return settle('skipped', 'disabled');
+      // Off, or turned off and on again after the link was made: "Also on Instagram", or the reminders as a whole.
+      if ([settings.instagramSince, settings.enabledAt].some((since) => !since || link.created_at <= since)) return settle('skipped', 'disabled');
+      // A paused chat can hold it for long while the customer keeps writing.
+      if (link.created_at.getTime() <= now.getTime() - MAX_LINK_AGE_DAYS * 86_400_000) return settle('skipped', 'link_too_old');
       const refusal = await instagramRefusalTx(tx, accountId, link, now);
       if (refusal) return settle('skipped', refusal);
     } else {
@@ -314,7 +329,11 @@ async function runReminder(accountId: string, reminderId: string, meta: { jobId:
     if (await botRepliesPaused(accountId, plan.conversationId)) return holdPaused();
     // A payment whose webhook never came is only known at the provider. No answer means no reminder yet.
     try {
-      const pending = await paymentUnderWay(accountId, link.id);
+      const pending = await paymentUnderWay(accountId, link.id).catch((error: unknown) => {
+        // Once more after refused keys: a PayU token can end early, and the refusal made us forget it.
+        if (error instanceof PaymentLinkError && error.code === 'provider_auth') return paymentUnderWay(accountId, link.id);
+        throw error;
+      });
       if (pending) {
         await settle('skipped', pending);
         return pending;
