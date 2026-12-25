@@ -304,6 +304,11 @@ export function assertPaymentGroupsReady(filter: AudienceFilter): void {
     throw new AudienceFilterError('Campaign payment results are switched off');
 }
 
+/** Before a query with this filter: payment groups (backlog 347) are planned without JIT. Also done for every saved segment as it is loaded. */
+export async function planPaymentGroups(tx: TenantTransaction, filter: AudienceFilter): Promise<void> {
+  if (filter.conditions.some((c) => c.field === 'campaign' && isPaymentGroup(c.op))) await paymentGroupsJitOff(tx);
+}
+
 /** Throws when the filter names a list a frozen segment is still being copied into, or whose copy failed (v3.1-b): its members are not known. */
 export async function assertListsReady(tx: TenantTransaction, accountId: string, filter: AudienceFilter): Promise<void> {
   const listIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'list' ? c.listIds : [])))];
@@ -335,7 +340,7 @@ export async function assertFilterReferences(tx: TenantTransaction, accountId: s
   await assertRfmGroupsReady(tx, accountId, filter);
   assertAudienceToolsReady(filter);
   assertPaymentGroupsReady(filter);
-  if (filter.conditions.some((c) => c.field === 'campaign' && isPaymentGroup(c.op))) await paymentGroupsJitOff(tx);
+  await planPaymentGroups(tx, filter);
   const tagIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'tags' ? c.tagIds : [])))];
   const listIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'list' ? c.listIds : [])))];
   const fieldIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'custom_field' ? [c.fieldId] : [])))];

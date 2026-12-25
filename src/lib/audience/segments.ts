@@ -12,7 +12,7 @@ import {
   AudienceNotFoundError,
   assertFilterReferences,
   compileAudienceFilter,
-  parseAudienceFilter,
+  parseAudienceFilter, planPaymentGroups,
   type AudienceFilter,
 } from './filter';
 import { gateLimit } from '@/lib/billing/limits';
@@ -124,7 +124,9 @@ export async function loadSegmentFilter(
   if (!rows[0]) throw new AudienceNotFoundError('Segment is unavailable in this workspace');
   // A campaign build (lock) cannot use a segment archived by a plan downgrade.
   if (options.lock && rows[0].archived) throw new AudienceFilterError('This segment is archived because of your plan. Upgrade or restore it to use it in a campaign');
-  return parseAudienceFilter(rows[0].filter);
+  const filter = parseAudienceFilter(rows[0].filter);
+  await planPaymentGroups(tx, filter);
+  return filter;
 }
 
 /**
