@@ -10,6 +10,8 @@ import { authFetch } from '@/lib/auth/client';
 
 const ENDPOINT = '/api/whatsapp/templates/state';
 export const RECENT_SHOWN = 5;
+/** The list waits this long for the stars, then shows without them. */
+const WAIT_MS = 2_000;
 
 /** Template ids, newest first. */
 export interface TemplateState {
@@ -49,7 +51,7 @@ export function orderTemplates<T extends { id: string }>(listed: readonly T[], s
 
 /**
  * Read each time the picker opens. `loading` until the answer is there, so rows never move under the pointer: a click on a
- * template without variables sends it. `state` is null while off or after a failed read; the list is then as before.
+ * template without variables sends it. `state` is null while off or after a failed or slow read (a late answer is dropped); the list is then as before.
  */
 export function useTemplateState(enabled: boolean) {
   const t = useTranslations('Inbox.quickReplyFavourites');
@@ -59,8 +61,15 @@ export function useTemplateState(enabled: boolean) {
 
   useEffect(() => {
     if (!enabled) return;
-    let cancelled = false;
+    let done = false;
     setLoading(true);
+    const finish = (next: TemplateState | null) => {
+      if (done) return;
+      done = true;
+      setState(next);
+      setLoading(false);
+    };
+    const timer = setTimeout(() => finish(null), WAIT_MS);
     void (async () => {
       let next: TemplateState | null = null;
       try {
@@ -69,12 +78,11 @@ export function useTemplateState(enabled: boolean) {
       } catch {
         // The list keeps its normal order, without stars.
       }
-      if (cancelled) return;
-      setState(next);
-      setLoading(false);
+      finish(next);
     })();
     return () => {
-      cancelled = true;
+      done = true;
+      clearTimeout(timer);
     };
   }, [enabled]);
 

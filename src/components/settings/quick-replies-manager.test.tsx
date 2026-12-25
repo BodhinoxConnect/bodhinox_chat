@@ -291,6 +291,27 @@ describe('templates', () => {
     expect([names(), find((el) => el.type === FavouriteToggle)]).toEqual([['a', 'b'], undefined]);
   });
 
+  it('shows the normal order after 2 seconds when the stars do not come, and drops a late answer', async () => {
+    vi.useFakeTimers();
+    try {
+      h.templates = [tpl('a'), tpl('b')];
+      let read!: (value: unknown) => void;
+      h.fetch.mockReturnValueOnce(new Promise((done) => { read = done; }));
+      await open(picker);
+      vi.advanceTimersByTime(1900);
+      await settle();
+      expect(names()).toEqual([]);
+      vi.advanceTimersByTime(100);
+      await settle();
+      expect(names()).toEqual(['a', 'b']);
+      read(answer({ starred: ['b'], recent: [] }));
+      await settle();
+      expect(names()).toEqual(['a', 'b']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('reports a use, and a failed report disturbs nobody', async () => {
     await reportTemplateUsed('a');
     expect(saved()).toEqual([['PUT', '/api/whatsapp/templates/state', { template_id: 'a', used: true }]]);
