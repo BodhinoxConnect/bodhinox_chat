@@ -82,11 +82,13 @@ async function run(actor: MergeActor, keepId: string, mergedId: string, apply: b
     // v1.2-c: fields and tags moving between the two contacts are housekeeping, not webhook events.
     await tx.$executeRaw`SELECT set_config('app.bulk_action', 'on', true)`;
     // A01 225: a chat waiting to be cleared or deleted is not merged: its job would remove messages that moved into it, or
-    // miss the ones that moved away. The locks come first, so a request made while the merge runs is refused instead.
+    // miss the ones that moved away. The locks come first, so a request made while the merge runs is refused instead. Asked
+    // before the merge function locks rows the job needs too, and once more after it, for a chat that came meanwhile.
     const chatIds = async () => (await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id::text AS id FROM conversations
       WHERE account_id=${actor.accountId}::uuid AND contact_id IN (${keepId}::uuid, ${mergedId}::uuid)`)).map((row) => row.id);
     const chatsBefore = await chatIds();
     if (apply) await lockChatsForMove(tx, chatsBefore);
+    if (await chatDeletePending(tx, actor.accountId, chatsBefore)) throw new MergeError('contact_busy');
     // Website chat (v1.2-w2): a visitor only ever reads the one chat it wrote, so two contacts that
     // each have a visitor or a web chat on the same widget are not merged (preview and apply).
     const [clash] = await tx.$queryRaw<{ clash: boolean }[]>(Prisma.sql`

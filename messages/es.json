@@ -2845,7 +2845,7 @@
       "refused": {
         "phone_conflict": "Estos contactos tienen números de WhatsApp distintos. Un contacto solo puede tener un número.",
         "identity_conflict": "Ambos contactos están en la misma cuenta de Instagram. Desvincula primero una identidad.",
-        "contact_busy": "Hay una automatización o un mensaje en curso para este contacto. Inténtalo en un minuto.",
+        "contact_busy": "Hay una automatización o un mensaje en curso para este contacto, o se está eliminando uno de sus chats. Inténtalo de nuevo en unos minutos.",
         "not_found": "Uno de estos contactos ya no existe.",
         "forbidden": "Solo los administradores y propietarios pueden combinar contactos."
       },

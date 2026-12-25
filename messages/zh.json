@@ -2845,7 +2845,7 @@
       "refused": {
         "phone_conflict": "这些联系人的 WhatsApp 号码不同。一位联系人只能有一个号码。",
         "identity_conflict": "两位联系人属于同一个 Instagram 账户。请先取消其中一个身份的关联。",
-        "contact_busy": "此联系人有自动化或消息正在进行。请一分钟后重试。",
+        "contact_busy": "此联系人有自动化或消息正在进行，或其某个聊天正在被移除。请几分钟后重试。",
         "not_found": "其中一位联系人已不存在。",
         "forbidden": "只有管理员和所有者可以合并联系人。"
       },
