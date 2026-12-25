@@ -1783,6 +1783,17 @@
       "shown": "Message visible to the team again",
       "failed": "Could not change this message. Try again."
     },
+    "chatDelete": {
+      "clear": "Clear messages",
+      "delete": "Delete chat",
+      "clearTitle": "Clear all messages?",
+      "clearBody": "Every message and file in this chat is deleted for your whole team. This is permanent and cannot be undone. The contact, notes, labels, orders, tickets, tasks and payments stay. On WhatsApp and Instagram the customer keeps their copy. You can write freely again once the customer sends a new message.",
+      "deleteTitle": "Delete this chat?",
+      "deleteBody": "The chat is deleted for your whole team with its messages, files, notes, labels, reminders and scheduled replies. This is permanent and cannot be undone. The contact, orders, tickets, tasks and payments stay. On WhatsApp and Instagram the customer keeps their copy. A new message from the customer opens a new chat.",
+      "clearStarted": "Removing the messages. This can take a moment.",
+      "deleteStarted": "Deleting the chat. This can take a moment.",
+      "failed": "That did not work. Try again."
+    },
     "chatExport": {
       "title": "Export chat",
       "description": "Save this chat as a file.",

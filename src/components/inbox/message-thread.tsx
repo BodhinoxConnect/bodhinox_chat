@@ -115,6 +115,8 @@ import { ChatTasksChip } from '@/components/tasks/chat-tasks-chip';
 import { TaskDialog } from '@/components/tasks/task-dialog';
 import { TicketDialog } from '@/components/customer-tickets/ticket-dialog';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { ChatDeleteDialog, ChatDeleteItems } from './chat-delete';
+import type { ChatDeleteAction } from '@/lib/inbox/chat-delete';
 import { HiddenMessageRow } from './hidden-message-row';
 import { isHiddenMessage } from '@/lib/inbox/hidden-message';
 import { addDays } from '@/lib/analytics/range';
@@ -421,6 +423,8 @@ export function MessageThread({
   const hideOn = workspaceChannels?.hideMessages === true;
   const tHidden = useTranslations('Inbox.hiddenMessage');
   const [hideFor, setHideFor] = useState<Message | null>(null);
+  // A01 225: Clear messages or Delete chat (INBOX_CHAT_DELETE_ENABLED), while its window asks.
+  const [chatDeleteAsked, setChatDeleteAsked] = useState<ChatDeleteAction | null>(null);
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set());
   const tTasks = useTranslations('Tasks');
   const [taskFor, setTaskFor] = useState<string | null>(null);
@@ -1213,6 +1217,7 @@ export function MessageThread({
     setBlockOpen(false);
     spam.ask(null);
     setHideFor(null);
+    setChatDeleteAsked(null);
     setTaskFor(null);
     setTicketFor(null);
   }
@@ -2101,6 +2106,7 @@ export function MessageThread({
                   )}
                 </>
               )}
+              {workspaceChannels?.chatDelete && isAdmin && <ChatDeleteItems onAsk={setChatDeleteAsked} />}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -2512,6 +2518,7 @@ export function MessageThread({
           if (target) await changeHidden(target, true);
         }}
       />
+      <ChatDeleteDialog conversationId={conversation.id} action={chatDeleteAsked} onClose={() => setChatDeleteAsked(null)} />
       <ConfirmDialog open={blockOpen} onOpenChange={setBlockOpen} destructive title={t('blockTitle', { name: displayName })}
         body={t('blockBody')} confirmLabel={t('blockConfirm')} onConfirm={() => setBlocked(true)} />
     </div>

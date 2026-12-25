@@ -1783,6 +1783,17 @@
       "shown": "El mensaje vuelve a ser visible para el equipo",
       "failed": "No se pudo cambiar este mensaje. Inténtalo de nuevo."
     },
+    "chatDelete": {
+      "clear": "Vaciar mensajes",
+      "delete": "Eliminar chat",
+      "clearTitle": "¿Vaciar todos los mensajes?",
+      "clearBody": "Se eliminan todos los mensajes y archivos de este chat para todo tu equipo. Es permanente y no se puede deshacer. El contacto, las notas, las etiquetas, los pedidos, los tickets, las tareas y los pagos se conservan. En WhatsApp e Instagram el cliente conserva su copia. Podrás volver a escribir libremente cuando el cliente envíe un mensaje nuevo.",
+      "deleteTitle": "¿Eliminar este chat?",
+      "deleteBody": "El chat se elimina para todo tu equipo con sus mensajes, archivos, notas, etiquetas, recordatorios y respuestas programadas. Es permanente y no se puede deshacer. El contacto, los pedidos, los tickets, las tareas y los pagos se conservan. En WhatsApp e Instagram el cliente conserva su copia. Un mensaje nuevo del cliente abre un chat nuevo.",
+      "clearStarted": "Quitando los mensajes. Puede tardar un momento.",
+      "deleteStarted": "Eliminando el chat. Puede tardar un momento.",
+      "failed": "No ha funcionado. Inténtalo de nuevo."
+    },
     "chatExport": {
       "title": "Exportar chat",
       "description": "Guarda este chat como archivo.",

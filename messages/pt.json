@@ -1783,6 +1783,17 @@
       "shown": "Mensagem visível para a equipe novamente",
       "failed": "Não foi possível alterar esta mensagem. Tente novamente."
     },
+    "chatDelete": {
+      "clear": "Limpar mensagens",
+      "delete": "Excluir conversa",
+      "clearTitle": "Limpar todas as mensagens?",
+      "clearBody": "Todas as mensagens e arquivos desta conversa são excluídos para toda a sua equipe. É permanente e não pode ser desfeito. O contato, as notas, as etiquetas, os pedidos, os tickets, as tarefas e os pagamentos permanecem. No WhatsApp e no Instagram o cliente mantém a cópia dele. Você poderá escrever livremente de novo quando o cliente enviar uma nova mensagem.",
+      "deleteTitle": "Excluir esta conversa?",
+      "deleteBody": "A conversa é excluída para toda a sua equipe com as mensagens, arquivos, notas, etiquetas, lembretes e respostas agendadas. É permanente e não pode ser desfeito. O contato, os pedidos, os tickets, as tarefas e os pagamentos permanecem. No WhatsApp e no Instagram o cliente mantém a cópia dele. Uma nova mensagem do cliente abre uma nova conversa.",
+      "clearStarted": "Removendo as mensagens. Isso pode levar um momento.",
+      "deleteStarted": "Excluindo a conversa. Isso pode levar um momento.",
+      "failed": "Não funcionou. Tente novamente."
+    },
     "chatExport": {
       "title": "Exportar conversa",
       "description": "Salve esta conversa como arquivo.",

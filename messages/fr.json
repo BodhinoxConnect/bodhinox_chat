@@ -1783,6 +1783,17 @@
       "shown": "Message de nouveau visible par l’équipe",
       "failed": "Impossible de modifier ce message. Réessayez."
     },
+    "chatDelete": {
+      "clear": "Effacer les messages",
+      "delete": "Supprimer la discussion",
+      "clearTitle": "Effacer tous les messages ?",
+      "clearBody": "Tous les messages et fichiers de cette discussion sont supprimés pour toute votre équipe. C’est définitif et irréversible. Le contact, les notes, les étiquettes, les commandes, les tickets, les tâches et les paiements sont conservés. Sur WhatsApp et Instagram, le client garde sa copie. Vous pourrez de nouveau écrire librement dès que le client enverra un nouveau message.",
+      "deleteTitle": "Supprimer cette discussion ?",
+      "deleteBody": "La discussion est supprimée pour toute votre équipe avec ses messages, fichiers, notes, étiquettes, rappels et réponses programmées. C’est définitif et irréversible. Le contact, les commandes, les tickets, les tâches et les paiements sont conservés. Sur WhatsApp et Instagram, le client garde sa copie. Un nouveau message du client ouvre une nouvelle discussion.",
+      "clearStarted": "Suppression des messages en cours. Cela peut prendre un moment.",
+      "deleteStarted": "Suppression de la discussion en cours. Cela peut prendre un moment.",
+      "failed": "Cela n’a pas fonctionné. Réessayez."
+    },
     "chatExport": {
       "title": "Exporter la discussion",
       "description": "Enregistrez cette discussion dans un fichier.",

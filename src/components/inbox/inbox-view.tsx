@@ -456,9 +456,21 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
     [folderFilter, folders.reminders, snoozeClock, conversations, activeConversation?.id]
   );
 
+  // The close below needs the address, which the realtime handler must not depend on.
+  const closeConversationRef = useRef<() => void>(() => {});
+
   // Handle realtime message events
   const handleMessageEvent = useCallback(
     (event: { eventType: string; new: Message; old: Partial<Message> }) => {
+      // A01 225: a removal without a message id says the whole chat was cleared: load what is left of it.
+      if (event.eventType === 'DELETE' && !event.old.id && event.old.conversation_id) {
+        if (activeConversation?.id === event.old.conversation_id) {
+          setMessages([]);
+          setResyncToken((token) => token + 1);
+        }
+        if (knownConvIdsRef.current.has(event.old.conversation_id)) hydrateConversation(event.old.conversation_id);
+        return;
+      }
       const newMsg = event.new;
       // A message of a conversation on another channel has no place in this inbox.
       if (otherChannelConvIdsRef.current.has(newMsg.conversation_id)) return;
@@ -535,6 +547,14 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
       // conversation is remembered and skipped. A payload without the field
       // is settled by the hydrate below, which reads the row.
       if (conv.channel !== undefined && !belongsHere(conv)) return;
+
+      // The chat was deleted (A01 225, or with its contact): it leaves the list, and an open one closes.
+      if (event.eventType === 'DELETE') {
+        const id = event.old.id;
+        setConversations((prev) => prev.filter((c) => c.id !== id));
+        if (id && activeConversation?.id === id) closeConversationRef.current();
+        return;
+      }
 
       if (event.eventType === 'INSERT') {
         // A new conversation joins the list (in its place) once the server
@@ -826,6 +846,10 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
       scroll: false,
     });
   }, [activeConversation?.id, clearConversation, router, searchParams, basePath]);
+
+  useEffect(() => {
+    closeConversationRef.current = handleCloseConversation;
+  }, [handleCloseConversation]);
 
   // The phone's back gesture: the address lost ?c=, so the open chat closes too.
   useEffect(() => {

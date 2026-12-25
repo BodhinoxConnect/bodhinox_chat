@@ -1783,6 +1783,17 @@
       "shown": "Nachricht für das Team wieder sichtbar",
       "failed": "Diese Nachricht konnte nicht geändert werden. Versuchen Sie es erneut."
     },
+    "chatDelete": {
+      "clear": "Nachrichten löschen",
+      "delete": "Chat löschen",
+      "clearTitle": "Alle Nachrichten löschen?",
+      "clearBody": "Jede Nachricht und jede Datei in diesem Chat wird für dein ganzes Team gelöscht. Das ist endgültig und kann nicht rückgängig gemacht werden. Kontakt, Notizen, Labels, Bestellungen, Tickets, Aufgaben und Zahlungen bleiben. Auf WhatsApp und Instagram behält der Kunde seine Kopie. Du kannst wieder frei schreiben, sobald der Kunde eine neue Nachricht sendet.",
+      "deleteTitle": "Diesen Chat löschen?",
+      "deleteBody": "Der Chat wird für dein ganzes Team gelöscht, mit Nachrichten, Dateien, Notizen, Labels, Erinnerungen und geplanten Antworten. Das ist endgültig und kann nicht rückgängig gemacht werden. Kontakt, Bestellungen, Tickets, Aufgaben und Zahlungen bleiben. Auf WhatsApp und Instagram behält der Kunde seine Kopie. Eine neue Nachricht des Kunden öffnet einen neuen Chat.",
+      "clearStarted": "Die Nachrichten werden entfernt. Das kann einen Moment dauern.",
+      "deleteStarted": "Der Chat wird gelöscht. Das kann einen Moment dauern.",
+      "failed": "Das hat nicht geklappt. Versuche es noch einmal."
+    },
     "chatExport": {
       "title": "Chat exportieren",
       "description": "Speichern Sie diesen Chat als Datei.",
