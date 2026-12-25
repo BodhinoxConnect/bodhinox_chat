@@ -1,6 +1,6 @@
 -- Backlog 348: the event feed records refund.completed when a customer refund becomes 'processed' (final), like
 -- payment.received in 20261205000000. One event per refund row, so a partial refund is an event with its own amount and a
--- webhook delivered twice adds nothing.
+-- webhook delivered twice adds nothing. Only money that went back: a refund given as store credit (store_credit) has no event.
 --
 -- The database cannot read PAYMENT_EVENT_TRIGGERS_ENABLED, so the event is recorded either way. While the switch is off the
 -- 'events.dispatch' job ends without starting or sending anything (src/lib/events/dispatch.ts): nothing is left to fire when
@@ -14,7 +14,7 @@ DECLARE
   v_contact uuid;
   v_link uuid;
 BEGIN
-  IF NEW.status <> 'processed' OR (TG_OP = 'UPDATE' AND OLD.status = 'processed') THEN RETURN NULL; END IF;
+  IF NEW.store_credit OR NEW.status <> 'processed' OR (TG_OP = 'UPDATE' AND OLD.status = 'processed') THEN RETURN NULL; END IF;
   SELECT p.payment_link_id, COALESCE(
     (SELECT o.contact_id FROM orders o WHERE o.account_id = p.account_id AND o.id = p.order_id),
     (SELECT l.contact_id FROM payment_links l WHERE l.account_id = p.account_id AND l.id = p.payment_link_id),
