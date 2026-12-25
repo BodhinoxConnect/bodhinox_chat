@@ -111,8 +111,8 @@ describe('[SEC-01] data retention sweep', () => {
     // Each workspace's events are deleted inside its own tenant scope, with its id in the filter.
     const a = { accountId: A, role: 'owner' }, b = { accountId: B, role: 'owner' };
     // outbox, send records, event feed, Khaga Support files (one empty look), Khaga Support drafts, website chat orphans, website pop-up codes,
-    // incoming webhook receipts, Instagram comment actions, Instagram comment catch-up runs, chat link clicks, API request log (age, then cap), failed webhook payloads, audit IPs, shop product views, contact nudges, counted marketing sends, automation health runs, CRM log, web form drafts, link page clicks, Instagram account insights, Mailchimp pushes
-    expect(h.contexts).toEqual([...Array(24).fill(a), ...Array(24).fill(b)]);
+    // incoming webhook receipts, bulk contact updates, Instagram comment actions, Instagram comment catch-up runs, chat link clicks, API request log (age, then cap), failed webhook payloads, audit IPs, shop product views, contact nudges, counted marketing sends, automation health runs, CRM log, web form drafts, link page clicks, Instagram account insights, Mailchimp pushes
+    expect(h.contexts).toEqual([...Array(25).fill(a), ...Array(25).fill(b)]);
     const outbox = h.statements.filter((s) => s.sql.includes('outbox_events'));
     expect(outbox.map((s) => s.values[0])).toEqual([A, B]);
   });
