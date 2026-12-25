@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  igAdCommentsEnabled, igCaptionCodeEnabled, igCommentCatchupEnabled, instagramAvailable, instagramBackupPublicReplyEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramInsightsEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramScheduledAutomationsEnabled, instagramSharedPostTriggerEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
+  igAdCommentsEnabled, igCaptionCodeEnabled, igCommentCatchupEnabled, instagramAvailable, instagramBackupPublicReplyEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramInsightsEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramProfilePhotosEnabled, instagramScheduledAutomationsEnabled, instagramSharedPostTriggerEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
 } from './config';
 
 const FULL = {
@@ -236,6 +236,16 @@ describe('ignoring replies under comments (igp-a)', () => {
     expect(instagramSharedPostTriggerEnabled({ ...on, IG_SHARE_TRIGGER_ENABLED: ' true ' })).toBe(true);
     expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, sharedPostTriggerEnabled: true });
     expect(instagramStatus(FULL)).not.toHaveProperty('sharedPostTriggerEnabled');
+  });
+});
+
+describe('profile photo switch', () => {
+  it('is on only for exactly "true" and only while INSTAGRAM_ENABLED is on', () => {
+    expect(instagramProfilePhotosEnabled({})).toBe(false);
+    expect(instagramProfilePhotosEnabled({ INSTAGRAM_ENABLED: 'true' })).toBe(false);
+    expect(instagramProfilePhotosEnabled({ INSTAGRAM_PROFILE_PHOTOS_ENABLED: 'true' })).toBe(false);
+    expect(instagramProfilePhotosEnabled({ INSTAGRAM_ENABLED: 'true', INSTAGRAM_PROFILE_PHOTOS_ENABLED: '1' })).toBe(false);
+    expect(instagramProfilePhotosEnabled({ INSTAGRAM_ENABLED: 'true', INSTAGRAM_PROFILE_PHOTOS_ENABLED: ' true ' })).toBe(true);
   });
 });
 
