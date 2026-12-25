@@ -578,7 +578,7 @@ describe.skipIf(!fixtureDatabaseUrls())('internal voice API on PostgreSQL (ca1-b
       expect((await post(last, first)).body).toEqual({ stored: 0, duplicates: 2 });
       expect((await post([turn(2_000)])).status).toBe(422);
       await q(`INSERT INTO voice_call_events(account_id, call_id, event_key, kind, source, applied, occurred_at)
-        SELECT $1, $2, 'fill:' || i, 'ai_retry', 'service', true, now() FROM generate_series(1, 500) i`, [a.accountId, call.callId]);
+        SELECT $1, $2, 'fill:' || i, 'ai_retry', 'service', false, now() FROM generate_series(1, 500) i`, [a.accountId, call.callId]);
       const events = await count('voice_call_events', call.callId);
       await q('DELETE FROM voice_call_turns WHERE call_id = $1 AND seq = 7', [call.callId]);
       const more = { ...answered(), key: 'more' };
@@ -630,7 +630,7 @@ describe.skipIf(!fixtureDatabaseUrls())('internal voice API on PostgreSQL (ca1-b
       expect(await q("SELECT event_key, kind, code, value_ms, applied FROM voice_call_events WHERE call_id = $1 AND event_key LIKE 'svc:%' ORDER BY event_key", [call.callId])).toEqual([
         { event_key: 'svc:1:again', kind: 'answered', code: null, value_ms: null, applied: false },
         { event_key: 'svc:1:answered', kind: 'answered', code: null, value_ms: null, applied: true },
-        { event_key: 'svc:1:r1', kind: 'ai_retry', code: 'timeout', value_ms: 900, applied: true },
+        { event_key: 'svc:1:r1', kind: 'ai_retry', code: 'timeout', value_ms: 900, applied: false },
       ]);
     });
     it('a late answered event reopens a swept call, and takes its slot back even above the limit', async () => {

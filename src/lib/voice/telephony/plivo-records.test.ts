@@ -11,6 +11,8 @@ import {
 const credentials = { authId: 'MATESTTESTTESTTEST00', authToken: 'test-plivo-token-000000000000000000000000' };
 const NOW = Date.UTC(2027, 2, 20, 10, 0, 0);
 const MINUTE = 60_000, HOUR = 3_600_000;
+/** Where read_to ends after a full run at NOW: a record may appear five minutes late. */
+const COMPLETE = new Date(NOW - 5 * MINUTE);
 const CALLER = '+919812345678', LINE = '+918012345678';
 
 const record = (n: number, endMs: number, change: object = {}) => ({
@@ -60,6 +62,11 @@ describe('plivoCredentials', () => {
     expect(plivoCredentials({ PLIVO_AUTH_ID: 'MATEST', PLIVO_AUTH_TOKEN: ' ' })).toBeNull();
     expect(plivoCredentials({ PLIVO_AUTH_TOKEN: 't' })).toBeNull();
     expect(plivoCredentials({ PLIVO_AUTH_ID: ' MATEST ', PLIVO_AUTH_TOKEN: ' t ' })).toEqual({ authId: 'MATEST', authToken: 't' });
+  });
+  it('is off on staging, also with both names', () => {
+    const keys = { PLIVO_AUTH_ID: 'MATEST', PLIVO_AUTH_TOKEN: 't' };
+    for (const APP_ENV of ['staging', 'prod']) expect(plivoCredentials({ ...keys, APP_ENV })).toBeNull();
+    expect(plivoCredentials({ ...keys, APP_ENV: 'production' })).not.toBeNull();
   });
 });
 
@@ -151,15 +158,15 @@ describe('fetchRecordPage', () => {
 });
 
 describe('readPlivoRecords', () => {
-  it('reads from read_to minus 30 minutes to now and moves read_to to now', async () => {
+  it('reads from read_to minus 30 minutes to now and moves read_to to five minutes ago', async () => {
     const { fetcher, requests } = plivo([record(1, NOW - 33 * MINUTE), record(2, NOW - 29 * MINUTE), record(3, NOW - MINUTE)]);
     const { deps, stored, advanced } = reader({ fetcher });
     const run = await readPlivoRecords(deps);
     expect(run).toMatchObject({ error: null, finished: true, deep: false, requests: 1, stored: 2, skipped: 0 });
     expect(requests[0]).toMatchObject({ from: NOW - 32 * MINUTE, to: NOW, offset: 0 });
     expect(stored.map((c) => c.callUuid.slice(-1))).toEqual(['2', '3']);
-    expect(advanced).toEqual([new Date(NOW)]);
-    expect(run.readTo).toEqual(new Date(NOW));
+    expect(advanced).toEqual([COMPLETE]);
+    expect(run.readTo).toEqual(COMPLETE);
   });
 
   it('starts 24 hours back on the first run ever', async () => {
@@ -193,7 +200,7 @@ describe('readPlivoRecords', () => {
     const run = await readPlivoRecords(deps);
     expect(requests.map((r) => r.offset)).toEqual([0, 20, 40]);
     expect(stored).toHaveLength(45);
-    expect(advanced).toEqual([new Date(NOW)]);
+    expect(advanced).toEqual([COMPLETE]);
     expect(run).toMatchObject({ finished: true, requests: 3, stored: 45 });
   });
 
@@ -208,9 +215,9 @@ describe('readPlivoRecords', () => {
     // The first request saw more than 100, so nothing of it was stored and the slice was cut in two.
     expect(requests[0]).toMatchObject({ from: NOW - 32 * MINUTE, to: NOW, offset: 0 });
     expect(requests[1]).toMatchObject({ from: NOW - 32 * MINUTE, to: NOW - 16 * MINUTE, offset: 0 });
-    // read_to only ever moves forward, and ends at now.
+    // read_to only ever moves forward, and ends five minutes ago.
     expect(advanced.map((d) => d.getTime())).toEqual([...advanced.map((d) => d.getTime())].sort((x, y) => x - y));
-    expect(advanced.at(-1)).toEqual(new Date(NOW));
+    expect(advanced.at(-1)).toEqual(COMPLETE);
   });
 
   it('reads a slice it can no longer halve to its end', async () => {
@@ -242,7 +249,49 @@ describe('readPlivoRecords', () => {
     const two = reader({ fetcher: second.fetcher, clock: () => later, state: { readTo: readTo ?? new Date(NOW - 2 * MINUTE), deepAt: new Date(NOW), deepTo: null } });
     expect(await readPlivoRecords(two.deps)).toMatchObject({ finished: true, error: null });
     expect(new Set([...one.stored, ...two.stored].map((c) => c.callUuid)).size).toBe(150);
-    expect(two.advanced.at(-1)).toEqual(new Date(later));
+    expect(two.advanced.at(-1)).toEqual(new Date(later - 5 * MINUTE));
+  });
+
+  const slowCases: [string, number, number][] = [['on a running line', 7 * MINUTE, 0], ['after an hour without the reader', HOUR, 0], ['with records that appear five minutes late', 7 * MINUTE, 5 * MINUTE]];
+  it.each(slowCases)(
+    'moves read_to on although every answer is slow, and misses no call (%s)', async (_name, readAgo, delay) => {
+      // Three calls a minute, nine seconds a request: the 30 minutes of overlap alone never fit in one run.
+      const all = Array.from({ length: 420 }, (_, n) => record(n, NOW - 100 * MINUTE + n * 20_000));
+      const state = { readTo: new Date(NOW - readAgo), deepAt: new Date(NOW), deepTo: null }, first = state.readTo.getTime();
+      const slices = {}, seen = new Set<string>();
+      let caughtUp = 0;
+      for (let n = 0; n < 20; n += 1) {
+        const started = NOW + n * 2 * MINUTE;
+        let clock = started;
+        const api = plivo(all.filter((r) => Date.parse(`${r.end_time.replace(' ', 'T')}Z`) + delay <= started));
+        const fetcher = (async (input: string, init: RequestInit) => { clock += 9_000; return api.fetcher(input, init); }) as unknown as typeof fetch;
+        const run = await readPlivoRecords(reader({
+          fetcher, slices, state: { ...state }, clock: () => clock,
+          store: async (calls) => { for (const call of calls) seen.add(call.callUuid); return calls.length; },
+          // As advanceReadTo: never back.
+          advance: async (to) => { if (to > state.readTo) state.readTo = to; },
+        }).deps);
+        expect(run.error).toBeNull();
+        expect(run.requests).toBeLessThanOrEqual(3);
+        if (state.readTo.getTime() === started - 5 * MINUTE) caughtUp += 1;
+      }
+      expect(caughtUp).toBeGreaterThan(3);
+      // Nothing between the old and the new read_to was jumped over.
+      const due = all.filter((r) => { const end = Date.parse(`${r.end_time.replace(' ', 'T')}Z`); return end > first && end <= state.readTo.getTime(); });
+      expect(due.length).toBeGreaterThan(50);
+      expect(due.filter((r) => !seen.has(r.call_uuid))).toEqual([]);
+    });
+
+  it('halves the slice the time ran out on, also in the look back, and forgets it when that part is read', async () => {
+    const records = Array.from({ length: 90 }, (_, n) => record(n, NOW - 20 * HOUR + n * MINUTE));
+    const state = { readTo: new Date(NOW - 2 * MINUTE), deepAt: null, deepTo: null }, slices: { window?: number; lookBack?: number } = {};
+    let clock = NOW;
+    const api = plivo(records);
+    const slow = (async (input: string, init: RequestInit) => { clock += 9_000; return api.fetcher(input, init); }) as unknown as typeof fetch;
+    expect(await readPlivoRecords(reader({ fetcher: slow, clock: () => clock, state, slices }).deps)).toMatchObject({ finished: false, error: null, readTo: COMPLETE });
+    expect(slices).toEqual({ lookBack: (24 * HOUR - 32 * MINUTE) / 2 });
+    expect(await readPlivoRecords(reader({ fetcher: api.fetcher, state, slices }).deps)).toMatchObject({ finished: true });
+    expect(slices).toEqual({});
   });
 
   it('does not move read_to for a slice that failed half way, and reports the error word', async () => {
@@ -269,7 +318,7 @@ describe('readPlivoRecords', () => {
     const { deps, stored, advanced, deepened } = reader({ fetcher, state: { readTo: new Date(NOW - 2 * MINUTE), deepAt: null, deepTo: null } });
     await readPlivoRecords(deps);
     expect(stored).toHaveLength(1);
-    expect(advanced).toEqual([new Date(NOW)]);
+    expect(advanced).toEqual([COMPLETE]);
     expect(deepened).toEqual([new Date(NOW - 32 * MINUTE)]);
   });
 
@@ -295,7 +344,7 @@ describe('readPlivoRecords', () => {
         if (!run.finished) unfinished.push(n);
         // As recordProviderCheck stores it.
         if (run.deep && run.finished) { state.deepAt = new Date(clock); state.deepTo = null; }
-        if (state.readTo?.getTime() === started) freshRuns += 1;
+        if (state.readTo?.getTime() === started - 5 * MINUTE) freshRuns += 1;
       }
       expect(unfinished.length).toBeGreaterThan(0);
       expect(unfinished.length).toBeLessThan(6);
@@ -333,7 +382,7 @@ describe('readPlivoRecords', () => {
     const { fetcher } = plivo([record(1, NOW - 5 * HOUR, { call_uuid: 'bad id!' })]);
     const { deps, advanced } = reader({ fetcher, state: { readTo: new Date(NOW - 2 * MINUTE), deepAt: null, deepTo: null } });
     expect(await readPlivoRecords(deps)).toMatchObject({ error: null, finished: true, skipped: 1 });
-    expect(advanced).toEqual([new Date(NOW)]);
+    expect(advanced).toEqual([COMPLETE]);
   });
 
   it('stops paging when the pages shifted under it', async () => {

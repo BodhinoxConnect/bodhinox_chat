@@ -97,6 +97,12 @@ describe('POST /api/voice/hooks/plivo', () => {
     expect(h.db).toEqual([]);
   });
 
+  it('is off (503) on staging, also with the token', async () => {
+    vi.stubEnv('APP_ENV', 'staging');
+    expect((await POST(request())).status).toBe(503);
+    expect(h.db).toEqual([]);
+  });
+
   it('is off (503) without a public address, or with one that is not HTTPS in production', async () => {
     vi.stubEnv('APP_URL', '');
     vi.stubEnv('NEXT_PUBLIC_APP_URL', '');

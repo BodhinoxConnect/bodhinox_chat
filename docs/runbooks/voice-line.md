@@ -1,6 +1,6 @@
 # Runbook: our own AI calling line
 
-For Bodhinox's own line only (ca1-d). Customers cannot connect a line yet. It covers connecting, activating and pausing the line, what Voice health tells you, and what to do when a call is not confirmed.
+For Bodhinox's own line only (ca1-d). Customers cannot connect a line yet. It covers connecting, activating, pausing and removing the line, what Voice health tells you, and what to do when a call is not confirmed.
 
 Rules:
 
@@ -18,6 +18,7 @@ npx tsx src/lib/voice/line-cli.ts list     --account <workspace id>
 npx tsx src/lib/voice/line-cli.ts add      --account <workspace id> --label "Front desk" --number +91XXXXXXXXXX --trunk <LiveKit trunk id>
 npx tsx src/lib/voice/line-cli.ts activate --account <workspace id> --line <line id> --agent <agent id> --direct-sip-refused-at <time> --call-rang-at <time>
 npx tsx src/lib/voice/line-cli.ts pause    --account <workspace id> --line <line id>
+npx tsx src/lib/voice/line-cli.ts remove   --account <workspace id> --line <line id>
 ```
 
 Times need a zone, for example `2027-03-20T15:04+05:30`. The command prints line ids and the last four digits, never the whole number. Exit code 0 is done, 1 refused or failed, 2 wrong use.
@@ -35,8 +36,9 @@ Times need a zone, for example `2027-03-20T15:04+05:30`. The command prints line
 | `voice_off` | Voice is on in the workspace's settings |
 | `agent_not_ready` | The agent is in this workspace, and it and its voice are switched on |
 | `no_unanswered_record` | Plivo's call record of an unanswered call on this line, from the last 24 hours, has arrived. This proves that we read Plivo's records and that the number has the right form |
+| `answered_elsewhere` | No record of the last 24 hours shows a call on this line that was answered, but not by our agent, and none is still being checked (up to 15 minutes after the call). If one was answered elsewhere, check in Plivo what the number is connected to, correct it, and activate when that call is more than 24 hours old, with new outside tests. `remove` and `add` of the same number skip this wait, but the new line still needs both outside tests |
 
-Every activation and every pause leaves an audit row (`voice.line.activated` with the two test times, `voice.line.paused`), without the number.
+Every step leaves an audit row without the number: `voice.line.created`, `voice.line.activated` (with the two test times), `voice.line.paused` and `voice.line.removed`. `via: operator_command` in it shows that this command made it.
 
 ## Connecting the line
 
@@ -63,7 +65,19 @@ The deploy order around these steps is in `docs/deployment/railway.md`, "Line an
 
 `pause` refuses new calls with `line_paused`; running calls go on. It works whatever the plan or the settings say. To start again, repeat steps 7 and 8 and use `activate`.
 
+Voice health decides whether a missed call was expected from the line's status and the `VOICE_AGENT_ENABLED` switch **at the moment the record is processed**, some minutes after the call. So after pausing a line or changing the switch, look at "Calls we missed, other" too.
+
 To stop all AI calls, turn `VOICE_AGENT_ENABLED` off. Running calls still end and settle.
+
+## Removing
+
+Use this for a line that was added with a wrong number or trunk, or that is no longer used.
+
+1. An active line first: `pause`, and wait until its running calls have ended.
+2. `remove`. It takes only a `pending` or `paused` line (`wrong_status` otherwise) without a running call (`calls_running`), whatever the plan or the settings say.
+3. The number, the trunk and the line's place in the plan are free at once: `add` can use them again. The new line starts as `pending` and needs both outside tests.
+
+The calls of a removed line stay. There is no undo: add the line again. Removing changes nothing at Plivo or LiveKit; when the number is no longer used, the owner also removes it from the trunk there.
 
 ## What Voice health means
 
@@ -71,14 +85,14 @@ Platform console, Voice health. Ids, codes and counts only.
 
 | Shown | Meaning | Do |
 |---|---|---|
-| Records complete up to | How far we read Plivo's call records. A later call says "cannot check", which is not a suspicion | If it stays old, see the error word below |
+| Records complete up to | How far we read Plivo's call records, normally 5 to 7 minutes ago, because a record can appear late. A later call says "cannot check", which is not a suspicion | If it stays old, see the error word below |
 | Not confirmed | We have a call that Plivo does not know, or that Plivo says nobody answered, 15 minutes after its end. Possibly invented, or our matching is broken | Repair, below |
 | Calls we missed, expected | Plivo has a call we should have a record of. A customer called | Look at the web and voice service logs at that time |
-| Calls we missed, other | Voice was off, or the caller left at once | Nothing |
+| Calls we missed, other | Voice was off, the line was paused, or the caller left at once | Normally nothing. After a pause or a change of the switch, look at the web and voice service logs for calls from before it (see Pausing) |
 | Ambiguous | Two calls fit one record | Compare in Plivo's console |
 | Disagrees, duration gap | Plivo and we do not say the same. Our final state is never changed. When Plivo says nobody answered and we have a conversation, the call also stays **not confirmed** | Compare. Often a wrong trunk setting. A conversation on a call nobody answered can be invented: Repair, below |
 | Unknown | No word came, and the sweep closed the call. Plivo's record normally settles it later | Many of them: look at the voice service |
-| Blocked for leaving India | Plivo code 4590 | Check region pinning; consider LiveKit Scale |
+| Blocked for leaving India | Plivo code 4590 on a call to one of our lines | Check region pinning; consider LiveKit Scale |
 
 Error words of the records reader:
 

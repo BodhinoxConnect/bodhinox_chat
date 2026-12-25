@@ -152,11 +152,11 @@ async function insertEvents(tx: TenantTransaction, call: LockedCall, issueNo: nu
     const at = withinCall(event.at_ms, call.created_at, now);
     if (event.kind === 'answered')
       current = (await applyVoiceEvent(tx, current, { type: 'answered', at }, { key, source: 'service', code: event.code, valueMs: event.value_ms, now })).call;
-    // The other kinds are a record and nothing more.
+    // The other kinds are a record and nothing more: applied = false, they change no status.
     else records.push({ event_key: key, kind: event.kind, code: event.code, value_ms: event.value_ms, occurred_at: at.toISOString() });
   }
   if (records.length) await tx.$executeRaw`INSERT INTO voice_call_events(account_id, call_id, event_key, kind, source, code, value_ms, applied, occurred_at)
-    SELECT ${call.account_id}::uuid, ${call.id}::uuid, e.event_key, e.kind, 'service', e.code, e.value_ms, true, e.occurred_at
+    SELECT ${call.account_id}::uuid, ${call.id}::uuid, e.event_key, e.kind, 'service', e.code, e.value_ms, false, e.occurred_at
     FROM jsonb_to_recordset(${JSON.stringify(records)}::jsonb)
       AS e(event_key text, kind text, code text, value_ms int, occurred_at timestamptz)`;
   return { stored: fresh.length, known: known.length, dropped: byKey.size - fresh.length };

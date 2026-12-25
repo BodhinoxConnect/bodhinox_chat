@@ -85,7 +85,7 @@ END $$; -- additive-exception: catalog-only owner read policy (no rewrite or sca
 CREATE FUNCTION crm_voice_line_for_provider(p_phone_number text, p_at timestamptz)
 RETURNS TABLE (account_id uuid, line_id uuid, line_status text)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
-  SELECT l.account_id, l.id, CASE WHEN l.deleted_at IS NULL THEN l.status ELSE 'removed' END FROM voice_lines l
+  SELECT l.account_id, l.id, CASE WHEN l.deleted_at IS NOT NULL AND l.status <> 'pending' THEN 'removed' ELSE l.status END FROM voice_lines l
   WHERE l.phone_number = p_phone_number AND l.created_at <= p_at
     AND (l.deleted_at IS NULL OR l.deleted_at >= p_at)
 $$;
@@ -118,7 +118,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
       WHERE r.received_at > now() - interval '2 days' AND r.processed_at > now() - interval '1 hour'
         AND r.outcome = 'unseen' AND r.row_expected),
     (SELECT count(DISTINCT r.call_uuid)::integer FROM voice_webhook_receipts r
-      WHERE r.received_at > now() - interval '1 hour' AND r.hangup_code = 4590),
+      WHERE r.received_at > now() - interval '1 hour' AND r.hangup_code = 4590 AND r.line_id IS NOT NULL),
     (SELECT count(*)::integer FROM calls c
       WHERE c.channel <> 'web_test' AND c.end_reason = 'platform_busy' AND c.started_at > now() - interval '1 hour'),
     (SELECT count(*)::integer FROM voice_calls c
@@ -154,7 +154,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
     FROM accounts w
     CROSS JOIN LATERAL (SELECT * FROM voice_calls x WHERE x.account_id = w.id AND x.started_at > now() - interval '7 days') c
   ), receipts AS (
-    SELECT r.call_uuid, r.outcome, r.row_expected, r.hangup_code, r.initiated_at FROM voice_webhook_receipts r
+    SELECT r.call_uuid, r.outcome, r.row_expected, r.hangup_code, r.line_id, r.initiated_at FROM voice_webhook_receipts r
     WHERE r.received_at > now() - interval '7 days'
   ), windows AS (
     SELECT v.name, (SELECT jsonb_build_object(
@@ -172,7 +172,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
         'ambiguous', count(DISTINCT r.call_uuid) FILTER (WHERE r.outcome = 'ambiguous'),
         'disagrees', count(DISTINCT r.call_uuid) FILTER (WHERE r.outcome = 'disagrees'),
         'duration_gap', count(DISTINCT r.call_uuid) FILTER (WHERE r.outcome = 'duration_gap'),
-        'india_block', count(DISTINCT r.call_uuid) FILTER (WHERE r.hangup_code = 4590))
+        'india_block', count(DISTINCT r.call_uuid) FILTER (WHERE r.hangup_code = 4590 AND r.line_id IS NOT NULL))
       FROM receipts r WHERE r.initiated_at > now() - v.span) AS counts
     FROM (VALUES ('last_24h', interval '24 hours'), ('last_7d', interval '7 days')) v(name, span)
   )
@@ -222,7 +222,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
       SELECT DISTINCT ON (x.call_uuid, k.kind) x.*, k.kind FROM voice_webhook_receipts x
       CROSS JOIN LATERAL (
         SELECT x.outcome AS kind WHERE x.outcome IN ('unseen', 'ambiguous', 'disagrees', 'duration_gap')
-        UNION ALL SELECT 'india_block' WHERE x.hangup_code = 4590) k
+        UNION ALL SELECT 'india_block' WHERE x.hangup_code = 4590 AND x.line_id IS NOT NULL) k
       WHERE x.received_at > now() - interval '30 days' AND x.initiated_at > now() - interval '30 days'
       ORDER BY x.call_uuid, k.kind, x.received_at) r
     LEFT JOIN voice_lines l ON l.id = r.line_id

@@ -10,6 +10,9 @@ import { withTenant } from '@/lib/db/tenant';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { requireItemRoom } from '@/lib/billing/limits';
 
+/** In every audit row here: the operator command (line-cli.ts) is the only caller of these steps. */
+const BY_COMMAND = { via: 'operator_command' };
+
 export type VoiceLineErrorCode = 'invalid_label' | 'invalid_number' | 'invalid_trunk' | 'already_in_use';
 
 /** A refusal that is safe to show; it never says which workspace holds a number. */
@@ -48,17 +51,17 @@ export async function createVoiceLine(ctx: { accountId: string; userId?: string 
     if (!line) throw new VoiceLineError('already_in_use');
     // Ids and flags only: the number stays on the line.
     await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
-      VALUES(${accountId}::uuid, ${userId ?? null}::uuid, 'voice.line.created', ${line.id}, ${JSON.stringify({ has_trunk: trunk !== null })}::jsonb)`;
+      VALUES(${accountId}::uuid, ${userId ?? null}::uuid, 'voice.line.created', ${line.id}, ${JSON.stringify({ ...BY_COMMAND, has_trunk: trunk !== null })}::jsonb)`;
     return line;
   }, getWorkerPrisma());
 }
 
-// ------------------------------------------------------------------------------------------------- activate, pause (ca1-d)
+// ------------------------------------------------------------------------------------------------- activate, pause, remove (ca1-d)
 
 export type VoiceLineStepCode = 'invalid_test_times' | 'line_not_found' | 'wrong_status' | 'no_trunk' | 'voice_off' | 'agent_not_ready'
-  | 'no_unanswered_record';
+  | 'no_unanswered_record' | 'answered_elsewhere' | 'calls_running';
 
-/** Why a line was not activated or paused. Never holds a number. */
+/** Why a line was not activated, paused or removed. Never holds a number. */
 export class VoiceLineStepError extends Error {
   constructor(public code: VoiceLineStepCode) {
     super(code);
@@ -118,9 +121,16 @@ export async function activateVoiceLine(ctx: { accountId: string; userId?: strin
       WHERE line_id=${lineId}::uuid AND source='record' AND direction='inbound' AND ended_at > ${oldest}
         AND answered_at IS NULL AND COALESCE(duration_seconds, 0)=0 LIMIT 1`;
     if (!records.length) throw new VoiceLineStepError('no_unanswered_record');
+    // Answered at the phone company, while we took no such call, or not decided yet ('waiting', at most 15 minutes). The
+    // calls our agent answered end as matched or duration_gap and do not count, so a line that was in use can be paused and
+    // activated again.
+    const elsewhere = await tx.$queryRaw<unknown[]>`SELECT 1 FROM voice_webhook_receipts
+      WHERE line_id=${lineId}::uuid AND source='record' AND direction='inbound' AND ended_at > ${oldest}
+        AND (answered_at IS NOT NULL OR duration_seconds > 0) AND outcome IN ('not_active', 'unseen', 'disagrees', 'waiting') LIMIT 1`;
+    if (elsewhere.length) throw new VoiceLineStepError('answered_elsewhere');
     await tx.$executeRaw`UPDATE voice_lines SET status='active', agent_id=${agentId}::uuid
       WHERE account_id=${accountId}::uuid AND id=${lineId}::uuid`;
-    const tests = { direct_sip_refused_at: directSipRefusedAt.toISOString(), call_rang_at: callRangAt.toISOString() };
+    const tests = { ...BY_COMMAND, direct_sip_refused_at: directSipRefusedAt.toISOString(), call_rang_at: callRangAt.toISOString() };
     await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
       VALUES(${accountId}::uuid, ${userId ?? null}::uuid, 'voice.line.activated', ${lineId}, ${JSON.stringify(tests)}::jsonb)`;
   }, getWorkerPrisma());
@@ -139,6 +149,26 @@ export async function pauseVoiceLine(ctx: { accountId: string; userId?: string }
     if (line.status !== 'active') throw new VoiceLineStepError('wrong_status');
     await tx.$executeRaw`UPDATE voice_lines SET status='paused' WHERE account_id=${accountId}::uuid AND id=${lineId}::uuid`;
     await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
-      VALUES(${accountId}::uuid, ${userId ?? null}::uuid, 'voice.line.paused', ${lineId}, '{}'::jsonb)`;
+      VALUES(${accountId}::uuid, ${userId ?? null}::uuid, 'voice.line.paused', ${lineId}, ${JSON.stringify(BY_COMMAND)}::jsonb)`;
+  }, getWorkerPrisma());
+}
+
+/**
+ * Takes a line out of use: its number, its trunk and its place under voice_lines are free again. An active line must be
+ * paused first, and its running calls must have ended. The row stays, because its calls and late records of the phone company still belong to it. Like a pause it
+ * works whatever the plan or the settings say.
+ */
+export async function removeVoiceLine(ctx: { accountId: string; userId?: string }, lineId: string): Promise<void> {
+  const { accountId, userId } = ctx;
+  await withTenant({ accountId, userId, role: 'owner' }, async (tx) => {
+    const line = await lockLine(tx, accountId, lineId);
+    if (line.status !== 'pending' && line.status !== 'paused') throw new VoiceLineStepError('wrong_status');
+    // A new call holds the line's row (its foreign key) until it is stored, so it is either seen here or sees the removal (inbound.ts).
+    const live = await tx.$queryRaw<unknown[]>`SELECT 1 FROM voice_calls WHERE account_id=${accountId}::uuid AND line_id=${lineId}::uuid
+      AND status IN ('ringing', 'dialing', 'in_progress') LIMIT 1`;
+    if (live.length) throw new VoiceLineStepError('calls_running');
+    await tx.$executeRaw`UPDATE voice_lines SET deleted_at=now() WHERE account_id=${accountId}::uuid AND id=${lineId}::uuid`;
+    await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
+      VALUES(${accountId}::uuid, ${userId ?? null}::uuid, 'voice.line.removed', ${lineId}, ${JSON.stringify(BY_COMMAND)}::jsonb)`;
   }, getWorkerPrisma());
 }

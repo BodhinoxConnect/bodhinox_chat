@@ -19,6 +19,12 @@ async function settingFor(context: Omit<TenantContext, 'accountId'>): Promise<un
 }
 beforeEach(() => ip.current.mockClear());
 
+it('waits 10 s for a connection and 30 s for the work, unless the caller has less time', async () => {
+  const $transaction = vi.fn(async () => undefined);
+  await withTenant({ accountId }, async () => undefined, { $transaction } as never);
+  await withTenant({ accountId }, async () => undefined, { $transaction } as never, { timeoutMs: 900, maxWaitMs: 800 });
+  expect($transaction.mock.calls.map((call: unknown[]) => call[1])).toEqual([{ maxWait: 10_000, timeout: 30_000 }, { maxWait: 800, timeout: 900 }]);
+});
 it('uses the member’s request address when the context has a user', async () => {
   expect(await settingFor({ userId })).toBe('203.0.113.9');
 });

@@ -10,8 +10,9 @@
  *
  * The window runs from read_to minus 30 minutes to now, never more than 30 days back; the first run ever starts 24 hours
  * back. It is read in slices, oldest first. A slice with more than 100 records is halved. read_to moves to the end of
- * every slice that was read in full and never back, so a run that stops (after 20 s it starts no new request, because
- * the timers lane has one slot) goes on there next time. Pages can shift when a record arrives between two of them; the
+ * every slice that was read in full, at most to five minutes before the run (a record may appear that late), and never back, so a run that stops (after 20 s it starts no new request, because
+ * the timers lane has one slot) goes on there next time. A slice the time ran out on is halved in the next run, which then
+ * starts at read_to: slow answers would else end every run inside the overlap, before read_to. Pages can shift when a record arrives between two of them; the
  * overlap covers that.
  *
  * Once an hour a look back over 24 hours finds records that came late. It uses only the time the window above left over
@@ -25,6 +26,8 @@
  * id), a number, a call id, a body or the token.
  */
 import { advanceDeepTo, advanceReadTo, providerCheckState, recordProviderCheck, type ProviderCheckError, type ProviderCheckState } from '@/lib/voice/provider-check';
+import { isStaging } from '@/lib/runtime/app-env';
+import { RECORD_DELAY_SECONDS } from '@/lib/voice/confirmation';
 import { endedCall, persistProviderReceipts, type ProviderEndedCall } from '@/lib/voice/provider-receipts';
 
 export const PLIVO_API_ORIGIN = 'https://api.plivo.com';
@@ -46,8 +49,9 @@ const MIN_SLICE_MS = 60_000;
 
 export interface PlivoCredentials { authId: string; authToken: string }
 
-/** Both names set, or null: no credentials means the reader is off. */
+/** Both names set, or null: no credentials means the reader is off. Always off on staging (APP_ENV): Plivo has no test keys. */
 export function plivoCredentials(env: Record<string, string | undefined> = process.env): PlivoCredentials | null {
+  if (isStaging(env)) return null;
   const authId = env.PLIVO_AUTH_ID?.trim(), authToken = env.PLIVO_AUTH_TOKEN?.trim();
   return authId && authToken ? { authId, authToken } : null;
 }
@@ -126,6 +130,9 @@ export async function fetchRecordPage(credentials: PlivoCredentials, query: { fr
   return { ok: true, total, count: objects.length, calls, skipped: objects.length - calls.length };
 }
 
+/** The slice length (ms) to go on with in the next run. Set when a run ran out of time, removed when its part was read to the end. */
+export interface SlowSlices { window?: number; lookBack?: number }
+
 export interface RecordsReaderDeps {
   credentials: PlivoCredentials;
   /** Where the last runs stopped. */
@@ -139,6 +146,8 @@ export interface RecordsReaderDeps {
   fetcher?: typeof fetch;
   clock?: () => number;
   assertLease?: () => void;
+  /** Kept from run to run by the caller; changed here. */
+  slices?: SlowSlices;
 }
 
 export interface RecordsRun {
@@ -150,7 +159,7 @@ export interface RecordsRun {
   requests: number;
   stored: number;
   skipped: number;
-  /** The end of the last slice read in full by this run, or null. */
+  /** How far the records are complete after this run: the end of its last full slice, or five minutes before its start. */
   readTo: Date | null;
 }
 
@@ -159,7 +168,7 @@ const second = (ms: number) => Math.floor(ms / 1000) * 1000;
 /** One run of the reader, without a database of its own. */
 export async function readPlivoRecords(deps: RecordsReaderDeps): Promise<RecordsRun> {
   const clock = deps.clock ?? Date.now, startedMs = clock(), end = second(startedMs);
-  const { readTo, deepAt, deepTo } = deps.state;
+  const { readTo, deepAt, deepTo } = deps.state, slices = deps.slices ?? {};
   const from = second(Math.max(end - MAX_BACK_MS, readTo ? readTo.getTime() - OVERLAP_MS : end - LOOK_BACK_MS));
   // A place that was kept means an unfinished look back.
   const deep = !deepAt || deepTo !== null || startedMs - deepAt.getTime() >= DEEP_EVERY_MS;
@@ -177,11 +186,15 @@ export async function readPlivoRecords(deps: RecordsReaderDeps): Promise<Records
       run.error = found.error;
       return null;
     };
-    let span = until - cursor;
+    const part = fresh ? 'window' : 'lookBack';
+    let span = slices[part] ?? until - cursor;
     while (cursor < until) {
       const to = Math.min(until, cursor + span);
       const first = await page(to, 0);
-      if (!first) return false;
+      if (!first) {
+        if (!run.error) slices[part] = to - cursor;
+        return false;
+      }
       if (first.total > 0 && first.count === 0) { run.error = 'bad_reply'; return false; }
       if (first.total > RECORDS_SPLIT_OVER && to - cursor > MIN_SLICE_MS) {
         span = Math.max(MIN_SLICE_MS, second((to - cursor) / 2));
@@ -197,7 +210,11 @@ export async function readPlivoRecords(deps: RecordsReaderDeps): Promise<Records
       let total = first.total;
       for (let offset = RECORDS_PAGE_SIZE; offset < total; offset += RECORDS_PAGE_SIZE) {
         const next = await page(to, offset);
-        if (!next) return false;
+        if (!next) {
+          // ponytail: a single minute with more calls than 20 s can page through still stops here; keep the page if that ever happens.
+          if (!run.error) slices[part] = Math.max(MIN_SLICE_MS, second((to - cursor) / 2));
+          return false;
+        }
         // Fewer records than a moment ago: the pages shifted, and the overlap of the next run reads what moved.
         if (next.count === 0) break;
         await keep(next);
@@ -206,18 +223,28 @@ export async function readPlivoRecords(deps: RecordsReaderDeps): Promise<Records
       // Judged on the window only: there, the next good call beside a single odd record lets the reader go on, while an
       // odd record alone in the look back would be an error for a day.
       if (fresh && first.count > 0 && usable === 0) { run.error = 'bad_reply'; return false; }
-      if (fresh) { await deps.advance(new Date(to)); run.readTo = new Date(to); } else await deps.advanceDeep(new Date(to));
+      if (fresh) {
+        // A run that starts at read_to must still find the calls whose record had not appeared yet.
+        run.readTo = new Date(Math.min(to, end - RECORD_DELAY_SECONDS * 1000));
+        await deps.advance(run.readTo);
+      } else await deps.advanceDeep(new Date(to));
       cursor = to;
       span *= 2;
     }
+    delete slices[part];
     return true;
   };
 
-  if (!(await read(from, end, true))) return run;
+  // After a run without enough time the overlap is left to the look back, so that read_to moves in this one.
+  const start = slices.window && readTo ? Math.max(from, second(readTo.getTime())) : from;
+  if (!(await read(start, end, true))) return run;
   // The window itself reaches back 24 hours on the first run and after an outage; nothing is left to look back at then.
   if (deep && !(await read(second(Math.max(end - LOOK_BACK_MS, deepTo?.getTime() ?? 0)), from, false))) return run;
   return { ...run, finished: true };
 }
+
+/** Only in memory: a restarted worker finds the length again within a few runs. */
+const slowSlices: SlowSlices = {};
 
 /**
  * The voice.provider_records job. Null without credentials. An error of Plivo is stored and returned, not thrown; an
@@ -229,7 +256,7 @@ export async function runProviderRecords(assertLease: () => void = () => {}): Pr
   assertLease();
   const state = await providerCheckState();
   const run = await readPlivoRecords({
-    credentials, state, assertLease, advance: advanceReadTo, advanceDeep: advanceDeepTo,
+    credentials, state, assertLease, slices: slowSlices, advance: advanceReadTo, advanceDeep: advanceDeepTo,
     store: (calls) => persistProviderReceipts('record', calls),
   });
   await recordProviderCheck({ error: run.error, deep: run.deep && run.finished });

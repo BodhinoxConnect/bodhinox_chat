@@ -52,7 +52,7 @@ describe.skipIf(!fixtureDatabaseUrls())('AI calling lines on PostgreSQL', { time
       .toEqual([{ account_id: a.accountId, label: 'Front desk', phone_number: phone, sip_trunk_id: 'ST_test', status: 'pending' }]);
     const [row, ...more] = await audits(a);
     expect(more).toEqual([]);
-    expect(row).toEqual({ user_id: a.users.owner.userId, resource_id: id, metadata: { has_trunk: true } });
+    expect(row).toEqual({ user_id: a.users.owner.userId, resource_id: id, metadata: { via: 'operator_command', has_trunk: true } });
   });
 
   it('gives the last place to one of two simultaneous creates; a removed line frees it', async () => {

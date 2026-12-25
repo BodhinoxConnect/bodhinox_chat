@@ -260,7 +260,8 @@ describe.skipIf(!fixtureDatabaseUrls())('Plivo reports of AI calls on PostgreSQL
 
     it('a refused call whose Plivo end is 20 s later is confirmed', async () => {
       const { id, number } = await line(a);
-      const refused = await call(a, id, { status: 'missed', answered_at: null, ended_at: ago(1797), last_event_at: ago(1797), duration_seconds: null, ended_by: 'service', end_reason: 'workspace_busy' });
+      const at = ago(1797);
+      const refused = await call(a, id, { status: 'missed', started_at: at, answered_at: null, ended_at: at, last_event_at: at, duration_seconds: null, ended_by: 'service', end_reason: 'workspace_busy' });
       const receiptId = await store(unanswered(number, { endedAt: ago(1777) }));
       await look(receiptId);
       expect(await receipt(receiptId)).toMatchObject({ outcome: 'matched', call_id: refused });

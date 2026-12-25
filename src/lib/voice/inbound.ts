@@ -112,7 +112,7 @@ async function withinHold<T>(accountId: string, deadlineMs: number, work: (tx: T
       // After the last lock and the last wait. Throwing takes everything back, a new call's row too.
       if (Date.now() > deadlineMs) throw unavailable();
       return result;
-    }, getWorkerPrisma(), { timeoutMs });
+    }, getWorkerPrisma(), { timeoutMs, maxWaitMs: timeoutMs });
   } catch (error) {
     if (timedOut(error)) throw unavailable();
     throw error;
@@ -254,7 +254,12 @@ async function decideInbound(tx: TenantTransaction, { accountId, lineId, dialled
   const setup = await voiceSetup(tx, accountId, line.agent_id);
   const maxCallSeconds = effectiveMaxCallSeconds(setup.agent?.max_call_seconds, setup.settings.default_max_call_seconds);
   const call = await insertCall(tx, accountId, { lineId, agentId: line.agent_id, language: setup.agent?.language ?? null, maxCallSeconds }, input);
-  const refused = line.status === 'paused' ? 'line_paused' : await setupRefusal(tx, accountId, setup) ?? await liveSlotRefusal(tx, deadlineMs);
+  // Read again: from here on the new row holds the line (its foreign key), so no pause or removal can come in between
+  // (lines.ts). Not locked before the insert: deleting a workspace locks the account first and its lines after it.
+  const [held] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM voice_lines
+    WHERE id=${lineId}::uuid AND account_id=${accountId}::uuid AND deleted_at IS NULL`;
+  if (!held) throw refuse('line_unknown');
+  const refused = held.status === 'paused' ? 'line_paused' : await setupRefusal(tx, accountId, setup) ?? await liveSlotRefusal(tx, deadlineMs);
   if (refused) {
     const stored = await lockCall(tx, call.id);
     if (!stored) throw new Error('voice call lost its row');

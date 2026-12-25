@@ -137,6 +137,11 @@ describe('storeTurns at the limits', () => {
     expect(await post([], [now(), { ...event, key: 'r1', kind: 'ai_retry' }])).toEqual({ stored: 1, duplicates: 1 });
     expect(h.events).toEqual(['svc:1:answered']);
   });
+  it('stores a retry and a backup as events that changed no status', async () => {
+    expect(await post([], [{ ...event, key: 'r1', kind: 'ai_retry' }, { ...event, key: 'b1', kind: 'backup_used' }])).toEqual({ stored: 2, duplicates: 0 });
+    expect(h.writes).toHaveLength(1);
+    expect(h.writes[0].sql).toMatch(/value_ms, applied, occurred_at\)[\s\S]*e\.value_ms, false, e\.occurred_at/);
+  });
   it('answers call_limit when nothing of the post has a place, and not for a repeat of stored events', async () => {
     h.eventCount = 500;
     await expect(post([], [now()])).rejects.toMatchObject({ status: 409, code: 'call_limit' });

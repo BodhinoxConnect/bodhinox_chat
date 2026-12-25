@@ -122,6 +122,26 @@ describe.skipIf(!fixtureDatabaseUrls())('voice call start on PostgreSQL (ca1-b)'
     expect(await q('SELECT status, end_reason, agent_id FROM voice_calls WHERE account_id = $1', [a.accountId])).toEqual([{ status: 'missed', end_reason: 'no_agent', agent_id: null }]);
   });
 
+  it('a line removed while the call is stored is line_unknown and stores nothing', async () => {
+    const admin = await fixtureOwnerPool().connect();
+    let reply: ReturnType<typeof postVoice>;
+    try {
+      await admin.query('BEGIN');
+      // As removeVoiceLine: the lock, then the removal.
+      await admin.query('SELECT 1 FROM voice_lines WHERE id = $1 FOR UPDATE', [a.lineId]);
+      await admin.query('UPDATE voice_lines SET deleted_at = now() WHERE id = $1', [a.lineId]);
+      reply = postVoice('inbound', inboundBody(a));
+      await waitsForRow();
+      await admin.query('COMMIT');
+      expect((await reply).body).toEqual({ error: 'line_unknown' });
+    } finally {
+      await admin.query('ROLLBACK');
+      admin.release();
+      await q('UPDATE voice_lines SET deleted_at = NULL WHERE id = $1', [a.lineId]);
+    }
+    expect(await calls(a)).toEqual([]);
+  });
+
   it('session: an agent that was deleted since the grant is no_agent', async () => {
     const [{ id }] = await q<{ id: string }>("INSERT INTO ai_agents(account_id, name, enabled) VALUES($1, 'Short-lived', true) RETURNING id::text", [a.accountId]);
     await q('INSERT INTO voice_agent_profiles(account_id, agent_id, enabled) VALUES($1, $2, true)', [a.accountId, id]);

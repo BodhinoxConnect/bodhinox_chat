@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { lineCli } from './line-cli';
-import { activateVoiceLine, createVoiceLine, pauseVoiceLine, VoiceLineError, VoiceLineStepError } from './lines';
+import { activateVoiceLine, createVoiceLine, pauseVoiceLine, removeVoiceLine, VoiceLineError, VoiceLineStepError } from './lines';
 
 const rows = vi.hoisted(() => ({ lines: [] as unknown[], accounts: [] as string[] }));
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => 'worker', getPrisma: () => { throw new Error('not the app role'); }, disconnectDatabases: vi.fn() }));
@@ -14,7 +14,7 @@ vi.mock('@/lib/db/tenant', () => ({
   }),
 }));
 vi.mock('./lines', async (original) => ({
-  ...await original<typeof import('./lines')>(), createVoiceLine: vi.fn(), activateVoiceLine: vi.fn(), pauseVoiceLine: vi.fn(),
+  ...await original<typeof import('./lines')>(), createVoiceLine: vi.fn(), activateVoiceLine: vi.fn(), pauseVoiceLine: vi.fn(), removeVoiceLine: vi.fn(),
 }));
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111', LINE = '22222222-2222-4222-8222-222222222222', AGENT = '33333333-3333-4333-8333-333333333333';
@@ -35,6 +35,7 @@ beforeEach(() => {
   vi.mocked(createVoiceLine).mockResolvedValue({ id: LINE });
   vi.mocked(activateVoiceLine).mockResolvedValue(undefined);
   vi.mocked(pauseVoiceLine).mockResolvedValue(undefined);
+  vi.mocked(removeVoiceLine).mockResolvedValue(undefined);
 });
 
 describe('voice line command', () => {
@@ -78,6 +79,15 @@ describe('voice line command', () => {
     expect(pauseVoiceLine).toHaveBeenCalledExactlyOnceWith({ accountId: ACCOUNT }, LINE);
   });
 
+  it('removes a line, and says why it did not', async () => {
+    expect(await cli('remove', '--account', ACCOUNT, '--line', LINE)).toMatchObject({ code: 0, err: '' });
+    expect(removeVoiceLine).toHaveBeenCalledExactlyOnceWith({ accountId: ACCOUNT }, LINE);
+    for (const code of ['wrong_status', 'calls_running'] as const) {
+      vi.mocked(removeVoiceLine).mockRejectedValueOnce(new VoiceLineStepError(code));
+      expect(await cli('remove', '--account', ACCOUNT, '--line', LINE)).toMatchObject({ code: 1, out: '', err: expect.stringContaining(`(${code})`) });
+    }
+  });
+
   it.each([
     ['no action', []],
     ['an unknown action', ['delete', '--account', ACCOUNT]],
@@ -87,13 +97,14 @@ describe('voice line command', () => {
     ['an option of another action', ['pause', '--account', ACCOUNT, '--line', LINE, '--agent', AGENT]],
     ['an extra word', ['list', '--account', ACCOUNT, 'now']],
     ['an account that is not an id', ['list', '--account', 'ours']],
+    ['a removal without its line', ['remove', '--account', ACCOUNT]],
     ['a line that is not an id', ['pause', '--account', ACCOUNT, '--line', '1']],
     ['a time without a zone', ACTIVATE.map((v) => (v === '2027-03-20T09:40:10Z' ? '2027-03-20T09:40' : v))],
     ['a time that does not exist', ACTIVATE.map((v) => (v === '2027-03-20T09:40:10Z' ? '2027-13-20T09:40Z' : v))],
   ])('refuses %s before anything runs', async (_, argv) => {
     expect(await cli(...argv)).toMatchObject({ code: 2, out: '', err: expect.stringMatching(/^Wrong use: /) });
     expect(rows.accounts).toEqual([]);
-    for (const step of [createVoiceLine, activateVoiceLine, pauseVoiceLine]) expect(step).not.toHaveBeenCalled();
+    for (const step of [createVoiceLine, activateVoiceLine, pauseVoiceLine, removeVoiceLine]) expect(step).not.toHaveBeenCalled();
   });
 
   it('says why a step was refused, and never prints the text of an unexpected error', async () => {
@@ -103,6 +114,8 @@ describe('voice line command', () => {
     expect((await cli(...ADD)).err).toBe('Refused (plan_limit): Not in this plan.');
     vi.mocked(activateVoiceLine).mockRejectedValueOnce(new VoiceLineStepError('no_unanswered_record'));
     expect(await cli(...ACTIVATE)).toMatchObject({ code: 1, out: '', err: expect.stringContaining('(no_unanswered_record)') });
+    vi.mocked(activateVoiceLine).mockRejectedValueOnce(new VoiceLineStepError('answered_elsewhere'));
+    expect(await cli(...ACTIVATE)).toMatchObject({ code: 1, out: '', err: expect.stringContaining('(answered_elsewhere)') });
     vi.mocked(createVoiceLine).mockRejectedValueOnce(new Error(`Raw query failed: Key (phone_number)=(${NUMBER}) at postgres://user:secret@db`));
     const failed = await cli(...ADD);
     expect(failed.code).toBe(1);

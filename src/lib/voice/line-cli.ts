@@ -5,6 +5,7 @@
  *   npx tsx src/lib/voice/line-cli.ts add      --account <id> --label <text> --number +91... --trunk <LiveKit trunk id>
  *   npx tsx src/lib/voice/line-cli.ts activate --account <id> --line <id> --agent <id> --direct-sip-refused-at <time> --call-rang-at <time>
  *   npx tsx src/lib/voice/line-cli.ts pause    --account <id> --line <id>
+ *   npx tsx src/lib/voice/line-cli.ts remove   --account <id> --line <id>
  *
  * Times need a zone: 2027-03-20T15:04+05:30 or 2027-03-20T09:34Z. It takes no password and prints no full phone number: at most
  * the last four digits, and of an unexpected error only its name.
@@ -14,13 +15,14 @@ import { config } from 'dotenv';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import { activateVoiceLine, createVoiceLine, pauseVoiceLine, VoiceLineError, VoiceLineStepError } from './lines';
+import { activateVoiceLine, createVoiceLine, pauseVoiceLine, removeVoiceLine, VoiceLineError, VoiceLineStepError } from './lines';
 
 const ACTIONS = {
   list: ['account'],
   add: ['account', 'label', 'number', 'trunk'],
   activate: ['account', 'line', 'agent', 'direct-sip-refused-at', 'call-rang-at'],
   pause: ['account', 'line'],
+  remove: ['account', 'line'],
 } as const;
 type Action = keyof typeof ACTIONS;
 
@@ -31,11 +33,13 @@ const HELP: Record<VoiceLineError['code'] | VoiceLineStepError['code'], string> 
   already_in_use: 'the number or the trunk is already on a live line',
   invalid_test_times: 'both outside tests must be in the past and less than 24 hours old: repeat them',
   line_not_found: 'this workspace has no such line',
-  wrong_status: 'only a pending or paused line can be activated, and only an active one paused',
+  wrong_status: 'only a pending or paused line can be activated or removed, and only an active one paused',
   no_trunk: 'the line has no LiveKit trunk',
   voice_off: 'voice is off in this workspace (Settings > AI phone calls)',
   agent_not_ready: 'the agent is not in this workspace, or it or its voice is switched off',
   no_unanswered_record: 'no call record from Plivo in the last 24 hours shows an unanswered call on this line: wait for the record of the outside call, or repeat it',
+  answered_elsewhere: 'Plivo has a call of the last 24 hours on this line that was answered, but not by our agent, or is still being checked: check what the number is connected to, or wait 15 minutes',
+  calls_running: 'a call on this line is still running: wait until it has ended',
 };
 
 class UsageError extends Error {}
@@ -106,6 +110,10 @@ async function run(argv: string[], print: (line: string) => void): Promise<void>
     case 'pause':
       await pauseVoiceLine({ accountId }, id('line'));
       print('Paused. New calls are refused; running calls go on.');
+      return;
+    case 'remove':
+      await removeVoiceLine({ accountId }, id('line'));
+      print('Removed. The number and the trunk can be added again.');
   }
 }
 

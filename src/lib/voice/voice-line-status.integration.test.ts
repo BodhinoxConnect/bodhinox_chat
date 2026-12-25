@@ -148,6 +148,9 @@ describe.skipIf(!connectionString)("the phone company's reports on PostgreSQL (c
     const now = await lineIn(B, { phone_number: number, status: 'pending', created_at: ago(90) });
     const at = (when: Date, phone = number) => as('worker', 'SELECT account_id::text, line_id::text, line_status FROM crm_voice_line_for_provider($1,$2)', [phone, when]);
     expect(await at(ago(200))).toEqual([{ account_id: A, line_id: old.id, line_status: 'removed' }]);
+    // Removed before it ever took calls: no call to it is one we missed.
+    await all("UPDATE voice_lines SET status='pending' WHERE id=$1", [old.id]);
+    expect(await at(ago(200))).toEqual([{ account_id: A, line_id: old.id, line_status: 'pending' }]);
     expect(await at(ago(10))).toEqual([{ account_id: B, line_id: now.id, line_status: 'pending' }]);
     // Before it was ours, between the two, and another number.
     for (const nobody of [at(ago(400)), at(ago(95)), at(ago(10), '919999999999')]) expect(await nobody).toEqual([]);
@@ -221,15 +224,19 @@ describe.skipIf(!connectionString)("the phone company's reports on PostgreSQL (c
     });
 
     it('unseen and blocked calls count once, also when a webhook and a record both came', async () => {
+      const line_id = (await lineIn(A)).id;
       const before = await ops();
       await receiptIn(finished('unseen', { row_expected: false }));
       await receiptIn(finished('unseen', { row_expected: null }));
       await receiptIn(finished('matched', { row_expected: true }));
       await receiptIn(finished('unseen', { row_expected: true, received_at: ago(90), processed_at: ago(61) }));
-      await receiptIn({ hangup_code: 4590, received_at: ago(61) });
+      await receiptIn({ line_id, hangup_code: 4590, received_at: ago(61) });
+      // The same code on a number that is no line of ours.
+      await receiptIn(finished('no_line', { hangup_code: 4590 }));
+      await receiptIn(finished('outbound', { hangup_code: 4590, direction: 'outbound' }));
       expect(delta(before, await ops(), ['read_to_age_s'])).toEqual({});
       const call_uuid = `t${seed}-${randomUUID()}`;
-      for (const source of ['webhook', 'record']) await receiptIn(finished('unseen', { source, call_uuid, row_expected: true, hangup_code: 4590 }));
+      for (const source of ['webhook', 'record']) await receiptIn(finished('unseen', { source, call_uuid, line_id, row_expected: true, hangup_code: 4590 }));
       expect(delta(before, await ops(), ['read_to_age_s'])).toEqual({ unseen_1h: 1, india_block_1h: 1 });
     });
 
@@ -283,7 +290,8 @@ describe.skipIf(!connectionString)("the phone company's reports on PostgreSQL (c
       await receiptIn(finished('unseen', { row_expected: true, line_id: line.id }));
       await receiptIn(finished('unseen', { row_expected: false, line_id: line.id }));
       for (const outcome of ['ambiguous', 'disagrees', 'duration_gap']) await receiptIn(finished(outcome, { line_id: line.id }));
-      await receiptIn(finished('matched', { hangup_code: 4590, initiated_at: ago(2 * 1440), ended_at: ago(2 * 1440 - 1), received_at: ago(2 * 1440 - 2) }));
+      await receiptIn(finished('matched', { line_id: line.id, hangup_code: 4590, initiated_at: ago(2 * 1440), ended_at: ago(2 * 1440 - 1), received_at: ago(2 * 1440 - 2) }));
+      await receiptIn(finished('no_line', { hangup_code: 4590 }));
       await receiptIn({ source: 'webhook' });
 
       const after = await summary();
@@ -332,7 +340,10 @@ describe.skipIf(!connectionString)("the phone company's reports on PostgreSQL (c
         initiated_at: ago(8), answered_at: ago(8), ended_at: ago(7), hangup_code: 4590, row_expected: true }));
       await receiptIn(finished('unseen', { ...report, call_uuid: lost, initiated_at: ago(6), ended_at: ago(5), hangup_code: 3000, row_expected: false }));
       await receiptIn({ line_number: line.number, caller_number: caller });
-      const rows = (await problems()).filter((p) => p.account_id === A || p.account_id === B);
+      const other = `t${seed}-other-000`;
+      await receiptIn(finished('no_line', { call_uuid: other, hangup_code: 4590 }));
+      const listed = await problems(), rows = listed.filter((p) => p.account_id === A || p.account_id === B);
+      expect(listed.filter((p) => p.call_uuid === other)).toEqual([]);
       expect(rows.map(({ at, account_name, ...rest }) => { expect(at).toBeInstanceOf(Date); expect(account_name).toMatch(/^Line status [AB]$/); return rest; })).toEqual([
         { account_id: A, kind: 'unseen', provider_code: 3000, call_status: null, call_id: null, call_uuid: lost, answered: false, row_expected: false },
         { account_id: A, kind: 'disagrees', provider_code: 4590, call_status: 'missed', call_id: answered, call_uuid: seen, answered: true, row_expected: true },

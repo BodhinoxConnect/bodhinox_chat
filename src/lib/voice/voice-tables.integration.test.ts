@@ -350,7 +350,7 @@ describe.skipIf(!connectionString)('AI calling tables on PostgreSQL (ca1-a)', { 
     it('a member deletes a contact: its calls stay with every word, unlinked, and carry the number so an erasure still finds them', async () => {
       const numbered = (phone: string | null) => idOf('INSERT INTO contacts(account_id,user_id,phone,email,name) VALUES($1,$2,$3,$4,$5) RETURNING id', [A, ownerA, phone ?? '', phone ? null : `none-${seed}@example.invalid`, 'Caller']);
       const contact = await numbered(`+9197100${seed.slice(-5)}`), zeros = await numbered(`009196100${seed.slice(-5)}`), without = await numbered(null);
-      const done: Row = { status: 'completed', answered_at: new Date(), started_at: new Date(), ended_at: new Date(), duration_seconds: 61 };
+      const at = new Date(), done: Row = { status: 'completed', started_at: at, answered_at: at, ended_at: at, duration_seconds: 61 };
       const calls = [await callIn(A, { contact_id: contact, ...done }), await callIn(A, { contact_id: contact }), await callIn(A, { contact_id: zeros }), await callIn(A, { contact_id: without })];
       await run('worker', A, turn, [calls[0], 0, 'Hello']);
       const minutes = async () => Number((await one("SELECT crm_platform_usage_value($1,'voice_minutes_included') AS v", [A])).v);

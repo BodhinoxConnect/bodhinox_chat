@@ -2,7 +2,7 @@
 // no session cookie, so the proxy's mutation check does not run; the request is authenticated only by Plivo's V3
 // signature over OUR fixed address (APP_URL, never the Host header) and the form parameters.
 //
-// Order of work: off (503) without PLIVO_AUTH_TOKEN or a public address; the exact query and content type; a 64 KB body
+// Order of work: off (503) on staging and without PLIVO_AUTH_TOKEN or a public address; the exact query and content type; a 64 KB body
 // read within 5 s; no parameter name twice; the signature; and only then the rate limit, so unsigned traffic can never
 // use up the budget real deliveries share (the cap and one HMAC are the whole cost of a forged request, and no database
 // is touched before a valid signature). A verified end of a call is reduced to ids, numbers, times and codes and stored
@@ -20,6 +20,7 @@
 import { NextResponse } from 'next/server';
 import { BodyTimeoutError, BodyTooLargeError, readBoundedBody } from '@/lib/api/bounded-body';
 import { appOrigin } from '@/lib/auth/csrf';
+import { isStaging } from '@/lib/runtime/app-env';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { endedCallFromWebhook, persistProviderReceipts } from '@/lib/voice/provider-receipts';
 import {
@@ -61,7 +62,7 @@ function formParams(body: Uint8Array): Map<string, string> | null {
 
 export async function POST(request: Request) {
   const authToken = process.env.PLIVO_AUTH_TOKEN?.trim(), address = fixedAddress();
-  if (!authToken || !address) return reply(503, 'Plivo is not configured');
+  if (isStaging() || !authToken || !address) return reply(503, 'Plivo is not configured');
 
   const type = request.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
   if (new URL(request.url).search !== PLIVO_HOOK_QUERY || type !== 'application/x-www-form-urlencoded') return reply(400, 'Invalid request');

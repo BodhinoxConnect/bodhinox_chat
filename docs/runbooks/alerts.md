@@ -24,10 +24,10 @@ Requirement ids: OPS-01. Env var names only; no secrets, tenant ids or customer 
 | `checks.ops` = `unavailable` | degraded: ops query failed or > 2 s (its counts use the partial indexes from `20261113090400`..`090600`) | check DB load; incident-response |
 | `checks.migrations.latest` | compare with the release's newest migration after deploy | release-rollback |
 | `checks.voice` = `unknown` | none: the voice query failed or took over 1 s (or the migration `20270401211000` is not there yet). The other checks are not affected, but no voice alert can come | check DB load; compare `checks.migrations.latest` |
-| `checks.voice.activeLines` > 0 and `readToAgeS` > 900 or null | degraded (failing check `voice_provider_check`): calls cannot be confirmed, because Plivo cannot be reached or a backlog of records is unread | Voice health page for the error word; voice-line |
+| `checks.voice.activeLines` > 0 and `readToAgeS` > 900 or null (300 to 420 is normal) | degraded (failing check `voice_provider_check`): calls cannot be confirmed, because Plivo cannot be reached or a backlog of records is unread | Voice health page for the error word; voice-line |
 | `checks.voice.unconfirmed1h` > 0 | degraded (`voice_unconfirmed`): a phone call became "not confirmed". Plivo does not know it, or says nobody answered a call for which we have a conversation. Either an invented call or broken matching | voice-line §repair |
 | `checks.voice.unseen1h` > 0 | degraded (`voice_unseen`): Plivo has a call we should have a record of, and we have none. A customer called | Voice health page, "calls we missed"; voice-line |
-| `checks.voice.indiaBlock1h` > 0 | degraded (`voice_india_block`): Plivo ended a call with code 4590, because its media left India | plan decision 10: consider LiveKit Scale |
+| `checks.voice.indiaBlock1h` > 0 | degraded (`voice_india_block`): Plivo ended a call to one of our lines with code 4590, because its media left India | plan decision 10: consider LiveKit Scale |
 | `checks.voice.busy1h` > 0 | degraded (`voice_busy`): callers were turned away with `platform_busy` (browser test calls are not counted) | raise the provider limits first, then ours |
 | `checks.voice.stuck` > 0 | degraded (`voice_stuck`): a call is still open 5 minutes after the sweep should have closed it | delayed-jobs (`voice.calls_sweep`) |
 | `checks.memory.web.ok=false` / `checks.memory.worker.ok=false` | degraded: memory use at or above `MEMORY_DEGRADED_PCT` (85) | see Memory below |

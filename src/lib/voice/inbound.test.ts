@@ -264,6 +264,19 @@ describe('inbound: a grant', () => {
   });
 });
 
+describe('inbound: a line that changes while the call is stored', () => {
+  it('removed: nothing is kept and no token is issued', async () => {
+    onInsert = () => { db.line = null; };
+    expect(await refusal(inbound())).toMatch(/line_unknown$/);
+    expect([committed, h.tokens.issue.mock.calls.length]).toEqual([0, 0]);
+  });
+  it('paused: refused like a call to a paused line', async () => {
+    onInsert = () => { db.line!.status = 'paused'; };
+    expect(await refusal(inbound())).toMatch(/line_paused$/);
+    expect([committed, h.tokens.issue.mock.calls.length]).toEqual([1, 0]);
+  });
+});
+
 describe('inbound: held for more than 5 s', () => {
   it('grants nothing when it is late before the transaction, or becomes late inside it', async () => {
     expect(await refusal(inbound({}, Date.now() - 5_001))).toBe('503 unavailable');
@@ -278,6 +291,8 @@ describe('inbound: held for more than 5 s', () => {
     h.tenant.mockRejectedValue(Object.assign(new Error('x'), { code: 'P2028' }));
     expect(await refusal(inbound({}, Date.now() - 3_000))).toBe('503 unavailable');
     expect(h.tenant.mock.calls[0][3].timeoutMs).toBeLessThanOrEqual(2_000);
+    // The wait for a free connection comes on top of the transaction's own time.
+    expect(h.tenant.mock.calls[0][3].maxWaitMs).toBeLessThanOrEqual(2_000);
   });
   it('another error stays an error', async () => {
     h.tenant.mockRejectedValue(new Error('broken'));
