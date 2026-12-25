@@ -74,6 +74,7 @@ const KNOWN_APP_READABLE_SECRETS: Record<string, string> = {
   "incoming_hooks.token_prefix": "first 8 characters of the link's secret, shown in settings to tell links apart; the hash is not app-readable",
   "external_booking_connections.token_prefix": "first characters of the booking-app address, returned to admins only; the hash is not app-readable",
   "jobs.lease_token": "queue fencing token, not a credential",
+  "push_devices.token_hash": "hash only; finds the member's own phone again. The encrypted token itself is not app-readable",
   "shop_domains.token": "DNS verification value, published in the seller's public TXT record and shown to them; not a credential",
   "storefront_sessions.token_hash": "hash only; storefront session lookup",
   "webhook_endpoints.secret": "tenant webhook signing secret; read server-side to sign deliveries",

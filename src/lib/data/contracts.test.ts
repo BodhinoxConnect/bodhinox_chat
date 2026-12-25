@@ -512,6 +512,7 @@ describe('fixed CRM resource authorization', () => {
       // Settings redesign: own quiet hours and language, browser push devices and queue.
       'member_preferences',
       'push_subscriptions',
+      'push_devices',
       'notification_push_queue',
     ]) {
       expect(() => getResource(table, true)).toThrow();
