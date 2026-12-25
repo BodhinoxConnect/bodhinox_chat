@@ -560,6 +560,7 @@ export const EXEMPT: Record<string, string> = {
   'payments/payu/webhook/[accountId]': 'signature-authenticated webhook: worker-db route test',
   'fulfilment/tracking/[accountId]': 'signature-authenticated webhook: worker-db route test',
   'integrations/woocommerce/webhook/[storeId]': 'signature-authenticated webhook: worker-db route test',
+  'integrations/sms/webhook/[connectionId]': 'signature-authenticated webhook: worker-db route test',
   'integrations/woocommerce/cart/[storeId]': 'signature-authenticated cart snapshots, no session: woocommerce/cart.integration.test.ts',
   'integrations/crm/[provider]': 'fixed CRM name, not an id; the workspace comes from the session: crm.integration.test.ts',
   'integrations/crm/[provider]/connect': 'fixed CRM name, not an id; the workspace comes from the session: crm.integration.test.ts',
