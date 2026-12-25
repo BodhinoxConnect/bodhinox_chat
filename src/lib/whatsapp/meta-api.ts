@@ -523,6 +523,8 @@ export interface SendTextMessageArgs {
   /** Meta's message_id of the message being replied to. Adds a `context` field
    *  so WhatsApp renders the new message as a reply with a quote preview. */
   contextMessageId?: string
+  /** true asks WhatsApp to show a preview of the first link (`preview_url`). Otherwise the field is not sent. */
+  linkPreview?: boolean
 }
 
 /**
@@ -532,13 +534,13 @@ export interface SendTextMessageArgs {
 export async function sendTextMessage(
   args: SendTextMessageArgs
 ): Promise<MetaSendResult> {
-  const { phoneNumberId, accessToken, to, text, contextMessageId } = args
+  const { phoneNumberId, accessToken, to, text, contextMessageId, linkPreview } = args
   const url = `${META_API_BASE}/${phoneNumberId}/messages`
   const body: Record<string, unknown> = {
     messaging_product: 'whatsapp',
     ...recipientFields(to),
     type: 'text',
-    text: { body: text },
+    text: { body: text, ...(linkPreview === true ? { preview_url: true } : {}) },
   }
   if (contextMessageId) {
     body.context = { message_id: contextMessageId }
