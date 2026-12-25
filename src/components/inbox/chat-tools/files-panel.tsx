@@ -80,6 +80,8 @@ export function FilesPanel({ conversationId, contactLabel, onShowInChat, onClose
         <SegmentedControl
           size="sm"
           aria-label={t('files.kinds')}
+          // Narrower choices, so all four fit the panel's width.
+          className="[&_[role=radio]]:px-2"
           value={kind}
           onValueChange={setKind}
           options={KINDS.map((value) => ({ value, label: t(`files.${value}`) }))}

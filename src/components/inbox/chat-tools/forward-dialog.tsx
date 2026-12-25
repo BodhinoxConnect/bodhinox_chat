@@ -149,7 +149,7 @@ export function ForwardDialog({ messages, onClose }: {
               <ul className="flex shrink-0 flex-wrap gap-1.5">
                 {[...chosen].map(([id, name]) => (
                   <li key={id} className="bg-primary/10 text-primary inline-flex max-w-full items-center gap-1 rounded-full ps-2.5 text-xs font-medium">
-                    <span className="max-w-40 truncate"><Bdi>{name}</Bdi></span>
+                    <Bdi className="max-w-40 truncate">{name}</Bdi>
                     <button
                       type="button"
                       onClick={() => setChosen((prev) => { const next = new Map(prev); next.delete(id); return next; })}
@@ -183,7 +183,8 @@ export function ForwardDialog({ messages, onClose }: {
                         <Checkbox checked={on} disabled={disabled} onCheckedChange={() => toggle(chat)} />
                         <span aria-hidden className={cn('flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold', avatarTone(chat.contact?.name || name))}>{initials(name)}</span>
                         <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="truncate text-sm font-medium"><Bdi>{name}</Bdi></span>
+                          {/* The name itself is cut, at its own end: a Latin name on an Arabic page keeps its start. */}
+                          <Bdi className="max-w-full self-start truncate text-sm font-medium">{name}</Bdi>
                           {blocked && <span className="text-muted-foreground text-xs">{tThread('blockedBanner')}</span>}
                         </span>
                       </label>

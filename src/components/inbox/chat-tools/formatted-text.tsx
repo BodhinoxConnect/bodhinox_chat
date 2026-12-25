@@ -10,7 +10,7 @@ export const WhatsAppFormatting = Formatting.Provider;
 
 const CODE = 'rounded bg-current/10 px-1 font-mono text-[0.92em]';
 
-function render(parts: TextPart[]): ReactNode {
+function render(parts: TextPart[], inline = false): ReactNode {
   return parts.map((part, index) => {
     switch (part.type) {
       case 'text':
@@ -24,15 +24,19 @@ function render(parts: TextPart[]): ReactNode {
       case 'code':
         return <code key={index} className={CODE}>{part.text}</code>;
       case 'codeblock':
+        if (inline) return <code key={index} className={CODE}>{part.text}</code>;
         // Inside a <p>, so an inline element shown as a block.
         return <code key={index} className="my-1 block rounded-md bg-current/10 px-2 py-1 font-mono text-[0.92em] break-words whitespace-pre-wrap">{part.text}</code>;
     }
   });
 }
 
-/** Memoised: a message is parsed again only when its text changes, not on every render of the thread. */
-export const FormattedText = memo(function FormattedText({ text }: { text: string | null | undefined }) {
+/**
+ * Memoised: a message is parsed again only when its text changes, not on every render of the thread. `inline`: for a line
+ * that must stay one line (the chat list's previews), so a code block is no block of its own.
+ */
+export const FormattedText = memo(function FormattedText({ text, inline }: { text: string | null | undefined; inline?: boolean }) {
   const on = useContext(Formatting);
   if (!on || !text) return text ?? null;
-  return render(parseWhatsAppText(text));
+  return render(parseWhatsAppText(text), inline);
 });

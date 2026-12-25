@@ -1,6 +1,7 @@
-// Browser side of the chat tools (A01): links, stars, files and the reason a forward was refused.
+// Browser side of the chat tools (A01): links, stars, files, mute, unread for me, the list's order and why a forward was refused.
 import { authFetch } from '@/lib/auth/client';
 import type { ChatFile, ChatFilesPage } from '@/lib/inbox/chat-files';
+import { isListSort, type ListSort } from '@/lib/inbox/inbox-filters';
 import { messageFailureReason, sendFailureFields } from '@/lib/inbox/message-failure';
 import type { StarredMessage, StarredPage } from '@/lib/inbox/stars';
 import type { MediaKind } from '@/lib/inbox/media-library';
@@ -23,13 +24,31 @@ async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   return (await res.json()) as T;
 }
 
-export function fetchStars(conversationId: string, cursor: string | null): Promise<StarredPage> {
-  const params = new URLSearchParams({ conversation_id: conversationId, limit: '100', ...(cursor ? { cursor } : {}) });
+/** Sent in this tab when a star was removed outside its chat (the list over all chats), so an open chat reads its stars again. */
+export const STARS_CHANGED = 'bodhinox:stars-changed';
+
+/** One chat's stars, or every chat's with `conversationId` null. */
+export function fetchStars(conversationId: string | null, cursor: string | null): Promise<StarredPage> {
+  const params = new URLSearchParams({ ...(conversationId ? { conversation_id: conversationId, limit: '100' } : { limit: '50' }), ...(cursor ? { cursor } : {}) });
   return getJson<StarredPage>(`/api/inbox/stars?${params}`);
 }
 
-export async function putStar(messageId: string, starred: boolean): Promise<void> {
-  const res = await authFetch(`/api/inbox/messages/${encodeURIComponent(messageId)}/star`, { method: starred ? 'PUT' : 'DELETE' });
+async function toggle(url: string, on: boolean): Promise<void> {
+  const res = await authFetch(url, { method: on ? 'PUT' : 'DELETE' });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+}
+
+export const putStar = (messageId: string, starred: boolean) => toggle(`/api/inbox/messages/${encodeURIComponent(messageId)}/star`, starred);
+export const putMute = (conversationId: string, muted: boolean) => toggle(`/api/conversations/${encodeURIComponent(conversationId)}/mute`, muted);
+export const putUnreadForMe = (conversationId: string, unread: boolean) => toggle(`/api/conversations/${encodeURIComponent(conversationId)}/unread-for-me`, unread);
+
+export const fetchMuted = () => getJson<{ conversation_ids: string[] }>('/api/inbox/muted').then((body) => body.conversation_ids);
+
+const SORT_URL = '/api/account/preferences/inbox-sort';
+/** The member's saved order of the chat list; null when never chosen. */
+export const readListSort = () => getJson<{ sort: unknown }>(SORT_URL).then(({ sort }) => (isListSort(sort) ? sort : null));
+export async function saveListSort(sort: ListSort): Promise<void> {
+  const res = await authFetch(SORT_URL, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sort }) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
 }
 

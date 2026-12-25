@@ -3,7 +3,7 @@
 // A01 (246): the member's starred messages of the open chat, read once per chat (never per message).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Message } from '@/types';
-import { fetchStars, putStar, type StarredMessage } from './chat-tools-api';
+import { fetchStars, putStar, STARS_CHANGED, type StarredMessage } from './chat-tools-api';
 
 const MAX_PAGES = 10;
 type Loaded = { conversationId: string; rows: StarredMessage[]; status: 'ready' | 'error' };
@@ -55,6 +55,13 @@ export function useChatStars(conversationId: string | null, resyncToken: number,
     })();
     return () => { cancelled = true; };
   }, [conversationId, resyncToken, reloads]);
+
+  useEffect(() => {
+    if (!conversationId) return;
+    const onChanged = () => setReloads((n) => n + 1);
+    window.addEventListener(STARS_CHANGED, onChanged);
+    return () => window.removeEventListener(STARS_CHANGED, onChanged);
+  }, [conversationId]);
 
   const current = conversationId && loaded?.conversationId === conversationId ? loaded : null;
   const ids = useMemo(() => new Set(current?.rows.map((row) => row.message_id)), [current]);

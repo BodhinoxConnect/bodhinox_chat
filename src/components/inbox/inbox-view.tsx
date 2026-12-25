@@ -42,7 +42,10 @@ import type {
   ConversationStatus,
 } from '@/types';
 import { useRealtime } from '@/hooks/use-realtime';
-import { ConversationList, type RowAction } from '@/components/inbox/conversation-list';
+import { useMutedChats } from '@/components/inbox/chat-tools/muted-chats';
+import { readsOwnOnly, saveOwnUnread, withOwnUnread } from '@/components/inbox/chat-tools/own-unread';
+import { StarredDialog } from '@/components/inbox/chat-tools/starred-dialog';
+import { ConversationList, type ListTools, type RowAction } from '@/components/inbox/conversation-list';
 import { NewMessageDialog } from '@/components/inbox/new-message-dialog';
 import { composeStore, composeTarget } from '@/components/inbox/open-by-phone';
 import { useAuth } from '@/hooks/use-auth';
@@ -935,9 +938,29 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   // closes (an open chat would read itself straight away).
   const markUnreadInList = useCallback((conversationId: string, unread: boolean) => {
     setConversations((prev) =>
-      prev.map((c) => (c.id === conversationId ? { ...c, unread_count: unread ? Math.max(1, c.unread_count) : 0 } : c))
+      prev.map((c) => (c.id === conversationId
+        // A01: read for the team is read for the member too (the server clears their own mark).
+        ? { ...c, unread_count: unread ? Math.max(1, c.unread_count) : 0, ...(!unread && c.unread_for_me ? { unread_for_me: false } : {}) }
+        : c))
     );
   }, []);
+
+  // A01: the member's own mute and unread mark, and their starred messages over all chats.
+  const { ids: mutedIds, set: setMuted, reload: reloadMuted } = useMutedChats(resyncToken);
+  const [starredOpen, setStarredOpen] = useState(false);
+  const listTools: ListTools | undefined = useMemo(
+    () => (chatToolsOn ? { mutedIds, onBulkMuted: reloadMuted, onOpenStarred: () => setStarredOpen(true) } : undefined),
+    [chatToolsOn, mutedIds, reloadMuted]
+  );
+  const setOwnUnread = useCallback(async (conversationId: string, unread: boolean) => {
+    await saveOwnUnread(conversationId, unread);
+    setConversations((prev) => withOwnUnread(prev, conversationId, unread));
+  }, []);
+  // An opened chat (click, link, search hit) loses the member's own mark, a viewer's too. Asked every time: the mark may
+  // come from another device, and a chat opened by a link does not say whether it has one.
+  useEffect(() => {
+    if (chatToolsOn && activeConversationId) void setOwnUnread(activeConversationId, false).catch(() => undefined);
+  }, [chatToolsOn, activeConversationId, setOwnUnread]);
 
   // Message search: picking a hit opens its conversation (loading it when the
   // list doesn't hold it) and asks the thread to scroll to the message.
@@ -947,6 +970,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   const handleOpenSearchResult = useCallback(
     async (conversationId: string, messageId: string) => {
       setSearchOpen(false);
+      setStarredOpen(false);
       let conv = conversations.find((c) => c.id === conversationId) ?? null;
       if (!conv) {
         const { data, error } = await createClient()
@@ -998,6 +1022,20 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   // A row's right-click menu.
   const handleRowAction = useCallback(async (conversation: Conversation, action: RowAction) => {
     try {
+      if (action === 'mute' || action === 'unmute') {
+        if (!(await setMuted(conversation.id, action === 'mute'))) throw new Error('mute');
+        toast.success(tTools(action === 'mute' ? 'list.mutedDone' : 'list.unmutedDone'));
+        return;
+      }
+      const ownRead = action === 'read' && readsOwnOnly(conversation, canSendMessages);
+      if (action === 'unread-for-me' || ownRead) {
+        await setOwnUnread(conversation.id, !ownRead);
+        // An open chat is being read: marked unread, it closes, as with the team's mark.
+        if (!ownRead && activeIdRef.current === conversation.id) handleCloseConversation();
+        if (listFiltered()) hydrateConversation(conversation.id);
+        toast.success(ownRead ? tRow('markedRead') : tTools('list.unreadMark'));
+        return;
+      }
       if (action === 'read' || action === 'unread') {
         const res = await authFetch(`/api/conversations/${encodeURIComponent(conversation.id)}/unread`, {
           method: 'POST',
@@ -1049,7 +1087,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
     } catch {
       toast.error(tRow('failed'));
     }
-  }, [markUnreadInList, activeConversation?.id, handleCloseConversation, user?.id, handleAssignChange, handleStatusChange, handleConversationPatch, features?.resolve_actions, tRow, tResolve]);
+  }, [markUnreadInList, activeConversation?.id, handleCloseConversation, user?.id, handleAssignChange, handleStatusChange, handleConversationPatch, features?.resolve_actions, tRow, tResolve, tTools, canSendMessages, setMuted, setOwnUnread, hydrateConversation]);
 
   // On mobile (<lg) we show a SINGLE pane — either the list or the
   // thread — rather than cramming both side-by-side. Selecting a
@@ -1166,7 +1204,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
             railSlot={railSlot}
             toolbarSlot={toolbarSlot}
             onNewMessage={canSendMessages ? () => setNewMessageOpen(true) : undefined}
-            onRowAction={canSendMessages ? (conversation, action) => void handleRowAction(conversation, action) : undefined}
+            tools={listTools}
+            onRowAction={canSendMessages || chatToolsOn ? (conversation, action) => void handleRowAction(conversation, action) : undefined}
             onSearchMessages={(query) => {
               setSearchSeed(query);
               setSearchOpen(true);
@@ -1224,6 +1263,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
             jumpRequest={jumpRequestFor(jumpRequest ?? linkJump, activeConversation?.id)}
             instagramHumanAgent={instagramHumanAgent}
             onMarkedUnread={handleMarkedUnread}
+            muted={activeConversation ? mutedIds.has(activeConversation.id) : false}
+            onOwnAction={activeConversation ? (action) => void handleRowAction(activeConversation, action) : undefined}
             onContactUpdated={handleContactUpdated}
             onConversationPatch={handleConversationPatch}
             features={features}
@@ -1289,6 +1330,14 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
         initialSearch={composeDigits ?? undefined}
         notice={composeDigits ? tNew('noChatYet') : undefined}
       />
+
+      {chatToolsOn && (
+        <StarredDialog
+          open={starredOpen}
+          onOpenChange={setStarredOpen}
+          onOpenMessage={(conversationId, messageId) => void handleOpenSearchResult(conversationId, messageId)}
+        />
+      )}
 
       <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
         {/* Spotlight-style: anchored near the top so it does not jump as results come in. */}

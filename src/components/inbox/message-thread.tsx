@@ -74,6 +74,7 @@ import {
   ChevronLeft,
   PanelRight,
   Bell,
+  BellOff,
   StickyNote,
   RotateCcw,
   MoreHorizontal,
@@ -237,6 +238,9 @@ interface MessageThreadProps {
   instagramHumanAgent?: boolean;
   /** Marked unread from the More menu: the page updates its list and closes the chat (an open chat reads itself). */
   onMarkedUnread?: (conversationId: string) => void;
+  /** A01: the member muted this chat, and the menu's own actions (mute; unread for me closes the chat, as above). */
+  muted?: boolean;
+  onOwnAction?: (action: 'mute' | 'unmute' | 'unread-for-me') => void;
   /** The contact changed here (blocked or unblocked). */
   onContactUpdated?: (contact: Contact) => void;
   /** Fields of the conversation changed here (automation paused or resumed). */
@@ -385,6 +389,8 @@ export function MessageThread({
   jumpRequest = null,
   instagramHumanAgent = false,
   onMarkedUnread,
+  muted = false,
+  onOwnAction,
   onContactUpdated,
   onConversationPatch,
   features,
@@ -2193,6 +2199,18 @@ export function MessageThread({
                     <PanelIcon icon={Link2} tone="slate" />
                     {tTools('copyLink')}
                   </DropdownMenuItem>
+                  {onOwnAction && (
+                    <>
+                      <DropdownMenuItem onClick={() => onOwnAction('unread-for-me')} className="text-sm" data-thread-tool="unread-for-me">
+                        <PanelIcon icon={Mail} tone="blue" />
+                        {tTools('list.unreadForMe')}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => onOwnAction(muted ? 'unmute' : 'mute')} className="text-sm" data-thread-tool="mute">
+                        <PanelIcon icon={muted ? Bell : BellOff} tone="violet" />
+                        {tTools(muted ? 'list.unmute' : 'list.mute')}
+                      </DropdownMenuItem>
+                    </>
+                  )}
                 </>
               )}
               <DropdownMenuSeparator className="bg-border" />
