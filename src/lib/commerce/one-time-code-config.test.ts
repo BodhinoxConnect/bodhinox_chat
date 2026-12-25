@@ -53,6 +53,34 @@ describe('one-time codes (backlog 341)', () => {
     expect([makesDiscountCodes({ on_success_actions: [code] }), makesDiscountCodes({ actions: [{ type: 'set_field' }] }), makesDiscountCodes(null)]).toEqual([true, false, false]);
   });
 
+  it('warns when the flow can wait longer than the code lives before the message with it', () => {
+    const waits = (between: Record<string, unknown>[], action: object = code, policy?: object) => {
+      const list = nodes(action) as unknown as { node_key: string; node_type: string; config: Record<string, unknown> }[];
+      const chain = between.map((n, i) => ({ node_key: `w${i}`, node_type: String(n.type), config: { ...n, type: undefined, next_node_key: i + 1 < between.length ? `w${i + 1}` : 'say' } }));
+      if (chain.length) list[1].config.next_node_key = 'w0';
+      const found = validateFlowForActivation({ name: 'F', trigger_type: 'manual', trigger_config: {}, entry_node_id: 'start', fallback_policy: policy } as Parameters<typeof validateFlowForActivation>[0],
+        [...list, ...chain] as Parameters<typeof validateFlowForActivation>[1], { oneTimeCodes: true });
+      return found.filter((i) => i.node_key === 'act').map((i) => i.severity);
+    };
+    const days = (amount: number, over = {}) => ({ type: 'smart_delay', mode: 'duration', amount, unit: 'days', ...over });
+    const ask = (over = {}) => ({ type: 'collect_input', prompt_text: 'Size?', var_key: 'size', ...over });
+    expect(waits([])).toEqual([]);
+    expect(waits([days(2)])).toEqual([]);
+    expect(waits([days(3)])).toEqual(['warning']);
+    expect(waits([days(1), days(1), ask()])).toEqual(['warning']);
+    // A question waits as long as the flow's own time limit, or its timeout.
+    expect(waits([ask()])).toEqual([]);
+    expect(waits([ask()], code, { on_timeout_hours: 72 })).toEqual(['warning']);
+    expect(waits([ask({ timeout_minutes: 60, after_timeout: 'end' })], code, { on_timeout_hours: 72 })).toEqual([]);
+    // A date is not known here, and allowed hours can add a day.
+    expect(waits([{ type: 'smart_delay', mode: 'until_date', date: '2027-05-01' }])).toEqual(['warning']);
+    expect(waits([days(2, { send_window: { from: '09:00', to: '10:00', weekdays: [] } })])).toEqual(['warning']);
+    // A loop that can go round for ever ends too.
+    expect(waits([ask({ timeout_minutes: 60, after_timeout: 'w0' })])).toEqual(['warning']);
+    // Nothing after the wait shows the code.
+    expect(waits([days(3)], { ...code, var_key: 'other' })).toEqual([]);
+  });
+
   it('shows the action in the picker only when it may be used', () => {
     expect(FLOW_ACTION_GROUPS.create_discount_code).toBe('contact');
     const offered = (on: boolean) => JSON.stringify(actionPickerGroups(false, false, false, on)).includes('create_discount_code');

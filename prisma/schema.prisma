@@ -777,6 +777,7 @@ model flow_runs {
   // 20270216100100: the partial index flow_runs_account_failed_ended_idx (WHERE status='failed') is owned by the SQL.
   // 20261110100300: the partial index flow_runs_version_active_idx (WHERE status='active') is owned by the SQL.
   // 20270127100400: idx_one_active_chat_run_per_conversation (WHERE status='active' AND run_kind='chat') is owned by the SQL.
+  @@index([account_id, contact_id], map: "flow_runs_contact_idx")
   @@unique([account_id, id])
 }
 

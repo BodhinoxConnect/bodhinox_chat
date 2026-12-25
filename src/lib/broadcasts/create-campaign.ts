@@ -359,7 +359,7 @@ function paramsSql(accountId:string,input:Pick<CampaignInput,'variables'>,keys:s
 export function assertOneTimeCodes(versions:{template:ReturnType<typeof assertMessageTemplate>;variables:CampaignInput['variables'];extras:CampaignSendExtras}[]):boolean{
   let used=false;
   for(const {template,variables,extras} of versions){
-    const inText=Object.values(variables).some(v=>v.type==='static'&&v.value.includes(ONE_TIME_CODE_TOKEN));
+    const inText=Object.values(variables).some(v=>(v.type==='static'?v.value:v.fallback)?.includes(ONE_TIME_CODE_TOKEN));
     if(!inText&&!extras.oneTimeCode)continue;
     if(!oneTimeCodesEnabled())invalid('One-time codes are not available');
     if(!extras.oneTimeCode)invalid('Set the percent and the hours of the one-time code');
@@ -529,6 +529,8 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
       // Each person's code is a coupon, and only admins create those (POST /api/commerce/coupons).
       if(membership[0].role==='agent')throw new ForbiddenError('Only an admin can send a campaign with one-time codes');
       if(!(await checkoutOpenTx(tx,scope.accountId)))invalid('One-time codes need your shop checkout: turn it on in Commerce first');
+      // One code per row would give a person on several rows several codes.
+      if(input.audience.allowDuplicates)invalid('One-time codes do not work when the CSV sends once per row: turn off "Allow duplicate numbers"');
     }
     const holdout=abTest?.holdout??null;
     if(holdout&&versionB){

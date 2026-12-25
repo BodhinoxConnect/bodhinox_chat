@@ -37,6 +37,8 @@ import { aiReplyEdges, aiReplyIssues, aiReplyMaxTurns, aiReplyWaits } from "./ai
 import { conversionEdges, conversionIssues } from "./conversion-node";
 import { storefrontLinkEdges, storefrontLinkIssues } from "./storefront-link-validation";
 import { parseDateInput } from "./input-formats";
+import { maxWaitMs } from "./nodes/smart-delay";
+import { readOneTimeCode } from "@/lib/commerce/one-time-code-config";
 import { ANSWER_EXPIRY_MAX_HOURS, answerExpiry, isValidExpiryHours } from "./answer-expiry";
 import { nodeAvailableOn, scopeChannels, triggerAvailableOn } from "@/lib/channels/capabilities";
 import { webchatIssues, webchatStepIssue } from "./webchat-validation";
@@ -237,6 +239,7 @@ export function validateFlowForActivation(
   }
   issues.push(...emailConsentIssues(nodes, flow.channel_scope === "instagram"));
   issues.push(...consentStepIssues(nodes, outgoingEdges));
+  issues.push(...discountCodeWaitIssues(nodes, runTimeoutHours));
   issues.push(...channelScopeIssues(flow.channel_scope, flow.trigger_type, nodes));
   if (flow.channel_scope === "webchat") issues.push(...webchatIssues(flow, nodes));
   issues.push(...igFlowIssues(flow, nodes, outgoingEdges));
@@ -325,7 +328,7 @@ export function validateFlowForActivation(
   // Provider-gated steps (Phase 12): unpublishable until the workspace has the provider.
   if (context.caps) {
     for (const n of nodes) {
-      issues.push(...discountCodeIssues(n, context.caps.commerce));
+      issues.push(...discountCodeIssues(n, context.caps.couponCheckout ?? context.caps.commerce));
       const capability = nodeCapabilityBlock(n.node_type, context.caps);
       if (capability) {
         issues.push({ severity: "error", scope: "node", node_key: n.node_key, field: "node_type", code: "capabilityUnavailable", capability,
@@ -1695,6 +1698,53 @@ function portIssues(node: NodeInput, knownKeys: Set<string>, field: string, need
     return [{ severity: "error", scope: "node", node_key: node.node_key, field, message: t(missing, { key: String(key) }) }];
   }
   return [];
+}
+
+/** The longest a step can hold a run before the next one, in ms: Infinity when a field or a date decides. */
+function longestHoldMs(node: NodeInput, runTimeoutHours: number): number {
+  if (node.node_type === "smart_delay") return maxWaitMs(node.config) ?? Infinity;
+  if (!waitsForReply(node)) return 0;
+  const { timeout_minutes: minutes, expire_after_hours: hours } = node.config as { timeout_minutes?: unknown; expire_after_hours?: unknown };
+  return (typeof minutes === "number" && minutes > 0 ? minutes / 60 : typeof hours === "number" && hours > 0 ? hours : runTimeoutHours) * 3_600_000;
+}
+
+/**
+ * Backlog 341: a warning when the flow can wait longer than a discount code lives before a step that uses its variable.
+ * Not followed: a connected flow, a copy of the code in another variable, and a send held back by quiet hours.
+ */
+function discountCodeWaitIssues(nodes: NodeInput[], runTimeoutHours = resolveFallbackPolicy({}).on_timeout_hours): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const byKey = new Map(nodes.map((n) => [n.node_key, n]));
+  for (const maker of nodes) {
+    const codes = [maker.config.actions, maker.config.on_success_actions].flatMap((list) => (Array.isArray(list) ? list : []))
+      .filter((a) => a?.type === "create_discount_code" && readOneTimeCode(a) && typeof a.var_key === "string") as { hours: number; var_key: string }[];
+    if (!codes.length) continue;
+    // The longest wait from the code to the moment each later step runs. Still growing after every step was passed once: a loop.
+    const wait = new Map<string, number>([[maker.node_key, 0]]);
+    for (let round = 0, grew = true; grew; round += 1) {
+      grew = false;
+      for (const [key, before] of [...wait]) {
+        const node = byKey.get(key);
+        if (!node) continue;
+        const after = before + (node === maker ? 0 : longestHoldMs(node, runTimeoutHours));
+        for (const next of outgoingEdges(node)) {
+          const target = byKey.get(next);
+          if (!target || target === maker) continue;
+          const total = after + (Number((target.config as NodeTiming).delay_seconds) || 0) * 1000;
+          if (total <= (wait.get(next) ?? -1)) continue;
+          wait.set(next, round > nodes.length ? Infinity : total);
+          grew = true;
+        }
+      }
+    }
+    for (const code of codes) {
+      const uses = new RegExp(`\\{\\{\\s*vars\\.${code.var_key.replace(/\W/g, "")}(?![a-zA-Z0-9_])`);
+      const late = nodes.find((n) => n !== maker && (wait.get(n.node_key) ?? 0) > code.hours * 3_600_000 && uses.test(JSON.stringify(n.config)));
+      if (late) issues.push({ severity: "warning", scope: "node", node_key: maker.node_key, field: maker.node_type === "actions" ? "actions" : "on_success_actions",
+        message: getT("Flows.nodes.actions")("discountCodeMayEnd", { hours: code.hours, key: late.node_key }) });
+    }
+  }
+  return issues;
 }
 
 /** The Failed path of a message step (v1.3-f). An unconnected port is fine: the run then fails as before. */

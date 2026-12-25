@@ -63,6 +63,8 @@ interface Step3Props {
   onSendExtrasChange?: (extras: CampaignSendExtras) => void;
   /** One discount code per person (backlog 341), for admins. */
   oneTimeCodesEnabled?: boolean;
+  /** The CSV sends once per row, which the server refuses together with one-time codes. */
+  duplicatesAllowed?: boolean;
   /** Fallback texts and the missing-value choice (v3.1-a); nothing new shows without it. */
   fallbackEnabled?: boolean;
   missingValues?: MissingValueMode;
@@ -113,6 +115,7 @@ export function Step3Personalize({
   onHeaderMediaUrlChange,
   csvColumns = [],
   oneTimeCodesEnabled = false,
+  duplicatesAllowed = false,
   trackedUrl = '',
   onTrackedUrlChange,
   utmEnabled = false,
@@ -269,6 +272,7 @@ export function Step3Personalize({
   const oneTimeCode = sendExtras.oneTimeCode;
   const offerOneTimeCode = oneTimeCodesEnabled || !!oneTimeCode;
   const oneTimeError = !!oneTimeCode && !readOneTimeCode(oneTimeCode);
+  const oneTimeDuplicates = !!oneTimeCode && duplicatesAllowed;
   const isCodeVariable = (mapping: VariableMapping | undefined) => mapping?.type === 'static' && mapping.value === ONE_TIME_CODE_TOKEN;
   const applyOneTimeCode = () => updateExtras({ oneTimeCode: oneTimeCode ?? { percent: 10, hours: 48 }, couponCode: undefined });
 
@@ -485,6 +489,7 @@ export function Step3Personalize({
           </div>
           <p className="text-xs text-muted-foreground">{t('personalize.oneTimeHint')}</p>
           {oneTimeError && <p className="text-xs text-amber-700 dark:text-amber-400">{t('personalize.oneTimeLimits', ONE_TIME_CODE_LIMITS)}</p>}
+          {oneTimeDuplicates && <p role="alert" className="text-xs text-amber-700 dark:text-amber-400">{t('personalize.oneTimeDuplicates')}</p>}
         </div>
       )}
 
@@ -716,7 +721,7 @@ export function Step3Personalize({
         </Button>
         <Button
           onClick={onNext}
-          disabled={unmappedKeys.length > 0 || headerMediaError !== null || trackedInvalid || locationError || offerError || oneTimeError}
+          disabled={unmappedKeys.length > 0 || headerMediaError !== null || trackedInvalid || locationError || offerError || oneTimeError || oneTimeDuplicates}
           className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
         >
           {t('next')}

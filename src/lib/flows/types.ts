@@ -825,7 +825,7 @@ export type FlowAction =
   | { type: "add_to_email_list"; consent_reply_id: string }
   /**
    * Backlog 341 (ONE_TIME_CODES_ENABLED): makes a discount code that works once, for whoever enters it first, and stores it in
-   * vars[var_key]. One code per run and action: a retry or a second visit of the step gets the same one until it ends.
+   * vars[var_key]. One code per contact and action: a retry, a second visit or a new run gets the same one until it ends.
    */
   | { type: "create_discount_code"; percent: number; hours: number; var_key: string };
 

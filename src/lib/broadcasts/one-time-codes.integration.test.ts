@@ -19,6 +19,7 @@ import { encrypt } from '@/lib/whatsapp/encryption';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type TenantPair } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
 import { chooseAbWinner } from './ab-winner';
+import { releaseAwaitingCampaignNow } from './awaiting-template';
 import { createCampaign } from './create-campaign';
 import { recipientOneTimeCode } from './one-time-codes';
 import { sendCampaignTest } from './test-send';
@@ -191,6 +192,78 @@ describe.skipIf(!fixtureDatabaseUrls())('one-time codes in a campaign on Postgre
     await checkout(true);
     await pass(id, { scope: 'failed', retryId: randomUUID() });
     expect((await rows(id))[off]).toMatchObject({ status: 'sent', code: expect.any(String) });
+  });
+
+  it('makes no code for a person skipped as already paid or by the marketing limit', async () => {
+    vi.stubEnv('SEND_GUARD_ENABLED', 'true');
+    const [paid, limited] = await people(2);
+    const before = await made();
+    const id = await create([paid, limited]);
+    await q(`UPDATE broadcasts SET audience_filter=audience_filter || '{"skipIfPaidSince":[]}'::jsonb WHERE id=$1`, [id]);
+    await q(`INSERT INTO orders(account_id,source,contact_id,currency,subtotal_minor,total_minor,status,payment_method,paid_at)
+      VALUES($1,'manual',$2,'INR',5000,5000,'paid','online',now())`, [pair.a.accountId, paid]);
+    await q('INSERT INTO send_guard_settings(account_id,weekly_marketing_limit,quiet_hours_enabled) VALUES($1,1,false)', [pair.a.accountId]);
+    try {
+      await q("INSERT INTO send_guard_ledger(account_id,contact_id,guard_key,source) VALUES($1,$2,'earlier','flow')", [pair.a.accountId, limited]);
+      await pass(id);
+    } finally { await q('DELETE FROM send_guard_settings WHERE account_id=$1', [pair.a.accountId]); }
+    const after = await rows(id);
+    expect([after[paid], after[limited]].map((r) => [r.status, r.code])).toEqual([['failed', null], ['failed', null]]);
+    expect(after[paid].m).not.toBe(after[limited].m);
+    expect(await made()).toBe(before);
+    expect(sent.whatsapp).not.toHaveBeenCalled();
+  });
+
+  it('makes no code when the plan has no storefront, and refuses the campaign', async () => {
+    const [c] = await people(1);
+    const id = await create([c]);
+    await q(`INSERT INTO account_entitlement_overrides(account_id,features,limits,reason,set_by_email) VALUES($1,'{"storefront":false}','{}','test','x@example.invalid')`, [pair.a.accountId]);
+    try {
+      await pass(id);
+      expect((await rows(id))[c]).toMatchObject({ status: 'failed', code: null });
+      await expect(create([c])).rejects.toThrow('checkout');
+    } finally { await q('DELETE FROM account_entitlement_overrides WHERE account_id=$1', [pair.a.accountId]); }
+  });
+
+  it('gives codes in a campaign that waited for its template', async () => {
+    vi.stubEnv('TEMPLATE_APPROVAL_AUTOSEND_ENABLED', 'true');
+    const [c] = await people(1);
+    await q("UPDATE message_templates SET status='PENDING' WHERE id=$1", [templates.gift_text]);
+    let id = '';
+    try { id = await create([c], { whenApproved: true }); }
+    finally { await q("UPDATE message_templates SET status='APPROVED' WHERE id=$1", [templates.gift_text]); }
+    expect((await rows(id))[c].code).toBeNull();
+    expect((await releaseAwaitingCampaignNow(owner(), id)).outcome.released).toHaveLength(1);
+    await pass(id);
+    const after = (await rows(id))[c];
+    expect(after).toMatchObject({ status: 'sent', code: expect.any(String) });
+    expect(sentTo()[0]).toContain(after.code);
+  });
+
+  it('refuses a CSV that sends once per row, and the placeholder typed as a fallback text', async () => {
+    vi.stubEnv('CAMPAIGN_FALLBACK_VALUES_ENABLED', 'true');
+    const phone = `+9197${seed}900`;
+    const csv = (allowDuplicates: boolean) => ({ audience: { type: 'csv', consentConfirmed: true, allowDuplicates, csvContacts: [{ phone }, { phone }] } });
+    await expect(create([], csv(true))).rejects.toThrow('once per row');
+    const id = await create([], csv(false));
+    expect(Object.keys(await rows(id))).toHaveLength(1);
+    // Without a code the same file is still sent once per row.
+    expect(await create([], { ...csv(true), variables: { '1': { type: 'static', value: 'SAVE20' } }, sendExtras: undefined })).toBeTruthy();
+    const typed = { variables: { '1': { type: 'field', value: 'name', fallback: `Use ${ONE_TIME_CODE_TOKEN}` } } };
+    await expect(create(await people(1), { ...typed, sendExtras: undefined })).rejects.toThrow('percent and the hours');
+  });
+
+  it('stops a code over 50 percent, or one that lasts too long, in the database', async () => {
+    const add = (source: string | null, value: number, hours: number) => q(`INSERT INTO coupons(account_id,code,kind,value,ends_at,max_redemptions,per_contact_limit,auto_source)
+      VALUES($1,$2,'percent',$3,now()+make_interval(hours=>$4),1,1,$5) RETURNING id`, [pair.a.accountId, `T${randomUUID().slice(0, 8).toUpperCase()}`, value, hours, source]);
+    for (const source of ['flow', 'campaign']) {
+      await expect(add(source, 5001, 24)).rejects.toThrow('coupons_one_time_limits_check');
+      await expect(add(source, 99, 24)).rejects.toThrow('coupons_one_time_limits_check');
+      await expect(add(source, 5000, 24 * 30)).rejects.toThrow('coupons_one_time_limits_check');
+      expect(await add(source, 5000, 168)).toHaveLength(1);
+    }
+    for (const source of [null, 'cart_reminder', 'winback']) expect(await add(source, 9000, 24 * 30)).toHaveLength(1);
+    expect((await q("SELECT convalidated FROM pg_constraint WHERE conname='coupons_one_time_limits_check'"))[0].convalidated).toBe(true);
   });
 
   it('works once: the second order with the code is refused', async () => {

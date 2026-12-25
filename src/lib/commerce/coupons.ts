@@ -15,6 +15,7 @@
  */
 import { randomInt } from 'node:crypto';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { getEntitlements } from '@/lib/billing/entitlements';
 import { MAX_MINOR, minorFromDb } from './money';
 import { ONE_TIME_CODE_LIMITS } from './one-time-code-config';
 import type { PricingCoupon } from './pricing';
@@ -140,10 +141,10 @@ export async function issueAutoCouponTx(tx: TenantTransaction, accountId: string
   throw new Error('No free coupon code');
 }
 
-/** Whether the shop takes orders, so a code can be used at all (the flow step "Send storefront link" needs the same). */
+/** Whether a customer can use a code at all: the shop checkout is on and the plan has the storefront, as createCheckout requires. */
 export async function checkoutOpenTx(tx: TenantTransaction, accountId: string): Promise<boolean> {
   const rows = await tx.$queryRaw<unknown[]>`SELECT 1 FROM commerce_settings WHERE account_id=${accountId}::uuid AND checkout_enabled`;
-  return rows.length > 0;
+  return rows.length > 0 && !!(await getEntitlements(tx, accountId)).features.storefront;
 }
 
 // ---------------------------------------------------------------------------

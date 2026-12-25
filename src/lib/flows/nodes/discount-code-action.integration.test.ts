@@ -11,6 +11,9 @@ import { withJobScope } from '@/lib/jobs/scope';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type TenantFixture } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
+import { executeQuery } from '@/lib/repositories/crm';
+import { validateQuery } from '@/lib/data/contracts';
+import { endRun } from '@/lib/flows/engine/control';
 import { runActions } from './actions';
 
 const q = async <T = Record<string, unknown>>(sql: string, values: unknown[] = []) => (await fixtureOwnerPool().query(sql, values)).rows as T[];
@@ -44,6 +47,17 @@ describe.skipIf(!fixtureDatabaseUrls())('"Create discount code" flow action (bac
     const [{ id: flow }] = await q<{ id: string }>("INSERT INTO flows(account_id,user_id,name,trigger_type) VALUES($1,$2,'Gift','manual') RETURNING id", [a.accountId, a.users.owner.userId]);
     return (await q(`INSERT INTO flow_runs(account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key,vars)
       VALUES($1,$2,$3,$4,$5,'active','act','{"kept":"yes"}') RETURNING *`, [a.accountId, flow, a.users.owner.userId, contactId, conversationId]))[0];
+  };
+  /** The same contact starts the same flow again (an event run, so that both can be active). */
+  const again = async (run: Record<string, unknown>, over: { flow?: unknown; contact?: unknown } = {}) => (await q(
+    `INSERT INTO flow_runs(account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key,vars,run_kind)
+      VALUES($1,$2,$3,$4,$5,'active','act','{}','event') RETURNING *`,
+    [a.accountId, over.flow ?? run.flow_id, a.users.owner.userId, over.contact ?? run.contact_id, over.contact ? null : run.conversation_id]))[0];
+  const redeem = async (run: Record<string, unknown>, code: string, status: string) => {
+    const [{ id: order }] = await q<{ id: string }>(`INSERT INTO orders(account_id,source,contact_id,currency,subtotal_minor,total_minor,status,payment_method)
+      VALUES($1,'manual',$2,'INR',5000,5000,'awaiting_payment','online') RETURNING id`, [a.accountId, run.contact_id]);
+    await q(`INSERT INTO coupon_redemptions(account_id,coupon_id,order_id,contact_id,status) SELECT $1,id,$3,$4,$5 FROM coupons WHERE account_id=$1 AND code=$2`,
+      [a.accountId, code, order, run.contact_id, status]);
   };
   /** The step as one worker runs it, from the run row that worker read. */
   const step = async (run: Record<string, unknown>, ...actions: unknown[]) => {
@@ -85,6 +99,80 @@ describe.skipIf(!fixtureDatabaseUrls())('"Create discount code" flow action (bac
     const both = await Promise.all([step(run), step(run)]);
     expect(await made()).toHaveLength(before + 1);
     expect(both.map((r) => r.local.gift)).toEqual([(await vars(run)).gift, (await vars(run)).gift]);
+  });
+
+  it('gives a contact who starts the flow again the same code until it ends, and none once it was used', async () => {
+    const run = await newRun();
+    const code = (await step(run)).local.gift;
+    const before = (await made()).length;
+    expect((await step(await again(run))).local.gift).toBe(code);
+    // An order that was given up released the code: it works again, so it is sent again.
+    await redeem(run, code, 'released');
+    expect((await step(await again(run))).local.gift).toBe(code);
+    await redeem(run, code, 'reserved');
+    const used = await step(await again(run));
+    expect(used).toMatchObject({ skipped: ['discount_code_used'] });
+    expect(used.local.gift).toBeUndefined();
+    // In the run that got it too: later messages show the variable empty, not a code that no longer works.
+    const own = await step((await q('SELECT * FROM flow_runs WHERE id=$1', [run.id]))[0]);
+    expect([own.skipped, own.local.gift, (await vars(run)).gift]).toEqual([['discount_code_used'], undefined, undefined]);
+    expect(await made()).toHaveLength(before);
+    // Another contact, another flow and another position are not this one; after its end there is a new code.
+    const other = await newRun();
+    expect((await step(await again(run, { contact: other.contact_id }))).local.gift).not.toBe(code);
+    expect((await step(await again(run, { flow: other.flow_id }))).local.gift).not.toBe(code);
+    await q("UPDATE coupons SET ends_at=now()-interval '1 minute' WHERE account_id=$1 AND code=$2", [a.accountId, code]);
+    const fresh = await step(await again(run));
+    expect(fresh.skipped).toEqual([]);
+    expect(fresh.local.gift).not.toBe(code);
+  });
+
+  it('makes one code when the same contact runs the flow twice at the same moment', async () => {
+    const run = await newRun();
+    const runs = [run, ...await Promise.all([again(run), again(run), again(run)])];
+    const before = (await made()).length;
+    const got = await Promise.all(runs.map((r) => step(r)));
+    expect(new Set(got.map((r) => r.local.gift)).size).toBe(1);
+    expect(await made()).toHaveLength(before + 1);
+  });
+
+  it('gives no code without a contact, or when the plan has no storefront', async () => {
+    const before = (await made()).length;
+    const lost = await newRun();
+    await q('UPDATE flow_runs SET contact_id=NULL WHERE id=$1', [lost.id]);
+    expect((await step(lost)).skipped).toEqual(['discount_code_no_contact']);
+    await q(`INSERT INTO account_entitlement_overrides(account_id,features,limits,reason,set_by_email) VALUES($1,'{"storefront":false}','{}','test','x@example.invalid')`, [a.accountId]);
+    try {
+      expect((await step(await newRun())).skipped).toEqual(['discount_code_shop_off']);
+      const { loadWorkspaceCapabilities } = await import('@/lib/flows/capabilities');
+      expect(await loadWorkspaceCapabilities(a.users.owner.context)).toMatchObject({ commerce: true, couponCheckout: false });
+    } finally { await q('DELETE FROM account_entitlement_overrides WHERE account_id=$1', [a.accountId]); }
+    expect(await made()).toHaveLength(before);
+  });
+
+  it('keeps its own marks on the server, and the code out of the flow.completed webhook', async () => {
+    const run = await newRun();
+    const code = (await step(run)).local.gift;
+    expect(Object.keys(await vars(run)).filter((k) => k.startsWith('_code:'))).toHaveLength(1);
+    const ctx = a.users.viewer?.context ?? a.users.owner.context;
+    const read = (projection: string, filters: unknown[] = [{ field: 'id', op: 'eq', value: run.id }]) =>
+      executeQuery(validateQuery('flow_runs', { projection, filters } as Parameters<typeof validateQuery>[1], ctx, true), ctx, true);
+    for (const projection of ['*', 'id,vars']) {
+      const { data } = await read(projection);
+      expect((data as { vars: unknown }[])[0].vars).toEqual({ kept: 'yes', gift: code });
+    }
+    const { GET } = await import('@/app/api/flows/[id]/runs/route');
+    const list = await (await callRoute(GET, await signedRequest(a.users.owner, 'GET', `/api/flows/${run.flow_id}/runs`), { id: String(run.flow_id) })).json();
+    expect(list.runs[0].vars).toEqual({ kept: 'yes', gift: code });
+    await q("UPDATE flow_runs SET vars=vars || jsonb_build_object('text', 'Use ' || $2::text) WHERE id=$1", [run.id, code]);
+    await q(`INSERT INTO webhook_endpoints(account_id,created_by,url,secret,events) VALUES($1,$2,'https://hooks.example.test/x',$3,ARRAY['flow.completed'])`,
+      [a.accountId, a.users.owner.userId, encrypt('test-only-secret')]);
+    await withJobScope({ accountId: a.accountId, role: 'owner' }, () => endRun(databaseAdmin({ accountId: a.accountId, role: 'owner' }), String(run.id), 'completed', 'end'));
+    const jobs = JSON.stringify(await q("SELECT payload FROM jobs WHERE tenant_id=$1 AND type='webhook.delivery'", [a.accountId]));
+    expect(jobs).toContain(String(run.id));
+    expect(jobs).toContain('kept');
+    expect(jobs).not.toContain(code);
+    expect(jobs).not.toContain('_code:');
   });
 
   it('skips with a reason, and makes no code: switch off, checkout off, over 50 percent, ended run', async () => {
