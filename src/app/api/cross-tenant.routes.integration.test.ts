@@ -83,6 +83,7 @@ const WEBCHAT_ON = { WEBCHAT_ENABLED: 'true' };
 const AB_TEST_ON = { CAMPAIGN_AB_TEST_ENABLED: 'true' };
 const COST_CAP_ON = { CAMPAIGN_COST_CAP_ENABLED: 'true' };
 const ORGANISE_ON = { CAMPAIGN_ORGANISE_ENABLED: 'true' };
+const PAYMENT_GROUPS_ON = { CAMPAIGN_PAYMENT_RESULTS_ENABLED: 'true' };
 const AUDIENCE_TOOLS_ON = { AUDIENCE_TOOLS_ENABLED: 'true' };
 // Answering calls (v2.0-b): every /api/calls route answers 404 while the switch is off, before any lookup.
 const CALLING_ON = { WHATSAPP_CALLING_ENABLED: 'true' };
@@ -339,6 +340,7 @@ export const CASES: Case[] = [
   { route: 'broadcasts/[id]/archive', method: 'DELETE', params: id('broadcastId'), env: ORGANISE_ON },
   { route: 'broadcasts/[id]/labels', method: 'PUT', params: id('broadcastId'), body: () => ({ labels: ['p15'] }), env: ORGANISE_ON },
   { route: 'broadcasts/[id]/orders', method: 'GET', params: id('broadcastId'), env: ORGANISE_ON },
+  { route: 'broadcasts/[id]/payment-groups', method: 'GET', params: id('broadcastId'), env: PAYMENT_GROUPS_ON },
   { route: 'broadcasts/drafts/[id]', method: 'GET', params: id('broadcastId') },
   { route: 'broadcasts/drafts/[id]', method: 'PUT', params: id('broadcastId'),
     body: () => ({ name: 'p15 taken over', channel: 'whatsapp', audience: { type: 'all' } }) },

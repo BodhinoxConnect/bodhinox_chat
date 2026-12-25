@@ -2584,6 +2584,19 @@ One additive migration, applied by the normal CI `migrate` job before the code d
 - **Watch:** `broadcast.archived` and `broadcast.unarchived` in Settings > Audit log (ids only).
 - **Rollback:** unset the variable on web. Archived campaigns are in the normal list again; labels and archive marks stay stored for when it is turned back on. Leave the migrations in place.
 
+### Who paid after a campaign and who did not (backlog 347), off by default
+
+- **Migration (additive, one):** `20270401130000_whatsapp_pay_requests_contact_index` builds an index on `whatsapp_pay_requests` with `CREATE INDEX CONCURRENTLY`. If a deploy is interrupted while it builds, drop the invalid index (`DROP INDEX CONCURRENTLY whatsapp_pay_requests_contact_idx;`), run `prisma migrate resolve --rolled-back` for it and deploy again. No job type, dependency, provider call or Meta permission.
+- **Turning it on:** `CAMPAIGN_PAYMENT_RESULTS_ENABLED=true` (exactly) on Bodhinox-Worker first, then on Bodhinox-Web. Read at run time: a restart is enough.
+- **Payment failed stays at 0** until `PAYMENT_EVENT_TRIGGERS_ENABLED` (backlog 348) is on too; until then those people are in Payment pending.
+- **Check:** as an agent, open a sent campaign: **Payments after this campaign** shows four numbers. Open one, compare the list, choose **Create segment** and start a campaign to it. Pay as one of those people before it is sent: the report shows them as failed with "Already paid or ordered", and they get no message. An open cash-on-delivery order counts as bought in the same way.
+- **Limits to tell the team:** payment is checked again only for a WhatsApp or Instagram campaign made straight from such a segment. A campaign to a **list frozen from the segment**, and a **shop email campaign**, do not check again, so somebody who paid in between still gets the message. **Scheduled flows and rules** on such a segment choose their people when the run starts and do not check each person again. Payments made outside Bodhinox are only known when the store's orders are connected.
+- **WhatsApp campaigns only:** Instagram reports no delivery or read time for a campaign message, so everyone would land in Did not buy. An Instagram campaign shows no card, its route answers 404 and a segment of its payment groups is refused. An Instagram follow-up to a WhatsApp campaign works.
+- **Money under review** (WhatsApp Pay review, open payment exception on a payment link) counts as paid: no unpaid group and no reminder. A WhatsApp Pay request stays so after its refund; a link that was never marked paid counts again once its exception is resolved.
+- **People skipped as "Already paid or ordered"** are in the Failed number of the report, but not in the segments **Failed** and **Did not receive**, get no failure tag, and "Retry failed" leaves them out.
+- **Load:** the counts and each page of a list look at every recipient of the campaign. With 40,000 recipients that took 1.2 to 1.7 seconds on a laptop. On Contacts > Segments each segment is counted on its own, three at a time; one that fails or takes over 30 seconds is shown without a number (log line `[segments] card not counted`).
+- **Rollback:** unset the variable on web, then on the worker. Saved segments with a payment group then match nobody. **Before rolling the code back,** delete them (`SELECT id FROM segments WHERE EXISTS(SELECT 1 FROM jsonb_array_elements(filter->'conditions') c WHERE c->>'field'='campaign' AND c->>'op' IN ('paid','payment_pending','payment_failed','did_not_buy'));`): older code cannot read these filters. Let campaigns made from them finish first, or cancel them: older code does not check payment again. Leave the migration in place.
+
 ### AI help for templates (v3.1-e, feat/v3-1-e), off by default
 
 - **No migration, no job, no worker part, no build variable.**

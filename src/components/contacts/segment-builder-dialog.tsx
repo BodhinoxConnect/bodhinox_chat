@@ -32,7 +32,7 @@ import { cn } from '@/lib/utils';
 import { chatSourceTrackingUiEnabled } from '@/lib/chat-links/config';
 import { fetchRetargetOptions, pickableLists, previewSegment, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import type { AudienceCondition, AudienceFilter, AudienceMatch } from '@/lib/audience/filter';
-import { CAMPAIGN_OUTCOMES } from '@/lib/audience/outcomes';
+import { CAMPAIGN_OUTCOMES, isPaymentGroup } from '@/lib/audience/outcomes';
 import type { ChoiceForm } from '@/lib/audience/retarget-options';
 import { RFM_GROUPS } from '@/lib/commerce/rfm-groups';
 import { useStoreCurrency } from './use-store-currency';
@@ -231,6 +231,9 @@ export const offersRfm = (rfmOn: boolean, segment: Pick<SegmentSummary, 'filter'
 /** The v3.1-b conditions are offered while the audience tools are on, and always for a segment that already has one. */
 export const offersAudienceTools = (toolsOn: boolean, segment: Pick<SegmentSummary, 'filter'> | null): boolean =>
   toolsOn || Boolean(segment?.filter.conditions.some((c) => c.field === 'campaign_button' || c.field === 'form_answer'));
+
+/** The results a campaign condition offers. A payment group (backlog 347) is made on the campaign page; a saved one is kept as one more choice. */
+export const campaignOps = (saved: string) => (isPaymentGroup(saved) ? [...CAMPAIGN_OUTCOMES, saved] : CAMPAIGN_OUTCOMES);
 
 /** The choices of a select, with a saved value the server no longer lists kept as one more choice. */
 export function withSaved(options: { value: string; label: string }[], saved: string, label: string): { value: string; label: string }[] {
@@ -466,7 +469,7 @@ export function SegmentBuilderDialog({
                       ]} />
                     <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
                       onValueChange={(v) => update(index, { ...c, op: v as typeof c.op })}
-                      options={CAMPAIGN_OUTCOMES.map((op) => ({ value: op, label: t(`campaignOps.${op}`) }))} />
+                      options={campaignOps(c.op).map((op) => ({ value: op, label: t(`campaignOps.${op}`) }))} />
                   </>
                 )}
 

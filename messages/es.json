@@ -2232,7 +2232,11 @@
         "not_received": "no la recibió",
         "read_not_replied": "la leyó pero no respondió",
         "delivered_not_read": "se le entregó pero no la leyó",
-        "clicked": "hizo clic en su enlace"
+        "clicked": "hizo clic en su enlace",
+        "paid": "pagó después de recibirla",
+        "payment_pending": "no terminó de pagar después de recibirla",
+        "payment_failed": "tuvo un pago fallido después de recibirla",
+        "did_not_buy": "la recibió, pero no compró"
       },
       "olderCampaign": "(una campaña anterior)",
       "adIdsLabel": "ID de anuncios",
@@ -2620,6 +2624,8 @@
         "deleteFailed": "No se pudo eliminar el segmento",
         "exportFailed": "No se pudo exportar el segmento",
         "broken": "Se eliminó una etiqueta, lista, campo o campaña que usa este segmento. Edítalo para volver a usarlo.",
+        "notCounted": "No se pudo contar ahora. Inténtalo de nuevo más tarde.",
+        "agentsOnly": "Solo los agentes o roles superiores pueden ver este segmento.",
         "deletedItem": "un elemento eliminado",
         "subscribed": "suscrito",
         "unsubscribed": "dado de baja",
@@ -3150,6 +3156,25 @@
           "status": "Estado",
           "total": "Total"
         }
+      },
+      "payments": {
+        "title": "Pagos después de esta campaña",
+        "hint": "Los pagos hechos fuera de Bodhinox solo se ven cuando los pedidos de tu tienda están conectados.",
+        "note": "Cada persona está como máximo en un grupo. Quienes pagaron algo pedido más de 7 días después, pagaron sin un pedido o compraron después de una campaña posterior no están en ningún grupo. Tampoco quienes tienen un pedido contra reembolso aún sin enviar ni quienes no recibieron el mensaje. Por eso los números pueden sumar menos que el total.",
+        "groups": {
+          "paid": "Pagó",
+          "payment_pending": "Pago pendiente",
+          "payment_failed": "Pago fallido",
+          "did_not_buy": "No compró"
+        },
+        "about": {
+          "paid": "Hicieron un pedido en los 7 días siguientes a esta campaña y lo pagaron.",
+          "payment_pending": "Tienen un pedido en línea o un enlace de pago de los 7 días siguientes a esta campaña que aún no está pagado o que ha caducado.",
+          "payment_failed": "Intentaron pagar un pedido o un enlace de pago de esta campaña, pero el pago falló.",
+          "did_not_buy": "Recibieron esta campaña, pero no pagaron, no iniciaron un pago en línea ni hicieron un pedido contra reembolso."
+        },
+        "showList": "{group}: {count}, ver la lista",
+        "empty": "Ahora mismo no hay nadie en este grupo."
       },
       "pauseReason": {
         "spam_limit": "Pausada por el límite de spam de Meta (131048): demasiados mensajes recientes de este número no tuvieron interacción. Espera a que su calidad se recupere antes de reanudar y envía a menos personas por día.",
@@ -31554,6 +31579,10 @@
       "campaign_media_link": {
         "title": "Omitido: no se pudo usar su imagen o archivo",
         "advice": "El enlace de esta persona faltaba, no era público o no era un archivo que WhatsApp acepte. Corrige el enlace en tu CSV y envía a estas personas una campaña nueva."
+      },
+      "campaign_already_paid": {
+        "title": "Ya pagó o hizo un pedido",
+        "advice": "Esta persona pagó o hizo un pedido contra reembolso antes de su turno, así que no se envió el recordatorio. No hay que hacer nada."
       }
     },
     "retry": {

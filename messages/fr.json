@@ -2232,7 +2232,11 @@
         "not_received": "ne l’a pas reçue",
         "read_not_replied": "l’a lue mais n’a pas répondu",
         "delivered_not_read": "l’a reçue mais ne l’a pas lue",
-        "clicked": "a cliqué sur son lien"
+        "clicked": "a cliqué sur son lien",
+        "paid": "a payé après l'avoir reçue",
+        "payment_pending": "n'a pas terminé son paiement après l'avoir reçue",
+        "payment_failed": "a eu un paiement échoué après l'avoir reçue",
+        "did_not_buy": "l'a reçue mais n'a pas acheté"
       },
       "olderCampaign": "(une ancienne campagne)",
       "adIdsLabel": "ID de publicités",
@@ -2620,6 +2624,8 @@
         "deleteFailed": "Impossible de supprimer le segment",
         "exportFailed": "Impossible d’exporter le segment",
         "broken": "Un tag, une liste, un champ ou une campagne utilisé par ce segment a été supprimé. Modifiez le segment pour l’utiliser à nouveau.",
+        "notCounted": "Comptage impossible pour le moment. Réessayez plus tard.",
+        "agentsOnly": "Seuls les agents et les rôles supérieurs peuvent voir ce segment.",
         "deletedItem": "un élément supprimé",
         "subscribed": "abonné",
         "unsubscribed": "désabonné",
@@ -2864,6 +2870,29 @@
       "aboutDays": "{days, plural, =0 {Moins d’un jour} one {Environ # jour} other {Environ # jours}}",
       "topCategories": "Catégories principales",
       "capped": "Les chiffres portent sur les {count, number} commandes payées les plus récentes."
+    }
+  },
+  "Broadcasts": {
+    "detail": {
+      "payments": {
+        "title": "Paiements après cette campagne",
+        "hint": "Les paiements effectués hors de Bodhinox ne sont visibles que si les commandes de votre boutique sont connectées.",
+        "note": "Chaque personne figure dans un seul groupe au plus. Les personnes qui ont payé une commande passée plus de 7 jours après, payé sans commande ou acheté après une campagne ultérieure ne sont dans aucun groupe. C'est aussi le cas de celles qui ont une commande à payer à la livraison pas encore expédiée et de celles qui n'ont pas reçu le message. La somme des chiffres peut donc être inférieure au total.",
+        "groups": {
+          "paid": "Payé",
+          "payment_pending": "Paiement en attente",
+          "payment_failed": "Paiement échoué",
+          "did_not_buy": "N'a pas acheté"
+        },
+        "about": {
+          "paid": "Ont commandé dans les 7 jours suivant cette campagne et ont payé.",
+          "payment_pending": "Ont une commande en ligne ou un lien de paiement datant des 7 jours suivant cette campagne, pas encore payé ou expiré.",
+          "payment_failed": "Ont essayé de payer une commande ou un lien de paiement de cette campagne, mais le paiement a échoué.",
+          "did_not_buy": "Ont reçu cette campagne, mais n'ont ni payé, ni commencé un paiement en ligne, ni commandé avec paiement à la livraison."
+        },
+        "showList": "{group} : {count}, afficher la liste",
+        "empty": "Personne n'est dans ce groupe pour le moment."
+      }
     }
   },
   "Settings": {

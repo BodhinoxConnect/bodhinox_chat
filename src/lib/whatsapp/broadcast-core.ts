@@ -1,5 +1,5 @@
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
-import { MEDIA_LINK_SKIP_CODE, TRANSIENT_REFUSAL_CODES, UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/send-refusal-codes';
+import { ALREADY_PAID_SKIP_CODE, ALREADY_PAID_SKIP_MESSAGE, MEDIA_LINK_SKIP_CODE, TRANSIENT_REFUSAL_CODES, UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/send-refusal-codes';
 import { recordSendRetry } from '@/lib/whatsapp/send-retry-log';
 import { retryReasonCode } from '@/lib/whatsapp/send-retry-policy';
 import { providerMediaUrl } from '@/lib/storage/server';
@@ -60,6 +60,7 @@ import { findOrCreateContact } from '@/lib/api/v1/contacts';
 import { recordFailedRecipient } from '@/lib/broadcasts/failed-tags';
 import { broadcastGuardKey, checkSendGuard, definitelyNotSent, loadActiveSendGuard, MARKETING_LIMIT_SKIP_MESSAGE, releaseSendGuard } from '@/lib/send-guard/guard';
 import { campaignFailureTagEnabled } from '@/lib/broadcasts/failure-tag-flag';
+import { alreadyPaid } from '@/lib/broadcasts/payment-groups';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
 import { assertFeature, assertWithinLimit, getEntitlements, PlanLimitError } from '@/lib/billing/entitlements';
 import { requireCampaignSendRoom } from '@/lib/billing/limits';
@@ -188,6 +189,8 @@ export interface BroadcastPlan {
   versions?: Map<string, BroadcastContent>;
   /** v3.1-a: each person gets their own header file of this kind (lib/broadcasts/person-media); absent = one header for everyone. */
   personMediaKind?: MediaHeaderKind | null;
+  /** Backlog 347: made for people who had not paid after these campaigns, so each is checked again before the send; null = no check. */
+  unpaidSources?: string[] | null;
   /** Phones rejected up front (invalid E.164) — counted as failed. */
   rejected: number;
 }
@@ -633,6 +636,30 @@ export async function deliverBroadcast(
       if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
       return done({ throttled: false, sent, stopped: true });
     }
+    // A BSUID is opaque and has one correct form: no trunk-prefix variants.
+    const variants = isBusinessScopedUserId(recipient.phone) ? [recipient.phone] : phoneVariants(recipient.phone);
+    // Backlog 347: a campaign to people who had not paid leaves out who has since, read last, right before their send.
+    if (options && plan.unpaidSources) {
+      const input = { recipientId: recipient.recipientRowId, sources: plan.unpaidSources,
+        intentKeys: variants.map((variant) => broadcastIntentKey(plan.broadcastId, recipient.recipientRowId, variant, recipient.retryGeneration)) };
+      if (await withTenant({ accountId: options.accountId, role: 'owner' }, (tx) => alreadyPaid(tx, options.accountId, input), getWorkerPrisma())) {
+        // Paused or cancelled meanwhile: this person and the rest stay as they are.
+        if (await options.shouldStop?.()) {
+          if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
+          return done({ throttled: false, sent, stopped: true });
+        }
+        options.assertLease();
+        if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
+        guardSkipped = true;
+        // Not a delivery failure, so no failure tag.
+        const paid = await db.from('broadcast_recipients')
+          .update({ status: 'failed', error_message: ALREADY_PAID_SKIP_MESSAGE, error_code: ALREADY_PAID_SKIP_CODE, outcome_uncertain_at: null })
+          .eq('id', recipient.recipientRowId)
+          .in('status', ['pending', 'failed']);
+        if (paid.error) throw new Error('Broadcast recipient persistence failed');
+        continue;
+      }
+    }
     // The cost cap, a few people at a time. After the send guard's decision, so a person it skips never starts a claim;
     // one claimed ahead and then skipped or held stays counted (a cap may pause early, never late).
     if (options?.claimCost && position >= costClaimedTo) {
@@ -647,8 +674,6 @@ export async function deliverBroadcast(
     const { templateName, templateLanguage, templateRow, headerMediaUrl, tracked, extras, carousel, flowButtons } = content;
     // Their own file or nothing: with one per person the campaign's or template's header is never used.
     const header = plan.personMediaKind ? recipient.headerMediaUrl : headerMediaUrl;
-    // A BSUID is opaque and has one correct form: no trunk-prefix variants.
-    const variants = isBusinessScopedUserId(recipient.phone) ? [recipient.phone] : phoneVariants(recipient.phone);
     let sentMessageId: string | null = null;
     let sendRoute: MetaSendResult['route'];
     let lastError: string | null = null;

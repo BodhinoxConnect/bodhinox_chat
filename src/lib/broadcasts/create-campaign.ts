@@ -13,6 +13,7 @@ import { normalizePhone, isValidE164 } from '@/lib/whatsapp/phone-utils';
 import { AudienceFilterError, assertFilterReferences, compileAudienceFilter } from '@/lib/audience/filter';
 import { listFilter } from '@/lib/audience/lists';
 import { loadSegmentFilter } from '@/lib/audience/segments';
+import { unpaidSources } from './payment-groups';
 import { assertCampaignSample } from './campaign-sample';
 import { trackedButtonIndex, UTM_MAX, validTrackedUrl } from './tracking';
 import { requireFeature, requireWithinLimit } from '@/lib/billing/entitlements';
@@ -160,13 +161,16 @@ export async function assertMedia(tx:TenantTransaction,accountId:string,value:st
  * The audience as `FROM … WHERE … ORDER BY` over `contacts c`. A CSV audience first upserts its
  * contacts, then joins its rows as `x` (one recipient per row, so a row can carry its own values).
  * Read-only callers must not pass a CSV audience (it writes contacts).
+ * `frozen` is what the campaign keeps in audience_filter beside the audience: with a segment of people who had not paid,
+ * which campaigns that was about, so each send checks again whether they paid (payment-groups).
  */
 export async function audienceSource(tx:TenantTransaction,scope:TenantContext,input:Pick<CampaignInput,'audience'>,channel:'whatsapp'|'instagram'='whatsapp',
   /** Adds each CSV row's own header link as x.media, or why it cannot be used as x.media_err. */
-  {mediaColumn}:{mediaColumn?:string}={}):Promise<{from:Prisma.Sql;where:Prisma.Sql;order:Prisma.Sql}>{
+  {mediaColumn}:{mediaColumn?:string}={}):Promise<{from:Prisma.Sql;where:Prisma.Sql;order:Prisma.Sql;frozen:{skipIfPaidSince?:string[]}}>{
   const {audience}=input;const accountId=scope.accountId;
   const conditions:Prisma.Sql[]=[Prisma.sql`c.account_id=${accountId}::uuid`];
   let from=Prisma.sql`contacts c`,order=Prisma.sql`c.id`;
+  const frozen:{skipIfPaidSince?:string[]}={};
   if(audience.type==='csv'){
     const {byPhone,sendRows}=csvSendRows(audience,mediaColumn);
     // Canonical sorting gives concurrent overlapping imports the same unique-index lock order.
@@ -186,6 +190,8 @@ export async function audienceSource(tx:TenantTransaction,scope:TenantContext,in
       // Tags, lists or campaigns the segment names may have been deleted since it was saved.
       await assertFilterReferences(tx,accountId,filter);
       conditions.push(compileAudienceFilter(accountId,filter));
+      const unpaid=unpaidSources(filter);
+      if(unpaid)frozen.skipIfPaidSince=unpaid;
     }catch(error){if(error instanceof AudienceFilterError)invalid(error.message);throw error;}
   }else if(audience.type==='list'){
     const filter=listFilter(audience.listId!);
@@ -203,7 +209,7 @@ export async function audienceSource(tx:TenantTransaction,scope:TenantContext,in
     conditions.push(Prisma.sql`EXISTS(SELECT 1 FROM contact_custom_values v WHERE v.account_id=${accountId}::uuid AND v.contact_id=c.id AND v.custom_field_id=${f.fieldId}::uuid AND ${match})`);
   }
   conditions.push(...sendableConditions(accountId,audience,channel));
-  return {from,where:Prisma.join(conditions,' AND '),order};
+  return {from,where:Prisma.join(conditions,' AND '),order,frozen};
 }
 
 /**
@@ -507,7 +513,7 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
       if(!parseCampaignSendExtras(input.sendExtras,releaseAt).ok||!parseCampaignSendExtras(abTest!.sendExtras,releaseAt).ok)
         invalid('The offer ends before the held back people get their message; choose a later end or a shorter wait');
     }
-    const {from,where,order}=await audienceSource(tx,scope,input,'whatsapp',{mediaColumn});
+    const {from,where,order,frozen}=await audienceSource(tx,scope,input,'whatsapp',{mediaColumn});
     const [{matched}]=await tx.$queryRaw<{matched:number}[]>(Prisma.sql`SELECT count(*)::int AS matched FROM (SELECT 1 FROM ${from} WHERE ${where} LIMIT ${CAMPAIGN_LIMITS.recipients+1}) m`);
     if(!matched)invalid('No contacts match this audience');
     if(matched>CAMPAIGN_LIMITS.recipients)invalid(`Campaigns support at most ${CAMPAIGN_LIMITS.recipients.toLocaleString('en')} recipients`);
@@ -541,7 +547,7 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     const broadcasts=await tx.$queryRaw<{id:string}[]>`INSERT INTO broadcasts(account_id,user_id,name,template_name,template_language,template_variables,audience_filter,status,scheduled_at,total_recipients,tracked_url,whatsapp_config_id,client_request_id,
         skip_recent_days,send_window_start,send_window_end,send_window_time_zone,csv_consent_user_id,csv_consent_at,paused_at,pause_reason,awaiting_template_category,awaiting_header_media_url,awaiting_header_type,
         failed_tag_id,failed_tag_invalid_only,utm_source,utm_medium,utm_campaign,cost_cap_minor,missing_value_mode,person_media_kind)
-      VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,${input.name},${template.name},${template.language||'en_US'},${storedVariables(input.variables,extras.value)}::jsonb,${JSON.stringify(audienceFilter)}::jsonb,${awaiting?'paused':scheduledAt?'scheduled':'sending'},${scheduledAt},0,${trackedUrl},${numberId}::uuid,${input.clientRequestId??null}::uuid,
+      VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,${input.name},${template.name},${template.language||'en_US'},${storedVariables(input.variables,extras.value)}::jsonb,${JSON.stringify({...audienceFilter,...frozen})}::jsonb,${awaiting?'paused':scheduledAt?'scheduled':'sending'},${scheduledAt},0,${trackedUrl},${numberId}::uuid,${input.clientRequestId??null}::uuid,
         ${input.audience.skipRecentDays??0}::smallint,${window?.start??null}::smallint,${window?.end??null}::smallint,${window?.timeZone??null},${csvConsent?scope.userId:null}::uuid,${csvConsent?now:null}::timestamptz,
         ${awaiting?now:null}::timestamptz,${awaiting?'awaiting_template':null},${awaiting?template.category??null:null},${chosenMedia},${awaiting?template.header_type||'none':null},
         ${failedTag?.tagId??null}::uuid,${failedTag?.onlyNotOnWhatsapp===true},${utm?.source??null},${utm?.medium??null},${utm?.campaign??null},${input.costCap?.capMinor??null}::bigint,${missingMode},${personMediaKind})

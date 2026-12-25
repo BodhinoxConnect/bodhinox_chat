@@ -2232,7 +2232,11 @@
         "not_received": "did not receive it",
         "read_not_replied": "read it but did not reply",
         "delivered_not_read": "had it delivered but did not read it",
-        "clicked": "clicked its link"
+        "clicked": "clicked its link",
+        "paid": "paid after it",
+        "payment_pending": "did not finish paying after it",
+        "payment_failed": "had a payment fail after it",
+        "did_not_buy": "received it but did not buy"
       },
       "olderCampaign": "(an older campaign)",
       "adIdsLabel": "Ad IDs",
@@ -2620,6 +2624,8 @@
         "deleteFailed": "Could not delete the segment",
         "exportFailed": "Could not export the segment",
         "broken": "A tag, list, field or campaign this segment uses was deleted. Edit the segment to use it again.",
+        "notCounted": "Could not be counted right now. Try again later.",
+        "agentsOnly": "Only agents and above can see this segment.",
         "deletedItem": "a deleted item",
         "subscribed": "subscribed",
         "unsubscribed": "unsubscribed",
@@ -3150,6 +3156,25 @@
           "status": "Status",
           "total": "Total"
         }
+      },
+      "payments": {
+        "title": "Payments after this campaign",
+        "hint": "Payments made outside Bodhinox are only seen when your store's orders are connected.",
+        "note": "Each person is in one group at most. People who paid for something ordered more than 7 days later, paid without an order or bought after a later campaign are in no group. The same goes for people with a cash on delivery order that is not shipped yet, and for anyone who did not get the message. So the numbers can add up to less than the total.",
+        "groups": {
+          "paid": "Paid",
+          "payment_pending": "Payment pending",
+          "payment_failed": "Payment failed",
+          "did_not_buy": "Did not buy"
+        },
+        "about": {
+          "paid": "Ordered within 7 days of this campaign and paid.",
+          "payment_pending": "Have an online order or payment link from the 7 days after this campaign that is not paid yet or has expired.",
+          "payment_failed": "Tried to pay an order or payment link from this campaign, but the payment failed.",
+          "did_not_buy": "Got this campaign, but did not pay, start an online payment or order with cash on delivery."
+        },
+        "showList": "{group}: {count}, show the list",
+        "empty": "Nobody is in this group right now."
       },
       "pauseReason": {
         "spam_limit": "Paused by Meta's spam rate limit (131048): too many recent messages from this number were not engaged with. Wait for its quality to recover before resuming, and send to fewer people per day.",
@@ -31554,6 +31579,10 @@
       "campaign_media_link": {
         "title": "Skipped: their picture or file could not be used",
         "advice": "The link for this person was missing, not public, or not a file WhatsApp accepts. Fix the link in your CSV and send these people a new campaign."
+      },
+      "campaign_already_paid": {
+        "title": "Already paid or ordered",
+        "advice": "This person paid, or ordered with cash on delivery, before their turn, so the reminder was not sent. Nothing to do."
       }
     },
     "retry": {

@@ -2232,7 +2232,11 @@
         "not_received": "未收到",
         "read_not_replied": "已读但未回复",
         "delivered_not_read": "已送达但未读",
-        "clicked": "点击了其中的链接"
+        "clicked": "点击了其中的链接",
+        "paid": "收到后已付款",
+        "payment_pending": "收到后未完成付款",
+        "payment_failed": "收到后付款失败",
+        "did_not_buy": "收到了但未购买"
       },
       "olderCampaign": "（较早的营销活动）",
       "adIdsLabel": "广告 ID",
@@ -2620,6 +2624,8 @@
         "deleteFailed": "无法删除分群",
         "exportFailed": "无法导出分群",
         "broken": "此分群使用的标签、列表、字段或营销活动已被删除。请编辑分群后再使用。",
+        "notCounted": "暂时无法统计人数，请稍后再试。",
+        "agentsOnly": "只有客服及以上角色可以查看此分群。",
         "deletedItem": "已删除的项目",
         "subscribed": "已订阅",
         "unsubscribed": "已退订",
@@ -2864,6 +2870,29 @@
       "aboutDays": "{days, plural, =0 {不到 1 天} other {约 # 天}}",
       "topCategories": "热门类别",
       "capped": "数据涵盖最近 {count, number} 笔已付款订单。"
+    }
+  },
+  "Broadcasts": {
+    "detail": {
+      "payments": {
+        "title": "此活动之后的付款",
+        "hint": "只有连接了店铺订单，才能看到在 Bodhinox 之外完成的付款。",
+        "note": "每个人最多属于一个分组。为 7 天之后下的订单付款、没有订单而付款，或在之后的其他活动后购买的人，不属于任何分组；货到付款订单尚未发货的人和没有收到消息的人也一样。因此各项数字之和可能小于总数。",
+        "groups": {
+          "paid": "已付款",
+          "payment_pending": "待付款",
+          "payment_failed": "付款失败",
+          "did_not_buy": "未购买"
+        },
+        "about": {
+          "paid": "在此活动后 7 天内下单并已付款。",
+          "payment_pending": "在此活动后 7 天内有在线订单或付款链接，但尚未付款或已过期。",
+          "payment_failed": "尝试为此活动带来的订单或付款链接付款，但付款失败。",
+          "did_not_buy": "收到了此活动，但没有付款，没有开始在线付款，也没有下货到付款订单。"
+        },
+        "showList": "{group}：{count}，显示列表",
+        "empty": "目前此分组中没有人。"
+      }
     }
   },
   "Settings": {
