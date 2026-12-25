@@ -107,6 +107,9 @@ async function run(actor: MergeActor, keepId: string, mergedId: string, apply: b
     const [row] = await tx.$queryRaw<{ result: { error?: string; counts?: unknown } }[]>(Prisma.sql`
       SELECT crm_merge_contacts(${keepId}::uuid, ${mergedId}::uuid, ${apply}) AS result`);
     if (!row.result.error && await chatDeletePending(tx, actor.accountId, [...chatsBefore, ...await chatIds()])) throw new MergeError('contact_busy');
+    // The customer noted on an unclear send has no foreign key, so the merge function does not see it.
+    if (apply && !row.result.error) await tx.$executeRaw`UPDATE outbound_intents SET contact_id=${keepId}::uuid
+      WHERE account_id=${actor.accountId}::uuid AND contact_id=${mergedId}::uuid`;
     if (carry && !row.result.error)
       await tx.$executeRaw(Prisma.sql`UPDATE contacts SET
           sms_opted_in_at=COALESCE(sms_opted_in_at, ${carry.sms_opted_in_at}::timestamptz),

@@ -1303,7 +1303,7 @@ model outbound_intents {
   variant_index Int? @db.SmallInt
   /// 20270403100600: the customer of an unclear send whose chat or messages were removed (Needs review).
   contact_id String? @db.Uuid
-  // 20270403100800: the partial index outbound_intents_contact_idx (WHERE contact_id IS NOT NULL) is owned by the SQL.
+  // 20270403100700: the partial index outbound_intents_contact_idx (WHERE contact_id IS NOT NULL) is owned by the SQL.
   @@unique([account_id, id])
 }
 

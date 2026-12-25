@@ -454,7 +454,7 @@ describe('clear messages and delete chat (A01 225)', { timeout: 120_000 }, () =>
       const m = await message(c.id);
       const reply = await one("INSERT INTO scheduled_replies(account_id,conversation_id,channel,created_by_user_id,content,send_at,status,claimed_at) VALUES($1,$2,'whatsapp',$3,'Later',now(),'unknown',now()) RETURNING id", [A, c.id, adminA]);
       const keys = [`ai-reply:${m.message_id}`, `ai-handoff:${m.message_id}`, `crm:${randomUUID()}:${m.id}:chat_log`, `inbox-template:${c.id}:${randomUUID()}`, `scheduled-reply:${reply.id}`];
-      const ids = [];
+      const ids: string[] = [];
       for (const key of keys) ids.push((await one("INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,'unknown') RETURNING id", [A, `${A}:${key}`])).id);
       const listed = async () => {
         const { items } = await listNeedsReview(asAdmin, { pageSize: 50 });
@@ -464,6 +464,11 @@ describe('clear messages and delete chat (A01 225)', { timeout: 120_000 }, () =>
       await work(c.id);
       expect(await listed()).toEqual(keys.map(() => [c.contactId, action === 'clear' ? c.id : null]));
       expect(await whereIsSecret()).toEqual([]);
+      if (action === 'clear') continue;
+      const keep = await chat();
+      await q('DELETE FROM jobs WHERE tenant_id=$1', [A]);
+      await mergeContacts(asAdmin, keep.contactId, c.contactId);
+      expect(await listed()).toEqual(keys.map(() => [keep.contactId, null]));
     }
   });
 
