@@ -182,7 +182,7 @@ export const TABLE_AREAS: Readonly<Record<string, RouteArea>> = {
 /** The browser operations of /api/crm/actions, by address (src/lib/repositories/rpc-contracts.ts, `browser`). */
 export const OPERATION_AREAS: Readonly<Record<string, RouteArea>> = {
   'conversation-mark-read': 'chats',
-  'media-retention': 'settings',
+  'media-retention': 'channels',
   'contacts-by-tags': 'contacts',
   'presence-heartbeat': 'own',
 };

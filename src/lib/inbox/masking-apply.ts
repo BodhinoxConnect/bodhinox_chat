@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import type { AccountRole } from '@/lib/auth/roles';
+import { isMaskedCustomMember } from '@/lib/auth/session-cache';
 import { withTenant } from '@/lib/db/tenant';
 import { MASK_CHAR, maskHandle, maskPhone, maskPhonesInText, shouldMask } from './masking';
 
@@ -209,6 +210,10 @@ export interface PhoneMaskContext {
   role?: AccountRole | null;
 }
 
+/** v3.2-a: a masked member whose custom role is admin in this request's area still gets masked numbers. */
+const maskedCustomAdmin = ({ accountId, userId, role }: PhoneMaskContext) =>
+  role === 'admin' && !!userId && isMaskedCustomMember(accountId, userId);
+
 /**
  * Whether this member's numbers must be masked, from the live membership row
  * inside the caller's tenant transaction. Owners/admins are never masked; a
@@ -217,7 +222,7 @@ export interface PhoneMaskContext {
  */
 export async function loadPhoneMask(tx: PhoneMaskTransaction, context: PhoneMaskContext): Promise<boolean> {
   if (!context.userId) return false;
-  if (context.role === 'owner' || context.role === 'admin') return false;
+  if (context.role === 'owner' || context.role === 'admin') return maskedCustomAdmin(context);
   const rows = await tx.$queryRawUnsafe<{ role: AccountRole; mask_phone_numbers: boolean }[]>(
     'SELECT role::text AS role, mask_phone_numbers FROM account_memberships WHERE account_id=$1::uuid AND user_id=$2::uuid LIMIT 1',
     context.accountId,
@@ -229,7 +234,7 @@ export async function loadPhoneMask(tx: PhoneMaskTransaction, context: PhoneMask
 
 /** loadPhoneMask in its own tenant transaction, for routes that read through other helpers. */
 export function resolvePhoneMask(context: PhoneMaskContext): Promise<boolean> {
-  if (!context.userId || context.role === 'owner' || context.role === 'admin') return Promise.resolve(false);
+  if (!context.userId || context.role === 'owner' || context.role === 'admin') return Promise.resolve(maskedCustomAdmin(context));
   return withTenant({ accountId: context.accountId, userId: context.userId, role: context.role ?? undefined }, (tx) =>
     loadPhoneMask(tx, context));
 }

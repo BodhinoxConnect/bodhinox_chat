@@ -224,12 +224,12 @@ export async function executeMembershipRpc(
       if (targetId === context.userId)
         throw new ContractError('Choose another owner', '22023');
       await tx.$executeRawUnsafe(
-        "UPDATE account_memberships SET role='admin' WHERE account_id=$1::uuid AND user_id=$2::uuid",
+        "UPDATE account_memberships SET role='admin',custom_role_id=NULL WHERE account_id=$1::uuid AND user_id=$2::uuid",
         context.accountId,
         context.userId
       );
       await tx.$executeRawUnsafe(
-        "UPDATE account_memberships SET role='owner' WHERE account_id=$1::uuid AND user_id=$2::uuid",
+        "UPDATE account_memberships SET role='owner',custom_role_id=NULL WHERE account_id=$1::uuid AND user_id=$2::uuid",
         context.accountId,
         targetId
       );
@@ -238,6 +238,7 @@ export async function executeMembershipRpc(
         targetId,
         context.accountId
       );
+    // A plain role always ends a custom one (v3.2-a); an owner can never have one.
     } else if (operation === 'remove')
       await tx.$executeRawUnsafe(
         'DELETE FROM account_memberships WHERE account_id=$1::uuid AND user_id=$2::uuid',
@@ -246,7 +247,7 @@ export async function executeMembershipRpc(
       );
     else
       await tx.$executeRawUnsafe(
-        'UPDATE account_memberships SET role=$1 WHERE account_id=$2::uuid AND user_id=$3::uuid',
+        'UPDATE account_memberships SET role=$1,custom_role_id=NULL WHERE account_id=$2::uuid AND user_id=$3::uuid',
         args.p_new_role,
         context.accountId,
         targetId

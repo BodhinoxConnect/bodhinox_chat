@@ -3,18 +3,24 @@ import { getAuthPrisma } from '@/lib/db/prisma';
 import { cookieNames, readCookie } from './cookies';
 import { verifyAccessToken } from './jwt';
 import { assertCsrf, assertOrigin } from './csrf';
-import { UnauthorizedError } from './errors';
+import { areaRole, customRoleOf, type CustomRole, type CustomRoleRow } from './custom-roles';
+import { ForbiddenError, UnauthorizedError } from './errors';
 import { ipAllowedForSession } from './ip-allowlist';
 import { ipAllowlistEnabled } from './ip-allowlist-config';
 import { mfaTeamEnforcementEnabled } from './mfa-config';
 import { requestIp } from './request-ip';
 import { isAccountRole, type AccountRole } from './roles';
-import { readCachedSession, sessionCacheKey, writeCachedSession } from './session-cache';
+import { areaOfPath } from './route-areas';
+import { readRouteHeader } from './route-header';
+import { noteMaskedCustomMember, readCachedSession, sessionCacheKey, writeCachedSession } from './session-cache';
 
 export interface AuthContext {
   userId: string;
   accountId: string;
+  /** With a custom role (v3.2-a): the level of the area this request belongs to, never above the base role. */
   role: AccountRole;
+  /** Only for a member with a custom role: its levels, for a route that answers for several areas (areaRole). */
+  customRole?: CustomRole;
   sessionId: string;
   expiresAt: number;
   /** v1.4-q: may only set up two-step login, which the workspace requires. Only resolveEnrollmentSession returns it. */
@@ -26,7 +32,7 @@ export interface AuthContext {
     created_at?: string;
   };
 }
-type SessionRow = {
+type SessionRow = CustomRoleRow & {
   user_id: string;
   csrf_hash: string;
   account_id: string;
@@ -36,6 +42,7 @@ type SessionRow = {
   expires_at: Date;
   created_at: Date;
   enrollment_only: boolean;
+  mask_phone_numbers?: boolean;
 };
 /** The CSRF hash read with each resolved session, so assertMutation needs no second query. */
 const csrfHashes = new WeakMap<AuthContext, string>();
@@ -49,6 +56,19 @@ function issue(context: AuthContext, csrfHash: string): AuthContext {
 async function addressAllowed(request: Request | undefined, accountId: string): Promise<boolean> {
   if (!ipAllowlistEnabled()) return true;
   return ipAllowedForSession(accountId, requestIp(request ?? new Headers(await headers())));
+}
+/**
+ * v3.2-a: a custom role works at the level of the area of this request. The stored context keeps the standing role; the
+ * area is read again for every request, also for a cached session. No access, or an address without an area: 403.
+ */
+async function forRequest(request: Request | undefined, context: AuthContext): Promise<AuthContext> {
+  if (!context.customRole) return context;
+  const path = request ? new URL(request.url).pathname : readRouteHeader(await headers());
+  const area = path === null ? null : areaOfPath(path);
+  // A page is never refused here (its screen says so); it reads with the lowest role, and its data comes from the API.
+  const role = area === 'page' ? 'viewer' : area && areaRole(context, area);
+  if (!role) throw new ForbiddenError('Your role has no access to this part of the workspace');
+  return { ...context, role };
 }
 // A user with a verified factor must pass it at sign-in. A session whose workspace requires a factor the user does
 // not have (enrollment_only, v1.4-q) resolves only for the enrolment endpoints, and is never cached.
@@ -82,11 +102,14 @@ async function resolve(
   const cacheKey = sessionCacheKey(token);
   const cached = readCachedSession<AuthContext>(cacheKey);
   if (cached)
-    return (await addressAllowed(request, cached.value.accountId)) ? issue(cached.value, cached.csrfHash) : null;
+    return (await addressAllowed(request, cached.value.accountId)) ? issue(await forRequest(request, cached.value), cached.csrfHash) : null;
   const rows = await getAuthPrisma().$queryRaw<SessionRow[]>`
-    SELECT s.user_id, s.account_id, s.expires_at, s.csrf_hash, s.enrollment_only, u.email, u.full_name, u.created_at, m.role
+    SELECT s.user_id, s.account_id, s.expires_at, s.csrf_hash, s.enrollment_only, u.email, u.full_name, u.created_at, m.role,
+      m.mask_phone_numbers, m.custom_role_id, r.name AS custom_role_name, r.base_role AS custom_base_role, r.access AS custom_access,
+      r.restricted_permissions AS custom_restricted
     FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id
     JOIN account_memberships m ON m.user_id=s.user_id AND m.account_id=s.account_id
+    LEFT JOIN account_roles r ON r.account_id=m.account_id AND r.id=m.custom_role_id
     WHERE s.id=${claims.sid}::uuid AND s.user_id=${claims.sub}::uuid AND s.account_id=${claims.tenant_id}::uuid
       AND s.revoked_at IS NULL AND s.expires_at>NOW() AND u.disabled_at IS NULL AND u.email_verified_at IS NOT NULL
       AND (NOT EXISTS(SELECT 1 FROM auth_mfa_factors f WHERE f.user_id=u.id AND f.verified_at IS NOT NULL) OR s.mfa_verified_at IS NOT NULL)`;
@@ -94,10 +117,13 @@ async function resolve(
   if (!row || !isAccountRole(row.role)) return null;
   const restricted = row.enrollment_only && mfaTeamEnforcementEnabled();
   if (restricted && !allowEnrollment) return null;
+  const customRole = customRoleOf(row);
+  noteMaskedCustomMember(row.account_id, row.user_id, !!customRole && row.mask_phone_numbers === true);
   const context: AuthContext = {
     userId: row.user_id,
     accountId: row.account_id,
     role: row.role,
+    ...(customRole && { customRole }),
     sessionId: claims.sid,
     expiresAt: Math.min(
       claims.exp,
@@ -112,11 +138,11 @@ async function resolve(
   };
   if (restricted)
     return (await addressAllowed(request, context.accountId))
-      ? issue({ ...context, enrollmentOnly: true }, row.csrf_hash)
+      ? issue({ ...(await forRequest(request, context)), enrollmentOnly: true }, row.csrf_hash)
       : null;
   writeCachedSession(cacheKey, { value: context, userId: context.userId, accountId: context.accountId,
     sessionId: context.sessionId, csrfHash: row.csrf_hash }, context.expiresAt * 1000);
-  return (await addressAllowed(request, context.accountId)) ? issue(context, row.csrf_hash) : null;
+  return (await addressAllowed(request, context.accountId)) ? issue(await forRequest(request, context), row.csrf_hash) : null;
 }
 export async function resolveSession(
   request?: Request

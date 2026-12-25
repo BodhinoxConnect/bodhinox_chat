@@ -3,6 +3,7 @@ import type { TenantTransaction } from '@/lib/db/tenant';
 import type { AccountRole } from '@/lib/auth/roles';
 import { getT } from '@/lib/i18n/translate';
 import { voiceTranscriptsEnabled } from '@/lib/ai/transcribe/flag';
+import { isMaskedCustomMember } from '@/lib/auth/session-cache';
 import { displayPhone, shouldMask } from './masking';
 import { MAX_MESSAGE_SEARCH_LENGTH, messageSearchVector, normalizeMessageSearch, transcriptSearchVector } from './message-search';
 import { containsSnippet, SNIPPET_END, SNIPPET_START } from './search-snippet';
@@ -204,7 +205,7 @@ export async function searchInboxMessages(
     SELECT mask_phone_numbers FROM account_memberships
     WHERE account_id = ${ctx.accountId}::uuid AND user_id = ${ctx.userId}::uuid`;
   // No membership row should be impossible behind a live session; fail closed to masked.
-  const mask = membership.length === 0 || shouldMask(ctx.role, membership[0]);
+  const mask = membership.length === 0 || shouldMask(ctx.role, membership[0]) || isMaskedCustomMember(ctx.accountId, ctx.userId);
 
   const mode = searchModeFor(input.query);
   const digits = mode === 'phone' ? phoneQueryDigits(input.query)! : null;

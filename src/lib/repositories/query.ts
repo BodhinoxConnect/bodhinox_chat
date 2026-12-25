@@ -16,7 +16,7 @@ import {
   PHONE_MASKED_MESSAGE,
   phoneSuffixPattern,
 } from '@/lib/inbox/masking-apply';
-import { conversationIdVisibleSql, conversationVisibleSql, visibilityRestricted } from '@/lib/inbox/inbox-scope';
+import { conversationIdVisibleSql, conversationVisibleSql, SESSION_ROLE_SQL, SESSION_USER_SQL, visibilityRestricted } from '@/lib/inbox/inbox-scope';
 import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
 import { templateOrganiseEnabled } from '@/lib/whatsapp/template-organise-flag';
 import { templateVisibleSql } from '@/lib/whatsapp/template-visibility';
@@ -135,6 +135,9 @@ const conflicts: Record<string, string[]> = {
   message_templates: ['account_id,name,language'],
   member_presence: ['user_id'],
 };
+/** SQL: the caller's role for chats, when it is limited. The transaction's own, unless a custom role gives chats another level. */
+export const chatRoleSql = (context: TenantContext): string =>
+  context.roleFor ? (context.roleFor('conversations') === 'agent' ? "'agent'" : "'viewer'") : SESSION_ROLE_SQL;
 class Compiler {
   values: unknown[] = [];
   nextAlias = 0;
@@ -189,7 +192,16 @@ class Compiler {
                     : undefined;
     return `$${index}${cast ? `::${cast}` : ''}`;
   }
+  /** The caller's role for this table; a table their custom role has no access to refuses the whole query. */
+  role(resource: Resource): TenantContext['role'] {
+    if (!this.context.roleFor) return this.context.role;
+    const role = this.context.roleFor(resource.table);
+    if (!role) throw new ContractError('Your role has no access to this data', 'FORBIDDEN', 403);
+    return role;
+  }
+  /** Every table of a query, nested ones too, passes here. */
   scope(resource: Resource, alias: string): string {
+    const role = this.role(resource);
     if (resource.table === 'accounts')
       return `${alias}."id" = ${this.parameter(this.context.accountId, { name: 'id', type: 'UUID' })}`;
     if (resource.table === 'profiles')
@@ -202,23 +214,26 @@ class Compiler {
     // messages) they may see. Other roles get exactly the query they always had.
     // v2.4-j: while HIDE_MESSAGE_ENABLED is on, agents and viewers never get a message hidden from the team.
     // Off: exactly the query main ran (no hidden_at filter), so hidden messages show again.
-    if (visibilityRestricted(this.context.role)) {
-      if (resource.table === 'conversations') return `${tenant} AND ${conversationVisibleSql(alias)}`;
+    // Which chats a row may quote is decided by the chats level of a custom role (v3.2-a), for flow runs too.
+    const chatRole = this.context.roleFor ? this.context.roleFor('conversations') ?? 'viewer' : role;
+    if (visibilityRestricted(chatRole)) {
+      const roleSql = chatRoleSql(this.context);
+      if (resource.table === 'conversations') return `${tenant} AND ${conversationVisibleSql(alias, SESSION_USER_SQL, roleSql)}`;
       if (resource.table === 'messages')
-        return `${tenant} AND ${hideMessagesEnabled() ? `${alias}.hidden_at IS NULL AND ` : ''}${conversationIdVisibleSql(`${alias}.conversation_id`)}`;
+        return `${tenant} AND ${hideMessagesEnabled() ? `${alias}.hidden_at IS NULL AND ` : ''}${conversationIdVisibleSql(`${alias}.conversation_id`, SESSION_USER_SQL, roleSql)}`;
       if (resource.table === 'message_reactions')
-        return `${tenant} AND ${conversationIdVisibleSql(`${alias}.conversation_id`)}`;
+        return `${tenant} AND ${conversationIdVisibleSql(`${alias}.conversation_id`, SESSION_USER_SQL, roleSql)}`;
       // A flow run's variables and its events' payloads quote the conversation.
       if (resource.table === 'flow_runs')
-        return `${tenant} AND (${alias}.conversation_id IS NULL OR ${conversationIdVisibleSql(`${alias}.conversation_id`)})`;
+        return `${tenant} AND (${alias}.conversation_id IS NULL OR ${conversationIdVisibleSql(`${alias}.conversation_id`, SESSION_USER_SQL, roleSql)})`;
       if (resource.table === 'flow_run_events')
         return `${tenant} AND EXISTS (SELECT 1 FROM flow_runs scope_run WHERE scope_run.account_id = ${alias}.account_id AND scope_run.id = ${alias}.flow_run_id
-          AND (scope_run.conversation_id IS NULL OR ${conversationIdVisibleSql('scope_run.conversation_id')}))`;
+          AND (scope_run.conversation_id IS NULL OR ${conversationIdVisibleSql('scope_run.conversation_id', SESSION_USER_SQL, roleSql)}))`;
     }
     // v3.1-d: a member's own screens leave out archived templates, those being deleted and those limited to other teams.
     // Server code (flows, sequences, campaigns, the worker) still finds them all. Off: exactly the query main ran.
     if (this.browser && resource.table === 'message_templates' && templateOrganiseEnabled())
-      return `${tenant} AND ${templateVisibleSql(alias, visibilityRestricted(this.context.role))}`;
+      return `${tenant} AND ${templateVisibleSql(alias, visibilityRestricted(role))}`;
     return tenant;
   }
   field(resource: Resource, alias: string, name: string): string {
@@ -239,7 +254,7 @@ class Compiler {
     if (
       resource.table === 'profiles' &&
       name === 'email' &&
-      ['agent', 'viewer'].includes(this.context.role ?? 'viewer')
+      ['agent', 'viewer'].includes(this.role(resource) ?? 'viewer')
     )
       return `CASE WHEN ${alias}.user_id = ${this.parameter(this.context.userId ?? null, { name: 'user_id', type: 'UUID' })} THEN ${alias}.email ELSE NULL END`;
     return `${alias}.${identifier(name)}`;
