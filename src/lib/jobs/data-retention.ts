@@ -94,6 +94,11 @@ export const DATA_RETENTION = {
   maxBatches: 20,
   // The API request log grows with the callers' traffic: its sweep must always catch up, so this is only a safety stop.
   apiRequestLogMaxBatches: 1000,
+  /** A revoked session can no longer be used; its address and browser are kept this long, as for a website session. */
+  revokedSessionDays: 7,
+  // One phone app session can take about 17,000 refresh token rows with it, so few per statement; as many an hour as the others.
+  sessionBatchSize: 100,
+  sessionMaxBatches: 1000,
 } as const;
 
 /** Recurring per-workspace scheduler jobs: their done rows are kept DATA_RETENTION.scheduleJobDays. */
@@ -329,9 +334,10 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   const statusDeliveries = await step('status_deliveries', failed, () => inBatches(() => db.$executeRaw`DELETE FROM status_deliveries
     WHERE (update_id, subscriber_id) IN (SELECT update_id, subscriber_id FROM status_deliveries
       WHERE created_at < now() - make_interval(days => ${DATA_RETENTION.statusDeliveryDays}::int) LIMIT ${batchSize})`));
-  // Identity tables: the auth role. A session past expires_at can never be used or refreshed again.
+  // Identity tables: the auth role. A session past expires_at, or revoked, can never be used or refreshed again.
   const authSessions = await step('auth_sessions', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_sessions WHERE id IN (
-    SELECT id FROM auth_sessions WHERE expires_at < now() LIMIT ${batchSize})`));
+    SELECT id FROM auth_sessions WHERE expires_at < now() OR revoked_at < now() - make_interval(days => ${DATA_RETENTION.revokedSessionDays}::int)
+    LIMIT ${DATA_RETENTION.sessionBatchSize})`, DATA_RETENTION.sessionBatchSize, DATA_RETENTION.sessionMaxBatches));
   // Login and request limit rows past their window (a new request starts a fresh window anyway).
   const rateLimits = await step('rate_limits', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_rate_limits WHERE key IN (
     SELECT key FROM auth_rate_limits WHERE reset_at < now() LIMIT ${batchSize})`));

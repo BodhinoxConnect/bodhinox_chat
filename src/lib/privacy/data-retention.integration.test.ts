@@ -229,6 +229,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('[SEC-01][BIL-03] Data reten
       "INSERT INTO auth_sessions(user_id,account_id,csrf_hash,expires_at) VALUES($1,$2,$3,now()+make_interval(hours=>$4)) RETURNING id",
       [ownerA, A, 'a'.repeat(64), hours])).rows[0].id as string;
     const expiredSession = await session(-1), liveSession = await session(24);
+    // Longer phone app sessions: once revoked they go after 7 days, not at their own end.
+    const revokedSession = async (days: number) => {
+      const id = await session(24 * 50);
+      await q('UPDATE auth_sessions SET revoked_at=now()-make_interval(days=>$2) WHERE id=$1', [id, days]);
+      return id;
+    };
+    const oldRevoked = await revokedSession(8), recentRevoked = await revokedSession(6);
     const spentKey = `retention-spent-${randomUUID()}`, liveKey = `retention-live-${randomUUID()}`;
     await q("INSERT INTO auth_rate_limits(key,attempts,reset_at) VALUES($1,3,now()-interval '1 minute'),($2,3,now()+interval '1 minute')", [spentKey, liveKey]);
 
@@ -239,10 +246,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('[SEC-01][BIL-03] Data reten
     expect(await left('outbound_intents', [acceptedA, failedB, recentAccepted, unknown, dispatching, pending]))
       .toEqual([recentAccepted, unknown, dispatching, pending].sort());
     expect(await left('domain_events', [oldEventA, oldEventB, keptEvent])).toEqual([keptEvent]);
-    expect(await left('auth_sessions', [expiredSession, liveSession])).toEqual([liveSession]);
+    expect(await left('auth_sessions', [expiredSession, liveSession, oldRevoked, recentRevoked])).toEqual([liveSession, recentRevoked].sort());
     expect((await q('SELECT key FROM auth_rate_limits WHERE key = ANY($1::text[])', [[spentKey, liveKey]])).rows).toEqual([{ key: liveKey }]);
     await q('DELETE FROM auth_rate_limits WHERE key=$1', [liveKey]);
-    await q('DELETE FROM auth_sessions WHERE id=$1', [liveSession]);
+    await q('DELETE FROM auth_sessions WHERE id = ANY($1::uuid[])', [[liveSession, recentRevoked]]);
   });
 
   it('deletes incoming webhook receipts after 30 days and clears kept values after 7 (v1.2-d)', async () => {
