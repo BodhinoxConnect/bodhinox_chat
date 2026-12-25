@@ -57,7 +57,7 @@ export function ChoiceRow({ name, value, checked, label, help, icon: Icon, disab
         {Icon && <Icon className="text-primary mt-px size-[18px] shrink-0" aria-hidden />}
         <span className="min-w-0">
           <span className="text-foreground block font-medium">{label}</span>
-          {help && <span className="text-muted-foreground mt-0.5 block text-xs">{help}</span>}
+          {help && <span className="text-foreground/70 mt-0.5 block text-xs">{help}</span>}
         </span>
       </label>
       {checked && children && <div className="px-3.5 pb-3.5">{children}</div>}

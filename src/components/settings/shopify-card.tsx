@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Loader2, ShoppingBag, Unplug } from "lucide-react";
+import { Loader2, Unplug } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
@@ -177,10 +177,10 @@ export function ShopifyCard() {
   return (
     <div className="space-y-6">
       <SettingsGroup
-        title={<span className="inline-flex items-center gap-2"><ShoppingBag className="size-4" /> {t("title")}</span>}
+        actionAt="row"
         footer={t("description")}
         action={state?.configured && !installed && canEdit ? (
-          <Button type="button" size="sm" className="min-h-11 sm:min-h-8" onClick={connect} disabled={busy || !shop.trim()}>
+          <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={connect} disabled={busy || !shop.trim()}>
             {busy && <Loader2 className="size-3.5 animate-spin" />} {t("connect")}
           </Button>
         ) : undefined}
@@ -296,15 +296,16 @@ function RuleEditor({ initial, templates, fields, canEdit, errorText, onSaved }:
   const eventName = t(`events.${rule.event}`);
   return (
     <SettingsGroup
+      actionAt="row"
       title={<span className="inline-flex items-center gap-2">{eventName}{rule.event === "checkout_abandoned" && <Badge variant="outline" className="normal-case">{t("marketingBadge")}</Badge>}</span>}
       action={canEdit ? (
-        <Button type="button" size="sm" className="min-h-11 sm:min-h-8" onClick={save} disabled={saving || !rule.template_name}>
+        <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={save} disabled={saving || !rule.template_name}>
           {saving && <Loader2 className="size-3.5 animate-spin" />} {t("saveRule")}
         </Button>
       ) : undefined}
     >
       <SettingsSwitchRow
-        title={eventName}
+        title={t("sendThisMessage")}
         control={<Switch checked={rule.enabled} onCheckedChange={(v: boolean) => setRule({ ...rule, enabled: v })} disabled={disabled || !rule.template_name}
           aria-label={t("enableEvent", { event: eventName })} />}
       />

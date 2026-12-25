@@ -13,7 +13,7 @@
 // sun, twinkling sparkles).
 // The motion lives in studio.css (.khaga-sun-*, .khaga-mood-*) and stops for reduced-motion users.
 
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { KhagaAccessory } from "@/components/agents/khaga-icon";
 
@@ -117,7 +117,7 @@ function MoodAura({ mood }: { mood: KhagaMood }) {
   return null;
 }
 
-export function KhagaSun3D({ open = false, mood = "happy", className }: { open?: boolean; mood?: KhagaMood; className?: string }) {
+export function KhagaSun3D({ open = false, mood = "happy", headset = true, face, className }: { open?: boolean; mood?: KhagaMood; /** Support Khaga wears it; the Khaga AI page (ai/alive) does not. */ headset?: boolean; /** A face of its own in place of the eyes. */ face?: ReactNode; className?: string }) {
   const id = useId().replace(/:/g, "");
   const g = (name: string) => `${id}-${name}`;
   return (
@@ -170,14 +170,14 @@ export function KhagaSun3D({ open = false, mood = "happy", className }: { open?:
       <circle cx="24" cy="24" r="11.4" fill="none" stroke="#000" strokeOpacity="0.35" strokeWidth="0.6" />
 
       {/* Eyes (or his mood's face), or a chevron while the panel is open. */}
-      {mood === "happy" ? (
+      {face ?? (mood === "happy" ? (
         <g className={cn("khaga-sun-eyes", open && "khaga-sun-hide")}>
           <rect x="18.2" y="18.6" width="3.6" height="10.4" rx="1.8" fill="#FFFAED" />
           <rect x="26.2" y="18.6" width="3.6" height="10.4" rx="1.8" fill="#FFFAED" />
         </g>
       ) : (
         <MoodFace mood={mood} />
-      )}
+      ))}
       <path className={cn("khaga-sun-chevron", !open && "khaga-sun-hide")} d="M19.5 22.5 24 27l4.5-4.5"
         stroke="#FFFAED" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
 
@@ -192,8 +192,12 @@ export function KhagaSun3D({ open = false, mood = "happy", className }: { open?:
       </g>
 
       {/* Support Khaga wears its headset; the mic light glows. */}
-      <KhagaAccessory character="support" />
-      <circle className="khaga-sun-led" cx="19.4" cy="35.4" r="0.8" fill="#FFB25A" />
+      {headset && (
+        <>
+          <KhagaAccessory character="support" />
+          <circle className="khaga-sun-led" cx="19.4" cy="35.4" r="0.8" fill="#FFB25A" />
+        </>
+      )}
       <MoodAura mood={mood} />
     </svg>
   );

@@ -2604,3 +2604,29 @@ One additive migration, applied by the normal CI `migrate` job before the code d
 - **Check:** in an internal workspace, add an endpoint with the comment event and the Instagram channel, comment on a post from another account: one delivery. Write to the WhatsApp number through a tracked link: `message.received` has its `chat_link_id`.
 - **Watch:** nothing new is logged. An `inbound.actions` job that retries with `Webhook source lookup failed` means the database read failed; no webhook was sent without its source.
 - **Rollback:** unset it on web, then on the worker. Comment deliveries already queued still go out; endpoints keep the event without receiving any.
+
+Khaga Ads Manager redesign (P4 part 5): no migration. New switch `META_ADS_STATUS_IDENTITY_ENABLED`, default off.
+
+- **Off (default):** the creative of a WhatsApp Status ad is sent to Meta without `wamo_whatsapp_identity_spec`, as before.
+- **Turning it on:** `true` on Bodhinox-Worker first, then Bodhinox-Web, after `META_ADS_MANAGE_ENABLED`. First make one **paused** WhatsApp Status ad from an internal workspace and check in Meta Ads Manager that it was accepted and shows the right name.
+- **Watch:** ads that fail at the creative step (Ads → Made in Bodhinox shows Meta's code).
+- **Rollback:** unset it on both services and redeploy. Ads already made keep what they were made with.
+- **Daily budget cap:** connecting the same ad account again keeps the workspace's cap; another ad account starts without one, so set it again in Ads → Campaigns.
+
+Store builder release (V1 redesign, part 8):
+
+- **Migrations:** 18 additive files, `20270401100000_shop_drafts_plans` to `20270401101100_shop_storefronts_worker_draft_version`. New tables `shop_theme_drafts`, `shop_preview_links`, `shop_publish_plans` and `shop_posts` with forced RLS; new columns on `shop_theme_versions`, `shop_collections`, `shop_categories`, `shop_products`, `shop_product_images`, `shop_variants` and `shop_reviews`, one table per file, checks added `NOT VALID` and validated in the `...101000` to `...101006` files. The worker role gets column rights on `shop_storefronts` and rights on `shop_theme_versions`, which planned publishing needs. **Take a Railway DB backup first.**
+- **Lock:** no table is rewritten and no index is built on an existing table. Each file waits at most 5 seconds for its lock. If one gives up, nothing of it is kept: run `prisma migrate resolve --rolled-back <name>` and deploy again.
+- **Order matters:** the shop's pages and the catalogue read the new columns on every request, so the `migrate` job must finish before the web and worker deploys. The code before this release keeps working on the new schema.
+- **No new variable.** Drafts, preview links (sealed with a key made from `ENCRYPTION_KEY`), plans, languages and the blog are there as soon as the code runs, for workspaces whose plan has the online store. "Change with AI" and the writers use the workspace's own AI setup.
+- **Shops already live** keep their look, links, domains, prices and checkout until the owner publishes a change. What buyers see at once: search also finds brand, type and the values of a product's details; a wrong address shows the shop's own not-found page; and:
+  - Collections, categories and search have sorting and filters (before: filters on categories only). On phones they open from one button. All products gets them only when the owner turns them on.
+  - The policy pages name cash on delivery only when checkout offers it: it is switched on, and a shipping rate or delivery choice accepts it.
+  - The "Ask on WhatsApp" message of a product names the chosen option and the quantity.
+  - A slide without a picture writes its words in the theme's text colour for its background, no longer always in white.
+  - Search suggestions show the picture and the price, and name categories and collections.
+  - Search engines are told a product's brand, barcode and latest reviews; the sitemap lists `/collections` and the articles.
+  - New pages: `/collections`, `/blog` (empty until an article is published) and `/wishlist`.
+- **Worker:** the job `shop.theme_plan` publishes planned designs. Deploy web and worker together. With the worker down a plan waits; one whose end has passed by then is marked failed and never goes live. One without an end is marked failed when it is more than 24 hours late, or when a later plan has gone live already; a way back still runs late. A step whose job used up its attempts is put back in the queue once an hour, until 14 days after its time.
+- **Check:** open a shop, an article, a collection with a filter and a preview link; place a test order; schedule a design a few minutes ahead and see it go live and come back.
+- **Rollback:** redeploy the previous image. Old code ignores the new tables and columns; planned designs stop until the new code is back. Cancel open plans first if the rollback is to last. No migration rollback. **While the old version runs, do not open and save the store editor:** the old code cannot read a draft with new section types and opens the published design in its place, without what it does not know, and a save writes that over the draft. A live shop also leaves out sections the old code does not know until the new version is back.

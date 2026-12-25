@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LIST_V2_PARAMS, hasV2ListParams, isArchived, listQueryParams, matchesInboxFilter, parseInboxFilter, parseListQuery, withoutSnoozed } from './inbox-filters';
+import { LIST_V2_PARAMS, hasV2ListParams, isArchived, listQueryParams, listSession, matchesInboxFilter, parseInboxFilter, parseListQuery, withoutSnoozed } from './inbox-filters';
 const now = Date.parse('2026-10-24T12:00:00Z');
 const conversation = {
   status: 'open' as const,
@@ -238,5 +238,27 @@ describe("the member's snoozed chats in the list", () => {
   it('leave every other view until they wake, except the open chat', () => {
     for (const filter of ['all', 'closed', 'favourites', 'spam']) expect(listed(filter)).toEqual(['awake', 'reminded']);
     expect(listed('all', 'asleep')).toEqual(['asleep', 'awake', 'reminded']);
+  });
+});
+
+describe('All chats leaves out the older ones only while nothing narrows the list', () => {
+  const all = parseListQuery(new URLSearchParams());
+  const id = '11111111-1111-4111-8111-111111111111';
+  it('asks for the open windows in plain All, whatever the channel', () => {
+    expect(listSession(all, false)).toBe('current');
+    expect(listSession({ ...all, scope: 'instagram', channel: 'whatsapp' }, false)).toBe('current');
+  });
+  it.each<[string, Partial<typeof all>]>([
+    ['a folder', { filter: 'open' }], ['a number', { numberId: id }], ['no number', { numberId: 'none' }],
+    ['an Instagram account', { instagramAccountId: id }], ['a teammate', { agent: { memberId: id, mode: 'handled' } }],
+    ['a tag', { tagIds: [id] }], ['a company', { company: 'Acme' }], ['consent', { consent: 'none' }], ['a search', { search: 'asha' }],
+    ['a first day', { lastFrom: '2026-12-01' }], ['a last day', { lastTo: '2026-12-01' }], ['a campaign', { campaign: 'any' }],
+    ['a custom field', { customField: { id, op: 'is', value: 'x' } }], ['who replied last', { lastReplyBy: 'agent' as never }],
+  ])('looks through every chat with %s', (_, picked) => {
+    expect(listSession({ ...all, ...picked }, false)).toBe('all');
+  });
+  it('looks through every chat in a saved view, and keeps a session that was picked', () => {
+    expect(listSession({ ...all, channel: 'whatsapp' }, true)).toBe('all');
+    for (const session of ['active', 'expired'] as const) expect(listSession({ ...all, session, tagIds: [id] }, true)).toBe(session);
   });
 });

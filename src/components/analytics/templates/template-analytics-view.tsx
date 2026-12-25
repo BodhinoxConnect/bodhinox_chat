@@ -7,7 +7,6 @@ import { authFetch } from '@/lib/auth/client';
 import { BarChart } from '@/components/tremor/bar-chart';
 import type { AvailableChartColorsKeys } from '@/components/tremor/chart-colors';
 import { InlineError } from '@/components/ui/inline-error';
-import { Input } from '@/components/ui/input';
 import { PageLoading } from '@/components/ui/page-loading';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -19,6 +18,7 @@ import {
   type TemplateAnalyticsResponse,
   type TemplateCounts,
 } from './summarize';
+import { DatePicker } from '@/components/ui/date-picker';
 
 const PRESETS = ['7d', '30d', '90d', 'custom'] as const;
 type Preset = (typeof PRESETS)[number];
@@ -126,23 +126,9 @@ export function TemplateAnalyticsView({ templateId }: { templateId?: string | nu
           options={PRESETS.map((p) => ({ value: p, label: t(`presets.${p}`) }))} />
         {preset === 'custom' && (
           <div className="flex flex-wrap items-center gap-2">
-            <Input
-              type="date"
-              aria-label={t('from')}
-              value={custom.from}
-              max={custom.to || undefined}
-              onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))}
-              className="h-8 w-auto bg-muted border-border text-foreground"
-            />
+            <DatePicker label={t('from')} value={custom.from} onChange={(v) => setCustom((c) => ({ ...c, from: v }))} max={custom.to || undefined} />
             <span className="text-xs text-muted-foreground">–</span>
-            <Input
-              type="date"
-              aria-label={t('to')}
-              value={custom.to}
-              min={custom.from || undefined}
-              onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))}
-              className="h-8 w-auto bg-muted border-border text-foreground"
-            />
+            <DatePicker label={t('to')} value={custom.to} onChange={(v) => setCustom((c) => ({ ...c, to: v }))} min={custom.from || undefined} />
           </div>
         )}
         {loading && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label={t('loading')} />}

@@ -1,8 +1,7 @@
 'use client';
 
-import Link from 'next/link';
-import { useRef, useState, type ReactNode, type RefObject } from 'react';
-import { ImageDown } from 'lucide-react';
+import { useState, type ReactNode, type RefObject } from 'react';
+import { ChevronDown, ChevronUp, ImageDown } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
@@ -10,43 +9,15 @@ import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
 import { Skeleton } from '@/components/dashboard/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
+import { OptionSelect } from '@/components/ui/option-select';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { cn } from '@/lib/utils';
 import { useChartPictures } from './context';
-import type { Delta } from './format';
 
-/**
- * A titled card in the 12-column analytics grid. `span` is its width from 1000px up. `picture` (chart cards) adds
- * "Download picture" while the server allows it (v3.0-e).
- */
-export function InsightCard({ title, sub, tools, span = 12, picture, children, className }: {
-  title: string;
-  sub?: string;
-  tools?: ReactNode;
-  span?: 4 | 6 | 8 | 12;
-  picture?: boolean;
-  children: ReactNode;
-  className?: string;
-}) {
-  const card = useRef<HTMLElement>(null);
-  const pictures = useChartPictures() && picture;
-  const spans = { 4: 'min-[1000px]:col-span-4', 6: 'min-[1000px]:col-span-6', 8: 'min-[1000px]:col-span-8', 12: '' };
-  return (
-    <section ref={card} aria-label={title} className={cn('col-span-12 flex min-w-0 flex-col gap-3.5 rounded-xl border border-border bg-card p-4 sm:p-5', spans[span], className)}>
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-[15px] font-semibold tracking-tight text-foreground">{title}</h2>
-          {sub && <p className="mt-0.5 text-xs text-muted-foreground">{sub}</p>}
-        </div>
-        {pictures ? <div className="flex min-w-0 flex-wrap items-start gap-2">{tools}<PictureButton title={title} card={card} /></div> : tools}
-      </header>
-      <div className="min-w-0">{children}</div>
-    </section>
-  );
-}
-
-function PictureButton({ title, card }: { title: string; card: RefObject<HTMLElement | null> }) {
+/** "Download picture" on a chart card, while the server allows it (v3.0-e). */
+export function PictureButton({ title, card }: { title: string; card: RefObject<HTMLElement | null> }) {
   const t = useTranslations('Analytics.insights.picture');
+  const allowed = useChartPictures();
   const [busy, setBusy] = useState(false);
   const download = async () => {
     if (!card.current) return;
@@ -59,48 +30,12 @@ function PictureButton({ title, card }: { title: string; card: RefObject<HTMLEle
       setBusy(false);
     }
   };
+  if (!allowed) return null;
   return (
-    <Button data-no-picture="" size="icon-sm" variant="outline" className="shrink-0" disabled={busy} aria-label={t('download')} title={t('download')}
+    <Button data-no-picture="" size="icon-sm" variant="outline" className="shrink-0 pointer-coarse:size-11" disabled={busy} aria-label={t('download')} title={t('download')}
       onClick={() => void download()}>
       <ImageDown aria-hidden />
     </Button>
-  );
-}
-
-export function Grid({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-12 gap-3.5">{children}</div>;
-}
-
-export interface Stat {
-  label: string;
-  value: string;
-  delta?: Delta | null;
-  href?: string;
-}
-
-const toneClass = { good: 'text-emerald-600 dark:text-emerald-400', bad: 'text-red-600 dark:text-red-400', neutral: 'text-muted-foreground' };
-
-/** A row of stat cards; a card with `href` links to the tab that explains it. */
-export function StatRow({ stats, loading }: { stats: Stat[]; loading?: boolean }) {
-  const cols = stats.length >= 6 ? 'min-[761px]:grid-cols-3 min-[1281px]:grid-cols-6' : stats.length === 5 ? 'min-[761px]:grid-cols-3 min-[1281px]:grid-cols-5' : 'min-[761px]:grid-cols-4';
-  return (
-    <div className={cn('grid grid-cols-2 gap-3', cols)}>
-      {stats.map((s) => {
-        const body = (
-          <>
-            <small className="truncate text-xs font-medium text-muted-foreground">{s.label}</small>
-            {loading ? <Skeleton className="h-7 w-20" /> : <strong className="text-[21px] leading-tight font-bold tracking-tight [overflow-wrap:anywhere] text-foreground tabular-nums sm:text-2xl">{s.value}</strong>}
-            {!loading && s.delta && <em className={cn('text-xs font-semibold not-italic tabular-nums', toneClass[s.delta.tone])}>{s.delta.text}</em>}
-          </>
-        );
-        const cls = 'flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-card p-4 text-left';
-        return s.href ? (
-          <Link key={s.label} href={s.href} className={cn(cls, 'transition-colors duration-150 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50')}>{body}</Link>
-        ) : (
-          <div key={s.label} className={cls}>{body}</div>
-        );
-      })}
-    </div>
   );
 }
 
@@ -137,7 +72,11 @@ export interface Column<R> {
   cell: (row: R) => ReactNode;
 }
 
-/** A table whose headers sort it (aria-sort), with an optional row limit and click-through rows. */
+/**
+ * A table whose headers sort it (aria-sort), with an optional row limit and click-through rows. On a phone each
+ * row is a small stack (the first column as its title) and a menu sorts them; the roles are written out because
+ * `display: block` would otherwise drop the table meaning.
+ */
 export function SortableTable<R>({ caption, columns, rows, rowKey, initial, limit, onRow, rowLabel }: {
   caption: string;
   columns: Column<R>[];
@@ -149,6 +88,7 @@ export function SortableTable<R>({ caption, columns, rows, rowKey, initial, limi
   onRow?: (row: R) => void;
   rowLabel?: (row: R) => string;
 }) {
+  const t = useTranslations('Analytics.kit.table');
   const [sort, setSort] = useState(initial);
   const column = columns.find((c) => c.key === sort.key) ?? columns[0];
   const sorted = [...rows].sort((a, b) => {
@@ -157,43 +97,58 @@ export function SortableTable<R>({ caption, columns, rows, rowKey, initial, limi
   });
   const shown = limit ? sorted.slice(0, limit) : sorted;
   return (
-    <div className="overflow-x-auto rounded-lg border border-border">
-      <table className="w-full min-w-[560px] text-sm">
-        <caption className="sr-only">{caption}</caption>
-        <thead>
-          <tr className="bg-muted text-left text-xs text-muted-foreground">
-            {columns.map((c) => {
-              const on = sort.key === c.key;
-              return (
-                <th key={c.key} scope="col" aria-sort={on ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none'} className={cn('px-3.5 py-2 font-semibold whitespace-nowrap', c.numeric && 'text-right')}>
-                  <button
-                    type="button"
-                    onClick={() => setSort((s) => ({ key: c.key, dir: s.key === c.key ? (s.dir === 1 ? -1 : 1) : c.numeric ? -1 : 1 }))}
-                    className={cn('inline-flex items-center gap-1 rounded outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50', on && 'text-foreground')}
-                  >
-                    {c.label}
-                    <span aria-hidden className={cn('text-[9px]', !on && 'opacity-0')}>{on && sort.dir < 0 ? '▼' : '▲'}</span>
-                  </button>
-                </th>
-              );
-            })}
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map((row) => (
-            <tr
-              key={rowKey(row)}
-              onClick={onRow ? () => onRow(row) : undefined}
-              aria-label={rowLabel?.(row)}
-              className={cn('border-t border-border transition-colors duration-150 hover:bg-muted/50', onRow && 'cursor-pointer')}
-            >
-              {columns.map((c) => (
-                <td key={c.key} className={cn('px-3.5 py-2.5', c.numeric && 'text-right whitespace-nowrap tabular-nums')}>{c.cell(row)}</td>
-              ))}
+    <>
+      <div className="flex items-center gap-2 border-b border-separator px-4 py-2.5 text-[13px] text-muted-foreground sm:hidden">
+        <span aria-hidden>{t('sortBy')}</span>
+        <OptionSelect aria-label={t('sortBy')} value={sort.key} fit
+          onValueChange={(key) => setSort({ key, dir: columns.find((c) => c.key === key)?.numeric ? -1 : 1 })}
+          options={columns.map((c) => ({ value: c.key, label: c.label }))} />
+      </div>
+      <div className="relative overflow-x-auto">
+        <table role="table" className="w-full text-sm max-sm:block">
+          <caption className="sr-only">{caption}</caption>
+          <thead role="rowgroup" className="max-sm:sr-only">
+            <tr role="row" className="text-start text-xs text-muted-foreground">
+              {columns.map((c) => {
+                const on = sort.key === c.key;
+                const Mark = on && sort.dir < 0 ? ChevronDown : ChevronUp;
+                return (
+                  <th key={c.key} role="columnheader" scope="col" aria-sort={on ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none'}
+                    className={cn('px-4 py-2.5 font-medium whitespace-nowrap', c.numeric ? 'text-end' : 'text-start')}>
+                    <button
+                      type="button"
+                      onClick={() => setSort((s) => ({ key: c.key, dir: s.key === c.key ? (s.dir === 1 ? -1 : 1) : c.numeric ? -1 : 1 }))}
+                      className={cn('group/sort inline-flex min-h-6 items-center gap-1 rounded outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50', on && 'font-semibold text-foreground')}
+                    >
+                      {c.label}
+                      <Mark aria-hidden className={cn('size-3', !on && 'opacity-0 group-hover/sort:opacity-50')} strokeWidth={2.5} />
+                    </button>
+                  </th>
+                );
+              })}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody role="rowgroup" className="max-sm:block">
+            {shown.map((row) => (
+              <tr
+                key={rowKey(row)}
+                role="row"
+                onClick={onRow ? () => onRow(row) : undefined}
+                aria-label={rowLabel?.(row)}
+                className={cn('border-t border-separator transition-colors duration-150 hover:bg-muted/50 max-sm:block max-sm:px-4 max-sm:py-3 max-sm:first:border-t-0', onRow && 'cursor-pointer')}
+              >
+                {columns.map((c, i) => (
+                  <td key={c.key} role="cell" data-label={i ? c.label : undefined}
+                    className={cn('px-4 py-2.5 max-sm:p-0', c.numeric && 'tabular-nums sm:text-end sm:whitespace-nowrap',
+                      i === 0 ? 'max-sm:block max-sm:pb-1 max-sm:font-medium' : 'max-sm:flex max-sm:justify-between max-sm:gap-4 max-sm:py-0.5 max-sm:text-end max-sm:text-[13px] max-sm:before:shrink-0 max-sm:before:text-muted-foreground max-sm:before:content-[attr(data-label)]')}>
+                    {c.cell(row)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }

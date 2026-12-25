@@ -212,7 +212,7 @@ test('call history lists a missed call: the header link, the Missed tab, the cha
   await expect(page.locator('[data-call-line="completed"]').first()).toContainText('2 min 5 s');
   await expect(page.locator('[data-row-missed-call]').first()).toBeVisible({ timeout: 40_000 });
 
-  await page.locator('[data-calls-link]').first().click();
+  await page.locator('[data-calls-link], [data-rail-item="calls"]').first().click();
   await expect(page).toHaveURL(/\/inbox\/calls$/, { timeout: 60_000 });
   const rows = page.locator('[data-call-row]').filter({ hasText: name });
   await expect(rows).toHaveCount(2, { timeout: 40_000 });
@@ -299,6 +299,7 @@ test('an admin turns call recording on only after confirming that customers are 
   await db((client) => client.query('DELETE FROM whatsapp_call_recording_settings WHERE account_id=$1', [accountA]));
   await login(page, users.owner);
   await page.goto('/settings?tab=whatsapp');
+  await page.locator('[data-wa-tabs]').getByRole('tab', { name: 'Calls', exact: true }).click();
   const card = page.getByTestId('call-recording-card');
   await expect(card).toBeVisible({ timeout: 60_000 });
   await card.locator('[data-call-recording-mode]').click();

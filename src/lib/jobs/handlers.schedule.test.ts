@@ -57,11 +57,13 @@ vi.mock('@/lib/automations/failure-summary', () => ({ scheduleFailureSummaries: 
 vi.mock('@/lib/automations/doctor/scan', () => ({ scheduleHealthScans: vi.fn(async () => 0), runHealthScan: vi.fn() }));
 vi.mock('@/lib/api-keys/expiry-reminders', () => ({ scheduleApiKeyExpiryReminders: vi.fn(async () => 0), runApiKeyExpiryReminders: vi.fn() }));
 vi.mock('@/lib/tasks/deal-closing', () => ({ scheduleDealClosingReminders: vi.fn(async () => 0), runDealClosingReminders: vi.fn() }));
+vi.mock('@/lib/commerce/shop-publish-plans', () => ({ reviveThemePlanJobs: vi.fn(async () => 0) }));
 vi.mock('@/lib/instagram/caption-codes', () => ({ scheduleCaptionCodePolls: vi.fn(async () => 0) }));
 
 import { scheduleFailureSummaries } from '@/lib/automations/failure-summary';
 import { scheduleHealthScans } from '@/lib/automations/doctor/scan';
 import { scheduleDealClosingReminders } from '@/lib/tasks/deal-closing';
+import { reviveThemePlanJobs } from '@/lib/commerce/shop-publish-plans';
 import { scheduleCaptionCodePolls } from '@/lib/instagram/caption-codes';
 import { scheduleWork } from './handlers';
 import { schedulePhoneAppInactivity } from '@/lib/whatsapp/phone-app-inactivity';
@@ -106,6 +108,15 @@ describe('[audit-50/56] scheduleWork catch-up', () => {
     expect(console.error).toHaveBeenCalledWith('[worker] phone app inactivity scheduling failed');
     expect(scheduleSequenceSweeps).toHaveBeenCalled();
     expect(h.enqueued).toHaveLength(2);
+  });
+
+  it('looks for planned shop designs whose job died on every pass, and keeps scheduling when that fails', async () => {
+    vi.mocked(reviveThemePlanJobs).mockRejectedValueOnce(new Error('database unavailable'));
+    vi.mocked(scheduleSequenceSweeps).mockClear();
+    await scheduleWork();
+    expect(reviveThemePlanJobs).toHaveBeenCalledTimes(1);
+    expect(console.error).toHaveBeenCalledWith('[worker] planned shop design retry failed');
+    expect(scheduleSequenceSweeps).toHaveBeenCalledTimes(1);
   });
 
   it('offers the automation health check on every pass, and keeps scheduling when it fails (v1.5-k)', async () => {

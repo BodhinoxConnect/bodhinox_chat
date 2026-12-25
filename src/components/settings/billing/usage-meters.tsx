@@ -1,20 +1,24 @@
 'use client';
 
-// Plan limits and how much of each is used, with what happens at each limit
-// (LIMIT_POLICY) and a short "How limits work" note. Monthly meters (AI
-// credits and tokens, active contacts, messages sent) reset at the start of
-// each month, India time; storage and the knowledge base are shown in KB/MB/GB; AI credits
-// (plan credits plus unspent AI packs) with one decimal at most. Display only: the
-// server enforces every limit.
+// Settings → Plan & usage → Usage: the headline limits (team members, numbers, accounts,
+// contacts, AI credits, storage) as rows, a bar under each one with a limit, plus any other
+// limit that is 80% used or more; the rest and "How limits work" fold under "See all limits".
+// Each finite limit says behind its info button what happens when it is reached (LIMIT_POLICY).
+// Monthly meters (AI credits and tokens, active contacts, messages sent)
+// reset at the start of each month, India time; storage and the knowledge base are shown
+// in KB/MB/GB; AI credits (plan credits plus unspent AI packs) with one decimal at most.
+// Display only: the server enforces every limit.
 
 import { useFormatter, useTranslations } from 'next-intl';
 
-import { BYTE_LIMITS, LIMIT_POLICY, LIMITS, MONTHLY_LIMITS, type LimitKey } from '@/lib/billing/entitlements-catalogue';
+import { InfoHint } from '@/components/ui/info-hint';
+import { BYTE_LIMITS, HEADLINE_LIMITS, LIMIT_POLICY, LIMITS, MONTHLY_LIMITS, type LimitKey } from '@/lib/billing/entitlements-catalogue';
 import type { PlanView } from '@/lib/billing/client';
 import { splitBytes } from '@/lib/format/bytes';
-import { SettingsBlock, SettingsGroup } from '../settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsAdvanced, SettingsBlock, SettingsGroup } from '../settings-row';
 
 const HOW_ITEMS = ['hard', 'inbound', 'monthly', 'warnings', 'expiry'] as const;
+const HEADLINE: readonly LimitKey[] = HEADLINE_LIMITS;
 
 export { splitBytes };
 
@@ -34,55 +38,74 @@ export function UsageMeters({ plan }: { plan: PlanView }) {
     const { value, unit } = splitBytes(n);
     return `${format.number(value)} ${unit}`;
   };
+  const label = (key: LimitKey) => (key === 'storage_bytes' ? t('meters.storage') : t(`limits.${key}`));
+
+  const meter = (key: LimitKey) => {
+    const limit = plan.limits[key];
+    const used = plan.usage[key];
+    const pct = usedPercent(used, limit);
+    const max = limit === null ? t('unlimited') : amount(key, limit);
+    // What happens at the limit, and the Instagram note for active contacts.
+    const notes = [
+      MONTHLY_LIMITS.includes(key) && t('meters.resets'),
+      limit !== null && t(`policies.${LIMIT_POLICY[key]}`),
+      key === 'monthly_active_contacts' && tIg('activeContactsNote'),
+    ].filter((note): note is string => !!note).map((note) => (note.endsWith('.') ? note : `${note}.`));
+    const hint = notes.length > 0 && (
+      <span data-testid={limit !== null ? `policy-${key}` : undefined} className="-my-1 shrink-0"><InfoHint text={notes.join(' ')} /></span>
+    );
+    const below = (
+      <>
+        {limit !== null && used !== undefined && (
+          <div className="h-2 overflow-hidden rounded-full bg-muted" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}
+            aria-valuetext={`${amount(key, used)} / ${max}`} aria-label={label(key)}>
+            <div className={`h-full rounded-full ${pct >= 100 ? 'bg-red-500' : pct >= 80 ? 'bg-amber-500' : 'bg-primary'}`} style={{ width: `${pct}%` }} />
+          </div>
+        )}
+        {limit !== null && used !== undefined && pct >= 100 && <p className="text-xs text-red-600 dark:text-red-400">{t('meters.reached')}</p>}
+        {plan.overridden?.limits.includes(key) && <p className="text-xs text-muted-foreground" data-testid={`adjusted-${key}`}>{t('adjusted')}</p>}
+      </>
+    );
+    return (
+        <div key={key} className={`${SETTINGS_ROW_HAIRLINE} space-y-2 px-4 py-3`} data-testid={`meter-${key}`}>
+          <div className="flex items-center gap-1 text-sm">
+            <span className="min-w-0 text-foreground">{label(key)}</span>
+            {hint}
+            <span className="ms-auto shrink-0 ps-3 text-muted-foreground tabular-nums">{used === undefined ? max : limit === null ? amount(key, used) : `${amount(key, used)} / ${max}`}</span>
+          </div>
+          {below}
+        </div>
+      );
+  };
+
+  // A limit that is nearly full (or full) never hides in the fold.
+  // A key absent from the payload (a switched-off limit, plan-keys.ts) has no meter.
+  const shown = [...HEADLINE.filter((key) => key in plan.limits), ...LIMITS.filter((key) => key in plan.limits && !HEADLINE.includes(key) && usedPercent(plan.usage[key], plan.limits[key]) >= 80)];
+
+  const rest = LIMITS.filter((key) => key in plan.limits && !shown.includes(key));
+  // Said once instead of "Unlimited" on every row.
+  const noLimit = shown.some((key) => plan.limits[key] === null && plan.usage[key] !== undefined);
 
   return (
-    <SettingsGroup testId="usage-meters" title={t('limitsTitle')}>
-      <SettingsBlock className="space-y-3">
-        {/* A key absent from the payload (a switched-off limit, plan-keys.ts) has no meter. */}
-        {LIMITS.filter((key) => key in plan.limits).map((key) => {
-          const limit = plan.limits[key];
-          const used = plan.usage[key];
-          const pct = usedPercent(used, limit);
-          return (
-            <div key={key} className="space-y-1" data-testid={`meter-${key}`}>
-              <div className="flex justify-between gap-3 text-sm">
-                <span className="text-foreground">
-                  {key === 'storage_bytes' ? t('meters.storage') : t(`limits.${key}`)}
-                  {MONTHLY_LIMITS.includes(key) && <span className="ml-1 text-xs text-muted-foreground">{t('meters.monthly')}</span>}
-                </span>
-                <span className="shrink-0 text-muted-foreground">
-                  {used !== undefined ? `${amount(key, used)} / ` : ''}
-                  {limit === null ? t('unlimited') : amount(key, limit)}
-                </span>
-              </div>
-              {limit !== null && used !== undefined && (
-                <div className="h-1.5 rounded-full bg-muted" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}
-                  aria-label={key === 'storage_bytes' ? t('meters.storage') : t(`limits.${key}`)}>
-                  <div className={`h-1.5 rounded-full ${pct >= 100 ? 'bg-red-500' : pct >= 80 ? 'bg-amber-500' : 'bg-primary'}`} style={{ width: `${pct}%` }} />
-                </div>
-              )}
-              {limit !== null && used !== undefined && pct >= 100 && (
-                <p className="text-xs text-red-600 dark:text-red-400">{t('meters.reached')}</p>
-              )}
-              {plan.overridden?.limits.includes(key) && (
-                <p className="text-xs text-muted-foreground" data-testid={`adjusted-${key}`}>{t('adjusted')}</p>
-              )}
-              {key === 'monthly_active_contacts' && (
-                <p className="text-xs text-muted-foreground">{tIg('activeContactsNote')}</p>
-              )}
-              {limit !== null && (
-                <p className="text-xs text-muted-foreground" data-testid={`policy-${key}`}>{t(`policies.${LIMIT_POLICY[key]}`)}</p>
-              )}
-            </div>
-          );
-        })}
-        <details className="rounded-md border border-border p-3 text-sm" data-testid="how-limits-work">
-          <summary className="cursor-pointer font-medium text-foreground">{t('meters.howTitle')}</summary>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
-            {HOW_ITEMS.map((item) => <li key={item}>{t(`meters.how.${item}`)}</li>)}
-          </ul>
-        </details>
-      </SettingsBlock>
-    </SettingsGroup>
+    <section data-testid="usage-meters" className="space-y-8">
+      <SettingsGroup title={t('usageTitle')} footer={noLimit ? <span className="text-[13px]">{t('noLimitNote')}</span> : undefined}>
+        {shown.map((key) => meter(key))}
+      </SettingsGroup>
+      {/* The rest stays in the page (and its search) but folded, so the page leads with what most people check. */}
+      <div data-testid="all-limits">
+        <SettingsAdvanced title={t('allLimits')}>
+          <SettingsGroup>{rest.map((key) => meter(key))}</SettingsGroup>
+          <div data-testid="how-limits-work">
+            <SettingsGroup title={t('meters.howTitle')}>
+              <SettingsBlock>
+                <ul className="list-disc space-y-1 ps-5 text-[13px] text-muted-foreground">
+                  {HOW_ITEMS.map((item) => <li key={item}>{t(`meters.how.${item}`)}</li>)}
+                </ul>
+              </SettingsBlock>
+            </SettingsGroup>
+          </div>
+        </SettingsAdvanced>
+      </div>
+    </section>
   );
 }

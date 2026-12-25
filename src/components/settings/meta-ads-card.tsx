@@ -12,250 +12,73 @@
  * connection read-only. Tokens never reach the browser.
  */
 
-import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Loader2, Megaphone, Unplug } from 'lucide-react';
-import { toast } from 'sonner';
+import { useState } from 'react';
+import { AlertTriangle, Loader2, Unplug } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { useConfirm } from '@/components/ui/confirm-dialog';
 import { GroupedListRow } from '@/components/ui/grouped-list';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { useAuth } from '@/hooks/use-auth';
-import { authFetch } from '@/lib/auth/client';
 import type { MetaAdConnectionDto } from '@/lib/meta-ads/connection';
 import { NumberSelect } from './numbers/number-select';
 import { MetaAdAccounts } from './meta-ad-accounts';
+import { MetaAdsSetup } from './meta-ads-setup';
 import { useWhatsAppNumbers } from './numbers/use-whatsapp-numbers';
-import { SettingsBlock, SettingsGroup, SettingsRow, SettingsSwitchRow } from './settings-row';
+import { META_ADS_FEATURES, useMetaConnection, type MetaAdsStatus } from './use-meta-connection';
+import { SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow, SettingsSwitchRow } from './settings-row';
 
-const SDK_SRC = 'https://connect.facebook.net/en_US/sdk.js';
-const GRAPH_VERSION = 'v27.0';
-const FEATURES = ['insights', 'leads', 'capi'] as const;
-type Feature = (typeof FEATURES)[number];
-const ERRORS = new Set([
-  'meta_ads_not_enabled', 'not_connected', 'already_connected', 'page_in_use', 'token_invalid', 'invalid_choice',
-  'revoke_failed', 'meta_error', 'rate_limited', 'missing_scope', 'invalid_number', 'invalid_request', 'forbidden',
-]);
+export const nameWithId = (x: { id: string; name?: string | null }) => (x.name ? `${x.name} (${x.id})` : x.id);
 
-type Status =
-  | { enabled: false; reason: string; connection: null; missingScopes: Record<Feature, string[]> }
-  | { enabled: true; appId: string; loginConfigId: string; connection: MetaAdConnectionDto | null; missingScopes: Record<Feature, string[]> };
-
-interface Choices {
-  adAccounts: { id: string; name: string | null; currency: string | null }[];
-  pages: { id: string; name: string | null }[];
-}
-
-type FbSdk = NonNullable<Window['FB']>;
-let sdkPromise: Promise<FbSdk> | null = null;
-
-/** Loads the Facebook JS SDK once, on demand. */
-function loadSdk(appId: string): Promise<FbSdk> {
-  if (sdkPromise) return sdkPromise;
-  sdkPromise = new Promise<FbSdk>((resolve, reject) => {
-    const ready = () => {
-      if (!window.FB) return reject(new Error('sdk'));
-      window.FB.init({ appId, autoLogAppEvents: false, xfbml: false, version: GRAPH_VERSION });
-      resolve(window.FB);
-    };
-    if (window.FB) return ready();
-    window.fbAsyncInit = ready;
-    const script = document.createElement('script');
-    script.src = SDK_SRC;
-    script.async = true;
-    script.defer = true;
-    script.crossOrigin = 'anonymous';
-    script.onerror = () => {
-      sdkPromise = null;
-      reject(new Error('sdk'));
-    };
-    document.body.appendChild(script);
-  });
-  return sdkPromise;
-}
-
-const nameWithId = (x: { id: string; name?: string | null }) => (x.name ? `${x.name} (${x.id})` : x.id);
-
-export function MetaAdsCard() {
-  const t = useTranslations('Settings.metaAds');
-  const confirm = useConfirm();
-  const { canEditSettings: canEdit } = useAuth();
-  const { numbers } = useWhatsAppNumbers();
-  const [status, setStatus] = useState<Status | null>(null);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [choices, setChoices] = useState<Choices | null>(null);
-  const [adAccountId, setAdAccountId] = useState('');
-  const [pageId, setPageId] = useState('');
-
-  const errorText = useCallback(
-    (code: unknown) => (typeof code === 'string' && ERRORS.has(code) ? t(`errors.${code}`) : t('errors.generic')),
-    [t],
-  );
-
-  const load = useCallback(async () => {
-    setLoadFailed(false);
-    try {
-      const res = await authFetch('/api/meta-ads/status', { cache: 'no-store' });
-      if (!res.ok) throw new Error();
-      setStatus((await res.json()) as Status);
-    } catch {
-      setLoadFailed(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
+/** What the connection still lacks: permissions a feature needs, the Page's lead feed, Meta's last error. */
+function metaAdsNotes(status: MetaAdsStatus | null) {
   const connection = status?.enabled ? status.connection : null;
-  const pending = connection?.status === 'pending';
-
-  // A pending connection needs the ad account and Page choice.
-  useEffect(() => {
-    if (!pending || !canEdit || choices) return;
-    let live = true;
-    void (async () => {
-      const res = await authFetch('/api/meta-ads/connect/choices', { cache: 'no-store' });
-      const json = await res.json().catch(() => ({}));
-      if (!live) return;
-      if (!res.ok) {
-        toast.error(errorText(json.error));
-        setChoices({ adAccounts: [], pages: [] });
-        return;
-      }
-      setChoices(json as Choices);
-    })();
-    return () => {
-      live = false;
-    };
-  }, [pending, canEdit, choices, errorText]);
-
-  const call = async (url: string, init: RequestInit): Promise<Record<string, unknown> | null> => {
-    setBusy(true);
-    try {
-      const res = await authFetch(url, init);
-      const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-      if (!res.ok) {
-        toast.error(res.status === 429 && !json.error ? t('errors.rate_limited') : errorText(json.error));
-        return null;
-      }
-      return json;
-    } catch {
-      toast.error(t('errors.generic'));
-      return null;
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const connect = async () => {
-    if (!status?.enabled) return;
-    setBusy(true);
-    let accessToken: string | null = null;
-    try {
-      const fb = await loadSdk(status.appId);
-      // The popup's user token, not a code: a JavaScript SDK login code cannot be
-      // exchanged server side (Meta ties it to an internal redirect address).
-      accessToken = await new Promise<string | null>((resolve) => {
-        fb.login((response) => resolve(response.authResponse?.accessToken ?? null), {
-          config_id: status.loginConfigId,
-        });
-      });
-    } catch {
-      setBusy(false);
-      toast.error(t('sdkFailed'));
-      return;
-    }
-    setBusy(false);
-    if (!accessToken) {
-      toast.error(t('loginCancelled'));
-      return;
-    }
-    const json = await call('/api/meta-ads/connect', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ accessToken }),
-    });
-    if (json) {
-      setChoices(null);
-      await load();
-    }
-  };
-
-  const finish = async () => {
-    const json = await call('/api/meta-ads/connection', {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ adAccountId, pageId }),
-    });
-    if (json) {
-      toast.success(t('statusActive'));
-      setChoices(null);
-      await load();
-    }
-  };
-
-  const saveCapi = async (patch: Record<string, unknown>) => {
-    const json = await call('/api/meta-ads/connection', {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(patch),
-    });
-    if (json) {
-      toast.success(t('capi.saved'));
-      await load();
-    }
-  };
-
-  const disconnect = async () => {
-    if (!(await confirm({ title: t('disconnectConfirm'), confirmLabel: t('disconnect'), destructive: true }))) return;
-    const json = await call('/api/meta-ads/connection', { method: 'DELETE' });
-    if (json) {
-      toast.success(t('disconnected'));
-      setChoices(null);
-      setAdAccountId('');
-      setPageId('');
-      await load();
-    }
-  };
-
-  const missing = connection && connection.status !== 'pending' ? FEATURES.filter((f) => (status?.missingScopes[f].length ?? 0) > 0) : [];
+  const missing = connection && connection.status !== 'pending' ? META_ADS_FEATURES.filter((f) => (status?.missingScopes[f].length ?? 0) > 0) : [];
   const leadsNote = !!connection && connection.status === 'active' && status?.missingScopes.leads.length === 0 && !connection.pageSubscribedAt;
-  const notes = status?.enabled && connection ? (
+  const lastError = connection?.lastErrorCode ?? null;
+  return { missing, leadsNote, lastError, any: missing.length > 0 || leadsNote || !!lastError };
+}
+
+export function MetaConnectionNotes({ status }: { status: MetaAdsStatus | null }) {
+  const t = useTranslations('Settings.metaAds');
+  const { missing, leadsNote, lastError } = metaAdsNotes(status);
+  return (
     <>
       {missing.length > 0 && (
         <ul className="space-y-1 text-xs text-amber-700 dark:text-amber-400">
           {missing.map((f) => (
             <li key={f} className="flex items-start gap-1.5">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-              {t('missingScopes', { feature: t(`features.${f}`), scopes: status.missingScopes[f].join(', ') })}
+              {t('missingScopes', { feature: t(`features.${f}`), scopes: status!.missingScopes[f].join(', ') })}
             </li>
           ))}
         </ul>
       )}
-      {leadsNote && (
-        <p className="text-xs text-muted-foreground">{t('leadsNotSubscribed')}</p>
-      )}
-      {connection.lastErrorCode && (
-        <p className="text-xs text-muted-foreground">{t('lastError', { code: connection.lastErrorCode })}</p>
-      )}
+      {leadsNote && <p className="text-xs text-muted-foreground">{t('leadsNotSubscribed')}</p>}
+      {lastError && <p className="text-xs text-muted-foreground">{t('lastError', { code: lastError })}</p>}
     </>
-  ) : null;
-  const hasNotes = missing.length > 0 || leadsNote || !!connection?.lastErrorCode;
+  );
+}
+
+export function MetaAdsCard() {
+  const t = useTranslations('Settings.metaAds');
+  const { canEditSettings: canEdit } = useAuth();
+  const { numbers, loading: numbersLoading } = useWhatsAppNumbers();
+  const [accountsChanged, setAccountsChanged] = useState(0);
+  const { status, connection, pending, load, loadFailed, busy, connect, finish, disconnect, saveCapi, choices, adAccountId, setAdAccountId, pageId, setPageId } = useMetaConnection({ canEdit });
+  const hasNotes = metaAdsNotes(status).any;
 
   const primary = !status?.enabled || !canEdit ? undefined
     : !connection ? (
-      <Button type="button" size="sm" className="min-h-11 sm:min-h-8" onClick={() => void connect()} disabled={busy}>
+      <Button type="button" size="sm" className="min-h-11 w-fit sm:min-h-8" onClick={() => void connect()} disabled={busy}>
         {busy && <Loader2 className="size-3.5 animate-spin" />} {busy ? t('connecting') : t('connect')}
       </Button>
     ) : pending && choices ? (
-      <Button type="button" size="sm" className="min-h-11 sm:min-h-8" onClick={() => void finish()} disabled={busy || !adAccountId || !pageId}>
+      <Button type="button" size="sm" className="min-h-11 w-fit sm:min-h-8" onClick={() => void finish()} disabled={busy || !adAccountId || !pageId}>
         {busy && <Loader2 className="size-3.5 animate-spin" />} {t('finish')}
       </Button>
     ) : undefined;
@@ -263,16 +86,19 @@ export function MetaAdsCard() {
   return (
     <div className="space-y-6">
       <SettingsGroup
-        title={<><Megaphone className="size-4" /> {t('title')}</>}
-        footer={status?.enabled && !connection && !canEdit ? <>{t('description')} {t('adminOnly')}</> : t('description')}
-        action={primary}
-        more={[{ label: t('disconnect'), icon: Unplug, destructive: true, disabled: busy, hidden: !canEdit || !status?.enabled || !connection, onSelect: () => void disconnect() }]}
+        footer={connection?.status === 'active' || (status?.enabled && !connection) ? undefined : t('description')}
       >
         {!status && !loadFailed && <SettingsBlock><PageLoading rows={2} /></SettingsBlock>}
         {loadFailed && <SettingsBlock><InlineError message={t('loadFailed')} onRetry={() => void load()} /></SettingsBlock>}
         {status && !status.enabled && <SettingsBlock><p className="text-sm text-muted-foreground">{t('notConfigured')}</p></SettingsBlock>}
         {status?.enabled && !connection && (
-          <GroupedListRow title={t('title')} trailing={<Badge variant="outline">{t('statusNotConnected')}</Badge>} />
+          // One row: title | status and the Connect button | description.
+          <SettingsRow label={t('title')} hint={canEdit ? t('description') : <>{t('description')} {t('adminOnly')}</>}>
+            <div className="flex flex-col gap-2">
+              <Badge variant="outline" className="w-fit">{t('statusNotConnected')}</Badge>
+              {primary}
+            </div>
+          </SettingsRow>
         )}
 
         {status?.enabled && connection && (
@@ -280,12 +106,12 @@ export function MetaAdsCard() {
             <GroupedListRow
               title={connection.adAccountName ? <>{t('adAccount')}: <span className="font-medium">{connection.adAccountName}</span></> : t('title')}
               subtitle={connection.pageName ? <>{t('page')}: {connection.pageName}</> : undefined}
-              trailing={
+              trailing={<span className="flex items-center gap-1">{
                 connection.status === 'active' ? <Badge variant="secondary">{t('statusActive')}</Badge>
                 : connection.status === 'pending' ? <Badge variant="outline">{t('statusPending')}</Badge>
                 : connection.status === 'token_invalid' ? <Badge variant="destructive">{t('statusTokenInvalid')}</Badge>
                 : undefined
-              }
+              }<SettingsMoreMenu className="-me-2" actions={[{ label: t('disconnect'), icon: Unplug, destructive: true, disabled: busy, hidden: !canEdit, onSelect: () => void disconnect() }]} /></span>}
               className="[&_.truncate]:whitespace-normal"
             />
 
@@ -309,42 +135,51 @@ export function MetaAdsCard() {
                   </Select>
                 </SettingsRow>
                 <SettingsRow label={t('page')} htmlFor="meta-page">
-                  <Select value={pageId || null} onValueChange={(v) => setPageId(v ? String(v) : '')}>
-                    <SelectTrigger id="meta-page" className="min-h-11 w-full bg-card sm:min-h-9">
-                      <SelectValue placeholder={t('choosePage')}>{(v: string | null) => {
-                        const p = choices.pages.find((x) => x.id === v);
-                        return p ? nameWithId(p) : t('choosePage');
-                      }}</SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {choices.pages.map((p) => (
-                        <SelectItem key={p.id} value={p.id}>{nameWithId(p)}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  {/* Finish sits under the last choice it submits. */}
+                  <div className="flex flex-col gap-2">
+                    <Select value={pageId || null} onValueChange={(v) => setPageId(v ? String(v) : '')}>
+                      <SelectTrigger id="meta-page" className="min-h-11 w-full bg-card sm:min-h-9">
+                        <SelectValue placeholder={t('choosePage')}>{(v: string | null) => {
+                          const p = choices.pages.find((x) => x.id === v);
+                          return p ? nameWithId(p) : t('choosePage');
+                        }}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {choices.pages.map((p) => (
+                          <SelectItem key={p.id} value={p.id}>{nameWithId(p)}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {primary}
+                  </div>
                 </SettingsRow>
               </>
             ))}
 
             {/* Permission gaps and the last error: an explanatory note, not a form. */}
-            {hasNotes && <SettingsBlock className="space-y-1">{notes}</SettingsBlock>}
+            {hasNotes && <SettingsBlock className="space-y-1"><MetaConnectionNotes status={status} /></SettingsBlock>}
           </>
         )}
       </SettingsGroup>
 
       {status?.enabled && (connection?.status === 'active' || connection?.status === 'token_invalid') && (
         // The ad accounts are their own group under the connection.
-        <MetaAdAccounts canEdit={canEdit && connection.status === 'active'} />
+        <MetaAdAccounts canEdit={canEdit && connection.status === 'active'} onChanged={() => setAccountsChanged((n) => n + 1)} />
       )}
 
       {status?.enabled && connection?.status === 'active' && (
         <CapiSettings key={connection.capiWhatsappConfigId ?? ''} connection={connection} canEdit={canEdit} busy={busy} numbers={numbers} onSave={saveCapi} />
       )}
+
+      {status?.enabled && (connection?.status === 'active' || connection?.status === 'token_invalid') && (
+        <MetaAdsSetup key={connection.status} refreshKey={accountsChanged} connection={connection} canEdit={canEdit}
+          whatsappNumbers={numbersLoading ? null : numbers.filter((n) => !n.removed).length} />
+      )}
     </div>
   );
 }
 
-function CapiSettings({
+export function CapiSettings({
   connection,
   canEdit,
   busy,
@@ -366,20 +201,23 @@ function CapiSettings({
     <SettingsGroup
       title={t('title')}
       footer={t('help')}
-      action={canEdit && numberId !== connection.capiWhatsappConfigId ? (
-        <Button type="button" size="sm" className="min-h-11 sm:min-h-8" disabled={disabled}
-          onClick={() => void onSave({ capiWhatsappConfigId: numberId })}>
-          {t('saveNumber')}
-        </Button>
-      ) : undefined}
     >
       <SettingsRow
         label={t('number')}
         htmlFor="meta-capi-number"
         hint={<>{t('numberHelp')}{connection.capiDatasetId && <span className="mt-0.5 block">{t('dataset', { id: connection.capiDatasetId })}</span>}</>}
       >
-        <NumberSelect id="meta-capi-number" numbers={numbers} value={numberId} onChange={setNumberId}
-          emptyLabel={t('chooseNumber')} disabled={disabled} />
+        {/* Save number sits under the number it saves. */}
+        <div className="flex flex-col gap-2">
+          <NumberSelect id="meta-capi-number" numbers={numbers} value={numberId} onChange={setNumberId}
+            emptyLabel={t('chooseNumber')} disabled={disabled} />
+          {canEdit && numberId !== connection.capiWhatsappConfigId && (
+            <Button type="button" variant="outline" className="min-h-11 w-fit sm:min-h-9" disabled={disabled}
+              onClick={() => void onSave({ capiWhatsappConfigId: numberId })}>
+              {t('saveNumber')}
+            </Button>
+          )}
+        </div>
       </SettingsRow>
       <SettingsSwitchRow
         title={t('enable')}
@@ -397,9 +235,10 @@ function CapiSettings({
           onCheckedChange={(v: boolean) => void onSave({ capiAutoLead: v })} aria-label={t('autoLead')} />}
       />
       <SettingsSwitchRow
-        title={t('dealEvents')}
+        title={t('dealEventsTitle')}
+        description={t('dealEventsHint')}
         control={<Switch checked={connection.capiDealEvents} disabled={disabled}
-          onCheckedChange={(v: boolean) => void onSave({ capiDealEvents: v })} aria-label={t('dealEvents')} />}
+          onCheckedChange={(v: boolean) => void onSave({ capiDealEvents: v })} aria-label={t('dealEventsTitle')} />}
       />
     </SettingsGroup>
   );

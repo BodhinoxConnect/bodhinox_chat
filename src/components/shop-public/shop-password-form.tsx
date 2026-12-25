@@ -36,7 +36,7 @@ export function ShopPasswordForm({ handle }: { handle: string }) {
         onChange={(e) => setPassword(e.target.value)} placeholder={t('passwordLabel')}
         className="h-11 rounded-[var(--shop-radius)] border border-black/15 bg-white px-3 text-base text-black" />
       <button type="submit" disabled={busy || !password}
-        className="h-11 rounded-[var(--shop-radius)] bg-[var(--shop-primary)] font-semibold text-[var(--shop-on-primary)] disabled:opacity-40">
+        className="h-11 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] font-semibold text-[var(--shop-on-primary)] disabled:opacity-40">
         {busy ? <Loader2 className="mx-auto size-5 animate-spin" aria-label={t('checking')} /> : t('enter')}
       </button>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}

@@ -14,6 +14,7 @@ const N2 = '66666666-6666-4666-8666-666666666666';
 const zero: CallTotals = { incoming: 0, answered: 0, missed: 0, rejected: 0, outgoing: 0, outgoingAnswered: 0, answerRate: null, talkSeconds: 0,
   avgTalkSeconds: null, ringAvgSeconds: null, ringMedianSeconds: null, missedReturned: 0 };
 const hours = (at: number, v: number) => Array.from({ length: 24 }, (_, i) => (i === at ? v : 0));
+const weekHours = (day: number, at: number, v: number) => Array.from({ length: 7 }, (_, d) => hours(at, d === day ? v : 0));
 const report: CallReport = {
   totals: { incoming: 12, answered: 9, missed: 2, rejected: 1, outgoing: 4, outgoingAnswered: 3, answerRate: 0.75, talkSeconds: 1250,
     avgTalkSeconds: 104, ringAvgSeconds: 9, ringMedianSeconds: 7, missedReturned: 1 },
@@ -21,6 +22,7 @@ const report: CallReport = {
   series: [{ key: '2026-10-01', incoming: 12, answered: 9, missed: 2, outgoing: 4 }],
   byHour: { incoming: hours(9, 11), missed: hours(14, 2) },
   byWeekday: { incoming: [7, 5, 0, 0, 0, 0, 0], missed: [0, 0, 0, 0, 0, 0, 3] },
+  byWeekHour: { incoming: weekHours(0, 9, 11), missed: weekHours(6, 14, 2) },
   agents: [{ userId: U, name: 'Olu', answered: 8, talkSeconds: 1200, avgTalkSeconds: 150 }, { userId: null, name: null, answered: 1, talkSeconds: 50, avgTalkSeconds: 50 }],
   numbers: [{ id: N, label: null, incoming: 12, answered: 9, missed: 2, rejected: 1, outgoing: 4, talkSeconds: 1250, answerRate: 0.75 }],
 };
@@ -109,6 +111,25 @@ describe('calls page body', () => {
     expect(section(missed, c.hourTitle)).toContain('aria-label="9 AM: 0 calls"');
     expect(section(missed, c.weekdayTitle)).toContain('>3<');
     expect(section(missed, c.weekdayTitle)).not.toContain('>7<');
+  });
+
+  it('shows one day-by-hour grid from two weeks up, in place of the hour and weekday cards', () => {
+    const html = view({ days: 30 });
+    expect(section(html, c.gridTitle)).toContain('aria-label="Monday, 9 AM: 11 calls"');
+    expect(section(html, c.gridTitle)).toContain(c.gridSub);
+    expect(section(html, c.hourTitle)).toBe('');
+    expect(section(html, c.weekdayTitle)).toBe('');
+    const missed = view({ days: 30, initialShow: 'missed' });
+    expect(section(missed, c.gridTitle)).toContain('aria-label="Sunday, 2 PM: 2 calls"');
+    expect(section(missed, c.gridTitle)).toContain(c.gridSubMissed);
+    expect(section(view({ days: 13 }), c.gridTitle)).toBe('');
+  });
+
+  it('leaves the changes out when the comparison is off, and keeps the plain notes', () => {
+    const html = view({ compare: false });
+    expect(html).not.toContain('>+100%<');
+    expect(html).toContain('Median 7s');
+    expect(html).toContain('of 2 missed calls');
   });
 
   it('shows empty states for a period without calls', () => {

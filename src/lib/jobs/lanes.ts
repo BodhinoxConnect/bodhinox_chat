@@ -96,7 +96,7 @@ export const TIMER_JOB_TYPES = [
   // Reminders, holds and follow-ups due at a time.
   'appointments.reminder', 'appointments.hold_expire', 'appointments.followup', 'commerce.reservation_expiry',
   'commerce.abandoned_cart', 'commerce.browse_reminder', 'web_forms.reminder', 'commerce.order_followup', 'commerce.review_request', 'commerce.shipment_track',
-  'shop.referral_reward', 'commerce.cod_prepaid_offer', 'payments.link_reminder', 'commerce.cod_followup',
+  'shop.referral_reward', 'shop.theme_plan', 'commerce.cod_prepaid_offer', 'payments.link_reminder', 'commerce.cod_followup',
   // Periodic sweeps, reconciliation, schedules, health and retention.
   'whatsapp.health_sync', 'analytics.report_schedules', 'analytics.report_sweep', 'payments.reconcile_sweep',
   'fulfilment.sweep', 'billing.lifecycle_sweep', 'billing.reconcile', 'usage.housekeeping', 'billing.usage_alerts', 'meta.ad_rules',

@@ -8,7 +8,7 @@
  * page on (never renamed here), and a page public without a shop, not yet, still public once the shop is unpublished, or closed with a locked shop, says so.
  * v2.4-e1, only when the GET carries it (LINK_PAGE_V2_ENABLED on): the workspace's own link cap (max_links: 100 with link_page_plus).
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Loader2, Plus, Trash2 } from "lucide-react";
@@ -21,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cleanLinkUrl, LINK_PAGE_LIMITS, type PageLink } from "@/lib/commerce/link-page-limits";
 import type { LinkPageView } from "@/lib/commerce/link-page";
+import { LoadFailedCard, useCardLoad } from "./card-load";
 
 /** Whether the address field shows: no address yet, the page is being turned on, and the plan allows a page without a shop. */
 const choosesHandle = (page: LinkPageView) => page.handle === null && page.enabled && page.standalone_allowed === true;
@@ -41,17 +42,21 @@ export function LinkPageCard({ canEdit, standaloneOnly = false }: { canEdit: boo
   const [busy, setBusy] = useState(false);
   const [handle, setHandle] = useState("");
 
-  useEffect(() => {
-    authFetch("/api/commerce/link-page", { cache: "no-store" }).then(async (res) => {
-      if (!res.ok) return;
+  const { failed, load } = useCardLoad(useCallback(async () => {
+    const res = await authFetch("/api/commerce/link-page", { cache: "no-store" });
+    if (res.ok) {
       const loaded = ((await res.json()) as { page: LinkPageView }).page;
       setPage(loaded);
       setHandle(loaded.handle_suggestion ?? "");
-    }).catch(() => undefined);
+    }
+    return res;
+  }, []));
+  useEffect(() => {
     authFetch("/api/commerce/shop/products?status=published&limit=100", { cache: "no-store" })
       .then(async (res) => { if (res.ok) setProducts(((await res.json()) as { products: { id: string; name: string }[] }).products); }).catch(() => undefined);
   }, []);
-  if (!page || !linkPageShown(page, standaloneOnly)) return null;
+  if (!page) return failed && !standaloneOnly ? <LoadFailedCard title={t("title")} onRetry={() => void load()} /> : null;
+  if (!linkPageShown(page, standaloneOnly)) return null;
 
   const save = async () => {
     setBusy(true);

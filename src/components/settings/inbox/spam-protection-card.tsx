@@ -4,16 +4,15 @@
 // through /api/inbox/spam/settings). Admins and owners only, because the blocked words are theirs alone: the route
 // answers 403 to others and 404 while WHATSAPP_SPAM_PROTECTION_ENABLED is off, and then nothing renders.
 import { useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
-import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { authFetch } from '@/lib/auth/client';
 import type { SpamSettings } from '@/lib/inbox/spam/settings';
 import { BLOCKED_WORD_MAX, BLOCKED_WORDS_MAX, normalizeBlockedWords } from '@/lib/moderation/text-match';
+import { useSettingsDraft } from '../settings-draft';
 import { SettingsGroup, SettingsRow } from '../settings-row';
 
 const URL = '/api/inbox/spam/settings';
@@ -47,6 +46,7 @@ export function SpamProtectionCard() {
 export function SpamRulesForm({ initial }: { initial: SpamSettings }) {
   const t = useTranslations('inboxSettings.spamProtection');
   const tCommon = useTranslations('inboxSettings');
+  const [stored, setStored] = useState(initial);
   const [settings, setSettings] = useState(initial);
   const [words, setWords] = useState(initial.blocked_words.join('\n'));
   const [saving, setSaving] = useState(false);
@@ -55,10 +55,14 @@ export function SpamRulesForm({ initial }: { initial: SpamSettings }) {
   const parsed = wordsFromText(words);
 
   const save = async () => {
-    if (!parsed) return;
+    if (!parsed) {
+      toast.error(t('blockedWordsInvalid', limits));
+      return;
+    }
     setSaving(true);
     try {
       const saved = await saveSpamRules({ ...settings, blocked_words: parsed });
+      setStored(saved);
       setSettings(saved);
       setWords(saved.blocked_words.join('\n'));
       toast.success(t('saved'));
@@ -69,17 +73,18 @@ export function SpamRulesForm({ initial }: { initial: SpamSettings }) {
     }
   };
 
+  // Saved from the page's Save bar.
+  const storedWords = stored.blocked_words.join('\n');
+  useSettingsDraft('assignment:spam', {
+    dirty: settings.detect_links !== stored.detect_links || settings.detect_repeats !== stored.detect_repeats || words !== storedWords,
+    saving, save, discard: () => { setSettings(stored); setWords(storedWords); },
+  });
+
   return (
     <div id="spam-protection" className="scroll-mt-4">
       <SettingsGroup
         title={t('title')}
         footer={t('description')}
-        action={
-          <Button size="sm" className="min-h-11 sm:min-h-8" onClick={save} disabled={saving || !parsed}>
-            {saving && <Loader2 className="size-4 animate-spin" aria-hidden />}
-            {t('save')}
-          </Button>
-        }
       >
         <SettingsRow label={t('links')} htmlFor="spam-links">
           <Switch id="spam-links" checked={settings.detect_links} disabled={saving}

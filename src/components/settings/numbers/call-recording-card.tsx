@@ -115,7 +115,7 @@ export function CallRecordingForm({ initial, transcriptsAvailable = false }: { i
         <SettingsSwitchRow title={t('transcripts')} description={t('transcriptsHint')}
           control={<Switch aria-label={t('transcripts')} checked={transcripts} disabled={busy} onCheckedChange={setTranscripts} data-call-transcripts-switch />} />
       )}
-      <SettingsBlock><p className="text-muted-foreground text-xs">{t('partialNote')}</p></SettingsBlock>
+      <SettingsBlock><p className="text-xs text-muted-foreground">{t('partialNote')}</p></SettingsBlock>
     </SettingsGroup>
   );
 }

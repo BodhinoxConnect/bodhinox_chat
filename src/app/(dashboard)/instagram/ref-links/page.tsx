@@ -100,7 +100,7 @@ export default function InstagramRefLinksPage() {
       {!links && !failed && <PageLoading rows={3} />}
       {links?.length === 0 && <EmptyState icon={Link2} title={t('empty')} />}
       {!!links?.length && (
-        <GroupedList header={t('link')}>
+        <GroupedList>
               {links.map((row) => (
                 <div key={`${row.flowId}:${row.instagramAccountId}:${row.key}`}
                   className="not-first:border-separator space-y-1 px-4 py-3 text-sm not-first:border-t">

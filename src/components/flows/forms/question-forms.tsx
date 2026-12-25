@@ -236,7 +236,7 @@ export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = fa
           <div className="space-y-2">
             <p className="text-xs font-medium text-foreground">{tActions("onSuccess")}</p>
             <ActionsEditor idBase={`on-success-${key}`} actions={readActions(cfg.on_success_actions)} allNodes={allNodes} currentKey={key}
-              allowEmpty onChange={(next) => onUpdateConfig({ on_success_actions: next.length ? next : undefined })} />
+              onChange={(next) => onUpdateConfig({ on_success_actions: next.length ? next : undefined })} />
           </div>
         </>
       )}

@@ -8,7 +8,7 @@ import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useStat
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { ArrowLeft, BookOpen, ChevronRight, Info, Maximize2, ThumbsDown, ThumbsUp, UserRound, X } from "lucide-react";
+import { ChevronLeft, BookOpen, Check, ChevronRight, CircleCheck, Info, Maximize2, ThumbsDown, ThumbsUp, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { KhagaIcon } from "@/components/agents/khaga-icon";
 import { SUPPORT_FILE_LIMITS } from "@/lib/support/file-sniff";
@@ -22,7 +22,7 @@ import {
 } from "./support-api";
 import { AnnotationCard, FileCard } from "./support-cards";
 import { SupportComposer, type ComposerSend } from "./support-composer";
-import { CARD, FOCUS, TicketChip } from "./conversation-row";
+import { CARD, FOCUS, TicketChip, useMessageTime } from "./conversation-row";
 import { setSupport } from "./support-store";
 
 export const POLL_MS = 8_000;
@@ -102,16 +102,19 @@ export function SystemLine({ m, ticketKey }: { m: SupportMessageView; ticketKey:
 
 function MessageBubble({ m, onArticle }: { m: SupportMessageView; onArticle: (id: string) => void }) {
   const t = useTranslations("KhagaSupport");
+  const time = useMessageTime();
   const member = m.author === "member";
   const hasBody = !!(m.notice || m.body);
   return (
     <li className={cn("flex max-w-[88%] flex-col gap-1", member ? "items-end self-end" : "items-start self-start")} data-testid={`khaga-message-${m.author}`}>
       {!member && (
-        <span className="text-muted-foreground flex items-center gap-1.5 text-[11px]">
+        <span className="text-muted-foreground flex items-center gap-1.5 text-[12px]">
           {m.author === "khaga" ? <KhagaIcon character="support" className="size-4" /> : <UserRound className="size-3.5" />}
           {m.author === "staff" && m.staffName ? t("author.staffNamed", { name: m.staffName }) : t(`author.${m.author === "staff" ? "staff" : "khaga"}`)}
+          <time dateTime={m.createdAt} className="tabular-nums">{time(m.createdAt)}</time>
         </span>
       )}
+      {member && <time dateTime={m.createdAt} className="text-muted-foreground px-1 text-[12px] tabular-nums">{time(m.createdAt)}</time>}
       {hasBody && (
         <p className={cn("rounded-[20px] px-3.5 py-2 text-[14px] leading-snug whitespace-pre-line break-words",
           member ? "bg-primary text-primary-foreground rounded-br-md" : "bg-muted rounded-bl-md")}>
@@ -337,27 +340,35 @@ export function ThreadView({ id, initial, notes, onClose, onBack, onCreated, onS
   // A thread that carries page notes knows its topic: "Talk to a person" needs no picker.
   const knownTopic = threadTopic(messages);
   const handoffPage = () => pageView(pathname);
+  const last = messages.at(-1);
+  // Khaga gave an answer (not "I could not find this"): ask whether it settled the question.
+  const askSolved = last?.author === "khaga" && !last.notice;
+  // The member is waiting for the team: say when a reply usually comes.
+  const awaitingTeam = conversation?.handedOff === true && status !== "resolved" && conversation.ticketStatus !== "pending" && last?.author !== "staff";
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="border-border/70 flex shrink-0 items-center gap-1.5 border-b px-2 py-2">
         <button type="button" onClick={onBack} aria-label={t("back")} title={t("back")}
           className={cn("hover:bg-muted grid size-9 shrink-0 place-items-center rounded-full", FOCUS, page && "lg:hidden")}>
-          <ArrowLeft className="size-5" />
+          <ChevronLeft className="size-5" />
         </button>
         <span className={cn("min-w-0 flex-1", page && "lg:pl-2")}>
           <span title={conversation?.subject} className={cn("block text-[14px] font-semibold", page ? "line-clamp-2 break-words" : "truncate")}>
             {conversation?.subject ?? t("newConversation")}
           </span>
-          <span className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-[11px]">
+          <span className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-[12px]">
             {conversation?.ticketKey ? <TicketChip c={conversation} />
               : <span className="truncate">{conversation?.handedOff ? t("teamReplies") : t("khagaReplies")}</span>}
           </span>
         </span>
         {conversation && own && status !== "resolved" && (
           <button type="button" onClick={() => act(() => supportApi.resolve(conversation.id))} disabled={busy}
-            className={cn("text-muted-foreground hover:bg-muted hover:text-foreground rounded-full px-2.5 py-1 text-[12px] font-medium disabled:opacity-50", FOCUS)}>
-            {t("resolve")}
+            aria-label={t("resolve")} title={t("resolve")}
+            className={cn("text-muted-foreground hover:bg-muted hover:text-foreground shrink-0 rounded-full text-[12px] font-medium disabled:opacity-50", FOCUS,
+              page ? "px-2.5 py-1" : "grid size-9 place-items-center")}>
+            {/* The panel is narrow: a tick there, so the subject keeps its room. */}
+            {page ? t("resolve") : <CircleCheck className="size-[18px]" />}
           </button>
         )}
         {page ? (
@@ -384,7 +395,7 @@ export function ThreadView({ id, initial, notes, onClose, onBack, onCreated, onS
           <ol className="flex flex-col gap-3" data-testid="khaga-thread">
             {id === null && (
               <li className="flex max-w-[88%] flex-col items-start gap-1 self-start">
-                <span className="text-muted-foreground flex items-center gap-1.5 text-[11px]"><KhagaIcon character="support" className="size-4" />{t("author.khaga")}</span>
+                <span className="text-muted-foreground flex items-center gap-1.5 text-[12px]"><KhagaIcon character="support" className="size-4" />{t("author.khaga")}</span>
                 <p className="bg-muted rounded-[20px] rounded-bl-md px-3.5 py-2 text-[14px] leading-snug">{t("intro")}</p>
               </li>
             )}
@@ -413,7 +424,16 @@ export function ThreadView({ id, initial, notes, onClose, onBack, onCreated, onS
       </div>
 
       {own && conversation && status === "bot" && !sending && (hasKhagaAnswer || knownTopic) && (
-        <div className="shrink-0 px-4 pb-2">
+        <div className="shrink-0 space-y-2 px-4 pb-2">
+          {askSolved && (
+            <div data-testid="khaga-solved" className="flex items-center gap-2 px-1">
+              <p className="min-w-0 flex-1 text-[13px] font-medium">{t("solved.ask")}</p>
+              <button type="button" onClick={() => act(() => supportApi.resolve(conversation.id))} disabled={busy}
+                className={cn("bg-primary/10 text-primary hover:bg-primary/15 flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold disabled:opacity-50", FOCUS)}>
+                <Check className="size-4" />{t("solved.yes")}
+              </button>
+            </div>
+          )}
           {knownTopic ? (
             <button type="button" onClick={() => act(() => supportApi.handoff(conversation.id, knownTopic, handoffPage()))} disabled={busy}
               data-testid="khaga-handoff"
@@ -425,6 +445,7 @@ export function ThreadView({ id, initial, notes, onClose, onBack, onCreated, onS
           )}
         </div>
       )}
+      {awaitingTeam && <p data-testid="khaga-reply-time" className="text-muted-foreground shrink-0 px-4 pb-2 text-center text-[12px]">{t("replyTime")}</p>}
       {conversation && status === "resolved" && own && (
         <p className="text-muted-foreground shrink-0 px-4 pb-2 text-center text-[12px]">{t("resolvedHint")}</p>
       )}
@@ -447,6 +468,29 @@ export function ThreadView({ id, initial, notes, onClose, onBack, onCreated, onS
   );
 }
 
+/** The article's plain text (help-parse.ts): "- " and "1. " lines hang beside their mark, a short line between blanks is a heading. */
+function ArticleText({ body }: { body: string }) {
+  const lines = body.split("\n");
+  return (
+    <div className="mt-3 text-[14px] leading-relaxed">
+      {lines.map((line, i) => {
+        const item = /^\s*(-|\d+\.)\s+(.*)$/.exec(line);
+        if (item) {
+          return (
+            <p key={i} className="mt-1 flex gap-2">
+              <span className="text-muted-foreground min-w-4 shrink-0 text-end tabular-nums">{item[1] === "-" ? "•" : item[1]}</span>
+              <span className="min-w-0 flex-1">{item[2]}</span>
+            </p>
+          );
+        }
+        if (!line.trim()) return null;
+        const heading = line.length < 70 && !/[.:!?,]$/.test(line) && !lines[i - 1]?.trim() && lines[i + 1] === "";
+        return heading ? <h3 key={i} className="mt-4 font-semibold">{line}</h3> : <p key={i} className="mt-2">{line}</p>;
+      })}
+    </div>
+  );
+}
+
 export function ArticleView({ id, onBack, onClose, onAsk }: { id: string; onBack: () => void; onClose: () => void; onAsk: () => void }) {
   const t = useTranslations("KhagaSupport");
   const [article, setArticle] = useState<HelpArticleBody | null>(null);
@@ -461,7 +505,7 @@ export function ArticleView({ id, onBack, onClose, onAsk }: { id: string; onBack
       <header className="border-border/70 flex shrink-0 items-center gap-1.5 border-b px-2 py-2">
         <button type="button" onClick={onBack} aria-label={t("back")} title={t("back")}
           className={cn("hover:bg-muted grid size-9 place-items-center rounded-full", FOCUS)}>
-          <ArrowLeft className="size-5" />
+          <ChevronLeft className="size-5" />
         </button>
         <span className="text-muted-foreground min-w-0 flex-1 truncate text-[12px]">{article?.guide ?? t("help")}</span>
         <CloseButton onClose={onClose} />
@@ -472,7 +516,7 @@ export function ArticleView({ id, onBack, onClose, onAsk }: { id: string; onBack
           : (
             <article>
               <h2 className="text-[20px] leading-tight font-semibold tracking-tight">{article.title}</h2>
-              <p className="mt-3 text-[14px] leading-relaxed whitespace-pre-line">{article.body}</p>
+              <ArticleText body={article.body} />
             </article>
           )}
       </div>

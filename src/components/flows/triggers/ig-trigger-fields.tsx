@@ -218,7 +218,7 @@ function IdChips({ id, ids, max, onChange, placeholder }: {
       {ids.map((x) => (
         <span key={x} className="border-border bg-muted inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs">
           <span className="font-mono">{x}</span>
-          <button type="button" aria-label={tb("removeKeyword", { keyword: x })} onClick={() => onChange(ids.filter((y) => y !== x))}>
+          <button type="button" className="-me-1 inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary" aria-label={tb("removeKeyword", { keyword: x })} onClick={() => onChange(ids.filter((y) => y !== x))}>
             <X className="size-3" />
           </button>
         </span>
@@ -541,7 +541,7 @@ export function IgRefTriggerFields({ config, onChange }: Props) {
           {refs.map((key) => (
             <span key={key} className="border-border bg-muted inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs">
               <span className="font-mono">{key}</span>
-              <button type="button" aria-label={tb("removeKeyword", { keyword: key })}
+              <button type="button" className="-me-1 inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary" aria-label={tb("removeKeyword", { keyword: key })}
                 onClick={() => onChange({ ...config, refs: refs.filter((k) => k !== key) })}>
                 <X className="size-3" />
               </button>
@@ -554,7 +554,7 @@ export function IgRefTriggerFields({ config, onChange }: Props) {
             placeholder={refs.length ? "" : t("keysPlaceholder")}
             className="min-w-24 flex-1 bg-transparent px-1 font-mono text-sm outline-none" />
         </div>
-        <p className={full ? "mt-1 text-[10px] text-amber-500" : help}>
+        <p className={full ? "mt-1 text-[10px] text-amber-700 dark:text-amber-400" : help}>
           {full ? t("tooManyKeys", { max: IG_TRIGGER_LIMITS.refs }) : t("keysHelp", { max: IG_TRIGGER_LIMITS.refs })}
         </p>
       </div>

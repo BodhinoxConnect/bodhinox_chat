@@ -16,7 +16,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useFormatter, useTranslations } from 'next-intl';
-import { ArrowRight, Clock, MessageCircle, Sparkles, UserPlus } from 'lucide-react';
+import { Clock, MessageCircle, Sparkles, UserPlus } from 'lucide-react';
 import { NextMovesList } from '@/components/dashboard/onboarding-checklist';
 import { effectiveAccountFilter, InstagramAccountFilter } from '@/components/instagram/conversation-account';
 import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
@@ -105,7 +105,6 @@ export default function InstagramHomePage() {
               <span className="text-xs leading-relaxed text-muted-foreground">{tWizards(`${key}.description`)}</span>
               <span className="mt-auto inline-flex items-center gap-1 text-xs font-medium text-primary">
                 {t('setUp')}
-                <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" aria-hidden />
               </span>
             </Link>
           ))}
@@ -138,14 +137,16 @@ export default function InstagramHomePage() {
                   small
                 />
               </div>
-              <div className="grid gap-6 lg:grid-cols-2">
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                 <GroupedList header={<ListHeader title={t('topFlows')} href={channelPath('instagram', 'flows')} link={t('seeAll')} />}>
+                  {days.topFlows.length === 0 && <p className="px-4 py-3 text-sm text-muted-foreground">{t('empty')}</p>}
                   {days.topFlows.map((flow) => (
                     <GroupedListRow key={flow.id} href={channelPath('instagram', 'flows', flow.id)} title={flow.name}
                       trailing={<span className="text-xs tabular-nums">{t('runs', { count: flow.runs })} · {flow.ctr === null ? '—' : `${flow.ctr}%`}</span>} />
                   ))}
                 </GroupedList>
                 <GroupedList header={<ListHeader title={t('topPosts')} href={channelPath('instagram', 'insights')} link={t('seeAll')} />}>
+                  {days.topPosts.length === 0 && <p className="px-4 py-3 text-sm text-muted-foreground">{t('empty')}</p>}
                   {days.topPosts.map((post) => (
                     <GroupedListRow key={post.id} title={t('post', { id: post.id.slice(-8) })}
                       trailing={<span className="text-xs tabular-nums">{t('commentsCount', { count: post.comments })} · {t('leadsCount', { count: post.leads })}</span>} />
@@ -158,7 +159,7 @@ export default function InstagramHomePage() {
       )}
 
       {summary && (
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <section data-support-area="instagram.home.defaults" className="space-y-3" aria-labelledby="ig-home-defaults">
             <h2 id="ig-home-defaults" className="text-sm font-semibold text-foreground">{t('defaults')}</h2>
             <GroupedList>
@@ -170,7 +171,7 @@ export default function InstagramHomePage() {
                       {item.count ? <span className="ml-1 text-xs text-muted-foreground">({format.number(item.count)})</span> : null}
                     </span>
                   )}
-                  subtitle={tBasics(DEFAULT_LABEL[item.key].body)}
+                  subtitle={<span className="whitespace-normal">{tBasics(DEFAULT_LABEL[item.key].body)}</span>}
                   trailing={(
                     <Badge variant="outline" className={cn('text-[10px]', item.on ? 'border-emerald-600/40 text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground')}>
                       {item.on ? t('on') : t('off')}
@@ -212,7 +213,7 @@ function Stat({ label, value, note, icon = false, small = false }: {
         {icon && <Clock className="h-3 w-3" aria-hidden />}
         {label}
       </p>
-      <p className={cn('mt-1 truncate font-semibold text-foreground', small ? 'text-sm' : 'text-xl tabular-nums')}>{value}</p>
+      <p className={cn('mt-1 font-semibold break-words text-foreground', small ? 'text-sm' : 'text-xl tabular-nums')}>{value}</p>
       {note && <p className="mt-1 text-[11px] text-muted-foreground">{note}</p>}
     </div>
   );

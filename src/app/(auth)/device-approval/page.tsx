@@ -10,11 +10,12 @@ import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Loader2, MailX, ShieldAlert, ShieldCheck } from 'lucide-react';
 
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { AuthChecking, AuthError, AuthHeader } from '@/components/auth/auth-shell';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { createAuthClient, type DeviceLink } from '@/lib/auth/client';
 import { useFormatter } from '@/lib/format/use-formatter';
 import { countryName } from '@/lib/geo/country';
+import { cn } from '@/lib/utils';
 
 type Status = 'checking' | 'ready' | 'approved' | 'expired';
 
@@ -64,52 +65,33 @@ export default function DeviceApprovalPage() {
     expired: { Icon: MailX, title: t('expiredTitle'), desc: t('expiredDesc') },
   }[status];
 
+  if (!view) return <AuthChecking icon={Loader2}>{t('checking')}</AuthChecking>;
+
   return (
-    <div className="bg-background flex min-h-screen items-center justify-center px-4">
-      {!view ? (
-        <div role="status" className="text-muted-foreground flex items-center gap-2 text-sm">
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-          {t('checking')}
-        </div>
-      ) : (
-        <Card className="border-border bg-card w-full max-w-md">
-          <CardHeader className="items-center text-center">
-            <div className="bg-primary/10 mb-2 flex h-12 w-12 items-center justify-center rounded-xl">
-              <view.Icon className="text-primary h-6 w-6" aria-hidden />
-            </div>
-            <CardTitle className="text-foreground text-xl">{view.title}</CardTitle>
-            <CardDescription className="text-muted-foreground">{view.desc}</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            {status === 'ready' && link ? (
-              <>
-                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-                  <dt className="text-muted-foreground">{t('device')}</dt>
-                  <dd>{[link.browser, link.os].filter(Boolean).join(' · ') || t('unknown')}</dd>
-                  <dt className="text-muted-foreground">{t('time')}</dt>
-                  <dd>{format.dateTime(new Date(link.requestedAt), { dateStyle: 'medium', timeStyle: 'short' })}</dd>
-                  <dt className="text-muted-foreground">{t('country')}</dt>
-                  <dd>{link.country ? countryName(locale, link.country) : t('unknown')}</dd>
-                </dl>
-                {error && (
-                  <p role="alert" className="rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
-                    {error}
-                  </p>
-                )}
-                <Button className="h-10 w-full" variant={approve ? 'default' : 'destructive'} disabled={busy} onClick={() => void confirm()}>
-                  {busy ? t('working') : approve ? t('approveButton') : t('blockButton')}
-                </Button>
-              </>
-            ) : (
-              <Link href="/login">
-                <Button variant={status === 'approved' ? 'default' : 'outline'} className="h-10 w-full">
-                  {status === 'approved' ? t('signIn') : t('backToSignIn')}
-                </Button>
-              </Link>
-            )}
-          </CardContent>
-        </Card>
-      )}
-    </div>
+    <>
+      <AuthHeader icon={view.Icon} title={view.title}>{view.desc}</AuthHeader>
+      <div className="flex flex-col gap-4">
+        {status === 'ready' && link ? (
+          <>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+              <dt className="text-muted-foreground">{t('device')}</dt>
+              <dd>{[link.browser, link.os].filter(Boolean).join(' · ') || t('unknown')}</dd>
+              <dt className="text-muted-foreground">{t('time')}</dt>
+              <dd>{format.dateTime(new Date(link.requestedAt), { dateStyle: 'medium', timeStyle: 'short' })}</dd>
+              <dt className="text-muted-foreground">{t('country')}</dt>
+              <dd>{link.country ? countryName(locale, link.country) : t('unknown')}</dd>
+            </dl>
+            {error && <AuthError>{error}</AuthError>}
+            <Button className="h-11 w-full text-[15px]" variant={approve ? 'default' : 'destructive'} disabled={busy} onClick={() => void confirm()}>
+              {busy ? t('working') : approve ? t('approveButton') : t('blockButton')}
+            </Button>
+          </>
+        ) : (
+          <Link href="/login" className={cn(buttonVariants({ variant: status === 'approved' ? 'default' : 'outline' }), 'h-11 w-full text-[15px]')}>
+            {status === 'approved' ? t('signIn') : t('backToSignIn')}
+          </Link>
+        )}
+      </div>
+    </>
   );
 }

@@ -3,13 +3,14 @@
 // Settings > Login & security, for admins and owners (v1.4-s, IP_ALLOWLIST_ENABLED and its build-time mirror): the
 // addresses the team may sign in from. Only the owner changes them; the list is saved as a whole.
 import { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import { Globe, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
 import { Bdi, Ltr } from '@/components/ui/bdi';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { authFetch } from '@/lib/auth/client';
 import type { IpAllowlist, IpEntry } from '@/lib/auth/ip-allowlist';
@@ -53,7 +54,7 @@ export function IpAllowlistCard({ canEdit }: { canEdit: boolean }) {
 export function IpEntryRow({ entry, error, disabled, onRemove }: { entry: IpEntry; error?: string; disabled?: boolean; onRemove?: () => void }) {
   const t = useTranslations('Settings.security.ipAllowlist');
   return (
-    <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-3 px-4 py-2')}>
+    <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-3 px-4 py-2.5')}>
       <div className="min-w-0 flex-1">
         <p className={cn('truncate text-sm font-medium', error && 'text-destructive')}><Ltr>{entry.range}</Ltr></p>
         {entry.label && <p className="text-muted-foreground truncate text-xs"><Bdi>{entry.label}</Bdi></p>}
@@ -112,9 +113,9 @@ export function IpAllowlistForm({ loaded, canEdit }: { loaded: IpAllowlistAnswer
   }
 
   return (
-    <SettingsGroup title={t('title')} footer={canEdit ? t('description') : `${t('description')} ${t('readOnly')}`} testId="ip-allowlist">
+    <SettingsGroup icon={Globe} title={t('title')} footer={canEdit ? t('description') : `${t('description')} ${t('readOnly')}`} testId="ip-allowlist">
       <SettingsRow label={t('currentIp')} hint={t('currentIpHint')}>
-        <p className="text-sm sm:text-end">{state.currentIp ? <Ltr>{state.currentIp}</Ltr> : t('currentIpUnknown')}</p>
+        <p className="text-sm tabular-nums text-muted-foreground sm:text-end">{state.currentIp ? <Ltr>{state.currentIp}</Ltr> : t('currentIpUnknown')}</p>
       </SettingsRow>
       <SettingsRow label={t('enabled')} htmlFor="ip-allowlist-enabled">
         <Switch id="ip-allowlist-enabled" checked={state.enabled} disabled={!canEdit || saving}
@@ -126,12 +127,19 @@ export function IpAllowlistForm({ loaded, canEdit }: { loaded: IpAllowlistAnswer
       ))}
       {canEdit && (
         <SettingsBlock>
-          <form className="flex flex-wrap items-center gap-2" onSubmit={(event) => { event.preventDefault(); add(draft); setDraft(EMPTY); }}>
-            <Input dir="ltr" className="min-w-40 flex-1" aria-label={t('address')} placeholder="203.0.113.0/24" maxLength={50}
-              value={draft.range} disabled={full} onChange={(event) => setDraft({ ...draft, range: event.target.value })} />
-            <Input className="min-w-40 flex-1" aria-label={t('label')} placeholder={t('label')} maxLength={60}
-              value={draft.label} disabled={full} onChange={(event) => setDraft({ ...draft, label: event.target.value })} />
-            <Button type="submit" variant="outline" disabled={saving || full || !draft.range.trim()}>{t('add')}</Button>
+          {/* Visible labels above each field (a placeholder alone disappears while typing). */}
+          <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); add(draft); setDraft(EMPTY); }}>
+            <div className="flex min-w-40 flex-1 flex-col gap-1.5">
+              <Label htmlFor="ip-allowlist-range">{t('address')}</Label>
+              <Input id="ip-allowlist-range" dir="ltr" placeholder="203.0.113.0/24" maxLength={50}
+                value={draft.range} disabled={full} onChange={(event) => setDraft({ ...draft, range: event.target.value })} />
+            </div>
+            <div className="flex min-w-40 flex-1 flex-col gap-1.5">
+              <Label htmlFor="ip-allowlist-name">{t('label')}</Label>
+              <Input id="ip-allowlist-name" maxLength={60}
+                value={draft.label} disabled={full} onChange={(event) => setDraft({ ...draft, label: event.target.value })} />
+            </div>
+            <Button type="submit" variant="outline" className="min-h-11 sm:min-h-9" disabled={saving || full || !draft.range.trim()}>{t('add')}</Button>
           </form>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
             {state.suggestedRange && (

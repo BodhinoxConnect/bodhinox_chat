@@ -66,10 +66,10 @@ export function CreateWorkspaceFields({ form, idPrefix }: { form: CreateWorkspac
 }
 
 /** The submit button, with the spinner while it works. */
-export function CreateWorkspaceSubmit({ form, className, type = 'button' }: { form: CreateWorkspaceForm; className?: string; type?: 'button' | 'submit' }) {
+export function CreateWorkspaceSubmit({ form, className, type = 'button', variant }: { form: CreateWorkspaceForm; className?: string; type?: 'button' | 'submit'; variant?: 'default' | 'outline' }) {
   const t = useTranslations('Settings.privacy.create');
   return (
-    <Button type={type} size="sm" className={className} onClick={type === 'button' ? () => void form.create() : undefined} disabled={!form.canSubmit}>
+    <Button type={type} variant={variant} size="sm" className={className} onClick={type === 'button' ? () => void form.create() : undefined} disabled={!form.canSubmit}>
       {form.busy ? <Loader2 className="size-4 animate-spin" /> : null}
       {t('submit')}
     </Button>

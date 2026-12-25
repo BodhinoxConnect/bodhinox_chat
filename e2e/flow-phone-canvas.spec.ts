@@ -15,11 +15,11 @@ const sheet = (page: Page) => page.getByTestId('phone-step-sheet');
 
 async function newBlankFlow(page: Page, name: string) {
   await page.goto('/flows');
-  await page.getByRole('button', { name: 'New automation' }).first().click();
+  await page.getByRole('button', { name: 'Add automation' }).first().click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: /Start from scratch/ }).click();
   await dialog.getByPlaceholder('e.g. Welcome menu').fill(name);
-  await dialog.getByRole('button', { name: 'Create blank flow' }).click();
+  await dialog.getByRole('button', { name: 'Add blank flow' }).click();
   await expect(page).toHaveURL(/\/flows\/[0-9a-f-]{36}/);
   await expect(page.getByTestId('when-card')).toBeVisible();
 }
@@ -30,6 +30,14 @@ async function pickMessage(page: Page) {
   await sheet(page).getByRole('button', { name: 'Send message', exact: true }).tap();
   await expect(sheet(page)).toBeHidden();
   await expect(page.getByTestId('step-panel')).toBeVisible();
+}
+
+/** The Canvas / Simple builder choice, in the editor's ⋮ menu. */
+const viewChoice = (page: Page, name: 'Canvas' | 'Simple builder') => page.getByRole('menuitemradio', { name });
+const openMenu = (page: Page) => page.getByTestId('editor-more').tap();
+async function closeMenu(page: Page) {
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menuitemradio')).toHaveCount(0);
 }
 
 async function closePanel(page: Page) {
@@ -85,10 +93,11 @@ test('a flow is built, connected, moved and set live on a phone', async ({ page 
 
   await test.step('the canvas shows, with the view switch', async () => {
     await expect(page.locator('.react-flow')).toBeVisible();
-    const views = page.getByRole('group', { name: 'Editor view' });
-    await expect(views.getByRole('button', { name: 'Canvas' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(views.getByRole('button', { name: 'Simple builder' })).toBeVisible();
+    await openMenu(page);
+    await expect(viewChoice(page, 'Canvas')).toHaveAttribute('aria-checked', 'true');
+    await expect(viewChoice(page, 'Simple builder')).toBeVisible();
     await noSideScroll(page);
+    await closeMenu(page);
   });
 
   await test.step('the first step comes from the bottom sheet and opens in one', async () => {
@@ -262,14 +271,15 @@ test('a flow is built, connected, moved and set live on a phone', async ({ page 
   });
 
   await test.step('the Simple builder stays a choice, and is remembered', async () => {
-    const views = page.getByRole('group', { name: 'Editor view' });
-    await views.getByRole('button', { name: 'Simple builder' }).tap();
+    await openMenu(page);
+    await viewChoice(page, 'Simple builder').tap();
     await expect(page.locator('.react-flow')).toHaveCount(0);
     await noSideScroll(page);
     await page.reload();
-    await expect(views.getByRole('button', { name: 'Simple builder' })).toHaveAttribute('aria-pressed', 'true');
+    await openMenu(page);
+    await expect(viewChoice(page, 'Simple builder')).toHaveAttribute('aria-checked', 'true');
     await expect(page.locator('.react-flow')).toHaveCount(0);
-    await views.getByRole('button', { name: 'Canvas' }).tap();
+    await viewChoice(page, 'Canvas').tap();
     await expect(page.locator('.react-flow')).toBeVisible();
     await noSideScroll(page);
   });

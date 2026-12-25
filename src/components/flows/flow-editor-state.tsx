@@ -945,7 +945,7 @@ export function FlowEditorProvider({
 
   // ---- Delete ----
   const deleteFlow = useCallback(async () => {
-    const yes = await confirm({ title: t("deleteConfirm", { name: state.name }), confirmLabel: tHeader("delete"), destructive: true });
+    const yes = await confirm({ title: t("deleteConfirm", { name: state.name }), confirmLabel: tHeader("deleteForever"), destructive: true });
     if (!yes) return;
     try {
       const res = await authFetch(`/api/flows/${initialFlow.id}`, {

@@ -9,20 +9,21 @@ import { AccountOrder } from '@/components/shop-public/account-orders';
 import { getShop } from '@/components/shop-public/load';
 import { loadOrderDetailTx, readAsCustomer } from '@/lib/commerce/shop-customer';
 import { CUSTOMER_COOKIE } from '@/lib/commerce/shop-customer-cookie';
+import { withCampaign, type AddressQuery } from '@/lib/commerce/shop-paths';
 
 export const dynamic = 'force-dynamic';
 
-type Props = { params: Promise<{ handle: string; orderId: string }> };
+type Props = { params: Promise<{ handle: string; orderId: string }>; searchParams: Promise<AddressQuery> };
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations('ShopPublic'))('account.orders'), robots: { index: false, follow: false } };
 }
 
-export default async function ShopAccountOrderPage({ params }: Props) {
+export default async function ShopAccountOrderPage({ params, searchParams }: Props) {
   const { handle, orderId } = await params;
   const result = await readAsCustomer(handle, (await cookies()).get(CUSTOMER_COOKIE)?.value, (tx, customer) => loadOrderDetailTx(tx, customer, orderId));
   if (!result) notFound();
-  if (!result.customer) redirect(`/s/${handle}/account`);
+  if (!result.customer) redirect(withCampaign(`/s/${handle}/account`, await searchParams));
   if (!result.value) notFound();
   // The same handle's shop (one read per request, shared with the layout): its workspace's time zone.
   const shop = await getShop(handle);

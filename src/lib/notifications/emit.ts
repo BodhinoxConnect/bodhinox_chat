@@ -429,6 +429,39 @@ export async function notifyAdsAlert(tx: TenantTransaction, accountId: string,
   });
 }
 
+/** At most this many ad lead alerts in a workspace in an hour; the Leads tab still lists every lead. */
+export const AD_LEAD_ALERT_HOURLY_CAP = 30;
+
+/**
+ * Tell the owners and admins that a Meta lead form was filled in, once per lead (same setting as notifyAdsAlert).
+ * Runs in the transaction that stores the answers, so the two commit together. The text names the ad only, never
+ * the person: the email digest sends titles, and erasing a lead does not reach stored alerts.
+ */
+export async function notifyNewAdLead(tx: TenantTransaction, accountId: string,
+  lead: { leadgenId: string; adName: string | null }): Promise<CreateNotificationResult> {
+  if (!UUID.test(accountId) || !/^\d{1,32}$/.test(lead.leadgenId)) return EMPTY;
+  const userIds = await workspaceAdmins(tx, accountId);
+  if (!userIds.length) return EMPTY;
+  // Counted over all three channels: a member may have in-app off and email or push on.
+  const [recent] = await tx.$queryRaw<{ used: number }[]>`
+    SELECT count(DISTINCT dedupe_key)::int AS used FROM (
+      SELECT dedupe_key FROM notifications
+        WHERE account_id=${accountId}::uuid AND user_id=ANY(${userIds}::uuid[]) AND dedupe_key LIKE 'ad-lead:%' AND created_at > now() - interval '1 hour'
+      UNION ALL SELECT dedupe_key FROM notification_email_queue
+        WHERE account_id=${accountId}::uuid AND user_id=ANY(${userIds}::uuid[]) AND dedupe_key LIKE 'ad-lead:%' AND created_at > now() - interval '1 hour'
+      UNION ALL SELECT dedupe_key FROM notification_push_queue
+        WHERE account_id=${accountId}::uuid AND user_id=ANY(${userIds}::uuid[]) AND dedupe_key LIKE 'ad-lead:%' AND created_at > now() - interval '1 hour') sent`;
+  if ((recent?.used ?? 0) >= AD_LEAD_ALERT_HOURLY_CAP) return EMPTY;
+  const ad = lead.adName?.trim().slice(0, 120);
+  return createNotification(tx, {
+    accountId, userIds, event: 'automation_notice',
+    title: ad ? `New lead from the ad "${ad}"` : 'New lead from your lead form',
+    body: 'Open Leads to see the answers.',
+    link: '/ads?tab=leads',
+    dedupeKey: `ad-lead:${lead.leadgenId}`,
+  });
+}
+
 type HandoffContact = { name: string | null; phone: string | null; wa_username: string | null; wa_user_id: string | null };
 
 const digits = (value: string) => value.replace(/\D/g, '');

@@ -113,7 +113,7 @@ export function BotPauseControl({ conversationId, paused: initial }: { conversat
   // "Until I resume" across the bottom, then the whole-contact switch.
   const pauseItems = (
     <>
-      <p className="text-muted-foreground flex items-center gap-1.5 px-1.5 pt-0.5 pb-2 text-[11px] font-semibold tracking-wide uppercase">
+      <p className="text-muted-foreground flex items-center gap-1.5 px-1.5 pt-0.5 pb-2 text-xs font-semibold">
         <PauseCircle className="size-3.5" aria-hidden />
         {t('pause')}
       </p>

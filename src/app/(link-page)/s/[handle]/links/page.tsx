@@ -4,7 +4,6 @@ import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { LinkPageAnchor } from '@/components/shop-public/link-page-anchor';
 import { getStandaloneLinkPage } from '@/components/shop-public/load';
-import { ProductCard, ProductGrid } from '@/components/shop-public/product-card';
 import { PublicWebForm } from '@/components/web-forms/public-web-form';
 import { loadPublicLinkPage } from '@/lib/commerce/link-page';
 import { linkPageV2Enabled } from '@/lib/commerce/link-page-config';
@@ -12,6 +11,10 @@ import { loadPublicExtrasTx } from '@/lib/commerce/link-page-grid';
 import { goPath, linkKey, productKey, SHOP_KEY } from '@/lib/commerce/link-page-keys';
 import { foreignPageHost } from '@/lib/commerce/shop-page-host';
 import { webFormUrl } from '@/lib/web-forms/service';
+import { previewVisit } from '@/lib/commerce/shop-preview-visit';
+import { buttonLabels, ProductCard, ProductGrid } from '@/components/shop-public/product-card';
+import type { ShopT } from '@/components/shop-public/shop-link';
+import css from '@/components/shop-public/shop.module.css';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,16 +46,18 @@ export default async function ShopLinksPage({ params }: Props) {
   const locale = await getLocale();
   const { shop } = page;
   const extras = v2 ? page.extras : undefined;
-  const linkClass = 'flex min-h-12 w-full items-center justify-center rounded-[var(--shop-radius)] border border-[var(--shop-primary)] px-4 py-3 text-sm font-semibold text-[var(--shop-primary)] hover:bg-[var(--shop-primary)] hover:text-[var(--shop-on-primary)]';
-  const shopClass = 'flex min-h-12 w-full items-center justify-center rounded-[var(--shop-radius)] bg-[var(--shop-primary)] px-4 py-3 text-sm font-semibold text-[var(--shop-on-primary)]';
+  const linkClass = 'flex min-h-12 w-full items-center justify-center rounded-[var(--shop-button-radius)] border border-[var(--shop-primary)] px-4 py-3 text-sm font-semibold text-[var(--shop-primary)] hover:bg-[var(--shop-primary)] hover:text-[var(--shop-on-primary)]';
+  const shopClass = 'flex min-h-12 w-full items-center justify-center rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-4 py-3 text-sm font-semibold text-[var(--shop-on-primary)]';
   const onShopHost = extras?.formKey ? (await foreignPageHost()) !== null : false;
+  // Through a preview link everything is looked at and nothing is sent.
+  const looking = extras?.formKey ? (await previewVisit(handle)) !== null : false;
   return (
     <div className="mx-auto flex w-full max-w-md flex-col items-center gap-6 py-4 text-center">
       {shop.logoUrl
         // eslint-disable-next-line @next/next/no-img-element -- shop images come from our own route or the shop's https URL
         ? <img src={shop.logoUrl} alt={shop.name} className="h-20 w-auto max-w-[240px] object-contain" />
         : null}
-      <h1 className="text-2xl font-semibold" style={{ fontFamily: 'var(--shop-font-heading)' }}>{shop.name}</h1>
+      <h1 className={`text-2xl font-semibold ${css.heading}`}>{shop.name}</h1>
       {page.bio && <p className="whitespace-pre-line opacity-80">{page.bio}</p>}
       <ul className="flex w-full flex-col gap-3">
         {page.links.map((link) => (
@@ -60,7 +65,7 @@ export default async function ShopLinksPage({ params }: Props) {
             {v2
               ? <LinkPageAnchor href={goPath(handle, linkKey(link.url))} external className={linkClass}>{link.label}</LinkPageAnchor>
               : <a href={link.url} target="_blank" rel="noopener noreferrer nofollow"
-                  className="flex min-h-12 w-full items-center justify-center rounded-[var(--shop-radius)] border border-[var(--shop-primary)] px-4 py-3 text-sm font-semibold text-[var(--shop-primary)] hover:bg-[var(--shop-primary)] hover:text-[var(--shop-on-primary)]">
+                  className="flex min-h-12 w-full items-center justify-center rounded-[var(--shop-button-radius)] border border-[var(--shop-primary)] px-4 py-3 text-sm font-semibold text-[var(--shop-primary)] hover:bg-[var(--shop-primary)] hover:text-[var(--shop-on-primary)]">
                   {link.label}
                 </a>}
           </li>
@@ -68,7 +73,7 @@ export default async function ShopLinksPage({ params }: Props) {
         {!standalone && <li>
           {v2
             ? <LinkPageAnchor href={goPath(handle, SHOP_KEY)} className={shopClass}>{t('visitShop')}</LinkPageAnchor>
-            : <Link href={`/s/${handle}`} className="flex min-h-12 w-full items-center justify-center rounded-[var(--shop-radius)] bg-[var(--shop-primary)] px-4 py-3 text-sm font-semibold text-[var(--shop-on-primary)]">
+            : <Link href={`/s/${handle}`} className="flex min-h-12 w-full items-center justify-center rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-4 py-3 text-sm font-semibold text-[var(--shop-on-primary)]">
                 {t('visitShop')}
               </Link>}
         </li>}
@@ -90,15 +95,15 @@ export default async function ShopLinksPage({ params }: Props) {
       )}
       {!standalone && page.products.length > 0 && (
         <section className="w-full text-left" aria-labelledby="featured-heading">
-          <h2 id="featured-heading" className="mb-3 text-lg font-semibold" style={{ fontFamily: 'var(--shop-font-heading)' }}>{t('featured')}</h2>
-          <ProductGrid columns={3}>
+          <h2 id="featured-heading" className={`mb-3 text-lg font-semibold ${css.heading}`}>{t('featured')}</h2>
+          <ProductGrid columns={3} look={shop.theme.layout.look}>
             {page.products.map((p) => <ProductCard key={p.id} handle={handle} product={p} currency={shop.currency}
-              layout={shop.theme.layout} locale={locale} labels={{ soldOut: ts('soldOut'), from: ts('from') }}
+              layout={shop.theme.layout} locale={locale} labels={{ soldOut: ts('soldOut'), from: ts('from'), ...buttonLabels(ts as unknown as ShopT, shop.theme.layout) }}
               {...(v2 ? { trackedHref: goPath(handle, productKey(p.id)) } : {})} />)}
           </ProductGrid>
         </section>
       )}
-      {extras?.formKey && (
+      {extras?.formKey && !looking && (
         <section className="w-full text-left" aria-label={t('formHeading')}>
           {onShopHost
             ? <a href={webFormUrl(extras.formKey)} target="_blank" rel="noopener noreferrer" className={shopClass}>{t('formOpen')}</a>

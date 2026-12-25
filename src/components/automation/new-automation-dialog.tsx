@@ -11,10 +11,12 @@
  * Instagram when the server says so (AI_FLOW_GENERATOR_INSTAGRAM_ENABLED, GET /api/ai/generate-flow).
  */
 
+import { SlidingPill } from '@/components/ui/sliding-pill';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { ArrowLeft, ArrowRight, CalendarCheck, CircleHelp, Clock, LayoutGrid, Loader2, MessageCircle, Package, PhoneCall, Plus, Search, Sparkles, UserPlus, Users, Wand2, Workflow, Zap } from 'lucide-react';
+import { AiSparkles } from '@/components/ui/ai-sparkles';
+import { ArrowRight, CalendarCheck, ChevronLeft, CircleHelp, Clock, LayoutGrid, Loader2, MessageCircle, Package, PhoneCall, Plus, Search, Sparkles, UserPlus, Users, Wand2, Workflow, Zap } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -77,11 +79,22 @@ function Segmented<T extends string>({ label, value, options, onChange, testId }
   onChange: (value: T) => void;
   testId?: string;
 }) {
+  // One Tab stop, on the choice that is picked (so a dialog opens with the ring there); the arrow keys move it.
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const radios = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]:not(:disabled)')];
+    const next = radios[(radios.indexOf(event.target as HTMLButtonElement) + step + radios.length) % radios.length];
+    next?.focus();
+    next?.click();
+  };
   return (
-    <div role="radiogroup" aria-label={label} data-testid={testId}
-      className="inline-flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-xl bg-muted p-[3px] [scrollbar-width:none]">
+    <div role="radiogroup" aria-label={label} data-testid={testId} onKeyDown={onKeyDown}
+      className="relative inline-flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-xl bg-muted p-[3px] [scrollbar-width:none]">
+      <SlidingPill />
       {options.map((option) => (
-        <button key={option.value} type="button" role="radio" aria-checked={value === option.value} disabled={option.disabled}
+        <button key={option.value} type="button" role="radio" aria-checked={value === option.value} tabIndex={value === option.value ? 0 : -1} disabled={option.disabled}
           title={option.title} onClick={() => onChange(option.value)}
           className={cn('inline-flex h-[30px] shrink-0 items-center gap-2 whitespace-nowrap rounded-[9px] px-3 text-[13px] font-medium transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50',
             value === option.value ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
@@ -222,11 +235,11 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
       <form className={cn('flex flex-col gap-5', !onlyKind && 'min-h-0 flex-1')} onSubmit={(event) => { event.preventDefault(); void create(onlyKind ?? 'flow'); }}>
         {!onlyKind && <button type="button" onClick={() => setMode('gallery')}
           className="inline-flex w-fit items-center gap-1.5 rounded-md text-[13px] font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50">
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden />{t('backToTemplates')}
+          <ChevronLeft className="h-3.5 w-3.5" aria-hidden />{t('backToTemplates')}
         </button>}
         <DialogHeader>
           <DialogTitle>{onlyKind ? t(`newTitle.${onlyKind}`) : t('scratchTitle')}</DialogTitle>
-          <DialogDescription className="text-muted-foreground">{t('scratchDesc')}</DialogDescription>
+          <DialogDescription className="sr-only">{t('scratchDesc')}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-1.5">
           <label htmlFor="new-automation-name" className="text-[13px] font-semibold text-foreground">{t('name')}</label>
@@ -272,7 +285,7 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
       <div className="flex flex-col gap-5" data-start-screen data-guided-view>
         <button type="button" onClick={() => setMode('gallery')}
           className="inline-flex w-fit items-center gap-1.5 rounded-md text-[13px] font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden />{t('backToTemplates')}
+          <ChevronLeft className="h-3.5 w-3.5" aria-hidden />{t('backToTemplates')}
         </button>
         <DialogHeader>
           <DialogTitle>{t('guidedSetup')}</DialogTitle>
@@ -304,7 +317,7 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
         <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-10 h-72 bg-[radial-gradient(55%_60%_at_50%_0%,oklch(0.62_0.17_295/0.13),transparent_72%)]" />
         <button type="button" onClick={() => setMode('gallery')} disabled={ai.busy}
           className="relative inline-flex w-fit items-center gap-1.5 rounded-md text-[13px] font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50">
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden />{t('backToTemplates')}
+          <ChevronLeft className="h-3.5 w-3.5" aria-hidden />{t('backToTemplates')}
         </button>
         <div className="relative mx-auto my-auto flex w-full max-w-2xl flex-col items-center gap-3.5 pb-2 text-center sm:gap-5">
           {/* Khaga lights up (his shining mood) while he drafts the flow. */}
@@ -383,7 +396,7 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
   const startCards: StartCard[] = [
     // Khaga drafts for the channels the server offers (WhatsApp always; Instagram behind its switch).
     ...(aiChannels.includes(channel)
-      ? [{ key: 'ai', icon: Sparkles, title: t('describeIt'), hint: t('describeItHint'), tone: 'bg-violet-500/15 text-violet-600 dark:text-violet-300', onClick: () => setMode('ai'), data: { 'data-ai-banner': '' } }]
+      ? [{ key: 'ai', icon: AiSparkles, title: t('describeIt'), hint: t('describeItHint'), tone: 'bg-linear-to-br from-orange-500/14 via-pink-500/14 to-violet-500/18', onClick: () => setMode('ai'), data: { 'data-ai-banner': '' } }]
       : []),
     { key: 'templates', icon: LayoutGrid, title: t('useTemplate'), hint: t('useTemplateHint'), tone: 'bg-primary/10 text-primary', onClick: () => openTemplates() },
     { key: 'scratch', icon: Plus, title: t('scratch'), hint: t('scratchHint'), tone: 'bg-muted text-foreground', dashed: true, onClick: () => setMode('scratch') },

@@ -23,12 +23,24 @@ export const PART1_HI = [
   'Dashboard',
 ] as const;
 
+/** Commerce.storeReady without its `names` and `festive`; coverage.test.ts fails when a key, a festival or a theme is missing here. */
+const STORE_READY = [
+  'posterLabel', 'poster', 'posterText', 'windowLabel', 'window', 'windowText', 'launchLabel', 'launch', 'launchText', 'rack', 'rackText', 'tiles',
+  'words', 'wordsText', 'ticks', 'ticksList', 'answers', 'answersText', 'ask1', 'answer1', 'ask2', 'answer2', 'ask3', 'answer3', 'meet', 'meetText',
+  'shopNow', 'seeAll', 'haveALook', 'splash', 'splashText', 'duo', 'duoText', 'hello', 'helloText', 'star', 'starText', 'shelf', 'way1', 'way1Text',
+  'way2', 'way2Text', 'way3', 'way3Text', 'maker', 'makerText', 'letter', 'letterText', 'film', 'filmText', 'point1', 'point1Text', 'point2',
+  'point2Text', 'point3', 'point3Text', 'step1', 'step1Text', 'step2', 'step2Text', 'step3', 'step3Text', 'before', 'beforeText', 'know', 'knowText',
+  'chat', 'chatText', 'chatButton', 'follow', 'followText', 'followButton',
+];
+const FESTIVE = ['diwali', 'holi', 'eid', 'christmas', 'newYear', 'summerSale'];
+const THEMES = ['loom', 'line', 'stride', 'petal', 'pure', 'grove', 'crumb', 'basket', 'clay', 'nook', 'gilt', 'volt'];
+
 /**
  * The only keys hi.json may miss, and must miss (as must the eight files of scripts/i18n-fill.ts), so they show in English: text that is sent to customers or
  * saved into something they receive. A team member's interface language must not change that. Every other
  * English key needs a Hindi text (src/i18n/messages.test.ts).
  */
-export const HI_KEEP_ENGLISH = [
+export const HI_KEEP_ENGLISH: readonly string[] = [
   // v2.2-e: the suggested "your ticket is solved" message to customers.
   'CustomerTickets.solvedMessage.defaultText',
   'StarterFlows', 'StarterAutomations', 'TemplateLibrary', 'AppointmentNotices', 'OrderNotices', 'AiHolding',
@@ -71,9 +83,17 @@ export const HI_KEEP_ENGLISH = [
   'Webchat.settings.form.consentDefault', 'Webchat.settings.form.whatsappOptInDefault', 'Commerce.catalogue.newArrivals.defaultName',
   'Sales.orders.updateText', 'Sales.products.copyName',
   'Commerce.catalogue.form.options.defaultFirst', 'Commerce.catalogue.form.options.defaultSecond',
+  // Saved into a shop: the words of ready-made sections, festival looks and themes, and the names (and so the addresses) of new pages.
+  // The names of the ready-made things themselves are only shown to the owner, so they are translated.
+  ...STORE_READY.map((key) => `Commerce.storeReady.${key}`), 'Commerce.storeReady.festive.button',
+  ...FESTIVE.flatMap((id) => ['heading', 'text', 'shelf'].map((key) => `Commerce.storeReady.festive.${id}.${key}`)),
+  'Commerce.storeThemes.starter',
+  ...THEMES.flatMap((id) => ['heading', 'text', 'storyHeading', 'storyText'].map((key) => `Commerce.storeThemes.themes.${id}.${key}`)),
+  'Commerce.storeEditor.newPageName', 'Commerce.storeEditor.copyOf',
+  'Commerce.storeEditor.starters.landing.name', 'Commerce.storeEditor.starters.story.name', 'Commerce.storeEditor.starters.offer.name',
   // Shown to the customer inside a WhatsApp form (src/lib/whatsapp/forms/endpoint.ts)
   'Api.formsEndpoint',
-] as const;
+];
 
 export interface Coverage { prefix: string; done: number; total: number; missing: string[] }
 

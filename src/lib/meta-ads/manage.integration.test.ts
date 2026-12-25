@@ -153,6 +153,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ad management on PostgreSQL
     await setBudgetCap(asA, null);
   });
 
+  it('refuses a budget in a currency Meta counts differently, and still pauses', async () => {
+    const currency = (code: string) => owner.query('UPDATE meta_ad_accounts SET currency=$2 WHERE account_id=$1', [accountA, code]);
+    await currency('HUF');
+    try {
+      expect(await failure(requestAdChange(asA, { objectId: CAMPAIGN, field: 'daily_budget', value: '60000' }))).toBe('currency_not_supported');
+      const paused = await requestAdChange(asA, { objectId: CAMPAIGN, field: 'status', value: 'PAUSED' });
+      await handleAdChangeJob(accountA, { changeId: paused.id }, attempt);
+      expect(graph.update).toHaveBeenLastCalledWith(CAMPAIGN, 'user-token-m1', { status: 'PAUSED' });
+      expect(await change(paused.id)).toMatchObject({ status: 'applied' });
+    } finally {
+      await currency('INR');
+    }
+  });
+
   it('settles an unclear send by reading the object back, never by sending again', async () => {
     // The network fails after the claim: Meta did apply it.
     graph.update.mockRejectedValueOnce(new TypeError('fetch failed'));
@@ -201,5 +215,31 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ad management on PostgreSQL
 
     const view = await getAdManageView(viewer);
     expect(view.changes.map((c) => c.status)).toEqual(expect.arrayContaining(['applied', 'dismissed', 'failed']));
+  });
+
+  it('gives each object its own ad account currency, and the primary one for the cap', async () => {
+    const second = `76${seed}`, yen = `77${seed}`, unlinked = `78${seed}`;
+    await owner.query(`INSERT INTO meta_ad_accounts(account_id, connection_id, ad_account_id, name, currency, added_by)
+      SELECT account_id, id, $2, 'Second', 'JPY', $3 FROM meta_ad_connections WHERE account_id=$1`, [accountA, second, adminA]);
+    await owner.query(`INSERT INTO meta_ad_objects(account_id, connection_id, ad_account_id, level, object_id, campaign_id, name, status, daily_budget_minor, synced_at)
+      SELECT c.account_id, c.id, x.ad_account, 'campaign', x.id, x.id, 'Other', 'ACTIVE', 5000, now() FROM meta_ad_connections c,
+        (VALUES ($2, $3), ($4, $5)) AS x(ad_account, id) WHERE c.account_id=$1`, [accountA, second, yen, `79${seed}`, unlinked]);
+    const currencies = async (chosen: string | null) => {
+      const shown = await getAdManageView(viewer, chosen);
+      return [shown.currency, shown.primaryCurrency, Object.fromEntries(shown.objects.filter((o) => o.level === 'campaign').map((o) => [o.id, o.currency]))];
+    };
+    expect(await currencies(null)).toEqual(['INR', 'INR', { [CAMPAIGN]: 'INR', [yen]: 'JPY', [unlinked]: null }]);
+    expect(await currencies(second)).toEqual(['JPY', 'INR', { [yen]: 'JPY' }]);
+    const sent = await requestAdChange(asA, { objectId: yen, field: 'daily_budget', value: '6000' });
+    expect(sent).toMatchObject({ fromValue: '5000', toValue: '6000' });
+    expect(await failure(requestAdChange(asA, { objectId: unlinked, field: 'daily_budget', value: '6000' }))).toBe('currency_not_supported');
+
+    // Deleted at Meta: its change is in the currency of its stored insights, or in none.
+    const changed = async () => (await getAdManageView(viewer)).changes.find((c) => c.id === sent.id)?.currency;
+    await owner.query('DELETE FROM meta_ad_objects WHERE account_id=$1 AND object_id=$2', [accountA, yen]);
+    expect(await changed()).toBeNull();
+    await owner.query(`INSERT INTO meta_ad_insights(account_id, connection_id, ad_account_id, level, object_id, day, spend, currency)
+      SELECT account_id, id, $2, 'campaign', $3, current_date, 100, 'JPY' FROM meta_ad_connections WHERE account_id=$1`, [accountA, second, yen]);
+    expect(await changed()).toBe('JPY');
   });
 });

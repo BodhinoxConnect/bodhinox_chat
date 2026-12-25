@@ -9,13 +9,12 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Layers, Plus, Trash2, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,13 +23,18 @@ import {
   COLLECTION_SORTS, MAX_RULES, RULE_FIELDS, RULE_FIELD_NAMES, slugify, type RuleField,
 } from "@/lib/commerce/catalogue/collection-rules";
 import {
-  deleteCollection, fetchCategories, fetchCollection, fetchCollections, fetchShopProducts, previewCollection, saveCollection,
+  deleteCollection, fetchCategories, fetchCollection, fetchCollections, fetchShopProducts, previewCollection, saveCollection, saveOrder,
   type CollectionBody, type CollectionRule, type ShopCategory, type ShopCollection, type ShopCollectionDetail,
 } from "./catalogue-api";
-import { useCatalogueError } from "./catalogue-admin";
+import { ListingArtFields, listingArtBody, listingArtValues } from "./listing-art-fields";
+import { SortableList } from "./sortable-list";
+import { useCatalogueError, type CatalogueHead } from "./catalogue-admin";
+import { EmptyState } from "@/components/ui/empty-state";
+import { FormRow, FormRows } from "@/components/ui/form-rows";
+import { InlineError } from "@/components/ui/inline-error";
+import { Switch } from "@/components/ui/switch";
 import { moneyInput, moneyText } from "./catalogue-format";
 import { OptionSelect } from "@/components/ui/option-select";
-import { Checkbox } from "@/components/ui/checkbox";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { PageLoading } from "@/components/ui/page-loading";
 
@@ -58,19 +62,21 @@ function toRule(d: DraftRule, currency: string | null): CollectionRule | null {
   }
 }
 
-export function CollectionsPanel({ canManage }: { canManage: boolean }) {
+export function CollectionsPanel({ canManage, head }: { canManage: boolean; head: CatalogueHead }) {
   const t = useTranslations("Commerce.catalogue.collections");
   const errorText = useCatalogueError();
   const [items, setItems] = useState<ShopCollection[] | null>(null);
   const [editing, setEditing] = useState<ShopCollectionDetail | "new" | null>(null);
   const [categories, setCategories] = useState<ShopCategory[]>([]);
   const [currency, setCurrency] = useState<string | null>(null);
+  const [ordering, setOrdering] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const load = useCallback(async () => {
     const r = await fetchCollections();
-    setItems(r.ok ? r.data : []);
-    if (!r.ok) toast.error(errorText(r));
-  }, [errorText]);
+    setFailed(!r.ok);
+    setItems((prev) => (r.ok ? r.data : prev ?? []));
+  }, []);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load on mount, as the other dashboard panels do
     void load();
@@ -83,30 +89,41 @@ export function CollectionsPanel({ canManage }: { canManage: boolean }) {
     if (r.ok) setEditing(r.data); else toast.error(errorText(r));
   };
 
-  if (items === null) return <PageLoading rows={3} />;
+  // The new order shows at once; the reload after saving confirms it.
+  const reorder = async (ids: string[]) => {
+    setItems((all) => all && ids.map((id) => all.find((c) => c.id === id)!));
+    setOrdering(true);
+    const r = await saveOrder("collections", ids);
+    setOrdering(false);
+    if (!r.ok) { toast.error(errorText(r)); await load(); }
+  };
+
   return (
     <section className="space-y-4" data-support-area="commerce.catalogue.collections">
-      <div className="flex flex-wrap items-center gap-3">
-        <p className="max-w-2xl text-sm text-muted-foreground">{t("description")}</p>
-        {canManage && <Button className="ml-auto" onClick={() => setEditing("new")}><Plus className="h-4 w-4" />{t("new")}</Button>}
-      </div>
-      {items.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">{t("empty")}</p>
+      {head({ primaryAction: canManage ? <Button className="min-h-11 sm:min-h-9" onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> {t("new")}</Button> : undefined })}
+      {items === null ? <PageLoading rows={3} /> : failed && items.length === 0 ? (
+        <InlineError message={t("loadError")} onRetry={() => void load()} />
+      ) : items.length === 0 ? (
+        <EmptyState icon={Layers} title={t("empty")} body={t("description")} />
       ) : (
-        <ul className="divide-y divide-border rounded-xl border border-border bg-card">
-          {items.map((c) => (
-            <li key={c.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
-              <span className="text-sm font-medium text-foreground">{c.title}</span>
-              <Badge variant="outline">{t(`kinds.${c.kind}`)}</Badge>
-              <Badge variant={c.published ? "default" : "secondary"}>{c.published ? t("published") : t("draft")}</Badge>
-              <span className="text-xs text-muted-foreground">{t("products", { count: c.product_count })}</span>
-              <span className="font-mono text-xs text-muted-foreground">/collections/{c.slug}</span>
-              <Button size="sm" variant="ghost" className="ml-auto" onClick={() => void open(c.id)}>
-                <Pencil className="h-4 w-4" />{canManage ? t("edit") : t("view")}
-              </Button>
-            </li>
-          ))}
-        </ul>
+        <SortableList listId="collections" className="divide-y divide-separator overflow-hidden rounded-2xl border border-border bg-card"
+          items={items} nameOf={(c) => c.title} disabled={!canManage || ordering} onReorder={(ids) => void reorder(ids)}
+          row={(c) => (
+            <button type="button" onClick={() => void open(c.id)}
+              className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-1 text-start hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">
+              {c.image_url ? (
+                // eslint-disable-next-line @next/next/no-img-element -- seller-provided https or library images
+                <img src={c.image_url} alt="" className="size-9 shrink-0 rounded-lg object-cover" referrerPolicy="no-referrer" />
+              ) : <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground" aria-hidden><Layers className="size-4" /></span>}
+              <span className="min-w-0 flex-1">
+                <span className="block wrap-anywhere text-sm font-medium text-foreground">{c.title}</span>
+                <span className="block truncate text-xs text-muted-foreground max-sm:hidden">{t(`kinds.${c.kind}`)} · /collections/{c.slug}</span>
+                <span className="block truncate text-xs text-muted-foreground sm:hidden">{[!c.published && t("draft"), t("products", { count: c.product_count })].filter(Boolean).join(" · ")}</span>
+              </span>
+              {!c.published && <span className="shrink-0 text-xs text-muted-foreground max-sm:hidden">{t("draft")}</span>}
+              <span className="shrink-0 text-xs text-muted-foreground tabular-nums max-sm:hidden">{t("products", { count: c.product_count })}</span>
+            </button>
+          )} />
       )}
       {editing && (
         <CollectionDialog key={editing === "new" ? "new" : editing.id} collection={editing === "new" ? null : editing} canManage={canManage}
@@ -132,6 +149,7 @@ function CollectionDialog({ collection, canManage, categories, currency, onClose
   const [rules, setRules] = useState<DraftRule[]>(() => (collection?.rules ?? []).map((r) => toDraft(r, currency)));
   const [picked, setPicked] = useState<Array<{ id: string; name: string }>>(() => (collection?.products ?? []).map((p) => ({ id: p.id, name: p.name })));
   const [busy, setBusy] = useState(false);
+  const [art, setArt] = useState(() => listingArtValues(collection));
   const confirm = useConfirm();
   const ro = !canManage;
 
@@ -141,7 +159,7 @@ function CollectionDialog({ collection, canManage, categories, currency, onClose
   const valid = title.trim().length > 0 && (slug === "" || /^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) && smartOk;
 
   const body = (): CollectionBody => ({
-    title: title.trim(), slug: slug || slugify(title), description: description.trim() || null, kind, match, sort, published,
+    title: title.trim(), slug: slug || slugify(title), description: description.trim() || null, kind, match, sort, published, ...listingArtBody(art),
     ...(kind === "smart" ? { rules: apiRules.filter((r): r is CollectionRule => r !== null) } : { product_ids: picked.map((p) => p.id) }),
   });
 
@@ -169,64 +187,46 @@ function CollectionDialog({ collection, canManage, categories, currency, onClose
       <SheetContent size="lg" className="w-full gap-0">
         <SheetHeader>
           <SheetTitle>{collection ? collection.title : t("new")}</SheetTitle>
-          <SheetDescription>{t("dialogHint")}</SheetDescription>
         </SheetHeader>
         <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
           <div className="flex-1 space-y-4 overflow-y-auto px-4 pb-4">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1">
-              <Label htmlFor="col-title">{t("name")}</Label>
-              <Input id="col-title" value={title} maxLength={120} readOnly={ro} onChange={(e) => setTitle(e.target.value)} />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="col-slug">{t("slug")}</Label>
-              <Input id="col-slug" className="font-mono" value={slug} maxLength={60} readOnly={ro} placeholder={slugify(title) || "summer-sale"}
+          <FormRows>
+            <FormRow label={t("name")} htmlFor="col-title">
+              <Input id="col-title" value={title} maxLength={120} readOnly={ro} className="w-60 max-w-full border-transparent bg-card" onChange={(e) => setTitle(e.target.value)} />
+            </FormRow>
+            <FormRow label={t("slug")} htmlFor="col-slug" help={slug !== "" && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) ? <span className="text-destructive">{t("slugInvalid")}</span> : undefined}>
+              <Input id="col-slug" value={slug} maxLength={60} readOnly={ro} placeholder={slugify(title) || "summer-sale"} className="w-60 max-w-full border-transparent bg-card"
                 onChange={(e) => setSlug(e.target.value.toLowerCase())} />
-              {slug !== "" && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) && <p className="text-xs text-destructive">{t("slugInvalid")}</p>}
-            </div>
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="col-desc">{t("descriptionLabel")}</Label>
-            <Textarea id="col-desc" rows={3} maxLength={2000} value={description} readOnly={ro} onChange={(e) => setDescription(e.target.value)} />
-          </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="space-y-1">
-              <Label>{t("kind")}</Label>
-              <SegmentedControl
-                aria-label={t("kind")}
-                value={kind}
-                onValueChange={(v) => setKind(v as "manual" | "smart")}
-                options={[
-                  { value: "manual", label: t("kinds.manual"), disabled: ro },
-                  { value: "smart", label: t("kinds.smart"), disabled: ro },
-                ]}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="col-sort">{t("sort")}</Label>
-              <OptionSelect fit
-                id="col-sort"
-                value={sort}
-                onValueChange={(v) => setSort(v)}
-                disabled={ro}
-                className="w-full"
-                options={[
-                  ...COLLECTION_SORTS.map((s) => ({ value: s, label: t(`sorts.${s}`) })),
-                ]}
-              />
-            </div>
-            <label className="flex items-center gap-2 self-end pb-2 text-sm">
-              <Checkbox checked={published} disabled={ro} onCheckedChange={setPublished} />
-              {t("publishedLabel")}
-            </label>
-          </div>
+            </FormRow>
+            <FormRow label={t("sort")}>
+              <OptionSelect fit aria-label={t("sort")} value={sort} onValueChange={(v) => setSort(v)} disabled={ro}
+                options={COLLECTION_SORTS.map((s) => ({ value: s, label: t(`sorts.${s}`) }))} />
+            </FormRow>
+            <FormRow label={t("publishedLabel")} help={t("dialogHint")}>
+              <Switch aria-label={t("publishedLabel")} checked={published} disabled={ro} onCheckedChange={setPublished} />
+            </FormRow>
+          </FormRows>
 
+          <SegmentedControl
+            aria-label={t("kind")}
+            value={kind}
+            onValueChange={(v) => setKind(v as "manual" | "smart")}
+            options={[
+              { value: "manual", label: t("kinds.manual"), disabled: ro },
+              { value: "smart", label: t("kinds.smart"), disabled: ro },
+            ]}
+          />
           {kind === "smart" ? (
             <SmartRules rules={rules} setRules={setRules} match={match} setMatch={setMatch} categories={categories} currency={currency} ro={ro} />
           ) : (
             <ManualProducts picked={picked} setPicked={setPicked} ro={ro} />
           )}
           <LivePreview kind={kind} match={match} apiRules={apiRules} rulesOk={rulesOk} productIds={picked.map((p) => p.id)} />
+          <div className="space-y-1">
+            <Label htmlFor="col-desc">{t("descriptionLabel")}</Label>
+            <Textarea id="col-desc" rows={3} maxLength={2000} value={description} readOnly={ro} onChange={(e) => setDescription(e.target.value)} />
+          </div>
+          <ListingArtFields idPrefix="col" value={art} onChange={setArt} readOnly={ro} />
           </div>
 
           <SheetFooter className="gap-2 border-t border-border sm:flex-row sm:justify-between">
@@ -236,7 +236,7 @@ function CollectionDialog({ collection, canManage, categories, currency, onClose
               }}><Trash2 className="h-4 w-4" />{t("delete")}</Button>
             ) : <span />}
             <span className="flex gap-2">
-              <Button type="button" variant="outline" onClick={onClose}>{t("close")}</Button>
+              <Button type="button" variant="outline" onClick={onClose}>{canManage ? t("cancel") : t("close")}</Button>
               {canManage && <Button type="submit" disabled={busy || !valid}>{t("save")}</Button>}
             </span>
           </SheetFooter>
@@ -253,8 +253,8 @@ function SmartRules({ rules, setRules, match, setMatch, categories, currency, ro
   const t = useTranslations("Commerce.catalogue.collections");
   const set = (i: number, patch: Partial<DraftRule>) => setRules(rules.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   return (
-    <fieldset className="space-y-2 rounded-lg border border-border p-3">
-      <legend className="px-1 text-sm font-medium text-foreground">{t("rules")}</legend>
+    <fieldset className="space-y-2 rounded-2xl bg-muted/60 p-3">
+      <legend className="sr-only">{t("rules")}</legend>
       <div className="flex items-center gap-2 text-sm">
         {t("matchPrefix")}
         <SegmentedControl
@@ -341,8 +341,8 @@ function ManualProducts({ picked, setPicked, ro }: { picked: Array<{ id: string;
     setPicked(next);
   };
   return (
-    <fieldset className="space-y-2 rounded-lg border border-border p-3">
-      <legend className="px-1 text-sm font-medium text-foreground">{t("pickedProducts")}</legend>
+    <fieldset className="space-y-2 rounded-2xl bg-muted/60 p-3">
+      <legend className="sr-only">{t("pickedProducts")}</legend>
       {picked.length === 0 && <p className="text-xs text-muted-foreground">{t("nonePicked")}</p>}
       <ul className="space-y-1">
         {picked.map((p, i) => (
