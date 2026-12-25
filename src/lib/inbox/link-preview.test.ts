@@ -26,12 +26,12 @@ vi.mock('node:dns/promises', async (importOriginal) => {
     };
     resolve4 = ((host: string) => {
       h.lookups.push(host);
-      if (host === 'silent.test') { this.setServers([h.silentServer]); return super.resolve4(host); }
+      if (host === 'silent.test') { this.setServers([h.silentServer]); return (real.Resolver.prototype.resolve4 as (name: string) => Promise<string[]>).call(this, host); }
       const answers = h.dns[host] ?? [['93.184.216.34']];
       this.now = answers.length > 1 ? answers.shift()! : answers[0];
       return this.pick(false);
     }) as never;
-    resolve6 = ((host: string) => (host === 'silent.test' ? super.resolve6(host) : this.pick(true))) as never;
+    resolve6 = ((host: string) => (host === 'silent.test' ? (real.Resolver.prototype.resolve6 as (name: string) => Promise<string[]>).call(this, host) : this.pick(true))) as never;
   }
   return { ...real, Resolver };
 });
