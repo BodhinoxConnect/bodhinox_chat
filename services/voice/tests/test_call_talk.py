@@ -5,10 +5,11 @@ import logging
 
 import pytest
 from call_kit import MARKED_NUMBER, Kit, takeover
-from fakes import T0, fast
+from fakes import T0, fast, now
 from fakes_app import NO_CONNECTION, NO_REPLY, TOKEN, UPLOAD_URL, FakeApp, refuse
 
 from voice_service.app_client import Refused, encode
+from voice_service.engine.base import Turn
 
 AI = "You are speaking with the AI assistant of Test Shop."
 RECORDED = "This call is being recorded."
@@ -418,6 +419,50 @@ async def test_a_failing_model_gets_the_saved_sorry_and_after_three_in_a_row_a_g
     assert sum(1 for event in app.events.values() if event["kind"] == "backup_used") == 5
 
 
+@fast
+async def test_breaks_in_the_hearing_end_the_call_only_when_it_stays_away(app):
+    app.session_reply["limits"]["silence_seconds"] = 100
+    kit = await answered_call(app)
+    for _ in range(2):
+        for _ in range(8):  # refused at once each time, for less than 5 s
+            kit.engine.events.problem("stt", False)
+            await asyncio.sleep(0.5)
+        await kit.engine.caller_says("I can be heard again.")  # the count starts again
+    assert kit.said() == ["notice_ai", "notice_recording", "greeting"] and not kit.task.done()
+    began = loop_time()
+    while not kit.task.done():  # it never comes back, and goes on failing during the goodbye
+        kit.engine.events.problem("stt", False)
+        await asyncio.sleep(0.5)
+    assert 5 < loop_time() - began < 9
+    await kit.over()
+    assert kit.said()[3:] == ["goodbye"], "said once"
+    assert kit.result() == ("ended", "provider_error", "service")
+    assert sum(event["kind"] == "backup_used" for event in app.events.values()) == 1
+
+
+@fast
+async def test_two_long_waits_for_the_hearing_are_not_enough_and_the_third_ends_the_call(app):
+    app.session_reply["limits"]["silence_seconds"] = 100
+    kit = await answered_call(app)
+    for _ in range(2):
+        kit.engine.events.problem("stt", False)
+        await asyncio.sleep(5.5)
+    assert not kit.task.done() and "goodbye" not in kit.said()
+    kit.engine.events.problem("stt", False)
+    await kit.over()
+    assert kit.result() == ("ended", "provider_error", "service")
+
+
+@fast
+async def test_a_break_while_the_caller_speaks_does_not_stop_the_silence_clock_for_good(app):
+    kit = await answered_call(app)
+    kit.engine.events.activity("caller", True)
+    kit.engine.events.problem("stt", False)  # the end of that speech is never reported
+    await kit.over()
+    assert kit.said()[3:] == ["still_there", "still_there", "goodbye_silence"]
+    assert kit.result() == ("ended", "silence", "agent")
+
+
 @pytest.mark.parametrize("part", ["tts", "stt"])
 @fast
 async def test_failing_speech_gets_the_saved_goodbye(app, part):
@@ -469,6 +514,29 @@ async def test_a_call_that_was_erased_is_hung_up_and_everything_is_dropped(app):
     assert app.finishes == [] and app.uploads == [] and kit.recorder.discarded
     assert [request.route for request in app.requests][-1] == "turns", "nothing is posted after it"
     assert loop_time() < 8
+
+
+@fast
+async def test_the_last_words_that_come_while_the_session_closes_are_stored(app):
+    kit = await answered_call(app)
+    kit.room.leave()
+    await kit.over(save=False)
+    kit.engine.events.turn(Turn("caller", "Yes, book it.", now() - 1, now(), "en-IN"))
+    await kit.call.save()
+    assert app.spoken()[-1] == "Yes, book it." and app.finishes[0]["last_seq"] == 3
+
+
+@pytest.mark.parametrize("code", ["token_invalid", "token_revoked"])
+@fast
+async def test_the_last_words_of_a_call_that_is_not_ours_any_more_are_dropped(app, code):
+    kit = await answered_call(app)
+    app.always["turns"] = refuse(401, code)
+    await kit.engine.caller_says("marked-words")
+    await kit.over(save=False)
+    posted = len(app.requests)
+    kit.engine.events.turn(Turn("caller", "marked-words again", now() - 1, now(), "en-IN"))
+    await kit.call.save()
+    assert len(app.requests) == posted and app.finishes == [] and app.uploads == []
 
 
 @fast

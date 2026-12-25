@@ -21,6 +21,7 @@ from .recorder import Recording
 SAVE_SECONDS = 400.0  # under session_end_timeout, so saving stops before LiveKit stops it
 WINDOW_SECONDS = 300.0  # how long the app takes records after the first finish
 LAST_FINISH_SECONDS = 30.0  # kept free for the second finish
+RESEND_SECONDS = 60.0  # for the turns before the upload; what is left then goes after it
 PUT_TRIES = 3
 PUT_SECONDS = 60.0
 
@@ -113,17 +114,17 @@ async def _save(
 
     result = await app.finish(payload("pending" if recording else "none"), deadline)
     deadline = min(deadline, loop.time() + WINDOW_SECONDS)
-    # Waiting turns and events first, then those the app names. Until the time is over: without the app
-    # nothing else works.
-    await queue.resend(result.missing_turns, deadline - LAST_FINISH_SECONDS - loop.time())
+    # Waiting turns and events first, then those the app names. A recording gets its own time: turns that
+    # cannot be sent must not cost it.
+    left = deadline - LAST_FINISH_SECONDS - loop.time()
+    await queue.resend(result.missing_turns, min(left, RESEND_SECONDS) if recording else left)
     if end.answered_at_ms is not None:
         await queue.send_totals(5.0)
     if app.dead or recording is None:
         return
     state = await _upload(app, recording, deadline - LAST_FINISH_SECONDS, put, clock)
     result = await app.finish(payload(state), deadline)
-    if result.missing_turns:
-        await queue.resend(result.missing_turns, deadline - loop.time())
+    await queue.resend(result.missing_turns, deadline - loop.time())
 
 
 async def _upload(

@@ -168,6 +168,20 @@ async def test_storage_down_ends_as_failed_in_time_and_the_transcript_is_safe(ap
 
 
 @fast
+async def test_turns_that_cannot_be_sent_do_not_cost_the_recording(app):
+    client, queue = rig(app)
+    app.always["turns"] = refuse(500, "internal")
+
+    async def put(*args):
+        app.always.clear()
+        return await app.put(*args)
+
+    await save_call(client, queue, ended(), RECORDING, put=put, clock=now)
+    assert [body["recording"] for body in app.finishes] == ["pending", "uploaded"]
+    assert app.spoken() == ["0", "1", "2"], "and they are sent after it, when the app takes them again"
+
+
+@fast
 async def test_the_app_comes_back_after_90_seconds(app):
     client, queue = rig(app)
     app.always["*"] = NO_CONNECTION

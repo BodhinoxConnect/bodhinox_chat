@@ -71,6 +71,7 @@ class CallSettings:
     """The `session` reply after the checks of design 3.4. Made only by call.read_session()."""
 
     channel: Literal["pstn", "web_test"]
+    agent_name: str  # a word the caller will say
     instructions: str
     greeting: str | None
     language: Language
@@ -140,7 +141,8 @@ class EngineEvents(Protocol):
     def replying(self, busy: bool) -> None: ...  # a reply is being made; the silence clock waits
     def usage(self, totals: Usage) -> None: ...
     def end_requested(self) -> None: ...  # the model used end_call (3.16)
-    def problem(self, part: Part, final: bool) -> None: ...  # final: this part gave up for this reply
+    # final: this part gave up for this reply. Not final: it was started again.
+    def problem(self, part: Part, final: bool) -> None: ...
     async def look_up(self, question: str) -> tuple[str, ...]: ...  # (): nothing is known (3.10)
 
 
@@ -151,7 +153,8 @@ class Engine(Protocol):
     async def start(self, room: CallRoom, events: EngineEvents) -> None: ...  # publishes: answers the call
     async def say(self, line: FixedLine, interruptible: bool) -> bool: ...  # True: played to the end
     def wrap_up(self) -> None: ...  # finish the sentence, start no new subject (3.13)
-    async def stop(self) -> None: ...  # silent within 200 ms
+    # Silent within 200 ms. The last turns may still be reported until its session has closed.
+    async def stop(self) -> None: ...
 
 
 # A line that cannot be interrupted is said at once: whatever the engine is saying stops first.

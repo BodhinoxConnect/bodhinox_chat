@@ -66,7 +66,8 @@ LAST_WORD_SECONDS = 0.5  # the last word is still on its way to the phone
 STOP_SECONDS = 1.0
 START_SECONDS = 5.0  # the engine's start after the answer; a caller never waits longer in silence
 ASK_SECONDS = 2.0  # is the call still ours? Asked only when that is in doubt
-MODEL_FAILURES = 3  # in a row; then a goodbye
+FAILURES_IN_A_ROW = 3  # of the model, or breaks in the hearing; then a goodbye
+HEARING_AWAY_SECONDS = 5.0  # three breaks can come within a second; the hearing gets this long to return
 LOOK_UPS_A_MINUTE = 10  # the app allows 30
 MIN_SILENCE_SECONDS = 2.0
 MAX_DURATION_SECONDS = 1200
@@ -151,6 +152,7 @@ def read_session(info: SessionInfo, grant: Grant) -> CallSettings:
     recording_text = info.recording_text if info.recording_enabled else None
     return CallSettings(
         channel="web_test" if grant.channel == "web_test" else "pstn",
+        agent_name=info.agent_name,
         instructions=info.instructions,
         greeting=info.greeting,
         language=language,
@@ -221,6 +223,9 @@ class Call:
         self._tasks: set[asyncio.Task[None]] = set()
         self._speaking = asyncio.Lock()
         self._model_failures = 0
+        self._hearing_breaks = 0
+        self._hearing_broke_at = 0.0  # the first break of the row, in loop time
+        self._hearing_lost = False
         self._looking = False
         self._look_ups: deque[float] = deque()
         self._room_closed = False
@@ -665,6 +670,7 @@ class Call:
         if self._queue is None or self._settings is None:
             return
         if turn.speaker == "caller":
+            self._hearing_breaks = 0
             if self._silence:
                 self._silence.caller_spoke()
             # One rule for sound and words: nothing the caller says before the notice has finished is kept. A
@@ -727,16 +733,37 @@ class Call:
             return
         if not final:
             self._queue.add_event("ai_retry", code=part)
-            return
+            if part != "stt":
+                return
+            if self._silence:
+                self._silence.busy("caller", False)  # the end of the caller's speech may never be reported
+            if not self._hearing_is_lost():
+                return
         log_event("provider_failed", level=logging.ERROR, status=part)
         if self._decision is None:
             self._spawn(self._after_failure(part, self._settings, self._queue))
+
+    def _hearing_is_lost(self) -> bool:
+        """Counts a break. True once, when it has to end the call.
+
+        LiveKit tries again every half second, or 5 s when nothing answers. So while the hearing stays away,
+        a later break always comes, and one of them ends the call.
+        """
+        at = asyncio.get_running_loop().time()
+        if self._hearing_breaks == 0:
+            self._hearing_broke_at = at
+        self._hearing_breaks += 1
+        away = at - self._hearing_broke_at
+        if self._hearing_lost or self._hearing_breaks < FAILURES_IN_A_ROW or away < HEARING_AWAY_SECONDS:
+            return False
+        self._hearing_lost = True
+        return True
 
     async def _after_failure(self, part: Part, settings: CallSettings, queue: CallQueue) -> None:
         queue.add_event("backup_used", code=part)
         if part == "llm":
             self._model_failures += 1
-            if self._model_failures < MODEL_FAILURES:
+            if self._model_failures < FAILURES_IN_A_ROW:
                 await self._say(self._saved(settings, phrases.SORRY), interruptible=True)
                 return
         await self._say(self._saved(settings, phrases.GOODBYE), interruptible=False)

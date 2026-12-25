@@ -9,7 +9,6 @@ Nothing here writes spoken text, a number or a provider's error text to a log.
 
 import asyncio
 import logging
-import time
 from collections.abc import AsyncIterable, AsyncIterator, Callable, Coroutine
 from contextlib import suppress
 from typing import Any, Protocol
@@ -19,6 +18,7 @@ from livekit.agents import (
     Agent,
     AgentSession,
     APIConnectOptions,
+    APIError,
     APIStatusError,
     StopResponse,
     function_tool,
@@ -95,7 +95,7 @@ class PlayedTap(io.AudioOutput):
         self,
         output: io.AudioOutput,
         played: Callable[[bytes, int, float], None],
-        finished: Callable[[bool], None],
+        finished: Callable[[float | None], None],
     ) -> None:
         super().__init__(
             label="VoicePlayedTap",
@@ -103,7 +103,8 @@ class PlayedTap(io.AudioOutput):
             sample_rate=output.sample_rate,
             capabilities=io.AudioOutputCapabilities(pause=True),
         )
-        self._report, self._finished = played, finished
+        self._report = played
+        self._finished = finished  # gets when an interrupted sentence fell silent, else None
         self._made = bytearray()
         self._rate = RATE
         self._span: tuple[float, float] | None = None
@@ -142,8 +143,10 @@ class PlayedTap(io.AudioOutput):
     ) -> None:
         if self._span:
             self.segment = (*self._span, interrupted)
+        # LiveKit pauses first and calls it an interruption only at the caller's final words. So the end of
+        # the played sound counts, not this moment.
+        self._finished(self._span[1] if self._span and interrupted else None)
         self._made, self._span = bytearray(), None
-        self._finished(interrupted)
         super().on_playback_finished(
             playback_position=playback_position,
             interrupted=interrupted,
@@ -168,9 +171,8 @@ class CallAgent(Agent):
 class SarvamLiveKitEngine:
     name = NAME
 
-    def __init__(self, api_key: str, *, clock: Callable[[], float] = time.time) -> None:
+    def __init__(self, api_key: str) -> None:
         self._api_key = api_key
-        self._clock = clock
         self._call: CallSettings | None = None
         self._voices: dict[Language, Voice] = {}
         self._language: Language = "en-IN"
@@ -179,6 +181,7 @@ class SarvamLiveKitEngine:
         self._agent: CallAgent | None = None
         self._line_tts: Any = None
         self._events: EngineEvents | None = None
+        self._last_turns: EngineEvents | None = None  # also after stop(), until the session closed
         self._tap: PlayedTap | None = None
         self._sounds: dict[FixedLine, rtc.AudioFrame] = {}
         self._tasks: set[asyncio.Task[Any]] = set()
@@ -234,6 +237,8 @@ class SarvamLiveKitEngine:
     def make_session(self, call: CallSettings, voice: Voice) -> AgentSession:
         return AgentSession(
             stt=sarvam.STTRealtime(
+                # Only saaras:v4 takes key terms, at most 64 letters each; a wrong one would stop the call.
+                keyterms=[name] if (name := call.agent_name.strip()[:64].strip()) else None,
                 model=HEARING_MODEL,
                 language="auto",
                 stream_type="fast",
@@ -317,7 +322,7 @@ class SarvamLiveKitEngine:
         session, agent, call = self._session, self._agent, self._call
         if session is None or agent is None or call is None:
             raise EngineNotReady()
-        self._events = events
+        self._events = self._last_turns = events
         live: rtc.Room = room.rtc_room  # type: ignore[attr-defined]
         self._record_caller(live, room)
         session.on("user_state_changed", self._user_state)
@@ -351,6 +356,8 @@ class SarvamLiveKitEngine:
                 self._caller_tracks += 1
 
         live.on("track_subscribed", record)
+        # LiveKit then cuts the sentence itself, maybe before stop().
+        live.on("participant_disconnected", self._not_cut_by_the_caller)
         for participant in live.remote_participants.values():
             for publication in participant.track_publications.values():
                 record(publication.track)
@@ -380,6 +387,7 @@ class SarvamLiveKitEngine:
                 return False
         if not interruptible:
             # Said at once: whatever is being said stops first.
+            self._not_cut_by_the_caller()
             with suppress(RuntimeError):
                 await session.interrupt(force=True)
         # A reply of the model may still be playing, and its item takes its own segment. What is left from
@@ -411,6 +419,7 @@ class SarvamLiveKitEngine:
         session, self._events = self._session, None
         if session is None:
             return
+        self._not_cut_by_the_caller()
         with suppress(RuntimeError, TimeoutError):
             async with asyncio.timeout(STOP_SECONDS):
                 await session.interrupt(force=True)
@@ -474,14 +483,20 @@ class SarvamLiveKitEngine:
         if speaking:
             self._caller_from = self._caller_from or at
             if self._speaking:
-                self._cut_at = self._cut_at or at
+                self._cut_at = at  # the newest: after a cough the sentence went on
         elif event.old_state == "speaking":
             self._caller_to = at
         if self._events:
             self._events.activity("caller", speaking)
 
+    def _not_cut_by_the_caller(self, *_: Any) -> None:
+        """Forgets an earlier sound of the caller, so it is not taken for what stops the agent next."""
+        self._cut_at = None
+
     def _agent_state(self, event: Any) -> None:
         self._speaking = event.new_state == "speaking"
+        if self._speaking:
+            self._not_cut_by_the_caller()  # a cough only paused the sentence, and it goes on
         if self._events:
             self._events.activity("agent", self._speaking)
             self._events.replying(event.new_state == "thinking")
@@ -490,15 +505,15 @@ class SarvamLiveKitEngine:
         if event.is_final:
             self._heard = heard_language(event.language) or self._heard
 
-    def _playback_finished(self, interrupted: bool) -> None:
-        if interrupted and self._cut_at is not None:
-            delay = round((self._clock() - self._cut_at) * 1000)
+    def _playback_finished(self, silent_at: float | None) -> None:
+        if silent_at is not None and self._cut_at is not None:
+            delay = round((silent_at - self._cut_at) * 1000)
             if 0 <= delay <= 10_000:
                 self._stop_ms.append(delay)
         self._cut_at = None
 
     def _item(self, event: Any) -> None:
-        item, events = event.item, self._events
+        item, events = event.item, self._last_turns
         role = getattr(item, "role", None)
         if events is None or role not in ("user", "assistant"):
             return
@@ -529,6 +544,7 @@ class SarvamLiveKitEngine:
     def _closed(self, event: Any) -> None:
         if event.error is not None:
             self._problem(event.error, final=True)
+        self._last_turns = None
 
     def _problem(self, problem: Any, final: bool = False) -> None:
         part = _PARTS.get(getattr(problem, "type", ""))
@@ -539,7 +555,13 @@ class SarvamLiveKitEngine:
         if part is None:
             log_event("engine_error", level=logging.WARNING)
         elif self._events:
-            self._events.problem(part, final or refused or not getattr(problem, "recoverable", False))
+            # Sarvam's hearing never says "recoverable", but LiveKit opens it again after every APIError, and
+            # call.py counts those breaks. After any other error LiveKit stops hearing for good.
+            if part == "stt":
+                gave_up = not isinstance(inner, APIError)
+            else:
+                gave_up = not getattr(problem, "recoverable", False)
+            self._events.problem(part, final or refused or gave_up)
 
     def _usage_updated(self, event: Any) -> None:
         self._usage = event.usage

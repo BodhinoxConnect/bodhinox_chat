@@ -217,7 +217,7 @@ class Room:
 
 class Engine(SarvamLiveKitEngine):
     def __init__(self) -> None:
-        super().__init__("no-key", clock=lambda: NOW)
+        super().__init__("no-key")
         self.all_tts: list[FakeTTS] = []
         self.errors: list[Exception] = []
         self.session: FakeSession
@@ -322,12 +322,39 @@ async def test_the_real_parts_can_be_built_with_these_settings(monkeypatch):
         assert session.llm.model == voices.DEFAULT_CHAT_MODEL
         assert session.tts.sample_rate == RATE
         assert session.conn_options.max_unrecoverable_errors >= 100, "call.py decides when a call gives up"
+        assert session.stt._opts.keyterms == ["Asha"], "the agent's name is a word the caller will say"
     finally:
         await session.aclose()
     for speed in voices.SPEEDS.values():
         engine.make_tts(voice, speed)
     engine.make_tts(voice, voices.SPEED_MIN)
     engine.make_tts(voice, voices.SPEED_MAX)
+
+
+async def test_how_turns_and_interruptions_are_set_in_the_real_session():
+    engine = SarvamLiveKitEngine("no-key")
+    session = engine.make_session(settings(), voices.default_voice("en-IN"))
+    try:
+        options = session.options
+        assert options.turn_handling["turn_detection"] == "stt"
+        assert (options.endpointing["min_delay"], options.endpointing["max_delay"]) == (0.25, 2.0)
+        stop = options.interruption
+        assert stop["enabled"] and stop["min_words"] == 1, "one word of the caller stops the agent"
+        assert stop["resume_false_interruption"] and stop["false_interruption_timeout"] == 1.5
+        assert stop["discard_audio_if_uninterruptible"] is False, "the caller is heard during the notice"
+        assert options.preemptive_generation["enabled"], "the reply starts early"
+    finally:
+        await session.aclose()
+
+
+@pytest.mark.parametrize("name, terms", [("  ", None), ("", None), ("a" * 70, ["a" * 64])])
+async def test_an_odd_agent_name_never_stops_the_call(name, terms):
+    engine = SarvamLiveKitEngine("no-key")
+    session = engine.make_session(settings(name=name), voices.default_voice("en-IN"))
+    try:
+        assert session.stt._opts.keyterms == terms
+    finally:
+        await session.aclose()
 
 
 # ---- the answer ----
@@ -569,6 +596,9 @@ async def test_a_cut_off_reply_is_marked_and_the_stop_delay_is_measured():
     session.emit("agent_state_changed", old_state="thinking", new_state="speaking")
     await engine._tap.capture_frame(sound(2.0))
     engine._tap.flush()
+    # A cough, two seconds earlier: the sentence went on. It is not what stops the agent now.
+    session.emit("user_state_changed", old_state="listening", new_state="speaking",
+                 speech_timestamp=NOW - 2.3, created_at=NOW - 2)  # fmt: skip
     cut = {
         "old_state": "listening",
         "new_state": "speaking",
@@ -576,25 +606,64 @@ async def test_a_cut_off_reply_is_marked_and_the_stop_delay_is_measured():
         "created_at": NOW,
     }
     session.emit("user_state_changed", **cut)
-    session.sink.play(NOW - 1, share=0.5)
+    # LiveKit first pauses the sound, and reports what has played. Only the caller's final words, some
+    # seconds later, make it an interruption.
+    session.emit("agent_state_changed", old_state="speaking", new_state="listening")
+    session.sink.on_playback_progressed(started_at=NOW - 1, offset=0.0, duration=1.0)
+    session.sink.on_playback_finished(playback_position=1.0, interrupted=True)
     session.emit("conversation_item_added", item=message("assistant", "We are open from", interrupted=True))
     [turn] = events.turns()
     assert turn.interrupted and turn.ended_at == NOW
     assert engine.totals().stop_ms == (300,)
 
 
+@pytest.mark.parametrize("ends", ["hang_up", "livekit_closes", "fixed_line", "after_a_pause"])
+async def test_a_cough_long_before_is_not_what_stopped_the_agent(ends):
+    engine, _, room = await started()
+    session = engine.session
+    session.emit("agent_state_changed", old_state="thinking", new_state="speaking")
+    await engine._tap.capture_frame(sound(8.0))
+    engine._tap.flush()
+    session.emit("user_state_changed", old_state="listening", new_state="speaking",
+                 speech_timestamp=NOW + 1, created_at=NOW + 1)  # fmt: skip
+    session.emit("user_state_changed", old_state="speaking", new_state="listening",
+                 speech_timestamp=NOW + 1.2, created_at=NOW + 1.5)  # fmt: skip
+
+    async def interrupt(*, force: bool = False) -> None:
+        session.sink.play(NOW, share=0.9)
+
+    session.interrupt = interrupt
+    if ends == "hang_up":
+        await engine.stop()
+    elif ends == "fixed_line":
+        await engine.say(engine._call.saved[0], interruptible=False)
+    elif ends == "livekit_closes":  # it cuts the sentence itself, before stop() is called
+        room.rtc_room.handlers["participant_disconnected"](SimpleNamespace())
+        await interrupt()
+    else:
+        session.emit("agent_state_changed", old_state="speaking", new_state="listening")
+        session.emit("agent_state_changed", old_state="listening", new_state="speaking")
+        await interrupt()
+    assert engine.totals().stop_ms == ()
+
+
 @pytest.mark.parametrize(
-    "kind, recoverable, expected",
+    "kind, recoverable, error, expected",
     [
-        ("stt_error", True, ("problem", "stt", False)),
-        ("llm_error", True, ("problem", "llm", False)),
-        ("llm_error", False, ("problem", "llm", True)),
-        ("tts_error", False, ("problem", "tts", True)),
+        ("stt_error", True, APIConnectionError(MARKED), ("problem", "stt", False)),
+        # LiveKit opens the stream again by itself, but only after an API error.
+        ("stt_error", False, APIConnectionError(MARKED), ("problem", "stt", False)),
+        ("stt_error", False, AttributeError(MARKED), ("problem", "stt", True)),
+        ("llm_error", True, RuntimeError(MARKED), ("problem", "llm", False)),
+        ("llm_error", False, RuntimeError(MARKED), ("problem", "llm", True)),
+        ("tts_error", False, RuntimeError(MARKED), ("problem", "tts", True)),
     ],
 )
-async def test_a_failing_part_is_reported_and_its_text_is_not_logged(kind, recoverable, expected, caplog):
+async def test_a_failing_part_is_reported_and_its_text_is_not_logged(
+    kind, recoverable, error, expected, caplog
+):
     engine, events, _ = await started()
-    problem = SimpleNamespace(type=kind, recoverable=recoverable, error=RuntimeError(MARKED))
+    problem = SimpleNamespace(type=kind, recoverable=recoverable, error=error)
     engine.session.emit("error", error=problem)
     assert events.journal[-1] == expected and MARKED not in caplog.text
 
@@ -608,6 +677,8 @@ async def test_a_refused_key_or_empty_credit_is_final_and_logged_as_an_error(cap
         logging.ERROR
     ]
     assert MARKED not in caplog.text
+    engine.session.emit("error", error=SimpleNamespace(type="stt_error", recoverable=False, error=refused))
+    assert events.journal[-1] == ("problem", "stt", True), "opening it again cannot help"
     engine.session.emit("error", error=RuntimeError(MARKED))  # something that names no part
     assert "code=engine_error" in caplog.text and MARKED not in caplog.text
 
@@ -682,12 +753,26 @@ async def test_wrap_up_adds_one_rule_to_the_prompt():
     assert updates == [f"{agent.instructions}\n\n{WRAP_UP}"]
 
 
-async def test_stop_silences_the_engine_and_nothing_is_reported_after_it():
+async def test_after_stop_only_the_last_turns_are_reported_until_the_session_has_closed():
     engine, events, _ = await started()
+    await engine._tap.capture_frame(sound(2.0))
+    engine._tap.flush()
     await engine.stop()
     await asyncio.sleep(0.05)
     assert engine.session.journal == [("interrupt", True)] and engine.session.closed
+    # The caller hung up while the agent spoke. LiveKit reports both sentences while it closes.
+    engine.session.sink.play(NOW, share=0.5)
+    engine.session.emit("conversation_item_added", item=message("assistant", "We open at", interrupted=True))
+    engine.session.emit("conversation_item_added", item=message("user", "Yes, book it."))
+    assert [(turn.speaker, turn.text, turn.interrupted) for turn in events.turns()] == [
+        ("agent", "We open at", True),
+        ("caller", "Yes, book it.", False),
+    ]
+    engine.session.emit("close", error=None)
+    events.journal.clear()
     engine.session.emit("conversation_item_added", item=message("user", "too late"))
+    engine.session.emit("user_state_changed", old_state="listening", new_state="speaking",
+                        speech_timestamp=NOW, created_at=NOW)  # fmt: skip
     engine.session.emit("error", error=SimpleNamespace(type="tts_error", recoverable=False, error=None))
     assert events.journal == []
     with pytest.raises(EngineNotReady):
@@ -714,5 +799,6 @@ async def test_the_tap_reports_only_what_was_played():
     sink.on_playback_progressed(started_at=NOW + 0.5, offset=0.5, duration=0.25)
     sink.on_playback_finished(playback_position=0.75, interrupted=True)
     assert played == [(RATE, RATE, NOW), (RATE // 2, RATE, NOW + 0.5)]
-    assert finished == [True] and tap.take() == (NOW, NOW + 0.75, True) and tap.take() is None
+    assert finished == [NOW + 0.75], "when the sound stopped"
+    assert tap.take() == (NOW, NOW + 0.75, True) and tap.take() is None
     assert len(sink.frames) == 2, "the sound itself goes on unchanged"
