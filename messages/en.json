@@ -11401,6 +11401,7 @@
       "identity_busy": "A flow is running in this conversation; try again when it ends",
       "state_mismatch": "The Instagram sign-in expired; try connecting again",
       "meta_error": "Instagram returned an error",
+      "page_busy": "Another change to this Facebook Page is still running; try again in a minute",
       "delivery_uncertain": "Delivery uncertain; check Instagram before resending",
       "catchup_in_progress": "Another run on recent comments is still going for this Instagram account",
       "catchup_expired": "This preview expired; check the comments again",
@@ -27438,6 +27439,7 @@
         "expired": "This sign-in link expired. Start again.",
         "failed": "Could not connect through Facebook. Try again.",
         "permissionMissing": "Facebook did not grant every permission needed. Start again and accept all of them.",
+        "pageRefused": "Facebook refused this sign-in for the Page. Start again with the Facebook account that connected Ads, and accept every permission.",
         "alreadyConnected": "This Instagram account is already connected to another workspace.",
         "planLimit": "Your plan has no room for another Instagram account."
       }

@@ -12,13 +12,13 @@ const ID = { adAccount: `51${seed}`, page: `53${seed}`, camp: `54${seed}`, set: 
 const graph = vi.hoisted(() => ({
   createCampaign: vi.fn(), createAdSet: vi.fn(), createCreative: vi.fn(), createAd: vi.fn(), video: vi.fn(), objects: vi.fn(), reach: vi.fn(),
 }));
+vi.mock('@/lib/meta/page-subscription', () => ({ subscribePageFor: vi.fn(async () => {}), releasePageFor: vi.fn(async () => {}) }));
 vi.mock('./graph', async (original) => ({
   ...(await original<typeof import('./graph')>()),
   exchangeLoginToken: vi.fn(async () => ({ accessToken: 'user-token' })),
   getGrantedScopes: vi.fn(async () => ['ads_read', 'ads_management', 'pages_manage_ads', 'pages_show_list', 'business_management']),
   listAdAccounts: vi.fn(async () => [{ id: ID.adAccount, name: 'Main', currency: 'INR', businessId: null }]),
   listPages: vi.fn(async () => [{ id: ID.page, name: 'Page', accessToken: 'page-token' }]),
-  subscribePageLeadgen: vi.fn(async () => {}),
   listCampaigns: vi.fn(async () => []),
   listAdObjects: graph.objects,
   createCampaign: graph.createCampaign,
