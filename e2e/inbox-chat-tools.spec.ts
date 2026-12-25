@@ -118,3 +118,118 @@ test('search, link, star, files and forward in a chat', async ({ page, context }
   await page.goto('/inbox?c=00000000-0000-4000-8000-000000000000');
   await expect(page.getByText(t.chatUnavailable)).toBeVisible({ timeout: 60_000 });
 });
+
+test('sort, mute, unread for me and the starred messages in the chat list', async ({ page, browser }, info) => {
+  test.slow();
+  const { accountA, runId, users } = fixtures();
+  const key = `list${runId}${info.retry}`;
+  const list = t.list;
+  const db = await testDatabase();
+  const chats: string[] = [];
+  let starred = '';
+  try {
+    const one = async (sql: string, values: unknown[]) => (await db.query<{ id: string }>(`${sql} RETURNING id`, values)).rows[0].id;
+    // Minutes since the customer wrote; the last one has an answer since, so it waits for nothing and is the newest.
+    for (const [n, minutes] of [180, 60, 30].entries()) {
+      const contact = await one('INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,$3,$4)',
+        [accountA, users.owner.id, `Row${n} ${key}`, `9178${info.retry}${n}${String(parseInt(runId, 16) % 1e6).padStart(6, '0')}`]);
+      const text = n === 0 ? '*Order* ```A-17```' : `hello ${n}`;
+      const chat = await one("INSERT INTO conversations(account_id,user_id,contact_id,status,last_message_text,last_message_at) VALUES($1,$2,$3,'open',$4,now() - $5 * interval '1 minute')",
+        [accountA, users.owner.id, contact, text, n === 2 ? 5 : minutes]);
+      chats.push(chat);
+      const message = await one("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,created_at) VALUES($1,$2,'customer','text',$3,now() - $4 * interval '1 minute')", [accountA, chat, text, minutes]);
+      if (n === 0) starred = message;
+      if (n === 2) await db.query("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,status,created_at) VALUES($1,$2,'agent','text','answered','sent',now() - interval '5 minutes')", [accountA, chat]);
+    }
+    await db.query('INSERT INTO message_stars(account_id,user_id,message_id) VALUES($1,$2,$3)', [accountA, users.owner.id, starred]);
+
+    await page.setViewportSize({ width: 1500, height: 900 });
+    await login(page, users.owner);
+    await page.goto('/whatsapp/inbox');
+    const rows = page.locator('[data-conversation-id]');
+    const row = (id: string) => page.locator(`[data-conversation-id="${id}"]`);
+    const order = () => rows.evaluateAll((all) => all.map((el) => el.getAttribute('data-conversation-id')));
+    const onlyMine = async () => {
+      await page.locator('[data-list-search]').fill(key);
+      await expect(rows).toHaveCount(3, { timeout: 90_000 });
+    };
+    await onlyMine();
+    await expect.poll(order).toEqual([chats[2], chats[1], chats[0]]);
+    await expect(row(chats[0]).locator('strong')).toHaveText('Order');
+
+    // Sort: the longest waiting first; the choice is still there after a reload.
+    const sortMenu = page.locator('[data-sort-menu]');
+    await sortMenu.click();
+    const kept = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/inbox-sort'));
+    await page.getByRole('menuitemradio', { name: list.waiting }).click();
+    expect((await kept).ok()).toBe(true);
+    await expect.poll(order).toEqual([chats[0], chats[1], chats[2]]);
+    await page.reload();
+    await expect(sortMenu).toHaveAttribute('data-sort-menu', 'waiting', { timeout: 90_000 });
+    await onlyMine();
+    await expect.poll(order).toEqual([chats[0], chats[1], chats[2]]);
+
+    // Mute from the row's menu, unmute from the open chat's.
+    await row(chats[1]).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: list.mute, exact: true }).click();
+    await expect(row(chats[1]).locator('[data-row-muted]')).toBeVisible();
+    await expect.poll(async () => (await (await page.request.get('/api/inbox/muted')).json()).conversation_ids).toContain(chats[1]);
+    await row(chats[1]).click();
+    const tool = async (name: string) => { await page.locator('[data-thread-more]').click(); await page.locator(`[data-thread-tool="${name}"]`).click(); };
+    await tool('mute');
+    await expect(row(chats[1]).locator('[data-row-muted]')).toHaveCount(0);
+
+    // Many at once, in the bulk bar.
+    await page.locator('[data-select-mode]').click();
+    for (const id of [chats[0], chats[2]]) await row(id).click();
+    await page.locator('[data-bulk-mark]').click();
+    await page.locator('[data-bulk-mute="mute"]').click();
+    await expect(page.locator('[data-row-muted]')).toHaveCount(2);
+
+    // Unread for me from the open chat: it closes, stays unread, and opening it takes the mark away.
+    await row(chats[1]).click();
+    await expect(page.locator('[data-thread-more]')).toBeVisible();
+    await tool('unread-for-me');
+    await expect(row(chats[1])).toHaveAttribute('data-unread', 'true');
+    await expect(page.locator('[data-thread-more]')).toHaveCount(0);
+    await expect(page).not.toHaveURL(/[?&]c=/);
+    await page.reload();
+    await onlyMine();
+    await expect(row(chats[1])).toHaveAttribute('data-unread', 'true');
+    const cleared = page.waitForResponse((r) => r.request().method() === 'DELETE' && r.url().endsWith('/unread-for-me'));
+    await row(chats[1]).click();
+    expect((await cleared).ok()).toBe(true);
+    await row(chats[2]).click();
+    await expect(row(chats[1])).not.toHaveAttribute('data-unread', 'true');
+
+    // The starred messages of every chat lead to the message.
+    await page.getByRole('button', { name: t.starred }).click();
+    const dialog = page.locator('[data-starred-dialog]');
+    await dialog.getByRole('button', { name: new RegExp(`Row0 ${key}`) }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator(`[data-message-id="${starred}"]`)).toBeInViewport({ timeout: 60_000 });
+
+    // A viewer has the same tools for themselves, and nothing for the team.
+    const context = await browser.newContext({ viewport: { width: 1500, height: 900 } });
+    const viewer = await context.newPage();
+    await login(viewer, users.viewer);
+    await viewer.goto('/whatsapp/inbox');
+    const own = viewer.locator(`[data-conversation-id="${chats[1]}"]`);
+    await viewer.locator('[data-list-search]').fill(key);
+    await expect(own).toBeVisible({ timeout: 90_000 });
+    await expect(viewer.locator('[data-select-mode]')).toHaveCount(0);
+    await own.click({ button: 'right' });
+    await expect(viewer.getByRole('menuitem')).toHaveText([en.Inbox.rowMenu.pin, list.unreadForMe, list.mute]);
+    await viewer.getByRole('menuitem', { name: list.unreadForMe }).click();
+    await expect(own).toHaveAttribute('data-unread', 'true');
+    const opened = viewer.waitForResponse((r) => r.request().method() === 'DELETE' && r.url().endsWith('/unread-for-me'));
+    await own.click();
+    expect((await opened).ok()).toBe(true);
+    await expect(own).not.toHaveAttribute('data-unread', 'true');
+    await context.close();
+  } finally {
+    // The order is the member's own and stays: the other specs expect the usual one.
+    await db.query('UPDATE member_preferences SET inbox_sort=NULL WHERE account_id=$1', [accountA]);
+    await db.end();
+  }
+});
