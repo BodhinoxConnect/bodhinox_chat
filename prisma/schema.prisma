@@ -965,6 +965,29 @@ model api_request_log {
   @@index([account_id, created_at(sort: Desc), id(sort: Desc)], map: "api_request_log_account_created_idx")
 }
 
+/// 20270411200000 (v3.2-e): one bulk contact update asked for through the public API. Worker role only. items (contact data)
+/// is null once the job is done or failed; errors holds row numbers and codes. 7 days.
+/// api_contact_jobs_open_idx (account_id) WHERE status IN ('queued','running') is built by the SQL.
+model api_contact_jobs {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid
+  api_key_id String @db.Uuid
+  request_hash String
+  fingerprint String
+  status String @default("queued")
+  items Json? @db.JsonB
+  total Int
+  next_index Int @default(0)
+  updated_count Int @default(0)
+  unchanged_count Int @default(0)
+  errors Json @default("[]") @db.JsonB
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  finished_at DateTime? @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@unique([account_id, request_hash])
+  @@index([account_id, created_at(sort: Desc)], map: "api_contact_jobs_account_created_idx")
+}
+
 /// 20270217300000 (v1.3-o): the encrypted body of a webhook delivery whose last attempt failed, kept for Resend. Written
 /// and decrypted by the worker role only; admins read every column but payload_encrypted. 7 days, newest 200 per endpoint.
 model webhook_failed_payloads {
