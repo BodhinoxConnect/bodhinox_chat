@@ -305,10 +305,10 @@ function Closed({ card, status }: { card: DashboardCard; status: ExploreAnswer['
   const t = useTranslations('Analytics.builder.card');
   const plan = useTranslations('Plan');
   const names = useTranslations('Settings.plan.features');
+  const canUpgrade = useCan('edit-settings', 'billing');
   if (status === 'role') return <Note text={t('role')} hint={t('roleHint')} />;
   if (status !== 'locked') return <Note text={t('off')} hint={t('offHint')} />;
   const feature = card.measures.map((m) => SOURCES[MEASURES[m].source].feature).find(Boolean);
-  const canUpgrade = useCan('edit-settings', 'billing');
   return (
     <Note text={feature ? plan('lockedTitle', { feature: names(feature) }) : t('locked')} hint={canUpgrade ? undefined : plan('lockedAskAdmin')}>
       {canUpgrade && (

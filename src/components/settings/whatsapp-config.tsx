@@ -122,6 +122,8 @@ export function WhatsAppConfig() {
 function WhatsAppConfigBody({ onPin }: { onPin: (pin: string) => void }) {
   const t = useTranslations('Settings.whatsapp');
   const tn = useTranslations('whatsappNumbers');
+  // v3.2-a: cards of this page that save in another area follow that area.
+  const { limited, roleFor } = useAreaAccess();
   const confirm = useConfirm();
   const [tab, setTab] = useWhatsAppTab();
   const { formatWith } = useWorkspaceTime();
@@ -496,8 +498,6 @@ function WhatsAppConfigBody({ onPin }: { onPin: (pin: string) => void }) {
     </div>
   );
 
-  // v3.2-a: cards of this page that save in another area follow that area.
-  const { limited, roleFor } = useAreaAccess();
   // No tabs before a number is connected: only the list, its Add number button and the token form where it applies.
   const showTabs = !adding && (Boolean(config) || numbers.length > 0);
   // Tracked links are for admins, and only when tracking is switched on; without them the tab would be empty.
