@@ -2624,6 +2624,8 @@
         "deleteFailed": "无法删除分群",
         "exportFailed": "无法导出分群",
         "broken": "此分群使用的标签、列表、字段或营销活动已被删除。请编辑分群后再使用。",
+        "notCounted": "暂时无法统计人数，请稍后再试。",
+        "agentsOnly": "只有客服及以上角色可以查看此分群。",
         "deletedItem": "已删除的项目",
         "subscribed": "已订阅",
         "unsubscribed": "已退订",

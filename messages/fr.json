@@ -2624,6 +2624,8 @@
         "deleteFailed": "Impossible de supprimer le segment",
         "exportFailed": "Impossible d’exporter le segment",
         "broken": "Un tag, une liste, un champ ou une campagne utilisé par ce segment a été supprimé. Modifiez le segment pour l’utiliser à nouveau.",
+        "notCounted": "Comptage impossible pour le moment. Réessayez plus tard.",
+        "agentsOnly": "Seuls les agents et les rôles supérieurs peuvent voir ce segment.",
         "deletedItem": "un élément supprimé",
         "subscribed": "abonné",
         "unsubscribed": "désabonné",

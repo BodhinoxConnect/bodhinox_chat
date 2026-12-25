@@ -2624,6 +2624,8 @@
         "deleteFailed": "Could not delete the segment",
         "exportFailed": "Could not export the segment",
         "broken": "A tag, list, field or campaign this segment uses was deleted. Edit the segment to use it again.",
+        "notCounted": "Could not be counted right now. Try again later.",
+        "agentsOnly": "Only agents and above can see this segment.",
         "deletedItem": "a deleted item",
         "subscribed": "subscribed",
         "unsubscribed": "unsubscribed",

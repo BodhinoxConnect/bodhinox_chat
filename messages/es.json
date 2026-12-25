@@ -2624,6 +2624,8 @@
         "deleteFailed": "No se pudo eliminar el segmento",
         "exportFailed": "No se pudo exportar el segmento",
         "broken": "Se eliminó una etiqueta, lista, campo o campaña que usa este segmento. Edítalo para volver a usarlo.",
+        "notCounted": "No se pudo contar ahora. Inténtalo de nuevo más tarde.",
+        "agentsOnly": "Solo los agentes o roles superiores pueden ver este segmento.",
         "deletedItem": "un elemento eliminado",
         "subscribed": "suscrito",
         "unsubscribed": "dado de baja",

@@ -2624,6 +2624,8 @@
         "deleteFailed": "Não foi possível excluir o segmento",
         "exportFailed": "Não foi possível exportar o segmento",
         "broken": "Uma tag, lista, campo ou campanha usada por este segmento foi excluída. Edite o segmento para usá-lo de novo.",
+        "notCounted": "Não foi possível contar agora. Tente de novo mais tarde.",
+        "agentsOnly": "Somente agentes ou funções superiores podem ver este segmento.",
         "deletedItem": "um item excluído",
         "subscribed": "inscrito",
         "unsubscribed": "descadastrado",
