@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { addToCart, cartCount, cleanCart, MAX_LINES, MAX_QTY, readCart } from './cart-store';
+import { addToCart, CART_ADDED_EVENT, cartCount, cartRoom, cleanCart, MAX_LINES, MAX_QTY, readCart, setLineQty } from './cart-store';
 
 const V1 = '0b8c3c3e-8a5e-4d6c-9a52-0f6f2b1d2e3f';
 const V2 = '1c9d4d4f-9b6f-4e7d-8b63-1a7a3c2e3f40';
@@ -29,6 +29,21 @@ describe('browser cart', () => {
       addToCart('cap-shop', V2, 5, 0);
       addToCart('cap-shop', V2, 120);
       expect(readCart('cap-shop')).toEqual([{ variantId: V1, qty: 3 }, { variantId: V2, qty: MAX_QTY }]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('tells the side cart only when something was really added', () => {
+    const sent: string[] = [];
+    vi.stubGlobal('window', { localStorage: { getItem: () => { throw new Error('blocked'); } }, dispatchEvent: (e: { type: string }) => { sent.push(e.type); return true; } });
+    vi.stubGlobal('CustomEvent', class { constructor(readonly type: string) {} });
+    try {
+      expect(addToCart('told-shop', V1, 2, 2)).toBe(true);
+      expect(cartRoom('told-shop', V1, 2)).toBe(0);
+      expect(addToCart('told-shop', V1, 1, 2)).toBe(false);
+      setLineQty('told-shop', V1, 1);
+      expect(sent.filter((type) => type === CART_ADDED_EVENT)).toHaveLength(1);
     } finally {
       vi.unstubAllGlobals();
     }

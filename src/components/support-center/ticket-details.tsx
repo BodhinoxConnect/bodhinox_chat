@@ -21,7 +21,7 @@ const THREAD_LIMIT = 200;
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5 py-2">
-      <dt className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">{label}</dt>
+      <dt className="text-muted-foreground text-xs font-semibold">{label}</dt>
       <dd className="min-w-0 text-[13px] break-words">{children}</dd>
     </div>
   );
@@ -93,7 +93,7 @@ export function TicketDetails({ thread, onReply }: { thread: SupportThread; onRe
 
       {notes.length > 0 && (
         <section className="flex flex-col gap-1.5">
-          <h3 className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">{t("ticketDetails.notes", { count: notes.length })}</h3>
+          <h3 className="text-muted-foreground text-xs font-semibold">{t("ticketDetails.notes", { count: notes.length })}</h3>
           <ul className="flex flex-col gap-1.5">
             {notes.map((a, i) => <li key={a.id}><AnnotationCard a={a} index={i + 1} /></li>)}
           </ul>
@@ -102,7 +102,7 @@ export function TicketDetails({ thread, onReply }: { thread: SupportThread; onRe
 
       {files.length > 0 && (
         <section className="flex flex-col gap-1.5">
-          <h3 className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">{t("ticketDetails.files", { count: files.length })}</h3>
+          <h3 className="text-muted-foreground text-xs font-semibold">{t("ticketDetails.files", { count: files.length })}</h3>
           {shots.length > 0 && <div className="flex flex-wrap gap-1.5">{shots.map((f) => <Shot key={f.id} file={f} />)}</div>}
           {plain.length > 0 && (
             <ul className="flex flex-col gap-1.5">

@@ -3,7 +3,7 @@ import { ORDER_STATUSES, type OrderStatus } from './order-format';
 import {
   allowedActions, amountDue, amountRefundable, canCancelAndRefund, canCancelUnpaid, canChangeStatusByHand, canDeliver, canRecordPayment,
   canShip, canStartReturn, canTakeLinkPayment, canTransition, fulfilmentState, FULFILMENT_TONE, isReadyToShip, nextStep, nextStepAction,
-  ORDER_TRANSITIONS, orderRef, PAYMENT_TONE, paymentState, updateTextKey, refundedBeforeShipping, selectableStatuses, STATUS_TONE, WORKER_ONLY_STATUSES,
+  ORDER_TRANSITIONS, orderRef, PAYMENT_TONE, paymentState, closedUnpaid, updateTextKey, refundedBeforeShipping, selectableStatuses, STATUS_TONE, WORKER_ONLY_STATUSES,
   type NextStep, type OrderAction, type OrderFacts,
 } from './order-state';
 
@@ -221,6 +221,13 @@ describe('display states', () => {
     expect(paymentState({ status: 'confirmed', paid_at: null, payment_method: 'cod' })).toBe('cod');
     expect(paymentState({ status: 'cancelled', paid_at: null, payment_method: 'cod' })).toBe('pending');
     expect(paymentState({ status: 'awaiting_payment' })).toBe('pending');
+  });
+  it('waits for no payment on a closed order nobody paid', () => {
+    expect(closedUnpaid({ status: 'cancelled', paid_at: null })).toBe(true);
+    expect(closedUnpaid({ status: 'expired', paid_at: null })).toBe(true);
+    expect(closedUnpaid({ status: 'cancelled', paid_at: 'x' })).toBe(false);
+    expect(closedUnpaid({ status: 'cancelled', paid_at: 'x', refund_state: 'full' })).toBe(false);
+    expect(closedUnpaid({ status: 'awaiting_payment' })).toBe(false);
   });
   it('maps every status to a fulfilment state and every state to a tone', () => {
     expect(ORDER_STATUSES.map(fulfilmentState)).toEqual([

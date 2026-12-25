@@ -8,11 +8,9 @@
 // The save re-reads the stored settings first and sends only this setting's
 // change, so it never reverts another card's edit.
 import { useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
-import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { authFetch } from '@/lib/auth/client';
 import type { WorkspaceInboxSettings } from '@/lib/inbox/inbox-settings';
@@ -59,20 +57,24 @@ export function HandoffReminderCard({ canEdit }: { canEdit: boolean }) {
   const options: number[] = [...HANDOFF_REMINDER_CHOICES];
   if (!options.includes(minutes)) options.push(minutes);
 
-  const save = async () => {
+  // The choice saves at once; one that could not be saved goes back.
+  const save = async (next: number) => {
+    const before = minutes;
+    setMinutes(next);
     setSaving(true);
     try {
       const stored = await readSettings();
       const res = await authFetch('/api/inbox/settings', {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(handoffReminderBody(stored, minutes)),
+        body: JSON.stringify(handoffReminderBody(stored, next)),
       });
       if (!res.ok) throw new Error('save failed');
       const json = (await res.json()) as { settings: WorkspaceInboxSettings };
       setMinutes(json.settings.handoff_reminder_minutes ?? DEFAULT_INBOX_BEHAVIOUR.handoff_reminder_minutes);
       toast.success(t('saved'));
     } catch {
+      setMinutes(before);
       toast.error(tCommon('error'));
     } finally {
       setSaving(false);
@@ -85,12 +87,6 @@ export function HandoffReminderCard({ canEdit }: { canEdit: boolean }) {
     <SettingsGroup
       title={t('title')}
       footer={ready && !canEdit ? `${t('description')} ${tCommon('readOnly')}` : t('description')}
-      action={ready && canEdit ? (
-        <Button size="sm" className="min-h-11 sm:min-h-8" onClick={save} disabled={saving}>
-          {saving && <Loader2 className="size-4 animate-spin" aria-hidden />}
-          {t('save')}
-        </Button>
-      ) : undefined}
     >
         {loading ? (
           <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-4 px-4 py-3')} role="status" aria-label={tCommon('loading')}>
@@ -102,7 +98,7 @@ export function HandoffReminderCard({ canEdit }: { canEdit: boolean }) {
         ) : (
           <SettingsRow label={t('label')} htmlFor="handoff-reminder-minutes">
             <Select value={String(minutes)} disabled={!canEdit || saving}
-              onValueChange={(value) => { if (value !== null) setMinutes(Number(value)); }}>
+              onValueChange={(value) => { if (value !== null && Number(value) !== minutes) void save(Number(value)); }}>
               <SelectTrigger id="handoff-reminder-minutes" className="w-full">
                 <SelectValue>{label(minutes)}</SelectValue>
               </SelectTrigger>

@@ -92,7 +92,7 @@ export function InstagramAccountSelect({ accounts, value, onChange, emptyLabel, 
   const labelOf = (v: string) => options.find((o) => o.value === v)?.label ?? v;
   return (
     <Select value={value ?? ALL_ACCOUNTS} onValueChange={(next) => onChange(!next || next === ALL_ACCOUNTS ? null : String(next))}>
-      <SelectTrigger aria-label={t('inboxFilter')} className={cn('min-h-11 w-full bg-card sm:min-h-9', className)}>
+      <SelectTrigger aria-label={t('inboxFilter')} className={cn('h-auto min-h-11 w-full bg-card py-1.5 text-left sm:min-h-9 [&_[data-slot=select-value]]:line-clamp-2 [&_[data-slot=select-value]]:whitespace-normal', className)}>
         <SelectValue>{(v: string) => labelOf(v)}</SelectValue>
       </SelectTrigger>
       <SelectContent>

@@ -25,6 +25,7 @@ import { PlatformApiError, platformApi, useErrorText } from '../../../_component
 import { ConsoleDate, ConsoleSection, Facts, PlanBadge, StatusPill, subscriptionStatusTone, usePlanLabel, usePlanNames } from '../../../_components/console-ui';
 import { intervalMonths, toMinor } from '../../../_components/console-model';
 import { addMonths, fromDay, toDay } from '../../../_components/subscription-dates';
+import { DatePicker } from '@/components/ui/date-picker';
 
 const ERRORS = ['invalid', 'reason_required', 'unknown_account', 'unknown_plan', 'invalid_subscription_status',
   'invalid_subscription_dates', 'invalid_payment'] as const;
@@ -218,12 +219,10 @@ export function SubscriptionCard({ tenant, canChange = true, onSaved }: {
               <FieldGroup title={t('groupDates')}>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Field id="sub-trial" label={t('trialEnds')}>
-                    <Input id="sub-trial" type="date" value={trialDay} onChange={(e) => setTrialDay(e.target.value)} />
+                    <DatePicker id="sub-trial" label={t('trialEnds')} value={trialDay} onChange={(v) => setTrialDay(v)} variant="field" />
                   </Field>
                   <Field id="sub-paid" label={t('paidUntil')}>
-                    <Input id="sub-paid" type="date" value={paidDay} aria-invalid={paidError || undefined}
-                      aria-describedby={paidError ? 'sub-paid-error' : undefined}
-                      onChange={(e) => { setPaidDay(e.target.value); setPaidError(false); }} />
+                    <DatePicker id="sub-paid" label={t('paidUntil')} value={paidDay} onChange={(v) => { setPaidDay(v); setPaidError(false); }} invalid={paidError || undefined} aria-describedby={paidError ? 'sub-paid-error' : undefined} variant="field" />
                     {paidError && <p id="sub-paid-error" role="alert" className="text-destructive text-footnote">{t('errors.paid_until_required')}</p>}
                     <div className="flex gap-2">
                       <Button type="button" size="sm" variant="secondary" onClick={() => extend(1)}>{t('plusMonth')}</Button>
@@ -248,7 +247,7 @@ export function SubscriptionCard({ tenant, canChange = true, onSaved }: {
                       <Input id="pay-currency" maxLength={3} value={currency} onChange={(e) => setCurrency(e.target.value)} />
                     </Field>
                     <Field id="pay-date" label={t('paidOn')}>
-                      <Input id="pay-date" type="date" value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
+                      <DatePicker id="pay-date" label={t('paidOn')} value={paidOn} onChange={(v) => setPaidOn(v)} variant="field" />
                     </Field>
                     <Field id="pay-ref" label={t('reference')}>
                       <Input id="pay-ref" maxLength={200} value={reference} onChange={(e) => setReference(e.target.value)} />

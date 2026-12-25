@@ -8,10 +8,16 @@ vi.mock('@/lib/billing/entitlements', async (original) => ({
   getEntitlements: async () => ({ features: { web_chat: h.webchatFeature } }),
 }));
 const h = vi.hoisted(() => ({ role: 'viewer', calls: [] as { fn: string; args: unknown[] }[], member: true as boolean,
-  webchatFeature: true, widget: true, widgetQueries: 0 }));
+  webchatFeature: true, widget: true, widgetQueries: 0, session: true }));
 
 vi.mock('@/lib/auth/session', () => ({
-  requireSession: async () => ({ userId: '22222222-2222-4222-8222-222222222222', accountId: '11111111-1111-4111-8111-111111111111', role: h.role, sessionId: 's' }),
+  requireSession: async () => {
+    if (!h.session) {
+      const { UnauthorizedError } = await import('@/lib/auth/errors');
+      throw new UnauthorizedError();
+    }
+    return { userId: '22222222-2222-4222-8222-222222222222', accountId: '11111111-1111-4111-8111-111111111111', role: h.role, sessionId: 's' };
+  },
 }));
 vi.mock('@/lib/analytics/queries', async (original) => ({
   ...(await original<typeof import('@/lib/analytics/queries')>()),
@@ -31,10 +37,15 @@ vi.mock('@/lib/analytics/insights', async (original) => {
   };
   return {
     ...actual,
-    trendReport: fake('trend', { bucket: 'day' }),
+    trendReport: fake('trend', { bucket: 'day', points: [{ key: 'a' }, { key: 'b' }] }),
+    previousPoints: async (tx: unknown, ...args: unknown[]) => {
+      h.calls.push({ fn: 'previous', args: [...args, tx] });
+      return Array.from({ length: args[3] as number }, () => ({ key: '', newC: 0, resolved: 0 }));
+    },
     messageTotals: fake('messages', { msgs: 1, failed: 0 }),
     attentionCounts: fake('attention', { unowned: 1 }),
     teamStats: fake('team', []),
+    teamFirstReply: fake('teamFirstReply', 240),
     memberDetail: fake('member', () => (h.member ? { bucket: 'day' } : null)),
     automationStats: fake('automations', { top: [], byKind: { flow: 0, rule: 0, sequence: 0 }, total: 3 }),
   };
@@ -51,7 +62,7 @@ const M = '33333333-3333-4333-8333-333333333333';
 const get = (route: (r: Request) => Promise<Response>, query: string) => route(new Request(`http://x/api/analytics/x?${query}`));
 
 beforeEach(() => {
-  Object.assign(h, { role: 'viewer', calls: [], member: true, webchatFeature: true, widget: true, widgetQueries: 0 });
+  Object.assign(h, { role: 'viewer', calls: [], member: true, webchatFeature: true, widget: true, widgetQueries: 0, session: true });
   __resetRateLimitForTests();
 });
 
@@ -127,10 +138,25 @@ describe('analytics insight routes', () => {
     expect(body.previousRange.days).toBe(7);
     expect(h.calls.find((c) => c.fn === 'trend')?.args[0]).toBe(A);
     expect(h.calls.find((c) => c.fn === 'trend')?.args[2]).toEqual({ channel: 'whatsapp', whatsappConfigId: null });
+    // One previous-period point per current point, for the same workspace and filters, on the tenant transaction.
+    expect(body.previousTrend.points).toHaveLength(body.trend.points.length);
+    const previous = h.calls.find((c) => c.fn === 'previous')!;
+    expect(previous.args[0]).toBe(A);
+    expect(previous.args[2]).toEqual({ channel: 'whatsapp', whatsappConfigId: null });
+    expect(previous.args[4]).toHaveProperty('$queryRaw');
     expect((await get(ATTENTION, '')).status).toBe(200);
     expect((await get(TEAM, 'preset=30d')).status).toBe(200);
     const automations = await get(AUTOMATIONS, 'preset=30d');
     expect(await automations.json()).toMatchObject({ automations: { total: 3 }, previousTotal: 3 });
+  });
+
+  it('refuse a signed-out caller and keep the shared request limit on trends', async () => {
+    h.session = false;
+    expect((await get(TRENDS, 'preset=7d')).status).toBe(401);
+    expect(h.calls).toEqual([]);
+    h.session = true;
+    for (let i = 0; i < 60; i++) expect((await get(TRENDS, 'preset=7d')).status).toBe(200);
+    expect((await get(TRENDS, 'preset=7d')).status).toBe(429);
   });
 
   it('refuse invalid filters with 400 before running a query', async () => {

@@ -14,10 +14,10 @@ import { cn } from '@/lib/utils';
 export type ChipVariant = 'owner' | 'admin' | 'ok' | 'warn' | 'muted';
 
 const VARIANTS: Record<ChipVariant, string> = {
-  owner: 'border-transparent bg-primary/10 text-primary',
-  admin: 'border-transparent bg-primary/10 text-primary',
-  ok: 'border-transparent bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
-  warn: 'border-transparent bg-amber-500/14 text-amber-700 dark:text-amber-300',
+  owner: 'border-transparent bg-primary/10 text-[color-mix(in_srgb,var(--primary)_70%,black)] dark:text-primary',
+  admin: 'border-transparent bg-primary/10 text-[color-mix(in_srgb,var(--primary)_70%,black)] dark:text-primary',
+  ok: 'border-transparent bg-emerald-500/12 text-emerald-800 dark:text-emerald-300',
+  warn: 'border-transparent bg-amber-500/14 text-amber-800 dark:text-amber-300',
   muted: 'border-transparent bg-muted text-muted-foreground',
 };
 

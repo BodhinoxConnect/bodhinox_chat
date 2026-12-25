@@ -38,10 +38,11 @@ vi.mock('@/lib/data/client', () => {
   return { createClient: () => ({ from }) };
 });
 vi.mock('@/components/ui/option-select', () => ({
-  OptionSelect: ({ options }: { options: { value: string; label: React.ReactNode }[] }) => <ul>{options.map((o) => <li key={o.value}>{o.label}</li>)}</ul>,
-}));
-vi.mock('@/components/ui/segmented-control', () => ({
-  SegmentedControl: ({ onValueChange }: { onValueChange: (value: string) => void }) => { h.choose = onValueChange; return null; },
+  OptionSelect: ({ options, onValueChange }: { options: { value: string; label: React.ReactNode }[]; onValueChange: (value: string) => void }) => {
+    // The one that asks who gets it: everyone, a segment or a list.
+    if (options.some((o) => o.value === 'list')) h.choose = onValueChange;
+    return <ul>{options.map((o) => <li key={o.value}>{o.label}</li>)}</ul>;
+  },
 }));
 vi.mock('@/components/ui/sheet', () => {
   const Pass = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>;

@@ -6,7 +6,7 @@
  * a customer's code earns store credit, an affiliate's earns a commission figure. The figures are a report only: nothing is paid out
  * to an affiliate by the system. Admins write; agents read.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Copy, Loader2 } from "lucide-react";
@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatMoney } from "@/lib/format/money";
 import type { ReferralOverview } from "@/lib/commerce/referrals";
+import { LoadFailedCard, useCardLoad } from "./card-load";
 
 export function ReferralsCard({ canEdit, refreshKey }: { canEdit: boolean; refreshKey: number }) {
   const t = useTranslations("Commerce.settings.marketing.referrals");
@@ -28,15 +29,14 @@ export function ReferralsCard({ canEdit, refreshKey }: { canEdit: boolean; refre
   const [percent, setPercent] = useState("10");
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    const res = await authFetch("/api/commerce/referrals", { cache: "no-store" }).catch(() => null);
-    if (res?.ok) setData(((await res.json()) as { referrals: ReferralOverview }).referrals);
-  }, []);
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- load on mount, as the other settings panels do
-    void load();
-  }, [load, refreshKey]);
-  if (!data) return null;
+  // refreshKey changes when the settings above are saved: the referral figures load again.
+  const { failed, load } = useCardLoad(useCallback(async () => {
+    const res = await authFetch("/api/commerce/referrals", { cache: "no-store" });
+    if (res.ok) setData(((await res.json()) as { referrals: ReferralOverview }).referrals);
+    return res;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshKey]));
+  if (!data) return failed ? <LoadFailedCard title={t("title")} onRetry={() => void load()} /> : null;
 
   const money = (minor: number) => (data.currency ? formatMoney(minor, data.currency, { locale }) : String(minor));
   const bps = Math.round(Number(percent) * 100);

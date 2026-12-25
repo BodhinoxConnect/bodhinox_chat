@@ -34,7 +34,6 @@ import {
   CircleMinus,
   Clock,
   Phone,
-  Plus,
   Trash2,
 } from 'lucide-react';
 
@@ -51,9 +50,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button';
-import { PageLoading } from '@/components/ui/page-loading';
 import { useConfirm } from '@/components/ui/confirm-dialog';
-import { EmptyState } from '@/components/ui/empty-state';
 import {
   Select,
   SelectContent,
@@ -74,8 +71,7 @@ import {
   PresenceDot,
 } from '@/components/presence/presence-dot';
 import { InviteMemberDialog } from './invite-member-dialog';
-import { SettingsPanelHead } from './settings-panel-head';
-import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from './settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsLoading, SettingsMoreMenu } from './settings-row';
 import { ROLE_META } from './role-meta';
 import { channelCount, MemberChannelsDialog, type MemberChannelList } from './member-channels-dialog';
 import { MemberLoginPhoneDialog } from './member-login-phone-dialog';
@@ -125,9 +121,11 @@ function fmtExpiresIn(iso: string, t: (key: string, values?: Record<string, stri
   return t('expiresInHours', { hours });
 }
 
-export function MembersTab() {
+/** `inviteOpen` is owned by TeamSection, whose page head holds the Add member button. */
+export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boolean; onInviteOpenChange: (open: boolean) => void }) {
   const t = useTranslations('Settings.members');
   const tRoles = useTranslations('Settings.roles');
+  const tTeam = useTranslations('SettingsRedesign.team');
   const { user, canManageMembers, accountRole } = useAuth();
   const { formatWith } = useWorkspaceTime();
   const fmtDate = (iso: string) => formatWith(iso, { year: 'numeric', month: 'short', day: 'numeric' });
@@ -139,7 +137,6 @@ export function MembersTab() {
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [inviteOpen, setInviteOpen] = useState(false);
   const confirm = useConfirm();
   const [pendingMemberAction, setPendingMemberAction] = useState<string | null>(
     null,
@@ -352,56 +349,31 @@ export function MembersTab() {
 
   if (loading) {
     return (
-      <PageLoading rows={5} />
+      <SettingsLoading rows={5} />
     );
   }
 
-  return (
-    <section className="animate-in fade-in-50 space-y-6 duration-200" data-support-area="settings.team.members">
-      <SettingsPanelHead
-        title={t('title')}
-        description={t('description')}
-        action={
-          <RequireRole min="admin">
-            <Button onClick={() => setInviteOpen(true)}>
-              <Plus className="size-4" />
-              {t('inviteMember')}
-            </Button>
-          </RequireRole>
-        }
-      />
+  const presenceCounts = summarize(members.map((m) => getPresence(m.user_id)));
 
-      {/* Roster: one grouped list; the presence summary is its footer note.
+  return (
+    <section data-support-area="settings.team.members" className="animate-in fade-in-50 space-y-6 duration-200">
+      {/* The page title and Add member sit above the tabs (TeamSection); the count is on the Members tab. */}
+      {/* Roster: one section card; who is online sits under its title.
           Live: updates without a full refresh as heartbeats land. */}
-      <SettingsGroup
-        title={t('memberCount', { count: members.length })}
-        footer={members.length > 0 ? (() => {
-          const counts = summarize(members.map((m) => getPresence(m.user_id)));
-          return (
-            <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <span className="inline-flex items-center gap-1.5">
-                <PresenceDot status="online" />
-                {counts.online} {t('online')}
+      <div>
+        <h3 className="sr-only">{tTeam('members')}</h3>
+        {members.length > 0 ? (
+          <p className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 px-4 text-[13px] text-muted-foreground">
+            {(['online', 'busy', 'away', 'offline'] as const).filter((status) => status !== 'busy' || presenceCounts.busy > 0).map((status) => (
+              <span key={status} className="inline-flex items-center gap-1.5">
+                <PresenceDot status={status} />
+                {status === 'busy' ? t('busyCount', { count: presenceCounts.busy }) : <>{presenceCounts[status]} {t(status)}</>}
               </span>
-              {counts.busy > 0 && (
-                <span className="inline-flex items-center gap-1.5">
-                  <PresenceDot status="busy" />
-                  {t('busyCount', { count: counts.busy })}
-                </span>
-              )}
-              <span className="inline-flex items-center gap-1.5">
-                <PresenceDot status="away" />
-                {counts.away} {t('away')}
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <PresenceDot status="offline" />
-                {counts.offline} {t('offline')}
-              </span>
-            </span>
-          );
-        })() : undefined}
-      >
-          <ul>
+            ))}
+          </p>
+        ) : null}
+      <SettingsGroup>
+          <ul className={SETTINGS_ROW_HAIRLINE}>
             {members.map((member) => {
               const roleMeta = ROLE_META[member.role];
               const RoleIcon = roleMeta.icon;
@@ -424,20 +396,20 @@ export function MembersTab() {
                   // 128px width doesn't force the name into a 50-pixel
                   // truncation. Desktop (sm+): everything inline as
                   // before.
-                  className={`${SETTINGS_ROW_HAIRLINE} flex min-h-11 flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:gap-4`}
+                  className={`${SETTINGS_ROW_HAIRLINE} flex min-h-11 flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-muted/40 sm:flex-row sm:items-center sm:gap-4`}
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-4">
                     <Tooltip>
                       <TooltipTrigger
                         render={
-                          <Avatar className="size-9 shrink-0">
+                          <Avatar className="size-11 shrink-0">
                             {member.avatar_url ? (
                               <AvatarImage
                                 src={member.avatar_url}
                                 alt={member.full_name || t('memberAlt')}
                               />
                             ) : null}
-                            <AvatarFallback className="bg-primary/10 text-sm font-medium text-primary">
+                            <AvatarFallback className="bg-primary/10 text-base font-semibold text-primary">
                               {(member.full_name || member.email || 'U')
                                 .charAt(0)
                                 .toUpperCase()}
@@ -463,7 +435,7 @@ export function MembersTab() {
                           {member.full_name || t('unnamed')}
                         </span>
                         {isSelf && (
-                          <Badge className="border-transparent bg-muted text-muted-foreground text-[11px] font-medium">
+                          <Badge className="border-transparent bg-muted text-muted-foreground text-xs font-medium">
                             {t('you')}
                           </Badge>
                         )}
@@ -473,7 +445,7 @@ export function MembersTab() {
                           const count = channelCount(member.channels ?? null, numbers, instagramAccounts);
                           if (count === null) return null;
                           return (
-                            <Badge className={`border-transparent text-[11px] font-medium ${count === 0 ? 'bg-destructive/10 text-destructive' : 'bg-muted text-muted-foreground'}`}>
+                            <Badge className={`border-transparent text-xs font-medium ${count === 0 ? 'bg-destructive/10 text-red-700 dark:text-destructive' : 'bg-muted text-muted-foreground'}`}>
                               {count === 0 ? tChannels('badgeNone') : tChannels('badge', { count })}
                             </Badge>
                           );
@@ -513,7 +485,7 @@ export function MembersTab() {
                         }
                       >
                         <SelectTrigger
-                          className="w-32 bg-muted border-border text-foreground"
+                          className="w-32 rounded-full border-border bg-muted text-foreground"
                           disabled={isBusy}
                         >
                           <SelectValue>{tRoles(member.role)}</SelectValue>
@@ -528,7 +500,7 @@ export function MembersTab() {
                       </Select>
                     ) : (
                       <span
-                        className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium ${roleMeta.className}`}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${roleMeta.className}`}
                       >
                         <RoleIcon className="size-3.5" />
                         {tRoles(member.role)}
@@ -593,39 +565,28 @@ export function MembersTab() {
             })}
           </ul>
       </SettingsGroup>
+      </div>
 
       {/* Pending invitations — admin+ only. The footer states that links
           can't be re-sent, so the missing "copy link again" doesn't read as a bug. */}
       <RequireRole min="admin">
         {invitations.length === 0 ? (
-          <SettingsGroup title={`${t('pendingInvitations')} · 0`}>
-            <EmptyState
-              icon={Mail}
-              title={t('noPendingTitle')}
-              action={
-                <Button variant="outline" onClick={() => setInviteOpen(true)}>
-                  <Plus className="size-4" />
-                  {t('inviteMember')}
-                </Button>
-              }
-              className="py-8"
-            />
-          </SettingsGroup>
+          <SettingsGroup icon={Mail} title={t('pendingInvitations')} footer={t('noPendingTitle')} />
         ) : (
-          <SettingsGroup title={`${t('pendingInvitations')} · ${invitations.length}`} footer={t('inviteHint')}>
-            <ul>
+          <SettingsGroup icon={Mail} title={`${t('pendingInvitations')} · ${invitations.length}`} footer={t('inviteHint')}>
+            <ul className={SETTINGS_ROW_HAIRLINE}>
               {invitations.map((inv) => {
                 const inviteRoleMeta = ROLE_META[inv.role];
                 const InviteRoleIcon = inviteRoleMeta.icon;
                 return (
-                  <li key={inv.id} className={`${SETTINGS_ROW_HAIRLINE} flex min-h-11 items-center gap-4 px-4 py-3`}>
+                  <li key={inv.id} className={`${SETTINGS_ROW_HAIRLINE} flex min-h-11 flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3.5`}>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-medium text-foreground">
                           {inv.label || t('untitledInvite')}
                         </span>
                         <span
-                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${inviteRoleMeta.className}`}
+                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${inviteRoleMeta.className}`}
                         >
                           <InviteRoleIcon className="size-3" />
                           {tRoles(inv.role)}
@@ -636,10 +597,10 @@ export function MembersTab() {
                       </p>
                     </div>
                     <Button
-                      variant="ghost"
+                      variant="outline"
                       size="sm"
                       onClick={() => handleRevoke(inv)}
-                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      className="min-h-11 text-destructive hover:bg-destructive/10 hover:text-destructive sm:min-h-8"
                     >
                       <MailX className="size-4" />
                       {t('revoke')}
@@ -678,7 +639,7 @@ export function MembersTab() {
 
       <InviteMemberDialog
         open={inviteOpen}
-        onOpenChange={setInviteOpen}
+        onOpenChange={onInviteOpenChange}
         onCreated={loadEverything}
       />
 

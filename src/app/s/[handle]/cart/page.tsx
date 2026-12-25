@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { getShop } from '@/components/shop-public/load';
+import { PageSections } from '@/components/shop-public/page-sections';
 import { ShopCart } from '@/components/shop-public/shop-cart';
 import { listAddressesTx, readAsCustomer } from '@/lib/commerce/shop-customer';
 import { CUSTOMER_COOKIE } from '@/lib/commerce/shop-customer-cookie';
@@ -14,9 +15,13 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations('ShopPublic'))('cart'), robots: { index: false, follow: false } };
 }
 
-export default async function ShopCartPage({ params }: { params: Promise<{ handle: string }> }) {
+type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ buy?: string | string[]; qty?: string | string[] }> };
+
+export default async function ShopCartPage({ params, searchParams }: Props) {
   const shop = await getShop((await params).handle);
   if (!shop) notFound();
+  // "Buy now": the cart page for this one item. Checked in the browser (cleanCart).
+  const { buy, qty } = await searchParams;
   // A signed-in buyer (store plan Phase 5) can check out without a new code and pick a saved address.
   const token = (await cookies()).get(CUSTOMER_COOKIE)?.value;
   const signedIn = token ? await readAsCustomer(shop.handle, token, listAddressesTx) : null;
@@ -24,6 +29,12 @@ export default async function ShopCartPage({ params }: { params: Promise<{ handl
     phoneMasked: signedIn.customer.phoneMasked,
     addresses: signedIn.value.map((a) => ({ id: a.id, label: [a.name, a.line1, a.city, a.postal_code].filter(Boolean).join(', ') })),
   } : null;
-  return <ShopCart shop={{ handle: shop.handle, name: shop.name, checkoutOpen: shop.checkoutOpen, ordering: shop.ordering,
-    pricesIncludeTax: shop.pricesIncludeTax }} buyer={buyer} />;
+  return (
+    <>
+      <PageSections handle={shop.handle} page="cart" above />
+      <ShopCart shop={{ handle: shop.handle, name: shop.name, checkoutOpen: shop.checkoutOpen, ordering: shop.ordering,
+        pricesIncludeTax: shop.pricesIncludeTax }} buyer={buyer} buy={buy} qty={qty} />
+      <PageSections handle={shop.handle} page="cart" />
+    </>
+  );
 }

@@ -18,7 +18,7 @@ vi.mock('./csv', async (original) => ({
 import { downloadCardPicture, inPicture } from './chart-picture';
 import { AnalyticsFiltersProvider } from './context';
 import { ConversationsTab } from './conversations-tab';
-import { InsightCard } from './parts';
+import { Block } from '@/components/analytics/kit/block';
 import { ReplyMeasureControl } from './reply-measure';
 import { TeamTab } from './team-tab';
 
@@ -71,7 +71,7 @@ describe('the first reply measure', () => {
 });
 
 describe('Download picture', () => {
-  const card = <InsightCard picture title="Trend">chart</InsightCard>;
+  const card = <Block picture title="Trend">chart</Block>;
 
   it('is on chart cards only, and only while the server allows it', () => {
     expect(render(card)).not.toContain('Analytics.insights.picture.download');
@@ -79,7 +79,7 @@ describe('Download picture', () => {
     const html = render(card);
     expect(html).toContain('aria-label="Analytics.insights.picture.download"');
     expect(html).toContain('data-no-picture');
-    expect(render(<InsightCard title="Table">rows</InsightCard>)).not.toContain('picture');
+    expect(render(<Block title="Table">rows</Block>)).not.toContain('picture');
   });
 
   it('draws the card without its button and saves a PNG named after it', async () => {

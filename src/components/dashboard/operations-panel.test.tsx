@@ -54,7 +54,7 @@ it('offers actionable inbox filters and honest empty states with no fabricated r
     'No customers are waiting',
     'No failed messages',
     'No pipelines yet',
-    'No broadcasts yet',
+    'No campaigns yet',
     'Automated replies',
     'Reply target: 15 minutes',
   ])

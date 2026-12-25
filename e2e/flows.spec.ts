@@ -4,12 +4,12 @@ import { fixtures, login } from './fixtures';
 test('an agent adds a location question with a reply timeout to a new flow', async ({ page }) => {
   await login(page, fixtures().users.agent);
   await page.goto('/flows');
-  await page.getByRole('button', { name: 'New automation' }).first().click();
+  await page.getByRole('button', { name: 'Add automation' }).first().click();
   const dialog = page.getByRole('dialog');
   // Gallery first: "Start from scratch" opens the name, type and channel form.
   await dialog.getByRole('button', { name: /Start from scratch/ }).click();
   await dialog.getByPlaceholder('e.g. Welcome menu').fill(`Location ${fixtures().runId}`);
-  await dialog.getByRole('button', { name: 'Create blank flow' }).click();
+  await dialog.getByRole('button', { name: 'Add blank flow' }).click();
   await expect(page).toHaveURL(/\/flows\/[0-9a-f-]{36}/);
 
   // The round + menu adds the step (Content is open; this step is in it).
@@ -30,7 +30,7 @@ test('an agent adds a location question with a reply timeout to a new flow', asy
 test('an agent starts from a gallery template, previews it, duplicates it and finds the copy', async ({ page }) => {
   await login(page, fixtures().users.agent);
   await page.goto('/flows');
-  await page.getByRole('button', { name: 'New automation' }).first().click();
+  await page.getByRole('button', { name: 'Add automation' }).first().click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Search templates').fill('welcome menu');
   // Pick the card by its exact name: other templates' descriptions can mention it

@@ -1,9 +1,10 @@
 "use client";
 
 /**
- * Commerce → Catalogue (design section 6): the products Bodhinox sells, with
- * categories, collections, stock (inventory, locations and purchase orders in
- * one tab) and the Meta catalogue link. Agents and above read;
+ * Products (design section 6): the products Bodhinox sells, with categories,
+ * collections and stock (inventory, locations and purchase orders in one tab)
+ * on one switch; the Meta catalogue link opens as a panel on Products (its
+ * "..." menu). Agents and above read;
  * admins edit (the API and RLS enforce it, the screen only hides controls).
  * Prices are integer minor units in the store currency.
  *
@@ -13,27 +14,30 @@
  * rows go Live, Hidden, archived or into a category with one server call.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { SlidingPill } from '@/components/ui/sliding-pill';
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Archive, ArchiveRestore, ChevronLeft, ChevronRight, Copy, ExternalLink, Eye, EyeOff, LayoutGrid, Link2, List, MessageCircle, MoreHorizontal,
-  Package, Pencil, Plus, Search, Tag,
+  Package, Pencil, Plus, Search, Store, Tag, Download, Upload,
 } from "lucide-react";
+
+type HeadActions = { moreActions?: PageHeaderAction[]; primaryAction?: ReactNode };
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { StateBadge } from "@/components/commerce/orders/state-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useCan } from "@/hooks/use-can";
 import { CategoriesPanel } from "./categories-panel";
+import { BulkEditDialog } from "./bulk-edit-dialog";
 import { CollectionsPanel } from "./collections-panel";
 import { InventoryPanel } from "./inventory-panel";
 import { LocationsPanel } from "./locations-panel";
@@ -50,17 +54,22 @@ import {
   type ApiResult, type BulkAction, type ProductListFilter, type ProductPage, type ShopCategory, type ShopProductSummary,
 } from "./catalogue-api";
 import { OptionSelect } from "@/components/ui/option-select";
-import { PageHeader } from "@/components/ui/page-header";
+import { PageHeader, type PageHeaderAction } from "@/components/ui/page-header";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
 import { InlineError } from "@/components/ui/inline-error";
+import { PageLoading } from "@/components/ui/page-loading";
+import { FilterChips, FilterField, FiltersPanel, type FilterChip } from "@/components/commerce/filter-panel";
 
 const PAGE = 50;
-// Five tabs at most (design standard): stock on hand, locations and purchase orders share "Stock".
-const TABS = ["products", "categories", "collections", "stock", "meta"] as const;
+// Four tabs at most (design standard): stock on hand, locations and purchase orders share "Stock";
+// the Meta catalogue link is a panel on Products.
+const TABS = ["products", "categories", "collections", "stock"] as const;
 type Tab = (typeof TABS)[number];
-const STOCK_SECTIONS = ["inventory", "locations", "purchaseOrders"] as const;
-type StockSection = (typeof STOCK_SECTIONS)[number];
+/** Stock opens on the inventory list; Locations and Purchase orders open from its toolbar with a way back. */
+type StockSection = "inventory" | "locations" | "purchaseOrders";
 
 /** The translated message for a failed call (Commerce.catalogue.errors.<code>, else by HTTP status). */
 export function useCatalogueError() {
@@ -91,7 +100,8 @@ export function VisibilityControl({ status, disabled, onChange }: {
   const t = useTranslations("Commerce.catalogue.statuses");
   if (status === "archived") return <StatusBadge status={status} />;
   return (
-    <div className="inline-flex rounded-xl bg-muted p-[3px]" role="radiogroup" aria-label={t("visibility")}>
+    <div className="relative inline-flex rounded-xl bg-muted p-[3px]" role="radiogroup" aria-label={t("visibility")}>
+      <SlidingPill />
       {(["published", "draft"] as const).map((v) => (
         <button key={v} type="button" role="radio" aria-checked={status === v} disabled={disabled}
           onClick={() => { if (status !== v) onChange(v); }}
@@ -104,36 +114,48 @@ export function VisibilityControl({ status, disabled, onChange }: {
   );
 }
 
+/** Draws the page title and tabs with the open tab's own actions beside them. */
+export type CatalogueHead = (actions?: HeadActions) => ReactNode;
+
 export function CatalogueAdmin() {
   const t = useTranslations("Commerce.catalogue");
   const [tab, setTab] = useState<Tab>("products");
   const [stockSection, setStockSection] = useState<StockSection>("inventory");
   const canManage = useCan("edit-settings");
+  // The page title (with the tab's own actions) and the tabs; the Products tab adds its menu and Add product.
+  const head = (actions?: HeadActions) => (
+    <PageHeader className="mb-0" titleInBar title={t("title")} {...actions}>
+      <SegmentedControl aria-label={t("title")} value={tab} onValueChange={setTab}
+        options={TABS.map((key) => ({ value: key, label: t(`tabs.${key}`) }))} />
+    </PageHeader>
+  );
+  const StockPanel = stockSection === "locations" ? LocationsPanel : PurchaseOrdersPanel;
   return (
     <div className="space-y-5" data-support-area="commerce.catalogue">
-      <PageHeader className="mb-0" title={t("title")} subtitle={t("description")} />
-      <div role="tablist" aria-label={t("title")} className="flex flex-wrap gap-1 border-b border-border">
-        {TABS.map((key) => (
-          <button key={key} role="tab" type="button" aria-selected={tab === key} onClick={() => setTab(key)}
-            className={`-mb-px min-h-11 border-b-2 px-3 py-2 text-sm sm:min-h-0 ${tab === key ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
-            {t(`tabs.${key}`)}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel">
-        {tab === "products" && <ProductsTab canManage={canManage} onOpenCategories={() => setTab("categories")} />}
-        {tab === "categories" && <CategoriesPanel canManage={canManage} />}
-        {tab === "collections" && <CollectionsPanel canManage={canManage} />}
+      {tab === "stock" && stockSection !== "inventory" && head()}
+      <div>
+        {tab === "products" && <ProductsTab canManage={canManage} head={head} />}
+        {tab === "categories" && <CategoriesPanel canManage={canManage} head={head} />}
+        {tab === "collections" && <CollectionsPanel canManage={canManage} head={head} />}
         {tab === "stock" && (
-          <div className="space-y-4">
-            <SegmentedControl aria-label={t("tabs.stock")} value={stockSection} onValueChange={setStockSection}
-              options={STOCK_SECTIONS.map((key) => ({ value: key, label: t(`tabs.${key}`) }))} />
-            {stockSection === "inventory" && <InventoryPanel canManage={canManage} />}
-            {stockSection === "locations" && <LocationsPanel canManage={canManage} />}
-            {stockSection === "purchaseOrders" && <PurchaseOrdersPanel canManage={canManage} />}
-          </div>
+          stockSection === "inventory" ? (
+            <>
+              {head({ primaryAction: (["locations", "purchaseOrders"] as const).map((key) => (
+                <Button key={key} type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => setStockSection(key)}>{t(`tabs.${key}`)}</Button>
+              )) })}
+              <div className="mt-5"><InventoryPanel canManage={canManage} /></div>
+            </>
+          ) : (
+            <StockPanel canManage={canManage} back={
+              <span className="me-auto flex items-center gap-1">
+                <Button type="button" variant="ghost" size="icon" aria-label={t("tabs.inventory")} title={t("tabs.inventory")} onClick={() => setStockSection("inventory")}>
+                  <ChevronLeft className="h-4 w-4 rtl:rotate-180" aria-hidden />
+                </Button>
+                <h2 className="text-base font-semibold text-foreground">{t(`tabs.${stockSection}`)}</h2>
+              </span>
+            } />
+          )
         )}
-        {tab === "meta" && <MetaLinkPanel canManage={canManage} />}
       </div>
     </div>
   );
@@ -146,16 +168,16 @@ function stockLabel(p: ShopProductSummary, t: ReturnType<typeof useTranslations>
 
 const VIEW_KEY = "bodhinox.catalogue.view";
 
-function StockState({ p }: { p: ShopProductSummary }) {
-  const t = useTranslations("Commerce.catalogue.products");
-  const tone = p.tracked_count > 0 && p.available === 0 && p.untracked_count === 0 ? "bad" : p.low_count > 0 ? "warn" : "neutral";
-  const text = tone === "bad" ? t("stock.out") : tone === "warn" ? `${t("stock.low")} · ${stockLabel(p, t)}` : stockLabel(p, t);
-  return <StateBadge tone={tone}>{text}</StateBadge>;
+/** Stock in words, coloured only when something needs doing. */
+function stockText(p: ShopProductSummary, t: ReturnType<typeof useTranslations>): { text: string; tone: string } {
+  if (p.tracked_count > 0 && p.available === 0 && p.untracked_count === 0) return { text: t("stock.out"), tone: "text-destructive" };
+  if (p.low_count > 0) return { text: `${t("stock.low")} · ${p.single_on_hand ?? p.available}`, tone: "text-amber-700 dark:text-amber-300" };
+  return { text: p.single_on_hand !== null ? t("available", { count: p.single_on_hand }) : stockLabel(p, t), tone: "text-muted-foreground" };
 }
 
 /** A value that turns into a field on click and saves on Enter or when the field is left; Escape cancels. */
-function InlineEdit({ text, initial, label, inputMode, error, onCommit }: {
-  text: string; initial: string; label: string; inputMode: "decimal" | "numeric"; error?: string; onCommit: (value: string) => void;
+function InlineEdit({ text, initial, label, inputMode, error, onCommit, className }: {
+  className?: string; text: string; initial: string; label: string; inputMode: "decimal" | "numeric"; error?: string; onCommit: (value: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(initial);
@@ -164,14 +186,14 @@ function InlineEdit({ text, initial, label, inputMode, error, onCommit }: {
     if (commit && value.trim() !== initial.trim()) onCommit(value.trim());
   };
   return (
-    <span className="inline-flex flex-col items-start">
+    <span className={cn("inline-flex flex-col items-start", className)}>
       {editing ? (
         <Input autoFocus aria-label={label} inputMode={inputMode} value={value} className="h-8 w-24 tabular-nums"
           onChange={(e) => setValue(e.target.value)} onBlur={() => done(true)}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); done(true); } if (e.key === "Escape") { e.preventDefault(); setValue(initial); setEditing(false); } }} />
       ) : (
         <button type="button" aria-label={label} onClick={() => { setValue(initial); setEditing(true); }}
-          className="min-h-8 rounded-md px-1 -mx-1 text-left font-semibold tabular-nums hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">
+          className="min-h-8 rounded-md px-1 -mx-1 text-left font-[inherit] tabular-nums hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">
           {text}
         </button>
       )}
@@ -180,7 +202,7 @@ function InlineEdit({ text, initial, label, inputMode, error, onCommit }: {
   );
 }
 
-function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOpenCategories: () => void }) {
+function ProductsTab({ canManage, head }: { canManage: boolean; head: (actions?: HeadActions) => ReactNode }) {
   const t = useTranslations("Commerce.catalogue.products");
   const ts = useTranslations("Sales.products");
   const tl = useTranslations("Commerce.catalogue.list");
@@ -198,12 +220,16 @@ function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOp
   const [view, setView] = useState<"grid" | "table">("grid");
   const [selected, setSelected] = useState<string[]>([]);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const [inlineError, setInlineError] = useState<Record<string, string>>({});
   // The product form sheet: undefined = closed, null = Add product, id = edit.
   const [editing, setEditing] = useState<string | null | undefined>(undefined);
   const [arrivalsOpen, setArrivalsOpen] = useState(false);
   const [csvOpen, setCsvOpen] = useState(false);
   const [platformOpen, setPlatformOpen] = useState(false);
+  // The Meta catalogue link panel: loaded only while open (it reads the whole link report).
+  const [metaOpen, setMetaOpen] = useState(false);
+  const tTabs = useTranslations("Commerce.catalogue.tabs");
   const tPlatform = useTranslations("Commerce.catalogue.platform");
   const tCsv = useTranslations("Commerce.catalogue.csv");
   const tNa = useTranslations("Commerce.catalogue.newArrivals");
@@ -310,19 +336,17 @@ function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOp
 
   const price = (p: ShopProductSummary) => priceRange(p.min_price_minor, p.max_price_minor, page?.currency ?? null, locale) ?? t("noPrice");
   const priceCell = (p: ShopProductSummary) => (canManage && p.single_variant_id && page?.currency ? (
-    <InlineEdit text={price(p)} initial={moneyText(p.min_price_minor, page.currency)} label={tl("editPrice", { name: p.name })} inputMode="decimal"
+    <InlineEdit className="font-medium" text={price(p)} initial={moneyText(p.min_price_minor, page.currency)} label={tl("editPrice", { name: p.name })} inputMode="decimal"
       error={inlineError[p.id]} onCommit={(v) => void commitPrice(p, v)} />
-  ) : <span className="font-semibold tabular-nums">{price(p)}</span>);
-  const stockCell = (p: ShopProductSummary) => (canManage && p.single_on_hand !== null && p.status !== "archived" ? (
-    <span className="inline-flex items-center gap-1.5">
-      <InlineEdit text={tl("onHand", { count: p.single_on_hand })} initial={String(p.single_on_hand)} label={tl("editStock", { name: p.name })}
+  ) : <span className="font-medium tabular-nums">{price(p)}</span>);
+  const stockCell = (p: ShopProductSummary) => {
+    const { text, tone } = stockText(p, t);
+    return canManage && p.single_on_hand !== null && p.status !== "archived" ? (
+      <InlineEdit className={`text-xs ${tone}`} text={text} initial={String(p.single_on_hand)} label={`${tl("editStock", { name: p.name })}: ${text}`}
         inputMode="numeric" error={inlineError[`${p.id}:stock`]} onCommit={(v) => void commitStock(p, v)} />
-      {p.low_count > 0 && <StateBadge tone={p.available === 0 ? "bad" : "warn"}>{p.available === 0 ? t("stock.out") : t("stock.low")}</StateBadge>}
-    </span>
-  ) : <StockState p={p} />);
+    ) : <span className={`text-xs tabular-nums ${tone}`}>{text}</span>;
+  };
 
-  const chip = (active: boolean) => `inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary ${
-    active ? "border-primary bg-primary/10 font-medium text-primary" : "border-border bg-card text-foreground hover:bg-muted"}`;
   const open = (e: React.MouseEvent, p: ShopProductSummary) => {
     // A plain click opens the sheet; Ctrl/Cmd-click still opens the product page in a new tab.
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
@@ -371,73 +395,74 @@ function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOp
   ) : null);
   const pageIds = page?.products.map((p) => p.id) ?? [];
   const allPicked = pageIds.length > 0 && pageIds.every((id) => selected.includes(id));
+  const pickPage = (
+    <Checkbox checked={allPicked} aria-label={tl("selectPage")}
+      onCheckedChange={(on) => setSelected((ids) => (on ? [...new Set([...ids, ...pageIds])].slice(0, 100) : ids.filter((x) => !pageIds.includes(x))))} />
+  );
   const pickedProducts = page?.products.filter((p) => selected.includes(p.id)) ?? [];
+  const statusOptions = [
+    { value: "", label: t("activeStatuses") },
+    { value: "draft", label: tStatus("draft") },
+    { value: "published", label: tStatus("published") },
+    { value: "archived", label: tStatus("archived") },
+    { value: "all", label: t("allStatuses") },
+  ];
+  const stockOptions = [
+    { value: "", label: t("allStock") },
+    { value: "in_stock", label: t("stock.in_stock") },
+    { value: "low", label: t("stock.low") },
+    { value: "out", label: t("stock.out") },
+  ];
+  const categoryOptions = [
+    { value: "", label: allTotal !== null ? `${ts("all")} (${allTotal})` : ts("all") },
+    ...categories.map((c) => ({ value: c.id, label: `${c.parent_id ? `— ${c.name}` : c.name} (${c.product_count})` })),
+  ];
+  const clearFilters = () => update({ categoryId: undefined, status: undefined, stock: undefined });
+  // What the Filters panel picked (a category, status other than the default, a stock level), each one removable.
+  const chips: FilterChip[] = [
+    ...(filter.categoryId ? [{ key: "category", label: categories.find((c) => c.id === filter.categoryId)?.name ?? t("categoryFilter"), clear: () => update({ categoryId: undefined }) }] : []),
+    ...(filter.status ? [{ key: "status", label: statusOptions.find((o) => o.value === filter.status)?.label ?? "", clear: () => update({ status: undefined }) }] : []),
+    ...(filter.stock ? [{ key: "stock", label: stockOptions.find((o) => o.value === filter.stock)?.label ?? "", clear: () => update({ stock: undefined }) }] : []),
+  ];
   const arrivalsReady = pickedProducts.length > 0 && pickedProducts.length <= 10 && pickedProducts.every((p) => p.status === "published");
 
+  // Its menu and Add product sit beside the page title, as on Orders and Leads.
+  const header = head({
+    moreActions: [
+      ...(canManage ? [
+        { label: tCsv("export"), icon: Download, onSelect: () => void exportCsv() },
+        { label: tCsv("import"), icon: Upload, onSelect: () => setCsvOpen(true) },
+        { label: tPlatform("open"), icon: Link2, onSelect: () => setPlatformOpen(true) },
+      ] : []),
+      { label: tTabs("meta"), icon: Store, onSelect: () => setMetaOpen(true) },
+    ],
+    primaryAction: canManage ? <Button className="min-h-11 sm:min-h-9" onClick={() => setEditing(null)}><Plus className="h-4 w-4" /> {t("create")}</Button> : undefined,
+  });
+
   return (
+    <div className="space-y-5">
+    {header}
     <section className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5" role="group" aria-label={t("categoryFilter")}>
-          <button type="button" className={chip(!filter.categoryId)} aria-pressed={!filter.categoryId} onClick={() => update({ categoryId: undefined })}>
-            {ts("all")}{allTotal !== null && <b className="text-xs font-semibold tabular-nums opacity-70">{allTotal}</b>}
-          </button>
-          {categories.map((c) => (
-            <button key={c.id} type="button" className={chip(filter.categoryId === c.id)} aria-pressed={filter.categoryId === c.id}
-              onClick={() => update({ categoryId: c.id })}>
-              <span className="max-w-[10rem] truncate">{c.parent_id ? `— ${c.name}` : c.name}</span>
-              <b className="text-xs font-semibold tabular-nums opacity-70">{c.product_count}</b>
-            </button>
-          ))}
-          <button type="button" className={chip(false)} onClick={onOpenCategories}>
-            <Pencil className="h-3.5 w-3.5" /> {ts("categories")}
-          </button>
-        </div>
-        {canManage && (
-          <>
-            <DropdownMenu>
-              <DropdownMenuTrigger aria-label={tl("moreActions")}
-                className="inline-flex size-11 items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-muted sm:size-9">
-                <MoreHorizontal className="h-4 w-4" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuItem onClick={() => void exportCsv()}>{tCsv("export")}</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setCsvOpen(true)}>{tCsv("import")}</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setPlatformOpen(true)}>{tPlatform("open")}</DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <Button className="min-h-11 sm:min-h-9" onClick={() => setEditing(null)}><Plus className="h-4 w-4" /> {t("create")}</Button>
-          </>
-        )}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-0 flex-1 basis-48">
+        <div className="relative min-w-0 flex-1 basis-36 sm:max-w-xs">
           <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input type="search" value={filter.q ?? ""} onChange={(e) => update({ q: e.target.value })} placeholder={t("search")} aria-label={t("search")} className="pl-8" />
+          <Input type="search" value={filter.q ?? ""} onChange={(e) => update({ q: e.target.value })} placeholder={t("search")} aria-label={t("search")} className="min-h-11 pl-8 sm:min-h-9" />
         </div>
-        <OptionSelect fit
-          aria-label={t("statusFilter")}
-          value={filter.status ?? ""}
-          onValueChange={(v) => update({ status: (v || undefined) as ProductListFilter["status"] })}
-          className="max-w-full"
-          options={[
-            { value: "", label: t("activeStatuses") },
-            { value: "draft", label: tStatus("draft") },
-            { value: "published", label: tStatus("published") },
-            { value: "archived", label: tStatus("archived") },
-            { value: "all", label: t("allStatuses") },
-          ]}
-        />
-        <SegmentedControl
-          aria-label={t("stockFilter")}
-          value={filter.stock ?? ""}
-          onValueChange={(v) => update({ stock: (v || undefined) as ProductListFilter["stock"] })}
-          options={[
-            { value: "", label: t("allStock") },
-            { value: "in_stock", label: t("stock.in_stock") },
-            { value: "low", label: t("stock.low") },
-            { value: "out", label: t("stock.out") },
-          ]}
-        />
+        <FiltersPanel count={chips.length} onClear={clearFilters}>
+          <FilterField label={t("categoryFilter")}>
+            <OptionSelect aria-label={t("categoryFilter")} value={filter.categoryId ?? ""}
+              onValueChange={(v) => update({ categoryId: v || undefined })} options={categoryOptions} />
+          </FilterField>
+          <FilterField label={t("statusFilter")}>
+            <OptionSelect aria-label={t("statusFilter")} value={filter.status ?? ""}
+              onValueChange={(v) => update({ status: (v || undefined) as ProductListFilter["status"] })} options={statusOptions} />
+          </FilterField>
+          <FilterField label={t("stockFilter")}>
+            <OptionSelect aria-label={t("stockFilter")} value={filter.stock ?? ""}
+              onValueChange={(v) => update({ stock: (v || undefined) as ProductListFilter["stock"] })} options={stockOptions} />
+          </FilterField>
+        </FiltersPanel>
+        <span className="hidden flex-1 sm:block" />
         <SegmentedControl
           aria-label={ts("viewLabel")}
           value={view}
@@ -448,14 +473,19 @@ function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOp
           }))}
         />
       </div>
+      <FilterChips chips={chips} onClearAll={clearFilters} />
 
       {canManage && selected.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
-          <span className="mr-auto">{tl("selected", { count: selected.length })}</span>
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-muted px-3 py-2 text-sm">
+          <label className="me-auto flex min-h-8 items-center gap-2" title={tl("selectPage")}>
+            {pickPage}
+            {tl("selected", { count: selected.length })}
+          </label>
           <Button size="sm" variant="outline" disabled={bulkBusy} onClick={() => void runBulk("live")}><Eye className="h-4 w-4" /> {tl("bulkLive")}</Button>
           <Button size="sm" variant="outline" disabled={bulkBusy} onClick={() => void runBulk("hidden")}><EyeOff className="h-4 w-4" /> {tl("bulkHidden")}</Button>
+          <Button size="sm" variant="outline" disabled={bulkBusy} onClick={() => setEditOpen(true)}>{tl("bulkEdit")}</Button>
           <DropdownMenu>
-            <DropdownMenuTrigger disabled={bulkBusy} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-sm hover:bg-muted">
+            <DropdownMenuTrigger disabled={bulkBusy} className={buttonVariants({ variant: "outline", size: "sm" })}>
               <Tag className="h-4 w-4" /> {tl("bulkCategory")}
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="max-h-72 w-56 overflow-y-auto">
@@ -467,7 +497,7 @@ function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOp
           </DropdownMenu>
           <DropdownMenu>
             <DropdownMenuTrigger aria-label={tl("moreBulk")} disabled={bulkBusy}
-              className="inline-flex size-8 items-center justify-center rounded-lg border border-border bg-card hover:bg-muted">
+              className={buttonVariants({ variant: "outline", size: "icon-sm" })}>
               <MoreHorizontal className="h-4 w-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
@@ -479,7 +509,7 @@ function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOp
         </div>
       )}
 
-      {page === null ? (
+      {page === null ? view === "table" ? <PageLoading /> : (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,150px),1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(210px,1fr))]" aria-busy aria-label={t("loading")}>
           {Array.from({ length: 8 }, (_, i) => (
             <li key={i} className="overflow-hidden rounded-xl border border-border bg-card">
@@ -498,39 +528,34 @@ function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOp
         )
       ) : (
         <>
-          {canManage && (
-            <label className="flex min-h-11 items-center gap-2 text-xs text-muted-foreground sm:min-h-0">
-              <Checkbox checked={allPicked} aria-label={tl("selectPage")}
-                onCheckedChange={(on) => setSelected((ids) => (on ? [...new Set([...ids, ...pageIds])].slice(0, 100) : ids.filter((x) => !pageIds.includes(x))))} />
-              {tl("selectPage")}
-            </label>
-          )}
           {view === "grid" ? (
-            <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,150px),1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(210px,1fr))]">
+            // Phones: one row per product with its picture at the start, as in the App Store's lists.
+            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(210px,1fr))]">
               {page.products.map((p) => (
-                <li key={p.id} className={`flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card transition-shadow duration-150 hover:shadow-md ${
+                <li key={p.id} className={`relative flex min-w-0 overflow-hidden rounded-2xl border bg-card transition-shadow max-sm:items-start max-sm:gap-3 max-sm:p-3 sm:flex-col duration-150 hover:shadow-md ${
                   selected.includes(p.id) ? "border-primary" : "border-border"} ${p.status === "archived" ? "opacity-70" : ""}`}>
-                  <Link href={`/commerce/catalogue/${p.id}`} onClick={(e) => open(e, p)} className="block focus-visible:outline-2 focus-visible:outline-primary" aria-label={p.name}>
+                  <Link href={`/commerce/catalogue/${p.id}`} onClick={(e) => open(e, p)} className="block focus-visible:outline-2 focus-visible:outline-primary max-sm:w-20 max-sm:shrink-0 max-sm:overflow-hidden max-sm:rounded-2xl" aria-label={p.name}>
                     {p.image_url ? (
                       // eslint-disable-next-line @next/next/no-img-element -- seller-provided https or library images, not optimisable here
-                      <img src={p.image_url} alt="" className={`aspect-[16/10] w-full object-cover ${p.status === "published" ? "" : "grayscale-[0.6]"}`} loading="lazy" referrerPolicy="no-referrer" />
+                      <img src={p.image_url} alt="" className={`aspect-square w-full object-cover sm:aspect-[16/10] ${p.status === "published" ? "" : "grayscale-[0.6]"}`} loading="lazy" referrerPolicy="no-referrer" />
                     ) : (
-                      <span className="flex aspect-[16/10] w-full items-center justify-center bg-muted text-muted-foreground" aria-hidden><Package className="size-8" /></span>
+                      <span className="flex aspect-square w-full items-center justify-center bg-muted text-muted-foreground sm:aspect-[16/10]" aria-hidden><Package className="size-8" /></span>
                     )}
                   </Link>
-                  <div className="flex flex-1 flex-col gap-1.5 p-3">
-                    <div className="flex items-start justify-between gap-1">
-                      <Link href={`/commerce/catalogue/${p.id}`} onClick={(e) => open(e, p)} className="min-w-0 font-semibold break-words text-foreground hover:underline">{p.name}</Link>
-                      <span className="flex shrink-0 items-center gap-1.5">{pickBox(p)}{menu(p)}</span>
+                  {canManage && <span className="absolute start-2 top-2 inline-flex size-7 items-center justify-center rounded-lg bg-card/90 max-sm:start-4 max-sm:top-4">{pickBox(p)}</span>}
+                  <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:p-3">
+                    <div className="flex items-start justify-between gap-1 sm:min-h-11">
+                      <Link href={`/commerce/catalogue/${p.id}`} onClick={(e) => open(e, p)} title={p.name} className="line-clamp-2 min-w-0 pt-1 text-sm font-medium break-words text-foreground hover:underline">{p.name}</Link>
+                      <span className="-me-1.5 -mt-1 shrink-0">{menu(p)}</span>
                     </div>
                     <span className="truncate text-xs text-muted-foreground">
                       {[p.category_name, t("variants", { count: p.variant_count })].filter(Boolean).join(" · ")}
                     </span>
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="mt-auto flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
                       {priceCell(p)}
                       {stockCell(p)}
                     </div>
-                    <div className="mt-auto flex items-center justify-between gap-2 border-t border-border/60 pt-2">
+                    <div className="flex items-center justify-between gap-2 pt-1">
                       <span className="text-xs text-muted-foreground">
                         {p.status === "published" ? tl("live") : p.status === "archived" ? tStatus("archived") : tl("hidden")}
                       </span>
@@ -542,14 +567,14 @@ function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOp
             </ul>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-border bg-card">
-              <Table className="[&_td]:px-3.5 [&_td]:py-2.5">
+              <Table className="[&_td]:px-3.5 [&_td]:py-2.5 max-sm:[&_td]:px-2 max-sm:[&_th]:px-2">
                 <TableHeader className="bg-muted [&_th]:h-9 [&_th]:px-3.5 [&_th]:text-xs [&_th]:font-semibold [&_th]:text-muted-foreground">
                   <TableRow>
-                    <TableHead className="w-px"><span className="sr-only">{tNa("selectColumn")}</span></TableHead>
+                    <TableHead className="w-px">{canManage ? pickPage : <span className="sr-only">{tNa("selectColumn")}</span>}</TableHead>
                     <TableHead>{t("colProduct")}</TableHead>
-                    <TableHead>{t("colStatus")}</TableHead>
-                    <TableHead>{t("colPrice")}</TableHead>
-                    <TableHead>{t("colStock")}</TableHead>
+                    <TableHead className="max-sm:hidden">{t("colStatus")}</TableHead>
+                    <TableHead className="text-right max-sm:hidden">{t("colPrice")}</TableHead>
+                    <TableHead className="max-sm:hidden">{t("colStock")}</TableHead>
                     <TableHead><span className="sr-only">{ts("actionsColumn")}</span></TableHead>
                   </TableRow>
                 </TableHeader>
@@ -557,7 +582,7 @@ function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOp
                   {page.products.map((p) => (
                     <TableRow key={p.id} data-state={selected.includes(p.id) ? "selected" : undefined}>
                       <TableCell className="w-px">{pickBox(p)}</TableCell>
-                      <TableCell className="max-w-[20rem]">
+                      <TableCell className="max-w-[20rem] max-sm:w-full max-sm:max-w-0">
                         <Link href={`/commerce/catalogue/${p.id}`} onClick={(e) => open(e, p)} className="flex items-center gap-3 hover:underline">
                           {p.image_url ? (
                             // eslint-disable-next-line @next/next/no-img-element -- seller-provided https or library images, not optimisable here
@@ -566,20 +591,24 @@ function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOp
                             <span className="h-10 w-10 shrink-0 rounded-lg bg-muted" aria-hidden />
                           )}
                           <span className="min-w-0">
-                            <span className="block truncate font-medium text-foreground">{p.name}</span>
-                            <span className="block truncate text-xs text-muted-foreground">
+                            <span className="block truncate font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal">{p.name}</span>
+                            <span className="block truncate max-sm:whitespace-normal text-xs text-muted-foreground">
                               {[p.category_name, t("variants", { count: p.variant_count })].filter(Boolean).join(" · ")}
+                            </span>
+                            {/* Phones: the figures under the name instead of columns off the edge. */}
+                            <span className="block truncate max-sm:whitespace-normal text-xs text-muted-foreground tabular-nums sm:hidden">
+                              <span className="font-medium text-foreground">{price(p)}</span> · {p.status === "published" ? stockText(p, t).text : p.status === "archived" ? tStatus("archived") : tl("hidden")}
                             </span>
                           </span>
                         </Link>
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="max-sm:hidden">
                         {p.status === "archived" ? <StatusBadge status={p.status} /> : (
                           <span className="flex items-center gap-2">{activeSwitch(p)}<span className="text-xs text-muted-foreground">{p.status === "published" ? tl("live") : tl("hidden")}</span></span>
                         )}
                       </TableCell>
-                      <TableCell className="whitespace-nowrap">{priceCell(p)}</TableCell>
-                      <TableCell>{stockCell(p)}</TableCell>
+                      <TableCell className="whitespace-nowrap text-right max-sm:hidden">{priceCell(p)}</TableCell>
+                      <TableCell className="max-sm:hidden">{stockCell(p)}</TableCell>
                       <TableCell className="w-px text-right">{menu(p)}</TableCell>
                     </TableRow>
                   ))}
@@ -601,11 +630,22 @@ function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOp
         </>
       )}
 
+      <Sheet open={metaOpen} onOpenChange={setMetaOpen}>
+        <SheetContent size="lg" className="w-full gap-0">
+          <SheetHeader>
+            <SheetTitle>{tTabs("meta")}</SheetTitle>
+          </SheetHeader>
+          <div className="flex-1 overflow-y-auto px-4 pb-4"><MetaLinkPanel canManage={canManage} /></div>
+        </SheetContent>
+      </Sheet>
       <CsvImportDialog open={csvOpen} onOpenChange={setCsvOpen} onDone={refresh} />
       <PlatformImportDialog open={platformOpen} onOpenChange={setPlatformOpen} onDone={refresh} />
       <NewArrivalsDialog open={arrivalsOpen} onOpenChange={setArrivalsOpen} productIds={pickedProducts.map((p) => p.id)} onDone={() => setSelected([])} />
+      <BulkEditDialog open={editOpen} onOpenChange={setEditOpen} ids={selected} currency={page?.currency ?? null}
+        onDone={() => { setSelected([]); refresh(); }} />
       <ProductSheet productId={editing ?? null} open={editing !== undefined} currency={page?.currency ?? null}
         onOpenChange={(o) => { if (!o) setEditing(undefined); }} onSaved={refresh} />
     </section>
+    </div>
   );
 }

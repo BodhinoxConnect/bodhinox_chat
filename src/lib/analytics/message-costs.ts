@@ -32,6 +32,8 @@ export interface MessageCostSummary {
   free: { customerService: number; entryPoint: number; other: number };
   /** When Meta's figures were last read; null before the first sync. */
   syncedAt: string | null;
+  /** The earliest day with stored figures (the first sync reads 35 days back); null without any. */
+  firstDay: string | null;
   billingUrl: string;
 }
 
@@ -43,8 +45,8 @@ export async function messageCostSummary(tx: TenantTransaction, accountId: strin
     FROM whatsapp_message_costs
     WHERE account_id=${accountId}::uuid AND pricing_type='regular' AND day BETWEEN ${range.startDay}::date AND ${range.endDay}::date
     GROUP BY category, currency`;
-  const [synced] = await tx.$queryRaw<{ at: Date | null }[]>`
-    SELECT max(synced_at) AS at FROM whatsapp_message_costs WHERE account_id=${accountId}::uuid`;
+  const [synced] = await tx.$queryRaw<{ at: Date | null; first: string | null }[]>`
+    SELECT max(synced_at) AS at, min(day)::text AS first FROM whatsapp_message_costs WHERE account_id=${accountId}::uuid`;
   const free = await tx.$queryRaw<{ pricing_type: string | null; n: number }[]>`
     SELECT pricing_type, count(*)::int AS n FROM messages
     WHERE account_id=${accountId}::uuid AND created_at >= ${range.from} AND created_at < ${range.to}
@@ -68,6 +70,7 @@ export async function messageCostSummary(tx: TenantTransaction, accountId: strin
     totals: [...totals.values()],
     free: { customerService, entryPoint, other: free.reduce((n, r) => n + Number(r.n), 0) - customerService - entryPoint },
     syncedAt: synced?.at ? new Date(synced.at).toISOString() : null,
+    firstDay: synced?.first ?? null,
     billingUrl: META_BILLING_URL,
   };
 }

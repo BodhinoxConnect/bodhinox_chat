@@ -37,10 +37,10 @@ export async function exportProductsCsv(tx: TenantTransaction, accountId: string
   const rows = await tx.$queryRaw<{
     sku: string; name: string; description: string | null; category: string | null; parent: string | null; tags: string[]; brand: string | null;
     product_type: string | null; status: string; option_values: Record<string, string> | null; price: bigint | null; compare_at: bigint | null;
-    on_hand: number | null; track_inventory: boolean; weight_grams: number | null; urls: string[] | null;
+    on_hand: number | null; track_inventory: boolean; weight_grams: number | null; urls: string[] | null; cost: bigint | null; barcode: string | null;
   }[]>`
     SELECT v.sku, p.name, p.description, c.name AS category, pc.name AS parent, p.tags, p.brand, p.product_type, p.status, v.option_values,
-      v.price_minor AS price, v.compare_at_minor AS compare_at, l.on_hand, v.track_inventory, v.weight_grams,
+      v.price_minor AS price, v.compare_at_minor AS compare_at, l.on_hand, v.track_inventory, v.weight_grams, v.cost_minor AS cost, v.barcode,
       (SELECT array_agg(i.url ORDER BY i.position) FROM shop_product_images i
         WHERE i.account_id=p.account_id AND i.product_id=p.id AND i.url IS NOT NULL) AS urls
     FROM shop_variants v
@@ -56,7 +56,7 @@ export async function exportProductsCsv(tx: TenantTransaction, accountId: string
     brand: r.brand, productType: r.product_type, status: r.status, options: r.option_values ?? {},
     priceMinor: r.price === null ? null : Number(r.price), compareAtMinor: r.compare_at === null ? null : Number(r.compare_at),
     stock: r.track_inventory ? Number(r.on_hand ?? 0) : null, trackInventory: r.track_inventory, weightGrams: r.weight_grams,
-    imageUrls: r.urls ?? [],
+    imageUrls: r.urls ?? [], costMinor: r.cost === null ? null : Number(r.cost), barcode: r.barcode,
   })), currency);
   return { csv, rows: rows.length };
 }
@@ -217,6 +217,8 @@ export async function applyRows(tx: TenantTransaction, accountId: string, userId
         ...(row.options ? { option_values: row.options } : {}),
         ...(row.priceMinor !== undefined ? { price_minor: row.priceMinor } : {}),
         ...(row.compareAtMinor !== undefined ? { compare_at_minor: row.compareAtMinor } : {}),
+        ...(row.costMinor !== undefined ? { cost_minor: row.costMinor } : {}),
+        ...(row.barcode !== undefined ? { barcode: row.barcode } : {}),
         ...(row.trackInventory !== undefined ? { track_inventory: row.trackInventory } : {}),
         ...(row.weightGrams !== undefined ? { weight_grams: row.weightGrams } : {}),
       });

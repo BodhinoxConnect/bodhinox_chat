@@ -84,7 +84,7 @@ test('an agent answers a website visitor from the inbox and the ticks follow', a
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'More', exact: true }).last().click();
   // Nothing of WhatsApp's is left, and no heading without items.
-  await expect(page.getByText('Create', { exact: true })).toBeVisible();
+  await expect(page.getByRole('menu').getByText('Add', { exact: true })).toBeVisible();
   for (const heading of ['Send', 'Compose', 'Follow-up'])
     await expect(page.getByRole('menu').getByText(heading, { exact: true })).toBeHidden();
   await expect(page.locator('[data-composer-templates], [data-follow-up-schedule]')).toHaveCount(0);

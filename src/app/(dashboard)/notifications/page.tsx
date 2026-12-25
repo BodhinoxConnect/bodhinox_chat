@@ -182,7 +182,8 @@ export default function NotificationsPage() {
         primaryAction={
           <Button
             variant="outline"
-            className="min-h-11 rounded-full sm:min-h-8"
+            aria-label={t("markAllRead")}
+            className="min-h-11 rounded-full max-sm:w-11 max-sm:px-0 sm:min-h-8"
             disabled={unreadIds.length === 0 || markingAll}
             onClick={markAllRead}
           >
@@ -191,7 +192,7 @@ export default function NotificationsPage() {
             ) : (
               <CheckCheck className="h-4 w-4" />
             )}
-            {t("markAllRead")}
+            <span className="max-sm:hidden">{t("markAllRead")}</span>
           </Button>
         }
       />
@@ -207,7 +208,7 @@ export default function NotificationsPage() {
         <div className="space-y-6" data-support-area="notifications.list">
           {groups.map((group) => (
             <section key={group.day} aria-label={t(group.day)}>
-              <h2 className="text-muted-foreground mb-2 px-1 text-[11px] font-semibold tracking-wide uppercase">{t(group.day)}</h2>
+              <h2 className="text-muted-foreground mb-2 px-1 text-xs font-semibold">{t(group.day)}</h2>
               <ul className="bg-card ring-border/80 divide-border/70 divide-y overflow-hidden rounded-2xl ring-1" data-support-redact="">
                 {group.items.map((n) => {
                   const Icon = TYPE_ICON[n.type] ?? Bell;
@@ -221,24 +222,20 @@ export default function NotificationsPage() {
                         data-unread={isUnread ? "true" : undefined}
                         className="hover:bg-muted/50 focus-visible:bg-muted/50 flex w-full items-start gap-3 px-4 py-3.5 text-start transition-colors duration-150 outline-none"
                       >
-                        <span aria-hidden className={cn("grid size-9 shrink-0 place-items-center rounded-xl", TYPE_TONE[n.type] ?? "bg-muted text-muted-foreground", !isUnread && "opacity-70")}>
+                        {/* The kind is the icon's tooltip: as a line under the text it said the title again. */}
+                        <span aria-hidden title={typeLabel ?? undefined} data-notification-type={n.type} className={cn("grid size-9 shrink-0 place-items-center rounded-xl", TYPE_TONE[n.type] ?? "bg-muted text-muted-foreground", !isUnread && "opacity-70")}>
                           <Icon className="size-[18px]" />
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="flex items-baseline gap-2">
-                            <span className={cn("customer-text min-w-0 flex-1 truncate text-[14px]", isUnread ? "text-foreground font-semibold" : "text-foreground/80 font-medium")}>
+                            <span className={cn("customer-text min-w-0 flex-1 text-[14px] break-words", isUnread ? "text-foreground font-semibold" : "text-foreground/80 font-medium")}>
                               {stripBidi(n.title)}
                             </span>
                             <span className="text-muted-foreground shrink-0 text-[12px] tabular-nums">
                               {group.day === "earlier" ? format.dateTime(new Date(n.created_at), { month: "short", day: "numeric" }) : format.dateTime(new Date(n.created_at), { hour: "numeric", minute: "2-digit" })}
                             </span>
                           </span>
-                          {n.body && <span className="customer-text text-muted-foreground mt-0.5 block truncate text-[13px]">{stripBidi(n.body)}</span>}
-                          {typeLabel && (
-                            <span data-notification-type={n.type} className="text-muted-foreground/80 mt-1 block text-[11px] font-medium">
-                              {typeLabel}
-                            </span>
-                          )}
+                          {n.body && <span className="customer-text text-muted-foreground mt-0.5 line-clamp-2 text-[13px]">{stripBidi(n.body)}</span>}
                         </span>
                         {isUnread && <span role="img" aria-label={t("unread")} className="bg-primary mt-1.5 block size-2 shrink-0 rounded-full" />}
                       </button>

@@ -1,5 +1,6 @@
 // /api/meta-ads/drafts — ads created from Bodhinox.
 // GET (any member): { drafts } — the latest 20, with their progress.
+// GET ?setup=<id> (admin): { setup } — one ad's choices, to start a new ad from.
 // POST (admin, CSRF):
 //   { action: 'create', ...input } — records the ad and queues its creation;
 //     202 { draft }. The worker makes the campaign, ad set, creative and ad.
@@ -18,7 +19,7 @@ import { NextResponse } from 'next/server';
 import { assertMutation, requireSession } from '@/lib/auth/session';
 import { metaAdsConfig } from '@/lib/meta-ads/config';
 import {
-  discardAdDraft, duplicateAdDraft, listAdDrafts, parseAdCreateInput, parseAdVariantInput, recheckAdDraft, requestAdCreate, requestAdVariant,
+  discardAdDraft, duplicateAdDraft, getAdDraftSetup, listAdDrafts, parseAdCreateInput, parseAdVariantInput, recheckAdDraft, requestAdCreate, requestAdVariant,
 } from '@/lib/meta-ads/create';
 import { actorOf, metaAdsErrorResponse, metaAdsRouteError, notEnabledResponse, NO_STORE, requireMetaAdsPlan } from '@/lib/meta-ads/http';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
@@ -32,6 +33,11 @@ export async function GET(request: Request) {
   try {
     if (!metaAdsConfig()) return notEnabledResponse();
     const session = await requireSession(request);
+    const setup = new URL(request.url).searchParams.get('setup');
+    if (setup !== null) {
+      if (!UUID.test(setup)) return metaAdsErrorResponse('invalid_request');
+      return NextResponse.json({ setup: await getAdDraftSetup(actorOf(session), setup) }, { headers: NO_STORE });
+    }
     return NextResponse.json({ drafts: await listAdDrafts(actorOf(session)) }, { headers: NO_STORE });
   } catch (error) {
     return metaAdsRouteError(error);

@@ -11,7 +11,6 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
@@ -22,6 +21,7 @@ import {
   AUTO_ASSIGN_METHODS, AUTO_ASSIGN_MODES, OTHER_CARD_INBOX_KEYS, type AccountMember, type AutoAssignMethod, type AutoAssignMode, type InboxBehaviourSettings,
 } from '@/types';
 import { cn } from '@/lib/utils';
+import { useSettingsDraft } from '../settings-draft';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsRow } from '../settings-row';
 
 /**
@@ -173,24 +173,29 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
     }
   };
 
-  const saveCapacity = async (row: CapacityRow) => {
-    const max = parseCapacityField(row.draft);
-    if (max === undefined) {
+  const isChanged = (row: CapacityRow) => row.draft.trim() !== (row.max === null ? '' : String(row.max));
+  const changedRows = rows.filter(isChanged);
+  /** Saves every changed limit; one that is not a number, or that the server refuses, stays unsaved. */
+  const saveCapacities = async () => {
+    if (changedRows.some((row) => parseCapacityField(row.draft) === undefined)) {
       toast.error(t('capacityHelp'));
       return;
     }
     setSaving(true);
     try {
-      const res = await authFetch(`/api/account/members/${encodeURIComponent(row.member.user_id)}/capacity`, {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ max_open_conversations: max }),
-      });
-      if (!res.ok) throw new Error();
-      const { capacity } = (await res.json()) as { capacity: { max_open_conversations: number | null; open_conversations: number } };
-      setRows((prev) => prev.map((r) => (r.member.user_id === row.member.user_id
-        ? { ...r, max: capacity.max_open_conversations, open: capacity.open_conversations }
-        : r)));
+      for (const row of changedRows) {
+        const res = await authFetch(`/api/account/members/${encodeURIComponent(row.member.user_id)}/capacity`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ max_open_conversations: parseCapacityField(row.draft) }),
+        });
+        if (!res.ok) throw new Error();
+        const { capacity } = (await res.json()) as { capacity: { max_open_conversations: number | null; open_conversations: number } };
+        const max = capacity.max_open_conversations;
+        setRows((prev) => prev.map((r) => (r.member.user_id === row.member.user_id
+          ? { ...r, max, open: capacity.open_conversations, draft: max === null ? '' : String(max) }
+          : r)));
+      }
       toast.success(t('saved'));
     } catch {
       toast.error(t('saveFailed'));
@@ -198,6 +203,10 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
       setSaving(false);
     }
   };
+  useSettingsDraft('assignment:capacity', {
+    dirty: changedRows.length > 0, saving, save: saveCapacities,
+    discard: () => setRows((prev) => prev.map((r) => ({ ...r, draft: r.max === null ? '' : String(r.max) }))),
+  });
 
   return (
     <div className="space-y-6">
@@ -238,7 +247,6 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
         <SettingsGroup title={t('capacity')} footer={t('capacityHelp')}>
           {rows.map((row) => {
             const id = `capacity-${row.member.user_id}`;
-            const changed = row.draft.trim() !== (row.max === null ? '' : String(row.max));
             return (
               <SettingsRow
                 key={row.member.user_id}
@@ -246,23 +254,19 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
                 label={<span className="block truncate">{row.member.full_name || row.member.email || row.member.user_id}</span>}
                 hint={t('openNow', { count: row.open })}
               >
-                <div className="flex items-center gap-2 sm:justify-end">
-                  <Input
-                    id={id}
-                    inputMode="numeric"
-                    className="h-11 w-full sm:h-8 sm:w-24"
-                    placeholder={t('noLimit')}
-                    value={row.draft}
-                    disabled={saving}
-                    onChange={(event) => {
-                      const draft = event.target.value;
-                      setRows((prev) => prev.map((r) => (r.member.user_id === row.member.user_id ? { ...r, draft } : r)));
-                    }}
-                  />
-                  <Button size="sm" variant="outline" className="min-h-11 shrink-0 sm:min-h-8" disabled={saving || !changed} onClick={() => void saveCapacity(row)}>
-                    {t('save')}
-                  </Button>
-                </div>
+                <Input
+                  id={id}
+                  inputMode="numeric"
+                  className="h-11 sm:h-9 sm:max-w-24"
+                  placeholder={t('noLimit')}
+                  value={row.draft}
+                  disabled={saving}
+                  aria-invalid={parseCapacityField(row.draft) === undefined}
+                  onChange={(event) => {
+                    const draft = event.target.value;
+                    setRows((prev) => prev.map((r) => (r.member.user_id === row.member.user_id ? { ...r, draft } : r)));
+                  }}
+                />
               </SettingsRow>
             );
           })}

@@ -72,7 +72,7 @@ export function AccountAddresses({ handle, initial }: { handle: string; initial:
       </ul>
       {editing === null ? (
         addresses.length < MAX_SAVED_ADDRESSES
-          ? <button type="button" onClick={() => open(null)} className="h-11 self-start rounded-[var(--shop-radius)] bg-[var(--shop-primary)] px-5 font-semibold text-[var(--shop-on-primary)]">{t('account.addAddress')}</button>
+          ? <button type="button" onClick={() => open(null)} className="h-11 self-start rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-5 font-semibold text-[var(--shop-on-primary)]">{t('account.addAddress')}</button>
           : <p className="text-sm opacity-80">{t('errors.address_limit')}</p>
       ) : (
         <form className="grid gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-4 ring-1 ring-black/5 @2xl:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void save(); }}>
@@ -85,7 +85,7 @@ export function AccountAddresses({ handle, initial }: { handle: string; initial:
             </div>
           ))}
           <div className="flex gap-2 @2xl:col-span-2">
-            <button type="submit" disabled={busy} className="h-11 rounded-[var(--shop-radius)] bg-[var(--shop-primary)] px-5 font-semibold text-[var(--shop-on-primary)] disabled:opacity-40">{t('account.saveAddress')}</button>
+            <button type="submit" disabled={busy} className="h-11 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-5 font-semibold text-[var(--shop-on-primary)] disabled:opacity-40">{t('account.saveAddress')}</button>
             <button type="button" disabled={busy} onClick={() => setEditing(null)} className="h-11 rounded-[var(--shop-radius)] border border-black/15 px-5">{t('account.cancel')}</button>
           </div>
         </form>

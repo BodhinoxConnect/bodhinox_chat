@@ -102,7 +102,7 @@ export function ReminderTemplateCard({ canEdit }: { canEdit: boolean }) {
             subtitle={state === 'rejected' && reason ? t('rejectedReason', { reason })
               : !canEdit && (state === 'none' || state === 'draft') ? t('adminOnly') : undefined}
             trailing={canSubmit ? (
-              <Button type="button" size="sm" disabled={busy} onClick={() => void submit()}>
+              <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void submit()}>
                 {busy ? t('submitting') : t('submit')}
               </Button>
             ) : undefined}

@@ -1,13 +1,14 @@
 // The landing page body, rendered at `/` (src/app/page.tsx) for signed-out visitors.
 
 import Link from 'next/link';
-import { Bot, CalendarCheck, Inbox, ShoppingBag, Workflow, UsersRound } from 'lucide-react';
+import { CalendarCheck, Inbox, ShoppingBag, Workflow, UsersRound } from 'lucide-react';
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { getTranslations } from 'next-intl/server';
 
 const FEATURES = [
   { id: 'inbox', icon: Inbox },
   { id: 'flows', icon: Workflow },
-  { id: 'ai', icon: Bot },
+  { id: 'ai', icon: AiSparkles },
   { id: 'crm', icon: UsersRound },
   { id: 'commerce', icon: ShoppingBag },
   { id: 'appointments', icon: CalendarCheck },

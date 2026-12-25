@@ -7,10 +7,10 @@ import { toast } from 'sonner';
 import { Check, ChevronLeft, ChevronRight, Loader2, Rocket } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { GroupedList, GroupedListField, groupedControl } from '@/components/ui/grouped-list';
+import { GROUP_SURFACE, ROW_HAIRLINE, SectionHead } from '@/components/ai/kit/page-kit';
 import { cn } from '@/lib/utils';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
@@ -32,6 +32,10 @@ import {
 } from './wizard-state';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
+/** A full-width field inside a grouped row: no box of its own. */
+const stackedField = cn(groupedControl, '-mx-2 w-[calc(100%+1rem)] px-2');
+/** A one-line field keeps a soft fill, so an empty one still shows where to type. */
+const lineField = cn(stackedField, 'bg-muted/60!');
 
 export interface AgentSetupWizardProps {
   /** Admins and owners can save; everyone else sees a read-only wizard. */
@@ -181,152 +185,156 @@ export function AgentSetupWizard({ canEdit, knowledgeSlot, onOpenKnowledge, onOp
   const keywords = parseKeywords(draft.keywords);
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-[15px] font-semibold">{t('title')}</CardTitle>
-        <CardDescription>
-          {completedAt ? t('completedDescription') : t('description')}
-          {!canEdit && <span className="mt-1 block">{t('readOnly')}</span>}
-        </CardDescription>
-        <ol className="mt-3 flex flex-wrap gap-1.5" aria-label={t('progress')}>
+    <div className="space-y-5">
+      <SectionHead title={t('title')} body={<>
+        {completedAt ? t('completedDescription') : t('description')}
+        {!canEdit && <span className="mt-1 block">{t('readOnly')}</span>}
+      </>} />
+
+      <div className="space-y-1">
+        <ol className="grid grid-cols-6" aria-label={t('progress')}>
           {WIZARD_STEPS.map((s, i) => (
-            <li key={s}>
+            <li key={s} className="relative min-w-0">
+              {i > 0 && (
+                <span aria-hidden className={cn('pointer-events-none absolute top-[21px] start-[calc(-50%+18px)] end-[calc(50%+18px)] h-0.5 rounded-full', i <= stepIndex ? 'bg-primary' : 'bg-separator')} />
+              )}
               <button
                 type="button"
                 onClick={() => setStepIndex(i)}
                 aria-current={i === stepIndex ? 'step' : undefined}
                 className={cn(
-                  'flex h-7 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                  i === stepIndex ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground hover:text-foreground',
+                  'flex min-h-11 w-full flex-col items-center gap-1 rounded-xl pt-2 pb-1 text-footnote font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                  i === stepIndex ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
                 )}
               >
-                {i < stepIndex ? <Check className="h-3 w-3" /> : <span className="tabular-nums">{i + 1}</span>}
-                {t(`steps.${s}`)}
+                <span className={cn('grid size-7 place-items-center rounded-full tabular-nums',
+                  i === stepIndex ? 'bg-primary text-primary-foreground' : i < stepIndex ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground')}>
+                  {i < stepIndex ? <Check aria-hidden className="size-4" /> : i + 1}
+                </span>
+                <span className="max-w-full truncate max-sm:sr-only">{t(`steps.${s}`)}</span>
               </button>
             </li>
           ))}
         </ol>
-      </CardHeader>
+        <p aria-hidden className="text-center text-subhead font-medium sm:hidden">{t(`steps.${step}`)}</p>
+      </div>
 
-      <CardContent className="space-y-5">
-        {step === 'business' && (
-          <div className="space-y-4">
-            <Field id="wiz-website" label={t('business.website')} hint={t('business.websiteHint')}>
-              <Input id="wiz-website" type="url" inputMode="url" placeholder="https://example.com" maxLength={2048}
-                value={draft.website_url} disabled={disabled} onChange={(e) => update('website_url', e.target.value)} />
-            </Field>
-            <Field id="wiz-name" label={t('business.name')}>
-              <Input id="wiz-name" maxLength={200} value={draft.business_name} disabled={disabled}
-                onChange={(e) => update('business_name', e.target.value)} />
-            </Field>
-            <Field id="wiz-type" label={t('business.type')} hint={t('business.typeHint')}>
-              <Input id="wiz-type" maxLength={100} value={draft.business_type} disabled={disabled}
-                onChange={(e) => update('business_type', e.target.value)} />
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {BUSINESS_TYPE_SUGGESTIONS.map((type) => {
-                  const label = t(`business.types.${type}`);
-                  return (
-                    <Chip key={type} active={draft.business_type === label} disabled={disabled}
-                      onClick={() => update('business_type', label)}>{label}</Chip>
-                  );
-                })}
-              </div>
-            </Field>
-          </div>
-        )}
+      {step === 'business' && (
+        <GroupedList>
+          <GroupedListField stacked htmlFor="wiz-website" label={t('business.website')} hint={t('business.websiteHint')}>
+            <Input id="wiz-website" type="url" inputMode="url" placeholder="https://example.com" maxLength={2048} className={lineField}
+              value={draft.website_url} disabled={disabled} onChange={(e) => update('website_url', e.target.value)} />
+          </GroupedListField>
+          <GroupedListField stacked htmlFor="wiz-name" label={t('business.name')}>
+            <Input id="wiz-name" maxLength={200} value={draft.business_name} disabled={disabled} className={lineField}
+              onChange={(e) => update('business_name', e.target.value)} />
+          </GroupedListField>
+          <GroupedListField stacked htmlFor="wiz-type" label={t('business.type')} hint={t('business.typeHint')}>
+            <Input id="wiz-type" maxLength={100} value={draft.business_type} disabled={disabled} className={lineField}
+              onChange={(e) => update('business_type', e.target.value)} />
+            <div className="flex flex-wrap gap-2 pb-1">
+              {BUSINESS_TYPE_SUGGESTIONS.map((type) => {
+                const label = t(`business.types.${type}`);
+                return (
+                  <Chip key={type} active={draft.business_type === label} disabled={disabled}
+                    onClick={() => update('business_type', label)}>{label}</Chip>
+                );
+              })}
+            </div>
+          </GroupedListField>
+        </GroupedList>
+      )}
 
-        {step === 'instructions' && (
-          <div className="space-y-4">
-            <Field id="wiz-instructions" label={t('instructions.label')} hint={t('instructions.hint')}>
-              <Textarea id="wiz-instructions" rows={7} maxLength={4000} value={draft.instructions} disabled={disabled}
+      {step === 'instructions' && (
+        <div className="space-y-5">
+          <GroupedList>
+            <GroupedListField stacked htmlFor="wiz-instructions" label={t('instructions.label')} hint={t('instructions.hint')}>
+              <Textarea id="wiz-instructions" rows={7} maxLength={4000} value={draft.instructions} disabled={disabled} className={stackedField}
                 placeholder={t('instructions.placeholder')} onChange={(e) => update('instructions', e.target.value)} />
-              <p className="mt-1 text-right text-xs text-muted-foreground tabular-nums">{draft.instructions.length}/4000</p>
-            </Field>
-            <fieldset className="space-y-2">
-              <legend className="text-sm font-medium">{t('instructions.tone')}</legend>
-              <div className="flex flex-wrap gap-1.5">
-                {WIZARD_TONES.map((tone) => (
-                  <Chip key={tone} active={draft.tone === tone} disabled={disabled}
-                    onClick={() => update('tone', draft.tone === tone ? null : tone)}>{t(`tones.${tone}`)}</Chip>
-                ))}
-              </div>
-            </fieldset>
-          </div>
-        )}
+              <p className="text-end text-footnote text-muted-foreground tabular-nums">{draft.instructions.length}/4000</p>
+            </GroupedListField>
+          </GroupedList>
+          <fieldset className="min-w-0">
+            <legend className="mb-1.5 px-4 text-body font-medium text-muted-foreground">{t('instructions.tone')}</legend>
+            <div className={cn(GROUP_SURFACE, 'flex flex-wrap gap-2 px-4 py-3')}>
+              {WIZARD_TONES.map((tone) => (
+                <Chip key={tone} active={draft.tone === tone} disabled={disabled}
+                  onClick={() => update('tone', draft.tone === tone ? null : tone)}>{t(`tones.${tone}`)}</Chip>
+              ))}
+            </div>
+          </fieldset>
+        </div>
+      )}
 
-        {step === 'greeting' && (
-          <Field id="wiz-greeting" label={t('greeting.label')} hint={t('greeting.hint')}>
-            <Textarea id="wiz-greeting" rows={4} maxLength={1024} value={draft.greeting} disabled={disabled}
+      {step === 'greeting' && (
+        <GroupedList>
+          <GroupedListField stacked htmlFor="wiz-greeting" label={t('greeting.label')} hint={t('greeting.hint')}>
+            <Textarea id="wiz-greeting" rows={4} maxLength={1024} value={draft.greeting} disabled={disabled} className={stackedField}
               placeholder={t('greeting.placeholder')} onChange={(e) => update('greeting', e.target.value)} />
-          </Field>
-        )}
+          </GroupedListField>
+        </GroupedList>
+      )}
 
-        {step === 'handoff' && (
-          <div className="space-y-5">
-            <Field id="wiz-keywords" label={t('handoff.keywords')} hint={t('handoff.keywordsHint')}>
-              <Input id="wiz-keywords" value={draft.keywords} disabled={disabled} placeholder={t('handoff.keywordsPlaceholder')}
+      {step === 'handoff' && (
+        <div className="space-y-5">
+          <GroupedList>
+            <GroupedListField stacked htmlFor="wiz-keywords" label={t('handoff.keywords')} hint={t('handoff.keywordsHint')}>
+              <Input id="wiz-keywords" value={draft.keywords} disabled={disabled} placeholder={t('handoff.keywordsPlaceholder')} className={lineField}
                 onChange={(e) => update('keywords', e.target.value)} />
               {keywords.length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {keywords.map((k) => <span key={k} className="rounded-full bg-muted px-2 py-0.5 text-xs">{k}</span>)}
+                <div className="flex flex-wrap gap-1.5 pb-1">
+                  {keywords.map((k) => <span key={k} className="max-w-full break-words rounded-full bg-muted px-2.5 py-0.5 text-footnote">{k}</span>)}
                 </div>
               )}
-            </Field>
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <Label htmlFor="wiz-low-confidence">{t('handoff.lowConfidence')}</Label>
-                <p className="mt-0.5 text-xs text-muted-foreground">{t('handoff.lowConfidenceHint')}</p>
-              </div>
+            </GroupedListField>
+            <GroupedListField htmlFor="wiz-low-confidence" label={t('handoff.lowConfidence')} hint={t('handoff.lowConfidenceHint')}>
               <Switch id="wiz-low-confidence" checked={draft.on_low_confidence} disabled={disabled}
                 onCheckedChange={(checked) => update('on_low_confidence', checked === true)} />
-            </div>
+            </GroupedListField>
             {draft.on_low_confidence && (
-              <div className="space-y-1.5">
-                <p className="text-sm font-medium">{tc('label')}</p>
+              <GroupedListField stacked label={tc('label')}>
                 <SegmentedControl<ConfidenceChoice>
                   aria-label={tc('label')}
                   value={confidenceChoiceFor(draft.confidence_threshold)}
                   onValueChange={(choice) => update('confidence_threshold', confidenceChoiceValue(choice))}
                   options={CONFIDENCE_CHOICES.map((c) => ({ value: c.key, label: tc(`choices.${c.key}`), disabled }))}
                 />
-                <p className="text-xs text-muted-foreground">{tc(`hints.${confidenceChoiceFor(draft.confidence_threshold)}`)}</p>
-              </div>
+                <p className="text-footnote text-muted-foreground">{tc(`hints.${confidenceChoiceFor(draft.confidence_threshold)}`)}</p>
+              </GroupedListField>
             )}
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <Label htmlFor="wiz-no-knowledge">{t('handoff.noKnowledge')}</Label>
-                <p className="mt-0.5 text-xs text-muted-foreground">{t('handoff.noKnowledgeHint')}</p>
-              </div>
+            <GroupedListField htmlFor="wiz-no-knowledge" label={t('handoff.noKnowledge')} hint={t('handoff.noKnowledgeHint')}>
               <Switch id="wiz-no-knowledge" checked={draft.on_no_knowledge} disabled={disabled}
                 onCheckedChange={(checked) => update('on_no_knowledge', checked === true)} />
-            </div>
-            <Field id="wiz-turns" label={t('handoff.maxTurns')} hint={t('handoff.maxTurnsHint')}>
-              <Input id="wiz-turns" type="number" min={0} max={50} className="w-28" disabled={disabled}
+            </GroupedListField>
+            <GroupedListField stacked htmlFor="wiz-turns" label={t('handoff.maxTurns')} hint={t('handoff.maxTurnsHint')}>
+              <Input id="wiz-turns" type="number" min={0} max={50} className="w-28 text-end" disabled={disabled}
                 value={draft.max_turns_before_handoff}
                 onChange={(e) => update('max_turns_before_handoff', Number(e.target.value))} />
-            </Field>
-            {fallback && (
-              <HandoffOptionsFields idPrefix="wiz-handoff" value={draft.handoff} onChange={(v) => update('handoff', v)}
-                disabled={disabled} error={showHandoffError ? optionsError(draft.handoff) : null} showInstagramNote />
+            </GroupedListField>
+          </GroupedList>
+          {fallback && (
+            <HandoffOptionsFields idPrefix="wiz-handoff" value={draft.handoff} onChange={(v) => update('handoff', v)}
+              disabled={disabled} error={showHandoffError ? optionsError(draft.handoff) : null} showInstagramNote />
+          )}
+        </div>
+      )}
+
+      {step === 'knowledge' && (
+        knowledgeSlot ?? (
+          <div className={cn(GROUP_SURFACE, 'px-4 py-4 text-body')}>
+            <p className="font-medium">{t('knowledge.title')}</p>
+            <p className="mt-1 text-muted-foreground">{t('knowledge.placeholder')}</p>
+            {onOpenKnowledge && (
+              <Button variant="outline" size="sm" className="mt-3 min-h-11 sm:min-h-8" onClick={onOpenKnowledge}>{t('knowledge.open')}</Button>
             )}
           </div>
-        )}
+        )
+      )}
 
-        {step === 'knowledge' && (
-          knowledgeSlot ?? (
-            <div className="rounded-xl bg-muted p-5 text-sm">
-              <p className="font-medium">{t('knowledge.title')}</p>
-              <p className="mt-1 text-muted-foreground">{t('knowledge.placeholder')}</p>
-              {onOpenKnowledge && (
-                <Button variant="outline" size="sm" className="mt-3" onClick={onOpenKnowledge}>{t('knowledge.open')}</Button>
-              )}
-            </div>
-          )
-        )}
-
-        {step === 'review' && (
-          <div className="space-y-4 text-sm">
-            <dl className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-[10rem_1fr]">
+      {step === 'review' && (
+        <div className="space-y-2">
+          <GroupedList>
+            <dl>
               <ReviewRow label={t('business.name')} value={draft.business_name} empty={t('review.notSet')} />
               <ReviewRow label={t('business.type')} value={draft.business_type} empty={t('review.notSet')} />
               <ReviewRow label={t('business.website')} value={draft.website_url} empty={t('review.notSet')} />
@@ -337,37 +345,27 @@ export function AgentSetupWizard({ canEdit, knowledgeSlot, onOpenKnowledge, onOp
               <ReviewRow label={t('handoff.maxTurns')}
                 value={draft.max_turns_before_handoff > 0 ? String(draft.max_turns_before_handoff) : t('review.noLimit')} empty="" />
             </dl>
-            <p className="text-muted-foreground">{t('review.explain')}</p>
-          </div>
-        )}
-
-        <div className="flex items-center justify-between border-t pt-4">
-          <Button variant="ghost" size="sm" disabled={stepIndex === 0 || saving} onClick={() => setStepIndex((i) => Math.max(0, i - 1))}>
-            <ChevronLeft className="mr-1 h-4 w-4" /> {t('back')}
-          </Button>
-          {step === 'review' ? (
-            <Button size="sm" disabled={disabled} onClick={() => void finish()}>
-              {saving ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Rocket className="mr-1.5 h-4 w-4" />}
-              {t('review.enable')}
-            </Button>
-          ) : (
-            <Button size="sm" disabled={saving} onClick={() => void next()}>
-              {saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
-              {canEdit ? t('saveAndContinue') : t('next')} <ChevronRight className="ml-1 h-4 w-4" />
-            </Button>
-          )}
+          </GroupedList>
+          <p className="px-4 text-body text-muted-foreground">{t('review.explain')}</p>
         </div>
-      </CardContent>
-    </Card>
-  );
-}
+      )}
 
-function Field({ id, label, hint, children }: { id: string; label: string; hint?: string; children: ReactNode }) {
-  return (
-    <div className="space-y-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-      {children}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Button variant="ghost" className="min-h-11 text-body sm:min-h-9" disabled={stepIndex === 0 || saving} onClick={() => setStepIndex((i) => Math.max(0, i - 1))}>
+          <ChevronLeft className="me-1 size-4 rtl:-scale-x-100" /> {t('back')}
+        </Button>
+        {step === 'review' ? (
+          <Button className="ms-auto h-auto min-h-11 max-w-full whitespace-normal text-[15px] sm:min-h-9" disabled={disabled} onClick={() => void finish()}>
+            {saving ? <Loader2 className="me-1.5 size-4 animate-spin" /> : <Rocket className="me-1.5 size-4" />}
+            {t('review.enable')}
+          </Button>
+        ) : (
+          <Button className="ms-auto min-h-11 text-[15px] sm:min-h-9" disabled={saving} onClick={() => void next()}>
+            {saving && <Loader2 className="me-1.5 size-4 animate-spin" />}
+            {canEdit ? t('saveAndContinue') : t('next')} <ChevronRight className="ms-1 size-4 rtl:-scale-x-100" />
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
@@ -376,8 +374,8 @@ function Chip({ active, disabled, onClick, children }: { active: boolean; disabl
   return (
     <button type="button" disabled={disabled} aria-pressed={active} onClick={onClick}
       className={cn(
-        'rounded-full border px-3 py-1 text-xs font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60',
-        active ? 'border-transparent bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground',
+        'min-h-9 rounded-full px-3.5 py-1 text-subhead font-medium outline-none transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 max-sm:min-h-11 pointer-coarse:min-h-11',
+        active ? 'bg-primary/15 text-primary' : 'bg-muted text-foreground hover:bg-muted/70',
       )}>
       {children}
     </button>
@@ -386,11 +384,11 @@ function Chip({ active, disabled, onClick, children }: { active: boolean; disabl
 
 function ReviewRow({ label, value, empty }: { label: string; value: string; empty: string }) {
   return (
-    <>
+    <div className={cn(ROW_HAIRLINE, 'grid min-h-11 content-center gap-x-4 gap-y-0.5 px-4 py-2.5 text-body sm:grid-cols-[10rem_minmax(0,1fr)]')}>
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className={cn('whitespace-pre-wrap break-words', !value && 'text-muted-foreground italic')}>
+      <dd className={cn('min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]', !value && 'text-muted-foreground italic')}>
         {value ? (value.length > 300 ? `${value.slice(0, 300)}…` : value) : empty}
       </dd>
-    </>
+    </div>
   );
 }

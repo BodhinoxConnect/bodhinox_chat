@@ -380,7 +380,7 @@ export function ApiRequestForm({ node, allNodes, onUpdateConfig, t }: FormProps)
           {testing && <Loader2 className="size-3.5 animate-spin" />} {t("testRequest")}
         </Button>
         {result && ("failed" in result ? (
-          <p role="alert" className="text-xs text-red-500">{result.failed}</p>
+          <p role="alert" className="text-xs text-red-600 dark:text-red-400">{result.failed}</p>
         ) : (
           <div className="space-y-1 text-xs" data-testid="api-test-result">
             <p className="text-foreground">

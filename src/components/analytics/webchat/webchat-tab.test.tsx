@@ -58,6 +58,26 @@ describe('website chat report page body', () => {
     expect(html).not.toContain('href="https://shop.example.com');
   });
 
+  it('draws the funnel from visit to lead, each outcome as a share of visits', () => {
+    const html = view();
+    expect(html).toContain(`<section aria-label="${w.funnelTitle}"`);
+    for (const label of [w.funnel.visits, w.funnel.chats, w.funnel.leads]) expect(html).toContain(`>${label}<`);
+    expect(html).toContain('12.5% of visits');
+    expect(html).toContain('25% of visits');
+  });
+
+  it('names no change when comparison is off', () => {
+    const html = view({ compare: false });
+    expect(html).not.toContain('>+100%<');
+    expect(html).toContain('2 unanswered');
+  });
+
+  it('keeps the old figures on screen, marked, while new ones load', () => {
+    const html = view({ refreshing: true });
+    expect(html).toContain('data-refreshing="true"');
+    expect(html).toContain('>12.5%<');
+  });
+
   it('says earlier days are partial only when the range starts before the complete days', () => {
     expect(view()).not.toContain(w.retentionNote);
     expect(view({ range: { startDay: '2026-11-16', bucket: 'day' } })).toContain(w.retentionNote);
@@ -74,6 +94,7 @@ describe('website chat report page body', () => {
     expect(empty).toContain(w.empty);
     expect(empty).not.toContain(`aria-label="${w.cards.pages}"`);
     expect(view({ report: null, range: null, loading: true })).not.toContain(w.empty);
+    expect(view({ report: null, range: null, error: true })).toContain('Retry');
     expect(view({ exportError: true })).toContain(w.exportFailed);
   });
 

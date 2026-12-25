@@ -20,6 +20,8 @@ import { POST as signInStart } from '@/app/s/[handle]/account/api/sign-in/route'
 import { POST as signInVerify } from '@/app/s/[handle]/account/api/sign-in/verify/route';
 import { POST as signOutRoute } from '@/app/s/[handle]/account/api/sign-out/route';
 import { POST as addressesRoute } from '@/app/s/[handle]/account/api/addresses/route';
+import { POST as savedRoute } from '@/app/s/[handle]/account/api/saved/route';
+import { addToWishlistTx, listWishlistTx } from '@/lib/commerce/wishlist';
 import { POST as reorderRoute } from '@/app/s/[handle]/account/api/reorder/route';
 import { POST as checkoutRoute } from '@/app/s/[handle]/account/api/checkout/route';
 
@@ -227,6 +229,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('shop customer accounts on P
     expect((await db.query('SELECT count(*)::int AS n FROM storefront_sessions WHERE account_id=$1 AND contact_id=$2', [A, buyerX])).rows[0].n).toBe(0);
   });
 
+  it('shows and changes only the wish list of the signed-in buyer', async () => {
+    const x = await seat(buyerX), y = await seat(buyerY);
+    const list = async (token: string) => { const r = await readAsCustomer(handleA, token, (tx, c) => listWishlistTx(tx, c.accountId, c.contactId)); return r?.customer ? r.value.items.map((i) => i.variantId) : null; };
+    for (const { token } of [x, y]) await readAsCustomer(handleA, token, (tx, c) => addToWishlistTx(tx, c.accountId, c.contactId, [variant]));
+    const remove = (cookie: string | null, h = handleA) => savedRoute(req({ action: 'remove', variantId: variant }, { cookie }), at(h));
+    expect((await remove(null)).status).toBe(401);
+    expect((await remove(x.cookie, handleB)).status).toBe(401);
+    expect(await list(x.token)).toEqual([variant]);
+    expect((await remove(x.cookie)).status).toBe(200);
+    expect(await list(x.token)).toEqual([]);
+    expect(await list(y.token)).toEqual([variant]);
+    expect((await savedRoute(req({ action: 'remove', variantId: 'x' }, { cookie: x.cookie }), at(handleA))).status).toBe(400);
+  });
+
   it('refuses a blocked contact at sign-in and on every later read', async () => {
     const refused = await signIn(PHONE_BLOCKED);
     expect(refused.response.status).toBe(409);
@@ -312,6 +328,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('shop customer accounts on P
     const calls: Array<[(r: Request, c: ReturnType<typeof at>) => Promise<Response>, unknown]> = [
       [signInStart, { phone: `+${PHONE_Y}` }], [signInVerify, { challengeId: randomUUID(), code: '123456' }], [signOutRoute, {}],
       [addressesRoute, { action: 'save', address: ADDRESS }], [reorderRoute, { orderId: orderY }], [checkoutRoute, { cart: [{ variantId: variant, qty: 1 }] }],
+      [savedRoute, { action: 'remove', variantId: variant }],
     ];
     const before = (await db.query('SELECT count(*)::int AS n FROM shop_customer_addresses WHERE account_id=$1', [A])).rows[0].n;
     for (const [route, body] of calls) {

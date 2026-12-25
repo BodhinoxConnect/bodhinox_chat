@@ -113,7 +113,7 @@ describe('ChannelGate', () => {
 
   it('waits while loading and fails open when the state cannot be loaded', () => {
     h.hook = { data: null, loading: true, error: false };
-    expect(render()).toContain('ChannelGate.loading');
+    expect(render()).toContain('UiPrimitives.loading');
     expect(render()).not.toContain('section page');
     h.hook = { data: null, loading: false, error: true };
     expect(render()).toContain('section page');

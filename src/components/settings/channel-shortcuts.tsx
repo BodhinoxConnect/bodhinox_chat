@@ -9,14 +9,16 @@ import type { ComponentType } from 'react';
 import { useTranslations } from 'next-intl';
 import { FileText, MessageSquareReply, MessagesSquare, Sparkle, Tags, Workflow, Zap } from 'lucide-react';
 
-import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
+import { GroupedListRow } from '@/components/ui/grouped-list';
 import { channelPath } from '@/lib/channels/routes';
 import type { Channel } from '@/types';
+import { SettingsGroup } from './settings-row';
 
 type Shortcut = { id: string; href: string; icon: ComponentType<{ className?: string }>; label: (t: Labels) => string };
 type Labels = { nav: (key: string) => string; section: (key: string) => string };
 
-const FIELDS: Shortcut = { id: 'fields', href: '/settings?tab=fields', icon: Tags, label: (t) => t.section('fields') };
+// Custom fields live in Contacts (Settings no longer has a Fields & tags page).
+const FIELDS: Shortcut = { id: 'fields', href: '/contacts/fields', icon: Tags, label: (t) => t.nav('customFields') };
 
 /** Each channel's shortcuts, in order (pure data: the links the page shows). */
 export const CHANNEL_SHORTCUTS: Record<Channel, readonly Shortcut[]> = {
@@ -40,11 +42,11 @@ export function ChannelShortcuts({ channel }: { channel: Channel }) {
   const section = useTranslations('Settings.sections');
   const labels: Labels = { nav: (key) => nav(key as 'automations'), section: (key) => section(key as 'fields') };
   return (
-    <GroupedList className="mt-10" header={t('shortcuts')}>
+    <SettingsGroup className="mt-10" title={t('shortcuts')}>
       {CHANNEL_SHORTCUTS[channel].map(({ id, href, icon: Icon, label }) => (
         <GroupedListRow key={id} href={href} title={label(labels)}
-          leading={<span className="flex size-7 items-center justify-center rounded-[8px] bg-muted text-muted-foreground" aria-hidden><Icon className="size-4" /></span>} />
+          leading={<Icon aria-hidden className="size-5 text-muted-foreground" />} />
       ))}
-    </GroupedList>
+    </SettingsGroup>
   );
 }

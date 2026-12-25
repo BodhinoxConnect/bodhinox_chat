@@ -3,7 +3,7 @@
 // an https image URL is redirected to. Public and cached for a year: an image id always shows the same picture.
 
 import { isUuid } from '@/lib/commerce/store-settings';
-import { withPublicShop, isShopHandleFormat } from '@/lib/commerce/public-shop';
+import { withShownShop, isShopHandleFormat } from '@/lib/commerce/public-shop';
 import { readImageWidth } from '@/lib/commerce/shop-images';
 import { streamShopMedia } from '../../../_lib/media';
 import { burstAllowed, notFound, publicError, tooMany } from '../../../../shop/_lib/public';
@@ -18,15 +18,15 @@ export async function GET(request: Request, { params }: Params) {
   try {
     const { handle, imageId } = await params;
     if (!isShopHandleFormat(handle) || !isUuid(imageId)) return notFound();
-    const found = await withPublicShop(handle, async (tx, accountId) => {
+    const found = await withShownShop(handle, async (tx, accountId, preview) => {
       const [row] = await tx.$queryRaw<{ url: string | null; media_id: string | null }[]>`
         SELECT i.url, i.media_id::text AS media_id FROM shop_product_images i
         JOIN shop_products p ON p.account_id=i.account_id AND p.id=i.product_id AND shop_product_live(p.status, p.publish_at, p.hide_at)
         WHERE i.account_id=${accountId}::uuid AND i.id=${imageId}::uuid`;
-      return row ? { accountId, ...row } : null;
+      return row ? { accountId, preview, ...row } : null;
     });
     if (!found) return notFound();
-    return streamShopMedia(found.accountId, found.url, found.media_id, readImageWidth(new URL(request.url).searchParams.get('w')));
+    return streamShopMedia(found.accountId, found.url, found.media_id, readImageWidth(new URL(request.url).searchParams.get('w')), !found.preview);
   } catch (error) {
     return publicError(error, 'store:image');
   }

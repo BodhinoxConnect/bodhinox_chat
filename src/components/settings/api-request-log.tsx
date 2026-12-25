@@ -107,7 +107,7 @@ export function ApiRequestLogList({ entries, hasMore, loading, onMore }: {
           <li key={row.id} className={`${SETTINGS_ROW_HAIRLINE} flex flex-col gap-1 px-4 py-2.5`}>
             <div className="flex flex-wrap items-center gap-2">
               <Badge className={row.status < 400
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-500'
+                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
                 : 'border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400'}>
                 {row.status}
               </Badge>

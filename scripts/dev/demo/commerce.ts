@@ -284,7 +284,7 @@ export async function seed(db: pg.Client, ctx: DemoCtx): Promise<void> {
       { id: 'banner1', type: 'banner', settings: { style: 'split', image: picture(4, 0), heading: 'Woven by hand, worn for years', text: 'New Pochampally ikats and Mangalgiri cottons have just arrived.', buttonLabel: 'Shop sarees', buttonLink: '/collections/handloom-sarees' } },
       { id: 'trust1', type: 'trust_badges', settings: { title: 'Why shop with us' }, items: [
         { icon: 'truck', text: 'Free delivery over ₹1,499' }, { icon: 'returns', text: '7 day easy returns' }, { icon: 'cash', text: 'Cash on delivery' }, { icon: 'leaf', text: 'Natural dyes' }] },
-      { id: 'cats1', type: 'categories', settings: { title: 'Shop by category' } },
+      { id: 'cats1', type: 'categories', settings: { title: 'Shop by category' }, items: [] },
       { id: 'feat1', type: 'featured_collection', settings: { title: 'The Festive Edit', collection: collectionId('festive-edit'), limit: 4 } },
       { id: 'story1', type: 'image_text', settings: { image: picture(6, 0), heading: 'Meet the makers', text: 'We work directly with 40 weaver and artisan families in Pochampally, Mangalgiri, Bagru and Kutch.\nEvery order pays them a fair, agreed price.', buttonLabel: 'Our story', buttonLink: '/pages/about', imageSide: 'right' } },
       { id: 'grid1', type: 'product_grid', settings: { title: 'All products', sort: 'featured', limit: 8 } },

@@ -32,16 +32,16 @@ test.describe('workspace switcher', () => {
     };
     await expectWorkspace(workspace.name);
 
-    // One workspace: no switch list, but "All workspaces" and "Create workspace".
+    // One workspace: no switch list, but "All workspaces" and "Add workspace".
     await menu.click();
     await expect(page.getByRole('menuitem', { name: 'All workspaces' })).toBeVisible();
     await expect(page.getByText('Switch workspace')).toHaveCount(0);
-    await page.getByRole('menuitem', { name: 'Create workspace' }).click();
+    await page.getByRole('menuitem', { name: 'Add workspace' }).click();
 
     const dialog = page.getByTestId('create-workspace-dialog');
     await expect(dialog).toBeVisible();
     await dialog.locator('#create-workspace-dialog-name').fill(second);
-    await dialog.getByRole('button', { name: 'Create workspace' }).click();
+    await dialog.getByRole('button', { name: 'Add workspace' }).click();
     await expect(page).toHaveURL(/\/settings\?tab=channels/, { timeout: 30_000 });
     await expectWorkspace(second);
 

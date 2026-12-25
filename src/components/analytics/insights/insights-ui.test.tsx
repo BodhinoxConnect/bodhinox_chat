@@ -13,12 +13,13 @@ vi.mock('@/components/analytics/range-picker', async (original) => ({
 }));
 
 import { automationHref } from './campaigns-tab';
-import { BarList, Legend, niceMax } from './charts';
+import { BarList, durationAxisMax, Legend, niceMax, smoothPath } from './charts';
 import { AnalyticsHeader, tabOf } from './analytics-header';
 import { AnalyticsFiltersProvider } from './context';
 import { csvCell, slug, toCsvText } from './csv';
 import { deltaOf } from './format';
-import { SortableTable, StatRow } from './parts';
+import { SortableTable } from './parts';
+import { widgetDays } from './workspace-widgets';
 
 const render = (node: React.ReactNode) =>
   renderToStaticMarkup(
@@ -54,6 +55,20 @@ describe('analytics redesign helpers', () => {
     expect(niceMax(0.3, false)).toBeCloseTo(0.4);
   });
 
+  it('uses time steps on a duration axis, and does not let one extreme wait flatten the rest', () => {
+    expect(durationAxisMax([])).toBe(20);
+    expect(durationAxisMax([700, null, 300])).toBe(1_200);
+    expect(durationAxisMax([...Array(19).fill(240), 1_500_000])).toBe(480);
+  });
+
+  it('draws a smooth line that never leaves the range of its points', () => {
+    expect(smoothPath([[0, 0], [10, 5]])).toBe('M0.0 0.0L10.0 5.0');
+    const path = smoothPath([[0, 10], [10, 10], [20, 0], [30, 10]]);
+    const ys = [...path.matchAll(/[\d.]+ ([\d.]+)/g)].map((m) => Number(m[1]));
+    expect(Math.min(...ys)).toBe(0);
+    expect(Math.max(...ys)).toBe(10);
+  });
+
   it('links each automation to where it is edited, and maps paths to tabs', () => {
     expect(automationHref({ id: 'f', kind: 'flow', channel: 'any' })).toBe('/flows/f');
     expect(automationHref({ id: 'r', kind: 'rule', channel: 'instagram' })).toBe('/instagram/automations/r/edit');
@@ -61,6 +76,7 @@ describe('analytics redesign helpers', () => {
     expect(automationHref({ id: 's', kind: 'sequence', channel: 'instagram' })).toBe('/instagram/sequences/s');
     expect(automationHref({ id: 's', kind: 'sequence', channel: 'whatsapp' })).toBe('/automation/sequences');
     expect(tabOf('/analytics')).toBe('overview');
+    expect(tabOf('/analytics/custom')).toBe('custom');
     expect(tabOf('/analytics/team')).toBe('team');
     expect(tabOf('/analytics/unknown')).toBe('overview');
     expect(tabOf('/analytics/calls')).toBe('calls');
@@ -88,16 +104,35 @@ describe('analytics redesign helpers', () => {
     expect(overview).toContain('aria-label="Analytics.channel.label"');
     expect(overview).toContain('data-number-filter');
   });
+
+  it('offers the comparison, on by default, except where no earlier period is loaded', () => {
+    const header = (path: string) => {
+      nav.path = path;
+      return render(<AnalyticsFiltersProvider><AnalyticsHeader /></AnalyticsFiltersProvider>);
+    };
+    for (const path of ['/analytics', '/analytics/calls', '/analytics/webchat']) {
+      expect(header(path)).toMatch(/aria-pressed="true"[^>]*>(?:(?!<\/button>).)*Analytics\.kit\.compare/);
+    }
+    expect(header('/analytics/failures')).not.toContain('Analytics.kit.compare');
+    expect(header('/analytics/message-log')).not.toContain('Analytics.kit.compare');
+  });
+});
+
+describe('workspace widgets', () => {
+  it('load the 7, 30 or 90 days closest to the picked range', () => {
+    expect(widgetDays({ preset: 'today' })).toBe(7);
+    expect(widgetDays({ preset: 'last_week' })).toBe(7);
+    expect(widgetDays({ preset: '30d' })).toBe(30);
+    expect(widgetDays({ preset: 'last_month' })).toBe(30);
+    expect(widgetDays({ preset: '90d' })).toBe(90);
+    expect(widgetDays({ preset: 'custom', from: '2026-11-01', to: '2026-11-05' })).toBe(7);
+    expect(widgetDays({ preset: 'custom', from: '2026-11-01', to: '2026-11-25' })).toBe(30);
+    expect(widgetDays({ preset: 'custom', from: '2026-08-01', to: '2026-11-25' })).toBe(90);
+    expect(widgetDays({ preset: 'custom' })).toBe(30);
+  });
 });
 
 describe('analytics redesign parts', () => {
-  it('renders linked stat cards with their change', () => {
-    const html = render(<StatRow stats={[{ label: 'New', value: '12', delta: { text: '+5%', tone: 'good' }, href: '/analytics/conversations' }, { label: 'Online', value: '2 of 3' }]} />);
-    expect(html).toContain('href="/analytics/conversations"');
-    expect(html).toContain('+5%');
-    expect(html).toContain('2 of 3');
-  });
-
   it('sorts a table by its initial column with aria-sort, and limits rows', () => {
     const rows = [{ id: 'a', n: 1 }, { id: 'b', n: 3 }, { id: 'c', n: 2 }];
     const html = render(
@@ -107,6 +142,11 @@ describe('analytics redesign parts', () => {
     expect(html).toContain('aria-sort="descending"');
     expect(html.indexOf('n3')).toBeLessThan(html.indexOf('n2'));
     expect(html).not.toContain('n1');
+    // Phones get stacked rows and a sort menu instead of a wide table to drag sideways.
+    expect(html).not.toContain('min-w-[560px]');
+    expect(html).toContain('data-label="N"');
+    expect(html).toContain('role="columnheader"');
+    expect(html).toContain('Analytics.kit.table.sortBy');
   });
 
   it('keeps the last visible series on and renders bar list links', () => {
@@ -116,5 +156,8 @@ describe('analytics redesign parts', () => {
     const bars = render(<BarList label="L" rows={[{ key: 'x', name: 'Welcome', value: 5, text: '5', href: '/flows/x', action: 'Open Welcome' }]} />);
     expect(bars).toContain('href="/flows/x"');
     expect(bars).toContain('aria-label="Open Welcome"');
+    const many = render(<BarList label="L" limit={2} rows={['a', 'b', 'c'].map((key) => ({ key, name: key, value: 1, text: `t${key}`, share: '33%' }))} />);
+    expect(many.match(/>33%</g)).toHaveLength(2);
+    expect(many).toContain('Analytics.kit.bars.showAll');
   });
 });

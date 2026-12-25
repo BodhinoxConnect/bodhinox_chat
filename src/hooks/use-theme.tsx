@@ -96,7 +96,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const setMode = useCallback((next: Mode) => {
     setModeState(next);
     if (typeof document !== "undefined") {
-      document.documentElement.dataset.mode = next;
+      const root = document.documentElement;
+      const apply = () => { root.dataset.mode = next; };
+      // Cross-fade the whole page where the browser can (motion.css); parts then don't change at their own pace.
+      if (typeof document.startViewTransition === "function" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        root.dataset.modeChanging = "";
+        void document.startViewTransition(apply).finished.finally(() => { delete root.dataset.modeChanging; });
+      } else apply();
     }
     try {
       localStorage.setItem(MODE_STORAGE_KEY, next);

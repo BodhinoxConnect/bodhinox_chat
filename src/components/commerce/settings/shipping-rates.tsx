@@ -5,15 +5,18 @@
  * itself (a list, not a form). Money is typed as a decimal and stored in minor units; tax as percent, stored in basis points.
  * Admins edit; agents read (the API and RLS enforce the same rule).
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { InlineError } from "@/components/ui/inline-error";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { formatMoney } from "@/lib/format/money";
+import { useCardLoad } from "./card-load";
 import { useReportDirty } from "./section-dirty";
 import { Field, bpsToPercent, minorText, percentToBps, toMinor, useErrorText } from "./settings-fields";
 import { storeApi, type ShippingRateView } from "./settings-api";
@@ -32,8 +35,12 @@ export function ShippingRates({ currency, canEdit }: { currency: string; canEdit
   const [draft, setDraft] = useState<RateDraft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const reload = useCallback(() => storeApi.rates().then((r) => r.ok && setRates(r.value)).catch(() => undefined), []);
-  useEffect(() => { void reload(); }, [reload]);
+  const [deleting, setDeleting] = useState<ShippingRateView | null>(null);
+  const { failed, load: reload } = useCardLoad(useCallback(async () => {
+    const r = await storeApi.rates();
+    if (r.ok) setRates(r.value);
+    return r.ok ? { ok: true, status: 200 } : r;
+  }, []));
   useReportDirty("shipping-rate", draft !== null);
 
   async function save() {
@@ -68,6 +75,13 @@ export function ShippingRates({ currency, canEdit }: { currency: string; canEdit
     await reload();
   }
 
+  /** Turns one rate on or off without opening it; everything else stays as saved. */
+  async function setActive({ id, ...rate }: ShippingRateView, active: boolean) {
+    const r = await storeApi.updateRate(id, { ...rate, active });
+    if (!r.ok) toast.error(errorText(r));
+    await reload();
+  }
+
   return (
     <Card>
       <CardHeader>
@@ -75,7 +89,8 @@ export function ShippingRates({ currency, canEdit }: { currency: string; canEdit
         <CardDescription>{t("shippingHelp")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        {rates.length === 0 && <p className="text-sm text-muted-foreground">{t("noShipping")}</p>}
+        {rates.length === 0 && (failed ? <InlineError onRetry={() => void reload()} className="py-4" />
+          : <p className="text-sm text-muted-foreground">{t("noShipping")}</p>)}
         <ul className="divide-y text-sm">
           {rates.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
@@ -84,7 +99,8 @@ export function ShippingRates({ currency, canEdit }: { currency: string; canEdit
                 {formatMoney(r.fee_minor, currency, { locale: "en" })}{r.active ? "" : ` · ${t("inactive")}`}
               </span>
               {canEdit && (
-                <span className="flex gap-1">
+                <span className="flex items-center gap-1">
+                  <Switch checked={r.active} onCheckedChange={(v) => void setActive(r, v)} aria-label={`${t("active")}: ${r.name}`} />
                   <Button size="sm" variant="ghost" onClick={() => setDraft({
                     id: r.id, name: r.name, country: r.country, prefixes: r.postal_prefixes.join(", "), min: minorText(r.min_subtotal_minor, currency),
                     max: minorText(r.max_subtotal_minor, currency), fee: minorText(r.fee_minor, currency), tax: bpsToPercent(r.tax_rate_bps), active: r.active,
@@ -92,7 +108,7 @@ export function ShippingRates({ currency, canEdit }: { currency: string; canEdit
                     step: r.step_grams === null ? "" : String(r.step_grams), extraStep: minorText(r.extra_per_step_minor, currency),
                     maxWeight: r.max_weight_grams === null ? "" : String(r.max_weight_grams), freeOver: minorText(r.free_over_minor, currency), cod: r.cod_allowed,
                   })}>{t("edit")}</Button>
-                  <Button size="icon" variant="ghost" aria-label={t("delete")} onClick={() => remove(r.id)}><Trash2 className="size-4" aria-hidden /></Button>
+                  <Button size="icon" variant="ghost" aria-label={t("delete")} onClick={() => setDeleting(r)}><Trash2 className="size-4" aria-hidden /></Button>
                 </span>
               )}
             </li>
@@ -131,6 +147,9 @@ export function ShippingRates({ currency, canEdit }: { currency: string; canEdit
             </div>
           </div>
         )}
+        <ConfirmDialog open={deleting !== null} onOpenChange={(v) => { if (!v) setDeleting(null); }} destructive
+          title={t("deleteRateTitle", { name: deleting?.name ?? "" })} body={t("deleteRateBody")} confirmLabel={t("delete")}
+          onConfirm={async () => { if (deleting) await remove(deleting.id); }} />
       </CardContent>
     </Card>
   );
