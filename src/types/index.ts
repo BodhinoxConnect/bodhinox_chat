@@ -1210,6 +1210,18 @@ export interface AutomationLog {
 
 export type QuickReplyKind = 'text' | 'interactive';
 
+/** A library file in a saved reply, as stored when it was added. */
+export interface QuickReplyFile {
+  id: string;
+  url: string;
+  kind: 'image' | 'video' | 'audio' | 'document';
+  filename: string;
+  content_type: string;
+  byte_size: number;
+  /** false: deleted from the library since. Absent otherwise. */
+  available?: false;
+}
+
 export interface QuickReply {
   id: string;
   /** Account tenancy key — shared across all members of the account. */
@@ -1222,6 +1234,10 @@ export interface QuickReply {
   content_text?: string | null;
   /** Set when `kind === 'interactive'`. */
   interactive_payload?: InteractiveMessagePayload | null;
+  /** At most 5, only when `kind === 'text'`. */
+  files?: QuickReplyFile[];
+  /** Set = private: only this member ever receives the row. Null = the whole team. */
+  owner_user_id?: string | null;
   created_at: string;
   updated_at: string;
 }

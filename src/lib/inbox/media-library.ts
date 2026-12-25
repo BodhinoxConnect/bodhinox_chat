@@ -182,6 +182,18 @@ export async function listLibraryMedia(tx: TenantTransaction, accountId: string,
   };
 }
 
+/**
+ * Library items by id, for a record that is about to point at them. Files of another workspace, deleted files and files
+ * outside the library are left out. The rows stay locked against a delete until the transaction ends.
+ */
+export async function lockLibraryMedia(tx: TenantTransaction, accountId: string, ids: string[], viewer: Viewer): Promise<MediaLibraryItem[]> {
+  const rows = await tx.$queryRaw<MediaRow[]>`
+    SELECT id, bucket, object_key, content_type, byte_size, original_name, uploaded_by, created_at FROM media_objects
+    WHERE account_id=${accountId}::uuid AND bucket=${MEDIA_LIBRARY_BUCKET} AND id = ANY(${ids}::uuid[]) AND in_library AND deleted_at IS NULL
+    ORDER BY id FOR SHARE`;
+  return rows.map((row) => toItem(row, viewer));
+}
+
 /** Marks an object this request just stored as a library item and records its display name. */
 export async function addToLibrary(tx: TenantTransaction, accountId: string, objectKey: string, filename: string, viewer: Viewer): Promise<MediaLibraryItem> {
   const rows = await tx.$queryRaw<MediaRow[]>`
@@ -208,6 +220,8 @@ export async function getStorageUsage(tx: TenantTransaction, accountId: string):
  * Which kinds of record still point at this object. A reference is any
  * stored text containing the object's proxy URL or its raw key, so an
  * absolute URL or a JSON config that embeds either one is found too.
+ * Another member's private quick reply is not seen here (row-level security):
+ * it never keeps a file, and nobody learns that it exists.
  */
 export async function findMediaReferences(tx: TenantTransaction, accountId: string, bucket: string, objectKey: string, now = new Date()): Promise<MediaReferenceSource[]> {
   const url = mediaObjectUrl(bucket, objectKey);
@@ -230,7 +244,8 @@ export async function findMediaReferences(tx: TenantTransaction, accountId: stri
           AND (r.status='active' OR (r.status='failed' AND r.ended_at > ${replaySince}))))
       AND ${has(Prisma.sql`v.nodes::text`)})
     UNION ALL SELECT 'automation' WHERE EXISTS (SELECT 1 FROM automation_steps WHERE account_id=${accountId}::uuid AND ${has(Prisma.sql`step_config::text`)})
-    UNION ALL SELECT 'quick_reply' WHERE EXISTS (SELECT 1 FROM quick_replies WHERE account_id=${accountId}::uuid AND ${has(Prisma.sql`interactive_payload::text`)})
+    UNION ALL SELECT 'quick_reply' WHERE EXISTS (SELECT 1 FROM quick_replies WHERE account_id=${accountId}::uuid
+      AND (${has(Prisma.sql`interactive_payload::text`)} OR ${has(Prisma.sql`files::text`)}))
     UNION ALL SELECT 'product' WHERE EXISTS (SELECT 1 FROM products WHERE account_id=${accountId}::uuid AND ${has(Prisma.sql`image_url`)})
     UNION ALL SELECT 'product' WHERE EXISTS (SELECT 1 FROM shop_product_images i WHERE i.account_id=${accountId}::uuid AND (${has(Prisma.sql`i.url`)}
       OR EXISTS (SELECT 1 FROM media_objects m WHERE m.account_id=i.account_id AND m.id=i.media_id AND m.bucket=${bucket} AND m.object_key=${objectKey})))
