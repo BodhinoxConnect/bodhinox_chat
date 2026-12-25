@@ -21,16 +21,19 @@ export type SafeFetchResult =
 
 type LookupCallback = (err: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void
 
+/** Gives a connection the resolved addresses, or none when any of them is private or reserved. */
+export function answerLookup(addresses: LookupAddress[], options: { all?: boolean }, callback: LookupCallback): void {
+  if (!addresses.length || addresses.some((a) => isPrivateOrReservedIp(a.address))) {
+    return callback(Object.assign(new Error('Destination not allowed'), { code: 'EBLOCKED' }), [])
+  }
+  if (options.all) callback(null, addresses)
+  else callback(null, addresses[0].address, addresses[0].family)
+}
+
 /** dns.lookup that refuses private and reserved addresses. */
 export function safeLookup(hostname: string, options: { all?: boolean; family?: number }, callback: LookupCallback): void {
-  lookup(hostname, { all: true, family: options.family ?? 0 }, (err, addresses) => {
-    if (err) return callback(err, [])
-    if (!addresses.length || addresses.some((a) => isPrivateOrReservedIp(a.address))) {
-      return callback(Object.assign(new Error('Destination not allowed'), { code: 'EBLOCKED' }), [])
-    }
-    if (options.all) callback(null, addresses)
-    else callback(null, addresses[0].address, addresses[0].family)
-  })
+  lookup(hostname, { all: true, family: options.family ?? 0 }, (err, addresses) =>
+    err ? callback(err, []) : answerLookup(addresses, options, callback))
 }
 
 /** Names that resolve inside the network (the same rule as isDeliverableUrl); "localhost." is localhost. */

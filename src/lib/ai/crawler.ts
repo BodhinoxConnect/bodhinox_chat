@@ -63,8 +63,11 @@ export type CrawlFetchError = 'invalid_url' | 'blocked' | 'timeout' | 'too_large
 export type CrawlFetchResult =
   | { ok: true; status: number; contentType: string; location: string | null; body: Buffer; truncated?: boolean }
   | { ok: false; error: CrawlFetchError }
-/** With `truncate`, a body over `maxBytes` is cut to its first `maxBytes` (truncated: true) instead of failing. */
-export interface CrawlFetchOptions { maxBytes: number; accept: string; truncate?: boolean }
+/**
+ * With `truncate`, a body over `maxBytes` is cut to its first `maxBytes` (truncated: true) instead of failing.
+ * `lookup` replaces safeLookup and must refuse private addresses as it does (answerLookup).
+ */
+export interface CrawlFetchOptions { maxBytes: number; accept: string; truncate?: boolean; lookup?: typeof safeLookup }
 export type CrawlFetcher = (url: string, opts: CrawlFetchOptions) => Promise<CrawlFetchResult>
 
 /** Final dots do not change a name: "localhost." is localhost. */
@@ -90,7 +93,7 @@ export function checkCrawlUrl(raw: string): { ok: true; url: URL } | { ok: false
 }
 
 /** One GET, never following redirects; the body is read to a byte cap within one deadline. */
-export async function crawlFetch(rawUrl: string, { maxBytes, accept, truncate = false }: CrawlFetchOptions,
+export async function crawlFetch(rawUrl: string, { maxBytes, accept, truncate = false, lookup: resolveHost = safeLookup }: CrawlFetchOptions,
   timeoutMs = FETCH_TIMEOUT_MS): Promise<CrawlFetchResult> {
   const checked = checkCrawlUrl(rawUrl)
   if (!checked.ok) return checked
@@ -113,7 +116,7 @@ export async function crawlFetch(rawUrl: string, { maxBytes, accept, truncate = 
       req = client.request(url, {
         method: 'GET',
         headers: { 'User-Agent': CRAWLER_USER_AGENT, Accept: accept, 'Accept-Encoding': 'identity' },
-        ...(isIP(host) ? {} : { lookup: safeLookup as unknown as typeof lookup }),
+        ...(isIP(host) ? {} : { lookup: resolveHost as unknown as typeof lookup }),
       }, (res) => {
         const status = res.statusCode ?? 0
         const location = typeof res.headers.location === 'string' ? res.headers.location : null
