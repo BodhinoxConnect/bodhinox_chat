@@ -255,6 +255,16 @@ export function instagramInsightsEnabled(env: Env = process.env): boolean {
   return instagramEnabled(env) && env.IG_INSIGHTS_ENABLED?.trim() === 'true';
 }
 
+/**
+ * The customer's Instagram profile photo in the inbox (profile-photo.ts). Off by default: profile_pic is never asked for,
+ * no photo is saved and no refresh is queued (a queued one ends without a Meta call), until
+ * INSTAGRAM_PROFILE_PHOTOS_ENABLED=true (with INSTAGRAM_ENABLED). Photos already saved stay until their links expire.
+ * The worker does the work; set it on web and worker like the other switches.
+ */
+export function instagramProfilePhotosEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.INSTAGRAM_PROFILE_PHOTOS_ENABLED?.trim() === 'true';
+}
+
 const CONFIG_ID = /^\d{1,32}$/;
 
 /** The Meta app secret for code exchanges: META_APP_SECRET_PRIMARY, else the first META_APP_SECRET value. */
