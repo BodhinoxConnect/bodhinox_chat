@@ -58,13 +58,13 @@ describe('settings sections per channel', () => {
 describe('SettingsRail', () => {
   it('lists the groups and one entry per channel (ManyChat\'s rail), with no Overview entry', () => {
     const html = render();
-    for (const group of ['you', 'workspace', 'channels', 'inbox', 'khaga', 'connections']) expect(html).toContain(`Settings.groups.${group}`);
+    for (const group of ['you', 'workspace', 'channels', 'inbox', 'khaga', 'shop', 'connections']) expect(html).toContain(`Settings.groups.${group}`);
     for (const group of ['billing', 'automation', 'extensions']) expect(html).not.toContain(`Settings.groups.${group}`);
     // Templates is one screen under Campaigns; Settings no longer lists a copy.
     expect(html).not.toContain('Settings.sections.templates');
     expect(html).not.toContain('Settings.sections.overview');
     for (const section of ['whatsapp', 'instagram', 'workspace', 'integrations', 'payments', 'audit-log', 'inbox', 'assignment', 'quick-replies', 'media',
-      'conversion-events', 'ai-setup', 'ai-channels', 'ai-usage']) expect(html).toContain(`Settings.sections.${section}`);
+      'conversion-events', 'shop-store', 'shop-selling', 'shop-customers', 'shop-other', 'ai-setup', 'ai-channels', 'ai-usage']) expect(html).toContain(`Settings.sections.${section}`);
     expect(html).toContain('Settings.sections.ai<');
     // Currency is part of General; invoices and billing details open from Plan & billing.
     for (const section of ['deals', 'invoices', 'billing-details']) expect(html).not.toContain(`Settings.sections.${section}<`);
@@ -117,7 +117,7 @@ describe('redesign sections', () => {
     expect(railSection('deals')).toBe('workspace');
     expect(railSection('invoices')).toBe('plan');
     expect(railSection('billing-details')).toBe('plan');
-    for (const tab of ['payments', 'connections', 'ads', 'deals', 'media', 'api', 'members', 'workspace', 'integrations', 'audit-log', 'inbox', 'assignment'])
+    for (const tab of ['payments', 'connections', 'ads', 'deals', 'media', 'api', 'members', 'workspace', 'integrations', 'audit-log', 'inbox', 'assignment', 'shop-store'])
       expect(resolveSection(tab)).toBe(tab);
   });
 

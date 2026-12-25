@@ -17,6 +17,8 @@ export interface SectionTab {
   channel?: Channel;
   /** Shown under the "More" tab instead of in the row, so a section shows four tabs plus More (the UI pattern). */
   more?: boolean;
+  /** A page that shows sample data until it is real: the tab carries the Preview pill. */
+  preview?: boolean;
 }
 
 export interface Section {
@@ -77,6 +79,7 @@ export function buildSections(enabled: readonly Channel[] | null | undefined, op
         { href: '/contacts/tags', labelKey: 'tags' },
         { href: '/contacts/fields', labelKey: 'customFields', more: true },
         ...(callingPublicEnabled() ? [{ href: '/contacts/calls', labelKey: 'callHistory', more: true }] : []),
+        { href: '/contacts/companies', labelKey: 'companies', more: true, preview: true },
       ],
     },
     {
@@ -112,7 +115,8 @@ export function buildSections(enabled: readonly Channel[] | null | undefined, op
       tabs: [
         { href: '/pipelines', labelKey: 'pipelines' },
         { href: '/appointments', labelKey: 'appointments' },
-        ...(opts?.tasks ? [{ href: '/tasks', labelKey: 'tasks' }] : []),
+        // P4 UI preview while the tasks switch is off: follow-up tasks (sample data).
+        { href: '/tasks', labelKey: 'tasks', ...(opts?.tasks ? {} : { preview: true }) },
         ...(opts?.tickets ? [{ href: '/tickets', labelKey: 'tickets' }] : []),
       ],
     },

@@ -99,7 +99,10 @@
     "availability": {
       "available": "Disponible",
       "away": "Absent",
-      "awayHint": "Les nouvelles discussions ne vous sont pas attribuées"
+      "awayHint": "Les nouvelles discussions ne vous sont pas attribuées",
+      "busy": "Occupé",
+      "busyHint": "Les nouvelles discussions ne vous sont pas attribuées",
+      "offShift": "Votre service est terminé. Vous apparaissez hors ligne et ne recevez aucune discussion automatiquement."
     },
     "campaigns": "Campagnes",
     "sales": "Ventes",
@@ -145,6 +148,7 @@
     "ads": "Khaga Ads Manager",
     "appointments": "Rendez-vous",
     "tasks": "Tâches",
+    "tickets": "Tickets",
     "catalogue": "Catalogue",
     "storeSettings": "Paramètres de la boutique",
     "groups": {
@@ -208,7 +212,8 @@
     "shopFiles": "Fichiers",
     "shopBlog": "Blog",
     "analyticsCustom": "Mes tableaux de bord",
-    "callHistory": "Historique des appels"
+    "callHistory": "Historique des appels",
+    "companies": "Entreprises"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notifications, 1 non lue} other {Notifications, # non lues}}",
@@ -302,7 +307,7 @@
     },
     "activityFeed": {
       "title": "Activité récente",
-      "viewAll": "Tout afficher →",
+      "viewAll": "Tout afficher",
       "noActivity": "Aucune activité pour le moment",
       "showingOf": "{visible} sur {totalLoaded}{plus} affichés",
       "show": "Afficher",
@@ -507,7 +512,8 @@
       "failed": "Les chiffres de l’activité n’ont pas été chargés.",
       "title": "Votre entreprise",
       "profile": "Voir le profil de l’entreprise",
-      "settings": "Paramètres de l’espace de travail"
+      "settings": "Paramètres de l’espace de travail",
+      "plan": "Forfait"
     },
     "templates": {
       "seeAll": "Tout voir",
@@ -678,6 +684,7 @@
       "bulkMark": "Marquer",
       "bulkMarkUnread": "Marquer comme non lu",
       "deletedMessage": "Message supprimé",
+      "hiddenMessage": "Message masqué",
       "bulkDone": "{count, plural, =0 {Rien à modifier} one {# conversation mise à jour} other {# conversations mises à jour}}",
       "bulkRefused": "{count, plural, one {# conversation a été ignorée, car vous ne pouvez pas la modifier} other {# conversations ont été ignorées, car vous ne pouvez pas les modifier}}",
       "bulkFailed": "Impossible de mettre à jour les conversations. Réessayez.",
@@ -687,6 +694,25 @@
       "bulkConfirmResolve": "Les conversations résolues quittent la vue « Ouvertes ».",
       "loadingMore": "Chargement de la suite",
       "websiteVisitor": "Visiteur du site",
+      "lastMessage": "Dernier message",
+      "lastMessageFrom": "Du",
+      "lastMessageTo": "Au",
+      "presetToday": "Aujourd’hui",
+      "preset7Days": "7 derniers jours",
+      "preset30Days": "30 derniers jours",
+      "lastReplyBy": "Dernière réponse de",
+      "lastReplyAny": "Tout le monde",
+      "lastReplyCustomer": "Client",
+      "lastReplyTeam": "Équipe",
+      "campaign": "Campagne",
+      "anyCampaignReset": "Toutes les discussions",
+      "anyCampaign": "A reçu une campagne",
+      "customField": "Champ personnalisé",
+      "customFieldIs": "Est",
+      "customFieldContains": "Contient",
+      "customFieldSet": "A une valeur",
+      "customFieldValue": "Valeur",
+      "applyFilter": "Appliquer",
       "olderInHistory": "Aucun message au cours des dernières 24 heures. Les discussions plus anciennes sont dans l’historique."
     },
     "messageThread": {
@@ -783,7 +809,11 @@
       "blockBody": "Aucun message automatique, flux ni réponse de l’IA ne lui parviendra et cette conversation sera résolue. Vous pouvez débloquer ce contact à tout moment.",
       "cancel": "Annuler",
       "blockConfirm": "Bloquer",
-      "loadFailed": "Impossible de charger ces messages."
+      "loadFailed": "Impossible de charger ces messages.",
+      "notesOnlyOn": "Afficher uniquement les notes",
+      "notesOnlyOff": "Afficher tous les messages",
+      "notesOnlyBar": "Seules les notes sont affichées",
+      "showAllMessages": "Afficher tous les messages"
     },
     "sessionTimer": {
       "expired": "Expirée",
@@ -792,7 +822,7 @@
       "noCustomerMessages": "Aucun message du client"
     },
     "composer": {
-      "draftHint": "Touchez ✨ pour rédiger une réponse avec l’IA ; vous pourrez la modifier avant l’envoi",
+      "draftHint": "Touchez le bouton IA pour rédiger une réponse ; vous pourrez la modifier avant l’envoi",
       "sessionExpiredHint": "La session de 24 heures a expiré. Utilisez un modèle pour reprendre contact.",
       "templates": "Modèles",
       "readOnlyPlaceholder": "Lecture seule : les lecteurs peuvent consulter mais pas répondre",
@@ -920,7 +950,8 @@
         "sending": "Envoi…",
         "sent": "Envoyé",
         "seen": "Vu"
-      }
+      },
+      "deletedByCustomerKept": "Supprimé par le client"
     },
     "mediaViewer": {
       "counter": "{index} sur {total}",
@@ -944,7 +975,8 @@
       "nothingToCopy": "Rien à copier",
       "copied": "Copié",
       "copyFailed": "Échec de la copie",
-      "createTask": "Créer une tâche"
+      "createTask": "Créer une tâche",
+      "hide": "Masquer pour l’équipe"
     },
     "replyQuote": {
       "photo": "[Photo]",
@@ -956,7 +988,8 @@
       "location": "[Position]",
       "template": "[Modèle]",
       "message": "[Message]",
-      "cancelReply": "Annuler la réponse"
+      "cancelReply": "Annuler la réponse",
+      "hidden": "Message masqué"
     },
     "templatePicker": {
       "allCategories": "Toutes",
@@ -1415,6 +1448,7 @@
       "title": "Dossiers",
       "spam": "Spam",
       "fromAds": "Depuis des pubs",
+      "blocked": "Bloqués",
       "history": "Historique",
       "historyHint": "Le client n'a pas écrit depuis 24 heures. Sur WhatsApp, envoyez un modèle pour reprendre la conversation."
     },
@@ -1510,7 +1544,8 @@
           "form": "Formulaire du site",
           "flow": "Flux",
           "bulk": "Modification groupée",
-          "system": "Système"
+          "system": "Système",
+          "popup": "Pop-up du site web"
         },
         "policyVersion": "Texte de confidentialité {version}",
         "loadFailed": "Impossible de charger l’historique du consentement. Réessayez."
@@ -1648,7 +1683,14 @@
       "started": "Conversation avec {name} démarrée",
       "cancel": "Annuler",
       "start": "Démarrer la conversation",
-      "whatsappUser": "Utilisateur WhatsApp"
+      "whatsappUser": "Utilisateur WhatsApp",
+      "noChatYet": "Aucune discussion avec ce numéro pour l’instant.",
+      "newNumberTitle": "Écrire au {number}",
+      "newNumberSub": "Nouveau numéro. La discussion commence par un modèle approuvé.",
+      "hintNewNumber": "Envoie un modèle approuvé au {to} et enregistre le numéro comme contact.",
+      "newNumberNeedsPlus": "Pour écrire à un nouveau numéro, saisissez-le avec + et l’indicatif du pays, par exemple +91 98765 43210.",
+      "maybeSent": "Le modèle a peut-être été envoyé, mais nous n’avons pas pu le confirmer. Vérifiez la boîte de réception avant d’en envoyer un autre.",
+      "savedAs": "Ce numéro est déjà enregistré sous {number}. Recommencez pour écrire à ce contact."
     },
     "whatsappPay": {
       "title": "WhatsApp Pay",
@@ -1730,6 +1772,79 @@
         "suspended": "Votre espace de travail est suspendu, rien n’a donc été envoyé à WhatsApp.",
         "meta_error": "WhatsApp a refusé la demande."
       }
+    },
+    "hiddenMessage": {
+      "hiddenBy": "Masqué pour l’équipe par {name}",
+      "show": "Afficher",
+      "collapse": "Réduire",
+      "unhide": "Ne plus masquer",
+      "confirmTitle": "Masquer ce message pour l’équipe ?",
+      "confirmBody": "Les agents ne le verront plus. Les admins pourront toujours l’afficher. Le client l’a toujours : WhatsApp et Instagram ne permettent pas à une entreprise de supprimer un message chez le client.",
+      "confirm": "Masquer",
+      "hidden": "Message masqué pour l’équipe",
+      "shown": "Message de nouveau visible par l’équipe",
+      "failed": "Impossible de modifier ce message. Réessayez."
+    },
+    "chatExport": {
+      "title": "Exporter la discussion",
+      "description": "Enregistrez cette discussion dans un fichier.",
+      "format": "Format",
+      "formats": {
+        "csv": "CSV",
+        "xlsx": "Excel",
+        "txt": "Texte brut"
+      },
+      "from": "Du",
+      "to": "Au",
+      "rangeHint": "Laissez vide pour toute la discussion.",
+      "media": "Inclure les photos et les fichiers (zip)",
+      "mediaHint": "Les fichiers les plus récents, jusqu’à {mb, number} Mo ou 500 fichiers.",
+      "download": "Télécharger",
+      "prepare": "Préparer l’export",
+      "recent": "Exports récents",
+      "withFiles": "avec fichiers",
+      "range": {
+        "all": "Toute la discussion",
+        "between": "{from} – {to}",
+        "from": "À partir du {from}",
+        "to": "Jusqu’au {to}"
+      },
+      "status": {
+        "queued": "En préparation",
+        "running": "En préparation",
+        "ready": "Prêt",
+        "failed": "Échec",
+        "expired": "Expiré"
+      },
+      "skipped": "{count, plural, one {# fichier exclu (taille limite ou fichier plus stocké)} other {# fichiers exclus (taille limite ou fichiers plus stockés)}}",
+      "truncated": "Seuls les messages les plus récents sont inclus.",
+      "expires": "Expiration du lien : {time}",
+      "saved": "Enregistré sous {name}",
+      "preparing": "Nous préparons le fichier. Il apparaîtra ci-dessous.",
+      "longChat": "Cette discussion est longue. Nous préparons le fichier ; il apparaîtra ci-dessous.",
+      "errors": {
+        "not_found": "Vous n’avez plus accès à cette discussion ou à cet export.",
+        "invalid_request": "Vérifiez les dates et réessayez.",
+        "too_large": "Cette discussion est trop longue pour être téléchargée en une fois.",
+        "too_many_pending": "Vous avez déjà 3 exports en préparation. Attendez que l’un d’eux se termine.",
+        "storage_not_configured": "Impossible de préparer les exports : le stockage de fichiers n’est pas configuré sur ce serveur.",
+        "email_unavailable": "L’e-mail n’est pas configuré sur ce serveur. Exportez sans le lien par e-mail.",
+        "not_ready": "Cet export n’est pas prêt, ou son lien a expiré.",
+        "not_available": "Votre accès a changé depuis la création de ce fichier. Exportez de nouveau la discussion.",
+        "rate_limited": "Trop de demandes. Réessayez dans une minute.",
+        "failed": "Impossible d’exporter cette discussion. Réessayez."
+      },
+      "email": {
+        "option": "M’envoyer un lien par e-mail quand c’est prêt",
+        "hint": "Envoyé à votre adresse de connexion. Le lien fonctionne pendant {hours, number} heures et vous devez être connecté.",
+        "subject": "Votre export de discussion est prêt",
+        "body": "L’export de discussion que vous avez demandé est prêt. Connectez-vous pour le télécharger :",
+        "footer": "Vous seul pouvez ouvrir ce lien. Il cesse de fonctionner 24 heures après la création du fichier."
+      }
+    },
+    "productInquiry": {
+      "label": "Question sur ce produit",
+      "notFound": "Produit introuvable"
     }
   },
   "Contacts": {
@@ -2070,7 +2185,9 @@
         "shop_spend": "Dépenses en boutique",
         "shop_order_date": "Date de commande en boutique",
         "shop_bought": "Achat en boutique",
-        "shop_rfm": "Meilleurs clients"
+        "shop_rfm": "Meilleurs clients",
+        "campaign_button": "A appuyé sur un bouton de campagne",
+        "form_answer": "A répondu à une question de formulaire"
       },
       "ops": {
         "has_any": "a l’un de",
@@ -2100,7 +2217,9 @@
         "open": "est ouverte (a écrit au cours des dernières 24 heures)",
         "closed": "est fermée",
         "bought": "a acheté",
-        "not_bought": "n’a jamais acheté"
+        "not_bought": "n’a jamais acheté",
+        "tapped": "a appuyé sur",
+        "answered": "a répondu"
       },
       "noLists": "Aucune liste pour le moment",
       "campaignLabel": "Campagne",
@@ -2178,6 +2297,13 @@
           "big_spenders": "Ce sont ceux qui dépensent le plus. Proposez un accès anticipé ou une gamme premium plutôt qu’une remise."
         }
       },
+      "chooseButton": "Choisir un bouton",
+      "noReplyButtons": "Le modèle de cette campagne n’a pas de bouton de réponse",
+      "chooseForm": "Choisir un formulaire",
+      "chooseQuestion": "Choisir une question",
+      "chooseAnswer": "Choisir une réponse",
+      "buttonTapped": "a appuyé sur « {button} »",
+      "notListed": "(n’est plus dans la liste)",
       "add": "Ajouter un segment",
       "fieldGroups": {
         "tags": "Étiquettes et listes",
@@ -2499,11 +2625,18 @@
         "deletedItem": "un élément supprimé",
         "subscribed": "abonné",
         "unsubscribed": "désabonné",
+        "freeze": "Figer en liste",
+        "frozenDone": "Liste « {name} » créée avec {count, plural, one {# personne} other {# personnes}}",
+        "frozenQueued": "Copie des personnes dans « {name} ». La liste sera bientôt prête.",
+        "freezeFailed": "Impossible de figer le segment",
+        "openLists": "Ouvrir les listes",
         "saved": "Segments enregistrés"
       },
       "listsTab": {
         "emptyTitle": "Aucune liste pour le moment",
-        "emptyText": "Choisissez des contacts à la main pour former une liste, puis écrivez-lui ou exportez-la."
+        "emptyText": "Choisissez des contacts à la main pour former une liste, puis écrivez-lui ou exportez-la.",
+        "copying": "Copie des personnes…",
+        "copyFailed": "La copie a échoué. Supprimez cette liste et figez de nouveau le segment."
       },
       "fieldsTab": {
         "hint": "Les champs personnalisés s’affichent sur chaque contact et peuvent être utilisés dans les segments.",
@@ -2609,7 +2742,13 @@
           "updated": "Mis à jour",
           "skipped": "Ignorés, déjà présents"
         },
-        "fieldsRejected": "{count, plural, one {# valeur personnalisée ne convenait pas à son champ et a été ignorée} other {# valeurs personnalisées ne convenaient pas à leurs champs et ont été ignorées}}"
+        "fieldsRejected": "{count, plural, one {# valeur personnalisée ne convenait pas à son champ et a été ignorée} other {# valeurs personnalisées ne convenaient pas à leurs champs et ont été ignorées}}",
+        "addToList": "Ajouter tout le monde à une liste",
+        "noList": "Aucune liste",
+        "newList": "Nouvelle liste…",
+        "newListName": "Nom de la nouvelle liste",
+        "listedCount": "{count, plural, one {# personne ajoutée} other {# personnes ajoutées}} à « {name} »",
+        "listCreateFailed": "Impossible de créer la liste"
       },
       "whatsappUser": "Utilisateur WhatsApp",
       "view": "Affichage",
@@ -2617,7 +2756,8 @@
       "layoutTable": "Tableau",
       "layoutList": "Liste",
       "countLabel": "{count, plural, one {# contact} other {# contacts}}",
-      "selectContact": "Sélectionner un contact"
+      "selectContact": "Sélectionner un contact",
+      "layout": "Disposition"
     },
     "activity": {
       "title": "Activité",
@@ -2763,7 +2903,11 @@
       "ai-setup": "Configuration de l’IA",
       "ai": "Comportement de l’IA",
       "ai-channels": "Canaux de l’IA",
-      "ai-usage": "Utilisation de l’IA"
+      "ai-usage": "Utilisation de l’IA",
+      "shop-store": "Boutique",
+      "shop-selling": "Vente",
+      "shop-customers": "Clients",
+      "shop-other": "Autre"
     },
     "groups": {
       "account": "Compte",
@@ -3322,7 +3466,13 @@
       "saveFailed": "Échec de l’enregistrement. Réessayez.",
       "loadFailed": "Impossible de charger les paramètres d’attribution.",
       "openNow": "{count, plural, =1 {# ouverte actuellement} other {# ouvertes actuellement}}",
-      "noLimit": "Aucune limite"
+      "noLimit": "Aucune limite",
+      "methodTitle": "Qui reçoit la prochaine discussion",
+      "methodHelp": "Utilisé quand les discussions sont réparties équitablement, et par les règles qui les partagent entre plusieurs agents ou une équipe.",
+      "method_round_robin": "À tour de rôle",
+      "method_fewest_open": "L’agent qui a le moins de discussions ouvertes",
+      "ownerAuto": "Faire de la personne attribuée le responsable du contact",
+      "ownerAutoHint": "Seulement si le contact n’a pas encore de responsable. Un responsable que vous avez choisi n’est jamais remplacé."
     },
     "visibility": {
       "title": "Ce que les agents peuvent voir",
@@ -3354,6 +3504,14 @@
       "blockedWordsInvalid": "Utilisez jusqu’à {max} mots ou expressions, de 2 à {length} caractères chacun.",
       "save": "Enregistrer",
       "saved": "Protection contre le spam enregistrée"
+    },
+    "deletedMessages": {
+      "title": "Messages supprimés par un client",
+      "description": "Ce qui se passe quand un client supprime un message WhatsApp. Si vous le conservez, vous stockez du texte et des fichiers que le client a retirés. Les messages annulés sur Instagram sont toujours effacés.",
+      "erase": "Effacer le message",
+      "keep": "Conserver le message et le marquer comme supprimé",
+      "save": "Enregistrer",
+      "saved": "Paramètre des messages supprimés enregistré"
     },
     "hoursTitle": "Horaires de travail",
     "hoursDescription": "Quand votre équipe est disponible, ce que reçoivent les clients en dehors des horaires et quand une réponse tardive déclenche une alerte.",
@@ -3416,7 +3574,7 @@
     },
     "automation_notice": {
       "label": "Avis d’automatisation",
-      "description": "L’étape Prévenir l’équipe d’une automatisation vous signale une conversation."
+      "description": "L’étape Prévenir l’équipe d’une automatisation vous signale une conversation. Les propriétaires et administrateurs reçoivent aussi ici les alertes publicitaires : un nouveau lead, une publicité refusée ou une règle publicitaire."
     },
     "webhook_disabled": {
       "label": "Webhooks désactivés",
@@ -3625,7 +3783,16 @@
       "dangerTitle": "Quitter ou supprimer",
       "localTime": "Heure locale",
       "openToday": "Ouvert aujourd’hui",
-      "alwaysOpen": "Toujours ouvert"
+      "alwaysOpen": "Toujours ouvert",
+      "actions": {
+        "cloneTitle": "Cloner l’espace de travail",
+        "cloneHint": "Copier tout le contenu dans un autre espace de travail",
+        "clone": "Cloner cet espace de travail",
+        "templateTitle": "Utiliser comme modèle",
+        "templateHint": "Créez une copie de cet espace de travail à un instant donné et partagez-la par lien",
+        "template": "Créer un modèle d’espace de travail",
+        "soon": "Bientôt"
+      }
     },
     "notifications": {
       "checkFields": "Vérifiez les champs signalés",
@@ -3775,6 +3942,10 @@
           "name": "Clés API",
           "text": "Permettez à vos propres applications d’envoyer des messages et de lire des données."
         },
+        "crm": {
+          "name": "CRM",
+          "text": "Envoyez les nouveaux contacts à votre CRM."
+        },
         "mailchimp": {
           "text": "Envoyez des contacts vers votre audience e-mail."
         },
@@ -3820,6 +3991,25 @@
       "zh": "Chinois (中文)"
     },
     "languagePartialHint": "Dans cette langue, certains écrans sont encore en anglais.",
+    "sendGuard": {
+      "title": "Heures calmes et limite marketing",
+      "quietHours": "Retenir les messages marketing automatiques la nuit",
+      "zoneNote": "Utilise le fuseau horaire du contact quand son pays n’en a qu’un, sinon celui de l’espace de travail ({zone}).",
+      "from": "De",
+      "until": "À",
+      "weeklyLimit": "Messages marketing par personne sur 7 jours",
+      "noLimit": "Aucune limite",
+      "scope": "S’applique aux modèles marketing envoyés par les campagnes, les séquences, les flux, les règles et les messages d’événements de la boutique. Les rappels de panier, de navigation, de prix et de stock, les demandes d’avis et les autres messages intégrés de la boutique ne sont pas encore concernés.",
+      "neverHeld": "Jamais retenus ni comptés : les réponses dans une discussion ouverte (y compris un flux ou une règle qui répond dans les 15 minutes suivant le message du client), les modèles utilitaires et d’authentification, et les messages que votre équipe envoie à la main.",
+      "alreadyWaiting": "Un message déjà en attente garde son heure prévue quand vous modifiez ces paramètres.",
+      "save": "Enregistrer",
+      "saved": "Paramètres enregistrés",
+      "saveFailed": "Impossible d’enregistrer. Réessayez.",
+      "invalidQuietHours": "Choisissez des heures de début et de fin différentes.",
+      "missingTime": "Saisissez une heure pour « {field} ».",
+      "invalidLimit": "Saisissez un nombre entier de 1 à {max}, ou laissez vide pour ne pas fixer de limite.",
+      "adminOnly": "Seuls les admins et les propriétaires peuvent modifier ce paramètre."
+    },
     "consentKeywords": {
       "title": "Mots-clés de désinscription et d’inscription",
       "optOut": "Se désinscrire (STOP)",
@@ -3863,6 +4053,145 @@
       "policyVersionHelp": "Un court libellé pour votre texte actuel, par exemple 2027-01. Il est enregistré avec chaque nouvelle inscription.",
       "policySaved": "Portée de la désinscription enregistrée",
       "invalidPolicy": "Choisissez une option et limitez le libellé de version à 40 caractères."
+    },
+    "soon": {
+      "chip": "Bientôt",
+      "billing": {
+        "title": "Facturation",
+        "wallet": {
+          "title": "Portefeuille",
+          "hint": "Ajoutez des fonds pour les messages WhatsApp. Solde : 0 $",
+          "action": "Ajouter des fonds"
+        },
+        "autorefill": {
+          "title": "Recharge automatique",
+          "hint": "Recharger automatiquement le portefeuille quand le solde est bas",
+          "action": "Activer"
+        },
+        "invoices": {
+          "title": "Informations de facturation",
+          "hint": "Nom et adresse de l’entreprise imprimés sur vos factures",
+          "action": "Modifier les informations"
+        },
+        "history": {
+          "title": "Historique de facturation",
+          "hint": "Téléchargez vos anciennes factures",
+          "action": "Voir l’historique"
+        },
+        "paymentMethod": {
+          "title": "Moyen de paiement",
+          "hint": "La carte utilisée pour votre forfait",
+          "action": "Mettre à jour"
+        }
+      },
+      "inbox": {
+        "title": "Conversations",
+        "start": {
+          "title": "Début de conversation",
+          "hint": "Tout message démarre une conversation, ou un membre de l’équipe l’ouvre lui-même",
+          "action": "Tout message"
+        },
+        "closeAll": {
+          "title": "Fermer toutes les conversations attribuées",
+          "hint": "Fermer chaque conversation ouverte attribuée à quelqu’un",
+          "action": "Tout fermer"
+        },
+        "sound": {
+          "title": "Notifications sonores",
+          "hint": "Émettre un son pour les nouveaux messages dans la boîte de réception",
+          "action": "Activer"
+        }
+      },
+      "notifications": {
+        "title": "Autres façons d’être notifié",
+        "telegram": {
+          "title": "Telegram",
+          "hint": "Recevez les notifications dans Telegram",
+          "action": "S’abonner avec Telegram"
+        },
+        "phone": {
+          "title": "Numéro de téléphone",
+          "hint": "Recevez les notifications par SMS sur votre téléphone",
+          "action": "Ajouter un numéro"
+        }
+      },
+      "channels": {
+        "title": "Autres canaux",
+        "messenger": {
+          "title": "Messenger",
+          "hint": "Vendez des produits, prenez des rendez-vous et recueillez des contacts dans Messenger",
+          "action": "Connecter"
+        },
+        "tiktok": {
+          "title": "TikTok",
+          "hint": "Automatisez les réponses à votre audience TikTok",
+          "action": "Connecter"
+        },
+        "sms": {
+          "title": "SMS",
+          "hint": "Envoyez des rappels, des promotions et des actualités par SMS",
+          "action": "Connecter"
+        },
+        "email": {
+          "title": "E-mail",
+          "hint": "Lancez des campagnes par e-mail pour faire revenir vos clients",
+          "action": "Connecter"
+        },
+        "telegram": {
+          "title": "Telegram",
+          "hint": "Créez des automatisations pour votre audience Telegram",
+          "action": "Connecter"
+        }
+      },
+      "instagram": {
+        "title": "Autres paramètres Instagram",
+        "defaultReply": {
+          "title": "Réponse par défaut",
+          "hint": "Envoyée quand le message d’un contact ne correspond à aucun mot-clé ni aucune automatisation",
+          "action": "Configurer"
+        },
+        "mainMenu": {
+          "title": "Menu principal",
+          "hint": "Le menu en haut à droite des messages privés",
+          "action": "Modifier"
+        },
+        "starters": {
+          "title": "Amorces de conversation",
+          "hint": "Questions sur lesquelles les contacts peuvent appuyer pour démarrer une discussion",
+          "action": "Modifier"
+        },
+        "storyMention": {
+          "title": "Réponse aux mentions en story",
+          "hint": "Remerciez les personnes qui vous mentionnent dans une story",
+          "action": "Configurer"
+        }
+      },
+      "whatsapp": {
+        "title": "Autres paramètres WhatsApp",
+        "username": {
+          "title": "Nom d’utilisateur WhatsApp",
+          "hint": "Permettez aux clients de vous joindre par un nom d’utilisateur plutôt que par votre numéro",
+          "action": "Demander un nom d’utilisateur"
+        },
+        "defaultReply": {
+          "title": "Réponse par défaut",
+          "hint": "Envoyée quand le message d’un contact ne correspond à aucun mot-clé ni aucune automatisation",
+          "action": "Configurer"
+        },
+        "optOut": {
+          "title": "Automatisation de désinscription",
+          "hint": "S’exécute quand un contact se désinscrit",
+          "action": "Configurer"
+        }
+      },
+      "display": {
+        "title": "Affichage",
+        "subscribedOnly": {
+          "title": "Afficher uniquement les contacts abonnés",
+          "hint": "Masquer les contacts désabonnés et les visiteurs",
+          "action": "Activer"
+        }
+      }
     }
   },
   "UiKit": {
@@ -3921,6 +4250,7 @@
       "campaign": "Message de campagne",
       "scheduled_reply": "Réponse planifiée",
       "instagram_comment": "Action sur un commentaire Instagram",
+      "crm": "Contact envoyé à votre CRM",
       "other": "Message"
     },
     "reasons": {
@@ -3988,12 +4318,17 @@
       "booking-settings": "Paramètres de réservation",
       "needs-review": "À vérifier",
       "consent-keywords": "Mots-clés de désinscription",
+      "send-guard": "Heures calmes et limite marketing",
       "assignment-mode": "Mode d’attribution",
       "accent-color": "Couleur d’accentuation",
       "invoices": "Factures",
       "billing-details": "Informations de facturation",
       "workspace-attributes": "Attributs de l’espace de travail",
-      "consent-policy": "Portée de la désinscription et texte de confidentialité"
+      "consent-policy": "Portée de la désinscription et texte de confidentialité",
+      "shop-store": "Boutique",
+      "shop-selling": "Vente",
+      "shop-customers": "Clients",
+      "shop-other": "Autre"
     }
   },
   "Workspaces": {
@@ -4039,7 +4374,13 @@
     "label": "Annonce de Bodhinox",
     "learnMore": "En savoir plus",
     "newTab": "(s’ouvre dans un nouvel onglet)",
-    "dismiss": "Fermer l’annonce"
+    "dismiss": "Fermer l’annonce",
+    "incident": {
+      "degraded": "Certaines fonctionnalités sont lentes",
+      "partial_outage": "Certaines fonctionnalités ne marchent pas",
+      "major_outage": "Une panne majeure touche l’application",
+      "link": "Voir la page d’état"
+    }
   },
   "SupportLink": {
     "notifications": {

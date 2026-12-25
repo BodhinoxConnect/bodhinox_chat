@@ -38,6 +38,7 @@ import { RateCardEditor } from '@/components/settings/rate-card-editor';
 import { AiBehaviourSection, AiChannelsSection, AiSetupSection, AiUsageSection } from '@/components/settings/ai-sections';
 import { PrivacySection } from '@/components/settings/privacy/privacy-section';
 import { WorkspaceAttributesSettings } from '@/components/settings/workspace-attributes-settings';
+import { StoreSettingsPanel } from '@/components/commerce/settings/store-settings-panel';
 import { NeedsReviewPanel } from '@/components/settings/needs-review-panel';
 import { authFetch } from '@/lib/auth/client';
 import { HelpLink } from '@/components/help/help-link';
@@ -48,6 +49,7 @@ import { SETTINGS_INDEX, type SettingsIndexEntry } from '@/lib/settings/settings
 import {
   hiddenSections,
   railSection,
+  SHOP_SECTIONS,
   resolveSection,
   SECTION_META,
   visibleSection,
@@ -147,6 +149,8 @@ function SettingsPageInner() {
   useEffect(() => {
     if (movedTo) router.replace(movedTo);
   }, [movedTo, router]);
+  // Settings › Shop: the store's own forms report unsaved edits here, so the rail can ask before leaving.
+  const [shopDirty, setShopDirty] = useState(false);
   // An old link to a chat-assignment card (?tab=inbox#automation-pause) opens Chat assignment,
   // which holds those cards now; the hash is kept so the card scrolls into view.
   useEffect(() => {
@@ -183,7 +187,7 @@ function SettingsPageInner() {
   }, [ready]);
 
   /** Leaving with unsaved changes drops them: ask first. */
-  const mayLeave = async () => unsavedSections.size === 0
+  const mayLeave = async () => (unsavedSections.size === 0 && !shopDirty)
     || confirm({ title: tLeave('leaveConfirm'), confirmLabel: tLeave('leave'), destructive: true });
   /** Opens an app's page inside Integrations or Payment providers; Back returns to the list. */
   const openApp = (tab: 'integrations' | 'payments') => (app: string) => {
@@ -198,6 +202,8 @@ function SettingsPageInner() {
     if (href) { router.push(href); return true; }
     const params = new URLSearchParams(searchParams.toString());
     params.set('tab', next);
+    // A store section picked in one Shop group does not carry over to another page.
+    params.delete('section');
     for (const param of APP_PARAMS) params.delete(param);
     // Each section is a step, as in System Settings: the back arrow returns to the one before.
     // The page is drawn in the browser, so only the address changes; asking the server again kept people waiting.
@@ -329,7 +335,18 @@ function SettingsPageInner() {
         }} />
       </div>
     ),
+    ...shopPanels(),
   };
+
+  function shopPanels(): Record<keyof typeof SHOP_SECTIONS, ReactNode> {
+    const panel = (id: keyof typeof SHOP_SECTIONS) => (
+      <div key={`${accountId}-${id}`} data-support-area="settings.shop">
+        <SettingsPanelHead title={t(`sections.${id}`)} dirty={shopDirty} />
+        <StoreSettingsPanel embedded={{ group: SHOP_SECTIONS[id], onDirtyChange: setShopDirty, onOpenGeneral: () => select('shop-store') }} />
+      </div>
+    );
+    return { 'shop-store': panel('shop-store'), 'shop-selling': panel('shop-selling'), 'shop-customers': panel('shop-customers'), 'shop-other': panel('shop-other') };
+  }
 
   const listProps = {
     active: extra ?? railSection(section), onSelect: select, extraItems, onSelectExtra: () => select(REVIEW_SECTION), hidden, unsaved,

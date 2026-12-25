@@ -17,6 +17,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { canEditSettings, canSendMessages } from '@/lib/auth/roles';
 import { movedTabHref, requestedTab, visibleAgentTabs, type AgentTab } from '@/components/agents/agent-tabs';
 import { KhagaMini } from '@/components/ai/alive/khaga-mini';
+import { AiSkillsPreview } from '@/components/agents/preview/ai-preview';
 
 type Tab = AgentTab;
 
@@ -125,6 +126,8 @@ export default function AgentsPage() {
               )}
               <AgentsPanel canEdit={canEdit} canTest={canSend} newRequest={newAgent} onOpenSetup={openSetup}
                 onOpenChannels={() => router.push('/settings?tab=ai-channels')} />
+              {/* P4 UI preview: more things the agent can do (not saved yet); each card carries the Preview pill. */}
+              <div className="mt-6"><AiSkillsPreview /></div>
             </div>
           )}
 

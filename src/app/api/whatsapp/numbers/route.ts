@@ -24,6 +24,7 @@ import { requireSession } from '@/lib/auth/session';
 import { tenantOf } from '@/lib/audience/http';
 import { isPlatformAdmin } from '@/lib/billing/prices';
 import { withTenant } from '@/lib/db/tenant';
+import { demoPhoneNumber } from '@/lib/whatsapp/demo-business-profile';
 import { toNumberDto } from '@/lib/whatsapp/number-admin';
 import { listNumbers, loadSetupProgress, needsSetupChecklist } from '@/lib/whatsapp/numbers';
 import { allowsNumber, loadChannelAccess } from '@/lib/inbox/channel-access';
@@ -49,7 +50,7 @@ export async function GET(request: Request) {
         // The number's own phone only for numbers this member may work on.
         return {
           ...toNumberDto(n),
-          display_phone_number: accessible ? (n.display_phone_number ?? null) : null,
+          display_phone_number: accessible ? (n.display_phone_number ?? demoPhoneNumber(n)) : null,
           accessible,
           setup: progress.get(n.id) ?? null,
         };

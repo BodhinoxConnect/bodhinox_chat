@@ -37,20 +37,27 @@ For a new Railway production workspace, deploy and verify the web/worker first, 
 
 ## 3. Find your way around the application
 
-| Page | Purpose | First useful action |
-| --- | --- | --- |
-| Dashboard `/dashboard` | Conversation, contact, message and deal overview | Review activity after adding data |
-| Inbox `/inbox` | Read/reply, assign conversations, mark unread/status, use media/templates and human handoff | Open an incoming conversation; assign it to a teammate |
-| Notifications `/notifications` | Work alerts | Review new items; enable browser notifications if desired |
-| Contacts `/contacts` | Customer records, CSV import, search, tags and custom fields | Add one test contact with an authorized phone number |
-| Pipelines `/pipelines` | Sales stages, deal cards, values and analytics | Add a deal linked to that contact |
-| Broadcasts `/broadcasts` | Template campaign wizard, delivery status and retries | Start with one opted-in test recipient |
-| Automations `/automations` | Event/keyword/schedule rules and logs | Clone a starter automation, then review its steps |
-| Flows `/flows` | Multi-step conversation journeys and run history | Clone Welcome menu or build a keyword flow |
-| Khaga AI `/agents` | Agents, Knowledge, Activity, Quality, Learnings (Activity and Quality for admins). AI setup, behaviour, channels and usage are in Settings | Follow the setup card, then **Add agent** |
-| Settings `/settings` | You, Workspace, Channels, Inbox, Khaga AI (AI setup, AI behaviour, AI channels, AI usage), Connections. Switches and choices save at once; typed changes wait for the **Save** bar at the bottom | Configure owner security and WhatsApp |
+The sidebar has three groups. Each section shows up to four tabs; the rest sit under **More** (Khaga AI shows all five of its tabs in one row, with no More menu). Pages that still show sample data carry a **Preview** label.
 
-Owner and admin can manage account-wide settings and team members. Agent can work on operational records, messages, deals and workflows. Viewer is read-only. The **Team members** page is for human agents; the **Agents** page is for AI configuration. Owner-only operations include ownership transfer and account deletion. In production, privileged owner/admin access requires MFA.
+| Group | Section | Tabs (More in brackets) | First useful action |
+| --- | --- | --- | --- |
+| Work | Home `/dashboard` | Shortcuts, banners, channel health, setup checklist | Follow the setup checklist |
+| Work | Inbox `/inbox` | One list for WhatsApp and Instagram; one warning banner at a time ("N more" shows the rest) | Open an incoming conversation; assign it to a teammate |
+| Work | Contacts `/contacts` | All contacts, Segments, Lists, Tags (Custom fields, Companies *Preview*) | Add one test contact; narrow the list with **Filters** |
+| Grow | Campaigns `/broadcasts` | All campaigns, Templates, Forms | Add a template and send it for review |
+| Grow | Khaga Ads Manager `/ads` | Side menu: Ads, Ads agent (admins), Campaigns, Results, Leads (switch: From forms, From chats), Forms, Audiences, Rules, Conversions (admins), Setup | Follow the setup steps on the page |
+| Grow | Automation `/automation` | Automations, Always-on replies, Keywords (Sequences, Rules) | **Add automation**; filter the list with **Filters** |
+| Grow | Khaga AI `/agents` | Agents, Knowledge, Activity, Quality, Learnings (Activity and Quality for admins) | Follow the setup card, then **Add agent** |
+| Sell | Leads `/pipelines` | Pipelines, Appointments, Tasks *Preview* | Add a lead to a pipeline |
+| Sell | Orders `/commerce/orders` | Orders (switch: Orders, Returns, Quotes), Payments (switch: Payment links, Received payments; Exceptions and Reconciliation in the "..." menu), More (Customers, Abandoned carts) | Add an order |
+| Sell | Products `/commerce/catalogue` | Products, Categories, Collections, Stock (WhatsApp sync) | Add a product; Meta catalogue is in the "..." menu |
+| Sell | Online store `/commerce/store` | Store, Discounts, Blog, Reviews, More (Files, Store settings) | Open the store builder |
+| | Analytics `/analytics` | Overview, My dashboards, Conversations, Store (under More: Campaign results, Team, Reports) | Pick a period |
+| | Settings `/settings` | You, Workspace, Channels, Inbox, Khaga AI (AI setup, AI behaviour, AI channels, AI usage), Shop, Connections. Switches and choices save at once; typed changes wait for the **Save** bar at the bottom | Configure owner security and WhatsApp |
+
+Old links still work: `/commerce/settings?section=…` opens Settings › Shop, `/settings?tab=tags` and `?tab=custom-fields` open the Contacts pages, `/settings?tab=ads` opens the Meta card inside Settings › Integrations, and `/agents?tab=setup|features|channels|usage` open the AI pages now in Settings.
+
+Owner and admin can manage account-wide settings and team members. Agent can work on operational records, messages, deals and workflows. Viewer is read-only. The **Team** page in Settings is for people; **Khaga AI** is for AI agents. Owner-only operations include ownership transfer and account deletion. In production, privileged owner/admin access requires MFA.
 
 **Quick chats in the inbox.** A row of up to ten avatars sits above the chat list (in the top bar on a computer) so you can jump to a chat in one click. Your pinned chats always come first, marked with a pin. Use the menu beside the row to choose who fills the rest: **Expiring soon** (chats waiting for your reply, the 24-hour window closing soonest first; the default), **Most recent**, **Unread**, **Assigned to me** or **Pinned only**. Your choice is yours alone and follows you to every device. Five avatars show at a time: use the arrows on a computer, or swipe on a phone or tablet. The ring around an avatar drains as the customer's 24-hour window runs out (green, then amber under 2 hours, red under 30 minutes); a thin grey ring means the window has closed. Hover an avatar to see the name and time left. With the keyboard, Tab reaches the row once, then the arrow keys, Home and End move between avatars and Enter opens the chat.
 
@@ -108,9 +115,9 @@ For businesses that already manage their own WhatsApp app in Meta for Developers
 
 1. In **Contacts → Tags**, create `New lead`, `Qualified`, and `Follow-up`. Add any custom fields you need in **Contacts → Custom fields**, such as `Product interest`.
 2. In **Contacts**, add one test contact (for example, *Asha Rao*) with the correct country-code phone number. Add `New lead`; optionally import a small, consented CSV. Search and phone identity matching help prevent duplicate records.
-3. In **Pipelines**, the first workspace can seed a default pipeline with **New lead → Qualified → Proposal sent → Negotiation → Won**. Owner/admin can use pipeline settings to rename, add, reorder or remove empty stages. Choose a currency in **Settings → General**.
-4. Choose **Add Deal**, for example `Asha — Annual plan`, value `₹25,000`, link Asha's contact, select **New lead**, assign an agent and add an expected close date. Move the deal across the board as sales work advances; open it to edit value, notes, outcome or linked conversation. Pipeline analytics summarize the board.
-5. In **Settings → Team members**, create a one-time invitation link for an `agent`, `admin` or `viewer`; choose expiry (1, 7 or 30 days). Copy/share it immediately. A new invitee signs up from the link and, after verifying their email, signs in straight into your workspace as that role; an existing user signs in from the link and accepts. People in several workspaces return to the one they used last. An agent can take the conversation, manually reply, and update the deal. Manual sending pauses bot/flow replies for that conversation until someone explicitly resumes automation.
+3. In **Pipelines**, the first workspace can seed a default pipeline with **New lead → Qualified → Proposal sent → Negotiation → Won**. Owner/admin can open the **…** menu and choose **Manage pipeline** to rename, add, reorder or remove empty stages. Choose a currency in **Settings → General**.
+4. Choose **Add lead**, for example `Asha — Annual plan`, value `₹25,000`, link Asha's contact, select **New lead**, assign an agent and set the **Close date**. Move the lead across the board as sales work advances; open it to edit value, notes, outcome or linked conversation. Pipeline analytics summarize the board.
+5. In **Settings → Team members**, create a one-time invitation link for an `agent`, `admin` or `viewer`; choose expiry (1, 7 or 30 days). Copy/share it immediately. A new invitee signs up from the link and, after verifying their email, signs in straight into your workspace as that role; an existing user signs in from the link and accepts. People in several workspaces return to the one they used last. An agent can take the conversation, manually reply, and update the lead. Manual sending pauses bot/flow replies for that conversation until someone explicitly resumes automation.
 
 ## 6. Create a visual Flow
 
@@ -131,7 +138,7 @@ Example journey: `pricing` → buttons `Basic` / `Enterprise` → `Enterprise` a
 
 ## 7. Create an Automation
 
-The **Automation** section has five tabs, each covering WhatsApp and Instagram: **My Automations** (flows), **Basic** (always-on replies such as the default reply, welcome message and ice breakers), **Keywords** (every word that starts a flow or rule; **Clashes** shows a word that would start two live automations, so you can change one), **Sequences** and **Rules**. Each list has a rail on the left (all automations, each channel, **Trash** and your folders) and a list or grid view. Each row has a **Live** switch: turning it on publishes or activates it, and an automation with problems stays off with a message saying how many (open it to fix them); turning it off shows **Paused**. The row menu renames, duplicates, shows a rule's **Runs** and deletes; a flow that was ever live goes to **Trash** (**Move to Trash**), where its menu restores it. **New automation** asks how you want to start: **Use a template**, **Build a flow with Khaga** (WhatsApp; describe it and Khaga drafts it), **Start from scratch** (a name, the type and the channel; or a blank rule or sequence) and, on Instagram, **Guided setup**: answer a few questions in a side panel with a phone preview, and it is ready. With a folder picked, a new automation is saved in that folder, and an empty folder offers **Create automation**. Khaga takes up to 5,000 characters. A flow needs no End step: a step with nothing after it ends the conversation (a question still waits for the answer and saves it first). On **Basic**, **Set up** creates a draft you finish and set live; members who cannot edit see the cards without switches.
+The **Automation** section has five tabs, each covering WhatsApp and Instagram: **My automations** (flows), **Basic** (always-on replies such as the default reply, welcome message and ice breakers), **Keywords** (every word that starts a flow or rule; **Clashes** shows a word that would start two live automations, so you can change one), **Sequences** and **Rules**. Each list has a rail on the left (all automations, each channel, **Trash** and your folders) and a list or grid view. Each row has a **Live** switch: turning it on publishes or activates it, and an automation with problems stays off with a message saying how many (open it to fix them); turning it off shows **Paused**. The row menu renames, duplicates, shows a rule's **Runs** and deletes; a flow that was ever live goes to **Trash** (**Move to Trash**), where its menu restores it. **New automation** asks how you want to start: **Use a template**, **Build a flow with Khaga** (WhatsApp; describe it and Khaga drafts it), **Start from scratch** (a name, the type and the channel; or a blank rule or sequence) and, on Instagram, **Guided setup**: answer a few questions in a side panel with a phone preview, and it is ready. With a folder picked, a new automation is saved in that folder, and an empty folder offers **Create automation**. Khaga takes up to 5,000 characters. A flow needs no End step: a step with nothing after it ends the conversation (a question still waits for the answer and saves it first). On **Basic**, **Set up** creates a draft you finish and set live; members who cannot edit see the cards without switches.
 
 An **Automation** runs when a trigger fires and performs steps. The builder supports message received, first inbound, keyword match, interactive reply, new contact, assigned conversation, added tag, and time-based triggers. Steps include message/buttons/list/template, add/remove tag, assign conversation, update contact field, create deal, wait, condition, signed outbound webhook, and close conversation. Scheduled/delayed work requires the worker.
 
@@ -146,6 +153,7 @@ Keep one active responder for a given trigger while testing. A Flow, Automation 
 
 The **AI** page (`/agents`) has five tabs in one row: **Agents**, **Knowledge**, **Activity** (admins), **Quality** (admins) and **Learnings** (anyone who can send messages). The set-once pages are in Settings under **Khaga AI**: **AI setup** (`/settings?tab=ai-setup`: your provider or Bodhinox AI, then the setup wizard; everyone can read it, admins and owners edit), **AI behaviour** (`/settings?tab=ai`: assistant switches, token budget, holding message, Instagram goals and the 30-day suggested-reply counts; admins and owners), **AI channels** (`/settings?tab=ai-channels`: where the AI answers; everyone can read it, admins edit) and **AI usage** (`/settings?tab=ai-usage`; admins and owners). Old links keep working: `/agents?tab=setup`, `?tab=features`, `?tab=channels` and `?tab=usage` open these Settings pages.
 
+- **Khaga.** The top of **Agents** shows Khaga with one line about what needs you, and the button that does it: open AI setup, wake Khaga up, reconnect an account, choose an agent, or teach an answer it did not know. With nothing to do it says so.
 - **AI answers customers: On / Off.** The first line of **Agents** is the master switch for the whole workspace. Off, nobody gets an automatic reply and every number and account below says "Paused".
 - **Settings › AI channels: where the AI answers.** One row per WhatsApp number and per Instagram account, grouped under WhatsApp and Instagram. Each row has an On/Off switch, the agent that answers there (when you have more than one agent) and one line in plain words: "AI answers here with Sales agent", "Off: messages go to your team", "Not set up: add a model in Settings › AI setup", "Disconnected. Reconnect to use." An Instagram account connected with Unified Login that has no linked Facebook Page yet says DMs may need that Page, with a link to Settings → Instagram. Turning a row off means messages on that number or account go to your team (the activity log records a once-a-day "Channel off" row per conversation). Picking an agent on a row makes that agent alone answer there. Numbers and accounts you connect later are answered by default (as before) until you switch them off. The same list appears in each agent's editor as **Where this agent answers**, with this agent's own switches. Turning the first account of a channel on also turns that channel on (only that account starts answering); turning the last one off turns the channel off. Members see the list read-only; admins edit.
 
@@ -165,7 +173,7 @@ No AI vendor credentials are preconfigured. The model can only answer accurately
 
 ## 9. Templates and Broadcasts
 
-1. In **Settings → Templates**, create a WhatsApp template with name, language, category, body and any variables/media, then submit it to Meta. You can also **Sync from Meta**. Wait for an **approved** status before using it for business-initiated or out-of-window sends.
+1. In **Campaigns → Templates**, create a WhatsApp template with name, language, category, body and any variables/media, then submit it to Meta. You can also **Sync from Meta**. Wait for an **approved** status before using it for business-initiated or out-of-window sends.
 2. In **Broadcasts → New**, choose an approved template. Select **All**, **Tags**, **Custom field**, or **CSV** audience, then exclude unsuitable tags and map template variables to static/contact/custom-field values. Start with one opted-in test contact and review the estimated reach.
 3. Name and confirm the broadcast. Watch its detail page for recipient, delivery/read/reply state and retry controls. The current wizard labels its last stage **Schedule / Send**, but it **does not expose a future-date scheduler**; confirmation starts the send. Campaigns are limited to 1,000 recipients per campaign in this foundation.
 4. Do not use broad audiences until Meta, opt-in, template variables, worker processing, and a one-recipient send have all passed on the real sender. An uncertain provider result must be reconciled before retrying to avoid duplicates.
@@ -250,9 +258,33 @@ then see "Pay online now" or "Cash on delivery" at checkout; COD appears only wh
 is held; it shows a **COD** badge in Orders. Ship it as usual. When the cash arrives, open the order and press **Record
 cash received**. If the parcel comes back, cancel the order: its stock is returned.
 
+### Online store: design and publish
+
+Open **Online store** and choose **Edit theme**. Changes are saved to a draft; buyers see them only after **Publish**. The **More** menu holds:
+
+- **Saved drafts:** keep up to 10 designs under a name, for example one for Diwali, and open one when you need it. Opening one takes the place of the draft you are working on, so save that first if you want to keep it.
+- **Share a preview:** a link that shows a draft to someone without an account for 1, 7 or 30 days. They cannot order. **Turn off** ends it at once.
+- **Publish later:** choose when a design goes live and, if you like, when your usual shop comes back. The plan keeps its own copy, so later changes to the draft are not in it. If you publish something else in between, that stays.
+- **Version history:** give a version a name and bring it back into the draft.
+
+**Change with AI** (in the section list) takes a request in plain words, such as "make the banner shorter and add questions about delivery". It changes the open page of your draft only. Read the list of changes, then press **Keep** or **Undo**. It uses one AI message, and it does not invent prices, links or customers' words.
+
+**Languages** (Modules) sets the language of buttons and messages: English, Hindi, Spanish, Portuguese or Korean. With more than one, buyers choose in the footer. Your own texts and product names stay as you wrote them.
+
+**Add section** also has ready-made festival looks, a web form, blog posts, a quick order table, tabs and your branches. Press Ctrl+K (Command+K on a Mac) to find a page, a section or a setting, and right-click a section for its actions.
+
+### Online store: blog, discounts and files
+
+- **Blog:** write an article with a picture, author, tags and products. Keep it as a draft, publish it now, or choose a time. It appears in the shop at `/blog`.
+- **Discounts:** coupons, automatic discounts, discount rules and free gifts in one list, to pause, resume and see how often each was used.
+- **Files:** the pictures of your shop and where each is used. A file that is in use leaves the library but stays in the shop.
+- **Orders → Customers** lists buyers with what they ordered and paid; **Abandoned carts** lists carts without an order. Select orders to print **packing slips**.
+- **Catalogue:** select products to change prices or tags together; you see the result before it is saved. A percentage applied twice counts twice. A product can also have a video and related products you pick.
+- **Wish list:** buyers see what they saved from the heart at the top of the shop. Signed in, they also see what is kept with their account.
+
 ### Storefront links
 
-In a conversation, open the composer menu and choose **Send storefront link**. Pick whether the link opens the store or the
+In a conversation, open the composer menu and choose **Storefront link**. Pick whether the link opens the store or the
 customer's latest order and how long it stays valid, then send. The customer must have written in the last 24 hours. Only
 that customer can use the link; it never shows their other orders or details, and sending a new store link replaces the old
 one. The customer adds items, enters a delivery address, sees tax and shipping, and pays on a secure Razorpay page. Their
@@ -378,6 +410,42 @@ Broadcasts, automations, AI auto-replies, away messages and chat order or appoin
 - **Schedule a report (admins).** Under **Scheduled reports**, choose the report, format, how often (daily, weekly on Monday, monthly on the 1st) and the hour, then pick up to 10 admins or owners. Each report covers the previous complete day, week or month. Recipients get an email with a sign-in link. A recipient who is no longer an admin is skipped. If the person who created the schedule is no longer an admin, the schedule pauses.
 - **Share a report (admins).** Next to a ready report, choose **Share**, pick who can open it (viewers, agents, or admins and above) and for how long (up to 7 days), then copy the link. Only people signed in to this workspace with that role can open it; the page shows the report and until when it opens. You can see how often it was opened and revoke it at any time. Someone signed in to a different workspace sees "not available" and should switch workspace first.
 
+### My dashboards
+
+Analytics → **My dashboards** lets you build your own charts.
+
+1. Start from a ready-made dashboard (overview, sales, team, campaigns or ads) or a blank one.
+2. Add a chart: choose what to measure (up to three figures) and how to group it, for example by day, channel, product or member.
+3. Change the chart type whenever you like: number, gauge, line, area, columns, stacked, columns with lines, bars, stacked bars, pie, donut, treemap, map, funnel, waterfall, ribbon, radar, scatter, calendar or table. A type that cannot show your figures says why. The **map** shows India only, for one figure grouped by state: the darker a state, the more it has. Spellings and codes such as TN or Orissa count for the same state (an average is not added up: the full name is drawn and the others are listed), and whatever has no place on the map is listed under it.
+4. Drag a chart by its title to move it, and pull an edge or a corner to make it any size. Double-click an edge to fill the empty space beside it. From a chart's menu you can also open a larger view, copy, resize, move, download it as CSV, save it as a picture (PNG) or remove it. The picture shows the whole chart, also the rows you would scroll to, with a line for its period and filters.
+
+**Look closer**
+
+- Click a bar, slice or point for a menu: filter the whole page by it, break it down by something else (for example one state by product), or see the chats behind it. Clicking the same mark again takes the filter away.
+- **Add filter** above the charts filters the page by up to four things, such as state, product, label or campaign. A chart whose figures do not know a filter says "Not filtered by ...". In a chart's own settings you can add filters for that chart only.
+- **Calculate** joins two figures in one chart: add, subtract, divide or show one as a percentage of the other, for example revenue minus ad spend.
+- Under **Look** you can add lines for the average, median, highest, lowest and trend, show stacks as 100%, colour the cells of a table, set a goal and choose colours.
+
+**Bookmarks** (the button beside the filters)
+
+- **Bookmark this view** keeps the period, channel, WhatsApp number, **Compare**, the page's filters and the break-downs you have open, under a name. Choose it later to come back in one click, also while presenting.
+- "30 days" always means the latest 30 days. Dates you picked yourself stay those dates.
+- The menu can also update, rename or delete the bookmark you opened last. A dashboard holds up to 20.
+
+**The whole dashboard** (the ... menu beside **Add chart**)
+
+- **Add text** puts a heading or note between charts.
+- **Present** shows the dashboard on the full screen. **Print or save as PDF** prints it with its name and period.
+- **Color of the charts** changes every chart that has no colour of its own. **Lock layout** stops charts being moved or changed by accident.
+- **Save as a file** and **Open a file** take a dashboard to another browser or person. The file holds the layout, not your figures. Bookmarks go along, without the WhatsApp number. Filters by team member are left out of it; the names in other filters (products, states, labels, campaigns) are in it.
+
+- The period, the WhatsApp number and **Compare** above the page apply to your charts. Each chart can also be limited to one channel.
+- On some chat charts you can click a point to see the chats behind it. You only see chats you are allowed to open, so the list can be shorter than the number on the chart.
+- Some figures depend on your role (sales and ads need Agent or above, AI needs Admin) or your plan. The chart tells you.
+- On a chart by day you can turn on the usual range and an estimate of the next days. Both come from your own past weeks. Treat the estimate as a guide, not a promise.
+- **Sales by source** counts each order once: a referral code first, then an ad click, then a campaign message. **Ad return on spend** is Bodhinox's own figure, so it can differ from Meta's.
+- Dashboards are saved in this browser only, for you. Other members do not see them, and they do not follow you to another device. Clearing the browser's data removes them.
+
 ## 9g. AI business assistant
 
 The assistant helps your team; it never acts on its own. Summaries, suggested replies, assessments and insights are shown to members, and nothing reaches a customer until a member reviews it and presses Send. It never marks a payment, attendance or delivery as confirmed, never gives medical advice, and routes health questions to qualified staff. (AI auto-reply and the flow AI reply step, which already existed, still send without review; they now hand health questions and unsafe answers to staff instead.)
@@ -388,6 +456,7 @@ The assistant helps your team; it never acts on its own. Summaries, suggested re
 - What each role can do is in Settings → Team members → Permissions: "AI summaries, suggested replies and drafts", "Refresh AI lead assessments", "Request AI business insights", "Control who can see knowledge sources" and "Manage AI assistant settings". Taking the first one away from agents also removes their ✨ Draft.
 
 ### In the inbox
+- **Layout.** From 1280px a folder rail on the left lists All chats, Unassigned, Assigned to me, Reminders and the other views, then your labels, tags, saved views and team; collapse it with **«** at its bottom (it starts open from 1536px and remembers your choice). One toolbar above the list and chat holds select all, **Status** (Open, Closed or All chats, plus the stages Active, Requesting and Intervened), **Unread**, the channel (All inbox only), **+ Filter**, saved views, search and **New message**; filters in use show as chips under it. Narrower screens keep the toolbar and folder chips above the list. The open-window avatars in the header show the ten most recent windows. The thread header shows the assignee under the contact's name.
 - **Summarize with AI** shows a summary of the conversation for staff only, with open questions and next steps. Any statement about a payment, refund, appointment or delivery is replaced with "[check the order/payment/appointment record]": always check the real record.
 - **Suggested replies:** the ✨ button in the composer shows up to three replies with the knowledge they used. **Use** puts the text in the composer; edit it and press Send yourself. If suggested replies are off, ✨ gives the usual single AI draft.
 - When the customer asks about a health topic (symptoms, treatment, dosage, emergencies, pregnancy), you see **Route to qualified staff** instead of text: assign the conversation from the control at the top of the thread.

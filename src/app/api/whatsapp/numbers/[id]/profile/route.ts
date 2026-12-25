@@ -18,6 +18,7 @@ import {
   validateProfilePhoto,
   type BusinessProfile,
 } from '@/lib/whatsapp/business-profile';
+import { demoBusinessProfile } from '@/lib/whatsapp/demo-business-profile';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { getBusinessProfile, updateBusinessProfile, uploadResumableMedia, type BusinessProfileUpdate } from '@/lib/whatsapp/meta-api';
 import { assertNumberConnected, getNumberConfig, NoNumberError } from '@/lib/whatsapp/numbers';
@@ -30,14 +31,14 @@ const headers = { 'Cache-Control': 'private, no-store' };
 
 type Params = { params: Promise<{ id: string }> };
 
-async function loadNumber(ctx: AccountContext, id: string): Promise<{ phoneNumberId: string; accessToken: string } | NextResponse> {
+async function loadNumber(ctx: AccountContext, id: string): Promise<{ phoneNumberId: string; accessToken: string; demo: BusinessProfile | null } | NextResponse> {
   try {
     const row = await withTenant({ accountId: ctx.accountId, userId: ctx.userId, role: ctx.role }, (tx) =>
       getNumberConfig(tx, ctx.accountId, id)
     );
     // A removed number has no token to decrypt: say it needs reconnecting.
     assertNumberConnected(row);
-    return { phoneNumberId: row.phone_number_id, accessToken: decrypt(row.access_token) };
+    return { phoneNumberId: row.phone_number_id, accessToken: decrypt(row.access_token), demo: demoBusinessProfile(row) };
   } catch (err) {
     if (err instanceof NoNumberError)
       return NextResponse.json({ error: tn(err.messageKey.replace(/^whatsappNumbers\./, '')) }, { status: err.reason === 'disconnected' ? 409 : 404 });
@@ -62,8 +63,10 @@ export async function GET(_request: Request, { params }: Params) {
     if (!limit.success) return rateLimitResponse(limit);
     const number = await loadNumber(ctx, (await params).id);
     if (number instanceof NextResponse) return number;
+    if (number.demo) return NextResponse.json({ profile: number.demo }, { headers });
+    const { phoneNumberId, accessToken } = number;
     try {
-      return NextResponse.json({ profile: await fresh(number) }, { headers });
+      return NextResponse.json({ profile: await fresh({ phoneNumberId, accessToken }) }, { headers });
     } catch (err) {
       return metaError(err, 'read');
     }
@@ -122,8 +125,9 @@ export async function PUT(request: Request, { params }: Params) {
     const update: BusinessProfileUpdate = { ...parsed.update };
     if (!bytes && Object.keys(update).length === 0) return NextResponse.json({ error: t('invalid.empty') }, { status: 400 });
 
-    const number = await loadNumber(ctx, (await params).id);
-    if (number instanceof NextResponse) return number;
+    const loaded = await loadNumber(ctx, (await params).id);
+    if (loaded instanceof NextResponse) return loaded;
+    const number = { phoneNumberId: loaded.phoneNumberId, accessToken: loaded.accessToken };
 
     if (photo && bytes) {
       const appId = process.env.META_APP_ID || process.env.NEXT_PUBLIC_META_APP_ID;

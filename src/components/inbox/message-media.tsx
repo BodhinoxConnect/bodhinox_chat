@@ -15,6 +15,8 @@ import { cn } from "@/lib/utils";
 import type { Message } from "@/types";
 import { downloadMediaMessage } from "@/lib/media/download";
 import { useMediaBlobUrl } from "@/hooks/use-media-blob-url";
+import { useVoiceTranscripts } from "./transcripts/context";
+import { VoiceNoteText } from "@/components/agents/preview/ai-preview";
 
 /**
  * The media renderers behind `<MessageBubble>`'s image / video / audio /
@@ -231,16 +233,21 @@ export function MediaAudioBubble({
   t: Translator;
 }) {
   const { downloading, download } = useMediaDownload(message, t);
+  const transcripts = useVoiceTranscripts();
 
   return (
-    <div className="flex items-center gap-2">
-      <audio src={message.media_url} controls className="max-w-60" />
-      <MediaActionButton
-        icon={Download}
-        label={t("download")}
-        onClick={download}
-        busy={downloading}
-      />
+    <div>
+      <div className="flex items-center gap-2">
+        <audio src={message.media_url} controls className="max-w-60" />
+        <MediaActionButton
+          icon={Download}
+          label={t("download")}
+          onClick={download}
+          busy={downloading}
+        />
+      </div>
+      {/* P4 UI preview: a customer's voice note shown as text, only while real transcripts are off. */}
+      {!transcripts && message.sender_type === "customer" && <VoiceNoteText />}
     </div>
   );
 }

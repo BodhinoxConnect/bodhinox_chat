@@ -2,7 +2,7 @@
 import { SlidingPill } from '@/components/ui/sliding-pill';
 import { authFetch } from "@/lib/auth/client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -183,8 +183,10 @@ const isKindTab = (value: string | null): value is KindTab => !!value && (KIND_T
  * `kind` makes the list one of Automation's tabs (ManyChat's layout): My Automations lists flows,
  * Sequences and Rules their own kind. Without it the list holds every kind.
  */
-export function FlowList({ channel, kind }: {
+export function FlowList({ channel, kind, aside }: {
   channel: Channel | "all"; kind?: AutomationKind;
+  /** A card shown above the list (the Rules tab's sample lead routing); hidden while the rules-moving banner shows: one banner at a time. */
+  aside?: ReactNode;
 }) {
   const router = useRouter();
   const unified = channel === "all";
@@ -838,6 +840,7 @@ export function FlowList({ channel, kind }: {
     setKindTab(kind ?? "all");
   };
   const showRulesBanner = kind === "rule" && rulesIntoFlows.enabled;
+  const asideCard = showRulesBanner ? null : aside;
   const searchWords = kind ? tList(`pages.${kind}.search`) : unified ? tList("searchPlaceholder") : t("searchPlaceholder");
   const searchBox = (wide: string) => (
     <div className={cn("relative shrink-0", wide)}>
@@ -1042,6 +1045,7 @@ export function FlowList({ channel, kind }: {
 
       {empty ? (
         <div className="slim-scroll min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+          {asideCard}
           <EmptyState onCreate={() => setCreateOpen(true)} canCreate={canCreate} t={t} />
         </div>
       ) : (
@@ -1054,6 +1058,7 @@ export function FlowList({ channel, kind }: {
           )}
 
           <div className="slim-scroll min-h-0 flex-1 overflow-y-auto">
+          {asideCard && <div className="px-4 pt-3 sm:pt-4">{asideCard}</div>}
           {visibleItems.length === 0 && emptyFolder ? (
             <div className="p-4 sm:p-6" data-testid="empty-folder"><UiEmptyState
               icon={FolderOpen}

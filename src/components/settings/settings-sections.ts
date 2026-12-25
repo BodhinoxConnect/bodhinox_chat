@@ -25,6 +25,10 @@ import {
   Plug,
   ScrollText,
   Receipt,
+  Store,
+  ShoppingCart,
+  Users,
+  SlidersHorizontal,
   MessagesSquare,
   ChartColumn,
   MessageSquareReply,
@@ -80,6 +84,11 @@ export const SETTINGS_SECTIONS = [
   'ads',
   'api',
   'audit-log',
+  // Settings › Shop: the store settings groups (Store, Selling, Customers, Other), mounted from /commerce/settings.
+  'shop-store',
+  'shop-selling',
+  'shop-customers',
+  'shop-other',
 ] as const;
 
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
@@ -91,7 +100,8 @@ export const DEFAULT_SECTION: SettingsSection = 'workspace';
  * Rail grouping (redesign plan, section 9): `you` is the signed-in member's own settings, `workspace` the
  * shared setup (General, Team, Notifications, Currency, billing, Audit log, Media library), then Channels
  * (one entry per channel), Inbox (Working hours, Chat assignment, Quick replies), Khaga AI (setup, behaviour,
- * channels, usage) and Connections (Integrations, Payment providers, API and webhooks, Conversion events). `top` is
+ * channels, usage), Shop (the store settings
+ * groups) and Connections (Integrations, Payment providers, API and webhooks, Conversion events). `top` is
  * the Overview, which the rail no longer lists.
  */
 /** The colour of a section's macOS-style icon tile (a --tile-* variable). */
@@ -130,13 +140,17 @@ export const SECTION_TONE: Record<SettingsSection, TileTone> = {
   ads: 'orange',
   api: 'gray',
   'audit-log': 'indigo',
+  'shop-store': 'blue',
+  'shop-selling': 'green',
+  'shop-customers': 'orange',
+  'shop-other': 'purple',
 };
 
 export interface SectionMeta {
   id: SettingsSection;
   label: string;
   icon: LucideIcon;
-  group: 'top' | 'you' | 'workspace' | 'channels' | 'inbox' | 'khaga' | 'connections';
+  group: 'top' | 'you' | 'workspace' | 'channels' | 'inbox' | 'khaga' | 'shop' | 'connections';
   /**
    * Shown inside another section rather than as its own rail entry (the
    * redesign's one Channels and one Integrations section). Its `?tab=` still
@@ -240,7 +254,23 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
   invoices: { id: 'invoices', label: 'Invoices', icon: Receipt, group: 'workspace', parent: 'plan' },
   'billing-details': { id: 'billing-details', label: 'Billing details', icon: Building2, group: 'workspace', parent: 'plan' },
   'audit-log': { id: 'audit-log', label: 'Audit log', icon: ScrollText, group: 'workspace' },
+  'shop-store': { id: 'shop-store', label: 'Store', icon: Store, group: 'shop' },
+  'shop-selling': { id: 'shop-selling', label: 'Selling', icon: ShoppingCart, group: 'shop' },
+  'shop-customers': { id: 'shop-customers', label: 'Customers', icon: Users, group: 'shop' },
+  'shop-other': { id: 'shop-other', label: 'Other', icon: SlidersHorizontal, group: 'shop' },
 };
+
+/** The Shop rail entries and the store settings group each one shows. */
+export const SHOP_SECTIONS = {
+  'shop-store': 'store',
+  'shop-selling': 'selling',
+  'shop-customers': 'customers',
+  'shop-other': 'other',
+} as const satisfies Partial<Record<SettingsSection, string>>;
+export type ShopSection = keyof typeof SHOP_SECTIONS;
+export function isShopSection(section: string): section is ShopSection {
+  return section in SHOP_SECTIONS;
+}
 
 /** The rail, top to bottom: each group's heading (`Settings.groups.<group>`) and its entries in order. */
 export const RAIL_GROUPS: {
@@ -252,6 +282,7 @@ export const RAIL_GROUPS: {
   { group: 'channels', sections: ['whatsapp', 'instagram', 'webchat'] },
   { group: 'inbox', sections: ['inbox', 'assignment', 'quick-replies'] },
   { group: 'khaga', sections: ['ai-setup', 'ai', 'ai-channels', 'ai-usage'] },
+  { group: 'shop', sections: ['shop-store', 'shop-selling', 'shop-customers', 'shop-other'] },
   { group: 'connections', sections: ['integrations', 'payments', 'api', 'conversion-events'] },
 ];
 

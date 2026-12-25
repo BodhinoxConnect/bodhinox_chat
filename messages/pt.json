@@ -212,7 +212,8 @@
     "shopFiles": "Arquivos",
     "shopBlog": "Blog",
     "analyticsCustom": "Meus painéis",
-    "callHistory": "Histórico de chamadas"
+    "callHistory": "Histórico de chamadas",
+    "companies": "Empresas"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notificações, 1 não lida} other {Notificações, # não lidas}}",
@@ -306,7 +307,7 @@
     },
     "activityFeed": {
       "title": "Atividade recente",
-      "viewAll": "Ver tudo →",
+      "viewAll": "Ver tudo",
       "noActivity": "Nenhuma atividade ainda",
       "showingOf": "Mostrando {visible} de {totalLoaded}{plus}",
       "show": "Mostrar",
@@ -493,7 +494,7 @@
       "conversationStarters": "Adicionar iniciadores de conversa",
       "menu": "Configurar o menu do chat",
       "defaultReply": "Ativar uma resposta padrão",
-      "refLink": "Criar um link ref",
+      "refLink": "Adicionar um link ref",
       "aiComments": "Responder comentários com Khaga AI",
       "leadCapture": "Captar leads com uma automação",
       "open": "Abrir"
@@ -511,7 +512,8 @@
       "failed": "Os números do negócio não carregaram.",
       "title": "Sua empresa",
       "profile": "Ver perfil da empresa",
-      "settings": "Configurações do espaço de trabalho"
+      "settings": "Configurações do espaço de trabalho",
+      "plan": "Plano"
     },
     "templates": {
       "seeAll": "Ver todos",
@@ -820,7 +822,7 @@
       "noCustomerMessages": "Nenhuma mensagem do cliente"
     },
     "composer": {
-      "draftHint": "Toque em ✨ para redigir uma resposta com IA — você pode editá-la antes de enviar",
+      "draftHint": "Toque no botão de IA para redigir uma resposta. Você pode editá-la antes de enviar",
       "sessionExpiredHint": "A sessão de 24 horas expirou. Use um modelo para retomar o contato.",
       "templates": "Modelos",
       "readOnlyPlaceholder": "Somente leitura: visualizadores podem navegar, mas não responder",
@@ -999,7 +1001,7 @@
       "fillPlaceholders": "Preencha as variáveis para renderizar este modelo. A Meta exige que todas as variáveis sejam definidas.",
       "pickTemplate": "Escolha um modelo aprovado do WhatsApp para enviar a este contato.",
       "noApprovedTemplates": "Nenhum modelo aprovado",
-      "noApprovedTemplatesHint": "Aprove um modelo no Gerenciador do WhatsApp da Meta e depois sincronize em Configurações → Modelos.",
+      "noApprovedTemplatesHint": "Aprove um modelo no Gerenciador do WhatsApp da Meta e depois sincronize na página Modelos.",
       "preview": "Pré-visualização",
       "headerValuePlaceholder": "Valor para a variável do cabeçalho",
       "bodyValuePlaceholder": "Valor para {val}",
@@ -1905,7 +1907,7 @@
       "segments": {
         "selectLabel": "Segmento",
         "allContacts": "Todos os contatos",
-        "newSegment": "Novo segmento",
+        "newSegment": "Adicionar segmento",
         "editSegment": "Editar segmento",
         "deleteSegment": "Excluir segmento",
         "deleted": "Segmento excluído",
@@ -1927,11 +1929,11 @@
         "loadFailed": "Não foi possível carregar as listas",
         "created": "Lista criada",
         "createFailed": "Não foi possível criar a lista",
-        "newTitle": "Nova lista",
+        "newTitle": "Adicionar lista",
         "newDesc": "Uma lista fixa de contatos que você escolhe. Selecione contatos nas caixas e use Adicionar à lista.",
         "nameLabel": "Nome",
         "namePlaceholder": "ex.: Participantes do evento",
-        "create": "Criar lista",
+        "create": "Adicionar lista",
         "addToList": "Adicionar à lista",
         "added": "{count} adicionados a {name}",
         "removeFromList": "Remover da lista",
@@ -1963,7 +1965,7 @@
       "tagsLabel": "Tags",
       "tagsPlaceholder": "Selecione tags...",
       "noTagsFound": "Nenhuma tag encontrada.",
-      "createTagAction": "Criar tag \"{value}\"",
+      "createTagAction": "Adicionar tag \"{value}\"",
       "cancel": "Cancelar",
       "save": "Salvar contato",
       "update": "Atualizar",
@@ -2010,7 +2012,7 @@
       "company": "Empresa",
       "createdAt": "Criado em",
       "customFields": "Campos personalizados",
-      "noCustomFields": "Nenhum campo personalizado definido. Crie-os em Configurações.",
+      "noCustomFields": "Nenhum campo personalizado ainda. Adicione em Contatos, em Campos personalizados.",
       "manageFields": "Gerenciar campos",
       "enterCustomField": "Informe {name}...",
       "activityTab": {
@@ -2122,7 +2124,7 @@
       "title": "Campos personalizados",
       "desc": "Defina campos extras para os contatos (ex.: CEP, origem do lead). Eles aparecem em todos os contatos e na ação de automação “Atualizar campo do contato”.",
       "addField": "Adicionar",
-      "fieldName": "Nome do novo campo…",
+      "fieldName": "Nome do campo",
       "loading": "Carregando…",
       "empty": "Nenhum campo personalizado ainda.",
       "renameAria": "Renomear {name}",
@@ -2754,7 +2756,8 @@
       "layoutTable": "Tabela",
       "layoutList": "Lista",
       "countLabel": "{count, plural, one {# contato} other {# contatos}}",
-      "selectContact": "Selecione um contato"
+      "selectContact": "Selecione um contato",
+      "layout": "Layout"
     },
     "activity": {
       "title": "Atividade",
@@ -3657,7 +3660,7 @@
         },
         "form_submitted": {
           "label": "Formulário enviado",
-          "hint": "Um cliente envia um formulário do WhatsApp"
+          "hint": "Um cliente envia um formulário do WhatsApp ou da web"
         },
         "deal_stage_changed": {
           "label": "Etapa do lead alterada"
@@ -6166,7 +6169,7 @@
       "pendingInvitations": "Convites pendentes",
       "inviteHint": "O link de convite aparece só uma vez, ao ser criado. Para compartilhar de novo, exclua o convite e adicione outro.",
       "noPendingTitle": "Nenhum convite pendente.",
-      "noPendingDesc": "Clique em <bold>Convidar membro</bold> acima para gerar um link compartilhável.",
+      "noPendingDesc": "Clique em <bold>Adicionar membro</bold> acima para gerar um link compartilhável.",
       "untitledInvite": "Convite sem título",
       "created": "Criado em {date}",
       "expiresInDays": "expira em {days} {days, plural, =1 {dia} other {dias}}",
@@ -6669,9 +6672,9 @@
       "tokenCorrupted": "Este número precisa ser reconectado",
       "resetting": "Desconectando...",
       "resetConfig": "Desconectar número",
-      "credentialsValid": "Credenciais válidas",
+      "credentialsValid": "Conectado",
       "notConnected": "Não conectado",
-      "connectedDesc": "Seu token de acesso autentica com a Meta. Veja o status de registro abaixo para saber se os webhooks estão realmente conectados.",
+      "connectedDesc": "A Meta aceita este número. Veja o status de registro abaixo para saber se os webhooks estão realmente conectados.",
       "notConnectedDesc": "A Meta não aceitou a conexão deste número. Desconecte-o e conecte-o de novo com \"{action}\".",
       "registered": "Registrado — a Meta entregará eventos ao Bodhinox Connect",
       "notRegistered": "Não registrado. A Meta não entregará eventos",
@@ -6818,7 +6821,11 @@
       "ai-setup": "Configuração da IA",
       "ai": "Comportamento da IA",
       "ai-channels": "Canais da IA",
-      "ai-usage": "Uso da IA"
+      "ai-usage": "Uso da IA",
+      "shop-store": "Loja",
+      "shop-selling": "Vendas",
+      "shop-customers": "Clientes",
+      "shop-other": "Outros"
     },
     "groups": {
       "account": "Conta",
@@ -8433,7 +8440,7 @@
       "title": "Privacidade e acesso",
       "description": "Exporte seus dados, controle o acesso do suporte e exclua sua conta.",
       "stepUp": {
-        "password": "Senha atual",
+        "password": "Sua senha atual",
         "code": "Código do autenticador ou de recuperação",
         "codePlaceholder": "123456",
         "googleHint": "Sua conta entra com o Google. Se for solicitado, entre com o Google novamente e volte aqui em poucos minutos."
@@ -8484,7 +8491,8 @@
           "ready": "Pronta",
           "failed": "Falhou",
           "expired": "Expirada"
-        }
+        },
+        "summary": "Um zip com todos os dados do espaço de trabalho, disponível para download por 7 dias. Senhas e chaves nunca são incluídas."
       },
       "deleteWorkspace": {
         "title": "Excluir espaço de trabalho",
@@ -8676,7 +8684,7 @@
     "title": "Criar conta",
     "descJoin": "Crie seu login para entrar na sua equipe. Você será membro assim que confirmar seu e-mail.",
     "descJoinWorkspace": "Você vai entrar em <strong>{workspace}</strong> como {role}. Confirme seu e-mail e pronto.",
-    "desc": "Comece a usar o Modelo de CRM para WhatsApp",
+    "desc": "Comece a usar o Bodhinox Connect",
     "fullNameLabel": "Nome completo",
     "fullNamePlaceholder": "João Silva",
     "workspaceNameLabel": "Nome da empresa",
@@ -8891,7 +8899,7 @@
       "reset": "Reiniciar",
       "emptyTitle": "Envie uma mensagem para ver como seu agente responderia.",
       "emptyDesc": "Ele usa sua base de conhecimento e se comporta exatamente como o bot de resposta automática, inclusive na transferência.",
-      "goToSetup": "Ainda não configurou? Vá para Configuração",
+      "goToSetup": "Ainda não configurou? Vá para Configuração da IA",
       "handoff": "Aqui a conversa seria transferida para um humano",
       "thinking": "Pensando…",
       "thinkingElapsed": "Preparando resposta… {seconds}s",
@@ -10064,6 +10072,12 @@
       "payToConfirm": "We're holding {time} for you. We've sent a payment link; your booking is confirmed once it's paid.",
       "usePage": "Sorry, we can't book that here right now. You can pick a time on our booking page: {link}",
       "notNow": "No problem. Write \"book\" whenever you're ready."
+    },
+    "dateChoice": {
+      "today": "Hoje",
+      "tomorrow": "Amanhã",
+      "other": "Outra data",
+      "typeDate": "Claro! Digite a data como dia/mês/ano, assim: DD/MM/AAAA."
     }
   },
   "LibErrors": {
@@ -10625,7 +10639,7 @@
       "number_has_catalog": "Este número já tem um catálogo. Desvincule-o primeiro.",
       "meta_error": "O WhatsApp não respondeu como esperado. Tente novamente em alguns minutos.",
       "catalog_permission": "O WhatsApp recusou o acesso aos catálogos desta conta. Dê ao token de acesso salvo para este número a permissão catalog_management e atribua o catálogo ao usuário do sistema nas configurações do negócio da Meta, depois tente de novo.",
-      "token_invalid": "O token de acesso salvo para este número do WhatsApp expirou ou foi revogado. Atualize-o em Configurações → WhatsApp e tente de novo."
+      "token_invalid": "O acesso do WhatsApp para este número expirou ou foi removido. Reconecte o número em Configurações, WhatsApp, e tente de novo."
     },
     "commerceSend": {
       "invalid_message": "Verifique a mensagem: escolha produtos e preencha o texto obrigatório dentro dos limites.",
@@ -11002,11 +11016,11 @@
       "deleteConfigFailed": "Falha ao excluir a configuração de IA",
       "conversationIdRequired": "conversation_id é obrigatório",
       "storedKeyUndecryptable": "Não foi possível descriptografar a chave de API salva.",
-      "notConfigured": "O assistente de IA não está configurado. Ative-o em Configurações → Assistente de IA.",
+      "notConfigured": "A IA não está configurada. Ative-a em Configurações › Configuração da IA.",
       "noMessages": "Ainda não há mensagens para gerar um rascunho.",
       "messagesRequired": "messages é obrigatório",
       "sendMessageToTest": "Envie uma mensagem para testar o agente.",
-      "noAgentConfigured": "Nenhum agente configurado ainda. Adicione a chave do seu provedor em Configuração.",
+      "noAgentConfigured": "Nenhum agente configurado ainda. Adicione a chave do seu provedor em Configurações › Configuração da IA.",
       "enterApiKey": "Informe uma chave de API para testar.",
       "validateFailed": "Não foi possível validar a chave de API.",
       "loadUsageFailed": "Falha ao carregar o uso",
@@ -11095,7 +11109,7 @@
     "whatsappConfig": {
       "fetchFailed": "Falha ao buscar a configuração",
       "noConfig": "Nenhuma configuração do WhatsApp salva ainda. Preencha o formulário e clique em Salvar configuração.",
-      "tokenCorrupted": "O token de acesso salvo não pode ser descriptografado com a ENCRYPTION_KEY atual. Isso geralmente significa que a chave mudou ou é diferente entre ambientes (local vs Hostinger vs Vercel). Clique em \"Redefinir configuração\" abaixo e salve novamente.",
+      "tokenCorrupted": "Não conseguimos mais ler o acesso salvo deste número, então nada é enviado por ele. Desconecte-o abaixo e conecte de novo.",
       "credentialsRequired": "access_token e phone_number_id são obrigatórios",
       "phoneIdDigits": "O Phone Number ID deve conter apenas dígitos — é o ID numérico exibido em Meta → WhatsApp → API Setup, não o número de telefone em si.",
       "wabaIdDigits": "O WhatsApp Business Account ID deve conter apenas dígitos — copie-o de Meta → WhatsApp → API Setup.",
@@ -11103,12 +11117,12 @@
       "validateFailed": "Falha ao validar a configuração",
       "numberLinkedElsewhere": "Este número do WhatsApp já está vinculado a outra conta nesta instância. Cada número de telefone só pode ser conectado a um usuário do Bodhinox Connect.",
       "wabaLinkedElsewhere": "Esta conta do WhatsApp Business já tem um número conectado em outro espaço de trabalho. Uma conta do WhatsApp Business só pode ser conectada a um espaço de trabalho; desconecte-a lá primeiro ou use um número de outra conta.",
-      "encryptFailed": "Falha ao criptografar o token. Verifique se a ENCRYPTION_KEY é uma string hexadecimal válida de 64 caracteres nas suas variáveis de ambiente.",
+      "encryptFailed": "Não foi possível salvar o acesso. Tente de novo ou fale com o suporte da Bodhinox.",
       "updateFailed": "Falha ao atualizar a configuração",
       "saveFailed": "Falha ao salvar a configuração",
       "deleteFailed": "Falha ao excluir a configuração",
       "noConfigShort": "Nenhuma configuração do WhatsApp salva ainda.",
-      "tokenUndecryptable": "Não é possível descriptografar o token de acesso salvo — provavelmente a ENCRYPTION_KEY mudou. Informe o token novamente para corrigir.",
+      "tokenUndecryptable": "Não conseguimos mais ler o acesso salvo deste número. Desconecte-o e conecte de novo.",
       "phoneCheckFailed": "Falha na verificação dos dados do número: {message}",
       "wabaNoApps": "O WABA não tem apps inscritos. Salve a configuração novamente para inscrevê-lo.",
       "wabaCheckFailed": "Falha na verificação da inscrição do WABA: {message}",
@@ -11184,7 +11198,7 @@
         "categoryInvalid": "Os rascunhos com IA aceitam as categorias Marketing e Utilidade.",
         "languageInvalid": "Escolha um idioma de modelo válido.",
         "businessTooLong": "A descrição do negócio deve ter no máximo 200 caracteres.",
-        "notConfigured": "O assistente de IA não está configurado. Adicione um provedor em Configurações → Assistente de IA para escrever modelos com IA.",
+        "notConfigured": "A IA não está configurada. Adicione um provedor em Configurações › Configuração da IA para escrever modelos com IA.",
         "invalidDraft": "A IA não conseguiu gerar um modelo válido: {reason}",
         "unreadable": "Não foi possível interpretar a resposta da IA como modelo. Tente novamente ou reformule o objetivo."
       },
@@ -12051,8 +12065,8 @@
         "draftName": "Nome do modelo: {name}",
         "reviewHint": "Confira o texto e os valores de exemplo antes de enviar.",
         "notConfiguredTitle": "A Khaga AI ainda não está configurada",
-        "notConfiguredHint": "Um administrador precisa escolher um provedor em Agentes → Configuração do agente para que a Khaga AI possa escrever modelos.",
-        "openAgentSetup": "Abrir configuração do agente",
+        "notConfiguredHint": "Um administrador precisa adicionar um modelo em Configurações › Configuração da IA para que a Khaga AI possa escrever modelos.",
+        "openAgentSetup": "Abrir Configuração",
         "invalidDraft": "A Khaga AI não conseguiu gerar um modelo válido. Tente reformular seu objetivo.",
         "failed": "Não foi possível escrever um rascunho. Tente novamente.",
         "cancel": "Cancelar",
@@ -12593,7 +12607,8 @@
       "copy": "Copiar {label}",
       "copied": "Copiado",
       "copyFailed": "Não foi possível copiar",
-      "details": "Detalhes para o suporte da Meta"
+      "details": "Detalhes para o suporte da Meta",
+      "registered": "Registrado"
     }
   },
   "Commerce": {
@@ -15501,7 +15516,7 @@
         "text": "Texto",
         "whatsapp": "Botão do WhatsApp",
         "offer": "Offer with countdown",
-        "trust_badges": "Trust badges",
+        "trust_badges": "Selos de confiança",
         "logo_strip": "Logo strip",
         "gallery": "Gallery",
         "signup": "Sign up",
@@ -16302,7 +16317,7 @@
         "slideshow": "Slide {n}",
         "testimonials": "Depoimento {n}",
         "faq": "Pergunta {n}",
-        "trust_badges": "Badge {n}",
+        "trust_badges": "Selo {n}",
         "logo_strip": "Logo {n}",
         "gallery": "Picture {n}",
         "columns": "Coluna {n}",
@@ -18034,7 +18049,7 @@
       "addGroup": "Adicionar grupo"
     },
     "insights": {
-      "title": "Relatórios da loja",
+      "title": "Loja",
       "description": "Vendas, GST e valor do estoque da sua loja online. Os valores são líquidos de reembolsos.",
       "adminOnly": "Somente administradores do espaço de trabalho podem ver os relatórios da loja.",
       "range": {
@@ -19584,7 +19599,7 @@
     },
     "automation_notice": {
       "label": "Avisos de automações",
-      "description": "A etapa Avisar a equipe de uma automação avisa você sobre uma conversa."
+      "description": "A etapa Avisar a equipe de uma automação avisa você sobre uma conversa. Proprietários e administradores também recebem aqui os avisos de anúncios: um novo lead, um anúncio rejeitado ou uma regra de anúncios."
     },
     "webhook_disabled": {
       "label": "Webhooks desativados",
@@ -19836,7 +19851,8 @@
       "noneShort": "Ainda sem plano pago.",
       "statusLabel": "Status",
       "featuresLabel": "Recursos incluídos",
-      "featuresValue": "{included} de {total}"
+      "featuresValue": "{included} de {total}",
+      "yourPlan": "Seu plano"
     },
     "plans": {
       "title": "Escolha um plano",
@@ -22027,7 +22043,9 @@
           "rejected": "Recusadas",
           "failed": "Com falha",
           "unknown": "Resultado desconhecido",
-          "none": "Não informado"
+          "none": "Não informado",
+          "completed": "Concluídas",
+          "accepted": "Em andamento"
         },
         "service": {
           "none": "Sem serviço"
@@ -23115,7 +23133,7 @@
       "is": "Estiver",
       "percent": "Percentual",
       "amount": "Valor",
-      "over": "Em",
+      "over": "Nos últimos",
       "days": "{days, plural, one {# dia} other {# dias}}",
       "minSpend": "Depois de gastar pelo menos",
       "currencyHelp": "Os valores estão na moeda de cada conta de anúncios.",
@@ -23567,7 +23585,7 @@
       "all": "Todos",
       "needsOutcome": "Falta resultado",
       "empty": "Nenhum agendamento neste período.",
-      "newAppointment": "Novo agendamento",
+      "newAppointment": "Adicionar agendamento",
       "timesIn": "Horários em {zone}",
       "awaitingContact": "Aguardando o código de WhatsApp do cliente",
       "anyStaff": "Qualquer profissional",
@@ -23910,25 +23928,25 @@
     },
     "settings": {
       "reminderButtons": {
-        "title": "Reminder buttons",
-        "description": "Let customers confirm, reschedule or cancel from a reminder with one tap. Inside the 24-hour window the buttons always work; outside it they need the appointment_reminder_actions template approved by Meta.",
+        "title": "Botões de lembrete",
+        "description": "Deixe os clientes confirmarem, remarcarem ou cancelarem a partir de um lembrete com um toque. Dentro da janela de 24 horas os botões sempre funcionam; fora dela precisam do modelo appointment_reminder_actions aprovado pela Meta.",
         "state": {
           "none": "Ainda não enviado para revisão",
           "draft": "Salvo, mas não enviado para revisão",
-          "pending": "Waiting for Meta review",
-          "approved": "Approved: reminders show Confirm, Reschedule and Cancel",
-          "rejected": "Rejected by Meta"
+          "pending": "Aguardando a revisão da Meta",
+          "approved": "Aprovado: os lembretes mostram Confirmar, Remarcar e Cancelar",
+          "rejected": "Rejeitado pela Meta"
         },
-        "rejectedReason": "Meta said: {reason}",
-        "fallback": "Until it is approved, reminders outside the 24-hour window use your reminder template with the manage link.",
+        "rejectedReason": "A Meta disse: {reason}",
+        "fallback": "Até a aprovação, os lembretes fora da janela de 24 horas usam seu modelo de lembrete com o link de gerenciamento.",
         "submit": "Enviar para revisão",
         "submitting": "Enviando",
         "submitFailed": "Não foi possível enviar o modelo para revisão. Tente novamente.",
         "adminOnly": "Um administrador pode enviá-lo para revisão.",
-        "loadFailed": "Could not load the template state.",
+        "loadFailed": "Não foi possível carregar o estado do modelo.",
         "confirmTitle": "Enviar o modelo de lembrete para revisão da Meta?",
-        "confirmBody": "Meta reviews it, usually within a day. Reminders keep using your current template until it is approved.",
-        "nameTaken": "A template with this name was already submitted. Refresh to see its state."
+        "confirmBody": "A Meta analisa, normalmente em até um dia. Os lembretes continuam usando seu modelo atual até a aprovação.",
+        "nameTaken": "Um modelo com este nome já foi enviado. Atualize para ver o estado."
       }
     },
     "campaignLink": {
@@ -26685,7 +26703,7 @@
         },
         "crm": {
           "title": "Contatos e funil",
-          "body": "Mantenha cada cliente, nota e negócio juntos e veja o que precisa de atenção."
+          "body": "Mantenha cada cliente, nota e lead juntos e veja o que precisa de atenção."
         },
         "commerce": {
           "title": "Loja e pagamentos",
@@ -27272,7 +27290,7 @@
       "autoApproveWarning": "As respostas da IA serão publicadas sem que ninguém as revise antes.",
       "dailyCap": "Respostas por dia",
       "dailyCapHelp": "Entre 1 e {max}. Comentários além do limite são ignorados até amanhã.",
-      "needsAi": "Configure primeiro um provedor de IA em Configurações › IA.",
+      "needsAi": "Configure primeiro um provedor de IA em Configurações › Configuração da IA.",
       "settingsSaved": "Configurações de respostas com IA salvas.",
       "settingsFailed": "Não foi possível salvar as configurações. Tente novamente.",
       "adminOnly": "Só administradores podem alterar estas configurações ou aprovar respostas.",
@@ -28666,7 +28684,7 @@
       "roleTone": "Agente de {role} · tom {tone}",
       "roleOnly": "Agente de {role}",
       "toggleLabel": "{name} responde aos clientes",
-      "noGoal": "Usa as instruções da Configuração.",
+      "noGoal": "Usa as instruções de Configurações › Configuração da IA.",
       "defaultBadge": "Padrão",
       "handled": "conversas atendidas",
       "solved": "resolvidas sem uma pessoa",
@@ -28697,7 +28715,7 @@
         "loadFailed": "Não foi possível carregar os agentes."
       },
       "errors": {
-        "not_configured": "Adicione um modelo em Configuração primeiro.",
+        "not_configured": "Adicione um modelo em Configurações › Configuração da IA primeiro.",
         "account_disconnected": "Este número ou conta está desconectado. Reconecte primeiro.",
         "forbidden": "Somente administradores podem alterar os agentes.",
         "invalid_input": "Confira os dados do agente e tente novamente.",
@@ -29481,7 +29499,16 @@
       "dangerTitle": "Sair ou excluir",
       "localTime": "Hora local",
       "openToday": "Horário de hoje",
-      "alwaysOpen": "Sempre aberto"
+      "alwaysOpen": "Sempre aberto",
+      "actions": {
+        "cloneTitle": "Clonar espaço de trabalho",
+        "cloneHint": "Copia todo o conteúdo para outro espaço de trabalho",
+        "clone": "Clonar este espaço",
+        "templateTitle": "Usar como modelo",
+        "templateHint": "Cria um instantâneo deste espaço de trabalho e compartilha por link",
+        "template": "Criar modelo do espaço",
+        "soon": "Em breve"
+      }
     },
     "notifications": {
       "checkFields": "Confira os campos marcados",
@@ -29742,6 +29769,145 @@
       "policyVersionHelp": "Um rótulo curto do seu texto atual, como 2027-01. Ele é salvo com cada novo consentimento.",
       "policySaved": "Alcance do descadastro salvo",
       "invalidPolicy": "Escolha uma opção e use no máximo 40 caracteres na versão."
+    },
+    "soon": {
+      "chip": "Soon",
+      "billing": {
+        "title": "Billing",
+        "wallet": {
+          "title": "Wallet",
+          "hint": "Add funds for WhatsApp messages. Balance: $0",
+          "action": "Add funds"
+        },
+        "autorefill": {
+          "title": "Auto-refill",
+          "hint": "Top up the wallet automatically when it runs low",
+          "action": "Activate"
+        },
+        "invoices": {
+          "title": "Invoice details",
+          "hint": "Company name and address printed on your invoices",
+          "action": "Edit invoice details"
+        },
+        "history": {
+          "title": "Billing history",
+          "hint": "Download your past invoices",
+          "action": "View billing history"
+        },
+        "paymentMethod": {
+          "title": "Payment method",
+          "hint": "The card used for your plan",
+          "action": "Update"
+        }
+      },
+      "inbox": {
+        "title": "Conversations",
+        "start": {
+          "title": "Conversation start",
+          "hint": "Any message starts a conversation, or a team member opens it explicitly",
+          "action": "Any message"
+        },
+        "closeAll": {
+          "title": "Close all assigned conversations",
+          "hint": "Close every open conversation that is assigned to someone",
+          "action": "Close all"
+        },
+        "sound": {
+          "title": "Sound notifications",
+          "hint": "Play a sound for new messages in Inbox",
+          "action": "Turn on"
+        }
+      },
+      "notifications": {
+        "title": "More ways to be notified",
+        "telegram": {
+          "title": "Telegram",
+          "hint": "Get notifications in Telegram",
+          "action": "Subscribe with Telegram"
+        },
+        "phone": {
+          "title": "Phone number",
+          "hint": "Get text notifications on your phone",
+          "action": "Add phone number"
+        }
+      },
+      "channels": {
+        "title": "More channels",
+        "messenger": {
+          "title": "Messenger",
+          "hint": "Sell products, book appointments and capture contacts in Messenger",
+          "action": "Connect"
+        },
+        "tiktok": {
+          "title": "TikTok",
+          "hint": "Automate replies to your TikTok audience",
+          "action": "Connect"
+        },
+        "sms": {
+          "title": "SMS",
+          "hint": "Send reminders, promotions and news by text message",
+          "action": "Connect"
+        },
+        "email": {
+          "title": "Email",
+          "hint": "Run email campaigns to re-engage your customers",
+          "action": "Connect"
+        },
+        "telegram": {
+          "title": "Telegram",
+          "hint": "Build automations for your Telegram audience",
+          "action": "Connect"
+        }
+      },
+      "instagram": {
+        "title": "More Instagram settings",
+        "defaultReply": {
+          "title": "Default reply",
+          "hint": "Sent when a contact writes something no keyword or automation matches",
+          "action": "Set up"
+        },
+        "mainMenu": {
+          "title": "Main menu",
+          "hint": "The menu at the top right of Direct Messages",
+          "action": "Edit"
+        },
+        "starters": {
+          "title": "Conversation starters",
+          "hint": "Questions contacts can tap to start a chat",
+          "action": "Edit"
+        },
+        "storyMention": {
+          "title": "Story mention reply",
+          "hint": "Thank people who mention you in a story",
+          "action": "Set up"
+        }
+      },
+      "whatsapp": {
+        "title": "More WhatsApp settings",
+        "username": {
+          "title": "WhatsApp username",
+          "hint": "Let customers reach you by a username instead of your number",
+          "action": "Request username"
+        },
+        "defaultReply": {
+          "title": "Default reply",
+          "hint": "Sent when a contact writes something no keyword or automation matches",
+          "action": "Set up"
+        },
+        "optOut": {
+          "title": "Opt-out automation",
+          "hint": "Runs when a contact opts out",
+          "action": "Set up"
+        }
+      },
+      "display": {
+        "title": "Display",
+        "subscribedOnly": {
+          "title": "Show only subscribed contacts",
+          "hint": "Hide unsubscribed contacts and visitors",
+          "action": "Turn on"
+        }
+      }
     }
   },
   "ShopPublic": {
@@ -29786,7 +29952,8 @@
       "goneOption": "{value}, não disponível",
       "noMoreAdded": "Não é possível adicionar mais.",
       "taxLater": "Impostos, se houver, entram no checkout.",
-      "askTextQty": "Olá, tenho uma pergunta sobre {product}, quantidade {quantity}: {url}"
+      "askTextQty": "Olá, tenho uma pergunta sobre {product}, quantidade {quantity}: {url}",
+      "optionMoved": "{name}: agora {value}."
     },
     "home": "Início",
     "allProducts": "Todos os produtos",
@@ -30347,7 +30514,7 @@
   "ContactPicker": {
     "label": "Contato",
     "placeholder": "Pesquise por nome ou número…",
-    "results": "Contatos",
+    "results": "Contatos encontrados",
     "clear": "Remover contato",
     "noName": "Sem nome",
     "loading": "Pesquisando…",
@@ -30468,7 +30635,11 @@
       "invoices": "Faturas",
       "billing-details": "Dados de faturamento",
       "workspace-attributes": "Atributos do espaço de trabalho",
-      "consent-policy": "Alcance do descadastro e texto de privacidade"
+      "consent-policy": "Alcance do descadastro e texto de privacidade",
+      "shop-store": "Loja",
+      "shop-selling": "Vendas",
+      "shop-customers": "Clientes",
+      "shop-other": "Outros"
     }
   },
   "Workspaces": {
@@ -33504,5 +33675,712 @@
     "time": "Hora",
     "done": "Concluir",
     "anyDate": "Qualquer data"
+  },
+  "P4Preview": {
+    "inbox": {
+      "detailsLabel": "Add customer detail:",
+      "detail": {
+        "first_name": "First name",
+        "name": "Full name",
+        "phone": "Phone"
+      },
+      "polish": "Polish with AI",
+      "polishStyle": {
+        "fix": "Fix spelling and grammar",
+        "friendly": "Make it friendlier",
+        "short": "Make it shorter",
+        "formal": "Make it more formal"
+      },
+      "sameChat": "{name} is also in this chat. Check before you reply.",
+      "ticket": {
+        "title": "Ticket",
+        "open": "Open a ticket",
+        "priorityLabel": "Priority",
+        "kindLabel": "Type",
+        "priority": {
+          "low": "Low",
+          "normal": "Normal",
+          "high": "High",
+          "urgent": "Urgent"
+        },
+        "kind": {
+          "question": "Question",
+          "complaint": "Complaint",
+          "return": "Return",
+          "delivery": "Delivery"
+        },
+        "status": {
+          "open": "Open",
+          "waiting": "Waiting for customer",
+          "solved": "Solved"
+        },
+        "markSolved": "Mark solved",
+        "reopen": "Reopen",
+        "intro": "Keep track of a problem in this chat until it is solved.",
+        "subject": "Subject",
+        "subjectPlaceholder": "What is the problem?",
+        "statusLabel": "Status",
+        "solveBy": "Solve by",
+        "solvedOn": "Solved",
+        "notSaved": "This is a preview. Tickets are not saved yet and clear when you reload the page."
+      }
+    },
+    "campaigns": {
+      "linkMenu": "WhatsApp link and QR code",
+      "link": {
+        "title": "WhatsApp link and QR code",
+        "description": "Share a link or QR code that opens a chat with your business, with the first message already typed.",
+        "phone": "Your WhatsApp number",
+        "message": "Message the customer starts with",
+        "phoneNeeded": "Enter your number to make the link",
+        "copy": "Copy link",
+        "copied": "Link copied",
+        "qrLabel": "QR code for the WhatsApp link",
+        "download": "Download QR"
+      },
+      "delivery": {
+        "title": "Delivery options",
+        "previewTag": "Preview",
+        "abTitle": "A/B test",
+        "abHint": "Send two versions to part of the audience; the better one goes to everyone else.",
+        "abSplit": "Test group",
+        "abVersionB": "Version B",
+        "abVersionBOption": "Version B: {name}",
+        "abWinner": "Winner by",
+        "abRead": "Reads",
+        "abClick": "Clicks",
+        "abReply": "Replies",
+        "retryTitle": "Retry failed messages automatically",
+        "retryHint": "Messages that fail for a temporary reason are sent again later.",
+        "retryTries": "Tries",
+        "retryGap": "2 hours apart",
+        "mmLiteTitle": "Marketing Messages Lite",
+        "mmLiteHint": "Send through Meta's newer marketing route for better delivery.",
+        "smsTitle": "SMS backup",
+        "smsHint": "If WhatsApp cannot deliver, send the text as an SMS instead."
+      }
+    },
+    "common": {
+      "preview": "Preview"
+    },
+    "sales": {
+      "tasks": {
+        "pageTitle": "Tasks",
+        "show": "Show",
+        "mine": "My tasks",
+        "all": "Everyone's",
+        "new": "Add task",
+        "markDone": "Mark as done",
+        "due": {
+          "overdue": "Overdue",
+          "today": "Today",
+          "upcoming": "Upcoming"
+        },
+        "titlePlaceholder": "What needs doing?",
+        "linkTo": "Linked to",
+        "link": {
+          "contact": "Contact",
+          "lead": "Lead",
+          "chat": "Chat"
+        },
+        "dueLabel": "Due",
+        "alert": "Alert me when it is due",
+        "cancel": "Cancel",
+        "create": "Add task",
+        "laterToday": "Later today",
+        "tomorrow": "Tomorrow"
+      },
+      "quotes": {
+        "menu": "Quotes",
+        "pageTitle": "Quotes",
+        "intro": "Send a quote with GST as a PDF on WhatsApp, with a payment link.",
+        "new": "Adicionar cotação",
+        "builderHint": "Add items; GST is worked out for each line.",
+        "item": "Item",
+        "qty": "Qty",
+        "price": "Price (₹)",
+        "gst": "GST",
+        "remove": "Remove item",
+        "addItem": "Add item",
+        "withPayLink": "Add a payment link",
+        "subtotal": "Subtotal",
+        "gstTotal": "GST",
+        "total": "Total",
+        "downloadPdf": "Download PDF",
+        "send": "Send on WhatsApp",
+        "pdfPreview": "Preview: the PDF is made once this is live.",
+        "sentPreview": "Preview: nothing was sent.",
+        "status": {
+          "draft": "Draft",
+          "sent": "Sent",
+          "accepted": "Accepted",
+          "paid": "Paid"
+        }
+      },
+      "companies": {
+        "menu": "Companies",
+        "intro": "Group the people who work at the same business.",
+        "new": "Add company",
+        "newPreview": "Preview: companies are not saved yet.",
+        "gstin": "GSTIN",
+        "summary": "{leads, plural, one {# lead} other {# leads}} · {value}"
+      },
+      "csv": {
+        "menu": "Import or export leads",
+        "title": "Import or export leads",
+        "hint": "Move leads in and out with a CSV file.",
+        "import": "Import",
+        "export": "Export",
+        "drop": "Drop a CSV file here",
+        "columns": "Columns: name, phone, lead title, value, stage, owner",
+        "exportHint": "All leads in this pipeline, with stage, value, owner and dates.",
+        "chooseFile": "Choose file",
+        "download": "Download CSV",
+        "done": "Preview: no file was read or made."
+      },
+      "call": {
+        "call": "Call",
+        "howWent": "How did the call with {name} go?",
+        "hint": "Saved on the contact's timeline.",
+        "result": {
+          "connected": "Talked",
+          "noAnswer": "No answer",
+          "busy": "Busy",
+          "callBack": "Call back later",
+          "wrongNumber": "Wrong number"
+        },
+        "notePlaceholder": "Notes from the call (optional)",
+        "skip": "Skip",
+        "save": "Save",
+        "saved": "Preview: the call note is not saved yet."
+      },
+      "calendar": {
+        "title": "Google Calendar",
+        "hint": "Show bookings in Google Calendar, and block times that are busy there.",
+        "connect": "Connect",
+        "disconnect": "Disconnect",
+        "connectedAs": "Connected as {email}",
+        "twoWay": "Two-way sync (busy times in Google block booking slots)"
+      }
+    },
+    "ai": {
+      "skillsTitle": "More your agent can do",
+      "skillsHint": "Switch on what the AI may do in chats. Each one uses AI credits.",
+      "skill": {
+        "fillDetails": {
+          "title": "Fill contact details and move the lead",
+          "hint": "Saves name, city, budget and more from the chat, and moves the lead to the right stage."
+        },
+        "salesAgent": {
+          "title": "Sales agent",
+          "hint": "Builds the cart from what the customer asks for and sends the payment link."
+        },
+        "voiceNotes": {
+          "title": "Understand voice notes",
+          "hint": "Listens to voice notes and answers them; the team sees them as text."
+        },
+        "richReplies": {
+          "title": "Reply with buttons, photos and documents",
+          "hint": "Answers with product photos, brochures and quick-reply buttons, not only text."
+        }
+      },
+      "actionsTitle": "Actions in your other systems",
+      "actionsHint": "Let the agent look things up or make changes in the tools you connect.",
+      "action": {
+        "orderStatus": "Check order status",
+        "createTicket": "Create a support ticket",
+        "checkStock": "Check stock",
+        "bookSlot": "Book a slot"
+      },
+      "memoryTitle": "Remember each customer",
+      "memoryHint": "Keeps short notes (sizes, preferences, past issues) and uses them next time.",
+      "showText": "Show as text",
+      "transcript": "Voice note as text"
+    },
+    "reports": {
+      "salesTitle": "Sales by salesperson",
+      "salesHint": "Won leads this month against each person's target.",
+      "setTargets": "Set targets",
+      "done": "Done",
+      "wonLine": "{count, plural, one {# won} other {# won}} · {value}",
+      "ofTarget": "target {target}",
+      "targetFor": "Monthly target for {name}",
+      "reviewTitle": "AI chat review",
+      "reviewHint": "The AI reads every closed chat and flags unhappy customers and slow or wrong answers.",
+      "mood": {
+        "happy": "Happy",
+        "neutral": "Neutral",
+        "unhappy": "Unhappy"
+      },
+      "why": {
+        "waitedLong": "Waited 3 hours for a reply",
+        "refundAngry": "Upset about a refund",
+        "noAnswer": "Question left unanswered"
+      }
+    },
+    "automation": {
+      "routingTitle": "New leads from ads and forms",
+      "routingHint": "Give every new lead an owner and send a first message straight away, even before they write to you.",
+      "routingToggle": "Route new leads automatically",
+      "sources": "From",
+      "source": {
+        "ads": "Meta lead ads",
+        "forms": "WhatsApp forms",
+        "website": "Website forms",
+        "indiamart": "IndiaMART"
+      },
+      "assign": "Owner",
+      "roundRobin": "Take turns",
+      "leastBusy": "Least busy",
+      "fixed": "Always the same person",
+      "followUp": "First message",
+      "now": "Straight away",
+      "after5m": "After 5 minutes",
+      "noMessage": "No message"
+    },
+    "instagram": {
+      "previewToast": "Preview: this is not live yet",
+      "toolsTab": "Tools",
+      "dmRulesTitle": "How comment DMs are sent",
+      "oldComments": {
+        "title": "Run on old comments",
+        "hint": "Send your automation's DM to people who commented before it was switched on.",
+        "post": "Post",
+        "range": "Comments from",
+        "last7": "Last 7 days",
+        "last30": "Last 30 days",
+        "last90": "Last 90 days",
+        "summary": "{count} comments found. {skipped} people were already messaged and will be skipped.",
+        "run": "Run on {count, plural, one {# old comment} other {# old comments}}"
+      },
+      "moderation": {
+        "title": "Hide or delete comments",
+        "hint": "Hidden comments stay visible to the person who wrote them and their followers only.",
+        "autoSpam": "Auto-hide spam",
+        "autoSpamHint": "Hide comments that look like spam, scams or fake follower offers as soon as they arrive.",
+        "words": "Also hide comments with these words",
+        "wordsPlaceholder": "Separate words with commas",
+        "spam": "Spam",
+        "hidden": "Hidden",
+        "hide": "Hide",
+        "unhide": "Unhide",
+        "delete": "Delete",
+        "deleted": "Preview: comment removed from this list only"
+      },
+      "ads": {
+        "title": "Comment DMs on an ad or boosted post",
+        "hint": "Pick an ad. Anyone who comments the keyword on it gets your DM.",
+        "ad": "Ad",
+        "boost": "Boosted post",
+        "active": "Active",
+        "ended": "Ended",
+        "keyword": "Keyword",
+        "save": "Use this ad"
+      },
+      "scheduled": {
+        "title": "Auto DM ready before the post goes live",
+        "hint": "Set up the comment DM now. It switches on the moment the post is published.",
+        "samplePost": "Festive collection launch",
+        "sampleWhen": "Scheduled for Friday, 7:00 PM",
+        "status": "Scheduled",
+        "keyword": "Keyword",
+        "dm": "DM to send",
+        "goLive": "Turn on when the post goes live",
+        "goLiveHint": "Until then the automation stays off."
+      },
+      "variations": {
+        "title": "DM variations",
+        "hint": "Write 2 or 3 versions of the DM. Varied messages look less automated.",
+        "version": "Version {n}",
+        "remove": "Remove version {n}",
+        "add": "Add a version",
+        "order": "Send",
+        "inTurn": "In turn",
+        "random": "At random"
+      },
+      "backup": {
+        "title": "Backup public reply",
+        "hint": "If Instagram refuses the DM, reply to the comment in public instead.",
+        "toggle": "Reply in public when the DM fails"
+      },
+      "limits": {
+        "title": "Sending limits",
+        "hint": "Stay well inside Instagram's limits so your account is never flagged.",
+        "hourly": "DMs per hour",
+        "hourlyHint": "Extra DMs wait for the next hour.",
+        "perPost": "Cap public replies per post",
+        "perPostHint": "After this many, comments still get the DM but no public reply.",
+        "perPostUnit": "replies per post",
+        "ignoreNested": "Ignore replies under other people's comments",
+        "ignoreNestedHint": "Only comments made directly on the post start the automation."
+      },
+      "shareTrigger": {
+        "title": "When someone shares your post to your DMs",
+        "hint": "A new trigger: reply when a person sends one of your posts or reels to you in a DM.",
+        "toggle": "Reply to shared posts",
+        "which": "Which posts",
+        "anyPost": "Any post",
+        "chosenPosts": "Chosen posts",
+        "reply": "Reply with"
+      },
+      "faq": {
+        "title": "Write my FAQ with AI",
+        "hint": "AI drafts common questions and answers from your profile and recent posts. Check them before saving.",
+        "write": "Write with AI",
+        "rewrite": "Write again",
+        "empty": "No questions yet. Tap Write with AI to get a first draft.",
+        "question": "Question {n}",
+        "answer": "Answer {n}",
+        "remove": "Remove question {n}",
+        "review": "AI can be wrong. Read each answer before saving.",
+        "save": "Save {count, plural, one {# answer} other {# answers}}"
+      },
+      "audience": {
+        "title": "Followers and audience",
+        "followers": "Followers",
+        "growthNote": "+{pct}% in 30 days",
+        "newFollowers": "New followers",
+        "last30": "Last 30 days",
+        "reach": "Accounts reached",
+        "reachNote": "+{pct}% in 30 days",
+        "bestTime": "Best time to post",
+        "bestDay": "Best day: {day}",
+        "growthChart": "New followers per week",
+        "weekValue": "Week {n}: {value}",
+        "growthAxis": "Last 12 weeks",
+        "activeHours": "When your followers are online",
+        "topCities": "Top cities"
+      },
+      "linkPage": {
+        "title": "Link in bio",
+        "description": "A link page for your Instagram bio. No shop needed.",
+        "pageTitle": "Your page",
+        "pageHint": "Put this address in your Instagram bio.",
+        "copy": "Copy",
+        "copied": "Link copied",
+        "bio": "Short bio",
+        "linksTitle": "Links",
+        "linksHint": "Add as many links as you like. The number shows clicks in the last 30 days.",
+        "add": "Add link",
+        "linkTitle": "Button text",
+        "linkTitleN": "Button text for link {n}",
+        "linkUrlN": "Address for link {n}",
+        "removeN": "Remove link {n}",
+        "signupTitle": "Email sign-up",
+        "signupHint": "Collect emails from visitors. They are added to your contacts.",
+        "signupToggle": "Show the sign-up box",
+        "signupHeading": "Heading",
+        "statsTitle": "Last 30 days",
+        "views": "Page views",
+        "clicks": "Link clicks",
+        "signups": "Sign-ups",
+        "phoneLabel": "Preview of your link page",
+        "emailPlaceholder": "Your email",
+        "signupButton": "Sign up"
+      },
+      "growth": {
+        "title": "Growth tools",
+        "description": "Forms, digital products, events and email tools for your Instagram leads."
+      },
+      "forms": {
+        "title": "Web forms sent from a DM",
+        "hint": "Send a short form in a DM. Answers are saved to the contact.",
+        "new": "New form",
+        "fields": "{count, plural, one {# field} other {# fields}}",
+        "answers": "{count, plural, one {# answer} other {# answers}}",
+        "dmSample": "DM: \"Tap here to fill in {name}. It takes a minute.\""
+      },
+      "digital": {
+        "title": "Digital product delivery",
+        "hint": "After someone pays, send the file or link in their DM automatically.",
+        "autoSend": "Send after payment",
+        "autoSendHint": "The download link expires after 14 days.",
+        "file": "File",
+        "link": "Link",
+        "sent": "{count} sent"
+      },
+      "events": {
+        "title": "Webinars and events",
+        "hint": "People register from a DM and get reminders before it starts.",
+        "sampleName": "Free styling masterclass",
+        "sampleWhen": "Saturday, 6:00 PM · Online",
+        "open": "Registrations open",
+        "registrations": "Registrations",
+        "keyword": "People register by commenting or sending MASTERCLASS.",
+        "reminders": "Reminder DMs",
+        "reminderDay": "1 day before",
+        "reminderHour": "1 hour before",
+        "reminderLive": "When it starts"
+      },
+      "email": {
+        "title": "Send leads to email tools",
+        "hint": "New Instagram leads with an email are added to your mailing list.",
+        "notConnected": "Not connected",
+        "connect": "Connect",
+        "toast": "Preview: not connected yet",
+        "list": "List to add leads to"
+      },
+      "home": {
+        "title": "Coming soon",
+        "linkPage": "Link in bio",
+        "linkPageBody": "A link page for your bio with unlimited links, email sign-up and click counts.",
+        "growth": "Growth tools",
+        "growthBody": "Web forms, digital product delivery, webinars and email tools.",
+        "open": "Take a look"
+      }
+    },
+    "integrations": {
+      "title": "Coming soon",
+      "description": "A look at integrations we are building. You can try the settings here, but nothing is saved or connected yet.",
+      "notConnected": "Preview: not connected yet",
+      "connect": "Connect",
+      "connectApp": "Connect {name}",
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyFailed": "Could not copy. Select the text and copy it yourself.",
+      "widget": {
+        "title": "Website chat widget",
+        "hint": "Add a floating WhatsApp button to your website so visitors can start a chat with you.",
+        "color": "Button colour",
+        "colors": {
+          "green": "WhatsApp green",
+          "teal": "Teal",
+          "blue": "Blue",
+          "black": "Black"
+        },
+        "greeting": "Greeting",
+        "greetingDefault": "Hi! How can we help you today?",
+        "position": "Position on the page",
+        "right": "Bottom right",
+        "left": "Bottom left",
+        "livePreview": "Live preview",
+        "snippet": "Paste this just before the closing body tag of your website"
+      },
+      "forms": {
+        "title": "Website lead forms and pop-ups",
+        "hint": "Collect leads on your website. Each one becomes a contact you can message on WhatsApp.",
+        "fields": "Form fields",
+        "field": {
+          "name": "Name",
+          "phone": "WhatsApp number",
+          "email": "Email",
+          "city": "City",
+          "message": "Message"
+        },
+        "phoneAlways": "The WhatsApp number is always asked.",
+        "when": "When to show the pop-up",
+        "trigger": {
+          "load": "On page load",
+          "delay": "After a delay",
+          "scroll": "Half way down",
+          "exit": "When leaving"
+        },
+        "seconds": "seconds",
+        "popupTitle": "Get a quick reply on WhatsApp",
+        "popupSend": "Send",
+        "snippet": "Paste this on the pages where the form should show"
+      },
+      "groups": {
+        "automation": {
+          "title": "Automation apps",
+          "hint": "Connect Bodhinox to thousands of other apps without code."
+        },
+        "crm": {
+          "title": "CRM connections",
+          "hint": "Keep contacts, leads and chats in step with your CRM."
+        },
+        "email": {
+          "title": "Email inbox",
+          "hint": "Answer customer emails in the same inbox as WhatsApp."
+        },
+        "more": {
+          "title": "WhatsApp groups and Tally",
+          "hint": "Message groups and send sales to your accounts."
+        }
+      },
+      "tiles": {
+        "zapier": {
+          "name": "Zapier",
+          "text": "Start zaps from new chats, contacts and tags."
+        },
+        "pabbly": {
+          "name": "Pabbly Connect",
+          "text": "Run Pabbly workflows from Bodhinox events."
+        },
+        "make": {
+          "name": "Make",
+          "text": "Build Make scenarios with Bodhinox triggers and actions."
+        },
+        "n8n": {
+          "name": "n8n",
+          "text": "Use Bodhinox nodes in your n8n workflows."
+        },
+        "hubspot": {
+          "name": "HubSpot",
+          "text": "Sync contacts and log WhatsApp chats on HubSpot records."
+        },
+        "zoho": {
+          "name": "Zoho CRM",
+          "text": "Sync leads and contacts with Zoho CRM."
+        },
+        "salesforce": {
+          "name": "Salesforce",
+          "text": "Sync leads and log chats as Salesforce activities."
+        },
+        "leadsquared": {
+          "name": "LeadSquared",
+          "text": "Send new leads to LeadSquared and keep stages in step."
+        },
+        "gmail": {
+          "name": "Gmail",
+          "text": "Add a Gmail or Google Workspace address as an inbox channel."
+        },
+        "outlook": {
+          "name": "Outlook",
+          "text": "Add an Outlook or Microsoft 365 address as an inbox channel."
+        },
+        "waGroups": {
+          "name": "WhatsApp groups",
+          "text": "Create groups, add contacts and message them from the inbox."
+        },
+        "tally": {
+          "name": "Tally",
+          "text": "Send orders and invoices to TallyPrime accounting."
+        }
+      },
+      "webhook": {
+        "title": "Incoming webhook trigger",
+        "hint": "Send data to this URL from any app to create contacts, add tags or start a flow.",
+        "url": "Your trigger URL",
+        "urlHelp": "Keep this URL private. Anyone with it can send data to your workspace.",
+        "events": "Contact and tag events",
+        "eventsHelp": "Choose the events Bodhinox sends to your webhook endpoints.",
+        "event": {
+          "contactCreated": "A new contact was added",
+          "contactUpdated": "A contact's details changed",
+          "contactDeleted": "A contact was deleted",
+          "tagAdded": "A tag was added to a contact",
+          "tagRemoved": "A tag was removed from a contact"
+        }
+      },
+      "indiamart": {
+        "title": "Import leads from IndiaMART",
+        "hint": "New IndiaMART buyer enquiries arrive as contacts, ready for a WhatsApp reply.",
+        "key": "IndiaMART CRM key",
+        "keyHelp": "Copy the CRM key from your IndiaMART seller account.",
+        "sample": "Sample",
+        "lastSynced": "Last synced {time} · {count, plural, =0 {no new leads} one {# new lead} other {# new leads}}"
+      },
+      "calling": {
+        "title": "WhatsApp calling",
+        "hint": "Let customers call your business number on WhatsApp and answer in the browser.",
+        "enable": "Turn on calling",
+        "enableHint": "Customers see a call button in their chat with you.",
+        "hours": "Hours for calls",
+        "from": "Calls from",
+        "to": "to",
+        "until": "Calls until",
+        "hoursHelp": "Outside these hours, callers get your away reply instead.",
+        "who": "Who receives calls",
+        "receivers": {
+          "assigned": "Assigned agent",
+          "team": "The chat's team",
+          "everyone": "Everyone online"
+        },
+        "button": "Show a call button in chats",
+        "buttonHint": "Agents can call the customer back from the chat."
+      },
+      "coexist": {
+        "title": "Use the same number on the WhatsApp Business app",
+        "hint": "Keep using the WhatsApp Business app on your phone while your team answers here.",
+        "connect": "Connect with the app",
+        "points": {
+          "one": "Your number stays on the WhatsApp Business app on your phone.",
+          "two": "Chats from the last 6 months copy in, and new chats show in both places.",
+          "three": "Campaigns and automations send from here at the usual WhatsApp prices."
+        },
+        "note": "Some app features, like broadcast lists and disappearing messages, turn off on the phone once connected."
+      },
+      "install": {
+        "title": "Add to your phone's home screen",
+        "hint": "Open Bodhinox like an app, full screen, with one tap.",
+        "button": "Install the app",
+        "installed": "Installed",
+        "useSteps": "Your browser cannot install it from here. Follow the steps below.",
+        "platform": "Phone type",
+        "android": "Android",
+        "iphone": "iPhone",
+        "steps": {
+          "android": {
+            "one": "Open Bodhinox in Chrome.",
+            "two": "Tap the ⋮ menu, then Add to home screen or Install app.",
+            "three": "Tap Install. Bodhinox appears with your other apps."
+          },
+          "iphone": {
+            "one": "Open Bodhinox in Safari.",
+            "two": "Tap the Share button, then Add to Home Screen.",
+            "three": "Tap Add. Bodhinox appears on your home screen."
+          }
+        }
+      },
+      "languages": {
+        "hi": "Hindi (हिन्दी)",
+        "ta": "Tamil (தமிழ்)",
+        "te": "Telugu (తెలుగు)",
+        "mr": "Marathi (मराठी)",
+        "bn": "Bengali (বাংলা)",
+        "kn": "Kannada (ಕನ್ನಡ)"
+      },
+      "holidays": {
+        "title": "Holiday dates",
+        "hint": "Add days your business is closed. Customers who message on these days get your away reply.",
+        "enable": "Use the away reply on holidays",
+        "enableHint": "All day, in your workspace time zone.",
+        "empty": "No holiday dates yet.",
+        "date": "Holiday date",
+        "name": "Holiday name",
+        "namePlaceholder": "Name (optional)",
+        "add": "Add date",
+        "remove": "Remove {date}",
+        "awayNote": "The away reply is the one set under Working hours above."
+      },
+      "rating": {
+        "title": "Customer rating",
+        "hint": "Ask customers to rate the chat after it is closed.",
+        "enable": "Ask for a rating when a chat is closed",
+        "enableHint": "Sent once per closed chat. Ratings show in reports.",
+        "question": "Question",
+        "questionDefault": "How happy are you with our help today?",
+        "thanks": "Thank-you message",
+        "thanksDefault": "Thank you for your rating!",
+        "preview": "What the customer sees",
+        "stars": "{count, plural, one {# star} other {# stars}}"
+      },
+      "plans": {
+        "title": "Plans",
+        "hint": "Prices for the first version of Bodhinox Connect.",
+        "interval": "Billing period",
+        "monthly": "Monthly",
+        "yearly": "Yearly (save 20%)",
+        "perMonth": "a month",
+        "popular": "Most popular",
+        "plusGst": "Plus GST, billed monthly",
+        "billedYearly": "{total} a year plus GST, billed yearly",
+        "gstNote": "Prices are in Indian rupees and do not include 18% GST. What each plan includes is still being finalised. Online checkout is not ready yet.",
+        "free": {
+          "name": "Free"
+        },
+        "starter": {
+          "name": "Starter"
+        },
+        "growth": {
+          "name": "Growth"
+        },
+        "scale": {
+          "name": "Scale"
+        },
+        "noFee": "No monthly fee"
+      }
+    }
   }
 }

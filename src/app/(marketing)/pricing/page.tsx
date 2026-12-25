@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { getFormatter, getTranslations } from 'next-intl/server';
 
 import { PlanComparison, PlanIncludes } from '@/components/billing/plan-includes';
+import { PreviewPlanTable } from '@/components/billing/preview-plan-table';
 import { savePercent } from '@/lib/billing/intervals';
 import { loadPublicPlans } from './load';
 
@@ -28,13 +29,17 @@ export default async function PricingPage() {
       <h1 className="text-3xl font-semibold tracking-tight">{t('title')}</h1>
       <p className="mt-3 text-muted-foreground">{t('subtitle')}</p>
       {plans.length === 0 ? (
-        <div className="mt-10 rounded-xl border border-border bg-card p-6">
-          <h2 className="text-lg font-semibold">{t('contactTitle')}</h2>
-          <p className="mt-2 text-sm text-muted-foreground">{t('contactBody')}</p>
-          <Link href="/signup" className="mt-4 inline-block rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">
-            {t('contactCta')}
-          </Link>
-        </div>
+        <>
+          <div className="mt-10 rounded-xl border border-border bg-card p-6">
+            <h2 className="text-lg font-semibold">{t('contactTitle')}</h2>
+            <p className="mt-2 text-sm text-muted-foreground">{t('contactBody')}</p>
+            <Link href="/signup" className="mt-4 inline-block rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+              {t('contactCta')}
+            </Link>
+          </div>
+          {/* P4 UI preview: the V1 plan prices while no online plan is active (no checkout). */}
+          <PreviewPlanTable className="mt-10" />
+        </>
       ) : (
         <>
           <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

@@ -1,17 +1,18 @@
 'use client';
 
 // The Contacts frame, laid out like the Inbox: a quiet left list of the contact views (All contacts,
-// Segments, Lists, Tags, Custom fields), then the page. All contacts is itself list + detail
+// Segments, Lists, Tags, Custom fields, Companies), then the page. All contacts is itself list + detail
 // (see app/(dashboard)/contacts/page.tsx); the other pages scroll in their own padded area.
 // From lg the list is here and the header's tab row is hidden (section-tabs.tsx); below lg the tabs stay.
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { ChevronsLeft, ChevronsRight, Hash, Layers, ListChecks, Phone, SlidersHorizontal, UsersRound, UserRound } from 'lucide-react';
+import { Building2, ChevronsLeft, ChevronsRight, Hash, Layers, ListChecks, Phone, SlidersHorizontal, UsersRound, UserRound } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import { useCan } from '@/hooks/use-can';
+import { PreviewPill } from '@/components/preview/preview-kit';
 import { ShopStatsSwitch } from '@/components/contacts/contact-shop-stats';
 import { RailTip } from '@/components/ui/rail-tip';
 
@@ -29,6 +30,7 @@ export const RAIL_ICON_ROW = 'text-primary inline-flex size-8 items-center justi
 export function ContactsShell({ children, shopStats = false }: { children: ReactNode; shopStats?: boolean }) {
   const pathname = usePathname();
   const ts = useTranslations('Sidebar');
+  const tc = useTranslations('P4Preview.sales.companies');
   const td = useTranslations('Contacts.duplicates');
   const canEditSettings = useCan('edit-settings');
   const people = pathname === '/contacts';
@@ -55,9 +57,10 @@ export function ContactsShell({ children, shopStats = false }: { children: React
     ...(callingPublicEnabled() ? [{ href: '/contacts/calls', label: ts('callHistory'), icon: Phone }] : []),
   ];
   const more = [
+    { href: '/contacts/companies', label: tc('menu'), icon: Building2, preview: true },
     ...(canEditSettings ? [{ href: '/contacts/duplicates', label: td('findDuplicates'), icon: UsersRound }] : []),
   ];
-  type Item = { href: string; label: string; icon: typeof UserRound; match?: (p: string) => boolean };
+  type Item = { href: string; label: string; icon: typeof UserRound; match?: (p: string) => boolean; preview?: boolean };
   const isActive = (item: Item) => (item.match ? item.match(pathname) : pathname === item.href || pathname.startsWith(`${item.href}/`));
   // Folded: each view stays one click away as its icon, the name in the tooltip.
   const iconRow = (item: Item) => {
@@ -84,10 +87,11 @@ export function ContactsShell({ children, shopStats = false }: { children: React
         <Link
           href={item.href}
           aria-current={active ? 'page' : undefined}
-          className={cn(RAIL_ROW, active ? 'bg-foreground/[0.08] font-medium dark:bg-foreground/[0.12]' : 'hover:bg-foreground/[0.04] dark:hover:bg-foreground/[0.06]')}
+          className={cn(RAIL_ROW, item.preview && 'gap-1.5', active ? 'bg-foreground/[0.08] font-medium dark:bg-foreground/[0.12]' : 'hover:bg-foreground/[0.04] dark:hover:bg-foreground/[0.06]')}
         >
           <item.icon className={cn('size-4 shrink-0', active ? 'text-primary' : 'text-muted-foreground')} aria-hidden />
           <span className="truncate">{item.label}</span>
+          {item.preview && <PreviewPill className="ms-auto bg-foreground/[0.06] px-1.5 text-muted-foreground dark:text-muted-foreground" />}
         </Link>
       </li>
     );

@@ -90,6 +90,7 @@ import { INSTAGRAM_LIMITS, utf8Bytes } from "@/lib/instagram/graph-limits";
 import { instagramWindowBanner } from "@/lib/instagram/window";
 import { AiReplySuggestions, type ReplyOptionView } from "./ai-assist/ai-reply-suggestions";
 import { TranslationPanel, useAiTranslate } from "./ai-assist/ai-translate";
+import { SameChatWarning } from "./preview/inbox-preview";
 import { DictateButton, RewriteMenuItems, useAiRewrite } from "./ai-assist/ai-rewrite";
 import { appendPhrase } from "./ai-assist/dictation";
 import type { ComposerAiTools } from "./ai-thread-banner";
@@ -997,6 +998,8 @@ export function MessageComposer({
         />
       )}
 
+      {/* P4 UI preview: the sample warning, only while the real one is off. */}
+      {!collision && !readOnly && !noteMode && <SameChatWarning conversationId={conversationId} />}
       {!readOnly && <TranslationPanel state={translate} />}
 
       {suggestionsOpen && !readOnly && (

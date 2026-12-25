@@ -15,6 +15,8 @@ import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { LeadTasks } from '@/components/tasks/lead-tasks';
 import { leadTaskCount } from '@/components/tasks/use-lead-tasks';
+import { CallButton } from '@/components/pipelines/preview/sales-preview';
+import { TicketSection } from './preview/ticket-preview';
 import { ContactTickets } from '@/components/customer-tickets/contact-tickets';
 import { ticketCount } from '@/components/customer-tickets/use-tickets';
 import { createClient } from '@/lib/data/client';
@@ -391,6 +393,10 @@ export function ContactSidebar({
                 <span className="truncate">{tChannel(channel)}</span>
                 {accountBadge}
               </span>
+              {/* P4 UI preview: tap to call, then note how the call went. */}
+              {handle && !handleMasked && channel === 'whatsapp' && (
+                <div className="mt-2"><CallButton phone={handle} name={current.name} /></div>
+              )}
               {/* When the last message came (either channel); the exact date on hover. */}
               {lastMessageAt && (
                 <span
@@ -811,6 +817,13 @@ export function ContactSidebar({
                     <LeadTasks key={contact.id} filter={{ contactId: contact.id }} canWrite={canSendMessages} onCount={setOpenTasks}
                       link={conversationId ? { conversation_id: conversationId } : { contact_id: contact.id }} />
                   </details>
+                </>
+              )}
+              {/* P4 UI preview: a sample ticket, only while the real tickets are off. */}
+              {!ticketsOn && (
+                <>
+                  <TicketSection key={`ticket-${conversationId ?? contact.id}`} chatKey={conversationId ?? contact.id} summaryClass={summaryClass} />
+                  <div aria-hidden className="studio-panel-gap" />
                 </>
               )}
               {ticketsOn && (

@@ -32,7 +32,8 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { InlineError } from "@/components/ui/inline-error";
 import { OptionSelect } from "@/components/ui/option-select";
-import { GitBranch, Plus, ChevronDown, Settings, Search, Check, BarChart3 } from "lucide-react";
+import { GitBranch, Plus, ChevronDown, Settings, Search, Check, BarChart3, FileText, FileSpreadsheet } from "lucide-react";
+import { LeadCsvDialog } from "@/components/pipelines/preview/sales-preview";
 import { toast } from "sonner";
 import { useCan } from "@/hooks/use-can";
 import { useAuth } from "@/hooks/use-auth";
@@ -131,6 +132,8 @@ function PipelinesBoard() {
 
   // Dialog / sheet state
   const [newPipelineOpen, setNewPipelineOpen] = useState(false);
+  const [csvOpen, setCsvOpen] = useState(false);
+  const tPreview = useTranslations("P4Preview.sales");
   const [newPipelineName, setNewPipelineName] = useState("");
   const [creating, setCreating] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -489,6 +492,9 @@ function PipelinesBoard() {
         moreActions={[
           ...(board ? [{ label: tSales("moreStats"), icon: BarChart3, onSelect: () => setStatsOpen(true) }] : []),
           ...(canEditSettings ? [{ label: t("addPipeline"), icon: Plus, onSelect: () => setNewPipelineOpen(true) }] : []),
+          // P4 UI preview: quotes and lead CSV import/export (sample data, see sales-preview.tsx).
+          { label: tPreview("quotes.menu"), icon: FileText, href: "/pipelines/quotes" },
+          { label: tPreview("csv.menu"), icon: FileSpreadsheet, onSelect: () => setCsvOpen(true) },
         ]}
         primaryAction={
           <GatedButton
@@ -691,6 +697,7 @@ function PipelinesBoard() {
         onSaved={refreshBoard}
         onDelete={(deal) => setDeletingDeal(deal)}
       />
+      <LeadCsvDialog open={csvOpen} onOpenChange={setCsvOpen} />
     </div>
   );
 }

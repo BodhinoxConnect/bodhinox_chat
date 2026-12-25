@@ -46,6 +46,7 @@ import { createClient } from '@/lib/data/client';
 import { Checkbox } from '@/components/ui/checkbox';
 import { OptionSelect } from '@/components/ui/option-select';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { DeliveryOptionsCard } from './preview/campaign-preview';
 import { useSendGuard } from '@/hooks/use-send-guard';
 import { DatePicker, TimePicker } from '@/components/ui/date-picker';
 
@@ -426,6 +427,9 @@ export function Step4ScheduleSend({
         </div>
         {awaiting && <p className="text-xs text-muted-foreground">{t('scheduleSend.awaitingNoTest')}</p>}
       </div>
+
+      {/* P4 UI preview: A/B test, automatic retry, Marketing Messages Lite, SMS backup. */}
+      <DeliveryOptionsCard />
 
       {/* When to send */}
       <div className="rounded-xl border border-border p-4 space-y-3">

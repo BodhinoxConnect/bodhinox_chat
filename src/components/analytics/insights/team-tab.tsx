@@ -27,6 +27,7 @@ import { useAnalyticsFilters } from './context';
 import { downloadCsv } from './csv';
 import { useBucketLabels, useDelta, usePercent } from './format';
 import { Empty, Loadable, MiniToggle, SortableTable, type Column } from './parts';
+import { ChatReviewCard, SalesTargetsCard } from '../preview/reports-preview';
 import { ReplyMeasureControl } from './reply-measure';
 
 interface TeamResponse {
@@ -185,6 +186,11 @@ export function TeamTab() {
           )}
           <p className="border-t border-separator px-4 py-3 text-xs text-muted-foreground">{t('attribution')}</p>
         </Block>
+        {/* P4 UI preview: sales targets and the AI chat review (sample numbers). */}
+        <div className="col-span-12 grid gap-4 lg:grid-cols-2">
+          <SalesTargetsCard />
+          <ChatReviewCard />
+        </div>
       </PageGrid>
       {open && <MemberDialog member={open} roleName={role(open.role)} name={name(open)} onClose={() => setOpen(null)} />}
     </div>

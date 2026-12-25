@@ -6,11 +6,11 @@ import { buildSections } from './sections';
 const BOTH = ['whatsapp', 'instagram'] as const;
 const hrefs = (enabled: Parameters<typeof navigationPages>[0]) => navigationPages(enabled).map((page) => page.href);
 
-const CONTACTS = ['/contacts', '/contacts/segments', '/contacts/lists', '/contacts/tags', '/contacts/fields'];
+const CONTACTS = ['/contacts', '/contacts/segments', '/contacts/lists', '/contacts/tags', '/contacts/fields', '/contacts/companies'];
 const CAMPAIGNS = ['/broadcasts', '/templates', '/forms', '/ads'];
 const SELLING = [
   '/agents',
-  '/pipelines', '/appointments', '/commerce/orders', '/commerce/orders/customers', '/commerce/orders/abandoned', '/commerce/payments',
+  '/pipelines', '/appointments', '/tasks', '/commerce/orders', '/commerce/orders/customers', '/commerce/orders/abandoned', '/commerce/payments',
   '/commerce/catalogue', '/commerce/products',
   '/commerce/store', '/commerce/store/discounts', '/commerce/store/posts', '/commerce/reviews', '/commerce/store/files', '/commerce/settings',
   '/analytics', '/analytics/custom', '/analytics/conversations', '/commerce/insights', '/analytics/campaigns', '/analytics/team', '/reports',

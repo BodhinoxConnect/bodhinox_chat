@@ -25,6 +25,7 @@ import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { InlineError } from '@/components/ui/inline-error';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { PreviewLanguageItems } from './preview-languages';
 import { formatDate } from '@/lib/format/date';
 import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
@@ -355,6 +356,8 @@ export function WorkspaceSection({ focus }: { focus?: 'currency' } = {}) {
                   <SelectContent>
                     <SelectItem value={UNSET}>{t('languageUnset')}</SelectItem>
                     {languages.map((code) => <SelectItem key={code} value={code}>{tLang(code)}</SelectItem>)}
+                    {/* P4 UI preview: Indian languages that are not switched on yet; not selectable. */}
+                    <PreviewLanguageItems exclude={languages} />
                   </SelectContent>
                 </Select>
                 {draft.default_language && DAILY_ONLY_LOCALES.includes(draft.default_language) && <p className="text-xs text-muted-foreground">{tSettings('languagePartialHint')}</p>}

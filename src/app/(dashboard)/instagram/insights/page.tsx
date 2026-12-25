@@ -23,6 +23,8 @@ import { useAccountInsightsEnabled, useInstagramAccounts } from '@/components/in
 import { ChartWithTable, DataTable, Panel, ReportState, reportQuery, useReport } from '@/components/analytics/shared';
 import { BarChart } from '@/components/tremor/bar-chart';
 import { PageHeader } from '@/components/ui/page-header';
+// P4 UI preview: follower and audience statistics (sample numbers).
+import { AudiencePreview } from '@/components/instagram/preview/audience-preview';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import type { ConversionCount } from '@/lib/analytics/conversion-log';
 import type { ContactSeriesPoint } from '@/lib/instagram/contact-series';
@@ -99,6 +101,8 @@ export default function InstagramInsightsPage() {
       <ContactsPanel report={report} />
       <RevenuePanel report={report} />
       <ConversionsPanel report={report} />
+      {/* The sample audience card, until the real account view (IG_INSIGHTS_ENABLED) is on. */}
+      {!accountInsights && <AudiencePreview />}
       </>)}
     </div>
   );

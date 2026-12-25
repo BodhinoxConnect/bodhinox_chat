@@ -405,6 +405,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "settings.audit-log": { crumbs: ["Audit log"], files: ["src/components/settings/audit-log/audit-log-table.tsx", "src/app/(dashboard)/settings/page.tsx"] },
   "settings.ads": { crumbs: ["Integrations", "Meta ads"], files: ["src/components/settings/integrations-section.tsx", "src/components/settings/meta-ads-card.tsx"] },
   "settings.payments": { crumbs: ["Payment providers"], files: ["src/components/settings/payments-card.tsx", "src/app/(dashboard)/settings/page.tsx"] },
+  "settings.shop": { crumbs: ["Shop"], files: ["src/components/commerce/settings/store-settings-panel.tsx", "src/app/(dashboard)/settings/page.tsx"] },
   "settings.plan": { crumbs: ["Plan and billing"], files: ["src/app/(dashboard)/settings/page.tsx", "src/components/settings/plan-panel.tsx"] },
   "settings.plan.billing": { crumbs: ["Plan and billing", "Billing"], files: ["src/components/settings/billing/billing-section.tsx", "src/app/(dashboard)/settings/page.tsx"] },
   "settings.ai": { crumbs: ["AI behaviour"], files: ["src/components/settings/ai-sections.tsx", "src/components/settings/ai-quality.tsx"] },
