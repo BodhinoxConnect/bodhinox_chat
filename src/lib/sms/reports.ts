@@ -1,7 +1,7 @@
 // v2.3-a: delivery reports. Exotel documents no signature of its own, so each SMS carries its own report address, signed by us: an HMAC of the
 // connection and message id with a key derived from ENCRYPTION_KEY. The route checks it before it reads anything, keeps only ids and
-// codes, and queues sms.report before it answers. A state only moves forward; a repeated or late report changes nothing, except that it may
-// correct a failed or skipped row that has no provider id.
+// codes, and queues sms.report before it answers. A state only moves forward; a repeated or late report changes nothing, except that one
+// about another attempt may correct a failed or skipped row: "accepted" when the row has no provider id, "delivered" whatever its id.
 import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
 import { UUID_RE } from '@/lib/contacts/profile';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -63,12 +63,13 @@ export async function handleSmsReportJob(accountId: string, payload: Record<stri
   await smsWorkerTx(accountId, async (tx) => {
     const [row] = await tx.$queryRaw<{ status: SmsStatus; provider_message_id: string | null }[]>`SELECT status, provider_message_id FROM sms_messages
       WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid AND connection_id=${connectionId}::uuid FOR UPDATE`;
-    // Not a row of this workspace and connection, or a report about an earlier attempt of the same row.
-    if (!row || (row.provider_message_id && row.provider_message_id !== providerMessageId)) return;
+    // Not a row of this workspace and connection, or a report about another attempt of the same row. "Delivered" counts for any attempt: the
+    // address is signed for this one SMS, so the person has it.
+    if (!row || (row.provider_message_id && row.provider_message_id !== providerMessageId && state !== 'delivered')) return;
     if (row.status === 'delivered' && state === 'delivered')
       await tx.$executeRaw`UPDATE sms_messages SET delivered_at=COALESCE(delivered_at, now()) WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid`;
-    // A failed or skipped row without a provider id: an earlier, unclear attempt did reach the provider after all.
-    const corrected = ['failed', 'skipped'].includes(row.status) && !row.provider_message_id && state !== 'failed';
+    // A failed or skipped row without this provider id: another attempt did reach the provider after all. A late report for the same id changes nothing.
+    const corrected = ['failed', 'skipped'].includes(row.status) && row.provider_message_id !== providerMessageId && state !== 'failed';
     if (!['queued', 'unclear', 'accepted'].includes(row.status) && !corrected) return;
     await tx.$executeRaw`UPDATE sms_messages SET status=${state}, reason_code=${failure}, provider_code=${providerCode ?? null}, provider_message_id=${providerMessageId},
         accepted_at=CASE WHEN ${state === 'failed'} THEN accepted_at ELSE COALESCE(accepted_at, now()) END,

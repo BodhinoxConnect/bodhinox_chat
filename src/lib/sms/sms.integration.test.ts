@@ -411,6 +411,31 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS foundation (v2.3-a, real database)'
     expect(await row(id)).toMatchObject({ status: 'delivered', provider_message_id: 'sid2' });
   });
 
+  it.each(['before', 'after'])('the first attempt arrived, the second was accepted and fails: delivered, with the report %s the failure', async (when) => {
+    const { id, payload, told } = await secondAttempt();
+    await handleSmsSendJob(a.accountId, payload, turn);
+    expect(await row(id)).toMatchObject({ status: 'accepted', provider_message_id: 'sid2' });
+    // Only "delivered" counts for another attempt.
+    await told('first1', '23010');
+    await told('first1', '20006');
+    expect(await row(id)).toMatchObject({ status: 'accepted', provider_message_id: 'sid2' });
+    if (when === 'before') await told('first1', '20005');
+    await told('sid2', '23010');
+    if (when === 'after') {
+      // The same id: too late. The other attempt handed to the operator only: no proof either.
+      await told('sid2', '20005');
+      await told('first1', '20006');
+      expect(await row(id)).toMatchObject({ status: 'failed', reason_code: 'invalid_number', provider_message_id: 'sid2' });
+      await told('first1', '20005');
+    }
+    const arrived = { status: 'delivered', reason_code: null, provider_message_id: 'first1', delivered_at: expect.any(Date) };
+    expect(await row(id)).toMatchObject(arrived);
+    for (const [sid, code] of [['sid2', '23010'], ['first1', '23010'], ['sid2', '20006'], ['sid2', '20005']]) await told(sid, code);
+    expect(await row(id)).toMatchObject(arrived);
+    await handleSmsSendJob(a.accountId, payload, turn);
+    expect(state.sends).toBe(2);
+  });
+
   it('a delivered report of the first attempt during the second stays; an unclear second goes to Needs review', async () => {
     const first = await secondAttempt();
     state.onSend = async () => { await first.told('first1', '20005'); return accepted(); };

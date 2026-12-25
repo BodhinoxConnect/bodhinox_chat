@@ -185,6 +185,7 @@ async function settleLastTurn(accountId: string, messageId: string): Promise<voi
 /**
  * The hourly retention sweep: rows whose job ended without settling them (the worker died in its last turn, so the job is failed or gone).
  * Never sends. A row with an open send record becomes unclear and waits under Needs review. An hour is far longer than any turn.
+ * So a queued row must be written in one transaction with its sms.send job (as queueTestSms does); without one it ends here as failed after an hour.
  */
 export async function settleAbandonedSms(accountId: string): Promise<number> {
   return smsWorkerTx(accountId, async (tx) => {
