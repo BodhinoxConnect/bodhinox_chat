@@ -424,6 +424,26 @@ function dropComments(html: string): string {
   return parts.join('')
 }
 
+/** The words inside an element: tags out, entities decoded, one line. */
+function inlineText(s: string): string {
+  return decodeEntities(closeTail(s.slice(0, 4000)).replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim()
+}
+
+/** The <title> and the <meta> tags of a page by lower-case name or property (the first of each wins); linear-time. */
+export function readHeadTags(html: string): { title: string; meta: Record<string, string> } {
+  let doc = dropComments(html.slice(0, HTML_EXTRACT_MAX_CHARS))
+  for (const tag of ['script', 'style', 'noscript', 'template', 'svg']) doc = dropElements(doc, tag)
+  doc = closeTail(doc)
+  const meta: Record<string, string> = Object.create(null)
+  for (const tag of doc.match(/<meta\b[^>]*>/gi) ?? []) {
+    const a = attributes(tag)
+    const key = (a.property ?? a.name)?.toLowerCase()
+    if (key && a.content) meta[key] ??= a.content
+  }
+  const title = findElement(doc, 'title', 0)
+  return { title: title ? inlineText(doc.slice(title.innerStart, title.innerEnd)) : '', meta }
+}
+
 const BLOCK_TAGS = new Set(['p', 'div', 'section', 'ul', 'ol', 'table', 'tr', 'blockquote', 'pre', 'dl', 'dt', 'dd', 'figure',
   'figcaption', 'address', 'details', 'summary', 'hr'])
 
@@ -476,8 +496,7 @@ export function extractHtml(html: string, pageUrl: string): ExtractedPage {
     }
   }
   const inner = (el: ElementSpan | null) => (el ? doc.slice(el.innerStart, el.innerEnd) : '')
-  const clean = (s: string) => decodeEntities(closeTail(s.slice(0, 4000)).replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim()
-  const title = clean(inner(findElement(doc, 'title', 0))) || clean(inner(findElement(doc, 'h1', 0)))
+  const title = inlineText(inner(findElement(doc, 'title', 0))) || inlineText(inner(findElement(doc, 'h1', 0)))
 
   const links: string[] = []
   const seen = new Set<string>()
