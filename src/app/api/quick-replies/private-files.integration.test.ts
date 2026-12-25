@@ -23,7 +23,7 @@ vi.mock('@/lib/auth/account', async (importOriginal) => {
 
 import { GET as getStars, PUT as putStars } from '@/app/api/whatsapp/templates/state/route';
 import { listAgentAssets, replaceAgentAssets } from '@/lib/ai/agent-assets';
-import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
+import { disconnectDatabases, getAuthPrisma, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { executeQuery } from '@/lib/repositories/crm';
 import { findMediaReferences, prepareLibraryDelete } from '@/lib/inbox/media-library';
@@ -35,8 +35,10 @@ import { GET, POST } from './route';
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
 const appUrl = process.env.TEST_APP_DATABASE_URL || configured?.DATABASE_URL;
+const authUrl = process.env.TEST_AUTH_DATABASE_URL || configured?.AUTH_DATABASE_URL;
 const workerUrl = process.env.TEST_WORKER_DATABASE_URL || configured?.WORKER_DATABASE_URL;
 if (appUrl) process.env.DATABASE_URL = appUrl;
+if (authUrl) process.env.AUTH_DATABASE_URL = authUrl;
 if (workerUrl) process.env.WORKER_DATABASE_URL = workerUrl;
 
 const A = randomUUID(), B = randomUUID();
@@ -86,13 +88,14 @@ async function exportedReplies(): Promise<string> {
   throw new Error('quick_replies.jsonl is not in the export');
 }
 
-describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('A02 saved replies and template stars on PostgreSQL', { timeout: 120_000 }, () => {
+describe.skipIf(!ownerUrl || !appUrl || !authUrl || !workerUrl)('A02 saved replies and template stars on PostgreSQL', { timeout: 120_000 }, () => {
   beforeAll(async () => {
     db = new pg.Client({ connectionString: ownerUrl });
     await db.connect();
     if (!/test/i.test((await q('SELECT current_database() AS name'))[0].name)) throw new Error('Requires an isolated test database');
-    const roles = [await getPrisma().$queryRaw<{ role: string }[]>`SELECT current_user AS role`, await getWorkerPrisma().$queryRaw<{ role: string }[]>`SELECT current_user AS role`];
-    if (roles.map(([row]) => row.role).join() !== 'bodhinox_app,bodhinox_worker') throw new Error('Requires constrained test credentials');
+    const roles = [await getPrisma().$queryRaw<{ role: string }[]>`SELECT current_user AS role`, await getWorkerPrisma().$queryRaw<{ role: string }[]>`SELECT current_user AS role`,
+      await getAuthPrisma().$queryRaw<{ role: string }[]>`SELECT current_user AS role`];
+    if (roles.map(([row]) => row.role).join() !== 'bodhinox_app,bodhinox_worker,bodhinox_auth') throw new Error('Requires constrained test credentials');
     for (const user of Object.values(users))
       await q("INSERT INTO auth_users(id,email,full_name,password_hash) VALUES($1,$2,'A02','test-only-hash')", [user, `${user}@example.invalid`]);
     await q("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'A02 A',$2),($3,'A02 B',$4)", [A, users.owner, B, users.other]);
@@ -147,6 +150,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('A02 saved replies and templ
         // Nobody writes a private reply in someone else's name.
         await expect(run((tx) => tx.$executeRaw`INSERT INTO quick_replies(user_id,title,content_text,owner_user_id) VALUES(${users.mia}::uuid,'x','x',${users.mia}::uuid)`)).rejects.toThrow(/row-level security/);
       }
+      // Nor does the owner hand one to someone else.
+      for (const target of [users.noor, users.admin])
+        await expect(withTenant(mia, (tx) => tx.$executeRaw`UPDATE quick_replies SET owner_user_id=${target}::uuid WHERE id=${mine.id}::uuid`, getPrisma())).rejects.toThrow(/row-level security/);
+      expect((await q('SELECT owner_user_id FROM quick_replies WHERE id=$1', [mine.id]))[0].owner_user_id).toBe(users.mia);
       await remove(mia, mine.id);
     });
 
@@ -196,7 +203,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('A02 saved replies and templ
       const mias = await made(mia, { title: 'Mia', content_text: 'x', private: true });
       const starred = await template('leaver');
       expect((await call(who, () => putStars(req('PUT', { template_id: starred, starred: true })))).status).toBe(200);
-      await q('DELETE FROM account_memberships WHERE account_id=$1 AND user_id=$2', [A, leaver]);
+      // As the role the app removes members with (src/lib/repositories/memberships.ts); it cannot read saved replies itself.
+      expect(await getAuthPrisma().$executeRaw`DELETE FROM account_memberships WHERE account_id=${A}::uuid AND user_id=${leaver}::uuid`).toBe(1);
       expect((await q('SELECT id FROM quick_replies WHERE id = ANY($1::uuid[])', [[gone.id, stays.id, mias.id]])).map((row) => row.id).sort()).toEqual([stays.id, mias.id].sort());
       expect(await q('SELECT 1 FROM template_member_state WHERE user_id=$1', [leaver])).toEqual([]);
       await q('DELETE FROM quick_replies WHERE id = ANY($1::uuid[])', [[stays.id, mias.id]]);
