@@ -24,6 +24,7 @@ import { TeamSection } from '@/components/settings/team-section';
 import { AuditLogTable } from '@/components/settings/audit-log/audit-log-table';
 import { WorkspaceSection } from '@/components/settings/workspace-section';
 import { ChannelsSection } from '@/components/settings/channels-section';
+import { SmsSection } from '@/components/settings/sms/sms-section';
 import { IntegrationsSection } from '@/components/settings/integrations-section';
 import { APP_PARAMS, appFromParams } from '@/components/settings/app-list';
 import { PaymentsSection } from '@/components/settings/payments-section';
@@ -52,6 +53,7 @@ import {
   SHOP_SECTIONS,
   resolveSection,
   SECTION_META,
+  smsHidden,
   visibleSection,
   webchatHidden,
   type SettingsSection,
@@ -85,7 +87,7 @@ export default function SettingsPage() {
 function SettingsPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { accountId, profileLoading, canEditSettings, canManageMembers } = useAuth();
+  const { accountId, profileLoading, canEditSettings, canManageMembers, canSendMessages } = useAuth();
   // The panes are keyed by workspace. Drawn before the workspace is known, a pane would mount a second time when it
   // arrives and drop what the person had already typed or clicked.
   const ready = Boolean(accountId) || !profileLoading;
@@ -139,8 +141,9 @@ function SettingsPageInner() {
     // Website chat (WEBCHAT_ENABLED): shown only when the channel state carries it, so it stays
     // hidden while the switch is off and while the state is unknown (fail closed).
     if (webchatHidden({ webchat: webchatState })) set.add('webchat');
+    if (smsHidden(canSendMessages)) set.add('sms');
     return set as ReadonlySet<SettingsSection>;
-  }, [channels?.enabled, webchatState, canManageMembers, canEditSettings]);
+  }, [channels?.enabled, webchatState, canManageMembers, canEditSettings, canSendMessages]);
   const section = visibleSection(resolveSection(rawTab), hidden);
   const sendGuardOn = useSendGuard() !== null;
   // Sections that moved out of Settings (Templates, Fields & tags) open their own page; an old
@@ -261,6 +264,7 @@ function SettingsPageInner() {
     whatsapp: <ChannelsSection active="whatsapp" />,
     instagram: <ChannelsSection active="instagram" />,
     webchat: <ChannelsSection active="webchat" />,
+    sms: <SmsSection key={accountId} />,
     // Campaigns > Templates is the one templates screen (next.config.ts redirects ?tab=templates).
     templates: null,
     'quick-replies': <QuickRepliesManager />,
