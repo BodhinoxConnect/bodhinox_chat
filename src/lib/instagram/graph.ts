@@ -899,23 +899,32 @@ export async function listPagesWithInstagram(userToken: string): Promise<Faceboo
   return links;
 }
 
-/**
- * Webhook fields a Page subscription carries. A Page connection asks for the messaging fields (pages_messaging);
- * a Unified Login connection subscribes `feed` only (pages_manage_metadata), which is enough for Meta to deliver
- * the linked Instagram account's events through the app's Instagram webhook.
- */
-export type PageSubscribedField = 'messages' | 'messaging_postbacks' | 'feed';
+// The three calls below have one caller, src/lib/meta/page-subscription.ts: a Page can also carry the Meta Ads lead
+// field, so nobody else may write or remove its subscription.
+const PAGE_FIELD = /^[a-z_]{1,64}$/;
 
 /** Subscribe this app to the Page's webhook fields (POST /{page-id}/subscribed_apps) with the Page token. */
-export async function subscribePage(pageId: string, pageToken: string, fields: readonly PageSubscribedField[]): Promise<void> {
-  if (fields.length === 0) throw new InstagramGraphInputError('No webhook fields');
+export async function subscribePage(pageId: string, pageToken: string, fields: readonly string[]): Promise<void> {
+  if (fields.length === 0 || !fields.every((f) => PAGE_FIELD.test(f))) throw new InstagramGraphInputError('No webhook fields');
   const result = await call<{ success?: unknown }>('POST',
     withQuery(`${FACEBOOK_BASE}/${assertId(pageId)}/subscribed_apps`, { subscribed_fields: [...new Set(fields)].join(',') }), pageToken);
   if (result.success !== true) throw new MetaApiError('Meta API error: page subscribe', { httpStatus: 502 });
 }
 
-/** The Page subscription field of a Unified Login connection (needs pages_manage_metadata, not pages_messaging). */
-export const UNIFIED_PAGE_FIELDS = ['feed'] as const;
+/**
+ * The webhook fields this Page sends our app (GET /{page-id}/subscribed_apps; the list can name other apps too).
+ * Empty when our app is not on the Page; null when the answer does not tell.
+ */
+export async function pageSubscribedFields(pageId: string, pageToken: string): Promise<string[] | null> {
+  const appId = process.env.META_APP_ID?.trim() || process.env.NEXT_PUBLIC_META_APP_ID?.trim();
+  const result = await call<{ data?: unknown }>('GET', withQuery(`${FACEBOOK_BASE}/${assertId(pageId)}/subscribed_apps`, { fields: 'id,subscribed_fields', limit: 100 }), pageToken);
+  if (!appId || !Array.isArray(result.data)) return null;
+  const app = (result.data as ({ id?: unknown; subscribed_fields?: unknown } | null)[]).find((row) => String(row?.id) === appId);
+  if (!app) return [];
+  const fields = Array.isArray(app.subscribed_fields)
+    ? app.subscribed_fields.filter((f): f is string => typeof f === 'string' && PAGE_FIELD.test(f)) : [];
+  return fields.length ? fields : null;
+}
 
 /**
  * The Facebook Page linked to this Instagram account, when the login shared it (pages_show_list): Meta delivers
@@ -933,7 +942,7 @@ export async function linkedPage(token: string, instagramUserId: string): Promis
   return links.find((link) => link.instagramUserId === instagramUserId) ?? null;
 }
 
-/** Remove this app's Page webhook subscription (best effort on disconnect). */
+/** Remove this app from the Page, with every field it was subscribed to. */
 export async function unsubscribePage(pageId: string, pageToken: string): Promise<void> {
   await call<unknown>('DELETE', `${FACEBOOK_BASE}/${assertId(pageId)}/subscribed_apps`, pageToken);
 }

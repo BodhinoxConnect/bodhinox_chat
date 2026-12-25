@@ -1,6 +1,6 @@
-// GET /api/billing/profile — admins: the GST billing profile, or { profile: null }.
-// PUT /api/billing/profile — admins with the 'settings.billing' permission: create or replace it
-//   (Origin + CSRF proof required).
+// Both need an admin with the 'settings.billing' permission.
+// GET /api/billing/profile — the GST billing profile, or { profile: null }.
+// PUT /api/billing/profile — create or replace it (Origin + CSRF proof required).
 //   { legal_name, gstin?, address_line1, address_line2?, city, state_code?, postal_code, country?: 'IN', email }
 //   A GSTIN must pass its checksum; for India the state code is required (taken
 //   from the GSTIN when omitted) and must match the GSTIN.
@@ -19,6 +19,7 @@ import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit
 export async function GET() {
   try {
     const ctx = await requireRole('admin');
+    await requirePermission(tenantOf(ctx), 'settings.billing');
     const profile = await withTenant(tenantOf(ctx), (tx) => getBillingProfile(tx, ctx.accountId));
     return NextResponse.json({ profile }, { headers: NO_STORE });
   } catch (error) {

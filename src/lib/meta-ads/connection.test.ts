@@ -31,19 +31,19 @@ vi.mock('@/lib/whatsapp/encryption', () => ({
   encrypt: (v: string) => `enc:${v}`,
   decrypt: (v: string) => v.replace(/^enc:/, ''),
 }));
+vi.mock('@/lib/meta/page-subscription', () => ({ subscribePageFor: vi.fn(async () => {}), releasePageFor: vi.fn(async () => {}) }));
 vi.mock('./graph', async (original) => ({
   ...(await original<typeof import('./graph')>()),
   exchangeLoginToken: vi.fn(async () => ({ accessToken: 'user-token' })),
   getGrantedScopes: vi.fn(async () => ['ads_read', 'leads_retrieval', 'pages_manage_metadata', 'pages_read_engagement', 'pages_manage_ads']),
   listAdAccounts: vi.fn(async () => [{ id: '111', name: 'Acct', currency: 'INR', businessId: '999' }]),
   listPages: vi.fn(async () => [{ id: '222', name: 'Page', accessToken: 'page-token' }]),
-  subscribePageLeadgen: vi.fn(async () => {}),
-  unsubscribePage: vi.fn(async () => {}),
   getOrCreateDataset: vi.fn(async () => '333'),
 }));
 
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import * as graph from './graph';
+import { releasePageFor, subscribePageFor } from '@/lib/meta/page-subscription';
 import {
   disconnect, finishConnection, listChoices, MetaAdsError, startConnection, toDto, updateCapiSettings,
   type MetaAdConnectionRow, type MetaAdsActor,
@@ -181,7 +181,7 @@ describe('finishConnection', () => {
     const activate = h.queries.find((q) => /status='active', business_id/.test(q.sql))!;
     expect(activate.values).toContain('enc:page-token');
     expect(ran(/INSERT INTO audit_logs/)).toBe(true);
-    expect(graph.subscribePageLeadgen).toHaveBeenCalledWith('222', 'page-token');
+    expect(subscribePageFor).toHaveBeenCalledWith(admin.accountId, { pageId: '222', pageToken: 'page-token' }, 'leads');
     expect(ran(/page_subscribed_at=CASE/)).toBe(true);
   });
 });
@@ -190,7 +190,7 @@ describe('disconnect', () => {
   it('keeps the connection when Meta cannot unsubscribe the Page', async () => {
     h.answer = (sql) => (/SELECT id::text AS id, status, page_id/.test(sql)
       ? [{ id: 'c1', status: 'active', page_id: '222', page_token_enc: 'enc:page-token', page_subscribed_at: new Date() }] : []);
-    vi.mocked(graph.unsubscribePage).mockRejectedValueOnce(new MetaApiError('x', { httpStatus: 500 }));
+    vi.mocked(releasePageFor).mockRejectedValueOnce(new MetaApiError('x', { httpStatus: 500 }));
     expect(await code(disconnect(admin))).toBe('revoke_failed');
     expect(ran(/status='disconnected'/)).toBe(false);
   });
@@ -203,7 +203,7 @@ describe('disconnect', () => {
       return [];
     };
     const dto = await disconnect(admin);
-    expect(graph.unsubscribePage).not.toHaveBeenCalled();
+    expect(releasePageFor).not.toHaveBeenCalled();
     expect(h.queries.find((q) => /status='disconnected'/.test(q.sql))!.sql).toMatch(/user_token_enc='', page_token_enc=''/);
     expect(ran(/INSERT INTO audit_logs/)).toBe(true);
     expect(dto?.status).toBe('disconnected');
@@ -222,7 +222,7 @@ describe('disconnect', () => {
       return [];
     };
     const dto = await disconnect(admin);
-    expect(graph.unsubscribePage).not.toHaveBeenCalled();
+    expect(releasePageFor).not.toHaveBeenCalled();
     expect(h.queries.find((q) => /status='disconnected'/.test(q.sql))!.sql).toMatch(/user_token_enc='', page_token_enc=''/);
     const auditQ = h.queries.find((q) => /INSERT INTO audit_logs/.test(q.sql))!;
     expect(JSON.stringify(auditQ.values)).toContain('unsubscribeSkipped');
@@ -237,7 +237,7 @@ describe('disconnect', () => {
       return [];
     };
     await disconnect(admin);
-    expect(graph.unsubscribePage).toHaveBeenCalledWith('222', 't');
+    expect(releasePageFor).toHaveBeenCalledWith(admin.accountId, { pageId: '222', pageToken: 't' }, 'leads');
     expect(JSON.stringify(h.queries.find((q) => /INSERT INTO audit_logs/.test(q.sql))!.values)).not.toContain('unsubscribeSkipped');
   });
 });

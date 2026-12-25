@@ -94,7 +94,8 @@ export function InstagramPageLogin({ canEdit, onConnected }: { canEdit: boolean;
     setBusy(`connect:${choice.instagramUserId}`);
     try {
       const { ok, json } = await instagramCall('/api/instagram/page-login/connect', jsonInit('POST', { instagramUserId: choice.instagramUserId }));
-      if (!ok) return fail(json.error);
+      // Refused here means refused for this Page: often another Facebook account connected Ads on it.
+      if (!ok) return json.error === 'instagram_permission_missing' ? toast.error(t('errors.pageRefused')) : fail(json.error);
       toast.success(t('connected'));
       setChoices(null);
       onConnected();

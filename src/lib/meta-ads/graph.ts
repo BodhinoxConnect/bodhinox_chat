@@ -1,5 +1,5 @@
 // Graph API client for click-to-WhatsApp ads: Marketing API (ad accounts,
-// campaigns, insights), Pages (leadgen subscription, lead forms, leads) and the
+// campaigns, insights), Pages (lead forms, leads) and the
 // Conversions API for business messaging.
 //
 // Rules: tokens travel in the Authorization header, never in a URL (except the
@@ -101,8 +101,8 @@ function url(path: string, params: Params = {}): string {
 async function request<T>(method: 'GET' | 'POST' | 'DELETE', path: string, token: string,
   options: { params?: Params; json?: unknown; form?: Record<string, string> } = {}): Promise<T> {
   // Staging (v1.1-a): no ad, campaign, audience or conversion write reaches Meta. The Page webhook
-  // subscription is allowed so lead webhooks can still be connected.
-  if (method !== 'GET' && !path.endsWith('/subscribed_apps')) assertStagingWriteAllowed('Meta Ads');
+  // subscription is still allowed there; it is written by src/lib/meta/page-subscription.ts.
+  if (method !== 'GET') assertStagingWriteAllowed('Meta Ads');
   const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
   let body: string | undefined;
   if (options.json !== undefined) {
@@ -222,18 +222,6 @@ export async function listPages(userToken: string): Promise<MetaPage[]> {
 }
 
 // ---------------------------------------------------------------- pages and leads
-
-/** Subscribe this app to the Page's leadgen webhook field. */
-export async function subscribePageLeadgen(pageId: string, pageToken: string): Promise<void> {
-  const result = await request<{ success?: unknown }>('POST', `${assertId(pageId)}/subscribed_apps`, pageToken,
-    { form: { subscribed_fields: 'leadgen' } });
-  if (result.success !== true) throw new MetaApiError('Meta API error: subscribe', { httpStatus: 502 });
-}
-
-/** Remove this app's Page webhook subscription. */
-export async function unsubscribePage(pageId: string, pageToken: string): Promise<void> {
-  await request<unknown>('DELETE', `${assertId(pageId)}/subscribed_apps`, pageToken);
-}
 
 export interface MetaLeadField { name: string; values: string[] }
 export interface MetaLead {
