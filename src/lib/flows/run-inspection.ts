@@ -1,7 +1,7 @@
 // Reads for the run history and run detail pages (Phase 12, design §3.2).
 // Member transactions only (RLS scopes every row to the workspace); the
 // contact's number is masked for a masked member by the caller.
-import { withoutCodeMarks } from './discount-code-vars';
+import { withoutDiscountCodes } from './discount-code-vars';
 import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { isUuid } from './versions';
@@ -62,9 +62,9 @@ export interface RunRow {
   cursor_at: string;
 }
 
-/** A run row as the browser gets it: without the internal cursor column and the engine's marks of discount codes. */
+/** A run row as the browser gets it: without the internal cursor column, and without discount codes (any viewer lists the runs of every contact). */
 export function publicRun(run: RunRow): Omit<RunRow, 'cursor_at'> {
-  const out: Partial<RunRow> = { ...run, vars: withoutCodeMarks(run.vars) };
+  const out: Partial<RunRow> = { ...run, vars: withoutDiscountCodes(run.vars) };
   delete out.cursor_at;
   return out as Omit<RunRow, 'cursor_at'>;
 }

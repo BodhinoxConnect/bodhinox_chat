@@ -233,7 +233,7 @@ async function createDiscountCode(run: FlowRunRow, action: Extract<FlowAction, {
     if (!row) return { outcome: skip('run_ended') };
     const refuse = async (reason: string) => {
       // The code this run had no longer works: later messages show the variable empty, as when none was made.
-      if (row.saved) await tx.$executeRaw(Prisma.sql`UPDATE flow_runs SET vars = vars - ${action.var_key}::text
+      if (row.saved && typeof action.var_key === 'string') await tx.$executeRaw(Prisma.sql`UPDATE flow_runs SET vars = vars - ${action.var_key}::text
         WHERE account_id=${accountId}::uuid AND id=${run.id}::uuid AND vars->>${action.var_key}=${row.saved}`);
       await finish(tx);
       return { outcome: skip(reason), ...(row.saved ? { dead: row.saved } : {}) };

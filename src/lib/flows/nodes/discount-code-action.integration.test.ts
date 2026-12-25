@@ -163,7 +163,7 @@ describe.skipIf(!fixtureDatabaseUrls())('"Create discount code" flow action (bac
     }
     const { GET } = await import('@/app/api/flows/[id]/runs/route');
     const list = await (await callRoute(GET, await signedRequest(a.users.owner, 'GET', `/api/flows/${run.flow_id}/runs`), { id: String(run.flow_id) })).json();
-    expect(list.runs[0].vars).toEqual({ kept: 'yes', gift: code });
+    expect(list.runs[0].vars).toEqual({ kept: 'yes' });
     await q("UPDATE flow_runs SET vars=vars || jsonb_build_object('text', 'Use ' || $2::text) WHERE id=$1", [run.id, code]);
     await q(`INSERT INTO webhook_endpoints(account_id,created_by,url,secret,events) VALUES($1,$2,'https://hooks.example.test/x',$3,ARRAY['flow.completed'])`,
       [a.accountId, a.users.owner.userId, encrypt('test-only-secret')]);
