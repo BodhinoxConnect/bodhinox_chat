@@ -8,6 +8,7 @@ import { dispatchWebhookEvent } from '@/lib/webhooks/deliver';
 import { isWebhookEvent } from '@/lib/webhooks/events';
 import { exitSequencesFor } from '@/lib/sequences/subscriptions';
 import { marketingOptedOut } from '@/lib/contacts/send-suppression';
+import { linkClosed, readLinkTx } from '@/lib/payments/link-reminders';
 import { orderRef } from '@/lib/commerce/order-state';
 import { isStoreOrderSource } from '@/lib/commerce/store-order';
 import { externalOrdersEnabled } from '@/lib/integrations/external-orders';
@@ -33,7 +34,8 @@ export { eventVars } from './vars';
  * only its webhooks go out. While it is on, it starts those whose source filter names the store (eventFiltersMatch), and
  * every order event also carries the order's visible number ({{vars.event_order_number}}).
  * payment.failed and refund.completed do nothing at all while PAYMENT_EVENT_TRIGGERS_ENABLED is off: the job ends, so an
- * event recorded then never fires later. While it is on they start nothing for a contact who opted out.
+ * event recorded then never fires later. While it is on they start nothing for a contact who opted out,
+ * and payment.failed nothing once its link is closed or its order is paid (read again before the rules and before the flows).
  * A WhatsApp call event only goes to outbound webhooks, and only while calling is on.
  */
 export async function handleEventDispatchJob(accountId: string, payload: Record<string, unknown>): Promise<void> {
@@ -63,9 +65,12 @@ export async function handleEventDispatchJob(accountId: string, payload: Record<
   const dormant = event.subject_kind === 'order' && isStoreOrderSource(event.data.source) && !externalOrdersEnabled();
   // A rule's free text still reaches a contact who opted out of marketing only; these two events, like every flow, start nothing for one.
   const optedOut = event.contact_id && isPaymentSwitchEvent(event.type) && await marketingOptedOut(accountId, event.contact_id);
+  // Paid since the event was recorded: no "payment failed" message. The webhook still reports what happened.
+  const stillFailed = async () => event.type !== 'payment.failed' || await withTenant({ accountId, role: 'owner' },
+    async (tx) => !linkClosed(await readLinkTx(tx, accountId, event.subject_id), new Date()), getWorkerPrisma());
   if (event.contact_id && !dormant && !optedOut) {
     const contactId = event.contact_id;
-    await dispatchOnce(accountId, `${key}:rules`, async () => ({
+    if (await stillFailed()) await dispatchOnce(accountId, `${key}:rules`, async () => ({
       matched: await runAutomationsForTrigger({
         accountId,
         // Event triggers send over WhatsApp, like the appointment triggers before them.
@@ -80,7 +85,7 @@ export async function handleEventDispatchJob(accountId: string, payload: Record<
         },
       }),
     }));
-    await dispatchOnce(accountId, `${key}:flows`, async () => ({
+    if (await stillFailed()) await dispatchOnce(accountId, `${key}:flows`, async () => ({
       started: await startFlowsForEvent({ accountId, event, conversationId }),
     }));
   }

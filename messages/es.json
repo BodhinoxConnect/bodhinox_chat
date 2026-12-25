@@ -4903,6 +4903,7 @@
       "triggerOrderReturnedTitle": "Pedido devuelto",
       "triggerPaymentReceivedTitle": "Pago recibido",
       "triggerPaymentFailedTitle": "Pago fallido",
+      "triggerPaymentFailedHint": "Este flujo no se inicia mientras otro flujo siga en marcha en el mismo chat, por ejemplo el que envió el enlace de pago y espera el pago. Usa una regla si el mensaje también debe enviarse en ese caso.",
       "triggerRefundCompletedTitle": "Reembolso completado",
       "triggerFormSubmittedTitle": "Formulario enviado",
       "triggerDealStageChangedTitle": "Etapa del lead cambiada",

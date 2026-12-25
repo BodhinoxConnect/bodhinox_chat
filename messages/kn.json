@@ -4884,6 +4884,7 @@
       "triggerOrderReturnedTitle": "ಆರ್ಡರ್ ರಿಟರ್ನ್ ಆಗಿದೆ",
       "triggerPaymentReceivedTitle": "ಪೇಮೆಂಟ್ ಬಂದಿದೆ",
       "triggerPaymentFailedTitle": "ಪೇಮೆಂಟ್ ವಿಫಲವಾಗಿದೆ",
+      "triggerPaymentFailedHint": "ಅದೇ ಚಾಟ್‌ನಲ್ಲಿ ಇನ್ನೊಂದು ಫ್ಲೋ ಇನ್ನೂ ನಡೆಯುತ್ತಿದ್ದರೆ ಈ ಫ್ಲೋ ಪ್ರಾರಂಭವಾಗುವುದಿಲ್ಲ, ಉದಾಹರಣೆಗೆ ಪೇಮೆಂಟ್ ಲಿಂಕ್ ಕಳುಹಿಸಿ ಪೇಮೆಂಟ್‌ಗಾಗಿ ಕಾಯುತ್ತಿರುವ ಫ್ಲೋ. ಆಗಲೂ ಮೆಸೇಜ್ ಹೋಗಬೇಕಿದ್ದರೆ ನಿಯಮವನ್ನು ಬಳಸಿ.",
       "triggerRefundCompletedTitle": "ರೀಫಂಡ್ ಪೂರ್ಣಗೊಂಡಿದೆ",
       "triggerFormSubmittedTitle": "ಫಾರ್ಮ್ ಸಲ್ಲಿಕೆಯಾಗಿದೆ",
       "triggerDealStageChangedTitle": "ಲೀಡ್ ಹಂತ ಬದಲಾಗಿದೆ",

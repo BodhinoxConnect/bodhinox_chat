@@ -4884,6 +4884,7 @@
       "triggerOrderReturnedTitle": "ਆਰਡਰ ਵਾਪਸ ਆਇਆ",
       "triggerPaymentReceivedTitle": "ਪੇਮੈਂਟ ਮਿਲੀ",
       "triggerPaymentFailedTitle": "ਪੇਮੈਂਟ ਫੇਲ੍ਹ ਹੋਈ",
+      "triggerPaymentFailedHint": "ਜਦੋਂ ਤੱਕ ਉਸੇ ਚੈਟ ਵਿੱਚ ਕੋਈ ਹੋਰ ਫਲੋ ਚੱਲ ਰਿਹਾ ਹੈ, ਇਹ ਫਲੋ ਸ਼ੁਰੂ ਨਹੀਂ ਹੁੰਦਾ, ਜਿਵੇਂ ਉਹ ਫਲੋ ਜਿਸ ਨੇ ਪੇਮੈਂਟ ਲਿੰਕ ਭੇਜਿਆ ਅਤੇ ਪੇਮੈਂਟ ਦੀ ਉਡੀਕ ਕਰ ਰਿਹਾ ਹੈ। ਉਦੋਂ ਵੀ ਸੁਨੇਹਾ ਭੇਜਣਾ ਹੋਵੇ ਤਾਂ ਨਿਯਮ ਵਰਤੋ।",
       "triggerRefundCompletedTitle": "ਰਿਫੰਡ ਪੂਰਾ ਹੋਇਆ",
       "triggerFormSubmittedTitle": "ਫਾਰਮ ਜਮ੍ਹਾਂ ਹੋਇਆ",
       "triggerDealStageChangedTitle": "ਲੀਡ ਦਾ ਪੜਾਅ ਬਦਲਿਆ",

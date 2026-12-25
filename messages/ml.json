@@ -4884,6 +4884,7 @@
       "triggerOrderReturnedTitle": "ഓർഡർ റിട്ടേൺ ചെയ്തു",
       "triggerPaymentReceivedTitle": "പേയ്മെന്റ് ലഭിച്ചു",
       "triggerPaymentFailedTitle": "പേയ്മെന്റ് പരാജയപ്പെട്ടു",
+      "triggerPaymentFailedHint": "അതേ ചാറ്റിൽ മറ്റൊരു ഫ്ലോ ഇപ്പോഴും പ്രവർത്തിക്കുന്നുണ്ടെങ്കിൽ ഈ ഫ്ലോ തുടങ്ങില്ല, ഉദാഹരണത്തിന് പേയ്മെന്റ് ലിങ്ക് അയച്ച് പേയ്മെന്റിനായി കാത്തിരിക്കുന്ന ഫ്ലോ. അപ്പോഴും മെസേജ് പോകണമെങ്കിൽ ഒരു റൂൾ ഉപയോഗിക്കുക.",
       "triggerRefundCompletedTitle": "റീഫണ്ട് പൂർത്തിയായി",
       "triggerFormSubmittedTitle": "ഫോം സമർപ്പിച്ചു",
       "triggerDealStageChangedTitle": "ലീഡിന്റെ ഘട്ടം മാറി",

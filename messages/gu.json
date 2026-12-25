@@ -4884,6 +4884,7 @@
       "triggerOrderReturnedTitle": "ઓર્ડર રિટર્ન થયો",
       "triggerPaymentReceivedTitle": "પેમેન્ટ મળ્યું",
       "triggerPaymentFailedTitle": "પેમેન્ટ નિષ્ફળ થયું",
+      "triggerPaymentFailedHint": "તે જ ચેટમાં બીજો ફ્લો હજી ચાલુ હોય ત્યારે આ ફ્લો શરૂ થતો નથી, જેમ કે જે ફ્લોએ પેમેન્ટ લિંક મોકલી અને પેમેન્ટની રાહ જુએ છે. ત્યારે પણ મેસેજ મોકલવો હોય તો નિયમ વાપરો.",
       "triggerRefundCompletedTitle": "રિફંડ પૂરું થયું",
       "triggerFormSubmittedTitle": "ફોર્મ સબમિટ થયું",
       "triggerDealStageChangedTitle": "લીડનો તબક્કો બદલાયો",

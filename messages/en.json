@@ -4903,6 +4903,7 @@
       "triggerOrderReturnedTitle": "Order returned",
       "triggerPaymentReceivedTitle": "Payment received",
       "triggerPaymentFailedTitle": "Payment failed",
+      "triggerPaymentFailedHint": "This flow does not start while another flow is still running in the same chat, for example the one that sent the payment link and waits for the payment. Use a rule if the message must go out then too.",
       "triggerRefundCompletedTitle": "Refund completed",
       "triggerFormSubmittedTitle": "Form submitted",
       "triggerDealStageChangedTitle": "Lead stage changed",

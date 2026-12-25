@@ -413,14 +413,11 @@ const KNOWN_STEPS: ReadonlySet<string> = new Set(AUTOMATION_STEPS_BY_CHANNEL.wha
 /**
  * The trigger is a known type the channel does not offer. Stage 5: a schedule
  * (`time_based`) on Instagram is offered only while
- * INSTAGRAM_SCHEDULED_AUTOMATIONS_ENABLED is on (read on the server). Backlog 348:
- * payment_failed and refund_completed only while PAYMENT_EVENT_TRIGGERS_ENABLED is on.
+ * INSTAGRAM_SCHEDULED_AUTOMATIONS_ENABLED is on (read on the server).
  */
 export function triggerPaletteIssues(triggerType: string, channel: Channel,
   instagramScheduled: boolean = instagramScheduledAutomationsEnabled()): ValidationIssue[] {
   if (!KNOWN_TRIGGERS.has(triggerType)) return [];
-  if (isPaymentEventTrigger(triggerType) && !paymentEventTriggersEnabled())
-    return [{ path: 'trigger.type', message: getT('Api')('flows.triggerNotEnabled') }];
   return automationTriggerAvailableOn(triggerType as AutomationTriggerType, channel, { instagramScheduled })
     ? []
     : [unavailable('trigger.type', channel)];
@@ -473,6 +470,15 @@ export function channelPaletteIssues(channel: Channel, triggerType: unknown, ste
     ...(typeof triggerType === 'string' ? triggerPaletteIssues(triggerType, channel) : []),
     ...stepPaletteIssues(Array.isArray(steps) ? (steps as StepLike[]) : [], channel, false),
   ];
+}
+
+/**
+ * Backlog 348: a rule cannot be given payment_failed or refund_completed while PAYMENT_EVENT_TRIGGERS_ENABLED is off. One that
+ * already has it (`stored`) can still be edited, renamed and switched, as a flow can; it just does not fire.
+ */
+export function paymentTriggerIssues(triggerType: unknown, stored?: string): ValidationIssue[] {
+  return isPaymentEventTrigger(triggerType) && triggerType !== stored && !paymentEventTriggersEnabled()
+    ? [{ path: 'trigger.type', message: getT('Api')('flows.triggerNotEnabled') }] : [];
 }
 
 /**

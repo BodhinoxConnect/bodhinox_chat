@@ -4884,6 +4884,7 @@
       "triggerOrderReturnedTitle": "অর্ডার রিটার্ন হলে",
       "triggerPaymentReceivedTitle": "পেমেন্ট পাওয়া গেলে",
       "triggerPaymentFailedTitle": "পেমেন্ট ব্যর্থ হয়েছে",
+      "triggerPaymentFailedHint": "একই চ্যাটে অন্য কোনো ফ্লো চলতে থাকলে এই ফ্লো শুরু হয় না, যেমন যে ফ্লো পেমেন্ট লিংক পাঠিয়েছে এবং পেমেন্টের জন্য অপেক্ষা করছে। তখনও মেসেজ পাঠাতে হলে নিয়ম ব্যবহার করুন।",
       "triggerRefundCompletedTitle": "রিফান্ড সম্পূর্ণ হয়েছে",
       "triggerFormSubmittedTitle": "ফর্ম জমা পড়লে",
       "triggerDealStageChangedTitle": "লিডের স্টেজ বদলালে",

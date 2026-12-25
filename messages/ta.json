@@ -4884,6 +4884,7 @@
       "triggerOrderReturnedTitle": "ஆர்டர் திருப்பி அனுப்பப்பட்டது",
       "triggerPaymentReceivedTitle": "பேமெண்ட் பெறப்பட்டது",
       "triggerPaymentFailedTitle": "பேமெண்ட் தோல்வியடைந்தது",
+      "triggerPaymentFailedHint": "அதே சாட்டில் வேறொரு ஃப்ளோ இன்னும் இயங்கிக்கொண்டிருந்தால் இந்த ஃப்ளோ தொடங்காது, எடுத்துக்காட்டாக பேமெண்ட் லிங்க்கை அனுப்பி பணத்திற்காகக் காத்திருக்கும் ஃப்ளோ. அப்போதும் மெசேஜ் அனுப்பப்பட வேண்டுமென்றால் ஒரு விதியைப் பயன்படுத்துங்கள்.",
       "triggerRefundCompletedTitle": "ரீஃபண்ட் முடிந்தது",
       "triggerFormSubmittedTitle": "படிவம் சமர்ப்பிக்கப்பட்டது",
       "triggerDealStageChangedTitle": "லீட் கட்டம் மாறியது",
