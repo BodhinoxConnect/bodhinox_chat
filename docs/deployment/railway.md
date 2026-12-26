@@ -2741,6 +2741,15 @@ Meta's answers about a maximum price (backlog 95, `b/feat/b04-price-refusals`): 
 - **Turning it off:** unset it. Paused campaigns stay paused until someone presses Resume; people failed for good stay so.
 - **Rollback:** unset the variable, then redeploy the previous image. The old code tries the people of 131065 and 131066 again on Retry failed, and shows a campaign paused for `max_price` without its reason: resume or cancel those first. No migration rollback.
 
+Own daily limit for campaigns (backlog 79, `b/feat/b04-daily-limit`): two additive migrations (`20270411020000`, `20270411020100`), applied by the normal CI `migrate` job before the code deploys. Two new tables, three empty columns on `broadcasts`, and two more pause reasons.
+
+- **Behaviour change:** none while the variable is unset and no number has a limit. Each campaign pass makes one more small read.
+- **Turning it on:** only after web and worker both run this release. `CAMPAIGN_DAILY_LIMIT_ENABLED=true` (exactly) on Bodhinox-Worker first, then on web, then set a limit. Read at run time: a restart is enough.
+- **Check:** set a limit of 2 on a test number and send a campaign to 3 own test contacts: two arrive, the campaign stays "sending", admins get one notice, and the third person gets it the next day.
+- **An older worker does not know the limit:** it sends to everyone, also from a campaign that waits. Never run one while a number has a limit.
+- **Turning it off:** first remove the limits (the setting stays visible until then), then unset it on web and worker. Unsetting alone keeps every limit in force on purpose.
+- **Rollback:** before the previous image goes live, pause or cancel waiting campaigns: `SELECT id, waiting_until FROM broadcasts WHERE status = 'sending' AND waiting_until IS NOT NULL;`. Otherwise the old worker sends to all their people at the waiting time. The tables and columns can stay.
+
 ### Shopify access that expires (B02), off by default
 
 - **Migration (additive, one):** `20270410121000_shopify_expiring_tokens`: five nullable columns on `shopify_stores`, one trigger and the function `crm_shopify_stores_for_token_upkeep(boolean)`. One transaction with `lock_timeout = '5s'`; if the table is busy nothing is applied: `npx prisma migrate resolve --rolled-back 20270410121000_shopify_expiring_tokens` and deploy again.

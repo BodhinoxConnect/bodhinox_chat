@@ -84,14 +84,14 @@ export async function campaignControl(input: {
 
 interface GateRow {
   status: string; send_window_start: number | null; send_window_end: number | null; send_window_time_zone: string | null;
-  has_contact: boolean; opted_out_at: Date | null; blocked_at: Date | null; connected: boolean; month: string;
+  has_contact: boolean; opted_out_at: string | null; blocked_at: string | null; connected: boolean; month: string;
 }
 
 /** Everything about one person's send that can change while a pass runs, in one read. */
 export async function readGate(tx: TenantTransaction, accountId: string, recipientRowId: string, whatsappConfigId: string): Promise<GateRow | null> {
   const [row] = await tx.$queryRaw<GateRow[]>`
     SELECT b.status, b.send_window_start, b.send_window_end, b.send_window_time_zone,
-      c.id IS NOT NULL AS has_contact, c.opted_out_at, c.blocked_at,
+      c.id IS NOT NULL AS has_contact, c.opted_out_at::text AS opted_out_at, c.blocked_at::text AS blocked_at,
       EXISTS(SELECT 1 FROM whatsapp_config w WHERE w.account_id=${accountId}::uuid AND w.id=${whatsappConfigId}::uuid
         AND NOT (w.status='disconnected' AND COALESCE(w.access_token,'')='')) AS connected,
       date_trunc('month', now() AT TIME ZONE ${BILLING_TIME_ZONE})::date::text AS month
