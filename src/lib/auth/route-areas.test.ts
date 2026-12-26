@@ -77,6 +77,9 @@ describe('areaOfPath', () => {
     for (const path of ['test', 'messages']) expect(areaOfPath(`/api/sms/${path}`), path).toBe('chats');
     expect(areaOfPath('/api/sms/templates/abc')).toBe('templates');
     expect(areaOfPath('/api/integrations/sms/webhook/abc')).toBe('outside');
+    // v2.3-b: the stop button has no member behind it; a member's SMS consent change belongs to contacts.
+    expect(areaOfPath('/api/public/sms-stop/Ab3dE6gH9k')).toBe('outside');
+    expect(areaOfPath('/api/contacts/abc/consent')).toBe('contacts');
   });
 
   it('knows nothing about an address nobody listed', () => {

@@ -72,6 +72,9 @@ describe('on a shop’s own address', () => {
   });
 
   it('leaves /f to the seller\'s redirects, except a web form address while WEB_FORMS_ENABLED is on (v2.4-f)', async () => {
+    // v2.3-b: the app's stop link is no page of a shop; a seller's own redirect under /u is.
+    expect((await open(SHOP, '/u/Ab3dE6gH9k')).status).toBe(404);
+    expect(rewrite(await open(SHOP, '/u/old-promo'))).toBe('/s/ayur/u/old-promo');
     for (const path of ['/f', '/f/old-promo', '/f/abcdefghijkl']) expect(rewrite(await open(SHOP, path)), path).toBe(`/s/ayur${path}`);
     vi.stubEnv('WEB_FORMS_ENABLED', 'true');
     expect((await open(SHOP, '/f/abcdefghijkl')).status).toBe(404);
