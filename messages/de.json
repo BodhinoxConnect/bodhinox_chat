@@ -854,6 +854,20 @@
       "draftWithAI": "Khaga um einen Entwurf bitten",
       "addCaption": "Bildunterschrift hinzufügen…",
       "removeAttachment": "Anhang entfernen",
+      "filesToSend": "Zu sendende Dateien",
+      "removeFile": "{name} entfernen",
+      "captionFor": "Beschriftung für {name}",
+      "addingFiles": "Dateien werden hinzugefügt: {count}",
+      "dropFiles": "Dateien hier ablegen, um sie hinzuzufügen",
+      "tooManyFiles": "Du kannst bis zu {max} Dateien auf einmal hinzufügen.",
+      "fileTypeNotAllowed": "Dieser Dateityp kann hier nicht gesendet werden.",
+      "fileNotAvailable": "Diese Datei ist nicht mehr verfügbar.",
+      "filesKept": "Noch nicht gesendete Dateien: {count}. Sie sind noch hier und können geprüft und erneut gesendet werden.",
+      "filesNotSent": "Nicht gesendete Dateien: {count}. Öffne den Chat und füge sie erneut hinzu.",
+      "filesStoppedAt": "Das Senden wurde bei {name} angehalten. Prüfe den Chat, bevor du die Datei erneut sendest.",
+      "linkPreview": "Linkvorschau",
+      "removeLinkPreview": "Linkvorschau entfernen",
+      "linkPreviewHint": "WhatsApp entscheidet, wie sie aussieht.",
       "moreActions": "Mehr",
       "interactiveMessage": "Interaktive Nachricht",
       "quickReplies": "Schnellantworten",
@@ -938,6 +952,7 @@
         "sent": "Gesendet",
         "delivered": "Zugestellt",
         "read": "Gelesen",
+        "played": "Abgespielt",
         "failed": "Nicht zugestellt",
         "unknown": "Zustellung nicht bestätigt",
         "retrySent": "Gesendet nach {count, plural, one {# automatischem Versuch} other {# automatischen Versuchen}}",
@@ -949,7 +964,8 @@
         "sent": "Gesendet",
         "seen": "Gesehen"
       },
-      "deletedByCustomerKept": "Vom Kunden gelöscht"
+      "deletedByCustomerKept": "Vom Kunden gelöscht",
+      "sticker": "Sticker"
     },
     "mediaViewer": {
       "counter": "{index} von {total}",
@@ -987,7 +1003,9 @@
       "template": "[Vorlage]",
       "message": "[Nachricht]",
       "cancelReply": "Antwort verwerfen",
-      "hidden": "Ausgeblendete Nachricht"
+      "hidden": "Ausgeblendete Nachricht",
+      "sticker": "[Sticker]",
+      "contactCard": "[Kontaktkarte]"
     },
     "templatePicker": {
       "allCategories": "Alle",
@@ -1026,7 +1044,9 @@
       "couponLabel": "Code für „{text}“",
       "couponHint": "Leer lassen, um den in der Vorlage gespeicherten Code zu verwenden.",
       "cardTitle": "Karte {n}",
-      "cardBodyVarLabel": "Karte {n}, Text {var}"
+      "cardBodyVarLabel": "Karte {n}, Text {var}",
+      "recentlyUsed": "Zuletzt verwendet",
+      "allTemplates": "Alle Vorlagen"
     },
     "sidebar": {
       "contactInfo": "Kontaktinfos",
@@ -1651,6 +1671,31 @@
       "pointError": "Fügen Sie den vollständigen Google-Maps-Link ein oder einen Punkt wie 17.4126, 78.4482.",
       "nameNeeded": "Geben Sie dem Ort einen Namen, um ihn zu speichern.",
       "checkOnMap": "In Google Maps prüfen"
+    },
+    "extras": {
+      "contactCard": "Kontaktkarte",
+      "sticker": "Sticker",
+      "title": "Kontaktkarten senden",
+      "description": "Der Kunde kann sie speichern oder einen Chat beginnen.",
+      "savedContacts": "Gespeicherte Kontakte",
+      "typeCard": "Karte eingeben",
+      "chosen": "{count} von {max} Karten",
+      "addAnother": "Hinzufügen und weitere wählen",
+      "nameNeeded": "Geben Sie der Karte einen Namen.",
+      "phoneOrEmail": "Fügen Sie eine Telefonnummer oder eine E-Mail-Adresse hinzu.",
+      "phoneError": "Geben Sie die Nummer mit + und Ländervorwahl ein, zum Beispiel +91 98765 43210.",
+      "emailError": "Prüfen Sie die E-Mail-Adresse.",
+      "loadFailed": "Ihre Kontakte konnten nicht geladen werden. Versuchen Sie es erneut.",
+      "stickerNeedsWebp": "Dieser Browser kann aus einem Bild keinen Sticker machen. Wählen Sie eine WebP-Datei.",
+      "refused": {
+        "contacts_invalid": "Jede Karte braucht einen Namen und eine Telefonnummer mit Ländervorwahl oder eine E-Mail-Adresse. Sie können bis zu 5 senden.",
+        "contact_no_phone": "Dieser Kontakt hat keine Telefonnummer zum Teilen.",
+        "contact_not_found": "Dieser Kontakt ist nicht mehr verfügbar.",
+        "phone_masked": "Telefonnummern sind für Ihr Konto ausgeblendet, daher können Sie keine gespeicherten Kontakte teilen.",
+        "sticker_invalid": "Ein Sticker muss eine WebP-Datei sein.",
+        "sticker_too_large": "Der Sticker ist zu groß: höchstens 100 KB, animiert 500 KB.",
+        "internal": "Das Senden ist gerade nicht möglich, es wurde nichts gesendet. Versuchen Sie es gleich noch einmal."
+      }
     },
     "contactPanel": {
       "aiSummary": "Khaga-Zusammenfassung",
@@ -2908,7 +2953,6 @@
       "integrations": "Integrationen",
       "audit-log": "Audit-Protokoll",
       "webchat": "Website-Chat",
-      "sms": "SMS",
       "assignment": "Chat-Zuweisung",
       "invoices": "Rechnungen",
       "billing-details": "Rechnungsdaten",
@@ -2919,7 +2963,8 @@
       "shop-store": "Shop",
       "shop-selling": "Verkauf",
       "shop-customers": "Kunden",
-      "shop-other": "Sonstiges"
+      "shop-other": "Sonstiges",
+      "sms": "SMS"
     },
     "groups": {
       "account": "Konto",
@@ -3180,14 +3225,14 @@
         "inbox": "Posteingang"
       }
     },
+    "unsavedChanges": "Nicht gespeicherte Änderungen",
+    "paneBack": "Zurück",
+    "paneForward": "Vorwärts",
     "plan": {
       "features": {
         "sms": "SMS"
       }
-    },
-    "unsavedChanges": "Nicht gespeicherte Änderungen",
-    "paneBack": "Zurück",
-    "paneForward": "Vorwärts"
+    }
   },
   "SignupPage": {
     "passwordsMismatch": "Die Passwörter stimmen nicht überein",
@@ -3740,27 +3785,6 @@
       "provider_error": "Die Sprachnachricht konnte nicht transkribiert werden."
     }
   },
-  "Platform": {
-    "workspace": {
-      "team": {
-        "removeCustomRole": {
-          "button": "Eigene Rolle entfernen",
-          "buttonNamed": "Eigene Rolle von {name} entfernen",
-          "title": "Eigene Rolle von {name} entfernen?",
-          "body": "Nutzen Sie dies nur, wenn der Inhaber schriftlich von seiner eigenen E-Mail-Adresse darum gebeten hat und es nicht selbst tun kann. Die Person wird ein gewöhnlicher Agent oder Betrachter und wird von diesem Arbeitsbereich abgemeldet. Bereiche, die ihre eigene Rolle gesperrt hatte, können sich wieder öffnen; der Inhaber sollte daher sofort die richtige Rolle vergeben. Der Arbeitsbereich sieht dies in seinem Audit-Protokoll.",
-          "reason": "Grund (mindestens 10 Zeichen)",
-          "cancel": "Abbrechen",
-          "done": "Die eigene Rolle wurde entfernt. Die Person muss sich neu anmelden.",
-          "none": "Diese Person hat keine eigene Rolle. Nichts wurde geändert.",
-          "errors": {
-            "invalid": "Geben Sie einen Grund mit 10 bis 500 Zeichen an.",
-            "not_member": "Diese Person ist nicht mehr im Arbeitsbereich.",
-            "rate_limited": "Zu viele Versuche. Warten Sie eine Minute und versuchen Sie es erneut."
-          }
-        }
-      }
-    }
-  },
   "SettingsRedesign": {
     "saveBar": {
       "label": "Nicht gespeicherte Änderungen",
@@ -3998,7 +4022,22 @@
       "search": "Schnellantworten suchen",
       "noMatch": "Keine Treffer",
       "noMatchHint": "Versuchen Sie ein anderes Wort.",
-      "clear": "Suche löschen"
+      "clear": "Suche löschen",
+      "audience": "Wer sie nutzen kann",
+      "audienceTeam": "Ganzes Team",
+      "audienceMe": "Nur ich",
+      "audienceTeamHint": "Alle im Team können sie nutzen. Sie lässt sich später nicht mehr privat machen.",
+      "audienceMeHint": "Nur du kannst sie sehen und nutzen. Du kannst sie später teilen.",
+      "files": "Dateien",
+      "filesHint": "Bis zu {max}. Jede Datei wird als eigene Nachricht gesendet.",
+      "addFile": "Datei hinzufügen",
+      "fileGone": "Nicht mehr verfügbar",
+      "fileUp": "{name} nach oben",
+      "fileDown": "{name} nach unten",
+      "fileMoved": "{name}: {position} von {count}",
+      "filesChanged": "Eine Datei ist nicht mehr in der Bibliothek. Entferne sie und speichere erneut.",
+      "fileCount": "Dateien: {count}",
+      "filesGone": "Dateien nicht mehr verfügbar"
     },
     "languages": {
       "en": "Englisch (English)",
@@ -4140,9 +4179,9 @@
       "campaign": "Kampagnennachricht",
       "scheduled_reply": "Geplante Antwort",
       "instagram_comment": "Instagram-Kommentaraktion",
-      "sms": "SMS",
       "other": "Nachricht",
-      "crm": "Kontakt an Ihr CRM gesendet"
+      "crm": "Kontakt an Ihr CRM gesendet",
+      "sms": "SMS"
     },
     "reasons": {
       "outcome_unknown": "Keine Antwort vom Anbieter",
@@ -4173,7 +4212,6 @@
       "whatsapp-numbers": "Telefonnummern",
       "instagram": "Instagram",
       "webchat": "Website-Chat",
-      "sms": "SMS",
       "members": "Team",
       "invite": "Teammitglied einladen",
       "inbox": "Arbeitszeiten",
@@ -4220,7 +4258,8 @@
       "shop-store": "Shop",
       "shop-selling": "Verkauf",
       "shop-customers": "Kunden",
-      "shop-other": "Sonstiges"
+      "shop-other": "Sonstiges",
+      "sms": "SMS"
     }
   },
   "Workspaces": {
@@ -5411,6 +5450,143 @@
       "body": "Öffnen Sie die Antworten, um sie zu sehen."
     }
   },
+  "ChatTools": {
+    "messageOptions": "Nachrichtenoptionen",
+    "star": "Mit Stern markieren",
+    "unstar": "Stern entfernen",
+    "starredMark": "Mit Stern markiert",
+    "starred": "Nachrichten mit Stern",
+    "starredEmpty": "Keine Nachrichten mit Stern in diesem Chat",
+    "starredHint": "Nur du siehst deine Sterne.",
+    "starFailed": "Der Stern konnte nicht geändert werden. Versuche es noch einmal.",
+    "copyLink": "Link kopieren",
+    "linkCopied": "Link kopiert",
+    "linkCopyFailed": "Der Link konnte nicht kopiert werden",
+    "chatUnavailable": "Dieser Chat ist nicht verfügbar. Er wurde vielleicht gelöscht, oder du hast keinen Zugriff.",
+    "messageUnavailable": "Diese Nachricht ist nicht verfügbar. Sie wurde vielleicht gelöscht oder ausgeblendet.",
+    "finding": "Nachricht wird gesucht…",
+    "stop": "Stopp",
+    "search": {
+      "open": "In diesem Chat suchen",
+      "count": "{index} von {total}",
+      "countCapped": "{index} von {total}+",
+      "none": "Keine Treffer. Gib ganze Wörter ein.",
+      "next": "Älterer Treffer",
+      "previous": "Neuerer Treffer",
+      "close": "Suche schließen"
+    },
+    "files": {
+      "title": "Dateien",
+      "kinds": "Dateityp",
+      "image": "Fotos",
+      "video": "Videos",
+      "document": "Dokumente",
+      "audio": "Sprachnachrichten",
+      "search": "Nach Dateinamen suchen",
+      "empty": "Hier ist noch nichts",
+      "noMatch": "Keine Datei hat diesen Namen",
+      "showInChat": "Im Chat zeigen"
+    },
+    "forward": {
+      "action": "Weiterleiten",
+      "title": "Nachrichten weiterleiten",
+      "hint": "Es werden nur WhatsApp-Chats mit offenem Antwortfenster angezeigt.",
+      "effect": "Weiterleiten zählt als Antwort: Der Bot wird pausiert, und ein Chat ohne Zuständigen wird dir zugewiesen.",
+      "search": "Chats suchen",
+      "noChats": "Kein Chat gefunden",
+      "chosen": "{count} von {max} Chats",
+      "selected": "{count} von {max} ausgewählt",
+      "select": "Auswählen: {text}",
+      "remove": "{name} entfernen",
+      "send": "Senden",
+      "progress": "{sent} von {total} gesendet",
+      "done": "Fertig",
+      "unclearAdvice": "Einige Nachrichten wurden vielleicht gesendet. Prüfe diese Chats, bevor du noch einmal weiterleitest.",
+      "gone": "Die Nachricht oder der Chat ist nicht mehr verfügbar",
+      "targetUnsupported": "Dieser Chat kann keine weitergeleiteten Nachrichten empfangen",
+      "state": {
+        "waiting": "Wartet",
+        "sending": "Wird gesendet…",
+        "sent": "Gesendet",
+        "failed": "Nicht gesendet",
+        "unclear": "Vielleicht gesendet",
+        "not_sent": "Nicht versucht"
+      },
+      "refusal": {
+        "hidden": "Ausgeblendete Nachrichten können nicht weitergeleitet werden",
+        "deleted": "Gelöschte Nachrichten können nicht weitergeleitet werden",
+        "unsupported": "Diese Art von Nachricht kann nicht weitergeleitet werden",
+        "file_not_stored": "Die Datei ist nicht mehr gespeichert und kann nicht weitergeleitet werden",
+        "sending": "Wird noch gesendet"
+      }
+    },
+    "list": {
+      "sort": "Sortieren",
+      "sortedBy": "Sortierung: {order}",
+      "newest": "Neueste zuerst",
+      "oldest": "Älteste zuerst",
+      "waiting": "Wartet am längsten auf Antwort",
+      "open": "Am längsten offen",
+      "sortFailed": "Die Reihenfolge wurde nicht gespeichert. Versuchen Sie es erneut.",
+      "mute": "Stummschalten",
+      "unmute": "Stummschaltung aufheben",
+      "muted": "Stumm",
+      "mutedDone": "Für Sie stummgeschaltet. Erwähnungen, Zuweisungen und Anrufe melden sich weiterhin.",
+      "unmutedDone": "Stummschaltung aufgehoben",
+      "unreadForMe": "Für mich als ungelesen markieren",
+      "unreadMark": "Für Sie als ungelesen markiert",
+      "starredEmpty": "Noch keine Nachrichten mit Stern"
+    }
+  },
+  "Api": {
+    "instagram": {
+      "page_busy": "Eine andere Änderung an dieser Facebook-Seite läuft noch; versuche es in einer Minute erneut"
+    },
+    "account": {
+      "members": {
+        "customRoleNotFound": "Rolle nicht gefunden",
+        "ownerOnly": "Das kann nur der Inhaber des Arbeitsbereichs, weil die Rolle auf Admin basiert"
+      }
+    }
+  },
+  "Platform": {
+    "workspace": {
+      "team": {
+        "removeCustomRole": {
+          "button": "Eigene Rolle entfernen",
+          "buttonNamed": "Eigene Rolle von {name} entfernen",
+          "title": "Eigene Rolle von {name} entfernen?",
+          "body": "Nutzen Sie dies nur, wenn der Inhaber schriftlich von seiner eigenen E-Mail-Adresse darum gebeten hat und es nicht selbst tun kann. Die Person wird ein gewöhnlicher Agent oder Betrachter und wird von diesem Arbeitsbereich abgemeldet. Bereiche, die ihre eigene Rolle gesperrt hatte, können sich wieder öffnen; der Inhaber sollte daher sofort die richtige Rolle vergeben. Der Arbeitsbereich sieht dies in seinem Audit-Protokoll.",
+          "reason": "Grund (mindestens 10 Zeichen)",
+          "cancel": "Abbrechen",
+          "done": "Die eigene Rolle wurde entfernt. Die Person muss sich neu anmelden.",
+          "none": "Diese Person hat keine eigene Rolle. Nichts wurde geändert.",
+          "errors": {
+            "invalid": "Geben Sie einen Grund mit 10 bis 500 Zeichen an.",
+            "not_member": "Diese Person ist nicht mehr im Arbeitsbereich.",
+            "rate_limited": "Zu viele Versuche. Warten Sie eine Minute und versuchen Sie es erneut."
+          }
+        }
+      }
+    }
+  },
+  "NoAccess": {
+    "message": "Sie haben keinen Zugriff auf diese Seite. Bitte fragen Sie den Inhaber des Arbeitsbereichs.",
+    "profile": "Ihr Profil öffnen"
+  },
+  "VoicePlayer": {
+    "player": "Player für Sprachnachrichten",
+    "note": "Sprachnachricht",
+    "play": "Sprachnachricht abspielen",
+    "pause": "Sprachnachricht anhalten",
+    "retry": "Erneut versuchen",
+    "position": "Position in der Sprachnachricht",
+    "positionOf": "{time} von {length}",
+    "speed": "Tempo: {speed}",
+    "close": "Player schließen",
+    "failed": "Diese Sprachnachricht konnte nicht abgespielt werden. Versuchen Sie es erneut.",
+    "offline": "Sie sind offline. Stellen Sie eine Internetverbindung her und versuchen Sie es erneut."
+  },
   "Sms": {
     "title": "SMS",
     "description": "Senden Sie SMS über Ihr eigenes Exotel-Konto mit Ihren genehmigten DLT-Angaben. SMS dient nur zum Senden: Ein DLT-Absendername kann keine Antworten empfangen.",
@@ -5690,109 +5866,6 @@
       "outcome_unknown": "Keine klare Antwort von Exotel. Die SMS ist vielleicht angekommen: Senden Sie nicht erneut, bevor Sie es geprüft haben.",
       "number_removed": "Die Testnummer wurde mit den Daten eines Kontakts gelöscht.",
       "internal_error": "Vor dem Senden ist bei uns etwas schiefgelaufen."
-    }
-  },
-  "NoAccess": {
-    "message": "Sie haben keinen Zugriff auf diese Seite. Bitte fragen Sie den Inhaber des Arbeitsbereichs.",
-    "profile": "Ihr Profil öffnen"
-  },
-  "Api": {
-    "account": {
-      "members": {
-        "customRoleNotFound": "Rolle nicht gefunden",
-        "ownerOnly": "Das kann nur der Inhaber des Arbeitsbereichs, weil die Rolle auf Admin basiert"
-      }
-    },
-    "instagram": {
-      "page_busy": "Eine andere Änderung an dieser Facebook-Seite läuft noch; versuche es in einer Minute erneut"
-    }
-  },
-  "ChatTools": {
-    "messageOptions": "Nachrichtenoptionen",
-    "star": "Mit Stern markieren",
-    "unstar": "Stern entfernen",
-    "starredMark": "Mit Stern markiert",
-    "starred": "Nachrichten mit Stern",
-    "starredEmpty": "Keine Nachrichten mit Stern in diesem Chat",
-    "starredHint": "Nur du siehst deine Sterne.",
-    "starFailed": "Der Stern konnte nicht geändert werden. Versuche es noch einmal.",
-    "copyLink": "Link kopieren",
-    "linkCopied": "Link kopiert",
-    "linkCopyFailed": "Der Link konnte nicht kopiert werden",
-    "chatUnavailable": "Dieser Chat ist nicht verfügbar. Er wurde vielleicht gelöscht, oder du hast keinen Zugriff.",
-    "messageUnavailable": "Diese Nachricht ist nicht verfügbar. Sie wurde vielleicht gelöscht oder ausgeblendet.",
-    "finding": "Nachricht wird gesucht…",
-    "stop": "Stopp",
-    "search": {
-      "open": "In diesem Chat suchen",
-      "count": "{index} von {total}",
-      "countCapped": "{index} von {total}+",
-      "none": "Keine Treffer. Gib ganze Wörter ein.",
-      "next": "Älterer Treffer",
-      "previous": "Neuerer Treffer",
-      "close": "Suche schließen"
-    },
-    "files": {
-      "title": "Dateien",
-      "kinds": "Dateityp",
-      "image": "Fotos",
-      "video": "Videos",
-      "document": "Dokumente",
-      "audio": "Sprachnachrichten",
-      "search": "Nach Dateinamen suchen",
-      "empty": "Hier ist noch nichts",
-      "noMatch": "Keine Datei hat diesen Namen",
-      "showInChat": "Im Chat zeigen"
-    },
-    "forward": {
-      "action": "Weiterleiten",
-      "title": "Nachrichten weiterleiten",
-      "hint": "Es werden nur WhatsApp-Chats mit offenem Antwortfenster angezeigt.",
-      "effect": "Weiterleiten zählt als Antwort: Der Bot wird pausiert, und ein Chat ohne Zuständigen wird dir zugewiesen.",
-      "search": "Chats suchen",
-      "noChats": "Kein Chat gefunden",
-      "chosen": "{count} von {max} Chats",
-      "selected": "{count} von {max} ausgewählt",
-      "select": "Auswählen: {text}",
-      "remove": "{name} entfernen",
-      "send": "Senden",
-      "progress": "{sent} von {total} gesendet",
-      "done": "Fertig",
-      "unclearAdvice": "Einige Nachrichten wurden vielleicht gesendet. Prüfe diese Chats, bevor du noch einmal weiterleitest.",
-      "gone": "Die Nachricht oder der Chat ist nicht mehr verfügbar",
-      "targetUnsupported": "Dieser Chat kann keine weitergeleiteten Nachrichten empfangen",
-      "state": {
-        "waiting": "Wartet",
-        "sending": "Wird gesendet…",
-        "sent": "Gesendet",
-        "failed": "Nicht gesendet",
-        "unclear": "Vielleicht gesendet",
-        "not_sent": "Nicht versucht"
-      },
-      "refusal": {
-        "hidden": "Ausgeblendete Nachrichten können nicht weitergeleitet werden",
-        "deleted": "Gelöschte Nachrichten können nicht weitergeleitet werden",
-        "unsupported": "Diese Art von Nachricht kann nicht weitergeleitet werden",
-        "file_not_stored": "Die Datei ist nicht mehr gespeichert und kann nicht weitergeleitet werden",
-        "sending": "Wird noch gesendet"
-      }
-    },
-    "list": {
-      "sort": "Sortieren",
-      "sortedBy": "Sortierung: {order}",
-      "newest": "Neueste zuerst",
-      "oldest": "Älteste zuerst",
-      "waiting": "Wartet am längsten auf Antwort",
-      "open": "Am längsten offen",
-      "sortFailed": "Die Reihenfolge wurde nicht gespeichert. Versuchen Sie es erneut.",
-      "mute": "Stummschalten",
-      "unmute": "Stummschaltung aufheben",
-      "muted": "Stumm",
-      "mutedDone": "Für Sie stummgeschaltet. Erwähnungen, Zuweisungen und Anrufe melden sich weiterhin.",
-      "unmutedDone": "Stummschaltung aufgehoben",
-      "unreadForMe": "Für mich als ungelesen markieren",
-      "unreadMark": "Für Sie als ungelesen markiert",
-      "starredEmpty": "Noch keine Nachrichten mit Stern"
     }
   }
 }

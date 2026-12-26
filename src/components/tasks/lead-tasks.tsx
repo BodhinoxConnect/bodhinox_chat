@@ -15,7 +15,10 @@ import { apiRequest, dueAtFromDay, formatDueDate } from '@/components/appointmen
 import { Bdi } from '@/components/ui/bdi';
 import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
+import { useAuth } from '@/hooks/use-auth';
+import { useCan } from '@/hooks/use-can';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { hasFeature } from '@/lib/auth/member-access';
 import { dueDay } from './grouping';
 import { TaskCheck } from './task-check';
 import { TaskDialog } from './task-dialog';
@@ -33,6 +36,10 @@ export function LeadTaskList({ tasks, canWrite, onEdit }: {
   const t = useTranslations('Tasks');
   const locale = useLocale();
   const { timeZone } = useWorkspaceTime();
+  // A task of an appointment changes through the appointment route: a custom role needs its level there too.
+  const { access } = useAuth();
+  const canBook = useCan('send-messages', 'appointments');
+  const mayBook = !access || (canBook && hasFeature({ access }, 'appointments.manage'));
 
   async function markDone(task: LeadTaskDto) {
     const r = await apiRequest(`${task.appointment_id ? '/api/appointments/tasks' : '/api/tasks'}/${task.id}`,
@@ -50,7 +57,7 @@ export function LeadTaskList({ tasks, canWrite, onEdit }: {
             const title = <Bdi className="break-words">{task.title}</Bdi>;
             return (
               <li key={task.id} data-testid="lead-task" className="flex items-start gap-2.5 rounded-xl bg-muted/60 px-3 py-2">
-                {canWrite && <TaskCheck label={t('markDone')} onClick={() => void markDone(task)} />}
+                {canWrite && (!task.appointment_id || mayBook) && <TaskCheck label={t('markDone')} onClick={() => void markDone(task)} />}
                 <div className="min-w-0 flex-1 space-y-0.5">
                   {task.kind !== 'manual' && <p className="text-[11px] text-muted-foreground">{t(`kinds.${task.kind}`)}</p>}
                   {canWrite && !task.appointment_id

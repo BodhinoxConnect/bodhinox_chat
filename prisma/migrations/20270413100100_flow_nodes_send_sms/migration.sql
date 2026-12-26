@@ -1,5 +1,5 @@
--- v2.3-b: the flow step "Send SMS". The list is the one of 20261118001100_stage5_type_checks (the newest) plus 'send_sms', so every row
--- passes. NOT VALID here, validated in 20270413100400_sms_wave41_validate.
+-- v2.3-b: the flow step "Send SMS". The list is the one of 20270412130000_flow_nodes_location_contact (the newest) plus 'send_sms', so every
+-- row passes. NOT VALID here, validated in 20270413100400_sms_wave41_validate.
 -- If it aborts on lock_timeout: prisma migrate resolve --rolled-back 20270413100100_flow_nodes_send_sms.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
@@ -17,6 +17,7 @@ ALTER TABLE flow_nodes ADD CONSTRAINT flow_nodes_node_type_check CHECK (node_typ
   'send_storefront_link',
   'ig_comment_reply','ig_private_reply','send_card','send_gallery',
   'actions','randomizer','smart_delay','google_sheets',
+  'send_location','send_contact',
   'send_sms')) NOT VALID;
 
 COMMIT;

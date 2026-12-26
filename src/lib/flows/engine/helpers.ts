@@ -119,6 +119,7 @@ export function isAutoAdvancing(node_type: string): boolean {
     node_type === "start" ||
     node_type === "send_message" ||
     node_type === "send_media" ||
+    node_type === "send_location" ||
     isCommerceNodeType(node_type) ||
     node_type === "condition" ||
     node_type === "set_tag" ||

@@ -110,7 +110,7 @@ export function IntegrationsSection({ focus, onOpenSection, onOpenApp }: {
     <>
       <SettingsPanelHead title={title} />
       <div id={`integration-${id}`} tabIndex={-1} className="space-y-6 outline-none" data-support-area={id === 'meta-ads' ? 'settings.ads' : undefined}>
-        <AreaScope area={appArea(id)} fallback={<NoAccess />}>{body}</AreaScope>
+        <AreaScope area={appArea(id)} fallback={<NoAccess heading="h2" />}>{body}</AreaScope>
       </div>
     </>
   );

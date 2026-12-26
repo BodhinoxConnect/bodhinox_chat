@@ -2675,6 +2675,26 @@ Store builder release (V1 redesign, part 8):
 - **Check:** open a shop, an article, a collection with a filter and a preview link; place a test order; schedule a design a few minutes ahead and see it go live and come back.
 - **Rollback:** redeploy the previous image. Old code ignores the new tables and columns; planned designs stop until the new code is back. Cancel open plans first if the rollback is to last. No migration rollback. **While the old version runs, do not open and save the store editor:** the old code cannot read a draft with new section types and opens the published design in its place, without what it does not know, and a save writes that over the draft. A live shop also leaves out sections the old code does not know until the new version is back.
 
+Inbox writing tools (A02): new switch `INBOX_COMPOSER_TOOLS_ENABLED`, default off.
+
+- **Migrations:** `20270412110000` to `20270412110600`, additive, applied by the normal CI `migrate` job before the code. They add `quick_replies.files` (default `[]`), `quick_replies.owner_user_id` (empty = the whole team, as every reply today), the restrictive policy `own_or_shared`, and the table `template_member_state`. Each waits at most 5 seconds for its lock. `20270412110100` briefly blocks writes to both `account_memberships` and `quick_replies`, because a key between two existing tables has to; if it times out, run the `migrate resolve` line at the top of the file and deploy again.
+- **Off (default):** `POST /api/inbox/link-preview` and `/api/whatsapp/templates/state` answer 404, saved reply requests that use `file_ids` or `private` answer 404, and replies are sent to WhatsApp exactly as before. Private replies made earlier stay private: the database keeps them so.
+- **Turning it on:** `true` (exactly) on Bodhinox-Web, then restart. The worker does not read it. **Keep it off until the composer screens of this batch are live:** the inbox screens before them know nothing of files in a saved reply and send it without them, with no message.
+- **Check:** send a reply with a link and `link_preview: true` to a test number: WhatsApp shows the preview. Only a real number can prove this.
+- **Watch:** nothing new is logged; links and pages are never stored.
+- **Private saved replies:** support and admins cannot see one. A member's private replies are deleted with their membership; ask them to share what the team needs first.
+- **Rollback:** unset it on Bodhinox-Web.
+
+WhatsApp extras and customer typing (A02): new switches `INBOX_WHATSAPP_EXTRAS_ENABLED` and `INBOX_CUSTOMER_TYPING_ENABLED`, both default off.
+
+- **Migration:** `20270412120000_message_played_at`, one nullable column `messages.played_at` without a default (metadata only, waits at most 5 seconds for its lock), applied by the normal CI `migrate` job before the code. The new code needs it also while the switches are off.
+- **Off (default):** sending and receiving are exactly as before. Contact cards and stickers are refused as unknown types, a received card is an unsupported message, "played" is ignored, the typing route answers 404.
+- **Turning on extras:** `INBOX_WHATSAPP_EXTRAS_ENABLED=true` (exactly) on Bodhinox-Worker first, restart, then on Bodhinox-Web. The worker stores cards and "played"; web sends. The inbox screens come with this release, so web must run it first. A phone app without these screens shows a received card as a reply with only its names, and a sent card as an empty message with a "Menu" button: update it before you turn this on for a workspace that uses it.
+- **Turning on typing:** `INBOX_CUSTOMER_TYPING_ENABLED=true` on Bodhinox-Web. On WhatsApp it does something only with `READ_RECEIPTS_ENABLED=true` on web and read receipts turned on in the workspace, because WhatsApp marks the chat as read with the same request.
+- **Check:** on a test number send a saved contact, a sticker and a recording, play the recording on the phone and see "played", share a contact back, and type a reply. Only a real number can prove these.
+- **Watch:** nothing new is logged. A sticker or voice message Meta refuses later shows as failed like any other message.
+- **Rollback:** unset them (web first, then worker) and restart. Cards and stickers already stored stay readable. No migration rollback.
+
 Clear messages and Delete chat (A01 225): ten additive migrations. One new variable, `INBOX_CHAT_DELETE_ENABLED` (off), and one new worker job, `inbox.chat_delete`.
 
 - **Migrations:** `20270410120000_messages_reply_to_idx`, `20270410120100_flow_runs_prompt_message_idx` and `20270410120200_ad_referrals_message_idx`, each one partial index built CONCURRENTLY (reads and writes go on; the first one reads all of `messages`). If a build is interrupted, drop the invalid index and mark the migration rolled back, as its file says.
@@ -2694,3 +2714,37 @@ Clear messages and Delete chat (A01 225): ten additive migrations. One new varia
 - **Turning it off** (unset it on web, then on the worker): the role routes answer 404 and roles cannot be created, edited or assigned. It never gives access back: members who have a custom role stay limited. Giving them a plain role still works.
 - **Rolling back the code:** a custom member keeps the standing role (agent or viewer), so never more than that, but areas the custom role had closed can open again. Leave the migrations in place.
 - **A member locked out:** `docs/runbooks/custom-role-lockout.md`.
+
+### Team leads and billing admin (v3.2-b), off by default
+
+- **Migrations (additive, three):** `20270412200000_team_leads` (column `team_members.is_lead`, default false), `20270412200100_agent_visibility_assigned` (the check on `workspace_inbox_settings.agent_visibility` also takes `assigned`, added `NOT VALID`) and `20270412200200_agent_visibility_assigned_validate`. Short locks only. Run them before the new code: it reads `is_lead` in every chat list.
+- **One new switch:** `TEAM_LEADS_ENABLED` (off; exactly `true`). Set it on Bodhinox-Worker first, then on Bodhinox-Web. The billing admin comes with `CUSTOM_ROLES_ENABLED`.
+- **Turning it off** (unset it on web, then on the worker): no lead can be named and `assigned` cannot be chosen; taking a lead mark away still works. It never opens chats: a workspace that saved `assigned` keeps it until an admin chooses another value.
+- **Rolling back the code:** the older code does not know `assigned` and would show every chat to every agent of those workspaces. In this order:
+  1. Turn `TEAM_LEADS_ENABLED` off on web and worker and wait until both deploys are live, so nobody can choose `assigned` again.
+  2. As the migration owner (`psql "$MIGRATION_DATABASE_URL"`; the app and worker roles find no rows here, because of row-level security), move those workspaces to the stricter of the two older values. Keep the list of ids to tell their admins:
+
+     ```sql
+     UPDATE workspace_inbox_settings SET agent_visibility = 'assigned_or_team' WHERE agent_visibility = 'assigned' RETURNING account_id;
+     ```
+  3. As the same owner, check that none is left. Do not go on unless this answers 0:
+
+     ```sql
+     SELECT count(*) FROM workspace_inbox_settings WHERE agent_visibility = 'assigned';
+     ```
+  4. Roll the code back (redeploy the previous image). Leave the migrations in place.
+
+New flow steps and limits (A05, pull request 1), off by default:
+
+- **Migrations (additive, two):** `20270412130000_flow_nodes_location_contact` replaces the step type check of `flow_nodes` by the same list plus `send_location` and `send_contact` (NOT VALID); `20270412130100_flow_nodes_location_contact_validate` validates it. Each waits at most 5 seconds for its lock. If one gives up, run `prisma migrate resolve --rolled-back <name>` and deploy again. The app refuses `send_contact` until that step is built.
+- **Two new switches:** `FLOW_EXTRA_STEPS_ENABLED` and `FLOW_ENTRY_LIMIT_ENABLED` (off; exactly `true`), on Bodhinox-Worker first, then on Bodhinox-Web. Read at run time: a restart is enough.
+- **Check:** in an internal workspace make a WhatsApp flow with a **Send location** step, publish it and write its keyword from a team phone: one map pin arrives, opens in the phone's map app, and shows in the inbox. An unclear send is under Settings > Needs review and is not repeated.
+- **Check a known answer:** publish a flow whose question has `skip_if_known` and saves to a field that is filled for the team contact. The question does not arrive, the next message uses the stored value, and the run shows the step as skipped without the value.
+- **Entry limit (`FLOW_ENTRY_LIMIT_ENABLED`):** turn it on only when the index `flow_runs_contact_idx` (pull request 300) is live. Without it the count reads the whole run table for "once ever" and long waits (about 24 ms at 300,000 runs in one workspace on a test database, against 0.1 ms with an index on workspace and contact), once for each message that matches such a flow and once more at its start; a 24-hour wait is quick either way. Runs from before the switch count, so with "once ever" people who had the flow earlier do not get it again. **Check:** give a flow in an internal workspace a limit of 1 hour, publish it and write its keyword twice: the second message gets the default reply or the AI. The log line `[flows] entry limit lookup failed` (ids only) means a flow did not start because the count failed. Unset, limits are ignored at once. Older code ignores them too.
+- **Start from the chat (`INBOX_START_AUTOMATION_ENABLED`):** a third switch, off; exactly `true` on Bodhinox-Worker first, then on Bodhinox-Web, and only together with the inbox button (a later pull request). No migration. The new job `flow.member_start` runs in the inbound lane, one at a time for each chat. The list reads when the contact last entered each flow; without the index `flow_runs_contact_idx` (pull request 300) that reads the workspace's run table, so wait for it. No second index is added. **Check:** in an internal workspace reply to a team phone (the bot is paused), start a flow twice with the same `request_id`: one run, and the bot answers again until a person writes. The worker logs `[member start] done` with ids and the outcome (`started`, or the code of what stopped it). The same flow with another `request_id` within a minute answers 409 `already_running`. A rule whose send was unclear is in Settings > Needs review and is not repeated; its chat stays paused if it was. **Turning it off:** unset the variable; queued starts end, and a chat whose start a stopped worker left half done is paused again. **Going back to older code:** an older worker does not know the job and fails it; unset the variable on Bodhinox-Web first and let the queue run empty.
+- **Turning it off:** unset the variable. No new map pin can be added or published; live flows keep theirs. Known answers are asked again; live "returning customer" conditions keep working.
+- **Going back to older code:** the older worker cannot run a map pin and ends such a run as failed, and the older builder cannot open such a flow. It asks a question that would be skipped, and takes the "no" path for "returning customer"; neither needs a pause. For map pins, before that, pause the flows this finds, and end or wait for their open runs:
+  - `SELECT f.account_id, f.id FROM flows f JOIN flow_versions v ON v.id = f.published_version_id WHERE f.status = 'active' AND v.nodes @> '[{"node_type":"send_location"}]';`
+  - `SELECT r.account_id, r.flow_id, r.id FROM flow_runs r JOIN flow_versions v ON v.id = r.flow_version_id WHERE r.status = 'active' AND v.nodes @> '[{"node_type":"send_location"}]';`
+  - Leave the migrations in place.
+

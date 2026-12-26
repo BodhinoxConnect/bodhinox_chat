@@ -312,6 +312,20 @@ describe.skipIf(!ready)('incoming webhook links on PostgreSQL', { timeout: 120_0
       expect(await runs()).toHaveLength(1);
     }
 
+    // A05: the same lead again, kept out by the flow's entry limit (it holds for a flow on a published version).
+    vi.stubEnv('FLOW_ENTRY_LIMIT_ENABLED', 'true');
+    await q(`WITH v AS (INSERT INTO flow_versions(account_id,flow_id,version,trigger_type,trigger_config,entry_node_id,fallback_policy,channel_scope,nodes,published_by)
+      VALUES($1,$2,1,'keyword','{}','start','{"entry_limit":24}','whatsapp',
+        '[{"node_key":"start","node_type":"start","config":{"next_node_key":"end"}},{"node_key":"end","node_type":"end","config":{}}]',$3) RETURNING id)
+      UPDATE flows SET published_version_id=(SELECT id FROM v) WHERE id=$2`, [a.accountId, flow.id, a.users.owner.userId]);
+    const lead = `+${String(contact.phone).replace('+', '')}`;
+    for (const expected of [{ status: 'done', reason: null }, { status: 'skipped', reason: 'flow_entry_limit' }]) {
+      const repeat = await posted(hook.token, { phone: lead });
+      await run(repeat);
+      expect(await receipt(repeat)).toMatchObject(expected);
+    }
+    expect(await runs()).toHaveLength(2);
+
     await q("UPDATE flows SET status='draft' WHERE id=$1", [flow.id]);
     const off = await posted(hook.token, { phone: phone() });
     await run(off);

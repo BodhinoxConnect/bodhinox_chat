@@ -63,7 +63,6 @@ import {
   ArrowDown,
   UserRound,
   Flame,
-  Send,
   UserPlus,
   UsersRound,
 } from 'lucide-react';
@@ -78,6 +77,7 @@ import { planAllows, usePlan } from '@/lib/billing/client';
 import { UpgradeBadge } from '@/components/ui/upgrade-badge';
 import { TablePagination } from '@/components/ui/table-pagination';
 import { avatarTone, initials } from '@/lib/ui/avatar-tone';
+import { MessageMenuItem } from '@/components/contacts/message-menu-item';
 import { SegmentBuilderDialog } from '@/components/contacts/segment-builder-dialog';
 import { ContactForm } from '@/components/contacts/contact-form';
 import { ImportModal } from '@/components/contacts/import-modal';
@@ -98,6 +98,7 @@ import { ShopStatsSwitch } from '@/components/contacts/contact-shop-stats';
 import { CONTACT_COLUMNS, useContactColumns, useContactsLayout, type ContactColumn } from '@/components/contacts/contact-columns';
 import { contactInitials, contactLabel, formatDay, formatLastSeen } from '@/components/contacts/format';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { useFeature } from '@/hooks/use-feature';
 import { InboxFilterPicker, type FilterCategory } from '@/components/inbox/inbox-filter-picker';
 import type { AudienceCondition } from '@/lib/audience/filter';
 import { useCan } from '@/hooks/use-can';
@@ -211,6 +212,8 @@ function ContactsPeople() {
   const canEdit = useCan('send-messages');
   const canEditSettings = useCan('edit-settings');
   const canExport = planAllows(usePlan(), 'contact_export');
+  // Taken away from a custom role: no export button at all, and no upgrade hint for it.
+  const showsExport = useFeature('contacts.export') && canEditSettings;
   const members = useContactMembers();
   const { fields: customFields } = useCustomFields();
 
@@ -1086,7 +1089,7 @@ function ContactsPeople() {
           <ContactsHeader
             primaryAction={
               <>
-                {canEditSettings && !canExport && <UpgradeBadge />}
+                {showsExport && !canExport && <UpgradeBadge />}
                 <GatedButton
                   canAct={canEdit}
                   gateReason={tGate('reasons.addOrImportContacts')}
@@ -1100,7 +1103,7 @@ function ContactsPeople() {
             moreActions={[
               ...(canEdit ? [{ label: t('lists.newList'), icon: List, onSelect: () => setNewListOpen(true) }] : []),
               { label: t('importBtn'), icon: Upload, disabled: !canEdit, onSelect: () => setImportOpen(true) },
-              ...(canEditSettings
+              ...(showsExport
                 ? [{
                     label: segmentId ? t('segments.exportSegment') : listId ? t('lists.exportList') : t('segments.exportAll'),
                     icon: Download,
@@ -1271,7 +1274,7 @@ function ContactsPeople() {
                 {t('lists.removeFromList')}
               </Button>
             )}
-            {canEditSettings && canExport && !allMatching && (
+            {showsExport && canExport && !allMatching && (
               <Button variant="outline" size="sm" disabled={exporting} onClick={() => exportCsv(`ids=${[...selected].join(',')}`)}>
                 <Download className="size-4" />
                 {tr('bulk.export')}
@@ -1605,12 +1608,7 @@ function ContactsPeople() {
                                 <UserRound className="size-4" />
                                 {tr('row.open')}
                               </DropdownMenuItem>
-                              {canEdit && (
-                                <DropdownMenuItem onClick={() => router.push(`/contacts/${contact.id}?message=1`)}>
-                                  <Send className="size-4" />
-                                  {tr('row.message')}
-                                </DropdownMenuItem>
-                              )}
+                              <MessageMenuItem contactId={contact.id} />
                               <DropdownMenuItem onClick={() => openEditForm(contact)}>
                                 <Pencil className="size-4" />
                                 {t('editAction')}
@@ -1742,12 +1740,7 @@ function ContactsPeople() {
                   <UserRound className="size-4" />
                   {tr('row.open')}
                     </DropdownMenuItem>
-                    {canEdit && (
-                  <DropdownMenuItem onClick={() => router.push(`/contacts/${contact.id}?message=1`)}>
-                    <Send className="size-4" />
-                    {tr('row.message')}
-                  </DropdownMenuItem>
-                    )}
+                    <MessageMenuItem contactId={contact.id} />
                     <DropdownMenuItem
                   onClick={() => openEditForm(contact)}
                     >

@@ -7,8 +7,9 @@ import { PlanLimitError } from '@/lib/billing/entitlements';
 import { requireSession, assertMutation } from '@/lib/auth/session';
 import { withTenant } from '@/lib/db/tenant';
 import { assertDirectObjectChange, MediaLibraryError } from '@/lib/inbox/media-library';
+import { singleRange } from '@/lib/media/byte-range';
 import { authorizeObject } from '@/lib/storage/policy';
-import { getMedia, putMedia, removeMedia } from '@/lib/storage/server';
+import { getMedia, getMediaRange, putMedia, removeMedia } from '@/lib/storage/server';
 export const runtime = 'nodejs';
 function failure(error: unknown) {
   const status = error && typeof error === 'object' && 'status' in error ? Number(error.status) : 400;
@@ -42,9 +43,19 @@ export async function GET(request: Request) {
     const context = await requireSession(request); const url = new URL(request.url);
     // Customers' own files, also when their message is gone.
     if (!areaRole(context, 'chats') && /\/inbound\//.test(url.searchParams.get('key') || '')) throw new Error('Media not found');
-    const { object, contentType } = await getMedia(forBucket(context, url.searchParams.get('bucket') || '', 'read'), url.searchParams.get('bucket') || '', url.searchParams.get('key') || '');
+    const bucket = url.searchParams.get('bucket') || ''; const key = url.searchParams.get('key') || '';
+    const reader = forBucket(context, bucket, 'read');
+    const headers = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" };
+    // A player seeks with one range at a time (Safari often needs it to play at all); any other Range header gets the whole file.
+    const range = singleRange(request.headers.get('range'));
+    if (range) {
+      const { contentType, size, part } = await getMediaRange(reader, bucket, key, range);
+      if (!part) return new Response(null, { status: 416, headers: { ...headers, 'Content-Range': `bytes */${size}` } });
+      return new Response(part.body, { status: 206, headers: { ...headers, 'Content-Type': contentType, 'Accept-Ranges': 'bytes', 'Content-Range': part.contentRange, 'Content-Length': String(part.length) } });
+    }
+    const { object, contentType } = await getMedia(reader, bucket, key);
     if (!object.Body) return Response.json({ error: { message: 'Media not found' } }, { status: 404 });
-    return new Response(object.Body.transformToWebStream() as ReadableStream<Uint8Array>, { headers: { 'Content-Type': contentType, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" } });
+    return new Response(object.Body.transformToWebStream() as ReadableStream<Uint8Array>, { headers: { 'Content-Type': contentType, ...headers } });
   } catch (error) { return failure(error); }
 }
 export async function POST(request: Request) {

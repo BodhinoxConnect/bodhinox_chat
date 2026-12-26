@@ -15,6 +15,7 @@ import {
 import type { Broadcast } from '@/types';
 import { createClient } from '@/lib/data/client';
 import { useCan } from '@/hooks/use-can';
+import { useFeature } from '@/hooks/use-feature';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -42,8 +43,10 @@ const STARTED = new Set(['sending', 'paused', 'sent', 'failed', 'cancelled']);
 
 type ActionRow = Pick<Broadcast, 'id' | 'name' | 'status' | 'failed_count' | 'total_recipients' | 'kind' | 'archived_at' | 'channel'>;
 
-/** Which actions a campaign offers, in menu order (pure; unit-tested). `organise`: labels and the archive are on (v3.1-c). */
-export function availableActions(b: ActionRow, opts: { inDetail?: boolean; canSend: boolean; organise?: boolean }): BroadcastAction[] {
+/** Which actions a campaign offers, in menu order (pure; unit-tested). `organise`: labels and the archive are on (v3.1-c).
+ *  `canEdit`: an agent or above, also one whose custom role may not send campaigns (as canSend when left out). */
+export function availableActions(b: ActionRow, opts: { inDetail?: boolean; canSend: boolean; canEdit?: boolean; organise?: boolean }): BroadcastAction[] {
+  const { canEdit = opts.canSend } = opts;
   const list: BroadcastAction[] = [];
   if (!opts.inDetail) list.push('open');
   if (opts.canSend) {
@@ -54,16 +57,18 @@ export function availableActions(b: ActionRow, opts: { inDetail?: boolean; canSe
     if ((b.status === 'sending' || b.status === 'paused') && b.kind !== 'api') list.push('cancelRemaining');
     // The campaign page has its own Retry failed card, which counts only what can be retried.
     if (!opts.inDetail && (b.status === 'sent' || b.status === 'failed') && (b.failed_count ?? 0) > 0) list.push('retryFailed');
-    if (opts.inDetail && STARTED.has(b.status)) list.push('createSegment');
+  }
+  if (canEdit && opts.inDetail && STARTED.has(b.status)) list.push('createSegment');
+  if (opts.canSend) {
     if (opts.organise) {
       list.push('labels');
       if (b.archived_at) list.push('unarchive');
       else if ((ARCHIVABLE_STATUSES as readonly string[]).includes(b.status)) list.push('archive');
     }
     if (b.kind !== 'api' && (b.channel !== 'sms' || smsCampaignsUiEnabled())) list.push('duplicate');
-    // Deleting is an agent write (data contract); a viewer gets no dead menu item.
-    list.push('delete');
   }
+  // Deleting is an agent write (data contract); a viewer gets no dead menu item.
+  if (canEdit) list.push('delete');
   return list;
 }
 
@@ -93,7 +98,8 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
   const t = useTranslations('Campaigns.actions');
   const tc = useTranslations('Campaigns.sendControls');
   const td = useTranslations('Broadcasts.detail');
-  const canSend = useCan('send-messages');
+  const canEdit = useCan('send-messages');
+  const canSend = useFeature('campaigns.send') && canEdit;
   const organise = useOrganiseEnabled();
   const [busy, setBusy] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ kind: 'sendNow' | 'delete' | 'cancelRemaining'; b: ActionRow } | null>(null);
@@ -272,7 +278,7 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
     ? <CampaignLabelsDialog campaign={labelsFor} onClose={() => setLabelsFor(null)} onSaved={onChanged} />
     : null;
 
-  return { run, label, busy, canSend, organise, dialogs: <>{dialogs}{segmentDialog}{labelsDialog}</>, icon: (action: BroadcastAction) => ICONS[action] };
+  return { run, label, busy, canSend, canEdit, organise, dialogs: <>{dialogs}{segmentDialog}{labelsDialog}</>, icon: (action: BroadcastAction) => ICONS[action] };
 }
 
 export type BroadcastActions = ReturnType<typeof useBroadcastActions>;
@@ -286,7 +292,7 @@ export function BroadcastActionsMenu({ broadcast, actions, inDetail, exclude = [
   exclude?: BroadcastAction[];
 }) {
   const t = useTranslations('Campaigns.actions');
-  const items = availableActions(broadcast, { inDetail, canSend: actions.canSend, organise: actions.organise }).filter((a) => !exclude.includes(a));
+  const items = availableActions(broadcast, { inDetail, canSend: actions.canSend, canEdit: actions.canEdit, organise: actions.organise }).filter((a) => !exclude.includes(a));
   const working = actions.busy === broadcast.id;
   if (!items.length) return null;
   return (

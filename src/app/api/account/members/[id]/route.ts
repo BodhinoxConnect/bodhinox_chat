@@ -2,7 +2,7 @@
 // /api/account/members/[id] (the segment is [id] so capacity/ can sit beside it; it names the member's user id)
 //
 //   PATCH  — change a member's role and/or phone masking.   Admin+.
-//            Body { role?, mask_phone_numbers? }; at least one.
+//            Body { role?, mask_phone_numbers? }; at least one. A role answers { ok: true, active_api_keys }.
 //            mask_phone_numbers: true hides customers' full numbers
 //            from an agent or viewer everywhere the browser reads
 //            them (src/lib/inbox/masking-apply.ts); owners and admins
@@ -36,7 +36,7 @@ import {
   RATE_LIMITS,
 } from '@/lib/rate-limit';
 import { getT } from '@/lib/i18n/translate';
-import { withTenant } from '@/lib/db/tenant';
+import { withTenant, type TenantContext } from '@/lib/db/tenant';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -69,6 +69,13 @@ function rpcErrorToResponse(err: DataError): NextResponse {
     { status: 500 }
   );
 }
+
+/** The member's standing role and how many active API keys they made. */
+/** Read after the change is saved: undefined when it fails, so a saved change never answers with an error. */
+const roleAndKeys = async (ctx: TenantContext, userId: string) => (await withTenant(ctx, (tx) => tx.$queryRaw<{ role: string; keys: number }[]>`
+  SELECT m.role::text AS role, (SELECT count(*)::int FROM api_keys k WHERE k.account_id=m.account_id AND k.created_by=m.user_id
+    AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at>now())) AS keys
+  FROM account_memberships m WHERE m.account_id=${ctx.accountId}::uuid AND m.user_id=${userId}::uuid`).catch(() => []))[0];
 
 export async function PATCH(
   request: Request,
@@ -148,10 +155,7 @@ export async function PATCH(
         p_custom_role_id: customRoleId,
       });
       if (error) return rpcErrorToResponse(error);
-      const [given] = await withTenant(ctx, (tx) => tx.$queryRaw<{ role: string; keys: number }[]>`
-        SELECT m.role::text AS role, (SELECT count(*)::int FROM api_keys k WHERE k.account_id=m.account_id AND k.created_by=m.user_id
-          AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at>now())) AS keys
-        FROM account_memberships m WHERE m.account_id=${ctx.accountId}::uuid AND m.user_id=${userId}::uuid`);
+      const given = await roleAndKeys(ctx, userId);
       return NextResponse.json({
         ok: true, custom_role_id: customRoleId, role: given?.role ?? null, active_api_keys: given?.keys ?? 0,
       });
@@ -182,7 +186,7 @@ export async function PATCH(
 
     if (error) return rpcErrorToResponse(error);
 
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, active_api_keys: (await roleAndKeys(ctx, userId))?.keys ?? 0 });
   } catch (err) {
     return toErrorResponse(err);
   }

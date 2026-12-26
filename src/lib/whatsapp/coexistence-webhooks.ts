@@ -45,6 +45,8 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { markExplicitPause } from '@/lib/inbox/automation-pause';
 import { conversationFor } from '@/lib/broadcasts/thread-message';
 import { messageDeleteEnabled } from '@/lib/inbox/deleted-message';
+import { whatsappExtrasEnabled } from '@/lib/inbox/whatsapp-extras';
+import { contactCardsText, receivedContactCards, type ContactCard } from './contact-cards';
 import { applyPhoneAppRevoke } from './message-revoke';
 import { isNumberDisconnected } from './numbers';
 import { normalizePhone } from './phone-utils';
@@ -178,6 +180,8 @@ export interface StoredMessage {
   mediaType: string | null;
   status: string;
   createdAt: Date;
+  /** Contact cards (A02) only. */
+  interactivePayload?: { contacts: ContactCard[] };
 }
 
 const MEDIA_TYPES = new Set(['image', 'video', 'audio', 'document', 'sticker']);
@@ -188,7 +192,7 @@ const MEDIA_TYPES = new Set(['image', 'video', 'audio', 'document', 'sticker']);
  * itself while WHATSAPP_MESSAGE_DELETE_ENABLED is on). A media_placeholder is an
  * attachment whose file may follow in a later history webhook.
  */
-export function coexistenceContent(message: Json): Pick<StoredMessage, 'contentType' | 'contentText' | 'mediaUrl' | 'mediaType'> | null {
+export function coexistenceContent(message: Json): Pick<StoredMessage, 'contentType' | 'contentText' | 'mediaUrl' | 'mediaType' | 'interactivePayload'> | null {
   const type = str(message.type);
   if (!type) return null;
   const body = obj(message[type]);
@@ -212,6 +216,10 @@ export function coexistenceContent(message: Json): Pick<StoredMessage, 'contentT
   if (type === 'interactive') {
     const reply = obj(body.button_reply).title ?? obj(body.list_reply).title;
     return { contentType: 'text', contentText: text(reply), mediaUrl: null, mediaType: null };
+  }
+  if (type === 'contacts' && whatsappExtrasEnabled()) {
+    const contacts = receivedContactCards(message.contacts);
+    return { contentType: 'interactive', contentText: contactCardsText(contacts), mediaUrl: null, mediaType: null, interactivePayload: { contacts } };
   }
   return null;
 }
@@ -261,9 +269,9 @@ async function storeThread(ctx: Ctx, contactId: string, messages: StoredMessage[
     for (const m of sorted) {
       // A history media chunk fills in the placeholder stored from the thread chunk, never a deleted message (v1.1-r).
       const rows = await tx.$queryRaw<{ inserted: boolean }[]>`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,
-          content_text,media_url,media_type,message_id,status,created_at,coexistence_origin)
+          content_text,media_url,media_type,message_id,status,created_at,coexistence_origin,interactive_payload)
         VALUES(${accountId}::uuid,${conversationId}::uuid,${m.sender},${m.contentType},${m.contentText},${m.mediaUrl},${m.mediaType},
-          ${m.metaId},${m.status},${m.createdAt},${origin})
+          ${m.metaId},${m.status},${m.createdAt},${origin},${m.interactivePayload ? JSON.stringify(m.interactivePayload) : null}::jsonb)
         ON CONFLICT(conversation_id,message_id) DO UPDATE SET content_type=EXCLUDED.content_type,
           content_text=COALESCE(EXCLUDED.content_text,messages.content_text),media_url=EXCLUDED.media_url,media_type=EXCLUDED.media_type
           WHERE messages.coexistence_origin='history' AND messages.media_url IS NULL AND EXCLUDED.media_url IS NOT NULL

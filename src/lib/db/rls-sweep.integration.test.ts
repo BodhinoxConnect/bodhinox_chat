@@ -249,6 +249,26 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(link.rows[0].app).toBe(false);
   });
 
+  it("[TEN-01] covers private saved replies and template stars (A02): a restrictive owner policy for app and worker, own rows only, no worker access", async () => {
+    const { rows: [policy] } = await pool.query(`
+      SELECT p.polpermissive AS permissive, p.polcmd::text AS cmd, pg_get_expr(p.polqual, p.polrelid) AS using, pg_get_expr(p.polwithcheck, p.polrelid) AS checks,
+        ARRAY(SELECT rolname::text FROM pg_roles WHERE oid = ANY(p.polroles) ORDER BY 1) AS roles
+      FROM pg_policy p WHERE p.polrelid = 'quick_replies'::regclass AND p.polname = 'own_or_shared'`);
+    const own = "((owner_user_id IS NULL) OR (owner_user_id = app_user_id()))";
+    expect(policy).toEqual({ permissive: false, cmd: "*", using: own, checks: own, roles: ["bodhinox_app", "bodhinox_worker"] });
+    // No other role reaches the table around the policy.
+    const { rows: grants } = await pool.query(`SELECT DISTINCT grantee::text FROM information_schema.table_privileges
+      WHERE table_schema = 'public' AND table_name = 'quick_replies' AND grantee LIKE ANY(ARRAY['bodhinox%','PUBLIC']) ORDER BY 1`);
+    expect(grants.map((row) => row.grantee)).toEqual(["bodhinox_app", "bodhinox_worker"]);
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,
+        (SELECT array_agg(pg_get_expr(p.polqual, p.polrelid)) FROM pg_policy p WHERE p.polrelid = c.oid) AS policies,
+        (SELECT array_agg(x) FROM unnest(ARRAY['DELETE','INSERT','SELECT','UPDATE']) x WHERE has_table_privilege('bodhinox_app', c.oid, x)) AS app,
+        has_any_column_privilege('bodhinox_worker', c.oid, 'SELECT,INSERT,UPDATE') AS worker
+      FROM pg_class c WHERE c.oid = 'template_member_state'::regclass`);
+    expect(rows).toEqual([{ rls: true, forced: true, policies: ["((account_id = app_account_id()) AND (user_id = app_user_id()))"], app: ["INSERT", "SELECT"], worker: false }]);
+  });
+
   it("[TEN-01] covers the WhatsApp opt-out settings (v1.1-h): forced RLS, a tenant policy, read only for the worker", async () => {
     const { rows } = await pool.query(`
       SELECT c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,

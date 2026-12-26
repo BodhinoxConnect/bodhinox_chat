@@ -854,6 +854,20 @@
       "draftWithAI": "Pedir rascunho ao Khaga",
       "addCaption": "Adicionar uma legenda…",
       "removeAttachment": "Remover anexo",
+      "filesToSend": "Arquivos para enviar",
+      "removeFile": "Remover {name}",
+      "captionFor": "Legenda de {name}",
+      "addingFiles": "Adicionando arquivos: {count}",
+      "dropFiles": "Solte os arquivos aqui para adicioná-los",
+      "tooManyFiles": "Você pode adicionar até {max} arquivos por vez.",
+      "fileTypeNotAllowed": "Este tipo de arquivo não pode ser enviado aqui.",
+      "fileNotAvailable": "Este arquivo não está mais disponível.",
+      "filesKept": "Arquivos ainda não enviados: {count}. Eles continuam aqui para você conferir e enviar de novo.",
+      "filesNotSent": "Arquivos não enviados: {count}. Abra essa conversa e adicione-os novamente.",
+      "filesStoppedAt": "O envio parou em {name}. Confira a conversa antes de enviar de novo.",
+      "linkPreview": "Prévia do link",
+      "removeLinkPreview": "Remover prévia do link",
+      "linkPreviewHint": "O WhatsApp decide a aparência.",
       "moreActions": "Mais",
       "interactiveMessage": "Mensagem interativa",
       "quickReplies": "Respostas rápidas",
@@ -938,6 +952,7 @@
         "sent": "Enviada",
         "delivered": "Entregue",
         "read": "Lida",
+        "played": "Reproduzida",
         "failed": "Não entregue",
         "unknown": "Entrega não confirmada",
         "retrySent": "Enviada após {count, plural, one {# nova tentativa automática} other {# novas tentativas automáticas}}",
@@ -949,7 +964,8 @@
         "sent": "Enviada",
         "seen": "Vista"
       },
-      "deletedByCustomerKept": "Apagada pelo cliente"
+      "deletedByCustomerKept": "Apagada pelo cliente",
+      "sticker": "Figurinha"
     },
     "mediaViewer": {
       "counter": "{index} de {total}",
@@ -987,7 +1003,9 @@
       "template": "[Modelo]",
       "message": "[Mensagem]",
       "cancelReply": "Cancelar resposta",
-      "hidden": "Mensagem oculta"
+      "hidden": "Mensagem oculta",
+      "sticker": "[Figurinha]",
+      "contactCard": "[Cartão de contato]"
     },
     "templatePicker": {
       "allCategories": "Todas",
@@ -1026,7 +1044,9 @@
       "couponLabel": "Código para \"{text}\"",
       "couponHint": "Deixe em branco para usar o código salvo no modelo.",
       "cardTitle": "Cartão {n}",
-      "cardBodyVarLabel": "Cartão {n}, corpo {var}"
+      "cardBodyVarLabel": "Cartão {n}, corpo {var}",
+      "recentlyUsed": "Usados recentemente",
+      "allTemplates": "Todos os modelos"
     },
     "sidebar": {
       "contactInfo": "Informações do contato",
@@ -1651,6 +1671,31 @@
       "pointError": "Cole o link completo do Google Maps ou um ponto como 17.4126, 78.4482.",
       "nameNeeded": "Dê um nome ao local para salvá-lo.",
       "checkOnMap": "Conferir no Google Maps"
+    },
+    "extras": {
+      "contactCard": "Cartão de contato",
+      "sticker": "Figurinha",
+      "title": "Enviar cartões de contato",
+      "description": "O cliente pode salvá-los ou iniciar uma conversa.",
+      "savedContacts": "Contatos salvos",
+      "typeCard": "Digitar um cartão",
+      "chosen": "{count} de {max} cartões",
+      "addAnother": "Adicionar e escolher mais",
+      "nameNeeded": "Dê um nome ao cartão.",
+      "phoneOrEmail": "Adicione um número de telefone ou um e-mail.",
+      "phoneError": "Digite o número com + e o código do país, por exemplo +91 98765 43210.",
+      "emailError": "Confira o endereço de e-mail.",
+      "loadFailed": "Não foi possível carregar seus contatos. Tente de novo.",
+      "stickerNeedsWebp": "Este navegador não consegue transformar uma imagem em figurinha. Escolha um arquivo WebP.",
+      "refused": {
+        "contacts_invalid": "Cada cartão precisa de um nome e de um número de telefone com código do país, ou de um e-mail. Você pode enviar até 5.",
+        "contact_no_phone": "Este contato não tem número de telefone para compartilhar.",
+        "contact_not_found": "Este contato não está mais disponível.",
+        "phone_masked": "Os números de telefone estão ocultos para a sua conta, por isso você não pode compartilhar contatos salvos.",
+        "sticker_invalid": "Uma figurinha precisa ser um arquivo WebP.",
+        "sticker_too_large": "A figurinha é grande demais: no máximo 100 KB, ou 500 KB se for animada.",
+        "internal": "Não foi possível enviar agora, e nada foi enviado. Tente de novo em instantes."
+      }
     },
     "contactPanel": {
       "aiSummary": "Resumo do Khaga",
@@ -4016,7 +4061,13 @@
       "sectionReplies": "Respostas fora do roteiro",
       "helpReprompt": "Envia o menu de novo e espera uma escolha.",
       "helpHandoff": "Passa a conversa para sua equipe na caixa de entrada.",
-      "helpIgnore": "Deixa a mensagem passar para que outras automações ou sua equipe respondam."
+      "helpIgnore": "Deixa a mensagem passar para que outras automações ou sua equipe respondam.",
+      "sectionEntry": "Quantas vezes uma pessoa pode entrar",
+      "entryNone": "Sem limite",
+      "entryOnce": "Uma única vez",
+      "entryWait": "Uma vez em um tempo definido",
+      "entryTime": "Tempo de espera",
+      "entryHelp": "O tempo conta desde a última vez que esta pessoa iniciou o fluxo. As execuções anteriores também contam. Uma escolha clara não é limitada: quando alguém da equipe inicia o fluxo ou um cliente toca em um botão que o inicia."
     },
     "list": {
       "title": "Fluxos",
@@ -4545,6 +4596,10 @@
           "label": "Enviar mídia",
           "blurb": "Envia uma imagem, vídeo ou documento"
         },
+        "send_location": {
+          "label": "Enviar localização",
+          "blurb": "Envia um lugar no mapa"
+        },
         "collect_input": {
           "label": "Coletar resposta",
           "blurb": "Faz uma pergunta e salva a resposta"
@@ -4756,7 +4811,8 @@
           "actions": "Executa as ações desta etapa",
           "randomizer": "Escolhe um caminho ao acaso",
           "smart_delay": "Espera e depois continua",
-          "google_sheets": "Trabalha com uma linha do Google Sheets"
+          "google_sheets": "Trabalha com uma linha do Google Sheets",
+          "known_answer": "Não perguntado: a resposta já é conhecida"
         },
         "simulate": {
           "shareMedia": "Simular: cliente envia um arquivo",
@@ -5772,7 +5828,8 @@
         "last_interaction_at": "Última interação",
         "window_open_until": "Janela de mensagens aberta até",
         "subscribed": "Inscrito neste canal",
-        "contact_id": "ID do contato"
+        "contact_id": "ID do contato",
+        "returning": "Cliente novo ou que voltou"
       },
       "inSegment": "está no segmento",
       "notInSegment": "não está no segmento",
@@ -5788,7 +5845,10 @@
         "is_verified": "Conta verificada",
         "follower_count": "Número de seguidores",
         "in_window": "Janela de mensagens aberta"
-      }
+      },
+      "returningYes": "Cliente que voltou",
+      "returningNo": "Cliente novo",
+      "returningHelp": "Que voltou significa que escreveu para você, em qualquer conversa, mais de 24 horas antes de este fluxo começar. Um cliente cuja conversa foi limpa conta como novo."
     },
     "variables": {
       "insert": "Inserir uma variável",
@@ -5806,7 +5866,10 @@
       "none": "Não salvar",
       "contactField": "Campo do contato",
       "customField": "Campo personalizado",
-      "conflictNote": "Se outro contato já tiver este telefone ou e-mail, a resposta fica salva só no fluxo."
+      "conflictNote": "Se outro contato já tiver este telefone ou e-mail, a resposta fica salva só no fluxo.",
+      "skipKnown": "Pular se já soubermos a resposta",
+      "skipKnownHelp": "A pergunta não é feita quando já há uma resposta válida salva ali; o fluxo segue com ela. Se o fluxo voltar a esta pergunta, ela é feita. As ações após a resposta não são executadas quando ela é pulada.",
+      "skipKnownName": "O nome salvo pode ser apenas o do perfil do cliente, não um nome que ele informou."
     },
     "testUsernames": {
       "label": "Usuários de teste",
@@ -6130,6 +6193,8 @@
       "issueIntent": "A correspondência por significado não está disponível no chat do site. Use palavras.",
       "issueWhen": "Escolha quais novos chats iniciam este fluxo.",
       "issueCaption": "No chat do site, um PDF aparece só com o nome do arquivo, então esta legenda não é exibida. Envie o texto em uma mensagem separada.",
+      "issueKnownAnswer": "No chat do site, uma pergunta não pode ser pulada porque a resposta já é conhecida. Desative essa configuração.",
+      "issueReturning": "\"Cliente que voltou\" não funciona no chat do site. Use outra condição.",
       "issueTextTooLong": "As mensagens do chat do site têm limite de {max} caracteres. Encurte esta.",
       "issueMediaType": "O chat do site só envia uma imagem (PNG, JPEG, WebP ou GIF) ou um PDF. Escolha outro arquivo.",
       "issueLinkButtons": "O chat do site não tem botões de link. Remova-os e coloque o link no texto.",
@@ -10202,6 +10267,10 @@
       "captionTooLong": "A legenda excede {max} caracteres (limite do WhatsApp).",
       "sendMediaNeedsNext": "O nó Enviar mídia precisa apontar para um próximo nó.",
       "sendMediaMissingNext": "Esta etapa leva a uma etapa que não existe mais.",
+      "sendLocationNeedsPoint": "Informe a latitude (-90 a 90) e a longitude (-180 a 180) do lugar.",
+      "stepNotEnabled": "Esta etapa ainda não está ativada para este espaço de trabalho.",
+      "settingNotEnabled": "Esta configuração ainda não está ativada para este espaço de trabalho.",
+      "knownAnswerNeedsSave": "Escolha primeiro onde salvar a resposta. \"Pular se já soubermos a resposta\" procura por ela lá.",
       "sendButtonsNeedsText": "O nó Enviar botões precisa de um texto.",
       "sendButtonsNeedsButton": "O nó Enviar botões precisa de pelo menos um botão.",
       "tooManyButtons": "O WhatsApp permite no máximo {max} botões por mensagem.",
@@ -10299,6 +10368,7 @@
       "triggerNeedsTemplate": "Escolha o modelo cujas respostas de botão iniciam este fluxo.",
       "triggerBadButtons": "Escolha botões do modelo.",
       "fallbackMessageInvalid": "A mensagem alternativa precisa de texto (até {max} caracteres) ou de uma imagem ou vídeo.",
+      "entryLimitInvalid": "O limite de vezes que uma pessoa pode entrar neste fluxo não é válido. Escolha uma única vez ou um tempo de espera de 1 hora a {days} dias.",
       "formNeedsForm": "Escolha o formulário a enviar.",
       "formMissing": "O formulário escolhido não existe mais.",
       "formNotPublished": "O formulário escolhido não está publicado. Publique-o antes de ativar este fluxo.",
@@ -29699,7 +29769,22 @@
       "search": "Buscar respostas rápidas",
       "noMatch": "Nada encontrado",
       "noMatchHint": "Tente outra palavra.",
-      "clear": "Limpar busca"
+      "clear": "Limpar busca",
+      "audience": "Quem pode usar",
+      "audienceTeam": "Toda a equipe",
+      "audienceMe": "Só eu",
+      "audienceTeamHint": "Toda a equipe pode usar. Depois não será possível torná-la privada.",
+      "audienceMeHint": "Só você pode ver e usar. Você pode compartilhar depois.",
+      "files": "Arquivos",
+      "filesHint": "Até {max}. Cada arquivo é enviado como uma mensagem separada.",
+      "addFile": "Adicionar arquivo",
+      "fileGone": "Não está mais disponível",
+      "fileUp": "Mover {name} para cima",
+      "fileDown": "Mover {name} para baixo",
+      "fileMoved": "{name}: {position} de {count}",
+      "filesChanged": "Um arquivo não está mais na biblioteca. Remova-o e salve de novo.",
+      "fileCount": "Arquivos: {count}",
+      "filesGone": "Os arquivos não estão mais disponíveis"
     },
     "languages": {
       "en": "Inglês (English)",
@@ -32117,6 +32202,7 @@
       "bot_paused": "As respostas automáticas estão pausadas nesta conversa.",
       "flow_unavailable": "O fluxo está desativado ou foi excluído.",
       "flow_busy": "Outro fluxo já está em andamento nesta conversa.",
+      "flow_entry_limit": "Esta pessoa já entrou no fluxo, e o limite de entrada ainda não permite outra vez.",
       "provider_rejected": "O WhatsApp recusou a mensagem.",
       "outcome_unknown": "Não está claro se a mensagem foi enviada. Verifique em Para revisar.",
       "hook_disabled": "O link estava desativado.",
@@ -33925,5 +34011,18 @@
       "unreadMark": "Marcada como não lida para você",
       "starredEmpty": "Ainda não há mensagens com estrela"
     }
+  },
+  "VoicePlayer": {
+    "player": "Leitor de mensagens de voz",
+    "note": "Mensagem de voz",
+    "play": "Reproduzir mensagem de voz",
+    "pause": "Pausar mensagem de voz",
+    "retry": "Tentar novamente",
+    "position": "Posição na mensagem de voz",
+    "positionOf": "{time} de {length}",
+    "speed": "Velocidade: {speed}",
+    "close": "Fechar leitor",
+    "failed": "Não foi possível reproduzir esta mensagem de voz. Tente novamente.",
+    "offline": "Você está offline. Conecte-se à internet e tente novamente."
   }
 }

@@ -40,6 +40,13 @@ describe('PhoneFrame and PhoneBubble', () => {
   });
 });
 
+it('shows a map pin as a map with the place under it', () => {
+  const html = wrap(<PhoneBubble message={{ id: 1, from: 'bot', text: 'Shop\nMG Road', place: { latitude: 12.97, longitude: 77.59, name: 'Shop', address: 'MG Road' } }} channel="whatsapp" active={false} t={t} />);
+  expect(html).toMatch(/role="img" aria-label="[^"]*label"/);
+  expect(html).toContain('MG Road');
+  expect(wrap(<PhoneBubble message={offer} channel="whatsapp" active={false} t={t} />)).not.toContain('role="img"');
+});
+
 describe('message composer (multi-line TextRow)', () => {
   it('counts down to the channel limit in its dark toolbar, with an emoji button', () => {
     const html = wrap(<TextRow label="Text" value="hello" onChange={() => {}} rows={3} maxLength={10} />);

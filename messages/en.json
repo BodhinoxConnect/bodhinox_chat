@@ -854,6 +854,20 @@
       "draftWithAI": "Ask Khaga to draft",
       "addCaption": "Add a caption…",
       "removeAttachment": "Remove attachment",
+      "filesToSend": "Files to send",
+      "removeFile": "Remove {name}",
+      "captionFor": "Caption for {name}",
+      "addingFiles": "Adding files: {count}",
+      "dropFiles": "Drop files here to add them",
+      "tooManyFiles": "You can add up to {max} files at a time.",
+      "fileTypeNotAllowed": "This type of file can't be sent here.",
+      "fileNotAvailable": "This file is no longer available.",
+      "filesKept": "Files not sent yet: {count}. They are still here, so you can check and send again.",
+      "filesNotSent": "Files not sent: {count}. Open that chat and add them again.",
+      "filesStoppedAt": "Sending stopped at {name}. Check the chat before you send it again.",
+      "linkPreview": "Link preview",
+      "removeLinkPreview": "Remove link preview",
+      "linkPreviewHint": "WhatsApp decides how it looks.",
       "moreActions": "More",
       "interactiveMessage": "Interactive message",
       "quickReplies": "Quick replies",
@@ -938,6 +952,7 @@
         "sent": "Sent",
         "delivered": "Delivered",
         "read": "Read",
+        "played": "Played",
         "failed": "Not delivered",
         "unknown": "Delivery not confirmed",
         "retrySent": "Sent after {count, plural, one {# automatic retry} other {# automatic retries}}",
@@ -949,7 +964,8 @@
         "sent": "Sent",
         "seen": "Seen"
       },
-      "deletedByCustomerKept": "Deleted by the customer"
+      "deletedByCustomerKept": "Deleted by the customer",
+      "sticker": "Sticker"
     },
     "mediaViewer": {
       "counter": "{index} of {total}",
@@ -987,7 +1003,9 @@
       "template": "[Template]",
       "message": "[Message]",
       "cancelReply": "Cancel reply",
-      "hidden": "Hidden message"
+      "hidden": "Hidden message",
+      "sticker": "[Sticker]",
+      "contactCard": "[Contact card]"
     },
     "templatePicker": {
       "allCategories": "All",
@@ -1026,7 +1044,9 @@
       "couponLabel": "Code for \"{text}\"",
       "couponHint": "Leave empty to use the code saved with the template.",
       "cardTitle": "Card {n}",
-      "cardBodyVarLabel": "Card {n}, body {var}"
+      "cardBodyVarLabel": "Card {n}, body {var}",
+      "recentlyUsed": "Recently used",
+      "allTemplates": "All templates"
     },
     "sidebar": {
       "contactInfo": "Contact info",
@@ -1651,6 +1671,31 @@
       "pointError": "Paste the full Google Maps link, or a point like 17.4126, 78.4482.",
       "nameNeeded": "Give the place a name to save it.",
       "checkOnMap": "Check on Google Maps"
+    },
+    "extras": {
+      "contactCard": "Contact card",
+      "sticker": "Sticker",
+      "title": "Send contact cards",
+      "description": "The customer can save them or start a chat.",
+      "savedContacts": "Saved contacts",
+      "typeCard": "Type a card",
+      "chosen": "{count} of {max} cards",
+      "addAnother": "Add and choose more",
+      "nameNeeded": "Give the card a name.",
+      "phoneOrEmail": "Add a phone number or an email.",
+      "phoneError": "Type the number with + and the country code, for example +91 98765 43210.",
+      "emailError": "Check the email address.",
+      "loadFailed": "Couldn’t load your contacts. Try again.",
+      "stickerNeedsWebp": "This browser can’t turn a picture into a sticker. Choose a WebP file.",
+      "refused": {
+        "contacts_invalid": "Each card needs a name and a phone number with country code, or an email. You can send up to 5.",
+        "contact_no_phone": "This contact has no phone number to share.",
+        "contact_not_found": "This contact is no longer available.",
+        "phone_masked": "Phone numbers are hidden for your account, so you can’t share saved contacts.",
+        "sticker_invalid": "A sticker must be a WebP file.",
+        "sticker_too_large": "The sticker is too large: at most 100 KB, or 500 KB if it moves.",
+        "internal": "It couldn’t be sent right now, and nothing went out. Try again in a moment."
+      }
     },
     "contactPanel": {
       "aiSummary": "Khaga summary",
@@ -3710,6 +3755,7 @@
       "schedulePlaceholder": "Cron expression or HH:mm",
       "active": "Active",
       "activeAria": "Active",
+      "liveLocked": "Your role cannot save changes while this automation is on. You can turn it off to save, but you cannot turn it on again yourself. Or ask the workspace owner.",
       "save": "Save",
       "saveDraft": "Save draft",
       "untitled": "Untitled automation",
@@ -4028,7 +4074,13 @@
       "sectionReplies": "Off-script replies",
       "helpReprompt": "Sends the menu again and waits for a choice.",
       "helpHandoff": "Moves the chat to your team in the inbox.",
-      "helpIgnore": "Lets the message through, so other automations or your team can answer it."
+      "helpIgnore": "Lets the message through, so other automations or your team can answer it.",
+      "sectionEntry": "How often one person may enter",
+      "entryNone": "No limit",
+      "entryOnce": "Once ever",
+      "entryWait": "Once in a set time",
+      "entryTime": "Waiting time",
+      "entryHelp": "The time counts from when this person last started the flow. Earlier runs count too. A clear choice is not limited: when a team member starts the flow, or a customer taps a button that starts it."
     },
     "list": {
       "title": "Flows",
@@ -4557,6 +4609,10 @@
           "label": "Send media",
           "blurb": "Sends an image, video, or document"
         },
+        "send_location": {
+          "label": "Send location",
+          "blurb": "Sends a place on the map"
+        },
         "collect_input": {
           "label": "Ask question",
           "blurb": "Asks a question, checks and saves the answer"
@@ -4768,7 +4824,8 @@
           "actions": "Runs the actions of this step",
           "randomizer": "Picks one path at random",
           "smart_delay": "Waits, then continues",
-          "google_sheets": "Works with a Google Sheets row"
+          "google_sheets": "Works with a Google Sheets row",
+          "known_answer": "Not asked: the answer is already known"
         },
         "simulate": {
           "shareMedia": "Simulate: customer sends media",
@@ -5784,7 +5841,8 @@
         "last_interaction_at": "Last interaction",
         "window_open_until": "Messaging window open until",
         "subscribed": "Subscribed on this channel",
-        "contact_id": "Contact ID"
+        "contact_id": "Contact ID",
+        "returning": "New or returning customer"
       },
       "inSegment": "is in the segment",
       "notInSegment": "is not in the segment",
@@ -5800,7 +5858,10 @@
         "is_verified": "Verified account",
         "follower_count": "Follower count",
         "in_window": "Messaging window open"
-      }
+      },
+      "returningYes": "Returning customer",
+      "returningNo": "New customer",
+      "returningHelp": "Returning means they wrote to you, in any chat, more than 24 hours before this flow started. A customer whose chat was cleared counts as new."
     },
     "variables": {
       "insert": "Insert a variable",
@@ -5818,7 +5879,10 @@
       "none": "Don't save",
       "contactField": "Contact field",
       "customField": "Custom field",
-      "conflictNote": "If another contact already has this phone or email, the answer is kept in the flow only."
+      "conflictNote": "If another contact already has this phone or email, the answer is kept in the flow only.",
+      "skipKnown": "Skip if we already know the answer",
+      "skipKnownHelp": "The question is not asked when a valid answer is already saved there; the flow goes on with it. If the flow comes back to this question, it is asked. Actions after the answer do not run when it is skipped.",
+      "skipKnownName": "The saved name may be only the name on the customer's profile, not a name they gave you."
     },
     "testUsernames": {
       "label": "Test usernames",
@@ -6142,6 +6206,8 @@
       "issueIntent": "Matching by meaning isn’t available on website chat. Match words instead.",
       "issueWhen": "Choose which new chats start this flow.",
       "issueCaption": "A PDF shows as its file name on website chat, so this caption is not shown. Send the text as its own message.",
+      "issueKnownAnswer": "On website chat a question can't be skipped because the answer is already known. Turn that setting off.",
+      "issueReturning": "\"Returning customer\" does not work on website chat. Use another condition.",
       "issueTextTooLong": "Website chat messages are limited to {max} characters. Shorten this one.",
       "issueMediaType": "Website chat can send only a picture (PNG, JPEG, WebP or GIF) or a PDF. Choose another file.",
       "issueLinkButtons": "Website chat has no link buttons. Remove them and put the link in the text.",
@@ -6267,7 +6333,11 @@
       "setAway": "Set as away",
       "statusSaved": "Status of {name} changed",
       "statusFailed": "Could not change the status",
-      "busyCount": "{count} busy"
+      "busyCount": "{count} busy",
+      "customRoles": "Custom roles",
+      "customRolesFailed": "Could not load the custom roles. Reload the page to try again.",
+      "keysKeepWorking": "{name} made {count, plural, one {# API key. It keeps working} other {# API keys. They keep working}} with the new role. Delete what is no longer needed.",
+      "openApiKeys": "API keys"
     },
     "invite": {
       "inviteCreated": "Invite created",
@@ -6849,7 +6919,8 @@
       "shop-store": "Store",
       "shop-selling": "Selling",
       "shop-customers": "Customers",
-      "shop-other": "Other"
+      "shop-other": "Other",
+      "roles": "Roles"
     },
     "groups": {
       "account": "Account",
@@ -7931,6 +8002,10 @@
       "addTitle": "Add team",
       "editTitle": "Edit team",
       "dialogDescription": "Give the team a name and choose its members.",
+      "lead": "Lead",
+      "leadOf": "{name} leads this team",
+      "leadName": "{name} (lead)",
+      "leadHint": "A lead also sees the team’s chats when agents see only their own chats. Only an agent can be a lead.",
       "name": "Name",
       "members": "Members",
       "cancel": "Cancel",
@@ -8696,7 +8771,105 @@
     "paymentsDescription": "Connect a provider to take payments in chats and in your store.",
     "paneForward": "Forward",
     "advanced": "Advanced",
-    "searchSettings": "Search settings"
+    "searchSettings": "Search settings",
+    "customRoles": {
+      "description": "A role says what a member can see and do. A custom role is a built-in role with less access.",
+      "loadFailed": "Could not load the roles.",
+      "builtIn": "Built-in roles",
+      "custom": "Custom roles",
+      "empty": "No custom roles yet.",
+      "new": "New role",
+      "billingAdmin": "Billing admin",
+      "members": "{count, plural, =0 {No members} one {# member} other {# members}}",
+      "basedOn": "Based on {role}",
+      "ownerOnly": "Only the owner can change it",
+      "actions": "More actions for {name}",
+      "edit": "Edit",
+      "copy": "Copy",
+      "copyName": "{name} (copy)",
+      "delete": "Delete",
+      "deleteInUse": "Delete: {count, plural, one {# member still has this role} other {# members still have this role}}",
+      "deleteTitle": "Delete the role “{name}”?",
+      "deleteBody": "You cannot undo this.",
+      "deleted": "{name} deleted",
+      "tableTitle": "All roles and features",
+      "compare": "Custom role in the table",
+      "yes": "Yes",
+      "no": "No",
+      "newTitle": "New role",
+      "editTitle": "Edit role",
+      "editorDescription": "Choose what members with this role can see and do.",
+      "name": "Name",
+      "base": "Base role",
+      "baseFixed": "The base role cannot be changed later.",
+      "baseHint": "The role can never do more than its base role. You cannot change the base role later.",
+      "levelOf": "Access to {area}",
+      "levels": {
+        "none": "No access",
+        "viewer": "View",
+        "agent": "Use",
+        "admin": "Manage"
+      },
+      "areas": {
+        "chats": "Chats",
+        "contacts": "Contacts",
+        "shop": "Shop",
+        "automation": "Automation",
+        "campaigns": "Campaigns",
+        "templates": "Templates",
+        "calls": "Calls",
+        "appointments": "Appointments",
+        "deals": "Deals",
+        "tasks": "Tasks",
+        "ads": "Ads",
+        "reports": "Reports",
+        "ai": "Khaga AI",
+        "channels": "Channels",
+        "settings": "Workspace settings",
+        "billing": "Plan and billing"
+      },
+      "featureNeeds": "Needs {level}",
+      "featureClosed": "Off for every {role} in this workspace",
+      "summary": {
+        "title": "What this role can do",
+        "admin": "Can manage: {areas}.",
+        "agent": "Can use: {areas}.",
+        "viewer": "Can view: {areas}.",
+        "none": "No access: {areas}.",
+        "off": "Turned off: {features}."
+      },
+      "noPage": "This role opens no page. You can still save it.",
+      "cancel": "Cancel",
+      "save": "Save",
+      "saved": "{name} saved",
+      "discardTitle": "You have unsaved changes. Close without saving them?",
+      "confirm": {
+        "title": "Change the role “{name}”?",
+        "lost": "{count, plural, one {# member loses} other {# members lose}} access to {areas} at once.",
+        "lowered": "{count, plural, one {# member} other {# members}} can do less in {areas} at once.",
+        "featuresLost": "{count, plural, one {# member loses} other {# members lose}} these features at once: {features}.",
+        "raised": "{count, plural, one {# member} other {# members}} can do more in {areas} at once.",
+        "featuresGained": "{count, plural, one {# member gets} other {# members get}} these features at once: {features}.",
+        "forgets": "A feature you turned off by hand comes back if you raise its area again later.",
+        "sameAccess": "{count, plural, one {# member has} other {# members have}} this role. What they can do stays the same."
+      },
+      "errors": {
+        "name_empty": "Enter a name.",
+        "name_taken": "Another role has this name. Choose a different one.",
+        "role_limit": "A workspace can have {limit} custom roles. Delete one to add another.",
+        "owner_only": "Only the owner can manage a role based on Admin.",
+        "forbidden": "You can no longer manage roles. Ask the workspace owner.",
+        "role_not_found": "Someone deleted this role. Save again to make it as a new role.",
+        "not_found": "Custom roles are not available right now.",
+        "role_in_use": "Members still have this role. Give them another role first.",
+        "role_changed": "This role was changed after you opened it. Close it and open it again, then make your change.",
+        "level_above_base": "An area has more access than the base role allows.",
+        "chats_need_contacts": "A role with chats needs at least View on Contacts.",
+        "invalid_input": "Check the name and the choices, then try again.",
+        "too_fast": "Too many changes at once. Wait a minute, then try again.",
+        "failed": "Could not save the change. Try again."
+      }
+    }
   },
   "SignupPage": {
     "passwordsMismatch": "Passwords do not match",
@@ -10214,6 +10387,10 @@
       "captionTooLong": "Caption exceeds {max} chars (WhatsApp limit).",
       "sendMediaNeedsNext": "Choose what happens after this step.",
       "sendMediaMissingNext": "This step leads to a step that no longer exists.",
+      "sendLocationNeedsPoint": "Enter the latitude (-90 to 90) and longitude (-180 to 180) of the place.",
+      "stepNotEnabled": "This step is not turned on for this workspace yet.",
+      "settingNotEnabled": "This setting is not turned on for this workspace yet.",
+      "knownAnswerNeedsSave": "Choose where to save the answer first. \"Skip if we already know the answer\" looks for it there.",
       "sendButtonsNeedsText": "This message needs a text body.",
       "sendButtonsNeedsButton": "Send-buttons needs at least one button.",
       "tooManyButtons": "WhatsApp allows at most {max} buttons per message.",
@@ -10311,6 +10488,7 @@
       "triggerNeedsTemplate": "Choose the template whose button replies start this flow.",
       "triggerBadButtons": "Choose buttons from the template.",
       "fallbackMessageInvalid": "The fallback message needs text (up to {max} characters) or an image or video.",
+      "entryLimitInvalid": "The limit on how often one person may enter this flow is not valid. Choose once ever, or a waiting time from 1 hour to {days} days.",
       "formNeedsForm": "Pick a form to send.",
       "formMissing": "The selected form no longer exists.",
       "formNotPublished": "The selected form isn't published. Publish it before turning this flow on.",
@@ -10862,6 +11040,7 @@
     "teams": {
       "invalid_name": "Give the team a name of up to 80 characters.",
       "invalid_members": "Check the team’s member list.",
+      "invalid_leads": "Only an agent who is in the team can lead it.",
       "unknown_member": "Teams can only include members of this workspace.",
       "duplicate_name": "A team with that name already exists.",
       "limit": "A workspace can have at most 50 teams.",
@@ -11548,6 +11727,8 @@
       "description": "Admins and owners always see every conversation.",
       "all": "Every conversation",
       "assignedOrTeam": "Only their own, their team's and unassigned conversations",
+      "assigned": "Only their own and unassigned conversations",
+      "assignedHint": "Team leads also see their team's conversations.",
       "save": "Save",
       "saved": "Visibility saved.",
       "saveFailed": "Could not save. Try again.",
@@ -29816,7 +29997,22 @@
       "search": "Search quick replies",
       "noMatch": "Nothing matches",
       "noMatchHint": "Try a different word.",
-      "clear": "Clear search"
+      "clear": "Clear search",
+      "audience": "Who can use it",
+      "audienceTeam": "Whole team",
+      "audienceMe": "Only me",
+      "audienceTeamHint": "Everyone on the team can use it. You can't make it private later.",
+      "audienceMeHint": "Only you can see and use it. You can share it later.",
+      "files": "Files",
+      "filesHint": "Up to {max}. Each file is sent as its own message.",
+      "addFile": "Add file",
+      "fileGone": "No longer available",
+      "fileUp": "Move {name} up",
+      "fileDown": "Move {name} down",
+      "fileMoved": "{name}: {position} of {count}",
+      "filesChanged": "A file is no longer in the library. Remove it and save again.",
+      "fileCount": "Files: {count}",
+      "filesGone": "Files no longer available"
     },
     "languages": {
       "en": "English",
@@ -30633,7 +30829,8 @@
       "shop-store": "Store",
       "shop-selling": "Selling",
       "shop-customers": "Customers",
-      "shop-other": "Other"
+      "shop-other": "Other",
+      "roles": "Roles"
     }
   },
   "Workspaces": {
@@ -32238,6 +32435,7 @@
       "bot_paused": "Automatic replies are paused in this chat.",
       "flow_unavailable": "The flow is off or was deleted.",
       "flow_busy": "Another flow is already running in this chat.",
+      "flow_entry_limit": "This person entered the flow before, and its entry limit does not allow it again yet.",
       "provider_rejected": "WhatsApp refused the message.",
       "outcome_unknown": "It is not clear whether the message was sent. Check it under Needs review.",
       "hook_disabled": "The link was turned off.",
@@ -33666,6 +33864,7 @@
   },
   "NoAccess": {
     "message": "You do not have access to this page. Ask the workspace owner.",
+    "part": "Your role has no access to this part. Ask the workspace owner.",
     "profile": "Open your profile"
   },
   "DatePicker": {
@@ -34056,5 +34255,18 @@
       "unreadMark": "Marked unread for you",
       "starredEmpty": "No starred messages yet"
     }
+  },
+  "VoicePlayer": {
+    "player": "Voice note player",
+    "note": "Voice note",
+    "play": "Play voice note",
+    "pause": "Pause voice note",
+    "retry": "Try again",
+    "position": "Position in the voice note",
+    "positionOf": "{time} of {length}",
+    "speed": "Speed: {speed}",
+    "close": "Close player",
+    "failed": "This voice note couldn’t be played. Try again.",
+    "offline": "You’re offline. Connect to the internet and try again."
   }
 }

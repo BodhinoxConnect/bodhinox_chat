@@ -31,6 +31,7 @@ import { NewBroadcastMenu } from '@/components/broadcasts/new-broadcast-menu';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { UpgradeBadge } from '@/components/ui/upgrade-badge';
 import { useCan } from '@/hooks/use-can';
+import { useFeature } from '@/hooks/use-feature';
 import { GatedButton } from '@/components/ui/gated-button';
 import { getBroadcastStatus } from '@/lib/broadcast-status';
 import { cn } from '@/lib/utils';
@@ -118,7 +119,8 @@ export default function BroadcastsPage() {
     const n = id ? numbers.find((x) => x.id === id) : undefined;
     return n ? numberLabel(n, tn) : '—';
   };
-  const canCreate = useCan('send-messages');
+  const canCreateFeature = useFeature('campaigns.send');
+  const canCreate = useCan('send-messages') && canCreateFeature;
   const isAdmin = useCan('edit-settings');
   const [broadcasts, setBroadcasts] = useState<Broadcast[]>([]);
   const [loading, setLoading] = useState(true);

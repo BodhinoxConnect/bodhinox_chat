@@ -299,12 +299,16 @@ export function insightUncertainty(rowCount: number, coverage: InsightCoverage, 
 
 type Computed = { metrics: Record<string, number | null>; rows?: InsightRow[]; currency?: string | null; rowCount: number };
 
-/** Runs the one fixed query for `key`. Inside the caller's tenant transaction (statement timeout already set). */
-export async function computeInsight(tx: TenantTransaction, accountId: string, key: InsightKey, range: AnalyticsRange): Promise<Computed> {
+/**
+ * Runs the one fixed query for `key`. Inside the caller's tenant transaction (statement timeout already set). `reader`:
+ * who asked, because agent_workload names members and not every member may see everybody's figures (member-figures.ts).
+ */
+export async function computeInsight(tx: TenantTransaction, accountId: string, key: InsightKey, range: AnalyticsRange,
+  reader?: { userId: string; role: AccountRole }): Promise<Computed> {
   switch (key) {
     case 'conversation_volume': return conversationVolumeMetrics(await conversationStats(tx, accountId, range));
     case 'response_times': return responseTimeMetrics(await conversationStats(tx, accountId, range));
-    case 'agent_workload': return agentWorkloadMetrics(await agentLeaderboard(tx, accountId, range));
+    case 'agent_workload': return agentWorkloadMetrics(await agentLeaderboard(tx, accountId, range, reader));
     case 'campaign_funnel': return campaignFunnelMetrics(await campaignFunnel(tx, accountId, { range }));
     case 'flow_outcomes': return flowOutcomeMetrics(await flowStats(tx, accountId, range));
     case 'template_delivery': return templateDeliveryMetrics(await templateDaily(tx, accountId, range));

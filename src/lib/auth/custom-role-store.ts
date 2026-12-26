@@ -6,6 +6,7 @@
 import { z } from 'zod';
 import { getAuthPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { clearLeadMarks } from '@/lib/teams/teams';
 import {
   AREA_LEVELS, CUSTOM_BASE_ROLES, customRoleOf, levelFor, permissionsAboveLevel, standingRole,
   type AreaLevel, type CustomBaseRole, type CustomRole,
@@ -27,8 +28,8 @@ const fields = {
   restricted: z.array(z.enum(PERMISSIONS as [FeaturePermission, ...FeaturePermission[]])).max(PERMISSIONS.length).default([]),
 };
 export const newRoleSchema = z.strictObject({ ...fields, base_role: z.enum(CUSTOM_BASE_ROLES) });
-/** The base role is fixed: a body that names one is refused. */
-export const roleEditSchema = z.strictObject(fields);
+/** The base role is fixed: a body that names one is refused. expected_updated_at: the role's updated_at when it was opened. */
+export const roleEditSchema = z.strictObject({ ...fields, expected_updated_at: z.string().max(40).optional() });
 type RoleEdit = z.infer<typeof roleEditSchema>;
 
 export interface RoleView {
@@ -40,12 +41,14 @@ export interface RoleView {
   /** Features taken away by hand; what the levels close is not repeated here. */
   restricted: FeaturePermission[];
   members: number;
+  /** The last edit, to the microsecond. */
+  updated_at: string;
   /** False for an admin looking at a role based on admin. */
   can_edit: boolean;
 }
 interface RoleRow {
   custom_role_id: string; custom_role_name: string; custom_base_role: string; custom_access: unknown; custom_restricted: string[];
-  members: number;
+  members: number; updated_at: string;
 }
 
 /** Only the owner manages a role based on admin, and the members who have one. */
@@ -59,12 +62,12 @@ function view(row: RoleRow, actor: AccountRole): RoleView {
     id: role.id, name: role.name, base_role: role.baseRole,
     access: Object.fromEntries(AREAS.map((area) => [area, levelFor(role, area) ?? 'none'])) as RoleView['access'],
     restricted: PERMISSIONS.filter((permission) => role.restricted.includes(permission) && !closed.includes(permission)),
-    members: row.members, can_edit: managesBaseRole(actor, role.baseRole),
+    members: row.members, updated_at: row.updated_at, can_edit: managesBaseRole(actor, role.baseRole),
   };
 }
 const readRoles = (tx: TenantTransaction, accountId: string, id: string | null = null) => tx.$queryRaw<RoleRow[]>`
   SELECT r.id::text AS custom_role_id, r.name AS custom_role_name, r.base_role AS custom_base_role, r.access AS custom_access,
-    r.restricted_permissions AS custom_restricted,
+    r.restricted_permissions AS custom_restricted, to_char(r.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_at,
     (SELECT count(*)::int FROM account_memberships m WHERE m.account_id=r.account_id AND m.custom_role_id=r.id) AS members
   FROM account_roles r WHERE r.account_id=${accountId}::uuid AND (${id}::uuid IS NULL OR r.id=${id}::uuid)
   ORDER BY lower(r.name), r.id`;
@@ -134,10 +137,14 @@ export async function createRole(acting: Acting, input: z.infer<typeof newRoleSc
   });
 }
 
-/** Replaces the name, the levels and the list. The members who have the role get its new standing role in the same transaction. */
+/** Replaces the name, the levels and the list; not when the role changed after this person opened it. The members who have the role get its new standing role in the same transaction. */
 export async function updateRole(acting: Acting, id: string, input: RoleEdit): Promise<RoleView> {
-  return manage(acting, async (tx, actor) => {
+  // A member whose standing role becomes agent must not get back a lead mark left from before.
+  await clearLeadMarks(acting);
+  const saved = await manage(acting, async (tx, actor) => {
     const before = await editable(tx, acting, actor, id);
+    if (input.expected_updated_at !== undefined && input.expected_updated_at !== before.updated_at)
+      throw new AuthError('The role was changed after it was opened', 409, 'role_changed');
     const next = toStore(before.base, input);
     await assertNameFree(tx, acting.accountId, input.name, id);
     await tx.$executeRaw`UPDATE account_roles SET name=${input.name}, access=${JSON.stringify(next.access)}::jsonb,
@@ -151,6 +158,9 @@ export async function updateRole(acting: Acting, id: string, input: RoleEdit): P
     });
     return view((await readRoles(tx, acting.accountId, id))[0], actor);
   });
+  // A role that no longer uses chats leads no team.
+  await clearLeadMarks(acting);
+  return saved;
 }
 
 export async function deleteRole(acting: Acting, id: string): Promise<void> {

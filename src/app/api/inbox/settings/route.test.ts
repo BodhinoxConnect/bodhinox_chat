@@ -28,7 +28,7 @@ const settings = {
   timezone: 'UTC', working_hours: {}, away_message_enabled: false, away_message: null,
   auto_resolve_after_hours: null, sla_first_response_minutes: 30,
 };
-const resolveOff = { resolve_handback_available: false, resolve_summary_available: false };
+const resolveOff = { resolve_handback_available: false, resolve_summary_available: false, team_leads_available: false };
 const put = (body: unknown) => PUT(new Request('http://x/api/inbox/settings', { method: 'PUT', body: JSON.stringify(body) }));
 
 beforeEach(() => {
@@ -114,6 +114,26 @@ describe('assignment method (ie-c)', () => {
     h.role = 'agent';
     expect((await put(body)).status).toBe(403);
     expect(h.save).not.toHaveBeenCalled();
+  });
+});
+
+describe('only their own chats (v3.2-b)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const strict = { ...settings, agent_visibility: 'assigned' };
+  it('keeps the stored value while the switch is off, and still saves the two older ones', async () => {
+    vi.stubEnv('TEAM_LEADS_ENABLED', '');
+    expect(await (await put(strict)).json()).toMatchObject({ team_leads_available: false });
+    expect(h.save).toHaveBeenCalledWith({ accountId: ACCOUNT, userId: USER, role: 'admin' }, settings);
+    for (const agent_visibility of ['all', 'assigned_or_team'])
+      expect(await (await put({ ...settings, agent_visibility })).json()).toMatchObject({ settings: { agent_visibility } });
+  });
+  it('stores it for an admin only while the switch is on', async () => {
+    vi.stubEnv('TEAM_LEADS_ENABLED', 'true');
+    expect(await (await GET()).json()).toMatchObject({ team_leads_available: true });
+    expect(await (await put(strict)).json()).toMatchObject({ settings: strict, team_leads_available: true });
+    expect((await put({ ...settings, agent_visibility: 'mine' })).status).toBe(400);
+    h.role = 'agent';
+    expect((await put(strict)).status).toBe(403);
   });
 });
 

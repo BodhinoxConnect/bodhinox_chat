@@ -249,7 +249,7 @@ async function readList(tx: TenantTransaction, ctx: TenantContext, agentId: stri
   if (!ctx.role || !hasMinRole(ctx.role, 'admin')) return list
   const saved = await tx.$queryRaw<StoredAsset[]>`
     SELECT 'saved_message' AS kind, id::text AS ref_id, title, jsonb_build_object('kind', kind, 'interactive_payload', interactive_payload) AS data
-    FROM quick_replies WHERE account_id = ${ctx.accountId}::uuid AND kind = 'interactive' ORDER BY title, id LIMIT ${MAX_AVAILABLE_SAVED}`
+    FROM quick_replies WHERE account_id = ${ctx.accountId}::uuid AND owner_user_id IS NULL AND kind = 'interactive' ORDER BY title, id LIMIT ${MAX_AVAILABLE_SAVED}`
   const templates = await tx.$queryRaw<StoredAsset[]>`
     SELECT 'template' AS kind, t.id::text AS ref_id, t.name AS title, to_jsonb(t) AS data
     FROM message_templates t WHERE t.account_id = ${ctx.accountId}::uuid AND t.status = 'APPROVED' ORDER BY t.name, t.id LIMIT ${MAX_AVAILABLE_TEMPLATES}`
@@ -304,9 +304,10 @@ export async function replaceAgentAssets(ctx: TenantContext, agentId: string, in
     const files = fileRefs.length ? (await tx.$queryRaw<FileRow[]>`
       SELECT ${FILE_COLUMNS} FROM media_objects m
       WHERE m.account_id = ${accountId}::uuid AND m.id = ANY(${fileRefs}::uuid[]) ORDER BY m.id FOR SHARE`).map(toFileAsset) : []
+    // Only shared saved messages: the admin's own private one answers not_found, like anyone else's.
     const stored = await tx.$queryRaw<StoredAsset[]>`
       SELECT 'saved_message' AS kind, id::text AS ref_id, title, jsonb_build_object('kind', kind, 'interactive_payload', interactive_payload) AS data
-      FROM quick_replies WHERE account_id = ${accountId}::uuid AND id = ANY(${refs('saved_message')}::uuid[])
+      FROM quick_replies WHERE account_id = ${accountId}::uuid AND owner_user_id IS NULL AND id = ANY(${refs('saved_message')}::uuid[])
       UNION ALL
       SELECT 'template', t.id::text, t.name, to_jsonb(t) FROM message_templates t
       WHERE t.account_id = ${accountId}::uuid AND t.id = ANY(${refs('template')}::uuid[])`
