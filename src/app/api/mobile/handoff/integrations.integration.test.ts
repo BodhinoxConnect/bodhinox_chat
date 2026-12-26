@@ -177,6 +177,14 @@ describe.skipIf(!fixtureDatabaseUrls())('hand-off of an integration on PostgreSQ
       const mixed: Jar = { ...other.jar, [p.cookie]: jar[p.cookie] };
       expect(where(await callback(p, mixed, state))).toBe(`${DONE}?result=ended`);
       expect(mixed.bnx_handoff_callback).toBe(other.jar.bnx_handoff_callback);
+      // The cookies of the page and of the completion route do not stand in for the callback's own.
+      const { bnx_handoff_callback: _own, ...without } = jar;
+      expect(_own).toBeTruthy();
+      expect(where(await callback(p, without, state))).toBe(`${DONE}?result=ended`);
+      // Also when the same member asked for both.
+      const again = await press(pair.a.users.admin, p);
+      expect(where(await callback(p, { ...again.jar, [p.cookie]: jar[p.cookie] }, state))).toBe(`${DONE}?result=ended`);
+      expect(await query('SELECT id FROM mobile_handoffs WHERE code_hash = ANY($1) AND finished_at IS NOT NULL', [[again.code, other.code].map(hashToken)])).toEqual([]);
       expect(exchanges).toBe(0);
       expect(where(await callback(p, jar, state))).toBe(DONE);
     });
