@@ -32,6 +32,7 @@ import { manualReplyBlock } from '@/lib/platform/lifecycle'
 import { demoNotSentResponse, storeDemoReply } from '@/lib/platform/demo'
 import { logContactActivity } from '@/lib/contacts/profile'
 import { webchatEnabled } from '@/lib/webchat/config'
+import { extraSendParams } from '@/lib/whatsapp/extras-send'
 import { TEMPLATE_REFUSALS, templateSendRefusalFor } from '@/lib/whatsapp/template-team-gate'
 
 const t = getT('Api')
@@ -107,6 +108,8 @@ export async function POST(request: Request) {
       // text on WhatsApp only: exactly `true` asks for a preview of the first link (INBOX_COMPOSER_TOOLS_ENABLED)
       link_preview,
     } = body
+    // INBOX_WHATSAPP_EXTRAS_ENABLED, WhatsApp only (extras-send.ts): message_type 'contacts' with `contacts`, 'sticker' with
+    // `media_url` (a WebP file in our storage), and `voice: true` on an audio message that was recorded in the inbox.
     // A text that started as an AI suggested reply (inserted into the composer
     // by staff). Only used to record the suggestion after the send.
     const aiSuggestionId = aiSuggestionIdOf(body)
@@ -160,6 +163,11 @@ export async function POST(request: Request) {
         return NextResponse.json(refusalBody(err), { status: err.status })
       }
       throw err
+    }
+
+    // Cards and stickers need the open chat, so they never start a conversation.
+    if (!conversationIdInput && (message_type === 'contacts' || message_type === 'sticker')) {
+      return NextResponse.json({ error: t('send.idsRequired') }, { status: 400 })
     }
 
     // v3.1-d: a template limited to other teams, or being deleted, is refused before a conversation is opened or anything is sent.
@@ -265,6 +273,7 @@ export async function POST(request: Request) {
     // `SendMessageError` carries a machine code + HTTP status; the
     // dashboard maps it to the internal `{ error }` shape.
     try {
+      const extras = await extraSendParams({ accountId, userId, role }, body)
       const result = await sendMessageToConversation(db, accountId, {
         conversationId,
         messageType: message_type,
@@ -278,6 +287,7 @@ export async function POST(request: Request) {
         interactivePayload: interactive_payload,
         location,
         ...(link_preview === true && composerToolsEnabled() ? { linkPreview: true } : {}),
+        ...extras,
         replyToMessageId: reply_to_message_id,
         senderId: userId,
       })

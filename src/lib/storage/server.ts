@@ -163,11 +163,8 @@ export async function removeMedia(
     worker ? getWorkerPrisma() : undefined
   );
 }
-/** Provider links are minted at dispatch time; persisted media references remain private proxy URLs. */
-export async function providerMediaUrl(
-  accountId: string,
-  url: string
-): Promise<string> {
+/** The object in our own storage a media address names, or null for any other address. */
+function ownMediaObject(url: string): { bucket: string; key: string } | null {
   const origin =
     process.env.APP_URL ||
     process.env.NEXT_PUBLIC_SITE_URL ||
@@ -177,9 +174,42 @@ export async function providerMediaUrl(
     parsed.origin !== new URL(origin).origin ||
     parsed.pathname !== '/api/media/object'
   )
-    return url;
-  const bucket = parsed.searchParams.get('bucket') || '';
-  const key = parsed.searchParams.get('key') || '';
+    return null;
+  return { bucket: parsed.searchParams.get('bucket') || '', key: parsed.searchParams.get('key') || '' };
+}
+/**
+ * The first 64 bytes, the size and the stored type of a file in our own storage (A02). Null when the address is not one of
+ * ours, or the member may not read it (another workspace's file, a file of a chat they cannot see). A storage failure throws.
+ */
+export async function getMediaHead(context: MediaContext, url: unknown): Promise<{ contentType: string; size: number; head: Uint8Array } | null> {
+  if (typeof url !== 'string' || url.length > 2048) return null;
+  let own: ReturnType<typeof ownMediaObject>;
+  try {
+    own = ownMediaObject(url);
+    if (own) authorizeObject(own.bucket, own.key, context, 'read');
+  } catch { return null; }
+  if (!own) return null;
+  const { bucket, key } = own;
+  const [row] = await withTenant(context, (tx) => readableMediaObject(tx, context, bucket, key));
+  if (!row) return null;
+  const object = await s3().send(new GetObjectCommand({ Bucket: process.env.S3_BUCKET, Key: storageKey(bucket, key, context), Range: 'bytes=0-63' }));
+  const size = Number(object.ContentRange?.split('/')[1] ?? object.ContentLength);
+  const head = await object.Body?.transformToByteArray();
+  if (!head || !Number.isSafeInteger(size)) throw new Error('Media could not be read');
+  return { contentType: row.content_type.split(';')[0].trim().toLowerCase(), size, head };
+}
+/**
+ * Provider links are minted at dispatch time; persisted media references remain private proxy URLs. `servedAs` is the
+ * type the link answers with, when the stored one is not exact enough for the provider.
+ */
+export async function providerMediaUrl(
+  accountId: string,
+  url: string,
+  servedAs?: string
+): Promise<string> {
+  const own = ownMediaObject(url);
+  if (!own) return url;
+  const { bucket, key } = own;
   const context = { accountId, role: 'agent' as const };
   authorizeObject(bucket, key, context, 'read');
   const found = await withTenant(
@@ -196,6 +226,7 @@ export async function providerMediaUrl(
     new GetObjectCommand({
       Bucket: process.env.S3_BUCKET,
       Key: storageKey(bucket, key, context),
+      ...(servedAs ? { ResponseContentType: servedAs } : {}),
     }),
     { expiresIn: 900 }
   );

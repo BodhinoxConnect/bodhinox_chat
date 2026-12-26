@@ -6,11 +6,13 @@ const JPEG_QUALITY = 0.85;
 /** Longer than this many times its width (a screenshot of a whole page): made smaller it could not be read. */
 const LONG_RATIO = 2.5;
 
-/** A moving WebP says so in its first bytes: RIFF....WEBPVP8X, then the flags. */
-export async function isMovingWebp(file: File): Promise<boolean> {
-  if (file.type !== 'image/webp') return false;
-  const head = new Uint8Array(await file.slice(0, 21).arrayBuffer());
+/** A moving WebP says so in its first 21 bytes: RIFF....WEBPVP8X, then the flags. */
+export function isMovingWebpHead(head: Uint8Array): boolean {
   return String.fromCharCode(...head.slice(12, 16)) === 'VP8X' && (head[20] & 2) !== 0;
+}
+
+export async function isMovingWebp(file: File): Promise<boolean> {
+  return file.type === 'image/webp' && isMovingWebpHead(new Uint8Array(await file.slice(0, 21).arrayBuffer()));
 }
 
 /**
