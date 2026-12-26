@@ -264,6 +264,47 @@ describe.skipIf(!ownerUrl || !appUrl)('media library on PostgreSQL', { timeout: 
     expect(await app(asAdmin, (tx) => prepareLibraryDelete(tx, accountA, image, viewer(asAdmin)))).toMatchObject({ outcome: 'remove' });
   });
 
+  /** What uses the file, for this workspace and for the other one. */
+  const uses = async (name: string) => [await app(asAgent, (tx) => findMediaReferences(tx, accountA, 'chat-media', key(name))),
+    await app(asB, (tx) => findMediaReferences(tx, accountB, 'chat-media', key(name)))];
+
+  it('keeps the file of a sequence step until the sequence is deleted', async () => {
+    const file = await media('step.pdf', 'application/pdf', agentA);
+    const sequence = (await owner.query("INSERT INTO sequences(account_id,channel,name,status) VALUES($1,'whatsapp','Welcome','active') RETURNING id", [accountA])).rows[0].id;
+    const step = (await owner.query(`INSERT INTO sequence_messages(account_id,sequence_id,position,delay_amount,delay_unit,wa_media_type,wa_media_url)
+      VALUES($1,$2,0,1,'days','document',$3) RETURNING id`, [accountA, sequence, `https://app.example.invalid${mediaObjectUrl('chat-media', key('step.pdf'))}`])).rows[0].id;
+    expect(await uses('step.pdf')).toEqual([['sequence'], []]);
+    // Both can be turned on again.
+    await owner.query("UPDATE sequences SET status='paused' WHERE id=$1", [sequence]);
+    await owner.query('UPDATE sequence_messages SET active=false WHERE id=$1', [step]);
+    expect(await app(asAgent, (tx) => prepareLibraryDelete(tx, accountA, file, viewer(asAgent)))).toEqual({ outcome: 'hidden', references: ['sequence'], retained: false });
+    expect(await row(file)).toMatchObject({ in_library: false, deleted_at: null });
+    await owner.query("UPDATE sequences SET status='archived' WHERE id=$1", [sequence]);
+    expect(await uses('step.pdf')).toEqual([[], []]);
+  });
+
+  it('keeps the header media of a campaign that waits for its template until it is cancelled', async () => {
+    const file = await media('waiting.png', 'image/png', agentA);
+    const broadcast = (await owner.query(`INSERT INTO broadcasts(account_id,user_id,name,template_name,status,paused_at,pause_reason,awaiting_header_media_url)
+      VALUES($1,$2,'Waiting','waiting_tpl','paused',now(),'awaiting_template',$3) RETURNING id`, [accountA, adminA, mediaObjectUrl('chat-media', key('waiting.png'))])).rows[0].id;
+    expect(await uses('waiting.png')).toEqual([['campaign'], []]);
+    expect(await app(asAgent, (tx) => prepareLibraryDelete(tx, accountA, file, viewer(asAgent)))).toEqual({ outcome: 'hidden', references: ['campaign'], retained: false });
+    expect(await row(file)).toMatchObject({ in_library: false, deleted_at: null });
+    await owner.query("UPDATE broadcasts SET status='cancelled', paused_at=NULL, pause_reason=NULL WHERE id=$1", [broadcast]);
+    expect(await uses('waiting.png')).toEqual([[], []]);
+  });
+
+  it('keeps the file a digital product delivers, also when the product is archived', async () => {
+    const file = await media('ebook.pdf', 'application/pdf', agentA);
+    const product = (await owner.query("INSERT INTO shop_products(account_id,name,is_digital,digital_media_id) VALUES($1,'E-book',true,$2) RETURNING id", [accountA, file])).rows[0].id;
+    expect(await uses('ebook.pdf')).toEqual([['product'], []]);
+    await owner.query("UPDATE shop_products SET status='archived' WHERE id=$1", [product]);
+    expect(await app(asAgent, (tx) => prepareLibraryDelete(tx, accountA, file, viewer(asAgent)))).toEqual({ outcome: 'hidden', references: ['product'], retained: false });
+    expect(await row(file)).toMatchObject({ in_library: false, deleted_at: null });
+    await owner.query('DELETE FROM shop_products WHERE id=$1', [product]);
+    expect(await uses('ebook.pdf')).toEqual([[], []]);
+  });
+
   it('keeps media under a retention date and enforces who may delete', async () => {
     const retained = await media('retained.png', 'image/png', agentA);
     await owner.query("UPDATE media_objects SET retain_until=now() + interval '1 day' WHERE id=$1", [retained]);

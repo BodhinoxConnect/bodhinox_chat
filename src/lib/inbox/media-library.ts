@@ -32,7 +32,7 @@ export const MEDIA_LIBRARY_MAX_PAGE_SIZE = 100;
 export const MEDIA_FILENAME_MAX = 200;
 export const MEDIA_SEARCH_MAX = 100;
 
-export type MediaReferenceSource = 'message' | 'template' | 'flow' | 'automation' | 'quick_reply' | 'product' | 'form' | 'campaign' | 'webchat' | 'ai_agent';
+export type MediaReferenceSource = 'message' | 'template' | 'flow' | 'automation' | 'quick_reply' | 'product' | 'form' | 'campaign' | 'sequence' | 'webchat' | 'ai_agent';
 
 export interface MediaLibraryItem {
   id: string;
@@ -236,6 +236,9 @@ export async function findMediaReferences(tx: TenantTransaction, accountId: stri
     UNION ALL SELECT 'product' WHERE EXISTS (SELECT 1 FROM products WHERE account_id=${accountId}::uuid AND ${has(Prisma.sql`image_url`)})
     UNION ALL SELECT 'product' WHERE EXISTS (SELECT 1 FROM shop_product_images i WHERE i.account_id=${accountId}::uuid AND (${has(Prisma.sql`i.url`)}
       OR EXISTS (SELECT 1 FROM media_objects m WHERE m.account_id=i.account_id AND m.id=i.media_id AND m.bucket=${bucket} AND m.object_key=${objectKey})))
+    -- The file a buyer downloads after paying; an archived product still delivers it for its older orders.
+    UNION ALL SELECT 'product' WHERE EXISTS (SELECT 1 FROM media_objects m JOIN shop_products p ON p.account_id=m.account_id AND p.digital_media_id=m.id
+      WHERE m.account_id=${accountId}::uuid AND m.bucket=${bucket} AND m.object_key=${objectKey})
     -- The public shop names library images as media:<id> (theme, published content and the editor's draft).
     UNION ALL SELECT 'product' WHERE EXISTS (SELECT 1 FROM media_objects m JOIN shop_storefronts s ON s.account_id=m.account_id
       WHERE m.account_id=${accountId}::uuid AND m.bucket=${bucket} AND m.object_key=${objectKey}
@@ -256,6 +259,12 @@ export async function findMediaReferences(tx: TenantTransaction, accountId: stri
     UNION ALL SELECT 'campaign' WHERE EXISTS (SELECT 1 FROM broadcast_variants v JOIN broadcasts b ON b.account_id=v.account_id AND b.id=v.broadcast_id
       WHERE v.account_id=${accountId}::uuid AND b.status IN ('scheduled','sending','paused')
         AND (${has(Prisma.sql`v.header_media_url`)} OR ${has(Prisma.sql`v.template_variables::text`)}))
+    -- A campaign that waits for its template's approval has no dispatch job yet; its header media is on the campaign.
+    UNION ALL SELECT 'campaign' WHERE EXISTS (SELECT 1 FROM broadcasts WHERE account_id=${accountId}::uuid AND status='paused'
+      AND ${has(Prisma.sql`awaiting_header_media_url`)})
+    -- A WhatsApp sequence step. A paused sequence or step can start again; an archived sequence is deleted for good.
+    UNION ALL SELECT 'sequence' WHERE EXISTS (SELECT 1 FROM sequence_messages m JOIN sequences s ON s.account_id=m.account_id AND s.id=m.sequence_id
+      WHERE m.account_id=${accountId}::uuid AND s.status<>'archived' AND ${has(Prisma.sql`m.wa_media_url`)})
     -- A website chat widget names its launcher and header pictures by id (web_widgets.appearance).
     UNION ALL SELECT 'webchat' WHERE EXISTS (SELECT 1 FROM media_objects m JOIN web_widgets w ON w.account_id=m.account_id
       WHERE m.account_id=${accountId}::uuid AND m.bucket=${bucket} AND m.object_key=${objectKey}
