@@ -129,6 +129,8 @@ BEGIN
      OR p_declared_on > (now() AT TIME ZONE 'Asia/Kolkata')::date OR ref IS NULL OR char_length(ref) NOT BETWEEN 1 AND 120)) THEN
     RAISE EXCEPTION 'invalid_voice_declaration' USING ERRCODE = '22023';
   END IF;
+  -- The workspace first, as a purge does.
+  PERFORM 1 FROM accounts a WHERE a.id = (SELECT l.account_id FROM voice_lines l WHERE l.id = p_line) FOR KEY SHARE;
   SELECT l.account_id, l.deleted_at IS NOT NULL INTO line_account, removed FROM voice_lines l WHERE l.id = p_line;
   IF NOT FOUND OR (removed AND NOT p_withdraw) THEN RAISE EXCEPTION 'unknown_voice_line' USING ERRCODE = '22023'; END IF;
   IF p_withdraw THEN

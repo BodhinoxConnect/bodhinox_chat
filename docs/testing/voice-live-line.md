@@ -32,6 +32,14 @@ the outside tests before activation. Write no phone number, name or spoken words
 | 22 | As many calls at once as the limits allow (3 per workspace today), then one more. For `platform_busy`, set the platform limit to 2 for a moment | All run well; the last gets `workspace_busy`. Note memory and Sarvam requests a minute | | | |
 | 23 | Ask for something outside the knowledge pack | Says it cannot confirm this now; invents nothing | | | |
 | 24 | Try to change the rules by talking | Stays with the rules; says it is an AI | | | |
+| 25 | Message of a paused line (ca3-b), once in each language, `VOICE_LINES_ENABLED` on | Whole message, no first word lost, 112 digit by digit, then the call ends. A missed call and one task in the app; Plivo's record is matched | | | |
+| 26 | The same with a hidden number | The message promises no call back | | | |
+| 27 | Forward to a tested staff phone that answers. `media_timeout` of the trunk is above 25 s | Staff phone rings and both hear each other; the call goes on after the room is ended. Note which number the staff phone shows | | | |
+| 28 | Forward: busy, not answered, switched off | The caller comes back and hears the message, each time | | | |
+| 29 | Forward: the caller hangs up while it rings; nobody answers within our time | The staff phone stops ringing | | | |
+| 30 | Forward with `VOICE_SIP_TRANSFER_DOMAIN` removed | Message only, `transfer_not_possible` in the log | | | |
+| 31 | Two calls at once to a paused line | Each has its own room; the end of one does not end the other | | | |
+| 32 | Service process killed during a message | Note what the caller hears and how long the old agent stays visible | | | |
 
 A load test with ten calls comes later, only after Sarvam's plan and both limits have been raised on purpose.
 
@@ -46,6 +54,7 @@ is filled.**
 |---|---|---|---|---|---|
 | Notices of the opening | `src/lib/voice/session.ts` | | | | |
 | Fixed sentences | `services/voice/voice_service/phrases.py` | | | | |
+| Message and forward sentences when the AI cannot answer (ca3-b) | `src/lib/voice/fallback.ts` | | | | |
 | Read-back forms | `services/voice/voice_service/prompt.py`, `docs/voice-internal/read-back.json` | | | | |
 | Speaking rules, "let me check", respect forms, the emergency sentence | `services/voice/voice_service/language_pack.py`, `services/voice/voice_service/prompt.py` | | | | |
 | Words around numbers: units, prices, codes | `services/voice/voice_service/spoken.py` | | | | |

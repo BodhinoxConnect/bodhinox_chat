@@ -32,6 +32,31 @@ Voice health > Set a new price. One price a minute for all workspaces, without G
 - With the switch on and no price that has started, calls are free and money cannot be added.
 - Tell customers before a price goes up. The app does not tell them.
 
+## The monthly price of a number
+
+(ca3-b) A customer's number costs a fixed price a month, taken from the calling balance. Screens for customers say "monthly price"; the code and this page also say rent. **Not checked with a real line.**
+
+**Set it:** Voice health > Lines, the card for the monthly price. First the price per minute, then the price per number, then the switches. Without a price per minute nobody can add money, so no number is charged either.
+
+- The first month is taken by `activate`. Without the money the line is not activated.
+- After that an hourly job (`voice.rent`) takes each month on its first day. A month costs the price of the day it began. Only free money is taken: never money held for a call, never below zero.
+- Our own lines (added without a request) and the demo workspace pay nothing.
+- While a switch is off, while there is no price, and while a workspace is being deleted, nothing is taken, and that time is never charged later.
+- Pausing a line does not stop the price. Removing it does. A started month is not paid back.
+- The limits per day and month count calls only, not the price of a number.
+
+**Not enough money:** the line works on for 7 days, the due day included. Then calls are refused with `rent_due` and callers hear the message. New money, or free credit from staff, is tried at once and the line works again by itself. The new month then starts at most 7 days before the day of payment, so the time without calls is not charged. **A number is never given back automatically.**
+
+| Notice to owners and admins | When |
+|---|---|
+| Price due soon | 3 days before, when the balance does not cover it |
+| Price due | On the due day, when it is not paid |
+| Last notice | On the last of the 7 days |
+
+With several numbers each notice looks at one number alone. **When several are due at once, a balance that covers only one of them gives no notice 3 days before**; it comes on the due day.
+
+After 30 days without payment the item `line_rent_unpaid` opens. Look whether it was paid since, ask the customer, and decide whether to [give the number back](voice-line.md#giving-a-number-back).
+
 ## Free credit
 
 Workspace > Add free credit. For free minutes, or to put something right.
@@ -141,6 +166,8 @@ Amounts are in paise: 100 paise are 1 rupee. In Razorpay, look first whether the
 | `topup_dispute` | The customer's bank disputes a payment. Without a workspace when that is deleted | See "Chargeback" |
 | `wallet_mismatch` | Balance and history differ | See "The balance differs from its history" |
 | `wallet_left` | A deleted workspace had money left | See "Money left when a workspace is deleted" |
+| `line_rent_unpaid` | A customer's number has not been paid for 30 days | See "The monthly price of a number" |
+| `line_left`, `line_provider_mismatch` | A phone number to check or give back at Plivo, or one in the wrong place | See [voice-line](voice-line.md#giving-a-number-back) |
 | `invoice_unissued` with a `topup_id` | The money was added, but its GST invoice could not be made, for example because the buyer's billing details changed after the payment began, or the seller's state is not set | The customer keeps the money. Correct the cause for the next payment. No button makes this invoice: have the accountant make it, then resolve |
 
 "Re-fetch from provider" is about subscriptions, so these kinds, except `invoice_unissued`, do not show it.

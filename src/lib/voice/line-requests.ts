@@ -72,6 +72,8 @@ export const requestVoiceLine = (ctx: SettingsMember, input: VoiceLineRequestInp
 
 /** Takes the request back. `request_closed` once the line is connected, or we refused it, or it was taken back already. */
 export const cancelLineRequest = (ctx: SettingsMember, requestId: string): Promise<void> => withTenant(ctx, async (tx) => {
+  // The workspace first, as a purge and the staff functions do.
+  await tx.$queryRaw`SELECT 1 FROM accounts WHERE id = ${ctx.accountId}::uuid FOR KEY SHARE`;
   // Locked, so a step we take at the same moment is seen here and not refused by the trigger.
   const [row] = await tx.$queryRaw<{ status: string; closed: boolean }[]>`SELECT status, closed_at IS NOT NULL AS closed FROM voice_line_requests
     WHERE account_id = ${ctx.accountId}::uuid AND id = ${requestId}::uuid FOR UPDATE`;

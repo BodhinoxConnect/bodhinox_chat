@@ -5,6 +5,7 @@ const h = vi.hoisted(() => ({ query: vi.fn(async (): Promise<unknown[]> => [{ ch
 vi.mock('@/lib/db/prisma', () => ({ getPlatformPrisma: () => ({ $queryRaw: h.query }) }));
 
 import { VOICE_LINE_REASONS, type PlatformAdmin } from '@/types/platform';
+import { resolveReconciliation } from './billing';
 import { changeVoiceDeclaration, changeVoiceLines, setVoiceNumberPrice } from './voice-lines';
 
 const ADMIN: PlatformAdmin = { userId: 'u', sessionId: 's', email: 'ops@example.test', role: 'super_admin', owner: false, accountId: 'own' };
@@ -62,6 +63,9 @@ describe('changes of phone lines', () => {
     for (const originalCode of ['40P01', '23503']) {
       refused('Raw query failed', { code: 'P2010', meta: { driverAdapterError: { cause: { originalCode } } } });
       expect(await code(changeVoiceDeclaration(ADMIN, declare))).toBe('409 try_again');
+      // An item that staff resolve while its workspace is erased.
+      refused('Raw query failed', { code: 'P2010', meta: { driverAdapterError: { cause: { originalCode } } } });
+      expect(await code(resolveReconciliation(ADMIN, ID, { note: REASON }))).toBe('409 try_again');
     }
     refused('connection lost');
     expect(await code(changeVoiceLines(ADMIN, step))).toBe('undefined undefined');

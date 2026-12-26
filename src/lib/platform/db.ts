@@ -576,9 +576,9 @@ export async function platformReconciliationList(input: { status?: Reconciliatio
   }));
 }
 
-/** False when the item is unknown or already resolved. */
+/** False when the item is unknown or already resolved. An erasure of its workspace at that moment can stop it: try_again (lineCall). */
 export async function platformReconciliationResolve(id: string, adminEmail: string, note: string): Promise<boolean> {
-  const rows = await call((db) => db.$queryRaw<{ ok: boolean }[]>`
+  const rows = await lineCall((db) => db.$queryRaw<{ ok: boolean }[]>`
     SELECT crm_platform_reconciliation_resolve(${id}::uuid, ${adminEmail}, ${note}) AS ok`);
   return rows[0]?.ok === true;
 }

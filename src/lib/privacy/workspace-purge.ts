@@ -14,8 +14,8 @@
 //   invoices to purged_invoices, writes the workspace_purges audit row (ids, dates and
 //   counts only) and deletes the accounts row, which cascades to every tenant table
 //   (audit_logs and billing records are kept with account_id cleared). A calling balance that
-//   still holds money leaves a staff item with the amount and its payments. Its stored files
-//   are then removed; the storage job below looks once more on a later day.
+//   still holds money leaves a staff item with the amount and its payments, and so does every
+//   phone number that may still be rented. Its stored files are then removed; the storage job below looks once more on a later day.
 //
 // workspace.purge_storage (global job, the workspace row is gone): removes the stored
 //   files of a purged workspace still marked uncleared, for up to 30 days. Never marked in the
@@ -30,6 +30,7 @@ import { queueLinkEvent } from '@/lib/support/link/outbox';
 import { istDay } from '@/lib/ai/retention';
 import { openReconciliationItem } from '@/lib/billing/reconciliation';
 import { deleteWorkspaceObjects, storageConfigured } from '@/lib/storage/server';
+import { recordLinesLeft } from '@/lib/voice/line-check';
 
 export const WORKSPACE_PURGE_JOB = 'workspace.purge';
 export const WORKSPACE_PURGE_STORAGE_JOB = 'workspace.purge_storage';
@@ -155,6 +156,7 @@ export async function runWorkspacePurge(accountId: string, env: Record<string, s
     const [support] = await tx.$queryRaw<{ any: boolean }[]>`SELECT EXISTS (SELECT 1 FROM support_conversations
       WHERE account_id=${accountId}::uuid AND handed_off_at IS NOT NULL) AS any`;
     if (support?.any) await queueLinkEvent(tx, accountId, null, 'workspace.deleted', {});
+    await recordLinesLeft(tx, accountId);
     await recordWalletLeft(tx, accountId);
     // Re-checks under the same locks, writes the audit row and deletes the workspace (cascade).
     const [finish] = await tx.$queryRaw<{ reason: string | null }[]>`

@@ -329,6 +329,8 @@ export async function cleanupTenants(accountIds: string[]): Promise<void> {
   const userIds = accountIds.flatMap((id) => created.get(id) ?? []);
   // Account deletion cascades to every tenant-owned row; users go after their memberships.
   await pool.query("DELETE FROM accounts WHERE id = ANY($1::uuid[])", [accountIds]);
+  // What a purge of a test left for staff: it has no workspace any more.
+  await pool.query("DELETE FROM billing_reconciliation_items WHERE kind = 'line_left' AND detail->>'workspace_id' = ANY($1::text[])", [accountIds]);
   if (userIds.length) {
     await pool.query("DELETE FROM auth_sessions WHERE user_id = ANY($1::uuid[])", [userIds]);
     await pool.query("DELETE FROM auth_users WHERE id = ANY($1::uuid[])", [userIds]);

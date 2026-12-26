@@ -6,6 +6,7 @@
  *   choose the reason.
  * - A removed number the phone company does not show opens a staff item (`<line>:not_found`). Only when staff have resolved it, so looked
  *   there themselves, and the phone company still does not show the number, does the line get provider_released_at. Until then it is ours.
+ * - While the workspace is being deleted no request becomes 'approved', so nobody rents a number for it. After a cancelled deletion the next run does it.
  * - Staff items: line_left (also `<line>:removed:at_once` with the removal itself (lines.ts), `<line>:removed` 3 days after it when staff have closed that one, and `<line>:closing:<time of the deletion request>` while the
  *   workspace is being deleted) and line_provider_mismatch, once per change. Calls go on in every case.
  *
@@ -78,9 +79,11 @@ const TO_DO = {
   elsewhere: 'Do NOT give this number back before you know who uses it: it is not in the sub-account linked to this workspace, or another workspace uses it.',
   not_found: 'Plivo does not show this number. Check in the Plivo console that it is really not rented any more, then resolve the item with the reason not_found. Until then it counts as ours.',
   unreadable: 'We could not read the answer of Plivo. Check in the Plivo console whether the number is still rented, and by whom.',
+  subaccount: 'The workspace was erased. First check on the Lines page that no other workspace is linked to this Plivo sub-account. Then look in it for a number that is still rented, also one that was never added here, and give it back. Then delete the application and the sub-account: they hold data of the customer.',
   not_read: 'Plivo was not read. Check in the Plivo console whether the number is still rented, and by whom.',
   in_use_here: 'Do NOT give this number back: it is in use again as a new line of this workspace. Resolve this item.',
   given_back: 'Already given back. Nothing to do: resolve this item.',
+  closing: 'The workspace is being deleted, but the owner can still cancel. Ask the customer first, then pause, remove and give it back.',
   deletion_cancelled: 'The deletion of the workspace this item was opened for was cancelled. Do NOT give the number back because of this item: resolve it.',
 };
 
@@ -95,8 +98,11 @@ export async function openLineLeft(tx: TenantTransaction, accountId: string, lin
   const place = !answer ? 'not_read' : answer === 'unreadable' ? answer : answer === 'not_ours' ? 'not_found'
     : held === subaccountId ? 'expected' : held === null ? 'main_account' : 'other_subaccount';
   const toDo = place === 'other_subaccount' || place === 'main_account' || (line.used_elsewhere && place !== 'not_found') ? 'elsewhere' : place;
+  // While the owner can still cancel, nobody gives a number back without asking. A warning stays the only thing an item says.
+  const askFirst = key.startsWith('closing:') && toDo !== 'elsewhere' && toDo !== 'not_found';
+  const text = !askFirst ? TO_DO[toDo] : toDo === 'expected' ? TO_DO.closing : `${TO_DO[toDo]} ${TO_DO.closing}`;
   // The workspace id is in the detail too: account_id of the item is cleared with the workspace.
-  const sourceRef = `${line.id}:${key}`, detail = { reason: key.split(':')[0], to_do: TO_DO[toDo], place, found_subaccount_id: held,
+  const sourceRef = `${line.id}:${key}`, detail = { reason: key.split(':')[0], to_do: text, place, found_subaccount_id: held,
     used_by_another_workspace: line.used_elsewhere, workspace_id: accountId, line_id: line.id, subaccount_id: subaccountId, trunk_id: line.sip_trunk_id,
     last4: line.phone_number.slice(-4) };
   if (await openReconciliationItem(tx, { accountId, kind: 'line_left', sourceRef, detail })) return true;
@@ -105,6 +111,30 @@ export async function openLineLeft(tx: TenantTransaction, accountId: string, lin
       AND detail->>'ended_at' IS NULL AND (${answer !== 'unreadable'}::boolean OR detail->>'place' IN ('not_read', 'unreadable'))
       AND NOT detail @> ${JSON.stringify(detail)}::jsonb`;
   return false;
+}
+
+/**
+ * A workspace is being erased (privacy/workspace-purge.ts, which holds its row): one item for each number that may still be rented, whatever the
+ * switch says, and one for the linked sub-account, because its ids go with the workspace. In the transaction of the erasure, so they are there
+ * exactly when it is gone. Plivo is not asked: an erasure never waits for it. The open items about its lines from before are over: these say it all,
+ * and two about one number could contradict each other.
+ */
+export async function recordLinesLeft(tx: TenantTransaction, accountId: string): Promise<void> {
+  await tx.$executeRaw`UPDATE billing_reconciliation_items SET status = 'resolved', resolved_at = now(), resolved_by_email = 'system',
+      resolution_note = 'The workspace was erased. An item with the reason purged replaces this one for each number that may still be rented.'
+    WHERE account_id = ${accountId}::uuid AND status = 'open' AND kind IN ('line_left', 'line_rent_unpaid', 'line_provider_mismatch')`;
+  const linked = await linkedIds(tx, accountId), subaccountId = linked?.subaccount_id ?? null;
+  // One number can have several rows, removed and added again. The live one speaks for it, else the one removed last.
+  const removedAt = (line: CheckedLine) => line.deleted_at?.getTime() ?? Infinity;
+  const newestFirst = (await linesToCheck(tx, accountId)).sort((x, y) => removedAt(y) - removedAt(x) || 0);
+  const numbers = new Set<string>();
+  for (const line of newestFirst) {
+    if (numbers.has(line.phone_number)) continue;
+    numbers.add(line.phone_number);
+    await openLineLeft(tx, accountId, line, subaccountId, 'purged');
+  }
+  if (subaccountId) await openReconciliationItem(tx, { accountId, kind: 'line_left', sourceRef: `${accountId}:purged`, detail: { reason: 'purged',
+    to_do: TO_DO.subaccount, workspace_id: accountId, subaccount_id: subaccountId, compliance_id: linked?.compliance_id ?? null } });
 }
 
 /** Changes what the open items of a line tell staff, where no new answer does it: `which` picks them. */
@@ -193,6 +223,8 @@ export async function runVoiceLineCheck(accountId: string, assertLease: () => vo
     await lockLineCheck(tx, accountId);
     await tx.$queryRaw`SELECT 1 FROM voice_provider_accounts WHERE account_id = ${accountId}::uuid FOR UPDATE`;
     const linked = await linkedIds(tx, accountId);
+    const [closing] = await tx.$queryRaw<{ since: Date }[]>`SELECT deletion_requested_at AS since FROM account_lifecycle
+      WHERE account_id = ${accountId}::uuid AND status = 'closing'`;
 
     if (asked?.subaccount_id && linked?.subaccount_id === asked.subaccount_id && linked.compliance_id === asked.compliance_id) {
       // An application the phone company does not know is not accepted, whatever it was before.
@@ -201,7 +233,7 @@ export async function runVoiceLineCheck(accountId: string, assertLease: () => vo
           checked_at = CASE WHEN ${status}::text IS NULL THEN checked_at ELSE ${now}::timestamptz END, last_error = ${kyc === 'not_found' ? kyc : error}::text
         WHERE account_id = ${accountId}::uuid AND subaccount_id = ${asked.subaccount_id} AND compliance_id IS NOT DISTINCT FROM ${asked.compliance_id}::text`;
       // Only from 'checking': the table's trigger refuses every other step, and staff put a request back there themselves.
-      const next = status === 'accepted' ? 'approved' : status === 'rejected' ? 'needs_customer' : null;
+      const next = status === 'accepted' ? (closing ? null : 'approved') : status === 'rejected' ? 'needs_customer' : null;
       if (next) await tx.$executeRaw`UPDATE voice_line_requests SET status = ${next} WHERE account_id = ${accountId}::uuid AND status = 'checking'`;
       // The state is stored with the item, so the next run does not see this change again.
       if (status && status !== 'accepted' && linked.kyc_status === 'accepted')
@@ -212,8 +244,6 @@ export async function runVoiceLineCheck(accountId: string, assertLease: () => vo
     // Staff linked another sub-account meanwhile: nothing that was asked for the old one counts. The next run asks again.
     if ((linked?.subaccount_id ?? null) !== (asked?.subaccount_id ?? null)) answers.clear();
     const subaccountId = linked?.subaccount_id ?? null;
-    const [closing] = await tx.$queryRaw<{ since: Date }[]>`SELECT deletion_requested_at AS since FROM account_lifecycle
-      WHERE account_id = ${accountId}::uuid AND status = 'closing'`;
     for (const line of await linesToCheck(tx, accountId)) {
       const answer = answers.get(line.id);
       if (line.deleted_at && answer === 'not_ours' && await confirmedGone(tx, accountId, line, subaccountId, now)) {
