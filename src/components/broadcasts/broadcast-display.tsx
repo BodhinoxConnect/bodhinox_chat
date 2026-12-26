@@ -9,6 +9,7 @@ import { useTranslations } from 'next-intl';
 import { DEFAULT_TIME_ZONE } from '@/lib/time/default-zone';
 import { templateApprovalAutosendPublicEnabled } from '@/lib/broadcasts/template-autosend-flag';
 import { cn } from '@/lib/utils';
+import { CAMPAIGN_SEND_EXTRAS_KEY, storedCampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import type { Broadcast, BroadcastStatus } from '@/types';
 
 type Translate = (key: string, values?: Record<string, string | number>) => string;
@@ -48,9 +49,13 @@ export function broadcastWhen(b: WhenFields, t: Translate, timeZone: string = DE
   }
 }
 
-/** The pauseReason text: with the approval switch off a waiting campaign does not start by itself. */
-export const pauseReasonKey = ({ pause_reason: reason, cost_cap_hit: hit }: Pick<Broadcast, 'pause_reason' | 'cost_cap_hit'>) =>
+/**
+ * The pauseReason text: with the approval switch off a waiting campaign does not start by itself, and a campaign without products
+ * (backlog 75) cannot be helped by showing one again.
+ */
+export const pauseReasonKey = ({ pause_reason: reason, cost_cap_hit: hit, template_variables: stored }: Pick<Broadcast, 'pause_reason' | 'cost_cap_hit' | 'template_variables'>) =>
   reason === 'cost_cap' ? `cost_cap_${hit ?? 'campaign'}` as const
+    : reason === 'products_unavailable' && !storedCampaignSendExtras(stored?.[CAMPAIGN_SEND_EXTRAS_KEY]).products ? 'products_missing'
     : reason === 'awaiting_template' && !templateApprovalAutosendPublicEnabled() ? 'awaiting_template_manual' : reason;
 
 export type FunnelKey = 'sent' | 'delivered' | 'read' | 'replied' | 'failed';

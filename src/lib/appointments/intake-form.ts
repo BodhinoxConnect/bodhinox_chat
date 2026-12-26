@@ -22,6 +22,7 @@ import { FormSendError, sendForm } from '@/lib/whatsapp/forms/send';
 import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { getAppointment } from './booking';
+import { customerZone } from './customer-zone';
 import { formatAppointmentTime, OPEN_WINDOW_MS, settleMessage } from './customer-send';
 import { insertJob } from './schedule-jobs';
 import {
@@ -117,7 +118,7 @@ async function plan(tx: TenantTransaction, accountId: string, payload: IntakeFor
     return settleWith({ status: 'skipped', reason: 'window_closed' });
   return {
     kind: 'send', conversationId: conversation.id, formId: formId!, serviceName: row.service_name,
-    time: formatAppointmentTime(row.start_at, row.timezone),
+    time: formatAppointmentTime(row.start_at, await customerZone(tx, accountId, row)),
   };
 }
 

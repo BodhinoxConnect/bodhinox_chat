@@ -83,6 +83,7 @@ const WEBCHAT_ON = { WEBCHAT_ENABLED: 'true' };
 const AB_TEST_ON = { CAMPAIGN_AB_TEST_ENABLED: 'true' };
 const COST_CAP_ON = { CAMPAIGN_COST_CAP_ENABLED: 'true' };
 const ORGANISE_ON = { CAMPAIGN_ORGANISE_ENABLED: 'true' };
+const PAYMENT_GROUPS_ON = { CAMPAIGN_PAYMENT_RESULTS_ENABLED: 'true' };
 const AUDIENCE_TOOLS_ON = { AUDIENCE_TOOLS_ENABLED: 'true' };
 // Answering calls (v2.0-b): every /api/calls route answers 404 while the switch is off, before any lookup.
 const CALLING_ON = { WHATSAPP_CALLING_ENABLED: 'true' };
@@ -106,6 +107,7 @@ const CRM_ON = { CRM_HUBSPOT_ENABLED: 'true', CRM_HUBSPOT_CLIENT_ID: 'test-clien
 const RICH_REPLIES_ON = { AI_RICH_REPLIES_ENABLED: 'true' };
 const INCOMING_HOOKS_ON = { INCOMING_HOOKS_ENABLED: 'true' };
 const CUSTOM_ROLES_ON = { CUSTOM_ROLES_ENABLED: 'true' };
+const SHOPIFY_CANCEL_ON = { EXTERNAL_ORDERS_ENABLED: 'true', DUPLICATE_ORDERS_ENABLED: 'true', SHOPIFY_ORDER_CANCEL_ENABLED: 'true' };
 const EXTERNAL_BOOKINGS_ON = { EXTERNAL_BOOKINGS_ENABLED: 'true' };
 const CHAT_LINKS_ON = { CHAT_SOURCE_TRACKING_ENABLED: 'true' };
 // Tasks on leads (v1.3-h): /api/tasks answers 404 while the switch is off, before any lookup.
@@ -241,6 +243,7 @@ export const CASES: Case[] = [
   { route: 'commerce/orders/[id]/dispatch', method: 'POST', params: id('orderId'), body: () => ({}) },
   { route: 'commerce/orders/[id]/deliver', method: 'POST', params: id('orderId'), body: () => ({}) },
   { route: 'commerce/orders/[id]/cancel-refund', method: 'POST', params: id('orderId'), body: () => ({ reason: 'p15' }) },
+  { route: 'commerce/orders/[id]/cancel-in-shopify', method: 'POST', params: id('orderId'), body: () => ({}), env: SHOPIFY_CANCEL_ON },
   { route: 'commerce/orders/[id]/offline-payment', method: 'POST', params: id('orderId'), body: () => ({ amount: '10.00', method: 'cash', client_request_id: randomUUID() }) },
   { route: 'commerce/orders/[id]/returns', method: 'GET', params: id('orderId') },
   // GST tax invoice: another workspace's order cannot be read, edited or invoiced.
@@ -353,6 +356,7 @@ export const CASES: Case[] = [
   { route: 'broadcasts/[id]/archive', method: 'DELETE', params: id('broadcastId'), env: ORGANISE_ON },
   { route: 'broadcasts/[id]/labels', method: 'PUT', params: id('broadcastId'), body: () => ({ labels: ['p15'] }), env: ORGANISE_ON },
   { route: 'broadcasts/[id]/orders', method: 'GET', params: id('broadcastId'), env: ORGANISE_ON },
+  { route: 'broadcasts/[id]/payment-groups', method: 'GET', params: id('broadcastId'), env: PAYMENT_GROUPS_ON },
   { route: 'broadcasts/drafts/[id]', method: 'GET', params: id('broadcastId') },
   { route: 'broadcasts/drafts/[id]', method: 'PUT', params: id('broadcastId'),
     body: () => ({ name: 'p15 taken over', channel: 'whatsapp', audience: { type: 'all' } }) },
@@ -556,6 +560,10 @@ export const OWN_ROW_REFUSALS: Record<string, { status: number; reason: string }
     status: 404,
     reason: 'the fixture order has no edit, so an unknown edit id is not found for its own workspace too; the owner path (and another workspace refused) is in order-edits.integration.test.ts',
   },
+  'POST commerce/orders/[id]/cancel-in-shopify': {
+    status: 404,
+    reason: 'the fixture order is not from a connected store; the owner path (and another workspace refused) is in order-cancel.integration.test.ts',
+  },
   'POST commerce/orders/[id]/shipment/pickup': {
     status: 404,
     reason: 'the fixture order has no shipment, so there is no pickup to request for its own workspace either; the owner path (and another workspace refused) is in shipments.integration.test.ts',
@@ -587,6 +595,7 @@ export const EXEMPT: Record<string, string> = {
   'integrations/couriers/[provider]': 'fixed courier name (delhivery or shipway), not an id; the workspace comes from the session: couriers.integration.test.ts',
   'integrations/couriers/[provider]/test': 'fixed courier name (delhivery or shipway), not an id; the workspace comes from the session: couriers.integration.test.ts',
   'whatsapp/forms/endpoint/[accountId]': 'Meta-encrypted data exchange endpoint, key per account',
+  'commerce/reviews/import/[id]/publish': 'needs REVIEW_TOOLS_ENABLED; another workspace\'s file is not_found: src/lib/commerce/review-tools.integration.test.ts',
   'reports/shared/[shareId]': 'public share link (token-authorized)',
   'reports/shared/[shareId]/info': 'public share link (token-authorized)',
   'instagram/flows/[id]/comment-catchup/[runId]/start': 'needs a preview run, which needs Meta; another workspace\'s flow or run is not_found: src/lib/instagram/comment-catchup.integration.test.ts (keeps workspaces apart)',

@@ -62,7 +62,8 @@ export const BULK_JOB_TYPES = [
   // v1.4-n: one incident email per status page subscriber, about 30 s per pass.
   'status.notify',
   // fix-g: a refunded store order fetched from Shopify, and one store's webhook topics: calls of up to 15 s each to Shopify.
-  'shopify.refund_sync', 'shopify.resubscribe',
+  // B02: one store's access renewed or exchanged.
+  'shopify.refund_sync', 'shopify.resubscribe', 'shopify.token_upkeep', 'shopify.cancel_check',
   // v2.1-d: one contact to a CRM: a few calls of up to 10 s each to someone else's server, after every new contact.
   'crm.sync',
   // v2.4-g: one lead to Mailchimp: one call of up to 10 s to someone else's server, after a form or a flow step.
@@ -71,6 +72,8 @@ export const BULK_JOB_TYPES = [
   'indiamart.pull',
   // v2.2-g: one appointment to Google Calendar: a few calls of up to 10 s each to someone else's server.
   'appointments.calendar_sync',
+  // Backlog 330 c: the coming bookings of one service, 50 at a time, after its kind of meeting link changed.
+  'appointments.service_links',
   // v3.0-a: the AI summary note after a resolve: one provider call nobody waits on.
   'inbox.resolve_summary',
   // A01 225: the messages and files of a cleared or deleted chat, passes of about 20 s.
@@ -98,7 +101,7 @@ export const TIMER_JOB_TYPES = [
   // Reminders, holds and follow-ups due at a time.
   'appointments.reminder', 'appointments.hold_expire', 'appointments.followup', 'commerce.reservation_expiry',
   'commerce.abandoned_cart', 'commerce.browse_reminder', 'web_forms.reminder', 'commerce.order_followup', 'commerce.review_request', 'commerce.shipment_track',
-  'shop.referral_reward', 'shop.theme_plan', 'commerce.cod_prepaid_offer', 'payments.link_reminder', 'commerce.cod_followup',
+  'shop.referral_reward', 'shop.theme_plan', 'commerce.cod_prepaid_offer', 'payments.link_reminder', 'payments.failed_check', 'commerce.cod_followup',
   // Periodic sweeps, reconciliation, schedules, health and retention.
   'whatsapp.health_sync', 'analytics.report_schedules', 'analytics.report_sweep', 'payments.reconcile_sweep',
   'fulfilment.sweep', 'billing.lifecycle_sweep', 'billing.reconcile', 'usage.housekeeping', 'billing.usage_alerts', 'meta.ad_rules',

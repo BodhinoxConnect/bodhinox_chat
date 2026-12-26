@@ -49,7 +49,7 @@ import { repeatPurchaseDueAt, type OrderFollowupKind } from './order-followup';
 import { OrderError, storeOrderReadOnly } from './orders';
 import { queueReviewRequestTx } from './reviews';
 import { releaseTx } from './stock';
-import { isStoreOrderSource } from './store-order';
+import { isManagedInStore } from './store-order';
 
 export type StaffContext = TenantContext & { userId: string };
 
@@ -85,19 +85,20 @@ export function asStaff<T>(ctx: StaffContext, fn: (tx: TenantTransaction) => Pro
  * (409 external_readonly), so every action that starts here refuses it.
  */
 export async function lockOrder(tx: TenantTransaction, accountId: string, orderId: string): Promise<LockedOrder> {
-  const [row] = await tx.$queryRaw<(LockedOrder & { source: string })[]>`
-    SELECT id::text AS id, status, source, priced_at IS NOT NULL AS priced,
+  const [row] = await tx.$queryRaw<(LockedOrder & { source: string; finished_at: Date | null; paid_at: Date | null })[]>`
+    SELECT id::text AS id, status, source, finished_at, paid_at, priced_at IS NOT NULL AS priced,
       (payment_method='cod' AND paid_at IS NULL AND priced_at IS NOT NULL) AS "unpaidCod" FROM orders
     WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid FOR UPDATE`;
   if (!row) throw new OrderError(404, 'not_found', 'Order not found');
-  if (isStoreOrderSource(row.source)) throw storeOrderReadOnly();
+  if (isManagedInStore(row)) throw storeOrderReadOnly();
   return row;
 }
 
 /** The same refusal for an action that does not start with lockOrder. Silent for an unknown order: the caller answers that. */
 export async function assertOwnOrderTx(tx: TenantTransaction, accountId: string, orderId: string): Promise<void> {
-  const [row] = await tx.$queryRaw<{ source: string }[]>`SELECT source FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid`;
-  if (row && isStoreOrderSource(row.source)) throw storeOrderReadOnly();
+  const [row] = await tx.$queryRaw<{ source: string; finished_at: Date | null; paid_at: Date | null }[]>`
+    SELECT source,finished_at,paid_at FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid`;
+  if (row && isManagedInStore(row)) throw storeOrderReadOnly();
 }
 
 export async function auditOrder(tx: TenantTransaction, ctx: StaffContext, action: string, resourceId: string, metadata: object = {}) {
@@ -147,11 +148,16 @@ async function closeOrderTx(tx: TenantTransaction, accountId: string, order: Loc
   // or when they already went back), and loyalty points it earned are taken back.
   await reverseOrderTenderTx(tx, accountId, order.id);
   await reverseEarnTx(tx, accountId, order.id, null);
+  await queueCancelOpenPaymentsTx(tx, accountId, order.id);
+}
+
+/** Queues the cancel of the order's open payment link and pay-in-chat request, in the transaction that closes the order. */
+export async function queueCancelOpenPaymentsTx(tx: TenantTransaction, accountId: string, orderId: string): Promise<void> {
   await tx.$executeRaw`INSERT INTO jobs(type, tenant_id, payload, dedupe_key)
     SELECT 'payments.cancel_link', l.account_id, jsonb_build_object('linkId', l.id::text), 'payment-link-cancel:' || l.id::text
-    FROM payment_links l WHERE l.account_id=${accountId}::uuid AND l.order_id=${order.id}::uuid AND l.status='created'
+    FROM payment_links l WHERE l.account_id=${accountId}::uuid AND l.order_id=${orderId}::uuid AND l.status='created'
     ON CONFLICT (dedupe_key) DO NOTHING`;
-  await queueCancelLivePayRequestsTx(tx, accountId, { orderId: order.id });
+  await queueCancelLivePayRequestsTx(tx, accountId, { orderId });
 }
 
 function expectStatus(order: LockedOrder, from: OrderStatus | undefined) {

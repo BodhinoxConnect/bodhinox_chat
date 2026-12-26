@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { NOT_PRODUCT_TEMPLATE } from '@/lib/whatsapp/not-product-template';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import type { CommerceEventReason, CommerceSource } from './event-rules';
 import { isVariableMap } from './variable-map';
@@ -195,7 +196,7 @@ export async function getFollowups(tx: TenantTransaction, accountId: string, sou
 export async function saveFollowups(tx: TenantTransaction, accountId: string, source: CommerceSource, steps: CommerceFollowupStep[]): Promise<void> {
   for (const step of steps) {
     const found = await tx.$queryRaw<{ found: number }[]>`SELECT 1 AS found FROM message_templates
-      WHERE account_id=${accountId}::uuid AND name=${step.template_name} AND status='APPROVED'
+      WHERE account_id=${accountId}::uuid AND name=${step.template_name} AND status='APPROVED' AND ${NOT_PRODUCT_TEMPLATE}
         AND (${step.template_language}::text IS NULL OR lower(language)=lower(${step.template_language}::text)) LIMIT 1`;
     if (!found.length) throw new FollowupInputError('template_invalid');
   }

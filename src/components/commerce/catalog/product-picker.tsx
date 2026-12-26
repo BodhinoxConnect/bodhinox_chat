@@ -15,13 +15,17 @@ import { formatMoney } from "@/lib/format/money";
 import { cn } from "@/lib/utils";
 import { fetchProducts, type ProductPublic } from "./catalog-api";
 
+/** What a row shows; a caller with its own `load` needs to answer no more. */
+type PickerProduct = Pick<ProductPublic, "id" | "retailer_id" | "name" | "price_minor" | "currency" | "image_url">;
+type Load<P> = (filter: { q: string; whatsappConfigId?: string; conversationId?: string; limit: number }) => Promise<{ products: P[] }>;
+
 /** The price as the customer sees it, or null when the catalogue has none. */
 export function productPrice(product: Pick<ProductPublic, "price_minor" | "currency">, locale: string): string | null {
   if (product.price_minor === null || !product.currency) return null;
   return formatMoney(product.price_minor, product.currency, { locale });
 }
 
-export function ProductPicker({
+export function ProductPicker<P extends PickerProduct = ProductPublic>({
   selected,
   keyOf,
   onToggle,
@@ -29,28 +33,31 @@ export function ProductPicker({
   conversationId,
   disabled,
   className,
+  load = fetchProducts as unknown as Load<P>,
 }: {
   /** Keys (see keyOf) of the products currently chosen. */
   selected: string[];
-  keyOf: (product: ProductPublic) => string;
-  onToggle: (product: ProductPublic) => void;
+  keyOf: (product: P) => string;
+  onToggle: (product: P) => void;
   /** Only the catalogue linked to this number. */
   whatsappConfigId?: string;
   /** Only the catalogue of the number this conversation sends from. */
   conversationId?: string;
   disabled?: boolean;
   className?: string;
+  /** Where the products come from (a function that stays the same between renders); the shop's list by default. */
+  load?: Load<P>;
 }) {
   const t = useTranslations("Commerce.catalog.picker");
   const locale = useLocale();
   const [q, setQ] = useState("");
-  const [products, setProducts] = useState<ProductPublic[] | null>(null);
+  const [products, setProducts] = useState<P[] | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     const timer = setTimeout(() => {
-      fetchProducts({ q, whatsappConfigId, conversationId, limit: 50 })
+      load({ q, whatsappConfigId, conversationId, limit: 50 })
         .then((page) => {
           if (cancelled) return;
           setProducts(page.products);
@@ -66,7 +73,7 @@ export function ProductPicker({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [q, whatsappConfigId, conversationId]);
+  }, [load, q, whatsappConfigId, conversationId]);
 
   return (
     <div className={cn("space-y-2", className)}>
