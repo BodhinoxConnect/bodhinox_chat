@@ -10,7 +10,7 @@ vi.mock('@/lib/data/client', () => ({
   createClient: () => ({
     from: (table: string) => {
       const query: Record<string, unknown> = { then: (resolve: (value: unknown) => void) => resolve(answer.value) };
-      for (const step of ['select', 'eq', 'in', 'order', 'limit', 'or']) query[step] = (...args: unknown[]) => (asked.push([table, step, ...args]), query);
+      for (const step of ['select', 'update', 'eq', 'in', 'order', 'limit', 'or']) query[step] = (...args: unknown[]) => (asked.push([table, step, ...args]), query);
       return query;
     },
   }),
@@ -26,6 +26,7 @@ import { ChatTabStrip, readTabRows } from './chat-tabs';
 import { chatTabsKey, forgetChatTabs, neighbourTab, readChatTabs, storeChatTabs, TABS_MAX } from './chat-tabs-storage';
 import { RowContextMenu } from './conversation-list';
 import { previewTarget } from './inbox-view';
+import { saveConversation } from './resolve-api';
 import { ShortcutList } from './shortcut-help';
 import { SHORTCUT_KEYS, shortcutFor, shortcutsBlocked } from './use-inbox-shortcuts';
 
@@ -129,6 +130,19 @@ describe('chat tabs', () => {
     expect(labels()).toEqual([]);
     expect(labels({ tabs: false })).toEqual(['Preview']);
     expect(labels({ tabs: true })).toEqual(['Preview', 'Open in tab']);
+  });
+});
+
+describe('saving a chat', () => {
+  it('counts as saved only when the chat was changed: one the member no longer sees gives no row and no error', async () => {
+    answer.value = { data: [{ id: id(1) }], error: null };
+    expect(await saveConversation(id(1), { status: 'closed' })).toBe(true);
+    expect(asked).toContainEqual(['conversations', 'update', { status: 'closed' }]);
+    expect(asked).toContainEqual(['conversations', 'eq', 'id', id(1)]);
+    answer.value = { data: [], error: null };
+    expect(await saveConversation(id(1), { assigned_agent_id: id(2) })).toBe(false);
+    answer.value = { data: null, error: { message: 'no' } };
+    expect(await saveConversation(id(1), { status: 'open' })).toBe(false);
   });
 });
 

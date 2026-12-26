@@ -291,9 +291,15 @@ interface MessageComposerProps {
 }
 
 /** What was typed and not sent; a note stays a note, so it can never come back as a reply to the customer. */
-export interface TypedText { text: string; note: boolean }
+export interface TypedText {
+  text: string;
+  note: boolean;
+  /** A note on its way from this chat: ends with its words when it was not saved, else with null. */
+  saving?: Promise<string | null>;
+}
 
-export interface ComposerActions { writeReply: () => void }
+/** `text`: put in the box, for a chat whose box is empty. */
+export interface ComposerActions { writeReply: (text?: string) => void }
 
 /** WhatsApp Cloud API text body limit (characters). */
 export const WHATSAPP_TEXT_MAX = 4096;
@@ -355,8 +361,21 @@ export function MessageComposer({
   // Reply goes to the customer; Note posts an internal note into the thread.
   const [mode, setMode] = useState<"reply" | "note">(() => (typedTexts?.get(conversationId)?.note ? "note" : "reply"));
   useEffect(() => {
-    typedTexts?.set(conversationId, { text, note: mode === "note" });
+    typedTexts?.set(conversationId, { ...typedTexts.get(conversationId), text, note: mode === "note" });
   }, [typedTexts, conversationId, text, mode]);
+  // A note was still being saved when the member came back: only when it fails do its words return, as a note.
+  const [savingNote] = useState(() => typedTexts?.get(conversationId)?.saving);
+  useEffect(() => {
+    let left = false;
+    void savingNote?.then((words) => {
+      if (left || !words || textareaRef.current?.value) return;
+      setMode("note");
+      setText(words);
+    });
+    return () => {
+      left = true;
+    };
+  }, [savingNote]);
   const noteMode = mode === "note" && !!onAddNote;
   const [locationOpen, setLocationOpen] = useState(false);
   const [contactsOpen, setContactsOpen] = useState(false);
@@ -535,11 +554,12 @@ export function MessageComposer({
     if (textareaRef.current?.value) adjustHeight();
   }, [adjustHeight]);
   useImperativeHandle(actionsRef, () => ({
-    writeReply: () => {
+    writeReply: (words) => {
       setMode("reply");
-      requestAnimationFrame(() => textareaRef.current?.focus());
+      if (words) setText(words);
+      requestAnimationFrame(() => { adjustHeight(); textareaRef.current?.focus(); });
     },
-  }), []);
+  }), [adjustHeight]);
 
   // Polish (v1.3-g, off until an admin turns it on): the typed message rewritten in place. Never sends.
   const replaceDraft = useCallback((next: string) => {
@@ -554,14 +574,22 @@ export function MessageComposer({
     if (noteMode) {
       if (!trimmed || sending || readOnly || !onAddNote) return;
       setSending(true);
+      // The member may go to another tab and back before the answer: the note must not wait there to be added twice.
+      let settle: (words: string | null) => void = () => undefined;
+      const saving = new Promise<string | null>((resolve) => { settle = resolve; });
+      typedTexts?.set(conversationId, { text: "", note: true, saving });
+      let saved = false;
       try {
-        if (await onAddNote(trimmed)) {
+        saved = await onAddNote(trimmed);
+        if (saved) {
           setText("");
-          // The member may have gone to another tab: the note must not wait there to be added twice.
-          if (typedTexts?.get(conversationId)?.text === text) typedTexts.delete(conversationId);
           if (textareaRef.current) textareaRef.current.style.height = "auto";
         }
       } finally {
+        const now = typedTexts?.get(conversationId);
+        if (now?.saving === saving)
+          typedTexts?.set(conversationId, saved || now.text ? { text: now.text, note: now.note } : { text, note: true });
+        settle(saved ? null : text);
         setSending(false);
       }
       return;

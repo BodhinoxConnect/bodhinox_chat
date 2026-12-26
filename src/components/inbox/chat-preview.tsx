@@ -2,7 +2,7 @@
 
 // Preview of a chat (A03, 205): its last 10 messages, read with the thread's own query, and a box for a text reply. The
 // chat is not opened, so nothing marks it as read and nobody is told that someone is here or typing.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Loader2, SendHorizontal } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
@@ -69,6 +69,16 @@ export function isUnclearSend(update: Partial<Message>, channel: ConversationCha
   return reason !== null && isUnclearFailure(reason);
 }
 
+/** A reply on its way keeps the preview open, so a refused one can put its words back; a hanging one only this long. */
+export const PREVIEW_HOLD_MS = 10_000;
+
+/** Where the work goes on in the opened chat: its text box, or its first button where a focused box brings up the keyboard. */
+function threadPlace(): HTMLElement | null {
+  const thread = document.querySelector('[data-support-area="inbox.thread"]');
+  const box = window.matchMedia('(pointer: coarse)').matches ? null : thread?.querySelector<HTMLElement>('[data-support-area="inbox.composer"] textarea:not(:disabled)');
+  return box ?? [...(thread?.querySelectorAll<HTMLElement>('[data-thread-channel] button') ?? [])].find((one) => one.offsetParent) ?? null;
+}
+
 interface PreviewProps {
   conversation: Conversation;
   name: string;
@@ -77,20 +87,28 @@ interface PreviewProps {
   humanAgent: boolean;
   /** Viewers read only. */
   canReply: boolean;
-  onOpenChat: () => void;
+  /** With what was typed and not sent. */
+  onOpenChat: (text: string) => void;
 }
 
-export function ChatPreview({ conversation, onClose, ...rest }: Omit<PreviewProps, 'conversation'> & { conversation: Conversation | null; onClose: () => void }) {
+export function ChatPreview({ conversation, onClose, onOpenChat, ...rest }: Omit<PreviewProps, 'conversation'> & { conversation: Conversation | null; onClose: () => void }) {
   const t = useTranslations('FindTools.preview');
   const tChannel = useTranslations('Inbox.channel');
   const channel = conversationChannel(conversation);
   const id = conversation?.id;
+  const held = useRef(false);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!id) return;
+    held.current = false;
+    opened.current = false;
+  }, [id]);
   return (
-    <Dialog open={conversation !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog open={conversation !== null} onOpenChange={(open) => { if (!open && !held.current) onClose(); }}>
       <DialogContent
         data-chat-preview
-        // The row it was asked from; its menu is gone.
-        finalFocus={() => (id ? document.querySelector<HTMLElement>(`button[data-conversation-id="${id}"]`) : null) ?? true}
+        // The opened chat, or the row it was asked from; its menu is gone.
+        finalFocus={() => (opened.current ? threadPlace() : id ? document.querySelector<HTMLElement>(`button[data-conversation-id="${id}"]`) : null) ?? true}
         className="flex max-h-[85dvh]! flex-col gap-3 overflow-clip! sm:max-w-lg"
       >
         <DialogHeader>
@@ -100,13 +118,17 @@ export function ChatPreview({ conversation, onClose, ...rest }: Omit<PreviewProp
           </DialogTitle>
           <DialogDescription>{t('description')}</DialogDescription>
         </DialogHeader>
-        {conversation && <PreviewBody key={conversation.id} conversation={conversation} {...rest} />}
+        {conversation && <PreviewBody key={conversation.id} conversation={conversation} held={held} {...rest}
+          onOpenChat={(text) => {
+            opened.current = true;
+            onOpenChat(text);
+          }} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function PreviewBody({ conversation, name, revision, humanAgent, canReply, onOpenChat }: PreviewProps) {
+function PreviewBody({ conversation, name, revision, humanAgent, canReply, held, onOpenChat }: PreviewProps & { held: RefObject<boolean> }) {
   const t = useTranslations('FindTools.preview');
   const tThread = useTranslations('Inbox.messageThread');
   const tComposer = useTranslations('Inbox.composer');
@@ -123,6 +145,8 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, onOpe
   const [attempt, setAttempt] = useState(0);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  /** The reply takes longer than the preview waits for. */
+  const [overdue, setOverdue] = useState(false);
   const busy = useRef(false);
   // The reply that just went out: a read that started before it does not have it yet.
   const sentId = useRef<string | null>(null);
@@ -159,6 +183,11 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, onOpe
     if (!content || tooLong || busy.current) return;
     busy.current = true;
     setSending(true);
+    held.current = true;
+    const limit = setTimeout(() => {
+      held.current = false;
+      setOverdue(true);
+    }, PREVIEW_HOLD_MS);
     const temp: Message = {
       id: newTempMessageId(), conversation_id: id, sender_type: 'agent', content_type: 'text', content_text: content, status: 'sending', created_at: new Date().toISOString(),
     };
@@ -176,7 +205,10 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, onOpe
       // Refused for certain: the words are back in the box, for the member to change or send.
       if (!unclear) setText((typed) => typed || content);
     }
+    clearTimeout(limit);
+    held.current = false;
     busy.current = false;
+    setOverdue(false);
     setSending(false);
   };
 
@@ -232,7 +264,7 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, onOpe
           />
           <div className="flex items-center justify-end gap-2">
             {tooLong && <p role="alert" className="text-destructive me-auto text-xs">{t('tooLong')}</p>}
-            <Button type="button" variant="ghost" onClick={onOpenChat} data-preview-open className="pointer-coarse:h-11">{t('openChat')}</Button>
+            <Button type="button" variant="ghost" disabled={sending && !overdue} onClick={() => onOpenChat(text)} data-preview-open className="pointer-coarse:h-11">{t('openChat')}</Button>
             <Button type="submit" disabled={sending || !text.trim() || tooLong} data-preview-send className="pointer-coarse:h-11">
               {sending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <SendHorizontal className="size-4 rtl:-scale-x-100" aria-hidden />}
               {tComposer('send')}
@@ -242,7 +274,7 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, onOpe
       ) : (
         <div className="flex items-center justify-end gap-3">
           {canReply && <p data-preview-closed className="text-muted-foreground me-auto min-w-0 text-sm">{blocked ? tThread('blockedBanner') : tComposer('windowClosedShort')}</p>}
-          <Button type="button" onClick={onOpenChat} data-preview-open className="pointer-coarse:h-11">{t('openChat')}</Button>
+          <Button type="button" disabled={sending && !overdue} onClick={() => onOpenChat(text)} data-preview-open className="pointer-coarse:h-11">{t('openChat')}</Button>
         </div>
       )}
     </WhatsAppFormatting>
