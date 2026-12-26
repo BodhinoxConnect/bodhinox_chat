@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { useCallback, Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { authFetch } from '@/lib/auth/client';
 import { createClient } from '@/lib/data/client';
@@ -124,6 +124,7 @@ function NewBroadcastWizard() {
   const [igSending, setIgSending] = useState(false);
   // Product templates (backlog 75): the names seen in the picker, for the choice and the preview.
   const [productNames, setProductNames] = useState<Record<string, string>>({});
+  const addProductNames = useCallback((names: Record<string, string>) => setProductNames((known) => ({ ...known, ...names })), []);
   const productTemplate = isProductTemplateKind(template?.template_kind);
   // Step 4's choices live here so a saved draft keeps them: send later and its time (datetime-local,
   // workspace time zone), the number to send from, and quiet hours.
@@ -642,7 +643,7 @@ function NewBroadcastWizard() {
               onHeaderMediaColumnChange={setHeaderMediaColumn}
               productChoice={{
                 names: productNames,
-                onName: (id, name) => setProductNames((known) => ({ ...known, [id]: name })),
+                onNames: addProductNames,
                 fromNumberId,
                 // Another number has another catalogue, so its products are chosen again.
                 onFromNumberChange: (id) => { setFromNumberId(id); setSendExtras(({ products: _products, ...rest }) => { void _products; return rest; }); },

@@ -2941,7 +2941,7 @@
       "kindHints": {
         "product": "Ein Produkt aus Ihrem Katalog mit Bild und Preis. Sie wählen es beim Erstellen der Kampagne.",
         "product_list": "Bis zu 30 Produkte in bis zu 10 Abschnitten. Sie wählen sie beim Erstellen der Kampagne.",
-        "catalog": "Ein Button, der Ihren ganzen Katalog öffnet. Beim Erstellen der Kampagne wählen Sie, von welchem Produkt das Bild gezeigt wird."
+        "catalog": "Eine Schaltfläche, die Ihren ganzen Katalog öffnet. Beim Erstellen der Kampagne wählen Sie, von welchem Produkt das Bild gezeigt wird."
       }
     },
     "sections": {
@@ -3465,7 +3465,7 @@
     "templates": {
       "productsRequired": "Wählen Sie die Produkte dieser Vorlage: Sie kann nur mit einer Kampagne gesendet werden.",
       "productCategory": "Produktvorlagen müssen die Kategorie Marketing verwenden.",
-      "productNoButtons": "Produktvorlagen haben einen festen Button von WhatsApp; entfernen Sie die anderen Buttons.",
+      "productNoButtons": "Produktvorlagen haben eine feste Schaltfläche von WhatsApp; entfernen Sie die anderen Schaltflächen.",
       "productNoHeader": "Diese Produktvorlage kann keine Kopfzeile haben: WhatsApp zeigt das Produktbild.",
       "productListHeader": "Eine Vorlage mit mehreren Produkten braucht eine Kopfzeile mit Text.",
       "productHeaderVariable": "Die Kopfzeile einer Produktvorlage darf keine Variable enthalten."

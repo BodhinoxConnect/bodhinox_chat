@@ -22,7 +22,7 @@ async function db(sql: string, values: unknown[]) {
 }
 async function cleanUp() {
   const { accountA, runId } = fixtures();
-  await db('DELETE FROM broadcasts WHERE account_id=$1 AND template_name=ANY($2)', [accountA, NAMES]);
+  await db('DELETE FROM broadcasts WHERE account_id=$1 AND (template_name=ANY($2) OR name=$3)', [accountA, NAMES, `Shop ${runId}`]);
   await db('DELETE FROM message_templates WHERE account_id=$1 AND name=ANY($2)', [accountA, NAMES]);
   await db('DELETE FROM products WHERE account_id=$1 AND retailer_id LIKE $2', [accountA, 'SHOPSPEC-%']);
   await db('DELETE FROM whatsapp_catalogs WHERE account_id=$1 AND catalog_id=ANY($2)', [accountA, CATALOGS]);
@@ -135,4 +135,34 @@ test('one product and the full catalogue take one product each', async ({ page }
     await expect(next(page)).toBeEnabled();
     await look(page, info, `step3-${name}`);
   }
+});
+
+test('a product template ends the A/B test, and a draft keeps its products and number', async ({ page }) => {
+  test.setTimeout(300_000);
+  await login(page, fixtures().users.agent);
+  await page.goto('/broadcasts/new');
+  const abTest = page.getByRole('switch', { name: /Test two messages/ });
+  await abTest.click();
+  await pick(page, NAMES[0]);
+  await expect(abTest).toHaveCount(0);
+  await next(page).click();
+  await page.getByRole('button', { name: /All contacts/ }).click();
+  await next(page).click();
+  await pickOption(page, sender(page), /^Second shop/);
+  await page.getByRole('option', { name: /Red cap/ }).click();
+  await next(page).click();
+  const name = `Shop ${fixtures().runId}`;
+  await page.getByPlaceholder('e.g., Summer Promo').fill(name);
+  await page.getByRole('button', { name: 'Save as draft' }).click();
+  await expect(page).toHaveURL(/\/broadcasts$/);
+
+  const [{ id }] = await db("SELECT id FROM broadcasts WHERE account_id=$1 AND name=$2 AND status='draft'", [fixtures().accountA, name]);
+  await page.goto(`/broadcasts/new?from=${id}&draft=1`);
+  await expect(page.getByRole('button', { name: new RegExp(`${NAMES[0]}(?!_)`) })).toHaveAttribute('aria-pressed', 'true');
+  await expect(abTest).toHaveCount(0);
+  await next(page).click();
+  await next(page).click();
+  await expect(sender(page)).toContainText('Second shop');
+  await expect(page.getByRole('button', { name: 'Remove Red cap' })).toBeVisible();
+  await expect(next(page)).toBeEnabled();
 });

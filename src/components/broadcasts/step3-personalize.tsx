@@ -78,7 +78,7 @@ interface Step3Props {
   headerMediaColumn?: string;
   onHeaderMediaColumnChange?: (column: string) => void;
   /** Product templates (backlog 75): the sending number and the product names; the products are in sendExtras. */
-  productChoice?: Pick<CampaignProductsFieldProps, 'names' | 'onName' | 'fromNumberId' | 'onFromNumberChange'>;
+  productChoice?: Pick<CampaignProductsFieldProps, 'names' | 'onNames' | 'fromNumberId' | 'onFromNumberChange'>;
   onNext: () => void;
   onBack: () => void;
 }

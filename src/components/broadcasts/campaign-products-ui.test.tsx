@@ -18,7 +18,7 @@ import { Step3Personalize } from './step3-personalize';
 
 const render = (node: React.ReactNode) => renderToStaticMarkup(<NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>{node}</NextIntlClientProvider>);
 const field = (kind: ProductTemplateKind, products?: CampaignProducts) => ({
-  kind, products, onChange: vi.fn(), names: { 'sku-1': 'Blue shirt' }, onName: vi.fn(), fromNumberId: 'num-1', onFromNumberChange: vi.fn(),
+  kind, products, onChange: vi.fn(), names: { 'sku-1': 'Blue shirt' }, onNames: vi.fn(), fromNumberId: 'num-1', onFromNumberChange: vi.fn(),
 });
 const one: CampaignProducts = { sections: [{ title: '', productRetailerIds: ['sku-1'] }] };
 

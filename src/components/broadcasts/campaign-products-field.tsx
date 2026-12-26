@@ -4,6 +4,7 @@
 // the full catalogue, or titled sections. They come from the catalogue of the number the campaign is sent from, so that number is
 // chosen here instead of on the last step. The server checks everything again (create-campaign, and before each batch).
 import { Plus, ShoppingBag, Trash2, X } from 'lucide-react';
+import { useCallback } from 'react';
 import { useTranslations } from 'next-intl';
 import { ProductPicker } from '@/components/commerce/catalog/product-picker';
 import { NumberSelect } from '@/components/settings/numbers/number-select';
@@ -23,9 +24,10 @@ export interface CampaignProductsFieldProps {
   /** May still miss a title or a product; campaignProductsReady says when it is complete. */
   products: CampaignProducts | undefined;
   onChange: (products: CampaignProducts | undefined) => void;
-  /** Names seen in the picker, by catalogue id; a duplicated campaign brings only the ids. */
+  /** Names seen in the picker, by catalogue id; a draft or duplicate brings only the ids. */
   names: Record<string, string>;
-  onName: (id: string, name: string) => void;
+  /** Stays the same between renders: the picker loads again when it changes. */
+  onNames: (names: Record<string, string>) => void;
   fromNumberId: string | null;
   /** The wizard clears the products with it: another number has another catalogue. */
   onFromNumberChange: (id: string | null) => void;
@@ -34,12 +36,17 @@ export interface CampaignProductsFieldProps {
 export const campaignProductsReady = (kind: ProductTemplateKind, products: CampaignProducts | undefined): boolean =>
   productsFitKind(kind, readCampaignProducts(products));
 
-export function CampaignProductsField({ kind, templateWaba, products, onChange, names, onName, fromNumberId, onFromNumberChange }: CampaignProductsFieldProps) {
+export function CampaignProductsField({ kind, templateWaba, products, onChange, names, onNames, fromNumberId, onFromNumberChange }: CampaignProductsFieldProps) {
   const t = useTranslations('Broadcasts.wizard.personalize.products');
   const tf = useTranslations('Commerce.catalog.flowStep');
   const tn = useTranslations('whatsappNumbers');
   const { numbers } = useWhatsAppNumbers();
   const defaultNumber = numbers.find((n) => n.is_default);
+  const load = useCallback(async (filter: Parameters<typeof fetchCampaignProducts>[0]) => {
+    const page = await fetchCampaignProducts(filter);
+    onNames(Object.fromEntries(page.products.map((p) => [p.retailer_id, p.name])));
+    return page;
+  }, [onNames]);
   const several = kind === 'product_list';
   const sections: Section[] = products?.sections ?? [{ title: '', productRetailerIds: [] }];
   const total = campaignProductIds({ sections }).length;
@@ -71,8 +78,8 @@ export function CampaignProductsField({ kind, templateWaba, products, onChange, 
           ))}
         </ul>
       )}
-      <ProductPicker key={fromNumberId ?? ''} load={fetchCampaignProducts} whatsappConfigId={fromNumberId ?? undefined} selected={section.productRetailerIds} keyOf={(p) => p.retailer_id}
-        disabled={several && total >= LIMITS.products} onToggle={(p) => { onName(p.retailer_id, p.name); toggle(index, p.retailer_id); }} />
+      <ProductPicker key={fromNumberId ?? ''} load={load} whatsappConfigId={fromNumberId ?? undefined} selected={section.productRetailerIds} keyOf={(p) => p.retailer_id}
+        disabled={several && total >= LIMITS.products} onToggle={(p) => toggle(index, p.retailer_id)} />
     </>
   );
 

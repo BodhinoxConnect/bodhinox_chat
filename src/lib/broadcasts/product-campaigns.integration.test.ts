@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
 
 import { createAdminClient } from '@/lib/data/admin';
+import { getNoticeTemplates } from '@/lib/commerce/notice-templates';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { handleJob } from '@/lib/jobs/handlers';
@@ -194,6 +195,12 @@ describe.skipIf(!fixtureDatabaseUrls())('campaigns with product templates on Pos
     expect(await names(await get(pair.b.users.owner))).toEqual(['FOREIGN']);
     vi.stubEnv('PRODUCT_TEMPLATES_ENABLED', '');
     expect((await get(pair.a.users.owner)).status).toBe(404);
+  });
+
+  it('are not offered for order notices and reminders', async () => {
+    const names = (await getNoticeTemplates(owner())).options.map((option) => option.name);
+    expect(names).toContain('t_standard');
+    expect(names.filter((name) => /product|catalog/.test(name))).toEqual([]);
   });
 
   it('keeps the kind of a catalogue template in the sync after the switch is turned off', async () => {
