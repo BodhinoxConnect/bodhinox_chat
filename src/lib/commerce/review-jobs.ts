@@ -194,7 +194,7 @@ export async function handleReviewRequestJob(
     await settleRequest(accountId, orderId, p.outcome);
     return p.outcome;
   }
-  const conversationId = p.conversationId ?? await resolveBuyerConversation(accountId, { contactId: p.contactId, ...p.buyer });
+  const conversationId = p.kind === 'list' ? p.conversationId : p.conversationId ?? await resolveBuyerConversation(accountId, { contactId: p.contactId, ...p.buyer });
   if (!conversationId) {
     const outcome: Outcome = { status: 'failed', reason: 'no_conversation' };
     await settleRequest(accountId, orderId, outcome);
