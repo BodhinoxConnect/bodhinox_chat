@@ -33979,6 +33979,29 @@
       "saved": "Linha salva",
       "saveFailed": "Não foi possível salvar a linha. Tente novamente."
     },
+    "words": {
+      "title": "Nomes para ouvir e dizer corretamente",
+      "hint": "Poucos nomes importantes funcionam melhor, cerca de 10. Adicione nomes da sua empresa, de produtos e de lugares, nunca de clientes. Como dizer é opcional: escreva o nome como ele soa.",
+      "loading": "Carregando os nomes",
+      "loadFailed": "Não foi possível carregar os nomes.",
+      "retry": "Tentar novamente",
+      "word": "Nome",
+      "say": "Como dizer: {language}",
+      "entry": "Nome {number}",
+      "add": "Adicionar um nome",
+      "remove": "Remover o nome {number}",
+      "full": "A lista está cheia: {max} nomes.",
+      "saved": "Nomes salvos",
+      "saveFailed": "Não foi possível salvar os nomes. Tente novamente.",
+      "notSetUp": "Salve primeiro as configurações acima e depois os nomes.",
+      "problems": {
+        "word_invalid": "Digite uma linha com pelo menos uma letra, de até {max} caracteres.",
+        "say_invalid": "Use apenas letras e espaços, até {max} caracteres.",
+        "word_double": "Este nome já está na lista.",
+        "word_private": "Isto parece um número de telefone, um e-mail ou outro dado privado.",
+        "word_protected": "Não é possível usar: AI, assistant, human, robot, recorded e 112 sempre ficam como estão."
+      }
+    },
     "agentCalls": {
       "tabs": "Configurações do agente",
       "general": "Geral",

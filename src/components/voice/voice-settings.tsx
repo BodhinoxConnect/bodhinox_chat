@@ -22,6 +22,7 @@ import { stripBidi } from '@/lib/ui/bidi';
 import { MAX_CALL_SECONDS, MAX_VOICE_RETENTION_DAYS, MIN_CALL_SECONDS, MIN_VOICE_RETENTION_DAYS, voiceConsentNeeded } from '@/lib/voice/config';
 import type { VoiceSettingsInput, VoiceSettingsPage, VoiceSettingsView } from '@/lib/voice/settings';
 import { VoiceLines } from './voice-lines';
+import { VoiceWords } from './voice-words';
 
 const URL = '/api/voice/settings';
 
@@ -77,6 +78,7 @@ export function VoiceSettings({ onOpenWorkspace }: { onOpenWorkspace: () => void
           <>
             <VoiceSettingsForm initial={page} onOpenWorkspace={onOpenWorkspace} />
             <VoiceLines />
+            <VoiceWords />
           </>
         )}
       </div>

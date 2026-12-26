@@ -5853,6 +5853,29 @@
       "saved": "Leitung gespeichert",
       "saveFailed": "Die Leitung konnte nicht gespeichert werden. Versuchen Sie es erneut."
     },
+    "words": {
+      "title": "Namen richtig hören und aussprechen",
+      "hint": "Wenige wichtige Namen funktionieren am besten, etwa 10. Fügen Sie Namen Ihres Unternehmens, Ihrer Produkte und Orte hinzu, nie die von Kunden. Die Aussprache ist optional: Schreiben Sie den Namen so, wie er klingt.",
+      "loading": "Namen werden geladen",
+      "loadFailed": "Die Namen konnten nicht geladen werden.",
+      "retry": "Erneut versuchen",
+      "word": "Name",
+      "say": "Aussprache: {language}",
+      "entry": "Name {number}",
+      "add": "Name hinzufügen",
+      "remove": "Name {number} entfernen",
+      "full": "Die Liste ist voll: {max} Namen.",
+      "saved": "Namen gespeichert",
+      "saveFailed": "Die Namen konnten nicht gespeichert werden. Versuchen Sie es erneut.",
+      "notSetUp": "Speichern Sie zuerst die Einstellungen oben, dann die Namen.",
+      "problems": {
+        "word_invalid": "Geben Sie eine Zeile mit mindestens einem Buchstaben ein, höchstens {max} Zeichen.",
+        "say_invalid": "Verwenden Sie nur Buchstaben und Leerzeichen, höchstens {max} Zeichen.",
+        "word_double": "Dieser Name steht schon in der Liste.",
+        "word_private": "Das sieht nach einer Telefonnummer, einer E-Mail-Adresse oder einer anderen privaten Angabe aus.",
+        "word_protected": "Das geht nicht: AI, assistant, human, robot, recorded und 112 bleiben immer, wie sie sind."
+      }
+    },
     "agentCalls": {
       "tabs": "Agent-Einstellungen",
       "general": "Allgemein",

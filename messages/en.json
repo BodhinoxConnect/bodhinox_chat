@@ -33979,6 +33979,29 @@
       "saved": "Line saved",
       "saveFailed": "The line could not be saved. Try again."
     },
+    "words": {
+      "title": "Names to hear and say correctly",
+      "hint": "A few important names work best, about 10. Add names of your business, products and places, never of customers. How to say it is optional: write the name as it sounds.",
+      "loading": "Loading the names",
+      "loadFailed": "The names could not be loaded.",
+      "retry": "Try again",
+      "word": "Name",
+      "say": "How to say it: {language}",
+      "entry": "Name {number}",
+      "add": "Add a name",
+      "remove": "Remove name {number}",
+      "full": "The list is full: {max} names.",
+      "saved": "Names saved",
+      "saveFailed": "The names could not be saved. Try again.",
+      "notSetUp": "Save the settings above first, then save the names.",
+      "problems": {
+        "word_invalid": "Enter one line with at least one letter, up to {max} characters.",
+        "say_invalid": "Use letters and spaces only, up to {max} characters.",
+        "word_double": "This name is already in the list.",
+        "word_private": "This looks like a phone number, an email address or another private detail.",
+        "word_protected": "This cannot be used: AI, assistant, human, robot, recorded and 112 always stay as they are."
+      }
+    },
     "agentCalls": {
       "tabs": "Agent settings",
       "general": "General",

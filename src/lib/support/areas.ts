@@ -399,7 +399,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "settings.inbox": { crumbs: ["Inbox"], files: ["src/app/(dashboard)/settings/page.tsx", "src/components/settings/inbox-settings.tsx"] },
   "settings.inbox.working-hours": { crumbs: ["Inbox", "Working hours"], files: ["src/app/(dashboard)/settings/page.tsx", "src/components/settings/inbox/working-hours-card.tsx"] },
   "settings.inbox.routing": { crumbs: ["Inbox", "Routing rules"], files: ["src/app/(dashboard)/settings/page.tsx", "src/components/settings/inbox/routing-rules-card.tsx"] },
-  "settings.voice": { crumbs: ["AI phone calls"], files: ["src/components/voice/voice-settings.tsx", "src/components/voice/voice-lines.tsx", "src/app/(dashboard)/settings/page.tsx"] },
+  "settings.voice": { crumbs: ["AI phone calls"], files: ["src/components/voice/voice-settings.tsx", "src/components/voice/voice-lines.tsx", "src/components/voice/voice-words.tsx", "src/app/(dashboard)/settings/page.tsx"] },
   "settings.inbox.after-resolve": { crumbs: ["Inbox", "After a chat is resolved"], files: ["src/components/settings/inbox-settings.tsx", "src/components/settings/inbox/resolve-card.tsx"] },
   "settings.conversion-events": { crumbs: ["Conversion events"], files: ["src/components/settings/conversion-events-settings.tsx", "src/app/(dashboard)/settings/page.tsx"] },
   "settings.team": { crumbs: ["Team"], files: ["src/components/settings/team-section.tsx", "src/app/(dashboard)/settings/page.tsx"] },

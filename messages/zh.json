@@ -5853,6 +5853,29 @@
       "saved": "线路已保存",
       "saveFailed": "无法保存线路。请重试。"
     },
+    "words": {
+      "title": "需要正确听懂和说出的名称",
+      "hint": "少量重要名称效果最好，大约 10 个。请添加您的企业、产品和地点名称，切勿添加客户姓名。读法为选填：请按读音写出名称。",
+      "loading": "正在加载名称",
+      "loadFailed": "无法加载名称。",
+      "retry": "重试",
+      "word": "名称",
+      "say": "读法：{language}",
+      "entry": "名称 {number}",
+      "add": "添加名称",
+      "remove": "移除名称 {number}",
+      "full": "列表已满：{max} 个名称。",
+      "saved": "名称已保存",
+      "saveFailed": "无法保存名称。请重试。",
+      "notSetUp": "请先保存上面的设置，然后再保存名称。",
+      "problems": {
+        "word_invalid": "请输入一行内容，至少包含一个字母或文字，最多 {max} 个字符。",
+        "say_invalid": "只能使用文字和空格，最多 {max} 个字符。",
+        "word_double": "此名称已在列表中。",
+        "word_private": "这看起来像电话号码、电子邮件地址或其他私人信息。",
+        "word_protected": "无法使用：AI、assistant、human、robot、recorded 和 112 始终保持原样。"
+      }
+    },
     "agentCalls": {
       "tabs": "客服设置",
       "general": "常规",

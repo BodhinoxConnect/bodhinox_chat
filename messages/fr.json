@@ -5853,6 +5853,29 @@
       "saved": "Ligne enregistrée",
       "saveFailed": "Impossible d’enregistrer la ligne. Réessayez."
     },
+    "words": {
+      "title": "Noms à bien entendre et prononcer",
+      "hint": "Quelques noms importants suffisent, environ 10. Ajoutez des noms de votre entreprise, de produits et de lieux, jamais de clients. La prononciation est facultative : écrivez le nom comme il se prononce.",
+      "loading": "Chargement des noms",
+      "loadFailed": "Impossible de charger les noms.",
+      "retry": "Réessayer",
+      "word": "Nom",
+      "say": "Comment le dire : {language}",
+      "entry": "Nom {number}",
+      "add": "Ajouter un nom",
+      "remove": "Supprimer le nom {number}",
+      "full": "La liste est pleine : {max} noms.",
+      "saved": "Noms enregistrés",
+      "saveFailed": "Impossible d’enregistrer les noms. Réessayez.",
+      "notSetUp": "Enregistrez d’abord les paramètres ci-dessus, puis les noms.",
+      "problems": {
+        "word_invalid": "Saisissez une ligne avec au moins une lettre, {max} caractères au maximum.",
+        "say_invalid": "Utilisez uniquement des lettres et des espaces, {max} caractères au maximum.",
+        "word_double": "Ce nom est déjà dans la liste.",
+        "word_private": "Cela ressemble à un numéro de téléphone, une adresse e-mail ou une autre donnée privée.",
+        "word_protected": "Impossible de l’utiliser : AI, assistant, human, robot, recorded et 112 restent toujours tels quels."
+      }
+    },
     "agentCalls": {
       "tabs": "Réglages de l’agent",
       "general": "Général",

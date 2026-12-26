@@ -33979,6 +33979,29 @@
       "saved": "회선을 저장했습니다",
       "saveFailed": "회선을 저장하지 못했습니다. 다시 시도하세요."
     },
+    "words": {
+      "title": "정확히 듣고 말할 이름",
+      "hint": "중요한 이름 몇 개, 약 10개일 때 가장 잘 작동합니다. 비즈니스, 제품, 장소 이름을 추가하고 고객 이름은 절대 추가하지 마세요. 말하는 방법은 선택 사항입니다. 이름을 들리는 대로 적으세요.",
+      "loading": "이름을 불러오는 중",
+      "loadFailed": "이름을 불러올 수 없습니다.",
+      "retry": "다시 시도",
+      "word": "이름",
+      "say": "말하는 방법: {language}",
+      "entry": "이름 {number}",
+      "add": "이름 추가",
+      "remove": "이름 {number} 삭제",
+      "full": "목록이 가득 찼습니다: 이름 {max}개.",
+      "saved": "이름이 저장되었습니다",
+      "saveFailed": "이름을 저장할 수 없습니다. 다시 시도하세요.",
+      "notSetUp": "먼저 위의 설정을 저장한 다음 이름을 저장하세요.",
+      "problems": {
+        "word_invalid": "글자가 하나 이상 있는 한 줄을 최대 {max}자까지 입력하세요.",
+        "say_invalid": "글자와 공백만 최대 {max}자까지 사용하세요.",
+        "word_double": "이 이름은 이미 목록에 있습니다.",
+        "word_private": "전화번호, 이메일 주소 또는 다른 개인 정보로 보입니다.",
+        "word_protected": "사용할 수 없습니다. AI, assistant, human, robot, recorded, 112는 항상 그대로 유지됩니다."
+      }
+    },
     "agentCalls": {
       "tabs": "에이전트 설정",
       "general": "일반",
