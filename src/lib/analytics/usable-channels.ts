@@ -6,7 +6,7 @@
 import { Prisma } from '@prisma/client';
 
 import { ForbiddenError } from '@/lib/auth/errors';
-import type { TenantTransaction } from '@/lib/db/tenant';
+import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { channelAccessSql } from '@/lib/inbox/inbox-scope';
 import { parseInstagramAccountFilter } from '@/lib/instagram/account-filter';
 
@@ -34,6 +34,13 @@ export async function assertReportChannels(tx: TenantTransaction, accountId: str
   await assertChannelUsable(tx, accountId, 'whatsapp', id('number'));
   await assertChannelUsable(tx, accountId, 'instagram', parseInstagramAccountFilter(params.get('account')));
   await assertChannelUsable(tx, accountId, 'webchat', id('widget'));
+}
+
+/** The ids of the workspace's Instagram accounts the member may use, for the account filter of the Instagram reports. */
+export async function usableInstagramAccounts(member: TenantContext): Promise<ReadonlySet<string>> {
+  const rows = await withTenant(member, (tx) => tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT i.id::text AS id FROM instagram_accounts i
+    WHERE i.account_id=${member.accountId}::uuid AND ${channelUsableSql(member.accountId, 'instagram', Prisma.sql`i.id`)}`));
+  return new Set(rows.map((row) => row.id));
 }
 
 export interface ReportNumber {

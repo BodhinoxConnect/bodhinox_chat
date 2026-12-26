@@ -2987,3 +2987,8 @@ Figures per person and number (backlog 315, `b/feat/b06-agent-numbers`): no migr
 - **Known limits:** a chat counts for the number it has now. The median first reply of a line is its own; the lines cannot be added to the person's median.
 - **Watch:** slow `GET /api/analytics/team` answers with `member=` (reports stop after 15 seconds).
 - **Turning it off / rollback:** unset it. The previous image needs nothing. No migration rollback.
+
+One check for the channel filter of the reports (`b/fix/report-number-filter`): no migration, no variable, no new job type or dependency. It works from the deploy on.
+- **Behaviour change:** the reports' filters for number, Instagram account and website widget follow the channels a member is given in Settings > Team, as the inbox does. Owners, admins and members without a limit see what they saw before. Totals without a filter are unchanged.
+- **Check:** as an owner, Analytics > Overview lists every number in its filter. As a member limited to one number, the filter offers All numbers and that number.
+- **Rollback:** the previous image. No migration rollback.

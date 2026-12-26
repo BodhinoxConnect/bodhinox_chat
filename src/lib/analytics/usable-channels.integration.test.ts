@@ -13,7 +13,7 @@ import {
 import { assertChannelUsable, reportNumbers } from './usable-channels';
 
 vi.mock('@/lib/rate-limit', async (original) => ({ ...(await original<typeof import('@/lib/rate-limit')>()), checkRateLimit: async () => ({ success: true }) }));
-vi.mock('@/lib/instagram/config', async (original) => ({ ...(await original<typeof import('@/lib/instagram/config')>()), instagramConfig: () => ({}) }));
+vi.mock('@/lib/instagram/config', async (original) => ({ ...(await original<typeof import('@/lib/instagram/config')>()), instagramConfig: () => ({}), instagramStatus: () => ({ enabled: true }) }));
 
 const CARDS = encodeURIComponent(JSON.stringify([{ id: 'a', measures: ['chats.new'], group: 'channel' }]));
 type Handler = (request: Request) => Promise<Response>;
@@ -149,23 +149,31 @@ describe.skipIf(!fixtureDatabaseUrls())('reports use one shared check for the ch
     for (const value of MALFORMED) expect((await get(agent, report, `widget=${encodeURIComponent(value)}`)).status).toBe(400);
   });
 
-  it('follows the Chats level of a custom role, not its Reports level', async () => {
+  it('follows the Chats level of a custom role, not its Reports level, on every report', async () => {
+    const doors = [...Object.values(NUMBER_REPORTS).map((report) => ({ report, mine: `number=${second}`, other: `number=${main}` })),
+      ...Object.values(ACCOUNT_REPORTS).map((report) => ({ report, mine: `account=${studio}`, other: `account=${shop}` }))];
+    const widgets = Object.values(WIDGET_REPORTS).map((report) => ({ report, mine: '', other: `widget=${widget}` }));
+    const answers = async (which: 'mine' | 'other') => {
+      const seen = new Set<number>();
+      for (const door of [...doors, ...widgets]) seen.add((await get(viewer, door.report, door[which])).status);
+      return [...seen];
+    };
+    // `channels`: Instagram home belongs to that area.
+    const role = (chats: string) => setCustomRole(viewer, { base: 'admin', access: { reports: 'admin', channels: 'admin', chats } });
     try {
-      await limitTo(viewer, { numbers: [second] });
-      await setCustomRole(viewer, { base: 'admin', access: { reports: 'admin', chats: 'agent' } });
+      await limitTo(viewer, { numbers: [second], accounts: [studio] });
+      await role('agent');
       expect(await listed(viewer)).toEqual([{ ...everyNumber()[1], oneOfSeveral: true }]);
-      for (const report of [NUMBER_REPORTS.overview, NUMBER_REPORTS.trends, NUMBER_REPORTS.explore]) {
-        expect((await get(viewer, report, `number=${second}`)).status).toBe(200);
-        expect((await get(viewer, report, `number=${main}`)).status).toBe(403);
-      }
-      await setCustomRole(viewer, { base: 'admin', access: { reports: 'admin', chats: 'admin' } });
+      expect(await answers('mine')).toEqual([200]);
+      expect(await answers('other')).toEqual([403]);
+      await role('admin');
       expect(await listed(viewer)).toEqual(everyNumber());
-      expect((await get(viewer, NUMBER_REPORTS.overview, `number=${main}`)).status).toBe(200);
+      expect(await answers('other')).toEqual([200]);
       await limitTo(viewer, null);
-      await setCustomRole(viewer, { base: 'viewer', access: { reports: 'viewer', chats: 'none' } });
+      await role('none');
       expect(await listed(viewer)).toEqual([]);
+      expect(await answers('other')).toEqual([403]);
       expect((await get(viewer, NUMBER_REPORTS.overview)).status).toBe(200);
-      expect((await get(viewer, NUMBER_REPORTS.overview, `number=${main}`)).status).toBe(403);
     } finally {
       await setCustomRole(viewer, null);
     }
@@ -196,6 +204,15 @@ describe.skipIf(!fixtureDatabaseUrls())('reports use one shared check for the ch
     await limitTo(agent, { webchat: true });
     expect(await widgets(agent)).toEqual([widget]);
     expect(await first(agent)).toBeNull();
+  });
+
+  it('marks the Instagram accounts the member may use', async () => {
+    const { GET } = await import('@/app/api/instagram/status/route');
+    const marks = async (user: FixtureUser) => Object.fromEntries((await (await GET(await signedRequest(user, 'GET', '/api/instagram/status'))).json())
+      .accounts.map((a: { id: string; accessible: boolean }) => [a.id, a.accessible]));
+    for (const user of [owner, agent]) expect(await marks(user)).toEqual({ [shop]: true, [studio]: true });
+    await limitTo(agent, { accounts: [studio] });
+    expect(await marks(agent)).toEqual({ [shop]: false, [studio]: true });
   });
 
   it('leaves the message log file to those who may ask for it', async () => {

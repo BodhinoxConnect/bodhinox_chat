@@ -113,7 +113,7 @@ export function effectiveAccountFilter(accounts: Pick<InstagramAccountOption, 'i
   return accounts.length >= 2 && chosen && accounts.some((a) => a.id === chosen) ? chosen : null;
 }
 
-/** "All accounts" or one account, for a page filter; nothing with one account or fewer. */
+/** "All accounts" or one account the member may use, for a report page; nothing with one account or fewer. */
 export function InstagramAccountFilter({ accounts, value, onChange, className }: {
   accounts: InstagramAccountOption[];
   value: string | null;
@@ -121,9 +121,10 @@ export function InstagramAccountFilter({ accounts, value, onChange, className }:
   className?: string;
 }) {
   const t = useTranslations('Instagram.accountPicker');
-  if (accounts.length < 2) return null;
+  const usable = accounts.filter((a) => a.accessible !== false);
+  if (accounts.length < 2 || !usable.length) return null;
   return (
-    <InstagramAccountSelect accounts={accounts} value={effectiveAccountFilter(accounts, value)} onChange={onChange}
+    <InstagramAccountSelect accounts={usable} value={effectiveAccountFilter(accounts, value)} onChange={onChange}
       emptyLabel={t('allAccounts')} className={cn('sm:w-56', className)} />
   );
 }

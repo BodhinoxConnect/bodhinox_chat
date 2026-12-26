@@ -46,6 +46,7 @@ vi.mock('@/lib/instagram/connection', async (original) => ({
   getInstagramAccountView: async () => { h.calls.push('view'); return view; },
   disconnect: async (_actor: unknown, id: string) => { h.calls.push(`disconnect:${id}`); return { ...view, status: 'disconnected' }; },
 }));
+vi.mock('@/lib/analytics/usable-channels', () => ({ usableInstagramAccounts: async () => new Set<string>() }));
 vi.mock('@/lib/instagram/health', () => ({
   checkHealth: async (accountId: string, id: string) => { h.calls.push(`health:${accountId}:${id}`); return 'active'; },
 }));
