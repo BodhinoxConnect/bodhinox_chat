@@ -85,7 +85,7 @@ interface Member {
   email: string | null;
   avatar_url: string | null;
   role: AccountRole;
-  joined_at: string;
+  joined_at: string | null;
   /** Admins only: customers' numbers are masked for this member. */
   mask_phone_numbers?: boolean;
   /** Admins only: the member's channel list, null for every channel. */
@@ -475,7 +475,7 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
                   {/* Joined date stays desktop-only. The mobile row's
                       vertical density makes the joined date noise. */}
                   <div className="hidden sm:block text-right text-xs text-muted-foreground">
-                    {t('joined', { date: fmtDate(member.joined_at) })}
+                    {member.joined_at && t('joined', { date: fmtDate(member.joined_at) })}
                   </div>
 
                   {/* Actions cluster. On mobile this is its own row
