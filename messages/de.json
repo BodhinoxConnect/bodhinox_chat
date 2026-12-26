@@ -2906,6 +2906,25 @@
         },
         "showList": "{group}: {count}, Liste anzeigen",
         "empty": "Zurzeit ist niemand in dieser Gruppe."
+      },
+      "pauseReason": {
+        "products_unavailable": "Pausiert, weil ein Produkt dieser Kampagne ausgeblendet ist oder nicht mehr im Katalog ihrer Nummer steht. Blenden Sie es wieder ein und klicken Sie auf Fortsetzen, oder duplizieren Sie die Kampagne mit anderen Produkten."
+      }
+    },
+    "wizard": {
+      "chooseTemplate": {
+        "productsUnavailable": "Produktvorlagen können hier nicht verwendet werden."
+      },
+      "personalize": {
+        "products": {
+          "product": "Produkt",
+          "product_list": "Produkte",
+          "catalog": "Produkt, dessen Bild gezeigt wird",
+          "hint": "Alle erhalten dieselben Produkte aus dem Katalog der sendenden Nummer. Wird eines vor dem Senden ausgeblendet, pausiert die Kampagne.",
+          "numberHint": "Jede Nummer hat ihren eigenen Katalog. Wenn Sie eine andere Nummer wählen, wird die Produktauswahl gelöscht.",
+          "required": "Wählen Sie ein Produkt, um fortzufahren.",
+          "listRequired": "Geben Sie jedem Abschnitt einen Titel und mindestens ein Produkt."
+        }
       }
     }
   },
@@ -2913,6 +2932,18 @@
     "pageTitle": "Einstellungen",
     "pageDesc": "Alles an einem Ort: Ihr Konto und Ihr Workspace. Wählen Sie einen Bereich aus, um ihn zu verwalten.",
     "sectionsNav": "Einstellungsbereiche",
+    "templates": {
+      "kinds": {
+        "product": "Ein Produkt",
+        "product_list": "Mehrere Produkte",
+        "catalog": "Ganzer Katalog"
+      },
+      "kindHints": {
+        "product": "Ein Produkt aus Ihrem Katalog mit Bild und Preis. Sie wählen es beim Erstellen der Kampagne.",
+        "product_list": "Bis zu 30 Produkte in bis zu 10 Abschnitten. Sie wählen sie beim Erstellen der Kampagne.",
+        "catalog": "Ein Button, der Ihren ganzen Katalog öffnet. Beim Erstellen der Kampagne wählen Sie, von welchem Produkt das Bild gezeigt wird."
+      }
+    },
     "sections": {
       "overview": "Übersicht",
       "profile": "Ihr Profil",
@@ -3430,6 +3461,20 @@
     "notFoundTitle": "Seite nicht gefunden",
     "notFoundDesc": "Der Link ist möglicherweise falsch geschrieben oder veraltet."
   },
+  "Validation": {
+    "templates": {
+      "productsRequired": "Wählen Sie die Produkte dieser Vorlage: Sie kann nur mit einer Kampagne gesendet werden.",
+      "productCategory": "Produktvorlagen müssen die Kategorie Marketing verwenden.",
+      "productNoButtons": "Produktvorlagen haben einen festen Button von WhatsApp; entfernen Sie die anderen Buttons.",
+      "productNoHeader": "Diese Produktvorlage kann keine Kopfzeile haben: WhatsApp zeigt das Produktbild.",
+      "productListHeader": "Eine Vorlage mit mehreren Produkten braucht eine Kopfzeile mit Text.",
+      "productHeaderVariable": "Die Kopfzeile einer Produktvorlage darf keine Variable enthalten."
+    },
+    "templateSend": {
+      "productsOnlyCampaign": "Produktvorlagen können nur mit einer Kampagne gesendet werden; dort werden die Produkte gewählt.",
+      "productsInvalid": "Wählen Sie bis zu 30 Produkte in bis zu 10 Abschnitten, jedes Produkt nur einmal und Abschnittstitel mit höchstens 24 Zeichen."
+    }
+  },
   "PageSearch": {
     "title": "Suche",
     "description": "Seiten, Kontakte, Bestellungen, Produkte und Buchungen finden.",
@@ -3558,6 +3603,15 @@
       "keep": "Nachricht behalten und als gelöscht markieren",
       "save": "Speichern",
       "saved": "Einstellung für gelöschte Nachrichten gespeichert"
+    }
+  },
+  "Templates": {
+    "studio": {
+      "preview": {
+        "media": {
+          "product": "Produkt"
+        }
+      }
     }
   },
   "FormMessages": {
@@ -5510,6 +5564,9 @@
         "customRoleNotFound": "Rolle nicht gefunden",
         "ownerOnly": "Das kann nur der Inhaber des Arbeitsbereichs, weil die Rolle auf Admin basiert"
       }
+    },
+    "templates": {
+      "productTemplatesOff": "Produktvorlagen sind nicht verfügbar."
     }
   },
   "Platform": {

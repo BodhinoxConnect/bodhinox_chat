@@ -2906,6 +2906,25 @@
         },
         "showList": "{group}：{count}，显示列表",
         "empty": "目前此分组中没有人。"
+      },
+      "pauseReason": {
+        "products_unavailable": "已暂停：此营销活动中有商品被隐藏，或已不在其号码的目录中。请重新显示该商品并点击“继续”，或用其他商品复制此活动。"
+      }
+    },
+    "wizard": {
+      "chooseTemplate": {
+        "productsUnavailable": "此处不能使用商品模板。"
+      },
+      "personalize": {
+        "products": {
+          "product": "商品",
+          "product_list": "商品",
+          "catalog": "显示其图片的商品",
+          "hint": "所有人收到相同的商品，来自发送号码的目录。如果发送前有商品被隐藏，活动会暂停。",
+          "numberHint": "每个号码都有自己的目录。选择其他号码会清除已选商品。",
+          "required": "请选择一个商品以继续。",
+          "listRequired": "请为每个分组填写标题并至少选择一个商品。"
+        }
       }
     }
   },
@@ -2913,6 +2932,18 @@
     "pageTitle": "设置",
     "pageDesc": "您的账户和工作区设置都在这里。选择一个部分进行管理。",
     "sectionsNav": "设置分区",
+    "templates": {
+      "kinds": {
+        "product": "单个商品",
+        "product_list": "多个商品",
+        "catalog": "完整目录"
+      },
+      "kindHints": {
+        "product": "展示目录中的一个商品及其图片和价格。在创建活动时选择。",
+        "product_list": "最多 10 个分组，共 30 个商品。在创建活动时选择。",
+        "catalog": "一个可打开整个目录的按钮。在创建活动时选择显示哪个商品的图片。"
+      }
+    },
     "sections": {
       "overview": "概览",
       "profile": "您的个人资料",
@@ -3430,6 +3461,20 @@
     "notFoundTitle": "未找到页面",
     "notFoundDesc": "链接可能有误或已过时。"
   },
+  "Validation": {
+    "templates": {
+      "productsRequired": "请选择此模板的商品：它只能通过营销活动发送。",
+      "productCategory": "商品模板必须使用“营销”类别。",
+      "productNoButtons": "商品模板有一个由 WhatsApp 固定的按钮；请删除其他按钮。",
+      "productNoHeader": "此商品模板不能有页眉：WhatsApp 会显示商品图片。",
+      "productListHeader": "包含多个商品的模板需要文本页眉。",
+      "productHeaderVariable": "商品模板的页眉不能包含变量。"
+    },
+    "templateSend": {
+      "productsOnlyCampaign": "商品模板只能通过营销活动发送，并在活动中选择商品。",
+      "productsInvalid": "请选择最多 30 个商品，分为最多 10 个分组，每个商品只能选一次，分组标题最多 24 个字符。"
+    }
+  },
   "PageSearch": {
     "title": "搜索",
     "description": "查找页面、联系人、订单、商品和预订。",
@@ -3558,6 +3603,15 @@
       "keep": "保留消息并标记为已删除",
       "save": "保存",
       "saved": "已删除消息的设置已保存"
+    }
+  },
+  "Templates": {
+    "studio": {
+      "preview": {
+        "media": {
+          "product": "商品"
+        }
+      }
     }
   },
   "FormMessages": {
@@ -5510,6 +5564,9 @@
         "customRoleNotFound": "未找到角色",
         "ownerOnly": "此角色基于管理员，因此只有工作区所有者可以执行此操作"
       }
+    },
+    "templates": {
+      "productTemplatesOff": "商品模板不可用。"
     }
   },
   "Platform": {

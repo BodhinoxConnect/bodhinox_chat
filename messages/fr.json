@@ -2906,6 +2906,25 @@
         },
         "showList": "{group} : {count}, afficher la liste",
         "empty": "Personne n'est dans ce groupe pour le moment."
+      },
+      "pauseReason": {
+        "products_unavailable": "En pause, car un produit de cette campagne est masqué ou n’est plus dans le catalogue de son numéro. Affichez-le de nouveau et cliquez sur Reprendre, ou dupliquez la campagne avec d’autres produits."
+      }
+    },
+    "wizard": {
+      "chooseTemplate": {
+        "productsUnavailable": "Les modèles de produits ne peuvent pas être utilisés ici."
+      },
+      "personalize": {
+        "products": {
+          "product": "Produit",
+          "product_list": "Produits",
+          "catalog": "Produit dont l’image est affichée",
+          "hint": "Tout le monde reçoit les mêmes produits, issus du catalogue du numéro d’envoi. Si l’un d’eux est masqué avant l’envoi, la campagne se met en pause.",
+          "numberHint": "Chaque numéro a son propre catalogue. Choisir un autre numéro efface les produits choisis.",
+          "required": "Choisissez un produit pour continuer.",
+          "listRequired": "Donnez à chaque section un titre et au moins un produit."
+        }
       }
     }
   },
@@ -2913,6 +2932,18 @@
     "pageTitle": "Paramètres",
     "pageDesc": "Tout au même endroit : votre compte et votre espace de travail. Choisissez une section à gérer.",
     "sectionsNav": "Sections des paramètres",
+    "templates": {
+      "kinds": {
+        "product": "Un produit",
+        "product_list": "Plusieurs produits",
+        "catalog": "Catalogue complet"
+      },
+      "kindHints": {
+        "product": "Un produit de votre catalogue avec son image et son prix. Vous le choisissez en créant la campagne.",
+        "product_list": "Jusqu’à 30 produits dans 10 sections au maximum. Vous les choisissez en créant la campagne.",
+        "catalog": "Un bouton qui ouvre tout votre catalogue. En créant la campagne, vous choisissez le produit dont l’image est affichée."
+      }
+    },
     "sections": {
       "overview": "Vue d’ensemble",
       "profile": "Votre profil",
@@ -3430,6 +3461,20 @@
     "notFoundTitle": "Page introuvable",
     "notFoundDesc": "Le lien est peut-être mal saisi ou obsolète."
   },
+  "Validation": {
+    "templates": {
+      "productsRequired": "Choisissez les produits de ce modèle : il ne peut être envoyé que par une campagne.",
+      "productCategory": "Les modèles de produits doivent utiliser la catégorie Marketing.",
+      "productNoButtons": "Les modèles de produits ont un bouton fixe de WhatsApp ; supprimez les autres boutons.",
+      "productNoHeader": "Ce modèle de produit ne peut pas avoir d’en-tête : WhatsApp affiche l’image du produit.",
+      "productListHeader": "Un modèle avec plusieurs produits a besoin d’un en-tête de texte.",
+      "productHeaderVariable": "L’en-tête d’un modèle de produit ne peut pas contenir de variable."
+    },
+    "templateSend": {
+      "productsOnlyCampaign": "Les modèles de produits ne peuvent être envoyés que par une campagne, où les produits sont choisis.",
+      "productsInvalid": "Choisissez jusqu’à 30 produits dans 10 sections au maximum, chaque produit une seule fois et des titres de section de 24 caractères au plus."
+    }
+  },
   "PageSearch": {
     "title": "Recherche",
     "description": "Trouvez des pages, contacts, commandes, produits et réservations.",
@@ -3558,6 +3603,15 @@
       "keep": "Conserver le message et le marquer comme supprimé",
       "save": "Enregistrer",
       "saved": "Paramètre des messages supprimés enregistré"
+    }
+  },
+  "Templates": {
+    "studio": {
+      "preview": {
+        "media": {
+          "product": "Produit"
+        }
+      }
     }
   },
   "FormMessages": {
@@ -5510,6 +5564,9 @@
         "customRoleNotFound": "Rôle introuvable",
         "ownerOnly": "Seul le propriétaire de l’espace de travail peut le faire, car le rôle est basé sur admin"
       }
+    },
+    "templates": {
+      "productTemplatesOff": "Les modèles de produits ne sont pas disponibles."
     }
   },
   "Platform": {

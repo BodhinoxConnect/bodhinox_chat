@@ -96,6 +96,8 @@ export async function getNoticeTemplates(ctx: TenantContext): Promise<NoticeTemp
       SELECT DISTINCT name, language, upper(category) AS category FROM message_templates
       WHERE account_id=${ctx.accountId}::uuid AND upper(coalesce(status,''))='APPROVED' AND language IS NOT NULL
         AND upper(coalesce(category,'')) IN ('UTILITY','MARKETING')
+        -- Product templates (backlog 75) are sent from a campaign only.
+        AND template_kind NOT IN ('product','product_list','catalog')
       ORDER BY name, language LIMIT 500`;
     return {
       settings: NOTICE_TEMPLATE_KINDS.map((kind) => {

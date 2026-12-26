@@ -3193,6 +3193,7 @@
       "pauseReason": {
         "spam_limit": "Pausada pelo limite de spam da Meta (131048): muitas mensagens recentes deste número não tiveram interação. Aguarde a qualidade se recuperar antes de retomar e envie para menos pessoas por dia.",
         "payment_issue": "Pausada por um problema de pagamento na sua conta do WhatsApp Business (131042). A Meta cobra você diretamente: corrija a forma de pagamento no WhatsApp Manager e depois retome.",
+        "products_unavailable": "Pausada porque um produto desta campanha está oculto ou não está mais no catálogo do seu número. Mostre-o novamente e clique em Retomar ou duplique a campanha com outros produtos.",
         "template_unavailable": "Pausada porque a Meta pausou, desativou ou rejeitou o modelo desta campanha. Retome quando a Meta aprová-lo novamente ou duplique a campanha com um modelo aprovado.",
         "token_invalid": "Pausada porque a Meta recusou o token de acesso deste número (expirado ou revogado). Reconecte o número com o Facebook em Configurações, WhatsApp, e depois retome.",
         "awaiting_template": "Aguardando a Meta aprovar o modelo desta campanha. Ela começa a ser enviada sozinha assim que o modelo for aprovado. Se a Meta rejeitar o modelo, corrija e reenvie para análise, ou cancele esta campanha.",
@@ -3243,7 +3244,8 @@
         "waitingTitle": "Aguardando aprovação",
         "checkStatus": "Verificar status",
         "waitingHint": "A Meta analisa modelos novos, geralmente em minutos. Depois de aprovado, ele aparece abaixo para escolher.",
-        "pendingSendsOnApproval": "Em análise. Você pode preparar a campanha agora; ela é enviada quando a Meta aprovar o modelo."
+        "pendingSendsOnApproval": "Em análise. Você pode preparar a campanha agora; ela é enviada quando a Meta aprovar o modelo.",
+        "productsUnavailable": "Modelos de produto não podem ser usados aqui."
       },
       "selectAudience": {
         "title": "Selecionar público",
@@ -3398,7 +3400,16 @@
         "mediaSame": "Igual para todos",
         "mediaPerPerson": "Um por pessoa, de uma coluna do CSV",
         "mediaColumnLabel": "Coluna com os links",
-        "mediaColumnHint": "Cada célula contém um link https público direto para o arquivo: {formats}, até {max} MB. Pessoas sem um link que funcione são puladas."
+        "mediaColumnHint": "Cada célula contém um link https público direto para o arquivo: {formats}, até {max} MB. Pessoas sem um link que funcione são puladas.",
+        "products": {
+          "product": "Produto",
+          "product_list": "Produtos",
+          "catalog": "Produto cuja imagem é exibida",
+          "hint": "Todos recebem os mesmos produtos, do catálogo do número que envia. Se um deles for ocultado antes do envio, a campanha é pausada.",
+          "numberHint": "Cada número tem seu próprio catálogo. Escolher outro número limpa os produtos escolhidos.",
+          "required": "Escolha um produto para continuar.",
+          "listRequired": "Dê a cada seção um título e pelo menos um produto."
+        }
       },
       "scheduleSend": {
         "title": "Revisar e enviar",
@@ -6514,13 +6525,19 @@
         "standard": "Padrão",
         "carousel": "Carrossel",
         "authentication": "Autenticação",
-        "limited_time_offer": "Oferta por tempo limitado"
+        "limited_time_offer": "Oferta por tempo limitado",
+        "product": "Um produto",
+        "product_list": "Vários produtos",
+        "catalog": "Catálogo completo"
       },
       "kindHints": {
         "standard": "Texto com cabeçalho, rodapé e botões opcionais.",
         "carousel": "Uma mensagem curta seguida de 2 a 10 cartões deslizáveis, cada um com mídia e botões.",
         "authentication": "Um código de uso único com botão de copiar. O WhatsApp escreve o texto da mensagem.",
-        "limited_time_offer": "Uma promoção com um banner de oferta e uma contagem regressiva opcional até o fim."
+        "limited_time_offer": "Uma promoção com um banner de oferta e uma contagem regressiva opcional até o fim.",
+        "product": "Um produto do seu catálogo com imagem e preço. Você o escolhe ao criar a campanha.",
+        "product_list": "Até 30 produtos em até 10 seções. Você os escolhe ao criar a campanha.",
+        "catalog": "Um botão que abre todo o seu catálogo. Ao criar a campanha, você escolhe de qual produto a imagem é exibida."
       },
       "dialogDraftTitle": "Editar rascunho",
       "preview": "Pré-visualização",
@@ -10594,7 +10611,13 @@
       "authOneTapApps": "O preenchimento com um toque precisa de 1 a {max} apps Android.",
       "authOneTapPackage": "App {n}: informe um nome de pacote Android válido, como com.example.app (no máximo {max} caracteres).",
       "authOneTapHash": "App {n}: o hash da assinatura deve ter exatamente {length} caracteres: letras, números, +, / ou =.",
-      "authOneTapDuplicate": "O app {n} está repetido."
+      "authOneTapDuplicate": "O app {n} está repetido.",
+      "productsRequired": "Escolha os produtos deste modelo: ele só pode ser enviado por uma campanha.",
+      "productCategory": "Modelos de produto devem usar a categoria Marketing.",
+      "productNoButtons": "Modelos de produto têm um botão fixo do WhatsApp; remova os outros botões.",
+      "productNoHeader": "Este modelo de produto não pode ter cabeçalho: o WhatsApp mostra a imagem do produto.",
+      "productListHeader": "Um modelo com vários produtos precisa de um cabeçalho de texto.",
+      "productHeaderVariable": "O cabeçalho de um modelo de produto não pode conter uma variável."
     },
     "interactive": {
       "buttonCount": "A mensagem interativa com botões exige de 1 a {max} botões (tem {got}).",
@@ -10635,7 +10658,9 @@
       "authCodeInvalid": "Digite o código de uso único.",
       "authCodeTooLong": "O código de uso único pode ter no máximo {max} caracteres.",
       "flowOfferMinutes": "Informe quantos minutos a oferta dura, de 1 a {max}.",
-      "cardValueEmpty": "Cartão {card}: o valor {n} está vazio."
+      "cardValueEmpty": "Cartão {card}: o valor {n} está vazio.",
+      "productsOnlyCampaign": "Modelos de produto só podem ser enviados por uma campanha, onde os produtos são escolhidos.",
+      "productsInvalid": "Escolha até 30 produtos em até 10 seções, cada produto uma única vez e com títulos de seção de no máximo 24 caracteres."
     },
     "forms": {
       "notObject": "A definição do formulário é inválida.",
@@ -11288,7 +11313,8 @@
         "variables_changed": "A IA mudou suas variáveis, então seu texto foi mantido. Tente de novo.",
         "facts_changed": "A IA mudou um link, um número ou a ordem das variáveis, então seu texto foi mantido. Tente de novo.",
         "too_long": "O texto da IA ficou longo demais para um modelo, então o seu foi mantido. Tente Mais curto."
-      }
+      },
+      "productTemplatesOff": "Os modelos de produto não estão disponíveis."
     },
     "formsEndpoint": {
       "required": "{label} é obrigatório.",
@@ -12035,7 +12061,8 @@
           "image": "Imagem",
           "video": "Vídeo",
           "document": "Documento",
-          "location": "Localização"
+          "location": "Localização",
+          "product": "Produto"
         },
         "authBody": "{code} é o seu código de verificação.",
         "authSecurity": "Para sua segurança, não compartilhe este código.",

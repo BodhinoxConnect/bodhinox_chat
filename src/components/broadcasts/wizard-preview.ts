@@ -64,6 +64,8 @@ export function previewTemplate(
   template: MessageTemplate,
   variables: Record<string, PreviewMapping>,
   sample: PreviewSample,
+  /** The first chosen product of a product template: WhatsApp shows its picture. */
+  productName?: string,
 ): TemplateDraftInput {
   const base = template as unknown as TemplateDraftInput;
   const stored = template.sample_values?.body ?? [];
@@ -85,5 +87,6 @@ export function previewTemplate(
     language: template.language ?? 'en_US',
     sample_values: { ...(template.sample_values ?? {}), body },
     ...(base.cards ? { cards } : {}),
+    ...(productName ? { product_name: productName } : {}),
   };
 }

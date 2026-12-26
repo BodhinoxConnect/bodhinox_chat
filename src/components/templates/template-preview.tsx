@@ -11,10 +11,12 @@ import {
   Phone,
   PhoneCall,
   Reply,
+  ShoppingBag,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { TemplateButton } from '@/types';
 import { cn } from '@/lib/utils';
+import { isProductTemplateKind, PRODUCT_TEMPLATE_BUTTONS } from '@/lib/whatsapp/product-templates';
 import { PHONE_SKIN } from '@/components/flows/phone-frame';
 import { mediaFileName, previewSegments } from './template-studio-helpers';
 import type { TemplateDraftInput } from './types';
@@ -54,10 +56,13 @@ function VarText({
 function MediaPlaceholder({
   type,
   url,
+  name,
   className,
 }: {
-  type: 'image' | 'video' | 'document' | 'location';
+  type: 'image' | 'video' | 'document' | 'location' | 'product';
   url?: string;
+  /** The product's name. */
+  name?: string;
   className?: string;
 }) {
   const t = useTranslations('Templates.studio.preview');
@@ -68,10 +73,12 @@ function MediaPlaceholder({
         ? Film
         : type === 'document'
           ? FileText
-          : MapPin;
+          : type === 'product'
+            ? ShoppingBag
+            : MapPin;
   // Only the file name of a supplied URL is shown: previews never load
   // remote media, so a draft cannot trigger requests to arbitrary hosts.
-  const fileName = mediaFileName(url);
+  const fileName = name ?? mediaFileName(url);
   return (
     <div
       className={cn(
@@ -88,7 +95,7 @@ function MediaPlaceholder({
   );
 }
 
-function ButtonRow({ button }: { button: TemplateButton }) {
+function ButtonRow({ button }: { button: TemplateButton | { type: 'PRODUCTS'; text: string } }) {
   const Icon =
     button.type === 'URL'
       ? ExternalLink
@@ -98,7 +105,9 @@ function ButtonRow({ button }: { button: TemplateButton }) {
           ? Copy
           : button.type === 'VOICE_CALL'
             ? PhoneCall
-            : Reply;
+            : button.type === 'PRODUCTS'
+              ? ShoppingBag
+              : Reply;
   return (
     <div className="flex items-center justify-center gap-1.5 border-t border-border/60 py-1.5 text-xs font-semibold text-primary">
       <Icon className="size-3.5" aria-hidden />
@@ -173,6 +182,11 @@ export function TemplatePreview({ template, bare = false }: {
   return (
     <div className={bare ? undefined : 'rounded-xl bg-muted p-3'} aria-label={t('label')}>
       <div className={cn('max-w-[18rem] overflow-hidden rounded-[4px_14px_14px_14px] text-sm', bare ? PHONE_SKIN.whatsapp.incoming : 'bg-card shadow-sm')}>
+        {isProductTemplateKind(kind) && (
+          <div className="p-1">
+            <MediaPlaceholder type="product" name={template.product_name} />
+          </div>
+        )}
         {header}
         {kind === 'limited_time_offer' && template.lto && (
           <div className="mx-1 mt-1 flex items-center gap-2 rounded-md bg-muted px-2 py-1.5">
@@ -204,6 +218,7 @@ export function TemplatePreview({ template, bare = false }: {
         {(template.buttons ?? []).map((b, i) => (
           <ButtonRow key={i} button={b} />
         ))}
+        {isProductTemplateKind(kind) && <ButtonRow button={{ type: 'PRODUCTS', text: PRODUCT_TEMPLATE_BUTTONS[kind].text }} />}
       </div>
       {kind === 'carousel' && (
         <div

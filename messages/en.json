@@ -3244,7 +3244,8 @@
         "waitingTitle": "Waiting for approval",
         "checkStatus": "Check status",
         "waitingHint": "Meta reviews new templates, usually within minutes. Once approved, it appears below to pick.",
-        "pendingSendsOnApproval": "In review. You can set the campaign up now; it sends when Meta approves the template."
+        "pendingSendsOnApproval": "In review. You can set the campaign up now; it sends when Meta approves the template.",
+        "productsUnavailable": "Product templates cannot be used here."
       },
       "selectAudience": {
         "title": "Select audience",
@@ -3399,7 +3400,16 @@
         "mediaSame": "Same for everyone",
         "mediaPerPerson": "One per person, from a CSV column",
         "mediaColumnLabel": "Column with the links",
-        "mediaColumnHint": "Each cell holds a public https link straight to the file: {formats}, up to {max} MB. People without a working link are skipped."
+        "mediaColumnHint": "Each cell holds a public https link straight to the file: {formats}, up to {max} MB. People without a working link are skipped.",
+        "products": {
+          "product": "Product",
+          "product_list": "Products",
+          "catalog": "Product whose picture is shown",
+          "hint": "Everyone gets the same products, from the catalogue of the sending number. If one is hidden before the campaign is sent, the campaign pauses.",
+          "numberHint": "Each number has its own catalogue. Choosing another number clears the chosen products.",
+          "required": "Choose a product to continue.",
+          "listRequired": "Give every section a title and at least one product."
+        }
       },
       "scheduleSend": {
         "title": "Review and send",
@@ -12051,7 +12061,8 @@
           "image": "Image",
           "video": "Video",
           "document": "Document",
-          "location": "Location"
+          "location": "Location",
+          "product": "Product"
         },
         "authBody": "{code} is your verification code.",
         "authSecurity": "For your security, do not share this code.",

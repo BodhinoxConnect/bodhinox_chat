@@ -42,7 +42,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { isProductTemplateKind } from '@/lib/whatsapp/product-templates';
+import { isProductTemplateKind, PRODUCT_TEMPLATE_LIMITS } from '@/lib/whatsapp/product-templates';
 import type { MessageTemplate, TemplateButton, TemplateKind } from '@/types';
 import { callHoursPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import { TEMPLATE_TTL_PRESETS, templateTtlUiEnabled } from '@/lib/whatsapp/template-ttl';
@@ -108,6 +108,8 @@ export interface TemplateEditorDialogProps {
   whatsappConfigId?: string | null;
   /** Offer the one-tap autofill code (v3.1-d); a stored one-tap template shows its settings either way. */
   oneTapEnabled?: boolean;
+  /** Offer the product templates (backlog 75); a stored one shows its kind either way. */
+  productsEnabled?: boolean;
 }
 
 /**
@@ -127,6 +129,7 @@ export function TemplateEditorDialog({
   onRefresh,
   whatsappConfigId = null,
   oneTapEnabled = false,
+  productsEnabled = false,
 }: TemplateEditorDialogProps) {
   const t = useTranslations('Settings.templates');
   const categoryLabel = (category: string) =>
@@ -358,6 +361,8 @@ export function TemplateEditorDialog({
     ? CATEGORIES_BY_KIND[kind]
     : [...CATEGORIES_BY_KIND[kind], form.category];
   const maxButtons = maxButtonsFor(kind);
+  const maxBody = kind === 'limited_time_offer' ? TEMPLATE_LIMITS.ltoBodyMaxLength
+    : kind === 'product' ? PRODUCT_TEMPLATE_LIMITS.productBody : TEMPLATE_LIMITS.bodyMaxLength;
   const headerLabel: Record<HeaderFormat, string> = {
     none: t('headerNone'),
     text: t('headerText'),
@@ -408,7 +413,7 @@ export function TemplateEditorDialog({
                   setForm((prev) => withTemplateKind(prev, k));
                   setUndoBody(null);
                 }}
-                options={TEMPLATE_KINDS.filter((k) => k === kind || !isProductTemplateKind(k)).map((k) => ({ value: k, label: kindLabel[k], disabled: (isEdit && kind !== k) || rewriting !== null }))}
+                options={TEMPLATE_KINDS.filter((k) => k === kind || productsEnabled || !isProductTemplateKind(k)).map((k) => ({ value: k, label: kindLabel[k], disabled: (isEdit && kind !== k) || rewriting !== null }))}
               />
               <p className="px-1 text-xs text-muted-foreground">{isEdit ? t('kindFixed') : kindHint[kind]}</p>
             </div>
@@ -602,11 +607,30 @@ export function TemplateEditorDialog({
                   </div>
                 )}
 
+                {/* A list of products always has a text header, and it holds no variable. */}
+                {kind === 'product_list' && (
+                  <div className="space-y-2 px-4 py-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <Label htmlFor="template-list-header" className="text-[15px] font-normal">{t('headerTextLabel')}</Label>
+                      <span aria-hidden className="text-xs tabular-nums text-muted-foreground">
+                        {form.header_content.length} / {TEMPLATE_LIMITS.headerTextMaxLength}
+                      </span>
+                    </div>
+                    <Input
+                      id="template-list-header"
+                      value={form.header_content}
+                      onChange={(e) => patch({ header_content: e.target.value })}
+                      maxLength={TEMPLATE_LIMITS.headerTextMaxLength}
+                      className={inputCls}
+                    />
+                  </div>
+                )}
+
                 <div className="space-y-2 px-4 py-3">
                   <div className="flex items-center justify-between gap-3">
                     <Label htmlFor="template-body" className="text-[15px] font-normal">{t('bodyText')}</Label>
                     <span aria-hidden className="text-xs tabular-nums text-muted-foreground">
-                      {form.body_text.length} / {kind === 'limited_time_offer' ? TEMPLATE_LIMITS.ltoBodyMaxLength : TEMPLATE_LIMITS.bodyMaxLength}
+                      {form.body_text.length} / {maxBody}
                     </span>
                   </div>
                   <Textarea
@@ -619,11 +643,7 @@ export function TemplateEditorDialog({
                     }}
                     readOnly={rewriting !== null}
                     rows={5}
-                    maxLength={
-                      kind === 'limited_time_offer'
-                        ? TEMPLATE_LIMITS.ltoBodyMaxLength
-                        : TEMPLATE_LIMITS.bodyMaxLength
-                    }
+                    maxLength={maxBody}
                     className={`${inputCls} resize-none`}
                   />
                   {aiTools && (kind === 'standard' || kind === 'limited_time_offer') && (
@@ -657,7 +677,7 @@ export function TemplateEditorDialog({
                   <TemplateStructureList issues={structureIssues} />
                 </div>
 
-                {kind === 'standard' && (
+                {(kind === 'standard' || isProductTemplateKind(kind)) && (
                   <Row label={t('footer')} htmlFor="template-footer">
                     <Input
                       id="template-footer"

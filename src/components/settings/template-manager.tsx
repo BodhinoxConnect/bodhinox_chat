@@ -761,6 +761,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
           editingStatus={editor.editingStatus}
           whatsappConfigId={numberId}
           oneTapEnabled={organise.oneTap}
+          productsEnabled={organise.products}
           onRefresh={fetchTemplates}
         />
       )}

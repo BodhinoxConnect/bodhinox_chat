@@ -8,6 +8,7 @@ import type { AbHoldoutChoice, LinkTags } from '@/lib/broadcast-create';
 import type { OrderListItem } from '@/lib/commerce/orders';
 import type { CampaignCostStatus, WorkspaceCost } from './cost-cap-flag';
 import type { MissingValueMode } from './personalise-flag';
+import type { CampaignProductChoice } from './campaign-products';
 
 export interface InstagramAudienceCount {
   onInstagram: number;
@@ -156,6 +157,14 @@ export async function fetchCampaignPersonalise(): Promise<CampaignPersonalise | 
   } catch {
     return null;
   }
+}
+
+/** The products a campaign from this number can show (backlog 75); none given is the default number. */
+export async function fetchCampaignProducts({ q, whatsappConfigId }: { q: string; whatsappConfigId?: string }): Promise<{ products: CampaignProductChoice[] }> {
+  const params = new URLSearchParams({ q, ...(whatsappConfigId ? { whatsapp_config_id: whatsappConfigId } : {}) });
+  const res = await authFetch(`/api/broadcasts/products?${params}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`products ${res.status}`);
+  return await res.json() as { products: CampaignProductChoice[] };
 }
 
 /** Save pasted numbers as contacts and one list. */

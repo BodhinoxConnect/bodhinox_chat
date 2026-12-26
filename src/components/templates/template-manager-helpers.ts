@@ -315,7 +315,9 @@ export function withTemplateKind(form: TemplateFormData, kind: TemplateKind): Te
     ...form,
     template_kind: kind,
     category: categories.includes(form.category) ? form.category : categories[0],
+    // A list of products always has a text header; one left empty does not come along to another kind.
     header_format: HEADER_FORMATS_BY_KIND[kind].includes(form.header_format)
+      && !(form.template_kind === 'product_list' && kind !== 'product_list' && !form.header_content.trim())
       ? form.header_format
       : HEADER_FORMATS_BY_KIND[kind][0],
     // Each category has its own range.
