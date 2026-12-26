@@ -511,7 +511,7 @@ async function respondToInstagramConsent(input:MessageInput,keyword:ConsentKeywo
   });
   const flowId=keyword==="opt_out" ? consent.opt_out_flow_id : consent.opt_in_flow_id;
   if(flowId) await stage(`consent_flow:${keyword}`,()=>startFlowById({accountId:input.accountId,flowId,userId:input.userId,
-    contactId:input.contactId,conversationId:input.conversationId,
+    contactId:input.contactId,conversationId:input.conversationId,entryLimit:false,
     message:{kind:"text",text:input.contentText??"",meta_message_id:input.metaMessageId}}));
 }
 

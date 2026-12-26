@@ -1,11 +1,14 @@
 // Flow engine, run group: moved out of engine.ts (batch 5) without changes; engine.ts re-exports the public names.
 import { instagramFactsFrom, normalizeTestUsername, type InstagramInboundFacts } from "../triggers";
 import { getWorkerPrisma } from "@/lib/db/prisma";
-import { withTenant } from "@/lib/db/tenant";
+import { withTenant, type TenantTransaction } from "@/lib/db/tenant";
+import { dataError } from "@/lib/data/errors";
 import { effectiveFlow, loadVersion, versionNodeMap, type EffectiveFlow } from "../versions";
 import { databaseAdmin } from "../admin-client";
+import { flowEntryLimitEnabled } from "../extra-steps-flag";
+import { resolveFallbackPolicy } from "../fallback";
 import { scopeIncludes, triggerAvailableOn, type ConversationChannel } from "@/lib/channels/capabilities";
-import { type FlowNodeRow, type FlowRow, type FlowRunRow, type TriggerFrequency } from "../types";
+import { type FlowEntryLimit, type FlowNodeRow, type FlowRow, type FlowRunRow, type TriggerFrequency } from "../types";
 
 export type AdminClient = ReturnType<typeof databaseAdmin>;
 
@@ -270,4 +273,79 @@ export async function frequencyAllows(db: AdminClient, accountId: string, flowId
   const { count, error } = await db.from("flow_runs").select("id", { count: "exact", head: true })
     .eq("account_id", accountId).eq("flow_id", flowId).eq("contact_id", contactId).gte("started_at", since);
   return !error && (count ?? 0) === 0;
+}
+
+/**
+ * How often one person may enter `flow` (A05, feature 121), or undefined when nothing limits it: no limit
+ * set, the switch off, or a test run of a draft (it runs on no version). The only place that asks the
+ * switch, so a trigger whose limit must always hold is let through here.
+ */
+export function flowEntryLimit(flow: EffectiveFlow): FlowEntryLimit | undefined {
+  if (!flow.version_id || !flowEntryLimitEnabled()) return undefined;
+  return resolveFallbackPolicy(flow.fallback_policy).entry_limit;
+}
+
+/** Whether the contact started this flow within `limit`. Test runs of a draft (no version) do not count; `exceptRunId` is the run being started. */
+async function enteredWithin(tx: TenantTransaction, accountId: string, flowId: string, contactId: string, limit: FlowEntryLimit,
+  exceptRunId: string | null = null): Promise<boolean> {
+  const hours = limit === "once_ever" ? null : limit;
+  const [row] = await tx.$queryRaw<{ entered: boolean }[]>`SELECT EXISTS(SELECT 1 FROM flow_runs
+    WHERE account_id=${accountId}::uuid AND flow_id=${flowId}::uuid AND contact_id=${contactId}::uuid AND flow_version_id IS NOT NULL
+      AND (${hours}::int IS NULL OR started_at > now() - make_interval(hours => ${hours}::int))
+      AND (${exceptRunId}::uuid IS NULL OR id <> ${exceptRunId}::uuid)) AS entered`;
+  return row?.entered !== false;
+}
+
+/**
+ * Whether the flow's entry limit lets this contact in now. Asked while looking for a matching flow, so the
+ * next one can answer instead; insertRun decides for good. A failed lookup says no, like frequencyAllows.
+ */
+export async function entryLimitAllows(accountId: string, flow: EffectiveFlow, contactId: string): Promise<boolean> {
+  const limit = flowEntryLimit(flow);
+  if (limit === undefined) return true;
+  try {
+    return !(await withTenant({ accountId, role: "owner" }, (tx) => enteredWithin(tx, accountId, flow.id, contactId, limit), getWorkerPrisma()));
+  } catch {
+    console.error("[flows] entry limit lookup failed", { accountId, flowId: flow.id });
+    return false;
+  }
+}
+
+/** The columns a new run is written with; the database fills in the rest. */
+export interface NewFlowRun {
+  flow_id: string; account_id: string; user_id: string; contact_id: string; conversation_id: string;
+  status: "active"; current_node_key: string | null; vars: Record<string, unknown>;
+  flow_version_id?: string; run_kind?: "event"; start_key?: string;
+}
+
+class HeldBack extends Error {}
+
+/**
+ * Writes a new run. The active-run and start-key indexes refuse a second one (the error keeps its 23505).
+ * With an entry limit the insert and the count are one transaction behind a lock for this flow and
+ * contact, so two starts at the same moment never both pass, also on two conversations or when the first
+ * run has already ended. The insert comes first: a retried start still meets its own run as a duplicate.
+ */
+export async function insertRun(db: AdminClient, run: NewFlowRun, limit?: FlowEntryLimit): Promise<{
+  data: FlowRunRow | null; error: { message: string } | null; held?: true;
+}> {
+  if (limit === undefined) {
+    const { data, error } = await db.from("flow_runs").insert({ ...run }).select("*").maybeSingle();
+    return { data: data as FlowRunRow | null, error };
+  }
+  const { account_id: accountId, flow_id: flowId, contact_id: contactId } = run;
+  try {
+    return await withTenant({ accountId, role: "owner" }, async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`flow-entry:${accountId}:${flowId}:${contactId}`}, 0))`;
+      const [row] = await tx.$queryRaw<{ run: FlowRunRow }[]>`INSERT INTO flow_runs(flow_id, account_id, user_id, contact_id,
+          conversation_id, status, current_node_key, vars, flow_version_id, run_kind, start_key)
+        VALUES(${flowId}::uuid, ${accountId}::uuid, ${run.user_id}::uuid, ${contactId}::uuid, ${run.conversation_id}::uuid, ${run.status},
+          ${run.current_node_key}, ${JSON.stringify(run.vars)}::jsonb, ${run.flow_version_id ?? null}::uuid, ${run.run_kind ?? "chat"}, ${run.start_key ?? null})
+        RETURNING to_jsonb(flow_runs) AS run`;
+      if (await enteredWithin(tx, accountId, flowId, contactId, limit, row.run.id)) throw new HeldBack();
+      return { data: row.run, error: null };
+    }, getWorkerPrisma());
+  } catch (err) {
+    return err instanceof HeldBack ? { data: null, error: null, held: true } : { data: null, error: dataError(err) };
+  }
 }

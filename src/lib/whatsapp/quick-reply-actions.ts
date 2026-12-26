@@ -71,7 +71,7 @@ export async function dispatchQuickReplyAction(db: DataClient, input: QuickReply
   try {
     const result = action.type === 'automation'
       ? await runAutomationById({ accountId: input.accountId, automationId: action.targetId, contactId: input.contactId, context })
-      : await startFlowById({ accountId: input.accountId, flowId: action.targetId, userId: input.userId, contactId: input.contactId, conversationId: input.conversationId,
+      : await startFlowById({ accountId: input.accountId, flowId: action.targetId, userId: input.userId, contactId: input.contactId, conversationId: input.conversationId, entryLimit: false,
         message: { kind: 'interactive_reply', reply_id: input.interactiveReplyId, reply_title: context.message_text, meta_message_id: input.metaMessageId } });
     started = result.outcome === 'started';
     return { handled: true, outcome: result.outcome };

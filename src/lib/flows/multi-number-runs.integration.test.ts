@@ -134,7 +134,7 @@ describe.skipIf(!ownerUrl || !workerUrl)('flow runs across WhatsApp numbers on P
   it('an explicit start on B is not blocked by a run on A, but is by a run on B', async () => {
     await dispatch(convA, 'hello');
     const start = (conversationId: string) => withJobScope(scope, () =>
-      startFlowById({ accountId: account, userId: user, contactId: contact, conversationId, flowId: flowManual,
+      startFlowById({ accountId: account, userId: user, contactId: contact, conversationId, flowId: flowManual, entryLimit: false,
         message: { kind: 'text', text: '', meta_message_id: `manual.${randomUUID()}` } }));
     expect(await start(convB)).toEqual({ outcome: 'started' });
     expect(await start(convB)).toEqual({ outcome: 'conflict' });
