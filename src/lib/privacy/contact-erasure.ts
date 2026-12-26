@@ -299,8 +299,11 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     c.domainEvents += await removeCallEventsTx(tx, theirCalls);
     // ca3-d1: with the calls locked, as a wish in a call does it, and before they go: an entry under an earlier number of the contact is found by its
     // call. Hide, then delete: one that an admin takes off the list meanwhile is seen by the second.
-    const byCall = await tx.$queryRaw<{ phone_number: string }[]>`SELECT DISTINCT phone_number FROM voice_dnc_entries
-      WHERE account_id=${accountId}::uuid AND call_id IN (SELECT c.id FROM voice_calls c WHERE ${theirCalls})`;
+    // Not when another contact has that number now (91 and 910 are one): it is theirs, and only the link to the call goes.
+    const byCall = await tx.$queryRaw<{ phone_number: string }[]>`SELECT DISTINCT e.phone_number FROM voice_dnc_entries e
+      WHERE e.account_id=${accountId}::uuid AND e.call_id IN (SELECT c.id FROM voice_calls c WHERE ${theirCalls})
+        AND NOT EXISTS (SELECT 1 FROM contacts o WHERE o.account_id=${accountId}::uuid AND o.id<>${contactId}::uuid
+          AND o.phone_normalized IN (e.phone_number, regexp_replace(e.phone_number, '^91', '910')))`;
     const listed = [dncNumber(found.contact.phone), ...byCall.map((r) => r.phone_number)];
     const hideListed = () => tx.$executeRaw`UPDATE voice_dnc_entries SET erased_at=now()
       WHERE account_id=${accountId}::uuid AND phone_number = ANY(${listed}::text[]) AND removed_at IS NULL AND erased_at IS NULL`;

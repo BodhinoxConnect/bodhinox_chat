@@ -293,6 +293,9 @@ describe.skipIf(!fixtureDatabaseUrls() || !platformUrl)('Console: complaints abo
     for (const wrong of ['rude', null]) expect([await add([no, wrong]), await add([no, no, wrong]), await shut([no, no, wrong])]).toEqual(Array(3).fill('invalid_voice_complaint'));
     for (const wrong of ['too short ', null]) expect([await add([no, no, no, no, no, wrong]), await shut([no, no, no, no, wrong]), await remove([no, no, no, wrong])]).toEqual(Array(3).fill('reason_required'));
     for (const wrong of ['nobody', null]) expect([await add([no, no, no, no, wrong]), await shut([no, no, no, wrong]), await remove([no, no, wrong])]).toEqual(Array(3).fill('admin email is required'));
+    // The route asks too, so here without it.
+    const told = 'Ends with 000-12345, he says';
+    expect([await add([no, no, no, NUMBER, no, told]), await remove([no, no, no, told])]).toEqual(Array(2).fill('reason_has_number'));
     expect([await add([null]), await shut([null]), await remove([null])]).toEqual(['unknown_account', 'unknown_voice_complaint', 'unknown_account']);
     expect(await mine()).toHaveLength(1);
   });
@@ -366,6 +369,11 @@ describe.skipIf(!fixtureDatabaseUrls() || !platformUrl)('Console: complaints abo
     await q('DELETE FROM voice_dnc_entries WHERE account_id=$1', [b.accountId]);
     const [{ id: contactId }] = await q<{ id: string }>("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,'Caller') RETURNING id::text", [b.accountId, b.users.owner.userId, NUMBER]);
     await heard(b);
+    // Their call had another number then, which another contact has now: not hidden, whichever of the two looks.
+    const OTHER = '919811100022', call = await newCall(b);
+    await q('UPDATE voice_calls SET contact_id=$2, remote_phone=NULL WHERE id=$1', [call, contactId]);
+    await q("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,'Other')", [b.accountId, b.users.owner.userId, OTHER]);
+    await q("INSERT INTO voice_dnc_entries(account_id,phone_number,source,call_id) VALUES($1,$2,'voice',$3)", [b.accountId, OTHER, call]);
     let erased!: ReturnType<typeof runContactErasure>;
     await recording(b, async () => {
       erased = runContactErasure(b.accountId, { contactId }, randomUUID());
@@ -373,6 +381,7 @@ describe.skipIf(!fixtureDatabaseUrls() || !platformUrl)('Console: complaints abo
     });
     expect(await erased).toMatchObject({ doNotCallKept: 1, doNotCallRemoved: 1, contacts: 1 });
     expect(await entries(b)).toEqual([{ source: 'complaint', call_id: null, open: true, hidden: true }]);
+    expect(await q('SELECT source, call_id, removed_at, erased_at FROM voice_dnc_entries WHERE account_id=$1 AND phone_number=$2', [b.accountId, OTHER])).toEqual([{ source: 'voice', call_id: null, removed_at: null, erased_at: null }]);
   });
 
   it('only the platform role runs the functions, and it has no other way to the tables', async () => {
