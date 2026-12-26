@@ -5,11 +5,14 @@
  * The workspace comes from the dialled number and its SIP trunk together, or from the claim; no field of a request names
  * one. Nothing is granted while VOICE_AGENT_ENABLED or AI_ENABLED is off.
  *
+ * With VOICE_LINES_ENABLED (ca3-b) a refused caller hears a message or is forwarded (fallback.ts), also while those two are off.
+ *
  * Every refusal after the line is known stores one 'missed' call with the code, so the business sees the lost call; a
  * refused browser test is closed as 'failed'. Those rows must be committed, so the transaction returns the code and the
  * VoiceRefusal is thrown after it.
  *
- * LOCKS: call row, token rows, the calling balance (wallet/hold.ts), live-call lock. A new call's row is written before the
+ * LOCKS: call row, token rows, the calling balance (wallet/hold.ts), live-call lock; for a fallback the live-call lock is given back and the
+ * line's own (fallback.ts) comes last. A new call's row is written before the
  * gates, because the insert can wait for rows of its workspace, and nothing may wait while the platform-wide live-call lock is
  * held. Every wait ends with the time the request has left. Numbers, room names and ids of a request are never logged.
  */
@@ -21,13 +24,14 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { callerSpellings } from '@/lib/voice/caller-number';
 import { effectiveMaxCallSeconds, voiceSettingsOrDefault, type VoiceSettings } from '@/lib/voice/config';
-import { voiceAgentEnabled, voiceWalletEnabled } from '@/lib/voice/flag';
+import { voiceAgentEnabled, voiceLinesEnabled, voiceWalletEnabled } from '@/lib/voice/flag';
 import { nextVoiceState } from '@/lib/voice/state';
 import { holdForCall, reserveCheck, type CallHold, type MoneyRefusal } from '@/lib/voice/wallet/hold';
 import { applyVoiceEvent } from './apply-event';
 import {
   endCallTokens, issueInboundToken, lockCall, redeemClaim, reissueInboundToken, resolveClaim, takeLiveSlot, VOICE_CLAIM_PATTERN, voiceSecretHash,
 } from './call-tokens';
+import { FALLBACK_LOCK_MS, fallbackTx, repeatedRefusal, type VoiceFallback } from './fallback';
 import { enforceVoiceRate, VoiceRefusal } from './internal-http';
 import { VOICE_LINE_RATE, VOICE_ROUTE_RATES, voiceLiveCallLimits } from './limits';
 
@@ -71,13 +75,15 @@ export interface InboundGrant extends VoiceGrant {
 export const GRANT_HOLD_MS = 5_000;
 
 type SetupCode = 'line_off' | 'no_agent' | 'plan_off' | 'workspace_suspended';
-type GateCode = SetupCode | MoneyRefusal | 'line_paused' | 'workspace_busy' | 'platform_busy';
+type GateCode = SetupCode | MoneyRefusal | 'voice_off' | 'line_paused' | 'rent_due' | 'workspace_busy' | 'platform_busy';
+interface Refused { refused: GateCode; fallback: VoiceFallback | null }
 
 const refuse = (code: ConstructorParameters<typeof VoiceRefusal>[1]) => new VoiceRefusal(409, code);
 const unavailable = () => new VoiceRefusal(503, 'unavailable');
 
+const voiceOn = () => voiceAgentEnabled() && aiDeploymentEnabled();
 function requireVoiceOn(): void {
-  if (!voiceAgentEnabled() || !aiDeploymentEnabled()) throw refuse('voice_off');
+  if (!voiceOn()) throw refuse('voice_off');
 }
 
 /** Whether PostgreSQL refused a raw statement with this SQLSTATE. */
@@ -213,7 +219,8 @@ type LineRef = { accountId: string; lineId: string; dialled: string };
 
 /** Decides an `inbound` (5.2 steps 5 to 11). `receivedAt` is Date.now() when the request arrived. */
 export async function grantInbound(input: InboundBody, receivedAt: number): Promise<InboundGrant> {
-  requireVoiceOn();
+  // With the fallback the line is looked up first: its caller hears the message, and the missed call is stored.
+  if (!voiceLinesEnabled()) requireVoiceOn();
   const dialled = inboundDigits(input.dialled_number);
   // The only moment without a workspace. The number and the trunk must match the same line.
   const [found] = dialled === null ? [] : await getWorkerPrisma().$queryRaw<{ account_id: string; line_id: string }[]>`
@@ -231,7 +238,7 @@ export async function grantInbound(input: InboundBody, receivedAt: number): Prom
   for (let round = 1; ; round += 1) {
     try {
       const result = await withinHold(line.accountId, deadlineMs, (tx) => decideInbound(tx, line, input, deadlineMs));
-      if ('refused' in result) throw refuse(result.refused);
+      if ('refused' in result) throw new VoiceRefusal(409, result.refused, undefined, result.fallback ?? undefined);
       return result;
     } catch (error) {
       if (!(error instanceof ReadAgain)) throw error;
@@ -241,7 +248,8 @@ export async function grantInbound(input: InboundBody, receivedAt: number): Prom
 }
 
 async function decideInbound(tx: TenantTransaction, { accountId, lineId, dialled }: LineRef, input: InboundBody, deadlineMs: number,
-): Promise<InboundGrant | { refused: GateCode }> {
+): Promise<InboundGrant | Refused> {
+  const withFallback = voiceLinesEnabled(), caller = callerDigits(input.caller_number);
   // Read again under row security: what the lookup returned is a pointer, not proof.
   const [line] = await tx.$queryRaw<{ status: string; agent_id: string | null }[]>`SELECT status, agent_id::text FROM voice_lines
     WHERE id=${lineId}::uuid AND account_id=${accountId}::uuid AND phone_number=${dialled} AND sip_trunk_id=${input.trunk_id}
@@ -250,7 +258,12 @@ async function decideInbound(tx: TenantTransaction, { accountId, lineId, dialled
 
   const [known] = await tx.$queryRaw<{ id: string; line_id: string | null }[]>`SELECT id::text, line_id::text FROM voice_calls
     WHERE account_id=${accountId}::uuid AND livekit_call_id=${input.livekit_call_id}`;
-  if (known) return repeatInbound(tx, accountId, known, lineId, input, deadlineMs);
+  if (known) {
+    const again = withFallback && known.line_id === lineId ? await repeatedRefusal(tx, { accountId, lineId, callId: known.id, caller }) : null;
+    if (again) return again;
+    requireVoiceOn();
+    return repeatInbound(tx, accountId, known, lineId, input, deadlineMs);
+  }
 
   const setup = await voiceSetup(tx, accountId, line.agent_id);
   const maxCallSeconds = effectiveMaxCallSeconds(setup.agent?.max_call_seconds, setup.settings.default_max_call_seconds);
@@ -260,7 +273,7 @@ async function decideInbound(tx: TenantTransaction, { accountId, lineId, dialled
   const [held] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM voice_lines
     WHERE id=${lineId}::uuid AND account_id=${accountId}::uuid AND deleted_at IS NULL`;
   if (!held) throw refuse('line_unknown');
-  let refused: GateCode | null = held.status === 'paused' ? 'line_paused' : await setupRefusal(tx, accountId, setup);
+  let refused: GateCode | null = !voiceOn() ? 'voice_off' : held.status === 'paused' ? 'line_paused' : await setupRefusal(tx, accountId, setup);
   let hold: CallHold | null = null;
   if (!refused && voiceWalletEnabled()) {
     // The money before the live-call lock, and written after it, so a refusal by any gate leaves no hold.
@@ -269,12 +282,19 @@ async function decideInbound(tx: TenantTransaction, { accountId, lineId, dialled
     if (typeof money === 'string') refused = money;
     else hold = money;
   }
-  refused ??= await liveSlotRefusal(tx, deadlineMs);
+  if (!refused) {
+    if (withFallback) await tx.$executeRaw`SAVEPOINT voice_slot`;
+    refused = await liveSlotRefusal(tx, deadlineMs);
+    // Gives the platform-wide lock back: the fallback may wait for its line, and no other workspace may wait for that.
+    if (refused && withFallback) await tx.$executeRaw`ROLLBACK TO SAVEPOINT voice_slot`;
+  }
   if (refused) {
     const stored = await lockCall(tx, call.id);
     if (!stored) throw new Error('voice call lost its row');
     await applyVoiceEvent(tx, stored, { type: 'not_answered', at: new Date(), code: refused }, { key: 'app:not_answered', source: 'app' });
-    return { refused };
+    if (!withFallback) return { refused, fallback: null };
+    await limitLockWaits(tx, Math.min(deadlineMs, Date.now() + FALLBACK_LOCK_MS));
+    return { refused, fallback: await fallbackTx(tx, { accountId, lineId, callId: call.id, caller }, refused) };
   }
 
   if (hold) await holdForCall(tx, accountId, call.id, hold);

@@ -19,7 +19,7 @@ import { DEFAULT_VOICE_LANGUAGE, isVoiceLanguage, voiceSettingsOrDefault, type V
 import { voiceActionsEnabled, voiceAgentEnabled, voiceCaptureEnabled } from '@/lib/voice/flag';
 import type { SessionAction } from './actions/run';
 import type { TokenRef } from './call-tokens';
-import { captureGoals, clip, wantedFields, type CaptureGoal } from './capture-fields';
+import { captureGoals, clip, spokenName, wantedFields, type CaptureGoal } from './capture-fields';
 import { leaveVoiceGate, VoiceRefusal } from './internal-http';
 import { readCallMemory, type CallMemory } from './memory';
 import { lockOrRefuse, RECORDING_MAX_BYTES } from './recording-upload';
@@ -78,8 +78,8 @@ export interface VoiceSession {
 /** What the caller hears first, word for word. Without a letter or digit in the workspace's name: the sentence without a name. */
 export function voiceNotice(language: VoiceLanguage, workspaceName: string | null | undefined): { ai_text: string; recording_text: string } {
   const { named, ai_text, recording_text } = NOTICES[language];
-  const name = clip((workspaceName ?? '').replace(/[\p{Cc}\s]+/gu, ' ').trim(), 120).trim();
-  return { ai_text: /[\p{L}\p{N}]/u.test(name) ? named(name) : ai_text, recording_text };
+  const name = spokenName(workspaceName);
+  return { ai_text: name === null ? ai_text : named(name), recording_text };
 }
 
 const voiceOn = () => voiceAgentEnabled() && aiDeploymentEnabled();

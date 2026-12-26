@@ -70,7 +70,7 @@ The nonce is used up as soon as it is stored, even if the work then fails. Repea
 
 ## 4. Replies
 
-- 200 with the route's fields, or an error status with `{"error":"<code>"}` and nothing else.
+- 200 with the route's fields, or an error status with `{"error":"<code>"}` and nothing else. One exception: a 409 of `inbound` can also hold `fallback` (ca3-b).
 - **Send every field a route lists, and `null` where the table allows it.** A left-out field is refused with 422. The two exceptions are `k` in `knowledge` and `engine` in `finish`.
 - Unknown request fields are refused with 422. There is no field for an account or a call: both come from the token.
 
@@ -98,6 +98,7 @@ The nonce is used up as soon as it is stored, even if the work then fails. Repea
 | Reply | Room | `finish` |
 |---|---|---|
 | `stale_attempt` (`inbound`), `token_revoked` (any route) | **Only leave. Never delete it** | None |
+| A 409 of `inbound` with a usable `fallback` | Play the fallback (`inbound` below), then end it | None: there is no token |
 | Any other 409 of `inbound`, or no reply | End it. Do not answer | None: there is no token |
 | Any 409 of `claim`, or no reply | End it. The app made it for this one test | None: there is no token |
 | 409 of `session` | End it, also when the caller was already talking to an agent that crashed | Yes, first, with `session_refused` |
@@ -150,11 +151,35 @@ Asks whether to answer a phone call. **No grant, no answer.** Before the grant, 
 - Reply: the fields of `claim`, and `reissued` (true only when a new agent took over after a crash), `answered_at_ms` (null while the phone still rings), `next_seq` (the first turn number to use).
 - Try up to 3 times, 2.5 s each, 8 s in total. Use only the reply to the newest try. The app drops a request it has held for more than 5 s: 503 `unavailable`.
 - A caller id is never a reason to refuse: the app stores a strange one as withheld.
-- 409, all meaning "do not answer": `line_unknown`, `voice_off`, `line_paused`, `line_off`, `no_agent`, `plan_off`, `workspace_suspended`, `workspace_busy`, `platform_busy`, `call_closed`, `stale_attempt`, `no_balance`, `spend_cap`. `no_agent` also means that the agent, or its voice, is switched off.
-- `no_balance` and `spend_cap` (ca3-a, `inbound` only): the workspace's calling balance is used up, or its spending limit for the day or month is reached. Treat them like every other 409: do not answer, end the room, do not try again. Tell the caller nothing about money.
+- 409, all meaning "no agent may answer": `line_unknown`, `voice_off`, `line_paused`, `line_off`, `no_agent`, `plan_off`, `workspace_suspended`, `workspace_busy`, `platform_busy`, `call_closed`, `stale_attempt`, `no_balance`, `spend_cap`, `rent_due`. `no_agent` also means that the agent, or its voice, is switched off.
+- `no_balance` and `spend_cap` (ca3-a, `inbound` only): the workspace's calling balance is used up, or its spending limit for the day or month is reached. Treat them like every other 409: start no agent, end the room (after the fallback, when there is one), do not try again. `rent_due` (ca3-b) is the same for an unpaid number. Tell the caller nothing about money.
 - **`max_call_seconds` can be shorter than the agent's own limit** (ca3-a): the balance or a limit covers only a part of the call. Never less than 120 s, or the agent's own limit when that is lower. `limits.max_call_seconds` of `session` has the same number. End the call at that time as at any longest call: the money is held for that long and no longer. A retry or a new agent after a crash gets the same number.
 - After `stale_attempt` only leave the room, never delete it. After every other code end it.
 - **Never send, log or store a room name.** It can contain the caller's number.
+
+#### `fallback` (ca3-b): what the caller gets when no agent may answer
+
+Only on a 409 of `inbound`, beside `error`, and only while `VOICE_LINES_ENABLED` is on in the app. Often it is missing: then do as with every other 409. An older service ignores it, so either side can be deployed first.
+
+| Field | Meaning |
+|---|---|
+| `mode` | `message` or `forward` |
+| `language` | `hi-IN`, `en-IN` or `te-IN`: the language of both texts |
+| `voice` | The voice of the line's agent, or null: the service's own for that language |
+| `text` | 1 to 400 characters. Speak it first, word for word |
+| `transfer_to` | `forward`: an Indian mobile number, 12 digits with 91 and without `+`. `message`: null |
+| `failed_text` | `forward`: 1 to 400 characters, spoken word for word when the transfer fails or nobody answers. `message`: null |
+
+- **Usable** means: `mode` is one of the two, `language` is one of the three, `text` has 1 to 400 characters and, for `forward`, `transfer_to` matches `^91[6-9][0-9]{9}$` and `failed_text` has 1 to 400 characters. Anything else is no fallback: end the room without answering. A new field inside is ignored.
+- `message`: answer the call, speak `text`, end the room.
+- `forward`: answer, speak `text`, then transfer the caller to `transfer_to` and let it ring for 25 s. When that fails, speak `failed_text` and end the room. Try once: never a second transfer.
+- The whole fallback lasts 45 s at most, without the time of a transferred conversation.
+- **Store nothing and send nothing:** no recording, no turns, no model, no `finish`; there is no token. The app has stored the missed call and told staff already.
+- **`transfer_to` is private:** never log it, and never say it to the caller. Do not log the texts.
+- Change no text, add none, and use none of your own. The number 112 in it is spoken digit by digit, as in the emergency sentence.
+- When the reply is lost, send `inbound` again as usual (a new `attempt`): within 30 s of the refusal the same call gets the same answer, and the app makes no second task and counts no second message. After that it is `call_closed`. Play a fallback once for a call, also when two replies arrive.
+- While `VOICE_LINES_ENABLED` is on, a call can get `voice_off` with a fallback too. After `line_unknown`, `call_closed`, `stale_attempt`, a 429 or a 5xx there is never one.
+- `inbound_fallback` in the test vectors has whole replies, and what the service does with each (`service`).
 
 ### session
 

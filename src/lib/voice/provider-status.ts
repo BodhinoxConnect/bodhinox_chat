@@ -92,8 +92,13 @@ export function providerEvent(facts: ProviderFacts): { event: VoiceEvent; code: 
   };
 }
 
-/** How Plivo's facts and our call, as it is stored after the event, agree. A final state never changes; the difference is shown. */
-export function receiptOutcome(facts: ProviderFacts, call: { status: string; answered_at: Date | null; duration_seconds: number | null }): MatchedOutcome {
+/**
+ * How Plivo's facts and our call, as it is stored after the event, agree. A final state never changes; the difference is shown. A refused call
+ * with a fallback (ca3-b) was answered by the message or the staff phone: Plivo says answered, our row says missed, and both are right.
+ */
+export function receiptOutcome(facts: ProviderFacts,
+  call: { status: string; answered_at: Date | null; duration_seconds: number | null; fallback?: string | null }): MatchedOutcome {
+  if (call.fallback) return 'matched';
   const answered = providerAnswered(facts);
   if (answered ? call.status === 'missed' : call.answered_at !== null) return 'disagrees';
   if (answered && call.answered_at !== null && call.duration_seconds !== null && facts.durationSeconds !== null
@@ -126,6 +131,8 @@ export interface MatchCandidate {
   contact_phone: string | null;
   /** A token row of the call still holds a live-call slot: our service is posting. */
   posting: boolean;
+  /** ca3-b: a refused call whose caller got the message or a forward. */
+  fallback?: string | null;
 }
 
 /**
@@ -151,8 +158,9 @@ export function fitsCall(facts: ProviderFacts, call: MatchCandidate): 'fits' | '
   // refused call ends for us at once, but for Plivo perhaps only after the ringing.
   const proven = FINAL.includes(call.status) && call.ended_by !== 'sweep' && call.answered_at !== null && call.ended_at !== null;
   if (proven && Math.abs(call.ended_at!.getTime() - facts.endedAt.getTime()) > MATCH_END_SECONDS * 1000) return 'no';
-  // Two hidden numbers match only when the ends were really compared.
-  if (bothHidden && !proven) return 'no';
+  // Two hidden numbers match only when the ends were really compared. A refused call with a fallback has no end to compare, but Plivo must say
+  // answered: it proves no conversation and costs nothing, and without a match it would look like a call answered elsewhere.
+  if (bothHidden && !proven && !(call.fallback && providerAnswered(facts))) return 'no';
   return 'fits';
 }
 
@@ -218,7 +226,7 @@ async function candidates(tx: TenantTransaction, accountId: string, where: { cal
       AND NOT EXISTS (SELECT 1 FROM voice_webhook_receipts r WHERE r.call_id = c.id AND r.call_uuid <> ${where.callUuid})
       AND c.started_at BETWEEN ${new Date(where.initiatedAt.getTime() - MATCH_START_BEFORE_SECONDS * 1000)}::timestamptz
         AND ${new Date(where.initiatedAt.getTime() + MATCH_START_AFTER_SECONDS * 1000)}::timestamptz`;
-  return tx.$queryRaw<CandidateRow[]>`SELECT c.id::text, c.channel, c.status, c.started_at, c.answered_at, c.ended_at, c.ended_by, c.provider_confirmed_at,
+  return tx.$queryRaw<CandidateRow[]>`SELECT c.id::text, c.channel, c.status, c.started_at, c.answered_at, c.ended_at, c.ended_by, c.provider_confirmed_at, c.fallback,
       c.remote_phone, c.contact_id IS NOT NULL AS has_contact,
       (SELECT NULLIF(k.phone_normalized, '') FROM contacts k WHERE k.account_id = c.account_id AND k.id = c.contact_id) AS contact_phone,
       EXISTS (SELECT 1 FROM voice_call_tokens t WHERE t.account_id = c.account_id AND t.call_id = c.id AND t.slot_until > now()) AS posting
@@ -327,7 +335,7 @@ async function settle(tx: TenantTransaction, accountId: string, lineId: string, 
   await queuePostcallTx(tx, accountId, call.id);
   await callEndedTx(tx, accountId, call.id);
   // 7. The receipt last.
-  await finish(tx, receipt.id, receiptOutcome(facts, applied.call), { callId: call.id });
+  await finish(tx, receipt.id, receiptOutcome(facts, { ...applied.call, fallback: now.fallback }), { callId: call.id });
 }
 
 /** The voice.status job. Payload: { receiptId, look }. */

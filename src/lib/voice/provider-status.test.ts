@@ -122,6 +122,12 @@ describe('receiptOutcome', () => {
     expect(receiptOutcome(facts(), call({ status: 'missed', answered_at: null, duration_seconds: null }))).toBe('disagrees');
   });
 
+  it('is matched for a refused call whose caller got the message or a forward, whatever Plivo says (ca3-b)', () => {
+    for (const fallback of ['message', 'forward']) for (const f of [facts(), unanswered()])
+      expect(receiptOutcome(f, call({ status: 'missed', answered_at: null, duration_seconds: null, fallback }))).toBe('matched');
+    expect(receiptOutcome(facts(), call({ status: 'missed', answered_at: null, duration_seconds: null, fallback: null }))).toBe('disagrees');
+  });
+
   it('disagrees when Plivo says unanswered and we have an answer time', () => {
     expect(receiptOutcome(unanswered(), call())).toBe('disagrees');
     expect(receiptOutcome(unanswered(), call({ status: 'in_progress', duration_seconds: null }))).toBe('disagrees');

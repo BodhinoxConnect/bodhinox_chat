@@ -258,6 +258,31 @@ describe.skipIf(!fixtureDatabaseUrls())('Plivo reports of AI calls on PostgreSQL
       expect(await row(long)).toMatchObject({ duration_seconds: 60, provider_duration_seconds: 66, ended_by: 'caller' });
     });
 
+    it.each([['a known number', CALLER], ['a hidden number', null]])('ca3-b: a refused caller with %s who heard the message or was forwarded is matched, stays missed, and does not count as answered elsewhere', async (_name, caller) => {
+      const { id, number } = await line(a);
+      for (const [fallback, start] of [['message', 1797], ['forward', 5000]] as const) {
+        const refused = await call(a, id, { status: 'missed', started_at: ago(start), answered_at: null, ended_at: ago(start - 1), last_event_at: ago(start - 1), duration_seconds: null,
+          ended_by: 'service', end_reason: 'line_paused', remote_phone: caller, fallback });
+        const receiptId = await store(report(number, { callerNumber: caller, initiatedAt: ago(start + 3), answeredAt: ago(start - 2), endedAt: ago(start - 200), durationSeconds: 198 }));
+        await look(receiptId);
+        expect(await receipt(receiptId)).toMatchObject({ outcome: 'matched', call_id: refused });
+        expect(await row(refused)).toMatchObject({ status: 'missed', answered_at: null, duration_seconds: null, fallback });
+      }
+    });
+
+    it('ca3-b: a hidden caller who hung up before the message proves nothing, and two such calls at once are ambiguous', async () => {
+      const { id, number } = await line(a);
+      const hidden = { status: 'missed', answered_at: null, ended_at: ago(1796), last_event_at: ago(1796), duration_seconds: null, ended_by: 'service', end_reason: 'line_paused', remote_phone: null, fallback: 'message' };
+      await call(a, id, hidden);
+      const gone = await store(unanswered(number, { callerNumber: null }));
+      await runLooks(gone);
+      expect((await receipt(gone)).outcome).toBe('unseen');
+      await call(a, id, hidden);
+      const both = await store(report(number, { callerNumber: null }));
+      await look(both);
+      expect((await receipt(both)).outcome).toBe('ambiguous');
+    });
+
     it('a refused call whose Plivo end is 20 s later is confirmed', async () => {
       const { id, number } = await line(a);
       const at = ago(1797);

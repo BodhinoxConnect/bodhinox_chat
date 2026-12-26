@@ -22,6 +22,11 @@ const LABELS: Record<ContactField, string> = { name: 'full name', email: 'email 
 export const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
 /** At most `max` characters, never half of one. */
 export const clip = (text: string, max: number): string => (text.length <= max ? text : [...text].slice(0, max).join(''));
+/** A workspace's name for a spoken sentence, or null without a letter or digit in it. */
+export function spokenName(name: string | null | undefined): string | null {
+  const spoken = clip((name ?? '').replace(/[\p{Cc}\s]+/gu, ' ').trim(), 120).trim();
+  return /[\p{L}\p{N}]/u.test(spoken) ? spoken : null;
+}
 
 export async function wantedFields(tx: TenantTransaction, accountId: string, fields: readonly string[]): Promise<Map<string, Wanted>> {
   const wanted = new Map<string, Wanted>();

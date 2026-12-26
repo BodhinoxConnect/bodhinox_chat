@@ -36,7 +36,7 @@ export const nonce = () => randomBytes(16).toString('base64url');
 
 /** What the tests sent or got back and no log may hold: numbers, words, claims, tokens, one-time numbers, addresses, ids of LiveKit. */
 const privateValues = new Set<string>();
-const PRIVATE_FIELDS = new Set(['title', 'reason', 'text', 'question', 'facts', 'caller_number', 'dialled_number', 'claim', 'content', 'query', 'livekit_call_id', 'trunk_id', 'token', 'upload_url', 'instructions', 'sha256']);
+const PRIVATE_FIELDS = new Set(['title', 'reason', 'text', 'question', 'facts', 'caller_number', 'dialled_number', 'transfer_to', 'failed_text', 'claim', 'content', 'query', 'livekit_call_id', 'trunk_id', 'token', 'upload_url', 'instructions', 'sha256']);
 function notePrivate(value: unknown, field = ''): void {
   if (typeof value === 'string') {
     // Shorter ones ("turn 0" is the shortest that counts) would be found in ordinary words.

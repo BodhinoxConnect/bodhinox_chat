@@ -6,7 +6,7 @@
  * (HMAC, clock), one-time number, platform limit of claim, strict body, token, limit per token, work. The one-time number is stored on its own and fails closed, so a signed request is
  * used up even when its work fails; the service signs every retry again.
  *
- * Replies: { error: "<code>" } and nothing else. Logs: route, code, key id, duration and a short account hash. Never a
+ * Replies: { error: "<code>" } and nothing else, except `fallback` on a refused inbound (ca3-b). Logs: route, code, key id, duration and a short account hash. Never a
  * phone number, spoken text, token, nonce, body or room name.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -19,6 +19,7 @@ import { requestIpKey } from '@/lib/auth/request-ip';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { checkLocalRateLimit, checkRateLimit, type RateLimitOptions, type RateLimitResult } from '@/lib/rate-limit';
 import { resolveToken, VOICE_TOKEN_PATTERN, type TokenRef, type VoiceAction } from './call-tokens';
+import type { VoiceFallback } from './fallback';
 import { namedKeyId, verifyVoiceRequest, VOICE_SIGNATURE_HEADER, voiceInternalSettings, voicePath } from './internal-auth';
 import { VOICE_BODY_CAPS, VOICE_FRONT_RATE, VOICE_ROUTE_RATES, type VoiceRoute } from './limits';
 
@@ -34,12 +35,14 @@ export const VOICE_ERROR_CODES = [
   'not_found', 'not_answered', 'not_confirmed', 'action_limit', 'step_used',
   // ca3-a, inbound only: the calling balance or a spending limit is used up.
   'no_balance', 'spend_cap',
+  // ca3-b, inbound only: the monthly price of the number is unpaid.
+  'rent_due',
 ] as const;
 export type VoiceErrorCode = (typeof VOICE_ERROR_CODES)[number];
 
-/** An expected "no". Throw it anywhere in `work` (inside a transaction it also rolls back). */
+/** An expected "no". Throw it anywhere in `work` (inside a transaction it also rolls back). `fallback` (ca3-b): `inbound` only. */
 export class VoiceRefusal extends Error {
-  constructor(readonly status: number, readonly code: VoiceErrorCode, readonly retryAfterSeconds?: number) {
+  constructor(readonly status: number, readonly code: VoiceErrorCode, readonly retryAfterSeconds?: number, readonly fallback?: VoiceFallback) {
     super(code);
     this.name = 'VoiceRefusal';
   }
@@ -263,7 +266,7 @@ export async function handleVoiceRequest<Input, Action extends 'none' | VoiceAct
       return json({ error: 'internal' }, 500);
     }
     log(refusal.code);
-    return json({ error: refusal.code }, refusal.status,
+    return json({ error: refusal.code, ...(refusal.fallback ? { fallback: refusal.fallback } : {}) }, refusal.status,
       refusal.retryAfterSeconds === undefined ? {} : { 'Retry-After': String(refusal.retryAfterSeconds) });
   }
 }

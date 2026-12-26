@@ -336,5 +336,283 @@
       "now": 1767225600,
       "expect": "bad_signature"
     }
+  ],
+  "inbound_fallback": [
+    {
+      "name": "the message",
+      "status": 409,
+      "given": {
+        "mode": "message",
+        "call_back": true,
+        "workspace": "Asha Sarees",
+        "language": "en-IN",
+        "voice_name": null,
+        "forward_to": null
+      },
+      "reply": {
+        "error": "no_agent",
+        "fallback": {
+          "mode": "message",
+          "language": "en-IN",
+          "voice": null,
+          "text": "Hello, this is an automated message from Asha Sarees. Nobody can take your call right now. We have noted your call and the team will contact you. In an emergency, please hang up and call 112.",
+          "transfer_to": null,
+          "failed_text": null
+        }
+      },
+      "service": "message"
+    },
+    {
+      "name": "a hidden number is promised no call back",
+      "status": 409,
+      "given": {
+        "mode": "message",
+        "call_back": false,
+        "workspace": "Asha Sarees",
+        "language": "en-IN",
+        "voice_name": "ritu",
+        "forward_to": null
+      },
+      "reply": {
+        "error": "line_off",
+        "fallback": {
+          "mode": "message",
+          "language": "en-IN",
+          "voice": "ritu",
+          "text": "Hello, this is an automated message from Asha Sarees. Nobody can take your call right now. Please call again later. In an emergency, please hang up and call 112.",
+          "transfer_to": null,
+          "failed_text": null
+        }
+      },
+      "service": "message"
+    },
+    {
+      "name": "the message in Hindi",
+      "status": 409,
+      "given": {
+        "mode": "message",
+        "call_back": true,
+        "workspace": "Asha Sarees",
+        "language": "hi-IN",
+        "voice_name": null,
+        "forward_to": null
+      },
+      "reply": {
+        "error": "no_balance",
+        "fallback": {
+          "mode": "message",
+          "language": "hi-IN",
+          "voice": null,
+          "text": "नमस्ते, यह Asha Sarees की ओर से एक स्वचालित संदेश है। अभी कोई आपकी कॉल नहीं ले सकता। हमने आपकी कॉल दर्ज कर ली है और हमारी टीम आपसे संपर्क करेगी। आपात स्थिति में कृपया यह कॉल काटकर 112 पर कॉल कीजिए।",
+          "transfer_to": null,
+          "failed_text": null
+        }
+      },
+      "service": "message"
+    },
+    {
+      "name": "the message in Telugu, for a workspace without a name",
+      "status": 409,
+      "given": {
+        "mode": "message",
+        "call_back": true,
+        "workspace": null,
+        "language": "te-IN",
+        "voice_name": null,
+        "forward_to": null
+      },
+      "reply": {
+        "error": "rent_due",
+        "fallback": {
+          "mode": "message",
+          "language": "te-IN",
+          "voice": null,
+          "text": "నమస్కారం, ఇది ఆటోమేటిక్ సందేశం. ప్రస్తుతం మీ కాల్‌కు ఎవరూ సమాధానం ఇవ్వలేరు. మీ కాల్‌ను నమోదు చేసుకున్నాము, మా బృందం మిమ్మల్ని సంప్రదిస్తుంది. అత్యవసర పరిస్థితిలో దయచేసి ఈ కాల్ పెట్టేసి 112 కి కాల్ చేయండి.",
+          "transfer_to": null,
+          "failed_text": null
+        }
+      },
+      "service": "message"
+    },
+    {
+      "name": "a forward",
+      "status": 409,
+      "given": {
+        "mode": "forward",
+        "call_back": true,
+        "workspace": "Asha Sarees",
+        "language": "en-IN",
+        "voice_name": null,
+        "forward_to": "919876543210"
+      },
+      "reply": {
+        "error": "platform_busy",
+        "fallback": {
+          "mode": "forward",
+          "language": "en-IN",
+          "voice": null,
+          "text": "Please wait, I am connecting you.",
+          "transfer_to": "919876543210",
+          "failed_text": "Hello, this is an automated message from Asha Sarees. Nobody can take your call right now. Please call again later. In an emergency, please hang up and call 112."
+        }
+      },
+      "service": "forward"
+    },
+    {
+      "name": "a refusal without a fallback",
+      "status": 409,
+      "given": null,
+      "reply": {
+        "error": "line_unknown"
+      },
+      "service": "nothing"
+    },
+    {
+      "name": "a fallback that is null",
+      "status": 409,
+      "given": null,
+      "reply": {
+        "error": "no_agent",
+        "fallback": null
+      },
+      "service": "nothing"
+    },
+    {
+      "name": "an unknown mode",
+      "status": 409,
+      "given": null,
+      "reply": {
+        "error": "no_agent",
+        "fallback": {
+          "mode": "voicemail",
+          "language": "en-IN",
+          "voice": null,
+          "text": "Hello, this is an automated message from Asha Sarees. Nobody can take your call right now. We have noted your call and the team will contact you. In an emergency, please hang up and call 112.",
+          "transfer_to": null,
+          "failed_text": null
+        }
+      },
+      "service": "nothing"
+    },
+    {
+      "name": "an unknown language",
+      "status": 409,
+      "given": null,
+      "reply": {
+        "error": "no_agent",
+        "fallback": {
+          "mode": "message",
+          "language": "fr-FR",
+          "voice": null,
+          "text": "Hello, this is an automated message from Asha Sarees. Nobody can take your call right now. We have noted your call and the team will contact you. In an emergency, please hang up and call 112.",
+          "transfer_to": null,
+          "failed_text": null
+        }
+      },
+      "service": "nothing"
+    },
+    {
+      "name": "an empty text",
+      "status": 409,
+      "given": null,
+      "reply": {
+        "error": "no_agent",
+        "fallback": {
+          "mode": "message",
+          "language": "en-IN",
+          "voice": null,
+          "text": "",
+          "transfer_to": null,
+          "failed_text": null
+        }
+      },
+      "service": "nothing"
+    },
+    {
+      "name": "a text of 401 characters",
+      "status": 409,
+      "given": null,
+      "reply": {
+        "error": "no_agent",
+        "fallback": {
+          "mode": "message",
+          "language": "en-IN",
+          "voice": null,
+          "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "transfer_to": null,
+          "failed_text": null
+        }
+      },
+      "service": "nothing"
+    },
+    {
+      "name": "a forward without a number",
+      "status": 409,
+      "given": null,
+      "reply": {
+        "error": "no_agent",
+        "fallback": {
+          "mode": "forward",
+          "language": "en-IN",
+          "voice": null,
+          "text": "Please wait, I am connecting you.",
+          "transfer_to": null,
+          "failed_text": "Hello, this is an automated message from Asha Sarees. Nobody can take your call right now. Please call again later. In an emergency, please hang up and call 112."
+        }
+      },
+      "service": "nothing"
+    },
+    {
+      "name": "a forward to something that is no Indian mobile number",
+      "status": 409,
+      "given": null,
+      "reply": {
+        "error": "no_agent",
+        "fallback": {
+          "mode": "forward",
+          "language": "en-IN",
+          "voice": null,
+          "text": "Please wait, I am connecting you.",
+          "transfer_to": "912212345678",
+          "failed_text": "Hello, this is an automated message from Asha Sarees. Nobody can take your call right now. Please call again later. In an emergency, please hang up and call 112."
+        }
+      },
+      "service": "nothing"
+    },
+    {
+      "name": "a forward without the text for a failed transfer",
+      "status": 409,
+      "given": null,
+      "reply": {
+        "error": "no_agent",
+        "fallback": {
+          "mode": "forward",
+          "language": "en-IN",
+          "voice": null,
+          "text": "Please wait, I am connecting you.",
+          "transfer_to": "919876543210",
+          "failed_text": null
+        }
+      },
+      "service": "nothing"
+    },
+    {
+      "name": "a new field is ignored",
+      "status": 409,
+      "given": null,
+      "reply": {
+        "error": "no_agent",
+        "fallback": {
+          "mode": "message",
+          "language": "en-IN",
+          "voice": null,
+          "text": "Hello, this is an automated message from Asha Sarees. Nobody can take your call right now. We have noted your call and the team will contact you. In an emergency, please hang up and call 112.",
+          "transfer_to": null,
+          "failed_text": null,
+          "later": 1
+        }
+      },
+      "service": "message"
+    }
   ]
 }
