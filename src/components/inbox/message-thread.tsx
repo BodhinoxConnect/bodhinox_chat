@@ -463,6 +463,10 @@ export function MessageThread({
   const tSidebar = useTranslations('Inbox.sidebar');
   const tFavourites = useTranslations('Inbox.favourites');
   const [reminderOpen, setReminderOpen] = useState(false);
+  // A04 (197): the message a new reminder is about, and whether this server sends reminders by email.
+  const [remindMessage, setRemindMessage] = useState<string | null>(null);
+  const [reminderEmail, setReminderEmail] = useState(false);
+  const scheduleTools = features?.schedule_tools === true;
   const tSearch = useTranslations('InboxSearch');
   const [notesOpen, setNotesOpen] = useState(false);
   /** The chats whose status is being saved: another chat can be opened, and resolved, meanwhile. */
@@ -492,6 +496,8 @@ export function MessageThread({
   const tHidden = useTranslations('Inbox.hiddenMessage');
   // A01: the chat tools (INBOX_CHAT_TOOLS_ENABLED) and forwarding (INBOX_FORWARD_ENABLED). Off: nothing below shows or loads.
   const chatToolsOn = workspaceChannels?.chatTools === true;
+  // A link can lead to one message: a copied one (A01), or the alert of a reminder about a message (A04).
+  const linksOn = chatToolsOn || scheduleTools;
   const forwardOn = workspaceChannels?.forwardMessages === true && canSendMessages;
   const tTools = useTranslations('ChatTools');
   // A02: contact cards, stickers and "played" (INBOX_WHATSAPP_EXTRAS_ENABLED), WhatsApp only.
@@ -865,13 +871,13 @@ export function MessageThread({
       history?.conversationId === conversationId
         ? (history?.hasOlder ?? false)
         : false,
-    loadOlder: () => loadOlder().then((read) => (chatToolsOn ? read : undefined)),
+    loadOlder: () => loadOlder().then((read) => (linksOn ? read : undefined)),
     loadingOlder,
     ready: !loading && history?.conversationId === conversationId,
-    maxPages: chatToolsOn ? JUMP_MAX_PAGES : undefined,
+    maxPages: linksOn ? JUMP_MAX_PAGES : undefined,
     onNotFound: (messageId) => {
       // The whole chat is loaded, or the message is loaded and not shown: it is gone or hidden, not too far back.
-      const gone = chatToolsOn && (!history?.hasOlder || messages.some((m) => m.id === messageId));
+      const gone = linksOn && (!history?.hasOlder || messages.some((m) => m.id === messageId));
       toast.error(gone ? tTools('messageUnavailable') : tSearch('jumpNotFound'));
     },
   });
@@ -2295,7 +2301,7 @@ export function MessageThread({
                   )}
                   {canSendMessages && (
                     <DropdownMenuItem
-                      onClick={() => setReminderOpen(true)}
+                      onClick={() => { setRemindMessage(null); setReminderOpen(true); }}
                       aria-label={tReminders('add')}
                       title={tReminders('add')}
                       data-thread-remind
@@ -2456,7 +2462,7 @@ export function MessageThread({
           </div>
         )}
         <SpamBanner spam={spam} canMark={canSendMessages} name={displayName} />
-        <ReminderBanner conversationId={conversation.id} readOnly={!canSendMessages} />
+        <ReminderBanner conversationId={conversation.id} readOnly={!canSendMessages} onEmailAvailable={setReminderEmail} />
         {automationPaused && (
           <div role="status" data-automation-banner data-phone-app-pause={phoneAppPaused ? '' : undefined} className="border-border bg-muted/50 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b px-3 py-2 text-[13px] @md:px-4">
             <PauseCircle className="text-primary h-4 w-4 shrink-0" aria-hidden />
@@ -2528,7 +2534,7 @@ export function MessageThread({
         )}
       >
       {/* A message far back: its older pages are still loading. */}
-      {chatToolsOn && jumpPendingId && !loading && loadFailedFor !== conversationId && !messagesById.has(jumpPendingId) && (
+      {linksOn && jumpPendingId && !loading && loadFailedFor !== conversationId && !messagesById.has(jumpPendingId) && (
         <div className="relative z-10 h-0">
           <div role="status" data-jump-pending className="border-border bg-popover text-popover-foreground absolute inset-x-0 top-2 mx-auto flex w-fit max-w-[90%] items-center gap-2 rounded-full border ps-3 text-xs shadow-md">
             <Loader2 className="text-primary size-3.5 shrink-0 animate-spin" aria-hidden />
@@ -2709,10 +2715,11 @@ export function MessageThread({
                         onCreateTask={tasksOn && canTask && !msg.id.startsWith('temp-') ? () => setTaskFor(msg.id) : undefined}
                         onCreateTicket={ticketsOn && canTask && !msg.id.startsWith('temp-') ? () => setTicketFor(msg.id) : undefined}
                         onHide={hideOn && canSendMessages && !msg.id.startsWith('temp-') && !hidden ? () => setHideFor(msg) : undefined}
-                        tools={(chatToolsOn || forwardOn) && !isTempMessage(msg) ? {
+                        tools={(chatToolsOn || forwardOn || scheduleTools) && !isTempMessage(msg) ? {
                           star: chatToolsOn && !hidden ? { on: stars.ids.has(msg.id), onToggle: () => (stars.ids.has(msg.id) ? stars.unstar(msg.id) : stars.star(msg)) } : undefined,
                           onCopyLink: chatToolsOn ? () => void copyLink(msg.id) : undefined,
                           onForward: forwardOn && !forwardRefusal(msg, extrasOn) ? () => startForward(msg) : undefined,
+                          onRemind: scheduleTools && canSendMessages && !hidden ? () => { setRemindMessage(msg.id); setReminderOpen(true); } : undefined,
                         } : undefined}
                         selection={selected ? {
                           checked: selected.has(msg.id),
@@ -2839,6 +2846,7 @@ export function MessageThread({
         onSendContacts={extrasOn ? (payload, replyToId) => void handleSendContacts(payload, replyToId) : undefined}
         customerTyping={workspaceChannels?.customerTyping === true && !isWebchat}
         remindersInBanner
+        scheduleTools={scheduleTools}
         contact={contact}
         typedTexts={typedTexts}
         actionsRef={composerActions}
@@ -2905,7 +2913,7 @@ export function MessageThread({
       {ticketFor && (
         <TicketDialog ticket={null} link={{ message_id: ticketFor }} onClose={() => setTicketFor(null)} onSaved={() => toast.success(tTickets('created'))} />
       )}
-      <ReminderDialog conversationId={conversation.id} open={reminderOpen} onOpenChange={setReminderOpen} />
+      <ReminderDialog conversationId={conversation.id} open={reminderOpen} onOpenChange={setReminderOpen} messageId={remindMessage} emailAvailable={reminderEmail} />
       {exportOpen && <ChatExportDialog key={`export-${conversation.id}`} conversationId={conversation.id} open onOpenChange={setExportOpen} />}
       <ConfirmDialog
         open={hideFor !== null}

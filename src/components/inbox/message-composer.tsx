@@ -284,6 +284,8 @@ interface MessageComposerProps {
   customerTyping?: boolean;
   /** The thread shows reminders in its own banner; the follow-up bar keeps scheduled replies. */
   remindersInBanner?: boolean;
+  /** A04 (218), features.schedule_tools: scheduled messages can repeat, pause, change and be duplicated. */
+  scheduleTools?: boolean;
   /** The AI assistant (Khaga), shown at the end of the toolbar; a function receives the AI helpers it may offer. */
   aiControl?: React.ReactNode | ((tools: ComposerAiTools) => React.ReactNode);
   /** The chat's contact, for + > New order / New quote / New deal (hidden without it). */
@@ -343,6 +345,7 @@ export function MessageComposer({
   customerName = null,
   customerTyping = false,
   remindersInBanner = false,
+  scheduleTools = false,
   aiControl,
   contact = null,
   typedTexts,
@@ -1293,6 +1296,7 @@ export function MessageComposer({
   // Reminders and scheduled replies: Schedule send sits in the tool row, the queue above the text box.
   const followUps = useFollowUps({
     hideReminders: remindersInBanner,
+    scheduleTools,
     conversationId,
     channel: isInstagram ? "instagram" : "whatsapp",
     // Website chat (v1.2-w3): no scheduled replies (the server refuses them too).
@@ -1301,9 +1305,15 @@ export function MessageComposer({
     readOnly,
     scheduleDisabled: windowClosed || overInstagramLimit,
     onScheduled: () => {
+      // The member may be in another chat by now: what is kept for this one is stored, so it must not wait here to be sent again.
+      if (typedTexts?.get(conversationId)?.text === text) typedTexts.set(conversationId, { text: "", note: false });
       setText("");
       setAiSuggestionId(null);
       if (textareaRef.current) textareaRef.current.style.height = "auto";
+    },
+    onLost: (words) => {
+      const kept = typedTexts?.get(conversationId);
+      if (kept && !kept.note && kept.text === text) typedTexts?.set(conversationId, { ...kept, text: words });
     },
   });
 
@@ -1621,6 +1631,7 @@ export function MessageComposer({
           <DropdownMenu>
             <DropdownMenuTrigger
               disabled={readOnly}
+              data-composer-more
               aria-label={t("moreActions")}
               title={readOnly ? t("readOnlyTitle") : t("moreActions")}
               className="inline-flex size-8 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-lg p-0 text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"

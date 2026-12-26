@@ -137,6 +137,10 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   // A01: a copied link may name a message too (&m=); the thread then jumps to it.
   const chatToolsOn = workspaceChannels?.chatTools === true;
   const deepLinkMessageId = searchParams.get('m');
+  // spam-a: which optional parts are on, from the list's first page.
+  const [features, setFeatures] = useState<InboxFeatures | null>(null);
+  // A04: the alert of a reminder about one message leads to it too.
+  const linksOn = chatToolsOn || features?.schedule_tools === true;
   // The linked chat that could not be opened, and whether it was the request that failed.
   const [deepLinkMissing, setDeepLinkMissing] = useState<{ id: string; failed: boolean } | null>(null);
 
@@ -255,8 +259,14 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   // Search-hit jump for the open thread (see handleOpenSearchResult).
   const [jumpRequest, setJumpRequest] = useState<JumpRequest | null>(null);
   const jumpNonceRef = useRef(0);
-  // The link's message, while its chat is the open one (jumpRequestFor checks that); a search hit picked later wins.
-  const linkJump: JumpRequest | null = chatToolsOn && deepLinkConvId && deepLinkMessageId
+  // The link's message, while its chat is the open one (jumpRequestFor checks that); a search hit picked later wins,
+  // and so does a link followed after a search hit (the alert of a reminder about another message of the open chat).
+  const [linkSeen, setLinkSeen] = useState(deepLinkMessageId);
+  if (linkSeen !== deepLinkMessageId) {
+    setLinkSeen(deepLinkMessageId);
+    if (deepLinkMessageId) setJumpRequest(null);
+  }
+  const linkJump: JumpRequest | null = linksOn && deepLinkConvId && deepLinkMessageId
     ? { conversationId: deepLinkConvId, messageId: deepLinkMessageId, nonce: 0 } : null;
 
 
@@ -329,8 +339,6 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   const handleListState = useCallback((state: { params: string; order: ListOrder; hasMore: boolean }) => {
     listStateRef.current = state;
   }, []);
-  // spam-a: which optional parts are on, from the list's first page.
-  const [features, setFeatures] = useState<InboxFeatures | null>(null);
   const activeIdRef = useRef<string | null>(null);
   useEffect(() => {
     activeIdRef.current = activeConversation?.id ?? null;
@@ -834,8 +842,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
 
   // Said once the channel state is known, which may come after the chat's own answer.
   useEffect(() => {
-    if (chatToolsOn && deepLinkMissing) toast.error(deepLinkMissing.failed ? t('openConversationFailed') : tTools('chatUnavailable'));
-  }, [chatToolsOn, deepLinkMissing, t, tTools]);
+    if (linksOn && deepLinkMissing) toast.error(deepLinkMissing.failed ? t('openConversationFailed') : tTools('chatUnavailable'));
+  }, [linksOn, deepLinkMissing, t, tTools]);
 
   // The first page of the list's filter replaces the rows; the open thread stays.
   const handleConversationsLoaded = useCallback(
