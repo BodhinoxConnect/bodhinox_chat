@@ -52,7 +52,7 @@ export interface UseJumpToMessageOptions {
   messages: ReadonlyArray<{ id: string }>;
   /** Whether older history remains to load. */
   hasOlder: boolean;
-  /** Loads the next older page into `messages`. */
+  /** Loads the next older page into `messages`. Answering false (the page could not be read) ends the search. */
   loadOlder: () => Promise<unknown> | unknown;
   /** True while an older page is loading. */
   loadingOlder?: boolean;
@@ -123,6 +123,9 @@ export function useJumpToMessage({
       pagesRef.current += 1;
       Promise.resolve()
         .then(() => loadOlderRef.current())
+        .then((loaded) => {
+          if (loaded === false) setPendingId((current) => (current === pendingId ? null : current));
+        })
         .catch(() => undefined)
         .finally(() => {
           inFlightRef.current = false;

@@ -1783,6 +1783,20 @@
       "shown": "Mensagem visível para a equipe novamente",
       "failed": "Não foi possível alterar esta mensagem. Tente novamente."
     },
+    "chatDelete": {
+      "clear": "Limpar mensagens",
+      "delete": "Excluir conversa",
+      "clearTitle": "Limpar todas as mensagens?",
+      "clearBody": "Todas as mensagens e arquivos desta conversa são excluídos para toda a sua equipe. É permanente e não pode ser desfeito. O contato, as notas, as etiquetas, os pedidos, os tickets, as tarefas e os pagamentos permanecem. No WhatsApp e no Instagram o cliente mantém a cópia dele. Você poderá escrever livremente de novo quando o cliente enviar uma nova mensagem. Os resumos da IA também são excluídos, os chatbots em execução e as automações em espera nesta conversa terminam, e uma mensagem de boas-vindas pode ser enviada de novo.",
+      "deleteTitle": "Excluir esta conversa?",
+      "deleteBody": "A conversa é excluída para toda a sua equipe com as mensagens, arquivos, notas, etiquetas, lembretes e respostas agendadas. É permanente e não pode ser desfeito. O contato, os pedidos, os tickets, as tarefas e os pagamentos permanecem. No WhatsApp e no Instagram o cliente mantém a cópia dele. Uma nova mensagem do cliente abre uma nova conversa. Os resumos da IA também são excluídos, os chatbots em execução e as automações em espera nesta conversa terminam, e uma mensagem de boas-vindas pode ser enviada de novo.",
+      "clearStarted": "As mensagens serão removidas em alguns minutos.",
+      "deleteStarted": "A conversa será excluída em alguns minutos.",
+      "failed": "Não funcionou. Tente novamente.",
+      "clearFailedTitle": "Não foi possível limpar uma conversa por completo",
+      "deleteFailedTitle": "Não foi possível excluir uma conversa por completo",
+      "failedBody": "Ainda restam mensagens ou arquivos. Peça mais uma vez no menu da conversa."
+    },
     "chatExport": {
       "title": "Exportar conversa",
       "description": "Salve esta conversa como arquivo.",
@@ -2831,7 +2845,7 @@
       "refused": {
         "phone_conflict": "Estes contatos têm números de WhatsApp diferentes. Um contato pode ter apenas um número.",
         "identity_conflict": "Os dois contatos estão na mesma conta do Instagram. Desvincule uma identidade primeiro.",
-        "contact_busy": "Há uma automação ou mensagem em andamento para este contato. Tente novamente em um minuto.",
+        "contact_busy": "Há uma automação ou mensagem em andamento para este contato, ou uma de suas conversas está sendo removida. Tente novamente em alguns minutos.",
         "not_found": "Um destes contatos não existe mais.",
         "forbidden": "Apenas administradores e proprietários podem mesclar contatos."
       },
@@ -33538,5 +33552,93 @@
     "time": "Hora",
     "done": "Concluir",
     "anyDate": "Qualquer data"
+  },
+  "ChatTools": {
+    "messageOptions": "Opções da mensagem",
+    "star": "Marcar com estrela",
+    "unstar": "Remover estrela",
+    "starredMark": "Com estrela",
+    "starred": "Mensagens com estrela",
+    "starredEmpty": "Nenhuma mensagem com estrela nesta conversa",
+    "starredHint": "Só você vê suas estrelas.",
+    "starFailed": "Não foi possível atualizar a estrela. Tente de novo.",
+    "copyLink": "Copiar link",
+    "linkCopied": "Link copiado",
+    "linkCopyFailed": "Não foi possível copiar o link",
+    "chatUnavailable": "Esta conversa não está disponível. Ela pode ter sido excluída ou você não tem acesso.",
+    "messageUnavailable": "Esta mensagem não está disponível. Ela pode ter sido excluída ou ocultada.",
+    "finding": "Procurando a mensagem…",
+    "stop": "Parar",
+    "search": {
+      "open": "Pesquisar nesta conversa",
+      "count": "{index} de {total}",
+      "countCapped": "{index} de {total}+",
+      "none": "Nenhum resultado. Digite palavras inteiras.",
+      "next": "Resultado mais antigo",
+      "previous": "Resultado mais recente",
+      "close": "Fechar pesquisa"
+    },
+    "files": {
+      "title": "Arquivos",
+      "kinds": "Tipo de arquivo",
+      "image": "Fotos",
+      "video": "Vídeos",
+      "document": "Documentos",
+      "audio": "Mensagens de voz",
+      "search": "Pesquisar pelo nome do arquivo",
+      "empty": "Ainda não há nada aqui",
+      "noMatch": "Nenhum arquivo tem esse nome",
+      "showInChat": "Mostrar na conversa"
+    },
+    "forward": {
+      "action": "Encaminhar",
+      "title": "Encaminhar mensagens",
+      "hint": "Só aparecem conversas do WhatsApp com a janela de resposta aberta.",
+      "effect": "Encaminhar conta como resposta: pausa o bot e atribui a você a conversa sem responsável.",
+      "search": "Pesquisar conversas",
+      "noChats": "Nenhuma conversa encontrada",
+      "chosen": "{count} de {max} conversas",
+      "selected": "{count} de {max} selecionadas",
+      "select": "Selecionar: {text}",
+      "remove": "Remover {name}",
+      "send": "Enviar",
+      "progress": "{sent} de {total} enviadas",
+      "done": "Concluir",
+      "unclearAdvice": "Algumas mensagens podem ter sido enviadas. Confira essas conversas antes de encaminhar de novo.",
+      "gone": "A mensagem ou a conversa não está mais disponível",
+      "targetUnsupported": "Esta conversa não pode receber mensagens encaminhadas",
+      "state": {
+        "waiting": "Aguardando",
+        "sending": "Enviando…",
+        "sent": "Enviada",
+        "failed": "Não enviada",
+        "unclear": "Pode ter sido enviada",
+        "not_sent": "Não tentada"
+      },
+      "refusal": {
+        "hidden": "Mensagens ocultas não podem ser encaminhadas",
+        "deleted": "Mensagens excluídas não podem ser encaminhadas",
+        "unsupported": "Este tipo de mensagem não pode ser encaminhado",
+        "file_not_stored": "O arquivo não está mais armazenado e não pode ser encaminhado",
+        "sending": "Ainda sendo enviada"
+      }
+    },
+    "list": {
+      "sort": "Ordenar",
+      "sortedBy": "Ordem: {order}",
+      "newest": "Mais recentes primeiro",
+      "oldest": "Mais antigas primeiro",
+      "waiting": "Há mais tempo aguardando resposta",
+      "open": "Abertas há mais tempo",
+      "sortFailed": "Não foi possível salvar a ordem. Tente novamente.",
+      "mute": "Silenciar",
+      "unmute": "Reativar som",
+      "muted": "Silenciada",
+      "mutedDone": "Silenciada para você. Menções, atribuições e chamadas continuam avisando.",
+      "unmutedDone": "Som reativado",
+      "unreadForMe": "Marcar como não lida para mim",
+      "unreadMark": "Marcada como não lida para você",
+      "starredEmpty": "Ainda não há mensagens com estrela"
+    }
   }
 }
