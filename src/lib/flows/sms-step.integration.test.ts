@@ -12,9 +12,10 @@ import { withJobScope } from '@/lib/jobs/scope';
 import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
 import { handleSmsSendJob } from '@/lib/sms/send';
 import { encrypt } from '@/lib/whatsapp/encryption';
-import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture } from '@/test/tenancy/fixtures';
+import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type FixtureRole, type TenantFixture } from '@/test/tenancy/fixtures';
 import { handleFlowTimer } from './engine';
 import { ALL_CAPABILITIES } from './node-registry';
+import { inspectReplayable, replayFlowRun } from './replay';
 import { publishFlow } from './versions';
 
 const q = async <T = Record<string, unknown>>(sql: string, values: unknown[] = []) => (await fixtureOwnerPool().query(sql, values)).rows as T[];
@@ -76,8 +77,24 @@ describe.skipIf(!fixtureDatabaseUrls())('The Send SMS step of a flow (v2.3-b, re
   const job = async (run: string) => (await q<{ status: string; run_at: Date; lane_key: string; payload: Record<string, unknown> }>(
     "SELECT j.status, j.run_at, j.lane_key, j.payload FROM jobs j JOIN sms_messages m ON j.dedupe_key='sms:'||m.id WHERE m.source_ref=$1", [run]))[0];
   const runJob = async (run: string, clock: string) => at(clock, async () => handleSmsSendJob(a.accountId, (await job(run)).payload, { attempts: 1, maxAttempts: 5 }));
-  const publish = (flowId: string, t = a) => withTenant({ accountId: t.accountId, userId: t.users.owner.userId, role: 'owner' }, (tx) =>
-    publishFlow(tx, { accountId: t.accountId, flowId, userId: t.users.owner.userId, caps: ALL_CAPABILITIES }));
+  const publish = (flowId: string, t = a, role: FixtureRole = 'owner') => withTenant({ accountId: t.accountId, userId: t.users[role].userId, role }, (tx) =>
+    publishFlow(tx, { accountId: t.accountId, flowId, userId: t.users[role].userId, caps: ALL_CAPABILITIES }));
+  /** Why a failed run may not be replayed ('replayed' when it was): an admin's Replay, and what a member sees on the run's page. */
+  const replay = async (flowId: string, run: string) => {
+    const seen = await withTenant({ accountId: a.accountId, userId: a.users.agent.userId, role: 'agent' }, (tx) => inspectReplayable(tx, a.accountId, flowId, run));
+    const done = await withTenant({ accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' }, (tx) =>
+      replayFlowRun(tx, { accountId: a.accountId, flowId, runId: run, userId: a.users.admin.userId })).then(() => 'replayed', (e: { reason?: string }) => e.reason ?? e);
+    expect(seen?.replayable).toEqual(done === 'replayed' ? { ok: true } : { ok: false, reason: done });
+    return done;
+  };
+  /** A live flow with a run about to do its SMS step on the published version. */
+  const live = async (config: Record<string, unknown>, columns: Record<string, unknown> = {}) => {
+    const flowId = await flow(config, { status: 'draft' });
+    const { version } = await publish(flowId);
+    const made = await waiting(flowId, columns);
+    await q('UPDATE flow_runs SET flow_version_id=$2 WHERE id=$1', [made.run, version.id]);
+    return { ...made, flowId };
+  };
   const hello = { name: { type: 'static', value: '{{contact.name}}' } };
 
   beforeAll(async () => {
@@ -154,6 +171,44 @@ describe.skipIf(!fixtureDatabaseUrls())('The Send SMS step of a flow (v2.3-b, re
     await handleSmsSendJob(a.accountId, again.payload, { attempts: 1, maxAttempts: 5 });
     expect(sent).toHaveLength(2);
     expect(await messages(run)).toMatchObject([{ status: 'accepted' }]);
+  });
+
+  it('Replay never sends an SMS that may be out or still has its job: after "Send again", a late report or an error of our own', async () => {
+    reply = () => ({ ok: false, error: 'timeout' });
+    const id = await template(a);
+    const one = await live({ sms_template_id: id, values: hello });
+    await fire(one.run);
+    expect(await replay(one.flowId, one.run)).toBe('needs_reconciliation');
+    const admin = { accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' as const };
+    const [item] = (await listNeedsReview(admin, { kind: 'flow' })).items;
+    await resolveNeedsReview(admin, item.id, 'send_again');
+    expect(await replay(one.flowId, one.run)).toBe('needs_reconciliation');
+    reply = took;
+    const [again] = await q<{ payload: Record<string, unknown> }>('SELECT payload FROM jobs WHERE dedupe_key=$1', [`needs-review:${item.id}`]);
+    await handleSmsSendJob(a.accountId, again.payload, { attempts: 1, maxAttempts: 5 });
+    expect(await replay(one.flowId, one.run)).toBe('already_sent');
+    expect(sent).toHaveLength(2);
+
+    // "Send again", and then the report of the first attempt: it was delivered.
+    reply = () => ({ ok: false, error: 'timeout' });
+    const two = await live({ sms_template_id: id, values: hello });
+    await fire(two.run);
+    await resolveNeedsReview(admin, (await listNeedsReview(admin, { kind: 'flow' })).items[0].id, 'send_again');
+    await q("UPDATE sms_messages SET status='delivered' WHERE source_ref=$1", [two.run]);
+    expect(await replay(two.flowId, two.run)).toBe('already_sent');
+
+    // Our own error between the row and the call: no send record, but the job of the SMS still waits.
+    const three = await live({ sms_template_id: id, values: hello });
+    await fire(three.run);
+    await q('DELETE FROM outbound_intents WHERE account_id=$1', [a.accountId]);
+    await q("UPDATE sms_messages SET status='queued' WHERE source_ref=$1", [three.run]);
+    expect(await replay(three.flowId, three.run)).toBe('needs_reconciliation');
+
+    // A clear refusal can still be replayed.
+    reply = () => refusal(21211);
+    const four = await live({ sms_template_id: id, values: hello });
+    await fire(four.run);
+    expect(await replay(four.flowId, four.run)).toBe('replayed');
   });
 
   it('"it was sent" in Needs review settles the SMS, and a delivery report takes it off the list', async () => {
