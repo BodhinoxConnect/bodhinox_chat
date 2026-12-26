@@ -142,7 +142,8 @@ export interface ImportRow {
   status?: ProductStatus;
   options?: Record<string, string>;
   priceMinor?: number;
-  compareAtMinor?: number;
+  /** null (the product sync only) = the store has none any more. */
+  compareAtMinor?: number | null;
   stock?: number;
   trackInventory?: boolean;
   weightGrams?: number;

@@ -250,17 +250,26 @@ async function applyStatus(tx: TenantTransaction, accountId: string, userId: str
   else await unpublishProduct(tx, accountId, userId, productId);
 }
 
-/** Set on-hand counts to the file's numbers (worker role: the only writer of stock). A count already right is left alone. */
-export async function applyStock(accountId: string, userId: string, targets: readonly StockTarget[]): Promise<RowError[]> {
+/**
+ * Set on-hand counts to the file's numbers (worker role: the only writer of stock). A count already right is left alone. For the product
+ * sync: `ready` runs first in the same transaction and may say that no stock is to be written, and a count below what open orders
+ * reserve is raised to that and reported with `held`, instead of being refused.
+ */
+export async function applyStock(accountId: string, userId: string, targets: readonly StockTarget[],
+  sync?: { ready: (tx: TenantTransaction) => Promise<boolean>; held: (row: number) => void }): Promise<RowError[]> {
   const errors: RowError[] = [];
   if (!targets.length) return errors;
   await withTenant({ accountId, userId, role: 'owner' }, async (tx) => {
-    for (const t of targets) {
+    if (sync && !(await sync.ready(tx))) return;
+    // By variant id, as orders lock them (stock.ts): the other way round this and a checkout could wait for each other.
+    for (const t of [...targets].sort((a, b) => (a.variantId < b.variantId ? -1 : a.variantId > b.variantId ? 1 : 0))) {
       const failed = await attempt(tx, async () => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`stock-adjust:${accountId}:${t.variantId}`}, 0))`;
-        const level = await tx.$queryRaw<{ on_hand: number }[]>`SELECT on_hand FROM inventory_levels
+        const level = await tx.$queryRaw<{ on_hand: number; reserved: number }[]>`SELECT on_hand, reserved FROM inventory_levels
           WHERE account_id=${accountId}::uuid AND variant_id=${t.variantId}::uuid FOR UPDATE`;
-        const delta = t.stock - (level[0]?.on_hand ?? 0);
+        const least = sync ? level[0]?.reserved ?? 0 : 0;
+        if (t.stock < least) sync!.held(t.row);
+        const delta = Math.max(t.stock, least) - (level[0]?.on_hand ?? 0);
         if (delta === 0) return;
         try {
           await adjustTx(tx, accountId, { variantId: t.variantId, delta, kind: 'adjustment', reason: 'csv_import', actorUserId: userId });
