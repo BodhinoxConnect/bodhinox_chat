@@ -7592,11 +7592,13 @@ model message_fallback_steps {
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   fallback_id String @db.Uuid
   position Int @default(0) @db.SmallInt
-  /// sms
+  /// sms, email (v2.3-e)
   channel String
   state String @default("queued")
   reason_code String?
   sms_message_id String? @db.Uuid
+  /// v2.3-e: when the mail server took the email.
+  sent_at DateTime? @db.Timestamptz(6)
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
   @@unique([account_id, id])
