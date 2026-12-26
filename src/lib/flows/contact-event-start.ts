@@ -32,6 +32,7 @@ import { isValidTimeZone } from '@/lib/automations/time-of-day';
 import { instagramAutomationAllowed } from '@/lib/contacts/channel-consent';
 import type { Channel } from '@/lib/channels/capabilities';
 import { databaseAdmin } from './admin-client';
+import type { EventRunStart } from './engine/start';
 import { effectiveFlow, loadPublishedVersions } from './versions';
 import { RULES_INTO_FLOWS_TRIGGERS, type FlowRow } from './types';
 import { isWebchat } from '@/lib/webchat/channel-guard';
@@ -314,7 +315,7 @@ export async function handleFlowDateSweep(accountId: string, now = new Date()): 
  * occurrence, so a retried job finds the run it started. Flag off, a blocked or opted-out contact,
  * or no conversation: nothing.
  */
-export async function handleFlowDateStart(accountId: string, payload: Record<string, unknown>): Promise<'started' | 'duplicate' | 'unavailable'> {
+export async function handleFlowDateStart(accountId: string, payload: Record<string, unknown>): Promise<EventRunStart> {
   if (!rulesIntoFlowsEnabled()) return 'unavailable';
   const flowId = uuid(payload.flowId);
   const contactId = uuid(payload.contactId);
