@@ -14,7 +14,8 @@
 //   triggers send the same realtime events, notifications and handling log as
 //   single edits.
 //   200 { matched, changed, refusedIds }; 400 invalid_request | too_many | invalid_close_reason;
-//   409 close_reason_required (A04: compulsory and missing; nothing is closed); 401; 403 forbidden (viewer, or a failed Origin/CSRF check); 404 not_found
+//   409 close_reason_required (A04: compulsory and missing; checked before the first chunk, so nothing is closed, unless an
+//   admin makes it compulsory while the chunks run: the earlier ones then stay closed); 401; 403 forbidden (viewer, or a failed Origin/CSRF check); 404 not_found
 //   (unknown label); 429. Origin/CSRF is checked here as well as in src/proxy.ts.
 
 import { NextResponse } from 'next/server';

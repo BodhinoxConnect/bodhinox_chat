@@ -38,8 +38,9 @@ import { isWithinWorkingHours } from './working-hours';
  *  - auto-resolve: open conversations idle longer than the workspace's
  *    auto_resolve_after_hours, where the business spoke last, are resolved. With
  *    INBOX_CLOSE_TOOLS_ENABLED (A04) its auto_resolve_after_minutes count when
- *    set, and a chat with a waiting scheduled reply stays open, because closing
- *    would stop that message.
+ *    set, a chat with a waiting scheduled reply stays open, because closing
+ *    would stop that message, and a chat reopened since then stays open too: its
+ *    last message can be old, and somebody opened it to work on it.
  *    Once a person is needed ('requesting'/'assigned') only a member's reply
  *    answers the customer; a bot message (away text, automation, order
  *    confirmation) does not.
@@ -286,19 +287,22 @@ export async function autoResolveIdle(tx: TenantTransaction, accountId: string, 
   const minutes = settings.auto_resolve_after_minutes ?? (settings.auto_resolve_after_hours ?? 0) * 60;
   if (!minutes) return 0;
   const cutoff = new Date(now.getTime() - minutes * 60_000);
-  const noReplyWaits = closeToolsEnabled()
+  const tools = closeToolsEnabled();
+  const noReplyWaits = tools
     ? Prisma.sql`AND NOT EXISTS(SELECT 1 FROM scheduled_replies s WHERE s.account_id=o.account_id AND s.conversation_id=o.id AND s.status IN ('pending','sending'))`
     : Prisma.empty;
+  const notReopened = (alias: 'c' | 'o') => tools ? Prisma.sql`AND (${Prisma.raw(alias)}.reopened_at IS NULL OR ${Prisma.raw(alias)}.reopened_at < ${cutoff})` : Prisma.empty;
   // A customer waiting on a reply is never resolved, nor is a running flow. While a
   // bot owns the conversation its reply counts as the last word; once a person is
   // needed, bot messages (the away text, automations) are skipped, so a customer
-  // answered only by a bot still counts as the last speaker.
+  // answered only by a bot still counts as the last speaker. The outer conditions are
+  // checked again on the locked row, for a message or a reopening that came meanwhile.
   return tx.$executeRaw`UPDATE conversations c SET lifecycle_state='resolved'
-    WHERE c.account_id=${accountId}::uuid AND c.status<>'closed' AND c.last_message_at < ${cutoff}
+    WHERE c.account_id=${accountId}::uuid AND c.status<>'closed' AND c.last_message_at < ${cutoff} ${notReopened('c')}
       AND c.id IN (
         SELECT o.id FROM conversations o
         WHERE o.account_id=${accountId}::uuid AND o.lifecycle_state IN ('bot','requesting','assigned')
-          AND o.last_message_at < ${cutoff}
+          AND o.last_message_at < ${cutoff} ${notReopened('o')}
           AND (SELECT m.sender_type FROM messages m WHERE m.account_id=o.account_id AND m.conversation_id=o.id
             AND (o.lifecycle_state='bot' OR m.sender_type<>'bot')
             ORDER BY m.created_at DESC LIMIT 1) IS DISTINCT FROM 'customer'

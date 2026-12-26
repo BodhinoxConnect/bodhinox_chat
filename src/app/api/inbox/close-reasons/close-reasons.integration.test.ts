@@ -218,6 +218,43 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] closing tools (A04)', { timeout: 1
       for (const id of [fresh, waiting, planned, sending, flow]) expect((await row(id)).status, id).toBe('open');
     });
 
+    it('leaves a chat open that was reopened after its last message, until it was quiet again for that long', async () => {
+      await saveSettings({ auto_resolve_after_minutes: 10 });
+      const reopened = await chat(30), before = await chat(30);
+      for (const id of [reopened, before]) {
+        await resolve(id);
+        await plain(id, { status: 'open' });
+      }
+      await q("UPDATE conversations SET reopened_at=now()-interval '11 minutes' WHERE id=$1", [before]);
+      await runAutoResolve(a.accountId);
+      expect([(await row(reopened)).status, (await row(before)).status]).toEqual(['open', 'closed']);
+      // Switched off, a reopening counts for nothing, as before.
+      vi.stubEnv('INBOX_CLOSE_TOOLS_ENABLED', '');
+      const old = await chat(61);
+      await q("UPDATE conversations SET status='closed' WHERE id=$1", [old]);
+      await q("UPDATE conversations SET status='open' WHERE id=$1", [old]);
+      await runAutoResolve(a.accountId);
+      expect((await row(old)).status).toBe('closed');
+    });
+
+    it('minutes that no longer fit the hours are left alone: an older release changed only the hours', async () => {
+      await saveSettings({ auto_resolve_after_minutes: 10 });
+      const id = await chat(61);
+      await q('UPDATE workspace_inbox_settings SET auto_resolve_after_hours=3 WHERE account_id=$1', [a.accountId]);
+      expect((await settings()).settings).toMatchObject({ auto_resolve_after_minutes: null, auto_resolve_after_hours: 3 });
+      await runAutoResolve(a.accountId);
+      expect((await row(id)).status).toBe('open');
+      await q('UPDATE workspace_inbox_settings SET auto_resolve_after_hours=NULL WHERE account_id=$1', [a.accountId]);
+      await runAutoResolve(a.accountId);
+      expect((await row(id)).status).toBe('open');
+      // A save that changes neither does not bring the old minutes back; the same minutes chosen again do count.
+      await saveSettings({ auto_resolve_after_hours: null, away_message: 'x' });
+      expect((await settings()).settings).toMatchObject({ auto_resolve_after_minutes: null, auto_resolve_after_hours: null });
+      expect((await saveSettings({ auto_resolve_after_minutes: 10 })).body.settings).toMatchObject({ auto_resolve_after_minutes: 10, auto_resolve_after_hours: 1 });
+      await runAutoResolve(a.accountId);
+      expect((await row(id)).status).toBe('closed');
+    });
+
     it('switched off, the hours count and a scheduled reply holds nothing back', async () => {
       await saveSettings({ auto_resolve_after_minutes: 10 });
       vi.stubEnv('INBOX_CLOSE_TOOLS_ENABLED', '');
@@ -290,9 +327,13 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] closing tools (A04)', { timeout: 1
       expect((await row(id)).status).toBe('open');
       expect((await plain(id, { status: 'closed', close_reason_id: reason })).status).toBeGreaterThanOrEqual(400);
       expect((await plain(id, { status: 'closed' }, viewer)).status).toBeGreaterThanOrEqual(400);
-      const contact = (await q('SELECT contact_id::text AS id FROM conversations WHERE id=$1', [id])).rows[0].id;
+      // Two contacts without a chat, so only the missing reason can refuse them.
+      const lonely = async () => (await q('INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,$4) RETURNING id::text', [a.accountId, owner.userId, `96${String(Date.now()).slice(-6)}${1000 + ++n}`, 'No chat'])).rows[0].id as string;
+      const contacts = [await lonely(), await lonely()];
       const write = (operation: 'insert' | 'upsert', values: Row) => executeQuery({ resource: 'conversations', operation, values, filters: [] } as QuerySpec, agent.context, true);
-      for (const result of [await write('upsert', { id, contact_id: contact, status: 'closed' }), await write('insert', { contact_id: a.contactId, status: 'closed' })]) expect(result.error).not.toBeNull();
+      for (const result of [await write('upsert', { contact_id: contacts[0], status: 'closed' }), await write('insert', { contact_id: contacts[1], status: 'closed' })])
+        expect(result.error).toMatchObject({ code: 'close_reason_required' });
+      expect((await q('SELECT 1 FROM conversations WHERE contact_id=ANY($1::uuid[])', [contacts])).rowCount).toBe(0);
       expect((await row(id)).status).toBe('open');
       const read = await executeQuery({ resource: 'conversations', operation: 'select', projection: '*', filters: [{ field: 'id', op: 'eq', value: id }] } as QuerySpec, agent.context, true);
       expect(read.data).toEqual([expect.not.objectContaining({ close_reason_id: null })]);

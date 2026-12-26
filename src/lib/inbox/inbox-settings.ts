@@ -81,10 +81,14 @@ export type InboxSettingsInput = InboxSettings & Pick<WorkspaceInboxSettings, 'a
 type SettingsRow = Omit<WorkspaceInboxSettings, 'working_hours' | 'auto_assign_mode' | 'agent_visibility' | 'auto_assign_method' | 'away_reply_mode'>
   & { working_hours: unknown; auto_assign_mode: string; agent_visibility: string; auto_assign_method: string; away_reply_mode: string };
 
-/** The settings only a switched-on part has. */
+/** The stored minutes while the hours still belong to them; an older release changes the hours alone, and then those count. */
+const storedMinutes = (minutes: number | null | undefined, hours: number | null | undefined): number | null =>
+  minutes && hours === Math.ceil(minutes / 60) ? minutes : null;
+
+/** The settings only a switched-on part has. The worker's sweep reads the minutes here too (lifecycle.ts). */
 function switchedSettings(row: SettingsRow | undefined): Partial<WorkspaceInboxSettings> {
   return closeToolsEnabled()
-    ? { auto_resolve_after_minutes: row?.auto_resolve_after_minutes ?? null, close_reason_mode: row?.close_reason_mode ?? 'off' }
+    ? { auto_resolve_after_minutes: storedMinutes(row?.auto_resolve_after_minutes, row?.auto_resolve_after_hours), close_reason_mode: row?.close_reason_mode ?? 'off' }
     : {};
 }
 
@@ -249,8 +253,9 @@ export async function saveInboxSettings(tenant: TenantContext, settings: InboxSe
   const reasonMode = settings.close_reason_mode ?? null;
   return withTenant(tenant, async (tx) => {
     if (reasonMode === 'compulsory' && !await hasActiveReason(tx, tenant.accountId)) throw new InboxSettingsError('close_reason_needed');
-    const [stored] = await tx.$queryRaw<{ minutes: number | null; hours: number | null }[]>`SELECT auto_resolve_after_minutes AS minutes,
+    const [row] = await tx.$queryRaw<{ minutes: number | null; hours: number | null }[]>`SELECT auto_resolve_after_minutes AS minutes,
         auto_resolve_after_hours AS hours FROM workspace_inbox_settings WHERE account_id=${tenant.accountId}::uuid FOR UPDATE`;
+    const stored = row && { hours: row.hours, minutes: storedMinutes(row.minutes, row.hours) };
     const wanted = settings.auto_resolve_after_minutes;
     const minutesChanged = wanted !== undefined && wanted !== (stored?.minutes ?? null);
     const hours = minutesChanged && wanted ? Math.ceil(wanted / 60) : settings.auto_resolve_after_hours;
