@@ -1874,6 +1874,8 @@ model workspace_inbox_settings {
   auto_resolve_after_minutes Int?
   /// A04 (20270413210400): 'off' | 'ask' | 'compulsory', the closing reason (acts only while INBOX_CLOSE_TOOLS_ENABLED is on).
   close_reason_mode String @default("off")
+  /// A04 (20270413211200): 'story_mention' | 'story_emoji' | 'shared_post', Instagram messages without words that open no chat (read only while INBOX_RULES_ENABLED is on).
+  instagram_quiet_messages String[] @default([])
 }
 
 model routing_rules {
@@ -1889,6 +1891,24 @@ model routing_rules {
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
   @@unique([account_id, id])
+}
+
+/// A04 (20270413211000_inbox_rules): what happens to an incoming message (at most 30 per workspace, trigger inbox_rules_cap). Forced RLS:
+/// admins read and write, the worker reads. The composite FK to conversation_labels (ON DELETE CASCADE) is owned by the SQL.
+model inbox_rules {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid")) @db.Uuid
+  name String
+  position Int @default(0)
+  enabled Boolean @default(false)
+  conditions Json @default("{}") @db.JsonB
+  /// 'label' (adds label_id) | 'ignore' (the chat stays closed and archived)
+  result String
+  label_id String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@index([account_id, label_id], map: "inbox_rules_label_idx")
 }
 
 model away_message_sends {
@@ -4306,6 +4326,8 @@ model conversation_labels {
   name String
   color String @default("gray")
   created_at DateTime @default(now()) @db.Timestamptz(6)
+  /// A04 (20270413210800): a chat has at most one topic (trigger conversation_label_links_one_topic). Set by admins.
+  is_topic Boolean @default(false)
   @@unique([account_id, id])
 }
 

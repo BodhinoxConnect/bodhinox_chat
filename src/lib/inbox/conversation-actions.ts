@@ -210,6 +210,7 @@ export async function labelConversations(
     SELECT ${accountId}::uuid, conversations.id, ${labelId}::uuid FROM conversations
     WHERE conversations.id = ANY(${wanted}::uuid[]) AND conversations.account_id=${accountId}::uuid
       AND ${conversationVisible('conversations')}
+    ORDER BY conversations.id
     ON CONFLICT DO NOTHING
     RETURNING conversation_id::text AS id`;
   return rows.map((row) => row.id);
