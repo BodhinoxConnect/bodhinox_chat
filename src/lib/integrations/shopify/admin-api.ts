@@ -220,8 +220,7 @@ export async function cancelShopifyOrder(input: Access & { orderId: string; noti
     orderId: orderGid(input.orderId), notifyCustomer: input.notifyCustomer, refundMethod: { originalPaymentMethodsRefund: false },
     restock: true, reason: 'OTHER', staffNote: 'Possible duplicate order, cancelled by a team member in Bodhinox',
   });
-  if (answer.kind === 'denied') return 'denied';
-  if (answer.kind === 'retry') return answer.throttled ? 'busy' : 'unclear';
+  if (answer.kind !== 'ok') return answer.kind === 'denied' ? 'denied' : answer.throttled ? 'busy' : 'unclear';
   const result = obj(answer.data.orderCancel);
   const errors = result.orderCancelUserErrors;
   if (!Array.isArray(errors)) return 'unclear';
