@@ -25,6 +25,7 @@ import { SettingsPanelHead } from './settings-panel-head';
 import { AccentColorRow } from './appearance-panel';
 import { CopyValue } from './numbers/number-summary-card';
 import { SettingsHero } from './settings-hero';
+import { CustomerNameGroup } from './customer-name-group';
 import { MyChatLinks } from './my-chat-links';
 import { useReloadWhenSaved, useSettingsDraft } from './settings-draft';
 import { regionExample, regionLabel, type RegionFormat } from '@/lib/format/region';
@@ -431,6 +432,8 @@ export function ProfileForm() {
             <div className="flex min-h-9 items-center text-sm">{user?.id ? <CopyValue value={user.id} label={t('userId')} /> : '—'}</div>
           </SettingsRow>
         </SettingsGroup>
+
+        <CustomerNameGroup />
 
         <MyChatLinks />
 

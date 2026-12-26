@@ -5,7 +5,8 @@
 // ROUTING_WORKLOAD_ENABLED is on (ie-c), who gets the next chat (in turn, or the
 // fewest open chats) are saved through PUT /api/inbox/settings; each agent's limit on open conversations through
 // PUT /api/account/members/:userId/capacity. v3.0-d: whether an assignee becomes the owner of a contact
-// without one, while CONTACT_OWNER_AUTO_ENABLED is on. Every member reads the mode; admins
+// without one, while CONTACT_OWNER_AUTO_ENABLED is on. A03 (233): whether new chats go to the contact's owner first, while
+// INBOX_TEAM_TOOLS_ENABLED is on. Every member reads the mode; admins
 // and owners change both (the routes check the role again).
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -26,6 +27,7 @@ import {
 import { cn } from '@/lib/utils';
 import { useSettingsDraft } from '../settings-draft';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsRow } from '../settings-row';
+import { saveInboxSetting } from './save-inbox-setting';
 
 /**
  * The PUT body that changes one Stage 5 setting: the loaded core settings
@@ -109,6 +111,19 @@ export function ContactOwnerGroup({ settings, available, disabled, onChange }: {
   );
 }
 
+/** A03 (233): new chats go to the contact's owner before the other rules. Nothing while the server reports the switch off. */
+export function RouteToOwnerGroup({ on, available, disabled, onChange }: { on: boolean; available: boolean; disabled: boolean; onChange: (on: boolean) => void }) {
+  const t = useTranslations('inboxSettings.assignment');
+  if (!available) return null;
+  return (
+    <SettingsGroup footer={t('routeToOwnerHint')}>
+      <SettingsRow label={t('routeToOwner')} htmlFor="route-to-contact-owner">
+        <Switch id="route-to-contact-owner" checked={on} disabled={disabled} onCheckedChange={onChange} />
+      </SettingsRow>
+    </SettingsGroup>
+  );
+}
+
 interface CapacityRow {
   member: AccountMember;
   max: number | null;
@@ -129,6 +144,7 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
   const [settings, setSettings] = useState<WorkspaceInboxSettings | null>(null);
   const [methodAvailable, setMethodAvailable] = useState(false);
   const [ownerAvailable, setOwnerAvailable] = useState(false);
+  const [teamTools, setTeamTools] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [rows, setRows] = useState<CapacityRow[]>([]);
@@ -137,11 +153,12 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
     let live = true;
     authFetch('/api/inbox/settings', { cache: 'no-store' })
       .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
-      .then((json: { settings: WorkspaceInboxSettings; workload_routing_available?: boolean; contact_owner_auto_available?: boolean }) => {
+      .then((json: { settings: WorkspaceInboxSettings; workload_routing_available?: boolean; contact_owner_auto_available?: boolean; team_tools_available?: boolean }) => {
         if (!live) return;
         setSettings(json.settings);
         setMethodAvailable(json.workload_routing_available === true);
         setOwnerAvailable(json.contact_owner_auto_available === true);
+        setTeamTools(json.team_tools_available === true);
       })
       .catch(() => { if (live) setLoadFailed(true); });
     return () => { live = false; };
@@ -179,6 +196,20 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
       toast.success(t('saved'));
     } catch (err) {
       toast.error(err instanceof Error && err.message ? err.message : t('saveFailed'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Saved with the settings read again, so an older page never undoes a newer choice. The switch keeps the focus: it is not disabled meanwhile.
+  const routeToOwner = async (on: boolean) => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      setSettings(await saveInboxSetting(() => ({ route_to_contact_owner: on })));
+      toast.success(t('saved'));
+    } catch {
+      toast.error(t('saveFailed'));
     } finally {
       setSaving(false);
     }
@@ -253,6 +284,10 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
       {settings && (
         <ContactOwnerGroup settings={settings} available={ownerAvailable} disabled={!canEdit || saving}
           onChange={(on) => void change('auto_contact_owner', on)} />
+      )}
+      {settings && (
+        <RouteToOwnerGroup on={settings.route_to_contact_owner === true} available={teamTools} disabled={!canEdit}
+          onChange={(on) => void routeToOwner(on)} />
       )}
       {settings && canEditLimits && rows.length > 0 && (
         <SettingsGroup title={t('capacity')} footer={t('capacityHelp')}>
