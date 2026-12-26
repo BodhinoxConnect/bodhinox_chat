@@ -100,6 +100,9 @@ const APP_LOCALE = ["en", "pt", "es", "ko"].includes(process.env.NEXT_PUBLIC_APP
 
 const nextConfig: NextConfig = {
   env: { NEXT_PUBLIC_BUILD_SHA: BUILD_SHA },
+  // The production build checks the types of the app only, which keeps it well inside its 6 GB heap
+  // (Dockerfile, CI). `npm run typecheck` (its own CI step) covers the tests and e2e too.
+  typescript: { tsconfigPath: process.env.NODE_ENV === "production" ? "tsconfig.build.json" : "tsconfig.json" },
   turbopack: {
     resolveAlias: {
       // Browser code gets the catalogue the root layout already sent (src/i18n/browser-messages.ts)
