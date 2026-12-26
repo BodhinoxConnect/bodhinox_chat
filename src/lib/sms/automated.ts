@@ -31,7 +31,7 @@ export interface AutomatedSmsInput {
   /** The dispatchOnce key: one SMS per key, ever. */
   key: string;
   /** The name of its place in the weekly limit when that is not `key`: a backup uses the place of the WhatsApp message it replaces, and gives back only
-   * a place it took itself. */
+   * a place it took itself, also in an earlier turn (releaseRefusedSlot). */
   guardKey?: string;
   /** What happens to an SMS that may not go now (hours, switch off, a template that waits for a test): 'queue' leaves it to its own job;
    * 'drop' makes no job: the caller asks again at that time with all its own checks, also after "too many calls". */
@@ -128,6 +128,6 @@ export async function sendAutomatedSms(input: AutomatedSmsInput): Promise<Automa
   }
   await ownJob({ doneNow: true });
   if (status && status !== 'failed' && status !== 'skipped') return { kind: 'sent' };
-  if (ready.reserved) await releaseRefusedSlot(accountId, row.id, input.guardKey);
+  if (ready.reserved || input.guardKey) await releaseRefusedSlot(accountId, row.id);
   return { kind: 'refused', reason: (await readRow())?.reason ?? 'internal_error' };
 }

@@ -45,7 +45,7 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS of a campaign (v2.3-d, real 
     return insert('sms_templates', { account_id: t.accountId, name: `Backup ${randomUUID().slice(0, 8)}`, body: 'Hi {#alphanumeric#}, your order is on its way', variables: JSON.stringify([{ name: 'who', tag: 'alphanumeric' }]),
       dlt_template_id: `11071600000${String(20_000 + numbers++)}`, category, sender_id: sender, tested_at: new Date(), ...extra });
   };
-  const whatsappTemplate = (category: string) => insert('message_templates', { account_id: a.accountId, user_id: a.users.owner.userId, name: `wa_${randomUUID().slice(0, 8)}`, language: 'en_US', body_text: 'Hello', category, status: 'APPROVED' });
+  const whatsappTemplate = (category: string, name = `wa_${randomUUID().slice(0, 8)}`) => insert('message_templates', { account_id: a.accountId, user_id: a.users.owner.userId, name, language: 'en_US', body_text: 'Hello', category, status: 'APPROVED' });
   const NAME = { who: { type: 'field', value: 'name' } };
   const backup = (template_id: string, values: Record<string, unknown> = NAME, extra: Record<string, unknown> = {}) => ({ rule: { steps: [{ channel: 'sms', template_id, values }] }, ...extra });
 
@@ -77,6 +77,8 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS of a campaign (v2.3-d, real 
     process.env.ENCRYPTION_KEY ??= 'ab'.repeat(32);
     ({ a, b } = await createTenantPair({ label: 'v23dc' }));
     ids.utility = await whatsappTemplate('Utility');
+    // The template of the send pass: a backup asks for its category again.
+    await whatsappTemplate('Utility', 'promo');
     ids.marketing = await whatsappTemplate('Marketing');
     ids.service = await smsTemplate(a);
     ids.promo = await smsTemplate(a, { category: 'promotional', body: 'Sale for {#alphanumeric#}. Stop: {#url#}', url_host: 'crm.tenancy.test', variables: JSON.stringify([{ name: 'who', tag: 'alphanumeric' }, { name: 'stop', tag: 'url' }]) });

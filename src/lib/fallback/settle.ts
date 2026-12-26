@@ -1,14 +1,15 @@
 // v2.3-d: how a backup ends. Every change of an SMS (its send, a delivery report, the hourly sweep) calls settleFallbackStep in the transaction that
 // holds the SMS row, so the step always says what the SMS says.
 //
-// Order of locks everywhere: the SMS, the WhatsApp message, the backup, its steps. A delivery report of WhatsApp holds the message first.
+// Order of locks everywhere: the contact (lockFallbackContact), the SMS, the WhatsApp message, the backup, its steps. A delivery report of WhatsApp
+// holds the message first.
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import type { SmsReasonCode, SmsStatus } from '@/lib/sms/types';
 
 /** Why a backup did not go. An SMS that was refused before the call gives its own reason code instead. */
 export type FallbackStop =
-  | 'delivered_after_all' | 'not_failed' | 'code_not_allowed' | 'person_replied' | 'ordered' | 'campaign_cancelled' | 'source_gone' | 'limit_reached'
+  | 'delivered_after_all' | 'earlier_unclear' | 'not_failed' | 'code_not_allowed' | 'person_replied' | 'ordered' | 'campaign_cancelled' | 'source_gone' | 'source_stopped' | 'newer_reminder' | 'already_sent' | 'limit_reached'
   | 'marketing_limit' | 'template_missing' | 'not_promotional' | 'expired' | 'switched_off' | 'interrupted';
 
 /** A worker transaction for one workspace, on the only role that writes these tables. */
@@ -17,6 +18,11 @@ export const fallbackTx = <T>(accountId: string, work: (tx: TenantTransaction) =
 
 /** The one backup SMS: its send record, and the row in sms_messages. */
 export const fallbackSmsKey = (fallbackId: string) => `fallback:${fallbackId}:sms`;
+
+/** First in a transaction that locks the SMS of a backup: a merge and an erasure hold the contact, and then take the SMS, the message and the backup in an
+ * order of their own. Locks nothing for any other SMS. The hourly sweeps go without it: a deadlock there only means the next hour. */
+export const lockFallbackContact = (tx: TenantTransaction, accountId: string, smsMessageId: string) => tx.$queryRaw`SELECT 1 FROM contacts
+  WHERE account_id=${accountId}::uuid AND id=(SELECT contact_id FROM sms_messages WHERE account_id=${accountId}::uuid AND id=${smsMessageId}::uuid AND source='fallback') FOR KEY SHARE`;
 
 /** Ends open backups without (another) attempt. An SMS that is being sent at this moment still settles its step afterwards. */
 export async function stopFallbacks(tx: TenantTransaction, accountId: string, ids: string[], reason: FallbackStop | SmsReasonCode): Promise<void> {

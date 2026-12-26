@@ -74,14 +74,15 @@ export async function checkFallbackRule(tx: TenantTransaction, accountId: string
 export interface FallbackValues { values: Record<string, string>; stop_links: string[]; customer_values: string[] }
 
 /** The rule's values for one person. `lookup` answers every value that is not typed; '' refuses the SMS later (missing_value). A typed text may
- * hold {{...}} (a flow), which `lookup` gets too. Looked-up values count as chosen by the customer: the SMS check is stricter for those. */
+ * hold {{...}} (a flow), which `lookup` gets too. Looked-up values count as chosen by the customer: the SMS check is stricter for those.
+ * Not so what a store or an order says itself (an order number of ten digits is no phone number): there only a customer_ field, as in an SMS notice. */
 export function resolveFallbackValues(rule: FallbackRule, lookup: (value: Exclude<FallbackValue, { type: 'stop_link' }>) => string): FallbackValues {
   const out: FallbackValues = { values: {}, stop_links: [], customer_values: [] };
   for (const [name, v] of Object.entries(rule.steps[0].values)) {
     if (v.type === 'stop_link') { out.stop_links.push(name); continue; }
     const typed = v.type === 'static' && !hasPlaceholder(v.value);
     out.values[name] = (typed ? v.value : lookup(v)).trim().slice(0, 1024);
-    if (!typed) out.customer_values.push(name);
+    if (!typed && !(v.type === 'field' && !v.value.startsWith('customer_'))) out.customer_values.push(name);
   }
   return out;
 }

@@ -1,17 +1,19 @@
-// v2.3-d: the job fallback.run (payload: the backup's id). It checks, claims the step by its unique key, and sends one SMS through the same way as
-// a flow step or a store rule (lib/sms/automated.ts), under one key for ever: `fallback:<id>:sms`. So a second worker, a crash or a repeat never
-// sends a second one: an attempt whose outcome is not known is unclear and waits in Needs review, whose "Send again" runs this job once more.
+// v2.3-d: the job fallback.run (payload: the backup's id; or `failed`, a failure whose backup could not be written at once, ./trigger). It checks,
+// claims the step by its unique key, and sends one SMS through the same way as a flow step or a store rule (lib/sms/automated.ts), under one key for
+// ever: `fallback:<id>:sms`. So a second worker, a crash or a repeat never sends a second one: an attempt whose outcome is not known is unclear and
+// waits in Needs review, whose "Send again" runs this job once more.
 // Outside the promotional hours the job goes back in the queue; everything is checked again when it comes back.
 import { UUID_RE } from '@/lib/contacts/profile';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { JobHeldError } from '@/lib/jobs/queue';
 import { sendAutomatedSms, type AutomatedSmsOutcome } from '@/lib/sms/automated';
-import { endWaitingSms, type SmsTurn } from '@/lib/sms/send';
+import { endWaitingSms, releaseRefusedSlot, type SmsTurn } from '@/lib/sms/send';
 import type { SmsReasonCode, SmsStatus } from '@/lib/sms/types';
 import { checkFallback, type CheckedFallback } from './check';
 import { FALLBACK_MAX_DEFAULT, type FallbackRule, type FallbackValues } from './rule';
-import { fallbackSmsKey, fallbackTx, settleFallbackStep, stopFallbacks, type FallbackStop } from './settle';
+import { fallbackSmsKey, fallbackTx, lockFallbackContact, settleFallbackStep, stopFallbacks, type FallbackStop } from './settle';
+import { startFailedAgain } from './trigger';
 
 type Ready = { sourceKey: string; contactId: string; templateId: string; values: FallbackValues; expires: Date };
 
@@ -30,14 +32,23 @@ async function campaignValues(tx: TenantTransaction, accountId: string, contactI
 const smsOf = async (tx: TenantTransaction, accountId: string, id: string) => (await tx.$queryRaw<{ id: string; status: SmsStatus }[]>`
   SELECT id::text AS id, status FROM sms_messages WHERE account_id=${accountId}::uuid AND intent_key=${fallbackSmsKey(id)}`)[0];
 
-/** One place of the campaign's own maximum, counted under a lock: also with several workers never one more. A backup that was stopped gives its place back. */
-async function placeLeft(tx: TenantTransaction, accountId: string, row: CheckedFallback['row']): Promise<boolean> {
-  if (row.source_kind !== 'campaign') return true;
+/** The same for a change of it: the contact is locked first. */
+const smsToEnd = async (tx: TenantTransaction, accountId: string, id: string) => {
+  const sms = await smsOf(tx, accountId, id);
+  if (sms) await lockFallbackContact(tx, accountId, sms.id);
+  return sms;
+};
+
+/** For a campaign, under a lock, so also with several workers: one backup per person, however many lines a file had with the number (its values are the
+ * contact's, so the texts would be the same), and never more than the campaign's own maximum. A backup that was stopped gives its place back. */
+async function campaignStop(tx: TenantTransaction, accountId: string, row: CheckedFallback['row']): Promise<FallbackStop | null> {
+  if (row.source_kind !== 'campaign') return null;
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`fallback:${row.source_id}`}, 0))`;
-  const [{ used, most }] = await tx.$queryRaw<{ used: number; most: number | null }[]>`SELECT
-    (SELECT count(*)::int FROM message_fallbacks WHERE account_id=${accountId}::uuid AND source_kind='campaign' AND source_id=${row.source_id}::uuid AND state IN ('running','done')) AS used,
-    (SELECT fallback_max FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${row.source_id}::uuid) AS most`;
-  return used < (most ?? FALLBACK_MAX_DEFAULT);
+  const [{ used, person, most }] = await tx.$queryRaw<{ used: number; person: number; most: number | null }[]>`SELECT u.used, u.person,
+    (SELECT fallback_max FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${row.source_id}::uuid) AS most
+    FROM (SELECT count(*)::int AS used, (count(*) FILTER (WHERE contact_id=${row.contact_id}::uuid))::int AS person FROM message_fallbacks
+      WHERE account_id=${accountId}::uuid AND source_kind='campaign' AND source_id=${row.source_id}::uuid AND state IN ('running','done')) u`;
+  return person ? 'already_sent' : used < (most ?? FALLBACK_MAX_DEFAULT) ? null : 'limit_reached';
 }
 
 /** Null: it ended, or there is nothing to do. */
@@ -52,7 +63,8 @@ async function claim(tx: TenantTransaction, accountId: string, id: string): Prom
   if (!open) {
     if (verdict && 'stop' in verdict) { await stopFallbacks(tx, accountId, [id], verdict.stop); return null; }
     if (verdict) return verdict;
-    if (row.state === 'waiting' && !(await placeLeft(tx, accountId, row))) { await stopFallbacks(tx, accountId, [id], 'limit_reached'); return null; }
+    const stop = row.state === 'waiting' ? await campaignStop(tx, accountId, row) : null;
+    if (stop) { await stopFallbacks(tx, accountId, [id], stop); return null; }
   }
   if (!row.rule) return null;
   await tx.$executeRaw`INSERT INTO message_fallback_steps(account_id, fallback_id, channel) VALUES(${accountId}::uuid, ${id}::uuid, 'sms') ON CONFLICT (fallback_id, channel) DO NOTHING`;
@@ -64,25 +76,30 @@ async function claim(tx: TenantTransaction, accountId: string, id: string): Prom
 
 /** The step says what the SMS says; without an SMS the backup ends with `reason`. */
 const settle = (accountId: string, id: string, reason: FallbackStop | SmsReasonCode) => fallbackTx(accountId, async (tx) => {
-  const sms = await smsOf(tx, accountId, id);
+  const sms = await smsToEnd(tx, accountId, id);
   if (sms) await settleFallbackStep(tx, accountId, sms.id);
   else await stopFallbacks(tx, accountId, [id], reason);
 });
 
-/** Nothing (more) is tried: an SMS that still waits ends too, unless an attempt of it is open. */
-const giveUp = (accountId: string, id: string, stop: FallbackStop, status: 'failed' | 'skipped', reason: SmsReasonCode) => fallbackTx(accountId, async (tx) => {
-  const sms = await smsOf(tx, accountId, id);
-  if (!sms) return stopFallbacks(tx, accountId, [id], stop);
-  await endWaitingSms(tx, accountId, sms.id, status, reason);
-  await settleFallbackStep(tx, accountId, sms.id);
-});
+/** Nothing (more) is tried: an SMS that still waits ends too, unless an attempt of it is open. A place in the weekly limit that it took itself goes back. */
+async function giveUp(accountId: string, id: string, stop: FallbackStop, status: 'failed' | 'skipped', reason: SmsReasonCode): Promise<void> {
+  const smsId = await fallbackTx(accountId, async (tx) => {
+    const sms = await smsToEnd(tx, accountId, id);
+    if (!sms) { await stopFallbacks(tx, accountId, [id], stop); return null; }
+    await endWaitingSms(tx, accountId, sms.id, status, reason);
+    await settleFallbackStep(tx, accountId, sms.id);
+    return sms.id;
+  });
+  if (smsId) await releaseRefusedSlot(accountId, smsId);
+}
 
 export async function handleFallbackRunJob(accountId: string, payload: Record<string, unknown>, turn: SmsTurn): Promise<void> {
+  if (payload.failed) return startFailedAgain(accountId, payload.failed);
   const id = payload.fallbackId;
   if (typeof id !== 'string' || !UUID_RE.test(id)) throw new Error('Invalid fallback job');
   const ready = await fallbackTx(accountId, (tx) => claim(tx, accountId, id));
   // Also when the SMS had ended already and only this row was not told (a crash in between).
-  if (!ready) return fallbackTx(accountId, async (tx) => { const sms = await smsOf(tx, accountId, id); if (sms) await settleFallbackStep(tx, accountId, sms.id); });
+  if (!ready) return fallbackTx(accountId, async (tx) => { const sms = await smsToEnd(tx, accountId, id); if (sms) await settleFallbackStep(tx, accountId, sms.id); });
   if ('holdUntil' in ready) throw new JobHeldError(ready.holdUntil);
 
   let outcome: AutomatedSmsOutcome;

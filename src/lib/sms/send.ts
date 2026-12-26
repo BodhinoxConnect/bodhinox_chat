@@ -12,7 +12,7 @@ import { requireSendingAllowed, suspensionReason } from '@/lib/billing/suspensio
 import { UUID_RE } from '@/lib/contacts/profile';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { checkFallback } from '@/lib/fallback/check';
-import { settleFallbackStep, stopFallbacks } from '@/lib/fallback/settle';
+import { lockFallbackContact, settleFallbackStep, stopFallbacks } from '@/lib/fallback/settle';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { JobHeldError } from '@/lib/jobs/queue';
 import { maskPhonesInText } from '@/lib/inbox/masking';
@@ -102,6 +102,8 @@ async function pacedHold(tx: TenantTransaction, accountId: string, until: Date, 
 /** Every check before the call, in one transaction; it also counts the SMS towards today's limit. */
 async function prepare({ accountId, messageId, to, values, customerValues }: SendSmsInput): Promise<Prepared> {
   return smsWorkerTx(accountId, async (tx): Promise<Prepared> => {
+    // Before the lock of the workspace: a merge or an erasure of this contact must not hold up its other SMS, login codes included.
+    await lockFallbackContact(tx, accountId, messageId);
     await lockSms(tx, accountId);
     const [row] = await tx.$queryRaw<MessageRow[]>`
       SELECT m.status, m.source, m.source_ref::text AS source_ref, m.intent_key, m.contact_id::text AS contact_id, c.phone_normalized AS phone,
@@ -292,14 +294,17 @@ export async function settleAbandonedSms(accountId: string): Promise<number> {
 }
 
 /** An SMS of a flow or a store rule that ended without being sent gives its place in the weekly limit back. Not when an attempt may have reached
- * the person: the provider took it, or an admin sent an unclear one again. A backup names the place itself (`guardKey`), and only when it took it:
- * else the place belongs to the WhatsApp message it replaces. */
-export async function releaseRefusedSlot(accountId: string, messageId: string, guardKey: string | null = null): Promise<void> {
-  const [row] = await smsWorkerTx(accountId, (tx) => tx.$queryRaw<{ key: string }[]>`SELECT m.intent_key AS key FROM sms_messages m
-    WHERE m.account_id=${accountId}::uuid AND m.id=${messageId}::uuid AND (m.source IN ('flow','store_rule') OR (m.source='fallback' AND ${guardKey !== null})) AND m.status IN ('failed','skipped') AND m.provider_message_id IS NULL
+ * the person: the provider took it, or an admin sent an unclear one again. The place of a backup has the name of the WhatsApp message it replaces. It is that
+ * message's own when it was taken before the failure (two minutes before due_at), and stays; one taken once the backup was due is the backup's. */
+export async function releaseRefusedSlot(accountId: string, messageId: string): Promise<void> {
+  const [row] = await smsWorkerTx(accountId, (tx) => tx.$queryRaw<{ key: string }[]>`SELECT COALESCE(f.source_key, m.intent_key) AS key FROM sms_messages m
+    LEFT JOIN message_fallbacks f ON m.source='fallback' AND f.account_id=m.account_id AND f.id=m.source_ref
+    WHERE m.account_id=${accountId}::uuid AND m.id=${messageId}::uuid AND m.status IN ('failed','skipped') AND m.provider_message_id IS NULL
+      AND (m.source IN ('flow','store_rule') OR EXISTS (SELECT 1 FROM send_guard_ledger g WHERE g.account_id=f.account_id AND g.guard_key=f.source_key
+        AND g.created_at > f.due_at - interval '1 minute'))
       AND NOT EXISTS (SELECT 1 FROM outbound_intents i WHERE i.account_id=m.account_id AND (i.idempotency_key=m.account_id::text || ':' || m.intent_key AND i.status<>'failed'
         OR starts_with(i.idempotency_key, m.account_id::text || ':' || m.intent_key || '#reviewed:')))`);
-  if (row) await releaseSendGuard(accountId, guardKey ?? row.key);
+  if (row) await releaseSendGuard(accountId, row.key);
 }
 
 /** The sms.send job: the row's id, and for a test the number and values, encrypted (gone after the erasure of a contact). */

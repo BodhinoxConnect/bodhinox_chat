@@ -15,6 +15,7 @@ import { POST as DUPLICATE } from '@/app/api/flows/[id]/duplicate/route';
 import { PUT as FLOW_SAVE } from '@/app/api/flows/[id]/route';
 import { PUT as RULE_SAVE } from '@/app/api/integrations/commerce-rules/route';
 import { handleCommerceEventJob, recordCommerceEvent, type CommerceEventName } from '@/lib/commerce/event-rules';
+import { stopFollowupsTx } from '@/lib/commerce/event-followups';
 import { handleOrderFollowupJob, type OrderFollowupKind } from '@/lib/commerce/order-followup';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
@@ -30,6 +31,7 @@ import { applyProviderStatus } from '@/lib/whatsapp/ingest';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureRole, type TenantFixture } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
+import { armFallback } from './arm';
 import { handleFallbackRunJob } from './run';
 
 const q = async <T = Record<string, unknown>>(sql: string, values: unknown[] = []) => (await fixtureOwnerPool().query(sql, values)).rows as T[];
@@ -73,6 +75,13 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS of flows, store rules and or
     }
   };
   const worker = <T,>(work: Parameters<typeof withTenant<T>>[1]) => withTenant({ accountId: a.accountId, role: 'owner' }, work, getWorkerPrisma());
+  /** At noon in India, when a promotional SMS may go; only the clock of this process. */
+  const atNoon = async (work: () => Promise<void>) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10)}T12:00:00+05:30`) });
+    try { await work(); } finally { vi.useRealTimers(); }
+  };
+  const reasons = (sourceId: string) => q<{ r: string | null }>('SELECT stop_reason AS r FROM message_fallbacks WHERE source_id=$1 ORDER BY created_at', [sourceId]).then((all) => all.map((row) => row.r));
+  const adminOf = () => ({ accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' as const });
   const switches = (...names: string[]) => names.forEach((name) => vi.stubEnv(name, ''));
 
   beforeAll(async () => {
@@ -232,6 +241,53 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS of flows, store rules and or
       expect(await backups(backed.run)).toHaveLength(1);
     });
 
+    it('a run that was cancelled, or that an agent took over, while the backup waits: no SMS; one that ended by itself: the SMS goes', async () => {
+      for (const [status, texts] of [['cancelled', 0], ['paused_by_agent', 0], ['completed', 1]] as const) {
+        sent = [];
+        const { run } = await live();
+        h.whatsapp.mockRejectedValueOnce(refuse());
+        await fire(run);
+        await q('UPDATE flow_runs SET status=$2 WHERE id=$1', [run, status]);
+        await runBackups(run);
+        expect(sent).toHaveLength(texts);
+        expect(await reasons(run)).toEqual([texts ? null : 'source_stopped']);
+      }
+    });
+
+    it('an unclear template that an admin lets go again has no backup, by the same number or by "Replay": the run fails as without one', async () => {
+      for (const seq of [2, 5]) {
+        const { run } = await live();
+        await q("INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,'failed')", [a.accountId, `${a.accountId}:flow:${run}:notify:${seq}:0#reviewed:${randomUUID()}`]);
+        h.whatsapp.mockRejectedValueOnce(refuse());
+        await fire(run);
+        expect(await runRow(run)).toEqual({ status: 'failed', end_reason: 'send_template_failed' });
+        expect(await backups(run)).toEqual([]);
+      }
+    });
+
+    it('a refused template with buttons: with a timeout the run waits for it as always, so reminder steps stay apart; without one it ends at once as unanswered', async () => {
+      const buttons = { buttons: [{ index: 0, reply_id: 'yes', next_node_key: 'done' }] };
+      // notify -> (after an hour without an answer) again, a second template with its own backup.
+      const id = await flow(rule(ids.service, TEXT), { ...buttons, timeout_minutes: 60, after_timeout: 'again' });
+      const again = { ...nodes(rule(ids.service, TEXT), { ...buttons, timeout_minutes: 60, after_timeout: 'done' })[1].config, delay_seconds: undefined };
+      await q('INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type,config) VALUES($1,$2,$3,$4,$5)', [a.accountId, id, 'again', 'send_template', JSON.stringify(again)]);
+      expect((await publish(id)).status).toBe(200);
+      const { run } = await start(id);
+      h.whatsapp.mockRejectedValueOnce(refuse()).mockRejectedValueOnce(refuse());
+      await fire(run);
+      expect(await q('SELECT status, current_node_key AS at, last_prompt_message_id AS prompt FROM flow_runs WHERE id=$1', [run])).toEqual([{ status: 'active', at: 'notify', prompt: null }]);
+      expect(await states(run)).toEqual(['waiting']);
+      expect(h.whatsapp).toHaveBeenCalledOnce();
+      const timers = await q<{ minutes: number }>(`SELECT round(extract(epoch FROM run_at-now())/60)::int AS minutes FROM jobs WHERE type='flow.timer' AND status='pending' AND payload->>'runId'=$1 AND payload->>'kind'='timeout'`, [run]);
+      expect(timers).toEqual([{ minutes: 60 }]);
+
+      const bare = await live(buttons);
+      h.whatsapp.mockReset().mockRejectedValueOnce(refuse());
+      await fire(bare.run);
+      expect(await runRow(bare.run)).toEqual({ status: 'timed_out', end_reason: 'timed_out_on_reply' });
+      expect(await states(bare.run)).toEqual(['waiting']);
+    });
+
     it('goes live only with an own, tested template that fits the message; the server decides that it is marketing', async () => {
       const refused = async (fallback: unknown, field: string, extra: Record<string, unknown> = {}, role: FixtureRole = 'admin') => {
         const id = await flow(fallback, extra);
@@ -273,6 +329,12 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS of flows, store rules and or
       expect(await save(bare, kept)).toMatchObject({ status: 400, body: { code: 'fallback_off' } });
       expect(await save(bare, null)).toMatchObject({ status: 200 });
       expect((await publish(id)).status).toBe(200);
+      // A template that is archived by now does not block the live flow, whose builder does not show the rule.
+      await q('UPDATE sms_templates SET archived_at=now() WHERE id=$1', [ids.service]);
+      try {
+        expect(await save(id, kept)).toMatchObject({ status: 200 });
+        expect((await publish(id)).status).toBe(200);
+      } finally { await q('UPDATE sms_templates SET archived_at=NULL WHERE id=$1', [ids.service]); }
       const { run } = await start(id);
       h.whatsapp.mockRejectedValueOnce(refuse());
       await fire(run);
@@ -292,7 +354,7 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS of flows, store rules and or
       const made = await worker((tx) => recordCommerceEvent(tx, { accountId: a.accountId, source: 'woocommerce', event: name, dedupeKey: `woo:${randomUUID()}`, externalId: randomUUID(), phone: `+${who.phone}`, name: 'Asha',
         marketingConsent: true, payload: { order_number: '1042', checkout_token: randomUUID() } }));
       expect(made.status).toBe('scheduled');
-      return { ...who, id: made.eventId };
+      return { ...who, contactId: who.id, id: made.eventId };
     };
     const run = (id: string, step?: number) => handleCommerceEventJob(a.accountId, { eventId: id, ...(step ? { step } : {}) }, randomUUID());
     const row = async (id: string) => (await q('SELECT status, reason FROM commerce_events WHERE id=$1', [id]))[0];
@@ -342,17 +404,95 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS of flows, store rules and or
       expect(await q('SELECT status, reason FROM commerce_event_followups WHERE event_id=$1 AND step=2', [e.id])).toEqual([{ status: 'failed', reason: 'provider_rejected' }]);
     });
 
-    it('an unclear notice has no backup; sent again by hand it can have one', async () => {
+    it('an unclear notice has no backup, also when it is sent again by hand: the first one may have arrived', async () => {
       await save({ fallback: { rule: rule(ids.service, NAME) } });
       const e = await event();
       h.whatsapp.mockRejectedValueOnce(new Error('socket hang up'));
       await expect(run(e.id)).rejects.toBeInstanceOf(UncertainDispatchError);
       expect(await backups(e.id)).toEqual([]);
-      const admin = { accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' as const };
-      await resolveNeedsReview(admin, (await listNeedsReview(admin, { kind: 'store_event' })).items[0].id, 'send_again');
+      const again = async (id: string) => resolveNeedsReview(adminOf(), (await listNeedsReview(adminOf(), { kind: 'store_event' })).items[0].id, 'send_again').then(() => run(id));
+      await again(e.id);
+      expect(await row(e.id)).toEqual({ status: 'sent', reason: null });
+      await report(wamids[0], 'failed', CANNOT);
+      expect(await backups(e.id)).toEqual([]);
+
+      const c = await cart();
+      h.whatsapp.mockRejectedValueOnce(new Error('socket hang up'));
+      await expect(run(c.id)).rejects.toBeInstanceOf(UncertainDispatchError);
+      h.whatsapp.mockRejectedValueOnce(refuse(LIMIT));
+      await again(c.id);
+      expect(await row(c.id)).toEqual({ status: 'failed', reason: 'provider_rejected' });
+      expect(await backups(c.id)).toEqual([]);
+    });
+
+    it.each<[string, string, (e: Awaited<ReturnType<typeof cart>>) => Promise<unknown>]>([
+      ['the message was turned off', 'source_stopped', () => save({ event: 'checkout_abandoned', enabled: false, delayMinutes: 30, templateName: 'big_sale' })],
+      ['turned off and on again', 'source_stopped', async () => { for (const enabled of [false, true]) await save({ event: 'checkout_abandoned', enabled, delayMinutes: 30, templateName: 'big_sale' }); }],
+      ['its backup was removed', 'source_stopped', () => save({ event: 'checkout_abandoned', delayMinutes: 30, templateName: 'big_sale', fallback: null })],
+      ['the cart was emptied', 'source_stopped', (e) => worker((tx) => stopFollowupsTx(tx, a.accountId, [e.id], 'cart_emptied'))],
+      ['the same checkout became an order with another phone', 'ordered', async (e) => q("INSERT INTO commerce_events(account_id,source,event,dedupe_key,status,payload) SELECT $1,'woocommerce','order_created',$2,'received',jsonb_build_object('checkout_token',payload->>'checkout_token') FROM commerce_events WHERE id=$3", [a.accountId, randomUUID(), e.id])],
+      ['the person ordered', 'ordered', (e) => q("INSERT INTO commerce_events(account_id,source,event,dedupe_key,contact_id,status) VALUES($1,'woocommerce','order_created',$2,$3,'received')", [a.accountId, randomUUID(), e.contactId])],
+      ['the person said no to marketing at a newer checkout', 'source_stopped', (e) => q("INSERT INTO commerce_events(account_id,source,event,dedupe_key,contact_id,status,reason,marketing_consent,payload) VALUES($1,'shopify','checkout_abandoned',$2,$3,'skipped','no_marketing_consent',false,jsonb_build_object('consent_at',now()))", [a.accountId, randomUUID(), e.contactId])],
+      ['an agent took over the chat', 'source_stopped', (e) => q('UPDATE conversations SET bot_paused=true WHERE id=$1', [e.chat])],
+      ['a pause of the chat that is over', '', async (e) => { for (const set of ['bot_paused=true', "bot_paused_until=now() - interval '1 minute'"]) await q(`UPDATE conversations SET ${set} WHERE id=$1`, [e.chat]); }],
+      ['nothing changed', '', async () => {}],
+    ])('a cart backup that waits for the morning, and %s', async (_name, reason, change) => {
+      const e = await cart();
       await run(e.id);
+      await report(wamids[0], 'failed', CANNOT);
+      expect(await states(e.id)).toEqual(['waiting']);
+      await change(e);
+      await atNoon(() => runBackups(e.id));
+      expect(sent).toHaveLength(reason ? 0 : 1);
+      expect(await reasons(e.id)).toEqual([reason || null]);
+    });
+
+    it('two reminders of one cart, or two carts of one person, wait for the morning: only the newest goes', async () => {
+      const e = await cart();
       await run(e.id);
+      await run(e.id, 2);
+      for (const id of wamids) await report(id, 'failed', CANNOT);
+      await atNoon(() => runBackups(e.id));
+      expect(await reasons(e.id)).toEqual(['newer_reminder', null]);
+      expect(sent).toHaveLength(1);
+
+      const [first, second] = [await cart(), await cart()];
+      await q('UPDATE commerce_events SET contact_id=$2 WHERE id=$1', [second.id, first.contactId]);
+      await q('UPDATE contacts SET phone=$2 WHERE id=$1', [second.contactId, `9198768${String(10_000 + numbers++)}`]);
+      await q('UPDATE contacts SET phone=$2 WHERE id=$1', [first.contactId, second.phone]);
+      const before = wamids.length;
+      h.whatsapp.mockRejectedValueOnce(refuse()).mockRejectedValueOnce(refuse());
+      await run(first.id);
+      await q('UPDATE message_fallbacks SET contact_id=$2 WHERE source_id=$1', [first.id, first.contactId]);
+      await run(second.id);
+      expect(wamids).toHaveLength(before);
+      await atNoon(async () => { await runBackups(first.id); await runBackups(second.id); });
+      expect([await reasons(first.id), await reasons(second.id)]).toEqual([['newer_reminder'], [null]]);
+      expect(sent).toHaveLength(2);
+    });
+
+    it('a worker that died before the backup was armed: the next run arms it and sends nothing', async () => {
+      await save({ fallback: { rule: rule(ids.service, NAME) } });
+      const e = await event(), id = `wamid.${randomUUID()}`;
+      await insert('messages', { account_id: a.accountId, conversation_id: e.chat, sender_type: 'bot', content_type: 'template', message_id: id, status: 'sent' });
+      await q("INSERT INTO outbound_intents(account_id,idempotency_key,status,result) VALUES($1,$2,'accepted',$3)", [a.accountId, `${a.accountId}:commerce:${e.id}`, JSON.stringify({ whatsapp_message_id: id })]);
+      await run(e.id);
+      expect(h.whatsapp).not.toHaveBeenCalled();
+      expect(await row(e.id)).toEqual({ status: 'sent', reason: null });
       expect(await states(e.id)).toEqual(['armed']);
+      await report(id, 'failed', CANNOT);
+      await runBackups(e.id);
+      expect(sent).toEqual([{ to: e.phone, text: 'Hi Asha, your order is on its way' }]);
+    });
+
+    it('an order number of ten digits is no phone number of the customer: the SMS goes', async () => {
+      await save({ fallback: { rule: rule(ids.service, { who: { type: 'field', value: 'order_number' } }) } });
+      const e = await event();
+      await q(`UPDATE commerce_events SET payload=payload || '{"order_number":"ORD-8123456789"}' WHERE id=$1`, [e.id]);
+      h.whatsapp.mockRejectedValueOnce(refuse());
+      await run(e.id);
+      await runBackups(e.id);
+      expect(sent.map((s) => s.text)).toEqual(['Hi ORD-8123456789, your order is on its way']);
     });
 
     it('refuses what a campaign refuses, each with its code and field, and keeps the rule that was there', async () => {
@@ -457,6 +597,60 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS of flows, store rules and or
       await report(wamids[0], 'failed', CANNOT);
       await runBackups(o.order);
       expect(sent).toHaveLength(1);
+    });
+
+    const no = (contactId: string) => q("INSERT INTO commerce_events(account_id,source,event,dedupe_key,contact_id,status,marketing_consent,payload) VALUES($1,'shopify','checkout_abandoned',$2,$3,'skipped',false,jsonb_build_object('consent_at',now()))", [a.accountId, randomUUID(), contactId]);
+    /** Makes it an order of a connected Shopify store, with the reorder reminder on. */
+    const storeOrder = async (id: string) => {
+      const shop = `v23dp-${a.accountId}.myshopify.com`;
+      await q("INSERT INTO shopify_stores(account_id,shop_domain,access_token_enc,scopes) VALUES($1,$2,'x','read_orders') ON CONFLICT DO NOTHING", [a.accountId, shop]);
+      await q('INSERT INTO shop_marketing_settings(account_id,external_reorder_after_days) VALUES($1,30) ON CONFLICT (account_id) DO UPDATE SET external_reorder_after_days=30', [a.accountId]);
+      await q("UPDATE orders SET source='shopify', external_store_id=$2, external_id=$3 WHERE id=$1", [id, shop, randomUUID()]);
+    };
+    it.each<[string, OrderFollowupKind, string, (o: { id: string; chat: string; order: string }) => Promise<unknown>]>([
+      ['the order was refunded', 'repeat_purchase', 'source_stopped', (o) => q("UPDATE orders SET refund_state='full' WHERE id=$1", [o.order])],
+      ['the customer ordered again', 'repeat_purchase', 'ordered', (o) => insert('orders', { account_id: a.accountId, source: 'storefront', contact_id: o.id, currency: 'INR', subtotal_minor: 100, shipping_minor: 0, tax_minor: 0, tax_inclusive: true, total_minor: 100, status: 'paid', priced_at: new Date() })],
+      ['the rule was removed', 'delivered', 'source_stopped', () => save({ fallback: null })],
+      ['an agent took over the chat', 'repeat_purchase', 'source_stopped', (o) => q('UPDATE conversations SET bot_paused=true WHERE id=$1', [o.chat])],
+      ['an agent took over the chat', 'delivered', '', (o) => q('UPDATE conversations SET bot_paused=true WHERE id=$1', [o.chat])],
+      ['the person said no to marketing in a store', 'repeat_purchase', 'source_stopped', (o) => no(o.id)],
+      ['a store order, still with a yes', 'repeat_purchase', '', async (o) => { await storeOrder(o.order); await q('UPDATE contacts SET opted_in_at=now() WHERE id=$1', [o.id]); }],
+      ['a store order, with a no after the yes', 'repeat_purchase', 'source_stopped', async (o) => { await storeOrder(o.order); await q("UPDATE contacts SET opted_in_at=now() - interval '1 day' WHERE id=$1", [o.id]); await no(o.id); }],
+      ['a store order, and the person stopped WhatsApp', 'repeat_purchase', 'source_stopped', async (o) => { await storeOrder(o.order); await q('UPDATE contacts SET opted_in_at=now(), opted_out_at=now() WHERE id=$1', [o.id]); }],
+      ['nothing changed', 'repeat_purchase', '', async () => {}],
+    ])('a backup that waits, and %s (%s)', async (_name, kind, reason, change) => {
+      const marketing = kind === 'repeat_purchase';
+      expect((await save({ kind, fallback: marketing ? { rule: rule(ids.promo, { ...NAME, stop: { type: 'stop_link' } }) } : mine() })).status).toBe(200);
+      const o = await order();
+      await q("UPDATE contacts SET sms_opted_in_at='2026-01-01' WHERE id=$1", [o.id]);
+      await armFallback({ accountId: a.accountId, kind: 'order_message', sourceKey: `order:${o.order}:${kind}`, sourceId: o.order, contactId: o.id, rule: { ...rule(marketing ? ids.promo : ids.service, {}), marketing } as never,
+        values: { values: { who: 'Asha' }, stop_links: marketing ? ['stop'] : [], customer_values: ['who'] } }, await (async () => { await h.whatsapp({ conversationId: o.chat }); return wamids[0]; })());
+      await report(wamids[0], 'failed', CANNOT);
+      await change(o);
+      await atNoon(() => runBackups(o.order));
+      expect(await reasons(o.order)).toEqual([reason || null]);
+      expect(sent).toHaveLength(reason ? 0 : 1);
+    });
+
+    it('unclear and sent again by hand: no backup; a worker that died before the arming: armed by the next run', async () => {
+      await save({ fallback: mine() });
+      const o = await order();
+      h.whatsapp.mockRejectedValueOnce(new Error('socket hang up'));
+      await expect(run(o.order)).rejects.toBeInstanceOf(UncertainDispatchError);
+      await resolveNeedsReview(adminOf(), (await listNeedsReview(adminOf(), { kind: 'order' })).items[0].id, 'send_again');
+      h.whatsapp.mockRejectedValueOnce(refuse());
+      expect(await run(o.order)).toEqual({ status: 'failed', reason: 'provider_rejected' });
+      expect(await backups(o.order)).toEqual([]);
+
+      const died = await order(), id = `wamid.${randomUUID()}`, calls = h.whatsapp.mock.calls.length;
+      await insert('messages', { account_id: a.accountId, conversation_id: died.chat, sender_type: 'bot', content_type: 'text', message_id: id, status: 'sent' });
+      await q("INSERT INTO outbound_intents(account_id,idempotency_key,status,result) VALUES($1,$2,'accepted',$3)", [a.accountId, `${a.accountId}:order:${died.order}:delivered`, JSON.stringify({ whatsapp_message_id: id })]);
+      expect(await run(died.order)).toEqual({ status: 'sent', reason: null });
+      expect(h.whatsapp).toHaveBeenCalledTimes(calls);
+      expect(await states(died.order)).toEqual(['armed']);
+      await report(id, 'failed', CANNOT);
+      await runBackups(died.order);
+      expect(sent).toEqual([{ to: died.phone, text: 'Hi Asha, your order is on its way' }]);
     });
 
     it('sent again by hand, a message never gets a second backup', async () => {

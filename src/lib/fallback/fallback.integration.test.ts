@@ -1,15 +1,18 @@
 // v2.3-d on a real PostgreSQL: a backup SMS goes only when WhatsApp certainly could not deliver, and never twice. Delivery reports in every order,
 // two workers, a worker that stops, every reason not to send, tenancy, erasure and retention. Exotel is a stand-in; nothing leaves this process.
 import { randomUUID } from 'node:crypto';
+import type { PoolClient } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ safeFetch: vi.fn() }));
 vi.mock('@/lib/webhooks/safe-fetch', async (original) => ({ ...(await original<typeof import('@/lib/webhooks/safe-fetch')>()), safeFetch: h.safeFetch }));
 
 import { recordFailedRecipient } from '@/lib/broadcasts/failed-tags';
+import { reconcileBroadcastRecipients } from '@/lib/broadcasts/reconcile';
+import { prepareFailedRetry } from '@/lib/broadcasts/schedule';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import { UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { runDataRetentionSweep } from '@/lib/jobs/data-retention';
 import { withLeaseScope } from '@/lib/jobs/lease';
 import { JobHeldError } from '@/lib/jobs/queue';
@@ -17,7 +20,8 @@ import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
 import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { broadcastGuardKey } from '@/lib/send-guard/guard';
 import { handleSmsReportJob } from '@/lib/sms/reports';
-import { settleAbandonedSms } from '@/lib/sms/send';
+import { sendSms, settleAbandonedSms } from '@/lib/sms/send';
+import { broadcastIntentKey } from '@/lib/whatsapp/broadcast-core';
 import { planBroadcastResume } from '@/lib/whatsapp/broadcast-resume';
 import { createAdminClient } from '@/lib/data/admin';
 import { encrypt } from '@/lib/whatsapp/encryption';
@@ -39,7 +43,7 @@ const TURN = { attempts: 1, maxAttempts: 5 };
 const CANNOT = 131026, LIMIT = 131049;
 
 describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { timeout: 120_000 }, () => {
-  let a: TenantFixture, b: TenantFixture, numbers = 0;
+  let a: TenantFixture, b: TenantFixture, order: string, numbers = 0;
   let sent: { to: string; text: string }[] = [], reply: () => Answer | Promise<Answer> = took;
 
   const insert = async (table: string, all: Record<string, unknown>) => (await q<{ id: string }>(
@@ -58,17 +62,17 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { 
     const chat = await insert('conversations', { account_id: a.accountId, user_id: a.users.owner.userId, contact_id: id });
     return { id, phone: String(extra.phone ?? phone), chat };
   };
-  /** A WhatsApp message that Meta accepted, in the chat. */
-  const whatsapp = async (chat: string, status = 'sent') => {
+  /** A WhatsApp message that Meta accepted, in the chat; one of a campaign names it, as recordBroadcastThreadMessage does. */
+  const whatsapp = async (chat: string, broadcast?: string) => {
     const wamid = `wamid.${randomUUID()}`;
-    await insert('messages', { account_id: a.accountId, conversation_id: chat, sender_type: 'bot', content_type: 'template', message_id: wamid, status });
+    await insert('messages', { account_id: a.accountId, conversation_id: chat, sender_type: 'bot', content_type: 'template', message_id: wamid, status: 'sent', interactive_payload: broadcast ? JSON.stringify({ broadcast_id: broadcast }) : null });
     return wamid;
   };
   const campaign = async (fallback: FallbackRule | null, extra: Record<string, unknown> = {}) => insert('broadcasts', { account_id: a.accountId, user_id: a.users.owner.userId, name: 'C', template_name: 'promo',
     template_language: 'en_US', status: 'sent', channel: 'whatsapp', whatsapp_config_id: a.whatsappConfigId, fallback_rule: fallback && JSON.stringify(fallback), ...extra });
   /** A person of the campaign whose WhatsApp message Meta accepted. */
   const person = async (broadcast: string, extra: Record<string, unknown> = {}) => {
-    const who = await contact(extra), wamid = await whatsapp(who.chat);
+    const who = await contact(extra), wamid = await whatsapp(who.chat, broadcast);
     const id = await insert('broadcast_recipients', { account_id: a.accountId, broadcast_id: broadcast, contact_id: who.id, status: 'sent', whatsapp_message_id: wamid });
     return { ...who, recipient: id, wamid };
   };
@@ -76,8 +80,8 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { 
     ...(code ? { errors: [{ code, title: 'refused' }] } : {}) });
   /** An order message of a contact: what arm and the refusal get from their callers. */
   const plan = (contactId: string, r: FallbackRule, extra: Partial<FallbackPlan> = {}): FallbackPlan => {
-    const order = randomUUID();
-    return { accountId: a.accountId, kind: 'order_message', sourceKey: `order:${order}:dispatched`, sourceId: order, contactId, rule: r, values: { values: { who: 'Asha' }, stop_links: [], customer_values: ['who'] }, ...extra };
+    // One dispatched order stands for all: only its state is read, and the key makes each message another one.
+    return { accountId: a.accountId, kind: 'order_message', sourceKey: `order:${randomUUID()}:dispatched`, sourceId: order, contactId, rule: r, values: { values: { who: 'Asha' }, stop_links: [], customer_values: ['who'] }, ...extra };
   };
   const rows = (contactId: string) => q<{ id: string; state: string; stop_reason: string | null; reason_code: number | null; values: unknown; step: string | null; due_at: Date; expires_at: Date }>(
     `SELECT f.id, f.state, f.stop_reason, f.reason_code, f."values" AS values, f.due_at, f.expires_at, s.state AS step FROM message_fallbacks f LEFT JOIN message_fallback_steps s ON s.fallback_id=f.id WHERE f.contact_id=$1`, [contactId]);
@@ -88,6 +92,25 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { 
     const [job] = await jobs(row.id);
     return withLeaseScope(() => {}, () => handleFallbackRunJob(a.accountId, job.payload, turn), job.id);
   };
+  /** Runs `work` while another connection holds the contact, as a merge or an erasure does. */
+  const whileHeld = async (contactId: string, work: (other: PoolClient) => Promise<void>) => {
+    const other = await fixtureOwnerPool().connect();
+    try {
+      await other.query('BEGIN');
+      await other.query('SELECT 1 FROM contacts WHERE id=$1 FOR UPDATE', [contactId]);
+      await work(other);
+    } finally { await other.query('ROLLBACK'); other.release(); }
+  };
+  /** A report that must not wait for whoever holds the contact: without this a wrong one would hold up every test after it. */
+  const soon = (work: Promise<unknown>) => Promise.race([work, new Promise((_, reject) => setTimeout(() => reject(new Error('still waiting for the contact')), 8_000))]);
+  /** The one second try of a start that failed, as the worker runs it. */
+  const startAgain = async () => {
+    const tries = await q<{ id: string; payload: Record<string, unknown>; lane_key: string | null }>("SELECT id, payload, lane_key FROM jobs WHERE type='fallback.run' AND tenant_id=$1 AND payload ? 'failed'", [a.accountId]);
+    expect(tries).toHaveLength(1);
+    // It can wait for the contact, so it holds up no other backup.
+    expect(tries[0].lane_key).toBeNull();
+    return withLeaseScope(() => {}, () => handleFallbackRunJob(a.accountId, tries[0].payload, TURN), tries[0].id);
+  };
   const smsOf = (contactId: string) => q<{ id: string; status: string; reason_code: string | null; connection_id: string; provider_message_id: string }>('SELECT id, status, reason_code, connection_id, provider_message_id FROM sms_messages WHERE contact_id=$1', [contactId]);
   const smsReport = async (contactId: string, state: string) => {
     const [sms] = await smsOf(contactId);
@@ -96,13 +119,14 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { 
   const worker = <T,>(work: Parameters<typeof withTenant<T>>[1]) => withTenant({ accountId: a.accountId, role: 'owner' }, work, getWorkerPrisma());
   const summary = (broadcast: string) => withTenant(a.users.agent.context, (tx) => campaignFallbackSummary(tx, a.accountId, broadcast));
   /** A person whose message has failed, with the backup waiting. */
-  const failed = async (options: { rule?: FallbackRule; campaign?: Record<string, unknown>; contact?: Record<string, unknown>; code?: number } = {}) => {
+  const failedNow = async (options: { rule?: FallbackRule; campaign?: Record<string, unknown>; contact?: Record<string, unknown>; code?: number } = {}) => {
     const broadcast = await campaign(options.rule ?? rule(await template()), options.campaign);
     const who = await person(broadcast, options.contact);
     await report(who.wamid, 'failed', options.code ?? CANNOT);
     expect((await rows(who.id)).map((r) => r.state)).toEqual(['waiting']);
     return { broadcast, ...who };
   };
+  const failed = failedNow;
   const promo = (extra: Record<string, unknown> = {}) => template({ category: 'promotional', body: 'Sale for {#alphanumeric#}. Stop: {#url#}', url_host: 'app.test',
     variables: JSON.stringify([{ name: 'who', tag: 'alphanumeric' }, { name: 'stop', tag: 'url' }]), ...extra });
   const PROMO: Record<string, FallbackValue> = { who: { type: 'field', value: 'name' }, stop: { type: 'stop_link' } };
@@ -122,6 +146,10 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { 
   beforeAll(async () => {
     process.env.ENCRYPTION_KEY ??= 'ab'.repeat(32);
     ({ a, b } = await createTenantPair({ label: 'v23d' }));
+    order = await insert('orders', { account_id: a.accountId, source: 'storefront', currency: 'INR', subtotal_minor: 100, shipping_minor: 0, tax_minor: 0, tax_inclusive: true, total_minor: 100, status: 'dispatched', priced_at: new Date() });
+    await q("INSERT INTO order_message_fallbacks(account_id,kind,rule) VALUES($1,'dispatched','{}')", [a.accountId]);
+    for (const [name, category] of [['promo', 'Utility'], ['offer', 'Marketing']])
+      await insert('message_templates', { account_id: a.accountId, user_id: a.users.owner.userId, name, language: 'en_US', body_text: 'Hello', category, status: 'APPROVED' });
   }, 120_000);
   beforeEach(async () => {
     vi.stubEnv('APP_URL', 'https://app.test');
@@ -243,6 +271,59 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { 
       expect(await rows(who.id)).toMatchObject([{ state: 'done', step: 'accepted' }]);
     });
 
+    it('a merge or an erasure holds the contact: the failure is stored at once, and the backup starts later, once', async () => {
+      const broadcast = await campaign(rule(await template())), who = await person(broadcast), log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      await whileHeld(who.id, async () => {
+        await soon(report(who.wamid, 'failed', CANNOT));
+        expect(await q('SELECT m.status, r.status AS person, r.error_code FROM messages m JOIN broadcast_recipients r ON r.whatsapp_message_id=m.message_id WHERE m.message_id=$1', [who.wamid]))
+          .toEqual([{ status: 'failed', person: 'failed', error_code: CANNOT }]);
+        expect(await rows(who.id)).toEqual([]);
+      });
+      expect(JSON.stringify(log.mock.calls)).not.toMatch(/Asha|9198765|wamid/);
+      const failedAt = Math.floor(Date.now() / 1000) * 1000;
+      for (let i = 0; i < 3; i++) await startAgain();
+      const [row, ...more] = await rows(who.id);
+      expect([row.state, more]).toEqual(['waiting', []]);
+      // Its life counts from the failure, not from the second try.
+      expect(row.expires_at.getTime()).toBeLessThanOrEqual(failedAt + 24 * 3_600_000);
+      expect(await jobs(row.id)).toHaveLength(1);
+      await run(who.id);
+      await startAgain();
+      expect(sent).toHaveLength(1);
+      expect(await rows(who.id)).toMatchObject([{ state: 'done', step: 'accepted' }]);
+    });
+
+    it('the start is tried again, but WhatsApp delivered meanwhile, or the contact is gone: no SMS', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const broadcast = await campaign(rule(await template())), who = await person(broadcast);
+      await whileHeld(who.id, async () => { await soon(report(who.wamid, 'failed', CANNOT)); });
+      await report(who.wamid, 'delivered');
+      await startAgain();
+      await never(who.id, 'delivered_after_all');
+      await q('DELETE FROM jobs WHERE tenant_id=$1', [a.accountId]);
+      const two = await person(broadcast);
+      await whileHeld(two.id, async () => { await soon(report(two.wamid, 'failed', CANNOT)); });
+      await q('DELETE FROM contacts WHERE id=$1', [two.id]);
+      await startAgain();
+      expect(await rows(two.id)).toEqual([]);
+      expect(sent).toEqual([]);
+    });
+
+    it('an armed backup that a merge holds waits for its second try too', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const one = await contact(), wamid = await whatsapp(one.chat);
+      await armFallback(plan(one.id, rule(await template())), wamid);
+      await whileHeld(one.id, async (other) => {
+        await other.query('SELECT 1 FROM message_fallbacks WHERE contact_id=$1 FOR UPDATE', [one.id]);
+        await soon(report(wamid, 'failed', CANNOT));
+      });
+      expect((await rows(one.id))[0].state).toBe('armed');
+      for (let i = 0; i < 2; i++) await startAgain();
+      expect((await rows(one.id)).map((row) => row.state)).toEqual(['waiting']);
+      await run(one.id);
+      expect(sent).toHaveLength(1);
+    });
+
     it('failed reports that arrive a day late start nothing any more', async () => {
       const broadcast = await campaign(rule(await template())), who = await person(broadcast);
       await report(who.wamid, 'failed', CANNOT, a.accountId, Date.now() - 25 * 3_600_000);
@@ -326,7 +407,10 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { 
 
     it('a cart reminder that waited is not sent once the person ordered', async () => {
       const one = await contact(YES), wamid = await whatsapp(one.chat), id = await promo();
-      await armFallback(plan(one.id, rule(id, { marketing: true }, PROMO), { kind: 'store_rule', sourceKey: `commerce:${randomUUID()}`, values: { values: { who: 'Asha' }, stop_links: ['stop'], customer_values: [] } }), wamid);
+      await insert('commerce_event_rules', { account_id: a.accountId, source: 'woocommerce', event: 'checkout_abandoned', enabled: true, template_name: 'cart', delay_minutes: 30, fallback_rule: JSON.stringify(rule(id, {}, PROMO)) });
+      vi.stubEnv('WOOCOMMERCE_CART_ENABLED', 'true');
+      const cart = await insert('commerce_events', { account_id: a.accountId, source: 'woocommerce', event: 'checkout_abandoned', dedupe_key: randomUUID(), contact_id: one.id, status: 'sent' });
+      await armFallback(plan(one.id, rule(id, { marketing: true }, PROMO), { kind: 'store_rule', sourceId: cart, sourceKey: `commerce:${cart}`, values: { values: { who: 'Asha' }, stop_links: ['stop'], customer_values: [] } }), wamid);
       await report(wamid, 'failed', CANNOT);
       await q("INSERT INTO commerce_events(account_id,source,event,dedupe_key,contact_id,status) VALUES($1,'woocommerce','order_created',$2,$3,'received')", [a.accountId, randomUUID(), one.id]);
       await atHour(12, () => never(one.id, 'ordered'));
@@ -392,6 +476,21 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { 
       expect(await summary(broadcast)).toMatchObject({ waiting: 0, sent: 2, not_sent: 3 });
     });
 
+    it('one SMS per person and campaign: a number on several lines of a file, and two contacts that were merged; another campaign has its own', async () => {
+      const r = rule(await template()), broadcast = await campaign(r), one = await person(broadcast), merged = await person(broadcast), wamid = await whatsapp(one.chat);
+      await insert('broadcast_recipients', { account_id: a.accountId, broadcast_id: broadcast, contact_id: one.id, status: 'sent', whatsapp_message_id: wamid });
+      const other = await campaign(r), second = await whatsapp(one.chat);
+      await insert('broadcast_recipients', { account_id: a.accountId, broadcast_id: other, contact_id: one.id, status: 'sent', whatsapp_message_id: second });
+      for (const id of [one.wamid, merged.wamid, wamid, second]) await report(id, 'failed', CANNOT);
+      await q('UPDATE message_fallbacks SET contact_id=$2 WHERE contact_id=$1', [merged.id, one.id]);
+      const all = await rows(one.id);
+      expect(all).toHaveLength(4);
+      await Promise.all(all.map(async ({ id }) => { const [job] = await jobs(id); return withLeaseScope(() => {}, () => handleFallbackRunJob(a.accountId, job.payload, TURN), job.id); }));
+      expect((await rows(one.id)).map((row) => row.stop_reason).sort()).toEqual(['already_sent', 'already_sent', null, null]);
+      expect(sent).toHaveLength(2);
+      expect(await summary(broadcast)).toMatchObject({ sent: 1, not_sent: 2 });
+    });
+
     it('the last place is taken by another worker that has not committed yet: waited for, then none is left', async () => {
       const broadcast = await campaign(rule(await template()), { fallback_max: 1 }), one = await person(broadcast), two = await person(broadcast);
       for (const who of [one, two]) await report(who.wamid, 'failed', CANNOT);
@@ -407,6 +506,103 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { 
       } finally { await other.query('ROLLBACK'); other.release(); }
       expect(sent).toEqual([]);
       expect(await rows(two.id)).toMatchObject([{ state: 'stopped', stop_reason: 'limit_reached' }]);
+    });
+
+    describe('an earlier attempt of the same person', () => {
+      /** Attempt B, after "Retry failed": Meta accepts it and then refuses it for its marketing limit. */
+      const again = async (broadcast: string, who: Awaited<ReturnType<typeof person>>) => {
+        await prepareFailedRetry(a.accountId, broadcast, randomUUID());
+        const wamid = await whatsapp(who.chat, broadcast);
+        await q("UPDATE broadcast_recipients SET status='sent', whatsapp_message_id=$2, error_code=NULL, error_message=NULL WHERE id=$1", [who.recipient, wamid]);
+        await report(wamid, 'failed', LIMIT);
+        expect((await rows(who.id)).map((row) => row.state)).toEqual(['waiting']);
+      };
+      const ticked = async () => campaign(rule(await promo(), { on_marketing_limit: true, marketing: true }, PROMO));
+
+      it.each(['delivered', 'read'])('was reported failed and then %s: no SMS', async (late) => {
+        const broadcast = await ticked(), who = await person(broadcast, YES);
+        await report(who.wamid, 'failed', 131000);
+        await report(who.wamid, late);
+        await again(broadcast, who);
+        await atHour(12, () => never(who.id, 'delivered_after_all'));
+      });
+
+      it('certainly failed too, or a message of another campaign was delivered: the SMS goes', async () => {
+        const broadcast = await ticked(), who = await person(broadcast, YES);
+        await report(who.wamid, 'failed', 131000);
+        await report(await whatsapp(who.chat, await campaign(null)), 'delivered');
+        await again(broadcast, who);
+        await atHour(12, () => run(who.id));
+        expect(sent).toHaveLength(1);
+      });
+
+      it.each(['cleared', 'still there'])('failed for a temporary reason, and "Retry failed" was refused at once as 131026 (old message id %s): the SMS goes, but not once the old one arrives', async (id) => {
+        const broadcast = await campaign(rule(await template()));
+        const refusedAgain = async () => {
+          const who = await person(broadcast);
+          await report(who.wamid, 'failed', 131000);
+          if (id === 'cleared') await prepareFailedRetry(a.accountId, broadcast, randomUUID());
+          await recordFailedRecipient({ accountId: a.accountId, recipientId: who.recipient, errorMessage: 'refused', errorCode: CANNOT });
+          expect((await rows(who.id)).map((row) => row.state)).toEqual(['waiting']);
+          return who;
+        };
+        const one = await refusedAgain(), two = await refusedAgain(), three = await refusedAgain();
+        await run(one.id);
+        expect(sent).toEqual([{ to: one.phone, text: 'Hi Asha, your order is on its way' }]);
+        sent = [];
+        await report(two.wamid, 'delivered');
+        await never(two.id, 'delivered_after_all');
+        // The old message does not say that it failed: no proof.
+        if (id === 'cleared') return;
+        await q("UPDATE messages SET status='sent', error_code=NULL WHERE message_id=$1", [three.wamid]);
+        await never(three.id, 'not_failed');
+      });
+
+      it.each(['the campaign page', 'Needs review', 'Needs review, before the person was marked'])('was unclear and marked as not sent on %s: nobody knows, no SMS', async (where) => {
+        const broadcast = await ticked(), who = await contact(YES), wamid = await whatsapp(who.chat, broadcast), flagged = !where.endsWith('marked');
+        const recipient = await insert('broadcast_recipients', { account_id: a.accountId, broadcast_id: broadcast, contact_id: who.id, status: flagged ? 'failed' : 'pending', outcome_uncertain_at: flagged ? new Date() : null });
+        const key = broadcastIntentKey(broadcast, recipient, who.phone);
+        const intent = await insert('outbound_intents', { account_id: a.accountId, idempotency_key: `${a.accountId}:${key}`, status: 'unknown' });
+        const admin = { accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' as const };
+        if (where === 'the campaign page') await withTenant(admin, (tx) => reconcileBroadcastRecipients(tx, { ...admin, broadcastId: broadcast, recipientIds: [recipient], resolution: 'not_sent' }));
+        else await resolveNeedsReview(admin, intent, 'send_again');
+        // "Retry failed" (or Resume) claims the same send record again, which wipes the note on it.
+        await dispatchOnce(a.accountId, key, async () => ({ messageId: wamid }), { retryRejected: true });
+        expect(await q('SELECT status, last_error FROM outbound_intents WHERE id=$1', [intent])).toEqual([{ status: 'accepted', last_error: null }]);
+        await q("UPDATE broadcast_recipients SET status='sent', whatsapp_message_id=$2, error_message=NULL WHERE id=$1", [recipient, wamid]);
+        await report(wamid, 'failed', LIMIT);
+        await atHour(12, () => never(who.id, 'earlier_unclear'));
+      });
+    });
+
+    it('Meta moved the WhatsApp template to marketing after the campaign was made, or it is gone: a service SMS no more, a promotional one goes', async () => {
+      const service = rule(await template()), promotional = rule(await promo(), {}, PROMO);
+      for (const template_name of ['offer', 'deleted']) {
+        const who = await failed({ rule: service, campaign: { template_name } });
+        await never(who.id, 'not_promotional');
+        const two = await failed({ rule: promotional, campaign: { template_name }, contact: YES });
+        await atHour(12, () => run(two.id));
+        expect(sent).toHaveLength(1);
+        sent = [];
+      }
+      // An A/B test: the template of the person's own version counts.
+      const broadcast = await campaign(service);
+      const version = (position: number, template_name: string) => insert('broadcast_variants', { account_id: a.accountId, broadcast_id: broadcast, position, template_name });
+      for (const [position, name, reason] of [[1, 'promo', null], [2, 'offer', 'not_promotional']] as const) {
+        const variant = await version(position, name), who = await person(broadcast);
+        await q('UPDATE broadcast_recipients SET variant_id=$2 WHERE id=$1', [who.recipient, variant]);
+        await report(who.wamid, 'failed', CANNOT);
+        if (reason) { await never(who.id, reason); continue; }
+        await run(who.id);
+        expect(sent).toHaveLength(1);
+        sent = [];
+      }
+    });
+
+    it('promotional backups have a lane of their own', async () => {
+      const lane = async (r: FallbackRule) => { const who = await failed({ rule: r }); return (await q("SELECT lane_key FROM jobs WHERE payload->>'fallbackId'=$1", [(await rows(who.id))[0].id]))[0].lane_key; };
+      expect(await lane(rule(await template()))).toBe(`fallback:${a.accountId}`);
+      expect(await lane(rule(await promo(), { marketing: true }, PROMO))).toBe(`fallback:promo:${a.accountId}`);
     });
 
     it('cancelled: stops; paused: waits; deleted: stops', async () => {
@@ -469,6 +665,42 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { 
       await run(who.id);
       expect(sent).toHaveLength(1);
       expect(await rows(who.id)).toMatchObject([{ state: 'stopped', stop_reason: 'delivered_after_all', step: 'skipped' }]);
+    });
+
+    it('unclear for over a day: "Send again" is not offered, promises nothing and only ends it', async () => {
+      const who = await failed();
+      reply = () => ({ ok: false, error: 'timeout' });
+      await expect(run(who.id)).rejects.toBeInstanceOf(UncertainDispatchError);
+      await q("UPDATE message_fallbacks SET expires_at=now() - interval '1 minute' WHERE contact_id=$1", [who.id]);
+      const admin = { accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' as const };
+      const { items } = await listNeedsReview(admin, { kind: 'sms' });
+      expect(items).toMatchObject([{ contact: { id: who.id }, can_send_again: false }]);
+      expect(await resolveNeedsReview(admin, items[0].id, 'send_again')).toMatchObject({ requeued: false });
+      await run(who.id);
+      expect(sent).toHaveLength(1);
+      expect(await smsOf(who.id)).toMatchObject([{ status: 'skipped', reason_code: 'waited_too_long' }]);
+      expect(await rows(who.id)).toMatchObject([{ state: 'stopped', stop_reason: 'expired', step: 'skipped' }]);
+    });
+
+    it('an erasure of the contact meets the last check before the call: no deadlock, and the other SMS of the workspace go on', async () => {
+      const who = await failed();
+      reply = () => answer(429, { RestException: { Status: 429 } });
+      await expect(run(who.id)).rejects.toThrow('SMS provider busy');
+      const [sms] = await smsOf(who.id);
+      reply = took;
+      let sending: Promise<unknown> = Promise.resolve();
+      await whileHeld(who.id, async (other) => {
+        // The order of the cascade: the chat first, the SMS after it.
+        await other.query('DELETE FROM messages WHERE message_id=$1', [who.wamid]);
+        sending = sendSms({ accountId: a.accountId, messageId: sms.id, values: { who: 'Asha' }, customerValues: [] }, TURN).catch((error) => error);
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        expect((await other.query("SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0)) AS free", [`sms:${a.accountId}`])).rows).toEqual([{ free: true }]);
+        await other.query('DELETE FROM sms_messages WHERE id=$1', [sms.id]);
+        await other.query('DELETE FROM contacts WHERE id=$1', [who.id]);
+        await other.query('COMMIT');
+      });
+      expect(await sending).toBeNull();
+      expect(sent).toHaveLength(1);
     });
 
     it('marked as sent under Needs review: the hourly sweep tells the backup, and nothing is sent', async () => {
@@ -583,7 +815,9 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { 
       vi.stubEnv('SEND_GUARD_ENABLED', 'true');
       await q('INSERT INTO send_guard_settings(account_id,quiet_hours_enabled,quiet_start,quiet_end,weekly_marketing_limit) VALUES($1,false,1260,540,1)', [a.accountId]);
       const r = rule(await promo(), { marketing: true }, PROMO);
-      const place = (who: { id: string }, key: string) => q("INSERT INTO send_guard_ledger(account_id,contact_id,guard_key,source) VALUES($1,$2,$3,'campaign')", [a.accountId, who.id, key]);
+      const place = (who: { id: string }, key: string) => q("INSERT INTO send_guard_ledger(account_id,contact_id,guard_key,source,created_at) VALUES($1,$2,$3,'campaign',now() - interval '3 days')", [a.accountId, who.id, key]);
+      // Yesterday's failures: atHour can set the clock of this process back to this morning.
+      const failed = async (options: Parameters<typeof failedNow>[0]) => { const who = await failedNow(options); await q("UPDATE message_fallbacks SET due_at=now() - interval '1 day' WHERE contact_id=$1", [who.id]); return who; };
       const places = (who: { id: string }) => q('SELECT guard_key FROM send_guard_ledger WHERE contact_id=$1', [who.id]);
       const who = await failed({ rule: r, contact: YES }), key = broadcastGuardKey(who.broadcast, who.recipient);
       await place(who, key);
@@ -603,6 +837,21 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { 
       await place(four, taken);
       await atHour(12, () => run(four.id));
       expect([sent, await places(four)]).toEqual([[], [{ guard_key: taken }]]);
+      // "Too many calls" first: the place it took then goes back too, whether the provider refuses the second turn or no turn is left.
+      const busy = () => answer(429, { RestException: { Status: 429 } });
+      for (const [end, turn, step] of [[() => answer(400, { RestException: { Status: 400, Message: 'refused' } }), TURN, 'failed'], [busy, { attempts: 5, maxAttempts: 5 }, 'failed']] as const) {
+        const five = await failed({ rule: r, contact: YES }), theirs = await failed({ rule: r, contact: YES }), kept = broadcastGuardKey(theirs.broadcast, theirs.recipient);
+        await place(theirs, kept);
+        for (const one of [five, theirs]) {
+          reply = busy;
+          await expect(atHour(12, () => run(one.id))).rejects.toThrow('SMS provider busy');
+          expect(await places(one)).toHaveLength(1);
+          reply = end;
+          await atHour(12, () => run(one.id, turn));
+          expect(await rows(one.id)).toMatchObject([{ state: 'done', step }]);
+        }
+        expect([await places(five), await places(theirs)]).toEqual([[], [{ guard_key: kept }]]);
+      }
     });
   });
 
