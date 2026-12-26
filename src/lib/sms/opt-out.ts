@@ -20,14 +20,16 @@ export async function smsStopLink(tx: TenantTransaction, accountId: string, cont
   return `${appOrigin()}/u/${code}`;
 }
 
-/** Stops promotional SMS for the person behind the code. A repeat or an unknown code changes nothing, and the caller is not told which it was. */
+/** Stops promotional SMS for the person behind the code. A repeat or an unknown code changes nothing, and the caller is not told which it was;
+ * throws when a known one could not be saved. */
 export async function stopSmsByCode(code: string): Promise<void> {
   if (!CODE.test(code)) return;
-  const [link] = await getWorkerPrisma().$queryRaw<{ account_id: string; contact_id: string }[]>`
-    SELECT account_id::text AS account_id, contact_id::text AS contact_id FROM resolve_sms_opt_out(${code})`;
+  const [link] = await getWorkerPrisma().$queryRaw<{ account_id: string }[]>`SELECT account_id::text AS account_id FROM resolve_sms_opt_out(${code})`;
   if (!link) return;
   await smsWorkerTx(link.account_id, async (tx) => {
-    if (await recordSmsOptOut(tx, link.account_id, link.contact_id, 'form'))
+    const person = async () => (await tx.$queryRaw<{ contact_id: string }[]>`SELECT contact_id::text AS contact_id FROM sms_opt_out_links
+      WHERE account_id=${link.account_id}::uuid AND code=${code}`)[0]?.contact_id ?? null;
+    if (await recordSmsOptOut(tx, link.account_id, person, 'form'))
       await tx.$executeRaw`UPDATE sms_opt_out_links SET used_at=now() WHERE account_id=${link.account_id}::uuid AND code=${code}`;
   });
 }

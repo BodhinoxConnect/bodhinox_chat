@@ -93,6 +93,9 @@ async function run(actor: MergeActor, keepId: string, mergedId: string, apply: b
     // v1.1-i: crm_merge_contacts predates the SMS and privacy consent columns, so they are carried over here in the
     // same transaction, with its rule: an opt-out on either contact wins, a missing value is filled. Of two SMS opt-outs the later one
     // stays: the days without a new opt-in (sms/consent.ts) count from it.
+    // Both are locked first, in the order of crm_merge_contacts: an opt-out that is saved until then is read here, a later one finds the kept contact.
+    if (apply) await tx.$queryRaw(Prisma.sql`SELECT 1 FROM contacts
+      WHERE account_id=${actor.accountId}::uuid AND id IN (${keepId}::uuid, ${mergedId}::uuid) ORDER BY id FOR UPDATE`);
     const [carry] = apply ? await tx.$queryRaw<MergedConsent[]>(Prisma.sql`
       SELECT sms_opted_in_at, sms_opted_out_at, privacy_consent_at, privacy_policy_version FROM contacts
       WHERE account_id=${actor.accountId}::uuid AND id=${mergedId}::uuid

@@ -25,10 +25,21 @@ export async function smsRefusal(tx: TenantTransaction, accountId: string, conta
   return row ? row.refusal : 'no_consent';
 }
 
-/** Records an opt-out: 'form' for the person's own link, 'system' for the provider's answer. Keeps the first time; true when it changed. */
-export async function recordSmsOptOut(tx: TenantTransaction, accountId: string, contactId: string, source: 'form' | 'system'): Promise<boolean> {
-  return await withConsentSource(tx, source, () => tx.$executeRaw`UPDATE contacts SET sms_opted_out_at=now(), updated_at=now()
-    WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid AND sms_opted_out_at IS NULL`) > 0;
+/**
+ * Records an opt-out: 'form' for the person's own link, 'system' for the provider's answer. Keeps the first time; true when it changed.
+ * `find` reads whose opt-out it is, in this transaction. A merge can take that contact away in between, so it is asked once more; null
+ * means that the contact is gone. Throws when the opt-out could not be saved, so nobody is told it was.
+ */
+export async function recordSmsOptOut(tx: TenantTransaction, accountId: string, find: () => Promise<string | null>, source: 'form' | 'system'): Promise<boolean> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const contactId = await find();
+    if (!contactId) return false;
+    if (await withConsentSource(tx, source, () => tx.$executeRaw`UPDATE contacts SET sms_opted_out_at=now(), updated_at=now()
+      WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid AND sms_opted_out_at IS NULL`)) return true;
+    const already = await tx.$queryRaw<unknown[]>`SELECT 1 FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`;
+    if (already.length) return false;
+  }
+  throw new Error('SMS opt-out not saved');
 }
 
 export type SmsConsentFields = { sms_opted_in_at: string | null; sms_opted_out_at: string | null };

@@ -25,7 +25,7 @@ import {
 import { callRoute } from '@/test/tenancy/request-scope';
 import { smsWorkerTx } from './connection';
 import { smsLaneKey } from './config';
-import { smsRefusal } from './consent';
+import { recordSmsOptOut, smsRefusal } from './consent';
 import { smsStopLink } from './opt-out';
 import { smsIntervalMs } from './pacing';
 import { handleSmsReportJob } from './reports';
@@ -345,6 +345,56 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS consent, stop link and hours (v2.3-
     expect((await q('SELECT code FROM sms_opt_out_links WHERE contact_id=$1', [keep])).map((r) => r.code).sort()).toEqual([...codes].sort());
     expect(await stop(codes[1])).toEqual(OK);
     expect((await person(keep)).sms_opted_out_at).not.toBeNull();
+  });
+
+  describe('a stop at the moment of a merge is never lost', () => {
+    const merge = (keep: string, merged: string) => mergeContacts({ accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' } as Parameters<typeof mergeContacts>[0], keep, merged);
+    /** Two contacts of which the kept one has the lower id: a merge locks it first. */
+    const two = async () => { const ids = [await contact({ ...YES, phone: '' }), await contact({ ...YES, phone: '' })].sort(); return { keep: ids[0], merged: ids[1] }; };
+    const waiting = async (n: number) => vi.waitFor(async () =>
+      expect((await q<{ n: number }>("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'"))[0].n).toBe(n), { timeout: 10_000, interval: 50 });
+    /** Holds the lock on a contact while `work` runs. */
+    const holding = async (id: string, work: () => Promise<void>) => {
+      const client = await fixtureOwnerPool().connect();
+      try { await client.query('BEGIN'); await client.query('SELECT 1 FROM contacts WHERE id=$1 FOR UPDATE', [id]); await work(); } finally { await client.query('COMMIT'); client.release(); }
+    };
+
+    it('the button is pressed while the contact is being merged away: the kept one is stopped', async () => {
+      const { keep, merged } = await two(), code = await link(merged);
+      let merging: Promise<unknown> = Promise.resolve(), stopping: Promise<unknown> = Promise.resolve();
+      await holding(merged, async () => { merging = merge(keep, merged); await waiting(1); stopping = stop(code); await waiting(2); });
+      await merging;
+      expect(await stopping).toEqual(OK);
+      expect((await person(keep)).sms_opted_out_at).not.toBeNull();
+      expect((await q('SELECT used_at FROM sms_opt_out_links WHERE code=$1', [code]))[0].used_at).not.toBeNull();
+    });
+
+    it('a stop recorded just before the merge gets the contact goes over to the kept one', async () => {
+      const { keep, merged } = await two(), code = await link(merged);
+      let merging: Promise<unknown> = Promise.resolve();
+      await holding(keep, async () => { merging = merge(keep, merged); await waiting(1); expect(await stop(code)).toEqual(OK); });
+      await merging;
+      expect((await person(keep)).sms_opted_out_at).not.toBeNull();
+    });
+
+    it('the provider answers "opted out" after the contact was merged away: the kept one is stopped', async () => {
+      const { keep, merged } = await two(), phone = `9196${String(Date.now()).slice(-8)}`;
+      await q('UPDATE contacts SET phone=$2 WHERE id=$1', [merged, phone]);
+      h.safeFetch.mockImplementation(async () => {
+        await merge(keep, merged);
+        return { ok: true, status: 200, body: JSON.stringify({ SMSMessage: { Sid: 'sidx', Status: 'failed', DetailedStatusCode: 23020 } }) };
+      });
+      const message = await queued(merged, 'promotional');
+      expect(await sendAt('12:00:00', message)).toBe('failed');
+      expect(await row(message)).toEqual({ status: 'failed', reason_code: 'opted_out' });
+      expect((await person(keep)).sms_opted_out_at).not.toBeNull();
+    });
+
+    it('a stop that cannot be saved is an error, not "Done"', async () => {
+      const record = (find: () => Promise<string | null>) => smsWorkerTx(a.accountId, (tx) => recordSmsOptOut(tx, a.accountId, find, 'form'));
+      await expect(record(async () => randomUUID())).rejects.toThrow(/not saved/);
+      expect(await record(async () => null)).toBe(false);
+    });
   });
 
   describe('a stop outlives the contact: deleted or erased, then imported or created again', () => {

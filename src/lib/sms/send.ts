@@ -48,7 +48,7 @@ interface MessageRow {
   dlt_template_id: string; category: SmsCategory; is_code: boolean; archived: boolean; tested: boolean; header: string; template_id: string;
 }
 type Intent = { status: string; result: { providerMessageId?: unknown } | null };
-type Prepared = { go: true; connection: StoredSmsConnection; message: SmsOutgoing; key: string; contactId: string | null } | { go: false; status: SmsStatus | null; heldUntil?: Date };
+type Prepared = { go: true; connection: StoredSmsConnection; message: SmsOutgoing; key: string } | { go: false; status: SmsStatus | null; heldUntil?: Date };
 
 const OPEN = ['queued', 'unclear'];
 
@@ -153,7 +153,7 @@ async function prepare({ accountId, messageId, to, values, customerValues }: Sen
     await tx.$executeRaw`UPDATE sms_messages SET dispatched_at=now(), connection_id=${connection.id}::uuid, parts=${parts}::smallint,
         body=${row.source === 'test' || row.source === 'shop_code' || row.is_code ? null : text}
       WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid`;
-    return { go: true, connection, message, key: row.intent_key, contactId: row.contact_id };
+    return { go: true, connection, message, key: row.intent_key };
   });
 }
 
@@ -187,9 +187,11 @@ export async function sendSms(input: SendSmsInput, turn: SmsTurn): Promise<SmsSt
     const again = refused?.code === 'rate_limited' && turn.attempts < turn.maxAttempts;
     console.warn('[sms] not sent', { messageId, code: refused?.code ?? 'staging_refused', providerCode: refused?.providerCode ?? null });
     await smsWorkerTx(accountId, async (tx) => {
+      // First, and from the row as it is now: a merge during the call moved it to another contact, and a merge locks contacts before SMS.
+      if (refused?.code === 'opted_out') await recordSmsOptOut(tx, accountId, async () => (await tx.$queryRaw<{ contact_id: string | null }[]>`
+        SELECT contact_id::text AS contact_id FROM sms_messages WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid`)[0]?.contact_id ?? null, 'system');
       if (again) await tx.$executeRaw`UPDATE sms_messages SET dispatched_at=NULL, reason_code='rate_limited' WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid AND status='queued'`;
       else await settle(tx, accountId, messageId, 'failed', refused?.code ?? 'staging_refused', refused?.providerCode ?? null);
-      if (refused?.code === 'opted_out' && ready.contactId) await recordSmsOptOut(tx, accountId, ready.contactId, 'system');
       // A key that was replaced while this call ran is not the one that was refused.
       if (refused?.code === 'key_invalid') {
         const current = await storedSmsConnection(tx, accountId);

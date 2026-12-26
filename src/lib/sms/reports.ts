@@ -66,7 +66,7 @@ export async function handleSmsReportJob(accountId: string, payload: Record<stri
     const [row] = await tx.$queryRaw<{ status: SmsStatus; provider_message_id: string | null; contact_id: string | null }[]>`SELECT status, provider_message_id, contact_id::text AS contact_id FROM sms_messages
       WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid AND connection_id=${connectionId}::uuid FOR UPDATE`;
     // The provider knows the person as opted out, whichever attempt this is about. "Do not disturb" says nothing about us: no change.
-    if (row?.contact_id && failure === 'opted_out') await recordSmsOptOut(tx, accountId, row.contact_id, 'system');
+    if (row?.contact_id && failure === 'opted_out') await recordSmsOptOut(tx, accountId, async () => row.contact_id, 'system');
     // Not a row of this workspace and connection, or a report about another attempt of the same row. "Delivered" counts for any attempt: the
     // address is signed for this one SMS, so the person has it.
     if (!row || (row.provider_message_id && row.provider_message_id !== providerMessageId && state !== 'delivered')) return;
