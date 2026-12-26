@@ -3,6 +3,7 @@
 // Consent, stop, block, hours, daily limit, plan, connection and template are sendSms's own checks.
 import type { TenantTransaction } from '@/lib/db/tenant';
 import type { SmsCategory } from '@/lib/sms/types';
+import type { OrderFollowupKind } from '@/lib/commerce/order-followup';
 import { MARKETING_LIMIT_CODE } from '@/lib/whatsapp/send-refusal-codes';
 import { mayFallBack } from './codes';
 import { sendFallbackEnabled } from './flag';
@@ -20,6 +21,29 @@ export interface CheckedFallback {
   row: Omit<Row, 'rule' | 'expires_at'> & { rule: FallbackRule | null; expires_at: Date };
   /** Null: it may go now. */
   verdict: { stop: FallbackStop } | { holdUntil: Date } | null;
+}
+
+/** Would the message itself still go? The message's own module answers, loaded only for its kind. Null: yes. */
+async function sourceStop(tx: TenantTransaction, accountId: string, row: Row, marketing: boolean): Promise<FallbackStop | null> {
+  const part = row.source_key.split(':');
+  if (row.source_kind === 'flow') {
+    // Ended before its end: by a member, a stop, a chat that was taken over.
+    const [run] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM flow_runs WHERE account_id=${accountId}::uuid AND id=${row.source_id}::uuid`;
+    return !run ? 'source_gone' : run.status === 'cancelled' ? 'source_stopped' : null;
+  }
+  // order:<order>:<kind>
+  if (row.source_kind === 'order_message') return (await import('@/lib/commerce/order-followup')).orderBackupStopTx(tx, accountId, row.source_id, part[2] as OrderFollowupKind);
+  if (row.source_kind !== 'store_rule') return null;
+  // commerce:<event>, or commerce:<event>:step:<2 or 3>
+  const stopped = await (await import('@/lib/commerce/event-rules')).ruleBackupStopTx(tx, accountId, row.source_id, Number(part[3] ?? 1), marketing);
+  if (stopped || !marketing) return stopped;
+  // The reminders of a night all wait for the morning: only the newest of them goes, of this cart or of a newer one. An armed one may still arrive.
+  const newer = await tx.$queryRaw<unknown[]>`SELECT 1 FROM message_fallbacks n
+    JOIN commerce_events ne ON ne.account_id=n.account_id AND ne.id=n.source_id AND ne.event='checkout_abandoned'
+    JOIN commerce_events e ON e.account_id=n.account_id AND e.id=${row.source_id}::uuid AND e.event='checkout_abandoned'
+    WHERE n.account_id=${accountId}::uuid AND n.contact_id=${row.contact_id}::uuid AND n.source_kind='store_rule' AND n.state<>'armed'
+      AND ((ne.id=e.id AND n.source_key COLLATE "C" > ${row.source_key}) OR (ne.created_at, ne.id) > (e.created_at, e.id)) LIMIT 1`;
+  return newer.length ? 'newer_reminder' : null;
 }
 
 /** Locks the WhatsApp message and then the backup, as a delivery report does: a report that is being recorded is waited for. Null: no such backup here. */
@@ -73,15 +97,14 @@ export async function checkFallback(tx: TenantTransaction, accountId: string, id
   }
 
   const since = messages.length ? new Date(Math.min(...messages.map((m) => m.created_at.getTime()))) : row.created_at;
-  const [now] = await tx.$queryRaw<{ replied: boolean; ordered: boolean; category: SmsCategory | null }[]>`SELECT
+  const [now] = await tx.$queryRaw<{ replied: boolean; category: SmsCategory | null }[]>`SELECT
     EXISTS (SELECT 1 FROM conversations c JOIN messages m ON m.account_id=c.account_id AND m.conversation_id=c.id
       WHERE c.account_id=${accountId}::uuid AND c.contact_id=${row.contact_id}::uuid AND m.sender_type='customer' AND m.created_at > ${since}) AS replied,
-    (SELECT category FROM sms_templates WHERE account_id=${accountId}::uuid AND id=${rule.steps[0].template_id}::uuid) AS category,
-    ${row.source_kind}='store_rule' AND ${rule.marketing} AND EXISTS (SELECT 1 FROM commerce_events e WHERE e.account_id=${accountId}::uuid AND e.contact_id=${row.contact_id}::uuid
-      AND e.event IN ('order_created','order_paid','order_fulfilled') AND e.created_at > ${row.created_at}) AS ordered`;
+    (SELECT category FROM sms_templates WHERE account_id=${accountId}::uuid AND id=${rule.steps[0].template_id}::uuid) AS category`;
   if (now.replied) return stop('person_replied');
-  // A cart reminder that waited for the morning is old news once they ordered.
-  if (now.ordered) return stop('ordered');
+  // It may have waited since last night.
+  const stopped = await sourceStop(tx, accountId, row, rule.marketing);
+  if (stopped) return stop(stopped);
   if (!now.category) return stop('template_missing');
   // Changed after the rule was saved: a marketing message by any other kind of SMS would pass by the SMS consent, the stop and the hours.
   if ((rule.marketing || row.reason_code === MARKETING_LIMIT_CODE) && now.category !== 'promotional') return stop('not_promotional');

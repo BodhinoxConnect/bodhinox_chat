@@ -9,7 +9,7 @@ import type { SmsReasonCode, SmsStatus } from '@/lib/sms/types';
 
 /** Why a backup did not go. An SMS that was refused before the call gives its own reason code instead. */
 export type FallbackStop =
-  | 'delivered_after_all' | 'earlier_unclear' | 'not_failed' | 'code_not_allowed' | 'person_replied' | 'ordered' | 'campaign_cancelled' | 'source_gone' | 'limit_reached'
+  | 'delivered_after_all' | 'earlier_unclear' | 'not_failed' | 'code_not_allowed' | 'person_replied' | 'ordered' | 'campaign_cancelled' | 'source_gone' | 'source_stopped' | 'newer_reminder' | 'already_sent' | 'limit_reached'
   | 'marketing_limit' | 'template_missing' | 'not_promotional' | 'expired' | 'switched_off' | 'interrupted';
 
 /** A worker transaction for one workspace, on the only role that writes these tables. */

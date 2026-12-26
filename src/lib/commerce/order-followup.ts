@@ -207,7 +207,8 @@ export function followupText(kind: 'dispatched' | 'delivered' | 'feedback' | 'di
 
 type Plan =
   | { kind: 'done' }
-  | { kind: 'settle'; outcome: Outcome; uncertain?: boolean }
+  /** `unarmed`: accepted, but perhaps the worker died before the backup SMS was armed. */
+  | { kind: 'settle'; outcome: Outcome; uncertain?: boolean; unarmed?: boolean }
   | { kind: 'send'; contactId: string; conversationId: string; text: string | null; template: TemplateRow | null; values: string[];
       marketing: boolean }
   // A store buyer without a WhatsApp chat: it is opened on this number just before the send.
@@ -270,16 +271,35 @@ async function externalReorderSkipTx(tx: TenantTransaction, accountId: string,
     WHEN 'shopify' THEN EXISTS (SELECT 1 FROM shopify_stores WHERE account_id=${accountId}::uuid AND shop_domain=${order.external_store_id} AND uninstalled_at IS NULL)
     ELSE EXISTS (SELECT 1 FROM woocommerce_stores WHERE account_id=${accountId}::uuid AND id::text=lower(${order.external_store_id})) END AS connected`;
   if (!connected) return 'store_disconnected';
+  return (await newerOrderTx(tx, accountId, order)) ? 'order_placed' : null;
+}
+
+/** Whether the customer has ordered again since. */
+async function newerOrderTx(tx: TenantTransaction, accountId: string, order: { id: string; contact_id: string | null; created_at: Date }): Promise<boolean> {
   const [{ newer }] = await tx.$queryRaw<{ newer: boolean }[]>`SELECT EXISTS (SELECT 1 FROM orders WHERE account_id=${accountId}::uuid
     AND contact_id=${order.contact_id}::uuid AND id<>${order.id}::uuid AND created_at >= ${order.created_at}
     AND status NOT IN ('cancelled','expired')) AS newer`;
-  return newer ? 'order_placed' : null;
+  return newer;
+}
+
+/** Whether the backup SMS of a message (v2.3-d) may still go: its rule is still there, and the order would still get the message itself. What concerns
+ * the person (consent, block, limits) the SMS asks itself. */
+export async function orderBackupStopTx(tx: TenantTransaction, accountId: string, orderId: string, kind: OrderFollowupKind): Promise<'source_gone' | 'source_stopped' | 'ordered' | null> {
+  const [order] = await tx.$queryRaw<(Parameters<typeof externalReorderSkipTx>[2] & { has_rule: boolean })[]>`
+    SELECT id::text AS id, status, refund_state, feedback_score, contact_id::text AS contact_id, created_at, source, external_store_id,
+      EXISTS (SELECT 1 FROM order_message_fallbacks r WHERE r.account_id=o.account_id AND r.kind=${kind}) AS has_rule
+    FROM orders o WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid`;
+  if (!order) return 'source_gone';
+  if (!order.has_rule) return 'source_stopped';
+  if (kind === 'repeat_purchase' && (await newerOrderTx(tx, accountId, order))) return 'ordered';
+  return (isExternalOrderSource(order.source) ? await externalReorderSkipTx(tx, accountId, order) : followupApplies(order, kind)) ? 'source_stopped' : null;
 }
 
 /** With the switch off a Bodhinox reorder reminder takes no lock and keeps no distance. */
 const sharesMarketingGap = (kind: OrderFollowupKind) => kind === 'repeat_purchase' && winbackRemindersEnabled();
 
-async function plan(accountId: string, orderId: string, kind: OrderFollowupKind, now: Date): Promise<Plan> {
+/** `accepted`: plans a message that Meta has taken already, for its values. */
+async function plan(accountId: string, orderId: string, kind: OrderFollowupKind, now: Date, accepted = false): Promise<Plan> {
   return worker(accountId, async (tx): Promise<Plan> => {
     const [order] = await tx.$queryRaw<(FollowupOrderRow & {
       id: string; external_id: string | null; external_number: string | null; contact_id: string | null; conversation_id: string | null;
@@ -299,11 +319,12 @@ async function plan(accountId: string, orderId: string, kind: OrderFollowupKind,
     if (existing?.resolved_at || existing?.status === 'sent') return { kind: 'done' };
 
     // An earlier attempt already claimed the send: its intent decides, never a fresh plan.
-    const [intent] = await tx.$queryRaw<{ status: string }[]>`
-      SELECT status FROM outbound_intents WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${intentKey(orderId, kind)}`}`;
-    if (intent?.status === 'accepted') return { kind: 'settle', outcome: { status: 'sent', reason: null } };
-    if (intent?.status === 'failed') return { kind: 'settle', outcome: { status: 'failed', reason: 'provider_rejected' } };
-    if (intent) return { kind: 'settle', outcome: { status: 'outcome_unknown', reason: 'uncertain' }, uncertain: true };
+    const [intent] = await tx.$queryRaw<{ status: string; message_id: string | null }[]>`
+      SELECT status, result->>'whatsapp_message_id' AS message_id FROM outbound_intents WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${intentKey(orderId, kind)}`}`;
+    if (intent?.status === 'accepted') {
+      if (!accepted) return { kind: 'settle', outcome: { status: 'sent', reason: null }, unarmed: sendFallbackEnabled() && !!intent.message_id };
+    } else if (intent?.status === 'failed') return { kind: 'settle', outcome: { status: 'failed', reason: 'provider_rejected' } };
+    else if (intent) return { kind: 'settle', outcome: { status: 'outcome_unknown', reason: 'uncertain' }, uncertain: true };
 
     const skip = (reason: string): Plan => ({ kind: 'settle', outcome: { status: 'skipped', reason } });
     const block = (reason: string): Plan => ({ kind: 'settle', outcome: { status: 'blocked', reason } });
@@ -450,7 +471,11 @@ export async function handleOrderFollowupJob(
     await settle({ status: 'outcome_unknown', reason: 'uncertain' });
     if (meta.attempts < meta.maxAttempts) throw new UncertainDispatchError();
   };
-  const p = await plan(accountId, orderId, kind, now);
+  const first = await plan(accountId, orderId, kind, now);
+  // Goes the normal way once more: dispatchOnce gives the stored answer and sends nothing. When no plan comes out any more, it stays without a backup.
+  const accepted = first.kind === 'settle' && !!first.unarmed;
+  const again = accepted ? await plan(accountId, orderId, kind, now, true) : null;
+  const p = again?.kind === 'send' && again.conversationId ? again : first;
   if (p.kind === 'done') return null;
   if (p.kind === 'settle') {
     if (p.uncertain) {
@@ -467,7 +492,7 @@ export async function handleOrderFollowupJob(
     await settle(outcome);
     return outcome;
   }
-  if (sharesMarketingGap(kind)) {
+  if (sharesMarketingGap(kind) && !accepted) {
     // Once more just before the send, and claimed in the same step: from here on a win-back sees this one. The row says
     // 'uncertain' until the result is known, which is also the truth if this process dies.
     const held = await worker(accountId, async (tx) => {

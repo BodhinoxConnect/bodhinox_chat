@@ -39,14 +39,16 @@ const smsToEnd = async (tx: TenantTransaction, accountId: string, id: string) =>
   return sms;
 };
 
-/** One place of the campaign's own maximum, counted under a lock: also with several workers never one more. A backup that was stopped gives its place back. */
-async function placeLeft(tx: TenantTransaction, accountId: string, row: CheckedFallback['row']): Promise<boolean> {
-  if (row.source_kind !== 'campaign') return true;
+/** For a campaign, under a lock, so also with several workers: one backup per person, however many lines a file had with the number (its values are the
+ * contact's, so the texts would be the same), and never more than the campaign's own maximum. A backup that was stopped gives its place back. */
+async function campaignStop(tx: TenantTransaction, accountId: string, row: CheckedFallback['row']): Promise<FallbackStop | null> {
+  if (row.source_kind !== 'campaign') return null;
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`fallback:${row.source_id}`}, 0))`;
-  const [{ used, most }] = await tx.$queryRaw<{ used: number; most: number | null }[]>`SELECT
-    (SELECT count(*)::int FROM message_fallbacks WHERE account_id=${accountId}::uuid AND source_kind='campaign' AND source_id=${row.source_id}::uuid AND state IN ('running','done')) AS used,
-    (SELECT fallback_max FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${row.source_id}::uuid) AS most`;
-  return used < (most ?? FALLBACK_MAX_DEFAULT);
+  const [{ used, person, most }] = await tx.$queryRaw<{ used: number; person: number; most: number | null }[]>`SELECT u.used, u.person,
+    (SELECT fallback_max FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${row.source_id}::uuid) AS most
+    FROM (SELECT count(*)::int AS used, (count(*) FILTER (WHERE contact_id=${row.contact_id}::uuid))::int AS person FROM message_fallbacks
+      WHERE account_id=${accountId}::uuid AND source_kind='campaign' AND source_id=${row.source_id}::uuid AND state IN ('running','done')) u`;
+  return person ? 'already_sent' : used < (most ?? FALLBACK_MAX_DEFAULT) ? null : 'limit_reached';
 }
 
 /** Null: it ended, or there is nothing to do. */
@@ -61,7 +63,8 @@ async function claim(tx: TenantTransaction, accountId: string, id: string): Prom
   if (!open) {
     if (verdict && 'stop' in verdict) { await stopFallbacks(tx, accountId, [id], verdict.stop); return null; }
     if (verdict) return verdict;
-    if (row.state === 'waiting' && !(await placeLeft(tx, accountId, row))) { await stopFallbacks(tx, accountId, [id], 'limit_reached'); return null; }
+    const stop = row.state === 'waiting' ? await campaignStop(tx, accountId, row) : null;
+    if (stop) { await stopFallbacks(tx, accountId, [id], stop); return null; }
   }
   if (!row.rule) return null;
   await tx.$executeRaw`INSERT INTO message_fallback_steps(account_id, fallback_id, channel) VALUES(${accountId}::uuid, ${id}::uuid, 'sms') ON CONFLICT (fallback_id, channel) DO NOTHING`;
