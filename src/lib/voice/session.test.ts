@@ -100,6 +100,8 @@ describe('session', () => {
       recording: { enabled: true, max_bytes: 777 }, limits: { max_call_seconds: 300 }, knowledge_pack: ['fact'], knowledge_cut: false, actions: [], memory: null, capture_goals: [],
     });
     expect(reply.notice).toEqual(voiceNotice('te-IN', 'Asha Sarees'));
+    // ca3-d1: with the switch off the reply is what it was.
+    expect(reply).not.toHaveProperty('opt_out');
     expect(JSON.stringify(reply)).not.toMatch(/api_?key|secret|password|token|contact|phone/i);
     tables.agent = { ...agent, language: 'ta-IN' };
     expect((await readSession(ref)).agent.language).toBe('en-IN');

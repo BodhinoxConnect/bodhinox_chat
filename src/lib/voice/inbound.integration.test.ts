@@ -102,6 +102,24 @@ describe.skipIf(!fixtureDatabaseUrls())('voice call start on PostgreSQL (ca1-b)'
     expect(await q('SELECT contact_id, remote_phone FROM voice_calls WHERE id = $1', [callId])).toEqual([{ contact_id: null, remote_phone: body.caller_number.slice(1) }]);
   });
 
+  it('a caller on the do-not-call list who calls in is answered as always (ca3-d1)', async () => {
+    vi.stubEnv('VOICE_LINES_ENABLED', 'true');
+    const body = inboundBody(a), again = { ...inboundBody(a), caller_number: body.caller_number };
+    const before = await postVoice('inbound', body);
+    await q("INSERT INTO voice_dnc_entries(account_id, phone_number, source) VALUES($1, $2, 'voice')", [a.accountId, body.caller_number.slice(1)]);
+    try {
+      const after = await postVoice('inbound', again);
+      expect([before.status, after.status]).toEqual([200, 200]);
+      const same = ({ max_call_seconds, channel, direction, purpose, reissued, answered_at_ms, next_seq, ...own }: Record<string, unknown>) =>
+        ({ max_call_seconds, channel, direction, purpose, reissued, answered_at_ms, next_seq, fields: Object.keys(own).sort() });
+      expect(same(after.body)).toEqual(same(before.body));
+      const setup = async (token: string) => (await postVoice('session', {}, token)).body;
+      expect(await setup(after.body.token)).toEqual(await setup(before.body.token));
+    } finally {
+      await q('DELETE FROM voice_dnc_entries WHERE account_id = $1', [a.accountId]);
+    }
+  });
+
   it('an agent deleted while the call is stored is no_agent, and the missed call is there', async () => {
     const [{ id }] = await q<{ id: string }>("INSERT INTO ai_agents(account_id, name, enabled) VALUES($1, 'Short-lived', true) RETURNING id::text", [a.accountId]);
     await q('INSERT INTO voice_agent_profiles(account_id, agent_id, enabled) VALUES($1, $2, true)', [a.accountId, id]);

@@ -1,0 +1,61 @@
+/**
+ * The do-not-call list of a workspace (ca3-d1), kept by number: who asked not to be phoned any more. Calls only, WhatsApp consent is another
+ * wish. It never stops a call coming in: a listed caller is answered as always (inbound.ts does not ask it). Never log a number.
+ */
+import type { TenantTransaction } from '@/lib/db/tenant';
+import type { LockedCall } from './call-tokens';
+import { callerSpellings } from './caller-number';
+
+type CallId = Pick<LockedCall, 'id' | 'account_id'>;
+
+/** The one form an entry has, or null for what the list cannot hold (a short or service number). The table's CHECK refuses the same. */
+export function dncNumber(phone: string | null): string | null {
+  const number = phone === null ? '' : callerSpellings(phone)[0];
+  return /^[1-9]\d{6,14}$/.test(number) ? number : null;
+}
+
+/** The caller's number at this moment: the contact's, else the one of the call. Null: hidden, or not one for the list. Takes no lock on the contact. */
+async function numberOfCall(tx: TenantTransaction, call: CallId): Promise<string | null> {
+  const [row] = await tx.$queryRaw<{ phone: string | null }[]>`SELECT COALESCE(NULLIF(ct.phone_normalized, ''), c.remote_phone) AS phone
+    FROM voice_calls c LEFT JOIN contacts ct ON ct.account_id = c.account_id AND ct.id = c.contact_id
+    WHERE c.account_id = ${call.account_id}::uuid AND c.id = ${call.id}::uuid`;
+  return dncNumber(row?.phone ?? null);
+}
+
+const OFFERED = 'app:opt_out_offered';
+
+/**
+ * What `session` says: may the caller hear "your number is on the list"? A yes is noted at the call, so the promise holds when the switch goes
+ * off during it. A browser test has no caller: it hears the sentence, and nothing is kept.
+ */
+export async function offerOptOut(tx: TenantTransaction, call: LockedCall): Promise<'number' | 'hidden'> {
+  if (call.channel === 'web_test') return 'number';
+  if (await numberOfCall(tx, call) === null) return 'hidden';
+  await tx.$executeRaw`INSERT INTO voice_call_events(account_id, call_id, event_key, kind, source, applied, occurred_at)
+    VALUES(${call.account_id}::uuid, ${call.id}::uuid, ${OFFERED}, 'opt_out_offered', 'app', false, now()) ON CONFLICT DO NOTHING`;
+  return 'number';
+}
+
+export async function optOutOffered(tx: TenantTransaction, call: CallId): Promise<boolean> {
+  const rows = await tx.$queryRaw<unknown[]>`SELECT 1 FROM voice_call_events
+    WHERE account_id = ${call.account_id}::uuid AND call_id = ${call.id}::uuid AND event_key = ${OFFERED}`;
+  return rows.length > 0;
+}
+
+/**
+ * The caller asked in this call for no more calls. Worker role, with the call row locked: the order is call, then entry, as in erasure and
+ * retention. True when an entry was made. `maybeRepeat`: nothing stored tells whether this wish was sent before. Then it counts only when the
+ * call has made no entry yet, so a late repeat never brings back what an admin removed.
+ */
+export async function listCaller(tx: TenantTransaction, call: LockedCall, source: 'voice' | 'key', maybeRepeat: boolean): Promise<boolean> {
+  const number = call.channel === 'web_test' ? null : await numberOfCall(tx, call);
+  if (number === null) return false;
+  const [entry] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO voice_dnc_entries(phone_number, source, call_id)
+    SELECT ${number}::text, ${source}::text, ${call.id}::uuid
+    WHERE NOT ${maybeRepeat}::boolean OR NOT EXISTS (SELECT 1 FROM voice_dnc_entries WHERE account_id = ${call.account_id}::uuid AND call_id = ${call.id}::uuid)
+    ON CONFLICT DO NOTHING RETURNING id::text`;
+  if (!entry) return false;
+  await tx.$executeRaw`INSERT INTO audit_logs(account_id, action, resource_id, metadata)
+    VALUES(${call.account_id}::uuid, 'voice.dnc.added', ${entry.id}, ${JSON.stringify({ source, call_id: call.id })}::jsonb)`;
+  return true;
+}

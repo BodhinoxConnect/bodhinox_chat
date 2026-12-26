@@ -78,6 +78,10 @@ describe('turns body', () => {
     }
     expect(turnsSchema.safeParse({ turns: [], events: [{ ...event, kind: 'something_new' }] }).success).toBe(false);
   });
+  it('takes a wish for no more calls only with the way it came', () => {
+    const ok = (code: unknown) => turnsSchema.safeParse({ turns: [], events: [{ ...event, key: 'opt_out:1', kind: 'opt_out', code }] }).success;
+    expect(['voice', 'key', null, 'staff', 'complaint', ''].filter(ok)).toEqual(['voice', 'key']);
+  });
 });
 
 it('takes the example bodies of the shared vectors, which the voice service builds too', () => {

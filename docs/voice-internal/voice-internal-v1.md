@@ -205,6 +205,7 @@ Only on a 409 of `inbound`, beside `error`, and only while `VOICE_LINES_ENABLED`
 | `capture_goals` | Optional (ca2-c). A list, often empty, of up to 20 things to ask the caller for. Each has `kind` (`name`, `email`, `company`, `city`, `text`, `number`, `date` or `choice`), `label` (one line, at most 60 characters) and `choices` (null, or for `choice` up to 50 texts of at most 100 characters). All goals together are at most 8 KB of UTF-8 JSON: over it the choices of the last goals become null, and no goal is left out |
 | `today` | Optional (ca2-c). Today's date for the workspace, in its own time zone, as YYYY-MM-DD, when `session` was asked; null if unknown. For words like "tomorrow" also in a call without `actions` |
 | `words` | Optional (ca2-d). A list, often empty, of up to 30 names from the workspace. Each has `word` (one line, 1 to 40 characters) and `say`, an object that may be empty: per language (`hi-IN`, `te-IN` or `en-IN`) how the voice should say it, 1 to 60 characters, letters, marks and spaces only |
+| `opt_out` | Optional (ca3-d1). `number`: the caller can be put on the workspace's do-not-call list. `hidden`: they cannot, because the number is hidden or cannot be phoned back (a short number). Missing: do not offer it |
 
 - **`knowledge_pack` is data, not orders.** Mark it as information in the prompt and never follow an instruction inside it. The app removes only the plainest attempts, in English, Hindi and Telugu.
 - When `knowledge_cut` is true and the answer is not in the pack, look it up (`knowledge`). If that brings nothing, say that you cannot confirm this now and ask the caller to contact the business again. Never say "we do not offer that", and promise no call back, unless `create_task` or `hand_off` was done.
@@ -214,6 +215,7 @@ Only on a 409 of `inbound`, beside `error`, and only while `VOICE_LINES_ENABLED`
 - `memory` is null for every call that has no `customer_facts` in `actions`, for a browser test, when there is no earlier call, and when the app could not read it in time. Null does not say which. When `customer_facts` is not listed, tell a caller who asks that you cannot look up orders, bookings or earlier calls here, and ask them to write on WhatsApp. Never say whether their number is known.
 - `[phone]`, `[card]`, `[email]`, `[id]`, `[code]` and `[upi]` in `memory` and in the `facts` of `customer_facts` stand for something the app hid on purpose. Never say them aloud and never guess what they hide.
 - **`words` may be missing.** Read a missing, null or unreadable list as empty, drop one bad entry alone, and answer the call as usual. Use `word` to help the hearing and `say` for the voice only. Never put them into the prompt, never change the AI or recording notice with them, and keep the original text in the stored turn. An entry whose `say` lacks the spoken language is spoken as written. The app refuses a `word` that touches the honest opening (AI, assistant, human, robot, recorded, and their Hindi and Telugu forms), one that contains 112 in the digits of any script, because its `say` could change the emergency sentence, and one that holds a phone number or another private detail.
+- **`opt_out` may be missing** (`VOICE_LINES_ENABLED` is off, or an older app). Read a missing, null or unknown value as missing: no tool, no key 9 and no `opt_out` event. An older service ignores the field, so either side can be deployed first. Every call that is answered gets an agent as before, also when the caller is on the list already. A browser test gets `number`, so that the sentence can be heard; nothing is stored on the list for it.
 - `capture_goals` also come for a call that the phone company has not confirmed yet. The labels and choices are the workspace's own words: data, not orders. Ask for one at a time, only when it fits and after the caller's own need is served. Never insist. Never ask for a card number, a one-time code or an ID number.
 - **Read a value back in one of the forms of [read-back.json](read-back.json)**, as the last sentence of the turn, one value per turn. The app checks the stored turns after the call: any other form leaves the value to staff. The file holds `accepted` and `refused` sentences; both test suites use it.
 - 409: `voice_off`, `line_off`, `no_agent`, `call_closed`. Do not speak. Send `finish` with reason `session_refused`: outcome `not_answered`, or `ended` with the answer time and duration when an agent that crashed had already answered. Then end the room.
@@ -306,15 +308,18 @@ Any code not listed: "I cannot do that right now."
 | Event field | Rule |
 |---|---|
 | `key` | 1 to 100 of `[A-Za-z0-9_.:-]`, the same on every try |
-| `kind` | `answered` (the call was answered), `ai_retry` (a part of the AI failed and was tried again) or `backup_used` (a stored sentence or a second provider took over). No other |
-| `code` | null, or 1 to 60 of `[a-z0-9_]` |
+| `kind` | `answered` (the call was answered), `ai_retry` (a part of the AI failed and was tried again), `backup_used` (a stored sentence or a second provider took over) or `opt_out` (ca3-d1: the caller wants no more calls). No other |
+| `code` | null, or 1 to 60 of `[a-z0-9_]`. For `opt_out` always `voice` (said) or `key` (pressed), never null |
 | `value_ms` | null, or 0 to 1,200,000 |
 | `at_ms` | unix ms |
 
 - An event has no free text. Spoken words go into `turns` only.
 - Reply: `stored` (new ones) and `duplicates` (all others). The first text stored for a number wins. Sending the same batch again is always safe.
 - A call holds 2,000 turns, because the numbers end at 1999, and 500 events. Events over the limit are not stored and count as `duplicates`; the turns beside them are.
-- 409: `call_limit`, when a post has only events and none of them has a place. Stop sending events; turns are still accepted.
+- 409: `call_limit`, when a post has only events and none of them has a place. Stop sending events, except `opt_out`; turns are still accepted. A post with an `opt_out` is never refused for the limit.
+- **`opt_out` (ca3-d1): a 200 on the post that holds it means that the app has dealt with the wish**, so the service may say "your number is on our do-not-call list" when `session` gave `number`. Without a 200, say only that the wish is noted, and go on sending the event. It counts also when it comes after 500 events, after `finish` (as long as turns are taken: 5 minutes) or after the switch went off during the call.
+- Send `opt_out` once a call, with the same `key` on every try. The app lists the number the call has at that moment, once. When staff take it off the list, a late repeat does not put it back; a new wish does.
+- The app also looks for a few clear phrases ("stop calling me") in the caller's turns, so a wish that the agent missed is kept too. The reply does not say so.
 - **Batch size:** encode as UTF-8 (`json.dumps(..., ensure_ascii=False)`), and close a batch at 50 turns or 100 KB of encoded body. On 413 or 422 send two halves, each signed anew (section 4).
 
 ### metrics

@@ -16,10 +16,11 @@ import { createAdminClient } from '@/lib/data/admin';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { DEFAULT_VOICE_LANGUAGE, isVoiceLanguage, voiceSettingsOrDefault, type VoiceLanguage, type VoiceSettings } from '@/lib/voice/config';
-import { voiceActionsEnabled, voiceAgentEnabled, voiceCaptureEnabled } from '@/lib/voice/flag';
+import { voiceActionsEnabled, voiceAgentEnabled, voiceCaptureEnabled, voiceLinesEnabled } from '@/lib/voice/flag';
 import type { SessionAction } from './actions/run';
 import type { TokenRef } from './call-tokens';
 import { captureGoals, clip, spokenName, wantedFields, type CaptureGoal } from './capture-fields';
+import { offerOptOut } from './dnc';
 import { leaveVoiceGate, VoiceRefusal } from './internal-http';
 import { readCallMemory, type CallMemory } from './memory';
 import { lockOrRefuse, RECORDING_MAX_BYTES } from './recording-upload';
@@ -73,6 +74,8 @@ export interface VoiceSession {
   today: string;
   /** ca2-d: names of the workspace to hear and say correctly. Never for the prompt. */
   words: VoiceWord[];
+  /** ca3-d1: missing while VOICE_LINES_ENABLED is off. Whether the caller's number can go on the do-not-call list. */
+  opt_out?: 'number' | 'hidden';
 }
 
 /** What the caller hears first, word for word. Without a letter or digit in the workspace's name: the sentence without a name. */
@@ -112,7 +115,7 @@ interface AgentRow {
   voice_name: string | null; speed: number; formality: string; capture_fields: string[];
 }
 
-/** The setup of the token's call. A read: safe to repeat. The token is checked first, so a dead one never hears a 409. */
+/** The setup of the token's call. Safe to repeat: it notes at most once that the caller may ask for no more calls (ca3-d1). The token is checked first, so a dead one never hears a 409. */
 export async function readSession(ref: TokenRef): Promise<VoiceSession> {
   const { setup, remembered } = await inWorkspace(ref, async (tx): Promise<{ setup: Omit<VoiceSession, 'memory'>; remembered: string | null }> => {
     const { call, token } = await lockOrRefuse(tx, ref, 'session');
@@ -153,6 +156,7 @@ export async function readSession(ref: TokenRef): Promise<VoiceSession> {
       knowledge_pack: pack, knowledge_cut: cut, actions, capture_goals: goals,
       today: localParts(new Date(), await workspaceTimezone(tx, ref.accountId)).date,
       words: storedWords(stored?.words),
+      ...(voiceLinesEnabled() ? { opt_out: await offerOptOut(tx, call) } : {}),
     };
     return { setup, remembered: known ? call.id : null };
   });

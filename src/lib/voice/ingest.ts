@@ -8,11 +8,14 @@
 import { z } from 'zod';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { voiceLinesEnabled } from '@/lib/voice/flag';
 import { VOICE_END_GRACE_SECONDS, type VoiceEvent } from '@/lib/voice/state';
 import { applyVoiceEvent } from './apply-event';
 import { endCallTokens, renewSlot, type LockedCall, type TokenRef } from './call-tokens';
+import { listCaller, optOutOffered } from './dnc';
 import { logVoice, VoiceRefusal } from './internal-http';
 import { checkUpload, lockOrRefuse, settleRecording, type RecordingStatus } from './recording-upload';
+import { callerOptsOut } from './safety/opt-out';
 
 /** Turn numbers stay below this, so a call can never hold more turns and a repeat never meets a limit. */
 export const MAX_CALL_TURNS = 2_000;
@@ -22,8 +25,8 @@ const MAX_OFFSET_MS = 1_200_000;
 const MAX_MISSING_RANGES = 50;
 const CLOCK_MARGIN_MS = 60_000;
 
-/** The events the service may report. 'answered' is the only one that changes the call. */
-export const VOICE_SERVICE_EVENTS = ['answered', 'ai_retry', 'backup_used'] as const;
+/** The events the service may report. 'answered' is the only one that changes the call; 'opt_out' puts the caller on the do-not-call list (ca3-d1). */
+export const VOICE_SERVICE_EVENTS = ['answered', 'ai_retry', 'backup_used', 'opt_out'] as const;
 
 const offset = z.int().min(0).max(MAX_OFFSET_MS).nullable();
 const unixMs = z.int().min(0);
@@ -48,7 +51,7 @@ const eventSchema = z.strictObject({
   code: z.string().regex(/^[a-z0-9_]{1,60}$/).nullable(),
   value_ms: offset,
   at_ms: unixMs,
-});
+}).refine((event) => event.kind !== 'opt_out' || event.code === 'voice' || event.code === 'key');
 
 export const turnsSchema = z.strictObject({
   turns: z.array(turnSchema).max(50),
@@ -102,19 +105,28 @@ export async function storeTurns(ref: TokenRef, body: TurnsBody): Promise<{ stor
     const { call, token } = await lockOrRefuse(tx, ref, 'turns');
     const turns = await insertTurns(tx, ref.accountId, call.id, body.turns);
     const events = await insertEvents(tx, call, token.issue_no, body.events);
+    // ca3-d1. The service tells the caller "your number is on the list" as soon as this post is accepted. So the event counts also without a place
+    // among the 500, and when the switch went off after `session` had offered it. The phrases are looked for only while the switch is on.
+    const reported = body.events.some((event) => event.kind === 'opt_out') && (voiceLinesEnabled() || await optOutOffered(tx, call));
     // Refused only when nothing of the post has a place: events over the limit must never cost the turns beside them.
-    if (events.dropped && !events.stored && !events.known && !body.turns.length) throw new VoiceRefusal(409, 'call_limit');
+    if (events.dropped && !events.stored && !events.known && !body.turns.length && !reported) throw new VoiceRefusal(409, 'call_limit');
+    // Only what this post brought: a repeat of an old one is no new wish, and an admin may have taken the number out since.
+    const event = reported ? events.optOut : null;
+    const words = voiceLinesEnabled() && body.turns.some((turn) => turn.speaker === 'caller' && turns.fresh.has(turn.seq) && callerOptsOut(turn.content));
+    const listed = event || words ? await listCaller(tx, call, event?.code ?? 'voice', !words && !event?.stored) : false;
     await renewSlot(tx, ref.tokenId);
     const stored = turns.stored + events.stored;
-    return { stored, duplicates: body.turns.length + body.events.length - stored, conflicts: turns.conflicts, dropped: events.dropped };
+    return { stored, duplicates: body.turns.length + body.events.length - stored, conflicts: turns.conflicts, dropped: events.dropped, listed };
   });
   if (result.conflicts) logVoice({ route: 'turns', code: 'turn_conflict', accountId: ref.accountId });
   if (result.dropped) logVoice({ route: 'turns', code: 'event_limit', accountId: ref.accountId });
+  if (result.listed) logVoice({ route: 'turns', code: 'opt_out_listed' });
   return { stored: result.stored, duplicates: result.duplicates };
 }
 
-async function insertTurns(tx: TenantTransaction, accountId: string, callId: string, turns: TurnsBody['turns']): Promise<{ stored: number; conflicts: number }> {
-  if (!turns.length) return { stored: 0, conflicts: 0 };
+async function insertTurns(tx: TenantTransaction, accountId: string, callId: string, turns: TurnsBody['turns'],
+): Promise<{ stored: number; conflicts: number; fresh: Set<number> }> {
+  if (!turns.length) return { stored: 0, conflicts: 0, fresh: new Set() };
   const rows = JSON.stringify(turns);
   const inserted = await tx.$queryRaw<{ seq: number }[]>`
     INSERT INTO voice_call_turns(account_id, call_id, seq, speaker, content, language, started_ms, ended_ms, interrupted)
@@ -122,19 +134,20 @@ async function insertTurns(tx: TenantTransaction, accountId: string, callId: str
     FROM jsonb_to_recordset(${rows}::jsonb)
       AS t(seq int, speaker text, content text, language text, started_ms int, ended_ms int, interrupted boolean)
     ON CONFLICT DO NOTHING RETURNING seq`;
-  if (inserted.length === turns.length) return { stored: inserted.length, conflicts: 0 };
+  const fresh = new Set(inserted.map((row) => row.seq));
+  if (inserted.length === turns.length) return { stored: inserted.length, conflicts: 0, fresh };
   // The first text stored wins. Another text under the same number means a faulty service, so it is logged, without the text.
   const [{ n }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n
     FROM jsonb_to_recordset(${rows}::jsonb) AS t(seq int, content text)
     JOIN voice_call_turns s ON s.account_id = ${accountId}::uuid AND s.call_id = ${callId}::uuid AND s.seq = t.seq
     WHERE s.content <> t.content`;
-  return { stored: inserted.length, conflicts: n };
+  return { stored: inserted.length, conflicts: n, fresh };
 }
 
 /** Under the call lock, so what is read here cannot change before the insert. New events beyond the limit are dropped. */
 async function insertEvents(tx: TenantTransaction, call: LockedCall, issueNo: number, events: TurnsBody['events'],
-): Promise<{ stored: number; known: number; dropped: number }> {
-  if (!events.length) return { stored: 0, known: 0, dropped: 0 };
+): Promise<{ stored: number; known: number; dropped: number; optOut: { code: 'voice' | 'key'; stored: boolean } | null }> {
+  if (!events.length) return { stored: 0, known: 0, dropped: 0, optOut: null };
   // The prefix keeps the service away from keys meant for Plivo or the sweep, and one agent away from another's.
   const byKey = new Map<string, TurnsBody['events'][number]>();
   for (const event of events) if (!byKey.has(`svc:${issueNo}:${event.key}`)) byKey.set(`svc:${issueNo}:${event.key}`, event);
@@ -159,7 +172,10 @@ async function insertEvents(tx: TenantTransaction, call: LockedCall, issueNo: nu
     SELECT ${call.account_id}::uuid, ${call.id}::uuid, e.event_key, e.kind, 'service', e.code, e.value_ms, false, e.occurred_at
     FROM jsonb_to_recordset(${JSON.stringify(records)}::jsonb)
       AS e(event_key text, kind text, code text, value_ms int, occurred_at timestamptz)`;
-  return { stored: fresh.length, known: known.length, dropped: byKey.size - fresh.length };
+  // Not known before this post. The stored ones come first; a dropped one leaves no trace, so it can be a repeat.
+  const at = [...byKey.values()].findIndex((event) => event.kind === 'opt_out');
+  const optOut = at < 0 ? null : { code: [...byKey.values()][at].code as 'voice' | 'key', stored: at < fresh.length };
+  return { stored: fresh.length, known: known.length, dropped: byKey.size - fresh.length, optOut };
 }
 
 /** Whole totals so far, never an amount to add. Never bill from them: they are the service's own word. */
