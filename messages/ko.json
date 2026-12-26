@@ -1492,7 +1492,8 @@
       "reopenedAuto": "고객이 메시지를 보내 다시 열렸어요",
       "showAll": "{count}개 모두 보기",
       "showLess": "접기",
-      "notFound": "이 채팅이 없거나 볼 수 있는 권한이 없어요."
+      "notFound": "이 채팅이 없거나 볼 수 있는 권한이 없어요.",
+      "reason": "사유: <bdi>{name}</bdi>"
     },
     "agentFilter": {
       "agent": "상담원",
@@ -1907,6 +1908,15 @@
     "productInquiry": {
       "label": "이 상품에 대해 문의함",
       "notFound": "상품을 찾을 수 없음"
+    },
+    "closeReason": {
+      "title": "이 채팅을 종료하는 이유는 무엇인가요?",
+      "titleMany": "이 채팅들을 종료하는 이유는 무엇인가요?",
+      "chats": "{count, plural, other {채팅 {shown}개}}",
+      "choose": "사유 선택",
+      "skip": "사유 없이 종료",
+      "archived": "더 이상 사용하지 않는 사유입니다. 다른 사유를 선택하세요.",
+      "required": "이제 사유를 꼭 선택해야 합니다."
     }
   },
   "Contacts": {
@@ -11847,7 +11857,7 @@
       "labelSummary": "라벨: {name}",
       "labelNote": "일치하는 채팅에는 AI 라벨이 붙지 않습니다. 규칙은 라벨을 제거하거나 주제를 바꾸지 않습니다.",
       "wordsNote": "단어가 없으면 규칙은 새 채팅이나 다시 열린 채팅의 첫 메시지만 확인합니다.",
-      "ignoreNote": "읽지 않음 표시, 알림, 답장이 없습니다. 수신 거부 단어, 주문, 양식, 버튼 탭, 광고 답장은 항상 도착합니다.",
+      "ignoreNote": "읽지 않음 표시, 알림, 답장이 없습니다. 수신 거부 단어, 주문, 양식, 버튼 탭, 광고 답장은 항상 도착합니다. 열린 채팅은 종료할 때까지 열린 상태로 유지됩니다.",
       "ignoreWhere": "무시된 채팅은 {archived}에 있으며, {archived} 보기가 없으면 {closed}에 있습니다.",
       "messages": "메시지",
       "created": "규칙을 저장했습니다. 준비되면 켜세요.",

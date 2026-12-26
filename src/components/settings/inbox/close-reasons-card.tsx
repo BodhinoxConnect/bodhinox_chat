@@ -143,6 +143,9 @@ export function CloseReasonsCard({ canEdit }: { canEdit: boolean }) {
                   <Label key={mode} className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 cursor-pointer items-center gap-3 px-4 py-3 text-sm font-normal has-disabled:cursor-default')}>
                     <span className="min-w-0 flex-1">
                       {t(mode)}
+                      {mode === 'ask' && state.mode === 'ask' && active.length === 0 && (
+                        <span className="mt-0.5 block text-xs text-muted-foreground">{t('errors.close_reason_needed')}</span>
+                      )}
                       {mode === 'compulsory' && (
                         <span className="mt-0.5 block text-xs text-muted-foreground">{noReason ? `${t('errors.close_reason_needed')} ` : ''}{t('compulsoryHint')}</span>
                       )}

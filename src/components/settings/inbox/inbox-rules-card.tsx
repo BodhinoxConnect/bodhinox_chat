@@ -47,7 +47,28 @@ export const ruleBody = (rule: { name: string; conditions: RoutingConditions; re
   ...(rule.result === 'label' ? { label_id: rule.labelId } : {}),
 });
 
-interface Choices { tags: Tag[]; customFields: CustomField[]; labels: ConversationLabel[] }
+interface Choices {
+  tags: Tag[];
+  customFields: CustomField[];
+  labels: ConversationLabel[];
+  /** The whole list was read, so what is not in it no longer exists. */
+  allTags: boolean;
+  allFields: boolean;
+}
+/** The data client gives at most this many rows. */
+const FULL_PAGE = 1000;
+
+/** What a rule's conditions name that is gone: such a rule looks turned on and matches nothing. */
+export function goneConditions(conditions: RoutingConditions, choices: Pick<Choices, 'tags' | 'customFields' | 'allTags' | 'allFields'>,
+  numbers: readonly { id: string; removed: boolean }[]): ('errors.unknown_tag' | 'errors.unknown_field' | 'errors.unknown_number')[] {
+  return [
+    ...(choices.allTags && conditions.tags_any?.some((id) => !choices.tags.some((tag) => tag.id === id)) ? ['errors.unknown_tag' as const] : []),
+    ...(choices.allFields && conditions.contact_fields?.some((c) => 'custom_field_id' in c && !choices.customFields.some((field) => field.id === c.custom_field_id))
+      ? ['errors.unknown_field' as const] : []),
+    // A disconnected number stays in the list.
+    ...(numbers.some((number) => number.id === conditions.whatsapp_config_id && number.removed) ? ['errors.unknown_number' as const] : []),
+  ];
+}
 
 export function InboxRulesCard({ canEdit }: { canEdit: boolean }) {
   const t = useTranslations('inboxSettings.rules');
@@ -57,7 +78,7 @@ export function InboxRulesCard({ canEdit }: { canEdit: boolean }) {
   const arrow = useRuleArrow();
   const [available, setAvailable] = useState(false);
   const [rules, setRules] = useState<InboxRule[] | null>(null);
-  const [choices, setChoices] = useState<Choices>({ tags: [], customFields: [], labels: [] });
+  const [choices, setChoices] = useState<Choices>({ tags: [], customFields: [], labels: [], allTags: false, allFields: false });
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<InboxRule | 'new' | null>(null);
@@ -70,7 +91,8 @@ export function InboxRulesCard({ canEdit }: { canEdit: boolean }) {
     box.current?.querySelector<HTMLElement>('[data-focus="add"]')?.focus();
   }, [busy]);
 
-  const load = useCallback(async () => {
+  /** The rules as they are now; null when that failed, and then the card says so. */
+  const load = useCallback(async (): Promise<InboxRule[] | null> => {
     try {
       const [ruleRes, labelRes, tagRes, fieldRes] = await Promise.all([
         authFetch(ENDPOINT, { cache: 'no-store' }),
@@ -79,12 +101,16 @@ export function InboxRulesCard({ canEdit }: { canEdit: boolean }) {
         createClient().from('custom_fields').select('id, field_name').order('field_name'),
       ]);
       if (!ruleRes.ok || !labelRes.ok) throw new Error();
+      const all = (res: { data: unknown[] | null; error: unknown }) => !res.error && !!res.data && res.data.length < FULL_PAGE;
       setChoices({ tags: (tagRes.data ?? []) as Tag[], customFields: (fieldRes.data ?? []) as CustomField[],
-        labels: ((await labelRes.json()) as { labels: ConversationLabel[] }).labels });
-      setRules(((await ruleRes.json()) as { rules: InboxRule[] }).rules);
+        labels: ((await labelRes.json()) as { labels: ConversationLabel[] }).labels, allTags: all(tagRes), allFields: all(fieldRes) });
+      const { rules: fresh } = (await ruleRes.json()) as { rules: InboxRule[] };
+      setRules(fresh);
       setLoadFailed(false);
+      return fresh;
     } catch {
       setLoadFailed(true);
+      return null;
     }
   }, []);
 
@@ -94,7 +120,7 @@ export function InboxRulesCard({ canEdit }: { canEdit: boolean }) {
       .then((answer) => {
         if (!live || answer.inbox_rules_available !== true) return;
         setAvailable(true);
-        if (canEdit) return load();
+        if (canEdit) void load();
       })
       // Whether the feature is on here is unknown, so the card stays hidden; the cards beside it show the error.
       .catch(() => undefined);
@@ -122,6 +148,13 @@ export function InboxRulesCard({ canEdit }: { canEdit: boolean }) {
     const ids = (rules ?? []).map((r) => r.id);
     [ids[index], ids[index + delta]] = [ids[index + delta], ids[index]];
     setRules((await callInbox<{ rules: InboxRule[] }>(ENDPOINT, 'PUT', { ids })).rules);
+  });
+  // Another admin may have changed the rule since: an old copy in the window would undo that.
+  const edit = (rule: InboxRule) => run(async () => {
+    const fresh = await load();
+    const now = fresh?.find((r) => r.id === rule.id);
+    if (now) setEditing(now);
+    else if (fresh) toast.error(t('errors.not_found'));
   });
   const remove = async (rule: InboxRule) => {
     if (!(await confirm({ title: tRule('deleteConfirm', { name: rule.name }), confirmLabel: tRule('delete'), destructive: true }))) return;
@@ -164,9 +197,10 @@ export function InboxRulesCard({ canEdit }: { canEdit: boolean }) {
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium break-words text-foreground">{i + 1}. {rule.name}</p>
                     <p className="text-xs break-words text-muted-foreground">{summary(rule.conditions, rule.result, rule.label_id ?? '')}</p>
+                    {goneConditions(rule.conditions, choices, numbers).map((key) => <p key={key} className="mt-0.5 text-xs break-words text-destructive" data-rule-gone>{t(key)}</p>)}
                   </div>
                   <SettingsMoreMenu label={t('more', { name: rule.name })} actions={[
-                    { label: tRule('edit'), icon: Pencil, disabled: busy, onSelect: () => setEditing(rule) },
+                    { label: tRule('edit'), icon: Pencil, disabled: busy, onSelect: () => void edit(rule) },
                     { label: tRule('moveUp'), icon: ArrowUp, disabled: busy || i === 0, onSelect: () => void move(i, -1) },
                     { label: tRule('moveDown'), icon: ArrowDown, disabled: busy || i === rules.length - 1, onSelect: () => void move(i, 1) },
                     { label: tRule('delete'), icon: Trash2, destructive: true, disabled: busy, onSelect: () => void remove(rule) },

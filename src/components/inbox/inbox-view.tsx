@@ -71,7 +71,8 @@ import Link from 'next/link';
 import { InboxSearch } from '@/components/inbox/search/inbox-search';
 import { useInboxFolders } from '@/components/inbox/use-inbox-folders';
 import { isArchived, parseInboxFilter, withoutSnoozed } from '@/lib/inbox/inbox-filters';
-import { archiveConversation, leavesArchiveList, resolveWithFollowUps, saveConversation } from '@/components/inbox/resolve-api';
+import { useChatClosing } from '@/components/inbox/close-reason-dialog';
+import { archiveConversation, closeConversation, leavesArchiveList, saveConversation } from '@/components/inbox/resolve-api';
 import { leavesList } from '@/components/inbox/spam/use-thread-spam';
 import { panelReloadFor, type PanelChange } from '@/lib/inbox/panel-reload';
 import {
@@ -1175,6 +1176,9 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
     if (byKeyboard) requestAnimationFrame(() => document.querySelector<HTMLElement>(next ? `[data-chat-tab="${next.id}"] [data-chat-tab-open]` : '.studio-conversation-list [data-conversation-id]')?.focus());
   };
 
+  // A04 (229): the one window that asks why a chat is closed.
+  const { closing, window: closeReasonWindow } = useChatClosing(canSendMessages && features?.close_reasons === true, activeConversation?.id ?? null);
+
   // A row's right-click menu.
   const handleRowAction = useCallback(async (conversation: Conversation, action: RowAction) => {
     if (action === 'preview') {
@@ -1234,22 +1238,27 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
         return;
       }
       // v3.0-a: with a resolve switch on, the server closes the chat and runs what follows (handback, summary note).
-      if (action === 'close' && features?.resolve_actions) {
-        const patch = await resolveWithFollowUps(conversation.id);
-        if (!patch) throw new Error('status');
-        handleStatusChange(conversation.id, 'closed');
-        if (patch.handedBack) handleConversationPatch(conversation.id, patch.conversation);
-        toast.success(patch.handedBack ? tResolve('handedBack') : tRow('closed'));
+      if (action === 'close') {
+        await closing.close({ name: rowName(conversation, tList), back: `button[data-conversation-id="${conversation.id}"]` }, async (reasonId) => {
+          const answer = await closeConversation(conversation.id, reasonId, features);
+          if (!answer.ok) {
+            if (answer.result === 'failed') toast.error(tRow('failed'));
+            return answer.result;
+          }
+          handleStatusChange(conversation.id, 'closed');
+          if (answer.handedBack) handleConversationPatch(conversation.id, answer.conversation);
+          toast.success(answer.handedBack ? tResolve('handedBack') : tRow('closed'));
+          return 'done';
+        });
         return;
       }
-      const status: ConversationStatus = action === 'close' ? 'closed' : 'open';
-      if (!(await saveConversation(conversation.id, { status }))) throw new Error('status');
-      handleStatusChange(conversation.id, status);
-      toast.success(action === 'close' ? tRow('closed') : tRow('reopened'));
+      if (!(await saveConversation(conversation.id, { status: 'open' }))) throw new Error('status');
+      handleStatusChange(conversation.id, 'open');
+      toast.success(tRow('reopened'));
     } catch {
       toast.error(tRow('failed'));
     }
-  }, [markUnreadInList, user?.id, handleAssignChange, handleStatusChange, handleConversationPatch, features?.resolve_actions, tRow, tResolve, tTools, canSendMessages, setMuted, setOwnUnread, hydrateConversation, addTab, handleSelectConversation, tTabs]);
+  }, [markUnreadInList, user?.id, handleAssignChange, handleStatusChange, handleConversationPatch, features, closing, tList, tRow, tResolve, tTools, canSendMessages, setMuted, setOwnUnread, hydrateConversation, addTab, handleSelectConversation, tTabs]);
 
   // The keys call what the buttons call: Resolve, the assign menu and Reply of the thread, and the row menu's own actions.
   const threadActions = useRef<ThreadActions>(null);
@@ -1391,6 +1400,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
             onListState={handleListState}
             features={features}
             onFeatures={setFeatures}
+            closing={closing}
             canBulk={canSendMessages}
             resyncToken={resyncToken}
             channel={scope}
@@ -1471,6 +1481,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
             onContactUpdated={handleContactUpdated}
             onConversationPatch={handleConversationPatch}
             features={features}
+            closing={closing}
             onStartNew={canSendMessages ? () => setNewMessageOpen(true) : undefined}
             folders={folders}
             typedTexts={findTools ? typedTexts : undefined}
@@ -1513,6 +1524,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
               channel={conversationChannel(activeConversation)}
               onAccount={activeConversation}
               folders={folders}
+              topics={features?.inbox_rules === true}
               onCollapse={handleToggleContactPanel}
               change={panelChange}
               handlingKey={`${activeConversation?.assigned_agent_id ?? ''}:${activeConversation?.status ?? ''}`}
@@ -1554,6 +1566,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
           onOpenMessage={(conversationId, messageId) => void handleOpenSearchResult(conversationId, messageId)}
         />
       )}
+
+      {closeReasonWindow}
 
       {findTools && (
         <>

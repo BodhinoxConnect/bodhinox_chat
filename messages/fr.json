@@ -1492,7 +1492,8 @@
       "reopenedAuto": "Rouverte lorsque le client a écrit",
       "showAll": "Afficher les {count}",
       "showLess": "Afficher moins",
-      "notFound": "Cette discussion n’existe plus ou ne vous est pas visible."
+      "notFound": "Cette discussion n’existe plus ou ne vous est pas visible.",
+      "reason": "Motif : <bdi>{name}</bdi>"
     },
     "agentFilter": {
       "agent": "Agent",
@@ -1907,6 +1908,15 @@
     "productInquiry": {
       "label": "Question sur ce produit",
       "notFound": "Produit introuvable"
+    },
+    "closeReason": {
+      "title": "Pourquoi cette discussion est-elle fermée ?",
+      "titleMany": "Pourquoi ces discussions sont-elles fermées ?",
+      "chats": "{count, plural, one {{shown} discussion} other {{shown} discussions}}",
+      "choose": "Choisissez un motif",
+      "skip": "Fermer sans motif",
+      "archived": "Ce motif n’est plus utilisé. Choisissez-en un autre.",
+      "required": "Un motif est maintenant obligatoire."
     }
   },
   "Contacts": {
@@ -3617,6 +3627,8 @@
       "description": "Les admins et les propriétaires voient toujours toutes les conversations.",
       "all": "Toutes les conversations",
       "assignedOrTeam": "Uniquement les leurs, celles de leur équipe et celles non attribuées",
+
+      "assigned": "Uniquement les leurs et celles non attribuées",
       "save": "Enregistrer",
       "saved": "Visibilité enregistrée.",
       "saveFailed": "Échec de l’enregistrement. Réessayez.",
@@ -3721,7 +3733,7 @@
       "labelSummary": "Libellé : {name}",
       "labelNote": "Les discussions concernées ne reçoivent pas de libellés de l’IA. Une règle ne retire jamais un libellé et ne change pas le sujet.",
       "wordsNote": "Sans mots, une règle ne regarde que le premier message d’une discussion nouvelle ou rouverte.",
-      "ignoreNote": "Ni marque de non-lu, ni alerte, ni réponse. Les mots d’arrêt, commandes, formulaires, appuis sur un bouton et réponses aux publicités arrivent toujours.",
+      "ignoreNote": "Ni marque de non-lu, ni alerte, ni réponse. Les mots d’arrêt, commandes, formulaires, appuis sur un bouton et réponses aux publicités arrivent toujours. Une discussion ouverte le reste jusqu’à sa fermeture.",
       "ignoreWhere": "Les discussions ignorées sont sous {archived}, ou sous {closed} si vous n’avez pas la vue {archived}.",
       "messages": "Messages",
       "created": "Règle enregistrée. Activez-la quand vous êtes prêt.",

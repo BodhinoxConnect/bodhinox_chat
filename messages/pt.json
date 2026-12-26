@@ -1492,7 +1492,8 @@
       "reopenedAuto": "Reaberto quando o cliente escreveu",
       "showAll": "Ver todos os {count}",
       "showLess": "Ver menos",
-      "notFound": "Este chat não existe mais ou não está visível para você."
+      "notFound": "Este chat não existe mais ou não está visível para você.",
+      "reason": "Motivo: <bdi>{name}</bdi>"
     },
     "agentFilter": {
       "agent": "Agente",
@@ -1907,6 +1908,15 @@
     "productInquiry": {
       "label": "Perguntou sobre este produto",
       "notFound": "Produto não encontrado"
+    },
+    "closeReason": {
+      "title": "Por que esta conversa está sendo encerrada?",
+      "titleMany": "Por que estas conversas estão sendo encerradas?",
+      "chats": "{count, plural, one {{shown} conversa} other {{shown} conversas}}",
+      "choose": "Escolha um motivo",
+      "skip": "Encerrar sem motivo",
+      "archived": "Este motivo não é mais usado. Escolha outro.",
+      "required": "Agora é obrigatório informar um motivo."
     }
   },
   "Contacts": {
@@ -11847,7 +11857,7 @@
       "labelSummary": "Etiqueta: {name}",
       "labelNote": "Conversas que combinam não recebem etiquetas da IA. Uma regra nunca remove uma etiqueta nem muda o assunto.",
       "wordsNote": "Sem palavras, a regra só olha a primeira mensagem de uma conversa nova ou reaberta.",
-      "ignoreNote": "Sem marca de não lida, alerta ou resposta. Palavras de saída, pedidos, formulários, toques em botões e respostas a anúncios sempre chegam.",
+      "ignoreNote": "Sem marca de não lida, alerta ou resposta. Palavras de saída, pedidos, formulários, toques em botões e respostas a anúncios sempre chegam. Uma conversa aberta continua aberta até ser encerrada.",
       "ignoreWhere": "As conversas ignoradas ficam em {archived}, ou em {closed} se você não tiver a visão {archived}.",
       "messages": "Mensagens",
       "created": "Regra salva. Ative quando quiser.",

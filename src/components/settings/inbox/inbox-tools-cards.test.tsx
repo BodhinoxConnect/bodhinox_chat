@@ -13,7 +13,7 @@ import en from '../../../../messages/en.json';
 import type { WorkspaceInboxSettings } from '@/lib/inbox/inbox-settings';
 import { OTHER_CARD_INBOX_KEYS } from '@/types';
 import { closeReasonErrorKey, movedIds } from './close-reasons-card';
-import { ruleBody, ruleErrorKey } from './inbox-rules-card';
+import { goneConditions, ruleBody, ruleErrorKey } from './inbox-rules-card';
 import { QuietMessagesCard, QuietMessagesView, withQuietKind } from './quiet-messages-card';
 import { ownSettingBody, saveInboxSetting } from './save-inbox-setting';
 
@@ -71,6 +71,14 @@ describe('closing reasons and rules', () => {
     const rule = { name: 'x'.repeat(130), conditions: { keywords_any: ['refund'] }, labelId: 'l1' };
     expect(ruleBody({ ...rule, result: 'label' })).toEqual({ name: 'x'.repeat(120), conditions: rule.conditions, result: 'label', label_id: 'l1' });
     expect(ruleBody({ ...rule, name: 'Spammers', result: 'ignore' })).toEqual({ name: 'Spammers', conditions: rule.conditions, result: 'ignore' });
+  });
+  it('names what a rule needs and no longer finds, only where the whole list was read', () => {
+    const conditions = { tags_any: ['t1', 'gone'], contact_fields: [{ field: 'city' as const, op: 'is_set' as const }, { custom_field_id: 'f1', op: 'is_set' as const }], whatsapp_config_id: 'n1' };
+    const choices = { tags: [{ id: 't1', name: 'VIP' }], customFields: [], allTags: true, allFields: true };
+    expect(goneConditions(conditions, choices, [{ id: 'n1', removed: true }])).toEqual(['errors.unknown_tag', 'errors.unknown_field', 'errors.unknown_number']);
+    expect(goneConditions(conditions, { ...choices, allTags: false, allFields: false }, [])).toEqual([]);
+    expect(goneConditions({ ...conditions, tags_any: ['t1'] }, { ...choices, customFields: [{ id: 'f1', field_name: 'Plan' }] }, [{ id: 'n1', removed: false }])).toEqual([]);
+    expect(goneConditions({}, choices, [{ id: 'n1', removed: true }])).toEqual([]);
   });
   it('imports nothing but types from the server modules', () => {
     for (const file of ['close-reasons-card.tsx', 'inbox-rules-card.tsx', 'quiet-messages-card.tsx', 'save-inbox-setting.ts', 'rule-conditions.tsx', 'working-hours-card.tsx']) {

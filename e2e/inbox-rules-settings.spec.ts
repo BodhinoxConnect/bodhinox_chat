@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import en from '../messages/en.json';
 import { fixtures, login } from './fixtures';
@@ -206,6 +207,62 @@ test.describe('closing, rules and quiet messages settings', () => {
     await expect(card.getByRole('button', { name: rule.add })).toBeFocused();
   });
 
+  test('a rule whose tag or field is gone says so; editing starts from the rule as it is now', async ({ page }) => {
+    test.slow();
+    const { accountA } = fixtures();
+    const add = (name: string, position: number, conditions: unknown) => withDb((db) => db.query(
+      "INSERT INTO inbox_rules(account_id,name,position,enabled,conditions,result,label_id) VALUES($1,$2,$3,true,$4,'label',(SELECT id FROM conversation_labels WHERE account_id=$1 AND name='A04 Gone'))",
+      [accountA, name, position, JSON.stringify(conditions)]));
+    await withDb((db) => db.query("INSERT INTO conversation_labels(account_id,name,color) VALUES($1,'A04 Gone','red')", [accountA]));
+    await add('Old tag', 0, { tags_any: [randomUUID()] });
+    await add('Old field', 1, { contact_fields: [{ custom_field_id: randomUUID(), op: 'is_set' }] });
+    await add('Fine', 2, { keywords_any: ['refund'], contact_fields: [{ field: 'city', op: 'is_set' }] });
+    await login(page, fixtures().users.admin);
+    const card = await openCard(page, '#inbox-rules');
+    const item = (name: string) => card.getByRole('listitem').filter({ hasText: name });
+    await expect(item('Old tag')).toContainText(rules.errors.unknown_tag);
+    await expect(item('Old field')).toContainText(rules.errors.unknown_field);
+    await expect(card.locator('[data-rule-gone]')).toHaveCount(2);
+
+    // Another admin renames one and deletes the other.
+    await withDb(async (db) => {
+      await db.query("UPDATE inbox_rules SET name='Renamed' WHERE account_id=$1 AND name='Fine'", [accountA]);
+      await db.query("DELETE FROM inbox_rules WHERE account_id=$1 AND name='Old field'", [accountA]);
+    });
+    const edit = async (name: string) => {
+      await card.getByRole('button', { name: fill(rules.more, { name }) }).click();
+      await page.getByRole('menuitem', { name: rule.edit }).click();
+    };
+    await edit('Fine');
+    const sheet = page.getByRole('dialog', { name: rule.editTitle });
+    await expect(sheet.getByLabel(rule.nameOptional)).toHaveValue('Renamed');
+    await sheet.getByRole('button', { name: rule.cancel, exact: true }).click();
+    await expect(card.getByRole('listitem')).toHaveCount(2);
+    await withDb((db) => db.query("DELETE FROM inbox_rules WHERE account_id=$1 AND name='Renamed'", [accountA]));
+    await edit('Renamed');
+    await expect(page.getByText(rules.errors.not_found)).toBeVisible();
+    await expect(sheet).toHaveCount(0);
+
+    // Tags that could not be read say nothing about the rule.
+    await page.route('**/api/crm/tags?*', (route) => route.fulfill({ status: 500, json: { data: null, error: { message: 'no', code: 'DATABASE_ERROR' } } }));
+    await openCard(page, '#inbox-rules');
+    await expect(item('Old tag')).toBeVisible();
+    await expect(card.locator('[data-rule-gone]')).toHaveCount(0);
+  });
+
+  test('asking without a reason in use says that one is needed', async ({ page }) => {
+    await login(page, fixtures().users.admin);
+    const card = await openCard(page, '#close-reasons');
+    const choice = card.locator('label').filter({ hasText: reasons.ask });
+    await expect(choice).not.toContainText(reasons.errors.close_reason_needed);
+    await card.getByRole('radio', { name: new RegExp(reasons.ask) }).click();
+    await expect(choice).toContainText(reasons.errors.close_reason_needed);
+    await card.getByRole('textbox', { name: reasons.name }).fill('Sold');
+    await card.getByRole('button', { name: reasons.add, exact: true }).click();
+    await expect(card.getByRole('listitem')).toHaveText(['Sold']);
+    await expect(choice).not.toContainText(reasons.errors.close_reason_needed);
+  });
+
   test('quiet kinds are off at first and kept by a card opened earlier', async ({ page, context }) => {
     test.slow();
     await login(page, fixtures().users.admin);
@@ -253,6 +310,16 @@ test.describe('closing, rules and quiet messages settings', () => {
     await field.press('Enter');
     await expect(pick('A04 Other')).toHaveAttribute('aria-pressed', 'true');
     await expect(field).toBeFocused();
+
+    // The very first label can be a topic at once.
+    await page.route(/\/api\/inbox\/labels(\?|$)/, (route) => (route.request().method() === 'GET' ? route.fulfill({ json: { labels: [], links: [] } }) : route.continue()));
+    await page.reload();
+    await panel.getByRole('button', { name: labels.add }).first().click({ timeout: 90_000 });
+    await panel.getByRole('button', { name: labels.manage }).click();
+    await panel.getByRole('switch', { name: labels.topicNew }).click();
+    await field.fill('A04 First');
+    await field.press('Enter');
+    await expect.poll(() => withDb(async (db) => (await db.query("SELECT is_topic FROM conversation_labels WHERE account_id=$1 AND name='A04 First'", [accountA])).rows)).toEqual([{ is_topic: true }]);
   });
 
   test('an agent reads the cards and cannot change them', async ({ page }) => {

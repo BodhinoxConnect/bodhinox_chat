@@ -39,6 +39,7 @@ import { useAgentFilter } from '@/components/inbox/use-agent-filter';
 import type { InboxFolders } from '@/components/inbox/use-inbox-folders';
 import { AdFreeWindowChip } from '@/components/inbox/ad-referral-badge';
 import { LabelDot, LABEL_DOT_CLASS } from '@/components/inbox/label-picker';
+import { closeResultOf, PLAIN_CLOSING, type ChatClosing, type CloseResult } from '@/components/inbox/close-reason-dialog';
 import { RailCreateDialog } from '@/components/inbox/rail-create-dialog';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { useAuth } from '@/hooks/use-auth';
@@ -240,6 +241,8 @@ interface ConversationListProps {
   /** The optional inbox parts that are switched on (the first page reports them); null when none is. */
   features?: InboxFeatures | null;
   onFeatures?: (features: InboxFeatures | null) => void;
+  /** A04 (229): closes with a reason where the workspace asks for one. */
+  closing?: ChatClosing;
   /** Ticking rows and the bulk actions (agents and above). */
   canBulk?: boolean;
   /**
@@ -328,6 +331,7 @@ export function ConversationList({
   onConversationsAppended,
   onListState,
   features = null,
+  closing = PLAIN_CLOSING,
   onFeatures,
   canBulk = false,
   tools,
@@ -748,11 +752,11 @@ export function ConversationList({
   const tTags = useTranslations('Settings.tagsAndFields');
   const tNewMessage = useTranslations('Inbox.newMessage');
   const [creating, setCreating] = useState<'label' | 'tag' | 'view' | null>(null);
-  const createLabel = async (name: string, color: string) => {
+  const createLabel = async (name: string, color: string, topic: boolean) => {
     const res = await authFetch('/api/inbox/labels', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, color }),
+      body: JSON.stringify({ name, color, ...(topic ? { is_topic: true } : {}) }),
     }).catch(() => null);
     const body = (await res?.json().catch(() => null)) as { code?: string } | null;
     if (!res?.ok) {
@@ -903,27 +907,41 @@ export function ConversationList({
   const [bulkBusy, setBulkBusy] = useState(false);
   const [confirmAction, setConfirmAction] = useState<{ action: BulkAction; label: string } | null>(null);
   const selectedCount = allMatching ? total : selected.size;
-  const runBulk = useCallback(async (action: BulkAction) => {
-    setBulkBusy(true);
-    try {
-      const result = await postBulkAction(action, allMatching ? { query: queryKey } : { ids: [...selected] });
-      toast.success(t('bulkDone', { count: result.changed }));
-      if (result.refusedIds.length) toast.message(t('bulkRefused', { count: result.refusedIds.length }));
-      if (action.type === 'label') folders?.reloadLabels();
-      if (action.type === 'mute' || action.type === 'unmute') onBulkMuted?.();
-      clearSelection();
-      setReloadToken((n) => n + 1);
-    } catch (error) {
-      toast.error(error instanceof BulkRequestError && error.code === 'too_many'
-        ? t('bulkTooMany', { max: MAX_BULK.toLocaleString() })
-        : t('bulkFailed'));
-    } finally {
-      setBulkBusy(false);
-    }
-  }, [allMatching, queryKey, selected, t, folders, clearSelection, onBulkMuted]);
-  // Every matching conversation, resolving and archiving ask first; a few ticked rows act at once.
+  /** `onWindow`: just before the window for the closing reason opens. */
+  const runBulk = useCallback(async (action: BulkAction, onWindow?: () => void) => {
+    const save = async (reasonId: string | null): Promise<CloseResult> => {
+      setBulkBusy(true);
+      try {
+        const result = await postBulkAction(action.type === 'resolve' && reasonId ? { ...action, close_reason_id: reasonId } : action, allMatching ? { query: queryKey } : { ids: [...selected] });
+        toast.success(t('bulkDone', { count: result.changed }));
+        if (result.refusedIds.length) toast.message(t('bulkRefused', { count: result.refusedIds.length }));
+        if (action.type === 'label') folders?.reloadLabels();
+        if (action.type === 'mute' || action.type === 'unmute') onBulkMuted?.();
+        clearSelection();
+        setReloadToken((n) => n + 1);
+        return 'done';
+      } catch (error) {
+        const refused = closeResultOf(error instanceof BulkRequestError ? error.code : null);
+        if (refused !== 'failed') {
+          // Made required while the chats were being closed, part of them can be closed already.
+          setReloadToken((n) => n + 1);
+          return refused;
+        }
+        toast.error(error instanceof BulkRequestError && error.code === 'too_many'
+          ? t('bulkTooMany', { max: MAX_BULK.toLocaleString() })
+          : t('bulkFailed'));
+        return 'failed';
+      } finally {
+        setBulkBusy(false);
+      }
+    };
+    if (action.type === 'resolve') await closing.close({ count: selectedCount, back: '[data-bulk-resolve]', onWindow }, save);
+    else await save(null);
+  }, [allMatching, queryKey, selected, selectedCount, closing, t, folders, clearSelection, onBulkMuted]);
+  // Every matching conversation, resolving and archiving ask first; a few ticked rows act at once. The window for the
+  // closing reason can be cancelled, so ticked rows need no second question.
   const askBulk = (action: BulkAction, label: string) => {
-    if (allMatching || action.type === 'resolve' || action.type === 'archive') setConfirmAction({ action, label });
+    if (allMatching || (action.type === 'resolve' && !closing.asks) || action.type === 'archive') setConfirmAction({ action, label });
     else void runBulk(action);
   };
   const loadedIds = filtered.map((c) => c.id);
@@ -2150,7 +2168,8 @@ export function ConversationList({
         }
         defaultColour={creating === 'tag' ? TAG_COLOURS[5].hex : 'blue'}
         maxLength={creating === 'tag' ? TAG_NAME_MAX : 40}
-        onCreate={(name, colour) => (creating === 'tag' ? createTag(name, colour) : createLabel(name, colour))}
+        toggle={creating === 'label' && features?.inbox_rules && canEditSettings ? { label: tLabels('topicNew'), hint: tLabels('topicHint') } : undefined}
+        onCreate={(name, colour, topic) => (creating === 'tag' ? createTag(name, colour) : createLabel(name, colour, topic))}
       />
       {viewWindow && <ViewDialog view={viewWindow.view} filters={currentFilters} store={savedStore} onClose={() => setViewWindow(null)} />}
       {findTools && <ArrangeInboxDialog open={arrangeOpen} onOpenChange={setArrangeOpen} layout={inboxLayout} views={savedStore.allViews} onShortcuts={onShortcuts} />}
@@ -2294,7 +2313,8 @@ export function ConversationList({
         confirmLabel={confirmAction?.label}
         destructive={allMatching}
         onConfirm={async () => {
-          if (confirmAction) await runBulk(confirmAction.action);
+          // Done, or handed over to the window for the closing reason.
+          if (confirmAction) await new Promise<void>((done) => void runBulk(confirmAction.action, done).finally(done));
         }}
       />
       {rowMenu && onRowAction && (
