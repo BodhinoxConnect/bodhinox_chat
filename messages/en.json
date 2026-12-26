@@ -8854,7 +8854,7 @@
         "settings": "Workspace settings",
         "billing": "Plan and billing"
       },
-      "featureNeeds": "Needs {level}",
+      "featureNeeds": "Needs the “{level}” level",
       "featureClosed": "Off for every {role} in this workspace",
       "summary": {
         "title": "What this role can do",
@@ -10423,6 +10423,7 @@
       "smsStopLinkHost": "The stop link in \"{name}\" goes to another address than this template allows. Use a template that allows links to this app.",
       "smsValueDoesNotFit": "The value for \"{name}\" does not fit this template.",
       "smsNoStopLink": "A promotional SMS must say how to stop. Use the stop link, or make sure the approved text says it.",
+      "smsNoStopLinkAdmin": "A promotional SMS must say how to stop. Use the stop link, or ask an admin to make this flow live.",
       "sendLocationNeedsPoint": "Enter the latitude (-90 to 90) and longitude (-180 to 180) of the place.",
       "stepNotEnabled": "This step is not turned on for this workspace yet.",
       "settingNotEnabled": "This setting is not turned on for this workspace yet.",
@@ -13001,6 +13002,7 @@
       },
       "reasons": {
         "sms_no_phone": "The customer has no valid Indian mobile number.",
+        "sms_too_late": "The SMS waited too long, so it was not sent.",
         "sms_refused": "The SMS was not sent. See the reason in the SMS settings, under Recent SMS.",
         "no_rule": "No message is set up for this event.",
         "rule_disabled": "The message for this event is turned off.",
@@ -19658,7 +19660,8 @@
         "sms": "SMS",
         "chooseField": "Choose a value",
         "emptyField": "If the store has no value for one of these, the SMS is not sent.",
-        "noReminders": "Reminders 2 and 3 go by WhatsApp only, so they are not sent after an SMS."
+        "noReminders": "Reminders 2 and 3 go by WhatsApp only, so they are not sent after an SMS.",
+        "blocked": "Blocked contacts never receive these messages."
       },
       "loadFailed": "Could not load the order messages",
       "saveFailed": "Could not save the message",
@@ -28657,6 +28660,7 @@
       "untestedAgent": "Ask an admin to send one test SMS with a template in the SMS settings.",
       "templateGone": "The template of that campaign can no longer be used. Choose another one.",
       "promoRule": "Promotional SMS go out only from 10:00 to 21:00 India time, and only to people who agreed to get them. Outside these hours the rest waits and continues by itself.",
+      "promoRuleOne": "Promotional SMS go out only from 10:00 to 21:00 India time, and only to people who agreed to get them. Outside these hours the SMS waits and goes out by itself.",
       "audiencePromo": "This is a promotional template: only people who agreed to promotional SMS get it. A CSV does not count as agreeing.",
       "reach": "people will get this SMS",
       "csvConsent": "These people agreed to get SMS from us",
@@ -34261,6 +34265,8 @@
       "staging_refused": "This test system may not send to this number.",
       "outcome_unknown": "No clear answer from Exotel. The SMS may have arrived: do not send again until you have checked.",
       "number_removed": "The test number was deleted with the data of a contact.",
+      "waited_too_long": "It waited too long, so it was not sent.",
+      "notice_stopped": "The store notice was stopped before the SMS could go, for example because the order was placed or the rule was changed.",
       "internal_error": "Something went wrong on our side before it was sent.",
       "contact_blocked": "The contact is blocked.",
       "no_consent": "The person has not agreed to promotional SMS."

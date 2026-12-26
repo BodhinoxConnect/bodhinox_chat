@@ -15,6 +15,7 @@ import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { appOrigin } from '@/lib/auth/csrf';
+import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
 import { smsCampaignsEnabled } from '@/lib/sms/config';
 import { gateWithinLimit } from '@/lib/billing/limits';
 import { loadFlowFormLookup } from '@/lib/whatsapp/forms/flow-lookup';
@@ -274,6 +275,8 @@ export interface PublishArgs {
   accountId: string;
   flowId: string;
   userId: string;
+  /** The publisher's role; left out counts as no admin (smsNeedsStopLink in validate.ts). */
+  role?: AccountRole;
   /** The draft hash the author saw; a different draft is refused with draft_changed (409). */
   expectedDraftHash?: string;
   /** The workspace's provider capabilities (loaded on the worker connection before the transaction). */
@@ -334,7 +337,7 @@ export async function publishFlow(tx: TenantTransaction, args: PublishArgs): Pro
     entry_node_id: flow.entry_node_id,
     fallback_policy: flow.fallback_policy ?? {},
     channel_scope: flow.channel_scope,
-  }, nodes, { forms, caps: args.caps, otherFlows, paidServices, consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), extraSteps: flowExtraStepsEnabled(), smsSteps: smsCampaignsEnabled(), smsTemplates });
+  }, nodes, { forms, caps: args.caps, otherFlows, paidServices, consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), extraSteps: flowExtraStepsEnabled(), smsSteps: smsCampaignsEnabled(), smsTemplates, smsNeedsStopLink: !hasMinRole(args.role ?? 'agent', 'admin') });
   if (issues.some((i) => i.severity === 'error')) throw new FlowVersionError('invalid', 422, { issues });
 
   // Plan cap on live flows (testing drafts count, they run too); this flow does not count twice.
@@ -454,7 +457,7 @@ export async function archiveFlow(tx: TenantTransaction, args: { accountId: stri
  * 12 meaning: a draft, which runs only for its test numbers, so a draft with
  * test numbers must pass validation and take a plan slot like a live flow.
  */
-export async function moveToDraft(tx: TenantTransaction, args: { accountId: string; flowId: string; userId: string }):
+export async function moveToDraft(tx: TenantTransaction, args: { accountId: string; flowId: string; userId: string; role?: AccountRole }):
   Promise<{ flow: FlowRow; paused: boolean }> {
   // The account publish lock first (publishFlow's order), so the active-flow count below is
   // serialised with every publish and test start: two cannot take the same plan slot.
@@ -474,7 +477,7 @@ export async function moveToDraft(tx: TenantTransaction, args: { accountId: stri
     const issues = validateFlowForActivation({
       id: args.flowId, name: flow.name, trigger_type: flow.trigger_type, trigger_config: flow.trigger_config ?? {},
       extra_triggers: flow.extra_triggers ?? [], entry_node_id: flow.entry_node_id, fallback_policy: flow.fallback_policy ?? {}, channel_scope: flow.channel_scope,
-    }, nodes, { forms, paidServices, consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), extraSteps: flowExtraStepsEnabled(), smsSteps: smsCampaignsEnabled(), smsTemplates });
+    }, nodes, { forms, paidServices, consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), extraSteps: flowExtraStepsEnabled(), smsSteps: smsCampaignsEnabled(), smsTemplates, smsNeedsStopLink: !hasMinRole(args.role ?? 'agent', 'admin') });
     if (issues.some((i) => i.severity === 'error')) throw new FlowVersionError('invalid', 422, { issues });
     const [{ n }] = await tx.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT count(*)::int AS n FROM flows
       WHERE account_id=${args.accountId}::uuid AND id<>${args.flowId}::uuid

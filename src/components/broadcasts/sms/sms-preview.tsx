@@ -39,12 +39,13 @@ export function storedSmsText(variables: Record<string, unknown> | undefined, la
   });
 }
 
-export function SmsPreview({ text, sender, emptyLabel }: { text: string | null; sender?: string; emptyLabel: string }) {
+/** `sender`: null leaves the line out, where the sender is not known (a stored campaign). */
+export function SmsPreview({ text, sender, emptyLabel }: { text: string | null; sender?: string | null; emptyLabel: string }) {
   const t = useTranslations('Campaigns.sms');
   const size = text ? smsParts(text) : null;
   return (
     <div className="mx-auto w-full max-w-[280px] rounded-[28px] border border-border bg-background p-4" data-testid="sms-preview">
-      <p className="border-b border-border pb-3 text-center text-[13px] font-semibold text-foreground">{sender ?? t('previewSender')}</p>
+      {sender !== null && <p className="border-b border-border pb-3 text-center text-[13px] font-semibold text-foreground">{sender ?? t('previewSender')}</p>}
       <div className="min-h-40 pt-4">
         {text ? (
           <p dir="auto" className="w-fit max-w-[92%] rounded-[18px] bg-muted px-3 py-2 text-[13px] leading-snug whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">{text}</p>

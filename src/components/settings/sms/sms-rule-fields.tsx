@@ -30,17 +30,16 @@ export function RuleChannel({ value, onChange, disabled }: { value: "whatsapp" |
 
 export function SmsRuleFields({ id, value, onChange, fields, fieldLabel, disabled, reminders }: {
   id: string; value: SmsRuleValue; onChange: (value: SmsRuleValue) => void; fields: readonly string[]; fieldLabel: (field: string) => string; disabled: boolean;
-  /** An abandoned checkout may have reminders 2 and 3, which go by WhatsApp only. */
+  /** An abandoned checkout: its reminders 2 and 3 go by WhatsApp only, and only a promotional template may be used. */
   reminders: boolean;
 }) {
   const t = useTranslations("Integrations.commerceRules.sms");
-  const tr = useTranslations("Integrations.commerceRules");
   const ts = useTranslations("Campaigns.sms");
   const tt = useTranslations("Sms.templates");
   const { channels: admin } = useSmsRights();
   const { templates, retry } = useSmsTemplates();
 
-  const list = Array.isArray(templates) ? templates : [];
+  const list = Array.isArray(templates) ? templates.filter((x) => !reminders || x.category === "promotional") : [];
   const chosen = list.find((x) => x.id === value.smsTemplateId);
   const usable = list.some((x) => x.tested_at);
   const gone = Array.isArray(templates) && !!value.smsTemplateId && !chosen;
@@ -72,7 +71,7 @@ export function SmsRuleFields({ id, value, onChange, fields, fieldLabel, disable
         );
       })}
       {chosen && <p className="text-xs text-muted-foreground">{t("emptyField")}</p>}
-      {promotional && <p className="text-xs text-muted-foreground">{ts("promoRule")}</p>}
+      {promotional && <p className="text-xs text-muted-foreground">{ts("promoRuleOne")}</p>}
       {promotional && !Object.values(map).includes(STOP_LINK_FIELD) && (
         <div role="note" className="rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
           <p className="font-medium">{ts("stopTitle")}</p>
@@ -83,7 +82,7 @@ export function SmsRuleFields({ id, value, onChange, fields, fieldLabel, disable
       {chosen && (
         <SmsPreview emptyLabel={ts("previewEmpty")} sender={chosen.sender_header} text={(() => {
           let index = 0;
-          return fillSmsMarks(chosen, () => { const field = map[String(++index)]; return field ? `[${field === STOP_LINK_FIELD ? ts("stopLink") : fieldLabel(field)}]` : `[${tr("noValue")}]`; });
+          return fillSmsMarks(chosen, (name) => { const field = map[String(++index)]; return field ? `[${field === STOP_LINK_FIELD ? ts("stopLink") : fieldLabel(field)}]` : `[${name}]`; });
         })()} />
       )}
     </div>

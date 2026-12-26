@@ -73,6 +73,7 @@ export const confirmKey = (later: boolean, promotional: boolean, window: boolean
 export function SmsWizard() {
   const t = useTranslations('Campaigns.sms');
   const tc = useTranslations('Campaigns');
+  const tb = useTranslations('Broadcasts.wizard.scheduleSend');
   const locale = useLocale();
   const router = useRouter();
   const confirm = useConfirm();
@@ -213,7 +214,7 @@ export function SmsWizard() {
     if (!unclear) {
       if (!countAllowsSend(count)) return;
       const body = [t(confirmKey(!!scheduled, promotional, !!windowText), { when }), windowText].filter(Boolean).join(' ');
-      if (!(await confirm({ title: t('confirmTitle', { count: count.sendable }), body, confirmLabel: t('send'), focusCancel: true }))) return;
+      if (!(await confirm({ title: t('confirmTitle', { count: count.sendable }), body, confirmLabel: scheduled ? tb('scheduleBroadcast') : t('send'), focusCancel: true }))) return;
     }
     setSending(true);
     setError(null);
@@ -275,7 +276,7 @@ export function SmsWizard() {
               <SmsTimeStep time={time} onChange={setTime} scheduled={scheduled} timeZone={timeZone} canSchedule={planAllows(plan, 'campaign_scheduling')} promotional={promotional} {...nav} />
             ) : template && (
               <SmsReviewStep name={name} onNameChange={setOwnName} template={template} audienceLabel={tc(`wizard.audience.${audience.type === 'custom_field' ? 'customField' : audience.type}`)}
-                when={when} window={windowText} count={count} sending={sending} unclear={unclear} error={error} settings={canConnect} onSend={() => void send()} onBack={nav.onBack}
+                when={when} later={!!scheduled} window={windowText} count={count} sending={sending} unclear={unclear} error={error} settings={canConnect} onSend={() => void send()} onBack={nav.onBack}
                 countView={<SmsCount count={count} parts={text ? smsParts(text).parts : 0} promotional={promotional} csv={audience.type === 'csv'} settings={canConnect} onRetry={() => {
                   if (count instanceof SmsCampaignError && count.code === 'template_changed') { void readTemplateAgain(template); return; }
                   setCount(null);

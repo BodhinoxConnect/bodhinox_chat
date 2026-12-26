@@ -337,8 +337,8 @@ export function SmsCount({ count, parts, promotional, csv, settings, onRetry }: 
   );
 }
 
-export function SmsReviewStep({ name, onNameChange, template, audienceLabel, when, window, count, countView, sending, unclear = false, error, settings, onSend, onBack }: {
-  name: string; onNameChange: (name: string) => void; template: SmsTemplateDto; audienceLabel: string; when: string; window: string | null;
+export function SmsReviewStep({ name, onNameChange, template, audienceLabel, when, window, later = false, count, countView, sending, unclear = false, error, settings, onSend, onBack }: {
+  name: string; onNameChange: (name: string) => void; template: SmsTemplateDto; audienceLabel: string; when: string; window: string | null; later?: boolean;
   count: SmsCountState; countView: ReactNode; sending: boolean;
   /** Nobody knows whether the campaign was created: only the same send again, or the list. */
   unclear?: boolean; error: unknown; settings: boolean; onSend: () => void; onBack: () => void;
@@ -380,7 +380,7 @@ export function SmsReviewStep({ name, onNameChange, template, audienceLabel, whe
       ) : (
         <StepNav onBack={onBack} busy={sending}>
           <Button onClick={onSend} disabled={sending || !name.trim() || !countAllowsSend(count)}>
-            {sending ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}{t('send')}
+            {sending ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}{later ? tb('scheduleBroadcast') : t('send')}
           </Button>
         </StepNav>
       )}

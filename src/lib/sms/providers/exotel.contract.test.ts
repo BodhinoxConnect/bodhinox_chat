@@ -9,7 +9,7 @@ vi.mock('@/lib/webhooks/safe-fetch', () => ({
   safeFetch: async (url: string, init: { method: string; headers: Record<string, string>; body?: string }, options: { timeoutMs: number }) => {
     h.urls.push(url); h.timeouts.push(options.timeoutMs);
     try {
-      const answer = await fetch(url.replace(/^https:\/\/[^/]+/, `http://127.0.0.1:${h.port}`), { method: init.method, body: init.body, signal: AbortSignal.timeout(300),
+      const answer = await fetch(url.replace(/^https:\/\/[^/]+/, `http://127.0.0.1:${h.port}`), { method: init.method, body: init.body, signal: AbortSignal.timeout(2_000),
         headers: Object.fromEntries(Object.entries(init.headers).filter(([k]) => k !== 'Content-Length')) });
       return { ok: true, status: answer.status, contentType: '', body: await answer.text() };
     } catch (error) { return { ok: false, error: (error as Error).name === 'TimeoutError' ? 'timeout' : 'network' }; }

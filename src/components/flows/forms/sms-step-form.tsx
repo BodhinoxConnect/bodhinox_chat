@@ -124,7 +124,7 @@ export function SmsStepForm({ node, allNodes, onUpdateConfig, t }: {
         <ValueRow key={`${chosenId}:${v.name}`} node={node} allNodes={allNodes} variable={v} template={template}
           value={Object.hasOwn(values, v.name) ? values[v.name] : { type: "static", value: "" }} onChange={(value) => set(v.name, value)} />
       ))}
-      {promotional && <p className="text-xs text-muted-foreground">{ts("promoRule")}</p>}
+      {promotional && <p className="text-xs text-muted-foreground">{ts("promoRuleOne")}</p>}
       {promotional && !canStop && (
         <div role="note" className="rounded-xl bg-amber-500/10 px-2.5 py-2 text-xs text-amber-700 dark:text-amber-300">
           <p className="font-medium">{ts("stopTitle")}</p>

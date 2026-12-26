@@ -294,7 +294,7 @@ export function CommerceRulesEditor({
             <>
               <SheetHeader>
                 <SheetTitle>{t(`events.${open}`)}</SheetTitle>
-                <SheetDescription>{t('consentNote')}</SheetDescription>
+                <SheetDescription>{t(bySms ? 'sms.blocked' : 'consentNote')}</SheetDescription>
               </SheetHeader>
               <div className="space-y-4 px-4">
                 <div className="flex min-h-11 items-center justify-between gap-3">

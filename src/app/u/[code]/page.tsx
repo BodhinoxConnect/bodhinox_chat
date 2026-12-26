@@ -19,7 +19,6 @@ export default async function SmsStopPage({ params }: { params: Promise<{ code: 
   return (
     <main className="mx-auto flex min-h-screen max-w-sm flex-col items-center justify-center gap-4 px-4 text-center">
       <h1 className="text-xl font-semibold">{t('title')}</h1>
-      <p className="text-muted-foreground">{t('help')}</p>
       <SmsStopForm code={code} />
     </main>
   );
