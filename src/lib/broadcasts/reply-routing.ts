@@ -76,6 +76,11 @@ export async function claimCampaignReply(tx: TenantTransaction, chat: Chat): Pro
   return closed.sort((a, b) => b.replied_at.getTime() - a.replied_at.getTime())[0]?.broadcast_id ?? null;
 }
 
+/** The first reply starts nothing (STOP, Spam): the campaign's turn is over and nobody gets the chat. Repeatable. */
+export async function closeCampaignReply(chat: Chat): Promise<void> {
+  await withTenant({ accountId: chat.accountId, role: 'owner' }, (tx) => claimCampaignReply(tx, chat), getWorkerPrisma());
+}
+
 /** The member who gets the chat now, or null when nobody can. The caller writes the assignment in the same savepoint. */
 export async function pickForCampaign(tx: TenantTransaction, accountId: string, broadcastId: string, conversation: ConversationChannelRef): Promise<string | null> {
   const [campaign] = await tx.$queryRaw<{ assign_to: unknown }[]>`SELECT reply_assign_to AS assign_to FROM broadcasts

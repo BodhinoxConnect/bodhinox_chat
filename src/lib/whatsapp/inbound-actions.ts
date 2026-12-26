@@ -37,7 +37,7 @@ import { handleStockAlertCode } from "@/lib/commerce/stock-alert-jobs";
 import { parseReviewReplyId } from "@/lib/commerce/reviews";
 import { handleReviewRating, handleReviewText } from "@/lib/commerce/review-jobs";
 import { recipientTemplateName } from "@/lib/broadcasts/ab-variants";
-import { giveDirectly, savedCampaignReply, saveCampaignReply } from "@/lib/broadcasts/reply-routing";
+import { closeCampaignReply, giveDirectly, savedCampaignReply, saveCampaignReply } from "@/lib/broadcasts/reply-routing";
 import { campaignReplyRoutingEnabled } from "@/lib/broadcasts/reply-routing-flag";
 import { aiDeploymentEnabled } from "@/lib/ai/gate";
 import { enqueueAssessmentForInbound } from "@/lib/ai/assess/enqueue";
@@ -179,6 +179,8 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     const {data:contact,error:contactError}=await db.from("contacts").select("blocked_at")
       .eq("id",input.contactId).eq("account_id",input.accountId).maybeSingle();
     if(contactError) throw new Error("Contact consent lookup failed");
+    // Backlog 71: a first reply that starts nothing (STOP, START, a blocked contact, Spam) is the campaign's one turn: no later message gives the chat.
+    if(campaignReply&&(keyword||contact?.blocked_at||spam)) await closeCampaignReply(input);
     const order=form ? null : await cartOrder(db,input);
     if(!keyword&&!contact?.blocked_at&&spam) {
       if(input.interactiveReplyId&&parseCodConfirmReply(input.interactiveReplyId))

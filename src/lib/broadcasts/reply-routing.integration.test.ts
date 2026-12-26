@@ -237,7 +237,10 @@ describe.skipIf(!fixtureDatabaseUrls())('replies to a campaign on PostgreSQL', {
       await tell(c, 'STOP');
       expect(await q('SELECT opted_out_at IS NOT NULL AS out FROM contacts WHERE id=$1', [c.contactId])).toEqual([{ out: true }]);
       expect(await owner(c)).toBeNull();
-      expect(await saved(recipientId)).toMatchObject({ status: 'replied' });
+      expect(await saved(recipientId)).toMatchObject({ status: 'replied', handled: true });
+      await tell(c, 'START');
+      await tell(c, 'giraffe');
+      expect(await owner(c)).toBe(id('owner'));
       const tap = await chat();
       await campaign(tap);
       await tell(tap, 'STOP', { type: 'interactive', replyId: 'STOP', quickReply: true });
@@ -291,11 +294,15 @@ describe.skipIf(!fixtureDatabaseUrls())('replies to a campaign on PostgreSQL', {
 
     it('a chat in Spam is given to nobody', async () => {
       vi.stubEnv('WHATSAPP_SPAM_PROTECTION_ENABLED', 'true');
-      const c = await chat();
-      await campaign(c);
+      const c = await chat(), { recipientId } = await campaign(c);
       await q("UPDATE conversations SET spam_at=now(), spam_reason='manual' WHERE id=$1", [c.conversationId]);
       await tell(c, 'hello');
       expect(await owner(c)).toBeNull();
+      // "Not spam" later: the campaign had its turn.
+      expect(await saved(recipientId)).toMatchObject({ handled: true });
+      await q('UPDATE conversations SET spam_at=NULL, spam_reason=NULL WHERE id=$1', [c.conversationId]);
+      await tell(c, 'giraffe');
+      expect(await owner(c)).toBe(id('owner'));
     });
   });
 
