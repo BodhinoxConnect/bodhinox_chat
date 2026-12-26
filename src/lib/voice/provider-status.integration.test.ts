@@ -335,7 +335,40 @@ describe.skipIf(!fixtureDatabaseUrls())('Plivo reports of AI calls on PostgreSQL
       });
     });
 
-    it('ca3-b: a hidden caller who hung up before the message proves nothing, and two such calls at once are ambiguous', async () => {
+    it.each(['refused', 'answered'])('ca3-b: two hidden callers refused at once, and a visible caller answered 40 s later, the %s reports first: every report finds its own call', async (first) => {
+      const { id, number } = await line(a);
+      const at = (start: number) => ({ started_at: ago(start), ended_at: ago(start - 1), last_event_at: ago(start - 1) });
+      const one = await call(a, id, { ...refused(), ...at(1840), fallback: 'message' }), two = await call(a, id, { ...refused(), ...at(1837), fallback: 'message' });
+      const answered = await call(a, id);
+      const hidden = (start: number) => report(number, { callerNumber: null, initiatedAt: ago(start), answeredAt: ago(start - 6), endedAt: ago(start - 26), durationSeconds: 20 });
+      // The later one of the two comes first: it must leave the earlier call to the earlier report.
+      const reports: [ProviderEndedCall, string][] = [[hidden(1839), two], [hidden(1842), one], [report(number), answered]];
+      for (const [r, callId] of first === 'refused' ? reports : [reports[2], reports[0], reports[1]]) {
+        const receiptId = await store(r);
+        await look(receiptId);
+        expect(await receipt(receiptId)).toMatchObject({ outcome: 'matched', call_id: callId });
+      }
+      expect((await row(answered)).provider_confirmed_at).toBeInstanceOf(Date);
+    });
+
+    it('ca3-b: two refused calls of one caller, a message and a forward: the long report goes to the forward; one too long for two messages still counts as answered elsewhere', async () => {
+      const { id, number } = await line(a);
+      const long = () => report(number, { endedAt: ago(1692), durationSeconds: 100 });
+      await call(a, id, { ...refused(), remote_phone: CALLER, fallback: 'message' });
+      const forward = await call(a, id, { ...refused(), remote_phone: CALLER, fallback: 'forward' });
+      const fits = await store(long());
+      await look(fits);
+      expect(await receipt(fits)).toMatchObject({ outcome: 'matched', call_id: forward });
+      for (const [caller, outcome] of [[CALLER, 'disagrees'], [null, 'unseen']] as const) {
+        const other = await line(a);
+        for (let i = 0; i < 2; i += 1) await call(a, other.id, { ...refused(), remote_phone: caller, fallback: 'message' });
+        const tooLong = await store({ ...long(), lineNumber: other.number, callerNumber: caller });
+        await runLooks(tooLong);
+        expect((await receipt(tooLong)).outcome).toBe(outcome);
+      }
+    });
+
+    it('ca3-b: a hidden caller who hung up before the message proves nothing; two such calls at once take one report each, also when both are looked at together', async () => {
       const { id, number } = await line(a);
       const hidden = { ...refused(), fallback: 'message' };
       await call(a, id, hidden);
@@ -343,9 +376,13 @@ describe.skipIf(!fixtureDatabaseUrls())('Plivo reports of AI calls on PostgreSQL
       await runLooks(gone);
       expect((await receipt(gone)).outcome).toBe('unseen');
       await call(a, id, hidden);
-      const both = await store(report(number, { callerNumber: null }));
-      await look(both);
-      expect((await receipt(both)).outcome).toBe('ambiguous');
+      const both = [await store(report(number, { callerNumber: null })), await store(report(number, { callerNumber: null }))];
+      await Promise.all(both.map((r) => look(r)));
+      // The one that lost the row looks again.
+      for (const r of both) if ((await receipt(r)).outcome === 'waiting') await look(r, 1);
+      const ended = await Promise.all(both.map(receipt));
+      expect(ended.map((r) => r.outcome)).toEqual(['matched', 'matched']);
+      expect(new Set(ended.map((r) => r.call_id)).size).toBe(2);
     });
 
     it('a refused call whose Plivo end is 20 s later is confirmed', async () => {

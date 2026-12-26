@@ -279,7 +279,12 @@ async function findCall(tx: TenantTransaction, accountId: string, lineId: string
   const verdicts = near.map((call) => ({ call, verdict: fitsCall(facts, call) }));
   const fits = verdicts.filter((v) => v.verdict === 'fits');
   let [chosen] = fits;
-  if (fits.length > 1) {
+  if (fits.length > 1 && fits.every((v) => v.call.fallback)) {
+    // ca3-b: only refused calls. Nothing is charged for any of them, and an ambiguous report would stand in the way of every call near it (7). One
+    // whose fallback explains the answer, and of those the first that did not start before Plivo's call: so each report leaves the next its own.
+    const explained = fits.filter((v) => fallbackAnswered(facts, v.call.fallback)), open = explained.length ? explained : fits;
+    chosen = open.find((v) => v.call.started_at >= facts.initiatedAt) ?? open[open.length - 1];
+  } else if (fits.length > 1) {
     // ca3-b: one answered call, and beside it only refused ones with a fallback. The report of the answered call has its length. One with another
     // length may be the refused call's: it waits until the answered call has its own report, and never takes it.
     const answered = fits.filter((v) => conversation(v.call));
@@ -290,6 +295,7 @@ async function findCall(tx: TenantTransaction, accountId: string, lineId: string
   // A call our service still posts for may fit later. At the last look the one that fits now is taken.
   if (fits.length === 0 || (look < LAST_STATUS_LOOK && verdicts.some((v) => v.verdict === 'wait'))) return { kind: 'none', contested: false };
   const { call } = chosen;
+  if (call.fallback) return { kind: 'call', callId: call.id, rule: 'fit' };
   // 7. No other waiting report of another Plivo call fits this call too. A report that already ended as ambiguous near
   // this call counts as well (its number is gone, so it cannot be compared): else the second of two competing reports
   // would win only because the first gave up a moment earlier.
@@ -300,10 +306,9 @@ async function findCall(tx: TenantTransaction, accountId: string, lineId: string
       AND initiated_at BETWEEN ${new Date(call.started_at.getTime() - MATCH_START_AFTER_SECONDS * 1000)}::timestamptz
         AND ${new Date(call.started_at.getTime() + MATCH_START_BEFORE_SECONDS * 1000)}::timestamptz
     LIMIT 20`;
-  // ca3-b: when an answered and a refused call are both near, a report that belongs to the other one is no rival.
-  const elsewhere = (rival: ProviderFacts) => (call.fallback
-    ? near.some((other) => conversation(other) && fitsCall(rival, other) === 'fits')
-    : sameLength(facts, call) && !sameLength(rival, call) && near.some((other) => other.fallback && fitsCall(rival, other) === 'fits'));
+  // ca3-b: a report with another length that fits a refused call too is no rival of the one with the right length.
+  const elsewhere = (rival: ProviderFacts) => sameLength(facts, call) && !sameLength(rival, call)
+    && near.some((other) => other.fallback && fitsCall(rival, other) === 'fits');
   const contests = (rival: ProviderFacts) => fitsCall(rival, call) === 'fits' && !elsewhere(rival);
   if (rivals.some((rival) => rival.outcome === 'ambiguous' || contests(factsOf(rival)))) return { kind: 'none', contested: true };
   return { kind: 'call', callId: call.id, rule: 'fit' };
