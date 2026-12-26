@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { setRouteHeader } from '@/lib/auth/route-header';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import {
@@ -65,7 +66,9 @@ describe.skipIf(!fixtureDatabaseUrls())('reports use one shared check for the ch
   };
   const get = async (user: FixtureUser, report: { load: () => Promise<{ GET: Handler }>; path: string }, filter = '') => {
     const { GET } = await report.load();
-    const response = await callRoute(GET, await signedRequest(user, 'GET', `${report.path.replace('MEMBER', agent.userId)}${filter && `&${filter}`}`));
+    const request = await signedRequest(user, 'GET', `${report.path.replace('MEMBER', agent.userId)}${filter && `&${filter}`}`);
+    setRouteHeader(request.headers, new URL(request.url).pathname);
+    const response = await callRoute(GET, request);
     // The Instagram home says when it was read.
     return { status: response.status, body: (await response.text()).replace(/"since":"[^"]+",/, '') };
   };
@@ -307,6 +310,15 @@ describe.skipIf(!fixtureDatabaseUrls())('reports use one shared check for the ch
     await limitTo(agent, { accounts: [shop] });
     expect(await get(agent, health, `number=${second}`)).toEqual(unknown);
     expect((await get(admin, health, `number=${second}`)).status).toBe(200);
+    // A custom role is judged by its Chats level here too, not by its level in Channels.
+    try {
+      await setCustomRole(viewer, { base: 'admin', access: { channels: 'admin', chats: 'agent' } });
+      await limitTo(viewer, { numbers: [second] });
+      expect((await get(viewer, health, `number=${second}`)).status).toBe(200);
+      expect(await get(viewer, health, `number=${main}`)).toEqual(unknown);
+    } finally {
+      await setCustomRole(viewer, null);
+    }
   });
 
   it.each([['overview', NUMBER_REPORTS.overview], ['calls', NUMBER_REPORTS.calls]])('%s lists the numbers for the filter', async (_name, report) => {

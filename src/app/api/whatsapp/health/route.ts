@@ -7,6 +7,7 @@
 
 import { NextResponse } from 'next/server';
 import { getCurrentAccount, requireRole, toErrorResponse, type AccountContext } from '@/lib/auth/account';
+import { areaRole } from '@/lib/auth/custom-roles';
 import { tenantOf } from '@/lib/audience/http';
 import { withTenant } from '@/lib/db/tenant';
 import { allowsNumber, channelAccessFor } from '@/lib/inbox/channel-access';
@@ -44,8 +45,8 @@ export async function GET(request: Request) {
     if (!limit.success) return rateLimitResponse(limit);
     const config = await resolveNumber(ctx, request);
     if (config instanceof NextResponse) return config;
-    // As in the list of numbers: the number's own phone only for a member who may work on it.
-    const usable = !config || allowsNumber(await channelAccessFor(tenantOf(ctx)), config.id);
+    // The number's own phone only for a member who may work on it. A custom role is judged by its Chats level, as in the inbox.
+    const usable = !config || allowsNumber(await channelAccessFor({ ...tenantOf(ctx), role: areaRole(ctx, 'chats') ?? 'viewer' }), config.id);
     if (!usable && new URL(request.url).searchParams.get('number'))
       return NextResponse.json({ error: t('whatsappHealth.numberNotFound') }, { status: 404 });
     if (!config?.phone_number_id || !config.access_token || config.status !== 'connected')
