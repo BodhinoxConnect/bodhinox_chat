@@ -9,6 +9,8 @@ import { instagramAutomatedWindowOpen } from "@/lib/channels/sender";
 import { sendTemplateOnce, templateConsentRefusal } from "@/lib/actions/send";
 import { sendGuardEnabled } from "@/lib/send-guard/flag";
 import { checkSendGuard, releaseUntried, type SendGuardVerdict } from "@/lib/send-guard/guard";
+import { newestMarketingAnswerTx } from "@/lib/commerce/contact-marketing-consent";
+import { isStoreOrderSource } from "@/lib/commerce/store-order";
 import { resolveTemplateRow } from "@/lib/whatsapp/template-body";
 import { templateFlowTokens } from "@/lib/whatsapp/forms/send";
 import { getWorkerPrisma } from "@/lib/db/prisma";
@@ -461,6 +463,28 @@ export async function sendTemplateNode(db: AdminClient, run: FlowRunRow, node: F
  */
 export function templateSuppression(db: AdminClient, run: FlowRunRow): Promise<string | null> {
   return templateConsentRefusal(db, run.account_id, run.contact_id);
+}
+
+/**
+ * True when a run started by a connected store's order must not send the step's MARKETING template: the buyer's newest answer is a
+ * no, or there is none and this very order created the contact. The rule of the Shopify messages in Settings (commerce/event-rules.ts).
+ */
+export async function storeOrderMarketingRefused(db: AdminClient, run: FlowRunRow, node: FlowNodeRow): Promise<boolean> {
+  const { event_source: source, event_order_id: orderId } = run.vars;
+  if (!run.contact_id || !isStoreOrderSource(source) || typeof orderId !== "string" || !UUID_RE.test(orderId)) return false;
+  const contactId = run.contact_id;
+  const cfg = node.config as unknown as SendTemplateNodeConfig;
+  const { row } = await resolveTemplateRow(db, run.account_id, cfg.template_name, cfg.language);
+  if ((row?.category ?? "").toUpperCase() !== "MARKETING") return false;
+  return withTenant({ accountId: run.account_id, role: "owner" }, async (tx) => {
+    const answer = await newestMarketingAnswerTx(tx, run.account_id, contactId);
+    if (answer !== null) return !answer;
+    // A WooCommerce order's id carries its store in front (external-orders.ts); the event has the store's own id.
+    const [made] = await tx.$queryRaw<{ found: boolean }[]>`SELECT EXISTS (SELECT 1 FROM commerce_events e
+      JOIN orders o ON o.account_id=e.account_id AND o.source=e.source AND e.external_id=regexp_replace(o.external_id, '^.*:', '')
+      WHERE e.account_id=${run.account_id}::uuid AND e.created_contact_id=${contactId}::uuid AND o.id=${orderId}::uuid) AS found`;
+    return made?.found === true;
+  }, getWorkerPrisma());
 }
 
 /** Form sessions for the template's FLOW buttons, if it has any (see templateFlowTokens). */

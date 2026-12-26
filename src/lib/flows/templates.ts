@@ -34,6 +34,7 @@ import type {
   CollectInputNodeConfig,
   ConditionNodeConfig,
   DefaultReplyTriggerConfig,
+  FlowFallbackPolicy,
   FlowTriggerType,
   HandoffNodeConfig,
   IgCommentTriggerConfig,
@@ -53,6 +54,7 @@ import type {
   SetAttributeNodeConfig,
   StartNodeConfig,
 } from "./types";
+import { DEFAULT_FALLBACK_POLICY } from "./types";
 import { consentStatusV2Enabled } from "@/lib/contacts/consent-status-flag";
 import { getT } from "@/lib/i18n/translate";
 import { CHANNELS, nodeAvailableOn, triggerAvailableOn } from "@/lib/channels/capabilities";
@@ -168,6 +170,8 @@ export interface FlowTemplate {
   how_it_works?: string;
   /** Stage 5: sticky notes copied onto the new flow's canvas (never run). */
   canvas_notes?: CanvasNote[];
+  /** What a copy does with a reply that fits no option; absent: the default (ask again, then hand over). */
+  fallback_policy?: FlowFallbackPolicy;
 }
 
 /**
@@ -2227,6 +2231,8 @@ function shopifyOrder(event: "order_created" | "order_paid" | "order_shipped", i
       END,
     ], flowMeta([], null), 1, { trigger_type: event, trigger_config: { source: "shopify" } satisfies OrderEventTriggerConfig }),
     category: "retail",
+    // Nobody asked for this message: what the buyer types meanwhile is left to the rules and the AI, and the buttons keep working.
+    fallback_policy: { ...DEFAULT_FALLBACK_POLICY, on_unknown_reply: "ignore" },
     // Above the step it explains, which the automatic layout puts at the middle of its row.
     canvas_notes: notesW(slug, 1).map((note) => ({ ...note, y: -130 })),
   };

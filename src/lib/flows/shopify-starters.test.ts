@@ -3,8 +3,9 @@ import en from '../../../messages/en.json'
 import es from '../../../messages/es.json'
 import ko from '../../../messages/ko.json'
 import pt from '../../../messages/pt.json'
-import { keptRoute } from '@/components/flows/forms/template-routes'
+import { keptRoute, rememberedRoutes } from '@/components/flows/forms/template-routes'
 import { matchReplyId } from './engine/helpers'
+import { decideFallback, resolveFallbackPolicy } from './fallback'
 import { flowTemplateChannels, getFlowTemplate, listFlowTemplates, SHOPIFY_TEMPLATE_SLUGS } from './templates'
 import type { SendTemplateNodeConfig } from './types'
 import { validateFlowForActivation } from './validate'
@@ -25,7 +26,7 @@ const check = (slug: string, step: Partial<SendTemplateNodeConfig> = {}, shopify
 const starter = (slug = SLUGS[0]) => getFlowTemplate(slug)!.nodes.find((n) => n.node_key === 'order_template')!.config as SendTemplateNodeConfig
 /** The step after the author picked a template with these quick replies, as the form writes it. */
 const picked = (texts: string[], from = 0): SendTemplateNodeConfig => ({ template_name: 'order_update', buttons: texts.map((title, i) => ({
-  index: from + i, reply_id: `tpl_${from + i + 1}`, title, next_node_key: keptRoute(starter(), { index: from + i, text: title }) })) })
+  index: from + i, reply_id: `tpl_${from + i + 1}`, title, next_node_key: keptRoute(starter(), { index: from + i, text: title }, texts) })) })
 const tap = (cfg: SendTemplateNodeConfig, reply: string) => matchReplyId({ node_type: 'send_template', config: cfg as unknown as Record<string, unknown> } as never, reply)
 
 describe('Shopify order starters (329 a)', () => {
@@ -74,7 +75,31 @@ describe('Shopify order starters (329 a)', () => {
     expect(other.buttons!.map((b) => b.next_node_key)).toEqual(['', 'agent'])
     expect(check(SLUGS[0], other)).toEqual([expect.objectContaining({ severity: 'warning', node_key: 'order_info' })])
     // Between two picked templates the position still counts, as before.
-    expect(keptRoute({ template_name: 'a', buttons: other.buttons }, { index: 1, text: 'Help' })).toBe('agent')
+    expect(keptRoute({ template_name: 'a', buttons: other.buttons }, { index: 1, text: 'Help' }, ['Shop now', 'Help'])).toBe('agent')
+  })
+
+  it('gives the route at the same place only when its old button is gone, and copes with equal and missing texts', () => {
+    const old = (...b: [string | undefined, string][]) => ({ template_name: 'a', buttons: b.map(([title, next_node_key], index) => ({ index, reply_id: `tpl_${index + 1}`, title: title as string, next_node_key })) })
+    const routes = (cfg: ReturnType<typeof old>, ...texts: string[]) => texts.map((text, index) => keptRoute(cfg, { index, text }, texts))
+    // "Track" moved to the second place: "Help" must not get its route too.
+    expect(routes(old(['Track', 'track'], ['Talk', 'talk']), 'Help', 'Track')).toEqual(['', 'track'])
+    expect(routes(old(['Yes', 'first'], ['Yes', 'second']), 'Yes', 'Yes')).toEqual(['first', 'second'])
+    expect(routes(old([undefined, 'first'], ['Talk', 'talk']), 'Help', 'Talk')).toEqual(['first', 'talk'])
+  })
+
+  it('finds the starter routes again after a wrong template was picked first', () => {
+    const keys = ['order_info', 'agent'], right = ['Talk to us', 'Where is my order']
+    const first = rememberedRoutes(starter().buttons!, [], keys)
+    for (const wrong of [picked(['Shop now', 'Our offers']), { template_name: 'no_buttons', buttons: [] }]) {
+      const seen = rememberedRoutes(wrong.buttons!, first, keys)
+      expect(right.map((text, index) => keptRoute(wrong, { index, text }, right, seen))).toEqual(['agent', 'order_info'])
+      // A step deleted meanwhile is no route.
+      expect(right.map((text, index) => keptRoute(wrong, { index, text }, right, rememberedRoutes(wrong.buttons!, first, ['agent'])))).toEqual(['agent', ''])
+    }
+  })
+
+  it('leave what the buyer types to the rules and the AI', () => {
+    for (const slug of SLUGS) expect(decideFallback({ policy: resolveFallbackPolicy(getFlowTemplate(slug)!.fallback_policy), reprompt_count: 9 })).toEqual({ type: 'ignore' })
   })
 
   it('warns while the Shopify message in Settings sends for the same event, and only then', () => {

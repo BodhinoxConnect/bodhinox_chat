@@ -14,6 +14,7 @@ process.env.ENCRYPTION_KEY ??= 'a'.repeat(64);
 
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { handleCommerceEventJob } from '@/lib/commerce/event-rules';
 import { handleEventDispatchJob } from '@/lib/events/dispatch';
 import { requestChatDelete } from '@/lib/inbox/chat-delete-job';
 import { listShopifyFlowEvents } from '@/lib/integrations/shopify/rules';
@@ -41,8 +42,8 @@ const phoneOf = (id: number) => `+9197${String(id).slice(-8)}`;
 /** A clone as POST /api/flows writes it. */
 async function clone(slug: string): Promise<string> {
   const t = getFlowTemplate(slug)!;
-  const id = (await q(`INSERT INTO flows(account_id,user_id,name,trigger_type,trigger_config,channel_scope,entry_node_id) VALUES($1,$2,$3,$4,$5,'whatsapp',$6) RETURNING id`,
-    [A, user, t.name, t.trigger_type, JSON.stringify(t.trigger_config), t.entry_node_id]))[0].id as string;
+  const id = (await q(`INSERT INTO flows(account_id,user_id,name,trigger_type,trigger_config,channel_scope,entry_node_id,fallback_policy) VALUES($1,$2,$3,$4,$5,'whatsapp',$6,$7) RETURNING id`,
+    [A, user, t.name, t.trigger_type, JSON.stringify(t.trigger_config), t.entry_node_id, JSON.stringify(t.fallback_policy)]))[0].id as string;
   for (const n of t.nodes) await q('INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type,config) VALUES($1,$2,$3,$4,$5)', [A, id, n.node_key, n.node_type, JSON.stringify(n.config)]);
   return id;
 }
@@ -59,11 +60,16 @@ async function customer(chat = true) {
 const webhook = (topic: string, id: number, over: Record<string, unknown> = {}, webhookId = `flows-${seed}-${++hook}`) => processShopifyWebhook({ topic, shop, webhookId, body: {
   id, name: `#${id}`, currency: 'INR', total_price: '500.00', financial_status: 'pending', phone: phoneOf(id), customer: { id: id * 10, first_name: 'Asha' },
   line_items: [{ title: 'Neem soap', quantity: 2, price: '250.00' }], updated_at: new Date().toISOString(), ...over } });
-/** Runs the dispatch job of every event of this contact, oldest first. */
+const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+/** Runs the dispatch job of every event of this contact, oldest first ("created" before the others of one webhook), and closes it as the worker does. */
 async function dispatch(contact: string, times = 1) {
-  const events = await q('SELECT id::text AS id FROM domain_events WHERE account_id=$1 AND contact_id=$2 ORDER BY occurred_at, id', [A, contact]);
-  for (let i = 0; i < times; i++) for (const { id } of events) await withJobScope({ accountId: A, role: 'owner' as const }, () => handleEventDispatchJob(A, { eventId: id }));
+  const events = await q('SELECT id::text AS id FROM domain_events WHERE account_id=$1 AND contact_id=$2 ORDER BY occurred_at, type, id', [A, contact]);
+  for (let i = 0; i < times; i++) for (const { id } of events) {
+    await runEvent(id);
+    await q("UPDATE jobs SET status='done' WHERE dedupe_key=$1", [`domain-event:${id}`]);
+  }
 }
+const runEvent = (eventId: string) => withJobScope({ accountId: A, role: 'owner' as const }, () => handleEventDispatchJob(A, { eventId }));
 const runs = (contact: string) => q('SELECT flow_id, status FROM flow_runs WHERE contact_id=$1 ORDER BY started_at', [contact]);
 const tap = (c: { contact: string; conversation: string }, reply_id: string, reply_title: string) => withJobScope({ accountId: A, role: 'owner' as const }, () => dispatchInboundToFlows({ accountId: A, userId: user, contactId: c.contact,
   conversationId: c.conversation, message: { kind: 'interactive_reply', reply_id, reply_title, meta_message_id: `wamid.in.${randomUUID()}` }, isFirstInboundMessage: false }));
@@ -194,6 +200,81 @@ describe.skipIf(!db)('Shopify order starters on PostgreSQL', { timeout: 120_000 
     const [job] = await q("SELECT count(*)::int AS n FROM jobs j JOIN commerce_events e ON e.id::text=j.payload->>'eventId' WHERE j.type='commerce.event_send' AND e.contact_id=$1", [c.contact]);
     expect(job.n).toBe(1);
     await dispatch(c.contact);
-    expect(await runs(c.contact)).toHaveLength(1);
+    // First seen when it shipped: neither "received" nor "paid" is news.
+    expect((await runs(c.contact)).map((r) => r.flow_id)).toEqual([flows.shipped]);
+  });
+
+  it('an order first seen late starts no outdated flow', async () => {
+    const cancelled = await customer(), placed = await customer(), paid = await customer();
+    await webhook('orders/cancelled', cancelled.id, { cancelled_at: ago(0) });
+    await webhook('orders/updated', placed.id, { created_at: ago(30) });
+    await webhook('orders/updated', paid.id, { created_at: ago(60), processed_at: ago(60), financial_status: 'paid' });
+    for (const c of [cancelled, placed, paid]) { await dispatch(c.contact); expect(await runs(c.contact)).toEqual([]); }
+    expect(sent).toEqual([]);
+    // The old paid order then ships: that is news.
+    await webhook('orders/fulfilled', paid.id, { created_at: ago(60), processed_at: ago(60), financial_status: 'paid', fulfillment_status: 'fulfilled' });
+    await dispatch(paid.contact);
+    expect((await runs(paid.contact)).map((r) => r.flow_id)).toEqual([flows.shipped]);
+  });
+
+  it('of a new prepaid order "received" always comes first, also when the job of "paid" runs first', async () => {
+    const c = await customer();
+    await webhook('orders/create', c.id, { financial_status: 'paid', processed_at: ago(0) });
+    const events = await q('SELECT id::text AS id, type FROM domain_events WHERE account_id=$1 AND contact_id=$2', [A, c.contact]);
+    expect(events.map((e) => e.type).sort()).toEqual(['order.created', 'order.paid']);
+    await expect(runEvent(events.find((e) => e.type === 'order.paid')!.id)).rejects.toMatchObject({ name: 'LaneBusyError' });
+    expect(await runs(c.contact)).toEqual([]);
+    await dispatch(c.contact);
+    expect((await runs(c.contact)).map((r) => r.flow_id)).toEqual([flows.created]);
+  });
+
+  it('leaves typed text to the rules and the AI, and still answers the buttons after it', async () => {
+    const c = await customer();
+    await webhook('orders/create', c.id);
+    await dispatch(c.contact);
+    sent = [];
+    for (let i = 0; i < 4; i++) {
+      const said = await withJobScope({ accountId: A, role: 'owner' as const }, () => dispatchInboundToFlows({ accountId: A, userId: user, contactId: c.contact, conversationId: c.conversation,
+        message: { kind: 'text', text: 'do you ship to Pune?', meta_message_id: `wamid.in.${randomUUID()}` }, isFirstInboundMessage: false }));
+      expect(said.consumed).toBe(false);
+    }
+    expect(sent).toEqual([]);
+    await tap(c, 'tpl_1', 'Where is my order');
+    expect(JSON.stringify(sent)).toContain(`#${c.id}`);
+    expect(await runs(c.contact)).toEqual([{ flow_id: flows.created, status: 'completed' }]);
+  });
+
+  it('a marketing template goes to no buyer who said no in the store, nor to one this order created without an answer', async () => {
+    await q("UPDATE message_templates SET category='Marketing' WHERE account_id=$1", [A]);
+    try {
+      const says = (state: string) => ({ id: 1, sms_marketing_consent: { state, consent_updated_at: ago(1) } });
+      const [no, yes, unknown, made] = [await customer(), await customer(), await customer(), await customer()];
+      await webhook('orders/create', no.id, { customer: says('unsubscribed') });
+      await webhook('orders/create', yes.id, { customer: says('subscribed') });
+      await webhook('orders/create', unknown.id);
+      await webhook('orders/create', made.id);
+      await q("UPDATE commerce_events SET created_contact_id=contact_id WHERE account_id=$1 AND contact_id=$2", [A, made.contact]);
+      const sends = async (c: { contact: string }) => { sent = []; await dispatch(c.contact); return sent.length; };
+      expect([await sends(no), await sends(yes), await sends(unknown), await sends(made)]).toEqual([0, 1, 1, 0]);
+      const [run] = await q('SELECT id, status, end_reason FROM flow_runs WHERE contact_id=$1', [no.contact]);
+      expect(run).toMatchObject({ status: 'cancelled', end_reason: 'no_marketing_consent' });
+      expect(await q("SELECT payload->>'detail' AS detail FROM flow_run_events WHERE flow_run_id=$1 AND payload->>'reason'='template_suppressed'", [run.id])).toEqual([{ detail: 'no_marketing_consent' }]);
+      // The same buyer still gets a notice.
+      await q("UPDATE message_templates SET category='Utility' WHERE account_id=$1", [A]);
+      await webhook('orders/fulfilled', no.id, { customer: says('unsubscribed'), fulfillment_status: 'fulfilled' });
+      expect(await sends(no)).toBe(1);
+    } finally {
+      await q("UPDATE message_templates SET category='Utility' WHERE account_id=$1", [A]);
+    }
+  });
+
+  it('the message of the Shopify settings is not sent into a chat that waits to be deleted either', async () => {
+    const c = await customer();
+    await webhook('orders/fulfilled', c.id, { fulfillment_status: 'fulfilled' });
+    await requestChatDelete(staff, c.conversation, 'delete');
+    const [event] = await q("SELECT id::text AS id FROM commerce_events WHERE account_id=$1 AND contact_id=$2", [A, c.contact]);
+    await withJobScope({ accountId: A, role: 'owner' as const }, () => handleCommerceEventJob(A, { eventId: event.id }, randomUUID()));
+    expect(await q('SELECT status, reason FROM commerce_events WHERE id=$1', [event.id])).toEqual([{ status: 'skipped', reason: 'bot_paused' }]);
+    expect(sent).toEqual([]);
   });
 });

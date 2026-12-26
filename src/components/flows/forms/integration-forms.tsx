@@ -5,7 +5,7 @@
  * Mounted by NodeConfigForm alongside the other per-node forms.
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -25,10 +25,11 @@ import type { ApiRequestNodeConfig, SendTemplateNodeConfig } from "@/lib/flows/t
 import { useFlowEditor } from "../flow-editor-state";
 import type { BuilderNode } from "../shared";
 import { NextNodeRow } from "./fields";
-import { keptRoute } from "./template-routes";
+import { keptRoute, rememberedRoutes } from "./template-routes";
 import { FLOW_OFFER_MAX_MINUTES } from "@/lib/whatsapp/template-send-params";
 import { useApprovedTemplates, useAssignableMembers, useFlowList, startableFlows, type FlowTemplate } from "./use-pickers";
 
+type TemplateButton = NonNullable<SendTemplateNodeConfig["buttons"]>[number];
 type T = ReturnType<typeof useTranslations>;
 type Patch = (patch: Record<string, unknown>) => void;
 interface FormProps { node: BuilderNode; allNodes: BuilderNode[]; onUpdateConfig: Patch; t: T }
@@ -54,6 +55,8 @@ export function SendTemplateForm({ node, allNodes, onUpdateConfig, t }: FormProp
   const templates = useApprovedTemplates();
   const params = cfg.body_params ?? [];
   const buttons = cfg.buttons ?? [];
+  // The routes of the buttons shown while this form is open, so a wrong pick in between loses none.
+  const earlier = useRef<{ node: string; routes: TemplateButton[] }>({ node: "", routes: [] });
 
   // Picking a template sizes the body values and rebuilds the quick-reply ports,
   // keeping any route already drawn for the same button (template-routes.ts).
@@ -63,6 +66,8 @@ export function SendTemplateForm({ node, allNodes, onUpdateConfig, t }: FormProp
       .map((b, index) => ({ ...b, index }))
       .filter((b) => b.type === "QUICK_REPLY");
     const cards = template.template_kind === "carousel" ? template.cards ?? [] : [];
+    const routes = rememberedRoutes(buttons, earlier.current.node === node.node_key ? earlier.current.routes : [], allNodes.map((n) => n.node_key));
+    earlier.current = { node: node.node_key, routes };
     onUpdateConfig({
       template_name: template.name,
       language: template.language ?? undefined,
@@ -78,7 +83,7 @@ export function SendTemplateForm({ node, allNodes, onUpdateConfig, t }: FormProp
         index: b.index,
         reply_id: `tpl_${b.index + 1}`,
         title: b.text,
-        next_node_key: keptRoute(cfg, b),
+        next_node_key: keptRoute(cfg, b, quickReplies.map((x) => x.text), routes),
       })),
     });
   };
