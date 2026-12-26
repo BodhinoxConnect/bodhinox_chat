@@ -43,16 +43,29 @@ export async function checkFallback(tx: TenantTransaction, accountId: string, id
   if (!rule || !mayFallBack(row.reason_code, rule)) return stop('code_not_allowed');
 
   // Proof 1: the message itself. Meta accepted it, so its row must be here, failed for the same kind of reason, and reported by nobody as delivered.
+  // A campaign's person can still carry the message of an earlier attempt, failed for another reason: there the person's own code decides (proof 2).
   if (messages.some((m) => m.reached || m.status === 'delivered' || m.status === 'read')) return stop('delivered_after_all');
-  if (found.provider_id && (!messages.length || messages.some((m) => m.status !== 'failed' || !mayFallBack(m.code, rule)))) return stop('not_failed');
+  if (found.provider_id && (!messages.length || messages.some((m) => m.status !== 'failed' || (row.source_kind !== 'campaign' && !mayFallBack(m.code, rule))))) return stop('not_failed');
   // Proof 2: the source. A campaign's person is still failed for certain; a send Meta refused at once has a refused send record.
   if (row.source_kind === 'campaign') {
-    const [person] = await tx.$queryRaw<{ campaign: string; failed: boolean; code: number | null }[]>`SELECT b.status AS campaign, r.status='failed' AND r.outcome_uncertain_at IS NULL AS failed, r.error_code AS code
+    const [person] = await tx.$queryRaw<{ campaign: string; created_at: Date; failed: boolean; code: number | null }[]>`SELECT b.status AS campaign, b.created_at, r.status='failed' AND r.outcome_uncertain_at IS NULL AS failed, r.error_code AS code
       FROM broadcast_recipients r JOIN broadcasts b ON b.account_id=r.account_id AND b.id=r.broadcast_id
       WHERE r.account_id=${accountId}::uuid AND r.id=split_part(${row.source_key}, ':', 3)::uuid AND r.broadcast_id=${row.source_id}::uuid`;
     if (!person) return stop('source_gone');
     if (person.campaign === 'cancelled') return stop('campaign_cancelled');
     if (!person.failed || !mayFallBack(person.code, rule)) return stop('not_failed');
+    // "Retry failed" sent a new message and forgot the one before it: that one may have arrived after its "failed" report, or its outcome was unclear
+    // until a member marked it as not sent. A new send wipes that mark from the send record, so the audit log tells.
+    const [earlier] = await tx.$queryRaw<{ reached: boolean; unclear: boolean }[]>`SELECT
+      EXISTS (SELECT 1 FROM conversations c JOIN messages m ON m.account_id=c.account_id AND m.conversation_id=c.id
+        WHERE c.account_id=${accountId}::uuid AND c.contact_id=${row.contact_id}::uuid AND m.sender_type<>'customer' AND m.interactive_payload->>'broadcast_id'=${row.source_id}
+          AND (m.delivered_at IS NOT NULL OR m.read_at IS NOT NULL OR m.status IN ('delivered','read'))) AS reached,
+      EXISTS (SELECT 1 FROM audit_logs l WHERE l.account_id=${accountId}::uuid AND l.created_at >= ${person.created_at}
+        AND ((l.action='campaigns.recipients_reconciled' AND l.resource_id=${row.source_id} AND l.metadata @> ${JSON.stringify({ resolution: 'not_sent', recipient_ids: [row.source_key.split(':')[2]] })}::jsonb)
+          OR (l.action='needs_review.send_again' AND l.resource_id IN (SELECT i.id::text FROM outbound_intents i
+            WHERE i.account_id=${accountId}::uuid AND i.idempotency_key LIKE ${`${accountId}:${row.source_key}:%`})))) AS unclear`;
+    if (earlier.reached) return stop('delivered_after_all');
+    if (earlier.unclear) return stop('earlier_unclear');
     if (person.campaign === 'paused') return result({ holdUntil: new Date(Date.now() + PAUSED_MS) });
   } else if (!found.provider_id) {
     const refused = await tx.$queryRaw<unknown[]>`SELECT 1 FROM outbound_intents WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${row.source_key}`} AND status='failed'`;

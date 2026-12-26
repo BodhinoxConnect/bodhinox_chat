@@ -6,7 +6,7 @@ import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
 import { UUID_RE } from '@/lib/contacts/profile';
 import { settleSmsRecipient } from '@/lib/broadcasts/sms-recipient';
 import { getWorkerPrisma } from '@/lib/db/prisma';
-import { settleFallbackStep } from '@/lib/fallback/settle';
+import { lockFallbackContact, settleFallbackStep } from '@/lib/fallback/settle';
 import { SMS_REPORT_JOB } from './config';
 import { smsAdapter, smsWorkerTx } from './connection';
 import { recordSmsOptOut } from './consent';
@@ -68,6 +68,7 @@ export async function handleSmsReportJob(accountId: string, payload: Record<stri
     // Before the SMS row is locked, as in send.ts: a merge locks contacts before SMS.
     if (failure === 'opted_out') await recordSmsOptOut(tx, accountId, async () => (await tx.$queryRaw<{ contact_id: string | null }[]>`
       SELECT contact_id::text AS contact_id FROM sms_messages WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid AND connection_id=${connectionId}::uuid`)[0]?.contact_id ?? null, 'system');
+    await lockFallbackContact(tx, accountId, messageId);
     const [row] = await tx.$queryRaw<{ status: SmsStatus; provider_message_id: string | null }[]>`SELECT status, provider_message_id FROM sms_messages
       WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid AND connection_id=${connectionId}::uuid FOR UPDATE`;
     // Not a row of this workspace and connection, or a report about another attempt of the same row. "Delivered" counts for any attempt: the
