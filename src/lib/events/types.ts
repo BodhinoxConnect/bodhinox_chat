@@ -45,8 +45,20 @@ export const CALL_EVENT_TYPES = [
   'call.transcript_ready',
 ] as const;
 export type CallEventType = (typeof CALL_EVENT_TYPES)[number];
-/** The subject kinds of CALL_EVENT_TYPES; no other event uses them. */
-export const CALL_SUBJECT_KINDS = ['call', 'call_permission'] as const;
+
+/**
+ * AI phone call events (ca2-e). Like the WhatsApp ones: outbound webhooks only, never a rule or a flow. Written by
+ * src/lib/voice once a call has ended and is confirmed; the contact timeline reads voice_calls instead.
+ */
+export const VOICE_EVENT_TYPES = ['voice_call.completed', 'voice_call.missed', 'voice_field.proposed'] as const;
+export type VoiceEventType = (typeof VOICE_EVENT_TYPES)[number];
+
+/** The subject kinds of CALL_EVENT_TYPES and VOICE_EVENT_TYPES; no other event uses them. */
+export const CALL_SUBJECT_KINDS = ['call', 'call_permission', 'voice_call'] as const;
+
+export function isVoiceEventType(value: unknown): value is VoiceEventType {
+  return typeof value === 'string' && (VOICE_EVENT_TYPES as readonly string[]).includes(value);
+}
 
 export function isCallEventType(value: unknown): value is CallEventType {
   return typeof value === 'string' && (CALL_EVENT_TYPES as readonly string[]).includes(value);
