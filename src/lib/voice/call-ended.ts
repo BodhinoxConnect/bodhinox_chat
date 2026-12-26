@@ -58,12 +58,13 @@ export function voiceWebhookData({ type, data, contact_id, occurred_at }: Pick<V
 }
 
 /**
- * Before calls are erased or deleted: their events, and the alerts that lead to them (emergency-alert.ts). Neither goes with the call by
+ * Before calls are erased or deleted: their events, and the alerts that lead to them (emergency-alert.ts), also ones not sent yet. None goes with the call by
  * itself, and those of a caller without a contact are found only by the call. Run it as the worker; `which` as in noteRemovedCalls.
  */
 export async function removeCallEventsTx(tx: TenantTransaction, which: Prisma.Sql): Promise<number> {
-  await tx.$executeRaw`DELETE FROM notifications n USING voice_calls c
-    WHERE ${which} AND n.account_id = c.account_id AND n.dedupe_key = 'voice-alert:' || c.id::text`;
+  for (const table of ['notification_email_queue', 'notification_push_queue', 'notifications'])
+    await tx.$executeRaw`DELETE FROM ${Prisma.raw(table)} n USING voice_calls c
+      WHERE ${which} AND n.account_id = c.account_id AND n.dedupe_key = 'voice-alert:' || c.id::text`;
   return tx.$executeRaw`DELETE FROM domain_events e USING voice_calls c
     WHERE ${which} AND e.account_id = c.account_id AND e.subject_kind = 'voice_call' AND e.subject_id = c.id`;
 }

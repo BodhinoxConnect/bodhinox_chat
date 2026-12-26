@@ -85,12 +85,17 @@ function prompt(call: CallRow, wanted: Map<string, Wanted>, untrustedNote: strin
   ].join('\n');
 }
 
-export async function runVoicePostcall(accountId: string, callId: string, assertLease: () => void = () => {}): Promise<PostcallResult> {
+/** `lastAttempt`: the queue will not run this job again. */
+export async function runVoicePostcall(accountId: string, callId: string, assertLease: () => void = () => {}, lastAttempt = false): Promise<PostcallResult> {
   if (!voiceCaptureEnabled() || !aiDeploymentEnabled()) return 'off';
   const log = (reason: string, error?: unknown) => logAiEvent({ feature: 'voice_postcall', reason, accountId, ...(error === undefined ? {} : { error }) });
-  // The alert must not stop the reading of the call: a failure is only logged.
-  const alert = (danger: boolean) => alertEmergency(accountId, callId, danger).catch((error) => log('check_failed', error));
-  // Again, for turns that came after the call's end.
+  // A failed alert fails the job before anything is stored, so the queue tries again: the stored summary ends it. On the last attempt the
+  // call is read all the same, so that a summary is not lost to alerts that keep failing.
+  const alert = (danger: boolean) => alertEmergency(accountId, callId, danger).catch((error) => {
+    log('check_failed', error);
+    if (!lastAttempt) throw error;
+  });
+  // Again, for turns that came after the call's end. Before the model is asked, so another try costs nothing.
   await alert(false);
   const read = await worker(accountId, async (tx) => {
     const call = await readCall(tx, accountId, callId);
@@ -140,7 +145,7 @@ export async function runVoicePostcall(accountId: string, callId: string, assert
     throw new Error('voice_postcall_provider_error');
   }
   const answer = postcallSchema.safeParse(parseJsonObject(text));
-  // Only a plain yes: a missing or unclear answer is no reason to call a person.
+  // Only a plain yes: a missing or unclear answer is no reason to call a person. What the model cost is settled above, once per call.
   if (answer.success && answer.data.danger === true) await alert(true);
   const summary = answer.success
     ? stripUnlistedUrls(checkOutputClaims(answer.data.summary).sanitized, { urls: [] }).text.replaceAll('\0', '').trim().slice(0, MAX_SUMMARY) : '';

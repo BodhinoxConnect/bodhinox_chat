@@ -19,8 +19,12 @@ import { voiceSensitive } from './safety/sensitive';
 export async function alertEmergency(accountId: string, callId: string, danger = false): Promise<void> {
   try {
     await withTenant({ accountId, role: 'owner' }, async (tx) => {
-      const [call] = await tx.$queryRaw<{ contact_id: string | null }[]>`SELECT c.contact_id::text AS contact_id FROM voice_calls c
+      let [call] = await tx.$queryRaw<{ contact_id: string | null }[]>`SELECT c.contact_id::text AS contact_id FROM voice_calls c
         WHERE c.account_id = ${accountId}::uuid AND c.id = ${callId}::uuid AND c.ended_at IS NOT NULL AND c.channel <> 'web_test' AND ${voiceProvenSql('c')}`;
+      // Nothing else ties the notice of an unknown caller to the call: without the lock, an erasure or delete that ends in between would leave
+      // it behind. Never for a call with a contact: an erasure holds the contact and waits for the call, and the notice waits for the contact.
+      if (call?.contact_id === null) [call] = await tx.$queryRaw<{ contact_id: string | null }[]>`SELECT contact_id::text AS contact_id FROM voice_calls
+        WHERE account_id = ${accountId}::uuid AND id = ${callId}::uuid FOR KEY SHARE`;
       if (!call) return;
       if (!danger) {
         const said = await tx.$queryRaw<{ content: string }[]>`SELECT content FROM voice_call_turns

@@ -7,11 +7,12 @@ vi.mock('@/lib/ai/config', async (original) => ({
   ...await original<typeof import('@/lib/ai/config')>(),
   loadAiConfig: async () => ({ provider: 'openai', model: 'gpt-test', apiKey: 'test', keySource: 'platform' }),
 }));
-const notify = vi.hoisted(() => ({ fail: false }));
+const notify = vi.hoisted(() => ({ fail: false, before: null as null | (() => Promise<void>) }));
 vi.mock('@/lib/inbox/notify', async (original) => {
   const real = await original<typeof import('@/lib/inbox/notify')>();
-  return { ...real, createNotification: (...args: Parameters<typeof real.createNotification>) => {
+  return { ...real, createNotification: async (...args: Parameters<typeof real.createNotification>) => {
     if (notify.fail) throw new Error('refused: words of the call');
+    await notify.before?.();
     return real.createNotification(...args);
   } };
 });
@@ -20,11 +21,17 @@ import { setAiTransportForTests } from '@/lib/ai/generate';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { handleEventDispatchJob } from '@/lib/events/dispatch';
+import { retryCrmLog } from '@/lib/integrations/crm/log';
+import { handleJob } from '@/lib/jobs/handlers';
+import type { Job } from '@/lib/jobs/queue';
+import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { WEBHOOK_SAMPLE_DATA } from '@/lib/webhooks/samples';
 import type { WebhookEvent } from '@/lib/webhooks/events';
-import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls } from '@/test/tenancy/fixtures';
+import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool } from '@/test/tenancy/fixtures';
 import { answered, claimedCall, finish, grantCall, postVoice, q, resetVoice, setUpVoice, turn, VOICE_TEST_SECRET, type VoiceTenant } from '@/test/tenancy/voice';
 import { callEndedTx } from './call-ended';
+import { deleteVoiceCall } from './delete-call';
+import { alertEmergency } from './emergency-alert';
 import { runVoicePostcall } from './postcall';
 import { persistProviderReceipts, receiptDedupeKey } from './provider-receipts';
 import { runVoiceStatus } from './provider-status';
@@ -49,11 +56,11 @@ describe.skipIf(!fixtureDatabaseUrls())('the end of an AI phone call on PostgreS
   afterAll(async () => { setAiTransportForTests(null); await cleanupTenants([a.accountId, b.accountId]); await closeFixture(); await disconnectDatabases(); });
   beforeEach(async () => {
     vi.stubEnv('VOICE_AGENT_ENABLED', 'true'); vi.stubEnv('VOICE_CAPTURE_ENABLED', 'true'); vi.stubEnv('AI_ENABLED', 'true'); vi.stubEnv('VOICE_INTERNAL_SECRET', VOICE_TEST_SECRET);
-    notify.fail = false;
+    notify.fail = false; notify.before = null;
     await resetVoice([a, b]);
     const ids = [[a.accountId, b.accountId]];
     await q("UPDATE account_entitlement_overrides SET features = '{\"voice_agent\":true,\"api_access\":true}' WHERE account_id = ANY($1::uuid[])", ids);
-    for (const table of ['domain_events', 'notifications', 'notification_push_queue', 'notification_email_queue', 'audit_logs']) await q(`DELETE FROM ${table} WHERE account_id = ANY($1::uuid[])`, ids);
+    for (const table of ['domain_events', 'notifications', 'notification_push_queue', 'notification_email_queue', 'notification_preferences', 'crm_sync_log', 'audit_logs', 'usage_events', 'usage_counters', 'ai_usage_log']) await q(`DELETE FROM ${table} WHERE account_id = ANY($1::uuid[])`, ids);
     await q('DELETE FROM jobs WHERE tenant_id = ANY($1::uuid[])', ids);
     await q("UPDATE voice_agent_profiles SET capture_fields = '{name,city}', capture_auto_write = false WHERE account_id = ANY($1::uuid[])", ids);
     answer = { summary: 'Caller asked about prices.', outcome: 'interested', sentiment: 'positive', callback_at: null, danger: false, fields: [] };
@@ -90,6 +97,11 @@ describe.skipIf(!fixtureDatabaseUrls())('the end of an AI phone call on PostgreS
     .map(({ body }) => JSON.parse(body) as { event: WebhookEvent; channel?: string; data: Record<string, unknown> });
   const notices = (t: VoiceTenant) => q<{ user_id: string; type: string; title: string; body: string; link: string; contact_id: string | null; dedupe_key: string }>(
     'SELECT user_id::text, type, title, body, link, contact_id::text, dedupe_key FROM notifications WHERE account_id = $1 ORDER BY user_id', [t.accountId]);
+  const summaries = async (callId: string) => (await q('SELECT 1 FROM voice_call_summaries WHERE call_id = $1', [callId])).length;
+  /** Until a statement of another connection waits for a lock. */
+  const waiting = () => vi.waitFor(async () => {
+    expect(await q("SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")).not.toEqual([]);
+  }, { timeout: 10_000, interval: 50 });
   const admins = (t: VoiceTenant) => [t.users.owner.userId, t.users.admin.userId].sort();
 
   describe('one event and one CRM job per call', () => {
@@ -276,7 +288,7 @@ describe.skipIf(!fixtureDatabaseUrls())('the end of an AI phone call on PostgreS
       await expect(runVoicePostcall(a.accountId, id)).rejects.toThrow('voice_postcall_provider_error');
       expect(await notices(a)).toHaveLength(2);
     });
-    it('an alert that fails stops neither the end of the call, the webhook nor the summary, says nothing of the call, and is tried again', async () => {
+    it('an alert that fails stops neither the end of the call nor the webhook, says nothing of the call, and is tried again', async () => {
       const logged: string[] = [];
       for (const name of ['log', 'info', 'warn', 'error'] as const) vi.spyOn(console, name).mockImplementation((...args) => { logged.push(JSON.stringify(args)); });
       notify.fail = true;
@@ -287,11 +299,109 @@ describe.skipIf(!fixtureDatabaseUrls())('the end of an AI phone call on PostgreS
       const [event] = await events(live.callId);
       await expect(dispatch(a, event)).rejects.toThrow(/^voice_call_check_failed$/);
       expect(await deliveries(a)).toHaveLength(1);
-      expect(await runVoicePostcall(a.accountId, live.callId)).toBe('stored');
+      // The reading of the call waits for the alert, before the model is asked.
+      const asked = vi.fn(async () => ({ text: JSON.stringify(answer), usage: null }));
+      setAiTransportForTests({ chat: asked } as never);
+      await expect(runVoicePostcall(a.accountId, live.callId)).rejects.toThrow(/^voice_call_check_failed$/);
+      expect(asked).not.toHaveBeenCalled();
+      expect(await summaries(live.callId)).toBe(0);
       expect(logged.join()).not.toMatch(/words of the call|want to die/);
       notify.fail = false;
       await dispatch(a, event);
       expect([(await notices(a)).length, (await deliveries(a)).length]).toEqual([2, 1]);
+      expect(await runVoicePostcall(a.accountId, live.callId)).toBe('stored');
+      expect(await notices(a)).toHaveLength(2);
+    });
+    it('what the model found is told on the next try when the alert fails once, and the call is charged once', async () => {
+      await q("UPDATE account_entitlement_overrides SET limits = '{\"ai_messages\":1,\"ai_tokens_monthly\":100000}' WHERE account_id = $1", [a.accountId]);
+      try {
+        answer.danger = true; notify.fail = true;
+        const id = await call(a, { talk: ['He keeps a rope ready', 'I see'] });
+        await expect(runVoicePostcall(a.accountId, id)).rejects.toThrow(/^voice_call_check_failed$/);
+        expect([await summaries(id), await notices(a)]).toEqual([0, []]);
+        const charged = () => q('SELECT metric, quantity, state FROM usage_events WHERE account_id = $1 ORDER BY metric', [a.accountId]);
+        const first = await charged();
+        expect(first.map((e) => [e.metric, e.state])).toEqual([['ai_credit_quarters', 'settled'], ['ai_tokens', 'settled']]);
+        notify.fail = false;
+        expect(await runVoicePostcall(a.accountId, id)).toBe('stored');
+        expect([await summaries(id), (await notices(a)).length]).toEqual([1, 2]);
+        expect(await charged()).toEqual(first);
+        expect(await q('SELECT 1 FROM ai_usage_log WHERE account_id = $1', [a.accountId])).toHaveLength(1);
+      } finally {
+        await q("UPDATE account_entitlement_overrides SET limits = '{}' WHERE account_id = $1", [a.accountId]);
+      }
+    });
+    it.each([['the words', 'I want to die', false], ['the model', 'He keeps a rope ready', true]] as const)('alerts from %s that keep failing: only the last attempt of the job stores the summary without one', async (_from, words, danger) => {
+      const logged: string[] = [];
+      for (const name of ['log', 'info', 'warn', 'error'] as const) vi.spyOn(console, name).mockImplementation((...args) => { logged.push(JSON.stringify(args)); });
+      answer.danger = danger; notify.fail = true;
+      const id = await call(a, { talk: [words, 'I see'] });
+      const attempt = async (n: number) => handleJob((await q<Job>(`INSERT INTO jobs(type, tenant_id, payload, attempts, max_attempts)
+        VALUES('voice.postcall', $1, jsonb_build_object('callId', $2::text), $3, 3) RETURNING *`, [a.accountId, id, n]))[0]);
+      for (const n of [1, 2]) {
+        await expect(attempt(n)).rejects.toThrow(/^voice_call_check_failed$/);
+        expect(await summaries(id)).toBe(0);
+      }
+      await attempt(3);
+      expect([await summaries(id), await notices(a)]).toEqual([1, []]);
+      expect(logged.join()).toContain('check_failed');
+      expect(logged.join()).not.toMatch(/words of the call|want to die|rope|danger/);
+      expect(logged.join()).not.toContain(id);
+    });
+  });
+
+  describe('a call that is removed', () => {
+    const owner = () => ({ accountId: a.accountId, userId: a.users.owner.userId, role: 'owner' as const });
+    const queued = async (callId: string) => Promise.all(['notifications', 'notification_push_queue', 'notification_email_queue'].map(async (table) =>
+      (await q(`SELECT 1 FROM ${table} WHERE dedupe_key = $1`, [`voice-alert:${callId}`])).length));
+    it('takes along alerts that wait to go out by email and push, on erasure and on delete, and leaves those of another call', async () => {
+      await q("INSERT INTO notification_preferences(account_id, user_id, event, in_app, email, push) SELECT account_id, user_id, 'handoff_unassigned', true, true, true FROM account_memberships WHERE account_id = $1 AND role IN ('owner', 'admin')", [a.accountId]);
+      const who = await person(a), talk = ['I want to die'];
+      const [erased, deleted, kept] = [await call(a, { contactId: who.id, talk }), await call(a, { talk }), await call(a, { talk })];
+      for (const id of [erased, deleted, kept]) { await alertEmergency(a.accountId, id); expect(await queued(id)).toEqual([2, 2, 2]); }
+      await runContactErasure(a.accountId, { contactId: who.id });
+      await deleteVoiceCall(owner(), deleted);
+      expect([await queued(erased), await queued(deleted), await queued(kept)]).toEqual([[0, 0, 0], [0, 0, 0], [2, 2, 2]]);
+    });
+    it('leaves no alert when an unknown caller\'s call is deleted while the alert is being written', async () => {
+      const id = await call(a, { talk: ['I want to die'] });
+      let deleting: Promise<void> | undefined;
+      notify.before = async () => { notify.before = null; deleting = deleteVoiceCall(owner(), id); await waiting(); };
+      await alertEmergency(a.accountId, id);
+      await deleting;
+      expect(await q('SELECT 1 FROM voice_calls WHERE id = $1', [id])).toEqual([]);
+      expect(await queued(id)).toEqual([0, 0, 0]);
+    });
+    it('waits for a merge of its contact without a deadlock, also when the merge moves the call', async () => {
+      const keep = await person(a), gone = await person(a), id = await call(a, { contactId: gone.id, talk: ['I want to die'] });
+      await alertEmergency(a.accountId, id);
+      const merge = await fixtureOwnerPool().connect();
+      try {
+        // The order of crm_merge_contacts: both contacts, then their rows, the notices before the calls.
+        await merge.query('BEGIN');
+        await merge.query('SELECT 1 FROM contacts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE', [[keep.id, gone.id]]);
+        await merge.query('UPDATE notifications SET contact_id = $1 WHERE contact_id = $2', [keep.id, gone.id]);
+        const deleted = deleteVoiceCall(owner(), id).then(() => 'ok', (error: unknown) => String(error));
+        await waiting();
+        await merge.query('UPDATE voice_calls SET contact_id = $1 WHERE contact_id = $2', [keep.id, gone.id]);
+        await merge.query('DELETE FROM contacts WHERE id = $1', [gone.id]);
+        await merge.query('COMMIT');
+        expect(await deleted).toBe('ok');
+      } finally {
+        await merge.query('ROLLBACK').catch(() => undefined);
+        merge.release();
+      }
+      expect(await q('SELECT 1 FROM voice_calls WHERE id = $1', [id])).toEqual([]);
+      expect(await queued(id)).toEqual([0, 0, 0]);
+    });
+    it('takes its rows of the CRM log along, so "Try again" finds nothing to leave open, and leaves another call\'s', async () => {
+      const who = await person(a), [id, other] = [await call(a, { contactId: who.id }), await call(a, { contactId: who.id })];
+      const rows: string[] = [];
+      for (const callId of [id, other]) rows.push((await q<{ id: string }>(`INSERT INTO crm_sync_log(account_id, connection_id, kind, dedupe_key, subject_id, contact_id, status, code, settled_at)
+        VALUES($1, $2, 'call_log', $3, $4, $5, 'failed', 'unavailable', now()) RETURNING id::text`, [a.accountId, connections.get(a.accountId), `call_log:${callId}`, callId, who.id]))[0].id);
+      await deleteVoiceCall(owner(), id);
+      expect(await q('SELECT id::text, status FROM crm_sync_log WHERE account_id = $1', [a.accountId])).toEqual([{ id: rows[1], status: 'failed' }]);
+      expect(await retryCrmLog({ ...owner(), sessionId: randomUUID() }, 'hubspot', rows[0])).toBeNull();
     });
   });
 });
