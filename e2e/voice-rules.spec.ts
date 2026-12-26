@@ -133,7 +133,7 @@ test('an agent puts the caller of a call on the list, and sees no complaints', a
   await rules.getByRole('button').click();
   await expect(rules).toHaveAttribute('data-call-rules', 'listed', { timeout: 40_000 });
   await expect(rules).toBeFocused();
-  await expect(rules).toContainText('The number this contact has now is on the list. If it was changed since the call, add the old one by hand.');
+  await expect(rules).toContainText('The number this contact has now is on the list. If it was changed since the call, an admin can add the old one in the calling settings.');
   await expect(rules.getByRole('button')).toHaveCount(0);
   await openCall(page, agentsCall);
   await expect(rules).toContainText('On the do-not-call list');

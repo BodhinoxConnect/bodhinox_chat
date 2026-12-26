@@ -34877,7 +34877,7 @@
         "hint": "If this person wants no more AI calls, put the number on the do-not-call list. Only an admin can take it off again.",
         "add": "Do not call this number",
         "added": "The number is on the do-not-call list",
-        "listedContact": "The number this contact has now is on the list. If it was changed since the call, add the old one by hand.",
+        "listedContact": "The number this contact has now is on the list. If it was changed since the call, an admin can add the old one in the calling settings.",
         "errors": {
           "no_number": "There is no number to put on the do-not-call list: it is hidden or too short.",
           "list_busy": "The list is in use right now. Try again."
