@@ -139,6 +139,7 @@ function ReconciliationRow({ item, onDone, onError }: {
   }
 
   const pairs = detailPairs(item.detail);
+  const all = Object.fromEntries(pairs);
   const canRefetch = !!item.accountId && !NO_REFETCH_KINDS.includes(item.kind);
   return (
     <li className="rounded-group border-border bg-card flex flex-col gap-3 border p-4 sm:p-5">
@@ -160,7 +161,7 @@ function ReconciliationRow({ item, onDone, onError }: {
           {pairs.map(([k, v]) => (
             <div key={k} className="flex min-w-0 gap-2">
               <dt className="text-muted-foreground shrink-0" title={k}>{keyLabel(k)}</dt>
-              <dd className="text-foreground min-w-0 break-all">{detailValue(k, v)}</dd>
+              <dd className="text-foreground min-w-0 break-all">{detailValue(k, v, all)}</dd>
             </div>
           ))}
         </dl>

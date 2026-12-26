@@ -7,7 +7,7 @@
 // nothing typed on the page is lost. The server checks MFA before it does
 // anything, so the refused call had no effect and running it again is safe.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { authFetch } from '@/lib/auth/client';
 
@@ -85,16 +85,20 @@ export async function platformDownload(path: string, body: unknown, retried = fa
 /**
  * GET one console resource when the component opens (and again when `path` changes): the data, an
  * error (the PlatformApiError, or another failure), `retry`, and `refresh`, which keeps the data (and
- * what was typed beside it) until the new answer is here. A slower earlier answer never replaces a later one.
+ * what was typed beside it) until the new answer is here. Only the latest request, or data set after it, may
+ * write: a slower earlier answer, or its failure, is dropped.
  */
 export function usePlatformData<T>(path: string) {
   const [state, setState] = useState<{ path: string; data: T | null; error: unknown }>({ path, data: null, error: null });
   const [attempt, setAttempt] = useState(0);
+  const latest = useRef(0);
   useEffect(() => {
     let live = true;
+    const mine = ++latest.current;
+    const wanted = () => live && mine === latest.current;
     platformApi<T>(path).then(
-      (data) => { if (live) setState({ path, data, error: null }); },
-      (error: unknown) => { if (live) setState({ path, data: null, error: error ?? new Error('failed') }); },
+      (data) => { if (wanted()) setState({ path, data, error: null }); },
+      (error: unknown) => { if (wanted()) setState({ path, data: null, error: error ?? new Error('failed') }); },
     );
     return () => { live = false; };
   }, [path, attempt]);
@@ -103,9 +107,18 @@ export function usePlatformData<T>(path: string) {
     data: current ? state.data : null,
     error: current ? state.error : null,
     /** Replace the data with a server answer (after a save). */
-    setData: (data: T) => setState({ path, data, error: null }),
+    setData: (data: T) => { latest.current++; setState({ path, data, error: null }); },
     retry: () => { setState({ path, data: null, error: null }); setAttempt((n) => n + 1); },
-    refresh: () => platformApi<T>(path).then((data) => setState((now) => (now.path === path ? { path, data, error: null } : now))),
+    /** Rejects when this request failed and none came after it. */
+    refresh: async () => {
+      const mine = ++latest.current;
+      try {
+        const data = await platformApi<T>(path);
+        if (mine === latest.current) setState((now) => (now.path === path ? { path, data, error: null } : now));
+      } catch (error) {
+        if (mine === latest.current) throw error;
+      }
+    },
   };
 }
 

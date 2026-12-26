@@ -25,9 +25,9 @@ vi.mock('@/lib/auth/client', () => ({ authFetch: h.fetch }));
 import type { PlatformVoiceTopup, PlatformVoiceWallet } from '@/types/platform';
 import { WalletDialog, WalletFields, type WalletAction } from './voice-wallet-card';
 
-const TOPUP: PlatformVoiceTopup = { id: '11111111-1111-4111-8111-111111111111', creditPaise: 60_000, chargePaise: 70_800, status: 'paid', refundablePaise: 50_000,
+const TOPUP: PlatformVoiceTopup = { id: '11111111-1111-4111-8111-111111111111', creditPaise: 60_000, chargePaise: 70_800, status: 'paid', leftPaise: 50_000, refundablePaise: 50_000,
   orderId: 'order_test1', paymentId: 'pay_test1', paidAt: '2026-12-20T09:00:00.000Z', createdAt: '2026-12-20T08:59:00.000Z' };
-const WALLET: PlatformVoiceWallet = { walletOn: true, creditMaxPaise: 10_000_000, balancePaise: 60_000, heldPaise: 0, openHolds: 0, dailyCapPaise: null, monthlyCapPaise: null,
+const WALLET: PlatformVoiceWallet = { walletOn: true, creditMaxPaise: 10_000_000, balancePaise: 60_000, heldPaise: 0, openHolds: 0, freeCreditPaise: 10_000, dailyCapPaise: null, monthlyCapPaise: null,
   matches: true, topups: [TOPUP], entries: [] };
 const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const sent = () => h.fetch.mock.calls.map(([, init]) => JSON.parse(init.body));
@@ -81,10 +81,25 @@ describe('the form about the calling balance', () => {
     const refund = form({ action: 'refund', topup: TOPUP });
     refund.type('250', 'Customer asked for it');
     expect(refund.render().all.find((e) => e.props['data-testid'] === 'voice-wallet-dialog-topup')!.props.children).toBe('Dec 20, 2026, 9:00 AM, ₹708.00 with GST, pay_test1');
-    h.fetch.mockResolvedValueOnce(answer(200, { changed: true }));
+    h.fetch.mockResolvedValueOnce(answer(200, { changed: true, balancePaise: 35_000, leftPaise: 20_000 }));
     await refund.render().submit();
     expect(onClose).toHaveBeenLastCalledWith({ sent: true, message: '₹250.00 taken from the balance. Now look at payment pay_test1 in Razorpay\'s own dashboard. '
-      + 'If this refund is already there, do not pay again. If not, refund ₹295.00 (with GST) now.' });
+      + 'If this refund is already there, do not pay again. If not, refund ₹295.00 (with GST) now. '
+      // By what the server says is left, not by what this form knew: someone else refunded another 50 meanwhile.
+      + 'Razorpay must then show ₹472.00 refunded in all for this payment.' });
+  });
+
+  it('takes money only after the choice, and sends it', async () => {
+    const take = form({ action: 'correction' });
+    take.type('100', 'Credit given by mistake');
+    const blocked = () => take.render().all.find((e) => e.props.type === 'submit')!.props.disabled;
+    expect(blocked()).toBe(true);
+    take.render().fields().onTaken('credit');
+    expect(blocked()).toBe(false);
+    h.fetch.mockResolvedValueOnce(answer(200, { changed: true, balancePaise: 50_000, leftPaise: null }));
+    await take.render().submit();
+    expect(sent()[0]).toMatchObject({ action: 'correction', paise: 10_000, fromCredit: true });
+    expect(onClose).toHaveBeenLastCalledWith({ sent: true, message: '₹100.00 taken.' });
   });
 
   it('after a check shows a second payment beside the result, and never says that nothing was paid', async () => {

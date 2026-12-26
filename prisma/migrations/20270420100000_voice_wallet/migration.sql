@@ -101,6 +101,8 @@ CREATE TABLE voice_wallet_ledger (
   seconds integer,
   paise_per_minute bigint,
   topup_id uuid,
+  -- A correction only: staff take back free credit given by mistake. Any other correction takes paid money first, like a call.
+  from_credit boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT voice_wallet_ledger_entry_key UNIQUE (account_id, entry_key),
   CONSTRAINT voice_wallet_ledger_topup_fkey FOREIGN KEY (account_id, topup_id) REFERENCES voice_topups (account_id, id),
@@ -108,6 +110,7 @@ CREATE TABLE voice_wallet_ledger (
   CONSTRAINT voice_wallet_ledger_call_check CHECK (CASE WHEN kind = 'call'
     THEN call_id IS NOT NULL AND COALESCE(seconds, 0) > 0 AND COALESCE(paise_per_minute, 0) > 0
     ELSE call_id IS NULL AND seconds IS NULL AND paise_per_minute IS NULL END),
+  CONSTRAINT voice_wallet_ledger_from_credit_check CHECK (NOT from_credit OR kind = 'correction'),
   CONSTRAINT voice_wallet_ledger_topup_check CHECK ((kind IN ('topup', 'refund')) = (topup_id IS NOT NULL)),
   -- The key says what the row is for, so one top-up or call can never be written twice under two names.
   CONSTRAINT voice_wallet_ledger_key_check CHECK (CASE kind WHEN 'topup' THEN entry_key = 'topup:' || topup_id::text

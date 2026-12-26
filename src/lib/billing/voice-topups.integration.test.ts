@@ -86,6 +86,9 @@ const events = async (id: string) => Number((await all('SELECT count(*) AS n FRO
 const refusal = (promise: Promise<unknown>) => promise.then(() => 'accepted', (e: { code?: string }) => e.code ?? String(e));
 const staffRefund = (id: string, topupId: string, paise: number) =>
   all("SELECT crm_platform_voice_wallet_entry($1,'refund',$2,$3,$4,$5,'Written by a database test')", [id, paise, topupId, randomUUID(), STAFF]);
+/** A call's charge, written as the settling does. */
+const spend = (id: string, paise: number) => all("INSERT INTO voice_wallet_ledger(account_id,kind,amount_paise,entry_key,call_id,seconds,paise_per_minute) VALUES($1,'call',$2,'call:' || $3::text,$3::uuid,60,600)",
+  [id, -paise, randomUUID()]);
 
 describe.skipIf(!db)('Top-ups of the calling balance on PostgreSQL (ca3-a)', { timeout: 60_000 }, () => {
   beforeAll(async () => {
@@ -406,6 +409,33 @@ describe.skipIf(!db)('Top-ups of the calling balance on PostgreSQL (ca3-a)', { t
     expect(await balance(o.accountId)).toBe(CREDIT - 10_000);
   });
 
+  it('a full refund already made at Razorpay has a way out when part of the balance is free credit', async () => {
+    const o = { ...await workspace() }, topup = await startTopup(o, 1000), payment = paid({ amount: 118_000 });
+    await pay({ ...o, ...topup }, payment);
+    const take = (kind: string, paise: number, topupId: string | null = null) => all(
+      'SELECT crm_platform_voice_wallet_entry($1,$2,$3,$4,$5,$6,$7) AS r', [o.accountId, kind, paise, topupId, randomUUID(), STAFF, 'Written by a database test']);
+    await take('credit', 50_000);
+    await spend(o.accountId, 30_000);
+    const tell = () => deliver('refund.processed', topup.orderId, { ...payment, amount_refunded: 118_000 }, { refund: { entity: { id: `rfnd_T${tag}way`, amount: 118_000 } } });
+    expect(await tell()).toBe(200);
+    await work(o.accountId);
+    expect(await items(o.accountId)).toEqual([`topup_refund_unrecorded rfnd_T${tag}way`]);
+    // As the texts say: refund what is possible, take the rest as paid money, resolve the item.
+    const message = (promise: Promise<unknown>) => promise.then(() => 'accepted', (error: Error) => error.message);
+    expect(await message(take('refund', 100_000, topup.topupId))).toBe('wallet_refund_free_credit');
+    expect((await take('refund', 70_000, topup.topupId))[0].r.left_paise).toBe(30_000);
+    expect(await message(take('refund', 100, topup.topupId))).toBe('wallet_refund_free_credit');
+    expect(await message(take('correction', 30_000))).toBe('accepted');
+    // 500 were free, and 300 of the calls are paid from them now that all paid money went back.
+    expect(await balance(o.accountId)).toBe(20_000);
+    const [item] = await all('SELECT id FROM billing_reconciliation_items WHERE account_id=$1', [o.accountId]);
+    expect((await all("SELECT crm_platform_reconciliation_resolve($1,$2,'Taken from the balance by hand') AS ok", [item.id, STAFF]))[0].ok).toBe(true);
+    // Razorpay may tell it again: the item stays resolved and no other one opens.
+    expect(await tell()).toBe(200);
+    await work(o.accountId);
+    expect(await all('SELECT kind, status FROM billing_reconciliation_items WHERE account_id=$1', [o.accountId])).toEqual([{ kind: 'topup_refund_unrecorded', status: 'resolved' }]);
+  });
+
   it('a dispute goes to staff and takes nothing back', async () => {
     const o = await ordered(), payment = paid();
     await pay(o, payment);
@@ -429,9 +459,24 @@ describe.skipIf(!db)('Top-ups of the calling balance on PostgreSQL (ca3-a)', { t
       expect((await runWorkspacePurge(o.accountId, ON)).state).toBe('purged');
       expect((await runWorkspacePurge(empty.accountId, ON)).state).toBe('purged');
       expect(await left(o.accountId)).toEqual({ account_id: null, detail: { workspace_id: o.accountId, balance_paise: CREDIT - 10_000,
-        payments: [{ payment_id: payment.id, left_paise: CREDIT - 10_000 }], uncredited_payment_ids: [] } });
+        payments: [{ payment_id: payment.id, left_paise: CREDIT - 10_000, refundable_paise: CREDIT - 10_000, refundable_with_gst_paise: CHARGE - 11_800 }], uncredited_payment_ids: [] } });
       expect(await left(empty.accountId)).toBeUndefined();
       expect(await all('SELECT 1 FROM voice_wallet_ledger WHERE account_id=$1', [o.accountId])).toEqual([]);
+    });
+
+    it('says what of it may be paid back: no free credit, and one limit for all payments together', async () => {
+      const o = await ordered(), first = paid(), second = paid();
+      await pay(o, first);
+      const again = await startTopup(o, 500);
+      await pay({ ...o, ...again }, second);
+      await all("SELECT crm_platform_voice_wallet_entry($1,'credit',30000,NULL,$2,$3,'Written by a database test')", [o.accountId, randomUUID(), STAFF]);
+      await spend(o.accountId, 40_050);
+      await due(o.accountId);
+      expect((await runWorkspacePurge(o.accountId, ON)).state).toBe('purged');
+      // 59,950 of the paid money are left: whole rupees of it, the newest payment first.
+      expect((await left(o.accountId)).detail).toMatchObject({ balance_paise: 89_950, payments: [
+        { payment_id: second.id, left_paise: 50_000, refundable_paise: 50_000, refundable_with_gst_paise: 59_000 },
+        { payment_id: first.id, left_paise: 50_000, refundable_paise: 9_900, refundable_with_gst_paise: 11_682 }] });
     });
 
     it('never loses a payment that arrives during the purge', async () => {

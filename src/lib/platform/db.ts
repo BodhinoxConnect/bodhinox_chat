@@ -31,6 +31,7 @@ import {
   type PlatformVoiceTopup,
   type PlatformVoiceUsageDay,
   type PlatformVoiceWallet,
+  type VoiceWalletChange,
   type PlatformVoiceWalletEntry,
   type VoiceWalletKind,
   type PlatformVoiceWindow,
@@ -70,7 +71,7 @@ const STATUS: Record<PlatformDbErrorCode, number> = {
   trial_not_extendable: 409,
   unknown_shop_domain: 404, shop_domain_state: 409, invalid_shop_domain_records: 400,
   invalid_voice_price: 400, voice_price_in_past: 400, invalid_wallet_entry: 400, wallet_request_reused: 409, unknown_topup: 404,
-  wallet_refund_too_high: 409, wallet_balance_too_low: 409, wallet_refund_free_credit: 409, wallet_history_differs: 409,
+  wallet_refund_too_high: 409, wallet_balance_too_low: 409, wallet_refund_free_credit: 409, wallet_free_credit_too_low: 409, wallet_history_differs: 409,
 };
 
 /** A refusal raised inside a crm_platform_* function, with its fixed code. */
@@ -426,23 +427,24 @@ export async function platformVoiceWallet(accountId: string): Promise<Omit<Platf
   const text = (v: unknown): string | null => (v == null ? null : String(v));
   const time = (v: unknown): string => new Date(String(v)).toISOString();
   return {
-    balancePaise: num(w.balance_paise), heldPaise: num(w.held_paise), openHolds: num(w.open_holds), dailyCapPaise: maybe(w.daily_cap_paise),
+    balancePaise: num(w.balance_paise), heldPaise: num(w.held_paise), openHolds: num(w.open_holds), freeCreditPaise: num(w.free_credit_paise), dailyCapPaise: maybe(w.daily_cap_paise),
     monthlyCapPaise: maybe(w.monthly_cap_paise), matches: w.matches === true,
     entries: (w.entries as Record<string, unknown>[]).map((e) => ({ seq: num(e.seq), kind: e.kind as PlatformVoiceWalletEntry['kind'], paise: num(e.amount_paise),
-      seconds: maybe(e.seconds), paisePerMinute: maybe(e.paise_per_minute), topupId: text(e.topup_id), createdAt: time(e.created_at) })),
+      seconds: maybe(e.seconds), paisePerMinute: maybe(e.paise_per_minute), topupId: text(e.topup_id), fromCredit: e.from_credit === true, createdAt: time(e.created_at) })),
     topups: (w.topups as Record<string, unknown>[]).map((p) => ({ id: String(p.id), creditPaise: num(p.credit_paise), chargePaise: num(p.charge_paise),
-      status: p.status as PlatformVoiceTopup['status'], refundablePaise: num(p.refundable_paise), orderId: text(p.provider_order_id), paymentId: text(p.provider_payment_id),
+      status: p.status as PlatformVoiceTopup['status'], leftPaise: num(p.left_paise), refundablePaise: num(p.refundable_paise), orderId: text(p.provider_order_id), paymentId: text(p.provider_payment_id),
       paidAt: p.paid_at == null ? null : time(p.paid_at), createdAt: time(p.created_at) })),
   };
 }
 
 /** Staff add or take money (audited in SQL). The same requestId again changes nothing and answers changed: false. */
-export async function platformVoiceWalletEntry(input: { accountId: string; kind: VoiceWalletKind; paise: number; topupId: string | null; requestId: string;
-  adminEmail: string; reason: string }): Promise<{ changed: boolean; balancePaise: number }> {
+export async function platformVoiceWalletEntry(input: { accountId: string; kind: VoiceWalletKind; paise: number; topupId: string | null; fromCredit: boolean;
+  requestId: string; adminEmail: string; reason: string }): Promise<VoiceWalletChange> {
   const rows = await call((db) => db.$queryRaw<{ result: Record<string, unknown> }[]>`
     SELECT crm_platform_voice_wallet_entry(${input.accountId}::uuid, ${input.kind}, ${BigInt(input.paise)}::bigint, ${input.topupId}::uuid,
-      ${input.requestId}::uuid, ${input.adminEmail}, ${input.reason}) AS result`);
-  return { changed: rows[0].result.changed === true, balancePaise: num(rows[0].result.balance_paise) };
+      ${input.requestId}::uuid, ${input.adminEmail}, ${input.reason}, ${input.fromCredit}::boolean) AS result`);
+  const { changed, balance_paise: balance, left_paise: left } = rows[0].result;
+  return { changed: changed === true, balancePaise: num(balance), leftPaise: left == null ? null : num(left) };
 }
 
 /** Failed jobs of the last 7 days, newest first: ids, types and counts only; dismissed failures only when asked. */

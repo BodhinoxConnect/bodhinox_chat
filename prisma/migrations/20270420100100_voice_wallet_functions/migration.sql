@@ -1,14 +1,15 @@
 -- ca3-a: functions for the prepaid calling balance, and the check of the staff items allowed in the migration before.
 --
 -- For the app: crm_voice_minute_price(time), the price that counted then; no row means no price was set.
--- For the worker: crm_voice_call_charge(...), what a call costs or why nothing, the one rule for settling and for the usage report;
+-- For the worker: voice_wallet_free_credit and voice_wallet_refundable, for the note about money left in a deleted workspace;
+--   crm_voice_call_charge(...), what a call costs or why nothing, the one rule for settling and for the usage report;
 --   crm_voice_topup_for_order(order), the workspace of a payment order before a tenant is known; crm_accounts_with_open_voice_holds().
 -- For the platform console: crm_platform_voice_price_set, crm_platform_voice_prices, crm_platform_voice_wallet,
 --   crm_platform_voice_wallet_entry (credit, refund, correction) and crm_platform_voice_usage. Every change needs a reason and writes the
 --   platform audit row. Ids, amounts, times and counts only.
 -- Refusals are fixed codes with ERRCODE 22023: unknown_account, reason_required, invalid_voice_price, voice_price_in_past,
 --   invalid_wallet_entry, wallet_request_reused, unknown_topup, wallet_refund_too_high, wallet_balance_too_low, wallet_refund_free_credit,
---   wallet_history_differs.
+--   wallet_free_credit_too_low, wallet_history_differs.
 -- If it aborts on lock_timeout: prisma migrate resolve --rolled-back 20270420100100_voice_wallet_functions.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
@@ -86,23 +87,33 @@ $$;
 REVOKE ALL ON FUNCTION crm_platform_voice_prices() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION crm_platform_voice_prices() TO bodhinox_platform;
 
--- What may be paid back to a workspace in cash now, over all its top-ups: the balance without the money of open holds and without free
--- credit. Paid money is spent first, so free credit is what stays to the end; free credit that is really used up lowers no later refund.
--- Told entry by entry: a credit adds to the free credit left, and after every entry there is never more of it than the balance. That comes
--- down to: all credits, less the most that spending ever went beyond the paid money. A correction counts like a call: it may take back a
--- payment that was charged back, and money that is gone must not be refunded a second time.
--- One pass over the workspace's ledger in the order of its index, so only staff's own reads and refunds ask it, never a call.
+-- The free credit left in a balance. Paid money is spent first, so free credit is what stays to the end; free credit that is really used up
+-- lowers no later refund. Told entry by entry: a credit adds to it, a correction that takes back free credit lowers it, and after every entry
+-- there is never more of it than the balance. That comes down to: all credits less those corrections, less the most that spending ever went
+-- beyond the paid money. Any other correction counts like a call: it may take back a payment that was charged back, and money that is gone
+-- must not be refunded a second time.
+-- One pass over the workspace's ledger in the order of its index, so only staff's reads and changes and a purge ask it, never a call.
+-- Both functions read with the caller's own rights: a worker sees only the workspace it works for.
+CREATE FUNCTION voice_wallet_free_credit(p_account uuid) RETURNS bigint
+LANGUAGE sql STABLE SECURITY INVOKER SET search_path=public,pg_temp AS $$
+  SELECT COALESCE(sum(r.credit) + LEAST(0, min(r.paid)), 0)::bigint FROM (
+    SELECT CASE WHEN l.kind = 'credit' OR l.from_credit THEN l.amount_paise ELSE 0 END AS credit,
+      sum(CASE WHEN l.kind = 'credit' OR l.from_credit THEN 0 ELSE l.amount_paise END) OVER (ORDER BY l.seq ROWS UNBOUNDED PRECEDING) AS paid
+    FROM voice_wallet_ledger l WHERE l.account_id = p_account) r
+$$;
+REVOKE ALL ON FUNCTION voice_wallet_free_credit(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION voice_wallet_free_credit(uuid) TO bodhinox_worker;
+
+-- What may be paid back to a workspace in cash now, over all its top-ups together: the balance without the money of open holds and without
+-- free credit.
 CREATE FUNCTION voice_wallet_refundable(p_account uuid) RETURNS bigint
 LANGUAGE sql STABLE SECURITY INVOKER SET search_path=public,pg_temp AS $$
-  SELECT GREATEST(0, w.balance_paise
-    - (SELECT COALESCE(sum(h.amount_paise), 0) FROM voice_wallet_holds h WHERE h.account_id = p_account AND h.state = 'open')
-    - (SELECT COALESCE(sum(r.credit) + LEAST(0, min(r.paid)), 0) FROM (
-        SELECT CASE WHEN l.kind = 'credit' THEN l.amount_paise ELSE 0 END AS credit,
-          sum(CASE WHEN l.kind = 'credit' THEN 0 ELSE l.amount_paise END) OVER (ORDER BY l.seq ROWS UNBOUNDED PRECEDING) AS paid
-        FROM voice_wallet_ledger l WHERE l.account_id = p_account) r))::bigint
+  SELECT GREATEST(0, w.balance_paise - voice_wallet_free_credit(p_account)
+    - (SELECT COALESCE(sum(h.amount_paise), 0) FROM voice_wallet_holds h WHERE h.account_id = p_account AND h.state = 'open'))::bigint
   FROM voice_wallets w WHERE w.account_id = p_account
 $$;
 REVOKE ALL ON FUNCTION voice_wallet_refundable(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION voice_wallet_refundable(uuid) TO bodhinox_worker;
 
 -- Null for an unknown workspace. matches: the stored balance equals the sum of the ledger. left_paise of a top-up: its entry less its
 -- refunds; refundable_paise: what a refund may take from it now, in whole rupees. The newest 50 paid top-ups and the newest 50 others, so
@@ -111,10 +122,11 @@ CREATE FUNCTION crm_platform_voice_wallet(p_account uuid) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
   SELECT jsonb_build_object(
     'balance_paise', COALESCE(w.balance_paise, 0), 'held_paise', h.held, 'open_holds', h.open_holds,
+    'free_credit_paise', voice_wallet_free_credit(a.id),
     'daily_cap_paise', w.daily_cap_paise, 'monthly_cap_paise', w.monthly_cap_paise,
     'matches', COALESCE(w.balance_paise, 0) = (SELECT COALESCE(sum(l.amount_paise), 0) FROM voice_wallet_ledger l WHERE l.account_id = a.id),
     'entries', (SELECT COALESCE(jsonb_agg(to_jsonb(e) ORDER BY e.seq DESC), '[]'::jsonb) FROM (
-      SELECT l.seq, l.kind, l.amount_paise, l.call_id, l.seconds, l.paise_per_minute, l.topup_id, l.created_at
+      SELECT l.seq, l.kind, l.amount_paise, l.call_id, l.seconds, l.paise_per_minute, l.topup_id, l.from_credit, l.created_at
       FROM voice_wallet_ledger l WHERE l.account_id = a.id ORDER BY l.seq DESC LIMIT 50) e),
     'topups', (SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.created_at DESC, t.id), '[]'::jsonb) FROM (
       SELECT p.id, p.credit_paise, p.charge_paise, p.status, p.provider_order_id, p.provider_payment_id, p.paid_at, p.created_at, x.left_paise,
@@ -135,12 +147,13 @@ GRANT EXECUTE ON FUNCTION crm_platform_voice_wallet(uuid) TO bodhinox_platform;
 
 -- Staff add or take money. p_paise is always positive; a refund or correction lowers the balance, never below what open holds need.
 -- A refund names a paid top-up of this workspace, is in whole rupees and takes at most what earlier refunds left of it, and never free
--- credit (voice_wallet_refundable). The same request id again changes nothing and returns the first entry with changed = false; with other
+-- credit (voice_wallet_refundable). A correction takes paid money first, like a call, for example after a chargeback; with p_from_credit it
+-- takes back free credit given by mistake, at most what is left of it. Staff never add paid money: what they add is a credit. The same request id again changes nothing and returns the first entry with changed = false; with other
 -- values it is refused. While the balance differs from its history nothing is changed.
 -- Lock order: accounts, the top-up, the wallet, as when a payment is credited. The refund's ledger row locks its top-up through the key, so
 -- without the lock taken here first the two could wait for each other.
 CREATE FUNCTION crm_platform_voice_wallet_entry(p_account uuid, p_kind text, p_paise bigint, p_topup uuid, p_request_id uuid,
-  p_admin_email text, p_reason text) RETURNS jsonb
+  p_admin_email text, p_reason text, p_from_credit boolean DEFAULT false) RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=public,pg_temp AS $$
 DECLARE email text := lower(trim(p_admin_email)); signed bigint := CASE WHEN p_kind = 'credit' THEN p_paise ELSE -p_paise END;
   request_key text := 'staff:' || p_request_id::text; entry voice_wallet_ledger%ROWTYPE; repeated boolean; held bigint; balance bigint;
@@ -148,7 +161,8 @@ BEGIN
   IF email IS NULL OR email NOT LIKE '%@%' THEN RAISE EXCEPTION 'admin email is required'; END IF;
   IF p_reason IS NULL OR char_length(trim(p_reason)) < 10 THEN RAISE EXCEPTION 'reason_required' USING ERRCODE = '22023'; END IF;
   IF p_request_id IS NULL OR p_kind IS NULL OR p_kind NOT IN ('credit', 'refund', 'correction') OR p_paise IS NULL
-     OR p_paise NOT BETWEEN 1 AND 1000000000000 OR (p_kind = 'refund') <> (p_topup IS NOT NULL) OR (p_kind = 'refund' AND p_paise % 100 <> 0) THEN
+     OR p_paise NOT BETWEEN 1 AND 1000000000000 OR (p_kind = 'refund') <> (p_topup IS NOT NULL) OR (p_kind = 'refund' AND p_paise % 100 <> 0)
+     OR p_from_credit IS NULL OR (p_from_credit AND p_kind <> 'correction') THEN
     RAISE EXCEPTION 'invalid_wallet_entry' USING ERRCODE = '22023';
   END IF;
   PERFORM 1 FROM accounts a WHERE a.id = p_account FOR KEY SHARE;
@@ -164,7 +178,7 @@ BEGIN
   SELECT * INTO entry FROM voice_wallet_ledger l WHERE l.account_id = p_account AND l.entry_key = request_key;
   repeated := FOUND;
   IF repeated THEN
-    IF entry.kind <> p_kind OR entry.amount_paise <> signed OR entry.topup_id IS DISTINCT FROM p_topup THEN
+    IF entry.kind <> p_kind OR entry.amount_paise <> signed OR entry.topup_id IS DISTINCT FROM p_topup OR entry.from_credit <> p_from_credit THEN
       RAISE EXCEPTION 'wallet_request_reused' USING ERRCODE = '22023';
     END IF;
   ELSE
@@ -178,17 +192,20 @@ BEGIN
     END IF;
     IF signed < 0 AND balance - held + signed < 0 THEN RAISE EXCEPTION 'wallet_balance_too_low' USING ERRCODE = '22023'; END IF;
     IF p_kind = 'refund' AND p_paise > voice_wallet_refundable(p_account) THEN RAISE EXCEPTION 'wallet_refund_free_credit' USING ERRCODE = '22023'; END IF;
-    INSERT INTO voice_wallet_ledger(account_id, kind, amount_paise, entry_key, topup_id)
-      VALUES (p_account, p_kind, signed, request_key, p_topup) RETURNING * INTO entry;
+    IF p_from_credit AND p_paise > voice_wallet_free_credit(p_account) THEN RAISE EXCEPTION 'wallet_free_credit_too_low' USING ERRCODE = '22023'; END IF;
+    INSERT INTO voice_wallet_ledger(account_id, kind, amount_paise, entry_key, topup_id, from_credit)
+      VALUES (p_account, p_kind, signed, request_key, p_topup, p_from_credit) RETURNING * INTO entry;
     balance := balance + signed;
     PERFORM crm_platform_audit(email, 'voice_wallet.' || p_kind, p_account, entry.seq::text, trim(p_reason),
-      jsonb_build_object('paise', signed, 'topup_id', p_topup, 'request_id', p_request_id));
+      jsonb_build_object('paise', signed, 'topup_id', p_topup, 'request_id', p_request_id)
+        || CASE WHEN p_kind = 'correction' THEN jsonb_build_object('from_free_credit', p_from_credit) ELSE '{}'::jsonb END);
   END IF;
   RETURN jsonb_build_object('changed', NOT repeated, 'seq', entry.seq, 'kind', entry.kind, 'amount_paise', entry.amount_paise,
-    'balance_paise', balance, 'held_paise', held);
+    'balance_paise', balance, 'held_paise', held, 'left_paise', (SELECT sum(l.amount_paise) FROM voice_wallet_ledger l
+      WHERE l.account_id = p_account AND l.topup_id = p_topup));
 END $$;
-REVOKE ALL ON FUNCTION crm_platform_voice_wallet_entry(uuid, text, bigint, uuid, uuid, text, text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION crm_platform_voice_wallet_entry(uuid, text, bigint, uuid, uuid, text, text) TO bodhinox_platform;
+REVOKE ALL ON FUNCTION crm_platform_voice_wallet_entry(uuid, text, bigint, uuid, uuid, text, text, boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION crm_platform_voice_wallet_entry(uuid, text, bigint, uuid, uuid, text, text, boolean) TO bodhinox_platform;
 
 -- One row per day of India time, both ends included, at most 93 days. Three views of the same day, to hold against the bills:
 --   the phone company: provider_calls, provider_seconds and provider_minutes (each call rounded up), from its own reports, a call counted

@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { AuthError } from '@/lib/auth/errors';
 import { checkTopupWithRazorpay, TOPUP_RUPEES, TopupError } from '@/lib/billing/voice-topups';
 import { voiceWalletEnabled } from '@/lib/voice/flag';
-import type { PlatformAdmin, PlatformVoicePrices, PlatformVoiceUsageDay, PlatformVoiceWallet, VoiceTopupCheck } from '@/types/platform';
+import type { PlatformAdmin, PlatformVoicePrices, PlatformVoiceUsageDay, PlatformVoiceWallet, VoiceTopupCheck, VoiceWalletChange } from '@/types/platform';
 import { recordPlatformAudit } from './audit';
 import { platformVoicePrices, platformVoicePriceSet, platformVoiceUsage, platformVoiceWallet, platformVoiceWalletEntry } from './db';
 
@@ -57,18 +57,20 @@ export async function loadVoiceWallet(accountId: string): Promise<PlatformVoiceW
 
 /** POST /api/platform/tenants/:id/voice-wallet body. requestId: made once per form, so a repeat never books twice. */
 const walletSchema = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.enum(['credit', 'correction']), paise, requestId: uuid, reason }),
+  z.strictObject({ action: z.literal('credit'), paise, requestId: uuid, reason }),
+  // No default: staff say each time whether free credit or paid money is taken, because only the second lowers what can be refunded.
+  z.strictObject({ action: z.literal('correction'), fromCredit: z.boolean(), paise, requestId: uuid, reason }),
   z.strictObject({ action: z.literal('refund'), paise: paise.multipleOf(100), topupId: uuid, requestId: uuid, reason }),
   z.strictObject({ action: z.literal('check'), topupId: uuid, reason }),
 ]);
 
 export async function changeVoiceWallet(admin: PlatformAdmin, accountId: string, body: unknown):
-  Promise<{ changed: boolean; balancePaise: number } | VoiceTopupCheck> {
+  Promise<VoiceWalletChange | VoiceTopupCheck> {
   const input = parse(walletSchema, body);
   if (input.action === 'credit' && input.paise > CREDIT_MAX_PAISE) throw new AuthError('credit_too_high', 400, 'credit_too_high');
   if (input.action !== 'check')
     return platformVoiceWalletEntry({ accountId, kind: input.action, paise: input.paise, topupId: input.action === 'refund' ? input.topupId : null,
-      requestId: input.requestId, adminEmail: admin.email, reason: input.reason });
+      fromCredit: input.action === 'correction' && input.fromCredit, requestId: input.requestId, adminEmail: admin.email, reason: input.reason });
   // One row before Razorpay is asked, because money may be added and never without a trace of who asked; and one with the answer.
   const audit = (action: string, detail?: Record<string, unknown>) =>
     recordPlatformAudit({ adminEmail: admin.email, action, accountId, targetRef: input.topupId, reason: input.reason, detail });

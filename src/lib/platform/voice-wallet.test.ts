@@ -38,9 +38,19 @@ describe('balance changes', () => {
 
   it('passes a refund on with the session email and the request id of the form', async () => {
     await change({ ...refund, reason: ` ${REASON} ` });
-    expect(h.db.platformVoiceWalletEntry).toHaveBeenCalledWith({ accountId: ACCOUNT, kind: 'refund', paise: 600, topupId: TOPUP, requestId: REQUEST,
-      adminEmail: ADMIN.email, reason: REASON });
+    expect(h.db.platformVoiceWalletEntry).toHaveBeenCalledWith({ accountId: ACCOUNT, kind: 'refund', paise: 600, topupId: TOPUP, fromCredit: false,
+      requestId: REQUEST, adminEmail: ADMIN.email, reason: REASON });
     expect(h.audit).not.toHaveBeenCalled();
+  });
+
+  it('takes money only with the choice between free credit and paid money', async () => {
+    const take = { action: 'correction', paise: 600, requestId: REQUEST, reason: REASON };
+    for (const body of [take, { ...take, fromCredit: 'true' }, { ...take, action: 'credit', fromCredit: true }, { ...refund, fromCredit: true }])
+      expect(await code(change(body))).toBe('400 invalid');
+    for (const fromCredit of [true, false]) {
+      await change({ ...take, fromCredit });
+      expect(h.db.platformVoiceWalletEntry).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'correction', topupId: null, fromCredit }));
+    }
   });
 
   it('takes only the exact body, in whole paise, and never without a reason', async () => {

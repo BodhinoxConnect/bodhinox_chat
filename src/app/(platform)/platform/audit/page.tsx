@@ -96,6 +96,7 @@ function AuditTrail() {
             {rows.map((row) => {
               const open = expanded === row.id;
               const pairs = detailPairs(row.detail);
+              const all = Object.fromEntries(pairs);
               const workspace = row.targetAccountId ? (
                 <Link href={`/platform/tenants/${row.targetAccountId}`} title={row.targetAccountId}
                   className={cn('text-foreground hover:underline', row.accountName ? 'line-clamp-1 max-w-[14rem]' : 'font-mono text-xs')}>
@@ -149,7 +150,7 @@ function AuditTrail() {
                           {pairs.map(([k, v]) => (
                             <div key={k} className="min-w-0">
                               <dt className="text-footnote text-muted-foreground" title={k}>{keyLabel(k)}</dt>
-                              <dd className="break-words">{detailValue(k, v)}</dd>
+                              <dd className="break-words">{detailValue(k, v, all)}</dd>
                             </div>
                           ))}
                         </dl>

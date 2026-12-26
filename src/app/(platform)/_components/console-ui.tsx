@@ -190,8 +190,8 @@ export function useEnumLabel() {
 }
 
 export const keyLabel = (raw: string) => {
-  // The value is shown in rupees (useDetailValue), so the unit goes from the label: "balance_paise" -> "Balance", "paise" -> "Amount".
-  const key = raw.replace(/(^|[_.])paise$/, (_, before: string) => (before ? '' : 'amount'));
+  // The value is shown as money (useDetailValue), so the unit goes from the label: "balance_paise" -> "Balance", "paise" -> "Amount".
+  const key = raw.replace(/(^|[_.])(?:paise|minor)$/, (_, before: string) => (before ? '' : 'amount'));
   const words = key.split(/[_.]+/).filter(Boolean).map((w) => ACRONYMS[w.toLowerCase()] ?? w.toLowerCase());
   if (words.length === 0) return key;
   if (words[0] === words[0].toLowerCase()) words[0] = words[0].charAt(0).toUpperCase() + words[0].slice(1);
@@ -237,17 +237,27 @@ const ISO_DAY_OR_TIME = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]
 /**
  * An audit or billing detail value in plain words: dates and times in the reader's language, Yes/No,
  * grouped numbers, plan ids as the customer-facing plan name and subscription statuses translated.
- * The key (its last dotted part) decides plan and status, and that an amount is in paise (shown in rupees); anything else stays as stored.
+ * The key (its last dotted part) decides plan and status, and that a number is money: `*_paise` in rupees, `*_minor` in the currency beside
+ * it in `detail` (without one, only the number with its two digits). A list of objects is read out as "Label: value" pairs. Anything else
+ * stays as stored.
  */
 export function useDetailValue() {
   const t = useTranslations('Platform');
   const format = useFormatter();
   const planName = usePlanLabel();
-  const one = (key: string, value: unknown): string => {
+  const money = (key: string, value: number, detail?: Record<string, unknown>) => {
+    if (/(^|[_.])paise$/.test(key)) return format.number(value / 100, { style: 'currency', currency: 'INR' });
+    if (!/(^|[_.])minor$/.test(key)) return format.number(value);
+    const beside = detail?.[key.replace(/[^.]*$/, 'currency')] ?? detail?.currency;
+    return format.number(value / 100, typeof beside === 'string' && /^[A-Z]{3}$/.test(beside) ? { style: 'currency', currency: beside }
+      : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  };
+  const one = (key: string, value: unknown, detail?: Record<string, unknown>): string => {
     if (value === null || value === undefined || value === '') return '-';
     if (typeof value === 'boolean') return t(value ? 'detailYes' : 'detailNo');
-    if (typeof value === 'number') return /(^|[_.])paise$/.test(key) ? format.number(value / 100, { style: 'currency', currency: 'INR' }) : format.number(value);
-    if (Array.isArray(value)) return value.length === 0 ? '-' : value.map((x) => one(key, x)).join(', ');
+    if (typeof value === 'number') return money(key, value, detail);
+    if (Array.isArray(value)) return value.length === 0 ? '-' : value.map((x) => one(key, x, detail)).join(value.some((x) => typeof x === 'object') ? '; ' : ', ');
+    if (typeof value === 'object') return Object.entries(value).map(([k, v]) => `${keyLabel(k)}: ${one(k, v, value as Record<string, unknown>)}`).join(', ');
     if (typeof value !== 'string') return JSON.stringify(value);
     const leaf = key.split('.').pop() ?? key;
     if (/(^|_)plan(_id)?$/.test(leaf)) return planName(value);

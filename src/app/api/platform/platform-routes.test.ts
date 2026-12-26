@@ -287,7 +287,7 @@ describe('platform console routes', () => {
     const wallet = (body: unknown, id = ACCOUNT) => voiceWalletPOST(req(`/api/platform/tenants/${id}/voice-wallet`, body), params(id));
     expect((await wallet(CREDIT, ACCOUNT.toUpperCase())).status).toBe(200);
     expect(h.db.platformVoiceWalletEntry).toHaveBeenCalledWith({ accountId: ACCOUNT, kind: 'credit', paise: 600, topupId: null, requestId: GRANT,
-      adminEmail: ADMIN, reason: CREDIT.reason });
+      fromCredit: false, adminEmail: ADMIN, reason: CREDIT.reason });
     expect(h.assertMutation).toHaveBeenCalledTimes(2);
     const { PlatformDbError } = await vi.importActual<typeof import('@/lib/platform/db')>('@/lib/platform/db');
     for (const [code, status] of [['wallet_request_reused', 409], ['wallet_balance_too_low', 409], ['unknown_topup', 404], ['unknown_account', 404]] as const) {

@@ -111,14 +111,14 @@ describe.skipIf(!fixtureDatabaseUrls() || !platformUrl)('Console: calling balanc
     const body = credit();
     const twice = await Promise.all([post(billing, body), post(billing, body)]);
     expect(twice.map((r) => r.body.changed).sort()).toEqual([false, true]);
-    expect(await post(billing, body)).toEqual({ status: 200, body: { changed: false, balancePaise: 60_000 } });
+    expect(await post(billing, body)).toEqual({ status: 200, body: { changed: false, balancePaise: 60_000, leftPaise: null } });
     expect(await post(billing, { ...body, paise: 60_001 })).toMatchObject({ status: 409, body: { code: 'wallet_request_reused' } });
     expect(await rows()).toBe(1);
     expect(await trail()).toEqual([expect.objectContaining({ admin_email: billing.email.toLowerCase(), action: 'voice_wallet.credit', reason: REASON,
       detail: { paise: 60_000, topup_id: null, request_id: body.requestId } })]);
     expect(await tenantTrail()).toEqual([{ action: 'voice_wallet.credit', user_id: null, email: billing.email.toLowerCase() }]);
-    expect((await post(billing, { ...credit(), action: 'correction', paise: 60_001 })).body.code).toBe('wallet_balance_too_low');
-    expect((await post(boss, { ...credit(), action: 'correction', paise: 1 })).body).toEqual({ changed: true, balancePaise: 59_999 });
+    expect((await post(billing, { ...credit(), action: 'correction', fromCredit: false, paise: 60_001 })).body.code).toBe('wallet_balance_too_low');
+    expect((await post(boss, { ...credit(), action: 'correction', fromCredit: true, paise: 1 })).body).toEqual({ changed: true, balancePaise: 59_999, leftPaise: null });
     // The person's own workspace is untouched.
     expect(await q('SELECT 1 FROM voice_wallet_ledger WHERE account_id=$1', [a.accountId])).toEqual([]);
   });
@@ -127,11 +127,11 @@ describe.skipIf(!fixtureDatabaseUrls() || !platformUrl)('Console: calling balanc
     const paid = await topup('paid');
     const refund = (paise: number) => ({ action: 'refund', paise, topupId: paid.id, requestId: randomUUID(), reason: REASON });
     expect((await post(billing, refund(50_100))).body.code).toBe('wallet_refund_too_high');
-    expect((await post(billing, refund(20_000))).body).toEqual({ changed: true, balancePaise: 89_999 });
+    expect((await post(billing, refund(20_000))).body).toEqual({ changed: true, balancePaise: 89_999, leftPaise: 30_000 });
     expect((await post(billing, refund(30_100))).body.code).toBe('wallet_refund_too_high');
     expect((await post(billing, { ...refund(100), topupId: randomUUID() })).body.code).toBe('unknown_topup');
     // Spend the paid money: the balance that is left is the free credit from before.
-    expect((await post(billing, { action: 'correction', paise: 30_000, requestId: randomUUID(), reason: REASON })).status).toBe(200);
+    expect((await post(billing, { action: 'correction', fromCredit: false, paise: 30_000, requestId: randomUUID(), reason: REASON })).status).toBe(200);
     expect((await read()).topups[0].refundablePaise).toBe(0);
     expect(await post(billing, refund(100))).toMatchObject({ status: 409, body: { code: 'wallet_refund_free_credit' } });
     expect((await post(billing, credit({ paise: 10_000_001 }))).body.code).toBe('credit_too_high');

@@ -92,16 +92,22 @@ async function countWorkspace(tx: TenantTransaction, accountId: string): Promise
 }
 
 /**
- * Money left in the calling balance, or a payment that has not reached it yet, for staff to pay back: the ledger goes with the workspace,
- * the item stays. The purge check holds the workspace row, so no payment or call can move the balance until the commit.
+ * Money left in the calling balance, or a payment that has not reached it yet, for staff to look at: the ledger goes with the workspace, the
+ * item stays. balance_paise may hold free credit, which is never paid back. What may be paid back is refundable_paise of each payment (with
+ * its GST beside it, as Razorpay counts): the payments share one limit, newest first, so their sum is never more than that. The purge check
+ * holds the workspace row, so no payment or call can move the balance until the commit.
  */
 async function recordWalletLeft(tx: TenantTransaction, accountId: string): Promise<void> {
   const [left] = await tx.$queryRaw<{ balance: bigint; payments: unknown[]; waiting: unknown[] }[]>`SELECT
     COALESCE((SELECT w.balance_paise FROM voice_wallets w WHERE w.account_id=${accountId}::uuid), 0) AS balance,
-    (SELECT COALESCE(jsonb_agg(jsonb_build_object('payment_id', p.provider_payment_id, 'left_paise', p.left_paise)), '[]'::jsonb) FROM (
-      SELECT t.provider_payment_id, sum(l.amount_paise) AS left_paise FROM voice_topups t
-      JOIN voice_wallet_ledger l ON l.account_id=t.account_id AND l.topup_id=t.id
-      WHERE t.account_id=${accountId}::uuid GROUP BY t.id HAVING sum(l.amount_paise) > 0 ORDER BY t.paid_at DESC LIMIT 50) p) AS payments,
+    (SELECT COALESCE(jsonb_agg(jsonb_build_object('payment_id', p.provider_payment_id, 'left_paise', p.left_paise,
+        'refundable_paise', p.refundable, 'refundable_with_gst_paise', p.refundable * p.charge_paise / p.credit_paise)), '[]'::jsonb) FROM (
+      SELECT o.*, LEAST(o.left_paise, GREATEST(0, r.whole - (sum(o.left_paise) OVER (ORDER BY o.paid_at DESC, o.id) - o.left_paise)))::bigint AS refundable
+      FROM (SELECT t.id, t.paid_at, t.provider_payment_id, t.charge_paise, t.credit_paise, sum(l.amount_paise)::bigint AS left_paise FROM voice_topups t
+        JOIN voice_wallet_ledger l ON l.account_id=t.account_id AND l.topup_id=t.id
+        WHERE t.account_id=${accountId}::uuid GROUP BY t.id HAVING sum(l.amount_paise) > 0) o
+      CROSS JOIN (SELECT COALESCE(voice_wallet_refundable(${accountId}::uuid), 0) / 100 * 100 AS whole) r
+      ORDER BY o.paid_at DESC, o.id LIMIT 50) p) AS payments,
     (SELECT COALESCE(jsonb_agg(e.payload->>'paymentId'), '[]'::jsonb) FROM (SELECT b.payload FROM billing_events b
       WHERE b.account_id=${accountId}::uuid AND b.type='payment.captured' AND b.processed_at IS NULL LIMIT 50) e) AS waiting`;
   if (!left || (left.balance <= 0 && !left.waiting.length)) return;

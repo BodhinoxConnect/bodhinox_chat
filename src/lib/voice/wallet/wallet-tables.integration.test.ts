@@ -47,10 +47,10 @@ const balance = async (account: string) => Number((await one('SELECT balance_pai
 const entries = async (account: string) => Number((await one('SELECT count(*) AS n FROM voice_wallet_ledger WHERE account_id=$1', [account])).n);
 const ledgerSum = async (account: string) => Number((await one('SELECT COALESCE(sum(amount_paise),0) AS n FROM voice_wallet_ledger WHERE account_id=$1', [account])).n);
 /** Staff add or take money: the only way to give a balance without a payment. */
-const staff = async (account: string, kind: string, paise: number, over: { topup?: string; request?: string; reason?: string } = {}) =>
-  (await run('platform', account, 'SELECT crm_platform_voice_wallet_entry($1,$2,$3,$4,$5,$6,$7) AS r',
-    [account, kind, paise, over.topup ?? null, over.request ?? randomUUID(), STAFF, over.reason ?? REASON])).rows[0].r as
-    { changed: boolean; seq: number; kind: string; amount_paise: number; balance_paise: number; held_paise: number };
+const staff = async (account: string, kind: string, paise: number, over: { topup?: string; request?: string; reason?: string; fromCredit?: boolean } = {}) =>
+  (await run('platform', account, 'SELECT crm_platform_voice_wallet_entry($1,$2,$3,$4,$5,$6,$7,$8) AS r',
+    [account, kind, paise, over.topup ?? null, over.request ?? randomUUID(), STAFF, over.reason ?? REASON, over.fromCredit ?? false])).rows[0].r as
+    { changed: boolean; seq: number; kind: string; amount_paise: number; balance_paise: number; held_paise: number; left_paise: number | null };
 /** Brings the free balance to exactly this much. */
 async function setFree(account: string, paise: number) {
   const now = (await staff(account, 'credit', 1)), extra = now.balance_paise - now.held_paise - paise;
@@ -437,7 +437,46 @@ describe.skipIf(!connectionString)('Calling balance on PostgreSQL (ca3-a)', { ti
         expect(await limits(account)).toEqual({ [id]: 20_000, [second]: 20_000 });
       });
 
-      it('a correction counts like a call, so money taken after a chargeback cannot be paid back again', async () => {
+      it('free credit given by mistake can be taken back as such, and the paid money can still be refunded', async () => {
+        const account = await fresh(), id = await pay(account, 100_000);
+        await staff(account, 'credit', 100_000);
+        const request = randomUUID();
+        expect(await staff(account, 'correction', 100_000, { fromCredit: true, request })).toMatchObject({ changed: true, balance_paise: 100_000, left_paise: null });
+        expect(await limits(account)).toEqual({ [id]: 100_000 });
+        // The choice belongs to the request: again changes nothing, and with the other choice it is another request.
+        expect(await staff(account, 'correction', 100_000, { fromCredit: true, request })).toMatchObject({ changed: false });
+        expect(await refusal(staff(account, 'correction', 100_000, { request }))).toBe('wallet_request_reused');
+        expect(await staff(account, 'refund', 40_000, { topup: id })).toMatchObject({ balance_paise: 60_000, left_paise: 60_000 });
+        expect(await refund(account, id, 60_000)).toBe('accepted');
+      });
+
+      it('takes back only the free credit that is left, and only as a correction', async () => {
+        const account = await fresh(), id = await pay(account, 50_000);
+        const back = (paise: number) => refusal(staff(account, 'correction', paise, { fromCredit: true }));
+        expect(await back(1)).toBe('wallet_free_credit_too_low');
+        await staff(account, 'credit', 50_000);
+        await spend(account, 70_000); // 20,000 of the free credit are used up
+        expect(await back(30_001)).toBe('wallet_balance_too_low');
+        await pay(account, 10_000);
+        expect(await back(30_001)).toBe('wallet_free_credit_too_low');
+        expect(await back(30_000)).toBe('accepted');
+        expect((await limits(account))[id]).toBe(10_000);
+        for (const [kind, over] of [['credit', {}], ['refund', { topup: id }]] as const)
+          expect(await refusal(staff(account, kind, 100, { ...over, fromCredit: true }))).toBe('invalid_wallet_entry');
+      });
+
+      it('a worker reads both amounts of its own workspace only, and nobody else may ask', async () => {
+        const account = await fresh(), other = await fresh();
+        await pay(account, 50_000);
+        await staff(account, 'credit', 10_000);
+        const ask = (role: 'worker' | 'app' | 'platform', scope: string) =>
+          run(role, scope, 'SELECT voice_wallet_free_credit($1)::int AS free, voice_wallet_refundable($1)::int AS refundable', [account]);
+        expect((await ask('worker', account)).rows[0]).toEqual({ free: 10_000, refundable: 50_000 });
+        expect((await ask('worker', other)).rows[0]).toEqual({ free: 0, refundable: null });
+        for (const role of ['app', 'platform'] as const) expect(await outcome(ask(role, account))).toBe(DENIED);
+      });
+
+      it('any other correction counts like a call, so money taken after a chargeback cannot be paid back again', async () => {
         const account = await fresh(), id = await pay(account, 50_000);
         await staff(account, 'credit', 50_000);
         await staff(account, 'correction', 50_000);
@@ -461,11 +500,15 @@ describe.skipIf(!connectionString)('Calling balance on PostgreSQL (ca3-a)', { ti
         for (let round = 0; round < 12; round++) {
           const account = await fresh();
           let money = 0, free = 0, id = '';
-          for (let step = 0; step < 14; step++) {
-            const paise = (1 + random(50)) * 100, what = random(4);
+          for (let step = 0; step < 18; step++) {
+            const paise = (1 + random(50)) * 100, what = random(5);
             if (what === 0) { await staff(account, 'credit', paise); money += paise; free += paise; }
             else if (what === 1) { id = await pay(account, paise); money += paise; }
-            else if (money >= paise) { await (what === 2 ? spend(account, paise) : staff(account, 'correction', paise)); money -= paise; }
+            else if (what === 4) {
+              const mine = staff(account, 'correction', paise, { fromCredit: true });
+              expect(await refusal(mine)).toBe(paise > money ? 'wallet_balance_too_low' : paise > free ? 'wallet_free_credit_too_low' : 'accepted');
+              if (paise <= free) { money -= paise; free -= paise; }
+            } else if (money >= paise) { await (what === 2 ? spend(account, paise) : staff(account, 'correction', paise)); money -= paise; }
             free = Math.min(free, money);
           }
           const last = (await one('SELECT voice_wallet_refundable($1) AS paise', [account])).paise;
@@ -685,10 +728,11 @@ describe.skipIf(!connectionString)('Calling balance on PostgreSQL (ca3-a)', { ti
       { name: 'crm_voice_call_charge', ...worker, definer: false },
       { name: 'crm_voice_minute_price', ...common, definer: false, roles: ['app', 'worker'] },
       { name: 'crm_voice_topup_for_order', ...worker },
+      { name: 'voice_wallet_free_credit', ...worker, definer: false },
       { name: 'voice_wallet_holds_guard', ...trigger },
       { name: 'voice_wallet_ledger_append_only', ...trigger },
       { name: 'voice_wallet_ledger_apply', ...trigger, definer: true },
-      { name: 'voice_wallet_refundable', ...trigger },
+      { name: 'voice_wallet_refundable', ...worker, definer: false },
       { name: 'voice_wallets_balance_guard', ...trigger },
     ]);
   });

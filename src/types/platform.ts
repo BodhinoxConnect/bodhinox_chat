@@ -782,6 +782,8 @@ export interface PlatformVoiceWalletEntry {
   seconds: number | null;
   paisePerMinute: number | null;
   topupId: string | null;
+  /** A correction that took back free credit; any other correction took paid money first. */
+  fromCredit: boolean;
   createdAt: string;
 }
 
@@ -791,6 +793,8 @@ export interface PlatformVoiceTopup {
   /** What was paid, GST included. */
   chargePaise: number;
   status: 'created' | 'paid' | 'failed' | 'expired';
+  /** Its entry less its refunds. */
+  leftPaise: number;
   /** What a refund may take from it now, in whole rupees: never held money, never free credit. The database decides (voice_wallet_refundable). */
   refundablePaise: number;
   /** Razorpay's ids, so that staff find the payment in Razorpay's dashboard. */
@@ -810,11 +814,20 @@ export interface PlatformVoiceWallet {
   balancePaise: number;
   heldPaise: number;
   openHolds: number;
+  /** The part of the balance nobody paid for. */
+  freeCreditPaise: number;
   dailyCapPaise: number | null;
   monthlyCapPaise: number | null;
   matches: boolean;
   entries: PlatformVoiceWalletEntry[];
   topups: PlatformVoiceTopup[];
+}
+
+/** The answer to a credit, correction or refund. leftPaise: what earlier refunds and this one left of the refund's top-up; null for the others. */
+export interface VoiceWalletChange {
+  changed: boolean;
+  balancePaise: number;
+  leftPaise: number | null;
 }
 
 /**
@@ -837,5 +850,5 @@ export const PLATFORM_DB_ERRORS = ['unknown_plan', 'invalid_plan_terms', 'plan_l
   'unknown_shop_domain', 'shop_domain_state', 'invalid_shop_domain_records',
   // ca3-a: the calling balance and its price.
   'invalid_voice_price', 'voice_price_in_past', 'invalid_wallet_entry', 'wallet_request_reused', 'unknown_topup', 'wallet_refund_too_high',
-  'wallet_balance_too_low', 'wallet_refund_free_credit', 'wallet_history_differs'] as const;
+  'wallet_balance_too_low', 'wallet_refund_free_credit', 'wallet_free_credit_too_low', 'wallet_history_differs'] as const;
 export type PlatformDbErrorCode = (typeof PLATFORM_DB_ERRORS)[number];
