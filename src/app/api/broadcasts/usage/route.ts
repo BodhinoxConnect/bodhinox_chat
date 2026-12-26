@@ -1,4 +1,4 @@
-// GET /api/broadcasts/usage — unique contacts campaigns reached in the last 24 hours
+// GET /api/broadcasts/usage — unique contacts WhatsApp campaigns reached in the last 24 hours
 // (any member). Paired with /api/whatsapp/health's daily tier for the campaign header;
 // sends outside campaigns are not counted, so the remaining figure is an estimate.
 
@@ -12,8 +12,9 @@ export async function GET() {
   try {
     const ctx = await getCurrentAccount();
     const [{ contacts }] = await withTenant(tenantOf(ctx), (tx) => tx.$queryRaw<{ contacts: number }[]>`
-      SELECT count(DISTINCT contact_id)::int AS contacts FROM broadcast_recipients
-      WHERE account_id=${ctx.accountId}::uuid AND sent_at > now() - interval '24 hours'`);
+      SELECT count(DISTINCT r.contact_id)::int AS contacts
+      FROM broadcast_recipients r JOIN broadcasts b ON b.account_id=r.account_id AND b.id=r.broadcast_id AND b.channel='whatsapp'
+      WHERE r.account_id=${ctx.accountId}::uuid AND r.sent_at > now() - interval '24 hours'`);
     return NextResponse.json({ campaignContacts24h: contacts }, { headers: { 'Cache-Control': 'private, max-age=60' } });
   } catch (error) {
     return toErrorResponse(error);

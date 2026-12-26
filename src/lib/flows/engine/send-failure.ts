@@ -70,6 +70,8 @@ export function sendFailureCode(err: unknown): string | null {
       case 'FormSendError':
         if (code === 'window_closed') return code;
         return typeof code === 'string' && code !== 'conversation_not_found' ? `form_${code}` : null;
+      // v2.3-b: refused by the provider or by the checks before it. "Too many calls" never gets here: its own job tries again.
+      case 'SmsRefusedError': return typeof code === 'string' ? `sms_${code}` : null;
       default: return null;
     }
   })();

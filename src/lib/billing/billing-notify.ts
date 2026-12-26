@@ -1,4 +1,4 @@
-// Billing notices to a workspace's owners and admins: an in-app notification
+// Billing notices to a workspace's owners, admins and billing admins (billingManager): an in-app notification
 // (type 'billing'), written in the transaction that changes the subscription,
 // and an email queued as a job in that same transaction. The email is sent
 // once through an outbound intent, so a lost SMTP answer is never re-sent.
@@ -7,6 +7,7 @@
 // details or provider ids. Addresses and provider errors are never logged.
 
 import { randomUUID } from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import { authEmailTransport } from '@/lib/auth/email';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
@@ -34,6 +35,15 @@ export interface NoticeValues {
 const dateText = (iso: string | null | undefined, locale?: AppLocale) =>
   iso ? new Date(iso).toLocaleDateString(locale && locale !== 'en' ? intlLocale(locale) : 'en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' }) : '';
 
+/**
+ * SQL boolean over the account_memberships row aliased `m`: this member is told about billing. Owners and admins, and
+ * (v3.2-b) a member whose custom role has billing at Manage, unless 'settings.billing' was taken away from the role or,
+ * by the workspace, from its base role: Plan & usage does not open for them then.
+ */
+export const billingManager = Prisma.sql`(m.role IN ('owner','admin') OR (EXISTS (SELECT 1 FROM account_roles bmr
+  WHERE bmr.account_id=m.account_id AND bmr.id=m.custom_role_id AND bmr.base_role='admin' AND bmr.access->>'billing'='admin')
+    AND NOT member_feature_blocked(m.account_id, m.user_id, m.role, 'settings.billing')))`;
+
 /** Title and body for a notice, in the app's locale (or the given one, for email). */
 export function noticeText(notice: BillingNotice, values: NoticeValues, locale?: AppLocale): { title: string; body: string } {
   const t = locale ? getLocaleT(locale, 'Billing.notices') : getT('Billing.notices');
@@ -46,14 +56,14 @@ export function noticeText(notice: BillingNotice, values: NoticeValues, locale?:
 /**
  * Records a notice inside the caller's worker-role tenant transaction. A
  * repeated dedupe key changes nothing (per member, and for the email job).
- * `userIds` (usage notices, v1.3-e) limits the in-app rows to those owners and admins; the email is unchanged.
+ * `userIds` (usage notices, v1.3-e) limits the in-app rows to those of them; the email is unchanged.
  */
 export async function recordBillingNotice(tx: TenantTransaction, accountId: string, notice: BillingNotice, dedupeKey: string, values: NoticeValues = {},
   userIds?: string[]): Promise<void> {
   if (!UUID.test(accountId) || !DEDUPE.test(dedupeKey)) throw new Error('Invalid billing notice');
   const { title, body } = noticeText(notice, values);
   const admins = await tx.$queryRaw<{ user_id: string }[]>`
-    SELECT user_id::text AS user_id FROM account_memberships WHERE account_id=${accountId}::uuid AND role IN ('owner','admin') LIMIT 200`;
+    SELECT m.user_id::text AS user_id FROM account_memberships m WHERE m.account_id=${accountId}::uuid AND ${billingManager} LIMIT 200`;
   const key = `billing:${dedupeKey}`;
   for (const { user_id } of userIds ? admins.filter((a) => userIds.includes(a.user_id)) : admins)
     await tx.$executeRaw`
@@ -70,8 +80,8 @@ export interface BillingEmailGroup { to: string[]; locale: AppLocale }
 
 /**
  * Recipients, grouped by language: the billing profile's address (in the
- * workspace's language: it may not be a member), else every owner/admin with
- * a profile address, each in their own language (else the workspace's).
+ * workspace's language: it may not be a member), else every owner, admin and
+ * billing admin with a profile address, each in their own language (else the workspace's).
  */
 export async function billingEmailRecipients(accountId: string): Promise<{ groups: BillingEmailGroup[]; workspace: AppLocale }> {
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
@@ -82,7 +92,7 @@ export async function billingEmailRecipients(accountId: string): Promise<{ group
       SELECT pr.email, mp.language, a.default_language AS workspace_language
       FROM account_memberships m JOIN profiles pr ON pr.user_id=m.user_id JOIN accounts a ON a.id=m.account_id
       LEFT JOIN member_preferences mp ON mp.account_id=m.account_id AND mp.user_id=m.user_id
-      WHERE m.account_id=${accountId}::uuid AND m.role IN ('owner','admin') ORDER BY m.created_at LIMIT 20`;
+      WHERE m.account_id=${accountId}::uuid AND ${billingManager} ORDER BY m.created_at LIMIT 20`;
     const rows = admins.map((a) => ({ email: a.email?.trim() ?? '', locale: staffEmailLocale(a.language, a.workspace_language) }));
     return { groups: groupByLocale(rows, workspace), workspace };
   }, getWorkerPrisma());

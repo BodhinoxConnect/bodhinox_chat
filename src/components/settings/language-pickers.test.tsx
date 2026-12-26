@@ -11,7 +11,7 @@ vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react')>();
   const useEffect = (run: () => void) => {
     const key = run.toString();
-    if (!key.includes('syncLocale') && !key.includes('/api/account/workspace')) return;
+    if (!key.includes('syncLocale') && !key.includes('loadGeneral')) return;
     if (h.ran.has(key)) return;
     h.ran.add(key);
     run();

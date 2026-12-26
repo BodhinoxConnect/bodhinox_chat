@@ -11,6 +11,7 @@ import { costCapStillReached } from '@/lib/broadcasts/cost-cap'
 import { campaignCostCapEnabled, type CostCapHit } from '@/lib/broadcasts/cost-cap-flag'
 import { releaseAwaitingCampaignNow } from '@/lib/broadcasts/awaiting-template'
 import { templateApprovalAutosendEnabled } from '@/lib/broadcasts/template-autosend-flag'
+import { smsCampaignsEnabled } from '@/lib/sms/config'
 import { lostVersionUnavailable, versionTemplateUnavailable } from '@/lib/broadcasts/ab-variants'
 import { withTenant, type TenantContext } from '@/lib/db/tenant'
 import { campaignWaitsForQuietHours } from '@/lib/send-guard/campaign'
@@ -43,11 +44,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       const hit = await costCapStillReached({ accountId, userId, role }, id)
       if (hit) return NextResponse.json({ error: COST_CAP_REACHED[hit], code: 'cost_cap', hit }, { status: 409 })
     }
-    const instagram = data.channel === 'instagram'
+    const sms = data.channel === 'sms'
+    // The pass would pause it again at once (lib/broadcasts/sms).
+    if (sms && !smsCampaignsEnabled()) return refused('sms_off', 'SMS campaigns are not available at the moment')
+    // Instagram and SMS campaigns have no WhatsApp number or template to check here; their pass checks their own.
+    const notWhatsapp = sms || data.channel === 'instagram'
     // Its own number (the default when it has none) must be connected: a held
     // campaign stays held, never moved to another number. Instagram campaigns
     // check their account per recipient when they send.
-    if (!instagram) try {
+    if (!notWhatsapp) try {
       await loadSenderConfig(db, accountId, (data.whatsapp_config_id as string | null | undefined) ?? null)
     } catch (numberError) {
       const mapped = broadcastNumberError(numberError)
@@ -57,18 +62,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // Meta refuses every send of a paused, disabled or rejected template: say so instead of resuming
     // into an immediate pause.
     const templateRefused = () => NextResponse.json({ error: 'This campaign\'s template is paused, disabled or rejected in Meta. Resume once Meta approves it again, or duplicate the campaign with an approved template.', code: 'template_unavailable' }, { status: 409 })
-    if (!instagram && typeof data.template_name === 'string' &&
+    if (!notWhatsapp && typeof data.template_name === 'string' &&
       (templateUnavailable((await resolveTemplateRow(db, accountId, data.template_name, data.template_language as string | null)).row) ||
         // An A/B campaign needs every version's template.
         await withTenant({ accountId, userId, role }, (tx) => versionTemplateUnavailable(tx, accountId, id))))
       return templateRefused()
-    const headerMediaUrl = !instagram && typeof body.headerMediaUrl === 'string' ? body.headerMediaUrl.trim() : undefined
+    const headerMediaUrl = !notWhatsapp && typeof body.headerMediaUrl === 'string' ? body.headerMediaUrl.trim() : undefined
     if (headerMediaUrl && headerMediaUrl.length > 2048) return NextResponse.json({ error: 'Invalid media URL' }, { status: 400 })
     // The recipients this request covers, for the confirmation. Uncertain sends are
     // left out: they wait for reconciliation on the campaign page.
     if (scope !== 'pending') await flagLegacyUncertain(db, id)
     // Failed recipients of the version that lost a hold-out test are left out while its template cannot be sent.
-    const lostVersion = scope === 'pending' || instagram ? null
+    const lostVersion = scope === 'pending' || notWhatsapp ? null
       : await withTenant({ accountId, userId, role }, (tx) => lostVersionUnavailable(tx, accountId, id))
     const recipients = (columns: string, options?: { count: 'exact'; head: true }) => {
       const query = db.from('broadcast_recipients').select(columns, options)
@@ -86,10 +91,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (data.status === 'paused' && (data.pause_reason === 'awaiting_template' || data.pause_reason === 'template_changed'))
       return await resumeAwaiting({ accountId, userId, role }, id, data.pause_reason, inScope)
     // Pending rows continue pass after pass; failed rows beyond one pass need another retry.
-    const resuming = scope === 'pending' ? inScope : Math.min(inScope, RESUME_MAX_PER_REQUEST)
+    const resuming = scope === 'pending' || sms ? inScope : Math.min(inScope, RESUME_MAX_PER_REQUEST)
     // ie-a (SEND_GUARD_ENABLED): the pass would only hold people, so the page says that nothing goes out yet. The same
     // people as the pass plans: the oldest ones, up to its cap. Only a wording, so a failed check never stops the request.
-    const waits = !instagram && inScope > 0 && typeof data.template_name === 'string' &&
+    const waits = !notWhatsapp && inScope > 0 && typeof data.template_name === 'string' &&
       await campaignWaitsForQuietHours(db, accountId, id, { name: data.template_name, language: data.template_language as string | null },
         () => recipients('id, contact:contacts(phone,wa_user_id,opted_out_at,blocked_at)')
           .order('created_at', { ascending: true }).order('id', { ascending: true }).range(0, RESUME_MAX_PER_REQUEST - 1)).catch(() => false)

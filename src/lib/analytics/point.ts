@@ -15,7 +15,7 @@ import { conversationVisible } from '@/lib/inbox/visibility-sql';
 import { maskPhonesInText } from '@/lib/inbox/masking';
 import { loadPhoneMask, maskContactIdentifier } from '@/lib/inbox/masking-apply';
 import type { GroupId } from './explore/catalogue';
-import { byMember, chatGroup, chatWhere } from './explore/chats';
+import { byMember, chatGroup, chatWhere, membersWhere } from './explore/chats';
 import { KEY_FORMS } from './explore/keys';
 import { parseWhere } from './explore/where';
 import {
@@ -75,7 +75,7 @@ export async function pointChats(tx: TenantTransaction, member: { accountId: str
     WITH ${factsSql(accountId, range, filters, byMember(name, where), [kind])},
     hit AS (
       SELECT f.cid, max(f.at) AS at FROM facts f ${groupJoin(accountId, group)}
-      WHERE f.f=${kind} ${channelWhere(filters)} AND ${keyExpr(group, range)}=${query.key}${chatWhere(accountId, range, where)} GROUP BY f.cid
+      WHERE f.f=${kind} ${channelWhere(filters)} AND ${keyExpr(group, range)}=${query.key}${chatWhere(accountId, range, where)}${membersWhere(name, where)} GROUP BY f.cid
     )
     SELECT c.id::text AS id, COALESCE(c.channel, 'whatsapp') AS channel, c.status, ct.name, ct.phone, hit.at
     FROM hit JOIN conversations c ON c.account_id=${accountId}::uuid AND c.id=hit.cid

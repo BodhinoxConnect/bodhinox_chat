@@ -9,6 +9,7 @@ import { apiNodeUsesSecrets } from '@/lib/flows/api-request';
 import { secretAttributeKeys } from '@/lib/workspace/attributes';
 import { parseChannelScope, type ValidationIssue } from '@/lib/flows/validate';
 import { copyIssues, triggersForChannel } from '@/lib/flows/copy-to-channel';
+import { flowStepGatedOff } from '@/lib/flows/extra-steps-flag';
 import { webchatFlowsEnabled } from '@/lib/webchat/config';
 import type { FlowTriggerType } from '@/lib/flows/types';
 
@@ -17,6 +18,7 @@ const FLOW_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 class SecretNeedsAdmin extends Error {}
 class WrongChannel extends Error {}
+class StepNotEnabled extends Error {}
 
 /**
  * POST /api/flows/[id]/duplicate — copy a flow and its node graph into a
@@ -34,6 +36,8 @@ class WrongChannel extends Error {}
  * offers, extra triggers included, and lists the rest in `dropped_triggers`;
  * steps the channel lacks stay in the copy and come back in `issues` as
  * errors, so the draft cannot be published until they are replaced.
+ * A05: a flow with a map pin step is not copied while FLOW_EXTRA_STEPS_ENABLED
+ * is off (400 step_not_enabled).
  * The flow and all its steps are written in one transaction.
  *
  * Answers 201 { flow, issues, dropped_triggers }.
@@ -87,6 +91,8 @@ export async function POST(
         throw new SecretNeedsAdmin();
       }
 
+      if (nodes.some((n) => flowStepGatedOff(n.node_type))) throw new StepNotEnabled();
+
       // The asked-for channel, else the source's; never a new 'any'.
       const source = flow.channel_scope === 'instagram' || flow.channel_scope === 'webchat' ? flow.channel_scope : 'whatsapp';
       const channel = target ?? source;
@@ -133,6 +139,7 @@ export async function POST(
   } catch (err) {
     if (err instanceof SecretNeedsAdmin) return NextResponse.json({ error: t('flows.secretNeedsAdmin') }, { status: 403 });
     if (err instanceof WrongChannel) return NextResponse.json({ error: getT('Flows.channelSection')('channelInvalid') }, { status: 400 });
+    if (err instanceof StepNotEnabled) return NextResponse.json({ error: getT('Validation.flows')('stepNotEnabled'), code: 'step_not_enabled' }, { status: 400 });
     // Nothing was written: the transaction rolled back. No database text reaches the browser.
     console.error('Flow duplicate failed', err instanceof Error ? err.name : 'unknown');
     return NextResponse.json({ error: t('flows.insertFailed') }, { status: 500 });

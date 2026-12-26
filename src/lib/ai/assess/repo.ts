@@ -64,7 +64,7 @@ export async function readConversationForAssessment(
   const rows = await tx.$queryRaw<MessageRow[]>`SELECT id::text AS id, sender_type, content_text, created_at FROM messages
     WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid
       AND content_text IS NOT NULL AND btrim(content_text) <> ''
-      AND deleted_by_customer_at IS NULL AND deleted_in_phone_app_at IS NULL
+      AND deleted_by_customer_at IS NULL AND deleted_in_phone_app_at IS NULL AND (interactive_payload->'contacts') IS NULL
     ORDER BY created_at DESC, id DESC LIMIT ${n}`;
   const messages = rows.reverse().map((r) => ({
     id: r.id,

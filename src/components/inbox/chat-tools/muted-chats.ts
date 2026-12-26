@@ -122,10 +122,11 @@ export function resetMutedForTest() {
   listeners.clear();
 }
 
-/** The store key of the signed-in member; null while the chat tools are off. */
+/** The store key of the signed-in member; null while the chat tools are off, and for a custom role without chats. */
 export function useMutedKey(): string | null {
-  const { accountId, user } = useAuth();
+  const { accountId, user, access } = useAuth();
   const { data } = useWorkspaceChannels();
+  if (access?.levels.chats === null) return null;
   return data?.chatTools === true && accountId && user?.id ? `${accountId}:${user.id}` : null;
 }
 

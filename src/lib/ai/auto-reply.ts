@@ -67,6 +67,7 @@ export const MAX_RATE_LIMIT_RETRIES = 5
  * Customer message types the agent can read; media and locations after a text never supersede it. The one exception is a
  * written-out voice note handed to the AI reply (v1.5-b, newestVoiceForAi), which counts like a text.
  * story_reply (Instagram): only a typed reply counts; an emoji reaction to a story never supersedes a text.
+ * Contact cards (A02) are stored as interactive and are nothing to answer: the query leaves them out.
  */
 const AI_READABLE_TYPES = ['text', 'interactive', 'template', 'story_reply']
 const readableRow = (row: { content_type?: string | null; content_text?: string | null }) =>
@@ -178,6 +179,7 @@ export async function dispatchInboundToAiReply(
       type Row = { message_id: string | null; content_type?: string | null; content_text?: string | null }
       const newest = () => db.from('messages').select('message_id, content_type, content_text')
         .eq('conversation_id', conversationId).eq('sender_type', 'customer').in('content_type', AI_READABLE_TYPES)
+        .is('interactive_payload->>contacts', null)
         .order('created_at', { ascending: false }).order('arrival_sequence', { ascending: false })
       let { data: latest, error } = await newest().limit(1).maybeSingle() as { data: Row | null; error: unknown }
       if (!error && latest && !readableRow(latest)) {

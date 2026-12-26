@@ -67,11 +67,11 @@ export function sendScheduledNow(id: string): Promise<unknown> {
     'Could not start the campaign');
 }
 
-/** The workspace time zone (Settings > Workspace), which a campaign's "Send at" is read in. */
-export async function fetchWorkspaceTimeZone(): Promise<string> {
-  const body = await call<{ settings?: { timezone?: unknown } }>('/api/inbox/settings', { method: 'GET', cache: 'no-store' },
+/** The workspace time zone (Settings > Workspace), which a campaign's "Send at" is read in, read fresh. `customRole`: from my-access, as the inbox settings may be closed. */
+export async function fetchWorkspaceTimeZone(customRole = false): Promise<string> {
+  const body = await call<{ settings?: { timezone?: unknown }; time_zone?: unknown }>(customRole ? '/api/account/my-access' : '/api/inbox/settings', { method: 'GET', cache: 'no-store' },
     'Could not load the workspace time zone');
-  const zone = body.settings?.timezone;
+  const zone = customRole ? body.time_zone : body.settings?.timezone;
   if (typeof zone !== 'string' || !zone) throw new Error('Could not load the workspace time zone');
   return zone;
 }

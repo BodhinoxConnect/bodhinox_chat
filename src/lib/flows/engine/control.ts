@@ -289,7 +289,7 @@ export async function startQueuedFlows(row: Record<string, unknown>): Promise<vo
     try {
       const started = await startFlowById({
         accountId, userId: row.user_id as string, contactId: row.contact_id,
-        conversationId: row.conversation_id, flowId, vars: { [START_DEPTH_VAR]: depth },
+        conversationId: row.conversation_id, flowId, vars: { [START_DEPTH_VAR]: depth }, entryLimit: false,
         message: { kind: "text", text: "", meta_message_id: `start-flow:${row.id as string}:${flowId}` },
       });
       if (started.outcome === "started") break;

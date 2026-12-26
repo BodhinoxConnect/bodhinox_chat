@@ -10,7 +10,8 @@
  * Storage is reused, never duplicated: name and default language live on the
  * workspace (PUT /api/account/workspace); time zone is an inbox setting
  * (PUT /api/inbox/settings, sending only the working-hours card's own fields).
- * Everyone reads; owners and admins save.
+ * Everyone reads; owners and admins save. A custom role (v3.2-a) can have one of the two closed: the zone and hours
+ * then follow its chats level, and without chats the zone is only shown.
  * The workspace link name (/w/<slug>) is saved with the name; changing it breaks the old link.
  */
 import { useCallback, useEffect, useState } from 'react';
@@ -27,7 +28,8 @@ import { InlineError } from '@/components/ui/inline-error';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { formatDate } from '@/lib/format/date';
 import { useAuth } from '@/hooks/use-auth';
-import { AreaScope } from '@/hooks/use-area';
+import { AreaScope, useAreaAccess } from '@/hooks/use-area';
+import { useCan } from '@/hooks/use-can';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { authFetch } from '@/lib/auth/client';
 import { regionExample, regionLabel, type RegionFormat } from '@/lib/format/region';
@@ -103,6 +105,18 @@ export function workspaceHoursBody(inbox: WorkspaceInboxSettings, draft: Pick<Dr
   return body;
 }
 
+type GeneralAnswer = { workspace: { name: string; default_language: AppLocale | null; region_format?: RegionFormat | null; slug: string | null }; can_edit: boolean; languages: AppLocale[]; regions?: RegionFormat[] };
+
+/** The workspace, and the inbox settings with its zone and hours: null when a custom role has chats closed. */
+export function loadGeneral(readsInbox: boolean): Promise<[GeneralAnswer, { settings: WorkspaceInboxSettings } | null]> {
+  const read = async (url: string) => {
+    const res = await authFetch(url, { cache: 'no-store' });
+    if (!res.ok) throw new Error();
+    return res.json();
+  };
+  return Promise.all([read('/api/account/workspace'), readsInbox ? read('/api/inbox/settings') : null]);
+}
+
 /** The workspace's time of day and today's open hours, for the card at the top. Ticks once a minute. */
 function useNowIn(timeZone: string | undefined) {
   const locale = useLocale();
@@ -124,12 +138,15 @@ export function WorkspaceSection({ focus }: { focus?: 'currency' } = {}) {
   const tSettings = useTranslations('SettingsRedesign');
   const tLang = useTranslations('SettingsRedesign.languages');
   const tLeave = useTranslations('SettingsRedesign.saveBar');
-  const { accountRole } = useAuth();
+  const { accountRole, access } = useAuth();
   const confirm = useConfirm();
   const router = useRouter();
   const shownLocale = useLocale();
   const reloadWhenSaved = useReloadWhenSaved();
-  const { setTimeZone: followTimeZone } = useWorkspaceTime();
+  const { timeZone: appZone, setTimeZone: followTimeZone } = useWorkspaceTime();
+  // Asks only where a custom role closed chats: everyone else reads both parts, as before.
+  const readsInbox = !useAreaAccess().isClosed('chats');
+  const editsInbox = useCan('edit-settings', 'chats');
 
   const [inbox, setInbox] = useState<WorkspaceInboxSettings | null>(null);
   const [saved, setSaved] = useState<Draft | null>(null);
@@ -148,21 +165,18 @@ export function WorkspaceSection({ focus }: { focus?: 'currency' } = {}) {
 
   useEffect(() => {
     let live = true;
-    Promise.all([
-      authFetch('/api/account/workspace', { cache: 'no-store' }).then((r) => { if (!r.ok) throw new Error(); return r.json(); }),
-      authFetch('/api/inbox/settings', { cache: 'no-store' }).then((r) => { if (!r.ok) throw new Error(); return r.json(); }),
-    ])
-      .then(([ws, ib]: [{ workspace: { name: string; default_language: AppLocale | null; region_format?: RegionFormat | null; slug: string | null }; can_edit: boolean; languages: AppLocale[]; regions?: RegionFormat[] }, { settings: WorkspaceInboxSettings }]) => {
+    loadGeneral(readsInbox)
+      .then(([ws, ib]) => {
         if (!live) return;
         const next: Draft = {
           name: ws.workspace.name,
           slug: ws.workspace.slug ?? '',
           default_language: ws.workspace.default_language,
           region_format: ws.workspace.region_format ?? null,
-          timezone: ib.settings.timezone,
-          working_hours: ib.settings.working_hours ?? {},
+          timezone: ib?.settings.timezone ?? '',
+          working_hours: ib?.settings.working_hours ?? {},
         };
-        setInbox(ib.settings);
+        setInbox(ib?.settings ?? null);
         setSaved(next);
         setDraft(next);
         setCanEdit(ws.can_edit);
@@ -171,7 +185,7 @@ export function WorkspaceSection({ focus }: { focus?: 'currency' } = {}) {
       })
       .catch(() => { if (live) setLoadFailed(true); });
     return () => { live = false; };
-  }, []);
+  }, [readsInbox]);
 
   // The old Currency page's link opens this page at the currency row.
   const loaded = draft !== null;
@@ -181,10 +195,12 @@ export function WorkspaceSection({ focus }: { focus?: 'currency' } = {}) {
 
   const errors: Record<string, FieldError> = draft ? workspaceErrors(draft, saved?.slug) : {};
   if (slugTaken && !errors.slug) errors.slug = 'slugTaken';
-  const dirty = canEdit && !sameDraft(draft, saved);
+  // The zone is an inbox setting: with a custom role its own level decides, whatever the level for the rest.
+  const canEditZone = access ? !!inbox && editsInbox : canEdit;
+  const dirty = (canEdit || canEditZone) && !sameDraft(draft, saved);
 
   const save = useCallback(async () => {
-    if (!draft || !saved || !inbox) return false;
+    if (!draft || !saved) return false;
     if (Object.keys(workspaceErrors(draft, saved.slug)).length) {
       setShowErrors(true);
       toast.error(t('checkFields'));
@@ -221,7 +237,7 @@ export function WorkspaceSection({ focus }: { focus?: 'currency' } = {}) {
         }
         next = { ...next, name: body.workspace.name, slug: body.workspace.slug ?? '', default_language: body.workspace.default_language, region_format: body.workspace.region_format ?? null };
       }
-      if (hoursChanged) {
+      if (inbox && hoursChanged) {
         const res = await authFetch('/api/inbox/settings', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
@@ -264,7 +280,7 @@ export function WorkspaceSection({ focus }: { focus?: 'currency' } = {}) {
 
   const err = (key: string) => (showErrors && errors[key] ? t(`errors.${errors[key]}`) : null);
   const editable = canEdit && !saving;
-  const now = useNowIn(saved?.timezone);
+  const now = useNowIn(saved ? saved.timezone || appZone : undefined);
   const hours = saved?.working_hours ?? {};
   const today = (now && hours[now.day]) ?? [];
   // No hours on any day means the inbox is always open.
@@ -298,7 +314,7 @@ export function WorkspaceSection({ focus }: { focus?: 'currency' } = {}) {
             meta={saved?.slug ? <CopyValue value={`${origin}/w/${saved.slug}`} label={t('link')} /> : null}
             facts={[
               { label: t('localTime'), value: now?.time ?? '—' },
-              { label: t('openToday'), value: openToday },
+              ...(inbox ? [{ label: t('openToday'), value: openToday }] : []),
             ]}
           />
           <SettingsGroup icon={Building2} title={t('detailsTitle')} footer={!canEdit ? t('adminsOnly') : undefined}>
@@ -338,8 +354,8 @@ export function WorkspaceSection({ focus }: { focus?: 'currency' } = {}) {
             <SettingsRow label={tHours('timezone')} hint={t('timezoneHint')} htmlFor="workspace-timezone">
               <TimeZonePicker
                 id="workspace-timezone"
-                value={draft.timezone}
-                disabled={!editable}
+                value={draft.timezone || appZone}
+                disabled={!canEditZone || saving}
                 onChange={(timezone) => setDraft({ ...draft, timezone })}
               />
             </SettingsRow>
@@ -383,7 +399,7 @@ export function WorkspaceSection({ focus }: { focus?: 'currency' } = {}) {
             )}
             <AreaScope area="own"><CurrencyRow /></AreaScope>
             {/* Working hours are edited on Inbox rules only (the same saved setting); this row links there. */}
-            <SettingsRow label={tHours('hours')}>
+            {inbox && <SettingsRow label={tHours('hours')}>
               <div className="flex flex-col items-start">
                 <Button variant="outline" className="min-h-11 sm:min-h-8" render={<Link href="/settings?tab=inbox" onClick={(event) => {
                   // Leaving General with unsaved edits (this form's or the currency row's) drops them; ask first, like the rail does.
@@ -395,7 +411,7 @@ export function WorkspaceSection({ focus }: { focus?: 'currency' } = {}) {
                   {t('hoursEdit')}
                 </Button>
               </div>
-            </SettingsRow>
+            </SettingsRow>}
           </SettingsGroup>
 
           <AddWorkspaceCard />
