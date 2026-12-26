@@ -79,7 +79,8 @@ export function shownInPlace(issue: ValidationIssue, nodeType?: string): boolean
     || (issue.severity === "error" && (
       (nodeType === "collect_input" && field === "skip_if_known")
       || (nodeType === "condition" && /^(rules\.\d+\.)?subject_key$/.test(field))
-      || (nodeType === "send_location" && /^(latitude|name|address)$/.test(field))));
+      || (nodeType === "send_location" && /^(latitude|name|address)$/.test(field))
+      || (nodeType === "send_sms" && /^(sms_template_id|values\..+)$/.test(field))));
 }
 
 export function IssueLine({

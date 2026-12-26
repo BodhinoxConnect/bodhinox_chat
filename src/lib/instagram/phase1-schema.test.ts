@@ -35,7 +35,7 @@ describe('Stage 2A migration inventory', () => {
     expect(latestCheckValues('flows_trigger_type_check').sort()).toEqual([...FLOW_TRIGGER_TYPES].sort());
   });
 
-  it('the flow node check allows every implemented node type (plus the retired http_fetch and the contact card not built yet)', () => {
+  it('the flow node check allows every implemented node type (plus the retired http_fetch, and the contact card step not built yet)', () => {
     const allowed = latestCheckValues('flow_nodes_node_type_check');
     for (const node of IMPLEMENTED_NODE_TYPES) expect(allowed, node).toContain(node);
     expect(allowed.filter((node) => !(IMPLEMENTED_NODE_TYPES as string[]).includes(node))).toEqual(['http_fetch', 'send_contact']);

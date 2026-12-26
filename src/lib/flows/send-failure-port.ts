@@ -8,7 +8,7 @@ export const SEND_FAILURE_NODE_TYPES: ReadonlySet<string> = new Set([
   'send_product', 'send_product_list', 'send_catalog',
   'collect_input', 'ask_media', 'ask_location', 'ask_address',
   'send_form', 'send_card', 'send_gallery',
-  'send_location',
+  'send_location', 'send_sms',
 ]);
 
 /** WhatsApp free-form sends whose sender does not check the 24-hour window itself (forms and catalogue messages do). */

@@ -61,7 +61,7 @@ const TABS: Tab[] = [...MAIN_TABS, ...MORE_STATUSES];
 // (MAX_SALES_CAMPAIGNS in lib/broadcasts/attribution, a server module).
 const SUMMARY_DAYS = 30;
 const SUMMARY_LIMIT = 50;
-type RecentCampaign = Pick<Broadcast, 'id' | 'sent_count' | 'delivered_count' | 'read_count' | 'replied_count'>;
+type RecentCampaign = Pick<Broadcast, 'id' | 'channel' | 'sent_count' | 'delivered_count' | 'read_count' | 'replied_count'>;
 
 /** Each campaign's icon says where it stands; the line under its name says it in words. */
 const STATUS_ICON: Record<BroadcastStatus, LucideIcon> = {
@@ -220,7 +220,7 @@ export default function BroadcastsPage() {
     let live = true;
     void (async () => {
       const since = new Date(Date.now() - SUMMARY_DAYS * 86_400_000).toISOString();
-      const { data } = await createClient().from('broadcasts').select('id,sent_count,delivered_count,read_count,replied_count')
+      const { data } = await createClient().from('broadcasts').select('id,channel,sent_count,delivered_count,read_count,replied_count')
         .gte('created_at', since).order('created_at', { ascending: false }).limit(SUMMARY_LIMIT + 1);
       if (!live) return;
       const rows = (data ?? []) as RecentCampaign[];
@@ -232,8 +232,11 @@ export default function BroadcastsPage() {
   const recentSales = useCampaignSales(useMemo(() => (recent ?? []).map((b) => b.id), [recent]));
   const summary = useMemo(() => {
     if (!recent?.length) return null;
-    const sum = (key: 'sent_count' | 'delivered_count' | 'read_count' | 'replied_count') => recent.reduce((n, b) => n + (b[key] ?? 0), 0);
-    return { sent: sum('sent_count'), delivered: sum('delivered_count'), read: sum('read_count'), replied: sum('replied_count'), sales: addSales(Object.values(recentSales)) };
+    const sum = (key: 'sent_count' | 'delivered_count' | 'read_count' | 'replied_count', of = recent) => of.reduce((n, b) => n + (b[key] ?? 0), 0);
+    // A rate is a share of the campaigns that can have the result: an SMS is never "read", and only WhatsApp answers are counted.
+    const whatsapp = recent.filter((b) => (b.channel ?? 'whatsapp') === 'whatsapp'), readable = recent.filter((b) => b.channel !== 'sms');
+    return { sent: sum('sent_count'), delivered: sum('delivered_count'), read: sum('read_count', readable), readable: sum('sent_count', readable),
+      replied: whatsapp.length ? sum('replied_count', whatsapp) : null, repliable: sum('sent_count', whatsapp), sales: addSales(Object.values(recentSales)) };
   }, [recent, recentSales]);
   const summaryTitle = recentCut ? tc('summary.newest', { count: SUMMARY_LIMIT }) : tc('summary.title');
   const totalPages = Math.ceil(total / PAGE_SIZE);
@@ -337,8 +340,8 @@ export default function BroadcastsPage() {
           {/* One panel; the 1px gaps let the line colour through as hairlines. */}
           <dl className="bg-separator border-separator grid grid-cols-2 gap-px overflow-hidden rounded-group border lg:grid-cols-4">
             <SummaryFigure label={tc('stats.sent')} value={num(summary.sent)} detail={`${tc('stats.delivered')} ${num(summary.delivered)}`} />
-            <SummaryFigure label={tc('summary.readRate')} value={readRate(summary.read, summary.sent)} detail={`${tc('stats.read')} ${num(summary.read)}`} />
-            <SummaryFigure label={tc('stats.replied')} value={num(summary.replied)} detail={readRate(summary.replied, summary.sent)} />
+            <SummaryFigure label={tc('summary.readRate')} value={readRate(summary.read, summary.readable)} detail={`${tc('stats.read')} ${num(summary.read)}`} />
+            <SummaryFigure label={tc('stats.replied')} value={summary.replied === null ? '–' : num(summary.replied)} detail={readRate(summary.replied ?? 0, summary.repliable)} />
             <SummaryFigure label={tc('stats.revenue')} value={revenueText(summary.sales, { compact: true })} detail={`${tc('stats.orders')} ${num(summary.sales.orders)}`} />
           </dl>
         </section>
@@ -445,7 +448,7 @@ export default function BroadcastsPage() {
             const StatusIcon = STATUS_ICON[broadcast.status] ?? Radio;
             const started = broadcastStarted(broadcast.status);
             const pct = sentPercent(broadcast);
-            const instagram = broadcast.channel === 'instagram';
+            const channel = broadcast.channel ?? 'whatsapp';
             return (
               <li
                 key={broadcast.id}
@@ -463,14 +466,14 @@ export default function BroadcastsPage() {
                     {broadcast.name}
                   </Link>
                   <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] text-muted-foreground">
-                    <ChannelDot channel={instagram ? 'instagram' : 'whatsapp'} />
+                    <ChannelDot channel={channel} />
                     <span className="truncate">
                       {broadcastWhen(broadcast, tc, timeZone)}
                       {' · '}
-                      {instagram ? tc('textMessage') : broadcast.template_name}
+                      {channel === 'sms' ? tc('channels.sms') : channel === 'instagram' ? tc('textMessage') : broadcast.template_name}
                       {' · '}
                       {tc('summary.people', { count: broadcast.total_recipients })}
-                      {showSendFrom && !instagram ? ` · ${tn('picker.sendFrom')}: ${sendFromOf(broadcast)}` : ''}
+                      {showSendFrom && channel === 'whatsapp' ? ` · ${tn('picker.sendFrom')}: ${sendFromOf(broadcast)}` : ''}
                     </span>
                   </span>
                   <CampaignLabelChips labels={labels.by_campaign[broadcast.id]} className="mt-1" />
@@ -492,7 +495,7 @@ export default function BroadcastsPage() {
                 </div>
                 {/* Nothing sent yet, nothing to show. */}
                 <div className={cn(FIGURES, 'text-[15px] tabular-nums text-foreground')}>
-                  <span><span className="sr-only">{tc('summary.readRate')} </span>{started ? readRate(broadcast.read_count, broadcast.sent_count) : ''}</span>
+                  <span><span className="sr-only">{tc('summary.readRate')} </span>{started ? (channel === 'sms' ? '–' : readRate(broadcast.read_count, broadcast.sent_count)) : ''}</span>
                   <span><span className="sr-only">{tc('stats.revenue')} </span>{started ? revenueText(sales[broadcast.id], { compact: true }) : ''}</span>
                 </div>
                 <span className="shrink-0">

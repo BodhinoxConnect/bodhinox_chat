@@ -125,14 +125,14 @@ vi.mock('@/lib/data/admin', () => ({
             };
           case 'broadcast_recipients':
             // Two chains land here:
-            //   flagBroadcastReplyIfAny: select().eq().eq().in().order().limit()
+            //   markBroadcastReply:      select().eq(contact).eq(account).eq(channel).in().gte().order().limit()
             //   handleStatusUpdate:      select().eq().maybeSingle(), then
             //                            update().eq()
             return {
               select: () => ({
                 eq: () => ({
-                  eq: () => ({
-                    // Campaign reply lookup: .in(status).gte(sent_at) then the number filter.
+                  // Campaign reply lookup: .in(status).gte(sent_at) then the number filter.
+                  eq: () => ({ eq: () => ({
                     in: () => {
                       const q = {
                         gte: () => q, in: () => q, is: () => q, order: () => q,
@@ -140,7 +140,7 @@ vi.mock('@/lib/data/admin', () => ({
                       };
                       return q;
                     },
-                  }),
+                  }) }),
                   maybeSingle: () =>
                     Promise.resolve({
                       data: h.state.broadcastRecipient,
