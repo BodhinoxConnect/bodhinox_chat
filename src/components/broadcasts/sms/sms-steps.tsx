@@ -270,9 +270,9 @@ export function SmsTimeStep({ time, onChange, scheduled, timeZone, canSchedule, 
         </label>
         {window && (
           <div className="flex flex-wrap items-center gap-2 text-sm text-foreground">
-            <TimePicker label={tc('windowFrom')} value={formatClock(window.start)} onChange={(x) => { const start = parseClock(x); if (start !== null) onChange({ ...time, window: { ...window, start } }); }} className="min-w-0 max-w-32 flex-1" />
+            <TimePicker label={tc('windowFrom')} value={formatClock(window.start)} onChange={(x) => { const start = parseClock(x); if (start !== null) onChange({ ...time, window: { ...window, start } }); }} className="w-32" />
             <span className="text-muted-foreground">{tc('windowTo')}</span>
-            <TimePicker label={tc('windowUntil')} value={formatClock(window.end)} onChange={(x) => { const end = parseClock(x); if (end !== null) onChange({ ...time, window: { ...window, end } }); }} className="min-w-0 max-w-32 flex-1" />
+            <TimePicker label={tc('windowUntil')} value={formatClock(window.end)} onChange={(x) => { const end = parseClock(x); if (end !== null) onChange({ ...time, window: { ...window, end } }); }} className="w-32" />
             <p className="w-full text-xs text-muted-foreground">{sameTimes ? tc('windowSame') : tc('windowZone', { zone: timeZone ?? '' })}</p>
           </div>
         )}
