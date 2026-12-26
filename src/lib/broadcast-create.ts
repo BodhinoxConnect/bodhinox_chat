@@ -1,6 +1,7 @@
 import { authFetch } from '@/lib/auth/client';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
 import type { SendTime } from '@/lib/broadcasts/local-time-flag';
+import type { NumberChoice } from '@/lib/broadcasts/several-numbers-flag';
 import type { MissingValueMode } from '@/lib/broadcasts/personalise-flag';
 import type { ReplyRouting } from '@/lib/broadcasts/reply-routing-flag';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
@@ -46,6 +47,8 @@ export interface BroadcastCreationInput {
   sendWindow?: { start: number; end: number } | null;
   /** A time where each person is, instead of a send window (backlog 92). */
   sendTime?: SendTime | null;
+  /** Several numbers of the sending number's WhatsApp account (backlog 74). */
+  numbers?: NumberChoice | null;
   /** Tag contacts whose message fails (v1.3-p). */
   failedTag?: { tagId: string; onlyNotOnWhatsapp?: boolean } | null;
   /** Pause the campaign before its estimated cost passes this many paise (ie-e). */

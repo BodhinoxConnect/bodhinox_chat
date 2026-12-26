@@ -91,34 +91,27 @@ const movable = (campaign: Campaign) => ['scheduled', 'sending', 'paused'].inclu
   (campaignMultiNumberEnabled() || campaign.number_mode !== null);
 
 export interface CampaignNumber {
-  id: string; name: string | null;
-  /** Only of numbers this member may access. */
-  phone: string | null;
-  people: number; waiting: number;
+  id: string; people: number; waiting: number;
   /** false: disconnected, or Meta refuses its access. */
   works: boolean;
 }
-export interface CampaignNumbersView { mode: string | null; numbers: CampaignNumber[]; targets: Pick<CampaignNumber, 'id' | 'name' | 'phone'>[] }
+export interface CampaignNumbersView { mode: string | null; numbers: CampaignNumber[]; targets: string[] }
 
-/** The campaign page's numbers: who is sent to from which, and where this member may move waiting people. Null: nothing to show. */
+/** The campaign page's numbers: who is sent to from which, and the numbers this member may move waiting people. Null: nothing to show. */
 export async function readCampaignNumbers(scope: TenantContext, broadcastId: string): Promise<CampaignNumbersView | null> {
   return withTenant(scope, async (tx) => {
     const [campaign] = await tx.$queryRaw<Campaign[]>(campaignSql(scope.accountId, broadcastId));
     if (!campaign || (!movable(campaign) && !campaign.number_mode)) return null;
-    const access = await loadChannelAccess(tx, scope);
     const rows = await tx.$queryRaw<CampaignNumber[]>`
-      SELECT w.id::text AS id, w.display_name AS name, w.display_phone_number AS phone, n.people, n.waiting,
+      SELECT w.id::text AS id, n.people, n.waiting,
         (w.status='connected' AND w.access_token<>'' AND w.health_error IS DISTINCT FROM 'token') AS works
       FROM (SELECT ${personNumberSql} AS id, count(*)::int AS people, (count(*) FILTER (WHERE r.status IN ('pending','held')))::int AS waiting
         FROM broadcast_recipients r JOIN broadcasts b ON b.account_id=r.account_id AND b.id=r.broadcast_id
         WHERE r.account_id=${scope.accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid GROUP BY 1) n
       JOIN whatsapp_config w ON w.account_id=${scope.accountId}::uuid AND w.id=n.id
       ORDER BY n.people DESC, w.created_at, w.id`;
-    const usable = movable(campaign) ? await usableNumbers(tx, scope.accountId, access, campaign.number!) : [];
-    const targets = await tx.$queryRaw<{ id: string; name: string | null; phone: string | null }[]>`
-      SELECT id::text AS id, display_name AS name, display_phone_number AS phone FROM whatsapp_config
-      WHERE account_id=${scope.accountId}::uuid AND id = ANY(${usable}::uuid[]) ORDER BY is_default DESC NULLS LAST, created_at, id`;
-    return { mode: campaign.number_mode, numbers: rows.map((row) => ({ ...row, phone: allowsNumber(access, row.id) ? row.phone : null })), targets };
+    const targets = movable(campaign) ? await usableNumbers(tx, scope.accountId, await loadChannelAccess(tx, scope), campaign.number!) : [];
+    return { mode: campaign.number_mode, numbers: rows, targets };
   }, getWorkerPrisma());
 }
 

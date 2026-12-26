@@ -28925,6 +28925,41 @@
       "tooLong": "This campaign needs about {days, number} days with the number's daily limit of {limit, number}; the most is {max, number} days. Choose a smaller audience or raise the limit on the Campaigns page.",
       "offerTooEarly": "The offer ends before the last day of this campaign. Choose a later end, a smaller audience or a higher daily limit."
     },
+    "numbers": {
+      "several": "Several numbers",
+      "title": "Numbers",
+      "hint": "Each person gets the campaign from one number and keeps it. Only connected numbers of the same WhatsApp account as the template can share a campaign.",
+      "metaNote": "Several numbers do not raise Meta's daily limit: Meta counts all numbers of a WhatsApp account together. They spread the speed and the risk of complaints.",
+      "mode": {
+        "one": "One number",
+        "split": "Split evenly over the chosen numbers",
+        "own": "Each person's own number"
+      },
+      "ownHint": "The number of their newest WhatsApp chat with you. Everyone else gets it from {number}.",
+      "people": "{count, plural, one {# person} other {# people}}",
+      "waiting": "{count, plural, one {# still waiting} other {# still waiting}}",
+      "tooFew": "Choose at least one more number.",
+      "mainNotUsable": "The number under \"Send from\" cannot share a campaign. Choose a connected number that you can send from.",
+      "cardTitle": "Numbers of this campaign",
+      "notWorking": "Not connected, or Meta refuses its access.",
+      "move": "Send the remaining people from another number",
+      "dialogTitle": "Send the remaining people of {number} from another number",
+      "dialogBody": "{count, plural, one {# person has not got this campaign yet and will get it from the number you choose. Anyone whose message may already have gone out stays and is listed for review.} other {# people have not got this campaign yet and will get it from the number you choose. Anyone whose message may already have gone out stays and is listed for review.}}",
+      "chooseNumber": "Choose a number",
+      "spamWarning": "Meta limited this number because people blocked or reported its messages. The same message can get the next number limited too. Check the audience and the text first.",
+      "confirm": "Move",
+      "confirmGoOn": "Move and go on",
+      "cancel": "Cancel",
+      "moved": "{count, plural, one {# person moved.} other {# people moved.}}",
+      "review": "{count, plural, one {# person needs review.} other {# people need review.}}",
+      "refused": {
+        "campaign_busy": "This campaign is sending right now. Pause it, wait a minute and try again.",
+        "whatsapp_number_unavailable": "This number cannot be used. Choose another connected number that you can send from.",
+        "products_unavailable": "The products of this campaign are not in that number's catalogue. Choose another number.",
+        "conflict": "Nobody is waiting on this number any more. Reload the page.",
+        "other": "The people could not be moved. Try again."
+      }
+    },
     "sendTime": {
       "title": "Time of day",
       "hint": "The country code of a number tells the person's time zone. If it does not, your workspace's time zone is used.",

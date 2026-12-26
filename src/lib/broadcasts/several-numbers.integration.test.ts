@@ -325,7 +325,7 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign from several numbers, on Pos
       const { id } = await paused();
       const before = await rows(id), done = before.filter((r) => r.status === 'sent');
       const view = await call(pair.a.users.owner, 'GET', id);
-      expect(view.body).toMatchObject({ mode: 'split', targets: [{ id: A }, { id: B }, { id: C }] });
+      expect(view.body).toMatchObject({ mode: 'split', targets: [A, B, C] });
       expect(view.body.numbers.find((n: { id: string }) => n.id === B)).toMatchObject({ people: 3, waiting: 3, works: true });
       expect(await call(pair.a.users.owner, 'POST', id, { from: B, to: C })).toEqual({ status: 200, body: { moved: 3, review: 0 } });
       expect(calls.filter((c) => c.from === C)).toEqual([]);
@@ -422,7 +422,7 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign from several numbers, on Pos
       const before = await rows(id);
       const { agent, viewer } = pair.a.users;
       await only(A, B);
-      expect((await call(agent, 'GET', id)).body).toMatchObject({ targets: [{ id: A }, { id: B }] });
+      expect((await call(agent, 'GET', id)).body).toMatchObject({ targets: [A, B] });
       expect(await call(agent, 'POST', id, { from: B, to: C })).toMatchObject({ status: 400, body: { code: 'whatsapp_number_unavailable' } });
       for (const to of [elsewhere, foreign, B, randomUUID()]) expect((await call(pair.a.users.owner, 'POST', id, { from: B, to })).status).toBe(400);
       expect((await call(pair.a.users.owner, 'POST', id, { from: C, to: A })).status).toBe(409);
@@ -431,9 +431,7 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign from several numbers, on Pos
       expect((await call(pair.b.users.owner, 'GET', id)).status).toBe(404);
       expect((await call(pair.b.users.owner, 'POST', id, { from: B, to: foreign })).status).toBe(404);
       await q('DELETE FROM member_channel_grants WHERE account_id=$1 AND whatsapp_config_id=$2', [pair.a.accountId, B]);
-      const seen = (await call(agent, 'GET', id)).body.numbers as { id: string; phone: string | null }[];
-      expect(seen.find((n) => n.id === B)!.phone).toBeNull();
-      expect(seen.find((n) => n.id === A)!.phone).not.toBeNull();
+      expect((await call(agent, 'GET', id)).body.targets).toEqual([A]);
       expect(await rows(id), 'nobody was moved').toEqual(before);
       expect((await call(agent, 'POST', id, { from: B, to: A })).status).toBe(200);
     });
