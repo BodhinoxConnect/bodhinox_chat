@@ -23,7 +23,7 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { refusedBeforeProvider } from '@/lib/jobs/dispatch';
 import { isDryRun } from '@/lib/runtime/dry-run-guard';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
-import { marketingTemplateOff } from '@/lib/contacts/marketing-off';
+import { marketingRefusal, TEMPLATE_NOT_SYNCED } from '@/lib/contacts/marketing-off';
 import { sendGuardEnabled } from './flag';
 import { readSendGuard, type ActiveSendGuard } from './settings';
 import { contactTimeZone } from './zone';
@@ -33,7 +33,8 @@ export type SendGuardSource = 'campaign' | 'sequence' | 'flow' | 'automation' | 
 export type SendGuardVerdict =
   | { kind: 'allow'; reserved: boolean; taken?: boolean }
   | { kind: 'hold'; until: Date }
-  | { kind: 'skip'; reason: 'marketing_limit' | 'marketing_off' };
+  /** `unsynced`: marketing is off and the template has no local row, so its category is not known. */
+  | { kind: 'skip'; reason: 'marketing_limit' | 'marketing_off'; unsynced?: true };
 
 /** Stored on a campaign recipient the limit skipped (English, like 'Contact opted out'). */
 export const MARKETING_LIMIT_SKIP_MESSAGE = 'Weekly marketing limit reached for this contact';
@@ -73,7 +74,7 @@ export async function checkSendGuard(input: {
   contactId: string | null;
   /** The number the message goes to; read from the contact when left out. */
   phone?: string | null;
-  /** The local template row's category; unknown is never guarded. */
+  /** The local template row's category; none (no row) is never held or counted, only skipped while marketing is off. */
   category: string | null | undefined;
   /** Names this one send across retries and wake-ups. */
   key: string;
@@ -86,7 +87,8 @@ export async function checkSendGuard(input: {
 }): Promise<SendGuardVerdict> {
   const { accountId, contactId, key } = input;
   // Not for a caller that loaded the guard itself: a campaign has its own check, a store offer may hold a utility template.
-  if (input.guard === undefined && !isDryRun() && await marketingTemplateOff(accountId, input.category, input.tx)) return { kind: 'skip', reason: 'marketing_off' };
+  const off = input.guard === undefined && !isDryRun() ? await marketingRefusal(accountId, input.category ? { category: input.category } : null, input.tx) : null;
+  if (off) return { kind: 'skip', reason: 'marketing_off', ...(off.code === TEMPLATE_NOT_SYNCED ? { unsynced: true as const } : {}) };
   if (!sendGuardEnabled() || isDryRun() || input.category?.toUpperCase() !== 'MARKETING') return { kind: 'allow', reserved: false };
   const guard = input.guard !== undefined ? input.guard : await loadActiveSendGuard(accountId, input.tx);
   if (!guard) return { kind: 'allow', reserved: false };

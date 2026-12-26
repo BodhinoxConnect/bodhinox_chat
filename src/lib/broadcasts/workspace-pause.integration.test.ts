@@ -1,6 +1,7 @@
 // S11 on PostgreSQL: a completed category change pauses the scheduled and sending campaigns of that template once, only where
 // the workspace asked for it; the advance notice, another workspace, sent and API campaigns are untouched; Resume before the
-// campaign's time puts it back in the schedule and sends nothing early. Meta is the only fake.
+// campaign's time puts it back in the schedule and sends nothing early. Templates are matched to campaigns as the sender does
+// it, and of two workspaces on one WhatsApp Business account only the connected one is paused. Meta is the only fake.
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,11 +12,13 @@ vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
 }));
 
 import { createAdminClient } from '@/lib/data/admin';
+import { pauseBroadcast } from '@/lib/broadcasts/pause';
 import { databaseAdmin } from '@/lib/automations/admin-client';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { handleJob } from '@/lib/jobs/handlers';
 import { withJobScope } from '@/lib/jobs/scope';
 import { createBroadcast } from '@/lib/whatsapp/broadcast-core';
+import { processWebhook } from '@/lib/whatsapp/process-webhook';
 import { handleTemplateWebhookChange } from '@/lib/whatsapp/template-webhook';
 import {
   cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type TenantFixture, type TenantPair,
@@ -199,5 +202,67 @@ describe.skipIf(!fixtureDatabaseUrls())('pause on a template category change (S1
     await q(`INSERT INTO broadcast_variants(account_id,broadcast_id,position,template_name,template_language) VALUES($1,$2,0,'other','en_US'),($1,$2,1,'promo','en_US')`, [pair.a.accountId, id]);
     await webhook(pair.a, changed);
     expect(await state(id)).toMatchObject({ status: 'paused', pause_reason: 'category_changed' });
+  });
+
+  it('matches the template language as the sender does: en is sent with the en_US copy, unless en has its own', async () => {
+    const bare = await campaign(pair.a), hindi = await campaign(pair.a), version = await campaign(pair.a, { template: 'other' });
+    await q("UPDATE broadcasts SET template_language='en' WHERE id=$1", [bare]);
+    await q("UPDATE broadcasts SET template_language='hi' WHERE id=$1", [hindi]);
+    await q(`INSERT INTO broadcast_variants(account_id,broadcast_id,position,template_name,template_language) VALUES($1,$2,0,'other','en_US'),($1,$2,1,'promo','en')`, [pair.a.accountId, version]);
+    await webhook(pair.a, changed);
+    for (const id of [bare, version]) expect(await state(id)).toMatchObject({ status: 'paused', pause_reason: 'category_changed' });
+    expect(await state(hindi)).toMatchObject({ status: 'sending' });
+    await q("UPDATE broadcasts SET status='sending', pause_reason=NULL WHERE id=ANY($1::uuid[])", [[bare, version]]);
+    await q(`INSERT INTO message_templates(account_id,user_id,name,language,category,status,body_text) VALUES($1,$2,'promo','en','Utility','APPROVED','Hello')`,
+      [pair.a.accountId, pair.a.users.owner.userId]);
+    await webhook(pair.a, changed);
+    for (const id of [bare, version]) expect(await state(id)).toMatchObject({ status: 'sending' });
+    await q("DELETE FROM message_templates WHERE account_id=$1 AND name='promo' AND language='en'", [pair.a.accountId]);
+    await q("UPDATE broadcasts SET status='cancelled' WHERE id=ANY($1::uuid[])", [[bare, hindi, version]]);
+  });
+
+  it('keeps the chosen header link after an ordinary pause too', async () => {
+    const id = await campaign(pair.a), headerMediaUrl = 'https://cdn.example.test/own.jpg';
+    await q("UPDATE jobs SET status='done', payload=payload || $2 WHERE dedupe_key=$1", [`broadcast:${id}:initial`, JSON.stringify({ headerMediaUrl })]);
+    expect(await pauseBroadcast(pair.a.users.agent.context, id)).toBe(true);
+    expect((await resume(pair.a.users.agent, id)).status).toBe(202);
+    expect(await firstJob(id)).toMatchObject({ status: 'pending', payload: { headerMediaUrl } });
+    await q("UPDATE broadcasts SET status='cancelled' WHERE id=$1", [id]);
+  });
+
+  it('pauses only the connected one of two workspaces on one WhatsApp Business account', async () => {
+    const { metaId } = templates.get(`${pair.a.accountId}:promo`)!;
+    const waba = String(Date.now()); // Meta's ids are numbers, unlike the fixture's.
+    await wants(pair.b, true);
+    const mine = await campaign(pair.a), theirs = await campaign(pair.b);
+    // Meta has one template on that account; both workspaces synced it.
+    await q("UPDATE message_templates SET waba_id=$2, meta_template_id=$3 WHERE account_id=ANY($1::uuid[]) AND name='promo'", [[pair.a.accountId, pair.b.accountId], waba, metaId]);
+    const number = async (t: TenantFixture) => (await q('SELECT access_token, status FROM whatsapp_config WHERE id=$1', [t.whatsappConfigId]))[0];
+    const connected = { a: await number(pair.a), b: await number(pair.b) };
+    const connect = (t: TenantFixture, to: { access_token: string; status: string }) =>
+      q('UPDATE whatsapp_config SET waba_id=$2, access_token=$3, status=$4 WHERE id=$1', [t.whatsappConfigId, waba, to.access_token, to.status]);
+    const gone = { access_token: '', status: 'disconnected' };
+    /** Meta's own request: one entry for the business account, whoever uses it here. */
+    const fromMeta = async () => {
+      await processWebhook({ entry: [{ id: waba, time: ++events + 5_000_000, changes: [{ field: 'template_category_update', value: { message_template_id: metaId, ...changed } }] }] } as never);
+      const jobs = await q("SELECT id, type, tenant_id, payload FROM jobs WHERE type='broadcast.category_changed' AND tenant_id=ANY($1::uuid[]) AND status='pending'", [[pair.a.accountId, pair.b.accountId]]);
+      for (const job of jobs) {
+        await handleJob({ ...job, attempts: 1, max_attempts: 5, lease_token: randomUUID() });
+        await q("UPDATE jobs SET status='done' WHERE id=$1", [job.id]);
+      }
+      return jobs.map((job) => job.tenant_id);
+    };
+    await connect(pair.b, gone);
+    await connect(pair.a, connected.a);
+    expect(await fromMeta()).toEqual([pair.a.accountId]);
+    expect(await state(mine)).toMatchObject({ status: 'paused', pause_reason: 'category_changed' });
+    expect(await state(theirs)).toMatchObject({ status: 'sending', pause_reason: null });
+    // The account moved to the other workspace.
+    await q("UPDATE broadcasts SET status='sending', pause_reason=NULL WHERE id=$1", [mine]);
+    await connect(pair.a, gone);
+    await connect(pair.b, connected.b);
+    expect(await fromMeta()).toEqual([pair.b.accountId]);
+    expect(await state(mine)).toMatchObject({ status: 'sending', pause_reason: null });
+    expect(await state(theirs)).toMatchObject({ status: 'paused', pause_reason: 'category_changed' });
   });
 });

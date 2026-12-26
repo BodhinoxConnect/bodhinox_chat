@@ -7,12 +7,13 @@
 // A pause sends nothing and loses nothing: everyone not sent to stays pending, scheduled_at stays, and only a member's Resume
 // goes on. A campaign whose time is still ahead goes back to 'scheduled' then (./pause, unpauseBroadcast).
 import { Prisma } from '@prisma/client';
-import { MARKETING_OFF } from '@/lib/contacts/marketing-off';
+import { MARKETING_OFF, refusalFor, type MarketingRefusal } from '@/lib/contacts/marketing-off';
 import { whatsappConsentSettingsEnabled } from '@/lib/contacts/consent-status-flag';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { createNotification, MAX_NOTIFICATION_RECIPIENTS } from '@/lib/inbox/notify';
 import { workspaceAdmins } from '@/lib/notifications/emit';
+import { pickTemplateRow } from '@/lib/whatsapp/template-body';
 import { versionStillNeeded } from './ab-variants';
 import { campaignCategoryPauseEnabled } from './category-pause-flag';
 import { readPauseOnCategoryChange } from './campaign-settings';
@@ -20,13 +21,26 @@ import { readPauseOnCategoryChange } from './campaign-settings';
 export const CATEGORY_CHANGED_JOB = 'broadcast.category_changed';
 export type WorkspacePauseReason = typeof MARKETING_OFF | 'category_changed';
 
-/** Whether a campaign of this reason kept its place in the schedule and its header link when it was paused. */
-export const isWorkspacePause = (reason: unknown): reason is WorkspacePauseReason => reason === MARKETING_OFF || reason === 'category_changed';
-
-/** Template `t` is what campaign `b` sends, as its own template or as an A/B version somebody may still get. */
-const SENDS_TEMPLATE = Prisma.sql`((t.name=b.template_name AND COALESCE(t.language,'en_US')=COALESCE(b.template_language,'en_US'))
-  OR EXISTS (SELECT 1 FROM broadcast_variants v WHERE v.account_id=b.account_id AND v.broadcast_id=b.id AND v.template_name=t.name
-    AND COALESCE(v.template_language,'en_US')=COALESCE(t.language,'en_US') AND ${versionStillNeeded}))`;
+type TemplateCopy = { id: string; name: string; language: string | null; category: string };
+/**
+ * What the WhatsApp campaigns `b` that match send: their own template and each A/B version somebody may still get, with the
+ * local row the sender would pick for it (undefined when none is stored).
+ */
+async function campaignTemplates(tx: TenantTransaction, accountId: string, match: Prisma.Sql): Promise<{ id: string; template: TemplateCopy | undefined }[]> {
+  const uses = await tx.$queryRaw<{ id: string; name: string; language: string | null }[]>(Prisma.sql`
+    SELECT b.id::text AS id, u.name, u.language FROM broadcasts b CROSS JOIN LATERAL (
+      SELECT b.template_name AS name, b.template_language AS language
+      UNION SELECT v.template_name, v.template_language FROM broadcast_variants v
+        WHERE v.account_id=b.account_id AND v.broadcast_id=b.id AND ${versionStillNeeded}) u
+    WHERE b.account_id=${accountId}::uuid AND b.channel='whatsapp' AND ${match}`);
+  if (!uses.length) return [];
+  const copies = await tx.$queryRaw<TemplateCopy[]>(Prisma.sql`SELECT id::text AS id, name, language, category FROM message_templates
+    WHERE account_id=${accountId}::uuid AND name=ANY(${[...new Set(uses.map((use) => use.name))]}::text[])`);
+  return uses.map((use) => ({ id: use.id, template: pickTemplateRow(copies.filter((copy) => copy.name === use.name), use.language) }));
+}
+/** Refused while marketing is off: a marketing template, or one without a local row (its category is not known). */
+const stoppedByMarketingOff = ({ template }: { template: TemplateCopy | undefined }) => !template || template.category.toUpperCase() === 'MARKETING';
+const withIds = (rows: { id: string }[]) => Prisma.sql`b.id=ANY(${[...new Set(rows.map((row) => row.id))]}::uuid[])`;
 
 /** Pauses the campaigns `b` that match, with an audit row each and one alert to their creators, owners and admins. */
 async function pauseCampaigns(tx: TenantTransaction, accountId: string, reason: WorkspacePauseReason, match: Prisma.Sql): Promise<string[]> {
@@ -45,7 +59,7 @@ async function pauseCampaigns(tx: TenantTransaction, accountId: string, reason: 
     userIds: [...new Set([...await workspaceAdmins(tx, accountId), ...paused.map((row) => row.user_id)])].slice(0, MAX_NOTIFICATION_RECIPIENTS),
     ...(reason === MARKETING_OFF
       ? { event: 'usage_limit' as const, title: 'Campaign paused: marketing messages are off',
-          body: `Marketing messages are switched off for this workspace. ${campaigns} paused. ${pending} Switch them on again, then resume.` }
+          body: `Marketing messages are switched off for this workspace. ${campaigns} paused. ${pending} Switch them on again (or sync a template that is not synced here yet), then resume.` }
       : { event: 'template_rejected' as const, title: 'Campaign paused: template category changed',
           body: `Meta changed the category of a template, which can change its price. ${campaigns} paused. ${pending} Check the template, then resume.` }),
     link: paused.length === 1 ? `/broadcasts/${paused[0].id}` : '/broadcasts',
@@ -55,10 +69,15 @@ async function pauseCampaigns(tx: TenantTransaction, accountId: string, reason: 
   return paused.map((row) => row.id);
 }
 
-/** S10b: the dispatcher was about to send a marketing template while the workspace has them off. */
+/**
+ * S10b: the dispatcher was about to send a marketing template while the workspace has them off. The other campaigns that are
+ * sending one stop with it, so the workspace gets one alert. Another API campaign is left alone: its batches are refused anyway.
+ */
 export async function pauseForMarketingOff(accountId: string, broadcastId: string): Promise<void> {
-  const paused = await withTenant({ accountId, role: 'owner' }, (tx) => pauseCampaigns(tx, accountId, MARKETING_OFF,
-    Prisma.sql`b.id=${broadcastId}::uuid AND b.status='sending'`), getWorkerPrisma());
+  const paused = await withTenant({ accountId, role: 'owner' }, async (tx) => {
+    const others = (await campaignTemplates(tx, accountId, Prisma.sql`b.status='sending' AND b.kind<>'api'`)).filter(stoppedByMarketingOff);
+    return pauseCampaigns(tx, accountId, MARKETING_OFF, Prisma.sql`b.status='sending' AND ${withIds([{ id: broadcastId }, ...others])}`);
+  }, getWorkerPrisma());
   if (paused.length) console.warn('[worker] broadcast paused: marketing messages are off', { broadcastId });
 }
 
@@ -68,19 +87,19 @@ export async function pauseForMarketingOff(accountId: string, broadcastId: strin
  */
 export async function pauseForCategoryChange(accountId: string, templateId: string): Promise<string[]> {
   if (!campaignCategoryPauseEnabled()) return [];
-  return withTenant({ accountId, role: 'owner' }, async (tx) => await readPauseOnCategoryChange(tx, accountId)
-    ? pauseCampaigns(tx, accountId, 'category_changed', Prisma.sql`b.status IN ('scheduled','sending') AND b.kind<>'api' AND b.channel='whatsapp'
-        AND EXISTS (SELECT 1 FROM message_templates t WHERE t.account_id=b.account_id AND t.id=${templateId}::uuid AND ${SENDS_TEMPLATE})`)
-    : [], getWorkerPrisma());
+  return withTenant({ accountId, role: 'owner' }, async (tx) => {
+    if (!await readPauseOnCategoryChange(tx, accountId)) return [];
+    const running = Prisma.sql`b.status IN ('scheduled','sending') AND b.kind<>'api'`;
+    const using = (await campaignTemplates(tx, accountId, running)).filter(({ template }) => template?.id === templateId);
+    return using.length ? pauseCampaigns(tx, accountId, 'category_changed', Prisma.sql`${running} AND ${withIds(using)}`) : [];
+  }, getWorkerPrisma());
 }
 
-/** S10b: whether starting this campaign now would only pause it again, because it sends a marketing template and those are off. */
-export async function campaignMarketingOff(tx: TenantTransaction, accountId: string, broadcastId: string): Promise<boolean> {
-  if (!whatsappConsentSettingsEnabled()) return false;
-  const rows = await tx.$queryRaw<unknown[]>(Prisma.sql`
-    SELECT 1 FROM broadcasts b
-    JOIN consent_settings c ON c.account_id=b.account_id AND NOT c.marketing_enabled
-    JOIN message_templates t ON t.account_id=b.account_id AND upper(t.category)='MARKETING' AND ${SENDS_TEMPLATE}
-    WHERE b.account_id=${accountId}::uuid AND b.id=${broadcastId}::uuid AND b.channel='whatsapp' LIMIT 1`);
-  return rows.length > 0;
+/** S10b: why starting this campaign now would only pause it again (marketing messages are off), or null. */
+export async function campaignMarketingOff(tx: TenantTransaction, accountId: string, broadcastId: string): Promise<MarketingRefusal | null> {
+  if (!whatsappConsentSettingsEnabled()) return null;
+  const [off] = await tx.$queryRaw<unknown[]>`SELECT 1 FROM consent_settings WHERE account_id=${accountId}::uuid AND NOT marketing_enabled`;
+  if (!off) return null;
+  const stopped = (await campaignTemplates(tx, accountId, Prisma.sql`b.id=${broadcastId}::uuid`)).filter(stoppedByMarketingOff);
+  return stopped.length ? refusalFor(stopped.every(({ template }) => template) ? stopped[0].template : null) : null;
 }

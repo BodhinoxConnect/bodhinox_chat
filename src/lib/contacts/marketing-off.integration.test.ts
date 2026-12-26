@@ -1,6 +1,7 @@
 // S10b on PostgreSQL: with marketing switched off no marketing template reaches Meta by any path, a utility one always does,
 // a campaign that was already queued pauses with everyone pending and goes on after Resume, and a save that leaves the two
-// choices out keeps them. Meta is the only fake.
+// choices out keeps them. A template without a local row is refused too while marketing is off, a paused API campaign takes
+// nobody, and the send guard holds and counts nothing for a message that marketing off stops. Meta is the only fake.
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -19,6 +20,7 @@ import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { handleFlowTimer } from '@/lib/flows/engine';
 import { handleJob } from '@/lib/jobs/handlers';
 import { withJobScope } from '@/lib/jobs/scope';
+import { checkSendGuard } from '@/lib/send-guard/guard';
 import { addMessage, createSequence } from '@/lib/sequences/store';
 import { sequenceSubscriptions } from '@/lib/sequences/subscriptions';
 import { runDueSequences } from '@/lib/sequences/worker';
@@ -255,6 +257,156 @@ describe.skipIf(!fixtureDatabaseUrls())('marketing off and API opt-outs (S10b)',
     // Its own campaigns leave them out either way.
     await expect(createBroadcast(createAdminClient({ accountId: A, role: 'owner' }), A, owner().userId,
       { name: 'Offer', templateName: 'promo', recipients: [{ to: `+${p.phone}` }] })).rejects.toMatchObject({ code: 'bad_request' });
+  });
+
+  it('refuses a template that is not synced here while marketing is off, asks to sync it, and sends it as before when it is on', async () => {
+    // 'ghost' was never synced; of 'regional' only another language was, and that one is a utility template.
+    await q(`INSERT INTO message_templates(account_id,user_id,name,language,category,status,body_text)
+      VALUES($1,$2,'regional','hi','Utility','APPROVED','Hello')`, [A, owner().userId]);
+    // A teammate's message pauses the bot in that chat, so the automatic send has its own.
+    const p = await person(), other = await person();
+    const { POST: chat } = await import('@/app/api/whatsapp/send/route');
+    const { POST: api } = await import('@/app/api/v1/messages/route');
+    const { POST: apiCampaign } = await import('@/app/api/v1/broadcasts/route');
+    const fromChat = async (name: string) => callRoute(chat, await signedRequest(owner(), 'POST', '/api/whatsapp/send',
+      { conversation_id: p.conversation, message_type: 'template', template_name: name, template_language: 'en_US' }));
+    const fromApi = (name: string) => callRoute(api, apiKeyRequest(pair.a.apiKey, 'POST', '/api/v1/messages',
+      { to: `+${p.phone}`, type: 'template', template: { name, language: 'en_US' } }));
+    const fromApiCampaign = (name: string) => callRoute(apiCampaign, apiKeyRequest(pair.a.apiKey, 'POST', '/api/v1/broadcasts',
+      { name: 'Offer', template_name: name, template_language: 'en_US', recipients: [{ to: `+${phone()}` }] }));
+    const automatic = (templateName: string) => withJobScope({ accountId: A, role: 'owner' }, () => engineSendTemplate({ accountId: A, userId: owner().userId, conversationId: other.conversation,
+      contactId: other.id, language: 'en_US', params: [], templateName }));
+    const contacts = async () => (await q('SELECT count(*)::int AS n FROM contacts WHERE account_id=$1', [A]))[0].n;
+    const before = await contacts();
+    for (const name of ['ghost', 'regional']) {
+      const refused = await fromChat(name);
+      expect(refused.status, name).toBe(409);
+      expect(await refused.json()).toMatchObject({ code: 'template_not_synced', error: expect.stringContaining('Sync this template') });
+      for (const send of [fromApi, fromApiCampaign]) {
+        const answer = await send(name);
+        expect(answer.status, name).toBe(409);
+        expect(await answer.json()).toMatchObject({ error: { code: 'template_not_synced', message: expect.stringContaining('Sync this template') } });
+      }
+      await expect(automatic(name)).rejects.toMatchObject({ reason: 'marketing_off', message: expect.stringContaining('Sync this template') });
+    }
+    expect(await contacts()).toBe(before);
+    expect(meta.send).not.toHaveBeenCalled();
+
+    await choose(true);
+    for (const name of ['ghost', 'regional']) {
+      expect((await fromChat(name)).status, name).toBe(200);
+      expect((await fromApi(name)).status, name).toBeLessThan(300);
+      expect((await fromApiCampaign(name)).status, name).toBe(202);
+      await automatic(name);
+    }
+    expect(meta.send).toHaveBeenCalledTimes(6);
+  });
+
+  it('skips a rule step whose template is not synced and carries on', async () => {
+    const p = await person();
+    await q('DELETE FROM automations WHERE account_id=$1', [A]);
+    const rule = (await q(`INSERT INTO automations(account_id,user_id,name,trigger_type,trigger_config,is_active)
+      VALUES($1,$2,'Offer','new_message_received','{}',true) RETURNING id`, [A, owner().userId]))[0].id;
+    for (const [i, [type, config]] of [['send_template', { template_name: 'ghost', language: 'en_US' }], ['update_contact_field', { field: 'company', value: 'after' }]].entries())
+      await q('INSERT INTO automation_steps(account_id,automation_id,step_type,step_config,position) VALUES($1,$2,$3,$4,$5)', [A, rule, type, JSON.stringify(config), i]);
+    await withJobScope({ accountId: A, role: 'owner' }, () => runAutomationsForTrigger({
+      accountId: A, channel: 'whatsapp', triggerType: 'new_message_received', contactId: p.id, context: { message_text: 'hi', conversation_id: p.conversation } }));
+    expect((await q('SELECT steps_executed FROM automation_logs WHERE automation_id=$1', [rule]))[0].steps_executed)
+      .toMatchObject([{ status: 'skipped', detail: expect.stringContaining('sync it from Meta first') }, { status: 'success' }]);
+    expect(meta.send).not.toHaveBeenCalled();
+  });
+
+  it('pauses a running campaign whose template is not synced, and Resume and Send now ask to sync it', async () => {
+    await choose(true);
+    const id = await campaign('ghost'), later = await campaign('ghost');
+    await q("UPDATE broadcasts SET status='scheduled', scheduled_at=now() + interval '1 hour' WHERE id=$1", [later]);
+    await choose(false);
+    await pass(id);
+    expect(meta.send).not.toHaveBeenCalled();
+    expect(await state(id)).toEqual({ status: 'paused', pause_reason: 'marketing_off' });
+    const refused = await resume(id);
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ code: 'template_not_synced', error: expect.stringContaining('Sync this template') });
+    const { startScheduledNow } = await import('@/lib/broadcasts/schedule');
+    await expect(startScheduledNow(owner().context, later)).rejects.toMatchObject({ status: 409, code: 'template_not_synced' });
+    // Synced, and it is a utility template: it goes although marketing is still off.
+    await q(`INSERT INTO message_templates(account_id,user_id,name,language,category,status,body_text) VALUES($1,$2,'ghost','en','Utility','APPROVED','Hello')`, [A, owner().userId]);
+    expect((await resume(id)).status).toBe(202);
+    await pass(id);
+    expect(await people(id)).toEqual(['sent', 'sent']);
+    await q("DELETE FROM message_templates WHERE account_id=$1 AND name='ghost'", [A]);
+  });
+
+  it('pauses every campaign that is sending marketing together, with one alert', async () => {
+    await q("UPDATE broadcasts SET status='cancelled' WHERE account_id=$1 AND status='sending'", [A]);
+    await q('DELETE FROM notifications WHERE account_id=$1', [A]);
+    await choose(true);
+    const first = await campaign('promo'), second = await campaign('promo'), utility = await campaign('notice'), api = await campaign('promo');
+    await q("UPDATE broadcasts SET kind='api' WHERE id=$1", [api]);
+    await choose(false);
+    await pass(first);
+    await pass(second);
+    for (const id of [first, second]) expect(await state(id)).toEqual({ status: 'paused', pause_reason: 'marketing_off' });
+    // Idle API campaigns need no Resume later: their batches are refused while marketing is off.
+    for (const id of [utility, api]) expect(await state(id)).toEqual({ status: 'sending', pause_reason: null });
+    const told = await q("SELECT link, body FROM notifications WHERE account_id=$1 AND user_id=$2 AND title LIKE 'Campaign paused%'", [A, owner().userId]);
+    expect(told).toEqual([{ link: '/broadcasts', body: expect.stringContaining('2 campaigns paused') }]);
+    await q("UPDATE broadcasts SET status='cancelled' WHERE id=ANY($1::uuid[])", [[first, second, utility, api]]);
+  });
+
+  it('refuses people for a paused API campaign whatever paused it, and stores nothing', async () => {
+    await choose(true);
+    const { POST } = await import('@/app/api/v1/broadcasts/[id]/recipients/route');
+    const { id } = await createApiCampaign(owner().context, { name: 'API', templateId: promo });
+    const to = `+${phone()}`;
+    const add = () => callRoute(POST, apiKeyRequest(pair.a.apiKey, 'POST', `/api/v1/broadcasts/${id}/recipients`, { recipients: [{ to }] }), { id });
+    const stored = async () => (await q(`SELECT (SELECT count(*)::int FROM contacts WHERE account_id=$1) AS contacts,
+      (SELECT count(*)::int FROM broadcast_recipients WHERE broadcast_id=$2) AS recipients,
+      (SELECT count(*)::int FROM jobs WHERE tenant_id=$1 AND payload->>'broadcastId'=$2::text) AS jobs`, [A, id]))[0];
+    const before = await stored();
+    for (const reason of ['marketing_off', 'spam_limit', 'cost_cap', null]) {
+      await q("UPDATE broadcasts SET status='paused', pause_reason=$2, paused_at=now() WHERE id=$1", [id, reason]);
+      const refused = await add();
+      expect(refused.status, String(reason)).toBe(409);
+      expect(await refused.json()).toMatchObject({ error: { code: 'campaign_paused', message: expect.stringContaining('Resume it') } });
+    }
+    expect(await stored()).toEqual(before);
+    expect((await resume(id)).status).toBe(202);
+    expect((await add()).status).toBe(202);
+    await pass(id);
+    expect(meta.send).toHaveBeenCalledOnce();
+  });
+
+  it('with the send guard on: nothing waits for quiet hours, and no weekly slot is used or kept', async () => {
+    vi.stubEnv('SEND_GUARD_ENABLED', 'true');
+    await q(`INSERT INTO send_guard_settings(account_id,weekly_marketing_limit,quiet_hours_enabled) VALUES($1,1,false)
+      ON CONFLICT(account_id) DO UPDATE SET weekly_marketing_limit=1, quiet_hours_enabled=false`, [A]);
+    const slots = async () => (await q('SELECT count(*)::int AS n FROM send_guard_ledger WHERE account_id=$1', [A]))[0].n;
+    await choose(true);
+    const id = await campaign('promo');
+    await choose(false);
+    const p = await person();
+    const guarded = (category?: string) => checkSendGuard({ accountId: A, contactId: p.id, category, key: randomUUID(), source: 'automation' });
+    await pass(id);
+    expect(await state(id)).toEqual({ status: 'paused', pause_reason: 'marketing_off' });
+    expect(await guarded('Marketing')).toEqual({ kind: 'skip', reason: 'marketing_off' });
+    expect(await guarded()).toEqual({ kind: 'skip', reason: 'marketing_off', unsynced: true });
+    expect(await guarded('Utility')).toEqual({ kind: 'allow', reserved: false });
+    // Quiet the whole day but one minute: marketing off still answers first, so no step waits for a send that cannot happen.
+    const now = new Date();
+    const minute = (now.getUTCHours() * 60 + now.getUTCMinutes() + 720) % 1440;
+    await q("UPDATE send_guard_settings SET quiet_hours_enabled=true, quiet_start=$2, quiet_end=$3 WHERE account_id=$1", [A, (minute + 1) % 1440, minute]);
+    expect(await guarded('Marketing')).toEqual({ kind: 'skip', reason: 'marketing_off' });
+    await q('UPDATE send_guard_settings SET quiet_hours_enabled=false WHERE account_id=$1', [A]);
+    expect(await slots()).toBe(0);
+    expect(meta.send).not.toHaveBeenCalled();
+    // On again: each person's one slot is still free.
+    await choose(true);
+    expect((await resume(id)).status).toBe(202);
+    await pass(id);
+    expect(await people(id)).toEqual(['sent', 'sent']);
+    expect(await slots()).toBe(2);
+    await q('DELETE FROM send_guard_settings WHERE account_id=$1', [A]);
   });
 
   it('leaves another workspace alone, and everything as before with the switch off', async () => {

@@ -252,7 +252,9 @@ writes; send an approved template instead; nothing is sent to Meta),
 `meta_error` (502 — the request reached Meta and it rejected the
 send), `template_malformed` (500), `marketing_off` (409 — the workspace has
 switched marketing messages off; utility and authentication templates still
-go), `contact_opted_out` (409 — a marketing template to a contact who opted
+go), `template_not_synced` (409 — marketing messages are off and the workspace
+has no synced copy of this template in this language, so its category is not
+known; sync the template from Meta first, then send again), `contact_opted_out` (409 — a marketing template to a contact who opted
 out, only when the workspace keeps API messages from those people),
 `send_uncertain` (409 — Meta's answer to
 a marketing template was lost, so it may or may not have been sent; it is
@@ -461,7 +463,8 @@ code — and contacts who opted out (for example by replying STOP) or are
 blocked are dropped and counted as `rejected`; if none remain the request
 fails with `400 bad_request`. A marketing template is refused with
 `409 marketing_off` while the workspace has marketing messages switched off,
-here and when people are added to an API campaign. Response (202):
+and a template that is not synced with `409 template_not_synced`, here and when
+people are added to an API campaign. Response (202):
 
 ```json
 {
@@ -474,6 +477,18 @@ here and when people are added to an API campaign. Response (202):
   }
 }
 ```
+
+### `POST /api/v1/broadcasts/{id}/recipients`
+
+Add up to **1000** people per request to an API campaign made in the app.
+Scope: `broadcasts:send`. The body is `{ "recipients": [ … ] }` as above; the
+response (202) has `broadcast_id`, `accepted`, `rejected` and `duplicates`
+(already in this campaign, not sent again).
+
+While the campaign is paused, by a member's setting, a spam or cost limit, a
+payment problem or its template, the request fails with `409 campaign_paused`
+and **nobody is added**: resume the campaign in the app, then send the same
+batch again. A cancelled campaign answers `409 conflict`.
 
 ### `GET /api/v1/broadcasts/{id}`
 

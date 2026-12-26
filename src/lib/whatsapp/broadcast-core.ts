@@ -58,7 +58,7 @@ import { isBusinessScopedUserId } from '@/lib/whatsapp/wa-identity';
 import type { MessageTemplate } from '@/types';
 import { findOrCreateContact } from '@/lib/api/v1/contacts';
 import { recordFailedRecipient } from '@/lib/broadcasts/failed-tags';
-import { MARKETING_OFF, MARKETING_OFF_MESSAGE, marketingTemplateOff } from '@/lib/contacts/marketing-off'
+import { marketingRefusal } from '@/lib/contacts/marketing-off'
 import { broadcastGuardKey, checkSendGuard, definitelyNotSent, loadActiveSendGuard, MARKETING_LIMIT_SKIP_MESSAGE, releaseSendGuard } from '@/lib/send-guard/guard';
 import { campaignFailureTagEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
@@ -284,7 +284,8 @@ export async function createBroadcast(
     throw new BroadcastError('template_unavailable',
       `Template "${templateName}" is ${String(templateRow?.status).toLowerCase()} in Meta and cannot be sent; use an approved template`, 422);
   }
-  if (await marketingTemplateOff(accountId, templateRow?.category)) throw new BroadcastError(MARKETING_OFF, MARKETING_OFF_MESSAGE, 409);
+  const off = await marketingRefusal(accountId, templateRow);
+  if (off) throw new BroadcastError(off.code, off.message, 409);
   if (templateRow && (templateKindOf(templateRow) !== 'standard' || templateRow.header_type === 'location')) {
     try {
       buildSendComponents(templateRow, { body: Array.from({ length: 99 }, () => 'x') });
@@ -638,7 +639,7 @@ export async function deliverBroadcast(
       return done({ throttled: false, sent, stopped: true });
     }
     // Read for every person, right before the send, so the switch also stops a campaign that is already running.
-    if (options && await marketingTemplateOff(options.accountId, content.templateRow?.category)) {
+    if (options && await marketingRefusal(options.accountId, content.templateRow)) {
       if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
       return done({ throttled: false, sent, marketingOff: true });
     }

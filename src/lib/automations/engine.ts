@@ -31,7 +31,7 @@ import { assignConversations, resolveAssignee } from '@/lib/actions/assign'
 import { createDeal, dealThatStartedRun, moveDealStage } from '@/lib/actions/deals'
 import { noticeAudience, notifyTeam } from '@/lib/actions/notify'
 import { automatedConsentRefusal } from '@/lib/contacts/send-suppression'
-import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error'
+import { isConsentSuppressed, suppressedReason } from '@/lib/whatsapp/bot-pause-error'
 import { sendGuardEnabled } from '@/lib/send-guard/flag'
 import { whatsappConsentSettingsEnabled } from '@/lib/contacts/consent-status-flag'
 import { checkSendGuard, releaseUntried, type SendGuardVerdict } from '@/lib/send-guard/guard'
@@ -685,6 +685,8 @@ const MESSAGING_STEPS: ReadonlySet<string> = new Set(['send_message', 'send_butt
 export const WINDOW_CLOSED = 'window_closed'
 /** Logged the same way when the contact opted out of every automated message (v1.1-i). */
 export const OPTED_OUT = 'contact_opted_out'
+const marketingOffDetail = (unsynced = false) =>
+  `template skipped: marketing messages are switched off${unsynced ? ' and this template is not synced here; sync it from Meta first' : ''}`
 
 /** Whether a WhatsApp rule's customer message is refused by the workspace's opt-out strength (no query while the switch is off). */
 async function consentStopsStep(step: AutomationStep, args: ExecuteArgs): Promise<boolean> {
@@ -883,7 +885,7 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
         return suspend(args, results, errorMessage)
       }
       if (guard?.kind === 'skip') {
-        results.push({ step_id: step.id, step_type: step.step_type, status: 'skipped', detail: `template skipped: ${guard.reason === 'marketing_off' ? 'marketing messages are switched off' : 'weekly marketing limit'}` })
+        results.push({ step_id: step.id, step_type: step.step_type, status: 'skipped', detail: guard.reason === 'marketing_off' ? marketingOffDetail(guard.unsynced) : 'template skipped: weekly marketing limit' })
         continue
       }
 
@@ -911,6 +913,11 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
         detail,
       })
     } catch (err) {
+      // Marketing was switched off between the check above and the send: skipped like there, and the run goes on.
+      if (suppressedReason(err, OPTED_OUT) === 'marketing_off') {
+        results.push({ step_id: step.id, step_type: step.step_type, status: 'skipped', detail: marketingOffDetail() })
+        continue
+      }
       // A STOP between the check above and the send: the sender refused it before Meta was called.
       if (isConsentSuppressed(err)) {
         results.push({ step_id: step.id, step_type: step.step_type, status: 'skipped', detail: OPTED_OUT })

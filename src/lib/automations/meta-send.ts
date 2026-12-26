@@ -1,6 +1,6 @@
 import { assertBotRepliesEnabled } from '@/lib/whatsapp/bot-pause'
 import { ConsentSuppressedError, MarketingOffError } from '@/lib/whatsapp/bot-pause-error'
-import { marketingTemplateOff } from '@/lib/contacts/marketing-off'
+import { marketingRefusal } from '@/lib/contacts/marketing-off'
 import { automatedConsentRefusal, marketingOptedOut } from '@/lib/contacts/send-suppression'
 import { assertOutboundAllowed } from '@/lib/billing/suspension'
 import { markMessageRoute, sendTemplateRouted } from '@/lib/whatsapp/marketing-route'
@@ -264,10 +264,11 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
       // A business-initiated template from a rule or flow can run for a whole audience: it shares the
       // number's bulk rate with campaigns (lib/whatsapp/send-pacing). Free-text replies are not paced.
       await paceBulkSend(input.accountId, config.phone_number_id)
-      // Read last, after any pacing wait. A template we have no row for has no known category and goes as before.
+      // Read last, after any pacing wait. A template we have no row for has no known category: it goes as before, unless marketing is off.
       if ((templateRow?.category ?? '').toUpperCase() === 'MARKETING' && await marketingOptedOut(input.accountId, input.contactId))
         throw new ConsentSuppressedError()
-      if (await marketingTemplateOff(input.accountId, templateRow?.category)) throw new MarketingOffError()
+      const off = await marketingRefusal(input.accountId, templateRow)
+      if (off) throw new MarketingOffError(off.message)
       await input.beforeSend?.()
       return sendTemplateRouted({
         phoneNumberId: config.phone_number_id,

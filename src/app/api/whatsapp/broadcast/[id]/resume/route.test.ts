@@ -70,7 +70,8 @@ vi.mock('@/lib/jobs/queue', () => ({ enqueueJob: async (...args: unknown[]) => {
 // The A/B version check reads the database (ab-test.integration.test.ts); here only its answer matters.
 const ab = vi.hoisted(() => ({ unavailable: false, lost: null as string | null }));
 vi.mock('@/lib/broadcasts/ab-variants', async (original) => ({ ...(await original<typeof import('@/lib/broadcasts/ab-variants')>()), versionTemplateUnavailable: async () => ab.unavailable, lostVersionUnavailable: async () => ab.lost }));
-vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_scope: unknown, fn: (tx: unknown) => unknown) => fn({}) }));
+vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_scope: unknown, fn: (tx: unknown) => unknown) => fn({ $queryRaw: async () => [] }) }));
+vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
 vi.mock('@/lib/broadcasts/pause', () => ({
   unpauseBroadcast: async (...args: unknown[]) => { h.unpaused.push(args); h.steps.push('unpause'); return true; },
 }));

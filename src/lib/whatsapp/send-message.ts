@@ -60,7 +60,7 @@ import {
   TemplateNumberMismatchError,
 } from '@/lib/whatsapp/sender-config';
 import type { MessageTemplate } from '@/types';
-import { apiKeepsOptOuts, MARKETING_OFF, MARKETING_OFF_MESSAGE, marketingTemplateOff } from '@/lib/contacts/marketing-off';
+import { apiKeepsOptOuts, marketingRefusal } from '@/lib/contacts/marketing-off';
 import { templateFlowTokens } from '@/lib/whatsapp/forms/send';
 import { apiSendMarker } from '@/lib/reports/message-log-config';
 import { getSessionWindow } from '@/lib/inbox/session';
@@ -480,7 +480,8 @@ export async function sendMessageToConversation(
       throw senderConfigError(error);
     }
     // S10b: the workspace's marketing choices, before the bot is paused or Meta is called.
-    if (await marketingTemplateOff(accountId, templateRow?.category)) throw new SendMessageError(MARKETING_OFF, MARKETING_OFF_MESSAGE, 409);
+    const off = await marketingRefusal(accountId, templateRow);
+    if (off) throw new SendMessageError(off.code, off.message, 409);
     if (params.source === 'api' && contact.opted_out_at && await apiKeepsOptOuts(accountId, templateRow?.category)) {
       throw new SendMessageError('contact_opted_out', 'The contact opted out of marketing messages', 409);
     }

@@ -10,7 +10,6 @@ import { AuthError } from '@/lib/auth/errors';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { assertFeature, getEntitlements } from '@/lib/billing/entitlements';
-import { MARKETING_OFF, MARKETING_OFF_MESSAGE } from '@/lib/contacts/marketing-off';
 import { campaignMarketingOff } from './workspace-pause';
 import { lostVersionUnavailable, versionTemplateUnavailable } from './ab-variants';
 import { parseSchedule } from './create-campaign';
@@ -277,7 +276,8 @@ export async function startScheduledNow(scope: TenantContext, broadcastId: strin
       throw new AuthError('Only scheduled campaigns can be started now', 409, 'not_scheduled');
     }
     await assertCampaignTemplateUsable(tx, scope.accountId, broadcastId);
-    if (await campaignMarketingOff(tx, scope.accountId, broadcastId)) throw new AuthError(MARKETING_OFF_MESSAGE, 409, MARKETING_OFF);
+    const off = await campaignMarketingOff(tx, scope.accountId, broadcastId);
+    if (off) throw new AuthError(off.message, 409, off.code);
     // Locked so a worker cannot claim the job between this read and the update below.
     const [job] = await tx.$queryRaw<{ status: string }[]>`
       SELECT status FROM jobs WHERE tenant_id=${scope.accountId}::uuid AND dedupe_key=${initialJob(broadcastId)} FOR UPDATE`;

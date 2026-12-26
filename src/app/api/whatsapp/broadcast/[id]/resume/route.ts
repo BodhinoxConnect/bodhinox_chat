@@ -7,8 +7,7 @@ import { loadSenderConfig } from '@/lib/whatsapp/sender-config'
 import { flagLegacyUncertain, RESUME_MAX_PER_REQUEST, scopeStatuses } from '@/lib/whatsapp/broadcast-resume'
 import { randomUUID } from 'node:crypto'
 import { unpauseBroadcast } from '@/lib/broadcasts/pause'
-import { campaignMarketingOff, isWorkspacePause } from '@/lib/broadcasts/workspace-pause'
-import { MARKETING_OFF, MARKETING_OFF_MESSAGE } from '@/lib/contacts/marketing-off'
+import { campaignMarketingOff } from '@/lib/broadcasts/workspace-pause'
 import { costCapStillReached } from '@/lib/broadcasts/cost-cap'
 import { campaignCostCapEnabled, type CostCapHit } from '@/lib/broadcasts/cost-cap-flag'
 import { releaseAwaitingCampaignNow } from '@/lib/broadcasts/awaiting-template'
@@ -66,8 +65,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         await withTenant({ accountId, userId, role }, (tx) => versionTemplateUnavailable(tx, accountId, id))))
       return templateRefused()
     // S10b: with marketing messages off the pass would only pause again.
-    if (!instagram && await withTenant({ accountId, userId, role }, (tx) => campaignMarketingOff(tx, accountId, id)))
-      return NextResponse.json({ error: MARKETING_OFF_MESSAGE, code: MARKETING_OFF }, { status: 409 })
+    const off = instagram ? null : await withTenant({ accountId, userId, role }, (tx) => campaignMarketingOff(tx, accountId, id))
+    if (off) return NextResponse.json({ error: off.message, code: off.code }, { status: 409 })
     let headerMediaUrl = !instagram && typeof body.headerMediaUrl === 'string' ? body.headerMediaUrl.trim() : undefined
     if (headerMediaUrl && headerMediaUrl.length > 2048) return NextResponse.json({ error: 'Invalid media URL' }, { status: 400 })
     // The recipients this request covers, for the confirmation. Uncertain sends are
@@ -105,8 +104,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const runAt = data.status === 'paused' && data.scheduled_at && new Date(data.scheduled_at as string).getTime() > Date.now()
       ? new Date(data.scheduled_at as string) : undefined
     if (data.status === 'paused') {
-      // Paused by the workspace's own setting, possibly before it started: the header link it was set up with is on its first job.
-      if (!instagram && !headerMediaUrl && isWorkspacePause(data.pause_reason)) headerMediaUrl = await firstHeaderLink(accountId, id)
+      // The header link the campaign was set up with is only on its first job, which this Resume replaces.
+      if (!instagram && !headerMediaUrl) headerMediaUrl = await firstHeaderLink(accountId, id)
       await unpauseBroadcast({ accountId, userId, role }, id, runAt !== undefined)
     }
     const jobId = await enqueueJob('broadcast.dispatch', { broadcastId: id, scope, ...(retryId ? { retryId } : {}), ...(headerMediaUrl ? { headerMediaUrl } : {}) }, { tenantId: accountId, ...(runAt ? { runAt } : {}), requeueCompleted: true, dedupeKey: retryId ? `broadcast:${id}:retry:${retryId}` : `broadcast:${id}:initial` })
