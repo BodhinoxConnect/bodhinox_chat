@@ -51,7 +51,7 @@ describe('the products of a campaign', () => {
 it('Next in step 3 waits for the products', () => {
   const template = { id: 't', name: 'shirt', status: 'APPROVED', template_kind: 'product', body_text: 'Look at this' } as MessageTemplate;
   const next = (products?: CampaignProducts) => render(<Step3Personalize template={template} variables={{}} onUpdate={vi.fn()} headerMediaUrl="" onHeaderMediaUrlChange={vi.fn()}
-    onNext={vi.fn()} onBack={vi.fn()} productChoice={field('product', products)} />).match(/<button[^>]*>(?:(?!<\/button>).)*Next/)?.[0] ?? 'none';
+    onNext={vi.fn()} onBack={vi.fn()} sendExtras={{ products }} productChoice={field('product')} />).match(/<button[^>]*>(?:(?!<\/button>).)*Next/)?.[0] ?? 'none';
   expect(next()).toContain(' disabled=""');
   expect(next(one)).not.toContain(' disabled=""');
   expect(next(one)).not.toBe('none');

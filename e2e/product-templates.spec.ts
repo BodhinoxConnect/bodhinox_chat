@@ -9,6 +9,7 @@ import { pickOption, pickTomorrow } from './ui';
 const KINDS = ['product', 'product_list', 'catalog'];
 const NAMES = KINDS.map((kind) => `shopspec_${kind}`);
 const WABA = 'shopspec-waba';
+const CATALOGS = ['750000000001', '750000000002'];
 const LONG = 'Handwoven cotton kurta with block print, extra long sleeves and side pockets';
 
 async function db(sql: string, values: unknown[]) {
@@ -24,7 +25,7 @@ async function cleanUp() {
   await db('DELETE FROM broadcasts WHERE account_id=$1 AND template_name=ANY($2)', [accountA, NAMES]);
   await db('DELETE FROM message_templates WHERE account_id=$1 AND name=ANY($2)', [accountA, NAMES]);
   await db('DELETE FROM products WHERE account_id=$1 AND retailer_id LIKE $2', [accountA, 'SHOPSPEC-%']);
-  await db('DELETE FROM whatsapp_catalogs WHERE account_id=$1 AND catalog_id LIKE $2', [accountA, 'shopspec-%']);
+  await db('DELETE FROM whatsapp_catalogs WHERE account_id=$1 AND catalog_id=ANY($2)', [accountA, CATALOGS]);
   await db('DELETE FROM whatsapp_config WHERE account_id=$1 AND waba_id=$2', [accountA, WABA]);
   await db('DELETE FROM contacts WHERE account_id=$1 AND name=$2', [accountA, `Shop ${runId}`]);
 }
@@ -32,11 +33,10 @@ async function cleanUp() {
 test.beforeEach(async () => {
   await cleanUp();
   const { accountA, users, runId } = fixtures();
-  for (const [name, products] of [['Main shop', [LONG, 'Blue mug']], ['Second shop', ['Red cap']]] as const) {
-    const key = name.split(' ')[0].toLowerCase();
+  for (const [name, key, products] of [['Main shop', CATALOGS[0], [LONG, 'Blue mug']], ['Second shop', CATALOGS[1], ['Red cap']]] as const) {
     const [{ id }] = await db(`INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,waba_id,access_token,status,display_name)
       VALUES($1,$2,$3,$4,'e2e-only','connected',$5) RETURNING id`, [accountA, users.owner.id, `shopspec-${key}-${runId}`, WABA, name]);
-    const [catalog] = await db('INSERT INTO whatsapp_catalogs(account_id,whatsapp_config_id,catalog_id) VALUES($1,$2,$3) RETURNING id', [accountA, id, `shopspec-${key}`]);
+    const [catalog] = await db('INSERT INTO whatsapp_catalogs(account_id,whatsapp_config_id,catalog_id) VALUES($1,$2,$3) RETURNING id', [accountA, id, key]);
     for (const product of products)
       await db("INSERT INTO products(account_id,catalog_row_id,retailer_id,name,price_minor,currency) VALUES($1,$2,$3,$4,49900,'INR')", [accountA, catalog.id, `SHOPSPEC-${product.slice(0, 4).trim()}`, product]);
   }
