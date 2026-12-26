@@ -13,6 +13,8 @@ import { audit, lineStage, VoiceSettingsError, type SettingsMember, type VoiceLi
 
 export const LINE_DOCUMENTS = ['gst', 'udyam', 'cin'] as const;
 export const LINE_AREAS = ['022', '080'] as const;
+/** Per workspace in 24 hours, the ones taken back too: staff see a list of 200. */
+const REQUESTS_A_DAY = 5;
 
 export interface VoiceLineRequestInput {
   label: string;
@@ -50,6 +52,7 @@ export const currentLineRequest = (ctx: SettingsMember): Promise<VoiceLineReques
 /**
  * The caller has read that the number is no emergency line; the route takes nothing else. Needs the plan feature and room for one more line
  * (PlanLimitError), as adding the line will. `request_open`: one at a time, also when two are sent at once.
+ * `too_many`: the day's requests are used up.
  */
 export const requestVoiceLine = (ctx: SettingsMember, input: VoiceLineRequestInput): Promise<VoiceLineRequestView> => withTenant(ctx, async (tx) => {
   await requireFeature(tx, ctx.accountId, 'voice_agent');
@@ -59,6 +62,10 @@ export const requestVoiceLine = (ctx: SettingsMember, input: VoiceLineRequestInp
     VALUES(${input.label}, ${input.legal_name}, ${input.document_type}, ${input.area}, now(), ${ctx.userId}::uuid)
     ON CONFLICT DO NOTHING RETURNING ${COLUMNS}`;
   if (!row) throw new VoiceSettingsError('request_open');
+  // With the new one, which goes away again when it is one too many.
+  const [day] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM voice_line_requests
+    WHERE account_id = ${ctx.accountId}::uuid AND created_at > now() - interval '24 hours'`;
+  if (day.n > REQUESTS_A_DAY) throw new VoiceSettingsError('too_many');
   await audit(tx, ctx, 'voice.line.requested', row.id, { document_type: input.document_type, area: input.area });
   return view(row)!;
 });

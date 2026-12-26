@@ -2,6 +2,7 @@
 // from the live session -> mutation origin and CSRF (every method except GET) -> permission -> rate limit -> the route.
 // Responses are private, no-store. An error carries a code only: no words, numbers, tokens or room names.
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 
 import { AuthError } from '@/lib/auth/errors';
 import { requireRole, toErrorResponse, type AccountContext } from '@/lib/auth/account';
@@ -19,6 +20,12 @@ export type Params = { params: Promise<{ id: string }> };
 export interface VoiceMember { accountId: string; userId: string; role: AccountContext['role']; customRole?: AccountContext['customRole'] }
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** A line break, or a character nobody sees (zero width, reading direction). Indian scripts need the two joiners U+200C and U+200D. */
+const HIDDEN = /(?![\u200C\u200D])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+
+/** ca3-b: a name staff read in the console: one line of 1 to `max` characters, with a letter or a digit, and nothing hidden in it. */
+export const nameText = (max: number) => z.string().trim().refine((text) => /[\p{L}\p{N}]/u.test(text) && [...text].length <= max && !HIDDEN.test(text));
 
 export const notFound = () => json({ error: 'not_found', code: 'not_found' }, 404);
 

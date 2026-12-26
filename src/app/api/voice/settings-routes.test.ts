@@ -261,6 +261,19 @@ describe('bodies', () => {
     untouched();
   });
 
+  it('names staff read take no hidden characters, and need a letter or a digit; the joiners of Indian scripts stay (ca3-b)', async () => {
+    const bad = ['\u200B', '\u2060', '\uFEFF', '\u202A', '\u202E', '\u2066', '\u2069', '\u200F', '\u2028', '\u2029', '\n'].map((hidden) => `As${hidden}ha`).concat('\u200D', '--');
+    // As before while the switch is off.
+    for (const label of bad) expect((await saveLine({ label })).status).toBe(200);
+    h.lib.updateVoiceLine.mockClear();
+    vi.stubEnv('VOICE_LINES_ENABLED', 'true');
+    for (const text of bad) for (const answer of [await saveLine({ label: text }), await askLine({ ...REQUEST, label: text }), await askLine({ ...REQUEST, legal_name: text })])
+      expect(answer.status, JSON.stringify(text)).toBe(400);
+    untouched();
+    for (const text of ['क्\u200Dष ट्रेडर्स', 'క్\u200Cష', '2']) for (const answer of [await saveLine({ label: text }), await askLine({ ...REQUEST, label: text, legal_name: text })])
+      expect(answer.status, text).toBeLessThan(300);
+  });
+
   it('a request is stored tidy, without an area when none is wished', async () => {
     vi.stubEnv('VOICE_LINES_ENABLED', 'true');
     await askLine({ ...REQUEST, label: ' Desk ', area: undefined });

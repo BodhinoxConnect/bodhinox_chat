@@ -12,6 +12,7 @@ import type { AccountRole } from '@/lib/auth/roles';
 import { getEntitlements, requireFeature } from '@/lib/billing/entitlements';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { checkRateLimit, type RateLimitOptions } from '@/lib/rate-limit';
 import {
   DEFAULT_VOICE_LANGUAGE, DEFAULT_VOICE_SPEED, isListedSpeed, isListedVoice, isVoiceLanguage, VOICE_LANGUAGES, VOICE_SETTINGS_DEFAULTS,
   voiceConsentNeeded, type VoiceFormality, type VoiceLanguage, type VoiceSettings,
@@ -20,15 +21,16 @@ import { voiceLinesEnabled, voiceWalletEnabled } from '@/lib/voice/flag';
 import { voiceNotice } from '@/lib/voice/session';
 
 export type VoiceSettingsErrorCode = 'not_found' | 'consent_required' | 'invalid_voice' | 'invalid_speed'
-  | 'invalid_forward_number' | 'forward_number_required' | 'last4_mismatch' | 'request_open' | 'request_closed';
+  | 'invalid_forward_number' | 'forward_number_required' | 'last4_mismatch' | 'request_open' | 'request_closed' | 'too_many';
 
 /** A refusal the route may show: a code only. */
 export class VoiceSettingsError extends Error {
-  readonly status: 400 | 404 | 409;
+  readonly status: 400 | 404 | 409 | 429;
   constructor(readonly code: VoiceSettingsErrorCode) {
     super(code);
     this.name = 'VoiceSettingsError';
-    this.status = code === 'not_found' ? 404 : code === 'request_open' || code === 'request_closed' ? 409 : 400;
+    this.status = code === 'not_found' ? 404 : code === 'request_open' || code === 'request_closed' ? 409
+      : code === 'too_many' ? 429 : 400;
   }
 }
 
@@ -272,7 +274,7 @@ async function readLines(tx: TenantTransaction, accountId: string, lineId: strin
   const rows = await tx.$queryRaw<LineRow[]>`SELECT l.id::text AS id, l.label, l.phone_number, l.status, a.id::text AS agent_id, a.name AS agent_name,
       COALESCE(a.enabled AND p.enabled, false) AS agent_answers,
       l.fallback, l.forward_number, COALESCE(l.forward_number = l.forward_allowed_number, false) AS forward_tested, l.release_requested_at,
-      l.rent_paid_to::text AS rent_paid_to, ${voiceWalletEnabled()}::boolean AND l.rent_paid_to < (now() AT TIME ZONE 'Asia/Kolkata')::date
+      l.rent_paid_to::text AS rent_paid_to, ${voiceWalletEnabled()}::boolean AND l.rent_paid_to < (${new Date()}::timestamptz AT TIME ZONE 'Asia/Kolkata')::date
         AND crm_voice_number_price(now()) IS NOT NULL AS unpaid
     FROM voice_lines l
     LEFT JOIN ai_agents a ON a.account_id = l.account_id AND a.id = l.agent_id
@@ -306,17 +308,28 @@ export const listVoiceLines = (ctx: SettingsMember): Promise<VoiceLinesPage> => 
     WHERE account_id = ${ctx.accountId}::uuid ORDER BY position, created_at, id`,
 }));
 
-/** An Indian mobile number as people write it, as digits with 91; null for anything else. */
+/** An Indian number in the form of a mobile, as people write it, as digits with 91; else null. 080 landlines have that form too: our test call decides. */
 const indianMobile = (text: string): string | null => {
   const [, digits] = /^(?:\+?91|0091|0)?([6-9]\d{9})$/.exec(text.replace(/[\s().-]/g, '')) ?? [];
   return digits ? `91${digits}` : null;
 };
 
-/** A call forwarded to one of our own lines would come back to us. Only the worker role may ask, as the answer covers every workspace. */
-async function forwardTarget(accountId: string, text: string): Promise<string> {
-  const number = indianMobile(text);
-  // One refusal for both, so nobody learns which numbers are ours.
+/** Per workspace. Each change of a staff phone can tell whether a number is ours, so numbers cannot be tried in bulk. */
+const FORWARD_CHANGES: RateLimitOptions = { limit: 10, windowMs: 60 * 60_000 };
+
+/**
+ * The staff phone for a live line of this workspace, as digits. A call forwarded to one of our own lines would come back to us, so those are
+ * refused, of every workspace: only the worker role may ask that. The refusal is the one for a wrong number and does not say why, but someone
+ * who types a good number can guess it. So the line comes first, and changes are few.
+ */
+async function forwardTarget(ctx: SettingsMember, lineId: string, text: string): Promise<string> {
+  const { accountId } = ctx, number = indianMobile(text);
   if (!number) throw new VoiceSettingsError('invalid_forward_number');
+  const [line] = await withTenant(ctx, (tx) => tx.$queryRaw<{ forward_number: string | null }[]>`SELECT forward_number FROM voice_lines
+    WHERE account_id = ${accountId}::uuid AND id = ${lineId}::uuid AND deleted_at IS NULL`);
+  if (!line) throw new VoiceSettingsError('not_found');
+  if (line.forward_number === number) return number;
+  if (!(await checkRateLimit(`voice:forward-number:${accountId}`, FORWARD_CHANGES)).success) throw new VoiceSettingsError('too_many');
   const [ours] = await withTenant({ accountId }, (tx) => tx.$queryRaw<{ yes: boolean }[]>`SELECT crm_voice_number_is_line(${number}) AS yes`, getWorkerPrisma());
   if (ours.yes) throw new VoiceSettingsError('invalid_forward_number');
   return number;
@@ -329,7 +342,7 @@ async function forwardTarget(accountId: string, text: string): Promise<string> {
 export async function updateVoiceLine(ctx: SettingsMember, lineId: string,
   change: { label?: string; agent_id?: string | null; fallback?: VoiceLineOnboarding['fallback']; forward_number?: string | null }): Promise<VoiceLineView> {
   const { accountId } = ctx;
-  const target = typeof change.forward_number === 'string' ? await forwardTarget(accountId, change.forward_number) : change.forward_number;
+  const target = typeof change.forward_number === 'string' ? await forwardTarget(ctx, lineId, change.forward_number) : change.forward_number;
   return withTenant(ctx, async (tx) => {
     // The agent before the line, as deleting an agent locks them.
     if (change.agent_id) {
@@ -352,8 +365,8 @@ export async function updateVoiceLine(ctx: SettingsMember, lineId: string,
       WHERE account_id = ${accountId}::uuid AND id = ${lineId}::uuid`;
     if (change.label !== undefined || change.agent_id !== undefined) await audit(tx, ctx, 'voice.line.updated', lineId,
       { fields: (['label', 'agent_id'] as const).filter((key) => stored[key] !== next[key]), agent_id: next.agent_id });
-    if (fallbackAsked) await audit(tx, ctx, 'voice.line.fallback_updated', lineId,
-      { fields: (['fallback', 'forward_number'] as const).filter((key) => stored[key] !== next[key]), fallback: next.fallback });
+    const fields = (['fallback', 'forward_number'] as const).filter((key) => stored[key] !== next[key]);
+    if (fields.length) await audit(tx, ctx, 'voice.line.fallback_updated', lineId, { fields, fallback: next.fallback });
     const [line] = await readLines(tx, accountId, lineId);
     return line;
   });

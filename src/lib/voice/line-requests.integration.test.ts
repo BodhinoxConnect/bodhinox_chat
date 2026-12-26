@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { setRouteHeader } from '@/lib/auth/route-header';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { rateLimitStorageKey, type RateLimitOptions } from '@/lib/rate-limit';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type SignedRequestOptions } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
 import { q, setUpVoice, type VoiceTenant } from '@/test/tenancy/voice';
@@ -15,7 +16,9 @@ import { listVoiceLines, setVoiceLineRelease, updateVoiceLine, type VoiceLinesPa
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
 vi.mock('@/lib/rate-limit', async (original) => ({
   ...(await original<typeof import('@/lib/rate-limit')>()),
-  checkRateLimit: async () => ({ success: true, remaining: 1, reset: Date.now() + 1000, limit: 30 }),
+  // Only the count of new staff phones is real.
+  checkRateLimit: async (key: string, rule: RateLimitOptions) => key.startsWith('voice:forward-number:')
+    ? (await original<typeof import('@/lib/rate-limit')>()).checkRateLimit(key, rule) : { success: true, remaining: 1, reset: Date.now() + 1000, limit: 30 },
 }));
 
 const RENT = 5000, STAFF = `lines-${randomUUID().slice(0, 8)}@example.invalid`, REASON = 'Written by a database test';
@@ -77,6 +80,7 @@ describe.skipIf(!fixtureDatabaseUrls())('phone numbers for other workspaces, the
     for (const t of [a, b]) await withTenantOwner(t, `UPDATE voice_lines SET label = 'Front desk', status = 'active', agent_id = '${t.agentId}', fallback = 'message', forward_number = NULL,
       forward_allowed_number = NULL, release_requested_at = NULL, release_requested_by = NULL, rent_paid_to = NULL, deleted_at = NULL, provider_released_at = NULL WHERE id = '${t.lineId}'`);
     await terms({ voice_agent: true }, {});
+    await q('DELETE FROM auth_rate_limits WHERE key = ANY($1::text[])', [[a, b].map((t) => rateLimitStorageKey(`voice:forward-number:${t.accountId}`, 3_600_000))]);
   });
   afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
   afterAll(async () => {
@@ -177,6 +181,19 @@ describe.skipIf(!fixtureDatabaseUrls())('phone numbers for other workspaces, the
     expect((await want()).status).toBe(201);
   });
 
+  it('takes 5 requests in 24 hours, the ones taken back too, and an open one is named first', async () => {
+    for (let i = 0; i < 4; i++) expect((await cancel((await want()).json.request.id)).status).toBe(200);
+    const { id } = (await want()).json.request;
+    expect(await want()).toMatchObject({ status: 409, code: 'request_open' });
+    await cancel(id);
+    const before = [await rows(a), await audits()];
+    expect(await want()).toMatchObject({ status: 429, code: 'too_many' });
+    expect([await rows(a), await audits()]).toEqual(before);
+    expect((await want(b.users.admin)).status).toBe(201);
+    await q("UPDATE voice_line_requests SET created_at = now() - interval '25 hours' WHERE id = $1", [id]);
+    expect((await want()).status).toBe(201);
+  });
+
   it("another workspace's request and line are not found, and nothing of it changes", async () => {
     const { id } = (await want(b.users.admin)).json.request;
     const before = await rows(b);
@@ -230,6 +247,27 @@ describe.skipIf(!fixtureDatabaseUrls())('phone numbers for other workspaces, the
     expect((await change({ forward_number: await add(b, 'now(), now()') })).status).toBe(200);
   });
 
+  it('numbers cannot be tried: without a line of its own a workspace learns nothing, and 10 new numbers an hour are the most', async () => {
+    const ours = `919${digits(9)}`;
+    await q("INSERT INTO voice_lines(account_id, label, phone_number) VALUES($1, 'Other', $2)", [b.accountId, ours]);
+    for (const line of [randomUUID(), b.lineId]) for (const number of [ours, '9876543210'])
+      expect(await change({ forward_number: number }, line)).toMatchObject({ status: 404, code: 'not_found' });
+    // Those did not count. Our own number counts like any other; the number that is there already does not.
+    expect(await change({ forward_number: ours })).toMatchObject({ status: 400, code: 'invalid_forward_number' });
+    for (let i = 1; i < 10; i++) expect((await change({ forward_number: `987654321${i}` })).status).toBe(200);
+    for (const number of [ours, '9876543210']) expect(await change({ forward_number: number })).toMatchObject({ status: 429, code: 'too_many' });
+    expect((await change({ forward_number: '9876543219', fallback: 'forward' })).json.line).toMatchObject({ fallback: 'forward', forward_number: '919876543219' });
+    expect((await change({ label: 'Shop' })).status).toBe(200);
+    expect((await change({ forward_number: '9876543210' }, b.lineId, b.users.admin)).status).toBe(200);
+  });
+
+  it('a label saved while a new staff phone is being stored does not undo it, and saving what is there already leaves no audit row', async () => {
+    const saved = await during("UPDATE voice_lines SET forward_number = '919876543210', fallback = 'forward' WHERE id = $1", [a.lineId], () => change({ label: 'Shop' }));
+    expect(saved.json.line).toMatchObject({ label: 'Shop', fallback: 'forward', forward_number: '919876543210' });
+    expect((await change({ fallback: 'forward', forward_number: '9876543210' })).status).toBe(200);
+    expect((await audits()).map((row) => row.action)).toEqual(['voice.line.updated']);
+  });
+
   it('only the owner gives a number back, with its last 4 digits, and can take that back until we act', async () => {
     const last4 = a.number.slice(-4), wrong = String((Number(last4) + 1) % 10_000).padStart(4, '0');
     expect((await giveBack({ last4 }, a.lineId, a.users.admin)).status).toBe(403);
@@ -246,10 +284,13 @@ describe.skipIf(!fixtureDatabaseUrls())('phone numbers for other workspaces, the
       ['release_requested', 'release_cancelled'].map((step) => [`voice.line.${step}`, a.users.owner.userId, a.lineId, {}]));
 
     await giveBack({ last4 });
+    // Removed by us for another reason: not listed.
+    await q("INSERT INTO voice_lines(account_id, label, phone_number, deleted_at) VALUES($1, 'Mistake', $2, now())", [a.accountId, `9122${digits(8)}`]);
     await worker(a, 'UPDATE voice_lines SET deleted_at = now() WHERE id = $1::uuid', [a.lineId]);
     expect((await giveBack({ cancel: true })).status).toBe(404);
     const former = { id: a.lineId, label: 'Front desk', phone_number: a.number };
     expect(await page()).toMatchObject({ lines: [], former_lines: [{ ...former, stage: 'giving_back' }] });
+    expect((await page()).former_lines).toHaveLength(1);
     await worker(a, 'UPDATE voice_lines SET provider_released_at = now() WHERE id = $1::uuid', [a.lineId]);
     expect((await page()).former_lines).toEqual([{ ...former, stage: 'given_back' }]);
     expect((await page(b.users.admin)).former_lines).toEqual([]);
@@ -264,6 +305,13 @@ describe.skipIf(!fixtureDatabaseUrls())('phone numbers for other workspaces, the
     await q('SELECT crm_platform_voice_number_price_set($1, NULL, $2, $3)', [RENT, STAFF, REASON]);
     expect(await page()).toMatchObject({ rent_paise: RENT, lines: [{ stage: 'unpaid' }] });
     expect(await stage(`rent_paid_to = '${day(2)}'`)).toBe('live');
+    // The first day not paid is today: rent may still come. The day is India's, where it is 5 h 30 min later than UTC.
+    await stage("rent_paid_to = '2030-01-10'");
+    const at = async (now: string) => {
+      vi.useFakeTimers({ now: new Date(now), toFake: ['Date'] });
+      try { return (await listVoiceLines({ accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' })).lines[0].stage; } finally { vi.useRealTimers(); }
+    };
+    expect([await at('2030-01-09T12:00:00Z'), await at('2030-01-10T18:29:00Z'), await at('2030-01-10T18:31:00Z')]).toEqual(['live', 'live', 'unpaid']);
     await stage(`rent_paid_to = '${day(-2)}'`);
     vi.stubEnv('VOICE_WALLET_ENABLED', '');
     expect(await page()).toMatchObject({ rent_paise: null, lines: [{ stage: 'live' }] });
