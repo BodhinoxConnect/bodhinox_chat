@@ -17,6 +17,7 @@
 //      automation step logs and pending-step context; tombstones ad leads; deletes
 //      unanswered AI questions, tasks and customer tickets on it or its chats, WhatsApp form sessions and answers and its notifications;
 //      clears the contact's number where it was typed in a website pop-up and the code was never sent (v2.2-f);
+//      empties the stored results of its sends and AI steps (outbound_intents) and keeps each row, its key and its state, so nothing is sent twice;
 //      deletes the contact (conversations, messages with their message_transcripts, notes, tags, identities cascade);
 //      the link to the person's CRM record goes with the contact, and the CRM fields copied into it (v2.1-h); the CRM itself is not touched;
 //      deletes the realtime outbox copies of those rows; writes an audit row (counts only);
@@ -218,6 +219,18 @@ export async function runContactErasure(accountId: string, payload: Record<strin
       SELECT id::text AS id FROM conversations WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid`;
     const where = Prisma.sql`account_id=${accountId}::uuid AND contact_id=${contactId}::uuid`;
     const c: ErasureCounts = { mediaFiles, webhookReceipts, jobPayloads: jobPayloads + pendingDeliveries + commentDeliveries };
+    // Send records whose key or result names the contact or one of its rows. Only the result goes: the key and the state still
+    // refuse a second send. An open one is emptied too, so a send that finishes after this stores nothing (dispatch.ts).
+    c.sendRecords = await tx.$executeRaw`WITH refs AS MATERIALIZED (
+        SELECT ${contactId}::text AS ref UNION SELECT id::text FROM conversations WHERE ${where}
+        UNION SELECT unnest(ARRAY[m.id::text, m.message_id]) FROM messages m
+          WHERE m.account_id=${accountId}::uuid AND m.conversation_id = ANY(${conversations.map((r) => r.id)}::uuid[])
+        UNION SELECT id::text FROM flow_runs WHERE ${where} UNION SELECT id::text FROM automation_logs WHERE ${where}
+        UNION SELECT id::text FROM broadcast_recipients WHERE ${where} UNION SELECT id::text FROM whatsapp_calls WHERE ${where})
+      UPDATE outbound_intents i SET result='{}'::jsonb
+      WHERE i.account_id=${accountId}::uuid AND i.result IS DISTINCT FROM '{}'::jsonb AND (i.result IS NOT NULL OR i.status='dispatching')
+        AND EXISTS (SELECT 1 FROM unnest(string_to_array(i.idempotency_key, ':') || string_to_array(i.result::text, '"')) AS t(part)
+          WHERE t.part IN (SELECT ref FROM refs WHERE ref IS NOT NULL))`;
     c.campaignRecipients = await tx.$executeRaw`UPDATE broadcast_recipients SET template_params=NULL, error_message=NULL,
       header_media_url=NULL WHERE ${where}`;
     c.flowRuns = await tx.$executeRaw`UPDATE flow_runs SET vars='{}'::jsonb WHERE ${where} AND vars<>'{}'::jsonb`;
