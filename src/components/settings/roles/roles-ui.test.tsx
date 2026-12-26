@@ -270,7 +270,8 @@ describe('the roles list', () => {
 
   it('is offered only when the server says so, and asks nothing for other members', async () => {
     const seen = () => { h.cells = stores.get('hook') ?? []; stores.set('hook', h.cells); h.next = 0; };
-    const on = async (ask: boolean) => { seen(); useCustomRolesOn(ask); await settle(); seen(); return useCustomRolesOn(ask); };
+    const read = useCustomRolesOn;
+    const on = async (ask: boolean) => { seen(); read(ask); await settle(); seen(); return read(ask); };
     expect(await on(false)).toBe(false);
     expect(h.calls).toEqual([]);
     for (const [body, expected] of [[{ custom_roles_enabled: true }, true], [{ custom_roles_enabled: false }, false], [null, false]] as const) {
