@@ -68,6 +68,13 @@ process.env.INBOX_RULES_ENABLED = 'true';
 process.env.INBOX_TEAM_TOOLS_ENABLED = 'true';
 // A03 (202): the invite window offers "Send by email"; it goes to this run's own mail stub (SMTP_URL above).
 process.env.INVITE_EMAIL_ENABLED = 'true';
+// A04 the holding reply is off by default; its settings card needs it on.
+process.env.INBOX_WAIT_REPLY_ENABLED = 'true';
+// A04 repeated and paused scheduled messages, and the reminder's email and message, are off by default.
+process.env.INBOX_SCHEDULE_TOOLS_ENABLED = 'true';
+// A04 edited messages are off by default.
+process.env.WHATSAPP_MESSAGE_EDIT_ENABLED = 'true';
+process.env.INSTAGRAM_MESSAGE_EDIT_ENABLED = 'true';
 // v1.1-j installable web app is off by default; e2e/pwa.spec.ts needs it on.
 process.env.PWA_INSTALL_ENABLED = 'true';
 // v1.1-m extra interface languages are off by default; e2e/hindi.spec.ts, e2e/indian-languages.spec.ts, e2e/arabic.spec.ts and e2e/region-format.spec.ts need them offered.
@@ -128,6 +135,9 @@ process.env.SMS_ENABLED = 'true';
 process.env.NEXT_PUBLIC_SMS_ENABLED = 'true';
 process.env.SMS_CAMPAIGNS_ENABLED = 'true';
 process.env.NEXT_PUBLIC_SMS_CAMPAIGNS_ENABLED = 'true';
+// v2.3-d the backup SMS is off by default; e2e/sms-fallback.spec.ts needs it on. No worker runs here, so none goes out.
+process.env.SEND_FALLBACK_ENABLED = 'true';
+process.env.NEXT_PUBLIC_SEND_FALLBACK_ENABLED = 'true';
 // v2.3-c codes by SMS are off by default; e2e/sms-login-codes.spec.ts needs them on. The system has no SMS account here, so no sign-in code can go by SMS.
 process.env.MFA_SMS_CODE_ENABLED = 'true';
 process.env.NEXT_PUBLIC_MFA_SMS_CODE_ENABLED = 'true';

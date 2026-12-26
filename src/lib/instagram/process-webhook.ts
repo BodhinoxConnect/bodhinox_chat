@@ -36,6 +36,8 @@
 //      while nothing took it (no_rule) is claimed instead. A comment that automation does not take is left as it was;
 //   3e. a DM its sender unsent clears and marks the stored message (message-unsend.ts), behind
 //      INSTAGRAM_MESSAGE_UNSEND_ENABLED; off, it is counted as in 4;
+//   3f. a DM its sender edited (message_edit) gets its new text (inbox/message-edit.ts), behind
+//      INSTAGRAM_MESSAGE_EDIT_ENABLED; off, it is counted as in 4;
 //   4. counts every other event type as "unsupported" on the account.
 // Identity (CRM-02): a sender is found ONLY by (instagram_account_id, IGSID). A
 // new IGSID always gets a new phone-less contact; no phone, name, username,
@@ -55,7 +57,7 @@ import { getEntitlements } from '@/lib/billing/entitlements';
 import { ingestInboundMessage } from '@/lib/whatsapp/ingest';
 import { queueCommentWebhookTx } from '@/lib/webhooks/comment-event';
 import { autoHideReason, queueAutoHide, type AutoHideSettings } from './comment-auto-hide';
-import { igAdCommentsEnabled, igCaptionCodeEnabled, instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, instagramMessageUnsendEnabled, instagramSharedPostTriggerEnabled, missingScopes } from './config';
+import { igAdCommentsEnabled, igCaptionCodeEnabled, instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, instagramMessageEditEnabled, instagramMessageUnsendEnabled, instagramSharedPostTriggerEnabled, missingScopes } from './config';
 import { INSTAGRAM_PRIVATE_REPLY_JOB, INSTAGRAM_PROFILE_FETCH_JOB } from './jobs';
 import { lockInstagramSender } from '@/lib/contacts/identity-link';
 import { isOwnComment, ownCommentsKnown, ownCommentTold } from './own-comment';
@@ -67,6 +69,7 @@ import { normalizeInboundRef } from './ref-links';
 import { isEmojiOnly } from './ai-readable';
 import { queueEchoPauseCheck } from './echo-pause';
 import { applyCustomerUnsend } from './message-unsend';
+import { applyInstagramEdit } from '@/lib/inbox/message-edit';
 import type { FlowRow, IgCommentTriggerConfig, IgLiveCommentTriggerConfig } from '@/lib/flows/types';
 import { isAiQuickReplyPayload } from './postback-payloads';
 import { captionCodeBinding } from './caption-codes';
@@ -101,6 +104,8 @@ export type ParsedEvent =
   | { kind: 'referral'; igsid: string; createdAt: Date; referral: Record<string, string> }
   /** The customer unsent a message. */
   | { kind: 'unsend'; igsid: string; createdAt: Date; mid: string }
+  /** The customer edited a message; `number` is Meta's num_edit (1 for the first edit). */
+  | { kind: 'edit'; igsid: string; createdAt: Date; mid: string; text: string; number: number }
   | { kind: 'unsupported' }
   | { kind: 'ignored' };
 
@@ -302,6 +307,13 @@ export function parseMessagingEvent(accountIgId: string, raw: unknown, now: Date
         interactiveReplyId: payload ?? title, ig: { postback: { title }, ...(referral ? { referral } : {}) } }],
     };
   }
+  const edit = obj(ev.message_edit);
+  if (edit) {
+    // One the business made in the Instagram app is only counted.
+    const id = mid(edit.mid), text = str(edit.text, MAX_TEXT), number = Number(edit.num_edit);
+    return id && text && sender && sender !== accountIgId
+      ? { kind: 'edit', igsid: sender, createdAt, mid: id, text, number: number >= 0 && number < 1000 ? Math.floor(number) : 0 } : { kind: 'unsupported' };
+  }
   // A referral on its own (Stage 3: the chat of someone already known was opened from a ref link or ad).
   const referral = referralOf(ev.referral);
   if (referral && sender && sender !== accountIgId) return { kind: 'referral', igsid: sender, createdAt, referral };
@@ -469,6 +481,9 @@ async function processEntry(owner: Owner, accountIgId: string, entry: Record<str
     else if (event.kind === 'referral') await storeReferralOnly(owner, event);
     else if (event.kind === 'unsend') {
       if (instagramMessageUnsendEnabled()) await applyCustomerUnsend({ ...owner, igsid: event.igsid, mid: event.mid, at: event.createdAt });
+      else unsupported++;
+    } else if (event.kind === 'edit') {
+      if (instagramMessageEditEnabled()) await applyInstagramEdit({ ...owner, igsid: event.igsid, mid: event.mid, text: event.text, at: event.createdAt, number: event.number });
       else unsupported++;
     }
   }

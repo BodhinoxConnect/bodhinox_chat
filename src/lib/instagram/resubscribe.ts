@@ -13,19 +13,21 @@
 // raise it when the list of fields changes again), so a workspace is resubscribed
 // once and an unconnected workspace never gets an Instagram call.
 // runResubscribe handles each active account that holds the comments scope; a
-// token Meta rejects goes through the health path, a throttle retries the job,
-// and one account's other failure is logged by code only and does not stop the
+// token Meta rejects goes through the health path, a throttle, an error on Meta's
+// side or no answer retries the job, and one account's other failure is logged by code only and does not stop the
 // others. Nothing runs while Instagram is off. No token, id or Meta text is logged.
 import { getWorkerPrisma } from '@/lib/db/prisma';
-import { instagramConfig } from './config';
+import { instagramConfig, instagramMessageEditEnabled } from './config';
 import { asWorker, errorCodeOf, readToken, webhookFieldsFor } from './connection';
 import { recordHealthTx } from './health';
 import { INSTAGRAM_RESUBSCRIBE_JOB } from './jobs';
-import { isMetaThrottle, isMetaTokenInvalid, onConnection, subscribe } from './graph';
+import { InstagramGraphInputError, isMetaThrottle, isMetaTokenInvalid, onConnection, subscribe } from './graph';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 
 /** Bump when the webhook field list changes again, to queue every workspace once more. */
 export const RESUBSCRIBE_VERSION = 'v1';
+/** A04: turning INSTAGRAM_MESSAGE_EDIT_ENABLED on adds message_edit, so every workspace is queued once more. */
+const version = () => (instagramMessageEditEnabled() ? `${RESUBSCRIBE_VERSION}-edit` : RESUBSCRIBE_VERSION);
 const SCHEDULE_INTERVAL_MS = 60 * 60_000;
 
 let lastSchedule = Number.NEGATIVE_INFINITY;
@@ -45,7 +47,7 @@ export async function scheduleInstagramResubscribe(now: number = Date.now(), for
   }
   for (const { account_id } of accounts) {
     await getWorkerPrisma().$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)
-      VALUES(${INSTAGRAM_RESUBSCRIBE_JOB},${account_id}::uuid,'{}'::jsonb,${`igresub:${RESUBSCRIBE_VERSION}:${account_id}`},4)
+      VALUES(${INSTAGRAM_RESUBSCRIBE_JOB},${account_id}::uuid,'{}'::jsonb,${`igresub:${version()}:${account_id}`},4)
       ON CONFLICT(dedupe_key) DO NOTHING`;
   }
   return accounts.length;
@@ -67,12 +69,12 @@ export async function runResubscribe(accountId: string): Promise<ResubscribeSumm
   const rows = await asWorker(accountId, (tx) => tx.$queryRaw<(Row & { ig_user_id: string })[]>`
     SELECT id::text AS id, ig_user_id, access_token_enc, scopes, connection_kind FROM instagram_accounts
     WHERE account_id=${accountId}::uuid AND status='active' AND connection_kind IN ('instagram_login','unified') ORDER BY id LIMIT 50`);
-  let throttled = false;
+  let again = false;
   for (const row of rows) {
     const fields = webhookFieldsFor(row.scopes ?? []);
     const token = readToken(row);
-    // Without the comments scope the field list has not changed; without a readable token nothing can be sent.
-    if (!token || !fields.includes('live_comments')) {
+    // Without the comments scope (and message_edit) the field list has not changed; without a readable token nothing can be sent.
+    if (!token || !(fields.includes('live_comments') || fields.includes('message_edit'))) {
       summary.skipped++;
       continue;
     }
@@ -85,16 +87,17 @@ export async function runResubscribe(accountId: string): Promise<ResubscribeSumm
         await asWorker(accountId, (tx) => recordHealthTx(tx, accountId, row.id, oldEnc, 'token_invalid', errorCodeOf(error)));
         summary.failures++;
       } else if (isMetaThrottle(error)) {
-        throttled = true;
+        again = true;
         summary.failures++;
       } else {
         summary.failures++;
+        again ||= error instanceof MetaApiError ? error.httpStatus >= 500 : !(error instanceof InstagramGraphInputError);
         console.error('[instagram] resubscribe failed for one account',
           error instanceof MetaApiError ? error.httpStatus : error instanceof Error ? error.name : 'unknown');
       }
     }
   }
-  // A throttle is the one failure worth another attempt: the job retries and the rest are idempotent.
-  if (throttled) throw new Error('Instagram resubscribe throttled');
+  // A throttle, a 5xx or no answer is worth another attempt (4 in all): subscribing again sets the same list.
+  if (again) throw new Error('Instagram resubscribe not finished');
   return summary;
 }

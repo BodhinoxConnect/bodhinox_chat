@@ -333,13 +333,23 @@ export async function getProfile(igsid: string, token: string, options: { facts?
  * comments on the account's Instagram Live broadcasts, only while live; needs
  * live capture (its payload is built against Meta's documented shape).
  */
-export type SubscribedField = 'messages' | 'messaging_postbacks' | 'comments' | 'live_comments';
+export type SubscribedField = 'messages' | 'messaging_postbacks' | 'comments' | 'live_comments' | 'message_edit';
 
-/** Subscribe this app to the account's webhook fields. */
+/**
+ * Subscribe this app to the account's webhook fields. Meta refuses the whole list for one field it does not take (code
+ * 100): message_edit is new and only in its change log, so the account is then subscribed without it.
+ */
 export async function subscribe(igUserId: string, token: string, fields: readonly SubscribedField[]): Promise<void> {
   if (fields.length === 0) throw new InstagramGraphInputError('No webhook fields');
-  const result = await call<{ success?: unknown }>('POST',
-    graph(`${assertId(igUserId)}/subscribed_apps`, { subscribed_fields: [...new Set(fields)].join(',') }), token);
+  let result: { success?: unknown };
+  try {
+    result = await call<{ success?: unknown }>('POST',
+      graph(`${assertId(igUserId)}/subscribed_apps`, { subscribed_fields: [...new Set(fields)].join(',') }), token);
+  } catch (error) {
+    if (!fields.includes('message_edit') || !(error instanceof MetaApiError) || error.code !== 100) throw error;
+    console.warn('[instagram] message_edit subscription refused');
+    return subscribe(igUserId, token, fields.filter((field) => field !== 'message_edit'));
+  }
   if (result.success !== true) throw new MetaApiError('Meta API error: subscribe', { httpStatus: 502 });
 }
 

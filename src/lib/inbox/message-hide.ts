@@ -35,7 +35,7 @@ async function lockTarget(tx: TenantTransaction, ctx: TenantContext, messageId: 
     JOIN conversations c ON c.account_id=m.account_id AND c.id=m.conversation_id
     WHERE m.account_id=${ctx.accountId}::uuid AND m.id=${messageId}::uuid ${notHidden}
       AND ${conversationVisible('c')}
-    FOR NO KEY UPDATE OF m, c`;
+    FOR NO KEY UPDATE OF c, m`;
   return rows[0] ?? null;
 }
 

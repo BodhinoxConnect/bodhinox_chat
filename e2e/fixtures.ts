@@ -106,6 +106,8 @@ export async function login(page: Page, user: SeededUser) {
     await db.end();
   }
   await page.goto('/login');
+  // Before React has taken the form over, a click sends it the browser's own way: the page reloads and nobody is signed in.
+  await expect.poll(() => page.locator('form').first().evaluate((form) => Object.keys(form).some((key) => key.startsWith('__reactProps')))).toBe(true);
   await page.locator('#email').fill(user.email);
   await page.locator('#password').fill(user.password);
   await page.locator('button[type="submit"]').click();

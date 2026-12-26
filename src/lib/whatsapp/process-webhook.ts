@@ -22,6 +22,7 @@ import { ACCOUNT_UPDATE_FIELD, applyAccountUpdate, parseAccountUpdate } from '@/
 import { handleWabaWebhookChange, isWabaWebhookField, metaEnum } from '@/lib/whatsapp/waba-webhooks'
 import { applyCustomerRevoke } from '@/lib/whatsapp/message-revoke'
 import { messageDeleteEnabled } from '@/lib/inbox/deleted-message'
+import { applyWhatsAppEdit, whatsappMessageEditEnabled } from '@/lib/inbox/message-edit'
 import { handleCoexistenceChange, isCoexistenceWebhookField, type CoexistenceContactResolver } from '@/lib/whatsapp/coexistence-webhooks'
 import { CALLS_WEBHOOK_FIELD, callingEnabled } from '@/lib/whatsapp/calling/flag'
 import { handleCallsChange } from '@/lib/whatsapp/calling/call-webhook'
@@ -74,6 +75,8 @@ interface WhatsAppMessage {
   reaction?: { message_id: string; emoji: string }
   /** v1.1-r: the customer deleted a message they had sent (type 'revoke'). */
   revoke?: { original_message_id?: string }
+  /** A04: the customer changed a text or caption (type 'edit'). Untrusted; read by inbox/message-edit.ts. */
+  edit?: unknown
   /**
    * Set when the customer taps a button or list row on an interactive
    * message we sent. `button_reply.id` / `list_reply.id` is whatever id
@@ -498,6 +501,12 @@ async function processMessage(
       identity,
       at: seconds > 0 && seconds < 1e11 ? new Date(seconds * 1000) : null,
     })
+    return
+  }
+
+  // A04 249: the customer edited a message: the same, with its own switch.
+  if (message.type === 'edit' && whatsappMessageEditEnabled()) {
+    await applyWhatsAppEdit({ accountId, whatsappConfigId, edit: message.edit, identity, timestamp: message.timestamp })
     return
   }
 

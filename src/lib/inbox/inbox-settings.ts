@@ -3,7 +3,9 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { hasActiveReason } from '@/lib/inbox/close-reasons';
 import { AUTO_RESOLVE_MINUTES, CLOSE_REASON_MODES, type CloseReasonMode } from '@/lib/inbox/close-reasons-contract';
 import { QUIET_MESSAGE_KINDS, type QuietMessageKind } from '@/lib/inbox/inbox-rules-contract';
-import { closeToolsEnabled, inboxRulesEnabled } from '@/lib/inbox/resolve-flags';
+import { closeToolsEnabled, inboxRulesEnabled, waitReplyEnabled } from '@/lib/inbox/resolve-flags';
+import { DEFAULT_WAIT_REPLY, WAIT_REPLY_KEYS, WAIT_REPLY_MINUTES, type WaitReplySettings } from '@/lib/inbox/wait-reply-contract';
+import { parseHoldingMessage } from '@/lib/ai/holding-message-rules';
 import { teamToolsEnabled } from '@/lib/inbox/team-tools';
 import { validInstagramText } from '@/lib/instagram/graph-limits';
 import {
@@ -35,7 +37,8 @@ import {
  * a member is asked for a closing reason, and (A04, while INBOX_RULES_ENABLED is
  * on) which Instagram messages without words open no chat, and (A03, while
  * INBOX_TEAM_TOOLS_ENABLED is on) whether new chats go to the contact's owner
- * first and whether customers see the member's name on WhatsApp text replies. Every member reads
+ * first and whether customers see the member's name on WhatsApp text replies, and (A04, while
+ * INBOX_WAIT_REPLY_ENABLED is on) the holding reply to a customer who waits. Every member reads
  * them; admins write them as themselves (RLS admin write). A workspace without
  * a row uses DEFAULT_INBOX_SETTINGS.
  */
@@ -50,7 +53,8 @@ export type InboxSettingsErrorCode =
   | 'invalid_read_receipts' | 'invalid_keep_deleted' | 'invalid_assignment_method'
   | 'invalid_resolve_handback' | 'invalid_resolve_summary' | 'invalid_away_mode' | 'invalid_contact_owner_auto'
   | 'invalid_auto_resolve_minutes' | 'invalid_close_reason_mode' | 'close_reason_needed' | 'invalid_quiet_messages'
-  | 'invalid_route_to_contact_owner' | 'invalid_show_agent_name';
+  | 'invalid_route_to_contact_owner' | 'invalid_show_agent_name'
+  | 'invalid_wait_reply' | 'invalid_wait_reply_text' | 'invalid_wait_reply_minutes' | 'wait_reply_incomplete';
 
 export class InboxSettingsError extends Error {
   constructor(readonly code: InboxSettingsErrorCode) {
@@ -64,7 +68,7 @@ export class InboxSettingsError extends Error {
  * away_message_enabled stays the WhatsApp switch; instagram_away_message_enabled
  * (Stage 2, default off) sends the same away text on Instagram.
  */
-export interface WorkspaceInboxSettings extends InboxSettings, InboxBehaviourSettings {
+export interface WorkspaceInboxSettings extends InboxSettings, InboxBehaviourSettings, Partial<WaitReplySettings> {
   instagram_away_message_enabled: boolean;
   /** v3.0-c: saved by the working-hours card; acts only while WORKING_HOURS_V2_ENABLED is on. */
   away_reply_mode: AwayReplyMode;
@@ -88,7 +92,7 @@ export { DEFAULT_INBOX_BEHAVIOUR, type InboxBehaviourSettings };
  * optional so older clients that do not send them leave them as they are.
  */
 export type InboxSettingsInput = InboxSettings & Pick<WorkspaceInboxSettings, 'auto_resolve_after_minutes' | 'close_reason_mode' | 'instagram_quiet_messages' | 'route_to_contact_owner' | 'show_agent_name'>
-  & { instagram_away_message_enabled?: boolean; away_reply_mode?: AwayReplyMode } & Partial<InboxBehaviourSettings>;
+  & { instagram_away_message_enabled?: boolean; away_reply_mode?: AwayReplyMode } & Partial<InboxBehaviourSettings> & Partial<WaitReplySettings>;
 
 type SettingsRow = Omit<WorkspaceInboxSettings, 'working_hours' | 'auto_assign_mode' | 'agent_visibility' | 'auto_assign_method' | 'away_reply_mode'>
   & { working_hours: unknown; auto_assign_mode: string; agent_visibility: string; auto_assign_method: string; away_reply_mode: string };
@@ -97,12 +101,16 @@ type SettingsRow = Omit<WorkspaceInboxSettings, 'working_hours' | 'auto_assign_m
 const storedMinutes = (minutes: number | null | undefined, hours: number | null | undefined): number | null =>
   minutes && hours === Math.ceil(minutes / 60) ? minutes : null;
 
+const waitReplyOf = (row: Partial<WaitReplySettings> | undefined): WaitReplySettings =>
+  Object.fromEntries(WAIT_REPLY_KEYS.map((key) => [key, row?.[key] ?? DEFAULT_WAIT_REPLY[key]])) as unknown as WaitReplySettings;
+
 /** The settings only a switched-on part has. The worker's sweep reads the minutes here too (lifecycle.ts). */
 function switchedSettings(row: SettingsRow | undefined): Partial<WorkspaceInboxSettings> {
   return {
     ...(closeToolsEnabled() ? { auto_resolve_after_minutes: storedMinutes(row?.auto_resolve_after_minutes, row?.auto_resolve_after_hours), close_reason_mode: row?.close_reason_mode ?? 'off' } : {}),
     ...(inboxRulesEnabled() ? { instagram_quiet_messages: row?.instagram_quiet_messages ?? [] } : {}),
     ...(teamToolsEnabled() ? { route_to_contact_owner: row?.route_to_contact_owner === true, show_agent_name: row?.show_agent_name === true } : {}),
+    ...(waitReplyEnabled() ? waitReplyOf(row) : {}),
   };
 }
 
@@ -137,7 +145,9 @@ export async function readInboxSettings(tx: TenantTransaction, accountId: string
     auto_resolve_after_hours,sla_first_response_minutes,instagram_away_message_enabled,
     agent_reply_pause_minutes,auto_assign_mode,agent_visibility,handoff_reminder_minutes,send_read_receipts,
     keep_customer_deleted_messages,auto_assign_method,resolve_handback_enabled,resolve_summary_enabled,away_reply_mode,auto_contact_owner,
-    auto_resolve_after_minutes,close_reason_mode,instagram_quiet_messages,route_to_contact_owner,show_agent_name
+    auto_resolve_after_minutes,close_reason_mode,instagram_quiet_messages,wait_reply_whatsapp_enabled,wait_reply_instagram_enabled,
+    wait_reply_text,wait_reply_minutes,wait_reply_sooner_when_offline,wait_reply_later_in_chat,
+    route_to_contact_owner,show_agent_name
     FROM workspace_inbox_settings WHERE account_id=${accountId}::uuid`;
   return toSettings(rows[0]);
 }
@@ -150,6 +160,24 @@ function optionalInt(value: unknown, max: number, code: InboxSettingsErrorCode):
   if (value === null || value === undefined || value === '') return null;
   if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > max) throw new InboxSettingsError(code);
   return value as number;
+}
+
+/** The holding reply's keys of a PUT body; one that is absent keeps the stored value. While the switch is off all are ignored. */
+function parseWaitReply(input: Record<string, unknown>): Partial<WaitReplySettings> {
+  const given: Record<string, unknown> = {};
+  if (!waitReplyEnabled()) return given;
+  for (const key of WAIT_REPLY_KEYS) if (input[key] !== undefined) given[key] = input[key];
+  if (given.wait_reply_text !== undefined) {
+    const text = parseHoldingMessage(given.wait_reply_text);
+    if (!text.ok) throw new InboxSettingsError('invalid_wait_reply_text');
+    given.wait_reply_text = text.value;
+  }
+  const minutes = given.wait_reply_minutes;
+  if (minutes !== undefined && minutes !== null && (!Number.isInteger(minutes)
+    || (minutes as number) < WAIT_REPLY_MINUTES.min || (minutes as number) > WAIT_REPLY_MINUTES.max)) throw new InboxSettingsError('invalid_wait_reply_minutes');
+  for (const key of WAIT_REPLY_KEYS)
+    if (typeof DEFAULT_WAIT_REPLY[key] === 'boolean' && given[key] !== undefined && typeof given[key] !== 'boolean') throw new InboxSettingsError('invalid_wait_reply');
+  return given;
 }
 
 /** Validate a full PUT body. Throws InboxSettingsError naming the bad field. */
@@ -213,6 +241,7 @@ export function parseInboxSettingsInput(body: unknown): InboxSettingsInput {
   const showName = teamToolsEnabled() ? input.show_agent_name : undefined;
   if (showName !== undefined && typeof showName !== 'boolean') throw new InboxSettingsError('invalid_show_agent_name');
   return {
+    ...parseWaitReply(input),
     timezone: input.timezone,
     working_hours: workingHours,
     away_message_enabled: awayEnabled,
@@ -258,6 +287,7 @@ async function storableTimeZone(tx: TenantTransaction, value: string): Promise<s
  * An input without a Stage 5 setting keeps the stored one (a new row gets the default).
  * A04: changed minutes also set the hours, rounded up, for older screens and for when the switch is off. Without changed
  * minutes (older screens leave them out or send back what they read) changed hours count, and the minutes are cleared.
+ * The holding reply's keys are written over the stored ones; what comes out needs a text and minutes while a channel is on.
  */
 export async function saveInboxSettings(tenant: TenantContext, settings: InboxSettingsInput): Promise<WorkspaceInboxSettings> {
   const instagramAway = settings.instagram_away_message_enabled ?? null;
@@ -334,6 +364,18 @@ export async function saveInboxSettings(tenant: TenantContext, settings: InboxSe
       await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
         VALUES(${tenant.accountId}::uuid,${tenant.userId ?? null}::uuid,'inbox.show_agent_name',${tenant.accountId},
           ${JSON.stringify({ enabled: showName })}::jsonb)`;
+    if (WAIT_REPLY_KEYS.some((key) => settings[key] !== undefined)) {
+      // The row is this transaction's by now, so nobody else changes it in between.
+      const [saved] = await tx.$queryRaw<WaitReplySettings[]>`SELECT wait_reply_whatsapp_enabled,wait_reply_instagram_enabled,wait_reply_text,wait_reply_minutes,
+        wait_reply_sooner_when_offline,wait_reply_later_in_chat FROM workspace_inbox_settings WHERE account_id=${tenant.accountId}::uuid`;
+      const next = { ...saved, ...Object.fromEntries(WAIT_REPLY_KEYS.filter((key) => settings[key] !== undefined).map((key) => [key, settings[key]])) } as WaitReplySettings;
+      if ((next.wait_reply_whatsapp_enabled || next.wait_reply_instagram_enabled) && !(next.wait_reply_text && next.wait_reply_minutes))
+        throw new InboxSettingsError('wait_reply_incomplete');
+      await tx.$executeRaw`UPDATE workspace_inbox_settings SET wait_reply_whatsapp_enabled=${next.wait_reply_whatsapp_enabled},
+          wait_reply_instagram_enabled=${next.wait_reply_instagram_enabled},wait_reply_text=${next.wait_reply_text},wait_reply_minutes=${next.wait_reply_minutes}::integer,
+          wait_reply_sooner_when_offline=${next.wait_reply_sooner_when_offline},wait_reply_later_in_chat=${next.wait_reply_later_in_chat}
+        WHERE account_id=${tenant.accountId}::uuid`;
+    }
     return readInboxSettings(tx, tenant.accountId);
   });
 }

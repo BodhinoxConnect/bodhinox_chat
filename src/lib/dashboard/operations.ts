@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import type { DashboardOperations } from './operations-types';
 import { loadPhoneMask } from '@/lib/inbox/masking-apply';
+import { notHolding } from '@/lib/inbox/holding-mark';
 import { notSpamSql } from '@/lib/inbox/spam/config';
 import { conversationVisible } from '@/lib/inbox/visibility-sql';
 import { firstRepliesSql } from '@/lib/analytics/first-reply';
@@ -31,7 +32,7 @@ export async function loadDashboardOperations(context: TenantContext, days = 7):
             SELECT 1 FROM messages r
             WHERE r.account_id=c.account_id AND r.conversation_id=c.id AND r.created_at>=s.inbound_at
               AND r.sender_type IN ('agent','bot') AND r.status IN ('sent','delivered','read')
-              AND r.content_type NOT IN ('template','system'))) AS waiting
+              AND r.content_type NOT IN ('template','system') AND ${Prisma.raw(notHolding('r'))})) AS waiting
         FROM conversations c
         LEFT JOIN LATERAL (
           SELECT i.created_at AS inbound_at FROM messages i
