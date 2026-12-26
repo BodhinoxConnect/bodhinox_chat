@@ -17,7 +17,7 @@
 // and one account's other failure is logged by code only and does not stop the
 // others. Nothing runs while Instagram is off. No token, id or Meta text is logged.
 import { getWorkerPrisma } from '@/lib/db/prisma';
-import { instagramConfig } from './config';
+import { instagramConfig, instagramMessageEditEnabled } from './config';
 import { asWorker, errorCodeOf, readToken, webhookFieldsFor } from './connection';
 import { recordHealthTx } from './health';
 import { INSTAGRAM_RESUBSCRIBE_JOB } from './jobs';
@@ -26,6 +26,8 @@ import { MetaApiError } from '@/lib/whatsapp/meta-api';
 
 /** Bump when the webhook field list changes again, to queue every workspace once more. */
 export const RESUBSCRIBE_VERSION = 'v1';
+/** A04: turning INSTAGRAM_MESSAGE_EDIT_ENABLED on adds message_edit, so every workspace is queued once more. */
+const version = () => (instagramMessageEditEnabled() ? `${RESUBSCRIBE_VERSION}-edit` : RESUBSCRIBE_VERSION);
 const SCHEDULE_INTERVAL_MS = 60 * 60_000;
 
 let lastSchedule = Number.NEGATIVE_INFINITY;
@@ -45,7 +47,7 @@ export async function scheduleInstagramResubscribe(now: number = Date.now(), for
   }
   for (const { account_id } of accounts) {
     await getWorkerPrisma().$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)
-      VALUES(${INSTAGRAM_RESUBSCRIBE_JOB},${account_id}::uuid,'{}'::jsonb,${`igresub:${RESUBSCRIBE_VERSION}:${account_id}`},4)
+      VALUES(${INSTAGRAM_RESUBSCRIBE_JOB},${account_id}::uuid,'{}'::jsonb,${`igresub:${version()}:${account_id}`},4)
       ON CONFLICT(dedupe_key) DO NOTHING`;
   }
   return accounts.length;
@@ -71,8 +73,8 @@ export async function runResubscribe(accountId: string): Promise<ResubscribeSumm
   for (const row of rows) {
     const fields = webhookFieldsFor(row.scopes ?? []);
     const token = readToken(row);
-    // Without the comments scope the field list has not changed; without a readable token nothing can be sent.
-    if (!token || !fields.includes('live_comments')) {
+    // Without the comments scope (and message_edit) the field list has not changed; without a readable token nothing can be sent.
+    if (!token || !(fields.includes('live_comments') || fields.includes('message_edit'))) {
       summary.skipped++;
       continue;
     }

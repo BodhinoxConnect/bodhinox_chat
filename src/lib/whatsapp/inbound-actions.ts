@@ -511,7 +511,7 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
 }
 
 /** Records an Instagram STOP or START: on Instagram only, or on every channel when the workspace chose that (v1.1-h, switch on). */
-async function recordInstagramConsent(input:MessageInput,state:ConsentState): Promise<void> {
+async function recordInstagramConsent(input:Pick<MessageInput,"accountId"|"contactId">,state:ConsentState): Promise<void> {
   if(whatsappConsentSettingsEnabled()&&(await workerWhatsAppConsentSettings(input.accountId)).all_channels)
     await applyConsentAllChannels(input.accountId,input.contactId,state,"instagram");
   else await applyInstagramConsent(input.accountId,input.contactId,state);
@@ -640,10 +640,19 @@ async function markBroadcastReply(db:Db,input:MessageInput): Promise<void> {
 }
 
 /** Cancels the contact's active flow runs after a STOP. Idempotent on a retried job. */
-async function endRunsOnOptOut(db:Db,input:MessageInput): Promise<void> {
+async function endRunsOnOptOut(db:Db,input:Pick<MessageInput,"accountId"|"contactId">): Promise<void> {
   const {error}=await db.from("flow_runs").update({status:"cancelled",ended_at:new Date().toISOString(),end_reason:"contact_opted_out",wait_until:null})
     .eq("account_id",input.accountId).eq("contact_id",input.contactId).eq("status","active");
   if(error) throw new Error("Flow run opt-out update failed");
+}
+
+/** A04 249: a message the customer edited into a stop word (inbox/message-edit.ts). What a STOP records, without its answer. Repeats safely. */
+export async function recordEditedStop(channel:"whatsapp"|"instagram",accountId:string,contactId:string): Promise<void> {
+  if(channel==="instagram") return recordInstagramConsent({accountId,contactId},"opted_out");
+  const db=createAdminClient({accountId,role:"owner"});
+  if(whatsappConsentSettingsEnabled()&&(await workerWhatsAppConsentSettings(accountId)).all_channels) await applyConsentAllChannels(accountId,contactId,"opted_out","whatsapp");
+  else await applyConsentKeyword(db,accountId,contactId,"opt_out");
+  await endRunsOnOptOut(db,{accountId,contactId});
 }
 
 const MEDIA_TYPES=new Set(["image","video","document","audio"]);

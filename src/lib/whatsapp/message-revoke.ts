@@ -105,7 +105,7 @@ export async function handleRevokeRetryJob(accountId: string, payload: Record<st
 }
 
 /** Two blank phone numbers are not a match (a customer with a username may have none). */
-function samePerson(target: Target, identity: Person): boolean {
+export function samePerson(target: Pick<Target, 'phone' | 'wa_user_id'>, identity: Person): boolean {
   if (identity.waUserId && identity.waUserId === target.wa_user_id) return true;
   return !!identity.phone && !!target.phone && phonesMatch(target.phone, identity.phone);
 }

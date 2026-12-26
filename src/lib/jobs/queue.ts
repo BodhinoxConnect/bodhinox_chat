@@ -68,6 +68,8 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'whatsapp.message_revoke_retry',
   // An Instagram unsend notice handled before its message was stored, tried again.
   'instagram.message_unsend_retry',
+  // A04: a message edit handled before its message was stored, tried again (both channels).
+  'inbox.message_edit_retry',
   // v1.3-p: starts what listens to a tag a failed campaign message added (inserted directly by failed-tags.ts).
   'campaign.failed_tag',
   // v1.3-p: the tag change itself, for a reconciled recipient or after a tagging error (same file).

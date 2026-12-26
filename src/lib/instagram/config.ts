@@ -203,6 +203,15 @@ export function instagramMessageUnsendEnabled(env: Env = process.env): boolean {
 }
 
 /**
+ * A04 249: a DM the customer edits shows its new text and "Edited" (inbox/message-edit.ts), and accounts are subscribed to
+ * Meta's message_edit field. Off by default (worker first, then web): an edit is only counted as unsupported and the
+ * subscription is as before, until INSTAGRAM_MESSAGE_EDIT_ENABLED=true.
+ */
+export function instagramMessageEditEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.INSTAGRAM_MESSAGE_EDIT_ENABLED === 'true';
+}
+
+/**
  * v2.4-d: a comment trigger can wait for the first new post whose caption has its code (#bx....). Off by default (web
  * and worker): codes never bind or match, the poll job does nothing and the editor hides the choice, until
  * IG_CAPTION_CODE_ENABLED=true (and INSTAGRAM_ENABLED). Existing bindings are kept and work again when it is turned on.
