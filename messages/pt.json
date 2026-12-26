@@ -25288,7 +25288,15 @@
         "intent_unknown": "Chamada ao provedor sem confirmação há um dia",
         "invoice_unissued": "Fatura não emitida",
         "state_mismatch": "O estado do provedor difere",
-        "shared_razorpay_key": "Chave da plataforma usada no comércio"
+        "shared_razorpay_key": "Chave da plataforma usada no comércio",
+        "wallet_mismatch": "O saldo de chamadas difere do histórico",
+        "wallet_left": "Espaço de trabalho apagado com saldo de chamadas",
+        "topup_amount": "Recarga paga com valor errado",
+        "topup_second_payment": "Recarga paga duas vezes",
+        "topup_unknown": "Pagamento de uma recarga desconhecida",
+        "topup_not_credited": "Recarga paga mas não adicionada",
+        "topup_refund_unrecorded": "Reembolso no Razorpay não descontado do saldo",
+        "topup_dispute": "Pagamento de recarga contestado"
       },
       "noWorkspace": "Sem espaço de trabalho",
       "openedAt": "Aberto {when}",
@@ -25842,6 +25850,18 @@
         },
         "tenants": {
           "exported": "Assinantes exportados"
+        },
+        "voice_price": {
+          "set": "Preço das chamadas definido"
+        },
+        "voice_wallet": {
+          "credit": "Saldo de chamadas: crédito grátis adicionado",
+          "refund": "Saldo de chamadas: reembolso descontado",
+          "correction": "Saldo de chamadas: dinheiro descontado como correção"
+        },
+        "voice_topup": {
+          "checked": "Verificação de recarga com o Razorpay iniciada",
+          "check_result": "Resposta da verificação de recarga com o Razorpay"
         }
       },
       "deletedWorkspace": "Espaço de trabalho excluído"
@@ -26723,6 +26743,108 @@
           "failed": "Com falha",
           "unknown": "Fim desconhecido"
         }
+      },
+      "billingIntro": "O preço das chamadas telefônicas de IA e os números para comparar com as faturas. Só contagens, nunca um número de telefone nem o que foi dito.",
+      "money": {
+        "amount": "Valor em rúpias, sem GST",
+        "amountReads": "Isto é {amount}.",
+        "amountHint": "No máximo 2 dígitos depois do ponto.",
+        "reason": "Motivo (pelo menos 10 caracteres)",
+        "reasonHint": "Fica registrado na auditoria."
+      },
+      "price": {
+        "title": "Preço",
+        "help": "O que os espaços de trabalho pagam por um minuto de chamada, sem GST. Um só preço para todos.",
+        "loadFailed": "Não foi possível carregar o preço.",
+        "current": "As chamadas custam {price} por minuto, sem GST.",
+        "switchOff": "O saldo de chamadas está desligado neste servidor. As chamadas não são cobradas.",
+        "noPrice": "A chave está ligada, mas não há preço definido. As chamadas não são cobradas.",
+        "add": "Definir um novo preço",
+        "amount": "Preço de um minuto em rúpias, sem GST",
+        "startsOn": "Começa em (opcional)",
+        "startsNow": "Agora",
+        "startsHint": "Vazio: imediatamente. Senão, à meia-noite, horário da Índia.",
+        "clearStart": "Começar imediatamente",
+        "replaceHelp": "Um preço nunca é excluído. Para substituir um que ainda não começou, defina um novo preço para o mesmo dia.",
+        "save": "Definir preço",
+        "saved": "O novo preço está definido.",
+        "history": "Todos os preços",
+        "columns": {
+          "price": "Por minuto",
+          "from": "Começa",
+          "state": "Estado",
+          "by": "Definido por"
+        },
+        "states": {
+          "current": "Vale agora",
+          "later": "Não começou",
+          "earlier": "Substituído"
+        },
+        "errors": {
+          "invalid": "Confira o valor, o dia e o motivo.",
+          "reason_required": "Escreva um motivo com pelo menos 10 caracteres.",
+          "invalid_voice_price": "Este preço é zero ou alto demais.",
+          "voice_price_in_past": "Um preço não pode começar no passado. Escolha um dia posterior ou deixe o dia vazio para começar imediatamente.",
+          "rate_limited": "Muitas alterações. Espere um minuto e tente de novo.",
+          "failed": "Não foi possível definir o preço. Olhe a lista antes de tentar de novo."
+        }
+      },
+      "usage": {
+        "title": "Uso",
+        "help": "Por dia no horário da Índia, para todos os espaços de trabalho juntos. Compare cada tabela com a fatura dela.",
+        "loadFailed": "Não foi possível carregar o uso.",
+        "from": "De",
+        "to": "Até",
+        "badRange": "Escolha no máximo 93 dias, com o primeiro dia antes do último.",
+        "day": "Dia",
+        "total": "Total",
+        "groups": {
+          "phone": "Companhia telefônica",
+          "speech": "Fala e IA",
+          "charge": "Nossa cobrança"
+        },
+        "groupHelp": {
+          "phone": "O que a companhia telefônica informou. Minutos: cada chamada arredondada para o minuto cheio seguinte.",
+          "speech": "Todas as chamadas, inclusive os testes no navegador.",
+          "charge": "Só chamadas telefônicas. Custo: o total das chamadas ao preço daquele dia. Cobrado: o que foi mesmo descontado dos saldos."
+        },
+        "columns": {
+          "providerCalls": "Chamadas",
+          "providerSeconds": "Segundos",
+          "providerMinutes": "Minutos",
+          "otherCalls": "Testes no navegador",
+          "heardSeconds": "Segundos ouvidos",
+          "characters": "Caracteres falados",
+          "inputTokens": "Tokens de entrada",
+          "outputTokens": "Tokens de saída",
+          "takenOver": "Assumidas",
+          "calls": "Chamadas",
+          "ourSeconds": "Nossos segundos",
+          "chargeableCalls": "Chamadas a cobrar",
+          "chargeableSeconds": "Segundos a cobrar",
+          "costPaise": "Custo",
+          "unpricedCalls": "Sem preço",
+          "chargedCalls": "Chamadas cobradas",
+          "chargedSeconds": "Segundos cobrados",
+          "chargedPaise": "Cobrado"
+        },
+        "notCharged": "Chamadas não cobradas, por motivo",
+        "allCharged": "Nenhuma por estas regras. Uma chamada sem preço, ou de antes de o saldo de chamadas ser ligado, está em Chamadas a cobrar, mas não em Chamadas cobradas.",
+        "reasons": {
+          "missed": "Não atendida",
+          "failed": "Falhou",
+          "our_fault": "Falha nossa",
+          "no_length": "Falta a nossa duração",
+          "not_confirmed": "Não está nos registros da companhia telefônica",
+          "no_word": "Sem resposta da companhia telefônica",
+          "wait": "Ainda não decidido"
+        },
+        "gapsTitle": "O que falta nestes números",
+        "gaps": {
+          "takenOver": "{count, plural, =0 {Quando um novo agente assume uma chamada, ele conta do zero, então o uso de fala e IA fica baixo demais. Nenhuma chamada assim nestes dias.} one {Quando um novo agente assume uma chamada, ele conta do zero, então o uso de fala e IA fica baixo demais. # chamada assim nestes dias.} other {Quando um novo agente assume uma chamada, ele conta do zero, então o uso de fala e IA fica baixo demais. # chamadas assim nestes dias.}}",
+          "deleted": "Chamadas excluídas e apagadas faltam em Fala e IA e nas contagens e no custo de Nossa cobrança. Os números da companhia telefônica e os valores cobrados ainda as incluem.",
+          "kept": "Os relatórios da companhia telefônica e o número de chamadas assumidas são guardados por 30 dias. Dias mais antigos mostram menos do que houve."
+        }
       }
     },
     "shopDomains": {
@@ -26827,6 +26949,117 @@
         "stale_version": "Alguém alterou este incidente nesse meio-tempo. Recarregue a página.",
         "failed": "Algo deu errado. Tente novamente."
       }
+    },
+    "voiceWallet": {
+      "title": "Saldo de chamadas",
+      "help": "Dinheiro pré-pago para chamadas telefônicas de IA, sem GST.",
+      "loadFailed": "Não foi possível carregar o saldo de chamadas.",
+      "switchOff": "O saldo de chamadas está desligado neste servidor. As chamadas não são cobradas.",
+      "mismatch": "O saldo não bate com o histórico. Adicionar crédito, descontar dinheiro e reembolsar ficam desligados até que um desenvolvedor tenha olhado.",
+      "balance": "Saldo",
+      "free": "Livre agora",
+      "held": "Reservado para chamadas atuais",
+      "heldCalls": "{amount} ({count, plural, one {# chamada} other {# chamadas}})",
+      "dailyCap": "Limite por dia",
+      "monthlyCap": "Limite por mês",
+      "noCap": "Nenhum",
+      "cancel": "Cancelar",
+      "amountMax": "No máximo {amount}.",
+      "wholeRupees": "Só rúpias inteiras.",
+      "actions": {
+        "credit": "Adicionar crédito grátis",
+        "correction": "Descontar dinheiro",
+        "refund": "Reembolsar",
+        "check": "Verificar com o Razorpay"
+      },
+      "dialogs": {
+        "credit": {
+          "title": "Adicionar crédito grátis",
+          "help": "Dinheiro que o espaço de trabalho não pagou, como minutos grátis. Nunca pode ser reembolsado.",
+          "confirm": "Adicionar crédito"
+        },
+        "correction": {
+          "title": "Descontar dinheiro do saldo",
+          "help": "Use para corrigir um erro. Só pode descontar o que está livre agora, não o dinheiro reservado para chamadas atuais. O dinheiro pago é descontado antes do crédito grátis, como numa chamada, então depois dá para reembolsar menos.",
+          "confirm": "Descontar dinheiro"
+        },
+        "refund": {
+          "title": "Reembolsar uma recarga",
+          "help": "Isto só desconta o dinheiro do saldo. A devolução é feita no painel do próprio Razorpay e talvez já tenha sido feita. Crédito grátis nunca é devolvido.",
+          "confirm": "Descontar do saldo"
+        },
+        "check": {
+          "title": "Verificar com o Razorpay",
+          "help": "Pergunta ao Razorpay se esta recarga foi paga. Se foi paga e ainda não está no saldo, é adicionada agora.",
+          "confirm": "Verificar agora"
+        }
+      },
+      "refundPays": "Olhe primeiro o pagamento {payment} no painel do próprio Razorpay. Se este reembolso já estiver lá, não pague de novo. Se não estiver, reembolse {amount} (com GST) lá depois deste passo.",
+      "saved": {
+        "credit": "{amount} adicionados.",
+        "correction": "{amount} descontados.",
+        "refund": "{amount} descontados do saldo. Agora olhe o pagamento {payment} no painel do próprio Razorpay. Se este reembolso já estiver lá, não pague de novo. Se não estiver, reembolse {gross} (com GST) agora."
+      },
+      "checked": {
+        "credited": "Foi paga. O dinheiro agora está no saldo.",
+        "already_credited": "Foi paga e já está no saldo.",
+        "topup_amount": "O valor pago não é o valor desta recarga, ou parte dele já foi reembolsada. Nada foi adicionado. Veja a conciliação de cobrança.",
+        "topup_second_payment": "Esta recarga já tinha sido paga com outro pagamento. Nada foi adicionado agora.",
+        "unknown_topup": "Essa recarga não existe.",
+        "not_paid": "O Razorpay não tem pagamento concluído para esta recarga. Um pode ainda estar a caminho ou já ter sido reembolsado. Olhe o pedido {order} no Razorpay antes de pedir ao cliente que pague de novo.",
+        "second": "Há um segundo pagamento para o mesmo pedido: {payments}. Ele não está no saldo. Reembolse o segundo pagamento só no Razorpay, não aqui."
+      },
+      "topups": "Recargas",
+      "noTopups": "Ainda não há recargas.",
+      "entries": "Histórico",
+      "noEntries": "Nada ainda.",
+      "newest": "São mostrados os 50 lançamentos mais recentes, 50 recargas pagas e 50 outras.",
+      "columns": {
+        "when": "Quando",
+        "credit": "Adicionado",
+        "charge": "Pago com GST",
+        "status": "Estado",
+        "payment": "Ids do Razorpay",
+        "actions": "Ações",
+        "kind": "O quê",
+        "amount": "Valor",
+        "detail": "Detalhe",
+        "refundable": "Reembolsável agora"
+      },
+      "statuses": {
+        "created": "Ainda não paga",
+        "paid": "Paga",
+        "failed": "Falhou",
+        "expired": "Não paga"
+      },
+      "kinds": {
+        "topup": "Recarga",
+        "call": "Chamada",
+        "credit": "Crédito grátis",
+        "refund": "Reembolso",
+        "correction": "Correção"
+      },
+      "callDetail": "{seconds, plural, one {# segundo} other {# segundos}} a {price} por minuto",
+      "refundDetail": "{gross} com GST",
+      "errors": {
+        "invalid": "Confira o valor e o motivo.",
+        "reason_required": "Escreva um motivo com pelo menos 10 caracteres.",
+        "invalid_wallet_entry": "Confira o valor. Um reembolso é em rúpias inteiras.",
+        "wallet_request_reused": "Este formulário já foi salvo com outros valores. Feche-o e olhe o histórico.",
+        "unknown_topup": "Essa recarga não existe ou não foi paga.",
+        "wallet_refund_too_high": "Isto é mais do que resta dessa recarga.",
+        "wallet_balance_too_low": "Isto é mais do que está livre agora. O dinheiro reservado para chamadas atuais não pode ser descontado.",
+        "unknown_account": "Esse espaço de trabalho não existe.",
+        "not_configured": "O Razorpay não está configurado neste servidor.",
+        "provider_rejected": "O Razorpay recusou a consulta. Nada mudou.",
+        "provider_unavailable": "Não foi possível contatar o Razorpay. Tente de novo.",
+        "rate_limited": "Muitas alterações. Espere um minuto e tente de novo.",
+        "failed": "Não há certeza de que isto foi salvo. Pressione o botão de novo: este formulário nunca é salvo duas vezes.",
+        "wallet_refund_free_credit": "Parte deste dinheiro é crédito grátis, que nunca é devolvido. O dinheiro pago é gasto primeiro. Digite um valor menor.",
+        "wallet_history_differs": "O saldo não bate com o histórico, então nada pode ser alterado. Um desenvolvedor precisa olhar primeiro.",
+        "credit_too_high": "Isto é mais do que um crédito grátis pode adicionar. Confira o valor."
+      },
+      "topupName": "{date}, {amount} com GST, {id}"
     }
   },
   "Marketing": {
