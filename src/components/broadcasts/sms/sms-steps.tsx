@@ -9,7 +9,7 @@ import { useLocale, useTranslations } from 'next-intl';
 
 import { SearchField } from '@/components/broadcasts/campaign-ui';
 import { fieldNotes, FormField } from '@/components/settings/sms/template-form';
-import { useSmsErrorText } from '@/components/settings/sms/sms-client';
+import { callSms, useSmsErrorText } from '@/components/settings/sms/sms-client';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -66,6 +66,18 @@ function NextButton({ onClick, disabled }: { onClick: () => void; disabled?: boo
 
 /** Templates a campaign can name: live ones that are not for one-time codes. An untested one is shown, but cannot be chosen yet. */
 export const campaignTemplates = (templates: SmsTemplateDto[]) => templates.filter((t) => !t.archived_at && !t.is_code);
+
+/** The same templates for a form that names one (a flow step, a store rule); null while they load. */
+export function useSmsTemplates(): { templates: SmsTemplateDto[] | 'failed' | null; retry: () => void } {
+  const [templates, setTemplates] = useState<SmsTemplateDto[] | 'failed' | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void callSms<{ templates: SmsTemplateDto[] }>('templates').then((answer) => { if (live) setTemplates(answer.ok ? campaignTemplates(answer.data.templates) : 'failed'); });
+    return () => { live = false; };
+  }, [attempt]);
+  return { templates, retry: () => { setTemplates(null); setAttempt((n) => n + 1); } };
+}
 
 export function SmsTemplateStep({ templates, chosen, admin, onChoose, onNext, onBack }: {
   templates: SmsTemplateDto[]; chosen: SmsTemplateDto | null; admin: boolean; onChoose: (template: SmsTemplateDto) => void; onNext: () => void; onBack: () => void;

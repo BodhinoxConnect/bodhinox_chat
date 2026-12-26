@@ -5,19 +5,17 @@
  * variable. `smsTemplateId`: null = WhatsApp, "" = SMS without a template yet.
  */
 
-import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 
-import { campaignTemplates, SetupNotice } from "@/components/broadcasts/sms/sms-steps";
+import { SetupNotice, useSmsTemplates } from "@/components/broadcasts/sms/sms-steps";
 import { SmsPreview } from "@/components/broadcasts/sms/sms-preview";
 import { InlineError } from "@/components/ui/inline-error";
 import { OptionSelect } from "@/components/ui/option-select";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { STOP_LINK_FIELD } from "@/lib/commerce/variable-map";
 import { fillSmsMarks } from "@/lib/sms/render";
-import type { SmsTemplateDto } from "@/lib/sms/templates";
 import { FormField } from "./template-form";
-import { callSms, useSmsRights } from "./sms-client";
+import { useSmsRights } from "./sms-client";
 
 export type SmsRuleValue = { smsTemplateId: string | null; variableMap: Record<string, string> };
 
@@ -40,12 +38,7 @@ export function SmsRuleFields({ id, value, onChange, fields, fieldLabel, disable
   const ts = useTranslations("Campaigns.sms");
   const tt = useTranslations("Sms.templates");
   const { channels: admin } = useSmsRights();
-  const [templates, setTemplates] = useState<SmsTemplateDto[] | "failed" | null>(null);
-  const load = useCallback(async () => {
-    const answer = await callSms<{ templates: SmsTemplateDto[] }>("templates");
-    setTemplates(answer.ok ? campaignTemplates(answer.data.templates) : "failed");
-  }, []);
-  useEffect(() => { void load(); }, [load]);
+  const { templates, retry } = useSmsTemplates();
 
   const list = Array.isArray(templates) ? templates : [];
   const chosen = list.find((x) => x.id === value.smsTemplateId);
@@ -61,7 +54,7 @@ export function SmsRuleFields({ id, value, onChange, fields, fieldLabel, disable
   };
   return (
     <div className="space-y-4">
-      {templates === "failed" && <InlineError message={ts("loadFailed")} onRetry={() => { setTemplates(null); void load(); }} />}
+      {templates === "failed" && <InlineError message={ts("loadFailed")} onRetry={retry} />}
       {Array.isArray(templates) && !usable && <SetupNotice title={ts(list.length ? "untestedTitle" : "noTemplateTitle")}
         body={ts(admin ? (list.length ? "untestedAdmin" : "noTemplateAdmin") : (list.length ? "untestedAgent" : "noTemplateAgent"))} link={admin} />}
       <FormField id={`${id}-sms-template`} label={ts("steps.template")} error={error}>

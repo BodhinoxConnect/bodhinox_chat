@@ -6,17 +6,16 @@
  * reads well when the list cannot be loaded; what is sent is always the saved template.
  */
 
-import { useCallback, useEffect, useId, useState } from "react";
+import { useId } from "react";
 import { useTranslations } from "next-intl";
 
 import { SmsPreview } from "@/components/broadcasts/sms/sms-preview";
-import { campaignTemplates, SetupNotice } from "@/components/broadcasts/sms/sms-steps";
-import { callSms, useSmsErrorText, useSmsRights } from "@/components/settings/sms/sms-client";
+import { SetupNotice, useSmsTemplates } from "@/components/broadcasts/sms/sms-steps";
+import { useSmsErrorText, useSmsRights } from "@/components/settings/sms/sms-client";
 import { InlineError } from "@/components/ui/inline-error";
 import { OptionSelect } from "@/components/ui/option-select";
 import { hasPlaceholder, smsStepTemplate, smsStepText, smsStepValues, type SmsStepTemplate, type SmsStepValue } from "@/lib/flows/sms-step";
 import { smsValueProblem } from "@/lib/sms/render";
-import type { SmsTemplateDto } from "@/lib/sms/templates";
 import type { SmsVariable } from "@/lib/sms/types";
 import { sampleText } from "../flow-preview";
 import type { BuilderNode } from "../shared";
@@ -83,12 +82,7 @@ export function SmsStepForm({ node, allNodes, onUpdateConfig, t }: {
   const tt = useTranslations("Sms.templates");
   const id = useId();
   const { channels: admin } = useSmsRights();
-  const [templates, setTemplates] = useState<SmsTemplateDto[] | "failed" | null>(null);
-  const load = useCallback(async () => {
-    const answer = await callSms<{ templates: SmsTemplateDto[] }>("templates");
-    setTemplates(answer.ok ? campaignTemplates(answer.data.templates) : "failed");
-  }, []);
-  useEffect(() => { void load(); }, [load]);
+  const { templates, retry } = useSmsTemplates();
 
   const cfg = node.config;
   const chosenId = typeof cfg.sms_template_id === "string" ? cfg.sms_template_id : "";
@@ -114,7 +108,7 @@ export function SmsStepForm({ node, allNodes, onUpdateConfig, t }: {
 
   return (
     <>
-      {templates === "failed" && <InlineError message={ts("loadFailed")} onRetry={() => { setTemplates(null); void load(); }} />}
+      {templates === "failed" && <InlineError message={ts("loadFailed")} onRetry={retry} />}
       {(none || noneTested) && <SetupNotice title={ts(none ? "noTemplateTitle" : "untestedTitle")}
         body={ts(admin ? (none ? "noTemplateAdmin" : "untestedAdmin") : (none ? "noTemplateAgent" : "untestedAgent"))} link={admin} />}
       <div>
