@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import type { TenantContext } from '@/lib/db/tenant';
 import { createCampaign } from '@/lib/broadcasts/create-campaign';
 import { AudienceFilterError } from './filter';
 import { exportContactsCsv } from './export';
-import { createSegment, deleteSegment, listSegments, previewAudience, segmentContacts, updateSegment } from './segments';
+import { createSegment, deleteSegment, listSegments, previewAudience, segmentCards, segmentContacts, updateSegment } from './segments';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -54,6 +54,25 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('segments, export and segmen
       await owner.end();
     }
     await disconnectDatabases();
+  });
+
+  it('counts every segment on its own, so one that fails leaves the others their numbers, in the order of the names', async () => {
+    const vips = { conditions: [{ field: 'tags', op: 'has_any', tagIds: [vip] }] };
+    const made = [];
+    for (const name of ['Cards 1', 'Cards 3', 'Cards 4', 'Cards 5']) made.push(await createSegment(a, { name, filter: vips }));
+    // PostgreSQL has no year 0: the count itself fails, as one that runs out of time does.
+    made.push(await createSegment(a, { name: 'Cards 2', filter: { conditions: [{ field: 'created_at', op: 'after', value: '0000-01-01' }] } }));
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const cards = (await segmentCards(a)).filter((card) => card.name.startsWith('Cards '));
+      expect(cards.map((card) => [card.name, card.total, card.sendable, card.sample.length, card.unavailable])).toEqual([
+        ['Cards 1', 3, 1, 3, undefined], ['Cards 2', null, null, 0, true], ['Cards 3', 3, 1, 3, undefined], ['Cards 4', 3, 1, 3, undefined], ['Cards 5', 3, 1, 3, undefined],
+      ]);
+      expect(error.mock.calls.filter(([text]) => String(text).startsWith('[segments]'))).toEqual([['[segments] card not counted', { accountId: accountA, segmentId: made[4].id }]]);
+    } finally {
+      error.mockRestore();
+      for (const { id } of made) await deleteSegment(a, id);
+    }
   });
 
   const count = async (conditions: unknown[]) => (await previewAudience(a, { filter: { conditions } })).total;

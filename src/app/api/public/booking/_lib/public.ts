@@ -22,9 +22,12 @@ import { PlanLimitError, requireFeature } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { visitorTimezoneEnabled } from '@/lib/appointments/customer-zone';
 import { isCalendarDate } from '@/lib/appointments/time';
 import { isManageTokenFormat, manageTokenHash } from '@/lib/appointments/tokens';
-import { BOOKING_DURABLE_LIMITS, isAppointmentError, type Slot } from '@/lib/appointments/types';
+import {
+  BOOKING_DURABLE_LIMITS, isAppointmentError, PUBLIC_SLOT_DAYS_MAX, PUBLIC_SLOT_DAYS_MAX_VISITOR, type Slot,
+} from '@/lib/appointments/types';
 import { checkRateLimit, type RateLimitOptions } from '@/lib/rate-limit';
 
 export const NO_STORE = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } as const;
@@ -139,6 +142,9 @@ export async function readBody(request: Request): Promise<Record<string, unknown
     return null;
   }
 }
+
+/** Most days per slot request: two more while the visitor's own zone is on. */
+export const publicSlotDaysMax = () => (visitorTimezoneEnabled() ? PUBLIC_SLOT_DAYS_MAX_VISITOR : PUBLIC_SLOT_DAYS_MAX);
 
 /** Slots carry times and remaining capacity only (no practitioner ids). */
 export function publicSlots(slots: Slot[]) {

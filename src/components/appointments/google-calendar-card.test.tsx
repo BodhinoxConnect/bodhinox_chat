@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: 
 
 import en from '../../../messages/en.json';
 import type { CalendarConnectionDto } from '@/lib/integrations/google-calendar/connection';
-import { CalendarLine } from './appointment-sheet';
+import { CalendarLine, MeetActions } from './appointment-sheet';
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
 import { CALENDAR_OUTCOMES, CalendarCardView, GoogleCalendarCard } from './google-calendar-card';
 
@@ -51,6 +51,10 @@ describe('Google Calendar card', () => {
     const lost = card({ ...connected, connected: false, status: 'error' });
     expect(lost).toContain(t.statusAttention);
     expect(lost).toContain(t.reconnect);
+    expect(card(connected)).not.toContain(t.reconnect);
+    const noMeet = card({ ...connected, meet_permission_missing: true });
+    expect(noMeet).toContain(t.meetPermission);
+    expect(noMeet).toContain(t.reconnect);
     expect(card({ ...connected, available: false, connected: false })).toContain(t.unavailable);
     expect(card(null, true)).toContain(t.loadFailed);
   });
@@ -100,5 +104,25 @@ describe('calendar line of the appointment sheet', () => {
     expect(render(<CalendarLine calendar={{ state: 'error', error_code: 'http_403' }} />)).toContain(c.notInCalendar);
     for (const calendar of [null, undefined, { state: 'pending' as const, error_code: null }, { state: 'deleted' as const, error_code: null }])
       expect(render(<CalendarLine calendar={calendar} />)).toBe('');
+  });
+});
+
+describe('Google Meet link on the appointment sheet', () => {
+  const m = en.Appointments.meet;
+  const view = (state: 'none' | 'pending' | 'ready' | 'failed', error_code: string | null = null, own_link = false, canAct = true) =>
+    render(<MeetActions meet={{ state, error_code, own_link }} canAct={canAct} busy={false} onAction={noop} />);
+  it('offers a link for an older booking, and what to do when one could not be made', () => {
+    expect(render(<MeetActions meet={undefined} canAct busy={false} onAction={noop} />)).toBe('');
+    for (const state of ['pending', 'ready'] as const) expect(view(state)).toBe('');
+    expect(view('none')).toContain(m.make);
+    expect(view('none', null, false, false)).toBe('');
+    expect(view('none')).not.toContain(m.useOwnLink);
+    expect(view('none', null, true)).toContain(m.useOwnLink);
+    const failed = view('failed', 'meet_pending', true);
+    for (const text of [m.failed, m.tryAgain, m.useOwnLink]) expect(failed).toContain(text);
+    expect(view('failed', 'meet_pending')).not.toContain(m.useOwnLink);
+    expect(view('failed', 'meet_permission')).toContain(m.permission);
+    expect(view('failed', 'no_calendar')).toContain(m.noCalendar);
+    expect(view('failed', 'meet_pending', true, false)).not.toContain('<button');
   });
 });

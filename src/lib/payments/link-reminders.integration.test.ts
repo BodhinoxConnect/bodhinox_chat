@@ -64,7 +64,7 @@ async function sentLink({ ageHours = 4, channel = 'whatsapp', written = true, no
   if (written) await q("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,created_at) VALUES($1,$2,'agent','text',$3,$4)",
     [A, conversation, `Please pay here: ${url}`, new Date(created.getTime() + 1000)]);
   if (channel === 'instagram') {
-    const ig = (await q("INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,connected_by_user_id) VALUES($1,$2,'shop','test-only',$3) RETURNING id", [A, `17841${seed}`, admin]))[0].id;
+    const ig = (await q("INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,connected_by_user_id) VALUES($1,$2,'shop','test-only',$3) RETURNING id", [A, `17841${seed}${phones}`, admin]))[0].id;
     await q("UPDATE conversations SET channel='instagram', whatsapp_config_id=NULL, instagram_account_id=$2 WHERE id=$1", [conversation, ig]);
   }
   return { id, url, contact, conversation };
@@ -77,7 +77,8 @@ async function queued(opts: Parameters<typeof sentLink>[0] = {}): Promise<Sent &
   return { ...link, reminderId: row.id };
 }
 
-describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment link reminders (ie-f) on PostgreSQL', { timeout: 180_000 }, () => {
+// Backlog 352: the same with "Also on Instagram" on; nothing about WhatsApp changes.
+describe.skipIf(!ownerUrl || !appUrl || !workerUrl).each(['off', 'on'])('payment link reminders (ie-f) on PostgreSQL, Instagram reminders %s', { timeout: 180_000 }, (instagram) => {
   beforeAll(async () => {
     db = new pg.Client({ connectionString: ownerUrl });
     await db.connect();
@@ -94,6 +95,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment link reminders (ie-
   });
   beforeEach(async () => {
     vi.stubEnv('PAYMENT_REMINDERS_ENABLED', 'true');
+    vi.stubEnv('INSTAGRAM_PAYMENT_REMINDERS_ENABLED', instagram === 'on' ? 'true' : '');
+    vi.stubEnv('INSTAGRAM_ENABLED', 'true');
     vi.stubEnv('SEND_GUARD_ENABLED', '');
     h.accepted.length = 0;
     const send = async (args: { beforeSend?: () => Promise<void> }) => {
@@ -104,7 +107,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment link reminders (ie-
     h.text.mockReset().mockImplementation(send);
     h.template.mockReset().mockImplementation(send);
     await settings(`reminders_enabled=true, reminders_enabled_at=now()-interval '10 days', reminder_gap1_minutes=180, reminder_gap2_minutes=1440,
-      reminder_template_name=NULL, reminder_template_language=NULL`);
+      reminder_template_name=NULL, reminder_template_language=NULL, reminders_instagram_enabled_at=now()-interval '10 days'`);
   });
   afterEach(async () => {
     vi.unstubAllEnvs();
@@ -151,6 +154,19 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment link reminders (ie-
     await run(row.id);
     expect((await remindersOf(link.id))[0].status).toBe('sent');
     expect(h.accepted).toHaveLength(1);
+  });
+
+  it('still reminds on WhatsApp while ten Instagram reminders wait for quiet hours', async () => {
+    const chat = await sentLink({ channel: 'instagram' });
+    for (let i = 0; i < 10; i++) {
+      const held = await sentLink({ over: { contact_id: chat.contact, conversation_id: chat.conversation } });
+      await q("INSERT INTO payment_link_reminders(account_id,payment_link_id,slot,due_at) VALUES($1,$2,1,now()+interval '6 hours')", [A, held.id]);
+    }
+    const link = await sentLink();
+    expect(await schedulePaymentReminders(A)).toBe(1); // no eleventh Instagram one
+    expect(await remindersOf(chat.id)).toEqual([]);
+    expect(await run((await remindersOf(link.id))[0].id)).toBe('sent');
+    expect(h.accepted).toEqual([expect.objectContaining({ conversationId: link.conversation })]);
   });
 
   it('sends nothing for a link paid while the reminder waited', async () => {
@@ -213,7 +229,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment link reminders (ie-
     await sentLink({ ageHours: 2 }); // not due yet
     await sentLink({ ageHours: 24 * 11 }); // made before the reminders were turned on
     await sentLink({ written: false }); // never sent in the chat
-    await sentLink({ channel: 'instagram' });
+    if (instagram === 'off') await sentLink({ channel: 'instagram' });
     await sentLink({ over: { expires_at: new Date(Date.now() + 5 * 60_000) } });
     await sentLink({ over: { status: 'paid' } });
     // The link of a pay-now offer ends by itself.

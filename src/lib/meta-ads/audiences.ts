@@ -29,7 +29,7 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { hasMinRole } from '@/lib/auth/roles';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
-import { compileAudienceFilter } from '@/lib/audience/filter';
+import { compileAudienceFilter, planPaymentGroups } from '@/lib/audience/filter';
 import { loadSegmentFilter } from '@/lib/audience/segments';
 import { metaAdsConfig, metaAdsManageEnabled, missingScopes } from './config';
 import { loadActiveConnectionTx, MetaAdsError, type MetaAdsActor } from './connection';
@@ -400,7 +400,7 @@ async function uploadSegment(accountId: string, row: AudienceRow, token: string)
     const where = Prisma.sql`${compileAudienceFilter(accountId, filter)} AND c.opted_out_at IS NULL AND c.blocked_at IS NULL
       AND (c.phone IS NOT NULL OR c.email IS NOT NULL)`;
     const [count] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM contacts c WHERE ${where}`;
-    return { where, total: Math.min(count?.n ?? 0, MAX_UPLOAD) };
+    return { filter, where, total: Math.min(count?.n ?? 0, MAX_UPLOAD) };
   });
   if (!plan) return 'segment_missing';
   if (!plan.total) return 'empty_segment';
@@ -409,9 +409,12 @@ async function uploadSegment(accountId: string, row: AudienceRow, token: string)
   let after = '00000000-0000-0000-0000-000000000000';
   let sent = 0;
   for (let batch = 1; batch <= batches; batch++) {
-    const contacts = await worker(accountId, (tx) => tx.$queryRaw<{ id: string; phone: string | null; email: string | null }[]>`
-      SELECT c.id::text AS id, c.phone, c.email FROM contacts c WHERE ${plan.where} AND c.id > ${after}::uuid
-      ORDER BY c.id LIMIT ${Math.min(UPLOAD_BATCH, plan.total - sent)}`);
+    const contacts = await worker(accountId, async (tx) => {
+      await planPaymentGroups(tx, plan.filter);
+      return tx.$queryRaw<{ id: string; phone: string | null; email: string | null }[]>`
+        SELECT c.id::text AS id, c.phone, c.email FROM contacts c WHERE ${plan.where} AND c.id > ${after}::uuid
+        ORDER BY c.id LIMIT ${Math.min(UPLOAD_BATCH, plan.total - sent)}`;
+    });
     const last = batch === batches || contacts.length < UPLOAD_BATCH;
     const rows = contacts.map((c) => [hashPhone(c.phone), hashEmail(c.email)] as [string, string])
       .filter(([phone, email]) => phone || email);

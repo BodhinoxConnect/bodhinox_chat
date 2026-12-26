@@ -8,6 +8,7 @@ import {
 } from '@/lib/automations/steps-tree';
 import {
   channelPaletteIssues,
+  paymentTriggerIssues,
   parseAutomationChannel,
   validateStepsForActivation,
   validateTriggerForActivation,
@@ -141,7 +142,7 @@ export async function POST(request: Request) {
   }
 
   // Only the channel's triggers and steps, on any save (the builder offers no others).
-  const paletteIssues = channelPaletteIssues(channel, effectiveTriggerType, effectiveSteps);
+  const paletteIssues = [...channelPaletteIssues(channel, effectiveTriggerType, effectiveSteps), ...paymentTriggerIssues(effectiveTriggerType)];
   if (paletteIssues.length > 0) return channelPaletteRefusal(paletteIssues);
 
   // A template step that needs more than body values would fail on

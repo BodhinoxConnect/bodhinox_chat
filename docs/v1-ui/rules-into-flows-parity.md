@@ -21,7 +21,7 @@ Every Rule trigger, step and setting (`src/types/index.ts` AutomationTriggerType
 | `interactive_reply` (button / list ids, outside a run) | `button_reply` (10a) | `button_reply` (10a) | Exact ids (1-20), a tap no run was waiting for; a chat run, matched at the same tier as `template_reply`. Our own Instagram postback codes never match. |
 | `ad_click` | `ad_click` | `ad_click` | |
 | `appointment_booked` / `_cancelled` / `_rescheduled` / `_completed` / `_no_show` | same names | same names | Batch 5 event feed. |
-| `order_created`, `order_paid`, `order_shipped`, `order_delivered`, `order_returned`, `payment_received`, `form_submitted`, `deal_stage_changed`, `cart_abandoned` | same names (Batch 5 event feed; `order_received` too) | same names where the feed offers them | Filters through `src/lib/events/trigger-filters.ts`. |
+| `order_created`, `order_paid`, `order_shipped`, `order_delivered`, `order_returned`, `payment_received`, `payment_failed` and `refund_completed` (backlog 348, own switch), `form_submitted`, `deal_stage_changed`, `cart_abandoned` | same names (Batch 5 event feed; `order_received` too) | same names where the feed offers them | Filters through `src/lib/events/trigger-filters.ts`. |
 
 ## Steps
 

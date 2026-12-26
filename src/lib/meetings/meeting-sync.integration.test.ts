@@ -108,7 +108,7 @@ const ids = {
 const zoomAccount = `zacct${randomUUID().slice(0, 8)}`;
 const SUPPLIED = 'https://meet.example/supplied';
 const meta = { attempts: 1, maxAttempts: 5 };
-const ENV_KEYS = ['ZOOM_ENABLED', 'ZOOM_CLIENT_ID', 'ZOOM_CLIENT_SECRET', 'ZOOM_WEBHOOK_SECRET_TOKEN', 'APP_URL'] as const;
+const ENV_KEYS = ['ZOOM_ENABLED', 'ZOOM_CLIENT_ID', 'ZOOM_CLIENT_SECRET', 'ZOOM_WEBHOOK_SECRET_TOKEN', 'APP_URL', 'GOOGLE_MEET_LINKS_ENABLED'] as const;
 const savedEnv: Record<string, string | undefined> = {};
 let owner: pg.Client;
 
@@ -209,6 +209,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Zoom meeting sync on Postgr
     expect(await enqueue(id)).toBe(false);
     expect(await q('SELECT type FROM jobs WHERE dedupe_key=$1', [`appt-mtg:${id}:v1`])).toEqual([{ type: 'appointments.meeting_sync' }]);
     expect(zoom.calls).toEqual([]);
+  });
+
+  it('with Google Meet links switched off, a service saved with Google Meet gets its Zoom meeting as before', async () => {
+    delete process.env.GOOGLE_MEET_LINKS_ENABLED;
+    const id = await book();
+    await q("UPDATE appointment_services SET meeting_link_kind='google_meet' WHERE id=$1", [ids.service]);
+    try {
+      expect(await enqueue(id)).toBe(true);
+      await run(id);
+    } finally {
+      await q("UPDATE appointment_services SET meeting_link_kind='auto' WHERE id=$1", [ids.service]);
+    }
+    expect(posts()).toBe(1);
+    expect(await urlOf(id)).toBe((await meetingOf(id)).join_url);
   });
 
   it('creates exactly one meeting, and a replayed job creates none', async () => {

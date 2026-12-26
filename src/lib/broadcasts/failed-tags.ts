@@ -3,6 +3,7 @@
 // removes it only if a campaign added it and no other campaign's failure still stands for that contact and tag.
 // broadcast_failed_tags owns that fact: one row per contact_tags row created here. Every recipient counted as
 // Failed is tagged, skipped ones (opted out, blocked, no number) included, so the tag matches the campaign page.
+// Except people skipped because they paid (backlog 347): a follow-up to the tag must not reach them.
 //
 // Tagging never changes a send: it runs in a savepoint, so after a tagging error (logged with ids and the error
 // code only) the status update commits without it and a job tries the tag again. Uncertain outcomes are never tagged; they wait for a member to reconcile them.
@@ -13,7 +14,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { queueContactEvent } from '@/lib/contacts/tag-write';
 import { defaultMaxAttempts } from '@/lib/jobs/retry';
-import { CANNOT_RECEIVE_CODE } from '@/lib/whatsapp/send-refusal-codes';
+import { ALREADY_PAID_SKIP_CODE, CANNOT_RECEIVE_CODE } from '@/lib/whatsapp/send-refusal-codes';
 import { campaignFailureTagEnabled } from './failure-tag-flag';
 
 /**
@@ -53,6 +54,7 @@ export async function applyFailedTag(tx: TenantTransaction, accountId: string, r
       JOIN tags t ON t.account_id=b.account_id AND t.id=b.failed_tag_id AND t.archived_at IS NULL
       WHERE r.account_id=${accountId}::uuid AND r.id = ANY(${recipientIds}::uuid[])
         AND r.status='failed' AND r.outcome_uncertain_at IS NULL AND r.contact_id IS NOT NULL
+        AND r.error_code IS DISTINCT FROM ${ALREADY_PAID_SKIP_CODE}::int
         AND (NOT b.failed_tag_invalid_only OR r.error_code = ANY(${NOT_ON_WHATSAPP_CODES}::int[]))),
     ins AS (
       INSERT INTO contact_tags(account_id,contact_id,tag_id)
@@ -75,7 +77,7 @@ export async function applyFailedTag(tx: TenantTransaction, accountId: string, r
 const standingFailure = Prisma.sql`SELECT r2.broadcast_id FROM broadcast_recipients r2
   JOIN broadcasts b2 ON b2.account_id=r2.account_id AND b2.id=r2.broadcast_id
   WHERE r2.account_id=ct.account_id AND r2.contact_id=ct.contact_id AND b2.failed_tag_id=ct.tag_id
-    AND r2.status='failed' AND r2.outcome_uncertain_at IS NULL
+    AND r2.status='failed' AND r2.outcome_uncertain_at IS NULL AND r2.error_code IS DISTINCT FROM ${ALREADY_PAID_SKIP_CODE}::int
     AND (NOT b2.failed_tag_invalid_only OR r2.error_code = ANY(${NOT_ON_WHATSAPP_CODES}::int[]))`;
 
 /**
