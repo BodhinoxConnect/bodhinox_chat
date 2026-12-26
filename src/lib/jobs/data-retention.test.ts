@@ -86,7 +86,7 @@ describe('[SEC-01] data retention sweep', () => {
     expect(SCHEDULE_JOB_TYPES).toContain('automations.failure_summary');
     expect(SCHEDULE_JOB_TYPES).toContain('deals.closing_reminders');
     // ca1-d: one row a minute per workspace with a stuck call, and one every two minutes. ca3-a: up to three per call.
-    expect(SCHEDULE_JOB_TYPES).toEqual(expect.arrayContaining(['voice.calls_sweep', 'voice.provider_records', 'voice.wallet']));
+    expect(SCHEDULE_JOB_TYPES).toEqual(expect.arrayContaining(['voice.calls_sweep', 'voice.provider_records', 'voice.wallet', 'voice.line_check']));
     for (const type of ['voice.status', 'voice.topup']) expect(SCHEDULE_JOB_TYPES).not.toContain(type);
   });
 

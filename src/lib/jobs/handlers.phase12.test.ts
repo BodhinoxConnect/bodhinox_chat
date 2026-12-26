@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
   voiceSweep: vi.fn(async () => 0),
   voiceWallet: vi.fn(async () => undefined),
   voiceTopup: vi.fn(async () => undefined),
+  voiceLineCheck: vi.fn(async () => undefined),
   freeze: vi.fn(async () => undefined),
   codCancel: vi.fn(async () => null),
   codFollowup: vi.fn(async () => 'sent'),
@@ -80,6 +81,7 @@ vi.mock('@/lib/voice/provider-status', () => ({ runVoiceStatus: h.voiceStatus })
 vi.mock('@/lib/voice/telephony/plivo-records', () => ({ runProviderRecords: h.voiceRecords }));
 vi.mock('@/lib/voice/sweep', () => ({ runVoiceCallsSweep: h.voiceSweep, scheduleVoiceSweeps: vi.fn(), scheduleProviderRecords: vi.fn() }));
 vi.mock('@/lib/voice/wallet/settle', () => ({ settleWallet: h.voiceWallet, scheduleVoiceWallets: vi.fn() }));
+vi.mock('@/lib/voice/line-check', () => ({ runVoiceLineCheck: h.voiceLineCheck, scheduleVoiceLineChecks: vi.fn() }));
 vi.mock('@/lib/billing/voice-topups', () => ({ runVoiceTopupJob: h.voiceTopup }));
 vi.mock('@/lib/audience/freeze', () => ({ handleFreezeSegmentJob: h.freeze }));
 import { handleJob } from './handlers';
@@ -116,6 +118,11 @@ describe('AI call jobs (ca1-d)', () => {
     await handleJob(job('voice.topup', payload), lease);
     expect(h.voiceTopup).toHaveBeenCalledExactlyOnceWith(ACCOUNT, payload, lease);
     for (const type of ['voice.wallet', 'voice.topup']) await expect(handleJob({ ...job(type), tenant_id: null })).rejects.toThrow('Invalid job identifier');
+  });
+  it('checks the phone numbers in the workspace of the job only (ca3-b)', async () => {
+    await handleJob(job('voice.line_check'), lease);
+    expect(h.voiceLineCheck).toHaveBeenCalledExactlyOnceWith(ACCOUNT, lease);
+    await expect(handleJob({ ...job('voice.line_check'), tenant_id: null })).rejects.toThrow('Invalid job identifier');
   });
 });
 

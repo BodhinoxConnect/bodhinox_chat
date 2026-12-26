@@ -23602,7 +23602,10 @@
         "topup_unknown": "अनजान टॉप-अप का पेमेंट",
         "topup_not_credited": "टॉप-अप का भुगतान हुआ पर जोड़ा नहीं गया",
         "topup_refund_unrecorded": "Razorpay का रिफ़ंड बैलेंस से नहीं काटा गया",
-        "topup_dispute": "टॉप-अप पेमेंट पर विवाद"
+        "topup_dispute": "टॉप-अप पेमेंट पर विवाद",
+        "line_left": "Plivo पर वापस किया जाने वाला फ़ोन नंबर",
+        "line_rent_unpaid": "लंबे समय से बिना भुगतान वाला फ़ोन नंबर",
+        "line_provider_mismatch": "Plivo पर फ़ोन नंबर या उसकी मंज़ूरी सही नहीं"
       },
       "noWorkspace": "कोई वर्कस्पेस नहीं",
       "openedAt": "{when} खुला",

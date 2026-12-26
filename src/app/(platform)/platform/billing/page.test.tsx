@@ -25,7 +25,7 @@ import PlatformBillingPage from './page';
 
 const REFETCH: Record<ReconciliationKind, boolean> = { event_error: true, intent_unknown: true, invoice_unissued: true, state_mismatch: true, shared_razorpay_key: false,
   wallet_mismatch: false, wallet_left: false, topup_amount: false, topup_second_payment: false, topup_unknown: false, topup_not_credited: false,
-  topup_refund_unrecorded: false, topup_dispute: false };
+  topup_refund_unrecorded: false, topup_dispute: false, line_left: false, line_rent_unpaid: false, line_provider_mismatch: false };
 
 it.each(Object.entries(REFETCH))('%s: named in words; re-fetch offered: %s', (kind, refetch) => {
   h.items = [{ id: 'i1', accountId: '11111111-1111-4111-8111-111111111111', accountName: 'Acme', kind, sourceRef: 'x', detail: {}, status: 'open',

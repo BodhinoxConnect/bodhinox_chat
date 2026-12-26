@@ -113,6 +113,9 @@ export const TIMER_JOB_TYPES = [
   // ca1-d: closes AI calls no word came for, and reads Plivo's call records (at most about 20 s a run; only queued while
   // PLIVO_AUTH_ID and PLIVO_AUTH_TOKEN are set).
   'voice.calls_sweep', 'voice.provider_records',
+  // ca3-b: one workspace's numbers at the phone company (at most about 30 s; only queued while VOICE_LINES_ENABLED is on and Plivo's
+  // credentials are set).
+  'voice.line_check',
   // v1.1-e: the hourly phone-app inactivity check (only queued while PHONE_APP_INACTIVITY_ALERTS_ENABLED is on).
   'whatsapp.phone_app_inactivity',
   // v1.3-d: the summary of failed automations (only queued while AUTOMATION_FAILURE_SUMMARY_ENABLED is on).

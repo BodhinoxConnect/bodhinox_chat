@@ -97,6 +97,8 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'voice.postcall',
   // ca3-a: takes the money of ended AI calls (also inserted directly by lib/voice/wallet/hold), and one top-up of the calling balance.
   'voice.wallet', 'voice.topup',
+  // ca3-b: asks the phone company about the application and the numbers of one workspace (lib/voice/line-check).
+  'voice.line_check',
   // v2.4-g: one lead to Mailchimp (inserted directly by lib/integrations/email-tools/queue).
   'email_tools.push',
   // v2.2-e: webhooks of a customer ticket change and the "ticket solved" message (inserted directly by lib/customer-tickets/outbox).

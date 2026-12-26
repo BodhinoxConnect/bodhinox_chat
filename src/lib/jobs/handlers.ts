@@ -124,6 +124,9 @@ export async function scheduleWork() {
   // ca3-a: every five minutes, only for workspaces with money held for a call, whether the switches are on or off.
   await import('@/lib/voice/wallet/settle').then((m) => m.scheduleVoiceWallets())
     .catch(() => console.error('[worker] voice wallet scheduling failed'));
+  // ca3-b: numbers of outside workspaces at the phone company (returns 0 without a query while its switch is off or there are no credentials).
+  await import('@/lib/voice/line-check').then((m) => m.scheduleVoiceLineChecks())
+    .catch(() => console.error('[worker] voice line check scheduling failed'));
   // v1.1-e: numbers whose phone app has been silent for days (returns 0 without a query while its switch is off).
   await import('@/lib/whatsapp/phone-app-inactivity').then((m) => m.schedulePhoneAppInactivity())
     .catch(() => console.error('[worker] phone app inactivity scheduling failed'));
@@ -691,6 +694,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'voice.wallet')
       // ca3-a: charges ended AI calls or frees their money; a closed hold and the ledger's key make a second run change nothing.
       await (await import('@/lib/voice/wallet/settle')).settleWallet(accountId);
+    else if (job.type === 'voice.line_check')
+      // ca3-b: what the phone company says about this workspace's application and numbers; an error of it is stored, not thrown.
+      await (await import('@/lib/voice/line-check')).runVoiceLineCheck(accountId, assertLease);
     else if (job.type === 'voice.topup')
       // ca3-a: a payment event or a look at one top-up; the ledger's key credits it once.
       await (await import('@/lib/billing/voice-topups')).runVoiceTopupJob(accountId, job.payload, assertLease);
