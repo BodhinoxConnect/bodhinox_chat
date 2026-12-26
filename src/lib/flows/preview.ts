@@ -51,6 +51,8 @@ export type PreviewNote =
   | "api_port"
   /** Dry run only: a send the author marked as refused; the walk goes on at the step's Failed path. */
   | "send_failed"
+  /** Dry run only: a question skipped because the sample contact's answer is already known (A05). */
+  | "known_answer"
   // Stage 5 logic steps (they send nothing).
   | "actions"
   | "randomizer"
@@ -126,6 +128,8 @@ export interface PreviewOptions {
   condition?: (node: BuilderNode, vars: Readonly<Record<string, string>>) => boolean | undefined;
   /** Whether a step's send is simulated as refused; it matters only when the step's Failed path is connected. */
   sendFails?: (nodeKey: string) => boolean;
+  /** The variables a "skip if we already know the answer" question fills by itself, or undefined to ask it. */
+  known?: (node: BuilderNode) => Record<string, string> | undefined;
 }
 
 export interface PreviewState {
@@ -139,6 +143,8 @@ export interface PreviewState {
   attempts: number;
   /** Internal: answers collected so far, by var_key (used only to fill placeholders). */
   vars?: Record<string, string>;
+  /** Internal: the questions visited so far; only a first visit may be skipped as already known. */
+  visited?: readonly string[];
   /** Internal: the dry run's hooks, carried from step to step. */
   options?: PreviewOptions;
 }
@@ -364,12 +370,13 @@ function walk(start: PreviewState, firstKey: string): PreviewState {
   const messages = [...start.messages];
   const push = (m: Omit<PreviewMessage, "id">) => messages.push({ id: messages.length, ...m });
   let vars = start.vars;
+  let visited = start.visited;
   const stop = (note: PreviewNote, detail?: string, nodeKey?: string): PreviewState => {
     push({ from: "system", nodeKey, note, detail });
-    return { ...start, messages, vars, waiting: null, ended: true, at: null };
+    return { ...start, messages, vars, visited, waiting: null, ended: true, at: null };
   };
   const wait = (key: string, waiting: Omit<PreviewWaiting, "simulate">, simulate: PreviewOption[] = []): PreviewState =>
-    ({ ...start, messages, vars, waiting: { ...waiting, simulate }, ended: false, at: key, attempts: 0 });
+    ({ ...start, messages, vars, visited, waiting: { ...waiting, simulate }, ended: false, at: key, attempts: 0 });
   const fill = (text: string) => fillText({ options: start.options, vars }, text);
   const fillOpt = (text: string | undefined) => (text === undefined ? undefined : fill(text));
   const byKey = new Map(start.nodes.map((n) => [n.node_key, n]));
@@ -391,6 +398,17 @@ function walk(start: PreviewState, firstKey: string): PreviewState {
     const footer = fillOpt(str(cfg.footer_text) || undefined);
     const skip = fill(skipLabel(node));
     const ports = simulatedPorts(node);
+
+    if (node.node_type === "collect_input" && start.options?.known && !visited?.includes(nodeKey)) {
+      visited = [...(visited ?? []), nodeKey];
+      const known = start.options.known(node);
+      if (known) {
+        push({ from: "system", nodeKey, note: "known_answer" });
+        vars = { ...vars, ...known };
+        key = str(cfg.next_node_key);
+        continue;
+      }
+    }
 
     const failureNext = sendFailureNext(node);
     if (failureNext && start.options?.sendFails?.(nodeKey)) {

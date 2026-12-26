@@ -46,6 +46,7 @@ import { queueFlowMessageEvent } from "./contact-event-start";
 import { aiReplyHasGoals } from "./ai-reply-node";
 import { divertSendFailure, recordedFailurePath, takeSendFailurePath, windowClosedFailurePath } from "./engine/send-failure";
 import { dateReplyFor, isOwnCalendarSubmission, sendDatePicker } from "./engine/date-step";
+import { skipKnownAnswer } from "./engine/known-answer";
 import { locationFromStep } from "./location-step";
 import { nodeWordings, pickWording, recordWordingReply, recordWordingSend } from "./wordings";
 import { withIntentVariant } from "@/lib/jobs/intent-variant";
@@ -124,6 +125,11 @@ export async function advanceFromNodeKey(
         continue;
       }
       return handOffUnavailable(db, run, node);
+    }
+    // A05: a question whose answer is already known sends nothing, so it is skipped before the window checks.
+    if (await skipKnownAnswer(db, run, node)) {
+      currentKey = (node.config as unknown as CollectInputNodeConfig).next_node_key;
+      continue;
     }
     // Instagram's 24-hour window, re-checked before every step that messages the
     // customer: a run that resumes (after a delay, a timeout or a late tap)

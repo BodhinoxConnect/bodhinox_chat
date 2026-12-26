@@ -4746,7 +4746,8 @@
           "actions": "이 단계의 작업을 실행합니다",
           "randomizer": "경로 하나를 무작위로 고릅니다",
           "smart_delay": "기다린 다음 계속합니다",
-          "google_sheets": "Google Sheets 행을 처리합니다"
+          "google_sheets": "Google Sheets 행을 처리합니다",
+          "known_answer": "질문하지 않음: 이미 답을 알고 있습니다"
         },
         "simulate": {
           "shareMedia": "시뮬레이션: 고객이 파일 전송",
@@ -6120,6 +6121,8 @@
       "issueIntent": "웹사이트 채팅에서는 의미로 일치시킬 수 없습니다. 단어로 일치시키세요.",
       "issueWhen": "어떤 새 채팅에서 이 플로우를 시작할지 선택하세요.",
       "issueCaption": "웹사이트 채팅에서 PDF는 파일 이름으로만 표시되어 이 설명이 보이지 않습니다. 별도 메시지로 보내세요.",
+      "issueKnownAnswer": "웹사이트 채팅에서는 답을 이미 안다는 이유로 질문을 건너뛸 수 없습니다. 이 설정을 끄세요.",
+      "issueReturning": "\"재방문 고객\"은 웹사이트 채팅에서 작동하지 않습니다. 다른 조건을 사용하세요.",
       "issueTextTooLong": "웹사이트 채팅 메시지는 {max}자까지 보낼 수 있습니다. 이 메시지를 줄이세요.",
       "issueMediaType": "웹사이트 채팅에서는 이미지(PNG, JPEG, WebP, GIF)나 PDF만 보낼 수 있습니다. 다른 파일을 선택하세요.",
       "issueLinkButtons": "웹사이트 채팅에는 링크 버튼이 없습니다. 버튼을 삭제하고 링크를 텍스트에 넣으세요.",
@@ -10192,6 +10195,8 @@
       "sendMediaMissingNext": "이 단계는 더 이상 없는 단계로 연결됩니다.",
       "sendLocationNeedsPoint": "장소의 위도(-90~90)와 경도(-180~180)를 입력하세요.",
       "stepNotEnabled": "이 단계는 아직 이 워크스페이스에서 켜져 있지 않습니다.",
+      "settingNotEnabled": "이 설정은 아직 이 워크스페이스에서 켜져 있지 않습니다.",
+      "knownAnswerNeedsSave": "먼저 답변을 저장할 위치를 선택하세요. \"이미 답을 알면 건너뛰기\"는 그곳에서 답을 찾습니다.",
       "sendButtonsNeedsText": "버튼 보내기 노드에는 본문 텍스트가 필요합니다.",
       "sendButtonsNeedsButton": "버튼 보내기에는 버튼이 하나 이상 필요합니다.",
       "tooManyButtons": "WhatsApp는 메시지당 최대 {max}개의 버튼만 허용합니다.",

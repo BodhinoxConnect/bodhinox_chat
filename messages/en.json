@@ -4746,7 +4746,8 @@
           "actions": "Runs the actions of this step",
           "randomizer": "Picks one path at random",
           "smart_delay": "Waits, then continues",
-          "google_sheets": "Works with a Google Sheets row"
+          "google_sheets": "Works with a Google Sheets row",
+          "known_answer": "Not asked: the answer is already known"
         },
         "simulate": {
           "shareMedia": "Simulate: customer sends media",
@@ -6120,6 +6121,8 @@
       "issueIntent": "Matching by meaning isn’t available on website chat. Match words instead.",
       "issueWhen": "Choose which new chats start this flow.",
       "issueCaption": "A PDF shows as its file name on website chat, so this caption is not shown. Send the text as its own message.",
+      "issueKnownAnswer": "On website chat a question can't be skipped because the answer is already known. Turn that setting off.",
+      "issueReturning": "\"Returning customer\" does not work on website chat. Use another condition.",
       "issueTextTooLong": "Website chat messages are limited to {max} characters. Shorten this one.",
       "issueMediaType": "Website chat can send only a picture (PNG, JPEG, WebP or GIF) or a PDF. Choose another file.",
       "issueLinkButtons": "Website chat has no link buttons. Remove them and put the link in the text.",
@@ -10192,6 +10195,8 @@
       "sendMediaMissingNext": "This step leads to a step that no longer exists.",
       "sendLocationNeedsPoint": "Enter the latitude (-90 to 90) and longitude (-180 to 180) of the place.",
       "stepNotEnabled": "This step is not turned on for this workspace yet.",
+      "settingNotEnabled": "This setting is not turned on for this workspace yet.",
+      "knownAnswerNeedsSave": "Choose where to save the answer first. \"Skip if we already know the answer\" looks for it there.",
       "sendButtonsNeedsText": "This message needs a text body.",
       "sendButtonsNeedsButton": "Send-buttons needs at least one button.",
       "tooManyButtons": "WhatsApp allows at most {max} buttons per message.",

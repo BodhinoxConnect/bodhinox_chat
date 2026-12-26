@@ -211,6 +211,11 @@ export interface CollectInputNodeConfig extends AskRetry, SendFailurePort {
    * A phone or email owned by another contact is not written (event `save_conflict`).
    */
   save_to?: FlowSaveTo;
+  /**
+   * A05: at the first visit in a run, do not ask when `save_to` already holds a valid answer; the
+   * stored one is used and the run goes on (engine/known-answer.ts). Never on website chat.
+   */
+  skip_if_known?: boolean;
   /** Stage 5: actions run once after a valid answer (same rules as the Actions step). */
   on_success_actions?: FlowAction[];
   /**
@@ -484,9 +489,10 @@ export const IG_PROFILE_FACTS = ["follows_business", "business_follows", "is_ver
 /**
  * System facts a `system` condition can test (Stage 5): the stored Instagram
  * username, the last inbound time, when the messaging window closes, whether the
- * contact is subscribed on the run's channel, and the contact id.
+ * contact is subscribed on the run's channel, the contact id, and (A05) whether
+ * the contact is a returning customer.
  */
-export const SYSTEM_FACTS = ["ig_username", "last_interaction_at", "window_open_until", "subscribed", "contact_id"] as const;
+export const SYSTEM_FACTS = ["ig_username", "last_interaction_at", "window_open_until", "subscribed", "contact_id", "returning"] as const;
 
 /** One test. `time` and `date` read the clock in the node's timezone (HH:MM, YYYY-MM-DD). */
 export interface ConditionRule {

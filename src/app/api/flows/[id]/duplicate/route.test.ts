@@ -112,6 +112,19 @@ it('does not copy a flow with a map pin step while its switch is off, and does w
   }
 });
 
+it('keeps "skip if known" and "returning customer" in a copy, also on the other channel (A05)', async () => {
+  const ask = { prompt_text: 'City?', var_key: 'city', save_to: { target: 'contact_field', key: 'company' }, skip_if_known: true, next_node_key: 'done' };
+  const who = { rules: [{ subject: 'system', subject_key: 'returning', operator: 'equals', value: 'true' }], true_next: 'ask', false_next: 'done' };
+  h.nodes.push({ flow_id: FLOW, account_id: ACCOUNT_A, node_key: 'ask', node_type: 'collect_input', position_x: 5, position_y: 6, config: ask },
+    { flow_id: FLOW, account_id: ACCOUNT_A, node_key: 'who', node_type: 'condition', position_x: 7, position_y: 8, config: who });
+  for (const copy of [await duplicate(), await duplicateTo({ channel_scope: 'instagram' })]) {
+    expect(copy.status).toBe(201);
+    const { flow, issues } = await copy.json();
+    expect(issues).toEqual([]);
+    expect(h.nodes.filter((n) => n.flow_id === flow.id && ['ask', 'who'].includes(n.node_key as string)).map((n) => n.config)).toEqual([ask, who]);
+  }
+});
+
 it('copies the flow and every node into a new draft owned by the caller', async () => {
   const response = await duplicate();
   expect(response.status).toBe(201);

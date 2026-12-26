@@ -51,6 +51,7 @@ import { cardHasPostbacks, cardRouteTargets, igFlowIssues, igNodeIssues, igTrigg
 import { SEND_FAILURE_VAR, sendFailureNext } from "./send-failure-port";
 import { locationFromStep } from "./location-step";
 import { LOCATION_ADDRESS_MAX, LOCATION_NAME_MAX } from "@/lib/whatsapp/send-location";
+import { returningRuleFields } from "./conditions";
 import { offersDateTaps, readDateAnswer, usesDateAnswer } from "./date-answer";
 
 const t = getT("Validation.flows");
@@ -141,7 +142,7 @@ export interface FlowValidationContext {
   sendFailurePath?: boolean;
   /** v2.4-c: IG_AD_COMMENTS_ENABLED, given by the server. False refuses an "any of my ads" comment trigger. */
   adComments?: boolean;
-  /** A05: FLOW_EXTRA_STEPS_ENABLED, given by the server where a flow goes live. False refuses a map pin step. */
+  /** A05: FLOW_EXTRA_STEPS_ENABLED, given by the server where a flow goes live. False refuses a map pin step, "skip if known" and "returning customer". */
   extraSteps?: boolean;
 }
 
@@ -234,6 +235,10 @@ export function validateFlowForActivation(
     issues.push(...sendFailureIssues(n, keys, context.sendFailurePath === true));
     if (n.node_type === "send_location" && context.extraSteps === false)
       issues.push({ severity: "error", scope: "node", node_key: n.node_key, field: "node_type", message: t("stepNotEnabled") });
+    if (context.extraSteps === false) {
+      for (const field of [...returningRuleFields(n), ...(n.node_type === "collect_input" && n.config.skip_if_known === true ? ["skip_if_known"] : [])])
+        issues.push({ severity: "error", scope: "node", node_key: n.node_key, field, message: t("settingNotEnabled") });
+    }
     if (n.node_type === "send_form") issues.push(...sendFormIssues(n, keys, context.forms));
     if (n.node_type === "collect_input") issues.push(...dateAnswerIssues(n, context.dateCalendarReady));
     if (n.node_type === "ai_reply") issues.push(...aiReplyIssues(n, keys, context.aiConfigured));
@@ -1170,6 +1175,10 @@ function validateNode(
       const errorText = (node.config as { error_text?: unknown }).error_text;
       if (cfg.skip_label && typeof errorText === 'string' && errorText.length > INTERACTIVE_LIMITS.bodyMaxLength) {
         issues.push({ severity: 'error', scope: 'node', node_key: node.node_key, field: 'error_text', message: t('promptTooLongForInteractive', { max: INTERACTIVE_LIMITS.bodyMaxLength }) });
+      }
+      // A05: the answer is looked up in the field it is saved to.
+      if (legacy && node.config.skip_if_known === true && !node.config.save_to) {
+        issues.push({ severity: 'error', scope: 'node', node_key: node.node_key, field: 'skip_if_known', message: t('knownAnswerNeedsSave') });
       }
       if (!cfg.var_key?.trim()) {
         issues.push({

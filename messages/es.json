@@ -4746,7 +4746,8 @@
           "actions": "Ejecuta las acciones de este paso",
           "randomizer": "Elige un camino al azar",
           "smart_delay": "Espera y luego continúa",
-          "google_sheets": "Trabaja con una fila de Google Sheets"
+          "google_sheets": "Trabaja con una fila de Google Sheets",
+          "known_answer": "No se pregunta: la respuesta ya se conoce"
         },
         "simulate": {
           "shareMedia": "Simular: el cliente envía un archivo",
@@ -6120,6 +6121,8 @@
       "issueIntent": "La coincidencia por significado no está disponible en el chat del sitio web. Usa palabras.",
       "issueWhen": "Elige qué chats nuevos inician este flujo.",
       "issueCaption": "En el chat del sitio web, un PDF se muestra con el nombre del archivo, así que este texto no se ve. Envíalo como un mensaje aparte.",
+      "issueKnownAnswer": "En el chat del sitio web no se puede omitir una pregunta porque la respuesta ya se conoce. Desactiva ese ajuste.",
+      "issueReturning": "\"Cliente que vuelve\" no funciona en el chat del sitio web. Usa otra condición.",
       "issueTextTooLong": "Los mensajes del chat del sitio web tienen un límite de {max} caracteres. Acorta este.",
       "issueMediaType": "El chat del sitio web solo puede enviar una imagen (PNG, JPEG, WebP o GIF) o un PDF. Elige otro archivo.",
       "issueLinkButtons": "El chat del sitio web no tiene botones de enlace. Quítalos y pon el enlace en el texto.",
@@ -10192,6 +10195,8 @@
       "sendMediaMissingNext": "Este paso lleva a un paso que ya no existe.",
       "sendLocationNeedsPoint": "Escribe la latitud (-90 a 90) y la longitud (-180 a 180) del lugar.",
       "stepNotEnabled": "Este paso aún no está activado para este espacio de trabajo.",
+      "settingNotEnabled": "Este ajuste aún no está activado para este espacio de trabajo.",
+      "knownAnswerNeedsSave": "Elige primero dónde guardar la respuesta. \"Omitir si ya sabemos la respuesta\" la busca ahí.",
       "sendButtonsNeedsText": "El nodo Enviar botones necesita un texto.",
       "sendButtonsNeedsButton": "El nodo Enviar botones necesita al menos un botón.",
       "tooManyButtons": "WhatsApp permite como máximo {max} botones por mensaje.",

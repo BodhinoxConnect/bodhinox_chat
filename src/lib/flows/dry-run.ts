@@ -28,8 +28,10 @@ import type { BuilderNode } from '@/components/flows/shared';
 import { loadWorkspaceCapabilities } from './capabilities';
 import { clockTimezone, conditionRules, ruleHolds } from './conditions';
 import type { WorkspaceCapabilities } from './node-registry';
-import { choose, startPreview, type PreviewMessage, type PreviewOptions, type PreviewWaiting } from './preview';
-import type { ConditionNodeConfig, ConditionRule, FlowChannelScope, FlowRow } from './types';
+import { DEFAULT_INBOX_SETTINGS } from '@/lib/inbox/working-hours';
+import { decideDateReply, readDateAnswer, todayIn, usesDateAnswer } from './date-answer';
+import { choose, previewAcceptsText, startPreview, type PreviewMessage, type PreviewOptions, type PreviewWaiting } from './preview';
+import type { CollectInputNodeConfig, ConditionNodeConfig, ConditionRule, FlowChannelScope, FlowRow } from './types';
 import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
 import { flowSendFailurePathEnabled } from './send-failure-flag';
 import { flowExtraStepsEnabled } from './extra-steps-flag';
@@ -57,6 +59,8 @@ export interface DryRunRequest {
   apiPorts: Record<string, string>;
   /** Steps whose send the dry run treats as refused (v1.3-f); ignored while the Failed path is switched off. */
   failNodes: string[];
+  /** A05: whether a "returning customer" condition sees a returning (true) or a new customer; unset, the walk waits for the author there. */
+  returning?: boolean;
 }
 
 /** Parses the POST body; null when it is not a valid dry-run request. */
@@ -100,7 +104,8 @@ export function parseDryRunRequest(body: unknown): DryRunRequest | null {
 
   const failNodes = raw.fail_nodes ?? [];
   if (!Array.isArray(failNodes) || failNodes.length > 100 || !failNodes.every((key): key is string => typeof key === 'string' && NODE_KEY.test(key))) return null;
-  return { source, contactId, inputs, apiPorts, failNodes };
+  if (raw.returning !== undefined && raw.returning !== null && typeof raw.returning !== 'boolean') return null;
+  return { source, contactId, inputs, apiPorts, failNodes, ...(typeof raw.returning === 'boolean' ? { returning: raw.returning } : {}) };
 }
 
 // ============================================================
@@ -208,7 +213,7 @@ const CONTACT_FIELDS = new Set(['name', 'email', 'phone', 'company']);
  * the dry run does not have (a contact, or the number of a masked contact).
  */
 export function dryRunCondition(node: BuilderNode, vars: Readonly<Record<string, string>>,
-  contact: DryRunContact | null, now: Date = new Date()): boolean | undefined {
+  contact: DryRunContact | null, now: Date = new Date(), returning?: boolean): boolean | undefined {
   const cfg = node.config as unknown as ConditionNodeConfig;
   const clock = { now, timezone: clockTimezone(cfg) };
   const subjectOf = (rule: ConditionRule): { known: boolean; value?: string } => {
@@ -226,6 +231,8 @@ export function dryRunCondition(node: BuilderNode, vars: Readonly<Record<string,
         const value = contact.fields.get(rule.subject_key);
         return { known: true, value: value ? value : undefined };
       }
+      case 'system':
+        return rule.subject_key === 'returning' && returning !== undefined ? { known: true, value: String(returning) } : { known: false };
       default: {
         if (!contact || !CONTACT_FIELDS.has(rule.subject_key)) return { known: false };
         if (rule.subject_key === 'phone' && contact.masked) return { known: false };
@@ -241,6 +248,26 @@ export function dryRunCondition(node: BuilderNode, vars: Readonly<Record<string,
     if (cfg.match === 'any' ? holds : !holds) return holds;
   }
   return cfg.match !== 'any';
+}
+
+/**
+ * A05: what a "skip if we already know the answer" question takes from the sample contact, as engine/known-answer.ts
+ * does; undefined when it asks. As for a typed answer here, a regex is not run and closed days are not checked.
+ */
+export function dryRunKnownAnswer(node: BuilderNode, contact: DryRunContact | null, now: Date = new Date()): Record<string, string> | undefined {
+  const cfg = node.config as unknown as CollectInputNodeConfig;
+  const { save_to: saveTo, var_key: varKey } = cfg;
+  if (cfg.skip_if_known !== true || !contact || !saveTo || !varKey) return undefined;
+  const stored = saveTo.target === 'custom_field' ? contact.fields.get(saveTo.key)
+    : saveTo.target === 'contact_field' && CONTACT_FIELDS.has(saveTo.key) ? contact[saveTo.key as 'name' | 'email' | 'phone' | 'company'] : undefined;
+  if (!stored) return undefined;
+  if (usesDateAnswer(node.config)) {
+    const date = decideDateReply({ picked: stored }, readDateAnswer(node.config), todayIn(DEFAULT_INBOX_SETTINGS.timezone, now));
+    return date.kind === 'answer' ? { [varKey]: date.day, [`${varKey}_text`]: date.text } : undefined;
+  }
+  // A masked number cannot be checked here; it is a number the workspace has, so it counts as known.
+  const maskedPhone = contact.masked && saveTo.target === 'contact_field' && saveTo.key === 'phone';
+  return maskedPhone || previewAcceptsText(node, stored) ? { [varKey]: stored.trim() } : undefined;
 }
 
 const cfgStr = (cfg: Record<string, unknown>, key: string): string => (typeof cfg[key] === 'string' ? (cfg[key] as string) : '');
@@ -318,11 +345,12 @@ export interface SimulateContext {
 }
 
 /** Walks the graph through the inputs. Pure: no I/O. */
-export function simulateDryRun(graph: DryRunGraph, request: Pick<DryRunRequest, 'inputs' | 'apiPorts'> & { failNodes?: readonly string[] }, ctx: SimulateContext): DryRunResult {
+export function simulateDryRun(graph: DryRunGraph, request: Pick<DryRunRequest, 'inputs' | 'apiPorts'> & { failNodes?: readonly string[]; returning?: boolean }, ctx: SimulateContext): DryRunResult {
   const options: PreviewOptions = {
     interpolate: (text, vars) => dryRunInterpolate(text, vars, ctx.workspace, ctx.contact),
     apiPort: (nodeKey) => (Object.hasOwn(request.apiPorts, nodeKey) ? request.apiPorts[nodeKey] : undefined),
-    condition: (node, vars) => dryRunCondition(node, vars, ctx.contact, ctx.now),
+    condition: (node, vars) => dryRunCondition(node, vars, ctx.contact, ctx.now, request.returning),
+    ...(flowExtraStepsEnabled() && graph.flow.channel_scope !== 'webchat' ? { known: (node: BuilderNode) => dryRunKnownAnswer(node, ctx.contact, ctx.now) } : {}),
     ...(flowSendFailurePathEnabled() ? { sendFails: (nodeKey: string) => request.failNodes?.includes(nodeKey) === true } : {}),
   };
   let state = startPreview(graph.nodes, graph.flow.entry_node_id, options);

@@ -81,7 +81,8 @@ export function operatorsFor(subject: ConditionSubject, key = ""): ConditionOper
 /** The keys a subject picks from when they are a fixed list. */
 export function subjectKeys(subject: ConditionSubject): readonly string[] | null {
   if (subject === "ig_profile") return IG_PROFILE_FACTS;
-  if (subject === "system") return SYSTEM_FACTS;
+  // A05: "returning" is not offered until the builder has its names and knows the switch.
+  if (subject === "system") return SYSTEM_FACTS.filter((fact) => fact !== "returning");
   return null;
 }
 
