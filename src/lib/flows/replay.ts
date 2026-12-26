@@ -20,6 +20,7 @@
 // id. Only fixed fields are exposed: never a payload, result or message id.
 import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { flowRunVisibleSql } from '@/lib/inbox/inbox-scope';
 import { SEND_FAILURE_PATH_REASON, SEND_FAILURE_VAR_REASON } from './send-failure-port';
 import type { FlowRow } from './types';
 
@@ -212,10 +213,12 @@ async function conversationBusy(tx: TenantTransaction, accountId: string, run: R
   return rows.length > 0;
 }
 
+/** The run, when the caller may see it (the rule of the run lists). */
 async function readRun(tx: TenantTransaction, accountId: string, flowId: string, runId: string, lock: boolean): Promise<RunDbRow | null> {
   const rows = await tx.$queryRaw<RunDbRow[]>(Prisma.sql`SELECT id::text, flow_id::text, status, ended_at, end_reason,
       contact_id::text, conversation_id::text, flow_version_id::text, current_node_key, transition_seq
-    FROM flow_runs WHERE account_id=${accountId}::uuid AND id=${runId}::uuid AND flow_id=${flowId}::uuid
+    FROM flow_runs r WHERE account_id=${accountId}::uuid AND id=${runId}::uuid AND flow_id=${flowId}::uuid
+      AND ${Prisma.raw(flowRunVisibleSql('r'))}
     ${lock ? Prisma.sql`FOR UPDATE` : Prisma.empty}`);
   return rows[0] ?? null;
 }

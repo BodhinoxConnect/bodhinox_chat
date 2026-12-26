@@ -6,6 +6,7 @@ import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { hashToken } from '@/lib/auth/csrf';
+import { standingRole, type CustomBaseRole, type CustomRole } from '@/lib/auth/custom-roles';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { createNotification, type NotificationEvent } from '@/lib/inbox/notify';
@@ -302,6 +303,39 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('phone alerts on PostgreSQL'
     await sendPhonePushes(B, await queued(), { fetch: fourth.fetch });
     expect(fourth.sent).toEqual([]);
     expect(await row(inB.token)).toBeDefined();
+  });
+
+  it('goes by the chats level of a custom role, as it is when the alert is sent', async () => {
+    await phone();
+    await q("INSERT INTO workspace_inbox_settings(account_id,agent_visibility) VALUES($1,'assigned_or_team')", [A]);
+    const mine = await chat(), colleagues = await chat();
+    await q('UPDATE conversations SET assigned_agent_id=$2 WHERE id=$1', [colleagues, other]);
+    // As custom-role-store.ts stores it.
+    const give = async (baseRole: CustomBaseRole, access: CustomRole['access']) => {
+      const [role] = await q('INSERT INTO account_roles(account_id,name,base_role,access) VALUES($1,$2,$3,$4) RETURNING id', [A, randomUUID().slice(0, 8), baseRole, JSON.stringify(access)]);
+      await q('UPDATE account_memberships SET role=$3,custom_role_id=$4 WHERE account_id=$1 AND user_id=$2', [A, agent, standingRole({ baseRole, access }), role.id]);
+    };
+    /** The chats the phone hears of, with the role changed between the queue and the sending. */
+    const heard = async (change: () => Promise<unknown>) => {
+      await alert(mine);
+      await alert(colleagues);
+      const entries = await queued();
+      await change();
+      const { sent, fetch } = firebase();
+      await sendPhonePushes(A, entries, { fetch });
+      return sent.map((s) => s.data.conversation_id).sort();
+    };
+    try {
+      expect(await heard(async () => {})).toEqual([mine]);
+      expect(await heard(() => give('admin', { chats: 'admin', reports: 'none' }))).toEqual([mine, colleagues].sort());
+      // Manage somewhere else does not open more chats.
+      expect(await heard(() => give('admin', { chats: 'agent', reports: 'admin' }))).toEqual([mine]);
+      expect(await heard(() => give('agent', { chats: 'none' }))).toEqual([]);
+    } finally {
+      await q("UPDATE account_memberships SET role='agent',custom_role_id=NULL WHERE account_id=$1 AND user_id=$2", [A, agent]);
+      await q('DELETE FROM account_roles WHERE account_id=$1', [A]);
+    }
+    expect(await heard(async () => {})).toEqual([mine]);
   });
 
   it('asks again when it sends: read, switched off, quiet hours', async () => {

@@ -4,7 +4,7 @@
 -- clears the failure: that is why the app role may write the two columns too (its row rules keep it to own phones).
 --
 -- Additive: two nullable columns, grants on these two only, one function.
--- If this fails (lock timeout), nothing is applied: prisma migrate resolve --rolled-back 20270401101702_phone_push_devices, then deploy again.
+-- If this fails (lock timeout), nothing is applied: prisma migrate resolve --rolled-back 20270411150002_phone_push_devices, then deploy again.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 

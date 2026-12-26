@@ -32,7 +32,7 @@ export function ConsentPolicySection({ className = 'mt-10' }: { className?: stri
 
 function PolicyForm({ initial, className }: { initial: ConsentPolicy; className: string }) {
   const t = useTranslations('SettingsRedesign.consentKeywords');
-  const canEdit = useCan('edit-settings');
+  const canEdit = useCan('edit-settings', 'contacts');
   const [form, setForm] = useState(initial);
   const [saving, setSaving] = useState(false);
   const editable = canEdit && !saving;

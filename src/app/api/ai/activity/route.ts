@@ -9,6 +9,7 @@
 
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
+import { requireAreaRole } from '@/lib/auth/custom-roles'
 import { tenantOf } from '@/lib/audience/http'
 import { getT } from '@/lib/i18n/translate'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
@@ -20,6 +21,7 @@ const noStore = { 'Cache-Control': 'private, no-store' }
 export async function GET(request: Request) {
   try {
     const ctx = await requireRole('admin')
+    requireAreaRole(ctx, 'chats', 'admin') // every chat's text
     const limit = await checkRateLimit(`ai-activity:${ctx.userId}`, RATE_LIMITS.send)
     if (!limit.success) return rateLimitResponse(limit)
     const query = parseActivityQuery(new URL(request.url).searchParams)

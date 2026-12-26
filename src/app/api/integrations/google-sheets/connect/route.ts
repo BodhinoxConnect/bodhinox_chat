@@ -6,6 +6,7 @@
 import { NextResponse } from 'next/server';
 import { appOrigin } from '@/lib/auth/csrf';
 import { SHEETS_OAUTH_COOKIE, SHEETS_OAUTH_COOKIE_PATH, SHEETS_STATE_TTL_MS, startSheetsConnect } from '@/lib/integrations/google-sheets/connection';
+import { requireAreaRole } from '@/lib/auth/custom-roles';
 import { NO_STORE, sheetsActorOf, sheetsAdminMutation, sheetsErrorResponse } from '@/lib/integrations/google-sheets/http';
 
 export const runtime = 'nodejs';
@@ -14,6 +15,7 @@ export async function POST(request: Request) {
   try {
     const session = await sheetsAdminMutation(request);
     if (session instanceof NextResponse) return session;
+    requireAreaRole(session, 'contacts', 'admin'); // flows write customers' answers to the connected account
     const { authorizeUrl, cookie } = startSheetsConnect(sheetsActorOf(session));
     const response = NextResponse.json({ url: authorizeUrl }, { headers: NO_STORE });
     response.cookies.set(SHEETS_OAUTH_COOKIE, cookie, {

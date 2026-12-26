@@ -6,6 +6,7 @@
 
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
+import { requireAreaRole } from '@/lib/auth/custom-roles'
 import { requirePermission } from '@/lib/auth/permissions'
 import { tenantOf } from '@/lib/audience/http'
 import { withTenant } from '@/lib/db/tenant'
@@ -14,6 +15,7 @@ import { parseReplyFilter, readQualityDashboard } from '@/lib/ai/quality-dashboa
 export async function GET(request: Request) {
   try {
     const ctx = await requireRole('admin')
+    requireAreaRole(ctx, 'chats', 'admin') // questions and replies of every chat
     await requirePermission(tenantOf(ctx), 'ai.settings')
     const filter = parseReplyFilter(new URL(request.url).searchParams.get('filter'))
     const view = await withTenant(tenantOf(ctx), (tx) => readQualityDashboard(tx, ctx.accountId, ctx.userId, filter))

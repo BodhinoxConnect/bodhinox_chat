@@ -40,6 +40,7 @@
 import { Prisma } from '@prisma/client';
 import { authEmailTransport } from '@/lib/auth/email';
 import { ForbiddenError } from '@/lib/auth/errors';
+import { requireAreaRole, type RoleHolder } from '@/lib/auth/custom-roles';
 import { can } from '@/lib/auth/permissions';
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
 import { requireFeature } from '@/lib/billing/entitlements';
@@ -669,7 +670,7 @@ export function reportFilename(kind: RunKind, params: ReportParams, format: Repo
  * expired reports are refused. A message log export holds customers' numbers, so
  * it also needs contacts.export and the contact_export plan feature, as asking for one does.
  */
-export async function openReportDownload(actor: ReportActor, reportId: string): Promise<{ objectKey: string; filename: string; format: ReportFormat }> {
+export async function openReportDownload(actor: ReportActor & Pick<RoleHolder, 'customRole'>, reportId: string): Promise<{ objectKey: string; filename: string; format: ReportFormat }> {
   assertAdmin(actor);
   if (!UUID.test(reportId)) throw new ReportError('not_found', 404);
   return withTenant(actor, async (tx) => {
@@ -680,6 +681,7 @@ export async function openReportDownload(actor: ReportActor, reportId: string): 
     // A call summary or message log built while its switch was on is not served once the switch is off.
     if (!row || !runKindAvailable(row.kind)) throw new ReportError('not_found', 404);
     if (row.kind === MESSAGE_LOG_KIND) {
+      requireAreaRole(actor, 'chats', 'admin');
       if (!(await can(tx, actor, 'contacts.export'))) throw new ForbiddenError('This feature is turned off for your role');
       await requireFeature(tx, actor.accountId, 'contact_export');
     }
