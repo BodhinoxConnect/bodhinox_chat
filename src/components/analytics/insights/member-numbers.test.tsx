@@ -28,8 +28,18 @@ beforeEach(() => Object.assign(h, { csv: [], clicks: [] }));
 
 it('names every line and says that the medians do not add up', () => {
   const html = render([line('n1', 'Shop', { handled: 9, frtMedian: 60 }), line('n2', null), line('hidden', null), line('none', null), line('other', null)]);
-  for (const text of ['By number', 'Shop', 'Unnamed number', 'Other numbers', 'Without a number', 'Other channels', en.Analytics.insights.team.numbersNote]) expect(html).toContain(text);
+  for (const text of ['By number', 'Shop', 'Unnamed number', 'Other numbers', 'Without a number', 'Other channels', 'of all 5 lines add up', 'cannot be added up', 'Also counted as lines: Other numbers, Without a number, and Other channels.']) expect(html).toContain(text);
   expect(html.match(/<tr/g)).toHaveLength(6); // the header and five lines: no total
+  expect(html).not.toContain('Show all');
+});
+
+it('shows the first five of 20 lines and says that all count; the download has them all', () => {
+  const html = render(Array.from({ length: 20 }, (_, i) => line(i ? `n${i}` : 'other', i ? `Shop ${i}` : null, { handled: i })));
+  expect(html.match(/<tr/g)).toHaveLength(6);
+  for (const text of ['Shop 19', 'Shop 15', 'Show all 20', 'aria-expanded="false"', 'of all 20 lines add up', 'Also counted as lines: Other channels.']) expect(html).toContain(text);
+  expect(html).not.toContain('Shop 14');
+  h.clicks[0]();
+  expect(h.csv[0][2]).toHaveLength(20);
 });
 
 it('downloads the lines with safe cells and no phone numbers', () => {
@@ -43,7 +53,7 @@ it('downloads the lines with safe cells and no phone numbers', () => {
   expect(text).toContain("'=Asha,'=1+1,1,2,0,");
 });
 
-it('says so when there is nothing in the period', () => {
-  expect(render([])).toContain('No messages or closed chats in this period');
-  expect(h.clicks).toHaveLength(0);
+it('is left out when it would only repeat the figures above it', () => {
+  expect(render([line('n1', 'Shop')])).toBe('');
+  expect(render([])).toBe('');
 });
