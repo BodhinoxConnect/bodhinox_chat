@@ -262,6 +262,27 @@ describe.skipIf(!databases)('[TEN-01][DUR-01] repeated and paused messages (A04 
       expect(await states(c)).toEqual(['skipped:conversation_closed']);
       expect(await alerts(c)).toHaveLength(1);
     });
+
+    it('without the close tools what this switch made keeps the chat open, a single waiting message does not; with both off nothing does', async () => {
+      vi.stubEnv('INBOX_CLOSE_TOOLS_ENABLED', '');
+      await settings({ auto_resolve_after_hours: 1 });
+      const single = { repeat_rule: null, repeat_until: null, repeat_local_at: null, series_id: null };
+      const quiet = async (over: Record<string, unknown>) => {
+        const c = await chat('whatsapp', '4 hours');
+        await repeat(c, over, '-3 hours');
+        await says(c.id, 'agent', '3 hours');
+        await q("UPDATE conversations SET last_message_at=now()-interval '3 hours' WHERE id=$1", [c.id]);
+        return c;
+      };
+      const chats = [await quiet({ status: 'paused' }), await quiet({}), await quiet({ status: 'sending', claimed_at: new Date(), attempts: 1 }), await quiet({ ...single, status: 'paused' }), await quiet(single)];
+      const close = async () => {
+        await withTenant({ accountId: a.accountId, role: 'owner' }, (tx) => autoResolveIdle(tx, a.accountId), getWorkerPrisma());
+        return Promise.all(chats.map(async (c) => (await q('SELECT status FROM conversations WHERE id=$1', [c.id]))[0].status));
+      };
+      expect(await close()).toEqual(['open', 'open', 'open', 'open', 'closed']);
+      vi.stubEnv('INBOX_SCHEDULE_TOOLS_ENABLED', '');
+      expect(await close()).toEqual(Array(5).fill('closed'));
+    });
   });
 
   describe('sending', () => {
@@ -572,6 +593,20 @@ describe.skipIf(!databases)('[TEN-01][DUR-01] repeated and paused messages (A04 
       provider.mockImplementationOnce(async () => json(400, { error: { code: 130429, message: 'Rate' } }));
       await run();
       expect([provider.mock.calls.length, await states(c)]).toEqual([2, ['sent', 'pending']]);
+    });
+    it.each([
+      ['fails before the last check', async () => { throw new Error('database gone'); }, ['failed:send_failed']],
+      ['finds the number disconnected', () => q("UPDATE whatsapp_config SET status='disconnected',access_token='' WHERE id=$1", [a.whatsappConfigId]), ['skipped:channel_off', 'pending']],
+    ] as [string, () => Promise<unknown>, string[]][])('a second try after the rate that %s: nothing left, so it is not unclear', async (_name, second, ends) => {
+      const c = await chat();
+      await repeat(c);
+      provider.mockImplementationOnce(async () => json(400, { error: { code: 130429, message: 'Rate' } }));
+      let tries = 0;
+      h.between = async () => { if (++tries === 2) await second(); };
+      try {
+        await run();
+        expect([tries, provider.mock.calls.length, await states(c), await bots(c)]).toEqual([2, 1, ends, []]);
+      } finally { await restore(); }
     });
     it.each(['whatsapp', 'instagram'])('an unclear send on %s ends it, waits for a person and is never sent again', async (channel) => {
       const c = await chat(channel), id = await repeat(c);

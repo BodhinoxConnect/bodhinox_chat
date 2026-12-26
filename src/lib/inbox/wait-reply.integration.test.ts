@@ -4,11 +4,14 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ between: null as null | (() => Promise<unknown>) }));
-// Runs between the claim and the sender's last check, for a WhatsApp chat.
+const h = vi.hoisted(() => ({ between: null as null | (() => Promise<unknown>), last: null as null | (() => Promise<unknown>) }));
+// For a WhatsApp chat: `between` runs after the claim, `last` once the sender has the chat and its number, directly before our last check.
 vi.mock('@/lib/automations/meta-send', async (original) => {
   const real = await original<typeof import('@/lib/automations/meta-send')>();
-  return { ...real, engineSendText: async (...args: Parameters<typeof real.engineSendText>) => { await h.between?.(); return real.engineSendText(...args); } };
+  return { ...real, engineSendText: async (input: Parameters<typeof real.engineSendText>[0]) => {
+    await h.between?.();
+    return real.engineSendText({ ...input, beforeSend: async () => { await h.last?.(); await input.beforeSend?.(); } });
+  } };
 });
 vi.mock('@/lib/flows/engine', () => ({ dispatchInboundToFlows: async () => ({ consumed: false }), startFlowById: async () => {} }));
 vi.mock('@/lib/automations/engine', () => ({ resumeAwaitingReply: async () => false, runAutomationsForTrigger: async () => {} }));
@@ -19,8 +22,10 @@ vi.mock('next/cache', () => ({ revalidateTag: vi.fn(), revalidatePath: vi.fn(), 
 import { GET as getSettings, PUT as putSettings } from '@/app/api/inbox/settings/route';
 import { attentionCounts } from '@/lib/analytics/insights';
 import { loadDashboardOperations } from '@/lib/dashboard/operations';
+import { mergeContacts } from '@/lib/contacts/merge';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { requestChatDelete } from '@/lib/inbox/chat-delete-job';
 import { listInboxConversations } from '@/lib/inbox/conversation-list';
 import { parseListQuery } from '@/lib/inbox/inbox-filters';
 import { handleInboxJob } from '@/lib/inbox/jobs';
@@ -108,7 +113,7 @@ describe.skipIf(!databases)('[TEN-01][DUR-01] the holding reply (A04 237)', { ti
   beforeEach(async () => {
     for (const [k, v] of Object.entries({ INBOX_WAIT_REPLY_ENABLED: 'true', INSTAGRAM_ENABLED: 'true', INSTAGRAM_APP_ID: '123456', INSTAGRAM_APP_SECRET: 'test-only-secret',
       INSTAGRAM_WEBHOOK_VERIFY_TOKEN: 'test-only-verify', APP_URL: 'https://app.example.test' })) vi.stubEnv(k, v);
-    h.between = null;
+    h.between = h.last = null;
     provider.mockReset().mockImplementation(accepted);
     vi.stubGlobal('fetch', provider);
     logs.length = 0;
@@ -156,7 +161,7 @@ describe.skipIf(!databases)('[TEN-01][DUR-01] the holding reply (A04 237)', { ti
 
   describe('the text', () => {
     it.each(['whatsapp', 'instagram'])('goes once on %s, marked, and the customer still waits', async (channel) => {
-      await configure({ auto_resolve_after_hours: 1, sla_first_response_minutes: 5 });
+      await configure({ auto_resolve_after_hours: 1, sla_first_response_minutes: 5, wait_reply_minutes: 90 });
       const c = await waiting({ channel, age: '2 hours' });
       await q("UPDATE conversations SET first_responded_at=NULL,first_response_due_at=now()-interval '1 hour' WHERE id=$1", [c.id]);
       const asWorker = <T>(work: Parameters<typeof withTenant<T>>[1]) => withTenant<T>({ accountId: a.accountId, role: 'owner' }, work, getWorkerPrisma());
@@ -207,6 +212,9 @@ describe.skipIf(!databases)('[TEN-01][DUR-01] the holding reply (A04 237)', { ti
       ['the wait was made longer', () => configure({ wait_reply_minutes: 60 }), 'too_early'],
       ['the customer deleted the message', (c) => q('UPDATE messages SET deleted_by_customer_at=now() WHERE id=$1', [c.message]), 'message'],
       ['the 24 hours are over', (c) => q("UPDATE messages SET created_at=now()-interval '25 hours' WHERE id=$1", [c.message]), 'window_closed'],
+      ['it is an hour later than the workspace’s minutes', (c) => q("UPDATE messages SET created_at=now()-interval '71 minutes' WHERE id=$1", [c.message]), 'too_late'],
+      ['somebody asked to clear the chat', (c) => requestChatDelete(admin.context as never, c.id, 'clear'), 'gone'],
+      ['somebody asked to delete the chat', (c) => requestChatDelete(admin.context as never, c.id, 'delete'), 'gone'],
     ];
     const restore = async () => {
       await q('DELETE FROM account_lifecycle WHERE account_id=$1', [a.accountId]);
@@ -253,6 +261,11 @@ describe.skipIf(!databases)('[TEN-01][DUR-01] the holding reply (A04 237)', { ti
       } finally { await other.query('ROLLBACK'); other.release(); }
       expect([provider.mock.calls.length, await claims(c)]).toEqual([0, []]);
     });
+    it('up to an hour after the workspace’s minutes it still goes, whatever they are', async () => {
+      expect(await run(await waiting({ age: '69 minutes' }))).toBe('sent');
+      await configure({ wait_reply_minutes: 720 });
+      expect([await run(await waiting({ age: '779 minutes' })), await run(await waiting({ age: '781 minutes' }))]).toEqual(['sent', 'too_late']);
+    });
     it('a failed answer is none, and a later wait needs its own setting', async () => {
       const c = await waiting();
       await says(c.id, 'agent', '1 minute', { status: 'failed' });
@@ -295,9 +308,9 @@ describe.skipIf(!databases)('[TEN-01][DUR-01] the holding reply (A04 237)', { ti
   describe('no loops', () => {
     it('one until a person answers, and at most one in 12 hours', async () => {
       await configure({ wait_reply_later_in_chat: true });
-      const c = await waiting({ age: '20 hours' });
+      const c = await waiting();
       expect(await run(c)).toBe('sent');
-      await q("UPDATE messages SET created_at=now()-interval '13 hours' WHERE conversation_id=$1 AND sender_type='bot'", [c.id]);
+      await q("UPDATE messages SET created_at=now()-CASE sender_type WHEN 'bot' THEN interval '13 hours' ELSE interval '14 hours' END WHERE conversation_id=$1", [c.id]);
       // Another bot answers our text: no second one, also not after the 12 hours, while no person wrote.
       const next = await says(c.id, 'customer', '30 minutes');
       expect(await run(c, next)).toBe('already');
@@ -346,6 +359,23 @@ describe.skipIf(!databases)('[TEN-01][DUR-01] the holding reply (A04 237)', { ti
       provider.mockResolvedValue(json(400, { error: { message: 'no', code: 100 } }));
       expect(await run(c)).toBe('not_sent');
       expect([await intent(c), await claims(c)]).toEqual(['failed', []]);
+    });
+    it('two contacts merged between the claim and the send: it does not go to the old chat, and once to the kept one', async () => {
+      const c = await waiting(), kept = await waiting({ age: '40 minutes' });
+      const phone = (await q('SELECT phone FROM contacts WHERE id=$1', [kept.contact]))[0].phone as string;
+      h.last = async () => {
+        h.last = null;
+        expect(await claims(c)).toEqual([`wait:${c.message}`]);
+        await q("UPDATE contacts SET phone='' WHERE id=$1", [c.contact]);
+        await mergeContacts(admin.context as never, kept.contact, c.contact);
+      };
+      // Nothing left: the claim, which moved with the chat, is given back and the job tries again.
+      await expect(run(c)).rejects.toThrow('The holding reply is no longer due');
+      expect([provider.mock.calls.length, await claims(c), await claims(kept), await intent(c)]).toEqual([0, [], [], 'failed']);
+      expect([await run(c), await run(c)]).toEqual(['sent', 'handled']);
+      expect(provider).toHaveBeenCalledTimes(1);
+      expect(String(provider.mock.calls[0][1]?.body)).toContain(phone.slice(1));
+      expect([await bots(kept), await claims(kept)]).toEqual([[{ content_text: TEXT, interactive_payload: { holding: true }, status: 'sent' }], [`wait:${c.message}`]]);
     });
     it('a failure before the send is tried again and then sends once', async () => {
       const c = await waiting();

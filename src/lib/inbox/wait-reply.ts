@@ -4,6 +4,8 @@
  * customer message (wait-reply-queue.ts).
  *  - Every rule is read under the chat's lock, and again just before the provider call (decide). Nobody gets one from a bot-owned
  *    chat, outside working hours (the away reply does that), or after any answer to the message.
+ *  - Never late: a message older than the workspace's minutes and WAIT_REPLY_LATE_MINUTES more gets none (the worker was down), and
+ *    none goes into a chat that somebody asked to clear or delete.
  *  - No loops: one until a person answers, and at most one per chat in 12 hours, so two bots cannot talk to each other.
  *  - At most once: the claim is a row of away_message_sends (key 'wait:<message id>', moved and deleted with the chat), written under
  *    the lock, and the send runs under the intent wait-reply:<message id>. An unclear send keeps both, waits in Settings > Needs
@@ -23,6 +25,7 @@ import { dispatchOnce, NotDispatchedError, refusedBeforeProvider, UncertainDispa
 import { manualRepliesBlockedIn } from '@/lib/platform/lifecycle';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
+import { chatDeletePending } from './chat-delete-guard';
 import { isOpen } from './hours';
 import { HOLDING_MARK } from './holding-mark';
 import { readInboxSettings } from './inbox-settings';
@@ -35,12 +38,14 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MINUTE = 60_000;
 const WINDOW_MS = 24 * 60 * MINUTE;
 export const WAIT_REPLY_PAUSE_HOURS = 12;
+/** How long after the workspace's minutes the text may still go out. */
+export const WAIT_REPLY_LATE_MINUTES = 60;
 
 export const waitReplyIntentKey = (messageId: string) => `wait-reply:${messageId}`;
 
 export type WaitReplyStop =
   | 'switch_off' | 'gone' | 'setting_off' | 'message' | 'closed' | 'with_bot' | 'spam' | 'contact' | 'workspace' | 'plan'
-  | 'window_closed' | 'unavailable' | 'outside_hours' | 'answered' | 'person_answered' | 'already'
+  | 'window_closed' | 'too_late' | 'unavailable' | 'outside_hours' | 'answered' | 'person_answered' | 'already'
   /** Not yet: somebody is online, or the wait was made longer meanwhile. */
   | 'too_early';
 /** 'handled': an earlier run sent it, or its outcome is unclear. 'not_sent': refused, nothing left. */
@@ -69,6 +74,8 @@ async function lockChat(tx: TenantTransaction, accountId: string, messageId: str
 /** Every rule, on the rows as they are now; the first that fails wins. The caller holds the chat's row. */
 async function decide(tx: TenantTransaction, accountId: string, chat: Chat): Promise<WaitReplyStop | Plan> {
   if (!waitReplyEnabled()) return 'switch_off';
+  // Clear or Delete chat was asked: its job starts a minute later, and our text would stay behind or go with the chat.
+  if (await chatDeletePending(tx, accountId, [chat.conversation_id])) return 'gone';
   const settings = await readInboxSettings(tx, accountId);
   const reply = waitReplyFor(settings, chat.channel);
   if (!reply) return 'setting_off';
@@ -82,6 +89,7 @@ async function decide(tx: TenantTransaction, accountId: string, chat: Chat): Pro
   if (!contact || contact.out) return 'contact';
   const age = chat.now.getTime() - chat.received_at.getTime();
   if (age >= WINDOW_MS) return 'window_closed';
+  if (age > (reply.minutes + WAIT_REPLY_LATE_MINUTES) * MINUTE) return 'too_late';
 
   // A failed message is no answer; imported history is none now. A person is anybody in the team, also on the phone.
   const [facts] = await tx.$queryRaw<{ answered: boolean; person_this_round: boolean; last_wait: Date | null; person_since: boolean; flow: boolean; bot_turn: boolean }[]>`
