@@ -4002,7 +4002,13 @@
       "sectionReplies": "Respostas fora do roteiro",
       "helpReprompt": "Envia o menu de novo e espera uma escolha.",
       "helpHandoff": "Passa a conversa para sua equipe na caixa de entrada.",
-      "helpIgnore": "Deixa a mensagem passar para que outras automações ou sua equipe respondam."
+      "helpIgnore": "Deixa a mensagem passar para que outras automações ou sua equipe respondam.",
+      "sectionEntry": "Quantas vezes uma pessoa pode entrar",
+      "entryNone": "Sem limite",
+      "entryOnce": "Uma única vez",
+      "entryWait": "Uma vez em um tempo definido",
+      "entryTime": "Tempo de espera",
+      "entryHelp": "O tempo conta desde a última vez que esta pessoa iniciou o fluxo. As execuções anteriores também contam. Uma escolha clara não é limitada: quando alguém da equipe inicia o fluxo ou um cliente toca em um botão que o inicia."
     },
     "list": {
       "title": "Fluxos",
@@ -5763,7 +5769,8 @@
         "last_interaction_at": "Última interação",
         "window_open_until": "Janela de mensagens aberta até",
         "subscribed": "Inscrito neste canal",
-        "contact_id": "ID do contato"
+        "contact_id": "ID do contato",
+        "returning": "Cliente novo ou que voltou"
       },
       "inSegment": "está no segmento",
       "notInSegment": "não está no segmento",
@@ -5779,7 +5786,10 @@
         "is_verified": "Conta verificada",
         "follower_count": "Número de seguidores",
         "in_window": "Janela de mensagens aberta"
-      }
+      },
+      "returningYes": "Cliente que voltou",
+      "returningNo": "Cliente novo",
+      "returningHelp": "Que voltou significa que escreveu para você, em qualquer conversa, mais de 24 horas antes de este fluxo começar. Um cliente cuja conversa foi limpa conta como novo."
     },
     "variables": {
       "insert": "Inserir uma variável",
@@ -5797,7 +5807,10 @@
       "none": "Não salvar",
       "contactField": "Campo do contato",
       "customField": "Campo personalizado",
-      "conflictNote": "Se outro contato já tiver este telefone ou e-mail, a resposta fica salva só no fluxo."
+      "conflictNote": "Se outro contato já tiver este telefone ou e-mail, a resposta fica salva só no fluxo.",
+      "skipKnown": "Pular se já soubermos a resposta",
+      "skipKnownHelp": "A pergunta não é feita quando já há uma resposta válida salva ali; o fluxo segue com ela. Se o fluxo voltar a esta pergunta, ela é feita. As ações após a resposta não são executadas quando ela é pulada.",
+      "skipKnownName": "O nome salvo pode ser apenas o do perfil do cliente, não um nome que ele informou."
     },
     "testUsernames": {
       "label": "Usuários de teste",

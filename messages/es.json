@@ -4002,7 +4002,13 @@
       "sectionReplies": "Respuestas fuera del guion",
       "helpReprompt": "Vuelve a enviar el menú y espera una elección.",
       "helpHandoff": "Pasa el chat a tu equipo en la bandeja de entrada.",
-      "helpIgnore": "Deja pasar el mensaje para que otras automatizaciones o tu equipo lo respondan."
+      "helpIgnore": "Deja pasar el mensaje para que otras automatizaciones o tu equipo lo respondan.",
+      "sectionEntry": "Cuántas veces puede entrar una persona",
+      "entryNone": "Sin límite",
+      "entryOnce": "Una sola vez",
+      "entryWait": "Una vez en un tiempo definido",
+      "entryTime": "Tiempo de espera",
+      "entryHelp": "El tiempo cuenta desde la última vez que esta persona inició el flujo. Las ejecuciones anteriores también cuentan. Una elección clara no tiene límite: cuando alguien del equipo inicia el flujo o un cliente toca un botón que lo inicia."
     },
     "list": {
       "title": "Flujos",
@@ -5763,7 +5769,8 @@
         "last_interaction_at": "Última interacción",
         "window_open_until": "Ventana de mensajes abierta hasta",
         "subscribed": "Suscrito en este canal",
-        "contact_id": "ID del contacto"
+        "contact_id": "ID del contacto",
+        "returning": "Cliente nuevo o que vuelve"
       },
       "inSegment": "está en el segmento",
       "notInSegment": "no está en el segmento",
@@ -5779,7 +5786,10 @@
         "is_verified": "Cuenta verificada",
         "follower_count": "Número de seguidores",
         "in_window": "Ventana de mensajes abierta"
-      }
+      },
+      "returningYes": "Cliente que vuelve",
+      "returningNo": "Cliente nuevo",
+      "returningHelp": "Que vuelve significa que te escribió, en cualquier chat, más de 24 horas antes de que empezara este flujo. Un cliente cuyo chat se vació cuenta como nuevo."
     },
     "variables": {
       "insert": "Insertar una variable",
@@ -5797,7 +5807,10 @@
       "none": "No guardar",
       "contactField": "Campo del contacto",
       "customField": "Campo personalizado",
-      "conflictNote": "Si otro contacto ya tiene este teléfono o correo, la respuesta se guarda solo en el flujo."
+      "conflictNote": "Si otro contacto ya tiene este teléfono o correo, la respuesta se guarda solo en el flujo.",
+      "skipKnown": "Omitir si ya sabemos la respuesta",
+      "skipKnownHelp": "La pregunta no se hace si ya hay una respuesta válida guardada ahí; el flujo sigue con ella. Si el flujo vuelve a esta pregunta, se hace. Las acciones después de la respuesta no se ejecutan cuando se omite.",
+      "skipKnownName": "El nombre guardado puede ser solo el del perfil del cliente, no uno que te haya dado."
     },
     "testUsernames": {
       "label": "Usuarios de prueba",

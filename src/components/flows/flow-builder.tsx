@@ -730,7 +730,7 @@ function StepEditor({
   const tool = 'text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary disabled:pointer-events-none disabled:opacity-40';
   const label = t(`nodes.${node.node_type}.label`);
   // A button or list option without a next step says so on its own row ("Choose what happens next").
-  const listed = issues.filter((i) => !shownInPlace(i));
+  const listed = issues.filter((i) => !shownInPlace(i, node.node_type));
   return (
     <section
       aria-label={t(`nodes.${node.node_type}.label`)}

@@ -100,6 +100,9 @@ delete process.env.SHOP_APP_HOSTS;
 process.env.SHOP_WHITE_LABEL_ENABLED = 'true';
 // v2.2-c the flow canvas on a phone is off by default; e2e/flow-phone-canvas.spec.ts builds a flow at 375 px.
 process.env.FLOW_PHONE_CANVAS_ENABLED = 'true';
+// A05 the map pin, "skip if known", "returning customer" and the entry limit are off by default; e2e/flow-extra-steps.spec.ts sets them.
+process.env.FLOW_EXTRA_STEPS_ENABLED = 'true';
+process.env.FLOW_ENTRY_LIMIT_ENABLED = 'true';
 // Test case ids on bug notes: one made-up testing workspace (e2e/khaga-support.spec.ts seeds it) is on the
 // allow-list, and the support app's lookup is a local stub on 127.0.0.1 that knows two made-up test cases.
 // The link secret is a test-only placeholder; nothing here reaches the real support app.

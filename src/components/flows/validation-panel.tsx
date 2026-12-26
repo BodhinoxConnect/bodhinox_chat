@@ -68,9 +68,16 @@ export function ValidationPanel() {
  * for their own per-row issue lists without re-implementing the
  * tone / icon / accessibility logic.
  */
-/** A button or list option without a next step: its own row says so ("Choose what happens next"), so lists skip it. */
-export function shownInPlace(issue: ValidationIssue): boolean {
-  return /^(buttons|rows|sections)\.\d+(\.rows\.\d+)?\.next_node_key$/.test(issue.field ?? "");
+/**
+ * An issue its own control shows, so lists skip it: a button or list option without a next step ("Choose what
+ * happens next"), "skip if known", what a condition rule tests, and the map pin's own fields (A05).
+ */
+export function shownInPlace(issue: ValidationIssue, nodeType?: string): boolean {
+  const field = issue.field ?? "";
+  return /^(buttons|rows|sections)\.\d+(\.rows\.\d+)?\.next_node_key$/.test(field)
+    || (nodeType === "collect_input" && field === "skip_if_known")
+    || (nodeType === "condition" && /^(rules\.\d+\.)?subject_key$/.test(field))
+    || (nodeType === "send_location" && /^(latitude|name|address)$/.test(field));
 }
 
 export function IssueLine({

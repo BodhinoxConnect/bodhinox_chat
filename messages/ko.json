@@ -4002,7 +4002,13 @@
       "sectionReplies": "흐름 밖 답장",
       "helpReprompt": "메뉴를 다시 보내고 선택을 기다립니다.",
       "helpHandoff": "대화를 받은편지함의 팀에게 넘깁니다.",
-      "helpIgnore": "메시지를 넘겨 다른 자동화나 팀이 답하게 합니다."
+      "helpIgnore": "메시지를 넘겨 다른 자동화나 팀이 답하게 합니다.",
+      "sectionEntry": "한 사람이 들어올 수 있는 횟수",
+      "entryNone": "제한 없음",
+      "entryOnce": "한 번만",
+      "entryWait": "정한 시간에 한 번",
+      "entryTime": "대기 시간",
+      "entryHelp": "이 사람이 플로우를 마지막으로 시작한 때부터 시간을 셉니다. 이전 실행도 포함됩니다. 분명한 선택은 제한하지 않습니다: 팀원이 플로우를 시작하거나 고객이 플로우를 시작하는 버튼을 누르는 경우입니다."
     },
     "list": {
       "title": "플로우",
@@ -5763,7 +5769,8 @@
         "last_interaction_at": "마지막 상호작용",
         "window_open_until": "메시지 창이 열려 있는 시간",
         "subscribed": "이 채널 구독 중",
-        "contact_id": "연락처 ID"
+        "contact_id": "연락처 ID",
+        "returning": "신규 또는 재방문 고객"
       },
       "inSegment": "세그먼트에 속함",
       "notInSegment": "세그먼트에 속하지 않음",
@@ -5779,7 +5786,10 @@
         "is_verified": "인증된 계정",
         "follower_count": "팔로워 수",
         "in_window": "메시지 창 열림"
-      }
+      },
+      "returningYes": "재방문 고객",
+      "returningNo": "신규 고객",
+      "returningHelp": "재방문 고객은 이 플로우가 시작되기 24시간보다 더 전에 어느 채팅에서든 메시지를 보낸 고객입니다. 채팅을 비운 고객은 신규로 간주됩니다."
     },
     "variables": {
       "insert": "변수 삽입",
@@ -5797,7 +5807,10 @@
       "none": "저장 안 함",
       "contactField": "연락처 필드",
       "customField": "사용자 지정 필드",
-      "conflictNote": "다른 연락처에 이미 이 전화번호나 이메일이 있으면 답변은 플로에만 저장됩니다."
+      "conflictNote": "다른 연락처에 이미 이 전화번호나 이메일이 있으면 답변은 플로에만 저장됩니다.",
+      "skipKnown": "이미 답을 알면 건너뛰기",
+      "skipKnownHelp": "그곳에 올바른 답변이 이미 저장되어 있으면 질문하지 않고 그 답변으로 플로우를 계속합니다. 플로우가 이 질문으로 다시 돌아오면 질문합니다. 건너뛰면 답변 후 작업은 실행되지 않습니다.",
+      "skipKnownName": "저장된 이름은 고객이 알려 준 이름이 아니라 프로필 이름일 수 있습니다."
     },
     "testUsernames": {
       "label": "테스트 사용자 이름",

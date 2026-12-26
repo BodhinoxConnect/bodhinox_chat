@@ -60,8 +60,10 @@ describe('publishing', () => {
     expect(definitionHash(def(known))).not.toBe(definitionHash(def(old)));
   });
 
-  it('the builder does not offer the new fact yet', () => {
-    expect(subjectKeys('system')).toEqual(['ig_username', 'last_interaction_at', 'window_open_until', 'subscribed', 'contact_id']);
+  it('the builder offers the new fact only with the switch', () => {
+    const before = ['ig_username', 'last_interaction_at', 'window_open_until', 'subscribed', 'contact_id'];
+    expect(subjectKeys('system')).toEqual(before);
+    expect(subjectKeys('system', true)).toEqual([...before, 'returning']);
   });
 });
 

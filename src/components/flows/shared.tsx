@@ -145,6 +145,8 @@ export const ADD_NODE_TYPES: NodeType[] = [
   'send_list',
   'send_message',
   'send_media',
+  // WhatsApp only, and only while the server says extra_steps (A05): nodeTypesForScope leaves it out otherwise.
+  'send_location',
   // ST1: the shop messages sit right after the basic ones, so Content shows them near the top.
   'send_product',
   'send_product_list',

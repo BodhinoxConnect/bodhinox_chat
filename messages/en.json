@@ -4002,7 +4002,13 @@
       "sectionReplies": "Off-script replies",
       "helpReprompt": "Sends the menu again and waits for a choice.",
       "helpHandoff": "Moves the chat to your team in the inbox.",
-      "helpIgnore": "Lets the message through, so other automations or your team can answer it."
+      "helpIgnore": "Lets the message through, so other automations or your team can answer it.",
+      "sectionEntry": "How often one person may enter",
+      "entryNone": "No limit",
+      "entryOnce": "Once ever",
+      "entryWait": "Once in a set time",
+      "entryTime": "Waiting time",
+      "entryHelp": "The time counts from when this person last started the flow. Earlier runs count too. A clear choice is not limited: when a team member starts the flow, or a customer taps a button that starts it."
     },
     "list": {
       "title": "Flows",
@@ -5763,7 +5769,8 @@
         "last_interaction_at": "Last interaction",
         "window_open_until": "Messaging window open until",
         "subscribed": "Subscribed on this channel",
-        "contact_id": "Contact ID"
+        "contact_id": "Contact ID",
+        "returning": "New or returning customer"
       },
       "inSegment": "is in the segment",
       "notInSegment": "is not in the segment",
@@ -5779,7 +5786,10 @@
         "is_verified": "Verified account",
         "follower_count": "Follower count",
         "in_window": "Messaging window open"
-      }
+      },
+      "returningYes": "Returning customer",
+      "returningNo": "New customer",
+      "returningHelp": "Returning means they wrote to you, in any chat, more than 24 hours before this flow started. A customer whose chat was cleared counts as new."
     },
     "variables": {
       "insert": "Insert a variable",
@@ -5797,7 +5807,10 @@
       "none": "Don't save",
       "contactField": "Contact field",
       "customField": "Custom field",
-      "conflictNote": "If another contact already has this phone or email, the answer is kept in the flow only."
+      "conflictNote": "If another contact already has this phone or email, the answer is kept in the flow only.",
+      "skipKnown": "Skip if we already know the answer",
+      "skipKnownHelp": "The question is not asked when a valid answer is already saved there; the flow goes on with it. If the flow comes back to this question, it is asked. Actions after the answer do not run when it is skipped.",
+      "skipKnownName": "The saved name may be only the name on the customer's profile, not a name they gave you."
     },
     "testUsernames": {
       "label": "Test usernames",

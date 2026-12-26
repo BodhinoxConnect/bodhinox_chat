@@ -40,6 +40,16 @@ import { routableTargets } from "../nodes/ig-node-config";
 import { insertAtCursor, VariablePicker } from "./variable-picker";
 import { utf8Bytes } from "@/lib/instagram/graph-limits";
 
+/** What the publish check says about one setting of a step, shown at that setting (shownInPlace leaves it out of the list). */
+export function useFieldIssue(nodeKey: string, field: string): string | undefined {
+  return useOptionalFlowEditor()?.issues?.find((i) => i.node_key === nodeKey && i.field === field)?.message;
+}
+
+/** A setting's own error, under it. */
+export function FieldError({ id, message }: { id: string; message: string | undefined }) {
+  return message ? <p id={id} className="mt-1 text-xs text-destructive">{message}</p> : null;
+}
+
 export function TextRow({
   label,
   value,
@@ -51,6 +61,7 @@ export function TextRow({
   bare = false,
   placeholder,
   bytes = false,
+  error,
 }: {
   label: string;
   value: string;
@@ -66,6 +77,8 @@ export function TextRow({
   placeholder?: string;
   /** Count UTF-8 bytes against maxLength (Instagram's text limit is in bytes). */
   bytes?: boolean;
+  /** One line only: what is wrong with this text, shown under it. */
+  error?: string;
 }) {
   const tc = useTranslations("Flows.builder.composer");
   const autoId = useId();
@@ -129,8 +142,11 @@ export function TextRow({
         ref={ref}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
         className="bg-muted"
       />
+      <FieldError id={`${id}-error`} message={error} />
     </div>
   );
 }

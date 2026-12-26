@@ -218,7 +218,7 @@ describe("publishDraft", () => {
 
 describe("channel palettes (Stage 1)", () => {
   it("offers a WhatsApp flow every step and trigger it offered before, plus the Stage 5 logic steps", () => {
-    const whatsappSteps = [...ADD_NODE_TYPES, ...STAGE5_ADD_NODE_TYPES].filter((type) => !(INSTAGRAM_ONLY_NODE_TYPES as readonly string[]).includes(type));
+    const whatsappSteps = [...ADD_NODE_TYPES, ...STAGE5_ADD_NODE_TYPES].filter((type) => !(INSTAGRAM_ONLY_NODE_TYPES as readonly string[]).includes(type) && type !== "send_location");
     expect(nodeTypesForScope("whatsapp")).toEqual(whatsappSteps);
     expect(nodeTypesForScope(undefined)).toEqual(whatsappSteps);
     // The automation list's event triggers sit after first_inbound_message.
@@ -228,6 +228,13 @@ describe("channel palettes (Stage 1)", () => {
       "order_created", "order_paid", "order_shipped", "order_delivered", "order_returned", "payment_received", "form_submitted",
       "deal_stage_changed", "cart_abandoned", "appointment_booked", "appointment_cancelled", "appointment_rescheduled",
       "appointment_completed", "appointment_no_show"]);
+  });
+
+  it("offers the map pin only with the A05 switch, and only on WhatsApp", () => {
+    const steps = nodeTypesForScope("whatsapp", true);
+    expect(steps[steps.indexOf("send_media") + 1]).toBe("send_location");
+    expect(steps.filter((type) => type !== "send_location")).toEqual(nodeTypesForScope("whatsapp"));
+    for (const scope of ["instagram", "webchat", "any"] as const) expect(nodeTypesForScope(scope, true)).toEqual(nodeTypesForScope(scope));
   });
 
   it("offers an Instagram flow only what Instagram runs", () => {

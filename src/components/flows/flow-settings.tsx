@@ -5,7 +5,8 @@
  * reply does, the default fallback message sent with it and, when the
  * workspace has several WhatsApp
  * numbers, which one the flow triggers on (saved at once through
- * PUT /api/flows/[id]/number, separately from the editor's Save).
+ * PUT /api/flows/[id]/number, separately from the editor's Save), and how
+ * often one person may enter the flow (A05).
  * The test numbers (Instagram: usernames) a draft runs for are in
  * TestModeFields, opened from the editor's ⋮ menu (Test mode).
  */
@@ -20,8 +21,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { OptionSelect } from "@/components/ui/option-select";
 import { InfoHint } from "@/components/ui/info-hint";
-import { resolveFallbackPolicy } from "@/lib/flows/fallback";
-import type { FallbackMessage, FlowRow } from "@/lib/flows/types";
+import { FLOW_ENTRY_LIMIT_MAX_HOURS, resolveFallbackPolicy, validEntryLimit } from "@/lib/flows/fallback";
+import type { FallbackMessage, FlowEntryLimit, FlowRow } from "@/lib/flows/types";
 import { uploadAccountMedia } from "@/lib/storage/upload-media";
 import { authFetch } from "@/lib/auth/client";
 import { cn } from "@/lib/utils";
@@ -77,8 +78,71 @@ export function parseTestUsernames(raw: string): { list: string[]; invalid: stri
   return { list: valid.slice(0, MAX_TEST_USERNAMES), invalid: entries.filter((u) => !USERNAME.test(u)), tooMany: valid.length > MAX_TEST_USERNAMES };
 }
 
+const HOURS = { hours: 1, days: 24 } as const;
+type EntryUnit = keyof typeof HOURS;
+
+/** `count` hours or days as whole hours, kept between 1 hour and 365 days. */
+export function entryLimitHours(count: number, unit: EntryUnit): number {
+  return Math.min(Math.max(Math.round(count), 1) * HOURS[unit], FLOW_ENTRY_LIMIT_MAX_HOURS);
+}
+
+/**
+ * A05: how often one person may enter the flow: no limit, once ever, or once in some hours or days. Only a valid
+ * limit is written (the server refuses another one with the whole draft), and "no limit" takes the key away.
+ */
+function EntryLimitSection() {
+  const { state, setState, issues } = useFlowEditor();
+  const t = useTranslations("Flows.menuFallback");
+  const tForm = useTranslations("Flows.builder.form");
+  const raw = (state.fallback_policy as { entry_limit?: unknown }).entry_limit;
+  const hours = validEntryLimit(raw) && raw !== "once_ever" ? raw : null;
+  const mode = raw === undefined ? "none" : raw === "once_ever" ? "once" : "wait";
+  const [hoursPicked, setHoursPicked] = useState(false);
+  const unit: EntryUnit = hours !== null && (hoursPicked || hours % 24 !== 0) ? "hours" : "days";
+  // What is being typed, while the field has the focus; it may be empty or too large until then.
+  const [typed, setTyped] = useState<string | null>(null);
+  const issue = issues?.find((i) => i.field === "fallback_policy.entry_limit")?.message;
+
+  const save = (limit: FlowEntryLimit | undefined) =>
+    setState((s) => {
+      const fallback_policy = { ...s.fallback_policy };
+      if (limit === undefined) delete fallback_policy.entry_limit;
+      else fallback_policy.entry_limit = limit;
+      return { ...s, fallback_policy };
+    });
+
+  return (
+    <section className="flex flex-col gap-3">
+      <h3 id="flow-entry-title" className={section}>{t("sectionEntry")}</h3>
+      <div>
+        <OptionSelect aria-labelledby="flow-entry-title" invalid={!!issue} className="w-full rounded-xl border-transparent bg-muted! shadow-none" value={mode}
+          onValueChange={(value) => { setTyped(null); save(value === "once" ? "once_ever" : value === "wait" ? hours ?? 24 : undefined); }}
+          options={[
+            { value: "none", label: t("entryNone") },
+            { value: "once", label: t("entryOnce") },
+            { value: "wait", label: t("entryWait") },
+          ]} />
+        {mode === "wait" && (
+          <div className="mt-2 flex gap-2">
+            <Input type="number" inputMode="numeric" min={1} max={FLOW_ENTRY_LIMIT_MAX_HOURS / HOURS[unit]} step={1} aria-label={t("entryTime")}
+              aria-invalid={issue ? true : undefined} aria-describedby={issue ? "flow-entry-error flow-entry-help" : "flow-entry-help"}
+              value={typed ?? (hours === null ? "" : hours / HOURS[unit])}
+              onChange={(e) => { setTyped(e.target.value); if (Number(e.target.value) >= 1) save(entryLimitHours(Number(e.target.value), unit)); }}
+              onBlur={() => setTyped(null)} className={field} />
+            <OptionSelect aria-label={tForm("delayUnit")} className="w-32 shrink-0 rounded-xl border-transparent bg-muted! shadow-none" value={unit}
+              onValueChange={(value) => { setTyped(null); setHoursPicked(value === "hours"); save(entryLimitHours(hours === null ? 1 : hours / HOURS[unit], value as EntryUnit)); }}
+              options={[{ value: "hours", label: tForm("unit_hours") }, { value: "days", label: tForm("unit_days") }]} />
+          </div>
+        )}
+        {issue && <p id="flow-entry-error" className="mt-1.5 text-xs text-destructive">{issue}</p>}
+        <p id="flow-entry-help" className={help}>{t("entryHelp")}</p>
+      </div>
+    </section>
+  );
+}
+
 export function FlowSettings() {
-  const { state, setState, flow, triggerNumber, setTriggerNumber } = useFlowEditor();
+  const { state, setState, flow, triggerNumber, setTriggerNumber, entryLimit } = useFlowEditor();
   const tHeader = useTranslations("Flows.header");
   const t = useTranslations("Flows.menuFallback");
   const tn = useTranslations("whatsappNumbers");
@@ -140,6 +204,13 @@ export function FlowSettings() {
           </div>
         )}
       </section>
+
+      {entryLimit && (
+        <>
+          <div aria-hidden className="h-px bg-border" />
+          <EntryLimitSection />
+        </>
+      )}
 
       <div aria-hidden className="h-px bg-border" />
 
