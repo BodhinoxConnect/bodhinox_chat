@@ -197,6 +197,9 @@ export const CASES: Case[] = [
   // Inbox More menu: another workspace's conversation cannot be marked unread or exported.
   { route: 'conversations/[id]/unread', method: 'POST', params: id('conversationId'), body: () => ({ unread: true }) },
   { route: 'conversations/[id]/unread', method: 'POST', params: id('conversationId'), body: () => ({ unread: false }), as: 'agent' },
+  // A05: nothing can be listed or started in another workspace's chat, also not A's own flow.
+  { route: 'conversations/[id]/start', method: 'GET', params: id('conversationId'), env: { INBOX_START_AUTOMATION_ENABLED: 'true' }, as: 'agent' },
+  { route: 'conversations/[id]/start', method: 'POST', params: id('conversationId'), body: (a) => ({ kind: 'flow', id: a.ids.flows, request_id: randomUUID() }), env: { INBOX_START_AUTOMATION_ENABLED: 'true' }, as: 'agent' },
   // v3.0-a: another workspace's conversation cannot be resolved, archived or taken out of the archive.
   { route: 'conversations/[id]/resolve', method: 'POST', params: id('conversationId'), env: { RESOLVE_HANDBACK_ENABLED: 'true' } },
   { route: 'conversations/[id]/archive', method: 'POST', params: id('conversationId'), body: () => ({ archived: false }), env: { INBOX_ARCHIVE_ENABLED: 'true' } },

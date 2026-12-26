@@ -1,4 +1,4 @@
-// A05 switches for the web and worker, both off (unset or anything but `true`), read at run time.
+// A05 switches for the web and worker, all off (unset or anything but `true`), read at run time.
 // Kept in their own light module, like send-failure-flag.ts.
 
 /**
@@ -20,4 +20,9 @@ export function flowEntryLimitEnabled(env: Record<string, string | undefined> = 
  */
 export function flowStepGatedOff(nodeType: unknown, env: Record<string, string | undefined> = process.env): boolean {
   return nodeType === 'send_contact' || (nodeType === 'send_location' && !flowExtraStepsEnabled(env));
+}
+
+/** INBOX_START_AUTOMATION_ENABLED: a member starts a flow, rule or sequence from the chat. Off, the route answers 404 and queued starts end. */
+export function inboxStartAutomationEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.INBOX_START_AUTOMATION_ENABLED === 'true';
 }

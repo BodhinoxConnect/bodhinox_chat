@@ -1036,6 +1036,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'api.start_flow')
       // Public API start-flow request (Stage 5): ids re-checked in the tenant; the request id makes a retry a duplicate, never a second run.
       await (await import('@/lib/api/v1/start-flow')).handleApiStartFlowJob(accountId, job.payload);
+    else if (job.type === 'flow.member_start')
+      // A05: a member started a flow, rule or sequence from the chat; ids re-checked, the browser's request id makes a retry a no-op.
+      await (await import('@/lib/flows/member-start')).handleFlowMemberStart(accountId, job.payload);
     else if (job.type === 'hooks.incoming')
       // One post to an incoming webhook link (receipt id only); the receipt and its outbound intent make a retry a no-op.
       await (await import('@/lib/integrations/incoming-hooks/job')).handleIncomingHookJob(accountId, job.payload, job.attempts >= job.max_attempts);

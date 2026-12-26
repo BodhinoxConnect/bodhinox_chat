@@ -211,6 +211,8 @@ export const RATE_LIMITS = {
   inboxOpen: { limit: 60, windowMs: 60_000 },
   /** ie-c: saving a typed new number from New message (/api/inbox/new-number), per member. */
   inboxNewNumber: { limit: 20, windowMs: 10 * 60_000 },
+  /** A05: starting a flow, rule or sequence from the chat, per member; the window's list has a bucket of its own. */
+  memberStart: { limit: 30, windowMs: 60_000 },
   /** Campaign test sends (up to 3 real messages each), per user. */
   campaignTest: { limit: 10, windowMs: 60_000 },
   /** Flow API Request "Test request": each call reaches a third-party server. */

@@ -1805,7 +1805,7 @@ function ruleIssues(nodeKey: string, rule: Record<string, unknown>, prefix: stri
   return issues;
 }
 
-function outgoingEdges(node: NodeInput): string[] {
+export function outgoingEdges(node: NodeInput): string[] {
   const cfg = node.config;
   const out: string[] = [];
   const add = (key: unknown) => {
