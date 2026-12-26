@@ -556,7 +556,7 @@ export function Step4ScheduleSend({
           {t('back')}
         </Button>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className={`flex items-center gap-2${ownLimit ? ' flex-wrap' : ''}`}>
           {onSaveDraft && !awaiting && (
             <Button
               variant="outline"
