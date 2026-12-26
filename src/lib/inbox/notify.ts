@@ -141,6 +141,11 @@ export interface CreateNotificationInput {
    * warning). The entries are marked forced, so the email choice read again at send time does not drop them.
    */
   forceEmail?: boolean;
+  /**
+   * A04 (197): these recipients asked for this one by email. It is emailed at once whatever their email choice and the workspace's
+   * list of urgent events, still within the hourly limit and quiet hours of instant-email.ts. Only where email works on the server.
+   */
+  emailNow?: boolean;
 }
 
 export interface CreateNotificationResult {
@@ -211,7 +216,9 @@ export async function createNotification(
           AND member_channel_allows(c.account_id, m.user_id, m.role, c.channel, c.whatsapp_config_id, c.instagram_account_id)))
     ORDER BY m.user_id`;
 
-  const instant = recipients.some((r) => r.email || input.forceEmail) && await instantEmailApplies(tx, input.accountId, input.event);
+  const emailNow = input.emailNow === true;
+  const instant = emailNow || (recipients.some((r) => r.email || input.forceEmail) && await instantEmailApplies(tx, input.accountId, input.event));
+  const forced = instant && (emailNow || input.forceEmail === true);
   let instantQueued = false;
   const type = NOTIFICATION_TYPE_BY_EVENT[input.event];
   for (const recipient of recipients) {
@@ -231,11 +238,11 @@ export async function createNotification(
       notificationId = id;
       result.inApp.push(recipient.user_id);
     }
-    if (recipient.email || (instant && input.forceEmail)) {
+    if (recipient.email || forced) {
       const queued = await tx.$executeRaw`
         INSERT INTO notification_email_queue(account_id,user_id,event,notification_id,title,body,link,dedupe_key,instant,forced)
         VALUES(${input.accountId}::uuid,${recipient.user_id}::uuid,${input.event},${notificationId}::uuid,
-          ${title},${body},${link},${dedupeKey},${instant},${instant && input.forceEmail === true})
+          ${title},${body},${link},${dedupeKey},${instant},${forced})
         ON CONFLICT DO NOTHING`;
       if (queued) result.emailQueued.push(recipient.user_id);
       if (queued && instant) instantQueued = true;
