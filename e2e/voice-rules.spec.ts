@@ -106,7 +106,7 @@ test('an admin puts a number on the do-not-call list and takes it off after a qu
 
   await phone.fill('98765 43210');
   await page.keyboard.press('Enter');
-  await expect(dnc(page).getByRole('alert')).toHaveText('Enter the whole number with + and the country code.', { timeout: 40_000 });
+  await expect(dnc(page).getByRole('alert')).toHaveText('Enter the whole number with + and the country code, without brackets, and check the digits.', { timeout: 40_000 });
   await expect(phone).toBeFocused();
   await expect(phone).toHaveValue('98765 43210');
   await phone.fill('+91 98765 43210');
@@ -133,7 +133,7 @@ test('an agent puts the caller of a call on the list, and sees no complaints', a
   await rules.getByRole('button').click();
   await expect(rules).toHaveAttribute('data-call-rules', 'listed', { timeout: 40_000 });
   await expect(rules).toBeFocused();
-  await expect(rules).toContainText('The number this contact has now is on the list. If it was changed since the call, an admin can add the old one in the calling settings.');
+  await expect(rules).toContainText('The number this contact has now is on the list. If it was changed since the call, an admin can add the old one in Settings, AI phone calls.');
   await expect(rules.getByRole('button')).toHaveCount(0);
   await openCall(page, agentsCall);
   await expect(rules).toContainText('On the do-not-call list');

@@ -27222,7 +27222,7 @@
           "choose": "Choose",
           "phone": "Phone number",
           "phoneOptional": "Phone number (optional)",
-          "phoneHint": "Type the country code first, with + and without (0).",
+          "phoneHint": "Type the country code first, with + and without brackets.",
           "phoneListed": "The number goes on the do-not-call list of this workspace, and only we can take it off. Leave this empty when the complaint names no number.",
           "reasonHint": "No phone number, also not in part."
         },
@@ -27239,7 +27239,7 @@
           "invalid": "Check what you filled in.",
           "reason_required": "Give a reason of 10 to 500 characters.",
           "reason_has_number": "The reason contains the phone number. Take it out: the reason stays in the audit trail.",
-          "invalid_phone": "This is not a complete phone number. Type the country code first, with + and without (0), and check the digits.",
+          "invalid_phone": "This is not a complete phone number. Type the country code first, with + and without brackets, and check the digits.",
           "unknown_account": "This workspace does not exist any more.",
           "unknown_voice_complaint": "This complaint does not exist any more.",
           "voice_complaint_closed": "Someone else already closed this complaint with another result. Close this window to see it.",
@@ -34799,7 +34799,7 @@
       },
       "dnc": {
         "title": "Do-not-call list",
-        "help": "The AI must never phone these numbers. When these people phone you, the AI still answers. Numbers of deleted contacts stay blocked, but they are not shown and cannot be taken off here.",
+        "help": "The AI must never phone these numbers. When these people phone you, the AI still answers. Numbers of contacts whose data was erased stay blocked, but they are not shown and cannot be taken off here.",
         "phone": "Number to add",
         "hint": "With + and the country code, for example <n>+91 98765 43210</n>. A number that is on the list already is not shown twice.",
         "add": "Add number",
@@ -34809,9 +34809,9 @@
           "voice": "The caller asked for it in a call, {date}",
           "key": "The caller pressed 9 in a call, {date}",
           "staff": "Added by a member of this workspace, {date}",
-          "complaint": "Added after a complaint, {date}"
+          "complaint": "Added by our support team after a complaint, {date}"
         },
-        "fromComplaint": "Only our support team can take this number off, because the person complained.",
+        "fromComplaint": "Only our support team can take this number off.",
         "remove": "Take off",
         "removeNumber": "Take off {number}",
         "removeTitle": "Take this number off the list?",
@@ -34819,8 +34819,8 @@
         "removeConfirm": "They asked, take it off",
         "removed": "The number is off the list",
         "errors": {
-          "invalid_phone": "Enter the whole number with + and the country code.",
-          "from_complaint": "This number came from a complaint. Only our support team can take it off.",
+          "invalid_phone": "Enter the whole number with + and the country code, without brackets, and check the digits.",
+          "from_complaint": "Our support team added this number after a complaint. Only they can take it off.",
           "not_found": "This number was already taken off. The list is loaded again."
         }
       },
@@ -34868,7 +34868,8 @@
         "closed": "Complaint closed",
         "errors": {
           "complaint_closed": "This complaint was already closed. The list is loaded again.",
-          "complaint_by_staff": "Our support team recorded this complaint. Only they can close it."
+          "complaint_by_staff": "Our support team recorded this complaint. Only they can close it.",
+          "failed": "It is not sure whether the complaint was saved. Before you try again, look at the complaints in Settings, AI phone calls, or ask an admin who can open them: sending it twice records two complaints."
         }
       },
       "call": {
@@ -34877,7 +34878,7 @@
         "hint": "If this person wants no more AI calls, put the number on the do-not-call list. Only an admin can take it off again.",
         "add": "Do not call this number",
         "added": "The number is on the do-not-call list",
-        "listedContact": "The number this contact has now is on the list. If it was changed since the call, an admin can add the old one in the calling settings.",
+        "listedContact": "The number this contact has now is on the list. If it was changed since the call, an admin can add the old one in Settings, AI phone calls.",
         "errors": {
           "no_number": "There is no number to put on the do-not-call list: it is hidden or too short.",
           "list_busy": "The list is in use right now. Try again."

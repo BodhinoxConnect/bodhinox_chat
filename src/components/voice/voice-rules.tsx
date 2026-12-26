@@ -43,7 +43,7 @@ async function read<T>(path: string): Promise<T | General> {
   return body ?? refusal<never>({ status: response?.ok ? 0 : response?.status ?? 0 }, []);
 }
 
-/** One page of a list, read from the server again after every change: rows move up then. Null: the first look. */
+/** One page of a list, read from the server again after every change: rows move up then. Null: the first look. `load` also gives what it found. */
 function useList<T>(path: string) {
   const [list, setList] = useState<Listed<T> | General | null>(null);
   /** Only the newest look counts. */
@@ -53,7 +53,7 @@ function useList<T>(path: string) {
     return read<Listed<T>>(`${path}?page=${page}`)
       // The last row of the last page is gone.
       .then((found) => (typeof found !== 'string' && !found.items.length && found.total > 0 ? read<Listed<T>>(`${path}?page=${Math.ceil(found.total / found.page_size) - 1}`) : found))
-      .then((found) => { if (turn === asked.current) setList(found); });
+      .then((found) => { if (turn === asked.current) setList(found); return found; });
   }, [path]);
   useEffect(() => {
     const turns = asked;
@@ -133,8 +133,11 @@ export function CallingTerms() {
       setTerms(answer.body.terms);
       toast.success(t('done'));
     } else {
-      setError(refusal<'terms_changed'>(answer, ['terms_changed']));
-      setTerms(await load());
+      const now = await load();
+      setTerms(now);
+      // The answer can be lost after the terms were accepted.
+      if (typeof now !== 'string' && now.version === version && now.accepted_at) toast.success(t('done'));
+      else setError(refusal<'terms_changed'>(answer, ['terms_changed']));
     }
     focus(TERMS);
   }
@@ -159,6 +162,8 @@ export function CallingTerms() {
 }
 
 const DNC = 'voice-dnc';
+/** Stored without its plus; a masked one already reads as it should. */
+const shownNumber = (entry: DncEntryView) => entry.phone_number.replace(/^(?=\d+$)/, '+');
 const DNC_ERRORS = ['invalid_phone', 'from_complaint', 'not_found'] as const;
 
 export function DncList() {
@@ -185,7 +190,7 @@ export function DncList() {
   }
 
   async function remove(entry: DncEntryView) {
-    if (!(await confirm({ title: t('removeTitle'), body: t('removeBody'), confirmLabel: t('removeConfirm'), destructive: true }))) return;
+    if (!(await confirm({ title: t('removeTitle'), body: <><p><Ltr className="text-foreground font-medium tabular-nums">{shownNumber(entry)}</Ltr></p>{t('removeBody')}</>, confirmLabel: t('removeConfirm'), destructive: true }))) return;
     setError(null);
     const answer = await send<{ ok: true }>('DELETE', `/dnc/${entry.id}`, { asked_again: true });
     if (!answer) return;
@@ -220,8 +225,7 @@ export function DncList() {
         {error && !error.adding && <SettingsBlock>{problem}</SettingsBlock>}
         <Rows list={list} title={t('title')} empty={t('empty')} onRetry={retry} onPage={(next) => void load(next)}>
           {(entry) => {
-            // Stored without its plus; a masked one already reads as it should.
-            const number = entry.phone_number.replace(/^(?=\d+$)/, '+');
+            const number = shownNumber(entry);
             return (
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1" data-dnc-source={entry.source}>
                 <div className="min-w-0 flex-[1_1_14rem]">
@@ -265,8 +269,10 @@ function Choice<C extends string>({ id, label, codes, value, text, disabled, err
 
 const COMPLAINT = 'voice-complaint';
 
-/** Writing a complaint down, of a call or without one. */
-export function ComplaintForm({ callId, onDone, onClose }: { callId: string | null; onDone: (listed: ListedNumber | null) => void; onClose: () => void }) {
+/** Writing a complaint down, of a call or without one. `onUnsure`: no clear answer came, so it may be saved. */
+export function ComplaintForm({ callId, onDone, onUnsure, onClose }: {
+  callId: string | null; onDone: (listed: ListedNumber | null) => void; onUnsure?: () => void; onClose: () => void;
+}) {
   const t = useTranslations('Voice.rules.complaints');
   const tLines = useTranslations('Voice.lines');
   const { busy, send } = useSend(URL);
@@ -282,7 +288,13 @@ export function ComplaintForm({ callId, onDone, onClose }: { callId: string | nu
     if (!kind) { focus(`${COMPLAINT}-kind`); return; }
     const answer = await send<RecordedComplaint>('POST', '/complaints', { kind, source, call_id: callId });
     if (!answer) return;
-    if (!answer.body) { setError(refusal(answer, [])); return; }
+    if (!answer.body) {
+      const problem = refusal<never>(answer, []);
+      setError(problem);
+      if (problem === 'failed') onUnsure?.();
+      focus(`${COMPLAINT}-save`);
+      return;
+    }
     toast.success(t('recorded'));
     onDone(answer.body.do_not_call);
   }
@@ -295,9 +307,9 @@ export function ComplaintForm({ callId, onDone, onClose }: { callId: string | nu
           onChange={(next) => { setKind(next); setMissing(false); }} />
         <Choice id={`${COMPLAINT}-source`} label={t('source')} codes={SOURCES} value={source} text={(code) => t(`sources.${code}`)} disabled={busy} onChange={setSource} />
       </div>
-      {error && <p role="alert" className="text-destructive" data-rules-error={error}>{tLines(`problems.${error}`)}</p>}
+      {error && <p role="alert" className="text-destructive" data-rules-error={error}>{error === 'failed' ? t('errors.failed') : tLines(`problems.${error}`)}</p>}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" className={TALL} disabled={busy} aria-busy={busy || undefined}>{busy && <Loader2 aria-hidden className="animate-spin" />}{t('save')}</Button>
+        <Button id={`${COMPLAINT}-save`} type="submit" className={TALL} disabled={busy} aria-busy={busy || undefined}>{busy && <Loader2 aria-hidden className="animate-spin" />}{t('save')}</Button>
         <Button type="button" variant="outline" className={TALL} disabled={busy} onClick={onClose}>{t('cancel')}</Button>
       </div>
     </form>
@@ -322,10 +334,11 @@ export function Complaints() {
     setError(null);
     const answer = await send<{ complaint: ComplaintView }>('PATCH', `/complaints/${id}`, { result });
     if (!answer) return;
-    if (answer.body) toast.success(t('closed'));
-    else setError(refusal(answer, COMPLAINT_ERRORS));
     setClosing(null);
-    await load(page);
+    const now = await load(page);
+    // The answer can be lost after the complaint was closed.
+    if (answer.body || (typeof now !== 'string' && now.items.some((item) => item.id === id && item.closed_at && item.result === result))) toast.success(t('closed'));
+    else setError(refusal(answer, COMPLAINT_ERRORS));
     focus(COMPLAINTS);
   }
 
@@ -334,7 +347,8 @@ export function Complaints() {
       <SettingsGroup testId="voice-complaints" title={t('title')}>
         <SettingsBlock className="space-y-3">
           <p className="text-muted-foreground text-sm">{t('help')}</p>
-          {recording ? <ComplaintForm callId={null} onDone={() => { setRecording(false); void load(0); focus(COMPLAINTS); }} onClose={() => { setRecording(false); focus(COMPLAINTS); }} />
+          {recording ? <ComplaintForm callId={null} onDone={() => { setRecording(false); void load(0); focus(COMPLAINTS); }}
+            onUnsure={() => void load(0)} onClose={() => { setRecording(false); void load(page); focus(COMPLAINTS); }} />
             : <Button type="button" variant="outline" className={TALL} onClick={() => { setRecording(true); focus(`${COMPLAINT}-kind`); }}>{t('record')}</Button>}
         </SettingsBlock>
         {error && (
@@ -392,18 +406,21 @@ export function CallRules({ call, onChanged }: { call: Pick<VoiceCallDetail, 'id
   const { busy, send } = useSend(URL);
   const focus = useFocus();
   const [recording, setRecording] = useState(false);
-  /** What became of the number, from the answer to the last click. */
-  const [listed, setListed] = useState<ListedNumber | null>(null);
+  /** What became of the number, from the answer to the last click, and the call as it was read before that. */
+  const [said, setSaid] = useState<{ result: ListedNumber | null; call: object } | null>(null);
   const [error, setError] = useState<(typeof CALL_ERRORS)[number] | General | null>(null);
-  if (call.do_not_call === null && !listed) return null;
+  // The answer counts until the call was read again; after that the call itself says whether the number is on the list.
+  const listed = said?.call === call ? said.result : null;
+  const noNumber = said?.result === 'no_number' && (listed !== null || call.do_not_call === null);
+  if (call.do_not_call === null && !listed && !noNumber) return null;
   const marked = call.do_not_call || listed === 'listed' || listed === 'listed_contact';
-  const done = (result: ListedNumber | null) => { setListed(result); setError(null); onChanged(); focus(CALL); };
+  const done = (result: ListedNumber | null) => { setSaid({ result, call }); setError(null); onChanged(); focus(CALL); };
 
   async function add() {
     setError(null);
     const answer = await send<{ do_not_call: Exclude<ListedNumber, 'no_number'> }>('POST', '/dnc', { call_id: call.id });
     if (!answer) return;
-    if (!answer.body) { setError(refusal(answer, CALL_ERRORS)); return; }
+    if (!answer.body) { setError(refusal(answer, CALL_ERRORS)); focus(`${CALL}-add`); return; }
     toast.success(t('added'));
     done(answer.body.do_not_call);
   }
@@ -412,16 +429,17 @@ export function CallRules({ call, onChanged }: { call: Pick<VoiceCallDetail, 'id
     <section id={CALL} aria-label={t('title')} tabIndex={-1} className="space-y-3 text-sm outline-none" data-call-rules={marked ? 'listed' : 'free'}>
       <h2 className="text-headline text-foreground">{t('title')}</h2>
       {marked && <Badge variant="secondary">{t('listed')}</Badge>}
-      {(listed === 'listed_contact' || listed === 'no_number') && <p role="status" data-call-listed={listed}>{t(listed === 'no_number' ? 'errors.no_number' : 'listedContact')}</p>}
+      {marked && said?.result === 'listed_contact' && <p role="status" data-call-listed="listed_contact">{t('listedContact')}</p>}
+      {noNumber && <p role="status" data-call-listed="no_number">{t('errors.no_number')}</p>}
       {error && (
         <p role="alert" className="text-destructive" data-rules-error={error}>
           {error === 'no_number' || error === 'list_busy' ? t(`errors.${error}`) : tLines(`problems.${error}`)}
         </p>
       )}
-      {!marked && !listed && !recording && member && <p className="text-muted-foreground">{t('hint')}</p>}
+      {!marked && !noNumber && !recording && member && <p className="text-muted-foreground">{t('hint')}</p>}
       {recording ? <ComplaintForm callId={call.id} onDone={(result) => { setRecording(false); done(result); }} onClose={() => { setRecording(false); focus(CALL); }} /> : (
         <div className="flex flex-wrap gap-2">
-          {!marked && member && <Button type="button" variant="outline" className={TALL} disabled={busy} onClick={() => void add()}>{t('add')}</Button>}
+          {!marked && !noNumber && member && <Button id={`${CALL}-add`} type="button" variant="outline" className={TALL} disabled={busy} onClick={() => void add()}>{t('add')}</Button>}
           {/* The server's own answer for voice.settings, which complaints need too. */}
           {call.can_delete && <Button type="button" variant="outline" className={TALL} disabled={busy} onClick={() => { setRecording(true); focus(`${COMPLAINT}-kind`); }}>{tComplaints('record')}</Button>}
         </div>
