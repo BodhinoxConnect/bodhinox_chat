@@ -22,11 +22,12 @@ import { checkSendGuard, MARKETING_LIMIT_SKIP_MESSAGE } from '@/lib/send-guard/g
 import { smsWorkerTx } from '@/lib/sms/connection';
 import { reserveSmsSlot, smsIntervalMs } from '@/lib/sms/pacing';
 import { handleSmsReportJob } from '@/lib/sms/reports';
-import { settleAbandonedSms } from '@/lib/sms/send';
+import { sendSms, settleAbandonedSms } from '@/lib/sms/send';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { SMS_PROVIDER_REFUSED_CODE, UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/send-refusal-codes';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureRole, type TenantFixture } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
+import { CAMPAIGN_LIMITS } from './create-campaign';
 import { broadcastChannel, knownChannel } from './instagram';
 import { cancelRemainingBroadcast, pauseBroadcast } from './pause';
 import { cancelScheduledBroadcast, lockBroadcastDelivery, rescheduleBroadcast, startScheduledNow, unlockBroadcastDelivery } from './schedule';
@@ -151,7 +152,7 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS campaigns (v2.3-b, real database)',
     await contact({ ...YES, phone: '6581234567' });
     await contact({ ...YES, name: null });
     const left = { no_consent: 1, opted_out: 1, contact_blocked: 1, no_phone: 2, missing_value: 0 };
-    expect(await estimate({ templateId: ids.promo })).toEqual({ status: 200, body: { total: 8, sendable: 3, left_out: left, over_limit: false, daily_limit: 1000 } });
+    expect(await estimate({ templateId: ids.promo })).toEqual({ status: 200, body: { total: 8, sendable: 3, left_out: left, over_limit: false, daily_limit: 1000, campaign_daily_limit: 900 } });
     expect((await estimate({ templateId: ids.stop, variables: STOP_VALUES })).body).toMatchObject({ sendable: 2, left_out: { ...left, missing_value: 1 } });
     // Service SMS need no consent.
     expect((await estimate({ templateId: ids.service })).body).toMatchObject({ sendable: 5, left_out: { no_consent: 0, opted_out: 0, contact_blocked: 1, no_phone: 2 } });
@@ -167,6 +168,20 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS campaigns (v2.3-b, real database)',
     expect(await q("SELECT 1 FROM contacts WHERE phone='919812340001'")).toEqual([]);
     expect(await create({ templateId: ids.service, audience: { ...csv, consentConfirmed: false } })).toMatchObject({ status: 400 });
     expect((await persons(await campaign(ids.service, { audience: csv }))).length).toBe(1);
+  });
+
+  it('counts everybody of a large audience, and only those who would get it against the campaign limit, as the create does', async () => {
+    await people(4, {});
+    await people(2);
+    const limits = CAMPAIGN_LIMITS as { recipients: number }, was = limits.recipients;
+    limits.recipients = 3;
+    try {
+      expect((await estimate({ templateId: ids.promo })).body).toMatchObject({ total: 6, sendable: 2, left_out: { no_consent: 4 }, over_limit: false });
+      expect((await persons(await campaign(ids.promo))).length).toBe(2);
+      await people(2);
+      expect((await estimate({ templateId: ids.promo })).body).toMatchObject({ total: 8, sendable: 4, over_limit: true });
+      expect(await create({ templateId: ids.promo, optOutInText: true }, 'admin')).toMatchObject({ status: 400 });
+    } finally { limits.recipients = was; }
   });
 
   it('sends the frozen name and an own stop link to each person, once, and finishes; the report moves the counts once', async () => {
@@ -394,12 +409,16 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS campaigns (v2.3-b, real database)',
     expect(await waiting(gone)).toEqual([]);
   });
 
-  it('the daily limit holds the campaign until midnight India time and then goes on by itself', async () => {
-    await people(3, {});
-    await q('UPDATE sms_connections SET daily_limit=2 WHERE account_id=$1', [a.accountId]);
+  it('the daily limit holds the campaign until midnight India time and then goes on by itself; a campaign leaves a part of it to other SMS', async () => {
+    const [one] = await people(3, {});
+    await q('UPDATE sms_connections SET daily_limit=3 WHERE account_id=$1', [a.accountId]);
     const id = await campaign(ids.service);
     await run(id);
     expect(sent.length).toBe(2);
+    // The third of today is for the SMS of a flow or a store rule.
+    const [flow] = await q<{ id: string }>("INSERT INTO sms_messages(account_id,contact_id,template_id,source,intent_key) VALUES($1,$2,$3,'flow',$4) RETURNING id", [a.accountId, one.id, ids.service, `sms:${randomUUID()}`]);
+    expect(await at(NOON, () => sendSms({ accountId: a.accountId, messageId: flow.id, values: {}, customerValues: [] }, { attempts: 1, maxAttempts: 5 }))).toBe('accepted');
+    sent.pop();
     expect(await row(id)).toMatchObject({ status: 'sending', sent_count: 2, failed_count: 0 });
     expect((await waiting(id)).map((job) => job.run_at)).toEqual([india('2027-04-14T00:00:00')]);
     // The next day: yesterday's SMS no longer count.
@@ -453,6 +472,89 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS campaigns (v2.3-b, real database)',
     expect((await resume(second)).body).toMatchObject({ resuming: 3 });
     await run(second);
     expect(await row(second)).toMatchObject({ status: 'sent', pause_reason: null, sent_count: 3 });
+  });
+
+  const notices = (id: string) => q<{ body: string }>('SELECT body FROM notifications WHERE account_id=$1 AND link=$2', [a.accountId, `/broadcasts/${id}`]);
+
+  it('a provider that is down stops the campaign after five unclear people in a row, also over several passes; the others stay pending', async () => {
+    await people(8, {});
+    const id = await campaign(ids.service);
+    reply = (_to, n) => (n === 3 ? answer(429, {}) : { ok: false, error: 'timeout' });
+    await run(id);
+    expect(sent.length).toBe(3);
+    expect((await waiting(id))[0].payload).toMatchObject({ streak: { code: 'outcome_unknown', n: 2 } });
+    await run(id);
+    expect(sent.length).toBe(6);
+    expect(await row(id)).toMatchObject({ status: 'paused', pause_reason: null, failed_count: 5 });
+    expect((await persons(id)).filter((p) => p.unclear).length).toBe(5);
+    expect((await notices(id))[0].body).toContain('no clear answer');
+    expect(await waiting(id)).toEqual([]);
+    // Resumed: the count starts again, and nobody unclear is sent to again.
+    reply = took;
+    expect((await resume(id)).body).toMatchObject({ resuming: 3 });
+    await run(id);
+    expect(sent.length).toBe(9);
+    expect(await row(id)).toMatchObject({ status: 'sent', sent_count: 3, failed_count: 5 });
+  });
+
+  it('five times the same refusal that is not about the person stops it too; refused numbers, a mix, or an SMS that goes in between do not', async () => {
+    await people(7, {});
+    const refused = await campaign(ids.service);
+    reply = () => refusal(99999);
+    await run(refused);
+    expect(sent.length).toBe(5);
+    expect(await row(refused)).toMatchObject({ status: 'paused', pause_reason: null, failed_count: 5 });
+    expect((await statuses(refused)).filter((s) => s === 'pending').length).toBe(2);
+    expect((await notices(refused))[0].body).toContain('refused');
+    for (const answers of [() => refusal(40203), (_to: string, n: number) => (n % 2 ? refusal(99999) : refusal(23070)), (_to: string, n: number) => (n === 4 ? took() : refusal(99999))]) {
+      sent = []; reply = answers;
+      const id = await campaign(ids.service);
+      await run(id);
+      expect(sent.length).toBe(7);
+      expect((await row(id)).status).not.toBe('paused');
+    }
+  });
+
+  it('a pause that is not about our own switch tells the admins, also when it has no reason of its own', async () => {
+    await people(1, {});
+    const id = await campaign(ids.service);
+    reply = () => ({ ok: false, error: 'blocked' });
+    await run(id);
+    expect(await row(id)).toMatchObject({ status: 'paused', pause_reason: null, failed_count: 0 });
+    expect((await notices(id)).length).toBeGreaterThan(0);
+  });
+
+  it.each([['accepted', () => took(), { status: 'sent', unclear: false }], ['unclear', () => ({ ok: false, error: 'timeout' }) as Answer, { status: 'failed', unclear: true }]] as const)(
+    'cancelled at the moment of the call: an SMS that is %s shows as such', async (_name, answered, expected) => {
+      await people(1, {});
+      const id = await campaign(ids.service);
+      reply = async () => { await q("UPDATE broadcast_recipients SET status='cancelled' WHERE broadcast_id=$1", [id]); await q("UPDATE broadcasts SET status='cancelled' WHERE id=$1", [id]); return answered(); };
+      await run(id);
+      expect((await persons(id))[0]).toMatchObject(expected);
+      expect((await row(id)).status).toBe('cancelled');
+      await report(id, 'delivered');
+      expect(await statuses(id)).toEqual(['delivered']);
+    });
+
+  it('a delivery report while an admin settles the same person: the report wins and neither is ended by the database', async () => {
+    await people(1, {});
+    const id = await campaign(ids.service);
+    reply = () => ({ ok: false, error: 'timeout' });
+    await run(id);
+    const [person] = await persons(id), client = await fixtureOwnerPool().connect();
+    let settling: Promise<unknown> = Promise.resolve();
+    try {
+      // The order of a report: the SMS, the person, the campaign.
+      await client.query('BEGIN');
+      await client.query('SELECT 1 FROM sms_messages WHERE source_ref=$1 FOR UPDATE', [id]);
+      settling = reconcile(id, [person.id], 'not_sent');
+      await vi.waitFor(async () => expect((await q<{ n: number }>("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'"))[0].n).toBe(1), { timeout: 10_000, interval: 50 });
+      await client.query("UPDATE broadcast_recipients SET status='delivered', outcome_uncertain_at=NULL, error_message=NULL WHERE id=$1", [person.id]);
+      await client.query("UPDATE sms_messages SET status='delivered' WHERE source_ref=$1", [id]);
+      await client.query('COMMIT');
+    } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
+    expect(await settling).toEqual({ status: 200, body: { resolved: 0 } });
+    expect(await statuses(id)).toEqual(['delivered']);
   });
 
   it('a template that was changed or archived after the create stops the campaign before anybody gets another text', async () => {
@@ -527,6 +629,7 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS campaigns (v2.3-b, real database)',
       expect(await row(each)).toMatchObject({ status: 'paused', pause_reason: null, failed_count: 0 });
       expect(await statuses(each)).toEqual(['pending', 'pending']);
       expect(await waiting(each)).toEqual([]);
+      expect(await notices(each)).toEqual([]);
       expect(await resume(each)).toMatchObject({ status: 409, body: { code: 'sms_off' } });
     }
     expect(sent).toEqual([]);

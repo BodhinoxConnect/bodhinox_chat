@@ -19,7 +19,7 @@ import { assertLiveEffects } from '@/lib/runtime/dry-run-guard';
 import { assertStagingRecipient } from '@/lib/runtime/staging-guard';
 import { loadActiveSendGuard } from '@/lib/send-guard/guard';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
-import { SMS_SEND_ATTEMPTS, SMS_SEND_JOB, smsCampaignsEnabled, smsEnabled, smsIntentKey, smsLaneKey } from './config';
+import { SMS_SEND_ATTEMPTS, SMS_SEND_JOB, smsCampaignDailyLimit, smsCampaignsEnabled, smsEnabled, smsIntentKey, smsLaneKey } from './config';
 import { lockSms, smsAdapter, smsBodyObject, smsTenant, smsWorkerTx, storedSmsConnection, type SmsActor, type StoredSmsConnection } from './connection';
 import { recordSmsOptOut, smsRefusalSql } from './consent';
 import { SmsRefusedError, SmsRequestError } from './errors';
@@ -146,7 +146,7 @@ async function prepare({ accountId, messageId, to, values, customerValues }: Sen
     }
     const [{ used }] = await tx.$queryRaw<{ used: number }[]>`SELECT count(*)::int AS used FROM sms_messages WHERE account_id=${accountId}::uuid AND id<>${messageId}::uuid
       AND dispatched_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata'`;
-    if (used >= connection.dailyLimit) return stop('skipped', 'daily_limit');
+    if (used >= (row.source === 'campaign' ? smsCampaignDailyLimit(connection.dailyLimit) : connection.dailyLimit)) return stop('skipped', 'daily_limit');
     const { unicode, parts } = smsParts(text);
     const message: SmsOutgoing = { to: number, text, unicode, header: row.header, entityId: connection.entityId, templateId: row.dlt_template_id, category: row.category,
       reportUrl: smsReportUrl(appOrigin(), connection.id, messageId), reference: messageId };

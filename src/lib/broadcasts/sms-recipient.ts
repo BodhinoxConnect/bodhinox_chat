@@ -27,7 +27,8 @@ const OTHER = 'The SMS could not be sent';
 
 export interface SmsRecipientOutcome { status: SmsStatus; reason: SmsReasonCode | null; /** Nothing left for this person and the reason is not about them: they stay pending. */ waits: boolean }
 
-/** Brings the campaign's person in line with their SMS. Null when the SMS is not one of a campaign. Never takes back a delivery. */
+/** Brings the campaign's person in line with their SMS. Null when the SMS is not one of a campaign. Never takes back a delivery. Somebody who was
+ * cancelled while the call ran shows what became of it: the SMS went out, or may have. */
 export async function settleSmsRecipient(tx: TenantTransaction, accountId: string, messageId: string): Promise<SmsRecipientOutcome | null> {
   const [sms] = await tx.$queryRaw<{ status: SmsStatus; reason: SmsReasonCode | null; at_provider: boolean; broadcast_id: string; recipient_id: string }[]>`
     SELECT status, reason_code AS reason, provider_message_id IS NOT NULL AS at_provider, source_ref::text AS broadcast_id, split_part(intent_key, ':', 3) AS recipient_id
@@ -39,7 +40,7 @@ export async function settleSmsRecipient(tx: TenantTransaction, accountId: strin
   if (status === 'accepted' || status === 'delivered') {
     const moved = await tx.$executeRaw`UPDATE broadcast_recipients SET status=${status === 'delivered' ? 'delivered' : 'sent'}, sent_at=COALESCE(sent_at, now()),
         delivered_at=CASE WHEN ${status === 'delivered'} THEN COALESCE(delivered_at, now()) ELSE delivered_at END, error_message=NULL, error_code=NULL, outcome_uncertain_at=NULL
-      WHERE account_id=${accountId}::uuid AND id=${sms.recipient_id}::uuid AND (status IN ('pending', 'failed') OR (status='sent' AND ${status === 'delivered'}))`;
+      WHERE account_id=${accountId}::uuid AND id=${sms.recipient_id}::uuid AND (status IN ('pending', 'failed', 'cancelled') OR (status='sent' AND ${status === 'delivered'}))`;
     // A campaign that ended with everybody failed now has somebody who got it, as when staff reconcile one as sent.
     if (moved) await tx.$executeRaw`UPDATE broadcasts SET status='sent', updated_at=now() WHERE account_id=${accountId}::uuid AND id=${sms.broadcast_id}::uuid AND status='failed'`;
     return outcome;
@@ -48,6 +49,6 @@ export async function settleSmsRecipient(tx: TenantTransaction, accountId: strin
   const final = status === 'failed' && (SMS_PROVIDER_CODES as readonly string[]).includes(reason ?? '');
   await tx.$executeRaw`UPDATE broadcast_recipients SET status='failed', error_message=${unclear ? UNCERTAIN_SEND_MESSAGE : SMS_RECIPIENT_TEXT[reason ?? 'internal_error'] ?? OTHER},
       error_code=${final ? SMS_PROVIDER_REFUSED_CODE : null}::int, outcome_uncertain_at=CASE WHEN ${unclear} THEN COALESCE(outcome_uncertain_at, now()) END
-    WHERE account_id=${accountId}::uuid AND id=${sms.recipient_id}::uuid AND status IN ('pending', 'sent', 'failed')`;
+    WHERE account_id=${accountId}::uuid AND id=${sms.recipient_id}::uuid AND (status IN ('pending', 'sent', 'failed') OR (status='cancelled' AND ${unclear}))`;
   return outcome;
 }

@@ -43,5 +43,9 @@ export const smsIntentKey = (messageId: string) => `sms:${messageId}`;
 export const SMS_BODY_MAX = 2000;
 export const SMS_DAILY_LIMIT_DEFAULT = 1000;
 export const SMS_DAILY_LIMIT_MAX = 100_000;
+/** Percent of the workspace's daily limit that campaigns may use up. The rest stays free for the SMS of flows and store rules, which are lost, not
+ * delayed, once the limit is reached. */
+export const SMS_CAMPAIGN_DAILY_PERCENT = 90;
+export const smsCampaignDailyLimit = (dailyLimit: number) => Math.max(1, Math.floor((dailyLimit * SMS_CAMPAIGN_DAILY_PERCENT) / 100));
 /** DLT switches a header or template off after 90 days without use; the screen warns from here. */
 export const SMS_UNUSED_WARNING_DAYS = 75;

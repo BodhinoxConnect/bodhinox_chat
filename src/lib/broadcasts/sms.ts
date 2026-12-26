@@ -34,7 +34,7 @@ import { enqueueJob, JobHeldError } from '@/lib/jobs/queue';
 import { workspaceAdmins } from '@/lib/notifications/emit';
 import { queueCampaignWakeUp } from '@/lib/send-guard/campaign';
 import { broadcastGuardKey, checkSendGuard, loadActiveSendGuard, MARKETING_LIMIT_SKIP_MESSAGE, releaseSendGuard } from '@/lib/send-guard/guard';
-import { smsCampaignsEnabled } from '@/lib/sms/config';
+import { smsCampaignDailyLimit, smsCampaignsEnabled } from '@/lib/sms/config';
 import { smsWorkerTx } from '@/lib/sms/connection';
 import { smsRefusalSql } from '@/lib/sms/consent';
 import { SmsRefusedError } from '@/lib/sms/errors';
@@ -43,7 +43,7 @@ import { paceSms, smsIntervalMs } from '@/lib/sms/pacing';
 import { promoSmsHoldUntil, promoSmsNeverOpen } from '@/lib/sms/promo-hours';
 import { contactIndianMobile, renderSms, SmsRenderError } from '@/lib/sms/render';
 import { sendSms } from '@/lib/sms/send';
-import type { SmsCategory, SmsProvider, SmsReasonCode, SmsVariable } from '@/lib/sms/types';
+import { SMS_PROVIDER_CODES, type SmsCategory, type SmsProvider, type SmsReasonCode, type SmsVariable } from '@/lib/sms/types';
 import { broadcastIntentKey, finalizeBroadcastStatus, MAX_THROTTLE_RETRIES, throttleDelayMs } from '@/lib/whatsapp/broadcast-core';
 import { FINAL_RECIPIENT_CODES } from '@/lib/whatsapp/send-refusal-codes';
 import {
@@ -56,6 +56,11 @@ import { SMS_PAUSE_REASONS, settleSmsRecipient, type SmsPauseReason } from './sm
 
 /** People sent to per worker pass at most; the time budget usually ends it earlier. */
 export const SMS_PASS_MAX = 1000;
+/** So many people in a row without a clear answer, or with the same refusal, stop the campaign: everybody after them would meet the same. */
+export const SMS_STOP_AFTER = 5;
+/** Refusals about this one person: any number of them in a row says nothing about the next. */
+const ABOUT_THE_PERSON: readonly SmsReasonCode[] = ['do_not_disturb', 'opted_out', 'invalid_number', 'phone_unreachable'];
+interface Streak { code: SmsReasonCode; n: number }
 /** broadcasts.template_variables: the template as it was when the campaign was made. '$' cannot be part of a variable's name. */
 export const SMS_TEMPLATE_KEY = '$template';
 
@@ -133,10 +138,12 @@ export interface SmsAudienceCount {
   /** Who would get it. */
   sendable: number;
   left_out: Record<(typeof SMS_LEFT_OUT)[number], number>;
-  /** More people than one campaign may have: the numbers stop at the limit. */
+  /** More people would get it than one campaign may have: the create refuses it. */
   over_limit: boolean;
-  /** The workspace's own SMS limit per day (India time); a larger campaign goes on the next day. Null without a connection. */
+  /** The workspace's own SMS limit per day (India time). Null without a connection. */
   daily_limit: number | null;
+  /** The part of it that campaigns may use; a larger campaign goes on the next day. Null without a connection. */
+  campaign_daily_limit: number | null;
 }
 
 export async function countSmsAudience(scope: TenantContext, raw: unknown): Promise<SmsAudienceCount> {
@@ -159,12 +166,13 @@ export async function countSmsAudience(scope: TenantContext, raw: unknown): Prom
     } else source = await audienceSource(tx, scope, { audience }, 'sms');
     const phone = audience.type === 'csv' ? Prisma.sql`x.phone` : Prisma.sql`c.phone_normalized`;
     const rows = await tx.$queryRaw<{ reason: (typeof SMS_LEFT_OUT)[number] | null; n: number }[]>(Prisma.sql`SELECT reason, count(*)::int AS n FROM (
-      SELECT ${leftOutSql(template.category, phone, missing)} AS reason FROM ${source.from} WHERE ${source.where} LIMIT ${CAMPAIGN_LIMITS.recipients + 1}) people GROUP BY reason`);
+      SELECT ${leftOutSql(template.category, phone, missing)} AS reason FROM ${source.from} WHERE ${source.where}) people GROUP BY reason`);
     const count = (reason: string | null) => rows.find((row) => row.reason === reason)?.n ?? 0;
-    const total = rows.reduce((sum, row) => sum + row.n, 0);
+    const total = rows.reduce((sum, row) => sum + row.n, 0), sendable = count(null);
     const [connection] = await tx.$queryRaw<{ daily_limit: number }[]>`SELECT daily_limit FROM sms_connections WHERE account_id=${accountId}::uuid`;
-    return { total, sendable: count(null), left_out: Object.fromEntries(SMS_LEFT_OUT.map((r) => [r, count(r)])) as SmsAudienceCount['left_out'],
-      over_limit: total > CAMPAIGN_LIMITS.recipients, daily_limit: connection?.daily_limit ?? null };
+    const daily = connection?.daily_limit ?? null;
+    return { total, sendable, left_out: Object.fromEntries(SMS_LEFT_OUT.map((r) => [r, count(r)])) as SmsAudienceCount['left_out'],
+      over_limit: sendable > CAMPAIGN_LIMITS.recipients, daily_limit: daily, campaign_daily_limit: daily === null ? null : smsCampaignDailyLimit(daily) };
   }, getWorkerPrisma());
 }
 
@@ -258,6 +266,8 @@ export interface SmsPassResult {
   heldUntil: Date | null;
   /** Everybody would be refused for this reason: the campaign pauses. */
   halted: { code: SmsReasonCode | 'template_changed' | 'template_untested'; reason: SmsPauseReason } | null;
+  /** The bad answers in a row at the end of the pass. The next pass goes on counting: with a timeout each, five do not fit in one. */
+  streak: Streak | null;
 }
 
 /** 00:00 tomorrow, India time: when today's limit starts again (sendSms counts by the same day). */
@@ -277,6 +287,8 @@ export async function deliverSmsBroadcast(accountId: string, broadcastId: string
   deadline?: number;
   /** Waits for the connection's next slot; tests replace it. */
   pace?: (intervalMs: number) => Promise<void>;
+  /** From the pass before this one. */
+  streak?: Streak | null;
 }): Promise<SmsPassResult> {
   const { campaign, rows, pending } = await smsWorkerTx(accountId, async (tx) => {
     const [campaign] = await tx.$queryRaw<(Template & { stored: Record<string, SmsMapping> & { [SMS_TEMPLATE_KEY]: StoredTemplate }; provider: SmsProvider | null })[]>`
@@ -288,7 +300,7 @@ export async function deliverSmsBroadcast(accountId: string, broadcastId: string
     const [{ n }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n ${people}`;
     return { campaign, pending: n, rows: await tx.$queryRaw<{ id: string; retry_generation: number }[]>`SELECT id::text AS id, retry_generation ${people} ORDER BY created_at, id LIMIT ${SMS_PASS_MAX}` };
   });
-  const result: SmsPassResult = { sent: 0, failed: 0, remaining: pending, stopped: false, throttled: false, heldUntil: null, halted: null };
+  const result: SmsPassResult = { sent: 0, failed: 0, remaining: pending, stopped: false, throttled: false, heldUntil: null, halted: null, streak: options.streak ?? null };
   if (!campaign || !rows.length) return result;
   const template = campaign.stored[SMS_TEMPLATE_KEY];
   if (!campaign.id || campaign.archived) return { ...result, halted: { code: 'template_archived', reason: 'template_unavailable' } };
@@ -374,7 +386,13 @@ export async function deliverSmsBroadcast(accountId: string, broadcastId: string
       return { ...result, heldUntil: (promotional && promoSmsHoldUntil(midnight, guard, next.number)) || midnight };
     }
     result.remaining--;
-    if (outcome.status === 'accepted' || outcome.status === 'delivered') result.sent++; else result.failed++;
+    if (outcome.status === 'accepted' || outcome.status === 'delivered') { result.sent++; result.streak = null; continue; }
+    result.failed++;
+    const code = outcome.status === 'unclear' ? 'outcome_unknown' : outcome.status === 'failed' ? outcome.reason : null;
+    // One that never reached the provider says nothing about it.
+    if (!code || (code !== 'outcome_unknown' && !(SMS_PROVIDER_CODES as readonly string[]).includes(code))) continue;
+    result.streak = ABOUT_THE_PERSON.includes(code) ? null : { code, n: result.streak?.code === code ? result.streak.n + 1 : 1 };
+    if (result.streak && result.streak.n >= SMS_STOP_AFTER && result.remaining > 0) return { ...result, halted: { code, reason: null } };
   }
   return result;
 }
@@ -386,7 +404,17 @@ const PAUSE_TEXT: Record<Exclude<SmsPauseReason, null>, string> = {
   template_changed: 'Its SMS template was changed after the campaign was made. Create the campaign again.',
 };
 
-/** Pauses a campaign the system cannot go on with; the people not sent to yet stay pending. Admins are told, except about our own switch. */
+/** For a pause without a pause_reason of its own (broadcasts_pause_reason_check has none for these). */
+const PAUSE_CODE_TEXT: Partial<Record<string, string>> = {
+  outcome_unknown: `The SMS provider gave no clear answer for ${SMS_STOP_AFTER} people in a row. Check those people on the campaign page, then resume it.`,
+  not_in_plan: 'Your plan does not include SMS.',
+  blocked: 'The address of the SMS provider cannot be used at the moment.',
+  internal_error: 'Something went wrong on our side.',
+};
+/** Pauses that need no notice: our own switch, and a workspace on hold, whose admins are told about that itself. */
+const SILENT: readonly string[] = ['sms_off', 'workspace_paused'];
+
+/** Pauses a campaign the system cannot go on with; the people not sent to yet stay pending. Admins are told, except as in SILENT. */
 async function pauseSmsCampaign(accountId: string, broadcastId: string, code: string, reason: SmsPauseReason): Promise<void> {
   await smsWorkerTx(accountId, async (tx) => {
     const [paused] = await tx.$queryRaw<{ name: string | null; paused_at: Date }[]>`UPDATE broadcasts SET status='paused', paused_at=now(), pause_reason=${reason}, updated_at=now()
@@ -394,8 +422,9 @@ async function pauseSmsCampaign(accountId: string, broadcastId: string, code: st
     if (!paused) return;
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${accountId}::uuid,NULL,'campaigns.paused_by_sms',${broadcastId},${JSON.stringify({ broadcast_id: broadcastId, reason: code })}::jsonb)`;
-    if (reason) await createNotification(tx, { accountId, userIds: await workspaceAdmins(tx, accountId), event: 'number_quality', title: 'SMS campaign paused',
-      body: `"${paused.name?.trim().slice(0, 120) || 'Your campaign'}" paused. ${PAUSE_TEXT[reason]} The people not sent to yet stay pending.`,
+    const why = reason ? PAUSE_TEXT[reason] : PAUSE_CODE_TEXT[code] ?? `The SMS provider refused ${SMS_STOP_AFTER} people in a row for the same reason. See the reason on the campaign page.`;
+    if (!SILENT.includes(code)) await createNotification(tx, { accountId, userIds: await workspaceAdmins(tx, accountId), event: 'number_quality', title: 'SMS campaign paused',
+      body: `"${paused.name?.trim().slice(0, 120) || 'Your campaign'}" paused. ${why} The people not sent to yet stay pending.`,
       link: `/broadcasts/${broadcastId}`, dedupeKey: `campaign-halt:sms:${broadcastId}:${paused.paused_at.getTime()}` });
   });
   console.warn('[worker] SMS campaign paused', { broadcastId, code });
@@ -415,6 +444,11 @@ async function reopenFailedSmsPeople(accountId: string, broadcastId: string, ret
   });
 }
 
+function storedStreak(value: unknown): Streak | null {
+  const { code, n } = (value ?? {}) as Partial<Streak>;
+  return typeof code === 'string' && Number.isInteger(n) && n! > 0 ? { code, n: n! } : null;
+}
+
 /** One broadcast.dispatch job of an SMS campaign, under the delivery lock. */
 export async function runSmsBroadcastPass(accountId: string, broadcastId: string, job: { id: string; payload: Record<string, unknown> },
   options: { assertLease: () => void; shouldStop: () => Promise<boolean>; deadline: number }): Promise<void> {
@@ -423,8 +457,8 @@ export async function runSmsBroadcastPass(accountId: string, broadcastId: string
   if (!(await claimBroadcastStart(accountId, broadcastId))) return;
   if (job.payload.scope !== 'pending' && typeof job.payload.retryId === 'string') await reopenFailedSmsPeople(accountId, broadcastId, job.payload.retryId);
   const throttles = Number.isInteger(job.payload.throttles) ? job.payload.throttles as number : 0;
-  const payload = { broadcastId, scope: 'pending' };
-  const pass = await deliverSmsBroadcast(accountId, broadcastId, options);
+  const pass = await deliverSmsBroadcast(accountId, broadcastId, { ...options, streak: storedStreak(job.payload.streak) });
+  const payload = { broadcastId, scope: 'pending', ...(pass.streak ? { streak: { ...pass.streak } } : {}) };
   if (pass.halted) return pauseSmsCampaign(accountId, broadcastId, pass.halted.code, pass.halted.reason);
   if (pass.stopped) { await requeueForSendWindow(accountId, broadcastId, payload, job.id); return; }
   if (pass.heldUntil) return queueCampaignWakeUp({ accountId, broadcastId, scope: 'pending', payload, jobId: job.id, until: pass.heldUntil, held: [] });

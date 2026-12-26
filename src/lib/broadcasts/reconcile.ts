@@ -83,9 +83,12 @@ export async function reconcileBroadcastRecipients(tx: TenantTransaction, args: 
   accountId: string; userId: string; broadcastId: string; recipientIds: string[]; resolution: ReconcileResolution;
 }): Promise<{ resolved: number }> {
   const { accountId, userId, broadcastId, resolution } = args;
+  const ids = [...new Set(args.recipientIds)].slice(0, MAX_RECONCILE_BATCH);
+  // The SMS of these people first (v2.3-b): a delivery report takes the SMS, then the person, then the campaign.
+  if (ids.length) await tx.$queryRaw(Prisma.sql`SELECT 1 FROM sms_messages WHERE account_id=${accountId}::uuid AND source='campaign' AND source_ref=${broadcastId}::uuid
+    AND status IN ('queued','unclear') AND split_part(intent_key, ':', 3) IN (${Prisma.join(ids.map((id) => id.toLowerCase()))}) ORDER BY id FOR UPDATE`);
   // Serialises with another reconcile of the same campaign.
   await assertBroadcast(tx, accountId, broadcastId, true);
-  const ids = [...new Set(args.recipientIds)].slice(0, MAX_RECONCILE_BATCH);
   if (!ids.length) return { resolved: 0 };
   const rows = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT r.id::text FROM broadcast_recipients r
     WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid
