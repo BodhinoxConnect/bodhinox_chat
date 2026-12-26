@@ -13,7 +13,7 @@ import { accountApiPath } from '@/lib/commerce/shop-customer-cookie';
 import { shopErrorKey, shopPostJson } from './shop-post';
 import css from './shop.module.css';
 
-export function AccountSignIn({ handle, available, otpBySms = false }: { handle: string; available: boolean; otpBySms?: boolean }) {
+export function AccountSignIn({ handle, available, otpBySms = false, otpByBoth = false }: { handle: string; available: boolean; otpBySms?: boolean; otpByBoth?: boolean }) {
   const t = useTranslations('ShopPublic');
   const router = useRouter();
   const api = accountApiPath(handle);
@@ -21,6 +21,8 @@ export function AccountSignIn({ handle, available, otpBySms = false }: { handle:
   const [challenge, setChallenge] = useState<string | null>(null);
   // The answer to a request says which way that code went.
   const [bySms, setBySms] = useState(otpBySms);
+  // Before that: by SMS, on WhatsApp, or either ('Any': it depends on the number).
+  const way = !challenge && otpByBoth ? 'Any' : bySms ? 'Sms' : '';
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,14 +51,14 @@ export function AccountSignIn({ handle, available, otpBySms = false }: { handle:
       <h1 id="account-sign-in" className={`text-2xl font-semibold ${css.heading}`}>{t('account.signIn')}</h1>
       {!available ? <p className="text-sm">{t('account.signInUnavailable')}</p> : (
         <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void (challenge ? verify() : sendCode()); }}>
-          <p className="text-sm opacity-80">{t(bySms ? 'account.signInIntroSms' : 'account.signInIntro')}</p>
-          {error && <p role="alert" className="rounded-[var(--shop-radius)] bg-red-50 p-3 text-sm text-red-800">{t(shopErrorKey(error, bySms))}</p>}
+          <p className="text-sm opacity-80">{t(`account.signInIntro${way}`)}</p>
+          {error && <p role="alert" className="rounded-[var(--shop-radius)] bg-red-50 p-3 text-sm text-red-800">{t(shopErrorKey(error, bySms, otpByBoth))}</p>}
           {!challenge ? (
             <>
-              <label htmlFor="account-phone" className="text-xs opacity-70">{t(bySms ? 'phoneLabelSms' : 'phoneLabel')}</label>
+              <label htmlFor="account-phone" className="text-xs opacity-70">{t(`phoneLabel${way}`)}</label>
               <input id="account-phone" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className={field} />
               <button type="submit" disabled={busy} className={button}>
-                {busy ? <Loader2 className="mx-auto size-5 animate-spin" aria-label={t('loading')} /> : t(bySms ? 'sendCodeSms' : 'sendCode')}
+                {busy ? <Loader2 className="mx-auto size-5 animate-spin" aria-label={t('loading')} /> : t(`sendCode${way}`)}
               </button>
             </>
           ) : (

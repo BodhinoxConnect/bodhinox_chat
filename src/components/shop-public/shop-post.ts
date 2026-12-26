@@ -19,7 +19,8 @@ const KNOWN_ERRORS = new Set(['invalid', 'invalid_cart', 'variant_unavailable', 
 
 /** Refusals that read differently where the shop sends its codes by SMS (v2.3-c). */
 const SMS_ERRORS = new Set(['invalid_phone', 'otp_unavailable', 'send_failed']);
+const BOTH_ERRORS = new Set(['otp_unavailable', 'send_failed']);
 
-/** The ShopPublic.errors key for a refusal code. */
-export const shopErrorKey = (code: string, bySms = false) =>
-  `errors.${bySms && SMS_ERRORS.has(code) ? `${code}_sms` : KNOWN_ERRORS.has(code) ? code : 'generic'}`;
+/** The ShopPublic.errors key for a refusal code. byBoth: numbers from anywhere work, and WhatsApp was tried too. */
+export const shopErrorKey = (code: string, bySms = false, byBoth = false) =>
+  `errors.${byBoth && BOTH_ERRORS.has(code) ? `${code}_any` : bySms && !byBoth && SMS_ERRORS.has(code) ? `${code}_sms` : KNOWN_ERRORS.has(code) ? code : 'generic'}`;

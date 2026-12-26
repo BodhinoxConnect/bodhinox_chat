@@ -137,7 +137,7 @@ export function AddressDialog({ view, canEdit, onSave, onClose }: SiteDialogProp
   );
 }
 
-/** v2.3-c: the SMS template chosen for codes can not send now (changed, archived or not tested), so buyers get no code: it never falls back to WhatsApp. */
+/** v2.3-c: the SMS template chosen for codes can not send now (changed, archived or not tested): codes go on WhatsApp if a code template is chosen there, else buyers get none. */
 export const smsCodesStopped = ({ site, otpSmsTemplates }: Pick<ShopSiteView, "site" | "otpSmsTemplates">): boolean =>
   !!site.otpSmsTemplateId && !!otpSmsTemplates && !otpSmsTemplates.some((tpl) => tpl.id === site.otpSmsTemplateId);
 

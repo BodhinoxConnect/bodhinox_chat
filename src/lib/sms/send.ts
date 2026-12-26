@@ -19,7 +19,7 @@ import { assertLiveEffects } from '@/lib/runtime/dry-run-guard';
 import { assertStagingRecipient } from '@/lib/runtime/staging-guard';
 import { loadActiveSendGuard } from '@/lib/send-guard/guard';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
-import { SMS_SEND_ATTEMPTS, SMS_SEND_JOB, smsCampaignDailyLimit, smsCampaignsEnabled, smsEnabled, smsIntentKey, smsLaneKey } from './config';
+import { SMS_SEND_ATTEMPTS, SMS_SEND_JOB, shopSmsCodeLimits, smsCampaignDailyLimit, smsCampaignsEnabled, smsEnabled, smsIntentKey, smsLaneKey } from './config';
 import { lockSms, smsAdapter, smsBodyObject, smsTenant, smsWorkerTx, storedSmsConnection, type SmsActor, type StoredSmsConnection } from './connection';
 import { recordSmsOptOut, smsRefusalSql } from './consent';
 import { SmsRefusedError, SmsRequestError } from './errors';
@@ -120,7 +120,10 @@ async function prepare({ accountId, messageId, to, values, customerValues }: Sen
       await settle(tx, accountId, messageId, status, reason);
       return { go: false, status };
     };
-    const recheck = (): Prepared => ({ go: false, status: 'queued', heldUntil: new Date(Date.now() + RECHECK_MS) });
+    // A buyer waits for a code and no job stands behind it: it goes now or not at all.
+    const code = row.source === 'shop_code';
+    const hold = (heldUntil: Date): Prepared | Promise<Prepared> => (code ? stop('skipped', 'template_archived') : { go: false, status: 'queued', heldUntil });
+    const recheck = () => hold(new Date(Date.now() + RECHECK_MS));
     if (CAMPAIGN_SOURCES.includes(row.source) && !smsCampaignsEnabled()) return recheck();
     if (!smsEnabled()) return stop('skipped', 'sms_off');
     if (await suspensionReason(tx, accountId)) return stop('skipped', 'workspace_paused');
@@ -137,16 +140,22 @@ async function prepare({ accountId, messageId, to, values, customerValues }: Sen
     if (!number) return stop('skipped', row.contact_id || to ? 'no_phone' : 'number_removed');
     if (row.source !== 'test' && row.category === 'promotional') {
       const heldUntil = promoSmsHoldUntil(new Date(), await loadActiveSendGuard(accountId, tx), number);
-      if (heldUntil) return { go: false, status: 'queued', heldUntil: await pacedHold(tx, accountId, heldUntil, connection.provider) };
+      if (heldUntil) return hold(await pacedHold(tx, accountId, heldUntil, connection.provider));
     }
     let text: string;
     try { text = renderSms(row, values, customerValues); } catch (error) {
       if (error instanceof SmsRenderError) return stop('failed', error.code);
       throw error;
     }
-    const [{ used }] = await tx.$queryRaw<{ used: number }[]>`SELECT count(*)::int AS used FROM sms_messages WHERE account_id=${accountId}::uuid AND id<>${messageId}::uuid
-      AND dispatched_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata'`;
-    if (used >= (row.source === 'campaign' ? smsCampaignDailyLimit(connection.dailyLimit) : connection.dailyLimit)) return stop('skipped', 'daily_limit');
+    // Buyers' codes have a budget of their own: strangers who ask for codes cannot stop the other SMS, nor a campaign the codes.
+    const [used] = await tx.$queryRaw<{ day: number; hour: number }[]>`
+      SELECT count(*) FILTER (WHERE m.dispatched_at >= d.start)::int AS day, count(*) FILTER (WHERE m.dispatched_at > now() - interval '1 hour')::int AS hour
+      FROM (SELECT date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata' AS start) d
+        JOIN sms_messages m ON m.dispatched_at >= LEAST(d.start, now() - interval '1 hour')
+      WHERE m.account_id=${accountId}::uuid AND m.id<>${messageId}::uuid AND (m.source='shop_code')=${code}`;
+    const codes = shopSmsCodeLimits(connection.dailyLimit);
+    if (code ? used.day >= codes.day || used.hour >= codes.hour
+      : used.day >= (row.source === 'campaign' ? smsCampaignDailyLimit(connection.dailyLimit) : connection.dailyLimit)) return stop('skipped', 'daily_limit');
     const { unicode, parts } = smsParts(text);
     const message: SmsOutgoing = { to: number, text, unicode, header: row.header, entityId: connection.entityId, templateId: row.dlt_template_id, category: row.category,
       reportUrl: smsReportUrl(appOrigin(), connection.id, messageId), reference: messageId };

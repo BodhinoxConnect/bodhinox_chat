@@ -15,14 +15,20 @@ import { POST as otpStart } from '@/app/api/public/store/[handle]/otp/route';
 import { POST as otpVerify } from '@/app/api/public/store/[handle]/otp/verify/route';
 import { POST as signInStart } from '@/app/s/[handle]/account/api/sign-in/route';
 import { POST as signInVerify } from '@/app/s/[handle]/account/api/sign-in/verify/route';
+import { hashToken } from '@/lib/auth/csrf';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { runDataRetentionSweep } from '@/lib/jobs/data-retention';
+import { listNeedsReview } from '@/lib/needs-review/review';
+import { sendSms, settleAbandonedSms } from '@/lib/sms/send';
 import { encrypt } from '@/lib/whatsapp/encryption';
+import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import {
   cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureRole, type TenantFixture, type TenantPair,
 } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
 import { loadPublicShopTx } from './public-shop';
+import { getThemeEditor } from './shop-theme';
 
 process.env.APP_URL ??= 'https://app.example.test';
 process.env.ENCRYPTION_KEY ??= 'ab'.repeat(32);
@@ -64,6 +70,24 @@ describe.skipIf(!fixtureDatabaseUrls())('buyers\' codes by SMS (v2.3-c, real dat
     return callRoute(sitePut, request);
   };
 
+  /** Saves (or with null removes) a WhatsApp number and its code template on shop A. */
+  const whatsApp = async (status: string | null = 'APPROVED') => {
+    await q('UPDATE shop_storefronts SET whatsapp_config_id=NULL, otp_template_id=NULL WHERE account_id=$1', [a.accountId]);
+    await q('DELETE FROM message_templates WHERE account_id=$1', [a.accountId]);
+    await q('DELETE FROM whatsapp_config WHERE account_id=$1', [a.accountId]);
+    if (!status) return;
+    const number = randomUUID(), code = randomUUID(), owner = a.users.owner.userId;
+    await q(`INSERT INTO whatsapp_config(id,account_id,user_id,phone_number_id,waba_id,access_token,status,is_default) VALUES($1,$2,$3,$4,'waba-sms',$5,'connected',true)`,
+      [number, a.accountId, owner, `pn-${number.slice(0, 8)}`, encrypt('token-test')]);
+    await q(`INSERT INTO message_templates(id,account_id,user_id,name,language,category,status,body_text,template_kind,waba_id)
+      VALUES($1,$2,$3,'shop_code','en_US','Authentication',$4,'{{1}} is your code','authentication','waba-sms')`, [code, a.accountId, owner, status]);
+    await q('UPDATE shop_storefronts SET whatsapp_config_id=$2, otp_template_id=$3 WHERE account_id=$1', [a.accountId, number, code]);
+  };
+  const connection = (status: string) => q('UPDATE sms_connections SET status=$2 WHERE account_id=$1', [a.accountId, status]);
+  const dailyLimit = (limit: number) => q('UPDATE sms_connections SET daily_limit=$2 WHERE account_id=$1', [a.accountId, limit]);
+  const checklistDone = async () => (await view()).checklist.find((item: { key: string }) => item.key === 'ordering').done as boolean;
+  const refusedBySms = async () => ({ ok: true, status: 400, body: JSON.stringify({ RestException: { Status: 400, Code: 34001, Message: 'no' } }) });
+
   beforeAll(async () => {
     pair = await createTenantPair({ label: 'v23cshop' }); ({ a, b } = pair);
     for (const t of [a, b]) await q(`INSERT INTO sms_connections(account_id,provider,account_sid,region,credentials_enc,dlt_entity_id,status)
@@ -83,6 +107,10 @@ describe.skipIf(!fixtureDatabaseUrls())('buyers\' codes by SMS (v2.3-c, real dat
     h.safeFetch.mockReset().mockImplementation(async () => ({ ok: true, status: 200, body: JSON.stringify({ SMSMessage: { Sid: `sid${randomUUID()}`, Status: 'queued' } }) }));
     await q('UPDATE shop_storefronts SET otp_sms_template_id=$2 WHERE account_id=$1', [a.accountId, template]);
     await q('UPDATE sms_templates SET archived_at=NULL, tested_at=now() WHERE id=$1', [template]);
+    for (const table of ['sms_messages', 'outbound_intents']) await q(`DELETE FROM ${table} WHERE account_id=$1`, [a.accountId]);
+    await connection('active');
+    await dailyLimit(1000);
+    await whatsApp(null);
   });
   afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
   afterAll(async () => {
@@ -140,11 +168,157 @@ describe.skipIf(!fixtureDatabaseUrls())('buyers\' codes by SMS (v2.3-c, real dat
       expect(await abroad.json()).toMatchObject({ code: 'invalid', field: 'phone' });
     }
     expect(await challenges()).toBe(before);
-    await q("UPDATE sms_connections SET status='key_invalid' WHERE account_id=$1", [a.accountId]);
+    await connection('key_invalid');
     expect((await (await checkout(newPhone())).json()).code).toBe('otp_unavailable');
-    await q("UPDATE sms_connections SET status='active' WHERE account_id=$1", [a.accountId]);
     expect(h.safeFetch).not.toHaveBeenCalled();
     expect(h.whatsapp).not.toHaveBeenCalled();
+  });
+
+  it('codes and the other SMS of the workspace have daily limits of their own, and codes one for the hour', async () => {
+    await dailyLimit(20);
+    const got: number[] = [];
+    for (let i = 0; i < 12; i += 1) got.push((await signIn(newPhone())).status);
+    // Ten in an hour at the least; twenty a day, the workspace's own limit.
+    expect(got.filter((status) => status === 200)).toHaveLength(10);
+    await q("UPDATE sms_messages SET dispatched_at=now()-interval '61 minutes' WHERE account_id=$1 AND dispatched_at IS NOT NULL", [a.accountId]);
+    expect((await signIn(newPhone())).status).toBe(200);
+    // Whatever the codes used up, a service SMS still goes.
+    vi.stubEnv('SHOP_SMS_CODE_DAILY_LIMIT', '1');
+    expect((await (await checkout(newPhone())).json()).code).toBe('otp_unavailable');
+    const service = await smsTemplate(a, { is_code: false });
+    vi.stubEnv('SMS_CAMPAIGNS_ENABLED', 'true');
+    const other = async () => {
+      const [m] = await q<{ id: string }>("INSERT INTO sms_messages(account_id,template_id,source,intent_key) VALUES($1,$2,'store_rule',$3) RETURNING id", [a.accountId, service, `test:${randomUUID()}`]);
+      return sendSms({ accountId: a.accountId, messageId: m.id, to: '919876500001', values: { code: '12' }, customerValues: [] }, { attempts: 1, maxAttempts: 1 });
+    };
+    await dailyLimit(1);
+    expect(await other()).toBe('accepted');
+    expect(await other()).toBe('skipped');
+    // And the other way round: the other SMS are at their limit, a code still goes.
+    vi.stubEnv('SHOP_SMS_CODE_DAILY_LIMIT', '');
+    await q("DELETE FROM sms_messages WHERE account_id=$1 AND source='shop_code'", [a.accountId]);
+    expect((await signIn(newPhone())).status).toBe(200);
+  });
+
+  it('one number gets ten codes a day from one shop, by SMS and on WhatsApp together; a refused try counts for nothing', async () => {
+    await whatsApp();
+    const phone = newPhone(), quarter = () => q('DELETE FROM auth_rate_limits WHERE key=$1', [hashToken(`shop_otp_start_phone:${a.accountId}:+${phone}`)]);
+    let went = 0;
+    for (let i = 0; i < 16; i += 1) {
+      if (i === 6) await q('UPDATE shop_storefronts SET otp_sms_template_id=NULL WHERE account_id=$1', [a.accountId]);
+      if (i % 3 === 0) await quarter();
+      if ((await signIn(phone)).status === 200) went += 1;
+    }
+    expect(went).toBe(10);
+    expect([h.safeFetch.mock.calls.length, h.whatsapp.mock.calls.length]).toEqual([6, 4]);
+    await quarter();
+    expect((await signIn(phone)).status).toBe(429);
+    expect(await q('SELECT 1 FROM auth_rate_limits WHERE key=$1', [hashToken(`shop_otp_start_phone:${a.accountId}:+${phone}`)])).toEqual([]);
+  });
+
+  it('a code that surely did not go by SMS goes on WhatsApp under the same send key, and says so', async () => {
+    await whatsApp();
+    expect(await ordering()).toEqual({ otp: true, whatsapp: false, otpBySms: true, otpByBoth: true });
+    const both = async (start: typeof checkout, phone = newPhone()) => {
+      const response = await start(phone), answer = await response.json();
+      expect(response.status).toBe(200);
+      expect(answer).toEqual({ challengeId: expect.any(String), expiresAt: expect.any(String) });
+      const message = h.whatsapp.mock.lastCall![0] as { to: string; messageParams: { authCode: string } };
+      expect(message.to).toBe(phone);
+      return { id: answer.challengeId as string, code: message.messageParams.authCode };
+    };
+    // Refused by the provider.
+    h.safeFetch.mockImplementation(refusedBySms);
+    const { id, code } = await both(checkout);
+    expect(sent().code).toBe(code);
+    expect((await otpVerify(post({ challengeId: id, code }), at(handle))).status).toBe(200);
+    expect(await q('SELECT status FROM outbound_intents WHERE account_id=$1 AND idempotency_key=$2', [a.accountId, `${a.accountId}:shop-otp:${id}`])).toEqual([{ status: 'accepted' }]);
+    expect(await q('SELECT status FROM sms_messages WHERE account_id=$1 AND source_ref=$2', [a.accountId, id])).toEqual([{ status: 'failed' }]);
+    // Over the codes' own limit, a number outside India, a refused key: no SMS is tried.
+    h.safeFetch.mockClear();
+    vi.stubEnv('SHOP_SMS_CODE_DAILY_LIMIT', '1');
+    await q("INSERT INTO sms_messages(account_id,template_id,source,intent_key,status,dispatched_at) VALUES($1,$2,'shop_code',$3,'accepted',now())", [a.accountId, template, `test:${randomUUID()}`]);
+    await both(signIn);
+    await both(checkout, `4479${run}${String(line++).padStart(2, '0')}`);
+    await connection('key_invalid');
+    await both(signIn);
+    expect(h.safeFetch).not.toHaveBeenCalled();
+    expect(await ordering()).toEqual({ otp: true, whatsapp: false });
+  });
+
+  it('after an unclear SMS nothing goes on WhatsApp, and Needs review does not fill up with codes', async () => {
+    await whatsApp();
+    h.safeFetch.mockImplementation(async () => ({ ok: false, error: 'timeout' }));
+    expect((await (await signIn(newPhone())).json()).code).toBe('send_uncertain');
+    expect(h.whatsapp).not.toHaveBeenCalled();
+    // Refused as an SMS, then unclear on WhatsApp.
+    h.safeFetch.mockImplementation(refusedBySms);
+    h.whatsapp.mockRejectedValue(new Error('timeout'));
+    expect((await (await signIn(newPhone())).json()).code).toBe('send_uncertain');
+    h.whatsapp.mockRejectedValue(new MetaApiError('no', { httpStatus: 400 }));
+    expect((await (await signIn(newPhone())).json()).code).toBe('send_failed');
+    const open = async () => (await listNeedsReview({ accountId: a.accountId, role: 'owner', userId: a.users.owner.userId } as never)).total;
+    expect(await open()).toBe(0);
+    // Also after the retention sweep.
+    await q("UPDATE sms_messages SET created_at=now()-interval '3 years' WHERE account_id=$1", [a.accountId]);
+    await runDataRetentionSweep();
+    expect(await q('SELECT status FROM sms_messages WHERE account_id=$1 ORDER BY status', [a.accountId])).toEqual([{ status: 'failed' }, { status: 'unclear' }]);
+    expect(await open()).toBe(0);
+    // A code on WhatsApp alone is listed as before.
+    await q('UPDATE shop_storefronts SET otp_sms_template_id=NULL WHERE account_id=$1', [a.accountId]);
+    h.whatsapp.mockRejectedValue(new Error('timeout'));
+    expect((await (await signIn(newPhone())).json()).code).toBe('send_uncertain');
+    expect(await open()).toBe(1);
+  });
+
+  it('a shop that cannot send a code does not offer it, and its setup step is open again', async () => {
+    expect(await checklistDone()).toBe(true);
+    for (const stop of [() => connection('key_invalid'), () => q('UPDATE sms_templates SET tested_at=NULL WHERE id=$1', [template])]) {
+      await stop();
+      for (const state of [null, 'PAUSED']) {
+        await whatsApp(state);
+        expect(await ordering()).toEqual({ otp: false, whatsapp: false });
+        expect(await checklistDone()).toBe(false);
+      }
+      await whatsApp();
+      expect(await ordering()).toEqual({ otp: true, whatsapp: false });
+      expect(await checklistDone()).toBe(true);
+      await connection('active');
+    }
+  });
+
+  it('the list of templates always has the chosen one, and the builder\'s preview knows how codes go', async () => {
+    await q("UPDATE sms_templates SET name='zzz last' WHERE id=$1", [template]);
+    await q(`INSERT INTO sms_templates(account_id,sender_id,name,body,variables,dlt_template_id,category,is_code,tested_at)
+      SELECT t.account_id, t.sender_id, 'many ' || n, t.body, t.variables, '1107199' || lpad(n::text, 12, '0'), t.category, true, now() FROM sms_templates t, generate_series(1,105) n WHERE t.id=$1`, [template]);
+    try {
+      const list = (await view()).otpSmsTemplates as { id: string }[];
+      expect([list.length, list.at(-1)!.id]).toEqual([100, template]);
+    } finally { await q("DELETE FROM sms_templates WHERE account_id=$1 AND name LIKE 'many %'", [a.accountId]); }
+    const preview = async () => {
+      const { otp, otpBySms, otpByBoth } = (await getThemeEditor({ accountId: a.accountId, userId: a.users.agent.userId, role: 'agent' })).preview;
+      return [otp, otpBySms, otpByBoth];
+    };
+    expect(await preview()).toEqual([true, true, undefined]);
+    await whatsApp();
+    expect(await preview()).toEqual([true, true, true]);
+    await connection('key_invalid');
+    expect(await preview()).toEqual([true, undefined, undefined]);
+  });
+
+  it('a crash between the log row and the send: nothing is sent later, and the row ends as failed', async () => {
+    const [m] = await q<{ id: string }>("INSERT INTO sms_messages(account_id,template_id,source,source_ref,intent_key,updated_at) VALUES($1,$2,'shop_code',gen_random_uuid(),$3,now()-interval '2 hours') RETURNING id",
+      [a.accountId, template, `shop-otp:${randomUUID()}`]);
+    await settleAbandonedSms(a.accountId);
+    expect(await q('SELECT status,reason_code FROM sms_messages WHERE id=$1', [m.id])).toEqual([{ status: 'failed', reason_code: 'internal_error' }]);
+    expect(h.safeFetch).not.toHaveBeenCalled();
+  });
+
+  it('the first save of a shop can already choose the SMS template', async () => {
+    const now = await (await callRoute(siteGet, await signedRequest(b.users.admin, 'GET', '/api/commerce/store-site'))).json();
+    const request = await signedRequest(b.users.admin, 'PUT', '/api/commerce/store-site', { expectedVersion: now.site.version, handle: `first-${randomUUID().slice(0, 8)}`, published: false,
+      whatsappConfigId: null, whatsappPhone: null, otpTemplateId: null, otpSmsTemplateId: theirs });
+    expect((await callRoute(sitePut, request)).status).toBe(200);
   });
 
   it('with the switch off the saved template is ignored, hidden and cannot be chosen', async () => {

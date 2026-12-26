@@ -34,7 +34,7 @@ export default async function ShopAccountPage({ params, searchParams }: Props) {
       <PageSections handle={handle} page="account" above />
       {result.customer
         ? <AccountHome handle={shop.handle} phoneMasked={result.customer.phoneMasked} data={result.value} locale={await getLocale()} timeZone={shop.timeZone} />
-        : <AccountSignIn handle={shop.handle} available={shop.ordering.otp} otpBySms={shop.ordering.otpBySms} />}
+        : <AccountSignIn handle={shop.handle} available={shop.ordering.otp} otpBySms={shop.ordering.otpBySms} otpByBoth={shop.ordering.otpByBoth} />}
       {moduleOf(shop.modules, 'save_button').on && (
         <p className="mx-auto mt-4 w-full max-w-2xl">
           <Link href={`/s/${shop.handle}/wishlist`} prefetch={false} className="inline-flex min-h-11 items-center text-sm underline underline-offset-4">
