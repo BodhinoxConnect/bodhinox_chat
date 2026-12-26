@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 
 import { useAuth } from '@/hooks/use-auth';
 import { roleIn } from '@/lib/auth/member-access';
-import { areaOfPage, type PageArea } from '@/lib/auth/page-areas';
+import { areasOfPage, type PageArea } from '@/lib/auth/page-areas';
 import { AreaContext } from '@/hooks/area-context';
 
 /**
@@ -18,7 +18,7 @@ export function useAreaAccess() {
     limited: !!auth.access,
     roleFor,
     /** May the member open this page? */
-    isOpen: (href: string) => !auth.access || roleFor(areaOfPage(href)) !== null,
+    isOpen: (href: string) => !auth.access || areasOfPage(href).every((area) => roleFor(area) !== null),
   };
 }
 

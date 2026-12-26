@@ -23,7 +23,7 @@
 //      deletes the realtime outbox copies of those rows; writes an audit row (counts only);
 //   5. deletes the prepared exports of the contact's chats and expires the workspace's message log exports (best effort).
 // Orders, payments, payment links, appointments and coupon redemptions are kept as
-// business and tax records with contact_id cleared. Each step is idempotent, so a
+// business and tax records with contact_id cleared (a booking also loses the customer's time zone). Each step is idempotent, so a
 // retried job repeats safely; a contact already gone makes the job a no-op.
 
 import { Prisma } from '@prisma/client';
@@ -234,7 +234,7 @@ export async function runContactErasure(accountId: string, payload: Record<strin
         AND EXISTS (SELECT 1 FROM unnest(string_to_array(i.idempotency_key, ':') || string_to_array(i.result::text, '"')) AS t(part)
           WHERE t.part IN (SELECT ref FROM refs WHERE ref IS NOT NULL))`;
     c.campaignRecipients = await tx.$executeRaw`UPDATE broadcast_recipients SET template_params=NULL, error_message=NULL,
-      header_media_url=NULL WHERE ${where}`;
+      header_media_url=NULL, coupon_code=NULL, send_after=NULL WHERE ${where}`;
     c.flowRuns = await tx.$executeRaw`UPDATE flow_runs SET vars='{}'::jsonb WHERE ${where} AND vars<>'{}'::jsonb`;
     c.automationLogs = await tx.$executeRaw`UPDATE automation_logs SET steps_executed='[]'::jsonb, error_message=NULL WHERE ${where}`;
     c.forwardedCopies = forwardedCopies;
@@ -258,6 +258,8 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     // v2.2-f: an unclaimed pop-up code has no contact, only the number somebody typed ('+<digits>'); a claimed one holds no number.
     c.popupPhones = found.contact.phone ? await tx.$executeRaw`UPDATE web_popup_codes SET typed_phone=NULL
       WHERE account_id=${accountId}::uuid AND claimed_at IS NULL AND typed_phone=${`+${found.contact.phone}`}` : 0;
+    // Backlog 330 b: the booking stays, the time zone the customer booked in goes.
+    c.bookingZones = await tx.$executeRaw`UPDATE appointments SET customer_timezone=NULL WHERE ${where} AND customer_timezone IS NOT NULL`;
     c.taskNotes = await tx.$executeRaw`UPDATE tasks SET note=NULL WHERE ${where} AND note IS NOT NULL`;
     // v1.3-o: failed webhook payloads are encrypted and cannot be searched for one contact, so the workspace's all go.
     c.webhookFailedPayloads = await tx.$executeRaw`DELETE FROM webhook_failed_payloads WHERE account_id=${accountId}::uuid`;

@@ -695,6 +695,35 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(due.rows).toEqual([{ definer: true, config: ["search_path=public, pg_temp"], app: false, auth: false, worker: true }]);
   });
 
+  it("[TEN-01] covers the product sync tables (backlog 333): forced RLS, the key is worker-only, only the worker lists due and stale runs", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        (SELECT bool_and(COALESCE(pg_get_expr(p.polqual, p.polrelid), pg_get_expr(p.polwithcheck, p.polrelid)) LIKE '%app_account_id()%') FROM pg_policy p
+          WHERE p.polrelid = c.oid AND p.polname <> 'product_sync_migration_owner') AS scoped,
+        has_table_privilege('bodhinox_app', c.oid, 'DELETE') AS app_deletes,
+        has_table_privilege('bodhinox_worker', c.oid, 'INSERT') AS worker_inserts,
+        has_any_column_privilege('bodhinox_auth', c.oid, 'SELECT') OR has_any_column_privilege('bodhinox_platform', c.oid, 'SELECT') AS others_read
+      FROM pg_class c WHERE c.oid = ANY(ARRAY['shop_product_sync','shop_variant_sources']::regclass[]) ORDER BY 1`);
+    const all = { forced: true, scoped: true, app_deletes: false, others_read: false };
+    expect(rows).toEqual([
+      { name: "shop_product_sync", ...all, worker_inserts: true, policies: ["admin_insert", "admin_read", "admin_update", "product_sync_migration_owner", "worker_all"] },
+      { name: "shop_variant_sources", ...all, worker_inserts: false, policies: ["admin_insert", "admin_update", "tenant_read"] },
+    ]);
+    const own = await pool.query(`SELECT c.relname AS name, p.polroles = ARRAY[c.relowner] AND p.polcmd = 'r' AS ok FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid
+      WHERE p.polname = 'product_sync_migration_owner' ORDER BY 1`);
+    expect(own.rows).toEqual([{ name: "shop_platform_imports", ok: true }, { name: "shop_product_sync", ok: true }]);
+    const key = await pool.query(`SELECT has_column_privilege('bodhinox_app', 'shop_product_sync', 'credentials_enc', 'SELECT') AS app,
+      has_column_privilege('bodhinox_worker', 'shop_product_sync', 'credentials_enc', 'SELECT') AS worker,
+      has_column_privilege('bodhinox_app', 'shop_platform_imports', 'trigger', 'INSERT') AS app_starts_automatic`);
+    expect(key.rows).toEqual([{ app: false, worker: true, app_starts_automatic: false }]);
+    const lists = await pool.query(`SELECT prosecdef AS definer, proconfig AS config, has_function_privilege('bodhinox_app', oid, 'EXECUTE') AS app,
+        has_function_privilege('bodhinox_auth', oid, 'EXECUTE') AS auth, has_function_privilege('bodhinox_worker', oid, 'EXECUTE') AS worker
+      FROM pg_proc WHERE oid = ANY(ARRAY['product_syncs_due()','product_sync_stale_runs()']::regprocedure[])`);
+    const one = { definer: true, config: ["search_path=public, pg_temp"], app: false, auth: false, worker: true };
+    expect(lists.rows).toEqual([one, one]);
+  });
+
   it("[TEN-01] covers the website pop-up tables (v2.2-f): forced RLS, admins write pop-ups, only the worker writes codes", async () => {
     const { rows } = await pool.query(`
       SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,

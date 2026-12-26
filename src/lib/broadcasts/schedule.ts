@@ -15,6 +15,8 @@ import { parseSchedule } from './create-campaign';
 import { FINAL_RECIPIENT_CODES, templateUnavailable, UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/send-refusal-codes';
 import { likePrefix } from '@/lib/flows/replay';
 import { syncFailedTag } from './failed-tags';
+import { startOfChosenDay } from './local-time';
+import { workspaceTimezone } from '@/lib/analytics/range';
 import { campaignFailureTagEnabled } from './failure-tag-flag';
 
 const initialJob = (id: string) => `broadcast:${id}:initial`;
@@ -106,7 +108,7 @@ export async function claimBroadcastStart(accountId: string, broadcastId: string
       }
     }
     const rows = await tx.$queryRaw<{ id: string }[]>`
-      UPDATE broadcasts SET status='sending', updated_at=now()
+      UPDATE broadcasts SET status='sending', waiting_until=NULL, waiting_reason=NULL, updated_at=now()
       WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid AND status NOT IN ('cancelled','paused')
         AND (status<>'scheduled' OR scheduled_at<=now())
       RETURNING id`;
@@ -313,13 +315,16 @@ export async function startScheduledNow(scope: TenantContext, broadcastId: strin
 
 /** Move a scheduled campaign to a new time; refused once its job has started. */
 export async function rescheduleBroadcast(scope: TenantContext, broadcastId: string, value: unknown, now = new Date()): Promise<void> {
-  const at = parseSchedule(typeof value === 'string' ? value : undefined, now);
-  if (!at) throw new AuthError('Choose a new time', 400, 'campaign_input');
+  const chosen = parseSchedule(typeof value === 'string' ? value : undefined, now);
+  if (!chosen) throw new AuthError('Choose a new time', 400, 'campaign_input');
   await withTenant(scope, async (tx) => {
     // Moving a schedule needs campaigns and scheduled campaigns on the plan, as creating one does.
     const plan = await getEntitlements(tx, scope.accountId);
     assertFeature(plan, 'broadcasts');
     assertFeature(plan, 'campaign_scheduling');
+    // With a time per person (backlog 92) only the day counts, as in createCampaign.
+    const [own] = await tx.$queryRaw<unknown[]>`SELECT 1 FROM broadcasts WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND send_time_mode IS NOT NULL`;
+    const at = own ? startOfChosenDay(chosen, await workspaceTimezone(tx, scope.accountId), now) : chosen;
     const rows = await tx.$queryRaw<{ id: string }[]>`
       UPDATE broadcasts SET scheduled_at=${at}, updated_at=now()
       WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status='scheduled' RETURNING id`;

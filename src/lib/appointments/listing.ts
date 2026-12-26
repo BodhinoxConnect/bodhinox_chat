@@ -5,6 +5,7 @@
  * bypassed through this view.
  */
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { getAppointmentMeet, type AppointmentMeetView } from '@/lib/integrations/google-calendar/meet';
 import { getAppointmentCalendar, type AppointmentCalendarView } from '@/lib/integrations/google-calendar/sync';
 import type { AppointmentMeetingView } from '@/lib/meetings/types';
 import { APPOINTMENT_COLUMNS, getAppointment } from './booking';
@@ -139,6 +140,8 @@ export interface AppointmentDetail {
   links: AppointmentLinks;
   /** v2.2-g: the event in the practitioner's Google Calendar, or null (always null while that is off). */
   calendar: AppointmentCalendarView | null;
+  /** Backlog 330 c: how far the booking's Google Meet link is; absent while that is off or Meet is not used. */
+  meet?: AppointmentMeetView;
 }
 
 type MeetingDbRow = Omit<AppointmentMeetingView, 'first_join_at' | 'meeting_ended_at'> & { first_join_at: Date | null; meeting_ended_at: Date | null };
@@ -168,7 +171,8 @@ export async function getAppointmentDetail(tx: TenantTransaction, accountId: str
   const meeting = await getAppointmentMeeting(tx, accountId, id);
   const links = await getAppointmentLinks(tx, accountId, appointment);
   const calendar = await getAppointmentCalendar(tx, accountId, id);
-  return { appointment, events, messages, tasks, meeting, links, calendar };
+  const meet = await getAppointmentMeet(tx, accountId, id);
+  return { appointment, events, messages, tasks, meeting, links, calendar, ...(meet && { meet }) };
 }
 
 /** The deal, campaign and ad a booking is linked to (names and ids only; no ad body or click id). */

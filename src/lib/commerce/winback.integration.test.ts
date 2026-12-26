@@ -30,6 +30,7 @@ import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { listCoupons } from './coupons';
 import { saveBrowseSettings, saveCartSeries } from './marketing-settings';
 import { handleOrderFollowupJob } from './order-followup';
+import { requestChatDelete, runChatDelete } from '@/lib/inbox/chat-delete-job';
 import { getWinbackSettings, handleWinbackJob, resetWinbackScheduleForTests, runWinbackScan, saveWinbackSettings, scheduleWinbackScans,
   winbackIntentKey } from './winback';
 import { WINBACK_LIMITS, type WinbackInput } from './winback-config';
@@ -244,6 +245,18 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('win-back messages on Postgr
       expect([await run(again.orderId), await run(cancelled.orderId), await run(held.orderId)]).toEqual(['order_placed', 'order_cancelled', 'bot_paused']);
       expect(await rowOf(again.orderId)).toMatchObject({ status: 'skipped', reason: 'order_placed' });
       expect(sent()).toBe(0);
+    });
+
+    it('writes nothing into a chat that waits to be deleted, so it does go', async () => {
+      const { orderId, contactId } = await buyer();
+      const [{ id: chat }] = await q<{ id: string }>('SELECT id::text AS id FROM conversations WHERE contact_id=$1', [contactId]);
+      expect(await requestChatDelete({ accountId: account, userId: owner, role: 'owner' }, chat, 'delete')).toBe(true);
+      expect(await run(orderId)).toBe('no_conversation');
+      expect(await rowOf(orderId)).toMatchObject({ status: 'skipped', reason: 'no_conversation' });
+      expect(await intentOf(orderId)).toBeUndefined();
+      expect(sent()).toBe(0);
+      const [job] = await q<{ id: string; payload: Record<string, unknown> }>("SELECT id::text AS id, payload FROM jobs WHERE type='inbox.chat_delete' AND payload->>'conversationId'=$1", [chat]);
+      expect(await runChatDelete(account, job.payload, job.id)).toBe('deleted');
     });
 
     it('sends at most one per contact in 90 days, also when two jobs run at the same time', async () => {
