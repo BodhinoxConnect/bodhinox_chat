@@ -697,8 +697,10 @@ describe.skipIf(!fixtureDatabaseUrls())('A time where each person is, on Postgre
     const { id, targets } = await create([GB(), GB()], '2027-06-01T00:00:00Z');
     // Older rows whose time is still to come, and as many of another campaign that were sent.
     const other = await create([IN()], '2027-06-01T00:00:00Z');
-    await q(`INSERT INTO broadcast_recipients(account_id,broadcast_id,status,send_after,created_at) SELECT $1,$2,'pending',timestamptz '2027-06-02T04:30:00Z',now() - interval '1 day' FROM generate_series(1,49998)`, [pair.a.accountId, id]);
-    await q(`INSERT INTO broadcast_recipients(account_id,broadcast_id,status,sent_at) SELECT $1,$2,'sent',now() - interval '30 days' FROM generate_series(1,20000)`, [pair.a.accountId, other.id]);
+    // Without triggers: only what the worker does counts here.
+    const quickly = (sql: string) => q(`SET session_replication_role = replica; ${sql}; RESET session_replication_role;`);
+    await quickly(`INSERT INTO broadcast_recipients(account_id,broadcast_id,status,send_after,created_at) SELECT '${pair.a.accountId}','${id}','pending',timestamptz '2027-06-02T04:30:00Z',now() - interval '1 day' FROM generate_series(1,49998);
+      INSERT INTO broadcast_recipients(account_id,broadcast_id,status,sent_at) SELECT '${pair.a.accountId}','${other.id}','sent',now() - interval '30 days' FROM generate_series(1,20000)`);
     await q('ANALYZE broadcast_recipients');
     const began = performance.now();
     await work(id, '2027-06-01T00:00:00Z');
@@ -720,7 +722,7 @@ describe.skipIf(!fixtureDatabaseUrls())('A time where each person is, on Postgre
       expect(plan).not.toMatch(/"Node Type":"Seq Scan"[^}]*"Relation Name":"broadcast_recipients"/);
     }
     // Everybody without a time yet: planned in batches within one pass.
-    await q('UPDATE broadcast_recipients SET send_after=NULL WHERE broadcast_id=$1 AND contact_id IS NULL', [id]);
+    await quickly(`UPDATE broadcast_recipients SET send_after=NULL WHERE broadcast_id='${id}' AND contact_id IS NULL`);
     const planning = performance.now();
     await work(id, '2027-06-01T10:00:00Z');
     await pass(id, '2027-06-01T10:00:00Z');
@@ -728,6 +730,6 @@ describe.skipIf(!fixtureDatabaseUrls())('A time where each person is, on Postgre
     expect(performance.now() - planning).toBeLessThan(60_000);
     expect(await q("SELECT count(*)::int AS n FROM outbox_events WHERE account_id=$1 AND event_type='broadcast_recipients.UPDATE' AND payload->'new'->>'broadcast_id'=$2 AND payload->'new'->>'status'='pending'", [pair.a.accountId, id])).toEqual([{ n: 0 }]);
     expect(left).toBe(0);
-    await q('DELETE FROM broadcast_recipients WHERE broadcast_id=ANY($1::uuid[]) AND contact_id IS NULL', [[id, other.id]]);
+    await quickly(`DELETE FROM broadcast_recipients WHERE broadcast_id IN ('${id}','${other.id}') AND contact_id IS NULL`);
   });
 });
