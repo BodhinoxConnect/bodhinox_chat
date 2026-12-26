@@ -499,7 +499,7 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS campaigns (v2.3-b, real database)',
         const range = parseRange({ preset: '7d' }, timezone);
         const chats = await conversationStats(tx, a.accountId, range);
         return {
-          funnel: (await campaignFunnel(tx, a.accountId, { range })).totals, failed: (await failureReport(tx, a.accountId, range, {}, 'owner')).totals,
+          funnel: (await campaignFunnel(tx, a.accountId, { range })).totals, failed: await failureReport(tx, a.accountId, range, {}, 'owner'),
           chats, reports: [await campaignDailyRows(tx, a.accountId, range), await campaignSummaryRows(tx, a.accountId, range), await memberCampaignRows(tx, a.accountId, range)],
           templates: await templateDaily(tx, a.accountId, range),
           explore: await campaignsSource.run({ tx, accountId: a.accountId, role: 'owner', range, filters: {}, group: 'campaign', split: null, measures: ['campaigns.sent'], where: [] }),
