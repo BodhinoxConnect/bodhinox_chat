@@ -28,6 +28,7 @@ export const VOICE_REASONS = [
   'caller_hung_up', 'agent_ended', 'max_length', 'silence', 'not_answered', 'session_refused', 'provider_error', 'service_error',
   'voice_off', 'ai_off', 'line_off', 'line_paused', 'no_agent', 'plan_off', 'workspace_suspended', 'workspace_busy', 'platform_busy',
   'provider_ended', 'no_word', 'service_never_joined', 'test_cancelled', 'dispatch_failed',
+  'no_balance', 'spend_cap',
 ] as const;
 /** 'technical' stands for every code without a sentence: the raw code is never sent. */
 export type VoiceReasonKey = (typeof VOICE_REASONS)[number] | 'technical';

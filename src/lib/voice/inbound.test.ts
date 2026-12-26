@@ -32,6 +32,8 @@ const body: InboundBody = {
 let db: {
   line: { status: string; agent_id: string | null } | null; known: { id: string; line_id: string | null } | null; settings: object | null; profile: object | null;
   contact: string | null; inserts: boolean[]; sameAfterConflict: boolean;
+  /** ca3-a, asked for only while the balance is switched on. */
+  price: bigint | null; balance: bigint;
 };
 let calls: unknown[][], events: unknown[][], committed: number, onInsert: () => void;
 /** What happened in order: the lock limits, the insert, the live-call lock, the stored refusal. */
@@ -58,9 +60,18 @@ const tx = {
     }
     if (sql.includes('FROM contacts')) return db.contact ? [{ id: db.contact }] : [];
     if (sql.includes('FROM voice_call_turns')) return [{ next_seq: 7 }];
+    if (sql.includes('crm_voice_minute_price') && process.env.VOICE_WALLET_ENABLED === 'true') return [{ paise: db.price }];
+    if (sql.includes('FROM voice_wallets')) { steps.push('wallet lock'); return [{ balance_paise: db.balance, daily_cap_paise: null, monthly_cap_paise: null }]; }
+    if (sql.includes('FROM voice_wallet_holds')) return [{ held: BigInt(0), day: BigInt(0), month: BigInt(0) }];
     throw new Error(`unexpected query: ${sql}`);
   }),
-  $executeRaw: vi.fn(async (_strings: TemplateStringsArray, ...values: unknown[]) => { events.push(values); return 1; }),
+  $executeRaw: vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
+    const sql = strings.join('?');
+    if (sql.includes('INSERT INTO voice_wallet_holds')) steps.push(`held ${values.slice(2).join(' ')}`);
+    else if (sql.includes('UPDATE voice_calls SET max_call_seconds')) steps.push(`limit of the call ${values[0]}`);
+    else events.push(values);
+    return 1;
+  }),
 };
 const kinds = () => events.map((values) => values[3]);
 const refusal = (promise: Promise<unknown>) => promise.then(() => 'granted', (error: { code?: string; status?: number }) => `${error.status} ${error.code}`);
@@ -73,6 +84,7 @@ beforeEach(() => {
   vi.stubEnv('AI_ENABLED', 'true');
   db = {
     line: { status: 'active', agent_id: AGENT }, known: null, contact: null, inserts: [true, true], sameAfterConflict: false,
+    price: BigInt(600), balance: BigInt(0),
     settings: { enabled: true, recording_mode: 'on', retention_days: 90, default_max_call_seconds: 240 }, profile: { language: 'te-IN', max_call_seconds: null },
   };
   calls = []; events = []; committed = 0; onInsert = () => {}; steps = []; lockLimits = [];
@@ -210,6 +222,35 @@ describe('the locks', () => {
     h.tokens.slot.mockRejectedValue(Object.assign(new Error('x'), shape));
     expect(await refusal(inbound())).toBe('503 unavailable');
     expect(committed).toBe(0);
+  });
+});
+
+describe('the calling balance (ca3-a)', () => {
+  beforeEach(() => vi.stubEnv('VOICE_WALLET_ENABLED', 'true'));
+  it('is locked before the platform-wide lock and written after it; a short balance limits the call and its token', async () => {
+    db.balance = BigInt(1_500);
+    expect((await inbound()).max_call_seconds).toBe(150);
+    expect(steps).toEqual(['limit', 'insert', 'limit', 'wallet lock', 'limit', 'live lock', 'held 1500 600 150', 'limit of the call 150']);
+    expect(h.tokens.issue).toHaveBeenCalledWith(tx, expect.objectContaining({ maxCallSeconds: 150 }));
+  });
+  it('too little money refuses the call before the platform-wide lock, and a refusal after it holds nothing', async () => {
+    db.balance = BigInt(1_199);
+    expect(await refusal(inbound())).toBe('409 no_balance');
+    expect(steps).toEqual(['limit', 'insert', 'limit', 'wallet lock', 'refusal stored']);
+    db.balance = BigInt(100_000); db.inserts = [true]; steps = [];
+    h.tokens.slot.mockResolvedValue('platform_busy');
+    expect(await refusal(inbound())).toBe('409 platform_busy');
+    expect(steps).toEqual(['limit', 'insert', 'limit', 'wallet lock', 'limit', 'refusal stored']);
+  });
+  it('without a price it asks for no money, and a repeat never asks at all', async () => {
+    db.price = null;
+    expect((await inbound()).max_call_seconds).toBe(240);
+    expect(steps).not.toContain('wallet lock');
+    db.price = BigInt(600); steps = [];
+    db.known = { id: 'call-1', line_id: LINE };
+    h.tokens.reissue.mockResolvedValue({ ok: false, code: 'stale_attempt' });
+    expect(await refusal(inbound())).toBe('409 stale_attempt');
+    expect(steps).toEqual(['limit']);
   });
 });
 

@@ -85,9 +85,9 @@ describe('[SEC-01] data retention sweep', () => {
     expect(SCHEDULE_JOB_TYPES).toContain('whatsapp.phone_app_inactivity');
     expect(SCHEDULE_JOB_TYPES).toContain('automations.failure_summary');
     expect(SCHEDULE_JOB_TYPES).toContain('deals.closing_reminders');
-    // ca1-d: one row a minute per workspace with a stuck call, and one every two minutes.
-    expect(SCHEDULE_JOB_TYPES).toEqual(expect.arrayContaining(['voice.calls_sweep', 'voice.provider_records']));
-    expect(SCHEDULE_JOB_TYPES).not.toContain('voice.status');
+    // ca1-d: one row a minute per workspace with a stuck call, and one every two minutes. ca3-a: up to three per call.
+    expect(SCHEDULE_JOB_TYPES).toEqual(expect.arrayContaining(['voice.calls_sweep', 'voice.provider_records', 'voice.wallet']));
+    for (const type of ['voice.status', 'voice.topup']) expect(SCHEDULE_JOB_TYPES).not.toContain(type);
   });
 
   it('finishes Plivo reports still open after a day without their number, then deletes all after 30 days (ca1-d)', async () => {

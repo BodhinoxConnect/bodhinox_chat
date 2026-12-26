@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { voiceActionsEnabled, voiceAgentEnabled, voiceAgentPublicEnabled } from './flag';
+import { voiceActionsEnabled, voiceAgentEnabled, voiceAgentPublicEnabled, voiceWalletEnabled } from './flag';
 
 describe('voiceAgentEnabled', () => {
   it('is on for exactly "true" and off for everything else', () => {
@@ -24,11 +24,11 @@ describe('voiceAgentPublicEnabled', () => {
   });
 });
 
-describe('voiceActionsEnabled', () => {
+describe.each([['voiceActionsEnabled', voiceActionsEnabled, 'VOICE_ACTIONS_ENABLED'], ['voiceWalletEnabled', voiceWalletEnabled, 'VOICE_WALLET_ENABLED']] as const)('%s', (_name, enabled, own) => {
   it('needs both switches, for exactly "true"', () => {
-    const on = { VOICE_AGENT_ENABLED: 'true', VOICE_ACTIONS_ENABLED: 'true' };
-    expect(voiceActionsEnabled(on)).toBe(true);
-    for (const value of [undefined, '', 'false', 'TRUE', '1']) for (const name of ['VOICE_AGENT_ENABLED', 'VOICE_ACTIONS_ENABLED'])
-      expect(voiceActionsEnabled({ ...on, [name]: value }), `${name}=${value}`).toBe(false);
+    const on = { VOICE_AGENT_ENABLED: 'true', [own]: 'true' };
+    expect(enabled(on)).toBe(true);
+    for (const value of [undefined, '', 'false', 'TRUE', '1']) for (const name of ['VOICE_AGENT_ENABLED', own])
+      expect(enabled({ ...on, [name]: value }), `${name}=${value}`).toBe(false);
   });
 });

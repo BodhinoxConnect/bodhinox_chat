@@ -33891,6 +33891,8 @@
         "service_never_joined": "The AI did not join the call.",
         "test_cancelled": "The test was cancelled before it started.",
         "dispatch_failed": "The test call could not be started.",
+        "no_balance": "The calling balance was too low, so the call was not answered.",
+        "spend_cap": "The spending limit was reached, so the call was not answered.",
         "technical": "The call ended for a technical reason."
       },
       "noReview": "You do not have permission to hear or read this call.",

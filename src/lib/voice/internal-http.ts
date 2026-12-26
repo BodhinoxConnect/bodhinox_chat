@@ -32,6 +32,8 @@ export const VOICE_ERROR_CODES = [
   'call_limit', 'recording_off', 'recording_done',
   // ca2-b, actions only.
   'not_found', 'not_answered', 'not_confirmed', 'action_limit', 'step_used',
+  // ca3-a, inbound only: the calling balance or a spending limit is used up.
+  'no_balance', 'spend_cap',
 ] as const;
 export type VoiceErrorCode = (typeof VOICE_ERROR_CODES)[number];
 

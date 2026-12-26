@@ -9,9 +9,9 @@
  * refused browser test is closed as 'failed'. Those rows must be committed, so the transaction returns the code and the
  * VoiceRefusal is thrown after it.
  *
- * LOCKS: call row, token rows, live-call lock. A new call's row is written before the gates, because the insert can wait
- * for rows of its workspace, and nothing may wait while the platform-wide live-call lock is held. Every wait ends with the
- * time the request has left. Numbers, room names and ids of a request are never logged.
+ * LOCKS: call row, token rows, the calling balance (wallet/hold.ts), live-call lock. A new call's row is written before the
+ * gates, because the insert can wait for rows of its workspace, and nothing may wait while the platform-wide live-call lock is
+ * held. Every wait ends with the time the request has left. Numbers, room names and ids of a request are never logged.
  */
 import { z } from 'zod';
 import { aiDeploymentEnabled } from '@/lib/ai/gate';
@@ -21,8 +21,9 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { callerSpellings } from '@/lib/voice/caller-number';
 import { effectiveMaxCallSeconds, voiceSettingsOrDefault, type VoiceSettings } from '@/lib/voice/config';
-import { voiceAgentEnabled } from '@/lib/voice/flag';
+import { voiceAgentEnabled, voiceWalletEnabled } from '@/lib/voice/flag';
 import { nextVoiceState } from '@/lib/voice/state';
+import { holdForCall, reserveCheck, type CallHold, type MoneyRefusal } from '@/lib/voice/wallet/hold';
 import { applyVoiceEvent } from './apply-event';
 import {
   endCallTokens, issueInboundToken, lockCall, redeemClaim, reissueInboundToken, resolveClaim, takeLiveSlot, VOICE_CLAIM_PATTERN, voiceSecretHash,
@@ -70,7 +71,7 @@ export interface InboundGrant extends VoiceGrant {
 export const GRANT_HOLD_MS = 5_000;
 
 type SetupCode = 'line_off' | 'no_agent' | 'plan_off' | 'workspace_suspended';
-type GateCode = SetupCode | 'line_paused' | 'workspace_busy' | 'platform_busy';
+type GateCode = SetupCode | MoneyRefusal | 'line_paused' | 'workspace_busy' | 'platform_busy';
 
 const refuse = (code: ConstructorParameters<typeof VoiceRefusal>[1]) => new VoiceRefusal(409, code);
 const unavailable = () => new VoiceRefusal(503, 'unavailable');
@@ -259,7 +260,16 @@ async function decideInbound(tx: TenantTransaction, { accountId, lineId, dialled
   const [held] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM voice_lines
     WHERE id=${lineId}::uuid AND account_id=${accountId}::uuid AND deleted_at IS NULL`;
   if (!held) throw refuse('line_unknown');
-  const refused = held.status === 'paused' ? 'line_paused' : await setupRefusal(tx, accountId, setup) ?? await liveSlotRefusal(tx, deadlineMs);
+  let refused: GateCode | null = held.status === 'paused' ? 'line_paused' : await setupRefusal(tx, accountId, setup);
+  let hold: CallHold | null = null;
+  if (!refused && voiceWalletEnabled()) {
+    // The money before the live-call lock, and written after it, so a refusal by any gate leaves no hold.
+    await limitLockWaits(tx, deadlineMs);
+    const money = await reserveCheck(tx, accountId, maxCallSeconds);
+    if (typeof money === 'string') refused = money;
+    else hold = money;
+  }
+  refused ??= await liveSlotRefusal(tx, deadlineMs);
   if (refused) {
     const stored = await lockCall(tx, call.id);
     if (!stored) throw new Error('voice call lost its row');
@@ -267,16 +277,18 @@ async function decideInbound(tx: TenantTransaction, { accountId, lineId, dialled
     return { refused };
   }
 
+  if (hold) await holdForCall(tx, accountId, call.id, hold);
+  const grantedSeconds = hold?.seconds ?? maxCallSeconds;
   const issued = await issueInboundToken(tx, {
-    callId: call.id, agentId: line.agent_id, instanceId: input.agent_instance_id, attempt: input.attempt, maxCallSeconds,
+    callId: call.id, agentId: line.agent_id, instanceId: input.agent_instance_id, attempt: input.attempt, maxCallSeconds: grantedSeconds,
   });
   return {
-    token: issued.token, expires_at_ms: issued.expiresAtMs, max_call_seconds: maxCallSeconds, channel: 'pstn', direction: 'inbound', purpose: 'inbound',
+    token: issued.token, expires_at_ms: issued.expiresAtMs, max_call_seconds: grantedSeconds, channel: 'pstn', direction: 'inbound', purpose: 'inbound',
     reissued: false, started_at_ms: call.startedAt.getTime(), answered_at_ms: null, next_seq: 0,
   };
 }
 
-/** A second `inbound` for a stored call: a retry of the same agent, or a new agent after a crash (3.5). No gate runs again. */
+/** A second `inbound` for a stored call: a retry of the same agent, or a new agent after a crash (3.5). No gate runs again, and the hold stays as it is. */
 async function repeatInbound(tx: TenantTransaction, accountId: string, known: { id: string; line_id: string | null }, lineId: string,
   input: InboundBody, deadlineMs: number): Promise<InboundGrant> {
   // The same LiveKit id on another line is not a repeat of this call.

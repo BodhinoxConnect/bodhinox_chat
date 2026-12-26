@@ -21,3 +21,11 @@ export function voiceCaptureEnabled(env: Record<string, string | undefined> = pr
 export function voiceActionsEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return voiceAgentEnabled(env) && env.VOICE_ACTIONS_ENABLED === 'true';
 }
+
+/**
+ * ca3-a: calls are paid from the calling balance (src/lib/voice/wallet). Its own switch, and nothing while AI calling is off. Nothing is charged
+ * without a price either: ask walletMinutePrice(). Settling, and money that was paid, never ask this switch.
+ */
+export function voiceWalletEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return voiceAgentEnabled(env) && env.VOICE_WALLET_ENABLED === 'true';
+}

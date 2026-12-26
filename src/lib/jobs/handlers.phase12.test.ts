@@ -15,6 +15,8 @@ const h = vi.hoisted(() => ({
   voiceStatus: vi.fn(async () => undefined),
   voiceRecords: vi.fn(async () => undefined),
   voiceSweep: vi.fn(async () => 0),
+  voiceWallet: vi.fn(async () => undefined),
+  voiceTopup: vi.fn(async () => undefined),
   freeze: vi.fn(async () => undefined),
   codCancel: vi.fn(async () => null),
   codFollowup: vi.fn(async () => 'sent'),
@@ -77,6 +79,8 @@ vi.mock('@/lib/commerce/cod-followup', () => ({ handleCodFollowupJob: h.codFollo
 vi.mock('@/lib/voice/provider-status', () => ({ runVoiceStatus: h.voiceStatus }));
 vi.mock('@/lib/voice/telephony/plivo-records', () => ({ runProviderRecords: h.voiceRecords }));
 vi.mock('@/lib/voice/sweep', () => ({ runVoiceCallsSweep: h.voiceSweep, scheduleVoiceSweeps: vi.fn(), scheduleProviderRecords: vi.fn() }));
+vi.mock('@/lib/voice/wallet/settle', () => ({ settleWallet: h.voiceWallet, scheduleVoiceWallets: vi.fn() }));
+vi.mock('@/lib/billing/voice-topups', () => ({ runVoiceTopupJob: h.voiceTopup }));
 vi.mock('@/lib/audience/freeze', () => ({ handleFreezeSegmentJob: h.freeze }));
 import { handleJob } from './handlers';
 import type { Job } from './queue';
@@ -104,6 +108,14 @@ describe('AI call jobs (ca1-d)', () => {
     expect(h.voiceSweep).toHaveBeenCalledExactlyOnceWith(ACCOUNT);
     await expect(handleJob({ ...job('voice.calls_sweep'), tenant_id: null })).rejects.toThrow('Invalid job identifier');
     expect(h.voiceSweep).toHaveBeenCalledTimes(1);
+  });
+  it('settles the calling balance and a top-up in the workspace of the job only (ca3-a)', async () => {
+    await handleJob(job('voice.wallet'));
+    expect(h.voiceWallet).toHaveBeenCalledExactlyOnceWith(ACCOUNT);
+    const payload = { topupId: RUN };
+    await handleJob(job('voice.topup', payload), lease);
+    expect(h.voiceTopup).toHaveBeenCalledExactlyOnceWith(ACCOUNT, payload, lease);
+    for (const type of ['voice.wallet', 'voice.topup']) await expect(handleJob({ ...job(type), tenant_id: null })).rejects.toThrow('Invalid job identifier');
   });
 });
 

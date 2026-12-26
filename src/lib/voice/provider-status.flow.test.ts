@@ -85,6 +85,8 @@ async function execute(strings: TemplateStringsArray, ...v: unknown[]): Promise<
     Object.assign(r, { looks, call_id: callId ?? r.call_id });
     return 1;
   }
+  // The calling balance (ca3-a) runs in wallet/settle.integration.test.ts.
+  if (sql.includes('voice_wallet')) return 0;
   if (sql.includes('INSERT INTO jobs')) {
     const [type, payload, dedupe_key, max_attempts, lane_key, run_at] = v;
     if (h.jobs.some((j) => j.dedupe_key === dedupe_key)) return 0;

@@ -121,6 +121,9 @@ export async function scheduleWork() {
     .catch(() => console.error('[worker] voice sweep scheduling failed'));
   await import('@/lib/voice/sweep').then((m) => m.scheduleProviderRecords())
     .catch(() => console.error('[worker] voice provider records scheduling failed'));
+  // ca3-a: every five minutes, only for workspaces with money held for a call, whether the switches are on or off.
+  await import('@/lib/voice/wallet/settle').then((m) => m.scheduleVoiceWallets())
+    .catch(() => console.error('[worker] voice wallet scheduling failed'));
   // v1.1-e: numbers whose phone app has been silent for days (returns 0 without a query while its switch is off).
   await import('@/lib/whatsapp/phone-app-inactivity').then((m) => m.schedulePhoneAppInactivity())
     .catch(() => console.error('[worker] phone app inactivity scheduling failed'));
@@ -685,6 +688,12 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'voice.postcall')
       // ca2-a: summary and contact fields of one ended AI call; the summary row makes a second run stop.
       await (await import('@/lib/voice/postcall')).runVoicePostcall(accountId, uuid(job.payload.callId), assertLease, job.attempts >= job.max_attempts);
+    else if (job.type === 'voice.wallet')
+      // ca3-a: charges ended AI calls or frees their money; a closed hold and the ledger's key make a second run change nothing.
+      await (await import('@/lib/voice/wallet/settle')).settleWallet(accountId);
+    else if (job.type === 'voice.topup')
+      // ca3-a: a payment event or a look at one top-up; the ledger's key credits it once.
+      await (await import('@/lib/billing/voice-topups')).runVoiceTopupJob(accountId, job.payload, assertLease);
     else if (job.type === 'whatsapp.call_permission_request')
       // v2.0-c: asks once per missed call; an unclear result is never sent again.
       await (await import('@/lib/whatsapp/calling/permission-job')).runAutoPermissionRequest(accountId, uuid(job.payload.callId));

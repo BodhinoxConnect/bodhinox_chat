@@ -58,6 +58,7 @@ vi.mock('@/lib/automations/doctor/scan', () => ({ scheduleHealthScans: vi.fn(asy
 vi.mock('@/lib/api-keys/expiry-reminders', () => ({ scheduleApiKeyExpiryReminders: vi.fn(async () => 0), runApiKeyExpiryReminders: vi.fn() }));
 vi.mock('@/lib/tasks/deal-closing', () => ({ scheduleDealClosingReminders: vi.fn(async () => 0), runDealClosingReminders: vi.fn() }));
 vi.mock('@/lib/voice/sweep', () => ({ scheduleVoiceSweeps: vi.fn(async () => 0), scheduleProviderRecords: vi.fn(async () => 0), runVoiceCallsSweep: vi.fn() }));
+vi.mock('@/lib/voice/wallet/settle', () => ({ scheduleVoiceWallets: vi.fn(async () => 0), settleWallet: vi.fn() }));
 vi.mock('@/lib/commerce/shop-publish-plans', () => ({ reviveThemePlanJobs: vi.fn(async () => 0) }));
 vi.mock('@/lib/instagram/caption-codes', () => ({ scheduleCaptionCodePolls: vi.fn(async () => 0) }));
 vi.mock('@/lib/instagram/profile-photo', () => ({ scheduleInstagramPhotoRefresh: vi.fn(async () => 0) }));

@@ -28,7 +28,8 @@ describe('applyVoiceEvent', () => {
   it('stores the event, writes the new state and returns the call as it is now', async () => {
     const result = await apply({ type: 'failed', at: now, code: 'plan_off' }, { key: 'app:claim_refused', kind: 'claim_refused' });
     expect(result).toMatchObject({ stored: true, transition: { becameFinal: true }, call: { id: 'call', channel: 'web_test', status: 'failed', end_reason: 'plan_off', ended_at: now } });
-    expect(writes.map((w) => w.sql.slice(0, 18))).toEqual(['INSERT INTO voice_', 'UPDATE voice_calls']);
+    // The last three: the money held for an ended call (ca3-a), in a savepoint.
+    expect(writes.map((w) => w.sql.slice(0, 18))).toEqual(['INSERT INTO voice_', 'UPDATE voice_calls', 'SAVEPOINT voice_wa', 'INSERT INTO jobs(t', 'RELEASE SAVEPOINT ']);
     expect(writes[0].values).toEqual(['acc', 'call', 'app:claim_refused', 'claim_refused', 'app', 'plan_off', null, true, now]);
     expect(writes[1].values.slice(-2)).toEqual(['acc', 'call']);
   });
