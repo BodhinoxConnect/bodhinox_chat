@@ -43,6 +43,7 @@ type Status = 'checking' | 'ready' | 'expired' | 'done';
 export default function ResetPasswordPage() {
   const t = useTranslations('ResetPasswordPage');
   const tLogin = useTranslations('LoginPage');
+  const tSms = useTranslations('MfaPage.sms');
   const db = createClient();
 
   const [status, setStatus] = useState<Status>('checking');
@@ -51,6 +52,7 @@ export default function ResetPasswordPage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   // v1.4-r: the second step is a code on WhatsApp, which this form asked for; whether one is on its way.
   const [codeNote, setCodeNote] = useState<ReturnType<typeof codeNoteKey> | null>(null);
+  const [bySms, setBySms] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -96,8 +98,10 @@ export default function ResetPasswordPage() {
     setSaving(false);
 
     if (error) {
-      if (error.code === 'mfa_required' && error.method) setCodeNote(codeNoteKey(error.method, error.sent));
-      else setError(error.message);
+      if (error.code === 'mfa_required' && error.method) {
+        setCodeNote(codeNoteKey(error.method, error.sent, error.limited));
+        setBySms(error.method === 'sms');
+      } else setError(error.message);
       return;
     }
     setStatus('done');
@@ -199,7 +203,7 @@ export default function ResetPasswordPage() {
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="mfaCode">
-              Authenticator or recovery code (if enabled)
+              {bySms ? tSms('codeOrRecovery') : 'Authenticator or recovery code (if enabled)'}
             </Label>
             <Input
               id="mfaCode"

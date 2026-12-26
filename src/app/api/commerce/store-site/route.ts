@@ -1,6 +1,7 @@
 // GET /api/commerce/store-site — the public shop's settings, the setup
 // checklist, numbers and approved authentication templates (agents and above).
-//   200 { site, checklist, numbers, otpTemplates }
+//   200 { site, checklist, numbers, otpTemplates, otpSmsTemplates? } (the last one, and site.otpSmsTemplateId, only while
+//   SHOP_SMS_CODE_ENABLED is on; v2.3-c). In a PUT otpSmsTemplateId may be left out: unchanged.
 // PUT /api/commerce/store-site — save them (admins), version-checked.
 //   200 same shape; 400/403/409 { error, code, field? }
 
