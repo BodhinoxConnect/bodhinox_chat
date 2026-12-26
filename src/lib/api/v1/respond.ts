@@ -31,6 +31,7 @@ export type ApiErrorCode =
   | 'unsupported_type' // a file type that is not accepted
   | 'type_mismatch' // a file whose bytes are not the type it claims
   | 'too_many_transfers' // files moving at once for one key
+  | 'too_many_at_once' // slow calls at once for one workspace (places.ts)
   | 'media_expired' // Meta no longer has the file
   | 'unavailable' // storage or Meta could not be reached; try again
   | 'internal';

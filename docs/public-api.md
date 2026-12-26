@@ -180,12 +180,18 @@ Some routes have a lower limit of their own per key, beside the 120:
 | `POST /api/v1/media` | 30 | 3 uploads and downloads at once per key (`429 too_many_transfers`) |
 | `GET /api/v1/messages/{id}/media` | 30 | the same 3 |
 | `DELETE /api/v1/media/{id}` | 30 | |
-| `GET /api/v1/segments/{id}` and its `/contacts` | 60 together | |
+| `GET /api/v1/segments/{id}` and its `/contacts` | 60 together | see below |
 
 All keys together can move 10 files at once in one server process; above that
 the answer is the same `429 too_many_transfers`. Both limits on files at once
 count per process, so an installation with more web processes allows that many
 times more.
+
+Of `GET /api/v1/lists`, `GET /api/v1/lists/{id}/contacts`,
+`GET /api/v1/segments/{id}` and `GET /api/v1/segments/{id}/contacts`
+together, 2 calls of one account can run at once, and 5 of all accounts, in
+one server process. Above that the answer is `429 too_many_at_once` with
+`Retry-After`. Read the pages one after the other.
 
 > The limiter is in-memory and **per process**. A single-instance
 > deploy (the common case for a self-hosted fork) is fine as-is. If
@@ -503,6 +509,10 @@ The workspace's contact lists. Scope: `lists:read`.
 of a list that is not `ready` cannot be read or changed: `409
 list_not_ready`.
 
+This call and `GET /api/v1/lists/{id}/contacts` answer `503 timeout` when the
+database needs over 10 seconds, and `429 too_many_at_once` above 2 calls at
+once ([Rate limits](#rate-limits)). For the lists, a smaller `limit` helps.
+
 ### `GET /api/v1/lists/{id}/contacts`
 
 The contacts of a list. Scopes: `lists:read` **and** `contacts:read`.
@@ -529,7 +539,9 @@ curl -X POST https://your-crm.example.com/api/v1/lists/LIST_ID/contacts \
 
 `added` and `removed` count what really changed: a contact already in the
 list, or not in it, is not counted. `not_found` holds the ids that are not
-contacts of your account; the others are still changed. A repeat changes
+contacts of your account; the others are still changed. The change is saved
+before `not_found` is looked up, so after a `500` it may already be done:
+send the same call again. A repeat changes
 nothing, so an `Idempotency-Key` is not needed. `400` for an unusable body
 (also the same id in `add` and `remove`), `413 too_large` for a body over
 100 KB, `404` for a list outside your account. Lists themselves are created
@@ -563,8 +575,8 @@ Errors of one segment and of its contacts:
 | 404 | `not_found` | no such segment in your account |
 | 409 | `segment_unusable` | it names something that is gone, such as a deleted tag; edit it in the app |
 | 409 | `list_not_ready` | it names a list that is still being copied, or whose copy failed |
-| 429 | `rate_limited` | see [Rate limits](#rate-limits) |
-| 503 | `timeout` | finding the contacts took over 10 seconds; use a narrower segment, or freeze it into a list in the app |
+| 429 | `rate_limited`, `too_many_at_once` | see [Rate limits](#rate-limits) |
+| 503 | `timeout` | finding the contacts took over 10 seconds; try again in a moment, or use a narrower segment |
 
 ### `POST /api/v1/media`
 

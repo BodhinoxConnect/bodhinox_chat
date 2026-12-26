@@ -14,9 +14,11 @@ import type { Row } from '@/lib/data/types';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
-import { catalogCursor } from './catalog';
+import { errorCode } from './bulk-contacts';
+import { catalogCursor, listCatalog } from './catalog';
 import { CONTACT_SELECT, serializeContact, type ApiContact } from './contacts';
 import { buildPage, parseListParams } from './pagination';
+import { slowCall } from './places';
 import { ApiError, badRequest, fail, forbidden, rateLimited, toApiErrorResponse } from './respond';
 
 const STATEMENT_TIMEOUT_MS = 10_000;
@@ -73,28 +75,34 @@ async function contactPage(ctx: ApiKeyContext, request: Request, filterOf: (tx: 
   return { contacts: items.flatMap((item) => byId.get(item.id) ?? []), nextCursor };
 }
 
+/** GET /api/v1/lists: counting the members of large lists takes long. */
+export const listsPage = (ctx: ApiKeyContext, request: Request) => slowCall(ctx.accountId, () =>
+  listCatalog(ctx, request, { table: 'contact_lists', columns: LIST_COLUMNS, serialize: serializeList, statementTimeoutMs: STATEMENT_TIMEOUT_MS }));
+
 export async function listContactPage(ctx: ApiKeyContext, request: Request, id: string) {
   if (!UUID.test(id)) throw missing('List');
-  return contactPage(ctx, request, async (tx) => {
+  return slowCall(ctx.accountId, () => contactPage(ctx, request, async (tx) => {
     const found = await tx.$queryRaw<unknown[]>`SELECT 1 FROM contact_lists WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid`;
     if (!found.length) throw missing('List');
     return listFilter(id);
-  });
+  }));
 }
 
 export async function segmentContactPage(ctx: ApiKeyContext, request: Request, id: string) {
   if (!UUID.test(id)) throw missing('Segment');
-  return contactPage(ctx, request, (tx) => loadSegmentFilter(tx, ctx.accountId, id));
+  return slowCall(ctx.accountId, () => contactPage(ctx, request, (tx) => loadSegmentFilter(tx, ctx.accountId, id)));
 }
 
 /** One segment with how many contacts match now and how many of them may be sent marketing. */
 export async function readSegment(ctx: ApiKeyContext, id: string) {
   if (!UUID.test(id)) throw missing('Segment');
-  const [row] = await withTenant(owner(ctx), (tx) => tx.$queryRaw<Row[]>`
-    SELECT ${Prisma.raw(SEGMENT_COLUMNS)} FROM segments WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid`, getWorkerPrisma());
-  if (!row) throw missing('Segment');
-  const { total, sendable } = await previewAudience(owner(ctx), { segmentId: id }, { statementTimeoutMs: STATEMENT_TIMEOUT_MS });
-  return { ...serializeSegment(row), total, sendable };
+  return slowCall(ctx.accountId, async () => {
+    const [row] = await withTenant(owner(ctx), (tx) => tx.$queryRaw<Row[]>`
+      SELECT ${Prisma.raw(SEGMENT_COLUMNS)} FROM segments WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid`, getWorkerPrisma());
+    if (!row) throw missing('Segment');
+    const { total, sendable } = await previewAudience(owner(ctx), { segmentId: id }, { statementTimeoutMs: STATEMENT_TIMEOUT_MS, recheckProfiles: false });
+    return { ...serializeSegment(row), total, sendable };
+  });
 }
 
 /** The ids of `{ add?, remove? }`, in lower case. Throws a 400. */
@@ -135,13 +143,13 @@ function isStatementTimeout(error: unknown): boolean {
   return e?.code === '57014' || e?.meta?.code === '57014' || (typeof e?.message === 'string' && e.message.includes('statement timeout'));
 }
 
-/** The answer for an error of these routes. A database error is not logged as it is: its message can carry a filter's values. */
+/** The answer for an error of these routes. Of a database error only the code is logged: its message can carry a filter's values. */
 export function audienceFailure(err: unknown) {
   if (err instanceof ApiError) return toApiErrorResponse(err);
   if (err instanceof PlanLimitError) return fail('plan_limit', err.message, 402);
   if (err instanceof AudienceNotFoundError) return toApiErrorResponse(missing('Segment'));
   if (err instanceof AudienceFilterError)
     return err.message === LIST_NOT_READY ? fail('list_not_ready', err.message, 409) : fail('segment_unusable', `This segment has to be edited in the app first: ${err.message}`, 409);
-  if (isStatementTimeout(err)) return fail('timeout', 'Finding these contacts took too long. Try a narrower segment, or freeze it into a list in the app.', 503);
-  return toApiErrorResponse(new Error('Lists and segments request failed'));
+  if (isStatementTimeout(err)) return fail('timeout', 'This took over 10 seconds. Try again in a moment, with a smaller limit for the lists or a narrower segment.', 503);
+  return toApiErrorResponse(new Error(`Lists and segments request failed (${errorCode(err)})`));
 }

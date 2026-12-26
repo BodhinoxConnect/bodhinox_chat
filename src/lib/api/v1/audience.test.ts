@@ -1,7 +1,7 @@
-// v3.2-e: the body of a list member change.
-import { describe, expect, it } from 'vitest';
+// v3.2-e: the body of a list member change, and what an error shows and logs.
+import { describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { parseListChange } from './audience';
+import { audienceFailure, parseListChange } from './audience';
 
 const parse = (body: unknown) => parseListChange(new TextEncoder().encode(typeof body === 'string' ? body : JSON.stringify(body)));
 const ids = (n: number) => Array.from({ length: n }, () => randomUUID());
@@ -20,5 +20,16 @@ describe('parseListChange', () => {
     const id = randomUUID();
     for (const body of ['{', 'null', [], {}, { add: [] }, { add: id }, { add: ['1'] }, { add: [7] }, { add: [id], opted_in: true }, { add: [id], remove: [id] }])
       expect(() => parse(body)).toThrow();
+  });
+});
+
+describe('audienceFailure', () => {
+  it('logs only the code of a database error', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const error = Object.assign(new Error('relation "secret" does not exist'), { code: 'P2010', meta: { driverAdapterError: { cause: { originalCode: '42P01' } } } });
+    expect(audienceFailure(error).status).toBe(500);
+    expect(logged).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ message: 'Lists and segments request failed (42P01)' }));
+    expect(JSON.stringify(logged.mock.calls.map((call) => call.map(String)))).not.toContain('secret');
+    logged.mockRestore();
   });
 });

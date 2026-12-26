@@ -151,8 +151,10 @@ describe.skipIf(!databases)('[TEN-01] lists and segments through the public API 
 
   it('pages without a loss or a repeat, also for contacts made at the same moment while others arrive', async () => {
     const { key } = await newKey(a), at = '2026-05-05T05:05:05.123456Z', listId = await list(a);
-    const ids: string[] = [];
-    for (let i = 0; i < 7; i++) ids.push(await contact(a, `Page ${i}`, { at: i < 5 ? at : '2026-05-05T05:05:05.123400Z' }));
+    const same: string[] = [], older: string[] = [];
+    for (let i = 0; i < 7; i++) (i < 5 ? same : older).push(await contact(a, `Page ${i}`, { at: i < 5 ? at : '2026-05-05T05:05:05.123400Z' }));
+    // Newest first, then the highest id.
+    const ids = [...same.sort().reverse(), ...older.sort().reverse()];
     const tagId = await tag(a, 'paged', ...ids), segmentId = await segment(a, [hasTag(tagId)]);
     await change(key, listId, { add: ids });
     const arrive = async () => {
@@ -160,8 +162,8 @@ describe.skipIf(!databases)('[TEN-01] lists and segments through the public API 
       await q('INSERT INTO contact_tags(account_id,contact_id,tag_id) VALUES($1,$2,$3)', [a.accountId, late, tagId]);
       await q('INSERT INTO contact_list_members(account_id,list_id,contact_id) VALUES($1,$2,$3)', [a.accountId, listId, late]);
     };
-    expect((await walk((query) => inList(key, listId, query), 2, arrive)).sort()).toEqual([...ids].sort());
-    expect((await walk((query) => inSegment(key, segmentId, query), 3)).filter((id) => ids.includes(id)).sort()).toEqual([...ids].sort());
+    expect(await walk((query) => inList(key, listId, query), 2, arrive)).toEqual(ids);
+    expect((await walk((query) => inSegment(key, segmentId, query), 3)).filter((id) => ids.includes(id))).toEqual(ids);
     // The maximum, and a cursor nobody was given.
     await q(`WITH made AS (INSERT INTO contacts(account_id,user_id,phone,name) SELECT $1,$2,'91983' || lpad(n::text, 8, '0'),'Many' FROM generate_series(1,105) n RETURNING id)
       INSERT INTO contact_list_members(account_id,list_id,contact_id) SELECT $1,$3,id FROM made`, [a.accountId, a.users.owner.userId, listId]);
@@ -183,19 +185,33 @@ describe.skipIf(!databases)('[TEN-01] lists and segments through the public API 
     expect(await answer(await inSegment(key, segmentId))).toBe('409 segment_unusable');
   });
 
-  it('stops a segment that takes too long and answers 503', async () => {
-    const segmentId = await segment(a, [{ field: 'name', op: 'contains', value: 'secret-value' }]), { key } = await newKey(a);
+  it('stops a read that takes too long with 503, and refuses a third at once', async () => {
+    const listId = await list(a), segmentId = await segment(a, [{ field: 'name', op: 'contains', value: 'secret-value' }]), { key } = await newKey(a);
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     // The wait for a lock counts as the statement's time.
     const holder = await fixtureOwnerPool().connect();
     try {
       await holder.query('BEGIN');
       await holder.query('LOCK TABLE contacts IN ACCESS EXCLUSIVE MODE');
-      expect(await Promise.all([oneSegment(key, segmentId), inSegment(key, segmentId)].map(async (response) => answer(await response)))).toEqual(['503 timeout', '503 timeout']);
+      const running = [oneSegment(key, segmentId), inSegment(key, segmentId)];
+      await vi.waitFor(async () => expect((await q("SELECT 1 FROM pg_locks WHERE NOT granted AND relation='contacts'::regclass")).length).toBe(2), { timeout: 8_000, interval: 50 });
+      for (const response of [await lists(key), await inList(key, listId), await oneSegment(key, segmentId), await inSegment(key, segmentId)]) {
+        expect(response.headers.get('Retry-After')).toBe('5');
+        expect(await answer(response)).toBe('429 too_many_at_once');
+      }
+      // Another workspace is not held up.
+      expect((await lists((await newKey(b)).key)).status).toBe(200);
+      expect(await Promise.all(running.map(async (response) => answer(await response)))).toEqual(['503 timeout', '503 timeout']);
+      // The places are free again after the errors. Counting the members has the same limit.
+      await holder.query('ROLLBACK');
+      await holder.query('BEGIN');
+      await holder.query('LOCK TABLE contact_list_members IN ACCESS EXCLUSIVE MODE');
+      expect(await Promise.all([lists(key), inList(key, listId)].map(async (response) => answer(await response)))).toEqual(['503 timeout', '503 timeout']);
     } finally {
       await holder.query('ROLLBACK');
       holder.release();
     }
+    expect((await lists(key)).status).toBe(200);
     expect(JSON.stringify(logged.mock.calls)).not.toContain('secret-value');
   });
 

@@ -63,15 +63,20 @@ export function catalogCursor(cursor: Cursor | null): Cursor | null {
 export async function listCatalog(ctx: ApiKeyContext, request: Request, list: {
   table: 'tags' | 'custom_fields' | 'flows' | 'message_templates' | 'whatsapp_config' | 'contact_lists' | 'segments';
   columns: string; serialize: (row: Row) => unknown; filter?: Prisma.Sql;
+  /** The database cancels a slower statement (SQLSTATE 57014). */
+  statementTimeoutMs?: number;
 }) {
   const params = parseListParams(request), { limit } = params, cursor = catalogCursor(params.cursor);
-  const rows = await withTenant({ accountId: ctx.accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ row: Row & { created_at: string; id: string } }[]>`
+  const rows = await withTenant({ accountId: ctx.accountId, role: 'owner' }, async (tx) => {
+    if (list.statementTimeoutMs) await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(list.statementTimeoutMs)}, true)`;
+    return tx.$queryRaw<{ row: Row & { created_at: string; id: string } }[]>`
     SELECT to_jsonb(page) AS row FROM (
       SELECT ${Prisma.raw(list.columns)} FROM ${Prisma.raw(list.table)}
       WHERE account_id=${ctx.accountId}::uuid AND created_at IS NOT NULL ${list.filter ? Prisma.sql`AND ${list.filter}` : Prisma.empty}
         ${cursor ? Prisma.sql`AND (created_at, id) < (${cursor.createdAt}::timestamptz, ${cursor.id}::uuid)` : Prisma.empty}
       ORDER BY created_at DESC, id DESC LIMIT ${limit + 1}) page
-    ORDER BY page.created_at DESC, page.id DESC`, getWorkerPrisma());
+    ORDER BY page.created_at DESC, page.id DESC`;
+  }, getWorkerPrisma());
   // created_at is the database's own text, to the microsecond, so a cursor never skips rows made at the same moment.
   const { items, nextCursor } = buildPage(rows.map(({ row }) => row), limit);
   return okList(items.map(list.serialize), nextCursor);

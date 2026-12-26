@@ -131,11 +131,12 @@ export async function loadSegmentFilter(
  * How many contacts match a filter (or a saved segment's filter), and how
  * many of them may receive marketing (not opted out, not blocked).
  * `statementTimeoutMs`: the database cancels a slower statement (SQLSTATE 57014).
+ * `recheckProfiles: false`: a read by a program queues no Instagram profile re-reads.
  */
 export async function previewAudience(
   ctx: TenantContext,
   source: { filter: unknown } | { segmentId: string },
-  options: { statementTimeoutMs?: number } = {},
+  options: { statementTimeoutMs?: number; recheckProfiles?: boolean } = {},
 ): Promise<{ total: number; sendable: number }> {
   const filter = 'filter' in source ? parseAudienceFilter(source.filter) : null;
   return withTenant(ctx, async (tx) => {
@@ -145,7 +146,7 @@ export async function previewAudience(
     // A saved segment's tags, lists or campaigns may have been deleted since it was saved.
     await assertFilterReferences(tx, ctx.accountId, resolved);
     // The profile facts a segment reads are stored; counting by them queues a re-read of the stale ones.
-    if (resolved.conditions.some((c) => c.field === 'instagram_profile' || c.field === 'instagram_followers'))
+    if (options.recheckProfiles !== false && resolved.conditions.some((c) => c.field === 'instagram_profile' || c.field === 'instagram_followers'))
       await queueStaleProfileRechecks(tx, ctx.accountId);
     const [row] = await tx.$queryRaw<{ total: number; sendable: number }[]>(Prisma.sql`
       SELECT count(*)::int AS total,

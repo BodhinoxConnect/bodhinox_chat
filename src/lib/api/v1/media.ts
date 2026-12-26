@@ -16,6 +16,7 @@ import { Prisma } from '@prisma/client';
 
 import { sniffAudio } from '@/lib/ai/transcribe/audio';
 import { TranscribeError } from '@/lib/ai/transcribe/errors';
+import { placesAtOnce } from '@/lib/api/v1/places';
 import { badRequest, ApiError } from '@/lib/api/v1/respond';
 import { digest } from '@/lib/api/v1/start-flow';
 import { PlanLimitError } from '@/lib/billing/entitlements';
@@ -48,24 +49,10 @@ const UNFINISHED_HOURS = 24, SWEEP_BATCH = 200;
 
 // ---- Transfers at once ----
 
-const transfers = new Map<string, number>();
-
 /** Takes one of the key's places, or throws 429. The returned function gives it back; calling it again does nothing. */
-export function takeTransfer(keyId: string): () => void {
-  const running = transfers.get(keyId) ?? 0;
-  const refuse = (message: string) => new ApiError('too_many_transfers', message, 429, { 'Retry-After': '5' });
-  if (running >= API_MEDIA.transfers) throw refuse(`At most ${API_MEDIA.transfers} uploads and downloads can run at once`);
-  if ([...transfers.values()].reduce((sum, n) => sum + n, 0) >= API_MEDIA.allTransfers) throw refuse('Too many files are moving right now. Try again in a moment.');
-  transfers.set(keyId, running + 1);
-  let held = true;
-  return () => {
-    if (!held) return;
-    held = false;
-    const left = (transfers.get(keyId) ?? 1) - 1;
-    if (left > 0) transfers.set(keyId, left);
-    else transfers.delete(keyId);
-  };
-}
+export const takeTransfer = placesAtOnce(API_MEDIA.transfers, API_MEDIA.allTransfers, {
+  code: 'too_many_transfers', each: `At most ${API_MEDIA.transfers} uploads and downloads can run at once`, all: 'Too many files are moving right now. Try again in a moment.',
+});
 
 // ---- What an upload may be ----
 
