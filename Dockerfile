@@ -90,6 +90,9 @@ ARG NEXT_PUBLIC_SMS_ENABLED
 # v2.3-b: "true" shows SMS in campaigns, flows and store rules and the SMS consent switch on a contact;
 # the server switches SMS_ENABLED and SMS_CAMPAIGNS_ENABLED must be "true" too. Unset: off, as before.
 ARG NEXT_PUBLIC_SMS_CAMPAIGNS_ENABLED
+# v2.3-d: "true" shows the backup SMS settings and results;
+# the server switches SMS_ENABLED, SMS_CAMPAIGNS_ENABLED and SEND_FALLBACK_ENABLED must be "true" too. Unset: off, as before.
+ARG NEXT_PUBLIC_SEND_FALLBACK_ENABLED
 # v3.0-h: "true" shows the Carousel tab in the inbox's Send products dialog;
 # the server switch PRODUCT_CAROUSEL_ENABLED must be "true" too. Unset: off, as before.
 ARG NEXT_PUBLIC_PRODUCT_CAROUSEL_ENABLED

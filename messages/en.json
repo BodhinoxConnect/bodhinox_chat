@@ -4302,7 +4302,8 @@
         "tapped": "Tapped “{reply}”",
         "savedAs": "Saved as {key}",
         "reason": "Reason: {reason}",
-        "next": "Next: {step}"
+        "next": "Next: {step}",
+        "backupSms": "WhatsApp refused this message. The backup SMS was started instead."
       },
       "emptyHint": "A run appears here each time someone starts this flow."
     },
@@ -10713,7 +10714,10 @@
       "smsStopLinkHost": "The stop link in \"{name}\" goes to another address than this template allows. Use a template that allows links to this app.",
       "smsValueDoesNotFit": "The value for \"{name}\" does not fit this template.",
       "smsNoStopLink": "A promotional SMS must say how to stop. Use the stop link, or make sure the approved text says it.",
-      "smsNoStopLinkAdmin": "A promotional SMS must say how to stop. Use the stop link, or ask an admin to make this flow live."
+      "smsNoStopLinkAdmin": "A promotional SMS must say how to stop. Use the stop link, or ask an admin to make this flow live.",
+      "smsNotPromotional": "This WhatsApp message is marketing, so its backup SMS needs a promotional template.",
+      "backupSmsInvalid": "The backup SMS of this step is not complete. Set it up again.",
+      "backupSmsOff": "Backup SMS is switched off on this deployment. This step sends no backup now."
     },
     "automations": {
       "needsStep": "active automations need at least one step",
@@ -19416,6 +19420,11 @@
       "deleteTitle": "Delete this file?",
       "deleteBody": "It leaves your library. If messages or other features still use it, the stored file is kept for them.",
       "deleteUsedBody": "Your shop uses this file. It leaves your library, and the shop keeps showing it until you replace it there."
+    },
+    "orderBackup": {
+      "title": "Backup SMS for order messages",
+      "help": "If WhatsApp cannot deliver an order message, the customer can get an SMS instead. Set it up for each message.",
+      "productName": "Product name"
     }
   },
   "Payments": {
@@ -34532,6 +34541,36 @@
       "notice_stopped": "The store notice was stopped before the SMS could go, for example because the order was placed or the rule was changed.",
       "contact_blocked": "The contact is blocked.",
       "no_consent": "The person has not agreed to promotional SMS."
+    },
+    "backup": {
+      "title": "If WhatsApp cannot deliver, send an SMS",
+      "hint": "The SMS goes out about 2 minutes after WhatsApp reports that it could not deliver. In rare cases a person gets both messages.",
+      "marketingLimit": "Also when Meta's marketing limit stopped the message",
+      "marketingLimitHint": "Meta limits how many marketing messages a person gets from all businesses. With this on, people over that limit get the SMS instead.",
+      "max": "Most SMS to send",
+      "maxHint": "After this number no more backup SMS go out. Your SMS provider charges you for them, and they do not count in the cost limit of this campaign.",
+      "maxError": "Enter a whole number from 1 to {max, number}.",
+      "noPromoTitle": "No promotional SMS template is ready",
+      "noAccess": "A backup SMS needs an SMS template, and your role has no access to templates. Ask an admin to allow it.",
+      "templateGone": "This SMS template can no longer be used. Choose another one.",
+      "valueGone": "This value cannot be used here. Choose another one.",
+      "emptyValue": "A person without this value gets no SMS.",
+      "stopAskAdmin": "If the approved text already says how to stop, an admin has to confirm that and save this.",
+      "switchedOff": "Backup SMS is not available now. Switch it off here to go on.",
+      "incomplete": "The backup SMS is not complete. Check it, or switch it off here.",
+      "people": "Up to {count, plural, one {# person} other {# people}} may get an SMS from your own SMS account.",
+      "line": "Backup SMS: {parts}",
+      "none": "none yet",
+      "counts": {
+        "waiting": "{count, number} waiting",
+        "sent": "{count, number} sent",
+        "delivered": "{count, number} delivered",
+        "failed": "{count, number} failed",
+        "needs_review": "{count, plural, one {# needs} other {# need}} review",
+        "not_sent": "{count, number} not sent"
+      },
+      "noTap": "The SMS has no reply buttons, so the flow ends for people who get it instead. Set a timeout and its next step, and the flow goes on for them.",
+      "failedPath": "If the Failed path is connected and WhatsApp refuses the message at once, that path runs instead of the SMS. If the failure is reported later, the SMS goes out."
     }
   },
   "ChatTools": {

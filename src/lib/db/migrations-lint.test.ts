@@ -314,6 +314,13 @@ describe("[OPS-03][OPS-01] migration safety lint", () => {
     expect(lockedTables(read(names.find((name) => name.endsWith("_contacts_sms_opt_out_triggers"))!), new Set())).toEqual(["contacts"]);
   });
 
+  it("the keys of the backups (v2.3-d) lock their parent alone and first, never together with accounts", () => {
+    const sql = (part: string) => statements(read(names.find((name) => name.startsWith("20270414") && name.endsWith(part))!));
+    expect(sql("_message_fallbacks").filter((s) => /\bREFERENCES\s+(contacts|sms_messages)\b/i.test(s))).toEqual([]);
+    for (const [part, parent] of [["_message_fallbacks_contact_fkey", "contacts"], ["_message_fallback_steps_sms_fkey", "sms_messages"]])
+      expect(sql(part).slice(2)).toEqual([`LOCK TABLE ${parent} IN SHARE ROW EXCLUSIVE MODE`, expect.stringMatching(new RegExp(`REFERENCES ${parent}\\(account_id, id\\) .*NOT VALID$`)), "COMMIT"]);
+  });
+
   it("splits statements without breaking $$ bodies or strings", () => {
     expect(statements("SELECT ';'; CREATE FUNCTION f() AS $$ SELECT 1; SELECT 2; $$; -- x;\n/* y; */SELECT 3;")).toHaveLength(3);
     expect(statements("-- only a comment;\n")).toEqual([]);

@@ -26,6 +26,7 @@ import { igAdCommentsEnabled } from '@/lib/instagram/config';
 import { flowSendFailurePathEnabled } from './send-failure-flag';
 import { flowExtraStepsEnabled, flowStepOptionsEnabled } from './extra-steps-flag';
 import type { SmsStepTemplate, SmsTemplateLookup } from './sms-step';
+import { flowFallbackIssues } from './fallback-step';
 import { validateFlowForActivation, type CrossFlowSnapshot, type ValidationIssue } from './validate';
 import type { WorkspaceCapabilities } from './node-registry';
 import type { CanvasNote, FlowChannelScope, FlowNodeRow, FlowNodeType, FlowRow, FlowTriggerConfig } from './types';
@@ -338,6 +339,7 @@ export async function publishFlow(tx: TenantTransaction, args: PublishArgs): Pro
     fallback_policy: flow.fallback_policy ?? {},
     channel_scope: flow.channel_scope,
   }, nodes, { forms, caps: args.caps, otherFlows, paidServices, consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), extraSteps: flowExtraStepsEnabled(), stepOptions: flowStepOptionsEnabled(), smsSteps: smsCampaignsEnabled(), smsTemplates, smsNeedsStopLink: !hasMinRole(args.role ?? 'agent', 'admin') });
+  issues.push(...await flowFallbackIssues(tx, accountId, nodes, hasMinRole(args.role ?? 'agent', 'admin')));
   if (issues.some((i) => i.severity === 'error')) throw new FlowVersionError('invalid', 422, { issues });
 
   // Plan cap on live flows (testing drafts count, they run too); this flow does not count twice.
@@ -478,6 +480,7 @@ export async function moveToDraft(tx: TenantTransaction, args: { accountId: stri
       id: args.flowId, name: flow.name, trigger_type: flow.trigger_type, trigger_config: flow.trigger_config ?? {},
       extra_triggers: flow.extra_triggers ?? [], entry_node_id: flow.entry_node_id, fallback_policy: flow.fallback_policy ?? {}, channel_scope: flow.channel_scope,
     }, nodes, { forms, paidServices, consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), extraSteps: flowExtraStepsEnabled(), stepOptions: flowStepOptionsEnabled(), smsSteps: smsCampaignsEnabled(), smsTemplates, smsNeedsStopLink: !hasMinRole(args.role ?? 'agent', 'admin') });
+    issues.push(...await flowFallbackIssues(tx, args.accountId, nodes, hasMinRole(args.role ?? 'agent', 'admin')));
     if (issues.some((i) => i.severity === 'error')) throw new FlowVersionError('invalid', 422, { issues });
     const [{ n }] = await tx.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT count(*)::int AS n FROM flows
       WHERE account_id=${args.accountId}::uuid AND id<>${args.flowId}::uuid

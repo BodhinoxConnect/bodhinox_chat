@@ -75,7 +75,7 @@ The export includes `crm_record_links` (v2.1-h) when the workspace has at least 
 - **Opt-out:** this is recorded on `contacts.opted_out_at` when the customer sends an English stop keyword (`src/lib/contacts/consent.ts`). Other languages need a manual opt-out by an agent.
 - **Gap:** there is no opt-in evidence record. "Prove consent" requests cannot be answered from the product. This is listed in the pilot plan under "decide before live onboarding".
 
-**Retention (automatic).** The hourly `data.retention_sweep` job deletes done jobs after 30 days, failed jobs after 90, and processed raw webhook receipts and realtime outbox events after 7 days. It never touches the kept SMS opt-outs (see above). Pending jobs and unprocessed receipts are never deleted. It also clears the IP address on audit rows after 180 days, or at its next run once that person has deleted their account.
+**Retention (automatic).** The hourly `data.retention_sweep` job deletes done jobs after 30 days, failed jobs after 90, and processed raw webhook receipts and realtime outbox events after 7 days. It never touches the kept SMS opt-outs (see above). Backup rows (v2.3-d, `message_fallbacks`) go after 30 days when their message never got a report, and after 400 when they ended; erasing the contact deletes them at once. Pending jobs and unprocessed receipts are never deleted. It also clears the IP address on audit rows after 180 days, or at its next run once that person has deleted their account.
 
 **Customer communication.** Confirm receipt, then confirm completion, stating what was deleted and what was retained and why. Do not include message content in emails.
 

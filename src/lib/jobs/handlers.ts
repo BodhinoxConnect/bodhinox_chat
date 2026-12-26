@@ -1071,6 +1071,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'sms.report')
       // v2.3-a: one signed delivery report, already reduced to ids and codes; a repeated or late one changes nothing.
       await (await import('@/lib/sms/reports')).handleSmsReportJob(accountId, job.payload);
+    else if (job.type === 'fallback.run')
+      // v2.3-d: one backup SMS for a WhatsApp message that certainly failed (id only); its step and its one intent make a retry harmless.
+      await (await import('@/lib/fallback/run')).handleFallbackRunJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'sequences.due')
       // Due sequence messages (Stage 5): claimed per subscription, 24-hour window re-checked before each send.
       await (await import('@/lib/sequences/jobs')).handleSequenceJob(accountId);

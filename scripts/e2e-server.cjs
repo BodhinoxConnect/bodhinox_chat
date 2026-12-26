@@ -141,6 +141,9 @@ process.env.SMS_ENABLED = 'true';
 process.env.NEXT_PUBLIC_SMS_ENABLED = 'true';
 process.env.SMS_CAMPAIGNS_ENABLED = 'true';
 process.env.NEXT_PUBLIC_SMS_CAMPAIGNS_ENABLED = 'true';
+// v2.3-d the backup SMS is off by default; e2e/sms-fallback.spec.ts needs it on. No worker runs here, so none goes out.
+process.env.SEND_FALLBACK_ENABLED = 'true';
+process.env.NEXT_PUBLIC_SEND_FALLBACK_ENABLED = 'true';
 // v2.3-c codes by SMS are off by default; e2e/sms-login-codes.spec.ts needs them on. The system has no SMS account here, so no sign-in code can go by SMS.
 process.env.MFA_SMS_CODE_ENABLED = 'true';
 process.env.NEXT_PUBLIC_MFA_SMS_CODE_ENABLED = 'true';

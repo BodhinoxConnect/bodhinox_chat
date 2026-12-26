@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { requestBroadcastCreation, type BroadcastVersionB, type LinkTags, type VariableMapping } from '@/lib/broadcast-create';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
 import type { MissingValueMode } from '@/lib/broadcasts/personalise-flag';
+import type { SavedFallback } from '@/lib/fallback/flag';
 import type { MessageTemplate } from '@/types';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 export type { AudienceConfig, CustomFieldFilter, CustomFieldOperator } from '@/lib/broadcast-audience';
@@ -39,6 +40,8 @@ interface BroadcastPayload {
   missingValues?: MissingValueMode;
   /** The CSV column with each person's own header file (v3.1-a). */
   headerMediaColumn?: string;
+  /** The backup SMS (v2.3-d). */
+  fallback?: SavedFallback;
 }
 
 export function useBroadcastSending() {
@@ -64,6 +67,7 @@ export function useBroadcastSending() {
         ...(payload.abTest ? { abTest: payload.abTest } : {}),
         ...(payload.missingValues ? { missingValues: payload.missingValues } : {}),
         ...(payload.headerMediaColumn ? { headerMediaColumn: payload.headerMediaColumn } : {}),
+        ...(payload.fallback ? { fallback: payload.fallback } : {}),
         ...(payload.template.status === 'PENDING' ? { whenApproved: true } : {}),
       });
       return id;

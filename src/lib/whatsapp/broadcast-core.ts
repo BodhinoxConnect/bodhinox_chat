@@ -57,7 +57,8 @@ import { resolveTemplateMediaParams } from '@/lib/whatsapp/template-media';
 import { isBusinessScopedUserId } from '@/lib/whatsapp/wa-identity';
 import type { MessageTemplate } from '@/types';
 import { findOrCreateContact } from '@/lib/api/v1/contacts';
-import { recordFailedRecipient } from '@/lib/broadcasts/failed-tags';
+import { recordFailedRecipient, recordSentRecipient } from '@/lib/broadcasts/failed-tags';
+import { sendFallbackEnabled } from '@/lib/fallback/flag';
 import { broadcastGuardKey, checkSendGuard, definitelyNotSent, loadActiveSendGuard, MARKETING_LIMIT_SKIP_MESSAGE, releaseSendGuard } from '@/lib/send-guard/guard';
 import { campaignFailureTagEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
@@ -782,6 +783,11 @@ export async function deliverBroadcast(
           unrecorded++;
         }
       }
+      if (options && sendFallbackEnabled()) {
+        await recordSentRecipient(options.accountId, recipient.recipientRowId, sentMessageId)
+          .catch(() => { throw new Error('Broadcast recipient persistence failed'); });
+        continue;
+      }
       const persisted = await db
         .from('broadcast_recipients')
         .update({
@@ -799,8 +805,8 @@ export async function deliverBroadcast(
       // intent to it sees the intent mid-flight (uncertain) and would otherwise overwrite it.
       // 131049 and 131026 are final for this recipient: a clear reason, and "Retry failed" skips them.
       const errorMessage = (uncertain ? null : finalRecipientMessage(errorCode)) ?? (lastError || 'Unknown error');
-      // With the campaign failure tag on (v1.3-p), the failure and the tag commit together.
-      if (options && !uncertain && campaignFailureTagEnabled()) {
+      // With the campaign failure tag (v1.3-p) or the backup SMS (v2.3-d) on, the failure commits together with them.
+      if (options && !uncertain && (campaignFailureTagEnabled() || sendFallbackEnabled())) {
         await recordFailedRecipient({ accountId: options.accountId, recipientId: recipient.recipientRowId, errorMessage, errorCode })
           .catch(() => { throw new Error('Broadcast recipient persistence failed'); });
         continue;

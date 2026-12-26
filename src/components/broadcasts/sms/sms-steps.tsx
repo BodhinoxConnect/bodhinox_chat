@@ -79,6 +79,18 @@ export function useSmsTemplates(): { templates: SmsTemplateDto[] | 'failed' | nu
   return { templates, retry: () => { setTemplates(null); setAttempt((n) => n + 1); } };
 }
 
+/** The workspace's own contact fields; null while they load, when they could not be read, and when nobody asks (`wanted`). */
+export function useCustomFields(wanted = true): { id: string; field_name: string }[] | null {
+  const [fields, setFields] = useState<{ id: string; field_name: string }[] | null>(null);
+  useEffect(() => {
+    if (!wanted) return;
+    let live = true;
+    createClient().from('custom_fields').select('id,field_name').order('field_name').then(({ data }) => { if (live) setFields(data as typeof fields); }, () => undefined);
+    return () => { live = false; };
+  }, [wanted]);
+  return fields;
+}
+
 export function SmsTemplateStep({ templates, chosen, admin, onChoose, onNext, onBack }: {
   templates: SmsTemplateDto[]; chosen: SmsTemplateDto | null; admin: boolean; onChoose: (template: SmsTemplateDto) => void; onNext: () => void; onBack: () => void;
 }) {
@@ -157,12 +169,7 @@ export function SmsValuesStep({ template, variables, onChange, csvColumns, sampl
   const tp = useTranslations('Broadcasts.wizard.personalize');
   const hints = useTranslations('Sms.test.hints');
   const errorText = useSmsErrorText();
-  const [fields, setFields] = useState<{ id: string; field_name: string }[]>([]);
-  useEffect(() => {
-    let live = true;
-    createClient().from('custom_fields').select('id,field_name').order('field_name').then(({ data }) => { if (live) setFields((data ?? []) as typeof fields); }, () => undefined);
-    return () => { live = false; };
-  }, []);
+  const fields = useCustomFields() ?? [];
   const set = (name: string, mapping: SmsMapping) => onChange({ ...variables, [name]: mapping });
   const mustStop = template.category === 'promotional' && !hasStopLink(variables);
 

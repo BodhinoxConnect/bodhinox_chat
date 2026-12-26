@@ -4302,7 +4302,8 @@
         "tapped": "Tocó «{reply}»",
         "savedAs": "Guardado como {key}",
         "reason": "Motivo: {reason}",
-        "next": "Siguiente: {step}"
+        "next": "Siguiente: {step}",
+        "backupSms": "WhatsApp rechazó este mensaje. En su lugar se inició el SMS de respaldo."
       },
       "emptyHint": "Cada vez que alguien inicie este flujo, la ejecución aparecerá aquí."
     },
@@ -10713,7 +10714,10 @@
       "smsStopLinkHost": "El enlace de baja en \"{name}\" va a una dirección distinta de la que permite esta plantilla. Usa una plantilla que permita enlaces a esta app.",
       "smsValueDoesNotFit": "El valor de \"{name}\" no encaja en esta plantilla.",
       "smsNoStopLink": "Un SMS promocional debe decir cómo darse de baja. Usa el enlace de baja o asegúrate de que el texto aprobado lo diga.",
-      "smsNoStopLinkAdmin": "Un SMS promocional debe decir cómo darse de baja. Usa el enlace de baja o pide a un administrador que active este flujo."
+      "smsNoStopLinkAdmin": "Un SMS promocional debe decir cómo darse de baja. Usa el enlace de baja o pide a un administrador que active este flujo.",
+      "smsNotPromotional": "Este mensaje de WhatsApp es de marketing, así que su SMS de respaldo necesita una plantilla promocional.",
+      "backupSmsInvalid": "El SMS de respaldo de este paso no está completo. Vuelve a configurarlo.",
+      "backupSmsOff": "El SMS de respaldo está desactivado en esta instalación. Este paso no envía ningún respaldo por ahora."
     },
     "automations": {
       "needsStep": "las automatizaciones activas necesitan al menos un paso",
@@ -19416,6 +19420,11 @@
       "deleteTitle": "¿Eliminar este archivo?",
       "deleteBody": "Saldrá de tu biblioteca. Si mensajes u otras funciones aún lo usan, el archivo se conserva para ellos.",
       "deleteUsedBody": "Tu tienda usa este archivo. Saldrá de la biblioteca y la tienda seguirá mostrándolo hasta que lo sustituyas allí."
+    },
+    "orderBackup": {
+      "title": "SMS de respaldo para mensajes de pedidos",
+      "help": "Si WhatsApp no puede entregar un mensaje de pedido, el cliente puede recibir un SMS en su lugar. Configúralo para cada mensaje.",
+      "productName": "Nombre del producto"
     }
   },
   "Payments": {
@@ -34532,6 +34541,36 @@
       "notice_stopped": "El aviso de la tienda se detuvo antes de poder enviar el SMS, por ejemplo porque se hizo el pedido o se cambió la regla.",
       "contact_blocked": "El contacto está bloqueado.",
       "no_consent": "La persona no ha aceptado recibir SMS promocionales."
+    },
+    "backup": {
+      "title": "Si WhatsApp no puede entregar, enviar un SMS",
+      "hint": "El SMS sale unos 2 minutos después de que WhatsApp informe de que no pudo entregar. En raros casos una persona recibe ambos mensajes.",
+      "marketingLimit": "También cuando el límite de marketing de Meta detuvo el mensaje",
+      "marketingLimitHint": "Meta limita cuántos mensajes de marketing recibe una persona de todas las empresas. Con esta opción activada, quienes superen ese límite reciben el SMS.",
+      "max": "Máximo de SMS a enviar",
+      "maxHint": "Al llegar a este número no salen más SMS de respaldo. Tu proveedor de SMS te los cobra y no cuentan en el límite de costo de esta campaña.",
+      "maxError": "Introduce un número entero del 1 al {max, number}.",
+      "noPromoTitle": "No hay ninguna plantilla de SMS promocional lista",
+      "noAccess": "Un SMS de respaldo necesita una plantilla de SMS y tu rol no tiene acceso a las plantillas. Pide a un administrador que lo permita.",
+      "templateGone": "Esta plantilla de SMS ya no se puede usar. Elige otra.",
+      "valueGone": "Este valor no se puede usar aquí. Elige otro.",
+      "emptyValue": "Una persona sin este valor no recibe ningún SMS.",
+      "stopAskAdmin": "Si el texto aprobado ya explica cómo darse de baja, un administrador tiene que confirmarlo y guardar esto.",
+      "switchedOff": "El SMS de respaldo no está disponible ahora. Desactívalo aquí para continuar.",
+      "incomplete": "El SMS de respaldo no está completo. Revísalo o desactívalo aquí.",
+      "people": "Hasta {count, plural, one {# persona puede} other {# personas pueden}} recibir un SMS desde tu propia cuenta de SMS.",
+      "line": "SMS de respaldo: {parts}",
+      "none": "ninguno todavía",
+      "counts": {
+        "waiting": "{count, number} en espera",
+        "sent": "{count, number} enviados",
+        "delivered": "{count, number} entregados",
+        "failed": "{count, number} fallidos",
+        "needs_review": "{count, plural, one {# por revisar} other {# por revisar}}",
+        "not_sent": "{count, number} no enviados"
+      },
+      "noTap": "El SMS no tiene botones de respuesta, así que el flujo termina para quienes lo reciben en su lugar. Define un tiempo de espera y su paso siguiente, y el flujo continuará para ellos.",
+      "failedPath": "Si la ruta de fallo está conectada y WhatsApp rechaza el mensaje en el momento, se ejecuta esa ruta en lugar del SMS. Si el fallo se notifica más tarde, sale el SMS."
     }
   },
   "ChatTools": {

@@ -26,6 +26,10 @@ import { campaignAbTestEnabled } from './ab-test-flag';
 import { campaignListToolsEnabled } from './list-tools-flag';
 import { campaignCostCapEnabled, COST_CAP_LIMITS } from './cost-cap-flag';
 import { inrPriceExists } from './cost-cap';
+import { fallbackMaxSchema, parseCampaignFallback } from './campaign-fallback';
+import { checkFallbackInput } from '@/lib/fallback/save';
+import { countsAsMarketing } from '@/lib/fallback/rule';
+import { sendFallbackEnabled } from '@/lib/fallback/flag';
 import { campaignFallbackValuesEnabled, campaignMediaPerPersonEnabled, MISSING_VALUE_SKIP_MESSAGE, type MissingValueMode } from './personalise-flag';
 import { PERSON_MEDIA_MESSAGES, personMediaLinkProblem } from './person-media';
 import { isMediaHeaderKind } from '@/lib/whatsapp/media-header-types';
@@ -120,6 +124,8 @@ const inputSchema=z.object({
   missingValues:z.enum(['skip','send_empty']).optional(),
   /** The CSV column with each person's own header picture or file (CAMPAIGN_MEDIA_PER_PERSON_ENABLED, lib/broadcasts/person-media). */
   headerMediaColumn:z.string().trim().min(1).max(64).optional(),
+  /** The backup SMS (SEND_FALLBACK_ENABLED); ./campaign-fallback reads and checks it. */
+  fallback:z.unknown().optional(),
 }).strict();
 export type CampaignInput=z.infer<typeof inputSchema>;
 const FIELD_COLUMNS={name:Prisma.sql`c.name`,phone:Prisma.sql`c.phone`,email:Prisma.sql`c.email`,company:Prisma.sql`c.company`};
@@ -270,10 +276,10 @@ export function csvSendRows(audience:CampaignInput['audience'],mediaColumn?:stri
  * applies (so the count matches what is sent). Read-only: a CSV row counts unless its number belongs to an
  * existing contact that the rules leave out (a new number becomes a fresh contact at creation).
  */
-export async function campaignReach(scope:TenantContext,raw:unknown):Promise<{count:number;timeZone:string;dailyLimit:DailyLimit|null}>{
-  const parsed=z.object({audience:audienceSchema,whatsappConfigId:z.string().uuid().optional()}).strict().safeParse(raw);
+export async function campaignReach(scope:TenantContext,raw:unknown):Promise<{count:number;timeZone:string;dailyLimit:DailyLimit|null;fallbackPeople?:number}>{
+  const parsed=z.object({audience:audienceSchema,whatsappConfigId:z.string().uuid().optional(),fallbackMax:fallbackMaxSchema.optional()}).strict().safeParse(raw);
   if(!parsed.success)invalid('Invalid campaign configuration');
-  const {audience}=parsed.data;
+  const {audience,fallbackMax}=parsed.data;
   if(audience.type!=='csv'&&audience.allowDuplicates)invalid('Duplicates can only be allowed for a CSV audience');
   return withTenant(scope,async tx=>{
     const timeZone=await workspaceTimezone(tx,scope.accountId);
@@ -290,7 +296,9 @@ export async function campaignReach(scope:TenantContext,raw:unknown):Promise<{co
       const [{n}]=await tx.$queryRaw<{n:number}[]>(Prisma.sql`SELECT count(*)::int AS n FROM (SELECT 1 FROM ${from} WHERE ${where} LIMIT ${CAMPAIGN_LIMITS.recipients+1}) m`);
       count=n;
     }
-    return {count,timeZone,dailyLimit:await numberDailyLimit(tx,scope.accountId,parsed.data.whatsappConfigId??null)};
+    return {count,timeZone,dailyLimit:await numberDailyLimit(tx,scope.accountId,parsed.data.whatsappConfigId??null),
+      // "Up to N people may get an SMS" (v2.3-d): everybody could fail, but no more than the maximum get one.
+      ...(fallbackMax&&sendFallbackEnabled()?{fallbackPeople:Math.min(count,fallbackMax)}:{})};
   },getWorkerPrisma());
 }
 
@@ -418,6 +426,7 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
   if(input.utm&&Object.values(input.utm).some(Boolean)&&!campaignListToolsEnabled())invalid('Link tags are not available');
   // Refused, never ignored: ignoring it would send without the cap the member set.
   if(input.costCap&&!campaignCostCapEnabled())invalid('Cost caps are not available');
+  const fallback=parseCampaignFallback(input.fallback);
   const mappings=[...Object.values(input.variables),...Object.values(abTest?.variables??{})];
   // Refused, never ignored: ignoring them would send people an empty value or everyone the same file.
   const fallbackOn=campaignFallbackValuesEnabled();
@@ -469,7 +478,8 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     if(Object.keys(input.variables).length!==keys.length||keys.some(key=>!Object.hasOwn(input.variables,key)))invalid('Variable mappings must match every template body placeholder');
     const extras=parseCampaignSendExtras(input.sendExtras,(scheduledAt??now).getTime());
     if(!extras.ok)invalid(extras.error);
-    const fieldIds=[...keys.flatMap(key=>input.variables[key].type==='custom_field'?[input.variables[key].value]:[]),...(input.audience.customField?[input.audience.customField.fieldId]:[])];
+    const fieldIds=[...keys.flatMap(key=>input.variables[key].type==='custom_field'?[input.variables[key].value]:[]),...(input.audience.customField?[input.audience.customField.fieldId]:[]),
+      ...Object.values(fallback?.rule.steps[0].values??{}).flatMap(v=>v.type==='custom_field'?[v.value]:[])];
     await assertOwnedIds(tx,scope.accountId,'tags',[...(input.audience.tagIds??[]),...(input.audience.excludeTagIds??[])]);
     await assertOwnedIds(tx,scope.accountId,'custom_fields',fieldIds);
     // Each person's own file: the campaign itself has no header link, so nobody can get a shared one instead of theirs.
@@ -502,6 +512,8 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     if(abTest&&awaiting)invalid('An A/B test needs approved templates; this one is still in review');
     const versionB=abTest?await checkVersionB(tx,scope.accountId,abTest,{template,variables:input.variables,extras:extras.value,headerMediaUrl},numberId??input.whatsappConfigId,(scheduledAt??now).getTime()):null;
     if(versionB?.tracked&&!trackedA)await requireTracking();
+    // Both versions of an A/B test have one category.
+    const fallbackRule=fallback?await checkFallbackInput(tx,scope.accountId,role,fallback,countsAsMarketing(template.category)):null;
     const holdout=abTest?.holdout??null;
     if(holdout&&versionB){
       if(holdout.metric==='click'&&!(trackedA&&versionB.tracked))invalid('Both versions need a tracked link button to choose the winner by clicks');
@@ -543,11 +555,11 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     // A concurrent create with the same request id waits on the unique index; the loser returns the winner's campaign.
     const broadcasts=await tx.$queryRaw<{id:string}[]>`INSERT INTO broadcasts(account_id,user_id,name,template_name,template_language,template_variables,audience_filter,status,scheduled_at,total_recipients,tracked_url,whatsapp_config_id,client_request_id,
         skip_recent_days,send_window_start,send_window_end,send_window_time_zone,csv_consent_user_id,csv_consent_at,paused_at,pause_reason,awaiting_template_category,awaiting_header_media_url,awaiting_header_type,
-        failed_tag_id,failed_tag_invalid_only,utm_source,utm_medium,utm_campaign,cost_cap_minor,missing_value_mode,person_media_kind)
+        failed_tag_id,failed_tag_invalid_only,utm_source,utm_medium,utm_campaign,cost_cap_minor,missing_value_mode,person_media_kind,fallback_rule,fallback_max)
       VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,${input.name},${template.name},${template.language||'en_US'},${storedVariables(input.variables,extras.value)}::jsonb,${JSON.stringify(audienceFilter)}::jsonb,${awaiting?'paused':scheduledAt?'scheduled':'sending'},${scheduledAt},0,${trackedUrl},${numberId}::uuid,${input.clientRequestId??null}::uuid,
         ${input.audience.skipRecentDays??0}::smallint,${window?.start??null}::smallint,${window?.end??null}::smallint,${window?.timeZone??null},${csvConsent?scope.userId:null}::uuid,${csvConsent?now:null}::timestamptz,
         ${awaiting?now:null}::timestamptz,${awaiting?'awaiting_template':null},${awaiting?template.category??null:null},${chosenMedia},${awaiting?template.header_type||'none':null},
-        ${failedTag?.tagId??null}::uuid,${failedTag?.onlyNotOnWhatsapp===true},${utm?.source??null},${utm?.medium??null},${utm?.campaign??null},${input.costCap?.capMinor??null}::bigint,${missingMode},${personMediaKind})
+        ${failedTag?.tagId??null}::uuid,${failedTag?.onlyNotOnWhatsapp===true},${utm?.source??null},${utm?.medium??null},${utm?.campaign??null},${input.costCap?.capMinor??null}::bigint,${missingMode},${personMediaKind},${fallbackRule&&JSON.stringify(fallbackRule)}::jsonb,${fallbackRule?fallback!.max:null}::int)
       ON CONFLICT (account_id,client_request_id) DO NOTHING RETURNING id`;
     if(!broadcasts[0]){
       const winner=await existingCampaign(tx,scope.accountId,input.clientRequestId);
@@ -621,6 +633,9 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
       WHERE r.account_id=${scope.accountId}::uuid AND r.broadcast_id=${id}::uuid AND length(p)>1024) AS found`;
     if(tooLong.found)invalid('A resolved template value exceeds 1024 characters');
     await tx.$executeRaw`UPDATE broadcasts SET total_recipients=${total} WHERE id=${id}::uuid`;
+    if(fallbackRule&&fallback!.optOutInText)
+      await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
+        VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,'campaigns.sms_opt_out_in_text',${id},${JSON.stringify({broadcast_id:id,template_id:fallbackRule.steps[0].template_id})}::jsonb)`;
     if(awaiting){
       await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
         VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,'campaigns.awaiting_template',${id},${JSON.stringify({broadcast_id:id,template_id:template.id})}::jsonb)`;

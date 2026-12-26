@@ -1,4 +1,4 @@
-// v2.3-b: the one SMS of a flow step or a store-event rule. The row and its sms.send job are written together, then the SMS is sent at once, so
+// v2.3-b: the one SMS of a flow step, a store-event rule or a backup (v2.3-d). The row and its sms.send job are written together, then the SMS is sent at once, so
 // the caller learns of a refusal. The job (only with onHold 'queue') is the safety net: it goes on where a crash, "too many calls" or closed hours
 // stopped us, and it is what "Send again" in Needs review runs. Every check of consent, hours, limit and template is sendSms's own.
 //
@@ -25,11 +25,14 @@ export interface AutomatedSmsInput {
   stopLinks: readonly string[];
   /** Variables whose value the customer may have chosen: checked more strictly (render.ts). */
   customerValues: readonly string[];
-  source: 'flow' | 'store_rule';
-  /** The flow run, or the store event. */
+  source: 'flow' | 'store_rule' | 'fallback';
+  /** The flow run, the store event or the backup. */
   sourceRef: string;
   /** The dispatchOnce key: one SMS per key, ever. */
   key: string;
+  /** The name of its place in the weekly limit when that is not `key`: a backup uses the place of the WhatsApp message it replaces, and gives back only
+   * a place it took itself, also in an earlier turn (releaseRefusedSlot). */
+  guardKey?: string;
   /** What happens to an SMS that may not go now (hours, switch off, a template that waits for a test): 'queue' leaves it to its own job;
    * 'drop' makes no job: the caller asks again at that time with all its own checks, also after "too many calls". */
   onHold: 'queue' | 'drop';
@@ -52,6 +55,7 @@ type Row = { id: string; status: SmsStatus; reason: SmsReasonCode | null };
 export async function sendAutomatedSms(input: AutomatedSmsInput): Promise<AutomatedSmsOutcome> {
   assertLiveEffects('job');
   const { accountId, contactId, templateId, key } = input;
+  const guardKey = input.guardKey ?? key;
   const readRow = async () => (await smsWorkerTx(accountId, (tx) => tx.$queryRaw<Row[]>`
     SELECT id::text AS id, status, reason_code AS reason FROM sms_messages WHERE account_id=${accountId}::uuid AND intent_key=${key}`))[0];
 
@@ -65,10 +69,10 @@ export async function sendAutomatedSms(input: AutomatedSmsInput): Promise<Automa
     if (promotional) {
       // Only the weekly limit, which SMS shares with WhatsApp marketing: sendSms holds an SMS for the quiet hours itself.
       const guard = await loadActiveSendGuard(accountId, tx);
-      const verdict = await checkSendGuard({ accountId, contactId, category: 'MARKETING', key, source: input.source, tx,
+      const verdict = await checkSendGuard({ accountId, contactId, category: 'MARKETING', key: guardKey, source: input.source === 'fallback' ? 'campaign' : input.source, tx,
         guard: guard && { ...guard, settings: { ...guard.settings, quietHoursEnabled: false } } });
       if (verdict.kind === 'skip') return 'limit' as const;
-      reserved = verdict.kind === 'allow' && verdict.reserved;
+      reserved = verdict.kind === 'allow' && (input.guardKey ? verdict.taken === true : verdict.reserved);
     }
     const values: Record<string, string> = { ...input.values };
     for (const name of input.stopLinks) values[name] = await smsStopLink(tx, accountId, contactId);
@@ -111,7 +115,7 @@ export async function sendAutomatedSms(input: AutomatedSmsInput): Promise<Automa
       // nothing would tell that an attempt may have arrived. So does its place in the limit.
       if (await smsWorkerTx(accountId, (tx) => tx.$executeRaw`DELETE FROM sms_messages WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status='queued'
         AND NOT EXISTS (SELECT 1 FROM outbound_intents WHERE account_id=${accountId}::uuid AND (idempotency_key=${`${accountId}:${key}`}
-          OR starts_with(idempotency_key, ${`${accountId}:${key}#reviewed:`})))`) && ready.reserved) await releaseSendGuard(accountId, key);
+          OR starts_with(idempotency_key, ${`${accountId}:${key}#reviewed:`})))`) && ready.reserved) await releaseSendGuard(accountId, guardKey);
       return { kind: 'waits', until, busy: false };
     }
     if (error instanceof SmsRefusedError && error.code === 'rate_limited') {
@@ -124,6 +128,6 @@ export async function sendAutomatedSms(input: AutomatedSmsInput): Promise<Automa
   }
   await ownJob({ doneNow: true });
   if (status && status !== 'failed' && status !== 'skipped') return { kind: 'sent' };
-  if (ready.reserved) await releaseRefusedSlot(accountId, row.id);
+  if (ready.reserved || input.guardKey) await releaseRefusedSlot(accountId, row.id);
   return { kind: 'refused', reason: (await readRow())?.reason ?? 'internal_error' };
 }
