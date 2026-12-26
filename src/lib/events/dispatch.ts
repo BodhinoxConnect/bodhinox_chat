@@ -86,7 +86,7 @@ export async function handleEventDispatchJob(accountId: string, payload: Record<
       }),
     }));
     if (await stillFailed()) await dispatchOnce(accountId, `${key}:flows`, async () => ({
-      started: await startFlowsForEvent({ accountId, event, conversationId }),
+      started: await startFlowsForEvent({ accountId, event, conversationId, intentKey: `${key}:flows` }),
     }));
   }
 

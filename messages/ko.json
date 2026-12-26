@@ -4911,6 +4911,7 @@
       "triggerPaymentReceivedTitle": "결제 수신",
       "triggerPaymentFailedTitle": "결제 실패",
       "triggerPaymentFailedHint": "같은 채팅에서 다른 플로우가 아직 실행 중이면 이 플로우는 시작되지 않습니다. 예를 들어 결제 링크를 보내고 결제를 기다리는 플로우가 그렇습니다. 그때도 메시지를 보내야 한다면 규칙을 사용하세요.",
+      "triggerInstagramOrderHint": "주문 또는 결제가 속한 Instagram 채팅에서 시작됩니다. Instagram은 고객의 마지막 메시지 후 24시간 이내에만 메시지를 허용하며, 주문이 발송되거나 배송 완료될 때는 이 시간이 지난 경우가 많습니다. 시간이 지났거나 Instagram 채팅이 없으면 WhatsApp 플로우가 있는 경우 그 플로우가 대신 사용됩니다.",
       "triggerRefundCompletedTitle": "환불 완료",
       "triggerFormSubmittedTitle": "양식 제출",
       "triggerDealStageChangedTitle": "리드 단계 변경",

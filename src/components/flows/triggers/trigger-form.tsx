@@ -23,6 +23,7 @@ import {
 } from "./ig-trigger-fields";
 import { ContactCreatedTriggerFields, OutsideHoursTriggerFields, TagAddedTriggerFields } from "./event-trigger-fields";
 import { EventTriggerFilters } from "@/components/automations/event-trigger-filters";
+import { isInstagramOrderTrigger } from "@/lib/channels/capabilities";
 import { isEventTriggerType } from "@/lib/events/types";
 import { RULES_INTO_FLOWS_TRIGGERS } from "@/lib/flows/types";
 import { useRulesIntoFlows } from "@/hooks/use-rules-into-flows";
@@ -107,6 +108,15 @@ export function isRulesIntoFlowsTrigger(type: FlowTriggerType): boolean {
 export function TriggerForm(props: Parameters<typeof TriggerFields>[0]) {
   const { enabled, loading } = useRulesIntoFlows();
   const t = useTranslations("Flows.triggers.rulesIntoFlows");
+  const tBuilder = useTranslations("Flows.builder");
+  if (props.instagramOnly && isInstagramOrderTrigger(props.type)) {
+    return (
+      <div className="space-y-2 md:col-span-2">
+        <TriggerFields {...props} />
+        <p className="text-xs text-muted-foreground" data-testid="instagram-order-hint">{tBuilder("triggerInstagramOrderHint")}</p>
+      </div>
+    );
+  }
   if (!isRulesIntoFlowsTrigger(props.type)) return <TriggerFields {...props} />;
   return (
     <div className="space-y-2 md:col-span-2" data-testid="rules-into-flows-trigger">

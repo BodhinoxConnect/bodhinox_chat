@@ -316,13 +316,15 @@ export function nodeTypesForScope(scope: FlowChannelScope | null | undefined): N
  * The Rules-into-Flows triggers (P3 row 10a, forms in row 10c) join only while
  * the workspace's switch is on (useRulesIntoFlows().enabled); off or still
  * loading, the picker is exactly as before. "Payment failed" and "Refund completed" the same way, while
- * `paymentEvents` (PAYMENT_EVENT_TRIGGERS_ENABLED, from the workspace's channel state) is on.
+ * `paymentEvents` (PAYMENT_EVENT_TRIGGERS_ENABLED, from the workspace's channel state) is on. Instagram offers the order and
+ * payment triggers only while `instagramOrders` (INSTAGRAM_ORDER_FLOWS_ENABLED, from the same state) is on.
  */
-export function triggerTypesForScope(scope: FlowChannelScope | null | undefined, rulesIntoFlows = false, paymentEvents = false): BuilderState["trigger_type"][] {
+export function triggerTypesForScope(scope: FlowChannelScope | null | undefined, rulesIntoFlows = false, paymentEvents = false,
+  instagramOrders = false): BuilderState["trigger_type"][] {
   const channels = scopeChannels(scope);
   return BUILDER_TRIGGERS.filter((trigger) => (rulesIntoFlows || !isRulesIntoFlows(trigger))
     && (paymentEvents || !isPaymentEventTrigger(trigger))
-    && channels.every((channel) => triggerAvailableOn(trigger, channel)));
+    && channels.every((channel) => triggerAvailableOn(trigger, channel, { instagramOrders })));
 }
 
 /** The section a flow opens in when the page does not say: its own channel, WhatsApp for a legacy 'any' flow. */
@@ -653,8 +655,11 @@ export function FlowEditorProvider({
   const nodeTypes = useMemo(() => placeableNodeTypes(nodeTypesForScope(channelScope), commentTrigger, state.nodes),
     [channelScope, commentTrigger, state.nodes]);
   const { enabled: rulesIntoFlows } = useRulesIntoFlows();
-  const paymentEvents = useWorkspaceChannels().data?.paymentEvents === true;
-  const triggerTypes = useMemo(() => triggerTypesForScope(channelScope, rulesIntoFlows, paymentEvents), [channelScope, rulesIntoFlows, paymentEvents]);
+  const { data: channelState } = useWorkspaceChannels();
+  const paymentEvents = channelState?.paymentEvents === true;
+  const instagramOrders = channelState?.instagramOrders === true;
+  const triggerTypes = useMemo(() => triggerTypesForScope(channelScope, rulesIntoFlows, paymentEvents, instagramOrders),
+    [channelScope, rulesIntoFlows, paymentEvents, instagramOrders]);
 
   // ---- Dirty tracking: history.seq counts edits; savedSeq is the seq the last save included. ----
   const seqRef = useRef(history.seq);
@@ -720,9 +725,9 @@ export function FlowEditorProvider({
           id: initialFlow.id,
         },
         state.nodes,
-        { consentV2, sendFailurePath, oneTimeCodes },
+        { consentV2, sendFailurePath, oneTimeCodes, instagramOrders },
       ).concat(connectChannelIssues(state.nodes, channelScope, connectTargets, (name, target) => tGoLive(target === "webchat" ? "connectsToWebchat" : "connectsToWhatsapp", { name }))),
-    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath, oneTimeCodes],
+    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath, oneTimeCodes, instagramOrders],
   );
   const canActivate = useMemo(
     () => issues.every((i) => i.severity !== "error"),

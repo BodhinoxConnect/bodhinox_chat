@@ -265,7 +265,7 @@ export async function listSellableVariants(q = ""): Promise<{ variants: Sellable
 
 /** Create a manual order: ids and quantities only; the server prices every line from the catalogue. */
 export async function createManualOrder(input: {
-  contact_id: string; lines: Array<{ variant_id: string; qty: number }>; note?: string | null; client_request_id: string;
+  contact_id: string; conversation_id?: string; lines: Array<{ variant_id: string; qty: number }>; note?: string | null; client_request_id: string;
 }): Promise<ApiResult<OrderDetail>> {
   return result(await post("/api/commerce/orders", input), "order");
 }

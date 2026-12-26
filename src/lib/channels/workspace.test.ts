@@ -259,6 +259,12 @@ describe('website chat state (V1.2, WEBCHAT_ENABLED)', () => {
     expect((await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { PAYMENT_EVENT_TRIGGERS_ENABLED: 'true' })).paymentEvents).toBe(true);
   });
 
+  it('adds instagramOrders: true only while INSTAGRAM_ORDER_FLOWS_ENABLED is exactly "true", with Instagram on (backlog 339)', async () => {
+    for (const env of [{}, { INSTAGRAM_ORDER_FLOWS_ENABLED: 'true' }, { INSTAGRAM_ENABLED: 'true', INSTAGRAM_ORDER_FLOWS_ENABLED: '1' }])
+      expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, env)).not.toHaveProperty('instagramOrders');
+    expect((await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { INSTAGRAM_ENABLED: 'true', INSTAGRAM_ORDER_FLOWS_ENABLED: 'true' })).instagramOrders).toBe(true);
+  });
+
   it('adds tickets: true only while CUSTOMER_TICKETS_ENABLED is exactly "true" (v2.2-d)', async () => {
     for (const env of [{}, { CUSTOMER_TICKETS_ENABLED: '1' }])
       expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, env)).not.toHaveProperty('tickets');
