@@ -12992,6 +12992,7 @@
       },
       "reasons": {
         "sms_no_phone": "O cliente não tem um número de celular indiano válido.",
+        "sms_too_late": "O SMS esperou tempo demais, então não foi enviado.",
         "sms_refused": "O SMS não foi enviado. Veja o motivo nas configurações de SMS, em SMS recentes.",
         "no_rule": "Nenhuma mensagem está configurada para este evento.",
         "rule_disabled": "A mensagem deste evento está desativada.",

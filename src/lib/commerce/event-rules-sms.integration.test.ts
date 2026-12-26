@@ -14,6 +14,7 @@ import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { saveShopifyRule } from '@/lib/integrations/shopify/rules';
 import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
+import { settleAbandonedSms } from '@/lib/sms/send';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureRole, type TenantFixture } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
@@ -63,6 +64,15 @@ describe.skipIf(!fixtureDatabaseUrls())('store rules by SMS (v2.3-b, real databa
   const row = async (id: string) => (await q('SELECT status, reason FROM commerce_events WHERE id=$1', [id]))[0];
   const messages = (id: string) => q<{ status: string; source: string }>('SELECT status, source FROM sms_messages WHERE source_ref=$1', [id]);
   const jobs = (id: string) => q<{ payload: Record<string, unknown>; run_at: Date; lane_key: string | null }>("SELECT payload, run_at, lane_key FROM jobs WHERE type='commerce.event_send' AND payload->>'eventId'=$1 ORDER BY created_at, run_at", [id]);
+
+  /** The hourly sweep, two hours after the last change of the waiting rows. */
+  const sweep = async (id: string) => {
+    await q('ALTER TABLE sms_messages DISABLE TRIGGER set_updated_at');
+    try { await q("UPDATE sms_messages SET updated_at=now() - interval '2 hours' WHERE source_ref=$1", [id]); } finally { await q('ALTER TABLE sms_messages ENABLE TRIGGER set_updated_at'); }
+    return settleAbandonedSms(a.accountId);
+  };
+  const CART = { event: 'checkout_abandoned', delayMinutes: 30, variableMap: { '1': 'customer_name', '2': 'stop_link' } };
+  const YES = { sms_opted_in_at: new Date('2027-01-01') };
 
   beforeAll(async () => {
     process.env.ENCRYPTION_KEY ??= 'ab'.repeat(32);
@@ -140,7 +150,8 @@ describe.skipIf(!fixtureDatabaseUrls())('store rules by SMS (v2.3-b, real databa
     expect(await row(e.id)).toEqual({ status: 'scheduled', reason: null });
     expect(await messages(e.id)).toEqual([]);
     const again = (await jobs(e.id)).at(-1)!;
-    expect((await jobs(e.id)).map((j) => j.lane_key)).toEqual([`sms:promo:${a.accountId}`, `sms:promo:${a.accountId}`]);
+    // The rule's own delay takes no place in the lane, only the wait for the hours does.
+    expect((await jobs(e.id)).map((j) => j.lane_key)).toEqual([null, `sms:promo:${a.accountId}`]);
     expect(again.run_at.getTime()).toBeGreaterThanOrEqual(new Date('2027-04-14T10:00:00+05:30').getTime());
     await run(e.id, NEXT_NOON);
     expect(sent).toHaveLength(1);
@@ -218,16 +229,120 @@ describe.skipIf(!fixtureDatabaseUrls())('store rules by SMS (v2.3-b, real databa
     expect(await row(e.id)).toEqual({ status: 'sent', reason: null });
   });
 
-  it('switched off: what waits stays waiting, no SMS rule can be made, and an existing one can be switched off', async () => {
+  it('a cart reminder by SMS is promotional only: on save, and again when it is sent', async () => {
+    const service = await template(a, { body: 'Your cart waits, {#alphanumeric#}. Stop: {#url#}', url_host: new URL(appOrigin()).hostname, variables: JSON.stringify([{ name: 'who', tag: 'alphanumeric' }, { name: 'stop', tag: 'url' }]) });
+    expect(await save({ ...CART, smsTemplateId: service })).toMatchObject({ status: 400, body: { code: 'sms_template_invalid' } });
+    const id = await promo();
+    expect(await save({ ...CART, smsTemplateId: id })).toMatchObject({ status: 200 });
+    const stopped = await event('checkout_abandoned', { ...YES, sms_opted_out_at: new Date('2027-02-01') });
+    // The template was changed after the rule was saved.
+    await q("UPDATE sms_templates SET category='service_implicit' WHERE id=$1", [id]);
+    await run(stopped.id, NIGHT);
+    expect(await row(stopped.id)).toEqual({ status: 'failed', reason: 'template_refused' });
+    expect(sent).toEqual([]);
+    expect(await save({ ...CART, smsTemplateId: id })).toMatchObject({ status: 400, body: { code: 'sms_template_invalid' } });
+    expect(await save({ ...CART, smsTemplateId: id, enabled: false })).toMatchObject({ status: 200 });
+  });
+
+  it('carts that wait for the delay of their rule do not push back the SMS held for the morning', async () => {
+    await save({ ...CART, smsTemplateId: await promo() });
+    const later = await event('checkout_abandoned', YES);
+    await q("UPDATE jobs SET run_at='2027-04-14T20:45:00+05:30' WHERE dedupe_key=$1", [`commerce:${later.id}`]);
+    // Still at the checkout at 20:20 of the next day's evening: the wait starts again from there.
+    const busy = await event('checkout_abandoned', YES, { cart_seen_at: Date.parse('2027-04-14T20:20:00+05:30') / 1000 });
+    await run(busy.id, NIGHT);
+    expect((await jobs(busy.id)).map((j) => j.lane_key)).toEqual([null, null]);
+    const held = await event('checkout_abandoned', YES);
+    await run(held.id, NIGHT);
+    expect((await jobs(held.id)).at(-1)!.run_at).toEqual(new Date('2027-04-14T10:00:00+05:30'));
+    // One that is held does take its place: the next goes after it.
+    const next = await event('checkout_abandoned', YES);
+    await run(next.id, NIGHT);
+    expect((await jobs(next.id)).at(-1)!.run_at.getTime()).toBeGreaterThan(Date.parse('2027-04-14T10:00:00+05:30'));
+  });
+
+  it('a notice that waited too long is not sent: a cart reminder after 24 hours, an order notice after 48', async () => {
+    const late = (id: string, hours: number) => q("UPDATE commerce_events SET scheduled_for=now() - $2 * interval '1 hour' WHERE id=$1", [id, hours]);
+    await save({ ...CART, smsTemplateId: await promo() });
+    await save({ smsTemplateId: await template(a), variableMap: MAP });
+    const [cart, order, oldCart, oldOrder] = [await event('checkout_abandoned', YES), await event(), await event('checkout_abandoned', YES), await event()];
+    await late(cart.id, 23); await late(order.id, 47); await late(oldCart.id, 25); await late(oldOrder.id, 49);
+    for (const e of [cart, order, oldCart, oldOrder]) await run(e.id);
+    for (const e of [cart, order]) expect(await row(e.id)).toEqual({ status: 'sent', reason: null });
+    for (const e of [oldCart, oldOrder]) expect(await row(e.id)).toEqual({ status: 'skipped', reason: 'sms_too_late' });
+    expect(sent).toHaveLength(2);
+    // The age counts from when it was first due, however often it was held since.
+    const held = await event('checkout_abandoned', YES);
+    const [{ due }] = await q<{ due: Date }>("UPDATE commerce_events SET scheduled_for=now() - interval '20 hours' WHERE id=$1 RETURNING scheduled_for AS due", [held.id]);
+    await run(held.id, NIGHT);
+    const again = (await jobs(held.id)).at(-1)!;
+    expect(again.payload).toEqual({ eventId: held.id, smsDue: due.getTime() });
+    await run(held.id, NIGHT, again.payload);
+    expect((await jobs(held.id)).at(-1)!.payload).toEqual(again.payload);
+    await run(held.id, NEXT_NOON, { smsDue: due.getTime() - 5 * 3_600_000 });
+    expect(await row(held.id)).toEqual({ status: 'skipped', reason: 'sms_too_late' });
+    expect(sent).toHaveLength(2);
+  });
+
+  it('"too many calls" just before the hours end: held for the night, kept by the sweep, and sent once in the morning', async () => {
+    await save({ ...CART, smsTemplateId: await promo() });
+    reply = () => answer(429, {});
+    const e = await event('checkout_abandoned', YES);
+    await run(e.id, '2027-04-13T20:59:00+05:30');
+    expect(sent).toHaveLength(1);
+    await run(e.id, '2027-04-13T21:00:00+05:30', { smsTries: 1 });
+    expect(await sweep(e.id)).toBe(0);
+    // The rule names another promotional template by the morning: the SMS follows it.
+    await save({ ...CART, smsTemplateId: await promo() });
+    reply = took;
+    await run(e.id, NEXT_NOON);
+    await run(e.id, NEXT_NOON);
+    expect(await row(e.id)).toEqual({ status: 'sent', reason: null });
+    expect(await messages(e.id)).toMatchObject([{ status: 'accepted' }]);
+    expect(await q('SELECT 1 FROM sms_messages m JOIN commerce_event_rules r ON r.sms_template_id=m.template_id WHERE m.source_ref=$1', [e.id])).toHaveLength(1);
+    expect(sent).toHaveLength(2);
+  });
+
+  it('"Send again" at night waits for the morning, is not swept away, and sends once', async () => {
+    await save({ ...CART, smsTemplateId: await promo() });
+    reply = () => ({ ok: false, error: 'timeout' });
+    const e = await event('checkout_abandoned', YES);
+    await expect(run(e.id)).rejects.toMatchObject({ name: 'UncertainDispatchError' });
+    const admin = { accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' as const };
+    const [item] = (await listNeedsReview(admin, { kind: 'store_event' })).items;
+    await resolveNeedsReview(admin, item.id, 'send_again');
+    reply = took;
+    // An admin asked for this one, so its age does not stop it.
+    await run(e.id, NIGHT, { smsDue: Date.now() - 72 * 3_600_000 });
+    expect(await sweep(e.id)).toBe(0);
+    await run(e.id, NEXT_NOON);
+    await run(e.id, NEXT_NOON);
+    expect(await row(e.id)).toEqual({ status: 'sent', reason: null });
+    expect(sent).toHaveLength(2);
+    // Without a job that will send it, a waiting row still ends.
+    const lost = await event('checkout_abandoned', YES);
+    reply = () => answer(429, {});
+    await run(lost.id);
+    await q("UPDATE jobs SET status='done' WHERE payload->>'eventId'=$1", [lost.id]);
+    expect(await sweep(lost.id)).toBe(1);
+  });
+
+  it('switched off: what waits ends as disabled, no SMS rule can be made, and an existing one can be switched off', async () => {
     const id = await template(a);
     await save({ smsTemplateId: id, variableMap: MAP });
     const e = await event();
     vi.stubEnv('SMS_CAMPAIGNS_ENABLED', '');
     await run(e.id);
-    expect(await row(e.id)).toEqual({ status: 'scheduled', reason: null });
+    expect(await row(e.id)).toEqual({ status: 'skipped', reason: 'disabled' });
+    expect(await jobs(e.id)).toHaveLength(1);
     expect(sent).toEqual([]);
     expect(await save({ event: 'order_paid', smsTemplateId: id, variableMap: MAP })).toMatchObject({ status: 400, body: { code: 'sms_off' } });
     expect(await save({ smsTemplateId: id, variableMap: MAP, enabled: false })).toMatchObject({ status: 200 });
+    // On again: nothing old goes out.
+    vi.stubEnv('SMS_CAMPAIGNS_ENABLED', 'true');
+    await save({ smsTemplateId: id, variableMap: MAP });
+    await run(e.id);
+    expect(sent).toEqual([]);
   });
 
   it('takes only a live, tested template of this workspace with every variable filled, from an admin', async () => {

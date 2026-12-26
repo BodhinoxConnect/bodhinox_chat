@@ -223,6 +223,7 @@ async function settleLastTurn(accountId: string, messageId: string): Promise<voi
  * The hourly retention sweep: rows whose job ended without settling them (the worker died in its last turn, so the job is failed or gone).
  * Never sends. A row with an open send record becomes unclear and waits under Needs review. An hour is far longer than any turn.
  * So a queued row must be written in one transaction with its sms.send job (as queueTestSms does); without one it ends here as failed after an hour.
+ * The job of a store rule's SMS is the one of its event (commerce/event-rules.ts), which can wait a whole night.
  */
 export async function settleAbandonedSms(accountId: string): Promise<number> {
   return smsWorkerTx(accountId, async (tx) => {
@@ -232,8 +233,9 @@ export async function settleAbandonedSms(accountId: string): Promise<number> {
       FROM sms_messages m LEFT JOIN outbound_intents i ON i.account_id=m.account_id AND i.idempotency_key=m.account_id::text || ':' || m.intent_key
       WHERE m.account_id=${accountId}::uuid AND m.status = ANY(${OPEN}) AND m.updated_at < now() - interval '1 hour'
         AND NOT (m.status='unclear' AND COALESCE(i.status IN ('dispatching','unknown'), false))
-        AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.tenant_id=m.account_id AND j.type=${SMS_SEND_JOB} AND j.status IN ('pending','running')
-          AND j.payload->>'messageId'=m.id::text)
+        AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.tenant_id=m.account_id AND j.status IN ('pending','running')
+          AND ((j.type=${SMS_SEND_JOB} AND j.payload->>'messageId'=m.id::text)
+            OR (m.source='store_rule' AND j.type='commerce.event_send' AND j.payload->>'eventId'=m.source_ref::text)))
       ORDER BY m.updated_at LIMIT 500 FOR UPDATE OF m`;
     for (const { id, intent } of rows) await settleAbandoned(tx, accountId, id, intent ?? undefined);
     if (rows.length) console.warn('[sms] rows without a job settled', { count: rows.length });

@@ -75,6 +75,9 @@ export async function sendAutomatedSms(input: AutomatedSmsInput): Promise<Automa
     const [row] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO sms_messages(account_id, contact_id, template_id, source, source_ref, intent_key)
       VALUES(${accountId}::uuid, ${contactId}::uuid, ${templateId}::uuid, ${input.source}, ${input.sourceRef}::uuid, ${key})
       ON CONFLICT (account_id, intent_key) DO NOTHING RETURNING id::text AS id`;
+    // A store rule that was kept after "too many calls" follows the template its rule has now.
+    if (!row && input.onHold === 'drop') await tx.$executeRaw`UPDATE sms_messages SET template_id=${templateId}::uuid
+      WHERE account_id=${accountId}::uuid AND intent_key=${key} AND status='queued' AND template_id<>${templateId}::uuid`;
     if (row && input.onHold === 'queue') await tx.$executeRaw`INSERT INTO jobs(type, tenant_id, payload, dedupe_key, lane_key, max_attempts, run_at)
       VALUES(${SMS_SEND_JOB}, ${accountId}::uuid, ${JSON.stringify({ messageId: row.id, sealed: encrypt(JSON.stringify({ values, customerValues: input.customerValues })) })}::jsonb,
         ${smsIntentKey(row.id)}, ${smsLaneKey(accountId, promotional ? 'promotional' : undefined)}, ${SMS_SEND_ATTEMPTS}, now() + ${TAKE_OVER_MS}::int * interval '1 millisecond')`;
@@ -103,8 +106,9 @@ export async function sendAutomatedSms(input: AutomatedSmsInput): Promise<Automa
         await ownJob({ at: until });
         return { kind: 'waits', until, busy: false };
       }
-      await smsWorkerTx(accountId, (tx) => tx.$executeRaw`DELETE FROM sms_messages WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status='queued'`);
-      await giveBack();
+      // With a send record (an earlier "too many calls") the row stays: without it that record reads as a final refusal. So does its place in the limit.
+      if (await smsWorkerTx(accountId, (tx) => tx.$executeRaw`DELETE FROM sms_messages WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status='queued'
+        AND NOT EXISTS (SELECT 1 FROM outbound_intents WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${key}`})`)) await giveBack();
       return { kind: 'waits', until, busy: false };
     }
     if (error instanceof SmsRefusedError && error.code === 'rate_limited') {
