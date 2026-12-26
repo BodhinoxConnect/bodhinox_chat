@@ -5804,7 +5804,8 @@
         "weight": "Parcela de contatos",
         "total": "Atribuído: {total}%",
         "totalInvalid": "As parcelas devem somar 100%.",
-        "limit": "Use de 2 a 6 caminhos."
+        "limit": "Use de 2 a {max} caminhos.",
+        "pathsMove": "Mudar os caminhos ou as parcelas leva alguns contatos para outro caminho, também com \"Mesmo caminho para o mesmo contato\"."
       },
       "smartDelay": {
         "title": "Esperar",
@@ -6299,6 +6300,10 @@
       "issueSavePhone": "A resposta de um visitante não pode ser salva como telefone do contato. Salve em outro campo ou não salve.",
       "issueOnSuccess": "As ações após uma resposta válida não são executadas no chat do site. Remova-as desta pergunta.",
       "issueAiGoals": "Metas de IA e tarefas que salvam respostas não funcionam no chat do site. Remova-as desta etapa."
+    },
+    "contactTimezone": {
+      "label": "Usar o fuso horário do contato",
+      "help": "Vem do país do número de telefone, só quando o país inteiro tem a mesma hora (por exemplo, Índia ou Alemanha). Nos outros casos, como EUA ou um contato sem número de telefone, vale o fuso horário desta etapa e, se não houver, o do espaço de trabalho."
     }
   },
   "Settings": {

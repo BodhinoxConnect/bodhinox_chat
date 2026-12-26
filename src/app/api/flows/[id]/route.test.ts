@@ -596,6 +596,13 @@ describe('the entry limit', () => {
     vi.stubEnv('FLOW_ENTRY_LIMIT_ENABLED', 'true');
     expect((await (await save({})).json()).entry_limit).toBe(true);
   });
+
+  it('A06: tells the builder about 12 paths and the contact time zone only while the switch is on', async () => {
+    vi.stubEnv('FLOW_STEP_OPTIONS_ENABLED', '');
+    expect((await (await save({})).json()).step_options).toBeUndefined();
+    vi.stubEnv('FLOW_STEP_OPTIONS_ENABLED', 'true');
+    expect((await (await save({})).json()).step_options).toBe(true);
+  });
 });
 
 // A05: a map pin step can be added only while FLOW_EXTRA_STEPS_ENABLED is on; one already in the draft stays.

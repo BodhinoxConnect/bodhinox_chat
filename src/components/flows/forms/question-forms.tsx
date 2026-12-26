@@ -29,7 +29,7 @@ import { conditionRules } from "@/lib/flows/conditions";
 import type { ConditionNodeConfig, ConditionRule, ConditionSubject, FlowChannelScope, FlowSaveTo } from "@/lib/flows/types";
 import type { BuilderNode } from "../shared";
 import { useOptionalFlowEditor } from "../flow-editor-state";
-import { FieldError, NextNodeRow, TextRow, useFieldIssue } from "./fields";
+import { ContactTimeZoneField, FieldError, NextNodeRow, TextRow, useFieldIssue } from "./fields";
 import { useCustomFields, useSegments, useSequences, useUserTags } from "./use-pickers";
 import { useWorkspaceFields } from "./variable-picker";
 import { ActionsEditor, readActions } from "./actions-form";
@@ -500,6 +500,7 @@ export function ConditionForm({ node, allNodes, onUpdateConfig, t, scope = "what
           </div>
         )}
       </div>
+      {usesClock && <ContactTimeZoneField node={node} onChange={(on) => onUpdateConfig({ contact_timezone: on ? true : undefined })} />}
 
       {rules.map((rule, i) => {
         const id = `${node.node_key}-rule-${i}`;

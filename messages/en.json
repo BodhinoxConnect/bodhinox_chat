@@ -5804,7 +5804,8 @@
         "weight": "Share of contacts",
         "total": "Assigned: {total}%",
         "totalInvalid": "The shares must add up to 100%.",
-        "limit": "Use 2 to 6 paths."
+        "limit": "Use 2 to {max} paths.",
+        "pathsMove": "Changing the paths or their shares moves some contacts to another path, also with \"Same path for the same contact\"."
       },
       "smartDelay": {
         "title": "Wait",
@@ -6299,6 +6300,10 @@
       "issueSavePhone": "A visitor's answer can't be saved as the contact's phone number. Save it to another field, or don't save it.",
       "issueOnSuccess": "Actions after a valid answer don't run on website chat. Remove them from this question.",
       "issueAiGoals": "AI goals and tasks that save replies don't run on website chat. Remove them from this step."
+    },
+    "contactTimezone": {
+      "label": "Use the contact's own time zone",
+      "help": "Taken from the country of the phone number, only when the whole country has the same time (for example India or Germany). For all others, such as the USA or a contact without a phone number, the time zone of this step counts, then the workspace's."
     }
   },
   "Settings": {

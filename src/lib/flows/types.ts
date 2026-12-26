@@ -532,6 +532,8 @@ export interface ConditionNodeConfig extends Partial<ConditionRule> {
   rules?: ConditionRule[];
   /** IANA timezone for `time` / `date` rules; defaults to UTC. */
   timezone?: string;
+  /** A06: `time` / `date` rules read the contact's own clock when their number decides it (contact-time-zone.ts), else `timezone`. */
+  contact_timezone?: boolean;
   /** Node to advance to when the predicate evaluates true. */
   true_next: string;
   /** Node to advance to when it evaluates false. */
@@ -868,7 +870,7 @@ export interface RandomizerPath {
 }
 
 /**
- * Splits traffic over 2–6 paths whose weights total 100. `sticky` keeps a
+ * Splits traffic over 2–12 paths whose weights total 100. `sticky` keeps a
  * contact on the same path (hash of contact id and node key); otherwise the
  * pick is written to the run before advancing so a replay follows it.
  */
@@ -905,6 +907,8 @@ export interface SmartDelayNodeConfig {
   offset_minutes?: number;
   send_window?: SendWindow;
   timezone?: string;
+  /** A06: the contact's own time zone when their number decides it (contact-time-zone.ts), else `timezone`. `date` is then wall time without a zone. */
+  contact_timezone?: boolean;
   next_node_key: string;
 }
 
@@ -936,7 +940,9 @@ export const FLOW_STEP_LIMITS = {
   actionsMax: 10,
   notifyNoteChars: 500,
   randomizerPathsMin: 2,
-  randomizerPathsMax: 6,
+  randomizerPathsMax: 12,
+  /** The most paths while FLOW_STEP_OPTIONS_ENABLED (A06) is off. */
+  randomizerPathsMaxOff: 6,
   smartDelayMaxDays: 365,
   sheetColumns: 26,
 } as const;

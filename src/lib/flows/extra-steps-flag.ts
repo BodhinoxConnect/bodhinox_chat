@@ -31,6 +31,14 @@ export function flowManageToolsEnabled(env: Record<string, string | undefined> =
   return env.FLOW_MANAGE_TOOLS_ENABLED === 'true';
 }
 
+/**
+ * FLOW_STEP_OPTIONS_ENABLED (A06): a random split with 7 to 12 paths, and the contact's own time zone in a step. Off, no more
+ * than 6 paths can be published (a live flow with more goes on) and the time zone tick is ignored.
+ */
+export function flowStepOptionsEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.FLOW_STEP_OPTIONS_ENABLED === 'true';
+}
+
 /** INBOX_START_AUTOMATION_ENABLED: a member starts a flow, rule or sequence from the chat. Off, the route answers 404 and queued starts end. */
 export function inboxStartAutomationEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.INBOX_START_AUTOMATION_ENABLED === 'true';

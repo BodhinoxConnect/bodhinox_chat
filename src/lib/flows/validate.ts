@@ -145,6 +145,8 @@ export interface FlowValidationContext {
   adComments?: boolean;
   /** A05: FLOW_EXTRA_STEPS_ENABLED, given by the server where a flow goes live. False refuses a map pin step, "skip if known" and "returning customer". */
   extraSteps?: boolean;
+  /** A06: FLOW_STEP_OPTIONS_ENABLED, given by the server where a flow goes live and by the builder. False refuses a random split with more than 6 paths. */
+  stepOptions?: boolean;
   /** v2.3-b: SMS_CAMPAIGNS_ENABLED, given by the server where a flow goes live. False refuses a Send SMS step. */
   smsSteps?: boolean;
   /** v2.3-b: given by the server where a flow goes live: the workspace's own SMS templates. A step that names any other is an error. */
@@ -243,7 +245,7 @@ export function validateFlowForActivation(
   for (const n of nodes) {
     issues.push(...validateNode(n, keys), ...timingIssues(n, keys, runTimeoutHours), ...igNodeIssues(n, keys));
     // Stage 5 steps and settings (stage5-validation.ts).
-    issues.push(...stage5NodeIssues(n, keys, { flowId: flow.id, channelScope: flow.channel_scope, consentV2: context.consentV2 }),
+    issues.push(...stage5NodeIssues(n, keys, { flowId: flow.id, channelScope: flow.channel_scope, consentV2: context.consentV2, stepOptions: context.stepOptions }),
       ...buyButtonIssues(n, context.caps ? context.caps.payments === true : undefined));
     issues.push(...sendFailureIssues(n, keys, context.sendFailurePath === true));
     if (n.node_type === "send_location" && context.extraSteps === false)
@@ -1280,6 +1282,7 @@ function validateNode(
         match?: unknown;
         rules?: unknown;
         timezone?: unknown;
+        contact_timezone?: unknown;
         true_next?: string;
         false_next?: string;
       } & Partial<Record<keyof ConditionRule, unknown>>;
@@ -1298,6 +1301,8 @@ function validateNode(
           cfg.timezone !== undefined && !isValidTimeZone(cfg.timezone)) {
         issues.push({ severity: 'error', scope: 'node', node_key: node.node_key, field: 'timezone', message: t('conditionBadTimezone') });
       }
+      if (cfg.contact_timezone !== undefined && typeof cfg.contact_timezone !== "boolean")
+        issues.push({ severity: 'error', scope: 'node', node_key: node.node_key, field: 'contact_timezone', message: t('conditionBadTimezone') });
       for (const branch of ["true_next", "false_next"] as const) {
         const key = cfg[branch];
         if (!key) {

@@ -4,7 +4,7 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
 import { igAdCommentsEnabled } from '@/lib/instagram/config';
 import { flowSendFailurePathEnabled } from '@/lib/flows/send-failure-flag';
-import { flowEntryLimitEnabled, flowExtraStepsEnabled, flowStepGatedOff } from '@/lib/flows/extra-steps-flag';
+import { flowEntryLimitEnabled, flowExtraStepsEnabled, flowStepGatedOff, flowStepOptionsEnabled } from '@/lib/flows/extra-steps-flag';
 import { FLOW_ENTRY_LIMIT_MAX_HOURS, validEntryLimit } from '@/lib/flows/fallback';
 import { flowPhoneCanvasEnabled } from '@/lib/flows/phone-canvas-flag';
 import { parseChannelScope, validateFlowForActivation } from '@/lib/flows/validate';
@@ -88,6 +88,7 @@ const builderSwitches = () => ({
   ...(flowPhoneCanvasEnabled() ? { phone_canvas: true } : {}),
   ...(flowExtraStepsEnabled() ? { extra_steps: true } : {}),
   ...(flowEntryLimitEnabled() ? { entry_limit: true } : {}),
+  ...(flowStepOptionsEnabled() ? { step_options: true } : {}),
 });
 
 /**
@@ -119,6 +120,7 @@ const builderSwitches = () => ({
  * step_not_enabled) and keeps the ones the draft already has.
  * A05: and `entry_limit: true` while FLOW_ENTRY_LIMIT_ENABLED is on. A wrong `fallback_policy.entry_limit` is refused
  * (400 entry_limit_invalid) whatever the switch says.
+ * A06: and `step_options: true` while FLOW_STEP_OPTIONS_ENABLED is on (7 to 12 paths, the contact's own time zone).
  * v2.2-c: and `phone_canvas: true` while FLOW_PHONE_CANVAS_ENABLED is on (the canvas on a phone).
  *
  * All three require a signed-in caller who owns the flow. Flows is in
@@ -357,7 +359,7 @@ export async function PUT(
       fallback_policy: body.fallback_policy ?? flow.fallback_policy,
       channel_scope: channelScope ?? flow.channel_scope,
       id,
-    }, (existing.data ?? []) as FlowNodeRow[], { consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), extraSteps: flowExtraStepsEnabled(), smsSteps: smsCampaignsEnabled(), smsTemplates, smsNeedsStopLink: !hasMinRole(role, 'admin') });
+    }, (existing.data ?? []) as FlowNodeRow[], { consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), extraSteps: flowExtraStepsEnabled(), stepOptions: flowStepOptionsEnabled(), smsSteps: smsCampaignsEnabled(), smsTemplates, smsNeedsStopLink: !hasMinRole(role, 'admin') });
     if (issues.some((issue) => issue.severity === 'error')) {
       return NextResponse.json({ error: t('flows.cannotSaveActive'), issues }, { status: 422 });
     }

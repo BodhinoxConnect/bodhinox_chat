@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The Randomizer step (Stage 5): 2 to 6 paths (A, B, …), each a share of
+ * The Randomizer step (Stage 5): 2 to 12 paths (A, B, …; 6 while FLOW_STEP_OPTIONS_ENABLED is off), each a share of
  * contacts and its own next step; the shares must total 100. "Same path for
  * the same contact" keeps a contact on one path (the engine hashes contact
  * and step); off, each run picks at random and the pick is stored in the run.
@@ -15,10 +15,12 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { FLOW_STEP_LIMITS, type RandomizerPath } from "@/lib/flows/types";
 import type { BuilderNode } from "../shared";
+import { useOptionalFlowEditor } from "../flow-editor-state";
 import { NodeKeySelect } from "./fields";
 
 type Patch = (patch: Record<string, unknown>) => void;
-const PATH_IDS = ["A", "B", "C", "D", "E", "F"] as const;
+const PATH_IDS = [..."ABCDEFGHIJKL"];
+const MAX_OFF: number = FLOW_STEP_LIMITS.randomizerPathsMaxOff;
 
 export function readPaths(value: unknown): RandomizerPath[] {
   return (Array.isArray(value) ? value : []).filter((p): p is RandomizerPath =>
@@ -30,16 +32,16 @@ export function readPaths(value: unknown): RandomizerPath[] {
 }
 
 /** Sum of the shares, and whether it is exactly 100 with every share a whole 0–100. */
-export function randomizerTotal(paths: readonly RandomizerPath[]): { total: number; valid: boolean } {
+export function randomizerTotal(paths: readonly RandomizerPath[], max = MAX_OFF): { total: number; valid: boolean } {
   const total = paths.reduce((sum, p) => sum + p.weight, 0);
-  const valid = paths.length >= FLOW_STEP_LIMITS.randomizerPathsMin && paths.length <= FLOW_STEP_LIMITS.randomizerPathsMax &&
+  const valid = paths.length >= FLOW_STEP_LIMITS.randomizerPathsMin && paths.length <= max &&
     paths.every((p) => Number.isInteger(p.weight) && p.weight >= 0 && p.weight <= 100) && total === 100;
   return { total, valid };
 }
 
 /** Adds the next free letter, taking its share from the largest path so the total stays 100 when it was. */
-export function addPath(paths: readonly RandomizerPath[]): RandomizerPath[] {
-  if (paths.length >= FLOW_STEP_LIMITS.randomizerPathsMax) return [...paths];
+export function addPath(paths: readonly RandomizerPath[], max = MAX_OFF): RandomizerPath[] {
+  if (paths.length >= max) return [...paths];
   const id = PATH_IDS.find((letter) => !paths.some((p) => p.id === letter));
   if (!id) return [...paths];
   const even = Math.floor(100 / (paths.length + 1));
@@ -61,8 +63,10 @@ export function removePath(paths: readonly RandomizerPath[], i: number): Randomi
 export function RandomizerForm({ node, allNodes, onUpdateConfig }: { node: BuilderNode; allNodes: BuilderNode[]; onUpdateConfig: Patch }) {
   const t = useTranslations("Flows.nodes.randomizer");
   const tf = useTranslations("Flows.builder.form");
+  const stepOptions = useOptionalFlowEditor()?.stepOptions === true;
+  const max = stepOptions ? FLOW_STEP_LIMITS.randomizerPathsMax : MAX_OFF;
   const paths = readPaths(node.config.paths);
-  const { total, valid } = randomizerTotal(paths);
+  const { total, valid } = randomizerTotal(paths, max);
   const sticky = node.config.sticky === true;
   const save = (next: RandomizerPath[]) => onUpdateConfig({ paths: next });
   const id = (s: string) => `randomizer-${node.node_key}-${s}`;
@@ -101,12 +105,13 @@ export function RandomizerForm({ node, allNodes, onUpdateConfig }: { node: Build
         ))}
       </div>
       <p className={valid ? "text-xs text-muted-foreground" : "text-xs text-amber-700 dark:text-amber-400"} aria-live="polite">
-        {t("total", { total })}{valid ? "" : ` · ${paths.length < FLOW_STEP_LIMITS.randomizerPathsMin || paths.length > FLOW_STEP_LIMITS.randomizerPathsMax ? t("limit") : t("totalInvalid")}`}
+        {t("total", { total })}{valid ? "" : ` · ${paths.length < FLOW_STEP_LIMITS.randomizerPathsMin || paths.length > max ? t("limit", { max }) : t("totalInvalid")}`}
       </p>
-      <Button type="button" variant="outline" size="sm" className="self-start" disabled={paths.length >= FLOW_STEP_LIMITS.randomizerPathsMax}
-        onClick={() => save(addPath(paths))}>
+      <Button type="button" variant="outline" size="sm" className="self-start" disabled={paths.length >= max}
+        onClick={() => save(addPath(paths, max))}>
         <Plus className="size-3.5" />{t("addPath")}
       </Button>
+      {stepOptions && <p className="text-xs text-muted-foreground">{t("pathsMove")}</p>}
     </>
   );
 }

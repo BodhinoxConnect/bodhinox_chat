@@ -34,7 +34,8 @@ import { choose, previewAcceptsText, startPreview, type PreviewMessage, type Pre
 import type { CollectInputNodeConfig, ConditionNodeConfig, ConditionRule, FlowChannelScope, FlowRow } from './types';
 import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
 import { flowSendFailurePathEnabled } from './send-failure-flag';
-import { flowExtraStepsEnabled } from './extra-steps-flag';
+import { phoneTimeZone, usesContactTimeZone } from './contact-time-zone';
+import { flowExtraStepsEnabled, flowStepOptionsEnabled } from './extra-steps-flag';
 import { smsCampaignsEnabled } from '@/lib/sms/config';
 import { validateFlowForActivation, type ValidationIssue } from './validate';
 import { isUuid, readVersion } from './versions';
@@ -214,14 +215,18 @@ const CONTACT_FIELDS = new Set(['name', 'email', 'phone', 'company']);
  * the dry run does not have (a contact, or the number of a masked contact).
  */
 export function dryRunCondition(node: BuilderNode, vars: Readonly<Record<string, string>>,
-  contact: DryRunContact | null, now: Date = new Date(), returning?: boolean): boolean | undefined {
+  contact: DryRunContact | null, now: Date = new Date(), returning?: boolean, webchat = false): boolean | undefined {
   const cfg = node.config as unknown as ConditionNodeConfig;
-  const clock = { now, timezone: clockTimezone(cfg) };
+  // A06: the contact's own clock. A masked member never learns it (nor whether there is one), so the walk waits for the author there.
+  const ownZone = !webchat && usesContactTimeZone(cfg);
+  const contactZone = ownZone && contact && !contact.masked ? phoneTimeZone(contact.phone, now) : null;
+  const clockKnown = !ownZone || contactZone !== null || (contact !== null && !contact.masked && Boolean(cfg.timezone));
+  const clock = { now, timezone: contactZone ?? clockTimezone(cfg) };
   const subjectOf = (rule: ConditionRule): { known: boolean; value?: string } => {
     switch (rule.subject) {
       case 'time':
       case 'date':
-        return { known: true };
+        return { known: clockKnown };
       case 'var':
         return { known: true, value: Object.hasOwn(vars, rule.subject_key) ? vars[rule.subject_key] : undefined };
       case 'tag':
@@ -350,7 +355,7 @@ export function simulateDryRun(graph: DryRunGraph, request: Pick<DryRunRequest, 
   const options: PreviewOptions = {
     interpolate: (text, vars) => dryRunInterpolate(text, vars, ctx.workspace, ctx.contact),
     apiPort: (nodeKey) => (Object.hasOwn(request.apiPorts, nodeKey) ? request.apiPorts[nodeKey] : undefined),
-    condition: (node, vars) => dryRunCondition(node, vars, ctx.contact, ctx.now, request.returning),
+    condition: (node, vars) => dryRunCondition(node, vars, ctx.contact, ctx.now, request.returning, graph.flow.channel_scope === 'webchat'),
     ...(flowExtraStepsEnabled() && graph.flow.channel_scope !== 'webchat' ? { known: (node: BuilderNode) => dryRunKnownAnswer(node, ctx.contact, ctx.now) } : {}),
     ...(flowSendFailurePathEnabled() ? { sendFails: (nodeKey: string) => request.failNodes?.includes(nodeKey) === true } : {}),
   };
@@ -377,7 +382,7 @@ export function simulateDryRun(graph: DryRunGraph, request: Pick<DryRunRequest, 
       extra_triggers: graph.flow.extra_triggers ?? [],
       entry_node_id: graph.flow.entry_node_id, fallback_policy: graph.flow.fallback_policy, channel_scope: graph.flow.channel_scope },
     graph.nodes,
-    { caps: ctx.caps, consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled(), extraSteps: flowExtraStepsEnabled(), smsSteps: smsCampaignsEnabled() },
+    { caps: ctx.caps, consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled(), extraSteps: flowExtraStepsEnabled(), stepOptions: flowStepOptionsEnabled(), smsSteps: smsCampaignsEnabled() },
   );
   return {
     trace: state.messages,

@@ -5804,7 +5804,8 @@
         "weight": "Porcentaje de contactos",
         "total": "Asignado: {total}%",
         "totalInvalid": "Los porcentajes deben sumar 100%.",
-        "limit": "Usa entre 2 y 6 caminos."
+        "limit": "Usa entre 2 y {max} caminos.",
+        "pathsMove": "Al cambiar los caminos o sus porcentajes, algunos contactos pasan a otro camino, también con «Mismo camino para el mismo contacto»."
       },
       "smartDelay": {
         "title": "Esperar",
@@ -6299,6 +6300,10 @@
       "issueSavePhone": "La respuesta de un visitante no se puede guardar como teléfono del contacto. Guárdala en otro campo o no la guardes.",
       "issueOnSuccess": "Las acciones tras una respuesta válida no se ejecutan en el chat del sitio web. Quítalas de esta pregunta.",
       "issueAiGoals": "Los objetivos de IA y las tareas que guardan respuestas no funcionan en el chat del sitio web. Quítalos de este paso."
+    },
+    "contactTimezone": {
+      "label": "Usar la zona horaria del contacto",
+      "help": "Se toma del país del número de teléfono, solo si todo el país tiene la misma hora (por ejemplo, India o Alemania). En los demás casos, como EE. UU. o un contacto sin número de teléfono, vale la zona horaria de este paso y, si no hay, la del espacio de trabajo."
     }
   },
   "Settings": {

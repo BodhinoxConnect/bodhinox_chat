@@ -235,6 +235,19 @@ describe('new steps', () => {
     expect(fields(split([{ id: 'A', weight: 50, next_node_key: 'end' }, { id: 'B', weight: 50, next_node_key: 'gone' }]))).toEqual(['paths.1.next_node_key']);
   });
 
+  it('A06: a Randomizer takes 12 paths, and only 6 where the switch is off; the time zone tick is a yes or no', () => {
+    const split = (count: number, stepOptions?: boolean) => validateFlowForActivation(ig, via(n('r', 'randomizer', {
+      paths: [...'ABCDEFGHIJKLM'].slice(0, count).map((id, i) => ({ id, weight: i ? 7 : 100 - 7 * (count - 1), next_node_key: 'end' })) })), { stepOptions });
+    for (const on of [true, undefined]) expect([7, 12, 13].map((count) => fields(split(count, on)))).toEqual([[], [], ['paths']]);
+    expect([6, 7].map((count) => fields(split(count, false)))).toEqual([[], ['paths']]);
+    expect(split(7, false)[0].message).toContain('6');
+    const tick = (type: string, config: Record<string, unknown>) => fields(validateFlowForActivation(wa, via(n('d', type, { next_node_key: 'end', true_next: 'end', false_next: 'end', ...config }))));
+    for (const [type, config] of [['smart_delay', { mode: 'duration', amount: 1, unit: 'hours' }], ['condition', { rules: [{ subject: 'time', subject_key: '', operator: 'gt', value: '09:00' }] }]] as const) {
+      expect(tick(type, { ...config, contact_timezone: true })).toEqual([]);
+      expect(tick(type, { ...config, contact_timezone: 'yes' })).toEqual(['contact_timezone']);
+    }
+  });
+
   it('Smart delay: a valid wait and next step; on Instagram and WhatsApp a long wait is a warning, not a block', () => {
     const delay = (config: Record<string, unknown>, flow: typeof ig | typeof wa = ig) => validateFlowForActivation(flow, via(n('d', 'smart_delay', { next_node_key: 'end', ...config })));
     expect(delay({ mode: 'duration', amount: 2, unit: 'hours' })).toEqual([]);

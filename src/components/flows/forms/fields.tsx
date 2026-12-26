@@ -21,6 +21,7 @@
 
 import { useId, useRef } from "react";
 import { CornerDownRight, Plus, Smile } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -48,6 +49,30 @@ export function useFieldIssue(nodeKey: string, field: string): string | undefine
 /** A setting's own error, under it. */
 export function FieldError({ id, message }: { id: string; message: string | undefined }) {
   return message ? <p id={id} className="mt-1 text-xs text-destructive">{message}</p> : null;
+}
+
+/**
+ * A06: "Use the contact's own time zone" on a pause and a condition. Offered while FLOW_STEP_OPTIONS_ENABLED is on, never on
+ * website chat; a tick already set always shows, so it can be taken off.
+ */
+export function ContactTimeZoneField({ node, onChange }: { node: BuilderNode; onChange: (on: boolean) => void }) {
+  const t = useTranslations("Flows.contactTimezone");
+  const editor = useOptionalFlowEditor();
+  const error = useFieldIssue(node.node_key, "contact_timezone");
+  const on = node.config.contact_timezone === true;
+  if (!on && !error && (editor?.stepOptions !== true || editor.channelScope === "webchat")) return null;
+  const id = `contact-zone-${node.node_key}`;
+  return (
+    <div>
+      <label className="flex min-h-8 cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
+        <Checkbox checked={on} aria-invalid={error ? true : undefined} aria-describedby={`${error ? `${id}-error ` : ""}${id}-help`}
+          onCheckedChange={(checked) => onChange(checked === true)} />
+        {t("label")}
+      </label>
+      <FieldError id={`${id}-error`} message={error} />
+      <p id={`${id}-help`} className="mt-1 text-xs text-muted-foreground">{t("help")}</p>
+    </div>
+  );
 }
 
 export function TextRow({

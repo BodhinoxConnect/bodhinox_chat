@@ -76,6 +76,20 @@ describe('dryRunCondition', () => {
     expect(dryRunCondition(cond([rule]), {}, contact({ masked: false, phone: '+919876543210' }))).toBe(true);
   });
 
+  it("A06: reads the contact's own clock, but never for a masked member, without a contact or on website chat", () => {
+    const now = new Date('2026-12-27T05:30:00Z'); // 09:30 in Dubai, 11:00 in India
+    const step = n('c', 'condition', { rules: [{ subject: 'time', subject_key: '', operator: 'between', value: '09:00', value2: '10:00' }],
+      timezone: 'Asia/Kolkata', contact_timezone: true, true_next: 'yes', false_next: 'no' });
+    const dubai = contact({ masked: false, phone: '+971501234567' });
+    expect(dryRunCondition(step, {}, dubai, now)).toBe(false);
+    vi.stubEnv('FLOW_STEP_OPTIONS_ENABLED', 'true');
+    expect(dryRunCondition(step, {}, dubai, now)).toBe(true);
+    expect(dryRunCondition(step, {}, contact({ masked: false, phone: '+14155550100' }), now)).toBe(false);
+    expect(dryRunCondition(step, {}, dubai, now, undefined, true)).toBe(false);
+    for (const hidden of [null, contact(), contact({ phone: null })]) expect(dryRunCondition(step, {}, hidden, now)).toBeUndefined();
+    vi.unstubAllEnvs();
+  });
+
   it('stops early like the engine for match any / all', () => {
     const vip = { subject: 'tag', subject_key: 'tag-vip', operator: 'present' };
     const unknown = { subject: 'contact_field', subject_key: 'phone', operator: 'present' };
