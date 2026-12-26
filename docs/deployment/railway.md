@@ -2951,3 +2951,13 @@ WhatsApp spend report (backlog 321, `b/feat/b06-whatsapp-spend`): four additive 
 - **Kept for:** figures per number and the days read 25 months (`data.retention_sweep`); the figures by country as before.
 - **Known limits:** the amounts are Meta's estimate, not the invoice; accounts billed through a partner have messages but no amounts. Days and months are Meta's, in the zone of the WhatsApp account. A number that was removed long ago and is no longer stored here is under **Without a number**. The estimate before sending is kept per month in India time, in rupees.
 - **Turning it off / rollback:** unset it on web, then on the worker. The previous image runs with the same data. The rows stay and are counted in no other report; the days go on in the old way. No migration rollback.
+
+Inbox reports (backlog 318, `b/feat/b06-inbox-reports`): one additive migration, one new variable, no new job type, build variable, dependency or outbound call.
+- **Migration:** `20270411050000_messages_pricing_subtype` adds the nullable column `messages.pricing_subtype` without a default, so no row is rewritten. It needs a short exclusive lock on `messages` with `lock_timeout = '5s'`; if the table is busy nothing is applied: `npx prisma migrate resolve --rolled-back 20270411050000_messages_pricing_subtype` and deploy again.
+- **Behaviour change while the variable is unset:** none. The column stays empty.
+- **Turning it on:** `INBOX_REPORTS_ENABLED=true` (exactly) on Bodhinox-Worker first (it then stores Meta's detailed reason), then on Bodhinox-Web. Read at run time: a restart is enough.
+- **Check:** open **Analytics > Conversations** for the last 30 days as an owner: the parts of each block add up to the number in its heading, and "Closed without an answer" is not above Resolved. Open the same page as a member limited to one number: the other numbers are one line.
+- **Not confirmed (Meta's page read on 26 December 2026):** the detailed reason (`pricing.subtype`: `free_tier`, `paid_exempt`) exists only since October 2026. A value of another form is left out; the status itself is always stored.
+- **Known limits:** after hours uses today's hours, also for older days. Away replies and Instagram sequence messages count as Automation. Messages through the API are marked only while the message log is on. Free messages from before the switch show the general reason.
+- **Watch:** slow `GET /api/analytics/inbox-reports` answers (reports stop after 15 seconds).
+- **Turning it off / rollback:** unset it on web, then on the worker. The previous image ignores the column. No migration rollback.
