@@ -39,6 +39,7 @@ import { encrypt } from '@/lib/whatsapp/encryption';
 import { createBroadcast, deliverBroadcast } from '@/lib/whatsapp/broadcast-core';
 import { planBroadcastResume } from '@/lib/whatsapp/broadcast-resume';
 import { processWebhook } from '@/lib/whatsapp/process-webhook';
+import { reconcileBroadcastRecipients } from './reconcile';
 import { prepareFailedRetry } from './schedule';
 
 // Real database through the constrained worker role; the owner client only seeds and reads back.
@@ -89,6 +90,14 @@ const threadsOf = async (phone: string) => (await owner.query(
 const messagesIn = async (conversationId: string) => (await owner.query(
   `SELECT sender_type, content_type, content_text, template_name, message_id, status, interactive_payload
      FROM messages WHERE conversation_id=$1 ORDER BY created_at, id`, [conversationId])).rows;
+/** Sums of the template report for the last days; the range ends now, so it is built per call. */
+async function templateReport(templateName: string) {
+  const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const range = parseRange({ from: day(-2), to: day(0) }, 'UTC');
+  const rows = await withTenant({ accountId: accountA, role: 'owner' }, (tx) => templateDaily(tx, accountA, range, templateName), getWorkerPrisma());
+  const sum = (key: 'sent' | 'delivered' | 'read' | 'replied' | 'failed') => rows.reduce((n, row) => n + row[key], 0);
+  return { sent: sum('sent'), delivered: sum('delivered'), read: sum('read'), replied: sum('replied'), failed: sum('failed') };
+}
 const recipientsOf = async (broadcastId: string) => (await owner.query(
   'SELECT status, whatsapp_message_id FROM broadcast_recipients WHERE broadcast_id=$1', [broadcastId])).rows;
 
@@ -199,14 +208,7 @@ describe.skipIf(!ownerUrl || !workerUrl)('broadcast sends in the Inbox thread on
     const templateName = 'report_once';
     await owner.query(`INSERT INTO message_templates(account_id,user_id,name,language,body_text,status) VALUES($1,$2,$3,'en_US','Hello {{1}}','APPROVED')`,
       [accountA, userA, templateName]);
-    const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
-    const report = async () => {
-      const range = parseRange({ from: day(-2), to: day(0) }, 'UTC'); // ends now, so built per call
-      const rows = await withTenant({ accountId: accountA, role: 'owner' }, (tx) => templateDaily(tx, accountA, range, templateName), getWorkerPrisma());
-      const sum = (key: 'sent' | 'delivered' | 'read' | 'replied' | 'failed') => rows.reduce((n, row) => n + row[key], 0);
-      return { sent: sum('sent'), delivered: sum('delivered'), read: sum('read'), replied: sum('replied'), failed: sum('failed') };
-    };
-
+    const report = () => templateReport(templateName);
     const [reader, silent, refused] = [nextPhone(), nextPhone(), nextPhone()];
     const { broadcastId } = await broadcast([reader, silent, refused], undefined, templateName);
     // A minute ago: the reply below carries Meta's whole-second time and must be later than the send.
@@ -249,6 +251,103 @@ describe.skipIf(!ownerUrl || !workerUrl)('broadcast sends in the Inbox thread on
     // Campaign deleted: the chats give the same numbers.
     await owner.query('DELETE FROM broadcasts WHERE id=$1', [broadcastId]);
     expect(await report()).toEqual({ ...once, sent: 5 });
+  });
+
+  it('the template report keeps every failed try of a message sent again, and counts an unclear send once', async () => {
+    const templateName = 'report_retries';
+    await owner.query(`INSERT INTO message_templates(account_id,user_id,name,language,body_text,status) VALUES($1,$2,$3,'en_US','Hello {{1}}','APPROVED')`,
+      [accountA, userA, templateName]);
+    const counts = async () => { const { sent, failed } = await templateReport(templateName); return { sent, failed }; };
+    const campaign = (phones: string[]) => broadcast(phones, undefined, templateName).then((b) => b.broadcastId);
+    /** Meta reports the campaign's newest messages failed, as a late status does. */
+    const fail = async (id: string) => {
+      for (const r of await recipientsOf(id)) await processWebhook(statusUpdate(phoneNumberIdA, r.whatsapp_message_id, 'failed'));
+    };
+    const clear = (id: string) => prepareFailedRetry(accountA, id, randomUUID());
+    const resend = async (id: string) => {
+      const { plan } = await planBroadcastResume(dbA(), accountA, id, 'failed');
+      await deliverBroadcast(dbA(), plan, { accountId: accountA, assertLease: () => {}, attemptId: randomUUID(), retryRejected: true });
+    };
+    /** The send ended without a clear answer (broadcast-core), then staff answer it on the campaign page. */
+    const unclear = async (id: string) => {
+      await owner.query("UPDATE broadcast_recipients SET status='failed', outcome_uncertain_at=now() WHERE broadcast_id=$1", [id]);
+    };
+    const staff = async (id: string, resolution: 'sent' | 'not_sent') => {
+      const { rows } = await owner.query('SELECT id::text FROM broadcast_recipients WHERE broadcast_id=$1', [id]);
+      const done = await withTenant({ accountId: accountA, userId: userA, role: 'owner' }, (tx) => reconcileBroadcastRecipients(tx,
+        { accountId: accountA, userId: userA, broadcastId: id, recipientIds: rows.map((r) => r.id), resolution }), getWorkerPrisma());
+      expect(done.resolved).toBe(rows.length);
+    };
+    const remove = async (id: string) => {
+      await owner.query('DELETE FROM messages WHERE account_id=$1 AND template_name=$2', [accountA, templateName]);
+      await owner.query('DELETE FROM broadcasts WHERE id=$1', [id]);
+    };
+
+    // Failed twice, and "Retry failed" pressed again.
+    const phone = nextPhone();
+    const twice = await campaign([phone]);
+    await fail(twice);
+    await clear(twice);
+    await resend(twice);
+    await fail(twice);
+    expect(await counts()).toEqual({ sent: 2, failed: 2 });
+    expect(await clear(twice)).toBe(1);
+    expect(await counts()).toEqual({ sent: 2, failed: 2 });
+    // Meta refuses the third try at once: nothing went out.
+    meta.failing.add(phone);
+    await resend(twice);
+    expect(meta.calls).toHaveLength(3);
+    expect(await counts()).toEqual({ sent: 2, failed: 2 });
+    await remove(twice);
+
+    // Failed once, then an unclear retry.
+    for (const [resolution, expected] of [['sent', { sent: 2, failed: 1 }], ['not_sent', { sent: 1, failed: 1 }]] as const) {
+      const id = await campaign([nextPhone()]);
+      await fail(id);
+      await clear(id);
+      await unclear(id);
+      expect(await counts()).toEqual({ sent: 1, failed: 1 });
+      await staff(id, resolution);
+      expect(await counts()).toEqual(expected);
+      await remove(id);
+    }
+
+    // The retry went out, and the pass stopped before saving it on the recipient.
+    const stopped = await campaign([nextPhone()]);
+    await fail(stopped);
+    await clear(stopped);
+    await resend(stopped);
+    await owner.query("UPDATE broadcast_recipients SET status='failed', whatsapp_message_id=NULL WHERE broadcast_id=$1", [stopped]);
+    expect(await counts()).toEqual({ sent: 2, failed: 1 });
+    await remove(stopped);
+
+    // The first send unclear, marked as sent hours later: no message in the chat, one count.
+    const late = await campaign([nextPhone()]);
+    await owner.query('DELETE FROM messages WHERE account_id=$1 AND template_name=$2', [accountA, templateName]);
+    await owner.query("UPDATE broadcast_recipients SET sent_at=NULL, whatsapp_message_id=NULL, status='failed', outcome_uncertain_at=now() - interval '5 hours' WHERE broadcast_id=$1", [late]);
+    expect(await counts()).toEqual({ sent: 0, failed: 0 });
+    await staff(late, 'sent');
+    expect(await counts()).toEqual({ sent: 1, failed: 0 });
+    await remove(late);
+
+    // A CSV that names a person twice: the other row's newer message says nothing about the failed one.
+    const both = await campaign([nextPhone()]);
+    await owner.query(`WITH r AS (INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,sent_at,whatsapp_message_id)
+        SELECT account_id, broadcast_id, contact_id, 'sent', now(), $2 FROM broadcast_recipients WHERE broadcast_id=$1 RETURNING account_id)
+      INSERT INTO messages(account_id,conversation_id,sender_type,content_type,template_name,status,message_id,interactive_payload)
+        SELECT m.account_id, m.conversation_id, 'bot', 'template', m.template_name, 'sent', $2, m.interactive_payload
+        FROM messages m WHERE m.interactive_payload->>'broadcast_id'=$1::text`, [both, `wamid.second.${randomUUID()}`]);
+    const older = (await owner.query("SELECT message_id FROM messages WHERE interactive_payload->>'broadcast_id'=$1 ORDER BY created_at LIMIT 1", [both])).rows[0].message_id;
+    await processWebhook(statusUpdate(phoneNumberIdA, older, 'failed'));
+    await clear(both);
+    expect(await counts()).toEqual({ sent: 2, failed: 1 });
+    // The other row's message failed too and still has its recipient.
+    await owner.query("UPDATE messages SET status='failed' WHERE interactive_payload->>'broadcast_id'=$1", [both]);
+    await owner.query("UPDATE broadcast_recipients SET status='failed' WHERE broadcast_id=$1", [both]);
+    expect(await counts()).toEqual({ sent: 2, failed: 2 });
+    // Both rows cleared: still two messages.
+    await owner.query("UPDATE broadcast_recipients SET status='failed', whatsapp_message_id=NULL WHERE broadcast_id=$1", [both]);
+    expect(await counts()).toEqual({ sent: 2, failed: 2 });
   });
 
   it('another workspace never sees the broadcast messages', async () => {
