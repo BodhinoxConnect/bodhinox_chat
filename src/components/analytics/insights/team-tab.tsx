@@ -26,6 +26,7 @@ import { BarList, CHART_COLORS, ColorKey, XYChart, type BarRow, type ChannelKey 
 import { useAnalyticsFilters } from './context';
 import { downloadCsv } from './csv';
 import { useBucketLabels, useDelta, usePercent } from './format';
+import { MemberNumbers } from './member-numbers';
 import { Empty, Loadable, MiniToggle, SortableTable, type Column } from './parts';
 import { ReplyMeasureControl } from './reply-measure';
 
@@ -198,7 +199,7 @@ function MemberDialog({ member, name, roleName, onClose }: { member: TeamMemberR
   const duration = useDuration();
   const labels = useBucketLabels();
   const { query } = useAnalyticsFilters();
-  const detail = useReport<{ detail: MemberDetail }>('team', `${query}${query ? '&' : ''}${reportQuery({ member: member.userId })}`, true, true);
+  const detail = useReport<{ range?: TeamResponse['range']; detail: MemberDetail }>('team', `${query}${query ? '&' : ''}${reportQuery({ member: member.userId })}`, true, true);
   const d = detail.data?.detail;
   const n = (v: number) => format.number(v);
   const bucket = d?.bucket ?? 'day';
@@ -240,6 +241,7 @@ function MemberDialog({ member, name, roleName, onClose }: { member: TeamMemberR
                   key: c.key, name: tc(c.key as ChannelKey), value: c.handled, color: CHART_COLORS[c.key as ChannelKey],
                 }))} />
               </div>
+              {d.numbers && <MemberNumbers rows={d.numbers} member={name} range={detail.data?.range} />}
               <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 border-t border-border pt-3 text-sm sm:grid-cols-[auto_1fr_auto_auto] sm:[&>dd:nth-of-type(1)]:text-start">
                 <dt className="text-muted-foreground">{t('medianResolution')}</dt><dd className="text-end tabular-nums">{duration(totals.resMedian)}</dd>
                 <dt className="text-muted-foreground">{t('resolutionRate')}</dt>

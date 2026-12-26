@@ -2979,3 +2979,11 @@ Inbox reports (backlog 318, `b/feat/b06-inbox-reports`): one additive migration,
 - **Known limits:** after hours uses today's hours, also for older days. Away replies and Instagram sequence messages count as Automation. Messages through the API are marked only while the message log is on. Free messages from before the switch show the general reason.
 - **Watch:** slow `GET /api/analytics/inbox-reports` answers (reports stop after 15 seconds) and 503 answers there (too many at once).
 - **Turning it off / rollback:** unset it on web, then on the worker. The previous image ignores the column. No migration rollback.
+
+Figures per person and number (backlog 315, `b/feat/b06-agent-numbers`): no migration, one new variable, no new job type, build variable, dependency or outbound call.
+- **Behaviour change while the variable is unset:** none; the Team page asks the same statement and gets the same answer.
+- **Turning it on:** `TEAM_REPORTS_ENABLED=true` (exactly) on Bodhinox-Web. Read at run time: a restart is enough. The worker does not use it.
+- **Check:** open **Analytics > Team** as an owner and select a person: Handled, Messages sent and Resolved under **By number** add up to the figures at the top (all lines, also those behind **Show all**; the table is only there with two lines or more). Open the same person as a member limited to one number: the other numbers are one line, **Other numbers**.
+- **Known limits:** a chat counts for the number it has now. The median first reply of a line is its own; the lines cannot be added to the person's median.
+- **Watch:** slow `GET /api/analytics/team` answers with `member=` (reports stop after 15 seconds).
+- **Turning it off / rollback:** unset it. The previous image needs nothing. No migration rollback.

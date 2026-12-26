@@ -4,7 +4,7 @@
 // run it inside withTenant / runAnalytics) and also names account_id
 // explicitly so each time predicate hits an (account_id, <time>) index.
 // Results are counts, durations, member names and label/automation names only:
-// never message text, contact names or phone numbers.
+// never message text, contact names or customers' phone numbers (a workspace number without a name is shown by its own number).
 //
 // One engine (factsSql) backs every grouped figure so the Overview,
 // Conversations and Team tabs and a saved report agree on definitions:
@@ -25,11 +25,13 @@
 
 import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { channelAccessSql } from '@/lib/inbox/inbox-scope';
 import { notSpamSql } from '@/lib/inbox/spam/config';
 import { agentOf, AnalyticsInputError, resolvedAgentOf } from './queries';
 import { firstRepliesSql } from './first-reply';
 import { replyOpenTimesEnabled } from './reply-time-config';
 import { bucketKeys, localDay, type AnalyticsRange } from './range';
+import { teamReportsEnabled } from './team-reports-config';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const from = (range: AnalyticsRange) => Prisma.sql`${range.from.toISOString()}::timestamptz`;
@@ -76,15 +78,20 @@ const KEY_FORMAT: Record<TimeBucket | 'month' | 'hour_of_day' | 'weekday', strin
 };
 const TRUNC: Record<TimeBucket | 'month', string> = { hour: 'hour', day: 'day', week: 'week', month: 'month' };
 
-/** 'agent' drops facts credited to nobody; 'member' keeps them, and those of people who left, under 'none'. */
-export type MetricGroup = TimeBucket | 'month' | 'hour_of_day' | 'weekday' | 'channel' | 'agent' | 'member' | 'label';
+/**
+ * 'agent' drops facts credited to nobody; 'member' keeps them, and those of people who left, under 'none'. 'number' is the id of the
+ * chat's WhatsApp number, 'hidden' for all numbers the reader may not use, 'none' for a WhatsApp chat without one, 'other' for other channels.
+ */
+export type MetricGroup = TimeBucket | 'month' | 'hour_of_day' | 'weekday' | 'channel' | 'agent' | 'member' | 'label' | 'number';
 
-/** The group key of a fact row in `keyed` (alias f; labels joined as l, current members as am: groupJoin). */
+/** The group key of a fact row in `keyed` (alias f; labels joined as l, current members as am, the chat as nc: groupJoin). */
 export function keyExpr(group: MetricGroup, range: AnalyticsRange): Prisma.Sql {
   if (group === 'channel') return Prisma.sql`f.channel`;
   if (group === 'agent') return Prisma.sql`f.member::text`;
   if (group === 'member') return Prisma.sql`COALESCE(am.user_id::text, 'none')`;
   if (group === 'label') return Prisma.sql`COALESCE(l.label_id::text, 'none')`;
+  if (group === 'number') return Prisma.sql`CASE WHEN f.channel<>'whatsapp' THEN 'other' WHEN nc.whatsapp_config_id IS NULL THEN 'none'
+    WHEN ${Prisma.raw(channelAccessSql('nc'))} THEN nc.whatsapp_config_id::text ELSE 'hidden' END`;
   if (group === 'hour_of_day' || group === 'weekday')
     return Prisma.sql`to_char(f.at AT TIME ZONE ${range.timezone}, ${KEY_FORMAT[group]})`;
   return Prisma.sql`to_char(date_trunc(${TRUNC[group]}, f.at AT TIME ZONE ${range.timezone}), ${KEY_FORMAT[group]})`;
@@ -144,9 +151,11 @@ const labelJoin = (accountId: string) =>
   Prisma.sql`LEFT JOIN conversation_label_links l ON l.account_id=${accountId}::uuid AND l.conversation_id=f.cid`;
 const memberJoin = (accountId: string) =>
   Prisma.sql`LEFT JOIN account_memberships am ON am.account_id=${accountId}::uuid AND am.user_id=f.member`;
+const chatJoin = (accountId: string) =>
+  Prisma.sql`JOIN conversations nc ON nc.account_id=${accountId}::uuid AND nc.id=f.cid`;
 /** The join keyExpr needs for a group. */
 export const groupJoin = (accountId: string, group: MetricGroup | null) =>
-  group === 'label' ? labelJoin(accountId) : group === 'member' ? memberJoin(accountId) : Prisma.empty;
+  group === 'label' ? labelJoin(accountId) : group === 'member' ? memberJoin(accountId) : group === 'number' ? chatJoin(accountId) : Prisma.empty;
 const pctOf = (p: number, filter: string, column = 'f.secs') =>
   Prisma.raw(`round((percentile_cont(${p}) WITHIN GROUP (ORDER BY ${column}) FILTER (WHERE ${filter}))::numeric)`);
 
@@ -502,7 +511,20 @@ export async function teamFirstReply(tx: TenantTransaction, accountId: string, r
   return rows[0]?.total[0]?.frtMedian ?? null;
 }
 
+/** One line of a member's split by WhatsApp number; `key` as the 'number' group, `label` only for a number the reader may use. */
+export interface MemberNumberRow {
+  key: string;
+  label: string | null;
+  handled: number;
+  msgs: number;
+  resolved: number;
+  /** This line's own median: medians of several lines cannot be added. */
+  frtMedian: number | null;
+}
+
 export interface MemberDetail {
+  /** Handled, messages and resolved add up to `totals` (a chat has one number). Only while TEAM_REPORTS_ENABLED is on. */
+  numbers?: MemberNumberRow[];
   bucket: TimeBucket;
   points: GroupRow[];
   channels: GroupRow[];
@@ -519,12 +541,18 @@ export async function memberDetail(tx: TenantTransaction, accountId: string, ran
   if (!member[0]) return null;
   const bucket = timeBucket(range);
   const where = Prisma.sql`${channelWhere(filters)} ${memberWhere(memberId)}`;
-  const rows = await tx.$queryRaw<{ detail: { points: GroupRow[]; channels: GroupRow[]; totals: GroupRow[] } }[]>(Prisma.sql`
+  const byNumber = teamReportsEnabled();
+  const rows = await tx.$queryRaw<{ detail: {
+    points: GroupRow[]; channels: GroupRow[]; totals: GroupRow[]; numbers?: GroupRow[]; labels?: Record<string, string | null> | null;
+  } }[]>(Prisma.sql`
     WITH ${factsSql(accountId, range, filters, true)}
     SELECT json_build_object(
       'points', ${groupedJson(accountId, bucket, range, where)},
       'channels', ${groupedJson(accountId, 'channel', range, where)},
-      'totals', ${groupedJson(accountId, null, range, where)}
+      'totals', ${groupedJson(accountId, null, range, where)}${byNumber ? Prisma.sql`,
+      'numbers', ${groupedJson(accountId, 'number', range, Prisma.sql`AND f.f<>'new' ${where}`)},
+      'labels', (SELECT json_object_agg(w.id, COALESCE(NULLIF(w.display_name, ''), w.display_phone_number)) FROM whatsapp_config w
+        WHERE w.account_id=${accountId}::uuid)` : Prisma.empty}
     ) AS detail`);
   const d = rows[0].detail;
   return {
@@ -532,6 +560,8 @@ export async function memberDetail(tx: TenantTransaction, accountId: string, ran
     points: fillRows(timeKeys(range), d.points),
     channels: filters.channel ? fillRows([filters.channel], d.channels) : channelRows(d.channels),
     totals: d.totals[0] ?? emptyRow('all'),
+    ...(byNumber && { numbers: (d.numbers ?? []).map(({ key, handled, msgs, resolved, frtMedian }) =>
+      ({ key, label: d.labels?.[key] ?? null, handled, msgs, resolved, frtMedian })) }),
   };
 }
 
