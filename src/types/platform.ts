@@ -3,7 +3,7 @@
 // codes only; never message bodies, contact fields, secrets or tokens.
 
 import type { PlatformRole } from '@/lib/platform/permissions';
-import { LINE_REASONS } from '@/lib/voice/config';
+import { COMPLAINT_KINDS, COMPLAINT_RESULTS, COMPLAINT_SOURCES, LINE_REASONS } from '@/lib/voice/config';
 
 export type LifecycleStatus = 'active' | 'admin_suspended' | 'closing';
 export type SupportGrantStatus = 'requested' | 'approved' | 'denied' | 'revoked' | 'expired';
@@ -904,10 +904,8 @@ export interface PlatformVoiceLines { linesOn: boolean; requests: PlatformVoiceL
 
 // ---------------------------------------------------------------- complaints about AI calls (ca3-d1)
 
-export const VOICE_COMPLAINT_KINDS = ['unwanted_call', 'ai_not_said', 'wrong_information', 'privacy', 'other'] as const;
-/** Who sent it: the person called, a phone company, an authority. */
-export const VOICE_COMPLAINT_SOURCES = ['caller', 'operator', 'authority', 'other'] as const;
-export const VOICE_COMPLAINT_RESULTS = ['solved', 'not_ours', 'not_true'] as const;
+/** One list of codes for the console and the workspace. */
+export const VOICE_COMPLAINT_KINDS = COMPLAINT_KINDS, VOICE_COMPLAINT_SOURCES = COMPLAINT_SOURCES, VOICE_COMPLAINT_RESULTS = COMPLAINT_RESULTS;
 export type VoiceComplaintKind = (typeof VOICE_COMPLAINT_KINDS)[number];
 export type VoiceComplaintSource = (typeof VOICE_COMPLAINT_SOURCES)[number];
 export type VoiceComplaintResult = (typeof VOICE_COMPLAINT_RESULTS)[number];

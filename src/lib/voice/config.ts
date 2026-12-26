@@ -54,6 +54,12 @@ export function voiceMinutesIncluded(entitlements: Pick<Entitlements, 'limits'>)
  */
 export const LINE_REASONS = ['document_missing', 'document_unreadable', 'document_not_accepted', 'name_mismatch', 'details_missing', 'area_not_available', 'not_possible'] as const;
 
+/** ca3-d1: the codes of a complaint about an AI call (voice_complaints), for the workspace and for our staff. */
+export const COMPLAINT_KINDS = ['unwanted_call', 'ai_not_said', 'wrong_information', 'privacy', 'other'] as const;
+/** Who sent it: the person called, a phone company, an authority. */
+export const COMPLAINT_SOURCES = ['caller', 'operator', 'authority', 'other'] as const;
+export const COMPLAINT_RESULTS = ['solved', 'not_ours', 'not_true'] as const;
+
 // ---- what the voice screens may save (ca1-e) ------------------------------------------------------------------------
 
 /** The range of the voice_settings.retention_days CHECK. */

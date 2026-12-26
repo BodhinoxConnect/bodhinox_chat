@@ -27,10 +27,12 @@ GRANT EXECUTE ON FUNCTION crm_platform_voice_complaints(boolean, integer, intege
 
 -- Writes a complaint down; returns its id. With a number (in the list's one spelling), the number is on the list afterwards in a way the
 -- workspace cannot undo: an entry it could remove gives way to one with source 'complaint', which keeps the call. A hidden one stays as it is,
--- as the workspace cannot reach it. Lock order: accounts, the call, the entry.
+-- as the workspace cannot reach it. The audit row names the entry that counts now, never the number.
+-- Lock order: accounts, the call of the entry, the entry, as a wish in a call does it. Only when another entry comes in between is its call locked
+-- after the entry; should that ever be a deadlock, nothing is written and staff try again.
 CREATE FUNCTION crm_platform_voice_complaint_add(p_account uuid, p_kind text, p_source text, p_phone text, p_admin_email text, p_reason text) RETURNS uuid
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=public,pg_temp AS $$
-DECLARE email text := lower(trim(p_admin_email)); complaint uuid; entry_call uuid;
+DECLARE email text := lower(trim(p_admin_email)); complaint uuid; entry_call uuid; entry uuid; replaced boolean := false;
 BEGIN
   IF email IS NULL OR email NOT LIKE '%@%' THEN RAISE EXCEPTION 'admin email is required'; END IF;
   IF p_reason IS NULL OR char_length(trim(p_reason)) < 10 THEN RAISE EXCEPTION 'reason_required' USING ERRCODE = '22023'; END IF;
@@ -39,8 +41,8 @@ BEGIN
     RAISE EXCEPTION 'invalid_voice_complaint' USING ERRCODE = '22023';
   END IF;
   IF p_phone !~ '^[1-9][0-9]{6,14}$' OR p_phone ~ '^910[1-9][0-9]{9}$' THEN RAISE EXCEPTION 'invalid_phone' USING ERRCODE = '22023'; END IF;
-  -- The reason is kept in the audit trail. Without its country code it is still the number.
-  IF regexp_replace(p_reason, '[^0-9]', '', 'g') LIKE '%' || right(p_phone, 10) || '%' THEN
+  -- The reason is kept in the audit trail. The last 8 digits are the number too, whatever stands before them.
+  IF regexp_replace(p_reason, '[^0-9]', '', 'g') LIKE '%' || right(p_phone, 8) || '%' THEN
     RAISE EXCEPTION 'reason_has_number' USING ERRCODE = '22023';
   END IF;
   PERFORM 1 FROM accounts a WHERE a.id = p_account FOR KEY SHARE;
@@ -53,13 +55,15 @@ BEGIN
     UPDATE voice_dnc_entries e SET removed_at = now()
       WHERE e.account_id = p_account AND e.phone_number = p_phone AND e.removed_at IS NULL AND e.erased_at IS NULL AND e.source <> 'complaint'
       RETURNING e.call_id INTO entry_call;
+    replaced := replaced OR FOUND;
     INSERT INTO voice_dnc_entries(account_id, phone_number, source, call_id) VALUES (p_account, p_phone, 'complaint', entry_call)
       ON CONFLICT (account_id, phone_number) WHERE removed_at IS NULL DO NOTHING;
-    EXIT WHEN FOUND OR EXISTS (SELECT 1 FROM voice_dnc_entries e WHERE e.account_id = p_account AND e.phone_number = p_phone
-      AND e.removed_at IS NULL AND (e.source = 'complaint' OR e.erased_at IS NOT NULL));
+    SELECT e.id INTO entry FROM voice_dnc_entries e WHERE e.account_id = p_account AND e.phone_number = p_phone
+      AND e.removed_at IS NULL AND (e.source = 'complaint' OR e.erased_at IS NOT NULL);
+    EXIT WHEN FOUND;
   END LOOP;
   PERFORM crm_platform_audit(email, 'voice.complaint.recorded', p_account, complaint::text, trim(p_reason),
-    jsonb_build_object('kind', p_kind, 'source', p_source, 'number_given', p_phone IS NOT NULL));
+    jsonb_build_object('kind', p_kind, 'source', p_source, 'number_given', p_phone IS NOT NULL, 'entry_id', entry, 'replaced', replaced));
   RETURN complaint;
 END $$;
 REVOKE ALL ON FUNCTION crm_platform_voice_complaint_add(uuid, text, text, text, text, text) FROM PUBLIC;
@@ -95,14 +99,18 @@ BEGIN
   IF email IS NULL OR email NOT LIKE '%@%' THEN RAISE EXCEPTION 'admin email is required'; END IF;
   IF p_reason IS NULL OR char_length(trim(p_reason)) < 10 THEN RAISE EXCEPTION 'reason_required' USING ERRCODE = '22023'; END IF;
   IF p_phone IS NULL OR p_phone !~ '^[1-9][0-9]{6,14}$' OR p_phone ~ '^910[1-9][0-9]{9}$' THEN RAISE EXCEPTION 'invalid_phone' USING ERRCODE = '22023'; END IF;
-  IF regexp_replace(p_reason, '[^0-9]', '', 'g') LIKE '%' || right(p_phone, 10) || '%' THEN
+  IF regexp_replace(p_reason, '[^0-9]', '', 'g') LIKE '%' || right(p_phone, 8) || '%' THEN
     RAISE EXCEPTION 'reason_has_number' USING ERRCODE = '22023';
   END IF;
   PERFORM 1 FROM accounts a WHERE a.id = p_account FOR KEY SHARE;
   IF NOT FOUND THEN RAISE EXCEPTION 'unknown_account' USING ERRCODE = '22023'; END IF;
-  UPDATE voice_dnc_entries e SET removed_at = now()
-    WHERE e.account_id = p_account AND e.phone_number = p_phone AND e.removed_at IS NULL RETURNING * INTO entry;
-  IF NOT FOUND THEN RETURN false; END IF;
+  LOOP
+    UPDATE voice_dnc_entries e SET removed_at = now()
+      WHERE e.account_id = p_account AND e.phone_number = p_phone AND e.removed_at IS NULL RETURNING * INTO entry;
+    EXIT WHEN FOUND;
+    -- A complaint can have put its own entry in the place of the one we waited for. That one counts now.
+    IF NOT EXISTS (SELECT 1 FROM voice_dnc_entries e WHERE e.account_id = p_account AND e.phone_number = p_phone AND e.removed_at IS NULL) THEN RETURN false; END IF;
+  END LOOP;
   PERFORM crm_platform_audit(email, 'voice.dnc.removed', p_account, entry.id::text, trim(p_reason),
     jsonb_build_object('source', entry.source, 'hidden', entry.erased_at IS NOT NULL));
   RETURN true;

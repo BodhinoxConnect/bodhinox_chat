@@ -107,6 +107,10 @@ vi.mock('@/lib/db/prisma', () => ({
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: () => ({ success: true }) }));
 vi.mock('@/lib/platform/db', async (original) => ({ ...h.db, platformStaffRole: async () => h.staffRole,
   PlatformDbError: (await original<typeof import('@/lib/platform/db')>()).PlatformDbError }));
+vi.mock('@/lib/platform/permissions', async (original) => {
+  const real = await original<typeof import('@/lib/platform/permissions')>();
+  return { ...real, platformCan: vi.fn(real.platformCan) };
+});
 vi.mock('@/lib/voice/wallet/rent', () => ({ queueRent: async () => {} }));
 vi.mock('@/lib/billing/downgrade', () => ({ enforcePlanLimits: h.enforcePlanLimits }));
 vi.mock('@/lib/auth/mfa', () => ({ checkMfa: h.checkMfa, mfaTransaction: async (fn: (tx: unknown) => unknown) => fn({}) }));
@@ -144,7 +148,7 @@ import { DELETE as staffDELETE, PATCH as staffPATCH } from './team/[id]/route';
 import { GET as demoGET, POST as demoPOST } from './demo/route';
 import { POST as demoResetPOST } from './demo/reset/route';
 import * as ipAllowlist from '@/lib/auth/ip-allowlist';
-import type { PlatformPermission } from '@/lib/platform/permissions';
+import { platformCan, type PlatformPermission } from '@/lib/platform/permissions';
 
 const req = (path: string, body?: unknown) =>
   new Request(`https://crm.test${path}`, body === undefined ? undefined : { method: 'POST', body: JSON.stringify(body) });
@@ -366,6 +370,24 @@ describe('platform console routes', () => {
       expect((await run()).status).toBe(403);
     h.assertMutation.mockReset();
     expect(reachedDatabase()).toBe(false);
+  });
+
+  it.each(roleCalls)('%s: asks for its own permission', async (name, call) => {
+    await call();
+    expect(vi.mocked(platformCan).mock.calls[0]).toEqual(['super_admin', NEEDS[name]]);
+  });
+
+  it('ca3-d1: no answer about complaints may be kept by a browser, a refusal neither', async () => {
+    for (const [name, call] of calls.filter(([n]) => ['voice complaints', 'record complaint', 'allow number', 'close complaint'].includes(n))) {
+      expect((await call()).headers.get('cache-control'), name).toBe('no-store');
+      h.staffRole = 'billing';
+      h.session = { userId: 'u3', sessionId: 's3', user: { email: 'staff@bodhinox.test' } };
+      const refused = await call();
+      expect([refused.status, refused.headers.get('cache-control')], name).toEqual([403, 'no-store']);
+      h.session = { userId: 'u1', sessionId: 's1', user: { email: 'Ops@Bodhinox.test' } };
+    }
+    const unknown = await voiceComplaintClosePOST(req('/api/platform/voice/complaints/nope/close', CLOSE), params('nope'));
+    expect([unknown.status, unknown.headers.get('cache-control')]).toEqual([404, 'no-store']);
   });
 
   it('ca3-d1: changes about complaints pass the origin check, use the session email and the workspace named, and an unknown id is not looked up', async () => {

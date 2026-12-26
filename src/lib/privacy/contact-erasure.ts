@@ -302,8 +302,11 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     const byCall = await tx.$queryRaw<{ phone_number: string }[]>`SELECT DISTINCT phone_number FROM voice_dnc_entries
       WHERE account_id=${accountId}::uuid AND call_id IN (SELECT c.id FROM voice_calls c WHERE ${theirCalls})`;
     const listed = [dncNumber(found.contact.phone), ...byCall.map((r) => r.phone_number)];
-    c.doNotCallKept = await tx.$executeRaw`UPDATE voice_dnc_entries SET erased_at=now()
+    const hideListed = () => tx.$executeRaw`UPDATE voice_dnc_entries SET erased_at=now()
       WHERE account_id=${accountId}::uuid AND phone_number = ANY(${listed}::text[]) AND removed_at IS NULL AND erased_at IS NULL`;
+    // Twice: a complaint our staff record can replace the entry that the first one waits for, and only the second sees the new one.
+    c.doNotCallKept = await hideListed();
+    c.doNotCallKept += await hideListed();
     c.doNotCallRemoved = await tx.$executeRaw`DELETE FROM voice_dnc_entries
       WHERE account_id=${accountId}::uuid AND phone_number = ANY(${listed}::text[]) AND removed_at IS NOT NULL`;
     c.voiceCalls = await tx.$executeRaw`DELETE FROM voice_calls c WHERE ${theirCalls}`;

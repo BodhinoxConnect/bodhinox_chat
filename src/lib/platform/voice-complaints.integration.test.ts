@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { GET as complaintsGET, POST as complaintsPOST } from '@/app/api/platform/voice/complaints/route';
 import { POST as closePOST } from '@/app/api/platform/voice/complaints/[id]/close/route';
 import { disconnectDatabases } from '@/lib/db/prisma';
+import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { rateLimitStorageKey } from '@/lib/rate-limit';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type TenantFixture } from '@/test/tenancy/fixtures';
 import type { PlatformVoiceComplaints } from '@/types/platform';
@@ -60,10 +61,16 @@ describe.skipIf(!fixtureDatabaseUrls() || !platformUrl)('Console: complaints abo
   /** Oldest first; the ones that count as `open`. */
   const entries = async (t: TenantFixture) => (await q<{ source: string; call_id: string | null; open: boolean; hidden: boolean }>(`SELECT source, call_id::text, removed_at IS NULL AS open, erased_at IS NOT NULL AS hidden
     FROM voice_dnc_entries WHERE account_id=$1 AND phone_number=$2 ORDER BY removed_at NULLS LAST, created_at`, [t.accountId, NUMBER]));
+  /** Our staff record a complaint in a transaction that is still open while `work` runs. */
+  const recording = (t: TenantFixture, work: () => Promise<void>) => as('platform', {}, async (db) => {
+    await db.query("SELECT crm_platform_voice_complaint_add($1,'unwanted_call','operator',$2,$3,$4)", [t.accountId, NUMBER, STAFF, REASON]);
+    await work();
+  });
   const trails = async (t: TenantFixture) => ({
     ours: await q('SELECT action, admin_email, reason, target_ref, detail FROM platform_audit_log WHERE target_account_id=$1 ORDER BY created_at, id', [t.accountId]),
     theirs: await q("SELECT * FROM audit_logs WHERE account_id=$1 AND metadata ? 'platform_audit_id' ORDER BY created_at, id", [t.accountId]) });
-  const waiting = (name: string) => vi.waitFor(async () => expect(await q("SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE $1", [`%${name}(%`])).toHaveLength(1), { timeout: 5000, interval: 20 });
+  /** Until a statement with this text waits for a lock. */
+  const waiting = (text: string) => vi.waitFor(async () => expect(await q("SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE $1", [`%${text}%`])).toHaveLength(1), { timeout: 5000, interval: 20 });
 
   beforeAll(async () => {
     ({ a, b } = await createTenantPair({ label: 'voicecomplaints' }));
@@ -188,6 +195,8 @@ describe.skipIf(!fixtureDatabaseUrls() || !platformUrl)('Console: complaints abo
     expect(await close(b, id, { result: 'solved' })).toMatchObject({ status: 409, body: { code: 'voice_complaint_closed' } });
     expect((await close(b, own.id)).body).toEqual({ changed: true });
     expect((await mine()).map((c) => [c.id, c.result])).toEqual(expect.arrayContaining([[id, 'not_ours'], [own.id, 'solved']]));
+    expect((await mine()).find((c) => c.id === id)).toEqual({ id, accountId: b.accountId, accountName: expect.any(String), kind: 'unwanted_call', source: 'operator', byStaff: true, hasCall: false,
+      createdAt: expect.stringMatching(/^\d{4}-.*Z$/), closedAt: expect.stringMatching(/^\d{4}-.*Z$/), result: 'not_ours' });
     // Closing leaves the number where it is.
     expect((await entries(b)).map((e) => e.open)).toEqual([true]);
     // An admin closes theirs at this moment: ours waits, and hears what became of it.
@@ -197,7 +206,7 @@ describe.skipIf(!fixtureDatabaseUrls() || !platformUrl)('Console: complaints abo
       await as('app', { account: b.accountId, user: b.users.admin.userId, member: 'admin' }, async (db) => {
         expect((await db.query("UPDATE voice_complaints SET closed_at=now(), result='solved' WHERE id=$1", [raced])).rowCount).toBe(1);
         ours = close(b, raced, { result });
-        await waiting('crm_platform_voice_complaint_close');
+        await waiting('crm_platform_voice_complaint_close(');
       });
       expect(await ours).toMatchObject(expected);
     }
@@ -231,13 +240,25 @@ describe.skipIf(!fixtureDatabaseUrls() || !platformUrl)('Console: complaints abo
     await allow(b);
     const after = await trails(b), by = { admin_email: support.email.toLowerCase(), reason: REASON };
     expect(after.ours.slice(before.ours.length)).toEqual([
-      { action: 'voice.complaint.recorded', ...by, target_ref: id, detail: { kind: 'unwanted_call', source: 'operator', number_given: true } },
+      { action: 'voice.complaint.recorded', ...by, target_ref: id, detail: { kind: 'unwanted_call', source: 'operator', number_given: true, entry_id: entry, replaced: false } },
       { action: 'voice.complaint.closed', ...by, target_ref: id, detail: { result: 'solved', by_staff: true } },
       { action: 'voice.dnc.removed', ...by, target_ref: entry, detail: { source: 'complaint', hidden: false } }]);
     expect(after.theirs.slice(before.theirs.length)).toMatchObject([['voice.complaint.recorded', id], ['voice.complaint.closed', id], ['voice.dnc.removed', entry]]
       .map(([action, resource_id]) => ({ action, resource_id, user_id: null })));
+    // The entry it names is the one that counts then: the new one, or the hidden one that stayed.
+    const detail = async () => (await trails(b)).ours.at(-1)!.detail, open = async () => (await q<{ id: string }>('SELECT id::text FROM voice_dnc_entries WHERE account_id=$1 AND removed_at IS NULL', [b.accountId]))[0]?.id;
+    await heard(b);
+    await record(b);
+    expect(await detail()).toMatchObject({ entry_id: await open(), replaced: true });
+    await record(b);
+    expect(await detail()).toMatchObject({ entry_id: await open(), replaced: false });
+    await hide(b);
+    await record(b);
+    expect(await detail()).toMatchObject({ entry_id: await open(), replaced: false });
+    await record(b, { phone: null });
+    expect(await detail()).toMatchObject({ number_given: false, entry_id: null, replaced: false });
     // Typed into the reason it would stay in the trail for good.
-    for (const reason of ['Call 90000 12345 no more', `The person at ${TYPED}`, 'Number (090000)-12345 asks']) {
+    for (const reason of ['Call 90000 12345 no more', `The person at ${TYPED}`, 'Number (090000)-12345 asks', 'Ends with 00012345, he says']) {
       for (const run of [record, allow]) expect(await run(b, { reason }), reason).toMatchObject({ status: 400, body: { code: 'reason_has_number' } });
     }
     expect((await record(b, { reason: 'Letter 90000 of 12 March 2026' })).status).toBe(200);
@@ -293,7 +314,7 @@ describe.skipIf(!fixtureDatabaseUrls() || !platformUrl)('Console: complaints abo
     await as('worker', { account: b.accountId }, async (db) => {
       await db.query(HEARD, [NUMBER, call]);
       complaint = record(b);
-      await waiting('crm_platform_voice_complaint_add');
+      await waiting('crm_platform_voice_complaint_add(');
     });
     expect((await complaint).status).toBe(200);
     expect(await entries(b)).toEqual([{ source: 'voice', call_id: call, open: false, hidden: false }, { source: 'complaint', call_id: call, open: true, hidden: false }]);
@@ -303,7 +324,7 @@ describe.skipIf(!fixtureDatabaseUrls() || !platformUrl)('Console: complaints abo
     await as('worker', { account: b.accountId }, async (db) => {
       await db.query('SELECT 1 FROM voice_calls WHERE id=$1 FOR UPDATE', [call]);
       complaint = record(b);
-      await waiting('crm_platform_voice_complaint_add');
+      await waiting('crm_platform_voice_complaint_add(');
       expect((await db.query(HEARD, [NUMBER, call])).rowCount).toBe(0);
     });
     expect((await complaint).status).toBe(200);
@@ -317,7 +338,7 @@ describe.skipIf(!fixtureDatabaseUrls() || !platformUrl)('Console: complaints abo
     await as('worker', { account: b.accountId }, async (db) => {
       await db.query('DELETE FROM voice_calls WHERE id=$1', [call]);
       complaint = record(b);
-      await waiting('crm_platform_voice_complaint_add');
+      await waiting('crm_platform_voice_complaint_add(');
     });
     expect((await complaint).status).toBe(200);
     expect(await entries(b)).toEqual([{ source: 'voice', call_id: null, open: false, hidden: false }, { source: 'complaint', call_id: null, open: true, hidden: false }]);
@@ -326,10 +347,32 @@ describe.skipIf(!fixtureDatabaseUrls() || !platformUrl)('Console: complaints abo
     await as('worker', { account: b.accountId }, async (db) => {
       await db.query('UPDATE voice_dnc_entries SET erased_at=now() WHERE phone_number=$1', [NUMBER]);
       complaint = record(b);
-      await waiting('crm_platform_voice_complaint_add');
+      await waiting('crm_platform_voice_complaint_add(');
     });
     expect((await complaint).status).toBe(200);
     expect(await entries(b)).toEqual([{ source: 'voice', call_id: null, open: true, hidden: true }]);
+  });
+
+  it('a complaint that replaces the entry while a number is taken out, or its contact erased, leaves no entry open or shown', async () => {
+    await heard(b);
+    let allowed!: ReturnType<typeof allow>;
+    await recording(b, async () => {
+      allowed = allow(b);
+      await waiting('crm_platform_voice_dnc_remove(');
+    });
+    expect(await allowed).toEqual({ status: 200, body: { changed: true } });
+    expect((await entries(b)).map((e) => [e.source, e.open])).toEqual([['voice', false], ['complaint', false]]);
+
+    await q('DELETE FROM voice_dnc_entries WHERE account_id=$1', [b.accountId]);
+    const [{ id: contactId }] = await q<{ id: string }>("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,'Caller') RETURNING id::text", [b.accountId, b.users.owner.userId, NUMBER]);
+    await heard(b);
+    let erased!: ReturnType<typeof runContactErasure>;
+    await recording(b, async () => {
+      erased = runContactErasure(b.accountId, { contactId }, randomUUID());
+      await waiting('UPDATE voice_dnc_entries SET erased_at');
+    });
+    expect(await erased).toMatchObject({ doNotCallKept: 1, doNotCallRemoved: 1, contacts: 1 });
+    expect(await entries(b)).toEqual([{ source: 'complaint', call_id: null, open: true, hidden: true }]);
   });
 
   it('only the platform role runs the functions, and it has no other way to the tables', async () => {
