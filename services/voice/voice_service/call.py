@@ -851,6 +851,8 @@ class Call:
             gone = set(self._actions)
         elif reply.error in NO_SUCH_ACTION or (reply.state == "uncertain" and name not in READS):
             gone = {name}  # a change that may have been done is never tried again, also not as a new wish
+        elif reply.state == "refused" and reply.code == "earlier_unclear":
+            gone = {name}  # an earlier message may have arrived: no other one in this call
         if gone:
             self._actions -= gone
             self._engine.remove_actions(gone)

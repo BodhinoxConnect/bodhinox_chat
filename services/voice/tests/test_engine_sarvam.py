@@ -775,7 +775,8 @@ async def test_each_action_of_the_session_is_a_tool_with_the_schema_of_the_app()
     engine, _, _ = await started(settings(actions=ACTIONS))
     agent = engine.session.started["agent"]
     assert [tool.id for tool in agent.tools] == [
-        "look_up", "end_call", "list_slots", "book_appointment", "add_tag", "send_whatsapp"
+        "look_up", "end_call", "list_slots", "book_appointment", "add_tag", "send_whatsapp",
+        "create_task",
     ]  # fmt: skip
     parsed = ToolContext(agent.tools).parse_function_tools("openai")
     schemas = {tool["function"]["name"]: tool["function"] for tool in parsed}
@@ -901,7 +902,9 @@ async def test_a_removed_action_is_no_tool_any_more():
     engine.remove_actions({"book_appointment", "add_tag"})
     await asyncio.sleep(0.02)
     agent = engine.session.started["agent"]
-    assert [tool.id for tool in agent.tools] == ["look_up", "end_call", "list_slots", "send_whatsapp"]
+    assert [tool.id for tool in agent.tools] == [
+        "look_up", "end_call", "list_slots", "send_whatsapp", "create_task"
+    ]  # fmt: skip
 
 
 # ---- the end ----
