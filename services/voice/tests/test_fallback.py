@@ -167,11 +167,53 @@ async def test_a_hang_up_a_dropped_room_and_a_shutdown_end_it_at_once(app, fallb
 
 @fast
 async def test_another_agent_in_the_room_is_neither_talked_over_nor_cut_off(app):
-    kit = refused(Kit(app), FORWARD)
+    kit, began = refused(Kit(app), FORWARD), now()
     kit.room.other_agent = True
     await kit.run_to_end()
     assert not kit.room.answered and transfers(kit) == []
     assert kit.room.count("delete") == 0 and kit.room.count("shutdown") == 1
+    assert now() - began <= 26
+
+
+@pytest.mark.parametrize("fallback", [MESSAGE, FORWARD], ids=["message", "forward"])
+@pytest.mark.parametrize("status", ["ringing", "active"])
+@fast
+async def test_after_a_crashed_agent_has_disappeared_the_caller_hears_the_message(app, fallback, status):
+    kit, began = refused(Kit(app), fallback), now()
+    kit.room.other_agent = True
+    asyncio.get_running_loop().call_later(20, setattr, kit.room, "other_agent", False)
+    await kit.run_to_end(**{"sip.callStatus": status})
+    assert played(kit) == [fallback["failed_text"] or fallback["text"]]
+    assert transfers(kit) == [], "the crashed agent may have tried one"
+    check_end(kit, began)
+
+
+@fast
+async def test_a_caller_who_leaves_while_the_other_agent_is_waited_for_ends_the_job(app):
+    kit, began = refused(Kit(app), FORWARD), now()
+    kit.room.other_agent = True
+    asyncio.get_running_loop().call_later(3, kit.room.leave)
+    await kit.run_to_end()
+    assert not kit.room.answered and kit.room.count("shutdown") == 1 and now() - began <= 4
+
+
+@pytest.mark.parametrize("after, texts", [(0.2, 0), (5.0, 1)], ids=["sound is made", "first text"])
+@fast
+async def test_an_agent_that_comes_meanwhile_gets_the_caller(app, after, texts):
+    kit = refused(Kit(app), FORWARD)
+    asyncio.get_running_loop().call_later(after, setattr, kit.room, "other_agent", True)
+    await kit.run_to_end()
+    assert len(played(kit)) == texts and transfers(kit) == []
+    assert kit.room.count("subscribe") == texts and kit.room.count("delete") == 0
+
+
+@fast
+async def test_a_caller_who_is_gone_before_the_reply_to_the_transfer_is_no_failure(app, caplog):
+    kit = refused(Kit(app), FORWARD)
+    asyncio.get_running_loop().call_later(12, kit.room.leave)
+    await kit.run_to_end()
+    assert len(transfers(kit)) == 1
+    assert "fallback_over" in caplog.text and "fallback_cut" not in caplog.text
 
 
 @pytest.mark.parametrize(

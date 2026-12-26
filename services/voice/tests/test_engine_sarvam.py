@@ -1256,12 +1256,20 @@ async def test_the_tap_reports_only_what_was_played():
 # ---- a caller whom no agent answers (ca3-b) ----
 
 
-async def test_a_message_is_only_a_sound_track_without_a_session(caplog):
-    engine, room, published = Engine(), Room(), []
+async def test_a_message_is_only_a_sound_track_without_a_session(caplog, monkeypatch):
+    engine, room, published, heard = Engine(), Room(), [], asyncio.Event()
+    sent: list[int] = []
+
+    class Source(rtc.AudioSource):
+        async def capture_frame(self, frame: rtc.AudioFrame) -> None:
+            sent.append(frame.samples_per_channel)
+            await super().capture_frame(frame)
+
+    monkeypatch.setattr(sarvam_livekit.rtc, "AudioSource", Source)
 
     async def publish_track(track: Any, options: Any) -> Any:
         published.append(options.source)
-        return SimpleNamespace(wait_for_subscription=lambda: asyncio.sleep(0))
+        return SimpleNamespace(wait_for_subscription=heard.wait)
 
     room.rtc_room.local_participant = SimpleNamespace(publish_track=publish_track)
     text = f"{MARKED}. Please call 112."
@@ -1270,8 +1278,12 @@ async def test_a_message_is_only_a_sound_track_without_a_session(caplog):
     assert await engine.make_line(first, voice) == await engine.make_line(second, voice) == 1.0
     assert engine.lines.made == [(text, "te-IN", voice, 1)] * 2, "word for word"
     assert published == []
+    playing = asyncio.create_task(engine.play_line(room, first))
+    await asyncio.sleep(0.1)
+    assert published and not sent and not playing.done(), "no sound before the phone takes the track"
     began = asyncio.get_running_loop().time()
-    await engine.play_line(room, first)
+    heard.set()
+    await playing
     await engine.play_line(room, second)
     assert asyncio.get_running_loop().time() - began >= 1.8, "it waits until the sound was played"
     assert published == [rtc.TrackSource.SOURCE_MICROPHONE], "one track for both"

@@ -19,6 +19,8 @@ A refusal without a usable `fallback` ends the room unanswered.
   request after an error, and the staff phone could ring twice.
 - Without the setting, or when the caller was already on the line with a crashed agent, there is no transfer
   and the caller hears `failed_text`.
+- Another agent in the room is waited for, 25 s at most, because a crashed one disappears late. One that stays is
+  taken for alive and keeps the caller.
 
 ## Actions during a call
 

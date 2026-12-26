@@ -86,7 +86,14 @@ def test_nothing_here_can_start_a_call():
             assert word not in source, f"{module.__name__} holds {word}"
         # The forward of a refused call (ca3-b) is the one way to another phone.
         places = 1 if module is service else 0
-        assert source.count("transfer_sip") == places, f"{module.__name__} transfers"
+        for word in ("transfer_sip", "TransferSIPParticipant"):
+            assert source.count(word) == places, f"{module.__name__}: {word}"
+        # Asked for in one place of call.py, the fallback; main.py only defines it.
+        asked = 0 if module is sarvam_livekit else 1
+        assert source.count("transfer_caller") == asked, f"{module.__name__} transfers"
+    assert "self._room.transfer_caller(" in inspect.getsource(call.Call._transfer)
+    assert inspect.getsource(call).count("self._transfer(") == 1
+    assert "self._transfer(" in inspect.getsource(call.Call._fallback_steps)
 
 
 # ---- the job ----
