@@ -112,6 +112,22 @@ function localTime(date: Date, timeZone: string, format = localFormat(timeZone))
   };
 }
 
+/**
+ * localTime for many instants: the wall clock is worked out once per quarter of an hour and the minutes are added, because
+ * formatting a date is slow and every zone's offset and clock change falls on a quarter hour. Share one between schedules.
+ */
+export function localClock(): (date: Date, timeZone: string) => LocalTime {
+  const zones = new Map<string, { format: Intl.DateTimeFormat; quarters: Map<number, LocalTime> }>();
+  return (date, timeZone) => {
+    let zone = zones.get(timeZone);
+    if (!zone) zones.set(timeZone, zone = { format: localFormat(timeZone), quarters: new Map() });
+    const minute = Math.floor(date.getTime() / 60_000), quarter = Math.floor(minute / 15);
+    let start = zone.quarters.get(quarter);
+    if (!start) zone.quarters.set(quarter, start = localTime(new Date(quarter * 900_000), timeZone, zone.format));
+    return { ...start, minute: start.minute + minute - quarter * 15 };
+  };
+}
+
 function addDays(date: string, days: number): { date: string; weekdayIndex: number } {
   const [y, m, d] = date.split('-').map(Number);
   const next = new Date(Date.UTC(y, m - 1, d + days));
@@ -137,17 +153,17 @@ export function isHoliday(holidays: readonly Holiday[] | undefined, localDate: s
  * time zone falls back to India time.
  */
 export function isWithinWorkingHours(settings: HoursSchedule, date: Date = new Date()): boolean {
-  return workingHoursTest(settings)(date);
+  return workingHoursTest(settings, localTime)(date);
 }
 
-/** isWithinWorkingHours for many instants of one schedule (reports): the week and the zone are read once. */
-export function workingHoursTest(settings: HoursSchedule): (date: Date) => boolean {
+/** isWithinWorkingHours for many instants of one schedule (reports): the week is read once, and the wall clock through `clock`. */
+export function workingHoursTest(settings: HoursSchedule, clock: (date: Date, timeZone: string) => LocalTime = localClock()): (date: Date) => boolean {
   const hours = parseWorkingHours(settings.working_hours) ?? {};
   const configured = hasSchedule(hours);
   if (!configured && !settings.holidays?.length) return () => true;
-  const zone = zoneOf(settings), format = localFormat(zone);
+  const zone = zoneOf(settings);
   return (date) => {
-    const now = localTime(date, zone, format);
+    const now = clock(date, zone);
     if (isHoliday(settings.holidays, now.date)) return false;
     if (!configured) return true;
     return (hours[SUNDAY_FIRST[now.weekdayIndex]] ?? [])
