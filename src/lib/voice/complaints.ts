@@ -7,9 +7,9 @@ import { Prisma } from '@prisma/client';
 
 import { can } from '@/lib/auth/permissions';
 import { dataError } from '@/lib/data/errors';
-import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { withTenant } from '@/lib/db/tenant';
 import { voiceCallVisibleSql } from './call-list';
-import { callerSpellings } from './caller-number';
+import { listNumberOfCall } from './dnc-list';
 import { audit, VoiceSettingsError, type SettingsMember } from './settings';
 
 export const COMPLAINT_KINDS = ['unwanted_call', 'ai_not_said', 'wrong_information', 'privacy', 'other'] as const;
@@ -51,23 +51,6 @@ export const listComplaints = (ctx: SettingsMember, page: number): Promise<Compl
   const [{ total }] = await tx.$queryRaw<{ total: number }[]>`SELECT count(*)::int AS total FROM voice_complaints WHERE account_id = ${ctx.accountId}::uuid`;
   return { items: rows.map(view), total, page, page_size: COMPLAINT_PAGE_SIZE };
 });
-
-/**
- * Puts the caller's number of a call on the do-not-call list: the contact's, as the call page shows it, else the one of the call. False: a hidden
- * number, one that the list cannot hold, or a browser test. True also when it is on the list already, seen by the workspace or not.
- */
-async function listNumberOfCall(tx: TenantTransaction, ctx: SettingsMember, callId: string): Promise<boolean> {
-  const [row] = await tx.$queryRaw<{ phone: string | null }[]>`SELECT COALESCE(NULLIF(ct.phone_normalized, ''), c.remote_phone) AS phone
-    FROM voice_calls c LEFT JOIN contacts ct ON ct.account_id = c.account_id AND ct.id = c.contact_id
-    WHERE c.account_id = ${ctx.accountId}::uuid AND c.id = ${callId}::uuid AND c.channel <> 'web_test'`;
-  const number = row?.phone ? callerSpellings(row.phone)[0] : '';
-  // As the table's CHECK, which would undo the complaint too.
-  if (!/^[1-9]\d{6,14}$/.test(number)) return false;
-  const [entry] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO voice_dnc_entries(phone_number, source, call_id, created_by)
-    VALUES(${number}, 'staff', ${callId}::uuid, ${ctx.userId}::uuid) ON CONFLICT DO NOTHING RETURNING id::text`;
-  if (entry) await audit(tx, ctx, 'voice.dnc.added', entry.id, { source: 'staff', call_id: callId });
-  return true;
-}
 
 /** `not_found`: the call is not one this member may see. The complaint and the entry on the do-not-call list are made together or not at all. */
 export const recordComplaint = (ctx: SettingsMember, { kind, source, call_id }: ComplaintInput): Promise<RecordedComplaint> => withTenant(ctx, async (tx) => {

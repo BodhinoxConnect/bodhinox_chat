@@ -2,7 +2,8 @@
  * The do-not-call list of a workspace (ca3-d1), kept by number: who asked not to be phoned any more. Calls only, WhatsApp consent is another
  * wish. It never stops a call coming in: a listed caller is answered as always (inbound.ts does not ask it). Never log a number.
  */
-import type { TenantTransaction } from '@/lib/db/tenant';
+import { getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import type { LockedCall } from './call-tokens';
 import { callerSpellings } from './caller-number';
 
@@ -14,13 +15,28 @@ export function dncNumber(phone: string | null): string | null {
   return /^[1-9]\d{6,14}$/.test(number) ? number : null;
 }
 
-/** The caller's number at this moment: the contact's, else the one of the call. Null: hidden, or not one for the list. Takes no lock on the contact. */
-async function numberOfCall(tx: TenantTransaction, call: CallId): Promise<string | null> {
+/**
+ * The caller's number at this moment: the contact's, else the one of the call. Null: hidden, not one for the list, or a browser test. Takes no lock
+ * on the contact.
+ */
+export async function numberOfCall(tx: TenantTransaction, call: CallId): Promise<string | null> {
   const [row] = await tx.$queryRaw<{ phone: string | null }[]>`SELECT COALESCE(NULLIF(ct.phone_normalized, ''), c.remote_phone) AS phone
     FROM voice_calls c LEFT JOIN contacts ct ON ct.account_id = c.account_id AND ct.id = c.contact_id
-    WHERE c.account_id = ${call.account_id}::uuid AND c.id = ${call.id}::uuid`;
+    WHERE c.account_id = ${call.account_id}::uuid AND c.id = ${call.id}::uuid AND c.channel <> 'web_test'`;
   return dncNumber(row?.phone ?? null);
 }
+
+/**
+ * Is the caller of this call on the list? Null when there is no number to put there. As the worker: an agent may not read the list, and an entry of
+ * an erased contact counts too. The caller has checked that the member may see the call.
+ */
+export const callerListed = (call: CallId): Promise<boolean | null> => withTenant({ accountId: call.account_id, role: 'owner' }, async (tx) => {
+  const number = await numberOfCall(tx, call);
+  if (number === null) return null;
+  const listed = await tx.$queryRaw<unknown[]>`SELECT 1 FROM voice_dnc_entries
+    WHERE account_id = ${call.account_id}::uuid AND phone_number = ${number} AND removed_at IS NULL`;
+  return listed.length > 0;
+}, getWorkerPrisma());
 
 const OFFERED = 'app:opt_out_offered';
 

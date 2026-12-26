@@ -88,7 +88,7 @@ function requireVoiceOn(): void {
 }
 
 /** Whether PostgreSQL refused a raw statement with this SQLSTATE. */
-function hasSqlState(error: unknown, state: string): boolean {
+export function hasSqlState(error: unknown, state: string): boolean {
   const e = error as { meta?: { code?: unknown; driverAdapterError?: { cause?: { originalCode?: unknown } } } } | null;
   return e?.meta?.code === state || e?.meta?.driverAdapterError?.cause?.originalCode === state;
 }

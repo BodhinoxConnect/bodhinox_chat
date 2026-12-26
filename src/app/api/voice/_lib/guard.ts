@@ -57,7 +57,8 @@ export function failure(error: unknown): Response {
 export interface VoiceAccess {
   /** The lowest role, checked before the permission. */
   role: 'agent' | 'admin' | 'owner';
-  permission: FeaturePermission;
+  /** Null: it depends on the body, so the route asks for it itself, before anything else. */
+  permission: FeaturePermission | null;
   /** Counted per member under `voice:<name>:<user>`. */
   limit: { name: string; rule: RateLimitOptions };
   /** Deleting a call, as a person may ask for erasure after voice was switched off, and seeing the calling balance, which decides itself. */
@@ -78,7 +79,7 @@ export async function voiceRoute(request: Request, access: VoiceAccess, route: (
     const { accountId, userId, role, customRole } = await requireRole(access.role);
     if (request.method !== 'GET') await assertMutation(request, await requireSession(request));
     const member: VoiceMember = { accountId, userId, role, ...(customRole && { customRole }) };
-    await requirePermission(member, access.permission);
+    if (access.permission) await requirePermission(member, access.permission);
     const limit = await checkRateLimit(`voice:${access.limit.name}:${userId}`, access.limit.rule);
     if (!limit.success) return rateLimitResponse(limit);
     return await route(member);

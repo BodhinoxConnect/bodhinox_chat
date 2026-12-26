@@ -11,7 +11,8 @@ const h = vi.hoisted(() => ({
   role: 'admin', restricted: false, mutationOk: true, rateOk: true, steps: [] as string[],
   lib: { getVoiceSettings: vi.fn(), saveVoiceSettings: vi.fn(), getVoiceProfile: vi.fn(), saveVoiceProfile: vi.fn(), listVoiceLines: vi.fn(), updateVoiceLine: vi.fn(), getVoiceWords: vi.fn(), saveVoiceWords: vi.fn(), listWaitingCaptures: vi.fn(), countWaitingCaptures: vi.fn(),
     setVoiceLineRelease: vi.fn(), currentLineRequest: vi.fn(), requestVoiceLine: vi.fn(), cancelLineRequest: vi.fn(), getVoiceTerms: vi.fn(), acceptVoiceTerms: vi.fn(),
-    listComplaints: vi.fn(), recordComplaint: vi.fn(), closeComplaint: vi.fn() },
+    listComplaints: vi.fn(), recordComplaint: vi.fn(), closeComplaint: vi.fn(),
+    listDncEntries: vi.fn(), addCallToDnc: vi.fn(), addPhoneToDnc: vi.fn(), removeFromDnc: vi.fn() },
 }));
 vi.mock('@/lib/auth/account', async () => {
   const { AuthError, ForbiddenError } = await import('@/lib/auth/errors');
@@ -46,6 +47,7 @@ vi.mock('@/lib/voice/line-requests', () => ({ LINE_DOCUMENTS: ['gst', 'udyam', '
   requestVoiceLine: h.lib.requestVoiceLine, cancelLineRequest: h.lib.cancelLineRequest }));
 vi.mock('@/lib/voice/complaints', () => ({ COMPLAINT_KINDS: ['unwanted_call', 'other'], COMPLAINT_SOURCES: ['caller', 'other'], COMPLAINT_RESULTS: ['solved', 'not_true'],
   listComplaints: h.lib.listComplaints, recordComplaint: h.lib.recordComplaint, closeComplaint: h.lib.closeComplaint }));
+vi.mock('@/lib/voice/dnc-list', () => ({ listDncEntries: h.lib.listDncEntries, addCallToDnc: h.lib.addCallToDnc, addPhoneToDnc: h.lib.addPhoneToDnc, removeFromDnc: h.lib.removeFromDnc }));
 vi.mock('@/lib/voice/terms', () => ({ getVoiceTerms: h.lib.getVoiceTerms, acceptVoiceTerms: h.lib.acceptVoiceTerms }));
 vi.mock('@/lib/voice/words', async (original) => ({ ...await original<typeof import('@/lib/voice/words')>(), getVoiceWords: h.lib.getVoiceWords, saveVoiceWords: h.lib.saveVoiceWords }));
 vi.mock('@/lib/voice/captures', () => ({ listWaitingCaptures: h.lib.listWaitingCaptures, countWaitingCaptures: h.lib.countWaitingCaptures }));
@@ -55,6 +57,8 @@ import { GET as profileGET, PUT as profilePUT } from './agents/[id]/profile/rout
 import { GET as capturesGET } from './captures/route';
 import { PATCH as complaintPATCH } from './complaints/[id]/route';
 import { GET as complaintsGET, POST as complaintsPOST } from './complaints/route';
+import { DELETE as dncDELETE } from './dnc/[id]/route';
+import { GET as dncGET, POST as dncPOST } from './dnc/route';
 import { POST as releasePOST } from './lines/[id]/release/route';
 import { PATCH as linePATCH } from './lines/[id]/route';
 import { DELETE as requestDELETE } from './lines/requests/[id]/route';
@@ -95,6 +99,9 @@ const acceptTerms = (body: unknown = { version: '2027-01' }) => termsPOST(reques
 const complain = (body: unknown = { kind: 'unwanted_call', source: 'caller', call_id: LINE }) => complaintsPOST(request('POST', body));
 const close = (body: unknown = { result: 'solved' }, id = LINE) => complaintPATCH(request('PATCH', body), params(id));
 const complaints = (query = '') => complaintsGET(new Request(`http://localhost/api/voice/complaints${query}`));
+const listNumber = (body: unknown = { call_id: LINE }) => dncPOST(request('POST', body));
+const unlist = (body: unknown = { asked_again: true }, id = LINE) => dncDELETE(request('DELETE', body), params(id));
+const dnc = (query = '') => dncGET(new Request(`http://localhost/api/voice/dnc${query}`));
 const lineRoutes = [
   { name: 'request POST', run: () => askLine(), role: 'admin', below: 'agent', status: 201, lib: 'requestVoiceLine' },
   { name: 'request DELETE', run: () => requestDELETE(request('DELETE'), params(LINE)), role: 'admin', below: 'agent', status: 200, lib: 'cancelLineRequest' },
@@ -102,6 +109,7 @@ const lineRoutes = [
   { name: 'terms POST (ca3-d1)', run: () => acceptTerms(), role: 'owner', below: 'admin', status: 200, lib: 'acceptVoiceTerms' },
   { name: 'complaints POST (ca3-d1)', run: () => complain(), role: 'admin', below: 'agent', status: 201, lib: 'recordComplaint' },
   { name: 'complaint PATCH (ca3-d1)', run: () => close(), role: 'admin', below: 'agent', status: 200, lib: 'closeComplaint' },
+  { name: 'do-not-call DELETE (ca3-d1)', run: () => unlist(), role: 'admin', below: 'agent', status: 200, lib: 'removeFromDnc' },
 ] as const;
 const untouched = () => { for (const fn of Object.values(h.lib)) expect(fn).not.toHaveBeenCalled(); };
 
@@ -331,6 +339,43 @@ describe('bodies', () => {
     expect(h.lib.recordComplaint.mock.calls[0][1]).toEqual({ kind: 'other', source: 'caller', call_id: null });
     h.role = 'agent';
     expect((await complaints()).status).toBe(403);
+  });
+
+  it('the do-not-call list (ca3-d1): 404 before the session is read unless both switches are on', async () => {
+    for (const [agent, lines] of [['true', ''], ['', 'true']]) {
+      vi.stubEnv('VOICE_AGENT_ENABLED', agent);
+      vi.stubEnv('VOICE_LINES_ENABLED', lines);
+      for (const response of [await dnc(), await listNumber()]) expect(response.status).toBe(404);
+    }
+    expect(h.steps).toEqual([]);
+    untouched();
+  });
+
+  it('the do-not-call list (ca3-d1): an admin reads it by page; a call and a typed number have each their own permission, asked before any change', async () => {
+    vi.stubEnv('VOICE_LINES_ENABLED', 'true');
+    const read = await dnc('?page=3');
+    expect([read.status, read.headers.get('cache-control')]).toEqual([200, 'private, no-store']);
+    expect(h.steps).toEqual(['role:admin', 'voice.settings', `voice:line-dnc-read:${USER}`]);
+    expect(h.lib.listDncEntries.mock.calls[0]).toEqual([{ accountId: ACCOUNT, userId: USER, role: 'admin' }, 3]);
+    for (const page of ['-1', '1.5', '', '10000', 'x']) expect((await dnc(`?page=${page}`)).status, page).toBe(400);
+    for (const [body, permission, lib, value] of [[{ call_id: LINE }, 'voice.use', 'addCallToDnc', LINE], [{ phone: ' +91 98000 00001 ' }, 'voice.settings', 'addPhoneToDnc', '+91 98000 00001']] as const) {
+      h.steps = [];
+      const response = await listNumber(body);
+      expect([response.status, await response.json(), response.headers.get('cache-control')]).toEqual([200, { do_not_call: 'listed' }, 'private, no-store']);
+      expect(h.steps).toEqual(['role:agent', 'mutation', `voice:line-dnc:${USER}`, permission]);
+      expect(h.lib[lib].mock.calls).toEqual([[{ accountId: ACCOUNT, userId: USER, role: 'admin' }, value]]);
+      h.lib[lib].mockClear();
+      for (const [change, code] of [[{ role: 'viewer' }, 403], [{ mutationOk: false }, 403], [{ restricted: true }, 403], [{ rateOk: false }, 429]] as const) {
+        Object.assign(h, { role: 'admin', restricted: false, mutationOk: true, rateOk: true }, change);
+        expect((await listNumber(body)).status, JSON.stringify(change)).toBe(code);
+      }
+      Object.assign(h, { role: 'admin', restricted: false, mutationOk: true, rateOk: true });
+    }
+    for (const body of [{}, { call_id: LINE, phone: '+919800000001' }, { call_id: '919800000001' }, { phone: '' }, { phone: 'x'.repeat(41) }, { phone: '+919800000001', source: 'voice' }, '{'])
+      expect((await listNumber(body)).status, JSON.stringify(body)).toBe(400);
+    for (const body of [{}, { asked_again: false }, { asked_again: true, phone: '+919800000001' }, '{']) expect((await unlist(body)).status, JSON.stringify(body)).toBe(400);
+    expect((await unlist(undefined, 'x')).status).toBe(404);
+    expect([h.lib.addCallToDnc.mock.calls, h.lib.addPhoneToDnc.mock.calls, h.lib.removeFromDnc.mock.calls]).toEqual([[], [], []]);
   });
 
   it('giving back takes 4 digits or a cancel, never both', async () => {

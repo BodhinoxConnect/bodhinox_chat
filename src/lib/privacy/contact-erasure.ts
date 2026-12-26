@@ -19,6 +19,8 @@
 //      clears the contact's number where it was typed in a website pop-up and the code was never sent (v2.2-f);
 //      deletes the contact's AI calls and the calls from the same number that belong to no contact (ca1-a; words, events and
 //      metrics cascade; the audio loses its call and goes with the hourly retention sweep, src/lib/voice/retention.ts);
+//      keeps the contact's number on the do-not-call list, without its call and hidden from the workspace, or the calls would start again; an
+//      entry that was taken off the list goes; a complaint about a call stays, it holds no words, no number and now no call (ca3-d1);
 //      finishes Plivo's waiting reports of a call from the contact's number on one of this workspace's lines (ca1-d);
 //      empties the stored results of its sends and AI steps (outbound_intents) and keeps each row, its key and its state, so nothing is sent twice;
 //      deletes the contact (conversations, messages with their message_transcripts, notes, tags, identities cascade);
@@ -39,6 +41,7 @@ import { mediaObjectUrl } from '@/lib/storage/client';
 import { removeMedia, storageConfigured } from '@/lib/storage/server';
 import { callerSpellings } from '@/lib/voice/caller-number';
 import { removeCallEventsTx } from '@/lib/voice/call-ended';
+import { dncNumber } from '@/lib/voice/dnc';
 import { noteRemovedCalls } from '@/lib/voice/removed-calls';
 
 export const CONTACT_ERASE_JOB = 'contact.erase';
@@ -294,6 +297,15 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     await noteRemovedCalls(tx, theirCalls);
     // ca2-e: also the events of calls that were never linked to the contact.
     c.domainEvents += await removeCallEventsTx(tx, theirCalls);
+    // ca3-d1: with the calls locked, as a wish in a call does it, and before they go: an entry under an earlier number of the contact is found by its
+    // call. Hide, then delete: one that an admin takes off the list meanwhile is seen by the second.
+    const byCall = await tx.$queryRaw<{ phone_number: string }[]>`SELECT DISTINCT phone_number FROM voice_dnc_entries
+      WHERE account_id=${accountId}::uuid AND call_id IN (SELECT c.id FROM voice_calls c WHERE ${theirCalls})`;
+    const listed = [dncNumber(found.contact.phone), ...byCall.map((r) => r.phone_number)];
+    c.doNotCallKept = await tx.$executeRaw`UPDATE voice_dnc_entries SET erased_at=now()
+      WHERE account_id=${accountId}::uuid AND phone_number = ANY(${listed}::text[]) AND removed_at IS NULL AND erased_at IS NULL`;
+    c.doNotCallRemoved = await tx.$executeRaw`DELETE FROM voice_dnc_entries
+      WHERE account_id=${accountId}::uuid AND phone_number = ANY(${listed}::text[]) AND removed_at IS NOT NULL`;
     c.voiceCalls = await tx.$executeRaw`DELETE FROM voice_calls c WHERE ${theirCalls}`;
     c.contacts = await tx.$executeRaw`DELETE FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`;
     // ca1-d: Plivo's reports still waiting for a call from this number. After the calls, so the lock order is call, then receipt.

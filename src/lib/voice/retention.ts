@@ -11,6 +11,8 @@ import { voiceRecordingKey } from '@/lib/storage/policy';
 import { deletePrivateObjects, ObjectsNotDeletedError, privateObjectSize } from '@/lib/storage/server';
 import { VOICE_SETTINGS_DEFAULTS } from './config';
 
+/** ca3-d1: how long an entry taken off the do-not-call list is kept, as proof that the person asked to be called again. */
+export const DNC_PROOF_DAYS = 365;
 const BATCH = 100;
 const MAX_PASSES = 20;
 /** Storage questions in a row without an answer before the rest waits for the next hour. */
@@ -19,14 +21,14 @@ const MAX_UNANSWERED = 3;
 const worker = <T>(accountId: string, fn: (tx: TenantTransaction) => Promise<T>): Promise<T> =>
   withTenant({ accountId, role: 'owner' }, fn, getWorkerPrisma());
 
-/** Returns rows removed (recordings, turns, events, summaries, captured fields) plus caller numbers cleared. */
+/** Returns rows removed (recordings, turns, events, summaries, captured fields, old proof of the do-not-call list) plus caller numbers cleared. */
 export async function sweepVoiceData(accountId: string): Promise<number> {
   const days = await worker(accountId, async (tx) => {
     const [row] = await tx.$queryRaw<{ retention_days: number }[]>`SELECT retention_days FROM voice_settings WHERE account_id = ${accountId}::uuid`;
     return row?.retention_days ?? VOICE_SETTINGS_DEFAULTS.retention_days;
   });
   // Words first: storage being down must never keep them longer.
-  const words = await deleteOldWords(accountId, days);
+  const words = await deleteOldWords(accountId, days) + await deleteOldDncProof(accountId);
   // Before the delete: a complete file whose last `finish` was lost is a good recording, not a leftover.
   await settlePending(accountId);
   return words + await deleteAudio(accountId, days);
@@ -67,6 +69,11 @@ async function deleteOldWords(accountId: string, days: number): Promise<number> 
   }
   return removed;
 }
+
+/** ca3-d1: an entry that counts is never deleted (the database refuses it too). A complaint holds no words and no number, and stays. */
+const deleteOldDncProof = (accountId: string): Promise<number> => worker(accountId, (tx) => tx.$executeRaw`DELETE FROM voice_dnc_entries WHERE id IN (
+  SELECT id FROM voice_dnc_entries WHERE account_id = ${accountId}::uuid AND removed_at < now() - make_interval(days => ${DNC_PROOF_DAYS}::int)
+  FOR UPDATE SKIP LOCKED)`);
 
 /** Decides `pending` recordings from what storage holds: `ready` with exactly the declared size, otherwise `failed`. */
 async function settlePending(accountId: string): Promise<void> {

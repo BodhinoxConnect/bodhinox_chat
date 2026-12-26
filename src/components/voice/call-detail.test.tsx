@@ -28,7 +28,7 @@ const item = (over: Partial<VoiceCallListItem> = {}): VoiceCallListItem => ({
   agent: { id: 'g', name: 'Mira' }, confirmation: 'confirmed', started_by: null, recording: 'none', ...over,
 });
 const detail = (over: Partial<VoiceCallDetail> = {}): VoiceCallDetail => ({
-  ...item(), language: 'hi-IN', ended_by: 'caller', reason: 'caller_hung_up', recording_seconds: null, has_transcript: false, past_keeping_time: false,
+  ...item(), language: 'hi-IN', ended_by: 'caller', reason: 'caller_hung_up', recording_seconds: null, has_transcript: false, past_keeping_time: false, do_not_call: null,
   can_review: true, can_delete: true, ...over,
 });
 const running = { status: 'in_progress', ended_at: null, ended_by: null, reason: null, duration_seconds: null } as const;

@@ -44,7 +44,7 @@ type Extra = Record<'task' | 'ticket' | 'ticketView' | 'ticketField' | 'list' | 
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget' | 'webPopup'
   | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'emailToolLabel' | 'indiamartLead' | 'externalBooking' | 'productQuestion'
-  | 'customRole' | 'voiceCall' | 'voiceTest' | 'voiceLine' | 'voiceLineRequest' | 'voiceCapture' | 'voiceComplaint', string>;
+  | 'customRole' | 'voiceCall' | 'voiceTest' | 'voiceLine' | 'voiceLineRequest' | 'voiceCapture' | 'voiceComplaint' | 'voiceDnc', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -566,6 +566,7 @@ export const CASES: Case[] = [
   // ca3-b: a request for a number, what callers hear when no agent can answer, and giving the number back (with the right last digits).
   { route: 'voice/lines/requests/[id]', method: 'DELETE', params: extra('voiceLineRequest'), env: LINES_ON },
   { route: 'voice/complaints/[id]', method: 'PATCH', params: extra('voiceComplaint'), env: LINES_ON, body: () => ({ result: 'not_true' }) },
+  { route: 'voice/dnc/[id]', method: 'DELETE', params: extra('voiceDnc'), env: LINES_ON, body: () => ({ asked_again: true }) },
   { route: 'voice/lines/[id]', method: 'PATCH', params: extra('voiceLine'), env: LINES_ON, body: () => ({ fallback: 'forward', forward_number: '9876543210' }) },
   { route: 'voice/lines/[id]/release', method: 'POST', params: extra('voiceLine'), env: LINES_ON, body: () => ({ last4: LINE_LAST4 }) },
   { route: 'voice/test-calls/[id]/end', method: 'POST', params: extra('voiceTest'), env: VOICE_ON },
@@ -803,7 +804,7 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'email_tool_connections', 'email_tool_pushes', 'indiamart_connections', 'indiamart_leads', 'tickets', 'ticket_events', 'ticket_counters',
   'ticket_fields', 'ticket_field_values', 'ticket_views', 'ticket_settings', 'ticket_customer_notices',
   'voice_settings', 'voice_lines', 'voice_agent_profiles', 'voice_calls', 'voice_call_turns', 'voice_call_events', 'voice_call_tokens', 'voice_call_recordings',
-  'voice_call_summaries', 'voice_captured_fields', 'voice_action_runs', 'voice_line_requests', 'voice_provider_accounts', 'voice_line_declarations', 'voice_terms_acceptances', 'voice_complaints',
+  'voice_call_summaries', 'voice_captured_fields', 'voice_action_runs', 'voice_line_requests', 'voice_provider_accounts', 'voice_line_declarations', 'voice_terms_acceptances', 'voice_complaints', 'voice_dnc_entries',
   'calendar_connections', 'appointment_calendar_events',
   'external_booking_connections', 'account_roles'];
 
@@ -984,6 +985,8 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
       return one("INSERT INTO voice_captured_fields(account_id,call_id,field,proposed_value,confidence,turns,quote,reason) VALUES($1,$2,'city',$3,0.9,'{0}',$3,'auto_off')", [a, id, `p15 city ${tag}`]);
     })(),
     voiceComplaint: await one("INSERT INTO voice_complaints(account_id,kind,source,created_by) VALUES($1,'other','caller',$2)", [a, u]),
+    // The same number in both workspaces.
+    voiceDnc: await one("INSERT INTO voice_dnc_entries(account_id,phone_number,source) VALUES($1,'919800000009','voice')", [a]),
     voiceTest: await one(`INSERT INTO voice_calls(account_id,channel,direction,status,livekit_call_id,max_call_seconds,started_by)
       VALUES($1,'web_test','inbound','ringing',$2,300,$3)`, [a, `app_${randomUUID()}`, u]),
     webForm: await one(`INSERT INTO web_forms(account_id,public_key,name,definition,status,created_by) VALUES($1,$2,$3,$4::jsonb,'live',$5)`,
@@ -1280,7 +1283,31 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
       expect((await both())[1]).toEqual(before[1]);
     } finally {
       vi.unstubAllEnvs();
-      await fixtureOwnerPool().query('DELETE FROM voice_dnc_entries WHERE account_id=$1', [a.accountId]);
+      await fixtureOwnerPool().query('DELETE FROM voice_dnc_entries WHERE account_id=$1 AND call_id IS NOT NULL', [a.accountId]);
+    }
+  }, 60_000);
+
+  it("the do-not-call list (ca3-d1): A sees none of B's, cannot list the number of B's call, and the same number is one entry in each", async () => {
+    const mod = (await routeModules['/src/app/api/voice/dnc/route.ts']()) as unknown as Record<'GET' | 'POST', (r: Request) => Promise<Response>>;
+    const send = async (method: 'GET' | 'POST', body?: object) => {
+      const response = await callRoute(mod[method], await signedRequest(a.users.owner, method, '/api/voice/dnc', body));
+      return { status: response.status, text: await response.text() };
+    };
+    const theirs = () => snapshot(b.accountId, ['voice_dnc_entries']);
+    for (const [name, value] of Object.entries(LINES_ON)) vi.stubEnv(name, value);
+    try {
+      const before = await theirs(), mine = await snapshot(a.accountId, ['voice_dnc_entries']);
+      expect((await send('POST', { call_id: b.extra.voiceCall })).status).toBe(404);
+      expect((await send('POST', { phone: '+919800000008', account_id: b.accountId })).status).toBe(400);
+      expect(await snapshot(a.accountId, ['voice_dnc_entries'])).toEqual(mine);
+      expect((await send('POST', { phone: '+919800000008' })).status).toBe(200);
+      const list = await send('GET');
+      expect([list.status, JSON.parse(list.text).items.map((item: { phone_number: string }) => item.phone_number)]).toEqual([200, expect.arrayContaining(['919800000008'])]);
+      expect(list.text).not.toContain(b.extra.voiceDnc);
+      expect(await theirs()).toEqual(before);
+    } finally {
+      vi.unstubAllEnvs();
+      await fixtureOwnerPool().query("DELETE FROM voice_dnc_entries WHERE account_id=$1 AND phone_number='919800000008'", [a.accountId]);
     }
   }, 60_000);
 
@@ -1394,6 +1421,10 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'voice/complaints', method: 'GET', as: 'agent', permission: 'voice.settings', params: () => ({}), env: LINES_ON, target: () => ({}) },
     { route: 'voice/complaints', method: 'POST', as: 'agent', permission: 'voice.settings', params: () => ({}), env: LINES_ON, body: () => ({ kind: 'other', source: 'caller' }), target: () => ({}) },
     { route: 'voice/complaints/[id]', method: 'PATCH', as: 'agent', permission: 'voice.settings', params: extra('voiceComplaint'), env: LINES_ON, body: () => ({ result: 'not_true' }), target: extra('voiceComplaint') },
+    { route: 'voice/dnc', method: 'GET', as: 'agent', permission: 'voice.settings', params: () => ({}), env: LINES_ON, target: () => ({}) },
+    { route: 'voice/dnc', method: 'POST', as: 'agent', permission: 'voice.settings', params: () => ({}), env: LINES_ON, body: () => ({ phone: '+919800000007' }), target: () => ({}) },
+    { route: 'voice/dnc', method: 'POST', as: 'viewer', permission: 'voice.use', params: () => ({}), env: LINES_ON, body: (_caller, target) => ({ call_id: target.extra.voiceCall }), target: () => ({}) },
+    { route: 'voice/dnc/[id]', method: 'DELETE', as: 'agent', permission: 'voice.settings', params: extra('voiceDnc'), env: LINES_ON, body: () => ({ asked_again: true }), target: extra('voiceDnc') },
     // The owner only.
     { route: 'voice/terms', method: 'POST', as: 'admin', params: () => ({}), env: { ...LINES_ON, VOICE_TERMS_VERSION: 'p15-1' }, body: () => ({ version: 'p15-1' }), target: () => ({}) },
     { route: 'voice/lines/[id]/release', method: 'POST', as: 'admin', params: extra('voiceLine'), env: LINES_ON, body: () => ({ last4: LINE_LAST4 }), target: extra('voiceLine') },

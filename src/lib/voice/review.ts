@@ -13,6 +13,8 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { loadPhoneMask } from '@/lib/inbox/masking-apply';
 import { checkedToFor, toVoiceItem, voiceCallRows, voiceCallVisibleSql, type VoiceCallListItem } from './call-list';
 import { VOICE_SETTINGS_DEFAULTS } from './config';
+import { callerListed } from './dnc';
+import { voiceLinesEnabled } from './flag';
 import type { EndedBy } from './state';
 
 export class VoiceReviewError extends Error {
@@ -53,6 +55,8 @@ export interface VoiceCallDetail extends VoiceCallListItem {
   can_review: boolean;
   /** The member may delete the call once it has ended. */
   can_delete: boolean;
+  /** ca3-d1: the caller's number is on the do-not-call list. Null: no number to put there (hidden, a browser test), or VOICE_LINES_ENABLED is off. */
+  do_not_call: boolean | null;
 }
 
 export async function voiceCallDetail(ctx: TenantContext, callId: string): Promise<VoiceCallDetail> {
@@ -78,6 +82,7 @@ export async function voiceCallDetail(ctx: TenantContext, callId: string): Promi
     ...toVoiceItem(row, mask, await checkedToFor([row], now), now),
     language: row.language, ended_by: row.ended_by, reason: voiceReasonKey(row.end_reason), recording_seconds: row.recording_seconds,
     ...extra,
+    do_not_call: voiceLinesEnabled() ? await callerListed({ id: row.id, account_id: ctx.accountId }) : null,
   };
 }
 
