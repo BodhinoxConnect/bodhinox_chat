@@ -1,0 +1,427 @@
+// Edited messages (A04 249) on PostgreSQL. Edits run through the real webhook processing of both channels; Meta is never called.
+import { randomUUID } from 'node:crypto';
+import { config } from 'dotenv';
+import pg from 'pg';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant } from '@/lib/db/tenant';
+import { encrypt } from '@/lib/whatsapp/encryption';
+
+const h = vi.hoisted(() => ({ hook: vi.fn(async () => {}) }));
+vi.mock('@/lib/webhooks/deliver', () => ({ dispatchWebhookEvent: h.hook }));
+
+import { persistInstagramWebhook } from '@/lib/instagram/webhook';
+import { processInstagramWebhookJob } from '@/lib/instagram/process-webhook';
+import { ingestInboundMessage } from '@/lib/whatsapp/ingest';
+import { processWebhook } from '@/lib/whatsapp/process-webhook';
+import { DELETED_PREVIEW } from './deleted-message';
+import { HIDDEN_PREVIEW } from './hidden-message';
+import { requestChatDelete } from './chat-delete-job';
+import { handleMessageEditRetryJob, MESSAGE_EDIT_RETRY_JOB } from './message-edit';
+import { parseInboxSearchParams, searchInboxMessages } from './search';
+
+const configured = config({ path: '.env.test', quiet: true }).parsed;
+const ownerUrl = process.env.TEST_DATABASE_URL;
+const appUrl = process.env.TEST_APP_DATABASE_URL || configured?.DATABASE_URL;
+const workerUrl = process.env.TEST_WORKER_DATABASE_URL || configured?.WORKER_DATABASE_URL;
+if (appUrl) process.env.DATABASE_URL = appUrl;
+if (workerUrl) process.env.WORKER_DATABASE_URL = workerUrl;
+
+const A = randomUUID(), B = randomUUID(), userA = randomUUID(), userB = randomUUID();
+const seed = String(Date.now()).slice(-7);
+const igA = `84${seed}01`, igB = `85${seed}02`;
+let owner: pg.Client;
+let n = 0;
+const next = (prefix: string) => `${prefix}${seed}${String(++n).padStart(3, '0')}`;
+const q = async (sql: string, values: unknown[] = []) => (await owner.query(sql, values)).rows;
+const one = async (sql: string, values: unknown[] = []) => (await q(sql, values))[0];
+/** Seconds ago, as WhatsApp's clock gives it. */
+const ago = (seconds: number) => String(Math.floor(Date.now() / 1000) - seconds);
+
+interface Line { id: string; phoneNumberId: string }
+let a1: Line, a2: Line, b1: Line;
+async function line(accountId: string, userId: string): Promise<Line> {
+  const phoneNumberId = next('76');
+  const row = await one(`INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,waba_id,access_token,verify_token,status,connected_at,coexistence_onboarded_at)
+    VALUES($1,$2,$3,$4,$5,$6,'connected',now(),now()) RETURNING id`, [accountId, userId, phoneNumberId, next('77'), encrypt('test-only-token'), encrypt('test-only-verify')]);
+  return { id: row.id, phoneNumberId };
+}
+const wa = (to: Line, from: string, message: Record<string, unknown>) => processWebhook({ entry: [{ id: '123', changes: [{ field: 'messages', value: {
+  messaging_product: 'whatsapp', metadata: { phone_number_id: to.phoneNumberId, display_phone_number: '15550001111' },
+  contacts: [{ wa_id: from, profile: { name: 'Edit test' } }], messages: [{ from, id: next('wamid.'), timestamp: ago(60), ...message }] } }] }] } as unknown as Parameters<typeof processWebhook>[0]);
+async function written(to: Line, from: string, body: string, seconds = 60) {
+  const id = next('wamid.w');
+  await wa(to, from, { id, type: 'text', text: { body }, timestamp: ago(seconds) });
+  return id;
+}
+const waEdit = (to: Line, from: string, original: unknown, body: string, seconds = 30, message: Record<string, unknown> = { type: 'text', text: { body } }) =>
+  wa(to, from, { type: 'edit', timestamp: ago(seconds), edit: { original_message_id: original, message } });
+async function ig(account: string, from: string, event: Record<string, unknown>, at = Date.now() - 60_000) {
+  const body = { object: 'instagram', entry: [{ id: account, time: Date.now() + (++n), messaging: [{ sender: { id: from }, recipient: { id: account }, timestamp: at, ...event }] }] };
+  await processInstagramWebhookJob({ receiptId: await persistInstagramWebhook(JSON.stringify(body), body) });
+}
+const igEdit = (account: string, from: string, mid: string, text: string, number: number | string = 1, at?: number) =>
+  ig(account, from, { message_edit: { mid, text, num_edit: number } }, at);
+
+const row = (providerId: string) => one('SELECT * FROM messages WHERE message_id=$1', [providerId]);
+const chatOf = async (providerId: string) => one('SELECT c.* FROM conversations c JOIN messages m ON m.conversation_id=c.id WHERE m.message_id=$1', [providerId]);
+const contactOf = async (providerId: string) => one('SELECT ct.* FROM contacts ct JOIN conversations c ON c.contact_id=ct.id JOIN messages m ON m.conversation_id=c.id WHERE m.message_id=$1', [providerId]);
+const retries = () => q('SELECT id, payload, dedupe_key FROM jobs WHERE tenant_id=ANY($1::uuid[]) AND type=$2 ORDER BY created_at', [[A, B], MESSAGE_EDIT_RETRY_JOB]);
+const untouched = async (id: string, text: string) => expect(await row(id)).toMatchObject({ content_text: text, edited_by_customer_at: null });
+
+describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('messages the customer edited, on PostgreSQL (A04 249)', { timeout: 120_000 }, () => {
+  beforeAll(async () => {
+    owner = new pg.Client({ connectionString: ownerUrl });
+    await owner.connect();
+    if (!/test/i.test((await one('SELECT current_database() AS name')).name)) throw new Error('Requires an isolated test database');
+    await getPrisma().$queryRaw`SELECT 1`;
+    await getWorkerPrisma().$queryRaw`SELECT 1`;
+    await q("INSERT INTO auth_users(id,email,full_name,password_hash) SELECT x, x::text || '@example.invalid', 'Edit test', 'test-only-hash' FROM unnest($1::uuid[]) x", [[userA, userB]]);
+    await q("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'Edit A',$2),($3,'Edit B',$4)", [A, userA, B, userB]);
+    await q("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'owner'),($3,$4,'owner')", [A, userA, B, userB]);
+    a1 = await line(A, userA); a2 = await line(A, userA); b1 = await line(B, userB);
+    for (const [account, user, id] of [[A, userA, igA], [B, userB, igB]])
+      await q('INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,scopes,connected_by_user_id) VALUES($1,$2,$3,$4,$5,$6)',
+        [account, id, `shop${id}`, encrypt('test-only-ig-token'), ['instagram_business_basic', 'instagram_business_manage_messages'], user]);
+  });
+  beforeEach(async () => {
+    for (const [key, value] of Object.entries({ INSTAGRAM_ENABLED: 'true', INSTAGRAM_APP_ID: '123456', INSTAGRAM_APP_SECRET: 'test-only-secret', INSTAGRAM_WEBHOOK_VERIFY_TOKEN: 'test-only-verify',
+      APP_URL: 'https://app.example.test', WHATSAPP_MESSAGE_EDIT_ENABLED: 'true', INSTAGRAM_MESSAGE_EDIT_ENABLED: 'true', WHATSAPP_MESSAGE_DELETE_ENABLED: 'true' })) vi.stubEnv(key, value);
+    h.hook.mockClear();
+    await q('DELETE FROM jobs WHERE tenant_id=ANY($1::uuid[])', [[A, B]]);
+    await q("DELETE FROM whatsapp_unroutable_webhooks WHERE event='EDIT_NOT_MATCHED'");
+  });
+  afterEach(() => vi.unstubAllEnvs());
+  afterAll(async () => {
+    if (owner) {
+      await q('DELETE FROM jobs WHERE tenant_id=ANY($1::uuid[])', [[A, B]]).catch(() => undefined);
+      await q('DELETE FROM accounts WHERE id=ANY($1::uuid[])', [[A, B]]).catch(() => undefined);
+      await q('DELETE FROM auth_users WHERE id=ANY($1::uuid[])', [[userA, userB]]).catch(() => undefined);
+      await owner.end();
+    }
+    await disconnectDatabases();
+  });
+
+  it.each(['', 'false', 'TRUE', '1'])('switches %j: as before (an unsupported WhatsApp message, an Instagram event that is only counted)', async (value) => {
+    vi.stubEnv('WHATSAPP_MESSAGE_EDIT_ENABLED', value);
+    vi.stubEnv('INSTAGRAM_MESSAGE_EDIT_ENABLED', value);
+    const from = next('9197'), igsid = next('6'), mid = next('mid-off');
+    const id = await written(a1, from, 'first');
+    await waEdit(a1, from, id, 'second');
+    await untouched(id, 'first');
+    expect(await chatOf(id)).toMatchObject({ last_message_text: '[Unsupported message type: edit]', unread_count: 2 });
+    await ig(igA, igsid, { message: { mid, text: 'first' } });
+    const count = async () => Number((await one('SELECT unsupported_event_count AS c FROM instagram_accounts WHERE ig_user_id=$1', [igA])).c);
+    const before = await count();
+    await igEdit(igA, igsid, mid, 'second');
+    await untouched(mid, 'first');
+    expect(await count()).toBe(before + 1);
+    expect(await retries()).toEqual([]);
+  });
+
+  it('WhatsApp: the new text, the mark and the list line; nothing a new message would cause', async () => {
+    const from = next('9197');
+    const id = await written(a1, from, 'I want 2 cakes');
+    const before = { message: await row(id), chat: await chatOf(id), jobs: (await q('SELECT count(*)::int AS c FROM jobs WHERE tenant_id=$1', [A]))[0].c };
+    await waEdit(a1, from, id, 'I want 3 cakes');
+    const after = await row(id);
+    expect(after).toMatchObject({ content_text: 'I want 3 cakes', created_at: before.message.created_at, arrival_sequence: before.message.arrival_sequence, status: before.message.status });
+    expect(after.edited_by_customer_at).toBeInstanceOf(Date);
+    const chat = await chatOf(id);
+    expect(chat.last_message_text).toBe('I want 3 cakes');
+    for (const key of ['unread_count', 'last_message_at', 'status', 'archived_at', 'assigned_agent_id']) expect(chat[key], key).toEqual(before.chat[key]);
+    expect((await q('SELECT count(*)::int AS c FROM messages WHERE conversation_id=$1', [chat.id]))[0].c).toBe(1);
+    expect((await q('SELECT count(*)::int AS c FROM jobs WHERE tenant_id=$1', [A]))[0].c).toBe(before.jobs);
+    expect(h.hook).not.toHaveBeenCalled();
+    // Search finds the new words only.
+    const search = (text: string) => withTenant({ accountId: A, userId: userA, role: 'owner' }, (tx) => searchInboxMessages(tx, { accountId: A, userId: userA, role: 'owner' }, parseInboxSearchParams(new URLSearchParams({ q: text }), userA)));
+    expect(JSON.stringify(await search('3 cakes'))).toContain(after.id);
+    expect(JSON.stringify(await search('2 cakes'))).not.toContain(after.id);
+  });
+
+  it('what the message still has to start reads the new text, and a finished job forgets the old one', async () => {
+    const from = next('9197');
+    const id = await written(a1, from, 'old words'), done = await written(a1, from, 'old finished words');
+    const job = async (providerId: string) => one("SELECT payload FROM jobs WHERE dedupe_key='inbound:' || $1", [(await row(providerId)).id]);
+    await q("UPDATE jobs SET status='done' WHERE dedupe_key='inbound:' || $1", [(await row(done)).id]);
+    await waEdit(a1, from, id, 'new "words"');
+    await waEdit(a1, from, done, 'new finished words');
+    expect((await job(id)).payload).toMatchObject({ contentText: 'new "words"', metaMessageId: id });
+    expect((await job(done)).payload.contentText).toBe('new finished words');
+  });
+
+  it('only the customer who wrote it, on the number and in the workspace it came to', async () => {
+    const from = next('9197'), other = next('9198');
+    const id = await written(a1, from, 'mine');
+    await written(a1, other, 'hello'); await written(a2, from, 'hello'); await written(b1, from, 'hello');
+    await waEdit(a1, other, id, 'wrong person');
+    await waEdit(a2, from, id, 'wrong number');
+    await waEdit(b1, from, id, 'wrong workspace');
+    await untouched(id, 'mine');
+    const ours = next('wamid.o');
+    await q("INSERT INTO messages(account_id,conversation_id,sender_type,message_id,content_type,content_text) VALUES($1,$2,'agent',$3,'text','from us')", [A, (await chatOf(id)).id, ours]);
+    await waEdit(a1, from, ours, 'not yours');
+    await untouched(ours, 'from us');
+  });
+
+  it('a customer without a phone number is matched by their WhatsApp user id, never by an empty number', async () => {
+    const user = `IN.${next('77')}`, stranger = `IN.${next('78')}`, id = next('wamid.u');
+    const send = (who: string, message: Record<string, unknown>) => processWebhook({ entry: [{ id: '123', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { phone_number_id: a1.phoneNumberId },
+      contacts: [{ user_id: who, profile: { name: 'No number' } }], messages: [{ from_user_id: who, id: next('wamid.'), timestamp: ago(60), ...message }] } }] }] } as unknown as Parameters<typeof processWebhook>[0]);
+    await send(user, { id, type: 'text', text: { body: 'first' } });
+    const change = (body: string) => ({ type: 'edit', edit: { original_message_id: id, message: { type: 'text', text: { body } } } });
+    await send(stranger, change('from a stranger'));
+    await untouched(id, 'first');
+    await send(user, change('second'));
+    expect((await row(id)).content_text).toBe('second');
+  });
+
+  it('only a newer edit counts, and a repeated notice changes nothing', async () => {
+    const from = next('9197');
+    const id = await written(a1, from, 'one', 100);
+    await waEdit(a1, from, id, 'three', 30);
+    const mark = (await row(id)).edited_by_customer_at;
+    await waEdit(a1, from, id, 'two', 60);
+    await waEdit(a1, from, id, 'three', 30);
+    expect(await row(id)).toMatchObject({ content_text: 'three', edited_by_customer_at: mark });
+    await waEdit(a1, from, id, 'four', 10);
+    expect((await row(id)).content_text).toBe('four');
+    expect(await retries()).toEqual([]);
+  });
+
+  it('an older message changes, the list line stays', async () => {
+    const from = next('9197');
+    const id = await written(a1, from, 'same words', 100);
+    await written(a1, from, 'same words', 60);
+    await waEdit(a1, from, id, 'changed');
+    expect((await row(id)).content_text).toBe('changed');
+    expect((await chatOf(id)).last_message_text).toBe('same words');
+  });
+
+  it('a caption changes and the file stays; without a caption the list says what it is', async () => {
+    const from = next('9197');
+    const conversation = (await chatOf(await written(a1, from, 'hello', 100))).id;
+    const file = async (type: string, caption: string | null) => {
+      const id = next('wamid.f');
+      await q("INSERT INTO messages(account_id,conversation_id,sender_type,message_id,content_type,content_text,media_url,media_type) VALUES($1,$2,'customer',$3,$4,$5,'/api/whatsapp/media/1','x/y')", [A, conversation, id, type, caption]);
+      await q('UPDATE conversations SET last_message_text=$2 WHERE id=$1', [conversation, caption ?? `[${type}]`]);
+      return id;
+    };
+    const photo = await file('image', 'our shp');
+    await waEdit(a1, from, photo, '', 30, { type: 'image', image: { id: '99', mime_type: 'image/jpeg', caption: 'our shop' } });
+    expect(await row(photo)).toMatchObject({ content_text: 'our shop', media_url: '/api/whatsapp/media/1', media_type: 'x/y', content_type: 'image' });
+    await waEdit(a1, from, photo, '', 20, { type: 'image', image: { id: '99', mime_type: 'image/jpeg' } });
+    expect((await row(photo)).content_text).toBeNull();
+    expect((await chatOf(photo)).last_message_text).toBe('[image]');
+    const pdf = await file('document', 'the bill');
+    await waEdit(a1, from, pdf, '', 30, { type: 'document', document: { id: '99', filename: 'bill.pdf' } });
+    expect((await row(pdf)).content_text).toBe('bill.pdf');
+    // Another kind of message than the stored one, or a kind that cannot be edited, changes nothing.
+    await waEdit(a1, from, pdf, 'now a text', 10);
+    await waEdit(a1, from, pdf, '', 10, { type: 'audio', audio: { id: '1' } });
+    await waEdit(a1, from, pdf, '', 10, { type: 'text' });
+    expect((await row(pdf)).content_text).toBe('bill.pdf');
+    // STOP as a caption is no request to stop, as for a new message.
+    await waEdit(a1, from, photo, '', 5, { type: 'image', image: { id: '99', caption: 'STOP' } });
+    expect((await row(photo)).content_text).toBe('STOP');
+    expect((await contactOf(photo)).opted_out_at).toBeNull();
+  });
+
+  it('a very long text, a broken letter at its end and a NUL character are stored safely', async () => {
+    const from = next('9197');
+    const id = await written(a1, from, 'short');
+    await waEdit(a1, from, id, `\u0000${'क '.repeat(40_000)}`, 40);
+    expect((await row(id)).content_text).toHaveLength(65_536);
+    await waEdit(a1, from, id, `${'a'.repeat(65_535)}😀`, 20);
+    expect((await row(id)).content_text).toBe('a'.repeat(65_535));
+  });
+
+  it('a deleted message stays deleted, also one whose text the workspace keeps', async () => {
+    const from = next('9197');
+    const id = await written(a1, from, 'secret', 100);
+    await wa(a1, from, { type: 'revoke', timestamp: ago(50), revoke: { original_message_id: id } });
+    await waEdit(a1, from, id, 'secret again');
+    expect(await row(id)).toMatchObject({ content_text: null, edited_by_customer_at: null });
+    expect((await chatOf(id)).last_message_text).toBe(DELETED_PREVIEW);
+    await q('INSERT INTO workspace_inbox_settings(account_id,keep_customer_deleted_messages) VALUES($1,true) ON CONFLICT(account_id) DO UPDATE SET keep_customer_deleted_messages=true', [A]);
+    try {
+      const kept = await written(a1, from, 'kept', 100);
+      await wa(a1, from, { type: 'revoke', timestamp: ago(50), revoke: { original_message_id: kept } });
+      await waEdit(a1, from, kept, 'changed');
+      await untouched(kept, 'kept');
+    } finally {
+      await q('UPDATE workspace_inbox_settings SET keep_customer_deleted_messages=false WHERE account_id=$1', [A]);
+    }
+    expect(await retries()).toEqual([]);
+  });
+
+  it('a hidden message stays hidden, and its text does not come back to the list', async () => {
+    const from = next('9197');
+    const id = await written(a1, from, 'hide me');
+    await q('UPDATE messages SET hidden_at=now(), hidden_by=$2 WHERE message_id=$1', [id, userA]);
+    await q('UPDATE conversations SET last_message_text=$2 WHERE id=$1', [(await chatOf(id)).id, HIDDEN_PREVIEW]);
+    await waEdit(a1, from, id, 'show me');
+    expect((await row(id)).hidden_at).toBeInstanceOf(Date);
+    expect((await chatOf(id)).last_message_text).toBe(HIDDEN_PREVIEW);
+  });
+
+  it('a chat being cleared, and an erased contact: the text never comes back', async () => {
+    const from = next('9197');
+    const id = await written(a1, from, 'clear me');
+    const chat = await chatOf(id);
+    await requestChatDelete({ accountId: A, userId: userA, role: 'owner' }, chat.id, 'clear');
+    await waEdit(a1, from, id, 'too late');
+    await untouched(id, 'clear me');
+    await q('DELETE FROM contacts WHERE id=$1', [chat.contact_id]);
+    await waEdit(a1, from, id, 'after the erasure', 5);
+    expect(await row(id)).toBeUndefined();
+    expect(await q('SELECT 1 FROM contacts WHERE account_id=$1 AND phone_normalized=$2', [A, from])).toEqual([]);
+    const [job] = await retries();
+    await handleMessageEditRetryJob(A, job.payload, true);
+    expect((await retries())[0].payload).not.toHaveProperty('text');
+    expect(JSON.stringify(await q('SELECT * FROM whatsapp_unroutable_webhooks WHERE event=$1', ['EDIT_NOT_MATCHED']))).not.toContain('erasure');
+  });
+
+  it('edits that come before their message are tried again; the newest one wins and the jobs forget the text', async () => {
+    const from = next('9197'), id = next('wamid.late');
+    await waEdit(a1, from, id, 'second', 40);
+    await waEdit(a1, from, id, 'third', 20);
+    await waEdit(a1, from, id, 'third', 20);
+    const jobs = await retries();
+    expect(jobs).toHaveLength(2);
+    await expect(handleMessageEditRetryJob(A, jobs[1].payload, false)).rejects.toThrow('not stored yet');
+    await wa(a1, from, { id, type: 'text', text: { body: 'first' }, timestamp: ago(60) });
+    await handleMessageEditRetryJob(A, jobs[1].payload, false);
+    await handleMessageEditRetryJob(A, jobs[0].payload, false);
+    expect((await row(id)).content_text).toBe('third');
+    for (const job of await retries()) {
+      expect(job.payload).not.toHaveProperty('text');
+      await handleMessageEditRetryJob(A, job.payload, false);
+    }
+    expect((await row(id)).content_text).toBe('third');
+  });
+
+  it('a waiting edit is dropped when the switch is turned off, and another workspace cannot run it', async () => {
+    const from = next('9197'), id = next('wamid.drop');
+    await waEdit(a1, from, id, 'second');
+    const [job] = await retries();
+    await wa(a1, from, { id, type: 'text', text: { body: 'first' } });
+    await handleMessageEditRetryJob(B, job.payload, true);
+    await untouched(id, 'first');
+    vi.stubEnv('WHATSAPP_MESSAGE_EDIT_ENABLED', '');
+    await handleMessageEditRetryJob(A, job.payload, false);
+    await untouched(id, 'first');
+    expect((await retries())[0].payload).not.toHaveProperty('text');
+    await expect(handleMessageEditRetryJob(A, { text: 'x' }, false)).rejects.toThrow('Invalid');
+  });
+
+  it('a stop word: the opt-out once, no answer, no AI turn; a repeat never undoes a later START', async () => {
+    const from = next('9197');
+    const id = await written(a1, from, 'hi');
+    const stored = await row(id), chat = await chatOf(id);
+    await q("UPDATE jobs SET status='done' WHERE dedupe_key='inbound:' || $1", [stored.id]);
+    for (const type of ['ai.auto_reply_burst', 'ai.auto_reply_retry']) await q('INSERT INTO jobs(type,tenant_id,payload,dedupe_key) VALUES($1,$2,$3,$4)', [type, A, JSON.stringify({ messageId: stored.id, conversationId: chat.id }), randomUUID()]);
+    await waEdit(a1, from, id, 'Stop.');
+    const contact = await contactOf(id);
+    expect(contact).toMatchObject({ opt_out_source: 'keyword' });
+    expect(contact.opted_out_at).toBeInstanceOf(Date);
+    expect((await row(id)).content_text).toBe('Stop.');
+    expect(await q("SELECT type FROM jobs WHERE tenant_id=$1 AND status='pending'", [A])).toEqual([]);
+    expect(await q("SELECT 1 FROM messages WHERE conversation_id=$1 AND sender_type<>'customer'", [chat.id])).toEqual([]);
+    expect(await q('SELECT 1 FROM outbound_intents WHERE account_id=$1', [A])).toEqual([]);
+    await q('UPDATE contacts SET opted_out_at=NULL WHERE id=$1', [contact.id]);
+    await waEdit(a1, from, id, 'Stop.');
+    expect((await contactOf(id)).opted_out_at).toBeNull();
+    // An edit never opts anybody in.
+    await waEdit(a1, from, id, 'STOP', 20);
+    await waEdit(a1, from, id, 'START', 10);
+    expect((await contactOf(id)).opted_out_at).toBeInstanceOf(Date);
+  });
+
+  it('a stop word counts for whoever sent it, at once and only once, when its message is gone', async () => {
+    const from = next('9197'), other = next('9198');
+    const mine = await written(a1, from, 'mine'), theirs = await written(a1, other, 'theirs');
+    await waEdit(a1, other, mine, 'STOP');
+    await untouched(mine, 'mine');
+    expect((await contactOf(mine)).opted_out_at).toBeNull();
+    expect((await contactOf(theirs)).opted_out_at).toBeInstanceOf(Date);
+    await q('UPDATE contacts SET opted_out_at=NULL WHERE id=$1', [(await contactOf(theirs)).id]);
+    const at = (await retries())[0].payload.at;
+    await wa(a1, other, { type: 'edit', timestamp: String(Date.parse(at) / 1000), edit: { original_message_id: mine, message: { type: 'text', text: { body: 'STOP' } } } });
+    await handleMessageEditRetryJob(A, (await retries())[0].payload, true);
+    expect((await contactOf(theirs)).opted_out_at).toBeNull();
+  });
+
+  it('Instagram: text, mark and list line; the edit number decides when the times are the same', async () => {
+    const igsid = next('6'), mid = next('mid-a'), at = Date.now() - 60_000;
+    await ig(igA, igsid, { message: { mid, text: 'one' } }, at);
+    const unread = (await chatOf(mid)).unread_count;
+    await igEdit(igA, igsid, mid, 'three', '2', at);
+    await igEdit(igA, igsid, mid, 'two', '1', at + 5_000);
+    expect(await row(mid)).toMatchObject({ content_text: 'three' });
+    expect(await chatOf(mid)).toMatchObject({ last_message_text: 'three', unread_count: unread });
+    await igEdit(igA, igsid, mid, 'four', '3', at);
+    await igEdit(igA, igsid, mid, 'four again', '3', at);
+    expect((await row(mid)).content_text).toBe('four');
+    expect(await retries()).toEqual([]);
+  });
+
+  it("Instagram: another person's id, another account, the business's own edit and a tapped button change nothing", async () => {
+    const igsid = next('6'), other = next('6'), mid = next('mid-p'), tap = next('mid-t');
+    await ig(igA, igsid, { message: { mid, text: 'mine' } });
+    await ig(igA, igsid, { message: { mid: tap, text: 'Yes', quick_reply: { payload: 'YES' } } });
+    await ig(igA, other, { message: { mid: next('mid-o'), text: 'hello' } });
+    await ig(igB, igsid, { message: { mid: next('mid-b'), text: 'hello' } });
+    await igEdit(igA, other, mid, 'wrong person');
+    await igEdit(igB, igsid, mid, 'wrong account');
+    await igEdit(igA, igA, mid, 'the business');
+    await igEdit(igA, igsid, tap, 'No');
+    await untouched(mid, 'mine');
+    await untouched(tap, 'Yes');
+  });
+
+  it('Instagram: an edit before its message, a stop word, and a photo whose text changed', async () => {
+    const igsid = next('6'), mid = next('mid-e'), photo = next('mid-f');
+    await igEdit(igA, igsid, mid, 'stop', 1);
+    const [job] = await retries();
+    expect(job.payload).not.toHaveProperty('stopped');
+    await ig(igA, igsid, { message: { mid, text: 'first' } });
+    await handleMessageEditRetryJob(A, job.payload, false);
+    expect((await row(mid)).content_text).toBe('stop');
+    const contact = await contactOf(mid);
+    expect(contact.instagram_opted_out_at).toBeInstanceOf(Date);
+    expect(contact.opted_out_at).toBeNull();
+    await ig(igA, igsid, { message: { mid: photo, text: 'the blue one', attachments: [{ type: 'image', payload: { url: 'https://cdn.example.test/a.jpg' } }] } });
+    await igEdit(igA, igsid, photo, 'the red one');
+    expect(await row(photo)).toMatchObject({ content_text: 'the red one', media_url: 'https://cdn.example.test/a.jpg' });
+  });
+
+  it('two edits at the same moment: the newer text stays', async () => {
+    const from = next('9197');
+    for (let round = 0; round < 5; round++) {
+      const id = await written(a1, from, 'one', 100);
+      await Promise.all([waEdit(a1, from, id, 'two', 60), waEdit(a1, from, id, 'three', 30)]);
+      expect((await row(id)).content_text).toBe('three');
+    }
+  });
+
+  it('a repeated delivery of the first message does not bring its old text back', async () => {
+    const from = next('9197'), id = await written(a1, from, 'old');
+    await waEdit(a1, from, id, 'new');
+    const chat = await chatOf(id);
+    await ingestInboundMessage({ accountId: A, userId: userA, contactId: chat.contact_id, conversationId: chat.id, metaMessageId: id, contentType: 'text', contentText: 'old', mediaUrl: null, mediaType: null,
+      interactiveReplyId: null, replyToMessageId: null, createdAt: new Date(), wasContactCreated: false, wasConversationCreated: false, whatsappConfigId: a1.id });
+    expect((await row(id)).content_text).toBe('new');
+    expect((await chatOf(id)).last_message_text).toBe('new');
+  });
+
+  it('no member can write the mark or the text; only the worker can', async () => {
+    const from = next('9197'), id = await written(a1, from, 'mine');
+    const { validateWrite, getResource } = await import('@/lib/data/contracts');
+    const tenant = { accountId: A, userId: userA, role: 'owner' as const };
+    expect(getResource('messages', true).read).toContain('edited_by_customer_at');
+    for (const browser of [true, false]) expect(() => validateWrite('messages', { edited_by_customer_at: new Date().toISOString() }, tenant, browser, 'update')).toThrow();
+    // Row security: another workspace sees and changes nothing.
+    expect(await withTenant({ accountId: B, role: 'owner' }, (tx) => tx.$executeRaw`UPDATE messages SET content_text='x', edited_by_customer_at=now() WHERE message_id=${id}`, getWorkerPrisma())).toBe(0);
+  });
+});

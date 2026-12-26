@@ -52,6 +52,21 @@ describe('webhookFieldsFor', () => {
   });
 });
 
+describe('message_edit (A04)', () => {
+  it('is subscribed only while its switch is on, and turning it on queues every workspace once more', async () => {
+    h.accounts = [{ account_id: ACCOUNT }];
+    h.rows = [row('1', DM)];
+    vi.stubEnv('INSTAGRAM_MESSAGE_EDIT_ENABLED', 'TRUE');
+    expect(webhookFieldsFor(DM)).toEqual(['messages', 'messaging_postbacks']);
+    vi.stubEnv('INSTAGRAM_MESSAGE_EDIT_ENABLED', 'true');
+    expect(webhookFieldsFor(DM)).toEqual(['messages', 'messaging_postbacks', 'message_edit']);
+    await scheduleInstagramResubscribe(1_000);
+    expect(JSON.stringify(h.queued[0])).toContain(`igresub:${RESUBSCRIBE_VERSION}-edit:${ACCOUNT}`);
+    expect(await runResubscribe(ACCOUNT)).toEqual({ subscribed: 1, skipped: 0, failures: 0 });
+    expect(h.subscribe).toHaveBeenCalledWith('17841', 'tok-enc', ['messages', 'messaging_postbacks', 'message_edit']);
+  });
+});
+
 describe('runResubscribe', () => {
   it('subscribes each active account that holds the comments scope with the full field list', async () => {
     h.rows = [row('1', [...DM, COMMENTS]), row('2', DM)];

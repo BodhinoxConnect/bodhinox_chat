@@ -1,0 +1,237 @@
+/**
+ * Messages the customer edited (A04 249), behind WHATSAPP_MESSAGE_EDIT_ENABLED and INSTAGRAM_MESSAGE_EDIT_ENABLED. The
+ * webhooks check the switch. Worker only.
+ *
+ * WhatsApp sends a `messages` entry of type "edit" with the first message's id (only for numbers that are also on the
+ * WhatsApp Business app), Instagram a `message_edit` event with its mid. The new text or caption replaces the old one, which
+ * is not kept, and edited_by_customer_at marks the message; file, time and place in the chat stay. Only on an exact match:
+ * the same workspace, number or account, person, message id and the customer's side. Only a newer edit counts, so a repeated
+ * or late notice changes nothing. A deleted message, or one a clear or delete of its chat is about to remove, stays as it
+ * is; a hidden one stays hidden.
+ *
+ * An edit is no new message: no unread count, alert, rule, flow, AI run, webhook or open window comes from it. One
+ * exception: when the new text is a stop word the opt-out is recorded, without an answer.
+ *
+ * A notice can be handled before its message is stored (that delivery is waiting to retry), so one that matches nothing is
+ * tried again by the inbox.message_edit_retry job, which forgets the text when it ends. Nothing here logs ids or content.
+ */
+import { Prisma } from '@prisma/client';
+import { chatSourceTrackingEnabled } from '@/lib/chat-links/config';
+import { withoutRef } from '@/lib/chat-links/ref';
+import { customKeywords, workerConsentSettings } from '@/lib/contacts/channel-consent';
+import { consentKeyword } from '@/lib/contacts/consent';
+import { whatsappConsentSettingsEnabled, workerWhatsAppConsentSettings } from '@/lib/contacts/consent-settings';
+import { getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { instagramMessageEditEnabled } from '@/lib/instagram/config';
+import { enqueueJob } from '@/lib/jobs/queue';
+import { LONG_RETRY_ATTEMPTS } from '@/lib/jobs/retry';
+import { recordUnroutableWebhook } from '@/lib/repositories/routing';
+import { samePerson } from '@/lib/whatsapp/message-revoke';
+import { normalizePhone, phoneVariants } from '@/lib/whatsapp/phone-utils';
+import type { WaIdentity } from '@/lib/whatsapp/wa-identity';
+import { messageBeingRemoved } from './chat-delete-guard';
+
+export const MESSAGE_EDIT_RETRY_JOB = 'inbox.message_edit_retry';
+export type EditOutcome = 'edited' | 'old' | 'ignored' | 'not_found';
+
+/** Off unless exactly "true" (worker first, then web). Off: an edit is stored as an unsupported message, as before. */
+export function whatsappMessageEditEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.WHATSAPP_MESSAGE_EDIT_ENABLED === 'true';
+}
+
+type Sender =
+  | { channel: 'whatsapp'; whatsappConfigId: string; phone: string; waUserId: string | null }
+  | { channel: 'instagram'; instagramAccountId: string; igsid: string };
+
+interface CustomerEdit {
+  accountId: string;
+  sender: Sender;
+  messageId: string;
+  /** The kind of message WhatsApp says it is; Instagram does not say. */
+  type: string | null;
+  text: string | null;
+  at: Date;
+  /** Instagram's edit number (0 on WhatsApp). It decides first: whether Meta's time is that of the edit is not documented. */
+  number: number;
+}
+
+const MESSAGE_ID = /^[\x21-\x7e]{1,256}$/;
+/** WhatsApp's longest text. */
+const MAX_TEXT = 65_536;
+/** Just after the original delivery's own retries, which use the same backoff and attempt count. */
+const RETRY_DELAY_MS = 15_000;
+/** A stop word is at most 50 characters. */
+const MAX_STOP_WORD = 200;
+
+/** PostgreSQL takes neither a NUL character nor half of a surrogate pair. */
+const clean = (value: unknown): string | null =>
+  typeof value === 'string' ? value.replaceAll('\u0000', '').slice(0, MAX_TEXT).replace(/[\uD800-\uDBFF]$/, '') || null : null;
+
+/** A WhatsApp `messages` entry of type "edit". Only a text or a caption can change; anything else is only counted. */
+export async function applyWhatsAppEdit(input: { accountId: string; whatsappConfigId: string; edit: unknown; identity: Pick<WaIdentity, 'phone' | 'waUserId'>; timestamp: unknown }): Promise<EditOutcome> {
+  const edit = (input.edit ?? {}) as { original_message_id?: unknown; message?: Record<string, unknown> & { type?: unknown } };
+  const type = edit.message?.type;
+  const body = (typeof type === 'string' ? edit.message?.[type] : null) as { body?: unknown; caption?: unknown; filename?: unknown } | null | undefined;
+  const id = edit.original_message_id;
+  // As parseMessageContent stores them: a document without a caption shows its file name.
+  const text = clean(type === 'text' ? body?.body : body?.caption) ?? (type === 'document' ? clean(body?.filename) : null);
+  if (typeof id !== 'string' || !MESSAGE_ID.test(id) || !body || !['text', 'image', 'video', 'document'].includes(String(type)) || (type === 'text' && !text)) {
+    await countUnmatched();
+    return 'ignored';
+  }
+  const seconds = Number(input.timestamp);
+  return applyEdit({ accountId: input.accountId, messageId: id, type: String(type), text, number: 0,
+    sender: { channel: 'whatsapp', whatsappConfigId: input.whatsappConfigId, phone: input.identity.phone, waUserId: input.identity.waUserId },
+    at: seconds > 0 && seconds * 1000 < Date.now() + 60_000 ? new Date(seconds * 1000) : new Date() });
+}
+
+/** An Instagram `message_edit` event of a customer (parseMessagingEvent). */
+export function applyInstagramEdit(input: { accountId: string; instagramAccountId: string; igsid: string; mid: string; text: string; at: Date; number: number }): Promise<EditOutcome> {
+  const { accountId, instagramAccountId, igsid, mid, at, number } = input;
+  return applyEdit({ accountId, sender: { channel: 'instagram', instagramAccountId, igsid }, messageId: mid, type: null, text: clean(input.text), at, number });
+}
+
+/** Loaded only for a stop word, so the webhooks do not depend on everything a message can start. */
+const recordStop = async (sender: Sender, accountId: string, contactId: string) =>
+  (await import('@/lib/whatsapp/inbound-actions')).recordEditedStop(sender.channel, accountId, contactId);
+
+const countUnmatched = () => recordUnroutableWebhook({ field: 'messages', event: 'EDIT_NOT_MATCHED', reason: 'unhandled' });
+
+const retryKey = ({ accountId, sender, messageId, at, number }: CustomerEdit) =>
+  `message-edit:${accountId}:${sender.channel === 'whatsapp' ? sender.whatsappConfigId : sender.instagramAccountId}:${messageId}:${at.getTime()}:${number}`;
+
+const worker = <T>(accountId: string, work: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
+
+async function applyEdit(edit: CustomerEdit): Promise<EditOutcome> {
+  const stop = await isStopWord(edit);
+  const outcome = await change(edit, stop);
+  if (outcome !== 'not_found') return outcome;
+  const { accountId, sender, messageId, type, text, number } = edit;
+  // The message may be gone for good (a cleared chat): a stop counts for whoever sent it, once, also when this notice is repeated.
+  const seen = stop && await worker(accountId, (tx) => tx.$queryRaw<unknown[]>`SELECT 1 FROM jobs WHERE tenant_id=${accountId}::uuid AND dedupe_key=${retryKey(edit)}`);
+  const contactId = seen && !seen.length ? await worker(accountId, (tx) => contactOf(tx, edit)) : null;
+  if (contactId) await recordStop(sender, accountId, contactId);
+  await enqueueJob(MESSAGE_EDIT_RETRY_JOB, { sender, messageId, type, text, at: edit.at.toISOString(), number, ...(contactId ? { stopped: true } : {}) }, {
+    tenantId: accountId, runAt: new Date(Date.now() + RETRY_DELAY_MS), maxAttempts: LONG_RETRY_ATTEMPTS, dedupeKey: retryKey(edit),
+  });
+  return outcome;
+}
+
+/**
+ * Tries a notice again. Throws while its message is still missing, so the queue retries. When it ends, for whatever reason,
+ * the job forgets the text. While the switch is off the notice is dropped.
+ */
+export async function handleMessageEditRetryJob(accountId: string, payload: Record<string, unknown>, lastAttempt: boolean): Promise<void> {
+  // The text went with the job's end; only the queue's own bookkeeping was lost.
+  if (!('text' in payload)) return;
+  const { sender, messageId, type, text, at, number, stopped } = payload as Record<string, unknown> & { sender: Sender | null };
+  if (!sender || typeof messageId !== 'string' || typeof at !== 'string' || typeof number !== 'number'
+    || typeof (sender.channel === 'whatsapp' ? sender.whatsappConfigId : sender.instagramAccountId) !== 'string') throw new Error('Invalid message edit retry payload');
+  const edit: CustomerEdit = { accountId, sender, messageId, type: typeof type === 'string' ? type : null, text: clean(text), at: new Date(at), number };
+  if (sender.channel === 'whatsapp' ? whatsappMessageEditEnabled() : instagramMessageEditEnabled()) {
+    if (await change(edit, await isStopWord(edit), stopped === true) === 'not_found') {
+      if (!lastAttempt) throw new Error('The edited message is not stored yet');
+      if (sender.channel === 'whatsapp') await countUnmatched();
+    }
+  }
+  await worker(accountId, (tx) => tx.$executeRaw`UPDATE jobs SET payload=payload - 'text' WHERE tenant_id=${accountId}::uuid AND dedupe_key=${retryKey(edit)}`);
+}
+
+/** The words inbound-actions.ts takes for an opt-out on this channel. */
+async function isStopWord({ accountId, sender, text }: CustomerEdit): Promise<boolean> {
+  if (!text || text.length > MAX_STOP_WORD) return false;
+  if (sender.channel === 'instagram') return consentKeyword(text, customKeywords(await workerConsentSettings(accountId))) === 'opt_out';
+  const own = whatsappConsentSettingsEnabled() ? await workerWhatsAppConsentSettings(accountId) : null;
+  return consentKeyword(chatSourceTrackingEnabled() ? withoutRef(text) : text,
+    own && { optOut: own.opt_out_keywords, optIn: own.opt_in_keywords }) === 'opt_out';
+}
+
+/**
+ * A stop is recorded before the text changes, outside the locks: after a crash in between, the repeated notice does both
+ * again, and once the text has changed it does neither.
+ */
+async function change(edit: CustomerEdit, stop: boolean, recorded = false): Promise<EditOutcome> {
+  if (stop && !recorded) {
+    const found = await write(edit, 'look');
+    if (typeof found === 'string') return found;
+    await recordStop(edit.sender, edit.accountId, found.contactId);
+  }
+  return write(edit, stop ? 'stop' : 'text') as Promise<EditOutcome>;
+}
+
+interface Target {
+  id: string; conversation_id: string; contact_id: string; content_type: string; content_text: string | null;
+  hidden: boolean; deleted: boolean; removing: boolean; newer: boolean; phone: string | null; wa_user_id: string | null;
+}
+
+/**
+ * 'look' stops at a text whose edit counts and gives its contact (a caption is no request to stop, as in
+ * inboundConsentKeyword: it is changed at once). 'stop' also ends the AI answers still waiting for the message.
+ */
+function write(edit: CustomerEdit, step: 'look' | 'stop' | 'text'): Promise<EditOutcome | { contactId: string }> {
+  const { accountId, text, number } = edit;
+  return worker(accountId, async (tx) => {
+    const target = await findTarget(tx, edit);
+    if (!target) return 'not_found';
+    if (target.deleted || (edit.type && edit.type !== target.content_type)) return 'ignored';
+    if (!target.newer) return 'old';
+    const typed = target.content_type === 'text';
+    if (step === 'look' && typed) return { contactId: target.contact_id };
+    if (target.removing) return 'ignored';
+
+    await tx.$executeRaw`UPDATE messages SET content_text=${text},
+        edited_by_customer_at=${edit.at}::timestamptz + ${number}::int * interval '1 microsecond'
+      WHERE account_id=${accountId}::uuid AND id=${target.id}::uuid`;
+    // The list line, only while it still quotes this message.
+    const line = (value: string | null) => value || `[${target.content_type}]`;
+    if (!target.hidden) await tx.$executeRaw`UPDATE conversations SET last_message_text=${line(text)}, updated_at=now()
+      WHERE account_id=${accountId}::uuid AND id=${target.conversation_id}::uuid AND last_message_text=${line(target.content_text)}
+        AND NOT EXISTS (SELECT 1 FROM messages d JOIN messages n ON n.account_id=d.account_id AND n.conversation_id=d.conversation_id
+            AND (n.created_at, n.arrival_sequence) > (d.created_at, d.arrival_sequence)
+          WHERE d.account_id=${accountId}::uuid AND d.id=${target.id}::uuid)`;
+    // What the message still has to start reads the new text; a finished job forgets the old one.
+    await tx.$executeRaw`UPDATE jobs SET payload=jsonb_set(payload, '{contentText}', ${JSON.stringify(text)}::jsonb)
+      WHERE tenant_id=${accountId}::uuid AND dedupe_key=${`inbound:${target.id}`} AND payload->'contentText' IS NOT NULL`;
+    if (step === 'stop' && typed) await tx.$executeRaw`DELETE FROM jobs WHERE tenant_id=${accountId}::uuid AND status='pending'
+      AND type IN ('ai.auto_reply_burst','ai.auto_reply_retry') AND payload->>'messageId'=${target.id}`;
+    return 'edited';
+  });
+}
+
+/** The customer's message with its chat, both locked, so a message arriving now cannot have its list line overwritten. */
+async function findTarget(tx: TenantTransaction, edit: CustomerEdit): Promise<Target | null> {
+  const { accountId, sender, at, number } = edit;
+  const chat = sender.channel === 'whatsapp'
+    ? Prisma.sql`c.whatsapp_config_id=${sender.whatsappConfigId}::uuid`
+    : Prisma.sql`c.channel='instagram' AND c.instagram_account_id=${sender.instagramAccountId}::uuid AND EXISTS (
+        SELECT 1 FROM contact_channel_identities i WHERE i.account_id=c.account_id AND i.contact_id=c.contact_id
+          AND i.instagram_account_id=c.instagram_account_id AND i.external_id=${sender.igsid})`;
+  const rows = await tx.$queryRaw<Target[]>`
+    SELECT m.id::text AS id, m.conversation_id::text AS conversation_id, c.contact_id::text AS contact_id, m.content_type, m.content_text,
+      m.hidden_at IS NOT NULL AS hidden, (m.deleted_by_customer_at IS NOT NULL OR m.deleted_in_phone_app_at IS NOT NULL) AS deleted,
+      ${messageBeingRemoved()} AS removing, ct.phone, ct.wa_user_id,
+      (m.edited_by_customer_at IS NULL OR (${number}::int, ${at}::timestamptz) > (
+        extract(microseconds FROM m.edited_by_customer_at)::int % 1000, date_trunc('milliseconds', m.edited_by_customer_at))) AS newer
+    FROM messages m
+    JOIN conversations c ON c.account_id=m.account_id AND c.id=m.conversation_id
+    JOIN contacts ct ON ct.account_id=c.account_id AND ct.id=c.contact_id
+    WHERE m.account_id=${accountId}::uuid AND m.message_id=${edit.messageId} AND m.sender_type='customer'
+      AND m.interactive_reply_id IS NULL AND m.content_type NOT IN ('interactive','unsupported') AND ${chat}
+    FOR NO KEY UPDATE OF m, c`;
+  if (rows.length !== 1 || (sender.channel === 'whatsapp' && !samePerson(rows[0], sender))) return null;
+  return rows[0];
+}
+
+/** The sender's own contact, whatever message the notice names. */
+async function contactOf(tx: TenantTransaction, { accountId, sender }: CustomerEdit): Promise<string | null> {
+  if (sender.channel === 'instagram') {
+    const [row] = await tx.$queryRaw<{ id: string }[]>`SELECT contact_id::text AS id FROM contact_channel_identities
+      WHERE account_id=${accountId}::uuid AND instagram_account_id=${sender.instagramAccountId}::uuid AND external_id=${sender.igsid}`;
+    return row?.id ?? null;
+  }
+  const rows = await tx.$queryRaw<{ id: string; phone: string | null; wa_user_id: string | null }[]>`SELECT id::text AS id, phone, wa_user_id FROM contacts
+    WHERE account_id=${accountId}::uuid AND (wa_user_id=${sender.waUserId} OR phone_normalized=ANY(${phoneVariants(normalizePhone(sender.phone))}::text[]))
+    ORDER BY wa_user_id=${sender.waUserId} DESC NULLS LAST`;
+  return rows.find((row) => samePerson(row, sender))?.id ?? null;
+}
