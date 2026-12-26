@@ -7815,7 +7815,8 @@
       },
       "ordersSaved": "New orders from this store appear on the Orders page. They are read-only there.",
       "ordersLink": "View orders",
-      "sendThisMessage": "Send this message"
+      "sendThisMessage": "Send this message",
+      "flowAlsoOn": "A live flow also sends for this event. Customers would get both. Turn one of them off."
     },
     "workingHours": {
       "title": "Working hours and away message",
@@ -10132,6 +10133,39 @@
           "humanButton": "Talk to us",
           "info": "You'll find everything on our website. Message us any time if you'd like a person.",
           "handoffNote": "Asked for a person from the WhatsApp default reply."
+        },
+        "shopify_order_created": {
+          "name": "Shopify order received",
+          "description": "Needs a connected Shopify store. Sends your approved template when a Shopify order comes in.",
+          "businessValue": "Customers hear about their order on WhatsApp and reach your team with one tap.",
+          "howItWorks": "Connect Shopify in Settings first. Pick your approved template in the first step; the flow cannot go live without it. If the template has the buttons \"Where is my order\" and \"Talk to us\", the first answers with the order number and the second hands the chat to your team.\nOnly customers who already have a WhatsApp chat with you get it. While a flow waits for a tap in a chat (up to 24 hours), no other flow starts there. If the same message is on in the Shopify settings, turn one of them off.",
+          "note1": "Pick your approved template here. If its buttons have other texts, choose for each button what happens next. A template without buttons is sent and the flow ends.",
+          "trackButton": "Where is my order",
+          "humanButton": "Talk to us",
+          "orderInfo": "Our shop has received your order {order}. This chat has no tracking details. Write to us here and our team will check for you.",
+          "handoffNote": "The customer asked to talk about Shopify order {order}."
+        },
+        "shopify_order_paid": {
+          "name": "Shopify order paid",
+          "description": "Needs a connected Shopify store. Sends your approved template when a Shopify order is paid.",
+          "businessValue": "Customers hear about their order on WhatsApp and reach your team with one tap.",
+          "howItWorks": "Connect Shopify in Settings first. Pick your approved template in the first step; the flow cannot go live without it. If the template has the buttons \"Where is my order\" and \"Talk to us\", the first answers with the order number and the second hands the chat to your team.\nOnly customers who already have a WhatsApp chat with you get it. While a flow waits for a tap in a chat (up to 24 hours), no other flow starts there. If the same message is on in the Shopify settings, turn one of them off.",
+          "note1": "Pick your approved template here. If its buttons have other texts, choose for each button what happens next. A template without buttons is sent and the flow ends.",
+          "trackButton": "Where is my order",
+          "humanButton": "Talk to us",
+          "orderInfo": "Our shop has received the payment for your order {order}. This chat has no tracking details. Write to us here and our team will check for you.",
+          "handoffNote": "The customer asked to talk about Shopify order {order}."
+        },
+        "shopify_order_shipped": {
+          "name": "Shopify order shipped",
+          "description": "Needs a connected Shopify store. Sends your approved template when a Shopify order ships.",
+          "businessValue": "Customers hear about their order on WhatsApp and reach your team with one tap.",
+          "howItWorks": "Connect Shopify in Settings first. Pick your approved template in the first step; the flow cannot go live without it. If the template has the buttons \"Where is my order\" and \"Talk to us\", the first answers with the order number and the second hands the chat to your team.\nOnly customers who already have a WhatsApp chat with you get it. While a flow waits for a tap in a chat (up to 24 hours), no other flow starts there. If the same message is on in the Shopify settings, turn one of them off.",
+          "note1": "Pick your approved template here. If its buttons have other texts, choose for each button what happens next. A template without buttons is sent and the flow ends.",
+          "trackButton": "Where is my order",
+          "humanButton": "Talk to us",
+          "orderInfo": "Our shop has sent items from your order {order}. This chat has no tracking details. Write to us here and our team will check for you.",
+          "handoffNote": "The customer asked to talk about Shopify order {order}."
         }
       }
     },
@@ -10437,7 +10471,8 @@
       "wordingsTooMany": "Up to {max} wordings (the text and 4 more).",
       "wordingEmpty": "Wording {n} is empty.",
       "wordingTooLong": "Wording {n} is longer than {max}.",
-      "wordingsOff": "Extra wordings are saved but not sent: DM wordings are turned off, so only the first text goes."
+      "wordingsOff": "Extra wordings are saved but not sent: DM wordings are turned off, so only the first text goes.",
+      "shopifyMessageAlsoOn": "The message for this Shopify event is also on in Settings. Customers would get both. Turn one of them off."
     },
     "automations": {
       "needsStep": "active automations need at least one step",
@@ -14612,7 +14647,13 @@
       "reviewRequests": {
         "title": "Product reviews",
         "enabled": "Ask for a review after delivery",
-        "help": "Three days after an order is delivered, the customer gets one WhatsApp message asking them to rate the main product. Inside the 24-hour window they pick stars from a list; outside it you need an approved marketing template (below). Ratings wait for your approval in Commerce, Reviews. Customers who opted out are never asked."
+        "help": "Three days after an order is delivered, the customer gets one WhatsApp message asking them to rate the main product. Inside the 24-hour window they pick stars from a list; outside it you need an approved marketing template (below). Ratings wait for your approval in Commerce, Reviews. Customers who opted out are never asked.",
+        "helpDays": "The customer gets one WhatsApp message asking them to rate the main product. Inside the 24-hour window they pick stars from a list; outside it you need an approved marketing template (below). Ratings wait for your approval in Commerce, Reviews. Customers who opted out are never asked.",
+        "days": "Days after delivery",
+        "daysHelp": "1 to 60. A new number counts for orders delivered after you save it.",
+        "storeOrders": "Also ask buyers of my Shopify or WooCommerce orders",
+        "storeOrdersHelp": "Only for orders shipped after you turn this on, and only buyers who agreed to marketing messages. The product is found by its SKU; without a match no message is sent. Shopify reports \"shipped\", not \"delivered\", so there the days count from shipping.",
+        "externalOrdersOff": "Orders from connected stores are not saved in this workspace, so their buyers are not asked."
       },
       "delivery": {
         "title": "Pickup and local delivery",
@@ -17979,7 +18020,37 @@
       "saveReply": "Save reply",
       "replySaved": "Reply saved",
       "cancel": "Cancel",
-      "noMatch": "No reviews match."
+      "noMatch": "No reviews match.",
+      "imported": "Imported",
+      "import": {
+        "title": "Import reviews",
+        "description": "Reviews from another app, as a CSV file. They wait for your approval before anyone sees them.",
+        "rules": "Columns: sku or handle (the product), stars (1 to 5) and date (like 2026-03-31) are needed; text and name are optional. Only the first letter of a name is kept. Email and phone columns are never saved. Up to 1 MB and 1,000 rows. When you split a large export into several files, two reviews without text that match in product, stars, date and first letter count as one.",
+        "result": "{added} added, {duplicates} already here, {skipped} left out.",
+        "errorsTitle": "Rows that were left out",
+        "importedOn": "Imported {date}",
+        "publish": "Publish {count}",
+        "published": "Reviews published: {count}",
+        "fields": {
+          "date": "Date",
+          "text": "Text"
+        },
+        "codes": {
+          "required": "Missing.",
+          "unknown_product": "No product with this SKU or handle.",
+          "stars": "Use a whole number from 1 to 5.",
+          "date": "Write the date like 2026-03-31. It cannot be in the future.",
+          "too_long": "Longer than 1,000 characters.",
+          "encoding": "Some letters cannot be read. Save the file as CSV UTF-8."
+        },
+        "errors": {
+          "tooLarge": "The file is larger than 1 MB.",
+          "tooManyRows": "The file has more than 1,000 rows. Split it into smaller files.",
+          "empty": "The file has no reviews.",
+          "columns": "The first row needs the columns stars and date, and sku or handle.",
+          "failed": "The file could not be imported. Try again."
+        }
+      }
     },
     "locations": {
       "defaultName": "Main location",
@@ -30101,7 +30172,9 @@
       "count": "{count, plural, one {# review} other {# reviews}}",
       "customer": "Customer",
       "stars": "{rating} out of 5 stars",
-      "reply": "Reply from the shop"
+      "reply": "Reply from the shop",
+      "imported": "Imported review",
+      "someImported": "Includes reviews the shop imported."
     },
     "boughtTogether": "Often bought together",
     "addOne": "Add",

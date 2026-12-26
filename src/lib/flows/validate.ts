@@ -44,7 +44,7 @@ import { ANSWER_EXPIRY_MAX_HOURS, answerExpiry, isValidExpiryHours } from "./ans
 import { nodeAvailableOn, scopeChannels, triggerAvailableOn, type FlowTriggerOptions } from "@/lib/channels/capabilities";
 import { webchatIssues, webchatStepIssue } from "./webchat-validation";
 import { isEventTriggerType } from "@/lib/events/types";
-import { dormantOrderSource, eventFilterProblems } from "@/lib/events/trigger-filters";
+import { dormantOrderSource, eventFilterProblems, eventTriggerVars } from "@/lib/events/trigger-filters";
 import { FLOW_CHANNEL_SCOPES, FLOW_TRIGGER_LIMITS, FLOW_TRIGGER_TYPES, STAGE5_CONDITION_SUBJECTS, discountCodeVars, isCombinableTrigger, isEventRunTrigger, type ConditionNodeConfig, type ConditionRule, type FlowChannelScope, type FlowNodeType, type FlowTriggerType, type NodeTiming } from "./types";
 import { buyButtonIssues, consentStepIssues, discountCodeIssues, emailConsentIssues, stage5NodeIssues, stage5SubjectProblem } from "./stage5-validation";
 import { wordingIssues } from "./wording-rules";
@@ -70,7 +70,7 @@ export interface ValidationIssue {
   field?: string;
   message: string;
   /** A machine-readable reason for the Phase 12 publish checks. */
-  code?: "capabilityUnavailable" | "crossFlowLoop";
+  code?: "capabilityUnavailable" | "crossFlowLoop" | "shopifyMessageAlsoOn";
   /** With code 'capabilityUnavailable': the workspace capability the node needs. */
   capability?: string;
 }
@@ -146,6 +146,8 @@ export interface FlowValidationContext {
   adComments?: boolean;
   /** Backlog 339: INSTAGRAM_ORDER_FLOWS_ENABLED, given by the server and the builder. Without it an order or payment trigger on Instagram is an error. */
   instagramOrders?: boolean;
+  /** Backlog 329 a, given by the builder: the Shopify events whose message in Settings is on; a flow on the same event gets a warning. */
+  shopifyMessages?: readonly string[];
 }
 
 /** A flow as the cross-flow loop check sees it: its published (or, for this flow, publishing) graph. */
@@ -267,6 +269,8 @@ export function validateFlowForActivation(
       }
       // A step's own code is made before its later actions run.
       const available = new Set<string>(discountCodeVars(node.config));
+      // The event that started the run brings its own ({{vars.event_order_number}}).
+      if (isEventTriggerType(flow.trigger_type)) for (const name of eventTriggerVars(flow.trigger_type)) available.add(name);
       const visited = new Set<string>();
       const pending = [flow.entry_node_id];
       while (pending.length) {
@@ -339,6 +343,12 @@ export function validateFlowForActivation(
           message: t("capabilityUnavailable", { key: n.node_key, capability }) });
       }
     }
+  }
+
+  // The Shopify message in Settings and this flow both send for the same order (they do not know of each other): warn, never block.
+  const messageEvent = flow.trigger_type === "order_shipped" ? "order_fulfilled" : flow.trigger_type;
+  if (messageEvent.startsWith("order_") && flow.trigger_config?.source === "shopify" && context.shopifyMessages?.includes(messageEvent)) {
+    issues.push({ severity: "warning", scope: "trigger", field: "trigger_config.source", code: "shopifyMessageAlsoOn", message: t("shopifyMessageAlsoOn") });
   }
 
   // A Connect Flow chain through other live flows back to this one, with no customer input on the way.

@@ -5364,7 +5364,9 @@
       "askTextQty": "您好，我想咨询 {product}，数量 {quantity}：{url}"
     },
     "reviews": {
-      "reply": "店铺回复"
+      "reply": "店铺回复",
+      "imported": "导入的评价",
+      "someImported": "包含店铺导入的评价。"
     },
     "wishlist": {
       "title": "已收藏的商品",

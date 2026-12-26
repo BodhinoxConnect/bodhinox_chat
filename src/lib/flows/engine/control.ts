@@ -17,6 +17,7 @@ import { actionList, queuedFlowStarts, runActions, type ActionsResult } from "..
 import { planSmartDelay } from "../nodes/smart-delay";
 import { runGoalTurn } from "@/lib/ai/goals";
 import { instagramAutomationAllowed } from "@/lib/contacts/channel-consent";
+import { storeOrderVars } from "@/lib/commerce/store-order-marketing";
 import { workspaceTimezone } from "@/lib/analytics/range";
 import { APPOINTMENT_STATE_VAR } from "../appointment-node";
 import { databaseAdmin } from "../admin-client";
@@ -291,7 +292,7 @@ export async function startQueuedFlows(row: Record<string, unknown>): Promise<vo
     try {
       const started = await startFlowById({
         accountId, userId: row.user_id as string, contactId: row.contact_id,
-        conversationId: row.conversation_id, flowId, vars: { [START_DEPTH_VAR]: depth },
+        conversationId: row.conversation_id, flowId, vars: { ...storeOrderVars(vars), [START_DEPTH_VAR]: depth },
         message: { kind: "text", text: "", meta_message_id: `start-flow:${row.id as string}:${flowId}` },
       });
       if (started.outcome === "started") break;

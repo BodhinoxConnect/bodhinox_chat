@@ -15,6 +15,8 @@ export type NodeCapability = (typeof NODE_CAPABILITIES)[number];
 export type WorkspaceCapabilities = Record<NodeCapability, boolean> & {
   /** Backlog 341, only while ONE_TIME_CODES_ENABLED: customers can use a discount code (checkout on, storefront in the plan). */
   couponCheckout?: boolean;
+  /** Backlog 329 a, only while the Shopify starters are on: the Shopify events whose message in Settings is on (commerce_event_rules). */
+  shopifyMessages?: readonly string[];
 };
 
 export type NodeCategory = 'messaging' | 'logic' | 'flow';
@@ -95,4 +97,4 @@ export function nodeCapabilityBlock(type: string, caps: Partial<WorkspaceCapabil
 /** Every capability present (tests, and callers that must not block). */
 export const ALL_CAPABILITIES: WorkspaceCapabilities = Object.fromEntries(
   NODE_CAPABILITIES.map((c) => [c, true]),
-) as WorkspaceCapabilities;
+) as Record<NodeCapability, boolean>;

@@ -249,6 +249,16 @@ describe('POST /api/flows', () => {
     } finally { vi.unstubAllEnvs(); }
   });
 
+  it("copies a template's own answer to an unknown reply, and leaves the default to the others", async () => {
+    for (const name of ['SHOPIFY_STARTER_FLOWS_ENABLED', 'EXTERNAL_ORDERS_ENABLED', 'NEXT_PUBLIC_EXTERNAL_ORDERS_ENABLED']) vi.stubEnv(name, 'true');
+    try {
+      expect((await create({ template_slug: 'shopify_order_paid' })).status).toBe(201);
+      expect((await create({ template_slug: 'welcome_menu' })).status).toBe(201);
+      expect(inserted()[0]).toMatchObject({ fallback_policy: { on_unknown_reply: 'ignore', on_timeout_hours: 24 } });
+      expect(inserted()[1]).not.toHaveProperty('fallback_policy');
+    } finally { vi.unstubAllEnvs(); }
+  });
+
   it('creates the WhatsApp default reply ready-made on WhatsApp only', async () => {
     expect((await create({ template_slug: 'wa_default_reply' })).status).toBe(201);
     expect(inserted()[0]).toMatchObject({ channel_scope: 'whatsapp', trigger_type: 'default_reply', trigger_config: { frequency: 'once_per_24h' } });

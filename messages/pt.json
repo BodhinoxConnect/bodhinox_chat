@@ -7815,7 +7815,8 @@
       },
       "ordersSaved": "Os novos pedidos desta loja aparecem na página Pedidos. Lá eles são somente leitura.",
       "ordersLink": "Ver pedidos",
-      "sendThisMessage": "Enviar esta mensagem"
+      "sendThisMessage": "Enviar esta mensagem",
+      "flowAlsoOn": "Um fluxo ativo também envia mensagem para este evento. Os clientes receberiam as duas. Desative uma delas."
     },
     "workingHours": {
       "title": "Horário de atendimento e mensagem de ausência",
@@ -10132,6 +10133,39 @@
           "humanButton": "Falar com a gente",
           "info": "Você encontra tudo no nosso site. Escreva quando quiser se preferir falar com uma pessoa.",
           "handoffNote": "Pediu para falar com uma pessoa na resposta padrão do WhatsApp."
+        },
+        "shopify_order_created": {
+          "name": "Pedido da Shopify recebido",
+          "description": "Precisa de uma loja Shopify conectada. Envia seu modelo aprovado quando chega um pedido da Shopify.",
+          "businessValue": "Os clientes recebem notícias do pedido pelo WhatsApp e falam com sua equipe com um toque.",
+          "howItWorks": "Primeiro conecte a Shopify em Configurações. Escolha seu modelo aprovado na primeira etapa; sem ele o fluxo não pode ser ativado. Se o modelo tiver os botões \"Onde está meu pedido\" e \"Falar conosco\", o primeiro responde com o número do pedido e o segundo passa a conversa para sua equipe.\nSó recebem os clientes que já têm uma conversa no WhatsApp com você. Enquanto um fluxo espera um toque em uma conversa (até 24 horas), nenhum outro começa ali. Se a mesma mensagem estiver ativada nas configurações da Shopify, desative uma delas.",
+          "note1": "Escolha aqui seu modelo aprovado. Se os botões tiverem outros textos, escolha para cada botão o que acontece depois. Um modelo sem botões é enviado e o fluxo termina.",
+          "trackButton": "Onde está meu pedido",
+          "humanButton": "Falar conosco",
+          "orderInfo": "Nossa loja recebeu seu pedido {order}. Esta conversa não tem dados de rastreamento. Escreva aqui e nossa equipe vai verificar.",
+          "handoffNote": "O cliente pediu para falar sobre o pedido da Shopify {order}."
+        },
+        "shopify_order_paid": {
+          "name": "Pedido da Shopify pago",
+          "description": "Precisa de uma loja Shopify conectada. Envia seu modelo aprovado quando um pedido da Shopify é pago.",
+          "businessValue": "Os clientes recebem notícias do pedido pelo WhatsApp e falam com sua equipe com um toque.",
+          "howItWorks": "Primeiro conecte a Shopify em Configurações. Escolha seu modelo aprovado na primeira etapa; sem ele o fluxo não pode ser ativado. Se o modelo tiver os botões \"Onde está meu pedido\" e \"Falar conosco\", o primeiro responde com o número do pedido e o segundo passa a conversa para sua equipe.\nSó recebem os clientes que já têm uma conversa no WhatsApp com você. Enquanto um fluxo espera um toque em uma conversa (até 24 horas), nenhum outro começa ali. Se a mesma mensagem estiver ativada nas configurações da Shopify, desative uma delas.",
+          "note1": "Escolha aqui seu modelo aprovado. Se os botões tiverem outros textos, escolha para cada botão o que acontece depois. Um modelo sem botões é enviado e o fluxo termina.",
+          "trackButton": "Onde está meu pedido",
+          "humanButton": "Falar conosco",
+          "orderInfo": "Nossa loja recebeu o pagamento do seu pedido {order}. Esta conversa não tem dados de rastreamento. Escreva aqui e nossa equipe vai verificar.",
+          "handoffNote": "O cliente pediu para falar sobre o pedido da Shopify {order}."
+        },
+        "shopify_order_shipped": {
+          "name": "Pedido da Shopify enviado",
+          "description": "Precisa de uma loja Shopify conectada. Envia seu modelo aprovado quando um pedido da Shopify é enviado.",
+          "businessValue": "Os clientes recebem notícias do pedido pelo WhatsApp e falam com sua equipe com um toque.",
+          "howItWorks": "Primeiro conecte a Shopify em Configurações. Escolha seu modelo aprovado na primeira etapa; sem ele o fluxo não pode ser ativado. Se o modelo tiver os botões \"Onde está meu pedido\" e \"Falar conosco\", o primeiro responde com o número do pedido e o segundo passa a conversa para sua equipe.\nSó recebem os clientes que já têm uma conversa no WhatsApp com você. Enquanto um fluxo espera um toque em uma conversa (até 24 horas), nenhum outro começa ali. Se a mesma mensagem estiver ativada nas configurações da Shopify, desative uma delas.",
+          "note1": "Escolha aqui seu modelo aprovado. Se os botões tiverem outros textos, escolha para cada botão o que acontece depois. Um modelo sem botões é enviado e o fluxo termina.",
+          "trackButton": "Onde está meu pedido",
+          "humanButton": "Falar conosco",
+          "orderInfo": "Nossa loja enviou itens do seu pedido {order}. Esta conversa não tem dados de rastreamento. Escreva aqui e nossa equipe vai verificar.",
+          "handoffNote": "O cliente pediu para falar sobre o pedido da Shopify {order}."
         }
       }
     },
@@ -10437,7 +10471,8 @@
       "wordingsTooMany": "Até {max} redações (o texto e mais 4).",
       "wordingEmpty": "A redação {n} está vazia.",
       "wordingTooLong": "A redação {n} passa de {max}.",
-      "wordingsOff": "As redações extras são salvas, mas não enviadas: as redações de DM estão desligadas, então só o primeiro texto é enviado."
+      "wordingsOff": "As redações extras são salvas, mas não enviadas: as redações de DM estão desligadas, então só o primeiro texto é enviado.",
+      "shopifyMessageAlsoOn": "A mensagem para este evento da Shopify também está ativada em Configurações. Os clientes receberiam as duas. Desative uma delas."
     },
     "automations": {
       "needsStep": "automações ativas precisam de pelo menos uma etapa",
@@ -14612,7 +14647,13 @@
       "reviewRequests": {
         "title": "Avaliações de produtos",
         "enabled": "Pedir uma avaliação após a entrega",
-        "help": "Três dias depois da entrega de um pedido, o cliente recebe uma mensagem no WhatsApp pedindo que avalie o produto principal. Dentro da janela de 24 horas ele escolhe as estrelas em uma lista; fora dela é preciso um modelo de marketing aprovado (abaixo). As notas aguardam sua aprovação em Comércio, Avaliações. Quem cancelou o recebimento nunca é consultado."
+        "help": "Três dias depois da entrega de um pedido, o cliente recebe uma mensagem no WhatsApp pedindo que avalie o produto principal. Dentro da janela de 24 horas ele escolhe as estrelas em uma lista; fora dela é preciso um modelo de marketing aprovado (abaixo). As notas aguardam sua aprovação em Comércio, Avaliações. Quem cancelou o recebimento nunca é consultado.",
+        "helpDays": "O cliente recebe uma mensagem no WhatsApp pedindo que avalie o produto principal. Dentro da janela de 24 horas ele escolhe as estrelas em uma lista; fora dela você precisa de um modelo de marketing aprovado (abaixo). As avaliações aguardam sua aprovação em Comércio, Avaliações. Clientes que cancelaram o recebimento nunca são consultados.",
+        "days": "Dias após a entrega",
+        "daysHelp": "De 1 a 60. Um número novo vale para pedidos entregues depois de salvar.",
+        "storeOrders": "Perguntar também aos compradores dos meus pedidos da Shopify ou WooCommerce",
+        "storeOrdersHelp": "Só para pedidos enviados depois de ativar isto, e só para compradores que aceitaram mensagens de marketing. O produto é encontrado pelo SKU; sem correspondência, nenhuma mensagem é enviada. A Shopify informa \"enviado\", não \"entregue\", por isso lá os dias contam a partir do envio.",
+        "externalOrdersOff": "Os pedidos das lojas conectadas não são salvos neste espaço de trabalho, por isso seus compradores não são consultados."
       },
       "delivery": {
         "title": "Retirada e entrega local",
@@ -17979,7 +18020,37 @@
       "saveReply": "Guardar resposta",
       "replySaved": "Resposta guardada",
       "cancel": "Cancelar",
-      "noMatch": "Nenhuma avaliação corresponde."
+      "noMatch": "Nenhuma avaliação corresponde.",
+      "imported": "Importada",
+      "import": {
+        "title": "Importar avaliações",
+        "description": "Avaliações de outro aplicativo, em um arquivo CSV. Elas aguardam sua aprovação antes que alguém as veja.",
+        "rules": "Colunas: sku ou handle (o produto), stars (1 a 5) e date (como 2026-03-31) são obrigatórias; text e name são opcionais. Só a primeira letra do nome é guardada. Colunas de e-mail e telefone nunca são salvas. Até 1 MB e 1.000 linhas. Se você dividir uma exportação grande em vários arquivos, duas avaliações sem texto com o mesmo produto, estrelas, data e primeira letra contam como uma.",
+        "result": "{added} adicionadas, {duplicates} já existiam, {skipped} ignoradas.",
+        "errorsTitle": "Linhas ignoradas",
+        "importedOn": "Importado em {date}",
+        "publish": "Publicar {count}",
+        "published": "Avaliações publicadas: {count}",
+        "fields": {
+          "date": "Data",
+          "text": "Texto"
+        },
+        "codes": {
+          "required": "Faltando.",
+          "unknown_product": "Nenhum produto com este SKU ou handle.",
+          "stars": "Use um número inteiro de 1 a 5.",
+          "date": "Escreva a data como 2026-03-31. Ela não pode ser futura.",
+          "too_long": "Mais de 1.000 caracteres.",
+          "encoding": "Algumas letras não podem ser lidas. Salve o arquivo como CSV UTF-8."
+        },
+        "errors": {
+          "tooLarge": "O arquivo tem mais de 1 MB.",
+          "tooManyRows": "O arquivo tem mais de 1.000 linhas. Divida-o em arquivos menores.",
+          "empty": "O arquivo não tem avaliações.",
+          "columns": "A primeira linha precisa das colunas stars e date, e sku ou handle.",
+          "failed": "Não foi possível importar o arquivo. Tente de novo."
+        }
+      }
     },
     "locations": {
       "defaultName": "Local principal",
@@ -30101,7 +30172,9 @@
       "count": "{count, plural, one {# avaliação} other {# avaliações}}",
       "customer": "Cliente",
       "stars": "{rating} de 5 estrelas",
-      "reply": "Resposta da loja"
+      "reply": "Resposta da loja",
+      "imported": "Avaliação importada",
+      "someImported": "Inclui avaliações importadas pela loja."
     },
     "boughtTogether": "Frequentemente comprados juntos",
     "addOne": "Adicionar",
