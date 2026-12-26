@@ -35,14 +35,19 @@ async function sent(part: CorePart, over: Partial<StoreSettings> = {}) {
 describe("saving the review tools", () => {
   beforeEach(() => h.save.mockResolvedValue({ ok: false, code: "invalid" }));
 
-  it("sends them from Notifications alone, so another section in an old tab cannot turn store buyers on again", async () => {
-    expect(await sent("notifications")).toMatchObject({ review_request_delay_days: 7, review_store_orders: true });
+  it("sends them from Notifications alone, so another section in an old tab cannot turn requests on again", async () => {
+    expect(await sent("notifications")).toMatchObject({ review_requests_enabled: true, review_request_delay_days: 7, review_store_orders: true });
     for (const part of ["general", "checkout", "taxes", "advanced"] as const) {
       const input = await sent(part);
       expect(input).toMatchObject({ currency: "INR" });
+      expect(input).not.toHaveProperty("review_requests_enabled");
       expect(input).not.toHaveProperty("review_request_delay_days");
       expect(input).not.toHaveProperty("review_store_orders");
     }
+  });
+
+  it("keeps store buyers turned off when requests are turned off in the same save", async () => {
+    expect(await sent("notifications", { review_requests_enabled: false, review_store_orders: false })).toMatchObject({ review_requests_enabled: false, review_store_orders: false });
   });
 
   it("checks the days only while the field is there", async () => {
