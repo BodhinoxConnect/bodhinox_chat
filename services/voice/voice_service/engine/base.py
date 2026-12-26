@@ -5,7 +5,7 @@ grant, opener rule, silence, time limit, queue, recording, finish.
 """
 
 import asyncio
-from collections.abc import Mapping, Set
+from collections.abc import Callable, Mapping, Set
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Literal, Protocol
@@ -178,6 +178,7 @@ class SoundSink(Protocol):
 
 class CallRoom(Protocol):
     sound: SoundSink
+    on_key: Callable[[str], None]  # gets each key the caller presses; never log it: it can be part of a code
 
     def is_connected(self) -> bool: ...  # our own connection to the room
     def other_agent_present(self) -> bool: ...

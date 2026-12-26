@@ -146,6 +146,7 @@ KEYS = [
     phrases.ON_THE_LIST,
     phrases.WISH_NOTED,
     phrases.NUMBER_HIDDEN,
+    phrases.PRESS_AGAIN,
 ]
 SCRIPT = {"hi-IN": r"[\u0900-\u097f]", "te-IN": r"[\u0c00-\u0c7f]", "en-IN": r"[A-Za-z]"}
 

@@ -14,6 +14,7 @@ This file knows no LiveKit and no Sarvam: the room and the engine come in throug
 import asyncio
 import json
 import logging
+import math
 import re
 import time
 from collections import deque
@@ -84,6 +85,8 @@ HEARING_AWAY_SECONDS = 5.0  # three breaks can come within a second; the hearing
 LOOK_UPS_A_MINUTE = 10  # the app allows 30
 ANSWERED_SECONDS = 5.0  # the app acts only once it knows that the call was answered
 LAST_ACTION_SECONDS = 45.0  # an action that still runs at the end: its own 30 s, and room for `answered`
+STOP_KEY = "9"
+KEY_AGAIN_SECONDS = 10.0  # for the second press, counted from the end of the question
 WISH_SECONDS = 5.0  # for the app to take the wish for no more calls, before the caller gets an answer
 GOODBYE_WAIT_SECONDS = 90.0  # for an action and its result, when the model ended the call meanwhile
 # A refused call (ca3-b). The contract gives the fallback 45 s in all; the last 2 s are for ending the room.
@@ -276,6 +279,7 @@ class Call:
         self._answered_known = False
         self._wish: str | None = None  # the event "no more calls" of this call, once there is one
         self._answering_wish = False
+        self._key_until = 0.0  # until then a second press counts, in loop time
         self._room_closed = False
         self._fallback_used = False
         self._hangup: asyncio.Task[None] | None = None
@@ -650,6 +654,8 @@ class Call:
         if settings.recording_enabled:
             self._recorder = self._make_recorder(settings.recording_max_bytes)
         self._room.sound = self._recorder or _NoSound()
+        if settings.opt_out:
+            self._room.on_key = self.key
         self._room.subscribe_caller()
         # At the same moment, before any word: the `answered` event, the time limit, the recording clock, the
         # heartbeat.
@@ -990,8 +996,27 @@ class Call:
         self._answering_wish = True
         self._spawn(self._answer_wish(self._settings, self._queue, self._wish))
 
+    def key(self, digit: str) -> None:
+        """Key 9 twice is the wish too. Every other key is ignored and never kept or logged: people type card
+        numbers and codes. As with words, nothing counts before the notice has finished."""
+        if digit != STOP_KEY or self._notice_ended_at is None or self._settings is None:
+            return
+        again = self._wish is not None or asyncio.get_running_loop().time() < self._key_until
+        if again or self._settings.opt_out == "hidden":
+            self.stop_calls("key")
+        elif self._decision is None:
+            self._stay_on_the_line()
+            self._key_until = math.inf  # the question may have to wait until the agent has finished
+            self._spawn(self._ask_for_the_key_again())
+
+    async def _ask_for_the_key_again(self) -> None:
+        await self._say_before_goodbye(phrases.PRESS_AGAIN)
+        self._key_until = asyncio.get_running_loop().time() + KEY_AGAIN_SECONDS
+
     def _stay_on_the_line(self) -> None:
         """A goodbye that waits or is just being said does not end the call now."""
+        if self._silence:
+            self._silence.caller_spoke()
         self._end_rule.caller_speaks()
         self._caller_starts += 1
 

@@ -110,6 +110,7 @@ class FakeRoom:
     def __init__(self, *, created_at: float | None = None, journal: list[Any] | None = None) -> None:
         self.journal: list[Any] = [] if journal is None else journal
         self.sound: Any = FakeSound()
+        self.on_key: Any = None  # the call sets it when keys count
         self.created = created_at
         self.connected = True
         self.other_agent = False

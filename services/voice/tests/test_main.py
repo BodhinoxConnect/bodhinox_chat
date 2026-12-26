@@ -2,8 +2,9 @@
 
 import asyncio
 import json
+from dataclasses import fields
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, get_args
 
 import aiohttp
 import pytest
@@ -205,6 +206,27 @@ async def test_a_browser_caller_is_waited_for_as_a_standard_participant():
     job = FakeJob()
     await service.LiveKitCallRoom(job).wait_for_caller("browser")
     assert job.journal == [("wait", rtc.ParticipantKind.PARTICIPANT_KIND_STANDARD)]
+
+
+async def test_only_the_callers_own_keys_are_handed_on():
+    job, keys = FakeJob(), []
+    room = service.LiveKitCallRoom(job)
+    press = job.room.handlers["sip_dtmf_received"]
+    room.on_key = keys.append
+    press(rtc.SipDTMF(code=9, digit="9", participant=job.caller))
+    assert keys == [], "no caller is known yet"
+    await room.wait_for_caller("sip")
+    press(rtc.SipDTMF(code=9, digit="9", participant=FakeParticipant("someone-else", 0)))
+    press(rtc.SipDTMF(code=9, digit="9"))  # sent by a server
+    assert keys == []
+    press(rtc.SipDTMF(code=9, digit="9", participant=job.caller))
+    press(rtc.SipDTMF(code=11, digit="#", participant=job.caller))
+    assert keys == ["9", "#"]
+
+
+def test_the_event_for_keys_has_this_name_in_the_installed_package():
+    assert "sip_dtmf_received" in get_args(rtc.room.EventTypes)
+    assert [field.name for field in fields(rtc.SipDTMF)] == ["code", "digit", "participant"]
 
 
 async def test_another_agent_in_the_room_is_seen():

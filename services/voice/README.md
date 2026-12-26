@@ -42,12 +42,15 @@ prompt, tools and requests are those of a call without actions. This service has
 ## When the caller wants no more calls
 
 Only when `session` holds `opt_out`: `number`, or `hidden` for a caller without a number. Without it there is no
-tool and no word about it in the prompt.
+tool, no key and no word about it in the prompt.
 
 - The model gets the tool `stop_calls`. It says nothing itself: `call.stop_calls()` puts the event `opt_out` into the
   queue at once, so neither a slow app nor the end of the call loses it, and the call goes on. One event a call.
 - Code speaks the answer. "I have put your number on our do-not-call list" only after the app took that event
   (`queue.took()`, 5 s at most); otherwise that the wish was noted, or that the number cannot be seen.
+- Key 9 is the same wish. The first 9 only asks to press 9 again (a hidden number is told so at once); the second
+  counts until 10 s after that question. Keys count only from the caller and after the notice. Every other key is
+  dropped in `call.key()`, and no key is ever logged: people type card numbers and codes.
 - `stop_calls` and `end_call` in one reply: the caller hears the answer, and the call does not end yet.
 
 ## What the agent knows and asks

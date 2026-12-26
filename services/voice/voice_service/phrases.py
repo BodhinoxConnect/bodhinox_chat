@@ -17,6 +17,7 @@ GOODBYE = "goodbye"
 ON_THE_LIST = "on_the_list"  # only after the app took the wish
 WISH_NOTED = "wish_noted"
 NUMBER_HIDDEN = "number_hidden"
+PRESS_AGAIN = "press_again"
 
 # A text, or (for a woman's voice, for a man's voice).
 _Text = str | tuple[str, str]
@@ -75,6 +76,11 @@ PHRASES: dict[str, dict[Language, _Text]] = {
         "en-IN": "I cannot see your number. Please call again with your number shown, or write to us.",
         "hi-IN": ("मुझे आपका नंबर दिखाई नहीं दे रहा है। कृपया अपना नंबर दिखाते हुए दोबारा कॉल करें, या हमें लिखें।"),
         "te-IN": ("మీ నంబర్ నాకు కనిపించడం లేదు. దయచేసి మీ నంబర్ కనిపించేలా మళ్ళీ కాల్ చేయండి, లేదా మాకు రాయండి."),
+    },
+    PRESS_AGAIN: {
+        "en-IN": "To get no more calls from us, press 9 again.",
+        "hi-IN": "अगर आपको हमारे कॉल और नहीं चाहिए, तो 9 दोबारा दबाइए।",
+        "te-IN": "మా నుండి ఇకపై కాల్స్ వద్దనుకుంటే, 9 మళ్ళీ నొక్కండి.",
     },
 }
 
