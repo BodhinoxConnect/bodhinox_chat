@@ -91,7 +91,7 @@ test('an agent schedules a campaign with sections of products; another number cl
   await expect(page.getByRole('button', { name: new RegExp(NAMES[1]) })).toBeVisible();
   await look(page, info, 'step1');
   await toProducts(page, NAMES[1]);
-  await pickOption(page, sender(page), /Main shop/);
+  await pickOption(page, sender(page), /^Main shop/);
   await page.locator('#campaign-section-0').fill('For the festival season');
   await page.getByRole('option', { name: /Handwoven/ }).click();
   await expect(next(page)).toBeEnabled();
@@ -102,7 +102,7 @@ test('an agent schedules a campaign with sections of products; another number cl
   await expect(next(page)).toBeEnabled();
   await look(page, info, 'step3-list');
 
-  await pickOption(page, sender(page), /Second shop/);
+  await pickOption(page, sender(page), /^Second shop/);
   await expect(next(page)).toBeDisabled();
   await expect(page.getByRole('option', { name: /Red cap/ })).toBeVisible();
   await expect(page.getByRole('option', { name: /Blue mug/ })).toHaveCount(0);
@@ -128,7 +128,7 @@ test('one product and the full catalogue take one product each', async ({ page }
   await login(page, fixtures().users.agent);
   for (const name of [NAMES[0], NAMES[2]]) {
     await toProducts(page, name);
-    await pickOption(page, sender(page), /Main shop/);
+    await pickOption(page, sender(page), /^Main shop/);
     await page.getByRole('option', { name: /Blue mug/ }).click();
     await page.getByRole('option', { name: /Handwoven/ }).click();
     await expect(page.locator('[role=option][aria-selected=true]').filter({ hasText: /SHOPSPEC/ })).toHaveCount(1);
