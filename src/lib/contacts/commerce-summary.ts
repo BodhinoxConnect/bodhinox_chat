@@ -173,14 +173,16 @@ async function shopStatsTx(tx: TenantTransaction, a: string, contactId: string):
 export async function contactCommerceSummary(ctx: TenantContext, contactId: string): Promise<ContactCommerceSummary | null> {
   const commerce = canSeeCommerce(ctx);
   const a = ctx.accountId;
+  // 340: a cart finished in the Shopify store is counted once, as the store order it became.
+  const ownOrders = Prisma.sql`o.account_id=${a}::uuid AND o.contact_id=${contactId}::uuid AND NOT (o.finished_at IS NOT NULL AND o.paid_at IS NULL)`;
   return withTenant(ctx, async (tx) => {
     if (!(await contactExists(tx, a, contactId))) return null;
     const commerceSql = commerce
       ? Prisma.sql`
-        (SELECT count(*) FROM orders o WHERE o.account_id=${a}::uuid AND o.contact_id=${contactId}::uuid)::int AS order_count,
+        (SELECT count(*) FROM orders o WHERE ${ownOrders})::int AS order_count,
         (SELECT COALESCE(json_agg(x), '[]'::json) FROM (
           SELECT o.id::text AS id, o.external_id, o.source, o.external_number, o.status, o.currency, o.total_minor::text AS total_minor, o.created_at
-          FROM orders o WHERE o.account_id=${a}::uuid AND o.contact_id=${contactId}::uuid
+          FROM orders o WHERE ${ownOrders}
           ORDER BY o.created_at DESC, o.id DESC LIMIT ${SUMMARY_LIMIT}) x) AS orders,
         (SELECT count(*) FROM customer_payments p WHERE ${paymentsOf(a, contactId)})::int AS payment_count,
         (SELECT COALESCE(json_agg(x), '[]'::json) FROM (

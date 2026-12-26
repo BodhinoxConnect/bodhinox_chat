@@ -30,13 +30,15 @@ import { linesTotal, OrderLines, type OrderLine } from "./order-lines";
 import { sendOrderPaymentLink } from "./order-actions";
 import { orderRef } from "@/lib/commerce/order-state";
 
-export function NewOrderDialog({ open, mode = "order", onOpenChange, onCreated, defaultContact }: {
+export function NewOrderDialog({ open, mode = "order", onOpenChange, onCreated, defaultContact, conversationId }: {
   open: boolean;
   mode?: "order" | "quote";
   onOpenChange: (open: boolean) => void;
   onCreated: (order: OrderDetail) => void;
   /** Opened from a chat: this customer is already chosen (and can still be changed). */
   defaultContact?: ContactOption;
+  /** The chat it was opened from; sent with an order for `defaultContact`. */
+  conversationId?: string;
 }) {
   const t = useTranslations("Sales.orders.new");
   const tOrders = useTranslations("Sales.orders");
@@ -94,7 +96,10 @@ export function NewOrderDialog({ open, mode = "order", onOpenChange, onCreated, 
         return;
       }
       const r = await createManualOrder({
-        contact_id: contact.id, client_request_id: requestId, note: note.trim() || null,
+        contact_id: contact.id,
+        // Another customer picked here has no part in the open chat.
+        ...(conversationId && contact.id === defaultContact?.id ? { conversation_id: conversationId } : {}),
+        client_request_id: requestId, note: note.trim() || null,
         lines: lines.map((l) => ({ variant_id: l.variant.id, qty: l.qty })),
       });
       if (!r.ok) {

@@ -11,4 +11,6 @@ export type TemplateDraftInput = Partial<TemplatePayload> & {
   category: TemplatePayload['category'];
   language: string;
   template_kind?: TemplateKind;
+  /** Campaign wizard: the product whose picture a product template shows. */
+  product_name?: string;
 };

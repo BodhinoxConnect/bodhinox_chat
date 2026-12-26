@@ -1,10 +1,10 @@
 import { appOrigin } from '@/lib/auth/csrf';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
-import { decrypt } from '@/lib/whatsapp/encryption';
 import { externalOrdersEnabled } from '../external-orders';
 import { registerWebhooks, SHOPIFY_REFUND_TOPIC } from './admin-api';
 import { shopifyConfig } from './config';
+import { loadShopifyToken } from './store';
 
 /**
  * Subscribes stores connected before refunds/create was a topic (fix-g), once per install.
@@ -72,19 +72,20 @@ export async function runShopifyResubscribe(
   const { storeId } = payload;
   if (typeof storeId !== 'string' || !UUID.test(storeId)) return 'skipped';
   const worker = <T>(op: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId, role: 'owner' }, op, getWorkerPrisma());
-  const [store] = await worker((tx) => tx.$queryRaw<{ shop_domain: string; access_token_enc: string | null }[]>`
-    SELECT shop_domain, access_token_enc FROM shopify_stores
+  const [store] = await worker((tx) => tx.$queryRaw<{ shop_domain: string; install: string }[]>`
+    SELECT shop_domain, extract(epoch FROM installed_at)::text AS install FROM shopify_stores
     WHERE account_id=${accountId}::uuid AND id=${storeId}::uuid AND uninstalled_at IS NULL
       AND webhook_topics_version < ${SHOPIFY_WEBHOOK_TOPICS_VERSION}`);
-  if (!store?.access_token_enc) return 'skipped';
+  const token = store ? await loadShopifyToken(accountId) : null;
+  if (!token || token.shop !== store.shop_domain) return 'skipped';
   const { failed } = await registerWebhooks({
-    shop: store.shop_domain, accessToken: decrypt(store.access_token_enc),
+    ...token,
     address: `${appOrigin()}/api/integrations/shopify/webhooks`, topics: NEW_TOPICS, fetchImpl: deps.fetchImpl,
   });
   if (failed.length) throw new Error('Shopify resubscribe incomplete');
-  // Only the install that was subscribed: a reinstall meanwhile has a new token and none of these subscriptions.
+  // Only the install that was subscribed: a reinstall meanwhile has none of these subscriptions. (The token says nothing: it is renewed.)
   const saved = await worker((tx) => tx.$executeRaw`
     UPDATE shopify_stores SET webhook_topics_version=${SHOPIFY_WEBHOOK_TOPICS_VERSION}
-    WHERE account_id=${accountId}::uuid AND id=${storeId}::uuid AND uninstalled_at IS NULL AND access_token_enc=${store.access_token_enc}`);
+    WHERE account_id=${accountId}::uuid AND id=${storeId}::uuid AND uninstalled_at IS NULL AND extract(epoch FROM installed_at)::text=${store.install}`);
   return saved ? 'subscribed' : 'skipped';
 }

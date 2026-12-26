@@ -1,9 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
 const h = vi.hoisted(() => ({
-  role: 'admin', session: true, mutationOk: true, rateOk: true, contexts: [] as unknown[],
+  role: 'admin', custom: undefined as unknown, session: true, mutationOk: true, rateOk: true, contexts: [] as unknown[],
   getWorkspaceChannels: vi.fn(), setWorkspaceChannels: vi.fn(),
 }));
 
@@ -13,7 +13,7 @@ vi.mock('@/lib/auth/session', () => ({
       const { UnauthorizedError } = await import('@/lib/auth/errors');
       throw new UnauthorizedError();
     }
-    return { userId: USER, accountId: ACCOUNT, role: h.role, sessionId: 's' };
+    return { userId: USER, accountId: ACCOUNT, role: h.role, sessionId: 's', customRole: h.custom };
   },
   assertMutation: async () => {
     if (!h.mutationOk) {
@@ -44,12 +44,30 @@ const put = (body: unknown) => PUT(new Request('http://localhost/api/account/cha
 const get = () => GET(new Request('http://localhost/api/account/channels'));
 
 beforeEach(() => {
-  Object.assign(h, { role: 'admin', session: true, mutationOk: true, rateOk: true, contexts: [] });
+  Object.assign(h, { role: 'admin', custom: undefined, session: true, mutationOk: true, rateOk: true, contexts: [] });
   h.getWorkspaceChannels.mockReset().mockResolvedValue(state);
   h.setWorkspaceChannels.mockReset().mockResolvedValue({ ...state, chosen: true });
 });
 
+afterEach(() => vi.unstubAllEnvs());
+
 describe('/api/account/channels', () => {
+  it('offers the Spend tab only while its switch is on, to those who may open the report (backlog 321)', async () => {
+    const seen = async (role: string, custom?: unknown) => { Object.assign(h, { role, custom }); return (await (await get()).json()).spendReport; };
+    const custom = (reports: string, billing: string) => ({ id: 'r', name: 'R', baseRole: 'admin', access: { reports, billing }, restricted: [] });
+    for (const off of ['', '1', 'TRUE']) {
+      vi.stubEnv('WHATSAPP_SPEND_REPORT_ENABLED', off);
+      expect(await seen('owner')).toBeUndefined();
+    }
+    vi.stubEnv('WHATSAPP_SPEND_REPORT_ENABLED', 'true');
+    expect([await seen('owner'), await seen('admin'), await seen('agent'), await seen('viewer')]).toEqual([true, true, undefined, undefined]);
+    expect([await seen('admin', custom('admin', 'admin')), await seen('admin', custom('admin', 'viewer')), await seen('admin', custom('viewer', 'admin')),
+      await seen('admin', custom('admin', 'none'))]).toEqual([true, undefined, undefined, undefined]);
+    // The answer to a change keeps the tab.
+    Object.assign(h, { role: 'admin', custom: undefined });
+    expect((await (await put({ channels: { instagram: true } })).json()).spendReport).toBe(true);
+  });
+
   it('lets any member read the state, scoped to their own workspace', async () => {
     for (const role of ['viewer', 'agent', 'admin', 'owner']) {
       h.role = role;

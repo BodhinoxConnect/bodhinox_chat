@@ -31,6 +31,20 @@ describe('GET /api/broadcasts/personalise', () => {
     }
   });
 
+  it('tells the wizard about product templates, also when nothing else is on', async () => {
+    switches('', '');
+    vi.stubEnv('PRODUCT_TEMPLATES_ENABLED', 'true');
+    expect(await (await GET(request())).json()).toMatchObject({ product_templates: true });
+  });
+
+  it('tells the wizard that it can choose who gets the replies, also when nothing else is on', async () => {
+    switches('', '');
+    vi.stubEnv('CAMPAIGN_REPLY_ROUTING_ENABLED', 'TRUE');
+    expect((await GET(request())).status).toBe(404);
+    vi.stubEnv('CAMPAIGN_REPLY_ROUTING_ENABLED', 'true');
+    expect(await (await GET(request())).json()).toMatchObject({ reply_routing: true });
+  });
+
   it('needs a session and the agent role', async () => {
     switches('true', 'true');
     h.session.mockResolvedValueOnce({ accountId: randomUUID(), userId: randomUUID(), role: 'viewer' });

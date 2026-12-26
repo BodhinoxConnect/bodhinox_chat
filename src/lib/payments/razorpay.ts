@@ -34,8 +34,15 @@ export interface RazorpayPaymentLink {
   referenceId: string | null;
   /** Unix seconds, or null when the link does not expire. */
   expireBy: number | null;
-  /** The payments made against this link (ids and amounts only). Evidence to verify, never settlement by itself. */
+  /**
+   * The payments made against this link (ids and amounts only). Evidence to verify, never settlement by itself. Razorpay lists only
+   * captured ones (null until then), so an empty list does not say that nothing was tried: that is on the order.
+   */
   payments: RazorpayLinkPayment[];
+  /** The order every payment on the link belongs to (Razorpay); unset while the link shows none. */
+  orderId?: string;
+  /** Set when the provider listed something in `payments` that we could not read, so the list above is not complete. */
+  unreadablePayments?: true;
 }
 
 export interface RazorpayLinkPayment {
@@ -122,6 +129,8 @@ function toLink(raw: Record<string, unknown>): RazorpayPaymentLink {
   if (typeof raw.id !== 'string') throw new RazorpayError('unknown', null);
   const status = typeof raw.status === 'string' && LINK_STATUSES.has(raw.status) ? (raw.status as RazorpayLinkStatus) : 'unknown';
   const int = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : 0);
+  const payments = linkPayments(raw.payments);
+  const complete = raw.payments == null || (Array.isArray(raw.payments) && raw.payments.length === payments.length);
   return {
     id: raw.id,
     shortUrl: typeof raw.short_url === 'string' ? raw.short_url : null,
@@ -131,7 +140,9 @@ function toLink(raw: Record<string, unknown>): RazorpayPaymentLink {
     currency: typeof raw.currency === 'string' ? raw.currency : '',
     referenceId: typeof raw.reference_id === 'string' && raw.reference_id ? raw.reference_id : null,
     expireBy: typeof raw.expire_by === 'number' && raw.expire_by > 0 ? raw.expire_by : null,
-    payments: linkPayments(raw.payments),
+    payments,
+    ...(raw.order_id ? { orderId: String(raw.order_id) } : {}),
+    ...(complete ? {} : { unreadablePayments: true as const }),
   };
 }
 
@@ -304,6 +315,15 @@ export function parsePaymentLinkEvent(body: unknown): RazorpayLinkEvent | null {
   };
 }
 
+/** The payment and order ids of a verified payment.failed body, or null for any other event (or one without an order). Never returns customer details. */
+export function parsePaymentFailedEvent(body: unknown): { event: 'payment.failed'; paymentId: string; orderId: string } | null {
+  const root = body as { event?: unknown; payload?: { payment?: { entity?: Record<string, unknown> } } } | null;
+  if (!root || root.event !== 'payment.failed') return null;
+  const entity = root.payload?.payment?.entity;
+  if (typeof entity?.id !== 'string' || !PAYMENT_ID.test(entity.id) || typeof entity.order_id !== 'string' || !ORDER_ID.test(entity.order_id)) return null;
+  return { event: 'payment.failed', paymentId: entity.id, orderId: entity.order_id };
+}
+
 // ---------------------------------------------------------------------------
 // Payments and refunds (design E7, E11). Ids, amounts and statuses only.
 
@@ -377,6 +397,14 @@ export async function fetchOrder(args: RazorpayCredentials & { id: string }): Pr
     receipt: typeof raw.receipt === 'string' && NOTES_REFERENCE.test(raw.receipt) ? raw.receipt : null,
     notesReference: notesReferenceOf(raw.notes),
   };
+}
+
+/** The status of every payment attempt on an order (created | authorized | captured | refunded | failed). Throws RazorpayError. */
+export async function fetchOrderPaymentStatuses(args: RazorpayCredentials & { id: string }): Promise<string[]> {
+  if (!ORDER_ID.test(args.id)) throw new RazorpayError('invalid_request', null);
+  const { items } = await call(args, `/orders/${args.id}/payments`);
+  if (!Array.isArray(items)) throw new RazorpayError('unknown', null);
+  return items.map((p: { status?: unknown } | null) => (typeof p?.status === 'string' ? p.status.slice(0, 32) : 'unknown'));
 }
 
 /** A captured payment, including one refunded later (Razorpay then reports status 'refunded' with captured true). */

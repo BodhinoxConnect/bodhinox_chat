@@ -16,17 +16,19 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   cancelPlatformImport, fetchPlatformStatus, startPlatformImport, type PlatformImportView, type PlatformStatus,
 } from "./catalogue-api";
 import { useCatalogueError } from "./catalogue-admin";
 import { OptionSelect } from "@/components/ui/option-select";
+import { ImportProblems } from "./import-problems";
+import { ProductSyncSection } from "./product-sync-section";
 
 const SETTINGS = "/settings?tab=integrations";
 
 export function PlatformImportDialog({ open, onOpenChange, onDone }: { open: boolean; onOpenChange: (open: boolean) => void; onDone: () => void }) {
   const t = useTranslations("Commerce.catalogue.platform");
+  const ts = useTranslations("Commerce.catalogue.sync");
   const errorText = useCatalogueError();
   const [status, setStatus] = useState<PlatformStatus | null>(null);
   const [failed, setFailed] = useState(false);
@@ -71,6 +73,12 @@ export function PlatformImportDialog({ open, onOpenChange, onDone }: { open: boo
   }
 
   const close = (next: boolean) => { if (!next) { setKey(""); setSecret(""); setError(null); } onOpenChange(next); };
+  /** Backlog 333: only while the switch is on. */
+  const sync = (platform: "shopify" | "woocommerce", id?: string) => status?.sync && (
+    <ProductSyncSection key={id ?? platform} store={id ? { platform: "woocommerce", store_id: id } : { platform: "shopify" }}
+      view={status.sync.stores.find((s) => s.platform === platform && (!id || s.store_id === id))}
+      checkoutOn={status.sync.checkout_enabled} canTurnOn={platform === "woocommerce" || status.shopify.scope_ok} onSaved={setStatus} />
+  );
   const notConnected = (
     <p className="text-sm text-muted-foreground">
       {t("notConnected")} <Link href={SETTINGS} className="font-medium text-primary hover:underline">{t("openSettings")}</Link>
@@ -98,7 +106,7 @@ export function PlatformImportDialog({ open, onOpenChange, onDone }: { open: boo
                   : !status.shopify.scope_ok ? (
                     <p role="alert" className="text-sm text-muted-foreground">
                       {t("shopifyScope", { shop: status.shopify.shop_domain ?? "" })}{" "}
-                      <Link href={SETTINGS} className="font-medium text-primary hover:underline">{t("openSettings")}</Link>
+                      <Link href={SETTINGS} className="font-medium text-primary hover:underline">{status.sync ? ts("reconnect") : t("openSettings")}</Link>
                     </p>
                   ) : (
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -106,6 +114,7 @@ export function PlatformImportDialog({ open, onOpenChange, onDone }: { open: boo
                       <Button disabled={busy || active} onClick={() => void start({ platform: "shopify" })}>{t("start")}</Button>
                     </div>
                   )}
+                {status.shopify.connected && sync("shopify")}
               </section>
 
               <section className="space-y-2 rounded-2xl bg-muted/60 p-3" aria-labelledby="pi-woo">
@@ -145,6 +154,7 @@ export function PlatformImportDialog({ open, onOpenChange, onDone }: { open: boo
                             {busy && <Loader2 className="h-4 w-4 animate-spin" />} {t("start")}
                           </Button>
                         </div>
+                        {sync("woocommerce", store.id)}
                       </>
                     )}
                   </div>
@@ -166,10 +176,7 @@ export function PlatformImportDialog({ open, onOpenChange, onDone }: { open: boo
 
 function ImportCard({ job, onCancel }: { job: PlatformImportView; onCancel: () => void }) {
   const t = useTranslations("Commerce.catalogue.platform");
-  const tc = useTranslations("Commerce.catalogue.csv");
   const running = job.status === "queued" || job.status === "running";
-  const fieldName = (f: string) => (t.has(`fields.${f}`) ? t(`fields.${f}`) : tc.has(`fields.${f}`) ? tc(`fields.${f}`) : f);
-  const codeName = (c: string) => (t.has(`codes.${c}`) ? t(`codes.${c}`) : tc.has(`codes.${c}`) ? tc(`codes.${c}`) : tc("codes.invalid"));
   return (
     <div className="space-y-2 rounded-2xl bg-muted/60 p-3 text-sm">
       <div className="flex items-center justify-between gap-2">
@@ -196,24 +203,7 @@ function ImportCard({ job, onCancel }: { job: PlatformImportView; onCancel: () =
           {t.has(`jobErrors.${job.error_code}`) ? t(`jobErrors.${job.error_code}`) : t("jobErrors.import_failed")}
         </p>
       )}
-      {!running && job.errors.length > 0 && (
-        <div className="overflow-x-auto rounded-xl bg-card">
-          <Table>
-            <TableHeader>
-              <TableRow><TableHead>{t("colProduct")}</TableHead><TableHead>{tc("colColumn")}</TableHead><TableHead>{tc("colProblem")}</TableHead></TableRow>
-            </TableHeader>
-            <TableBody>
-              {job.errors.map((e, i) => (
-                <TableRow key={`${e.row}-${e.field}-${i}`}>
-                  <TableCell className="tabular-nums">{e.row}</TableCell>
-                  <TableCell>{fieldName(e.field)}</TableCell>
-                  <TableCell>{codeName(e.code)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      )}
+      {!running && <ImportProblems errors={job.errors} />}
     </div>
   );
 }
