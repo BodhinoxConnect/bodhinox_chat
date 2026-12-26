@@ -175,7 +175,7 @@ export function OrderingDialog({ view, canEdit, onSave, onClose }: SiteDialogPro
           <p id="shop-wa-phone-hint" className="text-xs text-muted-foreground">{t("whatsappPhoneHint")}</p>
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="shop-otp-template">{t("otpTemplate")}</Label>
+          <Label htmlFor="shop-otp-template">{t(smsTemplates ? "otpTemplateWhatsApp" : "otpTemplate")}</Label>
           <OptionSelect fit id="shop-otp-template" className="w-full" disabled={!canEdit || busy || !site.whatsappConfigId} value={site.otpTemplateId ?? ""}
             onValueChange={(v) => setSite({ ...site, otpTemplateId: v || null })}
             options={[

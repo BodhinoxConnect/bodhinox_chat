@@ -35,6 +35,7 @@ function LoginPageInner() {
   // page to accept rather than to /dashboard.
   const inviteToken = searchParams.get('invite');
   const t = useTranslations('LoginPage');
+  const tSms = useTranslations('MfaPage.sms');
   // Set by /auth/callback when an emailed link (confirmation, password
   // reset) could not be turned into a session — see src/lib/auth/callback.ts.
   const linkError = searchParams.get('error');
@@ -61,6 +62,7 @@ function LoginPageInner() {
   const [needsMfa, setNeedsMfa] = useState(false);
   // v1.4-q, v1.4-r, v2.3-c: the second step is a code by email, on WhatsApp or by SMS; the line that says whether one is on its way.
   const [codeNote, setCodeNote] = useState<ReturnType<typeof codeNoteKey> | null>(null);
+  const [bySms, setBySms] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [unverified, setUnverified] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -86,7 +88,10 @@ function LoginPageInner() {
       const sentCode = error.code === 'mfa_required' && !!error.method;
       const askForCode = error.code === 'mfa_required' && (sentCode || !needsMfa);
       if (error.code === 'mfa_required') setNeedsMfa(true);
-      if (sentCode) setCodeNote(codeNoteKey(error.method, error.sent, error.limited));
+      if (sentCode) {
+        setCodeNote(codeNoteKey(error.method, error.sent, error.limited));
+        setBySms(error.method === 'sms');
+      }
       setError(askForCode ? null : error.code === 'device_approval_required' ? t('deviceApprovalRequired')
         : error.code === 'ip_not_allowed' ? t('ipNotAllowed') : error.message);
       setUnverified(error.code === 'email_unverified');
@@ -193,7 +198,7 @@ function LoginPageInner() {
 
         {needsMfa && (
           <div className="flex flex-col gap-2">
-            <Label htmlFor="mfaCode">{t('mfaCodeLabel')}</Label>
+            <Label htmlFor="mfaCode">{bySms ? tSms('codeOrRecovery') : t('mfaCodeLabel')}</Label>
             <Input
               id="mfaCode"
               autoFocus
