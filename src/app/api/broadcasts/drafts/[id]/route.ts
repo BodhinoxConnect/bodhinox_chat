@@ -7,6 +7,7 @@ import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { requirePermission } from '@/lib/auth/permissions';
 import { tenantOf } from '@/lib/audience/http';
+import { fallbackErrorResponse } from '@/lib/broadcasts/campaign-fallback';
 import { deleteCampaignDraft, loadCampaignDraft, saveCampaignDraft } from '@/lib/broadcasts/drafts';
 import { readBoundedJson } from '@/lib/broadcasts/read-body';
 
@@ -36,7 +37,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     const result = await saveCampaignDraft(tenantOf(ctx), await readBoundedJson(request), id);
     return NextResponse.json(result, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
-    return toErrorResponse(error);
+    return fallbackErrorResponse(error) ?? toErrorResponse(error);
   }
 }
 

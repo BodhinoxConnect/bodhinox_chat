@@ -354,6 +354,7 @@ export const CASES: Case[] = [
   { route: 'broadcasts/[id]/segment', method: 'POST', params: id('broadcastId'), body: () => ({ result: 'failed' }) },
   // Automatic-retry summary (Batch D): another workspace's campaign is not found.
   { route: 'broadcasts/[id]/retries', method: 'GET', params: id('broadcastId') },
+  { route: 'broadcasts/[id]/fallback', method: 'GET', params: id('broadcastId') },
   { route: 'broadcasts/[id]/ab-results', method: 'GET', params: id('broadcastId'), env: AB_TEST_ON },
   { route: 'broadcasts/[id]/ab-release', method: 'POST', params: id('broadcastId'), body: () => ({ version: 'A' }), env: AB_TEST_ON },
   { route: 'broadcasts/[id]/cost-cap', method: 'GET', params: id('broadcastId'), env: COST_CAP_ON },
