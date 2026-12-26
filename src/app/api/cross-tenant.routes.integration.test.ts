@@ -1059,6 +1059,10 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     const request = await signedRequest(a.users.owner, 'GET', `/api/media/object?bucket=chat-media&key=${encodeURIComponent(b.extra.mediaKey)}`);
     const response = await callRoute(mod.GET, request);
     expect([403, 404]).toContain(response.status);
+    // A part of the file is refused the same way.
+    request.headers.set('range', 'bytes=0-1');
+    const part = await callRoute(mod.GET, request);
+    expect([part.status, part.headers.get('content-range')]).toEqual([response.status, null]);
   }, 30000);
 
   it('POST /api/inbox/open (v2.1-k): tenant B\'s phone gives tenant A the compose path, never B\'s chat; A\'s own phone opens A\'s chat', async () => {
