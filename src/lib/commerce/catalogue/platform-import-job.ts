@@ -378,7 +378,7 @@ export async function handlePlatformImportJob(accountId: string, payload: Record
       const products = page.products.slice(0, Math.max(room, 0));
       const applied = syncId ? await syncPage(ctx, syncId, job.platform, products, seen + 1, currency, stillThere)
         : await applyPage(ctx, job.platform, products, seen + 1, currency);
-      planLimit ||= 'planLimit' in applied && applied.planLimit;
+      planLimit ||= 'planLimit' in applied && applied.planLimit === true;
       const reachedLimit = seen + products.length >= MAX_IMPORT_PRODUCTS && (page.next !== null || products.length < page.products.length);
       await withTenant(worker(accountId), async (tx) => {
         const cur = await tx.$queryRaw<{ errors: RowError[] }[]>`SELECT errors FROM shop_platform_imports

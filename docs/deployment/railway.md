@@ -2737,6 +2737,21 @@ Payment reminders in Instagram chats (backlog 352, `b/feat/b01-instagram-reminde
 - **Rolling the code back is not safe once a store has expiring access (connected with the switch on, or exchanged):** the release before does not renew, so product import and refunds fail for these stores after an hour (webhooks still arrive). Disconnect does not fail there, but it is not complete: the old release takes Shopify's 401 for "already removed", so it disconnects the store here and leaves the app installed in Shopify. The merchant then has to remove it there. Fix forward. If it must be, unset the switch first and connect these stores again on the old release. A database backup from before the exchange brings back dead tokens: restore, then connect the stores again.
 - **Disconnecting or replacing a store that Shopify clearly refuses** (closed shop, wrong key) finishes here and says that the app may still be listed in Shopify. Without a clear answer (no answer, a server error, a refused address) Disconnect changes nothing and can be tried again.
 
+### Products stay in sync (backlog 333), off by default
+
+- **Migrations (additive, six):** `20270410200000_shop_product_sync` (tables `shop_product_sync` and `shop_variant_sources`), `...200100`, `...200200` and `...200300` (one foreign key each), `...200400_shop_platform_imports_automatic` (three columns and the wider key check on `shop_platform_imports`) and `...200500` (validates them). Each has `lock_timeout = '5s'`; if a table is busy that file applies nothing: `npx prisma migrate resolve --rolled-back <name>` and deploy again.
+- **One new switch:** `PRODUCT_SYNC_ENABLED` (off; exactly `true`). No new job type: the runs are `commerce.platform_import` jobs in the bulk lane.
+- **Turning it on:**
+  1. Web and **every** worker run this release, with the same `ENCRYPTION_KEY`.
+  2. For Shopify: allow `read_products` in the Shopify app and add it to `SHOPIFY_SCOPES`. From then on every new store has to grant it. A store connected before has to be connected again; the window says so.
+  3. `true` on Bodhinox-Worker, then on Bodhinox-Web; restart both.
+  4. With a test store: turn the sync on, wait for the first read (a few minutes), change a price in the store and check it here within the hour.
+- **Per workspace:** an admin turns it on per store. "Prices and stock" is the default. With the Bodhinox checkout on, stock is off until the admin turns it on, because sales here are not sent to the store.
+- **Limits:** 5,000 products per read, 30 variants per Shopify product. A store at the limit is read up to there and nothing is hidden for it. One read at a time per workspace, shared with imports by hand.
+- **Watch:** `SELECT status, pause_code, count(*) FROM shop_product_sync GROUP BY 1, 2;` and the log line `[product-sync] a store was not scheduled`. A paused sync alerts the workspace's admins itself.
+- **Turning it off:** unset it on both and restart. No read starts and a waiting one ends without changes; the settings and WooCommerce keys stay, so it goes on when the switch is back. To delete all stored keys: `UPDATE shop_product_sync SET status='off', credentials_enc=NULL, key_agreed_at=NULL, key_agreed_by=NULL, pause_code=NULL, paused_at=NULL;`
+- **Rolling the code back:** unset the switch first and wait until no automatic read is open: `SELECT count(*) FROM shop_platform_imports WHERE trigger='automatic' AND status IN ('queued','running');` must be 0. The release before does not know automatic reads: it would treat one as an import by hand and overwrite names, texts and photos. The tables and columns may stay.
+
 ### Before Shopify goes live (owner)
 
 Shopify is not in use yet. Do these steps before the key is set for merchants. Shopify's and Railway's pages were read on 26 December 2026. Nothing here is set by the code or a deploy.

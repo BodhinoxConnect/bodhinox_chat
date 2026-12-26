@@ -142,7 +142,7 @@ describe('retry and back-off decisions', () => {
 describe('planning page rows', () => {
   const src = (sourceId: string, skus: string[]): { product: SourceProduct; rows: ReturnType<typeof toImportRows>['rows']; row: number } => {
     const product: SourceProduct = { sourceId, name: `P${sourceId}`, description: null, brand: null, productType: null, tags: [], imageUrls: [], variantsTruncated: false,
-      variants: skus.map((sku) => ({ sku, fallbackSku: `F-${sku}`, options: {}, price: '1', compareAt: null, stock: null, tracked: null })) };
+      variants: skus.map((sku) => ({ sourceId: sku, sku, fallbackSku: `F-${sku}`, options: {}, price: '1', compareAt: null, stock: null, tracked: null })) };
     return { product, rows: toImportRows(product, 1, 'INR').rows, row: Number(sourceId) };
   };
 
