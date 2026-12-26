@@ -209,7 +209,7 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { 
         expect(sent).toEqual([]);
         await client.query('COMMIT');
         await running;
-      } finally { client.release(); }
+      } finally { await client.query('ROLLBACK'); client.release(); }
       expect(sent).toEqual([]);
       expect(await rows(who.id)).toMatchObject([{ state: 'stopped', stop_reason: 'delivered_after_all' }]);
     });
@@ -221,6 +221,17 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { 
       expect((await rows(who.id))[0].state).toBe('waiting');
       vi.stubEnv('SEND_FALLBACK_ENABLED', 'true');
       await never(who.id, 'delivered_after_all');
+    });
+
+    it('a failed report that the message itself refuses, because it was delivered, starts nothing', async () => {
+      const one = await contact(), wamid = await whatsapp(one.chat);
+      await armFallback(plan(one.id, rule(await template())), wamid);
+      // The switch was off for the delivery, so the armed row is still here.
+      vi.stubEnv('SEND_FALLBACK_ENABLED', '');
+      await report(wamid, 'delivered');
+      vi.stubEnv('SEND_FALLBACK_ENABLED', 'true');
+      await report(wamid, 'failed', CANNOT);
+      expect((await rows(one.id)).map((row) => row.state)).toEqual(['armed']);
     });
 
     it('delivered after the SMS has gone: the accepted rest of the risk, and nothing is sent again', async () => {
@@ -379,6 +390,23 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { 
       expect(sent).toHaveLength(2);
       expect((await Promise.all(people.map((who) => rows(who.id)))).flat().filter((r) => r.stop_reason === 'limit_reached')).toHaveLength(3);
       expect(await summary(broadcast)).toMatchObject({ waiting: 0, sent: 2, not_sent: 3 });
+    });
+
+    it('the last place is taken by another worker that has not committed yet: waited for, then none is left', async () => {
+      const broadcast = await campaign(rule(await template()), { fallback_max: 1 }), one = await person(broadcast), two = await person(broadcast);
+      for (const who of [one, two]) await report(who.wamid, 'failed', CANNOT);
+      const other = await fixtureOwnerPool().connect();
+      try {
+        await other.query('BEGIN');
+        await other.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`fallback:${broadcast}`]);
+        await other.query("UPDATE message_fallbacks SET state='running' WHERE contact_id=$1", [one.id]);
+        const running = run(two.id);
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        await other.query('COMMIT');
+        await running;
+      } finally { await other.query('ROLLBACK'); other.release(); }
+      expect(sent).toEqual([]);
+      expect(await rows(two.id)).toMatchObject([{ state: 'stopped', stop_reason: 'limit_reached' }]);
     });
 
     it('cancelled: stops; paused: waits; deleted: stops', async () => {
@@ -570,6 +598,11 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { 
       await atHour(12, () => run(three.id));
       expect(await rows(three.id)).toMatchObject([{ state: 'done', step: 'failed' }]);
       expect([sent, await places(three)]).toEqual([[], []]);
+      // The place of the message it replaces is not the backup's to give back.
+      const four = await failed({ rule: r, contact: { ...YES, name: 'www.bad.example' } }), taken = broadcastGuardKey(four.broadcast, four.recipient);
+      await place(four, taken);
+      await atHour(12, () => run(four.id));
+      expect([sent, await places(four)]).toEqual([[], [{ guard_key: taken }]]);
     });
   });
 
