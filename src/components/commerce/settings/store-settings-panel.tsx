@@ -27,6 +27,7 @@ import { LinkPageCard } from "./link-page-card";
 import { LinkPageStatsCard } from "./link-page-stats-card";
 import { MarketingPanel } from "./marketing-panel";
 import { NoticeTemplates } from "./notice-templates";
+import { OrderBackups } from "./order-backups";
 import { PriceRulesPanel } from "./price-rules-panel";
 import { DirtyScope, useDirtyRegistry } from "./section-dirty";
 import { storeApi, type StoreSettings } from "./settings-api";
@@ -268,6 +269,7 @@ function SectionBody({ section, settings, canEdit, savedVersion, onSaved, onOpen
         <>
           {core("notifications")}
           <NoticeTemplates canEdit={canEdit} />
+          <OrderBackups canEdit={canEdit} />
         </>
       );
     case "marketing": return <MarketingPanel canEdit={canEdit} currency={currency} />;
