@@ -2246,7 +2246,11 @@
         "not_received": "did not receive it",
         "read_not_replied": "read it but did not reply",
         "delivered_not_read": "had it delivered but did not read it",
-        "clicked": "clicked its link"
+        "clicked": "clicked its link",
+        "paid": "paid after it",
+        "payment_pending": "did not finish paying after it",
+        "payment_failed": "had a payment fail after it",
+        "did_not_buy": "received it but did not buy"
       },
       "olderCampaign": "(an older campaign)",
       "adIdsLabel": "Ad IDs",
@@ -2634,6 +2638,8 @@
         "deleteFailed": "Could not delete the segment",
         "exportFailed": "Could not export the segment",
         "broken": "A tag, list, field or campaign this segment uses was deleted. Edit the segment to use it again.",
+        "notCounted": "Could not be counted right now. Try again later.",
+        "agentsOnly": "Only agents and above can see this segment.",
         "deletedItem": "a deleted item",
         "subscribed": "subscribed",
         "unsubscribed": "unsubscribed",
@@ -2785,6 +2791,8 @@
         "order_returned": "Return received",
         "payment_received": "Payment received",
         "payment_received_amount": "Paid {amount}",
+        "payment_failed": "Payment failed",
+        "refund_completed": "Refund completed",
         "form_submitted": "Filled in a form",
         "deal_stage_changed": "Lead moved",
         "deal_stage_changed_named": "Lead moved to {stage}",
@@ -3163,9 +3171,30 @@
           "total": "Total"
         }
       },
+      "payments": {
+        "title": "Payments after this campaign",
+        "hint": "Payments made outside Bodhinox are only seen when your store's orders are connected.",
+        "note": "Each person is in one group at most. People who paid for something ordered more than 7 days later, paid without an order or bought after a later campaign are in no group. The same goes for people with a cash on delivery order that is not shipped yet, and for anyone who did not get the message. So the numbers can add up to less than the total.",
+        "groups": {
+          "paid": "Paid",
+          "payment_pending": "Payment pending",
+          "payment_failed": "Payment failed",
+          "did_not_buy": "Did not buy"
+        },
+        "about": {
+          "paid": "Ordered within 7 days of this campaign and paid.",
+          "payment_pending": "Have an online order or payment link from the 7 days after this campaign that is not paid yet or has expired.",
+          "payment_failed": "Tried to pay an order or payment link from this campaign, but the payment failed.",
+          "did_not_buy": "Got this campaign, but did not pay, start an online payment or order with cash on delivery."
+        },
+        "showList": "{group}: {count}, show the list",
+        "empty": "Nobody is in this group right now."
+      },
       "pauseReason": {
         "spam_limit": "Paused by Meta's spam rate limit (131048): too many recent messages from this number were not engaged with. Wait for its quality to recover before resuming, and send to fewer people per day.",
         "payment_issue": "Paused because of a payment problem on your WhatsApp Business Account (131042). Meta bills you directly: fix the payment method in WhatsApp Manager, then resume.",
+        "products_missing": "Paused because no products that fit this campaign's template were chosen. Duplicate the campaign and choose the products, or use another template.",
+        "products_unavailable": "Paused because a product of this campaign is hidden or no longer in the catalogue of its number. Show it again and press Resume, or duplicate the campaign with other products.",
         "template_unavailable": "Paused because Meta paused, disabled or rejected this campaign's template. Resume once Meta approves it again, or duplicate the campaign with an approved template.",
         "token_invalid": "Paused because Meta refused this number's access token (expired or revoked). Reconnect the number with Facebook in Settings, WhatsApp, then resume.",
         "awaiting_template": "Waiting for Meta to approve this campaign's template. It starts sending by itself as soon as the template is approved. If Meta rejects the template, fix and resubmit it, or cancel this campaign.",
@@ -3216,7 +3245,8 @@
         "waitingTitle": "Waiting for approval",
         "checkStatus": "Check status",
         "waitingHint": "Meta reviews new templates, usually within minutes. Once approved, it appears below to pick.",
-        "pendingSendsOnApproval": "In review. You can set the campaign up now; it sends when Meta approves the template."
+        "pendingSendsOnApproval": "In review. You can set the campaign up now; it sends when Meta approves the template.",
+        "productsUnavailable": "Product templates cannot be used here."
       },
       "selectAudience": {
         "title": "Select audience",
@@ -3296,6 +3326,11 @@
         "noFields": "No custom fields yet. Create one on the Contacts page."
       },
       "personalize": {
+        "oneTimeCode": "One-time code per person",
+        "couponSame": "Same code for everyone",
+        "oneTimeHint": "Each person gets their own code, made when their message is sent. The hours count from then. The code works once, for whoever enters it first.",
+        "oneTimeLimits": "Set a discount from {percentMin} to {percentMax}% and a time from {hoursMin} to {hoursMax} hours",
+        "oneTimeDuplicates": "One code per person does not work with duplicate numbers allowed. Go back to the audience and turn that off.",
         "title": "Personalize variables",
         "subtitle": "Fill each variable from a contact field, or with the same text for everyone.",
         "headerImage": "Header image",
@@ -3366,7 +3401,16 @@
         "mediaSame": "Same for everyone",
         "mediaPerPerson": "One per person, from a CSV column",
         "mediaColumnLabel": "Column with the links",
-        "mediaColumnHint": "Each cell holds a public https link straight to the file: {formats}, up to {max} MB. People without a working link are skipped."
+        "mediaColumnHint": "Each cell holds a public https link straight to the file: {formats}, up to {max} MB. People without a working link are skipped.",
+        "products": {
+          "product": "Product",
+          "product_list": "Products",
+          "catalog": "Product whose picture is shown",
+          "hint": "Everyone gets the same products, from the catalogue of the sending number. If one is hidden before the campaign is sent, the campaign pauses.",
+          "numberHint": "Each number has its own catalogue. Choosing another number clears the chosen products.",
+          "required": "Choose a product to continue.",
+          "listRequired": "Give every section a title and at least one product."
+        }
       },
       "scheduleSend": {
         "title": "Review and send",
@@ -3668,6 +3712,14 @@
         },
         "payment_received": {
           "label": "Payment received"
+        },
+        "payment_failed": {
+          "label": "Payment failed",
+          "hint": "A payment on a payment link failed and the link is still unpaid 10 minutes later"
+        },
+        "refund_completed": {
+          "label": "Refund completed",
+          "hint": "A refund to a customer is completed, also a partial one"
         },
         "form_submitted": {
           "label": "Form submitted",
@@ -4097,6 +4149,8 @@
         "order_delivered": "Order delivered",
         "order_returned": "Order returned",
         "payment_received": "Payment received",
+        "payment_failed": "Payment failed",
+        "refund_completed": "Refund completed",
         "form_submitted": "Form submitted",
         "deal_stage_changed": "Lead stage changed",
         "cart_abandoned": "Cart abandoned",
@@ -4881,6 +4935,10 @@
       "triggerOrderDeliveredTitle": "Order delivered",
       "triggerOrderReturnedTitle": "Order returned",
       "triggerPaymentReceivedTitle": "Payment received",
+      "triggerPaymentFailedTitle": "Payment failed",
+      "triggerPaymentFailedHint": "This flow does not start while another flow is still running in the same chat, for example the one that sent the payment link and waits for the payment. Use a rule if the message must go out then too.",
+      "triggerInstagramOrderHint": "Starts in the Instagram chat the order or payment belongs to. Instagram only allows messages within 24 hours of the customer's last message, and that time is often over when an order is shipped or delivered. If it is, or if there is no Instagram chat, the WhatsApp flow is used instead, when there is one.",
+      "triggerRefundCompletedTitle": "Refund completed",
       "triggerFormSubmittedTitle": "Form submitted",
       "triggerDealStageChangedTitle": "Lead stage changed",
       "triggerCartAbandonedTitle": "Cart abandoned",
@@ -5575,6 +5633,14 @@
         "badFact": "Choose an Instagram profile detail to check."
       },
       "actions": {
+        "discountCodeVar": "Save the code as",
+        "discountCodeHelp": "Use {variable} in a later message. The code works once, for whoever enters it first. At most {max}%.",
+        "discountCodeOff": "Discount codes in flows are not turned on",
+        "discountCodeLimits": "Set a discount from {percentMin} to {percentMax}% and a time from {hoursMin} to {hoursMax} hours",
+        "discountCodeNeedsName": "Name the code with letters, numbers and _, starting with a letter",
+        "discountCodeNeedsShop": "Turn on your shop checkout in Commerce first, so customers can use the code",
+        "discountCodeMayEnd": "This code works for {hours} hours, but the flow can wait longer before the step that uses it ({key}). Give the code more hours, or wait less.",
+        "discountCodeMayBeEmpty": "The code can be empty when step {key} runs, for example when the customer already used theirs. Before that step, add a condition that checks {name} is present.",
         "title": "Perform these actions",
         "add": "Action",
         "empty": "Add at least one action.",
@@ -5590,6 +5656,7 @@
           "ads": "Ads"
         },
         "types": {
+          "create_discount_code": "Create discount code",
           "add_tag": "Add tag",
           "remove_tag": "Remove tag",
           "set_field": "Set contact field",
@@ -5954,6 +6021,8 @@
         "order_delivered": "Order delivered",
         "order_returned": "Order returned",
         "payment_received": "Payment received",
+        "payment_failed": "Payment failed",
+        "refund_completed": "Refund completed",
         "form_submitted": "Form submitted",
         "deal_stage_changed": "Lead stage changed",
         "cart_abandoned": "Cart abandoned",
@@ -6457,13 +6526,19 @@
         "standard": "Standard",
         "carousel": "Carousel",
         "authentication": "Authentication",
-        "limited_time_offer": "Limited-time offer"
+        "limited_time_offer": "Limited-time offer",
+        "product": "One product",
+        "product_list": "Several products",
+        "catalog": "Full catalogue"
       },
       "kindHints": {
         "standard": "Text with an optional header, footer and buttons.",
         "carousel": "A short message followed by 2 to 10 swipeable cards, each with media and buttons.",
         "authentication": "A one-time code with a copy button. WhatsApp writes the message text.",
-        "limited_time_offer": "A promotion with an offer banner and an optional countdown to when it ends."
+        "limited_time_offer": "A promotion with an offer banner and an optional countdown to when it ends.",
+        "product": "One product from your catalogue with its picture and price. You choose it when you make the campaign.",
+        "product_list": "Up to 30 products in up to 10 sections. You choose them when you make the campaign.",
+        "catalog": "A button that opens your whole catalogue. You choose whose picture is shown when you make the campaign."
       },
       "dialogDraftTitle": "Edit draft",
       "preview": "Preview",
@@ -7677,12 +7752,16 @@
       "retry": "Try again",
       "notConfigured": "The Shopify app is not configured on this server yet. Ask your administrator to set it up.",
       "statusConnected": "Connected",
+      "reconnect": "Connect again",
+      "reconnectAlertTitle": "Connect your Shopify store again",
+      "reconnectHelp": "Shopify no longer accepts our access to this store. Connect the store again so that product imports and refunds keep working.",
       "statusUninstalled": "Uninstalled",
       "statusNotConnected": "Not connected",
       "connectedOn": "Connected on {date}",
       "disconnect": "Disconnect",
       "disconnectConfirm": "Disconnect this store? The Bodhinox app is uninstalled from Shopify and every Shopify message stops.",
       "disconnected": "Store disconnected.",
+      "appLeft": "Shopify did not confirm that the Bodhinox app was removed from the disconnected store. If it is still listed in that store's Shopify admin, remove it there.",
       "domainLabel": "Store address",
       "connect": "Connect store",
       "optInOnly": "Marketing only to subscribed customers",
@@ -7738,7 +7817,8 @@
         "exchange_failed": "Shopify did not issue access. Try again.",
         "missing_scopes": "Shopify did not grant every permission the app needs.",
         "connected_elsewhere": "This store is already connected to another workspace.",
-        "save_failed": "The store could not be saved. Try again."
+        "save_failed": "The store could not be saved. Try again.",
+        "cancel_not_allowed": "The store is connected, but Shopify did not allow cancelling orders."
       },
       "errors": {
         "generic": "Something went wrong. Try again.",
@@ -7754,7 +7834,12 @@
       },
       "ordersSaved": "New orders from this store appear on the Orders page. They are read-only there.",
       "ordersLink": "View orders",
-      "sendThisMessage": "Send this message"
+      "sendThisMessage": "Send this message",
+      "flowAlsoOn": "A live flow also sends for this event. Customers would get both. Turn one of them off.",
+      "cancelTitle": "Cancel duplicate orders",
+      "cancelHelp": "Admins can cancel an unpaid duplicate order in Shopify from the order page. Shopify asks you to allow it. Everything else works without it.",
+      "cancelAllow": "Allow",
+      "cancelAllowed": "Allowed"
     },
     "workingHours": {
       "title": "Working hours and away message",
@@ -10071,6 +10156,39 @@
           "humanButton": "Talk to us",
           "info": "You'll find everything on our website. Message us any time if you'd like a person.",
           "handoffNote": "Asked for a person from the WhatsApp default reply."
+        },
+        "shopify_order_created": {
+          "name": "Shopify order received",
+          "description": "Needs a connected Shopify store. Sends your approved template when a Shopify order comes in.",
+          "businessValue": "Customers hear about their order on WhatsApp and reach your team with one tap.",
+          "howItWorks": "Connect Shopify in Settings first. Pick your approved template in the first step; the flow cannot go live without it. If the template has the buttons \"Where is my order\" and \"Talk to us\", the first answers with the order number and the second hands the chat to your team.\nOnly customers who already have a WhatsApp chat with you get it. While a flow waits for a tap in a chat (up to 24 hours), no other flow starts there. If the same message is on in the Shopify settings, turn one of them off.",
+          "note1": "Pick your approved template here. If its buttons have other texts, choose for each button what happens next. A template without buttons is sent and the flow ends.",
+          "trackButton": "Where is my order",
+          "humanButton": "Talk to us",
+          "orderInfo": "Our shop has received your order {order}. This chat has no tracking details. Write to us here and our team will check for you.",
+          "handoffNote": "The customer asked to talk about Shopify order {order}."
+        },
+        "shopify_order_paid": {
+          "name": "Shopify order paid",
+          "description": "Needs a connected Shopify store. Sends your approved template when a Shopify order is paid.",
+          "businessValue": "Customers hear about their order on WhatsApp and reach your team with one tap.",
+          "howItWorks": "Connect Shopify in Settings first. Pick your approved template in the first step; the flow cannot go live without it. If the template has the buttons \"Where is my order\" and \"Talk to us\", the first answers with the order number and the second hands the chat to your team.\nOnly customers who already have a WhatsApp chat with you get it. While a flow waits for a tap in a chat (up to 24 hours), no other flow starts there. If the same message is on in the Shopify settings, turn one of them off.",
+          "note1": "Pick your approved template here. If its buttons have other texts, choose for each button what happens next. A template without buttons is sent and the flow ends.",
+          "trackButton": "Where is my order",
+          "humanButton": "Talk to us",
+          "orderInfo": "Our shop has received the payment for your order {order}. This chat has no tracking details. Write to us here and our team will check for you.",
+          "handoffNote": "The customer asked to talk about Shopify order {order}."
+        },
+        "shopify_order_shipped": {
+          "name": "Shopify order shipped",
+          "description": "Needs a connected Shopify store. Sends your approved template when a Shopify order ships.",
+          "businessValue": "Customers hear about their order on WhatsApp and reach your team with one tap.",
+          "howItWorks": "Connect Shopify in Settings first. Pick your approved template in the first step; the flow cannot go live without it. If the template has the buttons \"Where is my order\" and \"Talk to us\", the first answers with the order number and the second hands the chat to your team.\nOnly customers who already have a WhatsApp chat with you get it. While a flow waits for a tap in a chat (up to 24 hours), no other flow starts there. If the same message is on in the Shopify settings, turn one of them off.",
+          "note1": "Pick your approved template here. If its buttons have other texts, choose for each button what happens next. A template without buttons is sent and the flow ends.",
+          "trackButton": "Where is my order",
+          "humanButton": "Talk to us",
+          "orderInfo": "Our shop has sent items from your order {order}. This chat has no tracking details. Write to us here and our team will check for you.",
+          "handoffNote": "The customer asked to talk about Shopify order {order}."
         }
       }
     },
@@ -10376,7 +10494,8 @@
       "wordingsTooMany": "Up to {max} wordings (the text and 4 more).",
       "wordingEmpty": "Wording {n} is empty.",
       "wordingTooLong": "Wording {n} is longer than {max}.",
-      "wordingsOff": "Extra wordings are saved but not sent: DM wordings are turned off, so only the first text goes."
+      "wordingsOff": "Extra wordings are saved but not sent: DM wordings are turned off, so only the first text goes.",
+      "shopifyMessageAlsoOn": "The message for this Shopify event is also on in Settings. Customers would get both. Turn one of them off."
     },
     "automations": {
       "needsStep": "active automations need at least one step",
@@ -10537,7 +10656,13 @@
       "authOneTapApps": "One-tap autofill needs 1 to {max} Android apps.",
       "authOneTapPackage": "App {n}: enter a valid Android package name, like com.example.app (at most {max} characters).",
       "authOneTapHash": "App {n}: the signature hash must be exactly {length} characters: letters, digits, +, / or =.",
-      "authOneTapDuplicate": "App {n} is listed twice."
+      "authOneTapDuplicate": "App {n} is listed twice.",
+      "productsRequired": "Choose the products of this template: it can only be sent from a campaign.",
+      "productCategory": "Product templates must use the Marketing category.",
+      "productNoButtons": "Product templates have one fixed button from WhatsApp; remove the other buttons.",
+      "productNoHeader": "This product template cannot have a header: WhatsApp shows the product picture.",
+      "productListHeader": "A template with several products needs a text header.",
+      "productHeaderVariable": "The header of a product template cannot contain a variable."
     },
     "interactive": {
       "buttonCount": "Interactive button message requires 1-{max} buttons (got {got}).",
@@ -10560,6 +10685,8 @@
       "footerTooLong": "Interactive footerText exceeds {max} chars."
     },
     "templateSend": {
+      "oneTimeCodeLimits": "Set a discount from {percentMin} to {percentMax}% and a time from {hoursMin} to {hoursMax} hours",
+      "oneTimeCodeOrFixed": "Choose one code for everyone or one code per person, not both",
       "uncertain": "We could not confirm whether the template was sent. Check with the customer, or ask an admin to look under Needs review, before sending again.",
       "authOnlyInbox": "Authentication templates can only be sent from the inbox or the API, where a one-time code is entered for one person. Campaigns, automations and flows cannot send them.",
       "namedPlaceholders": "This template uses named placeholders such as {example}. Campaigns, automations and flows can only fill numbered placeholders like {numbered}.",
@@ -10576,7 +10703,9 @@
       "authCodeInvalid": "Enter the one-time code.",
       "authCodeTooLong": "The one-time code can be at most {max} characters.",
       "flowOfferMinutes": "Enter how many minutes the offer lasts, from 1 to {max}.",
-      "cardValueEmpty": "Card {card}: value {n} is empty."
+      "cardValueEmpty": "Card {card}: value {n} is empty.",
+      "productsOnlyCampaign": "Product templates can only be sent from a campaign, where the products are chosen.",
+      "productsInvalid": "Choose up to 30 products in up to 10 sections, each product once and section titles of at most 24 characters."
     },
     "forms": {
       "notObject": "The form definition is invalid.",
@@ -10751,6 +10880,8 @@
       "wp_instrument_exists": "This order or booking already has an open payment request or link. Cancel or check that one first.",
       "wp_flow_default_body": "Please review and pay here in the chat.",
       "external_readonly": "This order is managed in its Shopify or WooCommerce store. Change it there.",
+      "shopify_cart": "This cart is paid in the Shopify store, so it gets no payment here.",
+      "wp_shopify_cart": "This cart is paid in the Shopify store, so it gets no payment here.",
       "wp_external_readonly": "This order is managed in its Shopify or WooCommerce store. Change it there.",
       "payuInvalidSettings": "Enter the merchant key, salt, client ID, client secret, merchant ID and mode.",
       "payuKeyRejected": "PayU did not accept this client ID and secret.",
@@ -11069,6 +11200,7 @@
       "tagIdRequired": "tag_id required"
     },
     "flows": {
+      "discountCodeNeedsAdmin": "Only an admin can add or change a step that creates discount codes.",
       "statusInvalid": "status must be one of 'draft' | 'active' | 'archived'",
       "cannotActivate": "Cannot activate flow. Fix the issues below first.",
       "nameEmpty": "name cannot be empty",
@@ -11228,7 +11360,8 @@
         "variables_changed": "The AI changed your variables, so your text was kept. Try again.",
         "facts_changed": "The AI changed a link, a number or the order of the variables, so your text was kept. Try again.",
         "too_long": "The AI text was too long for a template, so your text was kept. Try Shorter."
-      }
+      },
+      "productTemplatesOff": "Product templates are not available."
     },
     "formsEndpoint": {
       "required": "{label} is required.",
@@ -11975,7 +12108,8 @@
           "image": "Image",
           "video": "Video",
           "document": "Document",
-          "location": "Location"
+          "location": "Location",
+          "product": "Product"
         },
         "authBody": "{code} is your verification code.",
         "authSecurity": "For your security, do not share this code.",
@@ -12780,6 +12914,7 @@
         "number_unavailable": "The WhatsApp number for this message is not connected.",
         "bot_paused": "Automated messages are paused in this chat.",
         "checkout_completed": "The customer completed the order, so no reminder was sent.",
+        "link_missing": "The store did not send a checkout link, so the message was not sent.",
         "contact_missing": "The contact was deleted.",
         "provider_rejected": "WhatsApp rejected the message.",
         "outcome_unknown": "We could not confirm whether the message was sent. Check the chat before sending again.",
@@ -13008,7 +13143,14 @@
           "refund_failed": "Refund failed",
           "refund_restocked": "Refunded items back in stock",
           "refund_external": "Refund made outside Bodhinox",
-          "refund_to_store_credit": "Refunded as store credit"
+          "refund_to_store_credit": "Refunded as store credit",
+          "shopify_cancel_requested": "Cancelling in Shopify asked for",
+          "shopify_cancel_refused": "Not cancelled in Shopify",
+          "shopify_cancel_done": "Shopify cancelled the order",
+          "shopify_cancel_not_done": "Shopify did not cancel the order",
+          "shopify_cancel_unclear": "It is not known whether Shopify cancelled the order. Check it in Shopify",
+          "finished_in_store": "Cart finished in Shopify",
+          "shopify_link_failed": "Could not make the Shopify link"
         },
         "documents": "Documents",
         "documentKinds": {
@@ -13095,7 +13237,34 @@
           "no_product": "No product to review",
           "already_reviewed": "Already reviewed",
           "store_disconnected": "The store is disconnected",
+          "shopify_item_missing": "A product is not in the connected Shopify store",
+          "shopify_item_unavailable": "A product is not for sale in Shopify now, or not in this quantity",
+          "shopify_sync_off": "The product sync with Shopify is paused or off",
+          "shopify_not_connected": "The Shopify store is not connected",
+          "shopify_unreachable": "Shopify did not answer",
+          "shopify_cart_too_long": "The cart has too many products for one link",
+          "payment_open": "The customer can already pay for this cart here",
+          "no_cart_link": "WhatsApp carts get no link (store settings)",
+          "shopify_link_off": "Links to Shopify are turned off",
           "other": "Could not be sent"
+        },
+        "shopifyCancelReasons": {
+          "with_email": "Shopify emails the customer",
+          "cancel_pending": "Shopify was already asked",
+          "not_duplicate": "the other order is no longer open, so this is not a duplicate any more",
+          "not_connected": "the store is not connected",
+          "no_permission": "Shopify does not allow it yet. An admin can allow it in the Shopify settings",
+          "already_cancelled": "it is already cancelled in Shopify",
+          "already_shipped": "it is shipped or being prepared",
+          "already_paid": "it is paid, partly paid or has a payment on hold",
+          "order_not_found": "Shopify did not find the order",
+          "store_refused": "Shopify refused it. Open the order in Shopify to see why",
+          "shopify_unreachable": "Shopify could not be reached. Try again",
+          "kept": "another order was already cancelled because this one stays",
+          "other_cancel_pending": "another cancel among these orders is not finished in Shopify yet. Try again when it is done",
+          "edited": "one of the two orders was edited in Shopify, so they may differ",
+          "payment_pending": "an online payment may still be under way on one of the two orders. Only orders with cash on delivery or another manual payment can be cancelled here",
+          "no_sku": "an item without a SKU may differ in size or colour"
         }
       },
       "cod": {
@@ -13440,6 +13609,25 @@
         "readOnly": "This order comes from {source}. Change, ship or refund it in {source}.",
         "open": "Open in {source}",
         "status": "Status in {source}"
+      },
+      "duplicate": {
+        "badge": "Possible duplicate",
+        "text": "Same customer, items and total as order {ref}, placed up to 24 hours earlier. Compare both orders first.",
+        "open": "Open order {ref}",
+        "textNames": "Same customer, total and product names as order {ref}, placed up to 24 hours earlier. Items without a SKU may differ in size or colour. Compare both orders first."
+      },
+      "shopifyCancel": {
+        "button": "Cancel in Shopify",
+        "title": "Cancel order {ref} in Shopify?",
+        "body": "This cannot be undone. Shopify puts the items back in stock. If you send a WhatsApp message for cancelled orders, the customer gets it.",
+        "email": "Shopify also emails the customer",
+        "requested": "Shopify was asked to cancel this order. It changes here when Shopify confirms it.",
+        "unclear": "Shopify gave no clear answer. We check whether the order was cancelled and show it in the history.",
+        "failed": "The order was not cancelled: {reason}."
+      },
+      "finished": {
+        "withOrder": "Finished in Shopify, order {reference}",
+        "noOrder": "Finished in Shopify"
       }
     },
     "attention": {
@@ -13925,8 +14113,43 @@
           "import_failed": "The import stopped after several attempts. Products already imported stay; start it again to finish.",
           "queue_failed": "The import could not be queued. Try again.",
           "plan_limit": "Stopped at your plan's products limit. Products already imported stay; upgrade or archive products, then import the rest.",
-          "product_limit": "Stopped at 5,000 products, the most one import reads."
+          "product_limit": "Stopped at 5,000 products, the most one import reads.",
+          "currency_mismatch": "This store sells in a different currency than your shop here, so its prices cannot be used. Both need the same currency.",
+          "currency_unreadable": "The store did not say which currency it uses, so nothing was changed. For WooCommerce, use a key of an administrator or shop manager."
         }
+      },
+      "sync": {
+        "title": "Keep products in sync",
+        "help": "Reads what changed every hour and everything once a night, up to 5,000 products. New products arrive as drafts.",
+        "on": "On",
+        "paused": "Paused",
+        "off": "Off",
+        "mode": "What to update",
+        "modePrices": "Prices and stock",
+        "modeEverything": "Everything",
+        "pricesHelp": "Names, texts and photos stay as you wrote them here.",
+        "everythingHelp": "Also replaces names, texts and photos you changed here.",
+        "stock": "Update stock",
+        "stockHelp": "One way, from the store to here. Sales here are not sent back.",
+        "stockWarning": "Your checkout here is on. The store does not know about sales made here, so taking its stock can sell the same unit twice.",
+        "keyHelp": "Paste a read-only REST API key from WooCommerce (Settings, Advanced, REST API).",
+        "keyStored": "A key is stored. Fill these in only to replace it.",
+        "keepKey": "Keep this key, encrypted, until the sync is turned off or the store is disconnected.",
+        "turnOn": "Turn on",
+        "turnOff": "Turn off",
+        "save": "Save",
+        "saved": "Sync settings saved.",
+        "reconnect": "Reconnect Shopify",
+        "lastRun": "Last read {when}: {created} added, {updated} updated, {problems} problems.",
+        "never": "The first read starts in a few minutes.",
+        "gone": "No longer for sale in the store:",
+        "options": "Options differ from the store:",
+        "error_currency_mismatch": "This store sells in a different currency than your shop here, so its prices cannot be used. Both need the same currency.",
+        "error_currency_unreadable": "The store did not say which currency it uses, so nothing was changed. For WooCommerce, use a key of an administrator or shop manager.",
+        "error_too_many_changes": "More than 50,000 products changed in the store since the last read. Turning the sync off and on reads the store from the start.",
+        "whatsapp": "To show a product in WhatsApp, publish it and turn on the Meta catalogue sync.",
+        "alertTitle": "Product sync paused",
+        "alertBody": "Products from {store} are no longer updated. Open the catalogue to see why and turn the sync on again."
       },
       "form": {
         "addTitle": "Add product",
@@ -14475,6 +14698,17 @@
       "perContactLimit": "Uses per customer",
       "startsAt": "Starts",
       "endsAt": "Ends",
+      "cartCheckout": {
+        "label": "Finish WhatsApp carts in",
+        "help": "A customer who sends a cart from your WhatsApp catalogue gets one message with a link to finish it there.",
+        "options": {
+          "bodhinox": "Bodhinox checkout",
+          "shopify": "Shopify",
+          "none": "Nothing"
+        },
+        "shopifyHelp": "Every product in the cart must come from your connected Shopify store and be for sale there. If one is not, no link is sent and your team is told.",
+        "shopifyMissing": "No Shopify store is connected, so no link can be made. Connect one and keep its products in sync first."
+      },
       "cod": {
         "title": "Cash on delivery",
         "enabled": "Offer cash on delivery (COD)",
@@ -14514,7 +14748,13 @@
       "reviewRequests": {
         "title": "Product reviews",
         "enabled": "Ask for a review after delivery",
-        "help": "Three days after an order is delivered, the customer gets one WhatsApp message asking them to rate the main product. Inside the 24-hour window they pick stars from a list; outside it you need an approved marketing template (below). Ratings wait for your approval in Commerce, Reviews. Customers who opted out are never asked."
+        "help": "Three days after an order is delivered, the customer gets one WhatsApp message asking them to rate the main product. Inside the 24-hour window they pick stars from a list; outside it you need an approved marketing template (below). Ratings wait for your approval in Commerce, Reviews. Customers who opted out are never asked.",
+        "helpDays": "The customer gets one WhatsApp message asking them to rate the main product. Inside the 24-hour window they pick stars from a list; outside it you need an approved marketing template (below). Ratings wait for your approval in Commerce, Reviews. Customers who opted out are never asked.",
+        "days": "Days after delivery",
+        "daysHelp": "1 to 60. A new number counts for orders delivered after you save it.",
+        "storeOrders": "Also ask buyers of my Shopify or WooCommerce orders",
+        "storeOrdersHelp": "Only for orders shipped after you turn this on, and only buyers who agreed to marketing messages. The product is found by its SKU; without a match no message is sent. Shopify reports \"shipped\", not \"delivered\", so there the days count from shipping.",
+        "externalOrdersOff": "Orders from connected stores are not saved in this workspace, so their buyers are not asked."
       },
       "delivery": {
         "title": "Pickup and local delivery",
@@ -14814,7 +15054,9 @@
             "gap2": "Second reminder, counted from the first (hours, empty = none)",
             "template": "Template when the chat window is closed (utility)",
             "variables": "Template variables: {name} customer name, {about} what the payment is for, {amount} amount, {link} payment link.",
-            "stops": "Stops when the link is paid, cancelled or expired. Links sent before you turn this on get no reminder."
+            "stops": "Stops when the link is paid, cancelled or expired. Links sent before you turn this on get no reminder.",
+            "instagram": "Also on Instagram",
+            "instagramHelp": "A reminder can go out only within 23 hours of the customer's last message, so the second one will often be skipped. None goes out while automated replies are paused in the chat, for example after your team wrote there; it still goes if you turn them on again within that time. Only for links sent after you turn this on."
           },
           "save": "Save",
           "saved": "Payment settings saved",
@@ -17879,7 +18121,37 @@
       "saveReply": "Save reply",
       "replySaved": "Reply saved",
       "cancel": "Cancel",
-      "noMatch": "No reviews match."
+      "noMatch": "No reviews match.",
+      "imported": "Imported",
+      "import": {
+        "title": "Import reviews",
+        "description": "Reviews from another app, as a CSV file. They wait for your approval before anyone sees them.",
+        "rules": "Columns: sku or handle (the product), stars (1 to 5) and date (like 2026-03-31) are needed; text and name are optional. Only the first letter of a name is kept. Email and phone columns are never saved. Up to 1 MB and 1,000 rows. When you split a large export into several files, two reviews without text that match in product, stars, date and first letter count as one.",
+        "result": "{added} added, {duplicates} already here, {skipped} left out.",
+        "errorsTitle": "Rows that were left out",
+        "importedOn": "Imported {date}",
+        "publish": "Publish {count}",
+        "published": "Reviews published: {count}",
+        "fields": {
+          "date": "Date",
+          "text": "Text"
+        },
+        "codes": {
+          "required": "Missing.",
+          "unknown_product": "No product with this SKU or handle.",
+          "stars": "Use a whole number from 1 to 5.",
+          "date": "Write the date like 2026-03-31. It cannot be in the future.",
+          "too_long": "Longer than 1,000 characters.",
+          "encoding": "Some letters cannot be read. Save the file as CSV UTF-8."
+        },
+        "errors": {
+          "tooLarge": "The file is larger than 1 MB.",
+          "tooManyRows": "The file has more than 1,000 rows. Split it into smaller files.",
+          "empty": "The file has no reviews.",
+          "columns": "The first row needs the columns stars and date, and sku or handle.",
+          "failed": "The file could not be imported. Try again."
+        }
+      }
     },
     "locations": {
       "defaultName": "Main location",
@@ -18931,6 +19203,11 @@
       "deleteTitle": "Delete this file?",
       "deleteBody": "It leaves your library. If messages or other features still use it, the stored file is kept for them.",
       "deleteUsedBody": "Your shop uses this file. It leaves your library, and the shop keeps showing it until you replace it there."
+    },
+    "shopifyLinkFailed": {
+      "title": "Could not make the Shopify link",
+      "body": "Order {reference}: {reason}. No link was sent to the customer.",
+      "bodyProduct": "Order {reference}, {product}: {reason}. No link was sent to the customer."
     }
   },
   "Payments": {
@@ -23745,6 +24022,8 @@
       "step": "Start a slot every (minutes)",
       "stepHelp": "Leave empty to use the duration.",
       "capacity": "Customers per slot",
+      "dailyLimit": "Bookings per day at most",
+      "dailyLimitHelp": "Leave empty for no limit. Counted per location. Your team can still add more.",
       "price": "Price",
       "currency": "Currency",
       "free": "Free",
@@ -23887,6 +24166,8 @@
       "loading": "Loading times…",
       "remaining": "{count, plural, one {# place left} other {# places left}}",
       "timesIn": "Times in {zone}",
+      "full": "Full",
+      "dayFull": "Day is full ({booked} of {limit}). Customers can no longer book it; you still can.",
       "previousDays": "Earlier dates",
       "nextDays": "Later dates"
     },
@@ -24178,6 +24459,11 @@
     "online": "Online",
     "inPerson": "In person",
     "timesShownIn": "Times are shown in {zone}.",
+    "timeZone": "Time zone",
+    "myTime": "My time",
+    "businessTime": "Business time",
+    "businessTimeIs": "Business time: {when}",
+    "myTimeIs": "My time: {when}",
     "details": "Your details (optional)",
     "name": "Name",
     "city": "City",
@@ -24346,6 +24632,7 @@
     "payment": {
       "linkDescription": "Order {reference}",
       "checkoutMessage": "Thanks for your order {reference}. Add your address and pay securely here:",
+      "shopifyCheckoutMessage": "Thanks for your order {reference}. Finish it and pay in our online shop here. The shop shows the final price:",
       "payInChatMessage": "Thanks for your order {reference}. Review it and pay here in the chat:",
       "payInChatReplaced": "Thanks for your order {reference}. You can pay securely with this link instead:",
       "aiConfirmIntro": "Please check your order:",
@@ -24550,6 +24837,7 @@
     "abandonedCartCoupon": "Use code {code} for {percent}% off. Valid for {hours} hours.",
     "codPrepaidOffer": "Your order {ref} is set for cash on delivery. Pay now and save {save}: {amount} instead of {total}. Pay here: {url}\nTo pay on delivery you do not need to do anything.",
     "paymentReminder": "A friendly reminder: your payment of {amount} is still open. You can pay here: {url}",
+    "paymentReminderCard": "A friendly reminder: your payment of {amount} is still open. You can pay with the button below.",
     "codReminderBody": "Reminder: please confirm your cash on delivery order {ref}. Tap Yes to confirm it, or Cancel if you do not want it.",
     "codReminderBodyCancel": "Reminder: please confirm your cash on delivery order {ref}. Tap Yes to confirm it, or Cancel if you do not want it. Without an answer the order will be cancelled.",
     "codLateAnswer": "Thank you for your answer. The time to confirm order {ref} had already passed. Our team will check it and contact you."
@@ -30000,7 +30288,9 @@
       "count": "{count, plural, one {# review} other {# reviews}}",
       "customer": "Customer",
       "stars": "{rating} out of 5 stars",
-      "reply": "Reply from the shop"
+      "reply": "Reply from the shop",
+      "imported": "Imported review",
+      "someImported": "Includes reviews the shop imported."
     },
     "boughtTogether": "Often bought together",
     "addOne": "Add",
@@ -30435,12 +30725,17 @@
       "scheduled_reply": "Scheduled reply",
       "instagram_comment": "Instagram comment action",
       "crm": "Contact sent to your CRM",
-      "other": "Message"
+      "other": "Message",
+      "shopify_cancel": "Order cancel in Shopify"
     },
     "reasons": {
       "outcome_unknown": "No answer from the provider",
       "stuck_sending": "Sending did not finish"
-    }
+    },
+    "openOrder": "Open order",
+    "wasCancelled": "It was cancelled",
+    "notCancelled": "It was not cancelled",
+    "doneSaved": "Saved"
   },
   "SettingsSearch": {
     "label": "Search settings",
@@ -31570,6 +31865,10 @@
       "campaign_media_link": {
         "title": "Skipped: their picture or file could not be used",
         "advice": "The link for this person was missing, not public, or not a file WhatsApp accepts. Fix the link in your CSV and send these people a new campaign."
+      },
+      "campaign_already_paid": {
+        "title": "Already paid or ordered",
+        "advice": "This person paid, or ordered with cash on delivery, before their turn, so the reminder was not sent. Nothing to do."
       }
     },
     "retry": {

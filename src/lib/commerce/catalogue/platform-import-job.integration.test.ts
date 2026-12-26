@@ -51,7 +51,7 @@ const node = (n: number, extra: Record<string, unknown> = {}) => ({
   ] },
   ...extra,
 });
-const shopifyPage = (nodes: unknown[], next: string | null) => ({ data: { products: { pageInfo: { hasNextPage: !!next, endCursor: next }, nodes } } });
+const shopifyPage = (nodes: unknown[], next: string | null, currency: string | null = 'INR') => ({ data: { shop: { currencyCode: currency }, products: { pageInfo: { hasNextPage: !!next, endCursor: next }, nodes } } });
 
 /** A fake Shopify: page 1 (no cursor) has products 1-2 and cursor "c1"; page "c1" has product 3. Records every call. */
 function shopifyDeps(opts: { failOnPage2Once?: boolean } = {}) {
@@ -169,7 +169,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('store plan phase 4: import 
     expect(done).toMatchObject({ status: 'done', pages_done: 2, products_seen: 3, created_count: 5, updated_count: 1, skipped_count: 0, error_count: 0, cursor: null, credentials_enc: null });
     // Every request went to workspace A's shop with workspace A's token; B's never appeared.
     for (const [url, init] of mock.fetch.mock.calls) {
-      expect(url).toBe(`https://${shopA}/admin/api/2025-10/graphql.json`);
+      expect(url).toBe(`https://${shopA}/admin/api/2026-10/graphql.json`);
       expect(init.headers['x-shopify-access-token']).toBe(TOKEN_A);
     }
     expect(mock.fetch).toHaveBeenCalledTimes(2);
@@ -237,6 +237,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('store plan phase 4: import 
     const fetch = vi.fn(async (url: string, init: { headers: Record<string, string> }) => {
       expect(init.headers.authorization).toBe(`Basic ${Buffer.from(`${KEY}:${SECRET}`).toString('base64')}`);
       expect(url.startsWith(wooA)).toBe(true);
+      if (url.endsWith('/data/currencies/current')) return ok({ code: 'INR' });
       if (url.includes('/products/70/variations')) return ok([
         { id: 701, sku: `WC-${seed}-S`, regular_price: '500', sale_price: '', manage_stock: true, stock_quantity: 3, attributes: [{ name: 'Size', option: 'S' }] },
         { id: 702, sku: '', regular_price: '500', sale_price: '450', manage_stock: false, attributes: [{ name: 'Size', option: 'M' }] }]);
@@ -252,6 +253,25 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('store plan phase 4: import 
       .toEqual([{ name: 'Woo soap', status: 'draft', product_type: null }, { name: 'Woo tee', status: 'draft', product_type: 'Tees' }]);
     expect((await db.query("SELECT sku, price_minor::int AS p, option_values FROM shop_variants WHERE account_id=$1 AND sku LIKE 'WOO-70-%'", [accountA])).rows)
       .toEqual([{ sku: 'WOO-70-702', p: 45000, option_values: { Size: 'M' } }]);
+  });
+
+  it('writes nothing when the store sells in another currency or does not say which', async () => {
+    const before = await count('SELECT count(*)::int AS n FROM shop_variants WHERE account_id=$1', [accountA]);
+    const nothing = { status: 'failed', pages_done: 0, created_count: 0, updated_count: 0, credentials_enc: null };
+    for (const [currency, code] of [['USD', 'currency_mismatch'], [null, 'currency_unreadable']] as const) {
+      const queued = await queuePlatformImport(asAdmin, { platform: 'shopify' });
+      const fetch = vi.fn(async () => ok(shopifyPage([node(1), node(91)], null, currency)));
+      await handlePlatformImportJob(accountA, { importId: queued.import_id }, attempt, () => {}, { fetch, sleep: async () => {} } as PlatformDeps);
+      expect(await job(queued.import_id)).toMatchObject({ ...nothing, error_code: code });
+    }
+    for (const [answer, code] of [[ok({ code: 'USD' }), 'currency_mismatch'], [{ status: 403, body: '', retryAfter: null }, 'currency_unreadable']] as const) {
+      const queued = await queuePlatformImport(asAdmin, { platform: 'woocommerce', storeId: wooAId, consumerKey: KEY, consumerSecret: SECRET });
+      const fetch = vi.fn(async (url: string) => (url.endsWith('/data/currencies/current') ? answer
+        : ok([{ id: 92, type: 'simple', name: 'Other money', sku: `WC-${seed}-USD`, regular_price: '9', tags: [], categories: [], images: [] }])));
+      await handlePlatformImportJob(accountA, { importId: queued.import_id }, attempt, () => {}, { fetch, sleep: async () => {} } as unknown as PlatformDeps);
+      expect(await job(queued.import_id)).toMatchObject({ ...nothing, error_code: code });
+    }
+    expect(await count('SELECT count(*)::int AS n FROM shop_variants WHERE account_id=$1', [accountA])).toBe(before);
   });
 
   it('ends a refused login with a safe code, clears the key, and leaks no secret into the row', async () => {
@@ -294,6 +314,36 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('store plan phase 4: import 
     }
     expect(await job(second.import_id)).toMatchObject({ status: 'failed', error_code: 'not_connected' });
     expect(mock.fetch).not.toHaveBeenCalled();
+  });
+
+  it('asks for the store access on each page, goes on when it was replaced in between, and stops when it is gone', async () => {
+    const queued = await queuePlatformImport(asAdmin, { platform: 'shopify' });
+    const mock = shopifyDeps();
+    const inner = mock.fetch.getMockImplementation()!;
+    const used: string[] = [];
+    mock.fetch.mockImplementation(async (url, init) => {
+      const sent = init.headers['x-shopify-access-token'];
+      used.push(sent);
+      if (used.length !== 1) return inner(url, { ...init, headers: { ...init.headers, 'x-shopify-access-token': TOKEN_A } });
+      // Replaced after it was read: the shop refuses the old one.
+      await db.query('UPDATE shopify_stores SET access_token_enc=$2 WHERE account_id=$1', [accountA, encrypt('test-only-new')]);
+      return { status: 401, body: '', retryAfter: null };
+    });
+    try {
+      await handlePlatformImportJob(accountA, { importId: queued.import_id }, attempt, () => {}, mock.deps);
+      expect(used).toEqual([TOKEN_A, 'test-only-new', 'test-only-new']);
+      expect(await job(queued.import_id)).toMatchObject({ status: 'done' });
+
+      const second = await queuePlatformImport(asAdmin, { platform: 'shopify' });
+      await db.query('UPDATE shopify_stores SET reconnect_required_at=now() WHERE account_id=$1', [accountA]);
+      await handlePlatformImportJob(accountA, { importId: second.import_id }, attempt, () => {}, mock.deps);
+      expect(used).toHaveLength(3);
+      expect(await job(second.import_id)).toMatchObject({ status: 'failed', error_code: 'not_connected' });
+      expect((await withTenant(asAdmin, (tx) => platformStatus(tx, accountA))).shopify.connected).toBe(false);
+      await expect(queuePlatformImport(asAdmin, { platform: 'shopify' })).rejects.toMatchObject({ code: 'platform_not_connected' });
+    } finally {
+      await db.query('UPDATE shopify_stores SET access_token_enc=$2 WHERE account_id=$1', [accountA, encrypt(TOKEN_A)]);
+    }
   });
 
   it('never calls a private or local address: the production fetcher refuses it before any connection', async () => {

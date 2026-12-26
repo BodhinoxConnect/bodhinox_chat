@@ -410,6 +410,19 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('campaign failure tag on Pos
     expect(await tagged(sent, t)).toEqual([]);
   });
 
+  it('never tags somebody skipped because they paid, and does not keep a tag for them (backlog 347)', async () => {
+    const t = await tag(), c = await contact(), payer = await contact();
+    const skipped = await campaign(t), other = await campaign(t);
+    expect(await apply([await recipient(skipped, payer, { code: -4703 })])).toBe(0);
+    expect(await tagged(payer, t)).toEqual([]);
+    // Failed in one campaign, skipped as a payer in the other: once the first is delivered, nothing justifies the tag.
+    const failed = await recipient(other, c);
+    await recipient(skipped, c, { code: -4703 });
+    expect(await apply([failed])).toBe(1);
+    expect(await clear([failed])).toBe(1);
+    expect(await tagged(c, t)).toEqual([]);
+  });
+
   describe('combined report', () => {
     const report = (scope: CombinedScope, userId = owner, role: AccountRole = 'owner') =>
       withTenant({ accountId: A, userId, role }, (tx) => combinedReport(tx, A, scope));

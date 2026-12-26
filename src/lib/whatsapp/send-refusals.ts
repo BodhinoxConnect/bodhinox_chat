@@ -8,6 +8,9 @@
  *           that WABA pauses, and the numbers show the problem in Settings for a day (PAYMENT_ISSUE).
  *   132015, 132016 and a template stored as PAUSED, DISABLED or REJECTED: the campaign pauses.
  *
+ * Not Meta: 'products_unavailable' pauses one campaign whose product is hidden or missing, or that has none for its template,
+ * before a batch (jobs/handlers).
+ *
  * Final for the recipient (failed with a clear reason, left out of "Retry failed", campaign goes on):
  *   131049  Meta chose not to deliver: its marketing message limit for this person.
  *   131026  the number cannot receive WhatsApp messages (not on WhatsApp, or an old app).
@@ -30,7 +33,7 @@ export function haltReasonFor(error: unknown): CampaignHaltReason | null {
   return error instanceof MetaApiError ? haltReasonForCode(error.code) : null;
 }
 
-function describeHalt(reason: CampaignHaltReason, names: string[], numberLabel: string): { title: string; body: string } {
+function describeHalt(reason: CampaignHaltReason, names: string[], numberLabel: string, productsMissing = false): { title: string; body: string } {
   const campaigns = names.length === 1 ? `"${names[0]}"` : `${names.length} campaigns`;
   const pending = 'The people not sent to yet stay pending; Resume sends to them.';
   if (reason === 'spam_limit')
@@ -46,6 +49,18 @@ function describeHalt(reason: CampaignHaltReason, names: string[], numberLabel: 
         'Meta bills you directly: fix the payment method in WhatsApp Manager, Payment settings. ' +
         (names.length ? `${campaigns} paused. ${pending}` : 'Campaigns from this account pause until it is fixed.'),
     };
+  if (reason === 'products_unavailable' && productsMissing)
+    return {
+      title: 'Campaign paused: no products chosen',
+      body: `${campaigns} has no products that fit its template. The people not sent to yet stay pending. ` +
+        'Resume cannot send it: duplicate the campaign and choose the products, or use another template.',
+    };
+  if (reason === 'products_unavailable')
+    return {
+      title: 'Campaign paused: product not available',
+      body: `A product of ${campaigns} is hidden or no longer in the catalogue of its number. ${pending} ` +
+        'Show the product again and press Resume, or duplicate the campaign with other products.',
+    };
   return {
     title: 'Campaign paused: template unavailable',
     body: `The template of ${campaigns} is paused, disabled or rejected by Meta. ${pending} ` +
@@ -60,6 +75,8 @@ export interface HaltTarget {
   /** template_unavailable: every sending campaign using this template pauses. */
   templateName?: string;
   templateLanguage?: string | null;
+  /** products_unavailable: no fitting products were ever chosen, so showing one again does not help. */
+  productsMissing?: boolean;
 }
 
 /**
@@ -113,18 +130,18 @@ export async function haltCampaigns(tx: TenantTransaction, accountId: string, ta
 
   if (!paused.length && !flagged) return [];
   const { title, body } = describeHalt(reason, paused.map((row) => row.name?.trim().slice(0, 120) || 'Your campaign'),
-    origin?.display_name?.trim() || 'your WhatsApp number');
+    origin?.display_name?.trim() || 'your WhatsApp number', target.productsMissing);
   const first = paused[0];
   await createNotification(tx, {
     accountId,
     userIds: await workspaceAdmins(tx, accountId),
-    event: reason === 'template_unavailable' ? 'template_rejected' : 'number_quality',
+    event: reason === 'template_unavailable' || reason === 'products_unavailable' ? 'template_rejected' : 'number_quality',
     title,
     body,
     link: reason === 'payment_issue' ? '/settings?tab=whatsapp' : first ? `/broadcasts/${first.id}` : '/broadcasts',
     // One alert per real transition: a pause happens once per campaign until it is resumed.
     dedupeKey: first ? `campaign-halt:${reason}:${first.id}:${first.paused_at.getTime()}` : `campaign-halt:${reason}:${numberIds.join(',').slice(0, 120)}:${Math.floor(Date.now() / 3_600_000)}`,
-    whatsappConfigId: reason === 'template_unavailable' ? null : origin?.whatsapp_config_id ?? null,
+    whatsappConfigId: reason === 'template_unavailable' || reason === 'products_unavailable' ? null : origin?.whatsapp_config_id ?? null,
   });
   return paused.map((row) => row.id);
 }

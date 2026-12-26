@@ -211,7 +211,8 @@ export const resources: Record<string, Resource> = Object.fromEntries(
         table,
         slug: table.replaceAll('_', '-'),
         columns,
-        read: columns.map((c) => c.name).filter((name) => !sensitive.has(name)),
+        // Backlog 341: a recipient's own discount code works for whoever enters it, so no browser reads it here.
+        read: columns.map((c) => c.name).filter((name) => !sensitive.has(name) && !(table === 'broadcast_recipients' && name === 'coupon_code')),
         writable: columns
           .map((c) => c.name)
           .filter((name) => !immutable.has(name) && !internalFields.has(name)),

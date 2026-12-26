@@ -32,6 +32,14 @@ export async function getFeedEvent(tx: TenantTransaction, accountId: string, id:
   return row && (isDomainEventType(row.type) || isCallEventType(row.type)) ? row : null;
 }
 
+/** When this order's order.created was recorded, and whether its dispatch job is still waiting or running; null when there is none. */
+export async function orderCreatedEvent(tx: TenantTransaction, accountId: string, orderId: string): Promise<{ occurred_at: Date; busy: boolean } | null> {
+  const [row] = await tx.$queryRaw<{ occurred_at: Date; busy: boolean }[]>`
+    SELECT e.occurred_at, EXISTS (SELECT 1 FROM jobs j WHERE j.dedupe_key='domain-event:' || e.id::text AND j.status IN ('pending','running')) AS busy
+    FROM domain_events e WHERE e.account_id=${accountId}::uuid AND e.dedupe_key=${`order:${orderId}:created`}`;
+  return row ?? null;
+}
+
 export function isCallEvent(event: DomainEventRow | CallEventRow): event is CallEventRow {
   return isCallEventType(event.type);
 }

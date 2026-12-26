@@ -109,6 +109,7 @@ describe('prices', () => {
 describe('serviceBody', () => {
   it('builds the Monday-only offline free consultation', () => {
     const r = serviceBody({ ...EMPTY_SERVICE, name: 'Free consultation', weekdays: [1], meetingUrl: 'https://x.test/m' });
+    expect('body' in r && r.body).not.toHaveProperty('daily_limit'); // added by the form only while the limit is on
     expect('body' in r && r.body).toMatchObject({ name: 'Free consultation', mode: 'offline', allowed_weekdays: [1], meeting_url: null, price_minor: null, currency: null });
   });
 

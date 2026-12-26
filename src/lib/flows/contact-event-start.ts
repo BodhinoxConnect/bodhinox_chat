@@ -34,6 +34,7 @@ import type { Channel } from '@/lib/channels/capabilities';
 import { databaseAdmin } from './admin-client';
 import { effectiveFlow, loadPublishedVersions } from './versions';
 import { RULES_INTO_FLOWS_TRIGGERS, type FlowRow } from './types';
+import { isPaymentEventTrigger, paymentEventTriggersEnabled } from '@/lib/events/payment-events-flag';
 import { isWebchat } from '@/lib/webchat/channel-guard';
 
 /** The Rules-into-Flows switch (docs/release/feature-flags.md). Default off. */
@@ -42,10 +43,11 @@ export function rulesIntoFlowsEnabled(env: Record<string, string | undefined> = 
 }
 
 /**
- * Whether the flows API must refuse this trigger: a Rules-into-Flows trigger while the flag is off
+ * Whether the flows API must refuse this trigger: a Rules-into-Flows trigger, or one of backlog 348's payment triggers, while its flag is off
  * (create, template override and a switch to it are refused; a stored flow stays stored and never fires).
  */
 export function flowTriggerGatedOff(triggerType: unknown, env: Record<string, string | undefined> = process.env): boolean {
+  if (isPaymentEventTrigger(triggerType)) return !paymentEventTriggersEnabled(env);
   return typeof triggerType === 'string' && (RULES_INTO_FLOWS_TRIGGERS as readonly string[]).includes(triggerType) && !rulesIntoFlowsEnabled(env);
 }
 
