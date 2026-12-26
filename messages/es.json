@@ -19991,7 +19991,7 @@
       },
       "voice_balance_empty": {
         "title": "El saldo de llamadas se ha agotado",
-        "body": "Tu saldo de llamadas se ha agotado. No se contestan llamadas nuevas hasta que añadas dinero."
+        "body": "Tu saldo de llamadas se ha agotado: quedan menos de 2 minutos de llamadas. Añade dinero para que se contesten las llamadas nuevas."
       },
       "voice_cap_reached": {
         "title": "Límite de gasto en llamadas alcanzado",
@@ -34514,9 +34514,13 @@
       "price": "Precio por minuto: {price} + GST",
       "off": "Por ahora no se cobran las llamadas. Este dinero sigue en tu saldo.",
       "low": "Tu saldo de llamadas es bajo. Añade dinero para que se sigan contestando las llamadas.",
-      "empty": "Tu saldo de llamadas se ha agotado. No se contestan llamadas nuevas hasta que añadas dinero.",
+      "empty": "Tu saldo de llamadas se ha agotado: quedan menos de 2 minutos de llamadas. Añade dinero para que se contesten las llamadas nuevas.",
+      "reached": {
+        "day": "Has alcanzado tu límite por día: deja menos de 2 minutos de llamadas para hoy. Las llamadas se reanudan a medianoche (hora de la India), o ahora si subes el límite.",
+        "month": "Has alcanzado tu límite por mes: deja menos de 2 minutos de llamadas para este mes. Las llamadas se reanudan el mes que viene, o ahora si subes el límite."
+      },
       "open": "Abrir el saldo",
-      "onDelete": "Quedan {amount} en tu saldo de llamadas. Pide un reembolso a soporte antes de que se elimine el espacio de trabajo.",
+      "onDelete": "Quedan {amount} en tu saldo de llamadas. El dinero que pagaste se puede reembolsar: pídelo a soporte antes de que se elimine el espacio de trabajo.",
       "add": {
         "title": "Añadir dinero",
         "amount": "Importe en rupias, sin GST",
@@ -34533,6 +34537,8 @@
           "profile_required": "Primero añade tus datos de facturación. La factura los necesita.",
           "outside_india": "Solo se puede añadir dinero con una dirección de facturación en India.",
           "workspace_suspended": "Este espacio de trabajo está suspendido, así que no se puede añadir dinero.",
+          "workspace_closing": "Este espacio de trabajo está programado para eliminarse, así que no se puede añadir dinero.",
+          "demo_workspace": "Este es el espacio de demostración, así que no se puede añadir dinero.",
           "not_configured": "Los pagos aún no están configurados.",
           "too_many": "Demasiados intentos. Espera un minuto e inténtalo de nuevo.",
           "window": "No se pudo abrir la ventana de pago. No se pagó nada.",

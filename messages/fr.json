@@ -6140,9 +6140,13 @@
       "price": "Prix par minute : {price} + GST",
       "off": "Les appels ne sont pas facturés pour le moment. Cet argent reste dans votre solde.",
       "low": "Votre solde d’appels est bas. Ajoutez de l’argent pour que les appels continuent d’être pris.",
-      "empty": "Votre solde d’appels est épuisé. Les nouveaux appels ne sont pas pris tant que vous n’ajoutez pas d’argent.",
+      "empty": "Votre solde d’appels est épuisé : il reste moins de 2 minutes d’appels. Ajoutez de l’argent pour que les nouveaux appels soient pris.",
+      "reached": {
+        "day": "Votre limite par jour est atteinte : elle laisse moins de 2 minutes d’appels pour aujourd’hui. Les appels reprennent à minuit (heure de l’Inde), ou maintenant si vous augmentez la limite.",
+        "month": "Votre limite par mois est atteinte : elle laisse moins de 2 minutes d’appels pour ce mois-ci. Les appels reprennent le mois prochain, ou maintenant si vous augmentez la limite."
+      },
       "open": "Ouvrir le solde",
-      "onDelete": "Il reste {amount} dans votre solde d’appels. Demandez un remboursement au support avant la suppression de l’espace de travail.",
+      "onDelete": "Il reste {amount} dans votre solde d’appels. L’argent que vous avez payé peut être remboursé : demandez-le au support avant la suppression de l’espace de travail.",
       "add": {
         "title": "Ajouter de l’argent",
         "amount": "Montant en roupies, hors GST",
@@ -6159,6 +6163,8 @@
           "profile_required": "Ajoutez d’abord vos informations de facturation. La facture en a besoin.",
           "outside_india": "Il faut une adresse de facturation en Inde pour ajouter de l’argent.",
           "workspace_suspended": "Cet espace de travail est suspendu, donc aucun argent ne peut être ajouté.",
+          "workspace_closing": "La suppression de cet espace de travail est programmée, donc aucun argent ne peut être ajouté.",
+          "demo_workspace": "Ceci est l’espace de travail de démonstration, donc aucun argent ne peut être ajouté.",
           "not_configured": "Les paiements ne sont pas encore configurés.",
           "too_many": "Trop d’essais. Attendez une minute et réessayez.",
           "window": "Impossible d’ouvrir la fenêtre de paiement. Rien n’a été payé.",
@@ -6219,7 +6225,7 @@
       },
       "voice_balance_empty": {
         "title": "Le solde d’appels est épuisé",
-        "body": "Votre solde d’appels est épuisé. Les nouveaux appels ne sont pas pris tant que vous n’ajoutez pas d’argent."
+        "body": "Votre solde d’appels est épuisé : il reste moins de 2 minutes d’appels. Ajoutez de l’argent pour que les nouveaux appels soient pris."
       },
       "voice_cap_reached": {
         "title": "Limite de dépenses d’appels atteinte",

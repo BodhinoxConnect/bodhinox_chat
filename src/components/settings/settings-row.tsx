@@ -261,10 +261,11 @@ export function SettingsRow({
   const hintText = textOf(hint);
   const folded = fold && hintText.length > 90 ? hintText : null;
   const hintId = useId();
-  // A screen reader reads the hint with the control (WCAG 1.3.1, 3.3.2): a lone control element gets aria-describedby.
+  // A screen reader reads the hint and the error with the control (WCAG 1.3.1, 3.3.1, 3.3.2): a lone control element gets aria-describedby.
+  const described = [hint && hintId, error && errorId].filter(Boolean).join(' ');
   const control =
-    hint && isValidElement<{ 'aria-describedby'?: string }>(children) && !children.props['aria-describedby']
-      ? cloneElement(children, { 'aria-describedby': hintId })
+    described && isValidElement<{ 'aria-describedby'?: string }>(children) && !children.props['aria-describedby']
+      ? cloneElement(children, { 'aria-describedby': described })
       : children;
   return (
     <div className={cn(SETTINGS_ROW_HAIRLINE, '@container', className)}>

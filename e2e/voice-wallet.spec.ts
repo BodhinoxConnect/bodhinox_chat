@@ -79,6 +79,17 @@ test('an owner sees free and held money, the minutes, the price and the history 
   await page.reload();
   await expect(day).toHaveValue('500', { timeout: 60_000 });
   await expect(page.getByLabel('Limit per month')).toHaveValue('');
+
+  // A limit that is reached is said here and on the Calling agent page. ₹24.00 are held today.
+  await day.fill('30');
+  await save.click();
+  await expect(card(page).locator('[data-wallet-warning="reached.day"]')).toContainText('midnight (India time)', { timeout: 40_000 });
+  await page.goto('/calling-agent');
+  await expect(page.locator('[data-wallet-warning="reached.day"]')).toBeVisible({ timeout: 60_000 });
+  await openPlan(page);
+  await day.fill('');
+  await save.click();
+  await expect(card(page).locator('[data-wallet-warning="reached.day"]')).toHaveCount(0, { timeout: 40_000 });
 });
 
 test('adding money shows GST before paying, opens the window with the order as it came, and only the arrived money counts', async ({ page }) => {
@@ -116,6 +127,9 @@ test('adding money shows GST before paying, opens the window with the order as i
   await expect(sum).toContainText('₹500.00');
   await expect(sum).toContainText('₹90.00');
   await expect(sum).toContainText('₹590.00');
+  await amount.fill('1,000');
+  await expect(sum).toContainText('₹1,180.00');
+  await amount.fill('500');
   const pay = card(page).getByRole('button', { name: 'Pay ₹590.00' });
   await pay.click();
   await expect(page.locator('[data-wallet-error="profile_required"]').getByRole('link')).toHaveAttribute('href', '/settings?tab=billing-details');
@@ -130,6 +144,7 @@ test('adding money shows GST before paying, opens the window with the order as i
   await page.evaluate(() => { (window as unknown as { outcome: string }).outcome = 'paid'; });
   await pay.click();
   await expect(paid).toHaveText('Payment received. We are confirming it.');
+  await expect(paid).toBeFocused();
   expect(await page.evaluate(() => (window as unknown as { opened: unknown[] }).opened[1])).toMatchObject({ order_id: 'order_e2e', amount: 59_000, currency: 'INR', key: 'rzp_test_e2e', notes });
   expect(asked).toEqual([{ rupees: 500 }, { rupees: 500 }, { rupees: 500 }]);
   // Two more looks later it still waits: the window's word is not money.
@@ -197,7 +212,7 @@ test('the Calling agent page warns and leads to the balance, and the delete wind
   await expect(page).toHaveURL(/\/settings\?tab=plan$/, { timeout: 60_000 });
   await page.goto('/settings?tab=workspace');
   await page.getByRole('button', { name: 'Delete this workspace' }).click({ timeout: 60_000 });
-  await expect(page.locator('[data-delete-balance]')).toContainText(/₹\d+\.00 is left in your calling balance/, { timeout: 20_000 });
+  await expect(page.locator('[data-delete-balance]')).toContainText(/₹\d+\.00 is left in your calling balance\. Money you paid can be refunded: ask support before the workspace is deleted\./, { timeout: 20_000 });
 });
 
 test('the card mirrors in Arabic on a phone, without sideways scrolling', async ({ page }) => {

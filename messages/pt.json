@@ -19991,7 +19991,7 @@
       },
       "voice_balance_empty": {
         "title": "O saldo de chamadas acabou",
-        "body": "Seu saldo de chamadas acabou. Novas chamadas não são atendidas até você adicionar dinheiro."
+        "body": "Seu saldo de chamadas acabou: restam menos de 2 minutos de chamadas. Adicione dinheiro para que as novas chamadas sejam atendidas."
       },
       "voice_cap_reached": {
         "title": "Limite de gastos com chamadas atingido",
@@ -34514,9 +34514,13 @@
       "price": "Preço por minuto: {price} + GST",
       "off": "As chamadas não estão sendo cobradas no momento. Este dinheiro continua no seu saldo.",
       "low": "Seu saldo de chamadas está baixo. Adicione dinheiro para que as chamadas continuem sendo atendidas.",
-      "empty": "Seu saldo de chamadas acabou. Novas chamadas não são atendidas até você adicionar dinheiro.",
+      "empty": "Seu saldo de chamadas acabou: restam menos de 2 minutos de chamadas. Adicione dinheiro para que as novas chamadas sejam atendidas.",
+      "reached": {
+        "day": "Seu limite por dia foi atingido: ele deixa menos de 2 minutos de chamadas para hoje. As chamadas voltam à meia-noite (horário da Índia), ou agora se você aumentar o limite.",
+        "month": "Seu limite por mês foi atingido: ele deixa menos de 2 minutos de chamadas para este mês. As chamadas voltam no mês que vem, ou agora se você aumentar o limite."
+      },
       "open": "Abrir o saldo",
-      "onDelete": "Restam {amount} no seu saldo de chamadas. Peça um reembolso ao suporte antes que o espaço de trabalho seja excluído.",
+      "onDelete": "Restam {amount} no seu saldo de chamadas. O dinheiro que você pagou pode ser reembolsado: peça ao suporte antes que o espaço de trabalho seja excluído.",
       "add": {
         "title": "Adicionar dinheiro",
         "amount": "Valor em rúpias, sem GST",
@@ -34533,6 +34537,8 @@
           "profile_required": "Primeiro adicione seus dados de faturamento. A fatura precisa deles.",
           "outside_india": "Só é possível adicionar dinheiro com um endereço de faturamento na Índia.",
           "workspace_suspended": "Este espaço de trabalho está suspenso, então não é possível adicionar dinheiro.",
+          "workspace_closing": "Este espaço de trabalho está programado para exclusão, então não é possível adicionar dinheiro.",
+          "demo_workspace": "Este é o espaço de demonstração, então não é possível adicionar dinheiro.",
           "not_configured": "Os pagamentos ainda não estão configurados.",
           "too_many": "Muitas tentativas. Espere um minuto e tente de novo.",
           "window": "Não foi possível abrir a janela de pagamento. Nada foi pago.",

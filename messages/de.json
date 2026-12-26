@@ -6140,9 +6140,13 @@
       "price": "Preis pro Minute: {price} + GST",
       "off": "Anrufe werden zurzeit nicht berechnet. Dieses Geld bleibt in Ihrem Guthaben.",
       "low": "Ihr Anrufguthaben ist niedrig. Laden Sie Geld auf, damit Anrufe weiter angenommen werden.",
-      "empty": "Ihr Anrufguthaben ist aufgebraucht. Neue Anrufe werden erst angenommen, wenn Sie Geld aufladen.",
+      "empty": "Ihr Anrufguthaben ist aufgebraucht: Es reicht für weniger als 2 Minuten Anrufe. Laden Sie Geld auf, damit neue Anrufe angenommen werden.",
+      "reached": {
+        "day": "Ihr Limit pro Tag ist erreicht: Es lässt heute weniger als 2 Minuten Anrufe zu. Anrufe sind ab Mitternacht (indische Zeit) wieder möglich, oder sofort, wenn Sie das Limit erhöhen.",
+        "month": "Ihr Limit pro Monat ist erreicht: Es lässt diesen Monat weniger als 2 Minuten Anrufe zu. Anrufe sind ab nächstem Monat wieder möglich, oder sofort, wenn Sie das Limit erhöhen."
+      },
       "open": "Guthaben öffnen",
-      "onDelete": "In Ihrem Anrufguthaben sind noch {amount}. Bitten Sie den Support um eine Erstattung, bevor der Workspace gelöscht wird.",
+      "onDelete": "In Ihrem Anrufguthaben sind noch {amount}. Geld, das Sie bezahlt haben, kann erstattet werden: Wenden Sie sich an den Support, bevor der Workspace gelöscht wird.",
       "add": {
         "title": "Geld aufladen",
         "amount": "Betrag in Rupien, ohne GST",
@@ -6159,6 +6163,8 @@
           "profile_required": "Geben Sie zuerst Ihre Rechnungsdaten ein. Die Rechnung braucht sie.",
           "outside_india": "Geld kann nur mit einer Rechnungsadresse in Indien aufgeladen werden.",
           "workspace_suspended": "Dieser Workspace ist gesperrt, deshalb kann kein Geld aufgeladen werden.",
+          "workspace_closing": "Dieser Workspace ist zur Löschung vorgesehen, deshalb kann kein Geld aufgeladen werden.",
+          "demo_workspace": "Dies ist der Demo-Workspace, deshalb kann kein Geld aufgeladen werden.",
           "not_configured": "Zahlungen sind noch nicht eingerichtet.",
           "too_many": "Zu viele Versuche. Warten Sie eine Minute und versuchen Sie es erneut.",
           "window": "Das Zahlungsfenster konnte nicht geöffnet werden. Es wurde nichts bezahlt.",
@@ -6219,7 +6225,7 @@
       },
       "voice_balance_empty": {
         "title": "Anrufguthaben ist aufgebraucht",
-        "body": "Ihr Anrufguthaben ist aufgebraucht. Neue Anrufe werden erst angenommen, wenn Sie Geld aufladen."
+        "body": "Ihr Anrufguthaben ist aufgebraucht: Es reicht für weniger als 2 Minuten Anrufe. Laden Sie Geld auf, damit neue Anrufe angenommen werden."
       },
       "voice_cap_reached": {
         "title": "Ausgabenlimit für Anrufe erreicht",

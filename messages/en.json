@@ -19991,7 +19991,7 @@
       },
       "voice_balance_empty": {
         "title": "Calling balance is used up",
-        "body": "Your calling balance is used up. New calls are not answered until you add money."
+        "body": "Your calling balance is used up: less than 2 minutes of calls are left. Add money so that new calls are answered."
       },
       "voice_cap_reached": {
         "title": "Spending limit for calls reached",
@@ -34524,9 +34524,13 @@
       "price": "Price per minute: {price} + GST",
       "off": "Calls are not charged at the moment. This money stays in your balance.",
       "low": "Your calling balance is low. Add money so that calls keep being answered.",
-      "empty": "Your calling balance is used up. New calls are not answered until you add money.",
+      "empty": "Your calling balance is used up: less than 2 minutes of calls are left. Add money so that new calls are answered.",
+      "reached": {
+        "day": "Your limit per day is reached: it leaves less than 2 minutes of calls today. Calls start again at midnight (India time), or now if you raise the limit.",
+        "month": "Your limit per month is reached: it leaves less than 2 minutes of calls this month. Calls start again next month, or now if you raise the limit."
+      },
       "open": "Open the balance",
-      "onDelete": "{amount} is left in your calling balance. Ask support for a refund before the workspace is deleted.",
+      "onDelete": "{amount} is left in your calling balance. Money you paid can be refunded: ask support before the workspace is deleted.",
       "add": {
         "title": "Add money",
         "amount": "Amount in rupees, without GST",
@@ -34543,6 +34547,8 @@
           "profile_required": "Add your billing details first. The invoice needs them.",
           "outside_india": "Money can only be added with a billing address in India.",
           "workspace_suspended": "This workspace is suspended, so no money can be added.",
+          "workspace_closing": "This workspace is scheduled for deletion, so no money can be added.",
+          "demo_workspace": "This is the demo workspace, so no money can be added.",
           "not_configured": "Payments are not set up yet.",
           "too_many": "Too many tries. Wait a minute and try again.",
           "window": "The payment window could not be opened. Nothing was paid.",

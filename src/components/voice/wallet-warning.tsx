@@ -32,15 +32,16 @@ export function useWallet(wanted: boolean): WalletView | null {
   return wallet;
 }
 
-/** Says that the balance is low or used up; `link` leads to Plan & usage. */
-export function WalletWarning({ level, link }: { level: WalletView['level']; link?: boolean }) {
+/** Says that the balance is low or used up, and which spending limit is reached; `link` leads to Plan & usage. */
+export function WalletWarning({ wallet, link }: { wallet: Pick<WalletView, 'level' | 'limit'> | null; link?: boolean }) {
   const t = useTranslations('Voice.wallet');
-  if (level !== 'low' && level !== 'empty') return null;
-  return (
-    <div role="status" data-wallet-warning={level} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+  const level = wallet?.level === 'low' || wallet?.level === 'empty' ? wallet.level : null;
+  const limit = wallet?.limit ? (`reached.${wallet.limit}` as const) : null;
+  return [level, limit].map((key) => key && (
+    <div key={key} role="status" data-wallet-warning={key} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
       <TriangleAlert aria-hidden className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
-      <span className="min-w-0 flex-1 basis-48">{t(level)}</span>
+      <span className="min-w-0 flex-1 basis-48">{t(key)}</span>
       {link && <Link href="/settings?tab=plan" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline sm:min-h-0">{t('open')}</Link>}
     </div>
-  );
+  ));
 }

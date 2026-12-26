@@ -34,18 +34,18 @@ export function CallingHome({ captures }: { captures: boolean }) {
   const { isOpen } = useAreaAccess();
   if (!channels) return null;
   if (!voiceCallsShown(channels)) notFound();
-  return <CallingLinks isAdmin={isAdmin} captures={captures && mayDecide && isOpen('/contacts')} stats={mayDecide} balance={wallet?.level ?? null} isOpen={isOpen} />;
+  return <CallingLinks isAdmin={isAdmin} captures={captures && mayDecide && isOpen('/contacts')} stats={mayDecide} wallet={wallet} isOpen={isOpen} />;
 }
 
 /** The phone lines and settings are shown to admins only, as in Settings. A page closed by a custom role is left out. */
-export function CallingLinks({ isAdmin, captures, stats, balance, isOpen }: {
-  isAdmin: boolean; captures: boolean; stats: boolean; balance: WalletView['level']; isOpen: (href: string) => boolean;
+export function CallingLinks({ isAdmin, captures, stats, wallet, isOpen }: {
+  isAdmin: boolean; captures: boolean; stats: boolean; wallet: Pick<WalletView, 'level' | 'limit'> | null; isOpen: (href: string) => boolean;
 }) {
   const t = useTranslations('Voice.home');
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6" data-support-area="calling-agent.page">
       <PageHeader title={t('title')} />
-      <WalletWarning level={balance} link />
+      <WalletWarning wallet={wallet} link />
       {stats && <VoiceStats isAdmin={isAdmin} />}
       <ul className="border-border/60 bg-card divide-border/60 divide-y overflow-hidden rounded-2xl border">
         {LINKS.filter((link) => (isAdmin || link.id !== 'settings') && (captures || link.id !== 'captures') && isOpen(link.href)).map(({ id, href, icon: Icon }) => (
