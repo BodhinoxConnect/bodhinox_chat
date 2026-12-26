@@ -270,6 +270,12 @@ test.describe('holding reply, scheduled messages and reminders', () => {
     await page.goto(`/inbox?c=${chat.id}&m=${chat.old}`);
     await expect(message(chat.old)).toBeInViewport({ timeout: 60_000 });
     await shot(page, 'remind-opened-light');
+    // The jump is done once: its message leaves the address, the chat stays; the same link in the open chat jumps again.
+    await expect(page).toHaveURL(new RegExp(`[?]c=${chat.id}$`));
+    await message(chat.newest).scrollIntoViewIfNeeded();
+    await expect(message(chat.old)).not.toBeInViewport();
+    await page.evaluate((link) => window.history.pushState(null, '', link), `?c=${chat.id}&m=${chat.old}`);
+    await expect(message(chat.old)).toBeInViewport({ timeout: 60_000 });
 
     await page.setViewportSize(phone);
     await arabic(page);

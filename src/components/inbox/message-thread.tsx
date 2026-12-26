@@ -271,6 +271,8 @@ interface MessageThreadProps {
   onStartNew?: () => void;
   /** Stage 5 labels of the open conversation (the More menu's Label submenu; hidden without them). */
   folders?: InboxFolders;
+  /** The thread took over `jumpRequest`. */
+  onJump?: () => void;
   /** A03 (205): the typed text of the chats in tabs (message-composer.tsx). */
   typedTexts?: Map<string, TypedText>;
   /** A03 (205): the buttons the keyboard shortcuts press. */
@@ -436,6 +438,7 @@ export function MessageThread({
   onStartNew,
   folders,
   typedTexts,
+  onJump,
   actionsRef,
 }: MessageThreadProps) {
   // v1.1-f: a stable prop for the composer, so its Send/typing callbacks are not rebuilt every render.
@@ -884,7 +887,9 @@ export function MessageThread({
   // A jump still loading older pages belongs to the chat it was asked for (runs before the request below, which may be the new chat's).
   useEffect(() => cancelJump(), [conversationId, cancelJump]);
   useEffect(() => {
-    if (jumpRequest) jumpTo(jumpRequest.messageId);
+    if (!jumpRequest) return;
+    jumpTo(jumpRequest.messageId);
+    onJump?.();
     // Re-run per request (nonce; a link's is always 0, so its message too), not when the hook identity changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jumpRequest?.nonce, jumpRequest?.messageId]);
