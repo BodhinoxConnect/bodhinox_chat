@@ -436,7 +436,7 @@ async function createGoogleUser(identity: GoogleIdentity, invite: string | null,
 
 export type GoogleSignInResult =
   | { kind: 'session'; session: NewSession; created: boolean; joinedInvite: boolean }
-  /** `sent`: for a second step by email or WhatsApp, whether the code is on its way. */
+  /** `sent`: for a second step with a code that is sent, whether it is on its way. */
   | { kind: 'mfa'; userId: string; method: MfaMethod; sent?: boolean };
 export async function signInWithGoogle(
   identity: GoogleIdentity,
@@ -469,7 +469,7 @@ export async function signInWithGoogle(
     created = true;
   }
   const method = await verifiedMethod(userId);
-  if (method === 'email' || method === 'whatsapp') return { kind: 'mfa', userId, method, sent: await startCodeChallenge(userId) };
+  if (method && method !== 'totp') return { kind: 'mfa', userId, method, sent: await startCodeChallenge(userId) };
   if (method) return { kind: 'mfa', userId, method };
   return {
     kind: 'session',

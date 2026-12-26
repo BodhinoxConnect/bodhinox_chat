@@ -24,11 +24,13 @@ import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsRow } from
 
 type State = SavedMfaRule & { emailAvailable: boolean; ownerMethod: MfaMethod | null; members: MemberMfa[] };
 const URL = '/api/account/security/mfa';
+/** 'sms' has no text of its own here yet: it takes the one of Settings.sections. */
 const METHOD_LABEL = { totp: 'methodApp', email: 'methodEmail', whatsapp: 'badgeWhatsApp' } as const;
 
 export function TeamTwoStepCard({ canEdit }: { canEdit: boolean }) {
   const t = useTranslations('Settings.security.teamTwoStep');
   const tRoles = useTranslations('Settings.roles');
+  const tSections = useTranslations('Settings.sections');
   const format = useFormatter();
   const [state, setState] = useState<State | null>(null);
   const [saving, setSaving] = useState(false);
@@ -113,7 +115,7 @@ export function TeamTwoStepCard({ canEdit }: { canEdit: boolean }) {
             <Bdi>{member.name || member.email}</Bdi>
             <span className="text-muted-foreground ms-2 text-xs font-normal">{tRoles(member.role)}</span>
           </p>
-          <Badge variant={member.method ? 'secondary' : 'outline'}>{t(member.method ? METHOD_LABEL[member.method] : 'methodNone')}</Badge>
+          <Badge variant={member.method ? 'secondary' : 'outline'}>{member.method === 'sms' ? tSections('sms') : t(member.method ? METHOD_LABEL[member.method] : 'methodNone')}</Badge>
         </div>
       ))}
     </SettingsGroup>

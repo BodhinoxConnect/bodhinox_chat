@@ -54,9 +54,10 @@ export interface SmsOutgoing {
   entityId: string;
   templateId: string;
   category: SmsCategory;
-  reportUrl: string;
+  /** Null: no delivery report is asked for. */
+  reportUrl: string | null;
   /** Our own id, given back in the provider's records. */
-  reference: string;
+  reference: string | null;
 }
 /** A delivery state as the provider names it, reduced to ids and codes. */
 export interface SmsReport { providerMessageId: string; state: 'accepted' | 'delivered' | 'failed'; providerCode: string | null; reason: SmsProviderCode | null }
@@ -68,7 +69,7 @@ export interface SmsAdapter {
   /** A read-only call that proves the key. */
   check(credentials: SmsCredentials): Promise<SmsCheck>;
   /** One call for one person. Throws SmsRefusedError for a definite refusal; any other error means the outcome is unclear. */
-  send(credentials: SmsCredentials, message: SmsOutgoing): Promise<{ providerMessageId: string; providerCode: string | null }>;
+  send(credentials: SmsCredentials, message: SmsOutgoing, timeoutMs?: number): Promise<{ providerMessageId: string; providerCode: string | null }>;
   /** Null for a report that says nothing we know. */
   readReport(fields: Record<string, unknown>): SmsReport | null;
   /** Null when the provider does not know the id or did not answer. */
