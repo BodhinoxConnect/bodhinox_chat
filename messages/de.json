@@ -3627,6 +3627,8 @@
       "description": "Admins und Inhaber sehen immer alle Unterhaltungen.",
       "all": "Alle Unterhaltungen",
       "assignedOrTeam": "Nur eigene, die des eigenen Teams und nicht zugewiesene Unterhaltungen",
+
+      "assigned": "Nur eigene und nicht zugewiesene Unterhaltungen",
       "save": "Speichern",
       "saved": "Sichtbarkeit gespeichert.",
       "saveFailed": "Speichern fehlgeschlagen. Versuchen Sie es erneut.",
@@ -3731,7 +3733,7 @@
       "labelSummary": "Label: {name}",
       "labelNote": "Passende Chats erhalten keine KI-Labels. Eine Regel entfernt nie ein Label und ändert nie das Thema.",
       "wordsNote": "Ohne Wörter prüft eine Regel nur die erste Nachricht eines neuen oder wieder geöffneten Chats.",
-      "ignoreNote": "Keine Ungelesen-Markierung, kein Hinweis, keine Antwort. Stoppwörter, Bestellungen, Formulare, Tipps auf Buttons und Antworten auf Anzeigen kommen immer an.",
+      "ignoreNote": "Keine Ungelesen-Markierung, kein Hinweis, keine Antwort. Stoppwörter, Bestellungen, Formulare, Tipps auf Buttons und Antworten auf Anzeigen kommen immer an. Ein offener Chat bleibt offen, bis er geschlossen wird.",
       "ignoreWhere": "Ignorierte Chats sind unter {archived} oder unter {closed}, wenn du keine Ansicht {archived} hast.",
       "messages": "Nachrichten",
       "created": "Regel gespeichert. Schalte sie ein, wenn du bereit bist.",

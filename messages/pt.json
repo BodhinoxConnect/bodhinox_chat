@@ -11851,7 +11851,7 @@
       "labelSummary": "Etiqueta: {name}",
       "labelNote": "Conversas que combinam não recebem etiquetas da IA. Uma regra nunca remove uma etiqueta nem muda o assunto.",
       "wordsNote": "Sem palavras, a regra só olha a primeira mensagem de uma conversa nova ou reaberta.",
-      "ignoreNote": "Sem marca de não lida, alerta ou resposta. Palavras de saída, pedidos, formulários, toques em botões e respostas a anúncios sempre chegam.",
+      "ignoreNote": "Sem marca de não lida, alerta ou resposta. Palavras de saída, pedidos, formulários, toques em botões e respostas a anúncios sempre chegam. Uma conversa aberta continua aberta até ser encerrada.",
       "ignoreWhere": "As conversas ignoradas ficam em {archived}, ou em {closed} se você não tiver a visão {archived}.",
       "messages": "Mensagens",
       "created": "Regra salva. Ative quando quiser.",

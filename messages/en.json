@@ -11851,7 +11851,7 @@
       "labelSummary": "Label: {name}",
       "labelNote": "Chats that match get no AI labels. A rule never removes a label or changes the topic.",
       "wordsNote": "Without words, a rule only looks at the first message of a new or reopened chat.",
-      "ignoreNote": "No unread mark, alert or answer. Stop words, orders, forms, button taps and replies to ads always arrive.",
+      "ignoreNote": "No unread mark, alert or answer. Stop words, orders, forms, button taps and replies to ads always arrive. An open chat stays open until it is closed.",
       "ignoreWhere": "Ignored chats are under {archived}, or under {closed} if you have no {archived} view.",
       "messages": "Messages",
       "created": "Rule saved. Turn it on when you are ready.",

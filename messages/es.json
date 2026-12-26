@@ -11851,7 +11851,7 @@
       "labelSummary": "Etiqueta: {name}",
       "labelNote": "Los chats que coinciden no reciben etiquetas de la IA. Una regla nunca quita una etiqueta ni cambia el tema.",
       "wordsNote": "Sin palabras, la regla solo mira el primer mensaje de un chat nuevo o reabierto.",
-      "ignoreNote": "Sin marca de no leído, alerta ni respuesta. Las palabras de baja, pedidos, formularios, toques en botones y respuestas a anuncios siempre llegan.",
+      "ignoreNote": "Sin marca de no leído, alerta ni respuesta. Las palabras de baja, pedidos, formularios, toques en botones y respuestas a anuncios siempre llegan. Un chat abierto sigue abierto hasta que se cierre.",
       "ignoreWhere": "Los chats ignorados están en {archived}, o en {closed} si no tienes la vista {archived}.",
       "messages": "Mensajes",
       "created": "Regla guardada. Actívala cuando quieras.",
