@@ -16,6 +16,7 @@
 //     closed (objects deleted first, then rows); inbound support link receipts after 30 days;
 //   - website chat (v1.2-w2), per workspace: visitors and sessions that never chatted (no contact) and
 //     were last seen more than 30 days ago; a visitor's sessions cascade with it;
+//   - website pop-up codes (v2.2-f), per workspace: never claimed and expired more than 30 days ago;
 //   - call recordings (v2.0-e), per workspace: past the workspace's own retention or without their call (objects
 //     deleted first, then rows); unfinished ones are finished from what was uploaded (src/lib/calls/recordings.ts);
 //   - incoming webhook links (v1.2-d), per workspace: receipts older than 30 days; the mapped values of one still
@@ -47,8 +48,9 @@ import { KNOWN_DEVICE_RETENTION_DAYS } from '@/lib/auth/device-alerts-config';
 import { getAuthPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { deleteSupportObjects } from '@/lib/support/objects';
-import { WEBCHAT_ORPHAN_DAYS } from '@/lib/webchat/config';
+import { WEB_POPUP_CODE_KEEP_DAYS, WEBCHAT_ORPHAN_DAYS } from '@/lib/webchat/config';
 import { sweepWebchatOrphans } from '@/lib/webchat/ingest';
+import { sweepPopupCodes } from '@/lib/webchat/popup-codes';
 
 export const DATA_RETENTION_JOB = 'data.retention_sweep';
 export const DATA_RETENTION = {
@@ -64,6 +66,7 @@ export const DATA_RETENTION = {
   supportReceiptDays: 30,
   supportFileBatch: 500,
   webchatOrphanDays: WEBCHAT_ORPHAN_DAYS,
+  webPopupCodeDays: WEB_POPUP_CODE_KEEP_DAYS,
   incomingHookReceiptDays: 30,
   incomingHookFieldDays: 7,
   instagramCommentActionDays: 90,
@@ -105,6 +108,9 @@ export const SCHEDULE_JOB_TYPES = [
   'deals.closing_reminders',
   'commerce.winback_scan',
   'commerce.link_page_grid',
+  'tickets.due_sweep',
+  'analytics.reply_open_times',
+  'api_keys.expiry_reminders',
 ];
 
 const SCHEDULE_INTERVAL_MS = 60 * 60_000;
@@ -140,7 +146,7 @@ async function inBatches(step: () => Promise<number>, batchSize: number = DATA_R
 export interface RetentionResult {
   doneJobs: number; scheduleJobs: number; failedJobs: number; webhookReceipts: number; outboxEvents: number;
   outboundIntents: number; domainEvents: number; supportFiles: number; supportDrafts: number; supportReceipts: number;
-  authSessions: number; rateLimits: number; webchatOrphans: number; callRecordings: number; revokedMedia: number;
+  authSessions: number; rateLimits: number; webchatOrphans: number; webPopupCodes: number; callRecordings: number; revokedMedia: number;
   incomingHookReceipts: number; instagramCommentActions: number; instagramCommentCatchupRuns: number;
   apiRequestLogs: number; webhookFailedPayloads: number; auditIps: number; chatLinkClicks: number;
   productViews: number; contactNudges: number; sendGuardLedger: number; automationHealthRuns: number; webFormDrafts: number; linkPageClicks: number;
@@ -188,6 +194,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   let supportFiles = 0;
   let supportDrafts = 0;
   let webchatOrphans = 0;
+  let webPopupCodes = 0;
   let callRecordings = 0;
   let revokedMedia = 0;
   let incomingHookReceipts = 0;
@@ -239,6 +246,9 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
         OR NOT EXISTS (SELECT 1 FROM account_memberships m WHERE m.account_id=d.account_id AND m.user_id=d.user_id))`, db));
     webchatOrphans += await step('webchat_orphans', failed, () => inBatches(() => withTenant(scope,
       (tx) => sweepWebchatOrphans(tx, accountId, DATA_RETENTION.webchatOrphanDays, batchSize), db)));
+    // v2.2-f: website pop-up codes nobody claimed; claimed ones stay (a used code counts as used).
+    webPopupCodes += await step('web_popup_codes', failed, () => inBatches(() => withTenant(scope,
+      (tx) => sweepPopupCodes(tx, accountId, DATA_RETENTION.webPopupCodeDays, batchSize), db)));
     callRecordings += await step('call_recordings', failed, async () => (await import('@/lib/calls/recordings')).sweepCallRecordings(accountId));
     revokedMedia += await step('revoked_media', failed, async () => (await import('@/lib/whatsapp/message-revoke')).sweepRevokedMedia(accountId));
     incomingHookReceipts += await step('incoming_hook_receipts', failed, () => inBatches(() => withTenant(scope, async (tx) => {
@@ -332,7 +342,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   const mfaChallenges = await step('auth_mfa_challenges', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_mfa_challenges WHERE id IN (
     SELECT id FROM auth_mfa_challenges WHERE expires_at < now() - interval '1 day' LIMIT ${batchSize})`));
   const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
-    supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions, instagramCommentCatchupRuns,
+    supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, webPopupCodes, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions, instagramCommentCatchupRuns,
     apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, sendGuardLedger, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, emailToolPushes, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
   console.info('[data-retention] sweep', JSON.stringify(result));
   if (failed.length) throw new RetentionStepsFailedError([...new Set(failed)]);

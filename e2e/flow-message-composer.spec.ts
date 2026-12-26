@@ -7,12 +7,12 @@ import { fixtures, login } from './fixtures';
 
 async function newBlankFlow(page: Page, name: string) {
   await page.goto('/flows');
-  await page.getByRole('button', { name: 'New automation' }).first().click();
+  await page.getByRole('button', { name: 'Add automation' }).first().click();
   const dialog = page.getByRole('dialog');
   // Gallery first: "Start from scratch" opens the name, type and channel form.
   await dialog.getByRole('button', { name: /Start from scratch/ }).click();
   await dialog.getByPlaceholder('e.g. Welcome menu').fill(name);
-  await dialog.getByRole('button', { name: 'Create blank flow' }).click();
+  await dialog.getByRole('button', { name: 'Add blank flow' }).click();
   await expect(page).toHaveURL(/\/flows\/[0-9a-f-]{36}/);
   await expect(page.getByTestId('when-card')).toBeVisible();
 }
@@ -73,7 +73,7 @@ test('the Preview phone shows a template flow\'s message and buttons, and a tap 
   await page.setViewportSize({ width: 1440, height: 900 });
   await login(page, fixtures().users.agent);
   await page.goto('/flows');
-  await page.getByRole('button', { name: 'New automation' }).first().click();
+  await page.getByRole('button', { name: 'Add automation' }).first().click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Search templates').fill('welcome menu');
   await dialog.getByRole('button', { name: 'Use this: Welcome menu', exact: true }).click();

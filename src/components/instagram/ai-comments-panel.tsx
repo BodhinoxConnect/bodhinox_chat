@@ -9,7 +9,8 @@
 // the shared loading, empty and failed states, 44px buttons.
 
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2, Sparkles } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
@@ -179,7 +180,7 @@ export function AiCommentsPanel() {
 
       <section className="space-y-2" aria-labelledby="ai-comments-queue">
         <h2 id="ai-comments-queue" className="text-foreground px-1 text-base font-semibold">{t('queue')}</h2>
-        {items.length === 0 ? <EmptyState icon={Sparkles} title={t('empty')} /> : (
+        {items.length === 0 ? <EmptyState icon={AiSparkles} title={t('empty')} /> : (
           <GroupedList>
           {items.map((item) => {
             const unavailable = item.comment?.available === false;

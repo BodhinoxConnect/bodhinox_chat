@@ -4,7 +4,7 @@
  * the products that can be shown (published and priced, with a variant in
  * stock) and caps the list.
  */
-export const SUGGESTION_LIMIT = 4;
+export const SUGGESTION_LIMIT = 8;
 
 export function pickSuggestions<T extends { id: string; variants: Array<{ inStock: boolean }> }>(rankedIds: string[], products: T[], limit = SUGGESTION_LIMIT): T[] {
   const byId = new Map(products.map((p) => [p.id, p]));

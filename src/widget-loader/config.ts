@@ -16,6 +16,8 @@ export interface LoaderConfig {
   launcher: LauncherLook;
   /** v1.2-w7: where, when and how the widget appears; a config without it is the widget as before. */
   display: PublicDisplay;
+  /** v2.2-f: the widget has website pop-ups; the loader adds their script. */
+  popups: boolean;
 }
 
 const KEY = /^wk_[A-Za-z0-9_-]{24}$/;
@@ -77,6 +79,7 @@ export function parseConfig(body: unknown, key: string): LoaderConfig | null {
       dismiss: isLabel(labels.dismiss) ? labels.dismiss : labels.close },
     launcher: parseLauncher(b.launcher, key),
     display: parsePublicDisplay(b.display),
+    popups: b.popups === true,
   };
 }
 

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { loadMuted, mutedNow, useMutedKey } from "@/components/inbox/chat-tools/muted-chats";
 import { createClient } from "@/lib/data/client";
 import type { Message } from "@/types";
 import {
@@ -11,12 +12,21 @@ import {
   conversationHref,
   getNotificationPermission,
   pickContactDisplayName,
+  playInSoundSlot,
   readBrowserNotifyPref,
   shouldNotifyForMessage,
   subscribeBrowserNotifyPref,
   viewedConversationFromLocation,
   type NotificationLabels,
 } from "@/lib/notifications/browser-notify";
+import {
+  canPlayMessageSound,
+  currentMessageSound,
+  messageSoundOn,
+  playMessageSound,
+  subscribeMessageSound,
+  unlockMessageSound,
+} from "@/lib/notifications/message-sound-store";
 import { isQuietNow } from "@/lib/notifications/quiet-hours-store";
 
 const serverSnapshot = () => false;
@@ -34,7 +44,12 @@ export function useBrowserNotifyPref(): boolean {
 }
 
 /**
- * Desktop notifications for new inbound customer messages. Mount ONCE
+ * Desktop notifications and the message sound (v3.0-g) for new inbound
+ * customer messages. The two are independent choices with the same rules:
+ * never for the chat that is open in a visible tab, nor in quiet hours.
+ * A01: nor for a chat the member muted; mentions, assignments and calls
+ * do not come through here, so they still alert.
+ * The sound plays at most once every 3 seconds across tabs. Mount ONCE
  * per signed-in dashboard tab (the dashboard shell does this via
  * <BrowserNotificationsListener />) so alerts fire on any page.
  *
@@ -51,6 +66,7 @@ export function useBrowserNotifyPref(): boolean {
  */
 export function useBrowserNotifications(): void {
   const enabled = useBrowserNotifyPref();
+  const soundOn = useSyncExternalStore(subscribeMessageSound, messageSoundOn, serverSnapshot);
   const router = useRouter();
   const t = useTranslations("Settings.browserNotifications.labels");
 
@@ -70,13 +86,26 @@ export function useBrowserNotifications(): void {
     };
   });
 
+  // Null while the chat tools are off: nothing is asked for and no alert waits.
+  const mutedKey = useMutedKey();
+  const mutedKeyRef = useRef(mutedKey);
+  useEffect(() => {
+    mutedKeyRef.current = mutedKey;
+    if (mutedKey && (enabled || soundOn)) void loadMuted(mutedKey);
+  }, [mutedKey, enabled, soundOn]);
+
   // Message ids already handled, for replay dedupe. Survives re-renders,
   // pruned by shouldNotifyForMessage.
   const seenRef = useRef<Map<string, number>>(new Map());
 
   useEffect(() => {
-    if (!enabled) return;
-    if (getNotificationPermission() === "unsupported") return;
+    const desktop = enabled && getNotificationPermission() !== "unsupported";
+    if (!desktop && !soundOn) return;
+
+    // Browsers allow sound only after the person has used the page. A tap counts on release, a mouse click on press.
+    // Kept for as long as the sound is on: a phone suspends the audio again after a lock or a call.
+    const gestures = ["pointerdown", "pointerup", "keydown"] as const;
+    if (soundOn) for (const type of gestures) window.addEventListener(type, unlockMessageSound);
 
     const db = createClient();
     let cancelled = false;
@@ -126,10 +155,7 @@ export function useBrowserNotifications(): void {
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "messages" },
         (payload) => {
-          // Re-check every time: the user can revoke permission in the
-          // browser without the preference flipping.
-          if (getNotificationPermission() !== "granted") return;
-          // The member's quiet hours (Settings › Notifications) hold desktop alerts back too.
+          // The member's quiet hours (Settings › Notifications) hold desktop alerts and the sound back too.
           if (isQuietNow()) return;
           const msg = payload.new as unknown as Message;
           const shouldNotify = shouldNotifyForMessage(msg, {
@@ -141,14 +167,25 @@ export function useBrowserNotifications(): void {
             seen: seenRef.current,
           });
           if (!shouldNotify) return;
-          void notify(msg);
+          const alert = () => {
+            // Only a tab that can be heard takes the shared slot, so a silent tab never mutes another.
+            const sound = currentMessageSound();
+            if (sound?.enabled && canPlayMessageSound(sound.volume)) void playInSoundSlot(() => playMessageSound(sound.volume));
+            // Re-check every time: the user can revoke permission in the
+            // browser without the preference flipping.
+            if (desktop && getNotificationPermission() === "granted") void notify(msg);
+          };
+          const muted = mutedKeyRef.current ? mutedNow(mutedKeyRef.current, msg.conversation_id) : false;
+          if (muted === false) alert();
+          else if (muted !== true) void muted.then((held) => { if (!held && !cancelled) alert(); });
         },
       )
       .subscribe();
 
     return () => {
       cancelled = true;
+      for (const type of gestures) window.removeEventListener(type, unlockMessageSound);
       db.removeChannel(channel);
     };
-  }, [enabled, router]);
+  }, [enabled, soundOn, router]);
 }

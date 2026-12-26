@@ -5,7 +5,12 @@ import { useEffect, useRef } from "react";
 import { createClient } from "@/lib/data/client";
 import { useAuth } from "@/hooks/use-auth";
 import { HEARTBEAT_MS, IDLE_AFTER_MS, type StoredPresence } from "@/lib/presence";
-import { isManualAway, MANUAL_AWAY_EVENT } from "@/lib/presence-manual";
+import {
+  isManualAway,
+  isStatusV2Available,
+  MANUAL_AWAY_EVENT,
+  refreshManualAway,
+} from "@/lib/presence-manual";
 
 /**
  * PresenceHeartbeat — headless. Mount ONCE per signed-in dashboard tab
@@ -97,7 +102,13 @@ export function PresenceHeartbeat() {
     window.addEventListener("focus", onReturn);
 
     void beat();
-    const interval = setInterval(() => void beat(), HEARTBEAT_MS);
+    // v3.0-d: every second beat also re-reads the member's own status, so one an
+    // admin set (or a shift that ended) shows here within a minute.
+    let beats = 0;
+    const interval = setInterval(() => {
+      void beat();
+      if (++beats % 2 === 0 && isStatusV2Available()) void refreshManualAway();
+    }, HEARTBEAT_MS);
 
     return () => {
       cancelled = true;

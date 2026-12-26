@@ -16,10 +16,11 @@ import { parseDisplayRules, parseDisplayRulesInput, type DisplayRules } from './
 import { fieldType } from '@/lib/contacts/custom-field-types';
 import { MAX_CONSENT_HISTORY, parsePrechatForm, parsePrechatInput, type PrechatForm, type PrechatInput } from './prechat';
 
-export type WebchatErrorCode = 'invalid_request' | 'invalid_domain' | 'invalid_image' | 'duplicate_name' | 'not_found';
+export type WebchatErrorCode = 'invalid_request' | 'invalid_domain' | 'invalid_image' | 'duplicate_name' | 'not_found'
+  | 'popup_limit' | 'number_not_found';
 
 const STATUS: Record<WebchatErrorCode, number> = { invalid_request: 400, invalid_domain: 400, invalid_image: 400, duplicate_name: 409,
-  not_found: 404 };
+  not_found: 404, popup_limit: 409, number_not_found: 400 };
 
 export class WebchatError extends Error {
   readonly status: number;
@@ -49,6 +50,8 @@ export interface WebWidgetDetail extends WebWidgetSummary {
   prechat_form: Record<string, unknown>;
   /** v1.5-i: set by the route (true) only while WEBCHAT_AI_ENABLED is on: the settings page offers AI replies. */
   ai_available?: boolean;
+  /** v2.2-f: set by the route (true) only while WEBCHAT_POPUPS_ENABLED is on: the settings page shows the Pop-ups tab. */
+  popups_available?: boolean;
 }
 
 export interface WidgetCreate { name: string; allowed_domains: string[] }

@@ -58,11 +58,10 @@ describe('an extra language', () => {
     expect(mail).not.toMatch(/[{}]|AuthEmails/);
   });
 
-  it('writes Telugu, and English for a daily-screens language that lacks the key', () => {
-    const subject = getLocaleT('te', 'AuthEmails')('resetSubject');
-    expect(subject).toMatch(/[\u0c00-\u0c7f]/);
+  it.each([['te', /[\u0c00-\u0c7f]/], ['mr', /[\u0900-\u097f]/], ['bn', /[\u0980-\u09ff]/], ['gu', /[\u0a80-\u0aff]/], ['pa', /[\u0a00-\u0a7f]/]] as const)('writes account emails in %s', (code, script) => {
+    const subject = getLocaleT(code, 'AuthEmails')('resetSubject');
+    expect(subject).toMatch(script);
     expect(subject).toContain('Bodhinox');
-    expect(getLocaleT('mr', 'AuthEmails')('resetSubject')).toBe('Reset your Bodhinox password');
   });
 
   it.each(['mr', 'bn'] as const)('writes numbers and dates in Latin digits in %s', (code) => {

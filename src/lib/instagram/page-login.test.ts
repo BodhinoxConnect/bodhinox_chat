@@ -10,7 +10,10 @@ const conn = vi.hoisted(() => ({
   saveConnection: vi.fn(), ownerOf: vi.fn(), asWorker: vi.fn(), requireEntitled: vi.fn(), requireRoomUnlessHeld: vi.fn(),
 }));
 vi.mock('./connection', async (original) => ({ ...(await original<typeof import('./connection')>()), ...conn }));
-vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
+vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({ $queryRaw: async () => [] }) }));
+vi.mock('@/lib/db/tenant', () => ({
+  withTenant: async (_ctx: unknown, work: (tx: unknown) => unknown) => work({ $queryRaw: async () => [], $executeRaw: async () => 1 }),
+}));
 
 import { signInstagramState } from './connection';
 import { InstagramError } from './errors';
@@ -214,8 +217,9 @@ describe('when enabled', () => {
       meta();
       const result = await connectPageAccount(admin, { pickCookie: pick(), instagramUserId: '17841400000000001' });
       expect(result.instagramAccountId).toBe('44444444-4444-4444-8444-444444444444');
-      const subscribe = fetchMock.mock.calls.find(([url]) => String(url).includes('/subscribed_apps'))!;
+      const subscribe = fetchMock.mock.calls.find(([url, init]) => String(url).includes('/subscribed_apps') && (init as RequestInit).method === 'POST')!;
       expect(String(subscribe[0])).toContain('/501/subscribed_apps');
+      expect(new URL(String(subscribe[0])).searchParams.get('subscribed_fields')).toBe('messages,messaging_postbacks');
       expect((subscribe[1] as RequestInit).headers).toMatchObject({ Authorization: `Bearer ${PAGE_TOKEN}` });
       const save = conn.saveConnection.mock.calls[0];
       expect(save[0]).toEqual(admin);
@@ -226,6 +230,17 @@ describe('when enabled', () => {
       expect(save[1].scopes).toContain('instagram_business_manage_messages');
       expect(save[1].expiresAt.getTime()).toBeGreaterThan(Date.now() + 5 * 365 * 24 * 3600_000);
       expect(JSON.stringify(result)).not.toMatch(/EAAG/);
+    });
+
+    it('names a refusal for this Page as a missing permission, and any other failure as Meta\'s, saving nothing', async () => {
+      for (const [error, status, code] of [[{ code: 200 }, 403, 'instagram_permission_missing'], [{ code: 2 }, 500, 'meta_error']] as const) {
+        meta();
+        const answer = fetchMock.getMockImplementation()!;
+        fetchMock.mockImplementation(async (input: string | URL, init?: RequestInit) =>
+          (String(input).includes('/subscribed_apps') && init?.method === 'POST' ? json({ error }, status) : answer(input, init)));
+        expect(await codeOf(connectPageAccount(admin, { pickCookie: pick(), instagramUserId: '17841400000000001' }))).toBe(code);
+      }
+      expect(conn.saveConnection).not.toHaveBeenCalled();
     });
 
     it('refuses an account the person\'s Pages do not link, a malformed id, a stale cookie, and subscribes nothing', async () => {
@@ -247,12 +262,28 @@ describe('when enabled', () => {
   });
 
   it('probes a Page link for health and treats a Page that links nothing as no account', async () => {
-    fetchMock.mockResolvedValueOnce(json({ id: '501', instagram_business_account: { id: '17841400000000001' } }));
-    expect(await probePageLink('501', PAGE_TOKEN)).toBe('17841400000000001');
+    fetchMock.mockResolvedValueOnce(json({ id: '501', instagram_business_account: { id: '17841400000000001', username: 'shop' } }));
+    expect(await probePageLink('501', PAGE_TOKEN)).toEqual({ id: '17841400000000001', username: 'shop' });
+    expect(String(fetchMock.mock.calls[0][0])).toContain('fields=instagram_business_account%7Bid%2Cusername%7D');
     expect((fetchMock.mock.calls[0][1] as RequestInit).headers).toMatchObject({ Authorization: `Bearer ${PAGE_TOKEN}` });
     expect(String(fetchMock.mock.calls[0][0])).not.toContain(PAGE_TOKEN);
     fetchMock.mockResolvedValueOnce(json({ id: '501' }));
     expect(await probePageLink('501', PAGE_TOKEN)).toBeNull();
     expect(await codeOf(probePageLink('5/../x', PAGE_TOKEN))).toBe('invalid_request');
+  });
+
+  it('still reads the Page link when Meta refuses the username, and passes every other refusal on', async () => {
+    const refuse = (code: number, status = 400) => json({ error: { message: 'no', type: 'OAuthException', code } }, status);
+    fetchMock.mockResolvedValueOnce(refuse(10)).mockResolvedValueOnce(json({ id: '501', instagram_business_account: { id: '17841400000000001' } }));
+    expect(await probePageLink('501', PAGE_TOKEN)).toEqual({ id: '17841400000000001', username: null });
+    expect(String(fetchMock.mock.calls[1][0])).toMatch(/fields=instagram_business_account$/);
+    fetchMock.mockClear();
+    fetchMock.mockResolvedValueOnce(refuse(200)).mockResolvedValueOnce(refuse(200));
+    await expect(probePageLink('501', PAGE_TOKEN)).rejects.toMatchObject({ code: 200 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    fetchMock.mockClear();
+    fetchMock.mockResolvedValueOnce(refuse(190));
+    await expect(probePageLink('501', PAGE_TOKEN)).rejects.toMatchObject({ code: 190 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

@@ -7,7 +7,9 @@ vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 vi.mock('@/components/settings/numbers/use-whatsapp-numbers', () => ({ useWhatsAppNumbers: () => ({ numbers: [], loading: false }), numberLabel: () => '' }));
 vi.mock('./lead-form-dialog', () => ({ LeadFormDialog: () => null }));
 
-import { LeadFollowupFields, toFollowupDraft } from './lead-followup-dialog';
+import {
+  followupRequest, LeadFollowupDailyLimit, LeadFollowupFields, parseDailyLimit, toFollowupDraft, withSavedRule,
+} from './lead-followup-dialog';
 import { LeadFormsList, LeadFormsPanel } from './lead-forms-panel';
 
 const wrap = (node: React.ReactNode) =>
@@ -46,7 +48,7 @@ describe('auto-reply (AD_LEAD_FOLLOWUP_ENABLED)', () => {
 
   it('fits a phone: the state sits under the name and both buttons are named icons below sm', () => {
     const html = wrap(<LeadFormsList forms={forms.slice(0, 1)} onViewLeads={() => {}} followup={{ isOn: () => true, onOpen: () => {} }} />);
-    const [text, trailing] = html.split('shrink-0 text-subhead');
+    const [text, trailing] = html.split('relative z-1 flex flex-wrap');
     expect(text).toContain('Ads.forms.followup.on<');
     expect(trailing).not.toContain('Ads.forms.followup.on<');
     const buttons = trailing.match(/<button.*?<\/button>/g)!;
@@ -76,9 +78,40 @@ describe('auto-reply (AD_LEAD_FOLLOWUP_ENABLED)', () => {
   });
 });
 
+describe('daily limit of the auto-replies', () => {
+  const field = (value: string, disabled = false) =>
+    /<input[^>]*data-testid="lead-followup-daily-limit"[^>]*>/.exec(wrap(<LeadFollowupDailyLimit value={value} disabled={disabled} onChange={() => {}} />))![0];
+
+  it('shows the saved limit, read-only for a member who is not an admin', () => {
+    expect(field('200')).toContain('value="200"');
+    expect(field('200')).not.toContain(' disabled=""');
+    expect(field('200', true)).toContain(' disabled=""');
+    expect(field('0')).toContain('aria-invalid="true"');
+  });
+
+  it('accepts only a whole number from 1 to 5000 (Save is disabled for anything else)', () => {
+    expect(['1', '200', '5000'].map(parseDailyLimit)).toEqual([1, 200, 5000]);
+    for (const value of ['', ' ', '0', '-1', '5001', '1.5', 'x']) expect(parseDailyLimit(value), value).toBeNull();
+  });
+
+  it('is sent with the rule only when changed, and the next form starts from the saved one', () => {
+    const draft = { ...toFollowupDraft(undefined), templateKey: 'hello|en', variableMap: { 1: 'email', 2: 'ad_name' } };
+    expect(followupRequest('111', draft, 1, { shown: 200, typed: 200 })).not.toHaveProperty('dailyLimit');
+    expect(followupRequest('111', draft, 1, { shown: 200, typed: 50 })).toEqual({
+      formId: '111', enabled: false, templateName: 'hello', templateLanguage: 'en', whatsappConfigId: null, variableMap: { 1: 'email' }, consentConfirmed: false, dailyLimit: 50,
+    });
+    const rule = { formId: '111', enabled: true, templateName: 'hello', templateLanguage: 'en', whatsappConfigId: null, variableMap: {}, consentConfirmedAt: null };
+    const before = { rules: [], templates: [], fields: [], dailyLimit: 200 };
+    const after = withSavedRule(before, '111', rule, 50);
+    expect(after).toEqual({ ...before, rules: [rule], dailyLimit: 50 });
+    // Removing a rule leaves the limit alone.
+    expect(withSavedRule(after, '111', null)).toEqual({ ...before, dailyLimit: 50 });
+  });
+});
+
 describe('LeadFormsPanel', () => {
   it('starts loading the forms, with no rows or New form yet', () => {
-    const member = wrap(<LeadFormsPanel canCreate={false} onViewLeads={() => {}} />);
+    const member = wrap(<LeadFormsPanel canCreate={false} adding={false} onAddingChange={() => {}} onViewLeads={() => {}} />);
     expect(member).toContain('data-testid="ads-forms"');
     expect(member).not.toContain('ads-new-form');
   });

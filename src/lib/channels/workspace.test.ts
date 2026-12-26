@@ -253,6 +253,14 @@ describe('website chat state (V1.2, WEBCHAT_ENABLED)', () => {
       .toMatchObject({ tasks: true, webchat: { inUse: false } });
   });
 
+  it('adds tickets: true only while CUSTOMER_TICKETS_ENABLED is exactly "true" (v2.2-d)', async () => {
+    for (const env of [{}, { CUSTOMER_TICKETS_ENABLED: '1' }])
+      expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, env)).not.toHaveProperty('tickets');
+    const on = await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { CUSTOMER_TICKETS_ENABLED: 'true' });
+    expect(on.tickets).toBe(true);
+    expect(on).not.toHaveProperty('tasks');
+  });
+
   it('reports availability by plan while the switch is on', async () => {
     const env = { WEBCHAT_ENABLED: 'true' };
     h.webchatFeature = true;
@@ -275,11 +283,28 @@ describe('website chat state (V1.2, WEBCHAT_ENABLED)', () => {
   });
 });
 
+describe('chat delete switch (A01 225)', () => {
+  it('adds chatDelete only while INBOX_CHAT_DELETE_ENABLED is exactly true', async () => {
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, {})).not.toHaveProperty('chatDelete');
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { INBOX_CHAT_DELETE_ENABLED: '1' })).not.toHaveProperty('chatDelete');
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { INBOX_CHAT_DELETE_ENABLED: 'true' })).toMatchObject({ chatDelete: true });
+  });
+});
+
 describe('hide messages switch (v2.4-j)', () => {
   it('adds hideMessages only while HIDE_MESSAGE_ENABLED is exactly true', async () => {
     expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, {})).not.toHaveProperty('hideMessages');
     expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { HIDE_MESSAGE_ENABLED: '1' })).not.toHaveProperty('hideMessages');
     expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { HIDE_MESSAGE_ENABLED: 'true' })).toMatchObject({ hideMessages: true });
+  });
+});
+
+describe('chat tools switches (A01)', () => {
+  it.each([['INBOX_CHAT_TOOLS_ENABLED', 'chatTools'], ['INBOX_FORWARD_ENABLED', 'forwardMessages']])('%s alone adds %s, only when exactly true', async (name, key) => {
+    for (const env of [{}, { [name]: '1' }, { [name]: 'TRUE' }])
+      expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, env)).not.toHaveProperty(key);
+    const on = await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { [name]: 'true' });
+    expect(['chatTools', 'forwardMessages'].filter((k) => k in on)).toEqual([key]);
   });
 });
 

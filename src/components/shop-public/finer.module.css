@@ -1,0 +1,53 @@
+/* What the rarer settings of sections and blocks need beyond utility classes. No rule here counts on standing after those of shop.module.css.
+   "Phone" is below 48rem of the shop's frame, like there. */
+
+/* ---- Room inside a section at its sides, and at single sides of a block on top of the room all around it: less of it on phones ---- */
+.room { padding-left: min(calc(var(--room-left) * 0.3), 12cqw); padding-right: min(calc(var(--room-right) * 0.3), 12cqw); }
+.sides.sides {
+  --part: 0.6;
+  padding:
+    calc(var(--pad-y, 0px) + var(--room, 0px) + var(--in-top) * var(--part))
+    min(calc(var(--pad-x, 0px) + var(--room, 0px) + var(--in-right) * var(--part)), 25cqw)
+    calc(var(--pad-y, 0px) + var(--room, 0px) + var(--in-bottom) * var(--part))
+    min(calc(var(--pad-x, 0px) + var(--room, 0px) + var(--in-left) * var(--part)), 25cqw);
+}
+@container (min-width: 48rem) {
+  .room { padding-left: min(var(--room-left), 28cqw); padding-right: min(var(--room-right), 28cqw); }
+  .sides.sides { --part: 1; }
+}
+
+/* ---- Cards (finer-rows.tsx). The rows are the one child; a slider's is marked with data-card ---- */
+.across { --between: var(--card-across); --between-low: min(var(--card-across), 5cqw); }
+.across > div:not([data-card]) { column-gap: min(var(--card-across), 5cqw); }
+.down > div:not([data-card]) { row-gap: min(var(--card-down), 10cqw); }
+@container (min-width: 48rem) { .across > div:not([data-card]) { column-gap: var(--card-across); } }
+
+@container (max-width: 47.99rem) {
+  .phoneSlider > div {
+    display: flex;
+    margin-inline: -1rem;
+    padding-inline: 1rem;
+    scroll-padding-inline: 1rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .phoneSlider > div::-webkit-scrollbar { display: none; }
+  .phoneSlider > div > * { flex: 0 0 44%; min-width: 0; scroll-snap-align: start; }
+  .phoneSlider.words > div > * { flex-basis: 85%; }
+}
+
+/* ---- The title over a section in the middle, with a link to all products beside it ---- */
+.centered :is(section, section > div:first-child) > h2 { text-align: center; }
+.centered section > div:first-child:has(> h2 + a) { flex-wrap: wrap; justify-content: center; }
+
+/* A slider has its arrows on computers only: above the cards they stand at the end of the title's line. */
+.arrowsAbove > [data-card] > div > button { top: -3.5rem; }
+.arrowsAbove > [data-card] > div > button:nth-of-type(1) { right: 3.25rem; left: auto; }
+.arrowsAbove > [data-card] > div > button:nth-of-type(2) { right: 0; }
+@container (min-width: 48rem) {
+  .untitled { margin-top: 3.5rem; }
+  section:has(> .titled) > h2 { padding-right: 7rem; }
+  section[class~='text-center']:has(> .titled) > h2, .centered section:has(> .titled) > h2 { padding-left: 7rem; }
+}

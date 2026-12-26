@@ -47,12 +47,38 @@ describe('failureReport', () => {
     expect(buildReport(rows, null).reasons.every((x) => x.autoRetried === null)).toBe(true);
   });
 
+  it('names our own campaign skips by their reason, without the internal code', () => {
+    const r = buildReport([{ code: -4701, uncertain: false, chat: 0, campaign: 2 }, { code: -4702, uncertain: false, chat: 0, campaign: 1 }], new Map());
+    expect(r.reasons.map((x) => [x.code, x.reason, x.total])).toEqual([[null, 'campaign_missing_value', 2], [null, 'campaign_media_link', 1]]);
+    expect(failureReportCsv(r)).not.toContain('-470');
+  });
+
   it('lists Meta limits the retry got past in the limits card only, never in the totals', () => {
     const r = buildReport([{ code: 131047, uncertain: false, chat: 1, campaign: 0 }], new Map([[130429, 3], [131047, 2], [131056, 0]]));
     expect(r).toMatchObject({ total: 1, chat: 1, campaign: 0 });
     expect(r.reasons.map((x) => x.code)).toEqual([131047]);
     expect(r.metaLimits.map((x) => [x.code, x.reason, x.total, x.autoRetried])).toEqual([[130429, 'throughput_limit', 0, 3]]);
     expect(buildReport([], null).metaLimits).toEqual([]);
+  });
+});
+
+describe('failure series', () => {
+  const rows = [
+    { code: 131047, uncertain: false, chat: 3, campaign: 0, day: '2026-10-01' },
+    { code: 131047, uncertain: false, chat: 0, campaign: 2, day: '2026-10-03' },
+    { code: null, uncertain: false, chat: 1, campaign: 1, day: '2026-10-03' },
+  ];
+
+  it('splits by day without changing the reasons, groups or totals', () => {
+    const merged = [{ code: 131047, uncertain: false, chat: 3, campaign: 2 }, { code: null, uncertain: false, chat: 1, campaign: 1 }];
+    const split = buildReport(rows, null, ['2026-10-01', '2026-10-02', '2026-10-03']);
+    const whole = buildReport(merged, null);
+    expect({ ...split, series: [] }).toEqual(whole);
+    expect(split.series).toEqual([
+      { key: '2026-10-01', chat: 3, campaign: 0 }, { key: '2026-10-02', chat: 0, campaign: 0 }, { key: '2026-10-03', chat: 1, campaign: 3 },
+    ]);
+    expect(split.series.reduce((n, p) => n + p.chat + p.campaign, 0)).toBe(split.total);
+    expect(whole.series).toEqual([]);
   });
 });
 

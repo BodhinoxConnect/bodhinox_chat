@@ -7,6 +7,7 @@ export const runtime = 'nodejs';
 
 import { listSlots } from '@/lib/appointments/availability';
 import { AppointmentError, STAFF_SLOT_DAYS_MAX } from '@/lib/appointments/types';
+import { refreshCalendarBusy } from '@/lib/integrations/google-calendar/busy';
 import { appointmentErrorResponse, inTenantOpen, isId, json, staffCaller } from '../_lib/http';
 
 export async function GET(request: Request) {
@@ -20,6 +21,7 @@ export async function GET(request: Request) {
     if (!isId(serviceId) || !isId(locationId) || (staffId && !isId(staffId)) || (exclude && !isId(exclude))
       || (from && !/^\d{4}-\d{2}-\d{2}$/.test(from)) || !Number.isInteger(days) || days < 1 || days > STAFF_SLOT_DAYS_MAX)
       throw new AppointmentError('invalid');
+    await refreshCalendarBusy(caller.accountId, { serviceId, locationId, staffId }, 'list');
     const result = await inTenantOpen(caller, (tx) => listSlots(tx, caller.accountId, {
       serviceId, locationId, fromDay: from, days, staffId, excludeAppointmentId: exclude,
     }));

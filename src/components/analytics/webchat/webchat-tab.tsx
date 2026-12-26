@@ -11,12 +11,15 @@ import { Download } from 'lucide-react';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 
 import { NONE, filterTrigger } from '@/components/analytics/range-picker';
-import { useDuration, useReport } from '@/components/analytics/shared';
+import { DataTable, useDuration, useReport } from '@/components/analytics/shared';
 import { BarList, CHART_COLORS, Legend, XYChart } from '@/components/analytics/insights/charts';
 import { useAnalyticsFilters, type ShownRange } from '@/components/analytics/insights/context';
 import { saveBlob } from '@/components/analytics/insights/csv';
-import { useBucketLabels, useDelta } from '@/components/analytics/insights/format';
-import { Empty, Grid, InsightCard, Loadable, SortableTable, StatRow, type Column, type Stat } from '@/components/analytics/insights/parts';
+import { useBucketLabels, useDelta, usePercent } from '@/components/analytics/insights/format';
+import { Empty, SortableTable, type Column } from '@/components/analytics/insights/parts';
+import { Block, PageGrid } from '@/components/analytics/kit/block';
+import { FunnelSteps, type FunnelStep } from '@/components/analytics/kit/funnel-steps';
+import { MetricStrip, type Metric } from '@/components/analytics/kit/metric-strip';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { authFetch } from '@/lib/auth/client';
@@ -39,10 +42,10 @@ export function shownOf(data: Pick<WebchatResponse, 'range' | 'previousRange'> &
 }
 
 export function WebchatTab() {
-  const { rangeQuery, setShown } = useAnalyticsFilters();
+  const { rangeQuery, setShown, compare } = useAnalyticsFilters();
   const [widget, setWidget] = useState('');
   const query = widget ? `${rangeQuery}${rangeQuery ? '&' : ''}widget=${encodeURIComponent(widget)}` : rangeQuery;
-  const report = useReport<WebchatResponse>('webchat', query);
+  const report = useReport<WebchatResponse>('webchat', query, true, true);
   const [exportError, setExportError] = useState(false);
   // Kept while another widget or range loads, so the picker does not disappear.
   const [widgets, setWidgets] = useState<WidgetOption[]>([]);
@@ -65,12 +68,13 @@ export function WebchatTab() {
 
   return (
     <WebchatView report={data?.webchat ?? null} range={data?.range ?? null} widgets={widgets} widget={widget} onWidget={setWidget}
-      loading={report.loading} error={report.error} onRetry={report.retry} onDownload={download} exportError={exportError} />
+      loading={report.loading} refreshing={report.refreshing} compare={compare} error={report.error} onRetry={report.retry}
+      onDownload={download} exportError={exportError} />
   );
 }
 
 /** The page body for a loaded (or loading) report. */
-export function WebchatView({ report: r, range, widgets, widget, onWidget, loading, error, onRetry, onDownload, exportError = false }: {
+export function WebchatView({ report: r, range, widgets, widget, onWidget, loading, refreshing = false, compare = true, error, onRetry, onDownload, exportError = false }: {
   report: WebchatReport | null;
   range: { startDay: string; bucket?: 'day' | 'week' } | null;
   widgets: WidgetOption[];
@@ -78,6 +82,9 @@ export function WebchatView({ report: r, range, widgets, widget, onWidget, loadi
   widget: string;
   onWidget: (id: string) => void;
   loading: boolean;
+  /** Earlier figures are shown while new ones load. */
+  refreshing?: boolean;
+  compare?: boolean;
   error: boolean;
   onRetry: () => void;
   onDownload: () => void;
@@ -88,40 +95,51 @@ export function WebchatView({ report: r, range, widgets, widget, onWidget, loadi
   const format = useFormatter();
   const duration = useDuration();
   const delta = useDelta();
+  const percent = usePercent();
+  const tf = useTranslations('Analytics.kit.funnel');
   const labels = useBucketLabels();
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const n = (v: number) => format.number(v);
   const bucket = range?.bucket ?? 'day';
-  const tot = r?.totals, prev = r?.previous;
+  const tot = r?.totals, prev = compare ? r?.previous : null;
   const none = tot?.sessions === 0;
 
-  const stats: Stat[] = [
-    { label: t('stats.visits'), value: tot ? n(tot.sessions) : '–', delta: tot && prev ? delta(tot.sessions, prev.sessions) : null },
-    { label: t('stats.chats'), value: tot ? n(tot.chats) : '–', delta: tot && prev ? delta(tot.chats, prev.chats) : null },
-    { label: t('stats.leads'), value: tot ? n(tot.leads) : '–', delta: tot && prev ? delta(tot.leads, prev.leads) : null },
-    { label: t('stats.leadRate'), value: tot?.leadRate == null ? '–' : format.number(tot.leadRate, { style: 'percent', maximumFractionDigits: 1 }) },
+  // One decimal, as the lead rate: the funnel must not round the same share differently.
+  const rate = (v: number) => format.number(v, { style: 'percent', maximumFractionDigits: 1 });
+  const stats: Metric[] = [
+    { key: 'visits', label: t('stats.visits'), value: tot ? n(tot.sessions) : '–', delta: tot && prev ? delta(tot.sessions, prev.sessions) : null },
+    { key: 'chats', label: t('stats.chats'), value: tot ? n(tot.chats) : '–', delta: tot && prev ? delta(tot.chats, prev.chats) : null },
+    { key: 'leads', label: t('stats.leads'), value: tot ? n(tot.leads) : '–', delta: tot && prev ? delta(tot.leads, prev.leads) : null },
+    { key: 'leadRate', label: t('stats.leadRate'), value: tot?.leadRate == null ? '–' : rate(tot.leadRate) },
     {
-      label: t('stats.firstReply'), value: tot ? duration(tot.firstReplyMedianSeconds) : '–',
-      delta: tot?.firstReplyUnanswered ? { text: t('stats.unanswered', { count: tot.firstReplyUnanswered }), tone: 'neutral' } : null,
+      key: 'firstReply', label: t('stats.firstReply'), value: tot ? duration(tot.firstReplyMedianSeconds) : '–',
+      note: tot?.firstReplyUnanswered ? t('stats.unanswered', { count: tot.firstReplyUnanswered }) : undefined,
     },
+  ];
+  const ofVisits = (v: number) => (tot?.sessions ? t('funnel.ofVisits', { percent: rate(v / tot.sessions) }) : undefined);
+  const steps: FunnelStep[] = [
+    { key: 'visits', name: t('funnel.visits'), value: tot?.sessions ?? null, kind: 'step' },
+    { key: 'chats', name: t('funnel.chats'), value: tot?.chats ?? null, kind: 'outcome', of: tot && ofVisits(tot.chats) },
+    { key: 'leads', name: t('funnel.leads'), value: tot?.leads ?? null, kind: 'outcome', of: tot && ofVisits(tot.leads) },
   ];
 
   const series = useMemo(() => r ? [
     { key: 'visits', name: t('series.visits'), color: CHART_COLORS.primary, area: true, values: r.series.map((p) => p.sessions) },
-    { key: 'chats', name: t('series.chats'), color: CHART_COLORS.whatsapp, values: r.series.map((p) => p.chats) },
-    { key: 'leads', name: t('series.leads'), color: CHART_COLORS.secondary, dash: true, values: r.series.map((p) => p.leads) },
+    { key: 'chats', name: t('series.chats'), color: CHART_COLORS.soft, values: r.series.map((p) => p.chats) },
+    { key: 'leads', name: t('series.leads'), color: CHART_COLORS.secondary, values: r.series.map((p) => p.leads) },
   ] : [], [r, t]);
 
   const country = (code: string) => code ? countryName(locale, code) : t('unknownCountry');
   const source = (row: WebchatReport['sources'][number]) =>
     row.kind === 'direct' ? t('source.direct') : `${t(`source.${row.kind}`)}: ${row.key.replace(/^utm:/, '')}`;
-  const bars = (title: string, rows: WebchatRow[], name: (key: string) => string, sub?: string) => (
-    <InsightCard span={6} title={title} sub={sub}>
-      <Loadable loading={loading} error={error} onRetry={onRetry} height="h-40">
+  const state = { loading, refreshing, error, onRetry };
+  const bars = (span: 4 | 7, title: string, rows: WebchatRow[], name: (key: string) => string, sub?: string) => (
+    <Block picture span={span} title={title} sub={sub} height="h-40" {...state}>
+      {rows.length ? (
         <BarList label={title} max={Math.max(1, ...rows.map((x) => x.sessions))}
-          rows={rows.map((x) => ({ key: x.key || '-', name: name(x.key), value: x.sessions, text: n(x.sessions) }))} />
-      </Loadable>
-    </InsightCard>
+          rows={rows.map((x) => ({ key: x.key || '-', name: name(x.key), value: x.sessions, text: n(x.sessions), share: percent(x.sessions, tot?.sessions ?? 0) }))} />
+      ) : <Empty title={t('empty')} />}
+    </Block>
   );
   const sourceNames = new Map(r?.sources.map((x) => [x.key, source(x)]));
   const widgetName = (id: string) => {
@@ -130,49 +148,62 @@ export function WebchatView({ report: r, range, widgets, widget, onWidget, loadi
   };
 
   return (
-    <div className="space-y-4" data-support-area="analytics.webchat">
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {widgets.length > 1 && (
-          <Select value={widget || NONE} onValueChange={(v) => onWidget(!v || v === NONE ? '' : v)}>
-            <SelectTrigger aria-label={t('widget.label')} className={filterTrigger}>
-              <SelectValue>{(v: string) => (v === NONE ? t('widget.all') : widgetName(v))}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NONE}>{t('widget.all')}</SelectItem>
-              {widgets.map((x) => <SelectItem key={x.id} value={x.id}>{widgetName(x.id)}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        )}
-        <Button size="sm" variant="outline" onClick={onDownload} disabled={!r}><Download aria-hidden />{t('export')}</Button>
-      </div>
-      {exportError && <p role="alert" className="text-right text-xs text-destructive">{t('exportFailed')}</p>}
-      <StatRow stats={stats} loading={loading} />
+    <div className="space-y-5" data-support-area="analytics.webchat">
+      {widgets.length > 1 && (
+        <Select value={widget || NONE} onValueChange={(v) => onWidget(!v || v === NONE ? '' : v)}>
+          <SelectTrigger aria-label={t('widget.label')} className={filterTrigger}>
+            <SelectValue>{(v: string) => (v === NONE ? t('widget.all') : widgetName(v))}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={NONE}>{t('widget.all')}</SelectItem>
+            {widgets.map((x) => <SelectItem key={x.id} value={x.id}>{widgetName(x.id)}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      )}
+      {exportError && <p role="alert" className="text-end text-xs text-destructive">{t('exportFailed')}</p>}
+      <MetricStrip items={stats} loading={loading} refreshing={refreshing} />
       {r && range && range.startDay < r.completeFromDay && <p className="text-xs text-muted-foreground">{t('retentionNote')}</p>}
-      <Grid>
-        <InsightCard title={t('cards.trend')}
-          tools={series.length > 0 && !none && <Legend series={series} hidden={hidden} onToggle={(k) => setHidden((h) => { const next = new Set(h); if (next.has(k)) next.delete(k); else next.add(k); return next; })} />}>
-          <Loadable loading={loading} error={error} onRetry={onRetry} height="h-[220px]">
-            {r && (none ? <Empty title={t('empty')} text={t('emptyHint')} /> : (
-              <XYChart label={t('cards.trend')} labels={r.series.map((p) => labels.short(p.key, bucket))}
-                long={r.series.map((p) => labels.long(p.key, bucket))} series={series.filter((s) => !hidden.has(s.key))}
-                format={(v) => n(v ?? 0)} />
-            ))}
-          </Loadable>
-        </InsightCard>
+      <PageGrid>
+        <Block picture title={t('cards.trend')} height="h-[220px]" {...state}
+          tools={<>
+            {series.length > 0 && !none && <Legend series={series} hidden={hidden} onToggle={(k) => setHidden((h) => { const next = new Set(h); if (next.has(k)) next.delete(k); else next.add(k); return next; })} />}
+            <Button size="sm" variant="outline" onClick={onDownload} disabled={!r}><Download aria-hidden />{t('export')}</Button>
+          </>}
+          table={r && !none && (
+            <DataTable caption={t('cards.trend')} columns={[labels.word(bucket), ...series.map((s) => s.name)]}
+              rows={r.series.map((p) => [labels.long(p.key, bucket), n(p.sessions), n(p.chats), n(p.leads)])} />
+          )}>
+          {r && (none ? <Empty title={t('empty')} text={t('emptyHint')} /> : (
+            <XYChart label={t('cards.trend')} labels={r.series.map((p) => labels.short(p.key, bucket))}
+              long={r.series.map((p) => labels.long(p.key, bucket))} series={series.filter((s) => !hidden.has(s.key))}
+              format={(v) => n(v ?? 0)} />
+          ))}
+        </Block>
+        {/* A failed load is said once, by the chart above. */}
+        {!error && (
+          <Block picture span={5} title={t('funnelTitle')} {...state}
+            table={tot && !none && (
+              <DataTable caption={t('funnelTitle')} columns={[tf('step'), tf('count'), tf('share')]}
+                rows={steps.map((s) => [s.name, n(s.value ?? 0), rate((s.value ?? 0) / tot.sessions)])} />
+            )}>
+            <FunnelSteps label={t('funnelTitle')} steps={steps} format={n} />
+            {none && <p className="mt-3 text-sm text-muted-foreground">{t('empty')}</p>}
+          </Block>
+        )}
         {!none && !error && (
           <>
-            {bars(t('cards.source'), r?.sources ?? [], (key) => sourceNames.get(key) ?? key)}
-            {bars(t('cards.country'), r?.countries ?? [], country, t('countryNote'))}
-            {bars(t('cards.device'), r?.devices ?? [], (key) => t(`device.${(key || 'unknown') as 'desktop'}`))}
-            {bars(t('cards.browser'), r?.browsers ?? [], (key) => t(`browser.${(key || 'unknown') as 'chrome'}`))}
-            <InsightCard title={t('cards.pages')}>
-              <Loadable loading={loading} error={error} onRetry={onRetry} height="h-40">
+            {bars(7, t('cards.source'), r?.sources ?? [], (key) => sourceNames.get(key) ?? key)}
+            {bars(4, t('cards.country'), r?.countries ?? [], country, t('countryNote'))}
+            {bars(4, t('cards.device'), r?.devices ?? [], (key) => t(`device.${(key || 'unknown') as 'desktop'}`))}
+            {bars(4, t('cards.browser'), r?.browsers ?? [], (key) => t(`browser.${(key || 'unknown').toLowerCase() as 'chrome'}`))}
+            {(!r || r.pages.length > 0) && (
+              <Block title={t('cards.pages')} flush height="h-40" {...state}>
                 {r && <PagesTable rows={r.pages} />}
-              </Loadable>
-            </InsightCard>
+              </Block>
+            )}
           </>
         )}
-      </Grid>
+      </PageGrid>
     </div>
   );
 }

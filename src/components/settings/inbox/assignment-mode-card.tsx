@@ -4,28 +4,31 @@
 // spread over online agents, or the routing rules, the default) and, while
 // ROUTING_WORKLOAD_ENABLED is on (ie-c), who gets the next chat (in turn, or the
 // fewest open chats) are saved through PUT /api/inbox/settings; each agent's limit on open conversations through
-// PUT /api/account/members/:userId/capacity. Every member reads the mode; admins
+// PUT /api/account/members/:userId/capacity. v3.0-d: whether an assignee becomes the owner of a contact
+// without one, while CONTACT_OWNER_AUTO_ENABLED is on. Every member reads the mode; admins
 // and owners change both (the routes check the role again).
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Switch } from '@/components/ui/switch';
+import { useAreaAccess } from '@/hooks/use-area';
 import { authFetch } from '@/lib/auth/client';
 import type { WorkspaceInboxSettings } from '@/lib/inbox/inbox-settings';
 import {
-  AUTO_ASSIGN_METHODS, AUTO_ASSIGN_MODES, INBOX_BEHAVIOUR_KEYS, type AccountMember, type AutoAssignMethod, type AutoAssignMode, type InboxBehaviourSettings,
+  AUTO_ASSIGN_METHODS, AUTO_ASSIGN_MODES, OTHER_CARD_INBOX_KEYS, type AccountMember, type AutoAssignMethod, type AutoAssignMode, type InboxBehaviourSettings,
 } from '@/types';
 import { cn } from '@/lib/utils';
+import { useSettingsDraft } from '../settings-draft';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsRow } from '../settings-row';
 
 /**
  * The PUT body that changes one Stage 5 setting: the loaded core settings
  * (the route requires them) with every other Stage 5 setting left out, so the
- * stored values of the pause, assignment and visibility cards are kept.
+ * stored values of the pause, assignment, visibility and working hours cards are kept.
  */
 export function behaviourBody<K extends keyof InboxBehaviourSettings>(
   settings: WorkspaceInboxSettings,
@@ -33,7 +36,7 @@ export function behaviourBody<K extends keyof InboxBehaviourSettings>(
   value: InboxBehaviourSettings[K],
 ): Record<string, unknown> {
   const body: Record<string, unknown> = { ...settings };
-  for (const other of INBOX_BEHAVIOUR_KEYS) delete body[other];
+  for (const other of OTHER_CARD_INBOX_KEYS) delete body[other];
   body[key] = value;
   return body;
 }
@@ -89,6 +92,21 @@ export function AssignmentMethodGroup({ settings, available, disabled, onChange 
   );
 }
 
+/** v3.0-d: the assignee becomes the contact's owner. Nothing while the server reports the switch off. */
+export function ContactOwnerGroup({ settings, available, disabled, onChange }: {
+  settings: WorkspaceInboxSettings; available: boolean; disabled: boolean; onChange: (on: boolean) => void;
+}) {
+  const t = useTranslations('inboxSettings.assignment');
+  if (!available) return null;
+  return (
+    <SettingsGroup>
+      <SettingsRow label={t('ownerAuto')} hint={t('ownerAutoHint')} htmlFor="auto-contact-owner">
+        <Switch id="auto-contact-owner" checked={settings.auto_contact_owner} disabled={disabled} onCheckedChange={onChange} />
+      </SettingsRow>
+    </SettingsGroup>
+  );
+}
+
 interface CapacityRow {
   member: AccountMember;
   max: number | null;
@@ -97,9 +115,13 @@ interface CapacityRow {
 }
 
 export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
+  // v3.2-a: each member's chat limit is workspace administration, which no custom role has.
+  const { limited } = useAreaAccess();
+  const canEditLimits = canEdit && !limited;
   const t = useTranslations('inboxSettings.assignment');
   const [settings, setSettings] = useState<WorkspaceInboxSettings | null>(null);
   const [methodAvailable, setMethodAvailable] = useState(false);
+  const [ownerAvailable, setOwnerAvailable] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [rows, setRows] = useState<CapacityRow[]>([]);
@@ -108,10 +130,11 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
     let live = true;
     authFetch('/api/inbox/settings', { cache: 'no-store' })
       .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
-      .then((json: { settings: WorkspaceInboxSettings; workload_routing_available?: boolean }) => {
+      .then((json: { settings: WorkspaceInboxSettings; workload_routing_available?: boolean; contact_owner_auto_available?: boolean }) => {
         if (!live) return;
         setSettings(json.settings);
         setMethodAvailable(json.workload_routing_available === true);
+        setOwnerAvailable(json.contact_owner_auto_available === true);
       })
       .catch(() => { if (live) setLoadFailed(true); });
     return () => { live = false; };
@@ -119,7 +142,7 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
 
   // Capacities are admin-only reads; members who can receive conversations only.
   useEffect(() => {
-    if (!canEdit) return;
+    if (!canEditLimits) return;
     let live = true;
     (async () => {
       try {
@@ -139,9 +162,9 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
       }
     })();
     return () => { live = false; };
-  }, [canEdit]);
+  }, [canEditLimits]);
 
-  const change = async <K extends 'auto_assign_mode' | 'auto_assign_method'>(key: K, value: InboxBehaviourSettings[K]) => {
+  const change = async <K extends 'auto_assign_mode' | 'auto_assign_method' | 'auto_contact_owner'>(key: K, value: InboxBehaviourSettings[K]) => {
     if (!settings || value === settings[key]) return;
     setSaving(true);
     try {
@@ -154,24 +177,29 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
     }
   };
 
-  const saveCapacity = async (row: CapacityRow) => {
-    const max = parseCapacityField(row.draft);
-    if (max === undefined) {
+  const isChanged = (row: CapacityRow) => row.draft.trim() !== (row.max === null ? '' : String(row.max));
+  const changedRows = rows.filter(isChanged);
+  /** Saves every changed limit; one that is not a number, or that the server refuses, stays unsaved. */
+  const saveCapacities = async () => {
+    if (changedRows.some((row) => parseCapacityField(row.draft) === undefined)) {
       toast.error(t('capacityHelp'));
       return;
     }
     setSaving(true);
     try {
-      const res = await authFetch(`/api/account/members/${encodeURIComponent(row.member.user_id)}/capacity`, {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ max_open_conversations: max }),
-      });
-      if (!res.ok) throw new Error();
-      const { capacity } = (await res.json()) as { capacity: { max_open_conversations: number | null; open_conversations: number } };
-      setRows((prev) => prev.map((r) => (r.member.user_id === row.member.user_id
-        ? { ...r, max: capacity.max_open_conversations, open: capacity.open_conversations }
-        : r)));
+      for (const row of changedRows) {
+        const res = await authFetch(`/api/account/members/${encodeURIComponent(row.member.user_id)}/capacity`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ max_open_conversations: parseCapacityField(row.draft) }),
+        });
+        if (!res.ok) throw new Error();
+        const { capacity } = (await res.json()) as { capacity: { max_open_conversations: number | null; open_conversations: number } };
+        const max = capacity.max_open_conversations;
+        setRows((prev) => prev.map((r) => (r.member.user_id === row.member.user_id
+          ? { ...r, max, open: capacity.open_conversations, draft: max === null ? '' : String(max) }
+          : r)));
+      }
       toast.success(t('saved'));
     } catch {
       toast.error(t('saveFailed'));
@@ -179,6 +207,10 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
       setSaving(false);
     }
   };
+  useSettingsDraft('assignment:capacity', {
+    dirty: changedRows.length > 0, saving, save: saveCapacities,
+    discard: () => setRows((prev) => prev.map((r) => ({ ...r, draft: r.max === null ? '' : String(r.max) }))),
+  });
 
   return (
     <div className="space-y-6">
@@ -211,11 +243,14 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
         <AssignmentMethodGroup settings={settings} available={methodAvailable} disabled={!canEdit || saving}
           onChange={(method) => void change('auto_assign_method', method)} />
       )}
-      {settings && canEdit && rows.length > 0 && (
+      {settings && (
+        <ContactOwnerGroup settings={settings} available={ownerAvailable} disabled={!canEdit || saving}
+          onChange={(on) => void change('auto_contact_owner', on)} />
+      )}
+      {settings && canEditLimits && rows.length > 0 && (
         <SettingsGroup title={t('capacity')} footer={t('capacityHelp')}>
           {rows.map((row) => {
             const id = `capacity-${row.member.user_id}`;
-            const changed = row.draft.trim() !== (row.max === null ? '' : String(row.max));
             return (
               <SettingsRow
                 key={row.member.user_id}
@@ -223,23 +258,19 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
                 label={<span className="block truncate">{row.member.full_name || row.member.email || row.member.user_id}</span>}
                 hint={t('openNow', { count: row.open })}
               >
-                <div className="flex items-center gap-2 sm:justify-end">
-                  <Input
-                    id={id}
-                    inputMode="numeric"
-                    className="h-11 w-full sm:h-8 sm:w-24"
-                    placeholder={t('noLimit')}
-                    value={row.draft}
-                    disabled={saving}
-                    onChange={(event) => {
-                      const draft = event.target.value;
-                      setRows((prev) => prev.map((r) => (r.member.user_id === row.member.user_id ? { ...r, draft } : r)));
-                    }}
-                  />
-                  <Button size="sm" variant="outline" className="min-h-11 shrink-0 sm:min-h-8" disabled={saving || !changed} onClick={() => void saveCapacity(row)}>
-                    {t('save')}
-                  </Button>
-                </div>
+                <Input
+                  id={id}
+                  inputMode="numeric"
+                  className="h-11 sm:h-9 sm:max-w-24"
+                  placeholder={t('noLimit')}
+                  value={row.draft}
+                  disabled={saving}
+                  aria-invalid={parseCapacityField(row.draft) === undefined}
+                  onChange={(event) => {
+                    const draft = event.target.value;
+                    setRows((prev) => prev.map((r) => (r.member.user_id === row.member.user_id ? { ...r, draft } : r)));
+                  }}
+                />
               </SettingsRow>
             );
           })}

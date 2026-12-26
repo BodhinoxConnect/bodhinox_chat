@@ -23,11 +23,32 @@ test.describe('settings save bar', () => {
     await field.pressSequentially(name);
     const slug = await page.locator('#workspace-slug').inputValue();
     expect(slug).toMatch(/^bloom-boutique-/);
-    await page.getByRole('button', { name: 'Save changes' }).click();
-    await expect(page.getByRole('button', { name: 'Save changes' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
 
     const saved = await withDb(async (db) => (await db.query('SELECT name, slug FROM accounts WHERE id=$1', [workspace.accountId])).rows[0] as { name: string; slug: string });
     expect(saved).toEqual({ name, slug });
+  });
+
+  // The form used to appear before the signed-in person's workspace was known and to start again when it was,
+  // dropping what had been typed.
+  test('keeps typed text when the workspace is slow to arrive', async ({ page }) => {
+    await login(page, workspace.owner);
+    let held = 0;
+    await page.route('**/api/crm/profiles?*', async (route) => {
+      held += 1;
+      await new Promise((resolve) => setTimeout(resolve, 6_000));
+      await route.continue();
+    });
+    await page.goto('/settings?tab=workspace');
+    const field = page.locator('#workspace-name');
+    await expect(field).toBeEnabled();
+    await field.fill('Typed early');
+    // Longer than the wait above.
+    await page.waitForTimeout(7_000);
+    expect(held).toBeGreaterThan(0);
+    await expect(field).toHaveValue('Typed early');
+    await expect(page.locator('#workspace-slug')).toHaveValue('typed-early');
   });
 });
 
@@ -78,7 +99,7 @@ test.describe('connect choosers', () => {
     });
     await login(page, fixtures().users.admin);
     await page.goto('/settings?tab=instagram');
-    await expect(page.getByText('@chooser_shop', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('instagram-account-row').getByText('@chooser_shop', { exact: true })).toBeVisible();
     await expect(page.getByTestId('instagram-page-check')).toContainText("If DMs don't arrive, reconnect with your Facebook Page.");
     await expect(page.getByRole('button', { name: 'Reconnect with Facebook Page' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Connect with Facebook Page', exact: true })).toHaveCount(0);
@@ -104,7 +125,7 @@ test.describe('connect choosers', () => {
     await stubInstagram(page);
     await login(page, fixtures().users.agent);
     await page.goto('/settings?tab=instagram');
-    await expect(page.getByText('@chooser_shop', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('instagram-account-row').getByText('@chooser_shop', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Connect/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Reconnect with Facebook Page' })).toHaveCount(0);
   });
@@ -112,7 +133,7 @@ test.describe('connect choosers', () => {
   test('an admin opens the WhatsApp chooser; API details open the manual form', async ({ page }) => {
     await login(page, fixtures().users.admin);
     await page.goto('/settings?tab=whatsapp');
-    await page.getByRole('button', { name: 'Connect WhatsApp' }).click();
+    await page.getByRole('button', { name: /^(Connect WhatsApp|Add number)$/ }).click();
     const dialog = page.getByRole('dialog', { name: 'Connect WhatsApp' });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText('A number on the WhatsApp Business app')).toBeVisible();

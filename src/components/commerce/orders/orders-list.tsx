@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
   Banknote, Download, Eye, FileText, Link2, Loader2, MoreHorizontal, Plus, Printer, Search, Send, Settings2, ShoppingBag, Truck, Undo2, X,
 } from "lucide-react";
 
+import { cn } from "@/lib/utils";
 import { useCan } from "@/hooks/use-can";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { useMatchMedia } from "@/hooks/use-match-media";
@@ -18,9 +18,10 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { OptionSelect } from "@/components/ui/option-select";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { FilterChips, FilterField, FiltersPanel, type FilterChip } from "@/components/commerce/filter-panel";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatMoney } from "@/lib/format/money";
 import { ORDER_SOURCES, ORDER_STATUSES, type OrderSource, type OrderStatus } from "@/lib/commerce/order-format";
 import type { OrderListItem } from "./order-api";
@@ -33,7 +34,7 @@ import { rowOffers, type RowOffers } from "./order-row-offers";
 import { OrderRiskBadge } from "./order-risk-badge";
 import { OrderSettingsDialog } from "./order-settings-dialog";
 import {
-  COD_CONFIRM_TONE, FULFILMENT_TONE, fulfilmentState, orderRef, PAYMENT_TONE, paymentState,
+  closedUnpaid, COD_CONFIRM_TONE, FULFILMENT_TONE, fulfilmentState, orderRef, PAYMENT_TONE, paymentState,
 } from "@/lib/commerce/order-state";
 import { isStoreOrderSource } from "@/lib/commerce/store-order";
 import { StateBadge } from "./state-badge";
@@ -45,17 +46,18 @@ import { ReturnsQueue } from "./returns-queue";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { GroupedList, GroupedListRow } from "@/components/ui/grouped-list";
+import { DatePicker } from "@/components/ui/date-picker";
 
-const ALL = "all";
 const CASH_DUE = "cash_due";
 const EMPTY: ReadonlySet<string> = new Set();
-type Tab = "orders" | "returns" | "quotes";
+const TABS = ["orders", "returns", "quotes"] as const;
+type Tab = (typeof TABS)[number];
 
 /**
- * Sales → Orders: the order list (filters run on the server, with a count and the matching CSV export), the
- * returns queue and the quotes sent. Admins can select orders to create courier shipments or print labels in bulk.
+ * Orders: one switch between the order list (search and one Filters panel run on the server, with a count and the
+ * matching CSV export), the returns queue and the quotes sent. Admins can select orders to create courier shipments or print labels in bulk.
  */
-export function OrdersList({ aiSource = false }: { aiSource?: boolean } = {}) {
+export function OrdersList({ banners, aiSource = false }: { banners?: ReactNode; aiSource?: boolean } = {}) {
   const t = useTranslations("Commerce.orders");
   const tl = useTranslations("Commerce.orders.listing");
   const ts = useTranslations("Sales.orders");
@@ -87,10 +89,12 @@ export function OrdersList({ aiSource = false }: { aiSource?: boolean } = {}) {
     <div className="space-y-5" data-support-area="commerce.orders">
       <PageHeader
         className="mb-0"
+        titleInBar
         title={t("title")}
-        subtitle={t("description")}
         moreActions={[
-          ...(canAct ? [{ label: t("quote.open"), icon: FileText, onSelect: () => setCreating("quote") }] : []),
+          ...(canAct ? [tab === "quotes"
+            ? { label: ts("newOrder"), icon: Plus, onSelect: () => setCreating("order") }
+            : { label: t("quote.open"), icon: FileText, onSelect: () => setCreating("quote") }] : []),
           ...(canAdmin ? [
             { label: t("counter.open"), icon: ShoppingBag, href: "/commerce/orders/counter" },
             { label: t("exportCsv"), icon: exporting ? Loader2 : Download, disabled: exporting, onSelect: () => void runExport() },
@@ -98,20 +102,17 @@ export function OrdersList({ aiSource = false }: { aiSource?: boolean } = {}) {
           ...(canAct ? [{ label: t("settings.open"), icon: Settings2, onSelect: () => setSettingsOpen(true) }] : []),
         ]}
         primaryAction={canAct ? (
-          <Button className="min-h-11 sm:min-h-9" onClick={() => setCreating("order")}>
+          <Button className="min-h-11 sm:min-h-9" onClick={() => setCreating(tab === "quotes" ? "quote" : "order")}>
             <Plus className="h-4 w-4" />
-            {ts("newOrder")}
+            {tab === "quotes" ? t("quote.open") : ts("newOrder")}
           </Button>
         ) : undefined}
-      />
+      >
+        <SegmentedControl aria-label={t("title")} value={tab} onValueChange={setTab}
+          options={TABS.map((key) => ({ value: key, label: tl(`tabs.${key}`) }))} />
+      </PageHeader>
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
-        <TabsList className="h-11 sm:h-9">
-          <TabsTrigger value="orders" className="px-4">{tl("tabs.orders")}</TabsTrigger>
-          <TabsTrigger value="returns" className="px-4">{tl("tabs.returns")}</TabsTrigger>
-          <TabsTrigger value="quotes" className="px-4">{tl("tabs.quotes")}</TabsTrigger>
-        </TabsList>
-      </Tabs>
+      {tab !== "quotes" && banners}
 
       {tab === "orders" && (
         <OrdersTab reloadKey={reloadKey} aiSource={aiSource} onOpenOrder={openOrder} onNewOrder={() => setCreating("order")} onQueryChange={setExportQuery} />
@@ -141,6 +142,7 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
   const tl = useTranslations("Commerce.orders.listing");
   const ts = useTranslations("Sales.orders");
   const tSource = useTranslations("Commerce.orders.sources");
+  const tp = useTranslations("Commerce.packingSlip");
   const tStatus = useTranslations("Commerce.orders.statuses");
   const format = useFormatter();
   const locale = useLocale();
@@ -153,6 +155,7 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
   const [source, setSource] = useState<OrderSource | "">("");
   const [payment, setPayment] = useState<PaymentFilter | typeof CASH_DUE | "">("");
   const [datePreset, setDatePreset] = useState<DatePreset>("any");
+  // Search stays in the bar; status, payment, date, source, COD and tag live in the one Filters panel.
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
   const [codConfirmation, setCodConfirmation] = useState<"pending" | "declined" | "">("");
@@ -222,6 +225,16 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
   };
 
   const filtered = Boolean(q || status || source || tag || codConfirmation || payment || range.from || range.to);
+  // What the Filters panel picked, each one a removable chip under the bar.
+  const chips: FilterChip[] = [
+    ...(status ? [{ key: "status", label: tStatus(status), clear: () => setStatus("") }] : []),
+    ...(payment ? [{ key: "payment", label: tl(`payment.${payment}`), clear: () => setPayment("") }] : []),
+    ...(datePreset !== "any" ? [{ key: "date", label: tl(`date.${datePreset}`), clear: () => { setDatePreset("any"); setCustomFrom(""); setCustomTo(""); } }] : []),
+    ...(source ? [{ key: "source", label: tSource(source), clear: () => setSource("") }] : []),
+    ...(codConfirmation ? [{ key: "cod", label: t(`cod.confirmation.${codConfirmation}`), clear: () => setCodConfirmation("") }] : []),
+    ...(tag ? [{ key: "tag", label: `#${tag}`, clear: () => setTag("") }] : []),
+  ];
+  const clearAll = () => chips.forEach((chip) => chip.clear());
   const selectable = canAdmin;
   // A connected store ships its own orders, so they take no checkbox.
   const offers = (o: OrderListItem) => rowOffers(o, { canAct, canAdmin });
@@ -240,75 +253,51 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
   return (
     <div className="space-y-4" data-support-area="commerce.orders.list">
       <form
-        className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center"
+        className="flex flex-wrap items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           setQ(draft.trim());
         }}
       >
-        <div className="relative col-span-2 min-w-0 sm:flex-1 sm:basis-48 sm:max-w-xs">
+        <div className="relative min-w-0 flex-1 basis-36 sm:max-w-xs">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => setQ(draft.trim())}
             placeholder={t("searchPlaceholder")} aria-label={t("searchPlaceholder")} className="min-h-11 pl-8 sm:min-h-9" maxLength={100} />
         </div>
-        <Select value={status || ALL} onValueChange={(v) => setStatus(v === ALL ? "" : (v as OrderStatus))}>
-          <SelectTrigger className="min-h-11 w-full sm:min-h-9 sm:w-44" aria-label={t("filterStatus")}>
-            <SelectValue>{(v: string) => (v === ALL ? t("allStatuses") : tStatus(v as OrderStatus))}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>{t("allStatuses")}</SelectItem>
-            {ORDER_STATUSES.map((s) => <SelectItem key={s} value={s}>{tStatus(s)}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Select value={payment || ALL} onValueChange={(v) => setPayment(v === ALL ? "" : (v as PaymentFilter | typeof CASH_DUE))}>
-          <SelectTrigger className="min-h-11 w-full sm:min-h-9 sm:w-48" aria-label={tl("filterPayment")}>
-            <SelectValue>{(v: string) => (v === ALL ? tl("allPayments") : tl(`payment.${v as PaymentFilter | typeof CASH_DUE}`))}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>{tl("allPayments")}</SelectItem>
-            {PAYMENT_FILTERS.map((p) => <SelectItem key={p} value={p}>{tl(`payment.${p}`)}</SelectItem>)}
-            <SelectSeparator />
-            <SelectItem value={CASH_DUE}>{tl("payment.cash_due")}</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select value={datePreset} onValueChange={(v) => setDatePreset(v as DatePreset)}>
-          <SelectTrigger className="min-h-11 w-full sm:min-h-9 sm:w-40" aria-label={tl("filterDate")}>
-            <SelectValue>{(v: string) => tl(`date.${v as DatePreset}`)}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            {DATE_PRESETS.map((p) => <SelectItem key={p} value={p}>{tl(`date.${p}`)}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        {datePreset === "custom" && (
-          <>
-            <Input type="date" value={customFrom} max={customTo || undefined} onChange={(e) => setCustomFrom(e.target.value)}
-              aria-label={tl("dateFrom")} className="min-h-11 w-full sm:min-h-9 sm:w-40" />
-            <Input type="date" value={customTo} min={customFrom || undefined} onChange={(e) => setCustomTo(e.target.value)}
-              aria-label={tl("dateTo")} className="min-h-11 w-full sm:min-h-9 sm:w-40" />
-          </>
-        )}
-        <Select value={source || ALL} onValueChange={(v) => setSource(v === ALL ? "" : (v as OrderSource))}>
-          <SelectTrigger className="min-h-11 w-full sm:min-h-9 sm:w-40" aria-label={t("filterSource")}>
-            <SelectValue>{(v: string) => (v === ALL ? t("allSources") : tSource(v as OrderSource))}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>{t("allSources")}</SelectItem>
-            {ORDER_SOURCES.filter((s) => aiSource || s !== "ai").map((s) => <SelectItem key={s} value={s}>{tSource(s)}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Select value={codConfirmation || ALL} onValueChange={(v) => setCodConfirmation(v === ALL ? "" : (v as "pending" | "declined"))}>
-          <SelectTrigger className="min-h-11 w-full sm:min-h-9 sm:w-48" aria-label={t("filterCodConfirmation")}>
-            <SelectValue>{(v: string) => (v === ALL ? t("allCodConfirmations") : t(`cod.confirmation.${v as "pending" | "declined"}`))}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>{t("allCodConfirmations")}</SelectItem>
-            <SelectItem value="pending">{t("cod.confirmation.pending")}</SelectItem>
-            <SelectItem value="declined">{t("cod.confirmation.declined")}</SelectItem>
-          </SelectContent>
-        </Select>
-        <Input value={tag} onChange={(e) => setTag(e.target.value.slice(0, 24))} placeholder={t("tags.filter")} aria-label={t("tags.filter")}
-          className="min-h-11 w-full sm:min-h-9 sm:w-36" maxLength={24} />
+        {/* One Filters button: every filter in one panel; what is picked shows as chips under the bar. */}
+        <FiltersPanel count={chips.length} onClear={clearAll}>
+            <FilterField label={t("filterStatus")}>
+              <OptionSelect aria-label={t("filterStatus")} value={status} onValueChange={(v) => setStatus(v as OrderStatus | "")}
+                options={[{ value: "", label: t("allStatuses") }, ...ORDER_STATUSES.map((s) => ({ value: s, label: tStatus(s) }))]} />
+            </FilterField>
+            <FilterField label={tl("filterPayment")}>
+              <OptionSelect aria-label={tl("filterPayment")} value={payment} onValueChange={(v) => setPayment(v as PaymentFilter | typeof CASH_DUE | "")}
+                options={[{ value: "", label: tl("allPayments") }, ...[...PAYMENT_FILTERS, CASH_DUE].map((p) => ({ value: p, label: tl(`payment.${p}`) }))]} />
+            </FilterField>
+            <FilterField label={tl("filterDate")}>
+              <OptionSelect aria-label={tl("filterDate")} value={datePreset} onValueChange={(v) => setDatePreset(v as DatePreset)}
+                options={DATE_PRESETS.map((p) => ({ value: p, label: tl(`date.${p}`) }))} />
+              {datePreset === "custom" && (
+                <div className="grid grid-cols-2 gap-2">
+                  <DatePicker label={tl("dateFrom")} value={customFrom} onChange={(v) => setCustomFrom(v)} max={customTo || undefined} variant="field" className="w-full" />
+                  <DatePicker label={tl("dateTo")} value={customTo} onChange={(v) => setCustomTo(v)} min={customFrom || undefined} variant="field" className="w-full" />
+                </div>
+              )}
+            </FilterField>
+            <FilterField label={t("filterSource")}>
+              <OptionSelect aria-label={t("filterSource")} value={source} onValueChange={(v) => setSource(v as OrderSource | "")}
+                options={[{ value: "", label: t("allSources") }, ...ORDER_SOURCES.filter((s) => aiSource || s !== "ai").map((s) => ({ value: s, label: tSource(s) }))]} />
+            </FilterField>
+            <FilterField label={t("filterCodConfirmation")}>
+              <OptionSelect aria-label={t("filterCodConfirmation")} value={codConfirmation} onValueChange={(v) => setCodConfirmation(v as "pending" | "declined" | "")}
+                options={[{ value: "", label: t("allCodConfirmations") }, ...(["pending", "declined"] as const).map((c) => ({ value: c, label: t(`cod.confirmation.${c}`) }))]} />
+            </FilterField>
+            <FilterField label={t("tags.filter")}>
+              <Input value={tag} onChange={(e) => setTag(e.target.value.slice(0, 24))} aria-label={t("tags.filter")} className="min-h-11 sm:min-h-9" maxLength={24} />
+            </FilterField>
+        </FiltersPanel>
       </form>
+      <FilterChips chips={chips} onClearAll={clearAll} />
       {payment === CASH_DUE && <p className="text-xs text-muted-foreground">{tl("cashDueHelp")}</p>}
 
       {selectable && selected.size > 0 && (
@@ -322,6 +311,15 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
             <Button variant="outline" className="min-h-11 sm:min-h-8" size="sm" disabled={tooMany} onClick={() => startBulk("labels")}>
               <Printer className="h-4 w-4" /> {tl("bulk.labels")}
             </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger disabled={tooMany} render={<Button variant="outline" className="min-h-11 sm:min-h-8" size="sm" />}>
+                <FileText className="h-4 w-4" /> {tp("action")}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-auto min-w-44">
+                <DropdownMenuItem onClick={() => openPackingSlips([...selected], false)}>{tp("withoutPrices")}</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => openPackingSlips([...selected], true)}>{tp("withPrices")}</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button variant="ghost" className="min-h-11 sm:min-h-8" size="sm" onClick={() => setSelected(new Set())}>{tl("clear")}</Button>
           </div>
         </div>
@@ -357,7 +355,6 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
               <GroupedListRow
                 key={order.id}
                 className="hover:bg-muted/60"
-                chevron
                 leading={selectable && !offer.selectable ? <span className="size-11" aria-hidden /> : selectable ? (
                   <label className="relative z-10 flex size-11 items-center justify-center">
                     <Checkbox checked={selected.has(order.id)} aria-label={tl("select", { ref })} onCheckedChange={(on) => toggle(order.id, on)} />
@@ -367,16 +364,16 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
                   // The whole row opens the order; the checkbox and the menu sit above this button.
                   <button type="button" aria-label={ts("openOrderLabel", { ref })} onClick={() => onOpenOrder(order.id)}
                     className="block w-full truncate text-left outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-primary focus-visible:after:ring-inset">
-                    <span className="font-medium tabular-nums">{ref}</span>
-                    <span className="text-muted-foreground"> · {order.contact?.name || order.contact?.phone || t("unknownCustomer")}</span>
+                    <span className="font-medium">{order.contact?.name || order.contact?.phone || t("unknownCustomer")}</span>
                   </button>
                 }
                 subtitle={
-                  <span className="inline-flex items-center gap-1.5">
+                  <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                    <span>{ref}</span>
                     {isStoreOrderSource(order.source) && <Badge variant="outline">{tSource(order.source)}</Badge>}
                     <span className="font-medium tabular-nums text-foreground">{money(order.total_minor ?? order.subtotal_minor, order.currency)}</span>
                     <StateBadge tone={FULFILMENT_TONE[ful]}>{ts(`ful.${ful}`)}</StateBadge>
-                    <StateBadge tone={PAYMENT_TONE[pay]}>{ts(`pay.${pay}`)}</StateBadge>
+                    {!closedUnpaid(order) && <StateBadge tone={PAYMENT_TONE[pay]}>{ts(`pay.${pay}`)}</StateBadge>}
                     {order.cod_confirmation && (
                       <StateBadge tone={COD_CONFIRM_TONE[order.cod_confirmation]}>{t(`cod.confirmation.${order.cod_confirmation}`)}</StateBadge>
                     )}
@@ -430,7 +427,7 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
                       </TableCell>
                     )}
                     <TableCell className="whitespace-nowrap">
-                      <span className="font-medium tabular-nums text-foreground">{ref}</span>
+                      <span className="font-medium text-foreground">{ref}</span>
                       {isStoreOrderSource(order.source) && <Badge variant="outline" className="ml-2">{tSource(order.source)}</Badge>}
                       <div className="text-xs text-muted-foreground">
                         {format.dateTime(new Date(order.created_at), { dateStyle: "medium" })}{!isStoreOrderSource(order.source) && <> · {tSource(order.source)}</>}
@@ -446,10 +443,12 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-col items-start gap-1">
-                        <StateBadge tone={PAYMENT_TONE[pay]}>{ts(`pay.${pay}`)}</StateBadge>
-                        <OrderRiskBadge risk={order.risk} />
-                        {order.cod_confirmation && (
-                          <StateBadge tone={COD_CONFIRM_TONE[order.cod_confirmation]}>{t(`cod.confirmation.${order.cod_confirmation}`)}</StateBadge>
+                        {!closedUnpaid(order) && <StateBadge tone={PAYMENT_TONE[pay]}>{ts(`pay.${pay}`)}</StateBadge>}
+                        {/* One coloured state per column: what else matters is a line under it. */}
+                        {order.cod_confirmation && <span className={cn("text-xs", order.cod_confirmation === "declined" ? "text-destructive" : "text-muted-foreground")}>{t(`cod.confirmation.${order.cod_confirmation}`)}</span>}
+                        {order.risk && order.risk.level !== "low" && (
+                          <span title={order.risk.reasons.map((r) => t(`risk.reasons.${r}`)).join("\n") || undefined}
+                            className={cn("text-xs", order.risk.level === "high" ? "text-destructive" : "text-muted-foreground")}>{t(`risk.level.${order.risk.level}`)}</span>
                         )}
                       </div>
                     </TableCell>
@@ -467,8 +466,7 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
 
       {!loading && !failed && orders.length > 0 && (
         <p className="text-xs text-muted-foreground">
-          {total !== null ? tl("shownOf", { shown: orders.length, total }) : ts("shown", { count: orders.length })}{" "}
-          <Link href="/commerce/payments" className="text-primary hover:underline">{ts("seePayments")}</Link>
+          {total !== null ? tl("shownOf", { shown: orders.length, total }) : ts("shown", { count: orders.length })}
         </p>
       )}
 
@@ -489,6 +487,11 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
   );
 }
 
+/** The printable packing slips in a new tab (the browser prints them). */
+function openPackingSlips(ids: string[], prices: boolean) {
+  window.open(`/api/commerce/packing-slips?ids=${ids.join(",")}${prices ? "&prices=1" : ""}`, "_blank", "noopener");
+}
+
 /** A row's actions: open, the next step, payment link, record payment, send update, refund and cancel (each opens the order). */
 function OrderRowMenu({ order, offer: { step, menu }, onOpenOrder }: {
   order: OrderListItem;
@@ -496,6 +499,7 @@ function OrderRowMenu({ order, offer: { step, menu }, onOpenOrder }: {
   onOpenOrder: (id: string, intent?: OrderIntent | null) => void;
 }) {
   const ts = useTranslations("Sales.orders");
+  const tp = useTranslations("Commerce.packingSlip");
   const ref = orderRef(order);
   return (
     <DropdownMenu>
@@ -505,6 +509,7 @@ function OrderRowMenu({ order, offer: { step, menu }, onOpenOrder }: {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuItem onClick={() => onOpenOrder(order.id)}><Eye className="h-4 w-4" /> {ts("openOrder")}</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => openPackingSlips([order.id], false)}><FileText className="h-4 w-4" /> {tp("action")}</DropdownMenuItem>
         {step && <DropdownMenuItem onClick={() => onOpenOrder(order.id, "step")}><Truck className="h-4 w-4" /> {ts(`next.${step}`)}</DropdownMenuItem>}
         {menu.includes("link") && (
           <DropdownMenuItem onClick={() => onOpenOrder(order.id, "link")}><Link2 className="h-4 w-4" /> {ts("sendPaymentLink")}</DropdownMenuItem>

@@ -67,7 +67,7 @@ export function SendStorefrontLinkDialog({ open, onOpenChange, conversationId }:
     }
   }
 
-  const label = "text-muted-foreground block px-1 pb-1 text-[11px] font-semibold tracking-wide uppercase";
+  const label = "text-muted-foreground block px-1 pb-1 text-xs font-semibold";
   const purposes = [
     { value: "shop" as const, icon: Store, text: t("purposeShop") },
     { value: "status" as const, icon: Package, text: t("purposeStatus") },

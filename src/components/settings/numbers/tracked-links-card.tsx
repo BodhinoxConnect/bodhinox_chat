@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { OptionSelect } from '@/components/ui/option-select';
 import { PageLoading } from '@/components/ui/page-loading';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { authFetch, createAuthClient } from '@/lib/auth/client';
@@ -27,7 +27,7 @@ import { chatButtonSnippet, waMeDigits } from '@/lib/whatsapp/chat-link';
 import type { AccountMember } from '@/types';
 import type { WhatsAppNumberDto } from '@/lib/whatsapp/number-admin';
 import { openInNewTab } from '../billing/open-tab';
-import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu } from '../settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsSheetFooter } from '../settings-row';
 import { numberLabel } from './use-whatsapp-numbers';
 import { downloadPng, saveBlob } from './whatsapp-link-card';
 
@@ -372,9 +372,9 @@ export function TrackedLinkForm({ draft, numbers, tags, savedTagName, people, sa
         </div>
         {draft.assign && <AssignModeField value={draft.mode} onChange={(mode) => onChange({ ...draft, mode })} />}
       </div>
-      <SheetFooter className="flex-row justify-end p-0">
+      <SettingsSheetFooter cancel>
         <Button disabled={busy || !draft.name.trim() || !known} onClick={onSave}>{t(draft.id ? 'save' : 'create')}</Button>
-      </SheetFooter>
+      </SettingsSheetFooter>
     </>
   );
 }
@@ -399,9 +399,9 @@ export function BulkLinksForm({ draft, numbers, busy, onChange, onSave }: {
         <AssignModeField value={draft.mode} onChange={(mode) => onChange({ ...draft, mode })} />
         <p className="text-xs text-muted-foreground">{t('assignHint')}</p>
       </div>
-      <SheetFooter className="flex-row justify-end p-0">
+      <SettingsSheetFooter cancel>
         <Button disabled={busy || !numbers.some((n) => n.id === draft.numberId)} onClick={onSave}>{t('bulk.create')}</Button>
-      </SheetFooter>
+      </SettingsSheetFooter>
     </>
   );
 }

@@ -13,11 +13,11 @@ import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { FormRow, FormRows } from "@/components/ui/form-rows";
+import { OptionSelect } from "@/components/ui/option-select";
 import { Textarea } from "@/components/ui/textarea";
 import { MoneyError } from "@/lib/commerce/money";
 import { formatMoney } from "@/lib/format/money";
@@ -100,43 +100,29 @@ export function RefundDialog({ payment, open, onOpenChange, onRequested, default
           <SheetDescription>{t("description", { amount: formatMoney(payment.refundable_minor, payment.currency, { locale }) })}</SheetDescription>
         </SheetHeader>
         <div className="flex-1 space-y-4 overflow-y-auto px-4 pb-4">
-        <div className="space-y-3">
+          <FormRows>
+            <FormRow label={t("amount", { currency: payment.currency })} htmlFor="refund-amount">
+              <Input id="refund-amount" inputMode="decimal" value={amount} maxLength={20} className="w-40 max-w-full border-transparent bg-card text-right tabular-nums" onChange={(e) => setAmount(e.target.value)} />
+            </FormRow>
+            <FormRow label={t("reason")}>
+              <OptionSelect fit aria-label={t("reason")} value={reason} onValueChange={(v) => setReason(v as RefundReason)}
+                options={REFUND_REASONS.map((r) => ({ value: r, label: t(`reasons.${r}`) }))} />
+            </FormRow>
+            {payment.order_id && (
+              <FormRow label={t("toStoreCredit")} help={t("toStoreCreditHelp")}>
+                <Switch aria-label={t("toStoreCredit")} checked={toStoreCredit} onCheckedChange={setToStoreCredit} />
+              </FormRow>
+            )}
+            {payment.order_id && (
+              <FormRow label={t("restock")} help={t("restockHelp")}>
+                <Switch aria-label={t("restock")} checked={restock} onCheckedChange={setRestockChoice} />
+              </FormRow>
+            )}
+          </FormRows>
           <div>
-            <Label htmlFor="refund-amount" className="mb-1 block text-xs text-muted-foreground">{t("amount", { currency: payment.currency })}</Label>
-            <Input id="refund-amount" inputMode="decimal" value={amount} maxLength={20} onChange={(e) => setAmount(e.target.value)} />
-          </div>
-          <div>
-            <Label className="mb-1 block text-xs text-muted-foreground">{t("reason")}</Label>
-            <Select value={reason} items={REFUND_REASONS.map((r) => ({ value: r, label: t(`reasons.${r}`) }))} onValueChange={(v) => v && setReason(v as RefundReason)}>
-              <SelectTrigger className="w-full" aria-label={t("reason")}><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {REFUND_REASONS.map((r) => <SelectItem key={r} value={r}>{t(`reasons.${r}`)}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-          <div>
-            <Label htmlFor="refund-note" className="mb-1 block text-xs text-muted-foreground">{t("note")}</Label>
+            <label htmlFor="refund-note" className="block px-1 pb-1.5 text-[13px] font-semibold text-foreground">{t("note")}</label>
             <Textarea id="refund-note" value={note} maxLength={500} rows={2} onChange={(e) => setNote(e.target.value)} />
           </div>
-          {payment.order_id && (
-            <label className="flex items-start gap-2 text-sm">
-              <Checkbox checked={toStoreCredit} onCheckedChange={(v) => setToStoreCredit(v === true)} />
-              <span>
-                {t("toStoreCredit")}
-                <span className="block text-xs text-muted-foreground">{t("toStoreCreditHelp")}</span>
-              </span>
-            </label>
-          )}
-          {payment.order_id && (
-            <label className="flex items-start gap-2 text-sm">
-              <Checkbox checked={restock} onCheckedChange={(v) => setRestockChoice(v === true)} />
-              <span>
-                {t("restock")}
-                <span className="block text-xs text-muted-foreground">{t("restockHelp")}</span>
-              </span>
-            </label>
-          )}
-        </div>
         </div>
         <SheetFooter className="border-t border-border sm:flex-row sm:justify-end">
           <Button variant="outline" onClick={() => onOpenChange(false)}>{t("cancel")}</Button>

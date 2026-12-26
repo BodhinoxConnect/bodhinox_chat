@@ -2,14 +2,17 @@
 // Signed out: phone and WhatsApp code. Signed in: this buyer's own orders in
 // this shop, newest first. Personal, so never indexed and never cached.
 import type { Metadata } from 'next';
+import Link from '@/components/shop-public/shop-nav';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { AccountHome } from '@/components/shop-public/account-orders';
 import { AccountSignIn } from '@/components/shop-public/account-sign-in';
 import { getShop } from '@/components/shop-public/load';
+import { PageSections } from '@/components/shop-public/page-sections';
 import { listOrdersTx, readAsCustomer } from '@/lib/commerce/shop-customer';
 import { accountPage, CUSTOMER_COOKIE } from '@/lib/commerce/shop-customer-cookie';
+import { moduleOf } from '@/lib/commerce/shop-sections';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,6 +29,20 @@ export default async function ShopAccountPage({ params, searchParams }: Props) {
   const page = accountPage((await searchParams).page);
   const result = await readAsCustomer(handle, (await cookies()).get(CUSTOMER_COOKIE)?.value, (tx, customer) => listOrdersTx(tx, customer, page));
   if (!result) notFound();
-  if (!result.customer) return <AccountSignIn handle={shop.handle} available={shop.ordering.otp} />;
-  return <AccountHome handle={shop.handle} phoneMasked={result.customer.phoneMasked} data={result.value} locale={await getLocale()} timeZone={shop.timeZone} />;
+  return (
+    <>
+      <PageSections handle={handle} page="account" above />
+      {result.customer
+        ? <AccountHome handle={shop.handle} phoneMasked={result.customer.phoneMasked} data={result.value} locale={await getLocale()} timeZone={shop.timeZone} />
+        : <AccountSignIn handle={shop.handle} available={shop.ordering.otp} />}
+      {moduleOf(shop.modules, 'save_button').on && (
+        <p className="mx-auto mt-4 w-full max-w-2xl">
+          <Link href={`/s/${shop.handle}/wishlist`} prefetch={false} className="inline-flex min-h-11 items-center text-sm underline underline-offset-4">
+            {(await getTranslations('ShopPublic'))('wishlist.view')}
+          </Link>
+        </p>
+      )}
+      <PageSections handle={handle} page="account" />
+    </>
+  );
 }

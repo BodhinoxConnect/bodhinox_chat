@@ -42,7 +42,7 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
   const t = useTranslations('Broadcasts.wizard');
   const tc = useTranslations('Campaigns.sendControls');
   // Writing a template is an admin action (the draft and submit routes require it).
-  const canCreate = useCan('edit-settings');
+  const canCreate = useCan('edit-settings', 'templates');
   const [query, setQuery] = useState('');
   // Every row of the account: approved ones are listed to pick, the rest only once written here.
   const [rows, setRows] = useState<MessageTemplate[]>([]);
@@ -173,7 +173,7 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
               return (
                 <li key={tpl.id} className="flex items-center justify-between gap-2 rounded-lg bg-card px-3 py-2">
                   <span className="min-w-0 truncate font-mono text-[13px] text-foreground">{tpl.name}</span>
-                  <span className={cn('shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium', status?.classes)}>
+                  <span className={cn('shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium', status?.classes)}>
                     {status?.label ?? tpl.status}
                   </span>
                 </li>
@@ -209,7 +209,7 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
             onChange={(e) => setQuery(e.target.value)}
             placeholder={tc('templateSearch')}
             aria-label={tc('templateSearch')}
-            className="h-11 pl-9"
+            className="h-11 pl-9 max-lg:bg-muted!"
           />
         </div>
         {shown.length === 0 && (
@@ -237,24 +237,24 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
                 className={`flex flex-col gap-3 rounded-xl border p-4 text-left transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 ${
                   isSelected
                     ? 'border-primary bg-primary/10'
-                    : 'border-border bg-card hover:bg-muted/60'
+                    : 'border-border hover:bg-muted/60'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <h3 className="min-w-0 truncate font-mono text-[13px] font-semibold text-foreground">{template.name}</h3>
                   <span
-                    className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${catColor}`}
+                    className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium ${catColor}`}
                   >
                     {template.category}
                   </span>
                 </div>
                 <p className="line-clamp-3 text-xs text-muted-foreground">{template.body_text}</p>
                 {refused && (
-                  <p id={`tpl-refused-${template.id}`} className="text-[11px] text-amber-700 dark:text-amber-400">
+                  <p id={`tpl-refused-${template.id}`} className="text-xs text-amber-700 dark:text-amber-400">
                     {templateKindOf(template) === 'authentication' ? t('chooseTemplate.authNotForCampaigns') : refused}
                   </p>
                 )}
-                <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <span>{template.language ?? 'en_US'}</span>
                   {/* Approved templates carry no chip; one in review says so. */}
                   {template.status === 'PENDING' && (

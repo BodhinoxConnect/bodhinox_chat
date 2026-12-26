@@ -5,7 +5,7 @@ Requirement ids: SEC-01, SEC-04. Env var names only; no secrets, tenant ids or c
 **Scope.** This runbook covers workspace data export, workspace deletion, and requests from end customers (the workspace's contacts).
 
 **Detection.**
-- A workspace owner asks through Settings → Privacy & access, or by email.
+- A workspace owner asks through Settings → General → Delete workspace, or by email.
 - An end customer writes to the workspace or to Bodhinox.
 - Log every request in the request log (below) on the day it arrives.
 
@@ -38,21 +38,24 @@ The export includes `crm_record_links` (v2.1-h) when the workspace has at least 
 - **Access or export:** a workspace admin can view the contact's record and conversation in the inbox. There is no per-contact export. Prepare the extract manually from the inbox and contact page, and send it through the workspace.
 - **Erasure:**
   - Use **Erase all data** (contacts page → delete dialog, admins and owners; `POST /api/contacts/{id}/erase`). The request is audited (`contact.erasure_requested`) and queued before it is acknowledged. The worker's `contact.erase` job (`src/lib/privacy/contact-erasure.ts`) then removes:
-    - the media files the customer sent (mirrored inbound media; library files stay);
-    - processed raw WhatsApp webhook copies naming the number, on phone numbers no other workspace has ever had a row for (receipts carry no workspace id; on a number that moved between workspaces they are left to the 30-day retention sweep);
+    - the media files the customer sent (mirrored inbound media; library files stay), also when staff forwarded them to other chats (A01) or the customer had deleted the message first: the copies there then show the file as unavailable. A caption or text that was forwarded stays in those chats as a message of the business. Erasing somebody who only received a forwarded copy keeps the file of its sender. After an erasure the realtime rows of other chats can still name the file (not hold it) for up to 7 days, and a chat export prepared before it keeps the file for up to 24 hours;
+    - processed raw WhatsApp webhook copies naming the number, on phone numbers no other workspace has ever had a row for (receipts carry no workspace id; on a number that moved between workspaces they are left to the 7-day retention sweep);
     - mentions of the contact's id or number (as a whole token) in this workspace's finished job payloads, and its pending outbound webhook deliveries that name the contact's id;
+    - `instagram.comment_received` webhook deliveries that name one of the contact's Instagram ids (also the second id Unified Login uses for commenters), whatever their status; one being sent at that moment may still arrive, and is not tried again. The raw Instagram webhook receipts, which also hold the comment text and username, are **not** removed: the retention sweep deletes them 7 days after they arrived;
     - campaign parameters and errors, flow variables, automation logs and pending-step context;
+    - the stored results of its sends and AI steps (`outbound_intents.result`: details an AI goal found, AI reply texts, values from an API step, message ids). The rows stay with their key and state, so nothing is sent a second time and an unclear send still waits for review. The key can still hold the provider's id of the message; `accepted` and `failed` rows go 30 days after their last change (the erasure is one), and closing an unclear one in Needs review starts that time;
     - ad-lead answers (kept as an `erased` tombstone so Meta cannot re-import them), unanswered AI questions, tasks about the contact, their chats or their deals (a task of an appointment stays with it, without its note and contact link; its title stays, so reword one that names the customer), WhatsApp form sessions and answers, notifications and realtime event copies;
+    - the contact's number where somebody typed it in a website pop-up and never sent the code (v2.2-f; a code that was sent holds no number, and the row itself goes 30 days after the code expires);
     - the workspace's finished message log exports: downloads are refused at once and the hourly report sweep deletes the files (best effort: if that step fails, the worker logs `message log exports not expired` and the files end at their own 7 days). A copy someone already downloaded is outside the product;
     - finally the contact itself, with its conversations, messages, notes, tags, list memberships and channel identities.
   - The job writes `contact.erased` to the audit log with counts only. Check it before telling the customer the erasure is complete.
   - **Kept, with the contact link cleared:** orders, payments, payment links, appointments and coupon redemptions (financial and business records). Record these as retained, with the legal reason (for example, tax records).
   - A plain **Delete** (agents and above, also bulk and the data gateway) removes the contact row and what cascades from it only. Do not use it for an erasure request.
-  - Unprocessed webhook receipts are left alone; processed copies older than 30 days are deleted by the retention sweep anyway.
+  - Unprocessed webhook receipts are left alone; processed copies older than 7 days are deleted by the retention sweep anyway.
 - **Opt-out:** this is recorded on `contacts.opted_out_at` when the customer sends an English stop keyword (`src/lib/contacts/consent.ts`). Other languages need a manual opt-out by an agent.
 - **Gap:** there is no opt-in evidence record. "Prove consent" requests cannot be answered from the product. This is listed in the pilot plan under "decide before live onboarding".
 
-**Retention (automatic).** The hourly `data.retention_sweep` job deletes done jobs after 30 days, failed jobs after 90, processed raw webhook receipts after 30 and realtime outbox events after 7 days. Pending jobs and unprocessed receipts are never deleted. It also clears the IP address on audit rows after 180 days, or at its next run once that person has deleted their account.
+**Retention (automatic).** The hourly `data.retention_sweep` job deletes done jobs after 30 days, failed jobs after 90, and processed raw webhook receipts and realtime outbox events after 7 days. Pending jobs and unprocessed receipts are never deleted. It also clears the IP address on audit rows after 180 days, or at its next run once that person has deleted their account.
 
 **Customer communication.** Confirm receipt, then confirm completion, stating what was deleted and what was retained and why. Do not include message content in emails.
 

@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Settings › Channels › WhatsApp (ie-a): quiet hours and the weekly limit for automated marketing messages
+ * Settings › WhatsApp › Conversations (ie-a): quiet hours and the weekly limit for automated marketing messages
  * (GET/PUT /api/account/send-guard). Nothing while SEND_GUARD_ENABLED is off. Members see the values; admins and
  * owners change them.
  */
@@ -20,9 +20,9 @@ import { authFetch } from '@/lib/auth/client';
 import type { SendGuardSettingsJson } from '@/lib/send-guard/settings';
 import { SettingsBlock, SettingsGroup, SettingsRow, SettingsSwitchRow } from './settings-row';
 
-export function SendGuardCard() {
+export function SendGuardCard({ className }: { className?: string }) {
   const data = useSendGuard();
-  return data ? <SendGuardForm data={data} /> : null;
+  return data ? <SendGuardForm data={data} className={className} /> : null;
 }
 
 /** The PUT body: an empty limit field is no limit; anything else is checked by the server. */
@@ -41,9 +41,9 @@ export function sendGuardErrorText(code: unknown): { key: 'invalidQuietHours' | 
   }
 }
 
-export function SendGuardForm({ data }: { data: SendGuardData }) {
+export function SendGuardForm({ data, className = 'mt-10' }: { data: SendGuardData; className?: string }) {
   const t = useTranslations('SettingsRedesign.sendGuard');
-  const canEdit = useCan('edit-settings');
+  const canEdit = useCan('edit-settings', 'settings');
   const [form, setForm] = useState(data.settings);
   const [limit, setLimit] = useState(data.settings.weekly_marketing_limit?.toString() ?? '');
   const [saving, setSaving] = useState(false);
@@ -81,7 +81,7 @@ export function SendGuardForm({ data }: { data: SendGuardData }) {
   );
 
   return (
-    <SettingsGroup id="send-guard" className="mt-10" title={t('title')}>
+    <SettingsGroup id="send-guard" className={className} title={t('title')}>
       <SettingsSwitchRow title={t('quietHours')} description={t('zoneNote', { zone: data.time_zone })}
         control={<Switch checked={form.quiet_hours_enabled} disabled={!editable} aria-label={t('quietHours')}
           onCheckedChange={(on) => set({ quiet_hours_enabled: on })} />} />

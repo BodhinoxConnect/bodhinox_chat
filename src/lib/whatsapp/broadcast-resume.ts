@@ -28,6 +28,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { campaignFailureTagEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import { sendSuppression, type ConsentState } from '@/lib/contacts/consent';
+import { isMediaHeaderKind } from '@/lib/whatsapp/media-header-types';
 import { RETRYABLE_RECIPIENT_FILTER } from '@/lib/whatsapp/send-refusal-codes';
 
 /** Which recipients a resume pass picks up. */
@@ -138,6 +139,8 @@ interface RecipientRow {
   template_params: unknown;
   click_token?: string | null;
   variant_id?: string | null;
+  header_media_url?: string | null;
+  header_media_checked_at?: string | Date | null;
   contact: RecipientContact | RecipientContact[] | null;
 }
 type RecipientContact = { phone?: string | null; wa_user_id?: string | null } & ConsentState;
@@ -172,7 +175,7 @@ export async function planBroadcastResume(
 ): Promise<ResumePlan> {
   const { data: broadcast, error: bcError } = await db
     .from('broadcasts')
-    .select('id, name, template_name, template_language, template_variables, whatsapp_config_id')
+    .select('id, name, template_name, template_language, template_variables, whatsapp_config_id, person_media_kind')
     .eq('id', broadcastId)
     .eq('account_id', accountId)
     .maybeSingle();
@@ -187,12 +190,12 @@ export async function planBroadcastResume(
     : await withTenant({ accountId, role: 'owner' }, (tx) => lostVersionUnavailable(tx, accountId, broadcastId), getWorkerPrisma());
   let query = db
     .from('broadcast_recipients')
-    .select('id, contact_id, template_params, click_token, variant_id, retry_generation, whatsapp_message_id, contact:contacts(phone,wa_user_id,opted_out_at,blocked_at)', { count: 'exact' })
+    .select('id, contact_id, template_params, click_token, variant_id, retry_generation, whatsapp_message_id, header_media_url, header_media_checked_at, contact:contacts(phone,wa_user_id,opted_out_at,blocked_at)', { count: 'exact' })
     .eq('broadcast_id', broadcastId)
     .in('status', statuses)
     // An uncertain send waits for staff to reconcile it; never resent blindly.
     .is('outcome_uncertain_at', null)
-    // Meta's final refusals for a person (131049 marketing limit, 131026 cannot receive) are not retried.
+    // Meta's final refusals for a person (131049 marketing limit, 131026 cannot receive) and our own skips are not retried.
     .or(RETRYABLE_RECIPIENT_FILTER);
   if (lostVersion) query = query.neq('variant_id', lostVersion);
   if (only) query = query.in('id', only);
@@ -317,6 +320,10 @@ export async function planBroadcastResume(
       throw new BroadcastError('internal', 'Campaign version missing', 500);
   }
 
+  // v3.1-a: each person has their own header file; one without a link is then never sent to.
+  const storedKind = (broadcast as { person_media_kind?: unknown }).person_media_kind;
+  const personMediaKind = isMediaHeaderKind(storedKind) ? storedKind : null;
+
   const plan: BroadcastPlan = {
     broadcastId,
     templateName: broadcast.template_name,
@@ -331,6 +338,7 @@ export async function planBroadcastResume(
       (broadcast.template_variables as Record<string, unknown> | null)?.[CAMPAIGN_SEND_EXTRAS_KEY]
     ),
     ...(versions ? { versions } : {}),
+    ...(personMediaKind ? { personMediaKind } : {}),
     planned: slice.map((row) => ({
       recipientRowId: row.id,
       phone: contactTarget(row) ?? '',
@@ -342,6 +350,7 @@ export async function planBroadcastResume(
       ...(row.variant_id ? { versionId: row.variant_id } : {}),
       ...(row.retry_generation ? { retryGeneration: row.retry_generation } : {}),
       ...(row.whatsapp_message_id ? { previousMessageId: row.whatsapp_message_id } : {}),
+      ...(personMediaKind ? { headerMediaUrl: row.header_media_url ?? null, mediaChecked: !!row.header_media_checked_at } : {}),
     })),
     rejected: 0,
   };

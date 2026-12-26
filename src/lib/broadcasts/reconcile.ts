@@ -40,7 +40,7 @@ export class ReconcileError extends Error {
 }
 
 /** A row counts as uncertain when flagged, or (rows written before the flag existed) by its error text. */
-const uncertainRow = Prisma.sql`r.status='failed' AND (r.outcome_uncertain_at IS NOT NULL OR r.error_message=${UNCERTAIN_SEND_MESSAGE})`;
+export const uncertainRow = Prisma.sql`r.status='failed' AND (r.outcome_uncertain_at IS NOT NULL OR r.error_message=${UNCERTAIN_SEND_MESSAGE})`;
 
 export interface UncertainRecipient {
   id: string;

@@ -5,6 +5,7 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { toErrorResponse } from '@/lib/auth/account';
 import { requirePermission } from '@/lib/auth/permissions';
 import { createCampaign, CAMPAIGN_LIMITS } from '@/lib/broadcasts/create-campaign';
+import { campaignTemplateRefusal } from '@/lib/whatsapp/template-team-gate-http';
 
 export const runtime='nodejs';
 async function readBody(request:Request):Promise<unknown>{
@@ -23,7 +24,12 @@ export async function POST(request:Request){
     if(!hasMinRole(session.role,'agent'))throw new ForbiddenError('Campaign creation requires an agent role');
     await assertMutation(request,session);
     await requirePermission({accountId:session.accountId,userId:session.userId,role:session.role},'campaigns.send');
-    const result=await createCampaign({accountId:session.accountId,userId:session.userId,role:session.role},await readBody(request));
+    const scope={accountId:session.accountId,userId:session.userId,role:session.role};
+    const body=await readBody(request);
+    // v3.1-d: a template limited to other teams, or being deleted, starts no campaign (version B of an A/B test too).
+    const refused=await campaignTemplateRefusal(scope,body);
+    if(refused)return refused;
+    const result=await createCampaign(scope,body);
     // A repeated request id answers 200 with the campaign it already created (same body as the first 202).
     return NextResponse.json({id:result.id},{status:result.duplicate?200:202,headers:{'Cache-Control':'no-store'}});
   }catch(error){return toErrorResponse(error);}

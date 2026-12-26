@@ -35,6 +35,9 @@ describe('parseAudienceFilter', () => {
     const sql = compileAudienceFilter(account, parseAudienceFilter({ conditions: [{ field: 'list', op: 'in_none', listIds: [tag] }] }));
     expect(sql.sql).toContain('NOT EXISTS(SELECT 1 FROM contact_list_members m WHERE m.account_id=');
     expect(sql.values).toContain(JSON.stringify([tag]));
+    // Only "not in" needs the check that every named list is filled (v3.1-b).
+    expect(sql.sql).toContain('l.freeze_state IS NOT NULL');
+    expect(compileAudienceFilter(account, parseAudienceFilter({ conditions: [{ field: 'list', op: 'in_any', listIds: [tag] }] })).sql).not.toContain('freeze_state');
   });
 
   it('compiles consent on record to a fixed condition and its opposite (v1.1-i)', () => {

@@ -7,14 +7,22 @@ import { useCallback, useEffect, useId, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { ROW_HAIRLINE } from '@/components/ai/kit/page-kit';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { groupedControl } from '@/components/ui/grouped-list';
 import { InlineError } from '@/components/ui/inline-error';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { BRAND_TONE_MAX, INSTRUCTION_MAX, LABEL_MAX, parseBrandTone, parsePromptInput, REWRITE_PROMPT_LIMIT } from '@/lib/ai/assist/rewrite-rules';
+import { cn } from '@/lib/utils';
 import { loadPrompts, removePrompt, savePrompt, type PromptFailure, type SavedPrompt } from './rewrite-prompts-api';
+
+/** A row under a feature, in the same group: it lines up with the feature's text, past its icon. */
+export const SUB_ROW = cn(ROW_HAIRLINE, 'not-first:before:start-14 ps-14 pe-4 py-2.5');
+/** A field with no box of its own, its text in line with the label. */
+const FIELD = cn(groupedControl, '-mx-2 w-[calc(100%+1rem)] px-2 md:text-[15px]');
 
 export function RewriteSettings({ brandTone, busy, onSaveTone }: {
   brandTone: string | null; busy: boolean; onSaveTone: (value: string | null) => Promise<boolean>;
@@ -46,14 +54,14 @@ export function RewriteSettings({ brandTone, busy, onSaveTone }: {
   };
 
   return (
-    <div className="mt-3 space-y-5 rounded-xl bg-muted/60 p-3">
+    <>
       <BrandToneEditor value={brandTone} busy={busy} onSave={onSaveTone} />
-      {failed && !prompts ? <InlineError message={t('loadFailed')} onRetry={() => void load()} /> : prompts && (
+      {failed && !prompts ? <div className={SUB_ROW}><InlineError message={t('loadFailed')} onRetry={() => void load()} /></div> : prompts && (
         <PromptList prompts={prompts} busy={working}
           onSave={(id, input) => finish(savePrompt(id, input), t('saved'))}
           onDelete={(id) => finish(removePrompt(id), t('deleted'))} />
       )}
-    </div>
+    </>
   );
 }
 
@@ -69,16 +77,16 @@ export function BrandToneEditor({ value, busy, onSave }: { value: string | null;
   }
   const parsed = parseBrandTone(text);
   return (
-    <div className="space-y-1.5">
+    <div className={cn(SUB_ROW, 'space-y-1')}>
       <Label htmlFor={id}>{t('brandToneLabel')}</Label>
-      <Textarea id={id} dir="auto" rows={2} value={text} maxLength={BRAND_TONE_MAX} placeholder={t('brandTonePlaceholder')} className="bg-card"
+      <Textarea id={id} dir="auto" rows={2} value={text} maxLength={BRAND_TONE_MAX} placeholder={t('brandTonePlaceholder')} className={FIELD}
         aria-invalid={parsed.ok ? undefined : true} aria-describedby={`${id}-help`} onChange={(e) => setText(e.target.value)} />
-      <p id={`${id}-help`} className="text-xs text-muted-foreground">
+      <p id={`${id}-help`} className="text-footnote text-muted-foreground">
         {parsed.ok ? t('brandToneHelp') : <span role="alert" className="text-destructive">{t('errors.invalid')}</span>}
       </p>
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={busy || !parsed.ok || parsed.value === value} onClick={() => { if (parsed.ok) void onSave(parsed.value); }}>{t('save')}</Button>
+      <div className="flex flex-wrap justify-end gap-2 pt-1">
         {value !== null && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void onSave(null)}>{t('clear')}</Button>}
+        <Button size="sm" disabled={busy || !parsed.ok || parsed.value === value} onClick={() => { if (parsed.ok) void onSave(parsed.value); }}>{t('save')}</Button>
       </div>
     </div>
   );
@@ -100,21 +108,21 @@ export function PromptList({ prompts, busy, onSave, onDelete }: {
   const full = prompts.length >= REWRITE_PROMPT_LIMIT;
   const input = editing && parsePromptInput(editing);
   return (
-    <div className="space-y-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-sm font-medium">{t('promptsTitle')}</p>
-          <p className="text-xs text-muted-foreground">{full ? t('limitReached') : t('promptsHelp')}</p>
+    <div className={cn(ROW_HAIRLINE, 'not-first:before:start-14')}>
+      <div className="flex flex-wrap items-start justify-between gap-2 py-2.5 ps-14 pe-4">
+        <div className="min-w-0 flex-1">
+          <p className="text-body font-medium">{t('promptsTitle')}</p>
+          <p className="text-footnote text-muted-foreground">{full ? t('limitReached') : t('promptsHelp')}</p>
         </div>
-        <span className="text-xs text-muted-foreground tabular-nums">{t('promptsCount', { n: prompts.length, max: REWRITE_PROMPT_LIMIT })}</span>
+        <span className="text-footnote text-muted-foreground tabular-nums">{t('promptsCount', { n: prompts.length, max: REWRITE_PROMPT_LIMIT })}</span>
       </div>
       {prompts.length > 0 && (
-        <ul className="divide-y divide-border rounded-lg border border-border bg-card">
+        <ul className={cn(ROW_HAIRLINE, 'not-first:before:start-14')}>
           {prompts.map((p) => (
-            <li key={p.id} className="flex items-center gap-1 px-3 py-2">
+            <li key={p.id} className={cn(SUB_ROW, 'flex items-center gap-1 pe-2')}>
               <span className="min-w-0 flex-1">
-                <strong dir="auto" className="block truncate text-[13px] font-medium">{p.label}</strong>
-                <small dir="auto" className="block truncate text-xs text-muted-foreground">{p.instruction}</small>
+                <strong dir="auto" className="block truncate text-subhead font-medium">{p.label}</strong>
+                <small dir="auto" className="block truncate text-footnote text-muted-foreground">{p.instruction}</small>
               </span>
               <Button size="icon-sm" variant="ghost" disabled={busy} aria-label={t('editPrompt', { label: p.label })}
                 onClick={() => setEditing({ id: p.id, label: p.label, instruction: p.instruction })}><Pencil aria-hidden /></Button>
@@ -125,27 +133,29 @@ export function PromptList({ prompts, busy, onSave, onDelete }: {
         </ul>
       )}
       {editing ? (
-        <form className="space-y-2.5 rounded-lg border border-border bg-card p-3" noValidate
+        <form className={cn(SUB_ROW, 'space-y-2.5')} noValidate
           onSubmit={async (e) => { e.preventDefault(); if (input && await onSave(editing.id, input)) setEditing(null); }}>
           <div className="space-y-1">
             <Label htmlFor={`${id}-label`}>{t('labelField')}</Label>
-            <Input id={`${id}-label`} dir="auto" autoFocus value={editing.label} maxLength={LABEL_MAX} onChange={(e) => setEditing({ ...editing, label: e.target.value })} />
+            <Input id={`${id}-label`} dir="auto" autoFocus value={editing.label} maxLength={LABEL_MAX} className={FIELD} onChange={(e) => setEditing({ ...editing, label: e.target.value })} />
           </div>
           <div className="space-y-1">
             <Label htmlFor={`${id}-instruction`}>{t('instructionField')}</Label>
-            <Textarea id={`${id}-instruction`} dir="auto" rows={2} value={editing.instruction} maxLength={INSTRUCTION_MAX} placeholder={t('instructionPlaceholder')}
+            <Textarea id={`${id}-instruction`} dir="auto" rows={2} value={editing.instruction} maxLength={INSTRUCTION_MAX} placeholder={t('instructionPlaceholder')} className={FIELD}
               onChange={(e) => setEditing({ ...editing, instruction: e.target.value })} />
           </div>
-          {!input && editing.label.trim() && editing.instruction.trim() && <p role="alert" className="text-xs text-destructive">{t('errors.invalid')}</p>}
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" size="sm" disabled={busy || !input}>{t('save')}</Button>
+          {!input && editing.label.trim() && editing.instruction.trim() && <p role="alert" className="text-footnote text-destructive">{t('errors.invalid')}</p>}
+          <div className="flex flex-wrap justify-end gap-2">
             <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(null)}>{tc('cancel')}</Button>
+            <Button type="submit" size="sm" disabled={busy || !input}>{t('save')}</Button>
           </div>
         </form>
       ) : (
-        <Button size="sm" variant="outline" disabled={busy || full} onClick={() => setEditing({ id: null, label: '', instruction: '' })}>
-          <Plus aria-hidden />{t('add')}
-        </Button>
+        <div className={cn(ROW_HAIRLINE, 'not-first:before:start-14')}>
+          <Button variant="ghost" className="h-auto min-h-11 w-full justify-start rounded-none ps-14 pe-4 text-primary hover:text-primary focus-visible:ring-inset" disabled={busy || full} onClick={() => setEditing({ id: null, label: '', instruction: '' })}>
+            <Plus aria-hidden /><span className="text-body">{t('add')}</span>
+          </Button>
+        </div>
       )}
       <ConfirmDialog
         open={deleting !== null}

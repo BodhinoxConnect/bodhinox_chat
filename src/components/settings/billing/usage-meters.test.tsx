@@ -33,10 +33,11 @@ describe('UsageMeters', () => {
     expect(html).toContain('Settings.plan.meters.how.inbound');
   });
 
-  it('shows no policy line for an unlimited workspace (every workspace without a subscription)', () => {
+  it('shows no policy line for an unlimited workspace (every workspace without a subscription), and says so once', () => {
     const html = render(plan({}, { contacts: 50_000 }));
     expect(html).not.toContain('data-testid="policy-');
-    expect(html).toContain('Settings.plan.unlimited');
+    expect(html).toContain('50,000');
+    expect(html.split('Settings.plan.noLimitNote')).toHaveLength(2);
   });
 
   it('marks only the limits a platform admin adjusted for this workspace', () => {

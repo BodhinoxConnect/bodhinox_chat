@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { isReportFileResponse, needsSignIn } from './report-download';
+import { isReportFileResponse, needsSignIn, XLSX_CONTENT_TYPE } from './report-download';
 
 const response = (status: number, type: string, redirected = false) =>
   Object.defineProperty(new Response('x', { status, headers: { 'content-type': type } }), 'redirected', { value: redirected });
 
 describe('shared report download', () => {
-  it('saves only a PDF or CSV answered directly', () => {
+  it('saves only a PDF, CSV or Excel file answered directly', () => {
     expect(isReportFileResponse(response(200, 'application/pdf'))).toBe(true);
     expect(isReportFileResponse(response(200, 'text/csv; charset=utf-8'))).toBe(true);
+    expect(isReportFileResponse(response(200, XLSX_CONTENT_TYPE))).toBe(true);
+    expect(isReportFileResponse(response(200, XLSX_CONTENT_TYPE, true))).toBe(false);
     // The sign-in page reached through a followed redirect is not the report.
     expect(isReportFileResponse(response(200, 'text/html; charset=utf-8', true))).toBe(false);
     expect(isReportFileResponse(response(200, 'application/pdf', true))).toBe(false);

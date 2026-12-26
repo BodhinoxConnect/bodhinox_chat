@@ -25,14 +25,14 @@ const BLOCKS: Record<OptOutBlocks, 'blocksMarketing' | 'blocksMarketingUtility' 
   marketing: 'blocksMarketing', marketing_and_utility: 'blocksMarketingUtility', all_automated: 'blocksAllAutomated',
 };
 
-export function ConsentPolicySection() {
+export function ConsentPolicySection({ className = 'mt-10' }: { className?: string } = {}) {
   const policy = useConsentPolicy();
-  return policy ? <PolicyForm initial={policy} /> : null;
+  return policy ? <PolicyForm initial={policy} className={className} /> : null;
 }
 
-function PolicyForm({ initial }: { initial: ConsentPolicy }) {
+function PolicyForm({ initial, className }: { initial: ConsentPolicy; className: string }) {
   const t = useTranslations('SettingsRedesign.consentKeywords');
-  const canEdit = useCan('edit-settings');
+  const canEdit = useCan('edit-settings', 'contacts');
   const [form, setForm] = useState(initial);
   const [saving, setSaving] = useState(false);
   const editable = canEdit && !saving;
@@ -61,7 +61,7 @@ function PolicyForm({ initial }: { initial: ConsentPolicy }) {
   };
 
   return (
-    <SettingsGroup id="consent-policy" className="mt-10" title={t('policyTitle')} footer={t('optOutBlocksHelp')}>
+    <SettingsGroup id="consent-policy" className={className} title={t('policyTitle')} footer={t('optOutBlocksHelp')}>
       <SettingsRow label={t('optOutBlocks')} htmlFor="consent-opt-out-blocks">
         <OptionSelect id="consent-opt-out-blocks" aria-label={t('optOutBlocks')} value={form.opt_out_blocks} disabled={!editable}
           onValueChange={(value) => setForm((current) => ({ ...current, opt_out_blocks: value as OptOutBlocks }))}

@@ -1,5 +1,5 @@
-// Bulk inbox actions (batch 7): assign, resolve, label, mark read or mark
-// unread the conversations ticked in the list, or every conversation matching the list's
+// Bulk inbox actions (batch 7): assign, resolve, label, mark read, mark
+// unread, mute or unmute for the member alone (A01, while INBOX_CHAT_TOOLS_ENABLED is on), archive or unarchive (v3.0-a, while INBOX_ARCHIVE_ENABLED is on) the conversations ticked in the list, or every conversation matching the list's
 // filter (at most MAX_BULK_CONVERSATIONS). The targets are worked out once,
 // through the member's visibility, then changed in chunks of BULK_CHUNK, each
 // in its own tenant transaction with its own audit row, so one request never
@@ -11,15 +11,21 @@
 import { z } from 'zod';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import {
+  archiveConversations,
   assignConversations,
   labelConversations,
   markConversationsUnread,
-  resolveConversations,
+  resolveWithFollowUps,
 } from './conversation-actions';
 import { matchingConversationIds } from './conversation-list';
+import { chatToolsEnabled } from './chat-tools-flag';
+import { changeMemberState } from './member-state';
+import { inboxArchiveEnabled } from './resolve-flags';
 import { webchatEnabled } from '@/lib/webchat/config';
-import { parseListQuery } from './inbox-filters';
+import { inboxFiltersV2Enabled } from './filters-v2-flag';
+import { hasV2ListParams, parseListQuery } from './inbox-filters';
 import { conversationVisible } from './visibility-sql';
+import { ownerFromAssignment } from '@/lib/contacts/owner-auto';
 import { queueReadReceipts } from '@/lib/whatsapp/read-receipts';
 
 /** The most conversations one "every conversation matching" action reaches. */
@@ -38,6 +44,10 @@ const bulkSchema = z.object({
     z.object({ type: z.literal('label'), labelId: uuid }).strict(),
     z.object({ type: z.literal('read') }).strict(),
     z.object({ type: z.literal('unread') }).strict(),
+    z.object({ type: z.literal('archive') }).strict(),
+    z.object({ type: z.literal('unarchive') }).strict(),
+    z.object({ type: z.literal('mute') }).strict(),
+    z.object({ type: z.literal('unmute') }).strict(),
   ]),
   target: z.union([
     z.object({ ids: z.array(uuid).min(1).max(MAX_BULK_IDS) }).strict(),
@@ -68,6 +78,8 @@ export async function bulkConversationAction(ctx: Actor, input: unknown): Promis
   const parsed = bulkSchema.safeParse(input);
   if (!parsed.success) throw new BulkConversationError('invalid_request');
   const { action, target } = parsed.data;
+  if ((action.type === 'archive' || action.type === 'unarchive') && !inboxArchiveEnabled()) throw new BulkConversationError('invalid_request');
+  if ((action.type === 'mute' || action.type === 'unmute') && !chatToolsEnabled()) throw new BulkConversationError('invalid_request');
 
   const { ids, refusedIds } = await withTenant(ctx, async (tx) => {
     if ('ids' in target) {
@@ -79,7 +91,11 @@ export async function bulkConversationAction(ctx: Actor, input: unknown): Promis
       const allowed = new Set(rows.map((row) => row.id));
       return { ids: wanted.filter((id) => allowed.has(id)), refusedIds: wanted.filter((id) => !allowed.has(id)) };
     }
-    const matching = await matchingConversationIds(tx, ctx, parseListQuery(new URLSearchParams(target.query), { webchat: webchatEnabled() }), MAX_BULK_CONVERSATIONS);
+    const params = new URLSearchParams(target.query);
+    // v3.0-b: a filter this server would ignore must never widen a bulk action (a tab left open while the switch went off).
+    if (!inboxFiltersV2Enabled() && hasV2ListParams(params)) throw new BulkConversationError('invalid_request');
+    const query = parseListQuery(params, { webchat: webchatEnabled(), filtersV2: inboxFiltersV2Enabled() });
+    const matching = await matchingConversationIds(tx, ctx, query, MAX_BULK_CONVERSATIONS);
     if (matching.length > MAX_BULK_CONVERSATIONS) throw new BulkConversationError('too_many', 400, matching.length);
     return { ids: matching, refusedIds: [] as string[] };
   });
@@ -95,11 +111,13 @@ export async function bulkConversationAction(ctx: Actor, input: unknown): Promis
           // conversations trigger skips while app.bulk_action is on for this transaction).
           if (ids.length > 1) await tx.$executeRaw`SELECT set_config('app.bulk_action', 'on', true)`;
           changedIds = await assignConversations(tx, ctx.accountId, chunk, action.agentId);
+          if (action.agentId) await ownerFromAssignment(tx, ctx, changedIds, action.agentId);
           break;
         case 'resolve':
           // v1.2-c: closing several chats at once sends no conversation.closed webhooks.
           if (ids.length > 1) await tx.$executeRaw`SELECT set_config('app.bulk_action', 'on', true)`;
-          changedIds = await resolveConversations(tx, ctx.accountId, chunk);
+          // v3.0-a: also hands the chats back to the bot (when on); it never queues AI summaries, even for one chat.
+          changedIds = (await resolveWithFollowUps(tx, ctx.accountId, chunk, { bulk: true })).changed;
           break;
         case 'label':
           changedIds = await labelConversations(tx, ctx.accountId, chunk, action.labelId);
@@ -109,7 +127,17 @@ export async function bulkConversationAction(ctx: Actor, input: unknown): Promis
           if (action.type === 'read') await queueReadReceipts(tx, ctx, chunk);
           changedIds = (await markConversationsUnread(tx, ctx.accountId, chunk, action.type === 'unread')).map((row) => row.id);
           break;
+        case 'archive':
+        case 'unarchive':
+          changedIds = await archiveConversations(tx, ctx.accountId, chunk, action.type === 'archive');
+          break;
+        case 'mute':
+        case 'unmute':
+          changedIds = await changeMemberState(tx, ctx, chunk, 'muted_at', action.type === 'mute');
+          break;
       }
+      // A01: a mute is the member's own setting, like the single mute, a star or a pin: no audit row, which admins would read.
+      if (action.type === 'mute' || action.type === 'unmute') return changedIds.length;
       const detail = {
         scope: 'ids' in target ? 'selected' : 'matching',
         requested: chunk.length,

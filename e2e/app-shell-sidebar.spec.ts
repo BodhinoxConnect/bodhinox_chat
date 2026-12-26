@@ -34,12 +34,11 @@ test('one Inbox and one AI entry; the sidebar collapses and stays collapsed', as
   await expect(page.getByTestId('sidebar-collapse')).toHaveAttribute('aria-expanded', 'true');
 });
 
-test('the AI page opens a tab from its link, including the assistant features', async ({ page }) => {
+test('an old assistant features link opens Settings › AI behaviour', async ({ page }) => {
   test.setTimeout(120_000);
   await login(page, fixtures().users.admin);
   await page.goto('/agents?tab=features');
-  // The old features link opens Setup, which holds the assistant features under Helpers.
-  await expect(page.getByRole('tab', { name: 'Setup' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(/\/settings\?tab=ai$/, { timeout: 60_000 });
   const features = page.getByRole('region', { name: 'Assistant features' });
   await expect(features.getByText('Help for your team inside the inbox.', { exact: false })).toBeVisible();
   await expect(features.getByRole('switch', { name: 'Suggested replies' })).toBeVisible();

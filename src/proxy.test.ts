@@ -15,12 +15,37 @@ vi.mock('@/lib/auth/session', () => ({
 vi.mock('@/lib/webchat/public-config', async (orig) => ({ ...(await orig<object>()), widgetGate: (...a: unknown[]) => mocks.gate(...a) }));
 import { proxy } from './proxy';
 import { ForbiddenError } from '@/lib/auth/errors';
+import { readRouteHeader, ROUTE_HEADER } from '@/lib/auth/route-header';
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.resolve.mockResolvedValue(null);
   mocks.enrollment.mockResolvedValue(null);
   mocks.mutation.mockResolvedValue(undefined);
   mocks.gate.mockResolvedValue(null);
+});
+describe('the address for code without the request (v3.2-a)', () => {
+  const forged = `${'a'.repeat(64)}./api/billing/subscription`;
+  beforeEach(() => vi.stubEnv('AUTH_JWT_PRIVATE_KEY', 'test-key'));
+  afterEach(() => vi.unstubAllEnvs());
+  it('is always ours on the forwarded request, also when the caller sent one', async () => {
+    mocks.resolve.mockResolvedValue({ userId: 'user' });
+    for (const path of ['/api/contacts', '/inbox', '/s/my-shop', '/api/public/booking/clinic', '/api/auth/session', '/pricing'])
+      for (const headers of [{}, { [ROUTE_HEADER]: forged }, { [ROUTE_HEADER.toUpperCase()]: forged }] as Record<string, string>[]) {
+        const response = await proxy(new NextRequest(`https://crm.test${path}?x=1`, { headers: { cookie: 'bnx_access=jwt', ...headers } }));
+        const sent = new Headers({ [ROUTE_HEADER]: response.headers.get(`x-middleware-request-${ROUTE_HEADER}`) ?? '' });
+        expect(readRouteHeader(sent), path).toBe(path);
+        expect(response.headers.get(ROUTE_HEADER)).toBeNull();
+      }
+  });
+  it('is dropped when it cannot be signed', async () => {
+    vi.stubEnv('AUTH_JWT_PRIVATE_KEY', '');
+    const response = await proxy(new NextRequest('https://crm.test/pricing', { headers: { [ROUTE_HEADER]: forged } }));
+    expect(response.headers.get('x-middleware-override-headers')).not.toContain(ROUTE_HEADER);
+  });
+  it('answers 403 on an API address the member\'s role has no access to', async () => {
+    mocks.resolve.mockRejectedValue(new ForbiddenError());
+    expect((await proxy(new NextRequest('https://crm.test/api/contacts', { headers: { cookie: 'bnx_access=jwt' } }))).status).toBe(403);
+  });
 });
 describe('proxy cookie protections', () => {
   it('redirects unauthenticated dashboard routes', async () => {
@@ -33,6 +58,11 @@ describe('proxy cookie protections', () => {
       expect(response.status, directory.name).toBe(307);
       expect(response.headers.get('location')).toContain('/login');
     }
+  });
+  it('a signed-out visitor to a ticket comes back to the tickets page after signing in (v2.2-e)', async () => {
+    const response = await proxy(new NextRequest('https://crm.test/tickets?ticket=t1'));
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe('https://crm.test/login?next=%2Ftickets');
   });
   it('allows a refresh-cookie shell without rotating tokens in a GET', async () => {
     const response = await proxy(
@@ -122,6 +152,16 @@ describe('proxy cookie protections', () => {
     const location = new URL(response.headers.get('location')!);
     expect(location.pathname).toBe('/login');
     expect(location.searchParams.get('next')).toBe(`/reports/shared/${id}`);
+  });
+});
+describe('public shop pages', () => {
+  it("passes the handle of the address on, over one sent by the client, and keeps the response header", async () => {
+    const response = await proxy(new NextRequest('https://crm.test/s/my-shop/no/such/page', { headers: { 'x-shop-handle': 'another-shop', 'accept-language': 'es' } }));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('x-middleware-request-x-shop-handle')).toBe('my-shop');
+    expect(response.headers.get('x-middleware-request-accept-language')).toBe('es');
+    expect(response.headers.get('x-shop-handle')).toBeNull();
+    expect(response.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
   });
 });
 describe('open-chat links keep their number through sign-in (v2.1-k)', () => {
@@ -413,6 +453,14 @@ describe('website chat widget and frame (v1.2-w4)', () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it('answers 404 for the loader while the switch is off and passes it through while on', async () => {
+    // v2.2-f: the pop-up script needs both switches.
+    for (const [chat, popups, exists] of [['true', '', false], ['', 'true', false], ['true', 'true', true]] as const) {
+      vi.stubEnv('WEBCHAT_ENABLED', chat);
+      vi.stubEnv('WEBCHAT_POPUPS_ENABLED', popups);
+      const response = await proxy(new NextRequest('https://crm.test/widget/popups-v1.js'));
+      expect(response.status === 404, `${chat}/${popups}`).toBe(!exists);
+      if (exists) expect(response.headers.get('location')).toBeNull();
+    }
     vi.stubEnv('WEBCHAT_ENABLED', '');
     const off = await proxy(new NextRequest('https://crm.test/widget/v1.js'));
     expect(off.status).toBe(404);

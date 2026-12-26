@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   writeQuiet: vi.fn(),
   writePreview: vi.fn(),
   policy: vi.fn(),
+  sound: vi.fn(),
   push: { on: false, available: false },
 }));
 vi.mock('@/lib/settings/member-preferences', () => ({
@@ -18,6 +19,7 @@ vi.mock('@/lib/settings/member-preferences', () => ({
 }));
 vi.mock('@/lib/notifications/push-preview', () => ({ pushPreviewEnabled: () => mocks.push.on, getPushPreviewPolicy: mocks.policy }));
 vi.mock('@/lib/notifications/web-push', () => ({ webPushAvailable: () => mocks.push.available }));
+vi.mock('@/lib/notifications/member-alert-defaults', () => ({ loadMessageSoundApplyingDefaults: mocks.sound }));
 vi.mock('@/lib/auth/account', () => ({
   getCurrentAccount: mocks.getCurrentAccount,
   toErrorResponse: (error: { status?: number }) => Response.json({ error: 'Denied' }, { status: error.status ?? 500 }),
@@ -167,4 +169,32 @@ it('names the failure summary card only while AUTOMATION_FAILURE_SUMMARY_ENABLED
       expect((await response.json()).failure_summary).toBe(expected);
   }
   vi.unstubAllEnvs();
+});
+
+const readAndSave = async () => [await GET(), await PUT(put({ preferences: [{ event: 'mention', in_app: true, email: false }] }))];
+
+it.each(['', '1', 'TRUE'])('neither reads nor names the message sound with MESSAGE_SOUND_ENABLED %j (v3.0-g)', async (value) => {
+  vi.stubEnv('MESSAGE_SOUND_ENABLED', value);
+  for (const response of await readAndSave()) expect(await response.json()).not.toHaveProperty('message_sound');
+  expect(mocks.sound).not.toHaveBeenCalled();
+});
+
+it('answers with the message sound while the switch is on, applying defaults before the preferences are read', async () => {
+  vi.stubEnv('MESSAGE_SOUND_ENABLED', 'true');
+  mocks.sound.mockResolvedValue({ enabled: true, volume: 40 });
+  for (const response of await readAndSave()) expect((await response.json()).message_sound).toEqual({ enabled: true, volume: 40 });
+  expect(mocks.sound).toHaveBeenCalledWith({ accountId: 'tenant-a', userId: 'user-a', role: 'viewer' });
+  expect(mocks.sound.mock.invocationCallOrder[0]).toBeLessThan(mocks.get.mock.invocationCallOrder[0]);
+});
+
+it('still answers when the message sound cannot be loaded, and logs a fixed text only', async () => {
+  vi.stubEnv('MESSAGE_SOUND_ENABLED', 'true');
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  mocks.sound.mockRejectedValue(new Error('secret detail'));
+  for (const response of await readAndSave()) {
+    expect(response.status).toBe(200);
+    expect(await response.json()).not.toHaveProperty('message_sound');
+  }
+  expect(log.mock.calls).toEqual([['[message-sound] load failed'], ['[message-sound] load failed']]);
+  log.mockRestore();
 });

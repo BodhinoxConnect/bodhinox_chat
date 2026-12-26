@@ -3,13 +3,13 @@
 /**
  * Analytics > Reports: the saved report library. Build a named report (pick
  * metrics, a grouping, a channel, a range and a file type), find it by name,
- * open a preview table, export it as CSV or PDF, edit, duplicate or delete it,
+ * open a preview table, export it as CSV, PDF or Excel, edit, duplicate or delete it,
  * and email it on a schedule from the badge on its row (how often, any time to
  * the minute, admins and owners as recipients; "Stop sending" removes it).
  * Admins and owners only, as every report.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { CalendarClock, Download, FileText, Mail, MoreHorizontal, Plus, Search } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
@@ -33,8 +33,14 @@ import {
   type SavedGroup, type SavedMetric, type SavedReportDefinition,
 } from '@/lib/analytics/saved-report-shape';
 import { useDuration } from '@/components/analytics/shared';
+import { BarList, CHART_COLORS, XYChart } from '@/components/analytics/insights/charts';
+import { useAxisDuration } from '@/components/analytics/insights/format';
+import { MiniToggle } from '@/components/analytics/insights/parts';
+import { OptionSelect } from '@/components/ui/option-select';
 import { saveBlob } from '@/components/analytics/insights/csv';
+import { REPORT_FORMATS, type ReportFormat } from '@/lib/analytics/report-kinds';
 import { cn } from '@/lib/utils';
+import { DatePicker, TimePicker } from '@/components/ui/date-picker';
 
 type Cadence = 'daily' | 'weekly' | 'monthly';
 interface ScheduleView {
@@ -53,13 +59,14 @@ export interface SavedReportView extends SavedReportDefinition {
 interface PreviewView {
   group: SavedGroup;
   metrics: SavedMetric[];
-  rows: { key: string; name: string | null; values: Partial<Record<SavedMetric, number | null>> }[];
+  rows: { key: string; name: string | null; values: Partial<Record<SavedMetric, number | null>>; firstResponseOpen?: number | null }[];
   range: { startDay: string; endDay: string; days: number; timezone: string };
 }
 interface Member { user_id: string; full_name: string; role: string; email?: string | null }
 
 const field = 'grid gap-1.5 text-xs font-medium text-muted-foreground';
 const fieldTrigger = 'min-h-11 w-full sm:min-h-9';
+const FORMAT_LABELS: Record<ReportFormat, string> = { csv: 'CSV', pdf: 'PDF', xlsx: 'Excel' };
 const CADENCES = ['daily', 'weekly', 'monthly'] as const;
 
 async function json<T>(response: Response): Promise<T & { error?: string }> {
@@ -72,6 +79,8 @@ export function SavedReports({ buildRequest = null }: { buildRequest?: object | 
   const format = useFormatter();
   const confirm = useConfirm();
   const [reports, setReports] = useState<SavedReportView[] | null>(null);
+  /** The file types on offer, from the server (Excel only while it is on). */
+  const [formats, setFormats] = useState<readonly ReportFormat[]>(REPORT_FORMATS);
   const [failed, setFailed] = useState(false);
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<SavedReportView | 'new' | null>(null);
@@ -87,7 +96,9 @@ export function SavedReports({ buildRequest = null }: { buildRequest?: object | 
     try {
       const res = await authFetch('/api/analytics/saved-reports', { cache: 'no-store' });
       if (!res.ok) throw new Error('load');
-      setReports((await json<{ reports: SavedReportView[] }>(res)).reports);
+      const body = await json<{ reports: SavedReportView[]; formats?: ReportFormat[] }>(res);
+      setReports(body.reports);
+      setFormats(body.formats ?? REPORT_FORMATS);
       setFailed(false);
     } catch {
       setFailed(true);
@@ -136,18 +147,18 @@ export function SavedReports({ buildRequest = null }: { buildRequest?: object | 
 
   return (
     <section aria-labelledby="saved-reports-title" className="space-y-3" data-support-area="analytics.reports.saved">
-      <div className="min-w-0">
-        <h2 id="saved-reports-title" className="text-[15px] font-semibold tracking-tight text-foreground">{t('title')}</h2>
-        <p className="mt-0.5 text-xs text-muted-foreground">{t('description')}</p>
+      <div className="min-w-0 px-1">
+        <h2 id="saved-reports-title" className="text-title-3">{t('title')}</h2>
+        <p className="mt-0.5 text-subhead text-muted-foreground">{t('description')}</p>
       </div>
-      <div className="flex flex-col gap-2 min-[761px]:flex-row min-[761px]:items-center">
+      {!!reports?.length && <div className="flex flex-col gap-2 min-[761px]:flex-row min-[761px]:items-center">
         <label className="relative min-w-0 min-[761px]:w-72">
           <span className="sr-only">{t('search')}</span>
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('search')} className="h-11 pl-8 sm:h-9" />
+          <Search className="pointer-events-none absolute top-1/2 start-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('search')} className="h-11 ps-8 sm:h-9 pointer-coarse:h-11" />
         </label>
-        {reports && <span className="text-[13px] text-muted-foreground">{t('count', { shown: list.length, total: reports.length, scheduled })}</span>}
-      </div>
+        <span className="text-[13px] text-muted-foreground">{t('count', { shown: list.length, total: reports.length, scheduled })}</span>
+      </div>}
       {failed ? (
         <InlineError message={t('loadFailed')} onRetry={() => void load()} />
       ) : !reports ? (
@@ -156,7 +167,7 @@ export function SavedReports({ buildRequest = null }: { buildRequest?: object | 
         <GroupedList>
           <ul>
             {list.map((r) => (
-              <ReportRow key={r.id} report={r} created={format.dateTime(new Date(r.createdAt), { dateStyle: 'medium' })}
+              <ReportRow key={r.id} report={r} formats={formats} created={format.dateTime(new Date(r.createdAt), { dateStyle: 'medium' })}
                 onOpen={() => setPreviewing(r)} onSchedule={() => setScheduling(r)} onEdit={() => setEditing(r)}
                 onDuplicate={() => void duplicate(r)} onDelete={() => void remove(r)} />
             ))}
@@ -176,10 +187,10 @@ export function SavedReports({ buildRequest = null }: { buildRequest?: object | 
         />
       )}
       {editing && (
-        <BuilderDialog report={editing === 'new' ? null : editing} taken={(reports ?? []).map((r) => ({ id: r.id, name: r.name }))}
+        <BuilderDialog formats={formats} report={editing === 'new' ? null : editing} taken={(reports ?? []).map((r) => ({ id: r.id, name: r.name }))}
           onClose={() => setEditing(null)} onSaved={(report, created) => { replace(report); setSearch(''); toast.success(created ? t('saved', { name: report.name }) : t('updated')); }} />
       )}
-      {previewing && <PreviewDialog report={previewing} onClose={() => setPreviewing(null)} />}
+      {previewing && <PreviewDialog report={previewing} formats={formats} onClose={() => setPreviewing(null)} />}
       {scheduling && <ScheduleDialog report={scheduling} onClose={() => setScheduling(null)} onSaved={replace} />}
     </section>
   );
@@ -208,35 +219,35 @@ function useSummary() {
   };
 }
 
-function ReportRow({ report: r, created, onOpen, onSchedule, onEdit, onDuplicate, onDelete }: {
-  report: SavedReportView; created: string; onOpen: () => void; onSchedule: () => void; onEdit: () => void; onDuplicate: () => void; onDelete: () => void;
+function ReportRow({ report: r, formats, created, onOpen, onSchedule, onEdit, onDuplicate, onDelete }: {
+  report: SavedReportView; formats: readonly ReportFormat[]; created: string; onOpen: () => void; onSchedule: () => void; onEdit: () => void; onDuplicate: () => void; onDelete: () => void;
 }) {
   const t = useTranslations('Analytics.insights.saved');
   const summary = useSummary();
   const scheduleText = useScheduleText();
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3.5 gap-y-2 border-t border-border px-4 py-3 transition-colors duration-150 first:border-t-0 hover:bg-muted/50 min-[1000px]:grid-cols-[minmax(0,1.7fr)_minmax(0,1.3fr)_96px_auto]">
-      <button type="button" onClick={onOpen} className="flex min-w-0 items-center gap-2.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50" aria-label={t('openReport', { name: r.name })}>
-        <span className="inline-flex size-[34px] shrink-0 items-center justify-center rounded-[10px] bg-primary-soft text-primary"><FileText className="size-4" aria-hidden /></span>
+      <button type="button" onClick={onOpen} className="col-span-2 flex min-w-0 items-center gap-2.5 rounded-md text-start outline-none focus-visible:ring-2 focus-visible:ring-ring/50 min-[1000px]:col-span-1 min-[1000px]:col-start-1 min-[1000px]:row-start-1 pointer-coarse:min-h-11" aria-label={t('openReport', { name: r.name })}>
+        <span className="inline-flex size-[34px] shrink-0 items-center justify-center rounded-[10px] bg-muted text-muted-foreground"><FileText className="size-4" aria-hidden /></span>
         <span className="flex min-w-0 flex-col">
           <strong className="truncate text-sm font-semibold">{r.name}</strong>
           <small className="truncate text-xs text-muted-foreground">{summary(r)}</small>
         </span>
       </button>
-      <span className="col-span-2 row-start-2 min-w-0 min-[1000px]:col-span-1 min-[1000px]:row-start-1">
+      <span className="col-start-1 row-start-2 min-w-0 min-[1000px]:col-start-2 min-[1000px]:row-start-1">
         <button type="button" onClick={onSchedule} title={r.schedule ? t('changeSchedule') : t('scheduleEmail')}
-          className={cn('inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium sm:min-h-0 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring/50',
+          className={cn('inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium sm:min-h-0 pointer-coarse:min-h-11 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring/50',
             r.schedule ? 'bg-primary-soft text-primary hover:bg-primary-soft-2' : 'bg-muted text-muted-foreground hover:text-foreground')}>
           <Mail className="size-3.5 shrink-0" aria-hidden />
           <span className="truncate">{r.schedule ? `${scheduleText(r.schedule)}${r.schedule.pausedAt ? ` · ${t('paused')}` : ''}` : t('notScheduled')}</span>
         </button>
       </span>
-      <span className="hidden text-[13px] whitespace-nowrap text-muted-foreground min-[1000px]:block">{created}</span>
-      <span className="col-start-2 row-start-1 flex items-center justify-end gap-1 min-[1000px]:col-start-4">
-        <ExportMenu report={r} />
+      <span className="hidden text-[13px] whitespace-nowrap text-muted-foreground min-[1000px]:col-start-3 min-[1000px]:row-start-1 min-[1000px]:block">{created}</span>
+      <span className="col-start-2 row-start-2 flex items-center justify-end gap-1 min-[1000px]:col-start-4 min-[1000px]:row-start-1">
+        <ExportMenu report={r} formats={formats} />
         <DropdownMenu>
           <DropdownMenuTrigger aria-label={t('more', { name: r.name })} title={t('moreShort')}
-            className="inline-flex size-11 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 sm:size-8">
+            className="inline-flex size-11 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 sm:size-8 pointer-coarse:size-11">
             <MoreHorizontal className="size-4" aria-hidden />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
@@ -253,7 +264,7 @@ function ReportRow({ report: r, created, onOpen, onSchedule, onEdit, onDuplicate
   );
 }
 
-async function exportReport(id: string, format: 'csv' | 'pdf', failed: string) {
+async function exportReport(id: string, format: ReportFormat, failed: string) {
   const res = await authFetch(`/api/analytics/saved-reports/${id}/export?format=${format}`, { cache: 'no-store' });
   if (!res.ok) {
     toast.error((await json(res)).error || failed);
@@ -265,25 +276,27 @@ async function exportReport(id: string, format: 'csv' | 'pdf', failed: string) {
   toast.success(file);
 }
 
-function ExportMenu({ report }: { report: SavedReportView }) {
+export function ExportMenu({ report, formats }: { report: Pick<SavedReportView, 'id' | 'name'>; formats: readonly ReportFormat[] }) {
   const t = useTranslations('Analytics.insights.saved');
   return (
     <DropdownMenu>
       <DropdownMenuTrigger aria-label={t('exportReport', { name: report.name })}
-        className="inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-md border border-border px-2.5 text-[13px] font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 sm:h-8">
+        className="inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-md border border-border px-2.5 text-[13px] font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 sm:h-8 pointer-coarse:h-11">
         <Download className="size-3.5" aria-hidden /><span className="hidden min-[480px]:inline">{t('export')}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onClick={() => void exportReport(report.id, 'csv', t('failed'))}>{t('exportCsv')}</DropdownMenuItem>
         <DropdownMenuItem onClick={() => void exportReport(report.id, 'pdf', t('failed'))}>{t('exportPdf')}</DropdownMenuItem>
+        {formats.includes('xlsx') && <DropdownMenuItem onClick={() => void exportReport(report.id, 'xlsx', t('failed'))}>{t('exportXlsx')}</DropdownMenuItem>}
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
 
-function BuilderDialog({ report, taken, onClose, onSaved }: {
+function BuilderDialog({ report, taken, formats, onClose, onSaved }: {
   report: SavedReportView | null;
   taken: { id: string; name: string }[];
+  formats: readonly ReportFormat[];
   onClose: () => void;
   onSaved: (report: SavedReportView, created: boolean) => void;
 }) {
@@ -297,7 +310,7 @@ function BuilderDialog({ report, taken, onClose, onSaved }: {
   const [preset, setPreset] = useState(report?.range.preset ?? '7d');
   const [from, setFrom] = useState(report?.range.from ?? '');
   const [to, setTo] = useState(report?.range.to ?? '');
-  const [fileFormat, setFileFormat] = useState(report?.format ?? 'csv');
+  const [fileFormat, setFileFormat] = useState<ReportFormat>(report && formats.includes(report.format) ? report.format : 'csv');
   const [errors, setErrors] = useState<Partial<Record<'name' | 'metrics' | 'dates' | 'form', string>>>({});
   const [busy, setBusy] = useState(false);
   const today = deviceToday();
@@ -386,7 +399,7 @@ function BuilderDialog({ report, taken, onClose, onSaved }: {
                 </SelectContent>
               </Select>
             </div>
-            <div className={field}>
+            <div className={cn(field, 'min-[480px]:col-span-2')}>
               <span>{tc('label')}</span>
               <SegmentedControl aria-label={tc('label')} value={channel} onValueChange={setChannel}
                 options={SAVED_CHANNELS.map((c) => ({ value: c, label: c === 'all' ? tc('all') : tc(c) }))} />
@@ -394,13 +407,13 @@ function BuilderDialog({ report, taken, onClose, onSaved }: {
             <div className={field}>
               <span>{t('fileType')}</span>
               <SegmentedControl aria-label={t('fileType')} value={fileFormat} onValueChange={setFileFormat}
-                options={[{ value: 'csv' as const, label: 'CSV' }, { value: 'pdf' as const, label: 'PDF' }]} />
+                options={formats.map((f) => ({ value: f, label: FORMAT_LABELS[f] }))} />
             </div>
           </div>
           {preset === 'custom' && (
             <div className="grid gap-3 min-[480px]:grid-cols-2">
-              <label className={field}>{tr('from')}<Input type="date" value={from} max={to || today} onChange={(e) => setFrom(e.target.value)} aria-invalid={Boolean(errors.dates)} /></label>
-              <label className={field}>{tr('to')}<Input type="date" value={to} min={from || undefined} max={today} onChange={(e) => setTo(e.target.value)} aria-invalid={Boolean(errors.dates)} /></label>
+              <label className={field}>{tr('from')}<DatePicker label={tr('from')} value={from} onChange={(v) => setFrom(v)} max={to || today} invalid={Boolean(errors.dates)} variant="field" /></label>
+              <label className={field}>{tr('to')}<DatePicker label={tr('to')} value={to} onChange={(v) => setTo(v)} min={from || undefined} max={today} invalid={Boolean(errors.dates)} variant="field" /></label>
               {errors.dates && <span role="alert" className="text-xs font-medium text-destructive min-[480px]:col-span-2">{errors.dates}</span>}
             </div>
           )}
@@ -416,11 +429,10 @@ function BuilderDialog({ report, taken, onClose, onSaved }: {
   );
 }
 
-function PreviewDialog({ report, onClose }: { report: SavedReportView; onClose: () => void }) {
+function PreviewDialog({ report, formats, onClose }: { report: SavedReportView; formats: readonly ReportFormat[]; onClose: () => void }) {
   const t = useTranslations('Analytics.insights.saved');
   const tc = useTranslations('Analytics.channel');
   const format = useFormatter();
-  const duration = useDuration();
   const scheduleText = useScheduleText();
   const [preview, setPreview] = useState<PreviewView | null>(null);
   const [failed, setFailed] = useState(false);
@@ -446,12 +458,12 @@ function PreviewDialog({ report, onClose }: { report: SavedReportView; onClose: 
     if (p.group === 'label') return row.key === 'none' ? t('noLabel') : row.name ?? row.key;
     return row.name || t('formerMember');
   };
-  const value = (m: SavedMetric, v: number | null | undefined) => (DURATION_METRICS.includes(m) ? duration(v ?? null) : format.number(v ?? 0));
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
-        <DialogHeader>
+      {/* The table scrolls; the dialog itself only on a screen too short for both. */}
+      <DialogContent className="flex max-h-[90dvh] flex-col overflow-y-auto sm:max-w-3xl">
+        <DialogHeader className="shrink-0">
           <DialogTitle>{report.name}</DialogTitle>
           <DialogDescription>
             {preview ? t('previewMeta', {
@@ -466,33 +478,102 @@ function PreviewDialog({ report, onClose }: { report: SavedReportView; onClose: 
         ) : !preview ? (
           <PageLoading rows={4} />
         ) : (
-          <div className="max-h-[52vh] overflow-auto rounded-lg border border-border">
-            <table className="w-full min-w-[480px] text-sm">
-              <caption className="sr-only">{report.name}</caption>
-              <thead className="sticky top-0 bg-muted text-left text-xs text-muted-foreground">
-                <tr>
-                  <th scope="col" className="px-3.5 py-2 font-semibold">{t(`groups.${preview.group}`)}</th>
-                  {preview.metrics.map((m) => <th key={m} scope="col" className="px-3.5 py-2 text-right font-semibold whitespace-nowrap">{t(`metric.${m}`)}</th>)}
-                </tr>
-              </thead>
-              <tbody>
-                {preview.rows.map((row) => (
-                  <tr key={row.key} className="border-t border-border">
-                    <th scope="row" className="px-3.5 py-2 text-left font-normal">{rowName(preview, row)}</th>
-                    {preview.metrics.map((m) => <td key={m} className="px-3.5 py-2 text-right whitespace-nowrap tabular-nums">{value(m, row.values[m])}</td>)}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="flex min-h-0 flex-1 flex-col gap-3">
+            <PreviewChart preview={preview} name={report.name} rowName={(row) => rowName(preview, row)} />
+            <PreviewTable name={report.name} preview={preview} rowName={(row) => rowName(preview, row)} />
           </div>
         )}
-        <DialogFooter>
+        <DialogFooter className="shrink-0">
+          {formats.includes('xlsx') && (
+            <Button variant="outline" onClick={() => void exportReport(report.id, 'xlsx', t('failed'))}><Download aria-hidden />{t('exportXlsx')}</Button>
+          )}
           <Button variant="outline" onClick={() => void exportReport(report.id, 'pdf', t('failed'))}><Download aria-hidden />{t('exportPdf')}</Button>
           <Button variant="outline" onClick={() => void exportReport(report.id, 'csv', t('failed'))}><Download aria-hidden />{t('exportCsv')}</Button>
           <Button onClick={onClose}>{t('done')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The previewed rows: one column per chosen metric. */
+export function PreviewTable({ name, preview, rowName }: { name: string; preview: PreviewView; rowName: (row: PreviewView['rows'][number]) => string }) {
+  const t = useTranslations('Analytics.insights.saved');
+  const tm = useTranslations('Analytics.insights.replyMeasure');
+  const format = useFormatter();
+  const duration = useDuration();
+  // The business-hours median stands right after the clock one, as in the exported file.
+  const showOpen = preview.rows.some((row) => row.firstResponseOpen !== undefined);
+  const value = (m: SavedMetric, v: number | null | undefined) => (DURATION_METRICS.includes(m) ? duration(v ?? null) : format.number(v ?? 0));
+  return (
+    <div className="min-h-28 flex-1 overflow-auto rounded-lg border border-border">
+      <table className="w-full min-w-[480px] text-sm">
+        <caption className="sr-only">{name}</caption>
+        <thead className="sticky top-0 bg-muted text-start text-xs text-muted-foreground">
+          <tr>
+            <th scope="col" className="px-3.5 py-2 text-start font-semibold">{t(`groups.${preview.group}`)}</th>
+            {preview.metrics.map((m) => (
+              <Fragment key={m}>
+                <th scope="col" className="px-3.5 py-2 text-end font-semibold whitespace-nowrap">{t(`metric.${m}`)}</th>
+                {showOpen && m === 'first_response' && <th scope="col" className="px-3.5 py-2 text-end font-semibold whitespace-nowrap">{tm('column')}</th>}
+              </Fragment>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {preview.rows.map((row) => (
+            <tr key={row.key} className="border-t border-border">
+              <th scope="row" className="px-3.5 py-2 text-start font-normal">{rowName(row)}</th>
+              {preview.metrics.map((m) => (
+                <Fragment key={m}>
+                  <td className="px-3.5 py-2 text-end whitespace-nowrap tabular-nums">{value(m, row.values[m])}</td>
+                  {showOpen && m === 'first_response' && <td className="px-3.5 py-2 text-end whitespace-nowrap tabular-nums">{duration(row.firstResponseOpen ?? null)}</td>}
+                </Fragment>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** One metric of the preview over its rows: a line through time, ranked bars for channels, members and labels. */
+function PreviewChart({ preview, name, rowName }: { preview: PreviewView; name: string; rowName: (row: PreviewView['rows'][number]) => string }) {
+  const t = useTranslations('Analytics.insights.saved');
+  const format = useFormatter();
+  const duration = useDuration();
+  const axisDuration = useAxisDuration();
+  const [picked, setPicked] = useState<SavedMetric | null>(null);
+  const metric = picked ?? preview.metrics[0];
+  if (preview.rows.length < 2) return null;
+  const timed = DURATION_METRICS.includes(metric);
+  // An unknown duration stays unknown; an absent count is nothing, as in the table.
+  const read = (row: PreviewView['rows'][number]) => row.values[metric] ?? (timed ? null : 0);
+  const say = (v: number | null) => (timed ? duration(v) : format.number(v ?? 0));
+  const label = `${name}: ${t(`metric.${metric}`)}`;
+  const options = preview.metrics.map((m) => [m, t(`metric.${m}`)] as [SavedMetric, string]);
+  const short = (key: string) => format.dateTime(new Date(`${key}T00:00:00Z`), { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const ranked = preview.rows.flatMap((row) => {
+    const v = read(row);
+    return v == null ? [] : [{ key: row.key, name: rowName(row), value: v, text: say(v) }];
+  }).sort((a, b) => b.value - a.value).slice(0, 12);
+  return (
+    <div className="flex shrink-0 flex-col gap-2">
+      {options.length > 1 && (options.length <= 3
+        ? <MiniToggle label={t('previewMetric')} value={metric} options={options} onChange={setPicked} />
+        // Long names do not fit side by side.
+        : <OptionSelect aria-label={t('previewMetric')} fit value={metric} onValueChange={(v) => setPicked(v as SavedMetric)}
+            options={options.map(([value, text]) => ({ value, label: text }))} />)}
+      {preview.group === 'day' || preview.group === 'week' ? (
+        // Low enough for a short window to hold the chart, some of the table and the buttons.
+        <XYChart label={label} height={160} durations={timed} axisFormat={timed ? axisDuration : undefined} format={say}
+          labels={preview.rows.map((row) => short(row.key))} long={preview.rows.map(rowName)}
+          series={[{ key: metric, name: t(`metric.${metric}`), color: CHART_COLORS.primary, area: true, values: preview.rows.map(read) }]} />
+      ) : (
+        <BarList label={label} rows={ranked} limit={5} />
+      )}
+    </div>
   );
 }
 
@@ -557,7 +638,7 @@ function ScheduleDialog({ report, onClose, onSaved }: { report: SavedReportView;
         <form onSubmit={(e) => { e.preventDefault(); void send('PUT'); }} noValidate className="flex min-h-0 min-w-0 flex-1 flex-col">
           <SheetHeader className="pr-12">
             <SheetTitle>{s ? t('changeSchedule') : t('scheduleTitle')}</SheetTitle>
-            <SheetDescription>{t('scheduleHint', { name: report.name, format: report.format.toUpperCase() })}</SheetDescription>
+            <SheetDescription>{t('scheduleHint', { name: report.name, format: FORMAT_LABELS[report.format] })}</SheetDescription>
           </SheetHeader>
           <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-4 pb-4">
           <div className="grid gap-3">
@@ -567,7 +648,7 @@ function ScheduleDialog({ report, onClose, onSaved }: { report: SavedReportView;
                 options={CADENCES.map((c) => ({ value: c, label: t(`freq.${c}`) }))} />
             </div>
             <label className={field}>{t('time')}
-              <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-invalid={Boolean(errors.time)} required />
+              <TimePicker label={t('time')} value={time} onChange={(v) => setTime(v)} invalid={Boolean(errors.time)} variant="field" />
               {errors.time && <span role="alert" className="text-xs font-medium text-destructive">{errors.time}</span>}
             </label>
           </div>

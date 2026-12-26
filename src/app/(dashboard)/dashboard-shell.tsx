@@ -8,6 +8,7 @@ import { AuthProvider, useAuth } from '@/hooks/use-auth';
 import { WorkspaceTimeZoneProvider } from '@/hooks/use-workspace-time';
 import { Sidebar } from '@/components/layout/sidebar';
 import { Header } from '@/components/layout/header';
+import { MobileTabBar } from '@/components/layout/mobile-tab-bar';
 import { SectionTabs } from '@/components/layout/section-tabs';
 import { AccountAccessAlert } from '@/components/layout/account-access-alert';
 import { TermsBanner } from '@/components/settings/privacy/terms-banner';
@@ -26,11 +27,24 @@ import { pageLockForPath } from '@/components/layout/sections';
 import { PageLoading } from '@/components/ui/page-loading';
 import { isFlowEditorPath } from '@/lib/channels/routes';
 import { planAllows, usePlanState } from '@/lib/billing/client';
+import { AreaScope, useAreaAccess } from '@/hooks/use-area';
+import { areaOfPage } from '@/lib/auth/page-areas';
+import { NoAccess } from '@/components/auth/no-access';
 import { useCan } from '@/hooks/use-can';
+import { useTuckBars } from '@/hooks/use-tuck-bars';
 
 const ShopDomainCard = dynamic(() => import('@/components/commerce/store-site/shop-domain-card').then((m) => m.ShopDomainCard));
 
 const SIDEBAR_COLLAPSED_KEY = 'bodhinox:sidebar-collapsed';
+
+/** Which way the last move went, for the phone's page animation (mobile.css): deeper, back, or another tab. */
+function useMoveDirection(pathname: string) {
+  const [move, setMove] = useState<{ path: string; nav?: 'push' | 'pop' | 'tab' }>({ path: pathname });
+  if (move.path !== pathname) {
+    setMove({ path: pathname, nav: pathname.startsWith(`${move.path}/`) ? 'push' : move.path.startsWith(`${pathname}/`) ? 'pop' : 'tab' });
+  }
+  return move.nav;
+}
 
 // Auth-gated dashboard shell. Extracted from the layout so the layout
 // itself can stay a server component and export metadata (noindex) —
@@ -45,11 +59,18 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   const t = useTranslations('DashboardShell');
   const { plan } = usePlanState();
   const pageLock = pageLockForPath(pathname);
-  const canEditSettings = useCan('edit-settings');
+  // The store builder has the whole window: its own top bar and panels take the place of the sidebar and the header. A plan
+  // without the store sees the notice in the normal page, so there is a way back.
+  const { isOpen } = useAreaAccess();
+  const storeBuilder = pathname === '/commerce/store/editor' && isOpen(pathname) && (!pageLock || plan === undefined || planAllows(plan, pageLock.feature));
+  const canEditShop = useCan('edit-settings', 'shop');
+  const nav = useMoveDirection(pathname);
+  useTuckBars(pathname);
 
   // Sidebar drawer state — only used on mobile. On lg+ the sidebar is
   // always visible and this stays at `false` (ignored by the component).
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const openMenu = () => setSidebarOpen((previous) => !previous);
   const closeSidebar = useCallback(() => setSidebarOpen(false), []);
   // Desktop: the user can collapse the sidebar to its icon rail; remembered in this browser only.
   // Read once on the client; the shell shows its loading state first, so this never differs at hydration.
@@ -95,38 +116,41 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
       {/* Desktop alerts for new customer messages (opt-in via Settings →
           Your profile). Headless — renders nothing. */}
       <BrowserNotificationsListener />
-      <Sidebar open={sidebarOpen} onClose={closeSidebar} compact={(flowEditor || collapsed) && !sidebarOpen} onToggleCompact={toggleCompact} />
+      {!storeBuilder && <Sidebar open={sidebarOpen} onClose={closeSidebar} compact={(flowEditor || collapsed) && !sidebarOpen} onToggleCompact={toggleCompact} />}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <Header showMenuToggle={flowEditor} menuExpanded={sidebarOpen} onOpenSidebar={() => setSidebarOpen(previous => !previous)} />
+        {!storeBuilder && <Header showMenuToggle={flowEditor} menuExpanded={sidebarOpen} onOpenSidebar={() => setSidebarOpen(previous => !previous)} />}
         {/* Thinner horizontal padding on mobile so cards have room to breathe. */}
         {/* relative: absolutely positioned content (screen-reader-only labels, badges) is placed and
             clipped inside this scroll area; without it, one far down a long page made the whole
             browser window scroll and left an empty band under the app. */}
-        <main className="studio-main relative flex-1 overflow-y-auto p-4 sm:p-6 xl:px-9 xl:py-8">
+        <main data-nav={nav} className={storeBuilder ? 'relative min-h-0 flex-1 overflow-hidden' : 'studio-main relative flex-1 overflow-y-auto p-4 sm:p-6 xl:px-9 xl:py-8'}>
           {/* Above every page: writes are being rejected and here's why.
               Renders nothing unless the account/role failed to resolve. */}
-          <AccountAccessAlert />
+          {!storeBuilder && <AccountAccessAlert />}
           {/* Nothing unless TERMS_VERSION is set and this user has not accepted it. */}
-          <TermsBanner />
-          <TwoStepDueBanner />
+          {!storeBuilder && <><TermsBanner /><TwoStepDueBanner /></>}
           {/* Nothing unless this is the demo workspace, which never sends. */}
-          <DemoBanner />
-          <AnnouncementBanner />
+          {!storeBuilder && <DemoBanner />}
+          {!storeBuilder && <AnnouncementBanner />}
           {/* Owners/admins on a no-card trial: days left, then that it ended. */}
-          <TrialBanner />
+          {!storeBuilder && <TrialBanner />}
           {/* The section's pages as tabs, below lg only: on desktop they sit in the toolbar (Header). */}
-          {!flowEditor && <SectionTabs placement="page" />}
+          {!flowEditor && !storeBuilder && <SectionTabs placement="page" />}
           {/* A gated page waits for the plan (no flash of a page that is about to lock); an unreadable
               plan shows the page (the server still refuses). Appointments keep the page under a notice. */}
+          {/* v3.2-a: a custom role without access to the page's area sees why, not the page (and is not sent elsewhere). */}
+          <AreaScope area={areaOfPage(pathname)} fallback={<NoAccess />}>
           {!pageLock || (plan !== undefined && planAllows(plan, pageLock.feature)) ? children
             : plan === undefined ? <PageLoading />
             : pageLock.mode === 'notice' ? <div className="space-y-4"><FeatureLocked feature={pageLock.feature} notice />{children}</div>
             : <div className="space-y-4">
                 <FeatureLocked feature={pageLock.feature} />
                 {/* A shop that still has its own web address can take it off (v1.4-f); nothing shows without one. */}
-                {pathname === '/commerce/store' && <ShopDomainCard canEdit={canEditSettings} locked />}
+                {pathname === '/commerce/store' && <ShopDomainCard canEdit={canEditShop} locked />}
               </div>}
+          </AreaScope>
         </main>
+        {!storeBuilder && !flowEditor && <MobileTabBar menuOpen={sidebarOpen} onOpenMenu={openMenu} />}
       </div>
       {/* Khaga Support: the help and support panel, opened from the sidebar's Support row. */}
       <KhagaSupport />

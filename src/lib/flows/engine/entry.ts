@@ -4,8 +4,8 @@ import { instagramConfig, instagramSharedPostTriggerEnabled } from "@/lib/instag
 import { decodePostback } from "@/lib/instagram/postback-payloads";
 import { getWorkerPrisma } from "@/lib/db/prisma";
 import { withTenant } from "@/lib/db/tenant";
-import { readInboxSettings } from "@/lib/inbox/inbox-settings";
-import { DEFAULT_INBOX_SETTINGS, type InboxSettings } from "@/lib/inbox/working-hours";
+import { scheduleFor } from "@/lib/inbox/hours";
+import { DEFAULT_INBOX_SETTINGS, type HoursSchedule } from "@/lib/inbox/working-hours";
 import { effectiveFlow, loadPublishedVersions, type EffectiveFlow, type FlowVersionRow } from "../versions";
 import { effectiveTriggers } from "../flow-triggers";
 import { intentMatches, type IntentCandidate } from "@/lib/ai/intent-match";
@@ -164,10 +164,10 @@ export async function findEntryFlow(
   // An Instagram account with a live default reply of its own skips the workspace-wide one.
   const accountHasOwnDefaultReply = instagramAccountId !== null && typed.some((p) => p.trigger_type === "default_reply"
     && (p.trigger.config as DefaultReplyTriggerConfig | null)?.instagram_account_id === instagramAccountId);
-  // The workspace's working hours, read at most once and only for an outside_hours trigger.
+  // The chat's working hours (v3.0-c switch off: the workspace's), read at most once and only for an outside_hours trigger.
   // A failed read counts as open: an away flow then stays quiet rather than firing by mistake.
-  let hours: Promise<Pick<InboxSettings, "timezone" | "working_hours">> | undefined;
-  const workingHours = () => (hours ??= withTenant({ accountId, role: "owner" }, (tx) => readInboxSettings(tx, accountId), getWorkerPrisma())
+  let hours: Promise<HoursSchedule> | undefined;
+  const workingHours = () => (hours ??= withTenant({ accountId, role: "owner" }, (tx) => scheduleFor(tx, accountId, { kind: "conversation", conversationId }), getWorkerPrisma())
     .catch(() => {
       console.error("[flows] working hours lookup failed", { accountId });
       return DEFAULT_INBOX_SETTINGS;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CAMPAIGN_SEND_EXTRAS_KEY } from '@/lib/whatsapp/template-send-params';
-import { otherVersion, prefillVersionB } from './wizard-prefill';
+import { otherVersion, prefillFromBroadcast, prefillVersionB } from './wizard-prefill';
 
 const row = { name: 'Diwali', channel: 'whatsapp', template_name: 'offer_a', template_language: 'en_US', template_variables: { '1': { type: 'static', value: 'A' } } };
 const version = {
@@ -47,4 +47,10 @@ describe('version B of a duplicated A/B campaign', () => {
     for (const holdout of [null, { percent: 5, metric: 'read', wait_hours: 4 }, { percent: 20, metric: 'sales', wait_hours: 4 }, { percent: 20, metric: 'read', wait_hours: 73 }])
       expect(prefillVersionB(row, version, holdout).holdout).toBeNull();
   });
+});
+
+it('keeps the fallback texts of a duplicated campaign (v3.1-a)', () => {
+  const variables = { '1': { type: 'field', value: 'name', fallback: 'there' }, '2': { type: 'field', value: 'email', fallback: 5 } };
+  expect(prefillFromBroadcast({ name: 'x', template_variables: variables }).variables)
+    .toEqual({ '1': variables['1'], '2': { type: 'field', value: 'email' } });
 });

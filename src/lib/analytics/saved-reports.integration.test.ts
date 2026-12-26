@@ -9,7 +9,7 @@
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { groupedMetrics, teamStats, trendReport } from './insights';
@@ -123,6 +123,27 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('saved analytics reports', {
     await deleteSavedReport(admin, saved.id);
     const left = await q('SELECT count(*)::int AS n FROM report_schedules WHERE account_id=$1 AND saved_report_id=$2', [A, saved.id]);
     expect(left.rows[0].n).toBe(0);
+  });
+
+  it('exports and schedules a saved report as Excel while it is on (v3.0-e)', async () => {
+    vi.stubEnv('REPORT_XLSX_ENABLED', '');
+    expect(await code(createSavedReport(admin, { ...report('Sheet'), format: 'xlsx' }))).toBe('invalid');
+    vi.stubEnv('REPORT_XLSX_ENABLED', 'true');
+    try {
+      const saved = await createSavedReport(admin, { ...report('Sheet'), format: 'xlsx' });
+      const file = await exportSavedReport(admin, saved.id);
+      expect(file).toMatchObject({ format: 'xlsx', filename: expect.stringMatching(/\.xlsx$/) });
+      expect([...file.bytes.slice(0, 2)]).toEqual([0x50, 0x4b]);
+      expect(await code(exportSavedReport(other, saved.id))).toBe('not_found');
+      await setSavedReportSchedule(admin, saved.id, { cadence: 'daily', hourLocal: 8, minuteLocal: 0, recipients: [ownerA] });
+      await q("UPDATE report_schedules SET next_run_at=now() - interval '1 minute' WHERE account_id=$1 AND saved_report_id=$2", [A, saved.id]);
+      await runReportSchedules(A);
+      const runs = await q(`SELECT r.format FROM report_runs r JOIN report_schedules s ON s.id=r.schedule_id WHERE r.account_id=$1 AND s.saved_report_id=$2`, [A, saved.id]);
+      expect(runs.rows).toEqual([{ format: 'xlsx' }]);
+      await deleteSavedReport(admin, saved.id);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('grouped metrics, trends and team figures count only this workspace', async () => {

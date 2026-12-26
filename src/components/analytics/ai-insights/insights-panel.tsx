@@ -1,10 +1,11 @@
 'use client';
 
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useFormatter, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { Loader2, Sparkles } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 
 import { authFetch } from '@/lib/auth/client';
 import { Badge } from '@/components/ui/badge';
@@ -106,8 +107,8 @@ export function AiInsightsPanel({ range }: { range: RangeValue }) {
                 </SelectContent>
               </Select>
             </div>
-            <Button type="button" className="min-h-11 sm:min-h-9" onClick={request} disabled={busy || keys.length === 0}>
-              {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : <Sparkles className="mr-2 h-4 w-4" aria-hidden />}
+            <Button type="button" data-ai={busy ? 'busy' : ''} className="min-h-11 sm:min-h-9" onClick={request} disabled={busy || keys.length === 0}>
+              <AiSparkles className="mr-2 h-4 w-4" aria-hidden />
               {t('generate')}
             </Button>
             <p className="text-xs text-muted-foreground">{t('rangeHint')}</p>

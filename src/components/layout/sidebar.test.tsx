@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { MemberAccess } from '@/lib/auth/member-access';
 import type { WorkspaceChannel, WorkspaceChannels } from '@/lib/channels/workspace';
 
 const h = vi.hoisted(() => ({
@@ -10,12 +11,13 @@ const h = vi.hoisted(() => ({
   isAdmin: false,
   unread: { all: 0, whatsapp: 0, instagram: 0 },
   data: null as WorkspaceChannels | null,
+  access: null as MemberAccess | null,
   support: { enabled: true as boolean | null, open: false, unread: 0, drafts: 0, annotating: false },
 }));
 vi.mock('@/components/support/support-store', () => ({ useSupport: () => h.support, toggleSupport: vi.fn(), setSupport: vi.fn() }));
 vi.mock('next/navigation', () => ({ usePathname: () => h.pathname }));
 vi.mock('@/hooks/use-auth', () => ({
-  useAuth: () => ({ profile: null, profileLoading: false, account: null, accountRole: 'agent', signOut: vi.fn() }),
+  useAuth: () => ({ profile: null, profileLoading: false, account: null, accountRole: 'agent', access: h.access, signOut: vi.fn() }),
 }));
 vi.mock('@/hooks/use-can', () => ({ useCan: () => h.isAdmin }));
 vi.mock('@/hooks/use-total-unread', () => ({ useTotalUnread: () => h.unread }));
@@ -51,9 +53,20 @@ const unreadIn = (html: string) => [...html.matchAll(/data-nav-unread="([a-z]+)"
 beforeEach(() => {
   h.pathname = '/dashboard';
   h.isAdmin = false;
+  h.access = null;
   h.unread = { all: 0, whatsapp: 0, instagram: 0 };
   h.data = null;
   h.support = { enabled: true, open: false, unread: 0, drafts: 0, annotating: false };
+});
+
+describe('Sidebar with a custom role (v3.2-a)', () => {
+  it('leaves out the closed areas; Home and Settings stay', () => {
+    h.access = { name: 'Billing', role: 'viewer', levels: { chats: null, contacts: null, automation: null, campaigns: null, templates: null, ads: null,
+      ai: null, deals: null, tasks: null, appointments: null, calls: null, shop: 'agent', reports: null, channels: null } };
+    expect(sectionsIn(render())).toEqual(['home', 'orders', 'products', 'store', 'settings']);
+    h.access = { name: 'Nothing', role: 'viewer', levels: { ...h.access.levels, shop: null } };
+    expect(sectionsIn(render())).toEqual(['home', 'settings']);
+  });
 });
 
 describe('Sidebar in a right-to-left language', () => {
@@ -78,7 +91,7 @@ describe('Sidebar per channel set', () => {
   it('only WhatsApp: every section, the WhatsApp inbox as the one Inbox, Campaigns on, no Instagram', () => {
     h.data = workspace({}, off);
     const html = render();
-    expect(sectionsIn(html)).toEqual(['home', 'inbox', 'contacts', 'automation', 'campaigns', 'ai', 'sales', 'products', 'store', 'analytics', 'settings']);
+    expect(sectionsIn(html)).toEqual(['home', 'inbox', 'contacts', 'campaigns', 'ads', 'automation', 'ai', 'sales', 'orders', 'products', 'store', 'analytics', 'settings']);
     for (const href of ['/dashboard', '/whatsapp/inbox', '/contacts', '/automation', '/broadcasts', '/agents', '/pipelines',
       '/commerce/catalogue', '/commerce/store', '/analytics', '/settings'])
       expect(html).toContain(`href="${href}"`);
@@ -89,7 +102,7 @@ describe('Sidebar per channel set', () => {
   it('only Instagram: no Campaigns (WhatsApp tools), the Instagram inbox', () => {
     h.data = workspace(off, {});
     const html = render();
-    expect(sectionsIn(html)).toEqual(['home', 'inbox', 'contacts', 'automation', 'ai', 'sales', 'products', 'store', 'analytics', 'settings']);
+    expect(sectionsIn(html)).toEqual(['home', 'inbox', 'contacts', 'automation', 'ai', 'sales', 'orders', 'products', 'store', 'analytics', 'settings']);
     expect(html).toContain('href="/instagram/inbox"');
     for (const href of ['/broadcasts', '/whatsapp/inbox', '/inbox']) expect(html).not.toContain(`href="${href}"`);
   });
@@ -145,10 +158,10 @@ describe('Sidebar per channel set', () => {
   it('marks the right section active for pages that live elsewhere (flows, Instagram tools, commerce, reports)', () => {
     h.data = workspace({}, {});
     const activeSection = () => /data-nav-section="([a-z]+)"[^>]*aria-current="page"/.exec(render())?.[1];
-    for (const [path, id] of [['/dashboard', 'home'], ['/commerce/orders/abc', 'sales'], ['/commerce/catalogue/9', 'products'],
+    for (const [path, id] of [['/dashboard', 'home'], ['/commerce/orders/abc', 'orders'], ['/commerce/catalogue/9', 'products'],
       ['/commerce/products', 'products'], ['/commerce/reviews', 'store'], ['/analytics/team', 'analytics'], ['/automation', 'automation'], ['/whatsapp/flows/abc', 'automation'], ['/instagram/flows/abc', 'automation'],
-      ['/instagram/comments', 'automation'], ['/commerce/orders', 'sales'], ['/appointments', 'sales'], ['/reports', 'analytics'],
-      ['/ads', 'campaigns'], ['/settings', 'settings']] as const) {
+      ['/instagram/comments', 'automation'], ['/commerce/orders', 'orders'], ['/appointments', 'sales'], ['/reports', 'analytics'],
+      ['/ads', 'ads'], ['/settings', 'settings']] as const) {
       h.pathname = path;
       expect(activeSection()).toBe(id);
     }
@@ -183,7 +196,7 @@ describe('Sidebar per channel set', () => {
   it('names every section link, so the icon rail still says where it goes', () => {
     h.data = workspace({}, {});
     const html = render();
-    expect(html).toMatch(/<a[^>]*href="\/pipelines"[^>]*title="Sidebar.sales"|<a[^>]*title="Sidebar.sales"[^>]*href="\/pipelines"/);
+    expect(html).toMatch(/<a[^>]*href="\/pipelines"[^>]*title="Sidebar.leads"|<a[^>]*title="Sidebar.leads"[^>]*href="\/pipelines"/);
     expect(html).toMatch(/title="Sidebar.analytics"/);
   });
 

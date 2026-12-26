@@ -26,6 +26,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { leaseFetch } from '@/lib/jobs/lease';
+import { isPermissionRefusal, releasePageFor, subscribePageFor } from '@/lib/meta/page-subscription';
 import { MetaApiError, readMetaError } from '@/lib/whatsapp/meta-api';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
 import { BASIC_SCOPE, COMMENTS_SCOPE, instagramInsightsEnabled, MESSAGES_SCOPE, pageLoginConfig, type PageLoginConfig } from './config';
@@ -35,7 +36,7 @@ import {
 import { InstagramError } from './errors';
 import {
   buildFacebookLoginUrl, exchangeFacebookCode, exchangeFacebookLongLived, FACEBOOK_GRAPH_HOST, INSTAGRAM_GRAPH_VERSION,
-  listPagesWithInstagram, subscribePage, unsubscribePage,
+  listPagesWithInstagram,
 } from './graph';
 
 /** State cookie of the Facebook round trip (path /api/instagram/page-login, 10 minutes). */
@@ -49,8 +50,6 @@ export const PAGE_LOGIN_SETTINGS_PATH = '/settings?tab=instagram';
 /** A Page token from a long-lived user token does not expire; this keeps the token sweep and the card from treating it as expiring. */
 const PAGE_TOKEN_LIFETIME_MS = 10 * 365 * 24 * 60 * 60_000;
 const TIMEOUT_MS = 15_000;
-/** Page webhook fields every Page-connected account is subscribed to. */
-const PAGE_WEBHOOK_FIELDS = ['messages', 'messaging_postbacks'] as const;
 
 /** Facebook permissions the DM features need (comments add instagram_manage_comments). */
 const DM_PERMISSIONS = ['pages_show_list', 'pages_messaging', 'instagram_basic', 'instagram_manage_messages'] as const;
@@ -160,14 +159,21 @@ export function scopesFromPermissions(granted: readonly string[]): string[] {
 
 /**
  * Health probe for a Page-connected account (the Instagram Login /me probe does not apply): the
- * Instagram account the Page links to, or null when it links none. Throws on Meta errors.
+ * Instagram account the Page links to (its username is null when Meta leaves it out), or null when it links none. Throws on Meta errors.
  */
-export async function probePageLink(pageId: string, pageToken: string): Promise<string | null> {
+export async function probePageLink(pageId: string, pageToken: string): Promise<{ id: string; username: string | null } | null> {
   if (!/^\d{1,32}$/.test(pageId)) throw new InstagramError('invalid_request');
-  const result = await metaGet<{ instagram_business_account?: { id?: unknown } }>(
-    `${FACEBOOK_BASE}/${pageId}?fields=instagram_business_account%7Bid%7D`, pageToken, 'page link');
-  const id = result.instagram_business_account?.id;
-  return typeof id === 'string' && /^\d{1,32}$/.test(id) ? id : null;
+  const ask = (fields: string) => metaGet<{ instagram_business_account?: { id?: unknown; username?: unknown } }>(
+    `${FACEBOOK_BASE}/${pageId}?fields=${fields}`, pageToken, 'page link');
+  // The username is an extra: a token that may not read it (codes 10, 100, 2xx) must not fail the whole health check.
+  const result = await ask('instagram_business_account%7Bid%2Cusername%7D').catch((error: unknown) => {
+    const code = error instanceof MetaApiError ? error.code ?? 0 : 0;
+    if (code === 10 || code === 100 || (code >= 200 && code <= 299)) return ask('instagram_business_account');
+    throw error;
+  });
+  const { id, username } = result.instagram_business_account ?? {};
+  if (typeof id !== 'string' || !/^\d{1,32}$/.test(id)) return null;
+  return { id, username: typeof username === 'string' ? username.trim().slice(0, 64) || null : null };
 }
 
 // ---------------------------------------------------------------- start
@@ -261,8 +267,10 @@ export async function connectPageAccount(actor: InstagramActor,
     .catch((error) => { throw error instanceof PlanLimitError ? new InstagramError('limit_reached') : error; });
 
   try {
-    await subscribePage(link.pageId, link.pageToken, PAGE_WEBHOOK_FIELDS);
+    await subscribePageFor(actor.accountId, link, 'facebook_page');
   } catch (error) {
+    // This person's sign-in may not ask for every field the Page carries, for example the lead forms of an Ads connection.
+    if (isPermissionRefusal(error)) throw new InstagramError('instagram_permission_missing');
     throw metaFailure(error);
   }
   const id = await saveConnection(actor, {
@@ -274,7 +282,7 @@ export async function connectPageAccount(actor: InstagramActor,
     subscribed: true,
     kind: 'facebook_page',
     facebookPageId: link.pageId,
-    release: () => unsubscribePage(link.pageId, link.pageToken),
+    release: () => releasePageFor(actor.accountId, link, 'instagram'),
   });
   return { instagramAccountId: id };
 }

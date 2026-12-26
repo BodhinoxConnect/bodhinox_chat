@@ -6,15 +6,13 @@
 // (read_receipts_available). Every member can read it; only admins and owners save. The save re-reads
 // the stored settings first and sends only this setting's change, so it never reverts another card's edit.
 import { useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
-import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { authFetch } from '@/lib/auth/client';
 import type { WorkspaceInboxSettings } from '@/lib/inbox/inbox-settings';
-import { INBOX_BEHAVIOUR_KEYS } from '@/types';
+import { OTHER_CARD_INBOX_KEYS } from '@/types';
 import { SettingsGroup, SettingsRow } from '../settings-row';
 
 type Answer = { settings: WorkspaceInboxSettings; read_receipts_available?: boolean };
@@ -28,7 +26,7 @@ async function readSettings(): Promise<Answer> {
 /** The PUT body: the stored settings without the other inbox behaviour settings (kept as stored), plus this one. */
 export function readReceiptsBody(stored: WorkspaceInboxSettings, on: boolean): Record<string, unknown> {
   const body: Record<string, unknown> = { ...stored };
-  for (const key of INBOX_BEHAVIOUR_KEYS) delete body[key];
+  for (const key of OTHER_CARD_INBOX_KEYS) delete body[key];
   return { ...body, send_read_receipts: on };
 }
 
@@ -52,19 +50,22 @@ export function ReadReceiptsCard({ canEdit }: { canEdit: boolean }) {
     return () => { live = false; };
   }, []);
 
-  const save = async () => {
+  // The switch saves at once; a change that could not be saved goes back.
+  const save = async (next: boolean) => {
+    setOn(next);
     setSaving(true);
     try {
       const { settings: stored } = await readSettings();
       const res = await authFetch('/api/inbox/settings', {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(readReceiptsBody(stored, on)),
+        body: JSON.stringify(readReceiptsBody(stored, next)),
       });
       if (!res.ok) throw new Error('save failed');
       setOn(((await res.json()) as Answer).settings.send_read_receipts === true);
       toast.success(t('saved'));
     } catch {
+      setOn(!next);
       toast.error(tCommon('error'));
     } finally {
       setSaving(false);
@@ -78,15 +79,9 @@ export function ReadReceiptsCard({ canEdit }: { canEdit: boolean }) {
       <SettingsGroup
         title={t('title')}
         footer={canEdit ? t('description') : `${t('description')} ${tCommon('readOnly')}`}
-        action={canEdit ? (
-          <Button size="sm" className="min-h-11 sm:min-h-8" onClick={save} disabled={saving}>
-            {saving && <Loader2 className="size-4 animate-spin" aria-hidden />}
-            {t('save')}
-          </Button>
-        ) : undefined}
       >
         <SettingsRow label={t('label')} htmlFor="send-read-receipts">
-          <Switch id="send-read-receipts" checked={on} onCheckedChange={setOn} disabled={!canEdit || saving} />
+          <Switch id="send-read-receipts" checked={on} onCheckedChange={(next) => void save(next)} disabled={!canEdit || saving} />
         </SettingsRow>
       </SettingsGroup>
     </div>

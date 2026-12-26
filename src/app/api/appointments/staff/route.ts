@@ -1,4 +1,6 @@
-// GET  /api/appointments/staff — practitioners, archived last (any member). 200 { staff }.
+// GET  /api/appointments/staff — practitioners, archived last (any member). 200 { staff, google_calendar }.
+//   google_calendar: 'on' | 'remove_only' | 'off', from the server's settings: whether the member's own Google Calendar card
+//   (v2.2-g) has anything to ask for. No query.
 //   meeting_host_email (a staff member's Zoom login) is returned to agents and above only;
 //   viewers get the row without it (Phase 9: members below agent read nothing new).
 // POST /api/appointments/staff { display_name, user_id? (a current member), meeting_host_email? } — admins with
@@ -7,6 +9,7 @@ export const runtime = 'nodejs';
 
 import { hasMinRole } from '@/lib/auth/roles';
 import { createStaff, listStaff } from '@/lib/appointments/config';
+import { googleCalendarCardMode } from '@/lib/integrations/google-calendar/config';
 import { appointmentErrorResponse, configCollection, inTenantOpen, json, staffCaller } from '../_lib/http';
 
 // Only POST is taken from the factory; its list never runs (GET below is role-aware).
@@ -17,7 +20,7 @@ export async function GET(request: Request) {
     const caller = await staffCaller(request, { min: 'viewer' });
     const withHost = hasMinRole(caller.role, 'agent');
     const staff = await inTenantOpen(caller, (tx) => listStaff(tx, caller.accountId, { withHost }));
-    return json({ staff });
+    return json({ staff, google_calendar: googleCalendarCardMode() });
   } catch (error) {
     return appointmentErrorResponse(error);
   }

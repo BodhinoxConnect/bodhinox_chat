@@ -265,3 +265,66 @@ export function subscribeBrowserNotifyPref(onChange: () => void): () => void {
     window.removeEventListener("storage", onStorage);
   };
 }
+
+// ---------------------------------------------------------------------
+// Message sound (v3.0-g): at most one per burst, across tabs.
+// ---------------------------------------------------------------------
+
+/** At most one message sound in this many milliseconds. */
+export const SOUND_BURST_MS = 3_000;
+
+/** localStorage key with the time of the last message sound, shared by all tabs. */
+export const SOUND_STAMP_STORAGE_KEY = "bodhinox:message-sound-at";
+
+/** Whether a sound may play now. A stamp in the future (the clock went back) does not block it. */
+export function shouldPlaySound(lastPlayedAt: number | null, now: number): boolean {
+  return lastPlayedAt === null || now - lastPlayedAt >= SOUND_BURST_MS || now < lastPlayedAt;
+}
+
+/** Used when localStorage is missing or throws, so one tab is still limited. */
+let lastSoundAt: number | null = null;
+
+/** How long the tab that plays keeps the lock: time for its stamp to reach tabs in other browser processes. */
+const SOUND_LOCK_MS = 1_000;
+
+/**
+ * Runs `play` if this tab gets the next sound slot. One message reaches every open tab at nearly the same moment, and
+ * tabs in separate browser processes do not see each other's localStorage write at once, so the slot is decided under
+ * a Web Lock that is not waited for. Without Web Locks (an old browser, a page not on https) only the stamp limits.
+ */
+export async function playInSoundSlot(play: () => void): Promise<void> {
+  const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
+  if (!locks) {
+    if (claimSoundSlot()) play();
+    return;
+  }
+  try {
+    await locks.request(SOUND_STAMP_STORAGE_KEY, { ifAvailable: true }, async (lock) => {
+      if (!lock || !claimSoundSlot()) return;
+      play();
+      await new Promise((resolve) => setTimeout(resolve, SOUND_LOCK_MS));
+    });
+  } catch {
+    // The browser refused the lock: the stamp alone decides.
+    if (claimSoundSlot()) play();
+  }
+}
+
+/** Take the next sound slot; false when one was taken less than SOUND_BURST_MS ago. Across tabs use playInSoundSlot. */
+export function claimSoundSlot(now = Date.now()): boolean {
+  let last = lastSoundAt;
+  try {
+    const stored = Number(window.localStorage.getItem(SOUND_STAMP_STORAGE_KEY));
+    if (stored > 0) last = stored;
+  } catch {
+    // Keep the in-memory time.
+  }
+  if (!shouldPlaySound(last, now)) return false;
+  lastSoundAt = now;
+  try {
+    window.localStorage.setItem(SOUND_STAMP_STORAGE_KEY, String(now));
+  } catch {
+    // Keep the in-memory time.
+  }
+  return true;
+}

@@ -6,6 +6,10 @@ import { adLeadFollowupEnabled } from './lead-followup-flag';
 export const LEAD_FOLLOWUP_JOB = 'meta.lead_followup';
 /** An answer later than this is no longer an answer: nothing is sent. */
 export const LEAD_FOLLOWUP_MAX_AGE_MS = 24 * 60 * 60_000;
+/** Automatic replies to ad leads per workspace and local day, over all forms. */
+export const LEAD_FOLLOWUP_DAILY_LIMIT_DEFAULT = 200;
+export const LEAD_FOLLOWUP_DAILY_LIMIT_MIN = 1;
+export const LEAD_FOLLOWUP_DAILY_LIMIT_MAX = 5000;
 /** What a template variable can show. */
 export const LEAD_TEMPLATE_FIELDS = ['full_name', 'first_name', 'email', 'form_name', 'ad_name', 'campaign_name'] as const;
 export type LeadTemplateField = (typeof LEAD_TEMPLATE_FIELDS)[number];

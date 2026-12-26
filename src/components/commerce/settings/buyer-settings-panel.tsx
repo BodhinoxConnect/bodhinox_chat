@@ -6,7 +6,7 @@
  * enforced on the server), and the checkout extras: order note, gift message, delivery date with lead days and time slots, and up
  * to five custom fields. Admins edit; agents read (the API and RLS enforce the same rule).
  */
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Loader2, Plus, Trash2 } from "lucide-react";
@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { CUSTOM_FIELD_TYPES, EXTRAS_LIMITS } from "@/lib/commerce/checkout-extras-limits";
 import type { CustomField } from "@/lib/commerce/checkout-extras";
 import type { BuyerSettings } from "@/lib/commerce/buyer-settings";
+import { LoadFailedCard, useCardLoad } from "./card-load";
 import { useReportDirty } from "./section-dirty";
 import { OptionSelect } from "@/components/ui/option-select";
 
@@ -33,17 +34,16 @@ export function BuyerSettingsPanel({ canEdit }: { canEdit: boolean }) {
   useReportDirty("buyer-settings", saved !== null && JSON.stringify(settings) !== saved);
   const load = (s: BuyerSettings) => { setSettings(s); setSaved(JSON.stringify(s)); };
 
-  useEffect(() => {
-    authFetch("/api/commerce/buyer-settings", { cache: "no-store" })
-      .then(async (res) => {
-        if (!res.ok) return;
-        const loaded = ((await res.json()) as { settings: BuyerSettings }).settings;
-        setSettings(loaded);
-        setSaved(JSON.stringify(loaded));
-      })
-      .catch(() => undefined);
-  }, []);
-  if (!settings) return null;
+  const { failed, load: retry } = useCardLoad(useCallback(async () => {
+    const res = await authFetch("/api/commerce/buyer-settings", { cache: "no-store" });
+    if (res.ok) {
+      const loaded = ((await res.json()) as { settings: BuyerSettings }).settings;
+      setSettings(loaded);
+      setSaved(JSON.stringify(loaded));
+    }
+    return res;
+  }, []));
+  if (!settings) return failed ? <LoadFailedCard title={t("title")} onRetry={() => void retry()} /> : null;
   const set = (patch: Partial<BuyerSettings>) => setSettings({ ...settings, ...patch });
   const setField = (id: string, patch: Partial<CustomField>) => set({ custom_fields: settings.custom_fields.map((f) => (f.id === id ? { ...f, ...patch } : f)) });
 

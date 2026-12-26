@@ -287,6 +287,11 @@ export const RATE_LIMITS = {
   webchatDetailsIp: { limit: 20, windowMs: 60_000 },
   webchatDetailsVisitor: { limit: 10, windowMs: 3_600_000 },
   webchatDetailsWidget: { limit: 600, windowMs: 3_600_000 },
+  /** v2.2-f: website pop-ups; the list counts per process, a code is a stored row and counts across processes. */
+  webchatPopupsIp: { limit: 120, windowMs: 60_000 },
+  webchatPopupCodeIp: { limit: 10, windowMs: 60_000 },
+  webchatPopupCodeIpDay: { limit: 40, windowMs: 86_400_000 },
+  webchatPopupCodeWidget: { limit: 2_000, windowMs: 3_600_000 },
   /** v1.5-i: AI replies in website chat (shared): per visitor chat per hour, per widget per minute; the daily cap is the widget's own. */
   webchatAiVisitor: { limit: 20, windowMs: 3_600_000 },
   webchatAiWidget: { limit: 60, windowMs: 60_000 },

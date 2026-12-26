@@ -42,7 +42,7 @@ import {
   Store,
   CreditCard,
   CalendarCheck,
-  Sparkles,
+ 
   Target,
   MessageSquareReply,
   MessageSquareLock,
@@ -53,6 +53,7 @@ import {
   Timer,
   Sheet,
 } from 'lucide-react';
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 
 import { cn } from '@/lib/utils';
 import { offersDateTaps, readDateAnswer } from '@/lib/flows/date-answer';
@@ -269,7 +270,7 @@ export const NODE_META: Record<
   },
   ai_reply: {
     slugSeed: 'AI reply',
-    icon: Sparkles,
+    icon: AiSparkles,
     color: 'text-violet-400',
     category: 'messaging',
   },

@@ -385,3 +385,33 @@ describe('delivery time limit on an edit (TEMPLATE_TTL_ENABLED)', () => {
     expect(templateUpdates[0]).not.toHaveProperty('message_send_ttl_seconds')
   })
 })
+
+describe('one-tap login codes (v3.1-d)', () => {
+  beforeEach(() => {
+    callerRole = 'admin'
+    stored = { template_kind: 'authentication', category: 'Authentication', auth_options: { otp_type: 'COPY_CODE' } }
+    dbMock = makeDbMock()
+    meta.editMessageTemplate.mockClear()
+  })
+  afterEach(() => { vi.unstubAllEnvs(); stored = {} })
+  const patchOneTap = () => PATCH(
+    new Request('http://localhost/api/whatsapp/templates/' + TEMPLATE.id, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'order_update', category: 'Authentication', language: 'en_US', body_text: '', template_kind: 'authentication',
+        auth_options: { otp_type: 'ONE_TAP', supported_apps: [{ package_name: 'com.example.app', signature_hash: 'K8a/AINcGX7' }] },
+      }),
+    }),
+    { params },
+  )
+
+  it('are refused before Meta while the switch is off, and edited while it is on', async () => {
+    vi.stubEnv('TEMPLATE_ONE_TAP_ENABLED', '')
+    expect((await patchOneTap()).status).toBe(400)
+    expect(meta.editMessageTemplate).not.toHaveBeenCalled()
+    vi.stubEnv('TEMPLATE_ONE_TAP_ENABLED', 'true')
+    expect((await patchOneTap()).status).toBe(200)
+    expect(meta.editMessageTemplate).toHaveBeenCalledTimes(1)
+  })
+})

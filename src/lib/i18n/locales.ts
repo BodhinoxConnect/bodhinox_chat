@@ -17,9 +17,9 @@ export type AppLocale = (typeof ALL_LOCALES)[number];
 /** Extra languages with a catalogue file in messages/ (and a line in the table of email-locale.ts). */
 const SHIPPED_EXTRA_LOCALES: readonly string[] = ['hi', 'te', 'ta', 'kn', 'ml', 'mr', 'bn', 'gu', 'pa', 'ar', 'de', 'fr', 'zh'] satisfies AppLocale[];
 
-/** Indian languages filled by scripts/i18n-fill.ts: the whole catalogue (as Hindi), and the daily screens only. */
-export const FULL_INDIC = ['te', 'ta', 'kn', 'ml'] as const satisfies readonly AppLocale[];
-export const DAILY_INDIC = ['mr', 'bn', 'gu', 'pa'] as const satisfies readonly AppLocale[];
+/** Indian languages filled by scripts/i18n-fill.ts: the whole catalogue (as Hindi), and the daily screens only (none now; a new language starts there). */
+export const FULL_INDIC = ['te', 'ta', 'kn', 'ml', 'mr', 'bn', 'gu', 'pa'] as const satisfies readonly AppLocale[];
+export const DAILY_INDIC = [] as const satisfies readonly AppLocale[];
 /** Languages that cover the daily screens only: the language menus say that some screens are still in English. */
 export const DAILY_ONLY_LOCALES: readonly AppLocale[] = [...DAILY_INDIC, 'ar', 'de', 'fr', 'zh'];
 

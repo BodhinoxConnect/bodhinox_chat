@@ -32,7 +32,7 @@
 // it (startTagAddedFlows).
 
 import { regexMatches } from "./input-validation";
-import { isWithinWorkingHours, type InboxSettings } from "@/lib/inbox/working-hours";
+import { isWithinWorkingHours, type HoursSchedule } from "@/lib/inbox/working-hours";
 import { hasKeywords, keywordListMatches } from "@/lib/instagram/comment-matching";
 import { normalizeInboundRef, refKeyMatches } from "@/lib/instagram/ref-links";
 import { IG_TEST_USERNAME } from "./types";
@@ -303,7 +303,7 @@ export function defaultReplyForAccount(cfg: { instagram_account_id?: unknown; fr
  * a form or a cart, not one of our postback codes) while the workspace is
  * closed. No working hours set means always open, so it never fires.
  */
-export function outsideHoursApplies(message: ParsedInbound, settings: Pick<InboxSettings, "timezone" | "working_hours">,
+export function outsideHoursApplies(message: ParsedInbound, settings: HoursSchedule,
   isOurPostback: boolean, now: Date = new Date()): boolean {
   if (message.kind === "form" || message.kind === "order" || isOurPostback) return false;
   return !isWithinWorkingHours(settings, now);

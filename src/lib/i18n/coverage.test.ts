@@ -33,3 +33,17 @@ it.each([['PART1_HI', PART1_HI], ['HI_KEEP_ENGLISH', HI_KEEP_ENGLISH]])(
     expect(coverage(en, {}, prefixes).filter((part) => part.total === 0).map((part) => part.prefix)).toEqual([]);
   },
 );
+
+it('keeps every word that the store builder saves into a shop in English', () => {
+  const { names, festive, ...ready } = en.Commerce.storeReady;
+  const { title, ...festivals } = festive;
+  expect(Boolean(names && title)).toBe(true); // shown to the owner only, so translated
+  const saved = [
+    ...Object.keys(ready).map((key) => `Commerce.storeReady.${key}`),
+    ...Object.entries(festivals).flatMap(([id, words]) => (typeof words === 'string' ? [`Commerce.storeReady.festive.${id}`]
+      : Object.keys(words).filter((key) => key !== 'name').map((key) => `Commerce.storeReady.festive.${id}.${key}`))),
+    ...Object.entries(en.Commerce.storeThemes.themes).flatMap(([id, words]) => Object.keys(words)
+      .filter((key) => key !== 'name' && key !== 'description').map((key) => `Commerce.storeThemes.themes.${id}.${key}`)),
+  ];
+  expect(saved.filter((key) => !HI_KEEP_ENGLISH.includes(key))).toEqual([]);
+});

@@ -30,8 +30,10 @@ import {
   Mail,
   Radio,
   MailX,
+  CircleCheck,
+  CircleMinus,
+  Clock,
   Phone,
-  Plus,
   Trash2,
 } from 'lucide-react';
 
@@ -48,9 +50,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button';
-import { PageLoading } from '@/components/ui/page-loading';
 import { useConfirm } from '@/components/ui/confirm-dialog';
-import { EmptyState } from '@/components/ui/empty-state';
 import {
   Select,
   SelectContent,
@@ -64,14 +64,14 @@ import { RequireRole } from '@/components/auth/require-role';
 import { useAuth } from '@/hooks/use-auth';
 import { usePresence } from '@/hooks/use-presence';
 import type { AccountRole } from '@/lib/auth/roles';
-import { presenceLabel, summarize } from '@/lib/presence';
+import { presenceLabel, summarize, type ManualStatus } from '@/lib/presence';
+import { refreshManualAway, useStatusV2Available } from '@/lib/presence-manual';
 import {
   PRESENCE_DOT_CLASS,
   PresenceDot,
 } from '@/components/presence/presence-dot';
 import { InviteMemberDialog } from './invite-member-dialog';
-import { SettingsPanelHead } from './settings-panel-head';
-import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from './settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsLoading, SettingsMoreMenu } from './settings-row';
 import { ROLE_META } from './role-meta';
 import { channelCount, MemberChannelsDialog, type MemberChannelList } from './member-channels-dialog';
 import { MemberLoginPhoneDialog } from './member-login-phone-dialog';
@@ -85,11 +85,13 @@ interface Member {
   email: string | null;
   avatar_url: string | null;
   role: AccountRole;
-  joined_at: string;
+  joined_at: string | null;
   /** Admins only: customers' numbers are masked for this member. */
   mask_phone_numbers?: boolean;
   /** Admins only: the member's channel list, null for every channel. */
   channels?: MemberChannelList;
+  /** v3.2-a: the member's custom role; `role` is then the standing role (agent or viewer). */
+  custom_role?: { id: string; name: string; base_role: 'admin' | 'agent' | 'viewer' } | null;
 }
 
 interface Invitation {
@@ -121,19 +123,31 @@ function fmtExpiresIn(iso: string, t: (key: string, values?: Record<string, stri
   return t('expiresInHours', { hours });
 }
 
-export function MembersTab() {
+/**
+ * What the roster shows for a member and whether the signed-in admin may change them (v3.2-a). Only the owner changes,
+ * limits or removes a member whose custom role is based on admin, as with an admin; the server refuses everyone else.
+ */
+export function memberRole(member: Pick<Member, 'role' | 'custom_role'>, actor: AccountRole | null) {
+  const custom = member.custom_role ?? null;
+  return { custom, base: custom?.base_role ?? member.role, ownerOnly: custom?.base_role === 'admin' && actor !== 'owner' };
+}
+
+/** `inviteOpen` is owned by TeamSection, whose page head holds the Add member button. */
+export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boolean; onInviteOpenChange: (open: boolean) => void }) {
   const t = useTranslations('Settings.members');
   const tRoles = useTranslations('Settings.roles');
+  const tTeam = useTranslations('SettingsRedesign.team');
   const { user, canManageMembers, accountRole } = useAuth();
   const { formatWith } = useWorkspaceTime();
   const fmtDate = (iso: string) => formatWith(iso, { year: 'numeric', month: 'short', day: 'numeric' });
   const { getPresence, getRow, now } = usePresence();
+  // v3.0-d: Busy, and an admin setting a member's status, while the server offers them.
+  const statusV2 = useStatusV2Available();
 
   const [members, setMembers] = useState<Member[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [inviteOpen, setInviteOpen] = useState(false);
   const confirm = useConfirm();
   const [pendingMemberAction, setPendingMemberAction] = useState<string | null>(
     null,
@@ -189,15 +203,15 @@ export function MembersTab() {
   }, [loadEverything]);
 
   async function handleRoleChange(member: Member, nextRole: AccountRole) {
-    if (member.role === nextRole) return;
+    // A plain role also ends a custom one, so the same standing role is a change then.
+    if (member.role === nextRole && !member.custom_role) return;
     // Optimistic update — flip the dropdown immediately so the UI
     // feels snappy. If the server PATCH fails we revert below so
     // the dropdown doesn't lie about the persisted state.
-    const previousRole = member.role;
     setPendingMemberAction(member.user_id);
     setMembers((prev) =>
       prev.map((m) =>
-        m.user_id === member.user_id ? { ...m, role: nextRole } : m,
+        m.user_id === member.user_id ? { ...m, role: nextRole, custom_role: null } : m,
       ),
     );
     try {
@@ -214,7 +228,7 @@ export function MembersTab() {
         // `member.role === nextRole` guard at the top).
         setMembers((prev) =>
           prev.map((m) =>
-            m.user_id === member.user_id ? { ...m, role: previousRole } : m,
+            m.user_id === member.user_id ? { ...m, role: member.role, custom_role: member.custom_role } : m,
           ),
         );
         const payload = await res.json().catch(() => ({}));
@@ -226,7 +240,7 @@ export function MembersTab() {
       // Same revert on network failure.
       setMembers((prev) =>
         prev.map((m) =>
-          m.user_id === member.user_id ? { ...m, role: previousRole } : m,
+          m.user_id === member.user_id ? { ...m, role: member.role, custom_role: member.custom_role } : m,
         ),
       );
       console.error('[MembersTab] role change error:', err);
@@ -261,6 +275,30 @@ export function MembersTab() {
       );
     } catch (err) {
       console.error('[MembersTab] mask change error:', err);
+      toast.error(t('networkError'));
+    } finally {
+      setPendingMemberAction(null);
+    }
+  }
+
+  /** v3.0-d: an admin sets a member's status; the dot follows when their row's live update lands. */
+  async function handleStatusChange(member: Member, status: ManualStatus) {
+    setPendingMemberAction(member.user_id);
+    try {
+      const res = await authFetch('/api/presence/status/member', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: member.user_id, status }),
+      });
+      if (!res.ok) {
+        const payload = await res.json().catch(() => ({}));
+        toast.error(payload.error || t('statusFailed'));
+        return;
+      }
+      if (member.user_id === user?.id) void refreshManualAway();
+      toast.success(t('statusSaved', { name: member.full_name || t('unnamed') }));
+    } catch (err) {
+      console.error('[MembersTab] status change error:', err);
       toast.error(t('networkError'));
     } finally {
       setPendingMemberAction(null);
@@ -322,52 +360,35 @@ export function MembersTab() {
 
   if (loading) {
     return (
-      <PageLoading rows={5} />
+      <SettingsLoading rows={5} />
     );
   }
 
-  return (
-    <section className="animate-in fade-in-50 space-y-6 duration-200" data-support-area="settings.team.members">
-      <SettingsPanelHead
-        title={t('title')}
-        description={t('description')}
-        action={
-          <RequireRole min="admin">
-            <Button onClick={() => setInviteOpen(true)}>
-              <Plus className="size-4" />
-              {t('inviteMember')}
-            </Button>
-          </RequireRole>
-        }
-      />
+  const presenceCounts = summarize(members.map((m) => getPresence(m.user_id)));
 
-      {/* Roster: one grouped list; the presence summary is its footer note.
+  return (
+    <section data-support-area="settings.team.members" className="animate-in fade-in-50 space-y-6 duration-200">
+      {/* The page title and Add member sit above the tabs (TeamSection); the count is on the Members tab. */}
+      {/* Roster: one section card; who is online sits under its title.
           Live: updates without a full refresh as heartbeats land. */}
-      <SettingsGroup
-        title={t('memberCount', { count: members.length })}
-        footer={members.length > 0 ? (() => {
-          const counts = summarize(members.map((m) => getPresence(m.user_id)));
-          return (
-            <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <span className="inline-flex items-center gap-1.5">
-                <PresenceDot status="online" />
-                {counts.online} {t('online')}
+      <div>
+        <h3 className="sr-only">{tTeam('members')}</h3>
+        {members.length > 0 ? (
+          <p className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 px-4 text-[13px] text-muted-foreground">
+            {(['online', 'busy', 'away', 'offline'] as const).filter((status) => status !== 'busy' || presenceCounts.busy > 0).map((status) => (
+              <span key={status} className="inline-flex items-center gap-1.5">
+                <PresenceDot status={status} />
+                {status === 'busy' ? t('busyCount', { count: presenceCounts.busy }) : <>{presenceCounts[status]} {t(status)}</>}
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <PresenceDot status="away" />
-                {counts.away} {t('away')}
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <PresenceDot status="offline" />
-                {counts.offline} {t('offline')}
-              </span>
-            </span>
-          );
-        })() : undefined}
-      >
-          <ul>
+            ))}
+          </p>
+        ) : null}
+      <SettingsGroup>
+          <ul className={SETTINGS_ROW_HAIRLINE}>
             {members.map((member) => {
-              const roleMeta = ROLE_META[member.role];
+              const { custom, base, ownerOnly } = memberRole(member, accountRole);
+              const roleMeta = ROLE_META[base];
+              const roleName = custom?.name ?? tRoles(member.role);
               const RoleIcon = roleMeta.icon;
               const isSelf = member.user_id === user?.id;
               const isOwnerRow = member.role === 'owner';
@@ -388,20 +409,20 @@ export function MembersTab() {
                   // 128px width doesn't force the name into a 50-pixel
                   // truncation. Desktop (sm+): everything inline as
                   // before.
-                  className={`${SETTINGS_ROW_HAIRLINE} flex min-h-11 flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:gap-4`}
+                  className={`${SETTINGS_ROW_HAIRLINE} flex min-h-11 flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-muted/40 sm:flex-row sm:items-center sm:gap-4`}
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-4">
                     <Tooltip>
                       <TooltipTrigger
                         render={
-                          <Avatar className="size-9 shrink-0">
+                          <Avatar className="size-11 shrink-0">
                             {member.avatar_url ? (
                               <AvatarImage
                                 src={member.avatar_url}
                                 alt={member.full_name || t('memberAlt')}
                               />
                             ) : null}
-                            <AvatarFallback className="bg-primary/10 text-sm font-medium text-primary">
+                            <AvatarFallback className="bg-primary/10 text-base font-semibold text-primary">
                               {(member.full_name || member.email || 'U')
                                 .charAt(0)
                                 .toUpperCase()}
@@ -427,7 +448,7 @@ export function MembersTab() {
                           {member.full_name || t('unnamed')}
                         </span>
                         {isSelf && (
-                          <Badge className="border-transparent bg-muted text-muted-foreground text-[11px] font-medium">
+                          <Badge className="border-transparent bg-muted text-muted-foreground text-xs font-medium">
                             {t('you')}
                           </Badge>
                         )}
@@ -437,7 +458,7 @@ export function MembersTab() {
                           const count = channelCount(member.channels ?? null, numbers, instagramAccounts);
                           if (count === null) return null;
                           return (
-                            <Badge className={`border-transparent text-[11px] font-medium ${count === 0 ? 'bg-destructive/10 text-destructive' : 'bg-muted text-muted-foreground'}`}>
+                            <Badge className={`border-transparent text-xs font-medium ${count === 0 ? 'bg-destructive/10 text-red-700 dark:text-destructive' : 'bg-muted text-muted-foreground'}`}>
                               {count === 0 ? tChannels('badgeNone') : tChannels('badge', { count })}
                             </Badge>
                           );
@@ -454,7 +475,7 @@ export function MembersTab() {
                   {/* Joined date stays desktop-only. The mobile row's
                       vertical density makes the joined date noise. */}
                   <div className="hidden sm:block text-right text-xs text-muted-foreground">
-                    {t('joined', { date: fmtDate(member.joined_at) })}
+                    {member.joined_at && t('joined', { date: fmtDate(member.joined_at) })}
                   </div>
 
                   {/* Actions cluster. On mobile this is its own row
@@ -465,9 +486,10 @@ export function MembersTab() {
                     {/* Role display / editor. Inline Select is admin+
                         only AND not allowed on the owner row (owner
                         changes go through transfer, which lands later). */}
-                    {canManageMembers && !isOwnerRow && !isSelf ? (
+                    {canManageMembers && !isOwnerRow && !isSelf && !ownerOnly ? (
                       <Select
-                        value={member.role}
+                        // No plain role is chosen while a custom one is on: picking any of them ends it.
+                        value={custom ? null : member.role}
                         onValueChange={(v) =>
                           // Base UI Select can emit null on clear. We
                           // don't expose a clear affordance, so the
@@ -477,10 +499,11 @@ export function MembersTab() {
                         }
                       >
                         <SelectTrigger
-                          className="w-32 bg-muted border-border text-foreground"
+                          className="w-32 rounded-full border-border bg-muted text-foreground"
+                          title={custom?.name}
                           disabled={isBusy}
                         >
-                          <SelectValue>{tRoles(member.role)}</SelectValue>
+                          <SelectValue><span className="truncate">{roleName}</span></SelectValue>
                         </SelectTrigger>
                         <SelectContent>
                           {EDITABLE_ROLES.map((r) => (
@@ -492,10 +515,11 @@ export function MembersTab() {
                       </Select>
                     ) : (
                       <span
-                        className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium ${roleMeta.className}`}
+                        title={custom?.name}
+                        className={`inline-flex max-w-48 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${roleMeta.className}`}
                       >
-                        <RoleIcon className="size-3.5" />
-                        {tRoles(member.role)}
+                        <RoleIcon className="size-3.5 shrink-0" />
+                        <span className="truncate">{roleName}</span>
                       </span>
                     )}
 
@@ -511,14 +535,14 @@ export function MembersTab() {
                             label: member.mask_phone_numbers ? t('maskMenuOn') : t('maskMenuOff'),
                             icon: member.mask_phone_numbers ? Eye : EyeOff,
                             disabled: isBusy,
-                            hidden: member.role !== 'agent' && member.role !== 'viewer',
+                            hidden: ownerOnly || (member.role !== 'agent' && member.role !== 'viewer'),
                             onSelect: () => handleMaskChange(member, member.mask_phone_numbers !== true),
                           },
                           {
                             label: tChannels('menu'),
                             icon: Radio,
                             disabled: isBusy,
-                            hidden: !hasChannelChoice || (member.role !== 'agent' && member.role !== 'viewer'),
+                            hidden: ownerOnly || !hasChannelChoice || (member.role !== 'agent' && member.role !== 'viewer'),
                             onSelect: () => setChannelsMember(member),
                           },
                           {
@@ -526,15 +550,26 @@ export function MembersTab() {
                             icon: Phone,
                             disabled: isBusy,
                             // An owner sets anyone's and their own; an admin only an agent's or a viewer's.
-                            hidden: !whatsappCodesUiEnabled() || (accountRole !== 'owner' && member.role !== 'agent' && member.role !== 'viewer'),
+                            hidden: ownerOnly || !whatsappCodesUiEnabled() || (accountRole !== 'owner' && member.role !== 'agent' && member.role !== 'viewer'),
                             onSelect: () => setPhoneMember(member),
                           },
+                          ...([
+                            ['available', 'setAvailable', CircleCheck],
+                            ['busy', 'setBusy', CircleMinus],
+                            ['away', 'setAway', Clock],
+                          ] as const).map(([status, key, icon]) => ({
+                            label: t(key),
+                            icon,
+                            disabled: isBusy,
+                            hidden: !statusV2,
+                            onSelect: () => void handleStatusChange(member, status),
+                          })),
                           {
                             label: t('removeBtn'),
                             icon: Trash2,
                             destructive: true,
                             disabled: isBusy,
-                            hidden: isOwnerRow || isSelf,
+                            hidden: isOwnerRow || isSelf || ownerOnly,
                             onSelect: () => void handleRemove(member),
                           },
                         ]}
@@ -546,39 +581,28 @@ export function MembersTab() {
             })}
           </ul>
       </SettingsGroup>
+      </div>
 
       {/* Pending invitations — admin+ only. The footer states that links
           can't be re-sent, so the missing "copy link again" doesn't read as a bug. */}
       <RequireRole min="admin">
         {invitations.length === 0 ? (
-          <SettingsGroup title={`${t('pendingInvitations')} · 0`}>
-            <EmptyState
-              icon={Mail}
-              title={t('noPendingTitle')}
-              action={
-                <Button variant="outline" onClick={() => setInviteOpen(true)}>
-                  <Plus className="size-4" />
-                  {t('inviteMember')}
-                </Button>
-              }
-              className="py-8"
-            />
-          </SettingsGroup>
+          <SettingsGroup icon={Mail} title={t('pendingInvitations')} footer={t('noPendingTitle')} />
         ) : (
-          <SettingsGroup title={`${t('pendingInvitations')} · ${invitations.length}`} footer={t('inviteHint')}>
-            <ul>
+          <SettingsGroup icon={Mail} title={`${t('pendingInvitations')} · ${invitations.length}`} footer={t('inviteHint')}>
+            <ul className={SETTINGS_ROW_HAIRLINE}>
               {invitations.map((inv) => {
                 const inviteRoleMeta = ROLE_META[inv.role];
                 const InviteRoleIcon = inviteRoleMeta.icon;
                 return (
-                  <li key={inv.id} className={`${SETTINGS_ROW_HAIRLINE} flex min-h-11 items-center gap-4 px-4 py-3`}>
+                  <li key={inv.id} className={`${SETTINGS_ROW_HAIRLINE} flex min-h-11 flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3.5`}>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-medium text-foreground">
                           {inv.label || t('untitledInvite')}
                         </span>
                         <span
-                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${inviteRoleMeta.className}`}
+                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${inviteRoleMeta.className}`}
                         >
                           <InviteRoleIcon className="size-3" />
                           {tRoles(inv.role)}
@@ -589,10 +613,10 @@ export function MembersTab() {
                       </p>
                     </div>
                     <Button
-                      variant="ghost"
+                      variant="outline"
                       size="sm"
                       onClick={() => handleRevoke(inv)}
-                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      className="min-h-11 text-destructive hover:bg-destructive/10 hover:text-destructive sm:min-h-8"
                     >
                       <MailX className="size-4" />
                       {t('revoke')}
@@ -631,7 +655,7 @@ export function MembersTab() {
 
       <InviteMemberDialog
         open={inviteOpen}
-        onOpenChange={setInviteOpen}
+        onOpenChange={onInviteOpenChange}
         onCreated={loadEverything}
       />
 

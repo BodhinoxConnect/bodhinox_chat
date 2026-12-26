@@ -1,4 +1,5 @@
-// GET /api/public/store/<handle>/search?q=  -> { suggestions: [{ id, name, category }] } (at most 8; [] for a query under 2 characters)
+// GET /api/public/store/<handle>/search?q=  -> { suggestions: [{ id, slug, name, category, image, priceMinor, varied }], categories,
+// collections, currency } (at most 8 products and 3 of each other; empty for a query under 2 characters)
 // The shop's search suggestions. Only products a visitor can buy right now (published, inside their publish dates); a shop that is
 // not open to the visitor answers the plain 404. The query is never logged.
 
@@ -15,8 +16,8 @@ export async function GET(request: Request, { params }: HandleParams) {
     if (!(await burstAllowed('read', request))) return tooMany();
     const { handle } = await params;
     if (!isShopHandleFormat(handle)) return notFound();
-    const suggestions = await searchSuggestions(handle, new URL(request.url).searchParams.get('q'));
-    return suggestions === null ? notFound() : json({ suggestions });
+    const found = await searchSuggestions(handle, new URL(request.url).searchParams.get('q'));
+    return found === null ? notFound() : json(found);
   } catch (error) {
     return publicError(error, 'store:search');
   }

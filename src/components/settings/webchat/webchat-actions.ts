@@ -8,6 +8,8 @@ import type { WidgetAppearance } from '@/lib/webchat/appearance';
 import type { DisplayRules } from '@/lib/webchat/display-rules';
 import type { PrechatInput } from '@/lib/webchat/prechat';
 import type { InstallCheck } from '@/lib/webchat/install-check';
+import type { PopupLead, PopupNumber, PopupRow } from '@/lib/webchat/popup-store';
+import type { PopupPatch } from '@/lib/webchat/popups';
 import type { WebWidgetDetail } from '@/lib/webchat/widgets';
 import { errorMessageKey, type WebchatErrorKey } from './webchat-errors';
 
@@ -169,4 +171,49 @@ export async function saveAgentRules(send: Send, widgetId: string, rules: AgentR
 export function saveAiIdentity(send: Send, id: string, identity: { ai_display_name: string | null; ai_avatar: string | null }):
   Promise<ActionResult<WebWidgetDetail>> {
   return saveWidgetRequest(send, id, identity);
+}
+
+/** v2.2-f: a widget's website pop-ups and the WhatsApp numbers one may open. */
+export interface PopupsPayload { popups: PopupRow[]; numbers: PopupNumber[] }
+
+/** GET popups. */
+export async function loadPopups(send: Send, widgetId: string): Promise<ActionResult<PopupsPayload>> {
+  try {
+    const res = await send(`/api/webchat/widgets/${widgetId}/popups`, { cache: 'no-store' });
+    const body = (await res.json().catch(() => null)) as (Partial<PopupsPayload> & { error?: string }) | null;
+    if (!res.ok || !Array.isArray(body?.popups) || !Array.isArray(body?.numbers)) return { ok: false, key: errorMessageKey(body?.error, 'loadFailed') };
+    return { ok: true, value: { popups: body.popups, numbers: body.numbers } };
+  } catch {
+    return { ok: false, key: 'loadFailed' };
+  }
+}
+
+/** POST a new pop-up (id null, the whole pop-up) or PATCH one. */
+export async function savePopup(send: Send, widgetId: string, id: string | null, popup: PopupPatch): Promise<ActionResult<PopupRow>> {
+  try {
+    const res = await send(`/api/webchat/widgets/${widgetId}/popups${id ? `/${id}` : ''}`,
+      { method: id ? 'PATCH' : 'POST', headers: JSON_HEADERS, body: JSON.stringify(popup) });
+    const body = (await res.json().catch(() => null)) as { popup?: PopupRow; error?: string } | null;
+    if (!res.ok || !body?.popup) return { ok: false, key: errorMessageKey(body?.error, 'saveFailed') };
+    return { ok: true, value: body.popup };
+  } catch {
+    return { ok: false, key: 'saveFailed' };
+  }
+}
+
+/** Asks first; sends DELETE only after the person confirms. */
+export function deletePopupWithConfirm(send: Send, widgetId: string, id: string, ask: () => Promise<boolean>) {
+  return deleteWithConfirm(send, `${widgetId}/popups/${id}`, ask);
+}
+
+/** GET leads: the newest 50 codes of one pop-up. */
+export async function loadPopupLeads(send: Send, widgetId: string, id: string): Promise<ActionResult<PopupLead[]>> {
+  try {
+    const res = await send(`/api/webchat/widgets/${widgetId}/popups/${id}/leads`, { cache: 'no-store' });
+    const body = (await res.json().catch(() => null)) as { leads?: PopupLead[]; error?: string } | null;
+    if (!res.ok || !Array.isArray(body?.leads)) return { ok: false, key: errorMessageKey(body?.error, 'loadFailed') };
+    return { ok: true, value: body.leads };
+  } catch {
+    return { ok: false, key: 'loadFailed' };
+  }
 }

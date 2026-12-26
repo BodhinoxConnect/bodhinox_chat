@@ -7,6 +7,9 @@ vi.mock('@/lib/auth/session',()=>({requireSession:h.session,assertMutation:h.mut
 vi.mock('@/lib/broadcasts/create-campaign',()=>({createCampaign:h.create,CAMPAIGN_LIMITS:{bodyBytes:1024*1024}}));
 // Feature permissions are covered in src/lib/auth/permissions.test.ts; allowed here.
 vi.mock('@/lib/auth/permissions', () => ({ requirePermission: async () => undefined }));
+// v3.1-d: the team limit; its own rules are in template-team-gate.test.ts.
+const gate=vi.hoisted(()=>vi.fn<(...args:unknown[])=>Promise<'team'|'deleting'|null>>(async()=>null));
+vi.mock('@/lib/whatsapp/template-team-gate',async(importOriginal)=>({...(await importOriginal<typeof import('@/lib/whatsapp/template-team-gate')>()),templateSendRefusalFor:gate}));
 import { POST } from './route';
 const accountId=randomUUID(),userId=randomUUID(),id=randomUUID();
 const input={name:'Campaign',templateId:randomUUID(),audience:{type:'all'},variables:{}};
@@ -30,6 +33,17 @@ describe('POST /api/broadcasts/create',()=>{
     expect((await POST(request(body))).status).toBe(403);
     h.mutation.mockRejectedValueOnce(new AuthError('Invalid CSRF proof',403));
     expect((await POST(request(body))).status).toBe(403);
+    expect(h.create).not.toHaveBeenCalled();
+  });
+  it('refuses a template limited to other teams or being deleted, also as version B, and creates nothing',async()=>{
+    const b=randomUUID();
+    gate.mockResolvedValueOnce('team');
+    const first=await POST(request());
+    expect(first.status).toBe(403);expect((await first.json()).code).toBe('template_team_restricted');
+    gate.mockResolvedValueOnce(null).mockResolvedValueOnce('deleting');
+    const second=await POST(request({...input,abTest:{templateId:b,variables:{}}}));
+    expect(second.status).toBe(409);expect((await second.json()).code).toBe('template_being_deleted');
+    expect(gate).toHaveBeenLastCalledWith({accountId,userId,role:'agent'},{id:b});
     expect(h.create).not.toHaveBeenCalled();
   });
   it('answers a repeated client request id with 200 and the same body as the first create',async()=>{

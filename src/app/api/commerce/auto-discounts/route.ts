@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
 import { createAutoDiscount, listAutoDiscounts, parseAutoDiscount } from '@/lib/commerce/auto-discount-rules';
+import { revalidateShop } from '@/lib/commerce/shop-cache';
 import { storeErrorResponse } from '@/lib/commerce/store-settings';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
@@ -23,7 +24,9 @@ export async function POST(request: Request) {
     const limit = await checkRateLimit(`commerce:auto-discounts:${ctx.userId}`, RATE_LIMITS.adminAction);
     if (!limit.success) return rateLimitResponse(limit);
     const input = parseAutoDiscount(await request.json().catch(() => null));
-    return NextResponse.json({ discount: await createAutoDiscount({ ...tenantOf(ctx), userId: ctx.userId }, input) }, { status: 201 });
+    const discount = await createAutoDiscount({ ...tenantOf(ctx), userId: ctx.userId }, input);
+    revalidateShop(ctx.accountId);
+    return NextResponse.json({ discount }, { status: 201 });
   } catch (error) {
     return storeErrorResponse(error);
   }

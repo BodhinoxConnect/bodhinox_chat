@@ -35,7 +35,7 @@ function render(locale: keyof typeof CATALOGUES, config: Record<string, unknown>
 describe('ScheduledRecipients', () => {
   it('keeps its English wording', () => {
     const tags = render('en', { audience: { type: 'tags', tagIds: [] } });
-    for (const text of ['Scheduled recipients', 'Match any selected tag', 'Create a contact tag in Settings first.', 'Choose recipients for messages']) {
+    for (const text of ['Scheduled recipients', 'Match any selected tag', 'Add a tag in Contacts first.', 'Choose recipients for messages']) {
       expect(tags.html).toContain(text);
     }
     h.selects.length = 0;

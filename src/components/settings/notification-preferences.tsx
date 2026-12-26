@@ -2,30 +2,42 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { BellRing, Loader2 } from 'lucide-react';
+import { BellRing, Loader2, Monitor, Moon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { useAuth } from '@/hooks/use-auth';
 import { authFetch } from '@/lib/auth/client';
 import type { NotificationPreference } from '@/lib/notifications/preferences';
 import { currentPushSubscription, disablePush, enablePush, pushSupported, type PushStatus } from '@/lib/notifications/push-client';
+import { publishQuietHours, type MessageSoundView } from '@/lib/notifications/message-sound-store';
 import { QUIET_HOURS_EVENT } from '@/lib/notifications/quiet-hours-store';
 import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
-import { PageLoading } from '@/components/ui/page-loading';
-import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
-import { BrowserNotificationsCard } from './browser-notifications-card';
+import type { AlertChannel } from './alert-channel-table';
+import { BrowserNotificationRows } from './browser-notifications-card';
 import { FailureSummaryCard } from './failure-summary-card';
 import { InstantAlertsCard } from './instant-alerts-card';
+import { MemberAlertDefaultsCard } from './member-alert-defaults-card';
+import { MessageSoundCard } from './message-sound-card';
 import { SettingsPanelHead } from './settings-panel-head';
-import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsSwitchRow } from './settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsLoading, SettingsSwitchRow } from './settings-row';
 import { useSettingsDraft } from './settings-draft';
+import { TimePicker } from '@/components/ui/date-picker';
 
 const ENDPOINT = '/api/notifications/preferences';
-type Channel = 'in_app' | 'email' | 'push';
-const CHANNELS: Channel[] = ['in_app', 'email', 'push'];
+
+type GroupKey = 'chats' | 'campaigns' | 'bookings' | 'workspace';
+/** One card per topic. An event not named here lands in the last card, so a new one is never hidden. */
+const CHANNELS: AlertChannel[] = ['in_app', 'email', 'push'];
+const GROUPS: { key: GroupKey; events: NotificationPreference['event'][] }[] = [
+  { key: 'chats', events: ['assigned_message', 'mention', 'sla_breach'] },
+  { key: 'campaigns', events: ['campaign_finished', 'template_rejected', 'number_quality'] },
+  { key: 'bookings', events: ['appointment_booked', 'appointment_cancelled', 'appointment_rescheduled', 'appointment_no_show'] },
+  { key: 'workspace', events: [] },
+];
+const GROUPED = new Set(GROUPS.flatMap((group) => group.events));
 
 interface QuietView {
   enabled: boolean;
@@ -51,6 +63,7 @@ interface Loaded extends Omit<Draft, 'push_preview'> {
   preview: PreviewView;
   instant_alerts: boolean;
   failure_summary: boolean;
+  message_sound?: MessageSoundView;
 }
 interface Answer {
   preferences: NotificationPreference[];
@@ -60,13 +73,14 @@ interface Answer {
   push_preview: PreviewView;
   instant_alerts?: boolean;
   failure_summary?: boolean;
+  message_sound?: MessageSoundView;
 }
 
 const NO_PREVIEW: PreviewView = { available: false, enabled: false, forbidden: false, can_manage: false };
-const toLoaded = (data: Answer): Loaded => ({
+export const toLoaded = (data: Answer): Loaded => ({
   preferences: data.preferences, quiet: data.quiet_hours, preview: data.push_preview ?? NO_PREVIEW,
   email_available: data.email_available, push_available: data.push_available, instant_alerts: data.instant_alerts === true,
-  failure_summary: data.failure_summary === true,
+  failure_summary: data.failure_summary === true, message_sound: data.message_sound,
 });
 const toDraft = (loaded: Loaded): Draft => ({ preferences: loaded.preferences, quiet: loaded.quiet, push_preview: loaded.preview.enabled });
 
@@ -91,6 +105,17 @@ const browserZone = () => {
 /** The quiet-hours field error for a draft, or null (pure). */
 export function quietHoursError(quiet: QuietView): 'sameTimes' | null {
   return quiet.enabled && (!quiet.start || !quiet.end || quiet.start === quiet.end) ? 'sameTimes' : null;
+}
+
+/** The two v3.0-g cards. The answer has no message_sound while MESSAGE_SOUND_ENABLED is off: then nothing is drawn or asked. */
+export function MessageSoundSection({ sound }: { sound: MessageSoundView | undefined }) {
+  if (!sound) return null;
+  return (
+    <>
+      <MessageSoundCard initial={sound} />
+      <MemberAlertDefaultsCard />
+    </>
+  );
 }
 
 /** Names and messages in push alerts: the member's own switch, and for admins the workspace rule over it. */
@@ -119,15 +144,15 @@ export function PushPreviewGroup({ preview, checked, saving, policyBusy, onChang
 /**
  * Settings › Notifications: per event, in-app, email digest and browser push;
  * quiet hours (email and push pause, in-app still collects, mentions can pass);
- * this browser's push and a test. The grid and quiet hours are one draft saved
+ * this browser's push, desktop alerts while the app is open, and one test. The grid and quiet hours are one draft saved
  * from the shared Unsaved changes bar. Any member manages their own; the email
  * column is off limits without email delivery, the push column without VAPID keys.
  */
 export function NotificationPreferences({ className }: { className?: string }) {
   const t = useTranslations('NotificationPreferences');
+  const events = useTranslations('NotificationEvents');
   const tr = useTranslations('SettingsRedesign.notifications');
   const tp = useTranslations('PushPreview');
-  const events = useTranslations('NotificationEvents');
   const { accountId } = useAuth();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -200,7 +225,9 @@ export function NotificationPreferences({ className }: { className?: string }) {
         body: JSON.stringify(preferencesBody(draft, { ...quiet, time_zone: browserZone() }, Boolean(loaded?.preview.available))),
       });
       if (!response.ok) throw new Error('save');
-      apply(toLoaded((await response.json()) as Answer));
+      const stored = toLoaded((await response.json()) as Answer);
+      apply(stored);
+      publishQuietHours(stored.quiet);
       setShowErrors(false);
       toast.success(tr('saved'));
       return true;
@@ -219,7 +246,7 @@ export function NotificationPreferences({ className }: { className?: string }) {
 
   useSettingsDraft('notifications', { dirty, saving, save, discard });
 
-  const toggle = (event: NotificationPreference['event'], channel: Channel, value: boolean) =>
+  const toggle = (event: NotificationPreference['event'], channel: AlertChannel, value: boolean) =>
     setDraft((d) => (d ? { ...d, preferences: d.preferences.map((p) => (p.event === event ? { ...p, [channel]: value } : p)) } : d));
   const setQuiet = (patch: Partial<QuietView>) =>
     setDraft((d) => (d ? { ...d, quiet: { ...d.quiet, ...patch } } : d));
@@ -284,56 +311,64 @@ export function NotificationPreferences({ className }: { className?: string }) {
     }
   };
 
-  const columnLabel = (channel: Channel) => (channel === 'in_app' ? events('inApp') : channel === 'email' ? events('email') : tr('push'));
+  const columnLabel = (channel: AlertChannel) => (channel === 'in_app' ? events('inApp') : channel === 'email' ? events('email') : tr('push'));
+  // A column nobody can use is left out; email stays while one is still on, so it can be switched off.
+  const columns = loaded && draft
+    ? CHANNELS.filter((channel) => channel === 'in_app' || (channel === 'push' ? loaded.push_available : loaded.email_available || loaded.preferences.some((p) => p.email)))
+    : [];
   const quietErr = showErrors && draft ? quietHoursError(draft.quiet) : null;
 
   return (
-    <section className={cn('max-w-3xl space-y-8', className)} data-support-area="settings.notifications">
-      <SettingsPanelHead title={t('title')} description={t('description')} className="mb-0" />
+    <section data-support-area="settings.notifications" className={cn('space-y-6', className)}>
+      <SettingsPanelHead title={t('title')} description={t('description')} note />
       {loading ? (
-        <PageLoading rows={5} />
+        <SettingsLoading rows={5} />
       ) : error || !draft || !loaded ? (
         <InlineError message={t('loadFailed')} onRetry={() => setRetry((v) => v + 1)} />
       ) : (
         <>
-          <div className="flex flex-col gap-1.5">
-            {!loaded.email_available && <p className="px-0.5 text-[13px] text-muted-foreground">{t('emailUnavailable')}</p>}
-            {!loaded.push_available && <p className="px-0.5 text-[13px] text-muted-foreground">{tr('pushUnavailable')}</p>}
-            <div role="table" aria-label={t('title')} className="divide-y divide-separator overflow-hidden rounded-group border border-separator bg-grouped-surface">
-              <div role="row" className="flex min-h-[38px] items-center gap-2 bg-muted/60 px-3 text-xs font-semibold text-muted-foreground sm:gap-3 sm:px-4">
-                <span role="columnheader" className="min-w-0 flex-1">{t('event')}</span>
-                {CHANNELS.map((channel) => (
-                  <span key={channel} role="columnheader" className="w-12 shrink-0 text-center sm:w-16">{columnLabel(channel)}</span>
-                ))}
+          {!loaded.email_available && <p className="px-4 text-sm text-muted-foreground">{t('emailUnavailable')}</p>}
+          {GROUPS.map((group) => {
+            const prefs = draft.preferences.filter((p) => (group.key === 'workspace' ? !GROUPED.has(p.event) : group.events.includes(p.event)));
+            if (prefs.length === 0) return null;
+            const title = tr(`groups.${group.key}`);
+            return (
+              <div key={group.key} role="table" aria-label={title} className="@container overflow-hidden rounded-group border border-separator bg-grouped-surface">
+                <div role="row" className="flex items-center gap-2 px-4 py-4 sm:gap-3">
+                  <span role="columnheader" className="flex min-w-0 flex-1 items-center gap-3.5 text-base font-semibold text-foreground">
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{title}</span>
+                  </span>
+                  {columns.map((channel) => (
+                    <span key={channel} role="columnheader" className="w-12 shrink-0 text-center text-xs font-medium text-muted-foreground sm:w-16">{columnLabel(channel)}</span>
+                  ))}
+                </div>
+                {prefs.map((pref) => {
+                  const label = events(`${pref.event}.label`);
+                  return (
+                    <div role="row" key={pref.event} className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-14 items-center gap-2 px-4 py-3 sm:gap-3')}>
+                      <div role="cell" className="min-w-0 flex-1">
+                        <p className="text-sm font-medium text-foreground">{label}</p>
+                        <p className="text-xs text-muted-foreground">{events(`${pref.event}.description`)}</p>
+                      </div>
+                      {columns.map((channel) => (
+                        <div role="cell" key={channel} className="flex w-12 shrink-0 justify-center sm:w-16">
+                          <Switch
+                            checked={pref[channel]}
+                            disabled={saving || (channel === 'email' && !loaded.email_available && !pref.email)}
+                            aria-label={channel === 'in_app' ? t('inAppFor', { event: label }) : channel === 'email' ? t('emailFor', { event: label }) : tr('pushFor', { event: label })}
+                            onCheckedChange={(value) => toggle(pref.event, channel, value)}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })}
               </div>
-              {draft.preferences.map((pref) => {
-                const label = events(`${pref.event}.label`);
-                return (
-                  <div role="row" key={pref.event} className="flex min-h-14 items-center gap-2 px-3 py-2.5 sm:gap-3 sm:px-4">
-                    <div role="cell" className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-foreground">{label}</p>
-                      <p className="text-xs text-muted-foreground">{events(`${pref.event}.description`)}</p>
-                    </div>
-                    <div role="cell" className="flex w-12 shrink-0 justify-center sm:w-16">
-                      <Switch checked={pref.in_app} disabled={saving} aria-label={t('inAppFor', { event: label })}
-                        onCheckedChange={(value) => toggle(pref.event, 'in_app', value)} />
-                    </div>
-                    <div role="cell" className="flex w-12 shrink-0 justify-center sm:w-16">
-                      <Switch checked={pref.email} disabled={saving || (!loaded.email_available && !pref.email)} aria-label={t('emailFor', { event: label })}
-                        onCheckedChange={(value) => toggle(pref.event, 'email', value)} />
-                    </div>
-                    <div role="cell" className="flex w-12 shrink-0 justify-center sm:w-16">
-                      <Switch checked={pref.push} disabled={saving || (!loaded.push_available && !pref.push)} aria-label={tr('pushFor', { event: label })}
-                        onCheckedChange={(value) => toggle(pref.event, 'push', value)} />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            <p className="px-4 text-footnote text-muted-foreground">{t('digestHint')}</p>
-          </div>
+            );
+          })}
+          {columns.includes('email') && <p className="-mt-3 px-4 text-footnote text-muted-foreground">{t('digestHint')}</p>}
 
-          <SettingsGroup title={tr('quietTitle')}>
+          <SettingsGroup icon={Moon} title={tr('quietTitle')}>
               <SettingsSwitchRow title={tr('quietPause')} description={tr('quietPauseHint')}
                 control={<Switch checked={draft.quiet.enabled} disabled={saving} aria-label={tr('quietTitle')} onCheckedChange={(enabled) => setQuiet({ enabled })} />} />
               {draft.quiet.enabled && (
@@ -345,12 +380,9 @@ export function NotificationPreferences({ className }: { className?: string }) {
                     </div>
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Input type="time" className="w-32 bg-muted" aria-label={tr('quietStart')} value={draft.quiet.start} disabled={saving}
-                          onChange={(e) => setQuiet({ start: e.target.value })} />
+                        <TimePicker label={tr('quietStart')} value={draft.quiet.start} onChange={(v) => setQuiet({ start: v })} disabled={saving} className="w-32" />
                         <span className="text-xs text-muted-foreground">{tr('and')}</span>
-                        <Input type="time" className="w-32 bg-muted" aria-label={tr('quietEnd')} value={draft.quiet.end} disabled={saving}
-                          aria-invalid={Boolean(quietErr)} aria-describedby={quietErr ? 'quiet-error' : undefined}
-                          onChange={(e) => setQuiet({ end: e.target.value })} />
+                        <TimePicker label={tr('quietEnd')} value={draft.quiet.end} onChange={(v) => setQuiet({ end: v })} disabled={saving} invalid={Boolean(quietErr)} className="w-32" />
                       </div>
                       {quietErr && <p id="quiet-error" role="alert" className="mt-1.5 text-xs text-destructive">{tr('sameTimes')}</p>}
                     </div>
@@ -365,10 +397,12 @@ export function NotificationPreferences({ className }: { className?: string }) {
           <PushPreviewGroup preview={loaded.preview} checked={draft.push_preview} saving={saving} policyBusy={policyBusy}
             onChange={(push_preview) => setDraft((d) => (d ? { ...d, push_preview } : d))} onForbid={(value) => void setForbidden(value)} />
 
+          <MessageSoundSection sound={loaded.message_sound} />
+
           {loaded.instant_alerts && <InstantAlertsCard />}
           {loaded.failure_summary && <FailureSummaryCard />}
 
-          <SettingsGroup title={tr('deviceTitle')}>
+          <SettingsGroup icon={Monitor} title={tr('deviceTitle')}>
               <SettingsSwitchRow
                 title={tr('thisBrowser')}
                 description={
@@ -382,12 +416,13 @@ export function NotificationPreferences({ className }: { className?: string }) {
                       {pushBusy && <Loader2 className="size-3.5 animate-spin" />} {tr('turnOff')}
                     </Button>
                   ) : (
-                    <Button type="button" size="sm" disabled={pushBusy} onClick={() => void turnOnPush()}>
+                    <Button type="button" variant="outline" size="sm" disabled={pushBusy} onClick={() => void turnOnPush()}>
                       {pushBusy && <Loader2 className="size-3.5 animate-spin" />} {tr('turnOn')}
                     </Button>
                   )
                 ) : null}
               />
+              <BrowserNotificationRows />
               <SettingsSwitchRow
                 title={tr('tryIt')}
                 description={tr('tryItHint')}
@@ -398,8 +433,6 @@ export function NotificationPreferences({ className }: { className?: string }) {
                 }
               />
           </SettingsGroup>
-
-          <BrowserNotificationsCard />
         </>
       )}
     </section>

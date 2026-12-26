@@ -33,8 +33,7 @@ export async function callTargets(
     FROM account_memberships m
     WHERE m.account_id = ${input.accountId}::uuid
       AND m.role IN ('owner', 'admin', 'agent')
-      AND (m.role = 'owner' OR NOT EXISTS (SELECT 1 FROM role_permission_restrictions r
-        WHERE r.account_id = m.account_id AND r.role = m.role AND r.permission = 'calls.use'))
+      AND NOT member_feature_blocked(m.account_id, m.user_id, m.role, 'calls.use')
       AND member_channel_allows(m.account_id, m.user_id, m.role, 'whatsapp', ${input.configId}::uuid, NULL)
     ORDER BY assignee DESC, m.user_id
     LIMIT ${MAX_NOTIFICATION_RECIPIENTS}`;

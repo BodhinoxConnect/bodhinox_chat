@@ -26,6 +26,22 @@ export function webchatFlowsEnabled(env: Env = process.env): boolean {
   return webchatEnabled(env) && env.WEBCHAT_FLOWS_ENABLED === 'true';
 }
 
+/**
+ * v2.2-f: website pop-ups ("Get it on WhatsApp") exist only when WEBCHAT_POPUPS_ENABLED is exactly 'true' (and website
+ * chat itself is on). Off: the script, the routes and the settings tab are hidden and no message is read for a code.
+ */
+export function webchatPopupsEnabled(env: Env = process.env): boolean {
+  return webchatEnabled(env) && env.WEBCHAT_POPUPS_ENABLED === 'true';
+}
+
+/** v2.2-f: a pop-up's code can be claimed for this long after it was made. */
+export const POPUP_CODE_TTL_HOURS = 24;
+/** v2.2-f: codes nobody claimed are deleted this many days after they expired. */
+export const WEB_POPUP_CODE_KEEP_DAYS = 30;
+export const MAX_POPUPS_PER_WIDGET = 10;
+/** v2.2-f: how many enabled pop-ups of a widget a page may get. */
+export const PUBLIC_POPUPS_MAX = 5;
+
 /** left-e: a flow run ends when nothing happened in the chat for this long (the visit's own reuse window, ingest.ts). */
 export const WEBCHAT_FLOW_SESSION_MINUTES = 30;
 

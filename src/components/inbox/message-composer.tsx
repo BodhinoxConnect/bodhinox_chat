@@ -2,6 +2,7 @@
 import { authFetch } from "@/lib/auth/client";
 import { useAuth } from "@/hooks/use-auth";
 
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 import {
   useState,
   useRef,
@@ -21,7 +22,6 @@ import {
   Square,
   X,
   Loader2,
-  Sparkles,
   Plus,
   MessageSquareDashed,
   Zap,
@@ -57,6 +57,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useCan } from "@/hooks/use-can";
+import { useAreaAccess } from "@/hooks/use-area";
 import { shouldSendOnEnter } from '@/lib/inbox/composer-keyboard';
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -239,7 +240,7 @@ interface MessageComposerProps {
    * thread (never sent to the customer). Resolves false when it was refused.
    */
   onAddNote?: (body: string) => Promise<boolean>;
-  /** WhatsApp: share a place (Attach > Location). */
+  /** WhatsApp: share a place (Attach or + > Location). */
   onSendLocation?: (location: SendLocationPayload, replyToId?: string) => void;
   /** The thread shows reminders in its own banner; the follow-up bar keeps scheduled replies. */
   remindersInBanner?: boolean;
@@ -409,6 +410,9 @@ export function MessageComposer({
   // For solo users this is always true — single-owner accounts pass
   // every capability — so the disabled branch is a no-op there.
   const canSend = useCan("send-messages");
+  // v3.2-a: a custom role without the shop or the forms does not get their entries in the + menu.
+  const { isOpen, limited } = useAreaAccess();
+  const canPay = useCan("send-messages", "shop");
   const readOnly = !canSend;
   // Translation (an assistant feature, off until an admin turns it on): on request only.
   const translate = useAiTranslate(conversationId, !readOnly);
@@ -1068,7 +1072,7 @@ export function MessageComposer({
           <Button
             size="sm"
             onClick={stopRecording}
-            className="size-8 shrink-0 rounded-full bg-primary p-0 hover:bg-primary/90"
+            className="size-8 pointer-coarse:size-11 shrink-0 rounded-full bg-primary p-0 hover:bg-primary/90"
             title={t("stopAndAttach")}
           >
             <Square className="h-4 w-4" />
@@ -1136,16 +1140,19 @@ export function MessageComposer({
                 requestAnimationFrame(() => textareaRef.current?.focus());
               }}
               options={[
-                { value: "reply", label: <><Reply className="size-3.5 rtl:-scale-x-100" aria-hidden /><span className="sr-only @md:not-sr-only">{t("tabReply")}</span></> },
-                { value: "note", label: <><StickyNote className="size-3.5" aria-hidden /><span className="sr-only @md:not-sr-only">{t("tabNote")}</span></> },
+                { value: "reply", label: <><Reply className="size-3.5 rtl:-scale-x-100" aria-hidden /><span className="sr-only @2xl:not-sr-only">{t("tabReply")}</span></> },
+                { value: "note", label: <><StickyNote className="size-3.5" aria-hidden /><span className="sr-only @2xl:not-sr-only">{t("tabNote")}</span></> },
               ]}
               className="shrink-0"
             />
           )}
           <div className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
-          <EmojiPicker onPick={insertAtCaret} disabled={readOnly || (windowClosed && !noteMode)} />
-          <DictateButton key={`${conversationId}:${mode}`} enabled={rewrite.dictation} disabled={windowClosed && !noteMode}
-            onText={(phrase) => { setText((prev) => appendPhrase(prev, phrase)); requestAnimationFrame(adjustHeight); }} />
+          {/* With the reply window closed, emoji, attach and quick replies cannot be used; a narrow thread drops them so + stays in view. The narrowest phones leave emoji to their keyboard. */}
+          <div className={windowClosed && !noteMode ? "hidden @2xl:contents" : "hidden @min-[22rem]:contents"}>
+            <EmojiPicker onPick={insertAtCaret} disabled={readOnly || (windowClosed && !noteMode)} />
+            <DictateButton key={`${conversationId}:${mode}`} enabled={rewrite.dictation} disabled={windowClosed && !noteMode}
+              onText={(phrase) => { setText((prev) => appendPhrase(prev, phrase)); requestAnimationFrame(adjustHeight); }} />
+          </div>
           {!noteMode && (
           <>
           {/* Attach menu — photo / video / document / voice, each with its own coloured tile. */}
@@ -1154,7 +1161,7 @@ export function MessageComposer({
               disabled={inputsDisabled || busy}
               aria-label={t("attachMedia")}
               title={readOnly ? t("readOnlyTitle") : t("attachMedia")}
-              className="inline-flex size-8 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-lg p-0 text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              className={cn("inline-flex size-8 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-lg p-0 text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50", windowClosed && "hidden @2xl:inline-flex")}
             >
               {busy ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -1218,7 +1225,7 @@ export function MessageComposer({
               wc && !assistInMenu && "md:[&_[role=separator]]:hidden")}>
               {/* Website chat: quick replies is the only Send item, and it shows on phones only. */}
               <DropdownMenuGroup className={wc ? "md:hidden" : undefined}>
-              <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t("menuSend")}</DropdownMenuLabel>
+              <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-xs font-semibold">{t("menuSend")}</DropdownMenuLabel>
               {!isInstagram && !isWebchat && (
                 <DropdownMenuItem disabled={windowClosed} onClick={() => openInteractiveBuilder()}>
                   <PanelIcon icon={MessageSquareDashed} tone="blue" className="size-6 rounded-md" />
@@ -1230,35 +1237,41 @@ export function MessageComposer({
                 <PanelIcon icon={Zap} tone="amber" className="size-6 rounded-md" />
                 {t("quickReplies")}
               </DropdownMenuItem>
-              {!isInstagram && !isWebchat && (
+              {!isInstagram && !isWebchat && isOpen("/forms") && (
                 <DropdownMenuItem disabled={windowClosed} onClick={() => setSendFormOpen(true)}>
                   <PanelIcon icon={ClipboardList} tone="violet" className="size-6 rounded-md" />
                   {t("sendForm")}
                 </DropdownMenuItem>
               )}
-              {!wc && (
+              {!wc && (!limited || canPay) && (
               <DropdownMenuItem disabled={windowClosed} onClick={() => setPaymentLinkOpen(true)}>
                 <PanelIcon icon={CreditCard} tone="green" className="size-6 rounded-md" />
                 {t("sendPaymentLink")}
               </DropdownMenuItem>
               )}
-              {!isInstagram && !isWebchat && (
+              {!isInstagram && !isWebchat && isOpen("/commerce/products") && (
                 <DropdownMenuItem disabled={windowClosed} onClick={() => setSendProductOpen(true)}>
                   <PanelIcon icon={ShoppingBag} tone="pink" className="size-6 rounded-md" />
                   {t("sendProducts")}
                 </DropdownMenuItem>
               )}
-              {canSend && !wc && (
+              {canSend && !wc && isOpen("/commerce/store") && (
                 <DropdownMenuItem disabled={windowClosed} onClick={() => setStorefrontLinkOpen(true)}>
                   <PanelIcon icon={Store} tone="orange" className="size-6 rounded-md" />
                   {t("sendStorefrontLink")}
+                </DropdownMenuItem>
+              )}
+              {!isInstagram && !isWebchat && onSendLocation && (
+                <DropdownMenuItem disabled={windowClosed} onClick={() => setLocationOpen(true)}>
+                  <PanelIcon icon={MapPin} tone="amber" className="size-6 rounded-md" />
+                  {t("location")}
                 </DropdownMenuItem>
               )}
               </DropdownMenuGroup>
               {!readOnly && (!wc || assistInMenu) && <DropdownMenuSeparator />}
               {!readOnly && (!wc || assistInMenu) && (
               <DropdownMenuGroup>
-              <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t("menuCompose")}</DropdownMenuLabel>
+              <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-xs font-semibold">{t("menuCompose")}</DropdownMenuLabel>
               {/* WhatsApp: Meta-approved templates; Instagram: saved card and button messages. */}
               {!readOnly && !wc && (
                 <DropdownMenuItem disabled={isInstagram && windowClosed} onClick={onOpenTemplates} data-composer-templates>
@@ -1271,7 +1284,7 @@ export function MessageComposer({
                   disabled={drafting || windowClosed}
                   onClick={() => void (assistSuggest ? handleSuggest() : handleDraft())}
                 >
-                  {drafting ? <span className="flex size-6 items-center justify-center"><Loader2 className="size-3.5 animate-spin" /></span> : <PanelIcon icon={Sparkles} tone="violet" className="size-6 rounded-md" />}
+                  {drafting ? <span className="flex size-6 items-center justify-center"><Loader2 className="size-3.5 animate-spin" /></span> : <PanelIcon icon={AiSparkles} tone="ai" className="size-6 rounded-md" />}
                   {assistSuggest ? tAssist("suggestReplies") : t("draftWithAI")}
                 </DropdownMenuItem>
               )}
@@ -1305,7 +1318,7 @@ export function MessageComposer({
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuGroup>
-                    <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t("menuFollowUp")}</DropdownMenuLabel>
+                    <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-xs font-semibold">{t("menuFollowUp")}</DropdownMenuLabel>
                     {followUps.menuItems}
                   </DropdownMenuGroup>
                 </>
@@ -1315,7 +1328,7 @@ export function MessageComposer({
           </DropdownMenu>
 
           {/* From 768px; phones reach it through the + menu. */}
-          <div className="hidden shrink-0 items-center gap-0.5 md:flex">
+          <div className={cn("hidden shrink-0 items-center gap-0.5", windowClosed ? "@2xl:flex" : "md:flex")}>
             <button
               type="button"
               disabled={readOnly || windowClosed}
@@ -1334,7 +1347,7 @@ export function MessageComposer({
           </div>
           <span className="flex-1" />
           {/* Shown while the agent is typing, where there is room. */}
-          <span className="hidden shrink-0 truncate text-[10px] text-muted-foreground @2xl:group-focus-within/composer:inline">
+          <span className="hidden shrink-0 truncate text-[10px] text-muted-foreground @3xl:group-focus-within/composer:inline">
             {t("newLineHint")}
           </span>
           {isInstagram && text && !noteMode && (
@@ -1348,7 +1361,7 @@ export function MessageComposer({
           {!isInstagram && textChars > 0 && !noteMode && (
             <span
               data-whatsapp-chars
-              className={cn("hidden shrink-0 text-[10px] tabular-nums text-muted-foreground @md:inline", overWhatsAppLimit && "inline text-red-600 dark:text-red-400")}
+              className={cn("hidden shrink-0 text-[10px] tabular-nums text-muted-foreground @xl:inline", overWhatsAppLimit && "inline text-red-600 dark:text-red-400")}
             >
               {t("charCounter", { used: textChars, max: textMax })}
             </span>
@@ -1370,7 +1383,7 @@ export function MessageComposer({
               data-composer-use-template
               className="h-8 shrink-0 gap-1 rounded-full bg-primary px-3 text-xs hover:bg-primary/90"
             >
-              <LayoutTemplate className="h-3.5 w-3.5" />
+              <LayoutTemplate className="hidden h-3.5 w-3.5 @min-[25rem]:block" />
               {t("useTemplate")}
             </GatedButton>
           ) : (
@@ -1382,7 +1395,7 @@ export function MessageComposer({
               onClick={handleSend}
               aria-label={noteMode ? t("addNote") : t("send")}
               title={noteMode ? t("addNote") : t("send")}
-              className="size-8 shrink-0 rounded-full bg-primary p-0 hover:bg-primary/90 disabled:opacity-30"
+              className="size-8 pointer-coarse:size-11 shrink-0 rounded-full bg-primary p-0 hover:bg-primary/90 disabled:opacity-30"
             >
               <Send className="h-4 w-4 rtl:-scale-x-100" />
             </GatedButton>
@@ -1401,7 +1414,8 @@ export function MessageComposer({
             </span>
             <DialogTitle className="text-[15px] font-semibold">{t("interactiveMessage")}</DialogTitle>
           </DialogHeader>
-          <div className="-mx-1 max-h-[64vh] overflow-y-auto overscroll-contain px-1">
+          {/* Beside the form the window grows until the whole phone shows. */}
+          <div className="-mx-1 max-h-[64vh] sm:max-h-[calc(100dvh-190px)] overflow-y-auto overscroll-contain px-1">
             <InteractiveBuilder
               value={interactivePayload}
               onChange={setInteractivePayload}
@@ -1432,6 +1446,7 @@ export function MessageComposer({
 
       {onSendLocation && !isInstagram && !isWebchat && (
         <LocationDialog
+          accountId={accountId}
           open={locationOpen}
           onOpenChange={setLocationOpen}
           onSend={(location) => {

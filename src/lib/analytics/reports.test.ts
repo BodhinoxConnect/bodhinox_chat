@@ -1,3 +1,4 @@
+import JSZip from 'jszip';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Call = { sql: string; values: unknown[] };
@@ -41,6 +42,7 @@ vi.mock('@/lib/auth/email', () => ({
 }));
 
 import { parseRange } from './range';
+import { XLSX_MAX_ROWS } from '@/lib/reports/xlsx';
 import { PDF_MAX_ROWS } from './report-pdf';
 import {
   buildReport, handleReportJob, isReportKind, KIND_MIN_ROLE, listReports, openReportDownload, MAX_REPORT_ROWS, rate, REPORT_KINDS, ReportError, RUN_KINDS,
@@ -65,6 +67,7 @@ beforeEach(() => {
   delete process.env.SMTP_URL;
   delete process.env.AUTH_EMAIL_FROM;
   delete process.env.APP_URL;
+  vi.unstubAllEnvs();
 });
 
 describe('CSV', () => {
@@ -144,6 +147,18 @@ describe('report queries', () => {
     lines = decode((await buildReport(tx as never, A, 'commerce_daily', range)).bytes).slice(1).split('\r\n');
     expect(lines[0]).toBe('"day (Asia/Kolkata)","currency","collected","refunds","net_collected"');
     expect(lines[1]).toBe('"2026-10-02","INR","500.00","20.00","480.00"');
+  });
+
+  it('writes amounts and rates as numbers in Excel, a negative one too, and ids as text', async () => {
+    h.respond = () => [{ key: '0042', name: 'Ashwagandha', currency: 'INR', orders: 2, units: 3, gross: BigInt(150000), discounts: BigInt(0),
+      refunds: BigInt(151200), net: BigInt(-1200) }];
+    const file = await buildReport(tx as never, A, 'product_summary', range, 'xlsx');
+    const zip = await JSZip.loadAsync(file.bytes);
+    const parts = Object.values(zip.files).filter((f) => /worksheets\/sheet[^/]*\.xml$|sharedStrings\.xml$/.test(f.name));
+    const xml = (await Promise.all(parts.map((f) => f.async('string')))).join('');
+    for (const value of ['1500', '1512', '-12']) expect(xml).toContain(`<v>${value}</v>`);
+    expect(xml).toContain('>0042<');
+    expect(xml).not.toMatch(/-12\.00/);
   });
 
   it('renders a PDF of the same table, capped at PDF_MAX_ROWS', async () => {
@@ -413,8 +428,8 @@ describe('call_summary behind WHATSAPP_CALLING_ENABLED (v2.0-f)', () => {
     expect(kindAvailable('call_summary', false)).toBe(false);
     expect(kindAvailable('call_summary', true)).toBe(true);
     expect(kindAvailable('campaign_daily', false)).toBe(true);
-    expect(requestableKinds(false)).toEqual(REPORT_KINDS.filter((k) => k !== 'call_summary'));
-    expect(requestableKinds(true)).toEqual([...REPORT_KINDS]);
+    expect(requestableKinds(false, true)).toEqual(REPORT_KINDS.filter((k) => k !== 'call_summary'));
+    expect(requestableKinds(true, true)).toEqual([...REPORT_KINDS]);
     // The file holds every number, so it is never shared below admin (number-limited members are agents or viewers).
     expect(KIND_MIN_ROLE.call_summary).toBe('admin');
     expect(shareRolesFor('call_summary')).toEqual(['admin']);
@@ -468,4 +483,76 @@ describe('call_summary behind WHATSAPP_CALLING_ENABLED (v2.0-f)', () => {
     expect((await PDFDocument.load(pdf.bytes)).getTitle()).toBe('WhatsApp calls by day');
     expect(reportFilename('call_summary', { from: '2026-10-01', to: '2026-10-07', timezone: 'UTC' }, 'pdf')).toBe('call_summary_2026-10-01_2026-10-07.pdf');
   }, 60_000);
+});
+
+describe('ticket_summary behind CUSTOMER_TICKETS_ENABLED (v2.2-e)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const admin = { accountId: A, userId: U, role: 'owner' as const };
+
+  it('is refused like an unknown kind while off, before touching the database', async () => {
+    vi.stubEnv('CUSTOMER_TICKETS_ENABLED', '');
+    await expect(requestReport(admin, { kind: 'ticket_summary', range: { preset: '7d' } })).rejects.toMatchObject({ code: 'invalid_kind', status: 400 });
+    expect(h.calls).toEqual([]);
+  });
+
+  it('renders one line per day; a day without a solved ticket has no time to solve', async () => {
+    h.respond = () => [
+      { day: '2026-10-02', opened: 4, solved: 2, becameOverdue: 1, avgHoursToSolve: 5.5 },
+      { day: '2026-10-03', opened: 0, solved: 0, becameOverdue: 0, avgHoursToSolve: null },
+    ];
+    const table = await reportTable(tx as never, A, 'ticket_summary', range);
+    expect(table.columns.map((c) => c.header)).toEqual(['day (Asia/Kolkata)', 'opened', 'solved', 'became_overdue', 'avg_hours_to_solve']);
+    const lines = decode((await buildReport(tx as never, A, 'ticket_summary', range)).bytes).slice(1).split('\r\n');
+    expect(lines.slice(1, 3)).toEqual(['"2026-10-02","4","2","1","5.5"', '"2026-10-03","0","0","0",""']);
+  });
+});
+
+describe('Excel files and business hours (v3.0-e)', () => {
+  const agentRow = { day: '2026-10-01', userId: U, name: '=Xia', role: 'agent', conversationsHandled: 1, repliesSent: 2,
+    firstResponses: 1, medianFirstResponseSeconds: 60, medianFirstResponseOpenSeconds: 20, resolved: 0 };
+  const header = async () => decode((await buildReport(tx as never, A, 'agent_performance', range)).bytes).slice(1).split('\r\n');
+
+  it('adds the business-hours column to the agent report only while it is on', async () => {
+    h.respond = () => [agentRow];
+    vi.stubEnv('REPORT_BUSINESS_HOURS_ENABLED', '');
+    const off = await header();
+    expect(off[0]).not.toContain('business');
+    expect(h.calls.map((c) => c.sql).join()).not.toContain('first_reply_open_times');
+    vi.stubEnv('REPORT_BUSINESS_HOURS_ENABLED', 'true');
+    const on = await header();
+    expect(on[0]).toBe(`${off[0]},"median_first_response_business_seconds"`);
+    expect(on[1]).toBe(`${off[1]},"20"`);
+  });
+
+  it('builds the same table as an .xlsx file, without formulas', async () => {
+    h.respond = () => [agentRow];
+    const built = await buildReport(tx as never, A, 'agent_performance', range, 'xlsx');
+    expect(built).toMatchObject({ rowCount: 1, truncated: false });
+    const zip = await JSZip.loadAsync(built.bytes);
+    const xml = (await Promise.all(Object.keys(zip.files).filter((f) => /sheet\d*\.xml$|sharedStrings/.test(f)).map((f) => zip.file(f)!.async('string')))).join();
+    expect(xml).toContain('median_first_response_seconds');
+    expect(xml).not.toMatch(/<f[ >]/);
+  });
+
+  it('cuts an Excel file at XLSX_MAX_ROWS and says so', async () => {
+    h.respond = () => Array.from({ length: XLSX_MAX_ROWS + 1 }, () => agentRow);
+    const built = await buildReport(tx as never, A, 'agent_performance', range, 'xlsx');
+    expect(built).toMatchObject({ rowCount: XLSX_MAX_ROWS, truncated: true });
+  }, 60_000);
+
+  it('queues Excel only while on, and fails a queued Excel run instead of building it while off', async () => {
+    const actor = { accountId: A, userId: U, role: 'owner' as const };
+    vi.stubEnv('REPORT_XLSX_ENABLED', '');
+    await expect(requestReport(actor, { kind: 'campaign_daily', range: {}, format: 'xlsx' })).rejects.toMatchObject({ code: 'invalid_format', status: 400 });
+    expect(h.calls).toEqual([]);
+    h.respond = (sql) => (sql.includes("SET status='running'") ? [{ kind: 'member_campaigns', format: 'xlsx', schedule_id: null, email_requested: false,
+      requested_by: U, params: { from: '2026-10-01', to: '2026-10-07', timezone: 'UTC' } }] : []);
+    await handleReportJob(A, 'analytics.report', { reportId: R });
+    expect(h.puts).toEqual([]);
+    expect(h.calls.some((c) => c.sql.includes("status='failed'") && c.values.includes('format_unavailable'))).toBe(true);
+    vi.stubEnv('REPORT_XLSX_ENABLED', 'true');
+    await handleReportJob(A, 'analytics.report', { reportId: R });
+    expect(h.puts.map((p) => p.key)).toEqual([`${A}/reports/${R}.xlsx`]);
+    expect([...h.puts[0].bytes.slice(0, 2)]).toEqual([0x50, 0x4b]);
+  });
 });

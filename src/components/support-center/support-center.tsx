@@ -8,6 +8,7 @@
 // returned (at most 50); nothing typed here leaves the browser. The selected conversation is the only
 // thing in the URL (?c=<uuid>).
 
+import { SlidingPill } from '@/components/ui/sliding-pill';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -116,6 +117,8 @@ function SupportCenterOn() {
   // A question asked here stays in the thread column once sent (its id arrives in the URL just after).
   const threadId = asking ? created?.conversation.id ?? null : selected;
   const showThread = asking || selected !== null;
+  // Nothing asked yet: one empty state, without filters or an empty second column.
+  const none = list?.length === 0 && !showThread;
   const current = thread && thread.conversation.id === threadId ? thread : null;
 
   const rows = (items: SupportConversationView[], labelledBy?: string) => (
@@ -129,8 +132,7 @@ function SupportCenterOn() {
   const listBody = listError && !list ? <InlineError message={t("loadFailed")} onRetry={refreshList} />
     : !list ? <PageLoading rows={5} />
     : list.length === 0 ? (
-      <EmptyState icon={MessageSquareText} title={t("noMessages")} body={t("noMessagesHint")}
-        action={<Button onClick={ask} className="min-h-11 sm:min-h-9">{t("ask")}</Button>} />
+      <EmptyState icon={MessageSquareText} title={t("noMessages")} body={t("noMessagesHint")} />
     ) : shown.length === 0 ? (
       <EmptyState icon={Search} title={t("page.noMatch")}
         action={<Button variant="outline" onClick={() => setFilter(NO_FILTER)} className="min-h-11 sm:min-h-9">{t("page.clear")}</Button>} />
@@ -138,7 +140,7 @@ function SupportCenterOn() {
       <>
         {BUCKETS.map((b) => groups[b].length > 0 && (
           <section key={b} className="mb-2" data-testid={`support-group-${b}`}>
-            <h3 id={`support-group-${b}`} className="text-muted-foreground flex items-center gap-1.5 px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wide uppercase">
+            <h3 id={`support-group-${b}`} className="text-muted-foreground flex items-center gap-1.5 px-3 pt-2 pb-1 text-xs font-semibold">
               {b === "waiting" ? t("ticket.waiting") : b === "open" ? t("groups.open") : t("ticket.resolved")}
               <span className="tabular-nums">{groups[b].length}</span>
             </h3>
@@ -153,9 +155,13 @@ function SupportCenterOn() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader title={t("page.title")} className="mb-4"
-        subtitle={<span>{t("page.subtitle")}</span>}
-        primaryAction={<Button onClick={ask} data-testid="support-ask" className="min-h-11 sm:min-h-9">{t("ask")}</Button>} />
+        subtitle={t("page.subtitle")}
+        primaryAction={!none && !(asking && !created) && <Button onClick={ask} data-testid="support-ask" className="min-h-11 sm:min-h-9">{t("ask")}</Button>} />
 
+      {none ? (
+        <EmptyState icon={MessageSquareText} title={t("noMessages")} body={t("noMessagesHint")} className="m-auto"
+          action={<Button onClick={ask} data-testid="support-ask" className="min-h-11 sm:min-h-9">{t("ask")}</Button>} />
+      ) : (
       <div className="bg-card flex min-h-0 flex-1 overflow-hidden rounded-2xl ring-1 ring-black/[0.06] dark:ring-white/10">
         {/* List */}
         <section data-support-area="support.list" aria-label={t("tabs.messages")}
@@ -164,7 +170,8 @@ function SupportCenterOn() {
             <Input type="search" value={filter.query} maxLength={200} onChange={(e) => setFilter({ ...filter, query: e.target.value })}
               placeholder={t("page.search")} aria-label={t("page.search")} data-testid="support-search" className="min-h-11 sm:min-h-9" />
             <div role="tablist" aria-label={t("page.statusLabel")} data-testid="support-status"
-              className="bg-muted flex max-w-full gap-0.5 overflow-x-auto rounded-xl p-[3px] [scrollbar-width:none]">
+              className="bg-muted relative flex max-w-full gap-0.5 overflow-x-auto rounded-xl p-[3px] [scrollbar-width:none]">
+              <SlidingPill />
               {(["all", ...BUCKETS] as const).map((s) => {
                 const on = filter.status === s;
                 const count = s === "all" ? others.length : counts[s].length;
@@ -187,7 +194,8 @@ function SupportCenterOn() {
                 {SUPPORT_TOPICS.map((topic) => <option key={topic} value={topic}>{t(`topic.${topic}`)}</option>)}
               </select>
               {teammates && (
-                <div role="radiogroup" aria-label={t("page.scopeLabel")} data-testid="support-scope" className="bg-muted flex shrink-0 gap-0.5 rounded-lg p-[3px]">
+                <div role="radiogroup" aria-label={t("page.scopeLabel")} data-testid="support-scope" className="bg-muted relative flex shrink-0 gap-0.5 rounded-lg p-[3px]">
+                  <SlidingPill />
                   {(["mine", "everyone"] as const).map((s) => (
                     <button key={s} type="button" role="radio" aria-checked={filter.scope === s} onClick={() => setFilter({ ...filter, scope: s })}
                       className={cn("min-h-11 rounded-md px-2.5 text-[12px] font-medium sm:min-h-7", FOCUS,
@@ -229,6 +237,7 @@ function SupportCenterOn() {
           </aside>
         )}
       </div>
+      )}
 
       {!wide && (
         <Sheet open={detailsOpen && !!current} onOpenChange={setDetailsOpen}>

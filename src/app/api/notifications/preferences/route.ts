@@ -3,7 +3,9 @@
 //         quiet_hours: { enabled, start: "HH:MM", end: "HH:MM", time_zone, allow_mentions },
 //         push_preview: { available, enabled, forbidden, can_manage },
 //         instant_alerts: true (only while INSTANT_ALERT_EMAIL_ENABLED is on),
-//         failure_summary: true (only while AUTOMATION_FAILURE_SUMMARY_ENABLED is on) }
+//         failure_summary: true (only while AUTOMATION_FAILURE_SUMMARY_ENABLED is on),
+//         message_sound: { enabled, volume } (only while MESSAGE_SOUND_ENABLED is on) }
+//   While that switch is on, a member's first load also applies the workspace's default alerts for new members, once.
 // PUT /api/notifications/preferences — { preferences: [{ event, in_app, email, push? }], quiet_hours?, push_preview?: boolean }
 //   upserts those events (and the quiet hours and preview choice) in one transaction. While
 //   PUSH_PREVIEW_ENABLED is off, push_preview is ignored and the view is all false.
@@ -14,8 +16,11 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentAccount, toErrorResponse, type AccountContext } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
+import type { TenantContext } from '@/lib/db/tenant';
 import { failureSummaryEnabled } from '@/lib/automations/failure-summary-flag';
 import { instantAlertEmailEnabled } from '@/lib/notifications/alert-settings';
+import { loadMessageSoundApplyingDefaults } from '@/lib/notifications/member-alert-defaults';
+import { messageSoundEnabled } from '@/lib/notifications/message-sound';
 import {
   emailDigestAvailable,
   getNotificationPreferences,
@@ -39,6 +44,17 @@ const instantView = () => (instantAlertEmailEnabled() ? { instant_alerts: true }
 /** The same for the summary of failed automations card (v1.3-d). */
 const failureSummaryView = () => (failureSummaryEnabled() ? { failure_summary: true } : {});
 
+/** The member's message sound (v3.0-g); absent while the switch is off, and when it cannot be read (the page still loads). */
+async function soundView(tenant: TenantContext) {
+  if (!messageSoundEnabled()) return {};
+  try {
+    return { message_sound: await loadMessageSoundApplyingDefaults(tenant) };
+  } catch {
+    console.error('[message-sound] load failed');
+    return {};
+  }
+}
+
 async function previewView(ctx: AccountContext, enabled: boolean) {
   if (!pushPreviewEnabled() || !webPushAvailable()) return { available: false, enabled: false, forbidden: false, can_manage: false };
   return {
@@ -53,6 +69,8 @@ export async function GET() {
   try {
     const ctx = await getCurrentAccount();
     const tenant = tenantOf(ctx);
+    // First, so default alerts applied now are in the same answer.
+    const sound = await soundView(tenant);
     const [preferences, member] = await Promise.all([getNotificationPreferences(tenant), getMemberPreferences(tenant)]);
     return NextResponse.json({
       preferences,
@@ -62,6 +80,7 @@ export async function GET() {
       push_preview: await previewView(ctx, member.push_preview),
       ...instantView(),
       ...failureSummaryView(),
+      ...sound,
     }, { headers: PRIVATE });
   } catch (error) {
     return toErrorResponse(error);
@@ -87,6 +106,7 @@ export async function PUT(request: Request) {
         if (preview !== undefined) await writePushPreview(tx, ctx.accountId, ctx.userId, preview);
       } : undefined);
     const member = await getMemberPreferences(tenant);
+    const sound = await soundView(tenant);
     return NextResponse.json({
       preferences,
       email_available: emailDigestAvailable(),
@@ -95,6 +115,7 @@ export async function PUT(request: Request) {
       push_preview: await previewView(ctx, member.push_preview),
       ...instantView(),
       ...failureSummaryView(),
+      ...sound,
     }, { headers: PRIVATE });
   } catch (error) {
     if (error instanceof NotificationPreferenceError || error instanceof QuietHoursError)

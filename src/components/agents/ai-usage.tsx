@@ -6,6 +6,9 @@ import { useFormatter, useTranslations } from 'next-intl';
 import { BarChart3, BookOpen, Bot, Download, KeyRound, Sparkles } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { canEditSettings } from '@/lib/auth/roles';
+import { AppIcon } from '@/components/ai/kit/app-icon';
+import { GROUP_SURFACE, Meter, ROW_HAIRLINE, SectionHead, SplitBar } from '@/components/ai/kit/page-kit';
+import type { TileTone } from '@/components/settings/settings-sections';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
@@ -18,29 +21,16 @@ import { cn } from '@/lib/utils';
 import { format, parseISO } from 'date-fns';
 import type { UsageFeature, UsageSummary } from '@/lib/ai/usage-summary';
 
-const FEATURES: { key: UsageFeature; icon: typeof Bot }[] = [
-  { key: 'replies', icon: Bot },
-  { key: 'helpers', icon: Sparkles },
-  { key: 'knowledge', icon: BookOpen },
+const FEATURES: { key: UsageFeature; icon: typeof Bot; tone: TileTone }[] = [
+  { key: 'replies', icon: Bot, tone: 'blue' },
+  { key: 'helpers', icon: Sparkles, tone: 'purple' },
+  { key: 'knowledge', icon: BookOpen, tone: 'teal' },
 ];
 
 /** Share of a limit, rounded down, for the meter (0 when unlimited). */
 export function sharePct(used: number, limit: number | null): number {
   if (limit === null || limit <= 0) return 0;
   return Math.floor((used / limit) * 100);
-}
-
-/** The bar under a "used of limit" number; nothing when the limit is unlimited. */
-function Meter({ used, limit, label }: { used: number; limit: number | null; label: string }) {
-  if (limit === null) return null;
-  const pct = sharePct(used, limit);
-  return (
-    <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={100}
-      aria-valuenow={Math.min(100, pct)} aria-label={label}>
-      <i className={cn('block h-full rounded-full transition-[width] duration-300', pct >= 100 ? 'bg-destructive' : pct >= 80 ? 'bg-amber-500' : 'bg-primary')}
-        style={{ width: `${Math.min(100, pct)}%` }} />
-    </div>
-  );
 }
 
 /**
@@ -123,17 +113,15 @@ export function AiUsageCard() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="flex items-center gap-2 text-[17px] font-semibold"><BarChart3 className="h-4 w-4 text-primary" aria-hidden /> {t('title')}</h2>
-          <p className="text-[13px] text-muted-foreground">
-            {data ? t('period', { date: formatter.dateTime(new Date(data.period.resets_at), { day: 'numeric', month: 'short' }) }) : t('description')}
-          </p>
-        </div>
-        <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={downloading || !data} onClick={() => void downloadCsv()}>
-          <Download aria-hidden />{t('download')}
-        </Button>
-      </div>
+      <SectionHead
+        title={t('title')}
+        body={data ? t('period', { date: formatter.dateTime(new Date(data.period.resets_at), { day: 'numeric', month: 'short' }) }) : t('description')}
+        action={
+          <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={downloading || !data} onClick={() => void downloadCsv()}>
+            <Download aria-hidden />{t('download')}
+          </Button>
+        }
+      />
 
       {failed ? (
         <InlineError message={t('loadFailed')} onRetry={() => void fetchUsage()} />
@@ -142,39 +130,41 @@ export function AiUsageCard() {
       ) : (
         <>
           <GroupedList footer={t(`keyHint.${data.key}`)}>
-            <GroupedListRow leading={<KeyRound className="size-4 text-muted-foreground" aria-hidden />} title={t(`key.${data.key}`)} />
+            <div className="flex min-h-11 items-center gap-3 px-4 py-2.5 text-body">
+              <AppIcon icon={KeyRound} tone="gray" />
+              <span className="min-w-0 flex-1">{t(`key.${data.key}`)}</span>
+            </div>
           </GroupedList>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <section className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4" aria-labelledby="ai-usage-credits">
-              <h3 id="ai-usage-credits" className="text-[13px] font-medium text-muted-foreground">{t('credits')}</h3>
+            <section className={cn(GROUP_SURFACE, 'flex flex-col gap-2 p-4')} aria-labelledby="ai-usage-credits">
+              <h3 id="ai-usage-credits" className="text-subhead font-medium text-muted-foreground">{t('credits')}</h3>
               <p className="tabular-nums">
-                <strong className="text-[26px] font-bold tracking-tight">{number(data.credits.used)}</strong>{' '}
-                <span className="text-sm text-muted-foreground">
+                <strong className="text-[1.75rem] leading-9 font-bold tracking-tight">{number(data.credits.used)}</strong>{' '}
+                <span className="text-body text-muted-foreground">
                   {data.credits.limit === null ? t('unlimited') : t('ofLimit', { limit: number(data.credits.limit) })}
                 </span>
               </p>
-              <Meter used={data.credits.used} limit={data.credits.limit} label={t('credits')} />
+              {data.credits.limit !== null && <Meter pct={sharePct(data.credits.used, data.credits.limit)} label={t('credits')} />}
               <RunOut at={data.credits.runs_out_at} text={(date) => t('creditsRunOut', { date })} />
               {data.credits.plan !== null && (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-footnote text-muted-foreground">
                   {data.credits.packs > 0
                     ? t('creditsPlanPacks', { plan: number(data.credits.plan), packs: number(data.credits.packs) })
                     : t('creditsPlan', { plan: number(data.credits.plan) })}
                 </p>
               )}
             </section>
-            <section className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4" aria-labelledby="ai-usage-tokens">
-              <h3 id="ai-usage-tokens" className="text-[13px] font-medium text-muted-foreground">{t('tokens')}</h3>
+            <section className={cn(GROUP_SURFACE, 'flex flex-col gap-2 p-4')} aria-labelledby="ai-usage-tokens">
+              <h3 id="ai-usage-tokens" className="text-subhead font-medium text-muted-foreground">{t('tokens')}</h3>
               <p className="tabular-nums">
-                <strong className="text-[26px] font-bold tracking-tight">{formatCompactNumber(data.tokens.used)}</strong>{' '}
-                <span className="text-sm text-muted-foreground">
+                <strong className="text-[1.75rem] leading-9 font-bold tracking-tight">{formatCompactNumber(data.tokens.used)}</strong>{' '}
+                <span className="text-body text-muted-foreground">
                   {data.tokens.limit === null ? t('unlimited') : t('ofLimit', { limit: formatCompactNumber(data.tokens.limit) })}
                 </span>
               </p>
-              <Meter used={data.tokens.used} limit={data.tokens.limit} label={t('tokens')} />
+              {data.tokens.limit !== null && <Meter pct={sharePct(data.tokens.used, data.tokens.limit)} label={t('tokens')} />}
               <RunOut at={data.tokens.runs_out_at} text={(date) => t('tokensRunOut', { date })} />
-              <p className="text-xs text-muted-foreground">{t('tokensHint')}</p>
             </section>
           </div>
 
@@ -183,25 +173,36 @@ export function AiUsageCard() {
           ) : (
             <>
               <GroupedList header={t('byFeature')} footer={t('byFeatureHint')}>
-                {FEATURES.map(({ key, icon: Icon }) => (
-                  <GroupedListRow key={key} leading={<Icon className="size-4 text-muted-foreground" aria-hidden />}
-                    title={t(`features.${key}`)}
-                    trailing={<span className="tabular-nums">{t('callsTokens', { count: data.by_feature[key].calls, tokens: formatCompactNumber(data.by_feature[key].tokens) })}</span>} />
+                {/* A split of the tokens used, not a used-of-limit meter: knowledge does not count toward the limits. */}
+                <SplitBar
+                  className="space-y-0 p-4 [&>ul]:hidden"
+                  parts={FEATURES.map(({ key, tone }) => ({ key, label: t(`features.${key}`), value: data.by_feature[key].tokens, color: `var(--tile-${tone})` }))}
+                />
+                {FEATURES.map(({ key, icon, tone }) => (
+                  <div key={key} className={cn(ROW_HAIRLINE, 'flex min-h-11 items-center gap-3 px-4 py-2.5 not-first:before:start-14')}>
+                    <AppIcon icon={icon} tone={tone} />
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3">
+                      <span className="text-body">{t(`features.${key}`)}</span>
+                      <span className="ms-auto text-subhead text-muted-foreground tabular-nums">{t('callsTokens', { count: data.by_feature[key].calls, tokens: formatCompactNumber(data.by_feature[key].tokens) })}</span>
+                    </div>
+                  </div>
                 ))}
               </GroupedList>
 
               <section aria-labelledby="ai-usage-daily">
-                <h3 id="ai-usage-daily" className="mb-2 px-4 text-footnote font-medium text-muted-foreground">{t('byDay')}</h3>
-                <BarChart
-                  data={chartData}
-                  index="day"
-                  categories={[tokensLabel, knowledgeLabel]}
-                  colors={['blue', 'emerald']}
-                  type="stacked"
-                  valueFormatter={(v) => formatCompactNumber(v)}
-                  yAxisWidth={48}
-                  className="h-[200px]"
-                />
+                <h3 id="ai-usage-daily" className="mb-1.5 px-4 text-footnote font-medium text-muted-foreground">{t('byDay')}</h3>
+                <div className={cn(GROUP_SURFACE, 'p-4')}>
+                  <BarChart
+                    data={chartData}
+                    index="day"
+                    categories={[tokensLabel, knowledgeLabel]}
+                    colors={['blue', 'emerald']}
+                    type="stacked"
+                    valueFormatter={(v) => formatCompactNumber(v)}
+                    yAxisWidth={48}
+                    className="h-[200px]"
+                  />
+                </div>
               </section>
 
               {data.by_model.length > 0 && (

@@ -3,7 +3,7 @@ import { parseAudienceFilter } from '@/lib/audience/filter';
 import { filtersAsSegmentConditions, type PeopleFilters } from './filter-segment';
 
 const TAG = '6f1c1c62-4a52-4a6e-9f0b-0d7f2a1d2c3e';
-const none: PeopleFilters = { tagIds: [], owner: '', consent: '', channel: '', subscribedOnly: false, search: '', viewLocked: false };
+const none: PeopleFilters = { tagIds: [], owner: '', consent: '', channel: '', subscribedOnly: false, lead: '', search: '', viewLocked: false };
 
 describe('save the People filters as a segment', () => {
   it('turns every segment filter into a condition the segment API accepts', () => {
@@ -24,6 +24,7 @@ describe('save the People filters as a segment', () => {
   it('offers nothing when no filter is in use, or one that is not a segment condition', () => {
     expect(filtersAsSegmentConditions(none)).toBeNull();
     expect(filtersAsSegmentConditions({ ...none, tagIds: [TAG], owner: 'none' })).toBeNull();
+    expect(filtersAsSegmentConditions({ ...none, tagIds: [TAG], lead: 'hot' })).toBeNull();
     expect(filtersAsSegmentConditions({ ...none, tagIds: [TAG], search: 'asha' })).toBeNull();
     // A segment or list is open: it already decides who is shown.
     expect(filtersAsSegmentConditions({ ...none, tagIds: [TAG], viewLocked: true })).toBeNull();

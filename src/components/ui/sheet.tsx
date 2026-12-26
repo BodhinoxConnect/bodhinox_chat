@@ -5,7 +5,11 @@ import { Dialog as SheetPrimitive } from "@base-ui/react/dialog"
 import { useDirection } from "@/components/app-direction"
 
 import { cn } from "@/lib/utils"
+import { useExitGhost } from "@/components/ui/use-exit-ghost"
+import { firstFocus } from "@/components/ui/window-focus"
 import { Button } from "@/components/ui/button"
+import { SheetGrabber } from "@/components/ui/sheet-grabber"
+import { HoldWhileLeaving, useWindowOpen, WindowOpen } from "@/components/ui/window-hold"
 import { XIcon } from "lucide-react"
 import { useTranslations } from "next-intl"
 
@@ -15,8 +19,13 @@ function CloseLabel() {
   return <>{t("close")}</>
 }
 
-function Sheet({ ...props }: SheetPrimitive.Root.Props) {
-  return <SheetPrimitive.Root data-slot="sheet" {...props} />
+function Sheet({ open: asked, ...props }: SheetPrimitive.Root.Props) {
+  const open = useWindowOpen(asked)
+  return (
+    <WindowOpen value={open}>
+      <SheetPrimitive.Root data-slot="sheet" open={open} {...props} />
+    </WindowOpen>
+  )
 }
 
 function SheetTrigger({ ...props }: SheetPrimitive.Trigger.Props) {
@@ -31,9 +40,10 @@ function SheetPortal({ ...props }: SheetPrimitive.Portal.Props) {
   return <SheetPrimitive.Portal data-slot="sheet-portal" {...props} />
 }
 
-function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
+function SheetOverlay({ className, ref, ...props }: SheetPrimitive.Backdrop.Props) {
   return (
     <SheetPrimitive.Backdrop
+      ref={useExitGhost(ref)}
       data-slot="sheet-overlay"
       className={cn(
         "fixed inset-0 z-50 bg-background/10 transition-opacity duration-(--motion-base) ease-(--motion-ease-out) data-ending-style:opacity-0 data-starting-style:opacity-0 supports-backdrop-filter:backdrop-blur-xs",
@@ -61,6 +71,7 @@ export const SHEET_SIZES = {
  */
 function SheetContent({
   className,
+  ref,
   children,
   side = "right",
   size = "sm",
@@ -71,17 +82,22 @@ function SheetContent({
   size?: keyof typeof SHEET_SIZES
   showCloseButton?: boolean
 }) {
+  const ghostRef = useExitGhost(ref)
   const rtl = useDirection() === "rtl"
   const physicalSide = rtl && side === "right" ? "left" : rtl && side === "left" ? "right" : side
   return (
     <SheetPortal>
       <SheetOverlay />
       <SheetPrimitive.Popup
+        ref={ghostRef}
         data-slot="sheet-content"
+        initialFocus={firstFocus}
         data-side={physicalSide}
         data-size={size}
         className={cn(
-          "material-sheet fixed z-50 flex flex-col gap-4 border-border bg-clip-padding text-sm text-popover-foreground shadow-[0_24px_80px_rgb(0_0_0/0.22)] transition duration-(--motion-base) ease-(--motion-ease-out) data-ending-style:opacity-0 data-starting-style:opacity-0",
+          "material-sheet data-closed:pointer-events-none fixed z-50 flex flex-col gap-4 border-border bg-clip-padding text-sm text-popover-foreground shadow-[0_24px_80px_rgb(0_0_0/0.22)] transition duration-(--motion-base) ease-(--motion-ease-out) data-ending-style:opacity-0 data-starting-style:opacity-0",
+          // The window itself never shows a focus ring, and hidden inputs inside a scrolling body stay in it (a second scroll bar otherwise).
+          "focus-visible:outline-none [&_.overflow-y-auto:not(.absolute,.sticky,.fixed)]:relative",
           "data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:max-h-[calc(100dvh-2rem)] data-[side=bottom]:rounded-t-sheet data-[side=bottom]:border-t data-[side=bottom]:pb-[env(safe-area-inset-bottom)] data-[side=bottom]:data-ending-style:translate-y-full data-[side=bottom]:data-starting-style:translate-y-full",
           "data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:rounded-b-sheet data-[side=top]:border-b data-[side=top]:data-ending-style:-translate-y-full data-[side=top]:data-starting-style:-translate-y-full",
           // eslint-disable-next-line no-restricted-syntax -- data-side is the real side of the screen
@@ -93,6 +109,7 @@ function SheetContent({
         )}
         {...props}
       >
+        {side !== "top" && <SheetGrabber />}
         {side === "bottom" && (
           <div
             aria-hidden
@@ -100,7 +117,7 @@ function SheetContent({
             className="mx-auto mt-2 -mb-2 h-1.5 w-9 shrink-0 rounded-full bg-muted-foreground/30"
           />
         )}
-        {children}
+        <HoldWhileLeaving>{children}</HoldWhileLeaving>
         {showCloseButton && (
           <SheetPrimitive.Close
             data-slot="sheet-close"

@@ -9,7 +9,7 @@ import { ImageIcon } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { useAuth } from "@/hooks/use-auth";
-import { PhoneFrame } from "@/components/broadcasts/broadcast-display";
+import { PhoneFrame } from "@/components/ui/phone-frame";
 import { moneyInput, priceRange } from "./catalogue-format";
 import type { ProductFormState } from "./product-form-state";
 

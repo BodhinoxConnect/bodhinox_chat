@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { Loader2, Plus, Upload, X } from 'lucide-react';
@@ -22,6 +22,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import { cn } from '@/lib/utils';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -44,9 +46,16 @@ import type { MessageTemplate, TemplateButton, TemplateKind } from '@/types';
 import { callHoursPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import { TEMPLATE_TTL_PRESETS, templateTtlUiEnabled } from '@/lib/whatsapp/template-ttl';
 import { formatTtl } from './template-ttl-note';
+import { checkTemplateStructure, type TemplateToolAction } from '@/lib/whatsapp/template-ai';
+import {
+  TemplateCategoryHint,
+  TemplateRewriteBar,
+  TemplateStructureList,
+  useTemplateAiTools,
+} from './template-ai-tools';
 import { TemplateLanguageSelect } from './template-language-select';
 import { TemplatePhonePreview } from './template-phone-preview';
-import { usePublishedForms } from '@/components/flows/forms/use-pickers';
+import { loadFailed, stillLoading, usePublishedForms } from '@/components/flows/forms/use-pickers';
 import { metaScreenId } from '@/lib/whatsapp/forms/definition';
 import {
   BUTTON_TYPES_BY_KIND,
@@ -76,8 +85,10 @@ import {
 } from './template-manager-helpers';
 
 const inputCls =
-  'bg-muted border-border text-foreground placeholder:text-muted-foreground';
-const itemCls = 'text-popover-foreground focus:bg-muted focus:text-popover-foreground';
+  'bg-foreground/[0.04] border-transparent text-foreground placeholder:text-muted-foreground dark:bg-foreground/[0.06]';
+/** A row's control: no box of its own, its value at the row's end, as in iOS Settings. */
+const rowInput = 'border-transparent bg-transparent text-end shadow-none placeholder:text-muted-foreground dark:bg-transparent';
+const rowSelect = 'ms-auto w-auto max-w-full border-transparent bg-transparent text-foreground shadow-none hover:bg-foreground/[0.04] dark:bg-transparent';
 
 export interface TemplateEditorDialogProps {
   open: boolean;
@@ -94,6 +105,8 @@ export interface TemplateEditorDialogProps {
   onRefresh: () => Promise<MessageTemplate[]>;
   /** The number (and so the WABA) a new template is submitted to; absent or null is the default number. */
   whatsappConfigId?: string | null;
+  /** Offer the one-tap autofill code (v3.1-d); a stored one-tap template shows its settings either way. */
+  oneTapEnabled?: boolean;
 }
 
 /**
@@ -112,6 +125,7 @@ export function TemplateEditorDialog({
   editingStatus,
   onRefresh,
   whatsappConfigId = null,
+  oneTapEnabled = false,
 }: TemplateEditorDialogProps) {
   const t = useTranslations('Settings.templates');
   const categoryLabel = (category: string) =>
@@ -142,6 +156,27 @@ export function TemplateEditorDialog({
   const bodySamples = resizeSamples(form.body_samples, bodyVarCount);
 
   const preview = useMemo(() => previewFromForm(form), [form]);
+
+  // AI help (v3.1-e): nothing below shows or runs while the deployment switch is off.
+  const aiTools = useTemplateAiTools(open);
+  const [rewriting, setRewriting] = useState<TemplateToolAction | null>(null);
+  const [undoBody, setUndoBody] = useState<string | null>(null);
+  const [confirmStructure, setConfirmStructure] = useState(false);
+  // The form (as JSON) whose issues the user chose to submit anyway; any edit asks again.
+  const [structureAckFor, setStructureAckFor] = useState<string | null>(null);
+  const structureIssues = useMemo(() => {
+    if (!aiTools) return [];
+    const samples = (text: string, values: string[]) => resizeSamples(values, extractVariableIndices(text).length);
+    return checkTemplateStructure({
+      kind: form.template_kind,
+      body_text: form.body_text,
+      body_samples: samples(form.body_text, form.body_samples),
+      ...(form.header_format === 'text'
+        ? { header_text: form.header_content, header_sample: form.header_sample }
+        : {}),
+      cards: form.cards.map((c) => ({ body_text: c.body_text, body_samples: samples(c.body_text, c.body_samples) })),
+    });
+  }, [aiTools, form]);
 
   // Leaving the page (reload, closing the tab) with unsaved changes asks the browser's own question.
   useEffect(() => {
@@ -308,6 +343,12 @@ export function TemplateEditorDialog({
     }
   }
 
+  /** Submit, or first the question about an approved template. */
+  async function submitOrAsk() {
+    if (isEdit && editingStatus === 'APPROVED' && templateTtlUiEnabled()) setConfirmApproved(true);
+    else await submit();
+  }
+
   const headerMediaKind: MediaHeaderKind | null = isMediaHeaderKind(form.header_format)
     ? form.header_format
     : null;
@@ -340,9 +381,9 @@ export function TemplateEditorDialog({
   return (
     <>
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : requestClose())}>
-      <DialogContent data-support-area="campaigns.templates.editor" className="bg-popover border-border sm:max-w-6xl max-h-[94vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="text-popover-foreground">
+      <DialogContent data-support-area="campaigns.templates.editor" className="bg-popover border-border flex h-[94dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl">
+        <DialogHeader className="border-separator shrink-0 border-b px-5 py-3.5">
+          <DialogTitle className="text-[17px] font-semibold text-popover-foreground">
             {isEdit ? t('dialogEditTitle') : draftId ? t('dialogDraftTitle') : t('dialogNewTitle')}
           </DialogTitle>
           <DialogDescription className="sr-only">
@@ -350,52 +391,33 @@ export function TemplateEditorDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_288px]">
-          <div data-support-area="campaigns.templates.editor.form" className="space-y-4 py-2 min-w-0">
+        <div className="slim-scroll flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+          <div data-support-area="campaigns.templates.editor.form" className="slim-scroll min-w-0 flex-1 space-y-6 p-5 lg:overflow-y-auto">
             <div className="space-y-2">
-              <Label className="text-muted-foreground">{t('templateKind')}</Label>
-              <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t('templateKind')}>
-                {TEMPLATE_KINDS.map((k) => (
-                  <Button
-                    key={k}
-                    type="button"
-                    role="radio"
-                    aria-checked={kind === k}
-                    size="sm"
-                    variant={kind === k ? 'default' : 'outline'}
-                    disabled={isEdit && kind !== k}
-                    onClick={() => setForm((prev) => withTemplateKind(prev, k))}
-                    className="h-8 text-xs"
-                  >
-                    {kindLabel[k]}
-                  </Button>
-                ))}
-              </div>
-              <p className="text-[11px] text-muted-foreground">
-                {isEdit ? t('kindFixed') : kindHint[kind]}
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="template-name" className="text-muted-foreground">
-                {t('templateName')}
-              </Label>
-              <Input
-                id="template-name"
-                placeholder={t('namePlaceholder')}
-                value={form.name}
-                onChange={(e) => patch({ name: e.target.value })}
-                disabled={isEdit}
-                className={`${inputCls} disabled:opacity-60 disabled:cursor-not-allowed`}
+              <SegmentedControl
+                aria-label={t('templateKind')}
+                value={kind}
+                onValueChange={(k) => {
+                  setForm((prev) => withTemplateKind(prev, k));
+                  setUndoBody(null);
+                }}
+                options={TEMPLATE_KINDS.map((k) => ({ value: k, label: kindLabel[k], disabled: (isEdit && kind !== k) || rewriting !== null }))}
               />
-              <p className="text-[11px] text-muted-foreground">
-                {isEdit ? t('nameFixed') : t('nameHint')}
-              </p>
+              <p className="px-1 text-xs text-muted-foreground">{isEdit ? t('kindFixed') : kindHint[kind]}</p>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label className="text-muted-foreground">{t('category')}</Label>
+            <Group>
+              <Row label={t('templateName')} htmlFor="template-name" hint={isEdit ? t('nameFixed') : t('nameHint')}>
+                <Input
+                  id="template-name"
+                  placeholder={t('namePlaceholder')}
+                  value={form.name}
+                  onChange={(e) => patch({ name: e.target.value })}
+                  disabled={isEdit}
+                  className={rowInput}
+                />
+              </Row>
+              <Row label={t('category')}>
                 <Select
                   value={form.category}
                   onValueChange={(val) => {
@@ -403,59 +425,68 @@ export function TemplateEditorDialog({
                   }}
                   disabled={categories.length < 2}
                 >
-                  <SelectTrigger className="w-full bg-muted border-border text-foreground">
+                  <SelectTrigger aria-label={t('category')} className={rowSelect}>
                     <SelectValue>{categoryLabel(form.category)}</SelectValue>
                   </SelectTrigger>
                   <SelectContent className="bg-popover border-border">
                     {categories.map((cat) => (
-                      <SelectItem key={cat} value={cat} className={itemCls}>
+                      <SelectItem key={cat} value={cat}>
                         {categoryLabel(cat)}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="template-language" className="text-muted-foreground">
-                  {t('language')}
-                </Label>
-                {isEdit ? (
-                  <Input
-                    id="template-language"
-                    value={form.language}
-                    disabled
-                    className={`${inputCls} disabled:opacity-60 disabled:cursor-not-allowed`}
+              </Row>
+              {aiTools && kind === 'standard' && (
+                <div className="px-4 py-2 empty:hidden">
+                  <TemplateCategoryHint
+                    body={{
+                      body_text: form.body_text,
+                      ...(form.header_format === 'text' ? { header_text: form.header_content } : {}),
+                      footer_text: form.footer_text,
+                      buttons: form.buttons.map((b) => b.text),
+                    }}
+                    category={form.category}
+                    categories={categories}
+                    categoryLabel={categoryLabel}
+                    disabled={busy !== null || rewriting !== null}
+                    onUse={(category) => patch({ category, ttl_seconds: null })}
                   />
+                </div>
+              )}
+              <Row label={t('language')} htmlFor="template-language" hint={isEdit ? t('langFixed') : undefined}>
+                {isEdit ? (
+                  <Input id="template-language" value={form.language} disabled className={rowInput} />
                 ) : (
                   <TemplateLanguageSelect
                     id="template-language"
                     value={form.language}
+                    disabled={rewriting !== null}
                     onChange={(code) => patch({ language: code })}
+                    className={rowSelect}
                   />
                 )}
-                {isEdit && <p className="text-[11px] text-muted-foreground">{t('langFixed')}</p>}
-              </div>
-            </div>
-
-            {templateTtlUiEnabled() && (
-              <TtlField
-                // An edit does not move a marketing template to another category at Meta.
-                category={isEdit && initial.category === 'Marketing' ? 'Marketing' : form.category}
-                value={form.ttl_seconds}
-                onChange={(ttl_seconds) => patch({ ttl_seconds })}
-              />
-            )}
+              </Row>
+              {templateTtlUiEnabled() && (
+                <TtlField
+                  // An edit does not move a marketing template to another category at Meta.
+                  category={isEdit && initial.category === 'Marketing' ? 'Marketing' : form.category}
+                  value={form.ttl_seconds}
+                  onChange={(ttl_seconds) => patch({ ttl_seconds })}
+                />
+              )}
+            </Group>
 
             {kind === 'authentication' ? (
-              <AuthFields form={form} patch={patch} />
+              <AuthFields form={form} patch={patch} oneTapEnabled={oneTapEnabled || initial.auth_otp_type === 'ONE_TAP'} />
             ) : (
               <>
                 {kind === 'limited_time_offer' && <LtoFields form={form} patch={patch} />}
 
+                <Group>
                 {headerFormats.length > 1 && (
-                  <div className="space-y-2">
-                    <Label className="text-muted-foreground">{t('header')}</Label>
+                  <div>
+                    <Row label={t('header')}>
                     <Select
                       value={form.header_format}
                       onValueChange={(val) =>
@@ -464,20 +495,21 @@ export function TemplateEditorDialog({
                         patch({ header_format: (val || 'none') as HeaderFormat })
                       }
                     >
-                      <SelectTrigger className="w-full bg-muted border-border text-foreground">
+                      <SelectTrigger aria-label={t('header')} className={rowSelect}>
                         <SelectValue>{headerLabel[form.header_format]}</SelectValue>
                       </SelectTrigger>
                       <SelectContent className="bg-popover border-border">
                         {headerFormats.map((type) => (
-                          <SelectItem key={type} value={type} className={itemCls}>
+                          <SelectItem key={type} value={type}>
                             {headerLabel[type]}
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
+                    </Row>
 
                     {form.header_format === 'text' && (
-                      <div className="space-y-2 mt-2">
+                      <div className="space-y-2 px-4 pb-3.5">
                         <Input
                           id="template-header-text"
                           aria-label={t('headerTextLabel')}
@@ -501,12 +533,12 @@ export function TemplateEditorDialog({
                     )}
 
                     {form.header_format === 'location' && (
-                      <p className="text-[11px] text-muted-foreground">{t('locationHint')}</p>
+                      <p className="px-4 pb-3.5 text-xs text-muted-foreground">{t('locationHint')}</p>
                     )}
 
                     {headerMediaKind && (
-                      <div className="space-y-2 mt-2">
-                        <div className="flex items-center gap-2">
+                      <div className="space-y-2 px-4 pb-3.5">
+                        <div className="flex flex-wrap items-center gap-2">
                           <input
                             ref={headerFileRef}
                             type="file"
@@ -535,7 +567,7 @@ export function TemplateEditorDialog({
                             )}
                             {t(uploadLabelKey[headerMediaKind])}
                           </Button>
-                          <span className="text-[11px] text-muted-foreground">
+                          <span className="text-xs text-muted-foreground">
                             {t(uploadHintKey[headerMediaKind])}
                           </span>
                         </div>
@@ -553,7 +585,7 @@ export function TemplateEditorDialog({
                             className="max-h-28 rounded-md border border-border object-contain"
                           />
                         )}
-                        <p className="text-[11px] text-muted-foreground leading-relaxed">
+                        <p className="text-xs text-muted-foreground leading-relaxed">
                           {form.header_format === 'image' ? t('imageHint') : t('mediaHint')}
                           {form.header_format === 'video' && t('videoHint')}
                           {form.header_format === 'document' && t('documentHint')}
@@ -563,16 +595,23 @@ export function TemplateEditorDialog({
                   </div>
                 )}
 
-                <div className="space-y-2">
-                  <Label htmlFor="template-body" className="text-muted-foreground">
-                    {t('bodyText')}
-                  </Label>
+                <div className="space-y-2 px-4 py-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <Label htmlFor="template-body" className="text-[15px] font-normal">{t('bodyText')}</Label>
+                    <span aria-hidden className="text-xs tabular-nums text-muted-foreground">
+                      {form.body_text.length} / {kind === 'limited_time_offer' ? TEMPLATE_LIMITS.ltoBodyMaxLength : TEMPLATE_LIMITS.bodyMaxLength}
+                    </span>
+                  </div>
                   <Textarea
                     id="template-body"
                     placeholder={t.raw('bodyPlaceholder')}
                     value={form.body_text}
-                    onChange={(e) => patch({ body_text: e.target.value })}
-                    rows={4}
+                    onChange={(e) => {
+                      patch({ body_text: e.target.value });
+                      setUndoBody(null);
+                    }}
+                    readOnly={rewriting !== null}
+                    rows={5}
                     maxLength={
                       kind === 'limited_time_offer'
                         ? TEMPLATE_LIMITS.ltoBodyMaxLength
@@ -580,60 +619,53 @@ export function TemplateEditorDialog({
                     }
                     className={`${inputCls} resize-none`}
                   />
-                  <p className="text-[11px] text-muted-foreground">{t.raw('bodyHint')}</p>
+                  {aiTools && (kind === 'standard' || kind === 'limited_time_offer') && (
+                    <TemplateRewriteBar
+                      text={form.body_text}
+                      language={form.language}
+                      kind={kind}
+                      disabled={busy !== null}
+                      busy={rewriting}
+                      onBusy={setRewriting}
+                      onRewritten={(text) => {
+                        setUndoBody(form.body_text);
+                        patch({ body_text: text });
+                      }}
+                      onUndo={
+                        undoBody === null
+                          ? undefined
+                          : () => {
+                              patch({ body_text: undoBody });
+                              setUndoBody(null);
+                            }
+                      }
+                    />
+                  )}
+                  <p className="text-xs text-muted-foreground">{t.raw('bodyHint')}</p>
                   <SampleInputs
                     idPrefix="template-body-sample"
                     samples={bodySamples}
                     onChange={(next) => patch({ body_samples: next })}
                   />
+                  <TemplateStructureList issues={structureIssues} />
                 </div>
 
                 {kind === 'standard' && (
-                  <div className="space-y-2">
-                    <Label htmlFor="template-footer" className="text-muted-foreground">
-                      {t('footer')}
-                    </Label>
+                  <Row label={t('footer')} htmlFor="template-footer">
                     <Input
                       id="template-footer"
                       placeholder={t('footerPlaceholder')}
                       value={form.footer_text}
                       onChange={(e) => patch({ footer_text: e.target.value })}
                       maxLength={TEMPLATE_LIMITS.footerMaxLength}
-                      className={inputCls}
+                      className={rowInput}
                     />
-                  </div>
+                  </Row>
                 )}
+                </Group>
 
                 {maxButtons > 0 && (
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <Label className="text-muted-foreground">{t('buttons')}</Label>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() =>
-                          setForm((prev) => ({
-                            ...prev,
-                            buttons: [
-                              ...prev.buttons,
-                              emptyButton(BUTTON_TYPES_BY_KIND[prev.template_kind][0]),
-                            ],
-                          }))
-                        }
-                        disabled={form.buttons.length >= maxButtons}
-                        className="border-border bg-transparent text-muted-foreground hover:bg-muted h-7 text-xs"
-                      >
-                        <Plus className="size-3" />
-                        {t('addButton')}
-                      </Button>
-                    </div>
-                    {form.buttons.length === 0 ? (
-                      <p className="text-[11px] text-muted-foreground">
-                        {t('buttonsLimit', { max: maxButtons })}
-                      </p>
-                    ) : (
-                      <div className="space-y-2">
+                  <Group title={t('buttons')} footer={t('buttonsLimit', { max: maxButtons })}>
                         {form.buttons.map((btn, i) => (
                           <ButtonFields
                             key={i}
@@ -663,9 +695,26 @@ export function TemplateEditorDialog({
                             }
                           />
                         ))}
-                      </div>
-                    )}
-                  </div>
+                    {/* The last row adds one, as in iOS lists. */}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                                              onClick={() =>
+                        setForm((prev) => ({
+                          ...prev,
+                          buttons: [
+                            ...prev.buttons,
+                            emptyButton(BUTTON_TYPES_BY_KIND[prev.template_kind][0]),
+                          ],
+                        }))
+                      }
+                      disabled={form.buttons.length >= maxButtons}
+                      className="h-11 w-full justify-start gap-2 rounded-none px-4 text-[15px] font-normal text-primary hover:text-primary focus-visible:ring-inset"
+                    >
+                      <Plus className="size-4" />
+                      {t('addButton')}
+                    </Button>
+                  </Group>
                 )}
 
                 {kind === 'carousel' && (
@@ -682,16 +731,18 @@ export function TemplateEditorDialog({
           </div>
 
           {/* The shared phone preview, in view while the form scrolls. */}
-          <aside data-support-area="campaigns.templates.editor.preview" aria-label={t('preview')} className="lg:sticky lg:top-0 lg:self-start">
-            <TemplatePhonePreview template={preview} />
+          <aside data-support-area="campaigns.templates.editor.preview" aria-label={t('preview')} className="slim-scroll border-separator flex shrink-0 justify-center border-t bg-foreground/[0.03] p-6 lg:w-[328px] lg:overflow-y-auto lg:border-s lg:border-t-0">
+            {/* The whole phone fits the window: it gets narrower with a short one, and its height follows. */}
+            <TemplatePhonePreview template={preview} className="my-auto lg:max-w-[clamp(228px,calc(45dvh-84px),280px)]" />
           </aside>
         </div>
 
-        <DialogFooter className="sticky -bottom-4 z-10 bg-popover border-border">
+        <DialogFooter className="mx-0 mb-0 shrink-0 flex-row justify-end border-border bg-popover px-5 py-3 max-sm:[&>button]:flex-1">
           <Button
             variant="outline"
             onClick={requestClose}
-            className="border-border text-muted-foreground hover:bg-muted"
+            // On a phone the cross at the top closes it; two buttons fit one row.
+            className={cn('border-border text-muted-foreground hover:bg-muted', !isEdit && 'max-sm:hidden')}
           >
             {t('cancel')}
           </Button>
@@ -699,7 +750,7 @@ export function TemplateEditorDialog({
             <Button
               variant="outline"
               onClick={saveDraft}
-              disabled={busy !== null || uploading !== null}
+              disabled={busy !== null || uploading !== null || rewriting !== null}
             >
               {busy === 'draft' && <Loader2 className="size-4 animate-spin" />}
               {busy === 'draft' ? t('savingDraft') : t('saveDraft')}
@@ -707,11 +758,11 @@ export function TemplateEditorDialog({
           )}
           <Button
             onClick={() =>
-              isEdit && editingStatus === 'APPROVED' && templateTtlUiEnabled()
-                ? setConfirmApproved(true)
-                : submit()
+              structureIssues.length > 0 && structureAckFor !== JSON.stringify(form)
+                ? setConfirmStructure(true)
+                : submitOrAsk()
             }
-            disabled={busy !== null || uploading !== null}
+            disabled={busy !== null || uploading !== null || rewriting !== null}
             className="bg-primary hover:bg-primary/90 text-primary-foreground"
           >
             {busy === 'submit' ? (
@@ -728,6 +779,22 @@ export function TemplateEditorDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    {aiTools && (
+      <ConfirmDialog
+        open={confirmStructure}
+        onOpenChange={setConfirmStructure}
+        title={t('aiTools.confirm.title')}
+        body={<TemplateStructureList issues={structureIssues} plain />}
+        cancelLabel={t('aiTools.confirm.cancel')}
+        confirmLabel={t('aiTools.confirm.submit')}
+        destructive
+        onConfirm={() => {
+          setStructureAckFor(JSON.stringify(form));
+          return submitOrAsk();
+        }}
+      />
+    )}
 
     <ConfirmDialog
       open={confirmApproved}
@@ -753,6 +820,30 @@ export function TemplateEditorDialog({
   );
 }
 
+/** A titled group of rows with a line of help under it, as iOS Settings lays out a form. */
+function Group({ title, footer, children }: { title?: string; footer?: string; children: ReactNode }) {
+  return (
+    <section className="space-y-1.5">
+      {title && <h3 className="px-4 text-[13px] font-medium text-muted-foreground">{title}</h3>}
+      <div className="divide-separator border-separator divide-y overflow-hidden rounded-group border bg-grouped-surface">{children}</div>
+      {footer && <p className="px-4 text-xs text-muted-foreground">{footer}</p>}
+    </section>
+  );
+}
+
+/** One row: its name at the start, its control at the end. */
+function Row({ label, htmlFor, hint, children }: { label: string; htmlFor?: string; hint?: string; children: ReactNode }) {
+  return (
+    <div className="px-4 py-1.5">
+      <div className="flex min-h-8 items-center gap-x-3 max-sm:flex-wrap">
+        <Label htmlFor={htmlFor} className="shrink-0 text-[15px] font-normal">{label}</Label>
+        <div className="flex min-w-0 flex-1 justify-end max-sm:basis-36">{children}</div>
+      </div>
+      {hint && <p className="pb-1 text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
 function SampleInputs({
   idPrefix,
   samples,
@@ -766,7 +857,7 @@ function SampleInputs({
   if (samples.length === 0) return null;
   return (
     <div className="space-y-1.5 pt-1">
-      <Label className="text-[11px] text-muted-foreground">{t('sampleValues')}</Label>
+      <Label className="text-xs text-muted-foreground">{t('sampleValues')}</Label>
       {samples.map((val, i) => (
         <Input
           key={i}
@@ -813,7 +904,7 @@ function ButtonFields({
   };
   const small = `${inputCls} h-8 text-xs`;
   return (
-    <div className="space-y-2 rounded border border-border bg-muted/50 p-2">
+    <div className="space-y-2 px-4 py-3">
       <div className="flex items-center gap-2">
         <Select
           value={button.type}
@@ -823,12 +914,12 @@ function ButtonFields({
             if (val) onType(val as TemplateButton['type']);
           }}
         >
-          <SelectTrigger className="w-40 bg-muted border-border text-foreground h-8 text-xs">
+          <SelectTrigger className="w-40 border-transparent bg-foreground/[0.04] text-foreground dark:bg-foreground/[0.06] h-8 text-xs">
             <SelectValue>{typeLabel[button.type]}</SelectValue>
           </SelectTrigger>
           <SelectContent className="bg-popover border-border">
             {types.map((type) => (
-              <SelectItem key={type} value={type} className={itemCls}>
+              <SelectItem key={type} value={type}>
                 {typeLabel[type]}
               </SelectItem>
             ))}
@@ -882,7 +973,7 @@ function ButtonFields({
         />
       )}
       {hasLibraryPlaceholder(button) && (
-        <p role="alert" className="pl-1 text-[11px] text-amber-600 dark:text-amber-400">
+        <p role="alert" className="pl-1 text-xs text-amber-600 dark:text-amber-400">
           {button.type === 'URL' ? t('placeholderUrlWarning') : t('placeholderPhoneWarning')}
         </p>
       )}
@@ -905,6 +996,7 @@ function ButtonFields({
  */
 function FlowButtonForm({ flowId, onPatch }: { flowId: string; onPatch: (patch: ButtonPatch) => void }) {
   const t = useTranslations('Settings.templates');
+  const tForms = useTranslations('Forms.list');
   const forms = usePublishedForms();
   const [picked, setPicked] = useState('');
   const [loading, setLoading] = useState(false);
@@ -933,12 +1025,12 @@ function FlowButtonForm({ flowId, onPatch }: { flowId: string; onPatch: (patch: 
         </SelectTrigger>
         <SelectContent className="bg-popover border-border">
           {forms.map((f) => (
-            <SelectItem key={f.id} value={f.id} className={itemCls}>{f.name}</SelectItem>
+            <SelectItem key={f.id} value={f.id}>{f.name}</SelectItem>
           ))}
         </SelectContent>
       </Select>
-      <p className="text-[11px] text-muted-foreground">
-        {loading ? t('flowFormLoading') : forms.length ? t('flowFormHelp') : t('flowFormNone')}
+      <p className="text-xs text-muted-foreground">
+        {loading || stillLoading(forms) ? t('flowFormLoading') : loadFailed(forms) ? tForms('loadError') : forms.length ? t('flowFormHelp') : t('flowFormNone')}
       </p>
     </div>
   );
@@ -947,14 +1039,33 @@ function FlowButtonForm({ flowId, onPatch }: { flowId: string; onPatch: (patch: 
 function AuthFields({
   form,
   patch,
+  oneTapEnabled,
 }: {
   form: TemplateFormData;
   patch: (p: Partial<TemplateFormData>) => void;
+  oneTapEnabled: boolean;
 }) {
   const t = useTranslations('Settings.templates');
   return (
-    <div className="space-y-4 rounded border border-border p-3">
-      <p className="text-[11px] text-muted-foreground">{t('auth.bodyNote')}</p>
+    <div className="space-y-4 rounded-group border border-separator bg-grouped-surface p-4">
+      <p className="text-xs text-muted-foreground">{t('auth.bodyNote')}</p>
+      {oneTapEnabled && (
+        <SegmentedControl<TemplateFormData['auth_otp_type']>
+          aria-label={t('auth.typeLabel')}
+          value={form.auth_otp_type}
+          onValueChange={(auth_otp_type) =>
+            patch({
+              auth_otp_type,
+              ...(auth_otp_type === 'ONE_TAP' && form.auth_apps.length === 0 ? { auth_apps: [{ package_name: '', signature_hash: '' }] } : {}),
+            })
+          }
+          options={[
+            { value: 'COPY_CODE', label: t('auth.typeCopyCode') },
+            { value: 'ONE_TAP', label: t('auth.typeOneTap') },
+          ]}
+        />
+      )}
+      {oneTapEnabled && form.auth_otp_type === 'ONE_TAP' && <OneTapFields form={form} patch={patch} />}
       <div className="flex items-center justify-between gap-3">
         <Label htmlFor="template-auth-security" className="text-muted-foreground">
           {t('auth.security')}
@@ -979,7 +1090,7 @@ function AuthFields({
           onChange={(e) => patch({ auth_expiry: e.target.value })}
           className={inputCls}
         />
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {t('auth.expiryHint', {
             min: TEMPLATE_LIMITS.authMinExpiryMinutes,
             max: TEMPLATE_LIMITS.authMaxExpiryMinutes,
@@ -1003,6 +1114,81 @@ function AuthFields({
   );
 }
 
+/** The autofill button's text and the Android apps that may read the code (Meta: one to five). */
+function OneTapFields({
+  form,
+  patch,
+}: {
+  form: TemplateFormData;
+  patch: (p: Partial<TemplateFormData>) => void;
+}) {
+  const t = useTranslations('Settings.templates');
+  const setApp = (index: number, change: Partial<TemplateFormData['auth_apps'][number]>) =>
+    patch({ auth_apps: form.auth_apps.map((app, i) => (i === index ? { ...app, ...change } : app)) });
+  return (
+    <div className="space-y-3">
+      <p className="text-[11px] text-muted-foreground">{t('auth.oneTapNote')}</p>
+      <div className="space-y-2">
+        <Label htmlFor="template-auth-autofill" className="text-muted-foreground">
+          {t('auth.autofillText')}
+        </Label>
+        <Input
+          id="template-auth-autofill"
+          placeholder={t('auth.autofillPlaceholder')}
+          value={form.auth_autofill_text}
+          maxLength={TEMPLATE_LIMITS.authAutofillTextMaxLength}
+          onChange={(e) => patch({ auth_autofill_text: e.target.value })}
+          className={inputCls}
+        />
+      </div>
+      {form.auth_apps.map((app, i) => (
+        <div key={i} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <Input
+            aria-label={t('auth.packageName', { n: i + 1 })}
+            placeholder="com.example.app"
+            value={app.package_name}
+            maxLength={TEMPLATE_LIMITS.authPackageNameMaxLength}
+            onChange={(e) => setApp(i, { package_name: e.target.value })}
+            className={inputCls}
+            dir="ltr"
+          />
+          <Input
+            aria-label={t('auth.signatureHash', { n: i + 1 })}
+            placeholder={t('auth.signatureHashPlaceholder')}
+            value={app.signature_hash}
+            maxLength={TEMPLATE_LIMITS.authSignatureHashLength}
+            onChange={(e) => setApp(i, { signature_hash: e.target.value })}
+            className={`${inputCls} sm:w-44`}
+            dir="ltr"
+          />
+          {form.auth_apps.length > 1 && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={t('auth.removeApp', { n: i + 1 })}
+              onClick={() => patch({ auth_apps: form.auth_apps.filter((_, j) => j !== i) })}
+            >
+              <X className="size-4" />
+            </Button>
+          )}
+        </div>
+      ))}
+      {form.auth_apps.length < TEMPLATE_LIMITS.authMaxSupportedApps && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => patch({ auth_apps: [...form.auth_apps, { package_name: '', signature_hash: '' }] })}
+        >
+          <Plus className="size-3.5" />
+          {t('auth.addApp')}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 function LtoFields({
   form,
   patch,
@@ -1012,7 +1198,7 @@ function LtoFields({
 }) {
   const t = useTranslations('Settings.templates');
   return (
-    <div className="space-y-3 rounded border border-border p-3">
+    <div className="space-y-3 rounded-group border border-separator bg-grouped-surface p-4">
       <div className="space-y-2">
         <Label htmlFor="template-lto-text" className="text-muted-foreground">
           {t('lto.text')}
@@ -1036,7 +1222,7 @@ function LtoFields({
           onCheckedChange={(v) => patch({ lto_has_expiration: Boolean(v) })}
         />
       </div>
-      <p className="text-[11px] text-muted-foreground">{t('lto.hint')}</p>
+      <p className="text-xs text-muted-foreground">{t('lto.hint')}</p>
     </div>
   );
 }
@@ -1077,15 +1263,15 @@ function CarouselFields({
           >
             <SelectTrigger
               aria-label={t('cards.mediaType')}
-              className="w-32 bg-muted border-border text-foreground h-8 text-xs"
+              className="w-32 border-transparent bg-foreground/[0.04] text-foreground dark:bg-foreground/[0.06] h-8 text-xs"
             >
               <SelectValue>{format === 'image' ? t('headerImage') : t('headerVideo')}</SelectValue>
             </SelectTrigger>
             <SelectContent className="bg-popover border-border">
-              <SelectItem value="image" className={itemCls}>
+              <SelectItem value="image">
                 {t('headerImage')}
               </SelectItem>
-              <SelectItem value="video" className={itemCls}>
+              <SelectItem value="video">
                 {t('headerVideo')}
               </SelectItem>
             </SelectContent>
@@ -1103,7 +1289,7 @@ function CarouselFields({
           </Button>
         </div>
       </div>
-      <p className="text-[11px] text-muted-foreground">{t('cards.hint')}</p>
+      <p className="text-xs text-muted-foreground">{t('cards.hint')}</p>
 
       <input
         ref={cardFileRef}
@@ -1123,7 +1309,7 @@ function CarouselFields({
 
       {/* Button slots are shared: adding, removing or retyping one changes
           every card so the carousel's buttons line up as Meta requires. */}
-      <div className="space-y-2 rounded border border-border p-2">
+      <div className="space-y-2 rounded-group border border-separator bg-grouped-surface p-4">
         <div className="flex items-center justify-between">
           <span className="text-xs text-muted-foreground">{t('cards.buttonSlots')}</span>
           <Button
@@ -1153,7 +1339,7 @@ function CarouselFields({
             >
               <SelectTrigger
                 aria-label={t('cards.slotType', { n: slot + 1 })}
-                className="w-40 bg-muted border-border text-foreground min-h-11 text-xs sm:min-h-8"
+                className="w-40 border-transparent bg-foreground/[0.04] text-foreground dark:bg-foreground/[0.06] min-h-11 text-xs sm:min-h-8"
               >
                 <SelectValue>
                   {(v: string) => (v === 'QUICK_REPLY' ? t('btnQuickReply') : v === 'URL' ? t('btnUrl') : t('btnPhone'))}
@@ -1161,7 +1347,7 @@ function CarouselFields({
               </SelectTrigger>
               <SelectContent className="bg-popover border-border">
                 {CARD_BUTTON_TYPES.map((type) => (
-                  <SelectItem key={type} value={type} className={itemCls}>
+                  <SelectItem key={type} value={type}>
                     {type === 'QUICK_REPLY'
                       ? t('btnQuickReply')
                       : type === 'URL'
@@ -1171,7 +1357,7 @@ function CarouselFields({
                 ))}
               </SelectContent>
             </Select>
-            <span className="flex-1 text-[11px] text-muted-foreground">
+            <span className="flex-1 text-xs text-muted-foreground">
               {t('cards.slotN', { n: slot + 1 })}
             </span>
             <Button
@@ -1197,7 +1383,7 @@ function CarouselFields({
           extractVariableIndices(card.body_text).length,
         );
         return (
-          <div key={i} className="space-y-2 rounded border border-border bg-muted/30 p-3">
+          <div key={i} className="space-y-2 rounded-group border border-separator bg-grouped-surface p-4">
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium">{t('cards.cardN', { n: i + 1 })}</span>
               <Button
@@ -1294,34 +1480,26 @@ export function TtlField({
       ? formatTtl(seconds, t)
       : t(category === 'Authentication' ? 'ttl.defaultAuth' : 'ttl.defaultOther');
   return (
-    <div className="space-y-2">
-      <Label htmlFor="template-ttl" className="text-muted-foreground">
-        {t('ttl.label')}
-      </Label>
+    <Row label={t('ttl.label')} htmlFor="template-ttl" hint={category === 'Marketing' ? t('ttl.marketingNote') : t(category === 'Authentication' ? 'ttl.helpAuth' : 'ttl.helpUtility')}>
       <Select
         value={value === null ? 'default' : String(value)}
         onValueChange={(val) => onChange(!val || val === 'default' ? null : Number(val))}
         disabled={category === 'Marketing'}
       >
-        <SelectTrigger id="template-ttl" className="w-full bg-muted border-border text-foreground">
+        <SelectTrigger id="template-ttl" className={rowSelect}>
           <SelectValue>{label(value)}</SelectValue>
         </SelectTrigger>
         <SelectContent className="bg-popover border-border">
-          <SelectItem value="default" className={itemCls}>
+          <SelectItem value="default">
             {label(null)}
           </SelectItem>
           {options.map((seconds) => (
-            <SelectItem key={seconds} value={String(seconds)} className={itemCls}>
+            <SelectItem key={seconds} value={String(seconds)}>
               {label(seconds)}
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
-      <p className="text-[11px] text-muted-foreground">
-        {category === 'Marketing'
-          ? t('ttl.marketingNote')
-          : t(category === 'Authentication' ? 'ttl.helpAuth' : 'ttl.helpUtility')}
-      </p>
-    </div>
+    </Row>
   );
 }

@@ -63,7 +63,14 @@ async function streamVariant(accountId: string, mediaId: string, original: Media
   return new Response(webp, { headers: imageHeaders('image/webp') });
 }
 
-export async function streamShopMedia(accountId: string, url: string | null, mediaId: string | null, width: ShopImageWidth | null = null): Promise<Response> {
+/** `kept` false: seen through a preview link, so only this browser may keep it, and not for long. */
+export async function streamShopMedia(accountId: string, url: string | null, mediaId: string | null, width: ShopImageWidth | null = null, kept = true): Promise<Response> {
+  const response = await stream(accountId, url, mediaId, width);
+  if (!kept && response.status < 400) response.headers.set('Cache-Control', 'private, max-age=300');
+  return response;
+}
+
+async function stream(accountId: string, url: string | null, mediaId: string | null, width: ShopImageWidth | null): Promise<Response> {
   if (url) {
     if (!/^https:\/\//.test(url)) return notFound();
     return new Response(null, { status: 302, headers: { Location: url, 'Cache-Control': IMMUTABLE, 'Referrer-Policy': 'no-referrer' } });

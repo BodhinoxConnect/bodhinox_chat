@@ -37,12 +37,32 @@ describe('campaign actions by status', () => {
     expect(availableActions(row('scheduled'), { canSend: true, inDetail: true })).not.toContain('createSegment');
   });
 
+  it('adds labels and the archive only while they are on (v3.1-c), and never the archive for a live campaign', () => {
+    for (const status of ['draft', 'scheduled', 'sending', 'paused', 'sent', 'failed', 'cancelled'] as const) {
+      const before = availableActions(row(status), { canSend: true });
+      for (const action of ['labels', 'archive', 'unarchive'] as const) expect(before).not.toContain(action);
+      expect(availableActions(row(status, { archived_at: '2027-03-22T00:00:00Z' }), { canSend: true, organise: false })).toEqual(before);
+      const added = ['scheduled', 'sending', 'paused'].includes(status) ? ['labels'] : ['labels', 'archive'];
+      expect(availableActions(row(status), { canSend: true, organise: true })).toEqual([...before.slice(0, -2), ...added, 'duplicate', 'delete']);
+      expect(availableActions(row(status), { canSend: false, organise: true })).toEqual(['open']);
+    }
+    expect(availableActions(row('sent', { archived_at: '2027-03-22T00:00:00Z' }), { canSend: true, organise: true }))
+      .toEqual(['open', 'labels', 'unarchive', 'duplicate', 'delete']);
+  });
+
   it('leads the campaign page with the next step for its status', () => {
     expect(primaryAction(row('draft'), true)).toBe('edit');
     expect(primaryAction(row('scheduled'), true)).toBe('sendNow');
     expect(primaryAction(row('sending'), true)).toBe('pause');
     expect(primaryAction(row('paused'), true)).toBe('resume');
-    expect(primaryAction(row('failed', { failed_count: 10 }), true)).toBe('retryFailed');
+  });
+
+  it('leaves Retry failed on the campaign page to its card', () => {
+    expect(primaryAction(row('failed', { failed_count: 10 }), true)).toBeNull();
+    expect(availableActions(row('sent', { failed_count: 3 }), { canSend: true, inDetail: true })).toEqual(['createSegment', 'duplicate', 'delete']);
+  });
+
+  it('has nothing to lead with once everything was sent', () => {
     expect(primaryAction(row('sent'), true)).toBeNull();
   });
 });

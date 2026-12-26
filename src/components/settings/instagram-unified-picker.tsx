@@ -86,7 +86,7 @@ export function InstagramUnifiedPicker({ onConnected }: { onConnected: () => voi
     <SettingsGroup
       title={t('selectTitle')}
       action={chosen ? (
-        <Button type="button" size="sm" className="min-h-11 sm:min-h-8" onClick={() => void connect(chosen)} disabled={!!busy}>
+        <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => void connect(chosen)} disabled={!!busy}>
           {busy === `connect:${chosen.instagramUserId}` && <Loader2 className="size-3.5 animate-spin" />}
           {t('connect')}
         </Button>
