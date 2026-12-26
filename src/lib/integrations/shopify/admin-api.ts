@@ -49,8 +49,8 @@ async function call({ shop, accessToken, fetchImpl = fetch }: Access, query: str
   });
 }
 
-/** One request and its data. `denied`: Shopify refused our access. `retry`: throttled, an error or no answer. */
-async function ask(access: Access, query: string, variables: Json): Promise<{ kind: 'ok'; data: Json } | { kind: 'denied' | 'retry' }> {
+/** One request and its data. `denied`: Shopify refused our access. `retry`: throttled (`throttled`: surely not done), an error or no answer. */
+async function ask(access: Access, query: string, variables: Json): Promise<{ kind: 'ok'; data: Json } | { kind: 'denied' | 'retry'; throttled?: boolean }> {
   let body: Json;
   try {
     const response = await call(access, query, variables);
@@ -63,7 +63,8 @@ async function ask(access: Access, query: string, variables: Json): Promise<{ ki
   const errors = Array.isArray(body.errors) ? body.errors : body.errors ? [body.errors] : [];
   if (errors.length) {
     const codes = errors.map((e) => obj(obj(e).extensions).code);
-    return { kind: !codes.includes('THROTTLED') && codes.includes('ACCESS_DENIED') ? 'denied' : 'retry' };
+    const throttled = codes.includes('THROTTLED');
+    return { kind: !throttled && codes.includes('ACCESS_DENIED') ? 'denied' : 'retry', throttled };
   }
   return { kind: 'ok', data: obj(body.data) };
 }
@@ -163,4 +164,67 @@ export async function fetchOrderRefundTotal(input: Access & { orderId: string })
     kind: 'ok', amount: money.amount, currency: money.currencyCode.toUpperCase(),
     financialStatus: typeof order.displayFinancialStatus === 'string' ? order.displayFinancialStatus : null,
   };
+}
+
+export const SHOPIFY_ORDER_STATE_QUERY =
+  'query OrderCancelState($ids: [ID!]!) { nodes(ids: $ids) { ... on Order { id cancelledAt displayFinancialStatus displayFulfillmentStatus '
+  + 'unpaid capturable totalReceivedSet { shopMoney { amount } } } } }';
+
+export interface StoreOrderState {
+  cancelled: boolean;
+  /** Surely no money: nothing received, nothing held on a card, and a payment status that says so. Anything unknown is not unpaid. */
+  unpaid: boolean;
+  /** Surely nothing shipped, being packed or handed to a fulfilment service. */
+  unshipped: boolean;
+}
+
+const orderGid = (id: string) => {
+  if (!/^\d{1,40}$/.test(id)) throw new Error('Invalid Shopify order id');
+  return `gid://shopify/Order/${id}`;
+};
+
+/** How each order stands in the store now, in the order of `orderIds`; null for one this shop's token cannot read. */
+export async function fetchOrderStates(input: Access & { orderIds: string[] }): Promise<{ kind: 'ok'; orders: (StoreOrderState | null)[] } | { kind: 'denied' | 'retry' }> {
+  const ids = input.orderIds.map(orderGid);
+  const answer = await ask(input, SHOPIFY_ORDER_STATE_QUERY, { ids });
+  if (answer.kind !== 'ok') return { kind: answer.kind };
+  const { nodes } = answer.data;
+  if (!Array.isArray(nodes) || nodes.length !== ids.length) return { kind: 'retry' };
+  return {
+    kind: 'ok',
+    orders: nodes.map(obj).map((order, i) => {
+      // A reply without the field is not an answer about the order.
+      if (order.id !== ids[i] || order.cancelledAt === undefined) return null;
+      const received = obj(obj(order.totalReceivedSet).shopMoney).amount;
+      return {
+        cancelled: order.cancelledAt !== null,
+        unpaid: order.unpaid === true && order.capturable === false && typeof received === 'string' && received !== '' && Number(received) === 0
+          && (order.displayFinancialStatus === 'PENDING' || order.displayFinancialStatus === 'EXPIRED'),
+        unshipped: order.displayFulfillmentStatus === 'UNFULFILLED' || order.displayFulfillmentStatus === 'OPEN',
+      };
+    }),
+  };
+}
+
+export const SHOPIFY_ORDER_CANCEL_MUTATION =
+  'mutation OrderCancel($orderId: ID!, $notifyCustomer: Boolean, $refundMethod: OrderCancelRefundMethodInput, $restock: Boolean!, $reason: OrderCancelReason!, $staffNote: String) '
+  + '{ orderCancel(orderId: $orderId, notifyCustomer: $notifyCustomer, refundMethod: $refundMethod, restock: $restock, reason: $reason, staffNote: $staffNote) '
+  + '{ job { id } orderCancelUserErrors { code } } }';
+
+/**
+ * Asks Shopify to cancel the order. Shopify does it in the background, so `accepted` is not yet "cancelled" (fetchOrderStates says that).
+ * `refused` and `denied`: surely not done. `busy`: throttled, surely not done. `unclear`: it may have been done. Never asks for a refund.
+ */
+export async function cancelShopifyOrder(input: Access & { orderId: string; notifyCustomer: boolean }): Promise<'accepted' | 'refused' | 'denied' | 'busy' | 'unclear'> {
+  const answer = await ask(input, SHOPIFY_ORDER_CANCEL_MUTATION, {
+    orderId: orderGid(input.orderId), notifyCustomer: input.notifyCustomer, refundMethod: { originalPaymentMethodsRefund: false },
+    restock: true, reason: 'OTHER', staffNote: 'Possible duplicate order, cancelled by a team member in Bodhinox',
+  });
+  if (answer.kind === 'denied') return 'denied';
+  if (answer.kind === 'retry') return answer.throttled ? 'busy' : 'unclear';
+  const result = obj(answer.data.orderCancel);
+  const errors = result.orderCancelUserErrors;
+  if (!Array.isArray(errors)) return 'unclear';
+  if (errors.length) return errors.some((e) => obj(e).code === 'INTERNAL_ERROR') ? 'unclear' : 'refused';
+  return obj(result.job).id ? 'accepted' : 'unclear';
 }

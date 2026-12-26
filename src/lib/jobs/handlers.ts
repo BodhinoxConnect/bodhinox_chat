@@ -743,6 +743,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'commerce.platform_import')
       // A queued import from a connected Shopify or WooCommerce store, a page at a time with a saved checkpoint (resumable by SKU).
       await (await import('@/lib/commerce/catalogue/platform-import-job')).handlePlatformImportJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts }, assertLease);
+    else if (job.type === 'shopify.cancel_check')
+      // Reads whether Shopify cancelled an order an admin asked it to cancel. Never cancels.
+      await (await import('@/lib/integrations/shopify/order-cancel')).runShopifyCancelCheck(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'shopify.refund_sync')
       // fix-g: the refunded total of one saved store order, asked from Shopify; safe to repeat, sends nothing to the buyer.
       await (await import('@/lib/integrations/shopify/refunds')).runShopifyRefundSync(accountId, job.payload);

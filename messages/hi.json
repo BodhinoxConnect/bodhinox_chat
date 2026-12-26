@@ -7777,7 +7777,8 @@
         "exchange_failed": "Shopify ने एक्सेस नहीं दिया। दोबारा कोशिश करें।",
         "missing_scopes": "Shopify ने ऐप के लिए ज़रूरी सभी अनुमतियाँ नहीं दीं।",
         "connected_elsewhere": "यह स्टोर पहले से किसी दूसरे वर्कस्पेस से कनेक्ट है।",
-        "save_failed": "स्टोर सहेजा नहीं जा सका। दोबारा कोशिश करें।"
+        "save_failed": "स्टोर सहेजा नहीं जा सका। दोबारा कोशिश करें।",
+        "cancel_not_allowed": "स्टोर कनेक्ट है, लेकिन Shopify ने ऑर्डर रद्द करने की अनुमति नहीं दी।"
       },
       "errors": {
         "generic": "कुछ गड़बड़ हो गई। दोबारा कोशिश करें।",
@@ -7793,7 +7794,11 @@
       },
       "ordersSaved": "इस स्टोर के नए ऑर्डर ऑर्डर पेज पर दिखते हैं। वहाँ उन्हें सिर्फ़ देखा जा सकता है।",
       "ordersLink": "ऑर्डर देखें",
-      "sendThisMessage": "यह मैसेज भेजें"
+      "sendThisMessage": "यह मैसेज भेजें",
+      "cancelTitle": "डुप्लीकेट ऑर्डर रद्द करना",
+      "cancelHelp": "एडमिन ऑर्डर पेज से Shopify में बिना पेमेंट वाला डुप्लीकेट ऑर्डर रद्द कर सकते हैं। Shopify आपसे इसकी अनुमति मांगता है। बाकी सब इसके बिना भी चलता है।",
+      "cancelAllow": "अनुमति दें",
+      "cancelAllowed": "अनुमति है"
     },
     "workingHours": {
       "title": "काम के घंटे और अवे मैसेज",
@@ -11678,7 +11683,12 @@
           "refund_failed": "रिफ़ंड नहीं हो सका",
           "refund_restocked": "रिफ़ंड वाले आइटम स्टॉक में वापस",
           "refund_external": "रिफ़ंड Bodhinox के बाहर हुआ",
-          "refund_to_store_credit": "स्टोर क्रेडिट के रूप में रिफ़ंड"
+          "refund_to_store_credit": "स्टोर क्रेडिट के रूप में रिफ़ंड",
+          "shopify_cancel_requested": "Shopify में रद्द करने को कहा गया",
+          "shopify_cancel_refused": "Shopify में रद्द नहीं हुआ",
+          "shopify_cancel_done": "Shopify ने ऑर्डर रद्द किया",
+          "shopify_cancel_not_done": "Shopify ने ऑर्डर रद्द नहीं किया",
+          "shopify_cancel_unclear": "पता नहीं चला कि Shopify ने ऑर्डर रद्द किया या नहीं। इसे Shopify में देखें"
         },
         "documents": "डॉक्यूमेंट",
         "documentKinds": {
@@ -11766,6 +11776,19 @@
           "already_reviewed": "रिव्यू पहले ही मिल चुका है",
           "store_disconnected": "स्टोर डिस्कनेक्ट है",
           "other": "भेजा नहीं जा सका"
+        },
+        "shopifyCancelReasons": {
+          "with_email": "Shopify ग्राहक को ईमेल भेजता है",
+          "cancel_pending": "Shopify से पहले ही कहा जा चुका है",
+          "not_duplicate": "दूसरा ऑर्डर अब खुला नहीं है, इसलिए यह अब डुप्लीकेट नहीं है",
+          "not_connected": "स्टोर कनेक्ट नहीं है",
+          "no_permission": "Shopify ने अभी इसकी अनुमति नहीं दी है। एडमिन Shopify सेटिंग में अनुमति दे सकता है",
+          "already_cancelled": "यह Shopify में पहले से रद्द है",
+          "already_shipped": "यह भेजा जा चुका है या तैयार हो रहा है",
+          "already_paid": "इसका पूरा या कुछ पेमेंट हो चुका है या पेमेंट रोका हुआ है",
+          "order_not_found": "Shopify को ऑर्डर नहीं मिला",
+          "store_refused": "Shopify ने मना कर दिया। कारण देखने के लिए ऑर्डर को Shopify में खोलें",
+          "shopify_unreachable": "Shopify से संपर्क नहीं हो सका। फिर कोशिश करें"
         }
       },
       "cod": {
@@ -12110,6 +12133,20 @@
         "readOnly": "यह ऑर्डर {source} से आया है। इसे {source} में ही बदलें, शिप करें या रिफ़ंड करें।",
         "open": "{source} में खोलें",
         "status": "{source} में स्थिति"
+      },
+      "duplicate": {
+        "badge": "संभावित डुप्लीकेट",
+        "text": "ग्राहक, आइटम और कुल राशि ऑर्डर {ref} जैसी ही है, जो इससे 24 घंटे पहले तक दिया गया था। पहले दोनों ऑर्डर मिलाकर देखें।",
+        "open": "ऑर्डर {ref} खोलें"
+      },
+      "shopifyCancel": {
+        "button": "Shopify में रद्द करें",
+        "title": "Shopify में ऑर्डर {ref} रद्द करें?",
+        "body": "इसे वापस नहीं किया जा सकता। Shopify आइटम वापस स्टॉक में डाल देता है। अगर आप रद्द ऑर्डर के लिए WhatsApp मैसेज भेजते हैं, तो वह ग्राहक को मिलेगा।",
+        "email": "Shopify ग्राहक को ईमेल भी भेजे",
+        "requested": "Shopify से यह ऑर्डर रद्द करने को कहा गया है। Shopify की पुष्टि होते ही यह यहां बदल जाएगा।",
+        "unclear": "Shopify ने साफ़ जवाब नहीं दिया। हम जांचेंगे कि ऑर्डर रद्द हुआ या नहीं और इसे इतिहास में दिखाएंगे।",
+        "failed": "ऑर्डर रद्द नहीं हुआ: {reason}।"
       }
     },
     "attention": {

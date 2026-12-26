@@ -39,7 +39,8 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'commerce.meta_catalogue_sync',
   // fix-g: a store order's refunded total from Shopify, and the one-time webhook re-subscribe (both inserted directly).
   // B02: one store's access renewed or exchanged (inserted directly by its hourly scheduler).
-  'shopify.refund_sync', 'shopify.resubscribe', 'shopify.token_upkeep',
+  // B02 329 c: reads whether Shopify did what an admin asked for (inserted directly, with the request).
+  'shopify.refund_sync', 'shopify.resubscribe', 'shopify.token_upkeep', 'shopify.cancel_check',
   // v2.4-e2: the link page's Instagram grid refresh (also inserted directly by the sweep and the settings save).
   'commerce.link_page_grid',
   // Khaga Support: one support-link event to the SOP app (queued by the outbox trigger; requeued after the event before it).

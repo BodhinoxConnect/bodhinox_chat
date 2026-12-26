@@ -7773,7 +7773,8 @@
         "exchange_failed": "Shopifyએ એક્સેસ આપ્યો નહીં. ફરી પ્રયાસ કરો.",
         "missing_scopes": "ઍપને જોઈતી બધી પરવાનગી Shopifyએ આપી નહીં.",
         "connected_elsewhere": "આ સ્ટોર પહેલેથી બીજા વર્કસ્પેસ સાથે કનેક્ટ છે.",
-        "save_failed": "સ્ટોર સાચવી શકાયો નહીં. ફરી પ્રયાસ કરો."
+        "save_failed": "સ્ટોર સાચવી શકાયો નહીં. ફરી પ્રયાસ કરો.",
+        "cancel_not_allowed": "સ્ટોર કનેક્ટ છે, પણ Shopify એ ઓર્ડર રદ કરવાની મંજૂરી આપી નથી."
       },
       "errors": {
         "generic": "કંઈક ખોટું થયું. ફરી પ્રયાસ કરો.",
@@ -7789,7 +7790,11 @@
       },
       "ordersSaved": "આ સ્ટોરના નવા ઓર્ડર ઓર્ડર પેજ પર દેખાય છે. ત્યાં માત્ર જોઈ શકાય છે.",
       "ordersLink": "ઓર્ડર જુઓ",
-      "sendThisMessage": "આ મેસેજ મોકલો"
+      "sendThisMessage": "આ મેસેજ મોકલો",
+      "cancelTitle": "ડુપ્લિકેટ ઓર્ડર રદ કરવા",
+      "cancelHelp": "એડમિન ઓર્ડર પેજ પરથી Shopify માં પેમેન્ટ વગરનો ડુપ્લિકેટ ઓર્ડર રદ કરી શકે છે. Shopify તમારી પાસે મંજૂરી માગે છે. બાકી બધું આના વગર ચાલે છે.",
+      "cancelAllow": "મંજૂરી આપો",
+      "cancelAllowed": "મંજૂરી છે"
     },
     "workingHours": {
       "title": "કામના કલાકો અને બહાર હોવાનો મેસેજ",
@@ -11709,7 +11714,12 @@
           "refund_failed": "રિફંડ નિષ્ફળ",
           "refund_restocked": "રિફંડ થયેલી આઇટમ સ્ટોકમાં પાછી આવી",
           "refund_external": "રિફંડ Bodhinoxની બહાર થયું",
-          "refund_to_store_credit": "સ્ટોર ક્રેડિટ તરીકે રિફંડ થયું"
+          "refund_to_store_credit": "સ્ટોર ક્રેડિટ તરીકે રિફંડ થયું",
+          "shopify_cancel_requested": "Shopify માં રદ કરવા કહ્યું",
+          "shopify_cancel_refused": "Shopify માં રદ થયો નથી",
+          "shopify_cancel_done": "Shopify એ ઓર્ડર રદ કર્યો",
+          "shopify_cancel_not_done": "Shopify એ ઓર્ડર રદ કર્યો નથી",
+          "shopify_cancel_unclear": "Shopify એ ઓર્ડર રદ કર્યો કે નહીં તે ખબર નથી. Shopify માં તપાસો"
         },
         "documents": "દસ્તાવેજો",
         "documentKinds": {
@@ -11797,6 +11807,19 @@
           "already_reviewed": "રિવ્યૂ પહેલેથી અપાયો છે",
           "store_disconnected": "સ્ટોર ડિસ્કનેક્ટ છે",
           "other": "મોકલી શકાયો નહીં"
+        },
+        "shopifyCancelReasons": {
+          "with_email": "Shopify ગ્રાહકને ઈમેલ મોકલે છે",
+          "cancel_pending": "Shopify ને પહેલેથી કહ્યું છે",
+          "not_duplicate": "બીજો ઓર્ડર હવે ખુલ્લો નથી, તેથી આ હવે ડુપ્લિકેટ નથી",
+          "not_connected": "સ્ટોર કનેક્ટ નથી",
+          "no_permission": "Shopify એ હજી મંજૂરી આપી નથી. એડમિન Shopify સેટિંગ્સમાં મંજૂરી આપી શકે છે",
+          "already_cancelled": "તે Shopify માં પહેલેથી રદ છે",
+          "already_shipped": "તે મોકલાઈ ગયો છે અથવા તૈયાર થઈ રહ્યો છે",
+          "already_paid": "તેનું પૂરું કે થોડું પેમેન્ટ થયું છે અથવા પેમેન્ટ રોકી રાખેલું છે",
+          "order_not_found": "Shopify ને ઓર્ડર મળ્યો નથી",
+          "store_refused": "Shopify એ ના પાડી. કારણ જોવા માટે ઓર્ડર Shopify માં ખોલો",
+          "shopify_unreachable": "Shopify સાથે સંપર્ક થયો નથી. ફરી પ્રયાસ કરો"
         }
       },
       "cod": {
@@ -12141,6 +12164,20 @@
         "readOnly": "આ ઓર્ડર {source} પરથી આવે છે. ફેરફાર, શિપિંગ કે રિફંડ {source}માં કરો.",
         "open": "{source}માં ખોલો",
         "status": "{source}માં સ્થિતિ"
+      },
+      "duplicate": {
+        "badge": "સંભવિત ડુપ્લિકેટ",
+        "text": "ગ્રાહક, વસ્તુઓ અને કુલ રકમ ઓર્ડર {ref} જેવી જ છે, જે આના 24 કલાક પહેલાં સુધીમાં અપાયો હતો. પહેલાં બંને ઓર્ડર સરખાવો.",
+        "open": "ઓર્ડર {ref} ખોલો"
+      },
+      "shopifyCancel": {
+        "button": "Shopify માં રદ કરો",
+        "title": "Shopify માં ઓર્ડર {ref} રદ કરવો?",
+        "body": "આ પાછું ફેરવી શકાતું નથી. Shopify વસ્તુઓ પાછી સ્ટોકમાં મૂકે છે. જો તમે રદ ઓર્ડર માટે WhatsApp મેસેજ મોકલો છો, તો તે ગ્રાહકને મળશે.",
+        "email": "Shopify ગ્રાહકને ઈમેલ પણ મોકલે",
+        "requested": "Shopify ને આ ઓર્ડર રદ કરવા કહ્યું છે. Shopify પુષ્ટિ કરે ત્યારે તે અહીં બદલાશે.",
+        "unclear": "Shopify એ સ્પષ્ટ જવાબ આપ્યો નથી. ઓર્ડર રદ થયો કે નહીં તે અમે તપાસીશું અને ઇતિહાસમાં બતાવીશું.",
+        "failed": "ઓર્ડર રદ થયો નથી: {reason}."
       }
     },
     "attention": {

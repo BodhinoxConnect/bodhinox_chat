@@ -3211,7 +3211,16 @@
     },
     "unsavedChanges": "تغييرات غير محفوظة",
     "paneBack": "رجوع",
-    "paneForward": "تقدّم"
+    "paneForward": "تقدّم",
+    "shopify": {
+      "cancelTitle": "إلغاء الطلبات المكررة",
+      "cancelHelp": "يمكن للمسؤولين إلغاء طلب مكرر غير مدفوع في Shopify من صفحة الطلب. يطلب منك Shopify السماح بذلك. كل شيء آخر يعمل بدونه.",
+      "cancelAllow": "سماح",
+      "cancelAllowed": "مسموح",
+      "outcomes": {
+        "cancel_not_allowed": "المتجر متصل، لكن Shopify لم يسمح بإلغاء الطلبات."
+      }
+    }
   },
   "SignupPage": {
     "passwordsMismatch": "كلمتا المرور غير متطابقتين",
@@ -5295,6 +5304,44 @@
       "deleteTitle": "حذف هذا الملف؟",
       "deleteBody": "سيخرج من مكتبتك. إذا كانت الرسائل أو ميزات أخرى لا تزال تستخدمه فسيُحتفظ بالملف لها.",
       "deleteUsedBody": "متجرك يستخدم هذا الملف. سيخرج من المكتبة، ويستمر المتجر في عرضه حتى تستبدله هناك."
+    },
+    "orders": {
+      "duplicate": {
+        "badge": "طلب مكرر محتمل",
+        "text": "العميل والمنتجات والإجمالي مثل الطلب {ref} الذي أُنشئ قبله بمدة تصل إلى 24 ساعة. قارن الطلبين أولًا.",
+        "open": "فتح الطلب {ref}"
+      },
+      "shopifyCancel": {
+        "button": "إلغاء في Shopify",
+        "title": "إلغاء الطلب {ref} في Shopify؟",
+        "body": "لا يمكن التراجع عن هذا. يعيد Shopify المنتجات إلى المخزون. إذا كنت ترسل رسالة واتساب للطلبات الملغاة، فستصل إلى العميل.",
+        "email": "يرسل Shopify أيضًا بريدًا إلكترونيًا إلى العميل",
+        "requested": "طُلب من Shopify إلغاء هذا الطلب. سيتغير هنا عندما يؤكد Shopify ذلك.",
+        "unclear": "لم يرد Shopify بوضوح. نتحقق مما إذا أُلغي الطلب ونعرض ذلك في السجل.",
+        "failed": "لم يُلغَ الطلب: {reason}."
+      },
+      "timeline": {
+        "events": {
+          "shopify_cancel_requested": "طُلب الإلغاء في Shopify",
+          "shopify_cancel_refused": "لم يُلغَ في Shopify",
+          "shopify_cancel_done": "ألغى Shopify الطلب",
+          "shopify_cancel_not_done": "لم يُلغِ Shopify الطلب",
+          "shopify_cancel_unclear": "لا يُعرف ما إذا ألغى Shopify الطلب. تحقق منه في Shopify"
+        },
+        "shopifyCancelReasons": {
+          "with_email": "يرسل Shopify بريدًا إلكترونيًا إلى العميل",
+          "cancel_pending": "سبق أن طُلب ذلك من Shopify",
+          "not_duplicate": "لم يعد الطلب الآخر مفتوحًا، لذا لم يعد هذا الطلب مكررًا",
+          "not_connected": "المتجر غير متصل",
+          "no_permission": "لا يسمح Shopify بذلك بعد. يمكن للمسؤول السماح به في إعدادات Shopify",
+          "already_cancelled": "أُلغي بالفعل في Shopify",
+          "already_shipped": "تم شحنه أو يجري تجهيزه",
+          "already_paid": "مدفوع كليًا أو جزئيًا أو عليه دفعة محجوزة",
+          "order_not_found": "لم يعثر Shopify على الطلب",
+          "store_refused": "رفض Shopify ذلك. افتح الطلب في Shopify لمعرفة السبب",
+          "shopify_unreachable": "تعذر الوصول إلى Shopify. حاول مرة أخرى"
+        }
+      }
     }
   },
   "ShopPublic": {

@@ -130,6 +130,8 @@ export function parseReviewKey(key: string): ParsedReviewKey {
     const subKind = head === 'appt-fbk' ? 'feedback' : head === 'appt-rbk' ? 'rebook' : parts[3] ?? null;
     return { ...base, kind: 'appointment', ref2: null, subKind, version: version ? Number(version[1]) : null };
   }
+  // shopify-cancel:<order>:<request> (B02 329 c): settled by its check job; it stays open only when Shopify never answered.
+  if (head === 'shopify-cancel') return { ...base, kind: 'order', ref2: null };
   if (head === 'commerce') return { ...base, kind: 'store_event' };
   if (head === 'flow' || head === 'flow-api') return { ...base, kind: 'flow' };
   if (head === 'automation') return { ...base, kind: 'rule' };
@@ -144,7 +146,7 @@ export function parseReviewKey(key: string): ParsedReviewKey {
 }
 
 const KIND_SQL = Prisma.sql`CASE
-    WHEN t.head = 'order' THEN 'order'
+    WHEN t.head IN ('order','shopify-cancel') THEN 'order'
     WHEN t.head IN ('appt-rem','appt-ntf','appt-fbk','appt-rbk') THEN 'appointment'
     WHEN t.head = 'commerce' THEN 'store_event'
     WHEN t.head IN ('flow','flow-api') THEN 'flow'

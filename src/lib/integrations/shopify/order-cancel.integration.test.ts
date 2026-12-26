@@ -1,0 +1,301 @@
+import { randomUUID } from 'node:crypto';
+import pg from 'pg';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fixtureDatabaseUrls } from '@/test/tenancy/fixtures';
+
+// "Possible duplicate" and cancelling a Shopify order by a person (B02 329 b, c) on PostgreSQL. Orders come in through the real webhook
+// path; Shopify is a fake that counts its cancels.
+const db = fixtureDatabaseUrls();
+if (db) {
+  process.env.DATABASE_URL = db.app;
+  process.env.WORKER_DATABASE_URL = db.worker;
+}
+
+import { getOrder, listOrders } from '@/lib/commerce/orders';
+import { disconnectDatabases } from '@/lib/db/prisma';
+import { withTenant } from '@/lib/db/tenant';
+import { handleJob } from '@/lib/jobs/handlers';
+import type { Job } from '@/lib/jobs/queue';
+import { listNeedsReview } from '@/lib/needs-review/review';
+import { requestShopifyCancel, runShopifyCancelCheck } from './order-cancel';
+import { loadShopifyToken, saveShopifyStore } from './store';
+import { processShopifyWebhook } from './webhooks';
+
+const A = randomUUID(), B = randomUUID(), adminA = randomUUID(), agentA = randomUUID(), adminB = randomUUID();
+const asA = { accountId: A, userId: adminA, role: 'admin' as const }, asAgent = { accountId: A, userId: agentA, role: 'agent' as const };
+const asB = { accountId: B, userId: adminB, role: 'admin' as const };
+const seed = String(Date.now()).slice(-8);
+const shopA = `can-a-${seed}.myshopify.com`, shopB = `can-b-${seed}.myshopify.com`;
+const NOW = Date.now() - 3_600_000, HOUR = 3_600_000;
+let owner: pg.Client;
+let lastId = Number(`${seed}000`), hook = 0;
+
+const q = async (sql: string, args: unknown[] = []) => (await owner.query(sql, args)).rows;
+const deliver = (topic: string, body: Record<string, unknown>, shop: string) => processShopifyWebhook({ topic, shop, webhookId: `can-${seed}-${++hook}`, body });
+/** A saved cash on delivery order; returns our id and Shopify's. */
+async function order(phone: string, at: number, over: Record<string, unknown> = {}, shop = shopA, topic = 'orders/create') {
+  const id = ++lastId, when = new Date(at).toISOString();
+  expect(await deliver(topic, { id, name: `#${id}`, currency: 'INR', total_price: '500.00', subtotal_price: '500.00', financial_status: 'pending',
+    payment_gateway_names: ['Cash on Delivery (COD)'], phone, line_items: [{ title: 'Neem soap', sku: 'SOAP-1', quantity: 2, price: '250.00' }],
+    created_at: when, processed_at: when, updated_at: when, ...over }, shop)).toBe('recorded');
+  const [row] = await q('SELECT id::text AS id FROM orders WHERE external_id=$1 AND external_store_id=$2', [String(id), shop]);
+  return { id: row.id as string, ext: String(id) };
+}
+let person = 0;
+const newPhone = () => `+9198${seed.slice(-6)}${String(++person).padStart(2, '0')}`;
+/** Two equal orders of a new customer, the second one marked. */
+const pair = async () => { const phone = newPhone(); return { first: await order(phone, NOW - 2 * HOUR), second: await order(phone, NOW) }; };
+const markOf = async (id: string, ctx: typeof asA | typeof asAgent | typeof asB = asA) => (await getOrder(ctx, id)).possible_duplicate?.id ?? null;
+
+type State = Record<string, unknown>;
+const OPEN: State = { cancelledAt: null, displayFinancialStatus: 'PENDING', displayFulfillmentStatus: 'UNFULFILLED', unpaid: true, capturable: false, totalReceivedSet: { shopMoney: { amount: '0.0' } } };
+/** Shopify: `states` by order id (default: open and unpaid); `cancel` is its answer to a cancel, or 'timeout'. */
+function shopify(states: Record<string, State | null> = {}, cancel: unknown = { orderCancel: { job: { id: 'gid://shopify/Job/1' }, orderCancelUserErrors: [] } }, reads: 'ok' | 'down' = 'ok') {
+  const cancels: Record<string, unknown>[] = [];
+  const fetchImpl = vi.fn(async (_url: unknown, init?: RequestInit) => {
+    const { query, variables } = JSON.parse(String(init!.body)) as { query: string; variables: Record<string, unknown> };
+    if (query.startsWith('mutation OrderCancel')) {
+      cancels.push(variables);
+      if (cancel === 'timeout') throw new DOMException('timed out', 'TimeoutError');
+      return Response.json(cancel && typeof cancel === 'object' && 'errors' in cancel ? cancel : { data: cancel });
+    }
+    if (reads === 'down') return new Response('', { status: 502 });
+    return Response.json({ data: { nodes: (variables.ids as string[]).map((gid) => {
+      const state = states[gid.split('/').pop()!];
+      return state === null ? null : { id: gid, ...OPEN, ...state };
+    }) } });
+  });
+  return { cancels, fetchImpl: fetchImpl as unknown as typeof fetch };
+}
+const cancel = (id: string, s: ReturnType<typeof shopify>, ctx: Parameters<typeof requestShopifyCancel>[0] = asA, notifyCustomer = false) =>
+  requestShopifyCancel(ctx, id, { notifyCustomer }, { fetchImpl: s.fetchImpl });
+const events = async (id: string) => (await q("SELECT kind, detail, actor FROM order_events WHERE order_id=$1 AND kind LIKE 'shopify_cancel%' ORDER BY created_at", [id]))
+  .map((e) => [e.kind, e.detail, e.actor].filter(Boolean).join(' '));
+const requestOf = async (id: string) => (await q("SELECT id::text AS id FROM order_events WHERE order_id=$1 AND kind='shopify_cancel_requested' ORDER BY created_at DESC LIMIT 1", [id]))[0]?.id as string;
+const intents = async (id: string) => (await q('SELECT status FROM outbound_intents WHERE account_id=$1 AND idempotency_key LIKE $2 ORDER BY created_at', [A, `${A}:shopify-cancel:${id}:%`])).map((r) => r.status);
+const check = async (id: string, s: ReturnType<typeof shopify>, attempts = 1) =>
+  runShopifyCancelCheck(A, { orderId: id, requestId: await requestOf(id) }, { attempts, maxAttempts: 6 }, { fetchImpl: s.fetchImpl });
+const statusOf = async (id: string) => (await q('SELECT status FROM orders WHERE id=$1', [id]))[0].status;
+const grant = (scopes: string) => q('UPDATE shopify_stores SET scopes=$2 WHERE account_id=$1', [A, scopes]);
+
+describe.skipIf(!db)('possible duplicates and cancelling them in Shopify', { timeout: 180_000 }, () => {
+  beforeAll(async () => {
+    owner = new pg.Client({ connectionString: db!.owner });
+    await owner.connect();
+    await q("INSERT INTO auth_users(id,email,full_name,password_hash) SELECT x, x::text || '@example.invalid', 'Can', 'test-only-hash' FROM unnest($1::uuid[]) x", [[adminA, agentA, adminB]]);
+    await q("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'Can A',$2),($3,'Can B',$4)", [A, adminA, B, adminB]);
+    await q("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'admin'),($1,$3,'agent'),($4,$5,'admin')", [A, adminA, agentA, B, adminB]);
+    const scopes = ['read_customers', 'write_orders'];
+    await withTenant(asA, (tx) => saveShopifyStore(tx, A, { shop: shopA, accessToken: 'test-only-a', scopes }));
+    await withTenant(asB, (tx) => saveShopifyStore(tx, B, { shop: shopB, accessToken: 'test-only-b', scopes }));
+  });
+  beforeEach(async () => {
+    for (const name of ['EXTERNAL_ORDERS_ENABLED', 'DUPLICATE_ORDERS_ENABLED', 'SHOPIFY_ORDER_CANCEL_ENABLED']) vi.stubEnv(name, 'true');
+    vi.stubEnv('SHOPIFY_API_KEY', 'fixture-key');
+    vi.stubEnv('SHOPIFY_API_SECRET', 'test-only-secret');
+    await grant('read_customers,write_orders');
+  });
+  afterAll(async () => {
+    vi.unstubAllEnvs();
+    if (owner) {
+      await q('DELETE FROM jobs WHERE tenant_id = ANY($1::uuid[])', [[A, B]]);
+      await q('DELETE FROM webhook_receipts WHERE dedupe_key LIKE $1', [`shopify:can-${seed}-%`]);
+      await q('DELETE FROM accounts WHERE id = ANY($1::uuid[])', [[A, B]]);
+      await q('DELETE FROM auth_users WHERE id = ANY($1::uuid[])', [[adminA, agentA, adminB]]);
+      await owner.end();
+    }
+    await disconnectDatabases();
+  });
+
+  it('marks only the later of two equal orders, up to exactly 24 hours apart', async () => {
+    const phone = newPhone(), base = NOW - 60 * HOUR;
+    const first = await order(phone, base), limit = await order(phone, base + 24 * HOUR);
+    const late = await order(newPhone(), base), over = await order((await q('SELECT c.phone FROM contacts c JOIN orders o ON o.contact_id=c.id WHERE o.id=$1', [late.id]))[0].phone, base + 24 * HOUR + 1000);
+    expect([await markOf(first.id), await markOf(limit.id), await markOf(late.id), await markOf(over.id)]).toEqual([null, first.id, null, null]);
+    // The list carries the same mark, and both name the order as the store does.
+    const { orders } = await listOrders(asAgent, { contactId: (await getOrder(asA, first.id)).contact!.id });
+    expect(orders.map((o) => o.possible_duplicate)).toEqual([{ id: first.id, source: 'shopify', external_id: first.ext, external_number: `#${first.ext}` }, null]);
+  });
+
+  it('needs the same customer, items, total, currency and shop', async () => {
+    const phone = newPhone();
+    await order(phone, NOW - HOUR);
+    const item = (over: object) => ({ line_items: [{ title: 'Neem soap', sku: 'SOAP-1', quantity: 2, price: '250.00', ...over }] });
+    const other = [
+      await order(newPhone(), NOW), await order(phone, NOW, { total_price: '501.00' }), await order(phone, NOW, { currency: 'USD' }),
+      await order(phone, NOW, item({ sku: 'SOAP-2' })), await order(phone, NOW, item({ quantity: 1, price: '500.00' })),
+      await order(phone, NOW, { line_items: [] }), await order(phone, NOW, {}, shopB),
+    ];
+    for (const o of other.slice(0, -1)) expect(await markOf(o.id)).toBeNull();
+    expect(await markOf(other.at(-1)!.id, asB)).toBeNull();
+    // The same items split over two lines are the same order; an order without a customer is never marked.
+    const split = await order(phone, NOW, { line_items: [1, 2].map(() => ({ title: 'Neem soap', sku: 'SOAP-1', quantity: 1, price: '250.00' })) });
+    expect(await markOf(split.id)).not.toBeNull();
+    await q('UPDATE orders SET contact_id=NULL WHERE id=$1', [split.id]);
+    expect(await markOf(split.id)).toBeNull();
+  });
+
+  it('neither order may be shipped, cancelled or expired', async () => {
+    const { first, second } = await pair();
+    for (const [id, status] of [[first.id, 'dispatched'], [first.id, 'cancelled'], [first.id, 'expired'], [second.id, 'partially_shipped'], [second.id, 'cancelled']]) {
+      const before = await statusOf(id);
+      expect(await markOf(second.id)).toBe(first.id);
+      await q('UPDATE orders SET status=$2 WHERE id=$1', [id, status]);
+      expect(await markOf(second.id)).toBeNull();
+      await q('UPDATE orders SET status=$2 WHERE id=$1', [id, before]);
+    }
+  });
+
+  it('with the switches off, orders carry neither mark nor button, and nothing is cancelled', async () => {
+    const { second } = await pair();
+    vi.stubEnv('DUPLICATE_ORDERS_ENABLED', '');
+    const s = shopify(), off = await getOrder(asA, second.id);
+    expect('possible_duplicate' in off || 'shopify_cancel' in off).toBe(false);
+    await expect(cancel(second.id, s)).rejects.toMatchObject({ status: 404 });
+    vi.stubEnv('DUPLICATE_ORDERS_ENABLED', 'true');
+    vi.stubEnv('SHOPIFY_ORDER_CANCEL_ENABLED', '');
+    expect('shopify_cancel' in (await getOrder(asA, second.id))).toBe(false);
+    await expect(cancel(second.id, s)).rejects.toMatchObject({ status: 404 });
+    expect(s.fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('an admin cancels the marked order: one request without a refund, recorded, and the order changes only with the webhook', async () => {
+    const { first, second } = await pair();
+    expect((await getOrder(asA, second.id)).shopify_cancel).toBe('available');
+    expect((await getOrder(asAgent, second.id)).shopify_cancel).toBeNull();
+    expect((await getOrder(asA, first.id)).shopify_cancel).toBeNull();
+    const s = shopify();
+    expect(await cancel(second.id, s)).toBe('requested');
+    expect(s.cancels).toEqual([expect.objectContaining({ orderId: `gid://shopify/Order/${second.ext}`, notifyCustomer: false, restock: true, refundMethod: { originalPaymentMethodsRefund: false } })]);
+    expect(await events(second.id)).toEqual(['shopify_cancel_requested staff']);
+    expect(await q("SELECT user_id::text AS u, action, metadata FROM audit_logs WHERE account_id=$1 AND resource_id=$2", [A, second.id]))
+      .toEqual([{ u: adminA, action: 'order.shopify_cancel_requested', metadata: { customer_email: false } }]);
+    expect(await statusOf(second.id)).toBe('confirmed');
+    expect((await getOrder(asAgent, second.id)).shopify_cancel).toBe('requested');
+    await expect(cancel(second.id, s)).rejects.toMatchObject({ code: 'cancel_pending', status: 409 });
+    expect(s.cancels).toHaveLength(1);
+
+    // Not cancelled yet: the job looks again later. Then Shopify is done, and its webhook changes the order.
+    await expect(check(second.id, s)).rejects.toThrow('not cancelled');
+    const done = shopify({ [second.ext]: { cancelledAt: '2026-12-26T10:00:00Z' } });
+    expect(await check(second.id, done, 2)).toBe('done');
+    expect([await statusOf(second.id), await intents(second.id), done.cancels]).toEqual(['confirmed', ['accepted'], []]);
+    await deliver('orders/cancelled', { id: Number(second.ext), name: `#${second.ext}`, currency: 'INR', total_price: '500.00', financial_status: 'pending',
+      cancelled_at: new Date().toISOString(), updated_at: new Date().toISOString(), line_items: [] }, shopA);
+    expect(await statusOf(second.id)).toBe('cancelled');
+    expect((await getOrder(asA, second.id)).shopify_cancel).toBeNull();
+    expect(await events(second.id)).toEqual(['shopify_cancel_requested staff', 'shopify_cancel_done system']);
+  });
+
+  it('Shopify emails the customer only when it was ticked', async () => {
+    const { second } = await pair(), s = shopify();
+    await cancel(second.id, s, asA, true);
+    expect(s.cancels[0].notifyCustomer).toBe(true);
+    expect(await events(second.id)).toEqual(['shopify_cancel_requested with_email staff']);
+  });
+
+  it('an agent, a viewer and another workspace cannot cancel', async () => {
+    const { second } = await pair(), s = shopify();
+    await expect(cancel(second.id, s, asAgent)).rejects.toMatchObject({ status: 403 });
+    await expect(cancel(second.id, s, { ...asAgent, role: 'viewer' })).rejects.toMatchObject({ status: 403 });
+    await expect(cancel(second.id, s, asB)).rejects.toMatchObject({ code: 'not_found', status: 404 });
+    expect(s.fetchImpl).not.toHaveBeenCalled();
+    expect(await events(second.id)).toEqual([]);
+  });
+
+  it('refuses an order that our copy knows as paid, partly paid, held or shipped, without asking Shopify', async () => {
+    const s = shopify();
+    for (const [set, code] of [["status='paid'", 'already_paid'], ["external_status='partially_paid'", 'already_paid'], ["external_status='authorized'", 'already_paid'],
+      ['paid_at=now()', 'already_paid'], ["status='partially_shipped'", 'already_shipped'], ["status='dispatched'", 'already_shipped'], ["status='cancelled'", 'already_cancelled']]) {
+      const { second } = await pair();
+      await q(`UPDATE orders SET ${set} WHERE id=$1`, [second.id]);
+      expect((await getOrder(asA, second.id)).shopify_cancel).toBeNull();
+      await expect(cancel(second.id, s)).rejects.toMatchObject({ code });
+    }
+    expect(s.fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('refuses what Shopify says right before the cancel, and a person may try again', async () => {
+    const { first, second } = await pair();
+    const cases: [Record<string, State | null>, string][] = [
+      [{ [second.ext]: { displayFinancialStatus: 'PAID', unpaid: false } }, 'already_paid'],
+      [{ [second.ext]: { displayFinancialStatus: 'PARTIALLY_PAID', unpaid: false } }, 'already_paid'],
+      [{ [second.ext]: { displayFinancialStatus: 'AUTHORIZED', capturable: true } }, 'already_paid'],
+      [{ [second.ext]: { totalReceivedSet: { shopMoney: { amount: '0.01' } } } }, 'already_paid'],
+      [{ [second.ext]: { displayFinancialStatus: 'SOMETHING_NEW' } }, 'already_paid'],
+      [{ [second.ext]: { displayFulfillmentStatus: 'PARTIALLY_FULFILLED' } }, 'already_shipped'],
+      [{ [second.ext]: { displayFulfillmentStatus: 'FULFILLED' } }, 'already_shipped'],
+      [{ [second.ext]: { displayFulfillmentStatus: 'IN_PROGRESS' } }, 'already_shipped'],
+      [{ [second.ext]: { cancelledAt: '2026-12-26T10:00:00Z' } }, 'already_cancelled'],
+      [{ [second.ext]: null }, 'order_not_found'],
+      // The other order was cancelled in the store meanwhile: this one is the last.
+      [{ [first.ext]: { cancelledAt: '2026-12-26T10:00:00Z' } }, 'not_duplicate'],
+      [{ [first.ext]: null }, 'not_duplicate'],
+    ];
+    for (const [states, code] of cases) {
+      const s = shopify(states);
+      await expect(cancel(second.id, s)).rejects.toMatchObject({ code, status: 409 });
+      expect(s.cancels).toEqual([]);
+      expect((await events(second.id)).at(-1)).toBe(`shopify_cancel_refused ${code} system`);
+    }
+    await expect(cancel(second.id, shopify({}, undefined, 'down'))).rejects.toMatchObject({ code: 'shopify_unreachable', status: 502 });
+    const refused = shopify({}, { orderCancel: { job: null, orderCancelUserErrors: [{ code: 'INVALID' }] } });
+    await expect(cancel(second.id, refused)).rejects.toMatchObject({ code: 'store_refused' });
+    await expect(cancel(second.id, shopify({}, { errors: [{ extensions: { code: 'ACCESS_DENIED' } }] }))).rejects.toMatchObject({ code: 'no_permission' });
+    await expect(cancel(second.id, shopify({}, { errors: [{ extensions: { code: 'THROTTLED' } }] }))).rejects.toMatchObject({ code: 'shopify_unreachable' });
+    expect(new Set(await intents(second.id))).toEqual(new Set(['failed']));
+    expect(await cancel(second.id, shopify())).toBe('requested');
+  });
+
+  it('a timeout is never sent again: the check reads cancelledAt, and only then may a person ask again', async () => {
+    const { second } = await pair(), s = shopify({}, 'timeout');
+    expect(await cancel(second.id, s)).toBe('unclear');
+    expect(await intents(second.id)).toEqual(['unknown']);
+    expect((await listNeedsReview(asA, { kind: 'order' })).items).toHaveLength(1);
+    await expect(cancel(second.id, s)).rejects.toMatchObject({ code: 'cancel_pending' });
+    for (let attempt = 1; attempt < 6; attempt++) await expect(check(second.id, s, attempt)).rejects.toThrow();
+    expect(await check(second.id, s, 6)).toBe('not_done');
+    expect(s.cancels).toHaveLength(1);
+    expect([await events(second.id), await intents(second.id)]).toEqual([['shopify_cancel_requested staff', 'shopify_cancel_not_done system'], ['failed']]);
+    expect((await getOrder(asA, second.id)).shopify_cancel).toBe('available');
+
+    // The same, but Shopify did it although its answer was lost. The worker runs the job by its type, with the switch off too.
+    expect(await cancel(second.id, s)).toBe('unclear');
+    vi.stubEnv('SHOPIFY_ORDER_CANCEL_ENABLED', '');
+    const [job] = await q("SELECT id::text, type, tenant_id::text, payload, 1 AS attempts, max_attempts, run_at > now() + interval '1 minute' AS later FROM jobs WHERE type='shopify.cancel_check' AND payload->>'requestId'=$1", [await requestOf(second.id)]);
+    expect(job.later).toBe(true);
+    const done = shopify({ [second.ext]: { cancelledAt: '2026-12-26T10:00:00Z' } });
+    vi.stubGlobal('fetch', done.fetchImpl);
+    try { await handleJob({ ...job, lease_token: randomUUID() } as Job); } finally { vi.unstubAllGlobals(); }
+    expect([(await intents(second.id)).at(-1), (await events(second.id)).at(-1), done.cancels]).toEqual(['accepted', 'shopify_cancel_done system', []]);
+    expect(await check(second.id, done)).toBe('skipped');
+  });
+
+  it('two clicks at once make one request', async () => {
+    const { second } = await pair(), s = shopify();
+    const results = await Promise.allSettled([cancel(second.id, s), cancel(second.id, s)]);
+    expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(s.cancels).toHaveLength(1);
+  });
+
+  it('an outcome Shopify never told stays open for review', async () => {
+    const { second } = await pair();
+    await cancel(second.id, shopify({}, 'timeout'));
+    expect(await check(second.id, shopify({}, undefined, 'down'), 6)).toBe('unclear');
+    expect([await intents(second.id), (await events(second.id)).at(-1)]).toEqual([['unknown'], 'shopify_cancel_unclear system']);
+  });
+
+  it('a store that did not grant write_orders has no button; renewing its access keeps what was granted', async () => {
+    const { second } = await pair(), s = shopify();
+    await grant('read_orders,read_customers');
+    expect((await getOrder(asA, second.id)).shopify_cancel).toBeNull();
+    await expect(cancel(second.id, s)).rejects.toMatchObject({ code: 'no_permission' });
+    expect(s.fetchImpl).not.toHaveBeenCalled();
+
+    await grant('read_customers,write_orders');
+    await q("UPDATE shopify_stores SET refresh_token_enc=access_token_enc, access_token_expires_at=now() - interval '1 minute', refresh_token_expires_at=now() + interval '30 days' WHERE account_id=$1", [A]);
+    const renewed = await loadShopifyToken(A, { fetchImpl: (async () => Response.json({ access_token: 'test-only-new', scope: 'read_customers', refresh_token: 'test-only-r', expires_in: 3600, refresh_token_expires_in: 7776000 })) as typeof fetch });
+    expect(renewed?.accessToken).toBe('test-only-new');
+    expect((await getOrder(asA, second.id)).shopify_cancel).toBe('available');
+  });
+});

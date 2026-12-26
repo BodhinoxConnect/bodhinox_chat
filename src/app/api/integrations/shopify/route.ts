@@ -14,7 +14,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 import { revokeAccess } from '@/lib/integrations/shopify/admin-api';
-import { shopifyConfig } from '@/lib/integrations/shopify/config';
+import { allowsOrderCancel, shopifyConfig, shopifyOrderCancelEnabled } from '@/lib/integrations/shopify/config';
 import { listRuleTemplates, listShopifyRules } from '@/lib/integrations/shopify/rules';
 import {
   getShopifyStore, loadShopifyToken, setMarketingOptInOnly, ShopifyTokenUnavailableError, stopShopifyStore, type ShopifyStorePublic,
@@ -32,6 +32,8 @@ const storeDto = (s: ShopifyStorePublic | null) => s && {
   uninstalled_at: s.uninstalled_at?.toISOString() ?? null,
   marketing_opt_in_only: s.marketing_opt_in_only,
   reconnect_required: !s.uninstalled_at && s.reconnect_required_at !== null,
+  // Only with the switch on: whether Shopify lets us cancel orders of this store.
+  ...(shopifyOrderCancelEnabled() && { cancel_allowed: allowsOrderCancel(s.scopes) }),
 };
 
 export async function GET() {

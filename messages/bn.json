@@ -7773,7 +7773,8 @@
         "exchange_failed": "Shopify অ্যাক্সেস দেয়নি। আবার চেষ্টা করুন।",
         "missing_scopes": "অ্যাপের দরকারি সব অনুমতি Shopify দেয়নি।",
         "connected_elsewhere": "এই স্টোর আগে থেকেই অন্য ওয়ার্কস্পেসে কানেক্ট আছে।",
-        "save_failed": "স্টোর সেভ করা যায়নি। আবার চেষ্টা করুন।"
+        "save_failed": "স্টোর সেভ করা যায়নি। আবার চেষ্টা করুন।",
+        "cancel_not_allowed": "স্টোর কানেক্ট হয়েছে, কিন্তু Shopify অর্ডার বাতিলের অনুমতি দেয়নি।"
       },
       "errors": {
         "generic": "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।",
@@ -7789,7 +7790,11 @@
       },
       "ordersSaved": "এই স্টোরের নতুন অর্ডার অর্ডার পেজে দেখা যায়। সেখানে শুধু দেখা যায়, বদলানো যায় না।",
       "ordersLink": "অর্ডার দেখুন",
-      "sendThisMessage": "এই মেসেজটি পাঠান"
+      "sendThisMessage": "এই মেসেজটি পাঠান",
+      "cancelTitle": "ডুপ্লিকেট অর্ডার বাতিল",
+      "cancelHelp": "অ্যাডমিনরা অর্ডার পেজ থেকে Shopify-তে পেমেন্ট না হওয়া ডুপ্লিকেট অর্ডার বাতিল করতে পারেন। Shopify আপনার অনুমতি চায়। বাকি সব এটি ছাড়াই চলে।",
+      "cancelAllow": "অনুমতি দিন",
+      "cancelAllowed": "অনুমতি আছে"
     },
     "workingHours": {
       "title": "কাজের সময় ও অনুপস্থিতির মেসেজ",
@@ -11709,7 +11714,12 @@
           "refund_failed": "রিফান্ড ব্যর্থ হয়েছে",
           "refund_restocked": "রিফান্ড করা জিনিস আবার স্টকে",
           "refund_external": "Bodhinox-এর বাইরে রিফান্ড করা হয়েছে",
-          "refund_to_store_credit": "স্টোর ক্রেডিট হিসেবে রিফান্ড হয়েছে"
+          "refund_to_store_credit": "স্টোর ক্রেডিট হিসেবে রিফান্ড হয়েছে",
+          "shopify_cancel_requested": "Shopify-তে বাতিল করতে বলা হয়েছে",
+          "shopify_cancel_refused": "Shopify-তে বাতিল হয়নি",
+          "shopify_cancel_done": "Shopify অর্ডার বাতিল করেছে",
+          "shopify_cancel_not_done": "Shopify অর্ডার বাতিল করেনি",
+          "shopify_cancel_unclear": "Shopify অর্ডার বাতিল করেছে কি না জানা যায়নি। Shopify-তে দেখুন"
         },
         "documents": "ডকুমেন্ট",
         "documentKinds": {
@@ -11797,6 +11807,19 @@
           "already_reviewed": "আগেই রিভিউ করা হয়েছে",
           "store_disconnected": "স্টোরটি ডিসকানেক্ট",
           "other": "পাঠানো যায়নি"
+        },
+        "shopifyCancelReasons": {
+          "with_email": "Shopify গ্রাহককে ইমেল পাঠায়",
+          "cancel_pending": "Shopify-কে আগেই বলা হয়েছে",
+          "not_duplicate": "অন্য অর্ডারটি আর খোলা নেই, তাই এটি আর ডুপ্লিকেট নয়",
+          "not_connected": "স্টোর কানেক্ট করা নেই",
+          "no_permission": "Shopify এখনও অনুমতি দেয়নি। অ্যাডমিন Shopify সেটিংসে অনুমতি দিতে পারেন",
+          "already_cancelled": "এটি Shopify-তে আগেই বাতিল হয়েছে",
+          "already_shipped": "এটি পাঠানো হয়েছে বা তৈরি হচ্ছে",
+          "already_paid": "এর পুরো বা কিছু পেমেন্ট হয়েছে, অথবা পেমেন্ট আটকে রাখা আছে",
+          "order_not_found": "Shopify অর্ডারটি পায়নি",
+          "store_refused": "Shopify রাজি হয়নি। কারণ দেখতে অর্ডারটি Shopify-তে খুলুন",
+          "shopify_unreachable": "Shopify-এর সঙ্গে যোগাযোগ করা যায়নি। আবার চেষ্টা করুন"
         }
       },
       "cod": {
@@ -12141,6 +12164,20 @@
         "readOnly": "এই অর্ডার {source} থেকে এসেছে। বদল, পাঠানো বা রিফান্ড {source}-এ করুন।",
         "open": "{source}-এ খুলুন",
         "status": "{source}-এ স্ট্যাটাস"
+      },
+      "duplicate": {
+        "badge": "সম্ভাব্য ডুপ্লিকেট",
+        "text": "গ্রাহক, পণ্য ও মোট দাম অর্ডার {ref}-এর মতোই, যেটি এর আগের 24 ঘণ্টার মধ্যে দেওয়া হয়েছিল। আগে দুটি অর্ডার মিলিয়ে দেখুন।",
+        "open": "অর্ডার {ref} খুলুন"
+      },
+      "shopifyCancel": {
+        "button": "Shopify-তে বাতিল করুন",
+        "title": "Shopify-তে অর্ডার {ref} বাতিল করবেন?",
+        "body": "এটি ফেরানো যাবে না। Shopify পণ্যগুলি আবার স্টকে রাখে। বাতিল অর্ডারের জন্য আপনি WhatsApp মেসেজ পাঠালে গ্রাহক সেটি পাবেন।",
+        "email": "Shopify গ্রাহককে ইমেলও পাঠাবে",
+        "requested": "Shopify-কে এই অর্ডার বাতিল করতে বলা হয়েছে। Shopify নিশ্চিত করলে এটি এখানে বদলাবে।",
+        "unclear": "Shopify স্পষ্ট উত্তর দেয়নি। অর্ডার বাতিল হয়েছে কি না আমরা দেখে ইতিহাসে জানাব।",
+        "failed": "অর্ডার বাতিল হয়নি: {reason}।"
       }
     },
     "attention": {

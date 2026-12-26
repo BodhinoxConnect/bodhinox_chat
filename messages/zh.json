@@ -3212,7 +3212,16 @@
     },
     "unsavedChanges": "未保存的更改",
     "paneBack": "后退",
-    "paneForward": "前进"
+    "paneForward": "前进",
+    "shopify": {
+      "cancelTitle": "取消重复订单",
+      "cancelHelp": "管理员可以在订单页面取消 Shopify 中未付款的重复订单。Shopify 会请你允许此操作。没有它，其他功能照常工作。",
+      "cancelAllow": "允许",
+      "cancelAllowed": "已允许",
+      "outcomes": {
+        "cancel_not_allowed": "店铺已连接，但 Shopify 没有允许取消订单。"
+      }
+    }
   },
   "SignupPage": {
     "passwordsMismatch": "两次输入的密码不一致",
@@ -5324,6 +5333,44 @@
       "deleteTitle": "删除此文件？",
       "deleteBody": "它将从媒体库中移除。如果消息或其他功能仍在使用，文件会保留。",
       "deleteUsedBody": "您的商店正在使用此文件。它将从媒体库移除，在您替换之前商店仍会显示它。"
+    },
+    "orders": {
+      "duplicate": {
+        "badge": "可能重复",
+        "text": "与订单 {ref} 的客户、商品和总额相同，且在其后 24 小时内下单。请先比较两个订单。",
+        "open": "打开订单 {ref}"
+      },
+      "shopifyCancel": {
+        "button": "在 Shopify 中取消",
+        "title": "在 Shopify 中取消订单 {ref}？",
+        "body": "此操作无法撤销。Shopify 会把商品放回库存。如果你为已取消的订单发送 WhatsApp 消息，客户会收到。",
+        "email": "Shopify 同时给客户发送电子邮件",
+        "requested": "已请求 Shopify 取消此订单。Shopify 确认后，这里会更新。",
+        "unclear": "Shopify 没有给出明确答复。我们会检查订单是否已取消，并显示在历史记录中。",
+        "failed": "订单未取消：{reason}。"
+      },
+      "timeline": {
+        "events": {
+          "shopify_cancel_requested": "已请求在 Shopify 中取消",
+          "shopify_cancel_refused": "未在 Shopify 中取消",
+          "shopify_cancel_done": "Shopify 已取消订单",
+          "shopify_cancel_not_done": "Shopify 没有取消订单",
+          "shopify_cancel_unclear": "不清楚 Shopify 是否已取消订单。请在 Shopify 中查看"
+        },
+        "shopifyCancelReasons": {
+          "with_email": "Shopify 会给客户发送电子邮件",
+          "cancel_pending": "已经向 Shopify 提出请求",
+          "not_duplicate": "另一个订单已不再有效，所以此订单不再是重复订单",
+          "not_connected": "店铺未连接",
+          "no_permission": "Shopify 尚未允许。管理员可以在 Shopify 设置中允许",
+          "already_cancelled": "该订单已在 Shopify 中取消",
+          "already_shipped": "该订单已发货或正在准备",
+          "already_paid": "该订单已付款、部分付款或有冻结的款项",
+          "order_not_found": "Shopify 找不到该订单",
+          "store_refused": "Shopify 拒绝了请求。请在 Shopify 中打开订单查看原因",
+          "shopify_unreachable": "无法连接 Shopify。请重试"
+        }
+      }
     }
   },
   "ShopPublic": {

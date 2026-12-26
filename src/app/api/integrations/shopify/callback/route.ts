@@ -13,7 +13,7 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { tenantOf } from '@/lib/audience/http';
 import { withTenant } from '@/lib/db/tenant';
 import { revokeAccess, registerWebhooks } from '@/lib/integrations/shopify/admin-api';
-import { shopifyConfig } from '@/lib/integrations/shopify/config';
+import { SHOPIFY_CANCEL_SCOPE, shopifyConfig } from '@/lib/integrations/shopify/config';
 import { connectShopifyStore } from '@/lib/integrations/shopify/connect';
 import { ShopifyOAuthError, STATE_COOKIE, STATE_COOKIE_PATH, verifyCallback } from '@/lib/integrations/shopify/oauth';
 import { getShopifyStore, loadShopifyToken, ShopifyStoreError, ShopifyTokenUnavailableError } from '@/lib/integrations/shopify/store';
@@ -90,5 +90,7 @@ export async function GET(request: Request) {
   });
   // Saved with fewer permissions: the topics they allow are subscribed, and the person still hears what is missing.
   if (!connected.complete) return back('missing_scopes', appLeft);
-  return back(failed.length ? 'webhooks_failed' : 'connected', appLeft);
+  if (failed.length) return back('webhooks_failed', appLeft);
+  // The store is connected all the same; only cancelling orders is not allowed.
+  return back(verified.askCancel && !connected.scopes.includes(SHOPIFY_CANCEL_SCOPE) ? 'cancel_not_allowed' : 'connected', appLeft);
 }

@@ -7773,7 +7773,8 @@
         "exchange_failed": "Shopify ਨੇ ਪਹੁੰਚ ਜਾਰੀ ਨਹੀਂ ਕੀਤੀ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
         "missing_scopes": "Shopify ਨੇ ਐਪ ਨੂੰ ਲੋੜੀਂਦੀਆਂ ਸਾਰੀਆਂ ਇਜਾਜ਼ਤਾਂ ਨਹੀਂ ਦਿੱਤੀਆਂ।",
         "connected_elsewhere": "ਇਹ ਸਟੋਰ ਪਹਿਲਾਂ ਹੀ ਕਿਸੇ ਹੋਰ ਵਰਕਸਪੇਸ ਨਾਲ ਜੁੜਿਆ ਹੈ।",
-        "save_failed": "ਸਟੋਰ ਸੇਵ ਨਹੀਂ ਹੋ ਸਕਿਆ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।"
+        "save_failed": "ਸਟੋਰ ਸੇਵ ਨਹੀਂ ਹੋ ਸਕਿਆ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
+        "cancel_not_allowed": "ਸਟੋਰ ਕਨੈਕਟ ਹੈ, ਪਰ Shopify ਨੇ ਆਰਡਰ ਰੱਦ ਕਰਨ ਦੀ ਇਜਾਜ਼ਤ ਨਹੀਂ ਦਿੱਤੀ।"
       },
       "errors": {
         "generic": "ਕੁਝ ਗਲਤ ਹੋ ਗਿਆ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
@@ -7789,7 +7790,11 @@
       },
       "ordersSaved": "ਇਸ ਸਟੋਰ ਦੇ ਨਵੇਂ ਆਰਡਰ ਆਰਡਰ ਪੇਜ 'ਤੇ ਦਿਖਦੇ ਹਨ। ਉੱਥੇ ਇਹ ਸਿਰਫ਼ ਪੜ੍ਹੇ ਜਾ ਸਕਦੇ ਹਨ।",
       "ordersLink": "ਆਰਡਰ ਦੇਖੋ",
-      "sendThisMessage": "ਇਹ ਮੈਸੇਜ ਭੇਜੋ"
+      "sendThisMessage": "ਇਹ ਮੈਸੇਜ ਭੇਜੋ",
+      "cancelTitle": "ਡੁਪਲੀਕੇਟ ਆਰਡਰ ਰੱਦ ਕਰਨਾ",
+      "cancelHelp": "ਐਡਮਿਨ ਆਰਡਰ ਪੇਜ ਤੋਂ Shopify ਵਿੱਚ ਬਿਨਾਂ ਪੇਮੈਂਟ ਵਾਲਾ ਡੁਪਲੀਕੇਟ ਆਰਡਰ ਰੱਦ ਕਰ ਸਕਦੇ ਹਨ। Shopify ਤੁਹਾਡੇ ਤੋਂ ਇਜਾਜ਼ਤ ਮੰਗਦਾ ਹੈ। ਬਾਕੀ ਸਭ ਇਸ ਤੋਂ ਬਿਨਾਂ ਚੱਲਦਾ ਹੈ।",
+      "cancelAllow": "ਇਜਾਜ਼ਤ ਦਿਓ",
+      "cancelAllowed": "ਇਜਾਜ਼ਤ ਹੈ"
     },
     "workingHours": {
       "title": "ਕੰਮ ਦੇ ਘੰਟੇ ਅਤੇ ਗੈਰਹਾਜ਼ਰੀ ਮੈਸੇਜ",
@@ -11709,7 +11714,12 @@
           "refund_failed": "ਰਿਫੰਡ ਅਸਫਲ",
           "refund_restocked": "ਰਿਫੰਡ ਹੋਈਆਂ ਆਈਟਮਾਂ ਵਾਪਸ ਸਟਾਕ ਵਿੱਚ",
           "refund_external": "ਰਿਫੰਡ Bodhinox ਤੋਂ ਬਾਹਰ ਕੀਤਾ ਗਿਆ",
-          "refund_to_store_credit": "ਸਟੋਰ ਕ੍ਰੈਡਿਟ ਵਜੋਂ ਰਿਫੰਡ ਹੋਇਆ"
+          "refund_to_store_credit": "ਸਟੋਰ ਕ੍ਰੈਡਿਟ ਵਜੋਂ ਰਿਫੰਡ ਹੋਇਆ",
+          "shopify_cancel_requested": "Shopify ਵਿੱਚ ਰੱਦ ਕਰਨ ਲਈ ਕਿਹਾ ਗਿਆ",
+          "shopify_cancel_refused": "Shopify ਵਿੱਚ ਰੱਦ ਨਹੀਂ ਹੋਇਆ",
+          "shopify_cancel_done": "Shopify ਨੇ ਆਰਡਰ ਰੱਦ ਕੀਤਾ",
+          "shopify_cancel_not_done": "Shopify ਨੇ ਆਰਡਰ ਰੱਦ ਨਹੀਂ ਕੀਤਾ",
+          "shopify_cancel_unclear": "ਪਤਾ ਨਹੀਂ ਲੱਗਾ ਕਿ Shopify ਨੇ ਆਰਡਰ ਰੱਦ ਕੀਤਾ ਜਾਂ ਨਹੀਂ। Shopify ਵਿੱਚ ਦੇਖੋ"
         },
         "documents": "ਡਾਕੂਮੈਂਟ",
         "documentKinds": {
@@ -11797,6 +11807,19 @@
           "already_reviewed": "ਰੀਵਿਊ ਪਹਿਲਾਂ ਹੀ ਹੋ ਚੁੱਕਾ ਹੈ",
           "store_disconnected": "ਸਟੋਰ ਡਿਸਕਨੈਕਟ ਹੈ",
           "other": "ਭੇਜਿਆ ਨਹੀਂ ਜਾ ਸਕਿਆ"
+        },
+        "shopifyCancelReasons": {
+          "with_email": "Shopify ਗਾਹਕ ਨੂੰ ਈਮੇਲ ਭੇਜਦਾ ਹੈ",
+          "cancel_pending": "Shopify ਨੂੰ ਪਹਿਲਾਂ ਹੀ ਕਿਹਾ ਜਾ ਚੁੱਕਾ ਹੈ",
+          "not_duplicate": "ਦੂਜਾ ਆਰਡਰ ਹੁਣ ਖੁੱਲ੍ਹਾ ਨਹੀਂ ਹੈ, ਇਸ ਲਈ ਇਹ ਹੁਣ ਡੁਪਲੀਕੇਟ ਨਹੀਂ ਹੈ",
+          "not_connected": "ਸਟੋਰ ਕਨੈਕਟ ਨਹੀਂ ਹੈ",
+          "no_permission": "Shopify ਨੇ ਹਾਲੇ ਇਜਾਜ਼ਤ ਨਹੀਂ ਦਿੱਤੀ। ਐਡਮਿਨ Shopify ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਇਜਾਜ਼ਤ ਦੇ ਸਕਦਾ ਹੈ",
+          "already_cancelled": "ਇਹ Shopify ਵਿੱਚ ਪਹਿਲਾਂ ਹੀ ਰੱਦ ਹੈ",
+          "already_shipped": "ਇਹ ਭੇਜਿਆ ਜਾ ਚੁੱਕਾ ਹੈ ਜਾਂ ਤਿਆਰ ਹੋ ਰਿਹਾ ਹੈ",
+          "already_paid": "ਇਸਦਾ ਪੂਰਾ ਜਾਂ ਕੁਝ ਪੇਮੈਂਟ ਹੋ ਚੁੱਕਾ ਹੈ ਜਾਂ ਪੇਮੈਂਟ ਰੋਕਿਆ ਹੋਇਆ ਹੈ",
+          "order_not_found": "Shopify ਨੂੰ ਆਰਡਰ ਨਹੀਂ ਮਿਲਿਆ",
+          "store_refused": "Shopify ਨੇ ਮਨ੍ਹਾ ਕਰ ਦਿੱਤਾ। ਕਾਰਨ ਦੇਖਣ ਲਈ ਆਰਡਰ Shopify ਵਿੱਚ ਖੋਲ੍ਹੋ",
+          "shopify_unreachable": "Shopify ਨਾਲ ਸੰਪਰਕ ਨਹੀਂ ਹੋਇਆ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ"
         }
       },
       "cod": {
@@ -12141,6 +12164,20 @@
         "readOnly": "ਇਹ ਆਰਡਰ {source} ਤੋਂ ਆਇਆ ਹੈ। ਇਸਨੂੰ {source} ਵਿੱਚ ਬਦਲੋ, ਭੇਜੋ ਜਾਂ ਰਿਫੰਡ ਕਰੋ।",
         "open": "{source} ਵਿੱਚ ਖੋਲ੍ਹੋ",
         "status": "{source} ਵਿੱਚ ਸਥਿਤੀ"
+      },
+      "duplicate": {
+        "badge": "ਸੰਭਾਵੀ ਡੁਪਲੀਕੇਟ",
+        "text": "ਗਾਹਕ, ਚੀਜ਼ਾਂ ਅਤੇ ਕੁੱਲ ਰਕਮ ਆਰਡਰ {ref} ਵਰਗੀ ਹੀ ਹੈ, ਜੋ ਇਸ ਤੋਂ 24 ਘੰਟੇ ਪਹਿਲਾਂ ਤੱਕ ਦਿੱਤਾ ਗਿਆ ਸੀ। ਪਹਿਲਾਂ ਦੋਵੇਂ ਆਰਡਰ ਮਿਲਾ ਕੇ ਦੇਖੋ।",
+        "open": "ਆਰਡਰ {ref} ਖੋਲ੍ਹੋ"
+      },
+      "shopifyCancel": {
+        "button": "Shopify ਵਿੱਚ ਰੱਦ ਕਰੋ",
+        "title": "Shopify ਵਿੱਚ ਆਰਡਰ {ref} ਰੱਦ ਕਰਨਾ ਹੈ?",
+        "body": "ਇਸਨੂੰ ਵਾਪਸ ਨਹੀਂ ਕੀਤਾ ਜਾ ਸਕਦਾ। Shopify ਚੀਜ਼ਾਂ ਵਾਪਸ ਸਟਾਕ ਵਿੱਚ ਪਾ ਦਿੰਦਾ ਹੈ। ਜੇ ਤੁਸੀਂ ਰੱਦ ਆਰਡਰਾਂ ਲਈ WhatsApp ਮੈਸੇਜ ਭੇਜਦੇ ਹੋ, ਤਾਂ ਉਹ ਗਾਹਕ ਨੂੰ ਮਿਲੇਗਾ।",
+        "email": "Shopify ਗਾਹਕ ਨੂੰ ਈਮੇਲ ਵੀ ਭੇਜੇ",
+        "requested": "Shopify ਨੂੰ ਇਹ ਆਰਡਰ ਰੱਦ ਕਰਨ ਲਈ ਕਿਹਾ ਗਿਆ ਹੈ। Shopify ਦੀ ਪੁਸ਼ਟੀ ਹੋਣ 'ਤੇ ਇਹ ਇੱਥੇ ਬਦਲ ਜਾਵੇਗਾ।",
+        "unclear": "Shopify ਨੇ ਸਾਫ਼ ਜਵਾਬ ਨਹੀਂ ਦਿੱਤਾ। ਅਸੀਂ ਦੇਖਾਂਗੇ ਕਿ ਆਰਡਰ ਰੱਦ ਹੋਇਆ ਜਾਂ ਨਹੀਂ ਅਤੇ ਇਤਿਹਾਸ ਵਿੱਚ ਦਿਖਾਵਾਂਗੇ।",
+        "failed": "ਆਰਡਰ ਰੱਦ ਨਹੀਂ ਹੋਇਆ: {reason}।"
       }
     },
     "attention": {

@@ -7799,7 +7799,8 @@
         "exchange_failed": "Shopify did not issue access. Try again.",
         "missing_scopes": "Shopify did not grant every permission the app needs.",
         "connected_elsewhere": "This store is already connected to another workspace.",
-        "save_failed": "The store could not be saved. Try again."
+        "save_failed": "The store could not be saved. Try again.",
+        "cancel_not_allowed": "The store is connected, but Shopify did not allow cancelling orders."
       },
       "errors": {
         "generic": "Something went wrong. Try again.",
@@ -7815,7 +7816,11 @@
       },
       "ordersSaved": "New orders from this store appear on the Orders page. They are read-only there.",
       "ordersLink": "View orders",
-      "sendThisMessage": "Send this message"
+      "sendThisMessage": "Send this message",
+      "cancelTitle": "Cancel duplicate orders",
+      "cancelHelp": "Admins can cancel an unpaid duplicate order in Shopify from the order page. Shopify asks you to allow it. Everything else works without it.",
+      "cancelAllow": "Allow",
+      "cancelAllowed": "Allowed"
     },
     "workingHours": {
       "title": "Working hours and away message",
@@ -13073,7 +13078,12 @@
           "refund_failed": "Refund failed",
           "refund_restocked": "Refunded items back in stock",
           "refund_external": "Refund made outside Bodhinox",
-          "refund_to_store_credit": "Refunded as store credit"
+          "refund_to_store_credit": "Refunded as store credit",
+          "shopify_cancel_requested": "Cancelling in Shopify asked for",
+          "shopify_cancel_refused": "Not cancelled in Shopify",
+          "shopify_cancel_done": "Shopify cancelled the order",
+          "shopify_cancel_not_done": "Shopify did not cancel the order",
+          "shopify_cancel_unclear": "It is not known whether Shopify cancelled the order. Check it in Shopify"
         },
         "documents": "Documents",
         "documentKinds": {
@@ -13161,6 +13171,19 @@
           "already_reviewed": "Already reviewed",
           "store_disconnected": "The store is disconnected",
           "other": "Could not be sent"
+        },
+        "shopifyCancelReasons": {
+          "with_email": "Shopify emails the customer",
+          "cancel_pending": "Shopify was already asked",
+          "not_duplicate": "the other order is no longer open, so this is not a duplicate any more",
+          "not_connected": "the store is not connected",
+          "no_permission": "Shopify does not allow it yet. An admin can allow it in the Shopify settings",
+          "already_cancelled": "it is already cancelled in Shopify",
+          "already_shipped": "it is shipped or being prepared",
+          "already_paid": "it is paid, partly paid or has a payment on hold",
+          "order_not_found": "Shopify did not find the order",
+          "store_refused": "Shopify refused it. Open the order in Shopify to see why",
+          "shopify_unreachable": "Shopify could not be reached. Try again"
         }
       },
       "cod": {
@@ -13505,6 +13528,20 @@
         "readOnly": "This order comes from {source}. Change, ship or refund it in {source}.",
         "open": "Open in {source}",
         "status": "Status in {source}"
+      },
+      "duplicate": {
+        "badge": "Possible duplicate",
+        "text": "Same customer, items and total as order {ref}, placed up to 24 hours earlier. Compare both orders first.",
+        "open": "Open order {ref}"
+      },
+      "shopifyCancel": {
+        "button": "Cancel in Shopify",
+        "title": "Cancel order {ref} in Shopify?",
+        "body": "This cannot be undone. Shopify puts the items back in stock. If you send a WhatsApp message for cancelled orders, the customer gets it.",
+        "email": "Shopify also emails the customer",
+        "requested": "Shopify was asked to cancel this order. It changes here when Shopify confirms it.",
+        "unclear": "Shopify gave no clear answer. We check whether the order was cancelled and show it in the history.",
+        "failed": "The order was not cancelled: {reason}."
       }
     },
     "attention": {

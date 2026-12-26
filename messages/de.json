@@ -3212,7 +3212,16 @@
     },
     "unsavedChanges": "Nicht gespeicherte Änderungen",
     "paneBack": "Zurück",
-    "paneForward": "Vorwärts"
+    "paneForward": "Vorwärts",
+    "shopify": {
+      "cancelTitle": "Doppelte Bestellungen stornieren",
+      "cancelHelp": "Admins können eine unbezahlte doppelte Bestellung auf der Bestellseite in Shopify stornieren. Shopify bittet dich, das zu erlauben. Alles andere funktioniert auch ohne.",
+      "cancelAllow": "Erlauben",
+      "cancelAllowed": "Erlaubt",
+      "outcomes": {
+        "cancel_not_allowed": "Der Shop ist verbunden, aber Shopify hat das Stornieren von Bestellungen nicht erlaubt."
+      }
+    }
   },
   "SignupPage": {
     "passwordsMismatch": "Die Passwörter stimmen nicht überein",
@@ -5324,6 +5333,44 @@
       "deleteTitle": "Diese Datei löschen?",
       "deleteBody": "Die Datei verlässt die Mediathek. Wird sie noch in Nachrichten oder anderswo verwendet, bleibt sie dafür gespeichert.",
       "deleteUsedBody": "Dein Shop verwendet diese Datei. Sie verlässt die Mediathek, und der Shop zeigt sie weiter, bis du sie dort ersetzt."
+    },
+    "orders": {
+      "duplicate": {
+        "badge": "Mögliches Duplikat",
+        "text": "Gleicher Kunde, gleiche Artikel und gleiche Summe wie Bestellung {ref}, bis zu 24 Stunden früher aufgegeben. Vergleiche zuerst beide Bestellungen.",
+        "open": "Bestellung {ref} öffnen"
+      },
+      "shopifyCancel": {
+        "button": "In Shopify stornieren",
+        "title": "Bestellung {ref} in Shopify stornieren?",
+        "body": "Das kann nicht rückgängig gemacht werden. Shopify legt die Artikel zurück ins Lager. Wenn du bei stornierten Bestellungen eine WhatsApp-Nachricht sendest, bekommt der Kunde sie.",
+        "email": "Shopify schickt dem Kunden auch eine E-Mail",
+        "requested": "Shopify wurde gebeten, diese Bestellung zu stornieren. Sie ändert sich hier, sobald Shopify es bestätigt.",
+        "unclear": "Shopify hat nicht eindeutig geantwortet. Wir prüfen, ob die Bestellung storniert wurde, und zeigen es im Verlauf.",
+        "failed": "Die Bestellung wurde nicht storniert: {reason}."
+      },
+      "timeline": {
+        "events": {
+          "shopify_cancel_requested": "Stornierung in Shopify angefragt",
+          "shopify_cancel_refused": "In Shopify nicht storniert",
+          "shopify_cancel_done": "Shopify hat die Bestellung storniert",
+          "shopify_cancel_not_done": "Shopify hat die Bestellung nicht storniert",
+          "shopify_cancel_unclear": "Es ist nicht bekannt, ob Shopify die Bestellung storniert hat. Prüfe es in Shopify"
+        },
+        "shopifyCancelReasons": {
+          "with_email": "Shopify schickt dem Kunden eine E-Mail",
+          "cancel_pending": "Shopify wurde bereits gefragt",
+          "not_duplicate": "die andere Bestellung ist nicht mehr offen, also ist diese kein Duplikat mehr",
+          "not_connected": "der Shop ist nicht verbunden",
+          "no_permission": "Shopify erlaubt es noch nicht. Ein Admin kann es in den Shopify-Einstellungen erlauben",
+          "already_cancelled": "sie ist in Shopify bereits storniert",
+          "already_shipped": "sie ist versendet oder wird vorbereitet",
+          "already_paid": "sie ist bezahlt, teilweise bezahlt oder eine Zahlung ist vorgemerkt",
+          "order_not_found": "Shopify hat die Bestellung nicht gefunden",
+          "store_refused": "Shopify hat es abgelehnt. Öffne die Bestellung in Shopify, um den Grund zu sehen",
+          "shopify_unreachable": "Shopify war nicht erreichbar. Versuche es erneut"
+        }
+      }
     }
   },
   "ShopPublic": {

@@ -7799,7 +7799,8 @@
         "exchange_failed": "O Shopify não concedeu acesso. Tente novamente.",
         "missing_scopes": "O Shopify não concedeu todas as permissões de que o app precisa.",
         "connected_elsewhere": "Esta loja já está conectada a outro espaço de trabalho.",
-        "save_failed": "Não foi possível salvar a loja. Tente novamente."
+        "save_failed": "Não foi possível salvar a loja. Tente novamente.",
+        "cancel_not_allowed": "A loja está conectada, mas a Shopify não permitiu cancelar pedidos."
       },
       "errors": {
         "generic": "Algo deu errado. Tente novamente.",
@@ -7815,7 +7816,11 @@
       },
       "ordersSaved": "Os novos pedidos desta loja aparecem na página Pedidos. Lá eles são somente leitura.",
       "ordersLink": "Ver pedidos",
-      "sendThisMessage": "Enviar esta mensagem"
+      "sendThisMessage": "Enviar esta mensagem",
+      "cancelTitle": "Cancelar pedidos duplicados",
+      "cancelHelp": "Administradores podem cancelar na Shopify um pedido duplicado não pago pela página do pedido. A Shopify pede que você permita isso. Todo o resto funciona sem isso.",
+      "cancelAllow": "Permitir",
+      "cancelAllowed": "Permitido"
     },
     "workingHours": {
       "title": "Horário de atendimento e mensagem de ausência",
@@ -13073,7 +13078,12 @@
           "refund_failed": "O reembolso falhou",
           "refund_restocked": "Itens reembolsados de volta ao estoque",
           "refund_external": "Reembolso feito fora do Bodhinox",
-          "refund_to_store_credit": "Reembolsado como crédito da loja"
+          "refund_to_store_credit": "Reembolsado como crédito da loja",
+          "shopify_cancel_requested": "Cancelamento solicitado na Shopify",
+          "shopify_cancel_refused": "Não cancelado na Shopify",
+          "shopify_cancel_done": "A Shopify cancelou o pedido",
+          "shopify_cancel_not_done": "A Shopify não cancelou o pedido",
+          "shopify_cancel_unclear": "Não se sabe se a Shopify cancelou o pedido. Verifique na Shopify"
         },
         "documents": "Documentos",
         "documentKinds": {
@@ -13161,6 +13171,19 @@
           "already_reviewed": "Já foi avaliado",
           "store_disconnected": "A loja está desconectada",
           "other": "Não foi possível enviar"
+        },
+        "shopifyCancelReasons": {
+          "with_email": "a Shopify envia um e-mail ao cliente",
+          "cancel_pending": "já foi solicitado à Shopify",
+          "not_duplicate": "o outro pedido não está mais aberto, então este não é mais um duplicado",
+          "not_connected": "a loja não está conectada",
+          "no_permission": "a Shopify ainda não permite. Um administrador pode permitir nas configurações da Shopify",
+          "already_cancelled": "já está cancelado na Shopify",
+          "already_shipped": "está enviado ou em preparação",
+          "already_paid": "está pago, pago em parte ou tem um pagamento retido",
+          "order_not_found": "a Shopify não encontrou o pedido",
+          "store_refused": "a Shopify recusou. Abra o pedido na Shopify para ver o motivo",
+          "shopify_unreachable": "não foi possível contatar a Shopify. Tente novamente"
         }
       },
       "cod": {
@@ -13505,6 +13528,20 @@
         "readOnly": "Este pedido vem de {source}. Altere, envie ou reembolse em {source}.",
         "open": "Abrir em {source}",
         "status": "Status em {source}"
+      },
+      "duplicate": {
+        "badge": "Possível duplicado",
+        "text": "Mesmo cliente, itens e total do pedido {ref}, feito até 24 horas antes. Compare os dois pedidos primeiro.",
+        "open": "Abrir pedido {ref}"
+      },
+      "shopifyCancel": {
+        "button": "Cancelar na Shopify",
+        "title": "Cancelar o pedido {ref} na Shopify?",
+        "body": "Isso não pode ser desfeito. A Shopify devolve os itens ao estoque. Se você envia uma mensagem de WhatsApp para pedidos cancelados, o cliente a recebe.",
+        "email": "A Shopify também envia um e-mail ao cliente",
+        "requested": "Foi pedido à Shopify que cancele este pedido. Ele muda aqui quando a Shopify confirmar.",
+        "unclear": "A Shopify não deu uma resposta clara. Verificamos se o pedido foi cancelado e mostramos no histórico.",
+        "failed": "O pedido não foi cancelado: {reason}."
       }
     },
     "attention": {

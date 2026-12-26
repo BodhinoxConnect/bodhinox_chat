@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import type { ShopifyConfig } from './config';
+import { SHOPIFY_CANCEL_SCOPE, type ShopifyConfig } from './config';
 
 /**
  * Shopify OAuth (authorization code grant, offline token).
@@ -47,11 +47,13 @@ function safeEqualText(a: string, b: string): boolean {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-export function buildInstallUrl(input: { config: ShopifyConfig; shop: string; redirectUri: string; state: string }): string {
+/** `askCancel` adds the permission to cancel orders to the usual list. */
+export function buildInstallUrl(input: { config: ShopifyConfig; shop: string; redirectUri: string; state: string; askCancel?: boolean }): string {
   if (!isShopDomain(input.shop)) throw new ShopifyOAuthError('invalid_shop');
   const url = new URL(`https://${input.shop}/admin/oauth/authorize`);
   url.searchParams.set('client_id', input.config.apiKey);
-  url.searchParams.set('scope', input.config.scopes.join(','));
+  const { scopes } = input.config;
+  url.searchParams.set('scope', (input.askCancel && !scopes.includes(SHOPIFY_CANCEL_SCOPE) ? [...scopes, SHOPIFY_CANCEL_SCOPE] : scopes).join(','));
   url.searchParams.set('redirect_uri', input.redirectUri);
   url.searchParams.set('state', input.state);
   return url.toString();
@@ -66,6 +68,8 @@ export interface OAuthState {
   accountId: string;
   userId: string;
   expiresAt: number;
+  /** The admin was sent to allow cancelling orders: the callback says so when Shopify did not grant it. */
+  askCancel?: boolean;
 }
 
 const stateKey = (secret: string) => createHmac('sha256', secret).update('bodhinox:shopify:oauth-state:v1').digest();
@@ -77,7 +81,7 @@ export function newStateNonce(): string {
 
 /** The signed cookie value carrying the state. */
 export function signState(secret: string, state: OAuthState): string {
-  const body = Buffer.from(JSON.stringify({ n: state.nonce, s: state.shop, a: state.accountId, u: state.userId, e: state.expiresAt })).toString('base64url');
+  const body = Buffer.from(JSON.stringify({ n: state.nonce, s: state.shop, a: state.accountId, u: state.userId, e: state.expiresAt, ...(state.askCancel && { c: 1 }) })).toString('base64url');
   return `${body}.${sign(secret, body)}`;
 }
 
@@ -89,7 +93,7 @@ export function readState(secret: string, cookie: string | null | undefined): OA
   try {
     const raw = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as Record<string, unknown>;
     const state: OAuthState = {
-      nonce: String(raw.n ?? ''), shop: String(raw.s ?? ''), accountId: String(raw.a ?? ''), userId: String(raw.u ?? ''), expiresAt: Number(raw.e),
+      nonce: String(raw.n ?? ''), shop: String(raw.s ?? ''), accountId: String(raw.a ?? ''), userId: String(raw.u ?? ''), expiresAt: Number(raw.e), ...(raw.c === 1 && { askCancel: true }),
     };
     if (!/^[A-Za-z0-9_-]{16,64}$/.test(state.nonce) || !isShopDomain(state.shop) || !UUID.test(state.accountId) || !UUID.test(state.userId)
       || !Number.isFinite(state.expiresAt)) return null;
@@ -120,6 +124,7 @@ export function verifyCallbackHmac(params: URLSearchParams, secret: string): boo
 export interface VerifiedCallback {
   shop: string;
   code: string;
+  askCancel?: boolean;
 }
 
 /** Every callback check that needs no network: HMAC, shop, timestamp, state vs cookie, session. Throws ShopifyOAuthError. */
@@ -144,7 +149,7 @@ export function verifyCallback(input: {
   if (state.expiresAt < now) throw new ShopifyOAuthError('expired');
   const code = params.get('code') ?? '';
   if (!/^[A-Za-z0-9_-]{1,256}$/.test(code)) throw new ShopifyOAuthError('invalid_state');
-  return { shop, code };
+  return { shop, code, ...(state.askCancel && { askCancel: true }) };
 }
 
 // ---------------------------------------------------------------------------
