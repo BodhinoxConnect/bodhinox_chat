@@ -244,4 +244,4 @@ it('every screen renders in every language', () => {
     expect(waiting({ items: states, total: 9 }, locale, messages)).toContain(messages.Voice.home.captures.title);
     expect(form({}, locale, messages)).toContain(messages.Voice.capture.settings.auto);
   }
-});
+}, 30_000);

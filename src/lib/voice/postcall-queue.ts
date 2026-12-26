@@ -16,12 +16,10 @@ export const VOICE_POSTCALL_JOB = 'voice.postcall';
 const WAIT_FOR_TURNS_SECONDS = TOKEN_GRACE_SECONDS + 60;
 const MAX_ATTEMPTS = 3;
 
-export const postcallKey = (callId: string): string => `voice-postcall:${callId}`;
-
 export async function queuePostcallTx(tx: TenantTransaction, accountId: string, callId: string): Promise<void> {
   if (!voiceCaptureEnabled() || !aiDeploymentEnabled()) return;
   await tx.$executeRaw(Prisma.sql`INSERT INTO jobs(type, tenant_id, payload, dedupe_key, run_at, max_attempts)
-    SELECT ${VOICE_POSTCALL_JOB}, c.account_id, jsonb_build_object('callId', c.id::text), ${postcallKey(callId)},
+    SELECT ${VOICE_POSTCALL_JOB}, c.account_id, jsonb_build_object('callId', c.id::text), 'voice-postcall:' || c.id::text,
       now() + make_interval(secs => ${WAIT_FOR_TURNS_SECONDS}::int), ${MAX_ATTEMPTS}::int
     FROM voice_calls c
     WHERE c.account_id = ${accountId}::uuid AND c.id = ${callId}::uuid AND c.ended_at IS NOT NULL AND c.answered_at IS NOT NULL

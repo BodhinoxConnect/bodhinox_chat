@@ -31,7 +31,7 @@ import { sweepVoiceData } from './retention';
 
 const heard = (field: string, value: string, change: object = {}) => ({ field, value, confidence: 0.95, turns: [0], quote: 'I live in Pune', ...change });
 /** Turn 0 is the caller's, turn 1 the agent's, and so on. */
-const TALK = ['Hello, I am Ravi Kumar and I live in Pune', 'Ravi Kumar from Pune, is that right?', 'Yes, correct', 'Thank you'];
+const TALK = ['Hello, I am Ravi Kumar and I live in Pune', 'Your name is Ravi Kumar, is that right?', 'Yes, correct', 'You live in Pune, right?', 'Yes', 'Thank you'];
 const NAME = heard('name', 'Ravi Kumar', { quote: 'I am Ravi Kumar' });
 
 describe.skipIf(!fixtureDatabaseUrls())('captured fields on PostgreSQL (ca2-a)', { timeout: 120_000 }, () => {
@@ -232,7 +232,7 @@ describe.skipIf(!fixtureDatabaseUrls())('captured fields on PostgreSQL (ca2-a)',
       const c = await contact(a), id = await call(a, c);
       let late = true;
       setAiTransportForTests({ chat: async () => {
-        if (late) await q("INSERT INTO voice_call_turns(account_id, call_id, seq, speaker, content) VALUES($1, $2, 4, 'caller', 'One more thing')", [a.accountId, id]);
+        if (late) await q("INSERT INTO voice_call_turns(account_id, call_id, seq, speaker, content) VALUES($1, $2, 6, 'caller', 'One more thing')", [a.accountId, id]);
         late = false;
         return { text: JSON.stringify(answer), usage: null };
       } } as never);
@@ -241,7 +241,7 @@ describe.skipIf(!fixtureDatabaseUrls())('captured fields on PostgreSQL (ca2-a)',
       expect([await count('voice_call_summaries', id), await fields(id), (await person(c)).name]).toEqual([0, [], null]);
       expect(await run(a, id)).toBe('stored');
     });
-    it('a call that keeps timing out ends without a failed job and holds nothing back', async () => {
+    it('a call that keeps timing out holds nothing back, and its last failure is a failed job', async () => {
       await q("UPDATE account_entitlement_overrides SET limits = '{\"ai_messages\":100,\"ai_tokens_monthly\":1000000}' WHERE account_id = $1", [a.accountId]);
       try {
         const id = await call(a, await contact(a)), limits: unknown[] = [];
@@ -250,10 +250,10 @@ describe.skipIf(!fixtureDatabaseUrls())('captured fields on PostgreSQL (ca2-a)',
           limits.push(timeoutMs);
           throw new AiError('slow', { code: 'timeout', status: 504 });
         } } as never);
-        const attempt = async (n: number) => { await q("UPDATE jobs SET attempts = $2 WHERE payload->>'callId' = $1", [id, n]); return run(a, id); };
-        await expect(attempt(1)).rejects.toThrow('voice_postcall_provider_error');
-        await expect(attempt(2)).rejects.toThrow('voice_postcall_provider_error');
-        expect(await attempt(3)).toBe('gave_up');
+        for (const n of [1, 2, 3]) {
+          await q("UPDATE jobs SET attempts = $2 WHERE payload->>'callId' = $1", [id, n]);
+          await expect(run(a, id)).rejects.toThrow('voice_postcall_provider_error');
+        }
         expect(limits).toEqual([1, 2, 3].map(() => aiRequestTimeoutMs()));
         const events = await q<{ metric: string; state: string }>('SELECT metric, state FROM usage_events WHERE account_id = $1', [a.accountId]);
         expect(events.length).toBeGreaterThan(0);

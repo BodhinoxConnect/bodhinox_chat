@@ -32,7 +32,6 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { callbackAt, heardSchema, holdsMask, postcallSchema, provenTurns, quoteSupports, readBackAgreed, typedValue, VOICE_OUTCOMES, VOICE_SENTIMENTS, type Turn } from './capture-rules';
 import { voiceConfirmation } from './confirmation';
 import { voiceCaptureEnabled } from './flag';
-import { postcallKey } from './postcall-queue';
 
 /** A call of 15 minutes has some 15,000 characters. More than this can only come from a faulty service; the newest words are kept. */
 const MAX_TRANSCRIPT_CHARS = 120_000;
@@ -48,7 +47,7 @@ interface CallRow {
 /** One field to listen for: its name for the model and, for a custom field, its type. */
 interface Wanted { label: string; type?: TypedField }
 interface Heard { field: string; value: string; confidence: number; turns: number[]; quote: string }
-export type PostcallResult = 'off' | 'skipped' | 'already_done' | 'no_words' | 'not_configured' | 'quota' | 'gave_up' | 'stored';
+export type PostcallResult = 'off' | 'skipped' | 'already_done' | 'no_words' | 'not_configured' | 'quota' | 'stored';
 
 const LABELS: Record<(typeof CAPTURABLE_CONTACT_FIELDS)[number], string> = { name: 'full name', email: 'email address', company: 'company name', city: 'city' };
 
@@ -128,15 +127,6 @@ export async function runVoicePostcall(accountId: string, callId: string, assert
   const messages = [{ role: 'user' as const, content: untrusted.text }];
   const promptChars = systemPrompt.length + untrusted.text.length;
 
-  // The queue tries again. The last failure ends the job quietly: the call keeps no summary, the code is in the log, and an error of
-  // the provider is on its own record (generateReply), so one slow model does not raise the alert of failed jobs for every call.
-  const failed = async (reason: 'provider_error' | 'invalid_output', error?: unknown): Promise<'gave_up'> => {
-    log(reason, error);
-    // The error the queue stores must hold nothing of the call.
-    if (!await lastAttempt(accountId, callId)) throw new Error(`voice_postcall_${reason}`);
-    log('gave_up');
-    return 'gave_up';
-  };
   let reservation;
   try {
     reservation = await reserveAi(accountId, `voice-postcall:${callId}`,
@@ -157,12 +147,17 @@ export async function runVoicePostcall(accountId: string, callId: string, assert
   } catch (error) {
     // Settles or releases the hold, so nothing stays held between two tries.
     await failAi(reservation, error, promptChars);
-    return failed('provider_error', error);
+    log('provider_error', error);
+    // The queue tries again, and a last failure stays a failed job; the error it stores must hold nothing of the call.
+    throw new Error('voice_postcall_provider_error');
   }
   const answer = postcallSchema.safeParse(parseJsonObject(text));
   const summary = answer.success
     ? stripUnlistedUrls(checkOutputClaims(answer.data.summary).sanitized, { urls: [] }).text.replaceAll('\0', '').trim().slice(0, MAX_SUMMARY) : '';
-  if (!answer.success || !summary) return failed('invalid_output');
+  if (!answer.success || !summary) {
+    log('invalid_output');
+    throw new Error('voice_postcall_invalid_output');
+  }
   const heard = await believed(answer.data.fields, wanted, turns, shown);
 
   assertLease();
@@ -187,13 +182,6 @@ export async function runVoicePostcall(accountId: string, callId: string, assert
 /** A turn came in while the model was reading. The next run reads the whole call, and is not charged again. */
 class TurnsChanged extends Error {
   constructor() { super('voice_postcall_turns_changed'); }
-}
-
-/** Is this the last try the queue gives the call's job (postcall-queue.ts)? */
-async function lastAttempt(accountId: string, callId: string): Promise<boolean> {
-  const [job] = await worker(accountId, (tx) => tx.$queryRaw<{ last: boolean }[]>`SELECT attempts >= max_attempts AS last FROM jobs
-    WHERE tenant_id = ${accountId}::uuid AND dedupe_key = ${postcallKey(callId)}`);
-  return job?.last ?? false;
 }
 
 /** An address said in words, which the pattern below cannot read. */
@@ -275,7 +263,7 @@ async function storeField(tx: TenantTransaction, accountId: string, callId: stri
   if (has && sameFieldValue(field, old!, value)) return;
   let reason = !call.contact_id ? 'no_contact' : has ? 'different' : !call.capture_auto_write ? 'auto_off'
     : confidence < EXTRACTION_MIN_CONFIDENCE ? 'low_confidence'
-    : !readBackAgreed(turns, Math.min(...item.turns), type, value) ? 'not_read_back' : null;
+    : !readBackAgreed(turns, Math.min(...item.turns), field, type, value) ? 'not_read_back' : null;
   if (reason === null && await writeContactFieldTx(tx, accountId, call.contact_id!, field, value, { onlyIfEmpty: true }) !== 'written') reason = 'different';
   const written = reason === null;
   const [row] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO voice_captured_fields(account_id, call_id, field, proposed_value, old_value, confidence, turns, quote,
