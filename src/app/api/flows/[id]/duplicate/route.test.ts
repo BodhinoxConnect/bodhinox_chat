@@ -125,6 +125,12 @@ it('keeps "skip if known" and "returning customer" in a copy, also on the other 
   }
 });
 
+it('keeps the entry limit in a copy, also on the other channel (A05)', async () => {
+  h.flows[0].fallback_policy = { mode: 'end', entry_limit: 24 };
+  for (const copy of [await duplicate(), await duplicateTo({ channel_scope: 'instagram' })])
+    expect((await copy.json()).flow.fallback_policy).toEqual({ mode: 'end', entry_limit: 24 });
+});
+
 it('copies the flow and every node into a new draft owned by the caller', async () => {
   const response = await duplicate();
   expect(response.status).toBe(201);

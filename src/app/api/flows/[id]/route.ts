@@ -4,7 +4,8 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
 import { igAdCommentsEnabled } from '@/lib/instagram/config';
 import { flowSendFailurePathEnabled } from '@/lib/flows/send-failure-flag';
-import { flowExtraStepsEnabled, flowStepGatedOff } from '@/lib/flows/extra-steps-flag';
+import { flowEntryLimitEnabled, flowExtraStepsEnabled, flowStepGatedOff } from '@/lib/flows/extra-steps-flag';
+import { FLOW_ENTRY_LIMIT_MAX_HOURS, validEntryLimit } from '@/lib/flows/fallback';
 import { flowPhoneCanvasEnabled } from '@/lib/flows/phone-canvas-flag';
 import { parseChannelScope, validateFlowForActivation } from '@/lib/flows/validate';
 import { CANVAS_NOTE_LIMITS, FLOW_TRIGGER_LIMITS, IG_TEST_USERNAME, type CanvasNote, type FlowRow, type FlowNodeRow, type FlowTriggerConfig, type FlowTriggerType } from '@/lib/flows/types';
@@ -85,6 +86,7 @@ const builderSwitches = () => ({
   ...(flowSendFailurePathEnabled() ? { send_failure_path: true } : {}),
   ...(flowPhoneCanvasEnabled() ? { phone_canvas: true } : {}),
   ...(flowExtraStepsEnabled() ? { extra_steps: true } : {}),
+  ...(flowEntryLimitEnabled() ? { entry_limit: true } : {}),
 });
 
 /**
@@ -114,6 +116,8 @@ const builderSwitches = () => ({
  * FLOW_SEND_FAILURE_PATH_ENABLED is on, so the builder offers the Failed path.
  * A05: and `extra_steps: true` while FLOW_EXTRA_STEPS_ENABLED is on; off, PUT refuses a new map pin step (400
  * step_not_enabled) and keeps the ones the draft already has.
+ * A05: and `entry_limit: true` while FLOW_ENTRY_LIMIT_ENABLED is on. A wrong `fallback_policy.entry_limit` is refused
+ * (400 entry_limit_invalid) whatever the switch says.
  * v2.2-c: and `phone_canvas: true` while FLOW_PHONE_CANVAS_ENABLED is on (the canvas on a phone).
  *
  * All three require a signed-in caller who owns the flow. Flows is in
@@ -259,6 +263,10 @@ export async function PUT(
   }
   const canvasNotes = body.canvas_notes === undefined ? undefined : parseCanvasNotes(body.canvas_notes);
   if (canvasNotes === null) return NextResponse.json({ error: t('common.invalidJson') }, { status: 400 });
+  // A05: how often one person may enter; the key is left out when there is no limit.
+  if (body.fallback_policy?.entry_limit !== undefined && !validEntryLimit(body.fallback_policy.entry_limit)) {
+    return NextResponse.json({ error: getT('Validation.flows')('entryLimitInvalid', { days: FLOW_ENTRY_LIMIT_MAX_HOURS / 24 }), code: 'entry_limit_invalid' }, { status: 400 });
+  }
   const baseUpdatedAt = body.base_updated_at === undefined || body.base_updated_at === null ? undefined : parseBaseUpdatedAt(body.base_updated_at);
   if (baseUpdatedAt === null) return NextResponse.json({ error: t('common.invalidJson') }, { status: 400 });
 

@@ -30,7 +30,7 @@ import { isValidTimeZone } from "@/lib/automations/time-of-day";
 import { WRITABLE_CONTACT_FIELDS } from "@/lib/contacts/writable-fields";
 import { parseScheduledAudience, validCronSchedule } from "@/lib/automations/scheduled-contract";
 import { commerceNodeIssues, isCommerceNodeType } from "./commerce-nodes";
-import { FALLBACK_MESSAGE_MAX, resolveFallbackMessage, resolveFallbackPolicy } from "./fallback";
+import { FALLBACK_MESSAGE_MAX, FLOW_ENTRY_LIMIT_MAX_HOURS, resolveFallbackMessage, resolveFallbackPolicy, validEntryLimit } from "./fallback";
 import { PAY_IN_CHAT_VARS, PAYMENT_LINK_VARS, paymentLinkEdges, paymentLinkIssues } from "./payment-node";
 import { BOOK_APPOINTMENT_VARS, bookAppointmentEdges, bookAppointmentIssues, bookAppointmentPaidIssues } from "./appointment-node";
 import { aiReplyEdges, aiReplyIssues, aiReplyMaxTurns, aiReplyWaits } from "./ai-reply-node";
@@ -223,6 +223,11 @@ export function validateFlowForActivation(
   const rawFallback = (flow.fallback_policy as { fallback_message?: unknown } | undefined)?.fallback_message;
   if (rawFallback !== undefined && rawFallback !== null && !resolveFallbackMessage(rawFallback)) {
     issues.push({ severity: "error", scope: "flow", field: "fallback_policy.fallback_message", message: t("fallbackMessageInvalid", { max: FALLBACK_MESSAGE_MAX }) });
+  }
+  // A05: the engine ignores a limit it cannot read, so a wrong one is refused.
+  const rawLimit = (flow.fallback_policy as { entry_limit?: unknown } | undefined | null)?.entry_limit;
+  if (rawLimit !== undefined && !validEntryLimit(rawLimit)) {
+    issues.push({ severity: "error", scope: "flow", field: "fallback_policy.entry_limit", message: t("entryLimitInvalid", { days: FLOW_ENTRY_LIMIT_MAX_HOURS / 24 }) });
   }
 
   // Per-node rules (Meta limits + dead-end + edge resolution).

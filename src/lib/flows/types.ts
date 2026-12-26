@@ -1620,7 +1620,12 @@ export interface FlowFallbackPolicy {
   on_exhaust: "handoff" | "end";
   /** Sent whenever a reply is off-script, before the action above. */
   fallback_message?: FallbackMessage;
+  /** A05: how often one person may enter the flow. The key is there only when a limit is set. */
+  entry_limit?: FlowEntryLimit;
 }
+
+/** Once ever, or once in this many whole hours (1 to FLOW_ENTRY_LIMIT_MAX_HOURS, from the start of the last run). */
+export type FlowEntryLimit = "once_ever" | number;
 
 /** The default reply to an off-script message: text, or an image / video with the text as caption. */
 export interface FallbackMessage {
@@ -1763,5 +1768,7 @@ export interface DispatchInboundResult {
     | "ai_fallback"
     | "duplicate_inbound_ignored"
     | "waiting"
+    /** A05: the flow's entry limit kept this person out; nothing started, as if the flow did not match. */
+    | "held_back"
     | "no_match";
 }

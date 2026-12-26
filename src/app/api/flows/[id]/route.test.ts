@@ -551,6 +551,33 @@ describe('Rules-into-Flows triggers behind their flag', () => {
   });
 });
 
+// A05: how often one person may enter the flow (121), kept inside fallback_policy.
+describe('the entry limit', () => {
+  const save = (fallback_policy: unknown) => PUT(new Request('http://localhost/', { method: 'PUT', body: JSON.stringify({ fallback_policy }) }), context);
+  beforeEach(() => {
+    h.flows = [{ id: 'flow-a', account_id: 'account-a', name: 'Draft', status: 'draft', trigger_type: 'manual', trigger_config: {}, entry_node_id: 'start', test_numbers: [] }];
+    h.nodes = [];
+  });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('refuses a wrong one before a write and saves a good one', async () => {
+    for (const entry_limit of [0, 8761, 1.5, '24', 'never', null]) {
+      const refused = await save({ entry_limit });
+      expect([refused.status, (await refused.json()).code]).toEqual([400, 'entry_limit_invalid']);
+    }
+    expect(h.writes).toEqual([]);
+    for (const policy of [{ entry_limit: 1 }, { entry_limit: 8760 }, { entry_limit: 'once_ever' }, {}]) expect((await save(policy)).status).toBe(200);
+    expect(JSON.stringify(h.writes)).toContain('once_ever');
+  });
+
+  it('tells the builder that limits hold only while the switch is on', async () => {
+    vi.stubEnv('FLOW_ENTRY_LIMIT_ENABLED', '');
+    expect((await (await save({})).json()).entry_limit).toBeUndefined();
+    vi.stubEnv('FLOW_ENTRY_LIMIT_ENABLED', 'true');
+    expect((await (await save({})).json()).entry_limit).toBe(true);
+  });
+});
+
 // A05: a map pin step can be added only while FLOW_EXTRA_STEPS_ENABLED is on; one already in the draft stays.
 describe('a step behind its switch', () => {
   const pin = { node_key: 'pin', node_type: 'send_location', config: { latitude: 1, longitude: 2 } };
