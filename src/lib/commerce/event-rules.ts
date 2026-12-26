@@ -19,7 +19,6 @@ import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import { templateSendRefusal } from '@/lib/whatsapp/template-send-params';
 import { wooCartEnabled } from '@/lib/integrations/woocommerce/cart-config';
 import { formatMoney } from '@/lib/format/money';
-import { sendAutomatedSms } from '@/lib/sms/automated';
 import { smsLaneKey } from '@/lib/sms/config';
 import type { SmsReasonCode, SmsVariable } from '@/lib/sms/types';
 import { commerceFollowupsEnabled, followupKey, keepNewestSeriesTx, lockSeriesTx, parseFollowups, queueFollowupTx, stoppedWhileUnclear } from './event-followups';
@@ -407,10 +406,12 @@ const smsRefusal = (code: SmsReasonCode | null): { status: 'skipped' | 'failed';
 const SMS_BUSY_TRIES = 5;
 
 /** The rule's fields as SMS values: field N fills the Nth variable, STOP_LINK_FIELD is the person's own stop link. A field the store left empty is refused. */
-function sendRuleSms(accountId: string, eventId: string, key: string, plan: { event: EventRow; rule: { sms_template_id: string; variable_map: unknown }; contactId: string; variables: SmsVariable[] }) {
+async function sendRuleSms(accountId: string, eventId: string, key: string, plan: { event: EventRow; rule: { sms_template_id: string; variable_map: unknown }; contactId: string; variables: SmsVariable[] }) {
   const map = isVariableMap(plan.rule.variable_map) ? plan.rule.variable_map : {};
   const fields = plan.variables.map((v, i) => ({ name: v.name, field: map[String(i + 1)] }));
   const texts = fields.filter(({ field }) => field !== undefined && field !== STOP_LINK_FIELD);
+  // Loaded only for a rule that sends by SMS.
+  const { sendAutomatedSms } = await import('@/lib/sms/automated');
   return sendAutomatedSms({
     accountId, contactId: plan.contactId, templateId: plan.rule.sms_template_id, source: 'store_rule', sourceRef: eventId, key, onHold: 'drop',
     values: Object.fromEntries(texts.map(({ name, field }) => [name, String(plan.event.payload?.[field] ?? '').trim().slice(0, 1000)])),
