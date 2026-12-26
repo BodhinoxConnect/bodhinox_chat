@@ -4,6 +4,7 @@ import { requirePermission } from '@/lib/auth/permissions';
 import { assertMutation, requireSession } from '@/lib/auth/session';
 import { tenantOf } from '@/lib/audience/http';
 import { withTenant } from '@/lib/db/tenant';
+import { loadPhoneMask, maskContactIdentifier } from '@/lib/inbox/masking-apply';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import {
   listUncertainRecipients,
@@ -29,8 +30,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     await requirePermission(tenantOf(caller), 'campaigns.send');
     const { id } = await params;
     if (!UUID.test(id)) return notFound();
-    const listed = await withTenant(tenantOf(caller), (tx) => listUncertainRecipients(tx, caller.accountId, id));
-    return NextResponse.json(listed);
+    const { listed, mask } = await withTenant(tenantOf(caller), async (tx) => ({
+      listed: await listUncertainRecipients(tx, caller.accountId, id), mask: await loadPhoneMask(tx, tenantOf(caller)),
+    }));
+    return NextResponse.json(mask
+      ? { ...listed, recipients: listed.recipients.map((row) => ({ ...row, contact_phone: maskContactIdentifier(row.contact_phone) })) } : listed);
   } catch (error) {
     if (error instanceof ReconcileError) return notFound();
     return toErrorResponse(error);

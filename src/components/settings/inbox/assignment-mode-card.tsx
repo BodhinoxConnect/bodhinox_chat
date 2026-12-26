@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Switch } from '@/components/ui/switch';
+import { useAreaAccess } from '@/hooks/use-area';
 import { authFetch } from '@/lib/auth/client';
 import type { WorkspaceInboxSettings } from '@/lib/inbox/inbox-settings';
 import {
@@ -114,6 +115,9 @@ interface CapacityRow {
 }
 
 export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
+  // v3.2-a: each member's chat limit is workspace administration, which no custom role has.
+  const { limited } = useAreaAccess();
+  const canEditLimits = canEdit && !limited;
   const t = useTranslations('inboxSettings.assignment');
   const [settings, setSettings] = useState<WorkspaceInboxSettings | null>(null);
   const [methodAvailable, setMethodAvailable] = useState(false);
@@ -138,7 +142,7 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
 
   // Capacities are admin-only reads; members who can receive conversations only.
   useEffect(() => {
-    if (!canEdit) return;
+    if (!canEditLimits) return;
     let live = true;
     (async () => {
       try {
@@ -158,7 +162,7 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
       }
     })();
     return () => { live = false; };
-  }, [canEdit]);
+  }, [canEditLimits]);
 
   const change = async <K extends 'auto_assign_mode' | 'auto_assign_method' | 'auto_contact_owner'>(key: K, value: InboxBehaviourSettings[K]) => {
     if (!settings || value === settings[key]) return;
@@ -243,7 +247,7 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
         <ContactOwnerGroup settings={settings} available={ownerAvailable} disabled={!canEdit || saving}
           onChange={(on) => void change('auto_contact_owner', on)} />
       )}
-      {settings && canEdit && rows.length > 0 && (
+      {settings && canEditLimits && rows.length > 0 && (
         <SettingsGroup title={t('capacity')} footer={t('capacityHelp')}>
           {rows.map((row) => {
             const id = `capacity-${row.member.user_id}`;
