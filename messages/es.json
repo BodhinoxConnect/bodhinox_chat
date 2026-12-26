@@ -6380,7 +6380,7 @@
       "emailInvalid": "Escribe una sola dirección de correo correcta.",
       "emailSent": "La invitación se envió a <bdi>{email}</bdi>.",
       "emailNotSent": "El correo no se envió. Copia el enlace y compártelo tú.",
-      "emailLimit": "El correo no se envió porque este espacio de trabajo alcanzó su límite de correos de invitación. Copia el enlace y compártelo tú."
+      "emailLimit": "El correo no se envió porque se alcanzó el límite de correos de invitación. Copia el enlace y compártelo tú."
     },
     "tagsAndFields": {
       "title": "Campos y etiquetas",

@@ -3322,7 +3322,7 @@
       "emailInvalid": "Saisissez une seule adresse e-mail correcte.",
       "emailSent": "L’invitation a été envoyée à <bdi>{email}</bdi>.",
       "emailNotSent": "L’e-mail n’a pas été envoyé. Copiez le lien et partagez-le vous-même.",
-      "emailLimit": "L’e-mail n’a pas été envoyé, car cet espace de travail a atteint sa limite d’e-mails d’invitation. Copiez le lien et partagez-le vous-même."
+      "emailLimit": "L’e-mail n’a pas été envoyé, car la limite d’e-mails d’invitation est atteinte. Copiez le lien et partagez-le vous-même."
     }
   },
   "SignupPage": {

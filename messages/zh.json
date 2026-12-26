@@ -3322,7 +3322,7 @@
       "emailInvalid": "请输入一个正确的邮箱地址。",
       "emailSent": "邀请已发送至 <bdi>{email}</bdi>。",
       "emailNotSent": "邮件未发送。请复制链接并自行分享。",
-      "emailLimit": "邮件未发送，因为此工作区已达到邀请邮件的上限。请复制链接并自行分享。"
+      "emailLimit": "邮件未发送，因为已达到邀请邮件的上限。请复制链接并自行分享。"
     }
   },
   "SignupPage": {

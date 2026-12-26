@@ -3322,7 +3322,7 @@
       "emailInvalid": "Geben Sie eine einzelne, richtige E-Mail-Adresse ein.",
       "emailSent": "Die Einladung wurde an <bdi>{email}</bdi> gesendet.",
       "emailNotSent": "Die E-Mail wurde nicht gesendet. Kopieren Sie den Link und teilen Sie ihn selbst.",
-      "emailLimit": "Die E-Mail wurde nicht gesendet, weil dieser Arbeitsbereich sein Limit für Einladungs-E-Mails erreicht hat. Kopieren Sie den Link und teilen Sie ihn selbst."
+      "emailLimit": "Die E-Mail wurde nicht gesendet, weil das Limit für Einladungs-E-Mails erreicht ist. Kopieren Sie den Link und teilen Sie ihn selbst."
     }
   },
   "SignupPage": {

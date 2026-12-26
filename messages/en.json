@@ -6380,7 +6380,7 @@
       "emailInvalid": "Enter one correct email address.",
       "emailSent": "The invite was sent to <bdi>{email}</bdi>.",
       "emailNotSent": "The email was not sent. Copy the link and share it yourself.",
-      "emailLimit": "The email was not sent because this workspace has reached its limit for invite emails. Copy the link and share it yourself."
+      "emailLimit": "The email was not sent because the limit for invite emails is reached. Copy the link and share it yourself."
     },
     "tagsAndFields": {
       "title": "Fields & tags",

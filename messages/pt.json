@@ -6380,7 +6380,7 @@
       "emailInvalid": "Digite um único endereço de e-mail correto.",
       "emailSent": "O convite foi enviado para <bdi>{email}</bdi>.",
       "emailNotSent": "O e-mail não foi enviado. Copie o link e compartilhe você mesmo.",
-      "emailLimit": "O e-mail não foi enviado porque este espaço de trabalho atingiu o limite de e-mails de convite. Copie o link e compartilhe você mesmo."
+      "emailLimit": "O e-mail não foi enviado porque o limite de e-mails de convite foi atingido. Copie o link e compartilhe você mesmo."
     },
     "tagsAndFields": {
       "title": "Campos e tags",

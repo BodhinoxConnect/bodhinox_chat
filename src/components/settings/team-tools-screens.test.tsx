@@ -138,7 +138,7 @@ describe('the member\'s own name for customers (235)', () => {
     vi.stubGlobal('document', { getElementById: () => null });
     h.name.data = data;
     const view = mount(() => CustomerNameGroup());
-    type(view, 'asha.com');
+    type(view, 'Asha 24');
     expect(await h.draft.current!.save()).toBe(false);
     view.rerender();
     expect(h.saveName).not.toHaveBeenCalled();
@@ -159,6 +159,16 @@ describe('the member\'s own name for customers (235)', () => {
     type(view, '');
     await h.draft.current!.save();
     expect(h.saveName).toHaveBeenLastCalledWith('acc:u', '');
+  });
+  it('shows the name the server kept, not the one typed', async () => {
+    h.name.data = data;
+    h.saveName.mockImplementation(async () => { h.name.data = { ...data, customer_name: 'S. Kumar' }; });
+    const view = mount(() => CustomerNameGroup());
+    type(view, 'S.  Kumar');
+    expect(await h.draft.current!.save()).toBe(true);
+    view.rerender();
+    expect(field(view).props.value).toBe('S. Kumar');
+    expect(h.draft.current!.dirty).toBe(false);
   });
 });
 
