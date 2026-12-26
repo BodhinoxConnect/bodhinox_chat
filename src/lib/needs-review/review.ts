@@ -257,6 +257,10 @@ const OWNING_JOB = (accountId: string) => Prisma.sql`(SELECT j.id FROM jobs j WH
 const FLOW_SMS_JOB = (accountId: string, key: Prisma.Sql) => Prisma.sql`(SELECT j.id FROM sms_messages fm JOIN jobs j ON j.tenant_id = fm.account_id AND j.dedupe_key = 'sms:' || fm.id
   WHERE fm.account_id = ${accountId}::uuid AND fm.source = 'flow' AND fm.intent_key = ${key})`;
 
+/** A backup SMS (v2.3-d) that is over a day old or was stopped: its job would only end it, so nothing is offered or promised. */
+const BACKUP_OVER = (accountId: string, key: Prisma.Sql) => Prisma.sql`(${key} LIKE 'fallback:%' AND NOT EXISTS (SELECT 1 FROM message_fallbacks fb WHERE fb.account_id = ${accountId}::uuid
+  AND fb.id = CASE WHEN ${key} LIKE 'fallback:%' THEN split_part(${key}, ':', 2)::uuid END AND fb.state IN ('waiting','running') AND fb.expires_at > now()))`;
+
 /** One page of the workspace's uncertain sends, newest first, with the total from the same filter. */
 export async function listNeedsReview(ctx: TenantContext, options: { kind?: NeedsReviewKind | null; page?: number; pageSize?: number } = {}):
   Promise<NeedsReviewPage> {
@@ -266,7 +270,7 @@ export async function listNeedsReview(ctx: TenantContext, options: { kind?: Need
   return withTenant(ctx, async (tx) => {
     const rows = await tx.$queryRaw<(ListRow & { total: number })[]>(Prisma.sql`
       WITH x AS (${reviewRows(ctx.accountId, kind)})
-      SELECT x.*, COALESCE(${FLOW_SMS_JOB(ctx.accountId, Prisma.sql`x.k`)}, ${OWNING_JOB(ctx.accountId)}) IS NOT NULL AS queueable, count(*) OVER ()::int AS total
+      SELECT x.*, COALESCE(${FLOW_SMS_JOB(ctx.accountId, Prisma.sql`x.k`)}, ${OWNING_JOB(ctx.accountId)}) IS NOT NULL AND NOT ${BACKUP_OVER(ctx.accountId, Prisma.sql`x.k`)} AS queueable, count(*) OVER ()::int AS total
       FROM x ORDER BY x.created_at DESC, x.id DESC LIMIT ${pageSize} OFFSET ${page * pageSize}`);
     // A name can be the customer's number: an admin by custom role may have to see numbers masked (v3.2-a).
     const mask = await loadPhoneMask(tx, ctx);
@@ -414,6 +418,7 @@ export async function resolveNeedsReview(ctx: TenantContext & { userId: string }
       if (job) {
         // v2.3-a: a test SMS whose typed number was erased sends nothing: its job only settles the row as skipped.
         requeued = !(job.type === 'sms.send' && (job.payload as { erased?: unknown } | null)?.erased);
+        if (job.type === 'fallback.run') [{ requeued }] = await tx.$queryRaw<{ requeued: boolean }[]>(Prisma.sql`SELECT NOT ${BACKUP_OVER(accountId, Prisma.sql`${row.k}::text`)} AS requeued`);
         // A job still pending or running sends on its own next attempt; a finished one runs again as a copy.
         if (job.status !== 'pending' && job.status !== 'running') {
           // The copy keeps the conversation's lane key, so it still runs in order with that conversation's jobs.
