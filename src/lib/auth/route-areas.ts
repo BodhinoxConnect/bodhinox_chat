@@ -48,6 +48,7 @@ export const ROUTE_AREAS: readonly (readonly [prefix: string, area: RouteArea])[
   ['integrations/woocommerce/cart', 'outside'],
   ['integrations/woocommerce/webhook', 'outside'],
   ['integrations/zoom/webhook', 'outside'],
+  ['integrations/sms/webhook', 'outside'],
 
   // Own account, workspace administration, and routes that check the areas themselves (events, media, search).
   ['account/consent-policy', 'contacts'],
@@ -97,6 +98,10 @@ export const ROUTE_AREAS: readonly (readonly [prefix: string, area: RouteArea])[
   ['whatsapp/broadcast', 'campaigns'],
   ['whatsapp/forms', 'automation'],
   ['whatsapp/templates', 'templates'],
+  // v2.3-a: sending an SMS and the list of sent ones; the connection and the sender names are channels, below.
+  ['sms/test', 'chats'],
+  ['sms/messages', 'chats'],
+  ['sms/templates', 'templates'],
   ['whatsapp/numbers/*/calling', 'calls'],
   ['integrations/commerce-rules', 'shop'],
   ['integrations/couriers', 'shop'],
@@ -139,6 +144,7 @@ export const ROUTE_AREAS: readonly (readonly [prefix: string, area: RouteArea])[
   ['whatsapp', 'channels'],
   ['instagram', 'channels'],
   ['webchat', 'channels'],
+  ['sms', 'channels'],
   ['integrations', 'settings'],
   ['billing', 'billing'],
 ];

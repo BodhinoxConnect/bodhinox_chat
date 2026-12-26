@@ -55,7 +55,7 @@ import { loadPhoneMask } from '@/lib/inbox/masking-apply';
 import { crmBackfillEnabled } from '@/lib/integrations/crm/config';
 import { queueCrmSyncTx } from '@/lib/integrations/crm/sync-queue';
 
-export const NEEDS_REVIEW_KINDS = ['order', 'appointment', 'store_event', 'flow', 'rule', 'campaign', 'scheduled_reply', 'instagram_comment', 'crm', 'other'] as const;
+export const NEEDS_REVIEW_KINDS = ['order', 'appointment', 'store_event', 'flow', 'rule', 'campaign', 'scheduled_reply', 'instagram_comment', 'crm', 'sms', 'other'] as const;
 export type NeedsReviewKind = (typeof NEEDS_REVIEW_KINDS)[number];
 export const NEEDS_REVIEW_ACTIONS = ['was_sent', 'send_again'] as const;
 export type NeedsReviewAction = (typeof NEEDS_REVIEW_ACTIONS)[number];
@@ -142,6 +142,8 @@ export function parseReviewKey(key: string): ParsedReviewKey {
   if (head === 'ig-comment-action') return { ...base, kind: 'instagram_comment' };
   // crm:<connection>:<contact>:<sync kind> (v2.1-d)
   if (head === 'crm') return { ...base, kind: 'crm', subKind: parts[3] ?? null };
+  // sms:<sms_messages id> (v2.3-a)
+  if (head === 'sms') return { ...base, kind: 'sms' };
   return { ...base, kind: 'other' };
 }
 
@@ -155,6 +157,7 @@ const KIND_SQL = Prisma.sql`CASE
     WHEN t.head = 'scheduled-reply' THEN 'scheduled_reply'
     WHEN t.head = 'ig-comment-action' THEN 'instagram_comment'
     WHEN t.head = 'crm' THEN 'crm'
+    WHEN t.head = 'sms' THEN 'sms'
     ELSE 'other' END`;
 
 /** The intent alias i is open for review, in this workspace. */
@@ -174,7 +177,7 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
   const ref = (n: 2 | 3) => Prisma.sql`CASE WHEN split_part(b.k, ':', ${Prisma.raw(String(n))}) ~* ${UUID_SQL} THEN split_part(b.k, ':', ${Prisma.raw(String(n))})::uuid END`;
   return Prisma.sql`
     WITH b AS (
-      SELECT i.id, i.status, i.created_at, i.job_id, substr(i.idempotency_key, 38) AS k
+      SELECT i.id, i.status, i.created_at, i.job_id, i.conversation_id AS chat_id, i.contact_id AS customer_id, substr(i.idempotency_key, 38) AS k
       FROM outbound_intents i WHERE ${openIntent(accountId)}
     ), t AS (
       SELECT b.*, split_part(b.k, ':', 1) AS head, ${ref(2)} AS ref1, ${ref(3)} AS ref2,
@@ -185,7 +188,7 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
     )
     SELECT r.id::text AS id, r.kind, r.status, r.created_at, r.k, r.job_id,
       c.id::text AS contact_id, c.name AS contact_name,
-      COALESCE(o.conversation_id, a.conversation_id, f.conversation_id, s.conversation_id, h.conversation_id, wc.conversation_id, wv.id, cc.id, ic.id, pl.conversation_id, tv.id)::text AS conversation_id
+      COALESCE(o.conversation_id, a.conversation_id, f.conversation_id, s.conversation_id, h.conversation_id, wc.conversation_id, wv.id, cc.id, ic.id, pl.conversation_id, tv.id, xv.id)::text AS conversation_id
     FROM r
     LEFT JOIN orders o ON r.kind = 'order' AND o.account_id = ${accountId}::uuid AND o.id = r.ref1
     LEFT JOIN appointments a ON r.kind = 'appointment' AND a.account_id = ${accountId}::uuid AND a.id = r.ref1
@@ -216,10 +219,15 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
     -- v2.2-e: the "ticket solved" message's key holds the ticket and its history row; the chat may be gone.
     LEFT JOIN ticket_customer_notices tn ON r.head = 'ticket-solved' AND tn.account_id = ${accountId}::uuid AND tn.ticket_id = r.ref1 AND tn.event_id = r.ref2
     LEFT JOIN conversations tv ON tv.account_id = tn.account_id AND tv.id = tn.conversation_id
+    -- A01 225: the messages (or the chat) the key names were removed; the job noted the chat and the contact on the intent.
+    LEFT JOIN conversations xv ON xv.account_id = ${accountId}::uuid AND xv.id = r.chat_id
     LEFT JOIN tickets tk ON tk.account_id = tn.account_id AND tk.id = tn.ticket_id
+    LEFT JOIN sms_messages sm ON r.head = 'sms' AND sm.account_id = ${accountId}::uuid AND sm.id = r.ref1
     LEFT JOIN contacts c ON c.account_id = ${accountId}::uuid AND c.id = COALESCE(o.contact_id, a.contact_id, e.contact_id,
-      f.contact_id, br.contact_id, h.contact_id, wc.contact_id, cc.contact_id, ic.contact_id, ml.contact_id, il.contact_id, pl.contact_id, tv.contact_id, tk.contact_id, CASE WHEN r.head IN ('contact-event','crm') THEN r.ref2 END)
+      f.contact_id, br.contact_id, h.contact_id, wc.contact_id, cc.contact_id, ic.contact_id, ml.contact_id, il.contact_id, pl.contact_id, tv.contact_id, tk.contact_id, sm.contact_id, xv.contact_id, r.customer_id, CASE WHEN r.head IN ('contact-event','crm') THEN r.ref2 END)
     WHERE (${kind}::text IS NULL OR r.kind = ${kind}::text)
+      -- v2.3-a: a signed delivery report settled the SMS; the intent row stays as it is.
+      AND NOT (r.kind = 'sms' AND COALESCE(sm.status IN ('accepted','delivered','failed'), false))
       AND NOT (r.kind = 'store_event' AND e.resolved_at IS NOT NULL)
       AND NOT (r.kind = 'order' AND EXISTS (SELECT 1 FROM order_messages m WHERE m.account_id = ${accountId}::uuid
         AND m.order_id = r.ref1 AND m.kind = r.part3 AND m.resolved_at IS NOT NULL))
@@ -234,9 +242,9 @@ type ListRow = {
   contact_id: string | null; contact_name: string | null; conversation_id: string | null; queueable: boolean;
 };
 
-/** The job that claimed the intent: recorded by dispatchOnce, or (older rows) a job whose dedupe key is the intent key. */
+/** The job that claimed the intent and can send again (not a test SMS whose typed number was erased, v2.3-a): recorded by dispatchOnce, or (older rows) a job whose dedupe key is the intent key. */
 const OWNING_JOB = (accountId: string) => Prisma.sql`(SELECT j.id FROM jobs j WHERE j.tenant_id = ${accountId}::uuid
-  AND (j.id = x.job_id OR (x.job_id IS NULL AND j.dedupe_key = x.k)) LIMIT 1)`;
+  AND (j.id = x.job_id OR (x.job_id IS NULL AND j.dedupe_key = x.k)) AND NOT (j.type = 'sms.send' AND j.payload->'erased' IS NOT NULL) LIMIT 1)`;
 
 /** One page of the workspace's uncertain sends, newest first, with the total from the same filter. */
 export async function listNeedsReview(ctx: TenantContext, options: { kind?: NeedsReviewKind | null; page?: number; pageSize?: number } = {}):
@@ -303,6 +311,9 @@ async function resolveModuleRecord(tx: TenantTransaction, ctx: TenantContext & {
       if (message) await resolveMessage(tx, accountId, userId, message.id);
     } else if (key.kind === 'store_event' && key.ref1) {
       await resolveCommerceEventTx(tx, ctx, key.ref1, 'sent');
+    } else if (key.kind === 'sms' && key.ref1) {
+      await tx.$executeRaw`UPDATE sms_messages SET status = 'accepted', reason_code = NULL, accepted_at = COALESCE(accepted_at, now())
+        WHERE account_id = ${accountId}::uuid AND id = ${key.ref1}::uuid AND status IN ('queued','unclear')`;
     } else if (key.kind === 'crm' && key.ref1 && key.ref2 && key.subKind) {
       await tx.$executeRaw`UPDATE crm_sync_log SET status = 'done', code = 'marked_sent', settled_at = now()
         WHERE account_id = ${accountId}::uuid AND connection_id = ${key.ref1}::uuid AND subject_id = ${key.ref2}::uuid
@@ -384,7 +395,8 @@ export async function resolveNeedsReview(ctx: TenantContext & { userId: string }
           AND (j.id = ${row.job_id}::uuid OR (${row.job_id}::uuid IS NULL AND j.dedupe_key = ${row.k}))
         LIMIT 1`);
       if (job) {
-        requeued = true;
+        // v2.3-a: a test SMS whose typed number was erased sends nothing: its job only settles the row as skipped.
+        requeued = !(job.type === 'sms.send' && (job.payload as { erased?: unknown } | null)?.erased);
         // A job still pending or running sends on its own next attempt; a finished one runs again as a copy.
         if (job.status !== 'pending' && job.status !== 'running') {
           // The copy keeps the conversation's lane key, so it still runs in order with that conversation's jobs.

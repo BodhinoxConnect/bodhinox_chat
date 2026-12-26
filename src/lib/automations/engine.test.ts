@@ -1849,7 +1849,7 @@ describe("Stage 5 contact events, start_flow and Instagram consent (5D)", () => 
     await runAutomationsForTrigger({ channel: "instagram", accountId: ACCOUNT, triggerType: "new_message_received", contactId: "c1",
       context: { conversation_id: "ig-conv" } });
     expect(stage5.startFlow).toHaveBeenCalledWith(expect.objectContaining({
-      accountId: ACCOUNT, flowId: FLOW, contactId: "c1", conversationId: "ig-conv",
+      accountId: ACCOUNT, flowId: FLOW, contactId: "c1", conversationId: "ig-conv", entryLimit: false,
       message: expect.objectContaining({ meta_message_id: "automation:log1:s-ig-start" }),
     }));
     expect(h.state.logUpdates.at(-1)).toMatchObject({ status: "success" });

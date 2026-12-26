@@ -28,6 +28,8 @@ export const NODE_REGISTRY = {
   send_buttons: { category: 'messaging' },
   send_list: { category: 'messaging' },
   send_media: { category: 'messaging' },
+  // A map pin (A05): new ones only while FLOW_EXTRA_STEPS_ENABLED is on (extra-steps-flag.ts).
+  send_location: { category: 'messaging' },
   collect_input: { category: 'logic' },
   ask_media: { category: 'logic' },
   ask_location: { category: 'logic' },

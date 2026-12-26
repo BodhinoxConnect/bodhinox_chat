@@ -7,6 +7,9 @@ import type { Message } from "@/types";
 import { useTranslations } from "next-intl";
 import { isDeletedMessage } from "@/lib/inbox/deleted-message";
 import { isHiddenMessage } from "@/lib/inbox/hidden-message";
+import { isStickerMessage } from "@/lib/inbox/whatsapp-extras";
+import { isContactCards } from "@/lib/whatsapp/contact-cards";
+import { FormattedText } from "./chat-tools/formatted-text";
 
 interface ReplyQuoteProps {
   /** Sender label of the quoted message: "You" for our own messages,
@@ -61,7 +64,7 @@ export function ReplyQuote({
          *  `break-words` also wraps long URLs that have no whitespace
          *  to break on. Issue #165. */}
         <div className="customer-text whitespace-pre-wrap break-words text-xs text-foreground/80">
-          {preview}
+          <FormattedText text={preview} />
         </div>
       </div>
       {onDismiss && (
@@ -78,11 +81,13 @@ export function ReplyQuote({
   );
 }
 
-/** Build the one-line preview text shown inside a reply quote. */
-export function buildReplyPreview(message: Message, t: ReturnType<typeof useTranslations>): string {
+/** Build the one-line preview text shown inside a reply quote. `extras`: stickers are named (INBOX_WHATSAPP_EXTRAS_ENABLED). */
+export function buildReplyPreview(message: Message, t: ReturnType<typeof useTranslations>, extras = false): string {
   if (isDeletedMessage(message)) return t("deleted");
   if (isHiddenMessage(message)) return t("hidden");
   if (message.content_text) return message.content_text;
+  if (isContactCards(message.interactive_payload)) return t("contactCard");
+  if (extras && isStickerMessage(message)) return t("sticker");
   switch (message.content_type) {
     case "image":
       return t("photo");

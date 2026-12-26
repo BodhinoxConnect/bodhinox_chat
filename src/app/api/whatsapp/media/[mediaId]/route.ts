@@ -4,6 +4,7 @@ import { getMediaUrl, downloadMedia } from '@/lib/whatsapp/meta-api'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import { orderNumbers } from '@/lib/whatsapp/sender-config'
 import { getT } from '@/lib/i18n/translate'
+import { parseByteRange, singleRange } from '@/lib/media/byte-range'
 import { mediaProxyHeaders } from '@/lib/media/proxy-response-headers'
 import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account'
 import { AuthError } from '@/lib/auth/errors'
@@ -110,17 +111,32 @@ export async function GET(
     }
     if (!mediaInfo) throw lastError
 
-    // Download the binary data
-    const { buffer, contentType } = await downloadMedia({
+    // Download the binary data. A player seeks with one range at a time: Meta is asked for that part only, and when it
+    // sends the whole file instead the part is cut here. Nothing is kept: each request passes the checks above.
+    const range = singleRange(request.headers.get('range'))
+    const { buffer, contentType, contentRange } = await downloadMedia({
       downloadUrl: mediaInfo.url,
       accessToken,
+      range,
     })
+    const headers = {
+      'Content-Type': contentType || mediaInfo.mimeType || 'application/octet-stream',
+      ...mediaProxyHeaders(mediaId, contentType || mediaInfo.mimeType),
+    }
+    if (!range) return new Response(new Uint8Array(buffer), { status: 200, headers })
 
-    return new Response(new Uint8Array(buffer), {
-      status: 200,
+    const cut = contentRange ? null : parseByteRange(range, buffer.length)
+    if (cut === 'unsatisfiable') {
+      return new Response(null, { status: 416, headers: { ...headers, 'Content-Range': `bytes */${buffer.length}` } })
+    }
+    const part = cut ? buffer.subarray(cut.start, cut.end + 1) : buffer
+    return new Response(new Uint8Array(part), {
+      status: 206,
       headers: {
-        'Content-Type': contentType || mediaInfo.mimeType || 'application/octet-stream',
-        ...mediaProxyHeaders(mediaId, contentType || mediaInfo.mimeType),
+        ...headers,
+        'Accept-Ranges': 'bytes',
+        'Content-Range': contentRange ?? `bytes ${cut!.start}-${cut!.end}/${buffer.length}`,
+        'Content-Length': String(part.length),
       },
     })
   } catch (error) {

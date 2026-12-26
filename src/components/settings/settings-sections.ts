@@ -31,11 +31,13 @@ import {
   Users,
   SlidersHorizontal,
   MessagesSquare,
+  Smartphone,
   ChartColumn,
   MessageSquareReply,
   MessageCircleHeart,
 } from 'lucide-react';
 import { AiSparkles } from '@/components/ui/ai-sparkles';
+import { smsUiEnabled } from '@/lib/sms/config';
 import type { Channel } from '@/types';
 
 /**
@@ -58,6 +60,8 @@ export const SETTINGS_SECTIONS = [
   'instagram',
   // V1.2 website chat (WEBCHAT_ENABLED): hidden unless the channel state carries `webchat`.
   'webchat',
+  // v2.3-a SMS (NEXT_PUBLIC_SMS_ENABLED): hidden while the switch is off, and from viewers.
+  'sms',
   'members',
   // v3.2-b custom roles (CUSTOM_ROLES_ENABLED): hidden unless the server offers them.
   'roles',
@@ -121,6 +125,7 @@ export const SECTION_TONE: Record<SettingsSection, TileTone> = {
   whatsapp: 'green',
   instagram: 'pink',
   webchat: 'teal',
+  sms: 'indigo',
   members: 'blue',
   roles: 'purple',
   inbox: 'indigo',
@@ -203,6 +208,7 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
   },
   instagram: { id: 'instagram', label: 'Instagram', icon: AtSign, group: 'channels' },
   webchat: { id: 'webchat', label: 'Website chat', icon: MessagesSquare, group: 'channels' },
+  sms: { id: 'sms', label: 'SMS', icon: Smartphone, group: 'channels' },
   inbox: { id: 'inbox', label: 'Working hours', icon: Inbox, group: 'inbox' },
   assignment: { id: 'assignment', label: 'Chat assignment', icon: Route, group: 'inbox' },
   media: { id: 'media', label: 'Media library', icon: Images, group: 'workspace' },
@@ -284,7 +290,7 @@ export const RAIL_GROUPS: {
 }[] = [
   { group: 'you', sections: ['profile', 'security', 'notifications', 'privacy'] },
   { group: 'workspace', sections: ['workspace', 'members', 'roles', 'plan', 'audit-log', 'media'] },
-  { group: 'channels', sections: ['whatsapp', 'instagram', 'webchat'] },
+  { group: 'channels', sections: ['whatsapp', 'instagram', 'webchat', 'sms'] },
   { group: 'inbox', sections: ['inbox', 'assignment', 'quick-replies'] },
   { group: 'khaga', sections: ['ai-setup', 'ai', 'ai-channels', 'ai-usage'] },
   { group: 'shop', sections: ['shop-store', 'shop-selling', 'shop-customers', 'shop-other'] },
@@ -341,6 +347,11 @@ export const CHANNEL_SECTIONS: Record<Channel, readonly SettingsSection[]> = {
  */
 export function webchatHidden(state: object | null | undefined): boolean {
   return !(state && (state as { webchat?: unknown }).webchat);
+}
+
+/** v2.3-a SMS: shown only with NEXT_PUBLIC_SMS_ENABLED, to members who may do something there (useSmsRights: an agent reads the templates; a viewer gets none of it). */
+export function smsHidden(allowed: boolean): boolean {
+  return !smsUiEnabled() || !allowed;
 }
 
 /**

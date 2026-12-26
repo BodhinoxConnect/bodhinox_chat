@@ -1203,6 +1203,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         userId: args.automation.user_id,
         contactId: args.contactId,
         conversationId,
+        entryLimit: false,
         message: { kind: 'text', text: String(args.context.message_text ?? ''), meta_message_id: `automation:${args.logId}:${step.id}` },
       })
       return `flow ${cfg.flow_id} ${result.outcome}`

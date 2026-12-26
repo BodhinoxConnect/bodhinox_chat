@@ -437,6 +437,11 @@ export interface Conversation {
   ad_referral_at?: string | null;
   ad_first_reply_at?: string | null;
   unread_count: number;
+  /** A01: the member's own mute and unread mark; only in inbox list rows, while INBOX_CHAT_TOOLS_ENABLED is on. */
+  muted?: boolean;
+  unread_for_me?: boolean;
+  /** A01: the row's place in the 'waiting' or 'open' sort (waiting or open since); null when it comes after those. */
+  sort_at?: string | null;
   created_at: string;
   updated_at: string;
   contact?: Contact;
@@ -568,6 +573,8 @@ export interface Message {
   sent_at?: string | null;
   delivered_at?: string | null;
   read_at?: string | null;
+  /** A02 (226): when the customer first played a voice message (WhatsApp only; read counts from then too). */
+  played_at?: string | null;
   reply_to_message_id?: string;
   /**
    * Only set when `content_type === 'interactive'` — the stable id of
@@ -1216,6 +1223,18 @@ export interface AutomationLog {
 
 export type QuickReplyKind = 'text' | 'interactive';
 
+/** A library file in a saved reply, as stored when it was added. */
+export interface QuickReplyFile {
+  id: string;
+  url: string;
+  kind: 'image' | 'video' | 'audio' | 'document';
+  filename: string;
+  content_type: string;
+  byte_size: number;
+  /** false: deleted from the library since. Absent otherwise. */
+  available?: false;
+}
+
 export interface QuickReply {
   id: string;
   /** Account tenancy key — shared across all members of the account. */
@@ -1228,6 +1247,10 @@ export interface QuickReply {
   content_text?: string | null;
   /** Set when `kind === 'interactive'`. */
   interactive_payload?: InteractiveMessagePayload | null;
+  /** At most 5, only when `kind === 'text'`. */
+  files?: QuickReplyFile[];
+  /** Set = private: only this member ever receives the row. Null = the whole team. */
+  owner_user_id?: string | null;
   created_at: string;
   updated_at: string;
 }

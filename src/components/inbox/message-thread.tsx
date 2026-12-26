@@ -50,6 +50,7 @@ import { LabelDot } from './label-picker';
 import { PanelIcon } from './panel-icon';
 import type { ConversationNoteView } from './notes/notes-panel';
 import type { SendLocationPayload } from './location-dialog';
+import type { SendContactsPayload } from './contact-card-dialog';
 import { INSTAGRAM_REACTION } from '@/lib/instagram/reaction-emoji';
 import { pauseActive, phoneAppPause } from '@/lib/inbox/pause-state';
 import dynamic from 'next/dynamic';
@@ -76,6 +77,7 @@ import {
   ChevronLeft,
   PanelRight,
   Bell,
+  BellOff,
   StickyNote,
   RotateCcw,
   MoreHorizontal,
@@ -94,10 +96,15 @@ import {
   Hand,
   UserMinus,
   Settings2,
+  Search,
+  FolderOpen,
+  Link2,
+  Loader2,
 } from 'lucide-react';
 import { NotesPanel } from './notes/notes-panel';
 import {
   MESSAGE_ID_ATTRIBUTE,
+  messageElementSelector,
   useJumpToMessage,
 } from './search/use-jump-to-message';
 import { getSessionWindow, latestCustomerMessageAt } from '@/lib/inbox/session';
@@ -117,6 +124,8 @@ import { ChatTasksChip } from '@/components/tasks/chat-tasks-chip';
 import { TaskDialog } from '@/components/tasks/task-dialog';
 import { TicketDialog } from '@/components/customer-tickets/ticket-dialog';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { ChatDeleteDialog, ChatDeleteItems } from './chat-delete';
+import type { ChatDeleteAction } from '@/lib/inbox/chat-delete';
 import { HiddenMessageRow } from './hidden-message-row';
 import { isHiddenMessage } from '@/lib/inbox/hidden-message';
 import { addDays } from '@/lib/analytics/range';
@@ -141,6 +150,15 @@ import { VoiceTranscriptsProvider } from './transcripts/context';
 import { useThreadTranscripts } from './transcripts/use-thread-transcripts';
 import { MessageBubble, messageRetryFromLog, type MessageRetry } from './message-bubble';
 import { MessageActions } from './message-actions';
+import { WhatsAppFormatting } from './chat-tools/formatted-text';
+import { ChatSearchBar } from './chat-tools/chat-search-bar';
+import { StarredPanel } from './chat-tools/starred-panel';
+import { FilesPanel } from './chat-tools/files-panel';
+import { useChatStars } from './chat-tools/use-chat-stars';
+import { chatLink, JUMP_MAX_PAGES } from './chat-tools/chat-tools-api';
+import { forwardRefusal, MAX_FORWARD_MESSAGES } from '@/lib/inbox/forward';
+import { extrasRefusalOf } from '@/lib/inbox/whatsapp-extras';
+import { contactCardsText } from '@/lib/whatsapp/contact-cards';
 import { MediaLightbox } from './media-lightbox';
 import { collectMediaGallery } from '@/lib/media/gallery';
 import {
@@ -150,6 +168,7 @@ import {
 } from './message-composer';
 import { deleteAccountMedia } from '@/lib/storage/upload-media';
 import { TemplatePicker, type TemplateSendValues } from './template-picker';
+import { reportTemplateUsed } from './template-state';
 import { InstagramTemplatePicker, type InstagramTemplate } from './instagram-template-picker';
 import { AiThreadBanner } from './ai-thread-banner';
 import type { InboxFeatures } from './inbox-list-api';
@@ -226,6 +245,15 @@ interface MessageThreadProps {
   instagramHumanAgent?: boolean;
   /** Marked unread from the More menu: the page updates its list and closes the chat (an open chat reads itself). */
   onMarkedUnread?: (conversationId: string) => void;
+  /** A01: the member muted this chat, and the menu's own actions (mute; unread for me closes the chat, as above). */
+  muted?: boolean;
+  onOwnAction?: (action: 'mute' | 'unmute' | 'unread-for-me') => void;
+  /** A01: opens the forward dialog, which outlives this chat; `onEnd` once something was tried and the dialog closed. */
+  onForward?: (messages: Message[], onEnd: () => void) => void;
+  /** A01: grows when a message of this chat was hidden or deleted, so an open Starred or Files panel reads again. */
+  goneRevision?: number;
+  /** A01 225: grows when this chat was cleared, so the search hits and the messages chosen for a forward end. */
+  clearedRevision?: number;
   /** The contact changed here (blocked or unblocked). */
   onContactUpdated?: (contact: Contact) => void;
   /** Fields of the conversation changed here (automation paused or resumed). */
@@ -237,6 +265,9 @@ interface MessageThreadProps {
   /** Stage 5 labels of the open conversation (the More menu's Label submenu; hidden without them). */
   folders?: InboxFolders;
 }
+
+/** A tile's label in the chat menu: as wide as its longest word, so two words go on two lines and nothing is cut. */
+const TILE_LABEL = 'mx-auto w-min max-w-full text-center leading-tight text-balance break-keep break-words';
 
 /** "Today", "Yesterday" or the date, judged and written in the workspace time zone. */
 export function formatDateSeparator(
@@ -374,6 +405,11 @@ export function MessageThread({
   jumpRequest = null,
   instagramHumanAgent = false,
   onMarkedUnread,
+  muted = false,
+  onOwnAction,
+  onForward,
+  goneRevision = 0,
+  clearedRevision = 0,
   onContactUpdated,
   onConversationPatch,
   features,
@@ -411,7 +447,7 @@ export function MessageThread({
   const sessionNow = useSessionClock();
   const tQuote = useTranslations('Inbox.replyQuote');
 
-  const { user, canSendMessages, accountRole } = useAuth();
+  const { user, canSendMessages, accountRole, access } = useAuth();
   // AI assistant features this member can use (suggested replies; summaries live in the contact panel).
   const assist = useAssistAvailability(canSendMessages);
   const [blockOpen, setBlockOpen] = useState(false);
@@ -425,7 +461,27 @@ export function MessageThread({
   // v2.4-j: hide a message from the team (HIDE_MESSAGE_ENABLED); the message Hide asks about, and those shown here.
   const hideOn = workspaceChannels?.hideMessages === true;
   const tHidden = useTranslations('Inbox.hiddenMessage');
+  // A01: the chat tools (INBOX_CHAT_TOOLS_ENABLED) and forwarding (INBOX_FORWARD_ENABLED). Off: nothing below shows or loads.
+  const chatToolsOn = workspaceChannels?.chatTools === true;
+  const forwardOn = workspaceChannels?.forwardMessages === true && canSendMessages;
+  const tTools = useTranslations('ChatTools');
+  // A02: contact cards, stickers and "played" (INBOX_WHATSAPP_EXTRAS_ENABLED), WhatsApp only.
+  const extrasOn = workspaceChannels?.whatsappExtras === true && (conversation?.channel ?? 'whatsapp') === 'whatsapp';
+  const tExtras = useTranslations('Inbox.extras');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [toolPanel, setToolPanel] = useState<'starred' | 'files' | null>(null);
+  /** The messages chosen for a forward; null while none are being chosen. */
+  const [selected, setSelected] = useState<ReadonlySet<string> | null>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const searchButtonRef = useRef<HTMLButtonElement>(null);
+  const selectBarRef = useRef<HTMLDivElement>(null);
+  // The More menu gives the focus back to its button, unless what it opened takes it.
+  const menuOpensTool = useRef(false);
+  const stars = useChatStars(chatToolsOn ? conversation?.id ?? null : null, resyncToken, goneRevision, () => toast.error(tTools('starFailed')));
+  const reloadStars = stars.reload;
   const [hideFor, setHideFor] = useState<Message | null>(null);
+  // A01 225: Clear messages or Delete chat (INBOX_CHAT_DELETE_ENABLED), while its window asks.
+  const [chatDeleteAsked, setChatDeleteAsked] = useState<ChatDeleteAction | null>(null);
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set());
   const tTasks = useTranslations('Tasks');
   const [taskFor, setTaskFor] = useState<string | null>(null);
@@ -726,7 +782,8 @@ export function MessageThread({
     // was disconnected or throttled are otherwise lost.
   }, [conversationId, resyncToken, retryToken]);
 
-  const loadOlder = async () => {
+  /** False: the page could not be read (a jump then stops instead of asking again). */
+  const loadOlder = async (): Promise<false | undefined> => {
     if (
       !conversationId ||
       history?.conversationId !== conversationId ||
@@ -747,7 +804,7 @@ export function MessageThread({
       if (generation !== historyRequestRef.current) return;
       if (error) {
         toast.error(t('historyLoadFailed'));
-        return;
+        return false;
       }
       if (scrollRef.current)
         prependScrollRef.current = {
@@ -763,6 +820,7 @@ export function MessageThread({
     } catch {
       if (generation === historyRequestRef.current)
         toast.error(t('historyLoadFailed'));
+      return false;
     } finally {
       if (generation === historyRequestRef.current) {
         olderRequestRef.current = false;
@@ -771,23 +829,30 @@ export function MessageThread({
     }
   };
 
-  const { jumpTo } = useJumpToMessage({
+  const { jumpTo, cancel: cancelJump, pendingId: jumpPendingId } = useJumpToMessage({
     scrollRef,
     messages,
     hasOlder:
       history?.conversationId === conversationId
         ? (history?.hasOlder ?? false)
         : false,
-    loadOlder,
+    loadOlder: () => loadOlder().then((read) => (chatToolsOn ? read : undefined)),
     loadingOlder,
     ready: !loading && history?.conversationId === conversationId,
-    onNotFound: () => toast.error(tSearch('jumpNotFound')),
+    maxPages: chatToolsOn ? JUMP_MAX_PAGES : undefined,
+    onNotFound: (messageId) => {
+      // The whole chat is loaded, or the message is loaded and not shown: it is gone or hidden, not too far back.
+      const gone = chatToolsOn && (!history?.hasOlder || messages.some((m) => m.id === messageId));
+      toast.error(gone ? tTools('messageUnavailable') : tSearch('jumpNotFound'));
+    },
   });
+  // A jump still loading older pages belongs to the chat it was asked for (runs before the request below, which may be the new chat's).
+  useEffect(() => cancelJump(), [conversationId, cancelJump]);
   useEffect(() => {
     if (jumpRequest) jumpTo(jumpRequest.messageId);
-    // Re-run per request (nonce), not when the hook identity changes.
+    // Re-run per request (nonce; a link's is always 0, so its message too), not when the hook identity changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [jumpRequest?.nonce]);
+  }, [jumpRequest?.nonce, jumpRequest?.messageId]);
 
   const templateNames = useMemo(
     () => templateNamesInMessages(messages).join(','),
@@ -978,9 +1043,22 @@ export function MessageThread({
     return reason && reason.id !== 'no_code' && reason.id !== 'unlisted_code' ? tFailure(`${reason.id}.title`) : null;
   }, [tFailure, threadChannel]);
 
+  // A refused card or sticker says why in the member's language (its codes are not in the failure catalogue).
+  const extrasAnswer = useCallback((answer: Record<string, unknown>) => {
+    const refusal = extrasRefusalOf(answer);
+    return refusal ? { code: refusal, error: tExtras(`refused.${refusal}`) } : answer;
+  }, [tExtras]);
+
+  // The chat on the screen now: a group of files goes on to its own chat after the agent opens another one.
+  const openChatRef = useRef(conversationId);
+  useEffect(() => {
+    openChatRef.current = conversationId;
+  }, [conversationId]);
+
+  // handleSend and handleSendMedia resolve true only when the send worked (A02: the composer stops a group there).
   const handleSend = useCallback(
-    async (text: string, replyToId?: string, aiSuggestionId?: string) => {
-      if (!conversation) return;
+    async (text: string, replyToId?: string, aiSuggestionId?: string, linkPreview?: boolean): Promise<boolean> => {
+      if (!conversation) return false;
 
       const tempId = newTempMessageId();
 
@@ -1009,6 +1087,7 @@ export function MessageThread({
             reply_to_message_id: replyToId,
             // Recorded after the send (accepted or edited); never changes it.
             ...(aiSuggestionId ? { ai_suggestion_id: aiSuggestionId } : {}),
+            ...(linkPreview ? { link_preview: true } : {}),
           }),
         });
 
@@ -1022,26 +1101,28 @@ export function MessageThread({
           // An Instagram send whose outcome is unknown is never shown as failed:
           // it may have been delivered (check Instagram before resending).
           onUpdateMessage(tempId, failedSendUpdate(payload, res.status));
-          return;
+          return false;
         }
 
         // Success — the realtime INSERT event will replace the temp bubble
         // with the real DB row. If realtime hasn't arrived yet, at least
         // flip status to 'sent' so the UI stops showing "sending".
         onUpdateMessage(tempId, confirmedSendUpdate(payload));
+        return true;
       } catch (err) {
         console.error('Failed to send message:', err);
         const reason = err instanceof Error ? err.message : t('networkError');
         toast.error(t('sendFailed', { reason }));
         onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
+        return false;
       }
     },
     [conversation, onNewMessage, onUpdateMessage, plainReason, t]
   );
 
   const handleSendMedia = useCallback(
-    async (payload: SendMediaPayload) => {
-      if (!conversation) return;
+    async (payload: SendMediaPayload): Promise<boolean> => {
+      if (!conversation) return false;
 
       // Documents show their filename in our own bubble (and to the
       // recipient as the Meta caption when no caption was typed); other
@@ -1059,12 +1140,13 @@ export function MessageThread({
         content_type: payload.kind,
         content_text: contentText,
         media_url: payload.mediaUrl,
+        ...(payload.sticker ? { interactive_payload: { sticker: true } as unknown as Message['interactive_payload'] } : {}),
         status: 'sending',
         created_at: new Date().toISOString(),
         reply_to_message_id: payload.replyToId,
       };
-      onNewMessage(optimisticMsg);
-      setReplyTo(null);
+      // The composer has cleared the quote itself: one chosen since is for the next message.
+      if (openChatRef.current === conversation.id) onNewMessage(optimisticMsg);
 
       try {
         const res = await authFetch('/api/whatsapp/send', {
@@ -1072,7 +1154,8 @@ export function MessageThread({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             conversation_id: conversation.id,
-            message_type: payload.kind,
+            message_type: payload.sticker ? 'sticker' : payload.kind,
+            ...(payload.voice ? { voice: true } : {}),
             media_url: payload.mediaUrl,
             content_text: contentText,
             filename: payload.filename,
@@ -1080,38 +1163,38 @@ export function MessageThread({
           }),
         });
 
-        const data = await res.json().catch(() => ({}));
+        const answer = await res.json().catch(() => ({}));
+        const data = payload.sticker ? extrasAnswer(answer) : answer;
 
         if (!res.ok) {
           const reason = plainReason(data, res.status) ?? (data?.message || data?.error || `HTTP ${res.status}`);
           console.error('Failed to send media:', res.status);
           toast.error(t('sendFailed', { reason }));
-          const uncertain = uncertainSendUpdate(data);
-          onUpdateMessage(tempId, failedSendUpdate(data, res.status));
-          // An uncertain Instagram send may have delivered the file: keep it.
-          if (uncertain) return;
+          const update = failedSendUpdate(data, res.status);
+          onUpdateMessage(tempId, update);
+          // Unclear, on any channel: the provider may have taken the message and still read the file, so keep it.
+          if (update.status === 'unknown' || update.failure_reason === 'outcome_unclear') return false;
           // The upload never reached the recipient — GC the orphaned
           // object rather than leaving it in the public bucket forever.
           if (payload.path)
             void deleteAccountMedia(CHAT_MEDIA_BUCKET, payload.path).catch(
               () => {}
             );
-          return;
+          return false;
         }
 
         onUpdateMessage(tempId, confirmedSendUpdate(data));
+        return true;
       } catch (err) {
         console.error('Failed to send media:', err);
         const reason = err instanceof Error ? err.message : t('networkError');
         toast.error(t('sendFailed', { reason }));
+        // No answer: the message may have gone, so the file stays.
         onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
-        if (payload.path)
-          void deleteAccountMedia(CHAT_MEDIA_BUCKET, payload.path).catch(
-            () => {}
-          );
+        return false;
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, plainReason, t]
+    [conversation, extrasAnswer, onNewMessage, onUpdateMessage, plainReason, t]
   );
 
   const handleSendInteractive = useCallback(
@@ -1218,8 +1301,18 @@ export function MessageThread({
     setBlockOpen(false);
     spam.ask(null);
     setHideFor(null);
+    setChatDeleteAsked(null);
     setTaskFor(null);
     setTicketFor(null);
+    setSearchOpen(false);
+    setToolPanel(null);
+    setSelected(null);
+  }
+  const [clearedSeen, setClearedSeen] = useState(clearedRevision);
+  if (clearedSeen !== clearedRevision) {
+    setClearedSeen(clearedRevision);
+    setSearchOpen(false);
+    setSelected(null);
   }
   const handleOpenTemplates = useCallback(() => {
     if (isWebchat) return;
@@ -1326,6 +1419,7 @@ export function MessageThread({
         }
 
         onUpdateMessage(tempId, confirmedSendUpdate(payload));
+        if (workspaceChannels?.composerTools) void reportTemplateUsed(template.id);
       } catch (err) {
         console.error('Failed to send template:', err);
         const reason = err instanceof Error ? err.message : t('networkError');
@@ -1333,7 +1427,7 @@ export function MessageThread({
         onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, plainReason, t]
+    [conversation, onNewMessage, onUpdateMessage, plainReason, t, workspaceChannels?.composerTools]
   );
 
   // Build a quick id → Message map so reply quotes can be rendered without
@@ -1379,10 +1473,10 @@ export function MessageThread({
       setReplyTo({
         id: msg.id,
         authorLabel: authorLabelFor(msg),
-        preview: buildReplyPreview(msg, tQuote),
+        preview: buildReplyPreview(msg, tQuote, extrasOn),
       });
     },
-    [authorLabelFor, tQuote]
+    [authorLabelFor, extrasOn, tQuote]
   );
 
   // Single reaction-set primitive. emoji === "" removes; otherwise adds/swaps.
@@ -1459,11 +1553,13 @@ export function MessageThread({
         onUpdateMessage(message.id, hide ? { hidden_at: new Date().toISOString(), hidden_by: user?.id ?? null } : { hidden_at: null, hidden_by: null });
         if (!hide) setRevealed((prev) => { const next = new Set(prev); next.delete(message.id); return next; });
         toast.success(tHidden(hide ? 'hidden' : 'shown'));
+        // The server leaves hidden messages out of the starred list.
+        reloadStars();
       } catch {
         toast.error(tHidden('failed'));
       }
     },
-    [onUpdateMessage, tHidden, user?.id]
+    [onUpdateMessage, tHidden, user?.id, reloadStars]
   );
 
   const handleAssignChange = useCallback(
@@ -1523,6 +1619,43 @@ export function MessageThread({
       }
     },
     [conversation, onNewMessage, onUpdateMessage, plainReason, t]
+  );
+
+  // Contact cards (A02, 244), optimistic like a place.
+  const handleSendContacts = useCallback(
+    async ({ contacts, cards }: SendContactsPayload, replyToId?: string) => {
+      if (!conversation) return;
+      const tempId = newTempMessageId();
+      onNewMessage({
+        id: tempId,
+        conversation_id: conversation.id,
+        sender_type: 'agent',
+        content_type: 'interactive',
+        content_text: contactCardsText(cards) ?? undefined,
+        interactive_payload: { contacts: cards } as unknown as Message['interactive_payload'],
+        status: 'sending',
+        created_at: new Date().toISOString(),
+        reply_to_message_id: replyToId,
+      });
+      try {
+        const res = await authFetch('/api/whatsapp/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ conversation_id: conversation.id, message_type: 'contacts', contacts, reply_to_message_id: replyToId }),
+        });
+        const payload = extrasAnswer(await res.json().catch(() => ({})));
+        if (!res.ok) {
+          toast.error(t('sendFailed', { reason: plainReason(payload, res.status) ?? String(payload?.error || `HTTP ${res.status}`) }));
+          onUpdateMessage(tempId, failedSendUpdate(payload, res.status));
+          return;
+        }
+        onUpdateMessage(tempId, confirmedSendUpdate(payload));
+      } catch (err) {
+        toast.error(t('sendFailed', { reason: err instanceof Error ? err.message : t('networkError') }));
+        onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
+      }
+    },
+    [conversation, extrasAnswer, onNewMessage, onUpdateMessage, plainReason, t]
   );
 
   // More menu: mark unread. An open chat reads itself, so the page closes it too.
@@ -1717,6 +1850,62 @@ export function MessageThread({
     id: p.user_id,
     name: p.full_name || '',
   }));
+  const closeToolPanel = () => {
+    setToolPanel(null);
+    moreRef.current?.focus();
+  };
+  const openToolPanel = (panel: 'starred' | 'files') => {
+    menuOpensTool.current = true;
+    setNotesOpen(false);
+    setToolPanel(panel);
+  };
+  // A01: jump from the search bar, the starred list or the files. Nothing may cover the message it leads to.
+  const jumpInChat = (messageId: string) => {
+    notesOnly.showAll();
+    if (toolPanel && !window.matchMedia('(min-width: 640px)').matches) closeToolPanel();
+    jumpTo(messageId);
+  };
+  const closeSearch = () => {
+    setSearchOpen(false);
+    // The header's search button is hidden in a narrow thread, where the menu opened the bar.
+    (searchButtonRef.current?.offsetParent ? searchButtonRef.current : moreRef.current)?.focus();
+  };
+  const copyLink = async (messageId?: string) => {
+    try {
+      await navigator.clipboard.writeText(chatLink(window.location.origin, conversation.id, messageId));
+      toast.success(tTools('linkCopied'));
+    } catch {
+      toast.error(tTools('linkCopyFailed'));
+    }
+  };
+  const refusalOf = (message: Message): string | undefined => {
+    if (isTempMessage(message)) return tTools('forward.refusal.sending');
+    const refusal = forwardRefusal(message, extrasOn);
+    return refusal ? tTools(`forward.refusal.${refusal}`) : undefined;
+  };
+  const toggleSelected = (messageId: string) =>
+    setSelected((prev) => {
+      if (!prev) return prev;
+      const next = new Set(prev);
+      if (!next.delete(messageId) && next.size < MAX_FORWARD_MESSAGES) next.add(messageId);
+      return next;
+    });
+  const startForward = (message: Message) => {
+    setSelected(new Set([message.id]));
+    // The message's own menu is gone while messages are chosen.
+    requestAnimationFrame(() => selectBarRef.current?.focus());
+  };
+  const endForward = () => {
+    const first = messages.find((m) => selected?.has(m.id))?.id;
+    setSelected(null);
+    // Back to the menu of the message the forward started from, or the chat's own menu.
+    requestAnimationFrame(() => {
+      const button = first ? scrollRef.current?.querySelector<HTMLElement>(`${messageElementSelector(first)} [data-message-more]`) : null;
+      (button ?? moreRef.current)?.focus({ preventScroll: true });
+    });
+  };
+  // A message hidden or erased since it was chosen is not sent.
+  const chosenMessages = selected ? messages.filter((m) => selected.has(m.id) && !refusalOf(m)) : [];
 
   return (
     // `min-w-0` is load-bearing: the page already puts min-w-0 on the
@@ -1727,6 +1916,7 @@ export function MessageThread({
     // clipped and the hover toolbar overlaps the Tags panel. Letting the
     // root shrink lets the bubbles' break-words / max-w caps apply.
     // Issue #257.
+    <WhatsAppFormatting value={chatToolsOn && threadChannel === 'whatsapp'}>
     <div className={cn('flex min-w-0 flex-1 flex-col', THREAD_BG_CLASSES)} data-thread-channel={threadChannel} data-support-redact="">
       {/* One-line header. The thread is a size container, so what shows depends on
           the room the thread actually has (the list and contact panel take their
@@ -1940,6 +2130,24 @@ export function MessageThread({
 
           {tasksOn && <ChatTasksChip key={conversation.id} conversationId={conversation.id} canWrite={canTask} />}
 
+          {chatToolsOn && (
+            <button
+              ref={searchButtonRef}
+              type="button"
+              onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
+              aria-expanded={searchOpen}
+              aria-label={tTools('search.open')}
+              title={tTools('search.open')}
+              data-thread-search
+              className={cn(
+                'hover:bg-muted hover:text-foreground hidden size-9 items-center justify-center rounded-lg transition-colors duration-150 @xl:inline-flex',
+                searchOpen ? 'bg-muted text-foreground' : 'text-muted-foreground'
+              )}
+            >
+              <Search className="h-4 w-4" aria-hidden />
+            </button>
+          )}
+
           {/* Contact details panel (on small screens tap the contact's name instead). */}
           {onToggleContactPanel && (
             <button
@@ -1961,6 +2169,7 @@ export function MessageThread({
           {/* Everything else, in one menu: label, mark unread, remind, pause automation, status, view options. */}
           <DropdownMenu>
             <DropdownMenuTrigger
+              ref={moreRef}
               aria-label={t('moreActions')}
               title={t('moreActions')}
               data-thread-more
@@ -1975,20 +2184,27 @@ export function MessageThread({
                 Resolve and Assign sit in the header; the chat updates live, so there is no Refresh. */}
             <DropdownMenuContent
               align="end"
-              className="border-border bg-popover w-64 p-1.5 slim-scroll [&_[role=menuitem]]:min-h-8 [&_[role=menuitem]]:gap-2.5 [&_[role=menuitem]]:font-medium [&_[role=separator]]:my-1"
+              finalFocus={chatToolsOn ? () => {
+                const keep = menuOpensTool.current;
+                menuOpensTool.current = false;
+                // A function always gets its way, so someone already typing elsewhere (a note) must be left alone here.
+                const at = document.activeElement;
+                return !keep && (!at || at === document.body || !!at.closest('[role=menu]'));
+              } : undefined}
+              className="border-border bg-popover w-max min-w-64 max-w-72 p-1.5 slim-scroll [&_[role=menuitem]]:min-h-8 [&_[role=menuitem]]:gap-2.5 [&_[role=menuitem]]:font-medium [&_[role=separator]]:my-1"
             >
               {(folders || canSendMessages) && (
-                <div className="grid grid-cols-[repeat(4,auto)] pb-0.5">
+                <div className="grid grid-cols-[repeat(4,auto)] gap-x-1 pb-0.5">
                   {folders && (
                     <DropdownMenuItem
                       onClick={() => void toggleFavourite()}
                       aria-label={isFavourite ? tFavourites('remove') : tFavourites('add')}
                       title={isFavourite ? tFavourites('remove') : tFavourites('add')}
                       data-thread-favourite
-                      className="min-w-0 flex-col justify-center gap-1! px-0! py-1.5 text-[11px] font-medium!"
+                      className="min-w-0 flex-col justify-start gap-1! px-0! py-1.5 text-[11px] font-medium!"
                     >
                       <PanelIcon icon={Star} tone="amber" className={cn('size-8 rounded-lg', isFavourite && '[&_svg]:fill-current')} />
-                      <span className="w-full truncate text-center">{t('tileFavourite')}</span>
+                      <span className={TILE_LABEL}>{t('tileFavourite')}</span>
                     </DropdownMenuItem>
                   )}
                   {canSendMessages && (
@@ -1997,10 +2213,10 @@ export function MessageThread({
                       disabled={busyAction}
                       aria-label={t('markUnread')}
                       title={t('markUnread')}
-                      className="min-w-0 flex-col justify-center gap-1! px-0! py-1.5 text-[11px] font-medium!"
+                      className="min-w-0 flex-col justify-start gap-1! px-0! py-1.5 text-[11px] font-medium!"
                     >
                       <PanelIcon icon={Mail} tone="blue" className="size-8 rounded-lg" />
-                      <span className="w-full truncate text-center">{t('tileUnread')}</span>
+                      <span className={TILE_LABEL}>{t('tileUnread')}</span>
                     </DropdownMenuItem>
                   )}
                   {canSendMessages && (
@@ -2009,10 +2225,10 @@ export function MessageThread({
                       aria-label={tReminders('add')}
                       title={tReminders('add')}
                       data-thread-remind
-                      className="min-w-0 flex-col justify-center gap-1! px-0! py-1.5 text-[11px] font-medium!"
+                      className="min-w-0 flex-col justify-start gap-1! px-0! py-1.5 text-[11px] font-medium!"
                     >
                       <PanelIcon icon={Bell} tone="violet" className="size-8 rounded-lg" />
-                      <span className="w-full truncate text-center">{t('tileRemind')}</span>
+                      <span className={TILE_LABEL}>{t('tileRemind')}</span>
                     </DropdownMenuItem>
                   )}
                   {canSendMessages && (
@@ -2021,10 +2237,10 @@ export function MessageThread({
                       disabled={busyAction}
                       aria-label={automationPaused ? t('resumeAutomation') : t('pauseAutomation')}
                       title={automationPaused ? t('resumeAutomation') : t('pauseAutomation')}
-                      className="min-w-0 flex-col justify-center gap-1! px-0! py-1.5 text-[11px] font-medium!"
+                      className="min-w-0 flex-col justify-start gap-1! px-0! py-1.5 text-[11px] font-medium!"
                     >
                       <PanelIcon icon={automationPaused ? PlayCircle : PauseCircle} tone="orange" className="size-8 rounded-lg" />
-                      <span className="w-full truncate text-center">{automationPaused ? t('tileResume') : t('tilePause')}</span>
+                      <span className={TILE_LABEL}>{automationPaused ? t('tileResume') : t('tilePause')}</span>
                     </DropdownMenuItem>
                   )}
                 </div>
@@ -2055,6 +2271,39 @@ export function MessageThread({
                   </DropdownMenuSub>
                 </>
               )}
+              {chatToolsOn && (
+                <>
+                  <DropdownMenuSeparator className="bg-border" />
+                  <DropdownMenuItem onClick={() => { menuOpensTool.current = true; setSearchOpen(true); }} className="text-sm" data-thread-tool="search">
+                    <PanelIcon icon={Search} tone="blue" />
+                    {tTools('search.open')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => openToolPanel('starred')} className="text-sm" data-thread-tool="starred">
+                    <PanelIcon icon={Star} tone="amber" />
+                    {tTools('starred')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => openToolPanel('files')} className="text-sm" data-thread-tool="files">
+                    <PanelIcon icon={FolderOpen} tone="green" />
+                    {tTools('files.title')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => void copyLink()} className="text-sm" data-thread-tool="link">
+                    <PanelIcon icon={Link2} tone="slate" />
+                    {tTools('copyLink')}
+                  </DropdownMenuItem>
+                  {onOwnAction && (
+                    <>
+                      <DropdownMenuItem onClick={() => onOwnAction('unread-for-me')} className="text-sm" data-thread-tool="unread-for-me">
+                        <PanelIcon icon={Mail} tone="blue" />
+                        {tTools('list.unreadForMe')}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => onOwnAction(muted ? 'unmute' : 'mute')} className="text-sm" data-thread-tool="mute">
+                        <PanelIcon icon={muted ? Bell : BellOff} tone="violet" />
+                        {tTools(muted ? 'list.unmute' : 'list.mute')}
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </>
+              )}
               <DropdownMenuSeparator className="bg-border" />
               <DropdownMenuGroup>
                 <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-xs font-semibold">{t('menuView')}</DropdownMenuLabel>
@@ -2062,7 +2311,7 @@ export function MessageThread({
                   <PanelIcon icon={hideSystem ? Eye : EyeOff} tone="slate" />
                   {hideSystem ? t('showSystemEvents') : t('hideSystemEvents')}
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setNotesOpen((open) => !open)} className="text-sm">
+                <DropdownMenuItem onClick={() => { setToolPanel(null); setNotesOpen((open) => !open); }} className="text-sm">
                   <PanelIcon icon={StickyNote} tone="amber" />
                   {notesOpen ? t('hideNotes') : t('showNotes')}
                 </DropdownMenuItem>
@@ -2106,10 +2355,16 @@ export function MessageThread({
                   )}
                 </>
               )}
+              {/* `access`: a member with a custom role, who never gets these. */}
+              {workspaceChannels?.chatDelete && isAdmin && !access && <ChatDeleteItems onAsk={setChatDeleteAsked} />}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </div>
+
+      {chatToolsOn && searchOpen && (
+        <ChatSearchBar key={`search-${conversation.id}`} conversationId={conversation.id} onJump={jumpInChat} onClose={closeSearch} />
+      )}
 
       {/* Banners at the top of the chat: blocked, the follow-up reminder, automation paused. */}
       <div className="flex shrink-0 flex-col" data-thread-banners data-support-area="inbox.thread.banners">
@@ -2195,9 +2450,21 @@ export function MessageThread({
       <div
         className={cn(
           'min-w-0 flex-1 flex-col',
-          notesOpen ? 'hidden sm:flex' : 'flex'
+          notesOpen || (chatToolsOn && toolPanel) ? 'hidden sm:flex' : 'flex'
         )}
       >
+      {/* A message far back: its older pages are still loading. */}
+      {chatToolsOn && jumpPendingId && !loading && loadFailedFor !== conversationId && !messagesById.has(jumpPendingId) && (
+        <div className="relative z-10 h-0">
+          <div role="status" data-jump-pending className="border-border bg-popover text-popover-foreground absolute inset-x-0 top-2 mx-auto flex w-fit max-w-[90%] items-center gap-2 rounded-full border ps-3 text-xs shadow-md">
+            <Loader2 className="text-primary size-3.5 shrink-0 animate-spin" aria-hidden />
+            <span className="min-w-0 truncate">{tTools('finding')}</span>
+            <button type="button" onClick={cancelJump} className="text-primary hover:bg-muted rounded-full px-3 py-1.5 font-medium focus-visible:outline-2 pointer-coarse:min-h-11">
+              {tTools('stop')}
+            </button>
+          </div>
+        </div>
+      )}
       {showNotesOnly && <NotesOnlyBar onShowAll={notesOnly.showAll} />}
       {/* Messages Area */}
       <div
@@ -2205,6 +2472,9 @@ export function MessageThread({
         onScroll={(e) => {
           followBottomRef.current = isNearBottom(e.currentTarget);
         }}
+        onKeyDown={selected ? (e) => {
+          if (e.key === 'Escape') endForward();
+        } : undefined}
         className="studio-messages flex-1 overflow-y-auto px-3 py-5 @2xl:px-6"
         data-support-area="inbox.thread.messages"
       >
@@ -2290,7 +2560,7 @@ export function MessageThread({
                             parent.sender_type === 'bot'
                               ? t('me')
                               : safeName(contact?.name) || contact?.phone || t('unknown'),
-                          preview: buildReplyPreview(parent, tQuote),
+                          preview: buildReplyPreview(parent, tQuote, extrasOn),
                         }
                       : null;
                     const msgReactions = reactionsByMessageId.get(msg.id);
@@ -2365,6 +2635,18 @@ export function MessageThread({
                         onCreateTask={tasksOn && canTask && !msg.id.startsWith('temp-') ? () => setTaskFor(msg.id) : undefined}
                         onCreateTicket={ticketsOn && canTask && !msg.id.startsWith('temp-') ? () => setTicketFor(msg.id) : undefined}
                         onHide={hideOn && canSendMessages && !msg.id.startsWith('temp-') && !hidden ? () => setHideFor(msg) : undefined}
+                        tools={(chatToolsOn || forwardOn) && !isTempMessage(msg) ? {
+                          star: chatToolsOn && !hidden ? { on: stars.ids.has(msg.id), onToggle: () => (stars.ids.has(msg.id) ? stars.unstar(msg.id) : stars.star(msg)) } : undefined,
+                          onCopyLink: chatToolsOn ? () => void copyLink(msg.id) : undefined,
+                          onForward: forwardOn && !forwardRefusal(msg, extrasOn) ? () => startForward(msg) : undefined,
+                        } : undefined}
+                        selection={selected ? {
+                          checked: selected.has(msg.id),
+                          label: tTools('forward.select', { text: buildReplyPreview(msg, tQuote, extrasOn).slice(0, 80) }),
+                          refusal: refusalOf(msg),
+                          full: selected.size >= MAX_FORWARD_MESSAGES,
+                          onToggle: () => toggleSelected(msg.id),
+                        } : undefined}
                       >
                         {isInstagram ? (
                           <MessageBubble
@@ -2376,6 +2658,7 @@ export function MessageThread({
                             onOpenMedia={handleMediaChange}
                             channel={threadChannel}
                             receipt={msg.id === lastOutgoingId}
+                            starred={stars.ids.has(msg.id)}
                             retry={retryMap?.get(msg.id) ?? (msg.message_id ? retryMap?.get(msg.message_id) : undefined)}
                             wrapped
                           />
@@ -2390,6 +2673,8 @@ export function MessageThread({
                             onToggleReaction={handlePillToggle}
                             onOpenMedia={handleMediaChange}
                             channel={threadChannel}
+                            starred={stars.ids.has(msg.id)}
+                            extras={extrasOn}
                             onSendTemplate={canSendMessages && !contactBlocked ? handleOpenTemplates : undefined}
                             onRetry={canSendMessages && !contactBlocked ? handleRetry : undefined}
                             resent={msg.status === 'failed' && hasNewerCopy(msg, messages, threadChannel)}
@@ -2406,6 +2691,29 @@ export function MessageThread({
           </div>
         )}
       </div>
+
+      {/* A01: choosing messages to forward. */}
+      {selected && (
+        <div
+          ref={selectBarRef}
+          role="toolbar"
+          tabIndex={-1}
+          aria-label={tTools('forward.title')}
+          data-forward-bar
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') endForward();
+          }}
+          className="border-border bg-card flex shrink-0 items-center gap-2 border-t px-3 py-2 outline-none @md:px-4"
+        >
+          <span role="status" className="min-w-0 flex-1 truncate text-[13px] font-medium tabular-nums">
+            {tTools('forward.selected', { count: chosenMessages.length, max: MAX_FORWARD_MESSAGES })}
+          </span>
+          <Button type="button" variant="outline" size="sm" onClick={endForward}>{t('cancel')}</Button>
+          <Button type="button" size="sm" disabled={chosenMessages.length === 0} onClick={() => onForward?.(chosenMessages, endForward)}>
+            {tTools('forward.action')}
+          </Button>
+        </div>
+      )}
 
       {/* An opted-out customer: say what is still allowed before anyone types. */}
       {!isInstagram && !isWebchat && <OptedOutBanner contact={contact} />}
@@ -2438,6 +2746,7 @@ export function MessageThread({
             }}
           />}
         sessionExpired={sessionExpired}
+        composerTools={workspaceChannels?.composerTools === true}
         onSend={handleSend}
         onSendMedia={handleSendMedia}
         onSendInteractive={handleSendInteractive}
@@ -2451,6 +2760,8 @@ export function MessageThread({
         assistSuggest={canSendMessages && (assist?.suggest.ok ?? false)}
         onAddNote={threadNotes.add}
         onSendLocation={isInstagram || isWebchat ? undefined : (location, replyToId) => void handleSendLocation(location, replyToId)}
+        onSendContacts={extrasOn ? (payload, replyToId) => void handleSendContacts(payload, replyToId) : undefined}
+        customerTyping={workspaceChannels?.customerTyping === true && !isWebchat}
         remindersInBanner
         contact={contact}
       />}
@@ -2470,6 +2781,20 @@ export function MessageThread({
             onClose={() => setNotesOpen(false)}
           />
         </aside>
+      )}
+      {chatToolsOn && toolPanel === 'starred' && (
+        <StarredPanel
+          rows={stars.rows}
+          status={stars.status}
+          contactLabel={contactDisplayName}
+          onRetry={stars.reload}
+          onOpen={jumpInChat}
+          onUnstar={stars.unstar}
+          onClose={closeToolPanel}
+        />
+      )}
+      {chatToolsOn && toolPanel === 'files' && (
+        <FilesPanel key={`files-${conversation.id}`} conversationId={conversation.id} revision={goneRevision} contactLabel={contactDisplayName} onShowInChat={jumpInChat} onClose={closeToolPanel} />
       )}
       </div>
 
@@ -2517,9 +2842,11 @@ export function MessageThread({
           if (target) await changeHidden(target, true);
         }}
       />
+      <ChatDeleteDialog conversationId={conversation.id} action={chatDeleteAsked} onClose={() => setChatDeleteAsked(null)} />
       <ConfirmDialog open={blockOpen} onOpenChange={setBlockOpen} destructive title={t('blockTitle', { name: displayName })}
         body={t('blockBody')} confirmLabel={t('blockConfirm')} onConfirm={() => setBlocked(true)} />
     </div>
+    </WhatsAppFormatting>
   );
 }
 

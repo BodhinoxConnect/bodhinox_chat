@@ -70,6 +70,8 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   section('instagram', 'Instagram', ['dm', 'comments', 'meta', 'ig', 'channels', 'turn on', 'turn off']),
   // Website chat (WEBCHAT_ENABLED): the settings page hides the section, and so this entry, while the switch is off.
   section('webchat', 'Website chat', ['web chat', 'live chat', 'widget', 'website', 'embed']),
+  // SMS (NEXT_PUBLIC_SMS_ENABLED): hidden by the settings page in the same way.
+  section('sms', 'SMS', ['text message', 'dlt', 'exotel', 'sender', 'header', 'entity id', 'template']),
   section('members', 'Team', ['team members', 'users', 'invite', 'roles', 'admin', 'agent', 'seats', 'teams']),
   // Custom roles (CUSTOM_ROLES_ENABLED): the settings page hides the section, and so this entry, while the switch is off.
   section('roles', 'Roles', ['custom role', 'permissions', 'access', 'billing admin', 'features'], 'manage-members'),
@@ -138,6 +140,7 @@ export const RELATED_SETTINGS: Partial<Record<SettingsIndexSection, readonly str
   assignment: ['routing', 'assignment-mode', 'visibility', 'automation-pause'],
   whatsapp: ['templates', 'whatsapp-numbers', 'instagram'],
   webchat: ['whatsapp', 'instagram'],
+  sms: ['whatsapp', 'needs-review'],
   templates: ['whatsapp', 'quick-replies', 'media'],
   'quick-replies': ['inbox', 'templates', 'media'],
   ai: ['ai-channels', 'ai-knowledge', 'ai-usage', 'ai-setup'],

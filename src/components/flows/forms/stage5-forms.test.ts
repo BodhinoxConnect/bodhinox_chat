@@ -104,6 +104,14 @@ describe("condition subjects", () => {
     expect(conditionSubjectsFor("instagram")).toEqual([...BASE_SUBJECTS, "ig_profile", "system", "segment", "link_click", "workspace_field", "sequence"]);
   });
 
+  it("offers new or returning customer with the A05 switch, never on website chat", () => {
+    expect(conditionSubjectsFor("whatsapp", true)).toEqual([...BASE_SUBJECTS, "system"]);
+    expect(conditionSubjectsFor("instagram", true)).toEqual(conditionSubjectsFor("instagram"));
+    expect(conditionSubjectsFor("webchat", true)).toEqual(BASE_SUBJECTS);
+    expect(ruleForSubject("system", "whatsapp")).toEqual({ subject: "system", subject_key: "returning", operator: "equals", value: "true" });
+    expect(operatorsFor("system", "returning")).toEqual(["equals"]);
+  });
+
   it("groups the picker as Recommended, General filters and System fields", () => {
     expect(groupSubjects(conditionSubjectsFor("instagram"))).toEqual([
       { group: "recommended", subjects: ["tag", "contact_field", "ig_profile"] },
