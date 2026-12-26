@@ -130,8 +130,8 @@ type Plan =
   | { kind: 'sweep'; connectionId: string; generation: number }
   | { kind: 'patch'; connectionId: string; generation: number }
   /**
-   * `verify`: an earlier try may have made this very event, so look before creating. `adopt`: the booking has a Meet link but
-   * its event row went with a connection, so the event with that link may still be there, under any generation.
+   * `verify`: an earlier try may have made this very event, so look before creating. `adopt`: the event row of a
+   * Google Meet booking went with a connection, so its event may still be there, under any generation.
    */
   | { kind: 'create'; connectionId: string; generation: number; verify: boolean; adopt: boolean }
   /** The event is right and still needs its Google Meet link. */
@@ -146,6 +146,8 @@ const meetWanted = (s: Snapshot): boolean => s.meet && s.status === 'confirmed' 
 /** The customer has no link, or staff asked for a new one. */
 const meetMissing = (s: Snapshot): boolean => meetWanted(s) && (s.meeting_url === null || s.meet_state === 'pending');
 
+/** Of these, the answers that say this calendar has no room for the booking. Any other refusal may be about one call only. */
+const NO_ROOM = new Set(['meet_permission', 'meet_refused', 'other_meeting']);
 /** Google said no, and will again: only "Try again" on the booking, or connecting the calendar again, starts a new try. */
 const MEET_REFUSED = /^(meet_permission|meet_refused|other_meeting|http_4(?!29)\d\d)$/;
 
@@ -172,7 +174,8 @@ export function decide(s: Snapshot, sweep = false): Plan {
   if (!keep) return { kind: 'none' };
   const connectionId = s.connection_id as string;
   // An event that is taken back takes its link along, so a link without a written event is one from an earlier connection.
-  const adopt = s.meet_url !== null;
+  // Just connected: an event whose link was refused may be left too. A booking from a colleague has no first generation here to find it by.
+  const adopt = s.meet_url !== null || (sweep && s.meet);
   if (!live) return { kind: 'create', connectionId, generation: s.event_id === null ? 0 : (s.generation ?? 0) + 1, verify: false, adopt };
   const generation = s.generation ?? 0;
   // No answer was ever saved for this event id: the first create failed or its answer was lost.
@@ -605,7 +608,7 @@ async function runPass(accountId: string, payload: CalendarSyncPayload, first: b
       // "Too many calls" can come as a 403 too: with a code of its own it is not taken for a refusal, and a later change tries again.
       const code = retry && plain === 'http_403' ? 'rate_limited' : plain;
       console.warn('[google calendar] Meet link not made', { code });
-      await writeMeetFailure(w, code, !retry || lastAttempt, !retry);
+      await writeMeetFailure(w, code, !retry || lastAttempt, NO_ROOM.has(code));
       if (retry && !lastAttempt) throw new CalendarSyncRetry(code);
       return false;
     }
