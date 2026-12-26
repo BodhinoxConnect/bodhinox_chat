@@ -491,7 +491,6 @@ describe.skipIf(!fixtureDatabaseUrls())('A time where each person is, on Postgre
     const began = performance.now();
     await work(id, '2027-06-01T00:00:00Z');
     await work(id, '2027-06-01T09:00:00Z');
-    console.info(`two passes in ${Math.round(performance.now() - began)} ms`);
     expect(performance.now() - began).toBeLessThan(20_000);
     expect(accepted.map((a) => a.to).sort()).toEqual([...targets].sort());
     expect((await campaign(id)).waiting_until).toEqual(new Date('2027-06-02T04:30:00Z'));
@@ -514,7 +513,7 @@ describe.skipIf(!fixtureDatabaseUrls())('A time where each person is, on Postgre
     await work(id, '2027-06-01T10:00:00Z');
     await pass(id, '2027-06-01T10:00:00Z');
     const [{ left }] = await q("SELECT count(*)::int AS left FROM broadcast_recipients WHERE broadcast_id=$1 AND status='pending' AND send_after IS NULL", [id]);
-    console.info(`planned in ${Math.round(performance.now() - planning)} ms`);
+    expect(performance.now() - planning).toBeLessThan(60_000);
     expect(left).toBe(0);
     await q('DELETE FROM broadcast_recipients WHERE broadcast_id=ANY($1::uuid[]) AND contact_id IS NULL', [[id, other.id]]);
   });
