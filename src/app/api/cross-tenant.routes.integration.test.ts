@@ -106,6 +106,7 @@ const CRM_ON = { CRM_HUBSPOT_ENABLED: 'true', CRM_HUBSPOT_CLIENT_ID: 'test-clien
 const RICH_REPLIES_ON = { AI_RICH_REPLIES_ENABLED: 'true' };
 // Inbox writing tools (A02): files in saved replies and template stars answer 404 while the switch is off.
 const COMPOSER_ON = { INBOX_COMPOSER_TOOLS_ENABLED: 'true' };
+const TYPING_ON = { INBOX_CUSTOMER_TYPING_ENABLED: 'true' };
 const INCOMING_HOOKS_ON = { INCOMING_HOOKS_ENABLED: 'true' };
 const EXTERNAL_BOOKINGS_ON = { EXTERNAL_BOOKINGS_ENABLED: 'true' };
 const CHAT_LINKS_ON = { CHAT_SOURCE_TRACKING_ENABLED: 'true' };
@@ -198,6 +199,8 @@ export const CASES: Case[] = [
   { route: 'inbox/whatsapp-block', method: 'POST', params: () => ({}), env: BLOCK_ON, body: (_a, b) => ({ conversation_id: b.conversationId, action: 'unblock' }) },
   // Inbox More menu: another workspace's conversation cannot be marked unread or exported.
   { route: 'conversations/[id]/unread', method: 'POST', params: id('conversationId'), body: () => ({ unread: true }) },
+  // A02: the customer of another workspace's chat never sees typing.
+  { route: 'conversations/[id]/typing', method: 'POST', params: id('conversationId'), env: TYPING_ON },
   { route: 'conversations/[id]/unread', method: 'POST', params: id('conversationId'), body: () => ({ unread: false }), as: 'agent' },
   // v3.0-a: another workspace's conversation cannot be resolved, archived or taken out of the archive.
   { route: 'conversations/[id]/resolve', method: 'POST', params: id('conversationId'), env: { RESOLVE_HANDBACK_ENABLED: 'true' } },
