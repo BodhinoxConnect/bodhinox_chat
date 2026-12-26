@@ -24,6 +24,7 @@ import type { MessageTemplate, TemplateKind } from '@/types';
 import { getT } from '@/lib/i18n/translate';
 import { ONE_TIME_CODE_LIMITS, readOneTimeCode, type OneTimeCode } from '@/lib/flows/one-time-code-config';
 import { extractVariableIndices, templateKindOf } from './template-validators';
+import { isProductTemplateKind, readCampaignProducts, type CampaignProducts } from './product-templates';
 import {
   AUTH_CODE_MAX_LENGTH,
   type CarouselCardSendParams,
@@ -81,8 +82,11 @@ export function templateNamedPlaceholders(template: CheckedTemplate): string[] {
 export function templateSendRefusal(
   template: CheckedTemplate | null | undefined,
   surface: TemplateSendSurface,
+  /** Only createCampaign and the wizard, with products to choose, set this; every other sender refuses product templates. */
+  options: { products?: boolean } = {},
 ): string | null {
   if (!template) return null;
+  if (isProductTemplateKind(template.template_kind) && !(surface === 'campaign' && options.products)) return t('productsOnlyCampaign');
   if (templateKindOf(template) === 'authentication' && !AUTH_SURFACES.has(surface)) {
     return t('authOnlyInbox');
   }
@@ -408,6 +412,8 @@ export interface CampaignSendExtras {
   oneTimeCode?: OneTimeCode;
   /** Carousel cards by position; an empty entry keeps the template's own card. */
   cards?: CampaignCardExtras[];
+  /** Product templates (backlog 75): the same products for everybody, checked again before each batch. */
+  products?: CampaignProducts;
 }
 
 function cardExtras(v: unknown, i: number): CampaignCardExtras {
@@ -464,6 +470,11 @@ export function parseCampaignSendExtras(
       if (list.length > MAX_CARDS) fail('tooManyValues', { field: 'cards', max: MAX_CARDS });
       out.cards = list.map(cardExtras);
     }
+    if (r.products != null) {
+      const products = readCampaignProducts(r.products);
+      if (!products) return { ok: false, error: t('productsInvalid') };
+      out.products = products;
+    }
     return { ok: true, value: out };
   } catch (err) {
     if (err instanceof ParamError) return { ok: false, error: err.message };
@@ -488,6 +499,8 @@ export function storedCampaignSendExtras(raw: unknown): CampaignSendExtras {
   if (Array.isArray(raw.cards)) {
     try { out.cards = raw.cards.slice(0, MAX_CARDS).map(cardExtras); } catch { /* malformed stored cards are dropped */ }
   }
+  const products = readCampaignProducts(raw.products);
+  if (products) out.products = products;
   return out;
 }
 

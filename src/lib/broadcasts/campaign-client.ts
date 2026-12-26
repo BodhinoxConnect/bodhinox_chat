@@ -8,6 +8,7 @@ import type { AbHoldoutChoice, LinkTags } from '@/lib/broadcast-create';
 import type { OrderListItem } from '@/lib/commerce/orders';
 import type { CampaignCostStatus, WorkspaceCost } from './cost-cap-flag';
 import type { MissingValueMode } from './personalise-flag';
+import type { CampaignProductChoice } from './campaign-products';
 
 export interface InstagramAudienceCount {
   onInstagram: number;
@@ -138,9 +139,11 @@ export interface CampaignPersonalise {
   mediaPerPerson: boolean;
   /** One discount code per person (backlog 341); admins only. */
   oneTimeCodes: boolean;
+  /** Campaigns with product templates (backlog 75). */
+  productTemplates: boolean;
 }
 
-/** null when both are off (404) or it could not be read: the wizard then shows nothing new. */
+/** null when all are off (404) or it could not be read: the wizard then shows nothing new. */
 export async function fetchCampaignPersonalise(): Promise<CampaignPersonalise | null> {
   const read = () => authFetch('/api/broadcasts/personalise', { cache: 'no-store' });
   try {
@@ -148,11 +151,20 @@ export async function fetchCampaignPersonalise(): Promise<CampaignPersonalise | 
     // Once more after a network or server error; 404 means switched off.
     if (!response || response.status >= 500) response = await read();
     if (!response.ok) return null;
-    const body = await response.json() as { fallback_values?: boolean; media_per_person?: boolean; one_time_codes?: boolean };
-    return { fallbackValues: body.fallback_values === true, mediaPerPerson: body.media_per_person === true, oneTimeCodes: body.one_time_codes === true };
+    const body = await response.json() as { fallback_values?: boolean; media_per_person?: boolean; one_time_codes?: boolean; product_templates?: boolean };
+    return { fallbackValues: body.fallback_values === true, mediaPerPerson: body.media_per_person === true, oneTimeCodes: body.one_time_codes === true,
+      productTemplates: body.product_templates === true };
   } catch {
     return null;
   }
+}
+
+/** The products a campaign from this number can show (backlog 75); none given is the default number. */
+export async function fetchCampaignProducts({ q, whatsappConfigId }: { q: string; whatsappConfigId?: string }): Promise<{ products: CampaignProductChoice[] }> {
+  const params = new URLSearchParams({ q, ...(whatsappConfigId ? { whatsapp_config_id: whatsappConfigId } : {}) });
+  const res = await authFetch(`/api/broadcasts/products?${params}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`products ${res.status}`);
+  return await res.json() as { products: CampaignProductChoice[] };
 }
 
 /** Save pasted numbers as contacts and one list. */

@@ -17,6 +17,7 @@ import { parseDiscountDetails, type StoredDiscountDetail } from './auto-discount
 import { minorFromDb } from './money';
 import { openPrepaidOfferTx, type PrepaidOfferHold } from '@/lib/payments/cod-prepaid-rules';
 import { classifyMaskedPhoneSearch, loadPhoneMask } from '@/lib/inbox/masking-apply';
+import { duplicateOrdersEnabled, loadPossibleDuplicates, type EarlierOrder } from './order-duplicates';
 import { transitionOrder } from './order-lifecycle';
 import { loadOrderRisks, type OrderRisk } from './order-risk';
 import { readBuyerExtras, type BuyerExtras } from './checkout-extras';
@@ -24,6 +25,7 @@ import { parseTags } from './order-tags';
 import { canChangeStatusByHand, orderRef, transitionOpts } from './order-state';
 import { shopifyCartLinkEnabled, type CartCheckout } from './shopify-cart-flag';
 import { isStoreOrderSource, storeOrderAdminUrl } from './store-order';
+import { orderCancelOn, shopifyCancelState } from '@/lib/integrations/shopify/order-cancel';
 import {
   isOrderSource,
   isOrderStatus,
@@ -149,6 +151,8 @@ export interface OrderListItem {
   tags: string[];
   /** Rule-based risk hint, computed when read. */
   risk: OrderRisk;
+  /** The earlier order this one may repeat, or null; only with DUPLICATE_ORDERS_ENABLED. Computed when read. */
+  possible_duplicate?: EarlierOrder | null;
   /** What the buyer asked for at checkout (note, gift message, delivery date and slot, custom answers); null when nothing. */
   extras: BuyerExtras | null;
   created_at: string;
@@ -162,6 +166,8 @@ export interface OrderDetail extends OrderListItem {
   external_status: string | null;
   /** The order in the store's admin; null when the store is gone or a stored value is malformed. */
   store_url: string | null;
+  /** A Shopify order this admin may cancel, or one whose cancel was asked for; only with SHOPIFY_ORDER_CANCEL_ENABLED. */
+  shopify_cancel?: 'available' | 'requested' | null;
   catalog_id: string | null;
   whatsapp_config_id: string | null;
   note: string | null;
@@ -356,16 +362,21 @@ async function decorate(tx: TenantTransaction, accountId: string, rows: ListRow[
     contactIds.length ? tx.contacts.findMany({ where: { account_id: accountId, id: { in: contactIds } }, select: { id: true, name: true, phone: true } }) : [],
   ]);
   const risks = await loadOrderRisks(tx, accountId, rows);
+<<<<<<< HEAD
   const finishedIds = rows.map((r) => r.finished_order_id).filter((v): v is string => Boolean(v));
   const finished = new Map(finishedIds.length ? (await tx.orders.findMany({
     where: { account_id: accountId, id: { in: finishedIds } }, select: { id: true, source: true, external_id: true, external_number: true },
   })).map((o) => [o.id, { id: o.id, ref: orderRef(o) }]) : []);
+=======
+  const duplicates = duplicateOrdersEnabled() ? await loadPossibleDuplicates(tx, accountId, ids) : null;
+>>>>>>> origin/b/feat/b02-product-templates
   const countOf = new Map(counts.map((c) => [c.order_id, c._sum.quantity ?? 0]));
   const contactOf = new Map(contacts.map((c) => [c.id, c]));
   return rows.map((r) => {
     const contact = r.contact_id ? contactOf.get(r.contact_id) : undefined;
     return {
       tags: r.tags, risk: risks.get(r.id)!, extras: readBuyerExtras(r.buyer_extras),
+      ...(duplicates && { possible_duplicate: duplicates.get(r.id) ?? null }),
       id: r.id, source: r.source as OrderSource, external_id: r.external_id, external_number: r.external_number, status: r.status as OrderStatus,
       currency: r.currency, subtotal_minor: minorFromDb(r.subtotal_minor)!, total_minor: minorFromDb(r.total_minor),
       payment_method: r.payment_method === 'cod' ? 'cod' : 'online',
@@ -478,7 +489,8 @@ async function readPrepaidOffer(tx: TenantTransaction, accountId: string, orderI
     holds: await openPrepaidOfferTx(tx, accountId, orderId) } : null;
 }
 
-async function readOrder(tx: TenantTransaction, accountId: string, id: string): Promise<OrderDetail> {
+async function readOrder(tx: TenantTransaction, ctx: TenantContext, id: string): Promise<OrderDetail> {
+  const { accountId } = ctx;
   if (!UUID.test(id)) throw new OrderError(404, 'not_found', 'Order not found');
   const row = await tx.orders.findFirst({
     where: { account_id: accountId, id },
@@ -506,7 +518,8 @@ async function readOrder(tx: TenantTransaction, accountId: string, id: string): 
   const storeOrder = isStoreOrderSource(row.source);
   const prepaidOffer = row.payment_method === 'cod' && !storeOrder ? await readPrepaidOffer(tx, accountId, id) : null;
   return {
-    ...base, prepaid_offer: prepaidOffer, prepaid_discount_minor: prepaidOffer?.settled ? prepaidOffer.discount_minor : 0, read_only: storeOrder, external_status: row.external_status,
+    ...base, ...(orderCancelOn() && { shopify_cancel: await shopifyCancelState(tx, ctx, row, base.possible_duplicate) }),
+    prepaid_offer: prepaidOffer, prepaid_discount_minor: prepaidOffer?.settled ? prepaidOffer.discount_minor : 0, read_only: storeOrder, external_status: row.external_status,
     store_url: storeOrder ? await storeAdminUrl(tx, accountId, row) : null, catalog_id: row.catalog_id, whatsapp_config_id: row.whatsapp_config_id, note: row.note, customer_note: row.customer_note,
     priced_at: iso(row.priced_at), discount_minor: minorFromDb(row.discount_minor)!, shipping_minor: minorFromDb(row.shipping_minor)!,
     cod_fee_minor: minorFromDb(row.cod_fee_minor) ?? 0, auto_discount_minor: minorFromDb(row.auto_discount_minor) ?? 0,
@@ -528,7 +541,7 @@ async function readOrder(tx: TenantTransaction, accountId: string, id: string): 
 }
 
 export async function getOrder(ctx: TenantContext, id: string): Promise<OrderDetail> {
-  return withTenant(ctx, (tx) => readOrder(tx, ctx.accountId, id));
+  return withTenant(ctx, (tx) => readOrder(tx, ctx, id));
 }
 
 export interface OrderPatch { status?: OrderStatus; note?: string | null; tags?: string[] }
@@ -569,7 +582,7 @@ export function parseOrderPatch(body: unknown): OrderPatch {
  * status: any status in the patch is refused (external_readonly) before anything is written.
  */
 export async function updateOrder(ctx: TenantContext, id: string, patch: OrderPatch): Promise<OrderDetail> {
-  const current = await withTenant(ctx, (tx) => readOrder(tx, ctx.accountId, id));
+  const current = await withTenant(ctx, (tx) => readOrder(tx, ctx, id));
   if (patch.status !== undefined && current.read_only) throw storeOrderReadOnly();
   if (patch.status !== undefined && patch.status !== current.status) {
     if (!canChangeStatusByHand(current.status, patch.status, transitionOpts(current)))
@@ -586,7 +599,7 @@ export async function updateOrder(ctx: TenantContext, id: string, patch: OrderPa
       const { count } = await tx.orders.updateMany({ where: { account_id: ctx.accountId, id }, data: { tags: patch.tags } });
       if (count !== 1) throw new OrderError(404, 'not_found', 'Order not found');
     }
-    return readOrder(tx, ctx.accountId, id);
+    return readOrder(tx, ctx, id);
   });
 }
 

@@ -379,6 +379,7 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
                       <StateBadge tone={COD_CONFIRM_TONE[order.cod_confirmation]}>{t(`cod.confirmation.${order.cod_confirmation}`)}</StateBadge>
                     )}
                     <OrderRiskBadge risk={order.risk} />
+                    {order.possible_duplicate && <StateBadge tone="warn">{t("duplicate.badge")}</StateBadge>}
                   </span>
                 }
                 trailing={<span className="relative z-10 -mr-2 flex"><OrderRowMenu order={order} offer={offer} onOpenOrder={onOpenOrder} /></span>}
@@ -451,6 +452,7 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
                           <span title={order.risk.reasons.map((r) => t(`risk.reasons.${r}`)).join("\n") || undefined}
                             className={cn("text-xs", order.risk.level === "high" ? "text-destructive" : "text-muted-foreground")}>{t(`risk.level.${order.risk.level}`)}</span>
                         )}
+                        {order.possible_duplicate && <span className="text-xs text-muted-foreground">{t("duplicate.badge")}</span>}
                       </div>
                     </TableCell>
                     <TableCell>{order.finished_at ? <FinishedBadge order={order} /> : <StateBadge tone={FULFILMENT_TONE[ful]}>{ts(`ful.${ful}`)}</StateBadge>}</TableCell>

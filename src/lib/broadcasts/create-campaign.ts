@@ -10,6 +10,8 @@ import { templateKindOf } from '@/lib/whatsapp/template-validators';
 import {
   CAMPAIGN_SEND_EXTRAS_KEY, CAMPAIGN_VARIABLE_KEY, campaignVariableKeys, parseCampaignSendExtras, templateSendNeeds, templateSendRefusal, type CampaignSendExtras,
 } from '@/lib/whatsapp/template-send-params';
+import { isProductTemplateKind, productsFitKind, productTemplatesEnabled, type SendProducts } from '@/lib/whatsapp/product-templates';
+import { resolveCampaignProducts } from './campaign-products';
 import { normalizePhone, isValidE164 } from '@/lib/whatsapp/phone-utils';
 import { AudienceFilterError, assertFilterReferences, compileAudienceFilter } from '@/lib/audience/filter';
 import { listFilter } from '@/lib/audience/lists';
@@ -484,7 +486,13 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     if(awaiting&&scheduledAt)invalid('A campaign that waits for template approval cannot also be scheduled');
     if(input.costCap&&!(await inrPriceExists(tx,template.category)))invalid('A cost cap cannot be set: no message price is available for this template category');
     // A campaign never carries a per-person one-time code.
-    const refusal=templateSendRefusal(template,'campaign');if(refusal)invalid(refusal);
+    const productKind=isProductTemplateKind(template.template_kind)?template.template_kind:null;
+    if(productKind){
+      if(!productTemplatesEnabled())invalid('Product templates are not available');
+      if(abTest)invalid('A product template cannot be used in an A/B test');
+      if(awaiting)invalid('A product template must be approved before a campaign is made with it');
+    }
+    const refusal=templateSendRefusal(template,'campaign',{products:!!productKind});if(refusal)invalid(refusal);
     // The sending number must be this workspace's, and the template must be from its WABA.
     const numberId=await campaignNumberId(tx,scope.accountId,input.whatsappConfigId,template as {waba_id?:string|null});
     // Values are frozen in this order: body placeholders, then each carousel card's.
@@ -492,6 +500,14 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     if(Object.keys(input.variables).length!==keys.length||keys.some(key=>!Object.hasOwn(input.variables,key)))invalid('Variable mappings must match every template body placeholder');
     const extras=parseCampaignSendExtras(input.sendExtras,(scheduledAt??now).getTime());
     if(!extras.ok)invalid(extras.error);
+    // Checked again before each batch (jobs/handlers), in the catalogue of the campaign's own number.
+    let products:SendProducts|undefined;
+    if(productKind){
+      const chosen=extras.value.products;
+      if(!productsFitKind(productKind,chosen))invalid(productKind==='product_list'?'Choose the products and give every section a title':'Choose one product');
+      products=await resolveCampaignProducts(tx,scope.accountId,numberId,chosen)??undefined;
+      if(!products)invalid('A chosen product is hidden or not in the catalogue of the sending number; choose the products again');
+    }else if(extras.value.products)invalid('This template does not show products');
     const fieldIds=[...keys.flatMap(key=>input.variables[key].type==='custom_field'?[input.variables[key].value]:[]),...(input.audience.customField?[input.audience.customField.fieldId]:[])];
     await assertOwnedIds(tx,scope.accountId,'tags',[...(input.audience.tagIds??[]),...(input.audience.excludeTagIds??[])]);
     await assertOwnedIds(tx,scope.accountId,'custom_fields',fieldIds);
@@ -517,7 +533,7 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     };
     if(trackedA)await requireTracking();
     // Header media, body count and the tracking button are the same for every recipient, so one sample validates the campaign.
-    try{assertCampaignSample(template,extras.value,sampleMedia??headerMediaUrl);}
+    try{assertCampaignSample(template,{...extras.value,products},sampleMedia??headerMediaUrl);}
     catch(error){
       // Standard templates keep the general hint; the new kinds name the missing value (location, offer end, card).
       invalid(templateKindOf(template)==='standard'||!(error instanceof Error)?'Template send parameters are incomplete; check header media, body variables and link buttons':error.message);

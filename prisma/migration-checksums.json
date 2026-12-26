@@ -835,9 +835,16 @@
   "20270410200300_shop_variant_sources_variant_fkey": "5afff6f1d0b9cce3fc7c59c7bb6b900de46e54cc864b057891f25e55e8c3f8f5",
   "20270410200400_shop_platform_imports_automatic": "258508538a2da265972598eefcb1bdb8af71859dee67eb6222a16a932a353a96",
   "20270410200500_shop_product_sync_validate": "e56a37d14a4ba7e25c555acd2cabf7384fc722a3f74024e360ab86abd9e50abc",
+<<<<<<< HEAD
   "20270410220000_whatsapp_cart_checkout": "ba875331e3a0b1af45607c3f5f6bd362c085f0ef0ba1d92a2d9806ae2146eb90",
   "20270410220100_orders_finished_in_store": "86f67e863fe11ee5e4efb746974d62a38b19f6d0a57bfcd890db416020c215ae",
   "20270410220200_orders_finished_order_key": "e62db2692970f731948d3cae98d68e64158891ef580b1d463651b7564bdb51a1",
   "20270410220300_whatsapp_cart_checkout_validate": "4ecf0e92432cd33b2c7e8574ca85fb2af14860b22de819c0af931332c99532c8",
   "20270410220400_orders_finished_validate": "5ab4970958709c31848a991535893bc381bc4795a9a99d3e4279368d7a403164"
+=======
+  "20270410210000_product_template_kinds": "666e144c993702e685b52a1731f7d5a732770d772d3032fbf854f73d334d0f19",
+  "20270410210100_product_template_kinds_validate": "d7973400b451fe167db8326d8ce8032a00426ea69e16cbc1be5ae6e09cbadddf",
+  "20270410210200_campaign_products_unavailable": "b8d574fc22ba587da2718bdb8a11ccfcad9dff69172c1192ab0a8804666a61c8",
+  "20270410210300_campaign_products_unavailable_validate": "417e6ff0986c169a5d3c6030c2e8312526300dd2e93a36657b6df0e58bc55570"
+>>>>>>> origin/b/feat/b02-product-templates
 }

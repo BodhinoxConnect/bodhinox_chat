@@ -11,6 +11,8 @@ const h = vi.hoisted(() => ({
   /** Workspaces that have the new shop connected. */
   holders: [] as string[],
   granted: true,
+  askCancel: false,
+  scopes: ['read_orders'],
   revoked: 'ok',
   saveError: null as Error | null,
   revokeAccess: vi.fn(),
@@ -27,6 +29,7 @@ vi.mock('@/lib/integrations/shopify/config', () => ({
   shopifyConfig: () => ({ apiKey: 'k', apiSecret: 's', scopes: ['read_orders'] }),
   scopesSatisfied: () => h.granted,
   shopifyExpiringTokensEnabled: () => h.expiring,
+  SHOPIFY_CANCEL_SCOPE: 'write_orders',
 }));
 vi.mock('@/lib/integrations/shopify/admin-api', () => ({
   revokeAccess: async (input: { shop: string }) => {
@@ -38,11 +41,11 @@ vi.mock('@/lib/integrations/shopify/admin-api', () => ({
 }));
 vi.mock('@/lib/integrations/shopify/oauth', async (orig) => ({
   ...(await orig<typeof import('@/lib/integrations/shopify/oauth')>()),
-  verifyCallback: () => ({ shop: 'new-shop.myshopify.com', code: 'code' }),
+  verifyCallback: () => ({ shop: 'new-shop.myshopify.com', code: 'code', askCancel: h.askCancel }),
   exchangeCode: async (input: { expiring?: boolean }) => {
     h.calls.push('exchange');
     h.exchanged(input.expiring);
-    return { accessToken: 'shpat_new', scopes: ['read_orders'], renewal: input.expiring ? RENEWAL : null };
+    return { accessToken: 'shpat_new', scopes: h.scopes, renewal: input.expiring ? RENEWAL : null };
   },
 }));
 vi.mock('@/lib/integrations/shopify/store', async (orig) => ({
@@ -90,6 +93,8 @@ beforeEach(() => {
   h.revoked = 'ok';
   h.saveError = null;
   h.expiring = false;
+  h.askCancel = false;
+  h.scopes = ['read_orders'];
 });
 
 describe('Shopify OAuth callback store replacement', () => {
@@ -160,6 +165,14 @@ describe('Shopify OAuth callback store replacement', () => {
     h.loadFails = true;
     expect(await run()).toBe('save_failed');
     expect(h.calls).toEqual([]);
+  });
+
+  it('says when Shopify did not allow cancelling orders, and the store is connected all the same (B02 329 c)', async () => {
+    h.askCancel = true;
+    expect(await run()).toBe('cancel_not_allowed');
+    expect(h.calls).toEqual([LOCK, 'exchange', 'save']);
+    h.scopes = ['write_orders'];
+    expect(await run()).toBe('connected');
   });
 
   it('returns to Integrations, which shows the result', async () => {

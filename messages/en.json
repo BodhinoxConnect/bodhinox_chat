@@ -3193,6 +3193,8 @@
       "pauseReason": {
         "spam_limit": "Paused by Meta's spam rate limit (131048): too many recent messages from this number were not engaged with. Wait for its quality to recover before resuming, and send to fewer people per day.",
         "payment_issue": "Paused because of a payment problem on your WhatsApp Business Account (131042). Meta bills you directly: fix the payment method in WhatsApp Manager, then resume.",
+        "products_missing": "Paused because no products that fit this campaign's template were chosen. Duplicate the campaign and choose the products, or use another template.",
+        "products_unavailable": "Paused because a product of this campaign is hidden or no longer in the catalogue of its number. Show it again and press Resume, or duplicate the campaign with other products.",
         "template_unavailable": "Paused because Meta paused, disabled or rejected this campaign's template. Resume once Meta approves it again, or duplicate the campaign with an approved template.",
         "token_invalid": "Paused because Meta refused this number's access token (expired or revoked). Reconnect the number with Facebook in Settings, WhatsApp, then resume.",
         "awaiting_template": "Waiting for Meta to approve this campaign's template. It starts sending by itself as soon as the template is approved. If Meta rejects the template, fix and resubmit it, or cancel this campaign.",
@@ -3243,7 +3245,8 @@
         "waitingTitle": "Waiting for approval",
         "checkStatus": "Check status",
         "waitingHint": "Meta reviews new templates, usually within minutes. Once approved, it appears below to pick.",
-        "pendingSendsOnApproval": "In review. You can set the campaign up now; it sends when Meta approves the template."
+        "pendingSendsOnApproval": "In review. You can set the campaign up now; it sends when Meta approves the template.",
+        "productsUnavailable": "Product templates cannot be used here."
       },
       "selectAudience": {
         "title": "Select audience",
@@ -3398,7 +3401,16 @@
         "mediaSame": "Same for everyone",
         "mediaPerPerson": "One per person, from a CSV column",
         "mediaColumnLabel": "Column with the links",
-        "mediaColumnHint": "Each cell holds a public https link straight to the file: {formats}, up to {max} MB. People without a working link are skipped."
+        "mediaColumnHint": "Each cell holds a public https link straight to the file: {formats}, up to {max} MB. People without a working link are skipped.",
+        "products": {
+          "product": "Product",
+          "product_list": "Products",
+          "catalog": "Product whose picture is shown",
+          "hint": "Everyone gets the same products, from the catalogue of the sending number. If one is hidden before the campaign is sent, the campaign pauses.",
+          "numberHint": "Each number has its own catalogue. Choosing another number clears the chosen products.",
+          "required": "Choose a product to continue.",
+          "listRequired": "Give every section a title and at least one product."
+        }
       },
       "scheduleSend": {
         "title": "Review and send",
@@ -6514,13 +6526,19 @@
         "standard": "Standard",
         "carousel": "Carousel",
         "authentication": "Authentication",
-        "limited_time_offer": "Limited-time offer"
+        "limited_time_offer": "Limited-time offer",
+        "product": "One product",
+        "product_list": "Several products",
+        "catalog": "Full catalogue"
       },
       "kindHints": {
         "standard": "Text with an optional header, footer and buttons.",
         "carousel": "A short message followed by 2 to 10 swipeable cards, each with media and buttons.",
         "authentication": "A one-time code with a copy button. WhatsApp writes the message text.",
-        "limited_time_offer": "A promotion with an offer banner and an optional countdown to when it ends."
+        "limited_time_offer": "A promotion with an offer banner and an optional countdown to when it ends.",
+        "product": "One product from your catalogue with its picture and price. You choose it when you make the campaign.",
+        "product_list": "Up to 30 products in up to 10 sections. You choose them when you make the campaign.",
+        "catalog": "A button that opens your whole catalogue. You choose whose picture is shown when you make the campaign."
       },
       "dialogDraftTitle": "Edit draft",
       "preview": "Preview",
@@ -7799,7 +7817,8 @@
         "exchange_failed": "Shopify did not issue access. Try again.",
         "missing_scopes": "Shopify did not grant every permission the app needs.",
         "connected_elsewhere": "This store is already connected to another workspace.",
-        "save_failed": "The store could not be saved. Try again."
+        "save_failed": "The store could not be saved. Try again.",
+        "cancel_not_allowed": "The store is connected, but Shopify did not allow cancelling orders."
       },
       "errors": {
         "generic": "Something went wrong. Try again.",
@@ -7816,7 +7835,11 @@
       "ordersSaved": "New orders from this store appear on the Orders page. They are read-only there.",
       "ordersLink": "View orders",
       "sendThisMessage": "Send this message",
-      "flowAlsoOn": "A live flow also sends for this event. Customers would get both. Turn one of them off."
+      "flowAlsoOn": "A live flow also sends for this event. Customers would get both. Turn one of them off.",
+      "cancelTitle": "Cancel duplicate orders",
+      "cancelHelp": "Admins can cancel an unpaid duplicate order in Shopify from the order page. Shopify asks you to allow it. Everything else works without it.",
+      "cancelAllow": "Allow",
+      "cancelAllowed": "Allowed"
     },
     "workingHours": {
       "title": "Working hours and away message",
@@ -10633,7 +10656,13 @@
       "authOneTapApps": "One-tap autofill needs 1 to {max} Android apps.",
       "authOneTapPackage": "App {n}: enter a valid Android package name, like com.example.app (at most {max} characters).",
       "authOneTapHash": "App {n}: the signature hash must be exactly {length} characters: letters, digits, +, / or =.",
-      "authOneTapDuplicate": "App {n} is listed twice."
+      "authOneTapDuplicate": "App {n} is listed twice.",
+      "productsRequired": "Choose the products of this template: it can only be sent from a campaign.",
+      "productCategory": "Product templates must use the Marketing category.",
+      "productNoButtons": "Product templates have one fixed button from WhatsApp; remove the other buttons.",
+      "productNoHeader": "This product template cannot have a header: WhatsApp shows the product picture.",
+      "productListHeader": "A template with several products needs a text header.",
+      "productHeaderVariable": "The header of a product template cannot contain a variable."
     },
     "interactive": {
       "buttonCount": "Interactive button message requires 1-{max} buttons (got {got}).",
@@ -10674,7 +10703,9 @@
       "authCodeInvalid": "Enter the one-time code.",
       "authCodeTooLong": "The one-time code can be at most {max} characters.",
       "flowOfferMinutes": "Enter how many minutes the offer lasts, from 1 to {max}.",
-      "cardValueEmpty": "Card {card}: value {n} is empty."
+      "cardValueEmpty": "Card {card}: value {n} is empty.",
+      "productsOnlyCampaign": "Product templates can only be sent from a campaign, where the products are chosen.",
+      "productsInvalid": "Choose up to 30 products in up to 10 sections, each product once and section titles of at most 24 characters."
     },
     "forms": {
       "notObject": "The form definition is invalid.",
@@ -11327,7 +11358,8 @@
         "variables_changed": "The AI changed your variables, so your text was kept. Try again.",
         "facts_changed": "The AI changed a link, a number or the order of the variables, so your text was kept. Try again.",
         "too_long": "The AI text was too long for a template, so your text was kept. Try Shorter."
-      }
+      },
+      "productTemplatesOff": "Product templates are not available."
     },
     "formsEndpoint": {
       "required": "{label} is required.",
@@ -12074,7 +12106,8 @@
           "image": "Image",
           "video": "Video",
           "document": "Document",
-          "location": "Location"
+          "location": "Location",
+          "product": "Product"
         },
         "authBody": "{code} is your verification code.",
         "authSecurity": "For your security, do not share this code.",
@@ -13109,8 +13142,16 @@
           "refund_restocked": "Refunded items back in stock",
           "refund_external": "Refund made outside Bodhinox",
           "refund_to_store_credit": "Refunded as store credit",
+<<<<<<< HEAD
           "finished_in_store": "Cart finished in Shopify",
           "shopify_link_failed": "Could not make the Shopify link"
+=======
+          "shopify_cancel_requested": "Cancelling in Shopify asked for",
+          "shopify_cancel_refused": "Not cancelled in Shopify",
+          "shopify_cancel_done": "Shopify cancelled the order",
+          "shopify_cancel_not_done": "Shopify did not cancel the order",
+          "shopify_cancel_unclear": "It is not known whether Shopify cancelled the order. Check it in Shopify"
+>>>>>>> origin/b/feat/b02-product-templates
         },
         "documents": "Documents",
         "documentKinds": {
@@ -13205,6 +13246,24 @@
           "no_cart_link": "WhatsApp carts get no link (store settings)",
           "shopify_link_off": "Links to Shopify are turned off",
           "other": "Could not be sent"
+        },
+        "shopifyCancelReasons": {
+          "with_email": "Shopify emails the customer",
+          "cancel_pending": "Shopify was already asked",
+          "not_duplicate": "the other order is no longer open, so this is not a duplicate any more",
+          "not_connected": "the store is not connected",
+          "no_permission": "Shopify does not allow it yet. An admin can allow it in the Shopify settings",
+          "already_cancelled": "it is already cancelled in Shopify",
+          "already_shipped": "it is shipped or being prepared",
+          "already_paid": "it is paid, partly paid or has a payment on hold",
+          "order_not_found": "Shopify did not find the order",
+          "store_refused": "Shopify refused it. Open the order in Shopify to see why",
+          "shopify_unreachable": "Shopify could not be reached. Try again",
+          "kept": "another order was already cancelled because this one stays",
+          "other_cancel_pending": "another cancel among these orders is not finished in Shopify yet. Try again when it is done",
+          "edited": "one of the two orders was edited in Shopify, so they may differ",
+          "payment_pending": "an online payment may still be under way on one of the two orders. Only orders with cash on delivery or another manual payment can be cancelled here",
+          "no_sku": "an item without a SKU may differ in size or colour"
         }
       },
       "cod": {
@@ -13553,6 +13612,21 @@
         "readOnly": "This order comes from {source}. Change, ship or refund it in {source}.",
         "open": "Open in {source}",
         "status": "Status in {source}"
+      },
+      "duplicate": {
+        "badge": "Possible duplicate",
+        "text": "Same customer, items and total as order {ref}, placed up to 24 hours earlier. Compare both orders first.",
+        "open": "Open order {ref}",
+        "textNames": "Same customer, total and product names as order {ref}, placed up to 24 hours earlier. Items without a SKU may differ in size or colour. Compare both orders first."
+      },
+      "shopifyCancel": {
+        "button": "Cancel in Shopify",
+        "title": "Cancel order {ref} in Shopify?",
+        "body": "This cannot be undone. Shopify puts the items back in stock. If you send a WhatsApp message for cancelled orders, the customer gets it.",
+        "email": "Shopify also emails the customer",
+        "requested": "Shopify was asked to cancel this order. It changes here when Shopify confirms it.",
+        "unclear": "Shopify gave no clear answer. We check whether the order was cancelled and show it in the history.",
+        "failed": "The order was not cancelled: {reason}."
       }
     },
     "attention": {
@@ -30641,12 +30715,17 @@
       "scheduled_reply": "Scheduled reply",
       "instagram_comment": "Instagram comment action",
       "crm": "Contact sent to your CRM",
-      "other": "Message"
+      "other": "Message",
+      "shopify_cancel": "Order cancel in Shopify"
     },
     "reasons": {
       "outcome_unknown": "No answer from the provider",
       "stuck_sending": "Sending did not finish"
-    }
+    },
+    "openOrder": "Open order",
+    "wasCancelled": "It was cancelled",
+    "notCancelled": "It was not cancelled",
+    "doneSaved": "Saved"
   },
   "SettingsSearch": {
     "label": "Search settings",
