@@ -156,6 +156,11 @@ describe('voice line command', () => {
   it('names the open request when a customer\'s line is added as our own', async () => {
     vi.mocked(createVoiceLine).mockRejectedValueOnce(new VoiceLineError('request_needed', REQUEST));
     expect(await cli(...ADD)).toMatchObject({ code: 1, out: '', err: expect.stringMatching(new RegExp(`request_needed.*${REQUEST}`)) });
+    // Also of a line that was added as our own and is activated now (ca3-d1).
+    vi.mocked(activateVoiceLine).mockRejectedValueOnce(new VoiceLineError('request_needed', REQUEST));
+    expect(await cli(...ACTIVATE)).toMatchObject({ code: 1, out: '', err: expect.stringMatching(new RegExp(`request_needed.*remove it first.*${REQUEST}`)) });
+    vi.mocked(activateVoiceLine).mockRejectedValueOnce(new VoiceLineStepError('number_not_in_main_account'));
+    expect(await cli(...ACTIVATE)).toMatchObject({ code: 1, out: '', err: expect.stringMatching(/number_not_in_main_account.*remove it first/) });
     vi.mocked(createVoiceLine).mockRejectedValueOnce(new VoiceLineError('request_needed'));
     expect((await cli(...ADD)).err).not.toContain('Its open request');
   });

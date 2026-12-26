@@ -77,6 +77,18 @@ async function insertLine(tx: TenantTransaction, ctx: Ctx, line: { label: string
   return added;
 }
 
+/** A line of our own: this workspace is no customer, and the phone company has the number in our main account. */
+async function checkOwnLine(tx: TenantTransaction, accountId: string, place: Place): Promise<void> {
+  const [outside] = await tx.$queryRaw<{ open: string | null; customer: boolean }[]>`SELECT
+    (SELECT id::text FROM voice_line_requests WHERE account_id=${accountId}::uuid AND closed_at IS NULL) AS open,
+    EXISTS (SELECT 1 FROM voice_line_requests WHERE account_id=${accountId}::uuid AND status='connected')
+      OR EXISTS (SELECT 1 FROM voice_provider_accounts WHERE account_id=${accountId}::uuid AND subaccount_id IS NOT NULL) AS customer`;
+  if (outside.open || outside.customer) throw new VoiceLineError('request_needed', outside.open ?? undefined);
+  // After the request, whose refusal says more.
+  if (place === 'not_checked') throw new VoiceLineStepError('provider_not_checked');
+  if (place === 'not_ours' || place.subaccountId !== null) throw new VoiceLineStepError('number_not_in_main_account');
+}
+
 /**
  * Adds a pending line of our own and its audit row in one worker transaction. Needs the voice_agent plan feature and room under
  * voice_lines (402 plan_limit otherwise). `already_in_use`: the number or the trunk is on a live line, of any workspace.
@@ -95,14 +107,7 @@ export async function createVoiceLine(ctx: Ctx, input: NewVoiceLine, provider: N
   return withTenant({ accountId, userId, role: 'owner' }, async (tx) => {
     await lockOpenWorkspace(tx, accountId);
     await lockLineCheck(tx, accountId);
-    const [outside] = await tx.$queryRaw<{ open: string | null; customer: boolean }[]>`SELECT
-      (SELECT id::text FROM voice_line_requests WHERE account_id=${accountId}::uuid AND closed_at IS NULL) AS open,
-      EXISTS (SELECT 1 FROM voice_line_requests WHERE account_id=${accountId}::uuid AND status='connected')
-        OR EXISTS (SELECT 1 FROM voice_provider_accounts WHERE account_id=${accountId}::uuid AND subaccount_id IS NOT NULL) AS customer`;
-    if (outside.open || outside.customer) throw new VoiceLineError('request_needed', outside.open ?? undefined);
-    // After the request, whose refusal says more.
-    if (place === 'not_checked') throw new VoiceLineStepError('provider_not_checked');
-    if (place === 'not_ours' || place.subaccountId !== null) throw new VoiceLineStepError('number_not_in_main_account');
+    await checkOwnLine(tx, accountId, place);
     return insertLine(tx, ctx, { label, phoneNumber: input.phoneNumber, trunk });
   }, getWorkerPrisma());
 }
@@ -162,8 +167,10 @@ const SAME_CALL_MS = 10 * 60_000;
 /** The ids at the phone company the answer was about. */
 interface Asked { subaccountId: string; complianceId: string }
 
+type Place = { subaccountId: string | null } | 'not_ours' | 'not_checked';
+
 /** Who has a number, or 'not_checked' without a clear answer. Outside any transaction. */
-async function holderOf(provider: NumberProvider | null, phoneNumber: string): Promise<{ subaccountId: string | null } | 'not_ours' | 'not_checked'> {
+async function holderOf(provider: NumberProvider | null, phoneNumber: string): Promise<Place> {
   const place = provider ? await provider.number(phoneNumber) : 'not_checked';
   return typeof place === 'object' && 'error' in place ? 'not_checked' : place;
 }
@@ -181,13 +188,13 @@ async function askProvider(accountId: string, phoneNumber: string, provider: Num
   return { subaccountId: link.sub, complianceId: link.application };
 }
 
-/** askProvider() for a line that was asked for, or null for our own, which has no sub-account. */
-async function askAboutLine(accountId: string, lineId: string, provider: NumberProvider | null): Promise<Asked | null> {
+/** askProvider() for a line that was asked for, or its number for our own, which has no sub-account. */
+async function askAboutLine(accountId: string, lineId: string, provider: NumberProvider | null): Promise<{ asked: Asked | null; phoneNumber: string }> {
   const [line] = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ phone_number: string; requested: boolean }[]>`
     SELECT phone_number, EXISTS (SELECT 1 FROM voice_line_requests r WHERE r.account_id=l.account_id AND r.line_id=l.id) AS requested
     FROM voice_lines l WHERE account_id=${accountId}::uuid AND id=${lineId}::uuid AND deleted_at IS NULL`, getWorkerPrisma());
   if (!line) throw new VoiceLineStepError('line_not_found');
-  return line.requested ? askProvider(accountId, line.phone_number, provider) : null;
+  return { asked: line.requested ? await askProvider(accountId, line.phone_number, provider) : null, phoneNumber: line.phone_number };
 }
 
 /** The link is still the one that was asked about, and its application is accepted. Holds it: staff can change it only afterwards. */
@@ -265,7 +272,7 @@ export async function connectVoiceLine(ctx: Ctx, input: VoiceLineTests, provider
   const { accountId, userId } = ctx, { lineId, directSipRefusedAt, callRangAt } = input;
   checkTimes(directSipRefusedAt, callRangAt);
   if (!voiceLinesEnabled()) throw new VoiceLineStepError('lines_off');
-  const asked = await askAboutLine(accountId, lineId, provider);
+  const { asked } = await askAboutLine(accountId, lineId, provider);
   await withTenant({ accountId, userId, role: 'owner' }, async (tx) => {
     await lockOpenWorkspace(tx, accountId);
     if (asked) await confirmLink(tx, accountId, asked);
@@ -301,6 +308,9 @@ export interface VoiceLineActivation extends VoiceLineTests {
  * A line that pays also needs, before any money is taken, that the owner has accepted the calling terms in the version that counts now, and that
  * its request says the business is not in a regulated financial sector (ca3-d1). A new version stops no line that is active.
  *
+ * So a line that was added as our own is looked at again, as createVoiceLine does: the workspace may be a customer by now, or its number in a
+ * sub-account. With VOICE_LINES_ENABLED off the phone company is not asked, but a customer is still refused.
+ *
  * Returns what happened to the month: null for our own line, else 'paid', 'none' (not due, or no price) or 'unpaid' (within its days of grace); and
  * whether the owner has asked to give the number back.
  */
@@ -309,8 +319,9 @@ export async function activateVoiceLine(ctx: Ctx, input: VoiceLineActivation, pr
   const { accountId, userId } = ctx, { lineId, agentId, directSipRefusedAt, callRangAt, fallbackHeardAt: heard } = input;
   const times = [directSipRefusedAt, callRangAt, ...(heard ? [heard] : [])];
   checkTimes(...times);
-  const asked = await askAboutLine(accountId, lineId, provider);
+  const { asked, phoneNumber } = await askAboutLine(accountId, lineId, provider);
   if (asked && !heard) throw new VoiceLineStepError('no_fallback_test');
+  const place = asked ? null : voiceLinesEnabled() ? await holderOf(provider, phoneNumber) : { subaccountId: null };
   return withTenant({ accountId, userId, role: 'owner' }, async (tx) => {
     await lockOpenWorkspace(tx, accountId);
     if (asked) await confirmLink(tx, accountId, asked);
@@ -323,7 +334,7 @@ export async function activateVoiceLine(ctx: Ctx, input: VoiceLineActivation, pr
     if (pays) {
       const refusal = await voiceTermsRefusal(tx, accountId) ?? (line.not_regulated ? null : 'sector_not_answered');
       if (refusal) throw new VoiceLineStepError(refusal);
-    }
+    } else if (place) await checkOwnLine(tx, accountId, place);
     if (!line.sip_trunk_id) throw new VoiceLineStepError('no_trunk');
     await requireFeature(tx, accountId, 'voice_agent');
     const [settings] = await tx.$queryRaw<{ enabled: boolean }[]>`SELECT enabled FROM voice_settings WHERE account_id=${accountId}::uuid`;
