@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { fixtures, login } from './fixtures';
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { fixtures, login, settled } from './fixtures';
 import { testDatabase } from './global-setup';
 import { pickOption } from './ui';
 
@@ -59,14 +59,19 @@ const setLimit = (perDay: number) => db(`INSERT INTO campaign_number_limits(acco
 const limits = () => db('SELECT per_day FROM campaign_number_limits WHERE whatsapp_config_id=$1', [numberId]);
 
 /** Both widths in light and dark: the page and an open dialog do not scroll sideways. The pictures are for a reader. */
-async function look(page: Page, info: TestInfo, name: string) {
-  for (const colorScheme of ['light', 'dark'] as const) for (const width of [320, 1440]) {
-    await page.emulateMedia({ colorScheme });
+async function look(page: Page, info: TestInfo, name: string, shown: Locator) {
+  await settled(page);
+  for (const mode of ['light', 'dark']) for (const width of [320, 1440]) {
+    // The app's own light and dark (Settings > Appearance), not the browser's.
+    await page.evaluate((value) => { document.documentElement.dataset.mode = value; }, mode);
     await page.setViewportSize({ width, height: width === 320 ? 720 : 900 });
     await expect.poll(() => page.evaluate(() => Math.max(document.documentElement.scrollWidth - window.innerWidth,
       ...[...document.querySelectorAll('[role=dialog], main')].map((el) => el.scrollWidth - el.clientWidth))), { message: `${name} at ${width}` }).toBeLessThanOrEqual(0);
-    await page.screenshot({ path: info.outputPath(`${name}-${colorScheme}-${width}.png`), fullPage: true });
+    await shown.scrollIntoViewIfNeeded();
+    await expect(shown).toBeInViewport();
+    await page.screenshot({ path: info.outputPath(`${name}-${mode}-${width}.png`), animations: 'disabled' });
   }
+  await page.evaluate(() => { document.documentElement.dataset.mode = 'light'; });
 }
 
 test('an admin sets, changes and removes the limit with the keyboard; an agent only sees it', async ({ page }, info) => {
@@ -85,7 +90,7 @@ test('an admin sets, changes and removes the limit with the keyboard; an agent o
   await expect(save).toBeDisabled();
   await amount.fill('300');
   await expect(dialog.getByText(/above Meta's: 250 people/)).toBeVisible();
-  await look(page, info, 'limit-dialog');
+  await look(page, info, 'limit-dialog', save);
   await amount.focus();
   await page.keyboard.press('Tab');
   await expect(save).toBeFocused();
@@ -93,7 +98,7 @@ test('an admin sets, changes and removes the limit with the keyboard; an agent o
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText(`${NUMBER}: 0 of 300 campaign messages today`)).toBeVisible();
   expect(await limits()).toEqual([{ per_day: 300 }]);
-  await look(page, info, 'limit-row');
+  await look(page, info, 'limit-row', page.getByTestId('campaign-daily-limits'));
 
   await page.getByRole('button', { name: `Edit: ${NUMBER}` }).click();
   await expect(amount).toHaveValue('300');
@@ -130,7 +135,7 @@ test('the wizard says how many days the campaign takes, and refuses more than 30
   await expect(page.getByText('3 people, about 3 days')).toBeVisible();
   await expect(page.getByText(/Meta counts its own limit over any 24 hours/)).toBeVisible();
   await expect(send).toBeEnabled();
-  await look(page, info, 'wizard-days');
+  await look(page, info, 'wizard-days', page.getByTestId('campaign-daily-limit'));
   await send.click();
   await expect(page.getByRole('dialog').getByText('3 people, about 3 days')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -143,7 +148,7 @@ test('the wizard says how many days the campaign takes, and refuses more than 30
   await toSend();
   await expect(page.getByText(/This campaign needs about 31 days/)).toBeVisible();
   await expect(send).toBeDisabled();
-  await look(page, info, 'wizard-refused');
+  await look(page, info, 'wizard-refused', page.getByTestId('campaign-daily-limit'));
 });
 
 test('a waiting campaign says when it goes on, and Go on now needs room', async ({ page }, info) => {
@@ -161,7 +166,7 @@ test('a waiting campaign says when it goes on, and Go on now needs room', async 
   const row = page.getByRole('listitem').filter({ hasText: nameOf('waits') });
   const goesOn = /^Goes on tomorrow at 0?9:00/;
   await expect(row.getByText(goesOn)).toBeVisible();
-  await look(page, info, 'list-waits');
+  await look(page, info, 'list-waits', row);
   await row.getByRole('button', { name: /^More actions/ }).click();
   await expect(page.getByRole('menuitem', { name: 'Go on now' })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'Pause' })).toBeVisible();
@@ -173,7 +178,7 @@ test('a waiting campaign says when it goes on, and Go on now needs room', async 
   // Neither stalled nor stopped: it goes on by itself.
   await expect(page.getByText('This campaign stopped part-way')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
-  await look(page, info, 'campaign-waits');
+  await look(page, info, 'campaign-waits', card);
   const goOn = card.getByRole('button', { name: 'Go on now' });
   await goOn.focus();
   await page.keyboard.press('Enter');
