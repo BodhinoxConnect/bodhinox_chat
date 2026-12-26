@@ -42,7 +42,7 @@ type Extra = Record<'task' | 'ticket' | 'ticketView' | 'ticketField' | 'list' | 
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget' | 'webPopup'
   | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'emailToolLabel' | 'indiamartLead' | 'externalBooking' | 'productQuestion'
-  | 'customRole' | 'voiceCall' | 'voiceTest' | 'voiceLine' | 'voiceCapture', string>;
+  | 'customRole' | 'voiceCall' | 'voiceTest' | 'voiceLine' | 'voiceLineRequest' | 'voiceCapture', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -127,6 +127,9 @@ const CAPTION_CODE_ON = { ...INSTAGRAM_ON, IG_CAPTION_CODE_ENABLED: 'true' };
 const VOICE_ON = { VOICE_AGENT_ENABLED: 'true' };
 const CAPTURE_ON = { ...VOICE_ON, VOICE_CAPTURE_ENABLED: 'true' };
 const ACTIONS_ON = { ...VOICE_ON, VOICE_ACTIONS_ENABLED: 'true' };
+const LINES_ON = { ...VOICE_ON, VOICE_LINES_ENABLED: 'true' };
+/** The end of every fixture line's number: giving one back needs it. */
+const LINE_LAST4 = '4321';
 // Chat export v2 (v3.0-f): 404 to everyone while the switch is off; a request also needs storage to be configured (nothing is stored here).
 const CHAT_EXPORT_ON = { CHAT_EXPORT_V2_ENABLED: 'true' };
 const CHAT_EXPORT_QUEUE_ON = { ...CHAT_EXPORT_ON, S3_ENDPOINT: 'https://s3.example.test', S3_BUCKET: 'test-only', S3_ACCESS_KEY_ID: 'test-only', S3_SECRET_ACCESS_KEY: 'test-only' };
@@ -558,6 +561,10 @@ export const CASES: Case[] = [
   { route: 'voice/agents/[id]/actions', method: 'GET', params: extra('aiAgent'), env: ACTIONS_ON, as: 'agent' },
   { route: 'voice/agents/[id]/actions', method: 'PUT', params: extra('aiAgent'), env: ACTIONS_ON, body: () => ({ actions: ['create_task'], version: '0123456789abcdef' }) },
   { route: 'voice/lines/[id]', method: 'PATCH', params: extra('voiceLine'), env: VOICE_ON, body: () => ({ label: 'p15 taken over' }) },
+  // ca3-b: a request for a number, what callers hear when no agent can answer, and giving the number back (with the right last digits).
+  { route: 'voice/lines/requests/[id]', method: 'DELETE', params: extra('voiceLineRequest'), env: LINES_ON },
+  { route: 'voice/lines/[id]', method: 'PATCH', params: extra('voiceLine'), env: LINES_ON, body: () => ({ fallback: 'forward', forward_number: '9876543210' }) },
+  { route: 'voice/lines/[id]/release', method: 'POST', params: extra('voiceLine'), env: LINES_ON, body: () => ({ last4: LINE_LAST4 }) },
   { route: 'voice/test-calls/[id]/end', method: 'POST', params: extra('voiceTest'), env: VOICE_ON },
 ];
 
@@ -793,7 +800,7 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'email_tool_connections', 'email_tool_pushes', 'indiamart_connections', 'indiamart_leads', 'tickets', 'ticket_events', 'ticket_counters',
   'ticket_fields', 'ticket_field_values', 'ticket_views', 'ticket_settings', 'ticket_customer_notices',
   'voice_settings', 'voice_lines', 'voice_agent_profiles', 'voice_calls', 'voice_call_turns', 'voice_call_events', 'voice_call_tokens', 'voice_call_recordings',
-  'voice_call_summaries', 'voice_captured_fields', 'voice_action_runs',
+  'voice_call_summaries', 'voice_captured_fields', 'voice_action_runs', 'voice_line_requests', 'voice_provider_accounts', 'voice_line_declarations',
   'calendar_connections', 'appointment_calendar_events',
   'external_booking_connections', 'account_roles'];
 
@@ -958,8 +965,9 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
       await pool.query(`INSERT INTO account_entitlement_overrides(account_id,features,limits,reason,set_by_email) VALUES($1,'{"voice_agent":true}','{}','p15 voice','ops@example.invalid')
         ON CONFLICT (account_id) DO UPDATE SET features = account_entitlement_overrides.features || EXCLUDED.features`, [a]);
       return one("INSERT INTO voice_lines(account_id,label,phone_number,sip_trunk_id,status) VALUES($1,'p15 line',$2,$3,'active')",
-        [a, `9180${String(randomInt(1e8)).padStart(8, '0')}`, `ST_${randomUUID().slice(0, 12).replace('-', '')}`]);
+        [a, `918${String(randomInt(1e8)).padStart(8, '0')}${LINE_LAST4}`, `ST_${randomUUID().slice(0, 12).replace('-', '')}`]);
     })(),
+    voiceLineRequest: await one("INSERT INTO voice_line_requests(account_id,label,legal_name,document_type,emergency_ack_at) VALUES($1,'p15 number',$2,'gst',now())", [a, `p15 legal ${tag}`]),
     voiceCall: await (async () => {
       const id = await one(`INSERT INTO voice_calls(account_id,channel,direction,status,contact_id,conversation_id,livekit_call_id,max_call_seconds,answered_at,ended_at,provider_confirmed_at)
         VALUES($1,'pstn','inbound','completed',$2,$3,$4,300,now(),now(),now())`, [a, t.contactId, t.conversationId, randomUUID()]);
@@ -1325,6 +1333,11 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'voice/agents/[id]/profile', method: 'PUT', as: 'agent', permission: 'voice.settings', params: extra('aiAgent'), env: VOICE_ON, body: () => ({}), target: extra('aiAgent') },
     { route: 'voice/agents/[id]/actions', method: 'PUT', as: 'agent', permission: 'voice.settings', params: extra('aiAgent'), env: ACTIONS_ON, body: () => ({ actions: ['create_task'], version: '0123456789abcdef' }), target: extra('aiAgent') },
     { route: 'voice/lines/[id]', method: 'PATCH', as: 'agent', permission: 'voice.settings', params: extra('voiceLine'), env: VOICE_ON, body: () => ({ label: 'p15 tamper' }), target: extra('voiceLine') },
+    { route: 'voice/lines/requests', method: 'POST', as: 'agent', permission: 'voice.settings', params: () => ({}), env: LINES_ON, target: () => ({}),
+      body: () => ({ label: 'p15', legal_name: 'p15', document_type: 'gst', emergency_ack: true }) },
+    { route: 'voice/lines/requests/[id]', method: 'DELETE', as: 'agent', permission: 'voice.settings', params: extra('voiceLineRequest'), env: LINES_ON, target: extra('voiceLineRequest') },
+    // The owner only.
+    { route: 'voice/lines/[id]/release', method: 'POST', as: 'admin', params: extra('voiceLine'), env: LINES_ON, body: () => ({ last4: LINE_LAST4 }), target: extra('voiceLine') },
     { route: 'voice/test-calls/[id]/end', method: 'POST', as: 'viewer', permission: 'voice.use', params: extra('voiceTest'), env: VOICE_ON, target: extra('voiceTest') },
     { route: 'payments/refunds/[id]', method: 'POST', as: 'agent', permission: 'commerce.refunds', params: () => ({ id: randomUUID() }), body: () => ({}), target: () => ({}) },
   ];
