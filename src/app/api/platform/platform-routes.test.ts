@@ -41,6 +41,10 @@ const h = vi.hoisted(() => ({
     platformVoiceDeclarationSet: vi.fn(async () => '99999999-9999-4999-8999-999999999999'),
     platformVoiceNumberPrices: vi.fn(async () => []),
     platformVoiceNumberPriceSet: vi.fn(async () => '99999999-9999-4999-8999-999999999999'),
+    platformVoiceComplaints: vi.fn(async () => ({ total: 0, items: [] })),
+    platformVoiceComplaintAdd: vi.fn(async () => '99999999-9999-4999-8999-999999999999'),
+    platformVoiceComplaintClose: vi.fn(async () => true),
+    platformVoiceDncRemove: vi.fn(async () => true),
     platformRequeueJob: vi.fn(async (): Promise<string> => 'requeued'),
     platformAuditList: vi.fn(async () => []),
     platformSupportGrants: vi.fn(async () => []),
@@ -120,6 +124,8 @@ import { GET as voicePriceGET, POST as voicePricePOST } from './voice/price/rout
 import { GET as voiceLinesGET, POST as voiceLinesPOST } from './voice/lines/route';
 import { POST as voiceDeclarationPOST } from './voice/lines/declaration/route';
 import { GET as voiceNumberPriceGET, POST as voiceNumberPricePOST } from './voice/lines/number-price/route';
+import { GET as voiceComplaintsGET, POST as voiceComplaintsPOST } from './voice/complaints/route';
+import { POST as voiceComplaintClosePOST } from './voice/complaints/[id]/close/route';
 import { GET as voiceUsageGET } from './voice/usage/route';
 import { GET as voiceWalletGET, POST as voiceWalletPOST } from './tenants/[id]/voice-wallet/route';
 import { POST as requeuePOST } from './health/jobs/[id]/requeue/route';
@@ -161,6 +167,9 @@ const LINE = '77777777-7777-4777-8777-777777777777';
 const STEP = { action: 'request', requestId: GRANT, status: 'rejected', reasonCode: 'not_possible', reason: 'Not possible for this one' };
 const LINK = { action: 'link', accountId: ACCOUNT, subaccountId: 'SATEST0001', complianceId: null, reason: 'New sub-account was made' };
 const DECLARE = { action: 'declare', lineId: LINE, declaredOn: '2026-01-05', reference: 'REF-1', reason: 'Entered from the form' };
+const COMPLAINT = { action: 'record', accountId: ACCOUNT, kind: 'unwanted_call', source: 'operator', phone: '+91 90000 12345', reason: 'Letter from the operator' };
+const ALLOW = { action: 'allow_number', accountId: ACCOUNT, phone: '+91 90000 12345', reason: 'Asked for calls in a letter' };
+const CLOSE = { accountId: ACCOUNT, result: 'solved', reason: 'Answered the person' };
 
 const calls: [string, () => Promise<Response>][] = [
   ['tenants', () => tenantsGET(req('/api/platform/tenants'))],
@@ -178,6 +187,10 @@ const calls: [string, () => Promise<Response>][] = [
   ['withdraw declaration', () => voiceDeclarationPOST(req('/api/platform/voice/lines/declaration', { action: 'withdraw', lineId: LINE, reason: 'Filed for the wrong line' }))],
   ['number price', () => voiceNumberPriceGET(req('/api/platform/voice/lines/number-price'))],
   ['set number price', () => voiceNumberPricePOST(req('/api/platform/voice/lines/number-price', PRICE))],
+  ['voice complaints', () => voiceComplaintsGET(req('/api/platform/voice/complaints'))],
+  ['record complaint', () => voiceComplaintsPOST(req('/api/platform/voice/complaints', COMPLAINT))],
+  ['allow number', () => voiceComplaintsPOST(req('/api/platform/voice/complaints', ALLOW))],
+  ['close complaint', () => voiceComplaintClosePOST(req(`/api/platform/voice/complaints/${GRANT}/close`, CLOSE), params(GRANT))],
   ['voice wallet', () => voiceWalletGET(req(`/api/platform/tenants/${ACCOUNT}/voice-wallet`), params(ACCOUNT))],
   ['voice wallet entry', () => voiceWalletPOST(req(`/api/platform/tenants/${ACCOUNT}/voice-wallet`, CREDIT), params(ACCOUNT))],
   ['audit', () => auditGET(req('/api/platform/audit'))],
@@ -212,6 +225,7 @@ const NEEDS: Record<string, PlatformPermission> = {
   health: 'health', 'whatsapp accounts': 'health', 'voice health': 'health', 'voice price': 'billing', 'set voice price': 'billing', 'voice usage': 'billing',
   'voice lines': 'voice_lines', 'move line request': 'voice_lines', 'link line provider': 'voice_lines',
   'declare line': 'voice_declaration', 'withdraw declaration': 'voice_declaration', 'number price': 'billing', 'set number price': 'billing',
+  'voice complaints': 'health', 'record complaint': 'voice_lines', 'allow number': 'voice_lines', 'close complaint': 'voice_lines',
   'voice wallet': 'billing', 'voice wallet entry': 'billing', 'requeue job': 'health', lifecycle: 'lifecycle',
   'support list': 'support', 'support request': 'support', diagnostics: 'support',
   'set subscription': 'subscriptions', plans: 'plans', reconciliation: 'billing', refetch: 'billing',
@@ -350,6 +364,26 @@ describe('platform console routes', () => {
     h.assertMutation.mockRejectedValue(new ForbiddenError());
     for (const run of [() => lines(STEP), () => lines(LINK), () => declaration(DECLARE), () => voiceNumberPricePOST(req('/api/platform/voice/lines/number-price', PRICE))])
       expect((await run()).status).toBe(403);
+    h.assertMutation.mockReset();
+    expect(reachedDatabase()).toBe(false);
+  });
+
+  it('ca3-d1: changes about complaints pass the origin check, use the session email and the workspace named, and an unknown id is not looked up', async () => {
+    const send = (body: unknown) => voiceComplaintsPOST(req('/api/platform/voice/complaints', body));
+    const close = (body: unknown, id = GRANT) => voiceComplaintClosePOST(req(`/api/platform/voice/complaints/${id}/close`, body), params(id));
+    expect((await send(COMPLAINT)).status).toBe(200);
+    expect(h.db.platformVoiceComplaintAdd).toHaveBeenCalledWith({ accountId: ACCOUNT, kind: 'unwanted_call', source: 'operator', phone: '919000012345', adminEmail: ADMIN, reason: COMPLAINT.reason });
+    expect((await send(ALLOW)).status).toBe(200);
+    expect(h.db.platformVoiceDncRemove).toHaveBeenCalledWith({ accountId: ACCOUNT, phone: '919000012345', adminEmail: ADMIN, reason: ALLOW.reason });
+    expect((await close(CLOSE, GRANT.toUpperCase())).status).toBe(200);
+    expect(h.db.platformVoiceComplaintClose).toHaveBeenCalledWith({ id: GRANT, accountId: ACCOUNT, result: 'solved', adminEmail: ADMIN, reason: CLOSE.reason });
+    expect(h.assertMutation).toHaveBeenCalledTimes(3);
+    vi.clearAllMocks();
+    expect((await close(CLOSE, 'nope')).status).toBe(404);
+    for (const response of [await send(null), await send({ ...COMPLAINT, adminEmail: 'evil@x.y' }), await close({ ...CLOSE, adminEmail: 'evil@x.y' }), await close(null)])
+      expect([response.status, (await response.json()).code]).toEqual([400, 'invalid']);
+    h.assertMutation.mockRejectedValue(new ForbiddenError());
+    for (const run of [() => send(COMPLAINT), () => send(ALLOW), () => close(CLOSE)]) expect((await run()).status).toBe(403);
     h.assertMutation.mockReset();
     expect(reachedDatabase()).toBe(false);
   });
