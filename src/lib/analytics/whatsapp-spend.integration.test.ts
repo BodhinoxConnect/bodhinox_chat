@@ -12,9 +12,10 @@ import { loadUsageAlertSettings, runSpendAlert } from '@/lib/billing/usage-alert
 import { runDataRetentionSweep } from '@/lib/jobs/data-retention';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { runMessageCostSync } from '@/lib/whatsapp/message-cost-sync';
-import { lastEndedDay, MAX_TRIES, PAGES_PER_RUN, syncSpendHistory } from '@/lib/whatsapp/spend-sync';
+import { MAX_TRIES, PAGES_PER_RUN, syncSpendHistory } from '@/lib/whatsapp/spend-sync';
 import { messageCostSummary, ownRateEstimate } from './message-costs';
 import { addDays, parseRange } from './range';
+import { lastEndedDay, lastSettledDay } from './spend-config';
 import { spendDetail, spendReport, type SpendFigures, type SpendReport } from './whatsapp-spend';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -31,6 +32,8 @@ const today = new Date(NOW).toISOString().slice(0, 10);
 const ago = (days: number) => addDays(today, -days);
 /** Today, and before 10:00 UTC yesterday too: these days still go on somewhere, so they are never complete, and not read without a message. */
 const OPEN = [ago(1), today].filter((day) => day > lastEndedDay(NOW));
+/** Nothing is missing, or this many days; the last days are always still open. */
+const gaps = (waiting = 0, never = 0) => ({ waiting, never, open: true });
 const users: string[] = [], accounts: string[] = [];
 let db: pg.Client;
 let serial = Number(`${NOW}`.slice(-9));
@@ -124,6 +127,9 @@ const sync = async (ws: Workspace, now = NOW) => {
   const recent = await runMessageCostSync(ws.id, { now, apiBase: BASE });
   return { recent, history: await syncSpendHistory(ws.id, { now, apiBase: BASE }) };
 };
+/** Open days without a read row: nothing is missing yet. */
+const QUIET = Array.from({ length: 4 }, (_, i) => ago(i)).filter((day) => day > lastSettledDay(NOW)).length;
+const missing = (r: SpendReport) => (r.gaps?.waiting ?? 0) + (r.gaps?.never ?? 0);
 const add = (rows: SpendFigures[]) => rows.reduce((n, r) => ({ billable: n.billable + r.billable, free: n.free + r.free, cost: Math.round((n.cost + (r.cost ?? 0)) * 1e6) / 1e6 }), { billable: 0, free: 0, cost: 0 });
 const expectFits = (r: SpendReport) => {
   for (const rows of [r.months, r.countries, r.categories, r.numbers]) expect(add(rows)).toEqual(add(r.totals));
@@ -170,8 +176,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     const days = await as(ws, 'owner', (tx) => spendDetail(tx, ws.id, LAST_30(), 'countries'));
     expect(days.map((x) => x.day)).toEqual(Array.from({ length: 30 }, (_, i) => ago(i)));
     expect(new Set(days.map((x) => x.cost))).toEqual(new Set([7]));
-    expect(r.incompleteDays).toEqual(OPEN);
-    expect(r.unreadDays).toBe(0);
+    expect(r.incompleteDays).toEqual([]);
+    expect(r.gaps).toEqual(gaps());
   });
 
   it('keeps the rows per number out of the three places that add up the figures by country', async () => {
@@ -246,15 +252,15 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     meta.endless = `start(${Date.parse(`${addDays(today, -6)}T00:00:00Z`) / 1000})`;
     await sync(ws);
     const cut = await report(ws);
-    // Today has no message: of a day that goes on this says nothing.
-    expect(cut.incompleteDays).toEqual([5, 4, 3, 2, 1].map(ago));
-    expect(cut.unreadDays).toBe(1);
+    // Of the days that are still open it is only said that they can change.
+    expect(cut.incompleteDays).toEqual([5, 4, 3, 2].map(ago).filter((day) => day <= lastSettledDay(NOW)));
+    expect(cut.gaps).toEqual(gaps());
     expect(cut.numbersIncompleteDays).toEqual(cut.incompleteDays);
     expect(cut.months.find((m) => m.month === ago(1).slice(0, 7))?.incomplete).toBe(true);
     expect((await as(ws, 'owner', (tx) => spendDetail(tx, ws.id, LAST_30(), 'countries'))).map((x) => x.complete)).toEqual([false]);
     meta.endless = null;
     await sync(ws);
-    expect(await report(ws)).toMatchObject({ incompleteDays: OPEN.slice(0, -1), numbersIncompleteDays: OPEN.slice(0, -1), totals: [{ cost: 8 }] });
+    expect(await report(ws)).toMatchObject({ incompleteDays: [], numbersIncompleteDays: [], totals: [{ cost: 8 }] });
   });
 
   it('replaces a day Meta corrected instead of adding the new row to the old one', async () => {
@@ -287,7 +293,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     // 30 days: 29 of its own number, and the whole of day 20, before anybody else was here.
     expect(mine.totals).toEqual([{ currency: 'INR', billable: 294, free: 0, cost: 294, unpriced: 0 }]);
     expect(mine.countries.map((x) => x.country)).toEqual(['IN']);
-    expect(mine).toMatchObject({ ownNumbersOnly: true, incompleteDays: OPEN.slice(0, -1), unreadDays: 1 });
+    expect(mine).toMatchObject({ ownNumbersOnly: true, incompleteDays: [], gaps: gaps() });
     expectFits(mine);
     expect(theirs.totals).toEqual([{ currency: 'INR', billable: 2000, free: 0, cost: 3996, unpriced: 0 }]);
     expect(theirs.countries.map((x) => x.country)).toEqual(['AE']);
@@ -328,19 +334,19 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     expect(await card()).toEqual([{ currency: 'INR', billable: 260, cost: 260 }]);
     expect(await month()).toBe(thisMonth(4));
     const during = await report(one);
-    expect(during.unreadDays).toBe(4);
+    expect(during.gaps).toEqual(gaps(0, 4));
     expect(add(during.totals)).toEqual({ billable: 260, free: 0, cost: 260 });
     meta.sent = sent;
     bad(false);
     await sync(one);
     // Once read by number, a bad answer takes nothing away either.
-    expect(await report(one)).toMatchObject({ unreadDays: 0, totals: [{ billable: 300, cost: 300 }] });
+    expect(await report(one)).toMatchObject({ gaps: gaps(), totals: [{ billable: 300, cost: 300 }] });
     if (kind === 'cut off') meta.sent = [{ waba, phone: '911000000031', day: ago(1), volume: 3, cost: 3 }];
     bad(true);
     await sync(one);
     expect(await card()).toEqual(before);
     expect(await month()).toBe(alert);
-    expect(await report(one)).toMatchObject({ unreadDays: 0, totals: [{ billable: 300, cost: 300 }] });
+    expect(await report(one)).toMatchObject({ gaps: gaps(), totals: [{ billable: 300, cost: 300 }] });
   });
 
   it('keeps the figures of a number for the days it was here after it went to another workspace', async () => {
@@ -357,7 +363,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     // Days 7 to 20 as before; on days 5 and 6 the number changed hands, which may be either's; from day 4 on only the number that stayed.
     expect(old.totals).toEqual([{ currency: 'INR', billable: 14 * 2 + 4, free: 0, cost: 14 * 6 + 4 * 5, unpriced: 0 }]);
     expect(old.numbers.map((x) => [x.label, x.cost])).toEqual([['Stays', 90], ['Gone', 14]]);
-    expect(old.unreadDays).toBe(3);
+    expect(old.gaps).toEqual(gaps(0, 2));
     expect(now.totals).toEqual([{ currency: 'INR', billable: 4, free: 0, cost: 4, unpriced: 0 }]);
     expectFits(old);
     expectFits(now);
@@ -370,15 +376,16 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     meta.phoneField = 'display_number';
     // Alone: the figures by country come, the split by number is not claimed to be complete.
     expect((await sync(one)).history).toEqual({ wabas: 1, skipped: 1 });
-    expect(await report(one)).toMatchObject({ totals: [{ cost: 10 }], numbersUnreadDays: 30 - OPEN.length, unreadDays: OPEN.length });
+    expect(await report(one)).toMatchObject({ totals: [{ cost: 10 }], numbersUnreadDays: 30 - OPEN.length, gaps: gaps() });
     // With own numbers only: what is stored stays, and nobody counts it until its days are read again.
     await number(two, waba, '911000000022', { split: true, connectedAt: `${ago(90)}T10:00:00Z` });
     const card = () => as(one, 'owner', (tx) => messageCostSummary(tx, one.id, LAST_30()));
     const before = await card();
     expect(before.totals).toEqual([{ currency: 'INR', billable: 10, cost: 10 }]);
     expect((await sync(one)).recent).toMatchObject({ skipped: 1, stored: 0 });
-    expect(await card()).toMatchObject({ totals: [], firstDay: null, missingDays: 30 });
-    expect(await report(one)).toMatchObject({ totals: [], unreadDays: 30 });
+    expect(await card()).toMatchObject({ totals: [], firstDay: null, gaps: { open: true } });
+    // The days read before are not certain now; of today nothing was read.
+    expect(missing(await report(one))).toBe(30 - OPEN.length);
     expect((await q('SELECT sum(cost)::int AS n FROM whatsapp_message_costs WHERE account_id=$1', [one.id])).rows[0].n).toBe(10);
   });
 
@@ -422,11 +429,11 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     await sync(one);
     const r = await report(one);
     expect(r.totals).toEqual([]);
-    expect(r.unreadDays).toBe(30);
+    expect(missing(r)).toBe(30 - QUIET);
     // Once the number's digits are known, its figures come.
     await q("UPDATE whatsapp_config SET display_phone_number='911000000014' WHERE id=$1", [mine.id]);
     await sync(one);
-    expect(await report(one)).toMatchObject({ unreadDays: 1, totals: [{ billable: 5, cost: 5 }] });
+    expect(await report(one)).toMatchObject({ gaps: gaps(), totals: [{ billable: 5, cost: 5 }] });
   });
 
   it('reads older weeks a bounded number of questions at a time, passes a time without messages, and stays within a year', async () => {
@@ -448,7 +455,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     const year = await report(ws, YEAR());
     expect(year.totals).toEqual([{ currency: 'INR', billable: 5, free: 0, cost: 5, unpriced: 0 }]);
     // Days Meta no longer gives stay named: they are missing, not empty.
-    expect(year.unreadDays).toBe(2 + OPEN.length);
+    expect(year.gaps).toEqual(gaps(0, 2));
     const starts = meta.asked.map((url) => Number(/\.start\((\d+)\)/.exec(url)![1]) * 1000);
     expect(Math.min(...starts)).toBeGreaterThan(NOW - 365 * DAY);
     // The year is read: the last 35 days by country, the newest week by number and once more by country, and one other week by number.
@@ -483,7 +490,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     expect((await report(other, YEAR())).incompleteDays).toContain(ago(40));
     meta.endless = null;
     for (let i = 0; i < 16; i++) await sync(other);
-    expect(await report(other, YEAR())).toMatchObject({ incompleteDays: [], numbersIncompleteDays: [], numbersUnreadDays: 0, unreadDays: 2 + OPEN.length, totals: [{ cost: 3 }] });
+    expect(await report(other, YEAR())).toMatchObject({ incompleteDays: [], numbersIncompleteDays: [], numbersUnreadDays: 0, gaps: gaps(0, 2), totals: [{ cost: 3 }] });
   });
 
   it('counts an answer without the figures as not read, never as a day without messages', async () => {
@@ -491,12 +498,12 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     await number(ws, waba, '911000000035');
     meta.silent = [waba];
     await sync(ws);
-    expect(await report(ws)).toMatchObject({ unreadDays: 30, totals: [] });
+    expect(await report(ws)).toMatchObject({ gaps: gaps(30 - QUIET), totals: [] });
     expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).toContain('no_analytics');
     // With the field and nothing in it, Meta says that there was nothing; for a day that goes on, that there is nothing yet.
     Object.assign(meta, { silent: [], empty: [waba] });
     await sync(ws);
-    expect(await report(ws)).toMatchObject({ unreadDays: OPEN.length, incompleteDays: [], totals: [] });
+    expect(await report(ws)).toMatchObject({ gaps: gaps(), incompleteDays: [], totals: [] });
   });
 
   it('counts a day in the card, the wizard price and the alert only when it counts in the report', async () => {
@@ -510,25 +517,87 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     await q("INSERT INTO workspace_alert_settings(account_id,usage_thresholds,spend_alert_amount,spend_alert_currency) VALUES($1,'{80,100}',400,'INR')", [mine.id]);
     const readers = async () => {
       const { card, price } = await as(mine, 'admin', async (tx) => ({ card: await messageCostSummary(tx, mine.id, LAST_30()), price: await ownRateEstimate(tx, mine.id, 'marketing', { IN: 10 }) }));
-      return { card: card.totals, missing: card.missingDays, price: price?.total ?? null, alert: (await loadUsageAlertSettings({ accountId: mine.id, userId: mine.admin, role: 'admin' })).spend };
+      return { card: card.totals, missing: card.gaps, price: price?.total ?? null, alert: (await loadUsageAlertSettings({ accountId: mine.id, userId: mine.admin, role: 'admin' })).spend };
     };
     vi.stubEnv('WHATSAPP_SPEND_REPORT_ENABLED', '');
     await runMessageCostSync(mine.id, { now: NOW, apiBase: BASE });
     const off = await readers();
     expect(off).toMatchObject({ card: [{ cost: 15030 }], price: 49.6 });
-    expect('missing_days' in off.alert || off.missing !== undefined).toBe(false);
+    expect('gaps' in off.alert || off.missing !== undefined).toBe(false);
     vi.stubEnv('WHATSAPP_SPEND_REPORT_ENABLED', 'true');
     // Before anything is read with the switch on, and after it: whose the days were is not certain.
-    for (const run of [async () => {}, () => sync(mine)]) {
+    for (const [run, all] of [[async () => {}, (n: number) => gaps(n)], [() => sync(mine), (n: number) => gaps(0, n)]] as const) {
       await run();
-      expect(await report(mine)).toMatchObject({ totals: [], unreadDays: 30 });
-      expect(await readers()).toMatchObject({ card: [], missing: 30, price: null, alert: { month_to_date: 0, missing_days: Number(today.slice(8)) } });
+      expect(await report(mine)).toMatchObject({ totals: [], gaps: all(30) });
+      expect(await readers()).toMatchObject({ card: [], missing: all(30), price: null, alert: { month_to_date: 0, gaps: all(Number(today.slice(8))) } });
       expect(await runSpendAlert(mine.id)).toBe(false);
     }
     // Everything is still stored; the switch off shows it as before.
     vi.stubEnv('WHATSAPP_SPEND_REPORT_ENABLED', '');
     expect(await readers()).toEqual(off);
     expect(await runSpendAlert(mine.id)).toBe(true);
+  });
+
+  it('counts what is stored for an account without a connected number, from the day the number was added to its removal', async () => {
+    vi.stubEnv('USAGE_ALERT_SETTINGS_ENABLED', 'true');
+    // The middle of a month, so that all days are in one month whatever the date is.
+    const month = ago(45).slice(0, 7), on = (d: number) => `${month}-${String(d).padStart(2, '0')}`, range = parseRange({ preset: 'custom', from: on(1), to: on(28) }, 'UTC');
+    const ws = await workspace('One gone, one goes on'), old = nextDigits(), live = nextDigits();
+    const gone = await number(ws, old, '911000000051', { status: 'disconnected', addedAt: `${on(5)}T10:00:00Z` });
+    await number(ws, live, '911000000052', { connectedAt: `${on(1)}T10:00:00Z` });
+    await removed(ws, gone.id, `${on(20)}T10:00:00Z`);
+    const store = (id: string, waba: string, days: number[], cost: number) => q(`INSERT INTO whatsapp_message_costs(account_id,waba_id,day,category,pricing_type,country,volume,cost,currency)
+      SELECT $1,$2,d::date,'marketing','regular','IN',$4::int,$4::int,'INR' FROM unnest($3::text[]) d`, [id, waba, days.map(on), cost]);
+    // Two days before the number came, sixteen while it was here, two after it was removed.
+    await store(ws.id, old, [3, 4, ...Array.from({ length: 16 }, (_, i) => i + 5), 21, 22], 100);
+    await q("INSERT INTO workspace_alert_settings(account_id,usage_thresholds,spend_alert_amount,spend_alert_currency) VALUES($1,'{80,100}',500,'INR')", [ws.id]);
+    const card = () => as(ws, 'admin', (tx) => messageCostSummary(tx, ws.id, range));
+    vi.stubEnv('WHATSAPP_SPEND_REPORT_ENABLED', '');
+    await runMessageCostSync(ws.id, { now: NOW, apiBase: BASE });
+    const off = await card();
+    expect(off).toMatchObject({ totals: [{ cost: 2000 }] });
+    expect(off.gaps).toBeUndefined();
+    vi.stubEnv('WHATSAPP_SPEND_REPORT_ENABLED', 'true');
+    // Meta refuses everything: this account does not depend on it.
+    meta.refuse = 'start(';
+    await runMessageCostSync(ws.id, { now: NOW, apiBase: BASE });
+    expect((await card()).totals).toEqual([{ currency: 'INR', billable: 1600, cost: 1600 }]);
+    const r = await report(ws, range);
+    expect(r.totals).toMatchObject([{ cost: 1600 }]);
+    expectFits(r);
+    // The four other days are named as days that may never come; the rest waits for the other account.
+    expect((await card()).gaps).toEqual({ waiting: 24, never: 4, open: false });
+    expect(r.incompleteDays).toHaveLength(16);
+    expect(await runSpendAlert(ws.id, new Date(`${on(28)}T12:00:00Z`))).toBe(true);
+    // The other account goes on; a second run adds nothing.
+    meta.refuse = null;
+    meta.sent.push({ waba: live, phone: '911000000052', day: ago(3), volume: 25, cost: 25 });
+    await sync(ws);
+    await sync(ws);
+    expect((await card()).totals).toMatchObject([{ cost: 1600 }]);
+    vi.stubEnv('WHATSAPP_SPEND_REPORT_ENABLED', '');
+    expect(await card()).toEqual({ ...off, syncedAt: expect.any(String) });
+  });
+
+  it('keeps an account without a connected number out when another workspace has a trace of it, or nothing says when it was removed', async () => {
+    const other = await workspace('Beside the gone');
+    const make = async (name: string, audit = true) => {
+      const ws = await workspace(name), waba = nextDigits();
+      const n = await number(ws, waba, '911000000053', { status: 'disconnected', addedAt: `${ago(60)}T10:00:00Z` });
+      if (audit) await removed(ws, n.id, `${ago(10)}T10:00:00Z`);
+      await q("INSERT INTO whatsapp_message_costs(account_id,waba_id,day,category,pricing_type,country,volume,cost,currency) VALUES($1,$2,$3,'marketing','regular','IN',900,900,'INR')", [ws.id, waba, ago(12)]);
+      return { ws, waba, n };
+    };
+    const alone = await make('Alone'), shared = await make('Shared account'), moved = await make('Moved number'), figures = await make('Old figures'), silent = await make('No audit row', false);
+    await number(other, shared.waba, '911000000054', { split: true, connectedAt: `${ago(60)}T10:00:00Z` });
+    // The number went on in another WhatsApp account.
+    await number(other, nextDigits(), '911000000053', { phoneId: moved.n.phoneId, connectedAt: `${ago(9)}T10:00:00Z` });
+    await q("INSERT INTO whatsapp_message_costs(account_id,waba_id,day,category,pricing_type,country,volume,cost,currency) VALUES($1,$2,$3,'marketing','regular','IN',7,7,'INR')", [other.id, figures.waba, ago(40)]);
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    // Without any connected number there is no daily job: the hourly clean-up looks at them.
+    await runDataRetentionSweep();
+    expect((await report(alone.ws)).totals).toMatchObject([{ cost: 900 }]);
+    for (const { ws } of [shared, moved, figures, silent]) expect(await report(ws), ws.id).toMatchObject({ totals: [], gaps: { waiting: 0, never: 1, open: false } });
   });
 
   it('keeps the days of a number when it is saved again, here or in the workspace it went to', async () => {
@@ -543,16 +612,16 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     };
     const saved = await cameFrom('Saved again', now);
     await sync(saved.here);
-    expect(await report(saved.here)).toMatchObject({ unreadDays: 0, totals: [{ billable: 30 }] });
+    expect(await report(saved.here)).toMatchObject({ gaps: gaps(), totals: [{ billable: 30 }] });
     // Removed 20 days ago and connected again 10 days ago: the days before are not certain, the days since are, also after it is saved once more.
     const { here, n } = await cameFrom('Came back', `${ago(10)}T10:00:00Z`);
     await removed(here, n.id, `${ago(20)}T10:00:00Z`);
     await sync(here);
     const since = await report(here);
-    expect(since).toMatchObject({ unreadDays: 20, totals: [{ billable: 10 }] });
+    expect(since).toMatchObject({ gaps: gaps(0, 20), totals: [{ billable: 10 }] });
     await q('UPDATE whatsapp_config SET connected_at=$2 WHERE id=$1', [n.id, now]);
     await sync(here);
-    expect(await report(here)).toMatchObject({ unreadDays: 20, totals: [{ billable: 10 }] });
+    expect(await report(here)).toMatchObject({ gaps: gaps(0, 20), totals: [{ billable: 10 }] });
     // It went to the other workspace, which saves it again today: our other number keeps its days.
     const left = await workspace('Left'), there = await workspace('There'), waba2 = nextDigits();
     const gone = await number(left, waba2, '911000000045', { status: 'disconnected', addedAt: `${ago(100)}T10:00:00Z` });
@@ -562,7 +631,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     for (let d = 0; d < 30; d++) meta.sent.push({ waba: waba2, phone: '911000000045', day: ago(d), volume: 100, cost: 100 }, { waba: waba2, phone: '911000000046', day: ago(d), volume: 1, cost: 1 });
     await sync(left);
     // Day 20 changed hands. The days before it had both numbers here.
-    expect(await report(left)).toMatchObject({ unreadDays: 1, totals: [{ billable: 9 * 101 + 20 }] });
+    expect(await report(left)).toMatchObject({ gaps: gaps(0, 1), totals: [{ billable: 9 * 101 + 20 }] });
   });
 
   it('asks again for every older day after a long outage, and one refused week holds no other up', async () => {
@@ -570,7 +639,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     await number(ws, waba, '911000000047');
     for (const d of [2, 40, 300]) meta.sent.push({ waba, phone: '911000000047', day: ago(d), volume: 1, cost: 1 });
     await sync(ws);
-    await q('DELETE FROM whatsapp_cost_reads WHERE account_id=$1 AND day<$2', [ws.id, ago(35)]);
+    // Before the outage some older days were read and were not whole, the others were not read yet.
+    await q('DELETE FROM whatsapp_cost_reads WHERE account_id=$1 AND day<$2', [ws.id, ago(50)]);
+    expect((await q('UPDATE whatsapp_cost_reads SET complete=false WHERE account_id=$1 AND day<$2', [ws.id, ago(35)])).rowCount).toBeGreaterThan(0);
     // Refused, then answered without the figures: neither is an answer that was read.
     for (const bad of [{ refuseDay: ago(40) }, { refuseDay: null, refuse: waba }, { refuse: null, silent: [waba] }]) {
       Object.assign(meta, bad);
@@ -582,7 +653,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     meta.silent = [];
     for (let i = 0; i < 16; i++) await sync(ws);
     // The runs of the days before went further back.
-    expect(await report(ws, YEAR())).toMatchObject({ unreadDays: OPEN.length, totals: [{ billable: 3 }] });
+    expect(await report(ws, YEAR())).toMatchObject({ gaps: gaps(), totals: [{ billable: 3 }] });
   });
 
   it('never notes a day as complete before it has ended for the account', async () => {
@@ -645,7 +716,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     expect(half.totals).toMatchObject([{ cost: 8 }]);
     expect(half.numbers).toMatchObject([{ id: null, cost: 8 }]);
     expect(half.numbersUnreadDays).toBe(29);
-    expect((await report(ws, YEAR())).unreadDays).toBeLessThan(330);
+    expect(missing(await report(ws, YEAR()))).toBeLessThan(330);
     meta.refuse = null;
     await sync(ws);
     const good = await report(ws);
@@ -660,7 +731,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
 
   it('is empty, not zero, for a workspace without figures', async () => {
     const r = await report(await workspace('Empty'));
-    expect(r).toMatchObject({ totals: [], months: [], countries: [], categories: [], numbers: [], estimate: [], noAmounts: false, lastReadAt: null, unreadDays: 0 });
+    expect(r).toMatchObject({ totals: [], months: [], countries: [], categories: [], numbers: [], estimate: [], noAmounts: false, lastReadAt: null });
+    expect(r.gaps).toBeUndefined();
   });
 
   it('is read by owners and admins of the workspace only; the app role cannot write, the identity role sees nothing', async () => {

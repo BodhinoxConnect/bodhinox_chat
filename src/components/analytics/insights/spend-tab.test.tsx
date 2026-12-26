@@ -37,7 +37,7 @@ const spend: SpendReport = {
   countries: [{ ...f('INR', 14, 8.5, { free: 40, unpriced: 4 }), country: 'IN' }, { ...f('USD', 2, 0.05), country: 'ZZ' }],
   categories: [{ ...f('INR', 10, 8.5), category: 'marketing' }, { ...f('INR', 4, null, { unpriced: 4 }), category: 'utility' }, { ...f('INR', 0, null, { free: 40 }), category: 'new_kind' }],
   numbers: [{ ...f('INR', 10, 6), id: 'a', label: 'Shop' }, { ...f('INR', 3, 2), id: 'b', label: null }, { ...f('INR', 1, 0.5), id: null, label: null }],
-  incompleteDays: [], numbersIncompleteDays: [], unreadDays: 0, numbersUnreadDays: 0, ownNumbersOnly: false, noAmounts: false,
+  incompleteDays: [], numbersIncompleteDays: [], numbersUnreadDays: 0, ownNumbersOnly: false, noAmounts: false,
   lastReadAt: '2026-12-26T06:00:00.000Z', estimate: [], aiCredits: null, billingUrl: 'https://business.facebook.com/latest/billing_hub/',
 };
 const range = { startDay: '2026-11-27', endDay: '2026-12-26', days: 30, timezone: 'UTC' };
@@ -83,11 +83,13 @@ describe('spend page', () => {
 
   it('says what is missing, and only then', () => {
     const quiet = text(render());
-    for (const note of ['not complete', 'no figures here', 'not split by number', 'whole WhatsApp account', 'through a partner']) expect(quiet).not.toContain(note);
+    for (const note of ['not complete', 'no figures', 'can still change', 'not split by number', 'whole WhatsApp account', 'through a partner']) expect(quiet).not.toContain(note);
     const days = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'];
-    const words = text(render({ incompleteDays: days, numbersIncompleteDays: ['2026-12-01'], unreadDays: 3, numbersUnreadDays: 1, ownNumbersOnly: true, noAmounts: true }));
+    const words = text(render({ incompleteDays: days, numbersIncompleteDays: ['2026-12-01'], gaps: { waiting: 3, never: 1, open: true }, numbersUnreadDays: 1, ownNumbersOnly: true, noAmounts: true }));
     expect(words).toContain("Meta's figures for these days are not complete, so they may not be right: Dec 1, 2026, Dec 2, 2026, Dec 3, 2026, Dec 4, 2026, Dec 5, 2026 …");
     expect(words).toContain('3 days of this period have no figures here.');
+    expect(words).toContain('1 day of this period has no figures and may never have any.');
+    expect(words).toContain('The figures of the last days can still change.');
     expect(words).toContain('1 day is not split by number yet.');
     // A day is named once: its split is incomplete because the day is.
     expect(words).not.toContain('The split by number is incomplete');

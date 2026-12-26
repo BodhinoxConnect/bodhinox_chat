@@ -9,7 +9,7 @@
 // last 30 days at Meta: cost / volume of billable messages per category and country.
 
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { countedDays, daysWithoutFigures } from './known-days';
+import { countedDays, figureGaps, type FigureGaps } from './known-days';
 import type { AnalyticsRange } from './range';
 
 /** Where a workspace sees and pays its WhatsApp charges (Meta Billing Hub). */
@@ -35,8 +35,8 @@ export interface MessageCostSummary {
   syncedAt: string | null;
   /** The earliest day with stored figures (the first sync reads 35 days back); null without any. */
   firstDay: string | null;
-  /** Days of the period whose figures are not known, only while the spend report is on and there are some: they are not in the sums. */
-  missingDays?: number;
+  /** What is not in the sums, only while the spend report is on. */
+  gaps?: FigureGaps;
   billingUrl: string;
 }
 
@@ -56,7 +56,7 @@ export async function messageCostSummary(tx: TenantTransaction, accountId: strin
     WHERE account_id=${accountId}::uuid AND created_at >= ${range.from} AND created_at < ${range.to}
       AND pricing_category IS NOT NULL AND pricing_billable = false
     GROUP BY pricing_type`;
-  const missingDays = await daysWithoutFigures(tx, accountId, range.startDay, range.endDay);
+  const gaps = await figureGaps(tx, accountId, range.startDay, range.endDay);
 
   const categories = meta
     .map((r) => ({ category: r.category, currency: r.currency, billable: Number(r.billable), cost: r.cost === null ? null : round(Number(r.cost)) }))
@@ -76,7 +76,7 @@ export async function messageCostSummary(tx: TenantTransaction, accountId: strin
     free: { customerService, entryPoint, other: free.reduce((n, r) => n + Number(r.n), 0) - customerService - entryPoint },
     syncedAt: synced?.at ? new Date(synced.at).toISOString() : null,
     firstDay: synced?.first ?? null,
-    ...(missingDays ? { missingDays } : {}),
+    ...(gaps ? { gaps } : {}),
     billingUrl: META_BILLING_URL,
   };
 }

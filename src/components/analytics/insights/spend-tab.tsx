@@ -24,6 +24,7 @@ import { useAnalyticsFilters } from './context';
 import { downloadCsv } from './csv';
 import { useCostCategoryName } from './message-costs-card';
 import { Empty, SortableTable, type Column } from './parts';
+import { useGapNotes } from './use-gap-notes';
 
 interface SpendResponse {
   range: { preset?: string; startDay: string; endDay: string; days: number; timezone: string };
@@ -35,6 +36,7 @@ const NAMED_DAYS = 5;
 
 export function SpendTab() {
   const t = useTranslations('Analytics.spend');
+  const gapNotes = useGapNotes();
   const tc = useTranslations('Analytics.messageCosts');
   const tn = useTranslations('Analytics.numbers');
   const tt = useTranslations('Analytics.insights.team');
@@ -134,7 +136,7 @@ export function SpendTab() {
   const splitOnly = s ? s.numbersIncompleteDays.filter((day) => !s.incompleteDays.includes(day)) : [];
   const notes = s ? [
     s.noAmounts && t('partner'),
-    s.unreadDays > 0 && t('unread', { count: s.unreadDays }),
+    ...gapNotes(s.gaps),
     s.incompleteDays.length > 0 && t('cutOff', { days: named(s.incompleteDays) }),
     splitOnly.length > 0 && t('numbersCutOff', { days: named(splitOnly) }),
     s.numbersUnreadDays > 0 && t('numbersUnread', { count: s.numbersUnreadDays }),

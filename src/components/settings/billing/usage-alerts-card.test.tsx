@@ -81,7 +81,7 @@ describe('usage alerts card', () => {
   it('names the days of the month that are not in the figure', () => {
     const v = view();
     expect(form(v)).not.toContain('no figures here');
-    expect(form({ ...v, spend: { ...v.spend, missing_days: 2 } })).toContain('2 days of this period have no figures here.');
+    expect(form({ ...v, spend: { ...v.spend, gaps: { waiting: 2, never: 1, open: true } } })).toMatch(/2 days of this period have no figures here\..*1 day of this period has no figures and may never have any\..*The figures of the last days can still change\./);
   });
 
   it('sends exactly the three settings and maps each refusal to its message', async () => {

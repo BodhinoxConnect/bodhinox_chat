@@ -17,10 +17,11 @@ import { can } from '@/lib/auth/permissions';
 import type { AccountRole } from '@/lib/auth/roles';
 import { listAddons } from '@/lib/billing/addons';
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { daysWithoutFigures } from './known-days';
+import { figureGaps, type FigureGaps } from './known-days';
 import { META_BILLING_URL } from './message-costs';
 import { AnalyticsInputError } from './queries';
 import { AnalyticsRangeError, type AnalyticsRange } from './range';
+import { lastSettledDay } from './spend-config';
 
 /** The most lines one download holds. */
 export const SPEND_DETAIL_LIMIT = 50_000;
@@ -44,12 +45,13 @@ export interface SpendReport {
   categories: (SpendFigures & { category: string })[];
   /** Adds up to `totals`. `id` null: without a number. */
   numbers: (SpendFigures & { id: string | null; label: string | null })[];
-  /** Days of the range Meta's answer was cut off for. */
+  /** Days of the range that are over and whose figures are not whole. */
   incompleteDays: string[];
   /** The same for the split by number. */
   numbersIncompleteDays: string[];
-  /** Days of the range without figures (not read yet, or not certain whose they are), and days not read by number yet. */
-  unreadDays: number;
+  /** Days of the range without figures; empty when there is nothing to say. */
+  gaps?: FigureGaps;
+  /** Days not read by number yet. */
   numbersUnreadDays: number;
   /** On some days only this workspace's own numbers are counted. */
   ownNumbersOnly: boolean;
@@ -139,11 +141,12 @@ export async function spendReport(tx: TenantTransaction, accountId: string, rang
         COALESCE(sum(unknown) FILTER (WHERE pricing_type='regular'),0)::float8 AS unpriced
       FROM (${numberRows(accountId, range)}) n GROUP BY number, currency) s
     LEFT JOIN whatsapp_config w ON w.account_id=${acc(accountId)} AND w.id=s.number::uuid`);
+  const settled = lastSettledDay(Date.now());
   const [reads] = await tx.$queryRaw<{ cut: string[]; numbers_cut: string[]; numbers_unread: number; own: boolean; at: Date | null }[]>(Prisma.sql`
     WITH ${splitDays(accountId, range)}, r AS (SELECT * FROM whatsapp_cost_reads r WHERE r.account_id=${acc(accountId)} AND ${inRange('r', range)} AND r.known),
     live AS (SELECT DISTINCT waba_id FROM whatsapp_config WHERE account_id=${acc(accountId)} AND status='connected' AND waba_id ~ '^[0-9]{1,32}$')
-    SELECT ARRAY(SELECT DISTINCT day::text FROM r WHERE NOT complete ORDER BY 1) AS cut,
-      ARRAY(SELECT day::text FROM r WHERE NOT numbers_complete UNION SELECT day::text FROM misfit ORDER BY 1) AS numbers_cut,
+    SELECT ARRAY(SELECT DISTINCT day::text FROM r WHERE NOT complete AND day <= ${settled}::date ORDER BY 1) AS cut,
+      ARRAY(SELECT day::text FROM r WHERE NOT numbers_complete AND day <= ${settled}::date UNION SELECT day::text FROM misfit ORDER BY 1) AS numbers_cut,
       (SELECT count(DISTINCT day)::int FROM r WHERE numbers_complete IS NULL) AS numbers_unread,
       EXISTS (SELECT 1 FROM r WHERE own_numbers_only) AS own,
       (SELECT min(at) FROM (SELECT max(a.read_at) AS at FROM whatsapp_cost_reads a
@@ -168,7 +171,7 @@ export async function spendReport(tx: TenantTransaction, accountId: string, rang
       .sort((a, b) => Number(a.id === null) - Number(b.id === null) || mostFirst(a, b)),
     incompleteDays: reads.cut,
     numbersIncompleteDays: reads.numbers_cut,
-    unreadDays: await daysWithoutFigures(tx, accountId, range.startDay, range.endDay),
+    gaps: await figureGaps(tx, accountId, range.startDay, range.endDay),
     numbersUnreadDays: Number(reads.numbers_unread),
     ownNumbersOnly: reads.own,
     noAmounts: totals.some((t) => t.billable > 0) && totals.every((t) => t.cost === null),

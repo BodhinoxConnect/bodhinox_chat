@@ -23,6 +23,7 @@
 import { Prisma } from '@prisma/client';
 
 import { addDays } from '@/lib/analytics/range';
+import { HISTORY_DAYS, lastEndedDay } from '@/lib/analytics/spend-config';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { WHATSAPP_GRAPH_BASE } from './graph-version';
@@ -37,13 +38,9 @@ const SLICE_DAYS = 7;
 export const PAGES_PER_RUN = 12;
 /** How many answers are read for an older day when they are never whole. A refusal is not an answer. */
 export const MAX_TRIES = 5;
-/** The oldest day asked for. With the extra day before it a question still begins less than a year ago, which is as far as Meta goes. */
-export const HISTORY_DAYS = 363;
 
 const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const midnight = (day: string) => Date.parse(`${day}T00:00:00Z`);
-/** The newest day that is over in every zone from UTC-10 on: the account's own zone is not known here. */
-export const lastEndedDay = (now: number) => utcDay(now - 34 * HOUR_MS);
 
 /** First and last day, both read. */
 export interface DaySlice { from: string; to: string }
@@ -170,31 +167,66 @@ const inWorkspace = <T>(accountId: string, work: (tx: TenantTransaction) => Prom
   withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
 
 /** Everything that writes the days of one account waits here, so two runs at once cannot lock rows in a different order. */
-const lockAccount = (tx: TenantTransaction, { accountId, wabaId }: Account) =>
+const lockAccount = (tx: TenantTransaction, { accountId, wabaId }: Pick<Account, 'accountId' | 'wabaId'>) =>
   tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`whatsapp-spend:${accountId}:${wabaId}`}, 0))`;
+
+/** Since when others may have used this account, and our numbers they have. Days that must be read again by our own numbers stop counting. */
+async function sharedSince(tx: TenantTransaction, { accountId, wabaId }: Pick<Account, 'accountId' | 'wabaId'>) {
+  // Once shared it stays so, also when nothing of the other workspace is left to see.
+  const [row] = await tx.$queryRaw<{ shared_from: string | null; held: HeldElsewhere }[]>`
+    SELECT LEAST(s.shared_from, (SELECT min(day) FROM whatsapp_cost_reads
+      WHERE account_id=${accountId}::uuid AND waba_id=${wabaId} AND own_numbers_only))::text AS shared_from, s.held
+    FROM whatsapp_spend_scope(${wabaId}) s`;
+  let first = false;
+  if (row.shared_from) {
+    // We were here first when we read this account before that day.
+    const [was] = await tx.$queryRaw<{ first: boolean }[]>`
+      SELECT EXISTS (SELECT 1 FROM whatsapp_message_costs WHERE account_id=${accountId}::uuid AND waba_id=${wabaId}
+          AND (synced_at AT TIME ZONE 'UTC')::date < ${row.shared_from}::date)
+        OR EXISTS (SELECT 1 FROM whatsapp_cost_reads WHERE account_id=${accountId}::uuid AND waba_id=${wabaId}
+          AND known AND NOT own_numbers_only AND day < ${row.shared_from}::date) AS first`;
+    first = was.first;
+    await tx.$executeRaw`UPDATE whatsapp_cost_reads SET known=false, tries=0 WHERE account_id=${accountId}::uuid AND waba_id=${wabaId}
+      AND known AND NOT own_numbers_only AND (NOT ${first} OR day >= ${row.shared_from}::date)`;
+  }
+  return { ...row, first };
+}
+
+/**
+ * WhatsApp accounts without a connected number are not read any more. Their stored days that no run has looked at count when our own records
+ * show them to be ours: no other workspace has a trace of the account or of our numbers on it, and one of our numbers was here on that day,
+ * from the day it was added to its first removal (number-admin.ts writes one audit row with each) or, never removed, until today. All other
+ * days stay out. They are noted as not complete, so they are asked for again should a number come back.
+ */
+export async function keepUnconnectedDays(accountId: string): Promise<void> {
+  const wabas = await inWorkspace(accountId, (tx) => tx.$queryRaw<{ waba_id: string }[]>`
+    SELECT DISTINCT n.waba_id FROM whatsapp_config n WHERE n.account_id=${accountId}::uuid AND n.waba_id ~ '^[0-9]{1,32}$'
+      AND NOT EXISTS (SELECT 1 FROM whatsapp_config o WHERE o.account_id=n.account_id AND o.waba_id=n.waba_id AND o.status='connected')
+      AND EXISTS (SELECT 1 FROM whatsapp_message_costs c WHERE c.account_id=n.account_id AND c.waba_id=n.waba_id)`);
+  for (const { waba_id: wabaId } of wabas) await inWorkspace(accountId, async (tx) => {
+    await lockAccount(tx, { accountId, wabaId });
+    if ((await sharedSince(tx, { accountId, wabaId })).shared_from) return;
+    await tx.$executeRaw`
+      WITH ours AS MATERIALIZED (
+        SELECT (LEAST(n.created_at, n.connected_at) AT TIME ZONE 'UTC')::date AS first,
+          ((CASE WHEN a.removed_at IS NOT NULL THEN a.removed_at WHEN n.status='disconnected' AND coalesce(n.access_token,'')='' THEN NULL ELSE now() END)
+            AT TIME ZONE 'UTC')::date AS last
+        FROM whatsapp_config n CROSS JOIN LATERAL (SELECT min(l.created_at) AS removed_at FROM audit_logs l
+          WHERE l.account_id=n.account_id AND l.action='whatsapp_number.disconnected' AND l.resource_id=n.id::text) a
+        WHERE n.account_id=${accountId}::uuid AND n.waba_id=${wabaId})
+      INSERT INTO whatsapp_cost_reads (account_id, waba_id, day, known, complete, numbers_complete, own_numbers_only, read_at)
+      SELECT c.account_id, c.waba_id, c.day, true, false, false, false, max(c.synced_at) FROM whatsapp_message_costs c
+      WHERE c.account_id=${accountId}::uuid AND c.waba_id=${wabaId} AND EXISTS (SELECT 1 FROM ours WHERE c.day BETWEEN ours.first AND ours.last)
+      GROUP BY 1, 2, 3 ON CONFLICT (account_id, waba_id, day) DO NOTHING`;
+  });
+}
 
 /** Which days count by our own numbers only. Days that were not read that way yet are not shown until they were. */
 async function loadScope(account: Account): Promise<Scope> {
   const { accountId, wabaId } = account;
   return inWorkspace(accountId, async (tx) => {
     await lockAccount(tx, account);
-    // Once shared it stays so, also when nothing of the other workspace is left to see.
-    const [row] = await tx.$queryRaw<{ shared_from: string | null; held: HeldElsewhere }[]>`
-      SELECT LEAST(s.shared_from, (SELECT min(day) FROM whatsapp_cost_reads
-        WHERE account_id=${accountId}::uuid AND waba_id=${wabaId} AND own_numbers_only))::text AS shared_from, s.held
-      FROM whatsapp_spend_scope(${wabaId}) s`;
-    let first = false;
-    if (row.shared_from) {
-      // We were here first when we read this account before that day.
-      const [was] = await tx.$queryRaw<{ first: boolean }[]>`
-        SELECT EXISTS (SELECT 1 FROM whatsapp_message_costs WHERE account_id=${accountId}::uuid AND waba_id=${wabaId}
-            AND (synced_at AT TIME ZONE 'UTC')::date < ${row.shared_from}::date)
-          OR EXISTS (SELECT 1 FROM whatsapp_cost_reads WHERE account_id=${accountId}::uuid AND waba_id=${wabaId}
-            AND known AND NOT own_numbers_only AND day < ${row.shared_from}::date) AS first`;
-      first = was.first;
-      await tx.$executeRaw`UPDATE whatsapp_cost_reads SET known=false, tries=0 WHERE account_id=${accountId}::uuid AND waba_id=${wabaId}
-        AND known AND NOT own_numbers_only AND (NOT ${first} OR day >= ${row.shared_from}::date)`;
-    }
+    const { first, ...row } = await sharedSince(tx, account);
     // Saving a number again moves connected_at, not the day it came. Without a removal (number-admin.ts writes one audit row with each) it has
     // been here since it was added; after one, since it was connected, or since the first figures stored for it after the other workspace
     // had come as well: those were stored only because it was here again by then.

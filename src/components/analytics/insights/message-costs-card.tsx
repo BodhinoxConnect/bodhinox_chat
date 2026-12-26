@@ -15,6 +15,7 @@ import { formatMajor } from '@/components/broadcasts/campaign-cost';
 import { Block } from '@/components/analytics/kit/block';
 import { useReport } from '@/components/analytics/shared';
 import type { MessageCostSummary } from '@/lib/analytics/message-costs';
+import { useGapNotes } from './use-gap-notes';
 
 const KNOWN_CATEGORIES = new Set(['marketing', 'marketing_lite', 'utility', 'authentication', 'authentication_international', 'service', 'referral_conversion']);
 
@@ -27,7 +28,7 @@ export function useCostCategoryName() {
 /** `query`: the header's range. */
 export function MessageCostsCard({ query }: { query: string }) {
   const t = useTranslations('Analytics.messageCosts');
-  const ts = useTranslations('Analytics.spend');
+  const gapNotes = useGapNotes();
   const format = useFormatter();
   const locale = useLocale();
   const report = useReport<{ range: { startDay: string }; costs: MessageCostSummary }>('message-costs', query, true, true);
@@ -51,7 +52,7 @@ export function MessageCostsCard({ query }: { query: string }) {
       {costs && (
         <div className="space-y-3 text-sm" data-testid="message-costs-card">
           {from && <p className="text-xs font-medium text-muted-foreground">{t('figuresFrom', { date: format.dateTime(new Date(`${from}T00:00:00Z`), { dateStyle: 'medium', timeZone: 'UTC' }) })}</p>}
-          {costs.missingDays ? <p className="text-xs font-medium text-muted-foreground">{ts('unread', { count: costs.missingDays })}</p> : null}
+          {gapNotes(costs.gaps).map((note) => <p key={note} className="text-xs font-medium text-muted-foreground">{note}</p>)}
           <div className="flex flex-wrap gap-6">
             {costs.totals.map((total) => (
               <div key={total.currency ?? 'none'}>

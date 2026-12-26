@@ -44,7 +44,7 @@
 // Pending and running jobs are never deleted. A job's dedupe key is freed with its row;
 // every handler re-checks its own state rows, so a re-queued key is not a re-send.
 
-import { NUMBER_COST_KEEP_MONTHS } from '@/lib/analytics/spend-config';
+import { NUMBER_COST_KEEP_MONTHS, whatsappSpendReportEnabled } from '@/lib/analytics/spend-config';
 import { FAILED_PAYLOAD_DAYS } from '@/lib/api/logs-config';
 import { CLICK_RETENTION_DAYS } from '@/lib/chat-links/config';
 import { KNOWN_DEVICE_RETENTION_DAYS } from '@/lib/auth/device-alerts-config';
@@ -330,6 +330,8 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     productSyncRuns += await step('product_sync_runs', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM shop_platform_imports WHERE id IN (
       SELECT id FROM shop_platform_imports WHERE account_id=${accountId}::uuid AND trigger='automatic' AND status IN ('done','failed','canceled')
         AND created_at < now() - make_interval(days => ${DATA_RETENTION.productSyncRunDays}::int) LIMIT ${batchSize})`, db)));
+    // Backlog 321: a workspace without any connected number has no daily cost sync, so its stored days are looked at here.
+    if (whatsappSpendReportEnabled()) await step('spend_days', failed, async () => { await (await import('@/lib/whatsapp/spend-sync')).keepUnconnectedDays(accountId); return 0; });
     numberCosts += await step('number_costs', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM whatsapp_number_costs WHERE ctid IN (
       SELECT ctid FROM whatsapp_number_costs WHERE account_id=${accountId}::uuid
         AND day < (now() - make_interval(months => ${DATA_RETENTION.numberCostMonths}::int))::date LIMIT ${batchSize})`, db)));

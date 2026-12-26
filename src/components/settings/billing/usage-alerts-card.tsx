@@ -9,10 +9,12 @@ import { Plus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
 
+import { useGapNotes } from '@/components/analytics/insights/use-gap-notes';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import type { FigureGaps } from '@/lib/analytics/known-days';
 import { authFetch } from '@/lib/auth/client';
 import { formatMajor } from '@/lib/format/money';
 import { useSettingsDraft } from '../settings-draft';
@@ -24,7 +26,7 @@ export interface UsageAlertsView {
   settings: { thresholds: number[]; recipients: string[] | null; spend_alert_amount: number | null; spend_alert_currency: string | null };
   limits: { max_thresholds: number; min_threshold: number };
   admins: { user_id: string; name: string; role: string }[];
-  spend: { currency: string | null; month_to_date: number; synced_at: string | null; missing_days?: number };
+  spend: { currency: string | null; month_to_date: number; synced_at: string | null; gaps?: FigureGaps };
 }
 
 /** What the form holds: the levels below 100 and the amount as typed. */
@@ -69,10 +71,9 @@ export async function saveUsageAlerts(draft: UsageAlertsDraft): Promise<UsageAle
   return response.ok ? json : ERROR_KEYS[json.code ?? ''] ?? 'failed';
 }
 
-/** Days of this month that are not in the figure, in the words of the spend report. */
-function MissingDays({ count }: { count: number }) {
-  const t = useTranslations('Analytics.spend');
-  return <span className="block">{t('unread', { count })}</span>;
+/** What is not in this month's figure, in the words of the spend report. */
+function GapNotes({ gaps }: { gaps: FigureGaps }) {
+  return <>{useGapNotes()(gaps).map((note) => <span key={note} className="block">{note}</span>)}</>;
 }
 
 export function UsageAlertsForm({ view, draft, error, saving, onChange }: {
@@ -162,7 +163,7 @@ export function UsageAlertsForm({ view, draft, error, saving, onChange }: {
         </div>
         <p className="mt-2 text-xs text-muted-foreground">
           {currency ? t('spendSoFar', { amount: formatMajor(Math.round(view.spend.month_to_date * 100) / 100, currency, { locale }) }) : t('spendUnavailable')}
-          {view.spend.missing_days ? <>{' '}<MissingDays count={view.spend.missing_days} /></> : null}
+          {view.spend.gaps && <GapNotes gaps={view.spend.gaps} />}
         </p>
         {problem('invalidAmount')}
       </SettingsBlock>

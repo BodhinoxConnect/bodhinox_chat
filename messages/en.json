@@ -22614,6 +22614,8 @@
       "unpriced": "{count, plural, one {# message without an amount} other {# messages without an amount}}",
       "partner": "Meta gives no amounts for accounts billed through a partner. Only the messages are counted.",
       "unread": "{count, plural, one {# day of this period has no figures here.} other {# days of this period have no figures here.}} Older days are added month by month, up to one year back.",
+      "neverRead": "{count, plural, one {# day of this period has no figures and may never have any.} other {# days of this period have no figures and may never have any.}} Meta no longer gives them, the WhatsApp account is no longer connected here, or it is not certain whose messages they were.",
+      "lastDays": "The figures of the last days can still change.",
       "cutOff": "Meta's figures for these days are not complete, so they may not be right: {days}",
       "numbersCutOff": "The split by number is incomplete for these days: {days}",
       "numbersUnread": "{count, plural, one {# day is not split by number yet.} other {# days are not split by number yet.}} Their messages are under \"Without a number\".",
