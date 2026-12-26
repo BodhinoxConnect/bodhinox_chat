@@ -176,6 +176,33 @@ describe('read back and agreed', () => {
   ])('talk about something else, "%s", keeps the yes', (line) => {
     expect(agreed('Ravi', undefined, 'C: x', 'A: Your name is Ravi, right?', 'C: Yes', 'A: What can I do for you?', `C: ${line}`, 'A: Sure, thank you.', 'C: ok')).toBe(true);
   });
+  it.each([
+    ['Ravi', 'It should be Rabi'], ['Ravi', 'I am Rabi'], ['Ravi', 'R A B I'], ['Ravi', 'R. A. B. I.'], ['Ravi', 'it is R-A-B-I'], ['Ravi', 'with a, R A B I'], ['Ravi', 'నాది రబీ'], ['Ravi', 'मैं रबी'], ['రవి', 'నాది రబీ'], ['రవి', 'It should be Rabi'], ['रवि', 'मैं रबी हूँ'],
+    ['Ravi Kumar', 'Rabi Kumar'], ['Meena', 'I am Neena'], ['Kiran', 'K A R A N'], ['Venkat', 'write Benkat'],
+  ])('almost the value, %s and "%s", takes the yes away', (value, line) => {
+    expect(agreed(value, undefined, 'C: x', `A: ${value}?`, 'C: Yes', 'A: Anything else?', `C: ${line}`)).toBe(false);
+  });
+  it.each([
+    ['Ravi', 'R A V I'], ['Ravi', 'I am Ravee'], ['Ravi', 'నాది రవి'], ['Ravi', 'मैं रवि'], ['रवि', 'I am Ravi'], ['Mumbai', 'मुंबई से'], ['Ravi', 'I have a rally at five'], ['Ravi', 'the G S T and U P I please'], ['Ravi', 'रात को आऊँगा'], ['Ravi', 'రాను రేపు వస్తా'],
+    ['Pune', 'I will come in June, please tune it'], ['Delhi', 'open daily'], ['Latur', 'maybe later'], ['Meena', 'నిన్న వచ్చాను'], ['Sita', 'सीधा जाना है'], ['Pooja', 'मैंने पूछा था'], ['Vijay', 'किस विषय में'], ['Nashik', 'मासिक फ़ीस कितनी है'],
+    ['Suman', 'a human please'], ['Nina', 'at nine'], ['Anil', 'open until six'], ['Amit', 'please admit him'], ['Salem', 'the sales team'], ['Karan', 'क्या कारण है'], ['Ram', 'I am at the bus stand'], ['Raj', 'आज आना है'], ['Peter', 'that is better'],
+  ])('an ordinary word close to %s, "%s", keeps the yes', (value, line) => {
+    expect(agreed(value, undefined, 'C: x', `A: ${value}?`, 'C: Yes', 'A: What can I do for you?', `C: ${line}`)).toBe(true);
+  });
+  const CLOSINGS = ['No, that is all', "No, that's all, thank you", 'No thank you', 'No, thanks', 'No, nothing else', 'No, nothing more for now', 'नहीं, बस', 'नहीं, बस इतना ही', 'और कुछ नहीं, धन्यवाद', 'जी नहीं, शुक्रिया', 'nahi, bas itna hi',
+    'లేదు, అంతే', 'ఇంకేం లేదు', 'లేదండి, థాంక్స్', 'వద్దు, థాంక్యూ', 'inkem ledu, anthe'];
+  it.each(CLOSINGS)('"%s" at the end only ends the talk', (line) => {
+    for (const asked of ['Anything else?', 'Thank you, Ravi. Anything else?', 'Is there anything else, Ravi?', 'और कुछ?', 'ఇంకేమైనా కావాలా?', 'Shall I send you the brochure?'])
+      expect(agreed('Ravi', undefined, 'C: x', 'A: Ravi?', 'C: Yes', `A: ${asked}`, `C: ${line}`, 'A: Goodbye.', 'C: bye'), asked).toBe(true);
+    // About the value, or with one word more, the no counts.
+    for (const asked of ['Shall I save Ravi?', 'Is that right?', 'Is your name fine?', 'Is it Ravi or something else?', 'Is it Ravi? Anything else?'])
+      expect(agreed('Ravi', undefined, 'C: x', 'A: Ravi?', 'C: Yes', `A: ${asked}`, `C: ${line}`), asked).toBe(false);
+    for (const more of [`${line}, Suresh`, `${line}. Wait`]) expect(agreed('Ravi', undefined, 'C: x', 'A: Ravi?', 'C: Yes', 'A: Anything else?', `C: ${more}`), more).toBe(false);
+  });
+  it('"Nothing else" says no no', () => { expect(agreed('Ravi', undefined, 'C: x', 'A: Ravi?', 'C: Yes', 'A: Anything else, Ravi?', 'C: Nothing else')).toBe(true); });
+  it.each(['No', 'No, that is wrong', 'No, not that, thank you', 'नहीं', 'నహీ, లేదు', 'లేదు', 'వద్దు', 'No, that is it', 'No, all wrong'])('"%s" is more than an end, or less: it takes the yes away', (line) => {
+    expect(agreed('Ravi', undefined, 'C: x', 'A: Ravi?', 'C: Yes', 'A: Anything else?', `C: ${line}`)).toBe(false);
+  });
   it('a later read-back of the same field with another value takes the yes away', () => {
     const later = (...lines: string[]) => agreed('Ravi', undefined, 'C: x', 'A: Your name is Ravi, right?', 'C: Yes', ...lines);
     for (const line of ['Your name is Rabi, right?', "So that's your name, Rabi?", 'Your name is Ravi Sharma, right?', 'आपका नाम रबी है, सही है?', 'क्या आपका नाम रबी है?', 'మీ పేరు రబీ, కరెక్టేనా?', 'Got it, your name is Rabi. Is that right?'])

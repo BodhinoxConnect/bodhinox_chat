@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { fieldType, normalizeFieldValue, type TypedField } from '@/lib/contacts/custom-field-types';
 import { VOICE_LANGUAGES } from './config';
 import { END, oneSpelling, stems } from './safety/sensitive';
+import { sound, soundsNearly } from './sounds';
 
 export const VOICE_OUTCOMES = ['interested', 'not_interested', 'answered', 'callback', 'booking', 'complaint', 'wrong_number', 'other'] as const;
 export type VoiceOutcome = (typeof VOICE_OUTCOMES)[number];
@@ -218,7 +219,34 @@ const saysNo = (text: string): boolean => {
  */
 const corrects = (text: string, value: string): boolean => saysNo(says(text, value) && saysNo(value) ? plain(text).replaceAll(plain(value), ' ') : text);
 
-// No list of corrections is ever complete, so two more doubts take a yes away: somebody names the field again, or the agent reads another value back.
+// No list of corrections is ever complete, so three more doubts take a yes away: the caller says almost the same value ("It should be Rabi"),
+// the caller names the field again, or the agent reads another value back.
+
+/** Does the caller say a word that sounds almost like one of the value, or spell one with one other letter? `forms` are the sounds of the value. */
+function almostSays(text: string, forms: readonly string[]): boolean {
+  if (!forms.length) return false;
+  const said = words(text);
+  if ([...new Set(said)].map(sound).some((form) => !forms.includes(form) && forms.some((own) => soundsNearly(form, own)))) return true;
+  // "R A B I", also after another single letter: "with a, R A B I".
+  const spelled = said.map((word) => (/^\p{L}$/u.test(word) ? word : ' ')).join('').split(' ');
+  return forms.some((own) => spelled.some((run) => {
+    const parts = Array.from({ length: Math.max(0, run.length - own.length + 1) }, (_, i) => run.slice(i, i + own.length));
+    return !sound(run).includes(own) && parts.some((part) => soundsNearly(part, own, true));
+  }));
+}
+
+/** The words of a caller who only ends the talk, and those of them that make it an end: "No, that is all", "no thank you". */
+const CLOSING = set('no', 'that', 'thats', 'is', 's', 'it', 'will', 'be', 'll', 'ok', 'okay', 'sir', 'madam', 'you', 'very', 'much', 'for', 'now', 'bye', 'nahi', 'nahin', 'ji', 'hi', 'hai', 'ledu', 'andi', 'vaddu',
+  'नहीं', 'नही', 'जी', 'है', 'ही', 'और', 'अभी', 'లేదు', 'లేదండి', 'వద్దు', 'వద్దండి', 'అండి', 'ఏం', 'ఏమీ');
+const CLOSES = set('all', 'thank', 'thanks', 'nothing', 'else', 'more', 'bas', 'itna', 'kuch', 'kuchh', 'dhanyavad', 'shukriya', 'anthe', 'ante', 'inkem', 'inkemi',
+  'बस', 'इतना', 'कुछ', 'धन्यवाद', 'शुक्रिया', 'थैंक्यू', 'थैंक', 'यू', 'థాంక్స్', 'థాంక్యూ', 'థ్యాంక్స్', 'థ్యాంక్యూ', 'ధన్యవాదాలు', 'అంతే', 'అంతేనండి', 'ఇంకేం', 'ఇంకేమీ');
+const ANYTHING_ELSE = stems('anything (?:else|more)', 'something else', 'aur kuchh?', 'और कुछ', 'inke', 'ఇంకే', 'ఇంకా ఏ');
+/** Is the whole turn only such an end? A single word more, and its no counts. */
+function onlyCloses(text: string): boolean {
+  const said = words(text);
+  return !text.includes('?') && said.every((word) => CLOSING.has(word) || CLOSES.has(word)) && said.some((word) => CLOSES.has(word));
+}
+
 /** Said about something else as well; it names no field. */
 const WEAK = new Set([...PLACE, ...set('of', 'id')]);
 /** More words of callers for a field. They are no words of a read-back, so they are not in LABELS. */
@@ -273,26 +301,33 @@ function agrees(answer: string, own: ReadonlySet<string>, value: string): boolea
 /**
  * After the caller said it (`from`), did the agent say the value back, and was the very next turn the caller's clear yes? The last
  * read-back decides, and any no, sorry or the like the caller says after it takes the yes away, whatever it was about; so do a second
- * caller turn in a row that is no clear yes, a later caller turn that names the field, and a later read-back of the field with another
- * value. Any doubt is false: the value then waits for staff. `name` is that of a custom field.
+ * caller turn in a row that is no clear yes, a later caller turn that names the field or says almost the same value, and a later read-back
+ * of the field with another value. Only a turn that just ends the talk ("No, that is all") leaves it. Any doubt is false: the value then waits for staff. `name` is that of a custom field.
  */
 export function readBackAgreed(turns: readonly Turn[], from: number, field: string, type: TypedField | undefined, value: string, name = ''): boolean {
   const own = valueWords(type, value);
   const labels = new Set([...labelsOf(field, type, name), ...CALLED[type && fieldType(type) === 'date' ? 'date' : field] ?? [], ...words(name).filter((word) => word.length > 2 && !EMPTY.has(word))]);
+  const forms = type && ['number', 'date'].includes(fieldType(type)) ? [] : [...own].filter((word) => !/\d/.test(word)).map(sound);
   const at = (seq: number) => turns.find((other) => other.seq === seq);
+  // "No, thank you" ends the talk only when the agent did not just ask about the value: every question, and the last sentence, is about more or something else.
+  const ends = (answer: Turn | undefined, asked: Turn | undefined): boolean => answer?.speaker === 'caller' && asked?.speaker === 'agent' && onlyCloses(answer.content)
+    && asked.content.trim().split(SENTENCE_END).filter((sentence, i, all) => sentence.includes('?') || i === all.length - 1).every((sentence) =>
+      (ANYTHING_ELSE.test(oneSpelling(plain(sentence))) && !/\bor\b|(?<!\S)(?:या|ya|లేదా)(?!\S)/.test(plain(sentence)))
+      || (!words(digits(sentence)).some((word) => own.has(word) || CHECK.has(word)) && !namesField(sentence, field, labels)));
   let agreed = false;
   for (const turn of turns) {
     if (turn.seq <= from) continue;
     if (turn.speaker === 'caller') {
       const goesOn = at(turn.seq - 1)?.speaker === 'caller';
-      if (corrects(turn.content, value) || ((goesOn || namesField(turn.content, field, labels)) && !agrees(turn.content, own, value))) agreed = false;
+      if (corrects(turn.content, value) ? !ends(turn, at(turn.seq - 1))
+        : (goesOn || namesField(turn.content, field, labels) || almostSays(turn.content, forms)) && !agrees(turn.content, own, value)) agreed = false;
       continue;
     }
     const next = at(turn.seq + 1);
     const yes = next?.speaker === 'caller' && agrees(next.content, own, value);
     if (readsBack(turn.content, field, type, value, name)) agreed = yes;
     // "Is it Ravi or Rabi?" is no read-back, but without a yes it puts the value in doubt again.
-    else if (!yes && turn.content.includes('?') && words(digits(turn.content)).some((word) => own.has(word))) agreed = false;
+    else if (!yes && !ends(next, turn) && turn.content.includes('?') && words(digits(turn.content)).some((word) => own.has(word))) agreed = false;
     else if (agreed && readsAnother(turn.content, [at(turn.seq - 2), at(turn.seq - 1)], next, own, value, field, type, labels)) agreed = false;
   }
   return agreed;
