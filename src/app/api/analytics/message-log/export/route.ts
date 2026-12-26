@@ -13,6 +13,7 @@ import { AnalyticsInputError } from '@/lib/analytics/queries';
 import { AnalyticsRangeError } from '@/lib/analytics/range';
 import { ReportError } from '@/lib/analytics/reports';
 import { ForbiddenError, toErrorResponse } from '@/lib/auth/account';
+import { requireAreaRole } from '@/lib/auth/custom-roles';
 import { requirePermission } from '@/lib/auth/permissions';
 import { hasMinRole } from '@/lib/auth/roles';
 import { assertMutation, requireSession } from '@/lib/auth/session';
@@ -32,6 +33,8 @@ async function authorize(request: Request, mutation: boolean) {
   await requirePlanFeature(session, 'advanced_reports');
   if (mutation) await assertMutation(request, session);
   if (!hasMinRole(session.role, 'admin')) throw new ForbiddenError();
+  // The worker writes the file as an owner: every chat, and its text. So a custom role needs Manage in chats too.
+  requireAreaRole(session, 'chats', 'admin');
   await requirePermission(session, 'contacts.export');
   // Admins are never masked; kept so a lower export role cannot leak numbers.
   if (await resolvePhoneMask(session)) throw new ForbiddenError(PHONE_MASKED_MESSAGE);

@@ -5,6 +5,7 @@
 // quotes and deals APIs require); the composer hides the items otherwise.
 // None of them sends a message by itself, so they stay usable when the
 // 24-hour window is closed (a quote's or order's link send is checked by the server).
+import { useCan } from "@/hooks/use-can";
 import { useTranslations } from "next-intl";
 import { CalendarPlus, FileText, Handshake, ShoppingCart } from "lucide-react";
 import { useEffect } from "react";
@@ -29,6 +30,11 @@ export interface ComposerContact {
 export function ComposerRecordItems({ onOpen }: { onOpen: (record: ComposerRecord) => void }) {
   const t = useTranslations("Inbox.composer");
   const tb = useTranslations("Appointments.contactCard");
+  // v3.2-a: each record belongs to its own area.
+  const shop = useCan("send-messages", "shop");
+  const deals = useCan("send-messages", "deals");
+  const appointments = useCan("send-messages", "appointments");
+  if (!shop && !deals && !appointments) return null;
   return (
     <>
       <DropdownMenuSeparator />
@@ -36,7 +42,7 @@ export function ComposerRecordItems({ onOpen }: { onOpen: (record: ComposerRecor
       <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-xs font-semibold">{t("menuCreate")}</DropdownMenuLabel>
       {/* Four records side by side as tiles: the menu stays short enough not to scroll. */}
       <div className="grid grid-cols-[repeat(4,auto)] pb-0.5">
-        <DropdownMenuItem
+        {shop && <DropdownMenuItem
           onClick={() => onOpen("order")}
           aria-label={t("newOrder")}
           title={t("newOrder")}
@@ -44,8 +50,8 @@ export function ComposerRecordItems({ onOpen }: { onOpen: (record: ComposerRecor
         >
           <PanelIcon icon={ShoppingCart} tone="green" className="size-8 rounded-lg" />
           <span className="w-full truncate text-center">{t("createOrder")}</span>
-        </DropdownMenuItem>
-        <DropdownMenuItem
+        </DropdownMenuItem>}
+        {shop && <DropdownMenuItem
           onClick={() => onOpen("quote")}
           aria-label={t("newQuote")}
           title={t("newQuote")}
@@ -53,8 +59,8 @@ export function ComposerRecordItems({ onOpen }: { onOpen: (record: ComposerRecor
         >
           <PanelIcon icon={FileText} tone="blue" className="size-8 rounded-lg" />
           <span className="w-full truncate text-center">{t("createQuote")}</span>
-        </DropdownMenuItem>
-        <DropdownMenuItem
+        </DropdownMenuItem>}
+        {deals && <DropdownMenuItem
           onClick={() => onOpen("deal")}
           aria-label={t("newDeal")}
           title={t("newDeal")}
@@ -62,8 +68,8 @@ export function ComposerRecordItems({ onOpen }: { onOpen: (record: ComposerRecor
         >
           <PanelIcon icon={Handshake} tone="orange" className="size-8 rounded-lg" />
           <span className="w-full truncate text-center">{t("createDeal")}</span>
-        </DropdownMenuItem>
-        <DropdownMenuItem
+        </DropdownMenuItem>}
+        {appointments && <DropdownMenuItem
           onClick={() => onOpen("booking")}
           aria-label={tb("newBooking")}
           title={tb("newBooking")}
@@ -71,7 +77,7 @@ export function ComposerRecordItems({ onOpen }: { onOpen: (record: ComposerRecor
         >
           <PanelIcon icon={CalendarPlus} tone="pink" className="size-8 rounded-lg" />
           <span className="w-full truncate text-center">{t("createBooking")}</span>
-        </DropdownMenuItem>
+        </DropdownMenuItem>}
       </div>
       </DropdownMenuGroup>
     </>

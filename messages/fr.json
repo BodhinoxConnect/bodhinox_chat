@@ -5459,6 +5459,37 @@
   "Api": {
     "instagram": {
       "page_busy": "Une autre modification de cette Page Facebook est encore en cours ; réessayez dans une minute"
+    },
+    "account": {
+      "members": {
+        "customRoleNotFound": "Rôle introuvable",
+        "ownerOnly": "Seul le propriétaire de l’espace de travail peut le faire, car le rôle est basé sur admin"
+      }
     }
+  },
+  "Platform": {
+    "workspace": {
+      "team": {
+        "removeCustomRole": {
+          "button": "Retirer le rôle personnalisé",
+          "buttonNamed": "Retirer le rôle personnalisé de {name}",
+          "title": "Retirer le rôle personnalisé de {name} ?",
+          "body": "N’utilisez ceci que si le propriétaire l’a demandé par écrit depuis sa propre adresse e-mail et ne peut pas le faire lui-même. La personne devient un simple agent ou lecteur et est déconnectée de cet espace de travail. Les zones que son rôle personnalisé avait fermées peuvent se rouvrir ; le propriétaire doit donc attribuer le bon rôle sans attendre. L’espace de travail le voit dans son journal d’audit.",
+          "reason": "Motif (au moins 10 caractères)",
+          "cancel": "Annuler",
+          "done": "Le rôle personnalisé a été retiré. La personne doit se reconnecter.",
+          "none": "Cette personne n’a pas de rôle personnalisé. Rien n’a changé.",
+          "errors": {
+            "invalid": "Indiquez un motif de 10 à 500 caractères.",
+            "not_member": "Cette personne n’est plus dans l’espace de travail.",
+            "rate_limited": "Trop de tentatives. Attendez une minute et réessayez."
+          }
+        }
+      }
+    }
+  },
+  "NoAccess": {
+    "message": "Vous n’avez pas accès à cette page. Veuillez demander au propriétaire de l’espace de travail.",
+    "profile": "Ouvrir votre profil"
   }
 }

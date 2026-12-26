@@ -6,11 +6,12 @@
 
 import { NextResponse } from 'next/server';
 
-import { requireRole } from '@/lib/auth/account';
+import { ForbiddenError, requireRole } from '@/lib/auth/account';
 import { requirePermission } from '@/lib/auth/permissions';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { withTenant } from '@/lib/db/tenant';
 import { tenantOf } from '@/lib/audience/http';
+import { PHONE_MASKED_MESSAGE, resolvePhoneMask } from '@/lib/inbox/masking-apply';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 import { exportResponsesCsv, formErrorResponse } from '@/lib/whatsapp/forms/service';
 
@@ -19,6 +20,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     const { id } = await context.params;
     const ctx = await requireRole('admin');
     await requirePermission(tenantOf(ctx), 'contacts.export');
+    if (await resolvePhoneMask(tenantOf(ctx))) throw new ForbiddenError(PHONE_MASKED_MESSAGE);
     await withTenant(tenantOf(ctx), (tx) => requireFeature(tx, ctx.accountId, 'contact_export'));
     const limit = await checkRateLimit(`admin:formResponsesExport:${ctx.userId}`, RATE_LIMITS.adminAction);
     if (!limit.success) return rateLimitResponse(limit);

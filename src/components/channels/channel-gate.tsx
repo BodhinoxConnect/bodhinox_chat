@@ -77,7 +77,7 @@ export function ChannelOffState({ state, onRetry }: { state: WorkspaceChannel; o
   const t = useTranslations('ChannelGate');
   const tNames = useTranslations('Channels.names');
   const tErrors = useTranslations('Channels.errors');
-  const canEdit = useCan('edit-settings');
+  const canEdit = useCan('edit-settings', 'own');
   const { save } = useWorkspaceChannels();
   const [saving, setSaving] = useState(false);
   const name = tNames(state.channel);
@@ -131,7 +131,7 @@ export function ChannelOffState({ state, onRetry }: { state: WorkspaceChannel; o
  */
 export function ChannelStatusBanner({ state, compact = false, inline = false }: { state: WorkspaceChannel; compact?: boolean; inline?: boolean }) {
   const t = useTranslations('ChannelGate');
-  const canEdit = useCan('edit-settings');
+  const canEdit = useCan('edit-settings', 'own');
   if (state.state !== 'setup' && state.state !== 'attention') return null;
   const setup = state.state === 'setup';
   const instagram = state.channel === 'instagram';

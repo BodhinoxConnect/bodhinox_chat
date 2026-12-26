@@ -4,6 +4,6 @@ BEGIN;
 SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE message_stars ADD CONSTRAINT message_stars_member_fkey FOREIGN KEY (account_id, user_id)
-  REFERENCES account_memberships(account_id, user_id) ON DELETE CASCADE NOT VALID; -- validated in 20270402100200
+  REFERENCES account_memberships(account_id, user_id) ON DELETE CASCADE NOT VALID; -- validated in 20270410110200
 
 COMMIT;

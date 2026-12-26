@@ -5459,6 +5459,37 @@
   "Api": {
     "instagram": {
       "page_busy": "Eine andere Änderung an dieser Facebook-Seite läuft noch; versuche es in einer Minute erneut"
+    },
+    "account": {
+      "members": {
+        "customRoleNotFound": "Rolle nicht gefunden",
+        "ownerOnly": "Das kann nur der Inhaber des Arbeitsbereichs, weil die Rolle auf Admin basiert"
+      }
     }
+  },
+  "Platform": {
+    "workspace": {
+      "team": {
+        "removeCustomRole": {
+          "button": "Eigene Rolle entfernen",
+          "buttonNamed": "Eigene Rolle von {name} entfernen",
+          "title": "Eigene Rolle von {name} entfernen?",
+          "body": "Nutzen Sie dies nur, wenn der Inhaber schriftlich von seiner eigenen E-Mail-Adresse darum gebeten hat und es nicht selbst tun kann. Die Person wird ein gewöhnlicher Agent oder Betrachter und wird von diesem Arbeitsbereich abgemeldet. Bereiche, die ihre eigene Rolle gesperrt hatte, können sich wieder öffnen; der Inhaber sollte daher sofort die richtige Rolle vergeben. Der Arbeitsbereich sieht dies in seinem Audit-Protokoll.",
+          "reason": "Grund (mindestens 10 Zeichen)",
+          "cancel": "Abbrechen",
+          "done": "Die eigene Rolle wurde entfernt. Die Person muss sich neu anmelden.",
+          "none": "Diese Person hat keine eigene Rolle. Nichts wurde geändert.",
+          "errors": {
+            "invalid": "Geben Sie einen Grund mit 10 bis 500 Zeichen an.",
+            "not_member": "Diese Person ist nicht mehr im Arbeitsbereich.",
+            "rate_limited": "Zu viele Versuche. Warten Sie eine Minute und versuchen Sie es erneut."
+          }
+        }
+      }
+    }
+  },
+  "NoAccess": {
+    "message": "Sie haben keinen Zugriff auf diese Seite. Bitte fragen Sie den Inhaber des Arbeitsbereichs.",
+    "profile": "Ihr Profil öffnen"
   }
 }

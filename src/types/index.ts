@@ -74,7 +74,8 @@ export interface AccountMember {
   email: string | null;
   avatar_url: string | null;
   role: AccountRole;
-  joined_at: string;
+  /** Null when the profile has no stored date. */
+  joined_at: string | null;
   /** Present for admins only: customers' numbers are masked for this member. */
   mask_phone_numbers?: boolean;
   /**
@@ -82,6 +83,8 @@ export interface AccountMember {
    * or null for every channel. Empty lists mean no channels.
    */
   channels?: { whatsapp: string[]; instagram: string[] } | null;
+  /** v3.2-a: the member's custom role, null for a plain one. With one, `role` is the standing role (agent or viewer). */
+  custom_role?: { id: string; name: string; base_role: 'admin' | 'agent' | 'viewer' } | null;
 }
 
 export interface Contact {
