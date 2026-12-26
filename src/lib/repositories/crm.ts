@@ -12,13 +12,15 @@ import type {
   TenantContext,
   LegacyData,
 } from '@/lib/data/types';
-import { compileMutation, compileSelect, resourceReferences } from './query';
+import { closesConversations, compileMutation, compileSelect, resourceReferences } from './query';
+import { CloseReasonError, requireCloseReason } from '@/lib/inbox/close-reasons';
+import { closeToolsEnabled } from '@/lib/inbox/resolve-flags';
 import { conversationVisibleSql, visibilityRestricted } from '@/lib/inbox/inbox-scope';
 import { dataError } from '@/lib/data/errors';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { requireContactRoom, requireItemRoom } from '@/lib/billing/limits';
 import { contactOwnerAutoEnabled, ownerFromAssignment } from '@/lib/contacts/owner-auto';
-import { loadPhoneMask, maskMarkers, maskNotificationRow, maskTemplateParams } from '@/lib/inbox/masking-apply';
+import { loadPhoneMask, maskContactCards, maskMarkers, maskTemplateParams } from '@/lib/inbox/masking-apply';
 
 export interface SqlTransaction {
   $queryRawUnsafe<T = unknown>(sql: string, ...values: unknown[]): Promise<T>;
@@ -287,6 +289,8 @@ export async function executeInTransaction(
       throw error;
     }
   }
+  // A04: a member's plain save that closes chats is held to a compulsory closing reason, which it cannot carry itself.
+  const closing = browser && closeToolsEnabled() && closesConversations(spec);
   const query =
     spec.operation === 'select'
       ? compileSelect(
@@ -297,11 +301,18 @@ export async function executeInTransaction(
           context,
           browser
         )
-      : compileMutation(spec, context, browser);
-  const raw = await tx.$queryRawUnsafe<{ result: Row }[]>(
+      : compileMutation(spec, context, browser, closing);
+  const raw = await tx.$queryRawUnsafe<{ result: Row; id?: string }[]>(
     query.text,
     ...query.values
   );
+  if (closing)
+    try {
+      await requireCloseReason(tx as unknown as TenantTransaction, context.accountId, raw.flatMap((row) => row.id ?? []));
+    } catch (error) {
+      if (error instanceof CloseReasonError) throw new ContractError('Choose a closing reason', error.code, error.status);
+      throw error;
+    }
   if (spec.count && spec.operation !== 'select') count = raw.length;
   // v3.0-d: a chat assigned by hand (the inbox picker, "assign to me", taking over from the AI) may give its contact an
   // owner. Not for the worker role: flows, automations and the AI hand-off assign with it.
@@ -312,11 +323,8 @@ export async function executeInTransaction(
         raw.flatMap((row) => (typeof row.result?.id === 'string' ? [row.result.id] : [])), assignee);
   }
   // Notification titles/bodies and broadcast recipients' template variables
-  // may quote a number; a masked member reads them masked.
-  const maskRow = (row: Row) =>
-    spec.resource === 'notifications'
-      ? maskNotificationRow(maskMarkers(row), true)
-      : maskTemplateParams(maskMarkers(row));
+  // may quote a number, and contact cards hold some; a masked member reads them masked.
+  const maskRow = (row: Row) => maskContactCards(maskTemplateParams(maskMarkers(row)));
   return shapeResult(
     context.maskPhones
       ? raw.map((row) => maskRow(row.result))

@@ -28,7 +28,7 @@ import { auditTx } from '@/lib/payments/ledger';
 import { releasePageFor } from '@/lib/meta/page-subscription';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
-import { COMMENTS_SCOPE, instagramConfig, instagramInsightsEnabled, instagramLoginConfig, missingScopes, REQUIRED_SCOPES, type InstagramConfig } from './config';
+import { COMMENTS_SCOPE, instagramConfig, instagramInsightsEnabled, instagramLoginConfig, instagramMessageEditEnabled, missingScopes, REQUIRED_SCOPES, type InstagramConfig } from './config';
 import { InstagramError } from './errors';
 import { INSTAGRAM_INSIGHTS_SYNC_JOB } from './jobs';
 import {
@@ -72,11 +72,12 @@ export interface InstagramAccountView {
  * The webhook fields an account is subscribed to for its granted scopes. The
  * comments scope adds comments and (Stage 3) live_comments; subscribe replaces
  * the whole list, so a resubscribe always sends all of them
- * (resubscribe.ts brings accounts connected before Stage 3 up to date).
+ * (resubscribe.ts brings accounts connected before Stage 3 up to date). A04: also message_edit while its switch is on.
  */
 export function webhookFieldsFor(scopes: readonly string[]): SubscribedField[] {
   const fields: SubscribedField[] = ['messages', 'messaging_postbacks'];
   if (scopes.includes(COMMENTS_SCOPE)) fields.push('comments', 'live_comments');
+  if (instagramMessageEditEnabled()) fields.push('message_edit');
   return fields;
 }
 

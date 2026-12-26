@@ -45,12 +45,17 @@ describe('isPrivateOrReservedIp', () => {
       'fe80::1',
       'fe80::1%eth0',
       'febf::1',
+      'fec0::1', // site-local (deprecated)
+      'feff::1',
       'fc00::1',
       'fd12::34',
       'ff02::1', // multicast
       '100::1', // discard-only
       '2001:db8::1', // documentation
       '::ffff:127.0.0.1',
+      '::ffff:0:127.0.0.1', // IPv4-translated
+      '::ffff:0:7f00:1',
+      '::ffff:0:8.8.8.8',
     ]) {
       expect(isPrivateOrReservedIp(ip)).toBe(true);
     }

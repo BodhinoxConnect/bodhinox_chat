@@ -26,11 +26,12 @@ export async function assertChatNotMoving(tx: TenantTransaction, conversationId:
   if (!row?.free) throw new ChatBusyError();
 }
 
-/** True while a clear or delete of one of these chats is waiting or running. */
-export async function chatDeletePending(tx: TenantTransaction, accountId: string, conversationIds: string[]): Promise<boolean> {
+/** True while a clear or delete (with `action`, only that one) of one of these chats is waiting or running. */
+export async function chatDeletePending(tx: TenantTransaction, accountId: string, conversationIds: string[], action: string | null = null): Promise<boolean> {
   if (!conversationIds.length) return false;
   const [row] = await tx.$queryRaw<{ found: boolean }[]>`SELECT EXISTS(SELECT 1 FROM jobs WHERE tenant_id=${accountId}::uuid AND type=${CHAT_DELETE_JOB}
-    AND status IN ('pending','running') AND payload->>'conversationId'=ANY(${conversationIds}::text[])) AS found`;
+    AND status IN ('pending','running') AND payload->>'conversationId'=ANY(${conversationIds}::text[])
+    AND (${action}::text IS NULL OR payload->>'action'=${action})) AS found`;
   return row?.found === true;
 }
 

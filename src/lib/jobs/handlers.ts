@@ -348,7 +348,11 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         // 'pending' once handled, so every pass makes progress, and the per-recipient send intents
         // keep a recipient from being sent twice across passes. Retry-failed passes are not cut.
         const deadline = scope === 'pending' ? Date.now() + BROADCAST_PASS_BUDGET_MS : undefined;
-        if ((await broadcastChannel(accountId, broadcastId)) === 'instagram') {
+        const channel = await broadcastChannel(accountId, broadcastId);
+        if (channel === 'sms')
+          return await (await import('@/lib/broadcasts/sms')).runSmsBroadcastPass(accountId, broadcastId, { id: job.id, payload: job.payload },
+            { assertLease, shouldStop, deadline: Date.now() + BROADCAST_PASS_BUDGET_MS });
+        if (channel === 'instagram') {
           // Instagram: free text inside each recipient's 24-hour window (lib/broadcasts/instagram).
           if (!(await claimBroadcastStart(accountId, broadcastId))) return;
           const pass = await deliverInstagramBroadcast(accountId, broadcastId, scope, { assertLease, shouldStop, deadline });
@@ -693,6 +697,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'whatsapp.message_revoke_retry')
       // v1.1-r: a delete notice that came before its message.
       await (await import('@/lib/whatsapp/message-revoke')).handleRevokeRetryJob(accountId, job.payload, job.attempts >= job.max_attempts);
+    else if (job.type === 'inbox.message_edit_retry')
+      // A04: a message edit that came before its message.
+      await (await import('@/lib/inbox/message-edit')).handleMessageEditRetryJob(accountId, job.payload, job.attempts >= job.max_attempts);
     else if (job.type === 'whatsapp.mark_read')
       // v1.3-q: blue ticks; marking a message as read twice changes nothing, so a retry is safe.
       await (await import('@/lib/whatsapp/read-receipts')).handleMarkReadJob(accountId, job.payload);
@@ -731,7 +738,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       await (await import('@/lib/tasks/deal-closing')).runDealClosingReminders(accountId);
     else if (isInboxJob(job.type))
       // SLA breach alerts, auto-resolve, unanswered-conversation reassignment and the one
-      // reminder about an AI handoff nobody took (inbox.handoff_reminder, v1.1-d).
+      // reminder about an AI handoff nobody took (inbox.handoff_reminder, v1.1-d), and the holding
+      // reply to a customer who waits (inbox.wait_reply, A04): at most one, an unclear one is never repeated.
       await handleInboxJob(accountId, job.type, job.payload);
     else if (job.type === 'commerce.catalog_sync') await (await import('@/lib/commerce/catalog-sync')).handleCatalogSyncJob(accountId, job.payload);
     else if (job.type === 'commerce.product_import')
@@ -769,6 +777,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'inbox.notification_push')
       // Entries are claimed before sending, so a retried job never wakes a device twice for one entry.
       await (await import('@/lib/notifications/push-delivery')).sendNotificationPushes(accountId);
+    else if (job.type === 'inbox.assignment_alert')
+      // A03 (236): email and push for an assignment, 30 s after it (ids only); the queue entries' dedupe key makes a retry a no-op.
+      await (await import('@/lib/notifications/assignment-alert')).runAssignmentAlert(accountId, job.payload);
     else if (job.type === 'payments.razorpay_event')
       // One verified Razorpay delivery: link status; a paid link is settled only after an authoritative fetch.
       await (await import('@/lib/payments/links')).handlePaymentEventJob(accountId, job.payload);
@@ -978,12 +989,12 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // The AI reply to an inbound text, a few seconds after it arrived; a newer message
       // supersedes it, so a burst of short messages gets one answer. Runs under the
       // inbound's stage checkpoint, so a re-leased job never sends twice.
-      await (await import('@/lib/ai/auto-reply')).handleAutoReplyBurstJob(accountId, job.payload, assertLease);
+      await (await import('@/lib/ai/auto-reply')).handleAutoReplyBurstJob(accountId, job.payload, assertLease, job.attempts >= job.max_attempts);
     else if (job.type === 'ai.auto_reply_retry')
       // An inbound text the account-wide AI rate limit deferred; the dispatch re-checks
       // that it is still the newest readable message and that no person took over,
       // under the inbound's stage checkpoint so a re-leased job never sends twice.
-      await (await import('@/lib/ai/auto-reply')).handleAutoReplyRetryJob(accountId, job.payload, assertLease);
+      await (await import('@/lib/ai/auto-reply')).handleAutoReplyRetryJob(accountId, job.payload, assertLease, job.attempts >= job.max_attempts);
     else if (job.type === 'ai.cart_activate')
       // v1.5-f: the AI's cart link becomes the contact's one live shop link once Meta accepted it, when the reply's own
       // activation did not happen (the worker died) or failed. Idempotent; waits while the reply's outcome is unsettled.
@@ -1000,7 +1011,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'ai.voice_followup')
       // A written-out voice note: keyword flows, keyword automations, then the AI, each under the
       // inbound's stage checkpoints, so a re-leased job never sends twice.
-      await (await import('@/lib/ai/voice-follow-up')).handleVoiceFollowUpJob(accountId, job.payload, assertLease);
+      await (await import('@/lib/ai/voice-follow-up')).handleVoiceFollowUpJob(accountId, job.payload, assertLease, job.attempts >= job.max_attempts);
     else if (job.type === 'ai.insight_run')
       // One insight run from a fixed reporting query; skipped (not failed) when AI is unavailable.
       await (await import('@/lib/ai/insights/job')).handleInsightRunJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
@@ -1039,6 +1050,12 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'api.start_flow')
       // Public API start-flow request (Stage 5): ids re-checked in the tenant; the request id makes a retry a duplicate, never a second run.
       await (await import('@/lib/api/v1/start-flow')).handleApiStartFlowJob(accountId, job.payload);
+    else if (job.type === 'flow.member_start')
+      // A05: a member started a flow, rule or sequence from the chat; ids re-checked, the browser's request id makes a retry a no-op.
+      await (await import('@/lib/flows/member-start')).handleFlowMemberStart(accountId, job.payload, job.attempts > 1);
+    else if (job.type === 'api.contacts_bulk')
+      // One pass of a bulk contact update (v3.2-e, job id only); each row and its progress commit together, so a retry goes on where it stopped.
+      await (await import('@/lib/api/v1/bulk-contacts')).handleContactsBulkJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts }, assertLease);
     else if (job.type === 'hooks.incoming')
       // One post to an incoming webhook link (receipt id only); the receipt and its outbound intent make a retry a no-op.
       await (await import('@/lib/integrations/incoming-hooks/job')).handleIncomingHookJob(accountId, job.payload, job.attempts >= job.max_attempts);
@@ -1048,6 +1065,12 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'email_tools.push')
       // v2.4-g: one lead to Mailchimp (ids only), as a pending member; the push row and Mailchimp's idempotent upsert make a retry harmless.
       await (await import('@/lib/integrations/email-tools/push')).handleEmailToolPush(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'sms.send')
+      // v2.3-a: one SMS (its row's id); the row and its outbound intent make a retry harmless, an unclear answer waits for an admin.
+      await (await import('@/lib/sms/send')).handleSmsSendJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'sms.report')
+      // v2.3-a: one signed delivery report, already reduced to ids and codes; a repeated or late one changes nothing.
+      await (await import('@/lib/sms/reports')).handleSmsReportJob(accountId, job.payload);
     else if (job.type === 'sequences.due')
       // Due sequence messages (Stage 5): claimed per subscription, 24-hour window re-checked before each send.
       await (await import('@/lib/sequences/jobs')).handleSequenceJob(accountId);

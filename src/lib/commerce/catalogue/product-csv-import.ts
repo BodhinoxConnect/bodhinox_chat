@@ -12,6 +12,7 @@
  * never logged, and errors carry the row, the column and a code only.
  */
 import { memberAreaRole } from '@/lib/auth/custom-roles';
+import { can } from '@/lib/auth/permissions';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
@@ -250,11 +251,17 @@ async function applyStatus(tx: TenantTransaction, accountId: string, userId: str
   else await unpublishProduct(tx, accountId, userId, productId);
 }
 
-/** Set on-hand counts to the file's numbers (worker role: the only writer of stock). A count already right is left alone. */
+/**
+ * Set on-hand counts to the file's numbers (worker role: the only writer of stock). A count already right is left alone.
+ * `userId` is the member who asked for the import: without commerce.inventory now, each count that differs is refused
+ * (not_allowed) and nothing is written. Read here, not from a session, because the two import jobs have none.
+ */
 export async function applyStock(accountId: string, userId: string, targets: readonly StockTarget[]): Promise<RowError[]> {
   const errors: RowError[] = [];
   if (!targets.length) return errors;
   await withTenant({ accountId, userId, role: 'owner' }, async (tx) => {
+    const role = await memberAreaRole(tx, accountId, userId, 'shop');
+    const mayAdjust = !!role && await can(tx, { accountId, role, memberId: userId }, 'commerce.inventory');
     for (const t of targets) {
       const failed = await attempt(tx, async () => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`stock-adjust:${accountId}:${t.variantId}`}, 0))`;
@@ -262,6 +269,7 @@ export async function applyStock(accountId: string, userId: string, targets: rea
           WHERE account_id=${accountId}::uuid AND variant_id=${t.variantId}::uuid FOR UPDATE`;
         const delta = t.stock - (level[0]?.on_hand ?? 0);
         if (delta === 0) return;
+        if (!mayAdjust) throw new CatalogueError('not_allowed', 'stock');
         try {
           await adjustTx(tx, accountId, { variantId: t.variantId, delta, kind: 'adjustment', reason: 'csv_import', actorUserId: userId });
         } catch (error) {

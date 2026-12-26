@@ -60,7 +60,7 @@ interface WaitingRun { id: string; last_advanced_at: string; transition_seq: num
 
 /** Starts the flow and returns the run waiting on its payment link. */
 async function waitingRun(): Promise<WaitingRun> {
-  await withJobScope(scope, () => startFlowById({ accountId: accountA, userId: adminA, contactId: contactA, conversationId: convA, flowId,
+  await withJobScope(scope, () => startFlowById({ accountId: accountA, userId: adminA, contactId: contactA, conversationId: convA, flowId, entryLimit: false,
     message: { kind: 'text', text: '', meta_message_id: `manual.${randomUUID()}` } }));
   const run = (await owner.query("SELECT id,last_advanced_at,transition_seq FROM flow_runs WHERE account_id=$1 AND flow_id=$2 AND status='active' AND current_node_key='pay'", [accountA, flowId])).rows[0];
   expect(run).toBeTruthy();

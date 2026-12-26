@@ -139,6 +139,73 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Sending a ringing call to a
     expect((await audits(id, 'whatsapp.call_redirected')).at(-1)).toEqual({ user_id: ownerA, metadata: { to: [ownerA], take: true } });
   });
 
+  describe("a chat nobody has rings the contact's owner first (A03 233)", () => {
+    let contact = '', free = '';
+    const setting = (on: boolean) => owner.query(`INSERT INTO workspace_inbox_settings(account_id,route_to_contact_owner,auto_assign_mode) VALUES($1,$2,'off')
+      ON CONFLICT (account_id) DO UPDATE SET route_to_contact_owner=EXCLUDED.route_to_contact_owner`, [A, on]);
+    const ownedBy = (userId: string | null) => owner.query('UPDATE contacts SET owner_id=$2 WHERE id=$1', [contact, userId]);
+    const ring = async (chat: string | null = free) => {
+      const id = await addCall('ringing', null, A, chat);
+      await owner.query('UPDATE whatsapp_calls SET contact_id=$2 WHERE id=$1', [id, contact]);
+      return id;
+    };
+    /** Who hears it: the owner alone, or everyone as before. */
+    const alone = async (id: string) => {
+      expect(await lists(asRavi)).toEqual({ rings: [id], watches: [] });
+      expect(await lists(asAgent)).toEqual({ rings: [], watches: [] });
+      expect(await lists(asAdmin)).toEqual({ rings: [], watches: [[id, 'Ravi']] });
+    };
+    const everyone = async (id: string) => { for (const who of [asAgent, asAdmin]) expect(await lists(who)).toEqual({ rings: [id], watches: [] }); };
+    const next = async () => { await owner.query("UPDATE whatsapp_calls SET status='missed', sdp_offer=NULL, ended_at=now() WHERE account_id=$1 AND status='ringing'", [A]); return ring(); };
+
+    beforeEach(async () => {
+      process.env.INBOX_TEAM_TOOLS_ENABLED = 'true';
+      contact ||= (await one("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,'Owned Caller') RETURNING id", [A, ownerA, `+9197${seed.slice(-8)}`])).id;
+      free ||= (await one('INSERT INTO conversations(account_id,user_id,contact_id,whatsapp_config_id) VALUES($1,$2,$3,$4) RETURNING id', [A, ownerA, contact, cfg.main])).id;
+      await setting(true);
+      await ownedBy(ravi);
+    });
+    afterEach(async () => { delete process.env.INBOX_TEAM_TOOLS_ENABLED; await setting(false); });
+
+    it('rings the owner alone, who may send it on; the call assigns nothing', async () => {
+      const id = await ring();
+      await alone(id);
+      expect(await codeOf(redirectCall(asAgent, id, { userIds: [ownerA] }))).toBe('not_found');
+      await redirectCall(asRavi, id, { userIds: [agentA] });
+      expect((await lists(asAgent)).rings).toEqual([id]);
+      expect((await one('SELECT assigned_agent_id FROM conversations WHERE id=$1', [free])).assigned_agent_id).toBeNull();
+      await owner.query("UPDATE whatsapp_calls SET status='missed', sdp_offer=NULL, ended_at=now() WHERE id=$1", [id]);
+      // A caller without a chat has an owner too.
+      await alone(await ring(null));
+    });
+
+    it('rings as before when the owner is offline, may not take the call, does not acknowledge it or is not in the workspace', async () => {
+      await offline(ravi);
+      await everyone(await ring());
+      await online(ravi);
+      for (const other of [scopedA, viewerA, ownerB, null]) { await ownedBy(other); await everyone(await next()); }
+      await ownedBy(ravi);
+      const id = await next();
+      await owner.query("UPDATE member_presence SET last_seen_at=now() - interval '40 seconds' WHERE account_id=$1 AND user_id=$2", [A, ravi]);
+      await owner.query("UPDATE whatsapp_calls SET started_at=now() - interval '20 seconds' WHERE id=$1", [id]);
+      await everyone(id);
+    });
+
+    it('never goes before an assignee, ready or not; the setting or the switch off changes nothing', async () => {
+      const id = await ring(conversation);
+      expect(await lists(asOwner)).toEqual({ rings: [], watches: [[id, 'Asha Agent']] });
+      expect((await lists(asRavi)).rings).toEqual([]);
+      await offline(agentA);
+      expect((await lists(asOwner)).rings).toEqual([id]);
+      await online(agentA);
+      await setting(false);
+      await everyone(await next());
+      await setting(true);
+      delete process.env.INBOX_TEAM_TOOLS_ENABLED;
+      await everyone(await next());
+    });
+  });
+
   it('refuses a target who cannot take the call, leaving it as it was', async () => {
     const id = await addCall('ringing');
     const to = (userId: string) => codeOf(redirectCall(asOwner, id, { userIds: [ravi, userId] }));

@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const authFetch = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/auth/client', () => ({ authFetch }));
-vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({}) }));
+const auth = vi.hoisted(() => ({ value: {} as object, chatTools: false }));
+vi.mock('@/hooks/use-auth', () => ({ useAuth: () => auth.value }));
+vi.mock('@/hooks/use-workspace-channels', () => ({ useWorkspaceChannels: () => ({ data: auth.chatTools ? { chatTools: true } : undefined }) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({}), usePathname: () => '/inbox', useSearchParams: () => new URLSearchParams() }));
 
 import messages from '../../../../messages/en.json';
@@ -15,7 +17,7 @@ import { listOrder, type ListSort } from '@/lib/inbox/inbox-filters';
 import { upsertListRows } from '@/lib/inbox/conversations';
 import type { Conversation } from '@/types';
 import { ConversationItem, ConversationList, RowContextMenu, type ListTools } from '../conversation-list';
-import { loadMuted, MUTED_FRESH_MS, mutedNow, resetMutedForTest, setMuted } from './muted-chats';
+import { loadMuted, MUTED_FRESH_MS, mutedNow, resetMutedForTest, setMuted, useMutedKey } from './muted-chats';
 import { onOwnUnread, ownMarksSoFar, readsOwnOnly, saveOwnUnread, withNewerMarks, withOwnUnread } from './own-unread';
 
 const words = messages.ChatTools.list;
@@ -251,4 +253,13 @@ describe('the muted chats (242)', () => {
     await vi.advanceTimersByTimeAsync(3_000);
     expect(await waiting).toBe(false);
   });
+});
+
+it('asks for the muted chats only as a member who has chats (v3.2-b)', () => {
+  const Key = () => <>{String(useMutedKey())}</>;
+  const key = (access: object | null) => {
+    Object.assign(auth, { value: { accountId: 'a', user: { id: 'u' }, access }, chatTools: true });
+    try { return renderToStaticMarkup(<Key />); } finally { Object.assign(auth, { value: {}, chatTools: false }); }
+  };
+  expect([key(null), key({ levels: { chats: 'viewer' } }), key({ levels: { chats: null } })]).toEqual(['a:u', 'a:u', 'null']);
 });

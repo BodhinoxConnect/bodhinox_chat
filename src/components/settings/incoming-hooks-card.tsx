@@ -6,11 +6,11 @@
 // while NEXT_PUBLIC_INCOMING_HOOKS_ENABLED is "true".
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { toast } from 'sonner';
 import { Copy, FlaskConical, List, Loader2, Pencil, Plus, Power, RefreshCw, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
+import { AreaLink } from '@/components/auth/area-link';
 import { RequireRole } from '@/components/auth/require-role';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -171,9 +171,9 @@ export function HookReceiptRows({ receipts }: { receipts: HookReceipt[] }) {
           </div>
           {r.reason && <p className="text-xs text-muted-foreground">{t.has(`reasons.${r.reason}`) ? t(`reasons.${r.reason}`) : r.reason}</p>}
           {r.contact_id && (
-            <Link href={`/contacts?contact=${encodeURIComponent(r.contact_id)}`} className="inline-flex min-h-11 items-center text-xs text-primary hover:underline sm:min-h-0">
+            <AreaLink hide href={`/contacts?contact=${encodeURIComponent(r.contact_id)}`} className="inline-flex min-h-11 items-center text-xs text-primary hover:underline sm:min-h-0">
               {t('openContact')}
-            </Link>
+            </AreaLink>
           )}
         </li>
       ))}

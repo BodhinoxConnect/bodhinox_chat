@@ -45,6 +45,7 @@ import { campaignFailureTagPublicEnabled } from '@/lib/broadcasts/failure-tag-fl
 import { createClient } from '@/lib/data/client';
 import { Checkbox } from '@/components/ui/checkbox';
 import { OptionSelect } from '@/components/ui/option-select';
+import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useSendGuard } from '@/hooks/use-send-guard';
 import { DatePicker, TimePicker } from '@/components/ui/date-picker';
@@ -171,15 +172,16 @@ export function Step4ScheduleSend({
   // datetime-local value, read in the workspace time zone, fetched fresh here because a send time
   // depends on it (the app-wide one if that read fails).
   const { timeZone: appZone } = useWorkspaceTime();
+  const customRole = !!useAuth().access;
   const locale = useLocale();
   const [timeZone, setTimeZone] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    fetchWorkspaceTimeZone()
+    fetchWorkspaceTimeZone(customRole)
       .then((zone) => { if (live) setTimeZone(zone); })
       .catch(() => { if (live) setTimeZone(appZone); });
     return () => { live = false; };
-  }, [appZone]);
+  }, [appZone, customRole]);
   const scheduledDate = later && scheduleAt && timeZone ? scheduleLocalToUtc(scheduleAt, timeZone) : null;
   const scheduleValid = !later || (scheduledDate !== null && scheduledDate.getTime() > Date.now() + 60_000);
   // Test numbers are remembered per browser; storage can be unavailable (private mode).

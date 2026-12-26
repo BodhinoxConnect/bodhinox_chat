@@ -31,6 +31,7 @@ import { Prisma } from '@prisma/client';
 
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { SESSION_ROLE_SQL } from '@/lib/inbox/inbox-scope';
+import { memberFiguresVisible } from './member-figures';
 import { AnalyticsInputError } from './queries';
 import { bucketKeys, type AnalyticsRange } from './range';
 
@@ -252,7 +253,7 @@ function weekHourSlots(rows: BreakdownJson['grid']): CallReport['byWeekHour'] {
 /**
  * The Calls page: totals for the range and the previous one, the series, hour and weekday, teammates and
  * numbers. `agents: false` skips the per-teammate breakdown (returned empty): it is an advanced_reports
- * figure, like the Team tab.
+ * figure, like the Team tab, and v3.2-b: it names only the members whose figures the reader may see.
  */
 export async function callReport(tx: TenantTransaction, accountId: string, range: AnalyticsRange, previous: AnalyticsRange,
   filters: CallFilters = {}, options: { agents?: boolean } = {}): Promise<CallReport> {
@@ -286,7 +287,7 @@ export async function callReport(tx: TenantTransaction, accountId: string, range
         SELECT a.answered_by::text AS "userId",
           (SELECT p.full_name FROM profiles p WHERE p.user_id=a.answered_by LIMIT 1) AS name,
           count(*)::int AS answered, COALESCE(sum(a.talk), 0)::bigint AS "talkSeconds", round(avg(a.talk))::int AS "avgTalkSeconds"
-        FROM scope a WHERE a.answered GROUP BY a.answered_by
+        FROM scope a WHERE a.answered AND ${memberFiguresVisible('a.answered_by')} GROUP BY a.answered_by
         ORDER BY count(*) DESC, a.answered_by NULLS LAST LIMIT ${CALL_AGENT_LIMIT}) x)`},
       'numbers', (SELECT json_agg(x ORDER BY x.incoming + x.outgoing DESC, x.label NULLS LAST, x.id) FROM (
         SELECT n.whatsapp_config_id::text AS id, w.display_name AS label,

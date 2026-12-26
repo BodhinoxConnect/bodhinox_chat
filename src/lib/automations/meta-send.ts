@@ -35,6 +35,7 @@ import {
 import { databaseAdmin } from './admin-client'
 import { getT } from '@/lib/i18n/translate'
 import { paceBulkSend } from '@/lib/whatsapp/send-pacing'
+import { HOLDING_MARK } from '@/lib/inbox/holding-mark'
 
 const t = getT('LibErrors')
 
@@ -71,6 +72,8 @@ interface SendTextArgs {
   orderNotice?: true
   /** The caller's last check, directly before the provider call (v1.5-g, the AI sales follow-up). */
   beforeSend?: () => Promise<void>
+  /** A holding reply (A04 237): stored with its mark, so the customer still counts as waiting (lib/inbox/holding-mark.ts). */
+  holding?: true
 }
 
 interface SendTemplateArgs {
@@ -342,6 +345,7 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
     message_id: waMessageId,
     status: 'sent',
     ...(input.kind === 'template' && input.aiGenerated ? { ai_generated: true } : {}),
+    ...(input.kind === 'text' && input.holding ? { interactive_payload: HOLDING_MARK } : {}),
   })
   if (msgErr) {
     // Meta already has the message; record the DB error but don't pretend

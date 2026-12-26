@@ -14,12 +14,13 @@ import { defaultPreference } from '@/lib/inbox/notify';
 import {
   loadMemberAlertDefaults,
   MemberAlertDefaultsError,
+  memberDefaultEvents,
   parseMemberAlertDefaultsInput,
   saveMemberAlertDefaults,
   type StoredMemberAlertDefaults,
 } from '@/lib/notifications/member-alert-defaults';
 import { messageSoundEnabled } from '@/lib/notifications/message-sound';
-import { emailDigestAvailable, visibleNotificationEvents } from '@/lib/notifications/preferences';
+import { emailDigestAvailable } from '@/lib/notifications/preferences';
 import { webPushAvailable } from '@/lib/notifications/web-push';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
@@ -29,7 +30,7 @@ const off = () => NextResponse.json({ error: 'Not found' }, { status: 404, heade
 const answer = ({ defaults, since }: StoredMemberAlertDefaults) => NextResponse.json({
   defaults,
   since,
-  events: visibleNotificationEvents().map((event) => ({ event, ...defaultPreference(event) })),
+  events: memberDefaultEvents().map((event) => ({ event, ...defaultPreference(event) })),
   email_available: emailDigestAvailable(),
   push_available: webPushAvailable(),
 }, { headers });
@@ -49,7 +50,7 @@ export async function PUT(request: Request) {
     const ctx = await requireRole('admin');
     const limit = await checkRateLimit(`memberAlertDefaults:${ctx.userId}`, RATE_LIMITS.adminAction);
     if (!limit.success) return rateLimitResponse(limit);
-    const defaults = parseMemberAlertDefaultsInput(await request.json().catch(() => null), visibleNotificationEvents());
+    const defaults = parseMemberAlertDefaultsInput(await request.json().catch(() => null), memberDefaultEvents());
     return answer(await saveMemberAlertDefaults(tenantOf(ctx), defaults));
   } catch (error) {
     if (error instanceof MemberAlertDefaultsError)

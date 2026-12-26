@@ -1,6 +1,7 @@
 // The flow engine entry: the advance loop and inbound dispatch. The step groups live in
 // ./engine/* (batch 5 split, pure moves); every name callers imported from here is re-exported.
 import { markRunTimedOut } from "./timeout";
+import { openForHandOff } from "@/lib/inbox/quiet-chats";
 import { botRepliesPaused } from "@/lib/whatsapp/bot-pause";
 import { automatedConsentRefusal } from "@/lib/contacts/send-suppression";
 import { CONSENT_NOT_RECORDED } from "./nodes/actions";
@@ -31,9 +32,9 @@ import { webchatFlowsEnabled, WEBCHAT_FLOW_SESSION_MINUTES } from "@/lib/webchat
 import { webchatSessionOpen, webchatWroteBefore } from "@/lib/ai/webchat-send";
 import { nodeAvailableOn, scopeIncludes } from "@/lib/channels/capabilities";
 import { decideFallback, resolveFallbackPolicy } from "./fallback";
-import { type AssignAgentNodeConfig, type SendTemplateNodeConfig, type SendFormNodeConfig, type SendStorefrontLinkNodeConfig, type AskMediaNodeConfig, type AskRetry, type CollectInputNodeConfig, type ConditionNodeConfig, type DispatchInboundInput, type SetAttributeNodeConfig, type DispatchInboundResult, type FlowNodeRow, type FlowRow, type FlowRunRow, type ParsedInbound, type SendMediaNodeConfig, type SendMessageNodeConfig, type SetTagNodeConfig, type StartNodeConfig, type IgCommentReplyNodeConfig, type IgPrivateReplyNodeConfig, type ActionsNodeConfig, type SmartDelayNodeConfig } from "./types";
+import { type AssignAgentNodeConfig, type SendTemplateNodeConfig, type SendFormNodeConfig, type SendStorefrontLinkNodeConfig, type AskMediaNodeConfig, type AskRetry, type CollectInputNodeConfig, type ConditionNodeConfig, type DispatchInboundInput, type SetAttributeNodeConfig, type DispatchInboundResult, type FlowEntryLimit, type FlowNodeRow, type FlowRow, type FlowRunRow, type ParsedInbound, type SendMediaNodeConfig, type SendLocationNodeConfig, type SendSmsNodeConfig, type SendMessageNodeConfig, type SetTagNodeConfig, type StartNodeConfig, type IgCommentReplyNodeConfig, type IgPrivateReplyNodeConfig, type ActionsNodeConfig, type SmartDelayNodeConfig } from "./types";
 import { type ActiveRunClosure, SKIP_REPLY_ID, cardWaits, closureForActiveRun, isAskNode, matchReplyId, messageText, nodeDelaySeconds, templateWaits } from "./engine/helpers";
-import { type AdminClient, isDuplicateInbound, loadActiveRunForConversation, loadAllNodes, loadRunGraph, logEvent, storedInstagramUsername } from "./engine/run";
+import { type AdminClient, flowEntryLimit, insertRun, isDuplicateInbound, loadActiveRunForConversation, loadAllNodes, loadRunGraph, logEvent, storedInstagramUsername } from "./engine/run";
 import { findEntryFlow } from "./engine/entry";
 import { commentEventOf, flowTemplateGuard, releaseUntriedTemplate, runPrivateReplyStep, sendButtonsAndSuspend, sendCards, sendListAndSuspend, sendTemplateNode, templateSuppression } from "./engine/send";
 import { evaluateConditionNode, executeApiRequest, executeAssignAgent, executeConnectFlow, executeHandoff, formAnswerVars, sendAskPrompt, sendFormForNode } from "./engine/crm";
@@ -46,6 +47,8 @@ import { queueFlowMessageEvent } from "./contact-event-start";
 import { aiReplyHasGoals } from "./ai-reply-node";
 import { divertSendFailure, recordedFailurePath, takeSendFailurePath, windowClosedFailurePath } from "./engine/send-failure";
 import { dateReplyFor, isOwnCalendarSubmission, sendDatePicker } from "./engine/date-step";
+import { skipKnownAnswer } from "./engine/known-answer";
+import { locationFromStep } from "./location-step";
 import { nodeWordings, pickWording, recordWordingReply, recordWordingSend } from "./wordings";
 import { withIntentVariant } from "@/lib/jobs/intent-variant";
 
@@ -123,6 +126,11 @@ export async function advanceFromNodeKey(
         continue;
       }
       return handOffUnavailable(db, run, node);
+    }
+    // A05: a question whose answer is already known sends nothing, so it is skipped before the window checks.
+    if (await skipKnownAnswer(db, run, node)) {
+      currentKey = (node.config as unknown as CollectInputNodeConfig).next_node_key;
+      continue;
     }
     // Instagram's 24-hour window, re-checked before every step that messages the
     // customer: a run that resumes (after a delay, a timeout or a late tap)
@@ -323,6 +331,55 @@ export async function advanceFromNodeKey(
         return { outcome: "completed" };
       }
       currentKey = cfg.next_node_key;
+      continue;
+    }
+    if (node.node_type === "send_location") {
+      // A05: a map pin, the same failure contract and intent key as send_media.
+      const cfg = node.config as unknown as SendLocationNodeConfig;
+      try {
+        const ws = await textValues(run, `${cfg.name ?? ""}\n${cfg.address ?? ""}`);
+        const location = locationFromStep(node.config, (text) => interpolateVars(text, run.vars, ws));
+        if (!location) throw new Error("invalid_location");
+        const { whatsapp_message_id } = await flowSend(run, `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`, { kind: "location", args: {
+          accountId: run.account_id,
+          userId: run.user_id,
+          conversationId: run.conversation_id!,
+          contactId: run.contact_id!,
+          location,
+        } });
+        await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "send_location", whatsapp_message_id });
+      } catch (err) {
+        const failure = await divertSendFailure(db, run, node, err);
+        if (failure) {
+          currentKey = failure;
+          continue;
+        }
+        await logEvent(db, run.id, "error", node.node_key, { reason: "send_location_failed", detail: errorDetail(err) });
+        await endRun(db, run.id, "failed", "send_location_failed");
+        return { outcome: "completed" };
+      }
+      currentKey = cfg.next_node_key;
+      continue;
+    }
+    if (node.node_type === "send_sms") {
+      // Loaded only where a flow has the step, as the website-chat sender is.
+      const { sendSmsStep, smsNotForPerson } = await import("./engine/sms");
+      try {
+        await sendSmsStep(db, run, node);
+      } catch (err) {
+        const failure = await divertSendFailure(db, run, node, err);
+        if (failure) {
+          currentKey = failure;
+          continue;
+        }
+        const skipped = smsNotForPerson(err);
+        await logEvent(db, run.id, "error", node.node_key, { reason: skipped ? "sms_not_sent" : "send_sms_failed", detail: skipped ?? errorDetail(err) });
+        if (!skipped) {
+          await endRun(db, run.id, "failed", "send_sms_failed");
+          return { outcome: "completed" };
+        }
+      }
+      currentKey = (node.config as unknown as SendSmsNodeConfig).next_node_key;
       continue;
     }
     if (isCommerceNodeType(node.node_type)) {
@@ -1146,9 +1203,10 @@ export async function dispatchInboundToFlows(
     const nodes = entry.version ? versionNodeMap(entry.version) : await loadAllNodes(db, entry.flow.id);
     // v2.4-b: a shared-post trigger's reply delay parks the new run on its timer, like a comment run's.
     if (entry.delaySeconds) {
-      return await startNewRun(db, entry.flow, input, nodes, { ...entry.vars, [COMMENT_DELAY_VAR]: entry.delaySeconds }, undefined, true);
+      return await startNewRun(db, entry.flow, input, nodes, { ...entry.vars, [COMMENT_DELAY_VAR]: entry.delaySeconds }, undefined, true,
+        flowEntryLimit(entry.flow));
     }
-    return await startNewRun(db, entry.flow, input, nodes, entry.vars);
+    return await startNewRun(db, entry.flow, input, nodes, entry.vars, undefined, false, flowEntryLimit(entry.flow));
   } catch (err) {
     if (err instanceof FlowAdvanceInterrupted) return endInterruptedRun(db, err.run);
     console.error(
@@ -1522,10 +1580,12 @@ async function sendFallbackMessage(
 
 async function fallbackHandoff(db: AdminClient, run: FlowRunRow): Promise<DispatchInboundResult> {
   if (run.conversation_id) {
+    const alertTeam = await openForHandOff(run.account_id, run.conversation_id);
     await db
       .from("conversations")
       .update({ status: "pending", bot_paused: true, updated_at: new Date().toISOString() })
       .eq("id", run.conversation_id);
+    await alertTeam();
   }
   await logEvent(db, run.id, "handoff", run.current_node_key, {
     reason: "fallback_exhausted",
@@ -1707,35 +1767,34 @@ export async function startNewRun(
   event?: { startKey: string },
   /** v2.4-b: park the run on its entry for vars[COMMENT_DELAY_VAR] seconds (a shared-post reply delay). */
   hold = false,
+  /** A05: the entry limit that holds for this start (flowEntryLimit). Absent: a clear choice, or no limit. */
+  limit?: FlowEntryLimit,
 ): Promise<DispatchInboundResult> {
   // INSERT — partial unique index `idx_one_active_run_per_conversation`
   // catches concurrent inserts with 23505. We catch and return as
   // consumed:true (the parallel webhook handles it).
-  const { data: inserted, error: insErr } = await db
-    .from("flow_runs")
-    .insert({
-      flow_id: flow.id,
-      // Tenancy: NOT NULL post-017. The partial unique index
-      // `idx_one_active_run_per_conversation` is over (account_id,
-      // contact_id, conversation_id) WHERE status='active', so two
-      // accounts sharing a phone number, and two numbers of one
-      // account, each run their own flows independently.
-      account_id: flow.account_id,
-      // Audit: preserves the flow's author on the run row for log
-      // attribution.
-      user_id: flow.user_id,
-      contact_id: input.contactId,
-      conversation_id: input.conversationId,
-      status: "active",
-      current_node_key: flow.entry_node_id,
-      vars,
-      // Pinned to the version it starts on (Phase 12); a draft test run has none.
-      ...(flow.version_id ? { flow_version_id: flow.version_id } : {}),
-      // An event run is outside idx_one_active_chat_run_per_conversation; flow_runs_event_start_key_idx makes its start key unique.
-      ...(event ? { run_kind: "event", start_key: event.startKey } : {}),
-    })
-    .select("*")
-    .maybeSingle();
+  const { data: inserted, error: insErr, held } = await insertRun(db, {
+    flow_id: flow.id,
+    // Tenancy: NOT NULL post-017. The partial unique index
+    // `idx_one_active_run_per_conversation` is over (account_id,
+    // contact_id, conversation_id) WHERE status='active', so two
+    // accounts sharing a phone number, and two numbers of one
+    // account, each run their own flows independently.
+    account_id: flow.account_id,
+    // Audit: preserves the flow's author on the run row for log
+    // attribution.
+    user_id: flow.user_id,
+    contact_id: input.contactId,
+    conversation_id: input.conversationId,
+    status: "active",
+    current_node_key: flow.entry_node_id,
+    vars,
+    // Pinned to the version it starts on (Phase 12); a draft test run has none.
+    ...(flow.version_id ? { flow_version_id: flow.version_id } : {}),
+    // An event run is outside idx_one_active_chat_run_per_conversation; flow_runs_event_start_key_idx makes its start key unique.
+    ...(event ? { run_kind: "event", start_key: event.startKey } : {}),
+  }, limit);
+  if (held) return { consumed: false, outcome: "held_back" };
   if (insErr) {
     // 23505 = unique_violation → another webhook is starting the run.
     const msg = insErr.message ?? "";

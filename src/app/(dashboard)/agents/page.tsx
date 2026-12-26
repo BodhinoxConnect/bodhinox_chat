@@ -14,6 +14,7 @@ import { AgentLearnings } from '@/components/ai/learnings';
 import { AgentsPanel } from '@/components/ai/agents/agents-panel';
 import { QualityPanel } from '@/components/ai/quality/quality-panel';
 import { useAuth } from '@/hooks/use-auth';
+import { useFeature } from '@/hooks/use-feature';
 import { canEditSettings, canSendMessages } from '@/lib/auth/roles';
 import { movedTabHref, requestedTab, visibleAgentTabs, type AgentTab } from '@/components/agents/agent-tabs';
 import { KhagaMini } from '@/components/ai/alive/khaga-mini';
@@ -33,7 +34,8 @@ export default function AgentsPage() {
   const { accountRole } = useAuth();
   const canEdit = accountRole ? canEditSettings(accountRole) : false;
   const canSend = accountRole ? canSendMessages(accountRole) : false;
-  const visible = visibleAgentTabs(accountRole);
+  const mayQuality = useFeature('ai.settings');
+  const visible = visibleAgentTabs(accountRole).filter((value) => value !== 'quality' || mayQuality);
   const [tab, setTab] = useState<Tab>('agents');
   const [decided, setDecided] = useState(false);
   const [configured, setConfigured] = useState(true);

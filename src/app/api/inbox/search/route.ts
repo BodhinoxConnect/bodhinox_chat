@@ -14,6 +14,7 @@ import { NextResponse } from 'next/server';
 
 import { requireRole } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
+import { isStatementTimeout } from '@/lib/db/statement-timeout';
 import { withTenant } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
@@ -27,12 +28,6 @@ import {
 } from '@/lib/inbox/search';
 
 const t = getT('Api.inboxSearch');
-
-function isStatementTimeout(error: unknown): boolean {
-  const e = error as { code?: unknown; meta?: { code?: unknown }; message?: unknown };
-  return e?.code === '57014' || e?.meta?.code === '57014'
-    || (typeof e?.message === 'string' && e.message.includes('statement timeout'));
-}
 
 export async function GET(request: Request) {
   try {

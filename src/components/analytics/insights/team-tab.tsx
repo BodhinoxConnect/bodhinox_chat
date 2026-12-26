@@ -8,10 +8,10 @@
  */
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { Download, Search } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 
+import { AreaLink } from '@/components/auth/area-link';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -250,7 +250,7 @@ function MemberDialog({ member, name, roleName, onClose }: { member: TeamMemberR
         </Loadable>
         <DialogFooter>
           <Button variant="outline" className="pointer-coarse:min-h-11" onClick={exportMember} disabled={!d}><Download aria-hidden />{t('exportCsv')}</Button>
-          <Link href={`/inbox?agent=${encodeURIComponent(member.userId)}`} className={buttonVariants()}>{t('openChats')}</Link>
+          <AreaLink hide href={`/inbox?agent=${encodeURIComponent(member.userId)}`} className={buttonVariants()}>{t('openChats')}</AreaLink>
         </DialogFooter>
       </DialogContent>
     </Dialog>

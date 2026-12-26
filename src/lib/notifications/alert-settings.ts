@@ -6,7 +6,7 @@
  *
  * Instant is a faster email, not a new audience: a member gets one only for an event whose email choice is
  * on (except the phone-app disconnect warning, createNotification's forceEmail). A workspace that never
- * saved sends every urgent event at once. Admins write the list, members and the worker read it.
+ * saved sends DEFAULT_INSTANT_EVENTS at once. Admins write the list, members and the worker read it.
  *
  * Must not import inbox/notify.ts or ./preferences: both sides of that would be a cycle.
  */
@@ -18,7 +18,11 @@ export function instantAlertEmailEnabled(env: Record<string, string | undefined>
 
 export const URGENT_ALERT_EVENTS = [
   'number_quality', 'flow_failed', 'webhook_disabled', 'usage_limit', 'ai_key_failing', 'sla_breach', 'handoff_unassigned',
+  // A03 (236), selectable while INBOX_TEAM_TOOLS_ENABLED is on; in the digest until an admin chooses it.
+  'conversation_assigned',
 ] as const;
+/** What a workspace that never saved sends at once: the default of workspace_alert_settings.instant_events. */
+export const DEFAULT_INSTANT_EVENTS: readonly string[] = URGENT_ALERT_EVENTS.filter((event) => event !== 'conversation_assigned');
 
 /** Instant emails per member per hour; the rest go in the digest. */
 export const INSTANT_EMAIL_HOURLY_CAP = 6;
@@ -26,11 +30,11 @@ export const INSTANT_EMAIL_HOURLY_CAP = 6;
 export const INSTANT_FRESH_MS = 10 * 60 * 1000;
 export const NOTIFICATION_INSTANT_EMAIL_JOB = 'inbox.notification_instant_email';
 
-/** The workspace's instant events; all urgent events when never saved. */
+/** The workspace's instant events; DEFAULT_INSTANT_EVENTS when never saved. */
 export async function readInstantEvents(tx: TenantTransaction, accountId: string): Promise<string[]> {
   const rows = await tx.$queryRaw<{ instant_events: string[] }[]>`
     SELECT instant_events FROM workspace_alert_settings WHERE account_id=${accountId}::uuid`;
-  return rows[0]?.instant_events ?? [...URGENT_ALERT_EVENTS];
+  return rows[0]?.instant_events ?? [...DEFAULT_INSTANT_EVENTS];
 }
 
 /** Whether this workspace emails this event at once. No query while the switch is off or for other events. */

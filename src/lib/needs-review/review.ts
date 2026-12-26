@@ -50,10 +50,12 @@ import { queueConfirmedLeadFollowupTx } from '@/lib/meta-ads/lead-followup-queue
 import { queueConfirmedCodPrepaidOfferTx } from '@/lib/payments/cod-prepaid-rules';
 import { queueConfirmedLinkReminderTx } from '@/lib/payments/link-reminder-queue';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { maskPhonesInText } from '@/lib/inbox/masking';
+import { loadPhoneMask } from '@/lib/inbox/masking-apply';
 import { crmBackfillEnabled } from '@/lib/integrations/crm/config';
 import { queueCrmSyncTx } from '@/lib/integrations/crm/sync-queue';
 
-export const NEEDS_REVIEW_KINDS = ['order', 'appointment', 'store_event', 'flow', 'rule', 'campaign', 'scheduled_reply', 'instagram_comment', 'crm', 'other'] as const;
+export const NEEDS_REVIEW_KINDS = ['order', 'appointment', 'store_event', 'flow', 'rule', 'campaign', 'scheduled_reply', 'instagram_comment', 'crm', 'sms', 'other'] as const;
 export type NeedsReviewKind = (typeof NEEDS_REVIEW_KINDS)[number];
 export const NEEDS_REVIEW_ACTIONS = ['was_sent', 'send_again'] as const;
 export type NeedsReviewAction = (typeof NEEDS_REVIEW_ACTIONS)[number];
@@ -140,6 +142,8 @@ export function parseReviewKey(key: string): ParsedReviewKey {
   if (head === 'ig-comment-action') return { ...base, kind: 'instagram_comment' };
   // crm:<connection>:<contact>:<sync kind> (v2.1-d)
   if (head === 'crm') return { ...base, kind: 'crm', subKind: parts[3] ?? null };
+  // sms:<sms_messages id> (v2.3-a)
+  if (head === 'sms') return { ...base, kind: 'sms' };
   return { ...base, kind: 'other' };
 }
 
@@ -153,6 +157,7 @@ const KIND_SQL = Prisma.sql`CASE
     WHEN t.head = 'scheduled-reply' THEN 'scheduled_reply'
     WHEN t.head = 'ig-comment-action' THEN 'instagram_comment'
     WHEN t.head = 'crm' THEN 'crm'
+    WHEN t.head = 'sms' THEN 'sms'
     ELSE 'other' END`;
 
 /** The intent alias i is open for review, in this workspace. */
@@ -203,8 +208,9 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
       WHERE r.head = 'missed-call' AND wc.conversation_id IS NULL AND v.account_id = ${accountId}::uuid AND v.contact_id = wc.contact_id
         AND v.whatsapp_config_id = wc.whatsapp_config_id AND v.channel = 'whatsapp'
       ORDER BY v.created_at ASC NULLS LAST, v.id LIMIT 1) wv ON true
-    -- v2.1-i: a CRM chat note's or summary's key holds the message id.
-    LEFT JOIN messages cm ON r.head = 'crm' AND r.part4 IN ('chat_log','ai_summary') AND cm.account_id = ${accountId}::uuid AND cm.id = r.ref2
+    -- v2.1-i: a CRM chat note's or summary's key holds the message id. A04: so does a holding reply's (the customer's message).
+    LEFT JOIN messages cm ON cm.account_id = ${accountId}::uuid
+      AND cm.id = CASE WHEN r.head = 'crm' AND r.part4 IN ('chat_log','ai_summary') THEN r.ref2 WHEN r.head = 'wait-reply' THEN r.ref1 END
     LEFT JOIN conversations cc ON cc.account_id = cm.account_id AND cc.id = cm.conversation_id
     LEFT JOIN conversations ic ON r.head = 'inbox-template' AND ic.account_id = ${accountId}::uuid AND ic.id = r.ref1
     LEFT JOIN meta_leads ml ON r.head = 'ad-lead' AND ml.account_id = ${accountId}::uuid AND ml.id = r.ref1
@@ -217,9 +223,19 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
     -- A01 225: the messages (or the chat) the key names were removed; the job noted the chat and the contact on the intent.
     LEFT JOIN conversations xv ON xv.account_id = ${accountId}::uuid AND xv.id = r.chat_id
     LEFT JOIN tickets tk ON tk.account_id = tn.account_id AND tk.id = tn.ticket_id
+    LEFT JOIN sms_messages sm ON r.head = 'sms' AND sm.account_id = ${accountId}::uuid AND sm.id = r.ref1
     LEFT JOIN contacts c ON c.account_id = ${accountId}::uuid AND c.id = COALESCE(o.contact_id, a.contact_id, e.contact_id,
-      f.contact_id, br.contact_id, h.contact_id, wc.contact_id, cc.contact_id, ic.contact_id, ml.contact_id, il.contact_id, pl.contact_id, tv.contact_id, tk.contact_id, xv.contact_id, r.customer_id, CASE WHEN r.head IN ('contact-event','crm') THEN r.ref2 END)
+      f.contact_id, br.contact_id, h.contact_id, wc.contact_id, cc.contact_id, ic.contact_id, ml.contact_id, il.contact_id, pl.contact_id, tv.contact_id, tk.contact_id, sm.contact_id, xv.contact_id, r.customer_id, CASE WHEN r.head IN ('contact-event','crm') THEN r.ref2 END)
     WHERE (${kind}::text IS NULL OR r.kind = ${kind}::text)
+      -- v2.3-a: a signed delivery report settled the SMS; the intent row stays as it is.
+      AND NOT (r.kind = 'sms' AND COALESCE(sm.status IN ('accepted','delivered','failed'), false))
+      -- v2.3-b: the same for an SMS of a campaign: the report settled the person, who is no longer unclear.
+      AND NOT (r.kind = 'campaign' AND r.part4 = 'sms' AND br.outcome_uncertain_at IS NULL AND COALESCE(br.status IN ('sent','delivered','failed'), false))
+      -- v2.3-b: the same for an SMS a flow sent.
+      AND NOT (r.head = 'flow' AND EXISTS (SELECT 1 FROM sms_messages fm WHERE fm.account_id = ${accountId}::uuid AND fm.intent_key = r.k
+        AND fm.status IN ('accepted','delivered','failed')))
+      -- v2.3-c: a buyer's code by SMS. Nobody can act on it: it is worthless after ten minutes, the buyer asked for a new one, and the SMS log keeps the outcome.
+      AND NOT (r.head = 'shop-otp' AND EXISTS (SELECT 1 FROM sms_messages om WHERE om.account_id = ${accountId}::uuid AND om.intent_key = r.k))
       AND NOT (r.kind = 'store_event' AND e.resolved_at IS NOT NULL)
       AND NOT (r.kind = 'order' AND EXISTS (SELECT 1 FROM order_messages m WHERE m.account_id = ${accountId}::uuid
         AND m.order_id = r.ref1 AND m.kind = r.part3 AND m.resolved_at IS NOT NULL))
@@ -234,9 +250,13 @@ type ListRow = {
   contact_id: string | null; contact_name: string | null; conversation_id: string | null; queueable: boolean;
 };
 
-/** The job that claimed the intent: recorded by dispatchOnce, or (older rows) a job whose dedupe key is the intent key. */
+/** The job that claimed the intent and can send again (not a test SMS whose typed number was erased, v2.3-a): recorded by dispatchOnce, or (older rows) a job whose dedupe key is the intent key. */
 const OWNING_JOB = (accountId: string) => Prisma.sql`(SELECT j.id FROM jobs j WHERE j.tenant_id = ${accountId}::uuid
-  AND (j.id = x.job_id OR (x.job_id IS NULL AND j.dedupe_key = x.k)) LIMIT 1)`;
+  AND (j.id = x.job_id OR (x.job_id IS NULL AND j.dedupe_key = x.k)) AND NOT (j.type = 'sms.send' AND j.payload->'erased' IS NOT NULL) LIMIT 1)`;
+
+/** The job of an SMS a flow sent (v2.3-b): the flow's own job never sends it a second time, this one does. */
+const FLOW_SMS_JOB = (accountId: string, key: Prisma.Sql) => Prisma.sql`(SELECT j.id FROM sms_messages fm JOIN jobs j ON j.tenant_id = fm.account_id AND j.dedupe_key = 'sms:' || fm.id
+  WHERE fm.account_id = ${accountId}::uuid AND fm.source = 'flow' AND fm.intent_key = ${key})`;
 
 /** One page of the workspace's uncertain sends, newest first, with the total from the same filter. */
 export async function listNeedsReview(ctx: TenantContext, options: { kind?: NeedsReviewKind | null; page?: number; pageSize?: number } = {}):
@@ -247,8 +267,10 @@ export async function listNeedsReview(ctx: TenantContext, options: { kind?: Need
   return withTenant(ctx, async (tx) => {
     const rows = await tx.$queryRaw<(ListRow & { total: number })[]>(Prisma.sql`
       WITH x AS (${reviewRows(ctx.accountId, kind)})
-      SELECT x.*, ${OWNING_JOB(ctx.accountId)} IS NOT NULL AS queueable, count(*) OVER ()::int AS total
+      SELECT x.*, COALESCE(${FLOW_SMS_JOB(ctx.accountId, Prisma.sql`x.k`)}, ${OWNING_JOB(ctx.accountId)}) IS NOT NULL AS queueable, count(*) OVER ()::int AS total
       FROM x ORDER BY x.created_at DESC, x.id DESC LIMIT ${pageSize} OFFSET ${page * pageSize}`);
+    // A name can be the customer's number: an admin by custom role may have to see numbers masked (v3.2-a).
+    const mask = await loadPhoneMask(tx, ctx);
     let total = rows[0]?.total ?? 0;
     // A page past the end has no row to carry the total.
     if (!rows.length && page > 0) {
@@ -261,7 +283,7 @@ export async function listNeedsReview(ctx: TenantContext, options: { kind?: Need
         id: row.id,
         kind: row.kind,
         reason: row.status === 'unknown' ? 'outcome_unknown' : 'stuck_sending',
-        contact: row.contact_id ? { id: row.contact_id, name: row.contact_name } : null,
+        contact: row.contact_id ? { id: row.contact_id, name: mask && row.contact_name ? maskPhonesInText(row.contact_name) : row.contact_name } : null,
         conversation_id: row.conversation_id,
         created_at: new Date(row.created_at).toISOString(),
         // An AI message: its job had its one turn under the customer message's checkpoint, so it would send nothing.
@@ -286,8 +308,12 @@ export async function countNeedsReview(ctx: TenantContext): Promise<number> {
 }
 
 /** Resolves the module's own record of a send that went out, through that module's function. */
-async function resolveModuleRecord(tx: TenantTransaction, ctx: TenantContext & { userId: string }, key: ParsedReviewKey, intentId: string): Promise<void> {
+async function resolveModuleRecord(tx: TenantTransaction, ctx: TenantContext & { userId: string }, key: ParsedReviewKey, intentId: string, intentKey: string): Promise<void> {
   const { accountId, userId } = ctx;
+  // v2.3-b: an SMS of a flow or a store event has a row of its own.
+  if (key.kind === 'flow' || key.kind === 'store_event') await tx.$executeRaw`UPDATE sms_messages SET status = 'accepted', reason_code = NULL,
+      accepted_at = COALESCE(accepted_at, now())
+    WHERE account_id = ${accountId}::uuid AND source IN ('flow','store_rule') AND intent_key = ${intentKey} AND status IN ('queued','unclear')`;
   try {
     if (key.kind === 'order' && key.ref1 && key.subKind) {
       // order_messages has no resolve function; the admin_resolve policy allows exactly these columns.
@@ -301,6 +327,9 @@ async function resolveModuleRecord(tx: TenantTransaction, ctx: TenantContext & {
       if (message) await resolveMessage(tx, accountId, userId, message.id);
     } else if (key.kind === 'store_event' && key.ref1) {
       await resolveCommerceEventTx(tx, ctx, key.ref1, 'sent');
+    } else if (key.kind === 'sms' && key.ref1) {
+      await tx.$executeRaw`UPDATE sms_messages SET status = 'accepted', reason_code = NULL, accepted_at = COALESCE(accepted_at, now())
+        WHERE account_id = ${accountId}::uuid AND id = ${key.ref1}::uuid AND status IN ('queued','unclear')`;
     } else if (key.kind === 'crm' && key.ref1 && key.ref2 && key.subKind) {
       await tx.$executeRaw`UPDATE crm_sync_log SET status = 'done', code = 'marked_sent', settled_at = now()
         WHERE account_id = ${accountId}::uuid AND connection_id = ${key.ref1}::uuid AND subject_id = ${key.ref2}::uuid
@@ -344,7 +373,7 @@ export async function resolveNeedsReview(ctx: TenantContext & { userId: string }
       await tx.$executeRaw`UPDATE outbound_intents SET status = 'accepted', result = COALESCE(result, '{}'::jsonb),
         last_error = 'Marked sent after review', updated_at = now() WHERE id = ${row.id}::uuid`;
       // Reminders 2 and 3 of a store checkout have a row of their own; the event itself is not what is unclear.
-      if (!(await queueConfirmedFollowupTx(tx, accountId, row.k, row.id, COMMERCE_EVENT_JOB))) await resolveModuleRecord(tx, ctx, key, row.id);
+      if (!(await queueConfirmedFollowupTx(tx, accountId, row.k, row.id, COMMERCE_EVENT_JOB))) await resolveModuleRecord(tx, ctx, key, row.id, row.k);
       await queueConfirmedCartStepTx(tx, accountId, row.k, row.id);
       await queueConfirmedBrowseReminderTx(tx, accountId, row.k, row.id);
       await queueConfirmedLeadFollowupTx(tx, accountId, row.k, row.id);
@@ -376,13 +405,16 @@ export async function resolveNeedsReview(ctx: TenantContext & { userId: string }
       // Retire the intent: its key is free, so the job's next dispatchOnce claims it and sends once.
       await tx.$executeRaw`UPDATE outbound_intents SET idempotency_key = idempotency_key || '#reviewed:' || id::text,
         status = 'failed', last_error = 'Cleared for another send after review', updated_at = now() WHERE id = ${row.id}::uuid`;
+      const [smsJob] = await tx.$queryRaw<{ id: string | null }[]>(Prisma.sql`SELECT ${FLOW_SMS_JOB(accountId, Prisma.sql`${row.k}`)}::text AS id`);
+      const jobId = smsJob?.id ?? row.job_id;
       const [job] = await tx.$queryRaw<{ id: string; type: string; payload: unknown; max_attempts: number; status: string; lane_key: string | null }[]>(Prisma.sql`
         SELECT j.id::text AS id, j.type, j.payload, j.max_attempts, j.status, j.lane_key FROM jobs j
         WHERE j.tenant_id = ${accountId}::uuid
-          AND (j.id = ${row.job_id}::uuid OR (${row.job_id}::uuid IS NULL AND j.dedupe_key = ${row.k}))
+          AND (j.id = ${jobId}::uuid OR (${jobId}::uuid IS NULL AND j.dedupe_key = ${row.k}))
         LIMIT 1`);
       if (job) {
-        requeued = true;
+        // v2.3-a: a test SMS whose typed number was erased sends nothing: its job only settles the row as skipped.
+        requeued = !(job.type === 'sms.send' && (job.payload as { erased?: unknown } | null)?.erased);
         // A job still pending or running sends on its own next attempt; a finished one runs again as a copy.
         if (job.status !== 'pending' && job.status !== 'running') {
           // The copy keeps the conversation's lane key, so it still runs in order with that conversation's jobs.

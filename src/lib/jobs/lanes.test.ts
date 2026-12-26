@@ -17,7 +17,7 @@ describe('worker lanes', () => {
     for (const type of ['broadcast.dispatch', 'workspace.export', 'instagram.profile_fetch', 'instagram.token_sweep',
       'instagram.resubscribe', 'meta.insights_sync', 'commerce.meta_catalogue_sync', 'whatsapp.call_recording_finalize', 'whatsapp.call_transcribe',
       'hooks.incoming', 'whatsapp.mark_read', 'commerce.store_cod_answer', 'commerce.store_cod_cancel', 'automations.health_scan', 'instagram.caption_code_poll',
-      'shopify.refund_sync', 'shopify.resubscribe', 'whatsapp.template_delete']) expect(jobLane(type)).toBe('bulk');
+      'shopify.refund_sync', 'shopify.resubscribe', 'whatsapp.template_delete', 'api.contacts_bulk']) expect(jobLane(type)).toBe('bulk');
   });
 
   it('reads per-lane slot counts (1 to 8) and keeps the defaults inside a pool of 10', () => {
@@ -76,6 +76,7 @@ describe('worker lanes', () => {
 
   it('runs the closing-date tasks on the timers lane (v1.3-i)', () => {
     expect(jobLane('deals.closing_reminders')).toBe('timers');
+    expect(jobLane('inbox.assignment_alert')).toBe('timers');
     expect(jobLane('api_keys.expiry_reminders')).toBe('timers');
   });
 

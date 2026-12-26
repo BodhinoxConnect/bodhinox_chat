@@ -341,7 +341,7 @@ test('sort, mute, unread for me and the starred messages in the chat list', asyn
     await expect(own).toBeVisible({ timeout: 90_000 });
     await expect(viewer.locator('[data-select-mode]')).toHaveCount(0);
     await own.click({ button: 'right' });
-    await expect(viewer.getByRole('menuitem')).toHaveText([en.Inbox.rowMenu.pin, list.unreadForMe, list.mute]);
+    await expect(viewer.getByRole('menuitem')).toHaveText([en.FindTools.preview.action, en.FindTools.tabs.open, en.Inbox.rowMenu.pin, list.unreadForMe, list.mute]);
     await viewer.getByRole('menuitem', { name: list.unreadForMe }).click();
     await expect(own).toHaveAttribute('data-unread', 'true');
     const opened = viewer.waitForResponse((r) => r.request().method() === 'DELETE' && r.url().endsWith('/unread-for-me'));

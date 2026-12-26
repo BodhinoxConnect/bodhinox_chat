@@ -59,6 +59,7 @@ import { useTranslations } from "next-intl";
 import { getT } from "@/lib/i18n/translate";
 import { unlinkNodeReferences } from "@/lib/flows/edges";
 import { withoutEndSteps } from "@/lib/flows/end-steps";
+import { smsCampaignsUiEnabled } from "@/lib/sms/config";
 import { RULES_INTO_FLOWS_TRIGGERS, startsFromComment, type CanvasNote, type FlowChannelScope, type FlowNodeRow, type FlowNodeType, type FlowRow, type FlowTriggerType } from "@/lib/flows/types";
 import { focusedFieldKey, historyShortcut, isTextEditingTarget, useHistory } from "./use-history";
 import { useAutosave, type AutosaveStatus, type SaveOutcome } from "./use-autosave";
@@ -69,6 +70,7 @@ import type { ConversationChannel } from "@/types";
 import { ADD_NODE_TYPES, NODE_META, STAGE5_ADD_NODE_TYPES, slugify, type BuilderNode, type NodeType } from "./shared";
 import { placeableNodeTypes, withPrivateReplyEntry } from "./nodes/ig-node-config";
 import { useFlowList } from "./forms/use-pickers";
+import { useCan } from "@/hooks/use-can";
 import { useConsentV2 } from "@/hooks/use-consent-v2";
 import { useRulesIntoFlows } from "@/hooks/use-rules-into-flows";
 import { connectChannelIssues, issueId, nextIssueToReveal, revealOf, type IssueReveal } from "./go-live";
@@ -150,6 +152,10 @@ export interface FlowEditorContextValue {
   canActivate: boolean;
   /** v1.3-f: message steps may carry a Failed path on this deployment. */
   sendFailurePath: boolean;
+  /** A05: the map pin step, "skip if known" and "returning customer" are on offer. */
+  extraSteps: boolean;
+  /** A05: the flow's entry limit is on offer. */
+  entryLimit: boolean;
 
   // Node mutations. addNode returns the generated key so the caller
   // (a NodeCard "Add" button or canvas "+" button) can scroll to /
@@ -298,13 +304,14 @@ const isRulesIntoFlows = (trigger: FlowTriggerType) => (RULES_INTO_FLOWS_TRIGGER
  * gets the overlap). The Stage 5 steps (Actions, Randomizer, Smart delay,
  * Google Sheets) join Instagram and WhatsApp flows' menus (a flow without a
  * scope is a WhatsApp flow); capabilities.ts says both channels run them. A
- * legacy flow on both channels keeps the older menu.
+ * legacy flow on both channels keeps the older menu. The map pin (A05) joins
+ * only with `extraSteps`, the server's switch, and Send SMS only while SMS campaigns are on.
  */
-export function nodeTypesForScope(scope: FlowChannelScope | null | undefined): NodeType[] {
+export function nodeTypesForScope(scope: FlowChannelScope | null | undefined, extraSteps = false): NodeType[] {
   const offered = scopeChannels(scope).map((channel) => new Set<string>(flowNodesFor(channel)));
   const single = (scope ?? "whatsapp") !== "any";
   const types = single ? [...ADD_NODE_TYPES, ...STAGE5_ADD_NODE_TYPES] : ADD_NODE_TYPES;
-  return types.filter((type) => offered.every((set) => set.has(type as FlowNodeType)));
+  return types.filter((type) => (extraSteps || type !== "send_location") && (type !== "send_sms" || smsCampaignsUiEnabled()) && offered.every((set) => set.has(type as FlowNodeType)));
 }
 
 /**
@@ -369,6 +376,10 @@ export function defaultConfigFor(type: NodeType): Record<string, unknown> {
         filename: "",
         next_node_key: "",
       };
+    case "send_sms":
+      return { sms_template_id: "", values: {}, next_node_key: "" };
+    case "send_location":
+      return { latitude: "", longitude: "", name: "", address: "", next_node_key: "" };
     case "collect_input":
       return {
         prompt_text: "",
@@ -526,6 +537,9 @@ interface ProviderProps {
   section?: ConversationChannel;
   /** v1.3-f: from the page-load GET; off unless the server says so. */
   sendFailurePath?: boolean;
+  /** A05: likewise (extra_steps, entry_limit). */
+  extraSteps?: boolean;
+  entryLimit?: boolean;
   children: ReactNode;
 }
 
@@ -585,6 +599,8 @@ export function FlowEditorProvider({
   initialDraftHash = null,
   section: sectionProp,
   sendFailurePath = false,
+  extraSteps = false,
+  entryLimit = false,
   children,
 }: ProviderProps) {
   const router = useRouter();
@@ -642,8 +658,8 @@ export function FlowEditorProvider({
   const section = sectionProp ?? defaultSection(initialFlow.channel_scope);
   const commentTrigger = useMemo(() => commentTriggerOf(state), [state]);
   // The channel palette, less the comment steps this flow cannot take (ig-node-config.ts).
-  const nodeTypes = useMemo(() => placeableNodeTypes(nodeTypesForScope(channelScope), commentTrigger, state.nodes),
-    [channelScope, commentTrigger, state.nodes]);
+  const nodeTypes = useMemo(() => placeableNodeTypes(nodeTypesForScope(channelScope, extraSteps), commentTrigger, state.nodes),
+    [channelScope, extraSteps, commentTrigger, state.nodes]);
   const { enabled: rulesIntoFlows } = useRulesIntoFlows();
   const triggerTypes = useMemo(() => triggerTypesForScope(channelScope, rulesIntoFlows), [channelScope, rulesIntoFlows]);
 
@@ -697,6 +713,8 @@ export function FlowEditorProvider({
   // The flows a Start-another-automation step can go to, with their channels (go-live.ts).
   const connectTargets = useFlowList();
   const consentV2 = useConsentV2();
+  // As the server decides when the flow goes live (smsNeedsStopLink).
+  const admin = useCan("edit-settings");
   const issues = useMemo<ValidationIssue[]>(
     () =>
       validateFlowForActivation(
@@ -711,9 +729,9 @@ export function FlowEditorProvider({
           id: initialFlow.id,
         },
         state.nodes,
-        { consentV2, sendFailurePath },
+        { consentV2, sendFailurePath, extraSteps, smsSteps: smsCampaignsUiEnabled(), smsNeedsStopLink: !admin },
       ).concat(connectChannelIssues(state.nodes, channelScope, connectTargets, (name, target) => tGoLive(target === "webchat" ? "connectsToWebchat" : "connectsToWhatsapp", { name }))),
-    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath],
+    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath, extraSteps, admin],
   );
   const canActivate = useMemo(
     () => issues.every((i) => i.severity !== "error"),
@@ -1099,6 +1117,8 @@ export function FlowEditorProvider({
       issues,
       canActivate,
       sendFailurePath,
+      extraSteps,
+      entryLimit,
       addNode,
       updateNode,
       updateNodeConfig,
@@ -1140,6 +1160,8 @@ export function FlowEditorProvider({
       issues,
       canActivate,
       sendFailurePath,
+      extraSteps,
+      entryLimit,
       addNode,
       updateNode,
       updateNodeConfig,

@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { Loader2, Plus, Upload, X } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
+import { useFeature } from '@/hooks/use-feature';
 import {
   uploadAccountMedia,
   MEDIA_MAX_BYTES_BY_KIND,
@@ -139,6 +140,7 @@ export function TemplateEditorDialog({
   const dirty = templateFormChanged(savedForm, form);
   const [draftId, setDraftId] = useState<string | null>(initialDraftId);
   const [busy, setBusy] = useState<'submit' | 'draft' | null>(null);
+  const canSubmit = useFeature('templates.submit');
   // Which media slot is uploading: 'header' or a card index.
   const [uploading, setUploading] = useState<'header' | number | null>(null);
   const headerFileRef = useRef<HTMLInputElement>(null);
@@ -756,7 +758,7 @@ export function TemplateEditorDialog({
               {busy === 'draft' ? t('savingDraft') : t('saveDraft')}
             </Button>
           )}
-          <Button
+          {canSubmit && <Button
             onClick={() =>
               structureIssues.length > 0 && structureAckFor !== JSON.stringify(form)
                 ? setConfirmStructure(true)
@@ -775,7 +777,7 @@ export function TemplateEditorDialog({
             ) : (
               t('submitApproval')
             )}
-          </Button>
+          </Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>

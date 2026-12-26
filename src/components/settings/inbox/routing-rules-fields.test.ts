@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest';
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 
 import type { ContactFieldCondition } from '@/lib/inbox/routing-contract';
-import { conditionsComplete, fieldRowsComplete, toFieldConditions, toFieldRows } from './routing-rules-card';
+import { conditionsComplete, fieldRowsComplete, toFieldConditions, toFieldRows } from './rule-conditions';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 

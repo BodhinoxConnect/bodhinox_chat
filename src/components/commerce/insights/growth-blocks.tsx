@@ -5,9 +5,9 @@
  * The same questions as the custom charts, asked with fixed ids. A block the member or plan may not see is left out.
  */
 
-import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 
+import { AreaLink } from '@/components/auth/area-link';
 import { useExplore } from '@/components/analytics/builder/use-explore';
 import { useExploreWords, useVizFormat } from '@/components/analytics/builder/words';
 import { BarList, XYChart } from '@/components/analytics/insights/charts';
@@ -126,7 +126,7 @@ export function GrowthBlocks() {
           {!spend ? (
             <div className="space-y-2 text-sm">
               <p className="text-muted-foreground">{t('earned.none')}</p>
-              <Link href="/ads" className="inline-flex items-center rounded-md text-[13px] font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11">{t('earned.open')}</Link>
+              <AreaLink hide href="/ads" className="inline-flex items-center rounded-md text-[13px] font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:min-h-11">{t('earned.open')}</AreaLink>
             </div>
           ) : (
             <div className="space-y-4">

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   rows: [] as unknown[],
@@ -42,6 +42,29 @@ const inHours = (n: number) => new Date(NOW.getTime() + n * 3_600_000).toISOStri
 const code = (fn: () => unknown) => { try { fn(); } catch (e) { return (e as ReminderError).code; } return null; };
 
 beforeEach(() => { vi.clearAllMocks(); h.rows = []; h.calls = []; h.contexts = []; });
+
+describe('A04 (197): by email, and on one message', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const body = { conversation_id: CONV, remind_at: inHours(2), message_id: USER, also_email: true };
+  const mailer = (url: string) => { for (const [k, v] of Object.entries({ SMTP_URL: url, AUTH_EMAIL_FROM: 'a@example.invalid', APP_URL: 'https://app.example.test' })) vi.stubEnv(k, v); };
+  it('ignores both while the switch is off, whatever they are', () => {
+    vi.stubEnv('INBOX_SCHEDULE_TOOLS_ENABLED', '');
+    expect(parseReminderCreate({ ...body, message_id: 7 }, NOW)).toEqual({ conversationId: CONV, kind: 'reminder', remindAt: new Date(inHours(2)), note: null });
+    expect(code(() => parseReminderPatch({ also_email: true }, NOW))).toBe('invalid_request');
+  });
+  it('takes both while it is on, and refuses other shapes and an email the server cannot send', () => {
+    vi.stubEnv('INBOX_SCHEDULE_TOOLS_ENABLED', 'true');
+    mailer('');
+    expect(code(() => parseReminderCreate(body, NOW))).toBe('emailUnavailable');
+    expect(parseReminderPatch({ also_email: false }, NOW)).toEqual({ alsoEmail: false });
+    mailer('smtp://127.0.0.1:1');
+    expect(parseReminderCreate(body, NOW)).toMatchObject({ messageId: USER, alsoEmail: true });
+    expect(parseReminderPatch({ also_email: true }, NOW)).toEqual({ alsoEmail: true });
+    expect(code(() => parseReminderCreate({ ...body, message_id: 'x' }, NOW))).toBe('invalid_request');
+    expect(code(() => parseReminderCreate({ ...body, also_email: 'yes' }, NOW))).toBe('invalid_request');
+    expect(code(() => parseReminderPatch({ status: 'cancelled', also_email: true }, NOW))).toBe('invalid_request');
+  });
+});
 
 describe('parseReminderCreate', () => {
   it('accepts a reminder and a snooze, trimming the note', () => {

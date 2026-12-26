@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { AlertTriangle } from "lucide-react";
 
+import { AreaLink } from "@/components/auth/area-link";
 import { AttentionRow } from "@/components/commerce/orders/attention-row";
 import { useCan } from "@/hooks/use-can";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -83,9 +83,9 @@ export function EventsAttention() {
             </div>
             <div className="flex shrink-0 flex-wrap gap-2">
               {event.conversation_id ? (
-                <Link href={`/inbox?c=${encodeURIComponent(event.conversation_id)}`} className={buttonVariants({ variant: "ghost", size: "sm" })}>
+                <AreaLink hide href={`/inbox?c=${encodeURIComponent(event.conversation_id)}`} className={buttonVariants({ variant: "ghost", size: "sm" })}>
                   {t("openChat")}
-                </Link>
+                </AreaLink>
               ) : null}
               <Button size="sm" variant="outline" disabled={busy === event.id} onClick={() => resolve(event, "sent")}>
                 {t("markSent")}

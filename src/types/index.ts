@@ -1,4 +1,5 @@
 import type { AccountRole } from '@/lib/auth/roles';
+import type { RepeatRule } from '@/lib/inbox/schedule-tools-contract';
 import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive';
 
 export type {
@@ -123,7 +124,7 @@ export interface Contact {
   owner_id?: string | null;
   /** Instagram-only subscription (Stage 5); opted_out_at stays the WhatsApp STOP. */
   instagram_opted_out_at?: string | null;
-  /** v1.1-i: SMS consent (import only; nothing sends SMS) and privacy consent (website chat form). */
+  /** v1.1-i: SMS consent (src/lib/sms/consent.ts) and privacy consent (website chat form). */
   sms_opted_in_at?: string | null;
   sms_opted_out_at?: string | null;
   privacy_consent_at?: string | null;
@@ -241,15 +242,19 @@ export interface ConversationReminder {
   fired_at: string | null;
   created_at: string;
   updated_at: string;
+  /** A04 (197), present while INBOX_SCHEDULE_TOOLS_ENABLED is on: the message it is about (null also once that is deleted), and also by email. */
+  message_id?: string | null;
+  also_email?: boolean;
 }
 
 /**
  * scheduled_replies.status: pending -> sending (the worker's claim) | cancelled
  * | skipped (window closed, conversation closed, channel off). sending -> sent
  * | failed | unknown (ambiguous outcome: reconcile, never re-send). unknown ->
- * sent | failed once staff reconcile it.
+ * sent | failed once staff reconcile it. A04: pending <-> paused (INBOX_SCHEDULE_TOOLS_ENABLED);
+ * a paused reply never goes out.
  */
-export const SCHEDULED_REPLY_STATUSES = ['pending', 'sending', 'sent', 'failed', 'unknown', 'cancelled', 'skipped'] as const;
+export const SCHEDULED_REPLY_STATUSES = ['pending', 'paused', 'sending', 'sent', 'failed', 'unknown', 'cancelled', 'skipped'] as const;
 export type ScheduledReplyStatus = (typeof SCHEDULED_REPLY_STATUSES)[number];
 
 /**
@@ -261,7 +266,9 @@ export type ScheduledReplyStatus = (typeof SCHEDULED_REPLY_STATUSES)[number];
 export const SCHEDULED_REPLY_LIMITS = { contentChars: 4096, maxDaysAhead: { whatsapp: 30, instagram: 7 } } as const;
 
 /** Machine reasons a scheduled reply ends as skipped or failed (scheduled_replies.reason_code). */
-export const SCHEDULED_REPLY_REASONS = ['window_closed', 'conversation_closed', 'channel_off', 'human_agent_off', 'send_failed'] as const;
+export const SCHEDULED_REPLY_REASONS = ['window_closed', 'conversation_closed', 'channel_off', 'human_agent_off', 'send_failed',
+  // A04, only on a message of a repeat: 'missed' was not sent in time (the server was busy or down), the others ended the repeat.
+  'missed', 'creator_left', 'contact_blocked', 'opted_out', 'spam'] as const;
 export type ScheduledReplyReason = (typeof SCHEDULED_REPLY_REASONS)[number];
 
 // ------------------------------------------------------------ Stage 5 (ManyChat parity)
@@ -276,8 +283,11 @@ export type AutoAssignMode = (typeof AUTO_ASSIGN_MODES)[number];
 export const AUTO_ASSIGN_METHODS = ['round_robin', 'fewest_open'] as const;
 export type AutoAssignMethod = (typeof AUTO_ASSIGN_METHODS)[number];
 
-/** workspace_inbox_settings.agent_visibility: `all` is the behaviour before Stage 5. */
-export const AGENT_VISIBILITY_MODES = ['all', 'assigned_or_team'] as const;
+/**
+ * workspace_inbox_settings.agent_visibility: `all` is the behaviour before Stage 5. `assigned` (v3.2-b): own and
+ * unassigned chats, and for a team lead the chats of the teams they lead.
+ */
+export const AGENT_VISIBILITY_MODES = ['all', 'assigned_or_team', 'assigned'] as const;
 export type AgentVisibility = (typeof AGENT_VISIBILITY_MODES)[number];
 
 /** workspace_inbox_settings.agent_reply_pause_minutes bounds; NULL pauses until resumed (before Stage 5). */
@@ -337,9 +347,14 @@ export const INBOX_BEHAVIOUR_KEYS = [
 /**
  * v3.0-c: what a settings card leaves out of its PUT unless it is that card's own setting. The away reply
  * mode belongs to the working hours card: sent from another card, a stale 'customer' would undo a saved
- * 'note' and customers would get away messages again.
+ * 'note' and customers would get away messages again. A04: the closing reason mode and the quiet Instagram
+ * messages have cards of their own too, and the working hours card leaves them out as well. A03: so is sending
+ * new chats to the contact's owner, and so is showing customers the member's name, and (A04)
+ * so is the holding reply (WAIT_REPLY_KEYS in lib/inbox/wait-reply-contract.ts, written out here to keep the names in the type).
  */
-export const OTHER_CARD_INBOX_KEYS = [...INBOX_BEHAVIOUR_KEYS, 'away_reply_mode'] as const;
+export const OWN_CARD_INBOX_KEYS = ['close_reason_mode', 'instagram_quiet_messages', 'wait_reply_whatsapp_enabled', 'wait_reply_instagram_enabled',
+  'wait_reply_text', 'wait_reply_minutes', 'wait_reply_sooner_when_offline', 'wait_reply_later_in_chat', 'route_to_contact_owner', 'show_agent_name'] as const;
+export const OTHER_CARD_INBOX_KEYS = [...INBOX_BEHAVIOUR_KEYS, 'away_reply_mode', ...OWN_CARD_INBOX_KEYS] as const;
 
 /** v1.1-d: the handoff reminder delay the database check allows (0 = off). */
 export const HANDOFF_REMINDER_LIMITS = { minMinutes: 0, maxMinutes: 1440 } as const;
@@ -395,6 +410,11 @@ export interface ScheduledReply {
   reason_code: string | null;
   created_at: string;
   updated_at: string;
+  /**
+   * A04 (218), present while INBOX_SCHEDULE_TOOLS_ENABLED is on; null for a single message. `until` (YYYY-MM-DD) is the last day it may
+   * go out, in the workspace's time zone. Each message of a repeat is a row of its own; `series_id` is the same for all of them.
+   */
+  repeat?: { rule: RepeatRule; until: string; series_id: string; skipped_in_row: number } | null;
 }
 
 export interface Conversation {
@@ -524,6 +544,8 @@ export interface Notification {
   /** In-app path the server chose (e.g. "/inbox?c=<id>"); followed only when it is a relative path. */
   link?: string | null;
   read_at?: string;
+  /** When the member archived it (A03, only while INBOX_FIND_TOOLS_ENABLED is on); an archived alert is always read. */
+  archived_at?: string | null;
   created_at: string;
 }
 
@@ -570,6 +592,10 @@ export interface Message {
   sent_at?: string | null;
   delivered_at?: string | null;
   read_at?: string | null;
+  /** A02 (226): when the customer first played a voice message (WhatsApp only; read counts from then too). */
+  played_at?: string | null;
+  /** A03 (235): the member's name the customer saw above this WhatsApp text; content_text is without it. */
+  sender_name?: string | null;
   reply_to_message_id?: string;
   /**
    * Only set when `content_type === 'interactive'` — the stable id of
@@ -606,6 +632,8 @@ export interface Message {
   coexistence_origin?: 'history' | 'echo' | null;
   /** v1.1-r: deleted by the customer, or by the business in the WhatsApp Business app; the content is cleared. */
   deleted_by_customer_at?: string | null;
+  /** A04: when the customer last edited it on WhatsApp or Instagram; content_text is the new text. */
+  edited_by_customer_at?: string | null;
   deleted_in_phone_app_at?: string | null;
   /** v2.4-j: hidden from the team; only owners and admins ever receive such a row. */
   hidden_at?: string | null;
@@ -840,8 +868,10 @@ export interface Broadcast {
   utm_campaign?: string | null;
   /** Recipients who clicked the tracked link at least once. */
   click_count?: number;
-  /** 'whatsapp' (approved template) or 'instagram' (free text inside the 24-hour window). */
-  channel?: 'whatsapp' | 'instagram';
+  /** 'whatsapp' (approved template), 'instagram' (free text inside the 24-hour window) or 'sms' (DLT template, v2.3-b). */
+  channel?: 'whatsapp' | 'instagram' | 'sms';
+  /** The DLT template of an SMS campaign; its text as it was is in template_variables. */
+  sms_template_id?: string | null;
   /** The Instagram message ({first name} is replaced per recipient). */
   message_text?: string | null;
   /** When a member paused it; null while not paused. */
@@ -1218,6 +1248,18 @@ export interface AutomationLog {
 
 export type QuickReplyKind = 'text' | 'interactive';
 
+/** A library file in a saved reply, as stored when it was added. */
+export interface QuickReplyFile {
+  id: string;
+  url: string;
+  kind: 'image' | 'video' | 'audio' | 'document';
+  filename: string;
+  content_type: string;
+  byte_size: number;
+  /** false: deleted from the library since. Absent otherwise. */
+  available?: false;
+}
+
 export interface QuickReply {
   id: string;
   /** Account tenancy key — shared across all members of the account. */
@@ -1230,6 +1272,10 @@ export interface QuickReply {
   content_text?: string | null;
   /** Set when `kind === 'interactive'`. */
   interactive_payload?: InteractiveMessagePayload | null;
+  /** At most 5, only when `kind === 'text'`. */
+  files?: QuickReplyFile[];
+  /** Set = private: only this member ever receives the row. Null = the whole team. */
+  owner_user_id?: string | null;
   created_at: string;
   updated_at: string;
 }

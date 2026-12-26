@@ -228,6 +228,89 @@ describe.skipIf(!fixtureDatabaseUrls())('custom roles on PostgreSQL', { timeout:
     expect(await job()).toBe(true);
   });
 
+  it('needs the feature of the screen where only the level was asked before; a plain member is not asked (v3.2-b)', async () => {
+    for (const [name, value] of [['SMS_ENABLED', 'true'], ['SMS_CAMPAIGNS_ENABLED', 'true'], ['GOOGLE_CALENDAR_ENABLED', 'true'], ['GOOGLE_CALENDAR_CLIENT_ID', 'client'], ['GOOGLE_CALENDAR_CLIENT_SECRET', 'test-only-secret']]) vi.stubEnv(name, value);
+    try {
+      const id = randomUUID();
+      const { POST: apiCampaign } = await import('@/app/api/broadcasts/api-campaigns/route');
+      const { POST: test } = await import('@/app/api/broadcasts/test/route');
+      const { POST: assistant } = await import('@/app/api/ai/campaign-assistant/route');
+      const { POST: smsCampaign } = await import('@/app/api/broadcasts/sms/route');
+      const { POST: smsEstimate } = await import('@/app/api/broadcasts/sms/estimate/route');
+      const { POST: email } = await import('@/app/api/commerce/email-campaigns/[id]/send/route');
+      const { POST: connect } = await import('@/app/api/integrations/google-calendar/connect/route');
+      const { GET: answer } = await import('@/app/api/integrations/google-calendar/callback/route');
+      const { DELETE: disconnect } = await import('@/app/api/integrations/google-calendar/route');
+      const campaigns = async () => [
+        (await call(apiCampaign, member, 'POST', '/api/broadcasts/api-campaigns', {}, {})).status === 403,
+        (await call(test, member, 'POST', '/api/broadcasts/test', {}, {})).status === 403,
+        (await call(assistant, member, 'POST', '/api/ai/campaign-assistant', {}, {})).status === 403,
+      ];
+      // SMS campaigns (v2.3-b) ask everybody, a plain member too.
+      const sms = async () => [
+        (await call(smsCampaign, member, 'POST', '/api/broadcasts/sms', {}, {})).status === 403,
+        (await call(smsEstimate, member, 'POST', '/api/broadcasts/sms/estimate', {}, {})).status === 403,
+      ];
+      const calendar = async () => [
+        (await call(connect, member, 'POST', '/api/integrations/google-calendar/connect', {}, {})).status === 403,
+        (await call(answer, member, 'GET', '/api/integrations/google-calendar/callback?error=access_denied')).headers.get('location')!.includes('google_calendar=forbidden'),
+      ];
+      const mail = async (user = member) => (await call(email, user, 'POST', `/api/commerce/email-campaigns/${id}/send`, { id }, {})).status === 403;
+
+      await give('admin', { campaigns: 'admin', appointments: 'admin', shop: 'admin' }, ['campaigns.send', 'appointments.manage']);
+      expect([await campaigns(), await calendar(), await mail()]).toEqual([[true, true, true], [true, true], true]);
+      expect(await sms()).toEqual([true, true]);
+      // Their own connection can always be removed.
+      expect((await call(disconnect, member, 'DELETE', '/api/integrations/google-calendar', {}, {})).status).toBe(200);
+      await give('admin', { campaigns: 'admin', appointments: 'admin', shop: 'admin' });
+      expect([await campaigns(), await calendar(), await mail()]).toEqual([[false, false, false], [false, false], false]);
+      expect(await sms()).toEqual([false, false]);
+
+      // A plain agent or admin whose workspace took the feature away: as before.
+      await q("UPDATE account_memberships SET custom_role_id=NULL,role='agent' WHERE account_id=$1 AND user_id=$2", [pair.a.accountId, member.userId]);
+      for (const [role, permission] of [['agent', 'campaigns.send'], ['agent', 'appointments.manage'], ['admin', 'campaigns.send']])
+        await q('INSERT INTO role_permission_restrictions(account_id,role,permission) VALUES($1,$2,$3)', [pair.a.accountId, role, permission]);
+      clearSessionCacheForTests();
+      expect([await campaigns(), await calendar(), await mail(pair.a.users.admin)]).toEqual([[false, false, false], [false, false], false]);
+      expect(await sms()).toEqual([true, true]);
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  it('the new tools of a chat follow the areas they reach into (v3.2-b)', async () => {
+    for (const name of ['INBOX_START_AUTOMATION_ENABLED', 'INBOX_COMPOSER_TOOLS_ENABLED', 'INBOX_WHATSAPP_EXTRAS_ENABLED']) vi.stubEnv(name, 'true');
+    try {
+      const id = pair.a.conversationId;
+      // Starting a flow, rule or sequence names and starts what is made in automation.
+      const { GET: list, POST: start } = await import('@/app/api/conversations/[id]/start/route');
+      const starts = async () => [
+        (await call(list, member, 'GET', `/api/conversations/${id}/start`, { id })).status,
+        (await call(start, member, 'POST', `/api/conversations/${id}/start`, { id }, { kind: 'flow', id: randomUUID(), request_id: randomUUID() })).status,
+      ];
+      for (const automation of ['none', 'viewer'] as const) {
+        await give('admin', { chats: 'agent', automation });
+        expect(await starts()).toEqual([403, 403]);
+      }
+      await give('admin', { chats: 'agent', automation: 'agent' });
+      expect(await starts()).toEqual([200, 404]);
+      await give('admin', { chats: 'viewer', automation: 'admin' });
+      expect(await starts()).toEqual([403, 403]);
+
+      // The template picker's own stars go with the chats, where the picker is.
+      const { GET: stars } = await import('@/app/api/whatsapp/templates/state/route');
+      const read = async () => (await call(stars, member, 'GET', '/api/whatsapp/templates/state')).status;
+      await give('admin', { chats: 'none', templates: 'admin' });
+      expect(await read()).toBe(403);
+      await give('admin', { chats: 'agent', templates: 'viewer', contacts: 'none' });
+      expect(await read()).toBe(200);
+
+      // Without contacts, a saved contact's number is not shared; a typed card is.
+      const { extraSendParams } = await import('@/lib/whatsapp/extras-send');
+      const as = { accountId: pair.a.accountId, userId: member.userId, role: 'agent' as const };
+      await expect(extraSendParams(as, { message_type: 'contacts', contacts: [{ contact_id: pair.a.contactId }] })).rejects.toMatchObject({ code: 'phone_masked' });
+      expect((await extraSendParams(as, { message_type: 'contacts', contacts: [{ name: 'Asha', phone: '+919876543210' }] })).contactCards).toHaveLength(1);
+    } finally { vi.unstubAllEnvs(); }
+  });
+
   it('gives jobs the current role in one area', async () => {
     const roleIn = (area: 'chats' | 'reports' | 'ai', user = member.userId) => withTenant({ accountId: pair.a.accountId, role: 'owner' },
       (tx) => memberAreaRole(tx, pair.a.accountId, user, area), getWorkerPrisma());
@@ -235,6 +318,43 @@ describe.skipIf(!fixtureDatabaseUrls())('custom roles on PostgreSQL', { timeout:
     await give('admin', { reports: 'admin', chats: 'none' });
     expect([await roleIn('reports'), await roleIn('chats'), await roleIn('ai')]).toEqual(['admin', null, 'agent']);
     expect(await roleIn('chats', pair.b.users.owner.userId)).toBeNull();
+  });
+
+  it('opens the media library with any area that uses it, never with another one, and never another workspace\'s', async () => {
+    const list = await import('@/app/api/media/library/route');
+    const { DELETE } = await import('@/app/api/media/library/[id]/route');
+    const add = async (accountId: string, folder: string, inLibrary: boolean) => (await q(`INSERT INTO media_objects(account_id,uploaded_by,bucket,object_key,content_type,byte_size,in_library)
+      VALUES($1,$2,'chat-media',$3,'image/png',1,$4) RETURNING id::text AS id`, [accountId, pair.a.users.admin.userId, `account-${accountId}/${folder}/${randomUUID()}.png`, inLibrary])).rows[0].id as string;
+    const own = await add(pair.a.accountId, 'library', true), foreign = await add(pair.b.accountId, 'library', true);
+    await add(pair.a.accountId, 'inbound', false);
+    await add(pair.a.accountId, 'uploads', false);
+    const url = '/api/media/library', drop = (id: string) => call(DELETE, member, 'DELETE', `${url}/${id}`, { id });
+    const read = () => call(list.GET, member, 'GET', url), post = async () => (await call(list.POST, member, 'POST', url, {}, {})).status;
+    const none = { chats: 'none', shop: 'none', ai: 'none', channels: 'none' } as const;
+    try {
+      for (const area of ['chats', 'shop', 'ai', 'channels'] as const) {
+        await give('admin', { ...none, [area]: 'viewer' });
+        const page = await read();
+        expect(page.status, area).toBe(200);
+        // Library files only: no chat file, none a customer sent, none of another workspace.
+        expect(await page.json(), area).toMatchObject({ items: [{ id: own }], can_upload: false });
+        expect([await post(), (await drop(own)).status], area).toEqual([403, 403]);
+        await give('admin', { ...none, [area]: 'agent' });
+        expect((await (await read()).json()).can_upload, area).toBe(true);
+        // Past the role check: the body is no file.
+        expect(await post(), area).toBe(400);
+      }
+      // Manage in the shop is no admin over other members' files.
+      await give('admin', { ...none, shop: 'admin' });
+      expect((await drop(own)).status).toBe(403);
+      expect((await drop(foreign)).status).toBe(404);
+      await give('admin', { ...none, contacts: 'admin', campaigns: 'admin', settings: 'admin', reports: 'admin' });
+      expect([(await read()).status, await post(), (await drop(own)).status]).toEqual([403, 403, 403]);
+      await give('admin', { ...none, chats: 'admin' });
+      expect((await drop(foreign)).status).toBe(404);
+    } finally {
+      await q('DELETE FROM media_objects WHERE account_id=ANY($1::uuid[])', [[pair.a.accountId, pair.b.accountId]]);
+    }
   });
 
   it('closes every chat, assignment and call to a member without chats', async () => {

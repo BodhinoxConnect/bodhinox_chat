@@ -178,4 +178,14 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram profile segments 
     expect(await withTenant(a, (tx) => queueStaleProfileRechecks(tx, accountA, new Date('2027-01-07T00:00:00Z')))).toBe(0);
     process.env.INSTAGRAM_ENABLED = 'true';
   });
+
+  it('queues nothing for a read that asks for none, such as the public API (v3.2-e)', async () => {
+    await owner.query('DELETE FROM jobs WHERE tenant_id=$1', [accountA]);
+    const source = { filter: { conditions: [{ field: 'instagram_profile', fact: 'follows_business', op: 'is_true' }] } };
+    const mine = async () => (await jobs()).filter((j) => j.tenant_id === accountA).length;
+    const quiet = await previewAudience(a, source, { recheckProfiles: false });
+    expect(await mine()).toBe(0);
+    expect(await previewAudience(a, source)).toEqual(quiet);
+    expect(await mine()).toBe(1);
+  });
 });

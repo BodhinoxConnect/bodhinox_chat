@@ -21,7 +21,11 @@ import { isUniqueViolation } from '@/lib/contacts/dedupe'
 import { NoNumberError } from '@/lib/whatsapp/numbers'
 import { loadPickableNumbers, loadSenderConfig, numberErrorText, pickDefaultNumber } from '@/lib/whatsapp/sender-config'
 import { allowsConversation, allowsNumber, channelAccessFor } from '@/lib/inbox/channel-access'
+import { composerToolsEnabled } from '@/lib/inbox/composer-tools'
 import { claimOnAgentReply } from '@/lib/inbox/lifecycle'
+import { customerNameTextLimit } from '@/lib/inbox/customer-name'
+import { teamToolsEnabled } from '@/lib/inbox/team-tools'
+import { getCustomerName } from '@/lib/settings/member-preferences'
 import { forwardEnabled } from '@/lib/inbox/chat-tools-flag'
 import { ForwardError, loadForwardContent } from '@/lib/inbox/forward-source'
 import { instagramConfig } from '@/lib/instagram/config'
@@ -33,6 +37,7 @@ import { manualReplyBlock } from '@/lib/platform/lifecycle'
 import { demoNotSentResponse, storeDemoReply } from '@/lib/platform/demo'
 import { logContactActivity } from '@/lib/contacts/profile'
 import { webchatEnabled } from '@/lib/webchat/config'
+import { extraSendParams } from '@/lib/whatsapp/extras-send'
 import { TEMPLATE_REFUSALS, templateSendRefusalFor } from '@/lib/whatsapp/template-team-gate'
 
 const t = getT('Api')
@@ -119,7 +124,11 @@ export async function POST(request: Request) {
       reply_to_message_id,
       // message_type 'location' (WhatsApp only): { latitude, longitude, name?, address? }
       location,
+      // text on WhatsApp only: exactly `true` asks for a preview of the first link (INBOX_COMPOSER_TOOLS_ENABLED)
+      link_preview,
     } = body
+    // INBOX_WHATSAPP_EXTRAS_ENABLED, WhatsApp only (extras-send.ts): message_type 'contacts' with `contacts`, 'sticker' with
+    // `media_url` (a WebP file in our storage), and `voice: true` on an audio message that was recorded in the inbox.
     // A text that started as an AI suggested reply (inserted into the composer
     // by staff). Only used to record the suggestion after the send.
     const aiSuggestionId = aiSuggestionIdOf(body)
@@ -175,6 +184,22 @@ export async function POST(request: Request) {
       throw err
     }
 
+    // A03 (235): the name customers see above a text this member wrote, read here and never from the browser. Asked for only
+    // once the chat is known to be a WhatsApp one, and before a chat is opened. A forwarded text is not theirs: no name.
+    let senderName = null as string | null
+    const nameRefusal = async () => {
+      if (message_type !== 'text' || forwarding || typeof content_text !== 'string' || !teamToolsEnabled()) return null
+      senderName = (await getCustomerName({ accountId, userId, role })).sent_name
+      const max = customerNameTextLimit(senderName)
+      if (!senderName || content_text.length <= max) return null
+      return NextResponse.json({ error: t('send.tooLongWithName', { max }), code: 'text_too_long_with_name', max_length: max }, { status: 400 })
+    }
+
+    // Cards and stickers need the open chat, so they never start a conversation.
+    if (!conversationIdInput && (message_type === 'contacts' || message_type === 'sticker')) {
+      return NextResponse.json({ error: t('send.idsRequired') }, { status: 400 })
+    }
+
     // v3.1-d: a template limited to other teams, or being deleted, is refused before a conversation is opened or anything is sent.
     if (message_type === 'template') {
       const refusal = await templateSendRefusalFor({ accountId, userId, role },
@@ -216,6 +241,8 @@ export async function POST(request: Request) {
       if ((data as { channel?: string | null }).channel === 'webchat' && webchatEnabled()) {
         return sendWebchatMessage({ accountId, userId, role, conversationId: data.id, body })
       }
+      const refused = await nameRefusal()
+      if (refused) return refused
       conversationId = data.id
     } else {
       // contact_id path: verify the contact is in this account first so a
@@ -252,6 +279,9 @@ export async function POST(request: Request) {
         throw err
       }
 
+      const refused = await nameRefusal()
+      if (refused) return refused
+
       const resolved = await findOrCreateConversation(
         db,
         accountId,
@@ -280,6 +310,7 @@ export async function POST(request: Request) {
     // `SendMessageError` carries a machine code + HTTP status; the
     // dashboard maps it to the internal `{ error }` shape.
     try {
+      const extras = await extraSendParams({ accountId, userId, role }, body)
       const result = await sendMessageToConversation(db, accountId, {
         conversationId,
         messageType: message_type,
@@ -292,8 +323,11 @@ export async function POST(request: Request) {
         templateMessageParams: template_message_params,
         interactivePayload: interactive_payload,
         location,
+        ...(link_preview === true && composerToolsEnabled() ? { linkPreview: true } : {}),
+        ...extras,
         replyToMessageId: reply_to_message_id,
         senderId: userId,
+        ...(senderName ? { senderName } : {}),
       })
       // The replying member takes an unassigned conversation. Best effort:
       // the message is already sent, so a failure here must not fail the send.
