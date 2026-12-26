@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Stage 1 channel rules on the automation routes: the channel chosen on create
 // (WhatsApp when absent), the per-channel trigger and step palettes, the lock
@@ -204,6 +204,36 @@ describe('create', () => {
       steps: [{ step_type: 'send_buttons', step_config: list }] });
     expect(res.status).toBe(400);
     expect(h.state.writes).toEqual([]);
+  });
+});
+
+// Backlog 348.
+describe('the payment triggers while PAYMENT_EVENT_TRIGGERS_ENABLED is off', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const steps = [send()];
+
+  it('are refused for a new rule and for a rule that had another trigger, and accepted once it is on', async () => {
+    for (const trigger_type of ['payment_failed', 'refund_completed']) {
+      vi.stubEnv('PAYMENT_EVENT_TRIGGERS_ENABLED', '');
+      h.state.writes = [];
+      for (const res of [await post({ name: 'n', trigger_type, steps }), await patch({ trigger_type })]) {
+        expect(res.status).toBe(400);
+        expect(res.body.issues?.[0].path).toBe('trigger.type');
+      }
+      expect(h.state.writes).toEqual([]);
+      vi.stubEnv('PAYMENT_EVENT_TRIGGERS_ENABLED', 'true');
+      expect((await post({ name: 'n', trigger_type, steps })).status).toBe(201);
+      expect((await patch({ trigger_type })).status).toBe(200);
+    }
+  });
+
+  it('do not stop a saved rule from being renamed or edited, also a live one', async () => {
+    vi.stubEnv('PAYMENT_EVENT_TRIGGERS_ENABLED', '');
+    for (const is_active of [false, true]) {
+      Object.assign(h.state.row, { trigger_type: 'payment_failed', is_active });
+      expect((await patch({ name: 'New name', trigger_type: 'payment_failed', trigger_config: {}, steps })).status).toBe(200);
+    }
+    expect((await patch({ trigger_type: 'refund_completed' })).status).toBe(400);
   });
 });
 

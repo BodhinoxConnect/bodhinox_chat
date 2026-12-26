@@ -18,14 +18,15 @@ export class NotDispatchedError extends Error { constructor(message: string) { s
  * conversation the send cannot use (NoNumberError, including an Instagram
  * conversation on a WhatsApp path) and an Instagram request refused by its
  * local input checks, and a staging send to a recipient not on STAGING_ALLOWED_RECIPIENTS
- * (StagingSendRefusedError, APP_ENV=staging only), an opted-out contact (ConsentSuppressedError, v1.1-i), and a send that says so itself (NotDispatchedError). Nothing reached the provider, so the intent is 'failed'
+ * (StagingSendRefusedError, APP_ENV=staging only), an opted-out contact (ConsentSuppressedError, v1.1-i), a template this sender may not use (TemplateSendRefusedError), and a send that says so itself (NotDispatchedError). Nothing reached the provider, so the intent is 'failed'
  * (never retried automatically; a later attempt without retryRejected still
  * reports it as uncertain) rather than 'unknown'.
  */
 export function refusedBeforeProvider(error: unknown): boolean {
   // By name: importing lib/instagram/graph here would pull the Graph clients into every sender's module graph.
   return error instanceof NoNumberError || error instanceof NotDispatchedError
-    || (error instanceof Error && (error.name === 'InstagramGraphInputError' || error.name === 'StagingSendRefusedError' || error.name === 'ConsentSuppressedError'));
+    || (error instanceof Error && (error.name === 'InstagramGraphInputError' || error.name === 'StagingSendRefusedError' || error.name === 'ConsentSuppressedError'
+      || error.name === 'TemplateSendRefusedError'));
 }
 
 /** `last_error` of a failed intent whose send never reached the provider (refusedBeforeProvider). */

@@ -48,6 +48,7 @@ import { BROADCAST_STATUS_TONE as STATUS_TONE, SearchField, StatusPill } from '@
 import { BroadcastActionsMenu, primaryAction, useBroadcastActions } from '@/components/broadcasts/broadcast-actions';
 import { fetchSentTemplates } from '@/lib/whatsapp/sent-templates-client';
 import { CampaignLabelChips, useCampaignLabels } from '@/components/broadcasts/campaign-organise';
+import { CampaignPaymentsCard } from '@/components/broadcasts/campaign-payments';
 import { CampaignOrdersDialog } from '@/components/broadcasts/campaign-orders-dialog';
 import { BroadcastMessageCard } from '@/components/broadcasts/broadcast-message-card';
 import { ChannelDot, FailedTagNote, broadcastStarted, campaignFunnel, pauseReasonKey } from '@/components/broadcasts/broadcast-display';
@@ -564,8 +565,8 @@ export default function BroadcastDetailPage() {
             {broadcast.pause_reason && (
               <p className="font-medium text-foreground">{t(`pauseReason.${pauseReasonKey(broadcast)}`)}</p>
             )}
-            {/* "Resume to keep sending" is wrong while its template is in review, or once Meta changed it. */}
-            {broadcast.pause_reason !== 'awaiting_template' && broadcast.pause_reason !== 'template_changed' && (
+            {/* "Resume to keep sending" is wrong while its template is in review, once Meta changed it, or when it has no products. */}
+            {broadcast.pause_reason !== 'awaiting_template' && broadcast.pause_reason !== 'template_changed' && pauseReasonKey(broadcast) !== 'products_missing' && (
               <p className="text-foreground">{tc('pausedHint', { count: unsentCount })}</p>
             )}
           </div>
@@ -735,6 +736,10 @@ export default function BroadcastDetailPage() {
           </div>
           <p className="text-xs text-muted-foreground">{t('sales.hint')}</p>
         </div>
+      )}
+
+      {canSend && showFigures && broadcast.channel !== 'instagram' && (
+        <CampaignPaymentsCard campaign={broadcast} refreshKey={`${broadcast.status}:${broadcast.sent_count}`} />
       )}
 
       {broadcast.tracked_url && (

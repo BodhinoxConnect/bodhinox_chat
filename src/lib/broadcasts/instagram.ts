@@ -42,6 +42,8 @@ import { InstagramError } from '@/lib/instagram/errors';
 import { instagramConfig } from '@/lib/instagram/config';
 import { STANDARD_WINDOW_MS } from '@/lib/instagram/window';
 import { validInstagramText } from '@/lib/instagram/graph';
+import { alreadyPaid, storedUnpaidSources } from '@/lib/broadcasts/payment-groups';
+import { ALREADY_PAID_SKIP_CODE, ALREADY_PAID_SKIP_MESSAGE } from '@/lib/whatsapp/send-refusal-codes';
 import { broadcastIntentKey, UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/broadcast-core';
 import { broadcastMessagePayload } from './message-origin';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
@@ -144,12 +146,12 @@ export async function createInstagramBroadcast(scope: TenantContext, raw: unknow
     await assertMember(tx, scope);
     await requireSendingAllowed(tx, scope.accountId);
     await requireFeature(tx, scope.accountId, 'broadcasts');
-    const { from, where, order } = await audienceSource(tx, scope, { audience: input.audience }, 'instagram');
+    const { from, where, order, frozen } = await audienceSource(tx, scope, { audience: input.audience }, 'instagram');
     const { csvContacts: _csv, ...audienceFilter } = input.audience;
     void _csv;
     const [created] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO broadcasts(account_id,user_id,name,template_name,template_language,
         audience_filter,status,total_recipients,channel,message_text)
-      VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,${input.name},'','en_US',${JSON.stringify(audienceFilter)}::jsonb,'sending',0,'instagram',${text})
+      VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,${input.name},'','en_US',${JSON.stringify({ ...audienceFilter, ...frozen })}::jsonb,'sending',0,'instagram',${text})
       RETURNING id::text AS id`;
     const id = created.id;
     const total = await tx.$executeRaw(Prisma.sql`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,template_params,conversation_id)
@@ -196,8 +198,8 @@ const tenant = <T>(accountId: string, work: (tx: TenantTransaction) => Promise<T
   withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
 
 /** Never downgrades a row another pass already marked sent. */
-async function markFailed(accountId: string, rowId: string, reason: string, uncertain: boolean): Promise<void> {
-  await tenant(accountId, (tx) => tx.$executeRaw`UPDATE broadcast_recipients SET status='failed', error_message=${reason},
+async function markFailed(accountId: string, rowId: string, reason: string, uncertain: boolean, code: number | null = null): Promise<void> {
+  await tenant(accountId, (tx) => tx.$executeRaw`UPDATE broadcast_recipients SET status='failed', error_message=${reason}, error_code=${code}::int,
       outcome_uncertain_at=${uncertain ? new Date() : null}
     WHERE account_id=${accountId}::uuid AND id=${rowId}::uuid AND status<>'sent'`);
 }
@@ -205,7 +207,7 @@ async function markFailed(accountId: string, rowId: string, reason: string, unce
 /**
  * One worker pass of an Instagram campaign. `scope` 'pending' sends the rows
  * not yet tried; 'failed' / 'all' also retry failed rows (never the uncertain
- * ones). Status counts stay trigger-owned; the caller finalises the status.
+ * ones, nor people skipped because they paid). Status counts stay trigger-owned; the caller finalises the status.
  */
 export async function deliverInstagramBroadcast(accountId: string, broadcastId: string, scope: 'pending' | 'failed' | 'all', options: {
   assertLease: () => void;
@@ -216,18 +218,20 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
   deadline?: number;
 }): Promise<InstagramPassResult> {
   const statuses = scope === 'pending' ? ['pending'] : scope === 'failed' ? ['failed'] : ['pending', 'failed'];
-  const { text, name, rows, inScope } = await tenant(accountId, async (tx) => {
-    const [b] = await tx.$queryRaw<{ message_text: string | null; channel: string; name: string | null }[]>`
-      SELECT message_text, channel, name FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`;
-    if (!b || b.channel !== 'instagram') return { text: null, name: null, rows: [] as PendingRow[], inScope: 0 };
+  const { text, name, unpaid, rows, inScope } = await tenant(accountId, async (tx) => {
+    const [b] = await tx.$queryRaw<{ message_text: string | null; channel: string; name: string | null; audience_filter: unknown }[]>`
+      SELECT message_text, channel, name, audience_filter FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`;
+    if (!b || b.channel !== 'instagram') return { text: null, name: null, unpaid: null, rows: [] as PendingRow[], inScope: 0 };
     const [{ n }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM broadcast_recipients
-      WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status = ANY(${statuses}::text[]) AND outcome_uncertain_at IS NULL`;
+      WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status = ANY(${statuses}::text[]) AND outcome_uncertain_at IS NULL
+        AND error_code IS DISTINCT FROM ${ALREADY_PAID_SKIP_CODE}::int`;
     const rows = await tx.$queryRaw<PendingRow[]>`SELECT r.id::text AS id, r.conversation_id::text AS conversation_id, r.template_params, r.retry_generation,
         (c.id IS NULL OR c.opted_out_at IS NOT NULL OR c.instagram_opted_out_at IS NOT NULL OR c.blocked_at IS NOT NULL) AS opted_out
       FROM broadcast_recipients r LEFT JOIN contacts c ON c.account_id=r.account_id AND c.id=r.contact_id
       WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.status = ANY(${statuses}::text[]) AND r.outcome_uncertain_at IS NULL
+        AND r.error_code IS DISTINCT FROM ${ALREADY_PAID_SKIP_CODE}::int
       ORDER BY r.created_at ASC, r.id ASC LIMIT ${INSTAGRAM_PASS_MAX}`;
-    return { text: b.message_text, name: b.name, rows, inScope: n };
+    return { text: b.message_text, name: b.name, unpaid: storedUnpaidSources(b.audience_filter), rows, inScope: n };
   });
   const result: InstagramPassResult = { sent: 0, failed: 0, remaining: Math.max(0, inScope - rows.length), stopped: false };
   if (!text) return result;
@@ -248,11 +252,17 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
     }
     // Outside the try: a lost lease aborts the pass and leaves recipients pending, not failed.
     options.assertLease();
-    const fail = async (reason: string, uncertain = false) => {
-      await markFailed(accountId, row.id, reason, uncertain);
+    const fail = async (reason: string, uncertain = false, code: number | null = null) => {
+      await markFailed(accountId, row.id, reason, uncertain, code);
       result.failed++;
     };
     if (row.opted_out) { await fail(IG_FAILURE.optedOut); continue; }
+    // Backlog 347: made for people who had not paid, and this one has since. As in deliverBroadcast.
+    if (unpaid && await tenant(accountId, (tx) => alreadyPaid(tx, accountId, { recipientId: row.id, sources: unpaid,
+      intentKeys: [broadcastIntentKey(broadcastId, row.id, 'ig', row.retry_generation)] }))) {
+      await fail(ALREADY_PAID_SKIP_MESSAGE, false, ALREADY_PAID_SKIP_CODE);
+      continue;
+    }
     if (!row.conversation_id) { await fail(IG_FAILURE.noConversation); continue; }
     const firstName = Array.isArray(row.template_params) && typeof row.template_params[0] === 'string' ? row.template_params[0] : null;
     const message = personalizeInstagramText(text, firstName);

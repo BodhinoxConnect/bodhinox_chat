@@ -1,3 +1,4 @@
+import { isProductTemplateKind, productTemplatesEnabled } from '@/lib/whatsapp/product-templates'
 import { NextResponse } from 'next/server'
 import {
   ForbiddenError,
@@ -130,6 +131,8 @@ export async function PATCH(
 
     // Authentication-category templates are editable only as the
     // authentication kind (synced legacy ones stay in WhatsApp Manager).
+    if (isProductTemplateKind(payload.template_kind) && !productTemplatesEnabled())
+      return NextResponse.json({ error: t('templates.productTemplatesOff') }, { status: 400 })
     if (
       payload.category === 'Authentication' &&
       payload.template_kind !== 'authentication'

@@ -1,3 +1,4 @@
+import { isProductTemplateKind, productTemplatesEnabled } from '@/lib/whatsapp/product-templates'
 import { NextResponse } from 'next/server'
 import type { DataClient } from '@/lib/data/types'
 import {
@@ -180,6 +181,8 @@ export async function POST(request: Request) {
 
     // Authentication-category templates are only supported as the
     // authentication kind, whose OTP body Meta writes itself.
+    if (isProductTemplateKind(payload.template_kind) && !productTemplatesEnabled())
+      return NextResponse.json({ error: t('templates.productTemplatesOff') }, { status: 400 })
     if (
       payload.category === 'Authentication' &&
       payload.template_kind !== 'authentication'
