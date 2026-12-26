@@ -108,7 +108,7 @@ ACTIONS: list[dict[str, Any]] = [  # as `session` lists them
     _listed("create_task", title="string", due_at="string"),
 ]
 
-# The optional fields of `session` (ca2-c).
+# The optional fields of `session` (ca2-c, ca2-d).
 TODAY = "2026-01-02"
 MEMORY: dict[str, Any] = {
     "earlier_calls": [
@@ -121,6 +121,10 @@ GOALS: list[dict[str, Any]] = [
     {"kind": "number", "label": "Class", "choices": None},
     {"kind": "choice", "label": "Course", "choices": ["Maths", "Music"]},
     {"kind": "date", "label": "Joining date", "choices": None},
+]
+WORDS: list[dict[str, Any]] = [
+    {"word": "Asha Traders", "say": {"hi-IN": "आशा ट्रेडर्स", "te-IN": "ఆశా ట్రేడర్స్", "en-IN": "Aasha Traders"}},
+    {"word": "Marked Mart", "say": {}},
 ]
 
 _HEADER = re.compile(r"t=(\d{1,12}),kid=(v[0-9a-f]{12}),n=([A-Za-z0-9_-]{22}),v1=([0-9a-f]{64})")

@@ -24,12 +24,15 @@ from livekit.agents import (
     StopResponse,
     function_tool,
     room_io,
+    tokenize,
 )
 from livekit.agents.voice import SpeechHandle, io
 from livekit.agents.voice.agent_session import SessionConnectOptions
 from livekit.plugins import krisp, sarvam
+from livekit.plugins.sarvam._utils import merge_keyterms
 
 from ..language import language_of, look_ahead
+from ..opener import GREETING
 from ..prompt import (
     ACTION_STARTED,
     ACTION_TELL,
@@ -42,6 +45,7 @@ from ..prompt import (
     information,
 )
 from ..quiet_logs import log_event
+from ..spoken import HELD, speak, spoken
 from ..voices import HEARING_MODEL, VOICE_MODEL, Voice, default_voice, pick_voice
 from .base import (
     LANGUAGES,
@@ -92,6 +96,13 @@ def pieces(frame: rtc.AudioFrame, seconds: float = FRAME_SECONDS) -> list[rtc.Au
         rtc.AudioFrame(part, frame.sample_rate, frame.num_channels, len(part) // width)
         for part in (data[start : start + step] for start in range(0, len(data), step))
     ]
+
+
+def key_terms(call: CallSettings) -> list[str] | None:
+    """The words the caller will say, the agent's name first. A list that is too big, or one wrong term, would
+    stop the call; the plugin's own function leaves out what does not fit."""
+    wanted = [call.agent_name, *(one.word for one in call.words)]
+    return merge_keyterms(None, [term.strip()[:64].strip() for term in wanted], HEARING_MODEL)
 
 
 def heard_language(code: object) -> Language | None:
@@ -170,6 +181,18 @@ class PlayedTap(io.AudioOutput):
         )
 
 
+class Sentences(tokenize.basic.SentenceTokenizer):
+    """LiveKit's own splitter. It sees the mark HELD of spoken.py, and the voice never gets it."""
+
+    def stream(self, *, language: str | None = None) -> tokenize.SentenceStream:
+        stream: Any = super().stream(language=language)
+        split = stream._tokenize_fnc
+        stream._tokenize_fnc = lambda text: [
+            (sentence.replace(HELD, ""), start, end) for sentence, start, end in split(text)
+        ]
+        return stream
+
+
 class CallAgent(Agent):
     """The model's side of the call. Before a reply is spoken, its first letters choose language and voice."""
 
@@ -180,7 +203,9 @@ class CallAgent(Agent):
     async def tts_node(self, text: AsyncIterable[str], model_settings: Any) -> AsyncIterator[rtc.AudioFrame]:
         start, whole = await look_ahead(text)
         self._engine.switch_to(start)
-        async for frame in Agent.default.tts_node(self, whole, model_settings):
+        # After the choice of the language: a listed word said in Telugu must not switch the voice.
+        said = self._engine.spoken(whole)
+        async for frame in Agent.default.tts_node(self, said, model_settings):
             yield frame
 
 
@@ -244,7 +269,7 @@ class SarvamLiveKitEngine:
         self._spawn(self._save(call.saved))
 
     def make_tts(self, voice: Voice, speed: float) -> Any:
-        return sarvam.TTS(
+        made = sarvam.TTS(
             model=VOICE_MODEL,
             speaker=voice.name,
             target_language_code=voice.language,
@@ -255,12 +280,13 @@ class SarvamLiveKitEngine:
             max_chunk_length=150,
             api_key=self._api_key,
         )
+        made._opts.word_tokenizer = Sentences()  # the plugin has no public way
+        return made
 
     def make_session(self, call: CallSettings, voice: Voice) -> AgentSession:
         return AgentSession(
             stt=sarvam.STTRealtime(
-                # Only saaras:v4 takes key terms, at most 64 letters each; a wrong one would stop the call.
-                keyterms=[name] if (name := call.agent_name.strip()[:64].strip()) else None,
+                keyterms=key_terms(call),
                 model=HEARING_MODEL,
                 language="auto",
                 stream_type="fast",
@@ -318,10 +344,13 @@ class SarvamLiveKitEngine:
         voice = self._voices[line.language]
         self._line_tts.update_options(target_language_code=line.language, speaker=voice.name)
         # The stream copies the options when it is made, so lines of two languages can be made side by side.
-        frame: rtc.AudioFrame = await self._line_tts.synthesize(line.text, conn_options=options).collect()
+        # Only the greeting: the notices are spoken word for word, and our own sentences hold no name or code.
+        words = self._call.words if self._call else ()
+        text = spoken(line.text, words, line.language) if line.key == GREETING else line.text
+        frame: rtc.AudioFrame = await self._line_tts.synthesize(text, conn_options=options).collect()
         if not frame.samples_per_channel:
             raise EngineNotReady()
-        self._line_characters += len(line.text)
+        self._line_characters += len(text)
         return frame
 
     async def _save(self, lines: tuple[FixedLine, ...]) -> None:
@@ -460,6 +489,10 @@ class SarvamLiveKitEngine:
         session.tts.update_options(  # type: ignore[attr-defined]
             target_language_code=self._language, speaker=self._voices[self._language].name
         )
+
+    def spoken(self, text: AsyncIterable[str]) -> AsyncIterator[str]:
+        """A reply as the voice gets it. The conversation and the turn keep the original."""
+        return speak(text, self._call.words if self._call else (), self._language)
 
     # ---- the two tools (3.10, 3.16) ----
 

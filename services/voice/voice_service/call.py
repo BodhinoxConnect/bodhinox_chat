@@ -184,6 +184,7 @@ def read_session(info: SessionInfo, grant: Grant) -> CallSettings:
         today=info.today,
         goals=info.goals,
         earlier_calls=info.earlier_calls,
+        words=info.words,
         opener=build_opener(info.ai_text, recording_text, info.greeting, language),
         saved=(
             phrases.phrase(phrases.GOODBYE, language, voice.gender),

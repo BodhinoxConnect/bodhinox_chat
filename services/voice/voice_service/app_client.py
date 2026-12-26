@@ -10,6 +10,7 @@ import json
 import logging
 import re
 import time
+import unicodedata
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date
@@ -18,7 +19,7 @@ from typing import Any, Protocol
 import aiohttp
 
 from . import signing
-from .engine.base import Action, EarlierCall, Goal
+from .engine.base import LANGUAGES, Action, EarlierCall, Goal, Word
 from .quiet_logs import log_event
 from .version import VERSION
 
@@ -35,6 +36,7 @@ _OWN_TOOLS = ("look_up", "end_call")
 _MAX_EARLIER, _MAX_SUMMARY = 2, 500
 _MAX_GOALS, _MAX_LABEL, _MAX_CHOICES, _MAX_CHOICE = 20, 60, 50, 100
 _MAX_GOAL_BYTES = 8192  # all goals together
+_MAX_WORDS, _MAX_WORD, _MAX_SAY = 30, 40, 60
 
 
 class AppError(Exception):
@@ -108,6 +110,7 @@ class SessionInfo:
     today: date | None = None
     goals: tuple[Goal, ...] = ()
     earlier_calls: tuple[EarlierCall, ...] = field(default=(), repr=False)
+    words: tuple[Word, ...] = field(default=(), repr=False)
 
 
 @dataclass(frozen=True)
@@ -544,6 +547,34 @@ def _goals(data: Mapping[str, Any]) -> tuple[Goal, ...]:
     return _fitting(found[:_MAX_GOALS])
 
 
+def _word(value: Any) -> Word:
+    word = _get(value, "word", str).strip()
+    said = {
+        language: text.strip() for language, text in _get(value, "say", dict).items() if language in LANGUAGES
+    }
+    one_line = word.translate({0x200C: None, 0x200D: None}).isprintable()
+    if not (len(word) <= _MAX_WORD and one_line and any(ch.isalpha() for ch in word)):
+        raise ValueError("word")
+    for text in said.values():
+        # Letters, marks, spaces and joiners only: with a digit it could change an amount.
+        fits = all(ch in " \u200c\u200d" or unicodedata.category(ch)[0] in "LM" for ch in text)
+        if not (len(text) <= _MAX_SAY and fits and any(ch.isalpha() for ch in text)):
+            raise ValueError("say")
+    return Word(word, said)
+
+
+def _words(data: Mapping[str, Any]) -> tuple[Word, ...]:
+    """The optional `words`, read as `memory` is."""
+    values = data.get("words")
+    found: list[Word] = []
+    for value in values if isinstance(values, list) else ():
+        with contextlib.suppress(KeyError, TypeError, ValueError, AttributeError):
+            found.append(_word(value))
+    if values is not None and (not isinstance(values, list) or len(found) < len(values)):
+        log_event("words_unreadable", level=logging.WARNING)
+    return tuple(found[:_MAX_WORDS])
+
+
 def _session_info(data: Mapping[str, Any]) -> SessionInfo:
     agent, notice = _get(data, "agent", dict), _get(data, "notice", dict)
     recording, limits = _get(data, "recording", dict), _get(data, "limits", dict)
@@ -569,4 +600,5 @@ def _session_info(data: Mapping[str, Any]) -> SessionInfo:
         today=_today(data),
         goals=_goals(data),
         earlier_calls=_earlier_calls(data),
+        words=_words(data),
     )

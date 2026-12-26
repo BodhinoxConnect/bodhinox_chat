@@ -1,25 +1,30 @@
 """The Sarvam engine on LiveKit, with a made-up session and voice. Nothing here reaches LiveKit or Sarvam."""
 
 import asyncio
+import base64
 import logging
+from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from fakes_app import ACTIONS, SESSION, TOKEN
+from aiohttp import web
+from aiohttp.test_utils import TestServer
+from fakes_app import ACTIONS, SESSION, TOKEN, WORDS
 
 pytest.importorskip("livekit.agents")
 
 from livekit import rtc  # noqa: E402
 from livekit.agents import APIConnectionError, APIStatusError, StopResponse  # noqa: E402
 from livekit.agents.llm import ToolContext  # noqa: E402
+from livekit.agents.utils import http_context  # noqa: E402
 from livekit.agents.voice import io  # noqa: E402
 
 from voice_service import phrases, voices  # noqa: E402
 from voice_service.app_client import _grant, _session_info  # noqa: E402
 from voice_service.call import read_session  # noqa: E402
 from voice_service.engine import sarvam_livekit  # noqa: E402
-from voice_service.engine.base import Acted, EngineNotReady, FixedLine  # noqa: E402
+from voice_service.engine.base import Acted, EngineNotReady, FixedLine, Word  # noqa: E402
 from voice_service.engine.sarvam_livekit import RATE, PlayedTap, SarvamLiveKitEngine, heard_language, pieces  # noqa: E402
 from voice_service.prompt import (  # noqa: E402
     ACTION_STARTED,
@@ -30,15 +35,16 @@ from voice_service.prompt import (  # noqa: E402
     UNSPOKEN_STARTED,
     WRAP_UP,
 )
+from voice_service.spoken import HELD  # noqa: E402
 
 NOW = 1_800_000_000.0
 MARKED = "marked-words"
 
 
-def settings(channel: str = "pstn", actions: Any = (), **agent: Any):
+def settings(channel: str = "pstn", actions: Any = (), words: Any = None, **agent: Any):
     data = {key: dict(value) if isinstance(value, dict) else value for key, value in SESSION.items()}
     data["agent"].update(agent)
-    data["actions"] = list(actions)
+    data["actions"], data["words"] = list(actions), words
     grant = _grant(
         {"token": TOKEN, "expires_at_ms": 2, "started_at_ms": 1, "max_call_seconds": 300, "channel": channel,
          "direction": "inbound", "purpose": "support"}
@@ -379,6 +385,27 @@ async def test_an_odd_agent_name_never_stops_the_call(name, terms):
         await session.aclose()
 
 
+@pytest.mark.parametrize("letter", ["a", "క", "\U0001f600", "\ud800"])
+async def test_too_many_or_too_long_words_never_stop_the_call(letter):
+    """The provider refuses more than 50 terms, 64 letters in one, and about 8 KB for all of them."""
+    call = replace(settings(), words=tuple(Word(f"{at:02}" + letter * 80, {}) for at in range(60)))
+    session = SarvamLiveKitEngine("no-key").make_session(call, voices.default_voice("en-IN"))
+    try:
+        terms = session.stt._opts.keyterms
+        assert terms[0] == "Asha" and 8 <= len(terms) <= 50 and max(map(len, terms)) == 64
+    finally:
+        await session.aclose()
+
+
+async def test_the_words_of_the_workspace_help_the_hearing_after_the_name_and_without_doubles():
+    call = settings(words=[*WORDS, WORDS[0], {"word": "Asha", "say": {}}])
+    session = SarvamLiveKitEngine("no-key").make_session(call, voices.default_voice("en-IN"))
+    try:
+        assert session.stt._opts.keyterms == ["Asha", "Asha Traders", "Marked Mart"]
+    finally:
+        await session.aclose()
+
+
 # ---- the answer ----
 
 
@@ -556,6 +583,123 @@ async def test_the_reply_decides_the_voice():
     assert (tts.options["target_language_code"], tts.options["speaker"]) == (
         "hi-IN", voices.default_voice("hi-IN").name,
     )  # fmt: skip
+
+
+async def test_the_notices_are_spoken_word_for_word_and_the_greeting_with_the_words():
+    text = "Asha Traders, order 500081."
+    engine = Engine()
+    call = replace(
+        settings(words=WORDS),
+        opener=tuple(FixedLine(key, text, "en-IN") for key in ("notice_ai", "notice_recording", "greeting")),
+    )
+    await engine.prepare(call)
+    said = "Aasha Traders, order 5 0 0 0 8 1."
+    assert sorted(made[0] for made in engine.lines.made[:3]) == sorted([text, text, said])
+    events = FakeEvents()
+    await engine.start(Room(), events)
+    for line in call.opener:
+        assert await engine.say(line, interruptible=True)
+    assert [turn.text for turn in events.turns()] == [text] * 3, "the turn keeps the original"
+
+
+async def test_a_reply_is_spoken_with_the_words_after_the_language_was_chosen(monkeypatch):
+    got: list[str] = []
+
+    async def voice(agent: Any, text: Any, model_settings: Any) -> Any:
+        got.append("".join([piece async for piece in text]))
+        yield sound()
+
+    monkeypatch.setattr(sarvam_livekit.Agent.default, "tts_node", voice)
+    # The spelling is Telugu for every language here: before the choice it would switch the voice.
+    words = [{"word": "Asha Traders", "say": {"en-IN": "ఆశా ట్రేడర్స్", "hi-IN": "आशा ट्रेडर्स"}}]
+    engine, events, _ = await started(settings(words=words))
+    reply = "Asha Traders is open. Your order is 500081."
+
+    async def pieces_of(text: str) -> Any:
+        for at in range(0, len(text), 3):
+            yield text[at : at + 3]
+
+    frames = [frame async for frame in engine._agent.tts_node(pieces_of(reply), None)]
+    assert len(frames) == 1 and [text.replace(HELD, "") for text in got] == [
+        "ఆశా ట్రేడర్స్ is open. Your order is 5 0 0 0 8 1."
+    ]
+    assert engine.session.tts.options["target_language_code"] == "en-IN"
+    _ = [frame async for frame in engine._agent.tts_node(pieces_of("नमस्ते, Asha Traders में"), None)]
+    assert got[1].replace(HELD, "") == "नमस्ते, आशा ट्रेडर्स में"
+
+
+async def _letters_until_the_first_sentence(engine: Any, text: str, plain: bool) -> tuple[int, list[str]]:
+    """How much of the text the real splitter needs before the first sentence goes to the voice."""
+    given = 0
+
+    async def letters() -> Any:
+        nonlocal given
+        for given, letter in enumerate(text, 1):  # noqa: B007
+            yield letter
+
+    stream = engine.make_tts(voices.default_voice("en-IN"), 1.0)._opts.word_tokenizer.stream()
+    needed = None
+    async for piece in letters() if plain else engine.spoken(letters()):
+        stream.push_text(piece)
+        if needed is None and stream._event_ch.qsize():
+            needed = given
+    stream.end_input()
+    return needed or given, [sentence.token async for sentence in stream]
+
+
+@pytest.mark.parametrize(
+    "second, said",
+    [
+        ("Asha Traders is here.", "Aasha Traders is here."),
+        ("Ask us.", "Ask us."),
+        ("500081 is it.", "5 0 0 0 8 1 is it."),
+        ("We sell tea.", "We sell tea."),
+    ],
+)
+async def test_the_first_sentence_never_waits_for_a_word_after_it(second, said):
+    engine = SarvamLiveKitEngine("no-key")
+    engine._call = settings(words=WORDS)
+    first = "Yes, we are open today."
+    plain, _ = await _letters_until_the_first_sentence(engine, f"{first} {second}", plain=True)
+    ours, sentences = await _letters_until_the_first_sentence(engine, f"{first} {second}", plain=False)
+    assert ours == plain == len(first) + 2 and " ".join(sentences) == f"{first} {said}"
+
+
+async def test_the_real_plugin_sends_the_sentences_without_our_mark():
+    sent: list[dict[str, Any]] = []
+
+    async def provider(request: web.Request) -> web.WebSocketResponse:
+        socket = web.WebSocketResponse()
+        await socket.prepare(request)
+        async for message in socket:
+            sent.append(message.json())
+            if sent[-1]["type"] == "flush":
+                audio = base64.b64encode(b"\x01\x00" * RATE).decode()
+                await socket.send_json({"type": "audio", "data": {"audio": audio}})
+                await socket.send_json({"type": "event", "data": {"event_type": "final"}})
+        return socket
+
+    app = web.Application()
+    app.router.add_get("/{path:.*}", provider)
+    engine = SarvamLiveKitEngine("no-key")
+    engine._call = settings(words=WORDS)
+
+    async def letters() -> Any:
+        for letter in "Yes, we are open today. Asha Traders sells tea.":
+            yield letter
+
+    async with TestServer(app) as server, http_context.open():
+        tts = engine.make_tts(voices.default_voice("en-IN"), 1.0)
+        tts._opts.ws_url = str(server.make_url("/ws")).replace("http", "ws", 1)
+        tts.update_options(target_language_code="en-IN")  # as switch_to() does; the splitter must stay
+        async with tts.stream() as stream:
+            async for piece in engine.spoken(letters()):
+                stream.push_text(piece)
+            stream.end_input()
+            assert [event async for event in stream]
+        await tts.aclose()
+    texts = [message["data"]["text"] for message in sent if message["type"] == "text"]
+    assert texts == ["Yes, we are open today.", "Aasha Traders sells tea."]
 
 
 def test_the_language_the_recogniser_heard():

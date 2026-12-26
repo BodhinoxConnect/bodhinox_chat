@@ -4,11 +4,11 @@ from datetime import date
 
 import pytest
 from fakes import T0, fast, now
-from fakes_app import CLAIM, GOALS, MEMORY, NO_CONNECTION, NO_REPLY, SECRET, TOKEN, Say, refuse
+from fakes_app import CLAIM, GOALS, MEMORY, NO_CONNECTION, NO_REPLY, SECRET, TOKEN, WORDS, Say, refuse
 
 from voice_service import signing
 from voice_service.app_client import AppClient, NoReply, Refused, _session_info, encode
-from voice_service.engine.base import EarlierCall, Goal
+from voice_service.engine.base import EarlierCall, Goal, Word
 from voice_service.queue import Totals
 
 SIP = {
@@ -310,6 +310,50 @@ def test_goals_that_are_too_big_together_lose_choices_first_and_then_the_last_go
     assert read([{**small, "choices": choices}])[0].choices is None
     big = {"kind": "k" * 5000, "label": "One", "choices": None}
     assert [goal.label for goal in read([big, {**big, "label": "Two"}])] == ["One"]
+
+
+@fast
+async def test_the_words_of_the_workspace_are_read_and_never_shown_by_repr(app):
+    app.session_reply["words"] = WORDS
+    info = await (await granted(app)).session()
+    assert info.words == (Word("Asha Traders", WORDS[0]["say"]), Word("Marked Mart", {}))
+    assert "Marked" not in repr(info)
+
+
+@pytest.mark.parametrize("reply", [{}, {"words": None}, {"words": []}])
+def test_an_app_without_words_gives_none_and_no_warning(app, caplog, reply):
+    assert _session_info({**app.session_reply, **reply}).words == () and caplog.text == ""
+
+
+@pytest.mark.parametrize("wrong", [1, "Marked", {"word": "Marked"}, [None], ["Marked"], [[]]])
+def test_unreadable_words_never_cost_the_call_and_are_not_logged(app, caplog, wrong):
+    assert _session_info({**app.session_reply, "words": wrong}).words == ()
+    assert "code=words_unreadable" in caplog.text and "Marked" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"word": "Marked"},
+        {"word": 1, "say": {}},
+        {"word": " ", "say": {}},
+        {"word": "500081", "say": {}},
+        {"word": "M" * 41, "say": {}},
+        {"word": "Marked\nMart", "say": {}},
+        {"word": "Marked", "say": []},
+        {"word": "Marked", "say": {"hi-IN": 1}},
+        {"word": "Marked", "say": {"hi-IN": ""}},
+        {"word": "Marked", "say": {"hi-IN": "क" * 61}},
+        {"word": "Marked", "say": {"en-IN": "Mark 5"}},
+        {"word": "Marked", "say": {"en-IN": "Mark, it"}},
+        {"word": "Marked", "say": {"en-IN": "Mark\nit"}},
+    ],
+)
+def test_one_bad_word_costs_only_itself(app, caplog, bad):
+    good = {"word": "లైన్\u200cమార్ట్", "say": {"te-IN": "లైన్\u200cమార్ట్", "ta-IN": "5"}}
+    info = _session_info({**app.session_reply, "words": [bad, *[good] * 31]})
+    assert info.words == (Word(good["word"], {"te-IN": good["say"]["te-IN"]}),) * 30
+    assert "code=words_unreadable" in caplog.text and "Marked" not in caplog.text
 
 
 @fast
