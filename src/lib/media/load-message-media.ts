@@ -26,9 +26,12 @@ export function metaMediaUrl(raw: string, base?: string): URL | null {
   return ok ? url : null;
 }
 
-/** Reads a body, stopping as soon as it passes the size limit. */
-export async function readCapped(body: ReadableStream<Uint8Array>): Promise<Uint8Array> {
+/** Reads a body, stopping as soon as it passes the size limit or `signal` aborts. */
+export async function readCapped(body: ReadableStream<Uint8Array>, signal?: AbortSignal): Promise<Uint8Array> {
   const reader = body.getReader();
+  const stop = () => { void reader.cancel().catch(() => {}); };
+  if (signal?.aborted) stop();
+  else signal?.addEventListener('abort', stop, { once: true });
   const chunks: Uint8Array[] = [];
   let size = 0;
   for (;;) {
@@ -41,6 +44,8 @@ export async function readCapped(body: ReadableStream<Uint8Array>): Promise<Uint
     }
     chunks.push(value);
   }
+  // A cancelled reader ends like a finished one: never half a file.
+  if (signal?.aborted) throw new TranscribeError('timeout');
   return new Uint8Array(Buffer.concat(chunks));
 }
 
@@ -72,7 +77,7 @@ async function fetchMeta(raw: string, token: string | null, signal: AbortSignal)
   throw new TranscribeError('media_missing');
 }
 
-async function fromStorage(accountId: string, query: string): Promise<Uint8Array> {
+async function fromStorage(accountId: string, query: string, signal: AbortSignal): Promise<Uint8Array> {
   const params = new URLSearchParams(query);
   const bucket = params.get('bucket') ?? '';
   const key = params.get('key') ?? '';
@@ -83,14 +88,14 @@ async function fromStorage(accountId: string, query: string): Promise<Uint8Array
     throw new TranscribeError('media_missing');
   }
   if (!storageConfigured()) throw new TranscribeError('media_missing');
-  const object = await getPrivateObject(storageKey(bucket, key, { accountId })).catch((error) => {
+  const object = await getPrivateObject(storageKey(bucket, key, { accountId }), signal).catch((error) => {
     throw new TranscribeError(isMissingObject(error) ? 'media_missing' : 'unavailable');
   });
   if ((object.size ?? 0) > MAX_AUDIO_BYTES) {
     await object.body.cancel().catch(() => {});
     throw new TranscribeError('too_large');
   }
-  return readCapped(object.body);
+  return readCapped(object.body, signal);
 }
 
 /** Meta no longer has this media id (404, or its "does not exist" answer). */
@@ -108,7 +113,7 @@ async function fromMeta(accountId: string, mediaId: string, signal: AbortSignal)
   for (const token of new Set(orderNumbers(rows).map((row) => decrypt(row.access_token)))) {
     let url: string;
     try {
-      url = (await getMediaUrl({ mediaId, accessToken: token })).url;
+      url = (await getMediaUrl({ mediaId, accessToken: token, signal })).url;
     } catch (error) {
       errors.push(error);
       continue;
@@ -126,7 +131,7 @@ export async function loadMessageMedia(accountId: string, mediaUrl: string): Pro
     timer = setTimeout(() => { controller.abort(); reject(new TranscribeError('timeout')); }, FETCH_TIMEOUT_MS);
   });
   const read = () => {
-    if (mediaUrl.startsWith('/api/media/object?')) return fromStorage(accountId, mediaUrl.slice(mediaUrl.indexOf('?') + 1));
+    if (mediaUrl.startsWith('/api/media/object?')) return fromStorage(accountId, mediaUrl.slice(mediaUrl.indexOf('?') + 1), controller.signal);
     const mediaId = /^\/api\/whatsapp\/media\/(\d{1,64})$/.exec(mediaUrl)?.[1];
     return mediaId ? fromMeta(accountId, mediaId, controller.signal) : fetchMeta(mediaUrl, null, controller.signal);
   };
