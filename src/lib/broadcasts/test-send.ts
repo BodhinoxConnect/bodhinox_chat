@@ -32,7 +32,8 @@ import {
 } from '@/lib/whatsapp/template-send-params';
 import { resolveTemplateMediaParams } from '@/lib/whatsapp/template-media';
 import { sendSuppression } from '@/lib/contacts/consent';
-import { assertMedia, variableMapping } from './create-campaign';
+import { assertMedia, assertOneTimeCodes, variableMapping } from './create-campaign';
+import { SAMPLE_ONE_TIME_CODE, withOneTimeCode } from '@/lib/commerce/one-time-code-config';
 import { campaignNumberId } from './api-campaign';
 import { campaignFallbackValuesEnabled } from './personalise-flag';
 import { TEST_CLICK_TOKEN, trackedButtonIndex } from './tracking';
@@ -116,6 +117,10 @@ export async function sendCampaignTest(scope: TenantContext, raw: unknown): Prom
   });
   const extras = parseCampaignSendExtras(input.sendExtras);
   if (!extras.ok) invalid(extras.error);
+  assertOneTimeCodes([{ template: prepared.template, variables: input.variables, extras: extras.value }]);
+  // A test never makes a code that works: it shows a sample in its place.
+  const { oneTimeCode, ...sentExtras } = extras.value;
+  if (oneTimeCode) sentExtras.couponCode = SAMPLE_ONE_TIME_CODE;
   const carousel = templateKindOf(prepared.template) === 'carousel';
 
   const sendable = prepared.targets.some((t) => 'to' in t);
@@ -145,11 +150,12 @@ export async function sendCampaignTest(scope: TenantContext, raw: unknown): Prom
   for (const target of prepared.targets) {
     if (!('to' in target) || !credentials) { results.push({ phone: target.phone, ok: false, error: 'error' in target ? target.error : setupError }); continue; }
     try {
-      const frozen = splitFrozenParams(prepared.template, target.params);
+      const params = oneTimeCode ? withOneTimeCode(target.params, SAMPLE_ONE_TIME_CODE) : target.params;
+      const frozen = splitFrozenParams(prepared.template, params);
       const cards = carousel
         ? (await resolveTemplateMediaParams(accountId, prepared.template, { cards: frozen.cards }))?.cards
         : undefined;
-      const hasExtras = Object.keys(extras.value).length > 0;
+      const hasExtras = Object.keys(sentExtras).length > 0;
       // A deliberate one-off by the agent, like an inbox send: not queued, not retried.
       const args: SendTemplateMessageArgs = {
         phoneNumberId: credentials.phoneNumberId,
@@ -158,9 +164,9 @@ export async function sendCampaignTest(scope: TenantContext, raw: unknown): Prom
         templateName: prepared.template.name,
         language: prepared.template.language || 'en_US',
         template: prepared.template,
-        params: frozen.body ?? target.params,
+        params: frozen.body ?? params,
         ...(media || tracked >= 0 || cards || hasExtras ? { messageParams: {
-          ...extras.value,
+          ...sentExtras,
           ...(cards ? { cards } : {}),
           ...(media ? { headerMediaUrl: media } : {}),
           ...(tracked >= 0 ? { buttonParams: { [tracked]: TEST_CLICK_TOKEN } } : {}),

@@ -728,7 +728,7 @@ absent on workspace events.
   "sent": 2, "delivered": 2, "read": 1, "replied": 0, "failed": 0 }
 // template.status_updated
 { "template_id": "…", "name": "promo_july", "language": "en_US", "status": "REJECTED", "rejection_reason": "…" }
-// flow.completed — vars holds the answers the flow collected
+// flow.completed — vars holds the answers the flow collected, never a one-time discount code the flow made
 { "flow_run_id": "…", "flow_id": "…", "contact_id": "…", "conversation_id": "…",
   "vars": { "name": "Alice" }, "end_reason": "end_node" }
 // call.ringing, call.answered, call.ended, call.missed: ids only, never a phone number

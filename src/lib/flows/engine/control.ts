@@ -1,4 +1,5 @@
 // Flow engine, control group: moved out of engine.ts (batch 5) without changes; engine.ts re-exports the public names.
+import { withoutDiscountCodes } from "../discount-code-vars";
 import { botRepliesPaused } from "@/lib/whatsapp/bot-pause";
 import { automatedConsentRefusal } from "@/lib/contacts/send-suppression";
 import { enqueueJob } from "@/lib/jobs/queue";
@@ -246,7 +247,8 @@ export async function endRun(
     flow_id: row.flow_id,
     contact_id: row.contact_id,
     conversation_id: row.conversation_id,
-    vars: row.vars,
+    // A discount code works for whoever enters it, so it goes to the customer only (backlog 341).
+    vars: withoutDiscountCodes(row.vars),
     end_reason: reason,
   }).catch(() => console.error("[flows] flow.completed webhook enqueue failed", { runId }));
   return true;

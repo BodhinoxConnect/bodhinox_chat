@@ -7,13 +7,15 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { assertMessageTemplate } from '@/lib/whatsapp/template-row-guard';
 import { templateKindOf } from '@/lib/whatsapp/template-validators';
 import {
-  CAMPAIGN_SEND_EXTRAS_KEY, CAMPAIGN_VARIABLE_KEY, campaignVariableKeys, parseCampaignSendExtras, templateSendRefusal,
+  CAMPAIGN_SEND_EXTRAS_KEY, CAMPAIGN_VARIABLE_KEY, campaignVariableKeys, parseCampaignSendExtras, templateSendNeeds, templateSendRefusal, type CampaignSendExtras,
 } from '@/lib/whatsapp/template-send-params';
 import { normalizePhone, isValidE164 } from '@/lib/whatsapp/phone-utils';
 import { AudienceFilterError, assertFilterReferences, compileAudienceFilter } from '@/lib/audience/filter';
 import { listFilter } from '@/lib/audience/lists';
 import { loadSegmentFilter } from '@/lib/audience/segments';
 import { unpaidSources } from './payment-groups';
+import { checkoutOpenTx } from '@/lib/commerce/coupons';
+import { ONE_TIME_CODE_TOKEN, oneTimeCodesEnabled } from '@/lib/commerce/one-time-code-config';
 import { assertCampaignSample } from './campaign-sample';
 import { trackedButtonIndex, UTM_MAX, validTrackedUrl } from './tracking';
 import { requireFeature, requireWithinLimit } from '@/lib/billing/entitlements';
@@ -349,6 +351,24 @@ function paramsSql(accountId:string,input:Pick<CampaignInput,'variables'>,keys:s
   }))})`;
 }
 
+/**
+ * Backlog 341: whether a message (each version of an A/B test) carries one code per person. Refuses, never ignores: with the
+ * switch off, a code nothing in the message shows, or a place for the code without its percent and hours (people would get
+ * the placeholder itself).
+ */
+export function assertOneTimeCodes(versions:{template:ReturnType<typeof assertMessageTemplate>;variables:CampaignInput['variables'];extras:CampaignSendExtras}[]):boolean{
+  let used=false;
+  for(const {template,variables,extras} of versions){
+    const inText=Object.values(variables).some(v=>(v.type==='static'?v.value:v.fallback)?.includes(ONE_TIME_CODE_TOKEN));
+    if(!inText&&!extras.oneTimeCode)continue;
+    if(!oneTimeCodesEnabled())invalid('One-time codes are not available');
+    if(!extras.oneTimeCode)invalid('Set the percent and the hours of the one-time code');
+    if(!inText&&!templateSendNeeds(template).couponButtons.length)invalid('Nothing in this message shows the one-time code: use it in a variable or choose a template with a copy code button');
+    used=true;
+  }
+  return used;
+}
+
 /** The campaign this workspace already created for a client request id, if any. */
 async function existingCampaign(tx:TenantTransaction,accountId:string,clientRequestId:string|undefined):Promise<{id:string;duplicate:true}|null>{
   if(!clientRequestId)return null;
@@ -505,6 +525,13 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     if(abTest&&awaiting)invalid('An A/B test needs approved templates; this one is still in review');
     const versionB=abTest?await checkVersionB(tx,scope.accountId,abTest,{template,variables:input.variables,extras:extras.value,headerMediaUrl},numberId??input.whatsappConfigId,(scheduledAt??now).getTime()):null;
     if(versionB?.tracked&&!trackedA)await requireTracking();
+    if(assertOneTimeCodes([{template,variables:input.variables,extras:extras.value},...(versionB?[versionB]:[])])){
+      // Each person's code is a coupon, and only admins create those (POST /api/commerce/coupons).
+      if(membership[0].role==='agent')throw new ForbiddenError('Only an admin can send a campaign with one-time codes');
+      if(!(await checkoutOpenTx(tx,scope.accountId)))invalid('One-time codes need your shop checkout: turn it on in Commerce first');
+      // One code per row would give a person on several rows several codes.
+      if(input.audience.allowDuplicates)invalid('One-time codes do not work when the CSV sends once per row: turn off "Allow duplicate numbers"');
+    }
     const holdout=abTest?.holdout??null;
     if(holdout&&versionB){
       if(holdout.metric==='click'&&!(trackedA&&versionB.tracked))invalid('Both versions need a tracked link button to choose the winner by clicks');

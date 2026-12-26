@@ -16,7 +16,9 @@
  */
 
 import type { BuilderNode } from "@/components/flows/shared";
+import { SAMPLE_ONE_TIME_CODE } from "@/lib/commerce/one-time-code-config";
 import { aiReplyHasGoals } from "./ai-reply-node";
+import { discountCodeVars } from "./types";
 import { extraPorts } from "./edges";
 import { sendFailureNext } from "./send-failure-port";
 import { parseDateInput, parseNumberInput } from "./input-formats";
@@ -256,7 +258,7 @@ export function choose(state: PreviewState, optionId: string, text?: string): Pr
   const push = (m: Omit<PreviewMessage, "id">) => messages.push({ id: messages.length, ...m });
   let vars = state.vars;
   const remember = (value: string) => {
-    if (vars && str(cfg.var_key)) vars = { ...vars, [str(cfg.var_key)]: value };
+    if (vars && str(cfg.var_key)) vars = { ...vars, [str(cfg.var_key)]: value, ...sampleCodes(cfg) };
   };
   const go = (next: string) => walk({ ...state, messages, vars, waiting: null, at: null }, next);
   const fill = (text: string) => fillText(state, text);
@@ -313,6 +315,9 @@ export function choose(state: PreviewState, optionId: string, text?: string): Pr
 }
 
 /** Text the customer would see, filled by the dry run's interpolate hook (literal without it). */
+/** Backlog 341: no discount code is made here; later text shows a sample that never works. */
+const sampleCodes = (cfg: unknown): Record<string, string> => Object.fromEntries(discountCodeVars(cfg).map((key) => [key, SAMPLE_ONE_TIME_CODE]));
+
 function fillText(state: Pick<PreviewState, "options" | "vars">, text: string): string {
   const interpolate = state.options?.interpolate;
   return interpolate && text ? interpolate(text, state.vars ?? {}) : text;
@@ -576,6 +581,7 @@ function walk(start: PreviewState, firstKey: string): PreviewState {
       // ---- Stage 5 logic steps: nothing is run, saved or fetched here ----
       case "actions":
         push({ from: "system", nodeKey, note: "actions", detail: String(rows(cfg.actions).length) });
+        if (vars) vars = { ...vars, ...sampleCodes(cfg) };
         // The last step of a flow may be an Actions step: the run ends after it.
         if (!str(cfg.next_node_key)) return stop("end", undefined, nodeKey);
         key = str(cfg.next_node_key);

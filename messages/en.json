@@ -3309,6 +3309,11 @@
         "noFields": "No custom fields yet. Create one on the Contacts page."
       },
       "personalize": {
+        "oneTimeCode": "One-time code per person",
+        "couponSame": "Same code for everyone",
+        "oneTimeHint": "Each person gets their own code, made when their message is sent. The hours count from then. The code works once, for whoever enters it first.",
+        "oneTimeLimits": "Set a discount from {percentMin} to {percentMax}% and a time from {hoursMin} to {hoursMax} hours",
+        "oneTimeDuplicates": "One code per person does not work with duplicate numbers allowed. Go back to the audience and turn that off.",
         "title": "Personalize variables",
         "subtitle": "Fill each variable from a contact field, or with the same text for everyone.",
         "headerImage": "Header image",
@@ -5601,6 +5606,14 @@
         "badFact": "Choose an Instagram profile detail to check."
       },
       "actions": {
+        "discountCodeVar": "Save the code as",
+        "discountCodeHelp": "Use {variable} in a later message. The code works once, for whoever enters it first. At most {max}%.",
+        "discountCodeOff": "Discount codes in flows are not turned on",
+        "discountCodeLimits": "Set a discount from {percentMin} to {percentMax}% and a time from {hoursMin} to {hoursMax} hours",
+        "discountCodeNeedsName": "Name the code with letters, numbers and _, starting with a letter",
+        "discountCodeNeedsShop": "Turn on your shop checkout in Commerce first, so customers can use the code",
+        "discountCodeMayEnd": "This code works for {hours} hours, but the flow can wait longer before the step that uses it ({key}). Give the code more hours, or wait less.",
+        "discountCodeMayBeEmpty": "The code can be empty when step {key} runs, for example when the customer already used theirs. Before that step, add a condition that checks {name} is present.",
         "title": "Perform these actions",
         "add": "Action",
         "empty": "Add at least one action.",
@@ -5616,6 +5629,7 @@
           "ads": "Ads"
         },
         "types": {
+          "create_discount_code": "Create discount code",
           "add_tag": "Add tag",
           "remove_tag": "Remove tag",
           "set_field": "Set contact field",
@@ -10588,6 +10602,8 @@
       "footerTooLong": "Interactive footerText exceeds {max} chars."
     },
     "templateSend": {
+      "oneTimeCodeLimits": "Set a discount from {percentMin} to {percentMax}% and a time from {hoursMin} to {hoursMax} hours",
+      "oneTimeCodeOrFixed": "Choose one code for everyone or one code per person, not both",
       "uncertain": "We could not confirm whether the template was sent. Check with the customer, or ask an admin to look under Needs review, before sending again.",
       "authOnlyInbox": "Authentication templates can only be sent from the inbox or the API, where a one-time code is entered for one person. Campaigns, automations and flows cannot send them.",
       "namedPlaceholders": "This template uses named placeholders such as {example}. Campaigns, automations and flows can only fill numbered placeholders like {numbered}.",
@@ -11095,6 +11111,7 @@
       "tagIdRequired": "tag_id required"
     },
     "flows": {
+      "discountCodeNeedsAdmin": "Only an admin can add or change a step that creates discount codes.",
       "statusInvalid": "status must be one of 'draft' | 'active' | 'archived'",
       "cannotActivate": "Cannot activate flow. Fix the issues below first.",
       "nameEmpty": "name cannot be empty",

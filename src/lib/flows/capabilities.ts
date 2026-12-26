@@ -8,6 +8,8 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { shiprocketDisabled } from '@/lib/fulfilment/shiprocket-client';
 import { zoomEnabled } from '@/lib/meetings/config';
 import { googleSheetsEnabled } from '@/lib/integrations/google-sheets/config';
+import { checkoutOpenTx } from '@/lib/commerce/coupons';
+import { oneTimeCodesEnabled } from '@/lib/commerce/one-time-code-config';
 import type { WorkspaceCapabilities } from './node-registry';
 import { enabledLinkProviderNames } from '@/lib/payments/payu-enabled';
 
@@ -50,6 +52,7 @@ export async function readWorkspaceCapabilities(tx: TenantTransaction, accountId
     shipping: !shiprocketDisabled(env) && row?.shipping === true,
     // Stage 5: the flag and an active Google connection (5G connects it).
     sheets: googleSheetsEnabled(env) && row?.sheets === true,
+    ...(oneTimeCodesEnabled(env) ? { couponCheckout: await checkoutOpenTx(tx, accountId) } : {}),
   };
 }
 

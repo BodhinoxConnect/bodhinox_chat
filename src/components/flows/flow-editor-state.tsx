@@ -152,6 +152,8 @@ export interface FlowEditorContextValue {
   canActivate: boolean;
   /** v1.3-f: message steps may carry a Failed path on this deployment. */
   sendFailurePath: boolean;
+  /** Backlog 341: ONE_TIME_CODES_ENABLED, for the "Create discount code" action. */
+  oneTimeCodes: boolean;
 
   // Node mutations. addNode returns the generated key so the caller
   // (a NodeCard "Add" button or canvas "+" button) can scroll to /
@@ -530,6 +532,7 @@ interface ProviderProps {
   section?: ConversationChannel;
   /** v1.3-f: from the page-load GET; off unless the server says so. */
   sendFailurePath?: boolean;
+  oneTimeCodes?: boolean;
   children: ReactNode;
 }
 
@@ -589,6 +592,7 @@ export function FlowEditorProvider({
   initialDraftHash = null,
   section: sectionProp,
   sendFailurePath = false,
+  oneTimeCodes = false,
   children,
 }: ProviderProps) {
   const router = useRouter();
@@ -716,9 +720,9 @@ export function FlowEditorProvider({
           id: initialFlow.id,
         },
         state.nodes,
-        { consentV2, sendFailurePath },
+        { consentV2, sendFailurePath, oneTimeCodes },
       ).concat(connectChannelIssues(state.nodes, channelScope, connectTargets, (name, target) => tGoLive(target === "webchat" ? "connectsToWebchat" : "connectsToWhatsapp", { name }))),
-    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath],
+    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath, oneTimeCodes],
   );
   const canActivate = useMemo(
     () => issues.every((i) => i.severity !== "error"),
@@ -1104,6 +1108,7 @@ export function FlowEditorProvider({
       issues,
       canActivate,
       sendFailurePath,
+      oneTimeCodes,
       addNode,
       updateNode,
       updateNodeConfig,
@@ -1145,6 +1150,7 @@ export function FlowEditorProvider({
       issues,
       canActivate,
       sendFailurePath,
+      oneTimeCodes,
       addNode,
       updateNode,
       updateNodeConfig,

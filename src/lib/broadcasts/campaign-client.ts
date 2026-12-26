@@ -136,6 +136,8 @@ export interface CampaignPersonalise {
   fallbackValues: boolean;
   /** A picture or file per person, from a CSV column. */
   mediaPerPerson: boolean;
+  /** One discount code per person (backlog 341); admins only. */
+  oneTimeCodes: boolean;
 }
 
 /** null when both are off (404) or it could not be read: the wizard then shows nothing new. */
@@ -146,8 +148,8 @@ export async function fetchCampaignPersonalise(): Promise<CampaignPersonalise | 
     // Once more after a network or server error; 404 means switched off.
     if (!response || response.status >= 500) response = await read();
     if (!response.ok) return null;
-    const body = await response.json() as { fallback_values?: boolean; media_per_person?: boolean };
-    return { fallbackValues: body.fallback_values === true, mediaPerPerson: body.media_per_person === true };
+    const body = await response.json() as { fallback_values?: boolean; media_per_person?: boolean; one_time_codes?: boolean };
+    return { fallbackValues: body.fallback_values === true, mediaPerPerson: body.media_per_person === true, oneTimeCodes: body.one_time_codes === true };
   } catch {
     return null;
   }

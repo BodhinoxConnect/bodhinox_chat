@@ -3309,6 +3309,11 @@
         "noFields": "Aún no hay campos personalizados. Crea uno en Contactos."
       },
       "personalize": {
+        "oneTimeCode": "Código único por persona",
+        "couponSame": "El mismo código para todos",
+        "oneTimeHint": "Cada persona recibe su propio código, creado al enviarle el mensaje. Las horas cuentan desde entonces. El código funciona una sola vez, para quien lo introduzca primero.",
+        "oneTimeLimits": "Pon un descuento de {percentMin} a {percentMax} % y una duración de {hoursMin} a {hoursMax} horas",
+        "oneTimeDuplicates": "Un código por persona no funciona si se permiten números duplicados. Vuelve a la audiencia y desactívalo.",
         "title": "Personalizar variables",
         "subtitle": "Completa cada variable con un campo del contacto o con el mismo texto para todos.",
         "headerImage": "Imagen del encabezado",
@@ -5601,6 +5606,14 @@
         "badFact": "Elige un dato del perfil de Instagram para comprobar."
       },
       "actions": {
+        "discountCodeVar": "Guardar el código como",
+        "discountCodeHelp": "Usa {variable} en un mensaje posterior. El código funciona una sola vez, para quien lo introduzca primero. Máximo {max} %.",
+        "discountCodeOff": "Los códigos de descuento en los flujos no están activados",
+        "discountCodeLimits": "Pon un descuento de {percentMin} a {percentMax} % y una duración de {hoursMin} a {hoursMax} horas",
+        "discountCodeNeedsName": "Da al código un nombre con letras, números y _, que empiece por una letra",
+        "discountCodeNeedsShop": "Activa primero el pago de tu tienda en Comercio para que los clientes puedan usar el código",
+        "discountCodeMayEnd": "Este código funciona durante {hours} horas, pero el flujo puede esperar más antes del paso que lo usa ({key}). Da más horas al código o acorta la espera.",
+        "discountCodeMayBeEmpty": "El código puede estar vacío cuando se ejecuta el paso {key}, por ejemplo si el cliente ya usó el suyo. Antes de ese paso, añade una condición que compruebe que {name} está presente.",
         "title": "Realizar estas acciones",
         "add": "Acción",
         "empty": "Añade al menos una acción.",
@@ -5616,6 +5629,7 @@
           "ads": "Anuncios"
         },
         "types": {
+          "create_discount_code": "Crear código de descuento",
           "add_tag": "Añadir etiqueta",
           "remove_tag": "Quitar etiqueta",
           "set_field": "Definir campo del contacto",
@@ -10588,6 +10602,8 @@
       "footerTooLong": "El footerText interactivo supera los {max} caracteres."
     },
     "templateSend": {
+      "oneTimeCodeLimits": "Pon un descuento de {percentMin} a {percentMax} % y una duración de {hoursMin} a {hoursMax} horas",
+      "oneTimeCodeOrFixed": "Elige un código para todos o un código por persona, no ambos",
       "uncertain": "No pudimos confirmar si la plantilla se envió. Consulta con el cliente, o pide a un administrador que mire en Por revisar, antes de enviarla de nuevo.",
       "authOnlyInbox": "Las plantillas de autenticación solo se pueden enviar desde la bandeja de entrada o la API, donde se introduce un código de un solo uso para una persona. Las campañas, automatizaciones y flujos no pueden enviarlas.",
       "namedPlaceholders": "Esta plantilla usa marcadores con nombre como {example}. Las campañas, automatizaciones y flujos solo pueden rellenar marcadores numerados como {numbered}.",
@@ -11095,6 +11111,7 @@
       "tagIdRequired": "tag_id es obligatorio"
     },
     "flows": {
+      "discountCodeNeedsAdmin": "Solo un administrador puede añadir o cambiar un paso que cree códigos de descuento.",
       "statusInvalid": "El estado debe ser 'draft', 'active' o 'archived'",
       "cannotActivate": "No se puede activar el flujo. Primero corrige los problemas de abajo.",
       "nameEmpty": "El nombre no puede estar vacío",

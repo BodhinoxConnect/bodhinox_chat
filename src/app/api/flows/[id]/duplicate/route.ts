@@ -10,12 +10,13 @@ import { secretAttributeKeys } from '@/lib/workspace/attributes';
 import { parseChannelScope, type ValidationIssue } from '@/lib/flows/validate';
 import { copyIssues, triggersForChannel } from '@/lib/flows/copy-to-channel';
 import { webchatFlowsEnabled } from '@/lib/webchat/config';
-import type { FlowTriggerType } from '@/lib/flows/types';
+import { makesDiscountCodes, type FlowTriggerType } from '@/lib/flows/types';
 
 const t = getT('Api');
 const FLOW_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 class SecretNeedsAdmin extends Error {}
+class DiscountCodeNeedsAdmin extends Error {}
 class WrongChannel extends Error {}
 
 /**
@@ -86,6 +87,8 @@ export async function POST(
       if (secrets?.size && nodes.some((n) => n.node_type === 'api_request' && apiNodeUsesSecrets(n.config as Record<string, unknown>, secrets))) {
         throw new SecretNeedsAdmin();
       }
+      // Backlog 341: only admins create coupons, so only they may copy a step that makes discount codes.
+      if (!hasMinRole(caller.role, 'admin') && nodes.some((n) => makesDiscountCodes(n.config))) throw new DiscountCodeNeedsAdmin();
 
       // The asked-for channel, else the source's; never a new 'any'.
       const source = flow.channel_scope === 'instagram' || flow.channel_scope === 'webchat' ? flow.channel_scope : 'whatsapp';
@@ -131,6 +134,7 @@ export async function POST(
     if (!result) return NextResponse.json({ error: t('common.notFound') }, { status: 404 });
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
+    if (err instanceof DiscountCodeNeedsAdmin) return NextResponse.json({ error: t('flows.discountCodeNeedsAdmin'), code: 'discount_code_needs_admin' }, { status: 403 });
     if (err instanceof SecretNeedsAdmin) return NextResponse.json({ error: t('flows.secretNeedsAdmin') }, { status: 403 });
     if (err instanceof WrongChannel) return NextResponse.json({ error: getT('Flows.channelSection')('channelInvalid') }, { status: 400 });
     // Nothing was written: the transaction rolled back. No database text reaches the browser.
