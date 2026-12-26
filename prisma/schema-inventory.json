@@ -7623,7 +7623,7 @@
         "nullable": false,
         "default": "'all'",
         "reference": null,
-        "definition": "agent_visibility text NOT NULL DEFAULT 'all' CHECK (agent_visibility IN ('all','assigned_or_team'))"
+        "definition": "agent_visibility text NOT NULL DEFAULT 'all' CHECK (agent_visibility IN ('all','assigned_or_team','assigned'))"
       }
     ],
     "routing_rules": [
@@ -8734,6 +8734,14 @@
         "default": "now()",
         "reference": null,
         "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "is_lead",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "is_lead boolean NOT NULL DEFAULT false"
       }
     ],
     "role_permission_restrictions": [

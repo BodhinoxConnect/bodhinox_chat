@@ -276,8 +276,11 @@ export type AutoAssignMode = (typeof AUTO_ASSIGN_MODES)[number];
 export const AUTO_ASSIGN_METHODS = ['round_robin', 'fewest_open'] as const;
 export type AutoAssignMethod = (typeof AUTO_ASSIGN_METHODS)[number];
 
-/** workspace_inbox_settings.agent_visibility: `all` is the behaviour before Stage 5. */
-export const AGENT_VISIBILITY_MODES = ['all', 'assigned_or_team'] as const;
+/**
+ * workspace_inbox_settings.agent_visibility: `all` is the behaviour before Stage 5. `assigned` (v3.2-b): own and
+ * unassigned chats, and for a team lead the chats of the teams they lead.
+ */
+export const AGENT_VISIBILITY_MODES = ['all', 'assigned_or_team', 'assigned'] as const;
 export type AgentVisibility = (typeof AGENT_VISIBILITY_MODES)[number];
 
 /** workspace_inbox_settings.agent_reply_pause_minutes bounds; NULL pauses until resumed (before Stage 5). */
