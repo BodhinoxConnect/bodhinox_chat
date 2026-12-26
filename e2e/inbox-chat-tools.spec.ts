@@ -187,8 +187,8 @@ test('a chat a colleague clears leaves the open search, files, starred list and 
       await db.query('BEGIN');
       await db.query('DELETE FROM messages WHERE conversation_id=$1', [chat]);
       await db.query("DELETE FROM outbox_events WHERE account_id=$1 AND created_at=now() AND event_type='messages.DELETE'", [accountA]);
-      await db.query(`INSERT INTO outbox_events(account_id,event_type,payload) VALUES($1,'messages.DELETE',
-        jsonb_build_object('table','messages','eventType','DELETE','new',NULL,'old',jsonb_build_object('conversation_id',$2::text,'account_id',$1::text)))`, [accountA, chat]);
+      await db.query(`INSERT INTO outbox_events(account_id,event_type,payload) VALUES($1::uuid,'messages.DELETE',
+        jsonb_build_object('table','messages','eventType','DELETE','new',NULL,'old',jsonb_build_object('conversation_id',$2::text,'account_id',$1::uuid)))`, [accountA, chat]);
       await db.query('COMMIT');
     };
     await page.setViewportSize({ width: 1500, height: 900 });
