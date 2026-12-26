@@ -17,6 +17,7 @@ import type { Conversation, Message } from '@/types';
 export const VOICE_RATES = [1, 1.5, 2] as const;
 export type VoiceRate = (typeof VOICE_RATES)[number];
 export const VOICE_RATE_KEY = 'wacrm:inbox:voice-speed';
+export const LENGTH_RETRY_MS = 3000;
 
 export interface VoiceNote {
   id: string;
@@ -55,6 +56,8 @@ export class VoicePlayer {
   private onScreen = new Map<string, number>();
   /** Where to go on after an error, once the file is read again. */
   private resumeAt = 0;
+  /** The address of each note's length sound that failed once. */
+  private failedOnce = new WeakMap<HTMLAudioElement, string>();
 
   constructor(private readonly createAudio: () => HTMLAudioElement = () => new Audio()) {}
 
@@ -104,6 +107,30 @@ export class VoicePlayer {
       else this.onScreen.delete(note.id);
       this.set({});
     };
+  }
+
+  /** Our own recording got its real id: from now on an event about it, or check(), can stop it. */
+  saved(from: string, id: string) {
+    const { note } = this.state;
+    if (note?.id === from) this.set({ note: { ...note, id } });
+  }
+
+  /**
+   * The sound that only tells a note's length did not load. `gone` runs when a second try a moment later fails too while
+   * online: the address has expired. A lost connection never says that, so the note can still be tried again.
+   */
+  lengthFailed(id: string, audio: HTMLAudioElement, gone: () => void) {
+    const NETWORK = 2; // MediaError.MEDIA_ERR_NETWORK
+    if (navigator.onLine === false || audio.error?.code === NETWORK) return;
+    if (this.failedOnce.get(audio) !== audio.src) {
+      this.failedOnce.set(audio, audio.src);
+      setTimeout(() => { if (audio.isConnected) audio.load(); }, LENGTH_RETRY_MS);
+      return;
+    }
+    const mine = this.state.note?.id === id;
+    if (mine && !this.state.error) return;
+    if (mine) this.stop();
+    gone();
   }
 
   toggle(note: VoiceNote) {
@@ -263,13 +290,15 @@ function SpeedButton({ player }: { player: VoicePlayer }) {
 }
 
 /** One voice note in the chat or in the panel of its files. */
-export function VoiceNotePlayer({ player, note, label, preload = 'metadata', className }: {
+export function VoiceNotePlayer({ player, note, label, preload = 'metadata', className, onGone }: {
   player: VoicePlayer;
   note: VoiceNote;
   label?: string;
   /** 'none': nothing is read before it plays, so its length is not known yet. */
   preload?: 'metadata' | 'none';
   className?: string;
+  /** The file cannot be read any more, as with an expired Instagram address. */
+  onGone?: () => void;
 }) {
   const t = useTranslations('VoicePlayer');
   const state = useVoiceState(player, (all) => (all.note?.id === note.id ? all : null));
@@ -302,6 +331,7 @@ export function VoiceNotePlayer({ player, note, label, preload = 'metadata', cla
       {/* Only to know how long the note is before it plays, as the browser's own player does. */}
       {preload === 'metadata' && (
         <audio src={url} preload="metadata" hidden
+          onError={onGone && ((event) => player.lengthFailed(id, event.currentTarget, onGone))}
           onDurationChange={(event) => { const { duration } = event.currentTarget; if (Number.isFinite(duration)) setOwnLength(duration); }} />
       )}
     </div>

@@ -263,7 +263,7 @@ function InstagramMediaBubble({ message, t, tc, onOpen }: {
         <video src={url} controls preload="metadata" className="max-h-64 max-w-60 rounded-lg" onError={() => setBroken(true)} />
       );
     case 'audio':
-      if (player) return <VoiceNotePlayer player={player} note={voiceNoteOf(message)} />;
+      if (player) return <VoiceNotePlayer player={player} note={voiceNoteOf(message)} onGone={() => setBroken(true)} />;
       return <audio src={url} controls preload="metadata" className="max-w-60" onError={() => setBroken(true)} />;
     default:
       return (

@@ -53,7 +53,8 @@ import { useAuth } from '@/hooks/use-auth';
 import { isDeletedMessage } from '@/lib/inbox/deleted-message';
 import { isHiddenMessage } from '@/lib/inbox/hidden-message';
 import { MessageThread } from '@/components/inbox/message-thread';
-import { VoicePlayer, VoicePlayerBar, VoicePlayerProvider, type VoiceRow } from '@/components/inbox/voice-player';
+import { readVoiceRow, useVoiceAccess } from '@/components/inbox/voice-access';
+import { VoicePlayer, VoicePlayerBar, VoicePlayerProvider } from '@/components/inbox/voice-player';
 import { ContactSidebar } from '@/components/inbox/contact-sidebar';
 import { InboxBanners, type InboxBannerRow } from '@/components/inbox/inbox-banners';
 import { conversationChannel } from '@/components/inbox/channel-badge';
@@ -83,16 +84,6 @@ import { cn } from '@/lib/utils';
 // Remembers the agent's show/hide choice for the desktop contact panel
 // across reloads and sessions (device-scoped, like the theme prefs).
 const CONTACT_PANEL_STORAGE_KEY = 'wacrm:inbox:contact-panel-open';
-
-/** Whether the member may still hear a voice note (A02): the read leaves out what is hidden from them or in a chat they no longer see. */
-const readVoiceRow = async (id: string): Promise<VoiceRow> => {
-  const { data, error } = await createClient()
-    .from('messages')
-    .select('id,hidden_at,deleted_by_customer_at,deleted_in_phone_app_at,media_url')
-    .eq('id', id)
-    .maybeSingle();
-  return error ? undefined : (data as VoiceRow);
-};
 
 // `useSearchParams` (the `?c=<id>` deep link below) requires a Suspense
 // boundary or the production build bails to CSR and errors out. Thin
@@ -498,10 +489,6 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   const [voicePlayer] = useState(() => new VoicePlayer());
   const voice = workspaceChannels?.composerTools === true ? voicePlayer : null;
   useEffect(() => voice?.attach(), [voice]);
-  // What no event tells: an erased chat, access taken away, an event missed while offline. Resyncs come every 30 seconds.
-  useEffect(() => {
-    void voice?.check(readVoiceRow);
-  }, [voice, resyncToken]);
   const [clearedRevision, setClearedRevision] = useState(0);
   // Many chats can go at once (contacts deleted in bulk): read again once, when the events stop.
   const goneTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -681,6 +668,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
     onRecordEvent: handleRecordEvent,
     enabled: true,
   });
+  useVoiceAccess(voice, resyncToken, isConnected);
 
   /**
    * Bump `resyncToken` whenever the realtime channel transitions from
@@ -959,6 +947,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
     (id: string, updates: Partial<Message>) => {
       // The member's own hiding is here before its event.
       if (updates.hidden_at) voice?.messageGone(id);
+      // Their own recording was saved, also while another chat is open.
+      if (updates.id) voice?.saved(id, updates.id);
       setMessages((prev) => applyMessageUpdate(prev, id, updates));
     },
     [voice]

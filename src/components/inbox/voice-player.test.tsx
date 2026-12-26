@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../../messages/en.json';
 import type { Conversation, Message } from '@/types';
 import { MessageBubble } from './message-bubble';
-import { clock, VOICE_RATE_KEY, VoicePlayer, VoicePlayerBar, VoicePlayerProvider, type VoiceNote, type VoiceRow } from './voice-player';
+import { clock, LENGTH_RETRY_MS, VOICE_RATE_KEY, VoicePlayer, VoicePlayerBar, VoicePlayerProvider, type VoiceNote, type VoiceRow } from './voice-player';
 
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({}) }));
 
@@ -166,6 +166,62 @@ describe('a message that is gone', () => {
     expect(read).not.toHaveBeenCalled();
     player.register(note('m1', { url: '/file' }));
     expect(player.state).toMatchObject({ note: { id: 'm1' }, shown: true, playing: true });
+  });
+});
+
+describe('a recording played before it was saved', () => {
+  it('takes its real id while another chat is open, so it can be stopped', async () => {
+    player.play(note('temp-1', { url: '/file' }));
+    player.saved('temp-2', 'other');
+    expect(player.state.note?.id).toBe('temp-1');
+    player.saved('temp-1', 'm1');
+    expect(player.state).toMatchObject({ playing: true, note: { id: 'm1', conversationId: 'c1', url: '/file' } });
+    const read = vi.fn(async () => null);
+    await player.check(read);
+    expect(read).toHaveBeenCalledWith('m1');
+    expect(player.state.note).toBeNull();
+  });
+});
+
+describe('a file that is gone', () => {
+  const lengthSound = (code = 4) => ({ src: '/x', isConnected: true, error: { code }, load: vi.fn() });
+  const fails = (audio: ReturnType<typeof lengthSound>, gone: () => void) => player.lengthFailed('a', audio as unknown as HTMLAudioElement, gone);
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it('is said when the length cannot be read twice, and an error of the note ends with it', () => {
+    const audio = lengthSound(); const gone = vi.fn();
+    player.play(note('a')); sound.say('error');
+    fails(audio, gone);
+    expect(gone).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(LENGTH_RETRY_MS);
+    expect(audio.load).toHaveBeenCalledTimes(1);
+    fails(audio, gone);
+    expect(gone).toHaveBeenCalledTimes(1);
+    expect(player.state.note).toBeNull();
+  });
+
+  it('is not said for a lost connection, nor for a note that plays: another try stays possible', () => {
+    const gone = vi.fn();
+    const cut = lengthSound(2);
+    fails(cut, gone); fails(cut, gone);
+    const audio = lengthSound();
+    fails(audio, gone);
+    vi.stubGlobal('navigator', { onLine: false });
+    fails(audio, gone);
+    vi.stubGlobal('navigator', { onLine: true });
+    player.play(note('a'));
+    fails(audio, gone);
+    expect(gone).not.toHaveBeenCalled();
+    expect(player.state).toMatchObject({ playing: true, note: { id: 'a' } });
+  });
+
+  it('is not read again once its chat was left', () => {
+    const audio = lengthSound();
+    fails(audio, vi.fn());
+    audio.isConnected = false;
+    vi.advanceTimersByTime(LENGTH_RETRY_MS);
+    expect(audio.load).not.toHaveBeenCalled();
   });
 });
 
