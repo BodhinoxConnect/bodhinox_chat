@@ -184,6 +184,8 @@ export interface VisibleChat extends PreviewContact {
   conversation_id: string;
   content_type: string | null;
   content_text: string | null;
+  /** Whether that message was hidden from the team; null without a message. */
+  hidden: boolean | null;
 }
 
 /**
@@ -198,11 +200,11 @@ export async function loadVisibleChats(
 ): Promise<Map<string, VisibleChat>> {
   if (!conversationIds.length) return new Map();
   const rows = await withTenant({ accountId, userId, role }, (tx) => tx.$queryRaw<VisibleChat[]>`
-    SELECT c.id::text AS conversation_id, ct.name, ct.phone, ct.wa_username, ct.wa_user_id, last.content_type, last.content_text
+    SELECT c.id::text AS conversation_id, ct.name, ct.phone, ct.wa_username, ct.wa_user_id, last.content_type, last.content_text, last.hidden
     FROM conversations c
     JOIN contacts ct ON ct.account_id=c.account_id AND ct.id=c.contact_id
     LEFT JOIN LATERAL (
-      SELECT msg.content_type, msg.content_text FROM messages msg
+      SELECT msg.content_type, msg.content_text, (msg.hidden_at IS NOT NULL) AS hidden FROM messages msg
       WHERE msg.account_id=c.account_id AND msg.conversation_id=c.id AND msg.sender_type='customer'
       ORDER BY msg.created_at DESC, msg.arrival_sequence DESC LIMIT 1) last ON true
     WHERE c.account_id=${accountId}::uuid AND c.id = ANY(${conversationIds}::uuid[])

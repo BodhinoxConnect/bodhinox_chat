@@ -2498,6 +2498,33 @@ One additive migration, applied by the normal CI `migrate` job before the code d
 - **Check:** signed in, open `/api/account/mobile-config` as an agent and as an admin: `needs_review` is false, then true.
 - **Rollback:** unset the variable, or roll back the web service.
 
+### Phones for push alerts, off by default
+
+Stores which phones of a member may get push alerts. Sending has its own switch (next section), and nothing changes in the web app.
+
+- **Migrations (additive, four):** `20270411120000_push_devices` (new table `push_devices` with forced RLS, one function), `20270411120001_push_devices_member` and `20270411120002_push_devices_session` (its foreign keys to `account_memberships` and `auth_sessions`, and a trigger on `auth_sessions` that removes a phone when its session is revoked), `20270411120003_push_devices_validate`. No table is rewritten; each file waits at most 5 seconds for its lock. If one gives up: `prisma migrate resolve --rolled-back <name>`, then deploy again.
+- **One new variable (Bodhinox-Web only):** `PHONE_PUSH_ENABLED=true` (exactly). Read at run time. The web service needs its existing `WORKER_DATABASE_URL` and `ENCRYPTION_KEY`. No job, dependency or build variable; the worker does not read it.
+- **Before turning it on:** turn on the sender below first, or members turn on something that does nothing.
+- **Check:** signed in, open `/api/notifications/devices`: `available` is false, then true with the variable set. Register a phone from the app, sign out there: `SELECT count(*) FROM push_devices` goes back down.
+- **Watch:** `Account context operation failed` on these routes. A registration that meets a sign-out or another change of the same session gives up after half a second (500) and the app tries again at the next sign-in or workspace change.
+- **Rollback:** unset the variable. Leave the migrations in place; stored phones go with their sign-ins.
+
+### Alerts on the phone app, off by default
+
+Sends the alerts a member turned on for push to their phones, through Firebase Cloud Messaging.
+
+- **Migrations (additive, two):** `20270411150001_phone_push_claim` (nullable `notification_push_queue.phone_claimed_at`) and `20270411150002_phone_push_devices` (nullable `push_devices.last_error_code` and `failed_at`, which the worker role may update and the app role may clear, and the function `crm_push_live_phones`). No rewrite, no index; each waits at most 5 seconds for its lock. If one gives up: `prisma migrate resolve --rolled-back <name>`, then deploy again.
+- **New variables (Bodhinox-Worker only):** `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` (from the key file of a Firebase service account that may only send messages; line breaks may be written as `\n`) and the switch `PHONE_PUSH_SEND_ENABLED=true` (exactly). Read at run time. The worker needs the same `ENCRYPTION_KEY` as the web service. The web service needs none of them.
+- **Decide first:** the setting "Show name and message in alerts" is worded for browsers ("Sent encrypted to your device"). Alerts for phones go through Google's service (and Apple's for iPhones), which handle the name and the message. Settle that wording, or leave `PUSH_PREVIEW_ENABLED` off, before turning this on.
+- **Turn on, in this order:** the three keys on Bodhinox-Worker, then `PHONE_PUSH_SEND_ENABLED` there, then `PHONE_PUSH_ENABLED` on Bodhinox-Web. The app must be built for the same Firebase project.
+- **Turn off:** unset `PHONE_PUSH_SEND_ENABLED` on Bodhinox-Worker first, then `PHONE_PUSH_ENABLED` on Bodhinox-Web. The first alone stops all sending; jobs already queued then end without a call.
+- **Without the `VAPID_*` keys:** phones work, but the web settings page shows the Push column switched off, so members choose their alerts in the app. The first runs then also settle old unsent entries as `skipped`, a thousand a run.
+- **Check:** with the app closed, write to a chat assigned to a member who has Push on for that alert: it arrives within about half a minute. `SELECT last_error_code, count(*) FROM push_devices GROUP BY 1` shows what Firebase refused (`UNREGISTERED`: a dead token; the phone gets alerts again once its app has started).
+- **Watch (worker log):** `PHONE_PUSH_SEND_ENABLED is on, but the FIREBASE_ variables are missing or unusable` once at start; `no access to Firebase: check the FIREBASE_ variables` (wrong key or Google unreachable), `phone alerts not delivered` with Firebase's code words (`SENDER_ID_MISMATCH`: the app was built for another project), `phone alerts given up`. No line holds a token, a name or a message.
+- **Load:** one job at a time over all workspaces, on one bulk slot, at most 15 seconds of new work a run. While Firebase is slow (answers of 4 to 5 seconds) that is about 13 members a minute for all workspaces together; alerts older than an hour are dropped (the in-app notification stays).
+- **iPhone:** the message has no text of its own, so Apple delivers it when it sees fit and not to an app the person closed by hand.
+- **Rollback:** unset the switch. Leave the migrations in place; an older worker ignores the columns, and a phone job it finds fails without sending.
+
 ### More chat list filters (v3.0-b), off by default
 
 - **Migration (additive, one):** `20270320100000_contacts_blocked_idx` builds a small partial index on `contacts` with `CREATE INDEX CONCURRENTLY` (no write lock). If it is interrupted: `DROP INDEX CONCURRENTLY contacts_blocked_idx`, then `prisma migrate resolve --rolled-back 20270320100000_contacts_blocked_idx`, then deploy again.

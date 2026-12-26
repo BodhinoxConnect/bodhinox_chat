@@ -147,7 +147,7 @@ export async function scheduleWork() {
     .catch(() => console.error('[worker] planned shop design retry failed'));
   // Notification email digests every 30 minutes per workspace; nothing while SMTP is not configured.
   await scheduleNotificationDigests().catch(() => console.error('[worker] notification digest scheduling failed'));
-  // Browser push wake-ups every 30 seconds per workspace; nothing while VAPID keys are not configured.
+  // Browser and phone push every 30 seconds per workspace; nothing while neither has its keys.
   await import('@/lib/notifications/push-delivery').then((m) => m.scheduleNotificationPushes())
     .catch(() => console.error('[worker] notification push scheduling failed'));
   // Billing grace expiry, trial ends, scheduled changes and unconfirmed provider calls; while billing is off,
@@ -769,6 +769,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'inbox.notification_push')
       // Entries are claimed before sending, so a retried job never wakes a device twice for one entry.
       await (await import('@/lib/notifications/push-delivery')).sendNotificationPushes(accountId);
+    else if (job.type === 'inbox.notification_phone_push')
+      // The same entries for the phone app, claimed per member before sending, so a retried job sends none twice.
+      await (await import('@/lib/notifications/push-delivery')).sendPhonePushes(accountId, job.payload);
     else if (job.type === 'payments.razorpay_event')
       // One verified Razorpay delivery: link status; a paid link is settled only after an authoritative fetch.
       await (await import('@/lib/payments/links')).handlePaymentEventJob(accountId, job.payload);
