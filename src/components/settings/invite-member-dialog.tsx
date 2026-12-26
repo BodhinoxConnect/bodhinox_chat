@@ -98,6 +98,12 @@ export function InviteMemberDialog({
     setSubmitting(false);
   }
 
+  /** Done and Cancel. Without email they keep the last invite until the window is closed another way, as before. */
+  function close() {
+    if (emailAvailable) reset();
+    onOpenChange(false);
+  }
+
   async function handleCreate() {
     // Mirror the server's max-length check so we don't ship an
     // obviously-too-long label across the wire just to bounce off
@@ -275,7 +281,7 @@ export function InviteMemberDialog({
 
             <SettingsSheetFooter>
               <Button
-                onClick={() => onOpenChange(false)}
+                onClick={close}
                 className="bg-primary hover:bg-primary/90 text-primary-foreground"
               >
                 {t('done')}
@@ -380,7 +386,7 @@ export function InviteMemberDialog({
             <SettingsSheetFooter>
               <Button
                 variant="outline"
-                onClick={() => onOpenChange(false)}
+                onClick={close}
               >
                 {t('cancel')}
               </Button>

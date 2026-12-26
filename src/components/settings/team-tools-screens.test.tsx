@@ -249,6 +249,16 @@ describe('an invite by email (202)', () => {
     type(view, 'ravi@example.com');
     expect(by(drawn(view), 'invite-email-error')).toBeUndefined();
   });
+  it('forgets the last invite and its address at Done', async () => {
+    h.authFetch.mockImplementation(async () => made({ sent: true }));
+    const view = open(true);
+    type(view, 'ravi@example.com');
+    await create(view);
+    (drawn(view).find((e) => e.props.children === 'Settings.invite.done')!.props.onClick as () => void)();
+    view.rerender();
+    expect(result(view)).toBeUndefined();
+    expect(by(drawn(view), 'invite-email')!.props.value).toBe('');
+  });
   it('asks for no address when the field stays empty', async () => {
     h.authFetch.mockImplementation(async () => made());
     const view = open(true);
