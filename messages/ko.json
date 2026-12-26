@@ -10987,7 +10987,11 @@
       "invalid_auto_resolve_minutes": "자동 해결 시간은 10~43200 사이의 정수(분)여야 합니다.",
       "invalid_close_reason_mode": "채팅을 종료할 때 이유를 물을지 선택하세요: 묻지 않음, 선택 사항, 필수.",
       "close_reason_needed": "필수로 설정하기 전에 종료 이유를 하나 이상 추가하세요.",
-      "invalid_quiet_messages": "채팅을 열지 않을 Instagram 메시지를 선택하세요: 스토리 멘션, 스토리 이모지 반응, 공유된 게시물과 릴스."
+      "invalid_quiet_messages": "채팅을 열지 않을 Instagram 메시지를 선택하세요: 스토리 멘션, 스토리 이모지 반응, 공유된 게시물과 릴스.",
+      "invalid_wait_reply": "대기 답장 스위치는 켜짐 또는 꺼짐이어야 합니다.",
+      "invalid_wait_reply_text": "대기 답장은 1~300자로 작성할 수 있습니다. 이중 중괄호는 사용하지 마세요.",
+      "invalid_wait_reply_minutes": "대기 시간을 5~720분 사이로 선택하세요.",
+      "wait_reply_incomplete": "켜기 전에 대기 답장을 작성하고 대기 시간을 선택하세요."
     },
     "routingRules": {
       "invalid_name": "규칙 이름을 120자 이내로 입력하세요.",
@@ -34257,6 +34261,9 @@
     "close": "플레이어 닫기",
     "failed": "이 음성 메모를 재생할 수 없습니다. 다시 시도하세요.",
     "offline": "오프라인 상태입니다. 인터넷에 연결한 후 다시 시도하세요."
+  },
+  "InboxWaitReply": {
+    "suggestion": "메시지를 보내 주셔서 감사합니다. 저희 팀이 최대한 빨리 답변드리겠습니다."
   },
   "FindTools": {
     "views": {

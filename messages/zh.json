@@ -6047,11 +6047,18 @@
   },
   "Validation": {
     "inboxSettings": {
-      "invalid_quiet_messages": "请选择哪些 Instagram 消息不会打开聊天：快拍提及、对快拍的表情回应，或分享的帖子和 Reels。"
+      "invalid_quiet_messages": "请选择哪些 Instagram 消息不会打开聊天：快拍提及、对快拍的表情回应，或分享的帖子和 Reels。",
+      "invalid_wait_reply": "等待回复的开关必须为开启或关闭。",
+      "invalid_wait_reply_text": "等待回复可包含 1 到 300 个字符。请勿使用双花括号。",
+      "invalid_wait_reply_minutes": "请选择 5 到 720 分钟的等待时间。",
+      "wait_reply_incomplete": "开启前，请先填写等待回复并选择等待时间。"
     },
     "routingRules": {
       "conditions_masked": "电话号码对您隐藏，因此您无法设置或更改规则中的电话条件。"
     }
+  },
+  "InboxWaitReply": {
+    "suggestion": "感谢您的留言。我们的团队会尽快回复您。"
   },
   "FindTools": {
     "views": {

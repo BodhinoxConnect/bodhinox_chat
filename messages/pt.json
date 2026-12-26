@@ -10987,7 +10987,11 @@
       "invalid_auto_resolve_minutes": "A resolução automática deve ser um número inteiro de minutos entre 10 e 43200.",
       "invalid_close_reason_mode": "Escolha se um motivo é pedido ao fechar uma conversa: nunca, opcional ou obrigatório.",
       "close_reason_needed": "Adicione pelo menos um motivo de fechamento antes de torná-lo obrigatório.",
-      "invalid_quiet_messages": "Escolha quais mensagens do Instagram não abrem uma conversa: menções em stories, um emoji em um story, ou posts e reels compartilhados."
+      "invalid_quiet_messages": "Escolha quais mensagens do Instagram não abrem uma conversa: menções em stories, um emoji em um story, ou posts e reels compartilhados.",
+      "invalid_wait_reply": "As opções da resposta de espera devem estar ativadas ou desativadas.",
+      "invalid_wait_reply_text": "A resposta de espera pode ter de 1 a 300 caracteres. Não use chaves duplas.",
+      "invalid_wait_reply_minutes": "Escolha um tempo de espera de 5 a 720 minutos.",
+      "wait_reply_incomplete": "Escreva uma resposta de espera e escolha um tempo de espera antes de ativá-la."
     },
     "routingRules": {
       "invalid_name": "Dê à regra um nome de até 120 caracteres.",
@@ -34257,6 +34261,9 @@
     "close": "Fechar leitor",
     "failed": "Não foi possível reproduzir esta mensagem de voz. Tente novamente.",
     "offline": "Você está offline. Conecte-se à internet e tente novamente."
+  },
+  "InboxWaitReply": {
+    "suggestion": "Obrigado pela sua mensagem. Nossa equipe responderá o mais rápido possível."
   },
   "FindTools": {
     "views": {

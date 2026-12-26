@@ -10987,7 +10987,11 @@
       "invalid_auto_resolve_minutes": "Auto-resolve must be a whole number of minutes between 10 and 43200.",
       "invalid_close_reason_mode": "Choose whether a reason is asked for when a chat is closed: never, optional or required.",
       "close_reason_needed": "Add at least one closing reason before you make it required.",
-      "invalid_quiet_messages": "Choose which Instagram messages open no chat: story mentions, an emoji on a story, or shared posts and reels."
+      "invalid_quiet_messages": "Choose which Instagram messages open no chat: story mentions, an emoji on a story, or shared posts and reels.",
+      "invalid_wait_reply": "The holding reply switches must be on or off.",
+      "invalid_wait_reply_text": "The holding reply can have 1 to 300 characters. Do not use double curly brackets.",
+      "invalid_wait_reply_minutes": "Choose a waiting time from 5 to 720 minutes.",
+      "wait_reply_incomplete": "Write a holding reply and choose a waiting time before you turn it on."
     },
     "routingRules": {
       "invalid_name": "Give the rule a name of up to 120 characters.",
@@ -34257,6 +34261,9 @@
     "close": "Close player",
     "failed": "This voice note couldn’t be played. Try again.",
     "offline": "You’re offline. Connect to the internet and try again."
+  },
+  "InboxWaitReply": {
+    "suggestion": "Thank you for your message. Our team will reply as soon as possible."
   },
   "FindTools": {
     "views": {

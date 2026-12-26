@@ -1,4 +1,4 @@
-// v3.0-a: the switches of the resolve and archive batch, and (A04) of the closing tools. Each is off unless exactly 'true', is read at run time,
+// v3.0-a: the switches of the resolve and archive batch, and (A04) of the closing tools, the inbox rules and the holding reply. Each is off unless exactly 'true', is read at run time,
 // and is independent of the others.
 //   RESOLVE_HANDBACK_ENABLED (web): a member's resolve gives the chat back to the bot. Off: a resolve only closes it.
 //   RESOLVE_SUMMARY_ENABLED (web queues, worker runs): an AI summary note after a member resolves one chat. Off: nothing
@@ -11,6 +11,8 @@
 //   INBOX_RULES_ENABLED (A04 198, 206, 224, 238; worker first, then web): topic labels, inbox rules and quiet Instagram
 //     messages. Off: labels are read and written as before, rules do nothing, every message opens its chat, the routes
 //     answer 404. A chat still keeps at most one topic (a database trigger), and what was stored stays.
+//   INBOX_WAIT_REPLY_ENABLED (A04 237; worker first, then web): the holding reply to a customer who waits. Off: no settings
+//     are shown or taken, nothing is queued, and a waiting inbox.wait_reply job ends without sending. What was stored stays.
 import { Prisma } from '@prisma/client';
 
 type Env = Record<string, string | undefined>;
@@ -33,6 +35,10 @@ export function closeToolsEnabled(env: Env = process.env): boolean {
 
 export function inboxRulesEnabled(env: Env = process.env): boolean {
   return env.INBOX_RULES_ENABLED === 'true';
+}
+
+export function waitReplyEnabled(env: Env = process.env): boolean {
+  return env.INBOX_WAIT_REPLY_ENABLED === 'true';
 }
 
 /**

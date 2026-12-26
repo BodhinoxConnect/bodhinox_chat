@@ -30,6 +30,11 @@
 //   A04, while INBOX_RULES_ENABLED is on (off: absent from both answers and ignored): instagram_quiet_messages, a list of
 //   story_mention | story_emoji | shared_post (absent keeps it, [] = every message opens a chat). The answers then carry
 //   inbox_rules_available: true.
+//   A04, while INBOX_WAIT_REPLY_ENABLED is on (off: absent from both answers and ignored), the holding reply, each key optional
+//   (absent keeps it): wait_reply_whatsapp_enabled, wait_reply_instagram_enabled, wait_reply_sooner_when_offline,
+//   wait_reply_later_in_chat (booleans), wait_reply_text (1-300 characters, at most 1000 bytes, no {{ }}; blank or null clears it) and
+//   wait_reply_minutes (5-720 or null). A channel that is on needs a text and minutes (wait_reply_incomplete). The answers then carry
+//   wait_reply_available: true and wait_reply_suggestion, a text in the workspace's language for the screen to offer; it is never sent by itself.
 //   v3.2-b: agent_visibility 'assigned' is ignored (the stored value stays) while TEAM_LEADS_ENABLED is off; both answers
 //   carry team_leads_available, that switch. A workspace that already saved it keeps it, and may choose another value.
 //   CSRF/mutation origin is enforced by src/proxy.ts.
@@ -39,7 +44,7 @@
 //   invalid_read_receipts | invalid_keep_deleted | invalid_assignment_method |
 //   invalid_resolve_handback | invalid_resolve_summary | invalid_away_mode | invalid_contact_owner_auto |
 //   invalid_auto_resolve_minutes | invalid_close_reason_mode | close_reason_needed |
-//   invalid_quiet_messages.
+//   invalid_quiet_messages | invalid_wait_reply | invalid_wait_reply_text | invalid_wait_reply_minutes | wait_reply_incomplete.
 
 import { NextResponse } from 'next/server';
 
@@ -47,6 +52,8 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
 import { revalidateShop } from '@/lib/commerce/shop-cache';
 import { contactOwnerAutoEnabled } from '@/lib/contacts/owner-auto';
+import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { getLocaleT, workspaceEmailLocale } from '@/lib/i18n/email-locale';
 import { getT } from '@/lib/i18n/translate';
 import { messageDeleteEnabled } from '@/lib/inbox/deleted-message';
 import { workingHoursV2Enabled } from '@/lib/inbox/hours';
@@ -56,7 +63,7 @@ import {
   parseInboxSettingsInput,
   saveInboxSettings,
 } from '@/lib/inbox/inbox-settings';
-import { closeToolsEnabled, inboxRulesEnabled, resolveHandbackEnabled, resolveSummaryEnabled } from '@/lib/inbox/resolve-flags';
+import { closeToolsEnabled, inboxRulesEnabled, resolveHandbackEnabled, resolveSummaryEnabled, waitReplyEnabled } from '@/lib/inbox/resolve-flags';
 import { workloadRoutingEnabled } from '@/lib/inbox/routing';
 import { teamLeadsEnabled } from '@/lib/teams/teams';
 import { readReceiptsEnabled } from '@/lib/whatsapp/read-receipts';
@@ -68,11 +75,14 @@ const available = () => ({ read_receipts_available: readReceiptsEnabled(), messa
   resolve_handback_available: resolveHandbackEnabled(), resolve_summary_available: resolveSummaryEnabled(),
   working_hours_v2_available: workingHoursV2Enabled(), contact_owner_auto_available: contactOwnerAutoEnabled(), team_leads_available: teamLeadsEnabled(),
   ...(closeToolsEnabled() ? { close_tools_available: true } : {}), ...(inboxRulesEnabled() ? { inbox_rules_available: true } : {}) });
+/** The text the screen offers for the holding reply, in the workspace's language. */
+const suggestion = async (tenant: TenantContext) => waitReplyEnabled()
+  ? { wait_reply_available: true, wait_reply_suggestion: getLocaleT(await withTenant(tenant, (tx) => workspaceEmailLocale(tx, tenant.accountId)), 'InboxWaitReply')('suggestion') } : {};
 
 export async function GET() {
   try {
     const ctx = await requireRole('viewer');
-    return NextResponse.json({ settings: await loadInboxSettings(tenantOf(ctx)), ...available() }, { headers });
+    return NextResponse.json({ settings: await loadInboxSettings(tenantOf(ctx)), ...available(), ...await suggestion(tenantOf(ctx)) }, { headers });
   } catch (error) {
     return toErrorResponse(error);
   }
@@ -95,7 +105,7 @@ export async function PUT(request: Request) {
     const saved = await saveInboxSettings(tenantOf(ctx), settings);
     // The public shop shows its dates in the workspace time zone: drop its cached pages.
     revalidateShop(ctx.accountId);
-    return NextResponse.json({ settings: saved, ...available() }, { headers });
+    return NextResponse.json({ settings: saved, ...available(), ...await suggestion(tenantOf(ctx)) }, { headers });
   } catch (error) {
     if (error instanceof InboxSettingsError)
       return NextResponse.json({ error: t(error.code), code: error.code }, { status: 400 });

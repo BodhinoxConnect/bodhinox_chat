@@ -341,9 +341,11 @@ export const INBOX_BEHAVIOUR_KEYS = [
  * v3.0-c: what a settings card leaves out of its PUT unless it is that card's own setting. The away reply
  * mode belongs to the working hours card: sent from another card, a stale 'customer' would undo a saved
  * 'note' and customers would get away messages again. A04: the closing reason mode and the quiet Instagram
- * messages have cards of their own too, and the working hours card leaves them out as well.
+ * messages have cards of their own too, and the working hours card leaves them out as well. So has the holding reply
+ * (WAIT_REPLY_KEYS in lib/inbox/wait-reply-contract.ts, written out here to keep the names in the type).
  */
-export const OWN_CARD_INBOX_KEYS = ['close_reason_mode', 'instagram_quiet_messages'] as const;
+export const OWN_CARD_INBOX_KEYS = ['close_reason_mode', 'instagram_quiet_messages', 'wait_reply_whatsapp_enabled', 'wait_reply_instagram_enabled',
+  'wait_reply_text', 'wait_reply_minutes', 'wait_reply_sooner_when_offline', 'wait_reply_later_in_chat'] as const;
 export const OTHER_CARD_INBOX_KEYS = [...INBOX_BEHAVIOUR_KEYS, 'away_reply_mode', ...OWN_CARD_INBOX_KEYS] as const;
 
 /** v1.1-d: the handoff reminder delay the database check allows (0 = off). */

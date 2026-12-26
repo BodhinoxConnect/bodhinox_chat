@@ -6047,11 +6047,18 @@
   },
   "Validation": {
     "inboxSettings": {
-      "invalid_quiet_messages": "Choisissez les messages Instagram qui n'ouvrent pas de discussion : mentions en story, emoji sur une story, ou publications et reels partagés."
+      "invalid_quiet_messages": "Choisissez les messages Instagram qui n'ouvrent pas de discussion : mentions en story, emoji sur une story, ou publications et reels partagés.",
+      "invalid_wait_reply": "Les options de la réponse d'attente doivent être activées ou désactivées.",
+      "invalid_wait_reply_text": "La réponse d'attente peut contenir de 1 à 300 caractères. N'utilisez pas d'accolades doubles.",
+      "invalid_wait_reply_minutes": "Choisissez un délai d'attente de 5 à 720 minutes.",
+      "wait_reply_incomplete": "Rédigez une réponse d'attente et choisissez un délai avant de l'activer."
     },
     "routingRules": {
       "conditions_masked": "Les numéros de téléphone vous sont masqués : vous ne pouvez pas définir ni modifier la condition de téléphone d'une règle."
     }
+  },
+  "InboxWaitReply": {
+    "suggestion": "Merci pour votre message. Notre équipe vous répondra dès que possible."
   },
   "FindTools": {
     "views": {

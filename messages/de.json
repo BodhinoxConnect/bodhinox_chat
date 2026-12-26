@@ -6047,11 +6047,18 @@
   },
   "Validation": {
     "inboxSettings": {
-      "invalid_quiet_messages": "Wählen Sie, welche Instagram-Nachrichten keinen Chat öffnen: Erwähnungen in Storys, ein Emoji auf eine Story oder geteilte Beiträge und Reels."
+      "invalid_quiet_messages": "Wählen Sie, welche Instagram-Nachrichten keinen Chat öffnen: Erwähnungen in Storys, ein Emoji auf eine Story oder geteilte Beiträge und Reels.",
+      "invalid_wait_reply": "Die Schalter der Warteantwort müssen ein oder aus sein.",
+      "invalid_wait_reply_text": "Die Warteantwort darf 1 bis 300 Zeichen haben. Verwenden Sie keine doppelten geschweiften Klammern.",
+      "invalid_wait_reply_minutes": "Wählen Sie eine Wartezeit von 5 bis 720 Minuten.",
+      "wait_reply_incomplete": "Schreiben Sie eine Warteantwort und wählen Sie eine Wartezeit, bevor Sie sie einschalten."
     },
     "routingRules": {
       "conditions_masked": "Telefonnummern sind für Sie verborgen, daher können Sie die Telefonbedingung einer Regel nicht festlegen oder ändern."
     }
+  },
+  "InboxWaitReply": {
+    "suggestion": "Vielen Dank für Ihre Nachricht. Unser Team antwortet so bald wie möglich."
   },
   "FindTools": {
     "views": {
