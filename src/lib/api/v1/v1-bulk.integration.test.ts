@@ -11,6 +11,7 @@ import { runDataRetentionSweep } from '@/lib/jobs/data-retention';
 import { handleJob } from '@/lib/jobs/handlers';
 import type { Job } from '@/lib/jobs/queue';
 import { runContactErasure } from '@/lib/privacy/contact-erasure';
+import { RATE_LIMITS } from '@/lib/rate-limit';
 import { apiKeyRequest, cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture } from '@/test/tenancy/fixtures';
 import { handleContactsBulkJob } from './bulk-contacts';
 
@@ -167,6 +168,32 @@ describe.skipIf(!databases)('[TEN-01] bulk contact update through the public API
     expect(await q('SELECT 1 FROM tags WHERE account_id=$1 AND lower(name)=lower($2)', [a.accountId, tag('new')])).toHaveLength(1);
     expect(await others()).toEqual(started);
     expect(await q("SELECT 1 FROM contacts WHERE account_id=$1 AND name='Never made'", [a.accountId])).toEqual([]);
+  });
+
+  it("uses only its own workspace's tags: another one's tag of the same name is neither added nor removed", async () => {
+    const key = await newKey(a), mine = await contact(a), theirs = await contact(b), name = `theirs-${theirs.phone}`;
+    const [tag] = await q<{ id: string }>('INSERT INTO tags(account_id,user_id,name) VALUES($1,$2,$3) RETURNING id::text AS id', [b.accountId, b.users.owner.userId, name]);
+    await q('INSERT INTO contact_tags(account_id,contact_id,tag_id) VALUES($1,$2,$3)', [b.accountId, theirs.id, tag.id]);
+    const untouched = async () => [await q('SELECT * FROM tags WHERE account_id=$1 ORDER BY id', [b.accountId]),
+      await q('SELECT contact_id::text AS contact, tag_id::text AS tag FROM contact_tags WHERE account_id=$1 ORDER BY 1, 2', [b.accountId])];
+    const before = await untouched();
+    const carried = () => q<{ account: string; id: string }>('SELECT t.account_id::text AS account, t.id::text AS id FROM contact_tags ct JOIN tags t ON t.id=ct.tag_id WHERE ct.contact_id=$1', [mine.id]);
+    await run(await accept(key, [{ id: mine.id, add_tags: [name] }]));
+    const added = await carried();
+    expect(added).toEqual([{ account: a.accountId, id: expect.any(String) }]);
+    expect(added[0].id).not.toBe(tag.id);
+    await run(await accept(key, [{ id: mine.id, remove_tags: [name] }]));
+    expect(await carried()).toEqual([]);
+    expect(await untouched()).toEqual(before);
+  });
+
+  it('answers 429 to the status route over the limit of the key', async () => {
+    const key = await newKey(a), id = randomUUID();
+    const read = () => GET(apiKeyRequest(key, 'GET', `/api/v1/contacts/bulk/${id}`), params(id));
+    for (let n = 0; n < RATE_LIMITS.publicApi.limit; n++) expect((await read()).status).toBe(404);
+    const limited = await read();
+    expect(limited.status).toBe(429);
+    expect(Number(limited.headers.get('retry-after'))).toBeGreaterThan(0);
   });
 
   it.each(['İstanbul', 'ΠΕΛΑΤΗΣ'])('makes one tag %s for all rows, finds it again and removes it, though JavaScript and PostgreSQL lower its letters differently', async (word) => {
