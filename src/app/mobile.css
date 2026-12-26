@@ -238,7 +238,7 @@
   .studio-main :is([data-slot="card"], .bg-card.rounded-2xl, .bg-card.border.rounded-xl, .bg-grouped-surface.rounded-group):not(button, a, dl *) { border-radius: 26px; }
   .studio-main dl > .rounded-group { border-radius: 20px; }
   /* Every control of a toolbar's second line is 38 tall, so the line reads straight. */
-  [data-slot="segmented-item"]:not([data-wrap]) { height: 32px; min-height: 32px; }
+  [data-slot="segmented-item"]:where(:not([data-wrap])) { height: 32px; min-height: 32px; }
   [data-support-area="contacts.toolbar"] button.rounded-full.border { height: 38px; min-width: 38px; justify-content: center; }
   [data-slot="segmented-control"] > div, [data-slot="segmented-item"], [data-slot="segmented-pill"], [data-slot="tabs-list"][data-variant="default"], [data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"] { border-radius: 999px; }
 

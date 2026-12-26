@@ -586,7 +586,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           console.warn('[worker] broadcast held', { broadcastId, reason: NUMBER_DISCONNECTED_REASON });
           return;
         }
-        failed = true;
+        // The queue tries a failed job again, but never one with an unclear send.
+        failed = !(error instanceof Error && error.name === 'UncertainDispatchError');
         throw error;
       } finally {
         await unlockBroadcastDelivery(accountId, broadcastId);

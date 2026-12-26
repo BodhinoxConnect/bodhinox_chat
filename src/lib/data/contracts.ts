@@ -606,8 +606,6 @@ export function validateWrite(
         'local_start',
         'local_latest',
         'send_after',
-        // The header file a campaign was made with: set at creation.
-        'header_media_url',
         // Personalised campaigns (v3.1-a): set at creation, checked by the worker.
         'missing_value_mode',
         'person_media_kind',
