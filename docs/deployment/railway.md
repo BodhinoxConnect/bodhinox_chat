@@ -2805,7 +2805,7 @@ Edited messages (A04 249): one additive migration, two new variables, `WHATSAPP_
 - **Check:** on a number that is also on the WhatsApp Business app, send a text from a customer phone, then edit it: the chat and the list show the new text, the bubble says "Edited", the unread count stays. Do the same with a DM.
 - **Watch:** unroutable webhooks named `EDIT_NOT_MATCHED` in the platform Health console are WhatsApp edits that matched no message: a few are normal; if every test edit lands there, Meta's fields differ from its reference.
 - **What stays elsewhere until it expires:** the first text in the raw webhook copies, realtime events, webhooks already sent or queued, and backups.
-- **STOP:** a message edited into a stop word before it was processed gets the workspace's normal single STOP confirmation; one edited later records the opt-out without an answer.
+- **STOP:** a message edited into a stop word before it was processed gets the workspace's normal single STOP confirmation; one edited later records the opt-out without an answer. While the START of the same message is being processed, the edit waits about 15 seconds at a time; that is not an error and spends no attempt.
 - **Rollback:** unset the variable on both services, in any order: waiting edits are dropped. Before going back to an older release, wait until no `inbox.message_edit_retry` job is pending. Changed texts and the mark stay. No migration rollback.
 
 Clear messages and Delete chat (A01 225): ten additive migrations. One new variable, `INBOX_CHAT_DELETE_ENABLED` (off), and one new worker job, `inbox.chat_delete`.

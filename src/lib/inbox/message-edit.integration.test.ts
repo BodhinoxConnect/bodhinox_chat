@@ -7,10 +7,18 @@ import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma
 import { withTenant } from '@/lib/db/tenant';
 import { encrypt } from '@/lib/whatsapp/encryption';
 
-const h = vi.hoisted(() => ({ hook: vi.fn(async () => {}) }));
+const h = vi.hoisted(() => ({ hook: vi.fn(async () => {}), stop: vi.fn(async (record: () => Promise<void>) => record()) }));
 vi.mock('@/lib/webhooks/deliver', () => ({ dispatchWebhookEvent: h.hook }));
+/** h.stop: what happens around the moment an edit's opt-out is recorded. */
+vi.mock('@/lib/whatsapp/inbound-actions', async (original) => {
+  const real = await original<typeof import('@/lib/whatsapp/inbound-actions')>();
+  return { ...real, recordEditedStop: (...args: Parameters<typeof real.recordEditedStop>) => h.stop(() => real.recordEditedStop(...args)) };
+});
 
 import { finishJob, claimJob, type Job } from '@/lib/jobs/queue';
+import { setInstagramConsentByMember } from '@/lib/contacts/instagram-member-consent';
+import { setWhatsAppConsent } from '@/lib/contacts/whatsapp-consent';
+import { resolveNeedsReview } from '@/lib/needs-review/review';
 import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { processInboundActions } from '@/lib/whatsapp/inbound-actions';
 import type { MessageActionsPayload } from '@/lib/whatsapp/ingest';
@@ -54,8 +62,7 @@ async function line(accountId: string, userId: string): Promise<Line> {
 const wa = (to: Line, from: string, message: Record<string, unknown>) => processWebhook({ entry: [{ id: '123', changes: [{ field: 'messages', value: {
   messaging_product: 'whatsapp', metadata: { phone_number_id: to.phoneNumberId, display_phone_number: '15550001111' },
   contacts: [{ wa_id: from, profile: { name: 'Edit test' } }], messages: [{ from, id: next('wamid.'), timestamp: ago(60), ...message }] } }] }] } as unknown as Parameters<typeof processWebhook>[0]);
-async function written(to: Line, from: string, body: string, seconds = 60) {
-  const id = next('wamid.w');
+async function written(to: Line, from: string, body: string, seconds = 60, id = next('wamid.w')) {
   await wa(to, from, { id, type: 'text', text: { body }, timestamp: ago(seconds) });
   return id;
 }
@@ -96,6 +103,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('messages the customer edite
     for (const [key, value] of Object.entries({ INSTAGRAM_ENABLED: 'true', INSTAGRAM_APP_ID: '123456', INSTAGRAM_APP_SECRET: 'test-only-secret', INSTAGRAM_WEBHOOK_VERIFY_TOKEN: 'test-only-verify',
       APP_URL: 'https://app.example.test', WHATSAPP_MESSAGE_EDIT_ENABLED: 'true', INSTAGRAM_MESSAGE_EDIT_ENABLED: 'true', WHATSAPP_MESSAGE_DELETE_ENABLED: 'true' })) vi.stubEnv(key, value);
     h.hook.mockClear();
+    h.stop.mockReset().mockImplementation((record) => record());
     await q('DELETE FROM jobs WHERE tenant_id=ANY($1::uuid[])', [[A, B]]);
     await q("DELETE FROM whatsapp_unroutable_webhooks WHERE event='EDIT_NOT_MATCHED'");
   });
@@ -347,14 +355,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('messages the customer edite
     expect((await contactOf(id)).opted_out_at).toBeInstanceOf(Date);
   });
 
-  /** One customer on each channel: a first message, edits of it, and whether the contact is opted out there. */
+  /** One customer on each channel: a message, edits of it (a higher number is a newer edit), the opt-out there and how the team lifts it. */
   const channels = [
-    ['WhatsApp', () => { const from = next('9197'); return { write: (text: string) => written(a1, from, text), edit: (id: string, text: string, number: number) => waEdit(a1, from, id, text, 40 - number), column: 'opted_out_at' }; }],
-    ['Instagram', () => { const igsid = next('6'); return { write: async (text: string) => { const mid = next('mid-c'); await ig(igA, igsid, { message: { mid, text } }); return mid; },
-      edit: (id: string, text: string, number: number) => igEdit(igA, igsid, id, text, number), column: 'instagram_opted_out_at' }; }],
+    ['WhatsApp', () => { const from = next('9197'); return { write: (text: string, seconds = 60, id?: string) => written(a1, from, text, seconds, id), edit: (id: string, text: string, number: number) => waEdit(a1, from, id, text, 40 - number), column: 'opted_out_at',
+      lift: (contactId: string) => setWhatsAppConsent({ accountId: A, userId: userA, role: 'owner' }, contactId, 'cleared') }; }],
+    ['Instagram', () => { const igsid = next('6'); return { write: async (text: string, seconds = 60, mid = next('mid-c')) => { await ig(igA, igsid, { message: { mid, text } }, Number(ago(seconds)) * 1000); return mid; },
+      edit: (id: string, text: string, number: number) => igEdit(igA, igsid, id, text, number, Number(ago(40 - number)) * 1000), column: 'instagram_opted_out_at',
+      lift: (contactId: string) => setInstagramConsentByMember({ accountId: A, userId: userA, role: 'owner' }, contactId, 'opted_in') }; }],
   ] as const;
+  const out = async (id: string, column: string) => (await contactOf(id))[column] !== null;
+  const settle = async (id: string, status: string) => q('UPDATE jobs SET status=$2 WHERE id=$1', [(await arrival(id)).id, status]);
+  /** The arrival job as the worker runs it: with the text it claimed. */
+  const finish = async (id: string, payload?: MessageActionsPayload) => { await processInboundActions(payload ?? (await arrival(id)).payload as MessageActionsPayload); await settle(id, 'done'); };
+  const retry = async (index = 0, last = false) => handleMessageEditRetryJob(A, (await retries())[index].payload, last);
   describe.each(channels)('%s: the first message is still waiting to be processed', (_name, customer) => {
-    const out = async (id: string, column: string) => (await contactOf(id))[column] !== null;
     it.each([[['Stop please']], [['Call me', 'Tomorrow']], [['START']], [['START', 'Tomorrow']]])('STOP edited to %j still opts out', async (texts) => {
       const c = customer(), id = await c.write('STOP');
       for (const [i, text] of texts.entries()) await c.edit(id, text, i + 1);
@@ -388,6 +402,116 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('messages the customer edite
           expect((await arrival(id)).payload, text).toMatchObject({ contentText: null });
         }
       }
+    });
+    it('a failed job is not finished: its STOP stays, or a new one goes in, for the copy Needs review runs', async () => {
+      for (const texts of [['STOP', 'Stop please', 'Tomorrow'], ['hello', 'STOP', 'Tomorrow']]) {
+        const c = customer(), id = await c.write(texts[0]), job = await arrival(id);
+        await settle(id, 'failed');
+        for (const [i, text] of texts.slice(1).entries()) await c.edit(id, text, i + 1);
+        expect((await arrival(id)).payload).toMatchObject({ contentText: 'STOP' });
+        const [intent] = await q("INSERT INTO outbound_intents(account_id,idempotency_key,status,job_id) VALUES($1,$2,'unknown',$3) RETURNING id", [A, `${A}:consent:${(await row(id)).id}:opt_out`, job.id]);
+        expect(await resolveNeedsReview({ accountId: A, userId: userA, role: 'owner' }, intent.id, 'not_sent')).toMatchObject({ requeued: true });
+        const copy = await one('SELECT payload FROM jobs WHERE dedupe_key=$1', [`needs-review:${intent.id}`]);
+        await processInboundActions(copy.payload);
+        expect(await out(id, c.column)).toBe(true);
+        await q('DELETE FROM outbound_intents WHERE id=$1', [intent.id]);
+      }
+    });
+  });
+
+  describe.each(channels)('%s: a STOP is never lost', (_name, customer) => {
+    it('START edited to STOP before it is stored: the START that arrives and runs in between does not win', async () => {
+      const c = customer(), known = await c.write('hello'), id = next('mid-late');
+      await c.edit(id, 'STOP', 1);
+      expect(await out(known, c.column)).toBe(true);
+      expect((await retries())[0].payload).toMatchObject({ stopped: true });
+      await c.write('START', 60, id);
+      await finish(id);
+      expect(await out(id, c.column)).toBe(false);
+      await retry();
+      expect(await out(id, c.column)).toBe(true);
+      expect((await row(id)).content_text).toBe('STOP');
+      expect((await arrival(id)).payload.contentText).toBeNull();
+    });
+
+    it('the same with a newer edit after the STOP that is tried first', async () => {
+      const c = customer(), known = await c.write('hello'), id = next('mid-late');
+      await c.edit(id, 'STOP', 1);
+      await c.edit(id, 'Thanks', 2);
+      await c.write('START', 60, id);
+      await finish(id);
+      await retry(1);
+      await retry(0);
+      expect((await row(id)).content_text).toBe('Thanks');
+      expect(await out(known, c.column)).toBe(true);
+    });
+
+    it('while the START is being processed the edit waits, however often it is tried, and then opts out', async () => {
+      const c = customer(), id = await c.write('START'), claimed = (await arrival(id)).payload as MessageActionsPayload;
+      await settle(id, 'running');
+      await c.edit(id, 'STOP', 1);
+      await untouched(id, 'START');
+      expect(await out(id, c.column)).toBe(true);
+      // Held: it goes back to the queue without spending an attempt, also on its last one.
+      for (const last of [false, true]) await expect(retry(0, last)).rejects.toMatchObject({ name: 'JobHeldError' });
+      expect((await retries())[0].payload.text).toBe('STOP');
+      await finish(id, claimed);
+      expect(await out(id, c.column)).toBe(false);
+      await retry();
+      expect(await out(id, c.column)).toBe(true);
+      expect((await row(id)).content_text).toBe('STOP');
+      expect((await retries())[0].payload).not.toHaveProperty('text');
+    });
+
+    it('a START processed between the opt-out and the new text; after a crash there the repeated notice opts out', async () => {
+      for (const crash of [false, true]) {
+        const c = customer(), id = await c.write('START');
+        h.stop.mockImplementationOnce(async (record) => { await record(); await finish(id); });
+        if (crash) {
+          h.stop.mockRejectedValueOnce(new Error('worker died'));
+          await expect(c.edit(id, 'STOP', 1)).rejects.toThrow();
+          expect(await out(id, c.column)).toBe(false);
+        }
+        await c.edit(id, 'STOP', 1);
+        expect((await row(id)).content_text).toBe('STOP');
+        expect(await out(id, c.column)).toBe(true);
+      }
+    });
+
+    it('a STOP that a newer edit overtook still opts out, also when a START sent before it was processed later', async () => {
+      const c = customer(), id = await c.write('hello');
+      await c.edit(id, 'Thanks', 2);
+      await finish(await c.write('START', 50));
+      // Edited into START: no opt-in.
+      await c.edit(await c.write('hi', 20), 'START', 35);
+      await c.edit(id, 'STOP', 1);
+      expect((await row(id)).content_text).toBe('Thanks');
+      expect(await out(id, c.column)).toBe(true);
+    });
+
+    it('a STOP that a newer edit overtook replaces a START that is still waiting', async () => {
+      const c = customer(), id = await c.write('START');
+      await c.edit(id, 'Thanks', 2);
+      await c.edit(id, 'STOP', 1);
+      expect((await row(id)).content_text).toBe('Thanks');
+      await finish(id);
+      expect(await out(id, c.column)).toBe(true);
+    });
+
+    it('but never undoes a START sent after it, or an opt-out the team lifted since', async () => {
+      const c = customer(), id = await c.write('hello');
+      await c.edit(id, 'Thanks', 2);
+      await finish(await c.write('START', 10));
+      await c.edit(id, 'STOP', 1);
+      expect(await out(id, c.column)).toBe(false);
+
+      const d = customer(), other = await d.write('hello');
+      await d.edit(other, 'STOP', 1);
+      await d.edit(other, 'Thanks', 2);
+      await d.lift((await contactOf(other)).id);
+      expect(await out(other, d.column)).toBe(false);
+      await d.edit(other, 'STOP', 1);
+      expect(await out(other, d.column)).toBe(false);
     });
   });
 
