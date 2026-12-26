@@ -19,8 +19,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NODE_KEY_MAX = 200;
 
 export interface FlowVersionFigures extends Omit<FlowStats, 'dropOff'> {
-  /** A person replied while the run waited (status paused_by_agent). */
-  pausedByAgent: number;
   /** The version's id, or NO_VERSION. */
   id: string;
   version: number | null;

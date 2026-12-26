@@ -25362,6 +25362,7 @@
       "handed_off": "Handed to a person",
       "timed_out": "Timed out",
       "cancelled": "Cancelled",
+      "stopped_by_reply": "Stopped: a person replied",
       "still_active": "Still active",
       "completion_rate_pct": "Completion rate",
       "templates_used": "Templates used",

@@ -23662,6 +23662,7 @@
       "handed_off": "একজন ব্যক্তিকে হস্তান্তর",
       "timed_out": "টাইমআউট হয়েছে",
       "cancelled": "বাতিল হয়েছে",
+      "stopped_by_reply": "থেমেছে: একজন মানুষ উত্তর দিয়েছেন",
       "still_active": "এখনও চালু",
       "completion_rate_pct": "সম্পূর্ণ হওয়ার হার",
       "templates_used": "ব্যবহৃত টেমপ্লেট",

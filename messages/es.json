@@ -25362,6 +25362,7 @@
       "handed_off": "Pasadas a una persona",
       "timed_out": "Tiempo agotado",
       "cancelled": "Canceladas",
+      "stopped_by_reply": "Detenidas: respondió una persona",
       "still_active": "Aún activas",
       "completion_rate_pct": "Tasa de finalización",
       "templates_used": "Plantillas usadas",

@@ -23662,6 +23662,7 @@
       "handed_off": "వ్యక్తికి అప్పగించారు",
       "timed_out": "టైమ్‌అవుట్ అయినవి",
       "cancelled": "రద్దయినవి",
+      "stopped_by_reply": "ఆగినవి: ఒక వ్యక్తి సమాధానం ఇచ్చారు",
       "still_active": "ఇంకా యాక్టివ్",
       "completion_rate_pct": "పూర్తి రేటు",
       "templates_used": "వాడిన టెంప్లేట్‌లు",

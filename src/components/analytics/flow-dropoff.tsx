@@ -13,7 +13,6 @@ import { DataTable, ReportState } from './shared';
 
 /** Drop-off rows drawn before "Show all"; the table lists all of them. */
 const CHART_ROWS = 12;
-const OUTCOMES = FLOW_OUTCOMES.filter((key): key is Exclude<(typeof FLOW_OUTCOMES)[number], 'pausedByAgent'> => key !== 'pausedByAgent');
 
 export function FlowDropOff({
   stats,
@@ -66,7 +65,7 @@ export function FlowDropOff({
           {stats && (
             <div className="space-y-5">
               <MetricStrip bare label={t('title')}
-                items={OUTCOMES.map((key) => ({ key, label: t(`outcome.${key}`), value: format.number(stats[key]) }))} />
+                items={FLOW_OUTCOMES.map((key) => ({ key, label: t(`outcome.${key}`), value: format.number(stats[key]) }))} />
               {stats.dropOff.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t('noDropOff')}</p>
               ) : (

@@ -23662,6 +23662,7 @@
       "handed_off": "व्यक्तीकडे सोपवले",
       "timed_out": "टाइमआउट झाले",
       "cancelled": "रद्द केले",
+      "stopped_by_reply": "थांबले: एका व्यक्तीने उत्तर दिले",
       "still_active": "अजून सक्रिय",
       "completion_rate_pct": "पूर्ण होण्याचा दर",
       "templates_used": "वापरलेले टेम्पलेट",

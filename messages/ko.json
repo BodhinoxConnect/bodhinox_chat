@@ -25362,6 +25362,7 @@
       "handed_off": "사람에게 인계",
       "timed_out": "시간 초과",
       "cancelled": "취소됨",
+      "stopped_by_reply": "중단됨: 담당자가 답장함",
       "still_active": "진행 중",
       "completion_rate_pct": "완료율",
       "templates_used": "사용한 템플릿",

@@ -23633,6 +23633,7 @@
       "handed_off": "किसी व्यक्ति को सौंपा गया",
       "timed_out": "समय खत्म हुआ",
       "cancelled": "रद्द किया गया",
+      "stopped_by_reply": "रुके: किसी व्यक्ति ने जवाब दिया",
       "still_active": "अभी चल रहे हैं",
       "completion_rate_pct": "पूरा होने की दर",
       "templates_used": "इस्तेमाल हुए टेम्पलेट",

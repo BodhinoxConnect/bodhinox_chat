@@ -380,6 +380,8 @@ export interface FlowStats {
   completed: number;
   handedOff: number;
   timedOut: number;
+  /** A person replied while the run waited (status paused_by_agent). */
+  pausedByAgent: number;
   failed: number;
   cancelled: number;
   active: number;
@@ -429,6 +431,7 @@ export async function flowStats(tx: TenantTransaction, accountId: string, range:
     SELECT json_build_object(
       'started', count(*), 'completed', count(*) FILTER (WHERE status='completed'),
       'handedOff', count(*) FILTER (WHERE status='handed_off'), 'timedOut', count(*) FILTER (WHERE status='timed_out'),
+      'pausedByAgent', count(*) FILTER (WHERE status='paused_by_agent'),
       'failed', count(*) FILTER (WHERE status='failed'), 'cancelled', count(*) FILTER (WHERE status='cancelled'),
       'active', count(*) FILTER (WHERE status='active'),
       'dropOff', COALESCE((SELECT json_agg(json_build_object('flowId', flow_id, 'nodeKey', node_key, 'nodeType', node_type, 'runs', runs)
