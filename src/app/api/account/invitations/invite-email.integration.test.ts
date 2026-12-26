@@ -94,7 +94,7 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01] invite by email (A03 202, real
     expect([await invites(), mails()]).toEqual([[], []]);
   });
 
-  it.each([['', undefined], [null, undefined]])('without an address (%j) answers as before', async (value) => {
+  it.each(['', null])('without an address (%j) answers as before', async (value) => {
     const res = await invite({ send_to_email: value });
     expect(res.status).toBe(201);
     expect(Object.keys(res.body).sort()).toEqual(['expiresInDays', 'invitation', 'token', 'url']);

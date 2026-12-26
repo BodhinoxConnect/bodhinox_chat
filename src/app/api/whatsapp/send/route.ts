@@ -186,7 +186,7 @@ export async function POST(request: Request) {
 
     // A03 (235): the name customers see above a text this member wrote, read here and never from the browser. Asked for only
     // once the chat is known to be a WhatsApp one, and before a chat is opened. A forwarded text is not theirs: no name.
-    let senderName: string | null = null
+    let senderName = null as string | null
     const nameRefusal = async () => {
       if (message_type !== 'text' || forwarding || typeof content_text !== 'string' || !teamToolsEnabled()) return null
       senderName = (await getCustomerName({ accountId, userId, role })).sent_name
