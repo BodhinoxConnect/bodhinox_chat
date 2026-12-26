@@ -29,8 +29,8 @@ it('one form for one number, and none for what cannot be phoned back', () => {
 });
 
 it('a typed number has its country code; a digit too many or too few is refused unless the caller asks otherwise', () => {
-  expect(['+91 90000-12345', '0091 9000012345', '+91 (0) 90000 12345', '+65 9123 4567', '+49 30 123456'].map((typed) => typedDncNumber(typed))).toEqual([NUMBER, NUMBER, NUMBER, '6591234567', '4930123456']);
-  expect(['90000 12345', NUMBER, '09000012345', '+', '+12345', '+44 (0)20 7946 0958', '+44 ( 0 ) 20 7946 0958', '+91 90000 1234', '+91 90000 123456', 'x'].map((typed) => typedDncNumber(typed)).filter(Boolean)).toEqual([]);
+  expect(['+91 90000-12345', '0091 9000012345', '+91 (0) 90000 12345', '\u202a+91\u00a090000\u201112345\u202c', '+91\u200b 90000\u201312345', '+65 9123 4567', '+49 30 123456'].map((typed) => typedDncNumber(typed))).toEqual([NUMBER, NUMBER, NUMBER, NUMBER, NUMBER, '6591234567', '4930123456']);
+  expect(['90000 12345', NUMBER, '09000012345', '+', '+12345', '+44 (0)20 7946 0958', '+44 ( 0 ) 20 7946 0958', '+44 (\u200b0) 20 7946 0958', '+91 90000 1234', '+91 90000 123456', 'x'].map((typed) => typedDncNumber(typed)).filter(Boolean)).toEqual([]);
   expect(['+91 90000 1234', '90000 12345', '+44 (0)20 7946 0958'].map((typed) => typedDncNumber(typed, false))).toEqual(['91900001234', null, null]);
 });
 

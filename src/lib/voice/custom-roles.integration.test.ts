@@ -40,6 +40,7 @@ describe.skipIf(!fixtureDatabaseUrls())('AI calls with a custom role, on Postgre
   const list = () => call(() => import('@/app/api/calls/route'), '/api/calls?include=voice');
   const settings = (body?: unknown) => call(() => import('@/app/api/voice/settings/route'), '/api/voice/settings', {}, body ? 'PUT' : 'GET', body);
   const names = (body?: unknown) => call(() => import('@/app/api/voice/words/route'), '/api/voice/words', {}, body ? 'PUT' : 'GET', body);
+  const dnc = () => call(() => import('@/app/api/voice/dnc/route'), '/api/voice/dnc');
   const lines = () => call(() => import('@/app/api/voice/lines/route'), '/api/voice/lines');
   const profile = () => call(() => import('@/app/api/voice/agents/[id]/profile/route'), `/api/voice/agents/${a.agentId}/profile`, { id: a.agentId });
   const newCall = async (conversation: string | null) => {
@@ -67,6 +68,19 @@ describe.skipIf(!fixtureDatabaseUrls())('AI calls with a custom role, on Postgre
     await closeFixture();
     await disconnectDatabases();
   }, 60_000);
+
+  it('the do-not-call list shows the numbers to an admin, and none in full without contacts', async () => {
+    vi.stubEnv('VOICE_LINES_ENABLED', 'true');
+    await q("INSERT INTO voice_dnc_entries(account_id,phone_number,source,call_id) VALUES($1,$2,'voice',$3)", [a.accountId, PHONE, unknownCall]);
+    await give('admin', { calls: 'admin', chats: 'admin', contacts: 'admin' });
+    expect(await dnc()).toMatchObject({ status: 200, text: expect.stringContaining(PHONE) });
+    await give('admin', { calls: 'admin', chats: 'admin', contacts: 'none' });
+    const masked = await dnc();
+    expect(masked.status).toBe(200);
+    expect(JSON.parse(masked.text)).toMatchObject({ total: 1, items: [{ source: 'voice', call_id: unknownCall, phone_number: expect.any(String) }] });
+    expect(masked.text.replace(/[^0-9a-z]/gi, '')).not.toContain(PHONE.slice(2));
+    await q('DELETE FROM voice_dnc_entries WHERE account_id=$1', [a.accountId]);
+  });
 
   it('gives a call and its words with Use on calls and the feature, and refuses them without', async () => {
     const access = { calls: 'agent', chats: 'agent', contacts: 'viewer' } as const;
