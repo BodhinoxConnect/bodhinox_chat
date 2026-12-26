@@ -32,7 +32,7 @@ import { showCustomerTyping } from './customer-typing';
 import { loadForwardContent } from './forward-source';
 import { parseListQuery } from './inbox-filters';
 import { conversationVisibleSql } from './inbox-scope';
-import { listMuted, setMemberState } from './member-state';
+import { listMuted } from './member-state';
 import { searchInboxMessages } from './search';
 import { listStars, parseStarsQuery } from './stars';
 
