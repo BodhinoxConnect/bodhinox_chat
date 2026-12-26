@@ -18,6 +18,7 @@ import { anyCrmAvailable } from '@/lib/integrations/crm/registry';
 import { igCommentCatchupEnabled, instagramEnabled } from '@/lib/instagram/config';
 import { instagramOrderFlowsEnabled } from '@/lib/flows/instagram-orders-flag';
 import { automationDoctorEnabled } from '@/lib/automations/doctor/flag';
+import { salesReportsEnabled } from '@/lib/analytics/sales-config';
 import { tasksOnLeadsEnabled } from '@/lib/tasks/flag';
 import { customerTicketsEnabled } from '@/lib/customer-tickets/flag';
 import { chatDeleteEnabled } from '@/lib/inbox/chat-delete';
@@ -68,6 +69,8 @@ export interface WorkspaceChannels {
   tasks?: true;
   /** v2.2-d: present only while CUSTOMER_TICKETS_ENABLED is on; the contact panel then lists tickets and a message can open one. */
   tickets?: true;
+  /** Backlog 319: present only while SALES_REPORTS_ENABLED is on; Analytics then has the Sales tab. */
+  salesReports?: true;
   /** Backlog 348: present only while PAYMENT_EVENT_TRIGGERS_ENABLED is on; the trigger pickers and the webhook settings then offer the two payment events. */
   paymentEvents?: true;
   /** Backlog 339: present only while INSTAGRAM_ORDER_FLOWS_ENABLED (and INSTAGRAM_ENABLED) is on; Instagram flows then offer the order and payment triggers. */
@@ -184,7 +187,7 @@ export async function getWorkspaceChannels(tx: TenantTransaction, accountId: str
   env: Record<string, string | undefined> = process.env): Promise<WorkspaceChannels> {
   const facts = await readChannelFacts(tx, accountId, env);
   const state: WorkspaceChannels = { ...effectiveChannels(facts), ...(tasksOnLeadsEnabled(env) ? { tasks: true } : {}),
-    ...(customerTicketsEnabled(env) ? { tickets: true } : {}), ...(paymentEventTriggersEnabled(env) ? { paymentEvents: true } : {}),
+    ...(customerTicketsEnabled(env) ? { tickets: true } : {}), ...(salesReportsEnabled(env) ? { salesReports: true } : {}), ...(paymentEventTriggersEnabled(env) ? { paymentEvents: true } : {}),
     ...(automationDoctorEnabled(env) ? { automationHealth: true } : {}), ...(anyCrmAvailable(env) ? { crm: true } : {}),
     ...(hideMessagesEnabled(env) ? { hideMessages: true } : {}), ...(chatDeleteEnabled(env) ? { chatDelete: true } : {}), ...(igCommentCatchupEnabled(env) ? { commentCatchup: true } : {}),
     ...(chatToolsEnabled(env) ? { chatTools: true } : {}), ...(forwardEnabled(env) ? { forwardMessages: true } : {}),

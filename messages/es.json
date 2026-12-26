@@ -21145,6 +21145,10 @@
         "custom": {
           "title": "Mis paneles",
           "description": "Crea tus propios gráficos con tus cifras."
+        },
+        "sales": {
+          "title": "Ventas",
+          "description": "Lo que vendió cada persona y hasta dónde llegaron los leads."
         }
       },
       "overview": {
@@ -22511,6 +22515,41 @@
         "increase": "Aumento",
         "decrease": "Disminución"
       }
+    },
+    "sales": {
+      "pipeline": "Pipeline",
+      "won": "Leads ganados",
+      "value": "Valor ganado",
+      "valueNote": "Valor de los leads, no dinero recibido",
+      "valueIn": "Valor ({currency})",
+      "lost": "Leads perdidos",
+      "winRate": "Tasa de éxito",
+      "own": "Ves tus propios leads ganados y perdidos. Los propietarios y administradores ven los de todos.",
+      "peopleTitle": "Ganados por persona",
+      "peopleSub": "Leads cerrados en este período, para la persona que tiene el lead ahora",
+      "peopleEmpty": "No se ganó ni se perdió ningún lead en este período",
+      "unassigned": "Sin asignar",
+      "former": "Personas que se fueron",
+      "funnelTitle": "Hasta dónde llegaron los leads",
+      "funnelSub": "Leads creados en este período y cuántos estuvieron en cada etapa",
+      "funnelEmpty": "No se creó ningún lead en este período",
+      "created": "Leads creados",
+      "ofCreated": "{percent} de los leads creados",
+      "unknown": "Sin datos",
+      "unknownNote": "{count, plural, one {# lead sin datos} many {# leads sin datos} other {# leads sin datos}}: falta el historial de etapas o está incompleto. Los cambios de etapa se guardan 400 días.",
+      "deletedStage": "Etapa eliminada",
+      "timeTitle": "Tiempo en cada etapa",
+      "timeSub": "El valor medio de los leads que avanzaron. Los que siguen en la etapa, o se cerraron en ella, se cuentan aparte.",
+      "stage": "Etapa",
+      "reached": "Estuvieron aquí",
+      "moved": "Avanzaron",
+      "time": "Tiempo habitual",
+      "timeSeconds": "Tiempo habitual (segundos)",
+      "openHere": "Abiertos aquí",
+      "closedHere": "Cerrados aquí",
+      "noPipeline": "Aún no hay pipeline",
+      "noPipelineHint": "Crea un pipeline en Leads para ver aquí sus cifras.",
+      "tooMany": "Demasiados leads para un solo informe. Elige un período más corto."
     }
   },
   "Ads": {

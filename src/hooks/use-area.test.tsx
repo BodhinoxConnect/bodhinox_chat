@@ -63,6 +63,10 @@ it('changes nothing without a custom role, in any area', () => {
   const Open = () => { const { limited, isOpen } = useAreaAccess(); return <>{`${limited} ${isOpen('/commerce/orders')} ${isOpen('/inbox')}`}</>; };
   expect(render('viewer', null, <Open />)).toBe('false true true');
   expect(render('viewer', CUSTOM, <Open />)).toBe('true false true');
+  // The Sales report shows leads too: Reports alone does not open it.
+  const Sales = () => <>{String(useAreaAccess().isOpen('/analytics/sales'))}</>;
+  const withDeals = (deals: AccountRole | null) => ({ ...CUSTOM, levels: { reports: 'viewer' as const, deals } });
+  expect([null, 'viewer' as const].map((deals) => render('viewer', withDeals(deals), <Sales />))).toEqual(['false', 'true']);
 });
 
 it('still answers no while the profile loads', () => {

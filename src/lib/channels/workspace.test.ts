@@ -273,6 +273,12 @@ describe('website chat state (V1.2, WEBCHAT_ENABLED)', () => {
     expect(on).not.toHaveProperty('tasks');
   });
 
+  it('adds salesReports: true only while SALES_REPORTS_ENABLED is exactly "true" (backlog 319)', async () => {
+    for (const env of [{}, { SALES_REPORTS_ENABLED: '1' }])
+      expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, env)).not.toHaveProperty('salesReports');
+    expect((await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { SALES_REPORTS_ENABLED: 'true' })).salesReports).toBe(true);
+  });
+
   it('reports availability by plan while the switch is on', async () => {
     const env = { WEBCHAT_ENABLED: 'true' };
     h.webchatFeature = true;

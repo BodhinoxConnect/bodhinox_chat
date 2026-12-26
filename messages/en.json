@@ -21145,6 +21145,10 @@
         "custom": {
           "title": "My dashboards",
           "description": "Build your own charts from your figures."
+        },
+        "sales": {
+          "title": "Sales",
+          "description": "What each person sold and how far leads got."
         }
       },
       "overview": {
@@ -22511,6 +22515,41 @@
         "increase": "Increase",
         "decrease": "Decrease"
       }
+    },
+    "sales": {
+      "pipeline": "Pipeline",
+      "won": "Leads won",
+      "value": "Value won",
+      "valueNote": "Value of the leads, not money received",
+      "valueIn": "Value ({currency})",
+      "lost": "Leads lost",
+      "winRate": "Win rate",
+      "own": "You see your own won and lost leads. Owners and admins see everyone.",
+      "peopleTitle": "Won by person",
+      "peopleSub": "Leads closed in this period, for the person who has the lead now",
+      "peopleEmpty": "No leads were won or lost in this period",
+      "unassigned": "Unassigned",
+      "former": "People who left",
+      "funnelTitle": "How far leads got",
+      "funnelSub": "Leads created in this period, and how many were in each stage",
+      "funnelEmpty": "No leads were created in this period",
+      "created": "Leads created",
+      "ofCreated": "{percent} of leads created",
+      "unknown": "Not known",
+      "unknownNote": "{count, plural, one {# lead is} other {# leads are}} not known: the stage history is missing or incomplete. Stage moves are kept for 400 days.",
+      "deletedStage": "Deleted stage",
+      "timeTitle": "Time in each stage",
+      "timeSub": "The middle value for leads that moved on. Leads still in the stage, or closed in it, are counted apart.",
+      "stage": "Stage",
+      "reached": "Were here",
+      "moved": "Moved on",
+      "time": "Typical time",
+      "timeSeconds": "Typical time (seconds)",
+      "openHere": "Open here",
+      "closedHere": "Closed here",
+      "noPipeline": "No pipeline yet",
+      "noPipelineHint": "Create a pipeline under Leads to see its figures here.",
+      "tooMany": "Too many leads for one report. Choose a shorter period."
     }
   },
   "Ads": {
