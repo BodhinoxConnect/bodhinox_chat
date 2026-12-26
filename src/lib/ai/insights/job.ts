@@ -107,7 +107,7 @@ export async function handleInsightRunJob(
       const timezone = await workspaceTimezone(tx, accountId);
       const range = parseRange({ preset: 'custom', from: claimed.range_from, to: claimed.range_to, bucket: 'day' }, timezone);
       const createdDay = await accountCreatedDay(tx, accountId, timezone);
-      const result = await computeInsight(tx, accountId, key, range);
+      const result = await computeInsight(tx, accountId, key, range, { userId: claimed.requested_by, role });
       return { range, createdDay, today: localDay(new Date(), timezone), result };
     }, prisma);
     const { range, createdDay, today, result } = computed;

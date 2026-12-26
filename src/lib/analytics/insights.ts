@@ -28,6 +28,7 @@ import type { TenantTransaction } from '@/lib/db/tenant';
 import { notSpamSql } from '@/lib/inbox/spam/config';
 import { agentOf, AnalyticsInputError, resolvedAgentOf } from './queries';
 import { firstRepliesSql } from './first-reply';
+import { memberFiguresVisible } from './member-figures';
 import { replyOpenTimesEnabled } from './reply-time-config';
 import { bucketKeys, localDay, type AnalyticsRange } from './range';
 
@@ -469,8 +470,8 @@ export interface TeamMemberRow extends Omit<GroupRow, 'key'> {
 const ONLINE_WITHIN_SECONDS = 75;
 
 /**
- * Every member of the workspace with their figures for the range (zeros when
- * idle) and live presence. Name, role and presence only; no email.
+ * Every member of the workspace (whose figures the reader may see, member-figures.ts) with
+ * their figures for the range (zeros when idle) and live presence. Name, role and presence only; no email.
  */
 export async function teamStats(tx: TenantTransaction, accountId: string, range: AnalyticsRange,
   filters: InsightFilters = {}): Promise<TeamMemberRow[]> {
@@ -481,7 +482,7 @@ export async function teamStats(tx: TenantTransaction, accountId: string, range:
     FROM account_memberships am
     LEFT JOIN profiles p ON p.user_id=am.user_id
     LEFT JOIN member_presence mp ON mp.account_id=am.account_id AND mp.user_id=am.user_id
-    WHERE am.account_id=${accountId}::uuid
+    WHERE am.account_id=${accountId}::uuid AND ${memberFiguresVisible('am.user_id')}
     ORDER BY p.full_name NULLS LAST, am.user_id`);
   const byMember = new Map(rows.map((r) => [r.key.toLowerCase(), r]));
   return members.map((m) => {
@@ -498,7 +499,7 @@ export async function teamFirstReply(tx: TenantTransaction, accountId: string, r
   const rows = await tx.$queryRaw<{ total: GroupRow[] }[]>(Prisma.sql`
     WITH ${factsSql(accountId, range, filters, true, ['frt'])}
     SELECT ${groupedJson(accountId, null, range, Prisma.sql`${channelWhere(filters)}
-      AND f.member IN (SELECT user_id FROM account_memberships WHERE account_id=${accountId}::uuid)`)} AS total`);
+      AND f.member IN (SELECT user_id FROM account_memberships WHERE account_id=${accountId}::uuid) AND ${memberFiguresVisible('f.member')}`)} AS total`);
   return rows[0]?.total[0]?.frtMedian ?? null;
 }
 
@@ -509,13 +510,13 @@ export interface MemberDetail {
   totals: GroupRow;
 }
 
-/** One member's figures over time and by channel. 404-style null when they are not a member. */
+/** One member's figures over time and by channel. 404-style null when they are not a member, or not for the reader (member-figures.ts). */
 export async function memberDetail(tx: TenantTransaction, accountId: string, range: AnalyticsRange, memberId: string,
   filters: InsightFilters = {}): Promise<MemberDetail | null> {
   assertFilters(filters);
   if (!UUID.test(memberId)) throw new AnalyticsInputError('Invalid member');
   const member = await tx.$queryRaw<{ ok: number }[]>`SELECT 1 AS ok FROM account_memberships
-    WHERE account_id=${accountId}::uuid AND user_id=${memberId}::uuid`;
+    WHERE account_id=${accountId}::uuid AND user_id=${memberId}::uuid AND ${memberFiguresVisible('user_id')}`;
   if (!member[0]) return null;
   const bucket = timeBucket(range);
   const where = Prisma.sql`${channelWhere(filters)} ${memberWhere(memberId)}`;
