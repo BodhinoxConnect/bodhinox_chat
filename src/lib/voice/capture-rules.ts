@@ -4,7 +4,7 @@
  * the stored turns, never taken from the model.
  */
 import { z } from 'zod';
-import { fieldType, normalizeFieldValue, type TypedField } from '@/lib/contacts/custom-field-types';
+import { fieldChoices, fieldType, normalizeFieldValue, type TypedField } from '@/lib/contacts/custom-field-types';
 import { VOICE_LANGUAGES } from './config';
 import { END, oneSpelling, stems } from './safety/sensitive';
 import { sound, soundsNearly } from './sounds';
@@ -111,6 +111,11 @@ function monthNames(value: string): string[] {
   }));
 }
 
+const MONTHS = Array.from({ length: 12 }, (_, i) => monthNames(`2027-${String(i + 1).padStart(2, '0')}-01`));
+/** "may" and "mar" count only beside a number: "I may come". */
+const otherMonth = (text: string, value: string): boolean => MONTHS.some((names, i) => i + 1 !== Number(value.split('-')[1])
+  && names.some((name) => (name === 'may' || name === 'mar' ? new RegExp(`\\d(?:st|nd|rd|th)? (?:of )?${name}\\b|\\b${name} \\d`).test(plain(text)) : says(text, name))));
+
 function saysDate(text: string, value: string): boolean {
   const spoken = digits(text);
   if (spoken.includes(value)) return true;
@@ -192,15 +197,15 @@ function readsBack(content: string, field: string, type: TypedField | undefined,
 }
 
 // NOT CHECKED YET, the lists from here to MATTER. Whole words first.
-const CORRECTION = new Set([...NO, ...set('nah', 'sorry', 'actually', 'instead', 'mistake', 'mistaken', 'misheard', 'change', 'wait', 'stop', 'remove', 'delete', 'replace', 'spelling', 'spelled', 'spelt', 'wasn', 'aren',
+const CORRECTION = new Set([...NO, ...set('nah', 'sorry', 'actually', 'instead', 'mistake', 'mistaken', 'misheard', 'change', 'wait', 'stop', 'remove', 'delete', 'replace', 'spelling', 'spelled', 'spelt', 'oops', 'wrongly', 'erase', 'undo', 'wasn', 'aren',
   'नॉट', 'నాట్')]);
 /**
  * A no by its beginning, as Telugu adds endings (కాదమ్మా, తప్పుగా), and in more than one word. Left out as they are no no: వద్ద and వద్దకు (near),
  * తప్పకుండా (surely), మార్చి (March), ఆగస్టు (August), मतलब, "kada" (isn't it).
  */
 const NO_BEGINS = stems(
-  `hold (?:on|it)${END}`, `i (?:said|meant|mean)${END}`, "(?:that|this|it) (?:cannot|can not|can't|cant) be", `(?:correct|cancel) (?:it|that|this|to)${END}`,
-  'नही', 'नहि', 'गलत', 'गल्ती', 'रॉन्ग', 'रॉंग', 'रोंग', 'चेंज', 'बदल', 'सुधार', 'हटा', 'रुक', 'रूक', 'रोको', 'ठहर', 'ठीक कर', 'सही कर', 'रहने द', 'माफ', 'सॉरी', 'बल्कि', 'मैंने कहा', 'मेरा मतलब', '(?:इसे|उसे|यह|ये|वो) कैंसि?ल',
+  `hold (?:on|it)${END}`, `i (?:said|meant|mean)${END}`, "(?:that|this|it) (?:cannot|can not|can't|cant) be", `noo+${END}`, `naa+h${END}`, 'please correct', `(?:correct|cancel) (?:it|that|this|to|my)${END}`,
+  'नही', 'नहि', 'गलत', 'गल्ती', 'रॉन्ग', 'रॉंग', 'रोंग', 'राँग', 'चेंज', 'बदल', 'सुधार', 'हटा', 'रुक', 'रूक', 'रोको', 'ठहर', 'ठीक कर', 'सही कर', 'रहने द', 'माफ', 'सॉरी', 'बल्कि', 'मैंने कहा', 'मेरा मतलब', '(?:इसे|उसे|यह|ये|वो) कैंसि?ल',
   'కాద(?!ా)', 'లేద(?!ా)', 'తప్పు', 'తప్పే', 'తప్పం', 'వద్దు', 'వద్దం', 'వద్దమ్మ', 'వద్దన్న', 'ఒద్దు', 'ఒద్దం', 'మార్చ(?!ి|్)', 'రాంగ్', 'చేంజ్', 'ఛేంజ్', 'సరి ?చే', 'సరి ?చెయ్', 'సరిదిద్ద', 'ఆపం', 'ఆపు', 'ఆపే', 'ఆగం', 'ఆగు',
   'పొరపాటు', 'పొరబాటు', 'సారీ', 'క్షమించ', 'తీసేయ', 'వదిలేయ', 'నేను (?:చెప్పింది|అన్నది)', '(?:అది|ఇది) (?:క్యాన్సిల్|కాన్సిల్)',
   'nah[ie]', 'galat', 'galti', 'rong', 'badal', 'badl[oi]', 'sudhar', 'hata(?:o| do)', 'ruk(?:o|iye|ie|na)', 'theh?ro', 'thahro', 'thee?k kar', 'thik kar', 'sahi kar', 'r[ae]hne d', 'maaf', 'balki', 'maine kaha', 'mera matlab',
@@ -219,8 +224,8 @@ const saysNo = (text: string): boolean => {
  */
 const corrects = (text: string, value: string): boolean => saysNo(says(text, value) && saysNo(value) ? plain(text).replaceAll(plain(value), ' ') : text);
 
-// No list of corrections is ever complete, so three more doubts take a yes away: the caller says almost the same value ("It should be Rabi"),
-// the caller names the field again, or the agent reads another value back.
+// No list of corrections is ever complete, so four more doubts take a yes away: the caller says almost the same value ("It should be Rabi")
+// or a new one (saysNew), the caller names the field again, or the agent reads another value back.
 
 /** Does the caller say a word that sounds almost like one of the value, or spell one with one other letter? `forms` are the sounds of the value. */
 function almostSays(text: string, forms: readonly string[]): boolean {
@@ -241,6 +246,31 @@ const CLOSING = set('no', 'that', 'thats', 'is', 's', 'it', 'will', 'be', 'll', 
 const CLOSES = set('all', 'thank', 'thanks', 'nothing', 'else', 'more', 'bas', 'itna', 'kuch', 'kuchh', 'dhanyavad', 'shukriya', 'anthe', 'ante', 'inkem', 'inkemi',
   'बस', 'इतना', 'कुछ', 'धन्यवाद', 'शुक्रिया', 'थैंक्यू', 'थैंक', 'यू', 'థాంక్స్', 'థాంక్యూ', 'థ్యాంక్స్', 'థ్యాంక్యూ', 'ధన్యవాదాలు', 'అంతే', 'అంతేనండి', 'ఇంకేం', 'ఇంకేమీ');
 const ANYTHING_ELSE = stems('anything (?:else|more)', 'something else', 'aur kuchh?', 'और कुछ', 'inke', 'ఇంకే', 'ఇంకా ఏ');
+/** All that a question about something more may hold; "to change", "save it" or "or" makes it another question. */
+const MORE_WORDS = set('is', 'was', 'there', 'anything', 'something', 'else', 'more', 'that', 'i', 'we', 'you', 'can', 'could', 'may', 'help', 'assist', 'do', 'for', 'with', 'today', 'need', 'want', 'know', 'ask', 'to', 'would', 'like', 'sir', 'madam',
+  'aur', 'kuch', 'kuchh', 'ji', 'kya', 'aap', 'aapko', 'chahiye', 'madad', 'inkemaina', 'inkemi', 'kavala', 'andi', 'और', 'कुछ', 'क्या', 'आप', 'आपको', 'जी', 'चाहिए', 'मदद', 'जानना', 'पूछना', 'है', 'हैं', 'चाहते', 'चाहती',
+  'ఇంకేమైనా', 'ఇంకేమన్నా', 'ఇంకేం', 'ఇంకా', 'ఏమైనా', 'కావాలా', 'కావాలి', 'సహాయం', 'మీకు', 'అండి', 'గారు');
+/** Beside the caller's name: "Thank you, Ravi." only addresses the caller. */
+const THANKS = set('thank', 'thanks', 'धन्यवाद', 'शुक्रिया', 'ధన్యవాదాలు', 'థాంక్స్', 'థాంక్యూ', 'dhanyavad', 'shukriya'), ADDRESS = set('you', 'very', 'much', 'ji', 'sir', 'madam', 'garu', 'जी', 'గారు', 'అండి');
+/** Small answers that are no new value. */
+const SMALL_TALK = new Set([...EMPTY, ...NEUTRAL, ...CHECK, ...CLOSING, ...CLOSES, ...QUESTION, ...set('sure', 'fine', 'great', 'good', 'nice', 'perfect', 'cool', 'done', 'hm', 'hmm', 'mm', 'oh', 'ah', 'uh', 'um', 'huh', 'alright', 'please', 'goodbye', 'welcome',
+  'see', 'lot', 'so', 'day', 'night', 'later', 'soon', 'today', 'tomorrow', 'then', 'theek', 'thik', 'accha', 'acha', 'achha', 'chalo', 'namaste', 'kal', 'sare', 'manchidi', 'repu', 'listen', 'here', 'ek', 'one', 'minute', 'second', 'एक', 'मिनट', 'सेकंड', 'ఒక్క', 'నిమిషం',
+  'ठीक', 'अच्छा', 'अच्छी', 'हम्म', 'चलो', 'चलिए', 'बाय', 'नमस्ते', 'कल', 'ओके', 'हेलो', 'हैलो', 'हूँ', 'हूं', 'करो', 'प्लीज', 'సరే', 'ఓకే', 'మంచిది', 'బై', 'నమస్తే', 'రేపు', 'హలో', 'ప్లీజ్')]);
+/** A question that leaves everything open: what follows is no answer to one thing. */
+const OPEN = stems('can i (?:do|help|assist)', 'मदद', 'madad', 'సహాయ');
+/** "It is X", and for a name "I am X": up to two words, then the sentence ends. A Latin name has a capital letter, as "I am waiting" is no name. */
+const X = "([\\p{L}\\p{M}\\p{N}'-]+(?: [\\p{L}\\p{M}\\p{N}'-]+)?)", AFTER = '(?:,? (?:please|here|hoon|hu|hun|andi|हूँ|हूं|है|బాబు|అండి))?(?= ?[.,!?।]| ?$)';
+const IT_IS = new RegExp(`(?<!${LETTER})(?:it is|it's|that is|that's|mine is|make it|write|put|నాది|naadi) ${X}${AFTER}`, 'giu');
+const I_AM = new RegExp(`(?<!${LETTER})(?:i am|i'm|this is|call me|main|mai|nenu|मैं|నేను) ${X}${AFTER}`, 'giu');
+const AFTER_NAME = set('please', 'here', 'hoon', 'hu', 'hun', 'andi', 'हूँ', 'हूं', 'है', 'అండి');
+/** With one of these a short turn is a sentence ("I am waiting", "call me later"), and only "it is X" and "I am X" count. */
+const SENTENCE = set('i', 'am', 'is', 'it', 's', 'me', 'my', 'you', 'that', 'this', 'mera', 'मैं', 'मुझे', 'मेरा', 'నేను', 'నా', 'నాకు');
+/** How Hindi and Telugu verbs of the first person end: "मैं आता हूँ", "నేను వస్తాను". */
+const VERB = /(?:ता|ती|ते|रहा|रही|ूँगा|ूंगा|ूँगी|ूंगी|గాను|ాను|ాం)$/u;
+const NUMBER_WORDS = set('two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty', 'thirty', 'forty', 'fifty',
+  'sixty', 'seventy', 'eighty', 'ninety', 'hundred', 'thousand', 'lakh', 'crore', 'दो', 'तीन', 'चार', 'पाँच', 'पांच', 'छह', 'सात', 'आठ', 'नौ', 'दस', 'बीस', 'तीस', 'चालीस', 'पचास', 'साठ', 'सत्तर', 'अस्सी', 'नब्बे', 'सौ', 'हजार', 'हज़ार', 'लाख',
+  'రెండు', 'మూడు', 'నాలుగు', 'ఐదు', 'ఆరు', 'ఏడు', 'ఎనిమిది', 'తొమ్మిది', 'పది', 'ఇరవై', 'ముప్పై', 'నలభై', 'యాభై', 'అరవై', 'డెబ్బై', 'ఎనభై', 'తొంభై', 'వంద', 'వేలు', 'లక్ష');
+
 /** Is the whole turn only such an end? A single word more, and its no counts. */
 function onlyCloses(text: string): boolean {
   const said = words(text);
@@ -251,7 +281,7 @@ function onlyCloses(text: string): boolean {
 const WEAK = new Set([...PLACE, ...set('of', 'id')]);
 /** More words of callers for a field. They are no words of a read-back, so they are not in LABELS. */
 const CALLED: Record<string, Set<string>> = {
-  name: set('नेम', 'నేమ్'), city: set('living', 'shifted', 'moved', 'rehta', 'rahta', 'रहता', 'सिटी', 'సిటీ', 'ఉంటాను', 'ఉంటున్నా', 'గ్రామం'),
+  name: set('नेम', 'నేమ్'), city: set('living', 'stay', 'staying', 'shifted', 'moved', 'rehta', 'rahta', 'रहता', 'सिटी', 'సిటీ', 'ఉంటాను', 'ఉంటున్నా', 'గ్రామం'),
   company: set('firm', 'कम्पनी'), email: set('gmail', 'मेल', 'మెయిల్'), date: set('birthday', 'born', 'जन्मदिन', 'పుట్టిన'),
 };
 /** Another one's name: "company name", "my son's name", "बेटे का नाम", but not "आप का नाम". */
@@ -270,11 +300,46 @@ function namesField(text: string, field: string, labels: ReadonlySet<string>): b
   return isNamed(words(field === 'name' ? spoken.replace(OTHERS_NAME, ' ') : spoken), labels) || (['city', 'company'].includes(field) && /\b(?:i am|i'm|we are|we're) from\b/.test(spoken));
 }
 
+const matches = (pattern: RegExp, turn: Turn | undefined): boolean => turn !== undefined && pattern.test(oneSpelling(plain(turn.content)).replaceAll('’', "'"));
+
+/**
+ * Does a later turn of the caller hold another value of the same kind? For a number or a date any other number or month counts, for a choice any
+ * other option, also when it belongs to something else. For words: "it is X", for a name "I am X", or nothing but one or two new words, when
+ * the agent (`asked`) had not just asked for something.
+ */
+function saysNew(text: string, asked: Turn | undefined, field: string, type: TypedField | undefined, value: string, isOwn: (word: string) => boolean): boolean {
+  const kind = type ? fieldType(type) : 'text', said = words(digits(text));
+  if (kind === 'number' || kind === 'date') {
+    const same = kind === 'date' ? value.split('-').map(Number) : [Math.abs(Number(value))];
+    return (digits(text).match(/\d+(?:\.\d+)?/g) ?? []).some((number) => !same.includes(Number(number))) || said.some((word) => NUMBER_WORDS.has(word))
+      || (kind === 'date' && otherMonth(text, value));
+  }
+  if (type && kind === 'choice' && fieldChoices(type).some((option) => !says(value, option) && says(text, option))) return true;
+  const spoken = text.normalize('NFKC').replace(/\s+/g, ' ').trim().replaceAll('’', "'");
+  const isNew = (word: string) => !isOwn(word) && !SMALL_TALK.has(plain(word)) && !VERB.test(word);
+  const calls = (pattern: RegExp) => [...spoken.matchAll(pattern)].some(([, x]) => {
+    const called = x.split(' ').filter((word) => !AFTER_NAME.has(plain(word)));
+    return called.length > 0 && called.every((word) => isNew(word) && !/^\p{Ll}/u.test(word));
+  });
+  if (field === 'name' && calls(I_AM)) return true;
+  const question = asked?.speaker === 'agent' && (asked.content.includes('?') || matches(MATTER, asked));
+  if ((!question || matches(OPEN, asked) || matches(ANYTHING_ELSE, asked)) && calls(IT_IS)) return true;
+  const fresh = said.filter((word) => !isOwn(word) && !SMALL_TALK.has(word));
+  return !question && !text.includes('?') && !MATTER.test(oneSpelling(plain(text))) && !said.some((word) => SENTENCE.has(word) || VERB.test(word)) && fresh.length > 0 && fresh.length <= 2 && said.length <= fresh.length + 2;
+}
+
 /** Does the agent, after a yes to one value, read another value of the same field back? `before` are the two turns before, `next` is the one after. */
 function readsAnother(content: string, before: readonly (Turn | undefined)[], next: Turn | undefined, own: ReadonlySet<string>, value: string, field: string, type: TypedField | undefined, labels: ReadonlySet<string>): boolean {
   const kind = type ? fieldType(type) : 'text', numeric = kind === 'number' || kind === 'date';
   const others = new Set(Object.values(LABELS).flatMap((label) => [...label]).filter((word) => !labels.has(word)));
   const accepted = next?.speaker === 'caller' && agrees(next.content, own, value);
+  const [asked, heard] = before, given = heard?.speaker === 'caller' ? words(digits(heard.content)) : [];
+  const elsewhere = asked?.speaker === 'agent' && !matches(OPEN, asked) && (matches(MATTER, asked) || words(asked.content).some((word) => QUESTION.has(word)) || isNamed(words(asked.content), others));
+  // "Okay, I have changed it to Raghu." and a yes: whatever the form, the agent says what the caller just said, in any script.
+  if (accepted && !elsewhere && !isNamed([...words(content), ...given], others)) {
+    const now = words(digits(content)).map(sound), fresh = given.filter((word) => !own.has(word) && !SMALL_TALK.has(word) && /\d/.test(word) === numeric);
+    if (fresh.some((word) => now.includes(sound(word))) && given.length <= 6) return true;
+  }
   return content.trim().split(SENTENCE_END).some((sentence, i, all) => {
     const said = words(digits(sentence));
     // "क्या आपका नाम रबी है?" asks for a yes; any other question word asks for a value.
@@ -284,9 +349,7 @@ function readsAnother(content: string, before: readonly (Turn | undefined)[], ne
     const asks = sentence.includes('?') || said.some((word) => CHECK.has(word));
     if (namesField(sentence, field, labels)) return asks || (said.some((word) => ['is', 'hai', 'है'].includes(word)) && (accepted || all.slice(i + 1).some((later) => later.includes('?'))));
     // "Rabi, right?" names nothing. It is about this field when the caller just said that value and nobody spoke of another matter.
-    const [asked, heard] = before, given = heard?.speaker === 'caller' ? words(digits(heard.content)) : [];
-    return asks && rest.every((at) => /\d/.test(said[at]) === numeric && given.includes(said[at])) && given.length <= rest.length + 3 && !isNamed([...said, ...given], others)
-      && !(asked?.speaker === 'agent' && (MATTER.test(oneSpelling(plain(asked.content))) || words(asked.content).some((word) => QUESTION.has(word)) || isNamed(words(asked.content), others)));
+    return asks && rest.every((at) => /\d/.test(said[at]) === numeric && given.includes(said[at])) && given.length <= rest.length + 3 && !isNamed([...said, ...given], others) && !elsewhere;
   });
 }
 
@@ -302,25 +365,32 @@ function agrees(answer: string, own: ReadonlySet<string>, value: string): boolea
  * After the caller said it (`from`), did the agent say the value back, and was the very next turn the caller's clear yes? The last
  * read-back decides, and any no, sorry or the like the caller says after it takes the yes away, whatever it was about; so do a second
  * caller turn in a row that is no clear yes, a later caller turn that names the field or says almost the same value, and a later read-back
- * of the field with another value. Only a turn that just ends the talk ("No, that is all") leaves it. Any doubt is false: the value then waits for staff. `name` is that of a custom field.
+ * of the field with another value; saysNew tells when a new value counts. Only a turn that just ends the talk ("No, that is all") after "Anything
+ * else?" leaves it. Any doubt is false: the value then waits for staff. `name` is that of a custom field.
  */
 export function readBackAgreed(turns: readonly Turn[], from: number, field: string, type: TypedField | undefined, value: string, name = ''): boolean {
   const own = valueWords(type, value);
   const labels = new Set([...labelsOf(field, type, name), ...CALLED[type && fieldType(type) === 'date' ? 'date' : field] ?? [], ...words(name).filter((word) => word.length > 2 && !EMPTY.has(word))]);
   const forms = type && ['number', 'date'].includes(fieldType(type)) ? [] : [...own].filter((word) => !/\d/.test(word)).map(sound);
   const at = (seq: number) => turns.find((other) => other.seq === seq);
-  // "No, thank you" ends the talk only when the agent did not just ask about the value: every question, and the last sentence, is about more or something else.
-  const ends = (answer: Turn | undefined, asked: Turn | undefined): boolean => answer?.speaker === 'caller' && asked?.speaker === 'agent' && onlyCloses(answer.content)
-    && asked.content.trim().split(SENTENCE_END).filter((sentence, i, all) => sentence.includes('?') || i === all.length - 1).every((sentence) =>
-      (ANYTHING_ELSE.test(oneSpelling(plain(sentence))) && !/\bor\b|(?<!\S)(?:या|ya|లేదా)(?!\S)/.test(plain(sentence)))
-      || (!words(digits(sentence)).some((word) => own.has(word) || CHECK.has(word)) && !namesField(sentence, field, labels)));
+  const isOwn = (word: string) => own.has(plain(word)) || forms.includes(sound(word));
+  // "No, thank you" ends the talk only after "Anything else?", and when the turn asks nothing more and does not read the value out.
+  const ends = (answer: Turn | undefined, asked: Turn | undefined): boolean => {
+    if (answer?.speaker !== 'caller' || asked?.speaker !== 'agent' || !onlyCloses(answer.content) || !asked.content.includes('?')) return false;
+    return asked.content.trim().split(SENTENCE_END).every((sentence) => {
+      const said = words(digits(sentence)), others = said.filter((word) => !isOwn(word));
+      if (sentence.includes('?')) return ANYTHING_ELSE.test(oneSpelling(plain(sentence))) && others.every((word) => MORE_WORDS.has(word));
+      const spelled = said.filter((word) => /^\p{L}$/u.test(word)).join('');
+      return (others.length === said.length && !forms.some((form) => sound(spelled).includes(form))) || (others.some((word) => THANKS.has(word)) && others.every((word) => THANKS.has(word) || ADDRESS.has(word)));
+    });
+  };
   let agreed = false;
   for (const turn of turns) {
     if (turn.seq <= from) continue;
     if (turn.speaker === 'caller') {
       const goesOn = at(turn.seq - 1)?.speaker === 'caller';
       if (corrects(turn.content, value) ? !ends(turn, at(turn.seq - 1))
-        : (goesOn || namesField(turn.content, field, labels) || almostSays(turn.content, forms)) && !agrees(turn.content, own, value)) agreed = false;
+        : (goesOn || namesField(turn.content, field, labels) || almostSays(turn.content, forms) || saysNew(turn.content, at(turn.seq - 1), field, type, value, isOwn)) && !agrees(turn.content, own, value)) agreed = false;
       continue;
     }
     const next = at(turn.seq + 1);
