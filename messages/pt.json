@@ -21400,6 +21400,7 @@
         "noMatch": "Ninguém corresponde",
         "noMatchHint": "Tente outro nome ou função.",
         "clearSearch": "Limpar pesquisa",
+        "numbersNote": "As conversas atendidas, as mensagens e as resolvidas somam os números acima. A mediana da primeira resposta é medida em cada linha e não pode ser somada.",
         "attribution": "Mensagens e primeiras respostas contam para o membro que as enviou; resoluções, para o responsável atual. Bots, fluxos e o agente de IA não entram aqui.",
         "detailChart": "Atendidas e resolvidas",
         "byChannel": "Por canal",
