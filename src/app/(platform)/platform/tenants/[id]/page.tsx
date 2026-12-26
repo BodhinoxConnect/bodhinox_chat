@@ -2,8 +2,8 @@
 
 // Console: one workspace, in tabs kept in the URL (?tab=). Overview: subscription (with manual
 // change and one-click trial extension), owner, members by role, payment method and trial, and private staff notes. Plan and features: the plan, admin
-// overrides and the effective result (plan-tab.tsx). Channels, Usage and Team load their own data
-// (channels-tab.tsx, usage-tab.tsx, team-tab.tsx). Controls: suspend / reactivate / block manual
+// overrides and the effective result (plan-tab.tsx), and the calling balance for billing staff
+// (voice-wallet-card.tsx). Channels, Usage and Team load their own data (channels-tab.tsx, usage-tab.tsx, team-tab.tsx). Controls: suspend / reactivate / block manual
 // replies (reason required, both audit trails, tenant notified), ask the workspace for diagnostics
 // access, delete. No customer content is shown or reachable from here.
 
@@ -37,6 +37,7 @@ import { SubscriptionCard } from './subscription-card';
 import { TeamTab } from './team-tab';
 import { canExtendTrial, TrialExtension } from './trial-extension';
 import { UsageTab } from './usage-tab';
+import { VoiceWalletCard } from './voice-wallet-card';
 
 const LIFECYCLE_ERRORS = ['invalid', 'reason_required', 'unknown_account', 'lifecycle_closing', 'invalid_lifecycle_status'] as const;
 /** Admin-suspended, or a closing workspace an admin holds (the suspend fields set). */
@@ -115,6 +116,7 @@ function TenantPage({ params }: { params: Promise<{ id: string }> }) {
   const canSupport = usePlatformCan('support');
   const canDelete = usePlatformCan('delete_workspace');
   const canEntitlements = usePlatformCan('entitlements');
+  const canBilling = usePlatformCan('billing');
   // The Controls tab only for a role that can use one of its controls.
   const tabs = WORKSPACE_TABS.filter((x) => x !== 'controls' || canLifecycle || canSupport || canDelete);
   const requested = parseTab(search.get('tab'));
@@ -253,6 +255,7 @@ function TenantPage({ params }: { params: Promise<{ id: string }> }) {
       <NoticeMessage notice={message} />
 
       {tab === 'plan' && <PlanTab accountId={tenant.account_id} canEdit={canEntitlements} />}
+      {tab === 'plan' && canBilling && <VoiceWalletCard accountId={tenant.account_id} />}
       {tab === 'channels' && <ChannelsTab accountId={tenant.account_id} />}
       {tab === 'usage' && <UsageTab accountId={tenant.account_id} stored={tenant.usage} />}
       {tab === 'team' && <TeamTab accountId={tenant.account_id} />}

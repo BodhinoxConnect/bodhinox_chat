@@ -3,8 +3,9 @@
 // Console: Voice health (AI phone calls). How well Plivo's call records are read, the lines, what
 // happened to the calls of the last 24 hours and 7 days, how fast the agent answered, and the calls
 // that need a look. Without a working check nothing is shown in green: "no problem found" means little
-// when we could not ask. Read-only. Ids, codes and counts only: never a phone number, a contact, a
-// spoken word or a token.
+// when we could not ask. That part needs the 'health' permission and is read-only. Below it, for 'billing',
+// the price of a call's minute and the usage to compare with the bills (price-section.tsx, usage-section.tsx).
+// Ids, codes and counts only: never a phone number, a contact, a spoken word or a token.
 
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -12,11 +13,13 @@ import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 import type { PlatformVoiceCheckState, PlatformVoiceHealth, PlatformVoiceProblemRow, PlatformVoiceWindow } from '@/types/platform';
 import { platformApi } from '../../_components/platform-api';
-import { PlatformPermissionGate } from '../../_components/platform-role';
+import { PlatformPermissionGate, usePlatformCan } from '../../_components/platform-role';
 import {
   CardSkeleton, ConsoleDate, ConsoleError, ConsolePageHeader, ConsoleSection, ConsoleTable, DetailsRow, Facts, keyLabel, StatusPill,
   TableSkeleton, Td, Th, Tr, widestHide, type DetailItem, type Tone,
 } from '../../_components/console-ui';
+import { PriceSection } from './price-section';
+import { UsageSection } from './usage-section';
 
 const CHECK_TONE: Record<PlatformVoiceCheckState, Tone> = { ok: 'green', late: 'amber', error: 'red', not_connected: 'neutral' };
 
@@ -184,7 +187,7 @@ function VoiceHealthContent() {
   useEffect(() => { void load(); }, [load]);
 
   return (
-    <div className="flex flex-col gap-6" data-support-area="platform.voice">
+    <>
       <ConsolePageHeader title={t('title')} description={t('intro')} audited={false} />
       {failed && <ConsoleError message={t('loadFailed')} onRetry={() => { setFailed(false); void load(); }} />}
       {!data && !failed && (
@@ -207,10 +210,20 @@ function VoiceHealthContent() {
             )}
         </>
       )}
-    </div>
+    </>
   );
 }
 
 export default function PlatformVoicePage() {
-  return <PlatformPermissionGate permission="health"><VoiceHealthContent /></PlatformPermissionGate>;
+  const t = useTranslations('Platform.voice');
+  const health = usePlatformCan('health');
+  const billing = usePlatformCan('billing');
+  return (
+    <PlatformPermissionGate permission={billing ? 'billing' : 'health'}>
+      <div className="flex flex-col gap-6" data-support-area="platform.voice">
+        {health ? <VoiceHealthContent /> : <ConsolePageHeader title={t('title')} description={t('billingIntro')} />}
+        {billing && <><PriceSection /><UsageSection /></>}
+      </div>
+    </PlatformPermissionGate>
+  );
 }

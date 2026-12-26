@@ -10,6 +10,9 @@ export type ReconciliationKind = 'event_error' | 'intent_unknown' | 'invoice_uni
   // ca3-a: the prepaid calling balance.
   | 'wallet_mismatch' | 'wallet_left' | 'topup_amount' | 'topup_second_payment' | 'topup_unknown' | 'topup_not_credited'
   | 'topup_refund_unrecorded' | 'topup_dispute';
+/** The kinds a fresh look at the provider's subscription cannot settle: the console offers no "Re-fetch from provider" for them. */
+export const NO_REFETCH_KINDS: readonly ReconciliationKind[] = ['shared_razorpay_key', 'wallet_mismatch', 'wallet_left', 'topup_amount',
+  'topup_second_payment', 'topup_unknown', 'topup_not_credited', 'topup_refund_unrecorded', 'topup_dispute'];
 export type ReconciliationStatus = 'open' | 'resolved';
 
 /** The signed-in, MFA-verified platform admin: an env-listed owner or active platform staff. */
@@ -729,6 +732,87 @@ export interface PlatformEntitlementsChange extends PlatformEntitlements {
   archiveQueued: boolean;
 }
 
+// ---------------------------------------------------------------- calling balance (ca3-a). Money is whole paise, without GST unless said.
+
+/** One price of a phone call's minute (crm_platform_voice_prices), newest start first; `current` counts for a call beginning now. */
+export interface PlatformVoicePrice {
+  id: string;
+  paise: number;
+  validFrom: string;
+  createdByEmail: string;
+  createdAt: string;
+  current: boolean;
+}
+
+/** GET /api/platform/voice/price. walletOn: this server charges calls once a price counts. */
+export interface PlatformVoicePrices { walletOn: boolean; prices: PlatformVoicePrice[] }
+
+/** One day of India time over all workspaces (crm_platform_voice_usage). notCharged: phone calls without a charge, by reason. */
+export interface PlatformVoiceUsageDay {
+  day: string;
+  calls: number;
+  otherCalls: number;
+  ourSeconds: number;
+  providerCalls: number;
+  providerSeconds: number;
+  providerMinutes: number;
+  chargeableCalls: number;
+  chargeableSeconds: number;
+  costPaise: number;
+  unpricedCalls: number;
+  notCharged: Record<string, number>;
+  chargedCalls: number;
+  chargedSeconds: number;
+  chargedPaise: number;
+  heardSeconds: number;
+  characters: number;
+  inputTokens: number;
+  outputTokens: number;
+  takenOver: number;
+}
+
+export const VOICE_WALLET_KINDS = ['credit', 'refund', 'correction'] as const;
+export type VoiceWalletKind = (typeof VOICE_WALLET_KINDS)[number];
+
+export interface PlatformVoiceWalletEntry {
+  seq: number;
+  kind: VoiceWalletKind | 'topup' | 'call';
+  /** Below zero when it lowers the balance. */
+  paise: number;
+  seconds: number | null;
+  paisePerMinute: number | null;
+  topupId: string | null;
+  createdAt: string;
+}
+
+export interface PlatformVoiceTopup {
+  id: string;
+  creditPaise: number;
+  /** What was paid, GST included. */
+  chargePaise: number;
+  status: 'created' | 'paid' | 'failed' | 'expired';
+  /** What a refund may still take from it, before the free balance is looked at. */
+  leftPaise: number;
+  /** Razorpay's ids, so that staff find the payment in Razorpay's dashboard. */
+  orderId: string | null;
+  paymentId: string | null;
+  paidAt: string | null;
+  createdAt: string;
+}
+
+/** GET /api/platform/tenants/:id/voice-wallet: the newest 50 entries and top-ups. matches: the balance equals the sum of its history. */
+export interface PlatformVoiceWallet {
+  walletOn: boolean;
+  balancePaise: number;
+  heldPaise: number;
+  openHolds: number;
+  dailyCapPaise: number | null;
+  monthlyCapPaise: number | null;
+  matches: boolean;
+  entries: PlatformVoiceWalletEntry[];
+  topups: PlatformVoiceTopup[];
+}
+
 /** Error codes the crm_platform_* functions raise (as the exception message). */
 export const PLATFORM_DB_ERRORS = ['unknown_plan', 'invalid_plan_terms', 'plan_locked', 'preview_mismatch', 'reason_required',
   'note_required', 'unknown_account', 'invalid_lifecycle_status', 'lifecycle_closing', 'invalid_duration',
@@ -737,5 +821,8 @@ export const PLATFORM_DB_ERRORS = ['unknown_plan', 'invalid_plan_terms', 'plan_l
   'demo_exists', 'demo_owner_invalid', 'no_demo', 'demo_workspace', 'own_workspace', 'live_subscription', 'name_mismatch', 'locked_workspace',
   'invalid_entitlement_override', 'invalid_override_expiry', 'provider_subscription_live', 'paid_until_required',
   'staff_last_super_admin', 'platform_forbidden', 'trial_not_extendable',
-  'unknown_shop_domain', 'shop_domain_state', 'invalid_shop_domain_records'] as const;
+  'unknown_shop_domain', 'shop_domain_state', 'invalid_shop_domain_records',
+  // ca3-a: the calling balance and its price.
+  'invalid_voice_price', 'voice_price_in_past', 'invalid_wallet_entry', 'wallet_request_reused', 'unknown_topup', 'wallet_refund_too_high',
+  'wallet_balance_too_low'] as const;
 export type PlatformDbErrorCode = (typeof PLATFORM_DB_ERRORS)[number];

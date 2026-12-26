@@ -8,7 +8,7 @@ export type PlatformRole = (typeof PLATFORM_ROLES)[number];
 /**
  * read: Overview, Subscribers, workspace detail, Audit. subscriptions: manual subscription changes.
  * plans: plan catalogue, preview, publish, move, prices and rate cards. billing: reconciliation and
- * provider refetch. lifecycle: suspend / reactivate. health: Health and job requeue. support:
+ * provider refetch, and the price, usage and calling balances of AI phone calls. lifecycle: suspend / reactivate. health: Health and job requeue. support:
  * support access requests and diagnostics. team: platform staff. demo: the demo workspace.
  * delete_workspace: permanently delete a workspace (super_admin only). entitlements: per-workspace
  * feature and limit overrides (super_admin only). announcements: the app-wide announcement banner

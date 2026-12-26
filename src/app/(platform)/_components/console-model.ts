@@ -200,3 +200,14 @@ export function toMinor(value: string): number | null {
 /** Billing interval -> months, for the paid-until shortcut that matches the subscription's interval. */
 export const intervalMonths = (interval: string | null | undefined): number =>
   (interval === 'year' ? 12 : interval === 'quarter' ? 3 : 1);
+
+// ---------------------------------------------------------------- calling balance (ca3-a)
+
+/** Part of a top-up with its GST, as the worker compares it with a refund at Razorpay. Exact for whole rupees. */
+export const withGst = (paise: number, topup: { creditPaise: number; chargePaise: number }): number =>
+  Number((BigInt(paise) * BigInt(topup.chargePaise)) / BigInt(topup.creditPaise));
+
+/** The day in India at this moment, YYYY-MM-DD. */
+export const indiaDay = (ms: number): string => new Date(ms + 330 * 60_000).toISOString().slice(0, 10);
+/** Midnight in India at the start of a day, as an ISO time. */
+export const indiaMidnight = (day: string): string => new Date(`${day}T00:00:00+05:30`).toISOString();

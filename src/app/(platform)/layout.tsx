@@ -28,8 +28,8 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
 };
 
-/** The permission each console page needs; the shell shows only the items the role may use. */
-const NAV: [ConsoleNavKey, PlatformPermission][] = [
+/** The permissions a console page needs (one of them is enough); the shell shows only the items the role may use. */
+const NAV: [ConsoleNavKey, ...PlatformPermission[]][] = [
   ['overview', 'read'],
   ['tenants', 'read'],
   ['plans', 'plans'],
@@ -38,7 +38,8 @@ const NAV: [ConsoleNavKey, PlatformPermission][] = [
   ['aiPrices', 'ai_usage'],
   ['health', 'health'],
   ['whatsapp', 'health'],
-  ['voice', 'health'],
+  // ca3-a: health for the checks, billing for the price and the usage.
+  ['voice', 'health', 'billing'],
   ['shopDomains', 'health'],
   ['tickets', 'support'],
   ['support', 'support'],
@@ -59,7 +60,7 @@ export default async function PlatformLayout({ children }: { children: React.Rea
     notFound();
   }
   if (access.kind !== 'ok') return <PlatformGate kind={access.kind} />;
-  const allowed = NAV.filter(([, permission]) => platformCan(access.admin.role, permission)).map(([key]) => key)
+  const allowed = NAV.filter(([, ...permissions]) => permissions.some((permission) => platformCan(access.admin.role, permission))).map(([key]) => key)
     // v1.4-f: hidden while shops cannot have their own web address.
     .filter((key) => key !== 'shopDomains' || shopCustomDomainEnabled())
     // v1.4-n: hidden unless the status page is served in the app.

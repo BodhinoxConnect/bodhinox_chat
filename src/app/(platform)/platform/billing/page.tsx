@@ -4,7 +4,7 @@
 // webhook event that could not be applied, a provider call still unconfirmed
 // after a day, an invoice that could not be issued, a daily provider fetch
 // that disagrees with the stored subscription, a workspace using the platform
-// Razorpay key for commerce). "Re-fetch from provider" queues the existing
+// Razorpay key for commerce, or something about the calling balance). "Re-fetch from provider" queues the existing
 // billing sweep for that workspace (fetch, then apply: safe to repeat) and
 // sends the typed note as its reason (10+ characters); "Mark resolved" needs a
 // note. Neither edits a subscription or an intent directly.
@@ -16,7 +16,7 @@ import { useFormatter, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Input } from '@/components/ui/input';
-import type { PlatformReconciliationItem } from '@/types/platform';
+import { NO_REFETCH_KINDS, type PlatformReconciliationItem } from '@/types/platform';
 import { platformApi, useErrorText } from '../../_components/platform-api';
 import { PlatformPermissionGate } from '../../_components/platform-role';
 import {
@@ -139,7 +139,7 @@ function ReconciliationRow({ item, onDone, onError }: {
   }
 
   const pairs = detailPairs(item.detail);
-  const canRefetch = !!item.accountId && item.kind !== 'shared_razorpay_key';
+  const canRefetch = !!item.accountId && !NO_REFETCH_KINDS.includes(item.kind);
   return (
     <li className="rounded-group border-border bg-card flex flex-col gap-3 border p-4 sm:p-5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

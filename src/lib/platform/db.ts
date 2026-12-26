@@ -25,8 +25,14 @@ import {
   type PlatformOverview,
   VOICE_PROBLEM_KINDS,
   type PlatformVoiceProblemKind,
+  type PlatformVoicePrice,
   type PlatformVoiceProblemRow,
   type PlatformVoiceSummary,
+  type PlatformVoiceTopup,
+  type PlatformVoiceUsageDay,
+  type PlatformVoiceWallet,
+  type PlatformVoiceWalletEntry,
+  type VoiceWalletKind,
   type PlatformVoiceWindow,
   type PlatformShopDomainAction,
   type PlatformShopDomainRow,
@@ -63,6 +69,8 @@ const STATUS: Record<PlatformDbErrorCode, number> = {
   provider_subscription_live: 409, paid_until_required: 400, staff_last_super_admin: 409, platform_forbidden: 403,
   trial_not_extendable: 409,
   unknown_shop_domain: 404, shop_domain_state: 409, invalid_shop_domain_records: 400,
+  invalid_voice_price: 400, voice_price_in_past: 400, invalid_wallet_entry: 400, wallet_request_reused: 409, unknown_topup: 404,
+  wallet_refund_too_high: 409, wallet_balance_too_low: 409,
 };
 
 /** A refusal raised inside a crm_platform_* function, with its fixed code. */
@@ -380,6 +388,61 @@ export async function platformVoiceProblems(limit: number): Promise<PlatformVoic
     providerCode: r.provider_code == null ? null : num(r.provider_code), callUuid: s(r.call_uuid), answered: flag(r.answered),
     rowExpected: flag(r.row_expected), callStatus: s(r.call_status), callId: s(r.call_id),
   }));
+}
+
+// ---------------------------------------------------------------- calling balance (ca3-a)
+export async function platformVoicePrices(): Promise<PlatformVoicePrice[]> {
+  const rows = await call((db) => db.$queryRaw<Record<string, unknown>[]>`SELECT * FROM crm_platform_voice_prices()`);
+  return rows.map((r) => ({ id: String(r.id), paise: num(r.paise), validFrom: iso(r.valid_from), createdByEmail: String(r.created_by_email),
+    createdAt: iso(r.created_at), current: r.current === true }));
+}
+
+/** Adds a price (audited in SQL); validFrom null = from now on. */
+export async function platformVoicePriceSet(input: { paise: number; validFrom: Date | null; adminEmail: string; reason: string }): Promise<string> {
+  const rows = await call((db) => db.$queryRaw<{ id: string }[]>`
+    SELECT crm_platform_voice_price_set(${BigInt(input.paise)}::bigint, ${input.validFrom}::timestamptz, ${input.adminEmail}, ${input.reason}) AS id`);
+  return String(rows[0].id);
+}
+
+/** One row per day of India time, both days included. */
+export async function platformVoiceUsage(from: string, to: string): Promise<PlatformVoiceUsageDay[]> {
+  const rows = await call((db) => db.$queryRaw<Record<string, unknown>[]>`
+    SELECT to_char(u.day, 'YYYY-MM-DD') AS on_day, u.* FROM crm_platform_voice_usage(${from}::date, ${to}::date) u ORDER BY u.day`);
+  return rows.map((r) => ({
+    day: String(r.on_day), calls: num(r.calls), otherCalls: num(r.other_calls), ourSeconds: num(r.our_seconds), providerCalls: num(r.provider_calls),
+    providerSeconds: num(r.provider_seconds), providerMinutes: num(r.provider_minutes), chargeableCalls: num(r.chargeable_calls),
+    chargeableSeconds: num(r.chargeable_seconds), costPaise: num(r.cost_paise), unpricedCalls: num(r.unpriced_calls), notCharged: numbers(r.not_charged),
+    chargedCalls: num(r.charged_calls), chargedSeconds: num(r.charged_seconds), chargedPaise: num(r.charged_paise), heardSeconds: num(r.heard_seconds),
+    characters: num(r.characters), inputTokens: num(r.input_tokens), outputTokens: num(r.output_tokens), takenOver: num(r.taken_over),
+  }));
+}
+
+/** Null for an unknown workspace. */
+export async function platformVoiceWallet(accountId: string): Promise<Omit<PlatformVoiceWallet, 'walletOn'> | null> {
+  const rows = await call((db) => db.$queryRaw<{ wallet: Record<string, unknown> | null }[]>`SELECT crm_platform_voice_wallet(${accountId}::uuid) AS wallet`);
+  const w = rows[0].wallet;
+  if (!w) return null;
+  const maybe = (v: unknown): number | null => (v == null ? null : num(v));
+  const text = (v: unknown): string | null => (v == null ? null : String(v));
+  const time = (v: unknown): string => new Date(String(v)).toISOString();
+  return {
+    balancePaise: num(w.balance_paise), heldPaise: num(w.held_paise), openHolds: num(w.open_holds), dailyCapPaise: maybe(w.daily_cap_paise),
+    monthlyCapPaise: maybe(w.monthly_cap_paise), matches: w.matches === true,
+    entries: (w.entries as Record<string, unknown>[]).map((e) => ({ seq: num(e.seq), kind: e.kind as PlatformVoiceWalletEntry['kind'], paise: num(e.amount_paise),
+      seconds: maybe(e.seconds), paisePerMinute: maybe(e.paise_per_minute), topupId: text(e.topup_id), createdAt: time(e.created_at) })),
+    topups: (w.topups as Record<string, unknown>[]).map((p) => ({ id: String(p.id), creditPaise: num(p.credit_paise), chargePaise: num(p.charge_paise),
+      status: p.status as PlatformVoiceTopup['status'], leftPaise: num(p.left_paise), orderId: text(p.provider_order_id), paymentId: text(p.provider_payment_id),
+      paidAt: p.paid_at == null ? null : time(p.paid_at), createdAt: time(p.created_at) })),
+  };
+}
+
+/** Staff add or take money (audited in SQL). The same requestId again changes nothing and answers changed: false. */
+export async function platformVoiceWalletEntry(input: { accountId: string; kind: VoiceWalletKind; paise: number; topupId: string | null; requestId: string;
+  adminEmail: string; reason: string }): Promise<{ changed: boolean; balancePaise: number }> {
+  const rows = await call((db) => db.$queryRaw<{ result: Record<string, unknown> }[]>`
+    SELECT crm_platform_voice_wallet_entry(${input.accountId}::uuid, ${input.kind}, ${BigInt(input.paise)}::bigint, ${input.topupId}::uuid,
+      ${input.requestId}::uuid, ${input.adminEmail}, ${input.reason}) AS result`);
+  return { changed: rows[0].result.changed === true, balancePaise: num(rows[0].result.balance_paise) };
 }
 
 /** Failed jobs of the last 7 days, newest first: ids, types and counts only; dismissed failures only when asked. */
