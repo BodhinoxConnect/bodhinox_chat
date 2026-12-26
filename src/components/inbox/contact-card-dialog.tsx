@@ -2,7 +2,7 @@
 
 // Share 1 to 5 contact cards in a WhatsApp chat (A02, 244): saved contacts, by id, or a card typed here. The server reads
 // a saved contact's name and number itself and checks everything again (extras-send.ts).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, ChevronLeft, Loader2, Plus, Search, Send, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -100,6 +100,7 @@ function CardPicker({ onCancel, onSend }: { onCancel: () => void; onSend: (paylo
   const [saved, setSaved] = useState<SavedContact[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [searching, setSearching] = useState(true);
+  const sent = useRef(false);
   const full = chosen.length >= CONTACT_CARDS_MAX;
   // The server refuses a saved contact from a member who sees masked numbers.
   const masked = saved?.some((contact) => contact.phone?.includes(MASK_CHAR)) ?? false;
@@ -113,6 +114,12 @@ function CardPicker({ onCancel, onSend }: { onCancel: () => void; onSend: (paylo
           if (!live) return;
           setFailed(!!refused);
           setSaved((data ?? []) as SavedContact[]);
+          setSearching(false);
+        }, () => {
+          // No connection: say so, and do not leave the results of an earlier search.
+          if (!live) return;
+          setFailed(true);
+          setSaved([]);
           setSearching(false);
         });
     }, 250);
@@ -147,8 +154,12 @@ function CardPicker({ onCancel, onSend }: { onCancel: () => void; onSend: (paylo
     setTyping(false);
   };
   const submit = () => {
+    // The form stays while the window closes: a second Enter must not send the cards again.
+    if (sent.current) return;
     const list = typing ? withTyped() : chosen;
-    if (list?.length) onSend({ contacts: list.map((item) => item.request), cards: list.map((item) => item.card) });
+    if (!list?.length) return;
+    sent.current = true;
+    onSend({ contacts: list.map((item) => item.request), cards: list.map((item) => item.card) });
   };
 
   const field = (key: keyof CardForm, label: string, props: React.ComponentProps<typeof Input>) => (
