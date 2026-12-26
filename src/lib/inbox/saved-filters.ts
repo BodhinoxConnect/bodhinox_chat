@@ -82,7 +82,7 @@ export interface SavedFilter {
   is_default?: boolean;
   /** Saved by the member who asks. */
   mine?: boolean;
-  /** The member may rename, change or delete it. Only its maker makes a shared view private again. */
+  /** The member may rename, change or delete it. Its maker (`mine`) may always unshare or delete it, except the team default. */
   can_edit?: boolean;
 }
 

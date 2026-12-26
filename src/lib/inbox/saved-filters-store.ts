@@ -76,7 +76,8 @@ const toDto = (row: Row, me: Member): SavedFilter => ({
     folder: row.folder,
     is_default: row.is_default,
     mine: row.user_id === me.userId,
-    can_edit: row.is_default ? maySetDefault(me) : row.user_id === me.userId || atLeast(me, 'admin'),
+    // A maker who may no longer share can still unshare or delete their view (`mine`), not change it.
+    can_edit: row.is_default ? maySetDefault(me) : row.user_id === me.userId ? !row.shared || mayShare(me) : atLeast(me, 'admin'),
   } : {}),
 });
 
@@ -146,11 +147,13 @@ function parseFlag(value: unknown): boolean {
 const lockWorkspaceViews = (tx: TenantTransaction, me: Member) =>
   tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('saved_filters_shared'), hashtext(${me.accountId}))`;
 
-/** Who may share, and what: some members see masked numbers, so no view that searches for one. */
-function assertShareable(me: Member, filters: InboxFilters): void {
+type Shareable = { name: string; folder?: string | null; filters: InboxFilters };
+
+/** Who may share, and what: some members see masked numbers, so no view that searches for one or is named after one. */
+function assertShareable(me: Member, { name, folder, filters }: Shareable): void {
   if (!mayShare(me)) throw new InboxPreferenceError('Your role cannot share views.', 403, 'share_forbidden');
-  if (phoneQueryDigits(filters.search) || maskPhonesInText(filters.search) !== filters.search)
-    throw new InboxPreferenceError('A view that searches for a phone number cannot be shared.', 400, 'phone_search');
+  if (phoneQueryDigits(filters.search) || [filters.search, name, folder ?? ''].some((text) => maskPhonesInText(text) !== text))
+    throw new InboxPreferenceError('A view with a phone number in its search, name or folder cannot be shared.', 400, 'phone_search');
 }
 
 async function assertRoomForShared(tx: TenantTransaction, me: Member): Promise<void> {
@@ -221,7 +224,7 @@ export async function createSavedFilter(
     if (count >= MAX_SAVED_FILTERS)
       throw new InboxPreferenceError(t('savedFilters.limitReached', { max: MAX_SAVED_FILTERS }), 409);
     if (input.shared) {
-      assertShareable(me, input.filters);
+      assertShareable(me, input);
       await lockWorkspaceViews(tx, me);
       await assertRoomForShared(tx, me);
     }
@@ -258,7 +261,11 @@ export async function updateSavedFilter(
     // A view that is private again is no longer the team default.
     const isDefault = patch.is_default ?? (row.is_default && shared);
     if (isDefault && !shared) throw new InboxPreferenceError('Share the view before it becomes the team default.', 400, 'default_not_shared');
-    if (shared) assertShareable(me, patch.filters ?? parseInboxFilters(row.filters));
+    if (shared) assertShareable(me, {
+      name: patch.name ?? row.name,
+      folder: patch.folder === undefined ? row.folder : patch.folder,
+      filters: patch.filters ?? parseInboxFilters(row.filters),
+    });
     if (shared && !row.shared) await assertRoomForShared(tx, me);
     if (isDefault && !row.is_default)
       await tx.saved_filters.updateMany({ where: { account_id: me.accountId, is_default: true }, data: { is_default: false } });

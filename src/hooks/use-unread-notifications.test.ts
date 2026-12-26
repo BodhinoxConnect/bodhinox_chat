@@ -76,8 +76,15 @@ describe('unread notification counts', () => {
     await flush();
     expect(unreadCountsSnapshot()).toEqual({ all: 5, bookings: 2 });
 
-    h.state.handler?.({ eventType: 'UPDATE', new: { type: 'mention', read_at: '2026-11-20T10:00:00Z' }, old: {} });
+    h.state.handler?.({ eventType: 'UPDATE', new: { type: 'mention', read_at: '2026-11-20T10:00:00Z' }, old: { type: 'mention', read_at: null } });
     expect(unreadCountsSnapshot().all).toBe(4);
+
+    // Archiving: an alert read before is not counted twice; an unread one is marked read with it.
+    const archived = { type: 'mention', read_at: '2026-11-20T10:00:00Z', archived_at: '2026-11-20T11:00:00Z' };
+    h.state.handler?.({ eventType: 'UPDATE', new: archived, old: { ...archived, archived_at: null } });
+    expect(unreadCountsSnapshot().all).toBe(4);
+    h.state.handler?.({ eventType: 'UPDATE', new: archived, old: { type: 'mention', read_at: null, archived_at: null } });
+    expect(unreadCountsSnapshot().all).toBe(3);
     leave();
     h.state.bookings = 1;
   });

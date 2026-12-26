@@ -89,6 +89,9 @@ describe.skipIf(!databases)('[TEN-01] finding tools (A03) on PostgreSQL', { time
       // Someone who became a viewer can still take their own view back or delete it.
       const [kept, gone] = [await share(agent, 'Kept'), await share(agent, 'Gone')];
       const demoted: ViewContext = { ...agent, role: 'viewer' };
+      const still = await createSavedFilter(demoted, { name: 'Private', filters: filters() });
+      expect((await listSavedFilters(demoted)).map((view) => [view.id, view.mine, view.can_edit])).toEqual(
+        expect.arrayContaining([[kept.id, true, false], [gone.id, true, false], [still.id, true, true]]));
       expect(await code(updateSavedFilter(demoted, kept.id, { name: 'New name' }))).toBe('share_forbidden');
       expect(await updateSavedFilter(demoted, kept.id, { shared: false })).toMatchObject({ shared: false });
       expect(await code(deleteSavedFilter(demoted, gone.id))).toBe('ok');
@@ -179,6 +182,18 @@ describe.skipIf(!databases)('[TEN-01] finding tools (A03) on PostgreSQL', { time
       const shared = await share(agent, 'Refunds', { search: 'refund' });
       expect(await code(updateSavedFilter(agent, shared.id, { filters: filters({ search: '9876543210' }) }))).toBe('phone_search');
       expect(await code(updateSavedFilter(admin, shared.id, { filters: filters({ search: '9876543210' }) }))).toBe('phone_search');
+    });
+
+    it('refuses a phone number in the name or folder of a shared view, not in a private one', async () => {
+      const number = 'Call +91 98765 43210';
+      const own = await createSavedFilter(agent, { name: number, filters: filters(), folder: number });
+      expect(await code(updateSavedFilter(agent, own.id, { shared: true }))).toBe('phone_search');
+      expect(await code(updateSavedFilter(agent, own.id, { shared: true, name: 'Calls' }))).toBe('phone_search');
+      expect(await code(share(agent, number))).toBe('phone_search');
+      expect(await code(createSavedFilter(agent, { name: 'Calls', filters: filters(), shared: true, folder: number }))).toBe('phone_search');
+      expect(await updateSavedFilter(agent, own.id, { shared: true, name: 'Orders 2026', folder: null })).toMatchObject({ shared: true, name: 'Orders 2026' });
+      for (const patch of [{ name: number }, { folder: number }]) expect(await code(updateSavedFilter(admin, own.id, patch))).toBe('phone_search');
+      expect(await updateSavedFilter(agent, own.id, { shared: false, name: number })).toMatchObject({ shared: false, name: number });
     });
 
     it('leaves out a shared view for a number, Instagram account or website chat the member may not use', async () => {
