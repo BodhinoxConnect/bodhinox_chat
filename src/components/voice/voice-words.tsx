@@ -89,7 +89,8 @@ export function VoiceWordsForm({ initial }: { initial: VoiceWordsPage }) {
     setBusy(false);
     if (page) {
       show(page);
-      setFocus({ id: ADD });
+      // A full list has no usable Add button.
+      setFocus({ id: page.words.length < VOICE_WORDS_MAX ? ADD : fieldId(0, 'word') });
     } else toast.error(t('loadFailed'));
     return page !== null;
   }

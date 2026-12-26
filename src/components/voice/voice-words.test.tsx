@@ -141,6 +141,18 @@ it('when somebody else saved, keeps what was typed until the stored names are lo
   expect(sent()).toMatchObject({ version: 'v2' });
 });
 
+it('moves the focus to a field that can take it after loading: the first name when the list is full', async () => {
+  for (const [count, id] of [[29, 'voice-words-add'], [30, 'voice-word-0-word']] as const) {
+    type('voice-word-0-word', `Asha ${count}`);
+    answer(409, { code: 'changed_elsewhere' });
+    await draft().save();
+    answer(200, { words: Array.from({ length: count }, (_, i) => ({ word: `Name ${i}`, say: {} })), version: `v${count}` });
+    await loader()!.onLoad();
+    expect(h.focused.at(-1)).toBe(id);
+    expect(byId(id).disabled).toBe(false);
+  }
+});
+
 it('rescues a save whose reply was lost: the next one is refused, and loading shows the names that were stored', async () => {
   type('voice-word-0-word', 'Asha');
   h.authFetch.mockRejectedValueOnce(new Error('offline'));
