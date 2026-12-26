@@ -179,7 +179,7 @@ Some routes have a lower limit of their own per key, beside the 120:
 | `POST /api/v1/contacts/bulk` | 10 | 5 unfinished bulk updates per workspace (`429 too_many_jobs`) |
 | `POST /api/v1/media` | 30 | 3 uploads and downloads at once per key (`429 too_many_transfers`) |
 | `GET /api/v1/messages/{id}/media` | 30 | the same 3 |
-| `DELETE /api/v1/media/{id}` | 30 | |
+| `DELETE /api/v1/media/{id}` | 30 | see below |
 | `GET /api/v1/segments/{id}` and its `/contacts` | 60 together | see below |
 
 All keys together can move 10 files at once in one server process; above that
@@ -188,10 +188,10 @@ count per process, so an installation with more web processes allows that many
 times more.
 
 Of `GET /api/v1/lists`, `GET /api/v1/lists/{id}/contacts`,
-`GET /api/v1/segments/{id}` and `GET /api/v1/segments/{id}/contacts`
-together, 2 calls of one account can run at once, and 5 of all accounts, in
-one server process. Above that the answer is `429 too_many_at_once` with
-`Retry-After`. Read the pages one after the other.
+`GET /api/v1/segments/{id}`, `GET /api/v1/segments/{id}/contacts` and
+`DELETE /api/v1/media/{id}` together, 2 calls of one account can run at once,
+and 5 of all accounts, in one server process. Above that the answer is `429
+too_many_at_once` with `Retry-After`. Make these calls one after the other.
 
 > The limiter is in-memory and **per process**. A single-instance
 > deploy (the common case for a self-hosted fork) is fine as-is. If
@@ -658,7 +658,7 @@ curl -X DELETE https://your-crm.example.com/api/v1/media/MEDIA_ID \
 | ------ | ------ | ---- |
 | 404 | `not_found` | no such upload in your account; also a received file or one of the media library, which are not removed here |
 | 409 | `media_in_use` | something still uses it: a message of the last 30 days, a template, a flow, a campaign and so on |
-| 429 | `rate_limited` | see [Rate limits](#rate-limits) |
+| 429 | `rate_limited`, `too_many_at_once` | see [Rate limits](#rate-limits) |
 
 Older messages that carried the file then have no file any more. The same
 `Idempotency-Key` stores the file again, with a new id.

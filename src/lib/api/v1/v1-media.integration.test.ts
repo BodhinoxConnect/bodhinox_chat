@@ -382,6 +382,27 @@ describe.skipIf(!databases)('[TEN-01] files through the public API (v3.2-e)', { 
     expect((await remove(key, 'x')).status).toBe(429);
   });
 
+  it('deletes two files at once per workspace and takes the next one after', async () => {
+    const key = await newKey(a), files = [await stored(key), await stored(key), await stored(key)].map((file) => file.id);
+    const holder = await fixtureOwnerPool().connect();
+    try {
+      // The search for what uses a file waits for the templates.
+      await holder.query('BEGIN');
+      await holder.query('LOCK TABLE message_templates IN ACCESS EXCLUSIVE MODE');
+      const running = files.slice(0, 2).map((id) => remove(key, id));
+      await vi.waitFor(async () => expect((await q("SELECT 1 FROM pg_locks WHERE NOT granted AND relation='message_templates'::regclass")).length).toBe(2), { timeout: 8_000, interval: 50 });
+      const third = await remove(await newKey(a), files[2]);
+      expect(third.headers.get('Retry-After')).toBe('5');
+      expect(await answer(third)).toBe('429 too_many_at_once');
+      await holder.query('ROLLBACK');
+      expect((await Promise.all(running)).map((response) => response.status)).toEqual([200, 200]);
+    } finally {
+      await holder.query('ROLLBACK');
+      holder.release();
+    }
+    expect((await remove(key, files[2])).status).toBe(200);
+  });
+
   it('moves three files at once per key and takes the next one when a caller hangs up', async () => {
     const key = await newKey(a), hangUps: (() => void)[] = [];
     const { messageId } = await chat(a, { url: (await received(a, new Uint8Array(200_000))).url });
