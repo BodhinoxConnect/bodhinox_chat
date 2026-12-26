@@ -84,10 +84,9 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
   const { user, canEditSettings } = useAuth();
   const format = useFormatter();
   const say = useSayRefusal(scheduleTools);
-  const [reminders, setReminders] = useState<ConversationReminder[]>([]);
+  const [{ reminders, email_available: emailAvailable = false }, setAnswer] = useState<RemindersAnswer>({ reminders: [] });
   const [scheduled, setScheduled] = useState<ScheduledReply[]>([]);
   const [reminderOpen, setReminderOpen] = useState(false);
-  const [emailAvailable, setEmailAvailable] = useState(false);
   /** The scheduling window: a new message, a change, or a new time for a paused one. */
   const [form, setForm] = useState<ScheduleForm | null>(null);
   const formCount = useRef(0);
@@ -114,11 +113,7 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
         authFetch(`/api/inbox/reminders?conversation_id=${conversationId}`),
         authFetch(`/api/inbox/scheduled-replies?conversation_id=${conversationId}`),
       ]);
-      if (r.ok) {
-        const answer = (await r.json()) as RemindersAnswer;
-        setReminders(answer.reminders);
-        setEmailAvailable(answer.email_available === true);
-      }
+      if (r.ok) setAnswer((await r.json()) as RemindersAnswer);
       if (s.ok) setScheduled(((await s.json()) as { scheduled_replies: ScheduledReply[] }).scheduled_replies);
     } catch {
       // An extra: a failed read shows nothing rather than an error over the thread.
@@ -126,6 +121,7 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
   }, [conversationId]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set after the request answers
     void load();
     const timer = setInterval(() => void load(), 60_000);
     // A reminder set from the thread header shows here straight away.
