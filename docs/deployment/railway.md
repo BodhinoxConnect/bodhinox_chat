@@ -2715,6 +2715,15 @@ Topic label, inbox rules and quiet Instagram messages, server side (A04 198, 206
 - **Watch:** four worker log lines, each with the workspace id, the error category and its code, no content: `rule_check_failed` (the chat opened as always), `label_rules_failed`, `quiet_chat_not_opened` and `quiet_chat_alert_failed`. "Messages are missing" usually means an ignore rule: look under Archived, or Closed without `INBOX_ARCHIVE_ENABLED`.
 - **Rollback:** unset it on web first, then on the worker. Every message opens its chat again; rules, topics and settings stay stored, and a flow that still waits on a quiet message opens its chat when it hands over. No migration rollback.
 
+Holding reply, server side (A04 237): two additive migrations, one new variable, `INBOX_WAIT_REPLY_ENABLED`, default off, and one new worker job, `inbox.wait_reply`.
+
+- **Migrations:** `20270413223000_inbox_wait_reply` (six columns on `workspace_inbox_settings`, constant defaults, no rewrite) and `20270413223100_inbox_wait_reply_validate` (its three checks). Each waits at most 5 seconds for its lock. If one fails, its header has the command.
+- **Off (default):** settings, incoming messages and the inbox are exactly as before; nothing is queued.
+- **Turning it on:** `INBOX_WAIT_REPLY_ENABLED=true` (exactly) on Bodhinox-Worker first, restart, then on Bodhinox-Web. An older worker does not know the job, so both must run this release first. Nobody gets a text until an admin of a workspace turned a channel on.
+- **Check:** in a test workspace set 5 minutes and a text, turn WhatsApp on and write from a test phone while nobody answers: one text comes after 5 minutes, the chat stays under Waiting, and a second message brings no second text.
+- **Watch:** nothing new is logged. `SELECT status, count(*) FROM jobs WHERE type='inbox.wait_reply' GROUP BY 1;` shows the jobs; an unclear send is listed in Settings, Needs review.
+- **Rollback:** unset it on web first, then on the worker: waiting jobs end without sending. Before going back to a release without the job, wait until none is pending. Settings stay stored. No migration rollback.
+
 Clear messages and Delete chat (A01 225): ten additive migrations. One new variable, `INBOX_CHAT_DELETE_ENABLED` (off), and one new worker job, `inbox.chat_delete`.
 
 - **Migrations:** `20270410120000_messages_reply_to_idx`, `20270410120100_flow_runs_prompt_message_idx` and `20270410120200_ad_referrals_message_idx`, each one partial index built CONCURRENTLY (reads and writes go on; the first one reads all of `messages`). If a build is interrupted, drop the invalid index and mark the migration rolled back, as its file says.
