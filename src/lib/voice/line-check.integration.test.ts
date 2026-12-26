@@ -274,6 +274,7 @@ describe.skipIf(!fixtureDatabaseUrls())('the voice.line_check job on PostgreSQL 
     await closing(a);
     await check(a);
     expect(await places()).toEqual(['expected']);
+    expect((await items(a, 'line_left'))[0].detail.to_do).toMatch(/can still cancel\. Ask the customer first/);
     await q("UPDATE account_lifecycle SET status = 'active', deletion_requested_at = NULL, purge_after = NULL WHERE account_id = $1", [a.accountId]);
     await check(a);
     expect(await places()).toEqual(['deletion_cancelled']);

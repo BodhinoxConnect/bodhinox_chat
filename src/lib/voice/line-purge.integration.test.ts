@@ -8,12 +8,14 @@ import { cancelWorkspaceDeletion } from '@/lib/account/deletion';
 import type { AuthContext } from '@/lib/auth/session';
 import { istDay } from '@/lib/billing/reconciliation';
 import { disconnectDatabases } from '@/lib/db/prisma';
+import { changeVoiceDeclaration } from '@/lib/platform/voice-lines';
 import { runWorkspacePurge } from '@/lib/privacy/workspace-purge';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture } from '@/test/tenancy/fixtures';
 import { inboundBody, postVoice, q, resetVoice, setUpVoice, VOICE_TEST_SECRET, type VoiceTenant } from '@/test/tenancy/voice';
 import { runVoiceLineCheck } from './line-check';
 import { cancelLineRequest } from './line-requests';
 import { activateVoiceLine, addRequestedVoiceLine, pauseVoiceLine } from './lines';
+import { setVoiceLineRelease, updateVoiceLine } from './settings';
 import { fakeProvider, type FakeProvider } from './telephony/fake-provider';
 import { runVoiceRent } from './wallet/rent';
 import { settleWallet } from './wallet/settle';
@@ -40,7 +42,7 @@ const lockWaits = (atLeast: number) => vi.waitFor(async () => {
 }, { timeout: 4_000, interval: 20 });
 
 describe.skipIf(!fixtureDatabaseUrls())('deleting a workspace that has phone lines, on PostgreSQL (ca3-b)', { timeout: 120_000 }, () => {
-  let a: VoiceTenant, b: VoiceTenant, plivo: FakeProvider, logged: string[];
+  let a: VoiceTenant, b: VoiceTenant, plivo: FakeProvider, logged: string[], lineIds: string[];
   const accounts = () => [a.accountId, b.accountId];
 
   async function link(t: TenantFixture) {
@@ -67,7 +69,12 @@ describe.skipIf(!fixtureDatabaseUrls())('deleting a workspace that has phone lin
   const credit = (t: TenantFixture, paise: number) => q("SELECT crm_platform_voice_wallet_entry($1, 'credit', $2, NULL, $3, $4, $5)", [t.accountId, paise, randomUUID(), STAFF, REASON]);
   const closing = (t: TenantFixture, due: boolean) => q(`INSERT INTO account_lifecycle(account_id, status, deletion_requested_at, purge_after)
     VALUES($1, 'closing', now() - interval '1 hour', now() + make_interval(days => $2))`, [t.accountId, due ? -1 : 30]);
-  const purge = (t: TenantFixture) => runWorkspacePurge(t.accountId, { WORKSPACE_PURGE_ENABLED: 'true' });
+  const suspended = (t: TenantFixture) => q("INSERT INTO account_lifecycle(account_id, status, suspended_at, suspend_reason) VALUES($1, 'admin_suspended', now(), 'test reason')", [t.accountId]);
+  const purge = async (t: TenantFixture) => {
+    // For the clean-up: items about the rent do not say whose they were.
+    lineIds.push(...(await q<{ id: string }>('SELECT id::text FROM voice_lines WHERE account_id = $1', [t.accountId])).map((line) => line.id));
+    return runWorkspacePurge(t.accountId, { WORKSPACE_PURGE_ENABLED: 'true' });
+  };
   const check = (t: TenantFixture) => runVoiceLineCheck(t.accountId, () => {}, plivo);
   /** The items of an erased workspace: nothing but their detail says whose they were. */
   const left = async (t: TenantFixture) => Object.fromEntries((await q<{ source_ref: string; account_id: string | null; status: string; detail: Record<string, unknown> }>(
@@ -91,7 +98,7 @@ describe.skipIf(!fixtureDatabaseUrls())('deleting a workspace that has phone lin
   };
 
   beforeEach(async () => {
-    plivo = fakeProvider(); logged = [];
+    plivo = fakeProvider(); logged = []; lineIds = [];
     for (const level of ['log', 'info', 'warn', 'error', 'debug'] as const)
       vi.spyOn(console, level).mockImplementation((...args: unknown[]) => { logged.push(args.map((arg) => arg instanceof Error ? `${arg.stack}` : JSON.stringify(arg)).join(' ')); });
     for (const [name, value] of Object.entries({
@@ -107,11 +114,12 @@ describe.skipIf(!fixtureDatabaseUrls())('deleting a workspace that has phone lin
   afterEach(async () => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
-    for (const text of [LEGAL_NAME, LABEL, STAFF_PHONE, a.number]) expect(logged.join('\n')).not.toContain(text);
     await q('DELETE FROM voice_rate_cards WHERE created_by_email = $1', [STAFF]);
-    await q("DELETE FROM billing_reconciliation_items WHERE account_id = ANY($1::uuid[]) OR source_ref = ANY($1::uuid[]::text[])", [accounts()]);
+    await q(`DELETE FROM billing_reconciliation_items WHERE account_id = ANY($1::uuid[]) OR source_ref = ANY($1::uuid[]::text[])
+      OR split_part(source_ref, ':', 1) = ANY($2::text[])`, [accounts(), lineIds]);
     await q('DELETE FROM workspace_purges WHERE account_id = ANY($1::uuid[])', [accounts()]);
     await cleanupTenants(accounts());
+    for (const text of [LEGAL_NAME, LABEL, STAFF_PHONE, a.number]) expect(logged.join('\n')).not.toContain(text);
   });
   afterAll(async () => { await closeFixture(); await disconnectDatabases(); });
 
@@ -182,6 +190,65 @@ describe.skipIf(!fixtureDatabaseUrls())('deleting a workspace that has phone lin
     await purge(a); await purge(b);
     expect(Object.keys(await left(a))).toEqual([`${a.accountId}:purged`]);
     expect(await left(b)).toEqual({});
+  });
+
+  it('leaves one open item for each number after a normal deletion, whatever was open about its lines before', async () => {
+    const { sub } = await link(a), { sub: theirs } = await link(b), again = newNumber(), moved = await newLine(a, 'paused');
+    await newLine(a, 'paused', { number: again, removedDaysAgo: 9 });
+    const live = await newLine(a, 'paused', { number: again }), removed = await newLine(a, 'paused', { removedDaysAgo: 4 });
+    for (const number of [a.number, again, removed.number]) plivo.numbers.set(number, sub);
+    plivo.numbers.set(moved.number, theirs);
+    await q("INSERT INTO billing_reconciliation_items(account_id, kind, source_ref, detail) VALUES($1, 'line_rent_unpaid', $2, '{}'), ($1, 'state_mismatch', $3, '{}')",
+      [a.accountId, `${a.lineId}:${day(-9)}`, a.accountId]);
+    // An item of another workspace stays open.
+    await newLine(b, 'paused', { removedDaysAgo: 4, number: moved.number });
+    await check(b);
+    const open = async () => q<{ kind: string; reason: string | null; last4: string | null; by: string | null }>(`SELECT kind, detail->>'reason' AS reason, detail->>'last4' AS last4
+      FROM billing_reconciliation_items WHERE status = 'open' AND (detail->>'workspace_id' = $1 OR split_part(source_ref, ':', 1) = ANY($2::text[])) ORDER BY 1, 2, 3`, [a.accountId, [...lineIds, a.lineId, a.accountId]]);
+    const others = await left(b);
+    expect(Object.values(others).map((item) => item.status)).toEqual(['open']);
+    await closing(a, false);
+    await check(a);
+    const before = await open();
+    expect(new Set(before.map((item) => item.kind))).toEqual(new Set(['line_left', 'line_provider_mismatch', 'line_rent_unpaid', 'state_mismatch']));
+    expect(before.filter((item) => item.last4 === again.slice(-4)).length).toBeGreaterThan(1);
+    await q("UPDATE account_lifecycle SET purge_after = now() - interval '1 minute' WHERE account_id = $1", [a.accountId]);
+    expect(await purge(a)).toMatchObject({ state: 'purged' });
+    const numbers = [a.number, again, moved.number, removed.number].map((number) => number.slice(-4)).sort();
+    expect(await open()).toEqual([...numbers.map((last4) => ({ kind: 'line_left', reason: 'purged', last4 })), { kind: 'line_left', reason: 'purged', last4: null },
+      { kind: 'state_mismatch', reason: null, last4: null }]);
+    expect((await left(a))[`${live.id}:purged`].status).toBe('open');
+    expect(await left(b)).toEqual(others);
+  });
+
+  it('a workspace that staff have suspended is not a deleted one: no item, and its request is approved', async () => {
+    await link(a);
+    const open = await request(a, 'checking');
+    await suspended(a);
+    await check(a);
+    expect(await left(a)).toEqual({});
+    expect(await q('SELECT status FROM voice_line_requests WHERE id = $1', [open])).toEqual([{ status: 'approved' }]);
+  });
+
+  it.each(['withdraw', 'declare'])('staff who %s a filing during the erasure are refused, and the erasure goes on', async (action) => {
+    await credit(a, 700);
+    if (action === 'withdraw') await q('SELECT crm_platform_voice_declaration_set($1, $2::date, $3, false, $4, $5, true)', [a.lineId, day(0), 'REF-1', STAFF, REASON]);
+    await closing(a, true);
+    const results = await meanwhile(async (db) => {
+      // The erasure has the workspace and waits for its wallet: before it deletes anything.
+      await db.query('SELECT 1 FROM voice_wallets WHERE account_id = $1 FOR UPDATE', [a.accountId]);
+      const running = purge(a);
+      await lockWaits(1);
+      const staff = changeVoiceDeclaration({ userId: 'u', sessionId: 's', email: STAFF, role: 'super_admin', owner: true, accountId: 'own' },
+        { action, lineId: a.lineId, reason: REASON, ...(action === 'declare' ? { declaredOn: day(0), reference: 'REF-1' } : {}) });
+      const both = Promise.allSettled([running, staff]);
+      await lockWaits(2);
+      await db.query('ROLLBACK');
+      return both;
+    });
+    expect(results).toEqual([{ status: 'fulfilled', value: expect.objectContaining({ state: 'purged' }) },
+      { status: 'rejected', reason: expect.objectContaining({ status: 404, code: 'unknown_voice_line' }) }]);
+    expect(await voiceRows(a)).toEqual({});
   });
 
   it('an item of the deletion that staff have closed does not swallow the last one', async () => {
@@ -263,6 +330,7 @@ describe.skipIf(!fixtureDatabaseUrls())('deleting a workspace that has phone lin
   it.each([['first', true], ['last', false]])('at the same time as calls, the rent, the line check, staff and the customer, with the erasure %s: no deadlock, and nothing is left', async (_order, purgeFirst) => {
     const { sub, application } = await link(a);
     const open = await request(a, 'checking', 'approved'), ctx = { accountId: a.accountId }, now = () => new Date(Date.now() - 60_000);
+    const owner = { accountId: a.accountId, userId: a.users.owner.userId, role: 'owner' as const };
     const paused = await newLine(a, 'paused', { paidTo: day(0) }), number = newNumber();
     plivo.numbers.set(number, sub);
     await credit(a, 100_000);
@@ -276,13 +344,14 @@ describe.skipIf(!fixtureDatabaseUrls())('deleting a workspace that has phone lin
         activateVoiceLine(ctx, { lineId: paused.id, agentId: a.agentId, directSipRefusedAt: now(), callRangAt: now(), fallbackHeardAt: now() }, plivo),
         addRequestedVoiceLine(ctx, { requestId: open, phoneNumber: number, sipTrunkId: `ST_${randomBytes(6).toString('hex')}` }, plivo),
         cancelLineRequest({ accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' }, open),
+        updateVoiceLine(owner, a.lineId, { label: 'x' }), setVoiceLineRelease(owner, a.lineId, a.number.slice(-4)),
         q('SELECT crm_platform_voice_provider_link($1, $2, $3, $4, $5)', [a.accountId, sub, application, STAFF, REASON]),
         q("SELECT crm_platform_voice_line_request_set($1, 'rejected', 'not_possible', $2, $3)", [open, STAFF, REASON]),
       ];
       const settled = Promise.allSettled(others);
-      await lockWaits(purgeFirst ? 7 : 6);
+      await lockWaits(purgeFirst ? 9 : 8);
       const purged = first ?? start();
-      if (!first) await lockWaits(7);
+      if (!first) await lockWaits(9);
       await db.query('COMMIT');
       return [await purged, ...await settled];
     });

@@ -83,6 +83,7 @@ const TO_DO = {
   not_read: 'Plivo was not read. Check in the Plivo console whether the number is still rented, and by whom.',
   in_use_here: 'Do NOT give this number back: it is in use again as a new line of this workspace. Resolve this item.',
   given_back: 'Already given back. Nothing to do: resolve this item.',
+  closing: 'The workspace is being deleted, but the owner can still cancel. Ask the customer first, then pause, remove and give it back.',
   deletion_cancelled: 'The deletion of the workspace this item was opened for was cancelled. Do NOT give the number back because of this item: resolve it.',
 };
 
@@ -97,8 +98,11 @@ export async function openLineLeft(tx: TenantTransaction, accountId: string, lin
   const place = !answer ? 'not_read' : answer === 'unreadable' ? answer : answer === 'not_ours' ? 'not_found'
     : held === subaccountId ? 'expected' : held === null ? 'main_account' : 'other_subaccount';
   const toDo = place === 'other_subaccount' || place === 'main_account' || (line.used_elsewhere && place !== 'not_found') ? 'elsewhere' : place;
+  // While the owner can still cancel, nobody gives a number back without asking. A warning stays the only thing an item says.
+  const askFirst = key.startsWith('closing:') && toDo !== 'elsewhere' && toDo !== 'not_found';
+  const text = !askFirst ? TO_DO[toDo] : toDo === 'expected' ? TO_DO.closing : `${TO_DO[toDo]} ${TO_DO.closing}`;
   // The workspace id is in the detail too: account_id of the item is cleared with the workspace.
-  const sourceRef = `${line.id}:${key}`, detail = { reason: key.split(':')[0], to_do: TO_DO[toDo], place, found_subaccount_id: held,
+  const sourceRef = `${line.id}:${key}`, detail = { reason: key.split(':')[0], to_do: text, place, found_subaccount_id: held,
     used_by_another_workspace: line.used_elsewhere, workspace_id: accountId, line_id: line.id, subaccount_id: subaccountId, trunk_id: line.sip_trunk_id,
     last4: line.phone_number.slice(-4) };
   if (await openReconciliationItem(tx, { accountId, kind: 'line_left', sourceRef, detail })) return true;
@@ -112,9 +116,13 @@ export async function openLineLeft(tx: TenantTransaction, accountId: string, lin
 /**
  * A workspace is being erased (privacy/workspace-purge.ts, which holds its row): one item for each number that may still be rented, whatever the
  * switch says, and one for the linked sub-account, because its ids go with the workspace. In the transaction of the erasure, so they are there
- * exactly when it is gone. Plivo is not asked: an erasure never waits for it.
+ * exactly when it is gone. Plivo is not asked: an erasure never waits for it. The open items about its lines from before are over: these say it all,
+ * and two about one number could contradict each other.
  */
 export async function recordLinesLeft(tx: TenantTransaction, accountId: string): Promise<void> {
+  await tx.$executeRaw`UPDATE billing_reconciliation_items SET status = 'resolved', resolved_at = now(), resolved_by_email = 'system',
+      resolution_note = 'The workspace was erased. An item with the reason purged replaces this one for each number that may still be rented.'
+    WHERE account_id = ${accountId}::uuid AND status = 'open' AND kind IN ('line_left', 'line_rent_unpaid', 'line_provider_mismatch')`;
   const linked = await linkedIds(tx, accountId), subaccountId = linked?.subaccount_id ?? null;
   // One number can have several rows, removed and added again. The live one speaks for it, else the one removed last.
   const removedAt = (line: CheckedLine) => line.deleted_at?.getTime() ?? Infinity;
