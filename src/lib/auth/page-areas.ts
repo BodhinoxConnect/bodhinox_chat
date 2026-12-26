@@ -53,6 +53,8 @@ export const PAGE_AREAS: readonly (readonly [prefix: string, area: PageArea])[] 
 /** Settings sections (?tab=) that belong to an area. Every other section is the member's own or workspace administration. */
 const SETTINGS_AREAS: Readonly<Record<string, PageArea>> = {
   workspace: 'settings',
+  // Currency, a row of General.
+  deals: 'settings',
   integrations: 'settings',
   whatsapp: 'channels',
   channels: 'channels',

@@ -273,14 +273,20 @@ describe.skipIf(!fixtureDatabaseUrls())('custom role routes on PostgreSQL', { ti
     expect(plain.features).toContain('campaigns.send');
     expect(plain.features).not.toContain('settings.billing');
     expect((await access(owner)).levels.billing).toBe('owner');
+    expect(plain).not.toHaveProperty('time_zone');
 
     await q("INSERT INTO role_permission_restrictions(account_id,role,permission) VALUES($1,'admin','contacts.export'),($1,'agent','campaigns.send')", [pair.a.accountId]);
     const role = await made(owner, { name: 'Billing', base_role: 'admin', access: { billing: 'admin', contacts: 'admin', chats: 'none' }, restricted: ['ai.insights'] });
     await assign(owner, agent, role.id);
     await assign(owner, viewer, (await made(owner, { access: { chats: 'none', contacts: 'none' } })).id);
+    await q(`INSERT INTO workspace_inbox_settings(account_id,timezone) VALUES($1,'Europe/Madrid')
+      ON CONFLICT (account_id) DO UPDATE SET timezone='Europe/Madrid'`, [pair.a.accountId]);
     vi.stubEnv('CUSTOM_ROLES_ENABLED', '');
     const limited = await access(agent);
     expect(limited).toMatchObject({ name: 'Billing', base_role: 'admin', role: 'viewer', custom_roles_enabled: false });
+    // The zone, and nothing else of the inbox settings, which chats at none closes.
+    expect(Object.keys(limited).sort()).toEqual(['base_role', 'custom_roles_enabled', 'features', 'levels', 'name', 'role', 'time_zone']);
+    expect(limited.time_zone).toBe('Europe/Madrid');
     expect(limited.levels).toMatchObject({ billing: 'admin', chats: 'none', deals: 'agent' });
     expect(limited.features).toEqual(expect.arrayContaining(['settings.billing', 'campaigns.send']));
     for (const closed of ['contacts.export', 'ai.assist', 'ai.insights', 'commerce.refunds']) expect(limited.features).not.toContain(closed);
