@@ -18,6 +18,7 @@ import { loadPhoneMask, PHONE_MASKED_MESSAGE } from '@/lib/inbox/masking-apply';
 import { exitSequencesFor } from '@/lib/sequences/subscriptions';
 import { consentStatusV2Enabled, setConsentSource } from './consent-events';
 import { MAX_CUSTOM_VALUE, normalizeFieldValue } from './custom-field-types';
+import { countImportBatch, importRunFields } from './import-runs';
 
 export const IMPORT_BATCH_SIZE = 200;
 
@@ -52,7 +53,10 @@ const batchSchema = z.object({
   updateExisting: z.boolean().default(false),
   /** v3.1-b: put everyone in the batch into this list of the workspace. */
   listId: z.string().uuid().optional(),
-}).strict();
+  /** S8: the import this batch belongs to, for the history (import-runs.ts). */
+  ...importRunFields,
+}).strict()
+  .refine((v) => !v.importId === !v.batch, 'importId and batch go together');
 
 /** v1.1-i: yes / no as the two SMS consent times; a blank or any other word records nothing. Pure. */
 export function smsConsentTimes(cell: string | undefined, now = new Date()): { smsOptInAt: string | null; smsOptOutAt: string | null } {
@@ -231,6 +235,7 @@ export async function importContactBatch(ctx: TenantContext, input: unknown): Pr
       await tx.$executeRaw`UPDATE contact_lists SET updated_at=now() WHERE account_id=${ctx.accountId}::uuid AND id=${listId}::uuid`;
     }
 
+    await countImportBatch(tx, ctx, parsed.data, { imported: created.size, updated, skipped });
     return { imported: created.size, updated, skipped, tagsAssigned, fieldsSet, fieldsRejected, listed };
   });
 }
