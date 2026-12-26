@@ -43,7 +43,7 @@ const TURN = { attempts: 1, maxAttempts: 5 };
 const CANNOT = 131026, LIMIT = 131049;
 
 describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { timeout: 120_000 }, () => {
-  let a: TenantFixture, b: TenantFixture, numbers = 0;
+  let a: TenantFixture, b: TenantFixture, order: string, numbers = 0;
   let sent: { to: string; text: string }[] = [], reply: () => Answer | Promise<Answer> = took;
 
   const insert = async (table: string, all: Record<string, unknown>) => (await q<{ id: string }>(
@@ -80,8 +80,8 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { 
     ...(code ? { errors: [{ code, title: 'refused' }] } : {}) });
   /** An order message of a contact: what arm and the refusal get from their callers. */
   const plan = (contactId: string, r: FallbackRule, extra: Partial<FallbackPlan> = {}): FallbackPlan => {
-    const order = randomUUID();
-    return { accountId: a.accountId, kind: 'order_message', sourceKey: `order:${order}:dispatched`, sourceId: order, contactId, rule: r, values: { values: { who: 'Asha' }, stop_links: [], customer_values: ['who'] }, ...extra };
+    // One dispatched order stands for all: only its state is read, and the key makes each message another one.
+    return { accountId: a.accountId, kind: 'order_message', sourceKey: `order:${randomUUID()}:dispatched`, sourceId: order, contactId, rule: r, values: { values: { who: 'Asha' }, stop_links: [], customer_values: ['who'] }, ...extra };
   };
   const rows = (contactId: string) => q<{ id: string; state: string; stop_reason: string | null; reason_code: number | null; values: unknown; step: string | null; due_at: Date; expires_at: Date }>(
     `SELECT f.id, f.state, f.stop_reason, f.reason_code, f."values" AS values, f.due_at, f.expires_at, s.state AS step FROM message_fallbacks f LEFT JOIN message_fallback_steps s ON s.fallback_id=f.id WHERE f.contact_id=$1`, [contactId]);
@@ -146,6 +146,8 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { 
   beforeAll(async () => {
     process.env.ENCRYPTION_KEY ??= 'ab'.repeat(32);
     ({ a, b } = await createTenantPair({ label: 'v23d' }));
+    order = await insert('orders', { account_id: a.accountId, source: 'storefront', currency: 'INR', subtotal_minor: 100, shipping_minor: 0, tax_minor: 0, tax_inclusive: true, total_minor: 100, status: 'dispatched', priced_at: new Date() });
+    await q("INSERT INTO order_message_fallbacks(account_id,kind,rule) VALUES($1,'dispatched','{}')", [a.accountId]);
     for (const [name, category] of [['promo', 'Utility'], ['offer', 'Marketing']])
       await insert('message_templates', { account_id: a.accountId, user_id: a.users.owner.userId, name, language: 'en_US', body_text: 'Hello', category, status: 'APPROVED' });
   }, 120_000);
@@ -405,7 +407,10 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { 
 
     it('a cart reminder that waited is not sent once the person ordered', async () => {
       const one = await contact(YES), wamid = await whatsapp(one.chat), id = await promo();
-      await armFallback(plan(one.id, rule(id, { marketing: true }, PROMO), { kind: 'store_rule', sourceKey: `commerce:${randomUUID()}`, values: { values: { who: 'Asha' }, stop_links: ['stop'], customer_values: [] } }), wamid);
+      await insert('commerce_event_rules', { account_id: a.accountId, source: 'woocommerce', event: 'checkout_abandoned', enabled: true, template_name: 'cart', delay_minutes: 30, fallback_rule: JSON.stringify(rule(id, {}, PROMO)) });
+      vi.stubEnv('WOOCOMMERCE_CART_ENABLED', 'true');
+      const cart = await insert('commerce_events', { account_id: a.accountId, source: 'woocommerce', event: 'checkout_abandoned', dedupe_key: randomUUID(), contact_id: one.id, status: 'sent' });
+      await armFallback(plan(one.id, rule(id, { marketing: true }, PROMO), { kind: 'store_rule', sourceId: cart, sourceKey: `commerce:${cart}`, values: { values: { who: 'Asha' }, stop_links: ['stop'], customer_values: [] } }), wamid);
       await report(wamid, 'failed', CANNOT);
       await q("INSERT INTO commerce_events(account_id,source,event,dedupe_key,contact_id,status) VALUES($1,'woocommerce','order_created',$2,$3,'received')", [a.accountId, randomUUID(), one.id]);
       await atHour(12, () => never(one.id, 'ordered'));
@@ -469,6 +474,21 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { 
       expect(sent).toHaveLength(2);
       expect((await Promise.all(people.map((who) => rows(who.id)))).flat().filter((r) => r.stop_reason === 'limit_reached')).toHaveLength(3);
       expect(await summary(broadcast)).toMatchObject({ waiting: 0, sent: 2, not_sent: 3 });
+    });
+
+    it('one SMS per person and campaign: a number on several lines of a file, and two contacts that were merged; another campaign has its own', async () => {
+      const r = rule(await template()), broadcast = await campaign(r), one = await person(broadcast), merged = await person(broadcast), wamid = await whatsapp(one.chat);
+      await insert('broadcast_recipients', { account_id: a.accountId, broadcast_id: broadcast, contact_id: one.id, status: 'sent', whatsapp_message_id: wamid });
+      const other = await campaign(r), second = await whatsapp(one.chat);
+      await insert('broadcast_recipients', { account_id: a.accountId, broadcast_id: other, contact_id: one.id, status: 'sent', whatsapp_message_id: second });
+      for (const id of [one.wamid, merged.wamid, wamid, second]) await report(id, 'failed', CANNOT);
+      await q('UPDATE message_fallbacks SET contact_id=$2 WHERE contact_id=$1', [merged.id, one.id]);
+      const all = await rows(one.id);
+      expect(all).toHaveLength(4);
+      await Promise.all(all.map(async ({ id }) => { const [job] = await jobs(id); return withLeaseScope(() => {}, () => handleFallbackRunJob(a.accountId, job.payload, TURN), job.id); }));
+      expect((await rows(one.id)).map((row) => row.stop_reason).sort()).toEqual(['already_sent', 'already_sent', null, null]);
+      expect(sent).toHaveLength(2);
+      expect(await summary(broadcast)).toMatchObject({ sent: 1, not_sent: 2 });
     });
 
     it('the last place is taken by another worker that has not committed yet: waited for, then none is left', async () => {
