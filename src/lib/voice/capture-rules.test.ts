@@ -158,6 +158,55 @@ describe('read back and agreed', () => {
       expect(agreed('Ravi', undefined, 'C: x', 'A: Ravi?', 'C: Yes', `C: ${line}`)).toBe(false);
       expect(agreed('Ravi', undefined, 'C: x', 'A: Ravi?', 'C: Yes', 'A: I will note that', `C: ${line}`)).toBe(false);
     });
+  it.each([
+    'Nah, it is Rabi', 'Hold on, Rabi', 'I said Rabi', 'I meant Rabi', 'Correct it to Rabi', 'That can\'t be, it is Rabi', 'That can’t be, it is Rabi', 'Stop', 'Cancel that',
+    'अरे ना, रबी', 'एक मिनट। ना, रबी', 'जी ना, रबी', 'Oh. Na, Rabi', 'ना', 'ना ना रबी',
+    'रॉन्ग है', 'नॉट रवि', 'चेंज करो', 'ठीक करो', 'सुधार दो', 'हटा दो', 'रहने दो', 'ठहरो', 'नहि', 'नहीँ',
+    'కాదమ్మా', 'కాదే', 'లేదే', 'తప్పే', 'తప్పుగా ఉంది', 'తప్పుంది', 'మార్చేయండి', 'మార్చాలండి', 'వద్దులే', 'రాంగ్', 'చేంజ్ చేయండి', 'సరిచేయండి', 'ఆపండి', 'పొరపాటు',
+    'theek karo', 'naheen', 'kaadamma', 'marchali', 'oddu',
+    'My name is Rabi', 'The name is with a b', 'मेरा नाम रबी', 'నా పేరు రబీ', 'पूरा नाम लिखो', 'My name is Rabi and my company is Acme',
+  ])('"%s" some turns after the yes takes it away', (line) => {
+    expect(agreed('Ravi', undefined, 'C: x', 'A: Ravi?', 'C: Yes', 'A: I will note that.', `C: ${line}`)).toBe(false);
+    expect(agreed('Ravi', undefined, 'C: x', 'A: Ravi?', 'C: Yes', 'A: I will note that.', 'C: Which days are you open?', 'A: All days.', `C: ${line}`, 'A: Thank you.')).toBe(false);
+  });
+  it.each([
+    'What does the course cost?', 'Can I come on Friday at five?', 'Please book it for tomorrow', 'Is there parking near the shop?', 'I live in Pune', 'My company name is Acme', "My son's name is Asha", 'My number is on the form',
+    'Thank you, bye', 'I will come in March', 'मुझे कल आना है', 'फ़ीस कितनी है', 'मेरे बेटे का नाम आशा है', 'कंपनी का नाम आशा ट्रेडर्स है', 'बता दो ना', 'ठीक है ना', 'मतलब कल सुबह', 'नोट कर लीजिए',
+    'స్టేషన్ వద్ద ఉంది', 'మీ షాపు వద్దకు వస్తాను', 'ఫీజు ఎంత', 'మార్చి నెలలో వస్తాను', 'ఆగస్టులో వస్తాను', 'తప్పకుండా వస్తాను', 'రేపు వస్తాను కదా', 'మా కంపెనీ పేరు ఆశా', 'repu vastanu kada', 'thank you andi',
+  ])('talk about something else, "%s", keeps the yes', (line) => {
+    expect(agreed('Ravi', undefined, 'C: x', 'A: Your name is Ravi, right?', 'C: Yes', 'A: What can I do for you?', `C: ${line}`, 'A: Sure, thank you.', 'C: ok')).toBe(true);
+  });
+  it('a later read-back of the same field with another value takes the yes away', () => {
+    const later = (...lines: string[]) => agreed('Ravi', undefined, 'C: x', 'A: Your name is Ravi, right?', 'C: Yes', ...lines);
+    for (const line of ['Your name is Rabi, right?', "So that's your name, Rabi?", 'Your name is Ravi Sharma, right?', 'आपका नाम रबी है, सही है?', 'क्या आपका नाम रबी है?', 'మీ పేరు రబీ, కరెక్టేనా?', 'Got it, your name is Rabi. Is that right?'])
+      expect(later('A: Fine', 'C: hmm', `A: ${line}`, 'C: ok'), line).toBe(false);
+    expect(later('A: Fine', 'C: hmm', 'A: Okay, your name is Rabi.', 'C: yes')).toBe(false);
+    // Without the field's name: the caller just said that value, and nobody spoke of anything else.
+    expect(later('A: I will note that.', 'C: listen, Rabi', 'A: Rabi, right?', 'C: ok')).toBe(false);
+    expect(later('A: Anything else?', 'C: Rabi', 'A: Rabi, is that correct?', 'C: yes')).toBe(false);
+    // The value that was agreed, once more.
+    expect(later('A: I will note that.', 'C: listen', 'A: Your name is Rabi?', 'C: no', 'A: Your name is Ravi, right?', 'C: yes')).toBe(true);
+  });
+  it('the read-back of another field, an offer and other talk of the agent keep the yes', () => {
+    const later = (...lines: string[]) => agreed('Ravi', undefined, 'C: x', 'A: Your name is Ravi, right?', 'C: Yes', ...lines);
+    for (const lines of [
+      ['A: Which city do you live in?', 'C: Pune', 'A: Your city is Pune, right?', 'C: yes'], ['A: Which city?', 'C: Pune', 'A: Pune, right?', 'C: yes'], ['A: Please tell me the course.', 'C: Yoga', 'A: Yoga, right?', 'C: yes'],
+      ['A: And the class?', 'C: 10', 'A: 10, right?', 'C: yes'], ['A: What is your company name?', 'C: Acme', 'A: Your company name is Acme, right?', 'C: yes'], ['A: आप किस शहर में रहते हैं?', 'C: पुणे', 'A: पुणे, सही है?', 'C: हाँ'],
+      ['A: Your name is noted.', 'C: ok'], ['A: Your name is on the list, right?', 'C: ok'], ['A: Thank you, Ravi. Shall I book Friday?', 'C: yes'], ['A: What name should I put on the form?', 'C: the same'],
+      ['A: 5 March 2027, right?', 'C: yes'], ['A: Your email id is ravi@example.invalid, correct?', 'C: yes'],
+    ]) expect(later(...lines), lines.join(' / ')).toBe(true);
+  });
+  it('holds for a city, a number and a date too', () => {
+    const field = (kind: string, value: string, type: { field_type: string } | undefined, name: string, agent: string, ...lines: string[]) =>
+      readBackAgreed(turns('C: x', `A: ${agent}`, 'C: yes', ...lines), 0, kind, type, value, name);
+    const budget = (...lines: string[]) => field('custom:n', '50000', NUMBER, 'Budget in rupees', '50000, right?', ...lines), city = (...lines: string[]) => field('city', 'Pune', undefined, '', 'Pune, right?', ...lines);
+    const born = (...lines: string[]) => field('custom:d', '2027-03-15', DATE, 'Date of birth', '15 March 2027, right?', ...lines);
+    expect([budget('A: ok', 'C: my budget is 60000'), budget('A: ok', 'C: hmm 60000', 'A: 60000, right?'), budget('A: ok', 'C: hmm', 'A: Your budget is 60000, right?')]).toEqual([false, false, false]);
+    expect([budget('A: ok', 'C: is GST included'), budget('A: What is your age?', 'C: 45', 'A: 45, right?', 'C: yes'), budget('A: ok', 'C: Pune', 'A: Pune, right?', 'C: yes')]).toEqual([true, true, true]);
+    expect([city('A: ok', 'C: I am from Nashik'), city('A: ok', 'C: I live in Nashik'), city('A: ok', 'C: hmm', 'A: You live in Nashik, is that correct?')]).toEqual([false, false, false]);
+    expect([city('A: ok', 'C: I am calling from the station'), city('A: ok', 'C: my name is Ravi', 'A: Your name is Ravi, right?', 'C: yes')]).toEqual([true, true]);
+    expect([born('A: ok', 'C: my birth year is 2026'), born('A: ok', 'C: hmm', 'A: Your date of birth is 16 March 2027, right?'), born('A: ok', 'C: is it open on 16 March')]).toEqual([false, false, true]);
+  });
   it.each(['हाँजी', 'हांजी', 'यस', 'అవునండి', 'ఔను', 'కరెక్టే', 'haanji', 'avunandi'])('"%s" is a yes', (line) => {
     expect(agreed('Ravi', undefined, 'C: x', 'A: Ravi?', `C: ${line}`)).toBe(true);
   });
