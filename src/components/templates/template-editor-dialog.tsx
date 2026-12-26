@@ -107,6 +107,8 @@ export interface TemplateEditorDialogProps {
   whatsappConfigId?: string | null;
   /** Offer the one-tap autofill code (v3.1-d); a stored one-tap template shows its settings either way. */
   oneTapEnabled?: boolean;
+  /** The AI writer filled this in: a saved draft is marked as made by the AI. */
+  fromAi?: boolean;
 }
 
 /**
@@ -126,6 +128,7 @@ export function TemplateEditorDialog({
   onRefresh,
   whatsappConfigId = null,
   oneTapEnabled = false,
+  fromAi = false,
 }: TemplateEditorDialogProps) {
   const t = useTranslations('Settings.templates');
   const categoryLabel = (category: string) =>
@@ -272,6 +275,7 @@ export function TemplateEditorDialog({
         body: JSON.stringify({
           ...templatePayloadFromForm(form),
           ...(draftId ? { id: draftId } : {}),
+          ...(fromAi ? { from_ai: true } : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));

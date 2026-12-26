@@ -22,7 +22,8 @@ const UUID_RE =
  * POST /api/whatsapp/templates/draft — save a template locally as
  * status DRAFT without calling Meta.
  *
- * Body: a TemplatePayload, plus `id` to update an existing draft.
+ * Body: a TemplatePayload, plus `id` to update an existing draft, and
+ * `from_ai: true` when the AI writer wrote it (stored as created_via 'ai').
  * Drafts may be incomplete, so only name, language, category and kind
  * are validated (with field shapes checked so nothing malformed is
  * stored); the full validators run when the draft is submitted via
@@ -109,6 +110,8 @@ export async function POST(request: Request) {
       ...(ttlOn && (payload.category === 'Marketing' || payload.message_send_ttl_seconds !== undefined)
         ? { message_send_ttl_seconds: payload.category === 'Marketing' ? null : payload.message_send_ttl_seconds }
         : {}),
+      // S9: once written by the AI, a template stays so when a person edits it.
+      ...((body as Record<string, unknown>).from_ai === true ? { created_via: 'ai' } : {}),
       status: 'DRAFT',
     }
     const { data: row, error: saveErr } = id
