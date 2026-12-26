@@ -6,7 +6,9 @@ import en from '../../../messages/en.json';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push() {}, replace() {} }) }));
 
 import { DesignExtrasProvider, type DesignExtras } from './design-context';
+import { AccountSignIn } from './account-sign-in';
 import { ShopCart } from './shop-cart';
+import { shopErrorKey } from './shop-post';
 
 // "Buy now" has its one line from the start, so the server draws the page itself.
 const draw = (coupon?: DesignExtras['coupon']) => renderToStaticMarkup(
@@ -40,5 +42,28 @@ describe('the discount code box of the cart', () => {
   });
   it('leaves the rest of the cart as it is', () => {
     for (const coupon of [undefined, 'closed', 'hidden'] as const) for (const id of ['cart-pincode', 'shop-phone']) expect(draw(coupon)).toContain(`id="${id}"`);
+  });
+});
+
+describe('codes by SMS (v2.3-c)', () => {
+  const t = en.ShopPublic;
+  const page = (node: React.ReactNode) => renderToStaticMarkup(<NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ShopPublic: t }}>{node}</NextIntlClientProvider>);
+  const cart = (otpBySms?: true) => page(
+    <ShopCart buy="11111111-1111-4111-8111-111111111111" shop={{ handle: 'demo', name: 'Demo', checkoutOpen: true, ordering: { otp: true, whatsapp: false, otpBySms }, pricesIncludeTax: true }} />);
+  it('are named in the cart and at the sign-in, and only there where the shop uses them', () => {
+    for (const [html, words] of [[cart(true), [t.otpHeadingSms, t.phoneLabelSms, t.sendCodeSms]], [cart(), [t.otpHeading, t.phoneLabel, t.sendCode]],
+      [page(<AccountSignIn handle="demo" available otpBySms />), [t.account.signInIntroSms, t.phoneLabelSms, t.sendCodeSms]],
+      [page(<AccountSignIn handle="demo" available />), [t.account.signInIntro, t.phoneLabel, t.sendCode]]] as const) for (const word of words) expect(html).toContain(word);
+    expect(cart(true)).not.toContain('WhatsApp');
+    expect(cart()).not.toContain('SMS');
+  });
+  it('have their own words for a number outside India and a code that did not go out', () => {
+    for (const code of ['invalid_phone', 'otp_unavailable', 'send_failed']) {
+      expect(shopErrorKey(code, true)).toBe(`errors.${code}_sms`);
+      expect(t.errors).toHaveProperty(`${code}_sms`);
+      expect(shopErrorKey(code)).toBe(`errors.${code}`);
+    }
+    expect(shopErrorKey('too_many', true)).toBe('errors.too_many');
+    expect(shopErrorKey('odd', true)).toBe('errors.generic');
   });
 });

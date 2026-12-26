@@ -1,5 +1,5 @@
 // /s/<handle>/account: the buyer's account on the public shop (store plan Phase 5).
-// Signed out: phone and WhatsApp code. Signed in: this buyer's own orders in
+// Signed out: phone and a code on WhatsApp or by SMS. Signed in: this buyer's own orders in
 // this shop, newest first. Personal, so never indexed and never cached.
 import type { Metadata } from 'next';
 import Link from '@/components/shop-public/shop-nav';
@@ -34,7 +34,7 @@ export default async function ShopAccountPage({ params, searchParams }: Props) {
       <PageSections handle={handle} page="account" above />
       {result.customer
         ? <AccountHome handle={shop.handle} phoneMasked={result.customer.phoneMasked} data={result.value} locale={await getLocale()} timeZone={shop.timeZone} />
-        : <AccountSignIn handle={shop.handle} available={shop.ordering.otp} />}
+        : <AccountSignIn handle={shop.handle} available={shop.ordering.otp} otpBySms={shop.ordering.otpBySms} />}
       {moduleOf(shop.modules, 'save_button').on && (
         <p className="mx-auto mt-4 w-full max-w-2xl">
           <Link href={`/s/${shop.handle}/wishlist`} prefetch={false} className="inline-flex min-h-11 items-center text-sm underline underline-offset-4">

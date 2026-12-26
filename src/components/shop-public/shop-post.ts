@@ -17,5 +17,9 @@ const KNOWN_ERRORS = new Set(['invalid', 'invalid_cart', 'variant_unavailable', 
   'otp_locked', 'too_many', 'send_failed', 'send_uncertain', 'checkout_disabled', 'store_not_configured', 'contact_blocked',
   'whatsapp_order_unavailable', 'not_found', 'invalid_phone', 'network', 'signed_out', 'address_limit']);
 
+/** Refusals that read differently where the shop sends its codes by SMS (v2.3-c). */
+const SMS_ERRORS = new Set(['invalid_phone', 'otp_unavailable', 'send_failed']);
+
 /** The ShopPublic.errors key for a refusal code. */
-export const shopErrorKey = (code: string) => `errors.${KNOWN_ERRORS.has(code) ? code : 'generic'}`;
+export const shopErrorKey = (code: string, bySms = false) =>
+  `errors.${bySms && SMS_ERRORS.has(code) ? `${code}_sms` : KNOWN_ERRORS.has(code) ? code : 'generic'}`;
