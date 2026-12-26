@@ -1,4 +1,5 @@
 import inventory from '../../../prisma/schema-inventory.json';
+import { findToolsEnabled } from '@/lib/inbox/find-tools';
 import type { Filter, QuerySpec, Row, TenantContext } from './types';
 
 export class ContractError extends Error {
@@ -94,6 +95,8 @@ const sensitive = new Set([
   'cost_micro_usd',
   'input_price',
   'output_price',
+  // Why a chat was closed (A04): set only by the resolve and bulk routes, shown only in the chat's history.
+  'close_reason_id',
 ]);
 const settings = new Set([
   'tags',
@@ -621,8 +624,11 @@ export function validateWrite(
     )
       throw new ContractError(`Field ${field} is server-managed`);
     // A notification's destination and idempotency key are chosen by the server
-    // that raised it; a browser may only mark its own notifications read.
-    if (browser && name === 'notifications' && ['link', 'dedupe_key', 'instagram_account_id'].includes(field))
+    // that raised it; a browser may only mark its own notifications read or, while
+    // INBOX_FIND_TOOLS_ENABLED is on (A03), archive them (the database wants them read).
+    if (browser && name === 'notifications' && (operation === 'update'
+      ? field !== 'read_at' && !(field === 'archived_at' && findToolsEnabled())
+      : ['link', 'dedupe_key', 'instagram_account_id', 'archived_at'].includes(field)))
       throw new ContractError(`Field ${field} is server-managed`);
     // v3.1-d: a template is archived and marked for deletion only through POST /api/whatsapp/templates/organise (audited) and its job.
     if (browser && name === 'message_templates' && ['archived_at', 'archived_by', 'delete_requested_at', 'delete_error'].includes(field))

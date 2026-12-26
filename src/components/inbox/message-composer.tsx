@@ -9,6 +9,7 @@ import {
   useRef,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useMemo,
   KeyboardEvent,
 } from "react";
@@ -283,10 +284,25 @@ interface MessageComposerProps {
   aiControl?: React.ReactNode | ((tools: ComposerAiTools) => React.ReactNode);
   /** The chat's contact, for + > New order / New quote / New deal (hidden without it). */
   contact?: ComposerContact | null;
+  /** A03 (205): the typed text of each open chat, kept in memory by the inbox for the chats in tabs. */
+  typedTexts?: Map<string, TypedText>;
+  /** A03 (205): lets the R shortcut start a reply. */
+  actionsRef?: React.Ref<ComposerActions>;
 }
 
+/** What was typed and not sent; a note stays a note, so it can never come back as a reply to the customer. */
+export interface TypedText {
+  text: string;
+  note: boolean;
+  /** A note on its way from this chat: ends with its words when it was not saved, else with null. */
+  saving?: Promise<string | null>;
+}
+
+/** `text`: put in the box, for a chat whose box is empty. */
+export interface ComposerActions { writeReply: (text?: string) => void }
+
 /** WhatsApp Cloud API text body limit (characters). */
-const WHATSAPP_TEXT_MAX = 4096;
+export const WHATSAPP_TEXT_MAX = 4096;
 
 function formatDuration(seconds: number): string {
   const m = Math.floor(seconds / 60);
@@ -323,6 +339,8 @@ export function MessageComposer({
   remindersInBanner = false,
   aiControl,
   contact = null,
+  typedTexts,
+  actionsRef,
 }: MessageComposerProps) {
   const t = useTranslations("Inbox.composer");
   const tAssist = useTranslations("AiAssist");
@@ -339,9 +357,25 @@ export function MessageComposer({
     : null;
   const windowClosed = isWebchat ? false : igBanner ? igBanner.kind === "closed" : sessionExpired;
 
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => typedTexts?.get(conversationId)?.text ?? "");
   // Reply goes to the customer; Note posts an internal note into the thread.
-  const [mode, setMode] = useState<"reply" | "note">("reply");
+  const [mode, setMode] = useState<"reply" | "note">(() => (typedTexts?.get(conversationId)?.note ? "note" : "reply"));
+  useEffect(() => {
+    typedTexts?.set(conversationId, { ...typedTexts.get(conversationId), text, note: mode === "note" });
+  }, [typedTexts, conversationId, text, mode]);
+  // A note was still being saved when the member came back: only when it fails do its words return, as a note.
+  const [savingNote] = useState(() => typedTexts?.get(conversationId)?.saving);
+  useEffect(() => {
+    let left = false;
+    void savingNote?.then((words) => {
+      if (left || !words || textareaRef.current?.value) return;
+      setMode("note");
+      setText(words);
+    });
+    return () => {
+      left = true;
+    };
+  }, [savingNote]);
   const noteMode = mode === "note" && !!onAddNote;
   const [locationOpen, setLocationOpen] = useState(false);
   const [contactsOpen, setContactsOpen] = useState(false);
@@ -515,6 +549,18 @@ export function MessageComposer({
     el.style.height = `${Math.min(el.scrollHeight, 6 * 20 + 16)}px`;
   }, []);
 
+  // A text that came back with its tab gets its height; the R shortcut is a press on Reply.
+  useEffect(() => {
+    if (textareaRef.current?.value) adjustHeight();
+  }, [adjustHeight]);
+  useImperativeHandle(actionsRef, () => ({
+    writeReply: (words) => {
+      setMode("reply");
+      if (words) setText(words);
+      requestAnimationFrame(() => { adjustHeight(); textareaRef.current?.focus(); });
+    },
+  }), [adjustHeight]);
+
   // Polish (v1.3-g, off until an admin turns it on): the typed message rewritten in place. Never sends.
   const replaceDraft = useCallback((next: string) => {
     setText(next);
@@ -528,12 +574,22 @@ export function MessageComposer({
     if (noteMode) {
       if (!trimmed || sending || readOnly || !onAddNote) return;
       setSending(true);
+      // The member may go to another tab and back before the answer: the note must not wait there to be added twice.
+      let settle: (words: string | null) => void = () => undefined;
+      const saving = new Promise<string | null>((resolve) => { settle = resolve; });
+      typedTexts?.set(conversationId, { text: "", note: true, saving });
+      let saved = false;
       try {
-        if (await onAddNote(trimmed)) {
+        saved = await onAddNote(trimmed);
+        if (saved) {
           setText("");
           if (textareaRef.current) textareaRef.current.style.height = "auto";
         }
       } finally {
+        const now = typedTexts?.get(conversationId);
+        if (now?.saving === saving)
+          typedTexts?.set(conversationId, saved || now.text ? { text: now.text, note: now.note } : { text, note: true });
+        settle(saved ? null : text);
         setSending(false);
       }
       return;
@@ -607,7 +663,7 @@ export function MessageComposer({
       }
       setSending(false);
     }
-  }, [text, sending, windowClosed, isInstagram, textMax, onSend, replyTo?.id, aiSuggestionId, noteMode, readOnly, onAddNote, collision, collisionGate,
+  }, [text, sending, windowClosed, isInstagram, textMax, onSend, replyTo?.id, aiSuggestionId, noteMode, readOnly, onAddNote, typedTexts, collision, collisionGate,
     composerTools, drafts, busy, recording, link.preview, onSendMedia, onClearReply, changeDrafts, removeStaged, conversationId, t]);
 
   const pickSlashRef = useRef<(qr: QuickReply) => void>(() => {});

@@ -18,6 +18,7 @@ import { syncFailedTag } from "@/lib/broadcasts/failed-tags";
 import { sendFallbackEnabled } from "@/lib/fallback/flag";
 import { spamProtectionEnabled, type SpamRule } from "@/lib/inbox/spam/config";
 import { whatsappExtrasEnabled } from "@/lib/inbox/whatsapp-extras";
+import { inboxRulesEnabled } from "@/lib/inbox/resolve-flags";
 import { isContactCards } from "@/lib/whatsapp/contact-cards";
 import { statusPricing, type MetaStatusPricing } from "@/lib/whatsapp/status-pricing";
 
@@ -28,6 +29,8 @@ export interface IngestInboundInput {
   /** Structured location or address-form reply (messages.interactive_payload). */
   interactivePayload?: Record<string, unknown> | null;
   replyToMessageId: string | null; createdAt: Date;
+  /** A04: it answers a message of ours, also when that one is not stored here (replyToMessageId is null then). */
+  answers?: boolean;
   /** Meta id of the message this one replies to (a broadcast template, say). */
   contextMetaId?: string | null;
   /** A quick-reply button tap on a template message (Meta's 'button' type). */
@@ -65,6 +68,12 @@ export interface MessageActionsPayload {
   spam?: true;
   /** A02: contact cards. contentText is null (the names are only in the message): no keyword, flow, automation, away message or AI answers them. */
   contactCard?: true;
+  /** A04, set only while INBOX_RULES_ENABLED is on. A rule keeps the chat closed: like spam, only a stop or start word is still handled. */
+  ignored?: true;
+  /** A04: an Instagram message without words of a kind the workspace keeps quiet; flows and automations still run. */
+  quiet?: true;
+  /** A04: the message opened its chat (new or closed before), so label rules without words count. */
+  opened?: true;
 }
 export interface StatusActionsPayload {
   kind: "status"; messageId: string; accountId: string; conversationId: string;
@@ -88,8 +97,8 @@ export async function ingestInboundMessage(input: IngestInboundInput): Promise<I
  * a channel that creates its contact and conversation first (website chat) commits all of it at once.
  */
 export async function ingestInboundMessageTx(tx: TenantTransaction, input: IngestInboundInput): Promise<IngestInboundResult> {
-  const conversation = await tx.$queryRaw<{ id: string; channel: string; spam_at: Date | null; spam_cleared_at: Date | null; assigned_agent_id: string | null }[]>`SELECT
-    id,channel,spam_at,spam_cleared_at,assigned_agent_id FROM conversations
+  const conversation = await tx.$queryRaw<{ id: string; channel: string; status: string; spam_at: Date | null; spam_cleared_at: Date | null; assigned_agent_id: string | null }[]>`SELECT
+    id,channel,status,spam_at,spam_cleared_at,assigned_agent_id FROM conversations
     WHERE account_id=${input.accountId}::uuid AND id=${input.conversationId}::uuid AND contact_id=${input.contactId}::uuid FOR UPDATE`;
   if (!conversation.length) throw new Error("Inbound conversation is unavailable");
   const first = await tx.$queryRaw<{ is_first: boolean }[]>`SELECT NOT EXISTS(SELECT 1 FROM messages
@@ -107,6 +116,13 @@ export async function ingestInboundMessageTx(tx: TenantTransaction, input: Inges
   if (input.order) {
     order = { order_id: randomUUID(), ...(await withProductNames(tx, input.accountId, input.order)) };
     input = { ...input, contentText: orderContentText(order), interactivePayload: { order } };
+  }
+  // A04: a new or closed chat this message does not open (an inbox rule, or a quiet kind of Instagram message).
+  const rulesOn = inboxRulesEnabled();
+  const silenced = rulesOn ? await silence(tx, input, conversation[0]) : null;
+  if (silenced === "quiet") {
+    const payload = input.interactivePayload ?? {};
+    input = { ...input, interactivePayload: { ...payload, ig: { ...(payload.ig as Record<string, unknown> | undefined), quiet: true } } };
   }
   const inserted = await tx.$queryRaw<{ id: string }[]>`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,
     content_text,media_url,media_type,message_id,status,created_at,reply_to_message_id,interactive_reply_id,interactive_payload,
@@ -151,11 +167,18 @@ export async function ingestInboundMessageTx(tx: TenantTransaction, input: Inges
     isFirstInboundMessage: first[0].is_first,
     ...(spam ? { spam: true as const } : {}),
     ...(contactCard ? { contactCard: true as const } : {}),
+    ...(silenced ? { [silenced]: true as const } : {}),
+    ...(rulesOn && !spam && !silenced && (first[0].is_first || conversation[0].status === "closed") ? { opened: true as const } : {}),
   };
   // A spam chat keeps the message but asks for nobody: no unread count, a closed one stays closed, no alert below.
   if (spam) await tx.$executeRaw`UPDATE conversations SET unread_count=0,
     last_message_text=${input.contentText || `[${input.contentType}]`},last_message_at=NOW(),
     spam_at=COALESCE(spam_at,NOW()),spam_reason=COALESCE(spam_reason,${spamRule}),updated_at=NOW()
+    WHERE account_id=${input.accountId}::uuid AND id=${input.conversationId}::uuid`;
+  // A04: the chat stays closed. An ignored one is archived again as well; a quiet one keeps its place and count.
+  else if (silenced) await tx.$executeRaw`UPDATE conversations SET unread_count=CASE WHEN ${silenced === "ignored"} THEN 0 ELSE unread_count END,
+    archived_at=CASE WHEN ${silenced === "ignored"} THEN GREATEST(NOW(),resolved_at) ELSE archived_at END,
+    last_message_text=${input.contentText || `[${input.contentType}]`},last_message_at=NOW(),updated_at=NOW()
     WHERE account_id=${input.accountId}::uuid AND id=${input.conversationId}::uuid`;
   else await tx.$executeRaw`UPDATE conversations SET unread_count=COALESCE(unread_count,0)+1,
     last_message_text=${input.contentText || `[${input.contentType}]`},last_message_at=NOW(),
@@ -168,9 +191,26 @@ export async function ingestInboundMessageTx(tx: TenantTransaction, input: Inges
     VALUES('inbound.actions',${input.accountId}::uuid,${JSON.stringify(payload)}::jsonb,${`inbound:${inserted[0].id}`},${LONG_RETRY_ATTEMPTS},${conversationLaneKey(input.conversationId)})
     ON CONFLICT(dedupe_key) DO NOTHING`;
   // The assignee's "new message" alert commits with the message (debounced per conversation).
-  if (!spam) await notifyAssignedMessage(tx, { accountId: input.accountId, conversationId: input.conversationId,
+  if (!spam && !silenced) await notifyAssignedMessage(tx, { accountId: input.accountId, conversationId: input.conversationId,
     contactId: input.contactId, messageId: inserted[0].id });
   return { messageId: inserted[0].id, inserted: true, isFirstInboundMessage: payload.isFirstInboundMessage };
+}
+
+/** A04: whether the message leaves its chat closed (inbox-rules.ts). A new chat is closed here, before its first message. A failed check opens the chat, as always. */
+async function silence(tx: TenantTransaction, input: IngestInboundInput,
+  chat: { status: string; channel: string; assigned_agent_id: string | null; spam_at: Date | null }): Promise<"ignored" | "quiet" | null> {
+  await tx.$executeRaw`SAVEPOINT inbox_rules`;
+  try {
+    const { silenceFor, closeNewChat } = await import("@/lib/inbox/inbox-rules");
+    const silenced = await silenceFor(tx, input, chat);
+    if (silenced && chat.status !== "closed") await closeNewChat(tx, input);
+    await tx.$executeRaw`RELEASE SAVEPOINT inbox_rules`;
+    return silenced;
+  } catch (error) {
+    await tx.$executeRaw`ROLLBACK TO SAVEPOINT inbox_rules`;
+    console.error("[inbox] rule_check_failed", { accountId: input.accountId, category: error instanceof Error ? error.name : "Error", code: (error as { code?: string } | null)?.code });
+    return null;
+  }
 }
 
 /**

@@ -41,7 +41,7 @@ type Extra = Record<'task' | 'ticket' | 'ticketView' | 'ticketField' | 'list' | 
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget' | 'webPopup'
-  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'smsTemplate' | 'smsMessage' | 'emailToolLabel' | 'indiamartLead' | 'externalBooking' | 'productQuestion' | 'customRole', string>;
+  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'smsTemplate' | 'smsMessage' | 'emailToolLabel' | 'indiamartLead' | 'externalBooking' | 'productQuestion' | 'customRole' | 'closeReason' | 'inboxRule', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -105,6 +105,8 @@ const VOICE_TRANSCRIPTS_ON = { VOICE_TRANSCRIPTS_ENABLED: 'true', AI_TRANSCRIBE_
 const CRM_ON = { CRM_HUBSPOT_ENABLED: 'true', CRM_HUBSPOT_CLIENT_ID: 'test-client', CRM_HUBSPOT_CLIENT_SECRET: 'tenancy-test-secret' };
 const RICH_REPLIES_ON = { AI_RICH_REPLIES_ENABLED: 'true' };
 // Inbox writing tools (A02): files in saved replies and template stars answer 404 while the switch is off.
+const CLOSE_TOOLS_ON = { INBOX_CLOSE_TOOLS_ENABLED: 'true' };
+const INBOX_RULES_ON = { INBOX_RULES_ENABLED: 'true' };
 const COMPOSER_ON = { INBOX_COMPOSER_TOOLS_ENABLED: 'true' };
 const TYPING_ON = { INBOX_CUSTOMER_TYPING_ENABLED: 'true' };
 const INCOMING_HOOKS_ON = { INCOMING_HOOKS_ENABLED: 'true' };
@@ -120,6 +122,8 @@ const WEB_FORMS_ON = { WEB_FORMS_ENABLED: 'true' };
 const HIDE_MESSAGE_ON = { HIDE_MESSAGE_ENABLED: 'true' };
 // A01: stars, mute and mark unread for me answer 404 to everyone while their switch is off.
 const CHAT_TOOLS_ON = { INBOX_CHAT_TOOLS_ENABLED: 'true' };
+// A03: shared views and the inbox layout. The view of each workspace in these tests is a shared one.
+const FIND_TOOLS_ON = { INBOX_FIND_TOOLS_ENABLED: 'true' };
 // v3.0-h: answers 404 to everyone while its switch is off.
 const PRODUCT_INQUIRY_ON = { PRODUCT_INQUIRY_ENABLED: 'true' };
 // v2.4-a: the comment catch-up routes answer 503 unless both switches are on, before any lookup.
@@ -436,6 +440,12 @@ export const CASES: Case[] = [
   // Quick replies, templates, knowledge, forms, numbers
   { route: 'quick-replies/[id]', method: 'PATCH', params: rid('quick_replies'), body: () => ({ title: 'p15 tamper' }) },
   { route: 'quick-replies/[id]', method: 'DELETE', params: rid('quick_replies') },
+  // A04: another workspace's closing reason is not found, and its chat cannot be closed with one.
+  { route: 'inbox/close-reasons/[id]', method: 'PATCH', params: extra('closeReason'), body: () => ({ name: 'p15 tamper', archived: true }), env: CLOSE_TOOLS_ON },
+  { route: 'conversations/[id]/resolve', method: 'POST', params: id('conversationId'), body: (a) => ({ close_reason_id: a.extra.closeReason }), env: CLOSE_TOOLS_ON },
+  // A04: another workspace's inbox rule is neither changed, turned on nor deleted.
+  { route: 'inbox/rules/[id]', method: 'PATCH', params: extra('inboxRule'), body: () => ({ name: 'p15 tamper', enabled: true }), env: INBOX_RULES_ON },
+  { route: 'inbox/rules/[id]', method: 'DELETE', params: extra('inboxRule'), env: INBOX_RULES_ON },
   // A02: another workspace's library file, in the caller's own reply; another workspace's template, starred.
   { route: 'quick-replies', method: 'POST', params: () => ({}), body: (_a, b) => ({ title: 'p15 tamper', file_ids: [b.extra.media] }), env: COMPOSER_ON },
   { route: 'whatsapp/templates/state', method: 'PUT', params: () => ({}), body: (_a, b) => ({ template_id: b.ids.message_templates, starred: true }), env: COMPOSER_ON },
@@ -478,6 +488,8 @@ export const CASES: Case[] = [
   // Inbox and reports
   { route: 'inbox/saved-filters/[id]', method: 'PATCH', params: extra('savedFilter'), body: () => ({ name: 'p15 tamper' }) },
   { route: 'inbox/saved-filters/[id]', method: 'DELETE', params: extra('savedFilter') },
+  { route: 'inbox/saved-filters/[id]', method: 'PATCH', params: extra('savedFilter'), body: () => ({ is_default: true, folder: 'p15 tamper' }), env: FIND_TOOLS_ON },
+  { route: 'inbox/saved-filters/[id]', method: 'DELETE', params: extra('savedFilter'), env: FIND_TOOLS_ON },
   { route: 'analytics/reports/schedules/[id]', method: 'PATCH', params: extra('schedule'), body: () => ({ paused: true }) },
   { route: 'analytics/reports/schedules/[id]', method: 'DELETE', params: extra('schedule') },
   // Saved analytics reports (admins and owners): another workspace's report is never read, exported, changed or scheduled.
@@ -783,7 +795,7 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'email_tool_connections', 'email_tool_pushes', 'sms_connections', 'sms_senders', 'sms_templates', 'sms_messages', 'sms_opt_out_links', 'sms_kept_opt_outs', 'message_fallbacks', 'message_fallback_steps', 'order_message_fallbacks', 'indiamart_connections', 'indiamart_leads', 'tickets', 'ticket_events', 'ticket_counters',
   'ticket_fields', 'ticket_field_values', 'ticket_views', 'ticket_settings', 'ticket_customer_notices',
   'calendar_connections', 'appointment_calendar_events',
-  'external_booking_connections', 'account_roles'];
+  'external_booking_connections', 'account_roles', 'conversation_close_reasons', 'inbox_rules'];
 
 async function existingTables(): Promise<string[]> {
   const rows = await fixtureOwnerPool().query<{ t: string }>(
@@ -851,7 +863,7 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     attribute: (await pool.query('INSERT INTO workspace_attributes(account_id,key,value) VALUES($1,$2,$3) RETURNING key', [a, `p15_${tag}_only`, `value ${tag}`])).rows[0].key,
     schedule: await one("INSERT INTO report_schedules(account_id,kind,cadence,recipients,created_by,next_run_at) VALUES($1,'campaign_summary','weekly',ARRAY[$2::uuid],$2,NOW()+interval '1 day')",
       [a, u]),
-    savedFilter: await one("INSERT INTO saved_filters(account_id,user_id,name) VALUES($1,$2,'p15 view')", [a, u]),
+    savedFilter: await one("INSERT INTO saved_filters(account_id,user_id,name,shared,folder) VALUES($1,$2,'p15 view',true,'p15 folder')", [a, u]),
     form: await one("INSERT INTO whatsapp_forms(account_id,user_id,name,category,definition) VALUES($1,$2,$3,'OTHER',$4::jsonb)",
       [a, u, `p15 form ${tag}`, JSON.stringify({ screens: [] })]),
     dealNote: await one('INSERT INTO deal_notes(account_id,deal_id,body,created_by) VALUES($1,$2,$3,$4)', [a, t.ids.deals, `p15 deal note ${tag}`, u]),
@@ -904,6 +916,8 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     webWidget,
     webPopup: await one(`INSERT INTO web_popups(account_id,web_widget_id,name,kind,enabled,whatsapp_config_id,content,message_text,reply_text)
       VALUES($1,$2,$3,'timed',true,$4,'{"headline":"p15"}','p15 message','p15 reply')`, [a, webWidget, `p15 popup ${tag}`, t.whatsappConfigId]),
+    closeReason: await one('INSERT INTO conversation_close_reasons(account_id,name) VALUES($1,$2)', [a, `p15 reason ${tag}`]),
+    inboxRule: await one(`INSERT INTO inbox_rules(account_id,name,conditions,result) VALUES($1,$2,'{"tags_any":["${randomUUID()}"]}','ignore')`, [a, `p15 rule ${tag}`]),
     chatLink: await one("INSERT INTO chat_links(account_id,code,name) VALUES($1,$2,$3)",
       [a, randomUUID().replace(/[^2-9a-f]/g, 'Z').slice(0, 7).toUpperCase(), `p15 link ${tag}`]),
     crmLog: await one(`WITH c AS (INSERT INTO crm_connections(account_id,provider,credentials_enc,external_account_id,external_label) VALUES($1,'hubspot','test-only','1',$2) RETURNING id)
@@ -1135,8 +1149,8 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
       ['media/library', 'GET'], ['account/api-keys', 'GET'], ['account/members', 'GET'], ['account/roles', 'GET'], ['account/my-access', 'GET'], ['commerce/orders', 'GET'],
       ['appointments', 'GET', `from=${new Date(Date.now() - 86400000).toISOString()}&to=${new Date(Date.now() + 30 * 86400000).toISOString()}`],
       ['payments/links', 'GET'], ['analytics/reports/schedules', 'GET'], ['flows', 'GET'], ['automations', 'GET'],
-      ['inbox/pins', 'GET'], ['inbox/stars', 'GET'], ['inbox/muted', 'GET'], ['presence/away', 'GET'], ['support/conversations', 'GET'], ['support/drafts', 'GET'],
-      ['support/attachments', 'GET'], ['account/preferences/inbox-strip', 'GET'],
+      ['inbox/pins', 'GET'], ['inbox/stars', 'GET'], ['inbox/muted', 'GET'], ['inbox/search/records', 'GET', 'q=p15'], ['inbox/open-counts', 'GET'], ['presence/away', 'GET'], ['support/conversations', 'GET'], ['support/drafts', 'GET'],
+      ['support/attachments', 'GET'], ['account/preferences/inbox-strip', 'GET'], ['account/preferences/inbox-layout', 'GET'],
       // v2.4-e2 and v2.4-h: the link page grid and click counts, and Instagram account insights (switches set below).
       ['commerce/link-page/grid', 'GET'], ['commerce/link-page/stats', 'GET', 'days=30'], ['analytics/instagram-account', 'GET', 'preset=30d'],
       // v2.4-g: the Mailchimp connection and its push log (EMAIL_TOOLS_ENABLED set below).
@@ -1151,7 +1165,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     const checked: string[] = [];
     const wrong: string[] = [];
     const bodies: string[] = [];
-    const listEnv: Record<string, string> = { ...CHAT_TOOLS_ON, ...CUSTOM_ROLES_ON, KHAGA_SUPPORT_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true', IG_INSIGHTS_ENABLED: 'true', EMAIL_TOOLS_ENABLED: 'true', SMS_ENABLED: 'true', INDIAMART_ENABLED: 'true', ...INSTAGRAM_ON };
+    const listEnv: Record<string, string> = { ...CHAT_TOOLS_ON, ...FIND_TOOLS_ON, ...CUSTOM_ROLES_ON, KHAGA_SUPPORT_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true', IG_INSIGHTS_ENABLED: 'true', EMAIL_TOOLS_ENABLED: 'true', SMS_ENABLED: 'true', INDIAMART_ENABLED: 'true', ...INSTAGRAM_ON };
     const savedEnv = Object.fromEntries(Object.keys(listEnv).map((key) => [key, process.env[key]]));
     Object.assign(process.env, listEnv);
     try {
@@ -1240,6 +1254,10 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'workspace-attributes/[key]', method: 'DELETE', as: 'agent', params: (t) => ({ key: t.extra.attribute }), target: (t) => ({ key: t.extra.attribute }) },
     { route: 'account/members/[id]', method: 'PATCH', as: 'agent', params: (t) => ({ id: t.users.viewer.userId }), body: () => ({ role: 'agent' }), target: (t) => ({ id: t.users.viewer.userId }) },
     { route: 'quick-replies/[id]', method: 'DELETE', as: 'viewer', params: rid('quick_replies'), target: rid('quick_replies') },
+    { route: 'inbox/close-reasons/[id]', method: 'PATCH', as: 'agent', params: extra('closeReason'), body: () => ({ name: 'p15 tamper' }), env: CLOSE_TOOLS_ON, target: extra('closeReason') },
+    { route: 'inbox/rules', method: 'GET', as: 'agent', params: () => ({}), env: INBOX_RULES_ON, target: () => ({}) },
+    { route: 'inbox/rules', method: 'POST', as: 'agent', params: () => ({}), body: () => ({ name: 'p15 rule', conditions: {}, result: 'label' }), env: INBOX_RULES_ON, target: () => ({}) },
+    { route: 'inbox/rules/[id]', method: 'PATCH', as: 'agent', params: extra('inboxRule'), body: () => ({ enabled: false }), env: INBOX_RULES_ON, target: extra('inboxRule') },
     { route: 'flows/[id]', method: 'DELETE', as: 'viewer', params: rid('flows'), target: rid('flows') },
     { route: 'flows/[id]/duplicate', method: 'POST', as: 'viewer', params: rid('flows'), body: () => ({ channel_scope: 'instagram' }), target: rid('flows') },
     { route: 'automations/[id]/copy-to-flow', method: 'POST', as: 'viewer', params: rid('automations'), body: () => ({ request_id: randomUUID() }), env: RULES_INTO_FLOWS_ON, target: rid('automations') },

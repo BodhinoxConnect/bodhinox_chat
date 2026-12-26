@@ -5,7 +5,9 @@
 // and admins delete them (deleteLabel and its route);
 // every member reads them. Applying a label, and the label links a member reads,
 // go through the agent-visibility predicate (inbox-scope.ts): a conversation the
-// member may not see is 404 and never listed. Every query runs inside withTenant
+// member may not see is 404 and never listed.
+// A04 (INBOX_RULES_ENABLED): an admin can make a label a topic, and a chat has at most one (trigger
+// conversation_label_links_one_topic): adding another topic by hand replaces the first. Every query runs inside withTenant
 // as the live member, with an explicit account_id beside RLS.
 import { NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
@@ -14,19 +16,25 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { LABEL_COLORS, STAGE5_LIMITS, type LabelColor } from '@/types';
 import { conversationVisibleSql } from './inbox-scope';
+import { inboxRulesEnabled } from './resolve-flags';
 
 export interface ConversationLabel {
   id: string;
   name: string;
   color: LabelColor;
+  /** A04: a chat has at most one topic. Only while INBOX_RULES_ENABLED is on; absent otherwise. */
+  is_topic?: boolean;
 }
+
+/** The fields of a create or change body; is_topic (admins) is never set while the switch is off. */
+export type LabelInput = { name: string; color: LabelColor; is_topic?: boolean };
 
 export interface LabelLink {
   conversation_id: string;
   label_id: string;
 }
 
-export type LabelErrorCode = 'invalid_body' | 'invalid_name' | 'invalid_color' | 'name_taken' | 'limit' | 'not_found' | 'forbidden' | 'pin_limit';
+export type LabelErrorCode = 'invalid_body' | 'invalid_name' | 'invalid_color' | 'invalid_topic' | 'name_taken' | 'limit' | 'not_found' | 'forbidden' | 'pin_limit';
 
 export class LabelError extends Error {
   constructor(readonly code: LabelErrorCode, readonly status: 400 | 403 | 404 | 409) {
@@ -58,20 +66,27 @@ export function parseLabelColor(value: unknown): LabelColor | null {
   return (LABEL_COLORS as readonly unknown[]).includes(value) ? (value as LabelColor) : null;
 }
 
-/** Validates a create body `{ name, color? }` (colour defaults to gray). */
-export function parseLabelCreate(body: unknown): { name: string; color: LabelColor } {
+/** `{ is_topic }` when the body holds it; ignored while the switch is off. */
+function parseTopic(value: unknown): { is_topic?: boolean } {
+  if (value === undefined || !inboxRulesEnabled()) return {};
+  if (typeof value !== 'boolean') throw new LabelError('invalid_topic', 400);
+  return { is_topic: value };
+}
+
+/** Validates a create body `{ name, color?, is_topic? }` (colour defaults to gray). */
+export function parseLabelCreate(body: unknown): LabelInput {
   const input = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
   const name = parseLabelName(input.name);
   if (!name) throw new LabelError('invalid_name', 400);
   const color = input.color === undefined ? 'gray' : parseLabelColor(input.color);
   if (!color) throw new LabelError('invalid_color', 400);
-  return { name, color };
+  return { name, color, ...parseTopic(input.is_topic) };
 }
 
-/** Validates a patch body: `{ name?, color? }`, at least one. */
-export function parseLabelPatch(body: unknown): { name?: string; color?: LabelColor } {
+/** Validates a patch body: `{ name?, color?, is_topic? }`, at least one. */
+export function parseLabelPatch(body: unknown): Partial<LabelInput> {
   const input = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
-  const out: { name?: string; color?: LabelColor } = {};
+  const out: Partial<LabelInput> = parseTopic(input.is_topic);
   if (input.name !== undefined) {
     const name = parseLabelName(input.name);
     if (!name) throw new LabelError('invalid_name', 400);
@@ -82,7 +97,7 @@ export function parseLabelPatch(body: unknown): { name?: string; color?: LabelCo
     if (!color) throw new LabelError('invalid_color', 400);
     out.color = color;
   }
-  if (out.name === undefined && out.color === undefined) throw new LabelError('invalid_name', 400);
+  if (!Object.keys(out).length) throw new LabelError('invalid_name', 400);
   return out;
 }
 
@@ -95,11 +110,14 @@ function mapDatabaseError(error: unknown): never {
   throw error;
 }
 
-type LabelRow = { id: string; name: string; color: string };
-const toLabel = (row: LabelRow): ConversationLabel => ({ id: row.id, name: row.name, color: parseLabelColor(row.color) ?? 'gray' });
+type LabelRow = { id: string; name: string; color: string; is_topic: boolean };
+const toLabel = (row: LabelRow): ConversationLabel => ({ id: row.id, name: row.name, color: parseLabelColor(row.color) ?? 'gray',
+  ...(inboxRulesEnabled() ? { is_topic: row.is_topic } : {}) });
+
+const isAdmin = (tenant: TenantContext): boolean => !!tenant.role && hasMinRole(tenant.role, 'admin');
 
 export async function listLabels(tenant: TenantContext): Promise<ConversationLabel[]> {
-  const rows = await withTenant(tenant, (tx) => tx.$queryRaw<LabelRow[]>`SELECT id::text AS id,name,color FROM conversation_labels
+  const rows = await withTenant(tenant, (tx) => tx.$queryRaw<LabelRow[]>`SELECT id::text AS id,name,color,is_topic FROM conversation_labels
     WHERE account_id=${tenant.accountId}::uuid ORDER BY lower(name),id`);
   return rows.map(toLabel);
 }
@@ -119,23 +137,28 @@ export async function listLabelLinks(tenant: TenantContext, channel?: 'whatsapp'
     ORDER BY l.conversation_id, l.label_id`));
 }
 
-export async function createLabel(tenant: TenantContext, input: { name: string; color: LabelColor }): Promise<ConversationLabel> {
+/** Agents create labels; only admins create a topic. */
+export async function createLabel(tenant: TenantContext, input: LabelInput): Promise<ConversationLabel> {
+  if (input.is_topic && !isAdmin(tenant)) throw new LabelError('forbidden', 403);
   try {
-    const rows = await withTenant(tenant, (tx) => tx.$queryRaw<LabelRow[]>`INSERT INTO conversation_labels(account_id,name,color)
-      VALUES(${tenant.accountId}::uuid,${input.name},${input.color}) RETURNING id::text AS id,name,color`);
+    const rows = await withTenant(tenant, (tx) => tx.$queryRaw<LabelRow[]>`INSERT INTO conversation_labels(account_id,name,color,is_topic)
+      VALUES(${tenant.accountId}::uuid,${input.name},${input.color},${input.is_topic === true}) RETURNING id::text AS id,name,color,is_topic`);
     return toLabel(rows[0]);
   } catch (error) {
     return mapDatabaseError(error);
   }
 }
 
-export async function updateLabel(tenant: TenantContext, id: string, patch: { name?: string; color?: LabelColor }): Promise<ConversationLabel> {
+/** Agents rename and recolour; only admins decide whether it is a topic. Chats that already have two topics keep them until their next topic. */
+export async function updateLabel(tenant: TenantContext, id: string, patch: Partial<LabelInput>): Promise<ConversationLabel> {
+  if (patch.is_topic !== undefined && !isAdmin(tenant)) throw new LabelError('forbidden', 403);
   if (!isUuid(id)) throw new LabelError('not_found', 404);
   let rows: LabelRow[];
   try {
     rows = await withTenant(tenant, (tx) => tx.$queryRaw<LabelRow[]>`UPDATE conversation_labels
-      SET name=COALESCE(${patch.name ?? null}::text,name), color=COALESCE(${patch.color ?? null}::text,color)
-      WHERE account_id=${tenant.accountId}::uuid AND id=${id}::uuid RETURNING id::text AS id,name,color`);
+      SET name=COALESCE(${patch.name ?? null}::text,name), color=COALESCE(${patch.color ?? null}::text,color),
+        is_topic=COALESCE(${patch.is_topic ?? null}::boolean,is_topic)
+      WHERE account_id=${tenant.accountId}::uuid AND id=${id}::uuid RETURNING id::text AS id,name,color,is_topic`);
   } catch (error) {
     return mapDatabaseError(error);
   }
@@ -146,7 +169,7 @@ export async function updateLabel(tenant: TenantContext, id: string, patch: { na
 /** Deletes the label; its links go with it (foreign key cascade). */
 export async function deleteLabel(tenant: TenantContext, id: string): Promise<void> {
   // Owner decision D3: only owners and admins delete a workspace label.
-  if (!tenant.role || !hasMinRole(tenant.role, 'admin')) throw new LabelError('forbidden', 403);
+  if (!isAdmin(tenant)) throw new LabelError('forbidden', 403);
   if (!isUuid(id)) throw new LabelError('not_found', 404);
   const deleted = await withTenant(tenant, (tx) => tx.$executeRaw`DELETE FROM conversation_labels
     WHERE account_id=${tenant.accountId}::uuid AND id=${id}::uuid`);
@@ -163,7 +186,8 @@ export async function assertConversationVisible(tx: TenantTransaction, accountId
 
 /**
  * Applies (`on`) or removes a label on a conversation. Idempotent: applying an
- * applied label or removing an absent one succeeds. An unknown label or a
+ * applied label or removing an absent one succeeds. A topic replaces the chat's
+ * other topic (in the database). An unknown label or a
  * conversation the member may not see is 404.
  */
 export async function setConversationLabel(tenant: TenantContext, labelId: string, conversationId: string, on: boolean): Promise<void> {

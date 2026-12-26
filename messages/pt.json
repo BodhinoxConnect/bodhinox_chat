@@ -1449,7 +1449,12 @@
         "violet": "Violeta",
         "pink": "Rosa"
       },
-      "deleteAction": "Excluir"
+      "deleteAction": "Excluir",
+      "topic": "Assunto",
+      "topicHint": "Uma conversa tem no máximo um assunto. Um novo substitui o anterior.",
+      "topics": "Etiquetas de assunto",
+      "topicSwitch": "{name} é um assunto",
+      "topicNew": "Usar como assunto"
     },
     "favourites": {
       "add": "Adicionar aos favoritos",
@@ -1487,7 +1492,8 @@
       "reopenedAuto": "Reaberto quando o cliente escreveu",
       "showAll": "Ver todos os {count}",
       "showLess": "Ver menos",
-      "notFound": "Este chat não existe mais ou não está visível para você."
+      "notFound": "Este chat não existe mais ou não está visível para você.",
+      "reason": "Motivo: <bdi>{name}</bdi>"
     },
     "agentFilter": {
       "agent": "Agente",
@@ -1902,6 +1908,15 @@
     "productInquiry": {
       "label": "Perguntou sobre este produto",
       "notFound": "Produto não encontrado"
+    },
+    "closeReason": {
+      "title": "Por que esta conversa está sendo encerrada?",
+      "titleMany": "Por que estas conversas estão sendo encerradas?",
+      "chats": "{count, plural, one {{shown} conversa} other {{shown} conversas}}",
+      "choose": "Escolha um motivo",
+      "skip": "Encerrar sem motivo",
+      "archived": "Este motivo não é mais usado. Escolha outro.",
+      "required": "Agora é obrigatório informar um motivo."
     }
   },
   "Contacts": {
@@ -9037,6 +9052,16 @@
     "mfaCodeBody": "Seu código de login do Bodhinox é {code}.\nEle funciona uma única vez, por 10 minutos. Não o compartilhe com ninguém, nem com a nossa equipe.\nSe você não o pediu, alguém pode saber sua senha: troque-a agora."
   },
   "Notifications": {
+    "archive": {
+      "action": "Arquivar",
+      "allRead": "Arquivar todas as lidas",
+      "filter": "Arquivadas",
+      "empty": "Nenhuma notificação arquivada",
+      "older": "Mostrar mais antigas",
+      "failed": "Não foi possível arquivar a notificação. Tente novamente.",
+      "allFailed": "Não foi possível arquivar as notificações lidas. Tente novamente.",
+      "olderFailed": "Não foi possível carregar as notificações mais antigas. Tente novamente."
+    },
     "unreadCount": "{count} não lidas",
     "expand": "Abrir a página de notificações",
     "seeAll": "Ver todas as notificações",
@@ -10997,7 +11022,11 @@
       "invalid_away_mode": "Escolha se a resposta de ausência vai para o cliente ou para uma nota privada.",
       "invalid_resolve_handback": "Escolha se um chat resolvido volta para o bot.",
       "invalid_resolve_summary": "Escolha se uma nota de resumo é escrita quando um chat é resolvido.",
-      "invalid_contact_owner_auto": "O dono automático do contato deve estar ativado ou desativado."
+      "invalid_contact_owner_auto": "O dono automático do contato deve estar ativado ou desativado.",
+      "invalid_auto_resolve_minutes": "A resolução automática deve ser um número inteiro de minutos entre 10 e 43200.",
+      "invalid_close_reason_mode": "Escolha se um motivo é pedido ao fechar uma conversa: nunca, opcional ou obrigatório.",
+      "close_reason_needed": "Adicione pelo menos um motivo de fechamento antes de torná-lo obrigatório.",
+      "invalid_quiet_messages": "Escolha quais mensagens do Instagram não abrem uma conversa: menções em stories, um emoji em um story, ou posts e reels compartilhados."
     },
     "routingRules": {
       "invalid_name": "Dê à regra um nome de até 120 caracteres.",
@@ -11012,7 +11041,8 @@
       "not_found": "Essa regra não existe mais.",
       "unknown_team": "Essa equipe não existe mais.",
       "unknown_widget": "Esse widget do site não existe mais.",
-      "unknown_field": "Um dos campos personalizados não existe mais."
+      "unknown_field": "Um dos campos personalizados não existe mais.",
+      "conditions_masked": "Os números de telefone estão ocultos para você, por isso não é possível definir ou alterar a condição de telefone de uma regra."
     },
     "notes": {
       "invalidRequest": "Envie a nota como um objeto JSON.",
@@ -11793,7 +11823,93 @@
     "hoursTitle": "Horário de atendimento",
     "hoursDescription": "Quando sua equipe está disponível, o que os clientes recebem quando você está fechado e quando uma resposta atrasada gera um alerta.",
     "assignmentTitle": "Atribuição de conversas",
-    "assignmentDescription": "Quem recebe cada nova conversa, o que os agentes podem ver e quando as automações pausam para uma pessoa."
+    "assignmentDescription": "Quem recebe cada nova conversa, o que os agentes podem ver e quando as automações pausam para uma pessoa.",
+    "closeReasons": {
+      "title": "Motivos de encerramento",
+      "description": "Sua equipe escolhe por que uma conversa é encerrada. O motivo aparece no histórico da conversa.",
+      "mode": "Pedir um motivo",
+      "off": "Não perguntar",
+      "ask": "Perguntar, mas pode ser ignorado",
+      "compulsory": "Sempre obrigatório",
+      "compulsoryHint": "Apps de celular sem atualização não conseguem encerrar conversas enquanto o motivo for obrigatório.",
+      "empty": "Ainda não há motivos.",
+      "name": "Novo motivo",
+      "add": "Adicionar",
+      "rename": "Renomear",
+      "renameName": "Novo nome para {name}",
+      "archive": "Arquivar",
+      "restore": "Trazer de volta",
+      "restoreName": "Trazer {name} de volta",
+      "archived": "Arquivados ({count})",
+      "moveUp": "Mover {name} para cima",
+      "moveDown": "Mover {name} para baixo",
+      "moved": "{name} agora está na posição {position}",
+      "more": "Mais ações para {name}",
+      "saved": "Salvo",
+      "loadFailed": "Não foi possível carregar os motivos de encerramento.",
+      "errors": {
+        "invalid_name": "Escreva um nome de até {max} caracteres.",
+        "name_taken": "Este nome já existe. Veja também os motivos arquivados.",
+        "limit": "No máximo {max} motivos. Arquive um para adicionar outro.",
+        "last_reason": "Mantenha pelo menos um motivo enquanto ele for obrigatório.",
+        "invalid_order": "A lista mudou. Tente de novo.",
+        "not_found": "Este motivo não existe mais.",
+        "close_reason_needed": "Adicione um motivo primeiro."
+      }
+    },
+    "closeTime": {
+      "label": "Encerrar conversas paradas após",
+      "hint": "Só conversas em que sua equipe falou por último e sem resposta agendada. Pode levar até 5 minutos a mais.",
+      "unit": "Unidade",
+      "minutes": "Minutos",
+      "hours": "Horas",
+      "days": "Dias",
+      "off": "Desativado",
+      "invalid": "Escolha entre 10 minutos e 30 dias, ou deixe vazio."
+    },
+    "quietMessages": {
+      "title": "Mensagens silenciosas do Instagram",
+      "description": "O que você ativar não abre conversa. Os fluxos continuam funcionando. A conversa fica em {closed} até o cliente enviar uma mensagem de verdade.",
+      "story_mention": "Menções em um story",
+      "story_emoji": "Um emoji no seu story",
+      "shared_post": "Posts e reels compartilhados",
+      "saved": "Salvo"
+    },
+    "rules": {
+      "title": "Regras da caixa de entrada",
+      "description": "As regras adicionam uma etiqueta ou ignoram um remetente. Novas regras começam desativadas.",
+      "adminsOnly": "Só administradores e proprietários podem gerenciar estas regras.",
+      "loadFailed": "Não foi possível carregar as regras da caixa de entrada.",
+      "empty": "Ainda não há regras.",
+      "sheetHint": "Para conversas do WhatsApp e do Instagram.",
+      "result": "O que acontece?",
+      "label": "Adicionar etiqueta",
+      "ignore": "Arquivar e ignorar",
+      "pickLabel": "Escolha uma etiqueta",
+      "newLabel": "Nova etiqueta",
+      "labelSummary": "Etiqueta: {name}",
+      "labelNote": "Conversas que combinam não recebem etiquetas da IA. Uma regra nunca remove uma etiqueta nem muda o assunto.",
+      "wordsNote": "Sem palavras, a regra só olha a primeira mensagem de uma conversa nova ou reaberta.",
+      "ignoreNote": "Sem marca de não lida, alerta ou resposta. Palavras de saída, pedidos, formulários, toques em botões e respostas a anúncios sempre chegam. Uma conversa aberta continua aberta até ser encerrada.",
+      "ignoreWhere": "As conversas ignoradas ficam em {archived}, ou em {closed} se você não tiver a visão {archived}.",
+      "messages": "Mensagens",
+      "created": "Regra salva. Ative quando quiser.",
+      "errors": {
+        "invalid_conditions": "Confira as condições da regra.",
+        "unknown_label": "Esta etiqueta não existe mais. Escolha outra.",
+        "ignore_needs_sender": "Para ignorar é preciso uma tag de contato ou um dado do contato com uma destas opções: {ops}.",
+        "unknown_tag": "Uma tag não existe mais. Remova a condição de tag e adicione de novo.",
+        "unknown_number": "Este número do WhatsApp não está mais conectado. Escolha outro.",
+        "unknown_field": "Um campo de contato não existe mais. Remova essa condição.",
+        "conditions_masked": "Os números de telefone estão ocultos para você, então não é possível definir ou mudar uma condição de telefone.",
+        "limit": "No máximo {max} regras.",
+        "not_found": "Esta regra não existe mais.",
+        "invalid_name": "Escreva um nome de até {max} caracteres.",
+        "invalid_order": "A lista mudou. Tente de novo.",
+        "invalid_label": "Esta etiqueta não existe mais. Escolha outra."
+      },
+      "more": "Mais ações para {name}"
+    }
   },
   "Plan": {
     "lockedTitle": "{feature} não está incluído no seu plano",
@@ -30889,7 +31005,10 @@
       "shop-selling": "Vendas",
       "shop-customers": "Clientes",
       "shop-other": "Outros",
-      "roles": "Funções"
+      "roles": "Funções",
+      "inbox-rules": "Regras da caixa de entrada",
+      "close-reasons": "Motivos de encerramento",
+      "quiet-messages": "Mensagens silenciosas do Instagram"
     }
   },
   "Workspaces": {
@@ -34329,5 +34448,98 @@
     "close": "Fechar leitor",
     "failed": "Não foi possível reproduzir esta mensagem de voz. Tente novamente.",
     "offline": "Você está offline. Conecte-se à internet e tente novamente."
+  },
+  "FindTools": {
+    "views": {
+      "onlyMe": "Só eu",
+      "onlyMeHint": "Ninguém mais vê.",
+      "team": "Toda a equipe",
+      "teamHint": "Todos no espaço de trabalho podem usar.",
+      "who": "Quem pode ver",
+      "folder": "Pasta (opcional)",
+      "folderPlaceholder": "ex.: Vendas",
+      "default": "Padrão da equipe",
+      "defaultHint": "A caixa de entrada abre nesta visualização para quem não escolheu outra coisa.",
+      "options": "Opções da visualização {name}",
+      "newTitle": "Salvar visualização",
+      "newDescription": "Salva os filtros que você tem agora.",
+      "editTitle": "Opções da visualização",
+      "editDescription": "Mude o nome, coloque em uma pasta ou escolha quem vê.",
+      "readOnly": "Alguém da equipe compartilhou esta visualização. Você pode salvar sua própria cópia.",
+      "manageDescription": "Suas visualizações e as que sua equipe compartilha.",
+      "copy": "Salvar uma cópia",
+      "copyName": "{name} (cópia)",
+      "deleteShared": "“{name}” será removida para toda a equipe.",
+      "errors": {
+        "phone_search": "Esta visualização contém um número de telefone e não pode ser compartilhada.",
+        "folder_invalid": "O nome de uma pasta pode ter até 40 caracteres.",
+        "invalid_request": "Não foi possível salvar a visualização. Confira os campos e tente novamente.",
+        "default_not_shared": "Primeiro compartilhe a visualização com toda a equipe.",
+        "share_forbidden": "Sua função não pode compartilhar visualizações.",
+        "view_forbidden": "Só quem criou esta visualização pode fazer isso.",
+        "default_forbidden": "Só administradores podem mudar o padrão da equipe.",
+        "shared_limit": "Sua equipe já tem 50 visualizações compartilhadas. Exclua uma primeiro."
+      }
+    },
+    "arrange": {
+      "title": "Organizar caixa de entrada",
+      "description": "Só você vê estas mudanças, em todos os seus dispositivos.",
+      "opensOn": "A caixa de entrada abre em",
+      "opensOnHint": "Um link para uma conversa ou um filtro sempre abre isso.",
+      "sections": "Seções do menu",
+      "sectionsHint": "Uma seção oculta só sai do menu. Os filtros dela continuam funcionando.",
+      "cardsTitle": "Cartões ao lado da conversa",
+      "moveUp": "Mover {card} para cima",
+      "moveDown": "Mover {card} para baixo",
+      "moved": "{card}: posição {place} de {total}",
+      "reset": "Redefinir",
+      "failed": "Não foi possível salvar. Tente novamente."
+    },
+    "counts": {
+      "open": "{open} abertas",
+      "openOfLimit": "{open} de {limit} abertas"
+    },
+    "search": {
+      "hint": "Busque mensagens, pessoas, notas e tickets, ou um número de telefone.",
+      "searching": "Buscando pessoas, notas e tickets…",
+      "people": "Pessoas",
+      "tickets": "Tickets",
+      "messages": "Mensagens",
+      "failed": {
+        "error": "Não foi possível buscar pessoas, notas e tickets.",
+        "rate_limited": "Muitas buscas. Pessoas, notas e tickets: tente novamente em um minuto.",
+        "timeout": "A busca de pessoas, notas e tickets demorou demais.",
+        "offline": "Você está offline. Pessoas, notas e tickets não foram buscados."
+      }
+    },
+    "shortcuts": {
+      "title": "Atalhos de teclado",
+      "description": "Uma tecla para cada ação comum na conversa aberta. Não funcionam enquanto você digita.",
+      "use": "Usar atalhos de teclado",
+      "keys": {
+        "resolve": "Resolver / Reabrir",
+        "assign": "Abrir o menu de atribuição",
+        "assignMe": "Atribuir a mim",
+        "reply": "Escrever uma resposta",
+        "preview": "Ver a prévia de uma conversa da lista",
+        "help": "Mostrar esta janela"
+      }
+    },
+    "tabs": {
+      "label": "Conversas abertas",
+      "open": "Abrir em aba",
+      "close": "Fechar a aba {name}",
+      "limit": "Você pode ter {count} conversas em abas. Feche uma primeiro.",
+      "unread": "Mensagens não lidas"
+    },
+    "preview": {
+      "action": "Prévia",
+      "description": "As mensagens mais recentes. A conversa não é marcada como lida.",
+      "messages": "Mensagens mais recentes",
+      "placeholder": "Escrever uma resposta",
+      "sending": "Enviando…",
+      "openChat": "Abrir conversa",
+      "tooLong": "Esta mensagem é longa demais."
+    }
   }
 }

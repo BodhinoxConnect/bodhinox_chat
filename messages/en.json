@@ -1449,7 +1449,12 @@
         "violet": "Violet",
         "pink": "Pink"
       },
-      "deleteAction": "Delete"
+      "deleteAction": "Delete",
+      "topic": "Topic",
+      "topicHint": "A chat has at most one topic. A new one replaces it.",
+      "topics": "Topic labels",
+      "topicSwitch": "{name} is a topic",
+      "topicNew": "Make it a topic"
     },
     "favourites": {
       "add": "Add to favourites",
@@ -1487,7 +1492,8 @@
       "reopenedAuto": "Reopened when the customer wrote",
       "showAll": "Show all {count}",
       "showLess": "Show less",
-      "notFound": "This chat no longer exists or isn't visible to you."
+      "notFound": "This chat no longer exists or isn't visible to you.",
+      "reason": "Reason: <bdi>{name}</bdi>"
     },
     "agentFilter": {
       "agent": "Agent",
@@ -1902,6 +1908,15 @@
     "productInquiry": {
       "label": "Asked about this product",
       "notFound": "Product not found"
+    },
+    "closeReason": {
+      "title": "Why is this chat closed?",
+      "titleMany": "Why are these chats closed?",
+      "chats": "{count, plural, one {{shown} chat} other {{shown} chats}}",
+      "choose": "Choose a reason",
+      "skip": "Close without a reason",
+      "archived": "This reason is no longer in use. Choose another one.",
+      "required": "A reason is now required."
     }
   },
   "Contacts": {
@@ -9037,6 +9052,16 @@
     "mfaCodeBody": "Your Bodhinox sign-in code is {code}.\nIt works once, for 10 minutes. Never share it with anyone, not even our team.\nIf you didn’t ask for it, someone may know your password: change it now."
   },
   "Notifications": {
+    "archive": {
+      "action": "Archive",
+      "allRead": "Archive all read",
+      "filter": "Archived",
+      "empty": "No archived notifications",
+      "older": "Show older",
+      "failed": "Couldn't archive the notification. Try again.",
+      "allFailed": "Couldn't archive the read notifications. Try again.",
+      "olderFailed": "Couldn't load older notifications. Try again."
+    },
     "unreadCount": "{count} unread",
     "expand": "Open the Notifications page",
     "seeAll": "See all notifications",
@@ -10997,7 +11022,11 @@
       "invalid_away_mode": "Choose whether the away reply goes to the customer or into a private note.",
       "invalid_resolve_handback": "Choose whether a resolved chat goes back to the bot.",
       "invalid_resolve_summary": "Choose whether a summary note is written when a chat is resolved.",
-      "invalid_contact_owner_auto": "The automatic contact owner must be on or off."
+      "invalid_contact_owner_auto": "The automatic contact owner must be on or off.",
+      "invalid_auto_resolve_minutes": "Auto-resolve must be a whole number of minutes between 10 and 43200.",
+      "invalid_close_reason_mode": "Choose whether a reason is asked for when a chat is closed: never, optional or required.",
+      "close_reason_needed": "Add at least one closing reason before you make it required.",
+      "invalid_quiet_messages": "Choose which Instagram messages open no chat: story mentions, an emoji on a story, or shared posts and reels."
     },
     "routingRules": {
       "invalid_name": "Give the rule a name of up to 120 characters.",
@@ -11012,7 +11041,8 @@
       "not_found": "That rule no longer exists.",
       "unknown_team": "That team no longer exists.",
       "unknown_widget": "That website widget no longer exists.",
-      "unknown_field": "One of the custom fields no longer exists."
+      "unknown_field": "One of the custom fields no longer exists.",
+      "conditions_masked": "Phone numbers are hidden for you, so you cannot set or change a rule's phone condition."
     },
     "notes": {
       "invalidRequest": "Send the note as a JSON object.",
@@ -11793,7 +11823,93 @@
     "hoursTitle": "Working hours",
     "hoursDescription": "When your team is available, what customers hear when you are closed, and when a late reply raises an alert.",
     "assignmentTitle": "Chat assignment",
-    "assignmentDescription": "Who gets each new chat, what agents can see, and when automations pause for a person."
+    "assignmentDescription": "Who gets each new chat, what agents can see, and when automations pause for a person.",
+    "closeReasons": {
+      "title": "Closing reasons",
+      "description": "Your team picks why a chat is closed. The reason shows in the chat's history.",
+      "mode": "Ask for a reason",
+      "off": "Do not ask",
+      "ask": "Ask, but it can be skipped",
+      "compulsory": "Always required",
+      "compulsoryHint": "Phone apps that are not updated cannot close chats while a reason is required.",
+      "empty": "No reasons yet.",
+      "name": "New reason",
+      "add": "Add",
+      "rename": "Rename",
+      "renameName": "New name for {name}",
+      "archive": "Archive",
+      "restore": "Bring back",
+      "restoreName": "Bring back {name}",
+      "archived": "Archived ({count})",
+      "moveUp": "Move {name} up",
+      "moveDown": "Move {name} down",
+      "moved": "{name} is now number {position}",
+      "more": "More actions for {name}",
+      "saved": "Saved",
+      "loadFailed": "Could not load the closing reasons.",
+      "errors": {
+        "invalid_name": "Write a name of up to {max} characters.",
+        "name_taken": "This name is taken. Also look under the archived reasons.",
+        "limit": "{max} reasons at most. Archive one to add another.",
+        "last_reason": "Keep at least one reason while a reason is required.",
+        "invalid_order": "The list has changed. Try again.",
+        "not_found": "This reason no longer exists.",
+        "close_reason_needed": "Add a reason first."
+      }
+    },
+    "closeTime": {
+      "label": "Close quiet chats after",
+      "hint": "Only chats where your team spoke last and no scheduled reply waits. It can take up to 5 minutes longer.",
+      "unit": "Unit",
+      "minutes": "Minutes",
+      "hours": "Hours",
+      "days": "Days",
+      "off": "Off",
+      "invalid": "Choose between 10 minutes and 30 days, or leave it empty."
+    },
+    "quietMessages": {
+      "title": "Quiet Instagram messages",
+      "description": "What you turn on opens no chat. Flows still run. The chat stays under {closed} until the customer sends a real message.",
+      "story_mention": "Mentions in a story",
+      "story_emoji": "An emoji on your story",
+      "shared_post": "Shared posts and reels",
+      "saved": "Saved"
+    },
+    "rules": {
+      "title": "Inbox rules",
+      "description": "Rules add a label or ignore a sender. New rules start turned off.",
+      "adminsOnly": "Only admins and owners can manage inbox rules.",
+      "loadFailed": "Could not load the inbox rules.",
+      "empty": "No rules yet.",
+      "sheetHint": "For WhatsApp and Instagram chats.",
+      "result": "What happens?",
+      "label": "Add a label",
+      "ignore": "Archive and ignore",
+      "pickLabel": "Choose a label",
+      "newLabel": "New label",
+      "labelSummary": "Label: {name}",
+      "labelNote": "Chats that match get no AI labels. A rule never removes a label or changes the topic.",
+      "wordsNote": "Without words, a rule only looks at the first message of a new or reopened chat.",
+      "ignoreNote": "No unread mark, alert or answer. Stop words, orders, forms, button taps and replies to ads always arrive. An open chat stays open until it is closed.",
+      "ignoreWhere": "Ignored chats are under {archived}, or under {closed} if you have no {archived} view.",
+      "messages": "Messages",
+      "created": "Rule saved. Turn it on when you are ready.",
+      "errors": {
+        "invalid_conditions": "Check the conditions of the rule.",
+        "unknown_label": "This label no longer exists. Choose another one.",
+        "ignore_needs_sender": "Ignoring needs a contact tag, or a contact detail with one of these: {ops}.",
+        "unknown_tag": "A tag no longer exists. Remove the tag condition and add it again.",
+        "unknown_number": "This WhatsApp number is no longer connected. Choose another one.",
+        "unknown_field": "A contact field no longer exists. Remove that condition.",
+        "conditions_masked": "Phone numbers are hidden for you, so you cannot set or change a phone condition.",
+        "limit": "{max} rules at most.",
+        "not_found": "This rule no longer exists.",
+        "invalid_name": "Write a name of up to {max} characters.",
+        "invalid_order": "The list has changed. Try again.",
+        "invalid_label": "This label no longer exists. Choose another one."
+      },
+      "more": "More actions for {name}"
+    }
   },
   "Plan": {
     "lockedTitle": "{feature} is not in your plan",
@@ -30889,7 +31005,10 @@
       "shop-selling": "Selling",
       "shop-customers": "Customers",
       "shop-other": "Other",
-      "roles": "Roles"
+      "roles": "Roles",
+      "inbox-rules": "Inbox rules",
+      "close-reasons": "Closing reasons",
+      "quiet-messages": "Quiet Instagram messages"
     }
   },
   "Workspaces": {
@@ -34329,5 +34448,98 @@
     "close": "Close player",
     "failed": "This voice note couldn’t be played. Try again.",
     "offline": "You’re offline. Connect to the internet and try again."
+  },
+  "FindTools": {
+    "views": {
+      "onlyMe": "Only me",
+      "onlyMeHint": "Nobody else sees it.",
+      "team": "Whole team",
+      "teamHint": "Everyone in the workspace can use it.",
+      "who": "Who can see it",
+      "folder": "Folder (optional)",
+      "folderPlaceholder": "e.g. Sales",
+      "default": "Team default",
+      "defaultHint": "The inbox opens on this view for everyone who has not chosen something else.",
+      "options": "Options for view {name}",
+      "newTitle": "Save view",
+      "newDescription": "Saves the filters you have now.",
+      "editTitle": "View options",
+      "editDescription": "Rename it, put it in a folder, or choose who sees it.",
+      "readOnly": "A teammate shared this view. You can save your own copy.",
+      "manageDescription": "Your views, and the ones your team shares.",
+      "copy": "Save a copy",
+      "copyName": "{name} (copy)",
+      "deleteShared": "“{name}” will be removed for the whole team.",
+      "errors": {
+        "phone_search": "This view contains a phone number, so it cannot be shared.",
+        "folder_invalid": "A folder name can have up to 40 characters.",
+        "invalid_request": "The view could not be saved. Check the fields and try again.",
+        "default_not_shared": "Share the view with the whole team first.",
+        "share_forbidden": "Your role cannot share views.",
+        "view_forbidden": "Only the person who made this view can do that.",
+        "default_forbidden": "Only admins can change the team default.",
+        "shared_limit": "Your team already has 50 shared views. Delete one first."
+      }
+    },
+    "arrange": {
+      "title": "Arrange inbox",
+      "description": "Only you see these changes, on all your devices.",
+      "opensOn": "Inbox opens on",
+      "opensOnHint": "A link to a chat or a filter always opens that instead.",
+      "sections": "Menu sections",
+      "sectionsHint": "A hidden section only leaves the menu. Its filters still work.",
+      "cardsTitle": "Cards beside the chat",
+      "moveUp": "Move {card} up",
+      "moveDown": "Move {card} down",
+      "moved": "{card}: place {place} of {total}",
+      "reset": "Reset",
+      "failed": "Could not save. Try again."
+    },
+    "counts": {
+      "open": "{open} open",
+      "openOfLimit": "{open} of {limit} open"
+    },
+    "search": {
+      "hint": "Search messages, people, notes and tickets, or a phone number.",
+      "searching": "Searching people, notes and tickets…",
+      "people": "People",
+      "tickets": "Tickets",
+      "messages": "Messages",
+      "failed": {
+        "error": "People, notes and tickets could not be searched.",
+        "rate_limited": "Too many searches. People, notes and tickets: try again in a minute.",
+        "timeout": "People, notes and tickets took too long to search.",
+        "offline": "You are offline. People, notes and tickets were not searched."
+      }
+    },
+    "shortcuts": {
+      "title": "Keyboard shortcuts",
+      "description": "One key for a common action in the open chat. They do not work while you type.",
+      "use": "Use keyboard shortcuts",
+      "keys": {
+        "resolve": "Resolve / Reopen",
+        "assign": "Open the assign menu",
+        "assignMe": "Assign to me",
+        "reply": "Write a reply",
+        "preview": "Preview a chat from the list",
+        "help": "Show this window"
+      }
+    },
+    "tabs": {
+      "label": "Open chats",
+      "open": "Open in tab",
+      "close": "Close tab {name}",
+      "limit": "You can have {count} chats in tabs. Close one first.",
+      "unread": "Unread messages"
+    },
+    "preview": {
+      "action": "Preview",
+      "description": "The latest messages. The chat is not marked as read.",
+      "messages": "Latest messages",
+      "placeholder": "Write a reply",
+      "sending": "Sending…",
+      "openChat": "Open chat",
+      "tooLong": "This message is too long."
+    }
   }
 }

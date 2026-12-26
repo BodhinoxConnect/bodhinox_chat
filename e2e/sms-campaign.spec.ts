@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { login } from './fixtures';
 import { removeWorkspaces, seedWorkspace, withDb, type Workspace } from './journeys';
@@ -28,7 +28,7 @@ test.beforeAll(async () => {
       [{ name: 'order', tag: 'alphanumeric' }], null);
     // Three agreed to promotional SMS, one was never asked, one stopped them.
     const people: [string, string | null, string | null][] = [['Asha', 'now()', null], ['Bina', 'now()', null], ['Chitra', 'now()', null], ['Dev', null, null], ['Esha', null, 'now()']];
-    const run = 1000 + randomBytes(2).readUInt16BE() % 9000;
+    const run = randomInt(1000, 10000);
     for (const [i, [name, agreed, stopped]] of people.entries()) {
       const contact = await id(`INSERT INTO contacts(account_id,user_id,name,phone,sms_opted_in_at,sms_opted_out_at) VALUES($1,$2,$3,$4,${agreed ?? 'NULL'},${stopped ?? 'NULL'})`,
         [shop.accountId, shop.owner.id, name, `9198765${run}${i}`]);

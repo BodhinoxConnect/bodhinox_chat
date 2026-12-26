@@ -1,6 +1,7 @@
 // Flow engine, control group: moved out of engine.ts (batch 5) without changes; engine.ts re-exports the public names.
 import { botRepliesPaused } from "@/lib/whatsapp/bot-pause";
 import { automatedConsentRefusal } from "@/lib/contacts/send-suppression";
+import { openForHandOff } from "@/lib/inbox/quiet-chats";
 import { enqueueJob } from "@/lib/jobs/queue";
 import { isTestContact, isTestUsername, phoneDigits } from "../triggers";
 import { conversionValue, isConversionEventName } from "../conversion-node";
@@ -623,11 +624,13 @@ export function channelFailurePort(config: Record<string, unknown>): string | nu
 /** A step this channel cannot run and no failure port: the conversation goes to a person. */
 export async function handOffUnavailable(db: AdminClient, run: FlowRunRow, node: FlowNodeRow): Promise<{ outcome: "handed_off" }> {
   if (run.conversation_id) {
+    const alertTeam = await openForHandOff(run.account_id, run.conversation_id);
     await db
       .from("conversations")
       .update({ status: "pending", bot_paused: true, updated_at: new Date().toISOString() })
       .eq("account_id", run.account_id)
       .eq("id", run.conversation_id);
+    await alertTeam();
   }
   await logEvent(db, run.id, "handoff", node.node_key, { reason: "unavailable_on_channel" });
   await endRun(db, run.id, "handed_off", "unavailable_on_channel");

@@ -1,6 +1,7 @@
 // The flow engine entry: the advance loop and inbound dispatch. The step groups live in
 // ./engine/* (batch 5 split, pure moves); every name callers imported from here is re-exported.
 import { markRunTimedOut } from "./timeout";
+import { openForHandOff } from "@/lib/inbox/quiet-chats";
 import { botRepliesPaused } from "@/lib/whatsapp/bot-pause";
 import { automatedConsentRefusal } from "@/lib/contacts/send-suppression";
 import { CONSENT_NOT_RECORDED } from "./nodes/actions";
@@ -1579,10 +1580,12 @@ async function sendFallbackMessage(
 
 async function fallbackHandoff(db: AdminClient, run: FlowRunRow): Promise<DispatchInboundResult> {
   if (run.conversation_id) {
+    const alertTeam = await openForHandOff(run.account_id, run.conversation_id);
     await db
       .from("conversations")
       .update({ status: "pending", bot_paused: true, updated_at: new Date().toISOString() })
       .eq("id", run.conversation_id);
+    await alertTeam();
   }
   await logEvent(db, run.id, "handoff", run.current_node_key, {
     reason: "fallback_exhausted",

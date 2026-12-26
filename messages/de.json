@@ -1449,7 +1449,12 @@
         "violet": "Violett",
         "pink": "Rosa"
       },
-      "deleteAction": "Löschen"
+      "deleteAction": "Löschen",
+      "topic": "Thema",
+      "topicHint": "Ein Chat hat höchstens ein Thema. Ein neues ersetzt das alte.",
+      "topics": "Themen-Labels",
+      "topicSwitch": "{name} ist ein Thema",
+      "topicNew": "Als Thema verwenden"
     },
     "favourites": {
       "add": "Zu Favoriten hinzufügen",
@@ -1487,7 +1492,8 @@
       "reopenedAuto": "Wieder geöffnet, als der Kunde geschrieben hat",
       "showAll": "Alle {count} anzeigen",
       "showLess": "Weniger anzeigen",
-      "notFound": "Diesen Chat gibt es nicht mehr oder er ist für Sie nicht sichtbar."
+      "notFound": "Diesen Chat gibt es nicht mehr oder er ist für Sie nicht sichtbar.",
+      "reason": "Grund: <bdi>{name}</bdi>"
     },
     "agentFilter": {
       "agent": "Agent",
@@ -1902,6 +1908,15 @@
     "productInquiry": {
       "label": "Hat nach diesem Produkt gefragt",
       "notFound": "Produkt nicht gefunden"
+    },
+    "closeReason": {
+      "title": "Warum wird dieser Chat geschlossen?",
+      "titleMany": "Warum werden diese Chats geschlossen?",
+      "chats": "{count, plural, one {{shown} Chat} other {{shown} Chats}}",
+      "choose": "Grund auswählen",
+      "skip": "Ohne Grund schließen",
+      "archived": "Dieser Grund wird nicht mehr verwendet. Wähle einen anderen.",
+      "required": "Ein Grund ist jetzt erforderlich."
     }
   },
   "Contacts": {
@@ -3232,6 +3247,67 @@
       "features": {
         "sms": "SMS"
       }
+    },
+    "routingRules": {
+      "enabledLabel": "{name} ein- oder ausschalten",
+      "moveUp": "Nach oben",
+      "moveDown": "Nach unten",
+      "edit": "Regel bearbeiten",
+      "delete": "Regel löschen",
+      "add": "Regel hinzufügen",
+      "deleteConfirm": "Regel „{name}“ löschen?",
+      "deleted": "Regel gelöscht",
+      "saveFailed": "Die Regel konnte nicht gespeichert werden",
+      "saved": "Regel gespeichert",
+      "editTitle": "Regel bearbeiten",
+      "addTitle": "Regel hinzufügen",
+      "keywordsPlaceholder": "Erstattung, Rechnung, Preis",
+      "anyNumber": "Beliebige Nummer",
+      "hoursWithin": "Während der Arbeitszeit",
+      "hoursOutside": "Außerhalb der Arbeitszeit",
+      "cancel": "Abbrechen",
+      "save": "Speichern",
+      "channelWhatsapp": "WhatsApp",
+      "channelInstagram": "Instagram",
+      "fields": "Kontaktangaben",
+      "fieldLabel": "Kontaktfeld",
+      "opLabel": "Vergleich",
+      "field_name": "Name",
+      "field_email": "E-Mail",
+      "field_company": "Firma",
+      "field_city": "Stadt",
+      "field_phone": "Telefon",
+      "op_equals": "ist",
+      "op_not_equals": "ist nicht",
+      "op_contains": "enthält",
+      "op_starts_with": "beginnt mit",
+      "op_is_set": "ist ausgefüllt",
+      "op_is_not_set": "ist leer",
+      "fieldValue": "Wert",
+      "addField": "Bedingung hinzufügen",
+      "removeField": "Bedingung entfernen",
+      "deletedField": "Gelöschtes Feld",
+      "fieldsSummary": "{count, plural, one {# Kontaktbedingung} other {# Kontaktbedingungen}}",
+      "whichTitle": "Welche Chats?",
+      "whoAll": "Alle neuen Chats",
+      "sumNewChats": "Neue Chats",
+      "addCondition": "Nur Chats, die…",
+      "removeCondition": "{name} entfernen",
+      "cond": {
+        "keywords": "Ein Wort enthalten",
+        "tags": "Einen Kontakt-Tag haben",
+        "channel": "Aus einem Kanal kommen",
+        "number": "An eine Nummer gehen",
+        "hours": "Zu einer Zeit eingehen"
+      },
+      "nameOptional": "Name der Regel (optional)",
+      "sumMention": "enthalten {words}",
+      "sumTagged": "mit Tag {tags}",
+      "sumOn": "über {channel}",
+      "sumNumber": "an {number}",
+      "sumWithin": "während der Arbeitszeit",
+      "sumOutside": "außerhalb der Arbeitszeit",
+      "unnamedNumber": "Nummer {phoneNumberId}"
     }
   },
   "SignupPage": {
@@ -3346,6 +3422,16 @@
     "haveAccount": "Ich habe bereits ein Konto"
   },
   "Notifications": {
+    "archive": {
+      "action": "Archivieren",
+      "allRead": "Alle gelesenen archivieren",
+      "filter": "Archiviert",
+      "empty": "Keine archivierten Benachrichtigungen",
+      "older": "Ältere anzeigen",
+      "failed": "Die Benachrichtigung konnte nicht archiviert werden. Versuchen Sie es erneut.",
+      "allFailed": "Die gelesenen Benachrichtigungen konnten nicht archiviert werden. Versuchen Sie es erneut.",
+      "olderFailed": "Ältere Benachrichtigungen konnten nicht geladen werden. Versuchen Sie es erneut."
+    },
     "unreadCount": "{count} ungelesen",
     "expand": "Seite „Benachrichtigungen“ öffnen",
     "seeAll": "Alle Benachrichtigungen ansehen",
@@ -3541,6 +3627,8 @@
       "description": "Admins und Inhaber sehen immer alle Unterhaltungen.",
       "all": "Alle Unterhaltungen",
       "assignedOrTeam": "Nur eigene, die des eigenen Teams und nicht zugewiesene Unterhaltungen",
+
+      "assigned": "Nur eigene und nicht zugewiesene Unterhaltungen",
       "save": "Speichern",
       "saved": "Sichtbarkeit gespeichert.",
       "saveFailed": "Speichern fehlgeschlagen. Versuchen Sie es erneut.",
@@ -3578,6 +3666,92 @@
       "keep": "Nachricht behalten und als gelöscht markieren",
       "save": "Speichern",
       "saved": "Einstellung für gelöschte Nachrichten gespeichert"
+    },
+    "closeReasons": {
+      "title": "Gründe zum Schließen",
+      "description": "Dein Team wählt, warum ein Chat geschlossen wird. Der Grund steht im Verlauf des Chats.",
+      "mode": "Nach einem Grund fragen",
+      "off": "Nicht fragen",
+      "ask": "Fragen, kann übersprungen werden",
+      "compulsory": "Immer erforderlich",
+      "compulsoryHint": "Handy-Apps ohne Update können keine Chats schließen, solange ein Grund erforderlich ist.",
+      "empty": "Noch keine Gründe.",
+      "name": "Neuer Grund",
+      "add": "Hinzufügen",
+      "rename": "Umbenennen",
+      "renameName": "Neuer Name für {name}",
+      "archive": "Archivieren",
+      "restore": "Zurückholen",
+      "restoreName": "{name} zurückholen",
+      "archived": "Archiviert ({count})",
+      "moveUp": "{name} nach oben",
+      "moveDown": "{name} nach unten",
+      "moved": "{name} ist jetzt Nummer {position}",
+      "more": "Weitere Aktionen für {name}",
+      "saved": "Gespeichert",
+      "loadFailed": "Die Gründe konnten nicht geladen werden.",
+      "errors": {
+        "invalid_name": "Gib einen Namen mit höchstens {max} Zeichen ein.",
+        "name_taken": "Dieser Name ist vergeben. Sieh auch bei den archivierten Gründen nach.",
+        "limit": "Höchstens {max} Gründe. Archiviere einen, um einen neuen hinzuzufügen.",
+        "last_reason": "Behalte mindestens einen Grund, solange er erforderlich ist.",
+        "invalid_order": "Die Liste hat sich geändert. Versuche es erneut.",
+        "not_found": "Diesen Grund gibt es nicht mehr.",
+        "close_reason_needed": "Füge zuerst einen Grund hinzu."
+      }
+    },
+    "closeTime": {
+      "label": "Ruhige Chats schließen nach",
+      "hint": "Nur Chats, in denen dein Team zuletzt geschrieben hat und keine geplante Antwort wartet. Es kann bis zu 5 Minuten länger dauern.",
+      "unit": "Einheit",
+      "minutes": "Minuten",
+      "hours": "Stunden",
+      "days": "Tage",
+      "off": "Aus",
+      "invalid": "Wähle 10 Minuten bis 30 Tage oder lass das Feld leer."
+    },
+    "quietMessages": {
+      "title": "Stille Instagram-Nachrichten",
+      "description": "Was du einschaltest, öffnet keinen Chat. Flows laufen weiter. Der Chat bleibt unter {closed}, bis der Kunde eine echte Nachricht schreibt.",
+      "story_mention": "Erwähnungen in einer Story",
+      "story_emoji": "Ein Emoji auf deine Story",
+      "shared_post": "Geteilte Beiträge und Reels",
+      "saved": "Gespeichert"
+    },
+    "rules": {
+      "title": "Posteingangsregeln",
+      "description": "Regeln fügen ein Label hinzu oder ignorieren einen Absender. Neue Regeln sind zuerst ausgeschaltet.",
+      "adminsOnly": "Nur Admins und Inhaber können diese Regeln verwalten.",
+      "loadFailed": "Die Posteingangsregeln konnten nicht geladen werden.",
+      "empty": "Noch keine Regeln.",
+      "sheetHint": "Für WhatsApp- und Instagram-Chats.",
+      "result": "Was passiert?",
+      "label": "Label hinzufügen",
+      "ignore": "Archivieren und ignorieren",
+      "pickLabel": "Label wählen",
+      "newLabel": "Neues Label",
+      "labelSummary": "Label: {name}",
+      "labelNote": "Passende Chats erhalten keine KI-Labels. Eine Regel entfernt nie ein Label und ändert nie das Thema.",
+      "wordsNote": "Ohne Wörter prüft eine Regel nur die erste Nachricht eines neuen oder wieder geöffneten Chats.",
+      "ignoreNote": "Keine Ungelesen-Markierung, kein Hinweis, keine Antwort. Stoppwörter, Bestellungen, Formulare, Tipps auf Buttons und Antworten auf Anzeigen kommen immer an. Ein offener Chat bleibt offen, bis er geschlossen wird.",
+      "ignoreWhere": "Ignorierte Chats sind unter {archived} oder unter {closed}, wenn du keine Ansicht {archived} hast.",
+      "messages": "Nachrichten",
+      "created": "Regel gespeichert. Schalte sie ein, wenn du bereit bist.",
+      "errors": {
+        "invalid_conditions": "Prüfe die Bedingungen der Regel.",
+        "unknown_label": "Dieses Label gibt es nicht mehr. Wähle ein anderes.",
+        "ignore_needs_sender": "Zum Ignorieren braucht es einen Kontakt-Tag oder eine Kontaktangabe mit einem dieser Vergleiche: {ops}.",
+        "unknown_tag": "Einen Tag gibt es nicht mehr. Entferne die Tag-Bedingung und füge sie neu hinzu.",
+        "unknown_number": "Diese WhatsApp-Nummer ist nicht mehr verbunden. Wähle eine andere.",
+        "unknown_field": "Ein Kontaktfeld gibt es nicht mehr. Entferne diese Bedingung.",
+        "conditions_masked": "Telefonnummern sind für dich verborgen. Du kannst daher keine Telefonbedingung setzen oder ändern.",
+        "limit": "Höchstens {max} Regeln.",
+        "not_found": "Diese Regel gibt es nicht mehr.",
+        "invalid_name": "Gib einen Namen mit höchstens {max} Zeichen ein.",
+        "invalid_order": "Die Liste hat sich geändert. Versuche es erneut.",
+        "invalid_label": "Dieses Label gibt es nicht mehr. Wähle ein anderes."
+      },
+      "more": "Weitere Aktionen für {name}"
     }
   },
   "FormMessages": {
@@ -4259,7 +4433,10 @@
       "shop-selling": "Verkauf",
       "shop-customers": "Kunden",
       "shop-other": "Sonstiges",
-      "sms": "SMS"
+      "sms": "SMS",
+      "inbox-rules": "Posteingangsregeln",
+      "close-reasons": "Gründe zum Schließen",
+      "quiet-messages": "Stille Instagram-Nachrichten"
     }
   },
   "Workspaces": {
@@ -5866,6 +6043,107 @@
       "outcome_unknown": "Keine klare Antwort von Exotel. Die SMS ist vielleicht angekommen: Senden Sie nicht erneut, bevor Sie es geprüft haben.",
       "number_removed": "Die Testnummer wurde mit den Daten eines Kontakts gelöscht.",
       "internal_error": "Vor dem Senden ist bei uns etwas schiefgelaufen."
+    }
+  },
+  "Validation": {
+    "inboxSettings": {
+      "invalid_quiet_messages": "Wählen Sie, welche Instagram-Nachrichten keinen Chat öffnen: Erwähnungen in Storys, ein Emoji auf eine Story oder geteilte Beiträge und Reels."
+    },
+    "routingRules": {
+      "conditions_masked": "Telefonnummern sind für Sie verborgen, daher können Sie die Telefonbedingung einer Regel nicht festlegen oder ändern."
+    }
+  },
+  "FindTools": {
+    "views": {
+      "onlyMe": "Nur ich",
+      "onlyMeHint": "Niemand sonst sieht sie.",
+      "team": "Ganzes Team",
+      "teamHint": "Alle im Workspace können sie nutzen.",
+      "who": "Wer sie sehen kann",
+      "folder": "Ordner (optional)",
+      "folderPlaceholder": "z. B. Vertrieb",
+      "default": "Team-Standard",
+      "defaultHint": "Der Posteingang öffnet diese Ansicht für alle, die nichts anderes gewählt haben.",
+      "options": "Optionen für Ansicht {name}",
+      "newTitle": "Ansicht speichern",
+      "newDescription": "Speichert die Filter, die Sie gerade nutzen.",
+      "editTitle": "Optionen der Ansicht",
+      "editDescription": "Benennen Sie sie um, legen Sie sie in einen Ordner oder wählen Sie, wer sie sieht.",
+      "readOnly": "Jemand aus dem Team hat diese Ansicht geteilt. Sie können eine eigene Kopie speichern.",
+      "manageDescription": "Ihre Ansichten und die, die Ihr Team teilt.",
+      "copy": "Kopie speichern",
+      "copyName": "{name} (Kopie)",
+      "deleteShared": "„{name}“ wird für das ganze Team entfernt.",
+      "errors": {
+        "phone_search": "Diese Ansicht enthält eine Telefonnummer und kann deshalb nicht geteilt werden.",
+        "folder_invalid": "Ein Ordnername darf bis zu 40 Zeichen haben.",
+        "invalid_request": "Die Ansicht konnte nicht gespeichert werden. Prüfen Sie die Felder und versuchen Sie es erneut.",
+        "default_not_shared": "Teilen Sie die Ansicht zuerst mit dem ganzen Team.",
+        "share_forbidden": "Mit Ihrer Rolle können Sie keine Ansichten teilen.",
+        "view_forbidden": "Das kann nur, wer diese Ansicht erstellt hat.",
+        "default_forbidden": "Nur Admins können den Team-Standard ändern.",
+        "shared_limit": "Ihr Team hat schon 50 geteilte Ansichten. Löschen Sie zuerst eine."
+      }
+    },
+    "arrange": {
+      "title": "Posteingang anordnen",
+      "description": "Nur Sie sehen diese Änderungen, auf allen Ihren Geräten.",
+      "opensOn": "Posteingang öffnet mit",
+      "opensOnHint": "Ein Link zu einem Chat oder einem Filter öffnet immer diesen.",
+      "sections": "Bereiche im Menü",
+      "sectionsHint": "Ein ausgeblendeter Bereich fehlt nur im Menü. Seine Filter funktionieren weiter.",
+      "cardsTitle": "Karten neben dem Chat",
+      "moveUp": "{card} nach oben",
+      "moveDown": "{card} nach unten",
+      "moved": "{card}: Platz {place} von {total}",
+      "reset": "Zurücksetzen",
+      "failed": "Konnte nicht gespeichert werden. Versuchen Sie es erneut."
+    },
+    "counts": {
+      "open": "{open} offen",
+      "openOfLimit": "{open} von {limit} offen"
+    },
+    "search": {
+      "hint": "Suchen Sie nach Nachrichten, Personen, Notizen und Tickets oder einer Telefonnummer.",
+      "searching": "Personen, Notizen und Tickets werden gesucht…",
+      "people": "Personen",
+      "tickets": "Tickets",
+      "messages": "Nachrichten",
+      "failed": {
+        "error": "Personen, Notizen und Tickets konnten nicht durchsucht werden.",
+        "rate_limited": "Zu viele Suchen. Personen, Notizen und Tickets: Versuchen Sie es in einer Minute erneut.",
+        "timeout": "Die Suche nach Personen, Notizen und Tickets hat zu lange gedauert.",
+        "offline": "Sie sind offline. Personen, Notizen und Tickets wurden nicht durchsucht."
+      }
+    },
+    "shortcuts": {
+      "title": "Tastenkürzel",
+      "description": "Eine Taste für häufige Aktionen im offenen Chat. Beim Schreiben sind sie aus.",
+      "use": "Tastenkürzel verwenden",
+      "keys": {
+        "resolve": "Als gelöst markieren / Wieder öffnen",
+        "assign": "Zuweisungsmenü öffnen",
+        "assignMe": "Mir zuweisen",
+        "reply": "Antwort schreiben",
+        "preview": "Vorschau eines Chats aus der Liste",
+        "help": "Dieses Fenster zeigen"
+      }
+    },
+    "tabs": {
+      "label": "Offene Chats",
+      "open": "In Tab öffnen",
+      "close": "Tab {name} schließen",
+      "limit": "Sie können {count} Chats in Tabs haben. Schließen Sie zuerst einen.",
+      "unread": "Ungelesene Nachrichten"
+    },
+    "preview": {
+      "action": "Vorschau",
+      "description": "Die neuesten Nachrichten. Der Chat wird nicht als gelesen markiert.",
+      "messages": "Neueste Nachrichten",
+      "placeholder": "Antwort schreiben",
+      "sending": "Wird gesendet…",
+      "openChat": "Chat öffnen",
+      "tooLong": "Diese Nachricht ist zu lang."
     }
   }
 }

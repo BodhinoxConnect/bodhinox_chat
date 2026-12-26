@@ -85,6 +85,10 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   setting('automation-pause', 'Pause automations', 'assignment', ['bot', 'pause', 'human takeover'], 'automation-pause'),
   setting('handoff-reminder', 'Reminder for chats waiting for a person', 'assignment', ['handoff', 'unassigned', 'ai handover', 'reminder'], 'handoff-reminder'),
   setting('assignment-mode', 'Assignment mode', 'assignment', ['assign', 'auto assign', 'manual'], 'assignment'),
+  // A04: the settings page hides these three, and so their search results, while the server does not offer the cards.
+  setting('inbox-rules', 'Inbox rules', 'assignment', ['label', 'archive', 'ignore', 'sender', 'topic', 'mute', 'conditions'], 'inbox-rules'),
+  setting('close-reasons', 'Closing reasons', 'assignment', ['close', 'resolve', 'reason', 'why', 'compulsory', 'outcome'], 'close-reasons'),
+  setting('quiet-messages', 'Quiet Instagram messages', 'assignment', ['instagram', 'story', 'mention', 'emoji', 'shared post', 'reel', 'reaction'], 'quiet-messages'),
   setting('visibility', 'Agent visibility', 'assignment', ['see all chats', 'own chats', 'privacy'], 'visibility'),
   section('media', 'Media library', ['images', 'files', 'uploads', 'pictures', 'video']),
   section('templates', 'Templates', ['message templates', 'hsm', 'approval', 'whatsapp templates']),

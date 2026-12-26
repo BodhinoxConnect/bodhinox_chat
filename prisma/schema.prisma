@@ -182,6 +182,8 @@ model conversations {
   spam_cleared_at DateTime? @db.Timestamptz(6)
   /// v3.0-a (20270319100000): set by the archive action; a chat is archived only while it is also closed and archived_at >= resolved_at (src/lib/inbox/resolve-flags.ts). Server-managed.
   archived_at DateTime? @db.Timestamptz(6)
+  /// A04 (20270413210100): the reason a member closed the chat with; cleared on reopen (set_conversation_resolved_by). Composite FK to conversation_close_reasons owned by the SQL. Server-managed.
+  close_reason_id String? @db.Uuid
   @@unique([account_id, id])
   /// 20270319100200: conversations_archived_idx (account_id, last_message_at DESC NULLS LAST, id) WHERE archived_at IS NOT NULL, built CONCURRENTLY by the SQL.
   /// 20270220300200: conversations_spam_idx (account_id, last_message_at DESC NULLS LAST, id) WHERE spam_at IS NOT NULL, built CONCURRENTLY by the SQL.
@@ -189,6 +191,19 @@ model conversations {
   /// 20270227200000 (v2.1-i): the AFTER UPDATE trigger conversations_crm_chat_log (queue_crm_chat_log) queues crm.sync chat_log and ai_summary jobs; owned by the SQL.
   /// 20261207040000: conversations_list_order_idx (account_id, last_message_at DESC NULLS LAST, id), the inbox list's keyset order, built CONCURRENTLY by the SQL.
   @@index([account_id, created_at], map: "conversations_account_created_idx")
+}
+
+/// A04 (20270413210000_conversation_close_reasons): why a member closed a chat. At most 20 active and 200 in all (trigger
+/// conversation_close_reasons_cap); archived, never deleted. Forced RLS: members read, admins write, the worker reads.
+model conversation_close_reasons {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  name String
+  position Int @default(0)
+  archived_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  // The unique index conversation_close_reasons_name_key (account_id, lower(name)) is owned by the SQL.
 }
 
 /// Who handled which chat (20261119000000): assignments, resolves and reopens, written only by a trigger.
@@ -203,6 +218,8 @@ model conversation_handling_events {
   /// NULL: automatic (routing, the worker)
   actor_user_id String? @db.Uuid
   created_at DateTime @default(now()) @db.Timestamptz(6)
+  /// A04 (20270413210200): the closing reason of a 'resolved' row; kept after a reopen.
+  close_reason_id String? @db.Uuid
   @@unique([account_id, id])
   @@index([account_id, conversation_id, created_at], map: "conversation_handling_events_conversation_idx")
 }
@@ -916,6 +933,8 @@ model notifications {
   dedupe_key String?
   link String?
   instagram_account_id String? @db.Uuid
+  /// 20270413200400 (A03): when the member archived the alert; an archived alert is always read.
+  archived_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
 }
 
@@ -1860,6 +1879,12 @@ model workspace_inbox_settings {
   away_reply_mode String @default("customer")
   /// v3.0-d (20270320200100_auto_contact_owner): the assignee becomes the owner of a contact without one (acts only while CONTACT_OWNER_AUTO_ENABLED is on).
   auto_contact_owner Boolean @default(false)
+  /// A04 (20270413210400): 10 to 43200; NULL = auto_resolve_after_hours counts (read only while INBOX_CLOSE_TOOLS_ENABLED is on).
+  auto_resolve_after_minutes Int?
+  /// A04 (20270413210400): 'off' | 'ask' | 'compulsory', the closing reason (acts only while INBOX_CLOSE_TOOLS_ENABLED is on).
+  close_reason_mode String @default("off")
+  /// A04 (20270413211200): 'story_mention' | 'story_emoji' | 'shared_post', Instagram messages without words that open no chat (read only while INBOX_RULES_ENABLED is on).
+  instagram_quiet_messages String[] @default([])
 }
 
 model routing_rules {
@@ -1875,6 +1900,24 @@ model routing_rules {
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
   @@unique([account_id, id])
+}
+
+/// A04 (20270413211000_inbox_rules): what happens to an incoming message (at most 30 per workspace, trigger inbox_rules_cap). Forced RLS:
+/// admins read and write, the worker reads. The composite FK to conversation_labels (ON DELETE CASCADE) is owned by the SQL.
+model inbox_rules {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid")) @db.Uuid
+  name String
+  position Int @default(0)
+  enabled Boolean @default(false)
+  conditions Json @default("{}") @db.JsonB
+  /// 'label' (adds label_id) | 'ignore' (the chat stays closed and archived)
+  result String
+  label_id String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@index([account_id, label_id], map: "inbox_rules_label_idx")
 }
 
 model away_message_sends {
@@ -1942,6 +1985,8 @@ model member_preferences {
   alert_defaults_applied_at DateTime? @db.Timestamptz(6)
   /// A01 (20270410110300): the member's sort of the chat list (newest, oldest, waiting, open); NULL = newest.
   inbox_sort String?
+  /// A03 (20270413200300): how the member arranged the inbox (src/lib/inbox/inbox-layout.ts), at most 4 KB; NULL = never chose.
+  inbox_layout Json? @db.JsonB
   @@id([account_id, user_id])
 }
 
@@ -1984,6 +2029,12 @@ model saved_filters {
   filters Json @db.JsonB @default("{}")
   position Int  @default(0)
   created_at DateTime @db.Timestamptz(6) @default(now())
+  /// 20270413200000 (A03): true = the whole team sees the view; policies: sharing needs agent, admins change shared ones.
+  shared Boolean @default(false)
+  /// 20270413200000 (A03): folder name, 1 to 40 characters; NULL = no folder.
+  folder String?
+  /// 20270413200000 (A03): the team default, at most one per workspace (partial unique index saved_filters_one_default); owner or admin only.
+  is_default Boolean @default(false)
   @@unique([account_id, id])
 }
 
@@ -4286,6 +4337,8 @@ model conversation_labels {
   name String
   color String @default("gray")
   created_at DateTime @default(now()) @db.Timestamptz(6)
+  /// A04 (20270413210800): a chat has at most one topic (trigger conversation_label_links_one_topic). Set by admins.
+  is_topic Boolean @default(false)
   @@unique([account_id, id])
 }
 
