@@ -75,6 +75,7 @@ import { useChatClosing } from '@/components/inbox/close-reason-dialog';
 import { archiveConversation, closeConversation, leavesArchiveList, saveConversation } from '@/components/inbox/resolve-api';
 import { leavesList } from '@/components/inbox/spam/use-thread-spam';
 import { panelReloadFor, type PanelChange } from '@/lib/inbox/panel-reload';
+import { forgetLinkMessage, useLinkJump } from '@/components/inbox/search/use-link-jump';
 import {
   jumpRequestFor,
   type JumpRequest,
@@ -259,16 +260,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   // Search-hit jump for the open thread (see handleOpenSearchResult).
   const [jumpRequest, setJumpRequest] = useState<JumpRequest | null>(null);
   const jumpNonceRef = useRef(0);
-  // The link's message, while its chat is the open one (jumpRequestFor checks that); a search hit picked later wins,
-  // and so does a link followed after a search hit (the alert of a reminder about another message of the open chat).
-  const [linkSeen, setLinkSeen] = useState(deepLinkMessageId);
-  if (linkSeen !== deepLinkMessageId) {
-    setLinkSeen(deepLinkMessageId);
-    if (deepLinkMessageId) setJumpRequest(null);
-  }
-  const linkJump: JumpRequest | null = linksOn && deepLinkConvId && deepLinkMessageId
-    ? { conversationId: deepLinkConvId, messageId: deepLinkMessageId, nonce: 0 } : null;
-
+  const wantedJump = useLinkJump(linksOn, deepLinkConvId, deepLinkMessageId, jumpRequest, setJumpRequest);
 
   /**
    * Conversations of another channel seen by this channel inbox's realtime
@@ -555,6 +547,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   useEffect(() => {
     for (const id of [...typedTexts.keys()]) if (id !== activeConversationId && !tabIds.includes(id)) typedTexts.delete(id);
   }, [typedTexts, activeConversationId, tabIds]);
+  // Nothing reads it once the inbox is left: a refused scheduled message must not be put there.
+  useEffect(() => () => typedTexts.clear(), [typedTexts]);
 
   // Handle realtime message events
   const handleMessageEvent = useCallback(
@@ -1478,7 +1472,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
             resyncToken={resyncToken}
             contactPanelOpen={panelShown}
             onToggleContactPanel={handleToggleContactPanel}
-            jumpRequest={jumpRequestFor(jumpRequest ?? linkJump, activeConversation?.id)}
+            jumpRequest={jumpRequestFor(wantedJump, activeConversation?.id)}
+            onJump={forgetLinkMessage}
             instagramHumanAgent={instagramHumanAgent}
             onMarkedUnread={handleMarkedUnread}
             muted={activeConversation ? mutedIds.has(activeConversation.id) : false}
