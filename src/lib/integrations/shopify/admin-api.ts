@@ -207,7 +207,7 @@ export async function fetchOrderStates(input: Access & { orderIds: string[] }): 
 }
 
 export const SHOPIFY_ORDER_CANCEL_MUTATION =
-  'mutation OrderCancel($orderId: ID!, $notifyCustomer: Boolean, $refundMethod: OrderCancelRefundMethodInput, $restock: Boolean!, $reason: OrderCancelReason!, $staffNote: String) '
+  'mutation OrderCancel($orderId: ID!, $notifyCustomer: Boolean, $refundMethod: OrderCancelRefundMethodInput!, $restock: Boolean!, $reason: OrderCancelReason!, $staffNote: String) '
   + '{ orderCancel(orderId: $orderId, notifyCustomer: $notifyCustomer, refundMethod: $refundMethod, restock: $restock, reason: $reason, staffNote: $staffNote) '
   + '{ job { id } orderCancelUserErrors { code } } }';
 

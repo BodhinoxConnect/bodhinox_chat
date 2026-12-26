@@ -285,6 +285,15 @@ describe.skipIf(!db)('possible duplicates and cancelling them in Shopify', { tim
     expect([await intents(second.id), (await events(second.id)).at(-1)]).toEqual([['unknown'], 'shopify_cancel_unclear system']);
   });
 
+  it('a request nobody could settle blocks a new one for a day only', async () => {
+    const { second } = await pair();
+    await q("INSERT INTO order_events(account_id,order_id,kind,actor,created_at) VALUES($1,$2,'shopify_cancel_requested','staff',now() - interval '23 hours')", [A, second.id]);
+    await expect(cancel(second.id, shopify())).rejects.toMatchObject({ code: 'cancel_pending' });
+    await q("DELETE FROM order_events WHERE order_id=$1 AND kind='shopify_cancel_requested'", [second.id]);
+    await q("INSERT INTO order_events(account_id,order_id,kind,actor,created_at) VALUES($1,$2,'shopify_cancel_requested','staff',now() - interval '25 hours')", [A, second.id]);
+    expect(await cancel(second.id, shopify())).toBe('requested');
+  });
+
   it('a store that did not grant write_orders has no button; renewing its access keeps what was granted', async () => {
     const { second } = await pair(), s = shopify();
     await grant('read_orders,read_customers');

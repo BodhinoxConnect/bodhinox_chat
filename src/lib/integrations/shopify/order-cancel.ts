@@ -62,12 +62,15 @@ const looksOpenAndUnpaid = (o: CancelOrderRow): boolean => ['new', 'awaiting_pay
   && [null, 'pending', 'expired'].includes(o.external_status) && o.paid_at === null && Number(o.amount_paid_minor) === 0
   && Number(o.amount_refunded_minor) === 0 && o.refund_state === 'none';
 
-/** The id of the cancel request whose outcome is not known yet, or null. */
+/**
+ * The id of the cancel request whose outcome is not known yet, or null. After a day it no longer counts: its check job must have died, and
+ * a new request reads Shopify first anyway.
+ */
 async function openRequest(tx: TenantTransaction, accountId: string, orderId: string): Promise<string | null> {
-  const [last] = await tx.$queryRaw<{ id: string; kind: string }[]>`
-    SELECT id::text AS id, kind FROM order_events
+  const [last] = await tx.$queryRaw<{ id: string; open: boolean }[]>`
+    SELECT id::text AS id, (kind='shopify_cancel_requested' AND created_at > now() - interval '1 day') AS open FROM order_events
     WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid AND kind LIKE 'shopify\\_cancel\\_%' ORDER BY created_at DESC, id DESC LIMIT 1`;
-  return last?.kind === 'shopify_cancel_requested' ? last.id : null;
+  return last?.open ? last.id : null;
 }
 
 async function storeAllows(tx: TenantTransaction, accountId: string, shop: string | null): Promise<'ok' | 'not_connected' | 'no_permission'> {

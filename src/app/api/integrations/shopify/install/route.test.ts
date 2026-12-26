@@ -52,9 +52,10 @@ describe('POST /api/integrations/shopify/install', () => {
     expect(await ask({ allow_cancel: true })).toEqual({ status: 409, error: 'not_connected' });
   });
 
-  it('with the switch off nobody is asked for more', async () => {
+  it('with the switch off nobody is asked for more, and a store that has the permission keeps it', async () => {
     vi.stubEnv('SHOPIFY_ORDER_CANCEL_ENABLED', '');
-    h.store!.scopes = 'write_orders';
     expect(await ask({ allow_cancel: true })).toEqual({ scope: USUAL, asked: undefined });
+    h.store!.scopes = 'write_orders';
+    expect(await ask({})).toEqual({ scope: `${USUAL},write_orders`, asked: true });
   });
 });

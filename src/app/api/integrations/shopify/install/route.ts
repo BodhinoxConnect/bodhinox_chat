@@ -4,8 +4,8 @@
 // is not configured.
 // allow_cancel: true (B02 329 c, with SHOPIFY_ORDER_CANCEL_ENABLED): sends the admin of the store that is
 // connected here through the same page for one permission more, write_orders; 409 not_connected for any
-// other shop. A connected store that has the permission is always asked for it again, because a
-// new approval replaces the old one and would drop it.
+// other shop. A connected store that has the permission is always asked for it again, with the switch
+// off too: a new approval replaces the old one and may drop it.
 
 import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
@@ -32,13 +32,11 @@ export async function POST(request: Request) {
     const body = (await request.json().catch(() => null)) as { shop?: unknown; allow_cancel?: unknown } | null;
     const shop = normalizeShopDomain(body?.shop);
     if (!shop) return NextResponse.json({ error: 'invalid_shop' }, { status: 400, headers });
-    let askCancel = false;
-    if (shopifyOrderCancelEnabled()) {
-      const store = await withTenant(tenantOf(ctx), (tx) => getShopifyStore(tx, ctx.accountId));
-      const connected = store && !store.uninstalled_at && store.shop_domain === shop ? store : null;
-      if (body?.allow_cancel === true && !connected) return NextResponse.json({ error: 'not_connected' }, { status: 409, headers });
-      askCancel = Boolean(connected && (body?.allow_cancel === true || allowsOrderCancel(connected.scopes)));
-    }
+    const wanted = shopifyOrderCancelEnabled() && body?.allow_cancel === true;
+    const store = await withTenant(tenantOf(ctx), (tx) => getShopifyStore(tx, ctx.accountId));
+    const connected = store && !store.uninstalled_at && store.shop_domain === shop ? store : null;
+    if (wanted && !connected) return NextResponse.json({ error: 'not_connected' }, { status: 409, headers });
+    const askCancel = connected !== null && (wanted || allowsOrderCancel(connected.scopes));
     const origin = appOrigin();
     const nonce = newStateNonce();
     const expiresAt = Date.now() + STATE_TTL_MS;
