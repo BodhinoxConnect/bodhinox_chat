@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { voiceActionsEnabled, voiceAgentEnabled, voiceAgentPublicEnabled, voiceWalletEnabled } from './flag';
+import { voiceActionsEnabled, voiceAgentEnabled, voiceAgentPublicEnabled, voiceLinesEnabled, voiceWalletEnabled } from './flag';
 
 describe('voiceAgentEnabled', () => {
   it('is on for exactly "true" and off for everything else', () => {
@@ -30,5 +30,12 @@ describe.each([['voiceActionsEnabled', voiceActionsEnabled, 'VOICE_ACTIONS_ENABL
     expect(enabled(on)).toBe(true);
     for (const value of [undefined, '', 'false', 'TRUE', '1']) for (const name of ['VOICE_AGENT_ENABLED', own])
       expect(enabled({ ...on, [name]: value }), `${name}=${value}`).toBe(false);
+  });
+});
+
+describe('voiceLinesEnabled', () => {
+  it('is on for exactly "true", also while AI calling is off', () => {
+    expect(voiceLinesEnabled({ VOICE_LINES_ENABLED: 'true' })).toBe(true);
+    for (const value of [undefined, '', 'false', 'TRUE', '1']) expect(voiceLinesEnabled({ VOICE_AGENT_ENABLED: 'true', VOICE_LINES_ENABLED: value }), String(value)).toBe(false);
   });
 });

@@ -29,3 +29,11 @@ export function voiceActionsEnabled(env: Record<string, string | undefined> = pr
 export function voiceWalletEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return voiceAgentEnabled(env) && env.VOICE_WALLET_ENABLED === 'true';
 }
+
+/**
+ * ca3-b: phone numbers for other workspaces, their rent, and what a caller hears when no agent can answer. Works on its own: with AI calling off
+ * a caller still hears the message. Screens and customer routes need both switches.
+ */
+export function voiceLinesEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.VOICE_LINES_ENABLED === 'true';
+}
