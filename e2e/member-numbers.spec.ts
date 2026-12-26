@@ -75,7 +75,7 @@ test('the split by number fits at both widths, light and dark', async ({ page },
     await open(page);
     await expect(page.locator('html')).toHaveAttribute('data-mode', scheme);
     await expect(table(page).getByRole('row').filter({ hasText: LONG })).toContainText('2');
-    await expect(table(page).getByText('Other channels')).toBeVisible();
+    await expect(table(page).getByText('Other channels', { exact: true })).toBeVisible();
     await expect(table(page).getByText(/cannot be added up/)).toBeVisible();
     expect(await cutOff(page)).toEqual([]);
     await page.getByRole('dialog').screenshot({ path: testInfo.outputPath(`numbers-${width}-${scheme}.png`), animations: 'disabled' });
@@ -122,7 +122,8 @@ test('twenty numbers on a phone: five lines first, all of them by keyboard', asy
   expect(await cutOff(page)).toEqual([]);
   const fewer = table(page).getByRole('button', { name: 'Show fewer' });
   await expect(fewer).toBeFocused();
-  await expect(fewer).toBeInViewport();
+  // The list opens in place: the first new line is in sight, the button has moved down behind the last one.
+  await expect(lines.nth(5)).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath('numbers-20-all.png'), animations: 'disabled' });
   await page.keyboard.press('Enter');
   await expect(lines).toHaveCount(5);
