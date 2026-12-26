@@ -15,6 +15,7 @@ import { exitSequencesFor } from "@/lib/sequences/subscriptions";
 import { haltCampaigns, haltReasonForCode } from "@/lib/whatsapp/send-refusals";
 import { campaignFailureTagEnabled } from "@/lib/broadcasts/failure-tag-flag";
 import { syncFailedTag } from "@/lib/broadcasts/failed-tags";
+import { sendFallbackEnabled } from "@/lib/fallback/flag";
 import { spamProtectionEnabled, type SpamRule } from "@/lib/inbox/spam/config";
 import { whatsappExtrasEnabled } from "@/lib/inbox/whatsapp-extras";
 import { isContactCards } from "@/lib/whatsapp/contact-cards";
@@ -288,6 +289,12 @@ export async function applyProviderStatus(accountId: string, event: ProviderStat
       await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts,lane_key)
         VALUES('inbound.actions',${accountId}::uuid,${JSON.stringify(payload)}::jsonb,${`status:${row.id}:${status}`},${LONG_RETRY_ATTEMPTS},${conversationLaneKey(row.conversation_id)})
         ON CONFLICT(dedupe_key) DO NOTHING`;
+    }
+    // v2.3-d: a failure may start a backup SMS, a delivery stops one, also when this report changed no row above.
+    if (sendFallbackEnabled()) {
+      const { followProviderReport } = await import("@/lib/fallback/trigger");
+      await followProviderReport(tx, accountId, { messageId: event.id, status, code: failure?.code ?? null, at: when,
+        changed: updated.length + recipients.length > 0, recipientIds: recipients.map((r) => r.id) });
     }
     // The campaign's failure tag (v1.3-p) follows the recipient in this transaction; last, so its short lock
     // wait covers nothing else.

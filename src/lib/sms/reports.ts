@@ -6,6 +6,7 @@ import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
 import { UUID_RE } from '@/lib/contacts/profile';
 import { settleSmsRecipient } from '@/lib/broadcasts/sms-recipient';
 import { getWorkerPrisma } from '@/lib/db/prisma';
+import { settleFallbackStep } from '@/lib/fallback/settle';
 import { SMS_REPORT_JOB } from './config';
 import { smsAdapter, smsWorkerTx } from './connection';
 import { recordSmsOptOut } from './consent';
@@ -83,5 +84,6 @@ export async function handleSmsReportJob(accountId: string, payload: Record<stri
         delivered_at=CASE WHEN ${state === 'delivered'} THEN now() END, settled_at=CASE WHEN ${state !== 'accepted'} THEN now() END
       WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid`;
     await settleSmsRecipient(tx, accountId, messageId);
+    await settleFallbackStep(tx, accountId, messageId);
   });
 }

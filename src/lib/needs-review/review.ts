@@ -144,6 +144,8 @@ export function parseReviewKey(key: string): ParsedReviewKey {
   if (head === 'crm') return { ...base, kind: 'crm', subKind: parts[3] ?? null };
   // sms:<sms_messages id> (v2.3-a)
   if (head === 'sms') return { ...base, kind: 'sms' };
+  // fallback:<message_fallbacks id>:sms (v2.3-d): its SMS row is found by the whole key.
+  if (head === 'fallback') return { ...base, kind: 'sms', ref1: null };
   return { ...base, kind: 'other' };
 }
 
@@ -157,7 +159,7 @@ const KIND_SQL = Prisma.sql`CASE
     WHEN t.head = 'scheduled-reply' THEN 'scheduled_reply'
     WHEN t.head = 'ig-comment-action' THEN 'instagram_comment'
     WHEN t.head = 'crm' THEN 'crm'
-    WHEN t.head = 'sms' THEN 'sms'
+    WHEN t.head IN ('sms','fallback') THEN 'sms'
     ELSE 'other' END`;
 
 /** The intent alias i is open for review, in this workspace. */
@@ -222,7 +224,7 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
     -- A01 225: the messages (or the chat) the key names were removed; the job noted the chat and the contact on the intent.
     LEFT JOIN conversations xv ON xv.account_id = ${accountId}::uuid AND xv.id = r.chat_id
     LEFT JOIN tickets tk ON tk.account_id = tn.account_id AND tk.id = tn.ticket_id
-    LEFT JOIN sms_messages sm ON r.head = 'sms' AND sm.account_id = ${accountId}::uuid AND sm.id = r.ref1
+    LEFT JOIN sms_messages sm ON sm.account_id = ${accountId}::uuid AND ((r.head = 'sms' AND sm.id = r.ref1) OR (r.head = 'fallback' AND sm.intent_key = r.k))
     LEFT JOIN contacts c ON c.account_id = ${accountId}::uuid AND c.id = COALESCE(o.contact_id, a.contact_id, e.contact_id,
       f.contact_id, br.contact_id, h.contact_id, wc.contact_id, cc.contact_id, ic.contact_id, ml.contact_id, il.contact_id, pl.contact_id, tv.contact_id, tk.contact_id, sm.contact_id, xv.contact_id, r.customer_id, CASE WHEN r.head IN ('contact-event','crm') THEN r.ref2 END)
     WHERE (${kind}::text IS NULL OR r.kind = ${kind}::text)
@@ -307,10 +309,10 @@ export async function countNeedsReview(ctx: TenantContext): Promise<number> {
 /** Resolves the module's own record of a send that went out, through that module's function. */
 async function resolveModuleRecord(tx: TenantTransaction, ctx: TenantContext & { userId: string }, key: ParsedReviewKey, intentId: string, intentKey: string): Promise<void> {
   const { accountId, userId } = ctx;
-  // v2.3-b: an SMS of a flow or a store event has a row of its own.
-  if (key.kind === 'flow' || key.kind === 'store_event') await tx.$executeRaw`UPDATE sms_messages SET status = 'accepted', reason_code = NULL,
+  // v2.3-b: an SMS of a flow or a store event has a row of its own. v2.3-d: so has a backup SMS; the hourly sweep tells its step.
+  if (key.kind === 'flow' || key.kind === 'store_event' || key.kind === 'sms') await tx.$executeRaw`UPDATE sms_messages SET status = 'accepted', reason_code = NULL,
       accepted_at = COALESCE(accepted_at, now())
-    WHERE account_id = ${accountId}::uuid AND source IN ('flow','store_rule') AND intent_key = ${intentKey} AND status IN ('queued','unclear')`;
+    WHERE account_id = ${accountId}::uuid AND source IN ('flow','store_rule','fallback') AND intent_key = ${intentKey} AND status IN ('queued','unclear')`;
   try {
     if (key.kind === 'order' && key.ref1 && key.subKind) {
       // order_messages has no resolve function; the admin_resolve policy allows exactly these columns.

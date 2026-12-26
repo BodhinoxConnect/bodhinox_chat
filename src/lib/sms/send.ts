@@ -11,6 +11,8 @@ import { getEntitlements, requireFeature } from '@/lib/billing/entitlements';
 import { requireSendingAllowed, suspensionReason } from '@/lib/billing/suspension';
 import { UUID_RE } from '@/lib/contacts/profile';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { checkFallback } from '@/lib/fallback/check';
+import { settleFallbackStep, stopFallbacks } from '@/lib/fallback/settle';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { JobHeldError } from '@/lib/jobs/queue';
 import { maskPhonesInText } from '@/lib/inbox/masking';
@@ -44,7 +46,7 @@ export interface SendSmsInput {
 }
 
 interface MessageRow {
-  status: SmsStatus; source: SmsSource; intent_key: string; contact_id: string | null; refusal: SmsRefusal | null; phone: string | null; body: string; variables: SmsVariable[]; url_host: string | null;
+  status: SmsStatus; source: SmsSource; source_ref: string | null; intent_key: string; contact_id: string | null; refusal: SmsRefusal | null; phone: string | null; body: string; variables: SmsVariable[]; url_host: string | null;
   dlt_template_id: string; category: SmsCategory; is_code: boolean; archived: boolean; tested: boolean; header: string; template_id: string; stale: boolean;
 }
 type Intent = { status: string; result: { providerMessageId?: unknown } | null };
@@ -102,7 +104,7 @@ async function prepare({ accountId, messageId, to, values, customerValues }: Sen
   return smsWorkerTx(accountId, async (tx): Promise<Prepared> => {
     await lockSms(tx, accountId);
     const [row] = await tx.$queryRaw<MessageRow[]>`
-      SELECT m.status, m.source, m.intent_key, m.contact_id::text AS contact_id, c.phone_normalized AS phone,
+      SELECT m.status, m.source, m.source_ref::text AS source_ref, m.intent_key, m.contact_id::text AS contact_id, c.phone_normalized AS phone,
         ${smsRefusalSql(Prisma.sql`t.category`)} AS refusal, t.body, t.variables, t.url_host,
         t.dlt_template_id, t.category, t.is_code, t.archived_at IS NOT NULL AS archived, t.tested_at IS NOT NULL AS tested, s.header, t.id::text AS template_id,
         CASE WHEN m.source='flow' AND m.created_at < now() - make_interval(hours => ${FLOW_MAX_WAIT_HOURS}::int) THEN NOT EXISTS (SELECT 1 FROM outbound_intents i
@@ -126,6 +128,16 @@ async function prepare({ accountId, messageId, to, values, customerValues }: Sen
       return { go: false, status };
     };
     if (row.stale) return stop('skipped', 'waited_too_long');
+    if (row.source === 'fallback') {
+      // v2.3-d: in the transaction just before the call: a delivery report of WhatsApp that is being recorded is waited for.
+      const verdict = row.source_ref ? (await checkFallback(tx, accountId, row.source_ref))?.verdict : { stop: 'source_gone' as const };
+      if (verdict === undefined) return stop('skipped', 'notice_stopped');
+      if (verdict && 'holdUntil' in verdict) return { go: false, status: 'queued', heldUntil: verdict.holdUntil };
+      if (verdict) {
+        await stopFallbacks(tx, accountId, [row.source_ref!], verdict.stop);
+        return stop('skipped', verdict.stop === 'expired' ? 'waited_too_long' : verdict.stop === 'switched_off' ? 'sms_off' : 'notice_stopped');
+      }
+    }
     const recheck = (): Prepared => ({ go: false, status: 'queued', heldUntil: new Date(Date.now() + RECHECK_MS) });
     if (CAMPAIGN_SOURCES.includes(row.source) && !smsCampaignsEnabled()) return recheck();
     if (!smsEnabled()) return stop('skipped', 'sms_off');
@@ -152,7 +164,7 @@ async function prepare({ accountId, messageId, to, values, customerValues }: Sen
     }
     const [{ used }] = await tx.$queryRaw<{ used: number }[]>`SELECT count(*)::int AS used FROM sms_messages WHERE account_id=${accountId}::uuid AND id<>${messageId}::uuid
       AND dispatched_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata'`;
-    if (used >= (row.source === 'campaign' ? smsCampaignDailyLimit(connection.dailyLimit) : connection.dailyLimit)) return stop('skipped', 'daily_limit');
+    if (used >= (row.source === 'campaign' || row.source === 'fallback' ? smsCampaignDailyLimit(connection.dailyLimit) : connection.dailyLimit)) return stop('skipped', 'daily_limit');
     const { unicode, parts } = smsParts(text);
     const message: SmsOutgoing = { to: number, text, unicode, header: row.header, entityId: connection.entityId, templateId: row.dlt_template_id, category: row.category,
       reportUrl: smsReportUrl(appOrigin(), connection.id, messageId), reference: messageId };
@@ -222,6 +234,14 @@ async function settleAbandoned(tx: TenantTransaction, accountId: string, id: str
   else await settle(tx, accountId, id, 'failed', 'internal_error');
 }
 
+/** Ends an SMS that still waits, because its owner tries no more (v2.3-d). Its send record decides first: one that may have gone out is not ended. */
+export async function endWaitingSms(tx: TenantTransaction, accountId: string, id: string, status: 'failed' | 'skipped', reason: SmsReasonCode): Promise<void> {
+  const [row] = await tx.$queryRaw<{ intent_key: string }[]>`SELECT intent_key FROM sms_messages WHERE account_id=${accountId}::uuid AND id=${id}::uuid FOR UPDATE`;
+  const intent = row && await intentOf(tx, accountId, row.intent_key);
+  if (intent && intent.status !== 'failed') await settleAbandoned(tx, accountId, id, intent);
+  else await settle(tx, accountId, id, status, reason);
+}
+
 /** After an error of our own (not the provider's) on the job's last turn. */
 async function settleLastTurn(accountId: string, messageId: string): Promise<void> {
   await smsWorkerTx(accountId, async (tx) => {
@@ -234,8 +254,8 @@ async function settleLastTurn(accountId: string, messageId: string): Promise<voi
  * The hourly retention sweep: rows whose job ended without settling them (the worker died in its last turn, so the job is failed or gone).
  * Never sends. A row with an open send record becomes unclear and waits under Needs review. An hour is far longer than any turn.
  * So a queued row must be written in one transaction with its sms.send job (as queueTestSms does); without one it ends here as failed after an hour.
- * The job of a store rule's SMS is the one of its event (commerce/event-rules.ts), which can wait a whole night. When the event ended first, the
- * row ends here with the event's reason. What surely did not go out gives its place in the weekly limit back.
+ * The job of a store rule's SMS is the one of its event (commerce/event-rules.ts), which can wait a whole night, and that of a backup is its
+ * fallback.run (v2.3-d), whose step follows the row. When the event ended first, the row ends here with the event's reason. What surely did not go out gives its place in the weekly limit back.
  */
 export async function settleAbandonedSms(accountId: string): Promise<number> {
   const settled = await smsWorkerTx(accountId, async (tx) => {
@@ -248,9 +268,13 @@ export async function settleAbandonedSms(accountId: string): Promise<number> {
         AND NOT (m.status='unclear' AND COALESCE(i.status IN ('dispatching','unknown'), false))
         AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.tenant_id=m.account_id AND j.status IN ('pending','running')
           AND ((j.type=${SMS_SEND_JOB} AND j.payload->>'messageId'=m.id::text)
-            OR (m.source='store_rule' AND j.type='commerce.event_send' AND j.payload->>'eventId'=m.source_ref::text)))
+            OR (m.source='store_rule' AND j.type='commerce.event_send' AND j.payload->>'eventId'=m.source_ref::text)
+            OR (m.source='fallback' AND j.type='fallback.run' AND j.payload->>'fallbackId'=m.source_ref::text)))
       ORDER BY m.updated_at LIMIT 500 FOR UPDATE OF m`;
-    for (const { id, intent, event_reason } of rows) await settleAbandoned(tx, accountId, id, intent ?? undefined, event_reason);
+    for (const { id, intent, event_reason } of rows) {
+      await settleAbandoned(tx, accountId, id, intent ?? undefined, event_reason);
+      await settleFallbackStep(tx, accountId, id);
+    }
     if (rows.length) console.warn('[sms] rows without a job settled', { count: rows.length });
     return rows;
   });
@@ -259,13 +283,14 @@ export async function settleAbandonedSms(accountId: string): Promise<number> {
 }
 
 /** An SMS of a flow or a store rule that ended without being sent gives its place in the weekly limit back. Not when an attempt may have reached
- * the person: the provider took it, or an admin sent an unclear one again. */
-export async function releaseRefusedSlot(accountId: string, messageId: string): Promise<void> {
+ * the person: the provider took it, or an admin sent an unclear one again. A backup names the place itself (`guardKey`), and only when it took it:
+ * else the place belongs to the WhatsApp message it replaces. */
+export async function releaseRefusedSlot(accountId: string, messageId: string, guardKey: string | null = null): Promise<void> {
   const [row] = await smsWorkerTx(accountId, (tx) => tx.$queryRaw<{ key: string }[]>`SELECT m.intent_key AS key FROM sms_messages m
-    WHERE m.account_id=${accountId}::uuid AND m.id=${messageId}::uuid AND m.source IN ('flow','store_rule') AND m.status IN ('failed','skipped') AND m.provider_message_id IS NULL
+    WHERE m.account_id=${accountId}::uuid AND m.id=${messageId}::uuid AND (m.source IN ('flow','store_rule') OR (m.source='fallback' AND ${guardKey !== null})) AND m.status IN ('failed','skipped') AND m.provider_message_id IS NULL
       AND NOT EXISTS (SELECT 1 FROM outbound_intents i WHERE i.account_id=m.account_id AND (i.idempotency_key=m.account_id::text || ':' || m.intent_key AND i.status<>'failed'
         OR starts_with(i.idempotency_key, m.account_id::text || ':' || m.intent_key || '#reviewed:')))`);
-  if (row) await releaseSendGuard(accountId, row.key);
+  if (row) await releaseSendGuard(accountId, guardKey ?? row.key);
 }
 
 /** The sms.send job: the row's id, and for a test the number and values, encrypted (gone after the erasure of a contact). */
