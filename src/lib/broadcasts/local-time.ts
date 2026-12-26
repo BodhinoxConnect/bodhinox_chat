@@ -225,11 +225,11 @@ export async function nextTime(accountId: string, broadcastId: string): Promise<
 
 /**
  * The one job that goes on with the waiting people at `at`. A job of theirs that is already queued is kept (it may carry the
- * campaign's header file) and only moved earlier. Since when nothing could be sent (`heldSince`) is always this pass's.
+ * campaign's header file) and only moved earlier. Since when and how often nothing could be sent (`notSending`) is always this pass's.
  */
 export async function queueWaiting(accountId: string, broadcastId: string, payload: Record<string, unknown>, jobId: string, at: Date): Promise<void> {
-  const held = JSON.stringify(payload.heldSince === undefined ? {} : { heldSince: payload.heldSince });
-  const kept = await worker(accountId, (tx) => tx.$executeRaw`UPDATE jobs SET run_at=LEAST(run_at, ${at}), payload=(payload - 'heldSince') || ${held}::jsonb, updated_at=now()
+  const held = JSON.stringify(payload.notSending === undefined ? {} : { notSending: payload.notSending });
+  const kept = await worker(accountId, (tx) => tx.$executeRaw`UPDATE jobs SET run_at=LEAST(run_at, ${at}), payload=(payload - 'notSending') || ${held}::jsonb, updated_at=now()
     WHERE tenant_id=${accountId}::uuid AND type='broadcast.dispatch' AND status='pending' AND id<>${jobId}::uuid
       AND payload->>'broadcastId'=${broadcastId} AND payload->>'scope' IS DISTINCT FROM 'failed'`);
   if (kept) return;
@@ -251,13 +251,19 @@ export async function queueNextTime(accountId: string, broadcastId: string, payl
     WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid AND status='sending'`);
 }
 
-/** Tried every hour while nothing can be sent, and for about a day; then the campaign pauses and its admins are told. */
+/**
+ * Tried every hour while nothing can be sent, for a day at least and three failed tries at least (two short disconnects a day apart are
+ * not a day without sending); then the campaign pauses and its admins are told.
+ */
 const RETRY_MS = 3_600_000;
 const GIVE_UP_MS = 24 * RETRY_MS;
+const GIVE_UP_TRIES = 3;
+/** In the job's payload: the first failed try and how many there were, without a send in between. */
+interface NotSending { since: number; tries: number }
 
 /**
  * For a campaign with a time per person that is sending while people wait and no job is queued for them: whatever stopped the pass,
- * nobody would look at it for each of them. When somebody's time has come it tries again in an hour, and after a day without a send
+ * nobody would look at it for each of them. When somebody's time has come it tries again in an hour, and after a day of failed tries
  * it pauses with its reason. Does nothing for every other campaign, or one that is paused, cancelled or already has its job.
  */
 export async function tryAgainLater(accountId: string, broadcastId: string, payload: Record<string, unknown>, jobId: string): Promise<void> {
@@ -271,11 +277,12 @@ export async function tryAgainLater(accountId: string, broadcastId: string, payl
   const next = await nextTime(accountId, broadcastId);
   if (next === null) return;
   if (next !== 'now') return queueNextTime(accountId, broadcastId, payload, jobId);
-  const heldSince = typeof payload.heldSince === 'number' ? payload.heldSince : Date.now();
+  const before = payload.notSending as NotSending | undefined;
+  const notSending: NotSending = { since: before?.since ?? Date.now(), tries: (before?.tries ?? 0) + 1 };
   const until = new Date(Date.now() + RETRY_MS);
-  const over = Date.now() - heldSince >= GIVE_UP_MS;
+  const over = Date.now() - notSending.since >= GIVE_UP_MS && notSending.tries >= GIVE_UP_TRIES;
   // The job comes first, so a crash in between never leaves the campaign without one.
-  if (!over) await queueWaiting(accountId, broadcastId, { ...payload, heldSince }, jobId, until);
+  if (!over) await queueWaiting(accountId, broadcastId, { ...payload, notSending }, jobId, until);
   await worker(accountId, async (tx) => {
     await tx.$executeRaw`UPDATE broadcasts b SET status='sending', waiting_until=${until}, waiting_reason='retry', updated_at=now() WHERE ${open}`;
     if (over) await haltCampaigns(tx, accountId, { broadcastId, reason: 'not_sending' });

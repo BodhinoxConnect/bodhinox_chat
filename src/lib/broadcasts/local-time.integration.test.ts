@@ -423,15 +423,17 @@ describe.skipIf(!fixtureDatabaseUrls())('A time where each person is, on Postgre
     const { id } = await create([IN()], '2027-06-01T00:00:00Z');
     answer = () => refuse(130429, 429);
     // Seven tries of growing distance, then an hour, again and again; the person's own day ends in between.
-    for (let i = 0; i < 400 && (await jobs(id)).length; i++) await work(id, (await jobs(id))[0].run_at);
+    let last = new Date(0);
+    for (let i = 0; i < 400 && (await jobs(id)).length; i++) await work(id, last = (await jobs(id))[0].run_at);
     const { paused_at: at, ...paused } = (await q('SELECT status, pause_reason, paused_at FROM broadcasts WHERE id=$1', [id]))[0];
     expect(paused).toEqual({ status: 'paused', pause_reason: 'not_sending' });
     expect(at).toBeTruthy();
     expect(await jobs(id)).toEqual([]);
     const told = await q("SELECT title FROM notifications WHERE account_id=$1 AND title='Campaign paused: nothing sent for a day'", [pair.a.accountId]);
     expect(told.length).toBeGreaterThan(0);
-    const days = new Set((await q("SELECT payload->>'heldSince' AS since FROM jobs WHERE payload->>'broadcastId'=$1 AND payload ? 'heldSince'", [id])).map((r) => r.since));
+    const days = new Set((await q("SELECT payload->'notSending'->>'since' AS since FROM jobs WHERE payload->>'broadcastId'=$1 AND payload ? 'notSending'", [id])).map((r) => r.since));
     expect(days.size, 'counted from the first try on').toBe(1);
+    expect(last.getTime() - Number([...days][0])).toBeGreaterThanOrEqual(86_400_000);
     // After Resume one more failure is not the end, and a send clears the count.
     expect(await resume(id, 'pending')).toBe(202);
     await q("UPDATE jobs SET payload=payload || '{\"throttles\":1000}' WHERE payload->>'broadcastId'=$1 AND status='pending'", [id]);
@@ -451,15 +453,15 @@ describe.skipIf(!fixtureDatabaseUrls())('A time where each person is, on Postgre
     const [quick, ...others] = await jobs(id);
     expect(others).toEqual([]);
     expect(quick.run_at.getTime()).toBeLessThan(Date.parse('2027-06-01T04:50:00Z'));
-    expect(quick.payload).not.toHaveProperty('heldSince');
+    expect(quick.payload).not.toHaveProperty('notSending');
     expect((await campaign(id)).waiting_reason).not.toBe('retry');
     // It had failed for 23 hours when India got it; London's failure is a new one.
-    await q("UPDATE jobs SET payload=payload || $2::jsonb WHERE payload->>'broadcastId'=$1 AND status='pending'", [id, JSON.stringify({ heldSince: Date.parse('2027-05-31T05:30:00Z') })]);
+    await q("UPDATE jobs SET payload=payload || $2::jsonb WHERE payload->>'broadcastId'=$1 AND status='pending'", [id, JSON.stringify({ notSending: { since: Date.parse('2027-05-31T05:30:00Z'), tries: 23 } })]);
     answer = accept;
     await work(id, '2027-06-01T04:50:00Z');
     expect(accepted).toHaveLength(1);
     const [next] = await jobs(id);
-    expect(next.payload).not.toHaveProperty('heldSince');
+    expect(next.payload).not.toHaveProperty('notSending');
     answer = () => refuse(130429, 429);
     await q("UPDATE jobs SET payload=payload || '{\"throttles\":1000}' WHERE payload->>'broadcastId'=$1 AND status='pending'", [id]);
     await work(id, '2027-06-01T09:00:30Z');
@@ -508,6 +510,27 @@ describe.skipIf(!fixtureDatabaseUrls())('A time where each person is, on Postgre
     } finally { await connected(true); }
   });
 
+  it('disconnected for a moment on two days: it goes on; only the third failed try after a day pauses it', async () => {
+    const { id } = await create([IN()], '2027-06-01T00:00:00Z', { sendTime: { mode: 'local', start: 600, latest: 660 } });
+    await work(id, '2027-06-01T00:00:00Z');
+    /** The number is gone for the campaign's first minute of a day; an hour later the day's last hour is over. */
+    const missed = async (day: string) => {
+      await connected(false);
+      try { await work(id, `${day}T04:31:00Z`); } finally { await connected(true); }
+    };
+    try {
+      await missed('2027-06-01');
+      expect((await jobs(id))[0].payload.notSending).toEqual({ since: Date.parse('2027-06-01T04:31:00Z'), tries: 1 });
+      await work(id, '2027-06-01T05:31:00Z');
+      expect(await campaign(id)).toMatchObject({ status: 'sending', waiting_reason: 'local_time', waiting_until: new Date('2027-06-02T04:30:00Z') });
+      await missed('2027-06-02');
+      expect(await campaign(id)).toMatchObject({ status: 'sending', pause_reason: null, waiting_reason: 'retry' });
+      await work(id, '2027-06-02T05:31:00Z');
+      await missed('2027-06-03');
+      expect(await campaign(id)).toMatchObject({ status: 'paused', pause_reason: 'not_sending' });
+    } finally { await connected(true); }
+  });
+
   it('a job on its last attempt: the next one is there before anything is sent, so neither a failure nor a worker that dies ends the campaign', async () => {
     const { id } = await create([IN()], '2027-06-01T00:00:00Z');
     await work(id, '2027-06-01T00:00:00Z');
@@ -540,6 +563,8 @@ describe.skipIf(!fixtureDatabaseUrls())('A time where each person is, on Postgre
     await at('2027-06-01T00:10:00Z', () => pauseBroadcast(pair.a.users.owner.context, id));
     await q("DELETE FROM jobs WHERE payload->>'broadcastId'=$1", [id]);
     expect(await resume(id, 'pending')).toBe(202);
+    // In the job too, for a worker of the release before.
+    expect((await jobs(id))[0].payload.headerMediaUrl).toBe(chosen);
     await untilEnd(id, '2027-06-02T00:00:00Z');
     await work(id, '2027-06-01T04:30:00Z');
     if (!accepted.length) await work(id, new Date());

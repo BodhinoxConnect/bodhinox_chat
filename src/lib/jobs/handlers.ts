@@ -483,7 +483,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           ...(control ? { control } : {}),
         });
         // It can send again, or something else than Meta's rate limit stopped it (tryAgainLater counts from the first failed try).
-        if (timed && (result.sent > 0 || !result.throttled)) delete job.payload.heldSince;
+        if (timed && (result.sent > 0 || !result.throttled)) delete job.payload.notSending;
         // Meta's spam limit, a payment problem or an unavailable template: the campaign (and, for the
         // first two, the others on that number or WABA) pause with their reason; the rest stays pending.
         if (result.halted) {
