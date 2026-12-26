@@ -1,4 +1,6 @@
 import type { AccountRole } from '@/lib/auth/roles';
+import type { SendTimeMode } from '@/lib/broadcasts/local-time-flag';
+import type { ReplyRouting } from '@/lib/broadcasts/reply-routing-flag';
 import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive';
 
 export type {
@@ -690,7 +692,11 @@ export type TemplateKind =
   | 'standard'
   | 'carousel'
   | 'authentication'
-  | 'limited_time_offer';
+  | 'limited_time_offer'
+  /** Backlog 75 (lib/whatsapp/product-templates): one product, several products, the full catalogue. */
+  | 'product'
+  | 'product_list'
+  | 'catalog';
 
 /** One card of a carousel template: a media header, a short body and 1-2 buttons. */
 export interface CarouselCard {
@@ -850,13 +856,25 @@ export interface Broadcast {
    * Why the system paused it: a Meta refusal (lib/whatsapp/send-refusals), or a template still in review or changed
    * during it (lib/broadcasts/awaiting-template), or a cost cap (lib/broadcasts/cost-cap); null for a member's pause.
    */
-  pause_reason?: 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'token_invalid' | 'awaiting_template' | 'template_changed' | 'cost_cap' | null;
+  pause_reason?: 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'token_invalid' | 'awaiting_template' | 'template_changed' | 'cost_cap' | 'products_unavailable' | 'max_price' | 'offer_ended' | 'plan_limit' | 'not_sending' | null;
+  /** Backlog 79: a sending campaign goes on by itself then; past or null = not waiting. */
+  waiting_until?: string | null;
+  /** Its number reached its own daily limit, or (backlog 92) the next people's own time has not come, or it could not send and tries again. */
+  waiting_reason?: 'daily_limit' | 'local_time' | 'retry' | null;
+  /** Backlog 92: each person gets it at a time where they are, minutes after midnight; null = the same moment for everyone. */
+  send_time_mode?: SendTimeMode | null;
+  local_start?: number | null;
+  local_latest?: number | null;
   /** ie-e: the campaign's cost cap in paise of Meta's list prices; null = none. */
   cost_cap_minor?: number | string | null;
   /** v3.1-a: people with a missing value were skipped or sent the value empty; null = sent empty, as before. */
   missing_value_mode?: 'skip' | 'send_empty' | null;
   /** v3.1-a: each person gets their own header file of this kind. */
   person_media_kind?: 'image' | 'video' | 'document' | null;
+  /** Backlog 71: who gets the chats of people who reply (null = as usual), and whether the message leaves chats where they are in the list. */
+  reply_assign_to?: ReplyRouting['assignTo'] | null;
+  reply_mode?: ReplyRouting['mode'] | null;
+  quiet_until_reply?: boolean;
   /** ie-e: why the last cost pause happened; read only while pause_reason is 'cost_cap'. */
   cost_cap_hit?: 'campaign' | 'month' | 'unpriced' | null;
   /** ie-e: an admin chose to send people without a price, uncounted. */
@@ -903,7 +921,7 @@ export interface BroadcastRecipient {
   read_at?: string;
   replied_at?: string;
   error_message?: string;
-  /** Meta's numeric error code for a failed send; 131049 and 131026 are final (never retried). Negative: our own skip. */
+  /** Meta's numeric error code for a failed send; 131049 and 131026 are final (never retried). Negative: our own skip, or an answer about a maximum price (backlog 95). */
   error_code?: number | null;
   /** v3.1-a: this person's own header picture or file. */
   header_media_url?: string | null;
@@ -960,6 +978,9 @@ export type AutomationTriggerType =
   | 'order_delivered'
   | 'order_returned'
   | 'payment_received'
+  // Backlog 348: only while PAYMENT_EVENT_TRIGGERS_ENABLED is on.
+  | 'payment_failed'
+  | 'refund_completed'
   | 'form_submitted'
   | 'deal_stage_changed'
   | 'cart_abandoned'

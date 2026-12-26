@@ -17,6 +17,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { authFetch, createAuthClient } from '@/lib/auth/client';
+import { assignBody, assignValue, loadAssignOptions, type AssignOption } from '@/lib/chat-links/assign-options';
 import { CLICKS_COUNTED_MAX, NAME_MAX, PREFILL_MAX, type AssignMode } from '@/lib/chat-links/config';
 import type { AssigneeRow, ChatLinkDetails, ChatLinkRow } from '@/lib/chat-links/store';
 import { createClient } from '@/lib/data/client';
@@ -24,7 +25,6 @@ import { useFormatter } from '@/lib/format/use-formatter';
 import { encodeQr, qrSvgMarkup } from '@/lib/qr/encode';
 import { cn } from '@/lib/utils';
 import { chatButtonSnippet, waMeDigits } from '@/lib/whatsapp/chat-link';
-import type { AccountMember } from '@/types';
 import type { WhatsAppNumberDto } from '@/lib/whatsapp/number-admin';
 import { openInNewTab } from '../billing/open-tab';
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsSheetFooter } from '../settings-row';
@@ -35,22 +35,8 @@ const API = '/api/chat-links';
 
 export type TrackedLink = ChatLinkRow & { url: string };
 interface TagOption { id: string; name: string }
-/** Who may get chats: `value` is 'member:<user id>' or 'team:<team id>'. */
-export interface AssignOption { value: string; name: string; kind: 'member' | 'team' }
 export interface LinkDraft { id: string | null; name: string; numberId: string; prefill: string; tagId: string; /** An AssignOption value, or '' for nobody. */ assign: string; mode: AssignMode }
 export interface BulkDraft { target: 'members' | 'teams'; numberId: string; prefill: string; mode: AssignMode }
-
-const assignValue = (to: ChatLinkRow['assign_to']) => !to ? '' : to.mode === 'member' ? `member:${to.user_id}` : `team:${to.team_id}`;
-function assignBody(value: string) {
-  const id = value.slice(value.indexOf(':') + 1);
-  return !value ? null : value.startsWith('team:') ? { mode: 'team', team_id: id } : { mode: 'member', user_id: id };
-}
-
-/** The workspace's teammates who can have chats, then its teams (pure). */
-export const assignOptions = (members: Pick<AccountMember, 'user_id' | 'full_name' | 'email' | 'role'>[], teams: { id: string; name: string }[]): AssignOption[] => [
-  ...members.filter((m) => m.role !== 'viewer').map((m) => ({ value: `member:${m.user_id}`, name: m.full_name || m.email || m.user_id, kind: 'member' as const })),
-  ...teams.map((team) => ({ value: `team:${team.id}`, name: team.name, kind: 'team' as const })),
-];
 
 /** The form as the API takes it (pure). */
 export const toBody = (draft: LinkDraft) => ({
@@ -95,10 +81,7 @@ export function TrackedLinksCard({ numbers }: { numbers: WhatsAppNumberDto[] }) 
     void load();
     void createClient().from('tags').select('id,name,archived_at').order('name').then(({ data }) =>
       setTags(((data ?? []) as (TagOption & { archived_at: string | null })[]).filter((tag) => !tag.archived_at)));
-    // Without them the form still opens; a saved choice keeps its name.
-    const read = async (url: string) => { const res = await authFetch(url, { cache: 'no-store' }); return res.ok ? res.json() : {}; };
-    void Promise.all([read('/api/account/members'), read('/api/teams')])
-      .then(([{ members = [] }, { teams = [] }]) => setPeople(assignOptions(members, teams))).catch(() => undefined);
+    void loadAssignOptions().then(setPeople).catch(() => undefined);
   }, [load]);
 
   /** `path` '' makes a link, 'bulk' many, and a link's id changes it. */

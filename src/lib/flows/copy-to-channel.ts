@@ -4,7 +4,7 @@
 // silently. Steps are copied as they are: the ones the target channel lacks
 // come back as publish-blocking issues (channelScopeIssues), so the copy stays
 // a draft until someone replaces them. Pure and client-safe.
-import { triggerAvailableOn } from '@/lib/channels/capabilities';
+import { triggerAvailableOn, type FlowTriggerOptions } from '@/lib/channels/capabilities';
 import type { Channel } from '@/types';
 import { getT } from '@/lib/i18n/translate';
 import { effectiveTriggers, type FlowTriggerSource } from './flow-triggers';
@@ -39,11 +39,11 @@ function configFor(config: object, target: Channel): Record<string, unknown> {
  * primary. With none left the copy starts by hand ('manual', on every
  * channel), so it still saves and runs nothing until someone picks a trigger.
  */
-export function triggersForChannel(source: FlowTriggerSource, target: Channel): ChannelTriggerCopy {
+export function triggersForChannel(source: FlowTriggerSource, target: Channel, opts: FlowTriggerOptions = {}): ChannelTriggerCopy {
   const kept: FlowTriggerConfig[] = [];
   const dropped: FlowTriggerType[] = [];
   for (const trigger of effectiveTriggers(source)) {
-    if (triggerAvailableOn(trigger.trigger_type, target)) {
+    if (triggerAvailableOn(trigger.trigger_type, target, opts)) {
       kept.push({ trigger_type: trigger.trigger_type, config: configFor(trigger.config, target) } as FlowTriggerConfig);
     } else {
       dropped.push(trigger.trigger_type);
@@ -67,6 +67,7 @@ export function copyIssues(
   target: Channel,
   copy: Pick<ChannelTriggerCopy, 'trigger_type' | 'extra_triggers' | 'dropped'>,
   nodes: ReadonlyArray<{ node_key: string; node_type: string; config: unknown }>,
+  opts: FlowTriggerOptions = {},
 ): ValidationIssue[] {
   const channel = tNames(target);
   const dropped: ValidationIssue[] = copy.dropped.map((trigger) => ({
@@ -79,7 +80,7 @@ export function copyIssues(
   }));
   return [
     ...dropped,
-    ...channelScopeIssues(target, copy.trigger_type, nodeInputs),
+    ...channelScopeIssues(target, copy.trigger_type, nodeInputs, opts),
     ...extraTriggerIssues({ trigger_type: copy.trigger_type, extra_triggers: copy.extra_triggers, channel_scope: target }),
   ];
 }

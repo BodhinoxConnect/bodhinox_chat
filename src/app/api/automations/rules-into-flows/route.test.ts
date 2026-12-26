@@ -25,6 +25,7 @@ import { GET } from './route';
 
 beforeEach(() => {
   vi.stubEnv('AUTOMATION_RULES_INTO_FLOWS_ENABLED', 'true');
+  vi.stubEnv('FLOW_DATE_DAYS_BEFORE_ENABLED', '');
   h.role = 'viewer';
   h.rules = [];
   h.roleCalls = 0;
@@ -45,6 +46,13 @@ it("tells any member whether the caller's own workspace has a rule", async () =>
   h.rules.push({ id: 'r-a', account_id: ACCOUNT_A });
   expect(await (await GET()).json()).toEqual({ enabled: true, has_rules: true });
   expect(new Set(h.queried)).toEqual(new Set([ACCOUNT_A]));
+});
+
+it('says that date flows may start days before only while both switches are on (backlog 73)', async () => {
+  vi.stubEnv('FLOW_DATE_DAYS_BEFORE_ENABLED', 'true');
+  expect(await (await GET()).json()).toEqual({ enabled: true, has_rules: false, date_days_before: true });
+  vi.stubEnv('AUTOMATION_RULES_INTO_FLOWS_ENABLED', '');
+  expect(await (await GET()).json()).toEqual({ enabled: false, has_rules: null });
 });
 
 it('refuses a caller without a session', async () => {

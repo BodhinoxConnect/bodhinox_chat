@@ -84,6 +84,15 @@ export async function runAnalytics<T>(context: TenantContext,
   });
 }
 
+/**
+ * JIT off for the rest of this transaction only. Per-row subplans make the planner's estimate large enough
+ * to trigger full JIT compilation, which took longer than the queries themselves (about 380 ms of 480 ms for
+ * 30 days at 200,000 calls, calls.load.test.ts; over 1 s of 1.6 s for 30 days of templates).
+ */
+export async function withoutJit(tx: TenantTransaction): Promise<void> {
+  await tx.$queryRaw(Prisma.sql`SELECT set_config('jit', 'off', true)`);
+}
+
 const from = (range: AnalyticsRange) => Prisma.sql`${range.from.toISOString()}::timestamptz`;
 const to = (range: AnalyticsRange) => Prisma.sql`${range.to.toISOString()}::timestamptz`;
 /** The member credited with an agent row: its sender, or for pre-cutoff rows the current assignee. */
@@ -505,12 +514,21 @@ export interface TemplateDailyRow {
  * plus template messages sent from the inbox, flows and automations. Clicks
  * are tracked for campaigns only. In an A/B campaign each recipient counts
  * under the template of their own version.
+ *
+ * A campaign also writes its message into the chat (broadcasts/thread-message.ts).
+ * That row is left out while a counted recipient stands for it: the one with its
+ * Meta id. A recipient without one ("Retry failed" clears it, or staff marked an
+ * unclear send as sent) stands for one message of its contact in the campaign, the
+ * newest that no other recipient has (a CSV may name a person twice): a failed
+ * recipient for a failed message, any other for one that did not fail. Earlier
+ * failed tries count from the chat, and so does everything once the campaign is deleted.
  */
 export async function templateDaily(tx: TenantTransaction, accountId: string, range: AnalyticsRange,
   templateName?: string | null): Promise<TemplateDailyRow[]> {
   if (templateName != null && (typeof templateName !== 'string' || templateName.length < 1 || templateName.length > 512))
     throw new AnalyticsInputError('Invalid template');
   const bucket = range.bucket === 'week' ? 'week' : 'day';
+  await withoutJit(tx);
   return tx.$queryRaw<TemplateDailyRow[]>(Prisma.sql`
     WITH ${defaultNumberCte(accountId)}, sends AS (
       SELECT COALESCE(v.template_name, b.template_name) AS template_name, r.sent_at AS at,
@@ -534,6 +552,18 @@ export async function templateDaily(tx: TenantTransaction, accountId: string, ra
       WHERE m.account_id=${accountId}::uuid AND m.created_at >= ${from(range)} AND m.created_at < ${to(range)}
         AND m.content_type='template' AND m.sender_type IN ('agent','bot') AND m.template_name IS NOT NULL
         ${templateName ? Prisma.sql`AND m.template_name=${templateName}` : Prisma.empty}
+        AND NOT CASE
+          WHEN EXISTS (SELECT 1 FROM broadcast_recipients r WHERE r.account_id=${accountId}::uuid
+            AND r.whatsapp_message_id=m.message_id AND r.sent_at IS NOT NULL) THEN true
+          WHEN m.interactive_payload->>'broadcast_id' IS NULL THEN false
+          ELSE (SELECT count(*) FROM conversations c JOIN broadcast_recipients r ON r.account_id=c.account_id AND r.contact_id=c.contact_id
+              WHERE c.account_id=${accountId}::uuid AND c.id=m.conversation_id AND r.broadcast_id::text=m.interactive_payload->>'broadcast_id'
+                AND (r.status='failed')=(m.status='failed') AND r.whatsapp_message_id IS NULL AND r.sent_at IS NOT NULL)
+            > (SELECT count(*) FROM messages n WHERE n.account_id=${accountId}::uuid AND n.conversation_id=m.conversation_id
+                AND (n.created_at, n.id) > (m.created_at, m.id) AND (n.status='failed')=(m.status='failed')
+                AND n.interactive_payload->>'broadcast_id'=m.interactive_payload->>'broadcast_id'
+                AND NOT EXISTS (SELECT 1 FROM broadcast_recipients o WHERE o.account_id=${accountId}::uuid AND o.whatsapp_message_id=n.message_id))
+          END
     )
     SELECT to_char(date_trunc(${bucket}, at AT TIME ZONE ${range.timezone}), 'YYYY-MM-DD') AS day,
       template_name AS "templateName", count(*)::int AS sent,

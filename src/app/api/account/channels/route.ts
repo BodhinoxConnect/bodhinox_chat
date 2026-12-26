@@ -10,21 +10,32 @@
 import { NextResponse } from 'next/server';
 
 import { ForbiddenError, toErrorResponse } from '@/lib/auth/account';
+import { whatsappSpendReportEnabled } from '@/lib/analytics/spend-config';
+import { areaRole, type RoleHolder } from '@/lib/auth/custom-roles';
 import { hasMinRole } from '@/lib/auth/roles';
 import { assertMutation, requireSession } from '@/lib/auth/session';
-import { ChannelSettingsError, getWorkspaceChannels, parseChannelChanges, setWorkspaceChannels } from '@/lib/channels/workspace';
+import { ChannelSettingsError, getWorkspaceChannels, parseChannelChanges, setWorkspaceChannels, type WorkspaceChannels } from '@/lib/channels/workspace';
 import { withTenant } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 
 const noStore = { 'Cache-Control': 'private, no-store' };
 
+/** Adds the Spend tab for owners and admins (backlog 321); a custom role needs Manage in Reports and in Billing, as the report does. */
+function withSpend(member: RoleHolder, state: WorkspaceChannels): WorkspaceChannels {
+  const sees = whatsappSpendReportEnabled() && (['reports', 'billing'] as const).every((area) => {
+    const role = areaRole(member, area);
+    return role !== null && hasMinRole(role, 'admin');
+  });
+  return sees ? { ...state, spendReport: true } : state;
+}
+
 export async function GET(request: Request) {
   try {
     const session = await requireSession(request);
     const tenant = { accountId: session.accountId, userId: session.userId, role: session.role };
     const state = await withTenant(tenant, (tx) => getWorkspaceChannels(tx, session.accountId));
-    return NextResponse.json(state, { headers: noStore });
+    return NextResponse.json(withSpend(session, state), { headers: noStore });
   } catch (error) {
     return toErrorResponse(error);
   }
@@ -41,7 +52,7 @@ export async function PUT(request: Request) {
     const tenant = { accountId: session.accountId, userId: session.userId, role: session.role };
     const state = await withTenant(tenant, (tx) =>
       setWorkspaceChannels(tx, { accountId: session.accountId, userId: session.userId }, changes));
-    return NextResponse.json(state, { headers: noStore });
+    return NextResponse.json(withSpend(session, state), { headers: noStore });
   } catch (error) {
     if (error instanceof ChannelSettingsError) {
       const t = getT('Channels');

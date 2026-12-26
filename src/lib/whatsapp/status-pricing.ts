@@ -1,12 +1,13 @@
 /**
  * Meta's per-message pricing object on a messages status webhook (pricing model PMP):
  * `{ billable, pricing_model: "PMP", type: "regular" | "free_customer_service" | "free_entry_point", category }`,
- * plus `subtype: "free_tier"` for service messages in the monthly free tier. No imports, so the ingest
+ * plus `subtype: "free_tier"` (the monthly free messages) or `"paid_exempt"` (an organisation Meta does not charge). No imports, so the ingest
  * and webhook modules (and their test mocks) share it.
  */
-export interface MetaStatusPricing { billable?: unknown; pricing_model?: unknown; type?: unknown; category?: unknown }
+export interface MetaStatusPricing { billable?: unknown; pricing_model?: unknown; type?: unknown; subtype?: unknown; category?: unknown }
 
-export interface StatusPricing { category: string; type: string | null; billable: boolean | null }
+/** `subtype` only when Meta sent a valid one (backlog 318). */
+export interface StatusPricing { category: string; type: string | null; billable: boolean | null; subtype?: string }
 
 const PRICING_ENUM = /^[a-z_]{1,40}$/;
 
@@ -19,5 +20,6 @@ export function statusPricing(pricing: MetaStatusPricing | undefined): StatusPri
   const enumOf = (value: unknown) => typeof value === "string" && PRICING_ENUM.test(value.toLowerCase()) ? value.toLowerCase() : null;
   const category = enumOf(pricing.category);
   if (!category) return null;
-  return { category, type: enumOf(pricing.type), billable: typeof pricing.billable === "boolean" ? pricing.billable : null };
+  const subtype = enumOf(pricing.subtype);
+  return { category, type: enumOf(pricing.type), billable: typeof pricing.billable === "boolean" ? pricing.billable : null, ...(subtype && { subtype }) };
 }

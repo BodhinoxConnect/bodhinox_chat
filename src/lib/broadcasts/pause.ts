@@ -61,7 +61,7 @@ export async function pauseBroadcast(scope: TenantContext, broadcastId: string):
 export async function unpauseBroadcast(scope: TenantContext, broadcastId: string): Promise<boolean> {
   return withTenant(scope, async (tx) => {
     const rows = await tx.$queryRaw<{ id: string }[]>`
-      UPDATE broadcasts SET status='sending', paused_at=NULL, pause_reason=NULL, updated_at=now()
+      UPDATE broadcasts SET status='sending', paused_at=NULL, pause_reason=NULL, waiting_until=NULL, waiting_reason=NULL, updated_at=now()
       WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status='paused'
         AND pause_reason IS DISTINCT FROM 'awaiting_template' AND pause_reason IS DISTINCT FROM 'template_changed'
       RETURNING id`;
@@ -69,6 +69,16 @@ export async function unpauseBroadcast(scope: TenantContext, broadcastId: string
     await audit(tx, scope, 'campaigns.resumed', broadcastId);
     return true;
   }, getWorkerPrisma());
+}
+
+/** The header file a campaign was made with. One older than broadcasts.header_media_url: only a job it had knows it. Null without one. */
+export async function campaignHeaderMedia(scope: TenantContext, broadcastId: string): Promise<string | null> {
+  const [row] = await withTenant(scope, (tx) => tx.$queryRaw<{ url: string | null }[]>`
+    SELECT COALESCE(b.header_media_url, (SELECT j.payload->>'headerMediaUrl' FROM jobs j
+      WHERE j.tenant_id=b.account_id AND j.type='broadcast.dispatch' AND j.payload->>'broadcastId'=${broadcastId} AND j.payload->>'headerMediaUrl' IS NOT NULL
+      ORDER BY j.created_at DESC LIMIT 1)) AS url
+    FROM broadcasts b WHERE b.account_id=${scope.accountId}::uuid AND b.id=${broadcastId}::uuid`, getWorkerPrisma());
+  return row?.url ?? null;
 }
 
 /**
@@ -95,21 +105,22 @@ export interface CancelRemainingResult {
 }
 
 /**
- * "Cancel remaining": stop a sending or paused dashboard campaign for good.
+ * "Cancel remaining": stop a sending or paused dashboard campaign for good, or an API campaign that waits for the next day
+ * (backlog 79); a batch added to that one afterwards is refused (api-campaign.ts).
  * One transaction: the campaign row is locked and moved to 'cancelled' (the
  * dispatcher reads that before every recipient and broadcastDispatchable
  * refuses it, so no later pass sends), then every pending or held-back recipient without an
  * open outbound intent becomes 'cancelled'. A pending row with an intent
  * (dispatching, unknown or accepted: Meta may have it) is left untouched for
  * reconciliation; nothing clears an intent here. Returns null when the
- * campaign is not sending or paused (or is an API campaign); a 404 AuthError
+ * campaign is not sending or paused (or is an API campaign that does not wait); a 404 AuthError
  * when it is not in this workspace.
  */
 export async function cancelRemainingBroadcast(scope: TenantContext, broadcastId: string): Promise<CancelRemainingResult | null> {
   return withTenant(scope, async (tx) => {
     const rows = await tx.$queryRaw<{ id: string }[]>`
       UPDATE broadcasts SET status='cancelled', paused_at=NULL, pause_reason=NULL, updated_at=now()
-      WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status IN ('sending','paused') AND kind<>'api'
+      WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status IN ('sending','paused') AND (kind<>'api' OR waiting_until IS NOT NULL)
       RETURNING id`;
     if (!rows.length) {
       await assertInWorkspace(tx, scope.accountId, broadcastId);

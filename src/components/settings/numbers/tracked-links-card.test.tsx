@@ -13,8 +13,9 @@ import { ChatSourceBadge, ChatSourceBadgeView } from '@/components/inbox/chat-so
 import { Sheet } from '@/components/ui/sheet';
 import type { WhatsAppNumberDto } from '@/lib/whatsapp/number-admin';
 import { MyChatLinks, MyChatLinksView } from '../my-chat-links';
+import { assignOptions } from '@/lib/chat-links/assign-options';
 import {
-  AssigneeReportTable, assignOptions, BulkLinksForm, linkableNumbers, LinkDetailsView, toBody, TrackedLinkForm, TrackedLinkRows, type LinkDraft, type TrackedLink,
+  AssigneeReportTable, BulkLinksForm, linkableNumbers, LinkDetailsView, toBody, TrackedLinkForm, TrackedLinkRows, type LinkDraft, type TrackedLink,
 } from './tracked-links-card';
 
 const messages = (locale: string) => JSON.parse(readFileSync(`messages/${locale}.json`, 'utf8'));

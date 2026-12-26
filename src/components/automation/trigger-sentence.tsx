@@ -9,6 +9,7 @@
  */
 
 import { useTranslations } from 'next-intl';
+import { daysBeforeOf } from '@/lib/flows/date-days-before';
 import { effectiveTriggers } from '@/lib/flows/flow-triggers';
 import { isKnownTrigger } from '@/lib/automations/trigger-meta';
 import { cn } from '@/lib/utils';
@@ -22,7 +23,7 @@ export type WhenKey =
   | 'tagRemoved' | 'fieldChanged' | 'conversationAssigned' | 'contactDate' | 'messageReceived' | 'buttonReply' | 'schedule';
 
 /** A chip: a word from the trigger, or a counted phrase ("2 posts"). */
-export type Chip = { text: string } | { key: 'anyPost' | 'nextPost' | 'anyAd' | 'posts' | 'ads' | 'messages'; count?: number }
+export type Chip = { text: string } | { key: 'anyPost' | 'nextPost' | 'anyAd' | 'posts' | 'ads' | 'messages' | 'daysBefore'; count?: number }
   // v2.4-d: the post with a caption code.
   | { key: 'captionCode'; code: string };
 
@@ -80,6 +81,11 @@ export function triggerSentence(type: string, config: Record<string, unknown> | 
   if (type === 'schedule') {
     const cron = typeof cfg.schedule === 'string' ? cfg.schedule.trim() : '';
     return { ...base, when: 'schedule', chips: cron ? [{ text: cron }] : [] };
+  }
+  // Backlog 73: so "a week before" and "on the day" look different in the list.
+  if (type === 'contact_date') {
+    const days = daysBeforeOf(cfg);
+    return { ...base, when: 'contactDate', chips: days ? [{ key: 'daysBefore', count: days }] : [] };
   }
   // left-c: chosen posts; any post needs no chip.
   if (type === 'ig_shared_post' && Array.isArray(cfg.media_ids) && cfg.media_ids.length)
