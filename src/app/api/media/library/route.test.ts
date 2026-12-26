@@ -4,13 +4,13 @@ const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
 const MEDIA = '44444444-4444-4444-8444-444444444444';
 const h = vi.hoisted(() => ({
-  role: 'agent', limited: false, mutationOk: true,
+  role: 'agent', customRole: undefined as object | undefined, limited: false, mutationOk: true,
   listLibraryMedia: vi.fn(), getStorageUsage: vi.fn(), addToLibrary: vi.fn(), prepareLibraryDelete: vi.fn(),
   putMedia: vi.fn(), removeMedia: vi.fn(),
 }));
 
 vi.mock('@/lib/auth/session', () => ({
-  requireSession: async () => ({ userId: USER, accountId: ACCOUNT, role: h.role, sessionId: 's' }),
+  requireSession: async () => ({ userId: USER, accountId: ACCOUNT, role: h.role, sessionId: 's', ...(h.customRole && { customRole: h.customRole }) }),
   assertMutation: async () => {
     if (!h.mutationOk) {
       const { UnauthorizedError } = await import('@/lib/auth/errors');
@@ -50,6 +50,7 @@ const del = () => DELETE(new Request(`http://localhost/api/media/library/${MEDIA
 beforeEach(() => {
   vi.clearAllMocks();
   h.role = 'agent';
+  h.customRole = undefined;
   h.limited = false;
   h.mutationOk = true;
   h.listLibraryMedia.mockResolvedValue({ items: [item], next_cursor: 'next' });
@@ -87,6 +88,32 @@ describe('GET /api/media/library', () => {
     }
     expect(h.listLibraryMedia).not.toHaveBeenCalled();
   });
+});
+
+it('judges a custom role by the areas that use the library (v3.2-b)', async () => {
+  const none = { chats: 'none', shop: 'none', ai: 'none', channels: 'none' };
+  const custom = (access: object) => { h.customRole = { id: 'r', name: 'x', baseRole: 'admin', access: { ...none, ...access }, restricted: [] }; };
+  const list = () => GET(new Request('http://localhost/api/media/library'));
+  const add = async () => (await POST(upload(new File(['x'], 'a.png', { type: 'image/png' })))).status;
+  h.role = 'viewer'; // The standing role of a member without chats.
+  custom({ shop: 'viewer' });
+  expect(await (await list()).json()).toMatchObject({ can_upload: false });
+  expect([await add(), (await del()).status]).toEqual([403, 403]);
+  custom({ shop: 'admin' });
+  expect(await (await list()).json()).toMatchObject({ can_upload: true });
+  expect(await add()).toBe(201);
+  // Never an admin over other members' files, except with Manage in chats, as before.
+  expect(h.putMedia).toHaveBeenLastCalledWith(expect.objectContaining({ role: 'agent' }), expect.anything(), expect.anything(), expect.anything(), expect.anything());
+  await del();
+  expect(h.prepareLibraryDelete).toHaveBeenLastCalledWith({ tx: true }, ACCOUNT, MEDIA, { userId: USER, role: 'agent' });
+  custom({ chats: 'admin' });
+  await del();
+  expect(h.prepareLibraryDelete).toHaveBeenLastCalledWith({ tx: true }, ACCOUNT, MEDIA, { userId: USER, role: 'admin' });
+  h.listLibraryMedia.mockClear();
+  custom({ contacts: 'admin', campaigns: 'admin' });
+  h.role = 'agent';
+  expect([(await list()).status, await add(), (await del()).status]).toEqual([403, 403, 403]);
+  expect(h.listLibraryMedia).not.toHaveBeenCalled();
 });
 
 describe('POST /api/media/library', () => {

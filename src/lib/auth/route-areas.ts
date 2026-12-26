@@ -49,7 +49,7 @@ export const ROUTE_AREAS: readonly (readonly [prefix: string, area: RouteArea])[
   ['integrations/woocommerce/webhook', 'outside'],
   ['integrations/zoom/webhook', 'outside'],
 
-  // Own account, workspace administration, and routes that check the areas themselves (events, media/object, search).
+  // Own account, workspace administration, and routes that check the areas themselves (events, media, search).
   ['account/consent-policy', 'contacts'],
   ['account/consent-settings', 'contacts'],
   ['account/workspace', 'settings'],
@@ -68,6 +68,7 @@ export const ROUTE_AREAS: readonly (readonly [prefix: string, area: RouteArea])[
   ['invitations', 'own'],
   ['events', 'own'],
   ['media/object', 'own'],
+  ['media/library', 'own'],
   ['search', 'own'],
 
   // Parts of other features' addresses.
@@ -111,7 +112,6 @@ export const ROUTE_AREAS: readonly (readonly [prefix: string, area: RouteArea])[
   ['chat-links', 'chats'],
   ['chat-exports', 'chats'],
   ['needs-review', 'chats'],
-  ['media/library', 'chats'],
   ['contacts', 'contacts'],
   ['lists', 'contacts'],
   ['segments', 'contacts'],

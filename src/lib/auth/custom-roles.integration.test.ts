@@ -219,6 +219,43 @@ describe.skipIf(!fixtureDatabaseUrls())('custom roles on PostgreSQL', { timeout:
     expect(await roleIn('chats', pair.b.users.owner.userId)).toBeNull();
   });
 
+  it('opens the media library with any area that uses it, never with another one, and never another workspace\'s', async () => {
+    const list = await import('@/app/api/media/library/route');
+    const { DELETE } = await import('@/app/api/media/library/[id]/route');
+    const add = async (accountId: string, folder: string, inLibrary: boolean) => (await q(`INSERT INTO media_objects(account_id,uploaded_by,bucket,object_key,content_type,byte_size,in_library)
+      VALUES($1,$2,'chat-media',$3,'image/png',1,$4) RETURNING id::text AS id`, [accountId, pair.a.users.admin.userId, `account-${accountId}/${folder}/${randomUUID()}.png`, inLibrary])).rows[0].id as string;
+    const own = await add(pair.a.accountId, 'library', true), foreign = await add(pair.b.accountId, 'library', true);
+    await add(pair.a.accountId, 'inbound', false);
+    await add(pair.a.accountId, 'uploads', false);
+    const url = '/api/media/library', drop = (id: string) => call(DELETE, member, 'DELETE', `${url}/${id}`, { id });
+    const read = () => call(list.GET, member, 'GET', url), post = async () => (await call(list.POST, member, 'POST', url, {}, {})).status;
+    const none = { chats: 'none', shop: 'none', ai: 'none', channels: 'none' } as const;
+    try {
+      for (const area of ['chats', 'shop', 'ai', 'channels'] as const) {
+        await give('admin', { ...none, [area]: 'viewer' });
+        const page = await read();
+        expect(page.status, area).toBe(200);
+        // Library files only: no chat file, none a customer sent, none of another workspace.
+        expect(await page.json(), area).toMatchObject({ items: [{ id: own }], can_upload: false });
+        expect([await post(), (await drop(own)).status], area).toEqual([403, 403]);
+        await give('admin', { ...none, [area]: 'agent' });
+        expect((await (await read()).json()).can_upload, area).toBe(true);
+        // Past the role check: the body is no file.
+        expect(await post(), area).toBe(400);
+      }
+      // Manage in the shop is no admin over other members' files.
+      await give('admin', { ...none, shop: 'admin' });
+      expect((await drop(own)).status).toBe(403);
+      expect((await drop(foreign)).status).toBe(404);
+      await give('admin', { ...none, contacts: 'admin', campaigns: 'admin', settings: 'admin', reports: 'admin' });
+      expect([(await read()).status, await post(), (await drop(own)).status]).toEqual([403, 403, 403]);
+      await give('admin', { ...none, chats: 'admin' });
+      expect((await drop(foreign)).status).toBe(404);
+    } finally {
+      await q('DELETE FROM media_objects WHERE account_id=ANY($1::uuid[])', [[pair.a.accountId, pair.b.accountId]]);
+    }
+  });
+
   it('closes every chat, assignment and call to a member without chats', async () => {
     const allowed = async (role: string) => (await withTenant({ accountId: pair.a.accountId, userId: member.userId, role: 'agent' }, (tx) => tx.$queryRaw<{ ok: boolean }[]>`
       SELECT member_channel_allows(${pair.a.accountId}::uuid,${member.userId}::uuid,${role},'whatsapp',${pair.a.whatsappConfigId}::uuid,NULL) AS ok`))[0].ok;

@@ -11,7 +11,7 @@ import { ForbiddenError } from '@/lib/auth/errors';
 import { hasMinRole } from '@/lib/auth/roles';
 import { assertMutation, requireSession } from '@/lib/auth/session';
 import { withTenant } from '@/lib/db/tenant';
-import { prepareLibraryDelete } from '@/lib/inbox/media-library';
+import { forLibrary, prepareLibraryDelete } from '@/lib/inbox/media-library';
 import { mediaLibraryErrorResponse } from '@/lib/inbox/media-library-http';
 import { removeMedia } from '@/lib/storage/server';
 
@@ -19,7 +19,7 @@ export const runtime = 'nodejs';
 
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const ctx = await requireSession(request);
+    const ctx = forLibrary(await requireSession(request));
     await assertMutation(request, ctx);
     if (!hasMinRole(ctx.role, 'agent')) throw new ForbiddenError('Deleting media requires an agent role');
     const { id } = await params;
