@@ -12,10 +12,12 @@ it('says which extras are on, only for exactly "true"', async () => {
   session.mockResolvedValue({ accountId: 'a', userId: 'u', role: 'viewer' });
   vi.stubEnv('TEMPLATE_ORGANISE_ENABLED', '');
   vi.stubEnv('TEMPLATE_ONE_TAP_ENABLED', '1');
-  expect(await (await get()).json()).toEqual({ organise: false, one_tap: false });
+  vi.stubEnv('PRODUCT_TEMPLATES_ENABLED', 'yes');
+  expect(await (await get()).json()).toEqual({ organise: false, one_tap: false, products: false });
   vi.stubEnv('TEMPLATE_ORGANISE_ENABLED', 'true');
   vi.stubEnv('TEMPLATE_ONE_TAP_ENABLED', 'true');
-  expect(await (await get()).json()).toEqual({ organise: true, one_tap: true });
+  vi.stubEnv('PRODUCT_TEMPLATES_ENABLED', 'true');
+  expect(await (await get()).json()).toEqual({ organise: true, one_tap: true, products: true });
 });
 
 it('needs a session', async () => {

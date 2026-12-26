@@ -22,6 +22,7 @@ import { decrypt } from '@/lib/whatsapp/encryption'
 import { WHATSAPP_GRAPH_BASE } from '@/lib/whatsapp/graph-version'
 import { templateTtlEnabled, ttlFromMeta } from '@/lib/whatsapp/template-ttl'
 import { templateOneTapEnabled } from '@/lib/whatsapp/template-organise-flag'
+import { productTemplatesEnabled } from '@/lib/whatsapp/product-templates'
 import { isAuthSupportedApp } from '@/lib/whatsapp/template-validators'
 import { normalizeStatus } from '@/lib/whatsapp/template-status-normalize'
 import {
@@ -236,6 +237,12 @@ function parseKind(t: MetaTemplate, oneTap = templateOneTapEnabled()): {
       lto: { text: offer.text, has_expiration: offer.has_expiration === true },
     }
   }
+  // Backlog 75. A template for one or several products cannot be sent without them, so it is never stored as a normal one, with
+  // the switch off too. The full catalogue one can be: only one first seen with the switch on gets the new kind (see the update below).
+  const types = new Set(findComponent(t.components, 'BUTTONS')?.buttons?.map((b) => b.type?.toUpperCase()))
+  if (types.has('SPM') || findComponent(t.components, 'HEADER')?.format?.toUpperCase() === 'PRODUCT') return { ...none, template_kind: 'product' }
+  if (types.has('MPM')) return { ...none, template_kind: 'product_list' }
+  if (types.has('CATALOG') && productTemplatesEnabled()) return { ...none, template_kind: 'catalog' }
   const otp = findComponent(t.components, 'BUTTONS')?.buttons?.find(
     (b) => b.type?.toUpperCase() === 'OTP',
   )
@@ -257,6 +264,8 @@ function parseKind(t: MetaTemplate, oneTap = templateOneTapEnabled()): {
   }
   return { ...none, template_kind: 'standard' }
 }
+
+const isCatalogOrNormal = (kind: unknown) => kind === 'catalog' || kind === 'standard'
 
 /**
  * A stored one-tap login code whose answer from Meta does not read as one keeps its kind and settings, so it keeps sending
@@ -431,7 +440,7 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
 
     const { data: existing, error: lookupErr } = await db
       .from('message_templates')
-      .select('id,template_kind,cards,waba_id,category,auth_options')
+      .select('id,template_kind,cards,waba_id,category,auth_options,body_text')
       .eq('account_id', accountId)
       .eq('name', t.name)
       .eq('language', t.language)
@@ -462,6 +471,11 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
         ...row,
         ...(row.template_kind === 'carousel' && existing.template_kind === 'carousel' ? { cards: keepCardMedia(row.cards, existing.cards) } : {}),
         ...keepOneTap(row, existing),
+        // Backlog 75: a template with the "View catalog" button keeps the kind it has, with the switch on or off. A normal one may
+        // be in use in flows, rules and campaigns that chose no products; one of the new kind has campaigns that did. A row without a
+        // body is the placeholder of a status event that came before the first sync: its kind is only the column's default.
+        ...(existing.body_text !== '' && isCatalogOrNormal(existing.template_kind) && isCatalogOrNormal(row.template_kind)
+          && t.components?.some((c) => c.buttons?.some((b) => b.type?.toUpperCase() === 'CATALOG')) ? { template_kind: existing.template_kind } : {}),
         // Meta drops the limit when it moves the template to another category, and this answer could not say so.
         ...(templateTtlEnabled() && !t.ttl_read && existing.category !== row.category ? { message_send_ttl_seconds: null } : {}),
       }

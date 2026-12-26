@@ -48,6 +48,7 @@ export function CalendarCardView({ state, canConnect = true, loadFailed = false,
     ...(needsAttention ? [t('attention')] : []),
     ...(state.connected && !state.is_practitioner ? [t('notLinked')] : []),
     ...(state.connected && state.last_read_error_at ? [t('readFailed')] : []),
+    ...(state.connected && state.meet_permission_missing ? [t('meetPermission')] : []),
   ];
   return (
     <section id="appt-section-my-calendar" className="scroll-mt-20 space-y-3">
@@ -56,10 +57,10 @@ export function CalendarCardView({ state, canConnect = true, loadFailed = false,
           {state?.connected && <Badge variant="secondary">{t('statusConnected')}</Badge>}
           {needsAttention && <Badge variant="outline">{t('statusAttention')}</Badge>}</>}
         footer={t('description')}
-        action={canConnect && state?.available && !state.connected ? (
+        action={canConnect && state?.available && (!state.connected || state.meet_permission_missing) ? (
           <Button type="button" size="sm" className="min-h-11 sm:min-h-8" onClick={onConnect} disabled={busy}>
             {busy && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
-            {needsAttention ? t('reconnect') : t('connect')}
+            {needsAttention || state.meet_permission_missing ? t('reconnect') : t('connect')}
           </Button>
         ) : undefined}
         more={[{ label: t('disconnect'), icon: Unplug, destructive: true, disabled: busy, hidden: !state?.status, onSelect: onDisconnect }]}
