@@ -57,6 +57,8 @@ export interface VoiceCallDetail extends VoiceCallListItem {
   can_delete: boolean;
   /** ca3-d1: the caller's number is on the do-not-call list. Null: no number to put there (hidden, a browser test), or VOICE_LINES_ENABLED is off. */
   do_not_call: boolean | null;
+  /** ca3-d1: the member may record a complaint about this call, with a number or without. Never for a browser test, or while VOICE_LINES_ENABLED is off. */
+  can_complain: boolean;
 }
 
 export async function voiceCallDetail(ctx: TenantContext, callId: string): Promise<VoiceCallDetail> {
@@ -83,6 +85,8 @@ export async function voiceCallDetail(ctx: TenantContext, callId: string): Promi
     language: row.language, ended_by: row.ended_by, reason: voiceReasonKey(row.end_reason), recording_seconds: row.recording_seconds,
     ...extra,
     do_not_call: voiceLinesEnabled() ? await callerListed({ id: row.id, account_id: ctx.accountId }) : null,
+    // What POST /api/voice/complaints asks: voice.settings. The call is one this member sees.
+    can_complain: voiceLinesEnabled() && extra.can_delete && row.channel !== 'web_test',
   };
 }
 

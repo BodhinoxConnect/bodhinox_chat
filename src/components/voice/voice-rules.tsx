@@ -269,9 +269,10 @@ function Choice<C extends string>({ id, label, codes, value, text, disabled, err
 
 const COMPLAINT = 'voice-complaint';
 
-/** Writing a complaint down, of a call or without one. `onUnsure`: no clear answer came, so it may be saved. */
-export function ComplaintForm({ callId, onDone, onUnsure, onClose }: {
-  callId: string | null; onDone: (listed: ListedNumber | null) => void; onUnsure?: () => void; onClose: () => void;
+/** Writing a complaint down, of a call or without one. `lists`: the call has a number, which an unwanted call puts on the list. `onUnsure`: no clear answer came, so
+ * it may be saved. */
+export function ComplaintForm({ callId, lists = false, onDone, onUnsure, onClose }: {
+  callId: string | null; lists?: boolean; onDone: (listed: ListedNumber | null) => void; onUnsure?: () => void; onClose: () => void;
 }) {
   const t = useTranslations('Voice.rules.complaints');
   const tLines = useTranslations('Voice.lines');
@@ -303,7 +304,7 @@ export function ComplaintForm({ callId, onDone, onUnsure, onClose }: {
     <form className="space-y-3 text-sm" noValidate aria-label={t('record')} onSubmit={(e) => { e.preventDefault(); void record(); }} data-complaint-form>
       <div className="grid gap-3 sm:grid-cols-2">
         <Choice id={`${COMPLAINT}-kind`} label={t('kind')} codes={KINDS} value={kind} text={(code) => t(`kinds.${code}`)} disabled={busy}
-          error={missing ? t('kindRequired') : null} hint={kind === 'unwanted_call' ? t(callId ? 'alsoListed' : 'notListed') : null}
+          error={missing ? t('kindRequired') : null} hint={kind === 'unwanted_call' ? t(lists ? 'alsoListed' : 'notListed') : null}
           onChange={(next) => { setKind(next); setMissing(false); }} />
         <Choice id={`${COMPLAINT}-source`} label={t('source')} codes={SOURCES} value={source} text={(code) => t(`sources.${code}`)} disabled={busy} onChange={setSource} />
       </div>
@@ -397,8 +398,11 @@ export function Complaints() {
 const CALL = 'voice-call-rules';
 const CALL_ERRORS = ['no_number', 'list_busy'] as const;
 
-/** On the page of one call: whether its caller is on the list, putting them there, and a complaint. Nothing for a call without a number, or with the switch off. */
-export function CallRules({ call, onChanged }: { call: Pick<VoiceCallDetail, 'id' | 'do_not_call' | 'can_delete'>; onChanged: () => void }) {
+/**
+ * On the page of one call: whether its caller is on the list, putting them there, and a complaint, also when the call has no number. Nothing with the
+ * switch off, or when an older app that does not send the two fields answers during a deployment.
+ */
+export function CallRules({ call, onChanged }: { call: Pick<VoiceCallDetail, 'id' | 'do_not_call' | 'can_complain'>; onChanged: () => void }) {
   const t = useTranslations('Voice.rules.call');
   const tComplaints = useTranslations('Voice.rules.complaints');
   const tLines = useTranslations('Voice.lines');
@@ -411,9 +415,10 @@ export function CallRules({ call, onChanged }: { call: Pick<VoiceCallDetail, 'id
   const [error, setError] = useState<(typeof CALL_ERRORS)[number] | General | null>(null);
   // The answer counts until the call was read again; after that the call itself says whether the number is on the list.
   const listed = said?.call === call ? said.result : null;
-  const noNumber = said?.result === 'no_number' && (listed !== null || call.do_not_call === null);
-  if (call.do_not_call === null && !listed && !noNumber) return null;
+  const noNumber = said?.result === 'no_number' && (listed !== null || call.do_not_call == null);
+  if (call.do_not_call == null && !call.can_complain && !listed) return null;
   const marked = call.do_not_call || listed === 'listed' || listed === 'listed_contact';
+  const addable = call.do_not_call === false && !marked && !noNumber && member;
   const done = (result: ListedNumber | null) => { setSaid({ result, call }); setError(null); onChanged(); focus(CALL); };
 
   async function add() {
@@ -436,12 +441,11 @@ export function CallRules({ call, onChanged }: { call: Pick<VoiceCallDetail, 'id
           {error === 'no_number' || error === 'list_busy' ? t(`errors.${error}`) : tLines(`problems.${error}`)}
         </p>
       )}
-      {!marked && !noNumber && !recording && member && <p className="text-muted-foreground">{t('hint')}</p>}
-      {recording ? <ComplaintForm callId={call.id} onDone={(result) => { setRecording(false); done(result); }} onClose={() => { setRecording(false); focus(CALL); }} /> : (
+      {addable && !recording && <p className="text-muted-foreground">{t('hint')}</p>}
+      {recording ? <ComplaintForm callId={call.id} lists={call.do_not_call != null} onDone={(result) => { setRecording(false); done(result); }} onClose={() => { setRecording(false); focus(CALL); }} /> : (
         <div className="flex flex-wrap gap-2">
-          {!marked && !noNumber && member && <Button id={`${CALL}-add`} type="button" variant="outline" className={TALL} disabled={busy} onClick={() => void add()}>{t('add')}</Button>}
-          {/* The server's own answer for voice.settings, which complaints need too. */}
-          {call.can_delete && <Button type="button" variant="outline" className={TALL} disabled={busy} onClick={() => { setRecording(true); focus(`${COMPLAINT}-kind`); }}>{tComplaints('record')}</Button>}
+          {addable && <Button id={`${CALL}-add`} type="button" variant="outline" className={TALL} disabled={busy} onClick={() => void add()}>{t('add')}</Button>}
+          {call.can_complain && <Button type="button" variant="outline" className={TALL} disabled={busy} onClick={() => { setRecording(true); focus(`${COMPLAINT}-kind`); }}>{tComplaints('record')}</Button>}
         </div>
       )}
     </section>

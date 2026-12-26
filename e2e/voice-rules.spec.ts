@@ -156,6 +156,12 @@ test('an admin records a complaint from a call, which lists the number, and clos
   expect((await sql('SELECT kind, source, call_id FROM voice_complaints WHERE account_id = $1', [workspace.accountId])).rows).toEqual([{ kind: 'unwanted_call', source: 'caller', call_id: adminsCall }]);
   expect((await sql('SELECT source FROM voice_dnc_entries WHERE account_id = $1 AND phone_number = $2', [workspace.accountId, callerPhone])).rows).toEqual([{ source: 'staff' }]);
 
+  // A hidden number: a complaint, and nothing about the list.
+  await sql('UPDATE voice_calls SET contact_id = NULL, remote_phone = NULL WHERE id = $1', [adminsCall]);
+  await openCall(page, adminsCall);
+  await expect(rules.getByRole('button')).toHaveText(['Record a complaint']);
+  await expect(rules).not.toContainText('On the do-not-call list');
+
   await openRules(page);
   const open = complaints(page).locator('[data-complaint="open"]');
   await expect(open.getByRole('link', { name: 'Open call' })).toHaveAttribute('href', `/inbox/calls/ai/${adminsCall}`);

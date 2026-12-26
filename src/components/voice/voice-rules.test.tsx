@@ -316,7 +316,7 @@ describe('complaints', () => {
     expect(onUnsure).not.toHaveBeenCalled();
   });
   it('needs a kind, and two clicks write one down', async () => {
-    const onDone = vi.fn(), it = mount(ComplaintForm, { callId: 'c1', onDone, onClose: vi.fn() });
+    const onDone = vi.fn(), it = mount(ComplaintForm, { callId: 'c1', lists: true, onDone, onClose: vi.fn() });
     submit(it.one('onSubmit'));
     expect(it.one('id', 'voice-complaint-kind')!.error).toBe(texts.complaints.kindRequired);
     expect(h.fetch).not.toHaveBeenCalled();
@@ -334,17 +334,28 @@ describe('complaints', () => {
 });
 
 describe('on the page of a call', () => {
-  const rules = (over: Partial<Parameters<typeof CallRules>[0]['call']> = {}, onChanged = vi.fn()) => mount(CallRules, { call: { id: 'c1', do_not_call: false, can_delete: true, ...over }, onChanged });
+  const rules = (over: Partial<Parameters<typeof CallRules>[0]['call']> = {}, onChanged = vi.fn()) => mount(CallRules, { call: { id: 'c1', do_not_call: false, can_complain: true, ...over }, onChanged });
   const buttons = (it: ReturnType<typeof rules>) => [texts.call.add, texts.complaints.record].map((words) => !!it.button(words));
   it('shows nothing without a number or with the switch off, and to each role what it may do', () => {
-    expect(rules({ do_not_call: null }).all()).toEqual([]);
+    expect(rules({ do_not_call: null, can_complain: false }).all()).toEqual([]);
+    // An older app during a deployment sends neither field.
+    expect(rules({ do_not_call: undefined, can_complain: undefined }).all()).toEqual([]);
     expect(buttons(rules())).toEqual([true, true]);
     h.role = 'agent';
-    expect(buttons(rules({ can_delete: false }))).toEqual([true, false]);
-    expect(buttons(rules({ do_not_call: true, can_delete: false }))).toEqual([false, false]);
-    expect(rules({ do_not_call: true, can_delete: false }).text()).toContain(texts.call.listed);
+    expect(buttons(rules({ can_complain: false }))).toEqual([true, false]);
+    expect(buttons(rules({ do_not_call: true, can_complain: false }))).toEqual([false, false]);
+    expect(rules({ do_not_call: true, can_complain: false }).text()).toContain(texts.call.listed);
     h.role = 'viewer';
-    expect(buttons(rules({ can_delete: false }))).toEqual([false, false]);
+    expect(buttons(rules({ can_complain: false }))).toEqual([false, false]);
+  });
+  it('a call without a number offers a complaint only, and says that no number goes on the list', () => {
+    const it = rules({ do_not_call: null });
+    expect(buttons(it)).toEqual([false, true]);
+    expect(it.text()).not.toContain(texts.call.hint);
+    call(it.button(texts.complaints.record), 'onClick');
+    const form = mount(ComplaintForm, it.one('callId', 'c1') as unknown as Parameters<typeof ComplaintForm>[0]);
+    call(form.one('id', 'voice-complaint-kind'), 'onChange', 'unwanted_call');
+    expect(form.one('id', 'voice-complaint-kind')!.hint).toBe(texts.complaints.notListed);
   });
   it.each([['listed', false], ['listed_contact', true]])('%s is marked, and the number of a contact is explained', async (do_not_call, explained) => {
     const onChanged = vi.fn(), it = rules({}, onChanged);
@@ -371,7 +382,7 @@ describe('on the page of a call', () => {
       expect(h.focused).toEqual(['voice-call-rules-add']);
     });
   it('once the call is read again it says itself whether the number is listed', async () => {
-    const props = { call: { id: 'c1', do_not_call: false as boolean | null, can_delete: true }, onChanged: vi.fn() }, it = mount(CallRules, props);
+    const props = { call: { id: 'c1', do_not_call: false as boolean | null, can_complain: true }, onChanged: vi.fn() }, it = mount(CallRules, props);
     answer(200, { do_not_call: 'listed_contact' });
     call(it.button(texts.call.add), 'onClick');
     await settle();
@@ -384,7 +395,7 @@ describe('on the page of a call', () => {
     expect(it.button(texts.call.add)).toBeDefined();
   });
   it('a complaint whose number the server could not list says so, also after the call was read again', async () => {
-    const props = { call: { id: 'c1', do_not_call: false as boolean | null, can_delete: true }, onChanged: vi.fn() }, it = mount(CallRules, props);
+    const props = { call: { id: 'c1', do_not_call: false as boolean | null, can_complain: true }, onChanged: vi.fn() }, it = mount(CallRules, props);
     call(it.button(texts.complaints.record), 'onClick');
     const form = mount(ComplaintForm, it.one('callId', 'c1') as unknown as Parameters<typeof ComplaintForm>[0]);
     call(form.one('id', 'voice-complaint-kind'), 'onChange', 'unwanted_call');
@@ -404,7 +415,7 @@ describe('on the page of a call', () => {
 it('every text of the call page is in the catalogue', () => {
   const html = renderToStaticMarkup(
     <NextIntlClientProvider locale="en" messages={en} timeZone="UTC" onError={(error) => { throw error; }}>
-      <CallRules call={{ id: 'c1', do_not_call: false, can_delete: true }} onChanged={() => {}} /><ComplaintForm callId={null} onDone={() => {}} onClose={() => {}} /><DncList />
+      <CallRules call={{ id: 'c1', do_not_call: false, can_complain: true }} onChanged={() => {}} /><ComplaintForm callId={null} onDone={() => {}} onClose={() => {}} /><DncList />
     </NextIntlClientProvider>);
   expect(html).toContain('<bdi dir="ltr" class="whitespace-nowrap">+91 98765 43210</bdi>');
   expect(html).toContain(texts.loading);
