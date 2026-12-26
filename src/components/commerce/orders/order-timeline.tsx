@@ -49,7 +49,7 @@ const DETAIL_TEXTS: Record<string, string> = {
 };
 
 /** The order's history, its documents and how each customer notice went. */
-export function OrderTimelinePanel({ timeline, items = [] }: { timeline: OrderTimeline | null; items?: Array<{ id: string; name: string | null }> }) {
+export function OrderTimelinePanel({ timeline, items = [] }: { timeline: OrderTimeline | null; items?: Array<{ id: string; name: string | null; retailer_id: string | null }> }) {
   const t = useTranslations("Commerce.orders.timeline");
   const tFail = useTranslations("FailureReasons");
   const tStatus = useTranslations("Commerce.orders.statuses");
@@ -58,8 +58,10 @@ export function OrderTimelinePanel({ timeline, items = [] }: { timeline: OrderTi
   const locale = useLocale();
   if (!timeline) return null;
   /** A failed Shopify link names the order line (`item_` and its id) or says why (a code). */
-  const linkFailure = (detail: string) => items.find((i) => detail === `item_${i.id.replaceAll("-", "")}`)?.name
-    ?? (t.has(`messageReasons.${detail}`) ? t(`messageReasons.${detail}`) : null);
+  const linkFailure = (detail: string) => {
+    const line = items.find((i) => detail === `item_${i.id.replaceAll("-", "")}`);
+    return line?.name || line?.retailer_id || (t.has(`messageReasons.${detail}`) ? t(`messageReasons.${detail}`) : null);
+  };
   const status = (s: string | null) => (s && isOrderStatus(s) ? tStatus(s) : s ?? "");
   const messageReason = (reason: string) => (tFail.has(`reasons.${reason}.title`) ? tFail(`reasons.${reason}.title`)
     : t.has(`messageReasons.${reason}`) ? t(`messageReasons.${reason}`) : t("messageReasons.other"));

@@ -12,6 +12,7 @@ import { encrypt } from '@/lib/whatsapp/encryption';
 import { sendTextMessage } from '@/lib/whatsapp/meta-api';
 import { prepareWhatsAppOrderJob } from './checkout';
 import { getOrder, listOrders, recordWhatsAppOrder, updateOrder } from './orders';
+import { listShopCustomers, parseCustomerQuery } from './shop-customers';
 import { getStoreSettings, parseStoreSettings, saveStoreSettings } from './store-settings';
 
 // Backlog 340 on PostgreSQL, WhatsApp and Shopify mocked: a WhatsApp cart gets one link, to the Bodhinox checkout or to the same cart in the
@@ -177,7 +178,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp carts finished in 
       await run(orderId);
       await run(orderId, 2);
       expect(texts()).toHaveLength(1);
-      expect(texts()[0]).toContain(shopifyLink(orderId, '4001:3,4002:7'));
+      // Lines are read by their id, so the products come in either order.
+      expect([shopifyLink(orderId, '4001:3,4002:7'), shopifyLink(orderId, '4002:7,4001:3')]).toContain(texts()[0].match(/https:\S+/)?.[0]);
       expect(texts()[0]).toContain('The shop shows the final price');
       expect(await message(orderId)).toEqual({ status: 'sent', reason: null });
       expect(await q('SELECT id FROM storefront_sessions WHERE order_id=$1', [orderId])).toHaveLength(0);
@@ -340,7 +342,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp carts finished in 
   describe('the order that comes back', () => {
     it('closes the cart: shown with the order, no longer open, never paid', async () => {
       const orderId = await linkedCart();
+      const counted = async () => (await listShopCustomers(admin, parseCustomerQuery(new URLSearchParams()), false)).customers.find((c) => c.id === A.contact)?.orders;
+      const before = await counted();
       const saved = await storeOrder(1001, ref(orderId));
+      expect(await counted()).toBe(before); // the cart and its order are one
       expect(await row(orderId)).toMatchObject({ finished_order_id: saved, status: 'new', paid_at: null });
       const shown = await getOrder(admin, orderId);
       expect(shown).toMatchObject({ finished_order: { id: saved, ref: '#1001' }, status: 'new', paid_at: null });
