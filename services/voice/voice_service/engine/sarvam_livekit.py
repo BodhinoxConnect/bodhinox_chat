@@ -548,7 +548,7 @@ class SarvamLiveKitEngine:
         """A reply as the voice gets it. The conversation and the turn keep the original."""
         return speak(text, self._call.words if self._call else (), self._language, self._marks)
 
-    # ---- the two tools (3.10, 3.16) ----
+    # ---- the tools of every call (3.10, 3.16), and stop_calls (ca3-d) ----
 
     def _tools(self) -> list[Any]:
         async def look_up(question: str) -> str:
@@ -561,7 +561,12 @@ class SarvamLiveKitEngine:
                 self._events.end_requested()
             raise StopResponse()  # the model says nothing more; code speaks the goodbye
 
-        return [
+        async def stop_calls() -> None:
+            if self._last_turns:  # also while the call is ending
+                self._last_turns.stop_calls()
+            raise StopResponse()  # code answers: only it knows whether the app took the wish
+
+        tools = [
             function_tool(
                 look_up,
                 name="look_up",
@@ -573,6 +578,16 @@ class SarvamLiveKitEngine:
                 description="Ends the call. Only when the caller has clearly finished. No arguments.",
             ),
         ]
+        if self._call and self._call.opt_out:
+            tools.append(
+                function_tool(
+                    stop_calls,
+                    name="stop_calls",
+                    description="The caller clearly asks this business not to phone them any more. "
+                    "No arguments.",
+                )
+            )
+        return tools
 
     async def _looked_up(self, question: str) -> None:
         events, session = self._events, self._session

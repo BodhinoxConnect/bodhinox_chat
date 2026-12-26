@@ -13,6 +13,10 @@ GOODBYE_SILENCE = "goodbye_silence"
 SORRY = "sorry"
 LINE_DROPPED = "line_dropped"
 GOODBYE = "goodbye"
+# The caller wants no more calls (ca3-d).
+ON_THE_LIST = "on_the_list"  # only after the app took the wish
+WISH_NOTED = "wish_noted"
+NUMBER_HIDDEN = "number_hidden"
 
 # A text, or (for a woman's voice, for a man's voice).
 _Text = str | tuple[str, str]
@@ -50,6 +54,27 @@ PHRASES: dict[str, dict[Language, _Text]] = {
         "en-IN": "Thank you for calling. Have a good day.",
         "hi-IN": "कॉल करने के लिए धन्यवाद। आपका दिन शुभ हो।",
         "te-IN": "కాల్ చేసినందుకు ధన్యవాదాలు. మీ రోజు శుభంగా ఉండాలి.",
+    },
+    # NOT CHECKED YET, as every sentence here.
+    ON_THE_LIST: {
+        "en-IN": (
+            "I have put your number on our do-not-call list. We will not phone you again. "
+            "Is there anything else?"
+        ),
+        "hi-IN": (
+            "मैंने आपका नंबर अपनी डू-नॉट-कॉल सूची में डाल दिया है। हम आपको दोबारा फ़ोन नहीं करेंगे। क्या आपको और कुछ चाहिए?"
+        ),
+        "te-IN": ("మీ నంబర్‌ను మా డు-నాట్-కాల్ జాబితాలో చేర్చాను. మేము మీకు మళ్ళీ ఫోన్ చేయము. ఇంకేమైనా కావాలా?"),
+    },
+    WISH_NOTED: {
+        "en-IN": "I have noted that you do not want calls from us. Is there anything else?",
+        "hi-IN": "मैंने नोट कर लिया है कि आपको हमारे कॉल नहीं चाहिए। क्या आपको और कुछ चाहिए?",
+        "te-IN": "మా నుండి కాల్స్ వద్దని మీరు చెప్పినట్టు నోట్ చేసుకున్నాను. ఇంకేమైనా కావాలా?",
+    },
+    NUMBER_HIDDEN: {
+        "en-IN": "I cannot see your number. Please call again with your number shown, or write to us.",
+        "hi-IN": ("मुझे आपका नंबर दिखाई नहीं दे रहा है। कृपया अपना नंबर दिखाते हुए दोबारा कॉल करें, या हमें लिखें।"),
+        "te-IN": ("మీ నంబర్ నాకు కనిపించడం లేదు. దయచేసి మీ నంబర్ కనిపించేలా మళ్ళీ కాల్ చేయండి, లేదా మాకు రాయండి."),
     },
 }
 

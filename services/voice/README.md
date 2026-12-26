@@ -39,6 +39,17 @@ prompt, tools and requests are those of a call without actions. This service has
 - A change that still runs when the call ends is finished before `finish` is sent, for at most 45 s.
 - That the agent repeats the details and gets a yes is a rule in the prompt. Code does not check it.
 
+## When the caller wants no more calls
+
+Only when `session` holds `opt_out`: `number`, or `hidden` for a caller without a number. Without it there is no
+tool and no word about it in the prompt.
+
+- The model gets the tool `stop_calls`. It says nothing itself: `call.stop_calls()` puts the event `opt_out` into the
+  queue at once, so neither a slow app nor the end of the call loses it, and the call goes on. One event a call.
+- Code speaks the answer. "I have put your number on our do-not-call list" only after the app took that event
+  (`queue.took()`, 5 s at most); otherwise that the wish was noted, or that the number cannot be seen.
+- `stop_calls` and `end_call` in one reply: the caller hears the answer, and the call does not end yet.
+
 ## What the agent knows and asks
 
 `session` may send short summaries of earlier calls (`memory`) and what the business would like to know

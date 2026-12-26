@@ -67,7 +67,7 @@ from .limits import (
     ring_start,
 )
 from .opener import build_opener, play_opener
-from .queue import CallQueue
+from .queue import OPT_OUT, CallQueue
 from .quiet_logs import log_event, log_header_names, set_call
 from .recorder import Recorder
 from .sip import SipFieldsMissing, already_active, inbound_fields
@@ -84,6 +84,7 @@ HEARING_AWAY_SECONDS = 5.0  # three breaks can come within a second; the hearing
 LOOK_UPS_A_MINUTE = 10  # the app allows 30
 ANSWERED_SECONDS = 5.0  # the app acts only once it knows that the call was answered
 LAST_ACTION_SECONDS = 45.0  # an action that still runs at the end: its own 30 s, and room for `answered`
+WISH_SECONDS = 5.0  # for the app to take the wish for no more calls, before the caller gets an answer
 GOODBYE_WAIT_SECONDS = 90.0  # for an action and its result, when the model ended the call meanwhile
 # A refused call (ca3-b). The contract gives the fallback 45 s in all; the last 2 s are for ending the room.
 FALLBACK_SECONDS = 43.0
@@ -204,6 +205,7 @@ def read_session(info: SessionInfo, grant: Grant) -> CallSettings:
         goals=info.goals,
         earlier_calls=info.earlier_calls,
         words=info.words,
+        opt_out=info.opt_out,
         opener=build_opener(info.ai_text, recording_text, info.greeting, language),
         saved=(
             phrases.phrase(phrases.GOODBYE, language, voice.gender),
@@ -272,6 +274,8 @@ class Call:
         self._last_change: dict[bool, tuple[tuple[str, str], Acted]] = {}
         self._input_was_wrong = False
         self._answered_known = False
+        self._wish: str | None = None  # the event "no more calls" of this call, once there is one
+        self._answering_wish = False
         self._room_closed = False
         self._fallback_used = False
         self._hangup: asyncio.Task[None] | None = None
@@ -885,6 +889,8 @@ class Call:
 
     async def _end_call(self) -> None:
         # The model decides that the call ends; code speaks the words, and the caller's next words cancel it.
+        if self._answering_wish:
+            return  # both tools in one reply: the caller hears the answer to the wish, and the call goes on
         # Nothing waits between the last look at the actions and run(): one that starts later stops the end.
         if not await self._nothing_open():
             return
@@ -968,6 +974,45 @@ class Call:
             return tuple(await self._app.knowledge(question))
         finally:
             self._looking = False
+
+    # ---- no more calls, please (ca3-d) ----
+
+    def stop_calls(self, way: Literal["voice", "key"] = "voice") -> None:
+        """The event waits in the queue at once, so an end of the call or a slow app cannot lose the wish.
+        A second wish gets the sentence again, but no second event."""
+        if self._queue is None or self._settings is None:
+            return
+        if self._wish is None:
+            self._wish = self._queue.add_event(OPT_OUT, way)
+        if self._decision or self._answering_wish:
+            return  # the call is over, or the answer is on its way
+        self._stay_on_the_line()
+        self._answering_wish = True
+        self._spawn(self._answer_wish(self._settings, self._queue, self._wish))
+
+    def _stay_on_the_line(self) -> None:
+        """A goodbye that waits or is just being said does not end the call now."""
+        self._end_rule.caller_speaks()
+        self._caller_starts += 1
+
+    async def _answer_wish(self, settings: CallSettings, queue: CallQueue, wish: str) -> None:
+        if self._silence:
+            self._silence.busy("wish", True)
+        try:
+            key = phrases.NUMBER_HIDDEN
+            if settings.opt_out != "hidden":
+                await queue.flush(WISH_SECONDS)
+                # Only what is true: the list is named only when the app has the wish.
+                key = phrases.ON_THE_LIST if queue.took(wish) else phrases.WISH_NOTED
+            await self._say_before_goodbye(key)
+        finally:
+            self._answering_wish = False
+            if self._silence:
+                self._silence.busy("wish", False)
+
+    async def _say_before_goodbye(self, key: str) -> None:
+        if self._limit is None or self._limit.seconds_left() > GOODBYE_BEFORE:
+            await self._say(self._line(key), interruptible=True)
 
     # ---- actions during the call (ca2-b) ----
 

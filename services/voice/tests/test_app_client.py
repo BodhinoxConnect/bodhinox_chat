@@ -288,6 +288,18 @@ async def test_one_bad_entry_costs_only_itself_and_what_is_too_long_is_cut(app):
     assert len(info.goals) == 20 and info.goals[0] == Goal("choice", "y" * 60, ("z" * 100,))
 
 
+@pytest.mark.parametrize("sent", ["number", "hidden", None])
+def test_opt_out_is_read(app, caplog, sent):
+    assert _session_info({**app.session_reply, "opt_out": sent}).opt_out == sent
+    assert _session_info(app.session_reply).opt_out is None and caplog.text == ""
+
+
+@pytest.mark.parametrize("wrong", ["", "Marked", True, 1, ["number"], {}])
+def test_an_unreadable_opt_out_is_none(app, caplog, wrong):
+    assert _session_info({**app.session_reply, "opt_out": wrong}).opt_out is None
+    assert "code=opt_out_unreadable" in caplog.text and "Marked" not in caplog.text
+
+
 @pytest.mark.parametrize("sent, read", [("2026-01-02", date(2026, 1, 2)), (None, None)])
 def test_today_is_read(app, caplog, sent, read):
     assert _session_info({**app.session_reply, "today": sent}).today == read

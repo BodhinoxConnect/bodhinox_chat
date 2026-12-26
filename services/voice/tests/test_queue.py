@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 from fakes import fast, now, now_ms
-from fakes_app import NO_CONNECTION, NO_REPLY, TOKEN, refuse
+from fakes_app import NO_CONNECTION, NO_REPLY, TOKEN, Say, refuse
 
 from voice_service import queue as module
 from voice_service.queue import CallQueue, clean_text
@@ -306,6 +306,33 @@ async def test_call_limit_stops_events_and_keeps_turns_and_totals(app):
     await asyncio.sleep(30)
     assert app.events == {} and app.spoken() == ["still here"]
     assert len(app.metrics) == 2
+    await queue.close()
+
+
+@fast
+async def test_took_is_true_only_for_an_event_that_the_app_accepted(app):
+    queue = await rig(app)
+    app.next["turns"] = [refuse(422, "invalid")]
+    refused = queue.add_event("opt_out", "voice")
+    assert await queue.flush(5) and not queue.took(refused), "flush() alone does not mean that it arrived"
+    accepted = queue.add_event("opt_out", "voice")
+    assert not queue.took(accepted)
+    assert await queue.flush(5) and queue.took(accepted)
+    await queue.close()
+
+
+@fast
+async def test_the_limit_of_events_never_costs_the_wish_for_no_more_calls(app):
+    queue = await rig(app)
+    app.next["turns"] = [Say(409, {"error": "call_limit"}, after=1.0)]
+    queue.answered(now_ms())
+    await asyncio.sleep(0.5)
+    waiting = queue.add_event("opt_out", "voice")  # behind the post that is refused
+    queue.add_event("ai_retry", "llm")
+    await asyncio.sleep(5)
+    later = queue.add_event("opt_out", "key")
+    await queue.flush(5)
+    assert list(app.events) == [waiting, later] and queue.took(waiting) and queue.took(later)
     await queue.close()
 
 

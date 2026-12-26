@@ -88,6 +88,16 @@ TOOLS = "\n".join(
     ]
 )
 
+# Only when `session` allows it (ca3-d). The model never speaks about the list: only code knows what is true.
+STOP_CALLS = (
+    "- stop_calls(): use it at once when the caller clearly asks this business not to phone them any more, "
+    'for example "stop calling me" or "remove my number", and again when they repeat it. Say nothing with '
+    "it: the phone system answers them, and the call goes on. When the wish is not clear, for example "
+    '"don\'t call, I will call you", ask once whether they want no more calls from this business. Never say '
+    "yourself that their number is on a list or removed, or that no more calls will come. It is about phone "
+    "calls only: never promise anything about WhatsApp messages."
+)
+
 KNOWLEDGE_CUT_RULE = (
     "The knowledge below is not complete. If the answer is not in it, look it up. If nothing is found, say "
     "that you cannot confirm this now and ask the caller to contact the business again. Never say the "
@@ -367,7 +377,8 @@ def information(title: str, text: str) -> str:
 
 def build_prompt(call: CallSettings, gender: Gender) -> str:
     """The order of design 3.9: our rules, language, the instructions, goals, knowledge, earlier calls."""
-    parts = [RULES, emergency_sentences(call.allowed_languages), TOOLS]
+    parts = [RULES, emergency_sentences(call.allowed_languages)]
+    parts.append(f"{TOOLS}\n{STOP_CALLS}" if call.opt_out else TOOLS)
     if call.actions:
         parts.append(action_rules(call.actions))
     if all(action.name != "customer_facts" for action in call.actions):
