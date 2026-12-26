@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ALL_LOCALES } from '@/lib/i18n/locales';
 import { inviteEmail } from './email-content';
-import { inviteEmailEnabled, parseInviteAddress, plainWorkspaceName } from './invite-email';
+import { inviteEmailEnabled, parseInviteAddress, plainWorkspaceName, shortInviteAddress } from './invite-email';
 
 describe('invite by email (A03 202)', () => {
   it('is on only for exactly true', () => {
@@ -24,6 +24,11 @@ describe('invite by email (A03 202)', () => {
     ['Win now https://evil.example/path', 'Win now https evil. example/path'], ['www.evil.example', 'www. evil. example'], ['evil．example', 'evil． example'], ['pay@evil.example', 'pay@ evil. example'],
     ['Shop\r\nBcc: x\u2028y\u202ez\u200b', 'Shop Bcc: x y z'], ['  ', 'Bodhinox Connect'], ['x'.repeat(300), 'x'.repeat(80)],
   ])('writes the workspace name %j as %j', (name, plain) => expect(plainWorkspaceName(name)).toBe(plain));
+
+  it('shortens an address for the list', () => {
+    expect(shortInviteAddress('asha.rao@example.com')).toBe('a•••@example.com');
+    expect(shortInviteAddress('a@example.com')).toBe('a•••@example.com');
+  });
 
   it('has its own text in every language, with every value and nothing else', () => {
     const seen = new Set<string>();

@@ -136,7 +136,7 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01] agent name for the customer (A
     for (const r of results) expect(await stored(r.body.message_id)).toMatchObject({ sender_name: null });
   });
 
-  it('gives no name to the public API, a bot or AI reply, or a scheduled reply', async () => {
+  it('gives no name to the public API or a bot or AI reply; a reply the member planned has it', async () => {
     const api = await sendV1(apiKeyRequest(a.apiKey, 'POST', '/api/v1/messages', { to: `+${phone}`, text: 'From the API', sender_name: 'Bank' }));
     expect(api.status).toBeLessThan(300);
     // The agent's sends above paused the bot.
@@ -146,8 +146,9 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01] agent name for the customer (A
     await q("INSERT INTO scheduled_replies(account_id,conversation_id,channel,created_by_user_id,content,send_at) VALUES($1,$2,'whatsapp',$3,'Later',now() - interval '1 minute')",
       [a.accountId, a.conversationId, agent.userId]);
     await runScheduledReplies(a.accountId);
-    expect(sent.map((body) => (body.text as { body: string }).body)).toEqual(['From the API', 'From the bot', 'Later']);
-    expect(await q("SELECT sender_name FROM messages WHERE account_id=$1 AND content_text=ANY('{From the API,From the bot,Later}') AND sender_name IS NOT NULL", [a.accountId])).toEqual([]);
+    expect(sent.map((body) => (body.text as { body: string }).body)).toEqual(['From the API', 'From the bot', '*Asha*\nLater']);
+    expect(await q("SELECT content_text, sender_name FROM messages WHERE account_id=$1 AND content_text=ANY('{From the API,From the bot,Later}') AND sender_name IS NOT NULL", [a.accountId]))
+      .toEqual([{ content_text: 'Later', sender_name: 'Asha' }]);
   });
 
   it('keeps names apart: by member and by workspace', async () => {
@@ -174,7 +175,7 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01] agent name for the customer (A
     });
 
     it('refuses formatting signs, links, digits, line breaks and other fields, in the route and in the database', async () => {
-      for (const body of [{ customer_name: '*Asha*' }, { customer_name: 'asha.com' }, { customer_name: 'Asha 2' }, { customer_name: 'A\nB' }, { customer_name: 'a'.repeat(41) }, { customer_name: 5 }, {}, [], null,
+      for (const body of [{ customer_name: '*Asha*' }, { customer_name: 'asha2.com' }, { customer_name: 'Asha 2' }, { customer_name: 'A\nB' }, { customer_name: 'a'.repeat(41) }, { customer_name: 5 }, {}, [], null,
         { customer_name: 'Asha', user_id: viewer.userId }])
         expect(await call(putName, agent, 'PUT', NAME_URL, body)).toEqual({ status: 400, body: { error: 'invalid_customer_name', code: 'invalid_customer_name' } });
       for (const bad of ['', 'a'.repeat(41), '*Asha*', 'As_ha', '~', 'A\nB', 'Asha 2']) await expect(choose(bad)).rejects.toThrow(/member_preferences_customer_name_check/);

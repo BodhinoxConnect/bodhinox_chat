@@ -5,7 +5,7 @@
  *
  * One inbox.assignment_alert job is queued in the transaction that assigns, due 30 seconds later: by the trigger
  * queue_assignment_alert (20270413220400) for one chat, by bulk-actions.ts for several. The job, as the member, counts the
- * chats that are still theirs by that very assignment and that they may see, so a quick reassignment tells only the last
+ * open chats that are still theirs by that very assignment and that they may see, so a quick reassignment tells only the last
  * member, once. A repeated job adds nothing (dedupe keys). Fixed text in the member's language: no customer name, number or
  * message is stored, sent or logged.
  */
@@ -19,6 +19,8 @@ import { conversationLink } from './emit';
 
 export const ASSIGNMENT_ALERT_JOB = 'inbox.assignment_alert';
 export const ASSIGNMENT_ALERT_DELAY_SECONDS = 30;
+/** Every part of a bulk action but the last: a slow one is then told by its last part, with the whole number. It counts only when that part gave this member nothing. */
+export const BULK_PART_DELAY_SECONDS = 300;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Far above MAX_BULK_CONVERSATIONS / BULK_CHUNK. */
@@ -55,7 +57,7 @@ export async function queueBulkAssignmentAlert(tx: TenantTransaction, input: {
   if (!teamToolsEnabled() || !conversationIds.length || agentId.toLowerCase() === input.actorUserId.toLowerCase()) return;
   await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at,max_attempts)
     SELECT ${ASSIGNMENT_ALERT_JOB},${accountId}::uuid,${JSON.stringify({ agentId, conversationIds, bulkId, part, parts })}::jsonb || jsonb_build_object('at', now()),
-      ${bulkKey(bulkId, part)},clock_timestamp() + make_interval(secs => ${ASSIGNMENT_ALERT_DELAY_SECONDS}::integer),5
+      ${bulkKey(bulkId, part)},clock_timestamp() + make_interval(secs => ${part === parts - 1 ? ASSIGNMENT_ALERT_DELAY_SECONDS : BULK_PART_DELAY_SECONDS}::integer),5
     WHERE EXISTS (SELECT 1 FROM notification_preferences p WHERE p.account_id=${accountId}::uuid AND p.user_id=${agentId}::uuid
       AND p.event='conversation_assigned' AND (p.email OR p.push))
     ON CONFLICT (dedupe_key) DO NOTHING`;
@@ -85,12 +87,12 @@ export async function runAssignmentAlert(accountId: string, payload: Record<stri
       if (assignments.some((other) => other.bulk!.part > bulk.part)) return 'later';
     }
     const ids = assignments.flatMap((a) => a.conversationIds), times = assignments.flatMap((a) => a.conversationIds.map(() => a.at));
-    // Still theirs, visible to them (role, channels, custom role), and not given to them again since: that has its own alert, or
+    // Still open and theirs, visible to them (role, channels, custom role), and not given to them again since: that has its own alert, or
     // none when they took the chat themselves.
     const chats = await tx.$queryRaw<{ id: string }[]>`
       SELECT c.id::text AS id FROM unnest(${ids}::uuid[], ${times}::text[]) AS given(id, at)
       JOIN conversations c ON c.account_id=${accountId}::uuid AND c.id=given.id
-      WHERE c.assigned_agent_id=${agentId}::uuid AND ${conversationVisible('c')}
+      WHERE c.assigned_agent_id=${agentId}::uuid AND c.status<>'closed' AND ${conversationVisible('c')}
         AND NOT EXISTS (SELECT 1 FROM conversation_handling_events e WHERE e.account_id=c.account_id AND e.conversation_id=c.id
           AND e.kind='assigned' AND e.to_user_id=${agentId}::uuid AND e.created_at > given.at::timestamptz)`;
     if (!chats.length) return 'stale';

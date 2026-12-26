@@ -16,6 +16,7 @@ import { GET, POST } from './route';
 const q = async <T = Record<string, unknown>>(sql: string, values: unknown[] = []) => (await fixtureOwnerPool().query(sql, values)).rows as T[];
 const URL = '/api/account/invitations';
 const TO = 'new.person@customer.example';
+const SHORT = 'n•••@customer.example';
 type Mail = { from: string; to: { name: string; address: string }; subject: string; text: string };
 
 describe.skipIf(!fixtureDatabaseUrls())('[TEN-01] invite by email (A03 202, real database)', { timeout: 120_000 }, () => {
@@ -34,6 +35,7 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01] invite by email (A03 202, real
   const invites = (account = a.accountId) => q('SELECT token_hash, role, label FROM account_invitations WHERE account_id=$1 ORDER BY created_at', [account]);
   const budgetKey = (span: 'hour' | 'day', account: string) =>
     rateLimitStorageKey(`invite-email:${span}:${account}`, RATE_LIMITS[span === 'hour' ? 'inviteEmailHour' : 'inviteEmailDay'].windowMs);
+  const recipientKey = (address: string) => rateLimitStorageKey(`invite-email:to:${address}`, RATE_LIMITS.inviteEmailRecipient.windowMs);
   const used = (span: 'hour' | 'day', attempts: number, account = a.accountId) => q(`INSERT INTO auth_rate_limits(key,attempts,reset_at) VALUES($1,$2,now() + interval '30 minutes')
     ON CONFLICT (key) DO UPDATE SET attempts=EXCLUDED.attempts, reset_at=EXCLUDED.reset_at`, [budgetKey(span, account), attempts]);
 
@@ -50,7 +52,7 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01] invite by email (A03 202, real
     logs.length = 0;
     for (const level of ['log', 'info', 'warn', 'error', 'debug'] as const) vi.spyOn(console, level).mockImplementation((...args: unknown[]) => { logs.push(args); });
     await q('DELETE FROM account_invitations WHERE account_id=ANY($1::uuid[])', [[a.accountId, b.accountId]]);
-    await q('DELETE FROM auth_rate_limits WHERE key=ANY($1::text[])', [[...[a, b].flatMap((t) => [budgetKey('hour', t.accountId), budgetKey('day', t.accountId)]),
+    await q('DELETE FROM auth_rate_limits WHERE key=ANY($1::text[])', [[...[a, b].flatMap((t) => [budgetKey('hour', t.accountId), budgetKey('day', t.accountId)]), recipientKey(TO),
       ...[owner, admin, b.users.admin].map((u) => rateLimitStorageKey(`admin:inviteCreate:${u.userId}`, RATE_LIMITS.adminAction.windowMs))]]);
     await q('UPDATE accounts SET name=$2, default_language=NULL, is_demo=false WHERE id=$1', [a.accountId, 'Asha Store']);
   });
@@ -64,10 +66,11 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01] invite by email (A03 202, real
     await disconnectDatabases();
   }, 60_000);
 
-  it('saves the invite, sends one email with the link, role, workspace and end date, and names the invite by the address', async () => {
+  it('saves the invite, sends one email with the link, role, workspace and end date, and names the invite by the shortened address', async () => {
     const res = await invite({ send_to_email: ` ${TO} ` });
-    expect(res).toMatchObject({ status: 201, body: { email: { sent: true }, expiresInDays: 7, invitation: { role: 'agent', label: TO } } });
-    expect(await invites()).toEqual([{ token_hash: hashInviteToken(res.body.token), role: 'agent', label: TO }]);
+    expect(res).toMatchObject({ status: 201, body: { email: { sent: true }, expiresInDays: 7, invitation: { role: 'agent', label: SHORT } } });
+    expect(await invites()).toEqual([{ token_hash: hashInviteToken(res.body.token), role: 'agent', label: SHORT }]);
+    expect(JSON.stringify(await q('SELECT to_jsonb(i) AS row FROM account_invitations i WHERE account_id=$1', [a.accountId]))).not.toContain(TO);
     const [mail] = mails();
     expect(mails()).toHaveLength(1);
     expect(mail).toMatchObject({ from: 'Bodhinox <no-reply@example.invalid>', to: { name: '', address: TO }, subject: 'Invitation to join "Asha Store" on Bodhinox Connect' });
@@ -77,7 +80,7 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01] invite by email (A03 202, real
     expect(mail).not.toHaveProperty('html');
     // A label stays as typed; the list has it, never the link.
     await invite({ send_to_email: TO, label: 'Ravi' });
-    expect((await list()).invitations.map((i: { label: string }) => i.label).sort()).toEqual(['Ravi', TO]);
+    expect((await list()).invitations.map((i: { label: string }) => i.label).sort()).toEqual(['Ravi', SHORT]);
     expect(await q('SELECT 1 FROM jobs WHERE tenant_id=$1 AND payload::text LIKE $2', [a.accountId, '%join%'])).toEqual([]);
   });
 
@@ -139,6 +142,20 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01] invite by email (A03 202, real
     expect([mails().length, (await invites()).length]).toEqual([3, 6]);
     // Another workspace has its own count.
     expect((await invite({ send_to_email: TO }, b.users.admin)).body.email).toEqual({ sent: true });
+  });
+
+  it('sends at most 3 in a day to one address, from all workspaces together, in any case', async () => {
+    for (const [user, to] of [[admin, TO], [b.users.admin, TO.toUpperCase()], [owner, 'New.Person@Customer.example']] as const)
+      expect((await invite({ send_to_email: to }, user)).body.email).toEqual({ sent: true });
+    for (const user of [admin, b.users.admin]) {
+      const res = await invite({ send_to_email: TO }, user);
+      expect(res).toMatchObject({ status: 201, body: { email: { sent: false, code: 'limit' }, url: expect.stringContaining('/join/') } });
+    }
+    expect(mails()).toHaveLength(3);
+    expect((await invite({ send_to_email: 'other@customer.example' })).body.email).toEqual({ sent: true });
+    // The count is kept under a hash.
+    expect(JSON.stringify(await q('SELECT key FROM auth_rate_limits')).toLowerCase()).not.toContain(TO);
+    expect(await q('SELECT attempts FROM auth_rate_limits WHERE key=$1', [recipientKey(TO)])).toEqual([{ attempts: 4 }]);
   });
 
   it('sends at most 50 in a day', async () => {

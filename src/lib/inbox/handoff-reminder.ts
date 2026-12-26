@@ -2,6 +2,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { notifyHandoffUnassigned } from '@/lib/notifications/emit';
 import { readInboxSettings } from './inbox-settings';
+import { routedContactOwner } from './owner-route';
 import { notSpamSql } from './spam/config';
 
 /**
@@ -19,10 +20,17 @@ import { notSpamSql } from './spam/config';
  * reminds the team once if the chat is still open, unassigned, unanswered by a
  * person and paused by this handoff. No re-queue: exactly one reminder per handoff.
  *
+ * A03 (233): while new chats go to the contact's owner and this contact has one, the routing that follows the hand-off usually
+ * gives them the chat. The alert then waits HANDOFF_ROUTING_SECONDS in a job of the same type (payload `alert`) and goes out only
+ * if nobody has the chat by then.
+ *
  * Logs ids only, never the contact name, title or body.
  */
 
 export const HANDOFF_REMINDER_JOB = 'inbox.handoff_reminder';
+
+/** Longer than the burst wait of an AI answer and the routing after it. */
+export const HANDOFF_ROUTING_SECONDS = 30;
 
 export interface HandoffReminderPayload {
   conversationId: string;
@@ -36,12 +44,12 @@ const isHandoffAt = (value: unknown): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= 40 && Number.isFinite(Date.parse(value));
 
 /**
- * Alert the team about an unassigned handoff and queue its one reminder. Never
- * throws: a failure is logged with the conversation id only and returns 'skipped'.
+ * Alert the team about an unassigned handoff and queue its one reminder. `routed`: called from the waiting job. Otherwise
+ * never throws: a failure is logged with the conversation id only and returns 'skipped'.
  */
 export async function alertHandoffUnassigned(input: {
   accountId: string; conversationId: string; contactId: string; handoffAt: string;
-}): Promise<'alerted' | 'skipped'> {
+}, routed = false): Promise<'alerted' | 'waiting' | 'skipped'> {
   if (!isUuid(input.accountId) || !isUuid(input.conversationId) || !isUuid(input.contactId) || !isHandoffAt(input.handoffAt)) {
     return 'skipped';
   }
@@ -51,8 +59,16 @@ export async function alertHandoffUnassigned(input: {
       const rows = await tx.$queryRaw<{ id: string }[]>`
         SELECT id::text AS id FROM conversations
         WHERE account_id=${input.accountId}::uuid AND id=${input.conversationId}::uuid AND contact_id=${input.contactId}::uuid
-          AND ai_handoff_at=${handoffAt} AND assigned_agent_id IS NULL AND bot_paused AND ai_autoreply_disabled ${notSpamSql('conversations')}`;
+          AND ai_handoff_at=${handoffAt} AND assigned_agent_id IS NULL AND NOT (${routed} AND status='closed') AND bot_paused AND ai_autoreply_disabled ${notSpamSql('conversations')}`;
       if (!rows.length) return 'skipped' as const;
+      if (!routed && await routedContactOwner(tx, input.accountId, input.conversationId)) {
+        const payload = { conversationId: input.conversationId, contactId: input.contactId, handoffAt: input.handoffAt, alert: true };
+        await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at,max_attempts)
+          VALUES(${HANDOFF_REMINDER_JOB},${input.accountId}::uuid,${JSON.stringify(payload)}::jsonb,
+            ${`handoff-alert:${input.conversationId}:${handoffAt.getTime()}`},now() + make_interval(secs => ${HANDOFF_ROUTING_SECONDS}::integer),3)
+          ON CONFLICT(dedupe_key) DO NOTHING`;
+        return 'waiting' as const;
+      }
       await notifyHandoffUnassigned(tx, { ...input, reminder: false });
       const settings = await readInboxSettings(tx, input.accountId);
       const minutes = settings.handoff_reminder_minutes;
@@ -66,7 +82,9 @@ export async function alertHandoffUnassigned(input: {
       }
       return 'alerted' as const;
     }, getWorkerPrisma());
-  } catch {
+  } catch (error) {
+    // In its own job a failure is retried; nobody else would tell the team.
+    if (routed) throw error;
     console.error('[notifications] handoff alert failed', { conversationId: input.conversationId });
     return 'skipped';
   }
@@ -87,8 +105,10 @@ export function parseHandoffReminderPayload(payload: Record<string, unknown>): H
  * the workspace set the reminder to 0 after it was queued. Database errors
  * propagate so the job retries; the notification dedupe key makes a retry a no-op.
  */
-export async function runHandoffReminder(accountId: string, raw: Record<string, unknown>): Promise<'reminded' | 'stale' | 'off'> {
+export async function runHandoffReminder(accountId: string, raw: Record<string, unknown>): Promise<'reminded' | 'stale' | 'off' | 'alerted' | 'skipped' | 'waiting'> {
   const job = parseHandoffReminderPayload(raw);
+  // The first alert, held back while routing could still give the chat to the contact's owner.
+  if (raw.alert === true) return alertHandoffUnassigned({ accountId, ...job, contactId: String(raw.contactId) }, true);
   const handoffAt = new Date(job.handoffAt);
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
     const rows = await tx.$queryRaw<{

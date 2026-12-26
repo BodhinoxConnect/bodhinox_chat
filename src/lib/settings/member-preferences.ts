@@ -210,17 +210,20 @@ export interface CustomerName {
   sent_name: string | null;
 }
 
-/** The name customers see for this member. A stored name that breaks the rules counts as none. */
+/** The name customers see for this member; none for somebody who is no member. A stored name that breaks the rules counts as none. */
+export async function customerNameIn(tx: TenantTransaction, accountId: string, userId: string): Promise<CustomerName> {
+  const [row] = await tx.$queryRaw<{ customer_name: string | null; full_name: string | null; shown: boolean | null }[]>`
+    SELECT (SELECT customer_name FROM member_preferences WHERE account_id=${accountId}::uuid AND user_id=${userId}::uuid) AS customer_name,
+      (SELECT full_name FROM profiles WHERE user_id=${userId}::uuid) AS full_name,
+      (SELECT show_agent_name FROM workspace_inbox_settings WHERE account_id=${accountId}::uuid) AS shown
+    FROM account_memberships WHERE account_id=${accountId}::uuid AND user_id=${userId}::uuid`;
+  const customer_name = parseCustomerName(row?.customer_name), fallback_name = fallbackCustomerName(row?.full_name), shown = row?.shown === true;
+  return { customer_name, fallback_name, shown, sent_name: shown ? customer_name ?? fallback_name : null };
+}
+
 export async function getCustomerName(context: TenantContext): Promise<CustomerName> {
   const member = own(context);
-  return withTenant(member, async (tx) => {
-    const [row] = await tx.$queryRaw<{ customer_name: string | null; full_name: string | null; shown: boolean | null }[]>`
-      SELECT (SELECT customer_name FROM member_preferences WHERE account_id=${member.accountId}::uuid AND user_id=${member.userId}::uuid) AS customer_name,
-        (SELECT full_name FROM profiles WHERE user_id=${member.userId}::uuid) AS full_name,
-        (SELECT show_agent_name FROM workspace_inbox_settings WHERE account_id=${member.accountId}::uuid) AS shown`;
-    const customer_name = parseCustomerName(row?.customer_name), fallback_name = fallbackCustomerName(row?.full_name), shown = row?.shown === true;
-    return { customer_name, fallback_name, shown, sent_name: shown ? customer_name ?? fallback_name : null };
-  });
+  return withTenant(member, (tx) => customerNameIn(tx, member.accountId, member.userId));
 }
 
 /** Store the member's own name for customers (already validated by parseCustomerName); null goes back to the fallback. */

@@ -27,7 +27,7 @@
 //        unavailable | limit | failed; the invite is valid either way.
 //        400 invalid_email: nothing is created. The answer never says
 //        whether the address has an account. An empty label becomes
-//        the address.
+//        the shortened address ("a•••@example.com").
 // ============================================================
 
 import { NextResponse } from "next/server";
@@ -39,7 +39,7 @@ import {
   inviteExpiresAt,
   inviteUrl,
 } from "@/lib/auth/invitations";
-import { inviteEmailAvailable, inviteEmailEnabled, parseInviteAddress, sendInviteEmail } from "@/lib/auth/invite-email";
+import { inviteEmailAvailable, inviteEmailEnabled, parseInviteAddress, sendInviteEmail, shortInviteAddress } from "@/lib/auth/invite-email";
 import { isAccountRole } from "@/lib/auth/roles";
 import {
   checkRateLimit,
@@ -246,7 +246,8 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
-    label ??= sendTo?.slice(0, MAX_LABEL_LEN) ?? null;
+    // Never the whole address: the label stays for as long as the invite is kept.
+    label ??= sendTo ? shortInviteAddress(sendTo).slice(0, MAX_LABEL_LEN) : null;
 
     const { token, hash } = generateInviteToken();
 
