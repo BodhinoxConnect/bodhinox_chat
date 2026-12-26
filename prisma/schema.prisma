@@ -759,7 +759,7 @@ model flows {
   @@unique([account_id, id])
 }
 
-/// A06 (20270413230000): the switch for keyword replies and the order of flows (src/lib/flows/settings.ts); no row = the defaults.
+/// A06 (20270414200000): the switch for keyword replies and the order of flows (src/lib/flows/settings.ts); no row = the defaults.
 model automation_settings {
   account_id String @db.Uuid @id @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   keyword_replies_off Boolean @default(false)
@@ -2012,7 +2012,7 @@ model member_preferences {
   inbox_layout Json? @db.JsonB
   /// A03 (20270413221100): the name customers see for this member, 1 to 40 characters (src/lib/inbox/customer-name.ts); NULL = the first word of the profile name.
   customer_name String?
-  /// A06 (20270413230100): the flows this member starred, at most 100 (src/lib/flows/settings.ts).
+  /// A06 (20270414200100): the flows this member starred, at most 100 (src/lib/flows/settings.ts).
   favourite_flows String[] @db.Uuid @default([])
   @@id([account_id, user_id])
 }

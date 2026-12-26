@@ -5,7 +5,7 @@
 --   flow_order                  the flows in the order they are asked, first first; it counts only inside one kind of trigger.
 --                               Ids of flows that are gone are ignored when reading and dropped at the next change.
 -- Members read, admins write, the worker only reads, nobody deletes. A new table: no existing row is touched.
--- If this fails (lock timeout), nothing is applied: prisma migrate resolve --rolled-back 20270413230000_automation_settings, then deploy again.
+-- If this fails (lock timeout), nothing is applied: prisma migrate resolve --rolled-back 20270414200000_automation_settings, then deploy again.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 

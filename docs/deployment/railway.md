@@ -2798,7 +2798,7 @@ Repeated and paused scheduled messages, and reminders on one message or by email
 
 One switch for keyword replies, own order of flows and favourite flows, server side (A06 123 and 135): three additive migrations and one new variable, `FLOW_MANAGE_TOOLS_ENABLED`, default off. No new worker job.
 
-- **Migrations:** `20270413230000_automation_settings` (a new table, one row for each workspace that uses it), `20270413230100_member_favourite_flows` (one column on `member_preferences`, constant default, no rewrite) and `20270413230200_member_favourite_flows_validate` (its check). Each waits at most 5 seconds for its lock. If one fails, its header has the command.
+- **Migrations:** `20270414200000_automation_settings` (a new table, one row for each workspace that uses it), `20270414200100_member_favourite_flows` (one column on `member_preferences`, constant default, no rewrite) and `20270414200200_member_favourite_flows_validate` (its check). Each waits at most 5 seconds for its lock. If one fails, its header has the command.
 - **Off (default):** the same flow answers with the same messages as before; the settings are not read.
 - **Turning it on:** `FLOW_MANAGE_TOOLS_ENABLED=true` (exactly) on Bodhinox-Worker first, restart, then on Bodhinox-Web. The other way round an admin could stop keyword replies while the worker still sends them.
 - **Check:** in a test workspace stop keyword replies and write a flow's keyword: the default reply or the AI answers. Switch them on again and put the younger of two flows with the same keyword first: it answers the next message.
