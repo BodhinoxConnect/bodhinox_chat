@@ -212,6 +212,7 @@
     "shopFiles": "Archivos",
     "shopBlog": "Blog",
     "analyticsCustom": "Mis paneles",
+    "analyticsSpend": "Gasto",
     "callHistory": "Historial de llamadas"
   },
   "Header": {
@@ -21191,6 +21192,10 @@
         "custom": {
           "title": "Mis paneles",
           "description": "Crea tus propios gráficos con tus cifras."
+        },
+        "spend": {
+          "title": "Gasto",
+          "description": "Lo que costó WhatsApp en Meta."
         }
       },
       "overview": {
@@ -21613,6 +21618,52 @@
     },
     "openRecords": "Abrir {name}",
     "openRecordsLabel": "Abrir los registros de {chart}",
+    "spend": {
+      "cost": "Importe en Meta",
+      "charged": "Mensajes cobrados",
+      "free": "Mensajes gratuitos",
+      "approximate": "Informado por Meta, aproximado. Tu factura puede ser distinta.",
+      "lastRead": "Última lectura: {time}.",
+      "notKnown": "Sin datos",
+      "unpriced": "{count, plural, one {# mensaje sin importe} many {# mensajes sin importe} other {# mensajes sin importe}}",
+      "partner": "Meta no da importes para cuentas facturadas a través de un socio. Solo se cuentan los mensajes.",
+      "unread": "{count, plural, one {# día de este período aún no se ha leído.} many {# días de este período aún no se han leído.} other {# días de este período aún no se han leído.}} Los días anteriores se añaden mes a mes, hasta un año atrás.",
+      "cutOff": "La respuesta de Meta quedó cortada en estos días, así que sus cifras son demasiado bajas: {days}",
+      "numbersCutOff": "El reparto por número está incompleto en estos días: {days}",
+      "numbersUnread": "{count, plural, one {# día aún no está repartido por número.} many {# días aún no están repartidos por número.} other {# días aún no están repartidos por número.}} Sus mensajes están en \"Sin número\".",
+      "ownNumbers": "Solo se cuentan los números de este espacio de trabajo, no toda la cuenta de WhatsApp.",
+      "monthsTitle": "Por mes",
+      "month": "Mes",
+      "incomplete": "Incompleto",
+      "countriesTitle": "Por país",
+      "country": "País",
+      "categoriesTitle": "Por categoría",
+      "numbersTitle": "Por número",
+      "numbersSub": "Las líneas suman el total. \"Sin número\" es lo que Meta informa aparte de tus números de aquí.",
+      "number": "Número",
+      "noNumber": "Sin número",
+      "empty": "No hay cifras de Meta en este período",
+      "emptyHint": "Las cifras de Meta llegan una vez al día después de conectar un número.",
+      "estimateTitle": "Estimación antes de enviar",
+      "estimateSub": "Lo que se esperaba que costaran las campañas a los precios de lista de Meta, por meses completos. No forma parte de los importes de arriba.",
+      "estimate": "Estimación",
+      "messages": "Mensajes",
+      "noListPrice": "{count, plural, one {# mensaje no tenía precio de lista} many {# mensajes no tenían precio de lista} other {# mensajes no tenían precio de lista}}",
+      "aiTitle": "Créditos de IA",
+      "aiSub": "Créditos para la IA en Bodhinox. No forman parte del gasto de WhatsApp.",
+      "aiUsed": "Usados en {month}",
+      "aiPack": "Paquete comprado el {date}",
+      "aiLeft": "Quedan {left} de {credits}",
+      "footnote": "Los días y meses son los de Meta, en la zona horaria de tu cuenta de WhatsApp. Meta te cobra directamente, así que Bodhinox no guarda crédito de WhatsApp.",
+      "noAccess": "Solo los propietarios y administradores pueden ver lo que costó WhatsApp",
+      "day": "Día",
+      "type": "Cobrado o gratuito",
+      "typeCharged": "Cobrado",
+      "typeFree": "Gratuito",
+      "currency": "Moneda",
+      "downloadFailed": "No se pudo crear el archivo. Inténtalo de nuevo.",
+      "tooLong": "Este período tiene demasiadas líneas para un archivo. Elige uno más corto."
+    },
     "messageCosts": {
       "title": "Costes de mensajes",
       "sub": "Lo que te cuestan tus mensajes de WhatsApp en Meta",

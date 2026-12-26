@@ -212,6 +212,7 @@
     "shopFiles": "파일",
     "shopBlog": "블로그",
     "analyticsCustom": "내 대시보드",
+    "analyticsSpend": "지출",
     "callHistory": "통화 기록"
   },
   "Header": {
@@ -21191,6 +21192,10 @@
         "custom": {
           "title": "내 대시보드",
           "description": "내 수치로 원하는 차트를 직접 만드세요."
+        },
+        "spend": {
+          "title": "지출",
+          "description": "Meta에서 발생한 WhatsApp 비용입니다."
         }
       },
       "overview": {
@@ -21613,6 +21618,52 @@
     },
     "openRecords": "{name} 열기",
     "openRecordsLabel": "{chart}의 기록 열기",
+    "spend": {
+      "cost": "Meta 금액",
+      "charged": "유료 메시지",
+      "free": "무료 메시지",
+      "approximate": "Meta가 보고한 대략적인 금액입니다. 청구서와 다를 수 있습니다.",
+      "lastRead": "마지막으로 읽은 시각: {time}.",
+      "notKnown": "알 수 없음",
+      "unpriced": "{count, plural, other {금액이 없는 메시지 #개}}",
+      "partner": "파트너를 통해 청구되는 계정에는 Meta가 금액을 제공하지 않습니다. 메시지 수만 표시됩니다.",
+      "unread": "{count, plural, other {이 기간 중 #일을 아직 읽지 않았습니다.}} 이전 날짜는 최대 1년 전까지 한 달씩 추가됩니다.",
+      "cutOff": "다음 날짜는 Meta의 응답이 잘려 수치가 실제보다 낮습니다: {days}",
+      "numbersCutOff": "다음 날짜는 번호별 구분이 완전하지 않습니다: {days}",
+      "numbersUnread": "{count, plural, other {#일은 아직 번호별로 나뉘지 않았습니다.}} 해당 메시지는 \"번호 없음\"에 있습니다.",
+      "ownNumbers": "WhatsApp 계정 전체가 아니라 이 워크스페이스의 번호만 집계합니다.",
+      "monthsTitle": "월별",
+      "month": "월",
+      "incomplete": "불완전",
+      "countriesTitle": "국가별",
+      "country": "국가",
+      "categoriesTitle": "카테고리별",
+      "numbersTitle": "번호별",
+      "numbersSub": "각 줄을 더하면 합계가 됩니다. \"번호 없음\"은 여기에 있는 번호 외에 Meta가 보고한 수치입니다.",
+      "number": "번호",
+      "noNumber": "번호 없음",
+      "empty": "이 기간에 Meta 수치가 없습니다",
+      "emptyHint": "번호를 연결하면 Meta 수치가 하루에 한 번 도착합니다.",
+      "estimateTitle": "발송 전 예상 비용",
+      "estimateSub": "Meta 정가 기준으로 캠페인에 예상된 비용이며 월 단위입니다. 위 금액에 포함되지 않습니다.",
+      "estimate": "예상 비용",
+      "messages": "메시지",
+      "noListPrice": "{count, plural, other {정가가 없는 메시지 #개}}",
+      "aiTitle": "AI 크레딧",
+      "aiSub": "Bodhinox의 AI용 크레딧입니다. WhatsApp 지출에 포함되지 않습니다.",
+      "aiUsed": "{month} 사용량",
+      "aiPack": "{date}에 구매한 팩",
+      "aiLeft": "{credits} 중 {left} 남음",
+      "footnote": "날짜와 월은 WhatsApp 계정의 시간대를 따르는 Meta 기준입니다. Meta가 직접 청구하므로 Bodhinox에는 WhatsApp 크레딧이 없습니다.",
+      "noAccess": "WhatsApp 비용은 소유자와 관리자만 볼 수 있습니다",
+      "day": "날짜",
+      "type": "유료 또는 무료",
+      "typeCharged": "유료",
+      "typeFree": "무료",
+      "currency": "통화",
+      "downloadFailed": "파일을 만들지 못했습니다. 다시 시도하세요.",
+      "tooLong": "이 기간은 파일 하나에 담기에 줄이 너무 많습니다. 더 짧은 기간을 선택하세요."
+    },
     "messageCosts": {
       "title": "메시지 비용",
       "sub": "Meta에서 WhatsApp 메시지에 드는 비용",

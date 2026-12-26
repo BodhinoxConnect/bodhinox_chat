@@ -212,6 +212,7 @@
     "shopFiles": "Files",
     "shopBlog": "Blog",
     "analyticsCustom": "My dashboards",
+    "analyticsSpend": "Spend",
     "callHistory": "Call history"
   },
   "Header": {
@@ -21191,6 +21192,10 @@
         "custom": {
           "title": "My dashboards",
           "description": "Build your own charts from your figures."
+        },
+        "spend": {
+          "title": "Spend",
+          "description": "What WhatsApp cost at Meta."
         }
       },
       "overview": {
@@ -21613,6 +21618,52 @@
     },
     "openRecords": "Open {name}",
     "openRecordsLabel": "Open the records behind {chart}",
+    "spend": {
+      "cost": "Amount at Meta",
+      "charged": "Charged messages",
+      "free": "Free messages",
+      "approximate": "Reported by Meta, approximate. Your invoice can differ.",
+      "lastRead": "Last read on {time}.",
+      "notKnown": "Not known",
+      "unpriced": "{count, plural, one {# message without an amount} other {# messages without an amount}}",
+      "partner": "Meta gives no amounts for accounts billed through a partner. Only the messages are counted.",
+      "unread": "{count, plural, one {# day of this period is not read yet.} other {# days of this period are not read yet.}} Older days are added month by month, up to one year back.",
+      "cutOff": "Meta's answer was cut off for these days, so their figures are too low: {days}",
+      "numbersCutOff": "The split by number is incomplete for these days: {days}",
+      "numbersUnread": "{count, plural, one {# day is not split by number yet.} other {# days are not split by number yet.}} Its messages are under \"Without a number\".",
+      "ownNumbers": "Only the numbers in this workspace are counted, not the whole WhatsApp account.",
+      "monthsTitle": "By month",
+      "month": "Month",
+      "incomplete": "Incomplete",
+      "countriesTitle": "By country",
+      "country": "Country",
+      "categoriesTitle": "By category",
+      "numbersTitle": "By number",
+      "numbersSub": "The lines add up to the total. \"Without a number\" is what Meta reports beyond your numbers here.",
+      "number": "Number",
+      "noNumber": "Without a number",
+      "empty": "No figures from Meta in this period",
+      "emptyHint": "Meta's figures arrive once a day after a number is connected.",
+      "estimateTitle": "Estimate before sending",
+      "estimateSub": "What campaigns were expected to cost at Meta's list prices, for whole months. Not part of the amounts above.",
+      "estimate": "Estimate",
+      "messages": "Messages",
+      "noListPrice": "{count, plural, one {# message had no list price} other {# messages had no list price}}",
+      "aiTitle": "AI credits",
+      "aiSub": "Credits for AI in Bodhinox. Not part of WhatsApp spend.",
+      "aiUsed": "Used in {month}",
+      "aiPack": "Pack bought on {date}",
+      "aiLeft": "{left} of {credits} left",
+      "footnote": "Days and months are Meta's, in the time zone of your WhatsApp account. Meta charges you directly, so Bodhinox holds no WhatsApp credit.",
+      "noAccess": "Only owners and admins can see what WhatsApp cost",
+      "day": "Day",
+      "type": "Charged or free",
+      "typeCharged": "Charged",
+      "typeFree": "Free",
+      "currency": "Currency",
+      "downloadFailed": "The file could not be made. Try again.",
+      "tooLong": "This period has too many lines for one file. Choose a shorter one."
+    },
     "messageCosts": {
       "title": "Message costs",
       "sub": "What your WhatsApp messages cost at Meta",

@@ -18,6 +18,12 @@ import type { MessageCostSummary } from '@/lib/analytics/message-costs';
 
 const KNOWN_CATEGORIES = new Set(['marketing', 'marketing_lite', 'utility', 'authentication', 'authentication_international', 'service', 'referral_conversion']);
 
+/** Meta's pricing category in the reader's language; one we do not know stays as Meta sent it. */
+export function useCostCategoryName() {
+  const t = useTranslations('Analytics.messageCosts');
+  return (category: string) => (KNOWN_CATEGORIES.has(category) ? t(`categories.${category}`) : category);
+}
+
 /** `query`: the header's range. */
 export function MessageCostsCard({ query }: { query: string }) {
   const t = useTranslations('Analytics.messageCosts');
@@ -29,7 +35,7 @@ export function MessageCostsCard({ query }: { query: string }) {
   const from = report.data && costs?.firstDay && costs.firstDay > report.data.range.startDay ? costs.firstDay : null;
   const n = (v: number) => format.number(v);
   const money = (cost: number | null, currency: string | null) => (cost === null || !currency ? t('costNotReported') : formatMajor(cost, currency, locale));
-  const categoryName = (c: string) => (KNOWN_CATEGORIES.has(c) ? t(`categories.${c}`) : c);
+  const categoryName = useCostCategoryName();
   const freeTotal = costs ? costs.free.customerService + costs.free.entryPoint + costs.free.other : 0;
 
   return (

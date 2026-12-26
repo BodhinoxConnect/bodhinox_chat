@@ -86,7 +86,7 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
   const isAdmin = useCan('edit-settings');
   // Until the channel state loads (or if it cannot), the sections assume WhatsApp, the no-row default.
   const { isOpen } = useAreaAccess();
-  const sections = openSections(buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true, tickets: channels?.tickets === true }), isOpen);
+  const sections = openSections(buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true, tickets: channels?.tickets === true, spend: channels?.spendReport === true }), isOpen);
   const current = sectionFor(pathname, sections);
   const addChannel = addChannelPrompt(channels, isAdmin);
   const groups = sidebarGroups(sections);

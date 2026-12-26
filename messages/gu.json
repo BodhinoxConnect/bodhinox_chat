@@ -212,6 +212,7 @@
     "shopFiles": "ફાઇલો",
     "shopBlog": "બ્લોગ",
     "analyticsCustom": "મારા ડેશબોર્ડ",
+    "analyticsSpend": "ખર્ચ",
     "callHistory": "કૉલનો ઇતિહાસ"
   },
   "Header": {
@@ -19572,6 +19573,10 @@
         "custom": {
           "title": "મારાં ડેશબોર્ડ",
           "description": "તમારા આંકડામાંથી તમારા પોતાના ચાર્ટ બનાવો."
+        },
+        "spend": {
+          "title": "ખર્ચ",
+          "description": "Meta પર WhatsApp નો ખર્ચ."
         }
       },
       "overview": {
@@ -19994,6 +19999,52 @@
     },
     "openRecords": "{name} ખોલો",
     "openRecordsLabel": "{chart} પાછળના રેકોર્ડ ખોલો",
+    "spend": {
+      "cost": "Meta પરની રકમ",
+      "charged": "ચાર્જવાળા મેસેજ",
+      "free": "મફત મેસેજ",
+      "approximate": "Meta એ આપેલી, અંદાજિત. તમારું ઇન્વૉઇસ અલગ હોઈ શકે.",
+      "lastRead": "છેલ્લે {time} એ વાંચ્યું.",
+      "notKnown": "ખબર નથી",
+      "unpriced": "{count, plural, one {# મેસેજની રકમ નથી} other {# મેસેજની રકમ નથી}}",
+      "partner": "જે ખાતાંનું બિલ પાર્ટનર મારફતે આવે છે તેના માટે Meta રકમ આપતું નથી. ફક્ત મેસેજ ગણાય છે.",
+      "unread": "{count, plural, one {આ સમયનો # દિવસ હજી વંચાયો નથી.} other {આ સમયના # દિવસ હજી વંચાયા નથી.}} જૂના દિવસો મહિને મહિને ઉમેરાય છે, એક વર્ષ પાછળ સુધી.",
+      "cutOff": "આ દિવસો માટે Meta નો જવાબ અધૂરો રહ્યો, તેથી આંકડા ઓછા છે: {days}",
+      "numbersCutOff": "આ દિવસો માટે નંબર પ્રમાણે વહેંચણી અધૂરી છે: {days}",
+      "numbersUnread": "{count, plural, one {# દિવસ હજી નંબર પ્રમાણે વહેંચાયો નથી.} other {# દિવસ હજી નંબર પ્રમાણે વહેંચાયા નથી.}} તેના મેસેજ \"નંબર વગર\" માં છે.",
+      "ownNumbers": "ફક્ત આ વર્કસ્પેસના નંબર ગણાય છે, આખું WhatsApp ખાતું નહીં.",
+      "monthsTitle": "મહિના પ્રમાણે",
+      "month": "મહિનો",
+      "incomplete": "અધૂરું",
+      "countriesTitle": "દેશ પ્રમાણે",
+      "country": "દેશ",
+      "categoriesTitle": "કેટેગરી પ્રમાણે",
+      "numbersTitle": "નંબર પ્રમાણે",
+      "numbersSub": "બધી લાઇનોનો સરવાળો કુલ થાય છે. \"નંબર વગર\" એટલે અહીંના તમારા નંબરો સિવાય Meta જે જણાવે છે તે.",
+      "number": "નંબર",
+      "noNumber": "નંબર વગર",
+      "empty": "આ સમયમાં Meta ના આંકડા નથી",
+      "emptyHint": "નંબર કનેક્ટ થયા પછી Meta ના આંકડા દિવસમાં એક વાર આવે છે.",
+      "estimateTitle": "મોકલતાં પહેલાંનો અંદાજ",
+      "estimateSub": "Meta ની લિસ્ટ કિંમતે કેમ્પેઇનનો અંદાજિત ખર્ચ, આખા મહિનાઓ માટે. ઉપરની રકમનો ભાગ નથી.",
+      "estimate": "અંદાજ",
+      "messages": "મેસેજ",
+      "noListPrice": "{count, plural, one {# મેસેજની લિસ્ટ કિંમત નહોતી} other {# મેસેજની લિસ્ટ કિંમત નહોતી}}",
+      "aiTitle": "AI ક્રેડિટ",
+      "aiSub": "Bodhinox માં AI માટેની ક્રેડિટ. WhatsApp ખર્ચનો ભાગ નથી.",
+      "aiUsed": "{month} માં વપરાઈ",
+      "aiPack": "{date} એ ખરીદેલું પેક",
+      "aiLeft": "{credits} માંથી {left} બાકી",
+      "footnote": "દિવસો અને મહિના Meta ના છે, તમારા WhatsApp ખાતાના ટાઇમ ઝોનમાં. Meta સીધો તમારી પાસેથી ચાર્જ લે છે, તેથી Bodhinox માં WhatsApp ક્રેડિટ નથી.",
+      "noAccess": "WhatsApp નો ખર્ચ ફક્ત ઓનર અને એડમિન જોઈ શકે છે",
+      "day": "દિવસ",
+      "type": "ચાર્જ કે મફત",
+      "typeCharged": "ચાર્જ",
+      "typeFree": "મફત",
+      "currency": "ચલણ",
+      "downloadFailed": "ફાઇલ બની શકી નહીં. ફરી પ્રયાસ કરો.",
+      "tooLong": "આ સમયમાં એક ફાઇલ માટે ઘણી બધી લાઇનો છે. ટૂંકો સમય પસંદ કરો."
+    },
     "messageCosts": {
       "title": "મેસેજ ખર્ચ",
       "sub": "તમારા WhatsApp મેસેજનો Meta પર શું ખર્ચ થાય છે",
