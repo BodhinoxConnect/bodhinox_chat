@@ -21,6 +21,8 @@ export const WOO_VARIATION_PAGES = 5;
 
 /** One product as the platform sent it, reduced to what the catalogue stores. */
 export interface SourceVariant {
+  /** The platform's own id, digits only. A simple WooCommerce product is its own variant. */
+  sourceId: string;
   sku: string | null;
   /** Fallback SKU when the platform has none (stable per variant, so a replay matches it). */
   fallbackSku: string;
@@ -109,8 +111,8 @@ function cleanOptions(pairs: [string, string][]): Record<string, string> {
 
 // ------------------------------------------------------------ Shopify
 
-export const SHOPIFY_QUERY = `query ProductsPage($first: Int!, $after: String, $variants: Int!) {
-  products(first: $first, after: $after, sortKey: ID) {
+export const SHOPIFY_QUERY = `query ProductsPage($first: Int!, $after: String, $variants: Int!, $query: String) {
+  products(first: $first, after: $after, sortKey: ID, query: $query) {
     pageInfo { hasNextPage endCursor }
     nodes {
       id title descriptionHtml vendor productType tags
@@ -123,25 +125,56 @@ export const SHOPIFY_QUERY = `query ProductsPage($first: Int!, $after: String, $
   }
 }`;
 
-export function shopifyRequestBody(cursor: string | null): string {
-  return JSON.stringify({ query: SHOPIFY_QUERY, variables: { first: SHOPIFY_PAGE, after: cursor, variants: SHOPIFY_VARIANTS } });
+export function shopifyRequestBody(cursor: string | null, query?: string): string {
+  return JSON.stringify({ query: SHOPIFY_QUERY, variables: { first: SHOPIFY_PAGE, after: cursor, variants: SHOPIFY_VARIANTS, ...(query ? { query } : {}) } });
+}
+
+/** What the sync reads: everything but archived products, or of those only what changed after `since`. Shopify lists active products only when nothing is said. */
+export function shopifySyncQuery(since: Date | null): string {
+  return `status:active,draft,unlisted${since ? ` updated_at:>'${since.toISOString().slice(0, 19)}Z'` : ''}`;
+}
+
+/** Are these products still in the store? Whatever their status: an archived one is. */
+export function shopifyExistsBody(ids: readonly string[]): string {
+  return JSON.stringify({ query: 'query ProductsThere($ids: [ID!]!) { nodes(ids: $ids) { id } }', variables: { ids: ids.map((id) => `gid://shopify/Product/${id}`) } });
+}
+
+/** The ids of shopifyExistsBody that are still there; null when Shopify throttled. Anything but one entry per id is refused. */
+export function parseShopifyExists(body: string, asked: number): Set<string> | null {
+  const json = shopifyJson(body);
+  if (json === null) return null;
+  const nodes = rec(json.data).nodes;
+  if (!Array.isArray(nodes) || nodes.length !== asked) throw new PlatformError('bad_response');
+  return new Set(nodes.flatMap((n) => numericTail(str(rec(n).id) ?? '') ?? []));
 }
 
 export interface ShopifyPage { products: SourceProduct[]; next: string | null; throttled: boolean }
 
-/** A GraphQL response body to products and the next cursor. Throws PlatformError for a refusal that no retry fixes. */
-export function parseShopifyPage(body: string): ShopifyPage {
+/** A GraphQL answer without errors; null when Shopify throttled. Throws PlatformError for a refusal that no retry fixes. */
+function shopifyJson(body: string): Record<string, unknown> | null {
   let json: Record<string, unknown>;
   try { json = rec(JSON.parse(body)); } catch { throw new PlatformError('bad_response'); }
   const errors = arr(json.errors).map(rec);
   if (errors.length) {
     const codes = errors.map((e) => String(rec(e.extensions).code ?? ''));
-    if (codes.includes('THROTTLED')) return { products: [], next: null, throttled: true };
+    if (codes.includes('THROTTLED')) return null;
     if (codes.includes('ACCESS_DENIED')) throw new PlatformError('scope_missing');
     throw new PlatformError('bad_response');
   }
+  return json;
+}
+
+/**
+ * A GraphQL response body to products and the next cursor. `whole` (the sync) refuses an answer that does not say for certain what it
+ * holds: read as "no more products" it would make an incomplete run look complete.
+ */
+export function parseShopifyPage(body: string, whole = false): ShopifyPage {
+  const json = shopifyJson(body);
+  if (json === null) return { products: [], next: null, throttled: true };
   const products = rec(rec(json.data).products);
   const info = rec(products.pageInfo);
+  if (whole && (!Array.isArray(products.nodes) || products.nodes.some((n) => !mapShopifyProduct(n)) || typeof info.hasNextPage !== 'boolean'
+    || (info.hasNextPage && !str(info.endCursor)))) throw new PlatformError('bad_response');
   const next = info.hasNextPage === true && typeof info.endCursor === 'string' && info.endCursor ? info.endCursor : null;
   return { products: arr(products.nodes).map(mapShopifyProduct).filter((p): p is SourceProduct => p !== null), next, throttled: false };
 }
@@ -158,6 +191,7 @@ export function mapShopifyProduct(node: unknown): SourceProduct | null {
     const qty = typeof v.inventoryQuantity === 'number' && Number.isFinite(v.inventoryQuantity) ? Math.max(0, Math.trunc(v.inventoryQuantity)) : null;
     const sku = str(v.sku)?.trim() ?? '';
     return [{
+      sourceId: vid,
       sku: sku || null,
       fallbackSku: `SHOPIFY-${vid}`,
       options: cleanOptions(arr(v.selectedOptions).map(rec).map((o) => [str(o.name) ?? '', str(o.value) ?? ''])),
@@ -181,8 +215,14 @@ export function mapShopifyProduct(node: unknown): SourceProduct | null {
 // ------------------------------------------------------------ WooCommerce
 
 /** The REST URL of a products page. `storeUrl` is a registered https store URL. */
-export function wooProductsUrl(storeUrl: string, page: number): string {
-  return `${storeUrl.replace(/\/+$/, '')}/wp-json/wc/v3/products?per_page=${WOO_PAGE}&page=${page}&orderby=id&order=asc&status=any`;
+export function wooProductsUrl(storeUrl: string, page: number, since: Date | null = null): string {
+  // Without an offset: older WooCommerce versions turn one into the shop's local time and then compare it with UTC.
+  const changed = since ? `&modified_after=${encodeURIComponent(since.toISOString().slice(0, 19))}&dates_are_gmt=true` : '';
+  return `${storeUrl.replace(/\/+$/, '')}/wp-json/wc/v3/products?per_page=${WOO_PAGE}&page=${page}&orderby=id&order=asc&status=any${changed}`;
+}
+/** Are these products still in the store? One in the bin is not. */
+export function wooExistsUrl(storeUrl: string, ids: readonly string[]): string {
+  return `${storeUrl.replace(/\/+$/, '')}/wp-json/wc/v3/products?per_page=100&status=any&_fields=id&include=${ids.join(',')}`;
 }
 export function wooVariationsUrl(storeUrl: string, productId: string, page: number): string {
   return `${storeUrl.replace(/\/+$/, '')}/wp-json/wc/v3/products/${encodeURIComponent(productId)}/variations?per_page=${WOO_VARIATIONS_PAGE}&page=${page}`;
@@ -213,6 +253,7 @@ function wooVariant(parentId: string, id: string | null, v: Record<string, unkno
   const manage = v.manage_stock === true || v.manage_stock === 'parent';
   const qty = typeof v.stock_quantity === 'number' ? Math.max(0, Math.trunc(v.stock_quantity)) : null;
   return {
+    sourceId: id ?? parentId,
     sku: str(v.sku)?.trim() || null,
     fallbackSku: parentIsVariation && id ? `WOO-${parentId}-${id}` : `WOO-${parentId}`,
     options: cleanOptions(options),
@@ -265,6 +306,9 @@ export interface ImportRowsInput { product: SourceProduct; rows: ImportRow[]; ro
 
 export interface MappedProduct { rows: ImportRow[]; errors: RowError[]; skipped: boolean }
 
+/** The SKU a variant gets here: the platform's when it is usable, else a stable one of our own. */
+export const variantSku = (v: SourceVariant): string => (v.sku && SKU.test(v.sku) ? v.sku : v.fallbackSku);
+
 /**
  * A source product to import rows (one per variant), all numbered `firstRow` (the product's place in the import, which is what an error shows). A variant without a
  * usable SKU gets a stable synthetic one. The product-level fields ride on the first row. A product
@@ -281,7 +325,7 @@ export function toImportRows(p: SourceProduct, firstRow: number, currency: strin
   const used = new Set<string>();
   for (const v of p.variants) {
     const rowNumber = firstRow;
-    const sku = v.sku && SKU.test(v.sku) ? v.sku : v.fallbackSku;
+    const sku = variantSku(v);
     if (!SKU.test(sku) || used.has(sku)) { errors.push({ row: rowNumber, field: 'sku', code: used.has(sku) ? 'duplicate_sku' : 'invalid' }); continue; }
     const out: ImportRow = { rowNumber, sku };
     let ok = true;
@@ -297,7 +341,7 @@ export function toImportRows(p: SourceProduct, firstRow: number, currency: strin
     }
     if (!ok) continue;
     if (out.priceMinor === undefined) { errors.push({ row: rowNumber, field: 'price', code: 'required' }); continue; }
-    if (out.compareAtMinor !== undefined && out.compareAtMinor <= out.priceMinor) delete out.compareAtMinor;
+    if (out.compareAtMinor != null && out.compareAtMinor <= out.priceMinor) delete out.compareAtMinor;
     if (Object.keys(v.options).length) out.options = v.options;
     if (v.tracked !== null) {
       out.trackInventory = v.tracked;

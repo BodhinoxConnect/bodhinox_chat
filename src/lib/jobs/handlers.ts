@@ -196,6 +196,9 @@ export async function scheduleWork() {
   // B02: renew the access of quiet Shopify stores before it ends, and (SHOPIFY_EXPIRING_TOKENS_ENABLED) exchange lasting tokens.
   await import('@/lib/integrations/shopify/token-upkeep').then((m) => m.scheduleShopifyTokenUpkeep())
     .catch(() => console.error('[worker] shopify token upkeep scheduling failed'));
+  // Backlog 333: hourly product reads per store with the sync on; nothing while PRODUCT_SYNC_ENABLED is off.
+  await import('@/lib/commerce/catalogue/product-sync-schedule').then((m) => m.scheduleProductSyncs())
+    .catch(() => console.error('[worker] product sync scheduling failed'));
   // Instagram AI comment replies: every 5 minutes per workspace with AI comment work; nothing while Instagram or AI is off.
   await import('@/lib/instagram/ai-comments').then((m) => m.scheduleAiCommentSweeps())
     .catch(() => console.error('[worker] instagram ai comment scheduling failed'));
