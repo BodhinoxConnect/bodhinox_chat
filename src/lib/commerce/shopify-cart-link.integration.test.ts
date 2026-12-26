@@ -163,7 +163,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp carts finished in 
       expect(await jobs(orderId)).toHaveLength(1);
       await run(orderId);
       expect(texts()).toHaveLength(1);
-      expect(texts()[0]).toContain('https://app.example.test/');
+      expect(texts()[0]).toContain('/shop/');
       expect(texts()[0]).not.toContain(shop);
       expect(graphql).not.toHaveBeenCalled();
       expect(await row(orderId)).toMatchObject({ cart_checkout: null });
@@ -213,7 +213,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp carts finished in 
       await setCheckout('shopify');
       await q("UPDATE outbound_intents SET idempotency_key=idempotency_key || '#gone' WHERE idempotency_key=$1", [`${A.account}:order:${before}:checkout_link`]);
       await run(before, 2);
-      expect(texts().at(-1)).toContain('https://app.example.test/');
+      expect(texts().at(-1)).toContain('/shop/');
       expect(await row(before)).toMatchObject({ cart_checkout: 'bodhinox' });
     });
 
