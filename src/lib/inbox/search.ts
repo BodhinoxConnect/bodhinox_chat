@@ -3,11 +3,13 @@ import type { TenantTransaction } from '@/lib/db/tenant';
 import type { AccountRole } from '@/lib/auth/roles';
 import { getT } from '@/lib/i18n/translate';
 import { voiceTranscriptsEnabled } from '@/lib/ai/transcribe/flag';
+import { isMaskedCustomMember } from '@/lib/auth/session-cache';
 import { displayPhone, shouldMask } from './masking';
 import { MAX_MESSAGE_SEARCH_LENGTH, messageSearchVector, normalizeMessageSearch, transcriptSearchVector } from './message-search';
 import { containsSnippet, SNIPPET_END, SNIPPET_START } from './search-snippet';
 import { conversationVisibleSql, visibilityRestricted } from './inbox-scope';
 import { hideMessagesEnabled } from './hidden-message';
+import { assertConversationVisible } from './labels';
 
 /**
  * Inbox message search (GET /api/inbox/search). Three modes:
@@ -32,6 +34,8 @@ export const MAX_INBOX_SEARCH_LIMIT = 50;
 /** Per-user budget. Search is read-only but each call can scan an account's messages. */
 export const INBOX_SEARCH_RATE_LIMIT = { limit: 30, windowMs: 60_000 } as const;
 const STATEMENT_TIMEOUT_MS = 5_000;
+/** A search inside one chat counts its matches up to this many (`total_capped` says there are more). */
+export const MAX_CHAT_SEARCH_TOTAL = 1_000;
 const MIN_FULLTEXT_CHARS = 3;
 const MIN_PHONE_DIGITS = 4;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -41,6 +45,8 @@ export const INBOX_SEARCH_CHANNELS = ['whatsapp', 'instagram'] as const;
 export type InboxSearchChannel = (typeof INBOX_SEARCH_CHANNELS)[number];
 
 export interface InboxSearchFilters {
+  /** Search inside this chat only (A01). One the member may not see is a LabelError not_found (404). */
+  conversationId?: string;
   whatsappConfigId?: string;
   /** The conversation's Instagram account (matched inside the workspace, so another workspace's id finds nothing). */
   instagramAccountId?: string;
@@ -56,7 +62,8 @@ export interface InboxSearchFilters {
 export interface InboxSearchInput {
   query: string;
   filters: InboxSearchFilters;
-  cursor?: { createdAt: Date; id: string };
+  /** createdAt: UTC text with microseconds, as created_at stores them. */
+  cursor?: { createdAt: string; id: string };
   limit: number;
 }
 
@@ -74,6 +81,9 @@ export interface InboxSearchResult {
   results: InboxSearchHit[];
   next_cursor: string | null;
   mode: InboxSearchMode;
+  /** Search inside one chat, first page only: how many messages match, at most MAX_CHAT_SEARCH_TOTAL. */
+  total?: number;
+  total_capped?: boolean;
 }
 
 export interface InboxSearchContext {
@@ -88,18 +98,21 @@ export class InboxSearchError extends Error {
 
 const t = getT('Api.inboxSearch');
 
-export function encodeSearchCursor(createdAt: Date, id: string): string {
-  return Buffer.from(JSON.stringify([createdAt.toISOString(), id])).toString('base64url');
+const STAMP = /^[12]\d{3}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$/;
+
+/** `createdAt`: UTC text as in STAMP. A Date would cut it to milliseconds and the next page would skip hits. */
+export function encodeSearchCursor(createdAt: string, id: string): string {
+  return Buffer.from(JSON.stringify([createdAt, id])).toString('base64url');
 }
 
-export function decodeSearchCursor(value: string): { createdAt: Date; id: string } | null {
+export function decodeSearchCursor(value: string): { createdAt: string; id: string } | null {
   try {
     const parsed: unknown = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
     if (!Array.isArray(parsed) || parsed.length !== 2) return null;
     const [at, id] = parsed;
-    if (typeof at !== 'string' || typeof id !== 'string' || !uuid.test(id)) return null;
-    const createdAt = new Date(at);
-    return Number.isNaN(createdAt.getTime()) ? null : { createdAt, id };
+    if (typeof at !== 'string' || typeof id !== 'string' || !uuid.test(id) || !STAMP.test(at)) return null;
+    // A date that does not exist (31 February) throws or comes back as another one.
+    return new Date(at).toISOString().startsWith(at.slice(0, 19)) ? { createdAt: at, id } : null;
   } catch {
     return null;
   }
@@ -137,6 +150,11 @@ export function parseInboxSearchParams(params: URLSearchParams, userId: string):
   if (!query) throw new InboxSearchError(t('queryRequired'));
 
   const filters: InboxSearchFilters = {};
+  const conversation = params.get('conversation_id');
+  if (conversation) {
+    if (!uuid.test(conversation)) throw new InboxSearchError('invalid_request');
+    filters.conversationId = conversation;
+  }
   const number = params.get('whatsapp_config_id');
   if (number) {
     if (!uuid.test(number)) throw new InboxSearchError(t('invalidNumber'));
@@ -188,6 +206,7 @@ interface Row {
   message_id: string;
   conversation_id: string;
   created_at: Date;
+  cursor_at: string;
   snippet: string | null;
   content_text: string | null;
   contact_name: string | null;
@@ -199,12 +218,14 @@ export async function searchInboxMessages(
   ctx: InboxSearchContext,
   input: InboxSearchInput,
 ): Promise<InboxSearchResult> {
+  const chat = input.filters.conversationId;
+  if (chat) await assertConversationVisible(tx, ctx.accountId, chat);
   await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(STATEMENT_TIMEOUT_MS)}, true)`;
   const membership = await tx.$queryRaw<{ mask_phone_numbers: boolean }[]>`
     SELECT mask_phone_numbers FROM account_memberships
     WHERE account_id = ${ctx.accountId}::uuid AND user_id = ${ctx.userId}::uuid`;
   // No membership row should be impossible behind a live session; fail closed to masked.
-  const mask = membership.length === 0 || shouldMask(ctx.role, membership[0]);
+  const mask = membership.length === 0 || shouldMask(ctx.role, membership[0]) || isMaskedCustomMember(ctx.accountId, ctx.userId);
 
   const mode = searchModeFor(input.query);
   const digits = mode === 'phone' ? phoneQueryDigits(input.query)! : null;
@@ -219,7 +240,8 @@ export async function searchInboxMessages(
   let match: Prisma.Sql;
   if (mode === 'fulltext') {
     match = Prisma.sql`${messageSearchVector('m')} @@ websearch_to_tsquery('simple', ${input.query})`;
-  } else if (mode === 'contains' || mask) {
+  } else if (mode === 'contains' || mask || chat) {
+    // Inside one chat the contact's number is no match: every hit is a message that holds the text.
     match = Prisma.sql`m.content_text ILIKE ${likePattern(input.query)}`;
   } else {
     match = Prisma.sql`(m.content_text ILIKE ${likePattern(input.query)}
@@ -233,6 +255,7 @@ export async function searchInboxMessages(
 
   const { filters } = input;
   const conditions: Prisma.Sql[] = [Prisma.sql`m.account_id = ${ctx.accountId}::uuid`, Prisma.sql`m.created_at IS NOT NULL`, match];
+  if (chat) conditions.push(Prisma.sql`m.conversation_id = ${chat}::uuid`);
   if (filters.whatsappConfigId) conditions.push(Prisma.sql`c.whatsapp_config_id = ${filters.whatsappConfigId}::uuid`);
   if (filters.instagramAccountId) conditions.push(Prisma.sql`c.instagram_account_id = ${filters.instagramAccountId}::uuid`);
   if (filters.channel) conditions.push(Prisma.sql`c.channel = ${filters.channel}`);
@@ -249,6 +272,11 @@ export async function searchInboxMessages(
   // Stage 5: a restricted agent finds only messages of conversations they may see.
   if (visibilityRestricted(ctx.role)) conditions.push(Prisma.raw(conversationVisibleSql('c')));
   if (input.cursor) conditions.push(Prisma.sql`(m.created_at, m.id) < (${input.cursor.createdAt}::timestamptz, ${input.cursor.id}::uuid)`);
+
+  const matched = chat && !input.cursor ? await tx.$queryRaw<{ total: number }[]>`
+    SELECT count(*)::int AS total FROM (SELECT 1 FROM messages m
+      JOIN conversations c ON c.account_id = m.account_id AND c.id = m.conversation_id
+      WHERE ${Prisma.join(conditions, ' AND ')} LIMIT ${MAX_CHAT_SEARCH_TOTAL + 1}) hits` : null;
 
   const snippet = mode === 'fulltext'
     ? Prisma.sql`ts_headline('simple', translate(COALESCE(h.content_text, ''), ${SNIPPET_START + SNIPPET_END}, ''),
@@ -273,6 +301,7 @@ export async function searchInboxMessages(
       LIMIT ${input.limit + 1}
     )
     SELECT h.id AS message_id, h.conversation_id, h.created_at, ${snippet} AS snippet,
+      to_char(h.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at,
       CASE WHEN ${mode === 'fulltext'} THEN NULL ELSE h.content_text END AS content_text,
       h.contact_name, h.contact_phone
     FROM hits h
@@ -282,7 +311,8 @@ export async function searchInboxMessages(
   const last = page[page.length - 1];
   return {
     mode,
-    next_cursor: rows.length > input.limit && last ? encodeSearchCursor(last.created_at, last.message_id) : null,
+    ...(matched ? { total: Math.min(matched[0].total, MAX_CHAT_SEARCH_TOTAL), total_capped: matched[0].total > MAX_CHAT_SEARCH_TOTAL } : {}),
+    next_cursor: rows.length > input.limit && last ? encodeSearchCursor(last.cursor_at, last.message_id) : null,
     results: page.map((row) => ({
       message_id: row.message_id,
       conversation_id: row.conversation_id,

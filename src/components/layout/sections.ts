@@ -162,6 +162,18 @@ export function buildSections(enabled: readonly Channel[] | null | undefined, op
   return sections;
 }
 
+/**
+ * The sections a member with a custom role may open (v3.2-a): a closed page's tab is left out, and a section with an
+ * open tab left starts at that one (Leads without deals opens Tasks). `isOpen` comes from useAreaAccess.
+ */
+export function openSections(sections: Section[], isOpen: (href: string) => boolean): Section[] {
+  return sections.flatMap((section) => {
+    const tabs = section.tabs.filter((tab) => isOpen(tab.href));
+    const href = isOpen(section.href) ? section.href : tabs[0]?.href;
+    return href ? [{ ...section, href, tabs }] : [];
+  });
+}
+
 /** The sidebar's quiet groups (Settings sits apart at the bottom). A null label is the unlabelled top group. */
 const SIDEBAR_GROUPS: { labelKey: string | null; ids: SectionId[] }[] = [
   { labelKey: null, ids: ['home', 'inbox', 'contacts'] },

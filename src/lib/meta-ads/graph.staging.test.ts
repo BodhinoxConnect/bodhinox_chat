@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createCampaign, listAdAccounts, postCapiEvents, subscribePageLeadgen, updateAdObject, uploadAdVideo } from './graph';
+import { createCampaign, listAdAccounts, postCapiEvents, updateAdObject, uploadAdVideo } from './graph';
+import { subscribePage } from '@/lib/instagram/graph';
 import { StagingSendRefusedError } from '@/lib/runtime/staging-guard';
 
 // v1.1-a: in staging no Meta Ads write (campaign, ad, status change, conversion event, upload) reaches Meta.
@@ -30,7 +31,7 @@ describe('Meta Ads in staging', () => {
   it('still reads, and still subscribes a Page to lead webhooks', async () => {
     vi.stubEnv('APP_ENV', 'staging');
     await listAdAccounts(TOKEN);
-    await subscribePageLeadgen('123456', TOKEN);
+    await subscribePage('123456', TOKEN, ['leadgen']);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 

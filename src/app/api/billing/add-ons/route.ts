@@ -1,4 +1,4 @@
-// /api/billing/add-ons — workspace admins only.
+// /api/billing/add-ons — workspace admins with the 'settings.billing' permission only.
 //   GET                       the configured packs, priced for this workspace's billing interval, and its add-ons
 //   POST { kind, quantity?, packs? }  buy packs (quantity names the pack; required when the kind has several),
 //                             charged on the subscription's next invoice
@@ -28,8 +28,8 @@ async function requireAdmin(request: Request, mutation: boolean) {
   const session = await requireSession(request);
   if (mutation) await assertMutation(request, session);
   if (!hasMinRole(session.role, 'admin')) throw new ForbiddenError('Billing requires an admin role');
-  // Buying or stopping add-ons also needs the 'settings.billing' permission (a workspace may take it from admins).
-  if (mutation) await requirePermission({ accountId: session.accountId, userId: session.userId, role: session.role }, 'settings.billing');
+  // A workspace may take billing from its admins: then they neither see nor change it.
+  await requirePermission({ accountId: session.accountId, userId: session.userId, role: session.role }, 'settings.billing');
   return session;
 }
 

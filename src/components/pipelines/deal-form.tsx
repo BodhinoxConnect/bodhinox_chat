@@ -17,6 +17,7 @@ import { createClient } from "@/lib/data/client";
 import { authFetch } from "@/lib/auth/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useCan } from "@/hooks/use-can";
+import { useAreaAccess } from "@/hooks/use-area";
 import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
 import { LeadTasks } from "@/components/tasks/lead-tasks";
 import { LEAD_TASKS_LIMIT } from "@/components/tasks/use-lead-tasks";
@@ -135,7 +136,10 @@ export function DealForm({
   const { accountId, defaultCurrency, user } = useAuth();
   const canWrite = useCan("send-messages");
   const isAdmin = useCan("edit-settings");
-  const tasksOn = useWorkspaceChannels().data?.tasks === true;
+  const { isOpen } = useAreaAccess();
+  const canTask = useCan("send-messages", "tasks");
+  const canPay = useCan("send-messages", "shop");
+  const tasksOn = useWorkspaceChannels().data?.tasks === true && isOpen("/tasks");
   // The open tasks listed here; the card's badge is refreshed on close only, so unsaved fields are never reset.
   const openTasks = useRef<number | null>(null);
   const countTasks = useCallback((count: number | null) => { openTasks.current = count; }, []);
@@ -605,7 +609,7 @@ export function DealForm({
                 readOnly={readOnly}
                 onChange={(day) => { setExpectedCloseDate(day); if (editing) void saveField("expected_close_date", day); }}
               />
-              {deal && canWrite && (
+              {deal && canWrite && canPay && (
                 <div className={rowClass}>
                   <span className={rowLabel}>{ts("paymentLink")}</span>
                   <Button type="button" size="sm" variant="ghost" className="text-primary" onClick={() => setLinkOpen(true)}>
@@ -676,7 +680,7 @@ export function DealForm({
             {deal && tasksOn && (
               <section className="space-y-2" aria-labelledby="deal-tasks">
                 <h3 id="deal-tasks" className={labelClass}>{t("tasks")}</h3>
-                <LeadTasks key={deal.id} filter={{ dealId: deal.id }} link={{ deal_id: deal.id }} canWrite={canWrite} onCount={countTasks} />
+                <LeadTasks key={deal.id} filter={{ dealId: deal.id }} link={{ deal_id: deal.id }} canWrite={canTask} onCount={countTasks} />
               </section>
             )}
           </div>

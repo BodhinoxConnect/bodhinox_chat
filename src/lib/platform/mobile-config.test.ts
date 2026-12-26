@@ -115,9 +115,10 @@ describe('mobileConfig', () => {
     expect(await off('admin')).toEqual(['allowed_addresses']);
   });
 
-  it('keeps billing details readable for an admin who may not save them', async () => {
+  it('hides billing details from an admin without the billing permission, never from the owner', async () => {
     h.restrictions = [{ role: 'admin', permission: 'settings.billing' }];
-    expect(await off('admin')).toEqual(['allowed_addresses']);
+    expect(await off('admin')).toEqual(['allowed_addresses', 'billing_details']);
+    expect(await off('owner')).toEqual([]);
   });
 
   it('create_image needs the workspace\'s own key at a provider that makes pictures', async () => {

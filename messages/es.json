@@ -10991,7 +10991,9 @@
         "maskInvalid": "'mask_phone_numbers' debe ser true o false",
         "maskPrivileged": "Los propietarios y administradores siempre ven los números completos",
         "oneChange": "Cambia el rol o la ocultación de números, no ambos a la vez",
-        "notFound": "Miembro no encontrado"
+        "notFound": "Miembro no encontrado",
+        "customRoleNotFound": "Rol no encontrado",
+        "ownerOnly": "Solo el propietario del espacio de trabajo puede hacer esto, porque el rol se basa en administrador"
       },
       "nameMustBeString": "El nombre debe ser un texto",
       "nameEmpty": "El nombre de la cuenta no puede estar vacío",
@@ -11415,6 +11417,7 @@
       "identity_busy": "Hay un flujo en curso en esta conversación; inténtalo cuando termine",
       "state_mismatch": "El inicio de sesión de Instagram caducó; intenta conectar de nuevo",
       "meta_error": "Instagram devolvió un error",
+      "page_busy": "Otro cambio en esta página de Facebook sigue en curso; inténtalo de nuevo en un minuto",
       "delivery_uncertain": "Entrega incierta; revisa Instagram antes de reenviar",
       "catchup_in_progress": "Ya hay otra ejecución en comentarios recientes para esta cuenta de Instagram",
       "catchup_expired": "Esta vista previa caducó; vuelve a revisar los comentarios",
@@ -25131,6 +25134,21 @@
             "not_member": "Esta persona ya no está en el espacio de trabajo.",
             "rate_limited": "Demasiados intentos. Espera un minuto e inténtalo de nuevo."
           }
+        },
+        "removeCustomRole": {
+          "button": "Quitar rol personalizado",
+          "buttonNamed": "Quitar el rol personalizado de {name}",
+          "title": "¿Quitar el rol personalizado de {name}?",
+          "body": "Úsalo solo cuando el propietario lo haya pedido por escrito desde su propia dirección de correo y no pueda hacerlo por sí mismo. La persona pasa a ser un agente u observador normal y se cierra su sesión en este espacio de trabajo. Las áreas que su rol personalizado tenía cerradas pueden volver a abrirse, así que el propietario debe asignar el rol correcto de inmediato. El espacio de trabajo lo ve en su registro de auditoría.",
+          "reason": "Motivo (al menos 10 caracteres)",
+          "cancel": "Cancelar",
+          "done": "Se quitó el rol personalizado. Debe iniciar sesión de nuevo.",
+          "none": "Esta persona no tiene rol personalizado. No cambió nada.",
+          "errors": {
+            "invalid": "Escribe un motivo de entre 10 y 500 caracteres.",
+            "not_member": "Esta persona ya no está en el espacio de trabajo.",
+            "rate_limited": "Demasiados intentos. Espera un minuto e inténtalo de nuevo."
+          }
         }
       },
       "expiredEnded": "El ajuste anterior terminó el {date}. Ya no se aplica; el espacio de trabajo sigue su plan. Elige funciones o límites abajo para crear uno nuevo.",
@@ -27452,6 +27470,7 @@
         "expired": "Este enlace de inicio de sesión caducó. Empieza de nuevo.",
         "failed": "No se pudo conectar con Facebook. Inténtalo de nuevo.",
         "permissionMissing": "Facebook no concedió todos los permisos necesarios. Empieza de nuevo y acéptalos todos.",
+        "pageRefused": "Facebook rechazó este inicio de sesión para la página. Empieza de nuevo con la cuenta de Facebook que conectó Ads y acepta todos los permisos.",
         "alreadyConnected": "Esta cuenta de Instagram ya está conectada a otro espacio de trabajo.",
         "planLimit": "Tu plan no admite otra cuenta de Instagram."
       }
@@ -33537,6 +33556,10 @@
     "title": "La clave de API \"{name}\" caduca pronto",
     "text": "Deja de funcionar en {days, plural, one {# día} other {# días}}. Renuévala en Ajustes, API y webhooks."
   },
+  "NoAccess": {
+    "message": "No tienes acceso a esta página. Consulta al propietario del espacio de trabajo.",
+    "profile": "Abrir tu perfil"
+  },
   "DatePicker": {
     "choose": "Elige una fecha",
     "today": "Hoy",
@@ -33546,5 +33569,93 @@
     "time": "Hora",
     "done": "Listo",
     "anyDate": "Cualquier fecha"
+  },
+  "ChatTools": {
+    "messageOptions": "Opciones del mensaje",
+    "star": "Destacar",
+    "unstar": "Quitar destacado",
+    "starredMark": "Destacado",
+    "starred": "Mensajes destacados",
+    "starredEmpty": "No hay mensajes destacados en este chat",
+    "starredHint": "Solo tú ves tus destacados.",
+    "starFailed": "No se pudo actualizar el destacado. Inténtalo de nuevo.",
+    "copyLink": "Copiar enlace",
+    "linkCopied": "Enlace copiado",
+    "linkCopyFailed": "No se pudo copiar el enlace",
+    "chatUnavailable": "Este chat no está disponible. Puede que se haya eliminado o que no tengas acceso.",
+    "messageUnavailable": "Este mensaje no está disponible. Puede que se haya eliminado u ocultado.",
+    "finding": "Buscando el mensaje…",
+    "stop": "Detener",
+    "search": {
+      "open": "Buscar en este chat",
+      "count": "{index} de {total}",
+      "countCapped": "{index} de {total}+",
+      "none": "Sin resultados. Escribe palabras completas.",
+      "next": "Resultado anterior en el tiempo",
+      "previous": "Resultado más reciente",
+      "close": "Cerrar búsqueda"
+    },
+    "files": {
+      "title": "Archivos",
+      "kinds": "Tipo de archivo",
+      "image": "Fotos",
+      "video": "Vídeos",
+      "document": "Documentos",
+      "audio": "Notas de voz",
+      "search": "Buscar por nombre de archivo",
+      "empty": "Aún no hay nada aquí",
+      "noMatch": "Ningún archivo tiene ese nombre",
+      "showInChat": "Mostrar en el chat"
+    },
+    "forward": {
+      "action": "Reenviar",
+      "title": "Reenviar mensajes",
+      "hint": "Solo aparecen los chats de WhatsApp con la ventana de respuesta abierta.",
+      "effect": "Reenviar cuenta como responder: pausa el bot y te asigna los chats sin responsable.",
+      "search": "Buscar chats",
+      "noChats": "No se encontró ningún chat",
+      "chosen": "{count} de {max} chats",
+      "selected": "{count} de {max} seleccionados",
+      "select": "Seleccionar: {text}",
+      "remove": "Quitar a {name}",
+      "send": "Enviar",
+      "progress": "{sent} de {total} enviados",
+      "done": "Listo",
+      "unclearAdvice": "Puede que algunos mensajes se hayan enviado. Revisa esos chats antes de reenviar otra vez.",
+      "gone": "El mensaje o el chat ya no está disponible",
+      "targetUnsupported": "Este chat no puede recibir mensajes reenviados",
+      "state": {
+        "waiting": "En espera",
+        "sending": "Enviando…",
+        "sent": "Enviado",
+        "failed": "No enviado",
+        "unclear": "Puede que se haya enviado",
+        "not_sent": "Sin intentar"
+      },
+      "refusal": {
+        "hidden": "Los mensajes ocultos no se pueden reenviar",
+        "deleted": "Los mensajes eliminados no se pueden reenviar",
+        "unsupported": "Este tipo de mensaje no se puede reenviar",
+        "file_not_stored": "El archivo ya no está guardado y no se puede reenviar",
+        "sending": "Aún se está enviando"
+      }
+    },
+    "list": {
+      "sort": "Ordenar",
+      "sortedBy": "Orden: {order}",
+      "newest": "Más recientes primero",
+      "oldest": "Más antiguas primero",
+      "waiting": "Más tiempo esperando respuesta",
+      "open": "Más tiempo abiertas",
+      "sortFailed": "No se pudo guardar el orden. Inténtalo de nuevo.",
+      "mute": "Silenciar",
+      "unmute": "Activar sonido",
+      "muted": "Silenciada",
+      "mutedDone": "Silenciada para ti. Las menciones, asignaciones y llamadas te seguirán avisando.",
+      "unmutedDone": "Sonido activado",
+      "unreadForMe": "Marcar como no leída para mí",
+      "unreadMark": "Marcada como no leída para ti",
+      "starredEmpty": "Aún no hay mensajes destacados"
+    }
   }
 }

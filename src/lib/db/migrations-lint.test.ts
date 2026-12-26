@@ -192,7 +192,7 @@ const ONE_TABLE_FROM = "20270221";
  * or user cascades to quick_replies first and then to account_memberships.
  */
 const TWO_TABLES_REVIEWED: Record<string, string[]> = {
-  "20270404100100_quick_replies_owner_fkey": ["quick_replies", "account_memberships"],
+  "20270410130100_quick_replies_owner_fkey": ["quick_replies", "account_memberships"],
 };
 
 export function checksum(sql: string): string {

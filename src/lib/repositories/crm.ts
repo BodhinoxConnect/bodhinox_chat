@@ -98,7 +98,7 @@ export async function validateReferences(
             ? null
             : 'account_id';
       // A limited agent or viewer may not attach a record to a conversation they cannot see.
-      const visible = target.table === 'conversations' && visibilityRestricted(context.role)
+      const visible = target.table === 'conversations' && visibilityRestricted(context.roleFor ? context.roleFor('conversations') ?? 'viewer' : context.role)
         ? ` AND ${conversationVisibleSql('ref')}` : '';
       const text = scope
         ? `SELECT 1 FROM "${target.table}" ref WHERE ref."${reference.column}" = $1::uuid AND ref."${scope}" = $2::uuid${visible} LIMIT 1`

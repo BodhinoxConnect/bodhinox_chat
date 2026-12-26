@@ -12,7 +12,10 @@ const conn = vi.hoisted(() => ({
   saveConnection: vi.fn(), ownerOf: vi.fn(), asWorker: vi.fn(), requireEntitled: vi.fn(), requireRoomUnlessHeld: vi.fn(),
 }));
 vi.mock('./connection', async (original) => ({ ...(await original<typeof import('./connection')>()), ...conn }));
-vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
+vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({ $queryRaw: async () => [] }) }));
+vi.mock('@/lib/db/tenant', () => ({
+  withTenant: async (_ctx: unknown, work: (tx: unknown) => unknown) => work({ $queryRaw: async () => [], $executeRaw: async () => 1 }),
+}));
 
 import { signInstagramState, type InstagramActor } from './connection';
 import { InstagramError } from './errors';
@@ -246,7 +249,8 @@ describe('callback', () => {
       { id: PAGE, name: 'Shop', access_token: PAGE_TOKEN, instagram_business_account: { id: IG_A, username: 'shop' } },
     ] });
     await callback(goodState());
-    const pageCall = fetchMock.mock.calls.find(([url]) => String(url).includes(`/${PAGE}/subscribed_apps`)) as [string, RequestInit];
+    const pageCall = fetchMock.mock.calls.find(([url, init]) => String(url).includes(`/${PAGE}/subscribed_apps`)
+      && (init as RequestInit).method === 'POST') as [string, RequestInit];
     expect(pageCall[1].method).toBe('POST');
     expect(new URL(pageCall[0]).searchParams.get('subscribed_fields')).toBe('feed');
     expect((pageCall[1].headers as Record<string, string>).Authorization).toBe(`Bearer ${PAGE_TOKEN}`);
@@ -277,6 +281,16 @@ describe('callback', () => {
     expect(conn.saveConnection).not.toHaveBeenCalled();
     // The Instagram subscription made a moment earlier is undone.
     expect(fetchMock.mock.calls.some(([url, init]) => String(url).includes(`/${IG_A}/subscribed_apps`) && (init as RequestInit).method === 'DELETE')).toBe(true);
+  });
+
+  it('keeps the subscription of an account this workspace already holds when signing in again fails at the Page', async () => {
+    conn.ownerOf.mockResolvedValue(ACCOUNT);
+    meta({
+      pages: [{ id: PAGE, access_token: PAGE_TOKEN, instagram_business_account: { id: IG_A } }],
+      pageSubscribe: json({ error: { message: 'x', code: 2 } }, 500),
+    });
+    await expect(callback(goodState())).rejects.toBeInstanceOf(InstagramError);
+    expect(fetchMock.mock.calls.some(([, init]) => (init as RequestInit).method === 'DELETE')).toBe(false);
   });
 
   it('seals the token and the shared accounts for a choice when several were shared', async () => {

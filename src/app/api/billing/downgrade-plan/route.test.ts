@@ -76,6 +76,13 @@ describe('/api/billing/downgrade-plan', () => {
     expect(h.saveDowngradeSelection).not.toHaveBeenCalled();
   });
 
+  it("needs the 'settings.billing' permission to see the overview", async () => {
+    h.restricted = true;
+    expect((await GET(new Request('http://localhost/api/billing/downgrade-plan'))).status).toBe(403);
+    expect(h.permissionChecks).toEqual([{ tenant: { accountId: ACCOUNT, userId: USER, role: 'admin' }, permission: 'settings.billing' }]);
+    expect(h.downgradeOverview).not.toHaveBeenCalled();
+  });
+
   it("needs the 'settings.billing' permission to save a choice", async () => {
     h.restricted = true;
     expect((await post({ plan: 'basic', keep: {} })).status).toBe(403);

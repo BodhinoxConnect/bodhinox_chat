@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server';
 
 import { tenantOf } from '@/lib/audience/http';
 import { requireRole } from '@/lib/auth/account';
+import { requireAreaRole } from '@/lib/auth/custom-roles';
 import { exportOrdersCsv } from '@/lib/commerce/order-export';
 import { orderErrorResponse, parseOrderFilters } from '@/lib/commerce/orders';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
@@ -13,6 +14,7 @@ import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 export async function GET(request: Request) {
   try {
     const ctx = await requireRole('admin');
+    requireAreaRole(ctx, 'contacts', 'viewer'); // the file lists customers with their addresses
     const limit = await checkRateLimit(`orders:export:${ctx.userId}`, { limit: 5, windowMs: 60_000 });
     if (!limit.success) return rateLimitResponse(limit);
     const filters = parseOrderFilters(new URL(request.url).searchParams);

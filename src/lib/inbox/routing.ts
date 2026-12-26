@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { hasAdminCustomRole } from '@/lib/auth/custom-roles';
 import { ownerFromAssignment } from '@/lib/contacts/owner-auto';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
@@ -52,10 +53,10 @@ export * from './routing-contract';
 
 export type RoutingErrorCode =
   | 'invalid_name' | 'invalid_conditions' | 'invalid_assignee' | 'invalid_reassign' | 'invalid_order'
-  | 'unknown_tag' | 'unknown_member' | 'unknown_number' | 'unknown_team' | 'unknown_widget' | 'unknown_field' | 'limit' | 'not_found' | 'invalid_capacity';
+  | 'unknown_tag' | 'unknown_member' | 'unknown_number' | 'unknown_team' | 'unknown_widget' | 'unknown_field' | 'limit' | 'not_found' | 'invalid_capacity' | 'owner_only';
 
 export class RoutingRuleError extends Error {
-  constructor(readonly code: RoutingErrorCode, readonly status: 400 | 404 | 409 = 400) {
+  constructor(readonly code: RoutingErrorCode, readonly status: 400 | 403 | 404 | 409 = 400) {
     super(code);
     this.name = 'RoutingRuleError';
   }
@@ -816,8 +817,11 @@ export async function getMemberCapacity(tenant: TenantContext, userId: string): 
  */
 export async function setMemberCapacity(tenant: TenantContext, userId: string, max: number | null): Promise<MemberCapacity> {
   if (!isUuid(userId)) throw new RoutingRuleError('not_found', 404);
-  const updated = await withTenant(tenant, (tx) => tx.$executeRaw`UPDATE account_memberships SET max_open_conversations=${max}::integer
-    WHERE account_id=${tenant.accountId}::uuid AND user_id=${userId}::uuid`);
+  const updated = await withTenant(tenant, async (tx) => {
+    if (tenant.role !== 'owner' && (await hasAdminCustomRole(tx, tenant.accountId, userId))) throw new RoutingRuleError('owner_only', 403);
+    return tx.$executeRaw`UPDATE account_memberships SET max_open_conversations=${max}::integer
+      WHERE account_id=${tenant.accountId}::uuid AND user_id=${userId}::uuid`;
+  });
   if (!updated) throw new RoutingRuleError('not_found', 404);
   return getMemberCapacity(tenant, userId);
 }
