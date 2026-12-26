@@ -80,6 +80,8 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   // Inbox › Working hours is the 'inbox' section (?tab=inbox); its entry is the section itself.
   section('inbox', 'Working hours', ['business hours', 'office hours', 'schedule', 'open', 'closed', 'inbox', 'conversations', 'auto resolve']),
   setting('away-message', 'Away message', 'inbox', ['out of office', 'after hours', 'auto reply', 'closed message'], 'away-message'),
+  // A04: hidden like the cards below while the server does not offer it.
+  setting('wait-reply', 'Holding reply', 'inbox', ['waiting', 'no answer', 'auto reply', 'automatic reply', 'delay', 'nobody online'], 'wait-reply'),
   setting('reply-target', 'Reply-time target', 'inbox', ['sla', 'first reply', 'response time', 'reply time'], 'reply-target'),
   section('assignment', 'Chat assignment', ['assign', 'inbox', 'who gets each chat', 'distribution']),
   setting('routing', 'Routing rules', 'assignment', ['assign', 'round robin', 'distribution', 'route'], 'routing'),
