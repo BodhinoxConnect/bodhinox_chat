@@ -1,4 +1,4 @@
-// GET    /api/integrations/shopify — any member: { configured, store, rules, templates, fields }.
+// GET    /api/integrations/shopify — any member: { configured, store, rules, templates, fields, flow_events }.
 // PATCH  /api/integrations/shopify { marketing_opt_in_only } — admin.
 // DELETE /api/integrations/shopify — admin: uninstalls the app from the store
 //        and stops the Shopify rules. The row is kept (without its token) until
@@ -14,7 +14,8 @@ import { withTenant } from '@/lib/db/tenant';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 import { revokeAccess } from '@/lib/integrations/shopify/admin-api';
 import { shopifyConfig } from '@/lib/integrations/shopify/config';
-import { listRuleTemplates, listShopifyRules } from '@/lib/integrations/shopify/rules';
+import { shopifyStarterFlowsEnabled } from '@/lib/flows/shopify-starters-flag';
+import { listRuleTemplates, listShopifyFlowEvents, listShopifyRules } from '@/lib/integrations/shopify/rules';
 import { getShopifyStore, loadShopifyToken, setMarketingOptInOnly, stopShopifyStore, type ShopifyStorePublic } from '@/lib/integrations/shopify/store';
 import { SHOPIFY_TEMPLATE_FIELDS } from '@/lib/integrations/shopify/webhooks';
 
@@ -37,6 +38,7 @@ export async function GET() {
       store: await getShopifyStore(tx, ctx.accountId),
       rules: await listShopifyRules(tx, ctx.accountId),
       templates: await listRuleTemplates(tx, ctx.accountId),
+      flowEvents: shopifyStarterFlowsEnabled() ? await listShopifyFlowEvents(tx, ctx.accountId) : [],
     }));
     return NextResponse.json({
       configured: shopifyConfig() !== null,
@@ -44,6 +46,7 @@ export async function GET() {
       rules: data.rules,
       templates: data.templates,
       fields: SHOPIFY_TEMPLATE_FIELDS,
+      flow_events: data.flowEvents,
     }, { headers });
   } catch (error) {
     return toErrorResponse(error);

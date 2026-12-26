@@ -51,8 +51,8 @@ export async function handleEventDispatchJob(accountId: string, payload: Record<
     if (event.contact_id && (event.type === 'order.paid' || (event.type === 'order.created' && event.data.status === 'paid')))
       await exitSequencesFor(tx, { accountId, contactId: event.contact_id, reason: 'bought', at: event.occurred_at });
     const conversationId = await whatsappConversation(tx, accountId, event);
-    // These two events write nothing into a WhatsApp chat that is about to be deleted.
-    const chatLeaving = conversationId !== null && isPaymentSwitchEvent(event.type) && await chatBeingDeleted(tx, accountId, conversationId);
+    // These two events and a store's orders write nothing into a WhatsApp chat that is about to be deleted.
+    const chatLeaving = conversationId !== null && (isPaymentSwitchEvent(event.type) || isStoreOrderSource(event.data.source)) && await chatBeingDeleted(tx, accountId, conversationId);
     const orderNumber = externalOrdersEnabled() && event.subject_kind === 'order' ? await visibleOrderNumber(tx, accountId, event) : null;
     return {
       event: orderNumber ? { ...event, data: { ...event.data, order_number: orderNumber } } : event, conversationId, chatLeaving,

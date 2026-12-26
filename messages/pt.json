@@ -7811,7 +7811,8 @@
       },
       "ordersSaved": "Os novos pedidos desta loja aparecem na página Pedidos. Lá eles são somente leitura.",
       "ordersLink": "Ver pedidos",
-      "sendThisMessage": "Enviar esta mensagem"
+      "sendThisMessage": "Enviar esta mensagem",
+      "flowAlsoOn": "Um fluxo ativo também envia mensagem para este evento. Os clientes receberiam as duas. Desative uma delas."
     },
     "workingHours": {
       "title": "Horário de atendimento e mensagem de ausência",
@@ -10128,6 +10129,39 @@
           "humanButton": "Falar com a gente",
           "info": "Você encontra tudo no nosso site. Escreva quando quiser se preferir falar com uma pessoa.",
           "handoffNote": "Pediu para falar com uma pessoa na resposta padrão do WhatsApp."
+        },
+        "shopify_order_created": {
+          "name": "Pedido da Shopify recebido",
+          "description": "Precisa de uma loja Shopify conectada. Envia seu modelo aprovado quando chega um pedido da Shopify.",
+          "businessValue": "Os clientes recebem notícias do pedido pelo WhatsApp e falam com sua equipe com um toque.",
+          "howItWorks": "Primeiro conecte a Shopify em Configurações. Escolha seu modelo aprovado na primeira etapa; sem ele o fluxo não pode ser ativado. Se o modelo tiver os botões \"Onde está meu pedido\" e \"Falar conosco\", o primeiro responde com o número do pedido e o segundo passa a conversa para sua equipe.\nSó recebem os clientes que já têm uma conversa no WhatsApp com você. Enquanto um fluxo espera um toque em uma conversa (até 24 horas), nenhum outro começa ali. Se a mesma mensagem estiver ativada nas configurações da Shopify, desative uma delas.",
+          "note1": "Escolha aqui seu modelo aprovado. Se os botões tiverem outros textos, escolha para cada botão o que acontece depois. Um modelo sem botões é enviado e o fluxo termina.",
+          "trackButton": "Onde está meu pedido",
+          "humanButton": "Falar conosco",
+          "orderInfo": "Nossa loja recebeu seu pedido {order}. Esta conversa não tem dados de rastreamento. Escreva aqui e nossa equipe vai verificar.",
+          "handoffNote": "O cliente pediu para falar sobre o pedido da Shopify {order}."
+        },
+        "shopify_order_paid": {
+          "name": "Pedido da Shopify pago",
+          "description": "Precisa de uma loja Shopify conectada. Envia seu modelo aprovado quando um pedido da Shopify é pago.",
+          "businessValue": "Os clientes recebem notícias do pedido pelo WhatsApp e falam com sua equipe com um toque.",
+          "howItWorks": "Primeiro conecte a Shopify em Configurações. Escolha seu modelo aprovado na primeira etapa; sem ele o fluxo não pode ser ativado. Se o modelo tiver os botões \"Onde está meu pedido\" e \"Falar conosco\", o primeiro responde com o número do pedido e o segundo passa a conversa para sua equipe.\nSó recebem os clientes que já têm uma conversa no WhatsApp com você. Enquanto um fluxo espera um toque em uma conversa (até 24 horas), nenhum outro começa ali. Se a mesma mensagem estiver ativada nas configurações da Shopify, desative uma delas.",
+          "note1": "Escolha aqui seu modelo aprovado. Se os botões tiverem outros textos, escolha para cada botão o que acontece depois. Um modelo sem botões é enviado e o fluxo termina.",
+          "trackButton": "Onde está meu pedido",
+          "humanButton": "Falar conosco",
+          "orderInfo": "Nossa loja recebeu o pagamento do seu pedido {order}. Esta conversa não tem dados de rastreamento. Escreva aqui e nossa equipe vai verificar.",
+          "handoffNote": "O cliente pediu para falar sobre o pedido da Shopify {order}."
+        },
+        "shopify_order_shipped": {
+          "name": "Pedido da Shopify enviado",
+          "description": "Precisa de uma loja Shopify conectada. Envia seu modelo aprovado quando um pedido da Shopify é enviado.",
+          "businessValue": "Os clientes recebem notícias do pedido pelo WhatsApp e falam com sua equipe com um toque.",
+          "howItWorks": "Primeiro conecte a Shopify em Configurações. Escolha seu modelo aprovado na primeira etapa; sem ele o fluxo não pode ser ativado. Se o modelo tiver os botões \"Onde está meu pedido\" e \"Falar conosco\", o primeiro responde com o número do pedido e o segundo passa a conversa para sua equipe.\nSó recebem os clientes que já têm uma conversa no WhatsApp com você. Enquanto um fluxo espera um toque em uma conversa (até 24 horas), nenhum outro começa ali. Se a mesma mensagem estiver ativada nas configurações da Shopify, desative uma delas.",
+          "note1": "Escolha aqui seu modelo aprovado. Se os botões tiverem outros textos, escolha para cada botão o que acontece depois. Um modelo sem botões é enviado e o fluxo termina.",
+          "trackButton": "Onde está meu pedido",
+          "humanButton": "Falar conosco",
+          "orderInfo": "Nossa loja enviou itens do seu pedido {order}. Esta conversa não tem dados de rastreamento. Escreva aqui e nossa equipe vai verificar.",
+          "handoffNote": "O cliente pediu para falar sobre o pedido da Shopify {order}."
         }
       }
     },
@@ -10433,7 +10467,8 @@
       "wordingsTooMany": "Até {max} redações (o texto e mais 4).",
       "wordingEmpty": "A redação {n} está vazia.",
       "wordingTooLong": "A redação {n} passa de {max}.",
-      "wordingsOff": "As redações extras são salvas, mas não enviadas: as redações de DM estão desligadas, então só o primeiro texto é enviado."
+      "wordingsOff": "As redações extras são salvas, mas não enviadas: as redações de DM estão desligadas, então só o primeiro texto é enviado.",
+      "shopifyMessageAlsoOn": "A mensagem para este evento da Shopify também está ativada em Configurações. Os clientes receberiam as duas. Desative uma delas."
     },
     "automations": {
       "needsStep": "automações ativas precisam de pelo menos uma etapa",

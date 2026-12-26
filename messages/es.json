@@ -7811,7 +7811,8 @@
       },
       "ordersSaved": "Los pedidos nuevos de esta tienda aparecen en la página Pedidos. Allí son de solo lectura.",
       "ordersLink": "Ver pedidos",
-      "sendThisMessage": "Enviar este mensaje"
+      "sendThisMessage": "Enviar este mensaje",
+      "flowAlsoOn": "Un flujo activo también envía un mensaje para este evento. Los clientes recibirían los dos. Desactiva uno."
     },
     "workingHours": {
       "title": "Horario de atención y mensaje de ausencia",
@@ -10128,6 +10129,39 @@
           "humanButton": "Hablar con nosotros",
           "info": "Encontrarás todo en nuestra web. Escríbenos cuando quieras si prefieres hablar con una persona.",
           "handoffNote": "Pidió hablar con una persona desde la respuesta predeterminada de WhatsApp."
+        },
+        "shopify_order_created": {
+          "name": "Pedido de Shopify recibido",
+          "description": "Necesita una tienda Shopify conectada. Envía tu plantilla aprobada cuando entra un pedido de Shopify.",
+          "businessValue": "Tus clientes reciben noticias de su pedido por WhatsApp y llegan a tu equipo con un toque.",
+          "howItWorks": "Primero conecta Shopify en Ajustes. Elige tu plantilla aprobada en el primer paso; sin ella el flujo no se puede activar. Si la plantilla tiene los botones «¿Dónde está mi pedido?» y «Hablar con nosotros», el primero responde con el número de pedido y el segundo pasa el chat a tu equipo.\nSolo lo reciben los clientes que ya tienen un chat de WhatsApp contigo. Mientras un flujo espera un toque en un chat (hasta 24 horas), no empieza ningún otro allí. Si el mismo mensaje está activado en los ajustes de Shopify, desactiva uno de los dos.",
+          "note1": "Elige aquí tu plantilla aprobada. Si sus botones tienen otros textos, elige para cada botón qué pasa después. Una plantilla sin botones se envía y el flujo termina.",
+          "trackButton": "¿Dónde está mi pedido?",
+          "humanButton": "Hablar con nosotros",
+          "orderInfo": "Nuestra tienda ha recibido tu pedido {order}. Este chat no tiene datos de seguimiento. Escríbenos aquí y nuestro equipo lo revisará.",
+          "handoffNote": "El cliente pidió hablar sobre el pedido de Shopify {order}."
+        },
+        "shopify_order_paid": {
+          "name": "Pedido de Shopify pagado",
+          "description": "Necesita una tienda Shopify conectada. Envía tu plantilla aprobada cuando se paga un pedido de Shopify.",
+          "businessValue": "Tus clientes reciben noticias de su pedido por WhatsApp y llegan a tu equipo con un toque.",
+          "howItWorks": "Primero conecta Shopify en Ajustes. Elige tu plantilla aprobada en el primer paso; sin ella el flujo no se puede activar. Si la plantilla tiene los botones «¿Dónde está mi pedido?» y «Hablar con nosotros», el primero responde con el número de pedido y el segundo pasa el chat a tu equipo.\nSolo lo reciben los clientes que ya tienen un chat de WhatsApp contigo. Mientras un flujo espera un toque en un chat (hasta 24 horas), no empieza ningún otro allí. Si el mismo mensaje está activado en los ajustes de Shopify, desactiva uno de los dos.",
+          "note1": "Elige aquí tu plantilla aprobada. Si sus botones tienen otros textos, elige para cada botón qué pasa después. Una plantilla sin botones se envía y el flujo termina.",
+          "trackButton": "¿Dónde está mi pedido?",
+          "humanButton": "Hablar con nosotros",
+          "orderInfo": "Nuestra tienda ha recibido el pago de tu pedido {order}. Este chat no tiene datos de seguimiento. Escríbenos aquí y nuestro equipo lo revisará.",
+          "handoffNote": "El cliente pidió hablar sobre el pedido de Shopify {order}."
+        },
+        "shopify_order_shipped": {
+          "name": "Pedido de Shopify enviado",
+          "description": "Necesita una tienda Shopify conectada. Envía tu plantilla aprobada cuando se envía un pedido de Shopify.",
+          "businessValue": "Tus clientes reciben noticias de su pedido por WhatsApp y llegan a tu equipo con un toque.",
+          "howItWorks": "Primero conecta Shopify en Ajustes. Elige tu plantilla aprobada en el primer paso; sin ella el flujo no se puede activar. Si la plantilla tiene los botones «¿Dónde está mi pedido?» y «Hablar con nosotros», el primero responde con el número de pedido y el segundo pasa el chat a tu equipo.\nSolo lo reciben los clientes que ya tienen un chat de WhatsApp contigo. Mientras un flujo espera un toque en un chat (hasta 24 horas), no empieza ningún otro allí. Si el mismo mensaje está activado en los ajustes de Shopify, desactiva uno de los dos.",
+          "note1": "Elige aquí tu plantilla aprobada. Si sus botones tienen otros textos, elige para cada botón qué pasa después. Una plantilla sin botones se envía y el flujo termina.",
+          "trackButton": "¿Dónde está mi pedido?",
+          "humanButton": "Hablar con nosotros",
+          "orderInfo": "Nuestra tienda ha enviado artículos de tu pedido {order}. Este chat no tiene datos de seguimiento. Escríbenos aquí y nuestro equipo lo revisará.",
+          "handoffNote": "El cliente pidió hablar sobre el pedido de Shopify {order}."
         }
       }
     },
@@ -10433,7 +10467,8 @@
       "wordingsTooMany": "Hasta {max} redacciones (el texto y 4 más).",
       "wordingEmpty": "La redacción {n} está vacía.",
       "wordingTooLong": "La redacción {n} supera {max}.",
-      "wordingsOff": "Las redacciones extra se guardan pero no se envían: las redacciones de DM están desactivadas, así que solo se envía el primer texto."
+      "wordingsOff": "Las redacciones extra se guardan pero no se envían: las redacciones de DM están desactivadas, así que solo se envía el primer texto.",
+      "shopifyMessageAlsoOn": "El mensaje para este evento de Shopify también está activado en Ajustes. Los clientes recibirían los dos. Desactiva uno."
     },
     "automations": {
       "needsStep": "las automatizaciones activas necesitan al menos un paso",

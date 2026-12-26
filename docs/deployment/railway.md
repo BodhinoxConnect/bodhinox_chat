@@ -2718,3 +2718,10 @@ Payment reminders in Instagram chats (backlog 352, `b/feat/b01-instagram-reminde
 - **Known limits:** a reminder goes only within 23 hours of the customer's last message, so the second one is often skipped. A link sent from the inbox pauses automated replies in that chat; its reminder goes only once they are resumed within those 23 hours. A customer whose Razorpay payment is still under way when the reminder is due gets none for that link, also when the payment fails later.
 - **Turning it off:** unset it on web first, then on the worker. Reminders still queued end without sending.
 - **Rollback:** unset the variable, then redeploy the previous image; old code ignores the column and closes a queued Instagram reminder without sending. No migration rollback.
+
+Ready-made Shopify order flows (backlog 329 a, `b/feat/b02-shopify-flows`): no migration, no new job type. One new variable.
+- **Behaviour change without the variable:** a rule or flow on a store order no longer writes into a WhatsApp chat that waits to be deleted, and the flow editor no longer says that an event's own variables are not saved.
+- **Turning it on:** `SHOPIFY_STARTER_FLOWS_ENABLED=true` (exactly) on Bodhinox-Web. Store orders must be on first: `EXTERNAL_ORDERS_ENABLED` on web and worker, and `NEXT_PUBLIC_EXTERNAL_ORDERS_ENABLED` in the web build. Read at run time: a restart is enough.
+- **Check:** with a connected test store, make a flow from "Shopify order received", pick an approved template with the buttons "Where is my order" and "Talk to us", set it live, and place an order with the phone number of a contact who has a WhatsApp chat. The template comes once; the first button answers with the order number, the second hands the chat to the team.
+- **Known limits:** a buyer without a WhatsApp chat gets nothing. While a flow waits for a tap in a chat (up to 24 hours), the next order event starts no flow there: a prepaid order's "paid" can fall into that time. The messages in the Shopify settings do not have these two limits.
+- **Turning it off / rollback:** unset it. The three are no longer offered; flows made from them are ordinary flows and keep running.

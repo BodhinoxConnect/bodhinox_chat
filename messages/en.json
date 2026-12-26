@@ -7811,7 +7811,8 @@
       },
       "ordersSaved": "New orders from this store appear on the Orders page. They are read-only there.",
       "ordersLink": "View orders",
-      "sendThisMessage": "Send this message"
+      "sendThisMessage": "Send this message",
+      "flowAlsoOn": "A live flow also sends for this event. Customers would get both. Turn one of them off."
     },
     "workingHours": {
       "title": "Working hours and away message",
@@ -10128,6 +10129,39 @@
           "humanButton": "Talk to us",
           "info": "You'll find everything on our website. Message us any time if you'd like a person.",
           "handoffNote": "Asked for a person from the WhatsApp default reply."
+        },
+        "shopify_order_created": {
+          "name": "Shopify order received",
+          "description": "Needs a connected Shopify store. Sends your approved template when a Shopify order comes in.",
+          "businessValue": "Customers hear about their order on WhatsApp and reach your team with one tap.",
+          "howItWorks": "Connect Shopify in Settings first. Pick your approved template in the first step; the flow cannot go live without it. If the template has the buttons \"Where is my order\" and \"Talk to us\", the first answers with the order number and the second hands the chat to your team.\nOnly customers who already have a WhatsApp chat with you get it. While a flow waits for a tap in a chat (up to 24 hours), no other flow starts there. If the same message is on in the Shopify settings, turn one of them off.",
+          "note1": "Pick your approved template here. If its buttons have other texts, choose for each button what happens next. A template without buttons is sent and the flow ends.",
+          "trackButton": "Where is my order",
+          "humanButton": "Talk to us",
+          "orderInfo": "Our shop has received your order {order}. This chat has no tracking details. Write to us here and our team will check for you.",
+          "handoffNote": "The customer asked to talk about Shopify order {order}."
+        },
+        "shopify_order_paid": {
+          "name": "Shopify order paid",
+          "description": "Needs a connected Shopify store. Sends your approved template when a Shopify order is paid.",
+          "businessValue": "Customers hear about their order on WhatsApp and reach your team with one tap.",
+          "howItWorks": "Connect Shopify in Settings first. Pick your approved template in the first step; the flow cannot go live without it. If the template has the buttons \"Where is my order\" and \"Talk to us\", the first answers with the order number and the second hands the chat to your team.\nOnly customers who already have a WhatsApp chat with you get it. While a flow waits for a tap in a chat (up to 24 hours), no other flow starts there. If the same message is on in the Shopify settings, turn one of them off.",
+          "note1": "Pick your approved template here. If its buttons have other texts, choose for each button what happens next. A template without buttons is sent and the flow ends.",
+          "trackButton": "Where is my order",
+          "humanButton": "Talk to us",
+          "orderInfo": "Our shop has received the payment for your order {order}. This chat has no tracking details. Write to us here and our team will check for you.",
+          "handoffNote": "The customer asked to talk about Shopify order {order}."
+        },
+        "shopify_order_shipped": {
+          "name": "Shopify order shipped",
+          "description": "Needs a connected Shopify store. Sends your approved template when a Shopify order ships.",
+          "businessValue": "Customers hear about their order on WhatsApp and reach your team with one tap.",
+          "howItWorks": "Connect Shopify in Settings first. Pick your approved template in the first step; the flow cannot go live without it. If the template has the buttons \"Where is my order\" and \"Talk to us\", the first answers with the order number and the second hands the chat to your team.\nOnly customers who already have a WhatsApp chat with you get it. While a flow waits for a tap in a chat (up to 24 hours), no other flow starts there. If the same message is on in the Shopify settings, turn one of them off.",
+          "note1": "Pick your approved template here. If its buttons have other texts, choose for each button what happens next. A template without buttons is sent and the flow ends.",
+          "trackButton": "Where is my order",
+          "humanButton": "Talk to us",
+          "orderInfo": "Our shop has sent items from your order {order}. This chat has no tracking details. Write to us here and our team will check for you.",
+          "handoffNote": "The customer asked to talk about Shopify order {order}."
         }
       }
     },
@@ -10433,7 +10467,8 @@
       "wordingsTooMany": "Up to {max} wordings (the text and 4 more).",
       "wordingEmpty": "Wording {n} is empty.",
       "wordingTooLong": "Wording {n} is longer than {max}.",
-      "wordingsOff": "Extra wordings are saved but not sent: DM wordings are turned off, so only the first text goes."
+      "wordingsOff": "Extra wordings are saved but not sent: DM wordings are turned off, so only the first text goes.",
+      "shopifyMessageAlsoOn": "The message for this Shopify event is also on in Settings. Customers would get both. Turn one of them off."
     },
     "automations": {
       "needsStep": "active automations need at least one step",

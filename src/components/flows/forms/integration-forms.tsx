@@ -25,6 +25,7 @@ import type { ApiRequestNodeConfig, SendTemplateNodeConfig } from "@/lib/flows/t
 import { useFlowEditor } from "../flow-editor-state";
 import type { BuilderNode } from "../shared";
 import { NextNodeRow } from "./fields";
+import { keptRoute } from "./template-routes";
 import { FLOW_OFFER_MAX_MINUTES } from "@/lib/whatsapp/template-send-params";
 import { useApprovedTemplates, useAssignableMembers, useFlowList, startableFlows, type FlowTemplate } from "./use-pickers";
 
@@ -55,7 +56,7 @@ export function SendTemplateForm({ node, allNodes, onUpdateConfig, t }: FormProp
   const buttons = cfg.buttons ?? [];
 
   // Picking a template sizes the body values and rebuilds the quick-reply ports,
-  // keeping any route already drawn for the same button position.
+  // keeping any route already drawn for the same button (template-routes.ts).
   const pick = (template: FlowTemplate) => {
     const count = bodyVariableCount(template.body_text);
     const quickReplies = (template.buttons ?? [])
@@ -77,7 +78,7 @@ export function SendTemplateForm({ node, allNodes, onUpdateConfig, t }: FormProp
         index: b.index,
         reply_id: `tpl_${b.index + 1}`,
         title: b.text,
-        next_node_key: buttons.find((old) => old.index === b.index)?.next_node_key ?? "",
+        next_node_key: keptRoute(cfg, b),
       })),
     });
   };

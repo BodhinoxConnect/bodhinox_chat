@@ -41,6 +41,7 @@ import type {
   IgStoryMentionTriggerConfig,
   IgStoryReplyTriggerConfig,
   KeywordTriggerConfig,
+  OrderEventTriggerConfig,
   PaymentLinkNodeConfig,
   SendButtonsNodeConfig,
   SendCardNodeConfig,
@@ -48,6 +49,7 @@ import type {
   SendListNodeConfig,
   SendMessageNodeConfig,
   SendStorefrontLinkNodeConfig,
+  SendTemplateNodeConfig,
   SetAttributeNodeConfig,
   StartNodeConfig,
 } from "./types";
@@ -56,12 +58,14 @@ import { getT } from "@/lib/i18n/translate";
 import { CHANNELS, nodeAvailableOn, triggerAvailableOn } from "@/lib/channels/capabilities";
 import type { Channel } from "@/types";
 import { withoutEndSteps } from "@/lib/flows/end-steps";
+import { shopifyStarterFlowsEnabled } from "@/lib/flows/shopify-starters-flag";
 
 export type FlowTemplateNodeType =
   | "start"
   | "send_message"
   | "send_buttons"
   | "send_list"
+  | "send_template"
   | "collect_input"
   | "condition"
   | "set_tag"
@@ -2192,6 +2196,41 @@ function igCommentBook(): FlowTemplate {
 }
 
 // ============================================================
+// Shopify order starters (backlog 329 a). Copy: StarterFlows.whatsapp5.templates.<slug>.
+// ============================================================
+
+/** Slugs offered only while SHOPIFY_STARTER_FLOWS_ENABLED and store orders are on. */
+export const SHOPIFY_TEMPLATE_SLUGS: ReadonlySet<string> = new Set(["shopify_order_created", "shopify_order_paid", "shopify_order_shipped"]);
+
+/**
+ * Sends the approved template the author picks (publishing is refused until then) and answers the taps on its two
+ * buttons. The template step has no next step, timeout or failure path: without a tap nothing else is ever sent, so
+ * free text only goes out inside the 24-hour window the tap opened. The button titles below are what the template
+ * form matches the picked template's own buttons against (forms/template-routes.ts).
+ */
+function shopifyOrder(event: "order_created" | "order_paid" | "order_shipped", icon: string): FlowTemplate {
+  const slug = `shopify_${event}`;
+  const s = sw(slug);
+  const order = v("event_order_number");
+  return {
+    ...wa5Template(slug, icon, [
+      startAt("order_template"),
+      node("order_template", "send_template", {
+        template_name: "", body_params: [],
+        buttons: [
+          { index: 0, reply_id: "tpl_1", title: s("trackButton"), next_node_key: "order_info" },
+          { index: 1, reply_id: "tpl_2", title: s("humanButton"), next_node_key: "agent" },
+        ],
+      } satisfies SendTemplateNodeConfig),
+      say("order_info", s("orderInfo", { order }), "end"),
+      handoff("agent", s("handoffNote", { order })),
+      END,
+    ], flowMeta([], null), 1, { trigger_type: event, trigger_config: { source: "shopify" } satisfies OrderEventTriggerConfig }),
+    category: "retail",
+  };
+}
+
+// ============================================================
 // Registry
 // ============================================================
 
@@ -2272,11 +2311,15 @@ const TEMPLATES: Record<string, FlowTemplate> = Object.fromEntries(
     bookKeyword(),
     igStoryBook(),
     igCommentBook(),
+    shopifyOrder("order_created", "ShoppingBag"),
+    shopifyOrder("order_paid", "ShieldCheck"),
+    shopifyOrder("order_shipped", "Package"),
   // No End steps: a step with no next step ends the run (end-steps.ts). The ones written above are dropped here.
   ].map((template) => [template.slug, { ...template, nodes: withoutEndSteps(template.nodes, template.entry_node_id) }]),
 );
 
-const templateAvailable = (slug: string) => !CONSENT_V2_TEMPLATE_SLUGS.has(slug) || consentStatusV2Enabled();
+const templateAvailable = (slug: string) => (!CONSENT_V2_TEMPLATE_SLUGS.has(slug) || consentStatusV2Enabled())
+  && (!SHOPIFY_TEMPLATE_SLUGS.has(slug) || shopifyStarterFlowsEnabled());
 
 export function getFlowTemplate(slug: string): FlowTemplate | null {
   return Object.hasOwn(TEMPLATES, slug) && templateAvailable(slug) ? TEMPLATES[slug] : null;
