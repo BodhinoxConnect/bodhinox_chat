@@ -24,6 +24,9 @@ export type FallbackValue = z.infer<typeof value>;
 export type FallbackRule = z.infer<typeof input> & { marketing: boolean };
 export type FallbackKind = 'campaign' | 'flow' | 'store_rule' | 'order_message';
 
+/** Whether a WhatsApp template counts as marketing here: anything but utility, one of no known category included. */
+export const countsAsMarketing = (category: string | null | undefined): boolean => (category ?? '').toUpperCase() !== 'UTILITY';
+
 /** The most backup SMS of a campaign that names no number of its own, and the largest number it may name. */
 export const FALLBACK_MAX_DEFAULT = 1000;
 export const FALLBACK_MAX = 100_000;

@@ -7,7 +7,7 @@ import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { requirePermission } from '@/lib/auth/permissions';
 import { tenantOf } from '@/lib/audience/http';
-import { fallbackErrorResponse } from '@/lib/broadcasts/campaign-fallback';
+import { fallbackErrorResponse } from '@/lib/fallback/save';
 import { deleteCampaignDraft, loadCampaignDraft, saveCampaignDraft } from '@/lib/broadcasts/drafts';
 import { readBoundedJson } from '@/lib/broadcasts/read-body';
 
