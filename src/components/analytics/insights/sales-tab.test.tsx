@@ -63,7 +63,7 @@ const render = (report: Partial<SalesReport> | null = {}, extra: object = {}) =>
 const rows = (html: string, caption: string) => {
   const table = html.slice(html.indexOf(`<caption class="sr-only">${caption}`));
   return [...table.slice(0, table.indexOf('</table>')).matchAll(/<tr[^>]*>(.*?)<\/tr>/g)].slice(1)
-    .map((m) => [...m[1].matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((c) => c[1].replace(/<[^>]+>/g, '')));
+    .map((m) => [...m[1].matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((c) => c[1].split(/<[^>]+>/).join('')));
 };
 
 beforeEach(() => Object.assign(h, { report: {}, queries: [], csv: [], clicks: [] }));
