@@ -179,7 +179,7 @@ async function runBots(accountId: string, input: VoiceFollowUpPayload, state: Vo
   })
 }
 
-export async function handleVoiceFollowUpJob(accountId: string, payload: Record<string, unknown>, assertLease: () => void = () => {}): Promise<void> {
+export async function handleVoiceFollowUpJob(accountId: string, payload: Record<string, unknown>, assertLease: () => void = () => {}, lastAttempt = false): Promise<void> {
   const input = parseVoiceFollowUpPayload(payload)
   if (!input) {
     logAiEvent({ feature: 'auto_reply', reason: 'invalid_voice_payload', accountId })
@@ -214,8 +214,9 @@ export async function handleVoiceFollowUpJob(accountId: string, payload: Record<
     else if (superseded) await logSkip('voice_superseded')
     else if (outcome === 'ready' && state.spoken) turn = await runBots(accountId, input, state, state.spoken, stage)
   } catch (error) {
-    // An unclear send is never repeated, so a person gets the chat now. The error still goes on to Needs review.
-    if (error instanceof UncertainDispatchError) await route('unanswered')
+    // An unclear send is never repeated, and nothing runs after the last attempt, so a person gets the chat now. The error still
+    // goes on to Needs review.
+    if (error instanceof UncertainDispatchError || lastAttempt) await route('unanswered')
     throw error
   }
 

@@ -201,9 +201,27 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01] an assignment is told by email
       INSERT INTO conversations(account_id,user_id,contact_id,whatsapp_config_id) SELECT $1,$2,c.id,$3 FROM c`, [a.accountId, owner.userId, a.whatsappConfigId, 10000000 + BULK_CHUNK]);
     expect(await bulkConversationAction({ ...admin.context, userId: admin.userId }, { action: { type: 'assign', agentId: agent.userId }, target: { query: '' } }))
       .toMatchObject({ changed: BULK_CHUNK + 1 });
+    // The first part waits longer, so a slow action is told by its last part with the whole number.
+    expect((await jobs()).map((job) => Math.round(job.wait / 10) * 10)).toEqual([300, 30]);
     expect(await run()).toEqual(['later', 'told']);
     expect((await emails()).map((e) => e.title)).toEqual([`${BULK_CHUNK + 1} chats were assigned to you`]);
     await q("DELETE FROM contacts WHERE account_id=$1 AND phone LIKE '9170%'", [a.accountId]);
+  });
+
+  it('a chat closed meanwhile is not told, alone or among several', async () => {
+    await choose();
+    const id = await chat();
+    await assign(id, agent.userId);
+    const close = (chatId: string) => q("UPDATE conversations SET status='closed' WHERE id=$1", [chatId]);
+    await close(id);
+    expect(await run()).toEqual(['stale']);
+    await nothingSent();
+    await q('DELETE FROM jobs WHERE tenant_id=$1', [a.accountId]);
+    const ids = [await chat(), await chat(), await chat()];
+    await bulk(ids, agent.userId);
+    await close(ids[0]);
+    expect(await run()).toEqual(['told']);
+    expect((await emails()).map((e) => e.title)).toEqual(['2 chats were assigned to you']);
   });
 
   it('a member who left, or may not see the chat any more, gets nothing', async () => {
