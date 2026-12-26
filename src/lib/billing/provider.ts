@@ -114,6 +114,24 @@ export interface BillingProvider {
   parseWebhook(body: unknown): BillingWebhookEvent | null;
 }
 
+/** One payment made for a one-time order. */
+export interface OrderPayment {
+  id: string;
+  /** Captured: the money is ours. A payment refunded in full is not. */
+  captured: boolean;
+  amountMinor: number | null;
+  refundedMinor: number | null;
+  currency: string | null;
+}
+
+/** One-time payments (the calling balance), beside the subscriptions. */
+export interface OrderProvider {
+  /** An order in INR. `reference` is our own unique id (a UUID). After an unknown answer nobody can pay the order: its id never left the provider. */
+  createOrder(args: { amountMinor: number; reference: string; notes: ProviderNotes }): Promise<ProviderResult<{ id: string }>>;
+  /** Every payment made for the order. */
+  orderPayments(orderId: string): Promise<ProviderResult<OrderPayment[]>>;
+}
+
 /**
  * Provider state -> account_subscriptions.status.
  *   created        incomplete  (mandate not yet authorised)

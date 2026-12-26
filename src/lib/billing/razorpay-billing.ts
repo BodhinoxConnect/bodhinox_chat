@@ -18,6 +18,8 @@ import {
   type BillingWebhookEvent,
   type CreateCustomerArgs,
   type CreateSubscriptionArgs,
+  type OrderPayment,
+  type OrderProvider,
   type ProviderNotes,
   type ProviderRejectReason,
   type ProviderResult,
@@ -29,9 +31,11 @@ const TIMEOUT_MS = 15_000;
 const SUB_ID = /^sub_[A-Za-z0-9]{1,40}$/;
 const PLAN_ID = /^plan_[A-Za-z0-9]{1,40}$/;
 const CUSTOMER_ID = /^cust_[A-Za-z0-9]{1,40}$/;
+export const ORDER_ID = /^order_[A-Za-z0-9]{1,40}$/;
+export const PAYMENT_ID = /^pay_[A-Za-z0-9]{1,40}$/;
 /** How far back findSubscription pages (100 per page) before giving up. */
 const FIND_MAX_PAGES = 5;
-/** An add-on's reference is our add_ons id. */
+/** An add-on's reference is our add_ons id, an order's our top-up id. */
 const ADDON_REF = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** The marker written to a Razorpay add-on's item description (ids only, never customer content). */
 export const addonMarker = (reference: string) => `bodhinox_addon:${reference}`;
@@ -60,7 +64,7 @@ export function billingConfigured(env: Env = process.env): boolean {
 }
 
 /** The configured provider, or null when billing is not configured. */
-export function getBillingProvider(env: Env = process.env): BillingProvider | null {
+export function getBillingProvider(env: Env = process.env): (BillingProvider & OrderProvider) | null {
   const config = billingConfig(env);
   return config ? new RazorpayBilling(config) : null;
 }
@@ -118,7 +122,7 @@ function validNotes(notes: ProviderNotes | undefined): boolean {
   return entries.length <= 15 && entries.every(([k, v]) => k.length <= 256 && typeof v === 'string' && v.length <= 256);
 }
 
-export class RazorpayBilling implements BillingProvider {
+export class RazorpayBilling implements BillingProvider, OrderProvider {
   readonly name = 'razorpay' as const;
   private readonly auth: string;
 
@@ -278,6 +282,29 @@ export class RazorpayBilling implements BillingProvider {
       }
       // Too many to search: the outcome stays unknown rather than "not created".
       throw new Unknown();
+    });
+  }
+
+  createOrder(args: { amountMinor: number; reference: string; notes: ProviderNotes }): Promise<ProviderResult<{ id: string }>> {
+    if (!Number.isSafeInteger(args.amountMinor) || args.amountMinor < 100 || !ADDON_REF.test(args.reference) || !validNotes(args.notes))
+      return Promise.resolve(this.invalid());
+    return this.run(async () => {
+      const raw = await this.call('/orders', { method: 'POST', body: { amount: args.amountMinor, currency: 'INR', receipt: args.reference, notes: args.notes } });
+      if (typeof raw.id !== 'string' || !ORDER_ID.test(raw.id)) throw new Unknown();
+      return { id: raw.id };
+    });
+  }
+
+  orderPayments(orderId: string): Promise<ProviderResult<OrderPayment[]>> {
+    if (!ORDER_ID.test(orderId)) return Promise.resolve(this.invalid());
+    return this.run(async () => {
+      const raw = await this.call(`/orders/${orderId}/payments`);
+      // A malformed list is unknown, never "not paid".
+      if (!Array.isArray(raw.items)) throw new Unknown();
+      return (raw.items as (Record<string, unknown> | null)[]).map((item) => {
+        if (typeof item?.id !== 'string' || !PAYMENT_ID.test(item.id)) throw new Unknown();
+        return { id: item.id, captured: item.status === 'captured', amountMinor: amount(item.amount), refundedMinor: amount(item.amount_refunded), currency: str(item.currency) };
+      });
     });
   }
 

@@ -10,6 +10,8 @@ const h = vi.hoisted(() => ({
   finish: null as string | null,
   ordered: false,
   support: false,
+  balance: 0,
+  waiting: [] as string[],
   purgeRow: [] as { cleared: boolean; settled: boolean }[],
   storage: { configured: true, done: true, calls: 0 },
   updates: 0,
@@ -44,6 +46,7 @@ vi.mock('@/lib/db/tenant', () => ({
         if (q.includes('crm_workspace_purge_check')) return [{ reason: h.check }];
         if (q.includes('crm_workspace_purge_finish')) return [{ reason: h.finish }];
         if (q.includes('count(*)')) return [{ contacts: BigInt(3), messages: BigInt(12) }];
+        if (q.includes('voice_wallets')) return [{ balance: BigInt(h.balance), payments: [], waiting: h.waiting }];
         if (q.includes('support_conversations')) return [{ any: h.support }];
         throw new Error(`unexpected tenant query ${q}`);
       },
@@ -66,7 +69,7 @@ const ON = { WORKSPACE_PURGE_ENABLED: 'true' };
 
 beforeEach(() => {
   resetWorkspacePurgeScheduleForTests();
-  Object.assign(h, { due: [], inserted: [], sql: [], contexts: [], options: [], check: null, finish: null, ordered: false, support: false, purgeRow: [{ cleared: false, settled: false }], updates: 0 });
+  Object.assign(h, { due: [], inserted: [], sql: [], contexts: [], options: [], check: null, finish: null, ordered: false, support: false, balance: 0, waiting: [], purgeRow: [{ cleared: false, settled: false }], updates: 0 });
   h.storage = { configured: true, done: true, calls: 0 };
   vi.spyOn(console, 'info').mockImplementation(() => undefined);
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -107,8 +110,8 @@ describe('[BIL-03][SEC-01] workspace purge', () => {
     const result = await runWorkspacePurge(A, {});
     expect(result).toEqual({ state: 'purged', counts: { contacts: 3, messages: 12 }, invoicesRetained: 2, storageCleared: false });
     const order = h.sql.map((q) => (q.includes('deletion_ordered') ? 'order' : q.includes('purged_invoices') ? 'copy'
-      : q.includes('purge_finish') ? 'finish' : q.includes('purge_check') ? 'check' : q.includes('support_conversations') ? 'tickets' : 'count'));
-    expect(order).toEqual(['order', 'check', 'count', 'copy', 'tickets', 'finish']);
+      : q.includes('purge_finish') ? 'finish' : q.includes('purge_check') ? 'check' : q.includes('support_conversations') ? 'tickets' : q.includes('voice_wallets') ? 'wallet' : 'count'));
+    expect(order).toEqual(['order', 'check', 'count', 'copy', 'tickets', 'wallet', 'finish']);
     expect(h.contexts).toEqual([{ accountId: A, role: 'owner' }]);
     expect(h.storage.calls).toBe(1);
     // With the flag on, the order is not consulted.
@@ -128,8 +131,8 @@ describe('[BIL-03][SEC-01] workspace purge', () => {
     const result = await runWorkspacePurge(A, ON);
     expect(result).toEqual({ state: 'purged', counts: { contacts: 3, messages: 12 }, invoicesRetained: 2, storageCleared: false });
     const step = (q: string) => (q.includes('purged_invoices') ? 'copy' : q.includes('purge_finish') ? 'finish' : q.includes('purge_check') ? 'check'
-      : q.includes('support_link_outbox') ? 'link' : q.includes('support_conversations') ? 'tickets' : 'count');
-    expect(h.sql.map(step)).toEqual(['check', 'count', 'copy', 'tickets', 'finish']);
+      : q.includes('support_link_outbox') ? 'link' : q.includes('support_conversations') ? 'tickets' : q.includes('voice_wallets') ? 'wallet' : 'count');
+    expect(h.sql.map(step)).toEqual(['check', 'count', 'copy', 'tickets', 'wallet', 'finish']);
     expect(h.contexts[0]).toEqual({ accountId: A, role: 'owner' });
     expect(h.options[0]).toEqual({ timeoutMs: 10 * 60_000 });
     expect(h.storage.calls).toBe(1);
@@ -140,8 +143,25 @@ describe('[BIL-03][SEC-01] workspace purge', () => {
     h.support = true;
     await runWorkspacePurge(A, ON);
     const step = (q: string) => (q.includes('purged_invoices') ? 'copy' : q.includes('purge_finish') ? 'finish' : q.includes('purge_check') ? 'check'
-      : q.includes('support_link_outbox') ? 'link' : q.includes('support_conversations') ? 'tickets' : 'count');
-    expect(h.sql.map(step)).toEqual(['check', 'count', 'copy', 'tickets', 'link', 'finish']);
+      : q.includes('support_link_outbox') ? 'link' : q.includes('support_conversations') ? 'tickets' : q.includes('voice_wallets') ? 'wallet' : 'count');
+    expect(h.sql.map(step)).toEqual(['check', 'count', 'copy', 'tickets', 'link', 'wallet', 'finish']);
+  });
+
+  it('leaves a staff item, before the delete, when the calling balance holds money or a payment has not reached it yet; none otherwise', async () => {
+    const items = () => h.sql.filter((q) => q.includes('billing_reconciliation_items')).length;
+    await runWorkspacePurge(A, ON);
+    expect(items()).toBe(0);
+    h.balance = 5000;
+    await runWorkspacePurge(A, ON);
+    expect(items()).toBe(1);
+    expect(h.sql.findLastIndex((q) => q.includes('billing_reconciliation_items'))).toBeLessThan(h.sql.findLastIndex((q) => q.includes('crm_workspace_purge_finish')));
+    Object.assign(h, { balance: 0, waiting: ['pay_Waiting1'] });
+    await runWorkspacePurge(A, ON);
+    expect(items()).toBe(2);
+    // The dry run counts only.
+    h.balance = 5000;
+    await runWorkspacePurge(A, {});
+    expect(items()).toBe(2);
   });
 
   it('rolls back when the final re-check refuses', async () => {

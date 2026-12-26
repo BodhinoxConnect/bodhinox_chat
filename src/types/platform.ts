@@ -6,7 +6,10 @@ import type { PlatformRole } from '@/lib/platform/permissions';
 
 export type LifecycleStatus = 'active' | 'admin_suspended' | 'closing';
 export type SupportGrantStatus = 'requested' | 'approved' | 'denied' | 'revoked' | 'expired';
-export type ReconciliationKind = 'event_error' | 'intent_unknown' | 'invoice_unissued' | 'state_mismatch' | 'shared_razorpay_key';
+export type ReconciliationKind = 'event_error' | 'intent_unknown' | 'invoice_unissued' | 'state_mismatch' | 'shared_razorpay_key'
+  // ca3-a: the prepaid calling balance.
+  | 'wallet_mismatch' | 'wallet_left' | 'topup_amount' | 'topup_second_payment' | 'topup_unknown' | 'topup_not_credited'
+  | 'topup_refund_unrecorded' | 'topup_dispute';
 export type ReconciliationStatus = 'open' | 'resolved';
 
 /** The signed-in, MFA-verified platform admin: an env-listed owner or active platform staff. */

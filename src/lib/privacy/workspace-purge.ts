@@ -13,7 +13,8 @@
 //   subscription; rows locked so a concurrent cancel waits), copies its Bodhinox tax
 //   invoices to purged_invoices, writes the workspace_purges audit row (ids, dates and
 //   counts only) and deletes the accounts row, which cascades to every tenant table
-//   (audit_logs and billing records are kept with account_id cleared). Its stored files
+//   (audit_logs and billing records are kept with account_id cleared). A calling balance that
+//   still holds money leaves a staff item with the amount and its payments. Its stored files
 //   are then removed; the storage job below looks once more on a later day.
 //
 // workspace.purge_storage (global job, the workspace row is gone): removes the stored
@@ -27,6 +28,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { queueLinkEvent } from '@/lib/support/link/outbox';
 import { istDay } from '@/lib/ai/retention';
+import { openReconciliationItem } from '@/lib/billing/reconciliation';
 import { deleteWorkspaceObjects, storageConfigured } from '@/lib/storage/server';
 
 export const WORKSPACE_PURGE_JOB = 'workspace.purge';
@@ -89,6 +91,25 @@ async function countWorkspace(tx: TenantTransaction, accountId: string): Promise
   return Object.fromEntries(Object.entries(row ?? {}).map(([k, v]) => [k, Number(v)]));
 }
 
+/**
+ * Money left in the calling balance, or a payment that has not reached it yet, for staff to pay back: the ledger goes with the workspace,
+ * the item stays. The purge check holds the workspace row, so no payment or call can move the balance until the commit.
+ */
+async function recordWalletLeft(tx: TenantTransaction, accountId: string): Promise<void> {
+  const [left] = await tx.$queryRaw<{ balance: bigint; payments: unknown[]; waiting: unknown[] }[]>`SELECT
+    COALESCE((SELECT w.balance_paise FROM voice_wallets w WHERE w.account_id=${accountId}::uuid), 0) AS balance,
+    (SELECT COALESCE(jsonb_agg(jsonb_build_object('payment_id', p.provider_payment_id, 'left_paise', p.left_paise)), '[]'::jsonb) FROM (
+      SELECT t.provider_payment_id, sum(l.amount_paise) AS left_paise FROM voice_topups t
+      JOIN voice_wallet_ledger l ON l.account_id=t.account_id AND l.topup_id=t.id
+      WHERE t.account_id=${accountId}::uuid GROUP BY t.id HAVING sum(l.amount_paise) > 0 ORDER BY t.paid_at DESC LIMIT 50) p) AS payments,
+    (SELECT COALESCE(jsonb_agg(e.payload->>'paymentId'), '[]'::jsonb) FROM (SELECT b.payload FROM billing_events b
+      WHERE b.account_id=${accountId}::uuid AND b.type='payment.captured' AND b.processed_at IS NULL LIMIT 50) e) AS waiting`;
+  if (!left || (left.balance <= 0 && !left.waiting.length)) return;
+  // The workspace id is in the detail too: account_id of the item is cleared with the workspace.
+  await openReconciliationItem(tx, { accountId, kind: 'wallet_left', sourceRef: accountId, detail: {
+    workspace_id: accountId, balance_paise: Number(left.balance), payments: left.payments, uncredited_payment_ids: left.waiting } });
+}
+
 export type PurgeOutcome =
   | { state: 'dry_run'; reason: string | null; counts: PurgeCounts }
   | { state: 'skipped'; reason: string }
@@ -128,6 +149,7 @@ export async function runWorkspacePurge(accountId: string, env: Record<string, s
     const [support] = await tx.$queryRaw<{ any: boolean }[]>`SELECT EXISTS (SELECT 1 FROM support_conversations
       WHERE account_id=${accountId}::uuid AND handed_off_at IS NOT NULL) AS any`;
     if (support?.any) await queueLinkEvent(tx, accountId, null, 'workspace.deleted', {});
+    await recordWalletLeft(tx, accountId);
     // Re-checks under the same locks, writes the audit row and deletes the workspace (cascade).
     const [finish] = await tx.$queryRaw<{ reason: string | null }[]>`
       SELECT crm_workspace_purge_finish(${accountId}::uuid, ${JSON.stringify(counts)}::jsonb, ${invoicesRetained}::int) AS reason`;

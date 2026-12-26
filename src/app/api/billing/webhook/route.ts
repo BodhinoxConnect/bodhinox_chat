@@ -3,7 +3,8 @@
 // BILLING_RAZORPAY_WEBHOOK_SECRET (X-Razorpay-Signature, hex HMAC-SHA256).
 // Set up in the platform Razorpay dashboard: Settings → Webhooks → URL
 // https://<APP_URL>/api/billing/webhook, events subscription.*, invoice.paid and payment.failed
-// (acted on only when the payment names its subscription).
+// (acted on only when the payment names its subscription), and for one-time payments of the
+// calling balance payment.captured, refund.processed and payment.dispute.created.
 //
 // The verified event is stored once per X-Razorpay-Event-Id (billing_events)
 // and its processing job is queued in the same transaction before the 200, so
@@ -15,6 +16,7 @@ import { NextResponse } from 'next/server';
 
 import { getBillingProvider } from '@/lib/billing/razorpay-billing';
 import { HANDLED_EVENTS, recordBillingEvent } from '@/lib/billing/subscriptions';
+import { recordTopupEvent } from '@/lib/billing/voice-topups';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -52,13 +54,13 @@ export async function POST(request: Request) {
   let body: unknown;
   try { body = JSON.parse(raw); } catch { return new Response('Invalid payload', { status: 400 }); }
   const event = provider.parseWebhook(body);
-  // Anything we do not act on (payment.* without a subscription, other products) is acknowledged and ignored.
-  if (!event || !HANDLED_EVENTS.has(event.type) || !event.subscriptionId) return NextResponse.json({ ok: true });
-
   const header = request.headers.get('x-razorpay-event-id')?.trim() ?? '';
   const eventId = EVENT_ID.test(header) ? header : `sha256-${createHash('sha256').update(raw).digest('hex')}`;
   try {
-    await recordBillingEvent(eventId, event);
+    if (event && HANDLED_EVENTS.has(event.type) && event.subscriptionId) await recordBillingEvent(eventId, event);
+    // One-time top-ups, also while the calling balance is off: money that was paid must arrive. Anything else we do not act on
+    // (payment.* without a subscription, other products) stores nothing and is acknowledged.
+    else await recordTopupEvent(eventId, body);
   } catch {
     // Not acknowledged, so Razorpay delivers it again.
     return new Response('Unavailable', { status: 500 });

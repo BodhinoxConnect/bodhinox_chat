@@ -70,6 +70,8 @@ export interface IssueInvoiceInput {
   periodEnd: Date | null;
   planName: string;
   interval: BillingInterval | null;
+  /** The invoice line of a charge that is not a plan; replaces the plan's name and interval. */
+  description?: string;
   /** Issue date (tests pin it). */
   now?: Date;
 }
@@ -111,7 +113,7 @@ export async function issueInvoice(tx: TenantTransaction, input: IssueInvoiceInp
   const address = p ? { legal_name: p.legal_name, address_line1: p.address_line1, address_line2: p.address_line2, city: p.city,
     state_code: p.state_code, postal_code: p.postal_code, country: p.country, email: p.email } : {};
   const lines = [{
-    description: `${input.planName} plan${input.interval ? ` (${INTERVAL_LABEL[input.interval]})` : ''}`,
+    description: input.description ?? `${input.planName} plan${input.interval ? ` (${INTERVAL_LABEL[input.interval]})` : ''}`,
     sac: SAC_CODE,
     quantity: 1,
     amount_minor: subtotal,

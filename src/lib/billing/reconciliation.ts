@@ -6,6 +6,9 @@
 //   intent_unknown     a provider call still 'unknown' 24 h after the sweep's reconcile attempt
 //   invoice_unissued   a paid charge whose GST invoice could not be issued
 //   state_mismatch     the daily billing.reconcile fetch disagrees with the stored subscription
+//   topup_*            a payment for the calling balance that needs a person (voice-topups.ts, one reason per kind)
+//   wallet_left        a purged workspace still had a calling balance (privacy/workspace-purge.ts)
+//   wallet_mismatch    a calling balance that differs from its ledger
 //   shared_razorpay_key  opened by crm_platform_integration_health (a commerce key equal to the platform key)
 // Each is inserted ON CONFLICT (kind, source_ref) DO NOTHING, in the producer's
 // own transaction; nothing re-opens a resolved item automatically.
