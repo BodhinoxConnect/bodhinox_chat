@@ -381,11 +381,16 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('analytics reports on Postgr
       ($1,$2,$3,$6,'delivered','2026-08-02T07:00:00Z','2026-08-02T07:01:00Z',NULL,NULL),
       ($1,$2,$4,$7,'read','2026-08-02T07:00:00Z','2026-08-02T07:01:00Z','2026-08-02T07:02:00Z','2026-08-02T07:03:00Z'),
       ($1,$2,$5,$7,'sent','2026-08-02T07:00:00Z',NULL,NULL,NULL)`, [A, test, c1, c2, c3, versionA, versionB]);
+    // Each version's message in the chat, as the campaign writes it: not a second send.
+    await q(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,template_name,status,created_at,interactive_payload)
+      SELECT $1, x.v, 'bot', 'template', x.t, 'delivered', '2026-08-02T07:00:00Z', jsonb_build_object('broadcast_id', $2::text)
+      FROM (VALUES ($3::uuid,'ab_one'), ($4::uuid,'ab_two'), ($5::uuid,'ab_two')) x(v, t)`, [A, test, v1, v2, v3]);
     const one = { day: '2026-08-02', templateName: 'ab_one', sent: 1, delivered: 1, read: 0, replied: 0, clicked: 0, failed: 0 };
     const two = { day: '2026-08-02', templateName: 'ab_two', sent: 2, delivered: 1, read: 1, replied: 0, clicked: 1, failed: 0 };
     expect(await runAnalytics(ctxA, (tx) => templateDaily(tx, A, days))).toEqual([one, two]);
     expect(await runAnalytics(ctxA, (tx) => templateDaily(tx, A, days, 'ab_one'))).toEqual([one]);
     expect(await runAnalytics(ctxA, (tx) => templateDaily(tx, A, days, 'ab_two'))).toEqual([two]);
+    await q("DELETE FROM messages WHERE interactive_payload->>'broadcast_id'=$1", [test]);
     await q('DELETE FROM broadcasts WHERE id=$1', [test]);
   });
 

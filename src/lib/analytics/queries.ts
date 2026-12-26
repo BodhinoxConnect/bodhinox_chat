@@ -505,6 +505,11 @@ export interface TemplateDailyRow {
  * plus template messages sent from the inbox, flows and automations. Clicks
  * are tracked for campaigns only. In an A/B campaign each recipient counts
  * under the template of their own version.
+ *
+ * A campaign also writes its message into the chat (broadcasts/thread-message.ts).
+ * That row is left out while a counted recipient stands for it: the one with its
+ * Meta id, or this contact's in the campaign it is marked with ("Retry failed"
+ * clears the recipient's Meta id). With the campaign deleted, the chat counts.
  */
 export async function templateDaily(tx: TenantTransaction, accountId: string, range: AnalyticsRange,
   templateName?: string | null): Promise<TemplateDailyRow[]> {
@@ -534,6 +539,11 @@ export async function templateDaily(tx: TenantTransaction, accountId: string, ra
       WHERE m.account_id=${accountId}::uuid AND m.created_at >= ${from(range)} AND m.created_at < ${to(range)}
         AND m.content_type='template' AND m.sender_type IN ('agent','bot') AND m.template_name IS NOT NULL
         ${templateName ? Prisma.sql`AND m.template_name=${templateName}` : Prisma.empty}
+        AND NOT EXISTS (SELECT 1 FROM broadcast_recipients r WHERE r.account_id=${accountId}::uuid
+          AND r.whatsapp_message_id=m.message_id AND r.sent_at IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM conversations c JOIN broadcast_recipients r ON r.account_id=c.account_id AND r.contact_id=c.contact_id
+          WHERE c.account_id=${accountId}::uuid AND c.id=m.conversation_id
+            AND r.broadcast_id::text=m.interactive_payload->>'broadcast_id' AND r.sent_at IS NOT NULL)
     )
     SELECT to_char(date_trunc(${bucket}, at AT TIME ZONE ${range.timezone}), 'YYYY-MM-DD') AS day,
       template_name AS "templateName", count(*)::int AS sent,
