@@ -15,6 +15,7 @@ vi.mock('@/lib/webhooks/deliver', async (importOriginal) => ({
   dispatchWebhookEvent: vi.fn(async () => {}),
 }));
 
+import { startEventRun } from './engine';
 import { FLOW_DATE_START_JOB, handleFlowDateStart, handleFlowDateSweep } from './contact-event-start';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -214,6 +215,113 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Date flows that start days 
     for (const days_before of [0, 366, 1.5, '7', null]) await dateFlow(other, { days_before });
     await person(other, '2027-06-10');
     expect([await sweep(other, '2027-06-03T06:00:00Z'), await sweep(other, '2027-06-10T06:00:00Z')]).toEqual([0, 0]);
+  });
+
+  it('a start queued for 7 days is refused once "on the day" is live, and the person is started on the day itself, once', async () => {
+    const w = await workspace('Asia/Kolkata');
+    const flow = await dateFlow(w, { yearly: true, days_before: 7 });
+    const contact = await person(w, '1990-06-10');
+    expect(await sweep(w, '2027-06-03T06:00:00Z')).toBe(1);
+    const old = (await jobsOf(flow))[0].payload;
+    await publish(w, flow, { field_id: w.field, yearly: true }, 2);
+    // Two workers at once, and a later retry: no run, and the date is free again.
+    expect(await Promise.all([start(w, old), start(w, old)])).toEqual(['unavailable', 'unavailable']);
+    expect(await start(w, old)).toBe('unavailable');
+    expect([await startKeys(flow), await records(flow)]).toEqual([[], []]);
+    expect(await sweep(w, '2027-06-03T07:00:00Z')).toBe(0);
+    const both = await Promise.all([sweep(w, '2027-06-10T06:00:00Z'), sweep(w, '2027-06-10T06:00:00Z')]);
+    expect(both.sort()).toEqual([0, 1]);
+    const fresh = (await jobsOf(flow)).map((j) => j.payload).filter((p) => p.daysBefore === undefined);
+    expect(fresh).toEqual([{ flowId: flow, contactId: contact, occurrence: '2027-06-10' }]);
+    // The old job once more while the new one waits: it does not touch the new one's record or key.
+    expect(await start(w, old)).toBe('unavailable');
+    expect(await records(flow)).toEqual(['2027-06-10']);
+    expect((await jobsOf(flow)).map((j) => j.dedupe_key)).toContain(`flow-date-start:${flow}:${contact}:2027-06-10`);
+    expect((await Promise.all([start(w, fresh[0]), start(w, fresh[0])])).sort()).toEqual(['duplicate', 'started']);
+    // And after it ran: the record stays, so nobody is started twice.
+    expect(await start(w, old)).toBe('duplicate');
+    expect(await sweep(w, '2027-06-10T07:00:00Z')).toBe(0);
+    expect(await startKeys(flow)).toEqual([`date:${contact}:2027-06-10`]);
+  });
+
+  it('a start queued for the day is refused once 7 days before is live, switch off or on', async () => {
+    const w = await workspace('Asia/Kolkata');
+    const flow = await dateFlow(w, { yearly: true });
+    const contact = await person(w, '1990-06-10');
+    expect(await sweep(w, '2027-06-10T06:00:00Z')).toBe(1);
+    const old = (await jobsOf(flow))[0].payload;
+    await publish(w, flow, { field_id: w.field, yearly: true, days_before: 7 }, 2);
+    for (const value of ['', 'true']) {
+      vi.stubEnv('FLOW_DATE_DAYS_BEFORE_ENABLED', value);
+      expect(await start(w, old)).toBe('unavailable');
+    }
+    expect([await startKeys(flow), await records(flow)]).toEqual([[], []]);
+    // Its own right day is next year's; and going back to "on the day" the same day still works.
+    expect(await sweep(w, '2027-06-10T07:00:00Z')).toBe(0);
+    await publish(w, flow, { field_id: w.field, yearly: true }, 3);
+    expect(await sweep(w, '2027-06-10T08:00:00Z')).toBe(1);
+    expect(await start(w, old)).toBe('started');
+    await publish(w, flow, { field_id: w.field, yearly: true, days_before: 7 }, 4);
+    expect(await sweep(w, '2028-06-03T06:00:00Z')).toBe(1);
+    expect(await start(w, { flowId: flow, contactId: contact, occurrence: '2028-06-10', daysBefore: 7 })).toBe('started');
+    expect((await startKeys(flow)).sort()).toEqual([`date:${contact}:2027-06-10`, `date:${contact}:2028-06-10`]);
+  });
+
+  it('a refused start is given back also for a blocked person, after the switch was off, and when 7 becomes 3 and 7 again', async () => {
+    const w = await workspace('Asia/Kolkata');
+    const flow = await dateFlow(w, { days_before: 7 });
+    const contact = await person(w, '2027-06-10');
+    expect(await sweep(w, '2027-06-03T06:00:00Z')).toBe(1);
+    const old = (await jobsOf(flow))[0].payload;
+    vi.stubEnv('FLOW_DATE_DAYS_BEFORE_ENABLED', '');
+    expect(await start(w, old)).toBe('unavailable');
+    vi.stubEnv('FLOW_DATE_DAYS_BEFORE_ENABLED', 'true');
+    expect(await sweep(w, '2027-06-03T07:00:00Z')).toBe(1);
+    await publish(w, flow, { field_id: w.field, days_before: 3 }, 2);
+    await q('UPDATE contacts SET blocked_at=now() WHERE id=$1', [contact]);
+    expect(await start(w, old)).toBe('unavailable');
+    await q('UPDATE contacts SET blocked_at=NULL WHERE id=$1', [contact]);
+    await publish(w, flow, { field_id: w.field, days_before: 7 }, 3);
+    expect(await sweep(w, '2027-06-03T08:00:00Z')).toBe(1);
+    await publish(w, flow, { field_id: w.field, days_before: 3 }, 4);
+    expect(await start(w, old)).toBe('unavailable');
+    expect(await sweep(w, '2027-06-07T06:00:00Z')).toBe(1);
+    expect(await start(w, { ...old, daysBefore: 3 })).toBe('started');
+    expect(await startKeys(flow)).toEqual([`date:${contact}:2027-06-10`]);
+  });
+
+  it('a version published between the look and the start is not started either', async () => {
+    const w = await workspace('Asia/Kolkata');
+    const flow = await dateFlow(w, { days_before: 7 });
+    const contact = await person(w, '2027-06-10');
+    expect(await sweep(w, '2027-06-03T06:00:00Z')).toBe(1);
+    const old = (await jobsOf(flow))[0].payload;
+    // Holds the start after it looked at the flow and before it reads the contact; the new version goes live meanwhile.
+    await q('BEGIN');
+    let running: ReturnType<typeof start> | undefined;
+    try {
+      await q('LOCK TABLE contacts IN ACCESS EXCLUSIVE MODE');
+      running = start(w, old);
+      for (let i = 0; ; i++) {
+        if ((await q("SELECT 1 FROM pg_locks WHERE relation='contacts'::regclass AND NOT granted")).rowCount) break;
+        if (i > 200) throw new Error('The start never reached the contact');
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      await publish(w, flow, { field_id: w.field }, 2);
+    } finally {
+      await q('COMMIT');
+    }
+    expect(await running).toBe('unavailable');
+    expect([await startKeys(flow), await records(flow)]).toEqual([[], []]);
+    // The version that was looked at is the one that runs.
+    const conversationId = (await q('SELECT id FROM conversations WHERE contact_id=$1', [contact])).rows[0].id as string;
+    const seen: unknown[] = [];
+    const run = (accepts: boolean) => withJobScope({ accountId: w.id, role: 'owner' }, () => startEventRun({ accountId: w.id, flowId: flow, contactId: contact,
+      conversationId, startKey: 'date:probe', accepts: (cfg) => { seen.push(cfg.days_before); return accepts; } }));
+    expect([await run(false), await run(true), await run(false)]).toEqual(['unavailable', 'started', 'duplicate']);
+    expect(seen).toEqual([undefined, undefined, undefined]);
+    const pinned = (await q('SELECT v.version FROM flow_runs r JOIN flow_versions v ON v.id=r.flow_version_id WHERE r.flow_id=$1', [flow])).rows;
+    expect(pinned).toEqual([{ version: 2 }]);
   });
 
   it('"on the day" flows keep the job, its key and the record of the release before', async () => {

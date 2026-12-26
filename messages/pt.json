@@ -5514,7 +5514,7 @@
           "onTheDay": "No dia",
           "daysBefore": "Dias antes",
           "days": "Número de dias",
-          "daysHint": "Dias corridos, de 1 a {max}. Cada contato recebe uma vez por data, mesmo se você mudar o número.",
+          "daysHint": "De 1 a {max} dias corridos. No máximo uma vez por data para cada contato. Datas que já estão mais próximas são ignoradas.",
           "daysOff": "Começar antes da data está desligado por enquanto, então este fluxo não começa. Você pode escolher \"No dia\".",
           "hour": "Começar a partir de",
           "timezone": "Roda no fuso horário do espaço de trabalho: {zone}",

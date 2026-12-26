@@ -5514,7 +5514,7 @@
           "onTheDay": "On the day",
           "daysBefore": "Days before",
           "days": "Number of days",
-          "daysHint": "Calendar days, 1 to {max}. Each contact gets it once per date, even if you change the number.",
+          "daysHint": "1 to {max} calendar days. At most once per date for each contact. Dates that are already nearer are skipped.",
           "daysOff": "Starting before the date is switched off for now, so this flow does not start. You can choose \"On the day\".",
           "hour": "Start from",
           "timezone": "Runs in the workspace time zone: {zone}",

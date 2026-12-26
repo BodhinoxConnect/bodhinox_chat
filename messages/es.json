@@ -5514,7 +5514,7 @@
           "onTheDay": "El mismo día",
           "daysBefore": "Días antes",
           "days": "Número de días",
-          "daysHint": "Días naturales, de 1 a {max}. Cada contacto lo recibe una vez por fecha, aunque cambies el número.",
+          "daysHint": "De 1 a {max} días naturales. Como mucho una vez por fecha para cada contacto. Las fechas que ya están más cerca se omiten.",
           "daysOff": "Empezar antes de la fecha está desactivado por ahora, así que este flujo no empieza. Puedes elegir \"El mismo día\".",
           "hour": "Empezar desde",
           "timezone": "Se ejecuta en la zona horaria del espacio de trabajo: {zone}",

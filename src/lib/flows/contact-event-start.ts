@@ -57,6 +57,8 @@ export function flowTriggerGatedOff(triggerType: unknown, env: Record<string, st
 export const FLOW_CONTACT_EVENT_JOB = 'flow.contact_event';
 export const FLOW_DATE_SWEEP_JOB = 'flow.date_sweep';
 export const FLOW_DATE_START_JOB = 'flow.date_start';
+/** A date start's dedupe key: this, then `<flow>:<contact>:<date>`. */
+const DATE_JOB_KEY = 'flow-date-start:';
 
 /** One start per contact and flow per this many milliseconds (the start key's bucket). */
 export const EVENT_THROTTLE_MS = 30_000;
@@ -311,7 +313,7 @@ export async function handleFlowDateSweep(accountId: string, now = new Date()): 
         SELECT ${FLOW_DATE_START_JOB}, ${accountId}::uuid,
           jsonb_build_object('flowId', ${flow.id}::text, 'contactId', id::text, 'occurrence', ${occurrence}::text)
             || ${JSON.stringify(date.daysBefore ? { daysBefore: date.daysBefore } : {})}::jsonb,
-          'flow-date-start:' || ${flow.id}::text || ':' || id::text || ':' || ${occurrence}::text, ${defaultMaxAttempts(FLOW_DATE_START_JOB)}
+          ${DATE_JOB_KEY} || ${flow.id}::text || ':' || id::text || ':' || ${occurrence}::text, ${defaultMaxAttempts(FLOW_DATE_START_JOB)}
         FROM unnest(${contactIds}::uuid[]) AS id
         ON CONFLICT (dedupe_key) DO NOTHING`);
       queued += contactIds.length;
@@ -323,15 +325,33 @@ export async function handleFlowDateSweep(accountId: string, now = new Date()): 
 /**
  * The `flow.date_start` job: starts the date flow's event run on the contact's most recently active
  * WhatsApp conversation (on the flow's number when it is tied to one). The start key is the
- * occurrence, so a retried job finds the run it started. Flag off (for a start before the date also
- * the days-before switch), a blocked or opted-out contact, or no conversation: nothing.
+ * occurrence, so a retried job finds the run it started. Flag off, a blocked or opted-out contact, or
+ * no conversation: nothing.
+ *
+ * The flow runs the version that is live now, so a start queued for another number of days (backlog
+ * 73) is refused: its text would go out on the wrong day. So is one before the date while that switch
+ * is off. A refused start is given back (releaseDateStart), so the new setting finds the person on its
+ * own day. Looked at here first, so a paused chat or a blocked contact cannot hide a changed setting,
+ * and again by startEventRun on the very version it starts, so a publish in between changes nothing.
  */
 export async function handleFlowDateStart(accountId: string, payload: Record<string, unknown>): Promise<'started' | 'duplicate' | 'unavailable'> {
-  if (!rulesIntoFlowsEnabled() || (payload.daysBefore !== undefined && !flowDateDaysBeforeEnabled())) return 'unavailable';
+  if (!rulesIntoFlowsEnabled()) return 'unavailable';
   const flowId = uuid(payload.flowId);
   const contactId = uuid(payload.contactId);
   const occurrence = typeof payload.occurrence === 'string' && DATE.test(payload.occurrence) ? payload.occurrence : null;
   if (!occurrence) throw new Error('Invalid flow date occurrence');
+  let refused = false;
+  const accepts = (config: Record<string, unknown>) => {
+    const days = daysBeforeOf(config);
+    refused = days !== (payload.daysBefore ?? 0) || (days !== 0 && !flowDateDaysBeforeEnabled());
+    return !refused;
+  };
+  const release = () => releaseDateStart(accountId, { flowId, contactId, occurrence, daysBefore: payload.daysBefore });
+  const [live] = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ trigger_config: Record<string, unknown> | null }[]>`
+    SELECT COALESCE(v.trigger_config, f.trigger_config) AS trigger_config FROM flows f
+    LEFT JOIN flow_versions v ON v.account_id=f.account_id AND v.id=f.published_version_id
+    WHERE f.account_id=${accountId}::uuid AND f.id=${flowId}::uuid`, getWorkerPrisma());
+  if (live && !accepts(live.trigger_config ?? {}) && await release()) return 'unavailable';
   const db = databaseAdmin();
   const [flow, contact] = await Promise.all([
     db.from('flows').select('id, whatsapp_config_id').eq('account_id', accountId).eq('id', flowId).maybeSingle(),
@@ -349,5 +369,28 @@ export async function handleFlowDateStart(accountId: string, payload: Record<str
   const row = (Array.isArray(conversation.data) ? conversation.data[0] : conversation.data) as { id: string } | null | undefined;
   if (!row) return 'unavailable';
   const { startEventRun } = await import('./engine');
-  return startEventRun({ accountId, flowId, contactId, conversationId: row.id, startKey: dateStartKey(contactId, occurrence) });
+  const outcome = await startEventRun({ accountId, flowId, contactId, conversationId: row.id, startKey: dateStartKey(contactId, occurrence), accepts });
+  if (outcome === 'unavailable' && refused) await release();
+  return outcome;
+}
+
+/**
+ * Gives a refused date start back: frees its job key and removes its flow_date_trigger_fires row, in
+ * one transaction, so a later sweep can queue the person again. Not when this date already has a run
+ * (answers false), and the row stays when the key belongs to a newer job with another number of days.
+ * Two workers at once can at most queue one start more; the run's start key still lets only one through.
+ */
+async function releaseDateStart(accountId: string, start: { flowId: string; contactId: string; occurrence: string; daysBefore: unknown }): Promise<boolean> {
+  const { flowId, contactId, occurrence } = start;
+  const key = `${DATE_JOB_KEY}${flowId}:${contactId}:${occurrence}`;
+  return withTenant({ accountId, role: 'owner' }, async (tx) => {
+    const [run] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM flow_runs WHERE account_id=${accountId}::uuid
+      AND flow_id=${flowId}::uuid AND run_kind='event' AND start_key=${dateStartKey(contactId, occurrence)}`;
+    if (run) return false;
+    await tx.$executeRaw`UPDATE jobs SET dedupe_key=dedupe_key || ':refused:' || id::text WHERE dedupe_key=${key} AND tenant_id=${accountId}::uuid
+      AND COALESCE(payload->'daysBefore', '0'::jsonb)=${JSON.stringify(start.daysBefore ?? 0)}::jsonb`;
+    await tx.$executeRaw`DELETE FROM flow_date_trigger_fires WHERE account_id=${accountId}::uuid AND flow_id=${flowId}::uuid
+      AND contact_id=${contactId}::uuid AND occurrence_key=${occurrence} AND NOT EXISTS (SELECT 1 FROM jobs WHERE dedupe_key=${key})`;
+    return true;
+  }, getWorkerPrisma());
 }
