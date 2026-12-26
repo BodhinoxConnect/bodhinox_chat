@@ -5522,5 +5522,18 @@
   "NoAccess": {
     "message": "您无权访问此页面。请咨询工作区所有者。",
     "profile": "打开您的个人资料"
+  },
+  "VoicePlayer": {
+    "player": "语音消息播放器",
+    "note": "语音消息",
+    "play": "播放语音消息",
+    "pause": "暂停语音消息",
+    "retry": "重试",
+    "position": "语音消息的播放位置",
+    "positionOf": "{time}，共 {length}",
+    "speed": "速度：{speed}",
+    "close": "关闭播放器",
+    "failed": "无法播放此语音消息。请重试。",
+    "offline": "您已离线。请连接网络后重试。"
   }
 }

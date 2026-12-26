@@ -33657,5 +33657,18 @@
       "unreadMark": "Marcada como não lida para você",
       "starredEmpty": "Ainda não há mensagens com estrela"
     }
+  },
+  "VoicePlayer": {
+    "player": "Leitor de mensagens de voz",
+    "note": "Mensagem de voz",
+    "play": "Reproduzir mensagem de voz",
+    "pause": "Pausar mensagem de voz",
+    "retry": "Tentar novamente",
+    "position": "Posição na mensagem de voz",
+    "positionOf": "{time} de {length}",
+    "speed": "Velocidade: {speed}",
+    "close": "Fechar leitor",
+    "failed": "Não foi possível reproduzir esta mensagem de voz. Tente novamente.",
+    "offline": "Você está offline. Conecte-se à internet e tente novamente."
   }
 }

@@ -5522,5 +5522,18 @@
   "NoAccess": {
     "message": "Vous n’avez pas accès à cette page. Veuillez demander au propriétaire de l’espace de travail.",
     "profile": "Ouvrir votre profil"
+  },
+  "VoicePlayer": {
+    "player": "Lecteur de messages vocaux",
+    "note": "Message vocal",
+    "play": "Lire le message vocal",
+    "pause": "Mettre le message vocal en pause",
+    "retry": "Réessayer",
+    "position": "Position dans le message vocal",
+    "positionOf": "{time} sur {length}",
+    "speed": "Vitesse : {speed}",
+    "close": "Fermer le lecteur",
+    "failed": "Impossible de lire ce message vocal. Réessayez.",
+    "offline": "Vous êtes hors ligne. Connectez-vous à Internet et réessayez."
   }
 }

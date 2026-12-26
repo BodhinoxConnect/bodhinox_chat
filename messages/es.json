@@ -33657,5 +33657,18 @@
       "unreadMark": "Marcada como no leída para ti",
       "starredEmpty": "Aún no hay mensajes destacados"
     }
+  },
+  "VoicePlayer": {
+    "player": "Reproductor de notas de voz",
+    "note": "Nota de voz",
+    "play": "Reproducir nota de voz",
+    "pause": "Pausar nota de voz",
+    "retry": "Reintentar",
+    "position": "Posición en la nota de voz",
+    "positionOf": "{time} de {length}",
+    "speed": "Velocidad: {speed}",
+    "close": "Cerrar reproductor",
+    "failed": "No se pudo reproducir esta nota de voz. Inténtalo de nuevo.",
+    "offline": "No tienes conexión. Conéctate a internet e inténtalo de nuevo."
   }
 }

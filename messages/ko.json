@@ -33657,5 +33657,18 @@
       "unreadMark": "나에게 읽지 않음으로 표시됨",
       "starredEmpty": "아직 별표 표시한 메시지가 없습니다"
     }
+  },
+  "VoicePlayer": {
+    "player": "음성 메모 플레이어",
+    "note": "음성 메모",
+    "play": "음성 메모 재생",
+    "pause": "음성 메모 일시정지",
+    "retry": "다시 시도",
+    "position": "음성 메모 재생 위치",
+    "positionOf": "{length} 중 {time}",
+    "speed": "속도: {speed}",
+    "close": "플레이어 닫기",
+    "failed": "이 음성 메모를 재생할 수 없습니다. 다시 시도하세요.",
+    "offline": "오프라인 상태입니다. 인터넷에 연결한 후 다시 시도하세요."
   }
 }

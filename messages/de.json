@@ -5522,5 +5522,18 @@
   "NoAccess": {
     "message": "Sie haben keinen Zugriff auf diese Seite. Bitte fragen Sie den Inhaber des Arbeitsbereichs.",
     "profile": "Ihr Profil öffnen"
+  },
+  "VoicePlayer": {
+    "player": "Player für Sprachnachrichten",
+    "note": "Sprachnachricht",
+    "play": "Sprachnachricht abspielen",
+    "pause": "Sprachnachricht anhalten",
+    "retry": "Erneut versuchen",
+    "position": "Position in der Sprachnachricht",
+    "positionOf": "{time} von {length}",
+    "speed": "Tempo: {speed}",
+    "close": "Player schließen",
+    "failed": "Diese Sprachnachricht konnte nicht abgespielt werden. Versuchen Sie es erneut.",
+    "offline": "Sie sind offline. Stellen Sie eine Internetverbindung her und versuchen Sie es erneut."
   }
 }

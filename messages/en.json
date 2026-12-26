@@ -33657,5 +33657,18 @@
       "unreadMark": "Marked unread for you",
       "starredEmpty": "No starred messages yet"
     }
+  },
+  "VoicePlayer": {
+    "player": "Voice note player",
+    "note": "Voice note",
+    "play": "Play voice note",
+    "pause": "Pause voice note",
+    "retry": "Try again",
+    "position": "Position in the voice note",
+    "positionOf": "{time} of {length}",
+    "speed": "Speed: {speed}",
+    "close": "Close player",
+    "failed": "This voice note couldn’t be played. Try again.",
+    "offline": "You’re offline. Connect to the internet and try again."
   }
 }
