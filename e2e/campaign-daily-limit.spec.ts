@@ -160,6 +160,10 @@ test('a waiting campaign says when it goes on, and Go on now needs room', async 
   [accountA, users.owner.id, nameOf('waits'), TEMPLATE, numberId, ZONE]);
   for (const [i, contact] of people.entries())
     await db("INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,sent_at) VALUES($1,$2,$3,$4,CASE WHEN $4='sent' THEN now() END)", [accountA, id, contact, i ? 'pending' : 'sent']);
+  // Its waiting job, as the worker leaves it: without one "Go on now" queues a new pass instead of refusing.
+  await db(`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
+    SELECT 'broadcast.dispatch', account_id, jsonb_build_object('broadcastId', id::text, 'scope', 'pending'), 'broadcast:' || id::text || ':initial', waiting_until
+    FROM broadcasts WHERE id=$1`, [id]);
 
   await login(page, users.agent);
   await page.goto('/broadcasts');
