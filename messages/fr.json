@@ -916,7 +916,8 @@
       "windowOpen": "{time} restant dans la fenêtre de 24 heures",
       "charCounter": "{used}/{max}",
       "quickRepliesHint": "Réponses rapides (ou tapez /)",
-      "quickReplyVariablesError": "Impossible de charger les champs personnalisés de ce contact. Vérifiez le texte avant l’envoi."
+      "quickReplyVariablesError": "Impossible de charger les champs personnalisés de ce contact. Vérifiez le texte avant l’envoi.",
+      "nameShown": "Les clients voient votre nom : <bdi>{name}</bdi>"
     },
     "bubble": {
       "photo": "Photo",
@@ -965,7 +966,8 @@
         "seen": "Vu"
       },
       "deletedByCustomerKept": "Supprimé par le client",
-      "sticker": "Sticker"
+      "sticker": "Sticker",
+      "sentAs": "Envoyé en tant que <bdi>{name}</bdi>"
     },
     "mediaViewer": {
       "counter": "{index} sur {total}",
@@ -3061,7 +3063,11 @@
       "twoStepCode": "Code de validation en deux étapes",
       "twoStepCodeHint": "Depuis votre application d’authentification, ou un code de récupération.",
       "changePassword": "Changer le mot de passe",
-      "emailPending": "Cherchez un lien de confirmation dans {email}. Votre e-mail actuel reste actif jusqu’à la confirmation. Confirmer déconnecte tous les appareils."
+      "emailPending": "Cherchez un lien de confirmation dans {email}. Votre e-mail actuel reste actif jusqu’à la confirmation. Confirmer déconnecte tous les appareils.",
+      "customerName": "Nom vu par les clients",
+      "customerNameHint": "Affiché au-dessus des réponses texte WhatsApp que vous écrivez. Laissez vide pour utiliser votre prénom.",
+      "customerNameOff": "Les noms ne sont pas montrés aux clients pour le moment. Un administrateur peut l’activer dans l’attribution des discussions.",
+      "customerNameInvalid": "Utilisez au maximum {max} caractères : lettres, espaces, points, traits d’union et apostrophes. Commencez par une lettre et n’écrivez pas d’adresse web."
     },
     "appearance": {
       "title": "Apparence",
@@ -3308,6 +3314,15 @@
       "sumWithin": "pendant les heures d’ouverture",
       "sumOutside": "en dehors des heures d’ouverture",
       "unnamedNumber": "Numéro {phoneNumberId}"
+    },
+    "invite": {
+      "emailLabel": "Adresse e-mail",
+      "emailHint": "Nous envoyons aussi le lien à cette adresse.",
+      "dialogDescEmail": "Créez un lien qui fonctionne une seule fois. Partagez-le vous-même ou envoyez-le par e-mail.",
+      "emailInvalid": "Saisissez une seule adresse e-mail correcte.",
+      "emailSent": "L’invitation a été envoyée à <bdi>{email}</bdi>.",
+      "emailNotSent": "L’e-mail n’a pas été envoyé. Copiez le lien et partagez-le vous-même.",
+      "emailLimit": "L’e-mail n’a pas été envoyé, car cet espace de travail a atteint sa limite d’e-mails d’invitation. Copiez le lien et partagez-le vous-même."
     }
   },
   "SignupPage": {
@@ -3620,14 +3635,15 @@
       "method_round_robin": "À tour de rôle",
       "method_fewest_open": "L’agent qui a le moins de discussions ouvertes",
       "ownerAuto": "Faire de la personne attribuée le responsable du contact",
-      "ownerAutoHint": "Seulement si le contact n’a pas encore de responsable. Un responsable que vous avez choisi n’est jamais remplacé."
+      "ownerAutoHint": "Seulement si le contact n’a pas encore de responsable. Un responsable que vous avez choisi n’est jamais remplacé.",
+      "routeToOwner": "Envoyer les nouvelles discussions au responsable du contact",
+      "routeToOwnerHint": "L’IA et les bots répondent toujours en premier. Si le responsable est absent ou a trop de discussions, vos autres réglages décident. Quand l’attribution automatique est désactivée, seuls les appels vont d’abord au responsable."
     },
     "visibility": {
       "title": "Ce que les agents peuvent voir",
       "description": "Les admins et les propriétaires voient toujours toutes les conversations.",
       "all": "Toutes les conversations",
       "assignedOrTeam": "Uniquement les leurs, celles de leur équipe et celles non attribuées",
-
       "assigned": "Uniquement les leurs et celles non attribuées",
       "save": "Enregistrer",
       "saved": "Visibilité enregistrée.",
@@ -3752,6 +3768,11 @@
         "invalid_label": "Ce libellé n’existe plus. Choisissez-en un autre."
       },
       "more": "Plus d’actions pour {name}"
+    },
+    "agentName": {
+      "title": "Nom de l’agent",
+      "label": "Montrer aux clients le nom de l’agent",
+      "description": "Les réponses texte WhatsApp commencent par le nom du membre qui les écrit. Chaque membre peut choisir ce nom dans son profil. Les modèles, les fichiers, les bots et les réponses de l’IA n’ont pas de nom."
     }
   },
   "FormMessages": {
@@ -3901,7 +3922,8 @@
     "inAppFor": "Notifications dans l’application pour {event}",
     "emailFor": "Récapitulatif par e-mail pour {event}",
     "emailUnavailable": "Les récapitulatifs par e-mail ne sont pas disponibles, car l’envoi d’e-mails n’est pas configuré pour cet espace de travail.",
-    "digestHint": "Le récapitulatif arrive au plus toutes les 30 minutes et ne contient que les titres et liens des notifications, jamais le contenu des messages."
+    "digestHint": "Le récapitulatif arrive au plus toutes les 30 minutes et ne contient que les titres et liens des notifications, jamais le contenu des messages.",
+    "inAppAlways": "L’alerte dans l’application est toujours activée."
   },
   "InboxSearch": {
     "placeholder": "Rechercher des messages",
@@ -4441,7 +4463,10 @@
       "sms": "SMS",
       "inbox-rules": "Règles de la boîte de réception",
       "close-reasons": "Motifs de clôture",
-      "quiet-messages": "Messages Instagram discrets"
+      "quiet-messages": "Messages Instagram discrets",
+      "route-to-owner": "Envoyer les nouvelles discussions au responsable du contact",
+      "agent-name": "Nom de l’agent",
+      "customer-name": "Nom vu par les clients"
     }
   },
   "Workspaces": {

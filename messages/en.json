@@ -916,7 +916,8 @@
       "windowOpen": "{time} left in the 24-hour window",
       "charCounter": "{used}/{max}",
       "quickRepliesHint": "Quick replies (or type /)",
-      "quickReplyVariablesError": "Couldn't load this contact's custom fields. Check the text before sending."
+      "quickReplyVariablesError": "Couldn't load this contact's custom fields. Check the text before sending.",
+      "nameShown": "Customers see your name: <bdi>{name}</bdi>"
     },
     "bubble": {
       "photo": "Photo",
@@ -965,7 +966,8 @@
         "seen": "Seen"
       },
       "deletedByCustomerKept": "Deleted by the customer",
-      "sticker": "Sticker"
+      "sticker": "Sticker",
+      "sentAs": "Sent as <bdi>{name}</bdi>"
     },
     "mediaViewer": {
       "counter": "{index} of {total}",
@@ -6371,7 +6373,14 @@
       "copied": "Invite link copied",
       "clipboardBlocked": "Clipboard blocked. Copy the link manually",
       "whatsappMessage": "Join {accountName} on Bodhinox Connect using this link (valid for {expiresInDays} days): {url}",
-      "createFailed": "Failed to create invitation"
+      "createFailed": "Failed to create invitation",
+      "emailLabel": "Email address",
+      "emailHint": "We also send the link to this address.",
+      "dialogDescEmail": "Create a link that works once. Share it yourself, or send it by email.",
+      "emailInvalid": "Enter one correct email address.",
+      "emailSent": "The invite was sent to <bdi>{email}</bdi>.",
+      "emailNotSent": "The email was not sent. Copy the link and share it yourself.",
+      "emailLimit": "The email was not sent because this workspace has reached its limit for invite emails. Copy the link and share it yourself."
     },
     "tagsAndFields": {
       "title": "Fields & tags",
@@ -7005,7 +7014,11 @@
       "twoStepCode": "Two-step code",
       "twoStepCodeHint": "From your authenticator app, or a recovery code.",
       "changePassword": "Change password",
-      "emailPending": "Check {email} for a confirmation link. Your current email stays active until you confirm. Confirming signs out every device."
+      "emailPending": "Check {email} for a confirmation link. Your current email stays active until you confirm. Confirming signs out every device.",
+      "customerName": "Name customers see",
+      "customerNameHint": "Shown above the WhatsApp text replies you write. Leave it empty to use your first name.",
+      "customerNameOff": "Names are not shown to customers now. An admin can turn this on in Chat assignment.",
+      "customerNameInvalid": "Use at most {max} characters: letters, spaces, dots, hyphens and apostrophes. Start with a letter, and do not write a web address."
     },
     "appearance": {
       "title": "Appearance",
@@ -11744,7 +11757,9 @@
       "method_round_robin": "In turn",
       "method_fewest_open": "The agent with the fewest open chats",
       "ownerAuto": "Make the assignee the contact's owner",
-      "ownerAutoHint": "Only when the contact has no owner yet. An owner you set is never replaced."
+      "ownerAutoHint": "Only when the contact has no owner yet. An owner you set is never replaced.",
+      "routeToOwner": "Send new chats to the contact's owner",
+      "routeToOwnerHint": "AI and bots still answer first. If the owner is away or has too many chats, your other settings decide. When automatic assignment is off, only calls go to the owner first."
     },
     "visibility": {
       "title": "What agents can see",
@@ -11876,6 +11891,11 @@
         "invalid_label": "This label no longer exists. Choose another one."
       },
       "more": "More actions for {name}"
+    },
+    "agentName": {
+      "title": "Agent name",
+      "label": "Show customers the agent's name",
+      "description": "WhatsApp text replies start with the name of the member who writes them. Each member can choose the name in their profile. Templates, files, bots and AI replies have no name."
     }
   },
   "Plan": {
@@ -20043,7 +20063,8 @@
     "inAppFor": "In-app notifications for {event}",
     "emailFor": "Email digest for {event}",
     "emailUnavailable": "Email digests are not available because this workspace has no email delivery set up.",
-    "digestHint": "The email digest arrives at most every 30 minutes and lists only notification titles and links, never message content."
+    "digestHint": "The email digest arrives at most every 30 minutes and lists only notification titles and links, never message content.",
+    "inAppAlways": "The in-app alert is always on."
   },
   "InboxSearch": {
     "placeholder": "Search messages",
@@ -30844,7 +30865,10 @@
       "roles": "Roles",
       "inbox-rules": "Inbox rules",
       "close-reasons": "Closing reasons",
-      "quiet-messages": "Quiet Instagram messages"
+      "quiet-messages": "Quiet Instagram messages",
+      "route-to-owner": "Send new chats to the contact's owner",
+      "agent-name": "Agent name",
+      "customer-name": "Name customers see"
     }
   },
   "Workspaces": {

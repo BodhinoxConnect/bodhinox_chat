@@ -916,7 +916,8 @@
       "windowOpen": "Quedan {time} de la ventana de 24 horas",
       "charCounter": "{used}/{max}",
       "quickRepliesHint": "Respuestas rápidas (o escribe /)",
-      "quickReplyVariablesError": "No se pudieron cargar los campos personalizados de este contacto. Revisa el texto antes de enviarlo."
+      "quickReplyVariablesError": "No se pudieron cargar los campos personalizados de este contacto. Revisa el texto antes de enviarlo.",
+      "nameShown": "Los clientes ven tu nombre: <bdi>{name}</bdi>"
     },
     "bubble": {
       "photo": "Foto",
@@ -965,7 +966,8 @@
         "seen": "Visto"
       },
       "deletedByCustomerKept": "Eliminado por el cliente",
-      "sticker": "Sticker"
+      "sticker": "Sticker",
+      "sentAs": "Enviado como <bdi>{name}</bdi>"
     },
     "mediaViewer": {
       "counter": "{index} de {total}",
@@ -6371,7 +6373,14 @@
       "copied": "Enlace de invitación copiado",
       "clipboardBlocked": "Portapapeles bloqueado. Copia el enlace manualmente",
       "whatsappMessage": "Únete a {accountName} en Bodhinox Connect con este enlace (válido por {expiresInDays} días): {url}",
-      "createFailed": "No se pudo crear la invitación"
+      "createFailed": "No se pudo crear la invitación",
+      "emailLabel": "Correo electrónico",
+      "emailHint": "También enviamos el enlace a esta dirección.",
+      "dialogDescEmail": "Crea un enlace que funciona una sola vez. Compártelo tú o envíalo por correo.",
+      "emailInvalid": "Escribe una sola dirección de correo correcta.",
+      "emailSent": "La invitación se envió a <bdi>{email}</bdi>.",
+      "emailNotSent": "El correo no se envió. Copia el enlace y compártelo tú.",
+      "emailLimit": "El correo no se envió porque este espacio de trabajo alcanzó su límite de correos de invitación. Copia el enlace y compártelo tú."
     },
     "tagsAndFields": {
       "title": "Campos y etiquetas",
@@ -7005,7 +7014,11 @@
       "twoStepCode": "Código de verificación en dos pasos",
       "twoStepCodeHint": "De tu app de autenticación o un código de recuperación.",
       "changePassword": "Cambiar contraseña",
-      "emailPending": "Busca en {email} un enlace de confirmación. Tu correo actual sigue activo hasta que confirmes. Al confirmar se cierra la sesión en todos los dispositivos."
+      "emailPending": "Busca en {email} un enlace de confirmación. Tu correo actual sigue activo hasta que confirmes. Al confirmar se cierra la sesión en todos los dispositivos.",
+      "customerName": "Nombre que ven los clientes",
+      "customerNameHint": "Aparece encima de las respuestas de texto de WhatsApp que escribes. Déjalo vacío para usar tu nombre de pila.",
+      "customerNameOff": "Ahora no se muestran nombres a los clientes. Un administrador puede activarlo en Asignación de chats.",
+      "customerNameInvalid": "Usa como máximo {max} caracteres: letras, espacios, puntos, guiones y apóstrofos. Empieza con una letra y no escribas una dirección web."
     },
     "appearance": {
       "title": "Apariencia",
@@ -11744,7 +11757,9 @@
       "method_round_robin": "Por turnos",
       "method_fewest_open": "El agente con menos chats abiertos",
       "ownerAuto": "Hacer del asignado el propietario del contacto",
-      "ownerAutoHint": "Solo cuando el contacto aún no tiene propietario. Nunca se reemplaza un propietario que hayas elegido."
+      "ownerAutoHint": "Solo cuando el contacto aún no tiene propietario. Nunca se reemplaza un propietario que hayas elegido.",
+      "routeToOwner": "Enviar los chats nuevos al propietario del contacto",
+      "routeToOwnerHint": "La IA y los bots siguen respondiendo primero. Si el propietario está ausente o tiene demasiados chats, deciden tus otros ajustes. Con la asignación automática desactivada, solo las llamadas van primero al propietario."
     },
     "visibility": {
       "title": "Qué pueden ver los agentes",
@@ -11876,6 +11891,11 @@
         "invalid_label": "Esta etiqueta ya no existe. Elige otra."
       },
       "more": "Más acciones para {name}"
+    },
+    "agentName": {
+      "title": "Nombre del agente",
+      "label": "Mostrar a los clientes el nombre del agente",
+      "description": "Las respuestas de texto de WhatsApp empiezan con el nombre del miembro que las escribe. Cada miembro puede elegir el nombre en su perfil. Las plantillas, los archivos, los bots y las respuestas de la IA no llevan nombre."
     }
   },
   "Plan": {
@@ -20043,7 +20063,8 @@
     "inAppFor": "Notificaciones en la aplicación para {event}",
     "emailFor": "Resumen por correo para {event}",
     "emailUnavailable": "Los resúmenes por correo no están disponibles porque este espacio de trabajo no tiene configurado el envío de correos.",
-    "digestHint": "El resumen por correo llega como máximo cada 30 minutos e incluye solo los títulos y enlaces de las notificaciones, nunca el contenido de los mensajes."
+    "digestHint": "El resumen por correo llega como máximo cada 30 minutos e incluye solo los títulos y enlaces de las notificaciones, nunca el contenido de los mensajes.",
+    "inAppAlways": "La alerta en la aplicación está siempre activada."
   },
   "InboxSearch": {
     "placeholder": "Buscar mensajes",
@@ -30844,7 +30865,10 @@
       "roles": "Roles",
       "inbox-rules": "Reglas de la bandeja",
       "close-reasons": "Motivos de cierre",
-      "quiet-messages": "Mensajes de Instagram silenciosos"
+      "quiet-messages": "Mensajes de Instagram silenciosos",
+      "route-to-owner": "Enviar los chats nuevos al propietario del contacto",
+      "agent-name": "Nombre del agente",
+      "customer-name": "Nombre que ven los clientes"
     }
   },
   "Workspaces": {

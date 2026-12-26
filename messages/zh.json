@@ -916,7 +916,8 @@
       "windowOpen": "24 小时窗口还剩 {time}",
       "charCounter": "{used}/{max}",
       "quickRepliesHint": "快捷回复（或输入 /）",
-      "quickReplyVariablesError": "无法加载此联系人的自定义字段。发送前请检查文本。"
+      "quickReplyVariablesError": "无法加载此联系人的自定义字段。发送前请检查文本。",
+      "nameShown": "客户看到您的姓名：<bdi>{name}</bdi>"
     },
     "bubble": {
       "photo": "照片",
@@ -965,7 +966,8 @@
         "seen": "已查看"
       },
       "deletedByCustomerKept": "已被客户删除",
-      "sticker": "贴纸"
+      "sticker": "贴纸",
+      "sentAs": "以 <bdi>{name}</bdi> 的名义发送"
     },
     "mediaViewer": {
       "counter": "{index}/{total}",
@@ -3061,7 +3063,11 @@
       "twoStepCode": "两步验证代码",
       "twoStepCodeHint": "来自身份验证器应用的代码，或恢复代码。",
       "changePassword": "更改密码",
-      "emailPending": "请在 {email} 中查找确认链接。确认之前，您当前的邮箱仍然有效。确认后，所有设备都会退出登录。"
+      "emailPending": "请在 {email} 中查找确认链接。确认之前，您当前的邮箱仍然有效。确认后，所有设备都会退出登录。",
+      "customerName": "客户看到的姓名",
+      "customerNameHint": "显示在您撰写的 WhatsApp 文本回复上方。留空则使用您的名字。",
+      "customerNameOff": "目前不向客户显示姓名。管理员可以在对话分配中开启。",
+      "customerNameInvalid": "最多 {max} 个字符：只能使用字母、空格、点、连字符和撇号。请以字母开头，不要填写网址。"
     },
     "appearance": {
       "title": "外观",
@@ -3308,6 +3314,15 @@
       "sumWithin": "工作时间内",
       "sumOutside": "工作时间外",
       "unnamedNumber": "号码 {phoneNumberId}"
+    },
+    "invite": {
+      "emailLabel": "邮箱地址",
+      "emailHint": "我们也会将链接发送到此地址。",
+      "dialogDescEmail": "创建一个只能使用一次的链接。您可以自己分享，也可以通过邮件发送。",
+      "emailInvalid": "请输入一个正确的邮箱地址。",
+      "emailSent": "邀请已发送至 <bdi>{email}</bdi>。",
+      "emailNotSent": "邮件未发送。请复制链接并自行分享。",
+      "emailLimit": "邮件未发送，因为此工作区已达到邀请邮件的上限。请复制链接并自行分享。"
     }
   },
   "SignupPage": {
@@ -3620,14 +3635,15 @@
       "method_round_robin": "轮流分配",
       "method_fewest_open": "进行中对话最少的客服",
       "ownerAuto": "将对话的负责人设为联系人的负责人",
-      "ownerAutoHint": "仅当联系人还没有负责人时生效。您设置的负责人不会被替换。"
+      "ownerAutoHint": "仅当联系人还没有负责人时生效。您设置的负责人不会被替换。",
+      "routeToOwner": "将新对话分配给联系人的负责人",
+      "routeToOwnerHint": "AI 和机器人仍会先回复。如果负责人不在或对话过多，则由您的其他设置决定。自动分配关闭时，只有来电会先转给负责人。"
     },
     "visibility": {
       "title": "客服可查看的内容",
       "description": "管理员和所有者始终可以查看所有对话。",
       "all": "所有对话",
       "assignedOrTeam": "仅自己的、所在团队的和未分配的对话",
-
       "assigned": "仅自己的和未分配的对话",
       "save": "保存",
       "saved": "可见性已保存。",
@@ -3752,6 +3768,11 @@
         "invalid_label": "该标记已不存在。请选择其他标记。"
       },
       "more": "{name} 的更多操作"
+    },
+    "agentName": {
+      "title": "客服姓名",
+      "label": "向客户显示客服的姓名",
+      "description": "WhatsApp 文本回复以撰写者的姓名开头。每位成员可以在个人资料中选择姓名。模板、文件、机器人和 AI 回复不带姓名。"
     }
   },
   "FormMessages": {
@@ -3901,7 +3922,8 @@
     "inAppFor": "{event}的应用内通知",
     "emailFor": "{event}的邮件摘要",
     "emailUnavailable": "邮件摘要不可用，因为此工作区尚未设置邮件发送。",
-    "digestHint": "邮件摘要最多每 30 分钟发送一次，仅列出通知标题和链接，绝不包含消息内容。"
+    "digestHint": "邮件摘要最多每 30 分钟发送一次，仅列出通知标题和链接，绝不包含消息内容。",
+    "inAppAlways": "应用内提醒始终开启。"
   },
   "InboxSearch": {
     "placeholder": "搜索消息",
@@ -4441,7 +4463,10 @@
       "sms": "SMS",
       "inbox-rules": "收件箱规则",
       "close-reasons": "关闭原因",
-      "quiet-messages": "安静的 Instagram 消息"
+      "quiet-messages": "安静的 Instagram 消息",
+      "route-to-owner": "将新对话分配给联系人的负责人",
+      "agent-name": "客服姓名",
+      "customer-name": "客户看到的姓名"
     }
   },
   "Workspaces": {
