@@ -14,6 +14,7 @@ import { queueConversionEventTx } from "@/lib/meta-ads/capi";
 import { exitSequencesFor } from "@/lib/sequences/subscriptions";
 import { haltCampaigns, haltReasonForCode } from "@/lib/whatsapp/send-refusals";
 import { campaignFailureTagEnabled } from "@/lib/broadcasts/failure-tag-flag";
+import { FIRST_MESSAGE_CHARS } from "@/lib/contacts/first-message";
 import { syncFailedTag } from "@/lib/broadcasts/failed-tags";
 import { spamProtectionEnabled, type SpamRule } from "@/lib/inbox/spam/config";
 import { statusPricing, type MetaStatusPricing } from "@/lib/whatsapp/status-pricing";
@@ -77,9 +78,6 @@ export async function ingestInboundMessage(input: IngestInboundInput): Promise<I
   // transaction, and delivered by the events.dispatch job (src/lib/events/dispatch.ts).
   return result;
 }
-
-/** The most of a first message kept on the contact (contacts_first_message_text_check). */
-export const FIRST_MESSAGE_CHARS = 1000;
 
 /**
  * The body of ingestInboundMessage, on a caller's tenant transaction (worker client, owner role), so

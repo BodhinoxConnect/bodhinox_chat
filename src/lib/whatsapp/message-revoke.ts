@@ -18,6 +18,7 @@
 import { Prisma } from '@prisma/client';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { getWorkerPrisma } from '@/lib/db/prisma';
+import { FIRST_MESSAGE_CHARS } from '@/lib/contacts/first-message';
 import { DELETED_PREVIEW, messageDeleteEnabled } from '@/lib/inbox/deleted-message';
 import { findMediaReferences } from '@/lib/inbox/media-library';
 import { mediaObjectUrl } from '@/lib/storage/client';
@@ -26,7 +27,6 @@ import { LONG_RETRY_ATTEMPTS } from '@/lib/jobs/retry';
 import { recordUnroutableWebhook } from '@/lib/repositories/routing';
 import { removeMedia, storageConfigured } from '@/lib/storage/server';
 import { phonesMatch } from './phone-utils';
-import { FIRST_MESSAGE_CHARS } from './ingest';
 import type { WaIdentity } from './wa-identity';
 
 export type RevokeOutcome = 'tombstoned' | 'already' | 'not_found';
