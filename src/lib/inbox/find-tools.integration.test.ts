@@ -177,6 +177,9 @@ describe.skipIf(!databases)('[TEN-01] finding tools (A03) on PostgreSQL', { time
     it('refuses to share a view that searches for a phone number', async () => {
       for (const search of ['+91 98765 43210', '9876543210', 'Asha 98765-43210'])
         expect(await code(share(agent, 'Phone', { search })), search).toBe('phone_search');
+      for (const over of [{ company: 'Shop 98765 43210' }, { customField: { id: randomUUID(), op: 'is' as const, value: '+919876543210' } }])
+        expect(await code(share(agent, 'Phone', over)), Object.keys(over)[0]).toBe('phone_search');
+      expect(await share(agent, 'Company', { company: 'Shop 24', customField: { id: randomUUID(), op: 'is', value: '2026-12-26' } })).toMatchObject({ shared: true });
       const own = await createSavedFilter(agent, { name: 'Phone', filters: filters({ search: '9876543210' }) });
       expect(await code(updateSavedFilter(agent, own.id, { shared: true }))).toBe('phone_search');
       const shared = await share(agent, 'Refunds', { search: 'refund' });

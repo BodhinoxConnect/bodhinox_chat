@@ -119,6 +119,62 @@ describe.skipIf(!databases)('[TEN-01] record search and open counts (A03) on Pos
     expect(await search(users.owner, 'guava')).toEqual({ people: [], notes: [], tickets: [] });
   });
 
+  it('finds a phrase across a line break', async () => {
+    const lina = await chat('Lina');
+    const [inChat, onContact] = [await note(lina.conversation, 'Wants the quince\n\n  tart today'), await contactNote(lina.contact, 'quince\r\ntart')];
+    await note(lina.conversation, 'quince and tart');
+    const { notes } = await search(users.viewer, 'quince tart');
+    expect(notes.map((hit) => hit.note_id).sort()).toEqual([inChat, onContact].sort());
+    expect(notes.find((hit) => hit.note_id === inChat)?.snippet).toBe(`Wants the ${SNIPPET_START}quince tart${SNIPPET_END} today`);
+  });
+
+  it('shows the Instagram username that was searched', async () => {
+    const duo = await chat('Duo');
+    for (const [i, name] of ['duo_first', 'duo_second'].entries()) {
+      const account = await id("INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,connected_by_user_id) VALUES($1,$2,$3,'not-used',$4)",
+        [A, `7${i}${seed}`, name, users.owner.userId]);
+      await id("INSERT INTO contact_channel_identities(account_id,contact_id,channel,instagram_account_id,external_id,username) VALUES($1,$2,'instagram',$3,$4,$5)",
+        [A, duo.contact, account, `6${i}${seed}`, name]);
+    }
+    for (const name of ['duo_first', 'duo_second']) expect((await search(users.owner, `@${name}`)).people.map((hit) => hit.username)).toEqual([name]);
+  });
+
+  it('masks numbers in notes and ticket subjects, and does not search them for a masked member', async () => {
+    const omar = await chat('Omar');
+    // Another number than the contact's own; the line break is inside it.
+    const [inChat, onContact] = [await note(omar.conversation, 'walnut call 98123\n45678 after 4726'), await contactNote(omar.contact, 'walnut call +91 98123 45678')];
+    const inTicket = await ticket(omar.conversation, omar.contact, 'walnut call 9812345678', 52341);
+    const found = async (query: string) => {
+      const { notes, tickets: hits } = await search(users.agent, query);
+      return [...notes.map((hit) => hit.note_id), ...hits.map((hit) => hit.ticket_id)].sort();
+    };
+    const all = [inChat, onContact, inTicket].sort();
+    for (const query of ['walnut', '5678']) expect(await found(query), query).toEqual(all);
+    expect(await found('98123 45678')).toEqual([inChat, onContact].sort());
+    expect(await found('9812345678')).toEqual([inTicket]);
+    expect(await found('call 98')).toEqual([inChat, inTicket].sort());
+    expect(JSON.stringify((await search(users.agent, 'walnut')).tickets)).toContain('9812345678');
+    await mask(users.agent, true);
+    try {
+      expect(await found('walnut')).toEqual(all);
+      for (const query of ['98123 45678', '9812345678', '+91 98123 45678', '12345', '5678', '3 45', '98', 'call 98', 'call 9812', 'call 98123', 'call +91'])
+        expect(await found(query), query).toEqual([]);
+      // What is not a phone number is still found, and a ticket by its own number.
+      expect(await found('4726')).toEqual([inChat]);
+      expect(await found('after 4726')).toEqual([inChat]);
+      expect(await found('#52341')).toEqual([inTicket]);
+      for (const query of ['walnut', 'after 4726', '#52341']) {
+        const { notes, tickets: hits } = await search(users.agent, query);
+        for (const text of [...notes.map((hit) => hit.snippet), ...hits.map((hit) => hit.subject)]) {
+          expect(text).toContain('•');
+          expect(text.replace(/\D/g, '')).not.toContain('2345');
+        }
+      }
+    } finally {
+      await mask(users.agent, false);
+    }
+  });
+
   it('finds tickets by number and subject while customer tickets are on', async () => {
     const tara = await chat('Tara');
     const [byText, byNumber] = [await ticket(tara.conversation, tara.contact, 'Broken kettle 4711'), await ticket(tara.conversation, tara.contact, 'Late', 4711)];
@@ -133,8 +189,11 @@ describe.skipIf(!databases)('[TEN-01] record search and open counts (A03) on Pos
 
   it('treats %, _ and \\ as plain text', async () => {
     const plain = await chat('Percent 50% off_now a\\b');
+    const signs = await note(plain.conversation, 'Paid (5.0* + $2)  [a\\b] {x|y}?^');
+    await note(plain.conversation, 'Paid (5x0* + $2)');
     await chat('Percent 500 offxnow ab');
     for (const query of ['50% off', 'off_now', 'a\\b']) expect(await people(users.owner, query), query).toEqual([plain.contact]);
+    for (const query of ['paid (5.0* + $2)', '$2) [a\\b] {x|y}?^']) expect((await search(users.owner, query)).notes.map((hit) => hit.note_id), query).toEqual([signs]);
     const wanted = await note(plain.conversation, 'code 7_7%');
     await note(plain.conversation, 'code 7x7y');
     expect((await search(users.owner, '7_7%')).notes.map((hit) => hit.note_id)).toEqual([wanted]);
@@ -162,6 +221,26 @@ describe.skipIf(!databases)('[TEN-01] record search and open counts (A03) on Pos
       expect((await search(users.admin, 'lychee')).people).toHaveLength(2);
     } finally {
       await visibility('all');
+    }
+  });
+
+  it('gives a restricted agent also the chats of a teammate', async () => {
+    const [team, other] = [await chat('Medlar Team', { assignee: users.owner.userId }), await chat('Medlar Other', { assignee: users.admin.userId })];
+    for (const each of [team, other]) {
+      await note(each.conversation, 'medlar chat');
+      await contactNote(each.contact, 'medlar contact');
+      await ticket(each.conversation, each.contact, 'medlar ticket');
+    }
+    const teamId = await id("INSERT INTO teams(account_id,name) VALUES($1,'Records team')", [A]);
+    for (const user of [users.agent, users.owner]) await q('INSERT INTO team_members(account_id,team_id,user_id) VALUES($1,$2,$3)', [A, teamId, user.userId]);
+    await visibility('assigned_or_team');
+    try {
+      const found = await search(users.agent, 'medlar');
+      expect([found.people, found.notes, found.tickets].map((hits) => [hits.length, ...new Set(hits.map((hit) => hit.conversation_id))]))
+        .toEqual([[1, team.conversation], [2, team.conversation], [1, team.conversation]]);
+    } finally {
+      await visibility('all');
+      await q('DELETE FROM teams WHERE id=$1', [teamId]);
     }
   });
 

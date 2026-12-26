@@ -2,7 +2,8 @@
 //   GET /api/inbox/search so that neither waits for the other. Any member who reads chats (viewer+), 30 a minute each.
 //   200 { people, notes, tickets }, at most 5 each, newest first; every hit has the conversation_id of a chat the caller may
 //   see. The fields are in src/lib/inbox/record-search.ts. tickets is empty while customer tickets are off.
-//   A member with masked numbers finds people by name only and gets no email or username.
+//   A member with masked numbers finds people by name only and gets no email or username. Numbers in notes and ticket subjects
+//   are masked for them and not searched; a query with more than 4 digits finds only the ticket with that number.
 // 400 invalid_request (q without a letter or digit, or over 200 characters); 404 not_found while INBOX_FIND_TOOLS_ENABLED is
 //   off; 429 rate limited; 503 timeout (5 seconds). Customer content and the query are never logged.
 

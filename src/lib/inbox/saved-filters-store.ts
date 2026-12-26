@@ -152,8 +152,8 @@ type Shareable = { name: string; folder?: string | null; filters: InboxFilters }
 /** Who may share, and what: some members see masked numbers, so no view that searches for one or is named after one. */
 function assertShareable(me: Member, { name, folder, filters }: Shareable): void {
   if (!mayShare(me)) throw new InboxPreferenceError('Your role cannot share views.', 403, 'share_forbidden');
-  if (phoneQueryDigits(filters.search) || [filters.search, name, folder ?? ''].some((text) => maskPhonesInText(text) !== text))
-    throw new InboxPreferenceError('A view with a phone number in its search, name or folder cannot be shared.', 400, 'phone_search');
+  if (phoneQueryDigits(filters.search) || [filters.search, filters.company ?? '', filters.customField?.value ?? '', name, folder ?? ''].some((text) => maskPhonesInText(text) !== text))
+    throw new InboxPreferenceError('A view with a phone number in its search, filters, name or folder cannot be shared.', 400, 'phone_search');
 }
 
 async function assertRoomForShared(tx: TenantTransaction, me: Member): Promise<void> {

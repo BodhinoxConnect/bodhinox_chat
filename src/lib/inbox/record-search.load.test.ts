@@ -11,8 +11,11 @@ const CHATS = 5_000, NOTES = 100_000;
 describe.skipIf(!fixtureDatabaseUrls())('record search with many notes', { timeout: 240_000 }, () => {
   let pair: TenantPair;
   const q = (sql: string, values: unknown[] = []) => fixtureOwnerPool().query(sql, values);
-  const search = (user: FixtureUser, query: string) => {
-    return withTenant(user.context, (tx) => searchInboxRecords(tx, user.context as RecordSearchContext, query));
+  const search = async (user: FixtureUser, query: string) => {
+    const started = Date.now();
+    const found = await withTenant(user.context, (tx) => searchInboxRecords(tx, user.context as RecordSearchContext, query));
+    console.info(`record search "${query}": ${Date.now() - started} ms`);
+    return found;
   };
 
   beforeAll(async () => {
@@ -46,6 +49,9 @@ describe.skipIf(!fixtureDatabaseUrls())('record search with many notes', { timeo
     expect((await search(admin, 'needleword')).notes.map((note) => note.kind).sort()).toEqual(['chat', 'contact']);
     expect((await search(admin, 'delivery')).notes).toHaveLength(5);
     expect((await search(admin, 'customer')).people).toHaveLength(5);
-    expect((await search(agent, 'delivery')).notes).toEqual([]);
+    // A phrase in every note, one whose words are in every note but not next to each other, and digits with masked numbers.
+    for (const query of ['delivery', 'the delivery', 'new delivery']) expect((await search(agent, query)).notes, query).toEqual([]);
+    await q('UPDATE account_memberships SET mask_phone_numbers=TRUE WHERE account_id=$1 AND user_id=$2', [pair.a.accountId, agent.userId]);
+    for (const query of ['1', 'order 1']) expect((await search(agent, query)).notes, query).toEqual([]);
   });
 });
