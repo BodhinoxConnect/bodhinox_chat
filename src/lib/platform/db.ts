@@ -70,7 +70,7 @@ const STATUS: Record<PlatformDbErrorCode, number> = {
   trial_not_extendable: 409,
   unknown_shop_domain: 404, shop_domain_state: 409, invalid_shop_domain_records: 400,
   invalid_voice_price: 400, voice_price_in_past: 400, invalid_wallet_entry: 400, wallet_request_reused: 409, unknown_topup: 404,
-  wallet_refund_too_high: 409, wallet_balance_too_low: 409,
+  wallet_refund_too_high: 409, wallet_balance_too_low: 409, wallet_refund_free_credit: 409, wallet_history_differs: 409,
 };
 
 /** A refusal raised inside a crm_platform_* function, with its fixed code. */
@@ -418,7 +418,7 @@ export async function platformVoiceUsage(from: string, to: string): Promise<Plat
 }
 
 /** Null for an unknown workspace. */
-export async function platformVoiceWallet(accountId: string): Promise<Omit<PlatformVoiceWallet, 'walletOn'> | null> {
+export async function platformVoiceWallet(accountId: string): Promise<Omit<PlatformVoiceWallet, 'walletOn' | 'creditMaxPaise'> | null> {
   const rows = await call((db) => db.$queryRaw<{ wallet: Record<string, unknown> | null }[]>`SELECT crm_platform_voice_wallet(${accountId}::uuid) AS wallet`);
   const w = rows[0].wallet;
   if (!w) return null;
@@ -431,7 +431,7 @@ export async function platformVoiceWallet(accountId: string): Promise<Omit<Platf
     entries: (w.entries as Record<string, unknown>[]).map((e) => ({ seq: num(e.seq), kind: e.kind as PlatformVoiceWalletEntry['kind'], paise: num(e.amount_paise),
       seconds: maybe(e.seconds), paisePerMinute: maybe(e.paise_per_minute), topupId: text(e.topup_id), createdAt: time(e.created_at) })),
     topups: (w.topups as Record<string, unknown>[]).map((p) => ({ id: String(p.id), creditPaise: num(p.credit_paise), chargePaise: num(p.charge_paise),
-      status: p.status as PlatformVoiceTopup['status'], leftPaise: num(p.left_paise), orderId: text(p.provider_order_id), paymentId: text(p.provider_payment_id),
+      status: p.status as PlatformVoiceTopup['status'], refundablePaise: num(p.refundable_paise), orderId: text(p.provider_order_id), paymentId: text(p.provider_payment_id),
       paidAt: p.paid_at == null ? null : time(p.paid_at), createdAt: time(p.created_at) })),
   };
 }

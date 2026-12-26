@@ -17,7 +17,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { defaultMaxAttempts } from '@/lib/jobs/retry';
 import { walletMinutePrice } from '@/lib/voice/wallet/price';
-import type { ReconciliationKind } from '@/types/platform';
+import type { ReconciliationKind, VoiceTopupCheck } from '@/types/platform';
 import { packChargeMinor } from './addons';
 import { recordBillingNotice } from './billing-notify';
 import { sellerStateCode } from './gst';
@@ -342,14 +342,18 @@ async function lookAtOrder(accountId: string, topupId: string, last: boolean, as
 
 /**
  * Staff's "Check with Razorpay": asks Razorpay again and credits what was really paid, by the same rules as the webhook. 'not_paid': no
- * captured payment. The caller checks the staff member and writes the platform audit row. Throws TopupError.
+ * captured payment now; one may be authorised only, or refunded in full. Once the top-up is paid, every other captured payment of the order
+ * is a second one, whatever its amount. The caller checks the staff member and writes the platform audit row. Throws TopupError.
  */
 export async function checkTopupWithRazorpay(accountId: string, topupId: string, provider: OrderProvider | null = getBillingProvider()):
-  Promise<TopupResult | 'not_paid'> {
+  Promise<VoiceTopupCheck> {
   if (!UUID.test(accountId) || !UUID.test(topupId)) throw new TopupError('unknown_topup', 404);
   const order = await orderOf(accountId, topupId);
   if (!order) throw new TopupError('unknown_topup', 404);
-  const results: TopupResult[] = [];
-  for (const payment of await capturedPayments(provider, order.orderId)) results.push(await creditTopup(accountId, topupId, payment));
-  return (['credited', 'already_credited'] as const).find((r) => results.includes(r)) ?? results[0] ?? 'not_paid';
+  const checked: { id: string; result: TopupResult }[] = [];
+  for (const payment of await capturedPayments(provider, order.orderId))
+    checked.push({ id: payment.id, result: await creditTopup(accountId, topupId, payment) });
+  const main = checked.find((c) => c.result === 'credited' || c.result === 'already_credited');
+  return { result: main?.result ?? checked[0]?.result ?? 'not_paid',
+    secondPayments: checked.filter((c) => c !== main && (main || c.result === 'topup_second_payment')).map((c) => c.id) };
 }

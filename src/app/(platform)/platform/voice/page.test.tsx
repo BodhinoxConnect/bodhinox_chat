@@ -105,7 +105,7 @@ describe('Voice health page', () => {
 describe('Price (ca3-a)', () => {
   const price = (over: Partial<PlatformVoicePrice> = {}): PlatformVoicePrice => ({ id: 'p1', paise: 600, validFrom: '2026-12-01T00:00:00.000Z',
     createdByEmail: 'ops@example.test', createdAt: '2026-12-01T00:00:00.000Z', current: true, ...over });
-  const view = (walletOn: boolean, prices: PlatformVoicePrice[]) => html(<PriceView data={{ walletOn, prices }} onSaved={() => {}} />);
+  const view = (walletOn: boolean, prices: PlatformVoicePrice[]) => html(<PriceView data={{ walletOn, prices }} onTried={() => {}} />);
 
   it('says that calls are not charged while the switch is on without a price that counts, or off', () => {
     const later = price({ current: false, validFrom: '2099-01-01T00:00:00.000Z' });

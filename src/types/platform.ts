@@ -791,8 +791,8 @@ export interface PlatformVoiceTopup {
   /** What was paid, GST included. */
   chargePaise: number;
   status: 'created' | 'paid' | 'failed' | 'expired';
-  /** What a refund may still take from it, before the free balance is looked at. */
-  leftPaise: number;
+  /** What a refund may take from it now, in whole rupees: never held money, never free credit. The database decides (voice_wallet_refundable). */
+  refundablePaise: number;
   /** Razorpay's ids, so that staff find the payment in Razorpay's dashboard. */
   orderId: string | null;
   paymentId: string | null;
@@ -800,9 +800,13 @@ export interface PlatformVoiceTopup {
   createdAt: string;
 }
 
-/** GET /api/platform/tenants/:id/voice-wallet: the newest 50 entries and top-ups. matches: the balance equals the sum of its history. */
+/**
+ * GET /api/platform/tenants/:id/voice-wallet: the newest 50 entries, 50 paid top-ups and 50 others. matches: the balance equals the sum of its
+ * history. creditMaxPaise: the most one free credit may add.
+ */
 export interface PlatformVoiceWallet {
   walletOn: boolean;
+  creditMaxPaise: number;
   balancePaise: number;
   heldPaise: number;
   openHolds: number;
@@ -811,6 +815,15 @@ export interface PlatformVoiceWallet {
   matches: boolean;
   entries: PlatformVoiceWalletEntry[];
   topups: PlatformVoiceTopup[];
+}
+
+/**
+ * Staff's "Check with Razorpay". 'credited': the money was added now. secondPayments: ids of other completed payments of a paid order; none of
+ * them was added to the balance, and they are paid back at Razorpay only.
+ */
+export interface VoiceTopupCheck {
+  result: 'credited' | 'already_credited' | 'topup_amount' | 'topup_second_payment' | 'unknown_topup' | 'not_paid';
+  secondPayments: string[];
 }
 
 /** Error codes the crm_platform_* functions raise (as the exception message). */
@@ -824,5 +837,5 @@ export const PLATFORM_DB_ERRORS = ['unknown_plan', 'invalid_plan_terms', 'plan_l
   'unknown_shop_domain', 'shop_domain_state', 'invalid_shop_domain_records',
   // ca3-a: the calling balance and its price.
   'invalid_voice_price', 'voice_price_in_past', 'invalid_wallet_entry', 'wallet_request_reused', 'unknown_topup', 'wallet_refund_too_high',
-  'wallet_balance_too_low'] as const;
+  'wallet_balance_too_low', 'wallet_refund_free_credit', 'wallet_history_differs'] as const;
 export type PlatformDbErrorCode = (typeof PLATFORM_DB_ERRORS)[number];

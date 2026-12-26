@@ -84,8 +84,8 @@ export async function platformDownload(path: string, body: unknown, retried = fa
 
 /**
  * GET one console resource when the component opens (and again when `path` changes): the data, an
- * error (the PlatformApiError, or another failure), and `retry`. A slower earlier answer never
- * replaces a later one.
+ * error (the PlatformApiError, or another failure), `retry`, and `refresh`, which keeps the data (and
+ * what was typed beside it) until the new answer is here. A slower earlier answer never replaces a later one.
  */
 export function usePlatformData<T>(path: string) {
   const [state, setState] = useState<{ path: string; data: T | null; error: unknown }>({ path, data: null, error: null });
@@ -105,6 +105,7 @@ export function usePlatformData<T>(path: string) {
     /** Replace the data with a server answer (after a save). */
     setData: (data: T) => setState({ path, data, error: null }),
     retry: () => { setState({ path, data: null, error: null }); setAttempt((n) => n + 1); },
+    refresh: () => platformApi<T>(path).then((data) => setState((now) => (now.path === path ? { path, data, error: null } : now))),
   };
 }
 

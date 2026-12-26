@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   order: [] as string[],
-  check: vi.fn(async (): Promise<string> => 'credited'),
-  audit: vi.fn(async () => 'audit-id'),
+  check: vi.fn(async (): Promise<unknown> => ({ result: 'credited', secondPayments: [] })),
+  audit: vi.fn<(entry: { action: string }) => Promise<string>>(async () => 'audit-id'),
   db: { platformVoicePrices: vi.fn(async () => []), platformVoicePriceSet: vi.fn(async () => 'price-id'), platformVoiceUsage: vi.fn(async () => []),
     platformVoiceWallet: vi.fn(async (): Promise<unknown> => null), platformVoiceWalletEntry: vi.fn(async () => ({ changed: true, balancePaise: 1 })) },
 }));
@@ -13,7 +13,7 @@ vi.mock('./db', () => h.db);
 vi.mock('./audit', () => ({ recordPlatformAudit: h.audit }));
 vi.mock('@/lib/billing/voice-topups', () => {
   class TopupError extends Error { constructor(readonly code: string, readonly status: number) { super(code); } }
-  return { TopupError, checkTopupWithRazorpay: h.check };
+  return { TopupError, TOPUP_RUPEES: { min: 100, max: 100_000 }, checkTopupWithRazorpay: h.check };
 });
 
 import { TopupError } from '@/lib/billing/voice-topups';
@@ -27,8 +27,8 @@ const code = (run: Promise<unknown>) => run.then(() => 'accepted', (e: { code?: 
 
 beforeEach(() => {
   h.order = [];
-  h.audit.mockImplementation(async () => { h.order.push('audit'); return 'audit-id'; });
-  h.check.mockImplementation(async () => { h.order.push('check'); return 'credited'; });
+  h.audit.mockImplementation(async (entry: { action: string }) => { h.order.push(entry.action); return 'audit-id'; });
+  h.check.mockImplementation(async () => { h.order.push('check'); return { result: 'credited', secondPayments: ['pay_2'] }; });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -54,11 +54,19 @@ describe('balance changes', () => {
     expect(h.order).toEqual([]);
   });
 
-  it('"Check with Razorpay" writes the audit row first, and asks nothing when that fails', async () => {
+  it('a free credit is at most as much as the largest top-up, with a refusal of its own', async () => {
+    const credit = { action: 'credit', paise: 10_000_000, requestId: REQUEST, reason: REASON };
+    expect(await code(change(credit))).toBe('accepted');
+    expect(await code(change({ ...credit, paise: 10_000_001 }))).toBe('400 credit_too_high');
+    expect(h.db.platformVoiceWalletEntry).toHaveBeenCalledTimes(1);
+  });
+
+  it('"Check with Razorpay" writes one audit row before and one with the answer, and asks nothing when the first fails', async () => {
     const check = { action: 'check', topupId: TOPUP, reason: REASON };
-    expect(await change(check)).toEqual({ result: 'credited' });
-    expect(h.order).toEqual(['audit', 'check']);
-    expect(h.audit).toHaveBeenCalledWith({ adminEmail: ADMIN.email, action: 'voice_topup.checked', accountId: ACCOUNT, targetRef: TOPUP, reason: REASON });
+    expect(await change(check)).toEqual({ result: 'credited', secondPayments: ['pay_2'] });
+    expect(h.order).toEqual(['voice_topup.checked', 'check', 'voice_topup.check_result']);
+    expect(h.audit).toHaveBeenLastCalledWith({ adminEmail: ADMIN.email, action: 'voice_topup.check_result', accountId: ACCOUNT, targetRef: TOPUP, reason: REASON,
+      detail: { result: 'credited', second_payments: ['pay_2'] } });
     expect(h.check).toHaveBeenCalledWith(ACCOUNT, TOPUP);
     h.order = [];
     h.audit.mockRejectedValueOnce(new Error('database away'));
@@ -66,6 +74,7 @@ describe('balance changes', () => {
     expect(h.order).toEqual([]);
     h.check.mockRejectedValueOnce(new TopupError('provider_unavailable', 502));
     expect(await code(change(check))).toBe('502 provider_unavailable');
+    expect(h.audit).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'voice_topup.check_result', detail: { result: 'provider_unavailable' } }));
   });
 });
 

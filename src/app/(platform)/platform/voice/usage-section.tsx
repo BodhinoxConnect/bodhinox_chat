@@ -89,7 +89,7 @@ export function UsageView({ days }: { days: PlatformVoiceUsageDay[] }) {
       </div>
       <div className="flex flex-col gap-2" data-testid="voice-usage-gaps">
         <h3 className="text-headline text-foreground">{t('gapsTitle')}</h3>
-        <ul className="text-callout text-muted-foreground list-disc space-y-1 pl-5">
+        <ul className="text-callout text-muted-foreground list-disc space-y-1 ps-5">
           <li>{t('gaps.takenOver', { count: total('takenOver') })}</li>
           <li>{t('gaps.deleted')}</li>
           <li>{t('gaps.kept')}</li>

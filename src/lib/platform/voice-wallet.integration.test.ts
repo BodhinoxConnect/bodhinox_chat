@@ -130,24 +130,33 @@ describe.skipIf(!fixtureDatabaseUrls() || !platformUrl)('Console: calling balanc
     expect((await post(billing, refund(20_000))).body).toEqual({ changed: true, balancePaise: 89_999 });
     expect((await post(billing, refund(30_100))).body.code).toBe('wallet_refund_too_high');
     expect((await post(billing, { ...refund(100), topupId: randomUUID() })).body.code).toBe('unknown_topup');
+    // Spend the paid money: the balance that is left is the free credit from before.
+    expect((await post(billing, { action: 'correction', paise: 30_000, requestId: randomUUID(), reason: REASON })).status).toBe(200);
+    expect((await read()).topups[0].refundablePaise).toBe(0);
+    expect(await post(billing, refund(100))).toMatchObject({ status: 409, body: { code: 'wallet_refund_free_credit' } });
+    expect((await post(billing, credit({ paise: 10_000_001 }))).body.code).toBe('credit_too_high');
     const wallet = await read();
-    expect(wallet).toMatchObject({ balancePaise: 89_999, heldPaise: 0, openHolds: 0, dailyCapPaise: null, monthlyCapPaise: null, matches: true });
-    expect(wallet.entries.map((e: { kind: string; paise: number }) => [e.kind, e.paise])).toEqual([['refund', -20_000], ['topup', 50_000], ['correction', -1], ['credit', 60_000]]);
-    expect(wallet.topups).toEqual([expect.objectContaining({ id: paid.id, creditPaise: 50_000, chargePaise: 59_000, leftPaise: 30_000, status: 'paid', orderId: paid.order, paymentId: paid.payment })]);
+    expect(wallet).toMatchObject({ creditMaxPaise: 10_000_000, balancePaise: 59_999, heldPaise: 0, openHolds: 0, dailyCapPaise: null, monthlyCapPaise: null, matches: true });
+    expect(wallet.entries.map((e: { kind: string; paise: number }) => [e.kind, e.paise])).toEqual([['correction', -30_000], ['refund', -20_000], ['topup', 50_000], ['correction', -1], ['credit', 60_000]]);
+    expect(wallet.topups).toEqual([expect.objectContaining({ id: paid.id, creditPaise: 50_000, chargePaise: 59_000, refundablePaise: 0, status: 'paid', orderId: paid.order, paymentId: paid.payment })]);
     expect((await walletGET(await signedRequest(billing, 'GET', url()), params(randomUUID()))).status).toBe(404);
   });
 
   it('"Check with Razorpay" adds a payment that was missed, once, and leaves a trace also when nothing was paid', async () => {
     const open = await topup('created'), before = (await read()).balancePaise;
     const check = () => post(billing, { action: 'check', topupId: open.id, reason: REASON });
-    expect((await check()).body).toEqual({ result: 'not_paid' });
+    expect((await check()).body).toEqual({ result: 'not_paid', secondPayments: [] });
     h.payments = [{ id: open.payment, amountMinor: 59_000, refundedMinor: 0, currency: 'INR', captured: true }];
-    expect((await check()).body).toEqual({ result: 'credited' });
-    expect((await check()).body).toEqual({ result: 'already_credited' });
+    h.payments.push({ ...h.payments[0] as object, id: `${open.payment}x` });
+    expect((await check()).body).toEqual({ result: 'credited', secondPayments: [`${open.payment}x`] });
+    expect((await check()).body).toEqual({ result: 'already_credited', secondPayments: [`${open.payment}x`] });
     expect(h.asked).toEqual([open.order, open.order, open.order]);
     expect((await read()).balancePaise).toBe(before + 50_000);
     expect((await trail()).filter((r) => r.action === 'voice_topup.checked')).toEqual(Array(3).fill(
       expect.objectContaining({ admin_email: billing.email.toLowerCase(), reason: REASON, target_ref: open.id })));
+    // Each answer is recorded too.
+    expect((await trail()).filter((r) => r.action === 'voice_topup.check_result').map((r) => r.detail)).toEqual([{ result: 'not_paid', second_payments: [] },
+      { result: 'credited', second_payments: [`${open.payment}x`] }, { result: 'already_credited', second_payments: [`${open.payment}x`] }]);
     expect(await post(billing, { action: 'check', topupId: randomUUID(), reason: REASON })).toMatchObject({ status: 404, body: { code: 'unknown_topup' } });
   });
 

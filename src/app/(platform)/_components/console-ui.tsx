@@ -189,7 +189,9 @@ export function useEnumLabel() {
     (!value ? '-' : t.has(`${group}.${value}`) ? t(`${group}.${value}`) : keyLabel(value));
 }
 
-export const keyLabel = (key: string) => {
+export const keyLabel = (raw: string) => {
+  // The value is shown in rupees (useDetailValue), so the unit goes from the label: "balance_paise" -> "Balance", "paise" -> "Amount".
+  const key = raw.replace(/(^|[_.])paise$/, (_, before: string) => (before ? '' : 'amount'));
   const words = key.split(/[_.]+/).filter(Boolean).map((w) => ACRONYMS[w.toLowerCase()] ?? w.toLowerCase());
   if (words.length === 0) return key;
   if (words[0] === words[0].toLowerCase()) words[0] = words[0].charAt(0).toUpperCase() + words[0].slice(1);
@@ -235,7 +237,7 @@ const ISO_DAY_OR_TIME = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]
 /**
  * An audit or billing detail value in plain words: dates and times in the reader's language, Yes/No,
  * grouped numbers, plan ids as the customer-facing plan name and subscription statuses translated.
- * The key (its last dotted part) decides plan and status; anything else stays as stored.
+ * The key (its last dotted part) decides plan and status, and that an amount is in paise (shown in rupees); anything else stays as stored.
  */
 export function useDetailValue() {
   const t = useTranslations('Platform');
@@ -244,7 +246,7 @@ export function useDetailValue() {
   const one = (key: string, value: unknown): string => {
     if (value === null || value === undefined || value === '') return '-';
     if (typeof value === 'boolean') return t(value ? 'detailYes' : 'detailNo');
-    if (typeof value === 'number') return format.number(value);
+    if (typeof value === 'number') return /(^|[_.])paise$/.test(key) ? format.number(value / 100, { style: 'currency', currency: 'INR' }) : format.number(value);
     if (Array.isArray(value)) return value.length === 0 ? '-' : value.map((x) => one(key, x)).join(', ');
     if (typeof value !== 'string') return JSON.stringify(value);
     const leaf = key.split('.').pop() ?? key;

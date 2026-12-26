@@ -380,6 +380,132 @@ describe.skipIf(!connectionString)('Calling balance on PostgreSQL (ca3-a)', { ti
       expect(await balance(A)).toBe(0);
     });
 
+    describe('free credit is never paid back', () => {
+      const made: string[] = [];
+      const fresh = async () => {
+        const id = randomUUID();
+        made.push(id);
+        await all("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'Wallet refund',$2)", [id, ownerA]);
+        await run('worker', id, 'INSERT INTO voice_wallets(account_id) VALUES($1)', [id]);
+        return id;
+      };
+      const pay = async (account: string, paise: number) => { const t = await topup(account, paise); await creditTopup(account, t.id, paise); return t.id; };
+      const spend = (account: string, paise: number) => run('worker', account, CALL_ENTRY, [randomUUID(), -paise]);
+      const refund = (account: string, id: string, paise: number) => refusal(staff(account, 'refund', paise, { topup: id }));
+      /** What the console shows as the limit of each top-up; the refund itself must refuse one rupee more and accept exactly this. */
+      const limits = async (account: string) => Object.fromEntries((((await run('platform', account, 'SELECT crm_platform_voice_wallet($1) AS w', [account])).rows[0].w as
+        { topups: { id: string; refundable_paise: number }[] }).topups).map((t) => [t.id, t.refundable_paise]));
+      afterAll(() => all('DELETE FROM accounts WHERE id=ANY($1::uuid[])', [made]));
+
+      it('not when the paid money is spent and only free credit is left', async () => {
+        const account = await fresh(), id = await pay(account, 100_000);
+        await spend(account, 100_000);
+        await staff(account, 'credit', 100_000);
+        expect(await limits(account)).toEqual({ [id]: 0 });
+        for (const paise of [100, 100_000]) expect(await refund(account, id, paise)).toBe('wallet_refund_free_credit');
+        expect(await balance(account)).toBe(100_000);
+      });
+
+      it('but free credit that was used up earlier takes nothing from a later top-up', async () => {
+        const account = await fresh();
+        await staff(account, 'credit', 100_000);
+        await spend(account, 100_000);
+        const id = await pay(account, 50_000);
+        expect(await limits(account)).toEqual({ [id]: 50_000 });
+        expect(await refund(account, id, 50_000)).toBe('accepted');
+        expect(await balance(account)).toBe(0);
+      });
+
+      it('with credit before and after the top-up: paid money is spent first, and the limit shown is the limit applied', async () => {
+        const account = await fresh();
+        await staff(account, 'credit', 10_000);
+        const id = await pay(account, 50_000);
+        await staff(account, 'credit', 20_000);
+        await spend(account, 15_050); // 34,950 paid and 30,000 free are left
+        expect(await limits(account)).toEqual({ [id]: 34_900 });
+        expect(await refund(account, id, 35_000)).toBe('wallet_refund_free_credit');
+        const call = randomUUID();
+        await run('worker', account, HOLD, [call, 5_000]);
+        expect(await limits(account)).toEqual({ [id]: 29_900 });
+        expect(await refund(account, id, 30_000)).toBe('wallet_refund_free_credit');
+        expect(await refund(account, id, 29_900)).toBe('accepted');
+        expect(await limits(account)).toEqual({ [id]: 0 });
+        await run('worker', account, "UPDATE voice_wallet_holds SET state='released', settled_at=now() WHERE call_id=$1", [call]);
+        // Spent into the free credit, and then paid again: only as much as the new money can go back.
+        await spend(account, 15_050);
+        const second = await pay(account, 20_000);
+        expect(await limits(account)).toEqual({ [id]: 20_000, [second]: 20_000 });
+      });
+
+      it('a correction counts like a call, so money taken after a chargeback cannot be paid back again', async () => {
+        const account = await fresh(), id = await pay(account, 50_000);
+        await staff(account, 'credit', 50_000);
+        await staff(account, 'correction', 50_000);
+        expect(await limits(account)).toEqual({ [id]: 0 });
+        expect(await refund(account, id, 100)).toBe('wallet_refund_free_credit');
+      });
+
+      it('two refunds at once share one limit, also of different top-ups', async () => {
+        const account = await fresh(), one = await pay(account, 30_000), two = await pay(account, 30_000);
+        await staff(account, 'credit', 30_000);
+        await spend(account, 30_000);
+        expect(await limits(account)).toEqual({ [one]: 30_000, [two]: 30_000 });
+        const both = await Promise.all([refund(account, one, 30_000), refund(account, two, 30_000)]);
+        expect(both.sort()).toEqual(['accepted', 'wallet_refund_free_credit']);
+        expect(await balance(account)).toBe(30_000);
+      });
+
+      it('agrees with the same rule told entry by entry, for many random histories', async () => {
+        let seed = 7;
+        const random = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+        for (let round = 0; round < 12; round++) {
+          const account = await fresh();
+          let money = 0, free = 0, id = '';
+          for (let step = 0; step < 14; step++) {
+            const paise = (1 + random(50)) * 100, what = random(4);
+            if (what === 0) { await staff(account, 'credit', paise); money += paise; free += paise; }
+            else if (what === 1) { id = await pay(account, paise); money += paise; }
+            else if (money >= paise) { await (what === 2 ? spend(account, paise) : staff(account, 'correction', paise)); money -= paise; }
+            free = Math.min(free, money);
+          }
+          const last = (await one('SELECT voice_wallet_refundable($1) AS paise', [account])).paise;
+          expect([round, Number(last)]).toEqual([round, money - free]);
+          if (id) expect((await limits(account))[id]).toBeLessThanOrEqual(money - free);
+        }
+      });
+    });
+
+    it('nothing is changed while the balance differs from its history', async () => {
+      const account = randomUUID();
+      await all("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'Wallet differs',$2)", [account, ownerA]);
+      try {
+        await staff(account, 'credit', 1000);
+        await all('ALTER TABLE voice_wallets DISABLE TRIGGER voice_wallets_balance_guard');
+        try { await all('UPDATE voice_wallets SET balance_paise=900 WHERE account_id=$1', [account]); }
+        finally { await all('ALTER TABLE voice_wallets ENABLE TRIGGER voice_wallets_balance_guard'); }
+        for (const kind of ['credit', 'correction']) expect(await refusal(staff(account, kind, 100))).toBe('wallet_history_differs');
+        expect(await balance(account)).toBe(900);
+      } finally {
+        await all('DELETE FROM accounts WHERE id=$1', [account]);
+      }
+    });
+
+    it('a paid top-up is never hidden by orders that nobody paid', async () => {
+      const account = randomUUID();
+      await all("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'Wallet orders',$2)", [account, ownerA]);
+      try {
+        await run('worker', account, 'INSERT INTO voice_wallets(account_id) VALUES($1)', [account]);
+        const paid = await topup(account, 5000);
+        await creditTopup(account, paid.id, 5000);
+        await all("INSERT INTO voice_topups(account_id,credit_paise,charge_paise,status,created_at) SELECT $1, 100, 100, 'expired', now() + n * interval '1 second' FROM generate_series(1, 60) n", [account]);
+        const { topups } = (await run('platform', account, 'SELECT crm_platform_voice_wallet($1) AS w', [account])).rows[0].w;
+        expect(topups).toHaveLength(51);
+        expect(topups.at(-1)).toMatchObject({ id: paid.id, refundable_paise: 5000 });
+      } finally {
+        await all('DELETE FROM accounts WHERE id=$1', [account]);
+      }
+    });
+
     it('refuses an unknown workspace, a missing reason and any other kind, and makes the wallet when there is none', async () => {
       expect(await refusal(staff(randomUUID(), 'credit', 100))).toBe('unknown_account');
       expect(await refusal(staff(A, 'credit', 100, { reason: ' short    ' }))).toBe('reason_required');
@@ -404,7 +530,8 @@ describe.skipIf(!connectionString)('Calling balance on PostgreSQL (ca3-a)', { ti
       const wallet = (await run('platform', B, 'SELECT crm_platform_voice_wallet($1) AS w', [B])).rows[0].w;
       expect(wallet).toMatchObject({ balance_paise: 3000, held_paise: 1000, open_holds: 1, daily_cap_paise: null, monthly_cap_paise: null, matches: true });
       expect(wallet.entries.slice(0, 2)).toMatchObject([{ kind: 'refund', amount_paise: -2000, topup_id: paid.id }, { kind: 'topup', amount_paise: 5000 }]);
-      expect(wallet.topups[0]).toMatchObject({ id: paid.id, status: 'paid', credit_paise: 5000, left_paise: 3000, provider_order_id: paid.order });
+      // 3000 are left of it, but 1000 are held.
+      expect(wallet.topups[0]).toMatchObject({ id: paid.id, status: 'paid', credit_paise: 5000, left_paise: 3000, refundable_paise: 2000, provider_order_id: paid.order });
       expect((await run('platform', B, 'SELECT crm_platform_voice_wallet($1) AS w', [randomUUID()])).rows).toEqual([{ w: null }]);
       await run('worker', B, "UPDATE voice_wallet_holds SET state='released', settled_at=now() WHERE call_id=$1", [call]);
     });
@@ -561,6 +688,7 @@ describe.skipIf(!connectionString)('Calling balance on PostgreSQL (ca3-a)', { ti
       { name: 'voice_wallet_holds_guard', ...trigger },
       { name: 'voice_wallet_ledger_append_only', ...trigger },
       { name: 'voice_wallet_ledger_apply', ...trigger, definer: true },
+      { name: 'voice_wallet_refundable', ...trigger },
       { name: 'voice_wallets_balance_guard', ...trigger },
     ]);
   });

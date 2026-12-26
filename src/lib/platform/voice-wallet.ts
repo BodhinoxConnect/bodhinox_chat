@@ -4,15 +4,17 @@
 
 import { z } from 'zod';
 import { AuthError } from '@/lib/auth/errors';
-import { checkTopupWithRazorpay, TopupError, type TopupResult } from '@/lib/billing/voice-topups';
+import { checkTopupWithRazorpay, TOPUP_RUPEES, TopupError } from '@/lib/billing/voice-topups';
 import { voiceWalletEnabled } from '@/lib/voice/flag';
-import type { PlatformAdmin, PlatformVoicePrices, PlatformVoiceUsageDay, PlatformVoiceWallet } from '@/types/platform';
+import type { PlatformAdmin, PlatformVoicePrices, PlatformVoiceUsageDay, PlatformVoiceWallet, VoiceTopupCheck } from '@/types/platform';
 import { recordPlatformAudit } from './audit';
 import { platformVoicePrices, platformVoicePriceSet, platformVoiceUsage, platformVoiceWallet, platformVoiceWalletEntry } from './db';
 
 const DAY_MS = 86_400_000;
 /** What crm_platform_voice_usage answers at most. */
 const MAX_DAYS = 93;
+/** One free credit adds at most as much as the largest top-up: a slip of the keyboard is refused in words. */
+const CREDIT_MAX_PAISE = TOPUP_RUPEES.max * 100;
 
 const uuid = z.uuid().transform((id) => id.toLowerCase());
 const reason = z.string().trim().min(10).max(500);
@@ -50,7 +52,7 @@ export async function loadVoiceUsage(params: URLSearchParams): Promise<{ days: P
 export async function loadVoiceWallet(accountId: string): Promise<PlatformVoiceWallet> {
   const wallet = await platformVoiceWallet(accountId);
   if (!wallet) throw new AuthError('unknown_account', 404, 'unknown_account');
-  return { walletOn: voiceWalletEnabled(), ...wallet };
+  return { walletOn: voiceWalletEnabled(), creditMaxPaise: CREDIT_MAX_PAISE, ...wallet };
 }
 
 /** POST /api/platform/tenants/:id/voice-wallet body. requestId: made once per form, so a repeat never books twice. */
@@ -61,17 +63,24 @@ const walletSchema = z.discriminatedUnion('action', [
 ]);
 
 export async function changeVoiceWallet(admin: PlatformAdmin, accountId: string, body: unknown):
-  Promise<{ changed: boolean; balancePaise: number } | { result: TopupResult | 'not_paid' }> {
+  Promise<{ changed: boolean; balancePaise: number } | VoiceTopupCheck> {
   const input = parse(walletSchema, body);
+  if (input.action === 'credit' && input.paise > CREDIT_MAX_PAISE) throw new AuthError('credit_too_high', 400, 'credit_too_high');
   if (input.action !== 'check')
     return platformVoiceWalletEntry({ accountId, kind: input.action, paise: input.paise, topupId: input.action === 'refund' ? input.topupId : null,
       requestId: input.requestId, adminEmail: admin.email, reason: input.reason });
-  // Written before Razorpay is asked: money may be added, and never without a trace of who asked. What was added is its own ledger entry.
-  await recordPlatformAudit({ adminEmail: admin.email, action: 'voice_topup.checked', accountId, targetRef: input.topupId, reason: input.reason });
+  // One row before Razorpay is asked, because money may be added and never without a trace of who asked; and one with the answer.
+  const audit = (action: string, detail?: Record<string, unknown>) =>
+    recordPlatformAudit({ adminEmail: admin.email, action, accountId, targetRef: input.topupId, reason: input.reason, detail });
+  await audit('voice_topup.checked');
+  let check: VoiceTopupCheck;
   try {
-    return { result: await checkTopupWithRazorpay(accountId, input.topupId) };
+    check = await checkTopupWithRazorpay(accountId, input.topupId);
   } catch (error) {
-    if (error instanceof TopupError) throw new AuthError(error.code, error.status, error.code);
-    throw error;
+    if (!(error instanceof TopupError)) throw error;
+    await audit('voice_topup.check_result', { result: error.code });
+    throw new AuthError(error.code, error.status, error.code);
   }
+  await audit('voice_topup.check_result', { result: check.result, second_payments: check.secondPayments });
+  return check;
 }

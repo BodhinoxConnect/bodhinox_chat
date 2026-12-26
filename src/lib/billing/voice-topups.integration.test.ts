@@ -179,8 +179,8 @@ describe.skipIf(!db)('Top-ups of the calling balance on PostgreSQL (ca3-a)', { t
       expect(await balance(o.accountId)).toBe(0);
       const [ran, checked] = await Promise.all([work(o.accountId, 2), checkTopupWithRazorpay(o.accountId, o.topupId)]);
       expect(ran).toBe(2);
-      expect(['credited', 'already_credited']).toContain(checked);
-      expect(await checkTopupWithRazorpay(o.accountId, o.topupId)).toBe('already_credited');
+      expect(['credited', 'already_credited']).toContain(checked.result);
+      expect(await checkTopupWithRazorpay(o.accountId, o.topupId)).toEqual({ result: 'already_credited', secondPayments: [] });
       expect(await balance(o.accountId)).toBe(CREDIT);
       expect(await all('SELECT kind, amount_paise::int AS paise, topup_id FROM voice_wallet_ledger WHERE account_id=$1', [o.accountId])).toEqual([{ kind: 'topup', paise: CREDIT, topup_id: o.topupId }]);
       expect(await invoices(o.accountId)).toEqual([{ payment: payment.id, subtotal: CREDIT, tax: CHARGE - CREDIT, total: CHARGE,
@@ -332,7 +332,7 @@ describe.skipIf(!db)('Top-ups of the calling balance on PostgreSQL (ca3-a)', { t
       await look(o, true);
       expect([await status(o.topupId), await balance(o.accountId)]).toEqual(['created', 0]);
       expect(await items(o.accountId)).toEqual([`topup_not_credited ${payment.id}`]);
-      expect(await checkTopupWithRazorpay(o.accountId, o.topupId)).toBe('credited');
+      expect(await checkTopupWithRazorpay(o.accountId, o.topupId)).toEqual({ result: 'credited', secondPayments: [] });
       expect(await balance(o.accountId)).toBe(CREDIT);
       expect(await invoices(o.accountId)).toHaveLength(1);
     });
@@ -345,8 +345,23 @@ describe.skipIf(!db)('Top-ups of the calling balance on PostgreSQL (ca3-a)', { t
       await look(o);
       await look(p);
       expect([await items(o.accountId), await items(p.accountId)]).toEqual([[`topup_second_payment ${second.id}`], [`topup_amount ${wrong.id}`]]);
-      expect(await checkTopupWithRazorpay(p.accountId, p.topupId)).toBe('topup_amount');
+      expect(await checkTopupWithRazorpay(p.accountId, p.topupId)).toEqual({ result: 'topup_amount', secondPayments: [] });
       expect([await balance(o.accountId), await balance(p.accountId)]).toEqual([CREDIT, 0]);
+    });
+
+    it('the staff check names every other completed payment of a paid order, also when it adds the first one itself', async () => {
+      const o = await ordered(), first = paid(), second = paid(), odd = paid({ amount: 1 });
+      // Neither an authorised payment nor one refunded in full is a completed payment.
+      h.payments.set(o.orderId, [paid({ status: 'authorized' }), paid({ status: 'refunded', amount_refunded: CHARGE })]);
+      expect(await checkTopupWithRazorpay(o.accountId, o.topupId)).toEqual({ result: 'not_paid', secondPayments: [] });
+      h.payments.set(o.orderId, [odd, first, second]);
+      expect(await checkTopupWithRazorpay(o.accountId, o.topupId)).toEqual({ result: 'credited', secondPayments: [odd.id, second.id] });
+      expect(await checkTopupWithRazorpay(o.accountId, o.topupId)).toEqual({ result: 'already_credited', secondPayments: [odd.id, second.id] });
+      // The payment that counted was refunded in full at Razorpay: only the second one is still completed there.
+      h.payments.set(o.orderId, [{ ...first, status: 'refunded', amount_refunded: CHARGE }, second]);
+      expect(await checkTopupWithRazorpay(o.accountId, o.topupId)).toEqual({ result: 'topup_second_payment', secondPayments: [second.id] });
+      expect(await balance(o.accountId)).toBe(CREDIT);
+      expect(await items(o.accountId)).toEqual(expect.arrayContaining([`topup_second_payment ${second.id}`]));
     });
 
     it('unpaid ends as expired only at the last look, and an unclear answer of Razorpay changes nothing', async () => {
@@ -357,7 +372,7 @@ describe.skipIf(!db)('Top-ups of the calling balance on PostgreSQL (ca3-a)', { t
       h.next = 'ok';
       await look(o);
       expect(await status(o.topupId)).toBe('created');
-      expect(await checkTopupWithRazorpay(o.accountId, o.topupId)).toBe('not_paid');
+      expect(await checkTopupWithRazorpay(o.accountId, o.topupId)).toEqual({ result: 'not_paid', secondPayments: [] });
       await look(o, true);
       expect(await status(o.topupId)).toBe('expired');
     });

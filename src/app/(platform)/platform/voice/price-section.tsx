@@ -21,15 +21,14 @@ const DAY_MS = 86_400_000;
 
 export function PriceSection() {
   const t = useTranslations('Platform.voice.price');
-  const { data, error, retry } = usePlatformData<PlatformVoicePrices>('/api/platform/voice/price');
-  // Kept here, because the answer to a saved price replaces the form.
-  const [saved, setSaved] = useState(false);
+  const { data, error, retry, refresh } = usePlatformData<PlatformVoicePrices>('/api/platform/voice/price');
   if (error) return <ConsoleError message={t('loadFailed')} onRetry={retry} error={error} />;
   if (!data) return <CardSkeleton count={1} lines={4} />;
-  return <PriceView data={data} saved={saved} onSaved={() => { setSaved(true); retry(); }} />;
+  // After a try that failed too: its answer may only have been lost, and then the list has the price. The form stays as it was typed.
+  return <PriceView data={data} onTried={(saved) => void refresh().catch(saved ? retry : () => {})} />;
 }
 
-export function PriceView({ data, saved = false, onSaved }: { data: PlatformVoicePrices; saved?: boolean; onSaved: () => void }) {
+export function PriceView({ data, onTried }: { data: PlatformVoicePrices; onTried: (saved: boolean) => void }) {
   const t = useTranslations('Platform.voice.price');
   const rupees = useRupees();
   const { walletOn, prices } = data;
@@ -65,12 +64,12 @@ export function PriceView({ data, saved = false, onSaved }: { data: PlatformVoic
           </tbody>
         </ConsoleTable>
       )}
-      <PriceForm saved={saved} onSaved={onSaved} />
+      <PriceForm onTried={onTried} />
     </ConsoleSection>
   );
 }
 
-function PriceForm({ saved, onSaved }: { saved: boolean; onSaved: () => void }) {
+function PriceForm({ onTried }: { onTried: (saved: boolean) => void }) {
   const t = useTranslations('Platform.voice.price');
   const errorText = useErrorText();
   const [amount, setAmount] = useState('');
@@ -78,18 +77,26 @@ function PriceForm({ saved, onSaved }: { saved: boolean; onSaved: () => void }) 
   const [tomorrow] = useState(() => indiaDay(Date.now() + DAY_MS));
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const paise = toMinor(amount);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
     setBusy(true);
+    setSaved(false);
     setError(null);
     try {
       await platformApi('/api/platform/voice/price', { body: { paise, validFrom: day ? indiaMidnight(day) : null, reason: reason.trim() } });
-      onSaved();
+      setAmount('');
+      setDay('');
+      setReason('');
+      setSaved(true);
+      onTried(true);
     } catch (e) {
       setError(errorText(e, ERRORS, (code) => t(`errors.${code}`)));
+      onTried(false);
+    } finally {
       setBusy(false);
     }
   }
