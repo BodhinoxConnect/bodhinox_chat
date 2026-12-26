@@ -2,6 +2,7 @@
 // messages.interactive_payload.contacts, sent and received alike, with the names as content_text. Everything in a received
 // card is a stranger's text: cut here, shown as text only, and never read by keywords, flows or the AI.
 // Client-safe: no server imports.
+import { maskPhonesInText } from '@/lib/inbox/masking';
 import { parseInternationalPhone } from './phone-utils';
 
 export interface ContactCard {
@@ -25,11 +26,11 @@ const PHONE_MAX = 40;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Trimmed text without control characters, broken halves of a character and direction overrides, at most `max` characters. */
+/** Trimmed text without control characters, broken halves of a character and direction marks, at most `max` characters. */
 function clean(value: unknown, max: number): string {
   if (typeof value !== 'string') return '';
   // Cut first: a stranger's text can be very long. A half character left by the cut goes with \p{Cs}.
-  return value.slice(0, max * 4).replace(/[\p{Cc}\u2028\u2029]+/gu, ' ').replace(/[\p{Cs}\u202A-\u202E\u2066-\u2069]/gu, '')
+  return value.slice(0, max * 4).replace(/[\p{Cc}\u2028\u2029]+/gu, ' ').replace(/[\p{Cs}\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu, '')
     .trim().slice(0, max).replace(/\p{Cs}/gu, '').trim();
 }
 
@@ -80,11 +81,12 @@ export function receivedContactCards(value: unknown): ContactCard[] {
 }
 
 /**
- * The names, for content_text and the chat list; null when no card has one. A number used as a name is left out: these
- * texts are not masked for members who may not see phone numbers.
+ * The names, for content_text and the chat list; null when no card has one. A number used as a name is left out and one
+ * inside a name is masked, for everyone: these texts are stored once and not masked again when they are read.
  */
 export function contactCardsText(cards: readonly ContactCard[]): string | null {
-  return cards.map((card) => [card.name, card.company].find((text) => text && !/^[+\d\s().-]+$/.test(text))).filter(Boolean).join(', ') || null;
+  return maskPhonesInText(cards.map((card) => [card.name, card.company].find((text) => text && !/^[+\d\s().\u2010\u2011-]+$/.test(text)))
+    .filter(Boolean).join(', ')) || null;
 }
 
 /** Whether a message's interactive_payload is contact cards. */

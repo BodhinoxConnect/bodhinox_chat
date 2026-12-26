@@ -66,6 +66,13 @@ it('names the cards for the chat list and the message text', () => {
   // A contact without a name goes out under its number, which must not get into texts that are never masked.
   expect(contactCardsText([{ name: '+919876543210', phones: [] }])).toBeNull();
   expect(contactCardsText([{ name: '+91 98765-43210', company: 'Shop', phones: [] }, { name: 'Route 66', phones: [] }])).toBe('Shop, Route 66');
+  expect(contactCardsText([{ name: '+91 98765\u201143210', phones: [] }])).toBeNull();
+  // A number inside a name is masked in the text; the card keeps it.
+  for (const number of ['+919876543210', '+91 98765-43210', '+91 98765\u201143210'])
+    expect(contactCardsText([{ name: `Asha ${number}`, phones: [] }, { name: 'Ravi', phones: [] }])).toBe('Asha +91 98•••••210, Ravi');
+  const [marked] = receivedContactCards([{ name: { formatted_name: 'Asha \u200E+91 98765\u200F43210' } }]);
+  expect(marked.name).toBe('Asha +91 9876543210');
+  expect(contactCardsText([marked])).toBe('Asha +91 98•••••210');
 });
 
 it('tells cards from other payloads', () => {
