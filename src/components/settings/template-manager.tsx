@@ -113,6 +113,8 @@ interface EditorState {
   draftId: string | null;
   /** The submitted template's status; absent for new templates and drafts. */
   editingStatus?: MessageTemplate['status'];
+  /** Prefilled by the AI writer. */
+  fromAi?: boolean;
 }
 
 /**
@@ -261,8 +263,8 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
   }
 
   /** Library / AI drafts prefill a new template; nothing is submitted. */
-  function openPrefilled(draft: TemplateDraftInput) {
-    openEditor({ initial: formFromTemplate(draft), editingId: null, draftId: null });
+  function openPrefilled(draft: TemplateDraftInput, fromAi = false) {
+    openEditor({ initial: formFromTemplate(draft), editingId: null, draftId: null, fromAi });
   }
 
   /** A local draft is saved/submitted by id; a submitted template is PATCHed. */
@@ -756,6 +758,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
           editingId={editor.editingId}
           draftId={editor.draftId}
           editingStatus={editor.editingStatus}
+          fromAi={editor.fromAi}
           whatsappConfigId={numberId}
           oneTapEnabled={organise.oneTap}
           onRefresh={fetchTemplates}
@@ -765,7 +768,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
       <TemplateLibraryDialog
         open={libraryOpen}
         onOpenChange={setLibraryOpen}
-        onUse={openPrefilled}
+        onUse={(draft) => openPrefilled(draft)}
       />
 
       <TemplateAiDialog
@@ -773,7 +776,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
         open={aiOpen}
         onOpenChange={setAiOpen}
         defaultLanguage={defaultLanguage}
-        onUse={openPrefilled}
+        onUse={(draft) => openPrefilled(draft, true)}
       />
 
       {analyticsFor && (

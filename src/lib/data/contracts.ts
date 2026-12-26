@@ -622,6 +622,12 @@ export function validateWrite(
     // v3.1-d: a template is archived and marked for deletion only through POST /api/whatsapp/templates/organise (audited) and its job.
     if (browser && name === 'message_templates' && ['archived_at', 'archived_by', 'delete_requested_at', 'delete_error'].includes(field))
       throw new ContractError(`Field ${field} is server-managed`);
+    // S9: who wrote a template is set only by POST /api/whatsapp/templates/draft and /submit.
+    if (browser && name === 'message_templates' && field === 'created_via')
+      throw new ContractError(`Field ${field} is server-managed`);
+    // S12: a media reply is made only by /api/quick-replies, which checks its file.
+    if (browser && name === 'quick_replies' && field === 'kind' && value === 'media')
+      throw new ContractError('Media replies are saved through /api/quick-replies');
     // A conversation's channel, Instagram account and website chat widget are fixed by
     // the inbound pipeline that created it; every send route derives the channel from the row.
     if (browser && name === 'conversations' && ['channel', 'instagram_account_id', 'web_widget_id'].includes(field))

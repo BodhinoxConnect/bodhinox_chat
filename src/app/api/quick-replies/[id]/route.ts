@@ -3,6 +3,10 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { validateInteractivePayload } from '@/lib/whatsapp/interactive';
 import { assertInteractiveTargets } from '@/lib/whatsapp/interactive-actions';
 import { getT } from '@/lib/i18n/translate';
+import { tenantOf } from '@/lib/audience/http';
+import { dropReplyMedia, saveMediaReply } from '@/lib/inbox/quick-reply-media';
+import { quickReplyMediaEnabled } from '@/lib/inbox/quick-reply-media-flag';
+import { mediaLibraryErrorResponse } from '@/lib/inbox/media-library-http';
 
 const t = getT('Api');
 
@@ -36,6 +40,16 @@ export async function PATCH(
         { status: 400 }
       );
     update.title = title;
+  }
+
+  // S12: a file of the media library, checked and written in one transaction.
+  if (body.kind === 'media' && quickReplyMediaEnabled()) {
+    try {
+      const saved = await saveMediaReply(tenantOf(ctx), update.title as string | undefined, body, id);
+      return saved ? NextResponse.json({ ok: true }) : NextResponse.json({ error: t('common.notFound') }, { status: 404 });
+    } catch (err) {
+      return mediaLibraryErrorResponse(err);
+    }
   }
 
   // When `kind` is supplied (e.g. the editor flips Text ↔ Interactive), it
@@ -96,9 +110,10 @@ export async function PATCH(
     .eq('account_id', ctx.accountId)
     .select('id');
   if (error)
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: error.message }, { status: error.code === 'caption_too_long' ? 400 : 500 });
   if (!data?.length)
     return NextResponse.json({ error: t('common.notFound') }, { status: 404 });
+  if (update.kind && quickReplyMediaEnabled()) await dropReplyMedia(tenantOf(ctx), id);
   return NextResponse.json({ ok: true });
 }
 

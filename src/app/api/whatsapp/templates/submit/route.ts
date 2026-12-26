@@ -52,6 +52,8 @@ function buildUpsertRow(
     wabaId?: string | null
     /** The category Meta answered with, when it did; it can differ from the one asked for. */
     category?: TemplatePayload['category'] | null
+    /** S9: written by the AI writer; false leaves the row's mark as is. */
+    fromAi: boolean
   },
 ) {
   return {
@@ -72,6 +74,7 @@ function buildUpsertRow(
     meta_template_id: extras.metaTemplateId,
     submission_error: extras.submissionError,
     ...(extras.wabaId ? { waba_id: extras.wabaId } : {}),
+    ...(extras.fromAi ? { created_via: 'ai' } : {}),
     // Clear stale rejection_reason whenever we re-submit; the
     // webhook will set it again if Meta still rejects.
     rejection_reason: null,
@@ -135,6 +138,8 @@ async function upsertTemplateRow(
  * through PATCH /api/whatsapp/templates/[id]. The draft row is then
  * updated in place by id instead of upserted by name.
  *
+ * `from_ai: true` when the AI writer wrote it (stored as created_via 'ai').
+ *
  * Every outcome that persists a row records a status event (source
  * 'submit'): the new status on success, DRAFT with the Meta error as
  * the reason on failure.
@@ -163,7 +168,8 @@ export async function POST(request: Request) {
 
     // `whatsapp_config_id` picks the number (and so the WABA) the template
     // is submitted to; omitted means the workspace default, as before.
-    const { id: rawDraftId, whatsapp_config_id: rawNumberId, ...rest } = body
+    const { id: rawDraftId, whatsapp_config_id: rawNumberId, from_ai: rawFromAi, ...rest } = body as typeof body & { from_ai?: unknown }
+    const fromAi = rawFromAi === true
     if (rawNumberId !== undefined && rawNumberId !== null && (typeof rawNumberId !== 'string' || !UUID_RE.test(rawNumberId))) {
       return NextResponse.json({ error: numberErrorText(new NoNumberError('not_found')) }, { status: 400 })
     }
@@ -323,6 +329,7 @@ export async function POST(request: Request) {
             metaTemplateId: null,
             submissionError: message,
             wabaId,
+            fromAi,
           }),
           draftId,
         )
@@ -360,6 +367,7 @@ export async function POST(request: Request) {
         submissionError: null,
         wabaId,
         category: metaCategory,
+        fromAi,
       }),
       draftId,
     )

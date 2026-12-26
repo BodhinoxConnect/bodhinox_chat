@@ -24,6 +24,9 @@ import { allowsConversation, allowsNumber, channelAccessFor } from '@/lib/inbox/
 import { claimOnAgentReply } from '@/lib/inbox/lifecycle'
 import { forwardEnabled } from '@/lib/inbox/chat-tools-flag'
 import { ForwardError, loadForwardContent } from '@/lib/inbox/forward-source'
+import { MediaLibraryError } from '@/lib/inbox/media-library'
+import { assertReplyMediaSendable } from '@/lib/inbox/quick-reply-media'
+import { quickReplyMediaEnabled } from '@/lib/inbox/quick-reply-media-flag'
 import { instagramConfig } from '@/lib/instagram/config'
 import { InstagramError } from '@/lib/instagram/errors'
 import { instagramErrorResponse, NO_STORE } from '@/lib/instagram/http'
@@ -173,6 +176,16 @@ export async function POST(request: Request) {
         return NextResponse.json(refusalBody(err), { status: err.status })
       }
       throw err
+    }
+
+    // S12: a saved reply's file must still be in this workspace's media library.
+    if (media_url && !forwarding && quickReplyMediaEnabled()) {
+      try {
+        await assertReplyMediaSendable({ accountId, userId, role }, media_url)
+      } catch (err) {
+        if (err instanceof MediaLibraryError) return NextResponse.json({ error: err.message, code: err.code }, { status: err.status })
+        throw err
+      }
     }
 
     // v3.1-d: a template limited to other teams, or being deleted, is refused before a conversation is opened or anything is sent.

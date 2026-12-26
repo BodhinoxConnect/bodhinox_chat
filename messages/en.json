@@ -7328,7 +7328,10 @@
       "variablesTitle": "Customer details",
       "variablesHint": "Tap one to add it. It is filled in for the customer when the reply is inserted, and you can still edit the text before sending. Add a backup word for a missing detail, like {example}.",
       "variablesCustomHint": "For a custom field, write {example}.",
-      "kindLabel": "Kind of reply"
+      "kindLabel": "Kind of reply",
+      "kindMedia": "Photo or file",
+      "chooseFile": "Choose a file",
+      "fileGone": "The file was deleted. Choose another one."
     },
     "rail": {
       "sections": {
@@ -11103,7 +11106,8 @@
     "quickReplies": {
       "kindInvalid": "kind must be \"text\" or \"interactive\"",
       "contentTextRequired": "content_text is required for text quick replies",
-      "titleRequired": "title is required"
+      "titleRequired": "title is required",
+      "mediaUnavailable": "This file is not in the media library. Choose another one."
     },
     "broadcast": {
       "alreadyRunning": "A delivery pass is already running for this campaign. Wait for it to finish before resuming again.",

@@ -379,6 +379,8 @@ export function ImportModal({
       // 3) Send batches to the server, which inserts with ON CONFLICT on
       //    the workspace's number index (a duplicate never fails a batch)
       //    and, when chosen, updates contacts that already exist.
+      // The import history (GET /api/contacts/imports) counts each batch number of this run once.
+      const importId = crypto.randomUUID?.();
       setProgress({ done: 0, total: unique.length });
       for (let i = 0; i < unique.length; i += BATCH_SIZE) {
         const chunk = unique.slice(i, i + BATCH_SIZE);
@@ -387,6 +389,7 @@ export function ImportModal({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             updateExisting,
+            ...(importId ? { importId, batch: i / BATCH_SIZE + 1, fileName: file?.name.slice(0, 100), totalRows: unique.length, source: 'website' } : {}),
             ...listKey(list),
             rows: chunk.map((row) => ({
               phone: row.digits,

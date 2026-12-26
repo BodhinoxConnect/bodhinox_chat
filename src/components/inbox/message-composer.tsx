@@ -695,7 +695,8 @@ export function MessageComposer({
   }, [interactivePayload, t]);
 
   // A picked quick reply: text fills the composer; interactive opens the
-  // builder pre-filled so the agent can tweak before sending.
+  // builder pre-filled so the agent can tweak before sending; a file is
+  // attached with its caption.
   const handlePickQuickReply = useCallback(
     (qr: QuickReply) => {
       setQuickReplyOpen(false);
@@ -708,7 +709,18 @@ export function MessageComposer({
         openInteractiveBuilder(qr.interactive_payload);
         return;
       }
+      const media = qr.kind === "media" ? qr.media : null;
+      if (media && (isInstagram || isWebchat)) {
+        toast.error(tc(isWebchat ? "notOnWebchat" : "notOnChannel"));
+        return;
+      }
       const insert = (body: string) => {
+        // A saved file waits as an attachment, like one picked from the media library.
+        if (media) {
+          removeStaged(draftRef.current?.path);
+          setDraft({ kind: media.type, mediaUrl: media.url, path: "", filename: media.filename, caption: body });
+          return;
+        }
         // Separate the snippet from any existing draft with a newline so the
         // words don't run together ("Thanks" + "we'll…" → "Thankswe'll…").
         setText((prev) =>
@@ -744,6 +756,7 @@ export function MessageComposer({
     [
       openInteractiveBuilder,
       adjustHeight,
+      removeStaged,
       isInstagram,
       isWebchat,
       tc,

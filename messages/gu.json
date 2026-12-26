@@ -7302,7 +7302,10 @@
       "variablesTitle": "ગ્રાહકની વિગતો",
       "variablesHint": "ઉમેરવા માટે કોઈ એક પર ટેપ કરો. જવાબ ઉમેરાય ત્યારે તે ગ્રાહક માટે ભરાય છે, અને મોકલતા પહેલાં તમે લખાણ બદલી શકો છો. વિગત ખૂટે તો વાપરવા {example} જેવો બેકઅપ શબ્દ ઉમેરો.",
       "variablesCustomHint": "કસ્ટમ ફીલ્ડ માટે {example} લખો.",
-      "kindLabel": "જવાબનો પ્રકાર"
+      "kindLabel": "જવાબનો પ્રકાર",
+      "kindMedia": "ફોટો અથવા ફાઇલ",
+      "chooseFile": "ફાઇલ પસંદ કરો",
+      "fileGone": "ફાઇલ ડિલીટ થઈ ગઈ છે. બીજી પસંદ કરો."
     },
     "rail": {
       "sections": {
@@ -10134,7 +10137,8 @@
     "quickReplies": {
       "kindInvalid": "kind \"text\" કે \"interactive\" હોવો જોઈએ",
       "contentTextRequired": "ટેક્સ્ટ ક્વિક રિપ્લાય માટે content_text જરૂરી છે",
-      "titleRequired": "title જરૂરી છે"
+      "titleRequired": "title જરૂરી છે",
+      "mediaUnavailable": "આ ફાઇલ મીડિયા લાઇબ્રેરીમાં નથી. બીજી પસંદ કરો."
     },
     "broadcast": {
       "alreadyRunning": "આ કેમ્પેઇન માટે ડિલિવરી પહેલેથી ચાલુ છે. ફરી ચાલુ કરતા પહેલાં તે પૂરી થવાની રાહ જુઓ.",

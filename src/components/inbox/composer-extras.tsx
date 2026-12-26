@@ -9,7 +9,7 @@ import { useTranslations } from "next-intl";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { authFetch } from "@/lib/auth/client";
-import { interactivePayloadPreviewText } from "@/lib/whatsapp/interactive";
+import { isUsableQuickReply, quickReplyPreview } from "@/lib/inbox/quick-reply-preview";
 import { cn } from "@/lib/utils";
 import type { QuickReply } from "@/types";
 
@@ -26,7 +26,7 @@ export function slashQuery(text: string): string | null {
 /** Saved replies matching a slash query: name prefix first, then name or text containing it; at most 8. */
 export function matchQuickReplies(items: readonly QuickReply[], query: string): QuickReply[] {
   if (!query) return items.slice(0, 8);
-  const text = (qr: QuickReply) => (qr.content_text ?? (qr.interactive_payload ? interactivePayloadPreviewText(qr.interactive_payload) : "")).toLowerCase();
+  const text = (qr: QuickReply) => quickReplyPreview(qr).toLowerCase();
   const prefix = items.filter((qr) => qr.title.toLowerCase().startsWith(query));
   const rest = items.filter((qr) => !prefix.includes(qr) && (qr.title.toLowerCase().includes(query) || text(qr).includes(query)));
   return [...prefix, ...rest].slice(0, 8);
@@ -43,7 +43,7 @@ export function useQuickReplyList(enabled: boolean): QuickReply[] | null {
       try {
         const res = await authFetch("/api/quick-replies", { cache: "no-store" });
         const data = (await res.json().catch(() => ({}))) as { quick_replies?: QuickReply[] };
-        if (!cancelled && res.ok) setItems(data.quick_replies ?? []);
+        if (!cancelled && res.ok) setItems((data.quick_replies ?? []).filter(isUsableQuickReply));
       } catch {
         // Stays unloaded, so the next "/" asks again.
       }
@@ -142,7 +142,7 @@ export function SlashQuickReplies({
           >
             <span className="text-sm font-medium">/{qr.title}</span>
             <span className="text-muted-foreground truncate text-xs">
-              {qr.content_text ?? (qr.interactive_payload ? interactivePayloadPreviewText(qr.interactive_payload) : "")}
+              {quickReplyPreview(qr)}
             </span>
           </div>
         ))

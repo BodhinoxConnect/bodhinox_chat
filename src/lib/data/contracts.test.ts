@@ -56,6 +56,16 @@ describe('fixed CRM resource authorization', () => {
     expect(() => validateQuery('broadcast_recipients', { projection: 'id,header_media_url,header_media_checked_at' }, tenant)).not.toThrow();
     expect(() => validateQuery('broadcasts', { projection: 'id,missing_value_mode,person_media_kind' }, tenant)).not.toThrow();
   });
+  it('lets a browser read who wrote a template, never set it, and make no media reply (S9, S12)', () => {
+    const spec = validateQuery('message_templates', { projection: 'id,created_via' }, tenant, true);
+    expect(compileSelect(spec, tenant, true).text).toContain('created_via');
+    for (const operation of ['insert', 'update', 'upsert']) {
+      expect(() => validateWrite('message_templates', { created_via: 'person' }, { ...tenant, role: 'owner' }, true, operation)).toThrow(/server-managed/);
+      expect(() => validateWrite('quick_replies', { kind: 'media' }, tenant, true, operation)).toThrow(/api\/quick-replies/);
+    }
+    expect(() => validateWrite('quick_replies', { kind: 'text' }, tenant, true, 'update')).not.toThrow();
+  });
+
   it('reads and filters archived_at of a campaign, and lets no browser write it', () => {
     for (const filter of [{ field: 'archived_at', op: 'is', value: null }, { field: 'archived_at', op: 'gt', value: '1970-01-01T00:00:00.000Z' }] as const) {
       const spec = validateQuery('broadcasts', { projection: 'id,archived_at', filters: [filter] }, tenant, true);
