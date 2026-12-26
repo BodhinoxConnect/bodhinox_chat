@@ -45,6 +45,8 @@ import { engineSendTemplate, engineSendText } from '@/lib/automations/meta-send'
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
 import { appointmentTemplateRefusal } from '@/lib/appointments/template-check';
 import { isSuspended } from '@/lib/billing/suspension';
+import { backUpSend, type WhatsAppOutcome } from '@/lib/fallback/after-send';
+import { sendFallbackEnabled } from '@/lib/fallback/flag';
 import { contactMarketingRefusalTx, resolveBuyerConversation } from './contact-marketing-consent';
 import { externalReorderDaysTx } from './external-reorder';
 import { marketingConsentRefusal } from './marketing-consent';
@@ -172,6 +174,11 @@ export function orderTemplateOutcome(template: TemplateRow | null, number: objec
   }
   return null;
 }
+
+/** What a backup SMS of an order message can say (v2.3-d), in the order of the message's own values. Only two kinds have a link. */
+const FALLBACK_FIELDS = ['customer_name', 'product_name', 'order_number', 'link'] as const;
+export const orderFallbackFields = (kind: OrderFollowupKind): readonly string[] =>
+  FALLBACK_FIELDS.slice(0, kind === 'dispatched' || kind === 'digital_delivery' ? 4 : 3);
 
 /** Positional body values: {{1}} customer name, {{2}} product, {{3}} order reference; cut to what the template uses. */
 export function followupBodyValues(template: Pick<MessageTemplate, 'body_text'>, values: string[]): string[] {
@@ -375,20 +382,23 @@ async function plan(accountId: string, orderId: string, kind: OrderFollowupKind,
           ORDER BY created_at DESC LIMIT 1`;
         trackingUrl = shipmentTrackingUrl(shipment?.awb);
       }
+      // {{1}} customer, {{2}} product, {{3}} order reference, {{4}} tracking link or note (dispatched only).
+      const values = async () => {
+        const product = marketing ? await repeatProduct(tx, accountId, orderId)
+          : kind === 'digital_delivery' ? (await orderDigitalItemsTx(tx, accountId, orderId))[0]?.name ?? null : await firstItemName(tx, accountId, orderId);
+        return [contact.name || '-', product ?? '-', ref,
+          ...(kind === 'dispatched' ? [trackingUrl ?? order.tracking_note ?? '-'] : kind === 'digital_delivery' ? [trackingUrl ?? '-'] : [])];
+      };
+      // The text names its values itself; only a backup SMS needs them.
       if (windowOpen && kind !== 'repeat_purchase')
-        return { kind: 'send', contactId: contact.id, conversationId: conversation.id, template: null, values: [], marketing,
+        return { kind: 'send', contactId: contact.id, conversationId: conversation.id, template: null, values: sendFallbackEnabled() ? await values() : [], marketing,
           text: followupText(kind, { ref, tracking: order.tracking_note, trackingUrl }) };
       const setting = await noticeTemplate(tx, accountId, kind);
       if (!setting) return block('no_template');
       const template = await loadTemplate(tx, accountId, setting.name, setting.language);
       const refusal = orderTemplateOutcome(template, config, NOTICE_TEMPLATE_CATEGORY[kind]);
       if (refusal) return { kind: 'settle', outcome: refusal };
-      // {{1}} customer, {{2}} product, {{3}} order reference, {{4}} tracking link or note (dispatched only).
-      const product = marketing ? await repeatProduct(tx, accountId, orderId)
-        : kind === 'digital_delivery' ? (await orderDigitalItemsTx(tx, accountId, orderId))[0]?.name ?? null : await firstItemName(tx, accountId, orderId);
-      return { kind: 'send', contactId: contact.id, conversationId: conversation.id, template, text: null, marketing,
-        values: [contact.name || '-', product ?? '-', ref,
-          ...(kind === 'dispatched' ? [trackingUrl ?? order.tracking_note ?? '-'] : kind === 'digital_delivery' ? [trackingUrl ?? '-'] : [])] };
+      return { kind: 'send', contactId: contact.id, conversationId: conversation.id, template, text: null, marketing, values: await values() };
     }
     const [product] = await tx.$queryRaw<{ name: string; template: string; language: string | null }[]>`
       SELECT p.name, p.follow_up_template AS template, p.follow_up_template_language AS language FROM order_items i
@@ -473,25 +483,35 @@ export async function handleOrderFollowupJob(
   // A marketing reminder is not a service message: an agent's takeover of the chat holds it back.
   const base = { accountId, userId, conversationId, contactId: p.contactId,
     ...(p.marketing ? {} : { serviceMessage: true as const }) };
+  // v2.3-d: one backup SMS per order and kind, however often the message is sent again by hand: the key is the same.
+  const backUp = (outcome: WhatsAppOutcome) => backUpSend({ accountId, kind: 'order_message', sourceKey: intentKey(orderId, kind), sourceId: orderId, contactId: p.contactId }, outcome, async () => ({
+    marketing: p.marketing,
+    stored: await worker(accountId, async (tx) => (await tx.$queryRaw<{ rule: unknown }[]>`SELECT rule FROM order_message_fallbacks WHERE account_id=${accountId}::uuid AND kind=${kind}`)[0]?.rule),
+    // '-' stands for a value the order does not have: such an SMS does not go.
+    lookup: () => (v) => { const value = v.type === 'field' ? p.values[orderFallbackFields(kind).indexOf(v.value)] ?? '' : ''; return value === '-' ? '' : value; },
+  }));
   try {
+    let sent: { whatsapp_message_id: string } | undefined;
     if (p.text !== null) {
       const text = p.text;
-      await dispatchOnce(accountId, intentKey(orderId, kind), () => engineSendText({ ...base, text }));
+      sent = await dispatchOnce(accountId, intentKey(orderId, kind), () => engineSendText({ ...base, text }));
     } else {
       const template = p.template!;
       const body = followupBodyValues(template, p.values);
       const headerVar = template.header_type === 'text' && extractVariableIndices(template.header_content ?? '').length > 0;
-      await dispatchOnce(accountId, intentKey(orderId, kind), () => engineSendTemplate({
+      sent = await dispatchOnce(accountId, intentKey(orderId, kind), () => engineSendTemplate({
         ...base, templateName: template.name, language: template.language ?? undefined, params: body, bodyValuesOnly: false,
         messageParams: { body, ...(headerVar ? { headerText: (p.values[1] ?? '-').slice(0, 60) } : {}) },
       }));
     }
+    await backUp({ messageId: sent?.whatsapp_message_id });
   } catch (error) {
     if (error instanceof UncertainDispatchError) {
       await uncertain();
       return { status: 'outcome_unknown', reason: 'uncertain' };
     }
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) {
+      await backUp({ error });
       const outcome: Outcome = { status: 'failed', reason: 'provider_rejected' };
       await settle(outcome);
       return outcome;
