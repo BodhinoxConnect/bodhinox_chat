@@ -8816,7 +8816,7 @@
         "settings": "Ajustes del espacio de trabajo",
         "billing": "Plan y facturación"
       },
-      "featureNeeds": "Requiere {level}",
+      "featureNeeds": "Requiere el nivel “{level}”",
       "featureClosed": "Desactivado para todos con el rol {role} en este espacio de trabajo",
       "summary": {
         "title": "Lo que puede hacer este rol",

@@ -8844,7 +8844,7 @@
         "settings": "Workspace settings",
         "billing": "Plan and billing"
       },
-      "featureNeeds": "Needs {level}",
+      "featureNeeds": "Needs the “{level}” level",
       "featureClosed": "Off for every {role} in this workspace",
       "summary": {
         "title": "What this role can do",

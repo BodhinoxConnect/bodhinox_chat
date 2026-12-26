@@ -8816,7 +8816,7 @@
         "settings": "Configurações do espaço de trabalho",
         "billing": "Plano e cobrança"
       },
-      "featureNeeds": "Requer {level}",
+      "featureNeeds": "Requer o nível “{level}”",
       "featureClosed": "Desativado para todos com a função {role} neste espaço de trabalho",
       "summary": {
         "title": "O que esta função pode fazer",
