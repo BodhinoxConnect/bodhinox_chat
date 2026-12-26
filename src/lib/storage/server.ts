@@ -54,7 +54,9 @@ export async function putMedia(
   contentType: string,
   upsert = false,
   worker = false,
-  enforceStorage = !worker
+  enforceStorage = !worker,
+  /** Ends a store that does not finish, which then counts as failed. */
+  signal?: AbortSignal
 ) {
   authorizeObject(bucket, path, context, 'write');
   validateUpload(bucket, contentType, body.byteLength);
@@ -87,7 +89,8 @@ export async function putMedia(
         Body: body,
         ContentType: contentType,
         ...(upsert ? {} : { IfNoneMatch: '*' }),
-      })
+      }),
+      { abortSignal: signal }
     );
   } catch (error) {
     await withTenant(
@@ -110,7 +113,7 @@ export async function putMedia(
  * AND per-channel team access, conversationVisibleSql): an agent or viewer gets it when
  * the object is in the media library, when no message carries it (their own upload
  * before sending, a template header; not a file left from a message the customer
- * deleted, whose row message-revoke.ts marks), or when a message carrying it is in a
+ * deleted or a clear removed, whose row message-revoke.ts or chat-delete-job.ts marks), or when a message carrying it is in a
  * conversation they can see. Owners, admins, the worker and the public shop (role
  * 'owner') read as before. Messages carry the object as mediaObjectUrl(bucket, key),
  * found through messages_media_url_idx.
@@ -123,7 +126,7 @@ export async function readableMediaObject(tx: TenantTransaction, context: MediaC
   return tx.$queryRaw<{ content_type: string }[]>`SELECT o.content_type FROM media_objects o
     WHERE o.account_id=${context.accountId}::uuid AND o.bucket=${bucket} AND o.object_key=${path}
     ${guarded ? Prisma.sql`AND (o.in_library
-      OR (o.conversation_id IS NULL AND o.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM messages m WHERE ${carried}))
+      OR (o.conversation_id IS NULL AND o.contact_id IS NULL AND o.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM messages m WHERE ${carried}))
       OR EXISTS (SELECT 1 FROM messages m JOIN conversations c ON c.account_id=m.account_id AND c.id=m.conversation_id
         WHERE ${carried} AND ${conversationVisible('c')}))` : Prisma.empty}`;
 }
@@ -299,8 +302,8 @@ export async function deleteWorkspaceObjects(accountId: string, maxPages = 20): 
 export async function putPrivateObject(key: string, body: Uint8Array, contentType: string): Promise<void> {
   await s3().send(new PutObjectCommand({ Bucket: process.env.S3_BUCKET, Key: key, Body: body, ContentType: contentType, IfNoneMatch: '*' }));
 }
-export async function getPrivateObject(key: string): Promise<{ body: ReadableStream<Uint8Array>; size: number | undefined }> {
-  const object = await s3().send(new GetObjectCommand({ Bucket: process.env.S3_BUCKET, Key: key }));
+export async function getPrivateObject(key: string, signal?: AbortSignal): Promise<{ body: ReadableStream<Uint8Array>; size: number | undefined }> {
+  const object = await s3().send(new GetObjectCommand({ Bucket: process.env.S3_BUCKET, Key: key }), { abortSignal: signal });
   if (!object.Body) throw new Error('Object not found');
   return { body: object.Body.transformToWebStream() as ReadableStream<Uint8Array>, size: object.ContentLength };
 }
@@ -308,12 +311,12 @@ export async function getPrivateObject(key: string): Promise<{ body: ReadableStr
 export async function privateObjectUrl(key: string, expiresIn: number): Promise<string> {
   return getSignedUrl(s3(), new GetObjectCommand({ Bucket: process.env.S3_BUCKET, Key: key }), { expiresIn });
 }
-export async function deletePrivateObjects(keys: string[]): Promise<void> {
+export async function deletePrivateObjects(keys: string[], signal?: AbortSignal): Promise<void> {
   if (!keys.length) return;
   if (keys.length > 1000) throw new Error('Too many objects');
   const result = await s3().send(new DeleteObjectsCommand({
     Bucket: process.env.S3_BUCKET, Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
-  }));
+  }), { abortSignal: signal });
   if (result.Errors?.length) throw new Error('Object delete failed');
 }
 /** Stores a private object unless its key is already taken ('exists'): a repeated upload or a job run again changes nothing. */

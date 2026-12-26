@@ -9,7 +9,7 @@
 
 import type { DataClient } from '@/lib/data/types';
 import { getWorkerPrisma } from '@/lib/db/prisma';
-import { withTenant } from '@/lib/db/tenant';
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { requireContactRoom } from '@/lib/billing/limits';
 
 import { findExistingContact, isUniqueViolation, pickBestPhoneMatch } from '@/lib/contacts/dedupe';
@@ -264,7 +264,7 @@ export async function setContactTags(
   }
 }
 
-const tagKey = (name: string) => name.trim().toLowerCase();
+export const tagKey = (name: string) => name.trim().toLowerCase();
 
 /** The tag names of a request: 1 to 50, each 1 to 100 characters, once per name whatever the case. Null when unusable. */
 export function parseTagNames(input: unknown): string[] | null {
@@ -286,21 +286,22 @@ function tagWriteError(error: unknown, accountId: string, contactId: string): Co
 }
 
 /**
- * Existing tags by name. A live tag wins over an archived one with the same name, so the API adds the tag its own list
- * shows; then the oldest. SQL because the data client does not know archived_at.
+ * The ids of the existing tags among `names`, by tagKey(name). A live tag wins over an archived one with the same name, so
+ * the API adds the tag its own list shows; then the oldest. SQL because the data client does not know archived_at, and
+ * PostgreSQL makes both sides lower case: its lower() and toLowerCase() differ for some letters (Turkish İ, Greek final sigma).
  */
-async function existingTagIds(accountId: string, names: string[]): Promise<Map<string, string>> {
-  const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ id: string; key: string }[]>`
-    SELECT DISTINCT ON (lower(btrim(name))) id::text AS id, lower(btrim(name)) AS key FROM tags
-    WHERE account_id=${accountId}::uuid AND lower(btrim(name)) = ANY(${names.map(tagKey)}::text[])
-    ORDER BY lower(btrim(name)), (archived_at IS NULL) DESC, created_at, id`, getWorkerPrisma());
+export async function existingTagIds(tx: TenantTransaction, accountId: string, names: string[]): Promise<Map<string, string>> {
+  const rows = await tx.$queryRaw<{ id: string; key: string }[]>`
+    SELECT DISTINCT ON (w.key) t.id::text AS id, w.key FROM unnest(${names}::text[], ${names.map(tagKey)}::text[]) AS w(name, key)
+    JOIN tags t ON t.account_id=${accountId}::uuid AND lower(btrim(t.name))=lower(btrim(w.name))
+    ORDER BY w.key, (t.archived_at IS NULL) DESC, t.created_at, t.id`;
   return new Map(rows.map((row) => [row.key, row.id]));
 }
 
 /** Adds the named tags and keeps the contact's others; a missing tag is created. Each add fires tag rules and webhooks. */
 export async function addContactTagsByName(db: DataClient, accountId: string, auditUserId: string, contactId: string, names: string[]): Promise<void> {
   try {
-    const existing = await existingTagIds(accountId, names);
+    const existing = await withTenant({ accountId, role: 'owner' }, (tx) => existingTagIds(tx, accountId, names), getWorkerPrisma());
     const missing = names.filter((name) => !existing.has(tagKey(name)));
     const created = missing.length
       ? (await resolveImportTagIds(db, { accountId, userId: auditUserId, tagNames: missing, canCreateTags: true })).tagIdByKey : null;
