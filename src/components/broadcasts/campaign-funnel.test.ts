@@ -10,6 +10,12 @@ describe('campaignFunnel', () => {
     expect(campaignFunnel(counts()).map((s) => s.key)).toEqual(['sent', 'delivered', 'read', 'replied', 'failed']);
   });
 
+  it('has no reply step for Instagram and SMS, whose replies are not counted', () => {
+    for (const channel of ['instagram', 'sms'] as const)
+      expect(campaignFunnel({ ...counts(), channel }).map((s) => s.key)).toEqual(['sent', 'delivered', 'read', 'failed']);
+    expect(campaignFunnel({ ...counts(), channel: 'whatsapp' })).toEqual(campaignFunnel(counts()));
+  });
+
   it('shows sent and failed as a share of recipients, the rest as a share of sent (D10)', () => {
     const byKey = Object.fromEntries(campaignFunnel(counts()).map((s) => [s.key, s]));
     expect(byKey.sent).toEqual({ key: 'sent', value: 100, percent: 50 });

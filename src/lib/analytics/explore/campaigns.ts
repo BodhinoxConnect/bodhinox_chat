@@ -29,10 +29,10 @@ const RANK: Record<CampaignMeasure, Prisma.Sql> = {
 const campaigns = (accountId: string) => Prisma.sql`dn AS (
   SELECT CASE WHEN bool_or(w.is_default) OR count(*)=1 THEN (array_agg(w.id ORDER BY w.is_default DESC, w.created_at))[1] END AS id
   FROM whatsapp_config w WHERE w.account_id=${accountId}::uuid), b AS (
-  SELECT id, name, COALESCE(whatsapp_config_id, (SELECT id FROM dn)) AS number_id FROM broadcasts WHERE account_id=${accountId}::uuid AND channel<>'sms')`;
+  SELECT id, name, channel, COALESCE(whatsapp_config_id, (SELECT id FROM dn)) AS number_id FROM broadcasts WHERE account_id=${accountId}::uuid AND channel<>'sms')`;
 
 /** The reply rule of campaignFunnel, word for word (a test keeps them equal). */
-const replied = (accountId: string) => Prisma.sql`r.contact_id IS NOT NULL AND COALESCE(r.sent_at, r.delivered_at) IS NOT NULL AND EXISTS (
+const replied = (accountId: string) => Prisma.sql`b.channel='whatsapp' AND r.contact_id IS NOT NULL AND COALESCE(r.sent_at, r.delivered_at) IS NOT NULL AND EXISTS (
           SELECT 1 FROM conversations c JOIN messages m ON m.account_id=c.account_id AND m.conversation_id=c.id
           WHERE c.account_id=${accountId}::uuid AND c.contact_id=r.contact_id AND m.sender_type='customer'
             AND c.channel='whatsapp' AND COALESCE(c.whatsapp_config_id, (SELECT id FROM dn)) IS NOT DISTINCT FROM b.number_id

@@ -685,7 +685,7 @@ export default function BroadcastDetailPage() {
 
       {/* Funnel: everyone it went to, then Sent > Delivered > Read > Replied and Failed, each with its share. */}
       {showFigures && <section data-support-area="campaigns.broadcast-detail.funnel" aria-label={t('funnel')} className="grid grid-cols-2 gap-px overflow-hidden rounded-group border border-separator bg-separator sm:grid-cols-3">
-        <div className="flex flex-col gap-1 bg-grouped-surface px-3.5 py-4 sm:px-5">
+        <div className={cn('flex flex-col gap-1 bg-grouped-surface px-3.5 py-4 sm:px-5', (broadcast.channel ?? 'whatsapp') !== 'whatsapp' && 'col-span-2')}>
           <span className="text-[13px] font-medium text-muted-foreground">{t('stats.totalRecipients')}</span>
           <b className="text-[28px] leading-8 font-semibold tracking-tight tabular-nums text-foreground">{broadcast.total_recipients.toLocaleString()}</b>
         </div>

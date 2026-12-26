@@ -58,10 +58,10 @@ export type FunnelKey = 'sent' | 'delivered' | 'read' | 'replied' | 'failed';
 /**
  * The report funnel, Sent > Delivered > Read > Replied, then Failed. Sent and Failed are a share of the
  * audience; Delivered, Read and Replied a share of what was sent. Percentages are whole numbers, 0 when
- * there is nothing to divide by.
+ * there is nothing to divide by. Replies are known for WhatsApp campaigns only, so any other channel has no such step.
  */
 export function campaignFunnel(
-  b: Pick<Broadcast, 'total_recipients' | 'sent_count' | 'delivered_count' | 'read_count' | 'replied_count' | 'failed_count'>,
+  b: Pick<Broadcast, 'total_recipients' | 'sent_count' | 'delivered_count' | 'read_count' | 'replied_count' | 'failed_count'> & { channel?: string },
 ): { key: FunnelKey; value: number; percent: number }[] {
   const pct = (n: number, of: number) => (of > 0 ? Math.min(100, Math.round((n / of) * 100)) : 0);
   const total = b.total_recipients ?? 0;
@@ -70,7 +70,7 @@ export function campaignFunnel(
     { key: 'sent', value: sent, percent: pct(sent, total) },
     { key: 'delivered', value: b.delivered_count ?? 0, percent: pct(b.delivered_count ?? 0, sent) },
     { key: 'read', value: b.read_count ?? 0, percent: pct(b.read_count ?? 0, sent) },
-    { key: 'replied', value: b.replied_count ?? 0, percent: pct(b.replied_count ?? 0, sent) },
+    ...((b.channel ?? 'whatsapp') === 'whatsapp' ? [{ key: 'replied' as const, value: b.replied_count ?? 0, percent: pct(b.replied_count ?? 0, sent) }] : []),
     { key: 'failed', value: b.failed_count ?? 0, percent: pct(b.failed_count ?? 0, total) },
   ];
 }

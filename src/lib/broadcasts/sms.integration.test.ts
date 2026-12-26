@@ -548,6 +548,21 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS campaigns (v2.3-b, real database)',
     await q('DELETE FROM webhook_endpoints WHERE id=$1', [hook.id]);
   });
 
+  it('a WhatsApp message is a reply to a WhatsApp campaign only, the same in the campaign figures and in the custom charts', async () => {
+    const [person] = await people(1, {}), ctx = a.users.owner.context as Parameters<typeof runAnalytics>[0], range = parseRange({ preset: '7d' }, 'Asia/Kolkata');
+    const [chat] = await q<{ id: string }>("INSERT INTO conversations(account_id,user_id,contact_id) VALUES($1,$2,$3) RETURNING id", [a.accountId, a.users.owner.userId, person.id]);
+    for (const [channel, replies] of [['whatsapp', 1], ['instagram', 0]] as const) {
+      const [{ id }] = await q<{ id: string }>("INSERT INTO broadcasts(account_id,user_id,name,template_name,message_text,channel,status) VALUES($1,$2,'Replies',$3,$4,$5,'sent') RETURNING id",
+        [a.accountId, a.users.owner.userId, channel === 'instagram' ? '' : 'promo', channel === 'instagram' ? 'hi' : null, channel]);
+      await q("INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,sent_at) VALUES($1,$2,$3,'sent',now() - interval '1 minute')", [a.accountId, id, person.id]);
+      await q("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text) VALUES($1,$2,'customer','text','hi')", [a.accountId, chat.id]);
+      const [figures, chart] = await runAnalytics(ctx, async (tx) => [await campaignFunnel(tx, a.accountId, { broadcastId: id }),
+        await campaignsSource.run({ tx, accountId: a.accountId, role: 'owner', range, filters: {}, group: 'campaign', split: null, measures: ['campaigns.replied'], where: [] })] as const);
+      expect(figures.totals, channel).toMatchObject({ sent: 1, replied: replies });
+      expect(chart.rows.find((r) => r.key === id)?.values['campaigns.replied'], channel).toBe(replies);
+    }
+  });
+
   it('a provider that is down stops the campaign after five unclear people in a row, also over several passes; the others stay pending', async () => {
     await people(8, {});
     const id = await campaign(ids.service);

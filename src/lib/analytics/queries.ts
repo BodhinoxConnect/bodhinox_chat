@@ -39,7 +39,8 @@
 //   campaign's number within 72 hours after the campaign message was delivered
 //   (or sent). A campaign or conversation with no number (from before numbers
 //   were recorded) counts as the workspace default number's, as in
-//   markBroadcastReply (src/lib/whatsapp/inbound-actions.ts).
+//   markBroadcastReply (src/lib/whatsapp/inbound-actions.ts). Only for a WhatsApp
+//   campaign: a WhatsApp message is no reply to an Instagram or SMS campaign.
 
 import { Prisma } from '@prisma/client';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
@@ -345,7 +346,7 @@ export async function campaignFunnel(tx: TenantTransaction, accountId: string,
       FROM broadcasts WHERE account_id=${accountId}::uuid AND ${match}
     ), r AS (
       SELECT r.broadcast_id, r.status, r.sent_at, r.delivered_at, r.read_at, r.clicked_at,
-        b.channel<>'sms' AND r.contact_id IS NOT NULL AND COALESCE(r.sent_at, r.delivered_at) IS NOT NULL AND EXISTS (
+        b.channel='whatsapp' AND r.contact_id IS NOT NULL AND COALESCE(r.sent_at, r.delivered_at) IS NOT NULL AND EXISTS (
           SELECT 1 FROM conversations c JOIN messages m ON m.account_id=c.account_id AND m.conversation_id=c.id
           WHERE c.account_id=${accountId}::uuid AND c.contact_id=r.contact_id AND m.sender_type='customer'
             AND c.channel='whatsapp' AND ${numberOf('c.whatsapp_config_id')} IS NOT DISTINCT FROM b.number_id
