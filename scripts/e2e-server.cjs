@@ -51,6 +51,8 @@ process.env.KHAGA_SUPPORT_ENABLED = 'true';
 delete process.env.KHAGA_SUPPORT_ACCOUNTS;
 // v1.1-f teammate collision is off by default; e2e/inbox-collision.spec.ts needs it on.
 process.env.INBOX_COLLISION_ENABLED = 'true';
+// A02 inbox writing tools are off by default; e2e/inbox-composer-tools.spec.ts needs them on.
+process.env.INBOX_COMPOSER_TOOLS_ENABLED = 'true';
 // A01 chat tools and forwarding are off by default; e2e/inbox-chat-tools.spec.ts needs them on (it answers the sends itself).
 process.env.INBOX_CHAT_TOOLS_ENABLED = 'true';
 process.env.INBOX_FORWARD_ENABLED = 'true';

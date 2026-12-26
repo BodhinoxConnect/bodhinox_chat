@@ -193,6 +193,8 @@ const immutable = new Set([
   'hidden_by',
   // Written only by lib/whatsapp/ingest (v3.0-h); readable, never set through the data client.
   'referred_product_retailer_id',
+  // quick_replies (A02): written only by the quick reply routes, from library file ids they check. owner_user_id, above, is theirs too.
+  'files',
 ]);
 const metadata = inventory.tables as unknown as Record<
   string,

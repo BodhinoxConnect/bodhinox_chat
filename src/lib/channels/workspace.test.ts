@@ -299,6 +299,15 @@ describe('hide messages switch (v2.4-j)', () => {
   });
 });
 
+describe('composer tools switch (A02)', () => {
+  it('adds composerTools only while INBOX_COMPOSER_TOOLS_ENABLED is exactly true', async () => {
+    for (const value of [undefined, '', '1', 'TRUE', ' true']) {
+      expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { INBOX_COMPOSER_TOOLS_ENABLED: value })).not.toHaveProperty('composerTools');
+    }
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { INBOX_COMPOSER_TOOLS_ENABLED: 'true' })).toMatchObject({ composerTools: true });
+  });
+});
+
 describe('chat tools switches (A01)', () => {
   it.each([['INBOX_CHAT_TOOLS_ENABLED', 'chatTools'], ['INBOX_FORWARD_ENABLED', 'forwardMessages']])('%s alone adds %s, only when exactly true', async (name, key) => {
     for (const env of [{}, { [name]: '1' }, { [name]: 'TRUE' }])

@@ -523,6 +523,8 @@ export interface SendTextMessageArgs {
   /** Meta's message_id of the message being replied to. Adds a `context` field
    *  so WhatsApp renders the new message as a reply with a quote preview. */
   contextMessageId?: string
+  /** true asks WhatsApp to show a preview of the first link (`preview_url`). Otherwise the field is not sent. */
+  linkPreview?: boolean
 }
 
 /**
@@ -532,13 +534,13 @@ export interface SendTextMessageArgs {
 export async function sendTextMessage(
   args: SendTextMessageArgs
 ): Promise<MetaSendResult> {
-  const { phoneNumberId, accessToken, to, text, contextMessageId } = args
+  const { phoneNumberId, accessToken, to, text, contextMessageId, linkPreview } = args
   const url = `${META_API_BASE}/${phoneNumberId}/messages`
   const body: Record<string, unknown> = {
     messaging_product: 'whatsapp',
     ...recipientFields(to),
     type: 'text',
-    text: { body: text },
+    text: { body: text, ...(linkPreview === true ? { preview_url: true } : {}) },
   }
   if (contextMessageId) {
     body.context = { message_id: contextMessageId }
@@ -1451,6 +1453,7 @@ function validateInteractiveHeaderFooter(
 export interface GetMediaUrlArgs {
   mediaId: string
   accessToken: string
+  signal?: AbortSignal
 }
 
 /**
@@ -1466,9 +1469,10 @@ export interface GetMediaUrlArgs {
 export async function getMediaUrl(
   args: GetMediaUrlArgs
 ): Promise<{ url: string; mimeType: string; fileSize: number | null }> {
-  const { mediaId, accessToken } = args
+  const { mediaId, accessToken, signal } = args
   const response = await fetch(`${META_API_BASE}/${mediaId}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
+    signal,
   })
   if (!response.ok) {
     await throwMetaError(response, `Media fetch failed: ${response.status}`)
@@ -1488,6 +1492,8 @@ export async function getMediaUrl(
 export interface DownloadMediaArgs {
   downloadUrl: string
   accessToken: string
+  /** One `bytes=a-b` range to ask for. */
+  range?: string
 }
 
 /**
@@ -1496,18 +1502,24 @@ export interface DownloadMediaArgs {
  */
 export async function downloadMedia(
   args: DownloadMediaArgs
-): Promise<{ buffer: Buffer; contentType: string }> {
-  const { downloadUrl, accessToken } = args
+): Promise<{ buffer: Buffer; contentType: string; contentRange?: string }> {
+  const { downloadUrl, accessToken, range } = args
   const response = await fetch(downloadUrl, {
-    headers: { Authorization: `Bearer ${accessToken}` },
+    headers: { Authorization: `Bearer ${accessToken}`, ...(range ? { Range: range } : {}) },
   })
+  const contentRange = response.status === 206 ? response.headers.get('content-range') : null
+  // A refused or unclear part: the whole file, as without a range.
+  if (range && response.status !== 200 && !/^bytes \d+-\d+\/\d+$/.test(contentRange ?? '')) {
+    await response.body?.cancel()
+    return downloadMedia({ downloadUrl, accessToken })
+  }
   if (!response.ok) {
     throw new Error(`Media download failed: ${response.status}`)
   }
   const contentType =
     response.headers.get('content-type') || 'application/octet-stream'
   const buffer = Buffer.from(await response.arrayBuffer())
-  return { buffer, contentType }
+  return { buffer, contentType, ...(contentRange ? { contentRange } : {}) }
 }
 
 // ============================================================

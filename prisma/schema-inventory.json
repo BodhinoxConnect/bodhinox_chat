@@ -5016,6 +5016,26 @@
         "default": "NOW()",
         "reference": null,
         "definition": "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()"
+      },
+      {
+        "name": "files",
+        "type": "jsonb",
+        "nullable": false,
+        "default": "'[]'::jsonb",
+        "reference": null,
+        "definition": "files jsonb NOT NULL DEFAULT '[]'::jsonb CONSTRAINT quick_replies_files_check CHECK (CASE WHEN jsonb_typeof(files) = 'array' THEN jsonb_array_length(files) <= 5 AND pg_column_size(files) <= 16384 ELSE false END)"
+      },
+      {
+        "name": "owner_user_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": {
+          "table": "account_memberships",
+          "column": "user_id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "owner_user_id uuid"
       }
     ],
     "auth_users": [
@@ -25828,6 +25848,60 @@
         "default": "now()",
         "reference": null,
         "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "template_member_state": [
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "user_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": {
+          "table": "account_memberships",
+          "column": "user_id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "user_id uuid NOT NULL"
+      },
+      {
+        "name": "template_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": {
+          "table": "message_templates",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "template_id uuid NOT NULL"
+      },
+      {
+        "name": "starred_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "starred_at timestamptz"
+      },
+      {
+        "name": "last_used_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "last_used_at timestamptz"
       }
     ]
   }

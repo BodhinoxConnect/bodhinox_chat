@@ -21,6 +21,7 @@ import { isUniqueViolation } from '@/lib/contacts/dedupe'
 import { NoNumberError } from '@/lib/whatsapp/numbers'
 import { loadPickableNumbers, loadSenderConfig, numberErrorText, pickDefaultNumber } from '@/lib/whatsapp/sender-config'
 import { allowsConversation, allowsNumber, channelAccessFor } from '@/lib/inbox/channel-access'
+import { composerToolsEnabled } from '@/lib/inbox/composer-tools'
 import { claimOnAgentReply } from '@/lib/inbox/lifecycle'
 import { forwardEnabled } from '@/lib/inbox/chat-tools-flag'
 import { ForwardError, loadForwardContent } from '@/lib/inbox/forward-source'
@@ -119,6 +120,8 @@ export async function POST(request: Request) {
       reply_to_message_id,
       // message_type 'location' (WhatsApp only): { latitude, longitude, name?, address? }
       location,
+      // text on WhatsApp only: exactly `true` asks for a preview of the first link (INBOX_COMPOSER_TOOLS_ENABLED)
+      link_preview,
     } = body
     // A text that started as an AI suggested reply (inserted into the composer
     // by staff). Only used to record the suggestion after the send.
@@ -292,6 +295,7 @@ export async function POST(request: Request) {
         templateMessageParams: template_message_params,
         interactivePayload: interactive_payload,
         location,
+        ...(link_preview === true && composerToolsEnabled() ? { linkPreview: true } : {}),
         replyToMessageId: reply_to_message_id,
         senderId: userId,
       })

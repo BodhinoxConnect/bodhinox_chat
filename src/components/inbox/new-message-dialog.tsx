@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { NO_NUMBER, numberSelectOptions, pickableNumbers } from "@/components/settings/numbers/number-select";
 import { FilterPill, PILL, PILL_ON } from "./search/inbox-search";
+import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
 import { useWhatsAppNumbers } from "@/components/settings/numbers/use-whatsapp-numbers";
 import { authFetch } from "@/lib/auth/client";
 import { createClient } from "@/lib/data/client";
@@ -32,6 +33,7 @@ import {
   afterFailedTry, contactPhoneTerm, loadNewNumberAvailable, NEW_NUMBER_ID, newNumberTerm, newNumberToOffer, NewNumberRow, type NewNumberTry, sendFirstTemplate,
 } from "./new-number";
 import { TemplatePicker, type TemplateSendValues } from "./template-picker";
+import { reportTemplateUsed } from "./template-state";
 
 export { contactPhoneTerm };
 
@@ -135,6 +137,7 @@ export function NewMessageDialog({
   const t = useTranslations("Inbox.newMessage");
   const tc = useTranslations("Inbox.channel");
   const tn = useTranslations("whatsappNumbers");
+  const composerTools = useWorkspaceChannels().data?.composerTools === true;
   // "Send from": only with two or more connected numbers; null sends from the default.
   const { numbers } = useWhatsAppNumbers();
   // Per-channel team access: only the numbers this member may work on (the send route enforces it).
@@ -314,6 +317,7 @@ export function NewMessageDialog({
         toast.info(t("savedAs", { number: `+${sent.savedAs}` }));
         return;
       }
+      if (composerTools) void reportTemplateUsed(template.id);
       // Sent: a failed lookup only means the chat does not open by itself.
       const created = await findConversation(sent.contactId, "whatsapp").catch(() => null);
       toast.success(t("started", { name: picked ? picked.name || whatsappLabel(picked) : `+${pickedNew}` }));

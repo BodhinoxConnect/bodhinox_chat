@@ -12,6 +12,7 @@ import { authFetch } from "@/lib/auth/client";
 import { interactivePayloadPreviewText } from "@/lib/whatsapp/interactive";
 import { cn } from "@/lib/utils";
 import type { QuickReply } from "@/types";
+import { PrivateMark, QuickReplyLine } from "./quick-replies/reply-details";
 
 export const COMPOSER_EMOJI = [
   "😀", "😊", "😂", "😍", "🤔", "😅", "🙏", "👍", "👏", "🙌", "🎉", "❤️",
@@ -98,6 +99,7 @@ export function SlashQuickReplies({
   activeIndex,
   onPick,
   onHover,
+  composerTools = false,
 }: {
   id: string;
   items: QuickReply[] | null;
@@ -105,6 +107,8 @@ export function SlashQuickReplies({
   activeIndex: number;
   onPick: (qr: QuickReply) => void;
   onHover: (index: number) => void;
+  /** A02: shows a reply's files and marks a private one. */
+  composerTools?: boolean;
 }) {
   const t = useTranslations("Inbox.composer");
   const matches = items ? matchQuickReplies(items, query) : [];
@@ -140,10 +144,22 @@ export function SlashQuickReplies({
               index === activeIndex ? "bg-muted" : "hover:bg-muted/60"
             )}
           >
-            <span className="text-sm font-medium">/{qr.title}</span>
-            <span className="text-muted-foreground truncate text-xs">
-              {qr.content_text ?? (qr.interactive_payload ? interactivePayloadPreviewText(qr.interactive_payload) : "")}
-            </span>
+            {composerTools ? (
+              <>
+                <span className="flex min-w-0 items-center gap-2">
+                  <span dir="auto" className="truncate text-sm font-medium">/{qr.title}</span>
+                  <PrivateMark qr={qr} />
+                </span>
+                <QuickReplyLine qr={qr} className="text-xs" />
+              </>
+            ) : (
+              <>
+                <span className="text-sm font-medium">/{qr.title}</span>
+                <span className="text-muted-foreground truncate text-xs">
+                  {qr.content_text ?? (qr.interactive_payload ? interactivePayloadPreviewText(qr.interactive_payload) : "")}
+                </span>
+              </>
+            )}
           </div>
         ))
       )}
