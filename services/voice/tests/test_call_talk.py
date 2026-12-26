@@ -323,6 +323,7 @@ async def test_end_call_says_goodbye_by_code_and_then_ends_the_room(app):
     kit.engine.events.end_requested()
     await kit.over()
     assert kit.journal[5:] == [
+        "told",
         ("say", "goodbye", "Thank you for calling. Have a good day.", True),
         "stop",
         "delete",

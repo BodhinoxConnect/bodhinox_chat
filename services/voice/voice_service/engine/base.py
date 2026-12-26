@@ -180,6 +180,9 @@ class Engine(Protocol):
     async def prepare(self, call: CallSettings) -> None: ...  # may raise EngineNotReady
     async def start(self, room: CallRoom, events: EngineEvents) -> None: ...  # publishes: answers the call
     async def say(self, line: FixedLine, interruptible: bool) -> bool: ...  # True: played to the end
+    # Waits until the reply that asked for the end, and the result of every action, was said. False: one of
+    # them left something open, such as a refusal.
+    async def told(self) -> bool: ...
     def wrap_up(self) -> None: ...  # finish the sentence, start no new subject (3.13)
     def remove_actions(self, names: Set[str]) -> None: ...  # the model loses these tools
     # Silent within 200 ms. The last turns may still be reported until its session has closed.

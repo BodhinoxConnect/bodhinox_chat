@@ -74,6 +74,7 @@ HEARING_AWAY_SECONDS = 5.0  # three breaks can come within a second; the hearing
 LOOK_UPS_A_MINUTE = 10  # the app allows 30
 ANSWERED_SECONDS = 5.0  # the app acts only once it knows that the call was answered
 LAST_ACTION_SECONDS = 45.0  # an action that still runs at the end: its own 30 s, and room for `answered`
+GOODBYE_WAIT_SECONDS = 90.0  # for an action and its result, when the model ended the call meanwhile
 # After these codes no action works in this call any more, or only the one that was asked for.
 NO_ACTIONS = frozenset(
     ("not_found", "not_confirmed", "call_closed", "voice_off", "line_off", "no_agent", "plan_off")
@@ -230,6 +231,7 @@ class Call:
         self._silence: SilenceRule | None = None
         self._limit: TimeLimit | None = None
         self._end_rule = _EndCallRule()
+        self._caller_starts = 0  # how often the caller began to speak
         self._decision: _Decision | None = None
         self._decided = asyncio.Event()
         self._tasks: set[asyncio.Task[None]] = set()
@@ -719,6 +721,7 @@ class Call:
             if self._silence:
                 self._silence.caller_spoke()
             self._end_rule.caller_speaks()
+            self._caller_starts += 1
 
     def replying(self, busy: bool) -> None:
         if self._silence:
@@ -744,8 +747,31 @@ class Call:
 
     async def _end_call(self) -> None:
         # The model decides that the call ends; code speaks the words, and the caller's next words cancel it.
+        # Nothing waits between the last look at the actions and run(): one that starts later stops the end.
+        if not await self._nothing_open():
+            return
         if await self._end_rule.run(lambda: self._say(self._line(phrases.GOODBYE), interruptible=True)):
             self._decide("agent_ended", "agent", spoke=True)
+
+    async def _nothing_open(self) -> bool:
+        """The caller hears the result of a running action before the goodbye. False: the call goes on,
+        because the caller spoke, an action was not done, or it took too long. Silence or the time limit
+        ends such a call."""
+        starts = self._caller_starts
+        try:
+            async with asyncio.timeout(GOODBYE_WAIT_SECONDS):
+                while True:
+                    if not await self._engine.told():
+                        return False
+                    running = [task for (name, _), task in self._acting.items() if name not in UNSPOKEN]
+                    if not running:
+                        return self._caller_starts == starts
+                    await asyncio.wait(running)
+                    if any(task.cancelled() or not task.result().done for task in running):
+                        return False
+        except TimeoutError:
+            log_event("goodbye_dropped", level=logging.WARNING, seconds=GOODBYE_WAIT_SECONDS)
+            return False
 
     def problem(self, part: Part, final: bool) -> None:
         if self._queue is None or self._settings is None:

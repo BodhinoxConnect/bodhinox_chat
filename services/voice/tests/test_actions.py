@@ -345,6 +345,111 @@ async def test_an_action_that_starts_during_the_goodbye_keeps_the_call(app):
     await hang_up(kit)
 
 
+def slow(state: str) -> Say:
+    return Say(200, {"state": state, "code": "x", "data": None}, after=5)
+
+
+@pytest.mark.parametrize("state", ["done", "simulated", "refused"])
+@pytest.mark.parametrize("gap", [None, 0.0, 0.3])  # None: the action first; else end_call, then the action
+def test_end_call_and_an_action_in_one_reply(app, state, gap):
+    @fast
+    async def run():
+        kit = await acting_call(app)
+        await kit.engine.caller_says("book it, and bye")
+        app.next[BOOK] = [slow(state)]
+        kit.engine.tell_seconds = 1.0  # the reply is said, or the result told
+        if gap is None:
+            work = kit.engine.events.act("book_appointment", SLOT)
+            kit.engine.events.end_requested()
+        else:
+            kit.engine.events.end_requested()
+            await asyncio.sleep(gap)
+            work = kit.engine.events.act("book_appointment", SLOT)
+        kit.engine.events.end_requested()  # twice in one reply
+        await work
+        assert "goodbye" not in kit.said() and not kit.task.done()
+        told = kit.journal.count("told")
+        if state == "refused":
+            await asyncio.sleep(4)
+            assert "goodbye" not in kit.said() and not kit.task.done()
+            await kit.over()
+            assert kit.result() == ("ended", "silence", "agent")
+        else:
+            await kit.over()
+            assert kit.journal.count("told") > told, "its result came first"
+            assert kit.said().count("goodbye") == 1 and kit.room.count("delete") == 1
+            assert kit.result() == ("ended", "agent_ended", "agent")
+        assert len(app.finishes) == 2 and len(app.bodies(BOOK)) == 1
+
+    run()
+
+
+@pytest.mark.parametrize("why", ["caller_speaks", "left_open"])
+def test_a_goodbye_that_waits_is_dropped(app, why):
+    @fast
+    async def run():
+        kit = await acting_call(app)
+        await kit.engine.caller_says("book it, and bye")
+        app.next[BOOK] = [slow("done")]
+        work = kit.engine.events.act("book_appointment", SLOT)
+        kit.engine.events.end_requested()
+        await asyncio.sleep(1)
+        if why == "caller_speaks":
+            await kit.engine.caller_says("one more thing", seconds=0.5)
+        kit.engine.left_open = why == "left_open"
+        await work
+        await asyncio.sleep(4)
+        assert "goodbye" not in kit.said() and not kit.task.done()
+        await hang_up(kit)
+
+    run()
+
+
+@fast
+async def test_a_hang_up_while_the_goodbye_waits_ends_once_and_finishes_the_action(app):
+    kit = await acting_call(app)
+    await kit.engine.caller_says("book it, and bye")
+    app.next[BOOK] = [slow("done")]
+    kit.engine.events.act("book_appointment", SLOT)
+    kit.engine.events.end_requested()
+    await asyncio.sleep(1)
+    await hang_up(kit)
+    assert kit.result() == ("ended", "caller_hung_up", "caller") and kit.room.count("delete") == 1
+    assert "goodbye" not in kit.said() and len(app.bodies(BOOK)) == 1
+
+
+@fast
+async def test_an_action_the_app_never_answers_drops_the_goodbye_and_silence_ends_the_call(app):
+    kit = await acting_call(app)
+    await kit.engine.caller_says("book it, and bye")
+    app.always[BOOK] = NO_REPLY
+    began = loop_time()
+    kit.engine.events.end_requested()
+    kit.engine.events.act("book_appointment", SLOT)
+    await kit.over()
+    assert "goodbye" not in kit.said() and kit.result() == ("ended", "silence", "agent")
+    assert loop_time() - began < 70
+
+
+@fast
+async def test_an_action_that_never_ends_cannot_keep_the_call_open(app, monkeypatch, caplog):
+    kit = await acting_call(app)
+    await kit.engine.caller_says("book it, and bye")
+
+    async def stuck(*_):
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(kit.client, "act", stuck)
+    began = loop_time()
+    kit.engine.events.act("book_appointment", SLOT)
+    kit.engine.events.end_requested()
+    await asyncio.sleep(100)
+    assert "code=goodbye_dropped" in caplog.text and not kit.task.done()
+    await kit.over()
+    assert kit.result() == ("ended", "max_length", "limit") and "goodbye" not in kit.said()
+    assert loop_time() - began < 400
+
+
 @pytest.mark.parametrize(
     "code",
     ["not_confirmed", "call_closed", "voice_off", "line_off", "no_agent", "plan_off", "workspace_suspended"],

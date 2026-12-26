@@ -20,6 +20,7 @@ from livekit.agents import (
     APIConnectOptions,
     APIError,
     APIStatusError,
+    RunContext,
     StopResponse,
     function_tool,
     room_io,
@@ -208,7 +209,7 @@ class SarvamLiveKitEngine:
         self._cut_at: float | None = None
         self._speaking = False
         self._telling: set[asyncio.Task[Any]] = set()  # actions whose result the caller has not heard yet
-        self._caller_starts = 0  # how often the caller began to speak
+        self._last_reply: SpeechHandle | None = None  # the one in which the model used end_call
         self._not_done = 0  # told results that leave something open, such as a refusal
         self._reply_ms: list[int] = []
         self._stop_ms: list[int] = []
@@ -466,10 +467,9 @@ class SarvamLiveKitEngine:
             self._spawn(self._looked_up(question))
             return CHECKING  # at once, so the reply never waits
 
-        async def end_call() -> None:
-            if self._telling:
-                self._spawn(self._end_after_results())
-            elif self._events:
+        async def end_call(context: RunContext) -> None:
+            self._last_reply = context.speech_handle  # it may still start an action: told() waits for it
+            if self._events:
                 self._events.end_requested()
             raise StopResponse()  # the model says nothing more; code speaks the goodbye
 
@@ -532,21 +532,23 @@ class SarvamLiveKitEngine:
         history.add_message(role="system", content=acted.text)
         await agent.update_chat_ctx(history)
         if name not in UNSPOKEN:
-            handle = self._reply(ACTION_TELL, acted.tools)
-            if handle:
-                with suppress(TimeoutError):
-                    async with asyncio.timeout(TELL_SECONDS):
-                        await handle.wait_for_playout()
+            await self._played(self._reply(ACTION_TELL, acted.tools))
             self._not_done += not acted.done  # after the words, so a goodbye asked for meanwhile sees it
 
-    async def _end_after_results(self) -> None:
-        """The model ended the call while an action ran. The caller hears the result first. When the caller
-        speaks meanwhile, or the action was not done, the call goes on; the silence rule may end it."""
-        before = (self._caller_starts, self._not_done)
+    @staticmethod
+    async def _played(handle: SpeechHandle | None) -> None:
+        if handle:
+            with suppress(TimeoutError):
+                async with asyncio.timeout(TELL_SECONDS):
+                    await handle.wait_for_playout()
+
+    async def told(self) -> bool:
+        before = self._not_done
+        # Every tool that this reply uses has started when it is over, also one after end_call.
+        await self._played(self._last_reply)
         while self._telling:
             await asyncio.wait(set(self._telling))
-        if self._events and (self._caller_starts, self._not_done) == before:
-            self._events.end_requested()
+        return self._not_done == before
 
     def _reply(self, instructions: str, tools: tuple[str, ...] = ()) -> SpeechHandle | None:
         options: dict[str, Any] = {"tools": list(tools)} if tools else {"tool_choice": "none"}
@@ -565,7 +567,6 @@ class SarvamLiveKitEngine:
         at = event.speech_timestamp or event.created_at
         speaking = event.new_state == "speaking"
         if speaking:
-            self._caller_starts += 1
             self._caller_from = self._caller_from or at
             if self._speaking:
                 self._cut_at = at  # the newest: after a cough the sentence went on

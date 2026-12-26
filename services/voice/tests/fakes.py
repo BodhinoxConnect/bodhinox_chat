@@ -201,6 +201,8 @@ class FakeEngine:
         self.say_seconds = 1.0
         self.unheard: set[str] = set()  # keys of lines that do not play to the end
         self.stuck = False  # say() never returns
+        self.tell_seconds = 0.0  # how long told() takes
+        self.left_open = False  # a result was no success
 
     async def prepare(self, call: Any) -> None:
         self.settings = call
@@ -218,6 +220,11 @@ class FakeEngine:
             await asyncio.Event().wait()
         await asyncio.sleep(self.say_seconds)
         return line.key not in self.unheard
+
+    async def told(self) -> bool:
+        await asyncio.sleep(self.tell_seconds)
+        self.journal.append("told")
+        return not self.left_open
 
     def wrap_up(self) -> None:
         self.journal.append("wrap_up")

@@ -728,8 +728,7 @@ def tool(engine: Engine, name: str) -> Any:
 
 async def test_end_call_only_asks_and_the_model_says_nothing_more():
     engine, events, _ = await started()
-    with pytest.raises(StopResponse):
-        await tool(engine, "end_call")()
+    await end_call(engine)
     assert events.journal == ["end_requested"] and engine.session.journal == []
 
 
@@ -847,54 +846,70 @@ async def test_the_end_of_the_engine_does_not_cancel_an_action():
     assert len(events.journal) == 1
 
 
-@pytest.mark.parametrize(
-    ("done", "caller_speaks", "goodbyes"), [(True, False, 1), (True, True, 0), (False, False, 0)]
-)
-@pytest.mark.parametrize("ends_after", [0.0, 0.1])  # while the action runs, or while its result is told
-async def test_end_call_waits_for_the_result_and_follows_only_when_it_is_done(
-    done, caller_speaks, goodbyes, ends_after
-):
+async def end_call(engine: Engine) -> FakeHandle:
+    """The model uses end_call in a reply that is still being said."""
+    reply = FakeHandle()
+    with pytest.raises(StopResponse):
+        await tool(engine, "end_call")(SimpleNamespace(speech_handle=reply))
+    return reply
+
+
+@pytest.mark.parametrize("done", [True, False])
+@pytest.mark.parametrize("end_first", [True, False])
+async def test_told_waits_for_the_reply_its_actions_and_their_results(done, end_first):
     engine, events, _ = await started(settings(actions=ACTIONS))
     events.action = running(Acted("the note", done=done), 0.05)
-    await tool(engine, "book_appointment")(raw_arguments={})
-    await asyncio.sleep(ends_after)
-    with pytest.raises(StopResponse):
-        await tool(engine, "end_call")()
-    await asyncio.sleep(0.1)
-    assert len(engine.session.replies) == 1 and "end_requested" not in events.journal, "still being told"
-    if caller_speaks:
-        engine.session.emit("user_state_changed", old_state="listening", new_state="speaking",
-                            speech_timestamp=NOW, created_at=NOW)  # fmt: skip
-    engine.session.replies[0]._done.set()
+    if end_first:
+        reply = await end_call(engine)
+        told = asyncio.create_task(engine.told())
+        await asyncio.sleep(0.02)  # the model still writes its reply
+        await tool(engine, "book_appointment")(raw_arguments={})
+    else:
+        await tool(engine, "book_appointment")(raw_arguments={})
+        reply = await end_call(engine)
+        told = asyncio.create_task(engine.told())
+    assert events.journal.count("end_requested") == 1
     await asyncio.sleep(0.02)
-    assert events.journal.count("end_requested") == goodbyes
+    reply._done.set()
+    await asyncio.sleep(0.1)
+    assert len(engine.session.replies) == 1 and not told.done(), "the result is still being told"
+    engine.session.replies[0]._done.set()
+    assert await told is done
 
 
-async def test_end_call_does_not_wait_for_an_internal_action_or_a_stuck_answer(monkeypatch):
+async def test_told_asked_while_a_refusal_is_told_says_that_something_is_open():
+    engine, events, _ = await started(settings(actions=ACTIONS))
+    events.action = running(Acted("the note"), 0.02)
+    await tool(engine, "book_appointment")(raw_arguments={})
+    await asyncio.sleep(0.06)
+    (await end_call(engine))._done.set()
+    told = asyncio.create_task(engine.told())
+    await asyncio.sleep(0.02)
+    engine.session.replies[0]._done.set()
+    assert await told is False
+
+
+async def test_told_does_not_wait_for_an_internal_action_or_a_stuck_answer(monkeypatch):
     monkeypatch.setattr(sarvam_livekit, "TELL_SECONDS", 0.05)
     engine, events, _ = await started(settings(actions=ACTIONS))
-    events.action = running(Acted("the note"), 0.05)
+    events.action = running(Acted("the note"), 5)
     await tool(engine, "add_tag")(raw_arguments={})
-    with pytest.raises(StopResponse):
-        await tool(engine, "end_call")()
-    assert events.journal.count("end_requested") == 1
+    await end_call(engine)  # this reply never ends
+    assert await asyncio.wait_for(engine.told(), 1)
     events.action = running(Acted("the note", done=True))
     await tool(engine, "book_appointment")(raw_arguments={})
-    with pytest.raises(StopResponse):
-        await tool(engine, "end_call")()
-    await asyncio.sleep(0.15)
-    assert events.journal.count("end_requested") == 2, "the words never finished"
+    assert await asyncio.wait_for(engine.told(), 1), "the words never finished"
 
 
-async def test_a_hang_up_while_the_goodbye_waits_asks_for_nothing():
+async def test_told_ends_when_the_engine_stops():
     engine, events, _ = await started(settings(actions=ACTIONS))
-    events.action = running(Acted("the note"), 0.05)
+    events.action = work = running(Acted("the note"), 0.1)
     await tool(engine, "book_appointment")(raw_arguments={})
-    with pytest.raises(StopResponse):
-        await tool(engine, "end_call")()
+    told = asyncio.create_task(engine.told())
+    await asyncio.sleep(0.01)
     await engine.stop()
-    await asyncio.sleep(0.1)
-    assert "end_requested" not in events.journal
+    await asyncio.wait_for(told, 0.05)
+    assert await work == Acted("the note")
 
 
 async def test_a_removed_action_is_no_tool_any_more():
