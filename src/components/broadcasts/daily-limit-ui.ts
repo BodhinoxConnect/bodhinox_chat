@@ -31,6 +31,10 @@ export function goesOnText(until: string, t: Translate, timeZone: string, format
   return t('waitsOn', { date: format(until, 'date'), time });
 }
 
+/** When a waiting campaign goes on, or (backlog 92) tries again after it could not send. `tst` is Campaigns.sendTime. */
+export const waitText = (b: Pick<Broadcast, 'waiting_reason'>, until: string, tl: Translate, tst: Translate, timeZone: string, format: (value: string, style: DateStyle) => string): string =>
+  b.waiting_reason === 'retry' ? tst('nextTry', { when: format(until, 'datetime') }) : goesOnText(until, tl, timeZone, format);
+
 export interface DailyLimitPlan {
   days: number;
   /** Creation refuses it: more than 30 days, or an offer that ends before the last one. */

@@ -150,7 +150,7 @@ export async function broadcastWindowWait(accountId: string, broadcastId: string
   }[]>`SELECT send_window_start, send_window_end, send_window_time_zone, waiting_until, waiting_reason, send_time_mode FROM broadcasts
     WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`, getWorkerPrisma());
   const waiting = rows[0]?.waiting_until;
-  if (waiting && waiting > now && rows[0].waiting_reason !== 'local_time') return waiting;
+  if (waiting && waiting > now && rows[0].waiting_reason !== 'local_time' && rows[0].waiting_reason !== 'retry') return waiting;
   let window = rows[0] ? windowFromRow(rows[0]) : null;
   if (waiting && !window && !rows[0].send_time_mode)
     window = { ...NEXT_DAY_HOURS, timeZone: await withTenant({ accountId, role: 'owner' }, (tx) => workspaceTimezone(tx, accountId), getWorkerPrisma()) };

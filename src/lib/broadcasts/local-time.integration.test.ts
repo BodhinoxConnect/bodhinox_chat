@@ -28,10 +28,12 @@ const iso = (at: Date | null | undefined) => at?.toISOString().replace(':00.000Z
 
 describe.skipIf(!fixtureDatabaseUrls())('A time where each person is, on PostgreSQL (backlog 92)', { timeout: 180_000 }, () => {
   let pair: TenantPair;
-  let number = '', template = '', utility = '', offer = '';
+  let number = '', template = '', utility = '', offer = '', picture = '';
   const q = async (sql: string, params: unknown[] = []) => (await fixtureOwnerPool().query(sql, params)).rows;
   /** Everyone Meta was asked to send to, and everyone it accepted with the time, in order. */
   const calls: string[] = [], accepted: { to: string; at: string }[] = [];
+  /** The header file of every request. */
+  const headers: (string | undefined)[] = [];
   let answer: (to: string) => Response | Promise<Response>;
   const accept = () => Response.json({ messages: [{ id: `wamid.${randomUUID()}` }] });
   const refuse = (code: number, status = 400) => Response.json({ error: { message: `(#${code}) no`, code } }, { status });
@@ -83,6 +85,7 @@ describe.skipIf(!fixtureDatabaseUrls())('A time where each person is, on Postgre
   const campaign = async (id: string) => (await q('SELECT status, pause_reason, waiting_until, waiting_reason FROM broadcasts WHERE id=$1', [id]))[0];
   const times = async (id: string): Promise<Record<string, string | undefined>> => Object.fromEntries((await q(`SELECT ltrim(c.phone,'+') AS phone, r.send_after FROM broadcast_recipients r JOIN contacts c ON c.id=r.contact_id WHERE r.broadcast_id=$1`, [id])).map((r) => [r.phone, iso(r.send_after)]));
   const state = async (contact: string) => (await q('SELECT status FROM broadcast_recipients WHERE contact_id=$1', [contact]))[0].status;
+  const connected = (on: boolean) => q('UPDATE whatsapp_config SET status=$2, access_token=$3 WHERE id=$1', [number, on ? 'connected' : 'disconnected', on ? encrypt('test-only-token') : '']);
   const zone = (name: string) => q('INSERT INTO workspace_inbox_settings(account_id,timezone) VALUES($1,$2) ON CONFLICT (account_id) DO UPDATE SET timezone=EXCLUDED.timezone', [pair.a.accountId, name]);
   const limit = (perDay: number | null) => q(`INSERT INTO campaign_number_limits(account_id,whatsapp_config_id,per_day) VALUES($1,$2,$3)
     ON CONFLICT (account_id,whatsapp_config_id) DO UPDATE SET per_day=EXCLUDED.per_day`, [pair.a.accountId, number, perDay]);
@@ -107,12 +110,14 @@ describe.skipIf(!fixtureDatabaseUrls())('A time where each person is, on Postgre
       VALUES($1,$2,$3,'en',$5,'APPROVED','Our sale is on',$4${values}) RETURNING id::text`, [pair.a.accountId, pair.a.users.owner.userId, name, `waba-${pair.a.accountId}`, category]))[0].id as string;
     template = await tpl('local_promo', 'Marketing');
     utility = await tpl('local_utility', 'Utility');
+    picture = await tpl('local_picture', 'Marketing', ',header_type,header_media_url', `,'image','https://files.example/template.png'`);
     offer = await tpl('local_offer', 'Marketing', ',template_kind,lto', `,'limited_time_offer','{"text":"Sale","has_expiration":true}'`);
   });
   beforeEach(async () => {
     vi.stubEnv('CAMPAIGN_LOCAL_TIME_ENABLED', 'true');
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     calls.length = 0;
+    headers.length = 0;
     accepted.length = 0;
     answer = accept;
     await zone('Asia/Kolkata');
@@ -123,8 +128,9 @@ describe.skipIf(!fixtureDatabaseUrls())('A time where each person is, on Postgre
     await q("UPDATE broadcast_recipients SET sent_at=sent_at - interval '400 days' WHERE account_id=$1 AND sent_at IS NOT NULL", [pair.a.accountId]);
     vi.stubGlobal('fetch', vi.fn(async (url: unknown, init?: RequestInit) => {
       if (String(url).split('/').pop() !== 'messages') throw new Error('unexpected request');
-      const { to } = JSON.parse(String(init?.body));
+      const { to, template: sent } = JSON.parse(String(init?.body));
       calls.push(to);
+      headers.push(sent?.components?.find((c: { type: string }) => c.type === 'header')?.parameters[0].image.link);
       const moment = iso(new Date())!;
       const response = await answer(to);
       if (response.ok) accepted.push({ to, at: moment });
@@ -399,16 +405,139 @@ describe.skipIf(!fixtureDatabaseUrls())('A time where each person is, on Postgre
     }
   });
 
-  it('Meta slows the number down for too long: the campaign tries again an hour later instead of standing still', async () => {
+  it('Meta slows the number down for too long: the campaign tries again an hour later and says so, instead of standing still', async () => {
     const { id } = await create([IN(), GB()], '2027-06-01T00:00:00Z');
     await work(id, '2027-06-01T00:00:00Z');
     await q("DELETE FROM jobs WHERE payload->>'broadcastId'=$1", [id]);
     answer = () => refuse(130429, 429);
     await pass(id, '2027-06-01T04:30:30Z', { throttles: 1000 });
     expect((await jobs(id)).map((j) => iso(j.run_at)?.slice(0, 16))).toEqual(['2027-06-01T05:30']);
+    expect(await campaign(id)).toMatchObject({ status: 'sending', waiting_until: (await jobs(id))[0].run_at, waiting_reason: 'retry' });
     answer = accept;
     await untilEnd(id, '2027-06-02T00:00:00Z');
     expect(accepted).toHaveLength(2);
+    expect(await campaign(id)).toMatchObject({ status: 'sent', waiting_until: null });
+  });
+
+  it('Meta refuses every try for a day: the campaign pauses once and tells the admins; Resume starts counting again', async () => {
+    const { id } = await create([IN()], '2027-06-01T00:00:00Z');
+    answer = () => refuse(130429, 429);
+    // Seven tries of growing distance, then an hour, again and again; the person's own day ends in between.
+    for (let i = 0; i < 400 && (await jobs(id)).length; i++) await work(id, (await jobs(id))[0].run_at);
+    const { paused_at: at, ...paused } = (await q('SELECT status, pause_reason, paused_at FROM broadcasts WHERE id=$1', [id]))[0];
+    expect(paused).toEqual({ status: 'paused', pause_reason: 'not_sending' });
+    expect(at).toBeTruthy();
+    expect(await jobs(id)).toEqual([]);
+    const told = await q("SELECT title FROM notifications WHERE account_id=$1 AND title='Campaign paused: nothing sent for a day'", [pair.a.accountId]);
+    expect(told.length).toBeGreaterThan(0);
+    const days = new Set((await q("SELECT payload->>'heldSince' AS since FROM jobs WHERE payload->>'broadcastId'=$1 AND payload ? 'heldSince'", [id])).map((r) => r.since));
+    expect(days.size, 'counted from the first try on').toBe(1);
+    // After Resume one more failure is not the end, and a send clears the count.
+    expect(await resume(id, 'pending')).toBe(202);
+    await q("UPDATE jobs SET payload=payload || '{\"throttles\":1000}' WHERE payload->>'broadcastId'=$1 AND status='pending'", [id]);
+    await work(id, '2027-06-10T04:31:00Z');
+    expect(await campaign(id)).toMatchObject({ status: 'sending', pause_reason: null, waiting_reason: 'retry' });
+    answer = accept;
+    await untilEnd(id, '2027-06-12T00:00:00Z');
+    expect(accepted).toHaveLength(1);
+  });
+
+  it.each([
+    ['its number is disconnected', () => connected(false), () => connected(true)],
+    ['the workspace is on hold', () => q("INSERT INTO account_lifecycle(account_id,status,suspended_at,suspend_reason) VALUES($1,'admin_suspended',now(),'test')", [pair.a.accountId]),
+      () => q('DELETE FROM account_lifecycle WHERE account_id=$1', [pair.a.accountId])],
+    ['the plan has no campaigns', async () => {
+      await q(`INSERT INTO plans(id,name,features,limits) VALUES('localtime_none','None','{"broadcasts":false}','{}')`);
+      await q("INSERT INTO account_subscriptions(account_id,plan_id) VALUES($1,'localtime_none')", [pair.a.accountId]);
+    }, async () => {
+      await q('DELETE FROM account_subscriptions WHERE account_id=$1', [pair.a.accountId]);
+      await q("DELETE FROM plans WHERE id='localtime_none'");
+    }],
+  ])('%s at 10:00 in India and fine again half an hour later: India an hour later, London at its own time, one job all along', async (_, stop, go) => {
+    const { id, targets: [india, gb] } = await create([IN(), GB()], '2027-06-01T00:00:00Z');
+    await work(id, '2027-06-01T00:00:00Z');
+    const plain = await create([IN()], '2027-06-01T04:30:00Z', { sendTime: undefined });
+    await stop();
+    try {
+      await work(id, '2027-06-01T04:30:30Z');
+      expect((await jobs(id)).map((j) => iso(j.run_at)?.slice(0, 16))).toEqual(['2027-06-01T05:30']);
+      expect(await campaign(id)).toMatchObject({ status: 'sending', waiting_reason: 'retry' });
+      // One without times stays held until somebody resumes it, as before.
+      await work(plain.id, '2027-06-01T04:30:30Z');
+      expect(await jobs(plain.id)).toEqual([]);
+    } finally { await go(); }
+    await untilEnd(id, '2027-06-02T00:00:00Z');
+    expect(accepted.map((a) => [a.to, a.at.slice(0, 16)])).toEqual([[india, '2027-06-01T05:30'], [gb, '2027-06-01T09:00']]);
+    expect(await campaign(id)).toMatchObject({ status: 'sent' });
+  });
+
+  it('a number that stays disconnected for a day: the campaign pauses with its reason, also one whose start was never claimed', async () => {
+    const { id } = await create([IN()], '2027-06-01T05:00:00Z', { sendTime: { mode: 'local', start: 0, latest: 1439 } });
+    await q("UPDATE broadcasts SET status='scheduled', scheduled_at='2027-05-31T18:30:00Z' WHERE id=$1", [id]);
+    await connected(false);
+    try {
+      await work(id, '2027-06-01T05:00:00Z');
+      expect(await campaign(id)).toMatchObject({ status: 'sending', waiting_reason: 'retry' });
+      for (let i = 0; i < 40 && (await jobs(id)).length; i++) await work(id, (await jobs(id))[0].run_at);
+      expect(await campaign(id)).toMatchObject({ status: 'paused', pause_reason: 'not_sending' });
+      expect(calls).toEqual([]);
+    } finally { await connected(true); }
+  });
+
+  it('a job on its last attempt: the next one is there before anything is sent, so neither a failure nor a worker that dies ends the campaign', async () => {
+    const { id } = await create([IN()], '2027-06-01T00:00:00Z');
+    await work(id, '2027-06-01T00:00:00Z');
+    const last = async (moment: string, lease?: () => void) => {
+      const [job] = await q("UPDATE jobs SET status='failed', attempts=5 WHERE payload->>'broadcastId'=$1 AND status='pending' RETURNING id::text, type, tenant_id::text, payload, attempts, max_attempts", [id]);
+      return at(moment, () => handleJob({ ...job, lease_token: randomUUID() }, lease));
+    };
+    let calledTimes = 0;
+    await expect(last('2027-06-01T04:30:30Z', () => { if (++calledTimes > 1) throw new Error('Job lease lost'); })).rejects.toThrow('Job lease lost');
+    expect((await jobs(id)).map((j) => iso(j.run_at)?.slice(0, 16))).toEqual(['2027-06-01T05:30']);
+    let whileSending = -1;
+    answer = async () => { whileSending = (await jobs(id)).length; return accept(); };
+    await last('2027-06-01T05:30:30Z');
+    expect(whileSending).toBe(1);
+    await untilEnd(id, '2027-06-02T00:00:00Z');
+    expect(accepted).toHaveLength(1);
+    expect(await campaign(id)).toMatchObject({ status: 'sent', waiting_until: null });
+  });
+
+  it.each([['with a time per person', { sendTime: TEN }], ['without times', { sendTime: undefined }]])('the chosen header picture goes out after Pause and Resume, %s, also when the jobs are gone', async (_, over) => {
+    const chosen = 'https://files.example/chosen.png';
+    const { id } = await create([IN()], '2027-06-01T00:00:00Z', { templateId: picture, headerMediaUrl: chosen, ...over });
+    await at('2027-06-01T00:10:00Z', () => pauseBroadcast(pair.a.users.owner.context, id));
+    await q("DELETE FROM jobs WHERE payload->>'broadcastId'=$1", [id]);
+    expect(await resume(id, 'pending')).toBe(202);
+    await untilEnd(id, '2027-06-02T00:00:00Z');
+    await work(id, '2027-06-01T04:30:00Z');
+    if (!accepted.length) await work(id, new Date());
+    expect(headers).toEqual([chosen]);
+    // A campaign from before the column: its own job still knows the file.
+    headers.length = 0;
+    const old = await create([IN()], '2027-06-01T00:00:00Z', { templateId: picture, headerMediaUrl: chosen, ...over });
+    await q('UPDATE broadcasts SET header_media_url=NULL WHERE id=$1', [old.id]);
+    await at('2027-06-01T00:10:00Z', () => pauseBroadcast(pair.a.users.owner.context, old.id));
+    await q("UPDATE jobs SET status='done' WHERE payload->>'broadcastId'=$1", [old.id]);
+    expect(await resume(old.id, 'pending')).toBe(202);
+    await work(old.id, new Date());
+    if (!headers.length) await work(old.id, '2027-06-01T04:30:00Z');
+    expect(headers).toEqual([chosen]);
+  });
+
+  it('a move of a time writes no realtime event; a new person, a send, a tap with a time and a deletion still do', async () => {
+    const { id } = await create([IN()], '2027-06-01T00:00:00Z');
+    const events = async () => (await q("SELECT event_type FROM outbox_events WHERE account_id=$1 AND payload->'new'->>'broadcast_id'=$2 OR account_id=$1 AND payload->'old'->>'broadcast_id'=$2 ORDER BY created_at", [pair.a.accountId, id]))
+      .map((r) => String(r.event_type).split('.')[1]);
+    expect(await events()).toEqual(['INSERT']);
+    await work(id, '2027-06-01T00:00:00Z');
+    expect(Object.values(await times(id))).toEqual(['2027-06-01T04:30Z']);
+    expect(await events()).toEqual(['INSERT']);
+    await q("UPDATE broadcast_recipients SET send_after=now(), reply_handled_at=now() WHERE broadcast_id=$1", [id]);
+    expect(await events()).toEqual(['INSERT', 'UPDATE']);
+    await q("UPDATE broadcast_recipients SET status='sent', sent_at=now() WHERE broadcast_id=$1", [id]);
+    await q('DELETE FROM broadcast_recipients WHERE broadcast_id=$1', [id]);
+    expect(await events()).toEqual(['INSERT', 'UPDATE', 'UPDATE', 'DELETE']);
   });
 
   it('scheduled for a day: from its first minute, moved with it, and "Send now" counts from now', async () => {
@@ -566,6 +695,7 @@ describe.skipIf(!fixtureDatabaseUrls())('A time where each person is, on Postgre
     await pass(id, '2027-06-01T10:00:00Z');
     const [{ left }] = await q("SELECT count(*)::int AS left FROM broadcast_recipients WHERE broadcast_id=$1 AND status='pending' AND send_after IS NULL", [id]);
     expect(performance.now() - planning).toBeLessThan(60_000);
+    expect(await q("SELECT count(*)::int AS n FROM outbox_events WHERE account_id=$1 AND event_type='broadcast_recipients.UPDATE' AND payload->'new'->>'broadcast_id'=$2 AND payload->'new'->>'status'='pending'", [pair.a.accountId, id])).toEqual([{ n: 0 }]);
     expect(left).toBe(0);
     await q('DELETE FROM broadcast_recipients WHERE broadcast_id=ANY($1::uuid[]) AND contact_id IS NULL', [[id, other.id]]);
   });

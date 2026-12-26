@@ -53,7 +53,7 @@ import { CampaignOrdersDialog } from '@/components/broadcasts/campaign-orders-di
 import { BroadcastMessageCard } from '@/components/broadcasts/broadcast-message-card';
 import { ChannelDot, FailedTagNote, broadcastStarted, campaignFunnel, pauseReasonKey } from '@/components/broadcasts/broadcast-display';
 import { formatClock } from '@/lib/notifications/quiet-hours';
-import { canGoOnNow, goesOnText, waitsForNextDay } from '@/components/broadcasts/daily-limit-ui';
+import { canGoOnNow, waitsForNextDay, waitText } from '@/components/broadcasts/daily-limit-ui';
 import { AbResultsCard, useAbResults } from '@/components/broadcasts/ab-results-card';
 import { revenueText, useCampaignSales } from '@/components/broadcasts/campaign-sales';
 import { campaignFailureTagPublicEnabled } from '@/lib/broadcasts/failure-tag-flag';
@@ -579,8 +579,8 @@ export default function BroadcastDetailPage() {
       {waitsUntil && !heldForPlan && (
         <div role="status" data-testid="campaign-waits" className="flex flex-wrap items-center justify-between gap-3 rounded-group border border-separator bg-grouped-surface p-4">
           <div className="min-w-0 flex-1 basis-56 text-sm">
-            <p className="font-medium text-foreground">{goesOnText(waitsUntil, tl, timeZone, formatDate)}</p>
-            <p className="mt-0.5 text-muted-foreground">{canGoOnNow(broadcast) ? tl('waitsHint') : tst('waitsHint')}</p>
+            <p className="font-medium text-foreground">{waitText(broadcast, waitsUntil, tl, tst, timeZone, formatDate)}</p>
+            <p className="mt-0.5 text-muted-foreground">{broadcast.waiting_reason === 'retry' ? tst('retryHint') : canGoOnNow(broadcast) ? tl('waitsHint') : tst('waitsHint')}</p>
           </div>
           {canSend && canGoOnNow(broadcast) && (
             <Button size="sm" onClick={() => actions.run('goOnNow', broadcast)} disabled={actions.busy !== null}>

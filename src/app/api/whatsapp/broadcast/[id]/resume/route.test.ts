@@ -76,6 +76,7 @@ vi.mock('@/lib/broadcasts/campaign-products', () => ({ campaignProductsProblem: 
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_scope: unknown, fn: (tx: unknown) => unknown) => fn({}) }));
 vi.mock('@/lib/broadcasts/pause', () => ({
   unpauseBroadcast: async (...args: unknown[]) => { h.unpaused.push(args); h.steps.push('unpause'); return true; },
+  olderHeaderMedia: async () => null,
 }));
 
 // ie-a: the check itself runs on PostgreSQL in broadcast-core.send-guard.integration.test.ts.

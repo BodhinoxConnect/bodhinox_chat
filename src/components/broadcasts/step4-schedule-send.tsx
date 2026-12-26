@@ -470,7 +470,7 @@ export function Step4ScheduleSend({
               value={testNumbers}
               onChange={(e) => setTestNumbers(e.target.value)}
               placeholder="+919876543210, +14155550123"
-              className="min-w-[240px] flex-1 border-border bg-muted text-foreground placeholder:text-muted-foreground"
+              className="min-w-0 flex-1 basis-60 border-border bg-muted text-foreground placeholder:text-muted-foreground"
             />
             <Button variant="outline" onClick={sendTest} disabled={awaiting || testing || !testNumbers.trim() || isProcessing}>
               {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : <FlaskConical className="h-4 w-4" />}
@@ -486,6 +486,7 @@ export function Step4ScheduleSend({
         <p className="text-sm font-medium text-foreground">{t('scheduleSend.whenLabel')}</p>
         <div className="flex flex-wrap items-center gap-2">
           <SegmentedControl
+            wrap
             aria-label={t('scheduleSend.whenLabel')}
             value={later ? 'later' : 'now'}
             onValueChange={(when) => setLater(when === 'later')}
@@ -597,7 +598,7 @@ export function Step4ScheduleSend({
           {t('back')}
         </Button>
 
-        <div className={`flex items-center gap-2${ownLimit ? ' flex-wrap' : ''}`}>
+        <div className="flex flex-wrap items-center gap-2">
           {onSaveDraft && !awaiting && (
             <Button
               variant="outline"

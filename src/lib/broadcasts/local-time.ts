@@ -9,6 +9,7 @@
 //                  hour has passed move to the next day at the same local time.
 //   notBefore      right before each send (the one check in daily-limit campaignControl) the person's own hours again.
 //   queueNextTime  one job for whoever is next. A person without a time, or whose time is to come, is never sent to.
+//   tryAgainLater  after a pass that could not send (number disconnected, workspace on hold, Meta's rate limit): one job in an hour.
 // Jobs only wake the campaign up; who may be sent to is always read again.
 // ============================================================
 
@@ -17,6 +18,7 @@ import { workspaceTimezone } from '@/lib/analytics/range';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { enqueueJob } from '@/lib/jobs/queue';
+import { haltCampaigns } from '@/lib/whatsapp/send-refusals';
 import { guardWakeAt, loadActiveSendGuard, quietHoldUntil, type ActiveSendGuard } from '@/lib/send-guard/guard';
 import { contactTimeZone } from '@/lib/send-guard/zone';
 import type { SendTime, SendTimePreview } from './local-time-flag';
@@ -223,10 +225,11 @@ export async function nextTime(accountId: string, broadcastId: string): Promise<
 
 /**
  * The one job that goes on with the waiting people at `at`. A job of theirs that is already queued is kept (it may carry the
- * campaign's header file) and only moved earlier.
+ * campaign's header file) and only moved earlier. Since when nothing could be sent (`heldSince`) is always this pass's.
  */
 export async function queueWaiting(accountId: string, broadcastId: string, payload: Record<string, unknown>, jobId: string, at: Date): Promise<void> {
-  const kept = await worker(accountId, (tx) => tx.$executeRaw`UPDATE jobs SET run_at=LEAST(run_at, ${at}), updated_at=now()
+  const held = JSON.stringify(payload.heldSince === undefined ? {} : { heldSince: payload.heldSince });
+  const kept = await worker(accountId, (tx) => tx.$executeRaw`UPDATE jobs SET run_at=LEAST(run_at, ${at}), payload=(payload - 'heldSince') || ${held}::jsonb, updated_at=now()
     WHERE tenant_id=${accountId}::uuid AND type='broadcast.dispatch' AND status='pending' AND id<>${jobId}::uuid
       AND payload->>'broadcastId'=${broadcastId} AND payload->>'scope' IS DISTINCT FROM 'failed'`);
   if (kept) return;
@@ -246,6 +249,37 @@ export async function queueNextTime(accountId: string, broadcastId: string, payl
   if (next !== 'now') await worker(accountId, (tx) => tx.$executeRaw`
     UPDATE broadcasts SET waiting_until=${next}, waiting_reason='local_time', updated_at=now()
     WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid AND status='sending'`);
+}
+
+/** Tried every hour while nothing can be sent, and for about a day; then the campaign pauses and its admins are told. */
+const RETRY_MS = 3_600_000;
+const GIVE_UP_MS = 24 * RETRY_MS;
+
+/**
+ * For a campaign with a time per person that is sending while people wait and no job is queued for them: whatever stopped the pass,
+ * nobody would look at it for each of them. When somebody's time has come it tries again in an hour, and after a day without a send
+ * it pauses with its reason. Does nothing for every other campaign, or one that is paused, cancelled or already has its job.
+ */
+export async function tryAgainLater(accountId: string, broadcastId: string, payload: Record<string, unknown>, jobId: string): Promise<void> {
+  // A scheduled one whose start could not be claimed is due as well.
+  const open = Prisma.sql`b.account_id=${accountId}::uuid AND b.id=${broadcastId}::uuid AND b.send_time_mode IS NOT NULL
+    AND (b.status='sending' OR (b.status='scheduled' AND b.scheduled_at <= ${new Date()}))`;
+  const stuck = await worker(accountId, (tx) => tx.$queryRaw<unknown[]>`SELECT 1 FROM broadcasts b WHERE ${open}
+    AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.tenant_id=b.account_id AND j.type='broadcast.dispatch' AND j.status='pending' AND j.id<>${jobId}::uuid
+      AND j.payload->>'broadcastId'=${broadcastId} AND j.payload->>'scope' IS DISTINCT FROM 'failed')`);
+  if (!stuck.length) return;
+  const next = await nextTime(accountId, broadcastId);
+  if (next === null) return;
+  if (next !== 'now') return queueNextTime(accountId, broadcastId, payload, jobId);
+  const heldSince = typeof payload.heldSince === 'number' ? payload.heldSince : Date.now();
+  const until = new Date(Date.now() + RETRY_MS);
+  const over = Date.now() - heldSince >= GIVE_UP_MS;
+  // The job comes first, so a crash in between never leaves the campaign without one.
+  if (!over) await queueWaiting(accountId, broadcastId, { ...payload, heldSince }, jobId, until);
+  await worker(accountId, async (tx) => {
+    await tx.$executeRaw`UPDATE broadcasts b SET status='sending', waiting_until=${until}, waiting_reason='retry', updated_at=now() WHERE ${open}`;
+    if (over) await haltCampaigns(tx, accountId, { broadcastId, reason: 'not_sending' });
+  });
 }
 
 /** Where the number's daily limit is reached: the first moment of a later day of the workspace at which one of its people may be sent to. */

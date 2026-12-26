@@ -52,7 +52,7 @@ import { haltCampaigns } from '@/lib/whatsapp/send-refusals';
 import { makeCostClaimer } from '@/lib/broadcasts/cost-cap';
 import { campaignCostCapEnabled } from '@/lib/broadcasts/cost-cap-flag';
 import { campaignControl, dayWaitUntil, markWaiting } from '@/lib/broadcasts/daily-limit';
-import { dueRecipients, moveHeld, nextDayTime, nextTime, queueNextTime, queueWaiting, timedCampaign } from '@/lib/broadcasts/local-time';
+import { dueRecipients, moveHeld, nextDayTime, nextTime, queueNextTime, queueWaiting, timedCampaign, tryAgainLater } from '@/lib/broadcasts/local-time';
 import { withJobScope } from './scope';
 import { enqueueJob, enqueueTenantJobs, type Job } from './queue';
 import { deliverQueuedWebhook } from '@/lib/webhooks/deliver';
@@ -324,7 +324,13 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // Consecutive throttled passes so far; drives backoff and the retry cap.
       const throttles = Number.isInteger(job.payload.throttles) ? (job.payload.throttles as number) : 0;
       // A cancelled campaign, or one scheduled for later, sends nothing.
-      if (!(await broadcastDispatchable(accountId, broadcastId))) return;
+      if (!(await broadcastDispatchable(accountId, broadcastId))) {
+        // The workspace or its plan holds it: a campaign with a time per person asks again by itself.
+        await tryAgainLater(accountId, broadcastId, job.payload, job.id);
+        return;
+      }
+      // The last attempt of this job: the next one is queued before it, so that not even a worker that dies here ends such a campaign.
+      if (job.attempts >= job.max_attempts) await tryAgainLater(accountId, broadcastId, job.payload, job.id);
       // Quiet hours: outside the campaign's send window this pass waits for it to open (lib/broadcasts/send-window).
       if (await requeueForSendWindow(accountId, broadcastId, job.payload, job.id)) return;
       if (!(await lockBroadcastDelivery(accountId, broadcastId))) {
@@ -342,6 +348,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       const pendingAfter = job.payload.pendingAfter === true;
       // Backlog 92: a campaign with a time per person goes on by its people's times (lib/broadcasts/local-time); null for every other one.
       let timed: Awaited<ReturnType<typeof timedCampaign>> = null;
+      let failed = false;
       const queuePendingPass = () => {
         const { pendingAfter: _after, recipientIds: _ids, ...rest } = job.payload;
         void _after; void _ids;
@@ -472,6 +479,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           ...(claimCost ? { claimCost } : {}),
           ...(control ? { control } : {}),
         });
+        // It can send again, or something else than Meta's rate limit stopped it (tryAgainLater counts from the first failed try).
+        if (timed && (result.sent > 0 || !result.throttled)) delete job.payload.heldSince;
         // Meta's spam limit, a payment problem or an unavailable template: the campaign (and, for the
         // first two, the others on that number or WABA) pause with their reason; the rest stays pending.
         if (result.halted) {
@@ -510,8 +519,6 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
             console.error('[worker] broadcast paused after repeated throttling', { broadcastId });
             // Stays 'sending' while recipients are pending (shown as stalled); otherwise settles.
             await finalizeBroadcastStatus(db, broadcastId);
-            // Not where people still wait for their own time: nobody would look at a stalled campaign for each of them.
-            if (timed) await queueNextTime(accountId, broadcastId, job.payload, job.id, 3_600_000);
             return;
           }
           // This request's retry generation is already applied: the follow-up pass must not
@@ -579,9 +586,12 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           console.warn('[worker] broadcast held', { broadcastId, reason: NUMBER_DISCONNECTED_REASON });
           return;
         }
+        failed = true;
         throw error;
       } finally {
         await unlockBroadcastDelivery(accountId, broadcastId);
+        // Whatever ended this pass (number disconnected, Meta's rate limit, a stop), people who still wait keep one job. A failed one is tried again.
+        if (timed && !failed) await tryAgainLater(accountId, broadcastId, job.payload, job.id);
       }
     } else if (job.type === 'broadcast.ab_decide') {
       await (await import('@/lib/broadcasts/ab-winner')).decideAbWinner(accountId, uuid(job.payload.broadcastId), job.id);

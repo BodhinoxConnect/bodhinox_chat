@@ -2668,6 +2668,14 @@
         "definition": "local_latest smallint"
       },
       {
+        "name": "header_media_url",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "header_media_url text"
+      },
+      {
         "name": "plan_month",
         "type": "date",
         "nullable": true,

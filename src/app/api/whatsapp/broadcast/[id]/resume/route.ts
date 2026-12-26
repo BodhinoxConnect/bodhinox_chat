@@ -6,7 +6,7 @@ import { BroadcastError, broadcastNumberError } from '@/lib/whatsapp/broadcast-c
 import { loadSenderConfig } from '@/lib/whatsapp/sender-config'
 import { flagLegacyUncertain, RESUME_MAX_PER_REQUEST, scopeStatuses } from '@/lib/whatsapp/broadcast-resume'
 import { randomUUID } from 'node:crypto'
-import { unpauseBroadcast } from '@/lib/broadcasts/pause'
+import { olderHeaderMedia, unpauseBroadcast } from '@/lib/broadcasts/pause'
 import { costCapStillReached } from '@/lib/broadcasts/cost-cap'
 import { goOnNow, requireRoomInNewMonth } from '@/lib/broadcasts/daily-limit'
 import { campaignDailyLimitEnabled } from '@/lib/broadcasts/daily-limit-flag'
@@ -117,7 +117,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (went) return NextResponse.json({ success: true, broadcast_id: id, scope, queued: true, resuming, remaining: 0, unsendable: 0 }, { status: 202 })
     // A paused campaign goes back to sending before its pass is queued (the dispatcher skips paused ones).
     if (data.status === 'paused') await unpauseBroadcast({ accountId, userId, role }, id)
-    const jobId = await enqueueJob('broadcast.dispatch', { broadcastId: id, scope, ...(retryId ? { retryId } : {}), ...(headerMediaUrl ? { headerMediaUrl } : {}) }, { tenantId: accountId, requeueCompleted: true, dedupeKey: retryId ? `broadcast:${id}:retry:${retryId}` : `broadcast:${id}:initial` })
+    // A campaign older than broadcasts.header_media_url has its header file only in the jobs it had, and this job may take the place of one.
+    const header = headerMediaUrl || (instagram ? null : await olderHeaderMedia({ accountId, userId, role }, id))
+    const jobId = await enqueueJob('broadcast.dispatch', { broadcastId: id, scope, ...(retryId ? { retryId } : {}), ...(header ? { headerMediaUrl: header } : {}) }, { tenantId: accountId, requeueCompleted: true, dedupeKey: retryId ? `broadcast:${id}:retry:${retryId}` : `broadcast:${id}:initial` })
     return NextResponse.json({ success: true, broadcast_id: id, scope, job_id: jobId, queued: true, resuming, remaining: inScope - resuming, unsendable: 0, ...(waits ? { waits_for_quiet_hours: true } : {}) }, { status: 202 })
   } catch (error) { return toErrorResponse(error) }
 }

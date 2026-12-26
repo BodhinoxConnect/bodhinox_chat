@@ -3205,7 +3205,8 @@
         "cost_cap_month": "Pausada no limite mensal de custo de campanhas do espaço de trabalho (estimativa pelos preços de tabela da Meta). Um administrador pode aumentar o limite na página Campanhas, ou retome no próximo mês.",
         "cost_cap_unpriced": "Pausada porque não há preço de mensagem para o país da próxima pessoa, então o teto de custo não consegue contá-la. Um administrador pode permitir o envio sem contar, ou remover o teto, e depois retomar.",
         "offer_ended": "Pausada porque a oferta limitada terminou antes que todos recebessem a mensagem. Duplique a campanha com um novo fim da oferta para as pessoas pendentes ou cancele o restante.",
-        "plan_limit": "Pausada porque um novo mês começou e o plano não tem espaço para as pessoas pendentes. Faça upgrade do plano e retome, ou cancele o restante."
+        "plan_limit": "Pausada porque um novo mês começou e o plano não tem espaço para as pessoas pendentes. Faça upgrade do plano e retome, ou cancele o restante.",
+        "not_sending": "Pausada porque nada pôde ser enviado por cerca de um dia. Verifique se o número está conectado, se o plano inclui campanhas e se o WhatsApp não limita o número, e depois retome."
       },
       "failedTagNote": "Contatos com falha recebem a etiqueta {name}",
       "failedTagNoteInvalidOnly": "Contatos que não podem receber mensagens do WhatsApp recebem a etiqueta {name}",
@@ -28768,7 +28769,9 @@
       "confirm": {
         "local": "Cada pessoa recebe às {time} onde está, nunca às {latest} nem depois.",
         "best": "Cada pessoa recebe na sua melhor hora ou, se não houver, às {time} onde está; nunca às {latest} nem depois."
-      }
+      },
+      "nextTry": "Próxima tentativa: {when}",
+      "retryHint": "A última tentativa não conseguiu enviar: o número pode estar desconectado, o espaço de trabalho ou o plano podem estar suspensos, ou o WhatsApp limita o número. Tenta de novo a cada hora e pausa após cerca de um dia sem nenhum envio."
     },
     "organise": {
       "archivedTab": "Arquivadas",

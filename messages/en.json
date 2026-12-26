@@ -3205,7 +3205,8 @@
         "cost_cap_month": "Paused at the workspace's monthly campaign cost limit (an estimate from Meta's list prices). An admin can raise the limit on the Campaigns page, or resume next month.",
         "cost_cap_unpriced": "Paused because there is no message price for the next person's country, so the cost cap cannot count them. An admin can allow sending them uncounted, or remove the cap, then resume.",
         "offer_ended": "Paused because the limited offer ended before everyone got the message. Duplicate the campaign with a new offer end for the people still waiting, or cancel the rest.",
-        "plan_limit": "Paused because a new month started and the plan has no room for the people still waiting. Upgrade the plan and resume, or cancel the rest."
+        "plan_limit": "Paused because a new month started and the plan has no room for the people still waiting. Upgrade the plan and resume, or cancel the rest.",
+        "not_sending": "Paused because nothing could be sent for about a day. Check that the number is connected, that your plan includes campaigns and that WhatsApp does not limit the number, then resume."
       },
       "failedTagNote": "Failed contacts get the tag {name}",
       "failedTagNoteInvalidOnly": "Contacts who cannot receive WhatsApp messages get the tag {name}",
@@ -28768,7 +28769,9 @@
       "confirm": {
         "local": "Each person gets it at {time} where they are, never at or after {latest}.",
         "best": "Each person gets it at their best time, or at {time} where they are; never at or after {latest}."
-      }
+      },
+      "nextTry": "Next try: {when}",
+      "retryHint": "The last try could not send: the number may be disconnected, the workspace or its plan on hold, or WhatsApp limits the number. It tries again every hour and pauses after about a day without a send."
     },
     "organise": {
       "archivedTab": "Archived",

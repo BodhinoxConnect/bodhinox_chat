@@ -193,6 +193,8 @@ export interface BroadcastPlan {
   versions?: Map<string, BroadcastContent>;
   /** v3.1-a: each person gets their own header file of this kind (lib/broadcasts/person-media); absent = one header for everyone. */
   personMediaKind?: MediaHeaderKind | null;
+  /** The header file the campaign was made with (broadcasts.header_media_url); null for an older one, then only its job may have it. */
+  headerMediaUrl?: string | null;
   /** Backlog 347: made for people who had not paid after these campaigns, so each is checked again before the send; null = no check. */
   unpaidSources?: string[] | null;
   /** Phones rejected up front (invalid E.164) — counted as failed. */
@@ -542,7 +544,8 @@ export async function deliverBroadcast(
     carousel: !!content.templateRow && templateKindOf(content.templateRow) === 'carousel',
     flowButtons: (content.templateRow?.buttons ?? []).some((b) => b.type === 'FLOW'),
   });
-  const ownContent = prepare(plan, options?.headerMediaUrl);
+  // The job's own header file, else the one the campaign was made with: a pass queued by Resume carries none.
+  const ownContent = prepare(plan, options?.headerMediaUrl || plan.headerMediaUrl);
   const versionContent = new Map([...(plan.versions ?? [])].map(([id, version]) => [id, prepare(version, version.headerMediaUrl)]));
   const contentFor = (recipient: PlannedRecipient) => {
     if (!recipient.versionId) return ownContent;

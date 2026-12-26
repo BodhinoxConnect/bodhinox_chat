@@ -66,7 +66,7 @@ describe('previewTimes', () => {
 
 it('the new columns are in the inventory and the migrations are recorded', () => {
   const columns = (table: string) => (inventory.tables as unknown as Record<string, { name: string }[]>)[table].map((c) => c.name);
-  expect(columns('broadcasts')).toEqual(expect.arrayContaining(['send_time_mode', 'local_start', 'local_latest']));
+  expect(columns('broadcasts')).toEqual(expect.arrayContaining(['send_time_mode', 'local_start', 'local_latest', 'header_media_url']));
   expect(columns('broadcast_recipients')).toContain('send_after');
-  expect(Object.keys(checksums).filter((name) => name.startsWith('2027041104'))).toHaveLength(4);
+  expect(Object.keys(checksums).filter((name) => name.startsWith('2027041104'))).toHaveLength(7);
 });
