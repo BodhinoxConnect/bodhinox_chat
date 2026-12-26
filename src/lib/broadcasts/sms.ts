@@ -34,7 +34,7 @@ import { enqueueJob, JobHeldError } from '@/lib/jobs/queue';
 import { workspaceAdmins } from '@/lib/notifications/emit';
 import { queueCampaignWakeUp } from '@/lib/send-guard/campaign';
 import { broadcastGuardKey, checkSendGuard, loadActiveSendGuard, MARKETING_LIMIT_SKIP_MESSAGE, releaseSendGuard } from '@/lib/send-guard/guard';
-import { smsCampaignDailyLimit, smsCampaignsEnabled } from '@/lib/sms/config';
+import { SMS_TEMPLATE_KEY, smsCampaignDailyLimit, smsCampaignsEnabled } from '@/lib/sms/config';
 import { smsWorkerTx } from '@/lib/sms/connection';
 import { smsRefusalSql } from '@/lib/sms/consent';
 import { SmsRefusedError } from '@/lib/sms/errors';
@@ -63,8 +63,6 @@ const ABOUT_THE_PERSON: readonly SmsReasonCode[] = ['do_not_disturb', 'opted_out
 interface Streak { code: SmsReasonCode; n: number }
 /** The provider can take an SMS that the operator refuses later, by delivery report. So many newest reports in a row with the same refusal stop the campaign. */
 export const SMS_REPORT_STOP_AFTER = 20;
-/** broadcasts.template_variables: the template as it was when the campaign was made. '$' cannot be part of a variable's name. */
-export const SMS_TEMPLATE_KEY = '$template';
 
 /** A person's own stop link (/u/<code>), for a {#url#} variable. */
 const smsVariable = z.union([variableMapping, z.object({ type: z.literal('stop_link') }).strict()]);

@@ -11,9 +11,14 @@ describe('campaignFunnel', () => {
   });
 
   it('has no reply step for Instagram and SMS, whose replies are not counted', () => {
-    for (const channel of ['instagram', 'sms'] as const)
-      expect(campaignFunnel({ ...counts(), channel }).map((s) => s.key)).toEqual(['sent', 'delivered', 'read', 'failed']);
+    expect(campaignFunnel({ ...counts(), channel: 'instagram' }).map((s) => s.key)).toEqual(['sent', 'delivered', 'read', 'failed']);
     expect(campaignFunnel({ ...counts(), channel: 'whatsapp' })).toEqual(campaignFunnel(counts()));
+  });
+
+  it('ends an SMS campaign with who did not get it, and has no read step: an SMS has no read receipt', () => {
+    const steps = campaignFunnel({ ...counts(), channel: 'sms' });
+    expect(steps.map((s) => s.key)).toEqual(['sent', 'delivered', 'failed', 'notReceived']);
+    expect(steps.at(-1)).toEqual({ key: 'notReceived', value: 100, percent: 50 });
   });
 
   it('shows sent and failed as a share of recipients, the rest as a share of sent (D10)', () => {

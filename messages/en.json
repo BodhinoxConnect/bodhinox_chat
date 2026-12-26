@@ -3055,7 +3055,8 @@
       "launch": {
         "broadcast": "Campaign",
         "csv": "From a CSV file",
-        "api": "API campaign"
+        "api": "API campaign",
+        "sms": "SMS campaign"
       }
     },
     "status": {
@@ -3107,7 +3108,8 @@
         "delivered": "Delivered",
         "read": "Read",
         "replied": "Replied",
-        "failed": "Failed"
+        "failed": "Failed",
+        "notReceived": "Not received"
       },
       "toastFailedDelete": "Failed to delete: {error}",
       "toastDeleted": "Campaign deleted",
@@ -3225,7 +3227,7 @@
         "newTemplate": "Add template",
         "waitingTitle": "Waiting for approval",
         "checkStatus": "Check status",
-        "waitingHint": "Meta reviews new templates, usually within minutes. Once approved, it appears below to pick.",
+        "waitingHint": "{count, plural, one {# SMS waits} other {# SMS wait}}. They go out by themselves: promotional SMS from 10:00 to 21:00 India time, and a large campaign over several days. Resume only if nothing moves within these hours. Nobody gets it twice.",
         "pendingSendsOnApproval": "In review. You can set the campaign up now; it sends when Meta approves the template."
       },
       "selectAudience": {
@@ -28015,7 +28017,8 @@
     },
     "channels": {
       "whatsapp": "WhatsApp",
-      "instagram": "Instagram"
+      "instagram": "Instagram",
+      "sms": "SMS"
     },
     "actions": {
       "moreFor": "More actions for {name}",
@@ -28052,7 +28055,8 @@
         "job_missing": "This campaign can no longer be started from its schedule. Duplicate it to send it now.",
         "resume_paused_first": "Resume this paused campaign first, then retry its failed recipients.",
         "campaign_live": "Stop or finish this campaign before archiving it.",
-        "needs_review": "Some messages in this campaign still need a check. Review them on the campaign page or in Settings > Needs review before archiving."
+        "needs_review": "Some messages in this campaign still need a check. Review them on the campaign page or in Settings > Needs review before archiving.",
+        "sms_off": "SMS campaigns are switched off, so nothing can be sent now."
       },
       "labels": "Labels",
       "archive": "Archive",
@@ -28074,7 +28078,9 @@
       "empty": "No message text.",
       "loading": "Loading the message",
       "templateMissing": "This template is no longer in the workspace.",
-      "customField": "custom field"
+      "customField": "custom field",
+      "sms": "SMS",
+      "stopLink": "stop link"
     },
     "wizard": {
       "steps": {
@@ -28210,7 +28216,9 @@
         "read_not_replied": "Read, no reply",
         "delivered_not_read": "Delivered, not read",
         "failed": "Failed",
-        "clicked": "Clicked"
+        "clicked": "Clicked",
+        "received": "Received",
+        "delivered": "Delivered"
       },
       "toastSegmentCreated": "Segment \"{name}\" created",
       "failedTag": "Tag contacts whose message fails",
@@ -28371,6 +28379,105 @@
       "newest": "Newest {count} campaigns",
       "readRate": "Read rate",
       "people": "{count, plural, one {# recipient} other {# recipients}}"
+    },
+    "sms": {
+      "title": "New SMS campaign",
+      "subtitle": "Send an approved DLT template by SMS.",
+      "channel": "SMS",
+      "steps": {
+        "template": "Template",
+        "audience": "Audience",
+        "values": "Values",
+        "time": "Time",
+        "review": "Check and send"
+      },
+      "openSettings": "Open SMS settings",
+      "noAccessTitle": "You cannot send campaigns",
+      "loadFailed": "Could not load the SMS templates.",
+      "zoneFailed": "Could not load the workspace time zone, so a time cannot be set now. Try again.",
+      "notConnectedTitle": "Exotel is not connected",
+      "notConnectedAdmin": "SMS go out through your Exotel account. Connect it in the SMS settings first.",
+      "notConnectedAgent": "SMS go out through your Exotel account. Ask an admin to connect it in the SMS settings.",
+      "templateTitle": "Choose a template",
+      "templateSubtitle": "Only templates approved on the DLT portal can be sent. Templates for one-time codes are not shown.",
+      "searchTemplates": "Search templates",
+      "noMatches": "No templates match your search.",
+      "testFirst": "Send a test SMS in the SMS settings first.",
+      "noTemplateTitle": "There is no SMS template yet",
+      "noTemplateAdmin": "Add a template that is approved on the DLT portal in the SMS settings, then send one test SMS with it.",
+      "noTemplateAgent": "Ask an admin to add an approved DLT template in the SMS settings.",
+      "untestedTitle": "No template is tested yet",
+      "untestedAdmin": "Send one test SMS with a template in the SMS settings. After that it can be used here.",
+      "untestedAgent": "Ask an admin to send one test SMS with a template in the SMS settings.",
+      "templateGone": "The template of that campaign can no longer be used. Choose another one.",
+      "promoRule": "Promotional SMS go out only from 10:00 to 21:00 India time, and only to people who agreed to get them. Outside these hours the rest waits and continues by itself.",
+      "audiencePromo": "This is a promotional template: only people who agreed to promotional SMS get it. A CSV does not count as agreeing.",
+      "reach": "people will get this SMS",
+      "csvConsent": "These people agreed to get SMS from us",
+      "csvConsentHint": "Required for a CSV. It does not record an SMS opt-in: people in the file who have not opted in to SMS get no promotional SMS.",
+      "csvNoOptIn": "A CSV gives no SMS opt-in, so people in the file who have not agreed to promotional SMS are left out.",
+      "valuesTitle": "Fill in the template",
+      "stopLink": "Stop link",
+      "stopLinkHint": "Each person gets their own link to stop these SMS. The template must allow links to {host}.",
+      "fallbackHint": "Used when a person has no value. Without it these people are left out.",
+      "stopTitle": "A promotional SMS must say how to stop",
+      "stopUseLink": "Choose the stop link for the link in this template.",
+      "stopNoLink": "This template has no link, so the approved text itself must say how to stop.",
+      "stopInText": "The approved text already says how to stop these SMS",
+      "stopAskAdmin": "If the approved text already says how to stop, an admin has to confirm that and send this campaign.",
+      "previewSender": "Sender name",
+      "previewEmpty": "Choose a template to see the SMS.",
+      "previewParts": "{length, plural, one {# character} other {# characters}}, sent as {count, plural, one {# SMS} other {# SMS}}",
+      "sender": "Sender",
+      "willGetIt": "{count, plural, one {person} other {people}} of {total, number} will get this SMS",
+      "leftOutTitle": "{count, plural, one {# person} other {# people}} left out",
+      "leftOut": {
+        "no_consent": "{count, number} have not agreed to promotional SMS",
+        "opted_out": "{count, number} stopped SMS from you",
+        "contact_blocked": "{count, number} are blocked",
+        "no_phone": "{count, number} have no Indian mobile number",
+        "missing_value": "{count, number} have no value for the template"
+      },
+      "billed": "About {count, plural, one {# SMS} other {# SMS}} per person, about {total} in total. Longer values can make it more.",
+      "overLimit": "One campaign can have at most 50,000 people. Make the audience smaller.",
+      "dailyLimit": "Campaigns may send {limit} SMS a day in this workspace, so this one takes about {days, plural, one {# day} other {# days}}. It continues by itself.",
+      "send": "Send SMS campaign",
+      "confirmTitle": "{count, plural, one {Send this SMS to # person?} other {Send this SMS to # people?}}",
+      "confirmNow": "It starts right away. SMS that are out cannot be taken back.",
+      "confirmPromo": "It starts right away, or at 10:00 India time if it is now outside 10:00 to 21:00. SMS that are out cannot be taken back.",
+      "confirmLater": "It starts at {when}. You can change the time or cancel it until then.",
+      "errors": {
+        "generic": "Something went wrong and the campaign was not created. Try again.",
+        "no_answer": "There was no answer, so it is not clear whether this worked. Look in the campaign list first. Sending again from this page does not create a second campaign.",
+        "forbidden": "Your role does not allow this. Ask an admin.",
+        "too_many": "Too many tries. Wait a minute.",
+        "too_large": "This audience file is too large. Use fewer rows or columns.",
+        "not_found": "SMS campaigns are switched off.",
+        "sms_off": "SMS campaigns are switched off.",
+        "sms_not_connected": "Exotel is not connected, so no SMS can go out. Connect it in the SMS settings.",
+        "sms_template_not_found": "This template is no longer here. Choose another one.",
+        "sms_template_archived": "This template is archived. Choose another one.",
+        "sms_template_untested": "Send one test SMS with this template in the SMS settings first.",
+        "sms_template_code": "A template for one-time codes cannot be sent as a campaign.",
+        "sms_never_open": "Promotional SMS go out only from 10:00 to 21:00 India time, and your quiet hours or the send times leave no time for it. Change the send times.",
+        "sms_opt_out_missing": "A promotional SMS must say how to stop. Use the stop link, or let an admin confirm that the approved text says it.",
+        "sms_stop_link_host": "The stop link goes to another address than this template allows. Use a template that allows links to this app.",
+        "sms_nobody": "Nobody in this audience can get this SMS. Choose another audience.",
+        "campaign_conflict": "The campaign could not be created. Try again.",
+        "campaign_input": "The campaign could not be created: {detail}"
+      },
+      "pauseReason": {
+        "token_invalid": "Exotel no longer accepts the saved key. An admin has to enter a new one in the SMS settings. Then resume.",
+        "payment_issue": "The Exotel account has no balance. Add balance in Exotel, then resume.",
+        "template_unavailable": "The operators refuse the template or its sender, or it was archived. Check it in the SMS settings and on the DLT portal, then resume.",
+        "template_changed": "The template was changed after this campaign was made, so it cannot go on. Duplicate the campaign to send the new text.",
+        "other": "If nobody in your team paused it, the notice to the admins has the cause."
+      },
+      "waitingTitle": "Some people have not got this SMS yet",
+      "waitingHint": "{count, plural, one {# SMS is} other {# SMS are}} still waiting. Resuming sends them. Nobody gets it twice.",
+      "retryHint": "{count, plural, one {# person} other {# people}} can be tried again: their SMS surely did not go out. People whom Exotel or the operator refused for good, and SMS with an unclear outcome, are not sent again.",
+      "retryNone": "The failed SMS cannot be sent again: these people were refused for good. The reason is next to each person.",
+      "uncertainHint": "Exotel gave no clear answer, so these SMS may have arrived. Retry failed skips them. Check in Exotel or with the person, then mark each one."
     }
   },
   "Sales": {
@@ -31584,6 +31691,10 @@
       "campaign_media_link": {
         "title": "Skipped: their picture or file could not be used",
         "advice": "The link for this person was missing, not public, or not a file WhatsApp accepts. Fix the link in your CSV and send these people a new campaign."
+      },
+      "sms_refused": {
+        "title": "The operator or Exotel refused this SMS",
+        "advice": "It cannot reach this person as it is, so Retry failed leaves them out. The reason in the campaign says why, for example do not disturb or a wrong number."
       }
     },
     "retry": {

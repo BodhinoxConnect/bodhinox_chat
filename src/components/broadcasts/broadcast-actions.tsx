@@ -27,9 +27,11 @@ import {
   archiveCampaign, cancelRemaining, cancelSchedule, createResultSegment, pauseCampaign, resumeCampaign, sendScheduledNow, unarchiveCampaign,
 } from '@/lib/broadcasts/campaign-client';
 import { SEGMENT_RESULTS, type SegmentResult } from '@/lib/audience/outcomes';
+import { smsCampaignsUiEnabled } from '@/lib/sms/config';
 import { ARCHIVABLE_STATUSES } from '@/lib/broadcasts/organise-flag';
 import { CampaignLabelsDialog, useOrganiseEnabled } from './campaign-organise';
 import { quietHoursToast } from './resume-toast';
+import { createSmsResultSegment, SMS_SEGMENT_RESULTS, type SmsSegmentResult } from './sms/sms-client';
 
 export type BroadcastAction =
   | 'open' | 'edit' | 'reschedule' | 'sendNow' | 'cancelSchedule' | 'pause' | 'resume' | 'cancelRemaining' | 'retryFailed'
@@ -38,7 +40,7 @@ export type BroadcastAction =
 /** Statuses whose recipients have results to split into a segment (matches lib/broadcasts/result-segment). */
 const STARTED = new Set(['sending', 'paused', 'sent', 'failed', 'cancelled']);
 
-type ActionRow = Pick<Broadcast, 'id' | 'name' | 'status' | 'failed_count' | 'total_recipients' | 'kind' | 'archived_at'>;
+type ActionRow = Pick<Broadcast, 'id' | 'name' | 'status' | 'failed_count' | 'total_recipients' | 'kind' | 'archived_at' | 'channel'>;
 
 /** Which actions a campaign offers, in menu order (pure; unit-tested). `organise`: labels and the archive are on (v3.1-c). */
 export function availableActions(b: ActionRow, opts: { inDetail?: boolean; canSend: boolean; organise?: boolean }): BroadcastAction[] {
@@ -58,7 +60,7 @@ export function availableActions(b: ActionRow, opts: { inDetail?: boolean; canSe
       if (b.archived_at) list.push('unarchive');
       else if ((ARCHIVABLE_STATUSES as readonly string[]).includes(b.status)) list.push('archive');
     }
-    if (b.kind !== 'api') list.push('duplicate');
+    if (b.kind !== 'api' && (b.channel !== 'sms' || smsCampaignsUiEnabled())) list.push('duplicate');
     // Deleting is an agent write (data contract); a viewer gets no dead menu item.
     list.push('delete');
   }
@@ -104,10 +106,11 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
         : action === 'cancelRemaining' || action === 'createSegment' ? tc(action)
           : t(action);
 
-  async function makeSegment(b: ActionRow, result: SegmentResult) {
+  async function makeSegment(b: ActionRow, result: SegmentResult | SmsSegmentResult) {
     setBusy(b.id);
     try {
-      const segment = await createResultSegment(b.id, result);
+      const segment = b.channel === 'sms' ? await createSmsResultSegment(b, result as SmsSegmentResult, tc(`segmentResults.${result}`))
+        : await createResultSegment(b.id, result);
       setSegmentFor(null);
       toast.success(tc('toastSegmentCreated', { name: segment.name }), {
         action: { label: t('open'), onClick: () => router.push(`/contacts?segment=${encodeURIComponent(segment.id)}`) },
@@ -166,7 +169,7 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
         router.push(`/broadcasts/new?from=${encodeURIComponent(b.id)}&draft=1`);
         return;
       case 'duplicate':
-        router.push(`/broadcasts/new?from=${encodeURIComponent(b.id)}`);
+        router.push(`/broadcasts/new${b.channel === 'sms' ? '/sms' : ''}?from=${encodeURIComponent(b.id)}`);
         return;
       case 'sendNow':
         setConfirm({ kind: 'sendNow', b });
@@ -246,7 +249,7 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
           <DialogDescription className="text-muted-foreground">{tc('createSegmentHint')}</DialogDescription>
         </DialogHeader>
         <div className="divide-y divide-border overflow-hidden rounded-xl border border-border">
-          {SEGMENT_RESULTS.map((result) => (
+          {(segmentFor?.channel === 'sms' ? SMS_SEGMENT_RESULTS : SEGMENT_RESULTS).map((result) => (
             <button
               key={result}
               type="button"

@@ -840,8 +840,10 @@ export interface Broadcast {
   utm_campaign?: string | null;
   /** Recipients who clicked the tracked link at least once. */
   click_count?: number;
-  /** 'whatsapp' (approved template) or 'instagram' (free text inside the 24-hour window). */
-  channel?: 'whatsapp' | 'instagram';
+  /** 'whatsapp' (approved template), 'instagram' (free text inside the 24-hour window) or 'sms' (DLT template, v2.3-b). */
+  channel?: 'whatsapp' | 'instagram' | 'sms';
+  /** The DLT template of an SMS campaign; its text as it was is in template_variables. */
+  sms_template_id?: string | null;
   /** The Instagram message ({first name} is replaced per recipient). */
   message_text?: string | null;
   /** When a member paused it; null while not paused. */

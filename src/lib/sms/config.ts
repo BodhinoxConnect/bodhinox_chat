@@ -29,6 +29,9 @@ export function smsCampaignsUiEnabled(): boolean {
 /** After an opt-out nobody may opt the person in again for so long. */
 export const SMS_OPT_OUT_LOCK_DAYS = 90;
 
+/** broadcasts.template_variables: the template as it was when the campaign was made. '$' cannot be part of a variable's name. */
+export const SMS_TEMPLATE_KEY = '$template';
+
 export const SMS_SEND_JOB = 'sms.send';
 export const SMS_REPORT_JOB = 'sms.report';
 export const SMS_SEND_ATTEMPTS = 5;
