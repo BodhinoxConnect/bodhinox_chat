@@ -13,10 +13,12 @@ export function SmsStopForm({ code }: { code: string }) {
     const res = await fetch(`/api/public/sms-stop/${encodeURIComponent(code)}`, { method: 'POST' }).catch(() => null);
     setState(res?.ok ? 'done' : res?.status === 429 ? 'busyServer' : 'error');
   };
-  if (state === 'done') return <p role="status" className="font-medium">{t('done')}</p>;
+  const done = state === 'done';
   return (
     <>
-      <Button type="button" className="min-h-12 px-6" onClick={() => void stop()} disabled={state === 'busy'}>{t('button')}</Button>
+      {/* There from the start: a screen reader says only what changes inside it. */}
+      <p role="status" className={done ? 'font-medium' : 'sr-only'}>{done && t('done')}</p>
+      {!done && <Button type="button" className="min-h-12 px-6" onClick={() => void stop()} disabled={state === 'busy'}>{t('button')}</Button>}
       {(state === 'error' || state === 'busyServer') && <p role="alert" className="text-sm text-destructive">{t(state === 'error' ? 'error' : 'tooMany')}</p>}
     </>
   );
