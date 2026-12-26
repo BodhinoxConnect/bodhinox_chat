@@ -336,7 +336,7 @@ export async function insertRun(db: AdminClient, run: NewFlowRun, limit?: FlowEn
   const { account_id: accountId, flow_id: flowId, contact_id: contactId } = run;
   try {
     return await withTenant({ accountId, role: "owner" }, async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`flow-entry:${accountId}:${flowId}:${contactId}`}, 0))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`entry-limit:${accountId}:${flowId}:${contactId}`}, 0))`;
       const [row] = await tx.$queryRaw<{ run: FlowRunRow }[]>`INSERT INTO flow_runs(flow_id, account_id, user_id, contact_id,
           conversation_id, status, current_node_key, vars, flow_version_id, run_kind, start_key)
         VALUES(${flowId}::uuid, ${accountId}::uuid, ${run.user_id}::uuid, ${contactId}::uuid, ${run.conversation_id}::uuid, ${run.status},
