@@ -2666,7 +2666,7 @@ Store builder release (V1 redesign, part 8):
 - **Turning it on, in this order:**
   1. A database backup. The exchange ends the old tokens for good.
   2. Web **and** worker run this release, with the same `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET` and `ENCRYPTION_KEY`.
-  3. `true` on Bodhinox-Worker. Within about an hour it queues one `shopify.token_upkeep` job per store.
+  3. `true` on Bodhinox-Worker. Within about an hour it queues one `shopify.token_upkeep` job per store; only this job starts an exchange, once a day per store if Shopify refuses it. Try it with one connected test shop first (staging).
   4. Check: `SELECT count(*) FILTER (WHERE access_token_expires_at IS NULL) AS lasting, count(*) FILTER (WHERE token_exchange_started_at IS NOT NULL) AS unfinished, count(*) FILTER (WHERE reconnect_required_at IS NOT NULL) AS reconnect FROM shopify_stores WHERE uninstalled_at IS NULL;` `lasting` and `unfinished` go to 0.
   5. `true` on Bodhinox-Web, so new connections get expiring access from the start.
   6. When the app's logs in the Shopify Dev Dashboard show no more **Offline, non-expiring** requests, **Admin API token expiry** may be turned on there.

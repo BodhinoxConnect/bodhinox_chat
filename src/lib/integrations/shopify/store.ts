@@ -137,24 +137,27 @@ const readToken = async (tx: TenantTransaction, accountId: string): Promise<Toke
   FROM shopify_stores WHERE account_id=${accountId}::uuid AND uninstalled_at IS NULL`)[0];
 const open = (row: TokenRow): ShopAccess => ({ shop: row.shop_domain, accessToken: decrypt(row.access_token_enc!) });
 
-/** What the stored token needs before it can be used. An exchange that was started is finished whatever the switch says. */
-function tokenStep(row: TokenRow): 'use' | 'refresh' | 'exchange' {
+/** What the stored token needs before it can be used. An exchange that was started is finished whoever asks and whatever the switch says. */
+function tokenStep(row: TokenRow, startExchange = false): 'use' | 'refresh' | 'exchange' {
   if (row.access_token_expires_at) return row.access_token_expires_at.getTime() > Date.now() + RENEW_MARGIN_MS ? 'use' : 'refresh';
-  return row.token_exchange_started_at || (shopifyExpiringTokensEnabled() && shopifyConfig()) ? 'exchange' : 'use';
+  return row.token_exchange_started_at || startExchange ? 'exchange' : 'use';
 }
 
 /**
  * The active store's domain and a token Shopify accepts, or null when no store is connected or an admin has to connect it again.
  * Every reader of the stored token goes through here. Server only.
  *
- * A lasting token is returned as stored; with SHOPIFY_EXPIRING_TOKENS_ENABLED it is first exchanged, once, for one that expires. A token
- * that expires is renewed shortly before its end, with the switch on or off. Throws ShopifyTokenUnavailableError for a passing problem.
+ * A lasting token is returned as stored; `exchange` (the daily job, with SHOPIFY_EXPIRING_TOKENS_ENABLED) first swaps it for one that
+ * expires. A token that expires is renewed shortly before its end, with the switch on or off. Throws ShopifyTokenUnavailableError for a
+ * passing problem.
  */
-export async function loadShopifyToken(accountId: string, deps: { fetchImpl?: typeof fetch } = {}): Promise<ShopAccess | null> {
+export async function loadShopifyToken(
+  accountId: string, deps: { exchange?: boolean; fetchImpl?: typeof fetch } = {},
+): Promise<ShopAccess | null> {
   const worker = <T>(op: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId, role: 'owner' }, op, getWorkerPrisma());
   const row = await worker((tx) => readToken(tx, accountId));
   if (!row?.access_token_enc || row.reconnect_required_at) return null;
-  const step = tokenStep(row);
+  const step = tokenStep(row, Boolean(deps.exchange && shopifyExpiringTokensEnabled() && shopifyConfig()));
   if (step === 'use') return open(row);
   let outcome: ShopAccess | null | 'unavailable';
   try {

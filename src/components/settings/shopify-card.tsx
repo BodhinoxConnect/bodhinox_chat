@@ -198,7 +198,7 @@ export function ShopifyCard() {
               <GroupedListRow
                 title={store.shop_domain}
                 subtitle={t("connectedOn", { date: formatWith(store.installed_at, { dateStyle: "medium" }) })}
-                trailing={<Badge variant={reconnect ? "destructive" : "secondary"}>{t(reconnect ? "reconnect" : "statusConnected")}</Badge>}
+                trailing={<Badge variant={reconnect ? "destructive" : "secondary"}>{t(reconnect ? "statusNotConnected" : "statusConnected")}</Badge>}
               />
             ) : (
               <GroupedListRow

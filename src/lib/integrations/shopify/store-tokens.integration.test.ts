@@ -80,6 +80,8 @@ class FakeShopify {
 
 let shopify: FakeShopify;
 const load = () => loadShopifyToken(account, { fetchImpl: shopify.fetch });
+/** What the daily job does. */
+const exchange = () => loadShopifyToken(account, { exchange: true, fetchImpl: shopify.fetch });
 const token = (accessToken: string) => ({ shop, accessToken });
 /** A store with an expiring pair whose access token ends in `minutes`. */
 async function expiringStore(minutes: number) {
@@ -132,6 +134,7 @@ describe.skipIf(!db)('Shopify access that expires, on PostgreSQL', { timeout: 12
     await lastingStore();
     const before = await row();
     expect(await load()).toEqual(token('lasting-1'));
+    expect(await exchange()).toEqual(token('lasting-1'));
     expect(shopify.requests).toEqual([]);
     expect(await row()).toEqual(before);
     expect([before.refresh_token_enc, before.access_token_expires_at, before.token_exchange_started_at]).toEqual([null, null, null]);
@@ -140,7 +143,10 @@ describe.skipIf(!db)('Shopify access that expires, on PostgreSQL', { timeout: 12
 
   it('exchanges a lasting token once and saves the pair encrypted', async () => {
     await lastingStore();
-    expect(await load()).toEqual(token('access-1'));
+    // Reading alone never starts it.
+    expect(await load()).toEqual(token('lasting-1'));
+    expect(await exchange()).toEqual(token('access-1'));
+    expect(await exchange()).toEqual(token('access-1'));
     expect(await load()).toEqual(token('access-1'));
     expect(shopify.requests).toEqual(['exchange']);
     const saved = await row();
@@ -154,7 +160,7 @@ describe.skipIf(!db)('Shopify access that expires, on PostgreSQL', { timeout: 12
   it('asks again after a lost answer, also when the switch was turned off meanwhile, and gets the same pair', async () => {
     await lastingStore();
     shopify.loseAnswer = true;
-    await expect(load()).rejects.toThrow(ShopifyTokenUnavailableError);
+    await expect(exchange()).rejects.toThrow(ShopifyTokenUnavailableError);
     const waiting = await row();
     expect([decrypt(waiting.access_token_enc!), waiting.token_exchange_started_at !== null, waiting.reconnect_required_at]).toEqual(['lasting-1', true, null]);
     vi.stubEnv('SHOPIFY_EXPIRING_TOKENS_ENABLED', '');
@@ -179,7 +185,7 @@ describe.skipIf(!db)('Shopify access that expires, on PostgreSQL', { timeout: 12
 
   it('two callers at once make one exchange', async () => {
     await lastingStore();
-    expect(await Promise.all([load(), load(), load()])).toEqual([token('access-1'), token('access-1'), token('access-1')]);
+    expect(await Promise.all([exchange(), exchange(), exchange()])).toEqual([token('access-1'), token('access-1'), token('access-1')]);
     expect(shopify.requests).toEqual(['exchange']);
   });
 
@@ -232,11 +238,12 @@ describe.skipIf(!db)('Shopify access that expires, on PostgreSQL', { timeout: 12
   it('a refused exchange keeps a lasting token that still works, and asks to connect again only when it does not', async () => {
     await lastingStore();
     shopify.answer = () => Response.json({ error: 'invalid_subject_token' }, { status: 400 });
+    expect(await exchange()).toEqual(token('lasting-1'));
     expect(await load()).toEqual(token('lasting-1'));
     expect(shopify.requests).toEqual(['exchange', 'probe']);
     expect([(await row()).token_exchange_started_at, (await row()).reconnect_required_at]).toEqual([null, null]);
     shopify.lasting = null;
-    expect(await load()).toBeNull();
+    expect(await exchange()).toBeNull();
     expect((await row()).reconnect_required_at).toBeInstanceOf(Date);
     expect(await alerts()).toHaveLength(1);
   });
@@ -276,5 +283,11 @@ describe.skipIf(!db)('Shopify access that expires, on PostgreSQL', { timeout: 12
 
     await lastingStore();
     expect([await mine(false), await mine(true)]).toEqual([0, 1]);
+    vi.stubEnv('SHOPIFY_EXPIRING_TOKENS_ENABLED', 'true');
+    shopify.lasting = 'lasting-1';
+    vi.stubGlobal('fetch', shopify.fetch);
+    try { await handleJob({ ...jobs[0], lease_token: randomUUID() } as Job); } finally { vi.unstubAllGlobals(); }
+    expect(shopify.requests).toEqual(['refresh', 'exchange']);
+    expect((await row()).access_token_expires_at).toBeInstanceOf(Date);
   });
 });

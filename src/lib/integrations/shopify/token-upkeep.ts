@@ -8,7 +8,8 @@ import { loadShopifyToken } from './store';
  * exchanged, and an exchange that was cut off is finished.
  *
  * scheduleShopifyTokenUpkeep runs on every worker tick (handlers.ts) and acts at most once an hour per process: one job per store and UTC
- * day, so a store whose job ran out of attempts is tried again the next day. The work itself is loadShopifyToken.
+ * day, so a store whose job ran out of attempts is tried again the next day. The work itself is loadShopifyToken; only
+ * this job starts an exchange, so one that Shopify refuses is tried once a day and not on every read.
  */
 
 export const SHOPIFY_TOKEN_UPKEEP_JOB = 'shopify.token_upkeep';
@@ -48,5 +49,5 @@ export function resetShopifyTokenUpkeepForTests(): void {
 
 /** The shopify.token_upkeep job. Throws, so the job retries, when Shopify gave no clear answer. */
 export async function runShopifyTokenUpkeep(accountId: string): Promise<void> {
-  await loadShopifyToken(accountId);
+  await loadShopifyToken(accountId, { exchange: true });
 }
