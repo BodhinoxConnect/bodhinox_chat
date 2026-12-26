@@ -390,6 +390,44 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS consent, stop link and hours (v2.3-
       expect((await person(keep)).sms_opted_out_at).not.toBeNull();
     });
 
+    it('takes the Instagram sender locks before the contacts, like a first message of that person: neither ends the other', async () => {
+      const { keep, merged } = await two(), instagram = randomUUID();
+      await q('INSERT INTO instagram_accounts(id,account_id,ig_user_id,access_token_enc) VALUES($1,$2,$3,\'x\')',
+        [instagram, a.accountId, `17${Date.now()}`]);
+      await q("INSERT INTO contact_channel_identities(account_id,contact_id,channel,instagram_account_id,external_id) VALUES($1,$2,'instagram',$3,'5550001')", [a.accountId, merged, instagram]);
+      const client = await fixtureOwnerPool().connect();
+      let merging: Promise<unknown> = Promise.resolve();
+      try {
+        await client.query('BEGIN');
+        await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`igsid:${instagram}:5550001`]);
+        merging = merge(keep, merged);
+        merging.catch(() => {});
+        await waiting(1);
+        // The new conversation needs a key lock on the contact.
+        await client.query('SELECT 1 FROM contacts WHERE id=$1 FOR KEY SHARE', [merged]);
+      } finally { await client.query('ROLLBACK'); client.release(); }
+      await expect(merging).resolves.toBeTruthy();
+      expect(await person(merged)).toBeUndefined();
+    });
+
+    it('a report "opted out" during a merge waits for the contact without holding the SMS row the merge moves', async () => {
+      const { keep, merged } = await two(), message = await queued(merged, 'promotional'), client = await fixtureOwnerPool().connect();
+      let reporting: Promise<unknown> = Promise.resolve();
+      try {
+        await client.query('BEGIN');
+        await client.query('SELECT 1 FROM contacts WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE', [[keep, merged]]);
+        reporting = handleSmsReportJob(a.accountId, { connectionId: connection, messageId: message, providerMessageId: 'sidmerge', state: 'failed', providerCode: '23020', reason: 'opted_out' });
+        reporting.catch(() => {});
+        await waiting(1);
+        await client.query('UPDATE sms_messages SET contact_id=$2 WHERE contact_id=$1', [merged, keep]);
+        await client.query('DELETE FROM contacts WHERE id=$1', [merged]);
+        await client.query('COMMIT');
+      } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
+      await reporting;
+      expect((await person(keep)).sms_opted_out_at).not.toBeNull();
+      expect(await row(message)).toEqual({ status: 'failed', reason_code: 'opted_out' });
+    });
+
     it('a stop that cannot be saved is an error, not "Done"', async () => {
       const record = (find: () => Promise<string | null>) => smsWorkerTx(a.accountId, (tx) => recordSmsOptOut(tx, a.accountId, find, 'form'));
       await expect(record(async () => randomUUID())).rejects.toThrow(/not saved/);
@@ -422,6 +460,24 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS consent, stop link and hours (v2.3-
       // Away and back once more: still the first time.
       await away(again);
       expect((await person(await contact({ ...YES, phone }))).sms_opted_out_at).toEqual(at);
+    });
+
+    it('the same Indian number in another notation keeps the stop; a foreign number is another one', async () => {
+      const ten = `97${String(Date.now()).slice(-8)}`, indian = [ten, `0${ten}`, `91${ten}`, `+91${ten}`, `+91 ${ten.slice(0, 5)}-${ten.slice(5)}`, `910${ten}`, `0091${ten}`];
+      const code = async (phone: string) => (await q<{ code: string }>("SELECT encode(sms_number_code($1,$2),'hex') AS code", [a.accountId, phone]))[0].code;
+      expect(new Set(await Promise.all(indian.map(code))).size).toBe(1);
+      // Written with its country code, a number of ten digits of another country (Singapore, Iraq) is not the Indian one with the same digits.
+      for (const [foreign, same] of [['+6581234567', '916581234567'], ['+9647812345', '919647812345'], ['+14155550100', '914155550100'], ['006581234567', '916581234567']])
+        expect(await code(foreign), foreign).not.toBe(await code(same));
+      expect(await code('+14155550100')).toBe(await code('14155550100'));
+      for (const [before, after] of [[ten, `+91${ten}`], [`+91${ten}`, ten]]) {
+        await q('DELETE FROM contacts WHERE account_id=$1', [a.accountId]);
+        await q('DELETE FROM sms_kept_opt_outs WHERE account_id=$1', [a.accountId]);
+        await remove(await contact({ ...YES, phone: before, sms_opted_out_at: new Date() }));
+        // The import gets digits with the country code; a number without it can come from other ways of creating a contact.
+        const again = after === ten ? await contact({ ...YES, phone: after }) : await bring(after.slice(1));
+        expect((await person(again)).sms_opted_out_at, after).not.toBeNull();
+      }
     });
 
     it('nor does it help to give the number to another contact, or to give the contact another number first', async () => {
@@ -470,6 +526,26 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS consent, stop link and hours (v2.3-
       expect(await kept(whole.a)).toBe(0);
       await cleanupTenants(gone);
     });
+  });
+
+  it('an SMS queued while its contact is being erased keeps no sealed values', async () => {
+    const id = await contact();
+    let erasing: Promise<unknown> = Promise.resolve(), message = '';
+    await q("INSERT INTO flows(account_id,user_id,name,trigger_type) VALUES($1,$2,'erase','manual')", [a.accountId, a.users.owner.userId]);
+    const [run] = await q<{ id: string }>(`INSERT INTO flow_runs(account_id,user_id,flow_id,contact_id,status,vars) SELECT account_id,user_id,id,$2,'completed','{"x":1}' FROM flows WHERE account_id=$1 AND name='erase' LIMIT 1 RETURNING id`, [a.accountId, id]);
+    const client = await fixtureOwnerPool().connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT 1 FROM flow_runs WHERE id=$1 FOR UPDATE', [run.id]);
+      erasing = runContactErasure(a.accountId, { contactId: id });
+      erasing.catch(() => {});
+      await vi.waitFor(async () => expect((await q<{ n: number }>("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'"))[0].n).toBe(1), { timeout: 10_000, interval: 50 });
+      message = await queued(id, 'service_implicit');
+      await q("INSERT INTO jobs(type,tenant_id,payload) VALUES('sms.send',$1,$2)", [a.accountId, JSON.stringify({ messageId: message, sealed: 'secret' })]);
+    } finally { await client.query('COMMIT'); client.release(); }
+    await erasing;
+    expect(await person(id)).toBeUndefined();
+    expect((await q("SELECT payload FROM jobs WHERE payload->>'messageId'=$1", [message]))[0].payload).toEqual({ messageId: message, erased: true });
   });
 
   it('the provider\'s "opted out" (23020) opts the person out, by a report or by the answer to the send; "do not disturb" (23005) does not', async () => {

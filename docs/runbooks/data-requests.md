@@ -53,7 +53,20 @@ The export includes `crm_record_links` (v2.1-h) when the workspace has at least 
   - **Kept, with the contact link cleared:** orders, payments, payment links, appointments and coupon redemptions (financial and business records). Record these as retained, with the legal reason (for example, tax records).
   - **Kept after an erasure and after a plain Delete: a stopped promotional SMS** (v2.3-b, `sms_kept_opt_outs`). When a contact with an SMS opt-out goes away or gets another number, the database keeps the time of the opt-out and a one-way code of the number (SHA-256 over the workspace id and the number), in that workspace only: no number, name, contact id or text. Purpose: the stop must still count when the same number is imported or created again; the new contact is opted out from its first moment, with the first date, so the 90 days without a new opt-in cannot be avoided. A contact that never stopped SMS leaves nothing.
     - **It is not anonymous.** There is no secret key in the code, and mobile numbers are few enough to try them all: whoever reads this table could find the numbers. Treat it as personal data, and name it among the retained data when you confirm an erasure (reason: respecting the person's own stop).
-    - No screen, API, export or database role of the app or the worker can read it; only triggers on `contacts` use it. It ends with an allowed new opt-in (after 90 days) or with the workspace. There is no other end date.
+    - No screen, API, export or database role of the app or the worker can read it; only triggers on `contacts` use it. It ends with an allowed new opt-in (after 90 days) of the contact that has this number at that moment, or with the workspace. There is no other end date.
+    - An Indian mobile number has one code in every notation (ten digits, with 0, 91 or +91). A number of another country with ten digits that start with 6 to 9 and was saved without its plus sign gets the code of the Indian number with those digits: too few SMS at worst, never one too many.
+    - **It can stay on a number whose owner never stopped.** Always on the safe side (too few SMS), and only the owner of the database can end it: (a) an opted-out contact had a wrong number for a while: that number is kept too; (b) a person opted out on number 1, moved to number 2, opted in there and went back to number 1: the old stop returns, because the new opt-in was on number 2; (c) an import had a wrong "no" in the SMS column: deleting the contact and importing it again no longer puts it right, and with `SMS_CAMPAIGNS_ENABLED` off a member cannot record an opt-in at all.
+    - **Proven mistake only** (written proof that this person did not stop SMS; note the ticket): with the migration role (`MIGRATION_DATABASE_URL`), in one transaction, with the workspace id and the number filled in. Check that each statement touches the rows you expect before `COMMIT`; else `ROLLBACK`. It gives no opt-in: somebody without one still gets no promotional SMS.
+
+      ```sql
+      BEGIN;
+      DELETE FROM sms_kept_opt_outs
+        WHERE account_id = '<workspace id>' AND number_code = sms_number_code('<workspace id>', '<number>');
+      UPDATE contacts SET sms_opted_out_at = NULL, updated_at = now()
+        WHERE account_id = '<workspace id>' AND sms_opted_out_at IS NOT NULL
+          AND sms_number_code(account_id, phone) = sms_number_code('<workspace id>', '<number>');
+      COMMIT;
+      ```
     - Not kept: a general opt-out (`opted_out_at`, for example a WhatsApp STOP) or an Instagram one. Those still go with the contact.
   - A plain **Delete** (agents and above, also bulk and the data gateway) removes the contact row and what cascades from it only. Do not use it for an erasure request.
   - Unprocessed webhook receipts are left alone; processed copies older than 7 days are deleted by the retention sweep anyway.

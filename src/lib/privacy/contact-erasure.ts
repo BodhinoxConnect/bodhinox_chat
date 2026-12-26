@@ -194,21 +194,12 @@ export async function runContactErasure(accountId: string, payload: Record<strin
       AND EXISTS (SELECT 1 FROM unnest(${found.commenterIds}::text[]) AS c(id)
         WHERE strpos(payload->>'payload', '"from_instagram_user_id":"' || c.id || '"') > 0)` : 0;
 
-  // v2.3-a: the number typed for a test SMS is encrypted and cannot be searched for one contact, so the workspace's all go, as any other
-  // whose row names no contact or is gone. Only the SMS of another contact keeps its values: it has no typed number and must still go out.
-  // Whatever the status: a waiting test finds no number and is skipped; a running one makes at most the call it is already in, and a
-  // later turn or "Send again" finds none either. 'erased' tells Needs review that it cannot be sent again.
-  const sealedSms = await withTenant(scope, (tx) => tx.$executeRaw`UPDATE jobs j SET payload=(j.payload - 'sealed') || '{"erased":true}'::jsonb
-    WHERE j.tenant_id=${accountId}::uuid AND j.type='sms.send' AND j.payload->'sealed' IS NOT NULL
-      AND NOT EXISTS (SELECT 1 FROM sms_messages m WHERE m.account_id=j.tenant_id AND m.id::text=j.payload->>'messageId'
-        AND m.source<>'test' AND m.contact_id<>${contactId}::uuid)`, worker);
-
   // 4. Rows, in one transaction with the contact delete.
   const counts = await withTenant(scope, async (tx) => {
     const conversations = await tx.$queryRaw<{ id: string }[]>`
       SELECT id::text AS id FROM conversations WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid`;
     const where = Prisma.sql`account_id=${accountId}::uuid AND contact_id=${contactId}::uuid`;
-    const c: ErasureCounts = { mediaFiles, webhookReceipts, jobPayloads: jobPayloads + pendingDeliveries + commentDeliveries + sealedSms };
+    const c: ErasureCounts = { mediaFiles, webhookReceipts, jobPayloads: jobPayloads + pendingDeliveries + commentDeliveries };
     // Send records whose key or result names the contact or one of its rows. Only the result goes: the key and the state still
     // refuse a second send. An open one is emptied too, so a send that finishes after this stores nothing (dispatch.ts).
     c.sendRecords = await tx.$executeRaw`WITH refs AS MATERIALIZED (
@@ -263,6 +254,15 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     const [links] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM crm_record_links WHERE ${where}`;
     c.crmLinks = links?.n ?? 0;
     c.contacts = await tx.$executeRaw`DELETE FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`;
+    // v2.3-a: the number typed for a test SMS is encrypted and cannot be searched for one contact, so the workspace's all go, as any other
+    // whose row names no contact or is gone. Only the SMS of another contact keeps its values: it has no typed number and must still go out.
+    // Whatever the status: a waiting test finds no number and is skipped; a running one makes at most the call it is already in, and a
+    // later turn or "Send again" finds none either. 'erased' tells Needs review that it cannot be sent again.
+    // Directly after the delete: the contact's own SMS rows are gone with it and no new one can be queued for it, so no job is missed.
+    c.jobPayloads += await tx.$executeRaw`UPDATE jobs j SET payload=(j.payload - 'sealed') || '{"erased":true}'::jsonb
+      WHERE j.tenant_id=${accountId}::uuid AND j.type='sms.send' AND j.payload->'sealed' IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM sms_messages m WHERE m.account_id=j.tenant_id AND m.id::text=j.payload->>'messageId'
+          AND m.source<>'test' AND m.contact_id<>${contactId}::uuid)`;
     // Realtime copies of the contact, its conversations and messages, including the delete events just written.
     const refs = [contactId, ...conversations.map((r) => r.id)];
     c.realtimeEvents = await tx.$executeRaw`DELETE FROM outbox_events WHERE account_id=${accountId}::uuid AND (
