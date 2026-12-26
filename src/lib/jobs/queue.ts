@@ -203,6 +203,10 @@ export async function heartbeat(job: Job) {
 export class LaneBusyError extends Error {
   constructor() { super('Lane key busy'); this.name = 'LaneBusyError'; }
 }
+/** The work may not happen before `until` and nothing of it ran (v2.3-b: a promotional SMS outside its hours). */
+export class JobHeldError extends Error {
+  constructor(readonly until: Date) { super('Held until a later time'); this.name = 'JobHeldError'; }
+}
 /** Longer than any handler; a run past it loses the lock, never its job (the lease still fences it). */
 const LANE_LOCK_TIMEOUT_MS = 15 * 60_000;
 
@@ -231,6 +235,12 @@ export async function finishJob(job: Job, error?: unknown) {
   if (error instanceof LaneBusyError) {
     // Nothing ran: back in the queue shortly, without spending an attempt.
     await getWorkerPrisma().$executeRaw`UPDATE jobs SET status='pending',attempts=GREATEST(attempts-1,0),run_at=NOW()+INTERVAL '2 seconds',lease_until=NULL,updated_at=NOW()
+      WHERE id=${job.id}::uuid AND lease_token=${job.lease_token}::uuid AND status='running'`;
+    return;
+  }
+  if (error instanceof JobHeldError) {
+    // Back in the queue for that time, without spending an attempt; never in the past, so it cannot spin.
+    await getWorkerPrisma().$executeRaw`UPDATE jobs SET status='pending',attempts=GREATEST(attempts-1,0),run_at=GREATEST(${error.until},NOW()+INTERVAL '5 seconds'),lease_until=NULL,updated_at=NOW()
       WHERE id=${job.id}::uuid AND lease_token=${job.lease_token}::uuid AND status='running'`;
     return;
   }

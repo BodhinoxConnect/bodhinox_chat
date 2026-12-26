@@ -95,9 +95,9 @@ async function runJob(job: Job, handleJob: JobHandler): Promise<void> {
   } catch (error) {
     console.error('[worker] job failed', { id: job.id, type: job.type, category: error instanceof Error ? error.name : 'Error' });
     // One error report per job that ends failed (retries are not reported). No-op when reporting is off.
-    // By name, as finishJob tells an uncertain send: a LaneBusyError ran nothing and is requeued.
+    // By name, as finishJob tells an uncertain send: a LaneBusyError or JobHeldError ran nothing and is requeued.
     const errorName = error instanceof Error ? error.name : '';
-    if (errorName !== 'LaneBusyError') {
+    if (errorName !== 'LaneBusyError' && errorName !== 'JobHeldError') {
       const uncertain = errorName === 'UncertainDispatchError';
       const final = retryDecision({ attempts: job.attempts, maxAttempts: job.max_attempts, uncertain }).status === 'failed';
       if (final) reportError(error, { source: 'worker', jobType: job.type, accountId: job.tenant_id, final: true });

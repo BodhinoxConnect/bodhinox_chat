@@ -5,25 +5,30 @@
 // 'unclear', never 'skipped', because the SMS may already be on the phone. A definite refusal ends the row as 'failed'; only "too many
 // calls" is tried again by the job. After an admin's "send again" (Needs review) the intent is gone, so the same job sends once more.
 // Logs hold ids and codes: never the text, the number, a value, the key or the signed report address.
+import { Prisma } from '@prisma/client';
 import { appOrigin } from '@/lib/auth/csrf';
 import { getEntitlements, requireFeature } from '@/lib/billing/entitlements';
 import { requireSendingAllowed, suspensionReason } from '@/lib/billing/suspension';
 import { UUID_RE } from '@/lib/contacts/profile';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { JobHeldError } from '@/lib/jobs/queue';
 import { maskPhonesInText } from '@/lib/inbox/masking';
 import { loadPhoneMask } from '@/lib/inbox/masking-apply';
 import { assertLiveEffects } from '@/lib/runtime/dry-run-guard';
 import { assertStagingRecipient } from '@/lib/runtime/staging-guard';
+import { loadActiveSendGuard } from '@/lib/send-guard/guard';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
 import { SMS_SEND_ATTEMPTS, SMS_SEND_JOB, smsEnabled, smsIntentKey, smsLaneKey } from './config';
 import { lockSms, smsAdapter, smsBodyObject, smsTenant, smsWorkerTx, storedSmsConnection, type SmsActor, type StoredSmsConnection } from './connection';
+import { recordSmsOptOut, smsRefusalSql } from './consent';
 import { SmsRefusedError, SmsRequestError } from './errors';
 import { smsParts } from './parts';
+import { promoSmsHoldUntil } from './promo-hours';
 import { indianMobile, renderSms, SmsRenderError } from './render';
 import { smsReportUrl } from './reports';
 import { smsId } from './templates';
-import type { SmsCategory, SmsOutgoing, SmsReasonCode, SmsSource, SmsStatus, SmsVariable } from './types';
+import type { SmsCategory, SmsOutgoing, SmsReasonCode, SmsRefusal, SmsSource, SmsStatus, SmsVariable } from './types';
 
 export interface SmsTurn { attempts: number; maxAttempts: number }
 export interface SendSmsInput {
@@ -33,14 +38,16 @@ export interface SendSmsInput {
   /** Only for a row without a contact (a test); a contact's own number is read here. */
   to?: string | null;
   values: Record<string, unknown>;
+  /** The variables whose value the customer chose, such as the name on their profile: checked more strictly (render.ts). */
+  customerValues: readonly string[];
 }
 
 interface MessageRow {
-  status: SmsStatus; source: SmsSource; intent_key: string; has_contact: boolean; phone: string | null; body: string; variables: SmsVariable[]; url_host: string | null;
+  status: SmsStatus; source: SmsSource; intent_key: string; contact_id: string | null; refusal: SmsRefusal | null; phone: string | null; body: string; variables: SmsVariable[]; url_host: string | null;
   dlt_template_id: string; category: SmsCategory; is_code: boolean; archived: boolean; header: string; template_id: string;
 }
 type Intent = { status: string; result: { providerMessageId?: unknown } | null };
-type Prepared = { go: true; connection: StoredSmsConnection; message: SmsOutgoing; key: string } | { go: false; status: SmsStatus | null };
+type Prepared = { go: true; connection: StoredSmsConnection; message: SmsOutgoing; key: string; contactId: string | null } | { go: false; status: SmsStatus | null; heldUntil?: Date };
 
 const OPEN = ['queued', 'unclear'];
 
@@ -77,11 +84,12 @@ async function markAccepted(tx: TenantTransaction, accountId: string, id: string
 }
 
 /** Every check before the call, in one transaction; it also counts the SMS towards today's limit. */
-async function prepare({ accountId, messageId, to, values }: SendSmsInput): Promise<Prepared> {
+async function prepare({ accountId, messageId, to, values, customerValues }: SendSmsInput): Promise<Prepared> {
   return smsWorkerTx(accountId, async (tx): Promise<Prepared> => {
     await lockSms(tx, accountId);
     const [row] = await tx.$queryRaw<MessageRow[]>`
-      SELECT m.status, m.source, m.intent_key, m.contact_id IS NOT NULL AS has_contact, c.phone_normalized AS phone, t.body, t.variables, t.url_host,
+      SELECT m.status, m.source, m.intent_key, m.contact_id::text AS contact_id, c.phone_normalized AS phone,
+        ${smsRefusalSql(Prisma.sql`t.category`)} AS refusal, t.body, t.variables, t.url_host,
         t.dlt_template_id, t.category, t.is_code, t.archived_at IS NOT NULL AS archived, s.header, t.id::text AS template_id
       FROM sms_messages m JOIN sms_templates t ON t.account_id=m.account_id AND t.id=m.template_id
         JOIN sms_senders s ON s.account_id=t.account_id AND s.id=t.sender_id
@@ -107,10 +115,16 @@ async function prepare({ accountId, messageId, to, values }: SendSmsInput): Prom
     if (!connection) return stop('skipped', 'not_connected');
     if (connection.status !== 'active') return stop('skipped', 'key_invalid');
     if (row.archived) return stop('skipped', 'template_archived');
-    const number = indianMobile(row.has_contact ? row.phone : to);
-    if (!number) return stop('skipped', row.has_contact || to ? 'no_phone' : 'number_removed');
+    // A test goes to a number an admin typed: no consent to look up, and any hour. Any other SMS follows the rule, also one without a contact.
+    if (row.source !== 'test' && row.refusal) return stop('skipped', row.refusal);
+    const number = indianMobile(row.contact_id ? row.phone : to);
+    if (!number) return stop('skipped', row.contact_id || to ? 'no_phone' : 'number_removed');
+    if (row.source !== 'test' && row.category === 'promotional') {
+      const heldUntil = promoSmsHoldUntil(new Date(), await loadActiveSendGuard(accountId, tx), number);
+      if (heldUntil) return { go: false, status: 'queued', heldUntil };
+    }
     let text: string;
-    try { text = renderSms(row, values); } catch (error) {
+    try { text = renderSms(row, values, customerValues); } catch (error) {
       if (error instanceof SmsRenderError) return stop('failed', error.code);
       throw error;
     }
@@ -123,13 +137,14 @@ async function prepare({ accountId, messageId, to, values }: SendSmsInput): Prom
     await tx.$executeRaw`UPDATE sms_messages SET dispatched_at=now(), connection_id=${connection.id}::uuid, parts=${parts}::smallint,
         body=${row.source === 'test' || row.source === 'shop_code' || row.is_code ? null : text}
       WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid`;
-    return { go: true, connection, message, key: row.intent_key };
+    return { go: true, connection, message, key: row.intent_key, contactId: row.contact_id };
   });
 }
 
 /**
  * Sends the SMS of one row, at most once. Returns how the row stands (null: no such row here). Throws UncertainDispatchError when the outcome
- * is unclear, and the provider's own refusal only for "too many calls" while the job has another turn.
+ * is unclear, JobHeldError (nothing changed, the row stays queued) for a promotional SMS outside its hours, and the provider's own refusal only
+ * for "too many calls" while the job has another turn.
  */
 export async function sendSms(input: SendSmsInput, turn: SmsTurn): Promise<SmsStatus | null> {
   const { accountId, messageId } = input;
@@ -139,6 +154,7 @@ export async function sendSms(input: SendSmsInput, turn: SmsTurn): Promise<SmsSt
     throw new UncertainDispatchError();
   };
   const ready = await prepare(input);
+  if (!ready.go && ready.heldUntil) throw new JobHeldError(ready.heldUntil);
   if (!ready.go) return ready.status === 'unclear' ? unclear() : ready.status;
   const { connection, message, key } = ready;
   try {
@@ -157,6 +173,7 @@ export async function sendSms(input: SendSmsInput, turn: SmsTurn): Promise<SmsSt
     await smsWorkerTx(accountId, async (tx) => {
       if (again) await tx.$executeRaw`UPDATE sms_messages SET dispatched_at=NULL, reason_code='rate_limited' WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid AND status='queued'`;
       else await settle(tx, accountId, messageId, 'failed', refused?.code ?? 'staging_refused', refused?.providerCode ?? null);
+      if (refused?.code === 'opted_out' && ready.contactId) await recordSmsOptOut(tx, accountId, ready.contactId, 'system');
       // A key that was replaced while this call ran is not the one that was refused.
       if (refused?.code === 'key_invalid') {
         const current = await storedSmsConnection(tx, accountId);
@@ -212,9 +229,9 @@ export async function handleSmsSendJob(accountId: string, payload: Record<string
   const { messageId } = payload;
   try {
     const sealed = typeof payload.sealed === 'string' ? JSON.parse(decrypt(payload.sealed)) as { to?: string; values?: Record<string, unknown> } : {};
-    await sendSms({ accountId, messageId, to: sealed.to, values: sealed.values ?? {} }, turn);
+    await sendSms({ accountId, messageId, to: sealed.to, values: sealed.values ?? {}, customerValues: [] }, turn);
   } catch (error) {
-    if (turn.attempts >= turn.maxAttempts && !(error instanceof UncertainDispatchError))
+    if (turn.attempts >= turn.maxAttempts && !(error instanceof UncertainDispatchError || error instanceof JobHeldError))
       await settleLastTurn(accountId, messageId).catch(() => console.error('[sms] last turn not settled', { messageId }));
     throw error;
   }

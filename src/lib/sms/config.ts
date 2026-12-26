@@ -13,6 +13,22 @@ export function smsUiEnabled(): boolean {
   return process.env.NEXT_PUBLIC_SMS_ENABLED === 'true';
 }
 
+/**
+ * v2.3-b: SMS in campaigns, flows and store rules (web and worker). Needs SMS_ENABLED too. Off: SMS is not offered and nothing of it is sent.
+ * The stop link (/u/<code>) and recording an opt-out do not ask this switch: they always work.
+ */
+export function smsCampaignsEnabled(env: Env = process.env): boolean {
+  return smsEnabled(env) && env.SMS_CAMPAIGNS_ENABLED === 'true';
+}
+
+/** The screens of the same: NEXT_PUBLIC_SMS_CAMPAIGNS_ENABLED, inlined at build time. */
+export function smsCampaignsUiEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_SMS_CAMPAIGNS_ENABLED === 'true';
+}
+
+/** After an opt-out nobody may opt the person in again for so long. */
+export const SMS_OPT_OUT_LOCK_DAYS = 90;
+
 export const SMS_SEND_JOB = 'sms.send';
 export const SMS_REPORT_JOB = 'sms.report';
 export const SMS_SEND_ATTEMPTS = 5;

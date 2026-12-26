@@ -69,15 +69,15 @@ function hasLink(text: string): boolean {
   return LINKS.some((link) => link.test(rest)) || UNKNOWN_LINK.test(rest.replace(SHORT_WORD, ' '));
 }
 
-function hasPhone(text: string): boolean {
-  const rest = BREAKS.reduce((left, pattern) => left.replace(pattern, 'x'), CALL_WORD.test(text) ? text : text.replace(JOINED_ID, 'x'));
+function hasPhone(text: string, fromCustomer: boolean): boolean {
+  const rest = BREAKS.reduce((left, pattern) => left.replace(pattern, 'x'), fromCustomer || CALL_WORD.test(text) ? text : text.replace(JOINED_ID, 'x'));
   return (rest.match(DIGIT_RUN) ?? []).filter((run) => !AMOUNTS.test(run)).some((run) => {
     const groups = run.match(/\d+/g)!;
     return groups.some((_, from) => groups.some((_group, to) => to >= from && PHONE.test(groups.slice(from, to + 1).join(''))));
   });
 }
 
-const hasContactDetails = (value: string): boolean => { const text = plain(value); return hasLink(text) || hasPhone(text); };
+const hasContactDetails = (value: string, fromCustomer: boolean): boolean => { const text = plain(value); return hasLink(text) || hasPhone(text, fromCustomer); };
 
 /** Written exactly as a phone reads it: a browser would also accept a backslash, a missing or third slash and an invisible character. */
 function allowedLink(value: string, host: string | null): boolean {
@@ -86,19 +86,21 @@ function allowedLink(value: string, host: string | null): boolean {
   return !!host && /^https?:\/\/[^/\s\\\u200c\u200d][^\s\\\u200c\u200d]*$/i.test(value) && url.hostname === host && !url.username && !url.password && !url.port;
 }
 
-function checkValue(tag: SmsTag, value: string, host: string | null): SmsRenderCode | null {
+function checkValue(tag: SmsTag, value: string, host: string | null, fromCustomer: boolean): SmsRenderCode | null {
   if (/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(value.replace(/[\u200c\u200d]/g, ''))) return 'invalid_value';
   if (tag === 'url' || tag === 'urlott') return allowedLink(value, host) ? null : 'link_not_allowed';
   if (tag === 'cbn') return /^\+?\d{3,15}$/.test(value) ? null : 'invalid_phone_value';
   if (tag === 'numeric' && !/^\d+$/.test(value)) return 'invalid_number_value';
   if (tag === 'email') return value.length <= 254 && /^[^\s@/:]+@[^\s@/:]+\.[^\s@/:]+$/.test(value) ? null : 'invalid_email_value';
   if ([...value].length > SMS_ALPHANUMERIC_MAX) return 'value_too_long';
-  return tag !== 'numeric' && hasContactDetails(value) ? 'contact_details_in_value' : null;
+  return tag !== 'numeric' && hasContactDetails(value, fromCustomer) ? 'contact_details_in_value' : null;
 }
 
 export interface SmsTemplateText { body: string; variables: SmsVariable[]; url_host: string | null }
 
-export function renderSms(template: SmsTemplateText, values: Record<string, unknown>): string {
+/** `customerValues`: the variables whose value the customer chose (the name on their profile). For them "Raju9876543210" is a phone number, not an
+ * id like "ORD8123456789". */
+export function renderSms(template: SmsTemplateText, values: Record<string, unknown>, customerValues: readonly string[] = []): string {
   const marks = templateMarks(template.body);
   if (!marks || marks.length !== template.variables.length) throw new SmsRenderError('invalid_value');
   let index = 0;
@@ -107,7 +109,7 @@ export function renderSms(template: SmsTemplateText, values: Record<string, unkn
     const raw = Object.hasOwn(values, name) ? values[name] : undefined;
     const value = typeof raw === 'string' ? raw.trim() : '';
     if (!value) throw new SmsRenderError('missing_value', name);
-    const refused = checkValue(tag, value, template.url_host);
+    const refused = checkValue(tag, value, template.url_host, customerValues.includes(name));
     if (refused) throw new SmsRenderError(refused, name);
     return value;
   });
