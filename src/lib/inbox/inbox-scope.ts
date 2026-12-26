@@ -115,8 +115,10 @@ export function channelStatusBanners(
 //
 // With workspace_inbox_settings.agent_visibility = 'assigned_or_team' an agent
 // (or viewer) sees and acts on only the conversations assigned to them, to a
-// member of one of their teams, or to nobody. Owners and admins see every
-// conversation, and the default 'all' changes nothing. Tenancy stays in RLS;
+// member of one of their teams, or to nobody. With 'assigned' (v3.2-b) the
+// team part counts only for the teams they lead (team_members.is_lead, for a
+// member whose stored role is agent: a lead who becomes a viewer leads nobody).
+// Owners and admins see every conversation, and the default 'all' changes nothing. Tenancy stays in RLS;
 // this per-member rule is applied in application queries, always through
 // conversationVisibleSql below, by the CRM resource reads (list, thread, the
 // send route's lookup), message search, the event stream, labels and
@@ -210,17 +212,24 @@ export function channelAccessSql(alias: string): string {
   return memberChannelAllowsSql(alias, SESSION_USER_SQL, SESSION_ROLE_SQL);
 }
 
-/** The Stage 5 agent_visibility rule alone (assigned, team or unassigned). */
-function agentVisibilitySql(alias: string, userSql: string, roleSql: string): string {
+/**
+ * The agent_visibility rule alone (assigned, team or unassigned), for the member `userSql` with the role `roleSql`. Use
+ * conversationVisibleSql, which adds the per-channel access, unless the query checks the channel itself (emit.ts).
+ */
+export function agentVisibilitySql(alias: string, userSql: string, roleSql: string): string {
   return `(${roleSql} NOT IN ('agent','viewer')
     OR ${alias}.assigned_agent_id IS NULL
     OR ${alias}.assigned_agent_id = ${userSql}
     OR NOT EXISTS (SELECT 1 FROM workspace_inbox_settings vis
-      WHERE vis.account_id = app_account_id() AND vis.agent_visibility = 'assigned_or_team')
+      WHERE vis.account_id = app_account_id() AND vis.agent_visibility <> 'all')
     OR EXISTS (SELECT 1 FROM team_members mine
       JOIN team_members theirs ON theirs.account_id = mine.account_id AND theirs.team_id = mine.team_id
       WHERE mine.account_id = app_account_id() AND mine.user_id = ${userSql}
-        AND theirs.user_id = ${alias}.assigned_agent_id))`;
+        AND theirs.user_id = ${alias}.assigned_agent_id
+        AND (EXISTS (SELECT 1 FROM workspace_inbox_settings vit
+            WHERE vit.account_id = app_account_id() AND vit.agent_visibility = 'assigned_or_team')
+          OR (mine.is_lead AND EXISTS (SELECT 1 FROM account_memberships lead
+            WHERE lead.account_id = app_account_id() AND lead.user_id = ${userSql} AND lead.role = 'agent')))))`;
 }
 
 /**

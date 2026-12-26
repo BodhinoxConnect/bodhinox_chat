@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { MAX_TEAM_MEMBERS, MAX_TEAM_NAME, parseTeamInput, TeamError } from './teams';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MAX_TEAM_MEMBERS, MAX_TEAM_NAME, parseTeamInput, TeamError, teamLeadsEnabled } from './teams';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const code = (fn: () => unknown) => {
@@ -12,6 +12,8 @@ const code = (fn: () => unknown) => {
 };
 
 describe('parseTeamInput', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   it('requires a name on create and trims it', () => {
     expect(parseTeamInput({ name: '  Sales ', member_ids: [A, A.toUpperCase()] }, false)).toEqual({ name: 'Sales', member_ids: [A] });
     expect(code(() => parseTeamInput({ member_ids: [] }, false))).toBe('invalid_name');
@@ -24,5 +26,15 @@ describe('parseTeamInput', () => {
     expect(code(() => parseTeamInput({ member_ids: ['nope'] }, true))).toBe('invalid_members');
     expect(code(() => parseTeamInput({ member_ids: Array(MAX_TEAM_MEMBERS + 1).fill(A) }, true))).toBe('invalid_members');
     expect(code(() => parseTeamInput(null, true))).toBe('invalid_name');
+  });
+
+  it('takes leads only while TEAM_LEADS_ENABLED is exactly true', () => {
+    expect([undefined, '', 'false', '1', 'TRUE', 'true'].map((TEAM_LEADS_ENABLED) => teamLeadsEnabled({ TEAM_LEADS_ENABLED }))).toEqual([false, false, false, false, false, true]);
+    vi.stubEnv('TEAM_LEADS_ENABLED', '');
+    expect(code(() => parseTeamInput({ lead_ids: [A] }, true))).toBe('invalid_name');
+    vi.stubEnv('TEAM_LEADS_ENABLED', 'true');
+    expect(parseTeamInput({ lead_ids: [A, A.toUpperCase()] }, true)).toEqual({ lead_ids: [A] });
+    expect(parseTeamInput({ name: 'x' }, true)).toEqual({ name: 'x' });
+    for (const lead_ids of ['nope', ['nope'], null, Array(MAX_TEAM_MEMBERS + 1).fill(A)]) expect(code(() => parseTeamInput({ lead_ids }, true))).toBe('invalid_leads');
   });
 });

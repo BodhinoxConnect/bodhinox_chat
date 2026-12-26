@@ -11,6 +11,6 @@ export const noStore = { 'Cache-Control': 'private, no-store' };
 /** A team validation error as { error, code } with its status; anything else is generic. */
 export function teamError(error: unknown): NextResponse {
   if (error instanceof TeamError)
-    return NextResponse.json({ error: t(error.code), code: error.code }, { status: error.status });
+    return NextResponse.json({ error: t(error.code === 'invalid_leads' ? 'invalid_members' : error.code), code: error.code }, { status: error.status });
   return toErrorResponse(error);
 }
