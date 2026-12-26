@@ -33640,5 +33640,27 @@
       "unreadMark": "Marcada como no leída para ti",
       "starredEmpty": "Aún no hay mensajes destacados"
     }
+  },
+  "MobileHandoff": {
+    "title": "Conectar anuncios de Facebook",
+    "body": "Esto conecta tu cuenta publicitaria y tu página de Facebook con el espacio de trabajo {workspace}.",
+    "requestedBy": "Solicitado por {email}",
+    "safety": "Continúa solo si abriste esta página desde la aplicación.",
+    "continue": "Continuar con Facebook",
+    "waiting": "Termina de iniciar sesión en la ventana de Facebook. Si no se abrió, pulsa el botón otra vez.",
+    "connecting": "Conectando...",
+    "done": "Listo. Cierra esta página y vuelve a la aplicación.",
+    "ended": "Este enlace ya no es válido.",
+    "endedHelp": "Vuelve a la aplicación y pulsa Conectar otra vez.",
+    "errors": {
+      "cancelled": "No se completó el inicio de sesión en Facebook. Inténtalo de nuevo.",
+      "sdk": "No se pudo cargar Facebook. Revisa tu conexión a internet e inténtalo de nuevo.",
+      "notAvailable": "No se pueden conectar anuncios en este espacio de trabajo. Cierra esta página y vuelve a la aplicación.",
+      "notAdmin": "Solo un administrador de este espacio de trabajo puede conectar anuncios.",
+      "alreadyConnected": "Los anuncios ya están conectados en este espacio de trabajo. Cierra esta página y vuelve a la aplicación.",
+      "rateLimited": "Demasiados intentos. Espera un rato e inténtalo de nuevo.",
+      "unclear": "No llegó ninguna respuesta, así que tus anuncios quizá ya estén conectados. Vuelve a la aplicación y compruébalo antes de intentarlo de nuevo.",
+      "generic": "Algo salió mal. Inténtalo de nuevo."
+    }
   }
 }

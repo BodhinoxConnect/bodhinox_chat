@@ -520,3 +520,30 @@ describe('website chat widget and frame (v1.2-w4)', () => {
     expect(mocks.gate).not.toHaveBeenCalled();
   });
 });
+
+describe('the phone app\'s hand-off (MOBILE_HANDOFF_ENABLED)', () => {
+  it('gives the page a strict policy with a fresh nonce, no referrer and the small catalogue, without a session lookup', async () => {
+    const open = (path: string) => proxy(new NextRequest(`https://crm.test${path}`, { headers: { cookie: 'bnx_access=jwt', 'x-webchat-frame': '1' } }));
+    const first = await open('/m/handoff/abc'), second = await open('/m/handoff/abc');
+    const csp = first.headers.get('content-security-policy')!;
+    expect(csp).toMatch(/script-src 'self' 'nonce-[A-Za-z0-9+/=]+' https:\/\/connect\.facebook\.net/);
+    expect(csp.match(/script-src [^;]*/)![0]).not.toContain('unsafe-inline');
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(second.headers.get('content-security-policy')).not.toBe(csp);
+    expect(first.headers.get('x-middleware-request-content-security-policy')).toBe(csp);
+    expect(csp).toContain(`'nonce-${first.headers.get('x-middleware-request-x-nonce')}'`);
+    expect(first.headers.get('x-middleware-request-x-webchat-frame')).toBe('handoff');
+    expect(first.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(mocks.resolve).not.toHaveBeenCalled();
+    // A look-alike is an ordinary page.
+    expect((await open('/m/handoffs')).headers.get('content-security-policy')).toBeNull();
+  });
+
+  it('lets exactly the completion route through beside a website sign-in; every other path under /api/mobile keeps the check', async () => {
+    const post = (path: string) => proxy(new NextRequest(`https://crm.test${path}`, { method: 'POST', headers: { cookie: 'bnx_access=stale' } }));
+    expect((await post('/api/mobile/handoff/complete')).headers.get('x-middleware-next')).toBe('1');
+    expect(mocks.resolve).not.toHaveBeenCalled();
+    for (const path of ['/api/mobile/handoff', '/api/mobile/handoff/complete/x', '/api/mobile/handoff/completed']) expect((await post(path)).status, path).toBe(401);
+  });
+});

@@ -33,6 +33,8 @@ export const ROUTE_AREAS: readonly (readonly [prefix: string, area: RouteArea])[
   ['hooks', 'outside'],
   ['meta', 'outside'],
   ['support-link', 'outside'],
+  // The page's hand-off cookie; the member's role is read again in src/lib/mobile/handoff.ts.
+  ['mobile/handoff/complete', 'outside'],
   ['health', 'outside'],
   ['ops/client-error', 'outside'],
   ['automations/cron', 'outside'],
@@ -61,6 +63,8 @@ export const ROUTE_AREAS: readonly (readonly [prefix: string, area: RouteArea])[
   ['audit-log', 'own'],
   ['teams', 'own'],
   ['notifications', 'own'],
+  // Judged by the area of what is connected (handoffRole).
+  ['mobile/handoff', 'own'],
   ['presence/conversation', 'chats'],
   ['presence', 'own'],
   ['announcements', 'own'],
