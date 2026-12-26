@@ -3950,7 +3950,8 @@ model usage_notices {
 model billing_reconciliation_items {
   id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
   account_id String? @db.Uuid
-  /// 'event_error' | 'intent_unknown' | 'invoice_unissued' | 'state_mismatch' | 'shared_razorpay_key'
+  /// 'event_error' | 'intent_unknown' | 'invoice_unissued' | 'state_mismatch' | 'shared_razorpay_key', and since ca3-a 'wallet_mismatch' |
+  /// 'wallet_left' | 'topup_amount' | 'topup_second_payment' | 'topup_unknown' | 'topup_not_credited' | 'topup_refund_unrecorded' | 'topup_dispute'
   kind String
   source_ref String
   detail Json @db.JsonB @default("{}")
@@ -7352,6 +7353,90 @@ model voice_action_runs {
   @@index([account_id, created_at], map: "voice_action_runs_started_idx")
   @@unique([account_id, id])
   @@unique([account_id, call_id, step], map: "voice_action_runs_call_step_key")
+}
+
+/// ca3-a (20270420100000_voice_wallet): the price of AI calls over time, in paise without GST. No tenant; rows are only added, by the
+/// platform console. The app and worker roles cannot read created_by_email (column grants).
+model voice_rate_cards {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// 'pstn_minute'
+  item String
+  paise BigInt
+  valid_from DateTime @db.Timestamptz(6) @default(now())
+  created_by_email String
+  created_at DateTime @db.Timestamptz(6) @default(now())
+}
+
+/// ca3-a: a workspace's prepaid calling balance, in paise. balance_paise moves only when a voice_wallet_ledger row is added (triggers);
+/// writing it any other way fails for every role. The app role writes the two caps only.
+model voice_wallets {
+  account_id String @id @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  balance_paise BigInt @default(0)
+  daily_cap_paise BigInt?
+  monthly_cap_paise BigInt?
+  updated_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+}
+
+/// ca3-a: why the balance moved. Append-only for every role; goes only with its workspace. (account_id, topup_id) references voice_topups.
+/// The worker adds 'topup' and 'call' only; the rest comes from crm_platform_voice_wallet_entry.
+model voice_wallet_ledger {
+  seq BigInt @id @default(autoincrement())
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// 'topup' | 'credit' (plus), 'call' | 'refund' | 'correction' (minus)
+  kind String
+  amount_paise BigInt
+  /// 'topup:<top-up id>' | 'call:<call id>' | 'staff:<request id>'
+  entry_key String
+  /// No key: a deleted or erased call must not touch the money records.
+  call_id String? @db.Uuid
+  seconds Int?
+  paise_per_minute BigInt?
+  topup_id String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, entry_key], map: "voice_wallet_ledger_entry_key")
+  @@index([account_id, seq(sort: Desc)], map: "voice_wallet_ledger_account_idx")
+}
+
+/// ca3-a: money kept for a call that has begun; free balance = balance minus open holds. A closed hold never changes and an open one only
+/// shrinks (trigger). Partial index on the open ones in the SQL.
+model voice_wallet_holds {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// No key, as in voice_wallet_ledger.
+  call_id String @db.Uuid
+  /// 'open' | 'charged' | 'released'
+  state String @default("open")
+  amount_paise BigInt
+  /// The price when the call began.
+  paise_per_minute BigInt
+  max_seconds Int
+  seconds Int?
+  charged_paise BigInt @default(0)
+  reason String?
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  settled_at DateTime? @db.Timestamptz(6)
+  @@unique([account_id, call_id])
+  @@index([account_id, created_at], map: "voice_wallet_holds_account_idx")
+}
+
+/// ca3-a: one payment order for calling balance. credit_paise is whole rupees without GST; charge_paise is what the buyer pays.
+model voice_topups {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  credit_paise BigInt
+  charge_paise BigInt
+  /// 'created' | 'paid' | 'failed' | 'expired'
+  status String @default("created")
+  provider_order_id String? @unique
+  provider_payment_id String? @unique
+  created_by String? @db.Uuid
+  paid_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@index([account_id, created_at(sort: Desc)], map: "voice_topups_account_idx")
 }
 
 // v2.2-e customer tickets, part 2 (prisma/migrations/20270316100200_ticket_part2_tables and the key files after it).
