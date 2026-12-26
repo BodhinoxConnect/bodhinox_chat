@@ -241,7 +241,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }));
   }, []);
 
-  // An owner's edit of the role reaches an open tab: every minute while it is seen, and on return to it. (Giving or
+  // An owner's edit of the role reaches an open tab: every minute while it is seen, on return to it and when the
+  // connection is back. (Giving or
   // ending a custom role signs the member out, as every role change does.)
   const limited = access !== null;
   useEffect(() => {
@@ -256,9 +257,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const timer = setInterval(() => void reload(), ACCESS_REFRESH_MS);
     const onVisible = () => void reload();
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onVisible);
     return () => {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onVisible);
     };
   }, [limited]);
 
@@ -439,7 +442,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch (err) {
         console.error('[AuthProvider] init threw:', err);
       } finally {
-        if (mounted) setLoading(false);
+        // Another workspace's levels may be loading by now: its own load ends the wait.
+        if (mounted && !accessLoadRef.current) setLoading(false);
       }
     };
 
@@ -469,7 +473,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       const levels = syncAccess(session);
       setLoading(!!levels);
-      if (levels) void levels.then(() => { if (mounted) setLoading(false); });
+      if (levels) void levels.then(() => { if (mounted && !accessLoadRef.current) setLoading(false); });
     });
 
     return () => {
