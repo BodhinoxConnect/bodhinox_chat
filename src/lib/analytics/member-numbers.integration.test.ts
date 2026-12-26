@@ -101,9 +101,10 @@ describe.skipIf(!fixtureDatabaseUrls())('figures per number on PostgreSQL', { ti
     await chat(agent, { number: null, resolved: true });
     await chat(agent, { channel: 'instagram', replies: [100] });
     await chat(agent, { channel: 'webchat', resolved: true, replies: [300] });
-    // Nothing of these is the agent's: a colleague, and the same person's chat that had no work in the period.
+    // None of these gives a line more: a colleague's, and chats without any work in the period.
     await chat(admin, { number: main, resolved: true, replies: [5] });
     await chat(agent, { number: second });
+    await chat(viewer, { number: main });
     await chat(pair.b.users.agent, { number: pair.b.whatsappConfigId, resolved: true, replies: [7] });
   }, 120_000);
   beforeEach(() => { vi.stubEnv('TEAM_REPORTS_ENABLED', 'true'); });
