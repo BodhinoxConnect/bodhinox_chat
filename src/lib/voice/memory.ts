@@ -3,18 +3,20 @@
  *
  * session.ts asks only when the agent may look up the caller (`customer_facts`) and the call has a contact, so never for a caller nobody
  * has proven. Staff notes, the staff's chat summary and chat texts are never read here. A summary is model text about a caller's words:
- * it is masked, a try to instruct the model is dropped, and the voice service fences the rest as data.
+ * it is masked, a try to instruct the model and a summary about self-harm or an emergency are dropped, and the voice service fences the rest
+ * as data. Other health summaries stay, or a clinic would have no memory.
  *
  * The phone rings meanwhile: any failure or delay means no memory, and the call is answered. Logs hold a code only.
  */
 import { logAiEvent } from '@/lib/ai/log';
 import { redactForProvider } from '@/lib/ai/safety/redact';
-import { detectInjectionMarkers } from '@/lib/ai/safety/untrusted';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { clip, oneLine } from './capture-fields';
 import { asciiDigits } from './capture-rules';
 import { voiceProvenSql } from './confirmation';
+import { voiceInstructs } from './safety/instructs';
+import { voiceSensitive } from './safety/sensitive';
 
 export const MEMORY_CALLS = 2;
 export const MEMORY_SUMMARY_CHARACTERS = 500;
@@ -36,7 +38,7 @@ const earlierCalls = (accountId: string, callId: string): Promise<EarlierCall[]>
 /** Digits in one form, then one line, then masked, and cut last, so no half of a number is left. A try to instruct may need its lines or lose them. */
 function safeSummary(summary: string): string | null {
   const text = asciiDigits(summary), line = oneLine(text);
-  return [text, line].some((form) => detectInjectionMarkers(form).length) ? null : clip(redactForProvider(line).text, MEMORY_SUMMARY_CHARACTERS).trim() || null;
+  return [text, line].some(voiceInstructs) || voiceSensitive(line).includes('emergency_self_harm') ? null : clip(redactForProvider(line).text, MEMORY_SUMMARY_CHARACTERS).trim() || null;
 }
 
 /** Runs in a transaction of its own, after the one of `session`: it holds no lock of the call, and its failure breaks nothing. */
