@@ -4243,7 +4243,8 @@
         "tapped": "Tocou em “{reply}”",
         "savedAs": "Salvo como {key}",
         "reason": "Motivo: {reason}",
-        "next": "Próximo: {step}"
+        "next": "Próximo: {step}",
+        "backupSms": "O WhatsApp recusou esta mensagem. Em vez disso, o SMS de reserva foi iniciado."
       },
       "emptyHint": "Cada vez que alguém iniciar este fluxo, a execução aparecerá aqui."
     },
@@ -10439,6 +10440,9 @@
       "smsValueDoesNotFit": "O valor de \"{name}\" não serve neste modelo.",
       "smsNoStopLink": "Um SMS promocional precisa dizer como parar. Use o link de descadastro ou confira se o texto aprovado diz isso.",
       "smsNoStopLinkAdmin": "Um SMS promocional precisa dizer como parar. Use o link de descadastro ou peça a um administrador para ativar este fluxo.",
+      "smsNotPromotional": "Esta mensagem do WhatsApp é de marketing, por isso o SMS de reserva precisa de um modelo promocional.",
+      "backupSmsInvalid": "O SMS de reserva desta etapa não está completo. Configure-o novamente.",
+      "backupSmsOff": "O SMS de reserva está desativado nesta instalação. Esta etapa não envia nenhuma reserva no momento.",
       "sendLocationNeedsPoint": "Informe a latitude (-90 a 90) e a longitude (-180 a 180) do lugar.",
       "stepNotEnabled": "Esta etapa ainda não está ativada para este espaço de trabalho.",
       "settingNotEnabled": "Esta configuração ainda não está ativada para este espaço de trabalho.",
@@ -19273,6 +19277,11 @@
       "deleteTitle": "Excluir este arquivo?",
       "deleteBody": "Sai da sua biblioteca. Se mensagens ou outros recursos ainda usarem, o arquivo é mantido para eles.",
       "deleteUsedBody": "Sua loja usa este arquivo. Ele sai da biblioteca, e a loja continua mostrando até você substituir lá."
+    },
+    "orderBackup": {
+      "title": "SMS de reserva para mensagens de pedidos",
+      "help": "Se o WhatsApp não conseguir entregar uma mensagem de pedido, o cliente pode receber um SMS no lugar. Configure para cada mensagem.",
+      "productName": "Nome do produto"
     }
   },
   "Payments": {
@@ -34056,6 +34065,36 @@
     "anyDate": "Qualquer data"
   },
   "Sms": {
+    "backup": {
+      "title": "Se o WhatsApp não conseguir entregar, enviar um SMS",
+      "hint": "O SMS sai cerca de 2 minutos depois que o WhatsApp informa que não conseguiu entregar. Em casos raros, a pessoa recebe as duas mensagens.",
+      "marketingLimit": "Também quando o limite de marketing da Meta barrou a mensagem",
+      "marketingLimitHint": "A Meta limita quantas mensagens de marketing uma pessoa recebe de todas as empresas. Com isto ativado, quem passar desse limite recebe o SMS no lugar.",
+      "max": "Máximo de SMS a enviar",
+      "maxHint": "Depois deste número, nenhum outro SMS de reserva é enviado. Seu provedor de SMS cobra por eles, e eles não contam no limite de custo desta campanha.",
+      "maxError": "Digite um número inteiro de 1 a {max, number}.",
+      "noPromoTitle": "Nenhum modelo de SMS promocional está pronto",
+      "noAccess": "Um SMS de reserva precisa de um modelo de SMS, e sua função não tem acesso aos modelos. Peça a um administrador para permitir.",
+      "templateGone": "Este modelo de SMS não pode mais ser usado. Escolha outro.",
+      "valueGone": "Este valor não pode ser usado aqui. Escolha outro.",
+      "emptyValue": "Uma pessoa sem este valor não recebe SMS.",
+      "stopAskAdmin": "Se o texto aprovado já explica como parar de receber, um administrador precisa confirmar isso e salvar.",
+      "switchedOff": "O SMS de reserva não está disponível agora. Desative-o aqui para continuar.",
+      "incomplete": "O SMS de reserva não está completo. Verifique ou desative-o aqui.",
+      "people": "Até {count, plural, one {# pessoa pode} other {# pessoas podem}} receber um SMS da sua própria conta de SMS.",
+      "line": "SMS de reserva: {parts}",
+      "none": "nenhum ainda",
+      "counts": {
+        "waiting": "{count, number} aguardando",
+        "sent": "{count, number} enviados",
+        "delivered": "{count, number} entregues",
+        "failed": "{count, number} com falha",
+        "needs_review": "{count, plural, one {# para revisar} other {# para revisar}}",
+        "not_sent": "{count, number} não enviados"
+      },
+      "noTap": "O SMS não tem botões de resposta, então o fluxo termina para quem o recebe no lugar. Defina um tempo limite e a próxima etapa, e o fluxo continua para essas pessoas.",
+      "failedPath": "Se o caminho de falha estiver conectado e o WhatsApp recusar a mensagem na hora, esse caminho é executado em vez do SMS. Se a falha for informada depois, o SMS é enviado."
+    },
     "title": "SMS",
     "description": "Envie SMS pela sua própria conta Exotel com seus dados DLT aprovados. O SMS apenas envia: um nome de remetente DLT não pode receber respostas.",
     "loadFailed": "Não foi possível carregar as configurações de SMS.",
