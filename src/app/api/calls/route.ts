@@ -5,7 +5,9 @@
 //     returns SDP or Meta's call id. No calls.use needed (that permission is for taking calls).
 //     ca1-e: with &include=voice[&source=all|whatsapp|voice][&line_id] and VOICE_AGENT_ENABLED on, also AI calls
 //     (VoiceCallListItem, kind 'voice') for members with voice.use, even while WhatsApp calling is off. Without include=voice
-//     nothing changes: only the Calls page asks for it.
+//     nothing changes: only the Calls page and the chat ask for it.
+//     ca2-e: with &conversation_id too, the confirmed AI calls of that chat, or of its contact when a call has no chat of its own
+//     (WhatsApp chats only), as far as the member may see them.
 // POST /api/calls { call_id, conversation_id, sdp_offer } (v2.0-c; 404 while WHATSAPP_CALLING_OUTBOUND_ENABLED is off)
 //     agent and up with calls.use: call the chat's customer. call_id is made by the browser. 201 { id, status: 'dialing' } |
 //     202 { id, code: 'uncertain' } (never dialled again) | a refusal { code } | 429.

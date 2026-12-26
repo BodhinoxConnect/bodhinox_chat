@@ -5,13 +5,14 @@
 // Who sees a call (voiceCallVisibleSql, used by the list, the page, the transcript and the audio): with a conversation,
 // exactly the members who see that conversation. Without one, owners and admins, and the member who started a browser test.
 //
-// Only a request with include=voice reads this list. The chat, the contact timeline, the missed marks, the reports, the
-// export and the public API stay WhatsApp only until ca2-e.
+// Only a request with include=voice reads this list. ca2-e: the chat asks for its calls here, the contact timeline reads
+// listContactVoiceCallsBetween and the numbers are in stats.ts. The missed marks, the reports, the export and the public API
+// stay WhatsApp only.
 import { Prisma } from '@prisma/client';
 
 import { can } from '@/lib/auth/permissions';
 import {
-  afterCursorSql, anyReturnedCall, callPhase, callReturnedSql, CURSOR_AT, pageOf, placedCalls, withoutJit,
+  afterCursorSql, anyReturnedCall, CALL_PAGE_MAX, callPhase, callReturnedSql, CURSOR_AT, pageOf, placedCalls, withoutJit,
   type CallFilter, type CallListItem, type PlacedCall,
 } from '@/lib/calls/call-list';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
@@ -87,6 +88,9 @@ export function voiceReturnedSql(alias: string): string {
 const VISIBLE = Prisma.raw(voiceCallVisibleSql('c'));
 const MISSED = Prisma.raw(voiceMissedSql('c'));
 const RETURNED = Prisma.raw(voiceReturnedSql('c'));
+/** Talk time in seconds of AI call `c`; NULL while live, when never answered, and when the real end is unknown. */
+export const VOICE_TALK_SECONDS = Prisma.sql`CASE WHEN c.answered_at IS NOT NULL AND c.status IN ('completed', 'failed')
+        THEN COALESCE(c.duration_seconds, GREATEST(0, round(EXTRACT(EPOCH FROM c.ended_at - c.answered_at)))::int) END`;
 
 export interface VoiceCallRow {
   id: string; channel: VoiceCallListItem['channel']; direction: VoiceCallListItem['direction']; status: VoiceStatus;
@@ -104,8 +108,7 @@ export function voiceCallRows(tx: TenantTransaction, accountId: string, where: P
   return tx.$queryRaw<VoiceCallRow[]>(Prisma.sql`
     SELECT c.id::text AS id, c.channel, c.direction, c.status, c.started_at, ${CURSOR_AT} AS cursor_at, c.answered_at, c.ended_at,
       c.provider_confirmed_at,
-      CASE WHEN c.answered_at IS NOT NULL AND c.status IN ('completed', 'failed')
-        THEN COALESCE(c.duration_seconds, GREATEST(0, round(EXTRACT(EPOCH FROM c.ended_at - c.answered_at)))::int) END AS duration_seconds,
+      ${VOICE_TALK_SECONDS} AS duration_seconds,
       CASE WHEN ${MISSED} THEN ${RETURNED} END AS returned,
       c.remote_phone, ct.id::text AS contact_id, ct.name AS contact_name, ct.phone AS contact_phone,
       l.id::text AS line_id, l.label AS line_label, ag.id::text AS agent_id, ag.name AS agent_name,
@@ -154,7 +157,7 @@ export async function checkedToFor(rows: readonly VoiceCallRow[], now: Date): Pr
 }
 
 /** The filter for AI calls `c`, without its page position. A call that is also a WhatsApp call is one line (ca6-b). */
-function whereVoice(f: CallFilter): Prisma.Sql {
+function whereVoice(accountId: string, f: Omit<CallFilter, 'cursor' | 'limit'>): Prisma.Sql {
   const parts: Prisma.Sql[] = [Prisma.sql`c.whatsapp_call_id IS NULL`];
   if (f.tab === 'missed') parts.push(MISSED);
   if (f.tab === 'incoming') parts.push(Prisma.sql`c.direction = 'inbound'`);
@@ -162,13 +165,20 @@ function whereVoice(f: CallFilter): Prisma.Sql {
   if (f.lineId) parts.push(Prisma.sql`c.line_id = ${f.lineId}::uuid`);
   // A contact's history: a phone call the provider has not confirmed may be forged, so it never shows under a real customer.
   if (f.contactId) parts.push(Prisma.sql`c.contact_id = ${f.contactId}::uuid AND ${voiceProvenSql('c')}`);
+  if (f.conversationId) {
+    // A chat's calls: its own, and on WhatsApp also its contact's phone calls that belong to no chat. Never an unconfirmed one
+    // or a browser test. Naming the contact reads the (account, contact, started_at) index, as for WhatsApp calls.
+    const chat = (column: string) => Prisma.sql`SELECT ${Prisma.raw(column)} FROM conversations fc WHERE fc.account_id = ${accountId}::uuid AND fc.id = ${f.conversationId}::uuid`;
+    parts.push(Prisma.sql`c.channel <> 'web_test' AND ${voiceProvenSql('c')} AND c.contact_id = (${chat('fc.contact_id')})
+      AND COALESCE(c.conversation_id, (${chat('fc.id')} AND fc.channel = 'whatsapp')) = ${f.conversationId}::uuid`);
+  }
   if (f.from) parts.push(Prisma.sql`c.started_at >= ${f.from.toISOString()}::timestamptz`);
   if (f.to) parts.push(Prisma.sql`c.started_at < ${f.to.toISOString()}::timestamptz`);
   return Prisma.join(parts, ' AND ');
 }
 
 async function placedVoiceCalls(tx: TenantTransaction, ctx: TenantContext, filter: CallFilter): Promise<PlacedCall<VoiceCallRow>[]> {
-  const parts = [whereVoice(filter)];
+  const parts = [whereVoice(ctx.accountId, filter)];
   if (filter.tab === 'missed') parts.push(callPhase(filter) === 0 ? Prisma.sql`NOT ${RETURNED}` : RETURNED);
   const after = afterCursorSql(filter);
   if (after) parts.push(after);
@@ -179,7 +189,7 @@ async function placedVoiceCalls(tx: TenantTransaction, ctx: TenantContext, filte
 
 async function anyReturnedVoiceCall(tx: TenantTransaction, ctx: TenantContext, filter: CallFilter): Promise<boolean> {
   const [{ more }] = await tx.$queryRaw<{ more: boolean }[]>(Prisma.sql`SELECT EXISTS (SELECT 1 FROM voice_calls c
-    WHERE c.account_id = ${ctx.accountId}::uuid AND ${VISIBLE} AND ${whereVoice(filter)} AND ${RETURNED}) AS more`);
+    WHERE c.account_id = ${ctx.accountId}::uuid AND ${VISIBLE} AND ${whereVoice(ctx.accountId, filter)} AND ${RETURNED}) AS more`);
   return more;
 }
 
@@ -191,11 +201,12 @@ export function mergePlaced<A, B>(a: readonly PlacedCall<A>[], b: readonly Place
 
 /**
  * One page of WhatsApp calls and AI calls together. `whatsapp`: WhatsApp calling is switched on. A member without voice.use
- * gets the WhatsApp calls and no error. A filter of one kind (number, answered by, conversation; line) hides the other.
+ * gets the WhatsApp calls and no error. A filter of one kind (number, answered by; line) hides the other. With a conversation
+ * (ca2-e): the calls of that chat, see whereVoice.
  */
 export async function listAllCalls(ctx: TenantContext, filter: CallFilter, { whatsapp }: { whatsapp: boolean }): Promise<AnyCallPage> {
   const whatsappRows = whatsapp && filter.source !== 'voice' && !filter.lineId;
-  const voiceWanted = filter.source !== 'whatsapp' && !filter.numberId && !filter.agentId && !filter.conversationId;
+  const voiceWanted = filter.source !== 'whatsapp' && !filter.numberId && !filter.agentId;
   const { page, mask } = await withTenant(ctx, async (tx) => {
     await withoutJit(tx);
     const voiceRows = voiceWanted && ctx.role !== undefined && await can(tx, { accountId: ctx.accountId, role: ctx.role }, 'voice.use');
@@ -210,4 +221,19 @@ export async function listAllCalls(ctx: TenantContext, filter: CallFilter, { wha
   const now = new Date();
   const checkedTo = await checkedToFor(page.calls.filter(isVoice), now);
   return { ...page, calls: page.calls.map((row) => (isVoice(row) ? toVoiceItem(row, mask, checkedTo, now) : row)) };
+}
+
+/**
+ * ca2-e: a contact's newest 100 confirmed AI calls in [after, before) that this member may see, for one page of the contact
+ * timeline. In the caller's tenant transaction, after its check of voice.use.
+ */
+export async function listContactVoiceCallsBetween(tx: TenantTransaction, ctx: TenantContext, contactId: string,
+  range: { before: Date | null; after: Date | null }): Promise<VoiceCallListItem[]> {
+  const where = whereVoice(ctx.accountId, { tab: 'all', numberId: null, agentId: null, contactId, conversationId: null, from: range.after, to: range.before });
+  const rows = await voiceCallRows(tx, ctx.accountId, Prisma.sql`c.channel <> 'web_test' AND ${where}`,
+    Prisma.sql`ORDER BY c.started_at DESC, c.id DESC LIMIT ${CALL_PAGE_MAX}`);
+  if (!rows.length) return [];
+  const mask = await loadPhoneMask(tx, ctx), now = new Date();
+  // Every row is confirmed, so how far the provider was read does not matter.
+  return rows.map((row) => toVoiceItem(row, mask, null, now));
 }
