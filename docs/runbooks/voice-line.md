@@ -189,7 +189,7 @@ To stop every forward at once: remove `VOICE_SIP_TRANSFER_DOMAIN` at the voice s
 4. Delete the application and the sub-account at Plivo: they hold data of the customer.
 5. Resolve the items.
 
-When a deletion is cancelled in time, the lines, the request and the link are as before and calls are answered again at once. With the next daily check, open `closing` items say that nothing has to be given back; until then they still ask for it. While a workspace is being deleted, no request becomes approved.
+When a deletion is cancelled in time, the lines, the request and the link are as before and calls are answered again at once. A number whose monthly price was already due and unpaid when the deletion was asked for is still unpaid: when its 7 days are over, callers hear the message until it is paid. With the next daily check, open `closing` items say that nothing has to be given back; until then they still ask for it. While a workspace is being deleted, no request becomes approved.
 
 ### A number in the wrong place
 
