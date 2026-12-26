@@ -3,12 +3,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ can: true, plan: true }));
+const h = vi.hoisted(() => ({ can: true, feature: true, plan: true }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams(), notFound: () => { throw new Error('404'); },
 }));
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ profileLoading: false }) }));
 vi.mock('@/hooks/use-can', () => ({ useCan: () => h.can }));
+vi.mock('@/hooks/use-feature', () => ({ useFeature: (feature: string) => feature !== 'campaigns.send' || h.feature }));
 vi.mock('@/lib/billing/client', () => ({ usePlan: () => null, planAllows: () => h.plan, useLowestPlanWith: () => null }));
 vi.mock('@/components/ui/confirm-dialog', () => ({ useConfirm: () => vi.fn() }));
 
@@ -19,7 +20,7 @@ import { SmsWizard } from './sms-wizard';
 const render = () => renderToStaticMarkup(
   <NextIntlClientProvider locale="en" timeZone="Asia/Kolkata" messages={en} onError={(error) => { throw error; }}><SmsWizard /></NextIntlClientProvider>,
 );
-beforeEach(() => { h.can = true; h.plan = true; vi.unstubAllEnvs(); });
+beforeEach(() => { h.can = true; h.feature = true; h.plan = true; vi.unstubAllEnvs(); });
 
 it('is a page only while the switch is on', () => {
   expect(() => Page()).toThrow('404');
@@ -32,7 +33,10 @@ it('opens on the template step for a member who may send campaigns', () => {
 it('shows no steps without the right to send, or without SMS in the plan', () => {
   h.can = false;
   expect(render()).toContain(en.Campaigns.sms.noAccessTitle);
-  h.can = true; h.plan = false;
+  // A custom role without the feature that sends campaigns (v3.2-b).
+  h.can = true; h.feature = false;
+  expect(render()).toContain(en.Campaigns.sms.noAccessTitle);
+  h.feature = true; h.plan = false;
   const locked = render();
   expect(locked).toContain('data-feature="sms"');
   expect(locked).not.toContain('aria-current="step"');

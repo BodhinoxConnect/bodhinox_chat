@@ -15,6 +15,7 @@ import { InlineError } from '@/components/ui/inline-error';
 import { PageHeader } from '@/components/ui/page-header';
 import { useAuth } from '@/hooks/use-auth';
 import { useCan } from '@/hooks/use-can';
+import { useFeature } from '@/hooks/use-feature';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
 import { csvValueColumns } from '@/lib/broadcast-csv';
@@ -59,7 +60,8 @@ export function SmsWizard() {
   const router = useRouter();
   const confirm = useConfirm();
   const { profileLoading } = useAuth();
-  const canSend = useCan('send-messages');
+  const mayCampaign = useFeature('campaigns.send');
+  const canSend = useCan('send-messages') && mayCampaign;
   const { channels: canConnect, readTemplates } = useSmsRights();
   // Only an owner or admin may confirm that the approved text itself says how to stop.
   const admin = useCan('edit-settings');
