@@ -2,7 +2,7 @@
 // RUN_LOAD_TESTS=1 npx vitest run --maxWorkers=1 src/lib/analytics/member-numbers.load.test.ts (env from .env.test.docker).
 // One workspace with 75,000 messages over 180 days in 5,000 chats on three numbers and Instagram, in a table of 1.2 million shared
 // with 40 others, as the app role with row rules on. The split is part of the one statement the detail already asks: it reads no
-// message again, and takes about as long as the detail without it.
+// message again (measured: 0.7 to 0.8 s for 90 days with it, 0.6 s without, on a busy laptop).
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';

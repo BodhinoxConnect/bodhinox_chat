@@ -4,7 +4,7 @@
 // run it inside withTenant / runAnalytics) and also names account_id
 // explicitly so each time predicate hits an (account_id, <time>) index.
 // Results are counts, durations, member names and label/automation names only:
-// never message text, contact names or phone numbers.
+// never message text, contact names or customers' phone numbers (a workspace number without a name is shown by its own number).
 //
 // One engine (factsSql) backs every grouped figure so the Overview,
 // Conversations and Team tabs and a saved report agree on definitions:
