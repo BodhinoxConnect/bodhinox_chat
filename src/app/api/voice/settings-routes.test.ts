@@ -10,7 +10,7 @@ const LINE = '44444444-4444-4444-8444-444444444444';
 const h = vi.hoisted(() => ({
   role: 'admin', restricted: false, mutationOk: true, rateOk: true, steps: [] as string[],
   lib: { getVoiceSettings: vi.fn(), saveVoiceSettings: vi.fn(), getVoiceProfile: vi.fn(), saveVoiceProfile: vi.fn(), listVoiceLines: vi.fn(), updateVoiceLine: vi.fn(), getVoiceWords: vi.fn(), saveVoiceWords: vi.fn(), listWaitingCaptures: vi.fn(), countWaitingCaptures: vi.fn(),
-    setVoiceLineRelease: vi.fn(), currentLineRequest: vi.fn(), requestVoiceLine: vi.fn(), cancelLineRequest: vi.fn() },
+    setVoiceLineRelease: vi.fn(), currentLineRequest: vi.fn(), requestVoiceLine: vi.fn(), cancelLineRequest: vi.fn(), getVoiceTerms: vi.fn(), acceptVoiceTerms: vi.fn() },
 }));
 vi.mock('@/lib/auth/account', async () => {
   const { AuthError, ForbiddenError } = await import('@/lib/auth/errors');
@@ -43,6 +43,7 @@ vi.mock('@/lib/rate-limit', () => ({
 vi.mock('@/lib/voice/settings', () => h.lib);
 vi.mock('@/lib/voice/line-requests', () => ({ LINE_DOCUMENTS: ['gst', 'udyam', 'cin'], LINE_AREAS: ['022', '080'], currentLineRequest: h.lib.currentLineRequest,
   requestVoiceLine: h.lib.requestVoiceLine, cancelLineRequest: h.lib.cancelLineRequest }));
+vi.mock('@/lib/voice/terms', () => ({ getVoiceTerms: h.lib.getVoiceTerms, acceptVoiceTerms: h.lib.acceptVoiceTerms }));
 vi.mock('@/lib/voice/words', async (original) => ({ ...await original<typeof import('@/lib/voice/words')>(), getVoiceWords: h.lib.getVoiceWords, saveVoiceWords: h.lib.saveVoiceWords }));
 vi.mock('@/lib/voice/captures', () => ({ listWaitingCaptures: h.lib.listWaitingCaptures, countWaitingCaptures: h.lib.countWaitingCaptures }));
 
@@ -55,6 +56,7 @@ import { DELETE as requestDELETE } from './lines/requests/[id]/route';
 import { POST as requestPOST } from './lines/requests/route';
 import { GET as linesGET } from './lines/route';
 import { GET as settingsGET, PUT as settingsPUT } from './settings/route';
+import { GET as termsGET, POST as termsPOST } from './terms/route';
 import { GET as wordsGET, PUT as wordsPUT } from './words/route';
 
 const SETTINGS = { enabled: true, recording_mode: 'on', retention_days: 90, default_max_call_seconds: 300, consent_confirmed: true };
@@ -81,13 +83,15 @@ const routes: Case[] = [
   { name: 'words PUT', run: () => saveWords(), role: 'admin', changes: true, permission: 'voice.settings', lib: 'saveVoiceWords' },
 ];
 // ca3-b: the switch of its own, and 'owner' for giving a number back.
-const REQUEST = { label: 'Front desk', legal_name: 'Asha Traders', document_type: 'gst', area: '022', emergency_ack: true };
+const REQUEST = { label: 'Front desk', legal_name: 'Asha Traders', document_type: 'gst', area: '022', emergency_ack: true, not_regulated: true };
 const askLine = (body: unknown = REQUEST) => requestPOST(request('POST', body));
 const release = (body: unknown = { last4: '4321' }, id = LINE) => releasePOST(request('POST', body), params(id));
+const acceptTerms = (body: unknown = { version: '2027-01' }) => termsPOST(request('POST', body));
 const lineRoutes = [
   { name: 'request POST', run: () => askLine(), role: 'admin', below: 'agent', status: 201, lib: 'requestVoiceLine' },
   { name: 'request DELETE', run: () => requestDELETE(request('DELETE'), params(LINE)), role: 'admin', below: 'agent', status: 200, lib: 'cancelLineRequest' },
   { name: 'release POST', run: () => release(), role: 'owner', below: 'admin', status: 200, lib: 'setVoiceLineRelease' },
+  { name: 'terms POST (ca3-d1)', run: () => acceptTerms(), role: 'owner', below: 'admin', status: 200, lib: 'acceptVoiceTerms' },
 ] as const;
 const untouched = () => { for (const fn of Object.values(h.lib)) expect(fn).not.toHaveBeenCalled(); };
 
@@ -251,7 +255,8 @@ describe('bodies', () => {
   });
 
   it.each([
-    ['no word on emergency calls', { ...REQUEST, emergency_ack: undefined }], ['a no to it', { ...REQUEST, emergency_ack: false }], ['another document', { ...REQUEST, document_type: 'passport' }],
+    ['no word on emergency calls', { ...REQUEST, emergency_ack: undefined }], ['a no to it', { ...REQUEST, emergency_ack: false }],
+    ['no word on the sector', { ...REQUEST, not_regulated: undefined }], ['a business in a regulated sector', { ...REQUEST, not_regulated: false }], ['another document', { ...REQUEST, document_type: 'passport' }],
     ['another area', { ...REQUEST, area: '011' }], ['no name', { ...REQUEST, legal_name: ' ' }], ['a long name', { ...REQUEST, legal_name: 'x'.repeat(201) }],
     ['a long label', { ...REQUEST, label: 'x'.repeat(81) }], ['a line break', { ...REQUEST, legal_name: 'Asha\nTraders' }], ['a status', { ...REQUEST, status: 'approved' }], ['no JSON', '{'],
   ])('a request refuses %s', async (_name, body) => {
@@ -278,6 +283,22 @@ describe('bodies', () => {
     vi.stubEnv('VOICE_LINES_ENABLED', 'true');
     await askLine({ ...REQUEST, label: ' Desk ', area: undefined });
     expect(h.lib.requestVoiceLine.mock.calls[0][1]).toEqual({ label: 'Desk', legal_name: 'Asha Traders', document_type: 'gst', area: null });
+  });
+
+  it('the calling terms (ca3-d1): an admin reads them, only with both switches on; accepting takes one version and nothing else', async () => {
+    expect((await termsGET(request('GET'))).status).toBe(404);
+    expect(h.steps).toEqual([]);
+    vi.stubEnv('VOICE_LINES_ENABLED', 'true');
+    const read = await termsGET(request('GET'));
+    expect([read.status, await read.json(), read.headers.get('cache-control')]).toEqual([200, { terms: { ok: 1 } }, 'private, no-store']);
+    expect(h.steps).toEqual(['role:admin', 'voice.settings', `voice:line-terms-read:${USER}`]);
+    h.role = 'agent';
+    expect((await termsGET(request('GET'))).status).toBe(403);
+    h.role = 'owner';
+    for (const body of [{}, { version: '' }, { version: 1 }, { version: 'x'.repeat(41) }, { version: '2027-01', accepted_by: USER }, '{']) expect((await acceptTerms(body)).status, JSON.stringify(body)).toBe(400);
+    expect(h.lib.acceptVoiceTerms).not.toHaveBeenCalled();
+    await acceptTerms();
+    expect(h.lib.acceptVoiceTerms.mock.calls[0][1]).toBe('2027-01');
   });
 
   it('giving back takes 4 digits or a cancel, never both', async () => {

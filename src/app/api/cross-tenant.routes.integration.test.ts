@@ -16,6 +16,8 @@ import { callRoute } from '@/test/tenancy/request-scope';
 import { encrypt } from '@/lib/whatsapp/encryption';
 
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
+// The text of the AI calling terms is not in the repo (ca3-d1).
+vi.mock('@/lib/voice/terms-text', () => ({ callingTermsText: () => '# Invented terms' }));
 // The date calendar's setup publishes a form on Meta: the positive control publishes against these, never the network.
 const { wpCalls } = vi.hoisted(() => ({ wpCalls: [] as unknown[][] }));
 vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
@@ -800,7 +802,7 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'email_tool_connections', 'email_tool_pushes', 'indiamart_connections', 'indiamart_leads', 'tickets', 'ticket_events', 'ticket_counters',
   'ticket_fields', 'ticket_field_values', 'ticket_views', 'ticket_settings', 'ticket_customer_notices',
   'voice_settings', 'voice_lines', 'voice_agent_profiles', 'voice_calls', 'voice_call_turns', 'voice_call_events', 'voice_call_tokens', 'voice_call_recordings',
-  'voice_call_summaries', 'voice_captured_fields', 'voice_action_runs', 'voice_line_requests', 'voice_provider_accounts', 'voice_line_declarations',
+  'voice_call_summaries', 'voice_captured_fields', 'voice_action_runs', 'voice_line_requests', 'voice_provider_accounts', 'voice_line_declarations', 'voice_terms_acceptances',
   'calendar_connections', 'appointment_calendar_events',
   'external_booking_connections', 'account_roles'];
 
@@ -1230,6 +1232,30 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     }
   }, 60_000);
 
+  it('the AI calling terms (ca3-d1): A reads and accepts only for itself, whatever B has accepted', async () => {
+    const stored = async (t: Ids) => (await fixtureOwnerPool().query<{ row: unknown }>('SELECT to_jsonb(x) AS row FROM voice_terms_acceptances x WHERE account_id=$1 ORDER BY version', [t.accountId])).rows;
+    const mod = (await routeModules['/src/app/api/voice/terms/route.ts']()) as unknown as Record<'GET' | 'POST', (r: Request) => Promise<Response>>;
+    const send = async (t: Ids, method: 'GET' | 'POST', body?: object) => {
+      const response = await callRoute(mod[method], await signedRequest(t.users.owner, method, '/api/voice/terms', body));
+      return [response.status, await response.json()];
+    };
+    for (const [name, value] of Object.entries({ ...LINES_ON, VOICE_TERMS_VERSION: 'p15-1' })) vi.stubEnv(name, value);
+    try {
+      expect((await send(b, 'POST', { version: 'p15-1' }))[0]).toBe(200);
+      const theirs = await stored(b);
+      expect(theirs).toHaveLength(1);
+      expect(await send(a, 'GET')).toEqual([200, { terms: { version: 'p15-1', accepted_at: null } }]);
+      expect((await send(a, 'POST', { version: 'p15-1', account_id: b.accountId }))[0]).toBe(400);
+      expect(await stored(a)).toEqual([]);
+      expect(await send(a, 'POST', { version: 'p15-1' })).toEqual([200, { terms: { version: 'p15-1', accepted_at: expect.any(String) } }]);
+      expect(await stored(a)).toEqual([{ row: expect.objectContaining({ account_id: a.accountId, accepted_by: a.users.owner.userId }) }]);
+      expect(await stored(b)).toEqual(theirs);
+    } finally {
+      vi.unstubAllEnvs();
+      await fixtureOwnerPool().query('DELETE FROM voice_terms_acceptances WHERE account_id=ANY($1::uuid[])', [[a.accountId, b.accountId]]);
+    }
+  }, 60_000);
+
   it('call history (v2.0-d): no B call reaches A, the export needs an admin, and every route is 404 while the switch is off', async () => {
     const call = async (accountId: string, t: Ids) => String((await fixtureOwnerPool().query<{ id: string }>(
       `INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,contact_id,conversation_id,started_at,ended_at,last_event_at)
@@ -1334,9 +1360,11 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'voice/agents/[id]/actions', method: 'PUT', as: 'agent', permission: 'voice.settings', params: extra('aiAgent'), env: ACTIONS_ON, body: () => ({ actions: ['create_task'], version: '0123456789abcdef' }), target: extra('aiAgent') },
     { route: 'voice/lines/[id]', method: 'PATCH', as: 'agent', permission: 'voice.settings', params: extra('voiceLine'), env: VOICE_ON, body: () => ({ label: 'p15 tamper' }), target: extra('voiceLine') },
     { route: 'voice/lines/requests', method: 'POST', as: 'agent', permission: 'voice.settings', params: () => ({}), env: LINES_ON, target: () => ({}),
-      body: () => ({ label: 'p15', legal_name: 'p15', document_type: 'gst', emergency_ack: true }) },
+      body: () => ({ label: 'p15', legal_name: 'p15', document_type: 'gst', emergency_ack: true, not_regulated: true }) },
     { route: 'voice/lines/requests/[id]', method: 'DELETE', as: 'agent', permission: 'voice.settings', params: extra('voiceLineRequest'), env: LINES_ON, target: extra('voiceLineRequest') },
+    { route: 'voice/terms', method: 'GET', as: 'agent', permission: 'voice.settings', params: () => ({}), env: LINES_ON, target: () => ({}) },
     // The owner only.
+    { route: 'voice/terms', method: 'POST', as: 'admin', params: () => ({}), env: { ...LINES_ON, VOICE_TERMS_VERSION: 'p15-1' }, body: () => ({ version: 'p15-1' }), target: () => ({}) },
     { route: 'voice/lines/[id]/release', method: 'POST', as: 'admin', params: extra('voiceLine'), env: LINES_ON, body: () => ({ last4: LINE_LAST4 }), target: extra('voiceLine') },
     { route: 'voice/test-calls/[id]/end', method: 'POST', as: 'viewer', permission: 'voice.use', params: extra('voiceTest'), env: VOICE_ON, target: extra('voiceTest') },
     { route: 'payments/refunds/[id]', method: 'POST', as: 'agent', permission: 'commerce.refunds', params: () => ({ id: randomUUID() }), body: () => ({}), target: () => ({}) },

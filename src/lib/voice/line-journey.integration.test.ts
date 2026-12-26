@@ -8,7 +8,7 @@ import { disconnectDatabases } from '@/lib/db/prisma';
 import { handleJob } from '@/lib/jobs/handlers';
 import type { Job } from '@/lib/jobs/queue';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool } from '@/test/tenancy/fixtures';
-import { finish, grantCall, inboundBody, postVoice, q, resetVoice, setUpVoice, VOICE_TEST_SECRET, type VoiceTenant } from '@/test/tenancy/voice';
+import { finish, grantCall, inboundBody, postVoice, q, resetVoice, setUpVoice, VOICE_TEST_SECRET, VOICE_TEST_TERMS, type VoiceTenant } from '@/test/tenancy/voice';
 import { runVoiceLineCheck } from './line-check';
 import { currentLineRequest, requestVoiceLine } from './line-requests';
 import { activateVoiceLine, addRequestedVoiceLine, connectVoiceLine, pauseVoiceLine, removeVoiceLine } from './lines';
@@ -16,8 +16,12 @@ import { persistProviderReceipts, receiptDedupeKey, type ProviderEndedCall } fro
 import { runVoiceStatus } from './provider-status';
 import { setVoiceLineRelease, updateVoiceLine } from './settings';
 import { fakeProvider } from './telephony/fake-provider';
+import { acceptVoiceTerms } from './terms';
 import { runVoiceRent } from './wallet/rent';
 import { settleWallet } from './wallet/settle';
+
+// The text of the calling terms is not in the repo (ca3-d1).
+vi.mock('./terms-text', () => ({ callingTermsText: () => '# Invented terms' }));
 
 const RENT = 5_000, MINUTE = 600, STAFF = `journey-${randomUUID().slice(0, 8)}@example.invalid`, REASON = 'Written by a database test';
 const STAFF_PHONE = '919876543210', SUBACCOUNT = `SA${randomBytes(9).toString('hex').toUpperCase()}`, APPLICATION = `CA${randomBytes(9).toString('hex').toUpperCase()}`;
@@ -77,6 +81,7 @@ describe.skipIf(!fixtureDatabaseUrls())("the whole life of a customer's phone nu
   beforeAll(async () => {
     for (const [name, value] of Object.entries({
       VOICE_INTERNAL_SECRET: VOICE_TEST_SECRET, VOICE_INTERNAL_SECRET_NEXT: '', VOICE_AGENT_ENABLED: 'true', AI_ENABLED: 'true', VOICE_WALLET_ENABLED: 'true', VOICE_LINES_ENABLED: 'true',
+      VOICE_TERMS_VERSION: VOICE_TEST_TERMS,
       VOICE_MAX_LIVE_CALLS: '500', VOICE_MAX_LIVE_CALLS_PER_WORKSPACE: '500',
     })) vi.stubEnv(name, value);
     const pair = await createTenantPair({ label: 'voicejourney' });
@@ -114,7 +119,7 @@ describe.skipIf(!fixtureDatabaseUrls())("the whole life of a customer's phone nu
     expect(await ring()).toEqual({ error: 'line_unknown' });
   });
 
-  it('3. a test call finds nobody, the next one hears the message, and the line goes live only with the first month paid', async () => {
+  it('3. a test call finds nobody, the next one hears the message, and the line goes live only with the terms accepted and the first month paid', async () => {
     await q("UPDATE voice_lines SET created_at = now() - interval '2 hours' WHERE id = $1", [a.lineId]);
     await report({ initiatedAt: ago(1_500), endedAt: ago(1_480) });
     const tests = { lineId: a.lineId, directSipRefusedAt: ago(1_700), callRangAt: ago(1_500) };
@@ -126,6 +131,8 @@ describe.skipIf(!fixtureDatabaseUrls())("the whole life of a customer's phone nu
     expect(await report({ callerNumber: caller, initiatedAt: ago(302), answeredAt: ago(299), endedAt: ago(282), durationSeconds: 17 })).toBe('matched');
 
     const activate = () => activateVoiceLine(ctx(), { ...tests, agentId: a.agentId, fallbackHeardAt: ago(300) }, provider);
+    await expect(activate()).rejects.toMatchObject({ code: 'terms_not_accepted' });
+    await acceptVoiceTerms(owner(), VOICE_TEST_TERMS);
     await expect(activate()).rejects.toMatchObject({ code: 'rent_unpaid' });
     await credit(RENT + 5_000);
     expect(await activate()).toMatchObject({ rent: 'paid' });

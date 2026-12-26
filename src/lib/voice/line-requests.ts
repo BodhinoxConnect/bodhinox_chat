@@ -50,7 +50,8 @@ export const currentLineRequest = (ctx: SettingsMember): Promise<VoiceLineReques
 });
 
 /**
- * The caller has read that the number is no emergency line; the route takes nothing else. Needs the plan feature and room for one more line
+ * The caller has read that the number is no emergency line, and has answered that the business is not in a regulated financial sector (ca3-d1);
+ * the route takes nothing else. Needs the plan feature and room for one more line
  * (PlanLimitError), as adding the line will. `request_open`: one at a time, also when two are sent at once.
  * `too_many`: the day's requests are used up.
  */
@@ -58,8 +59,8 @@ export const requestVoiceLine = (ctx: SettingsMember, input: VoiceLineRequestInp
   await requireFeature(tx, ctx.accountId, 'voice_agent');
   await requireItemRoom(tx, ctx.accountId, 'voice_lines');
   // account_id is the database's default. The one unique key that can meet is that of the open request.
-  const [row] = await tx.$queryRaw<RequestRow[]>`INSERT INTO voice_line_requests(label, legal_name, document_type, area, emergency_ack_at, created_by)
-    VALUES(${input.label}, ${input.legal_name}, ${input.document_type}, ${input.area}, now(), ${ctx.userId}::uuid)
+  const [row] = await tx.$queryRaw<RequestRow[]>`INSERT INTO voice_line_requests(label, legal_name, document_type, area, emergency_ack_at, not_regulated_at, created_by)
+    VALUES(${input.label}, ${input.legal_name}, ${input.document_type}, ${input.area}, now(), now(), ${ctx.userId}::uuid)
     ON CONFLICT DO NOTHING RETURNING ${COLUMNS}`;
   if (!row) throw new VoiceSettingsError('request_open');
   // With the new one, which goes away again when it is one too many.

@@ -1,5 +1,6 @@
 // ca3-b asking for a phone number. 404 unless VOICE_AGENT_ENABLED and VOICE_LINES_ENABLED are on. Admin with voice.settings.
-// POST { label, legal_name, document_type: 'gst' | 'udyam' | 'cin', area?: '022' | '080' | null, emergency_ack: true } -> 201 { request }.
+// POST { label, legal_name, document_type: 'gst' | 'udyam' | 'cin', area?: '022' | '080' | null, emergency_ack: true, not_regulated: true }
+// -> 201 { request }.
 // 409 'request_open' when one is open; 429 'too_many' after 5 in 24 hours; 402 'plan_required' without the plan feature or room for one more line; 400 'invalid'. The document
 // itself is never taken here. Audited: voice.line.requested.
 import { z } from 'zod';
@@ -17,6 +18,8 @@ const bodySchema = z.strictObject({
   area: z.enum(LINE_AREAS).nullable().default(null),
   // "This number is not an emergency line", ticked.
   emergency_ack: z.literal(true),
+  // ca3-d1: "the business is not in a regulated financial sector". Any other answer is refused and stored nowhere.
+  not_regulated: z.literal(true),
 });
 
 export const POST = (request: Request) => voiceRoute(request,

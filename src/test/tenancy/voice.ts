@@ -92,6 +92,12 @@ export async function setUpVoice(t: TenantFixture): Promise<VoiceTenant> {
   return { ...t, agentId, lineId, number, trunk };
 }
 
+/** ca3-d1: what a test stubs as VOICE_TERMS_VERSION. The text is not in the repo: the test mocks src/lib/voice/terms-text.ts too. */
+export const VOICE_TEST_TERMS = 'test-1';
+/** The owner accepted the calling terms: a customer's line needs it to go live. */
+export const acceptTerms = (t: TenantFixture, version = VOICE_TEST_TERMS) =>
+  q('INSERT INTO voice_terms_acceptances(account_id, version, accepted_by) VALUES($1, $2, $3)', [t.accountId, version, t.users.owner.userId]);
+
 /** Everything a test may have changed, back to setUpVoice(); calls, recordings and shared rate counts removed. */
 export async function resetVoice(tenants: VoiceTenant[]): Promise<void> {
   const ids = tenants.map((t) => t.accountId);

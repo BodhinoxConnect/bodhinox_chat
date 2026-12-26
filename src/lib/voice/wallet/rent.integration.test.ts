@@ -14,12 +14,15 @@ import { handleJob } from '@/lib/jobs/handlers';
 import type { Job } from '@/lib/jobs/queue';
 import { runWorkspacePurge } from '@/lib/privacy/workspace-purge';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture } from '@/test/tenancy/fixtures';
-import { finish, grantCall, inboundBody, postVoice, q, resetVoice, setUpVoice, VOICE_TEST_SECRET, type VoiceTenant } from '@/test/tenancy/voice';
+import { acceptTerms, finish, grantCall, inboundBody, postVoice, q, resetVoice, setUpVoice, VOICE_TEST_SECRET, VOICE_TEST_TERMS, type VoiceTenant } from '@/test/tenancy/voice';
 import en from '../../../../messages/en.json';
 import { activateVoiceLine, pauseVoiceLine } from '../lines';
 import { RENT_GRACE_DAYS, resetVoiceRentScheduleForTests, rentRefusal, runVoiceRent, scheduleVoiceRent, takeRent } from './rent';
 import { settleWallet } from './settle';
 import { getWallet, walletEntries } from './view';
+
+// The text of the calling terms is not in the repo (ca3-d1).
+vi.mock('../terms-text', () => ({ callingTermsText: () => '# Invented terms' }));
 
 const RENT = 5_000, MINUTE = 600, STAFF = `rent-${randomUUID().slice(0, 8)}@example.invalid`, REASON = 'Written by a database test';
 const noon = (day: string) => new Date(`${day}T06:30:00Z`);
@@ -77,8 +80,8 @@ const pay = async (t: TenantFixture, topupId: string) => {
 const subaccounts = new Map<string, string>();
 /** The workspace asked for this line, which staff have added and connected, and whose message was heard. */
 async function requested(t: VoiceTenant, lineId: string) {
-  const [{ id }] = await q<{ id: string }>(`INSERT INTO voice_line_requests(account_id, label, legal_name, document_type, emergency_ack_at)
-    VALUES($1, 'Desk', 'Example Ltd', 'gst', now()) RETURNING id::text`, [t.accountId]);
+  const [{ id }] = await q<{ id: string }>(`INSERT INTO voice_line_requests(account_id, label, legal_name, document_type, emergency_ack_at, not_regulated_at)
+    VALUES($1, 'Desk', 'Example Ltd', 'gst', now(), now()) RETURNING id::text`, [t.accountId]);
   for (const step of ['checking', 'approved']) await q('UPDATE voice_line_requests SET status = $2 WHERE id = $1', [id, step]);
   await q("UPDATE voice_line_requests SET status = 'connected', line_id = $2 WHERE id = $1", [id, lineId]);
   const [sub, application] = ['SA', 'CA'].map((start) => `${start}${randomBytes(9).toString('hex').toUpperCase()}`);
@@ -128,11 +131,13 @@ describe.skipIf(!fixtureDatabaseUrls())('the monthly price of a phone number on 
   beforeEach(async () => {
     for (const [name, value] of Object.entries({
       VOICE_INTERNAL_SECRET: VOICE_TEST_SECRET, VOICE_INTERNAL_SECRET_NEXT: '', VOICE_AGENT_ENABLED: 'true', AI_ENABLED: 'true', VOICE_WALLET_ENABLED: 'true', VOICE_LINES_ENABLED: 'true',
+      VOICE_TERMS_VERSION: VOICE_TEST_TERMS,
       VOICE_MAX_LIVE_CALLS: '500', VOICE_MAX_LIVE_CALLS_PER_WORKSPACE: '500',
     })) vi.stubEnv(name, value);
     const pair = await createTenantPair({ label: 'voicerent' });
     [a, b] = [await setUpVoice(pair.a), await setUpVoice(pair.b)];
     await resetVoice([a, b]);
+    for (const t of [a, b]) await acceptTerms(t);
     await prices.drop();
     await prices.minute();
     await prices.number();
@@ -578,7 +583,7 @@ describe.skipIf(!fixtureDatabaseUrls())('the monthly price of a phone number on 
     });
 
     it('a paused line that is due comes back without money only within its days of grace', async () => {
-      await q("UPDATE voice_lines SET status = 'paused' WHERE id = $1", [a.lineId]);
+      await requested(a, a.lineId);
       await setPaidTo(a.lineId, day(-7));
       await expect(activate(a)).rejects.toMatchObject({ code: 'rent_unpaid' });
       await setPaidTo(a.lineId, day(-6));
