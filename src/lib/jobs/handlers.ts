@@ -51,6 +51,7 @@ import { paceBulkSend } from '@/lib/whatsapp/send-pacing';
 import { haltCampaigns } from '@/lib/whatsapp/send-refusals';
 import { makeCostClaimer } from '@/lib/broadcasts/cost-cap';
 import { campaignCostCapEnabled } from '@/lib/broadcasts/cost-cap-flag';
+import { whatsappSpendReportEnabled } from '@/lib/analytics/spend-config';
 import { withJobScope } from './scope';
 import { enqueueJob, enqueueTenantJobs, type Job } from './queue';
 import { deliverQueuedWebhook } from '@/lib/webhooks/deliver';
@@ -683,6 +684,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // v1.3-e: the month's mark and the notification commit together, so a retried job notifies once.
       // An error here retries the whole job, which reads Meta's figures again (the sync is idempotent).
       await (await import('@/lib/billing/usage-alert-settings')).runSpendAlert(accountId);
+      // Backlog 321: figures by number and one older month, after the alert so they cannot delay it.
+      if (whatsappSpendReportEnabled()) await (await import('@/lib/whatsapp/spend-sync')).syncSpendHistory(accountId);
     }
     else if (job.type === 'whatsapp.calls_sweep')
       // v2.0-a: ringing calls older than 90 s become missed (idempotent).

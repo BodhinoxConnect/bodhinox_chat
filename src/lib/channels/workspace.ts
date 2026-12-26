@@ -68,6 +68,8 @@ export interface WorkspaceChannels {
   tasks?: true;
   /** v2.2-d: present only while CUSTOMER_TICKETS_ENABLED is on; the contact panel then lists tickets and a message can open one. */
   tickets?: true;
+  /** Backlog 321: only in the answer to a member who may see WhatsApp spend, while WHATSAPP_SPEND_REPORT_ENABLED is on; Analytics then has the Spend tab. */
+  spendReport?: true;
   /** Backlog 348: present only while PAYMENT_EVENT_TRIGGERS_ENABLED is on; the trigger pickers and the webhook settings then offer the two payment events. */
   paymentEvents?: true;
   /** Backlog 339: present only while INSTAGRAM_ORDER_FLOWS_ENABLED (and INSTAGRAM_ENABLED) is on; Instagram flows then offer the order and payment triggers. */

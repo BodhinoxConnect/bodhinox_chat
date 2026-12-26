@@ -8,10 +8,14 @@
  * land and a new workspace has this month and the last 30 days at once; rows are upserted, so a rerun
  * changes nothing. A Meta error or timeout for one WABA is logged as a fixed category and that WABA is
  * retried tomorrow; a database error throws so the job retries. Tokens and Meta messages are never logged.
+ *
+ * An answer longer than PAGE_CAP pages is cut off: that is logged. With WHATSAPP_SPEND_REPORT_ENABLED on, the same days are read in
+ * weeks instead (spend-sync.ts), so an answer is not cut off, and a day that still was is marked.
  */
+import { whatsappSpendReportEnabled } from '@/lib/analytics/spend-config';
 import { createAdminClient } from '@/lib/data/admin';
 import { getWorkerPrisma } from '@/lib/db/prisma';
-import { withTenant } from '@/lib/db/tenant';
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { enqueueJob } from '@/lib/jobs/queue';
 import { decrypt } from './encryption';
 import { WHATSAPP_GRAPH_BASE } from './graph-version';
@@ -68,8 +72,23 @@ export function pricingAnalyticsUrl(wabaId: string, now: number, apiBase: string
     + '.dimensions(PRICING_CATEGORY,PRICING_TYPE,COUNTRY)';
 }
 
-interface DataPoint { start?: unknown; end?: unknown; country?: unknown; pricing_type?: unknown; pricing_category?: unknown; volume?: unknown; cost?: unknown }
-interface AnalyticsPage { data?: { data_points?: DataPoint[] }[]; paging?: { next?: unknown } }
+export interface DataPoint {
+  start?: unknown; end?: unknown; country?: unknown; phone_number?: unknown; phone?: unknown;
+  pricing_type?: unknown; pricing_category?: unknown; volume?: unknown; cost?: unknown;
+}
+export interface AnalyticsPage { data?: { data_points?: DataPoint[] }[]; paging?: { next?: unknown } }
+
+/** One data point checked: null for an unknown category or type, or a bad time or count. A missing country is 'ZZ', a missing cost null. */
+export function parsePoint(p: DataPoint) {
+  const start = Number(p.start), end = Number(p.end), volume = Number(p.volume);
+  const category = typeof p.pricing_category === 'string' ? p.pricing_category.toLowerCase() : '';
+  const pricingType = typeof p.pricing_type === 'string' ? p.pricing_type.toLowerCase() : '';
+  if (!Number.isFinite(start) || !Number.isFinite(end) || !ENUM.test(category) || !ENUM.test(pricingType)) return null;
+  if (!Number.isSafeInteger(volume) || volume < 0) return null;
+  const country = typeof p.country === 'string' && /^[A-Z]{2}$/.test(p.country) ? p.country : 'ZZ';
+  const cost = typeof p.cost === 'number' && Number.isFinite(p.cost) && p.cost >= 0 ? p.cost : null;
+  return { start, end, category, pricingType, country, volume, cost };
+}
 
 /**
  * Meta's data points as rows, one per day, category, type and country (summed). The day is the UTC date
@@ -79,13 +98,9 @@ interface AnalyticsPage { data?: { data_points?: DataPoint[] }[]; paging?: { nex
 export function pricingRows(pages: AnalyticsPage[]): MessageCostRow[] {
   const rows = new Map<string, MessageCostRow>();
   for (const page of pages) for (const series of page.data ?? []) for (const p of series.data_points ?? []) {
-    const start = Number(p.start), end = Number(p.end), volume = Number(p.volume);
-    const category = typeof p.pricing_category === 'string' ? p.pricing_category.toLowerCase() : '';
-    const pricingType = typeof p.pricing_type === 'string' ? p.pricing_type.toLowerCase() : '';
-    if (!Number.isFinite(start) || !Number.isFinite(end) || !ENUM.test(category) || !ENUM.test(pricingType)) continue;
-    if (!Number.isSafeInteger(volume) || volume < 0) continue;
-    const country = typeof p.country === 'string' && /^[A-Z]{2}$/.test(p.country) ? p.country : 'ZZ';
-    const cost = typeof p.cost === 'number' && Number.isFinite(p.cost) && p.cost >= 0 ? p.cost : null;
+    const point = parsePoint(p);
+    if (!point) continue;
+    const { start, end, category, pricingType, country, volume, cost } = point;
     const day = new Date(((start + end) / 2) * 1000).toISOString().slice(0, 10);
     const key = `${day}|${category}|${pricingType}|${country}`;
     const row = rows.get(key);
@@ -97,15 +112,19 @@ export function pricingRows(pages: AnalyticsPage[]): MessageCostRow[] {
   return [...rows.values()].sort((a, b) => `${a.day}${a.category}${a.pricingType}${a.country}`.localeCompare(`${b.day}${b.category}${b.pricingType}${b.country}`));
 }
 
-class MetaReadError extends Error {
+export class MetaReadError extends Error {
   constructor(readonly category: string) { super(category); this.name = 'MetaReadError'; }
 }
 
-/** Reads one WABA's pricing analytics (every page, bounded). Throws MetaReadError for a Meta error or timeout. */
-async function readWaba(wabaId: string, token: string, now: number, apiBase: string) {
+/**
+ * Reads one pricing analytics question (every page, bounded). `cutOff`: Meta had more pages than were read.
+ * Throws MetaReadError for a Meta error or timeout.
+ */
+export async function readPricingPages(url: string, token: string, apiBase: string) {
   const pages: AnalyticsPage[] = [];
   let currency: string | null = null;
-  let next: string | null = pricingAnalyticsUrl(wabaId, now, apiBase);
+  let next: string | null = url;
+  let cutOff = false;
   for (let n = 0; next && n < PAGE_CAP; n++) {
     let res: Response;
     try {
@@ -123,52 +142,75 @@ async function readWaba(wabaId: string, token: string, now: number, apiBase: str
     pages.push(page);
     const link = page.paging?.next;
     next = typeof link === 'string' && link.startsWith(`${apiBase}/`) ? link : null;
+    cutOff = typeof link === 'string' && (!next || n === PAGE_CAP - 1);
   }
-  return { currency, rows: pricingRows(pages) };
+  return { currency, pages, cutOff };
 }
 
 /** Upserts one WABA's rows (worker role, the workspace's scope). Idempotent. */
 export async function storeMessageCosts(accountId: string, wabaId: string, currency: string | null, rows: MessageCostRow[]): Promise<number> {
   if (!rows.length) return 0;
-  return withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`
+  return withTenant({ accountId, role: 'owner' }, (tx) => insertMessageCosts(tx, accountId, wabaId, currency, rows), getWorkerPrisma());
+}
+
+/** The upsert itself, inside the caller's worker transaction. */
+export function insertMessageCosts(tx: TenantTransaction, accountId: string, wabaId: string, currency: string | null, rows: MessageCostRow[]): Promise<number> {
+  return tx.$executeRaw`
     INSERT INTO whatsapp_message_costs (account_id, waba_id, day, category, pricing_type, country, volume, cost, currency)
     SELECT ${accountId}::uuid, ${wabaId}, x.day, x.category, x.pricing_type, x.country, x.volume, x.cost, ${currency}
     FROM jsonb_to_recordset(${JSON.stringify(rows.map((r) => ({
       day: r.day, category: r.category, pricing_type: r.pricingType, country: r.country, volume: r.volume, cost: r.cost,
     })))}::jsonb) AS x(day date, category text, pricing_type text, country text, volume bigint, cost numeric)
     ON CONFLICT (account_id, waba_id, day, category, pricing_type, country) DO UPDATE SET
-      volume = EXCLUDED.volume, cost = EXCLUDED.cost, currency = EXCLUDED.currency, synced_at = now()`, getWorkerPrisma());
+      volume = EXCLUDED.volume, cost = EXCLUDED.cost, currency = EXCLUDED.currency, synced_at = now()`;
 }
 
-/**
- * Sync one workspace: one connected number with a token per WABA (default number's WABA first).
- * Returns the WABAs read and skipped and the rows stored.
- */
-export async function runMessageCostSync(accountId: string, options: { now?: number; apiBase?: string } = {}) {
-  const now = options.now ?? Date.now();
+/** The workspace's numbers, and one connected number with a token per WABA (default number's WABA first). */
+export async function costSyncNumbers(accountId: string): Promise<{ numbers: SenderConfigRow[]; wabas: (SenderConfigRow & { waba_id: string })[] }> {
   const db = createAdminClient({ accountId, role: 'owner' });
   const { data, error } = await db.from('whatsapp_config').select('*').eq('account_id', accountId);
   if (error) throw new Error('Message cost sync number lookup failed');
   const seen = new Set<string>();
-  const wabas = orderNumbers((data ?? []) as SenderConfigRow[]).filter((row) => {
+  const numbers = orderNumbers((data ?? []) as SenderConfigRow[]);
+  const wabas = numbers.filter((row): row is SenderConfigRow & { waba_id: string } => {
     if (row.status !== 'connected' || !row.access_token || !row.waba_id || !/^\d{1,32}$/.test(row.waba_id) || seen.has(row.waba_id)) return false;
     seen.add(row.waba_id);
     return true;
   });
+  return { numbers, wabas };
+}
+
+/** The number's token, or a MetaReadError. */
+export function costSyncToken(row: SenderConfigRow): string {
+  try { return decrypt(row.access_token); } catch { throw new MetaReadError('token'); }
+}
+
+/**
+ * Sync one workspace: the last 35 days of each WABA. Returns the WABAs read and skipped and the rows stored.
+ */
+export async function runMessageCostSync(accountId: string, options: { now?: number; apiBase?: string } = {}) {
+  const now = options.now ?? Date.now();
+  const apiBase = options.apiBase ?? WHATSAPP_GRAPH_BASE;
+  const { numbers, wabas } = await costSyncNumbers(accountId);
+  const inWeeks = whatsappSpendReportEnabled() ? await import('./spend-sync') : null;
   let stored = 0, skipped = 0;
   for (const row of wabas) {
-    let read: Awaited<ReturnType<typeof readWaba>>;
+    let read: Awaited<ReturnType<typeof readPricingPages>>;
     try {
-      let token: string;
-      try { token = decrypt(row.access_token); } catch { throw new MetaReadError('token'); }
-      read = await readWaba(row.waba_id as string, token, now, options.apiBase ?? WHATSAPP_GRAPH_BASE);
+      const token = costSyncToken(row);
+      if (inWeeks) {
+        stored += await inWeeks.syncRecentDays({ accountId, wabaId: row.waba_id, token, now, apiBase }, numbers);
+        continue;
+      }
+      read = await readPricingPages(pricingAnalyticsUrl(row.waba_id, now, apiBase), token, apiBase);
     } catch (err) {
       if (!(err instanceof MetaReadError)) throw err;
       skipped++;
       console.warn('[message-costs] WABA skipped until tomorrow', { category: err.category });
       continue;
     }
-    stored += await storeMessageCosts(accountId, row.waba_id as string, read.currency, read.rows);
+    if (read.cutOff) console.warn('[message-costs] Meta had more figures than were read', { category: 'cut_off' });
+    stored += await storeMessageCosts(accountId, row.waba_id, read.currency, pricingRows(read.pages));
   }
   return { wabas: wabas.length, skipped, stored };
 }

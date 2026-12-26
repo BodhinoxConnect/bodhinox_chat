@@ -10,7 +10,9 @@
 import { NextResponse } from 'next/server';
 
 import { ForbiddenError, toErrorResponse } from '@/lib/auth/account';
+import { areaRole, requireAreaRole } from '@/lib/auth/custom-roles';
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
+import type { Area } from '@/lib/auth/route-areas';
 import { requireSession } from '@/lib/auth/session';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { requireFeature } from '@/lib/billing/entitlements';
@@ -91,10 +93,15 @@ export async function analyticsReport<T extends object>(
   report: (context: ReportContext) => Promise<T>,
   /** A plan feature the report needs (402 plan_limit without it). */
   feature?: Feature,
+  /** A second area the report's figures come from: a custom role needs `minimum` there too, and `role` is the lower of the two. */
+  alsoArea?: Area,
 ): Promise<NextResponse> {
   try {
     const session = await requireSession(request);
     if (!hasMinRole(session.role, minimum)) throw new ForbiddenError('Insufficient workspace role');
+    if (alsoArea) requireAreaRole(session, alsoArea, minimum);
+    const other = alsoArea ? areaRole(session, alsoArea) : null;
+    const role = other && !hasMinRole(other, session.role) ? other : session.role;
     const limit = await checkRateLimit(`analytics:${session.userId}`, ANALYTICS_RATE_LIMIT);
     if (!limit.success) return rateLimitResponse(limit);
     const params = new URL(request.url).searchParams;
@@ -103,7 +110,7 @@ export async function analyticsReport<T extends object>(
       async (tx, timezone) => {
         if (feature) await requireFeature(tx, session.accountId, feature);
         const range = parseRange(rangeInputFromSearchParams(params), timezone);
-        return { range: rangeSummary(range), ...(await report({ tx, accountId: session.accountId, range, params, role: session.role, userId: session.userId })) };
+        return { range: rangeSummary(range), ...(await report({ tx, accountId: session.accountId, range, params, role, userId: session.userId })) };
       },
     );
     return NextResponse.json(body, { headers: { 'Cache-Control': 'no-store' } });
