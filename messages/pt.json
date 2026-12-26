@@ -33640,5 +33640,51 @@
       "unreadMark": "Marcada como não lida para você",
       "starredEmpty": "Ainda não há mensagens com estrela"
     }
+  },
+  "MobileHandoff": {
+    "title": "Conectar anúncios do Facebook",
+    "body": "Isto conecta sua conta de anúncios e sua Página do Facebook ao espaço de trabalho {workspace}.",
+    "requestedBy": "Solicitado por {email}",
+    "safety": "Continue somente se você mesmo abriu esta página pelo aplicativo.",
+    "continue": "Continuar com o Facebook",
+    "waiting": "Conclua o login na janela do Facebook. Se ela não abriu, pressione o botão de novo.",
+    "connecting": "Conectando...",
+    "done": "Pronto. Feche esta página e volte ao aplicativo.",
+    "ended": "Este link não é mais válido.",
+    "endedHelp": "Volte ao aplicativo e pressione Conectar de novo.",
+    "errors": {
+      "cancelled": "O login no Facebook não foi concluído. Tente de novo.",
+      "sdk": "Não foi possível carregar o Facebook. Verifique sua conexão com a internet e tente de novo.",
+      "notAvailable": "Não é possível conectar anúncios neste espaço de trabalho. Feche esta página e volte ao aplicativo.",
+      "notAdmin": "Somente um administrador deste espaço de trabalho pode conectar anúncios.",
+      "alreadyConnected": "Os anúncios já estão conectados neste espaço de trabalho. Feche esta página e volte ao aplicativo.",
+      "rateLimited": "Muitas tentativas. Espere um pouco e tente de novo.",
+      "unclear": "Nenhuma resposta chegou, então seus anúncios talvez já estejam conectados. Volte ao aplicativo e verifique antes de tentar de novo.",
+      "generic": "Algo deu errado. Tente de novo."
+    },
+    "whatsapp": {
+      "title": "Conectar um número do WhatsApp",
+      "body": "Isto conecta seu número do WhatsApp ao espaço de trabalho {workspace}.",
+      "pinLabel": "PIN de duas etapas do número",
+      "pinHelp": "Somente se o número já tiver um: 6 dígitos. Se você deixar em branco, definimos um novo PIN e o mostramos uma única vez.",
+      "pinInvalid": "O PIN deve ter exatamente 6 dígitos.",
+      "pinRetry": "O número está salvo, então você não precisa do Facebook de novo. Se não souber o PIN, redefina-o no WhatsApp Manager.",
+      "finish": "Concluir conexão",
+      "newPin": "Guarde este PIN de duas etapas do seu número",
+      "newPinHelp": "Acabamos de defini-lo e ele aparece somente desta vez. Anote-o antes de fechar esta página: você vai precisar dele para migrar o número depois.",
+      "errors": {
+        "notAvailable": "Não é possível conectar um número do WhatsApp neste espaço de trabalho. Feche esta página e volte ao aplicativo.",
+        "numberLimit": "Este espaço de trabalho não pode ter mais números do WhatsApp. Feche esta página e volte ao aplicativo.",
+        "notAdmin": "Somente um administrador deste espaço de trabalho pode conectar um número do WhatsApp.",
+        "noNumber": "O Facebook não nos deu acesso a nenhum número. Conclua todas as etapas na janela do Facebook e tente de novo.",
+        "bizApp": "Este número é usado no app WhatsApp Business e não pode ser conectado aqui. Use um número que não esteja nesse app.",
+        "bizAppWebsite": "Este número é usado no app WhatsApp Business. Conecte-o pelo nosso site ou use um número que não esteja nesse app.",
+        "linkedElsewhere": "Este número ou a conta do WhatsApp Business dele já está conectado em outro espaço de trabalho.",
+        "notFinished": "O número está salvo, mas a Meta não concluiu a conexão. Tente de novo em alguns minutos.",
+        "pinMismatch": "Este número já tem seu próprio PIN de duas etapas. Digite esse PIN para concluir.",
+        "pinLocked": "Muitos PINs incorretos. Espere um pouco e digite o correto.",
+        "unclear": "Nenhuma resposta chegou, então o número talvez já esteja conectado. Volte ao aplicativo e verifique antes de tentar de novo. Se o número estiver conectado, um PIN de duas etapas pode ter sido definido; você pode redefini-lo no WhatsApp Manager."
+      }
+    }
   }
 }

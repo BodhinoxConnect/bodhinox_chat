@@ -8,11 +8,12 @@ const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
 const h = vi.hoisted(() => ({
   lacking: [] as string[], restrictions: [] as { role: string; permission: string }[],
-  config: null as Record<string, unknown> | null, settings: {} as Record<string, boolean>,
+  demo: false, config: null as Record<string, unknown> | null, settings: {} as Record<string, boolean>,
 }));
 
 vi.mock('@/lib/db/tenant', () => ({
-  withTenant: async (_ctx: unknown, fn: (tx: unknown) => unknown) => fn({ $queryRaw: async () => (h.config ? [h.config] : []) }),
+  withTenant: async (_ctx: unknown, fn: (tx: unknown) => unknown) => fn({ $queryRaw: async (query: TemplateStringsArray | { sql: string }) =>
+    ('sql' in query ? (h.config ? [h.config] : []) : [{ is_demo: h.demo }]) }),
 }));
 vi.mock('@/lib/billing/entitlements', () => ({
   getEntitlements: async () => ({ features: Object.fromEntries(FEATURES.map((f) => [f, !h.lacking.includes(f)])) }),
@@ -28,8 +29,12 @@ import { MOBILE_FEATURES, mobileConfig, mobileMinVersion, type MobileFeature } f
 
 /** Every switch the table reads, with the names each one turns off alone. */
 const SWITCHES: [Record<string, string>, MobileFeature[]][] = [
-  [{ META_ADS_ENABLED: 'true' }, ['ads', 'ad_leads']],
-  [{ META_ADS_LOGIN_CONFIG_ID: 'login-test' }, ['ads', 'ad_leads']],
+  [{ META_ADS_ENABLED: 'true' }, ['ads', 'ad_leads', 'handoff_meta_ads']],
+  [{ META_ADS_LOGIN_CONFIG_ID: 'login-test' }, ['ads', 'ad_leads', 'handoff_meta_ads']],
+  [{ MOBILE_HANDOFF_ENABLED: 'true' }, ['handoff_meta_ads', 'handoff_whatsapp_signup']],
+  [{ NEXT_PUBLIC_META_APP_ID: '1234' }, ['handoff_whatsapp_signup']],
+  [{ NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID: '5678' }, ['handoff_whatsapp_signup']],
+  [{ META_APP_SECRET: 'test-only-secret' }, ['ads', 'ad_leads', 'handoff_meta_ads', 'handoff_whatsapp_signup']],
   [{ KHAGA_SUPPORT_ENABLED: 'true' }, ['assistant', 'support', 'feedback']],
   [{ WHATSAPP_CONSENT_SETTINGS_ENABLED: 'true' }, ['opt_ins']],
   [{ CHAT_SOURCE_TRACKING_ENABLED: 'true' }, ['chat_links']],
@@ -45,7 +50,7 @@ const SWITCHES: [Record<string, string>, MobileFeature[]][] = [
 ];
 /** Names this server cannot do yet: false whatever is set. */
 const NOT_YET: MobileFeature[] = ['push', 'keyed_sends', 'keyed_schedule', 'bulk_consent', 'contact_source', 'import_history', 'quick_reply_media',
-  'display_name', 'usage_by_day', 'badge_apply', 'handoff_meta_ads', 'handoff_whatsapp_signup', 'handoff_integration',
+  'display_name', 'usage_by_day', 'badge_apply', 'handoff_integration',
   'ad_request_key', 'support_actions', 'sign_up', 'google_sign_in'];
 
 async function off(role: AccountRole = 'owner'): Promise<string[]> {
@@ -55,11 +60,13 @@ async function off(role: AccountRole = 'owner'): Promise<string[]> {
 
 beforeEach(() => {
   h.lacking = [];
+  h.demo = false;
   h.restrictions = [];
   h.config = { provider: 'openai', key_mode: 'own', is_active: true, has_key: true };
   h.settings = { summaries_enabled: true, suggestions_enabled: true, translation_enabled: true, rewrite_enabled: true };
   for (const [env] of SWITCHES) for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
   vi.stubEnv('META_APP_ID', 'app-test');
+  vi.stubEnv('META_APP_SECRET_PRIMARY', '');
   vi.stubEnv('AI_ENABLED', '');
   vi.stubEnv('KHAGA_SUPPORT_ACCOUNTS', '');
   vi.stubEnv('MOBILE_MIN_VERSION', '');
@@ -75,7 +82,7 @@ describe('mobileConfig', () => {
       'campaigns', 'templates', 'analytics', 'team', 'tags', 'attributes', 'chat_settings', 'campaign_settings', 'opt_ins', 'chat_links', 'plan_usage',
       'billing_details', 'allowed_addresses',
       'automations', 'ai_agent', 'assistant', 'create_image', 'payments', 'ads', 'ad_leads', 'integrations', 'connect_number', 'support', 'feedback', 'language',
-      'spam', 'whatsapp_block', 'hide_message', 'transcripts', 'collision', 'ai_rewrite', 'ai_assist', ...NOT_YET,
+      'spam', 'whatsapp_block', 'hide_message', 'transcripts', 'collision', 'ai_rewrite', 'ai_assist', 'handoff_meta_ads', 'handoff_whatsapp_signup', ...NOT_YET,
     ].sort());
     expect(Object.values(body.features).every((v) => typeof v === 'boolean')).toBe(true);
     expect(NOT_YET.filter((name) => body.features[name])).toEqual([]);
@@ -95,18 +102,34 @@ describe('mobileConfig', () => {
 
   it.each<[Feature, MobileFeature[]]>([
     // Campaigns, ads and the AI agent can still be read (and a campaign cancelled) without the feature.
-    ['broadcasts', []], ['meta_ads', []], ['ai_assistant', ['ai_assist', 'ai_rewrite', 'create_image']],
+    ['broadcasts', []], ['meta_ads', ['handoff_meta_ads']], ['ai_assistant', ['ai_assist', 'ai_rewrite', 'create_image']],
   ])('a plan without %s turns off only what does nothing without it', async (feature, names) => {
     h.lacking = [feature];
     expect(await off()).toEqual(names);
   });
 
   it('follows the member\'s role', async () => {
-    const adminOnly = ['billing_details', 'campaign_settings', 'connect_number', 'needs_review'];
+    const adminOnly = ['billing_details', 'campaign_settings', 'connect_number', 'handoff_meta_ads', 'handoff_whatsapp_signup', 'needs_review'];
     const agentOnly = ['ai_assist', 'ai_rewrite', 'chat_links', 'create_image', 'hide_message', 'import_contacts', 'payments', 'whatsapp_block'];
     expect(await off('admin')).toEqual(['allowed_addresses']);
     expect(await off('agent')).toEqual([...adminOnly, 'allowed_addresses'].sort());
     expect(await off('viewer')).toEqual([...adminOnly, ...agentOnly, 'allowed_addresses'].sort());
+  });
+
+  it('the practice workspace never connects ads or a number', async () => {
+    h.demo = true;
+    expect(await off()).toEqual(['handoff_meta_ads', 'handoff_whatsapp_signup']);
+  });
+
+  it('judges a hand-off by the custom role\'s level for what is connected', async () => {
+    const handoffs = async (access: Record<string, 'none' | 'agent' | 'admin'>) => {
+      const { features } = await mobileConfig({ accountId: ACCOUNT, userId: USER, role: 'viewer',
+        customRole: { id: 'r', name: 'R', baseRole: 'admin', access, restricted: [] } });
+      return MOBILE_FEATURES.filter((name) => name.startsWith('handoff_') && features[name]);
+    };
+    expect(await handoffs({})).toEqual([]);
+    expect(await handoffs({ ads: 'admin', channels: 'none' })).toEqual(['handoff_meta_ads']);
+    expect(await handoffs({ ads: 'agent', channels: 'admin' })).toEqual(['handoff_whatsapp_signup']);
   });
 
   it('follows a permission taken away from the role, and only that role', async () => {
