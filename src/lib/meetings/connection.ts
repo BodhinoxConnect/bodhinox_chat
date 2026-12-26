@@ -128,6 +128,8 @@ export interface ZoomOAuthState {
   expiresAt: number;
   /** PKCE code_verifier (the cookie is httpOnly, path-scoped and signed). */
   verifier: string;
+  /** Set when the sign-in was started on the phone app's hand-off page (src/lib/mobile/handoff-callback.ts). */
+  handoffId?: string;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -140,7 +142,7 @@ function safeEqualText(a: string, b: string): boolean {
 }
 
 export function signZoomState(secret: string, state: ZoomOAuthState): string {
-  const body = Buffer.from(JSON.stringify({ n: state.nonce, a: state.accountId, u: state.userId, e: state.expiresAt, v: state.verifier }))
+  const body = Buffer.from(JSON.stringify({ n: state.nonce, a: state.accountId, u: state.userId, e: state.expiresAt, v: state.verifier, h: state.handoffId }))
     .toString('base64url');
   return `${body}.${sign(secret, body)}`;
 }
@@ -155,9 +157,11 @@ export function readZoomState(secret: string, cookie: string | null | undefined)
     const state: ZoomOAuthState = {
       nonce: String(raw.n ?? ''), accountId: String(raw.a ?? ''), userId: String(raw.u ?? ''), expiresAt: Number(raw.e),
       verifier: String(raw.v ?? ''),
+      ...(raw.h === undefined ? {} : { handoffId: String(raw.h) }),
     };
     if (!/^[A-Za-z0-9_-]{16,64}$/.test(state.nonce) || !UUID.test(state.accountId) || !UUID.test(state.userId)
-      || !Number.isFinite(state.expiresAt) || !/^[A-Za-z0-9_-]{43,128}$/.test(state.verifier)) return null;
+      || !Number.isFinite(state.expiresAt) || !/^[A-Za-z0-9_-]{43,128}$/.test(state.verifier)
+      || (state.handoffId !== undefined && !UUID.test(state.handoffId))) return null;
     return state;
   } catch {
     return null;
@@ -168,7 +172,7 @@ export const pkceChallenge = (verifier: string) => createHash('sha256').update(v
 const redirectUri = () => `${appOrigin()}${ZOOM_CALLBACK_PATH}`;
 
 /** Starts the admin-managed authorization: the Zoom authorize URL and the signed state cookie value (PKCE S256). */
-export async function startZoomConnect(actor: MeetingActor): Promise<{ authorizeUrl: string; cookie: string }> {
+export async function startZoomConnect(actor: MeetingActor, handoffId?: string): Promise<{ authorizeUrl: string; cookie: string }> {
   const config = requireConfig();
   await requireEntitled(actor.accountId);
   const nonce = randomBytes(24).toString('base64url');
@@ -181,7 +185,7 @@ export async function startZoomConnect(actor: MeetingActor): Promise<{ authorize
   url.searchParams.set('code_challenge', pkceChallenge(verifier));
   url.searchParams.set('code_challenge_method', 'S256');
   const cookie = signZoomState(config.clientSecret, {
-    nonce, accountId: actor.accountId, userId: actor.userId, expiresAt: Date.now() + ZOOM_STATE_TTL_MS, verifier,
+    nonce, accountId: actor.accountId, userId: actor.userId, expiresAt: Date.now() + ZOOM_STATE_TTL_MS, verifier, handoffId,
   });
   return { authorizeUrl: url.toString(), cookie };
 }

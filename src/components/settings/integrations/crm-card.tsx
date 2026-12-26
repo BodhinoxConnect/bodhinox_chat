@@ -25,7 +25,8 @@ import { CrmBackfillSheet } from './crm-backfill';
 import { CrmDisplayFieldsSheet } from './crm-display-fields';
 import { CrmFieldMapSheet } from './crm-field-map';
 import { CrmKeyForm } from './crm-key-form';
-import { CrmSalesforceOptions, salesforceOptionsOf } from './crm-salesforce-options';
+import { CrmSalesforceOptions } from './crm-salesforce-options';
+import { salesforceOptionsOf } from '@/lib/integrations/crm/salesforce/choices';
 import { CrmSyncLogSheet } from './crm-sync-log';
 
 /** The CRMs to show, or null: switched off with nothing stored (404), or any error. */

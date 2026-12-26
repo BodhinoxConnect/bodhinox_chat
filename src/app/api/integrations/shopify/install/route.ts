@@ -9,7 +9,7 @@ import { appOrigin } from '@/lib/auth/csrf';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 import { shopifyConfig } from '@/lib/integrations/shopify/config';
 import {
-  buildInstallUrl, newStateNonce, normalizeShopDomain, signState, STATE_COOKIE, STATE_COOKIE_PATH, STATE_TTL_MS,
+  normalizeShopDomain, startInstall, STATE_COOKIE, STATE_COOKIE_PATH, STATE_TTL_MS,
 } from '@/lib/integrations/shopify/oauth';
 
 export const runtime = 'nodejs';
@@ -26,11 +26,9 @@ export async function POST(request: Request) {
     const shop = normalizeShopDomain(body?.shop);
     if (!shop) return NextResponse.json({ error: 'invalid_shop' }, { status: 400, headers });
     const origin = appOrigin();
-    const nonce = newStateNonce();
-    const expiresAt = Date.now() + STATE_TTL_MS;
-    const url = buildInstallUrl({ config, shop, redirectUri: `${origin}/api/integrations/shopify/callback`, state: nonce });
+    const { url, cookie } = startInstall({ config, shop, origin, accountId: ctx.accountId, userId: ctx.userId });
     const response = NextResponse.json({ url }, { headers });
-    response.cookies.set(STATE_COOKIE, signState(config.apiSecret, { nonce, shop, accountId: ctx.accountId, userId: ctx.userId, expiresAt }), {
+    response.cookies.set(STATE_COOKIE, cookie, {
       httpOnly: true,
       secure: origin.startsWith('https:'),
       // The callback is a top-level navigation from Shopify, which Lax allows.

@@ -109,12 +109,12 @@ function availableAdapter(provider: CrmProvider): CrmAdapter {
 }
 
 /** The provider's sign-in address and the signed cookie its answer is checked against. `input`: the choices made before signing in, unchecked. */
-export function startCrmConnect(actor: CrmActor, provider: CrmProvider, input?: unknown): { url: string; cookie: string } {
+export function startCrmConnect(actor: CrmActor, provider: CrmProvider, input?: unknown, handoffId?: string): { url: string; cookie: string } {
   const adapter = availableAdapter(provider);
   if (!adapter.authorizeUrl || !adapter.redirectUri) throw new CrmRequestError('not_enabled');
   let options: Record<string, string> | undefined;
   try { options = adapter.parseConnectOptions?.(input); } catch (error) { throw connectError(error); }
-  const state = { ...newCrmState({ accountId: actor.accountId, userId: actor.userId, sessionId: actor.sessionId, provider }), ...(options ? { options } : {}) };
+  const state = { ...newCrmState({ accountId: actor.accountId, userId: actor.userId, sessionId: actor.sessionId, provider }), ...(options ? { options } : {}), handoffId };
   return {
     url: adapter.authorizeUrl({ state: state.nonce, codeChallenge: pkceChallenge(state.verifier), redirectUri: adapter.redirectUri(), options: options ?? {} }),
     cookie: signCrmState(adapter.stateSecret(), state),
