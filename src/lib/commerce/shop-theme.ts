@@ -14,6 +14,7 @@
  */
 import { requireFeature } from '@/lib/billing/entitlements';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { shopSmsCodesEnabled } from '@/lib/sms/config';
 import { mediaObjectUrl } from '@/lib/storage/client';
 import { collectionProductIds, MAX_COLLECTIONS } from './catalogue/collections';
 import { readStoredRules, type CollectionKind, type CollectionMatch, type CollectionSort } from './catalogue/collection-rules';
@@ -77,7 +78,7 @@ export interface ThemeEditorView {
     offerRules?: OfferRule[];
     /** Whether the shop takes cash on delivery, and its fee. A product can still refuse it. */
     cod?: ShopCod;
-    /** Buyers can sign in: the WhatsApp number and the code message are set. */
+    /** Buyers can sign in: the way their code is sent is set up. */
     otp: boolean;
   };
 }
@@ -89,7 +90,7 @@ export interface Row {
 
 async function loadRow(tx: TenantTransaction, accountId: string, lock = false): Promise<Row | null> {
   const rows = await tx.$queryRawUnsafe<Row[]>(`SELECT handle, template, theme, document, draft, draft_version, published_at, whatsapp_phone,
-      otp_template_id IS NOT NULL AND whatsapp_config_id IS NOT NULL AS otp
+      (otp_template_id IS NOT NULL AND whatsapp_config_id IS NOT NULL)${shopSmsCodesEnabled() ? ' OR otp_sms_template_id IS NOT NULL' : ''} AS otp
     FROM shop_storefronts WHERE account_id=$1::uuid${lock ? ' FOR UPDATE' : ''}`, accountId);
   return rows[0] ?? null;
 }

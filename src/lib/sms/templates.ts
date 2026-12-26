@@ -164,6 +164,25 @@ export async function saveSmsTemplate(actor: SmsActor, id: string | null, body: 
   }));
 }
 
+/**
+ * v2.3-c: the variable that takes the code when this template can carry a buyer's one-time code, else null: marked as a code template, live, tested as it
+ * is now, and with that one variable.
+ */
+export async function smsCodeVariable(tx: TenantTransaction, accountId: string, templateId: string): Promise<string | null> {
+  const [row] = await tx.$queryRaw<{ variables: SmsVariable[] }[]>`SELECT variables FROM sms_templates WHERE account_id=${accountId}::uuid AND id=${templateId}::uuid
+    AND is_code AND category<>'promotional' AND archived_at IS NULL AND tested_at IS NOT NULL`;
+  return codeVariableOf(row?.variables);
+}
+const codeVariableOf = (variables: SmsVariable[] | undefined): string | null =>
+  (variables?.length === 1 && ['numeric', 'alphanumeric'].includes(variables[0].tag) ? variables[0].name : null);
+/** The templates smsCodeVariable accepts, for the shop's picker. */
+export async function listSmsCodeTemplates(tx: TenantTransaction, accountId: string): Promise<{ id: string; name: string; header: string }[]> {
+  const rows = await tx.$queryRaw<{ id: string; name: string; header: string; variables: SmsVariable[] }[]>`
+    SELECT t.id::text AS id, t.name, s.header, t.variables FROM sms_templates t JOIN sms_senders s ON s.account_id=t.account_id AND s.id=t.sender_id
+    WHERE t.account_id=${accountId}::uuid AND t.is_code AND t.category<>'promotional' AND t.archived_at IS NULL AND t.tested_at IS NOT NULL ORDER BY lower(t.name), t.id LIMIT 100`;
+  return rows.filter((row) => codeVariableOf(row.variables)).map(({ id, name, header }) => ({ id, name, header }));
+}
+
 /** Archives a template for good (add it again to use it again): nothing is sent with it from now on. */
 export async function archiveSmsTemplate(actor: SmsActor, id: string): Promise<void> {
   const { accountId, userId } = actor;

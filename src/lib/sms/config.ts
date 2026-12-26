@@ -26,6 +26,12 @@ export function smsCampaignsUiEnabled(): boolean {
   return process.env.NEXT_PUBLIC_SMS_CAMPAIGNS_ENABLED === 'true';
 }
 
+/** v2.3-c: buyers' checkout and sign-in codes by SMS, from the shop's own connection (web). Needs SMS_ENABLED too. Off: a saved SMS template is ignored
+ * and codes go on WhatsApp, as before. */
+export function shopSmsCodesEnabled(env: Env = process.env): boolean {
+  return smsEnabled(env) && env.SHOP_SMS_CODE_ENABLED === 'true';
+}
+
 /** After an opt-out nobody may opt the person in again for so long. */
 export const SMS_OPT_OUT_LOCK_DAYS = 90;
 

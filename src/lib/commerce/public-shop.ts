@@ -14,8 +14,9 @@
  * contact, by one of two paths, and both end in an ordinary storefront
  * session (storefront.ts), so pricing, stock holds, coupons, COD and
  * Razorpay are unchanged:
- * - a WhatsApp one-time code sent with the shop's approved authentication
- *   template (shop_otp_challenges; only an HMAC of the code is stored), or
+ * - a one-time code sent on WhatsApp with the shop's approved authentication
+ *   template, or by SMS with its DLT code template (v2.3-c, SHOP_SMS_CODE_ENABLED)
+ *   (shop_otp_challenges; only an HMAC of the code is stored), or
  * - "Order on WhatsApp": the cart is saved under a six-character code
  *   (shop_cart_codes) and the buyer sends "ORDER <CODE>" to the shop's
  *   number; the inbound job claims it for the sender and replies with the
@@ -39,6 +40,11 @@ import { getAuthPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { JobHeldError } from '@/lib/jobs/queue';
+import { shopSmsCodesEnabled } from '@/lib/sms/config';
+import { contactIndianMobile } from '@/lib/sms/render';
+import { sendSms } from '@/lib/sms/send';
+import { smsCodeVariable } from '@/lib/sms/templates';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError, sendTemplateMessage } from '@/lib/whatsapp/meta-api';
 import { getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
@@ -145,7 +151,8 @@ export interface PublicShop {
   bannerUrl: string | null;
   /** wa.me digits for the chat button, when the shop set its number. */
   whatsappPhone: string | null;
-  ordering: { otp: boolean; whatsapp: boolean };
+  /** otpBySms (v2.3-c): the code comes by SMS, not on WhatsApp. */
+  ordering: { otp: boolean; whatsapp: boolean; otpBySms?: true };
   /** Checkout configured and on: the cart can be ordered. */
   checkoutOpen: boolean;
   /** Top menu, footer and which store pages exist (theme editor, Phase 2). */
@@ -176,17 +183,20 @@ export type { PublicProduct } from './shop-products';
 
 interface StorefrontRow {
   handle: string; template: string; theme: unknown; whatsapp_config_id: string | null; whatsapp_phone: string | null;
-  otp_template_id: string | null; document: unknown;
+  otp_template_id: string | null; otp_sms_template_id: string | null; document: unknown;
 }
 
 async function loadStorefrontRow(tx: TenantTransaction, accountId: string): Promise<StorefrontRow | null> {
   const [row] = await tx.$queryRaw<StorefrontRow[]>`
     SELECT handle, template, theme, whatsapp_config_id::text AS whatsapp_config_id, whatsapp_phone, otp_template_id::text AS otp_template_id,
-      document
+      otp_sms_template_id::text AS otp_sms_template_id, document
     FROM shop_storefronts WHERE account_id=${accountId}::uuid`;
   const draft = row && previewIn(tx);
   return draft ? { ...row, template: draft.template, theme: draft.theme, document: contentOf(draft) } : row ?? null;
 }
+
+/** v2.3-c: the DLT template by which this shop's codes go as SMS; null: on WhatsApp. */
+const smsCodeTemplate = (row: StorefrontRow): string | null => (shopSmsCodesEnabled() ? row.otp_sms_template_id : null);
 
 /** A product image of this shop as its public URL (the one image URL helper module: shop-images.ts). */
 const publicImage = (handle: string): ImageUrlStrategy => (image) => shopImageUrl(handle, image.id);
@@ -221,7 +231,8 @@ export async function loadPublicShopWithContent(tx: TenantTransaction, accountId
     pricesIncludeTax: settings?.prices_include_tax ?? true, theme,
     logoUrl: themeImageUrl(row.handle, theme.logo), bannerUrl: themeImageUrl(row.handle, theme.banner),
     whatsappPhone: row.whatsapp_phone,
-    ordering: { otp: !!row.otp_template_id && !!row.whatsapp_config_id, whatsapp: !!row.whatsapp_phone && !!row.whatsapp_config_id },
+    ordering: { otp: !!smsCodeTemplate(row) || (!!row.otp_template_id && !!row.whatsapp_config_id), whatsapp: !!row.whatsapp_phone && !!row.whatsapp_config_id,
+      ...(smsCodeTemplate(row) && { otpBySms: true as const }) },
     checkoutOpen: !!settings?.checkout_enabled,
     menu: shownLinks(content.menu, content.customPages), footer: shownFooter(content.footer, content.customPages), pages: pagesOn(content), modules: content.modules,
     timeZone: await workspaceTimezone(tx, accountId),
@@ -975,7 +986,7 @@ export function enforceShopLimit(kind: keyof typeof PUBLIC_SHOP_LIMITS, identity
 }
 
 // ---------------------------------------------------------------------------
-// WhatsApp one-time code
+// One-time code, on WhatsApp or by SMS
 
 export const OTP = { digits: 6, ttlMinutes: 10, maxAttempts: 5 } as const;
 
@@ -1001,10 +1012,21 @@ export function normaliseBuyerPhone(value: unknown): string | null {
   return digits && /^[1-9][0-9]{7,14}$/.test(digits) ? `+${digits}` : null;
 }
 
-interface OtpSender { phoneNumberId: string; accessTokenEnc: string; template: MessageTemplate; language: string }
+type OtpSender = { by: 'whatsapp'; phoneNumberId: string; accessTokenEnc: string; template: MessageTemplate; language: string }
+  | { by: 'sms'; templateId: string; variable: string };
 
-/** The approved authentication template on the shop's number, ready to send, or a StoreError. */
-async function loadOtpSender(tx: TenantTransaction, accountId: string, row: StorefrontRow): Promise<OtpSender> {
+/**
+ * The approved authentication template on the shop's number, ready to send, or a StoreError. With an SMS code template: that one, for an Indian
+ * mobile number only; the workspace's plan, connection and daily limit are sendSms's own checks.
+ */
+async function loadOtpSender(tx: TenantTransaction, accountId: string, row: StorefrontRow, phone: string): Promise<OtpSender> {
+  const smsTemplate = smsCodeTemplate(row);
+  if (smsTemplate) {
+    const variable = await smsCodeVariable(tx, accountId, smsTemplate);
+    if (!variable) throw new StoreError('otp_unavailable');
+    if (!contactIndianMobile(phone.slice(1))) throw new StoreError('invalid', { field: 'phone' });
+    return { by: 'sms', templateId: smsTemplate, variable };
+  }
   if (!row.otp_template_id || !row.whatsapp_config_id) throw new StoreError('otp_unavailable');
   let config;
   try {
@@ -1023,7 +1045,7 @@ async function loadOtpSender(tx: TenantTransaction, accountId: string, row: Stor
   } catch {
     throw new StoreError('otp_unavailable');
   }
-  return { phoneNumberId: config.phone_number_id, accessTokenEnc: config.access_token, template, language: template.language ?? 'en_US' };
+  return { by: 'whatsapp', phoneNumberId: config.phone_number_id, accessTokenEnc: config.access_token, template, language: template.language ?? 'en_US' };
 }
 
 /** The shop is open for an order: a storefront row, checkout configured and on. */
@@ -1034,6 +1056,7 @@ export async function openShopRow(tx: TenantTransaction, accountId: string): Pro
   return row;
 }
 
+export interface OtpStarted { challengeId: string; expiresAt: string; bySms?: true }
 export interface OtpStartInput { phone: unknown; cart: unknown; clientIp: string; /** The referral code the buyer's link carried (store plan Phase 8, batch 6); unknown codes are ignored. */ ref?: unknown }
 
 /**
@@ -1044,35 +1067,35 @@ export interface OtpStartInput { phone: unknown; cart: unknown; clientIp: string
 export type OtpPurpose = 'checkout' | 'sign_in';
 
 /**
- * Send a one-time code to the buyer's WhatsApp for this cart. Returns the
- * challenge id the page sends back with the code. Refusals: invalid
+ * Send a one-time code to the buyer's phone for this cart. Returns the
+ * challenge id the page sends back with the code (bySms: it went by SMS). Refusals: invalid
  * (phone), invalid_cart, variant_unavailable, otp_unavailable, checkout_disabled,
  * store_not_configured, too_many (AuthError 429), send_failed, send_uncertain.
  */
-export async function startOtp(handle: string, input: OtpStartInput): Promise<{ challengeId: string; expiresAt: string } | null> {
+export async function startOtp(handle: string, input: OtpStartInput): Promise<OtpStarted | null> {
   const phone = normaliseBuyerPhone(input.phone);
   if (!phone) throw new StoreError('invalid', { field: 'phone' });
   return sendOtp(handle, { phone, lines: parseCartLines(input.cart), purpose: 'checkout', clientIp: input.clientIp, ref: input.ref });
 }
 
 /**
- * The one send path for every code: the same template, limits per IP and per
+ * The one send path for every code: the same sender, limits per IP and per
  * number, and outbound intent. A checkout code needs the shop open for orders
  * and a sellable cart; a sign-in code (no cart) needs only the shop itself.
  */
 export async function sendOtp(handle: string, input: { phone: string; lines: CartLine[]; purpose: OtpPurpose; clientIp: string; ref?: unknown }):
-  Promise<{ challengeId: string; expiresAt: string } | null> {
+  Promise<OtpStarted | null> {
   const { phone, lines, purpose } = input;
   const accountId = await resolvePublicShop(handle);
   if (!accountId) return null;
   await enforceShopLimit('otpStartIp', input.clientIp);
   const code = newOtpCode();
-  let prepared: { challengeId: string; expiresAt: Date; sender: OtpSender };
+  let prepared: { challengeId: string; expiresAt: Date; sender: OtpSender; smsId?: string };
   try {
     prepared = await inShopTenant(accountId, async (tx) => {
       const row = purpose === 'checkout' ? await openShopRow(tx, accountId) : await loadStorefrontRow(tx, accountId);
       if (!row) throw new StoreError('not_found');
-      const sender = await loadOtpSender(tx, accountId, row);
+      const sender = await loadOtpSender(tx, accountId, row, phone);
       if (purpose === 'checkout') await assertSellable(tx, accountId, lines);
       // Per number, after every other check, so a closed shop never spends the buyer's allowance.
       await enforceShopLimit('otpStartPhone', `${accountId}:${phone}`);
@@ -1083,15 +1106,24 @@ export async function sendOtp(handle: string, input: { phone: string; lines: Car
         VALUES(${challengeId}::uuid,${accountId}::uuid,${phone},${otpHash(challengeId, code)},${cartJson(lines)}::jsonb,${purpose},
           now() + make_interval(mins => ${OTP.ttlMinutes}),${referralId}::uuid)
         RETURNING expires_at`;
-      return { challengeId, expiresAt: inserted.expires_at, sender };
+      // The SMS log's row, under the challenge's own send key: never the number, the code or the text.
+      const [sms] = sender.by === 'sms' ? await tx.$queryRaw<{ id: string }[]>`
+        INSERT INTO sms_messages(account_id,template_id,source,source_ref,intent_key)
+        VALUES(${accountId}::uuid,${sender.templateId}::uuid,'shop_code',${challengeId}::uuid,${otpIntentKey(challengeId)}) RETURNING id::text AS id` : [];
+      return { challengeId, expiresAt: inserted.expires_at, sender, smsId: sms?.id };
     });
   } catch (error) {
     if (isShopHidden(error)) return null;
     throw error;
   }
   const { sender } = prepared;
+  const started = { challengeId: prepared.challengeId, expiresAt: prepared.expiresAt.toISOString() };
+  if (sender.by === 'sms') {
+    await sendOtpSms(accountId, prepared.smsId!, phone, { [sender.variable]: code });
+    return { ...started, bySms: true };
+  }
   try {
-    await dispatchOnce(accountId, `shop-otp:${prepared.challengeId}`, () => sendTemplateMessage({
+    await dispatchOnce(accountId, otpIntentKey(prepared.challengeId), () => sendTemplateMessage({
       phoneNumberId: sender.phoneNumberId, accessToken: decrypt(sender.accessTokenEnc), to: phone.slice(1),
       templateName: sender.template.name, language: sender.language, template: sender.template, messageParams: { authCode: code },
     }));
@@ -1100,7 +1132,26 @@ export async function sendOtp(handle: string, input: { phone: string; lines: Car
     if (error instanceof MetaApiError) throw new StoreError('send_failed');
     throw error;
   }
-  return { challengeId: prepared.challengeId, expiresAt: prepared.expiresAt.toISOString() };
+  return started;
+}
+
+/** The dispatchOnce key of a code: one message for each challenge, whichever way it goes. */
+const otpIntentKey = (challengeId: string) => `shop-otp:${challengeId}`;
+
+/** Sends the row's SMS through sendSms (its checks, its one call inside dispatchOnce, its log). One turn: nothing tries again by itself. */
+async function sendOtpSms(accountId: string, messageId: string, phone: string, values: Record<string, string>): Promise<void> {
+  let status;
+  try {
+    status = await sendSms({ accountId, messageId, to: phone.slice(1), values, customerValues: [] }, { attempts: 1, maxAttempts: 1 });
+  } catch (error) {
+    if (error instanceof UncertainDispatchError) throw new StoreError('send_uncertain');
+    // Held: the template was changed a moment ago and waits for a new test.
+    if (error instanceof JobHeldError) throw new StoreError('otp_unavailable');
+    throw error;
+  }
+  // Skipped: SMS is off, not in the plan, not connected, or over the workspace's daily limit.
+  if (status === 'skipped') throw new StoreError('otp_unavailable');
+  if (status === 'failed' || status === null) throw new StoreError('send_failed');
 }
 
 export interface OtpVerifyInput { challengeId: unknown; code: unknown; clientIp: string }
