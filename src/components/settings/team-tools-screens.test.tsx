@@ -267,9 +267,9 @@ describe('an invite by email (202)', () => {
     expect(result(view)).toBeUndefined();
     expect(by(drawn(view), 'invite-email')!.props.value).toBe('');
   });
-  it.each([
+  it.each<[string, () => Response | null, number]>([
     ['made', () => made({ sent: true }), 1], ['refused', () => json({ error: 'x', code: 'invalid_email' }, 400), 0], ['failed', () => json({ error: 'x' }, 500), 0], ['lost', () => null, 0],
-  ] as const)('an answer that comes after the window was closed changes nothing in the next one (%s)', async (_name, response, created) => {
+  ])('an answer that comes after the window was closed changes nothing in the next one (%s)', async (_name, response, created) => {
     let answer: (value: Response) => void = () => {}, lose: (error: Error) => void = () => {};
     h.authFetch.mockImplementation(() => new Promise((resolve, reject) => { answer = resolve; lose = reject; }));
     const onCreated = vi.fn();
