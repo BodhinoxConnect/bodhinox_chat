@@ -5,7 +5,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
-  cells: [] as unknown[], at: 0, fetch: vi.fn(), checkout: vi.fn(), toast: vi.fn(), draft: null as null | { dirty: boolean; save: () => Promise<void> }, calls: true,
+  cells: [] as unknown[], formatted: [] as unknown[], at: 0, fetch: vi.fn(), checkout: vi.fn(), toast: vi.fn(), draft: null as null | { dirty: boolean; save: () => Promise<void> }, calls: true,
 }));
 vi.mock('react', async (original) => {
   const react = await original<typeof import('react')>();
@@ -29,7 +29,7 @@ vi.mock('./razorpay-checkout', () => ({ openCheckout: h.checkout }));
 vi.mock('../settings-draft', () => ({ useSettingsDraft: (_: string, draft: typeof h.draft) => { h.draft = draft; } }));
 vi.mock('@/hooks/use-can', () => ({ useCan: () => h.calls }));
 vi.mock('@/hooks/use-area', () => ({ useAreaAccess: () => ({ isOpen: () => h.calls }) }));
-vi.mock('@/hooks/use-workspace-time', () => ({ useWorkspaceTime: () => ({ formatWith: () => 'then' }) }));
+vi.mock('@/hooks/use-workspace-time', () => ({ useWorkspaceTime: () => ({ formatWith: (...asked: unknown[]) => { h.formatted.push(asked); return 'then'; } }) }));
 
 import { InlineError } from '@/components/ui/inline-error';
 import { computeGst, GST_RATE_BPS } from '@/lib/billing/gst';
@@ -247,6 +247,16 @@ describe('the screen', () => {
     other.find(InlineError)!.onRetry();
     await settle();
     expect(h.fetch.mock.calls.map(([url]) => url)).toEqual(['/api/voice/wallet/entries', '/api/voice/wallet/entries']);
+  });
+
+  it('names the number and the month of a monthly price', async () => {
+    const entry = { id: '9', kind: 'rent', amount_paise: -5_000, seconds: null, at: '2026-01-05T10:00:00.000Z', call_id: null, last4: '0042', month: '2026-01-01' };
+    h.fetch.mockResolvedValueOnce(answer({ entries: [entry, { ...entry, id: '8', last4: null }], next: null }));
+    const history = mount(History, { version: 'a' });
+    history.render();
+    await settle();
+    expect(history.render().filter((e) => e.type === 'bdi').map((e) => e.props.children)).toContain('0042');
+    expect(h.formatted).toContainEqual(['2026-01-01T12:00:00Z', { month: 'long', year: 'numeric' }]);
   });
 
   it('has no link to a page that a role with billing only cannot open', async () => {

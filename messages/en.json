@@ -34439,7 +34439,7 @@
         "dispatch_failed": "The test call could not be started.",
         "no_balance": "The calling balance was too low, so the call was not answered.",
         "spend_cap": "The spending limit was reached, so the call was not answered.",
-        "rent_due": "The monthly price of the phone number was not paid: callers hear the message instead of the AI until it is.",
+        "rent_due": "The monthly price of the phone number was not paid, so the AI did not answer the call.",
         "technical": "The call ended for a technical reason."
       },
       "noReview": "You do not have permission to hear or read this call.",

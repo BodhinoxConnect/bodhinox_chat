@@ -48,6 +48,9 @@ export interface WalletEntry {
   at: string;
   /** Null for a call that was deleted. */
   call_id: string | null;
+  /** Of a phone number's monthly price (ca3-b): the number's last 4 digits, null when it was deleted, and the first day of the month. */
+  last4: string | null;
+  month: string | null;
 }
 
 export interface WalletEntriesPage {
@@ -89,8 +92,10 @@ export const getWallet = (ctx: Member): Promise<WalletView | null> => withTenant
 export const walletEntries = (ctx: Member, before: string | null): Promise<WalletEntriesPage | null> => withTenant(ctx, async (tx) => {
   if (!(await readWallet(tx, ctx.accountId))) return null;
   const rows = await tx.$queryRaw<(Omit<WalletEntry, 'amount_paise' | 'at'> & { amount_paise: bigint; at: Date })[]>`
-    SELECT l.seq::text AS id, l.kind, l.amount_paise, l.seconds, COALESCE(c.started_at, l.created_at) AS at, c.id::text AS call_id
+    SELECT l.seq::text AS id, l.kind, l.amount_paise, l.seconds, COALESCE(c.started_at, l.created_at) AS at, c.id::text AS call_id,
+      right(v.phone_number, 4) AS last4, l.period_start::text AS month
     FROM voice_wallet_ledger l LEFT JOIN voice_calls c ON c.account_id = l.account_id AND c.id = l.call_id
+      LEFT JOIN voice_lines v ON v.account_id = l.account_id AND v.id = l.line_id
     WHERE l.account_id = ${ctx.accountId}::uuid AND (${before}::bigint IS NULL OR l.seq < ${before}::bigint)
     ORDER BY l.seq DESC LIMIT ${ENTRIES_PAGE + 1}`;
   const entries = rows.slice(0, ENTRIES_PAGE).map((row) => ({ ...row, amount_paise: Number(row.amount_paise), at: row.at.toISOString() }));

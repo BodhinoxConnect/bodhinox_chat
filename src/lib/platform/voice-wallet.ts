@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { AuthError } from '@/lib/auth/errors';
 import { checkTopupWithRazorpay, TOPUP_RUPEES, TopupError } from '@/lib/billing/voice-topups';
 import { voiceWalletEnabled } from '@/lib/voice/flag';
+import { queueRent } from '@/lib/voice/wallet/rent';
 import type { PlatformAdmin, PlatformVoicePrices, PlatformVoiceUsageDay, PlatformVoiceWallet, VoiceTopupCheck, VoiceWalletChange } from '@/types/platform';
 import { recordPlatformAudit } from './audit';
 import { platformVoicePrices, platformVoicePriceSet, platformVoiceUsage, platformVoiceWallet, platformVoiceWalletEntry } from './db';
@@ -69,9 +70,17 @@ export async function changeVoiceWallet(admin: PlatformAdmin, accountId: string,
   Promise<VoiceWalletChange | VoiceTopupCheck> {
   const input = parse(walletSchema, body);
   if (input.action === 'credit' && input.paise > CREDIT_MAX_PAISE) throw new AuthError('credit_too_high', 400, 'credit_too_high');
-  if (input.action !== 'check')
-    return platformVoiceWalletEntry({ accountId, kind: input.action, paise: input.paise, topupId: input.action === 'refund' ? input.topupId : null,
+  if (input.action !== 'check') {
+    const change = await platformVoiceWalletEntry({ accountId, kind: input.action, paise: input.paise, topupId: input.action === 'refund' ? input.topupId : null,
       fromCredit: input.action === 'correction' && input.fromCredit, requestId: input.requestId, adminEmail: admin.email, reason: input.reason });
+    // A line that waits for its rent comes back at once (ca3-b). The credit is booked: a failure here only leaves that to the next hourly turn.
+    if (input.action === 'credit') try {
+      await queueRent(accountId, `staff:${input.requestId}`);
+    } catch (error) {
+      console.error('[voice] rent not queued after a credit', error instanceof Error ? error.name : 'unknown');
+    }
+    return change;
+  }
   // One row before Razorpay is asked, because money may be added and never without a trace of who asked; and one with the answer.
   const audit = (action: string, detail?: Record<string, unknown>) =>
     recordPlatformAudit({ adminEmail: admin.email, action, accountId, targetRef: input.topupId, reason: input.reason, detail });
