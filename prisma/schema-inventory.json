@@ -1048,6 +1048,14 @@
         "default": null,
         "reference": null,
         "definition": "web_widget_id uuid"
+      },
+      {
+        "name": "close_reason_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "close_reason_id uuid"
       }
     ],
     "messages": [
@@ -7652,6 +7660,22 @@
         "default": "'all'",
         "reference": null,
         "definition": "agent_visibility text NOT NULL DEFAULT 'all' CHECK (agent_visibility IN ('all','assigned_or_team'))"
+      },
+      {
+        "name": "auto_resolve_after_minutes",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "auto_resolve_after_minutes integer CHECK (auto_resolve_after_minutes BETWEEN 10 AND 43200)"
+      },
+      {
+        "name": "close_reason_mode",
+        "type": "text",
+        "nullable": false,
+        "default": "'off'",
+        "reference": null,
+        "definition": "close_reason_mode text NOT NULL DEFAULT 'off' CHECK (close_reason_mode IN ('off','ask','compulsory'))"
       }
     ],
     "routing_rules": [
@@ -19802,6 +19826,14 @@
         "default": "now()",
         "reference": null,
         "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "close_reason_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "close_reason_id uuid"
       }
     ],
     "meta_ad_objects": [
@@ -25910,6 +25942,60 @@
         "default": null,
         "reference": null,
         "definition": "last_used_at timestamptz"
+      }
+    ],
+    "conversation_close_reasons": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "gen_random_uuid()",
+        "reference": null,
+        "definition": "id uuid PRIMARY KEY DEFAULT gen_random_uuid()"
+      },
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "name",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "name text NOT NULL CHECK (char_length(btrim(name)) >= 1 AND char_length(name) <= 40)"
+      },
+      {
+        "name": "position",
+        "type": "integer",
+        "nullable": false,
+        "default": "0",
+        "reference": null,
+        "definition": "position integer NOT NULL DEFAULT 0 CHECK (position >= 0)"
+      },
+      {
+        "name": "archived_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "archived_at timestamptz"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
       }
     ]
   }

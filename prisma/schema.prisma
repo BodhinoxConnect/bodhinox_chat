@@ -182,6 +182,8 @@ model conversations {
   spam_cleared_at DateTime? @db.Timestamptz(6)
   /// v3.0-a (20270319100000): set by the archive action; a chat is archived only while it is also closed and archived_at >= resolved_at (src/lib/inbox/resolve-flags.ts). Server-managed.
   archived_at DateTime? @db.Timestamptz(6)
+  /// A04 (20270413210100): the reason a member closed the chat with; cleared on reopen (set_conversation_resolved_by). Composite FK to conversation_close_reasons owned by the SQL. Server-managed.
+  close_reason_id String? @db.Uuid
   @@unique([account_id, id])
   /// 20270319100200: conversations_archived_idx (account_id, last_message_at DESC NULLS LAST, id) WHERE archived_at IS NOT NULL, built CONCURRENTLY by the SQL.
   /// 20270220300200: conversations_spam_idx (account_id, last_message_at DESC NULLS LAST, id) WHERE spam_at IS NOT NULL, built CONCURRENTLY by the SQL.
@@ -189,6 +191,19 @@ model conversations {
   /// 20270227200000 (v2.1-i): the AFTER UPDATE trigger conversations_crm_chat_log (queue_crm_chat_log) queues crm.sync chat_log and ai_summary jobs; owned by the SQL.
   /// 20261207040000: conversations_list_order_idx (account_id, last_message_at DESC NULLS LAST, id), the inbox list's keyset order, built CONCURRENTLY by the SQL.
   @@index([account_id, created_at], map: "conversations_account_created_idx")
+}
+
+/// A04 (20270413210000_conversation_close_reasons): why a member closed a chat. At most 20 active and 200 in all (trigger
+/// conversation_close_reasons_cap); archived, never deleted. Forced RLS: members read, admins write, the worker reads.
+model conversation_close_reasons {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  name String
+  position Int @default(0)
+  archived_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  // The unique index conversation_close_reasons_name_key (account_id, lower(name)) is owned by the SQL.
 }
 
 /// Who handled which chat (20261119000000): assignments, resolves and reopens, written only by a trigger.
@@ -203,6 +218,8 @@ model conversation_handling_events {
   /// NULL: automatic (routing, the worker)
   actor_user_id String? @db.Uuid
   created_at DateTime @default(now()) @db.Timestamptz(6)
+  /// A04 (20270413210200): the closing reason of a 'resolved' row; kept after a reopen.
+  close_reason_id String? @db.Uuid
   @@unique([account_id, id])
   @@index([account_id, conversation_id, created_at], map: "conversation_handling_events_conversation_idx")
 }
@@ -1851,6 +1868,10 @@ model workspace_inbox_settings {
   away_reply_mode String @default("customer")
   /// v3.0-d (20270320200100_auto_contact_owner): the assignee becomes the owner of a contact without one (acts only while CONTACT_OWNER_AUTO_ENABLED is on).
   auto_contact_owner Boolean @default(false)
+  /// A04 (20270413210400): 10 to 43200; NULL = auto_resolve_after_hours counts (read only while INBOX_CLOSE_TOOLS_ENABLED is on).
+  auto_resolve_after_minutes Int?
+  /// A04 (20270413210400): 'off' | 'ask' | 'compulsory', the closing reason (acts only while INBOX_CLOSE_TOOLS_ENABLED is on).
+  close_reason_mode String @default("off")
 }
 
 model routing_rules {
