@@ -716,16 +716,16 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     ]);
   });
 
-  it("[TEN-01] covers the voice tables (ca1-a, ca1-b, ca1-d, ca2-a, ca2-b, ca3-a, ca3-b): forced RLS, admins write settings, profiles, a line's label, agent and fallback, a request for a number and the two spending limits, only the worker writes the rest, no other role gets in", async () => {
+  it("[TEN-01] covers the voice tables (ca1-a, ca1-b, ca1-d, ca2-a, ca2-b, ca3-a, ca3-b, ca3-d1): forced RLS, admins write settings, profiles, a line's label, agent and fallback, a request for a number, the two spending limits, the do-not-call list and complaints, only the worker writes the rest, no other role gets in", async () => {
     const { rows } = await pool.query(`
       SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
         ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid AND polname NOT IN ('voice_line_lookup_owner','voice_call_sweep_owner','voice_call_unlink_owner','voice_call_tokens_lookup_owner',
           'voice_call_metrics_owner','voice_call_events_owner','voice_webhook_receipts_owner','voice_provider_checks_owner','voice_wallet_owner_read','voice_wallet_owner_insert','voice_wallet_owner_update',
-          'voice_onboarding_owner_read','voice_onboarding_owner_insert','voice_onboarding_owner_update') ORDER BY 1) AS policies,
+          'voice_onboarding_owner_read','voice_onboarding_owner_insert','voice_onboarding_owner_update','voice_rules_owner_read','voice_rules_owner_insert','voice_rules_owner_update') ORDER BY 1) AS policies,
         (SELECT bool_and(coalesce(pg_get_expr(p.polqual, p.polrelid), pg_get_expr(p.polwithcheck, p.polrelid)) LIKE '%app_account_id()%') FROM pg_policy p
           WHERE p.polrelid = c.oid AND p.polname NOT IN ('voice_line_lookup_owner','voice_call_sweep_owner','voice_call_unlink_owner','voice_call_tokens_lookup_owner',
           'voice_call_metrics_owner','voice_call_events_owner','voice_webhook_receipts_owner','voice_provider_checks_owner','voice_wallet_owner_read','voice_wallet_owner_insert','voice_wallet_owner_update',
-          'voice_onboarding_owner_read','voice_onboarding_owner_insert','voice_onboarding_owner_update')) AS scoped,
+          'voice_onboarding_owner_read','voice_onboarding_owner_insert','voice_onboarding_owner_update','voice_rules_owner_read','voice_rules_owner_insert','voice_rules_owner_update')) AS scoped,
         ARRAY(SELECT x FROM unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE']) x WHERE has_table_privilege('bodhinox_app', c.oid, x)) AS app,
         ARRAY(SELECT x FROM unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE']) x WHERE has_table_privilege('bodhinox_worker', c.oid, x)) AS worker,
         (SELECT bool_or(has_any_column_privilege(r, c.oid, 'SELECT,INSERT,UPDATE') OR has_table_privilege(r, c.oid, 'DELETE,TRUNCATE'))
@@ -745,6 +745,9 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       { name: "voice_call_turns", ...written, worker: ["SELECT", "INSERT", "DELETE"] },
       { name: "voice_calls", ...written, worker: ["SELECT", "INSERT", "UPDATE", "DELETE"] },
       { name: "voice_captured_fields", ...written, worker: ["SELECT", "INSERT", "UPDATE", "DELETE"] },
+      // ca3-d1: column grants, checked below. The worker has no rights on a complaint, and cannot delete an entry of the list that still counts.
+      { name: "voice_complaints", ...all, policies: ["admin_close", "admin_insert", "admin_read"], app: ["SELECT"], worker: [] },
+      { name: "voice_dnc_entries", ...all, policies: ["admin_read", "admin_remove", "staff_insert", "worker_delete_removed", "worker_rows"], app: ["SELECT"], worker: ["SELECT", "DELETE"] },
       // No tenant data, so no workspace in its policy (ALLOWLIST above).
       { name: "voice_internal_receipts", ...all, scoped: false, policies: ["worker_rows"], app: [], worker: ["SELECT", "INSERT", "DELETE"] },
       // ca3-b: column grants, checked below. Nobody writes a declaration here, and the ids at the phone company are for the worker's eyes only.
@@ -757,6 +760,8 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       // Column grants only: nobody but staff sees who set a price (ALLOWLIST above).
       { name: "voice_rate_cards", ...all, scoped: false, policies: ["price_read"], app: [], worker: [] },
       { name: "voice_settings", ...all, policies: ["admin_insert", "admin_update", "tenant_read"], app: ["SELECT", "INSERT", "UPDATE"], worker: ["SELECT"] },
+      // ca3-d1: an owner's word, never changed.
+      { name: "voice_terms_acceptances", ...all, policies: ["admin_read", "owner_insert", "worker_read"], app: ["SELECT"], worker: ["SELECT"] },
       // Money (ca3-a): admins read. Writes are column grants, checked below.
       { name: "voice_topups", ...all, policies: ["admin_read", "worker_rows"], app: ["SELECT"], worker: ["SELECT", "INSERT"] },
       { name: "voice_wallet_holds", ...all, policies: ["admin_read", "worker_rows"], app: ["SELECT"], worker: ["SELECT", "INSERT"] },
@@ -770,14 +775,21 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
       CROSS JOIN unnest(ARRAY['app','worker']) AS r(role) CROSS JOIN unnest(ARRAY['INSERT','UPDATE']) AS x(privilege)
       WHERE c.oid = ANY(ARRAY['voice_wallets','voice_wallet_ledger','voice_wallet_holds','voice_topups','voice_rate_cards',
-        'voice_line_requests','voice_provider_accounts','voice_line_declarations']::regclass[])
+        'voice_line_requests','voice_provider_accounts','voice_line_declarations','voice_dnc_entries','voice_complaints','voice_terms_acceptances']::regclass[])
         AND has_column_privilege('bodhinox_' || r.role, c.oid, a.attnum, x.privilege) AND NOT has_table_privilege('bodhinox_' || r.role, c.oid, x.privilege)
       GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`);
     expect(money.rows).toEqual([
-      { name: "voice_line_requests", role: "app", privilege: "INSERT", columns: ["area", "created_by", "document_type", "emergency_ack_at", "label", "legal_name"] },
+      { name: "voice_complaints", role: "app", privilege: "INSERT", columns: ["call_id", "created_by", "kind", "source"] },
+      { name: "voice_complaints", role: "app", privilege: "UPDATE", columns: ["closed_at", "result"] },
+      { name: "voice_dnc_entries", role: "app", privilege: "INSERT", columns: ["call_id", "created_by", "phone_number", "source"] },
+      { name: "voice_dnc_entries", role: "app", privilege: "UPDATE", columns: ["removed_at", "removed_by"] },
+      { name: "voice_dnc_entries", role: "worker", privilege: "INSERT", columns: ["call_id", "phone_number", "source"] },
+      { name: "voice_dnc_entries", role: "worker", privilege: "UPDATE", columns: ["erased_at"] },
+      { name: "voice_line_requests", role: "app", privilege: "INSERT", columns: ["area", "created_by", "document_type", "emergency_ack_at", "label", "legal_name", "not_regulated_at"] },
       { name: "voice_line_requests", role: "app", privilege: "UPDATE", columns: ["cancelled_at"] },
       { name: "voice_line_requests", role: "worker", privilege: "UPDATE", columns: ["line_id", "status", "updated_at"] },
       { name: "voice_provider_accounts", role: "worker", privilege: "UPDATE", columns: ["checked_at", "kyc_status", "last_error"] },
+      { name: "voice_terms_acceptances", role: "app", privilege: "INSERT", columns: ["accepted_by", "version"] },
       { name: "voice_topups", role: "worker", privilege: "UPDATE", columns: ["paid_at", "provider_order_id", "provider_payment_id", "status", "updated_at"] },
       { name: "voice_wallet_holds", role: "worker", privilege: "UPDATE", columns: ["amount_paise", "charged_paise", "reason", "seconds", "settled_at", "state"] },
       { name: "voice_wallet_ledger", role: "worker", privilege: "INSERT", columns: ["account_id", "amount_paise", "call_id", "entry_key", "kind", "line_id", "paise_per_minute", "period_start", "seconds", "topup_id"] },
@@ -805,12 +817,12 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       { name: "voice_provider_accounts", role: "app", columns: ["account_id", "checked_at", "kyc_status"] },
     ]);
     // Where the table owner does not bypass RLS, its policies for the functions below only read, but for the one that lets a contact's
-    // delete leave its calls behind (20270411210200), those that move a calling balance (20270420100000) and those of the staff's steps for a line (20270421100000).
+    // delete leave its calls behind (20270411210200), those that move a calling balance (20270420100000) and those of the staff's steps for a line (20270421100000) and of complaints and the do-not-call list (20270421100500).
     const own = await pool.query(`SELECT p.polname AS name FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid
       WHERE p.polname IN ('voice_line_lookup_owner','voice_call_sweep_owner','voice_call_tokens_lookup_owner',
-          'voice_call_metrics_owner','voice_call_events_owner','voice_webhook_receipts_owner','voice_provider_checks_owner','voice_wallet_owner_read','voice_onboarding_owner_read') AND NOT (p.polroles = ARRAY[c.relowner] AND p.polcmd = 'r')
-        OR (p.polname IN ('voice_call_unlink_owner','voice_wallet_owner_update','voice_onboarding_owner_update') AND NOT (p.polroles = ARRAY[c.relowner] AND p.polcmd = 'w'))
-        OR (p.polname IN ('voice_wallet_owner_insert','voice_onboarding_owner_insert') AND NOT (p.polroles = ARRAY[c.relowner] AND p.polcmd = 'a'))`);
+          'voice_call_metrics_owner','voice_call_events_owner','voice_webhook_receipts_owner','voice_provider_checks_owner','voice_wallet_owner_read','voice_onboarding_owner_read','voice_rules_owner_read') AND NOT (p.polroles = ARRAY[c.relowner] AND p.polcmd = 'r')
+        OR (p.polname IN ('voice_call_unlink_owner','voice_wallet_owner_update','voice_onboarding_owner_update','voice_rules_owner_update') AND NOT (p.polroles = ARRAY[c.relowner] AND p.polcmd = 'w'))
+        OR (p.polname IN ('voice_wallet_owner_insert','voice_onboarding_owner_insert','voice_rules_owner_insert') AND NOT (p.polroles = ARRAY[c.relowner] AND p.polcmd = 'a'))`);
     expect(own.rows).toEqual([]);
     const lookups = await pool.query(`SELECT prosecdef AS definer, proconfig AS config, has_function_privilege('bodhinox_app', oid, 'EXECUTE') AS app,
         has_function_privilege('bodhinox_auth', oid, 'EXECUTE') OR has_function_privilege('bodhinox_platform', oid, 'EXECUTE') AS others,

@@ -7482,6 +7482,8 @@ model voice_line_requests {
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
   closed_at DateTime? @db.Timestamptz(6)
+  /// ca3-d1: answered "not in a regulated financial sector" with the request; null = not answered
+  not_regulated_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
 }
 
@@ -7513,6 +7515,57 @@ model voice_line_declarations {
   withdrawn_at DateTime? @db.Timestamptz(6)
   withdrawn_by_email String?
   @@unique([account_id, id])
+}
+
+/// ca3-d1 (20270421100500_voice_dnc): a number the workspace must not phone. Calls only. It counts while removed_at is null: one such row
+/// per number (partial unique index in the SQL). A trigger keeps the rest as it was written and sets both times. The app role adds 'staff'
+/// entries (an agent from a call only), an admin removes any but 'complaint', and nobody in the workspace sees one with erased_at. The
+/// worker cannot delete one that counts. (account_id, call_id) references voice_calls, ON DELETE SET NULL (call_id).
+model voice_dnc_entries {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// callerSpellings()[0]; any other spelling is refused
+  phone_number String
+  /// 'voice' | 'key' | 'staff' | 'complaint'
+  source String
+  call_id String? @db.Uuid
+  /// 'staff' only
+  created_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  removed_at DateTime? @db.Timestamptz(6)
+  removed_by String? @db.Uuid
+  /// The contact was erased: the bare number still counts, hidden from the workspace.
+  erased_at DateTime? @db.Timestamptz(6)
+  @@index([account_id, removed_at], map: "voice_dnc_entries_removed_idx")
+}
+
+/// ca3-d1 (20270421100600_voice_complaints_terms): a complaint about an AI call. Codes only, never words or a number. An admin closes one
+/// once, but not one of our staff (by_staff). A trigger keeps the rest and sets closed_at. The worker has no rights. (account_id, call_id)
+/// references voice_calls, ON DELETE SET NULL (call_id).
+model voice_complaints {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// 'unwanted_call' | 'ai_not_said' | 'wrong_information' | 'privacy' | 'other'
+  kind String
+  /// Who sent it to us: 'caller' | 'operator' | 'authority' | 'other'
+  source String
+  by_staff Boolean @default(false)
+  call_id String? @db.Uuid
+  created_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  closed_at DateTime? @db.Timestamptz(6)
+  /// 'solved' | 'not_ours' | 'not_true'
+  result String?
+  @@unique([account_id, id])
+}
+
+/// ca3-d1: an owner accepted this version of the calling terms, in their own name. Nobody changes or deletes a row.
+model voice_terms_acceptances {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  version String
+  accepted_by String @db.Uuid
+  accepted_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, version])
 }
 
 // v2.2-e customer tickets, part 2 (prisma/migrations/20270316100200_ticket_part2_tables and the key files after it).
