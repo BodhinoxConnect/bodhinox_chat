@@ -1492,7 +1492,8 @@
       "reopenedAuto": "Rouverte lorsque le client a écrit",
       "showAll": "Afficher les {count}",
       "showLess": "Afficher moins",
-      "notFound": "Cette discussion n’existe plus ou ne vous est pas visible."
+      "notFound": "Cette discussion n’existe plus ou ne vous est pas visible.",
+      "reason": "Motif : <bdi>{name}</bdi>"
     },
     "agentFilter": {
       "agent": "Agent",
@@ -1907,6 +1908,15 @@
     "productInquiry": {
       "label": "Question sur ce produit",
       "notFound": "Produit introuvable"
+    },
+    "closeReason": {
+      "title": "Pourquoi cette discussion est-elle fermée ?",
+      "titleMany": "Pourquoi ces discussions sont-elles fermées ?",
+      "chats": "{count, plural, one {{shown} discussion} other {{shown} discussions}}",
+      "choose": "Choisissez un motif",
+      "skip": "Fermer sans motif",
+      "archived": "Ce motif n’est plus utilisé. Choisissez-en un autre.",
+      "required": "Un motif est maintenant obligatoire."
     }
   },
   "Contacts": {

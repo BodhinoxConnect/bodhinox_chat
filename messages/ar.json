@@ -1491,7 +1491,8 @@
       "reopenedAuto": "أُعيد فتحها عندما كتب العميل",
       "showAll": "عرض الكل ({count})",
       "showLess": "عرض أقل",
-      "notFound": "لم تعد هذه المحادثة موجودة أو أنها غير مرئية لك."
+      "notFound": "لم تعد هذه المحادثة موجودة أو أنها غير مرئية لك.",
+      "reason": "السبب: <bdi>{name}</bdi>"
     },
     "agentFilter": {
       "agent": "موظف",
@@ -1906,6 +1907,15 @@
     "productInquiry": {
       "label": "سأل عن هذا المنتج",
       "notFound": "المنتج غير موجود"
+    },
+    "closeReason": {
+      "title": "لماذا تُغلق هذه المحادثة؟",
+      "titleMany": "لماذا تُغلق هذه المحادثات؟",
+      "chats": "{count, plural, zero {{shown} محادثة} one {{shown} محادثة} two {محادثتان} few {{shown} محادثات} many {{shown} محادثة} other {{shown} محادثة}}",
+      "choose": "اختر سببًا",
+      "skip": "إغلاق بدون سبب",
+      "archived": "لم يعد هذا السبب مستخدمًا. اختر سببًا آخر.",
+      "required": "أصبح السبب مطلوبًا الآن."
     }
   },
   "Contacts": {

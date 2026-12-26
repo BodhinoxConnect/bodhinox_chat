@@ -18,7 +18,8 @@ import {
   templateNamesInMessages,
 } from '@/lib/whatsapp/template-message-view';
 import { authFetch } from '@/lib/auth/client';
-import { resolveWithFollowUps, saveConversation } from './resolve-api';
+import { PLAIN_CLOSING, type ChatClosing, type CloseResult } from './close-reason-dialog';
+import { closesOnServer, resolveWithFollowUps, saveConversation } from './resolve-api';
 
 import { useState, useEffect, useCallback, useImperativeHandle, useRef, useMemo } from 'react';
 import { createClient } from '@/lib/data/client';
@@ -263,6 +264,8 @@ interface MessageThreadProps {
   onConversationPatch?: (conversationId: string, patch: Partial<Conversation>) => void;
   /** spam-a: the optional parts that are on (spam, Block on WhatsApp); null when none is. */
   features?: InboxFeatures | null;
+  /** A04 (229): closes with a reason where the workspace asks for one. */
+  closing?: ChatClosing;
   /** Opens the New message dialog from the empty thread. */
   onStartNew?: () => void;
   /** Stage 5 labels of the open conversation (the More menu's Label submenu; hidden without them). */
@@ -428,6 +431,7 @@ export function MessageThread({
   onContactUpdated,
   onConversationPatch,
   features,
+  closing = PLAIN_CLOSING,
   onStartNew,
   folders,
   typedTexts,
@@ -1273,48 +1277,59 @@ export function MessageThread({
   // Resolve / reopen. Writing `status` is enough: the conversation_lifecycle
   // trigger moves lifecycle_state (closed → resolved, reopen → requesting or
   // assigned) and stamps resolved_at / reopened_count.
-  const saveStatus = useCallback(async (id: string, next: ConversationStatus, byKey: boolean): Promise<boolean> => {
+  const saveStatus = useCallback(async (id: string, next: ConversationStatus, byKey: boolean, reasonId: string | null): Promise<CloseResult> => {
     // v3.0-a: with a resolve switch on, the server closes the chat and runs what follows (handback, summary note).
-    const patch = next === 'closed' && features?.resolve_actions ? await resolveWithFollowUps(id) : null;
-    if (next === 'closed' && features?.resolve_actions ? !patch : !(await saveConversation(id, { status: next }))) {
+    const patch = next === 'closed' && (reasonId || closesOnServer(features)) ? await resolveWithFollowUps(id, reasonId) : null;
+    if (patch && !patch.ok && patch.result !== 'failed') return patch.result;
+    if (patch ? !patch.ok : !(await saveConversation(id, { status: next }))) {
       toast.error(t('resolveFailed'));
-      return false;
+      return 'failed';
     }
     onStatusChange(id, next);
-    if (patch?.handedBack) {
+    if (patch?.ok && patch.handedBack) {
       onConversationPatch?.(id, patch.conversation);
       toast.success(tResolve('handedBack'));
     } else if (byKey) {
       // The button changes under the member's hand; after the key a screen reader has only this.
       toast.success(tRow(next === 'closed' ? 'closed' : 'reopened'));
     }
-    return true;
-  }, [features?.resolve_actions, onConversationPatch, onStatusChange, t, tResolve, tRow]);
-  // Chat id -> the E key was pressed once more while its status was being saved.
-  const pressedAgain = useRef(new Map<string, boolean>());
+    return 'done';
+  }, [features, onConversationPatch, onStatusChange, t, tResolve, tRow]);
+  // Chat id -> the E key was pressed once more while its status was being saved; null while nothing is being saved yet
+  // (a closing reason is asked for), when a press means nothing.
+  const pressedAgain = useRef(new Map<string, boolean | null>());
   const handleResolveToggle = useCallback(async (byKey = false) => {
     if (!conversation) return;
     const { id } = conversation;
     const presses = pressedAgain.current;
     if (presses.has(id)) {
-      if (byKey) presses.set(id, true);
+      if (byKey && presses.get(id) !== null) presses.set(id, true);
       return;
     }
-    presses.set(id, false);
-    setResolvingIds((prev) => [...prev, id]);
+    presses.set(id, null);
     let next: ConversationStatus = conversation.status === 'closed' ? 'open' : 'closed';
+    const save = async (reasonId: string | null): Promise<CloseResult> => {
+      presses.set(id, false);
+      setResolvingIds((prev) => [...prev, id]);
+      try {
+        const result = await saveStatus(id, next, byKey, reasonId);
+        if (result !== 'done') presses.set(id, null);
+        return result;
+      } finally {
+        setResolvingIds((prev) => prev.filter((one) => one !== id));
+      }
+    };
+    const change = async () => (next === 'closed'
+      ? closing.close({ chatId: id, name: contact ? safeName(contact.name) || contactHandle(contact) : undefined }, save)
+      : (await save(null)) === 'done');
     try {
       // The live event can show the new status before the save has ended, so a second E is kept and done after it,
       // but only while its chat is still the open one.
-      while ((await saveStatus(id, next, byKey)) && presses.get(id) && openChatRef.current === id) {
-        presses.set(id, false);
-        next = next === 'closed' ? 'open' : 'closed';
-      }
+      while ((await change()) && presses.get(id) && openChatRef.current === id) next = next === 'closed' ? 'open' : 'closed';
     } finally {
       presses.delete(id);
-      setResolvingIds((prev) => prev.filter((one) => one !== id));
     }
-  }, [conversation, saveStatus]);
+  }, [conversation, contact, closing, saveStatus]);
 
   // A03 (205): the assign menu also opens with the A key.
   const [assignOpen, setAssignOpen] = useState(false);

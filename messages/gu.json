@@ -1491,7 +1491,8 @@
       "reopenedAuto": "ગ્રાહકે લખતાં ફરી ખૂલી",
       "showAll": "બધા {count} બતાવો",
       "showLess": "ઓછું બતાવો",
-      "notFound": "આ ચેટ હવે નથી અથવા તમને દેખાતી નથી."
+      "notFound": "આ ચેટ હવે નથી અથવા તમને દેખાતી નથી.",
+      "reason": "કારણ: <bdi>{name}</bdi>"
     },
     "agentFilter": {
       "agent": "એજન્ટ",
@@ -1906,6 +1907,15 @@
     "productInquiry": {
       "label": "આ પ્રોડક્ટ વિશે પૂછ્યું",
       "notFound": "પ્રોડક્ટ મળી નહીં"
+    },
+    "closeReason": {
+      "title": "આ ચેટ કેમ બંધ થાય છે?",
+      "titleMany": "આ ચેટ્સ કેમ બંધ થાય છે?",
+      "chats": "{count, plural, one {{shown} ચેટ} other {{shown} ચેટ}}",
+      "choose": "કારણ પસંદ કરો",
+      "skip": "કારણ વગર બંધ કરો",
+      "archived": "આ કારણ હવે વપરાતું નથી. બીજું પસંદ કરો.",
+      "required": "હવે કારણ આપવું જરૂરી છે."
     }
   },
   "Contacts": {

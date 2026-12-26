@@ -1492,7 +1492,8 @@
       "reopenedAuto": "고객이 메시지를 보내 다시 열렸어요",
       "showAll": "{count}개 모두 보기",
       "showLess": "접기",
-      "notFound": "이 채팅이 없거나 볼 수 있는 권한이 없어요."
+      "notFound": "이 채팅이 없거나 볼 수 있는 권한이 없어요.",
+      "reason": "사유: <bdi>{name}</bdi>"
     },
     "agentFilter": {
       "agent": "상담원",
@@ -1907,6 +1908,15 @@
     "productInquiry": {
       "label": "이 상품에 대해 문의함",
       "notFound": "상품을 찾을 수 없음"
+    },
+    "closeReason": {
+      "title": "이 채팅을 종료하는 이유는 무엇인가요?",
+      "titleMany": "이 채팅들을 종료하는 이유는 무엇인가요?",
+      "chats": "{count, plural, other {채팅 {shown}개}}",
+      "choose": "사유 선택",
+      "skip": "사유 없이 종료",
+      "archived": "더 이상 사용하지 않는 사유입니다. 다른 사유를 선택하세요.",
+      "required": "이제 사유를 꼭 선택해야 합니다."
     }
   },
   "Contacts": {

@@ -8,6 +8,7 @@
 
 import { useEffect, useState } from "react";
 import { ChevronDown, CheckCircle2, History, RotateCcw, UserMinus, UserPlus } from "lucide-react";
+import { Bdi } from '@/components/ui/bdi';
 import { PanelIcon } from '@/components/inbox/panel-icon';
 import { useTranslations } from "next-intl";
 
@@ -111,6 +112,11 @@ export function HandlingHistory({ conversationId, refreshToken, className }: {
                   </span>
                   <div className="min-w-0 pt-px">
                     <p className="text-foreground text-[12.5px] leading-[18px] font-medium break-words">{handlingSentence(event, t)}</p>
+                    {event.close_reason && (
+                      <p className="text-muted-foreground text-[12px] leading-[17px] [overflow-wrap:anywhere]" data-close-reason-shown>
+                        {t.rich("reason", { name: event.close_reason.name, bdi: (words) => <Bdi>{words}</Bdi> })}
+                      </p>
+                    )}
                     <time dateTime={event.at} className="text-muted-foreground text-[11px] tabular-nums">
                       {formatWith(event.at, today ? { hour: "numeric", minute: "2-digit" } : { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
                     </time>

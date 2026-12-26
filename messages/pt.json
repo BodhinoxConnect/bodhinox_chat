@@ -1492,7 +1492,8 @@
       "reopenedAuto": "Reaberto quando o cliente escreveu",
       "showAll": "Ver todos os {count}",
       "showLess": "Ver menos",
-      "notFound": "Este chat não existe mais ou não está visível para você."
+      "notFound": "Este chat não existe mais ou não está visível para você.",
+      "reason": "Motivo: <bdi>{name}</bdi>"
     },
     "agentFilter": {
       "agent": "Agente",
@@ -1907,6 +1908,15 @@
     "productInquiry": {
       "label": "Perguntou sobre este produto",
       "notFound": "Produto não encontrado"
+    },
+    "closeReason": {
+      "title": "Por que esta conversa está sendo encerrada?",
+      "titleMany": "Por que estas conversas estão sendo encerradas?",
+      "chats": "{count, plural, one {{shown} conversa} other {{shown} conversas}}",
+      "choose": "Escolha um motivo",
+      "skip": "Encerrar sem motivo",
+      "archived": "Este motivo não é mais usado. Escolha outro.",
+      "required": "Agora é obrigatório informar um motivo."
     }
   },
   "Contacts": {
