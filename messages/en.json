@@ -1799,6 +1799,20 @@
       "shown": "Message visible to the team again",
       "failed": "Could not change this message. Try again."
     },
+    "chatDelete": {
+      "clear": "Clear messages",
+      "delete": "Delete chat",
+      "clearTitle": "Clear all messages?",
+      "clearBody": "Every message and file in this chat is deleted for your whole team. This is permanent and cannot be undone. The contact, notes, labels, orders, tickets, tasks and payments stay. On WhatsApp and Instagram the customer keeps their copy. You can write freely again once the customer sends a new message. AI summaries are deleted too, running chatbots and waiting automations in this chat end, and a welcome message may be sent again.",
+      "deleteTitle": "Delete this chat?",
+      "deleteBody": "The chat is deleted for your whole team with its messages, files, notes, labels, reminders and scheduled replies. This is permanent and cannot be undone. The contact, orders, tickets, tasks and payments stay. On WhatsApp and Instagram the customer keeps their copy. A new message from the customer opens a new chat. AI summaries are deleted too, running chatbots and waiting automations in this chat end, and a welcome message may be sent again.",
+      "clearStarted": "The messages will be removed within a few minutes.",
+      "deleteStarted": "The chat will be deleted within a few minutes.",
+      "failed": "That did not work. Try again.",
+      "clearFailedTitle": "A chat could not be cleared completely",
+      "deleteFailedTitle": "A chat could not be deleted completely",
+      "failedBody": "Some messages or files are still there. Ask for it once more in the chat menu."
+    },
     "chatExport": {
       "title": "Export chat",
       "description": "Save this chat as a file.",
@@ -2847,7 +2861,7 @@
       "refused": {
         "phone_conflict": "These contacts have different WhatsApp numbers. A contact can hold one number.",
         "identity_conflict": "Both contacts are on the same Instagram account. Unlink one identity first.",
-        "contact_busy": "An automation or message is in progress for this contact. Try again in a minute.",
+        "contact_busy": "An automation or message is in progress for this contact, or one of its chats is being removed. Try again in a few minutes.",
         "not_found": "One of these contacts no longer exists.",
         "forbidden": "Only admins and owners can merge contacts."
       },
@@ -33657,5 +33671,18 @@
       "unreadMark": "Marked unread for you",
       "starredEmpty": "No starred messages yet"
     }
+  },
+  "VoicePlayer": {
+    "player": "Voice note player",
+    "note": "Voice note",
+    "play": "Play voice note",
+    "pause": "Pause voice note",
+    "retry": "Try again",
+    "position": "Position in the voice note",
+    "positionOf": "{time} of {length}",
+    "speed": "Speed: {speed}",
+    "close": "Close player",
+    "failed": "This voice note couldn’t be played. Try again.",
+    "offline": "You’re offline. Connect to the internet and try again."
   }
 }

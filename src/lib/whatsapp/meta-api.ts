@@ -1517,6 +1517,8 @@ export async function getMediaUrl(
 export interface DownloadMediaArgs {
   downloadUrl: string
   accessToken: string
+  /** One `bytes=a-b` range to ask for. */
+  range?: string
 }
 
 /**
@@ -1525,18 +1527,24 @@ export interface DownloadMediaArgs {
  */
 export async function downloadMedia(
   args: DownloadMediaArgs
-): Promise<{ buffer: Buffer; contentType: string }> {
-  const { downloadUrl, accessToken } = args
+): Promise<{ buffer: Buffer; contentType: string; contentRange?: string }> {
+  const { downloadUrl, accessToken, range } = args
   const response = await fetch(downloadUrl, {
-    headers: { Authorization: `Bearer ${accessToken}` },
+    headers: { Authorization: `Bearer ${accessToken}`, ...(range ? { Range: range } : {}) },
   })
+  const contentRange = response.status === 206 ? response.headers.get('content-range') : null
+  // A refused or unclear part: the whole file, as without a range.
+  if (range && response.status !== 200 && !/^bytes \d+-\d+\/\d+$/.test(contentRange ?? '')) {
+    await response.body?.cancel()
+    return downloadMedia({ downloadUrl, accessToken })
+  }
   if (!response.ok) {
     throw new Error(`Media download failed: ${response.status}`)
   }
   const contentType =
     response.headers.get('content-type') || 'application/octet-stream'
   const buffer = Buffer.from(await response.arrayBuffer())
-  return { buffer, contentType }
+  return { buffer, contentType, ...(contentRange ? { contentRange } : {}) }
 }
 
 // ============================================================

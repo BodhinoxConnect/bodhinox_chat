@@ -23,6 +23,7 @@ import {
   type MediaContext,
 } from './policy';
 import { mediaObjectUrl } from './client';
+import { parseByteRange } from '@/lib/media/byte-range';
 import { releaseStorage, reserveStorage } from '@/lib/billing/limits';
 
 let client: S3Client | undefined;
@@ -110,7 +111,7 @@ export async function putMedia(
  * AND per-channel team access, conversationVisibleSql): an agent or viewer gets it when
  * the object is in the media library, when no message carries it (their own upload
  * before sending, a template header; not a file left from a message the customer
- * deleted, whose row message-revoke.ts marks), or when a message carrying it is in a
+ * deleted or a clear removed, whose row message-revoke.ts or chat-delete-job.ts marks), or when a message carrying it is in a
  * conversation they can see. Owners, admins, the worker and the public shop (role
  * 'owner') read as before. Messages carry the object as mediaObjectUrl(bucket, key),
  * found through messages_media_url_idx.
@@ -120,29 +121,51 @@ export async function readableMediaObject(tx: TenantTransaction, context: MediaC
   const url = mediaObjectUrl(bucket, path);
   const carried = Prisma.sql`m.account_id=o.account_id AND m.media_url LIKE '/api/media/object?%'
     AND md5(m.media_url)=md5(${url}) AND m.media_url=${url}`;
-  return tx.$queryRaw<{ content_type: string }[]>`SELECT o.content_type FROM media_objects o
+  return tx.$queryRaw<{ content_type: string; byte_size: bigint }[]>`SELECT o.content_type,o.byte_size FROM media_objects o
     WHERE o.account_id=${context.accountId}::uuid AND o.bucket=${bucket} AND o.object_key=${path}
     ${guarded ? Prisma.sql`AND (o.in_library
-      OR (o.conversation_id IS NULL AND o.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM messages m WHERE ${carried}))
+      OR (o.conversation_id IS NULL AND o.contact_id IS NULL AND o.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM messages m WHERE ${carried}))
       OR EXISTS (SELECT 1 FROM messages m JOIN conversations c ON c.account_id=m.account_id AND c.id=m.conversation_id
         WHERE ${carried} AND ${conversationVisible('c')}))` : Prisma.empty}`;
+}
+/** The checks in front of every byte of a stored object. */
+async function readableRow(context: MediaContext, bucket: string, path: string) {
+  authorizeObject(bucket, path, context, 'read');
+  const rows = await withTenant(context, (tx) => readableMediaObject(tx, context, bucket, path));
+  // An unknown key and one the caller may not read are the same "not found".
+  if (!rows[0]) throw new Error('Media not found');
+  return rows[0];
 }
 export async function getMedia(
   context: MediaContext,
   bucket: string,
   path: string
 ) {
-  authorizeObject(bucket, path, context, 'read');
-  const rows = await withTenant(context, (tx) => readableMediaObject(tx, context, bucket, path));
-  // An unknown key and one the caller may not read are the same "not found".
-  if (!rows[0]) throw new Error('Media not found');
+  const row = await readableRow(context, bucket, path);
   const object = await s3().send(
     new GetObjectCommand({
       Bucket: process.env.S3_BUCKET,
       Key: storageKey(bucket, path, context),
     })
   );
-  return { object, contentType: rows[0].content_type };
+  return { object, contentType: row.content_type };
+}
+/** The part of a stored object a Range header (singleRange) asks for, after the same checks as getMedia; `part` is null when it lies past the end. */
+export async function getMediaRange(context: MediaContext, bucket: string, path: string, header: string) {
+  const row = await readableRow(context, bucket, path);
+  const size = Number(row.byte_size);
+  const range = parseByteRange(header, size);
+  if (!range || range === 'unsatisfiable') return { contentType: row.content_type, size, part: null };
+  const object = await getPrivateObjectRange(storageKey(bucket, path, context), range);
+  return {
+    contentType: row.content_type,
+    size,
+    part: {
+      body: object.body,
+      length: object.length ?? range.end - range.start + 1,
+      contentRange: object.contentRange ?? `bytes ${range.start}-${range.end}/${size}`,
+    },
+  };
 }
 export async function removeMedia(
   context: MediaContext,

@@ -46,13 +46,15 @@ import { useMutedChats } from '@/components/inbox/chat-tools/muted-chats';
 import { ForwardDialog } from '@/components/inbox/chat-tools/forward-dialog';
 import { onOwnUnread, ownMarksSoFar, readsOwnOnly, saveOwnUnread, withNewerMarks, withOwnUnread } from '@/components/inbox/chat-tools/own-unread';
 import { StarredDialog } from '@/components/inbox/chat-tools/starred-dialog';
-import { ConversationList, type ListTools, type RowAction } from '@/components/inbox/conversation-list';
+import { ConversationList, rowName, type ListTools, type RowAction } from '@/components/inbox/conversation-list';
 import { NewMessageDialog } from '@/components/inbox/new-message-dialog';
 import { composeStore, composeTarget } from '@/components/inbox/open-by-phone';
 import { useAuth } from '@/hooks/use-auth';
 import { isDeletedMessage } from '@/lib/inbox/deleted-message';
 import { isHiddenMessage } from '@/lib/inbox/hidden-message';
 import { MessageThread } from '@/components/inbox/message-thread';
+import { readVoiceRow, useVoiceAccess } from '@/components/inbox/voice-access';
+import { VoicePlayer, VoicePlayerBar, VoicePlayerProvider } from '@/components/inbox/voice-player';
 import { ContactSidebar } from '@/components/inbox/contact-sidebar';
 import { InboxBanners, type InboxBannerRow } from '@/components/inbox/inbox-banners';
 import { conversationChannel } from '@/components/inbox/channel-badge';
@@ -102,6 +104,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   const tSearch = useTranslations('InboxSearch');
   const tTools = useTranslations('ChatTools');
   const tRow = useTranslations('Inbox.rowMenu');
+  const tList = useTranslations('Inbox.conversationList');
   const tResolve = useTranslations('InboxResolve');
   const { user, canSendMessages, accountRole } = useAuth();
   const tNew = useTranslations('Inbox.newMessage');
@@ -474,15 +477,43 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
     [folderFilter, folders.reminders, snoozeClock, conversations, activeConversation?.id]
   );
 
-  // A01: a message of the open chat that was hidden or deleted leaves an open Starred or Files panel. Once per message:
+  // The close below needs the address, which the realtime handler must not depend on.
+  const closeConversationRef = useRef<() => void>(() => {});
+
+  // A01: a message of the open chat that was hidden or deleted leaves an open Starred or Files panel, and so do the
+  // messages of a chat that was cleared or deleted (225). Once per message:
   // it may be updated again, and the member's own hiding reaches the thread before its event does.
   const goneMessagesRef = useRef<Set<string>>(new Set());
   const [goneRevision, setGoneRevision] = useState(0);
+  // A02 (201): one voice note player for the whole inbox; null while the switch is off. It stops when the inbox closes.
+  const [voicePlayer] = useState(() => new VoicePlayer());
+  const voice = workspaceChannels?.composerTools === true ? voicePlayer : null;
+  useEffect(() => voice?.attach(), [voice]);
+  const [clearedRevision, setClearedRevision] = useState(0);
+  // Many chats can go at once (contacts deleted in bulk): read again once, when the events stop.
+  const goneTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const chatGone = useCallback(() => {
+    clearTimeout(goneTimerRef.current);
+    goneTimerRef.current = setTimeout(() => setGoneRevision((n) => n + 1), 300);
+  }, []);
 
   // Handle realtime message events
   const handleMessageEvent = useCallback(
     (event: { eventType: string; new: Message; old: Partial<Message> }) => {
+      // A01 225: a removal without a message id says the whole chat was cleared: load what is left of it.
+      if (event.eventType === 'DELETE' && !event.old.id && event.old.conversation_id) {
+        chatGone();
+        void voice?.check(readVoiceRow);
+        if (activeConversation?.id === event.old.conversation_id) {
+          setClearedRevision((n) => n + 1);
+          setMessages([]);
+          setResyncToken((token) => token + 1);
+        }
+        if (knownConvIdsRef.current.has(event.old.conversation_id)) hydrateConversation(event.old.conversation_id);
+        return;
+      }
       const newMsg = event.new;
+      if (event.eventType === 'DELETE') voice?.messageGone(event.old.id);
       // A message of a conversation on another channel has no place in this inbox.
       if (otherChannelConvIdsRef.current.has(newMsg.conversation_id)) return;
       // Reply timestamps are computed by the tenant-scoped read model, not in realtime row payloads.
@@ -532,9 +563,10 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
 
       if (event.eventType === 'UPDATE') {
         if (!isHiddenMessage(newMsg) && !isDeletedMessage(newMsg)) goneMessagesRef.current.delete(newMsg.id);
-        else if (newMsg.conversation_id === activeConversation?.id && !goneMessagesRef.current.has(newMsg.id)) {
+        else if (!goneMessagesRef.current.has(newMsg.id)) {
           goneMessagesRef.current.add(newMsg.id);
-          setGoneRevision((n) => n + 1);
+          voice?.messageGone(newMsg.id);
+          if (newMsg.conversation_id === activeConversation?.id) setGoneRevision((n) => n + 1);
         }
         // v2.4-j: a message hidden from the team leaves an agent's or viewer's thread; owners and admins keep
         // their copy (the event no longer carries its content, so the merge keeps what they already have).
@@ -548,7 +580,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
         );
       }
     },
-    [activeConversation, hydrateConversation, accountRole]
+    [activeConversation, hydrateConversation, accountRole, chatGone, voice]
   );
 
   // Handle realtime conversation events
@@ -559,10 +591,20 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
       old: Partial<Conversation>;
     }) => {
       const conv = event.new;
+      if (event.eventType === 'DELETE') voice?.chatGone(event.old.id);
       // Rows carry their channel (null is WhatsApp); another channel's
       // conversation is remembered and skipped. A payload without the field
       // is settled by the hydrate below, which reads the row.
       if (conv.channel !== undefined && !belongsHere(conv)) return;
+
+      // The chat was deleted (A01 225, or with its contact): it leaves the list, and an open one closes.
+      if (event.eventType === 'DELETE') {
+        const id = event.old.id;
+        setConversations((prev) => prev.filter((c) => c.id !== id));
+        chatGone();
+        if (id && activeConversation?.id === id) closeConversationRef.current();
+        return;
+      }
 
       if (event.eventType === 'INSERT') {
         // A new conversation joins the list (in its place) once the server
@@ -601,7 +643,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
         }
       }
     },
-    [activeConversation, hydrateConversation, belongsHere, features]
+    [activeConversation, hydrateConversation, belongsHere, features, chatGone, voice]
   );
 
   // Subscribe to realtime. The `isConnected` flag below feeds the
@@ -626,6 +668,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
     onRecordEvent: handleRecordEvent,
     enabled: true,
   });
+  useVoiceAccess(voice, resyncToken, isConnected);
 
   /**
    * Bump `resyncToken` whenever the realtime channel transitions from
@@ -869,6 +912,10 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
     });
   }, [activeConversation?.id, clearConversation, router, searchParams, basePath]);
 
+  useEffect(() => {
+    closeConversationRef.current = handleCloseConversation;
+  }, [handleCloseConversation]);
+
   // The phone's back gesture: the address lost ?c=, so the open chat closes too.
   useEffect(() => {
     const onPop = () => {
@@ -898,9 +945,13 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
 
   const handleUpdateMessage = useCallback(
     (id: string, updates: Partial<Message>) => {
+      // The member's own hiding is here before its event.
+      if (updates.hidden_at) voice?.messageGone(id);
+      // Their own recording was saved, also while another chat is open.
+      if (updates.id) voice?.saved(id, updates.id);
       setMessages((prev) => applyMessageUpdate(prev, id, updates));
     },
-    []
+    [voice]
   );
 
   const handleStatusChange = useCallback(
@@ -968,7 +1019,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   }, []);
 
   // A01: the member's own mute and unread mark, and their starred messages over all chats.
-  const { key: ownKey, ids: mutedIds, set: setMuted, reload: reloadMuted } = useMutedChats(resyncToken);
+  const { key: ownKey, ids: mutedIds, set: setMuted, reload: reloadMuted } = useMutedChats(resyncToken + goneRevision);
   const [starredOpen, setStarredOpen] = useState(false);
   const listTools: ListTools | undefined = useMemo(
     () => (chatToolsOn ? { mutedIds, onBulkMuted: reloadMuted, onOpenStarred: () => setStarredOpen(true) } : undefined),
@@ -1199,6 +1250,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   ];
 
   return (
+    <VoicePlayerProvider value={voice}>
     <div
       data-inbox-scope={scope}
       data-support-area="inbox.page"
@@ -1212,6 +1264,15 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* One toolbar across the list and the chat (lg+), filled by the list. */}
         <div ref={setToolbarSlot} data-inbox-toolbar-slot className="hidden shrink-0 lg:block" />
+        {voice && (
+          <VoicePlayerBar
+            player={voice}
+            conversations={conversations}
+            activeConversation={activeConversation}
+            nameOf={(conversation) => rowName(conversation, tList)}
+            onOpen={(conversationId, messageId) => void handleOpenSearchResult(conversationId, messageId)}
+          />
+        )}
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
         {/* Left panel: Conversation list.
             Hidden on mobile when a conversation is selected so the
@@ -1305,6 +1366,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
             onOwnAction={activeConversation ? (action) => void handleRowAction(activeConversation, action) : undefined}
             onForward={handleForward}
             goneRevision={goneRevision}
+            clearedRevision={clearedRevision}
             onContactUpdated={handleContactUpdated}
             onConversationPatch={handleConversationPatch}
             features={features}
@@ -1384,6 +1446,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
       {chatToolsOn && (
         <StarredDialog
           open={starredOpen}
+          revision={goneRevision}
           onOpenChange={setStarredOpen}
           onOpenMessage={(conversationId, messageId) => void handleOpenSearchResult(conversationId, messageId)}
         />
@@ -1408,6 +1471,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
         </DialogContent>
       </Dialog>
     </div>
+    </VoicePlayerProvider>
   );
 }
 

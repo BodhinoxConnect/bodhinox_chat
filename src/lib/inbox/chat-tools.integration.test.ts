@@ -119,7 +119,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('everyday chat tools on Post
     expect(await starred(asViewer)).toEqual([]);
   });
 
-  it('keeps both tables to the member even without the explicit filters, and the worker only reads mutes', async () => {
+  it('keeps both tables to the member even without the explicit filters, and the worker only reads and clears mutes', async () => {
     const c = await chat();
     await setStar(asAgent, await message(c.conversation), true);
     await setMemberState(asAgent, c.conversation, 'muted_at', true);
@@ -130,7 +130,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('everyday chat tools on Post
     await expect(withTenant(asAdmin, (tx) => tx.$executeRaw`INSERT INTO conversation_member_state(account_id,user_id,conversation_id,muted_at)
       VALUES(${A}::uuid,${agent2}::uuid,${c.conversation}::uuid,now())`)).rejects.toThrow(/row-level security/);
     expect(await worker((tx) => tx.$queryRaw<unknown[]>`SELECT 1 FROM conversation_member_state`)).toHaveLength(1);
-    await expect(worker((tx) => tx.$executeRaw`UPDATE conversation_member_state SET muted_at=NULL`)).rejects.toThrow(/permission denied/);
+    // A deleted chat that stays as a new one loses them (chat-delete-job.ts).
+    expect(await worker((tx) => tx.$executeRaw`UPDATE conversation_member_state SET muted_at=NULL`)).toBe(1);
+    await expect(worker((tx) => tx.$executeRaw`UPDATE conversation_member_state SET user_id=${agent2}::uuid`)).rejects.toThrow(/permission denied/);
+    await expect(worker((tx) => tx.$executeRaw`DELETE FROM conversation_member_state`)).rejects.toThrow(/permission denied/);
     await expect(worker((tx) => tx.$queryRaw`SELECT 1 FROM message_stars`)).rejects.toThrow(/permission denied/);
   });
 

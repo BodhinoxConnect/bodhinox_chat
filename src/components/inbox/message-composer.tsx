@@ -103,6 +103,7 @@ import { ComposerDrafts, DRAFTS_MAX, dragsFiles, pastedFiles, useNoStrayDrop, ty
 import { LinkPreviewCard, useLinkPreview } from "./link-preview-card";
 import { isMovingWebp, shrinkPhoto } from "@/lib/media/resize-image";
 import { CollisionSendWarning } from "./collision-notice";
+import { useVoicePlayer } from "./voice-player";
 import {
   GATE_OPEN,
   collisionOnSend,
@@ -1086,6 +1087,7 @@ export function MessageComposer({
     [addDraft, addFiles, composerTools, t],
   );
 
+  const voicePlayer = useVoicePlayer();
   const startRecording = useCallback(async () => {
     // Instagram refuses the recorder's Ogg/Opus output; the menu hides the
     // entry, and this keeps any other caller from starting a doomed take.
@@ -1094,6 +1096,8 @@ export function MessageComposer({
       toast.error(t("recordingUnsupported"));
       return;
     }
+    // The microphone must not record a voice note that is playing (A02).
+    voicePlayer?.pause();
     try {
       // Lazy-load the encoder (≈400 KB worker) only when the user records,
       // keeping it out of the main bundle.
@@ -1120,7 +1124,7 @@ export function MessageComposer({
       recorderRef.current = null;
       toast.error(t("microphoneDenied"));
     }
-  }, [isInstagram, inputsDisabled, busy, recording, finalizeRecording, roomFor, t]);
+  }, [isInstagram, inputsDisabled, busy, recording, finalizeRecording, roomFor, t, voicePlayer]);
 
   const stopRecording = useCallback(() => {
     clearTimer();

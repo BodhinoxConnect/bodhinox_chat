@@ -208,6 +208,9 @@ export const CASES: Case[] = [
   // v3.0-a: another workspace's conversation cannot be resolved, archived or taken out of the archive.
   { route: 'conversations/[id]/resolve', method: 'POST', params: id('conversationId'), env: { RESOLVE_HANDBACK_ENABLED: 'true' } },
   { route: 'conversations/[id]/archive', method: 'POST', params: id('conversationId'), body: () => ({ archived: false }), env: { INBOX_ARCHIVE_ENABLED: 'true' } },
+  // A01 225: another workspace's chat can be neither cleared nor deleted.
+  { route: 'conversations/[id]/erase', method: 'POST', params: id('conversationId'), body: () => ({ action: 'clear' }), env: { INBOX_CHAT_DELETE_ENABLED: 'true' } },
+  { route: 'conversations/[id]/erase', method: 'POST', params: id('conversationId'), body: () => ({ action: 'delete' }), env: { INBOX_CHAT_DELETE_ENABLED: 'true' } },
   // Pinned chats (decision D1): another workspace's conversation cannot be pinned or unpinned, even by a viewer.
   { route: 'conversations/[id]/pin', method: 'PUT', params: id('conversationId') },
   { route: 'conversations/[id]/pin', method: 'DELETE', params: id('conversationId'), as: 'viewer' },
@@ -1059,6 +1062,10 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     const request = await signedRequest(a.users.owner, 'GET', `/api/media/object?bucket=chat-media&key=${encodeURIComponent(b.extra.mediaKey)}`);
     const response = await callRoute(mod.GET, request);
     expect([403, 404]).toContain(response.status);
+    // A part of the file is refused the same way.
+    request.headers.set('range', 'bytes=0-1');
+    const part = await callRoute(mod.GET, request);
+    expect([part.status, part.headers.get('content-range')]).toEqual([response.status, null]);
   }, 30000);
 
   it('POST /api/inbox/open (v2.1-k): tenant B\'s phone gives tenant A the compose path, never B\'s chat; A\'s own phone opens A\'s chat', async () => {
