@@ -17,7 +17,8 @@ import { signInWithGoogle } from './google-oidc';
 import { handleAuthGet, handleAuthPost } from './http';
 import { encryptMfaSecret, enrollMfa, enrollSmsMfa, enrollWhatsAppMfa, getMfaInfo, sendEmailCodeForSession, startCodeChallenge, verifyMfaEnrollment } from './mfa';
 import { hashPassword } from './password';
-import { login, type NewSession } from './service';
+import { saveMfaRule } from './mfa-policy';
+import { login, resetPassword, type NewSession } from './service';
 import { resolveEnrollmentSession, resolveSession, type AuthContext } from './session';
 
 const password = 'A-long-test-password-42';
@@ -49,6 +50,12 @@ describe.skipIf(!fixtureDatabaseUrls())('[v2.3-c] sign-in codes by SMS', { timeo
       [id, kind, kind === 'totp' ? encryptMfaSecret(generateSecret()) : '', recovery.map(hashToken), byPhone ? phone : null, byPhone ? t.a.accountId : null]);
     return { id, email, phone };
   }
+  /** Someone whose number another workspace confirmed. */
+  async function elsewhere(): Promise<{ id: string; email: string; phone: string }> {
+    const p = await person();
+    await query('UPDATE auth_mfa_factors SET whatsapp_account_id=$2 WHERE user_id=$1', [p.id, t.b.accountId]);
+    return p;
+  }
   const signIn = (p: { email: string }, mfaCode?: string) => login({ email: p.email, password, mfaCode }, { userAgent: null, ip: '203.0.113.9' });
   const request = (s: NewSession, path = '/api/auth/session', body?: unknown) => new Request(new URL(path, process.env.APP_URL), {
     method: body === undefined ? 'GET' : 'POST',
@@ -65,7 +72,8 @@ describe.skipIf(!fixtureDatabaseUrls())('[v2.3-c] sign-in codes by SMS', { timeo
   const asks = (wasSent: boolean) => ({ code: 'mfa_required', method: 'sms', sent: wasSent });
   /** Past the one-minute gap. */
   const age = (userId: string) => query("UPDATE auth_mfa_challenges SET created_at=created_at-interval '2 minutes' WHERE user_id=$1", [userId]);
-  const clearGlobalCap = () => query('DELETE FROM auth_rate_limits WHERE key = ANY($1)', [['global', 'new-global', 'global-alert', 'new-global-alert'].map((name) => hashToken(`mfa-sms-${name}:application`))]);
+  const clearGlobalCap = () => query('DELETE FROM auth_rate_limits WHERE key = ANY($1)', [['global:application', 'new-global:application', 'global-alert:application', 'new-global-alert:application', `account:${t.a.accountId}`, `account:${t.b.accountId}`]
+    .map((name) => hashToken(`mfa-sms-${name}`))]);
 
   beforeAll(async () => {
     t = await createTenantPair({ label: 'mfasms' });
@@ -213,8 +221,8 @@ describe.skipIf(!fixtureDatabaseUrls())('[v2.3-c] sign-in codes by SMS', { timeo
     vi.stubEnv('SYSTEM_SMS_OTP_HOURLY_LIMIT', '1');
     vi.stubEnv('PLATFORM_ADMIN_EMAILS', 'owner@bodhinox.test');
     expect(await startCodeChallenge((await person()).id)).toBe(true);
-    expect(await startCodeChallenge((await person()).id)).toBe(false);
-    expect(await startCodeChallenge((await person()).id)).toBe(false);
+    // Another workspace: its own quarter is untouched, the hour over all is full.
+    for (let i = 0; i < 2; i += 1) expect(await startCodeChallenge((await elsewhere()).id)).toBe(false);
     expect(sent).toHaveLength(11);
     // The platform owner hears of it once in the hour, without anything about a person.
     await vi.waitFor(() => expect(h.mail).toHaveBeenCalledTimes(1));
@@ -261,10 +269,77 @@ describe.skipIf(!fixtureDatabaseUrls())('[v2.3-c] sign-in codes by SMS', { timeo
     expect((await enrollSmsMfa(await fresh(), password)).sent).toBe(false);
     await query('DELETE FROM auth_rate_limits WHERE key=$1', [accountKey]);
     await clearGlobalCap();
-    vi.stubEnv('SYSTEM_SMS_OTP_HOURLY_LIMIT', '10');
     expect((await enrollSmsMfa(await fresh(), password)).sent).toBe(true);
+    await query('UPDATE auth_rate_limits SET attempts=50 WHERE key=$1', [hashToken('mfa-sms-new-global:application')]);
     expect((await enrollSmsMfa(await fresh(), password)).sent).toBe(false);
     expect(await startCodeChallenge((await person()).id)).toBe(true);
+  });
+
+  it('people who confirmed the same number, and one workspace, cannot use up the codes of the others', async () => {
+    // Twelve people with one SIM, five codes each: twenty a day for the number.
+    const sim = newPhone(), gang: string[] = [];
+    for (let i = 0; i < 12; i += 1) {
+      const p = await person(null);
+      gang.push(p.id);
+      await list(p.id, sim, true);
+      await query(`INSERT INTO auth_mfa_factors(user_id,kind,secret_encrypted,verified_at,recovery_hashes,whatsapp_phone,whatsapp_account_id) VALUES($1,'sms','',now(),'{}',$2,$3)`, [p.id, sim, t.a.accountId]);
+    }
+    for (const id of gang) for (let i = 0; i < 5; i += 1) { await startCodeChallenge(id); await age(id); }
+    expect(sent.filter((m) => m.to === sim)).toHaveLength(20);
+
+    // A quarter of the hour's codes for one workspace, whatever the numbers.
+    await clearGlobalCap();
+    vi.stubEnv('SYSTEM_SMS_OTP_HOURLY_LIMIT', '8');
+    const own: boolean[] = [];
+    for (let i = 0; i < 4; i += 1) own.push(await startCodeChallenge((await person()).id));
+    expect(own).toEqual([true, true, false, false]);
+    await expect(signIn(await elsewhere())).rejects.toMatchObject(asks(true));
+  });
+
+  it('a try that another limit refuses does not use up the person\'s own codes', async () => {
+    vi.stubEnv('SYSTEM_SMS_OTP_HOURLY_LIMIT', '1');
+    expect(await startCodeChallenge((await person()).id)).toBe(true);
+    const p = await elsewhere();
+    for (let i = 0; i < 11; i += 1) expect(await startCodeChallenge(p.id)).toBe(false);
+    expect(await query('SELECT 1 FROM auth_rate_limits WHERE key = ANY($1)', [[`mfa-sms-send:${p.id}`, `mfa-sms-phone:${p.id}:${p.phone}`, `mfa-sms-number:${p.phone}`].map(hashToken)])).toEqual([]);
+    await clearGlobalCap();
+    expect(await startCodeChallenge(p.id)).toBe(true);
+    expect(sent.filter((m) => m.to === p.phone)).toHaveLength(1);
+  });
+
+  it('eight guesses at once count as five, and a code never works for someone else', async () => {
+    const p = await person(), other = await person();
+    await expect(signIn(p)).rejects.toMatchObject(asks(true));
+    const c = code();
+    await expect(signIn(other, c)).rejects.toMatchObject({ code: 'mfa_invalid' });
+    await Promise.allSettled(Array.from({ length: 8 }, () => signIn(p, wrong(c))));
+    expect((await challenges(p.id))[0].attempts).toBe(5);
+    await expect(signIn(p, c)).rejects.toMatchObject({ code: 'mfa_invalid' });
+  });
+
+  it('step-up, turning it off and a password reset ask for the SMS code', async () => {
+    const p = await person('sms', ['STEP-ONE']);
+    const s = await signIn(p, 'STEP-ONE');
+    await sendEmailCodeForSession(await contextOf(s));
+    expect((await handleAuthPost(request(s, '/api/auth/mfa-step-up', { code: code() }), 'mfa-step-up')).status).toBe(200);
+    // That code is used up.
+    expect((await handleAuthPost(request(s, '/api/auth/mfa-disable', { currentPassword: password, code: code() }), 'mfa-disable')).status).toBe(401);
+    const token = randomUUID() + randomUUID();
+    await query("INSERT INTO auth_verifications(user_id,purpose,token_hash,expires_at) VALUES($1,'reset',$2,now()+interval '1 hour')", [p.id, hashToken(token)]);
+    await age(p.id);
+    await expect(resetPassword(token, `${password}x`)).rejects.toMatchObject(asks(true));
+    await resetPassword(token, `${password}x`, code());
+    await expect(login({ email: p.email, password: `${password}x` }, { userAgent: null, ip: '203.0.113.9' })).rejects.toMatchObject({ code: 'mfa_required' });
+  });
+
+  it('with an authenticator app only, refusing SMS as well gives no new grace', async () => {
+    vi.stubEnv('MFA_TEAM_ENFORCEMENT_ENABLED', 'true');
+    const owner = t.a.users.owner, before = await query("SELECT now()+interval '1 day' AS due");
+    await query("INSERT INTO account_security_settings(account_id,require_mfa,require_mfa_from,mfa_allow_email,mfa_allow_sms,updated_by) VALUES($1,true,$3,false,true,$2)", [t.a.accountId, owner.userId, before[0].due]);
+    try {
+      const saved = await saveMfaRule({ accountId: t.a.accountId, role: 'owner', userId: owner.userId }, { requireMfa: true, allowEmail: false, allowSms: false }, true);
+      expect(saved).toMatchObject({ allowSms: false, graceEndsAt: before[0].due.toISOString() });
+    } finally { await query('DELETE FROM account_security_settings WHERE account_id=$1', [t.a.accountId]); }
   });
 
   it('a changed number takes over only when the member confirms it; the old one keeps working until then', async () => {
@@ -400,6 +475,9 @@ describe.skipIf(!fixtureDatabaseUrls())('[v2.3-c] sign-in codes by SMS', { timeo
     const identity = { subject: `g-${randomUUID()}`, email: g.email, name: 'Phone person' };
     await query("INSERT INTO auth_identities(user_id,provider,subject,email) VALUES($1,'google',$2,$3)", [g.id, identity.subject, g.email]);
     expect(await signInWithGoogle(identity, null)).toEqual({ kind: 'mfa', userId: g.id, method: 'sms', sent: true });
+    await age(g.id);
+    await query('UPDATE auth_rate_limits SET attempts=5 WHERE key=$1', [hashToken(`mfa-sms-send:${g.id}`)]);
+    expect(await signInWithGoogle(identity, null)).toEqual({ kind: 'mfa', userId: g.id, method: 'sms', sent: false, limited: true });
   });
 
   it('the login phone works with only SMS codes on: another member\'s number is out of reach, and removing it stops codes at once', async () => {
@@ -479,7 +557,7 @@ describe.skipIf(!fixtureDatabaseUrls())('[v2.3-c] sign-in codes by SMS', { timeo
       expect(await resolveSession(request(held))).toMatchObject({ userId: p.id });
       expect((await signIn(p, 'TEAM-THREE')).enrollmentOnly).toBeFalsy();
       const audit = await query("SELECT metadata FROM audit_logs WHERE account_id=$1 AND action='account.mfa_requirement_updated' ORDER BY created_at", [t.a.accountId]);
-      expect(audit.map((a) => a.metadata.allow_sms)).toEqual([undefined, false, undefined, undefined, true]);
+      expect(audit.slice(-5).map((a) => a.metadata.allow_sms)).toEqual([undefined, false, undefined, undefined, true]);
       expect(await query('SELECT 1 FROM account_security_settings WHERE account_id=$1', [t.b.accountId])).toHaveLength(0);
     } finally {
       await query('DELETE FROM account_security_settings WHERE account_id=$1', [t.a.accountId]);

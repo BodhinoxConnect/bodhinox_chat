@@ -86,7 +86,7 @@ function LoginPageInner() {
       const sentCode = error.code === 'mfa_required' && !!error.method;
       const askForCode = error.code === 'mfa_required' && (sentCode || !needsMfa);
       if (error.code === 'mfa_required') setNeedsMfa(true);
-      if (sentCode) setCodeNote(codeNoteKey(error.method, error.sent));
+      if (sentCode) setCodeNote(codeNoteKey(error.method, error.sent, error.limited));
       setError(askForCode ? null : error.code === 'device_approval_required' ? t('deviceApprovalRequired')
         : error.code === 'ip_not_allowed' ? t('ipNotAllowed') : error.message);
       setUnverified(error.code === 'email_unverified');
