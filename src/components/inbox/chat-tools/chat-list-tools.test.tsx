@@ -6,9 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const authFetch = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/auth/client', () => ({ authFetch }));
-const auth = vi.hoisted(() => ({ value: {} as object }));
+const auth = vi.hoisted(() => ({ value: {} as object, chatTools: false }));
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => auth.value }));
-vi.mock('@/hooks/use-workspace-channels', () => ({ useWorkspaceChannels: () => ({ data: { chatTools: true } }) }));
+vi.mock('@/hooks/use-workspace-channels', () => ({ useWorkspaceChannels: () => ({ data: auth.chatTools ? { chatTools: true } : undefined }) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({}), usePathname: () => '/inbox', useSearchParams: () => new URLSearchParams() }));
 
 import messages from '../../../../messages/en.json';
@@ -258,8 +258,8 @@ describe('the muted chats (242)', () => {
 it('asks for the muted chats only as a member who has chats (v3.2-b)', () => {
   const Key = () => <>{String(useMutedKey())}</>;
   const key = (access: object | null) => {
-    auth.value = { accountId: 'a', user: { id: 'u' }, access };
-    try { return renderToStaticMarkup(<Key />); } finally { auth.value = {}; }
+    Object.assign(auth, { value: { accountId: 'a', user: { id: 'u' }, access }, chatTools: true });
+    try { return renderToStaticMarkup(<Key />); } finally { Object.assign(auth, { value: {}, chatTools: false }); }
   };
   expect([key(null), key({ levels: { chats: 'viewer' } }), key({ levels: { chats: null } })]).toEqual(['a:u', 'a:u', 'null']);
 });
