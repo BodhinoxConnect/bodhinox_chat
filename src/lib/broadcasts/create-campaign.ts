@@ -30,6 +30,9 @@ import { campaignFailureTagEnabled } from './failure-tag-flag';
 import { campaignAbTestEnabled } from './ab-test-flag';
 import { campaignListToolsEnabled } from './list-tools-flag';
 import { campaignCostCapEnabled, COST_CAP_LIMITS } from './cost-cap-flag';
+import { ownDailyLimit } from './daily-limit';
+import { campaignDailyLimitEnabled, campaignDays, MAX_CAMPAIGN_DAYS } from './daily-limit-flag';
+import { nextDayStart, type SendWindow } from './send-window';
 import { inrPriceExists } from './cost-cap';
 import { campaignFallbackValuesEnabled, campaignMediaPerPersonEnabled, MISSING_VALUE_SKIP_MESSAGE, type MissingValueMode } from './personalise-flag';
 import { PERSON_MEDIA_MESSAGES, personMediaLinkProblem } from './person-media';
@@ -290,7 +293,7 @@ export function csvSendRows(audience:CampaignInput['audience'],mediaColumn?:stri
  * applies (so the count matches what is sent). Read-only: a CSV row counts unless its number belongs to an
  * existing contact that the rules leave out (a new number becomes a fresh contact at creation).
  */
-export async function campaignReach(scope:TenantContext,raw:unknown):Promise<{count:number;timeZone:string;dailyLimit:DailyLimit|null}>{
+export async function campaignReach(scope:TenantContext,raw:unknown):Promise<{count:number;timeZone:string;dailyLimit:DailyLimit|null;ownLimit?:OwnLimit}>{
   const parsed=z.object({audience:audienceSchema,whatsappConfigId:z.string().uuid().optional()}).strict().safeParse(raw);
   if(!parsed.success)invalid('Invalid campaign configuration');
   const {audience}=parsed.data;
@@ -310,7 +313,9 @@ export async function campaignReach(scope:TenantContext,raw:unknown):Promise<{co
       const [{n}]=await tx.$queryRaw<{n:number}[]>(Prisma.sql`SELECT count(*)::int AS n FROM (SELECT 1 FROM ${from} WHERE ${where} LIMIT ${CAMPAIGN_LIMITS.recipients+1}) m`);
       count=n;
     }
-    return {count,timeZone,dailyLimit:await numberDailyLimit(tx,scope.accountId,parsed.data.whatsappConfigId??null)};
+    const configId=parsed.data.whatsappConfigId??null;
+    const own=await sendingOwnLimit(tx,scope.accountId,configId,new Date());
+    return {count,timeZone,dailyLimit:await numberDailyLimit(tx,scope.accountId,configId),...(own?{ownLimit:own}:{})};
   },getWorkerPrisma());
 }
 
@@ -329,10 +334,35 @@ export async function numberDailyLimit(tx:TenantTransaction,accountId:string,con
     ORDER BY is_default DESC NULLS LAST, created_at LIMIT 1`;
   const limit=parseMessagingLimit(number?.messaging_limit_tier);
   if(!number||limit?.kind!=='tier')return null;
+  // Meta counts all numbers of a WhatsApp account together (backlog 79, with its switch).
   const [{n}]=await tx.$queryRaw<{n:number}[]>`SELECT count(DISTINCT r.contact_id)::int AS n
     FROM broadcast_recipients r JOIN broadcasts b ON b.account_id=r.account_id AND b.id=r.broadcast_id
-    WHERE r.account_id=${accountId}::uuid AND b.whatsapp_config_id=${number.id}::uuid AND r.sent_at > now() - interval '24 hours'`;
+    WHERE r.account_id=${accountId}::uuid AND r.sent_at > now() - interval '24 hours' AND (b.whatsapp_config_id=${number.id}::uuid
+      OR (${campaignDailyLimitEnabled()} AND b.whatsapp_config_id IN (SELECT o.id FROM whatsapp_config o JOIN whatsapp_config w ON w.account_id=o.account_id AND w.waba_id=o.waba_id
+        WHERE o.account_id=${accountId}::uuid AND w.id=${number.id}::uuid)))`;
   return {perDay:limit.perDay,sentLast24h:n};
+}
+
+/** The own daily limit of the number a campaign goes out from, and what is used of it on the day of `at` (backlog 79). */
+export type OwnLimit={perDay:number;usedToday:number};
+async function sendingOwnLimit(tx:TenantTransaction,accountId:string,configId:string|null,at:Date):Promise<OwnLimit|null>{
+  const [number]=await tx.$queryRaw<{id:string}[]>`SELECT id::text AS id FROM whatsapp_config
+    WHERE account_id=${accountId}::uuid AND (id=${configId}::uuid OR (${configId}::uuid IS NULL AND is_default))`;
+  return number?ownDailyLimit(tx,accountId,number.id,at):null;
+}
+
+/** Refuses a campaign that its number's own limit would spread over more than 30 days, or past the end of its offer. */
+async function assertFitsDailyLimit(tx:TenantTransaction,accountId:string,configId:string|null,people:number,start:Date,
+  window:SendWindow|null,offerEnds:number[]):Promise<void>{
+  const own=await sendingOwnLimit(tx,accountId,configId,start);
+  if(!own)return;
+  const days=campaignDays(people,own.perDay,own.usedToday);
+  if(days>MAX_CAMPAIGN_DAYS)invalid(`This campaign would need about ${days} days with your daily limit of ${own.perDay} campaign messages for this number; the most is ${MAX_CAMPAIGN_DAYS}. Raise the limit or choose a smaller audience`);
+  if(days===1||!offerEnds.length)return;
+  const timeZone=await workspaceTimezone(tx,accountId);
+  let last=start;
+  for(let day=1;day<days;day++)last=nextDayStart(last,timeZone,window);
+  if(offerEnds.some(end=>end<=last.getTime()))invalid(`The offer ends before the last day of this campaign: with your daily limit it needs about ${days} days. Choose a later end, raise the limit or choose a smaller audience`);
 }
 
 type PersonMapping=Exclude<CampaignInput['variables'][string],{type:'static'}>;
@@ -603,6 +633,8 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     // A waiting campaign keeps only a header link the member chose: the wizard copies the template's own into the
     // input, and that one may be replaced before Meta approves the template.
     const chosenMedia=awaiting&&input.headerMediaUrl&&input.headerMediaUrl!==template.header_media_url?.trim()?input.headerMediaUrl:null;
+    await assertFitsDailyLimit(tx,scope.accountId,numberId??input.whatsappConfigId??null,matched,scheduledAt??now,window,
+      [extras.value,versionB?.extras].flatMap(e=>typeof e?.offerExpirationTimeMs==='number'?[e.offerExpirationTimeMs-(holdout?holdout.waitHours*3_600_000:0)]:[]));
     // A concurrent create with the same request id waits on the unique index; the loser returns the winner's campaign.
     const broadcasts=await tx.$queryRaw<{id:string}[]>`INSERT INTO broadcasts(account_id,user_id,name,template_name,template_language,template_variables,audience_filter,status,scheduled_at,total_recipients,tracked_url,whatsapp_config_id,client_request_id,
         skip_recent_days,send_window_start,send_window_end,send_window_time_zone,csv_consent_user_id,csv_consent_at,paused_at,pause_reason,awaiting_template_category,awaiting_header_media_url,awaiting_header_type,

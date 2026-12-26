@@ -57,7 +57,8 @@ import { resolveTemplateMediaParams } from '@/lib/whatsapp/template-media';
 import { isBusinessScopedUserId } from '@/lib/whatsapp/wa-identity';
 import type { MessageTemplate } from '@/types';
 import { findOrCreateContact } from '@/lib/api/v1/contacts';
-import { recordFailedRecipient } from '@/lib/broadcasts/failed-tags';
+import type { CampaignControl } from '@/lib/broadcasts/daily-limit';
+import { recordFailedRecipient, recordSkippedRecipients } from '@/lib/broadcasts/failed-tags';
 import { broadcastGuardKey, checkSendGuard, definitelyNotSent, loadActiveSendGuard, MARKETING_LIMIT_SKIP_MESSAGE, releaseSendGuard } from '@/lib/send-guard/guard';
 import { campaignFailureTagEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import { campaignPriceRefusalsEnabled, priceRefusal, priceRefusedBefore, type PriceRefusal } from '@/lib/broadcasts/price-refusals';
@@ -500,6 +501,11 @@ export async function deliverBroadcast(
      * rest left pending. Omitted (switch off), nothing is counted.
      */
     claimCost?: (upcoming: PlannedRecipient[]) => Promise<number>;
+    /**
+     * Backlog 79 (lib/broadcasts/daily-limit): one check of each person right before the send, and the place of the day their
+     * message takes. Omitted (switch off and no limit), `shouldStop` alone decides.
+     */
+    control?: CampaignControl;
   }
 ): Promise<{ throttled: boolean; sent: number; stopped?: boolean; timedOut?: boolean; halted?: CampaignHaltReason;
   /** The A/B version's template the halt is about; without it, the campaign's own. */
@@ -511,7 +517,9 @@ export async function deliverBroadcast(
   /** With guardHeldUntil: whether anyone was handled this pass (sent, failed or skipped), not only held. */
   progressed?: boolean;
   /** Recipient rows whose link was not opened in time; the campaign is not settled until a next pass took them. */
-  linksLeft?: string[] }> {
+  linksLeft?: string[];
+  /** The number has no place left today: everyone of this plan not handled yet, left as they are for the next day. */
+  dayFull?: string[] }> {
   // Meta refuses every send of a paused, disabled or rejected template: halt before the first one.
   if (options && templateUnavailable(plan.templateRow)) return { throttled: false, sent: 0, halted: 'template_unavailable' };
   for (const version of plan.versions?.values() ?? [])
@@ -636,10 +644,26 @@ export async function deliverBroadcast(
     // One shared rate per sending number across every bulk sender and worker (lib/whatsapp/send-pacing).
     if (options?.pace) await options.pace();
     // Pause, cancel and the send window are read after the pacing wait, right before the send starts.
-    if (options?.shouldStop && index % STOP_CHECK_EVERY === 0 && await options.shouldStop()) {
+    // With `control` its gate reads all of that and more, below.
+    if (options?.shouldStop && !options.control && index % STOP_CHECK_EVERY === 0 && await options.shouldStop()) {
       // Only a slot taken just now: an older one may belong to an attempt whose outcome is unclear.
       if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
       return done({ throttled: false, sent, stopped: true });
+    }
+    if (options?.control) {
+      const verdict = await options.control.gate(recipient.recipientRowId);
+      const ended = (content.extras.offerExpirationTimeMs ?? Infinity) <= Date.now();
+      if (verdict !== 'go' || ended) {
+        if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
+        if (verdict === 'stop') return done({ throttled: false, sent, stopped: true });
+        if (typeof verdict === 'object') {
+          options.assertLease();
+          guardSkipped = true;
+          await skipSuppressed(db, options.accountId, recipient.recipientRowId, verdict.skip);
+          continue;
+        }
+        return done({ throttled: false, sent, halted: verdict === 'plan_limit' ? 'plan_limit' : 'offer_ended' });
+      }
     }
     // A BSUID is opaque and has one correct form: no trunk-prefix variants.
     const variants = isBusinessScopedUserId(recipient.phone) ? [recipient.phone] : phoneVariants(recipient.phone);
@@ -674,6 +698,11 @@ export async function deliverBroadcast(
         return done({ throttled: false, sent, stopped: true });
       }
       costClaimedTo = position + granted;
+    }
+    // The last of the limits, so nobody who is left out above takes a place. A person tried again takes another one.
+    if (options?.control && !(await options.control.take())) {
+      if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
+      return done({ throttled: false, sent, dayFull: [...guardHeld, ...linksLeft, ...plan.planned.slice(position).map((r) => r.recipientRowId)] });
     }
     const { templateName, templateLanguage, templateRow, headerMediaUrl, tracked, carousel, flowButtons } = content;
     let { extras } = content;
@@ -894,6 +923,14 @@ export async function deliverBroadcast(
   if (linksLeft.length) return done({ throttled: false, sent, linksLeft });
   await finalizeBroadcastStatus(db, plan.broadcastId);
   return done({ throttled: false, sent });
+}
+
+/** Someone who opted out or was blocked after the pass was planned: failed with the reason, as planBroadcastResume does. */
+async function skipSuppressed(db: DataClient, accountId: string, recipientRowId: string, reason: string): Promise<void> {
+  if (campaignFailureTagEnabled()) return recordSkippedRecipients(accountId, [recipientRowId], reason);
+  const { error } = await db.from('broadcast_recipients').update({ status: 'failed', error_message: reason })
+    .eq('id', recipientRowId).in('status', ['pending', 'failed']);
+  if (error) throw new Error('Broadcast recipient persistence failed');
 }
 
 /**

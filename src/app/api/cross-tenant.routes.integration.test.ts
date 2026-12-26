@@ -82,6 +82,7 @@ const WEBCHAT_ON = { WEBCHAT_ENABLED: 'true' };
 // A/B test results (v1.4-l): the route answers 404 while the switch is off.
 const AB_TEST_ON = { CAMPAIGN_AB_TEST_ENABLED: 'true' };
 const COST_CAP_ON = { CAMPAIGN_COST_CAP_ENABLED: 'true' };
+const DAILY_LIMIT_ON = { CAMPAIGN_DAILY_LIMIT_ENABLED: 'true' };
 const ORGANISE_ON = { CAMPAIGN_ORGANISE_ENABLED: 'true' };
 const PAYMENT_GROUPS_ON = { CAMPAIGN_PAYMENT_RESULTS_ENABLED: 'true' };
 const AUDIENCE_TOOLS_ON = { AUDIENCE_TOOLS_ENABLED: 'true' };
@@ -342,6 +343,8 @@ export const CASES: Case[] = [
   // Broadcasts
   { route: 'broadcasts/[id]/schedule', method: 'PATCH', params: id('broadcastId'), body: () => ({ scheduledAt: new Date(Date.now() + 86400000).toISOString() }) },
   { route: 'broadcasts/[id]/schedule', method: 'DELETE', params: id('broadcastId') },
+  // Backlog 79: the limit of another workspace's number cannot be set.
+  { route: 'broadcasts/daily-limit', method: 'PUT', params: () => ({}), body: (_a, b) => ({ whatsappConfigId: b.whatsappConfigId, perDay: 5 }), env: DAILY_LIMIT_ON },
   { route: 'broadcasts/[id]/pause', method: 'POST', params: id('broadcastId'), body: () => ({}) },
   // Batch 7: another workspace's campaign cannot be cancelled or segmented, and its draft cannot be read, replaced or removed.
   { route: 'broadcasts/[id]/cancel-remaining', method: 'POST', params: id('broadcastId'), body: () => ({}) },
@@ -778,7 +781,7 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'email_tool_connections', 'email_tool_pushes', 'indiamart_connections', 'indiamart_leads', 'tickets', 'ticket_events', 'ticket_counters',
   'ticket_fields', 'ticket_field_values', 'ticket_views', 'ticket_settings', 'ticket_customer_notices',
   'calendar_connections', 'appointment_calendar_events',
-  'external_booking_connections', 'account_roles'];
+  'external_booking_connections', 'account_roles', 'campaign_number_limits'];
 
 async function existingTables(): Promise<string[]> {
   const rows = await fixtureOwnerPool().query<{ t: string }>(
@@ -1221,6 +1224,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'ai/knowledge/[id]', method: 'DELETE', as: 'agent', permission: 'ai.knowledge', params: rid('ai_knowledge_documents'), target: rid('ai_knowledge_documents') },
     { route: 'whatsapp/broadcast/[id]/resume', method: 'POST', as: 'viewer', permission: 'campaigns.send', params: id('broadcastId'), body: () => ({}), target: id('broadcastId') },
     { route: 'broadcasts/[id]/schedule', method: 'DELETE', as: 'viewer', permission: 'campaigns.send', params: id('broadcastId'), target: id('broadcastId') },
+    { route: 'broadcasts/daily-limit', method: 'PUT', as: 'agent', params: () => ({}), body: (a) => ({ whatsappConfigId: a.whatsappConfigId, perDay: 5 }), env: DAILY_LIMIT_ON, target: () => ({}) },
     { route: 'broadcasts/[id]/pause', method: 'POST', as: 'viewer', permission: 'campaigns.send', params: id('broadcastId'), body: () => ({}), target: id('broadcastId') },
     { route: 'commerce/orders/[id]/offline-payment', method: 'POST', as: 'agent', permission: 'commerce.record_payments', params: id('orderId'), body: () => ({ amount: '10.00', method: 'cash', client_request_id: randomUUID() }), target: id('orderId') },
     { route: 'appointments/[id]', method: 'PATCH', as: 'viewer', permission: 'appointments.manage', params: id('appointmentId'), body: () => ({ action: 'cancel', reason: 'staff', expected_version: 1 }), target: id('appointmentId') },

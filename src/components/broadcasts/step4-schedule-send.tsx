@@ -41,6 +41,8 @@ import { CampaignCostEstimate, formatMinor } from '@/components/broadcasts/campa
 import { RupeeInput, rupeesToMinor } from '@/components/broadcasts/cost-cap-dialog';
 import { COST_CAP_CURRENCY, costRateCategory, type WorkspaceCost } from '@/lib/broadcasts/cost-cap-flag';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
+import { dailyLimitPlan } from '@/components/broadcasts/daily-limit-ui';
+import { DAILY_LIMIT_REFUSED_ID, DailyLimitNote } from '@/components/broadcasts/daily-limit-note';
 import { campaignReach, fetchWorkspaceTimeZone } from '@/lib/broadcasts/campaign-client';
 import { scheduleLocalToUtc } from '@/lib/broadcasts/schedule-time';
 import { AB_MIN_RECIPIENTS } from '@/lib/broadcasts/ab-test-flag';
@@ -141,6 +143,7 @@ export function Step4ScheduleSend({
   const tr = useTranslations('Campaigns.replies');
   // ie-a: the workspace's own quiet hours, which hold marketing templates whatever is chosen here.
   const guard = useSendGuard()?.settings;
+  const tl = useTranslations('Campaigns.dailyLimit');
   const tAb = useTranslations('Campaigns.abTest');
   const tn = useTranslations('whatsappNumbers');
   const tt = useTranslations('Settings.templates');
@@ -252,6 +255,8 @@ export function Step4ScheduleSend({
   const [reachAttempt, setReachAttempt] = useState(0);
   // The sending number's daily limit and what it used in the last 24 hours (null: unknown or unlimited).
   const [dailyLimit, setDailyLimit] = useState<{ perDay: number; sentLast24h: number } | null>(null);
+  // The number's own daily limit (backlog 79); null when it has none.
+  const [ownLimit, setOwnLimit] = useState<{ perDay: number; usedToday: number } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -260,6 +265,7 @@ export function Step4ScheduleSend({
         if (!live) return;
         setEstimatedReach(reach.count);
         setDailyLimit(reach.dailyLimit ?? null);
+        setOwnLimit(reach.ownLimit ?? null);
         setReachState('ready');
       })
       .catch(() => { if (live) setReachState('failed'); });
@@ -267,7 +273,15 @@ export function Step4ScheduleSend({
   }, [audience, fromNumberId, reachAttempt]);
   // Warned before sending, not discovered halfway: Meta refuses business-initiated messages past the limit.
   const roomToday = dailyLimit ? Math.max(0, dailyLimit.perDay - dailyLimit.sentLast24h) : null;
-  const overDailyLimit = reachState === 'ready' && roomToday !== null && estimatedReach > roomToday;
+  // With an own limit no more than that goes out today, so Meta's limit is compared with that part.
+  const reachToday = ownLimit ? Math.min(estimatedReach, Math.max(0, ownLimit.perDay - ownLimit.usedToday)) : estimatedReach;
+  const overDailyLimit = reachState === 'ready' && roomToday !== null && reachToday > roomToday;
+  const spread = reachState === 'ready' && ownLimit ? dailyLimitPlan({
+    people: estimatedReach, own: ownLimit, start: scheduledDate ?? new Date(), windowStart: sendWindow?.start ?? null, timeZone: timeZone ?? appZone,
+    // The people held back by an A/B test get theirs that much later.
+    offerEnds: [sendExtras, versionB?.sendExtras].flatMap((extras) => extras?.offerExpirationTimeMs === undefined ? []
+      : [extras.offerExpirationTimeMs - (versionB && holdout ? holdout.waitHours * 3_600_000 : 0)]),
+  }) : null;
 
   const heldBack = versionB && holdout && reachState === 'ready' ? { held: holdoutSplit(estimatedReach, holdout.percent).held, hours: holdout.waitHours } : null;
 
@@ -413,12 +427,13 @@ export function Step4ScheduleSend({
         {overDailyLimit && dailyLimit && (
           <p role="alert" className="rounded-md border border-amber-500/30 bg-amber-500/5 p-2 text-xs text-amber-700 dark:text-amber-400">
             {t('scheduleSend.dailyLimitWarning', {
-              reach: estimatedReach.toLocaleString(),
+              reach: reachToday.toLocaleString(),
               room: (roomToday ?? 0).toLocaleString(),
               limit: dailyLimit.perDay.toLocaleString(),
             })}
           </p>
         )}
+        {spread && ownLimit && <DailyLimitNote people={estimatedReach} perDay={ownLimit.perDay} metaPerDay={dailyLimit?.perDay ?? null} plan={spread} />}
       </div>
 
       {versionB && onHoldoutChange && (
@@ -560,7 +575,7 @@ export function Step4ScheduleSend({
           {t('back')}
         </Button>
 
-        <div className="flex items-center gap-2">
+        <div className={`flex items-center gap-2${ownLimit ? ' flex-wrap' : ''}`}>
           {onSaveDraft && !awaiting && (
             <Button
               variant="outline"
@@ -577,8 +592,8 @@ export function Step4ScheduleSend({
           <DialogTrigger
             render={
               <Button
-                disabled={!name.trim() || isProcessing || !scheduleValid || reachState !== 'ready' || (sendWindow !== null && sendWindow.start === sendWindow.end) || (showFailedTag && failedTag !== null && !failedTagName) || capInvalid || repliesMissing}
-                aria-describedby={[capInvalid && 'campaign-cost-cap-missing', repliesMissing && 'campaign-replies-missing'].filter(Boolean).join(' ') || undefined}
+                disabled={!name.trim() || isProcessing || !scheduleValid || reachState !== 'ready' || (sendWindow !== null && sendWindow.start === sendWindow.end) || (showFailedTag && failedTag !== null && !failedTagName) || capInvalid || repliesMissing || !!spread?.refusal}
+                aria-describedby={[capInvalid && 'campaign-cost-cap-missing', repliesMissing && 'campaign-replies-missing', spread?.refusal && DAILY_LIMIT_REFUSED_ID].filter(Boolean).join(' ') || undefined}
                 className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
               />
             }
@@ -606,6 +621,7 @@ export function Step4ScheduleSend({
                 {sendFromLabel && (
                   <span className="mt-2 block">{t('scheduleSend.confirmSendFrom', { number: sendFromLabel })}</span>
                 )}
+                {spread && spread.days > 1 && <span className="mt-2 block">{tl('days', { people: estimatedReach, days: spread.days })}</span>}
                 {sendWindow && (
                   <span className="mt-2 block">
                     {tc('confirmWindow', { from: formatClock(sendWindow.start), until: formatClock(sendWindow.end), zone: timeZone ?? 'UTC' })}

@@ -3203,7 +3203,9 @@
         "template_changed": "Not sent: this template changed during review, or its offer has ended, so the campaign no longer matches it. Duplicate the campaign to send it with the template as it is now.",
         "cost_cap_campaign": "Paused at this campaign's cost cap (an estimate from Meta's list prices). Raise or remove the cap below, then resume.",
         "cost_cap_month": "Paused at the workspace's monthly campaign cost limit (an estimate from Meta's list prices). An admin can raise the limit on the Campaigns page, or resume next month.",
-        "cost_cap_unpriced": "Paused because there is no message price for the next person's country, so the cost cap cannot count them. An admin can allow sending them uncounted, or remove the cap, then resume."
+        "cost_cap_unpriced": "Paused because there is no message price for the next person's country, so the cost cap cannot count them. An admin can allow sending them uncounted, or remove the cap, then resume.",
+        "offer_ended": "Paused because the limited offer ended before everyone got the message. Duplicate the campaign with a new offer end for the people still waiting, or cancel the rest.",
+        "plan_limit": "Paused because a new month started and the plan has no room for the people still waiting. Upgrade the plan and resume, or cancel the rest."
       },
       "failedTagNote": "Failed contacts get the tag {name}",
       "failedTagNoteInvalidOnly": "Contacts who cannot receive WhatsApp messages get the tag {name}",
@@ -28402,7 +28404,9 @@
         "job_missing": "This campaign can no longer be started from its schedule. Duplicate it to send it now.",
         "resume_paused_first": "Resume this paused campaign first, then retry its failed recipients.",
         "campaign_live": "Stop or finish this campaign before archiving it.",
-        "needs_review": "Some messages in this campaign still need a check. Review them on the campaign page or in Settings > Needs review before archiving."
+        "needs_review": "Some messages in this campaign still need a check. Review them on the campaign page or in Settings > Needs review before archiving.",
+        "daily_limit": "The number has no messages left today under its own daily limit. An admin can raise it on the Campaigns page; otherwise the campaign goes on by itself the next day.",
+        "offer_ended": "The offer of this campaign has ended. Duplicate the campaign with a new offer end, or cancel the rest."
       },
       "labels": "Labels",
       "archive": "Archive",
@@ -28717,6 +28721,24 @@
       "amountInvalid": "Enter a whole amount in rupees from {min, number} to {max, number}, without paise.",
       "save": "Save",
       "saveFailed": "Could not save. Try again."
+    },
+    "dailyLimit": {
+      "set": "Set a daily campaign limit",
+      "title": "Daily campaign limit",
+      "hint": "The most campaign messages one number sends per day. All campaigns of the number count together; flows, inbox chats and single API messages do not. At the limit, campaigns wait and go on by themselves the next day.",
+      "row": "{number}: {used, number} of {limit, number} campaign messages today",
+      "amount": "Campaign messages per day",
+      "amountInvalid": "Enter a whole number from {min, number} to {max, number}.",
+      "aboveMeta": "Your daily limit is above Meta's: {meta, number} people in any 24 hours. Meta refuses messages above its own limit.",
+      "waitsToday": "Goes on today at {time}",
+      "waitsTomorrow": "Goes on tomorrow at {time}",
+      "waitsOn": "Goes on {date} at {time}",
+      "waitsHint": "The number of this campaign reached its own daily limit. To go on sooner, an admin raises the limit on the Campaigns page; then press Go on now.",
+      "goOnNow": "Go on now",
+      "days": "{people, plural, one {# person} other {# people}}, about {days, number} days",
+      "daysHint": "The number's daily limit is {limit, number} campaign messages, for all its campaigns together. It counts calendar days; Meta counts its own limit over any 24 hours.",
+      "tooLong": "This campaign needs about {days, number} days with the number's daily limit of {limit, number}; the most is {max, number} days. Choose a smaller audience or raise the limit on the Campaigns page.",
+      "offerTooEarly": "The offer ends before the last day of this campaign. Choose a later end, a smaller audience or a higher daily limit."
     },
     "organise": {
       "archivedTab": "Archived",

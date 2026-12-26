@@ -499,6 +499,12 @@ model broadcasts {
   quiet_until_reply Boolean @default(false)
   /// 20270322200000: archived by a member (lib/broadcasts/organise); NULL = in the normal list. Cleared by a trigger when the campaign becomes scheduled, sending or paused.
   archived_at DateTime? @db.Timestamptz(6)
+  /// 20270411020000: a sending campaign waits until then and goes on by itself (lib/broadcasts/daily-limit); past or NULL = not waiting.
+  waiting_until DateTime? @db.Timestamptz(6)
+  /// 20270411020000: why it waits: daily_limit.
+  waiting_reason String?
+  /// 20270411020000: last month (Asia/Kolkata) the plan had room for its people; only for a campaign made in an earlier month.
+  plan_month DateTime? @db.Date
   @@unique([account_id, id])
   @@unique([account_id, client_request_id], map: "broadcasts_account_client_request_id_key")
 }
@@ -632,6 +638,25 @@ model campaign_cost_spend {
   updated_at DateTime @default(now()) @db.Timestamptz(6)
   @@id([account_id, month, broadcast_id])
   @@index([account_id, broadcast_id], map: "campaign_cost_spend_broadcast_idx")
+}
+
+/// 20270411020000: a number's own limit of campaign messages per day; no row or NULL = none. Admin writes (forced RLS).
+model campaign_number_limits {
+  account_id String @db.Uuid
+  whatsapp_config_id String @db.Uuid
+  per_day Int?
+  updated_by String? @db.Uuid
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@id([account_id, whatsapp_config_id])
+}
+
+/// 20270411020000: campaign places taken per number and calendar day of the workspace's zone. Worker-only writes (forced RLS).
+model campaign_number_days {
+  account_id String @db.Uuid
+  whatsapp_config_id String @db.Uuid
+  day DateTime @db.Date
+  taken Int @default(0)
+  @@id([account_id, whatsapp_config_id, day])
 }
 
 model automations {

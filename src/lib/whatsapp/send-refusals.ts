@@ -70,6 +70,18 @@ function describeHalt(reason: CampaignHaltReason, names: string[], numberLabel: 
         'Before that, remove the maximum price in WhatsApp Manager, or turn on Optimised marketing delivery for this number in Settings, WhatsApp, if you see it there. ' +
         'You can also duplicate the campaign with another template.',
     };
+  if (reason === 'offer_ended')
+    return {
+      title: 'Campaign paused: offer ended',
+      body: `The limited offer of ${campaigns} ended before everyone got the message. The people not sent to yet stay pending. ` +
+        'Duplicate the campaign with a new offer end for them, or cancel the rest.',
+    };
+  if (reason === 'plan_limit')
+    return {
+      title: 'Campaign paused: monthly plan limit',
+      body: `A new month has started, and the plan has no room this month for the people still waiting in ${campaigns}. ${pending} ` +
+        'Upgrade the plan first, or cancel the rest.',
+    };
   return {
     title: 'Campaign paused: template unavailable',
     body: `The template of ${campaigns} is paused, disabled or rejected by Meta. ${pending} ` +
@@ -141,17 +153,17 @@ export async function haltCampaigns(tx: TenantTransaction, accountId: string, ta
   const { title, body } = describeHalt(reason, paused.map((row) => row.name?.trim().slice(0, 120) || 'Your campaign'),
     origin?.display_name?.trim() || 'your WhatsApp number', target.productsMissing);
   const first = paused[0];
-  const aboutTemplate = reason === 'template_unavailable' || reason === 'products_unavailable' || reason === 'max_price';
+  const aboutTemplate = reason === 'template_unavailable' || reason === 'products_unavailable' || reason === 'max_price' || reason === 'offer_ended';
   await createNotification(tx, {
     accountId,
     userIds: await workspaceAdmins(tx, accountId),
-    event: aboutTemplate ? 'template_rejected' : 'number_quality',
+    event: reason === 'plan_limit' ? 'usage_limit' : aboutTemplate ? 'template_rejected' : 'number_quality',
     title,
     body,
     link: reason === 'payment_issue' ? '/settings?tab=whatsapp' : first ? `/broadcasts/${first.id}` : '/broadcasts',
     // One alert per real transition: a pause happens once per campaign until it is resumed.
     dedupeKey: first ? `campaign-halt:${reason}:${first.id}:${first.paused_at.getTime()}` : `campaign-halt:${reason}:${numberIds.join(',').slice(0, 120)}:${Math.floor(Date.now() / 3_600_000)}`,
-    whatsappConfigId: aboutTemplate ? null : origin?.whatsapp_config_id ?? null,
+    whatsappConfigId: aboutTemplate || reason === 'plan_limit' ? null : origin?.whatsapp_config_id ?? null,
   });
   return paused.map((row) => row.id);
 }
