@@ -1,7 +1,7 @@
 'use client';
 
 // The Calling agent page of the left menu: one way in to the AI phone call screens, which live on the AI, call history and
-// settings pages. Links only: each of those pages checks access itself.
+// settings pages, with the numbers of the last 30 days (ca2-e). Each of those pages checks access itself.
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -12,6 +12,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { useAreaAccess } from '@/hooks/use-area';
 import { useCan } from '@/hooks/use-can';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
+import { VoiceStats } from './voice-stats';
 
 const LINKS = [
   { id: 'agents', href: '/agents?tab=agents', icon: Sparkles },
@@ -29,15 +30,16 @@ export function CallingHome({ captures }: { captures: boolean }) {
   const { isOpen } = useAreaAccess();
   if (!channels) return null;
   if (!voiceCallsShown(channels)) notFound();
-  return <CallingLinks isAdmin={isAdmin} captures={captures && mayDecide && isOpen('/contacts')} isOpen={isOpen} />;
+  return <CallingLinks isAdmin={isAdmin} captures={captures && mayDecide && isOpen('/contacts')} stats={mayDecide} isOpen={isOpen} />;
 }
 
 /** The phone lines and settings are shown to admins only, as in Settings. A page closed by a custom role is left out. */
-export function CallingLinks({ isAdmin, captures, isOpen }: { isAdmin: boolean; captures: boolean; isOpen: (href: string) => boolean }) {
+export function CallingLinks({ isAdmin, captures, stats, isOpen }: { isAdmin: boolean; captures: boolean; stats: boolean; isOpen: (href: string) => boolean }) {
   const t = useTranslations('Voice.home');
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6" data-support-area="calling-agent.page">
       <PageHeader title={t('title')} />
+      {stats && <VoiceStats isAdmin={isAdmin} />}
       <ul className="border-border/60 bg-card divide-border/60 divide-y overflow-hidden rounded-2xl border">
         {LINKS.filter((link) => (isAdmin || link.id !== 'settings') && (captures || link.id !== 'captures') && isOpen(link.href)).map(({ id, href, icon: Icon }) => (
           <li key={id}>

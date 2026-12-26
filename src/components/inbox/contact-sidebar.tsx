@@ -20,6 +20,7 @@ import { LeadTasks } from '@/components/tasks/lead-tasks';
 import { leadTaskCount } from '@/components/tasks/use-lead-tasks';
 import { ContactTickets } from '@/components/customer-tickets/contact-tickets';
 import { ticketCount } from '@/components/customer-tickets/use-tickets';
+import { FromCalls } from '@/components/voice/from-calls';
 import { createClient } from '@/lib/data/client';
 import { addContactTag, deleteContactTag } from '@/lib/contacts/tag-api';
 import {
@@ -829,6 +830,8 @@ export function ContactSidebar({
                   </details>
                 </>
               )}
+              {/* ca2-e: details heard in AI phone calls that wait for staff; renders and asks nothing without AI calls. */}
+              <FromCalls key={`from-calls-${contact.id}`} contactId={contact.id} refreshToken={panelToken} summaryClassName={summaryClass} />
               <div aria-hidden className="studio-panel-gap" />
               {summary ? (
                 <SidebarCommerce

@@ -21,9 +21,10 @@ import { CapturedFieldList } from './captured-field-row';
 type Problem = 'off' | 'forbidden' | 'failed';
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
-export async function fetchWaiting(fetcher: Fetch, page: number): Promise<Waiting | Problem> {
+/** `contactId`: only those of one contact. */
+export async function fetchWaiting(fetcher: Fetch, page: number, contactId?: string): Promise<Waiting | Problem> {
   try {
-    const response = await fetcher(`/api/voice/captures?page=${page}`, { cache: 'no-store' });
+    const response = await fetcher(`/api/voice/captures?page=${page}${contactId ? `&contact_id=${encodeURIComponent(contactId)}` : ''}`, { cache: 'no-store' });
     if (response.ok) return (await response.json()) as Waiting;
     return response.status === 404 ? 'off' : response.status === 403 ? 'forbidden' : 'failed';
   } catch {

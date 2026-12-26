@@ -1,7 +1,7 @@
 'use client';
 
 // A contact's activity from the event feed: orders, payments, bookings, form answers and deal
-// moves, and their WhatsApp calls (v2.0-d, while calling is on), newest first, 30 at a time from GET /api/contacts/[id]/timeline (a viewer gets no order
+// moves, and their calls (WhatsApp v2.0-d, AI phone calls ca2-e, each while it is on), newest first, 30 at a time from GET /api/contacts/[id]/timeline (a viewer gets no order
 // or payment events). One line per event with its time; "Show more" follows the cursor. It
 // re-reads its first page when the chat's + menu records something for this contact.
 import { useCallback, useEffect, useState } from 'react';
@@ -16,12 +16,13 @@ import {
 import { Button } from '@/components/ui/button';
 import { CallIcon } from '@/components/calls/call-history/call-line';
 import { callSentence } from '@/components/calls/call-history/format';
+import { VoiceCallIcon, VoiceCallLink, VoiceCallWords } from '@/components/voice/voice-call-line';
 import { authFetch } from '@/lib/auth/client';
-import type { CallListItem } from '@/lib/calls/call-list';
 import type { DomainEventType } from '@/lib/events/types';
 import type { TimelineItem, TimelinePage } from '@/lib/events/timeline';
 import { formatMajor, formatMoney } from '@/lib/format/money';
 import { CONTACT_RECORDS_CHANGED } from '@/lib/inbox/panel-reload';
+import type { AnyCallListItem } from '@/lib/voice/call-list';
 import { formatWhen } from './format';
 import { ActivityRow, EmptyLine, MoreRow, ProfileSection } from './profile-section';
 
@@ -45,10 +46,10 @@ const ICONS: Record<DomainEventType, LucideIcon> = {
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 const num = (value: unknown) => (typeof value === 'number' ? value : null);
 
-type Entry = { at: string; event: TimelineItem; call?: undefined } | { at: string; call: CallListItem; event?: undefined };
+type Entry = { at: string; event: TimelineItem; call?: undefined } | { at: string; call: AnyCallListItem; event?: undefined };
 
 /** Events and calls in one list, newest first; an event comes before a call of the same moment. */
-export function mergeTimeline(events: readonly TimelineItem[], calls: readonly CallListItem[]): Entry[] {
+export function mergeTimeline(events: readonly TimelineItem[], calls: readonly AnyCallListItem[]): Entry[] {
   const entries: Entry[] = [
     ...events.map((event): Entry => ({ at: event.occurred_at, event })),
     ...calls.map((call): Entry => ({ at: call.started_at, call })),
@@ -64,7 +65,7 @@ export function ContactTimeline({ contactId }: { contactId: string }) {
   const locale = useLocale();
   const { timeZone } = useWorkspaceTime();
   const [events, setEvents] = useState<TimelineItem[] | null>(null);
-  const [calls, setCalls] = useState<CallListItem[]>([]);
+  const [calls, setCalls] = useState<AnyCallListItem[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -78,7 +79,8 @@ export function ContactTimeline({ contactId }: { contactId: string }) {
       if (!res.ok) throw new Error(String(res.status));
       const page = (await res.json()) as TimelinePage;
       setEvents((current) => (after && current ? [...current, ...page.events] : page.events));
-      setCalls((current) => (after ? [...current, ...(page.calls ?? [])] : (page.calls ?? [])));
+      const found = [...(page.calls ?? []), ...(page.voice_calls ?? [])];
+      setCalls((current) => (after ? [...current, ...found] : found));
       setCursor(page.next_cursor);
     } catch {
       setFailed(true);
@@ -152,6 +154,12 @@ export function ContactTimeline({ contactId }: { contactId: string }) {
         <>
           <ul className="px-4 py-3.5">
             {mergeTimeline(events, calls).map(({ event, call }) => {
+              if (call && 'kind' in call) {
+                return (
+                  <ActivityRow key={`call-${call.id}`} data-call-line={call.status} icon={<VoiceCallIcon call={call} className="size-3.5" />}
+                    text={<><VoiceCallWords call={call} />{' '}<VoiceCallLink call={call} /></>} when={formatWhen(call.started_at, locale, timeZone, tDates)} />
+                );
+              }
               if (call) {
                 return (
                   <ActivityRow key={`call-${call.id}`} data-call-line={call.status} icon={<CallIcon call={call} className="size-3.5" />}

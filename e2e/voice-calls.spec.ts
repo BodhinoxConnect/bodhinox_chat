@@ -7,7 +7,7 @@ import { login, settled, type SeededUser } from './fixtures';
 import { removeWorkspaces, seedWorkspace, withDb, type Workspace } from './journeys';
 import { confirmInApp, mirrored, pickOption } from './ui';
 
-// ca1-e, ca2-a and ca2-b the screens for AI phone calls (VOICE_AGENT_ENABLED, NEXT_PUBLIC_VOICE_AGENT_ENABLED, VOICE_CAPTURE_ENABLED and
+// ca1-e, ca2-a, ca2-b and ca2-e the screens for AI phone calls (VOICE_AGENT_ENABLED, NEXT_PUBLIC_VOICE_AGENT_ENABLED, VOICE_CAPTURE_ENABLED and
 // VOICE_ACTIONS_ENABLED come from scripts/e2e-server.cjs). Calls are seeded straight into the test database, in a workspace of this file's own. No provider is
 // contacted: there is no storage, so the recording is a small sound made here (the real route has database tests), and the
 // start of a test call and its LiveKit connection are answered here.
@@ -335,6 +335,49 @@ test('a member approves a captured field only as it is shown, undoes it, and rej
   await expect(row('Email')).toHaveAttribute('data-capture-state', 'rejected', { timeout: 40_000 });
   expect(await contact()).toEqual({ city: 'Nagpur', email: null });
   await expect(page.locator('[data-capture-action]')).toHaveCount(0);
+});
+
+test('an owner opens an AI call from the chat, and approves a value in the contact panel', async ({ page }) => {
+  test.setTimeout(300_000);
+  const callId = await seedVoiceCall(`Chat ${run}`);
+  await seedCapture(callId, 'Mumbai');
+  const chat = await withDb(async (db) => {
+    const id = (await db.query<{ id: string }>(
+      `INSERT INTO conversations(account_id,user_id,contact_id,whatsapp_config_id,status,last_message_text,last_message_at)
+       SELECT account_id,$2,contact_id,$3,'open','Hello',now() FROM voice_calls WHERE id=$1 RETURNING id`, [callId, workspace.owner.id, numberId])).rows[0].id;
+    await db.query("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,created_at) VALUES($1,$2,'customer','text','Hello',now() - interval '1 hour')",
+      [workspace.accountId, id]);
+    return id;
+  });
+  const viewed = () => withDb(async (db) => (await db.query("SELECT 1 FROM audit_logs WHERE account_id=$1 AND action='voice.capture.viewed'", [workspace.accountId])).rowCount ?? 0);
+  const city = () => withDb(async (db) => (await db.query<{ city: string }>('SELECT city FROM contacts WHERE id=(SELECT contact_id FROM voice_calls WHERE id=$1)', [callId])).rows[0].city);
+
+  await login(page, workspace.owner);
+  await page.goto(`/inbox?c=${chat}`);
+  const card = page.locator('[data-call-line][data-call-kind="voice"]').filter({ visible: true });
+  await expect(card).toHaveCount(1, { timeout: 60_000 });
+  await expect(card).toContainText('Incoming phone call · Answered');
+  // Nothing that was said in the call.
+  await expect(card).not.toContainText('clinic');
+
+  const before = await viewed();
+  const section = page.locator('[data-panel-section="from-calls"]').filter({ visible: true });
+  await page.locator('[data-thread-panel]').click();
+  await expect(section.locator('[data-from-calls-count]')).toHaveAttribute('data-from-calls-count', '2', { timeout: 60_000 });
+  await expect(section.locator('[data-captured-field]')).toHaveCount(0);
+  expect(await viewed()).toBe(before);
+  await section.locator('summary').click();
+  const row = section.locator('[data-captured-field]').filter({ has: page.getByRole('heading', { name: 'City', exact: true }) });
+  await expect(row.locator('[data-capture-value]')).toHaveText('Pune', { timeout: 60_000 });
+  expect(await viewed()).toBeGreaterThan(before);
+  await row.locator('[data-capture-action="approve"]').click();
+  await expect(row).toHaveAttribute('data-capture-state', 'approved', { timeout: 40_000 });
+  await expect(section.locator('[data-from-calls-count]')).toHaveAttribute('data-from-calls-count', '1');
+  expect(await city()).toBe('Pune');
+
+  await card.locator('[data-voice-call-open]').click();
+  await expect(page).toHaveURL(new RegExp(`/inbox/calls/ai/${callId}$`), { timeout: 60_000 });
+  await expect(page.locator('[data-voice-call-result]')).toHaveText('Answered', { timeout: 60_000 });
 });
 
 test('an admin chooses what the AI listens for; an agent only sees it', async ({ page }) => {
