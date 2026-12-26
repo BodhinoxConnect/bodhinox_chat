@@ -12,7 +12,7 @@ import { smsWorkerTx } from './connection';
 import { SmsRefusedError } from './errors';
 import { smsStopLink } from './opt-out';
 import { paceSms, smsIntervalMs } from './pacing';
-import { sendSms } from './send';
+import { releaseRefusedSlot, sendSms } from './send';
 import type { SmsCategory, SmsProvider, SmsReasonCode, SmsStatus } from './types';
 
 export interface AutomatedSmsInput {
@@ -75,9 +75,11 @@ export async function sendAutomatedSms(input: AutomatedSmsInput): Promise<Automa
     const [row] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO sms_messages(account_id, contact_id, template_id, source, source_ref, intent_key)
       VALUES(${accountId}::uuid, ${contactId}::uuid, ${templateId}::uuid, ${input.source}, ${input.sourceRef}::uuid, ${key})
       ON CONFLICT (account_id, intent_key) DO NOTHING RETURNING id::text AS id`;
-    // A store rule that was kept after "too many calls" follows the template its rule has now.
+    // A kept row of a store rule ("too many calls", "Send again") takes the template its rule has now: the values are for that one. Not while an
+    // attempt is open, because then the row tells about that attempt and nothing is sent.
     if (!row && input.onHold === 'drop') await tx.$executeRaw`UPDATE sms_messages SET template_id=${templateId}::uuid
-      WHERE account_id=${accountId}::uuid AND intent_key=${key} AND status='queued' AND template_id<>${templateId}::uuid`;
+      WHERE account_id=${accountId}::uuid AND intent_key=${key} AND status IN ('queued','unclear') AND template_id<>${templateId}::uuid
+        AND NOT EXISTS (SELECT 1 FROM outbound_intents WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${key}`} AND status<>'failed')`;
     if (row && input.onHold === 'queue') await tx.$executeRaw`INSERT INTO jobs(type, tenant_id, payload, dedupe_key, lane_key, max_attempts, run_at)
       VALUES(${SMS_SEND_JOB}, ${accountId}::uuid, ${JSON.stringify({ messageId: row.id, sealed: encrypt(JSON.stringify({ values, customerValues: input.customerValues })) })}::jsonb,
         ${smsIntentKey(row.id)}, ${smsLaneKey(accountId, promotional ? 'promotional' : undefined)}, ${SMS_SEND_ATTEMPTS}, now() + ${TAKE_OVER_MS}::int * interval '1 millisecond')`;
@@ -92,7 +94,6 @@ export async function sendAutomatedSms(input: AutomatedSmsInput): Promise<Automa
   const ownJob = (set: { doneNow: true } | { at: Date }) => smsWorkerTx(accountId, (tx) => 'at' in set
     ? tx.$executeRaw`UPDATE jobs SET run_at=${set.at}, updated_at=now() WHERE tenant_id=${accountId}::uuid AND dedupe_key=${smsIntentKey(row.id)} AND status='pending'`
     : tx.$executeRaw`UPDATE jobs SET status='done', updated_at=now() WHERE tenant_id=${accountId}::uuid AND dedupe_key=${smsIntentKey(row.id)} AND status='pending'`);
-  const giveBack = async () => { if (ready.reserved) await releaseSendGuard(accountId, key); };
 
   if (row.status === 'queued' && ready.provider) await paceSms(accountId, smsIntervalMs(ready.provider));
   let status: SmsStatus | null;
@@ -106,9 +107,11 @@ export async function sendAutomatedSms(input: AutomatedSmsInput): Promise<Automa
         await ownJob({ at: until });
         return { kind: 'waits', until, busy: false };
       }
-      // With a send record (an earlier "too many calls") the row stays: without it that record reads as a final refusal. So does its place in the limit.
+      // With a send record, also one retired by "Send again", the row stays: without it an earlier "too many calls" reads as a final refusal, and
+      // nothing would tell that an attempt may have arrived. So does its place in the limit.
       if (await smsWorkerTx(accountId, (tx) => tx.$executeRaw`DELETE FROM sms_messages WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status='queued'
-        AND NOT EXISTS (SELECT 1 FROM outbound_intents WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${key}`})`)) await giveBack();
+        AND NOT EXISTS (SELECT 1 FROM outbound_intents WHERE account_id=${accountId}::uuid AND (idempotency_key=${`${accountId}:${key}`}
+          OR starts_with(idempotency_key, ${`${accountId}:${key}#reviewed:`})))`) && ready.reserved) await releaseSendGuard(accountId, key);
       return { kind: 'waits', until, busy: false };
     }
     if (error instanceof SmsRefusedError && error.code === 'rate_limited') {
@@ -121,6 +124,6 @@ export async function sendAutomatedSms(input: AutomatedSmsInput): Promise<Automa
   }
   await ownJob({ doneNow: true });
   if (status && status !== 'failed' && status !== 'skipped') return { kind: 'sent' };
-  await giveBack();
+  if (ready.reserved) await releaseRefusedSlot(accountId, row.id);
   return { kind: 'refused', reason: (await readRow())?.reason ?? 'internal_error' };
 }

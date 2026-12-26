@@ -87,7 +87,7 @@ async function markAccepted(tx: TenantTransaction, accountId: string, id: string
 /** Sources behind SMS_CAMPAIGNS_ENABLED. Without the switch, or with a template that waits for a new test, their SMS wait: look again after this. */
 const CAMPAIGN_SOURCES: readonly SmsSource[] = ['campaign', 'flow', 'store_rule'];
 const RECHECK_MS = 60 * 60_000;
-/** A flow's SMS that waited longer is old news and is not sent. A campaign has its own end, and a store event its own age (commerce/event-rules.ts). */
+/** A flow's SMS that waited longer, counted from its step or from an admin's "Send again", is old news and is not sent. A campaign has its own end, and a store event its own age (commerce/event-rules.ts). */
 const FLOW_MAX_WAIT_HOURS = 48;
 
 /** SMS held for the same opening come due one after the other at the connection's pace, not all in one second. */
@@ -105,7 +105,9 @@ async function prepare({ accountId, messageId, to, values, customerValues }: Sen
       SELECT m.status, m.source, m.intent_key, m.contact_id::text AS contact_id, c.phone_normalized AS phone,
         ${smsRefusalSql(Prisma.sql`t.category`)} AS refusal, t.body, t.variables, t.url_host,
         t.dlt_template_id, t.category, t.is_code, t.archived_at IS NOT NULL AS archived, t.tested_at IS NOT NULL AS tested, s.header, t.id::text AS template_id,
-        m.source='flow' AND m.status='queued' AND m.created_at < now() - make_interval(hours => ${FLOW_MAX_WAIT_HOURS}::int) AS stale
+        CASE WHEN m.source='flow' AND m.created_at < now() - make_interval(hours => ${FLOW_MAX_WAIT_HOURS}::int) THEN NOT EXISTS (SELECT 1 FROM outbound_intents i
+          WHERE i.account_id=m.account_id AND i.updated_at >= now() - make_interval(hours => ${FLOW_MAX_WAIT_HOURS}::int)
+            AND starts_with(i.idempotency_key, m.account_id::text || ':' || m.intent_key || '#reviewed:')) ELSE false END AS stale
       FROM sms_messages m JOIN sms_templates t ON t.account_id=m.account_id AND t.id=m.template_id
         JOIN sms_senders s ON s.account_id=t.account_id AND s.id=t.sender_id
         LEFT JOIN contacts c ON c.account_id=m.account_id AND c.id=m.contact_id
@@ -208,10 +210,15 @@ export async function sendSms(input: SendSmsInput, turn: SmsTurn): Promise<SmsSt
   }
 }
 
+/** Why the kept SMS of a store event that ended was not sent, from the event's own reason; any other one is 'notice_stopped' (an order, a changed rule). */
+const EVENT_ENDS: Record<string, SmsReasonCode> = { sms_too_late: 'waited_too_long', disabled: 'sms_off', sms_refused: 'rate_limited',
+  contact_opted_out: 'opted_out', contact_blocked: 'contact_blocked', no_marketing_consent: 'no_consent' };
+
 /** Ends a row that no turn will send any more, by its send record: an open one may have reached the phone, without one nothing left. */
-async function settleAbandoned(tx: TenantTransaction, accountId: string, id: string, intent: Intent | undefined): Promise<void> {
+async function settleAbandoned(tx: TenantTransaction, accountId: string, id: string, intent: Intent | undefined, eventReason: string | null = null): Promise<void> {
   if (intent?.status === 'accepted') await markAccepted(tx, accountId, id, intent.result);
   else if (intent && intent.status !== 'failed') await markUnclear(tx, accountId, id);
+  else if (eventReason) await settle(tx, accountId, id, eventReason === 'sms_refused' ? 'failed' : 'skipped', EVENT_ENDS[eventReason] ?? 'notice_stopped');
   else await settle(tx, accountId, id, 'failed', 'internal_error');
 }
 
@@ -227,13 +234,15 @@ async function settleLastTurn(accountId: string, messageId: string): Promise<voi
  * The hourly retention sweep: rows whose job ended without settling them (the worker died in its last turn, so the job is failed or gone).
  * Never sends. A row with an open send record becomes unclear and waits under Needs review. An hour is far longer than any turn.
  * So a queued row must be written in one transaction with its sms.send job (as queueTestSms does); without one it ends here as failed after an hour.
- * The job of a store rule's SMS is the one of its event (commerce/event-rules.ts), which can wait a whole night.
+ * The job of a store rule's SMS is the one of its event (commerce/event-rules.ts), which can wait a whole night. When the event ended first, the
+ * row ends here with the event's reason. What surely did not go out gives its place in the weekly limit back.
  */
 export async function settleAbandonedSms(accountId: string): Promise<number> {
-  return smsWorkerTx(accountId, async (tx) => {
+  const settled = await smsWorkerTx(accountId, async (tx) => {
     // Jobs and send records in one statement: "send again" frees the record and queues the job in one transaction.
-    const rows = await tx.$queryRaw<{ id: string; intent: Intent | null }[]>`
-      SELECT m.id::text AS id, CASE WHEN i.id IS NOT NULL THEN jsonb_build_object('status', i.status, 'result', i.result) END AS intent
+    const rows = await tx.$queryRaw<{ id: string; intent: Intent | null; event_reason: string | null }[]>`
+      SELECT m.id::text AS id, CASE WHEN i.id IS NOT NULL THEN jsonb_build_object('status', i.status, 'result', i.result) END AS intent,
+        (SELECT e.reason FROM commerce_events e WHERE m.source='store_rule' AND e.account_id=m.account_id AND e.id=m.source_ref AND e.status IN ('skipped','failed')) AS event_reason
       FROM sms_messages m LEFT JOIN outbound_intents i ON i.account_id=m.account_id AND i.idempotency_key=m.account_id::text || ':' || m.intent_key
       WHERE m.account_id=${accountId}::uuid AND m.status = ANY(${OPEN}) AND m.updated_at < now() - interval '1 hour'
         AND NOT (m.status='unclear' AND COALESCE(i.status IN ('dispatching','unknown'), false))
@@ -241,17 +250,19 @@ export async function settleAbandonedSms(accountId: string): Promise<number> {
           AND ((j.type=${SMS_SEND_JOB} AND j.payload->>'messageId'=m.id::text)
             OR (m.source='store_rule' AND j.type='commerce.event_send' AND j.payload->>'eventId'=m.source_ref::text)))
       ORDER BY m.updated_at LIMIT 500 FOR UPDATE OF m`;
-    for (const { id, intent } of rows) await settleAbandoned(tx, accountId, id, intent ?? undefined);
+    for (const { id, intent, event_reason } of rows) await settleAbandoned(tx, accountId, id, intent ?? undefined, event_reason);
     if (rows.length) console.warn('[sms] rows without a job settled', { count: rows.length });
-    return rows.length;
+    return rows;
   });
+  for (const { id } of settled) await releaseRefusedSlot(accountId, id);
+  return settled.length;
 }
 
-/** A flow's SMS that was refused after its wait gives its place in the weekly limit back, as sendAutomatedSms does for its own attempt. Not when
- * an attempt may have reached the person: the provider took it, or an admin sent an unclear one again. */
-async function releaseFlowSlot(accountId: string, messageId: string): Promise<void> {
+/** An SMS of a flow or a store rule that ended without being sent gives its place in the weekly limit back. Not when an attempt may have reached
+ * the person: the provider took it, or an admin sent an unclear one again. */
+export async function releaseRefusedSlot(accountId: string, messageId: string): Promise<void> {
   const [row] = await smsWorkerTx(accountId, (tx) => tx.$queryRaw<{ key: string }[]>`SELECT m.intent_key AS key FROM sms_messages m
-    WHERE m.account_id=${accountId}::uuid AND m.id=${messageId}::uuid AND m.source='flow' AND m.status IN ('failed','skipped') AND m.provider_message_id IS NULL
+    WHERE m.account_id=${accountId}::uuid AND m.id=${messageId}::uuid AND m.source IN ('flow','store_rule') AND m.status IN ('failed','skipped') AND m.provider_message_id IS NULL
       AND NOT EXISTS (SELECT 1 FROM outbound_intents i WHERE i.account_id=m.account_id AND (i.idempotency_key=m.account_id::text || ':' || m.intent_key AND i.status<>'failed'
         OR starts_with(i.idempotency_key, m.account_id::text || ':' || m.intent_key || '#reviewed:')))`);
   if (row) await releaseSendGuard(accountId, row.key);
@@ -266,7 +277,7 @@ export async function handleSmsSendJob(accountId: string, payload: Record<string
     const values = sealed.values ?? {};
     // A job that does not say who chose its values gets the strict check for all of them.
     const status = await sendSms({ accountId, messageId, to: sealed.to, values, customerValues: sealed.customerValues ?? Object.keys(values) }, turn);
-    if (status === 'failed' || status === 'skipped') await releaseFlowSlot(accountId, messageId);
+    if (status === 'failed' || status === 'skipped') await releaseRefusedSlot(accountId, messageId);
   } catch (error) {
     if (turn.attempts >= turn.maxAttempts && !(error instanceof UncertainDispatchError || error instanceof JobHeldError))
       await settleLastTurn(accountId, messageId).catch(() => console.error('[sms] last turn not settled', { messageId }));

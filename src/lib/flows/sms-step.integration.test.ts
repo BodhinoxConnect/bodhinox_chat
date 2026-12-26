@@ -306,6 +306,26 @@ describe.skipIf(!fixtureDatabaseUrls())('The Send SMS step of a flow (v2.3-b, re
     expect(sent).toEqual([]);
   });
 
+  it('after "Send again" the 48 hours count from there, and then the SMS ends', async () => {
+    reply = () => ({ ok: false, error: 'timeout' });
+    const { run } = await waiting(await flow({ sms_template_id: await template(a), values: hello }));
+    await fire(run);
+    await q("UPDATE sms_messages SET created_at=now() - interval '5 days' WHERE source_ref=$1", [run]);
+    const admin = { accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' as const };
+    await resolveNeedsReview(admin, (await listNeedsReview(admin, { kind: 'flow' })).items[0].id, 'send_again');
+    vi.stubEnv('SMS_CAMPAIGNS_ENABLED', '');
+    await expect(runJob(run, NOON)).rejects.toMatchObject({ name: 'JobHeldError' });
+    expect(await messages(run)).toMatchObject([{ status: 'unclear' }]);
+    await q('ALTER TABLE outbound_intents DISABLE TRIGGER set_updated_at');
+    try { await q("UPDATE outbound_intents SET updated_at=now() - interval '49 hours' WHERE account_id=$1", [a.accountId]); } finally { await q('ALTER TABLE outbound_intents ENABLE TRIGGER set_updated_at'); }
+    await runJob(run, NOON);
+    expect(await messages(run)).toMatchObject([{ status: 'skipped', reason_code: 'waited_too_long' }]);
+    vi.stubEnv('SMS_CAMPAIGNS_ENABLED', 'true');
+    reply = took;
+    await runJob(run, NOON);
+    expect(sent).toHaveLength(1);
+  });
+
   it('"too many calls" leaves the SMS to its own job', async () => {
     reply = () => answer(429, {});
     const { run } = await waiting(await flow({ sms_template_id: await template(a), values: hello, failure_next: 'other' }));

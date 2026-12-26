@@ -34213,6 +34213,7 @@
       "outcome_unknown": "No hubo una respuesta clara de Exotel. Puede que el SMS haya llegado: no vuelvas a enviarlo hasta que lo hayas comprobado.",
       "number_removed": "El número de prueba se eliminó junto con los datos de un contacto.",
       "waited_too_long": "Esperó demasiado, así que no se envió.",
+      "notice_stopped": "El aviso de la tienda se detuvo antes de poder enviar el SMS, por ejemplo porque se hizo el pedido o se cambió la regla.",
       "internal_error": "Algo falló de nuestro lado antes de enviarlo.",
       "contact_blocked": "El contacto está bloqueado.",
       "no_consent": "La persona no ha aceptado recibir SMS promocionales."

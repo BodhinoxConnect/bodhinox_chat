@@ -71,6 +71,15 @@ describe.skipIf(!fixtureDatabaseUrls())('store rules by SMS (v2.3-b, real databa
     try { await q("UPDATE sms_messages SET updated_at=now() - interval '2 hours' WHERE source_ref=$1", [id]); } finally { await q('ALTER TABLE sms_messages ENABLE TRIGGER set_updated_at'); }
     return settleAbandonedSms(a.accountId);
   };
+  const limitOfOne = async () => {
+    vi.stubEnv('SEND_GUARD_ENABLED', 'true');
+    await q('INSERT INTO send_guard_settings(account_id,quiet_hours_enabled,quiet_start,quiet_end,weekly_marketing_limit) VALUES($1,false,1260,540,1)', [a.accountId]);
+  };
+  const places = (e: { phone: string }) => q('SELECT 1 FROM send_guard_ledger l JOIN contacts c ON c.id=l.contact_id WHERE l.account_id=$1 AND c.phone=$2', [a.accountId, e.phone]);
+  const sendAgain = async () => {
+    const admin = { accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' as const };
+    await resolveNeedsReview(admin, (await listNeedsReview(admin, { kind: 'store_event' })).items[0].id, 'send_again');
+  };
   const CART = { event: 'checkout_abandoned', delayMinutes: 30, variableMap: { '1': 'customer_name', '2': 'stop_link' } };
   const YES = { sms_opted_in_at: new Date('2027-01-01') };
 
@@ -95,7 +104,7 @@ describe.skipIf(!fixtureDatabaseUrls())('store rules by SMS (v2.3-b, real databa
       return reply();
     });
     const both = [[a.accountId, b.accountId]];
-    for (const table of ['commerce_events', 'commerce_event_rules', 'sms_messages', 'outbound_intents', 'send_guard_ledger', 'sms_templates', 'sms_senders', 'sms_connections', 'contacts'])
+    for (const table of ['commerce_events', 'commerce_event_rules', 'sms_messages', 'outbound_intents', 'send_guard_ledger', 'send_guard_settings', 'sms_templates', 'sms_senders', 'sms_connections', 'contacts'])
       await q(`DELETE FROM ${table} WHERE account_id=ANY($1::uuid[])`, both);
     await q('DELETE FROM jobs WHERE tenant_id=ANY($1::uuid[])', both);
     await q('DELETE FROM auth_rate_limits');
@@ -327,6 +336,100 @@ describe.skipIf(!fixtureDatabaseUrls())('store rules by SMS (v2.3-b, real databa
     await run(lost.id);
     await q("UPDATE jobs SET status='done' WHERE payload->>'eventId'=$1", [lost.id]);
     expect(await sweep(lost.id)).toBe(1);
+  });
+
+  it('gives the place in the weekly limit back only when nothing can have arrived', async () => {
+    await limitOfOne();
+    await save({ ...CART, smsTemplateId: await promo() });
+    reply = () => answer(400, { RestException: { Code: 21211 } });
+    const refused = await event('checkout_abandoned', YES);
+    await run(refused.id);
+    expect(await places(refused)).toEqual([]);
+    // Unclear first; "Send again" is refused, because the person pressed the stop link meanwhile.
+    reply = () => ({ ok: false, error: 'timeout' });
+    const maybe = await event('checkout_abandoned', YES);
+    await expect(run(maybe.id)).rejects.toMatchObject({ name: 'UncertainDispatchError' });
+    await sendAgain();
+    await q('UPDATE contacts SET sms_opted_out_at=now() WHERE account_id=$1 AND phone=$2', [a.accountId, maybe.phone]);
+    await run(maybe.id);
+    expect(await messages(maybe.id)).toMatchObject([{ status: 'skipped' }]);
+    expect(await places(maybe)).toHaveLength(1);
+    // The worker died during the call, so the row still says queued. "Send again" at night waits, and the place stays taken.
+    const died = await event('checkout_abandoned', YES);
+    await expect(run(died.id)).rejects.toMatchObject({ name: 'UncertainDispatchError' });
+    await q("UPDATE sms_messages SET status='queued', reason_code=NULL WHERE source_ref=$1", [died.id]);
+    await sendAgain();
+    await run(died.id, NIGHT);
+    expect(await places(died)).toHaveLength(1);
+    reply = took;
+    await run(died.id, NEXT_NOON);
+    expect(await row(died.id)).toEqual({ status: 'sent', reason: null });
+    expect(sent).toHaveLength(4);
+  });
+
+  it('"Send again" after the rule got another template sends that template with its own values; an open send keeps its own', async () => {
+    const first = await template(a), other = await template(a, { body: 'Order {#numeric#} is packed, {#alphanumeric#}', variables: JSON.stringify([{ name: 'order', tag: 'numeric' }, { name: 'buyer', tag: 'alphanumeric' }]) });
+    const templateOf = async (id: string) => (await q<{ template_id: string }>('SELECT template_id FROM sms_messages WHERE source_ref=$1', [id]))[0].template_id;
+    await save({ smsTemplateId: first, variableMap: MAP });
+    reply = () => ({ ok: false, error: 'timeout' });
+    const e = await event();
+    await expect(run(e.id)).rejects.toMatchObject({ name: 'UncertainDispatchError' });
+    await save({ smsTemplateId: other, variableMap: { '1': 'order_number', '2': 'customer_name' } });
+    await expect(run(e.id)).rejects.toMatchObject({ name: 'UncertainDispatchError' });
+    expect(await templateOf(e.id)).toBe(first);
+    await sendAgain();
+    reply = took;
+    await run(e.id);
+    await run(e.id);
+    expect(await row(e.id)).toEqual({ status: 'sent', reason: null });
+    expect(await templateOf(e.id)).toBe(other);
+    expect(sent.map((s) => s.text)).toEqual(['Hi Asha, order 1042 is on its way', 'Order 1042 is packed, Asha']);
+  });
+
+  it('a kept SMS whose event ended shows why, and gives its place in the weekly limit back', async () => {
+    await limitOfOne();
+    await save({ ...CART, smsTemplateId: await promo() });
+    /** "Too many calls", then held for the night: the row is kept. */
+    const kept = async () => {
+      reply = () => answer(429, {});
+      const e = await event('checkout_abandoned', YES, { checkout_token: `tok-${numbers}` });
+      await run(e.id, '2027-04-13T20:59:00+05:30');
+      await run(e.id, NIGHT, { smsTries: 1 });
+      expect(await places(e)).toHaveLength(1);
+      return e;
+    };
+    const ended = async (id: string) => {
+      await q("UPDATE jobs SET status='done' WHERE payload->>'eventId'=$1", [id]);
+      expect(await sweep(id)).toBe(1);
+      return (await q('SELECT status, reason_code FROM sms_messages WHERE source_ref=$1', [id]))[0];
+    };
+    const late = await kept();
+    await run(late.id, NEXT_NOON, { smsDue: Date.now() - 25 * 3_600_000 });
+    expect(await row(late.id)).toEqual({ status: 'skipped', reason: 'sms_too_late' });
+    expect(await ended(late.id)).toEqual({ status: 'skipped', reason_code: 'waited_too_long' });
+    expect(await places(late)).toEqual([]);
+    const off = await kept();
+    vi.stubEnv('SMS_CAMPAIGNS_ENABLED', '');
+    await run(off.id, NEXT_NOON);
+    expect(await ended(off.id)).toEqual({ status: 'skipped', reason_code: 'sms_off' });
+    vi.stubEnv('SMS_CAMPAIGNS_ENABLED', 'true');
+    // Stopped from outside: the cart was emptied.
+    const emptied = await kept();
+    await q("UPDATE commerce_events SET status='skipped', reason='cart_emptied' WHERE id=$1", [emptied.id]);
+    expect(await ended(emptied.id)).toEqual({ status: 'skipped', reason_code: 'notice_stopped' });
+    expect(await places(emptied)).toEqual([]);
+    const busy = await kept();
+    await run(busy.id, NOON, { smsTries: 4 });
+    expect(await ended(busy.id)).toEqual({ status: 'failed', reason_code: 'rate_limited' });
+    // One that may have arrived keeps its place.
+    reply = () => ({ ok: false, error: 'timeout' });
+    const maybe = await event('checkout_abandoned', YES);
+    await expect(run(maybe.id)).rejects.toMatchObject({ name: 'UncertainDispatchError' });
+    await sendAgain();
+    vi.stubEnv('SMS_CAMPAIGNS_ENABLED', '');
+    await run(maybe.id);
+    expect(await ended(maybe.id)).toEqual({ status: 'skipped', reason_code: 'sms_off' });
+    expect(await places(maybe)).toHaveLength(1);
   });
 
   it('switched off: what waits ends as disabled, no SMS rule can be made, and an existing one can be switched off', async () => {

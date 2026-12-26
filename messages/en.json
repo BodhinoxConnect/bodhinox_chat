@@ -34213,6 +34213,7 @@
       "outcome_unknown": "No clear answer from Exotel. The SMS may have arrived: do not send again until you have checked.",
       "number_removed": "The test number was deleted with the data of a contact.",
       "waited_too_long": "It waited too long, so it was not sent.",
+      "notice_stopped": "The store notice was stopped before the SMS could go, for example because the order was placed or the rule was changed.",
       "internal_error": "Something went wrong on our side before it was sent.",
       "contact_blocked": "The contact is blocked.",
       "no_consent": "The person has not agreed to promotional SMS."
