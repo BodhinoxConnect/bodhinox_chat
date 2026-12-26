@@ -19219,6 +19219,7 @@
         "completed": "પૂરા થયા",
         "handedOff": "વ્યક્તિને સોંપ્યું",
         "timedOut": "ટાઇમઆઉટ થયા",
+        "pausedByAgent": "અટક્યા: કોઈ વ્યક્તિએ જવાબ આપ્યો",
         "failed": "નિષ્ફળ",
         "cancelled": "રદ",
         "active": "હજી ચાલુ"

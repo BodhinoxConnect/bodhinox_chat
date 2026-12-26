@@ -20838,6 +20838,7 @@
         "completed": "Concluídas",
         "handedOff": "Transferidas para uma pessoa",
         "timedOut": "Expiradas",
+        "pausedByAgent": "Interrompidas: uma pessoa respondeu",
         "failed": "Com falha",
         "cancelled": "Canceladas",
         "active": "Em andamento"

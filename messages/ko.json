@@ -20838,6 +20838,7 @@
         "completed": "완료",
         "handedOff": "상담원에게 전달",
         "timedOut": "시간 초과",
+        "pausedByAgent": "중단됨: 담당자가 답장함",
         "failed": "실패",
         "cancelled": "취소",
         "active": "진행 중"

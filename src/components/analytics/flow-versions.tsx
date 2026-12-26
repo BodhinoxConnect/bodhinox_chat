@@ -10,6 +10,7 @@ import { useFormatter, useTranslations } from 'next-intl';
 
 import type { FlowReport, FlowVersionFigures } from '@/lib/analytics/flow-report';
 import { Button } from '@/components/ui/button';
+import { InlineError } from '@/components/ui/inline-error';
 import { OptionSelect, type SelectOption } from '@/components/ui/option-select';
 import { useAnalyticsFilters } from './insights/context';
 import { downloadCsv } from './insights/csv';
@@ -18,7 +19,7 @@ import { Block } from './kit/block';
 import { filterTrigger } from './range-picker';
 import { DataTable, reportQuery, useDuration, useReport } from './shared';
 
-export const FLOW_OUTCOMES = ['started', 'completed', 'handedOff', 'timedOut', 'failed', 'cancelled', 'active'] as const;
+export const FLOW_OUTCOMES = ['started', 'completed', 'handedOff', 'timedOut', 'pausedByAgent', 'failed', 'cancelled', 'active'] as const;
 /** Steps and versions drawn before "Show all". */
 const SHOWN_ROWS = 12;
 
@@ -62,21 +63,32 @@ export function FlowVersions({ flowId, flowName, onFlowChange }: { flowId: strin
     'flow-versions', `${rangeQuery}${rangeQuery ? '&' : ''}${address}`, on && !!flowId, true);
   const t = useTranslations('Analytics.flowVersions');
   const tc = useTranslations('Analytics.insights.campaigns');
+  const busy = useTranslations('Analytics.inboxReports')('busy');
   const rows = useRows();
   if (!on || !flowId) return null;
 
-  const data = report.data;
+  if (report.refusal?.code === 'busy') return <Block title={t('title')} sub={t('description')}><InlineError message={busy} onRetry={report.retry} /></Block>;
+
+  // While new figures load the old ones stay, but never those of another flow.
+  const data = report.data?.report.flowId === flowId ? report.data : null;
+  // An address that names a version, a goal or a flow that is not here can only be answered without them.
+  const retry = () => {
+    if (report.status === 400) {
+      setChosen({ flow: flowId });
+      if (!choice.version && !choice.goal) onFlowChange('');
+    }
+    report.retry();
+  };
   return (
-    <Block title={t('title')} sub={t('description')} height="h-96" loading={report.loading} refreshing={report.refreshing} error={report.error}
-      // An address that names a version or a goal this flow does not have can only be answered without them.
-      onRetry={() => { if (report.status === 400) setChosen({ flow: flowId }); report.retry(); }}
+    <Block title={t('title')} sub={t('description')} height="h-96" loading={report.loading || (report.refreshing && !data)} refreshing={report.refreshing} error={report.error} onRetry={retry}
       tools={data ? (
-        <Button size="sm" variant="outline" className="pointer-coarse:min-h-11"
-          onClick={() => downloadCsv(`${flowName} versions ${data.range.startDay} ${data.range.endDay}`, ...rows.csv(data.report, choice.goal))}>
+        <Button size="sm" variant="outline" className="pointer-coarse:min-h-11 aria-disabled:opacity-50"
+          // Not `disabled` while the choice above and the figures differ: that would take the keyboard focus away.
+          aria-disabled={report.refreshing || undefined} onClick={() => !report.refreshing && downloadCsv(`${flowName} versions ${data.range.startDay} ${data.range.endDay}`, ...rows.csv(data.report))}>
           <Download aria-hidden />{tc('exportCsv')}
         </Button>
       ) : undefined}>
-      {data && <Versions key={flowId} report={data.report} goal={choice.goal ?? ''} choose={(next) => setChosen({ ...choice, ...next })} />}
+      {data && <Versions key={flowId} report={data.report} choice={choice} choose={(next) => setChosen({ ...choice, ...next })} />}
     </Block>
   );
 }
@@ -101,7 +113,7 @@ function useRows() {
     return stepName(r.steps.find((s) => s.nodeKey === key) ?? { nodeKey: key, nodeType: null });
   };
   /** One line per version and figure: the outcomes of every version, the steps and the goal of the compared ones. */
-  const csv = (r: FlowReport, goal?: string): [string[], unknown[][]] => {
+  const csv = (r: FlowReport): [string[], unknown[][]] => {
     const share = (runs: number, v: FlowVersionFigures) => (v.started ? `${((runs / v.started) * 100).toFixed(1)}%` : '');
     const line = (v: FlowVersionFigures, part: string, name: string, runs: number | null, seconds: number | null = null, note: string | null = null) =>
       [versionName(v), part, name, runs, runs === null ? '' : share(runs, v), seconds, note];
@@ -110,7 +122,7 @@ function useRows() {
       [
         ...r.versions.flatMap((v) => FLOW_OUTCOMES.map((key) => line(v, t('outcome'), tf(`outcome.${key}`), v[key], null, v.live ? t('live') : null))),
         ...compared(r).flatMap((v, i) => [
-          ...(r.goal && goal ? [line(v, t('goal'), goalName(r, goal), r.goal.reached[i], r.goal.medianSeconds[i])] : []),
+          ...(r.goal ? [line(v, t('goal'), goalName(r, r.goal.key), r.goal.reached[i], r.goal.medianSeconds[i])] : []),
           ...r.steps.map((s) => line(v, tf('node'), stepName(s), s.has[i] || s.runs[i] ? s.runs[i] : null, null, mark(r, s))),
         ]),
       ],
@@ -119,7 +131,8 @@ function useRows() {
   return { versionName, compared, mark, goalName, csv };
 }
 
-function Versions({ report: r, goal, choose }: { report: FlowReport; goal: string; choose: (next: Choice) => void }) {
+function Versions({ report: r, choice, choose }: { report: FlowReport; choice: Choice; choose: (next: Choice) => void }) {
+  const goal = choice.goal ?? '';
   const t = useTranslations('Analytics.flowVersions');
   const tf = useTranslations('Analytics.flows');
   const tb = useTranslations('Analytics.kit.bars');
@@ -163,16 +176,17 @@ function Versions({ report: r, goal, choose }: { report: FlowReport; goal: strin
       </div>
       <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2">
         {sides.map((v, i) => {
-          const other = r.compared[1 - i];
+          // What was chosen last, also while its figures are still loading.
+          const other = (i === 0 ? choice.with : choice.version) ?? r.compared[1 - i];
           const pick = (id: string) => choose(i === 0 ? { version: id, with: other } : { version: other, with: id });
           return (
             <section key={i} aria-label={label(v)} className="min-w-0 space-y-3">
               <OptionSelect fit aria-label={i === 0 ? t('first') : t('second')} value={v.id} className={filterTrigger} onValueChange={pick}
-                options={r.versions.filter((x) => x.id !== other).map((x) => ({ value: x.id, label: label(x) }))} />
+                options={r.versions.filter((x) => x.id === v.id || x.id !== other).map((x) => ({ value: x.id, label: label(x) }))} />
               <DataTable caption={t('outcomesOf', { name: label(v) })} columns={[t('outcome'), tf('runs'), share]} rows={[
                 ...FLOW_OUTCOMES.map((key) => [named(tf(`outcome.${key}`)), n(v[key]), percent(v[key], v.started)]),
-                ...(r.goal && goal ? [
-                  [named(t('reached')), n(r.goal.reached[i]), percent(r.goal.reached[i], v.started)],
+                ...(r.goal ? [
+                  [named(t('reached'), goalName(r, r.goal.key)), n(r.goal.reached[i]), percent(r.goal.reached[i], v.started)],
                   [named(t('middleTime')), duration(r.goal.medianSeconds[i]), ''],
                 ] : []),
               ]} />

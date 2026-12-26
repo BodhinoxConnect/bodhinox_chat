@@ -20838,6 +20838,7 @@
         "completed": "Completed",
         "handedOff": "Handed to a person",
         "timedOut": "Timed out",
+        "pausedByAgent": "Stopped: a person replied",
         "failed": "Failed",
         "cancelled": "Cancelled",
         "active": "Still running"

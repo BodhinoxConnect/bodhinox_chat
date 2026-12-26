@@ -2955,8 +2955,9 @@ Help with refused and paused templates (backlog 70 a, `b/feat/b05-template-help`
 Versions of a flow side by side (backlog 316, `b/feat/b07-bot-reports`): one new web variable; no migration, job, build variable, dependency or outbound call.
 - **Turning it on:** `FLOW_REPORTS_ENABLED=true` (exactly) on Bodhinox-Web. Read at run time: a restart is enough. Members who have Analytics open see it after they load the page again.
 - **Check:** in an internal workspace open **Analytics > Campaigns**, choose a flow that was published twice: the line **All versions together** equals the figures of Flow performance above it. Export the CSV once.
-- **Watch:** slow `GET /api/analytics/flow-versions` answers (a report stops after 15 seconds).
-- **Known limits:** a conversion event counts only when this flow logged it. Runs that started in the period and reached the goal after it count too. The address keeps the flow, the versions and the goal, not the period.
+- **Load:** it shares the limit of two heavy reports at once per web process with the inbox reports.
+- **Watch:** slow `GET /api/analytics/flow-versions` answers (a report stops after 15 seconds) and 503 answers there (too many heavy reports at once).
+- **Known limits:** Publishing gives active test runs of the draft the new version: they count there, with the steps they reached in the draft. A conversion event counts only when this flow logged it. Runs that started in the period and reached the goal after it count too. The address keeps the flow, the versions and the goal, not the period.
 - **Turning it off / rollback:** unset it. Nothing is stored.
 
 WhatsApp spend report (backlog 321, `b/feat/b06-whatsapp-spend`): four additive migrations, one new variable, no new job type, build variable, dependency or Meta permission.
