@@ -70,18 +70,29 @@ const pay = async (t: TenantFixture, topupId: string) => {
   const [{ charge }] = await q<{ charge: number }>('SELECT charge_paise::int AS charge FROM voice_topups WHERE id = $1', [topupId]);
   return creditTopup(t.accountId, topupId, { id: `pay_${topupId.slice(0, 13).replace('-', '')}`, amountMinor: charge, refundedMinor: 0, currency: 'INR' });
 };
-/** The workspace asked for this line, which staff have added; and the phone company's record that activation needs. */
+/** The sub-account at the phone company that has the number of each line that was asked for. */
+const subaccounts = new Map<string, string>();
+/** The workspace asked for this line, which staff have added and connected, and whose message was heard. */
 async function requested(t: VoiceTenant, lineId: string) {
   const [{ id }] = await q<{ id: string }>(`INSERT INTO voice_line_requests(account_id, label, legal_name, document_type, emergency_ack_at)
     VALUES($1, 'Desk', 'Example Ltd', 'gst', now()) RETURNING id::text`, [t.accountId]);
   for (const step of ['checking', 'approved']) await q('UPDATE voice_line_requests SET status = $2 WHERE id = $1', [id, step]);
   await q("UPDATE voice_line_requests SET status = 'connected', line_id = $2 WHERE id = $1", [id, lineId]);
+  const [sub, application] = ['SA', 'CA'].map((start) => `${start}${randomBytes(9).toString('hex').toUpperCase()}`);
+  await q("INSERT INTO voice_provider_accounts(account_id, subaccount_id, compliance_id, kyc_status) VALUES($1, $2, $3, 'accepted')", [t.accountId, sub, application]);
+  subaccounts.set(lineId, sub);
+  await q("UPDATE voice_lines SET status = 'paused' WHERE id = $1", [lineId]);
+  await q(`INSERT INTO voice_calls(account_id, channel, direction, status, line_id, livekit_call_id, max_call_seconds, ended_at, end_reason, fallback)
+    VALUES($1, 'pstn', 'inbound', 'missed', $2, $3, 300, now(), 'line_paused', 'message')`, [t.accountId, lineId, `SCL_${randomUUID()}`]);
 }
+/** The phone company's record that activation needs. */
 const tested = (lineId: string) => q(`INSERT INTO voice_webhook_receipts(source, dedupe_key, call_uuid, direction, line_number, initiated_at, ended_at, duration_seconds, outcome, processed_at, line_id)
   SELECT 'record', $2, $3, 'inbound', phone_number, now() - interval '31 minutes', now() - interval '30 minutes', 0, 'not_active', now(), id FROM voice_lines WHERE id = $1`,
 [lineId, randomBytes(32).toString('hex'), randomUUID()]);
 const activate = (t: VoiceTenant, lineId = t.lineId) => activateVoiceLine({ accountId: t.accountId },
-  { lineId, agentId: t.agentId, directSipRefusedAt: new Date(Date.now() - 3_600_000), callRangAt: new Date(Date.now() - 1_800_000) });
+  { lineId, agentId: t.agentId, directSipRefusedAt: new Date(Date.now() - 3_600_000), callRangAt: new Date(Date.now() - 1_800_000),
+    ...(subaccounts.has(lineId) && { fallbackHeardAt: new Date() }) },
+  { kyc: async () => 'not_found', number: async () => ({ subaccountId: subaccounts.get(lineId) ?? null }) });
 const status = async (lineId: string) => (await q<{ status: string }>('SELECT status FROM voice_lines WHERE id = $1', [lineId]))[0].status;
 
 /** An open transaction of another connection. Rolled back at the end, unless the work committed it. */
@@ -387,7 +398,7 @@ describe.skipIf(!fixtureDatabaseUrls())('the monthly price of a phone number on 
       await requested(a, a.lineId);
       await staff(a, 'credit', RENT - 1);
       await expect(activate(a)).rejects.toMatchObject({ code: 'rent_unpaid' });
-      expect([await status(a.lineId), await paidTo(a.lineId), await rents(a)]).toEqual(['pending', null, []]);
+      expect([await status(a.lineId), await paidTo(a.lineId), await rents(a)]).toEqual(['paused', null, []]);
       expect(await q("SELECT 1 FROM audit_logs WHERE account_id = $1 AND action = 'voice.line.activated'", [a.accountId])).toEqual([]);
       await staff(a, 'credit', 1);
       await activate(a);
