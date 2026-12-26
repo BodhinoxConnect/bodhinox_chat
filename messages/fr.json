@@ -3244,7 +3244,16 @@
     },
     "unsavedChanges": "Modifications non enregistrées",
     "paneBack": "Précédent",
-    "paneForward": "Suivant"
+    "paneForward": "Suivant",
+    "shopify": {
+      "cancelTitle": "Annuler les commandes en double",
+      "cancelHelp": "Les administrateurs peuvent annuler dans Shopify une commande en double non payée depuis la page de la commande. Shopify vous demande de l’autoriser. Tout le reste fonctionne sans cela.",
+      "cancelAllow": "Autoriser",
+      "cancelAllowed": "Autorisé",
+      "outcomes": {
+        "cancel_not_allowed": "La boutique est connectée, mais Shopify n’a pas autorisé l’annulation de commandes."
+      }
+    }
   },
   "SignupPage": {
     "passwordsMismatch": "Les mots de passe ne correspondent pas",
@@ -4200,12 +4209,17 @@
       "scheduled_reply": "Réponse planifiée",
       "instagram_comment": "Action sur un commentaire Instagram",
       "other": "Message",
-      "crm": "Contact envoyé à votre CRM"
+      "crm": "Contact envoyé à votre CRM",
+      "shopify_cancel": "Annulation de commande dans Shopify"
     },
     "reasons": {
       "outcome_unknown": "Aucune réponse du fournisseur",
       "stuck_sending": "L’envoi ne s’est pas terminé"
-    }
+    },
+    "openOrder": "Ouvrir la commande",
+    "wasCancelled": "Elle a été annulée",
+    "notCancelled": "Elle n’a pas été annulée",
+    "doneSaved": "Enregistré"
   },
   "SettingsSearch": {
     "label": "Rechercher dans les paramètres",
@@ -4624,6 +4638,39 @@
           "barcode": "Code-barres"
         },
         "moreColumns": "Également : cost (votre équipe seulement) et barcode."
+      },
+      "sync": {
+        "title": "Garder les produits synchronisés",
+        "help": "Lit les changements chaque heure et tout une fois par nuit, jusqu’à 5 000 produits. Les nouveaux produits arrivent en brouillon.",
+        "on": "Activée",
+        "paused": "En pause",
+        "off": "Désactivée",
+        "mode": "Ce qui est mis à jour",
+        "modePrices": "Prix et stock",
+        "modeEverything": "Tout",
+        "pricesHelp": "Les noms, textes et photos restent tels que vous les avez écrits ici.",
+        "everythingHelp": "Remplace aussi les noms, textes et photos que vous avez modifiés ici.",
+        "stock": "Mettre à jour le stock",
+        "stockHelp": "Dans un seul sens, de la boutique vers ici. Les ventes faites ici ne sont pas renvoyées.",
+        "stockWarning": "Votre paiement ici est activé. La boutique ne connaît pas les ventes faites ici : reprendre son stock peut faire vendre deux fois la même unité.",
+        "keyHelp": "Collez une clé d’API REST en lecture seule de WooCommerce (Réglages, Avancé, API REST).",
+        "keyStored": "Une clé est enregistrée. Ne remplissez ces champs que pour la remplacer.",
+        "keepKey": "Conserver cette clé, chiffrée, jusqu’à ce que la synchronisation soit désactivée ou la boutique déconnectée.",
+        "turnOn": "Activer",
+        "turnOff": "Désactiver",
+        "save": "Enregistrer",
+        "saved": "Réglages de synchronisation enregistrés.",
+        "reconnect": "Reconnecter Shopify",
+        "lastRun": "Dernière lecture {when} : {created} ajoutés, {updated} mis à jour, {problems} problèmes.",
+        "never": "La première lecture commence dans quelques minutes.",
+        "gone": "N’est plus en vente dans la boutique :",
+        "options": "Options différentes de la boutique :",
+        "error_currency_mismatch": "Cette boutique vend dans une autre devise que votre boutique ici, ses prix ne peuvent donc pas être repris. Les deux doivent avoir la même devise.",
+        "error_currency_unreadable": "La boutique n’a pas indiqué sa devise, rien n’a donc été modifié. Pour WooCommerce, utilisez une clé d’un administrateur ou d’un gestionnaire de boutique.",
+        "error_too_many_changes": "Plus de 50 000 produits ont changé dans la boutique depuis la dernière lecture. Désactiver puis réactiver la synchronisation relit la boutique depuis le début.",
+        "whatsapp": "Pour afficher un produit dans WhatsApp, publiez-le et activez la synchronisation avec le catalogue Meta.",
+        "alertTitle": "Synchronisation des produits en pause",
+        "alertBody": "Les produits de {store} ne sont plus mis à jour. Ouvrez le catalogue pour voir pourquoi et réactiver la synchronisation."
       },
       "form": {
         "photos": {
@@ -5379,6 +5426,50 @@
       "deleteTitle": "Supprimer ce fichier ?",
       "deleteBody": "Il quitte la médiathèque. S’il est encore utilisé ailleurs, le fichier est conservé.",
       "deleteUsedBody": "Votre boutique utilise ce fichier. Il quitte la médiathèque, et la boutique l’affiche jusqu’à ce que vous le remplaciez."
+    },
+    "orders": {
+      "duplicate": {
+        "badge": "Doublon possible",
+        "text": "Même client, mêmes articles et même total que la commande {ref}, passée jusqu’à 24 heures plus tôt. Comparez d’abord les deux commandes.",
+        "open": "Ouvrir la commande {ref}",
+        "textNames": "Même client, même total et mêmes noms de produits que la commande {ref}, passée jusqu’à 24 heures plus tôt. Les articles sans SKU peuvent avoir une autre taille ou couleur. Comparez d’abord les deux commandes."
+      },
+      "shopifyCancel": {
+        "button": "Annuler dans Shopify",
+        "title": "Annuler la commande {ref} dans Shopify ?",
+        "body": "Cette action est irréversible. Shopify remet les articles en stock. Si vous envoyez un message WhatsApp pour les commandes annulées, le client le reçoit.",
+        "email": "Shopify envoie aussi un e-mail au client",
+        "requested": "L’annulation de cette commande a été demandée à Shopify. Elle change ici dès que Shopify confirme.",
+        "unclear": "Shopify n’a pas répondu clairement. Nous vérifions si la commande a été annulée et l’indiquons dans l’historique.",
+        "failed": "La commande n’a pas été annulée : {reason}."
+      },
+      "timeline": {
+        "events": {
+          "shopify_cancel_requested": "Annulation demandée dans Shopify",
+          "shopify_cancel_refused": "Non annulée dans Shopify",
+          "shopify_cancel_done": "Shopify a annulé la commande",
+          "shopify_cancel_not_done": "Shopify n’a pas annulé la commande",
+          "shopify_cancel_unclear": "On ne sait pas si Shopify a annulé la commande. Vérifiez dans Shopify"
+        },
+        "shopifyCancelReasons": {
+          "with_email": "Shopify envoie un e-mail au client",
+          "cancel_pending": "la demande a déjà été faite à Shopify",
+          "not_duplicate": "l’autre commande n’est plus ouverte, celle-ci n’est donc plus un doublon",
+          "not_connected": "la boutique n’est pas connectée",
+          "no_permission": "Shopify ne l’autorise pas encore. Un administrateur peut l’autoriser dans les réglages Shopify",
+          "already_cancelled": "elle est déjà annulée dans Shopify",
+          "already_shipped": "elle est expédiée ou en préparation",
+          "already_paid": "elle est payée, payée en partie ou un paiement est en attente de capture",
+          "order_not_found": "Shopify n’a pas trouvé la commande",
+          "store_refused": "Shopify a refusé. Ouvrez la commande dans Shopify pour voir pourquoi",
+          "shopify_unreachable": "Shopify est injoignable. Réessayez",
+          "kept": "une autre commande a déjà été annulée parce que celle-ci reste",
+          "other_cancel_pending": "une autre annulation parmi ces commandes n’est pas encore terminée dans Shopify. Réessayez quand elle le sera",
+          "edited": "l’une des deux commandes a été modifiée dans Shopify, elles peuvent donc être différentes",
+          "payment_pending": "un paiement en ligne est peut-être encore en cours sur l’une des deux commandes. Seules les commandes payées à la livraison ou par un autre moyen manuel peuvent être annulées ici",
+          "no_sku": "un article sans SKU peut avoir une autre taille ou couleur"
+        }
+      }
     }
   },
   "ShopPublic": {

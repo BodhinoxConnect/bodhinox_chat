@@ -7817,7 +7817,8 @@
         "exchange_failed": "Shopify did not issue access. Try again.",
         "missing_scopes": "Shopify did not grant every permission the app needs.",
         "connected_elsewhere": "This store is already connected to another workspace.",
-        "save_failed": "The store could not be saved. Try again."
+        "save_failed": "The store could not be saved. Try again.",
+        "cancel_not_allowed": "The store is connected, but Shopify did not allow cancelling orders."
       },
       "errors": {
         "generic": "Something went wrong. Try again.",
@@ -7834,7 +7835,11 @@
       "ordersSaved": "New orders from this store appear on the Orders page. They are read-only there.",
       "ordersLink": "View orders",
       "sendThisMessage": "Send this message",
-      "flowAlsoOn": "A live flow also sends for this event. Customers would get both. Turn one of them off."
+      "flowAlsoOn": "A live flow also sends for this event. Customers would get both. Turn one of them off.",
+      "cancelTitle": "Cancel duplicate orders",
+      "cancelHelp": "Admins can cancel an unpaid duplicate order in Shopify from the order page. Shopify asks you to allow it. Everything else works without it.",
+      "cancelAllow": "Allow",
+      "cancelAllowed": "Allowed"
     },
     "workingHours": {
       "title": "Working hours and away message",
@@ -13136,7 +13141,12 @@
           "refund_failed": "Refund failed",
           "refund_restocked": "Refunded items back in stock",
           "refund_external": "Refund made outside Bodhinox",
-          "refund_to_store_credit": "Refunded as store credit"
+          "refund_to_store_credit": "Refunded as store credit",
+          "shopify_cancel_requested": "Cancelling in Shopify asked for",
+          "shopify_cancel_refused": "Not cancelled in Shopify",
+          "shopify_cancel_done": "Shopify cancelled the order",
+          "shopify_cancel_not_done": "Shopify did not cancel the order",
+          "shopify_cancel_unclear": "It is not known whether Shopify cancelled the order. Check it in Shopify"
         },
         "documents": "Documents",
         "documentKinds": {
@@ -13224,6 +13234,24 @@
           "already_reviewed": "Already reviewed",
           "store_disconnected": "The store is disconnected",
           "other": "Could not be sent"
+        },
+        "shopifyCancelReasons": {
+          "with_email": "Shopify emails the customer",
+          "cancel_pending": "Shopify was already asked",
+          "not_duplicate": "the other order is no longer open, so this is not a duplicate any more",
+          "not_connected": "the store is not connected",
+          "no_permission": "Shopify does not allow it yet. An admin can allow it in the Shopify settings",
+          "already_cancelled": "it is already cancelled in Shopify",
+          "already_shipped": "it is shipped or being prepared",
+          "already_paid": "it is paid, partly paid or has a payment on hold",
+          "order_not_found": "Shopify did not find the order",
+          "store_refused": "Shopify refused it. Open the order in Shopify to see why",
+          "shopify_unreachable": "Shopify could not be reached. Try again",
+          "kept": "another order was already cancelled because this one stays",
+          "other_cancel_pending": "another cancel among these orders is not finished in Shopify yet. Try again when it is done",
+          "edited": "one of the two orders was edited in Shopify, so they may differ",
+          "payment_pending": "an online payment may still be under way on one of the two orders. Only orders with cash on delivery or another manual payment can be cancelled here",
+          "no_sku": "an item without a SKU may differ in size or colour"
         }
       },
       "cod": {
@@ -13568,6 +13596,21 @@
         "readOnly": "This order comes from {source}. Change, ship or refund it in {source}.",
         "open": "Open in {source}",
         "status": "Status in {source}"
+      },
+      "duplicate": {
+        "badge": "Possible duplicate",
+        "text": "Same customer, items and total as order {ref}, placed up to 24 hours earlier. Compare both orders first.",
+        "open": "Open order {ref}",
+        "textNames": "Same customer, total and product names as order {ref}, placed up to 24 hours earlier. Items without a SKU may differ in size or colour. Compare both orders first."
+      },
+      "shopifyCancel": {
+        "button": "Cancel in Shopify",
+        "title": "Cancel order {ref} in Shopify?",
+        "body": "This cannot be undone. Shopify puts the items back in stock. If you send a WhatsApp message for cancelled orders, the customer gets it.",
+        "email": "Shopify also emails the customer",
+        "requested": "Shopify was asked to cancel this order. It changes here when Shopify confirms it.",
+        "unclear": "Shopify gave no clear answer. We check whether the order was cancelled and show it in the history.",
+        "failed": "The order was not cancelled: {reason}."
       }
     },
     "attention": {
@@ -14053,8 +14096,43 @@
           "import_failed": "The import stopped after several attempts. Products already imported stay; start it again to finish.",
           "queue_failed": "The import could not be queued. Try again.",
           "plan_limit": "Stopped at your plan's products limit. Products already imported stay; upgrade or archive products, then import the rest.",
-          "product_limit": "Stopped at 5,000 products, the most one import reads."
+          "product_limit": "Stopped at 5,000 products, the most one import reads.",
+          "currency_mismatch": "This store sells in a different currency than your shop here, so its prices cannot be used. Both need the same currency.",
+          "currency_unreadable": "The store did not say which currency it uses, so nothing was changed. For WooCommerce, use a key of an administrator or shop manager."
         }
+      },
+      "sync": {
+        "title": "Keep products in sync",
+        "help": "Reads what changed every hour and everything once a night, up to 5,000 products. New products arrive as drafts.",
+        "on": "On",
+        "paused": "Paused",
+        "off": "Off",
+        "mode": "What to update",
+        "modePrices": "Prices and stock",
+        "modeEverything": "Everything",
+        "pricesHelp": "Names, texts and photos stay as you wrote them here.",
+        "everythingHelp": "Also replaces names, texts and photos you changed here.",
+        "stock": "Update stock",
+        "stockHelp": "One way, from the store to here. Sales here are not sent back.",
+        "stockWarning": "Your checkout here is on. The store does not know about sales made here, so taking its stock can sell the same unit twice.",
+        "keyHelp": "Paste a read-only REST API key from WooCommerce (Settings, Advanced, REST API).",
+        "keyStored": "A key is stored. Fill these in only to replace it.",
+        "keepKey": "Keep this key, encrypted, until the sync is turned off or the store is disconnected.",
+        "turnOn": "Turn on",
+        "turnOff": "Turn off",
+        "save": "Save",
+        "saved": "Sync settings saved.",
+        "reconnect": "Reconnect Shopify",
+        "lastRun": "Last read {when}: {created} added, {updated} updated, {problems} problems.",
+        "never": "The first read starts in a few minutes.",
+        "gone": "No longer for sale in the store:",
+        "options": "Options differ from the store:",
+        "error_currency_mismatch": "This store sells in a different currency than your shop here, so its prices cannot be used. Both need the same currency.",
+        "error_currency_unreadable": "The store did not say which currency it uses, so nothing was changed. For WooCommerce, use a key of an administrator or shop manager.",
+        "error_too_many_changes": "More than 50,000 products changed in the store since the last read. Turning the sync off and on reads the store from the start.",
+        "whatsapp": "To show a product in WhatsApp, publish it and turn on the Meta catalogue sync.",
+        "alertTitle": "Product sync paused",
+        "alertBody": "Products from {store} are no longer updated. Open the catalogue to see why and turn the sync on again."
       },
       "form": {
         "addTitle": "Add product",
@@ -30604,12 +30682,17 @@
       "scheduled_reply": "Scheduled reply",
       "instagram_comment": "Instagram comment action",
       "crm": "Contact sent to your CRM",
-      "other": "Message"
+      "other": "Message",
+      "shopify_cancel": "Order cancel in Shopify"
     },
     "reasons": {
       "outcome_unknown": "No answer from the provider",
       "stuck_sending": "Sending did not finish"
-    }
+    },
+    "openOrder": "Open order",
+    "wasCancelled": "It was cancelled",
+    "notCancelled": "It was not cancelled",
+    "doneSaved": "Saved"
   },
   "SettingsSearch": {
     "label": "Search settings",

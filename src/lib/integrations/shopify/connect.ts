@@ -14,13 +14,13 @@ const CONNECT_TIMEOUT_MS = 60_000;
  * would leave us with a pair that no longer works. For the same reason a shop that another workspace has is refused before the exchange, and
  * the app is uninstalled again after a failure only when no workspace has the shop: an existing connection is always kept.
  *
- * Returns the new access token once the store is saved (`complete`: with every permission), or null when it was not saved because Shopify did not
+ * Returns the new access token and what was granted once the store is saved (`complete`: every permission of the usual list), or null when it was not saved because Shopify did not
  * grant every permission. Throws ShopifyStoreError, ShopifyOAuthError (the
  * exchange failed) or a database error.
  */
 export async function connectShopifyStore(
   ctx: TenantContext, input: { config: ShopifyConfig; shop: string; code: string; fetchImpl?: typeof fetch },
-): Promise<{ accessToken: string; complete: boolean } | null> {
+): Promise<{ accessToken: string; scopes: string[]; complete: boolean } | null> {
   const { config, shop, code, fetchImpl } = input;
   return withTenant(ctx, async (tx) => {
     await lockShopTokens(tx, shop);
@@ -41,6 +41,6 @@ export async function connectShopifyStore(
       if (!held) await revokeAccess({ shop, accessToken, fetchImpl });
       throw error;
     }
-    return { accessToken, complete };
+    return { accessToken, scopes, complete };
   }, undefined, { timeoutMs: CONNECT_TIMEOUT_MS });
 }

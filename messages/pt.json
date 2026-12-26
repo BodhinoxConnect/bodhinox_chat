@@ -7817,7 +7817,8 @@
         "exchange_failed": "O Shopify não concedeu acesso. Tente novamente.",
         "missing_scopes": "O Shopify não concedeu todas as permissões de que o app precisa.",
         "connected_elsewhere": "Esta loja já está conectada a outro espaço de trabalho.",
-        "save_failed": "Não foi possível salvar a loja. Tente novamente."
+        "save_failed": "Não foi possível salvar a loja. Tente novamente.",
+        "cancel_not_allowed": "A loja está conectada, mas a Shopify não permitiu cancelar pedidos."
       },
       "errors": {
         "generic": "Algo deu errado. Tente novamente.",
@@ -7834,7 +7835,11 @@
       "ordersSaved": "Os novos pedidos desta loja aparecem na página Pedidos. Lá eles são somente leitura.",
       "ordersLink": "Ver pedidos",
       "sendThisMessage": "Enviar esta mensagem",
-      "flowAlsoOn": "Um fluxo ativo também envia mensagem para este evento. Os clientes receberiam as duas. Desative uma delas."
+      "flowAlsoOn": "Um fluxo ativo também envia mensagem para este evento. Os clientes receberiam as duas. Desative uma delas.",
+      "cancelTitle": "Cancelar pedidos duplicados",
+      "cancelHelp": "Administradores podem cancelar na Shopify um pedido duplicado não pago pela página do pedido. A Shopify pede que você permita isso. Todo o resto funciona sem isso.",
+      "cancelAllow": "Permitir",
+      "cancelAllowed": "Permitido"
     },
     "workingHours": {
       "title": "Horário de atendimento e mensagem de ausência",
@@ -13136,7 +13141,12 @@
           "refund_failed": "O reembolso falhou",
           "refund_restocked": "Itens reembolsados de volta ao estoque",
           "refund_external": "Reembolso feito fora do Bodhinox",
-          "refund_to_store_credit": "Reembolsado como crédito da loja"
+          "refund_to_store_credit": "Reembolsado como crédito da loja",
+          "shopify_cancel_requested": "Cancelamento solicitado na Shopify",
+          "shopify_cancel_refused": "Não cancelado na Shopify",
+          "shopify_cancel_done": "A Shopify cancelou o pedido",
+          "shopify_cancel_not_done": "A Shopify não cancelou o pedido",
+          "shopify_cancel_unclear": "Não se sabe se a Shopify cancelou o pedido. Verifique na Shopify"
         },
         "documents": "Documentos",
         "documentKinds": {
@@ -13224,6 +13234,24 @@
           "already_reviewed": "Já foi avaliado",
           "store_disconnected": "A loja está desconectada",
           "other": "Não foi possível enviar"
+        },
+        "shopifyCancelReasons": {
+          "with_email": "a Shopify envia um e-mail ao cliente",
+          "cancel_pending": "já foi solicitado à Shopify",
+          "not_duplicate": "o outro pedido não está mais aberto, então este não é mais um duplicado",
+          "not_connected": "a loja não está conectada",
+          "no_permission": "a Shopify ainda não permite. Um administrador pode permitir nas configurações da Shopify",
+          "already_cancelled": "já está cancelado na Shopify",
+          "already_shipped": "está enviado ou em preparação",
+          "already_paid": "está pago, pago em parte ou tem um pagamento retido",
+          "order_not_found": "a Shopify não encontrou o pedido",
+          "store_refused": "a Shopify recusou. Abra o pedido na Shopify para ver o motivo",
+          "shopify_unreachable": "não foi possível contatar a Shopify. Tente novamente",
+          "kept": "outro pedido já foi cancelado porque este permanece",
+          "other_cancel_pending": "outro cancelamento entre estes pedidos ainda não terminou na Shopify. Tente de novo quando terminar",
+          "edited": "um dos dois pedidos foi editado na Shopify, então eles podem ser diferentes",
+          "payment_pending": "pode haver um pagamento online em andamento em um dos dois pedidos. Aqui só é possível cancelar pedidos com pagamento na entrega ou outro pagamento manual",
+          "no_sku": "um item sem SKU pode ter outro tamanho ou cor"
         }
       },
       "cod": {
@@ -13568,6 +13596,21 @@
         "readOnly": "Este pedido vem de {source}. Altere, envie ou reembolse em {source}.",
         "open": "Abrir em {source}",
         "status": "Status em {source}"
+      },
+      "duplicate": {
+        "badge": "Possível duplicado",
+        "text": "Mesmo cliente, itens e total do pedido {ref}, feito até 24 horas antes. Compare os dois pedidos primeiro.",
+        "open": "Abrir pedido {ref}",
+        "textNames": "Mesmo cliente, total e nomes de produto do pedido {ref}, feito até 24 horas antes. Itens sem SKU podem ter outro tamanho ou cor. Compare os dois pedidos primeiro."
+      },
+      "shopifyCancel": {
+        "button": "Cancelar na Shopify",
+        "title": "Cancelar o pedido {ref} na Shopify?",
+        "body": "Isso não pode ser desfeito. A Shopify devolve os itens ao estoque. Se você envia uma mensagem de WhatsApp para pedidos cancelados, o cliente a recebe.",
+        "email": "A Shopify também envia um e-mail ao cliente",
+        "requested": "Foi pedido à Shopify que cancele este pedido. Ele muda aqui quando a Shopify confirmar.",
+        "unclear": "A Shopify não deu uma resposta clara. Verificamos se o pedido foi cancelado e mostramos no histórico.",
+        "failed": "O pedido não foi cancelado: {reason}."
       }
     },
     "attention": {
@@ -14053,8 +14096,43 @@
           "import_failed": "A importação parou após várias tentativas. Os produtos já importados ficam; inicie de novo para concluir.",
           "queue_failed": "Não foi possível colocar a importação na fila. Tente de novo.",
           "plan_limit": "Parou no limite de produtos do seu plano. Os produtos já importados ficam; faça upgrade ou arquive produtos e depois importe o resto.",
-          "product_limit": "Parou em 5.000 produtos, o máximo que uma importação lê."
+          "product_limit": "Parou em 5.000 produtos, o máximo que uma importação lê.",
+          "currency_mismatch": "Esta loja vende em uma moeda diferente da sua loja aqui, por isso os preços dela não podem ser usados. As duas precisam da mesma moeda.",
+          "currency_unreadable": "A loja não informou qual moeda usa, por isso nada foi alterado. No WooCommerce, use uma chave de um administrador ou gerente da loja."
         }
+      },
+      "sync": {
+        "title": "Manter os produtos sincronizados",
+        "help": "Lê as alterações a cada hora e tudo uma vez por noite, até 5.000 produtos. Os produtos novos chegam como rascunhos.",
+        "on": "Ativada",
+        "paused": "Em pausa",
+        "off": "Desativada",
+        "mode": "O que atualizar",
+        "modePrices": "Preços e estoque",
+        "modeEverything": "Tudo",
+        "pricesHelp": "Nomes, textos e fotos ficam como você escreveu aqui.",
+        "everythingHelp": "Também substitui nomes, textos e fotos que você alterou aqui.",
+        "stock": "Atualizar estoque",
+        "stockHelp": "Em um só sentido, da loja para cá. As vendas daqui não são enviadas de volta.",
+        "stockWarning": "O seu checkout aqui está ativado. A loja não sabe das vendas feitas aqui, então usar o estoque dela pode vender a mesma unidade duas vezes.",
+        "keyHelp": "Cole uma chave de API REST somente leitura do WooCommerce (Configurações, Avançado, API REST).",
+        "keyStored": "Há uma chave guardada. Preencha estes campos só para substituí-la.",
+        "keepKey": "Manter esta chave, criptografada, até a sincronização ser desativada ou a loja ser desconectada.",
+        "turnOn": "Ativar",
+        "turnOff": "Desativar",
+        "save": "Salvar",
+        "saved": "Configurações de sincronização salvas.",
+        "reconnect": "Reconectar Shopify",
+        "lastRun": "Última leitura {when}: {created} adicionados, {updated} atualizados, {problems} problemas.",
+        "never": "A primeira leitura começa em alguns minutos.",
+        "gone": "Não está mais à venda na loja:",
+        "options": "Opções diferentes da loja:",
+        "error_currency_mismatch": "Esta loja vende em uma moeda diferente da sua loja aqui, por isso os preços dela não podem ser usados. As duas precisam da mesma moeda.",
+        "error_currency_unreadable": "A loja não informou qual moeda usa, por isso nada foi alterado. No WooCommerce, use uma chave de um administrador ou gerente da loja.",
+        "error_too_many_changes": "Mais de 50.000 produtos mudaram na loja desde a última leitura. Desativar e ativar de novo a sincronização lê a loja desde o início.",
+        "whatsapp": "Para mostrar um produto no WhatsApp, publique-o e ative a sincronização com o catálogo da Meta.",
+        "alertTitle": "Sincronização de produtos em pausa",
+        "alertBody": "Os produtos de {store} não são mais atualizados. Abra o catálogo para ver o motivo e ativar a sincronização de novo."
       },
       "form": {
         "addTitle": "Adicionar produto",
@@ -30604,12 +30682,17 @@
       "scheduled_reply": "Resposta agendada",
       "instagram_comment": "Ação em comentário do Instagram",
       "crm": "Contato enviado ao seu CRM",
-      "other": "Mensagem"
+      "other": "Mensagem",
+      "shopify_cancel": "Cancelamento de pedido na Shopify"
     },
     "reasons": {
       "outcome_unknown": "Sem resposta do provedor",
       "stuck_sending": "O envio não terminou"
-    }
+    },
+    "openOrder": "Abrir pedido",
+    "wasCancelled": "Foi cancelado",
+    "notCancelled": "Não foi cancelado",
+    "doneSaved": "Salvo"
   },
   "SettingsSearch": {
     "label": "Pesquisar configurações",

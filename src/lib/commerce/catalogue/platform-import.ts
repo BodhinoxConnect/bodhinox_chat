@@ -13,6 +13,8 @@ import type { ExistingSku, ImportRow, PlannedRow, RowError } from './product-csv
 
 export type Platform = 'shopify' | 'woocommerce';
 export const MAX_IMPORT_PRODUCTS = 5000;
+/** A sync that reads only changes may go on longer: what it leaves out would not be read again. The end is for a store whose pages never end. */
+export const MAX_CHANGED_PRODUCTS = 50_000;
 export const SHOPIFY_PAGE = 10;
 export const SHOPIFY_VARIANTS = 30;
 export const WOO_PAGE = 25;
@@ -21,6 +23,8 @@ export const WOO_VARIATION_PAGES = 5;
 
 /** One product as the platform sent it, reduced to what the catalogue stores. */
 export interface SourceVariant {
+  /** The platform's own id, digits only. A simple WooCommerce product is its own variant. */
+  sourceId: string;
   sku: string | null;
   /** Fallback SKU when the platform has none (stable per variant, so a replay matches it). */
   fallbackSku: string;
@@ -109,8 +113,10 @@ function cleanOptions(pairs: [string, string][]): Record<string, string> {
 
 // ------------------------------------------------------------ Shopify
 
-export const SHOPIFY_QUERY = `query ProductsPage($first: Int!, $after: String, $variants: Int!) {
-  products(first: $first, after: $after, sortKey: ID) {
+/** The store's currency comes with every page, so no page is written in another one. */
+export const SHOPIFY_QUERY = `query ProductsPage($first: Int!, $after: String, $variants: Int!, $query: String) {
+  shop { currencyCode }
+  products(first: $first, after: $after, sortKey: ID, query: $query) {
     pageInfo { hasNextPage endCursor }
     nodes {
       id title descriptionHtml vendor productType tags
@@ -123,27 +129,77 @@ export const SHOPIFY_QUERY = `query ProductsPage($first: Int!, $after: String, $
   }
 }`;
 
-export function shopifyRequestBody(cursor: string | null): string {
-  return JSON.stringify({ query: SHOPIFY_QUERY, variables: { first: SHOPIFY_PAGE, after: cursor, variants: SHOPIFY_VARIANTS } });
+/** `query`: the filter of the sync. An import by hand has none. */
+export function shopifyRequestBody(cursor: string | null, query?: string): string {
+  return JSON.stringify({ query: SHOPIFY_QUERY, variables: { first: SHOPIFY_PAGE, after: cursor, variants: SHOPIFY_VARIANTS, ...(query ? { query } : {}) } });
 }
 
-export interface ShopifyPage { products: SourceProduct[]; next: string | null; throttled: boolean }
+/** What the sync reads: products for sale in the store (unlisted ones are, by link), or of those only what changed after `since`. */
+export function shopifySyncQuery(since: Date | null): string {
+  return `status:active,unlisted${since ? ` updated_at:>'${since.toISOString().slice(0, 19)}Z'` : ''}`;
+}
 
-/** A GraphQL response body to products and the next cursor. Throws PlatformError for a refusal that no retry fixes. */
-export function parseShopifyPage(body: string): ShopifyPage {
+/** Are these products still for sale in the store? */
+export function shopifyExistsBody(ids: readonly string[]): string {
+  return JSON.stringify({ query: 'query ProductsThere($ids: [ID!]!) { nodes(ids: $ids) { id ... on Product { status } } }', variables: { ids: ids.map((id) => `gid://shopify/Product/${id}`) } });
+}
+
+/** `found`: the store answered for this id. `forSale`: and it may be bought there. An archived product or a draft is found, not for sale. */
+export interface StoreAnswer { found: Set<string>; forSale: Set<string> }
+
+/** The answer to shopifyExistsBody; null when Shopify throttled. Anything but one entry per id, or a status we do not know, is refused. */
+export function parseShopifyExists(body: string, asked: number): StoreAnswer | null {
+  const json = shopifyJson(body);
+  if (json === null) return null;
+  const nodes = rec(json.data).nodes;
+  if (!Array.isArray(nodes) || nodes.length !== asked) throw new PlatformError('bad_response');
+  const answer: StoreAnswer = { found: new Set(), forSale: new Set() };
+  for (const node of nodes) {
+    if (node === null) continue;
+    const id = numericTail(str(rec(node).id) ?? ''), status = String(rec(node).status);
+    if (!id || !['ACTIVE', 'UNLISTED', 'DRAFT', 'ARCHIVED'].includes(status)) throw new PlatformError('bad_response');
+    answer.found.add(id);
+    if (status === 'ACTIVE' || status === 'UNLISTED') answer.forSale.add(id);
+  }
+  return answer;
+}
+
+/** What the store calls its currency. Without a clear answer no price may be written. */
+function currencyCode(value: unknown): string {
+  if (typeof value !== 'string' || !/^[A-Z]{3}$/.test(value)) throw new PlatformError('currency_unreadable');
+  return value;
+}
+
+export interface ShopifyPage { products: SourceProduct[]; next: string | null; throttled: boolean; /** The store's currency. */ currency?: string }
+
+/** A GraphQL answer without errors; null when Shopify throttled. Throws PlatformError for a refusal that no retry fixes. */
+function shopifyJson(body: string): Record<string, unknown> | null {
   let json: Record<string, unknown>;
   try { json = rec(JSON.parse(body)); } catch { throw new PlatformError('bad_response'); }
   const errors = arr(json.errors).map(rec);
   if (errors.length) {
     const codes = errors.map((e) => String(rec(e.extensions).code ?? ''));
-    if (codes.includes('THROTTLED')) return { products: [], next: null, throttled: true };
+    if (codes.includes('THROTTLED')) return null;
     if (codes.includes('ACCESS_DENIED')) throw new PlatformError('scope_missing');
     throw new PlatformError('bad_response');
   }
+  return json;
+}
+
+/**
+ * A GraphQL response body to products and the next cursor. `whole` (the sync) refuses an answer that does not say for certain what it
+ * holds: read as "no more products" it would make an incomplete run look complete.
+ */
+export function parseShopifyPage(body: string, whole = false): ShopifyPage {
+  const json = shopifyJson(body);
+  if (json === null) return { products: [], next: null, throttled: true };
   const products = rec(rec(json.data).products);
   const info = rec(products.pageInfo);
+  if (whole && (!Array.isArray(products.nodes) || products.nodes.some((n) => !mapShopifyProduct(n)) || typeof info.hasNextPage !== 'boolean'
+    || (info.hasNextPage && !str(info.endCursor)))) throw new PlatformError('bad_response');
   const next = info.hasNextPage === true && typeof info.endCursor === 'string' && info.endCursor ? info.endCursor : null;
-  return { products: arr(products.nodes).map(mapShopifyProduct).filter((p): p is SourceProduct => p !== null), next, throttled: false };
+  return { products: arr(products.nodes).map(mapShopifyProduct).filter((p): p is SourceProduct => p !== null), next, throttled: false,
+    currency: currencyCode(rec(rec(json.data).shop).currencyCode) };
 }
 
 export function mapShopifyProduct(node: unknown): SourceProduct | null {
@@ -158,6 +214,7 @@ export function mapShopifyProduct(node: unknown): SourceProduct | null {
     const qty = typeof v.inventoryQuantity === 'number' && Number.isFinite(v.inventoryQuantity) ? Math.max(0, Math.trunc(v.inventoryQuantity)) : null;
     const sku = str(v.sku)?.trim() ?? '';
     return [{
+      sourceId: vid,
       sku: sku || null,
       fallbackSku: `SHOPIFY-${vid}`,
       options: cleanOptions(arr(v.selectedOptions).map(rec).map((o) => [str(o.name) ?? '', str(o.value) ?? ''])),
@@ -180,12 +237,24 @@ export function mapShopifyProduct(node: unknown): SourceProduct | null {
 
 // ------------------------------------------------------------ WooCommerce
 
-/** The REST URL of a products page. `storeUrl` is a registered https store URL. */
-export function wooProductsUrl(storeUrl: string, page: number): string {
-  return `${storeUrl.replace(/\/+$/, '')}/wp-json/wc/v3/products?per_page=${WOO_PAGE}&page=${page}&orderby=id&order=asc&status=any`;
+/** The REST URL of a products page. `storeUrl` is a registered https store URL. An import by hand reads every status, the sync what is for sale. */
+export function wooProductsUrl(storeUrl: string, page: number, since?: Date | null): string {
+  // Without an offset: older WooCommerce versions turn one into the shop's local time and then compare it with UTC.
+  const changed = since ? `&modified_after=${encodeURIComponent(since.toISOString().slice(0, 19))}&dates_are_gmt=true` : '';
+  return `${storeUrl.replace(/\/+$/, '')}/wp-json/wc/v3/products?per_page=${WOO_PAGE}&page=${page}&orderby=id&order=asc&status=${since === undefined ? 'any' : 'publish'}${changed}`;
+}
+/** Are these products still for sale in the store? The same status as in the list, so a draft or one in the bin is not. */
+export function wooExistsUrl(storeUrl: string, ids: readonly string[]): string {
+  return `${storeUrl.replace(/\/+$/, '')}/wp-json/wc/v3/products?per_page=100&status=any&_fields=id,status&include=${ids.join(',')}`;
 }
 export function wooVariationsUrl(storeUrl: string, productId: string, page: number): string {
   return `${storeUrl.replace(/\/+$/, '')}/wp-json/wc/v3/products/${encodeURIComponent(productId)}/variations?per_page=${WOO_VARIATIONS_PAGE}&page=${page}`;
+}
+export const wooCurrencyUrl = (storeUrl: string): string => `${storeUrl.replace(/\/+$/, '')}/wp-json/wc/v3/data/currencies/current`;
+export function parseWooCurrency(body: string): string {
+  let json: unknown;
+  try { json = JSON.parse(body); } catch { throw new PlatformError('currency_unreadable'); }
+  return currencyCode(rec(json).code);
 }
 export const wooAuthHeader = (key: string, secret: string) => `Basic ${Buffer.from(`${key}:${secret}`).toString('base64')}`;
 
@@ -209,15 +278,19 @@ const wooPrice = (v: unknown) => { const s = str(v)?.trim(); return s ? s : null
 
 function wooVariant(parentId: string, id: string | null, v: Record<string, unknown>, options: [string, string][], parentIsVariation: boolean): SourceVariant {
   const regular = wooPrice(v.regular_price) ?? wooPrice(v.price);
-  const sale = wooPrice(v.sale_price);
+  // A sale price can be planned: WooCommerce sends it before and after its dates too, with on_sale false.
+  const sale = v.on_sale === false ? null : wooPrice(v.sale_price);
   const manage = v.manage_stock === true || v.manage_stock === 'parent';
+  // Sold out can be set without counting, or before the last piece is gone. Not counting would mean unlimited here.
+  const soldOut = v.stock_status === 'outofstock';
   const qty = typeof v.stock_quantity === 'number' ? Math.max(0, Math.trunc(v.stock_quantity)) : null;
   return {
+    sourceId: id ?? parentId,
     sku: str(v.sku)?.trim() || null,
     fallbackSku: parentIsVariation && id ? `WOO-${parentId}-${id}` : `WOO-${parentId}`,
     options: cleanOptions(options),
     price: sale ? sale : regular, compareAt: sale ? regular : null,
-    stock: manage ? qty ?? 0 : null, tracked: manage,
+    stock: soldOut ? 0 : manage ? qty ?? 0 : null, tracked: manage || soldOut,
   };
 }
 
@@ -265,6 +338,9 @@ export interface ImportRowsInput { product: SourceProduct; rows: ImportRow[]; ro
 
 export interface MappedProduct { rows: ImportRow[]; errors: RowError[]; skipped: boolean }
 
+/** The SKU a variant gets here: the platform's when it is usable, else a stable one of our own. */
+export const variantSku = (v: SourceVariant): string => (v.sku && SKU.test(v.sku) ? v.sku : v.fallbackSku);
+
 /**
  * A source product to import rows (one per variant), all numbered `firstRow` (the product's place in the import, which is what an error shows). A variant without a
  * usable SKU gets a stable synthetic one. The product-level fields ride on the first row. A product
@@ -281,7 +357,7 @@ export function toImportRows(p: SourceProduct, firstRow: number, currency: strin
   const used = new Set<string>();
   for (const v of p.variants) {
     const rowNumber = firstRow;
-    const sku = v.sku && SKU.test(v.sku) ? v.sku : v.fallbackSku;
+    const sku = variantSku(v);
     if (!SKU.test(sku) || used.has(sku)) { errors.push({ row: rowNumber, field: 'sku', code: used.has(sku) ? 'duplicate_sku' : 'invalid' }); continue; }
     const out: ImportRow = { rowNumber, sku };
     let ok = true;
@@ -297,7 +373,7 @@ export function toImportRows(p: SourceProduct, firstRow: number, currency: strin
     }
     if (!ok) continue;
     if (out.priceMinor === undefined) { errors.push({ row: rowNumber, field: 'price', code: 'required' }); continue; }
-    if (out.compareAtMinor !== undefined && out.compareAtMinor <= out.priceMinor) delete out.compareAtMinor;
+    if (out.compareAtMinor != null && out.compareAtMinor <= out.priceMinor) delete out.compareAtMinor;
     if (Object.keys(v.options).length) out.options = v.options;
     if (v.tracked !== null) {
       out.trackInventory = v.tracked;
@@ -352,7 +428,7 @@ export function planPlatformRows(platform: Platform, items: ImportRowsInput[], e
 // ------------------------------------------------------------ failures and retries
 
 export type PlatformErrorCode = 'not_connected' | 'scope_missing' | 'unauthorized' | 'not_found' | 'blocked' | 'bad_response' | 'unreachable'
-  | 'rate_limited' | 'http_error' | 'woo_https_required';
+  | 'rate_limited' | 'http_error' | 'woo_https_required' | 'currency_mismatch' | 'currency_unreadable' | 'too_many_changes';
 export class PlatformError extends Error {
   constructor(readonly code: PlatformErrorCode) {
     super(code);
