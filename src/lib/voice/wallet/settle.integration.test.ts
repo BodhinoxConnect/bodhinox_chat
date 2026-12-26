@@ -310,7 +310,7 @@ describe.skipIf(!fixtureDatabaseUrls())('the money of a phone call on PostgreSQL
       ['it failed', "status = 'failed', end_reason = 'service_error'", 'failed'],
       ['the voice service broke', "end_reason = 'service_error'", 'our_fault'],
       ['the phone company broke', "end_reason = 'provider_error'", 'our_fault'],
-      ['our length is missing after an hour', "duration_seconds = NULL, ended_at = now() - interval '61 minutes'", 'no_length'],
+      ['our length is missing after an hour', "duration_seconds = NULL, ended_at = now() - interval '61 minutes', provider_confirmed_at = now() - interval '61 minutes'", 'no_length'],
       ['no word came for three days', "status = 'unknown', duration_seconds = NULL, provider_confirmed_at = NULL, ended_at = now() - interval '73 hours'", 'no_word'],
     ])('not charged when %s', async (_name, change, reason) => {
       const call = await grantCall(a), before = await balance(a);
@@ -378,6 +378,10 @@ describe.skipIf(!fixtureDatabaseUrls())('the money of a phone call on PostgreSQL
       expect(await holdOf(late.callId)).toMatchObject({ state: 'charged', charged: 1_000 });
       expect(await holdOf(silent.callId)).toMatchObject({ state: 'open', amount: 3_000 });
       await older(silent.callId, '61 minutes');
+      // Confirmed only now: our own report may still come.
+      await settleWallet(a.accountId);
+      expect(await holdOf(silent.callId)).toMatchObject({ state: 'open' });
+      await q("UPDATE voice_calls SET provider_confirmed_at = now() - interval '61 minutes' WHERE id = $1", [silent.callId]);
       await settleWallet(a.accountId);
       expect(await holdOf(silent.callId)).toMatchObject({ state: 'released', reason: 'no_length' });
       expect(await balance(a)).toBe(before - 1_000);
@@ -438,13 +442,53 @@ describe.skipIf(!fixtureDatabaseUrls())('the money of a phone call on PostgreSQL
       expect(await balance(a)).toBe(before - 1_500);
     });
 
-    it('is free when it goes before its length was read here', async () => {
-      const call = await grantCall(a), before = await balance(a);
-      await end(call, 100);
-      await deleteVoiceCall(admin(), call.callId);
+    it('is charged too when it goes before the first settling, by the smaller length and never above its limit', async () => {
+      const who = newPhone(), person = await contact(a, who), before = await balance(a);
+      const deleted = await grantCall(a), erased = await grantCall(a, { caller_number: `+${who}` }), confirmed = await grantCall(a), long = await grantCall(a);
+      await end(deleted, 100); await end(erased, 50); await end(confirmed, 100); await end(long, 320);
+      await confirm(a, confirmed.callId, 80);
+      for (const call of [deleted, confirmed, long]) await deleteVoiceCall(admin(), call.callId);
+      expect(await runContactErasure(a.accountId, { contactId: person }, randomUUID())).toMatchObject({ voiceCalls: 1 });
+      expect(await holdOf(deleted.callId)).toEqual({ state: 'open', amount: 3_000, charged: 0, seconds: 100, max: 300, reason: null });
+      // The job was queued with the end of the call and outlives it.
+      await runJobs(a);
+      for (const [call, seconds] of [[deleted, 100], [erased, 50], [confirmed, 80], [long, 300]] as const)
+        expect(await holdOf(call.callId)).toMatchObject({ state: 'charged', charged: seconds * 10, seconds });
+      expect(await balance(a)).toBe(before - 5_300);
+    });
+
+    it('is free when there was nothing to pay for: our own fault, nobody answered, or no length of ours', async () => {
+      const before = await balance(a), calls: GrantedCall[] = [];
+      for (const change of ["end_reason = 'service_error'", "end_reason = 'provider_error'", "status = 'missed', answered_at = NULL, duration_seconds = NULL", 'duration_seconds = NULL']) {
+        const call = await grantCall(a);
+        await q("UPDATE voice_calls SET status = 'completed', answered_at = started_at, ended_at = now(), duration_seconds = 100, end_reason = 'caller_hung_up' WHERE id = $1", [call.callId]);
+        await q(`UPDATE voice_calls SET ${change} WHERE id = $1`, [call.callId]);
+        await q('UPDATE voice_call_tokens SET slot_until = NULL WHERE call_id = $1', [call.callId]);
+        await deleteVoiceCall(admin(), call.callId);
+        calls.push(call);
+      }
       await settleWallet(a.accountId);
-      expect(await holdOf(call.callId)).toMatchObject({ state: 'released', reason: 'call_gone', charged: 0 });
+      for (const call of calls) expect(await holdOf(call.callId)).toMatchObject({ state: 'released', reason: 'call_gone', charged: 0, seconds: null });
       expect(await balance(a)).toBe(before);
+    });
+
+    it('our length that comes after the end from the phone company waits for the next turn at most, also when the call is deleted first', async () => {
+      const kept = await grantCall(a), gone = await grantCall(a), before = await balance(a);
+      for (const call of [kept, gone]) {
+        await q("UPDATE voice_calls SET status = 'completed', answered_at = started_at, ended_at = now(), ended_by = 'provider', end_reason = 'provider_ended' WHERE id = $1", [call.callId]);
+        await confirm(a, call.callId, 100);
+      }
+      await runJobs(a);
+      expect((await holds(a)).map((h) => [h.state, h.seconds])).toEqual([['open', null], ['open', null]]);
+      for (const call of [kept, gone]) await end(call, 90);
+      // No job of its own, only the 5-minute turn.
+      expect(await runJobs(a)).toEqual([]);
+      await deleteVoiceCall(admin(), gone.callId);
+      resetVoiceWalletScheduleForTests();
+      await scheduleVoiceWallets();
+      await runJobs(a);
+      for (const call of [kept, gone]) expect(await holdOf(call.callId)).toMatchObject({ state: 'charged', charged: 900, seconds: 90 });
+      expect(await balance(a)).toBe(before - 1_800);
     });
 
     it('a settling that is stuck holds up no end, delete, merge or erasure, and it waits for none of them', async () => {
@@ -470,6 +514,8 @@ describe.skipIf(!fixtureDatabaseUrls())('the money of a phone call on PostgreSQL
         await settleWallet(a.accountId);
       });
       expect(await holdOf(running.callId)).toMatchObject({ state: 'open', seconds: 100 });
+      // The price of never waiting: the settling that had these holds was undone, so their length is lost and the calls are free.
+      for (const call of [gone, erased]) expect(await holdOf(call.callId)).toMatchObject({ state: 'released', reason: 'call_gone' });
     });
 
     it('settling and the purge of the workspace at the same time end without a deadlock, and nothing is left', async () => {
