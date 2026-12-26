@@ -114,7 +114,7 @@ export function roleChange(before: RoleDraft, after: RoleDraft, view: Permission
 }
 
 /** The refusals of the role routes that have their own text (`Settings.customRoles.errors`). */
-const REFUSALS = ['name_taken', 'role_limit', 'owner_only', 'forbidden', 'role_not_found', 'not_found', 'role_in_use', 'level_above_base',
+const REFUSALS = ['name_taken', 'role_limit', 'owner_only', 'forbidden', 'role_not_found', 'not_found', 'role_in_use', 'role_changed', 'level_above_base',
   'chats_need_contacts', 'invalid_input'] as const;
 export type RoleError = (typeof REFUSALS)[number] | 'too_fast' | 'failed';
 

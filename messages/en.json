@@ -8763,6 +8763,7 @@
         "role_not_found": "Someone deleted this role. Save again to make it as a new role.",
         "not_found": "Custom roles are not available right now.",
         "role_in_use": "Members still have this role. Give them another role first.",
+        "role_changed": "This role was changed after you opened it. Close it and open it again, then make your change.",
         "level_above_base": "An area has more access than the base role allows.",
         "chats_need_contacts": "A role with chats needs at least View on Contacts.",
         "invalid_input": "Check the name and the choices, then try again.",

@@ -32,7 +32,7 @@ export function RoleEditor({ start, role, view, limit, isOwner, onClose, onSaved
   /** What the form opens with. */
   start: RoleDraft;
   /** The role being changed; not here for a new one. */
-  role?: Pick<RoleView, 'id' | 'members'>;
+  role?: Pick<RoleView, 'id' | 'members' | 'updated_at'>;
   view: PermissionsView;
   limit: number;
   /** Only the owner makes a role based on admin. */
@@ -98,7 +98,8 @@ export function RoleEditor({ start, role, view, limit, isOwner, onClose, onSaved
     setSaving(true);
     setError(null);
     const result = await sendRole<{ role: RoleView }>(() => authFetch(id ? `/api/account/roles/${id}` : '/api/account/roles', {
-      method: id ? 'PUT' : 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+      method: id ? 'PUT' : 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(id ? { ...body, expected_updated_at: role!.updated_at } : body),
     }));
     setSaving(false);
     if (result.ok) {
@@ -108,7 +109,7 @@ export function RoleEditor({ start, role, view, limit, isOwner, onClose, onSaved
     }
     setError(result.code);
     if (result.code === 'role_not_found') setGone(true);
-    if (result.code === 'role_not_found' || result.code === 'name_taken' || result.code === 'role_limit') onStale();
+    if (['role_not_found', 'role_changed', 'name_taken', 'role_limit'].includes(result.code)) onStale();
   };
 
   const nameError = error === 'name_empty' || error === 'name_taken';

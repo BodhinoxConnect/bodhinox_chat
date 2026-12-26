@@ -181,6 +181,21 @@ describe.skipIf(!fixtureDatabaseUrls())('custom role routes on PostgreSQL', { ti
     }
   });
 
+  it('refuses an edit of a role that someone changed after it was opened, and saves nothing of it', async () => {
+    const opened = await made(owner, { name: 'Two editors' });
+    const first = await edit(admin, opened.id, { name: 'First', expected_updated_at: opened.updated_at });
+    expect(first).toMatchObject({ status: 200, body: { role: { name: 'First' } } });
+    expect(await edit(owner, opened.id, { name: 'Second', expected_updated_at: opened.updated_at })).toMatchObject({ status: 409, code: 'role_changed' });
+    expect(await q('SELECT name FROM account_roles WHERE id=$1', [opened.id])).toEqual([{ name: 'First' }]);
+    // Two at the same moment: one wins.
+    const both = await Promise.all(['Left', 'Right'].map((name) => edit(owner, opened.id, { name, expected_updated_at: first.body.role.updated_at })));
+    expect(both.map((a) => a.status).sort()).toEqual([200, 409]);
+    // Giving the role to a member is no edit of it, and a caller that sends no time saves as before.
+    const { updated_at } = both.find((a) => a.status === 200)!.body.role;
+    await assign(owner, viewer, opened.id);
+    expect((await edit(owner, opened.id, { name: 'Third', expected_updated_at: updated_at })).status).toBe(200);
+    expect((await edit(owner, opened.id, { name: 'Fourth' })).status).toBe(200);
+  });
 
   it('gives a role: standing role, ended sessions, the count of keys, the name in the team', async () => {
     const role = await made(admin, { name: 'Night desk', access: { chats: 'agent' } });

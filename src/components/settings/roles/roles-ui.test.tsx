@@ -105,7 +105,7 @@ const view: PermissionsView = {
 };
 const role = (over: Partial<RoleView> = {}): RoleView => ({
   id: 'r1', name: 'Sales', base_role: 'agent', access: Object.fromEntries(AREAS.map((area) => [area, 'agent'])) as RoleView['access'],
-  restricted: [], members: 3, can_edit: true, ...over,
+  restricted: [], members: 3, updated_at: '2026-12-26T10:00:00.123456Z', can_edit: true, ...over,
 });
 
 beforeEach(() => {
@@ -200,6 +200,19 @@ describe('the role editor', () => {
     expect(p.onStale).toHaveBeenCalled();
     await submit(draw(RoleEditor, p));
     expect(h.calls.at(-1)).toMatchObject({ method: 'POST', body: { name: 'Sales team', base_role: 'agent' } });
+    expect(h.calls.at(-1)!.body).not.toHaveProperty('expected_updated_at');
+  });
+
+  it('sends when the role was opened, and says so when someone changed it since', async () => {
+    const p = props({ role: role({ members: 0 }) });
+    h.answers['PUT /api/account/roles/r1'] = () => Response.json({ error: { message: 'x', code: 'role_changed' } }, { status: 409 });
+    typeName(draw(RoleEditor, p), 'Sales team');
+    await submit(draw(RoleEditor, p));
+    expect(h.calls.at(-1)!.body).toMatchObject({ name: 'Sales team', expected_updated_at: '2026-12-26T10:00:00.123456Z' });
+    expect(refusal(draw(RoleEditor, p))).toBe('This role was changed after you opened it. Close it and open it again, then make your change.');
+    expect(find(draw(RoleEditor, p), 'Input')!.props.value).toBe('Sales team');
+    expect(p.onStale).toHaveBeenCalled();
+    expect(p.onSaved).not.toHaveBeenCalled();
   });
 
   it('refuses an empty name and chats without contacts itself, and says when a role opens no page', async () => {
