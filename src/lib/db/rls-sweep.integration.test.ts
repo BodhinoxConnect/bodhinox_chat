@@ -747,7 +747,7 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       { name: "voice_captured_fields", ...written, worker: ["SELECT", "INSERT", "UPDATE", "DELETE"] },
       // ca3-d1: column grants, checked below. The worker has no rights on a complaint, and cannot delete an entry of the list that still counts.
       { name: "voice_complaints", ...all, policies: ["admin_close", "admin_insert", "admin_read"], app: ["SELECT"], worker: [] },
-      { name: "voice_dnc_entries", ...all, policies: ["admin_read", "admin_remove", "staff_insert", "worker_delete_removed", "worker_rows"], app: ["SELECT"], worker: ["SELECT", "DELETE"] },
+      { name: "voice_dnc_entries", ...all, policies: ["admin_read", "admin_remove", "staff_insert", "worker_delete_removed", "worker_insert_heard", "worker_rows"], app: ["SELECT"], worker: ["SELECT", "DELETE"] },
       // No tenant data, so no workspace in its policy (ALLOWLIST above).
       { name: "voice_internal_receipts", ...all, scoped: false, policies: ["worker_rows"], app: [], worker: ["SELECT", "INSERT", "DELETE"] },
       // ca3-b: column grants, checked below. Nobody writes a declaration here, and the ids at the phone company are for the worker's eyes only.
