@@ -2686,6 +2686,16 @@ WhatsApp extras and customer typing (A02): new switches `INBOX_WHATSAPP_EXTRAS_E
 - **Watch:** nothing new is logged. A sticker or voice message Meta refuses later shows as failed like any other message.
 - **Rollback:** unset them (web first, then worker) and restart. Cards and stickers already stored stay readable. No migration rollback.
 
+Closing tools, server side (A04 203, 229): eight additive migrations and one new variable, `INBOX_CLOSE_TOOLS_ENABLED`, default off.
+
+- **Migrations:** `20270413210000_conversation_close_reasons` (new table), `20270413210100` and `20270413210200` (one empty column with a key on `conversations` and on `conversation_handling_events`), `20270413210300` (two trigger functions replaced, no table lock), `20270413210400` (two columns on `workspace_inbox_settings`), `20270413210500` to `20270413210700` (validation; it reads `conversations` and the chat history once while row writes go on). Each file locks one table in use and waits at most 5 seconds. If one fails, its header has the command.
+- **Off (default):** closing, settings, chat history and the chat list are exactly as before; the new routes answer 404.
+- **Turning it on:** `INBOX_CLOSE_TOOLS_ENABLED=true` (exactly) on Bodhinox-Worker first, restart, then on Bodhinox-Web. The worker closes quiet chats; web has the settings and reasons. **Keep it off until the closing screens are live:** the screens before them cannot send a reason.
+- **Compulsory reasons and older apps:** a phone app or an open tab that does not send a reason cannot close chats in a workspace that made reasons compulsory. Update the app first.
+- **Check:** in a test workspace add a reason, make it compulsory, close a chat with and without a reason, reopen it and look at its history. Set 10 minutes and see a quiet chat close within 15.
+- **Watch:** nothing new is logged. Members who cannot close chats usually have a compulsory reason and an old app or tab.
+- **Rollback:** unset it on web first, then on the worker. No reason is compulsory any more and the hours count again; stored reasons stay. No migration rollback.
+
 Clear messages and Delete chat (A01 225): ten additive migrations. One new variable, `INBOX_CHAT_DELETE_ENABLED` (off), and one new worker job, `inbox.chat_delete`.
 
 - **Migrations:** `20270410120000_messages_reply_to_idx`, `20270410120100_flow_runs_prompt_message_idx` and `20270410120200_ad_referrals_message_idx`, each one partial index built CONCURRENTLY (reads and writes go on; the first one reads all of `messages`). If a build is interrupted, drop the invalid index and mark the migration rolled back, as its file says.
