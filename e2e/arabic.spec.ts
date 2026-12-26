@@ -121,3 +121,23 @@ test('without Arabic the page reads left to right', async ({ page }) => {
   await settled(page);
   expect((await messageText(page)).bidi, 'the Arabic rule does not apply').not.toBe('plaintext');
 });
+
+test('a message the customer edited says so, also in Arabic on a phone (A04 249)', async ({ page }) => {
+  test.setTimeout(240_000);
+  const db = await testDatabase();
+  try {
+    await db.query('UPDATE messages SET edited_by_customer_at=NOW() WHERE conversation_id=$1', [conversationId]);
+  } finally {
+    await db.end();
+  }
+  await login(page, fixtures().users.owner);
+  await page.goto(`/whatsapp/inbox?c=${conversationId}`);
+  const mark = page.locator('[data-message-edited]');
+  await expect(mark).toHaveText('Edited', { timeout: 90_000 });
+  await inArabic(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(mark).toHaveText('معدّلة', { timeout: 90_000 });
+  await expect(mark).toBeInViewport({ ratio: 1 });
+  await mirrored(page);
+});

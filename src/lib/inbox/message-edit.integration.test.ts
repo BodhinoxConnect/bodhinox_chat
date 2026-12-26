@@ -10,6 +10,10 @@ import { encrypt } from '@/lib/whatsapp/encryption';
 const h = vi.hoisted(() => ({ hook: vi.fn(async () => {}) }));
 vi.mock('@/lib/webhooks/deliver', () => ({ dispatchWebhookEvent: h.hook }));
 
+import { finishJob, claimJob, type Job } from '@/lib/jobs/queue';
+import { runContactErasure } from '@/lib/privacy/contact-erasure';
+import { processInboundActions } from '@/lib/whatsapp/inbound-actions';
+import type { MessageActionsPayload } from '@/lib/whatsapp/ingest';
 import { persistInstagramWebhook } from '@/lib/instagram/webhook';
 import { processInstagramWebhookJob } from '@/lib/instagram/process-webhook';
 import { ingestInboundMessage } from '@/lib/whatsapp/ingest';
@@ -68,6 +72,9 @@ const row = (providerId: string) => one('SELECT * FROM messages WHERE message_id
 const chatOf = async (providerId: string) => one('SELECT c.* FROM conversations c JOIN messages m ON m.conversation_id=c.id WHERE m.message_id=$1', [providerId]);
 const contactOf = async (providerId: string) => one('SELECT ct.* FROM contacts ct JOIN conversations c ON c.contact_id=ct.id JOIN messages m ON m.conversation_id=c.id WHERE m.message_id=$1', [providerId]);
 const retries = () => q('SELECT id, payload, dedupe_key FROM jobs WHERE tenant_id=ANY($1::uuid[]) AND type=$2 ORDER BY created_at', [[A, B], MESSAGE_EDIT_RETRY_JOB]);
+/** The job of the message's arrival, and its run by the real worker code. */
+const arrival = async (providerId: string) => one("SELECT id, status, payload FROM jobs WHERE dedupe_key='inbound:' || $1", [(await row(providerId)).id]);
+const runArrival = async (providerId: string) => processInboundActions((await arrival(providerId)).payload as MessageActionsPayload);
 const untouched = async (id: string, text: string) => expect(await row(id)).toMatchObject({ content_text: text, edited_by_customer_at: null });
 
 describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('messages the customer edited, on PostgreSQL (A04 249)', { timeout: 120_000 }, () => {
@@ -92,7 +99,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('messages the customer edite
     await q('DELETE FROM jobs WHERE tenant_id=ANY($1::uuid[])', [[A, B]]);
     await q("DELETE FROM whatsapp_unroutable_webhooks WHERE event='EDIT_NOT_MATCHED'");
   });
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
   afterAll(async () => {
     if (owner) {
       await q('DELETE FROM jobs WHERE tenant_id=ANY($1::uuid[])', [[A, B]]).catch(() => undefined);
@@ -340,6 +347,136 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('messages the customer edite
     expect((await contactOf(id)).opted_out_at).toBeInstanceOf(Date);
   });
 
+  /** One customer on each channel: a first message, edits of it, and whether the contact is opted out there. */
+  const channels = [
+    ['WhatsApp', () => { const from = next('9197'); return { write: (text: string) => written(a1, from, text), edit: (id: string, text: string, number: number) => waEdit(a1, from, id, text, 40 - number), column: 'opted_out_at' }; }],
+    ['Instagram', () => { const igsid = next('6'); return { write: async (text: string) => { const mid = next('mid-c'); await ig(igA, igsid, { message: { mid, text } }); return mid; },
+      edit: (id: string, text: string, number: number) => igEdit(igA, igsid, id, text, number), column: 'instagram_opted_out_at' }; }],
+  ] as const;
+  describe.each(channels)('%s: the first message is still waiting to be processed', (_name, customer) => {
+    const out = async (id: string, column: string) => (await contactOf(id))[column] !== null;
+    it.each([[['Stop please']], [['Call me', 'Tomorrow']], [['START']], [['START', 'Tomorrow']]])('STOP edited to %j still opts out', async (texts) => {
+      const c = customer(), id = await c.write('STOP');
+      for (const [i, text] of texts.entries()) await c.edit(id, text, i + 1);
+      expect((await row(id)).content_text).toBe(texts.at(-1));
+      expect((await arrival(id)).payload.contentText).toBe('STOP');
+      await runArrival(id);
+      expect(await out(id, c.column)).toBe(true);
+    });
+    it.each([[['START']], [['START', 'Hello again']]])('"hello" edited to %j opts nobody in', async (texts) => {
+      const c = customer(), id = await c.write('hello');
+      await q(`UPDATE contacts SET ${c.column}=now() WHERE id=$1`, [(await contactOf(id)).id]);
+      for (const [i, text] of texts.entries()) await c.edit(id, text, i + 1);
+      expect((await arrival(id)).payload.contentText).toBe(texts.length === 1 ? 'hello' : 'Hello again');
+      await runArrival(id);
+      expect(await out(id, c.column)).toBe(true);
+    });
+    it('START edited to STOP, and then to something else, opts out', async () => {
+      const c = customer(), id = await c.write('START');
+      await c.edit(id, 'STOP', 1);
+      await c.edit(id, 'Thanks', 2);
+      expect((await arrival(id)).payload.contentText).toBe('STOP');
+      await runArrival(id);
+      expect(await out(id, c.column)).toBe(true);
+    });
+    it('a finished job keeps no text around a consent word, whatever edits follow', async () => {
+      for (const texts of [['STOP', 'Stop please', 'Tomorrow'], ['hello', 'START'], ['hello', 'STOP', 'Tomorrow']]) {
+        const c = customer(), id = await c.write(texts[0]);
+        await q("UPDATE jobs SET status='done' WHERE id=$1", [(await arrival(id)).id]);
+        for (const [i, text] of texts.slice(1).entries()) {
+          await c.edit(id, text, i + 1);
+          expect((await arrival(id)).payload, text).toMatchObject({ contentText: null });
+        }
+      }
+    });
+  });
+
+  it('a first message still waiting, edited into a stop word: the one confirmation of an ordinary STOP', async () => {
+    vi.stubEnv('WHATSAPP_CONSENT_SETTINGS_ENABLED', 'true');
+    const meta = vi.fn(async () => new Response(JSON.stringify({ messages: [{ id: `wamid.out.${randomUUID()}` }] }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', meta);
+    await q("INSERT INTO consent_settings(account_id,opt_out_keywords,opt_out_reply) VALUES($1,'{basta}','You are unsubscribed.')", [A]);
+    try {
+      const from = next('9197'), id = await written(a1, from, 'hello');
+      await waEdit(a1, from, id, 'Basta');
+      expect((await contactOf(id)).opted_out_at).toBeInstanceOf(Date);
+      expect(meta).not.toHaveBeenCalled();
+      await runArrival(id);
+      await runArrival(id);
+      expect(meta).toHaveBeenCalledTimes(1);
+      expect(await q("SELECT content_text FROM messages WHERE conversation_id=$1 AND sender_type='bot'", [(await chatOf(id)).id])).toEqual([{ content_text: 'You are unsubscribed.' }]);
+      // One whose job has run gets none: the opt-out only.
+      const later = next('9197'), done = await written(a1, later, 'hello');
+      await runArrival(done);
+      await q("UPDATE jobs SET status='done' WHERE id=$1", [(await arrival(done)).id]);
+      await waEdit(a1, later, done, 'Basta');
+      expect((await contactOf(done)).opted_out_at).toBeInstanceOf(Date);
+      expect(meta).toHaveBeenCalledTimes(1);
+    } finally {
+      await q('DELETE FROM consent_settings WHERE account_id=$1', [A]);
+    }
+  });
+
+  it('STOP as the caption of a message that is not there opts nobody out; a typed one does', async () => {
+    const from = next('9197'), id = await written(a1, from, 'hello');
+    await waEdit(a1, from, next('wamid.gone'), '', 30, { type: 'image', image: { id: '99', caption: 'STOP' } });
+    expect((await contactOf(id)).opted_out_at).toBeNull();
+    for (const job of await retries()) await handleMessageEditRetryJob(A, job.payload, true);
+    expect((await contactOf(id)).opted_out_at).toBeNull();
+    await waEdit(a1, from, next('wamid.gone'), 'STOP');
+    expect((await contactOf(id)).opted_out_at).toBeInstanceOf(Date);
+  });
+
+  it.each(['pending', 'running', 'done', 'failed'])('erasing the contact removes its %s edits, and a running one writes nothing back', async (status) => {
+    const from = next('9197'), user = `IN.${next('77')}`, igsid = next('6'), other = next('9198');
+    const id = await written(a1, from, 'hello'), mid = next('mid-g'), keep = await written(a1, other, 'hello');
+    await ig(igA, igsid, { message: { mid, text: 'hello' } });
+    const contact = (await contactOf(id)).id;
+    // One person on both channels, with a WhatsApp user id.
+    await q('UPDATE contacts SET wa_user_id=$2 WHERE id=$1', [contact, user]);
+    await q('UPDATE contact_channel_identities SET contact_id=$2 WHERE external_id=$1', [igsid, contact]);
+    await waEdit(a1, from, next('wamid.gone'), 'private phone words');
+    await processWebhook({ entry: [{ id: '123', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { phone_number_id: a1.phoneNumberId }, contacts: [{ user_id: user, profile: { name: 'x' } }],
+      messages: [{ from_user_id: user, id: next('wamid.'), timestamp: ago(30), type: 'edit', edit: { original_message_id: next('wamid.gone'), message: { type: 'text', text: { body: 'private user words' } } } }] } }] }] } as unknown as Parameters<typeof processWebhook>[0]);
+    await igEdit(igA, igsid, next('mid-gone'), 'private instagram words');
+    await waEdit(a1, other, next('wamid.gone'), 'words of somebody else');
+    const before = await retries();
+    expect(before.filter((job) => JSON.stringify(job.payload).includes('private'))).toHaveLength(3);
+    await q('UPDATE jobs SET status=$2 WHERE tenant_id=$1 AND type=$3', [A, status, MESSAGE_EDIT_RETRY_JOB]);
+    await runContactErasure(A, { contactId: contact });
+    // Neither the words nor who sent them; the other customer's edit stays.
+    expect((await retries()).map((job) => job.id)).toEqual(before.filter((job) => job.payload.sender.phone === other).map((job) => job.id));
+    // The worker still holds what it read; its runs find neither the message nor the row.
+    for (const job of before) if (JSON.stringify(job.payload).includes('private')) await handleMessageEditRetryJob(A, job.payload, true);
+    const left = await q("SELECT payload::text AS text FROM jobs WHERE tenant_id=$1", [A]);
+    expect(left.filter((job) => job.text.includes('private'))).toEqual([]);
+    expect(left.filter((job) => job.text.includes('words of somebody else'))).toHaveLength(1);
+    expect(await row(keep)).toBeDefined();
+    expect(await row(id)).toBeUndefined();
+  });
+
+  it('the text leaves the job when its last attempt fails or its worker dies, and not before', async () => {
+    const from = next('9197');
+    const waiting = async (set: string) => {
+      await waEdit(a1, from, next('wamid.gone'), 'waiting words');
+      const id = (await retries()).at(-1)!.id;
+      return (await q(`UPDATE jobs SET ${set} WHERE id=$1 RETURNING *`, [id]))[0] as Job;
+    };
+    const now = (job: Job) => one('SELECT status, payload FROM jobs WHERE id=$1', [job.id]);
+    const run = "status='running', lease_token=gen_random_uuid(), lease_until=now() + interval '90 seconds'";
+    const early = await waiting(`${run}, attempts=1`), last = await waiting(`${run}, attempts=max_attempts`);
+    await finishJob(early, new Error('database error'));
+    await finishJob(last, new Error('database error'));
+    expect(await now(early)).toMatchObject({ status: 'pending', payload: { text: 'waiting words' } });
+    expect((await now(last)).status).toBe('failed');
+    expect((await now(last)).payload).not.toHaveProperty('text');
+    const dead = await waiting("status='running', attempts=max_attempts, lease_until=now() - interval '1 second'");
+    await claimJob('timers');
+    expect((await now(dead)).status).toBe('failed');
+    expect((await now(dead)).payload).not.toHaveProperty('text');
+    expect((await now(early)).payload.text).toBe('waiting words');
+  });
+
   it('a stop word counts for whoever sent it, at once and only once, when its message is gone', async () => {
     const from = next('9197'), other = next('9198');
     const mine = await written(a1, from, 'mine'), theirs = await written(a1, other, 'theirs');
@@ -417,12 +554,15 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('messages the customer edite
     expect((await chatOf(id)).last_message_text).toBe('new');
   });
 
-  it('no member can write the mark or the text; only the worker can', async () => {
+  it('no browser can write the mark or the text, and another workspace reaches neither', async () => {
     const from = next('9197'), id = await written(a1, from, 'mine');
     const { validateWrite, getResource } = await import('@/lib/data/contracts');
     const tenant = { accountId: A, userId: userA, role: 'owner' as const };
     expect(getResource('messages', true).read).toContain('edited_by_customer_at');
     for (const browser of [true, false]) expect(() => validateWrite('messages', { edited_by_customer_at: new Date().toISOString() }, tenant, browser, 'update')).toThrow();
+    // The text: a browser can write it in no way, so neither can an API call that names it beside a column members may change.
+    for (const operation of ['insert', 'update', 'upsert']) for (const values of [{ content_text: 'not theirs' }, { status: 'read', content_text: 'not theirs' }])
+      expect(() => validateWrite('messages', values, tenant, true, operation), operation).toThrow();
     // Row security: another workspace sees and changes nothing.
     expect(await withTenant({ accountId: B, role: 'owner' }, (tx) => tx.$executeRaw`UPDATE messages SET content_text='x', edited_by_customer_at=now() WHERE message_id=${id}`, getWorkerPrisma())).toBe(0);
   });
