@@ -182,6 +182,14 @@ describe.skipIf(!connectionString)('Calling balance on PostgreSQL (ca3-a)', { ti
       expect(await entries(A)).toBe(rows);
     });
 
+    it('a top-up entry must be exactly what the top-up credits', async () => {
+      const paid = await topup(A, 5000), money = await balance(A), rows = await entries(A);
+      for (const paise of [1, 4900, 5001, 500_000]) expect(await outcome(creditTopup(A, paid.id, paise)), String(paise)).toBe(CHECK);
+      expect([await balance(A), await entries(A)]).toEqual([money, rows]);
+      expect(await outcome(creditTopup(A, paid.id, 5000))).toBe(1);
+      expect(await balance(A)).toBe(money + 5000);
+    });
+
     it('refuses a wrong sign, a key that names something else, a call without its length and price, and an unknown or foreign top-up', async () => {
       await setFree(A, 5000);
       const paid = await topup(A, 1000), foreign = await topup(B, 1000), id = randomUUID();
@@ -429,10 +437,11 @@ describe.skipIf(!connectionString)('Calling balance on PostgreSQL (ca3-a)', { ti
 
     it('the charging rule: the smaller length within the limit, only when confirmed, and nothing for our own faults', async () => {
       const hour = 3_600_000;
-      const judge = async (o: { status?: string; reason?: string | null; ended?: number | null; confirmed?: boolean; ours?: number | null; theirs?: number | null; max?: number; checked?: number | null }) => {
+      // confirmed: hours ago, or false for never.
+      const judge = async (o: { status?: string; reason?: string | null; ended?: number | null; confirmed?: number | false; ours?: number | null; theirs?: number | null; max?: number; checked?: number | null }) => {
         const ended = o.ended === undefined ? 2 : o.ended, at = (h: number | null | undefined) => (h == null ? null : new Date(Date.now() - h * hour));
         const [row] = (await run('worker', A, 'SELECT * FROM crm_voice_call_charge($1,$2,$3,$4,$5,$6,$7,$8)', [o.status ?? 'completed', o.reason ?? 'caller_hung_up', at(ended),
-          o.confirmed === false ? null : new Date(), o.ours === undefined ? 90 : o.ours, o.theirs === undefined ? 95 : o.theirs, o.max ?? 300, at(o.checked)])).rows;
+          o.confirmed === false ? null : at(o.confirmed ?? 0), o.ours === undefined ? 90 : o.ours, o.theirs === undefined ? 95 : o.theirs, o.max ?? 300, at(o.checked)])).rows;
         return row.seconds === null ? row.outcome : [row.outcome, row.seconds];
       };
       expect(await judge({})).toEqual(['charge', 90]);
@@ -443,9 +452,14 @@ describe.skipIf(!connectionString)('Calling balance on PostgreSQL (ca3-a)', { ti
       for (const status of ['ringing', 'dialing', 'in_progress']) expect(await judge({ status, ended: null })).toBe('wait');
       for (const status of ['missed', 'failed']) expect(await judge({ status })).toBe(status);
       for (const reason of ['provider_error', 'service_error', 'session_refused', 'service_never_joined']) expect(await judge({ reason }), reason).toBe('our_fault');
-      // Our length is missing: a late report may still bring it for an hour.
-      expect(await judge({ ours: null, ended: 0.9 })).toBe('wait');
-      expect(await judge({ ours: null, ended: 1.1 })).toBe('no_length');
+      // Our length is missing: a late report may still bring it for an hour after the end, and after a late confirmation.
+      expect(await judge({ ours: null, ended: 0.9, confirmed: 0.9 })).toBe('wait');
+      expect(await judge({ ours: null, ended: 1.1, confirmed: 1.1 })).toBe('no_length');
+      expect(await judge({ ours: null, ended: 5, confirmed: 0.9 })).toBe('wait');
+      expect(await judge({ ours: null, ended: 80, confirmed: 0.9 })).toBe('wait');
+      expect(await judge({ ours: null, ended: 80, confirmed: 1.1 })).toBe('no_length');
+      expect(await judge({ ours: 90, ended: 5, confirmed: 0.9 })).toEqual(['charge', 90]);
+      expect(await judge({ ours: null, ended: 5, confirmed: false, checked: null })).toBe('wait');
       // Not confirmed: only when the records were read past the end, and after an hour.
       expect(await judge({ confirmed: false, checked: 0 })).toBe('not_confirmed');
       expect(await judge({ confirmed: false, ended: 0.9, checked: 0 })).toBe('wait');

@@ -176,10 +176,15 @@ DO $$ BEGIN
   END IF;
 END $$;
 
--- The balance and its ledger row move together or not at all.
+-- The balance and its ledger row move together or not at all. A top-up's entry must be exactly what that top-up credits, so no fault in the
+-- app can add another amount; the key to voice_topups is checked before this.
 CREATE FUNCTION voice_wallet_ledger_apply() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
 BEGIN
+  IF NEW.kind = 'topup' AND NOT EXISTS (SELECT 1 FROM voice_topups t
+      WHERE t.account_id = NEW.account_id AND t.id = NEW.topup_id AND t.credit_paise = NEW.amount_paise) THEN
+    RAISE EXCEPTION 'voice_topup_amount' USING ERRCODE = '23514';
+  END IF;
   UPDATE voice_wallets SET balance_paise = balance_paise + NEW.amount_paise WHERE account_id = NEW.account_id;
   IF NOT FOUND THEN RAISE EXCEPTION 'voice_wallet_missing' USING ERRCODE = '23503'; END IF;
   RETURN NULL;
@@ -228,7 +233,8 @@ REVOKE ALL ON FUNCTION voice_wallet_holds_guard() FROM PUBLIC;
 CREATE TRIGGER voice_wallet_holds_guard BEFORE UPDATE ON voice_wallet_holds
   FOR EACH ROW EXECUTE FUNCTION voice_wallet_holds_guard();
 
--- Last, so that the only existing table is locked for the shortest time. The rows are checked in the next migration.
+-- Two existing tables are locked against writes until COMMIT: accounts, by the foreign keys of the new tables above, and this one. It comes
+-- last, so its own lock is the shortest. The rows are checked in the next migration.
 ALTER TABLE billing_reconciliation_items DROP CONSTRAINT billing_reconciliation_items_kind_check; -- additive-exception: replaced below by a superset
 ALTER TABLE billing_reconciliation_items ADD CONSTRAINT billing_reconciliation_items_kind_check
   CHECK (kind IN ('event_error','intent_unknown','invoice_unissued','state_mismatch','shared_razorpay_key','wallet_mismatch','wallet_left',

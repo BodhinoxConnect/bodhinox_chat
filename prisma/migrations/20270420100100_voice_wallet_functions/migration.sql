@@ -22,7 +22,8 @@ GRANT EXECUTE ON FUNCTION crm_voice_minute_price(timestamptz) TO bodhinox_app, b
 
 -- One phone call. outcome 'charge' comes with seconds: the smallest of our length, the phone company's (when it sent one) and the call's
 -- own limit. 'wait' means too early to say. Everything else is free, by reason: missed, failed, our_fault, no_length (our service lost
--- its last report), not_confirmed, no_word. p_checked_to is voiceCheckedTo(): how far the phone company's records are complete.
+-- its last report, which may come until an hour after the end and an hour after the confirmation), not_confirmed, no_word.
+-- p_checked_to is voiceCheckedTo(): how far the phone company's records are complete.
 -- What it costs: seconds * paise per minute / 60, rounded down.
 CREATE FUNCTION crm_voice_call_charge(p_status text, p_end_reason text, p_ended_at timestamptz, p_confirmed_at timestamptz,
   p_duration integer, p_provider_duration integer, p_max_seconds integer, p_checked_to timestamptz)
@@ -34,9 +35,9 @@ LANGUAGE sql STABLE SECURITY INVOKER SET search_path=public,pg_temp AS $$
     WHEN p_status IN ('missed', 'failed') THEN p_status
     WHEN p_end_reason IN ('provider_error', 'service_error', 'session_refused', 'service_never_joined') THEN 'our_fault'
     WHEN p_status = 'completed' AND p_confirmed_at IS NOT NULL AND p_duration IS NOT NULL THEN 'charge'
-    WHEN p_status = 'completed' AND p_confirmed_at IS NOT NULL AND p_ended_at < now() - interval '1 hour' THEN 'no_length'
+    WHEN p_status = 'completed' AND p_ended_at < now() - interval '1 hour' AND p_confirmed_at < now() - interval '1 hour' THEN 'no_length'
     WHEN p_confirmed_at IS NULL AND p_checked_to >= p_ended_at AND p_ended_at < now() - interval '1 hour' THEN 'not_confirmed'
-    WHEN p_ended_at < now() - interval '72 hours' THEN 'no_word'
+    WHEN p_ended_at < now() - interval '72 hours' AND (p_confirmed_at IS NULL OR p_confirmed_at < now() - interval '1 hour') THEN 'no_word'
     ELSE 'wait' END AS outcome) o
 $$;
 REVOKE ALL ON FUNCTION crm_voice_call_charge(text, text, timestamptz, timestamptz, integer, integer, integer, timestamptz) FROM PUBLIC;
