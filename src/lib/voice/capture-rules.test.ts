@@ -4,6 +4,7 @@ import { callbackAt, holdsMask, provenTurns, quoteSupports, readBackAgreed, says
 
 const turns = (...lines: string[]): Turn[] => lines.map((line, seq) => ({ seq, speaker: line.startsWith('A:') ? 'agent' : 'caller', content: line.slice(2).trim() }));
 const NUMBER = { field_type: 'number' }, DATE = { field_type: 'date' };
+const named = (type?: { field_type: string }) => (type === NUMBER ? 'Budget in rupees' : type === DATE ? 'Date of birth' : '');
 
 describe('proof of a captured value', () => {
   it('finds whole words only, whatever the case and spacing, also in Hindi and Telugu', () => {
@@ -42,7 +43,7 @@ describe('proof of a captured value', () => {
 });
 
 describe('read back and agreed', () => {
-  const agreed = (value: string, type: { field_type: string } | undefined, ...lines: string[]) => readBackAgreed(turns(...lines), 0, 'name', type, value);
+  const agreed = (value: string, type: { field_type: string } | undefined, ...lines: string[]) => readBackAgreed(turns(...lines), 0, 'name', type, value, named(type));
   it('needs the agent to say the value and the caller to say yes next', () => {
     expect(agreed('Ravi', undefined, 'C: I am Ravi', 'A: Ravi, is that right?', 'C: Yes, correct')).toBe(true);
     expect(agreed('Ravi', undefined, 'C: I am Ravi', 'A: Ravi, sahi hai?', 'C: जी हाँ')).toBe(true);
@@ -101,8 +102,10 @@ describe('read back and agreed', () => {
   it('an unclear answer to a later read-back takes an earlier yes away', () => {
     expect(agreed('Ravi', undefined, 'C: I am Rabi', 'A: Ravi?', 'C: yes', 'A: So Ravi?', 'C: with a b')).toBe(false);
   });
-  const answered = (field: string, value: string, agent: string) => readBackAgreed(turns('C: x', `A: ${agent}`, 'C: yes'), 0, field,
-    field === 'custom:n' ? NUMBER : field === 'custom:d' ? DATE : undefined, value);
+  const answered = (field: string, value: string, agent: string) => {
+    const type = field === 'custom:n' ? NUMBER : field === 'custom:d' ? DATE : undefined;
+    return readBackAgreed(turns('C: x', `A: ${agent}`, 'C: yes'), 0, field, type, value, named(type));
+  };
   it.each([
     // The rows of the review.
     ['name', 'Ravi', 'Thank you Ravi, you want to book for Friday, right?'], ['name', 'Ravi', 'Ravi, anything else?'],
@@ -113,10 +116,13 @@ describe('read back and agreed', () => {
     // The name is only how the agent addresses the caller.
     ['name', 'Ravi', 'Is that right, Ravi?'], ['name', 'Ravi', 'Is that right Ravi?'], ['name', 'Ravi', 'Is that so, Ravi?'],
     ['name', 'Ravi', 'Your city is Pune. Ravi, is that right?'], ['name', 'Ravi', 'Shall I book Friday? Your name is Ravi?'],
+    ['name', 'Ravi', 'So Ravi, is that it?'], ['name', 'Ravi', 'Ravi, aap hain?'], ['name', 'रवि', 'रवि, आप हैं?'], ['name', 'రవి', 'రవి, మీరు?'],
+    // The agent gives its own name.
+    ['name', 'Ravi', 'This is Ravi.'], ['company', 'Sharma Travels', 'This is Sharma Travels.'],
     ['name', 'Ravi', 'Ravi ji, sahi hai?'], ['name', 'Ravi', 'Ravi, theek hai?'],
     // Another matter, in words that are all harmless alone.
     ['name', 'Ravi', 'Is that your email Ravi?'], ['name', 'Ravi', "Is that Ravi's?"], ['city', 'Pune', 'It is in Pune, right?'],
-    ['city', 'Pune', 'Is your company in Pune?'], ['custom:d', '2027-03-15', '15 March April 2027, right?'], ['custom:n', '5', '-5, right?'],
+    ['city', 'Pune', 'Is your company in Pune?'], ['custom:d', '2027-03-15', '15 March April 2027, right?'], ['custom:n', '5', '-5, right?'], ['custom:n', '5', '5%, right?'],
     // A no, and a value that is only a question or a small word.
     ['city', 'Pune', "You don't live in Pune, right?"], ['city', 'Pune', 'You live in Pune, no?'], ['city', 'पुणे', 'आप पुणे में न रहते हैं?'],
     ['name', 'What', 'What?'], ['name', 'Kya', 'Kya?'], ['name', 'Right', 'Is that right?'], ['name', 'Name', 'Your name?'],
@@ -137,6 +143,21 @@ describe('read back and agreed', () => {
   it.each(['Sorry, Rabi', 'No, with a b', 'Actually Rabi', 'Put Rabi instead', 'nahi, Rabi', 'galat hai', 'kaadu, Rabi', 'नहीं', 'కాదు'])('a correction after the yes, "%s", takes it away', (line) => {
     expect(agreed('Ravi', undefined, 'C: x', 'A: Ravi?', 'C: yes', 'A: I will note that', `C: ${line}`)).toBe(false);
     expect(agreed('Ravi', undefined, 'C: x', 'A: Ravi?', 'C: yes', `C: ${line}`, 'A: So your name is Ravi?', 'C: yes')).toBe(true);
+  });
+  it.each(['but with a b, Rabi', 'गलती हो गई', 'కాదండీ, రబీ'])('a second caller turn after the yes, "%s", takes it away', (line) => {
+    expect(agreed('Ravi', undefined, 'C: x', 'A: Ravi?', 'C: Yes', `C: ${line}`)).toBe(false);
+    expect(agreed('Ravi', undefined, 'C: x', 'A: Ravi?', 'C: Yes', 'C: Yes, correct')).toBe(true);
+  });
+  it.each(['galti ho gayi', 'माफ कीजिए', 'kaadandi', 'kadandi', 'లేదండీ'])('"%s" is a correction', (line) => {
+    expect(agreed('Ravi', undefined, 'C: x', 'A: Ravi?', 'C: Yes', 'A: I will note that', `C: ${line}`)).toBe(false);
+  });
+  it('a budget, a birth and rupees confirm only a field of that name', () => {
+    const age = (agent: string) => readBackAgreed(turns('C: x', `A: ${agent}`, 'C: yes'), 0, 'custom:n', NUMBER, '45', 'Age');
+    expect([age('Your budget is 45, right?'), age('45 rupees, right?'), age('45, right?')]).toEqual([false, false, true]);
+  });
+  it('a no inside the value hides no real no', () => {
+    const house = (...lines: string[]) => agreed('House no 5', undefined, 'C: x', 'A: House no 5, right?', ...lines);
+    expect([house('C: Yes, house no 5'), house('C: yes no'), house('C: yes', 'A: Fine', 'C: no'), house('C: yes', 'A: Fine', 'C: no, house no 50')]).toEqual([true, false, false, false]);
   });
   it('a later question about the value that gets no yes takes the yes away', () => {
     expect(agreed('Ravi', undefined, 'C: x', 'A: Ravi?', 'C: yes', 'A: Is it Ravi or Rabi?', 'C: Rabi')).toBe(false);

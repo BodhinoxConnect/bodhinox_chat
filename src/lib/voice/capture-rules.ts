@@ -112,6 +112,7 @@ function saysDate(text: string, value: string): boolean {
 function saysValue(sentence: string, type: TypedField | undefined, value: string): boolean {
   const kind = type ? fieldType(type) : 'text';
   if (kind === 'number') {
+    if (/\d\s*%/.test(digits(sentence))) return false;
     const numbers = digits(sentence).match(/-?\d+(?:\.\d+)?/g) ?? [];
     return numbers.length === 1 && Number(numbers[0]) === Number(value);
   }
@@ -130,9 +131,9 @@ function valueWords(type: TypedField | undefined, value: string): Set<string> {
 }
 
 // The only words a read-back may hold beside the value. Left out on purpose, as they are also said about another matter: ji, garu and
-// sir (the agent addresses the caller) and theek hai (okay?). A missing word costs one approval; a wrong one writes a wrong value.
+// sir (the agent addresses the caller), this ("This is Ravi" is the agent's own name) and theek hai (okay?). A missing word costs one approval; a wrong one writes a wrong value.
 const CHECK = set('right', 'correct', 'sahi', 'kada', 'avuna', 'correctena', 'सही', 'కదా', 'అవునా', 'కరెక్టేనా', 'కరెక్టా');
-const NEUTRAL = set('is', 'that', 'this', 'it', 'are', 'hai', 'hain', 'yeh', 'ye', 'na', 'andi', 'rupees', 'rupaye', 'है', 'हैं', 'यह', 'ये', 'ना', 'न', 'रुपये', 'रुपए', 'అండి', 'రూపాయలు');
+const NEUTRAL = set('is', 'that', 'it', 'are', 'hai', 'hain', 'yeh', 'ye', 'na', 'andi', 'है', 'हैं', 'यह', 'ये', 'ना', 'न', 'అండి');
 const YOU = set('you', 'your', 'aap', 'aapka', 'aapki', 'mee', 'meeru', 'आप', 'आपका', 'आपकी', 'మీ', 'మీరు');
 const PLACE = set('in', 'from', 'mein', 'se', 'में', 'से');
 /** What each field is called; the name of another field is no read-back of this one. */
@@ -141,12 +142,14 @@ const LABELS: Record<string, Set<string>> = {
   city: new Set([...PLACE, ...set('city', 'town', 'live', 'shehar', 'rehte', 'rahte', 'rehti', 'rahti', 'ooru', 'शहर', 'रहते', 'रहती', 'ఊరు', 'నగరం')]),
   company: set('company', 'from', 'कंपनी', 'కంపెనీ'),
   email: set('email', 'mail', 'id', 'ईमेल', 'ఈమెయిల్'),
-  custom: set('budget', 'date', 'birth', 'of', 'बजट', 'तारीख', 'బడ్జెట్', 'తేదీ'),
+  custom: set('date', 'of', 'तारीख', 'తేదీ'),
 };
+/** Allowed only when the workspace's own field has the word in its name: "Your budget is 45" says nothing about an age. */
+const NAMED = [set('budget', 'बजट', 'బడ్జెట్'), set('birth'), set('rupees', 'rupaye', 'रुपये', 'रुपए', 'రూపాయలు')];
 const QUESTION = set('what', 'who', 'when', 'where', 'which', 'why', 'how', 'kya', 'kaun', 'kab', 'kahan', 'kyun', 'emi', 'evaru', 'eppudu', 'ekkada',
   'क्या', 'कौन', 'कब', 'कहाँ', 'कहां', 'క్యా', 'ఏమిటి', 'ఏమి', 'ఎవరు', 'ఎప్పుడు', 'ఎక్కడ');
 /** A value made of these only cannot be told from the sentence around it. */
-const PLAIN_WORDS = new Set([...EMPTY, ...CHECK, ...NEUTRAL, ...YOU, ...QUESTION, ...Object.values(LABELS).flatMap((label) => [...label])]);
+const PLAIN_WORDS = new Set([...EMPTY, ...CHECK, ...NEUTRAL, ...YOU, ...QUESTION, ...[...Object.values(LABELS), ...NAMED].flatMap((label) => [...label])]);
 
 /** A full stop after a title or an initial ends no sentence: "with Dr. Ravi?". */
 const SENTENCE_END = /(?<=[?!।]|(?<!(?<![\p{L}\p{M}])(?:dr|mr|mrs|ms|no|st|prof|smt|shri|sri|\p{L}|डॉ|డా))\.)\s+/iu;
@@ -155,14 +158,17 @@ const SENTENCE_END = /(?<=[?!।]|(?<!(?<![\p{L}\p{M}])(?:dr|mr|mrs|ms|no|st|pro
  * Does the agent's last sentence, the one the caller answers, say the value back and nothing else? Every word must be of the value or on
  * the lists above, so a word nobody thought of is no read-back.
  */
-function readsBack(content: string, field: string, type: TypedField | undefined, value: string): boolean {
+function readsBack(content: string, field: string, type: TypedField | undefined, value: string, name: string): boolean {
   const sentences = content.trim().split(SENTENCE_END), sentence = sentences.pop()!.replace(/\b(that|it|name|city)['’]s\b/gi, '$1 is');
-  const own = valueWords(type, value), said = words(digits(sentence)), label = LABELS[field.split(':')[0]] ?? new Set<string>();
+  const own = valueWords(type, value), said = words(digits(sentence));
+  const label = new Set([...LABELS[field.split(':')[0]] ?? [], ...NAMED.filter((group) => words(name).some((word) => group.has(word))).flatMap((group) => [...group])]);
   if (!saysValue(sentence, type, value) || [...own].every((word) => PLAIN_WORDS.has(word))) return false;
   if (!said.every((word, i) => own.has(word) || CHECK.has(word) || NEUTRAL.has(word) || YOU.has(word) || label.has(word) || (word === 'so' && i === 0))) return false;
   // "Is that right, Ravi?": the name only addresses the caller.
   const check = said.findIndex((word) => CHECK.has(word) && !own.has(word));
   if ((check >= 0 && said.slice(check).some((word) => own.has(word))) || plain(sentence).includes(`, ${plain(value)}`)) return false;
+  // "Ravi, aap hain?" addresses the caller too; "Ravi, is that right?" asks about the name.
+  if (plain(sentence).replace(/^so,? /, '').startsWith(`${plain(value)},`) && (check < 0 || said.some((word) => YOU.has(word)))) return false;
   // "na" asks at the end of a sentence and denies inside it; "it is in Pune" is not where the caller lives.
   if (said.slice(0, -1).some((word, i) => ['na', 'ना', 'न'].includes(word) && !CHECK.has(said[i - 1]) && !NEUTRAL.has(said[i - 1]))) return false;
   if (said.some((word) => PLACE.has(word) && !own.has(word)) && !said.some((word) => YOU.has(word))) return false;
@@ -170,34 +176,39 @@ function readsBack(content: string, field: string, type: TypedField | undefined,
   return !sentences.length || (!sentences.some((other) => other.includes('?')) && said.some((word) => YOU.has(word) || (label.has(word) && !PLACE.has(word))));
 }
 
+const CORRECTION = new Set([...NO, ...set('sorry', 'actually', 'instead', 'mistake', 'change', 'wait', 'wasn', 'aren', 'maaf', 'galti', 'balki', 'kaadandi', 'kadandi',
+  'सॉरी', 'माफ़', 'माफ', 'गलती', 'ग़लती', 'बल्कि', 'సారీ', 'క్షమించండి', 'కాదండి', 'కాదండీ', 'లేదండి', 'లేదండీ')]);
+
+/** Does the caller say no, sorry or the like? The value itself is left out, so "House no 5" is no no, and hides none. */
+const corrects = (text: string, value: string): boolean =>
+  words(says(text, value) ? plain(text).replaceAll(plain(value), ' ') : text).some((word) => CORRECTION.has(word));
+
 /** A clear yes and nothing else: every word is a yes, a part of the value or a filler, and one is a yes. */
-function agrees(answer: string, own: ReadonlySet<string>): boolean {
+function agrees(answer: string, own: ReadonlySet<string>, value: string): boolean {
   const said = words(digits(answer));
   // "Yes?", "Is that right" and "Correct it" are a question and a request.
-  if (answer.includes('?') || said[0] === 'is' || said.some((word, i) => word === 'correct' && ['it', 'that', 'this'].includes(said[i + 1]))) return false;
+  if (corrects(answer, value) || answer.includes('?') || said[0] === 'is' || said.some((word, i) => word === 'correct' && ['it', 'that', 'this'].includes(said[i + 1]))) return false;
   return said.every((word) => YES.has(word) || FILLER.has(word) || own.has(word)) && said.some((word) => YES.has(word) && !own.has(word));
 }
 
-const CORRECTION = new Set([...NO, ...set('sorry', 'actually', 'instead', 'mistake', 'change', 'wait', 'wasn', 'aren', 'maaf', 'balki',
-  'सॉरी', 'माफ़', 'बल्कि', 'సారీ', 'క్షమించండి', 'కాదండి', 'లేదండి')]);
-
 /**
  * After the caller said it (`from`), did the agent say the value back, and was the very next turn the caller's clear yes? The last
- * read-back decides, and any no, sorry or the like the caller says after it takes the yes away, whatever it was about. Any doubt is
- * false: the value then waits for staff.
+ * read-back decides, and any no, sorry or the like the caller says after it takes the yes away, whatever it was about; so does a second
+ * caller turn in a row that is no clear yes. Any doubt is false: the value then waits for staff. `name` is that of a custom field.
  */
-export function readBackAgreed(turns: readonly Turn[], from: number, field: string, type: TypedField | undefined, value: string): boolean {
+export function readBackAgreed(turns: readonly Turn[], from: number, field: string, type: TypedField | undefined, value: string, name = ''): boolean {
   const own = valueWords(type, value);
   let agreed = false;
   for (const turn of turns) {
     if (turn.seq <= from) continue;
     if (turn.speaker === 'caller') {
-      if (words(turn.content).some((word) => CORRECTION.has(word) && !own.has(word))) agreed = false;
+      const goesOn = turns.some((other) => other.seq === turn.seq - 1 && other.speaker === 'caller');
+      if (corrects(turn.content, value) || (goesOn && !agrees(turn.content, own, value))) agreed = false;
       continue;
     }
     const next = turns.find((other) => other.seq === turn.seq + 1);
-    const yes = next?.speaker === 'caller' && agrees(next.content, own);
-    if (readsBack(turn.content, field, type, value)) agreed = yes;
+    const yes = next?.speaker === 'caller' && agrees(next.content, own, value);
+    if (readsBack(turn.content, field, type, value, name)) agreed = yes;
     // "Is it Ravi or Rabi?" is no read-back, but without a yes it puts the value in doubt again.
     else if (!yes && turn.content.includes('?') && words(digits(turn.content)).some((word) => own.has(word))) agreed = false;
   }

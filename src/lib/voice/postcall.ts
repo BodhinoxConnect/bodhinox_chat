@@ -45,7 +45,7 @@ interface CallRow {
   conversation_id: string | null; capture_fields: string[] | null; capture_auto_write: boolean | null; done: boolean;
 }
 /** One field to listen for: its name for the model and, for a custom field, its type. */
-interface Wanted { label: string; type?: TypedField }
+interface Wanted { label: string; type?: TypedField; name?: string }
 interface Heard { field: string; value: string; confidence: number; turns: number[]; quote: string }
 export type PostcallResult = 'off' | 'skipped' | 'already_done' | 'no_words' | 'not_configured' | 'quota' | 'stored';
 
@@ -78,7 +78,7 @@ async function wantedFields(tx: TenantTransaction, accountId: string, fields: re
     const kind = fieldType(type);
     const shape = kind === 'number' ? ' (a number, digits only)' : kind === 'date' ? ' (a date as YYYY-MM-DD)'
       : kind === 'choice' ? ` (exactly one of: ${fieldChoices(type).map(oneLine).join(' | ')})` : '';
-    wanted.set(`custom:${id}`, { label: oneLine(name) + shape, type });
+    wanted.set(`custom:${id}`, { label: oneLine(name) + shape, type, name });
   }
   return wanted;
 }
@@ -263,7 +263,7 @@ async function storeField(tx: TenantTransaction, accountId: string, callId: stri
   if (has && sameFieldValue(field, old!, value)) return;
   let reason = !call.contact_id ? 'no_contact' : has ? 'different' : !call.capture_auto_write ? 'auto_off'
     : confidence < EXTRACTION_MIN_CONFIDENCE ? 'low_confidence'
-    : !readBackAgreed(turns, Math.min(...item.turns), field, type, value) ? 'not_read_back' : null;
+    : !readBackAgreed(turns, Math.min(...item.turns), field, type, value, wanted.get(field)?.name) ? 'not_read_back' : null;
   if (reason === null && await writeContactFieldTx(tx, accountId, call.contact_id!, field, value, { onlyIfEmpty: true }) !== 'written') reason = 'different';
   const written = reason === null;
   const [row] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO voice_captured_fields(account_id, call_id, field, proposed_value, old_value, confidence, turns, quote,
