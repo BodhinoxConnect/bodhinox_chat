@@ -260,8 +260,9 @@ export async function findMediaReferences(tx: TenantTransaction, accountId: stri
       WHERE v.account_id=${accountId}::uuid AND b.status IN ('scheduled','sending','paused')
         AND (${has(Prisma.sql`v.header_media_url`)} OR ${has(Prisma.sql`v.template_variables::text`)}))
     -- A campaign that waits for its template's approval has no dispatch job yet; its header media is on the campaign.
-    UNION ALL SELECT 'campaign' WHERE EXISTS (SELECT 1 FROM broadcasts WHERE account_id=${accountId}::uuid AND status='paused'
-      AND ${has(Prisma.sql`awaiting_header_media_url`)})
+    -- Its card pictures are read from template_variables when it sends.
+    UNION ALL SELECT 'campaign' WHERE EXISTS (SELECT 1 FROM broadcasts WHERE account_id=${accountId}::uuid AND status IN ('scheduled','sending','paused')
+      AND (${has(Prisma.sql`awaiting_header_media_url`)} OR ${has(Prisma.sql`template_variables::text`)}))
     -- A WhatsApp sequence step. A paused sequence or step can start again; an archived sequence is deleted for good.
     UNION ALL SELECT 'sequence' WHERE EXISTS (SELECT 1 FROM sequence_messages m JOIN sequences s ON s.account_id=m.account_id AND s.id=m.sequence_id
       WHERE m.account_id=${accountId}::uuid AND s.status<>'archived' AND ${has(Prisma.sql`m.wa_media_url`)})

@@ -294,6 +294,17 @@ describe.skipIf(!ownerUrl || !appUrl)('media library on PostgreSQL', { timeout: 
     expect(await uses('waiting.png')).toEqual([[], []]);
   });
 
+  it('keeps the card pictures of a campaign until it is sent', async () => {
+    const file = await media('card.png', 'image/png', agentA);
+    const cards = { cards: [{ headerMediaUrl: `https://app.example.com${mediaObjectUrl('chat-media', key('card.png'))}` }] };
+    const broadcast = (await owner.query(`INSERT INTO broadcasts(account_id,user_id,name,template_name,status,template_variables)
+      VALUES($1,$2,'Cards','cards_tpl','sending',$3) RETURNING id`, [accountA, adminA, JSON.stringify(cards)])).rows[0].id;
+    expect(await uses('card.png')).toEqual([['campaign'], []]);
+    expect(await app(asAgent, (tx) => prepareLibraryDelete(tx, accountA, file, viewer(asAgent)))).toEqual({ outcome: 'hidden', references: ['campaign'], retained: false });
+    await owner.query("UPDATE broadcasts SET status='sent' WHERE id=$1", [broadcast]);
+    expect(await uses('card.png')).toEqual([[], []]);
+  });
+
   it('keeps the file a digital product delivers, also when the product is archived', async () => {
     const file = await media('ebook.pdf', 'application/pdf', agentA);
     const product = (await owner.query("INSERT INTO shop_products(account_id,name,is_digital,digital_media_id) VALUES($1,'E-book',true,$2) RETURNING id", [accountA, file])).rows[0].id;

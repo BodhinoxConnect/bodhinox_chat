@@ -35,19 +35,26 @@ describe('parseAudienceFilter', () => {
     const sql = compileAudienceFilter(account, parseAudienceFilter({ conditions: [{ field: 'list', op: 'in_none', listIds: [tag] }] }));
     expect(sql.sql).toContain('NOT EXISTS(SELECT 1 FROM contact_list_members m WHERE m.account_id=');
     expect(sql.values).toContain(JSON.stringify([tag]));
-    // The members are compared with the ids directly: behind a subquery a small list in a large workspace takes minutes (v3.2-e).
-    expect(sql.sql).toMatch(/m\.list_id = ANY\(\?::uuid\[\]\)/);
-    expect(sql.values).toContainEqual([tag]);
+    // "In" compares the members with the ids directly: behind a subquery a small list in a large workspace takes minutes (v3.2-e).
+    const inAny = compileAudienceFilter(account, parseAudienceFilter({ conditions: [{ field: 'list', op: 'in_any', listIds: [tag] }] }));
+    expect(inAny.sql).toMatch(/m\.list_id = ANY\(\?::uuid\[\]\)/);
+    expect(inAny.values).toContainEqual([tag]);
+    // "Not in" keeps the subquery: a freshly filled list compared directly is read again for every contact.
+    expect(sql.sql).toContain('m.list_id IN (SELECT value::uuid');
+    expect(sql.sql).not.toContain('= ANY(');
     // Only "not in" needs the check that every named list is filled (v3.1-b).
     expect(sql.sql).toContain('l.freeze_state IS NOT NULL');
     expect(compileAudienceFilter(account, parseAudienceFilter({ conditions: [{ field: 'list', op: 'in_any', listIds: [tag] }] })).sql).not.toContain('freeze_state');
   });
 
-  it.each(['has_any', 'has_none'])('compares the tags with the ids directly: %s (v3.2-e)', (op) => {
-    const sql = compileAudienceFilter(account, parseAudienceFilter({ conditions: [{ field: 'tags', op, tagIds: [tag] }] }));
-    expect(sql.sql).toMatch(/t\.tag_id = ANY\(\?::uuid\[\]\)/);
-    expect(sql.sql).not.toContain('jsonb_array_elements_text');
-    expect(sql.values).toContainEqual([tag]);
+  it('compares the tags with the ids directly for "has", and keeps the subquery for "has none" (v3.2-e)', () => {
+    const one = (op: string) => compileAudienceFilter(account, parseAudienceFilter({ conditions: [{ field: 'tags', op, tagIds: [tag] }] }));
+    expect(one('has_any').sql).toMatch(/t\.tag_id = ANY\(\?::uuid\[\]\)/);
+    expect(one('has_any').sql).not.toContain('jsonb_array_elements_text');
+    expect(one('has_any').values).toContainEqual([tag]);
+    expect(one('has_none').sql).toContain('NOT EXISTS(SELECT 1 FROM contact_tags t');
+    expect(one('has_none').sql).toContain('t.tag_id IN (SELECT value::uuid');
+    expect(one('has_none').sql).not.toContain('= ANY(');
   });
 
   it('compiles consent on record to a fixed condition and its opposite (v1.1-i)', () => {
