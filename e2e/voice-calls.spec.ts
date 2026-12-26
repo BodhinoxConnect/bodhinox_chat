@@ -7,8 +7,8 @@ import { login, settled, type SeededUser } from './fixtures';
 import { removeWorkspaces, seedWorkspace, withDb, type Workspace } from './journeys';
 import { confirmInApp, mirrored, pickOption } from './ui';
 
-// ca1-e and ca2-a the screens for AI phone calls (VOICE_AGENT_ENABLED, NEXT_PUBLIC_VOICE_AGENT_ENABLED and VOICE_CAPTURE_ENABLED come from
-// scripts/e2e-server.cjs). Calls are seeded straight into the test database, in a workspace of this file's own. No provider is
+// ca1-e, ca2-a and ca2-b the screens for AI phone calls (VOICE_AGENT_ENABLED, NEXT_PUBLIC_VOICE_AGENT_ENABLED, VOICE_CAPTURE_ENABLED and
+// VOICE_ACTIONS_ENABLED come from scripts/e2e-server.cjs). Calls are seeded straight into the test database, in a workspace of this file's own. No provider is
 // contacted: there is no storage, so the recording is a small sound made here (the real route has database tests), and the
 // start of a test call and its LiveKit connection are answered here.
 
@@ -361,6 +361,34 @@ test('an admin chooses what the AI listens for; an agent only sees it', async ({
   await expect(page.locator('[data-capture-save]')).toHaveCount(0);
 });
 
+test('an admin turns on what the AI may do in a call; an agent only sees it', async ({ page }) => {
+  test.setTimeout(180_000);
+  await stubTestCalls(page);
+  await login(page, workspace.owner);
+  await openPhoneCallsTab(page);
+  const handOff = page.locator('[data-action-option="hand_off"]');
+  const turnedOn = page.locator('[data-action-option][aria-checked="true"]');
+  await expect(handOff).toHaveAttribute('aria-checked', 'false', { timeout: 60_000 });
+  await expect(turnedOn).toHaveCount(0);
+  await expect(page.locator('[data-action-save]')).toBeDisabled();
+  // With the keyboard, by its name.
+  await page.getByRole('switch', { name: 'Hand off to staff' }).press('Space');
+  await expect(handOff).toHaveAttribute('aria-checked', 'true');
+  await page.locator('[data-action-save]').click();
+  await expect(page.getByText('Call actions saved')).toBeVisible({ timeout: 40_000 });
+  await page.reload();
+  await openPhoneCallsTab(page);
+  await expect(handOff).toHaveAttribute('aria-checked', 'true', { timeout: 60_000 });
+  await expect(turnedOn).toHaveCount(1);
+  await page.context().clearCookies();
+  await login(page, agentMember);
+  await page.goto('/agents?tab=agents');
+  await page.locator('li').filter({ hasText: AGENT_NAME }).locator('[data-agent-calls-open]').click({ timeout: 60_000 });
+  await expect(handOff).toHaveAttribute('aria-checked', 'true', { timeout: 60_000 });
+  await expect(handOff).toBeDisabled();
+  await expect(page.locator('[data-action-save]')).toHaveCount(0);
+});
+
 test('the screens mirror in Arabic on a phone, without sideways scrolling', async ({ page }) => {
   test.setTimeout(300_000);
   const arabic = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'messages/ar.json'), 'utf8')) as { AiStudio?: { agents?: { edit?: string } } };
@@ -408,6 +436,7 @@ test('the screens mirror in Arabic on a phone, without sideways scrolling', asyn
 
   await openPhoneCallsTab(page);
   await expect(page.locator('[data-capture-settings]')).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('[data-action-settings]')).toBeVisible({ timeout: 60_000 });
   await mirrored(page);
   // Reachable without a second sheet: the Save button is part of the tab.
   await expect(page.locator('[data-agent-calls-save]')).toBeInViewport();

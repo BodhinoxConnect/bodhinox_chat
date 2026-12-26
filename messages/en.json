@@ -34045,6 +34045,66 @@
       },
       "unnamed": "Unnamed contact",
       "more": "Show more"
+    },
+    "actions": {
+      "title": "What the AI may do in a call",
+      "intro": "All of these are off until an admin turns them on.",
+      "channels": "Real phone calls cannot use these yet. They work in WhatsApp calls. In a browser test, changes are only simulated.",
+      "reads": "Only looks things up",
+      "writes": "Changes something",
+      "items": {
+        "customer_facts": {
+          "name": "Look up the caller",
+          "hint": "Reads the caller’s orders, appointments and matching products."
+        },
+        "list_slots": {
+          "name": "Find free times",
+          "hint": "The AI needs this to book or move an appointment."
+        },
+        "book_appointment": {
+          "name": "Book an appointment",
+          "hint": "Books a free time the caller agreed to. Services with online payment cannot be booked."
+        },
+        "reschedule_appointment": {
+          "name": "Move an appointment",
+          "hint": "Moves the caller’s own appointment to another free time."
+        },
+        "cancel_appointment": {
+          "name": "Cancel an appointment",
+          "hint": "Cancels the caller’s own appointment after they confirm which one."
+        },
+        "create_task": {
+          "name": "Create a task",
+          "hint": "Leaves a task for staff, for example to call back."
+        },
+        "add_tag": {
+          "name": "Add a tag",
+          "hint": "Puts one of your tags on the caller. This starts no automation."
+        },
+        "create_deal": {
+          "name": "Add a lead",
+          "hint": "Adds a lead for the caller in one of your pipelines."
+        },
+        "move_deal": {
+          "name": "Move a lead",
+          "hint": "Moves the caller’s open lead to another stage."
+        },
+        "send_whatsapp": {
+          "name": "Send a WhatsApp message",
+          "hint": "Sends the caller a short text they asked for, only within 24 hours of their last message. Links are removed."
+        },
+        "hand_off": {
+          "name": "Hand off to staff",
+          "hint": "Creates a task for staff and pauses automatic replies in the chat. It does not transfer the call."
+        }
+      },
+      "unavailable": "Your plan or workspace does not include this, so the AI cannot use it.",
+      "notPermitted": "Your role has no access to this part of the workspace, so you cannot turn it on.",
+      "save": "Save call actions",
+      "saved": "Call actions saved",
+      "saveFailed": "The call actions could not be saved. Try again.",
+      "notAllowed": "Not saved: your role does not allow this change.",
+      "loadFailed": "The call actions could not be loaded."
     }
   }
 }

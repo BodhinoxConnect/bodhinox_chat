@@ -34045,6 +34045,66 @@
       },
       "unnamed": "Contacto sin nombre",
       "more": "Ver más"
+    },
+    "actions": {
+      "title": "Lo que la IA puede hacer en una llamada",
+      "intro": "Todo esto está desactivado hasta que un administrador lo active.",
+      "channels": "Las llamadas telefónicas reales aún no pueden usar esto. Funciona en las llamadas de WhatsApp. En una prueba en el navegador, los cambios solo se simulan.",
+      "reads": "Solo consulta",
+      "writes": "Cambia algo",
+      "items": {
+        "customer_facts": {
+          "name": "Consultar datos de quien llama",
+          "hint": "Lee los pedidos, las citas y los productos relacionados de quien llama."
+        },
+        "list_slots": {
+          "name": "Buscar horarios libres",
+          "hint": "La IA lo necesita para reservar o mover una cita."
+        },
+        "book_appointment": {
+          "name": "Reservar una cita",
+          "hint": "Reserva un horario libre que quien llama aceptó. No se pueden reservar servicios con pago en línea."
+        },
+        "reschedule_appointment": {
+          "name": "Mover una cita",
+          "hint": "Mueve una cita propia de quien llama a otro horario libre."
+        },
+        "cancel_appointment": {
+          "name": "Cancelar una cita",
+          "hint": "Cancela una cita propia de quien llama cuando confirma cuál es."
+        },
+        "create_task": {
+          "name": "Crear una tarea",
+          "hint": "Deja una tarea para el equipo, por ejemplo, devolver la llamada."
+        },
+        "add_tag": {
+          "name": "Añadir una etiqueta",
+          "hint": "Pone una de tus etiquetas a quien llama. Esto no inicia ninguna automatización."
+        },
+        "create_deal": {
+          "name": "Añadir un lead",
+          "hint": "Añade un lead para quien llama en uno de tus embudos."
+        },
+        "move_deal": {
+          "name": "Mover un lead",
+          "hint": "Mueve el lead abierto de quien llama a otra etapa."
+        },
+        "send_whatsapp": {
+          "name": "Enviar un mensaje de WhatsApp",
+          "hint": "Envía a quien llama un texto corto que pidió, solo dentro de las 24 horas siguientes a su último mensaje. Los enlaces se eliminan."
+        },
+        "hand_off": {
+          "name": "Pasar al equipo",
+          "hint": "Crea una tarea para el equipo y pausa las respuestas automáticas en el chat. No transfiere la llamada."
+        }
+      },
+      "unavailable": "Tu plan o espacio de trabajo no incluye esto, así que la IA no puede usarlo.",
+      "notPermitted": "Tu rol no tiene acceso a esta parte del espacio de trabajo, así que no puedes activarlo.",
+      "save": "Guardar acciones de llamada",
+      "saved": "Acciones de llamada guardadas",
+      "saveFailed": "No se pudieron guardar las acciones de llamada. Inténtalo de nuevo.",
+      "notAllowed": "No se guardó: tu rol no permite este cambio.",
+      "loadFailed": "No se pudieron cargar las acciones de llamada."
     }
   }
 }

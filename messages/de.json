@@ -5919,6 +5919,66 @@
       },
       "unnamed": "Kontakt ohne Namen",
       "more": "Mehr anzeigen"
+    },
+    "actions": {
+      "title": "Was die KI in einem Anruf tun darf",
+      "intro": "Alles hier ist aus, bis ein Admin es einschaltet.",
+      "channels": "Echte Telefonanrufe können dies noch nicht nutzen. Es funktioniert in WhatsApp-Anrufen. Bei einem Test im Browser werden Änderungen nur simuliert.",
+      "reads": "Sieht nur nach",
+      "writes": "Ändert etwas",
+      "items": {
+        "customer_facts": {
+          "name": "Angaben zum Anrufer nachsehen",
+          "hint": "Liest Bestellungen, Termine und passende Produkte des Anrufers."
+        },
+        "list_slots": {
+          "name": "Freie Zeiten finden",
+          "hint": "Die KI braucht dies, um einen Termin zu buchen oder zu verschieben."
+        },
+        "book_appointment": {
+          "name": "Termin buchen",
+          "hint": "Bucht eine freie Zeit, der der Anrufer zugestimmt hat. Leistungen mit Online-Zahlung können nicht gebucht werden."
+        },
+        "reschedule_appointment": {
+          "name": "Termin verschieben",
+          "hint": "Verschiebt einen eigenen Termin des Anrufers auf eine andere freie Zeit."
+        },
+        "cancel_appointment": {
+          "name": "Termin absagen",
+          "hint": "Sagt einen eigenen Termin des Anrufers ab, nachdem er bestätigt hat, welchen."
+        },
+        "create_task": {
+          "name": "Aufgabe erstellen",
+          "hint": "Hinterlässt Ihrem Team eine Aufgabe, zum Beispiel einen Rückruf."
+        },
+        "add_tag": {
+          "name": "Tag hinzufügen",
+          "hint": "Gibt dem Anrufer einen Ihrer Tags. Das startet keine Automatisierung."
+        },
+        "create_deal": {
+          "name": "Lead hinzufügen",
+          "hint": "Fügt für den Anrufer einen Lead in einer Ihrer Pipelines hinzu."
+        },
+        "move_deal": {
+          "name": "Lead verschieben",
+          "hint": "Verschiebt den offenen Lead des Anrufers in eine andere Phase."
+        },
+        "send_whatsapp": {
+          "name": "WhatsApp-Nachricht senden",
+          "hint": "Sendet dem Anrufer einen kurzen Text, um den er gebeten hat, nur innerhalb von 24 Stunden nach seiner letzten Nachricht. Links werden entfernt."
+        },
+        "hand_off": {
+          "name": "An das Team übergeben",
+          "hint": "Erstellt eine Aufgabe für Ihr Team und pausiert automatische Antworten im Chat. Der Anruf wird nicht weitergeleitet."
+        }
+      },
+      "unavailable": "Ihr Tarif oder Workspace enthält dies nicht, daher kann die KI es nicht nutzen.",
+      "notPermitted": "Ihre Rolle hat keinen Zugriff auf diesen Teil des Workspace, daher können Sie dies nicht einschalten.",
+      "save": "Anrufaktionen speichern",
+      "saved": "Anrufaktionen gespeichert",
+      "saveFailed": "Die Anrufaktionen konnten nicht gespeichert werden. Versuchen Sie es erneut.",
+      "notAllowed": "Nicht gespeichert: Ihre Rolle erlaubt diese Änderung nicht.",
+      "loadFailed": "Die Anrufaktionen konnten nicht geladen werden."
     }
   },
   "Api": {

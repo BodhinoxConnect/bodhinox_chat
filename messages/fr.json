@@ -5919,6 +5919,66 @@
       },
       "unnamed": "Contact sans nom",
       "more": "Afficher plus"
+    },
+    "actions": {
+      "title": "Ce que l’IA peut faire pendant un appel",
+      "intro": "Tout est désactivé tant qu’un administrateur ne l’active pas.",
+      "channels": "Les vrais appels téléphoniques ne peuvent pas encore utiliser ces actions. Elles fonctionnent dans les appels WhatsApp. Lors d’un test dans le navigateur, les changements sont seulement simulés.",
+      "reads": "Consulte seulement",
+      "writes": "Change quelque chose",
+      "items": {
+        "customer_facts": {
+          "name": "Consulter les informations de l’appelant",
+          "hint": "Lit les commandes, les rendez-vous et les produits correspondants de l’appelant."
+        },
+        "list_slots": {
+          "name": "Trouver des horaires libres",
+          "hint": "L’IA en a besoin pour réserver ou déplacer un rendez-vous."
+        },
+        "book_appointment": {
+          "name": "Réserver un rendez-vous",
+          "hint": "Réserve un horaire libre accepté par l’appelant. Les services avec paiement en ligne ne peuvent pas être réservés."
+        },
+        "reschedule_appointment": {
+          "name": "Déplacer un rendez-vous",
+          "hint": "Déplace un rendez-vous de l’appelant vers un autre horaire libre."
+        },
+        "cancel_appointment": {
+          "name": "Annuler un rendez-vous",
+          "hint": "Annule un rendez-vous de l’appelant après qu’il a confirmé lequel."
+        },
+        "create_task": {
+          "name": "Créer une tâche",
+          "hint": "Laisse une tâche à votre équipe, par exemple rappeler."
+        },
+        "add_tag": {
+          "name": "Ajouter un tag",
+          "hint": "Met un de vos tags sur l’appelant. Cela ne lance aucune automatisation."
+        },
+        "create_deal": {
+          "name": "Ajouter un lead",
+          "hint": "Ajoute un lead pour l’appelant dans un de vos pipelines."
+        },
+        "move_deal": {
+          "name": "Déplacer un lead",
+          "hint": "Déplace le lead ouvert de l’appelant vers une autre étape."
+        },
+        "send_whatsapp": {
+          "name": "Envoyer un message WhatsApp",
+          "hint": "Envoie à l’appelant un court texte qu’il a demandé, seulement dans les 24 heures après son dernier message. Les liens sont retirés."
+        },
+        "hand_off": {
+          "name": "Passer le relais à l’équipe",
+          "hint": "Crée une tâche pour votre équipe et met en pause les réponses automatiques dans la discussion. L’appel n’est pas transféré."
+        }
+      },
+      "unavailable": "Votre formule ou votre espace de travail n’inclut pas ceci, donc l’IA ne peut pas l’utiliser.",
+      "notPermitted": "Votre rôle n’a pas accès à cette partie de l’espace de travail, donc vous ne pouvez pas l’activer.",
+      "save": "Enregistrer les actions d’appel",
+      "saved": "Actions d’appel enregistrées",
+      "saveFailed": "Impossible d’enregistrer les actions d’appel. Réessayez.",
+      "notAllowed": "Non enregistré : votre rôle ne permet pas ce changement.",
+      "loadFailed": "Impossible de charger les actions d’appel."
     }
   },
   "Api": {

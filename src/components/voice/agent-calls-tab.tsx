@@ -24,6 +24,7 @@ import {
 } from '@/lib/voice/config';
 import { voiceAgentPublicEnabled } from '@/lib/voice/flag';
 import type { VoiceProfile, VoiceProfilePage } from '@/lib/voice/settings';
+import { ActionSettings } from './action-settings';
 import { CaptureSettings } from './capture-settings';
 import { TestCallPanel } from './test-call-panel';
 
@@ -251,6 +252,8 @@ export function AgentCallsForm({ agentId, initial }: { agentId: string; initial:
         </form>
 
         <CaptureSettings agentId={agentId} />
+
+        <ActionSettings agentId={agentId} />
 
         <TestCallPanel agentId={agentId} />
       </div>

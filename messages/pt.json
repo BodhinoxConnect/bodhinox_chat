@@ -34045,6 +34045,66 @@
       },
       "unnamed": "Contato sem nome",
       "more": "Ver mais"
+    },
+    "actions": {
+      "title": "O que a IA pode fazer em uma chamada",
+      "intro": "Tudo isto fica desativado até que um administrador ative.",
+      "channels": "As chamadas telefônicas reais ainda não podem usar isto. Funciona nas chamadas do WhatsApp. Em um teste no navegador, as mudanças são apenas simuladas.",
+      "reads": "Só consulta",
+      "writes": "Muda algo",
+      "items": {
+        "customer_facts": {
+          "name": "Consultar dados de quem ligou",
+          "hint": "Lê os pedidos, os agendamentos e os produtos relacionados de quem ligou."
+        },
+        "list_slots": {
+          "name": "Encontrar horários livres",
+          "hint": "A IA precisa disto para marcar ou mudar um agendamento."
+        },
+        "book_appointment": {
+          "name": "Agendar um atendimento",
+          "hint": "Agenda um horário livre que quem ligou aceitou. Serviços com pagamento on-line não podem ser agendados."
+        },
+        "reschedule_appointment": {
+          "name": "Mudar um agendamento",
+          "hint": "Muda um agendamento de quem ligou para outro horário livre."
+        },
+        "cancel_appointment": {
+          "name": "Cancelar um agendamento",
+          "hint": "Cancela um agendamento de quem ligou depois que a pessoa confirma qual."
+        },
+        "create_task": {
+          "name": "Criar uma tarefa",
+          "hint": "Deixa uma tarefa para a equipe, por exemplo, ligar de volta."
+        },
+        "add_tag": {
+          "name": "Adicionar uma etiqueta",
+          "hint": "Coloca uma das suas etiquetas em quem ligou. Isto não inicia nenhuma automação."
+        },
+        "create_deal": {
+          "name": "Adicionar um lead",
+          "hint": "Adiciona um lead para quem ligou em um dos seus funis."
+        },
+        "move_deal": {
+          "name": "Mover um lead",
+          "hint": "Move o lead aberto de quem ligou para outra etapa."
+        },
+        "send_whatsapp": {
+          "name": "Enviar uma mensagem do WhatsApp",
+          "hint": "Envia a quem ligou um texto curto que a pessoa pediu, somente até 24 horas depois da última mensagem dela. Os links são removidos."
+        },
+        "hand_off": {
+          "name": "Passar para a equipe",
+          "hint": "Cria uma tarefa para a equipe e pausa as respostas automáticas na conversa. Não transfere a chamada."
+        }
+      },
+      "unavailable": "Seu plano ou espaço de trabalho não inclui isto, então a IA não pode usar.",
+      "notPermitted": "Sua função não tem acesso a esta parte do espaço de trabalho, então você não pode ativar isto.",
+      "save": "Salvar ações da chamada",
+      "saved": "Ações da chamada salvas",
+      "saveFailed": "Não foi possível salvar as ações da chamada. Tente novamente.",
+      "notAllowed": "Não foi salvo: sua função não permite esta mudança.",
+      "loadFailed": "Não foi possível carregar as ações da chamada."
     }
   }
 }
