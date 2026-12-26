@@ -70,7 +70,7 @@ export interface ValidationIssue {
   field?: string;
   message: string;
   /** A machine-readable reason for the Phase 12 publish checks. */
-  code?: "capabilityUnavailable" | "crossFlowLoop";
+  code?: "capabilityUnavailable" | "crossFlowLoop" | "shopifyMessageAlsoOn";
   /** With code 'capabilityUnavailable': the workspace capability the node needs. */
   capability?: string;
 }
@@ -348,7 +348,7 @@ export function validateFlowForActivation(
   // The Shopify message in Settings and this flow both send for the same order (they do not know of each other): warn, never block.
   const messageEvent = flow.trigger_type === "order_shipped" ? "order_fulfilled" : flow.trigger_type;
   if (messageEvent.startsWith("order_") && flow.trigger_config?.source === "shopify" && context.shopifyMessages?.includes(messageEvent)) {
-    issues.push({ severity: "warning", scope: "trigger", field: "trigger_config.source", message: t("shopifyMessageAlsoOn") });
+    issues.push({ severity: "warning", scope: "trigger", field: "trigger_config.source", code: "shopifyMessageAlsoOn", message: t("shopifyMessageAlsoOn") });
   }
 
   // A Connect Flow chain through other live flows back to this one, with no customer input on the way.

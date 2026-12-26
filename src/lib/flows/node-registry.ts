@@ -97,4 +97,4 @@ export function nodeCapabilityBlock(type: string, caps: Partial<WorkspaceCapabil
 /** Every capability present (tests, and callers that must not block). */
 export const ALL_CAPABILITIES: WorkspaceCapabilities = Object.fromEntries(
   NODE_CAPABILITIES.map((c) => [c, true]),
-) as WorkspaceCapabilities;
+) as Record<NodeCapability, boolean>;

@@ -875,6 +875,9 @@ export function FlowEditorProvider({
       if (outcome.updatedAt) baseUpdatedAtRef.current = outcome.updatedAt;
       replace((s) => ({ ...s, status: outcome.status }));
       toast.success(t("statusActivated"));
+      // Said again here: a starter's author has no reason to open the trigger, where this warning stands.
+      const twice = issues.find((i) => i.code === "shopifyMessageAlsoOn");
+      if (twice) toast.warning(twice.message, { duration: 10_000 });
       return true;
     }
     if (outcome.kind === "draft_changed") {
@@ -886,7 +889,7 @@ export function FlowEditorProvider({
       toast.error(t("saveFailed"));
     }
     return false;
-  }, [t, replace, reloadDraft, controller]);
+  }, [t, replace, reloadDraft, controller, issues]);
 
   // Waits for any pending save, then hands publishDraft the saved draft's hash.
   const saveFirst = useCallback(async (): Promise<string | null | false> => {
