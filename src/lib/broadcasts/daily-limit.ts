@@ -1,0 +1,250 @@
+// ============================================================
+// A number's own daily limit of campaign messages (backlog 79), and the one check before every campaign send.
+//
+// The dispatch pass gets a CampaignControl when the switch is on or its number has a limit (deliverBroadcast `control`):
+//   gate  one read per person right before the send: campaign still sending, inside its hours, number connected, person not
+//         opted out or blocked. In a month after the one the campaign was made in, also the plan's message room, once.
+//   take  one place of the day, taken in one statement that reads the limit itself, so two workers or two campaigns cannot
+//         both take the last one. A place is never given back: a refused, unclear or repeated send stays counted, so the
+//         limit can stop early, never late.
+// The day is the calendar day of the workspace's time zone, stored as a date: a day of 23 or 25 hours is one day.
+//
+// At the limit the campaign stays 'sending' and waits (broadcasts.waiting_until); one job goes on the next day. Every other
+// job of that campaign waits too (broadcastWindowWait in send-window.ts).
+// ============================================================
+
+import { workspaceTimezone } from '@/lib/analytics/range';
+import { AuthError } from '@/lib/auth/errors';
+import { PlanLimitError } from '@/lib/billing/entitlements';
+import { requireCampaignSendRoom } from '@/lib/billing/limits';
+import { BILLING_TIME_ZONE } from '@/lib/billing/usage';
+import { sendSuppression } from '@/lib/contacts/consent';
+import { getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { createNotification } from '@/lib/inbox/notify';
+import { workspaceAdmins } from '@/lib/notifications/emit';
+import { parseMessagingLimit } from '@/lib/whatsapp/phone-health';
+import { campaignDailyLimitEnabled, type NumberDailyLimit } from './daily-limit-flag';
+import { insideWindow, localDay, nextDayStart, windowFromRow } from './send-window';
+
+/** 'stop': the pass ends as after a Pause. 'plan_limit': the campaign pauses. `skip`: this person fails with the reason. */
+export type GateVerdict = 'go' | 'stop' | 'plan_limit' | { skip: string };
+export interface CampaignControl {
+  gate: (recipientRowId: string) => Promise<GateVerdict>;
+  /** False when the number has no place left today. */
+  take: () => Promise<boolean>;
+}
+
+const worker = <T>(accountId: string, work: (tx: TenantTransaction) => Promise<T>) =>
+  withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
+
+/** One pass's checks; null when the switch is off and the number has no limit, and then nothing changes. */
+export async function campaignControl(input: {
+  accountId: string; broadcastId: string; whatsappConfigId: string;
+  /** People a "Retry failed" pass will try, for the plan's room in a new month; 0 for a pass of pending people. */
+  retrying: number;
+}): Promise<CampaignControl | null> {
+  const { accountId, broadcastId, whatsappConfigId } = input;
+  const timeZone = await worker(accountId, async (tx) =>
+    campaignDailyLimitEnabled() || (await numberLimit(tx, accountId, whatsappConfigId)) !== null ? workspaceTimezone(tx, accountId) : null);
+  if (timeZone === null) return null;
+  let roomFor: string | null = null;
+  let countedFrom: string | null = null;
+  return {
+    gate: async (recipientRowId) => {
+      const row = await worker(accountId, (tx) => readGate(tx, accountId, recipientRowId, whatsappConfigId));
+      // A disconnected number holds the campaign, as planBroadcastResume does.
+      if (!row || row.status !== 'sending' || !row.connected) return 'stop';
+      const window = windowFromRow(row);
+      if (window && !insideWindow(new Date(), window)) return 'stop';
+      if (!row.has_contact) return { skip: 'No valid phone number or WhatsApp user ID on contact' };
+      const suppressed = sendSuppression(row);
+      if (suppressed) return { skip: suppressed };
+      if (row.month !== roomFor) {
+        try {
+          await worker(accountId, (tx) => requireRoomInNewMonth(tx, accountId, broadcastId, input.retrying));
+        } catch (error) {
+          if (error instanceof PlanLimitError) return 'plan_limit';
+          throw error;
+        }
+        roomFor = row.month;
+      }
+      return 'go';
+    },
+    take: async () => {
+      const day = localDay(new Date(), timeZone);
+      if (day !== countedFrom) {
+        await worker(accountId, (tx) => startDay(tx, accountId, whatsappConfigId, day, timeZone));
+        countedFrom = day;
+      }
+      return worker(accountId, (tx) => takePlace(tx, accountId, whatsappConfigId, day));
+    },
+  };
+}
+
+interface GateRow {
+  status: string; send_window_start: number | null; send_window_end: number | null; send_window_time_zone: string | null;
+  has_contact: boolean; opted_out_at: Date | null; blocked_at: Date | null; connected: boolean; month: string;
+}
+
+/** Everything about one person's send that can change while a pass runs, in one read. */
+export async function readGate(tx: TenantTransaction, accountId: string, recipientRowId: string, whatsappConfigId: string): Promise<GateRow | null> {
+  const [row] = await tx.$queryRaw<GateRow[]>`
+    SELECT b.status, b.send_window_start, b.send_window_end, b.send_window_time_zone,
+      c.id IS NOT NULL AS has_contact, c.opted_out_at, c.blocked_at,
+      EXISTS(SELECT 1 FROM whatsapp_config w WHERE w.account_id=${accountId}::uuid AND w.id=${whatsappConfigId}::uuid
+        AND NOT (w.status='disconnected' AND COALESCE(w.access_token,'')='')) AS connected,
+      date_trunc('month', now() AT TIME ZONE ${BILLING_TIME_ZONE})::date::text AS month
+    FROM broadcast_recipients r
+    JOIN broadcasts b ON b.account_id=r.account_id AND b.id=r.broadcast_id
+    LEFT JOIN contacts c ON c.account_id=r.account_id AND c.id=r.contact_id
+    WHERE r.account_id=${accountId}::uuid AND r.id=${recipientRowId}::uuid`;
+  return row ?? null;
+}
+
+async function numberLimit(tx: TenantTransaction, accountId: string, whatsappConfigId: string): Promise<number | null> {
+  const [row] = await tx.$queryRaw<{ per_day: number | null }[]>`SELECT per_day FROM campaign_number_limits
+    WHERE account_id=${accountId}::uuid AND whatsapp_config_id=${whatsappConfigId}::uuid`;
+  return row?.per_day ?? null;
+}
+
+/** The day's row, starting at what campaigns already sent from this number today (the limit or the switch came later in the day). */
+export async function startDay(tx: TenantTransaction, accountId: string, whatsappConfigId: string, day: string, timeZone: string): Promise<void> {
+  const [found] = await tx.$queryRaw<unknown[]>`SELECT 1 FROM campaign_number_days
+    WHERE account_id=${accountId}::uuid AND whatsapp_config_id=${whatsappConfigId}::uuid AND day=${day}::date`;
+  if (found) return;
+  await tx.$executeRaw`
+    INSERT INTO campaign_number_days(account_id,whatsapp_config_id,day,taken)
+    SELECT ${accountId}::uuid, ${whatsappConfigId}::uuid, ${day}::date, count(*)::int
+    FROM broadcast_recipients r JOIN broadcasts b ON b.account_id=r.account_id AND b.id=r.broadcast_id
+    WHERE r.account_id=${accountId}::uuid AND r.sent_at >= (${day}::date)::timestamp AT TIME ZONE ${timeZone}
+      AND b.whatsapp_config_id=${whatsappConfigId}::uuid
+    ON CONFLICT (account_id,whatsapp_config_id,day) DO NOTHING`;
+}
+
+/** Adds one only while the count is below the limit as it is now; PostgreSQL locks the row, so the last place goes to one sender. */
+export async function takePlace(tx: TenantTransaction, accountId: string, whatsappConfigId: string, day: string): Promise<boolean> {
+  const rows = await tx.$queryRaw<unknown[]>`
+    INSERT INTO campaign_number_days AS d (account_id,whatsapp_config_id,day,taken)
+    VALUES(${accountId}::uuid,${whatsappConfigId}::uuid,${day}::date,1)
+    ON CONFLICT (account_id,whatsapp_config_id,day) DO UPDATE SET taken=d.taken+1
+      WHERE d.taken < COALESCE((SELECT l.per_day FROM campaign_number_limits l
+        WHERE l.account_id=${accountId}::uuid AND l.whatsapp_config_id=${whatsappConfigId}::uuid), 2147483647)
+    RETURNING 1`;
+  return rows.length > 0;
+}
+
+/**
+ * A campaign made in an earlier month (Asia/Kolkata, like the plan's meter) needs room for its waiting people in the current
+ * one before it sends: creation counted them in the old month. Asked once per campaign and month; from then on its waiting
+ * people count for everyone else too (outboundMessagesCommitted reads plan_month). Throws PlanLimitError without room.
+ */
+export async function requireRoomInNewMonth(tx: TenantTransaction, accountId: string, broadcastId: string, retrying = 0): Promise<void> {
+  const [due] = await tx.$queryRaw<{ month: string; waiting: number }[]>`
+    WITH month AS (SELECT date_trunc('month', now() AT TIME ZONE ${BILLING_TIME_ZONE}) AS local)
+    SELECT m.local::date::text AS month, (SELECT count(*)::int FROM broadcast_recipients r
+        WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.status IN ('pending','held')
+          AND r.created_at < m.local AT TIME ZONE ${BILLING_TIME_ZONE}) AS waiting
+    FROM broadcasts b, month m WHERE b.account_id=${accountId}::uuid AND b.id=${broadcastId}::uuid
+      AND b.created_at < m.local AT TIME ZONE ${BILLING_TIME_ZONE} AND (b.plan_month IS NULL OR b.plan_month < m.local::date)`;
+  if (!due) return;
+  await requireCampaignSendRoom(tx, accountId, due.waiting || retrying);
+  await tx.$executeRaw`UPDATE broadcasts SET plan_month=${due.month}::date WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`;
+}
+
+/** When a campaign that reached the limit now goes on: the next day, at the start of its window or 09:00. */
+export async function dayWaitUntil(accountId: string, broadcastId: string, now = new Date()): Promise<Date> {
+  return worker(accountId, async (tx) => {
+    const [row] = await tx.$queryRaw<Parameters<typeof windowFromRow>[0][]>`SELECT send_window_start, send_window_end, send_window_time_zone
+      FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`;
+    return nextDayStart(now, await workspaceTimezone(tx, accountId), row ? windowFromRow(row) : null);
+  });
+}
+
+/** Marks a sending campaign as waiting and tells the admins once per campaign and day. Its job is already queued. */
+export async function markWaiting(accountId: string, broadcastId: string, until: Date): Promise<void> {
+  await worker(accountId, async (tx) => {
+    const [row] = await tx.$queryRaw<{ name: string | null }[]>`
+      UPDATE broadcasts SET waiting_until=${until}, waiting_reason='daily_limit', updated_at=now()
+      WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid AND status='sending' RETURNING name`;
+    if (!row) return;
+    const timeZone = await workspaceTimezone(tx, accountId);
+    const at = new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(until);
+    await createNotification(tx, {
+      accountId,
+      userIds: await workspaceAdmins(tx, accountId),
+      event: 'usage_limit',
+      title: 'Campaign waits: daily limit reached',
+      body: `"${row.name?.trim().slice(0, 120) || 'Your campaign'}" goes on by itself on ${at}: its number reached your own daily limit of campaign messages. ` +
+        'To go on sooner, raise the limit on the Campaigns page, then press "Go on now" on the campaign page.',
+      link: `/broadcasts/${broadcastId}`,
+      dedupeKey: `campaign-daily-limit:${broadcastId}:${localDay(until, timeZone)}`,
+    });
+  });
+}
+
+/**
+ * "Go on now" on a campaign that waits: its own waiting job runs now, with everything it carries. 'full': its number still has
+ * no place today, and nothing changes. False: it does not wait, or its job is gone, and the caller queues a pass as usual.
+ */
+export async function goOnNow(scope: TenantContext, broadcastId: string): Promise<boolean | 'full'> {
+  return withTenant(scope, async (tx) => {
+    const [row] = await tx.$queryRaw<{ waiting_until: Date; number: string | null }[]>`
+      SELECT b.waiting_until, COALESCE(b.whatsapp_config_id, (SELECT w.id FROM whatsapp_config w WHERE w.account_id=b.account_id AND w.is_default))::text AS number
+      FROM broadcasts b WHERE b.account_id=${scope.accountId}::uuid AND b.id=${broadcastId}::uuid AND b.status='sending' AND b.waiting_until IS NOT NULL
+      FOR UPDATE OF b`;
+    if (!row) return false;
+    if (row.number) {
+      const limit = await numberLimit(tx, scope.accountId, row.number);
+      if (limit !== null && await usedOn(tx, scope.accountId, row.number, localDay(new Date(), await workspaceTimezone(tx, scope.accountId))) >= limit) return 'full';
+    }
+    await tx.$executeRaw`UPDATE broadcasts SET waiting_until=NULL, waiting_reason=NULL, updated_at=now()
+      WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid`;
+    return await tx.$executeRaw`UPDATE jobs SET run_at=${new Date()}, updated_at=now()
+      WHERE tenant_id=${scope.accountId}::uuid AND type='broadcast.dispatch' AND status='pending'
+        AND payload->>'broadcastId'=${broadcastId} AND run_at >= ${row.waiting_until}` > 0;
+  }, getWorkerPrisma());
+}
+
+async function usedOn(tx: TenantTransaction, accountId: string, whatsappConfigId: string, day: string): Promise<number> {
+  const [row] = await tx.$queryRaw<{ taken: number }[]>`SELECT taken FROM campaign_number_days
+    WHERE account_id=${accountId}::uuid AND whatsapp_config_id=${whatsappConfigId}::uuid AND day=${day}::date`;
+  return row?.taken ?? 0;
+}
+
+/** A number's own limit and what is used of it on the day of `at`; null without a limit. */
+export async function ownDailyLimit(tx: TenantTransaction, accountId: string, whatsappConfigId: string, at: Date): Promise<{ perDay: number; usedToday: number } | null> {
+  const perDay = await numberLimit(tx, accountId, whatsappConfigId);
+  if (perDay === null) return null;
+  return { perDay, usedToday: await usedOn(tx, accountId, whatsappConfigId, localDay(at, await workspaceTimezone(tx, accountId))) };
+}
+
+/** The workspace's numbers with their limits; null when the switch is off and none has one. */
+export async function readDailyLimits(tx: TenantTransaction, accountId: string): Promise<NumberDailyLimit[] | null> {
+  const day = localDay(new Date(), await workspaceTimezone(tx, accountId));
+  const rows = await tx.$queryRaw<(Omit<NumberDailyLimit, 'meta_per_day'> & { tier: string | null })[]>`
+    SELECT w.id::text AS id, w.display_name AS name, w.display_phone_number AS phone, l.per_day, COALESCE(d.taken,0) AS used_today, w.messaging_limit_tier AS tier
+    FROM whatsapp_config w
+    LEFT JOIN campaign_number_limits l ON l.account_id=w.account_id AND l.whatsapp_config_id=w.id
+    LEFT JOIN campaign_number_days d ON d.account_id=w.account_id AND d.whatsapp_config_id=w.id AND d.day=${day}::date
+    WHERE w.account_id=${accountId}::uuid AND (w.status='connected' OR l.per_day IS NOT NULL)
+    ORDER BY w.is_default DESC NULLS LAST, w.created_at`;
+  const shown = campaignDailyLimitEnabled() ? rows : rows.filter((row) => row.per_day !== null);
+  if (!shown.length && !campaignDailyLimitEnabled()) return null;
+  return shown.map(({ tier, ...row }) => {
+    const meta = parseMessagingLimit(tier);
+    return { ...row, meta_per_day: meta?.kind === 'tier' ? meta.perDay : null };
+  });
+}
+
+/** Sets or clears one number's limit, as the member (row-level security allows admins and owners only). */
+export async function saveDailyLimit(tx: TenantTransaction, scope: TenantContext, whatsappConfigId: string, perDay: number | null): Promise<void> {
+  const [number] = await tx.$queryRaw<unknown[]>`SELECT 1 FROM whatsapp_config WHERE account_id=${scope.accountId}::uuid AND id=${whatsappConfigId}::uuid`;
+  if (!number) throw new AuthError('Number unavailable', 404, 'not_found');
+  await tx.$executeRaw`
+    INSERT INTO campaign_number_limits(account_id,whatsapp_config_id,per_day,updated_by)
+    VALUES(${scope.accountId}::uuid,${whatsappConfigId}::uuid,${perDay}::int,${scope.userId ?? null}::uuid)
+    ON CONFLICT (account_id,whatsapp_config_id) DO UPDATE SET per_day=EXCLUDED.per_day, updated_by=EXCLUDED.updated_by, updated_at=now()`;
+  await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
+    VALUES(${scope.accountId}::uuid,${scope.userId ?? null}::uuid,'campaigns.daily_limit_changed',${whatsappConfigId},${JSON.stringify({ per_day: perDay })}::jsonb)`;
+}

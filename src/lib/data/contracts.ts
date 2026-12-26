@@ -595,6 +595,10 @@ export function validateWrite(
         'cost_cap_hit',
         'cost_unpriced_allowed',
         'cost_claimed_minor',
+        // The daily limit (backlog 79): written by the worker, "Go on now" goes through the resume route.
+        'waiting_until',
+        'waiting_reason',
+        'plan_month',
         // Personalised campaigns (v3.1-a): set at creation, checked by the worker.
         'missing_value_mode',
         'person_media_kind',

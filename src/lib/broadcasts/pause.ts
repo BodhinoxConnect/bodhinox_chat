@@ -61,7 +61,7 @@ export async function pauseBroadcast(scope: TenantContext, broadcastId: string):
 export async function unpauseBroadcast(scope: TenantContext, broadcastId: string): Promise<boolean> {
   return withTenant(scope, async (tx) => {
     const rows = await tx.$queryRaw<{ id: string }[]>`
-      UPDATE broadcasts SET status='sending', paused_at=NULL, pause_reason=NULL, updated_at=now()
+      UPDATE broadcasts SET status='sending', paused_at=NULL, pause_reason=NULL, waiting_until=NULL, waiting_reason=NULL, updated_at=now()
       WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status='paused'
         AND pause_reason IS DISTINCT FROM 'awaiting_template' AND pause_reason IS DISTINCT FROM 'template_changed'
       RETURNING id`;

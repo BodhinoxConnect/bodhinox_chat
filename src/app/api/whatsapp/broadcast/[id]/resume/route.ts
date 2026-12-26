@@ -8,6 +8,9 @@ import { flagLegacyUncertain, RESUME_MAX_PER_REQUEST, scopeStatuses } from '@/li
 import { randomUUID } from 'node:crypto'
 import { unpauseBroadcast } from '@/lib/broadcasts/pause'
 import { costCapStillReached } from '@/lib/broadcasts/cost-cap'
+import { goOnNow, requireRoomInNewMonth } from '@/lib/broadcasts/daily-limit'
+import { campaignDailyLimitEnabled } from '@/lib/broadcasts/daily-limit-flag'
+import { getWorkerPrisma } from '@/lib/db/prisma'
 import { campaignCostCapEnabled, type CostCapHit } from '@/lib/broadcasts/cost-cap-flag'
 import { releaseAwaitingCampaignNow } from '@/lib/broadcasts/awaiting-template'
 import { templateApprovalAutosendEnabled } from '@/lib/broadcasts/template-autosend-flag'
@@ -44,6 +47,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       const hit = await costCapStillReached({ accountId, userId, role }, id)
       if (hit) return NextResponse.json({ error: COST_CAP_REACHED[hit], code: 'cost_cap', hit }, { status: 409 })
     }
+    // The end of an offer is fixed at creation: resuming would only pause again.
+    if (data.status === 'paused' && data.pause_reason === 'offer_ended')
+      return refused('offer_ended', 'The limited offer of this campaign has ended. Duplicate the campaign with a new offer end, or cancel the rest.')
+    // Still no room in the plan this month: 402 with the reason instead of an immediate pause.
+    if (data.status === 'paused' && data.pause_reason === 'plan_limit' && campaignDailyLimitEnabled())
+      await withTenant({ accountId, userId, role }, (tx) => requireRoomInNewMonth(tx, accountId, id), getWorkerPrisma())
     const instagram = data.channel === 'instagram'
     // Its own number (the default when it has none) must be connected: a held
     // campaign stays held, never moved to another number. Instagram campaigns
@@ -101,6 +110,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           .order('created_at', { ascending: true }).order('id', { ascending: true }).range(0, RESUME_MAX_PER_REQUEST - 1)).catch(() => false)
     // A retry request id lets the worker give rows Meta failed after accepting them one new send.
     const retryId = scope === 'pending' ? undefined : randomUUID()
+    // A campaign that waits for the next day (backlog 79): "Go on now" runs its waiting job, which carries its header file and list of people.
+    const went = scope === 'pending' ? await goOnNow({ accountId, userId, role }, id) : false
+    if (went === 'full') return refused('daily_limit', 'This number has reached its own daily limit of campaign messages. An admin can raise it on the Campaigns page; the campaign goes on by itself the next day.')
+    if (went) return NextResponse.json({ success: true, broadcast_id: id, scope, queued: true, resuming, remaining: 0, unsendable: 0 }, { status: 202 })
     // A paused campaign goes back to sending before its pass is queued (the dispatcher skips paused ones).
     if (data.status === 'paused') await unpauseBroadcast({ accountId, userId, role }, id)
     const jobId = await enqueueJob('broadcast.dispatch', { broadcastId: id, scope, ...(retryId ? { retryId } : {}), ...(headerMediaUrl ? { headerMediaUrl } : {}) }, { tenantId: accountId, requeueCompleted: true, dedupeKey: retryId ? `broadcast:${id}:retry:${retryId}` : `broadcast:${id}:initial` })
