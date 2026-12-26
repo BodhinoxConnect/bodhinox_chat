@@ -224,7 +224,10 @@ function write(edit: CustomerEdit, step: 'look' | 'stop' | 'text', words: Consen
   });
 }
 
-/** The customer's message with its chat, both locked, so a message arriving now cannot have its list line overwritten. */
+/**
+ * The customer's message with its chat, both locked, so a message arriving now cannot have its list line overwritten. The chat
+ * first (the listed order decides), as erasing or deleting it does.
+ */
 async function findTarget(tx: TenantTransaction, edit: CustomerEdit): Promise<Target | null> {
   const { accountId, sender, at, number } = edit;
   const chat = sender.channel === 'whatsapp'
@@ -243,7 +246,7 @@ async function findTarget(tx: TenantTransaction, edit: CustomerEdit): Promise<Ta
     JOIN contacts ct ON ct.account_id=c.account_id AND ct.id=c.contact_id
     WHERE m.account_id=${accountId}::uuid AND m.message_id=${edit.messageId} AND m.sender_type='customer'
       AND m.interactive_reply_id IS NULL AND m.content_type NOT IN ('interactive','unsupported') AND ${chat}
-    FOR NO KEY UPDATE OF m, c`;
+    FOR NO KEY UPDATE OF c, m`;
   if (rows.length !== 1 || (sender.channel === 'whatsapp' && !samePerson(rows[0], sender))) return null;
   return rows[0];
 }

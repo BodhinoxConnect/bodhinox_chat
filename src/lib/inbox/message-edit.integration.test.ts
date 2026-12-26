@@ -466,6 +466,23 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('messages the customer edite
     expect((await retries()).map((job) => job.payload.text)).toEqual(['words of somebody else']);
   });
 
+  it('locks the chat before the message, as an erasure does', async () => {
+    const from = next('9197'), id = await written(a1, from, 'one'), chat = await chatOf(id);
+    await q('BEGIN');
+    try {
+      await q('SELECT 1 FROM conversations WHERE id=$1 FOR UPDATE', [chat.id]);
+      const pid = (await one('SELECT pg_backend_pid() AS pid')).pid;
+      const edit = waEdit(a1, from, id, 'two');
+      await vi.waitFor(async () => expect(await q('SELECT 1 FROM pg_locks l WHERE NOT l.granted AND $1::int = ANY(pg_blocking_pids(l.pid))', [pid])).not.toEqual([]), { timeout: 10_000 });
+      expect(await q('SELECT 1 FROM messages WHERE message_id=$1 FOR UPDATE SKIP LOCKED', [id])).toHaveLength(1);
+      await q('COMMIT');
+      await edit;
+    } finally {
+      await q('ROLLBACK');
+    }
+    expect((await row(id)).content_text).toBe('two');
+  });
+
   it('the text leaves the job when its last attempt fails or its worker dies, and not before', async () => {
     const from = next('9197');
     const waiting = async (set: string) => {
