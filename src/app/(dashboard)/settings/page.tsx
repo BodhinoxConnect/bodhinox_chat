@@ -26,6 +26,8 @@ import { ConversionEventsSettings } from '@/components/settings/conversion-event
 import { MediaLibraryCard } from '@/components/settings/media-library-card';
 import { NotificationPreferences } from '@/components/settings/notification-preferences';
 import { TeamSection } from '@/components/settings/team-section';
+import { RolesSection } from '@/components/settings/roles/roles-section';
+import { useCustomRolesOn } from '@/components/settings/roles/use-custom-roles-on';
 import { AuditLogTable } from '@/components/settings/audit-log/audit-log-table';
 import { WorkspaceSection } from '@/components/settings/workspace-section';
 import { ChannelsSection } from '@/components/settings/channels-section';
@@ -98,9 +100,13 @@ function SettingsPageInner() {
   const canReview = access ? adminOf.chats : canManageMembers;
   const canEditAi = access ? adminOf.ai : canEditSettings;
   const canBill = access ? adminOf.billing : canManageMembers;
+  // v3.2-b: Roles, for owners and full admins while the server offers custom roles. Its own address waits for the answer.
+  const rawTab = searchParams.get('tab');
+  const customRolesOn = useCustomRolesOn(canManageMembers);
+  const rolesPending = rawTab === 'roles' && customRolesOn === null;
   // The panes are keyed by workspace. Drawn before the workspace is known, a pane would mount a second time when it
   // arrives and drop what the person had already typed or clicked.
-  const ready = Boolean(accountId) || !profileLoading;
+  const ready = (Boolean(accountId) || !profileLoading) && !rolesPending;
   const plan = usePlan();
   const unsavedSections = useUnsavedSections();
   const tLeave = useTranslations('SettingsRedesign.saveBar');
@@ -116,7 +122,6 @@ function SettingsPageInner() {
   // resolve onto their new home; unknown/empty → the Overview landing.
   // `?tab=needs-review` (admins only) is handled here, outside the shared
   // section list.
-  const rawTab = searchParams.get('tab');
   const showReview = rawTab === REVIEW_SECTION && canReview;
   // The rail's count of sends to review: read once here, then kept current by the panel.
   const [reviewCount, setReviewCount] = useState<number | null>(null);
@@ -138,6 +143,7 @@ function SettingsPageInner() {
   const hidden = useMemo(() => {
     const set = new Set(hiddenSections(channels?.enabled ?? null));
     if (!canManageMembers) set.add('audit-log');
+    if (!customRolesOn) set.add('roles');
     if (!canBill) {
       // Invoices and the billing profile are for owners and admins (the server checks billing access too).
       set.add('invoices');
@@ -152,7 +158,7 @@ function SettingsPageInner() {
     // hidden while the switch is off and while the state is unknown (fail closed).
     if (webchatHidden({ webchat: webchatState })) set.add('webchat');
     return set as ReadonlySet<SettingsSection>;
-  }, [channels?.enabled, webchatState, canManageMembers, canBill, canEditAi]);
+  }, [channels?.enabled, webchatState, canManageMembers, canBill, canEditAi, customRolesOn]);
   // Settings opens on General; a custom role without the workspace settings starts on its own profile.
   const section = !rawTab && !isOpen('/settings?tab=workspace') ? 'profile' : visibleSection(resolveSection(rawTab), hidden);
   // v3.2-a: a section without access leaves the list and the search; its own address says why (below).
@@ -302,7 +308,8 @@ function SettingsPageInner() {
     'ai-usage': withAi(<AiUsageSection key={accountId} />),
     'conversion-events': <ConversionEventsSettings key={accountId} canEdit={canEditSettings} />,
     media: <div key={accountId}><SettingsPanelHead title={t('sections.media')} description={tMedia('settingsDescription')} /><MediaLibraryCard /></div>,
-    members: <TeamSection key={accountId} />,
+    members: <TeamSection key={accountId} customRolesOn={customRolesOn === true} />,
+    roles: <RolesSection key={accountId} />,
     // Locked API and ads tabs keep their content below the notice: existing keys can still be
     // revoked and the ad account disconnected (the server refuses only new work).
     api: (

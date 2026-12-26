@@ -71,6 +71,8 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   // Website chat (WEBCHAT_ENABLED): the settings page hides the section, and so this entry, while the switch is off.
   section('webchat', 'Website chat', ['web chat', 'live chat', 'widget', 'website', 'embed']),
   section('members', 'Team', ['team members', 'users', 'invite', 'roles', 'admin', 'agent', 'seats', 'teams']),
+  // Custom roles (CUSTOM_ROLES_ENABLED): the settings page hides the section, and so this entry, while the switch is off.
+  section('roles', 'Roles', ['custom role', 'permissions', 'access', 'billing admin', 'features'], 'manage-members'),
   setting('invite', 'Invite a teammate', 'members', ['add user', 'invite link', 'staff']),
   // Inbox › Working hours is the 'inbox' section (?tab=inbox); its entry is the section itself.
   section('inbox', 'Working hours', ['business hours', 'office hours', 'schedule', 'open', 'closed', 'inbox', 'conversations', 'auto resolve']),
@@ -143,6 +145,7 @@ export const RELATED_SETTINGS: Partial<Record<SettingsIndexSection, readonly str
   'ai-channels': ['ai-setup', 'whatsapp', 'instagram'],
   'ai-usage': ['ai', 'plan', 'ai-activity'],
   members: ['inbox', 'audit-log', 'notifications'],
+  roles: ['members', 'audit-log'],
   notifications: ['quiet-hours', 'profile', 'members'],
   profile: ['language', 'accent-color', 'security'],
   workspace: ['inbox', 'members', 'deals'],

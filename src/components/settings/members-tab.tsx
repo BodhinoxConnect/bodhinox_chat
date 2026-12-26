@@ -23,6 +23,7 @@ import { authFetch } from "@/lib/auth/client";
 // ============================================================
 
 import { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import {
   Eye,
@@ -54,7 +55,9 @@ import { useConfirm } from '@/components/ui/confirm-dialog';
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
@@ -74,6 +77,7 @@ import { InviteMemberDialog } from './invite-member-dialog';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsLoading, SettingsMoreMenu } from './settings-row';
 import { ROLE_META } from './role-meta';
 import { channelCount, MemberChannelsDialog, type MemberChannelList } from './member-channels-dialog';
+import type { RoleView } from './roles/role-model';
 import { MemberLoginPhoneDialog } from './member-login-phone-dialog';
 import { whatsappCodesUiEnabled } from '@/lib/auth/mfa-whatsapp-config';
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
@@ -132,8 +136,8 @@ export function memberRole(member: Pick<Member, 'role' | 'custom_role'>, actor: 
   return { custom, base: custom?.base_role ?? member.role, ownerOnly: custom?.base_role === 'admin' && actor !== 'owner' };
 }
 
-/** `inviteOpen` is owned by TeamSection, whose page head holds the Add member button. */
-export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boolean; onInviteOpenChange: (open: boolean) => void }) {
+/** `inviteOpen` is owned by TeamSection, whose page head holds the Add member button. `customRolesOn`: the server offers custom roles. */
+export function MembersTab({ customRolesOn = false, inviteOpen, onInviteOpenChange }: { customRolesOn?: boolean; inviteOpen: boolean; onInviteOpenChange: (open: boolean) => void }) {
   const t = useTranslations('Settings.members');
   const tRoles = useTranslations('Settings.roles');
   const tTeam = useTranslations('SettingsRedesign.team');
@@ -161,6 +165,19 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
   // v1.4-r: the number for sign-in codes on WhatsApp.
   const tLoginPhone = useTranslations('Settings.members.loginPhone');
   const [phoneMember, setPhoneMember] = useState<Member | null>(null);
+  // v3.2-b: the workspace's own roles this person may give (one based on admin is the owner's to give).
+  const router = useRouter();
+  const [customRoles, setCustomRoles] = useState<RoleView[]>([]);
+  const loadCustomRoles = useCallback(async () => {
+    if (!customRolesOn || !canManageMembers) return;
+    const res = await authFetch('/api/account/roles', { cache: 'no-store' }).catch(() => null);
+    const body = res?.ok ? ((await res.json().catch(() => null)) as { roles?: RoleView[] } | null) : null;
+    if (!body?.roles) {
+      toast.error(t('customRolesFailed'));
+      return;
+    }
+    setCustomRoles(body.roles.filter((role) => role.can_edit));
+  }, [customRolesOn, canManageMembers, t]);
 
   const loadEverything = useCallback(async () => {
     try {
@@ -201,6 +218,9 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
   useEffect(() => {
     void loadEverything();
   }, [loadEverything]);
+  useEffect(() => {
+    void loadCustomRoles();
+  }, [loadCustomRoles]);
 
   async function handleRoleChange(member: Member, nextRole: AccountRole) {
     // A plain role also ends a custom one, so the same standing role is a change then.
@@ -244,6 +264,47 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
         ),
       );
       console.error('[MembersTab] role change error:', err);
+      toast.error(t('networkError'));
+    } finally {
+      setPendingMemberAction(null);
+    }
+  }
+
+  /** v3.2-b: gives a custom role. The answer has the member's standing role and how many API keys they made. */
+  async function handleCustomRole(member: Member, next: RoleView) {
+    if (member.custom_role?.id === next.id) return;
+    const name = member.full_name || t('unnamed');
+    setPendingMemberAction(member.user_id);
+    try {
+      const res = await authFetch(`/api/account/members/${member.user_id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ custom_role_id: next.id }),
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(typeof payload.error === 'string' ? payload.error : t('updateRoleFailed'));
+        // The role may have been changed or deleted meanwhile.
+        void loadCustomRoles();
+        return;
+      }
+      setMembers((prev) =>
+        prev.map((m) =>
+          m.user_id === member.user_id
+            ? { ...m, role: payload.role ?? m.role, custom_role: { id: next.id, name: next.name, base_role: next.base_role } }
+            : m,
+        ),
+      );
+      toast.success(t('updatedToast', { name, role: next.name }));
+      if (payload.active_api_keys > 0)
+        // Stays until it is closed: the keys are the one thing the new role does not limit.
+        toast.warning(t('keysKeepWorking', { name, count: payload.active_api_keys }), {
+          duration: Infinity,
+          closeButton: true,
+          action: { label: t('openApiKeys'), onClick: () => router.push('/settings?tab=api') },
+        });
+    } catch (err) {
+      console.error('[MembersTab] custom role error:', err);
       toast.error(t('networkError'));
     } finally {
       setPendingMemberAction(null);
@@ -488,15 +549,17 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
                         changes go through transfer, which lands later). */}
                     {canManageMembers && !isOwnerRow && !isSelf && !ownerOnly ? (
                       <Select
-                        // No plain role is chosen while a custom one is on: picking any of them ends it.
-                        value={custom ? null : member.role}
-                        onValueChange={(v) =>
+                        // Picking a plain role ends a custom one; a custom role that is not in the list leaves nothing chosen.
+                        value={!custom ? member.role : customRoles.some((r) => r.id === custom.id) ? custom.id : null}
+                        onValueChange={(v) => {
                           // Base UI Select can emit null on clear. We
                           // don't expose a clear affordance, so the
                           // guard is defensive — but the typed
                           // signature requires it.
-                          v && handleRoleChange(member, v as AccountRole)
-                        }
+                          if (!v) return;
+                          const own = customRoles.find((r) => r.id === v);
+                          void (own ? handleCustomRole(member, own) : handleRoleChange(member, v as AccountRole));
+                        }}
                       >
                         <SelectTrigger
                           className="w-32 rounded-full border-border bg-muted text-foreground"
@@ -511,6 +574,16 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
                               {tRoles(r.value)}
                             </SelectItem>
                           ))}
+                          {customRoles.length > 0 && (
+                            <SelectGroup>
+                              <SelectLabel>{t('customRoles')}</SelectLabel>
+                              {customRoles.map((r) => (
+                                <SelectItem key={r.id} value={r.id}>
+                                  {r.name}
+                                </SelectItem>
+                              ))}
+                            </SelectGroup>
+                          )}
                         </SelectContent>
                       </Select>
                     ) : (

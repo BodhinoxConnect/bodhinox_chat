@@ -12,6 +12,7 @@ import {
   Shield,
   Tags,
   User,
+  UserCog,
   UsersRound,
   Zap,
   type LucideIcon,
@@ -58,6 +59,8 @@ export const SETTINGS_SECTIONS = [
   // V1.2 website chat (WEBCHAT_ENABLED): hidden unless the channel state carries `webchat`.
   'webchat',
   'members',
+  // v3.2-b custom roles (CUSTOM_ROLES_ENABLED): hidden unless the server offers them.
+  'roles',
   'inbox',
   // Inbox › Chat assignment: who gets each chat, what agents see, when automations pause.
   'assignment',
@@ -119,6 +122,7 @@ export const SECTION_TONE: Record<SettingsSection, TileTone> = {
   instagram: 'pink',
   webchat: 'teal',
   members: 'blue',
+  roles: 'purple',
   inbox: 'indigo',
   assignment: 'orange',
   media: 'pink',
@@ -243,6 +247,7 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
     icon: UsersRound,
     group: 'workspace',
   },
+  roles: { id: 'roles', label: 'Roles', icon: UserCog, group: 'workspace' },
   integrations: { id: 'integrations', label: 'Integrations', icon: Plug, group: 'connections' },
   payments: { id: 'payments', label: 'Payment providers', icon: CreditCard, group: 'connections' },
   connections: { id: 'connections', label: 'Meetings & shipping', icon: Truck, group: 'connections', parent: 'integrations' },
@@ -278,7 +283,7 @@ export const RAIL_GROUPS: {
   sections: readonly SettingsSection[];
 }[] = [
   { group: 'you', sections: ['profile', 'security', 'notifications', 'privacy'] },
-  { group: 'workspace', sections: ['workspace', 'members', 'plan', 'audit-log', 'media'] },
+  { group: 'workspace', sections: ['workspace', 'members', 'roles', 'plan', 'audit-log', 'media'] },
   { group: 'channels', sections: ['whatsapp', 'instagram', 'webchat'] },
   { group: 'inbox', sections: ['inbox', 'assignment', 'quick-replies'] },
   { group: 'khaga', sections: ['ai-setup', 'ai', 'ai-channels', 'ai-usage'] },
@@ -358,8 +363,8 @@ export function hiddenSections(enabled: readonly Channel[] | null): ReadonlySet<
  */
 export function visibleSection(section: SettingsSection, hidden: ReadonlySet<SettingsSection>): SettingsSection {
   if (!hidden.has(section)) return section;
-  // The audit log and the admin-only AI pages are hidden from members who may not read them; they land on General.
-  if (section === 'audit-log' || section === 'ai' || section === 'ai-usage') return DEFAULT_SECTION;
+  // The audit log, Roles and the admin-only AI pages are hidden from members who may not read them; they land on General.
+  if (section === 'audit-log' || section === 'roles' || section === 'ai' || section === 'ai-usage') return DEFAULT_SECTION;
   // Invoices and billing details are hidden from members; they land on Plan & usage.
   if (section === 'invoices' || section === 'billing-details') return 'plan';
   return 'whatsapp';
