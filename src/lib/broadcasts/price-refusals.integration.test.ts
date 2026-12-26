@@ -239,6 +239,9 @@ describe.skipIf(!fixtureDatabaseUrls())("Meta's answers about a maximum price on
     answer = () => refuse(131061);
     const { id } = await create(['phone', 'phone', 'phone']);
     await pass(id);
+    // Like a real workspace: many finished sends of its own. On a tiny table any index is as good as another.
+    await q("INSERT INTO outbound_intents(account_id,idempotency_key,status) SELECT $1::uuid, $1::text||':broadcast:other:'||n, 'accepted' FROM generate_series(1,5000) n", [pair.a.accountId]);
+    await q('ANALYZE outbound_intents', []);
     const [first, second] = await people(id);
     let plan = '';
     const before = await withTenant({ accountId: pair.a.accountId, role: 'owner' }, async (tx) => {
