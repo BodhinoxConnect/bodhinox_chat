@@ -76,7 +76,7 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
       else if (!res.ok) throw new Error(String(res.status));
       else {
         const result = (await res.json()) as { requeued: boolean };
-        toast.success(action === 'was_sent' ? t('doneSent')
+        toast.success(item.kind === 'voice_action' ? t('doneHandled') : action === 'was_sent' ? t('doneSent')
           : item.kind === 'campaign' ? t('doneCampaign')
             : result.requeued ? t('doneQueued') : t('doneCleared'));
       }
@@ -123,10 +123,12 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
 
 /**
  * A settings row: what it was, then the reason and date, then its contact and chat; actions on the right (wrapping under on a phone).
- * A voice_field is no send: it is approved or rejected on the page of its call.
+ * A voice_field is no send: it is approved or rejected on the page of its call. A voice_action is none either: staff look and close it.
  */
 export function NeedsReviewRow({ item, busy, onResolve }: { item: NeedsReviewItem; busy: boolean; onResolve: (action: 'was_sent' | 'send_again') => void }) {
   const t = useTranslations('NeedsReview');
+  const tAction = useTranslations('Voice.actions.items');
+  const actionKey = `${item.voice_action}.name` as 'hand_off.name';
   const locale = useLocale();
   const { timeZone } = useWorkspaceTime();
   // The page belongs to chats; these links open contacts and calls.
@@ -137,11 +139,11 @@ export function NeedsReviewRow({ item, busy, onResolve }: { item: NeedsReviewIte
     <div className={cn(SETTINGS_ROW_HAIRLINE, '@container')}>
       <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 @2xl:py-5">
         <div className="min-w-0 flex-1 basis-56">
-          <div className="text-body font-medium text-foreground @2xl:text-base">{t(`kinds.${item.kind}`)}</div>
+          <div className="text-body font-medium text-foreground @2xl:text-base">{t(`kinds.${item.kind}`)}{item.voice_action && tAction.has(actionKey) ? `: ${tAction(actionKey)}` : null}</div>
           <div className="mt-0.5 text-xs text-muted-foreground @2xl:text-sm">
             {t(`reasons.${item.reason}`)} · {formatDate(item.created_at, { style: 'datetime', locale, timeZone })}
           </div>
-          {item.contact || item.conversation_id || item.kind === 'instagram_comment' ? (
+          {item.contact || item.conversation_id || item.call_id || item.kind === 'instagram_comment' ? (
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs @2xl:text-sm">
               {item.contact ? (isOpen(contactHref) ? (
                 <Link className="text-primary hover:underline" href={contactHref}>
@@ -154,7 +156,7 @@ export function NeedsReviewRow({ item, busy, onResolve }: { item: NeedsReviewIte
                   {t('openChat')}
                 </Link>
               ) : null}
-              {item.kind === 'voice_field' && isOpen(callHref) ? (
+              {item.call_id && isOpen(callHref) ? (
                 <Link className="text-primary hover:underline" href={callHref}>
                   {t('openCall')}
                 </Link>
@@ -169,11 +171,13 @@ export function NeedsReviewRow({ item, busy, onResolve }: { item: NeedsReviewIte
         </div>
         {item.kind !== 'voice_field' && (
           <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy} onClick={() => onResolve('send_again')}>
-              {item.can_send_again ? t('sendAgain') : t('markNotSent')}
-            </Button>
+            {item.kind !== 'voice_action' && (
+              <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy} onClick={() => onResolve('send_again')}>
+                {item.can_send_again ? t('sendAgain') : t('markNotSent')}
+              </Button>
+            )}
             <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy} onClick={() => onResolve('was_sent')}>
-              {t('wasSent')}
+              {t(item.kind === 'voice_action' ? 'markHandled' : 'wasSent')}
             </Button>
           </div>
         )}

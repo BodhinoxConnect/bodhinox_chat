@@ -30527,12 +30527,14 @@
     "wasSent": "Was sent",
     "sendAgain": "Send again",
     "markNotSent": "Mark not sent",
+    "markHandled": "Mark as handled",
     "confirmSendTitle": "Send this message again?",
     "confirmSendBody": "Do this only after checking the chat. If the first message did arrive, the customer gets it twice.",
     "confirmNotSentTitle": "Mark as not sent?",
     "confirmNotSentBody": "It leaves this list. Send it again from the chat if it is still needed.",
     "confirmNotSentCommentBody": "It leaves this list. If it is still needed, do it again under Instagram comments.",
     "doneSent": "Marked as sent",
+    "doneHandled": "Marked as handled",
     "doneQueued": "Queued to send again",
     "doneCampaign": "Marked not sent. Use Retry failed on the campaign to send it.",
     "doneCleared": "Marked not sent",
@@ -30549,11 +30551,13 @@
       "instagram_comment": "Instagram comment action",
       "crm": "Contact sent to your CRM",
       "voice_field": "Detail heard in an AI call",
+      "voice_action": "Step of an AI call",
       "other": "Message"
     },
     "reasons": {
       "outcome_unknown": "No answer from the provider",
       "stuck_sending": "Sending did not finish",
+      "unfinished": "Did not finish",
       "waiting_approval": "Waiting for approval"
     }
   },
@@ -34049,7 +34053,7 @@
     "actions": {
       "title": "What the AI may do in a call",
       "intro": "All of these are off until an admin turns them on.",
-      "channels": "Real phone calls cannot use these yet. They work in WhatsApp calls. In a browser test, changes are only simulated.",
+      "channels": "Real phone calls cannot use these yet. For now you can only try them in a browser test, where nothing really changes.",
       "reads": "Only looks things up",
       "writes": "Changes something",
       "items": {
@@ -34091,15 +34095,15 @@
         },
         "send_whatsapp": {
           "name": "Send a WhatsApp message",
-          "hint": "Sends the caller a short text they asked for, only within 24 hours of their last message. Links are removed."
+          "hint": "Sends the caller a short text they asked for, only within 24 hours of their last message. Links (https, www) are removed."
         },
         "hand_off": {
           "name": "Hand off to staff",
-          "hint": "Creates a task for staff and pauses automatic replies in the chat. It does not transfer the call."
+          "hint": "Pauses automatic replies in the chat and, if your workspace uses tasks, creates a task for staff. It does not transfer the call."
         }
       },
       "unavailable": "Your plan or workspace does not include this, so the AI cannot use it.",
-      "notPermitted": "Your role has no access to this part of the workspace, so you cannot turn it on.",
+      "notPermitted": "Your role may not change this, so you cannot turn it on.",
       "save": "Save call actions",
       "saved": "Call actions saved",
       "saveFailed": "The call actions could not be saved. Try again.",

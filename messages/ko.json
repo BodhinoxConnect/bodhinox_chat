@@ -30527,12 +30527,14 @@
     "wasSent": "전송됨",
     "sendAgain": "다시 보내기",
     "markNotSent": "전송 안 됨으로 표시",
+    "markHandled": "처리됨으로 표시",
     "confirmSendTitle": "이 메시지를 다시 보낼까요?",
     "confirmSendBody": "채팅을 확인한 후에만 하세요. 첫 메시지가 도착했다면 고객이 두 번 받습니다.",
     "confirmNotSentTitle": "전송 안 됨으로 표시할까요?",
     "confirmNotSentBody": "이 목록에서 사라집니다. 아직 필요하면 채팅에서 다시 보내세요.",
     "confirmNotSentCommentBody": "이 목록에서 사라집니다. 아직 필요하면 Instagram 댓글에서 다시 하세요.",
     "doneSent": "전송됨으로 표시함",
+    "doneHandled": "처리됨으로 표시했습니다",
     "doneQueued": "다시 보내도록 대기열에 넣음",
     "doneCampaign": "전송 안 됨으로 표시함. 캠페인에서 실패 항목 재시도로 보내세요.",
     "doneCleared": "전송 안 됨으로 표시함",
@@ -30549,11 +30551,13 @@
       "instagram_comment": "Instagram 댓글 작업",
       "crm": "CRM으로 보낸 연락처",
       "voice_field": "AI 통화에서 들은 정보",
+      "voice_action": "AI 통화의 한 단계",
       "other": "메시지"
     },
     "reasons": {
       "outcome_unknown": "제공업체 응답 없음",
       "stuck_sending": "전송이 끝나지 않음",
+      "unfinished": "끝나지 않음",
       "waiting_approval": "승인 대기"
     }
   },
@@ -34049,7 +34053,7 @@
     "actions": {
       "title": "통화 중 AI가 할 수 있는 일",
       "intro": "관리자가 켜기 전까지 모두 꺼져 있습니다.",
-      "channels": "실제 전화 통화에서는 아직 사용할 수 없습니다. WhatsApp 통화에서는 작동합니다. 브라우저 테스트에서는 변경을 시뮬레이션만 합니다.",
+      "channels": "실제 전화 통화에서는 아직 사용할 수 없습니다. 지금은 브라우저 테스트에서만 사용해 볼 수 있으며, 실제로 바뀌는 것은 없습니다.",
       "reads": "조회만 함",
       "writes": "내용을 변경함",
       "items": {
@@ -34091,15 +34095,15 @@
         },
         "send_whatsapp": {
           "name": "WhatsApp 메시지 보내기",
-          "hint": "발신자가 요청한 짧은 메시지를 보냅니다. 발신자의 마지막 메시지 후 24시간 이내에만 가능하며 링크는 제거됩니다."
+          "hint": "발신자가 요청한 짧은 메시지를 보냅니다. 발신자의 마지막 메시지 후 24시간 이내에만 가능하며 링크(https, www)는 제거됩니다."
         },
         "hand_off": {
           "name": "직원에게 넘기기",
-          "hint": "직원에게 할 일을 만들고 채팅의 자동 답장을 일시 중지합니다. 통화를 연결해 주지는 않습니다."
+          "hint": "채팅의 자동 답장을 일시 중지하고, 워크스페이스에서 할 일을 사용하면 직원에게 할 일을 만듭니다. 통화를 연결해 주지는 않습니다."
         }
       },
       "unavailable": "요금제나 워크스페이스에 포함되어 있지 않아 AI가 사용할 수 없습니다.",
-      "notPermitted": "내 역할로는 워크스페이스의 이 부분에 접근할 수 없어 켤 수 없습니다.",
+      "notPermitted": "내 역할로는 이 항목을 변경할 수 없어 켤 수 없습니다.",
       "save": "통화 작업 저장",
       "saved": "통화 작업을 저장했습니다",
       "saveFailed": "통화 작업을 저장하지 못했습니다. 다시 시도하세요.",

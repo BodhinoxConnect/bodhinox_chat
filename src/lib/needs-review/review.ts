@@ -7,6 +7,8 @@
 //   - 'unknown' intents, and
 //   - 'dispatching' intents untouched for 10 minutes whose job is not running on a live lease
 //     (the same 10 minutes as crm_ops_stuck_dispatching, which the ops alert counts).
+//   - ca2-b: actions of an AI call left 'started' for 10 minutes (voice_action_runs, kind voice_action). No send: either
+//     choice only closes them.
 // Only keys dispatchOnce wrote (`<account>:<key>`) are listed; other writers of outbound_intents
 // (the Meta catalogue sync) reconcile their own.
 //
@@ -52,12 +54,14 @@ import { queueConfirmedIndiamartFollowupTx } from '@/lib/integrations/indiamart/
 import { queueConfirmedLeadFollowupTx } from '@/lib/meta-ads/lead-followup-queue';
 import { queueConfirmedCodPrepaidOfferTx } from '@/lib/payments/cod-prepaid-rules';
 import { queueConfirmedLinkReminderTx } from '@/lib/payments/link-reminder-queue';
+import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { crmBackfillEnabled } from '@/lib/integrations/crm/config';
 import { queueCrmSyncTx } from '@/lib/integrations/crm/sync-queue';
+import { voiceCallVisibleSql } from '@/lib/voice/call-list';
 import { voiceCaptureEnabled } from '@/lib/voice/flag';
 
-export const NEEDS_REVIEW_KINDS = ['order', 'appointment', 'store_event', 'flow', 'rule', 'campaign', 'scheduled_reply', 'instagram_comment', 'crm', 'voice_field', 'other'] as const;
+export const NEEDS_REVIEW_KINDS = ['order', 'appointment', 'store_event', 'flow', 'rule', 'campaign', 'scheduled_reply', 'instagram_comment', 'crm', 'voice_field', 'voice_action', 'other'] as const;
 export type NeedsReviewKind = (typeof NEEDS_REVIEW_KINDS)[number];
 export const NEEDS_REVIEW_ACTIONS = ['was_sent', 'send_again'] as const;
 export type NeedsReviewAction = (typeof NEEDS_REVIEW_ACTIONS)[number];
@@ -75,15 +79,17 @@ export const isNeedsReviewAction = (value: unknown): value is NeedsReviewAction 
 export interface NeedsReviewItem {
   id: string;
   kind: NeedsReviewKind;
-  /** outcome_unknown: the provider's answer was lost; stuck_sending: the send never finished; waiting_approval: a voice_field. */
-  reason: 'outcome_unknown' | 'stuck_sending' | 'waiting_approval';
+  /** outcome_unknown: the provider's answer was lost; stuck_sending: the send never finished; waiting_approval: a voice_field; unfinished: a voice_action. */
+  reason: 'outcome_unknown' | 'stuck_sending' | 'waiting_approval' | 'unfinished';
   contact: { id: string; name: string | null } | null;
   conversation_id: string | null;
   created_at: string;
   /** Whether "send again" can queue the job that owns it (false: staff send it from the chat). */
   can_send_again: boolean;
-  /** Only for kind voice_field (`id` is the captured field's): the AI call it was heard in. */
+  /** An AI call: where a voice_field was heard (`id` is the captured field's), or where the agent left an action unfinished (kind voice_action, `id` is the run's). */
   call_id?: string;
+  /** Only for kind voice_action: which action, a name of VOICE_CALL_ACTIONS. */
+  voice_action?: string;
 }
 
 export interface NeedsReviewPage {
@@ -113,6 +119,10 @@ const isCallActionSend = (key: string) => key.startsWith('voice-action:');
 /** Its key stays taken and nothing is queued: staff write from the chat. */
 const answeredFromChat = (key: string) => isAiSend(key) || isMissedCallSend(key) || isCallActionSend(key);
 const STUCK_INTERVAL = Prisma.raw(`interval '${STUCK_DISPATCHING_MINUTES} minutes'`);
+const CALL_VISIBLE = Prisma.raw(voiceCallVisibleSql('vc'));
+/** voice_action_runs alias n. */
+const UNFINISHED_RUN = Prisma.sql`n.state = 'started' AND n.updated_at < now() - ${STUCK_INTERVAL} AND NOT EXISTS (SELECT 1 FROM outbound_intents oi
+  WHERE oi.account_id = n.account_id AND oi.idempotency_key = n.account_id::text || ':voice-action:' || n.call_id::text || ':' || n.step)`;
 
 export interface ParsedReviewKey {
   kind: NeedsReviewKind;
@@ -237,8 +247,21 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null, voiceFields
         AND m.appointment_id = r.ref1 AND m.resolved_at IS NOT NULL
         AND m.version::text = substring(r.part3 from '^v([0-9]+)$')
         AND m.kind = CASE r.head WHEN 'appt-fbk' THEN 'feedback' WHEN 'appt-rbk' THEN 'rebook' ELSE r.part4 END))
+    ${kind === null || kind === 'voice_action' ? VOICE_RUN_ROWS(accountId) : Prisma.empty}
     ${voiceFields ? VOICE_FIELD_ROWS(accountId) : Prisma.empty}`;
 }
+
+/**
+ * ca2-b: actions of an AI call that were never finished: the process died and the voice service did not ask again. A WhatsApp text
+ * that has an intent is listed, or settled, by that. The key names the call only for a member who may open it.
+ */
+const VOICE_RUN_ROWS = (accountId: string) => Prisma.sql`UNION ALL
+    SELECT n.id::text, 'voice_action', n.state, n.created_at, 'voice-run:' || CASE WHEN ${CALL_VISIBLE} THEN vc.id::text ELSE '' END || ':' || n.action, NULL::uuid, ct.id::text, ct.name,
+      vc.conversation_id::text
+    FROM voice_action_runs n
+    JOIN voice_calls vc ON vc.account_id = n.account_id AND vc.id = n.call_id
+    LEFT JOIN contacts ct ON ct.account_id = vc.account_id AND ct.id = vc.contact_id
+    WHERE n.account_id = ${accountId}::uuid AND ${UNFINISHED_RUN}`;
 
 /**
  * ca2-a: contact fields heard in AI calls that wait for staff. Not sends: they are approved or rejected at
@@ -296,7 +319,7 @@ export async function listNeedsReview(ctx: ReviewMember, options: { kind?: Needs
       items: rows.map((row) => ({
         id: row.id,
         kind: row.kind,
-        reason: row.kind === 'voice_field' ? 'waiting_approval' : row.status === 'unknown' ? 'outcome_unknown' : 'stuck_sending',
+        reason: row.kind === 'voice_field' ? 'waiting_approval' : row.kind === 'voice_action' ? 'unfinished' : row.status === 'unknown' ? 'outcome_unknown' : 'stuck_sending',
         contact: row.contact_id ? { id: row.contact_id, name: row.contact_name } : null,
         conversation_id: row.conversation_id,
         created_at: new Date(row.created_at).toISOString(),
@@ -304,7 +327,8 @@ export async function listNeedsReview(ctx: ReviewMember, options: { kind?: Needs
         // A missed-call message: its job sends nothing once the call is 30 minutes old.
         can_send_again: row.kind === 'campaign'
           || (row.queueable && row.kind !== 'instagram_comment' && !answeredFromChat(row.k)),
-        ...(row.kind === 'voice_field' ? { call_id: row.k.slice('voice-field:'.length) } : {}),
+        ...(/^voice-(field|run):[^:]/.test(row.k) ? { call_id: row.k.split(':')[1] } : {}),
+        ...(row.kind === 'voice_action' ? { voice_action: row.k.split(':')[2] } : {}),
       })),
       total,
       page,
@@ -356,6 +380,20 @@ async function resolveModuleRecord(tx: TenantTransaction, ctx: TenantContext & {
   }
 }
 
+/** ca2-b: closes an unfinished action of an AI call. Nothing is done again: the call is over. Only the worker writes these rows. */
+async function resolveVoiceRun(accountId: string, userId: string, id: string, action: NeedsReviewAction): Promise<boolean> {
+  return withTenant({ accountId, role: 'owner' }, async (tx) => {
+    const [state, code] = action === 'was_sent' ? ['done', 'marked_done'] : ['refused', 'marked_not_done'];
+    const [run] = await tx.$queryRaw<{ action: string }[]>(Prisma.sql`UPDATE voice_action_runs n
+      SET state = ${state}, code = ${code}, busy_until = NULL, input_hash = NULL
+      WHERE n.account_id = ${accountId}::uuid AND n.id = ${id}::uuid AND ${UNFINISHED_RUN} RETURNING n.action`);
+    if (!run) return false;
+    await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
+      VALUES(${accountId}::uuid, ${userId}::uuid, ${`needs_review.${action}`}, ${id}, ${JSON.stringify({ kind: 'voice_action', voice_action: run.action })}::jsonb)`;
+    return true;
+  }, getWorkerPrisma());
+}
+
 /**
  * Records an admin's decision on one uncertain send. Throws NeedsReviewError not_found (not in this
  * workspace) or not_open (already resolved, or its job is sending right now).
@@ -364,6 +402,7 @@ export async function resolveNeedsReview(ctx: TenantContext & { userId: string }
   Promise<{ id: string; action: NeedsReviewAction; requeued: boolean }> {
   if (!UUID_RE.test(id)) throw new NeedsReviewError('not_found', 404);
   const { accountId, userId } = ctx;
+  if (await resolveVoiceRun(accountId, userId, id, action)) return { id, action, requeued: false };
   return withTenant(ctx, async (tx) => {
     // The lock serialises a double click or two admins: the second sees the row no longer open.
     const [row] = await tx.$queryRaw<{ id: string; status: string; k: string; job_id: string | null }[]>(Prisma.sql`

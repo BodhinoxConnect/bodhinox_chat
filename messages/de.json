@@ -4098,12 +4098,14 @@
     "wasSent": "Wurde gesendet",
     "sendAgain": "Erneut senden",
     "markNotSent": "Als nicht gesendet markieren",
+    "markHandled": "Als erledigt markieren",
     "confirmSendTitle": "Diese Nachricht erneut senden?",
     "confirmSendBody": "Tun Sie das nur, nachdem Sie den Chat geprüft haben. Ist die erste Nachricht doch angekommen, erhält der Kunde sie zweimal.",
     "confirmNotSentTitle": "Als nicht gesendet markieren?",
     "confirmNotSentBody": "Die Nachricht verschwindet aus dieser Liste. Senden Sie sie bei Bedarf aus dem Chat erneut.",
     "confirmNotSentCommentBody": "Die Aktion verschwindet aus dieser Liste. Wiederholen Sie sie bei Bedarf in den Instagram-Kommentaren.",
     "doneSent": "Als gesendet markiert",
+    "doneHandled": "Als erledigt markiert",
     "doneQueued": "Für erneutes Senden eingereiht",
     "doneCampaign": "Als nicht gesendet markiert. Nutzen Sie „Fehlgeschlagene wiederholen“ in der Kampagne, um sie zu senden.",
     "doneCleared": "Als nicht gesendet markiert",
@@ -4120,11 +4122,13 @@
       "instagram_comment": "Instagram-Kommentaraktion",
       "crm": "Kontakt an Ihr CRM gesendet",
       "voice_field": "In einem KI-Anruf gehörte Angabe",
+      "voice_action": "Schritt in einem KI-Anruf",
       "other": "Nachricht"
     },
     "reasons": {
       "outcome_unknown": "Keine Antwort vom Anbieter",
       "stuck_sending": "Das Senden wurde nicht abgeschlossen",
+      "unfinished": "Nicht abgeschlossen",
       "waiting_approval": "Wartet auf Freigabe"
     }
   },
@@ -5923,7 +5927,7 @@
     "actions": {
       "title": "Was die KI in einem Anruf tun darf",
       "intro": "Alles hier ist aus, bis ein Admin es einschaltet.",
-      "channels": "Echte Telefonanrufe können dies noch nicht nutzen. Es funktioniert in WhatsApp-Anrufen. Bei einem Test im Browser werden Änderungen nur simuliert.",
+      "channels": "Echte Telefonanrufe können dies noch nicht nutzen. Vorerst können Sie es nur bei einem Test im Browser ausprobieren, bei dem sich nichts wirklich ändert.",
       "reads": "Sieht nur nach",
       "writes": "Ändert etwas",
       "items": {
@@ -5965,15 +5969,15 @@
         },
         "send_whatsapp": {
           "name": "WhatsApp-Nachricht senden",
-          "hint": "Sendet dem Anrufer einen kurzen Text, um den er gebeten hat, nur innerhalb von 24 Stunden nach seiner letzten Nachricht. Links werden entfernt."
+          "hint": "Sendet dem Anrufer einen kurzen Text, um den er gebeten hat, nur innerhalb von 24 Stunden nach seiner letzten Nachricht. Links (https, www) werden entfernt."
         },
         "hand_off": {
           "name": "An das Team übergeben",
-          "hint": "Erstellt eine Aufgabe für Ihr Team und pausiert automatische Antworten im Chat. Der Anruf wird nicht weitergeleitet."
+          "hint": "Pausiert automatische Antworten im Chat und erstellt eine Aufgabe für Ihr Team, wenn Ihr Workspace Aufgaben nutzt. Der Anruf wird nicht weitergeleitet."
         }
       },
       "unavailable": "Ihr Tarif oder Workspace enthält dies nicht, daher kann die KI es nicht nutzen.",
-      "notPermitted": "Ihre Rolle hat keinen Zugriff auf diesen Teil des Workspace, daher können Sie dies nicht einschalten.",
+      "notPermitted": "Ihre Rolle darf dies nicht ändern, daher können Sie es nicht einschalten.",
       "save": "Anrufaktionen speichern",
       "saved": "Anrufaktionen gespeichert",
       "saveFailed": "Die Anrufaktionen konnten nicht gespeichert werden. Versuchen Sie es erneut.",

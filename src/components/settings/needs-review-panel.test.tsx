@@ -33,6 +33,13 @@ describe('a row of Needs review', () => {
     for (const text of [t.wasSent, t.sendAgain, t.markNotSent]) expect(html).not.toContain(text);
   });
 
+  it('names an unfinished step of an AI call, links to it, and only offers to close it', () => {
+    const html = row({ kind: 'voice_action', reason: 'unfinished', contact: null, can_send_again: false, call_id: 'c1', voice_action: 'hand_off' });
+    for (const text of [t.kinds.voice_action, en.Voice.actions.items.hand_off.name, t.reasons.unfinished, 'href="/inbox/calls/ai/c1"', t.markHandled]) expect(html).toContain(text);
+    for (const text of [t.wasSent, t.sendAgain, t.markNotSent]) expect(html).not.toContain(text);
+    expect(row({ kind: 'voice_action', reason: 'unfinished', voice_action: 'gone_action' })).toContain(t.kinds.voice_action);
+  });
+
   it('links to a contact or a call only when a custom role opens those pages', () => {
     h.closed = ['/contacts', '/inbox/calls'];
     const html = row({ kind: 'voice_field', reason: 'waiting_approval', can_send_again: false, call_id: 'c1' });

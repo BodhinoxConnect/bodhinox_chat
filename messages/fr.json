@@ -4098,12 +4098,14 @@
     "wasSent": "A été envoyé",
     "sendAgain": "Renvoyer",
     "markNotSent": "Marquer comme non envoyé",
+    "markHandled": "Marquer comme traité",
     "confirmSendTitle": "Renvoyer ce message ?",
     "confirmSendBody": "Ne le faites qu’après avoir vérifié la discussion. Si le premier message est bien arrivé, le client le recevra deux fois.",
     "confirmNotSentTitle": "Marquer comme non envoyé ?",
     "confirmNotSentBody": "Il quitte cette liste. Renvoyez-le depuis la discussion s’il est toujours nécessaire.",
     "confirmNotSentCommentBody": "Elle quitte cette liste. Si elle est toujours nécessaire, refaites-la dans les commentaires Instagram.",
     "doneSent": "Marqué comme envoyé",
+    "doneHandled": "Marqué comme traité",
     "doneQueued": "Mis en file pour un nouvel envoi",
     "doneCampaign": "Marqué comme non envoyé. Utilisez Réessayer les échecs dans la campagne pour l’envoyer.",
     "doneCleared": "Marqué comme non envoyé",
@@ -4120,11 +4122,13 @@
       "instagram_comment": "Action sur un commentaire Instagram",
       "crm": "Contact envoyé à votre CRM",
       "voice_field": "Information entendue dans un appel IA",
+      "voice_action": "Étape d’un appel IA",
       "other": "Message"
     },
     "reasons": {
       "outcome_unknown": "Aucune réponse du fournisseur",
       "stuck_sending": "L’envoi ne s’est pas terminé",
+      "unfinished": "Non terminée",
       "waiting_approval": "En attente d’accord"
     }
   },
@@ -5923,7 +5927,7 @@
     "actions": {
       "title": "Ce que l’IA peut faire pendant un appel",
       "intro": "Tout est désactivé tant qu’un administrateur ne l’active pas.",
-      "channels": "Les vrais appels téléphoniques ne peuvent pas encore utiliser ces actions. Elles fonctionnent dans les appels WhatsApp. Lors d’un test dans le navigateur, les changements sont seulement simulés.",
+      "channels": "Les vrais appels téléphoniques ne peuvent pas encore utiliser ces actions. Pour l’instant, vous pouvez seulement les essayer lors d’un test dans le navigateur, où rien ne change vraiment.",
       "reads": "Consulte seulement",
       "writes": "Change quelque chose",
       "items": {
@@ -5965,15 +5969,15 @@
         },
         "send_whatsapp": {
           "name": "Envoyer un message WhatsApp",
-          "hint": "Envoie à l’appelant un court texte qu’il a demandé, seulement dans les 24 heures après son dernier message. Les liens sont retirés."
+          "hint": "Envoie à l’appelant un court texte qu’il a demandé, seulement dans les 24 heures après son dernier message. Les liens (https, www) sont retirés."
         },
         "hand_off": {
           "name": "Passer le relais à l’équipe",
-          "hint": "Crée une tâche pour votre équipe et met en pause les réponses automatiques dans la discussion. L’appel n’est pas transféré."
+          "hint": "Met en pause les réponses automatiques dans la discussion et, si votre espace de travail utilise les tâches, crée une tâche pour votre équipe. L’appel n’est pas transféré."
         }
       },
       "unavailable": "Votre formule ou votre espace de travail n’inclut pas ceci, donc l’IA ne peut pas l’utiliser.",
-      "notPermitted": "Votre rôle n’a pas accès à cette partie de l’espace de travail, donc vous ne pouvez pas l’activer.",
+      "notPermitted": "Votre rôle ne permet pas de modifier ceci, donc vous ne pouvez pas l’activer.",
       "save": "Enregistrer les actions d’appel",
       "saved": "Actions d’appel enregistrées",
       "saveFailed": "Impossible d’enregistrer les actions d’appel. Réessayez.",

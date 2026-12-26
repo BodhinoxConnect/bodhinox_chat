@@ -30527,12 +30527,14 @@
     "wasSent": "Foi enviada",
     "sendAgain": "Enviar de novo",
     "markNotSent": "Marcar não enviada",
+    "markHandled": "Marcar como resolvida",
     "confirmSendTitle": "Enviar esta mensagem de novo?",
     "confirmSendBody": "Faça isso só depois de conferir o chat. Se a primeira mensagem chegou, o cliente a recebe duas vezes.",
     "confirmNotSentTitle": "Marcar como não enviada?",
     "confirmNotSentBody": "Ela sai desta lista. Envie de novo pelo chat se ainda for preciso.",
     "confirmNotSentCommentBody": "Ela sai desta lista. Se ainda for preciso, repita a ação nos comentários do Instagram.",
     "doneSent": "Marcada como enviada",
+    "doneHandled": "Marcada como resolvida",
     "doneQueued": "Na fila para enviar de novo",
     "doneCampaign": "Marcada não enviada. Use Tentar falhas na campanha para enviá-la.",
     "doneCleared": "Marcada não enviada",
@@ -30549,11 +30551,13 @@
       "instagram_comment": "Ação em comentário do Instagram",
       "crm": "Contato enviado ao seu CRM",
       "voice_field": "Dado ouvido em uma chamada com IA",
+      "voice_action": "Etapa de uma chamada com IA",
       "other": "Mensagem"
     },
     "reasons": {
       "outcome_unknown": "Sem resposta do provedor",
       "stuck_sending": "O envio não terminou",
+      "unfinished": "Não terminou",
       "waiting_approval": "Aguardando aprovação"
     }
   },
@@ -34049,7 +34053,7 @@
     "actions": {
       "title": "O que a IA pode fazer em uma chamada",
       "intro": "Tudo isto fica desativado até que um administrador ative.",
-      "channels": "As chamadas telefônicas reais ainda não podem usar isto. Funciona nas chamadas do WhatsApp. Em um teste no navegador, as mudanças são apenas simuladas.",
+      "channels": "As chamadas telefônicas reais ainda não podem usar isto. Por enquanto, você só pode experimentar em um teste no navegador, onde nada muda de verdade.",
       "reads": "Só consulta",
       "writes": "Muda algo",
       "items": {
@@ -34091,15 +34095,15 @@
         },
         "send_whatsapp": {
           "name": "Enviar uma mensagem do WhatsApp",
-          "hint": "Envia a quem ligou um texto curto que a pessoa pediu, somente até 24 horas depois da última mensagem dela. Os links são removidos."
+          "hint": "Envia a quem ligou um texto curto que a pessoa pediu, somente até 24 horas depois da última mensagem dela. Os links (https, www) são removidos."
         },
         "hand_off": {
           "name": "Passar para a equipe",
-          "hint": "Cria uma tarefa para a equipe e pausa as respostas automáticas na conversa. Não transfere a chamada."
+          "hint": "Pausa as respostas automáticas na conversa e, se o seu espaço de trabalho usa tarefas, cria uma tarefa para a equipe. Não transfere a chamada."
         }
       },
       "unavailable": "Seu plano ou espaço de trabalho não inclui isto, então a IA não pode usar.",
-      "notPermitted": "Sua função não tem acesso a esta parte do espaço de trabalho, então você não pode ativar isto.",
+      "notPermitted": "Sua função não pode alterar isto, então você não pode ativar.",
       "save": "Salvar ações da chamada",
       "saved": "Ações da chamada salvas",
       "saveFailed": "Não foi possível salvar as ações da chamada. Tente novamente.",
