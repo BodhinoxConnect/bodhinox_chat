@@ -295,6 +295,14 @@ describe('website chat state (V1.2, WEBCHAT_ENABLED)', () => {
   });
 });
 
+describe('chat delete switch (A01 225)', () => {
+  it('adds chatDelete only while INBOX_CHAT_DELETE_ENABLED is exactly true', async () => {
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, {})).not.toHaveProperty('chatDelete');
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { INBOX_CHAT_DELETE_ENABLED: '1' })).not.toHaveProperty('chatDelete');
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { INBOX_CHAT_DELETE_ENABLED: 'true' })).toMatchObject({ chatDelete: true });
+  });
+});
+
 describe('hide messages switch (v2.4-j)', () => {
   it('adds hideMessages only while HIDE_MESSAGE_ENABLED is exactly true', async () => {
     expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, {})).not.toHaveProperty('hideMessages');

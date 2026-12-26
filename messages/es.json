@@ -1783,6 +1783,20 @@
       "shown": "El mensaje vuelve a ser visible para el equipo",
       "failed": "No se pudo cambiar este mensaje. Inténtalo de nuevo."
     },
+    "chatDelete": {
+      "clear": "Vaciar mensajes",
+      "delete": "Eliminar chat",
+      "clearTitle": "¿Vaciar todos los mensajes?",
+      "clearBody": "Se eliminan todos los mensajes y archivos de este chat para todo tu equipo. Es permanente y no se puede deshacer. El contacto, las notas, las etiquetas, los pedidos, los tickets, las tareas y los pagos se conservan. En WhatsApp e Instagram el cliente conserva su copia. Podrás volver a escribir libremente cuando el cliente envíe un mensaje nuevo. También se eliminan los resúmenes de IA, terminan los chatbots en curso y las automatizaciones en espera de este chat, y puede que se envíe de nuevo un mensaje de bienvenida.",
+      "deleteTitle": "¿Eliminar este chat?",
+      "deleteBody": "El chat se elimina para todo tu equipo con sus mensajes, archivos, notas, etiquetas, recordatorios y respuestas programadas. Es permanente y no se puede deshacer. El contacto, los pedidos, los tickets, las tareas y los pagos se conservan. En WhatsApp e Instagram el cliente conserva su copia. Un mensaje nuevo del cliente abre un chat nuevo. También se eliminan los resúmenes de IA, terminan los chatbots en curso y las automatizaciones en espera de este chat, y puede que se envíe de nuevo un mensaje de bienvenida.",
+      "clearStarted": "Los mensajes se eliminarán en unos minutos.",
+      "deleteStarted": "El chat se eliminará en unos minutos.",
+      "failed": "No ha funcionado. Inténtalo de nuevo.",
+      "clearFailedTitle": "No se pudo vaciar un chat por completo",
+      "deleteFailedTitle": "No se pudo eliminar un chat por completo",
+      "failedBody": "Aún quedan algunos mensajes o archivos. Vuelve a pedirlo en el menú del chat."
+    },
     "chatExport": {
       "title": "Exportar chat",
       "description": "Guarda este chat como archivo.",
@@ -2839,7 +2853,7 @@
       "refused": {
         "phone_conflict": "Estos contactos tienen números de WhatsApp distintos. Un contacto solo puede tener un número.",
         "identity_conflict": "Ambos contactos están en la misma cuenta de Instagram. Desvincula primero una identidad.",
-        "contact_busy": "Hay una automatización o un mensaje en curso para este contacto. Inténtalo en un minuto.",
+        "contact_busy": "Hay una automatización o un mensaje en curso para este contacto, o se está eliminando uno de sus chats. Inténtalo de nuevo en unos minutos.",
         "not_found": "Uno de estos contactos ya no existe.",
         "forbidden": "Solo los administradores y propietarios pueden combinar contactos."
       },

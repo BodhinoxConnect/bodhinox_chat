@@ -1783,6 +1783,20 @@
       "shown": "Nachricht für das Team wieder sichtbar",
       "failed": "Diese Nachricht konnte nicht geändert werden. Versuchen Sie es erneut."
     },
+    "chatDelete": {
+      "clear": "Nachrichten löschen",
+      "delete": "Chat löschen",
+      "clearTitle": "Alle Nachrichten löschen?",
+      "clearBody": "Jede Nachricht und jede Datei in diesem Chat wird für dein ganzes Team gelöscht. Das ist endgültig und kann nicht rückgängig gemacht werden. Kontakt, Notizen, Labels, Bestellungen, Tickets, Aufgaben und Zahlungen bleiben. Auf WhatsApp und Instagram behält der Kunde seine Kopie. Du kannst wieder frei schreiben, sobald der Kunde eine neue Nachricht sendet. Auch KI-Zusammenfassungen werden gelöscht, laufende Chatbots und wartende Automatisierungen in diesem Chat enden, und eine Begrüßungsnachricht wird eventuell erneut gesendet.",
+      "deleteTitle": "Diesen Chat löschen?",
+      "deleteBody": "Der Chat wird für dein ganzes Team gelöscht, mit Nachrichten, Dateien, Notizen, Labels, Erinnerungen und geplanten Antworten. Das ist endgültig und kann nicht rückgängig gemacht werden. Kontakt, Bestellungen, Tickets, Aufgaben und Zahlungen bleiben. Auf WhatsApp und Instagram behält der Kunde seine Kopie. Eine neue Nachricht des Kunden öffnet einen neuen Chat. Auch KI-Zusammenfassungen werden gelöscht, laufende Chatbots und wartende Automatisierungen in diesem Chat enden, und eine Begrüßungsnachricht wird eventuell erneut gesendet.",
+      "clearStarted": "Die Nachrichten werden innerhalb weniger Minuten entfernt.",
+      "deleteStarted": "Der Chat wird innerhalb weniger Minuten gelöscht.",
+      "failed": "Das hat nicht geklappt. Versuche es noch einmal.",
+      "clearFailedTitle": "Ein Chat konnte nicht vollständig geleert werden",
+      "deleteFailedTitle": "Ein Chat konnte nicht vollständig gelöscht werden",
+      "failedBody": "Einige Nachrichten oder Dateien sind noch vorhanden. Starten Sie es im Chat-Menü noch einmal."
+    },
     "chatExport": {
       "title": "Chat exportieren",
       "description": "Speichern Sie diesen Chat als Datei.",
@@ -2839,7 +2853,7 @@
       "refused": {
         "phone_conflict": "Diese Kontakte haben verschiedene WhatsApp-Nummern. Ein Kontakt kann nur eine Nummer haben.",
         "identity_conflict": "Beide Kontakte gehören zum selben Instagram-Konto. Heben Sie zuerst die Verknüpfung einer Identität auf.",
-        "contact_busy": "Für diesen Kontakt läuft gerade eine Automatisierung oder Nachricht. Versuchen Sie es in einer Minute erneut.",
+        "contact_busy": "Für diesen Kontakt läuft gerade eine Automatisierung oder Nachricht, oder einer seiner Chats wird gelöscht. Versuchen Sie es in ein paar Minuten erneut.",
         "not_found": "Einen dieser Kontakte gibt es nicht mehr.",
         "forbidden": "Nur Admins und Inhaber können Kontakte zusammenführen."
       },

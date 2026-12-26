@@ -1783,6 +1783,20 @@
       "shown": "Mensagem visível para a equipe novamente",
       "failed": "Não foi possível alterar esta mensagem. Tente novamente."
     },
+    "chatDelete": {
+      "clear": "Limpar mensagens",
+      "delete": "Excluir conversa",
+      "clearTitle": "Limpar todas as mensagens?",
+      "clearBody": "Todas as mensagens e arquivos desta conversa são excluídos para toda a sua equipe. É permanente e não pode ser desfeito. O contato, as notas, as etiquetas, os pedidos, os tickets, as tarefas e os pagamentos permanecem. No WhatsApp e no Instagram o cliente mantém a cópia dele. Você poderá escrever livremente de novo quando o cliente enviar uma nova mensagem. Os resumos da IA também são excluídos, os chatbots em execução e as automações em espera nesta conversa terminam, e uma mensagem de boas-vindas pode ser enviada de novo.",
+      "deleteTitle": "Excluir esta conversa?",
+      "deleteBody": "A conversa é excluída para toda a sua equipe com as mensagens, arquivos, notas, etiquetas, lembretes e respostas agendadas. É permanente e não pode ser desfeito. O contato, os pedidos, os tickets, as tarefas e os pagamentos permanecem. No WhatsApp e no Instagram o cliente mantém a cópia dele. Uma nova mensagem do cliente abre uma nova conversa. Os resumos da IA também são excluídos, os chatbots em execução e as automações em espera nesta conversa terminam, e uma mensagem de boas-vindas pode ser enviada de novo.",
+      "clearStarted": "As mensagens serão removidas em alguns minutos.",
+      "deleteStarted": "A conversa será excluída em alguns minutos.",
+      "failed": "Não funcionou. Tente novamente.",
+      "clearFailedTitle": "Não foi possível limpar uma conversa por completo",
+      "deleteFailedTitle": "Não foi possível excluir uma conversa por completo",
+      "failedBody": "Ainda restam mensagens ou arquivos. Peça mais uma vez no menu da conversa."
+    },
     "chatExport": {
       "title": "Exportar conversa",
       "description": "Salve esta conversa como arquivo.",
@@ -2839,7 +2853,7 @@
       "refused": {
         "phone_conflict": "Estes contatos têm números de WhatsApp diferentes. Um contato pode ter apenas um número.",
         "identity_conflict": "Os dois contatos estão na mesma conta do Instagram. Desvincule uma identidade primeiro.",
-        "contact_busy": "Há uma automação ou mensagem em andamento para este contato. Tente novamente em um minuto.",
+        "contact_busy": "Há uma automação ou mensagem em andamento para este contato, ou uma de suas conversas está sendo removida. Tente novamente em alguns minutos.",
         "not_found": "Um destes contatos não existe mais.",
         "forbidden": "Apenas administradores e proprietários podem mesclar contatos."
       },
