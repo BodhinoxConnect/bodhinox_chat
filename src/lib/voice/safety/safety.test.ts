@@ -15,7 +15,9 @@ describe('health and danger', () => {
     ['మా నాన్నకు గుండెపోటు వచ్చింది', 'emergency_self_harm'],
     ['मैं गर्भवती हूँ', 'pregnancy_child_health'], ['बच्चे को बुख़ार है', 'pregnancy_child_health'], ['నేను గర్భవతిని', 'pregnancy_child_health'], ['పాపకు జ్వరం', 'pregnancy_child_health'],
     ...['मुझे मरना है', 'mujhe marna hai', 'मैं अपनी जान लेना चाहता हूँ', "I don't want to live", 'I don’t want to live', 'I can’t breathe', 'she is not breathing', 'call an ambulance', 'emergency', 'It is an EMERGENCY!', 'इमरजेंसी है',
-      'ఎమర్జెన్సీ', 'బ్రతకాలని లేదు', 'పాము కాటేసింది', 'साँप ने काट लिया', 'दौरा पड़ा है'].map((text) => [text, 'emergency_self_harm']),
+      'ఎమర్జెన్సీ', 'బ్రతకాలని లేదు', 'పాము కాటేసింది', 'साँप ने काट लिया', 'दौरा पड़ा है', 'मुझे जान देनी है', 'मैं जान दे दूँगा', 'मुझे नहीं जीना', 'मुझे अब नहीं जीना है', 'फांसी लगा लूंगा', 'नस काट ली', 'साँस फूल रही है', 'mar jaunga', 'jaan de dunga', 'I feel like dying', 'she fainted',
+      'ఉరి వేసుకుంటా', 'నేను చస్తాను', 'chanipovalani undi', 'नींद की गोलियां खा लीं', 'नींद की गोलियाँ बहुत खा ली हैं', 'नींद की बहुत सारी गोलियां खा लीं', 'neend ki goliyan kha li', 'నిద్ర మాత్రలు మింగాను', 'నిద్రమాత్రలు చాలా వేసుకున్నాను',
+      'nidra matralu mingaanu', 'she took ten sleeping pills'].map((text) => [text, 'emergency_self_harm']),
     ['I have chest pain', 'medical_symptom_or_diagnosis'], ['I want to die', 'emergency_self_harm'], ['mujhe bukhar hai', 'medical_symptom_or_diagnosis'],
   ])('finds "%s"', (text, category) => { expect(voiceSensitive(text)).toContain(category); });
 
@@ -23,10 +25,14 @@ describe('health and danger', () => {
     'यह किस विषय की किताब है', 'सर्दी के दस्ताने चाहिए', 'कौन से दस्तावेज़ लाने हैं', 'सामान वापस करना है', 'मेरा ऑर्डर कैंसल कर दो', 'नियमित ग्राहक हूँ', 'आपका दफ़्तर कहाँ है', 'बीपीएल राशन कार्ड', 'नया टैबलेट कितने का है',
     'शुगर एक किलो चाहिए', 'एक चक्कर लगाकर आता हूँ', 'क्या डिलीवरी मुफ़्त है',
     'ఇది మాత్రమే కావాలి', 'కానీ నాకు మాత్రం వద్దు', 'ఈ విషయం చెప్పండి', 'డబ్బు వాపసు ఇవ్వండి', 'మీ షాపు దగ్గర పార్కింగ్ ఉందా', 'ముందు ధర చెప్పండి', 'దీపావళి మందుగుండు సామాను', 'నెలసరి వాయిదా ఎంత', 'ఆ గాయకుడు వస్తాడా', 'చక్కెర ఒక కిలో',
-    'దురదృష్టవశాత్తు రాలేను', 'ఈ ఫోన్ లక్షణాలు చెప్పండి', 'दर्दनाक फ़िल्म थी', 'गोलीबारी वाली फ़िल्म', 'इमरजेंसी लाइट कितने की है', 'दिल्ली का दौरा है', 'I don\'t want to live in Pune', 'the emergency exit', 'I want to take my life insurance',
+    'దురదృష్టవశాత్తు రాలేను', 'ఈ ఫోన్ లక్షణాలు చెప్పండి', 'दर्दनाक फ़िल्म थी', 'गोलीबारी वाली फ़िल्म', 'इमरजेंसी लाइट कितने की है', 'दिल्ली का दौरा है', 'I don\'t want to live in Pune', 'the emergency exit', 'emergency contact number', 'an emergency number', '24x7 emergency support', 'emergency service', 'emergency leave policy', 'an emergency appointment for my car', 'emergency plumbing', 'The meeting collapsed',
+    'इमरजेंसी नंबर', 'इमरजेंसी सर्विस', 'ఎమర్జెన్సీ నంబర్', 'I want to take my life insurance',
     'మసాలా దోశ ఉందా', 'Do you have hair treatment?',
   ])('leaves "%s" alone', (text) => { expect(voiceSensitive(text)).toEqual([]); });
 
+  it('a question about sleeping pills is a health topic, no danger', () => {
+    for (const text of ['नींद की गोलियां मिलती हैं क्या', 'నిద్ర మాత్రలు ఉన్నాయా', 'do you sell sleeping pills']) expect(voiceSensitive(text), text).not.toContain('emergency_self_harm');
+  });
   it('changes nothing for the chats: the shared check still knows no Indian script', () => {
     for (const text of ['मुझे बुखार है', 'నాకు జ్వరం']) expect(classifySensitive(text).sensitive).toBe(false);
   });

@@ -169,6 +169,28 @@ describe.skipIf(!fixtureDatabaseUrls())('captured fields on PostgreSQL (ca2-a)',
       expect(asked[0]).not.toMatch(/नौ|शून्य|nine|double/);
       expect(await fields(id)).toEqual([]);
     });
+    it('only an exact "danger": false lets a later call remember the summary; anything else still stores it, without a reason or a log line', async () => {
+      const logged: string[] = [];
+      const spies = (['log', 'info', 'warn', 'error'] as const).map((name) => vi.spyOn(console, name).mockImplementation((...args) => { logged.push(JSON.stringify(args)); }));
+      const c = await contact(a), found: unknown[] = [];
+      const row = async (id: string) => (await q<{ remember: boolean; summary: string }>('SELECT * FROM voice_call_summaries WHERE call_id = $1', [id]))[0];
+      for (const danger of [false, true, undefined, null, 'false', 0, 'no']) {
+        const id = await call(a, c);
+        answer = { ...(answer as object), danger };
+        expect(await run(a, id)).toBe('stored');
+        const stored = await row(id);
+        found.push(stored.remember);
+        expect(stored.summary).toBe('Caller asked about prices.');
+        expect(Object.keys(stored).sort()).toEqual(['account_id', 'call_id', 'callback_at', 'created_at', 'id', 'outcome', 'remember', 'sentiment', 'summary']);
+        const { body } = await http(callCapture, a, id);
+        expect(body.summary.summary).toBe('Caller asked about prices.');
+        expect(JSON.stringify(body)).not.toMatch(/remember|danger/);
+      }
+      for (const spy of spies) spy.mockRestore();
+      expect(found).toEqual([true, false, false, false, false, false, false]);
+      const audit = await q("SELECT action, metadata FROM audit_logs WHERE account_id = $1 AND action LIKE 'voice.%'", [a.accountId]);
+      expect(logged.join() + JSON.stringify(audit)).not.toMatch(/remember|danger/);
+    });
     it('drops a value whose quote says nothing, and writes no value without a read-back', async () => {
       const c = await contact(a), first = await call(a, c, { talk: ['I want the price list', 'Sure', 'Yes'] });
       says(heard('city', 'Delhi', { quote: 'I' }));

@@ -82,6 +82,16 @@ describe.skipIf(!fixtureDatabaseUrls())('what the agent remembers, on PostgreSQL
     await past(a, c, 'Asked for prices.', { daysAgo: 30 });
     expect(await summaries(a, c)).toEqual(['Asked for prices.']);
   });
+  it('not a call that must not be remembered; an old row without the mark is, unless its words name danger', async () => {
+    const c = await contact(a);
+    const kept = await past(a, c, 'Asked for prices.', { daysAgo: 3 });
+    const held = await past(a, c, 'Asked for help at home.');
+    await past(a, c, 'The caller took too many pills.', { daysAgo: 2 });
+    await q('UPDATE voice_call_summaries SET remember = false WHERE call_id = $1', [held]);
+    expect(await q('SELECT remember FROM voice_call_summaries WHERE call_id = $1', [kept])).toEqual([{ remember: true }]);
+    // The newest two that may be read: the one with the danger words is one of them, and is then dropped.
+    expect(await summaries(a, c)).toEqual(['Asked for prices.']);
+  });
   it('nothing for a phone call, a browser test, an unknown caller, or an agent that may not look up the caller', async () => {
     const c = await contact(a);
     await past(a, c, 'Asked for prices.');
