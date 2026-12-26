@@ -1,6 +1,7 @@
 // /api/integrations/commerce-rules — store event → WhatsApp template rules.
 //   GET    ?source=woocommerce|shopify   any member
 //   PUT    { source, event, enabled, templateName, templateLanguage, whatsappConfigId, delayMinutes, variableMap }   admin
+//          and fallback: { rule, optOutInText? } | null, the backup SMS (v2.3-d); left out, the stored one stays. Refused: 400 or 409 { error, code, field }
 //   DELETE ?source=…&event=…             admin
 // Mutations pass the proxy's session origin/CSRF check like every dashboard route.
 
@@ -8,6 +9,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
+import { fallbackErrorResponse } from '@/lib/fallback/save';
 import { withTenant } from '@/lib/db/tenant';
 import {
   CommerceRuleInputError,
@@ -47,7 +49,7 @@ export async function PUT(request: Request) {
     return NextResponse.json({ rule }, { headers: noStore });
   } catch (err) {
     if (err instanceof CommerceRuleInputError) return bad(err.code);
-    return toErrorResponse(err);
+    return fallbackErrorResponse(err) ?? toErrorResponse(err);
   }
 }
 

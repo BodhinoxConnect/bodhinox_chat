@@ -19,6 +19,8 @@ import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import { templateSendRefusal } from '@/lib/whatsapp/template-send-params';
 import { wooCartEnabled } from '@/lib/integrations/woocommerce/cart-config';
 import { formatMoney } from '@/lib/format/money';
+import { backUpSend, type WhatsAppOutcome } from '@/lib/fallback/after-send';
+import { countsAsMarketing } from '@/lib/fallback/rule';
 import { smsCampaignsEnabled, smsLaneKey } from '@/lib/sms/config';
 import type { SmsReasonCode, SmsVariable } from '@/lib/sms/types';
 import { commerceFollowupsEnabled, followupKey, keepNewestSeriesTx, lockSeriesTx, parseFollowups, queueFollowupTx, stoppedWhileUnclear } from './event-followups';
@@ -62,6 +64,9 @@ export { isVariableMap };
  * rule above applies as well (a promotional template counts as MARKETING), and sendSms adds the SMS consent, hours and limits. A WhatsApp
  * number, chat or paused bot plays no part. Reminders 2 and 3 are WhatsApp only: such a rule sends none. An abandoned checkout takes a promotional
  * template only. With SMS_CAMPAIGNS_ENABLED off a waiting notice ends as 'disabled', and SMS_MAX_WAIT_HOURS after it was due as 'sms_too_late'.
+ *
+ * Backup SMS (v2.3-d, lib/fallback): a WhatsApp rule with fallback_rule has one for each message, the reminders included. The event keeps the
+ * result of the WhatsApp message: a refused one stays 'failed', and ends the series, also when its backup goes.
  */
 
 export const COMMERCE_EVENT_JOB = 'commerce.event_send';
@@ -157,6 +162,10 @@ export function resolveTemplateVariables(variableMap: unknown, payload: Commerce
   });
 }
 
+/** For the backup SMS, which is stricter: a template that is not known to be utility counts as marketing too. */
+export const ruleBackupIsMarketing = (event: CommerceEventName, templateCategory: string | null | undefined): boolean =>
+  event === 'checkout_abandoned' || countsAsMarketing(templateCategory);
+
 export function isMarketingSend(event: CommerceEventName, templateCategory: string | null | undefined): boolean {
   return event === 'checkout_abandoned' || (templateCategory ?? '').toUpperCase() === 'MARKETING';
 }
@@ -214,7 +223,7 @@ async function resolveContact(
   return raced ? { ...raced, createdNow: false } : null;
 }
 
-async function templateCategory(tx: TenantTransaction, accountId: string, name: string, language: string | null): Promise<string | null | undefined> {
+export async function templateCategory(tx: TenantTransaction, accountId: string, name: string, language: string | null): Promise<string | null | undefined> {
   const rows = await tx.$queryRaw<{ category: string | null; language: string | null }[]>`
     SELECT category,language FROM message_templates WHERE account_id=${accountId}::uuid AND name=${name}`;
   if (!rows.length) return undefined;
@@ -302,7 +311,7 @@ type EventRow = {
 };
 type RuleRow = {
   enabled: boolean; template_name: string; template_language: string | null; whatsapp_config_id: string | null; variable_map: unknown;
-  delay_minutes: number; followups: unknown; sms_template_id: string | null;
+  delay_minutes: number; followups: unknown; sms_template_id: string | null; fallback_rule: unknown;
 };
 
 /**
@@ -474,7 +483,7 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
     if ((step > 1 && !commerceFollowupsEnabled()) || (event.source === 'woocommerce' && event.event === 'checkout_abandoned' && !wooCartEnabled()))
       return { kind: 'skip', reason: 'disabled' };
     const [saved] = await tx.$queryRaw<RuleRow[]>`
-      SELECT enabled,template_name,template_language,whatsapp_config_id,variable_map,delay_minutes,followups,sms_template_id FROM commerce_event_rules
+      SELECT enabled,template_name,template_language,whatsapp_config_id,variable_map,delay_minutes,followups,sms_template_id,fallback_rule FROM commerce_event_rules
       WHERE account_id=${accountId}::uuid AND source=${event.source} AND event=${event.event}`;
     if (!saved?.enabled) return { kind: 'skip', reason: 'rule_disabled' };
     if (step > 1 && saved.sms_template_id) return { kind: 'skip', reason: 'rule_disabled' };
@@ -620,8 +629,11 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
     bodyValuesOnly: true,
     ...(orderNotice ? { orderNotice: true as const } : {}),
   }));
+  const backUp = (outcome: WhatsAppOutcome) => backUpSend({ accountId, kind: 'store_rule', sourceKey: intentKey, sourceId: eventId, contactId }, outcome,
+    async () => ({ stored: rule.fallback_rule, marketing: ruleBackupIsMarketing(event.event, category), lookup: () => (v) => (v.type === 'field' ? String(event.payload?.[v.value] ?? '') : '') }));
   try {
-    await dispatchOnce(accountId, intentKey, watched.send);
+    const sent = await dispatchOnce(accountId, intentKey, watched.send);
+    await backUp({ messageId: sent?.whatsapp_message_id });
   } catch (error) {
     await releaseUnsent(accountId, intentKey, error, watched.stopped());
     if (error instanceof UncertainDispatchError) {
@@ -629,8 +641,10 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
       await settle('scheduled', 'outcome_unknown');
       throw error;
     }
-    if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500)
+    if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) {
+      await backUp({ error });
       return settle('failed', 'provider_rejected');
+    }
     if (isConsentSuppressed(error)) return settle('skipped', 'contact_opted_out');
     throw error;
   }
