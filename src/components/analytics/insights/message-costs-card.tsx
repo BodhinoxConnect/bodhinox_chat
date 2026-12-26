@@ -27,6 +27,7 @@ export function useCostCategoryName() {
 /** `query`: the header's range. */
 export function MessageCostsCard({ query }: { query: string }) {
   const t = useTranslations('Analytics.messageCosts');
+  const ts = useTranslations('Analytics.spend');
   const format = useFormatter();
   const locale = useLocale();
   const report = useReport<{ range: { startDay: string }; costs: MessageCostSummary }>('message-costs', query, true, true);
@@ -50,6 +51,7 @@ export function MessageCostsCard({ query }: { query: string }) {
       {costs && (
         <div className="space-y-3 text-sm" data-testid="message-costs-card">
           {from && <p className="text-xs font-medium text-muted-foreground">{t('figuresFrom', { date: format.dateTime(new Date(`${from}T00:00:00Z`), { dateStyle: 'medium', timeZone: 'UTC' }) })}</p>}
+          {costs.missingDays ? <p className="text-xs font-medium text-muted-foreground">{ts('unread', { count: costs.missingDays })}</p> : null}
           <div className="flex flex-wrap gap-6">
             {costs.totals.map((total) => (
               <div key={total.currency ?? 'none'}>

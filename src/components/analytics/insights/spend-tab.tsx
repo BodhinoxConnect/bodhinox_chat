@@ -130,11 +130,13 @@ export function SpendTab() {
     </Button>
   );
 
+  // A day whose figures are incomplete is named once, not again for its split.
+  const splitOnly = s ? s.numbersIncompleteDays.filter((day) => !s.incompleteDays.includes(day)) : [];
   const notes = s ? [
     s.noAmounts && t('partner'),
     s.unreadDays > 0 && t('unread', { count: s.unreadDays }),
     s.incompleteDays.length > 0 && t('cutOff', { days: named(s.incompleteDays) }),
-    s.numbersIncompleteDays.length > 0 && t('numbersCutOff', { days: named(s.numbersIncompleteDays) }),
+    splitOnly.length > 0 && t('numbersCutOff', { days: named(splitOnly) }),
     s.numbersUnreadDays > 0 && t('numbersUnread', { count: s.numbersUnreadDays }),
     s.ownNumbersOnly && t('ownNumbers'),
   ].filter((note): note is string => Boolean(note)) : [];

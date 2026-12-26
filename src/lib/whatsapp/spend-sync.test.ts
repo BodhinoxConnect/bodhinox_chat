@@ -2,7 +2,7 @@
 // What is stored: src/lib/analytics/whatsapp-spend.integration.test.ts.
 import { describe, expect, it } from 'vitest';
 import type { AnalyticsPage } from './message-cost-sync';
-import { scopeOf, spendPoints, spendUrl, weeksOf, type HeldElsewhere, type OwnNumber } from './spend-sync';
+import { lastEndedDay, notSmaller, scopeOf, spendPoints, spendUrl, weeksOf, type HeldElsewhere, type OwnNumber } from './spend-sync';
 
 const at = (iso: string) => Date.parse(iso) / 1000;
 const point = (start: string, end: string, extra: Record<string, unknown> = {}) =>
@@ -52,6 +52,26 @@ describe('the days of an answer', () => {
   });
 });
 
+describe('a day', () => {
+  it('has ended when it is over in every zone from UTC-10 on', () => {
+    expect(['2026-12-16T09:59:59Z', '2026-12-16T10:00:00Z'].map((now) => lastEndedDay(Date.parse(now)))).toEqual(['2026-12-14', '2026-12-15']);
+  });
+
+  it('is replaced by an answer that was cut off only when it does not get smaller', () => {
+    const row = (volume: number, cost: number | null) => ({ day: '2026-12-01', volume, cost });
+    const may = (rows: ReturnType<typeof row>[], was: { volume: number; cost: number | null } | null, currency = 'INR') =>
+      notSmaller(rows, currency, was ? [{ day: '2026-12-01', currency: 'INR', ...was }] : []).length === 1;
+    expect(may([row(1, 1)], null)).toBe(true);
+    expect(may([row(4, 4), row(6, 6)], { volume: 10, cost: 10 })).toBe(true);
+    expect(may([row(4, 4), row(5, 6)], { volume: 10, cost: 10 })).toBe(false);
+    expect(may([row(12, 9)], { volume: 10, cost: 10 })).toBe(false);
+    // An amount that is missing now, or in another currency, is not as much.
+    expect(may([row(12, null)], { volume: 10, cost: 10 })).toBe(false);
+    expect(may([row(12, 12)], { volume: 10, cost: 10 }, 'USD')).toBe(false);
+    expect(may([row(12, null)], { volume: 10, cost: null })).toBe(true);
+  });
+});
+
 describe('whose number a figure belongs to', () => {
   const own = (extra: Partial<OwnNumber> = {}): OwnNumber =>
     ({ id: 'n1', phone_number_id: '500', digits: '911', connected: true, addedFrom: '2026-12-05', addedTo: '2026-12-05', since: '2026-12-05', ...extra });
@@ -80,6 +100,12 @@ describe('whose number a figure belongs to', () => {
     expect(['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03'].map((day) => who([left], '911', day, held))).toEqual(['n1', undefined, undefined, null]);
     // Removed there too: who had it since then is not known.
     expect(who([left], '911', '2026-12-03', { 500: { first: '2026-12-01', since: null } })).toBeUndefined();
+  });
+
+  it('stops counting after it was removed here, also when the day it was connected there has moved', () => {
+    const left = own({ connected: false, since: null, addedFrom: '2026-10-01', addedTo: '2026-10-02', gone: '2026-12-02' });
+    const held = { 500: { first: '2026-12-01', since: '2026-12-20' } };
+    expect(['2026-11-30', '2026-12-02', '2026-12-03', '2026-12-19'].map((day) => who([left], '911', day, held))).toEqual(['n1', undefined, null, null]);
   });
 
   it('does not know the days between when a number went and came back', () => {

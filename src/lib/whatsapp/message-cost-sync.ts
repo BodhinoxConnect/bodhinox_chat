@@ -155,8 +155,8 @@ export async function storeMessageCosts(accountId: string, wabaId: string, curre
   return withTenant({ accountId, role: 'owner' }, (tx) => insertMessageCosts(tx, accountId, wabaId, currency, rows), getWorkerPrisma());
 }
 
-/** The upsert itself, inside the caller's worker transaction. `raiseOnly`: a stored volume or amount never gets smaller. */
-export function insertMessageCosts(tx: TenantTransaction, accountId: string, wabaId: string, currency: string | null, rows: MessageCostRow[], raiseOnly = false): Promise<number> {
+/** The upsert itself, inside the caller's worker transaction. */
+export function insertMessageCosts(tx: TenantTransaction, accountId: string, wabaId: string, currency: string | null, rows: MessageCostRow[]): Promise<number> {
   return tx.$executeRaw`
     INSERT INTO whatsapp_message_costs AS t (account_id, waba_id, day, category, pricing_type, country, volume, cost, currency)
     SELECT ${accountId}::uuid, ${wabaId}, x.day, x.category, x.pricing_type, x.country, x.volume, x.cost, ${currency}
@@ -164,8 +164,7 @@ export function insertMessageCosts(tx: TenantTransaction, accountId: string, wab
       day: r.day, category: r.category, pricing_type: r.pricingType, country: r.country, volume: r.volume, cost: r.cost,
     })))}::jsonb) AS x(day date, category text, pricing_type text, country text, volume bigint, cost numeric)
     ON CONFLICT (account_id, waba_id, day, category, pricing_type, country) DO UPDATE SET
-      volume = EXCLUDED.volume, cost = EXCLUDED.cost, currency = EXCLUDED.currency, synced_at = now()
-    WHERE NOT ${raiseOnly} OR (EXCLUDED.volume >= t.volume AND (t.cost IS NULL OR (EXCLUDED.cost >= t.cost AND EXCLUDED.currency IS NOT DISTINCT FROM t.currency)))`;
+      volume = EXCLUDED.volume, cost = EXCLUDED.cost, currency = EXCLUDED.currency, synced_at = now()`;
 }
 
 /** The workspace's numbers, and one connected number with a token per WABA (default number's WABA first). */

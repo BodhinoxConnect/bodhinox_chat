@@ -43,12 +43,16 @@ describe('campaign results', () => {
 });
 
 describe('message costs', () => {
-  const card = (firstDay: string | null) => {
-    h.reports = { 'message-costs': { range, costs: { categories: [], totals: [], free: { customerService: 0, entryPoint: 0, other: 0 }, syncedAt: null, firstDay, billingUrl: 'https://x.test' } } };
+  const card = (firstDay: string | null, missingDays?: number) => {
+    h.reports = { 'message-costs': { range, costs: { categories: [], totals: [], free: { customerService: 0, entryPoint: 0, other: 0 }, syncedAt: null, firstDay, missingDays, billingUrl: 'https://x.test' } } };
     return render('owner', <MessageCostsCard query="" />);
   };
   it('says from which day Meta figures are stored when the period starts earlier', () => {
     expect(card('2026-10-12')).toContain('Meta figures from Oct 12, 2026');
     for (const day of ['2026-10-01', '2026-09-20', null]) expect(card(day)).not.toContain('Meta figures from');
+  });
+  it('says how many days are not in the figures, and only then', () => {
+    expect(card(null, 4)).toContain('4 days of this period have no figures here.');
+    expect(card(null)).not.toContain('no figures here');
   });
 });

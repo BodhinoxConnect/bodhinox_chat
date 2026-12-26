@@ -22614,7 +22614,7 @@
       "unpriced": "{count, plural, other {금액이 없는 메시지 #개}}",
       "partner": "파트너를 통해 청구되는 계정에는 Meta가 금액을 제공하지 않습니다. 메시지 수만 표시됩니다.",
       "unread": "{count, plural, other {이 기간 중 #일은 여기에 수치가 없습니다.}} 이전 날짜는 최대 1년 전까지 한 달씩 추가됩니다.",
-      "cutOff": "다음 날짜는 Meta의 응답이 잘려 수치가 실제보다 낮습니다: {days}",
+      "cutOff": "다음 날짜는 Meta의 수치가 완전하지 않아 정확하지 않을 수 있습니다: {days}",
       "numbersCutOff": "다음 날짜는 번호별 구분이 완전하지 않습니다: {days}",
       "numbersUnread": "{count, plural, other {#일은 아직 번호별로 나뉘지 않았습니다.}} 해당 메시지는 \"번호 없음\"에 있습니다.",
       "ownNumbers": "WhatsApp 계정 전체가 아니라 이 워크스페이스의 번호만 집계합니다.",
