@@ -26897,7 +26897,8 @@
       "tabs": {
         "label": "Mostrar",
         "calls": "Chamadas",
-        "lines": "Linhas"
+        "lines": "Linhas",
+        "complaints": "Reclamações"
       },
       "numberPrice": {
         "title": "Aluguel de um número de telefone",
@@ -27135,6 +27136,119 @@
           "failed": "Não há certeza de que isto foi salvo. Feche esta janela e olhe a lista antes de tentar de novo."
         },
         "rejectApproved": "Esta solicitação foi aprovada, então pode já haver um número alugado para ela na Plivo. Verifique lá primeiro: um número alugado custa dinheiro até ser devolvido."
+      },
+      "complaints": {
+        "intro": "Reclamações sobre chamadas telefônicas com IA, de todos os espaços de trabalho. A reclamação aberta mais antiga aparece primeiro. Os números de telefone nunca são mostrados aqui.",
+        "title": "Reclamações",
+        "loadFailed": "Não foi possível carregar as reclamações.",
+        "empty": "Ainda não há reclamações.",
+        "switchedOff": "As linhas telefônicas de outros espaços de trabalho estão desativadas neste servidor. Mesmo assim, você pode registrar e encerrar reclamações aqui.",
+        "open": "Abertas",
+        "closed": "Encerradas",
+        "byStaff": "Registrada por nós",
+        "byWorkspace": "Registrada pelo espaço de trabalho",
+        "hasCall": "com a chamada",
+        "age": "{count, plural, =0 {Menos de um dia} one {# dia} other {# dias}}",
+        "shown": "Mostrando {from}-{to} de {total}",
+        "pages": {
+          "nav": "Páginas de reclamações",
+          "previous": "Página anterior",
+          "next": "Próxima página",
+          "page": "Página {page}"
+        },
+        "columns": {
+          "workspace": "Espaço de trabalho",
+          "kind": "Reclamação",
+          "source": "Origem",
+          "received": "Recebida",
+          "state": "Estado"
+        },
+        "kinds": {
+          "unwanted_call": "Chamada indesejada",
+          "ai_not_said": "A chamada não informou que era uma IA",
+          "wrong_information": "Informação errada",
+          "privacy": "Privacidade",
+          "other": "Outra coisa"
+        },
+        "sources": {
+          "caller": "A pessoa da chamada",
+          "operator": "Operadora de telefonia",
+          "authority": "Autoridade",
+          "other": "Outra pessoa"
+        },
+        "results": {
+          "solved": "Resolvida",
+          "not_ours": "Não é sobre nossas chamadas",
+          "not_true": "Não procede"
+        },
+        "actions": {
+          "record": "Registrar reclamação",
+          "allow_number": "Remover um número da lista",
+          "close": "Encerrar"
+        },
+        "dialogs": {
+          "record": {
+            "title": "Registrar uma reclamação",
+            "help": "Para uma reclamação que chegou até nós sobre uma chamada de IA de um espaço de trabalho.",
+            "confirm": "Registrar reclamação"
+          },
+          "allow_number": {
+            "title": "Remover um número da lista de não ligar",
+            "help": "O agente de IA deste espaço de trabalho poderá voltar a ligar para este número.",
+            "confirm": "Remover número"
+          },
+          "close": {
+            "title": "Encerrar esta reclamação",
+            "help": "Uma reclamação encerrada não pode ser reaberta, e o resultado não pode ser alterado.",
+            "confirm": "Encerrar reclamação"
+          }
+        },
+        "askedInWriting": "Faça isso somente quando a pessoa tiver pedido por escrito. Um pedido do espaço de trabalho não basta. Verifique se a pessoa não pediu novamente, desde então, para não ser incomodada.",
+        "workspace": {
+          "label": "Espaço de trabalho",
+          "hint": "Nome, nome do link, e-mail do proprietário ou ID do espaço de trabalho. Pesquise e depois escolha o espaço de trabalho.",
+          "search": "Pesquisar",
+          "searching": "Pesquisando...",
+          "choose": "Escolha o espaço de trabalho",
+          "none": "Nenhum espaço de trabalho encontrado.",
+          "found": "{count, plural, one {# espaço de trabalho encontrado. Escolha-o abaixo.} other {# espaços de trabalho encontrados. Escolha um abaixo.}}",
+          "more": "Os primeiros {count} espaços de trabalho são mostrados. Digite mais para encontrar outro.",
+          "failed": "Não foi possível pesquisar espaços de trabalho. Tente novamente."
+        },
+        "fields": {
+          "kind": "Sobre o que é a reclamação",
+          "source": "Quem reclamou",
+          "result": "Resultado",
+          "choose": "Escolher",
+          "phone": "Número de telefone",
+          "phoneOptional": "Número de telefone (opcional)",
+          "phoneHint": "Digite primeiro o código do país, com + e sem (0).",
+          "phoneListed": "O número entra na lista de não ligar deste espaço de trabalho, e somente nós podemos removê-lo. Deixe em branco se a reclamação não citar nenhum número.",
+          "reasonHint": "Nenhum número de telefone, nem em parte."
+        },
+        "cancel": "Cancelar",
+        "saved": {
+          "record": "A reclamação foi registrada. Nenhum número foi informado, então nada foi adicionado à lista de não ligar.",
+          "recordWithNumber": "A reclamação foi registrada, e o número está na lista de não ligar do espaço de trabalho.",
+          "allow_number": "O número saiu da lista de não ligar do espaço de trabalho.",
+          "allow_numberUnchanged": "Nada foi alterado: este número não estava na lista de não ligar deste espaço de trabalho. Verifique o número e o espaço de trabalho.",
+          "close": "A reclamação está encerrada.",
+          "closeUnchanged": "Nada foi alterado: esta reclamação já estava encerrada com este resultado."
+        },
+        "errors": {
+          "invalid": "Verifique o que você preencheu.",
+          "reason_required": "Informe um motivo de 10 a 500 caracteres.",
+          "reason_has_number": "O motivo contém o número de telefone. Remova-o: o motivo fica no registro de auditoria.",
+          "invalid_phone": "Este não é um número de telefone completo. Digite primeiro o código do país, com + e sem (0), e confira os dígitos.",
+          "unknown_account": "Este espaço de trabalho não existe mais.",
+          "unknown_voice_complaint": "Esta reclamação não existe mais.",
+          "voice_complaint_closed": "Outra pessoa já encerrou esta reclamação com outro resultado. Feche esta janela para vê-lo.",
+          "try_again": "Outra pessoa alterou isto no mesmo momento. Nada foi salvo. Tente de novo.",
+          "rate_limited": "Muitas alterações. Nada foi salvo. Espere um minuto e tente novamente.",
+          "mfa_step_up_required": "Nada foi salvo porque você não confirmou seu login. Tente novamente e confirme.",
+          "failed": "Não há certeza de que isto foi salvo. Feche esta janela e veja a lista antes de tentar novamente: enviar duas vezes registra duas reclamações.",
+          "failedSafe": "Não há certeza de que isto foi salvo. Você pode tentar novamente sem risco."
+        }
       }
     },
     "shopDomains": {
@@ -34604,6 +34718,14 @@
           "080": "Bengaluru (080)"
         },
         "areaHint": "Não podemos prometer um número desta área.",
+        "sector": "Esta empresa atua em algum destes setores: empréstimos ou cobrança de dívidas, seguros, investimentos ou corretagem?",
+        "sectors": {
+          "no": "Não",
+          "yes": "Sim"
+        },
+        "sectorRequired": "Responda a esta pergunta para continuar.",
+        "sectorRefused": "Ainda não podemos conectar um número para empresas desses setores. Nada foi enviado nem salvo.",
+        "sectorMissing": "Esta solicitação foi enviada antes de perguntarmos sobre o setor da sua empresa, por isso o número dela não pode ser ativado. Retire a solicitação e peça novamente.",
         "ack": "Este número só recebe chamadas e depende da internet. Não é uma linha de emergência. Mantenha outro telefone para chamadas de emergência ao 112.",
         "required": "Preencha este campo.",
         "ackRequired": "Leia isto e marque a caixa para continuar.",
@@ -34653,6 +34775,113 @@
         "ownerOnly": "Somente o proprietário do espaço de trabalho pode devolver este número.",
         "ownerOnlyKeep": "Somente o proprietário do espaço de trabalho pode manter este número.",
         "last4_mismatch": "Estes não são os últimos 4 dígitos deste número."
+      }
+    },
+    "rules": {
+      "loading": "Carregando a lista",
+      "choose": "Escolher",
+      "pages": {
+        "summary": "{from} a {to} de {total}",
+        "previous": "Página anterior",
+        "next": "Próxima página",
+        "page": "Página {n}"
+      },
+      "terms": {
+        "title": "Termos das chamadas com IA",
+        "open": "A versão {version} ainda não foi aceita.",
+        "why": "Um número novo ou pausado só é ativado depois que o proprietário do espaço de trabalho aceitar estes termos. Uma nova versão precisa ser aceita novamente. Os números que estão ativos agora continuam.",
+        "accepted": "A versão {version} foi aceita em {date}.",
+        "read": "Ler os termos (abre em uma nova aba)",
+        "accept": "Li os termos e os aceito",
+        "ownerOnly": "Somente o proprietário do espaço de trabalho pode aceitá-los.",
+        "done": "Termos aceitos",
+        "changed": "Há uma nova versão dos termos. Leia antes de aceitar."
+      },
+      "dnc": {
+        "title": "Lista de não ligar",
+        "help": "A IA nunca deve ligar para estes números. Quando essas pessoas ligam para você, a IA continua atendendo. Os números de contatos excluídos continuam bloqueados, mas não são mostrados e não podem ser removidos aqui.",
+        "phone": "Número a adicionar",
+        "hint": "Com + e o código do país, por exemplo <n>+91 98765 43210</n>. Um número que já está na lista não é mostrado duas vezes.",
+        "add": "Adicionar número",
+        "added": "O número está na lista",
+        "empty": "Nenhum número é mostrado na lista.",
+        "sources": {
+          "voice": "Quem ligou pediu isso em uma chamada, {date}",
+          "key": "Quem ligou pressionou 9 em uma chamada, {date}",
+          "staff": "Adicionado por um membro deste espaço de trabalho, {date}",
+          "complaint": "Adicionado após uma reclamação, {date}"
+        },
+        "fromComplaint": "Somente nossa equipe de suporte pode remover este número, porque a pessoa reclamou.",
+        "remove": "Remover",
+        "removeNumber": "Remover {number}",
+        "removeTitle": "Remover este número da lista?",
+        "removeBody": "Faça isso somente quando a pessoa tiver pedido para receber ligações novamente. Depois disso, a IA poderá ligar para este número.",
+        "removeConfirm": "A pessoa pediu, remover",
+        "removed": "O número saiu da lista",
+        "errors": {
+          "invalid_phone": "Digite o número completo com + e o código do país.",
+          "from_complaint": "Este número veio de uma reclamação. Somente nossa equipe de suporte pode removê-lo.",
+          "not_found": "Este número já tinha sido removido. A lista foi carregada novamente."
+        }
+      },
+      "complaints": {
+        "title": "Reclamações sobre chamadas de IA",
+        "help": "Anote toda reclamação sobre uma chamada de IA. Para colocar quem ligou na lista de não ligar ao mesmo tempo, registre-a na página da chamada.",
+        "record": "Registrar reclamação",
+        "save": "Salvar reclamação",
+        "recorded": "Reclamação registrada",
+        "cancel": "Cancelar",
+        "empty": "Nenhuma reclamação registrada.",
+        "kind": "Sobre o que é?",
+        "kindRequired": "Escolha sobre o que é a reclamação.",
+        "kinds": {
+          "unwanted_call": "Chamada indesejada",
+          "ai_not_said": "Não foi dito que é uma IA falando",
+          "wrong_information": "Informação errada",
+          "privacy": "Privacidade",
+          "other": "Outra coisa"
+        },
+        "source": "Quem reclamou?",
+        "sources": {
+          "caller": "Quem ligou",
+          "operator": "Uma operadora de telefonia",
+          "authority": "Uma autoridade",
+          "other": "Outra pessoa"
+        },
+        "alsoListed": "O número desta chamada também entra na lista de não ligar.",
+        "notListed": "Isto não coloca nenhum número na lista de não ligar. Adicione você o número à lista.",
+        "states": {
+          "open": "Aberta",
+          "closed": "Encerrada"
+        },
+        "from": "{source}, {date}",
+        "byStaff": "Nossa equipe de suporte registrou esta reclamação e vai encerrá-la.",
+        "close": "Encerrar reclamação",
+        "closeHint": "Uma reclamação encerrada não pode ser reaberta.",
+        "result": "Como terminou?",
+        "results": {
+          "solved": "Resolvida",
+          "not_ours": "Não é sobre nossas chamadas",
+          "not_true": "Não procede"
+        },
+        "closedAs": "{result}, encerrada em {date}",
+        "closed": "Reclamação encerrada",
+        "errors": {
+          "complaint_closed": "Esta reclamação já estava encerrada. A lista foi carregada novamente.",
+          "complaint_by_staff": "Nossa equipe de suporte registrou esta reclamação. Somente ela pode encerrá-la."
+        }
+      },
+      "call": {
+        "title": "Não ligar, reclamações",
+        "listed": "Na lista de não ligar",
+        "hint": "Se esta pessoa não quiser mais chamadas de IA, coloque o número na lista de não ligar. Somente um administrador pode removê-lo depois.",
+        "add": "Não ligar para este número",
+        "added": "O número está na lista de não ligar",
+        "listedContact": "O número que este contato tem agora está na lista. Se ele foi alterado depois da chamada, um administrador pode adicionar o antigo nas configurações de chamadas.",
+        "errors": {
+          "no_number": "Não há número para colocar na lista de não ligar: ele está oculto ou é curto demais.",
+          "list_busy": "A lista está em uso agora. Tente novamente."
+        }
       }
     },
     "words": {
