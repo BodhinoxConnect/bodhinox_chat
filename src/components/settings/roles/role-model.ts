@@ -97,19 +97,25 @@ export const opensNoPage = (role: Pick<RoleDraft, 'base_role' | 'access'>): bool
 export const chatsNeedContacts = (role: Pick<RoleDraft, 'base_role' | 'access'>): boolean =>
   levelOf(role, 'chats') !== 'none' && levelOf(role, 'contacts') === 'none';
 
-/** What a change does to the members who have the role; a feature is named only where its area keeps its level. */
+/** What a change does to the members who have the role. A lost feature is not named when its area is named as lost or lowered, a new one not when its area is raised. */
 export function roleChange(before: RoleDraft, after: RoleDraft, view: PermissionsView) {
   const rank = (role: RoleDraft, area: Area) => LEVELS.indexOf(levelOf(role, area));
-  const same = (area: Area) => rank(before, area) === rank(after, area);
+  const areaOf = (feature: PermissionsView['permissions'][number]) => FEATURE_AREAS[feature.key as FeaturePermission];
+  /** On in `from` and off in `to`, without an area whose level explains it. */
   const features = (from: RoleDraft, to: RoleDraft) => view.permissions
-    .filter((feature) => same(FEATURE_AREAS[feature.key as FeaturePermission]) && featureOn(from, feature, view) && !featureOn(to, feature, view))
+    .filter((feature) => rank(to, areaOf(feature)) >= rank(from, areaOf(feature)) && featureOn(from, feature, view) && !featureOn(to, feature, view))
     .map(({ key }) => key);
   return {
-    lost: AREAS.filter((area) => !same(area) && rank(after, area) === 0),
+    lost: AREAS.filter((area) => rank(after, area) === 0 && rank(before, area) > 0),
     lowered: AREAS.filter((area) => rank(after, area) > 0 && rank(after, area) < rank(before, area)),
     raised: AREAS.filter((area) => rank(after, area) > rank(before, area)),
     featuresLost: features(before, after),
     featuresGained: features(after, before),
+    /** A feature taken away by hand whose level is now too low: the server does not keep that choice (custom-role-store.ts view()). */
+    forgets: view.permissions.some((feature) => {
+      const level = levelOf(after, areaOf(feature));
+      return after.restricted.includes(feature.key) && (level === 'none' || !hasMinRole(level, feature.minimum_role));
+    }),
   };
 }
 

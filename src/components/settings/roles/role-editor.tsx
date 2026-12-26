@@ -55,6 +55,8 @@ export function RoleEditor({ start, role, view, limit, isOwner, onClose, onSaved
   const [gone, setGone] = useState(false);
   // The change the person already said yes to: after a refusal the same change does not ask again.
   const agreed = useRef<string | null>(null);
+  // A second press before the first one is done sends nothing: `saving` only counts from the next render on.
+  const busy = useRef(false);
 
   const id = gone ? undefined : role?.id;
   const members = id ? role!.members : 0;
@@ -71,20 +73,25 @@ export function RoleEditor({ start, role, view, limit, isOwner, onClose, onSaved
 
   const save = async (event?: FormEvent) => {
     event?.preventDefault();
-    if (saving) return;
+    if (busy.current) return;
+    busy.current = true;
+    try { await send(); } finally { busy.current = false; }
+  };
+  const send = async () => {
     if (!draft.name.trim()) return setError('name_empty');
     if (chatsNeedContacts(draft)) return setError('chats_need_contacts');
     if (id && !dirty) return onClose();
     const body = roleBody(draft, !id);
     const change = JSON.stringify([body.access, body.restricted]);
     if (members > 0 && agreed.current !== change) {
-      const { lost, lowered, raised, featuresLost, featuresGained } = roleChange(start, draft, view);
+      const { lost, lowered, raised, featuresLost, featuresGained, forgets } = roleChange(start, draft, view);
       const lines = [
         lost.length > 0 && t('confirm.lost', { count: members, areas: areas(lost) }),
         lowered.length > 0 && t('confirm.lowered', { count: members, areas: areas(lowered) }),
         featuresLost.length > 0 && t('confirm.featuresLost', { count: members, features: features(featuresLost) }),
         raised.length > 0 && t('confirm.raised', { count: members, areas: areas(raised) }),
         featuresGained.length > 0 && t('confirm.featuresGained', { count: members, features: features(featuresGained) }),
+        forgets && t('confirm.forgets'),
       ].filter((line) => line !== false);
       const yes = await confirm({
         title: t('confirm.title', { name: start.name }),

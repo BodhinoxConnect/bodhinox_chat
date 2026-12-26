@@ -216,6 +216,41 @@ describe('the role editor', () => {
     expect(text(find(draw(RoleEditor, none), 'p', (x) => x.role === 'status')!.props.children)).toBe('This role opens no page. You can still save it.');
   });
 
+  it('names what a mixed change gives and takes away', async () => {
+    const start = role({ base_role: 'admin', access: { ...role().access, contacts: 'viewer' }, restricted: ['commerce.checkout'] });
+    const p = props({ start, role: start });
+    h.yes = false;
+    pick(draw(RoleEditor, p), 'Access to Contacts', 'admin');
+    (find(draw(RoleEditor, p), 'Switch', labelled('Export contacts'))!.props.onCheckedChange as (on: boolean) => void)(false);
+    (find(draw(RoleEditor, p), 'Switch', labelled('Send storefront links'))!.props.onCheckedChange as (on: boolean) => void)(true);
+    await submit(draw(RoleEditor, p));
+    expect(text(h.asked[0].body)).toBe('3 members can do more in Contacts at once.3 members get these features at once: Send storefront links.');
+    (find(draw(RoleEditor, p), 'Switch', labelled('Send storefront links'))!.props.onCheckedChange as (on: boolean) => void)(false);
+    pick(draw(RoleEditor, p), 'Access to Shop', 'viewer');
+    await submit(draw(RoleEditor, p));
+    expect(text(h.asked[1].body)).toBe('3 members can do less in Shop at once.3 members can do more in Contacts at once.'
+      + 'A feature you turned off by hand comes back if you raise its area again later.');
+  });
+
+  it('sends one request for a double click on Save', async () => {
+    const p = props({ role: undefined, start: { name: 'Sales', base_role: 'agent', access: {}, restricted: [] } });
+    h.answers['POST /api/account/roles'] = () => Response.json({ role: role() }, { status: 201 });
+    const drawn = draw(RoleEditor, p);
+    await Promise.all([submit(drawn), submit(drawn)]);
+    expect(h.calls).toHaveLength(1);
+    expect(p.onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it('can save again after a failure without an answer', async () => {
+    const p = props({ role: undefined, start: { name: 'Sales', base_role: 'agent', access: {}, restricted: [] } });
+    h.answers['POST /api/account/roles'] = () => { throw new Error('offline'); };
+    await submit(draw(RoleEditor, p));
+    expect(refusal(draw(RoleEditor, p))).toBe('Could not save the change. Try again.');
+    h.answers['POST /api/account/roles'] = () => Response.json({ role: role() }, { status: 201 });
+    await submit(draw(RoleEditor, p));
+    expect(p.onSaved).toHaveBeenCalledTimes(1);
+  });
+
   it('shows a feature the workspace turned off for the base role as off', () => {
     const p = props({ view: { ...view, matrix: { ...view.matrix, agent: { ...all, 'campaigns.send': false } } } });
     expect(find(draw(RoleEditor, p), 'Switch', labelled('Send and schedule campaigns'))!.props).toMatchObject({ checked: false, disabled: true });
@@ -267,18 +302,63 @@ describe('the roles list', () => {
     expect(find(await show([role()], true, 1), 'Button', (p) => p.id === 'roles-new')!.props.disabled).toBe(true);
   });
 
+  const rows = () => draw(RolesSection).filter((e) => e.name === 'li').slice(4).map((e) => text(e.props.children));
+
+  it('shows a saved role in its place in the list, new or changed', async () => {
+    await show([role(), role({ id: 'r2', name: 'Spare', members: 0 })]);
+    const saved = (value: RoleView) => {
+      (find(draw(RolesSection), 'Button', (p) => p.id === 'roles-new')!.props.onClick as () => void)();
+      (find(draw(RolesSection), 'RoleEditor')!.props.onSaved as (r: RoleView) => void)(value);
+      expect(find(draw(RolesSection), 'RoleEditor')).toBeUndefined();
+    };
+    saved(role({ id: 'r3', name: 'Billing', members: 0 }));
+    expect(rows().map((row) => /^[A-Z][a-z]+(?=Based)/.exec(row)?.[0])).toEqual(['Billing', 'Sales', 'Spare']);
+    saved(role({ name: 'Zeta' }));
+    expect(rows().map((row) => /^[A-Z][a-z]+(?=Based)/.exec(row)?.[0])).toEqual(['Billing', 'Spare', 'Zeta']);
+  });
+
+  it('takes a deleted role off the list, and nothing when the person says no', async () => {
+    const drawn = await show([role(), role({ id: 'r2', name: 'Spare', members: 0 })]);
+    h.calls = [];
+    h.yes = false;
+    actions(drawn, 'Spare')!.at(-1)!.onSelect();
+    await settle();
+    expect(h.asked[0].title).toBe('Delete the role “Spare”?');
+    expect(h.calls).toEqual([]);
+    h.yes = true;
+    h.answers['DELETE /api/account/roles/r2'] = () => Response.json({ ok: true });
+    actions(drawn, 'Spare')!.at(-1)!.onSelect();
+    await settle();
+    expect(h.calls).toMatchObject([{ method: 'DELETE', url: '/api/account/roles/r2' }]);
+    expect(rows()).toHaveLength(1);
+  });
+
+  it('keeps a role the server refuses to delete, says why and reads the list again', async () => {
+    const drawn = await show([role({ id: 'r2', name: 'Spare', members: 0 })]);
+    h.answers['DELETE /api/account/roles/r2'] = () => Response.json({ error: { message: 'x', code: 'role_in_use' } }, { status: 409 });
+    h.answers['GET /api/account/roles'] = () => Response.json({ roles: [role({ id: 'r2', name: 'Spare', members: 1 })], limit: 20, templates: [] });
+    actions(drawn, 'Spare')!.at(-1)!.onSelect();
+    await settle();
+    expect(h.errors).toEqual(['Members still have this role. Give them another role first.']);
+    expect(rows()).toEqual([expect.stringContaining('1 member')]);
+    expect(actions(draw(RolesSection), 'Spare')!.at(-1)!.disabled).toBe(true);
+  });
+
   it('is offered only when the server says so, and asks nothing for other members', async () => {
     const seen = () => { h.cells = stores.get('hook') ?? []; stores.set('hook', h.cells); h.next = 0; };
     const read = useCustomRolesOn;
     const on = async (ask: boolean) => { seen(); read(ask); await settle(); seen(); return read(ask); };
-    expect(await on(false)).toBe(false);
+    expect((await on(false)).on).toBe(false);
     expect(h.calls).toEqual([]);
-    for (const [body, expected] of [[{ custom_roles_enabled: true }, true], [{ custom_roles_enabled: false }, false], [null, false]] as const) {
+    for (const [body, expected] of [[{ custom_roles_enabled: true }, true], [{ custom_roles_enabled: false }, false], [null, null]] as const) {
       stores.clear();
       h.ran.clear();
       if (body) h.answers['GET /api/account/my-access'] = () => Response.json(body);
       else delete h.answers['GET /api/account/my-access'];
-      expect(await on(true)).toBe(expected);
+      // Not readable is not "off": it says so, after a second try.
+      h.calls = [];
+      expect(await on(true)).toMatchObject({ on: expected, failed: expected === null });
+      expect(h.calls).toHaveLength(expected === null ? 2 : 1);
     }
   });
 });

@@ -3684,6 +3684,7 @@
       "schedulePlaceholder": "Cron expression or HH:mm",
       "active": "Active",
       "activeAria": "Active",
+      "liveLocked": "Your role cannot save changes while this automation is on. Turn it off to save, or ask the workspace owner.",
       "save": "Save",
       "saveDraft": "Save draft",
       "untitled": "Untitled automation",
@@ -8756,6 +8757,7 @@
         "featuresLost": "{count, plural, one {# member loses} other {# members lose}} these features at once: {features}.",
         "raised": "{count, plural, one {# member} other {# members}} can do more in {areas} at once.",
         "featuresGained": "{count, plural, one {# member gets} other {# members get}} these features at once: {features}.",
+        "forgets": "A feature you turned off by hand comes back if you raise its area again later.",
         "sameAccess": "{count, plural, one {# member has} other {# members have}} this role. What they can do stays the same."
       },
       "errors": {
