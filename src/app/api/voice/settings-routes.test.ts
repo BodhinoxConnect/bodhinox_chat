@@ -10,7 +10,8 @@ const LINE = '44444444-4444-4444-8444-444444444444';
 const h = vi.hoisted(() => ({
   role: 'admin', restricted: false, mutationOk: true, rateOk: true, steps: [] as string[],
   lib: { getVoiceSettings: vi.fn(), saveVoiceSettings: vi.fn(), getVoiceProfile: vi.fn(), saveVoiceProfile: vi.fn(), listVoiceLines: vi.fn(), updateVoiceLine: vi.fn(), getVoiceWords: vi.fn(), saveVoiceWords: vi.fn(), listWaitingCaptures: vi.fn(), countWaitingCaptures: vi.fn(),
-    setVoiceLineRelease: vi.fn(), currentLineRequest: vi.fn(), requestVoiceLine: vi.fn(), cancelLineRequest: vi.fn(), getVoiceTerms: vi.fn(), acceptVoiceTerms: vi.fn() },
+    setVoiceLineRelease: vi.fn(), currentLineRequest: vi.fn(), requestVoiceLine: vi.fn(), cancelLineRequest: vi.fn(), getVoiceTerms: vi.fn(), acceptVoiceTerms: vi.fn(),
+    listComplaints: vi.fn(), recordComplaint: vi.fn(), closeComplaint: vi.fn() },
 }));
 vi.mock('@/lib/auth/account', async () => {
   const { AuthError, ForbiddenError } = await import('@/lib/auth/errors');
@@ -43,6 +44,8 @@ vi.mock('@/lib/rate-limit', () => ({
 vi.mock('@/lib/voice/settings', () => h.lib);
 vi.mock('@/lib/voice/line-requests', () => ({ LINE_DOCUMENTS: ['gst', 'udyam', 'cin'], LINE_AREAS: ['022', '080'], currentLineRequest: h.lib.currentLineRequest,
   requestVoiceLine: h.lib.requestVoiceLine, cancelLineRequest: h.lib.cancelLineRequest }));
+vi.mock('@/lib/voice/complaints', () => ({ COMPLAINT_KINDS: ['unwanted_call', 'other'], COMPLAINT_SOURCES: ['caller', 'other'], COMPLAINT_RESULTS: ['solved', 'not_true'],
+  listComplaints: h.lib.listComplaints, recordComplaint: h.lib.recordComplaint, closeComplaint: h.lib.closeComplaint }));
 vi.mock('@/lib/voice/terms', () => ({ getVoiceTerms: h.lib.getVoiceTerms, acceptVoiceTerms: h.lib.acceptVoiceTerms }));
 vi.mock('@/lib/voice/words', async (original) => ({ ...await original<typeof import('@/lib/voice/words')>(), getVoiceWords: h.lib.getVoiceWords, saveVoiceWords: h.lib.saveVoiceWords }));
 vi.mock('@/lib/voice/captures', () => ({ listWaitingCaptures: h.lib.listWaitingCaptures, countWaitingCaptures: h.lib.countWaitingCaptures }));
@@ -50,6 +53,8 @@ vi.mock('@/lib/voice/captures', () => ({ listWaitingCaptures: h.lib.listWaitingC
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { GET as profileGET, PUT as profilePUT } from './agents/[id]/profile/route';
 import { GET as capturesGET } from './captures/route';
+import { PATCH as complaintPATCH } from './complaints/[id]/route';
+import { GET as complaintsGET, POST as complaintsPOST } from './complaints/route';
 import { POST as releasePOST } from './lines/[id]/release/route';
 import { PATCH as linePATCH } from './lines/[id]/route';
 import { DELETE as requestDELETE } from './lines/requests/[id]/route';
@@ -87,11 +92,16 @@ const REQUEST = { label: 'Front desk', legal_name: 'Asha Traders', document_type
 const askLine = (body: unknown = REQUEST) => requestPOST(request('POST', body));
 const release = (body: unknown = { last4: '4321' }, id = LINE) => releasePOST(request('POST', body), params(id));
 const acceptTerms = (body: unknown = { version: '2027-01' }) => termsPOST(request('POST', body));
+const complain = (body: unknown = { kind: 'unwanted_call', source: 'caller', call_id: LINE }) => complaintsPOST(request('POST', body));
+const close = (body: unknown = { result: 'solved' }, id = LINE) => complaintPATCH(request('PATCH', body), params(id));
+const complaints = (query = '') => complaintsGET(new Request(`http://localhost/api/voice/complaints${query}`));
 const lineRoutes = [
   { name: 'request POST', run: () => askLine(), role: 'admin', below: 'agent', status: 201, lib: 'requestVoiceLine' },
   { name: 'request DELETE', run: () => requestDELETE(request('DELETE'), params(LINE)), role: 'admin', below: 'agent', status: 200, lib: 'cancelLineRequest' },
   { name: 'release POST', run: () => release(), role: 'owner', below: 'admin', status: 200, lib: 'setVoiceLineRelease' },
   { name: 'terms POST (ca3-d1)', run: () => acceptTerms(), role: 'owner', below: 'admin', status: 200, lib: 'acceptVoiceTerms' },
+  { name: 'complaints POST (ca3-d1)', run: () => complain(), role: 'admin', below: 'agent', status: 201, lib: 'recordComplaint' },
+  { name: 'complaint PATCH (ca3-d1)', run: () => close(), role: 'admin', below: 'agent', status: 200, lib: 'closeComplaint' },
 ] as const;
 const untouched = () => { for (const fn of Object.values(h.lib)) expect(fn).not.toHaveBeenCalled(); };
 
@@ -299,6 +309,28 @@ describe('bodies', () => {
     expect(h.lib.acceptVoiceTerms).not.toHaveBeenCalled();
     await acceptTerms();
     expect(h.lib.acceptVoiceTerms.mock.calls[0][1]).toBe('2027-01');
+  });
+
+  it('complaints (ca3-d1): an admin reads them by page, only with both switches on; the bodies take codes and nothing else', async () => {
+    expect((await complaints()).status).toBe(404);
+    expect(h.steps).toEqual([]);
+    vi.stubEnv('VOICE_LINES_ENABLED', 'true');
+    const read = await complaints();
+    expect([read.status, read.headers.get('cache-control')]).toEqual([200, 'private, no-store']);
+    expect(h.steps).toEqual(['role:admin', 'voice.settings', `voice:line-complaints-read:${USER}`]);
+    await complaints('?page=3');
+    expect(h.lib.listComplaints.mock.calls.map((call) => call[1])).toEqual([0, 3]);
+    for (const page of ['-1', '1.5', '', '10000', 'x']) expect((await complaints(`?page=${page}`)).status, page).toBe(400);
+    const full = { kind: 'other', source: 'caller', call_id: LINE };
+    for (const body of [{}, { ...full, kind: 'rude' }, { ...full, source: undefined }, { ...full, call_id: '919800000001' }, { ...full, text: 'He phoned me' }, { ...full, phone: '919800000001' }, { ...full, by_staff: true }, '{'])
+      expect((await complain(body)).status, JSON.stringify(body)).toBe(400);
+    for (const body of [{}, { result: 'gone' }, { result: null }, { result: 'solved', note: 'x' }, '{']) expect((await close(body)).status, JSON.stringify(body)).toBe(400);
+    expect((await close(undefined, 'x')).status).toBe(404);
+    expect([h.lib.recordComplaint.mock.calls, h.lib.closeComplaint.mock.calls]).toEqual([[], []]);
+    await complain({ kind: 'other', source: 'caller' });
+    expect(h.lib.recordComplaint.mock.calls[0][1]).toEqual({ kind: 'other', source: 'caller', call_id: null });
+    h.role = 'agent';
+    expect((await complaints()).status).toBe(403);
   });
 
   it('giving back takes 4 digits or a cancel, never both', async () => {
