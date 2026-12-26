@@ -30527,12 +30527,14 @@
     "wasSent": "Se envió",
     "sendAgain": "Enviar de nuevo",
     "markNotSent": "Marcar no enviado",
+    "markHandled": "Marcar como resuelto",
     "confirmSendTitle": "¿Enviar este mensaje de nuevo?",
     "confirmSendBody": "Hazlo solo después de revisar el chat. Si el primer mensaje llegó, el cliente lo recibirá dos veces.",
     "confirmNotSentTitle": "¿Marcar como no enviado?",
     "confirmNotSentBody": "Sale de esta lista. Envíalo de nuevo desde el chat si todavía hace falta.",
     "confirmNotSentCommentBody": "Sale de esta lista. Si todavía hace falta, repite la acción en los comentarios de Instagram.",
     "doneSent": "Marcado como enviado",
+    "doneHandled": "Marcado como resuelto",
     "doneQueued": "En cola para enviar de nuevo",
     "doneCampaign": "Marcado no enviado. Usa Reintentar fallidos en la campaña para enviarlo.",
     "doneCleared": "Marcado no enviado",
@@ -30549,11 +30551,13 @@
       "instagram_comment": "Acción en un comentario de Instagram",
       "crm": "Contacto enviado a tu CRM",
       "voice_field": "Dato oído en una llamada con IA",
+      "voice_action": "Paso de una llamada con IA",
       "other": "Mensaje"
     },
     "reasons": {
       "outcome_unknown": "Sin respuesta del proveedor",
       "stuck_sending": "El envío no terminó",
+      "unfinished": "No terminó",
       "waiting_approval": "Pendiente de aprobación"
     }
   },
@@ -34091,7 +34095,7 @@
         },
         "send_whatsapp": {
           "name": "Enviar un mensaje de WhatsApp",
-          "hint": "Envía a quien llama un texto corto que pidió, solo dentro de las 24 horas siguientes a su último mensaje. Los enlaces se eliminan."
+          "hint": "Envía a quien llama un texto corto que pidió, solo dentro de las 24 horas siguientes a su último mensaje. Los enlaces (https, www) se eliminan."
         },
         "hand_off": {
           "name": "Pasar al equipo",

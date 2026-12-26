@@ -30527,12 +30527,14 @@
     "wasSent": "Was sent",
     "sendAgain": "Send again",
     "markNotSent": "Mark not sent",
+    "markHandled": "Mark as handled",
     "confirmSendTitle": "Send this message again?",
     "confirmSendBody": "Do this only after checking the chat. If the first message did arrive, the customer gets it twice.",
     "confirmNotSentTitle": "Mark as not sent?",
     "confirmNotSentBody": "It leaves this list. Send it again from the chat if it is still needed.",
     "confirmNotSentCommentBody": "It leaves this list. If it is still needed, do it again under Instagram comments.",
     "doneSent": "Marked as sent",
+    "doneHandled": "Marked as handled",
     "doneQueued": "Queued to send again",
     "doneCampaign": "Marked not sent. Use Retry failed on the campaign to send it.",
     "doneCleared": "Marked not sent",
@@ -30549,11 +30551,13 @@
       "instagram_comment": "Instagram comment action",
       "crm": "Contact sent to your CRM",
       "voice_field": "Detail heard in an AI call",
+      "voice_action": "Step of an AI call",
       "other": "Message"
     },
     "reasons": {
       "outcome_unknown": "No answer from the provider",
       "stuck_sending": "Sending did not finish",
+      "unfinished": "Did not finish",
       "waiting_approval": "Waiting for approval"
     }
   },
@@ -34091,7 +34095,7 @@
         },
         "send_whatsapp": {
           "name": "Send a WhatsApp message",
-          "hint": "Sends the caller a short text they asked for, only within 24 hours of their last message. Links are removed."
+          "hint": "Sends the caller a short text they asked for, only within 24 hours of their last message. Links (https, www) are removed."
         },
         "hand_off": {
           "name": "Hand off to staff",
