@@ -1,5 +1,5 @@
 // The read-only lists automation tools fill their dropdowns from (v1.2-e): tags, custom fields, flows, templates and
-// WhatsApp numbers. Columns are always named, never '*', so a token, a template body or a flow definition never leaves
+// WhatsApp numbers; also contact lists and segments (v3.2-e, their columns are in audience.ts). Columns are always named, never '*', so a token, a template body or a flow definition never leaves
 // the database. Paged like every v1 list. Read with SQL because the data client does not know the archived_at and
 // display_phone_number columns, and adding them there would also show them to the browser.
 import { Prisma } from '@prisma/client';
@@ -61,7 +61,7 @@ export function catalogCursor(cursor: Cursor | null): Cursor | null {
 
 /** One page of a workspace's rows, newest first. The workspace always comes from the key; table and columns are constants. */
 export async function listCatalog(ctx: ApiKeyContext, request: Request, list: {
-  table: 'tags' | 'custom_fields' | 'flows' | 'message_templates' | 'whatsapp_config';
+  table: 'tags' | 'custom_fields' | 'flows' | 'message_templates' | 'whatsapp_config' | 'contact_lists' | 'segments';
   columns: string; serialize: (row: Row) => unknown; filter?: Prisma.Sql;
 }) {
   const params = parseListParams(request), { limit } = params, cursor = catalogCursor(params.cursor);
