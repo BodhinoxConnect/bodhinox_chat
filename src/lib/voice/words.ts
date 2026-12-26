@@ -12,10 +12,12 @@ import { withTenant } from '@/lib/db/tenant';
 import { oneLine } from './capture-fields';
 import { VOICE_LANGUAGES, VOICE_SAY_MAX, VOICE_WORD_MAX, VOICE_WORDS_MAX, type VoiceLanguage } from './config';
 import type { SettingsMember } from './settings';
+import { requireVersion, settingsVersion } from './settings-version';
 
 /** `say`: how the voice says it, per language. Empty: the word only helps the hearing. */
 export interface VoiceWord { word: string; say: Partial<Record<VoiceLanguage, string>> }
-export interface VoiceWordsPage { words: VoiceWord[] }
+/** `version` is of the stored list. A save sends it back. */
+export interface VoiceWordsPage { words: VoiceWord[]; version: string }
 export type VoiceWordCode = 'word_invalid' | 'say_invalid' | 'word_double' | 'word_private' | 'word_protected';
 export interface VoiceWordProblem { code: VoiceWordCode; index: number; field: 'word' | VoiceLanguage }
 
@@ -82,20 +84,23 @@ export const storedWords = (value: unknown): VoiceWord[] => (Array.isArray(value
 
 export const getVoiceWords = (ctx: SettingsMember): Promise<VoiceWordsPage> => withTenant(ctx, async (tx) => {
   const [row] = await tx.$queryRaw<{ words: unknown }[]>`SELECT words FROM voice_settings WHERE account_id = ${ctx.accountId}::uuid`;
-  return { words: storedWords(row?.words) };
+  return { words: storedWords(row?.words), version: settingsVersion(row?.words ?? []) };
 });
 
 /**
- * Saves a list that passed checkWords; the last save wins. Needs the plan feature. Null when the workspace has no voice settings yet:
- * a row alone would show it the voice screens (saveVoiceSettings), so none is made here.
+ * Saves a list that passed checkWords. Needs the plan feature. 409 changed_elsewhere when `version` is not of the list stored now.
+ * Null when the workspace has no voice settings yet: a row alone would show it the voice screens (saveVoiceSettings), so none is made here.
  */
-export const saveVoiceWords = (ctx: SettingsMember, words: VoiceWord[]): Promise<VoiceWordsPage | null> => withTenant(ctx, async (tx) => {
+export const saveVoiceWords = (ctx: SettingsMember, words: VoiceWord[], version: string): Promise<VoiceWordsPage | null> => withTenant(ctx, async (tx) => {
   const { accountId, userId } = ctx;
   await requireFeature(tx, accountId, 'voice_agent');
-  const saved = await tx.$executeRaw`UPDATE voice_settings SET words = ${JSON.stringify(words)}::jsonb, updated_by = ${userId}::uuid
-    WHERE account_id = ${accountId}::uuid`;
-  if (!saved) return null;
+  const [current] = await tx.$queryRaw<{ words: unknown }[]>`SELECT words FROM voice_settings WHERE account_id = ${accountId}::uuid FOR UPDATE`;
+  if (!current) return null;
+  requireVersion(settingsVersion(current.words), version);
+  // The version is of what comes back: the database orders the keys of an entry its own way.
+  const [saved] = await tx.$queryRaw<{ words: unknown }[]>`UPDATE voice_settings SET words = ${JSON.stringify(words)}::jsonb, updated_by = ${userId}::uuid
+    WHERE account_id = ${accountId}::uuid RETURNING words`;
   await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, metadata)
     VALUES(${accountId}::uuid, ${userId}::uuid, 'voice.words.updated', ${JSON.stringify({ entries: words.length })}::jsonb)`;
-  return { words };
+  return { words, version: settingsVersion(saved.words) };
 });

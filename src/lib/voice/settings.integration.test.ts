@@ -70,39 +70,45 @@ describe.skipIf(!fixtureDatabaseUrls())('voice settings on PostgreSQL', { timeou
     const words = [{ word: 'Asha Traders', say: { 'hi-IN': 'आशा ट्रेडर्स', 'te-IN': 'ఆశా ట్రేడర్స్' } }, { word: 'Mira', say: {} }];
     const settingsRows = async (t: TenantFixture) => (await q<{ n: number }>('SELECT count(*)::int AS n FROM voice_settings WHERE account_id=$1', [t.accountId]))[0].n;
 
+    /** As a screen that has just read the list. */
+    const save = async (ctx: Parameters<typeof saveVoiceWords>[0], list: typeof words) => saveVoiceWords(ctx, list, (await getVoiceWords(ctx)).version);
+
     it('are read back as saved, never those of another workspace, and the audit row holds only their number', async () => {
       for (const t of [a, b]) await saveVoiceSettings(as(t), input({ enabled: false }));
-      expect(await getVoiceWords(as(a))).toEqual({ words: [] });
-      expect(await saveVoiceWords(as(a), words)).toEqual({ words });
-      expect(await getVoiceWords(as(a))).toEqual({ words });
-      expect(await getVoiceWords(as(b))).toEqual({ words: [] });
+      expect((await getVoiceWords(as(a))).words).toEqual([]);
+      const saved = await save(as(a), words);
+      expect(saved).toEqual({ words, version: expect.stringMatching(/^[0-9a-f]{16}$/) });
+      // The version of the reply is of what is stored, so the next save may use it.
+      expect(await getVoiceWords(as(a))).toEqual(saved);
+      expect((await getVoiceWords(as(a))).words).toEqual(words);
+      expect((await getVoiceWords(as(b))).words).toEqual([]);
       expect(await audits(a, 'voice.words.updated')).toEqual([{ user_id: a.users.admin.userId, resource_id: null, metadata: { entries: 2 } }]);
       expect(await audits(b, 'voice.words.updated')).toEqual([]);
       // The other settings stay, and saving those keeps the names.
       await saveVoiceSettings(as(a), input({ enabled: false, retention_days: 30 }));
-      expect(await getVoiceWords(as(a))).toEqual({ words });
+      expect((await getVoiceWords(as(a))).words).toEqual(words);
       expect((await getVoiceSettings(as(a))).settings).not.toHaveProperty('words');
-      await saveVoiceWords(as(a), []);
-      expect(await getVoiceWords(as(a))).toEqual({ words: [] });
+      await save(as(a), []);
+      expect((await getVoiceWords(as(a))).words).toEqual([]);
     });
 
     it('need settings first and make no row, need the plan, and a refusal writes no audit row', async () => {
-      expect(await saveVoiceWords(as(a), words)).toBeNull();
+      expect(await save(as(a), words)).toBeNull();
       expect(await settingsRows(a)).toBe(0);
-      expect(await getVoiceWords(as(a))).toEqual({ words: [] });
+      expect((await getVoiceWords(as(a))).words).toEqual([]);
       await saveVoiceSettings(as(a), input({ enabled: false }));
       await plan(a, false);
-      await expect(saveVoiceWords(as(a), words)).rejects.toBeInstanceOf(PlanLimitError);
-      expect(await getVoiceWords(as(a))).toEqual({ words: [] });
+      await expect(save(as(a), words)).rejects.toBeInstanceOf(PlanLimitError);
+      expect((await getVoiceWords(as(a))).words).toEqual([]);
       expect(await audits(a, 'voice.words.updated')).toEqual([]);
     });
 
     it('are not written by an agent or a viewer, nor in another workspace, also straight at the database', async () => {
       for (const t of [a, b]) await saveVoiceSettings(as(t), input({ enabled: false }));
-      for (const role of ['agent', 'viewer'] as const) expect(await saveVoiceWords(as(a, role), words)).toBeNull();
+      for (const role of ['agent', 'viewer'] as const) expect(await save(as(a, role), words)).toBeNull();
       const taken = await withTenant(as(a), (tx) => tx.$executeRaw`UPDATE voice_settings SET words = '[{"word":"x","say":{}}]' WHERE account_id = ${b.accountId}::uuid`);
       expect(taken).toBe(0);
-      for (const t of [a, b]) expect(await getVoiceWords(as(t))).toEqual({ words: [] });
+      for (const t of [a, b]) expect((await getVoiceWords(as(t))).words).toEqual([]);
     });
 
     it('stay a list of at most 32 KB, and a broken entry is left out alone', async () => {
@@ -110,17 +116,36 @@ describe.skipIf(!fixtureDatabaseUrls())('voice settings on PostgreSQL', { timeou
       const store = (value: string) => q('UPDATE voice_settings SET words = $2::jsonb WHERE account_id = $1', [a.accountId, value]);
       for (const value of ['{}', 'null', '"x"', JSON.stringify(['x'.repeat(33_000)])]) await expect(store(value), value.slice(0, 9)).rejects.toMatchObject({ code: '23514' });
       await store(JSON.stringify([5, { word: 'AI', say: {} }, words[0]]));
-      expect(await getVoiceWords(as(a))).toEqual({ words: [words[0]] });
+      expect((await getVoiceWords(as(a))).words).toEqual([words[0]]);
     });
 
     it('go with the workspace', async () => {
       const { a: gone, b: other } = await createTenantPair({ label: 'voicewords' });
       await plan(gone, true);
       await saveVoiceSettings(as(gone), input({ enabled: false }));
-      await saveVoiceWords(as(gone), words);
+      await save(as(gone), words);
       expect(await settingsRows(gone)).toBe(1);
       await cleanupTenants([gone.accountId, other.accountId]);
       expect(await settingsRows(gone)).toBe(0);
+    });
+
+    it('are not overwritten unseen (ca2-e): of two saves of one version, also at once, one wins, and a hidden entry counts', async () => {
+      await saveVoiceSettings(as(a), input({ enabled: false }));
+      const { version } = await getVoiceWords(as(a));
+      const both = await Promise.allSettled([words, [words[1]]].map((list) => saveVoiceWords(as(a), list, version)));
+      expect(both.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+      expect(both.find((r) => r.status === 'rejected')).toMatchObject({ reason: { code: 'changed_elsewhere', status: 409 } });
+      const now = await getVoiceWords(as(a));
+      expect(now).toEqual((both.find((r) => r.status === 'fulfilled') as PromiseFulfilledResult<unknown>).value);
+      await expect(saveVoiceWords(as(a), [], version)).rejects.toMatchObject({ code: 'changed_elsewhere' });
+      expect(await getVoiceWords(as(a))).toEqual(now);
+      expect(await audits(a, 'voice.words.updated')).toHaveLength(1);
+      // Saving the other settings does not change it; an entry the screen leaves out does.
+      await saveVoiceSettings(as(a), input({ enabled: false, retention_days: 30 }));
+      expect((await getVoiceWords(as(a))).version).toBe(now.version);
+      await q("UPDATE voice_settings SET words = words || '[5]'::jsonb WHERE account_id = $1", [a.accountId]);
+      const hidden = await getVoiceWords(as(a));
+      expect([hidden.words, hidden.version === now.version]).toEqual([now.words, false]);
     });
   });
 

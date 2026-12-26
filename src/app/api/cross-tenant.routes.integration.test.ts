@@ -553,10 +553,10 @@ export const CASES: Case[] = [
   { route: 'voice/calls/[id]/capture', method: 'GET', params: extra('voiceCall'), env: CAPTURE_ON },
   { route: 'voice/captures/[id]', method: 'POST', params: extra('voiceCapture'), env: CAPTURE_ON, body: () => ({ action: 'approve', seen_value: null }) },
   { route: 'voice/agents/[id]/capture', method: 'GET', params: extra('aiAgent'), env: CAPTURE_ON, as: 'agent' },
-  { route: 'voice/agents/[id]/capture', method: 'PUT', params: extra('aiAgent'), env: CAPTURE_ON, body: () => ({ fields: ['city'], auto_write: true }) },
+  { route: 'voice/agents/[id]/capture', method: 'PUT', params: extra('aiAgent'), env: CAPTURE_ON, body: () => ({ fields: ['city'], auto_write: true, version: '0123456789abcdef' }) },
   // ca2-b: what an agent may do during a call.
   { route: 'voice/agents/[id]/actions', method: 'GET', params: extra('aiAgent'), env: ACTIONS_ON, as: 'agent' },
-  { route: 'voice/agents/[id]/actions', method: 'PUT', params: extra('aiAgent'), env: ACTIONS_ON, body: () => ({ actions: ['create_task'] }) },
+  { route: 'voice/agents/[id]/actions', method: 'PUT', params: extra('aiAgent'), env: ACTIONS_ON, body: () => ({ actions: ['create_task'], version: '0123456789abcdef' }) },
   { route: 'voice/lines/[id]', method: 'PATCH', params: extra('voiceLine'), env: VOICE_ON, body: () => ({ label: 'p15 taken over' }) },
   { route: 'voice/test-calls/[id]/end', method: 'POST', params: extra('voiceTest'), env: VOICE_ON },
 ];
@@ -1209,9 +1209,11 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
         const response = await callRoute(mod[method], await signedRequest(a.users[as], method, '/api/voice/words', body));
         return [response.status, await response.json()];
       };
-      expect(await send('owner', 'GET')).toEqual([200, { words: list('Own name') }]);
-      expect(await send('owner', 'PUT', { words: list('p15 name') })).toEqual([200, { words: list('p15 name') }]);
-      expect((await send('owner', 'PUT', { words: [], account_id: b.accountId }))[0]).toBe(400);
+      const version = expect.stringMatching(/^[0-9a-f]{16}$/);
+      const read = await send('owner', 'GET');
+      expect(read).toEqual([200, { words: list('Own name'), version }]);
+      expect(await send('owner', 'PUT', { words: list('p15 name'), version: read[1].version })).toEqual([200, { words: list('p15 name'), version }]);
+      expect((await send('owner', 'PUT', { words: [], version: read[1].version, account_id: b.accountId }))[0]).toBe(400);
       for (const as of ['agent', 'viewer'] as const) expect([(await send(as, 'GET'))[0], (await send(as, 'PUT', { words: [] }))[0]], as).toEqual([403, 403]);
       expect([await stored(a.accountId), await stored(b.accountId)]).toEqual([list('p15 name'), list('Their name')]);
     } finally {
@@ -1321,7 +1323,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'voice/calls/[id]', method: 'DELETE', as: 'agent', permission: 'voice.settings', params: extra('voiceCall'), env: VOICE_ON, target: extra('voiceCall') },
     { route: 'voice/calls/[id]/transcript', method: 'GET', as: 'viewer', permission: 'voice.review', params: extra('voiceCall'), env: VOICE_ON, target: extra('voiceCall') },
     { route: 'voice/agents/[id]/profile', method: 'PUT', as: 'agent', permission: 'voice.settings', params: extra('aiAgent'), env: VOICE_ON, body: () => ({}), target: extra('aiAgent') },
-    { route: 'voice/agents/[id]/actions', method: 'PUT', as: 'agent', permission: 'voice.settings', params: extra('aiAgent'), env: ACTIONS_ON, body: () => ({ actions: ['create_task'] }), target: extra('aiAgent') },
+    { route: 'voice/agents/[id]/actions', method: 'PUT', as: 'agent', permission: 'voice.settings', params: extra('aiAgent'), env: ACTIONS_ON, body: () => ({ actions: ['create_task'], version: '0123456789abcdef' }), target: extra('aiAgent') },
     { route: 'voice/lines/[id]', method: 'PATCH', as: 'agent', permission: 'voice.settings', params: extra('voiceLine'), env: VOICE_ON, body: () => ({ label: 'p15 tamper' }), target: extra('voiceLine') },
     { route: 'voice/test-calls/[id]/end', method: 'POST', as: 'viewer', permission: 'voice.use', params: extra('voiceTest'), env: VOICE_ON, target: extra('voiceTest') },
     { route: 'payments/refunds/[id]', method: 'POST', as: 'agent', permission: 'commerce.refunds', params: () => ({ id: randomUUID() }), body: () => ({}), target: () => ({}) },

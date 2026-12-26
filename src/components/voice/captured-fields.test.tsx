@@ -233,7 +233,7 @@ describe('the waiting list', () => {
 });
 
 const settings = (over: Partial<CaptureSettingsPage> = {}): CaptureSettingsPage => ({
-  capture: { fields: ['city'], auto_write: false }, can_edit: true,
+  capture: { fields: ['city'], auto_write: false }, can_edit: true, version: 'v1',
   options: [{ field: 'name', label: null, type: 'text' }, { field: 'city', label: null, type: 'text' }, { field: 'custom:9', label: 'Budget', type: 'number' }], ...over,
 });
 const form = (over?: Partial<CaptureSettingsPage>, locale?: string, messages?: object) => render(<CaptureSettingsForm agentId="a" initial={settings(over)} />, locale, messages);

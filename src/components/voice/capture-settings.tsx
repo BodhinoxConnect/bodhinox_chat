@@ -65,7 +65,7 @@ export function CaptureSettingsForm({ agentId, initial }: { agentId: string; ini
   async function save() {
     setBusy(true);
     const response = await authFetch(`/api/voice/agents/${agentId}/capture`, {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields, auto_write: autoWrite }),
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields, auto_write: autoWrite, version: page.version }),
     }).catch(() => null);
     const body = await response?.json().catch(() => null) as (CaptureSettingsPage & { code?: string }) | null;
     // A chosen field was deleted meanwhile: read the options again.
@@ -77,7 +77,8 @@ export function CaptureSettingsForm({ agentId, initial }: { agentId: string; ini
       setAutoWrite(body.capture.auto_write);
       toast.success(t('saved'));
     } else if (fresh && typeof fresh === 'object') {
-      setPage(fresh);
+      // The version of the refused save stays: somebody else's list is not to be overwritten unseen.
+      setPage({ ...fresh, version: page.version });
       setFields(keepChoices(fields, fresh.options));
       toast.error(t('fieldsChanged'));
     } else toast.error(body?.code === 'plan_required' ? tAgent('planRequired') : t('saveFailed'));

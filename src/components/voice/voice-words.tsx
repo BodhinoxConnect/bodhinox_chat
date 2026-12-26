@@ -38,7 +38,7 @@ export function VoiceWords() {
             <p role="alert" className="text-sm">{t('loadFailed')}</p>
             <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => { setPage(null); setAttempt((n) => n + 1); }}>{t('retry')}</Button>
           </SettingsBlock>
-        ) : <VoiceWordsForm initial={page.words} />}
+        ) : <VoiceWordsForm initial={page} />}
     </SettingsGroup>
   );
 }
@@ -51,12 +51,12 @@ const wordsOf = (rows: Row[]): VoiceWord[] => rows.map(({ word, say }) => ({
 }));
 const fieldId = (key: number, field: VoiceWordProblem['field']) => `voice-word-${key}-${field}`;
 
-export function VoiceWordsForm({ initial }: { initial: VoiceWord[] }) {
+export function VoiceWordsForm({ initial }: { initial: VoiceWordsPage }) {
   const t = useTranslations('Voice.words');
   const tAgent = useTranslations('Voice.agentCalls');
   const tSettings = useTranslations('Voice.settings');
   const [stored, setStored] = useState(initial);
-  const [rows, setRows] = useState(() => rowsOf(initial));
+  const [rows, setRows] = useState(() => rowsOf(initial.words));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ id: string; code: VoiceWordProblem['code'] } | null>(null);
   // A new object each time, so the same field can take the focus twice.
@@ -76,12 +76,12 @@ export function VoiceWordsForm({ initial }: { initial: VoiceWord[] }) {
   async function save() {
     setBusy(true);
     setError(null);
-    const response = await authFetch(URL, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ words: wordsOf(rows) }) }).catch(() => null);
+    const response = await authFetch(URL, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ words: wordsOf(rows), version: stored.version }) }).catch(() => null);
     const reply = await response?.json().catch(() => null) as (Partial<VoiceWordsPage> & Partial<Omit<VoiceWordProblem, 'code'>> & { code?: string }) | null;
     setBusy(false);
     const wrong = reply?.index === undefined ? undefined : rows[reply.index];
-    if (response?.ok && reply?.words) {
-      setStored(reply.words);
+    if (response?.ok && reply?.words && reply.version) {
+      setStored({ words: reply.words, version: reply.version });
       setRows(rowsOf(reply.words));
       toast.success(t('saved'));
     } else if (wrong && reply?.field) {
@@ -92,10 +92,10 @@ export function VoiceWordsForm({ initial }: { initial: VoiceWord[] }) {
   }
 
   useSettingsDraft('voice:words', {
-    dirty: JSON.stringify(wordsOf(rows)) !== JSON.stringify(wordsOf(rowsOf(stored))),
+    dirty: JSON.stringify(wordsOf(rows)) !== JSON.stringify(wordsOf(rowsOf(stored.words))),
     saving: busy,
     save,
-    discard: () => change(rowsOf(stored)),
+    discard: () => change(rowsOf(stored.words)),
   });
 
   function field(row: Row, name: VoiceWordProblem['field'], label: string, max: number) {

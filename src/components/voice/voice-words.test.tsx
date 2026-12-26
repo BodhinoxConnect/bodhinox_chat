@@ -37,7 +37,7 @@ function form(): Props[] {
     found.push(props);
     walk(props.children);
   };
-  walk(VoiceWordsForm({ initial }));
+  walk(VoiceWordsForm({ initial: { words: initial, version: 'v1' } }));
   return found;
 }
 const draft = () => { form(); return h.draft as Draft; };
@@ -63,18 +63,18 @@ it('adds, changes and removes names, moves the focus, and saves the whole list',
   type('voice-word-0-hi-IN', '');
   expect(draft().dirty).toBe(true);
   const words = [{ word: 'Asha Traders', say: {} }, { word: 'Mira', say: { 'te-IN': 'మీరా' } }];
-  answer(200, { words });
+  answer(200, { words, version: 'v2' });
   await draft().save();
   expect(h.authFetch.mock.calls[0]).toEqual(['/api/voice/words', expect.objectContaining({ method: 'PUT' })]);
-  expect(sent()).toEqual({ words });
+  expect(sent()).toEqual({ words, version: 'v1' });
   expect(h.success).toHaveBeenCalledWith('saved');
   expect(draft()).toMatchObject({ dirty: false, saving: false });
   remove(0);
   expect(byId('voice-word-1-word').value).toBe('Mira');
   expect(h.focused).toEqual(['voice-word-1-word', 'voice-words-add']);
-  answer(200, { words: words.slice(1) });
+  answer(200, { words: words.slice(1), version: 'v3' });
   await draft().save();
-  expect(sent()).toEqual({ words: words.slice(1) });
+  expect(sent()).toEqual({ words: words.slice(1), version: 'v2' });
 });
 
 it('gives every field a label, every row a number, and discards on request', () => {
@@ -111,7 +111,7 @@ it.each([['word', 'word_protected', 40], ['te-IN', 'say_invalid', 60]])('shows a
   expect(byId(id)['aria-invalid']).toBeUndefined();
 });
 
-it.each([[402, { code: 'plan_required' }, 'planRequired'], [409, { code: 'voice_not_set_up' }, 'notSetUp'], [500, {}, 'saveFailed'], [0, {}, 'saveFailed']])(
+it.each([[402, { code: 'plan_required' }, 'planRequired'], [409, { code: 'voice_not_set_up' }, 'notSetUp'], [409, { code: 'changed_elsewhere' }, 'saveFailed'], [500, {}, 'saveFailed'], [0, {}, 'saveFailed']])(
   'after %s says why and keeps the names unsaved', async (status, body, text) => {
     type('voice-word-0-word', 'Asha');
     if (status) answer(status, body); else h.authFetch.mockRejectedValueOnce(new Error('offline'));

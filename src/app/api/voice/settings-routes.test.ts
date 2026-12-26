@@ -9,7 +9,7 @@ const LINE = '44444444-4444-4444-8444-444444444444';
 
 const h = vi.hoisted(() => ({
   role: 'admin', restricted: false, mutationOk: true, rateOk: true, steps: [] as string[],
-  lib: { getVoiceSettings: vi.fn(), saveVoiceSettings: vi.fn(), getVoiceProfile: vi.fn(), saveVoiceProfile: vi.fn(), listVoiceLines: vi.fn(), updateVoiceLine: vi.fn(), getVoiceWords: vi.fn(), saveVoiceWords: vi.fn() },
+  lib: { getVoiceSettings: vi.fn(), saveVoiceSettings: vi.fn(), getVoiceProfile: vi.fn(), saveVoiceProfile: vi.fn(), listVoiceLines: vi.fn(), updateVoiceLine: vi.fn(), getVoiceWords: vi.fn(), saveVoiceWords: vi.fn(), listWaitingCaptures: vi.fn(), countWaitingCaptures: vi.fn() },
 }));
 vi.mock('@/lib/auth/account', async () => {
   const { AuthError, ForbiddenError } = await import('@/lib/auth/errors');
@@ -41,9 +41,11 @@ vi.mock('@/lib/rate-limit', () => ({
 }));
 vi.mock('@/lib/voice/settings', () => h.lib);
 vi.mock('@/lib/voice/words', async (original) => ({ ...await original<typeof import('@/lib/voice/words')>(), getVoiceWords: h.lib.getVoiceWords, saveVoiceWords: h.lib.saveVoiceWords }));
+vi.mock('@/lib/voice/captures', () => ({ listWaitingCaptures: h.lib.listWaitingCaptures, countWaitingCaptures: h.lib.countWaitingCaptures }));
 
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { GET as profileGET, PUT as profilePUT } from './agents/[id]/profile/route';
+import { GET as capturesGET } from './captures/route';
 import { PATCH as linePATCH } from './lines/[id]/route';
 import { GET as linesGET } from './lines/route';
 import { GET as settingsGET, PUT as settingsPUT } from './settings/route';
@@ -56,7 +58,8 @@ const request = (method: string, body?: unknown) =>
   new Request('http://localhost/api/voice/x', { method, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) });
 const saveSettings = (body: unknown = SETTINGS) => settingsPUT(request('PUT', body));
 const saveProfile = (body: unknown = PROFILE, id = AGENT) => profilePUT(request('PUT', body), params(id));
-const WORDS = { words: [{ word: 'Asha Traders', say: { 'hi-IN': 'आशा ट्रेडर्स' } }] };
+const VERSION = '0123456789abcdef';
+const WORDS = { words: [{ word: 'Asha Traders', say: { 'hi-IN': 'आशा ट्रेडर्स' } }], version: VERSION };
 const saveWords = (body: unknown = WORDS) => wordsPUT(request('PUT', body));
 const saveLine = (body: unknown = { label: 'Desk' }, id = LINE) => linePATCH(request('PATCH', body), params(id));
 
@@ -109,6 +112,23 @@ describe.each(routes)('$name', ({ run, role, changes, permission, lib }) => {
   });
 });
 
+describe('waiting captures of one contact (ca2-e)', () => {
+  const get = (query: string) => capturesGET(new Request(`http://localhost/api/voice/captures${query}`));
+  beforeEach(() => { vi.stubEnv('VOICE_CAPTURE_ENABLED', 'true'); });
+
+  it('counts under its own rate limit, apart from the list, with the same checks', async () => {
+    expect([(await get(`?contact_id=${AGENT}`)).status, (await get(`?contact_id=${AGENT}&count=1`)).status]).toEqual([200, 200]);
+    expect(h.steps).toEqual(['role:agent', 'voice.review', `voice:captures:${USER}`, 'role:agent', 'voice.review', `voice:captures-count:${USER}`]);
+    expect([h.lib.listWaitingCaptures.mock.calls[0].slice(1), h.lib.countWaitingCaptures.mock.calls[0].slice(1)]).toEqual([[0, AGENT], [AGENT]]);
+  });
+
+  it.each(['?contact_id=x', '?contact_id=', '?count=2', '?page=-1&count=1'])('refuses %s', async (query) => {
+    const response = await get(query);
+    expect([response.status, (await response.json()).code]).toEqual([400, 'invalid']);
+    untouched();
+  });
+});
+
 describe('bodies', () => {
   it.each([
     ['no JSON', '{'], ['a missing field', { ...SETTINGS, consent_confirmed: undefined }], ['an unknown field', { ...SETTINGS, account_id: ACCOUNT }],
@@ -133,9 +153,9 @@ describe('bodies', () => {
   });
 
   it.each([
-    ['no list', {}], ['an unknown field', { ...WORDS, account_id: ACCOUNT }], ['an unknown field of a name', { words: [{ ...WORDS.words[0], id: 1 }] }],
-    ['a name without say', { words: [{ word: 'Asha' }] }], ['a language that is not offered', { words: [{ word: 'Asha', say: { 'ta-IN': 'ஆஷா' } }] }],
-    ['31 names', { words: Array.from({ length: 31 }, (_, i) => ({ word: `Name ${i}`, say: {} })) }],
+    ['no list', { version: VERSION }], ['no version', { words: WORDS.words }], ['no real version', { ...WORDS, version: '' }], ['an unknown field', { ...WORDS, account_id: ACCOUNT }], ['an unknown field of a name', { ...WORDS, words: [{ ...WORDS.words[0], id: 1 }] }],
+    ['a name without say', { ...WORDS, words: [{ word: 'Asha' }] }], ['a language that is not offered', { ...WORDS, words: [{ word: 'Asha', say: { 'ta-IN': 'ஆஷா' } }] }],
+    ['31 names', { ...WORDS, words: Array.from({ length: 31 }, (_, i) => ({ word: `Name ${i}`, say: {} })) }],
   ])('names refuse %s', async (_name, body) => {
     const response = await saveWords(body);
     expect([response.status, (await response.json()).code]).toEqual([400, 'invalid']);
@@ -143,11 +163,11 @@ describe('bodies', () => {
   });
 
   it('says which name is wrong without repeating it, stores tidy names, and answers 409 before the settings exist', async () => {
-    const refused = await saveWords({ words: [...WORDS.words, { word: 'Asha AI', say: {} }] });
+    const refused = await saveWords({ ...WORDS, words: [...WORDS.words, { word: 'Asha AI', say: {} }] });
     expect([refused.status, await refused.json()]).toEqual([400, { error: 'word_protected', code: 'word_protected', index: 1, field: 'word' }]);
     untouched();
-    await saveWords({ words: [{ word: '  Asha ', say: { 'hi-IN': ' ' } }, { word: 'Ravi', say: {} }] });
-    expect(h.lib.saveVoiceWords.mock.calls[0][1]).toEqual([{ word: 'Asha', say: {} }, { word: 'Ravi', say: {} }]);
+    await saveWords({ ...WORDS, words: [{ word: '  Asha ', say: { 'hi-IN': ' ' } }, { word: 'Ravi', say: {} }] });
+    expect(h.lib.saveVoiceWords.mock.calls[0].slice(1)).toEqual([[{ word: 'Asha', say: {} }, { word: 'Ravi', say: {} }], VERSION]);
     h.lib.saveVoiceWords.mockResolvedValueOnce(null);
     const early = await saveWords();
     expect([early.status, (await early.json()).code]).toEqual([409, 'voice_not_set_up']);

@@ -55,7 +55,7 @@ export function ActionSettingsForm({ agentId, initial }: { agentId: string; init
   async function save() {
     setBusy(true);
     const response = await authFetch(`/api/voice/agents/${agentId}/actions`, {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ actions }),
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ actions, version: page.version }),
     }).catch(() => null);
     const body = await response?.json().catch(() => null) as (ActionSettingsPage & { code?: string }) | null;
     const done = response?.ok && body?.actions ? body : null;
@@ -65,7 +65,8 @@ export function ActionSettingsForm({ agentId, initial }: { agentId: string; init
     setBusy(false);
     setUnsure(now === null);
     if (now) {
-      setPage(now);
+      // Not saved: the version of these choices stays, so that a second press cannot overwrite somebody else's list unseen.
+      setPage(done || same(now.actions, actions) ? now : { ...now, version: page.version });
       // Choices that can no longer be saved go; other unsaved choices stay.
       if (done || !now.can_edit) setActions(now.actions);
     }

@@ -13,6 +13,7 @@ import { getEntitlements, requireFeature } from '@/lib/billing/entitlements';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { VoiceCaptureError } from '../captures';
 import type { SettingsMember } from '../settings';
+import { requireVersion, settingsVersion } from '../settings-version';
 import { isVoiceActionName, VOICE_ACTION_NAMES, voiceAction, type VoiceActionName } from './registry';
 
 export interface ActionSettingsPage {
@@ -25,6 +26,8 @@ export interface ActionSettingsPage {
     /** This member may switch it on. */
     can_turn_on: boolean;
   }[];
+  /** Of the stored list. A save sends it back. */
+  version: string;
 }
 
 type ActionMember = SettingsMember & Pick<RoleHolder, 'customRole'>;
@@ -42,6 +45,7 @@ async function page(tx: TenantTransaction, ctx: ActionMember, agentId: string): 
       const { area, write, available } = voiceAction(name), level = areaRole(ctx, area);
       return { name, area, write, available: available(features), can_turn_on: can_edit && level !== null && hasMinRole(level, levelOf(name)) };
     }),
+    version: settingsVersion(row?.allowed_actions ?? []),
   };
 }
 
@@ -52,14 +56,18 @@ export const getActionSettings = (ctx: ActionMember, agentId: string): Promise<A
   return page(tx, ctx, agentId);
 });
 
-/** Needs the plan feature, as the voice profile does. An agent without a profile gets one that is off. */
-export const saveActionSettings = (ctx: ActionMember, agentId: string, actions: VoiceActionName[]): Promise<ActionSettingsPage> => withTenant(ctx, async (tx) => {
+/**
+ * Needs the plan feature, as the voice profile does. An agent without a profile gets one that is off. Two saves wait for each other at
+ * the agent's row, also the first two, and the one with an older `version` gets 409 changed_elsewhere.
+ */
+export const saveActionSettings = (ctx: ActionMember, agentId: string, actions: VoiceActionName[], version: string): Promise<ActionSettingsPage> => withTenant(ctx, async (tx) => {
   const { accountId, userId } = ctx;
   const [agent] = await tx.$queryRaw<unknown[]>`SELECT 1 FROM ai_agents
     WHERE account_id=${accountId}::uuid AND id=${agentId}::uuid FOR NO KEY UPDATE`;
   if (!agent) throw new VoiceCaptureError('not_found');
   await requireFeature(tx, accountId, 'voice_agent');
-  const before = (await page(tx, ctx, agentId)).actions;
+  const { actions: before, version: current } = await page(tx, ctx, agentId);
+  requireVersion(current, version);
   for (const name of actions) if (!before.includes(name)) requireAreaRole(ctx, voiceAction(name).area, levelOf(name));
   await tx.$executeRaw`INSERT INTO voice_agent_profiles(account_id, agent_id, allowed_actions, updated_by)
     VALUES(${accountId}::uuid, ${agentId}::uuid, ${actions as string[]}::text[], ${userId}::uuid)

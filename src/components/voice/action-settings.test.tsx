@@ -15,7 +15,7 @@ import { ActionSettingsForm, fetchActionSettings } from './action-settings';
 const a = en.Voice.actions;
 type Option = ActionSettingsPage['options'][number];
 const page = (over: Partial<ActionSettingsPage> = {}, change: (option: Option) => Partial<Option> = () => ({})): ActionSettingsPage => ({
-  actions: [], can_edit: true, ...over,
+  actions: [], can_edit: true, version: 'v1', ...over,
   options: VOICE_ACTION_NAMES.map((name) => {
     const option: Option = { name, area: voiceAction(name).area, write: voiceAction(name).write, available: true, can_turn_on: over.can_edit ?? true };
     return { ...option, ...change(option) };

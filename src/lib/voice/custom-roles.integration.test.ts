@@ -226,7 +226,8 @@ describe.skipIf(!fixtureDatabaseUrls())('AI calls with a custom role, on Postgre
 
     it('lets only a member with Use on contacts turn automatic writing on', async () => {
       await q('UPDATE voice_agent_profiles SET capture_auto_write=false WHERE account_id=$1 AND agent_id=$2', [a.accountId, a.agentId]);
-      const save = (auto_write: boolean) => call(() => import('@/app/api/voice/agents/[id]/capture/route'), `/api/voice/agents/${a.agentId}/capture`, { id: a.agentId }, 'PUT', { fields: ['city'], auto_write });
+      const capture = (method: string, body?: object) => call(() => import('@/app/api/voice/agents/[id]/capture/route'), `/api/voice/agents/${a.agentId}/capture`, { id: a.agentId }, method, body);
+      const save = async (auto_write: boolean) => capture('PUT', { fields: ['city'], auto_write, version: JSON.parse((await capture('GET')).text).version });
       const saved = async () => (await q<{ on: boolean }>('SELECT capture_auto_write AS on FROM voice_agent_profiles WHERE account_id=$1 AND agent_id=$2', [a.accountId, a.agentId]))[0]?.on;
       await give('admin', { calls: 'admin', chats: 'admin', contacts: 'viewer' });
       expect([(await save(false)).status, (await save(true)).status, await saved()]).toEqual([200, 403, false]);
@@ -284,12 +285,12 @@ describe.skipIf(!fixtureDatabaseUrls())('AI calls with a custom role, on Postgre
     expect(await settings(input)).toMatchObject({ status: 200, text: expect.stringContaining('"retention_days":30') });
     expect((await lines()).status).toBe(200);
     const asha = { words: [{ word: 'Asha', say: {} }] };
-    expect((await names(asha)).status).toBe(200);
+    expect((await names({ ...asha, version: JSON.parse((await names()).text).version })).status).toBe(200);
     expect(JSON.parse((await profile()).text).can_edit).toBe(true);
     for (const [access, restricted] of [[{ calls: 'agent', settings: 'admin', ai: 'admin' }, []], [{ calls: 'admin' }, ['voice.settings']]] as const) {
       await give('admin', access, [...restricted]);
       expect([(await settings()).status, (await settings({ ...input, retention_days: 60 })).status, (await lines()).status]).toEqual([403, 403, 403]);
-      expect([(await names()).status, (await names({ words: [] })).status]).toEqual([403, 403]);
+      expect([(await names()).status, (await names({ words: [], version: '0123456789abcdef' })).status]).toEqual([403, 403]);
       expect(JSON.parse((await profile()).text).can_edit).toBe(false);
     }
     expect((await q<{ words: unknown }>('SELECT words FROM voice_settings WHERE account_id=$1', [a.accountId]))[0].words).toEqual(asha.words);

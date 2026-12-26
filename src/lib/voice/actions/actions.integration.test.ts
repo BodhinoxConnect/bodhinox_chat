@@ -48,6 +48,7 @@ import { callRoute } from '@/test/tenancy/request-scope';
 import { answered, claimedCall, finish, grantCall, postVoice, privateIn, q, resetVoice, sendVoice, setUpVoice, turn, VOICE_TEST_SECRET, type VoiceTenant } from '@/test/tenancy/voice';
 import { listLeadTasks, listTasks } from '@/lib/tasks/core';
 import { sweepVoiceData } from '../retention';
+import { settingsVersion } from '../settings-version';
 import { VOICE_ACTION_NAMES } from './registry';
 import { MAX_WRITES_PER_CALL } from './run';
 
@@ -661,7 +662,10 @@ describe.skipIf(!fixtureDatabaseUrls())('in-call actions on PostgreSQL (ca2-b)',
     expect(dated[1].description).toContain(`Today is ${at({ weekday: 'long' })}, ${at({})}, in the time zone ${zone} (GMT+05:30).`);
   });
 
-  async function settings(t: VoiceTenant, method: 'GET' | 'PUT', body?: unknown, role: FixtureRole = 'admin', agentId = t.agentId) {
+  /** A save without a version of its own sends the one stored now, as a screen that has just read the list. */
+  async function settings(t: VoiceTenant, method: 'GET' | 'PUT', given?: object, role: FixtureRole = 'admin', agentId = t.agentId) {
+    const [row] = await q<{ list: string[] }>('SELECT allowed_actions AS list FROM voice_agent_profiles WHERE agent_id = $1', [agentId]);
+    const body = given && { version: settingsVersion(row?.list ?? []), ...given };
     const request = await signedRequest(t.users[role], method, `${FIXTURE_ORIGIN}/api/voice/agents/${agentId}/actions`, body);
     setRouteHeader(request.headers, new URL(request.url).pathname); // A custom role is read by the route's area.
     const response = await callRoute((method === 'GET' ? settingsRead : settingsSave) as Parameters<typeof callRoute>[0], request, { id: agentId });
@@ -703,6 +707,31 @@ describe.skipIf(!fixtureDatabaseUrls())('in-call actions on PostgreSQL (ca2-b)',
     } finally {
       await as('agent', null);
       clearSessionCacheForTests();
+    }
+  });
+
+  it('settings: two saves of one version, also the first two at once, do not both win (ca2-e)', async () => {
+    const [{ profile }] = await q<{ profile: object }>('DELETE FROM voice_agent_profiles p WHERE agent_id = $1 RETURNING to_jsonb(p) AS profile', [a.agentId]);
+    try {
+      const { version } = (await settings(a, 'GET')).body;
+      const audited = async () => (await q("SELECT 1 FROM audit_logs WHERE account_id = $1 AND action = 'voice.actions.updated'", [a.accountId])).length;
+      const before = await audited();
+      const both = await Promise.all(['create_task', 'add_tag'].map((name) => settings(a, 'PUT', { actions: [name], version })));
+      expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+      const [won, lost] = [both.find((r) => r.status === 200)!, both.find((r) => r.status === 409)!];
+      expect(lost.body).toEqual({ error: 'changed_elsewhere', code: 'changed_elsewhere' });
+      expect((await settings(a, 'GET')).body).toEqual(won.body);
+      expect(await audited()).toBe(before + 1);
+      expect((await settings(a, 'PUT', { actions: [], version: undefined })).body).toMatchObject({ code: 'invalid' });
+      // Another list of the same agent does not get in the way; an action that left the registry counts, though no screen shows it.
+      await q("UPDATE voice_agent_profiles SET capture_fields = '{city}' WHERE agent_id = $1", [a.agentId]);
+      expect((await settings(a, 'GET')).body.version).toBe(won.body.version);
+      await q("UPDATE voice_agent_profiles SET allowed_actions = allowed_actions || '{old_action}' WHERE agent_id = $1", [a.agentId]);
+      expect((await settings(a, 'PUT', { actions: [], version: won.body.version })).status).toBe(409);
+      expect((await settings(a, 'PUT', { actions: [] })).status).toBe(200);
+    } finally {
+      await q('DELETE FROM voice_agent_profiles WHERE agent_id = $1', [a.agentId]);
+      await q('INSERT INTO voice_agent_profiles SELECT * FROM jsonb_populate_record(NULL::voice_agent_profiles, $1::jsonb)', [JSON.stringify(profile)]);
     }
   });
 

@@ -18,7 +18,7 @@ export type Params = { params: Promise<{ id: string }> };
 /** The signed-in member of a voice route: a tenant context whose member and role (their level of calls) are always known. */
 export interface VoiceMember { accountId: string; userId: string; role: AccountContext['role']; customRole?: AccountContext['customRole'] }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export const notFound = () => json({ error: 'not_found', code: 'not_found' }, 404);
 

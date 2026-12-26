@@ -20,8 +20,8 @@ import type { ActionSettingsPage } from '@/lib/voice/actions/settings';
 import { ActionSettingsForm } from './action-settings';
 
 type Props = Record<string, unknown> & { children?: ReactNode };
-const page = (actions: ActionSettingsPage['actions'], can_edit = true): ActionSettingsPage => ({
-  actions, can_edit,
+const page = (actions: ActionSettingsPage['actions'], can_edit = true, version = 'v1'): ActionSettingsPage => ({
+  actions, can_edit, version,
   options: (['add_tag', 'hand_off'] as const).map((name) => ({ name, area: name === 'add_tag' ? 'contacts' : 'chats', write: true, available: true, can_turn_on: can_edit })),
 });
 function form(): Props[] {
@@ -52,15 +52,21 @@ beforeEach(() => {
 });
 
 it('sends the choices and shows what the server stored', async () => {
-  h.authFetch.mockResolvedValueOnce(answer(200, page(['add_tag'])));
+  h.authFetch.mockResolvedValueOnce(answer(200, page(['add_tag'], true, 'v2')));
   expect(saveButton()!.disabled).toBe(true);
   toggle('add_tag', true);
   expect(saveButton()!.disabled).toBe(false);
   await save();
   expect(h.authFetch).toHaveBeenCalledTimes(1);
-  expect(h.authFetch.mock.calls[0]).toEqual(['/api/voice/agents/a/actions', expect.objectContaining({ method: 'PUT', body: '{"actions":["add_tag"]}' })]);
+  expect(h.authFetch.mock.calls[0]).toEqual(['/api/voice/agents/a/actions', expect.objectContaining({ method: 'PUT', body: '{"actions":["add_tag"],"version":"v1"}' })]);
   expect(h.success).toHaveBeenCalledWith('saved');
   expect(saveButton()!.disabled).toBe(true);
+  // The next save is of what this one stored.
+  h.success.mockClear();
+  h.authFetch.mockResolvedValueOnce(answer(200, page([], true, 'v3')));
+  toggle('add_tag', false);
+  await save();
+  expect(h.authFetch.mock.calls[1][1]).toMatchObject({ body: '{"actions":[],"version":"v2"}' });
 });
 
 it('says saved when only the reply was lost, and can switch it off again', async () => {
@@ -80,6 +86,17 @@ it('keeps the unsaved choices when the server did not save them', async () => {
   expect(h.error).toHaveBeenCalledWith('saveFailed');
   expect(option('add_tag').checked).toBe(true);
   expect(saveButton()!.disabled).toBe(false);
+});
+
+it('never overwrites a list somebody else saved: a second press still sends the version it was made from', async () => {
+  for (const at of [0, 2]) {
+    h.error.mockClear();
+    h.authFetch.mockResolvedValueOnce(answer(409, { code: 'changed_elsewhere' })).mockResolvedValueOnce(answer(200, page(['hand_off'], true, 'v2')));
+    if (!at) toggle('add_tag', true);
+    await save();
+    expect(h.authFetch.mock.calls[at][1]).toMatchObject({ body: '{"actions":["add_tag"],"version":"v1"}' });
+    expect(option('add_tag').checked).toBe(true);
+  }
 });
 
 it('shows the stored choices, read only, when the member lost the role', async () => {
@@ -103,6 +120,6 @@ it('keeps Save possible when the settings cannot be read again, also back at the
   h.error.mockClear();
   h.authFetch.mockResolvedValueOnce(answer(200, page([])));
   await save();
-  expect(h.authFetch.mock.calls[2][1]).toMatchObject({ method: 'PUT', body: '{"actions":[]}' });
+  expect(h.authFetch.mock.calls[2][1]).toMatchObject({ method: 'PUT', body: '{"actions":[],"version":"v1"}' });
   expect(saveButton()!.disabled).toBe(true);
 });

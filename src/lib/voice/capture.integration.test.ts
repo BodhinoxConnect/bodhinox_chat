@@ -28,6 +28,7 @@ import { TOKEN_GRACE_SECONDS } from './call-tokens';
 import { queuePostcallTx } from './postcall-queue';
 import { runVoicePostcall } from './postcall';
 import { sweepVoiceData } from './retention';
+import { settingsVersion } from './settings-version';
 
 const heard = (field: string, value: string, change: object = {}) => ({ field, value, confidence: 0.95, turns: [0], quote: 'I live in Pune', ...change });
 /** Turn 0 is the caller's, turn 1 the agent's, and so on. */
@@ -89,8 +90,8 @@ describe.skipIf(!fixtureDatabaseUrls())('captured fields on PostgreSQL (ca2-a)',
     "SELECT action, metadata FROM audit_logs WHERE account_id = $1 AND action LIKE 'voice.field.%' ORDER BY created_at", [t.accountId]);
   const run = (t: VoiceTenant, callId: string) => runVoicePostcall(t.accountId, callId);
 
-  async function http(handler: unknown, t: VoiceTenant, id: string, method = 'GET', body?: unknown, role: FixtureRole = 'admin') {
-    const request = await signedRequest(t.users[role], method, `${FIXTURE_ORIGIN}/api/voice/x`, body);
+  async function http(handler: unknown, t: VoiceTenant, id: string, method = 'GET', body?: unknown, role: FixtureRole = 'admin', query = '') {
+    const request = await signedRequest(t.users[role], method, `${FIXTURE_ORIGIN}/api/voice/x${query}`, body);
     const response = await callRoute(handler as Parameters<typeof callRoute>[0], request, { id });
     // Any reply shape: the tests assert the fields.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -418,6 +419,26 @@ describe.skipIf(!fixtureDatabaseUrls())('captured fields on PostgreSQL (ca2-a)',
       expect((await person(c)).name).toBe('Ravi Kumar');
       expect(await audits(a)).toHaveLength(1);
     });
+    it('lists or counts what waits for one contact, only of calls the member sees, and a count is not audited (ca2-e)', async () => {
+      const [first, second] = [await proposal(), await proposal()];
+      const waits = async (t: VoiceTenant, query: string, role?: FixtureRole) => http(waitingRoute, t, '', 'GET', undefined, role, query);
+      const views = async () => (await q("SELECT 1 FROM audit_logs WHERE account_id = $1 AND action = 'voice.capture.viewed'", [a.accountId])).length;
+      const before = await views();
+      for (const [query, total] of [[`?count=1&contact_id=${first.c}`, 1], ['?count=1', 2], [`?count=1&contact_id=${randomUUID()}`, 0]] as const)
+        expect(await waits(a, query), query).toEqual({ status: 200, body: { total } });
+      expect(await views()).toBe(before);
+      const listed = (await waits(a, `?contact_id=${first.c}`)).body;
+      expect([listed.total, listed.items.map((item: { id: string }) => item.id)]).toEqual([1, [first.id]]);
+      expect(await views()).toBe(before + 1);
+      expect((await waits(a, `?contact_id=${second.c}&page=3`)).body).toEqual({ items: [], total: 1, page: 3, page_size: 25 });
+      // Another workspace, and an agent for a phone call without a chat: as if nothing waited.
+      for (const [t, role] of [[b, 'admin'], [a, 'agent']] as const) {
+        expect((await waits(t, `?contact_id=${first.c}`, role)).body).toMatchObject({ items: [], total: 0 });
+        expect((await waits(t, `?count=1&contact_id=${first.c}`, role)).body).toEqual({ total: 0 });
+      }
+      expect((await waits(a, `?count=1&contact_id=${first.c}`, 'viewer')).status).toBe(403);
+      for (const query of ['?contact_id=', '?contact_id=x', '?count=0', '?count=1&page=x']) expect(await waits(a, query), query).toMatchObject({ status: 400, body: { code: 'invalid' } });
+    });
     it('a rejection changes no contact and is final', async () => {
       const { c, id } = await proposal();
       expect((await decide(a, id, { action: 'reject' })).body.field.state).toBe('rejected');
@@ -462,12 +483,46 @@ describe.skipIf(!fixtureDatabaseUrls())('captured fields on PostgreSQL (ca2-a)',
   });
 
   it('settings: an admin saves them, an agent reads them, and a foreign field or agent is refused', async () => {
-    expect((await http(settingsSave, a, a.agentId, 'PUT', { fields: ['city'], auto_write: true })).body).toMatchObject({ capture: { fields: ['city'], auto_write: true }, can_edit: true });
-    expect((await http(settingsRead, a, a.agentId, 'GET', undefined, 'agent')).body).toMatchObject({ capture: { fields: ['city'] }, can_edit: false });
-    expect((await http(settingsSave, a, a.agentId, 'PUT', { fields: [], auto_write: true }, 'agent')).status).toBe(403);
+    let { version } = (await http(settingsRead, a, a.agentId)).body;
+    const saved = (await http(settingsSave, a, a.agentId, 'PUT', { fields: ['city'], auto_write: true, version })).body;
+    version = saved.version;
+    expect(saved).toMatchObject({ capture: { fields: ['city'], auto_write: true }, can_edit: true });
+    expect((await http(settingsRead, a, a.agentId, 'GET', undefined, 'agent')).body).toMatchObject({ capture: { fields: ['city'] }, can_edit: false, version });
+    expect((await http(settingsSave, a, a.agentId, 'PUT', { fields: [], auto_write: true, version }, 'agent')).status).toBe(403);
     for (const field of ['phone', `custom:${randomUUID()}`])
-      expect(await http(settingsSave, a, a.agentId, 'PUT', { fields: [field], auto_write: false })).toMatchObject({ status: 400, body: { code: 'invalid_field' } });
-    expect((await http(settingsSave, a, b.agentId, 'PUT', { fields: [], auto_write: false })).status).toBe(404);
+      expect(await http(settingsSave, a, a.agentId, 'PUT', { fields: [field], auto_write: false, version })).toMatchObject({ status: 400, body: { code: 'invalid_field' } });
+    expect((await http(settingsSave, a, b.agentId, 'PUT', { fields: [], auto_write: false, version })).status).toBe(404);
+    expect(await http(settingsSave, a, a.agentId, 'PUT', { fields: [], auto_write: false })).toMatchObject({ status: 400, body: { code: 'invalid' } });
+  });
+
+  it('settings: two saves of one version, also the first two at once, do not both win (ca2-e)', async () => {
+    const [{ profile }] = await q<{ profile: object }>('DELETE FROM voice_agent_profiles p WHERE agent_id = $1 RETURNING to_jsonb(p) AS profile', [a.agentId]);
+    try {
+      const save = (body: object) => http(settingsSave, a, a.agentId, 'PUT', { fields: [], auto_write: false, ...body });
+      const { version } = (await http(settingsRead, a, a.agentId)).body;
+      // No row is the defaults of the columns.
+      expect(version).toBe(settingsVersion([[], false]));
+      const both = await Promise.all([save({ fields: ['city'], version }), save({ fields: ['name'], version })]);
+      expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+      const won = both.find((r) => r.status === 200)!;
+      expect(both.find((r) => r.status === 409)!.body).toEqual({ error: 'changed_elsewhere', code: 'changed_elsewhere' });
+      expect((await http(settingsRead, a, a.agentId)).body).toEqual(won.body);
+      expect(await q("SELECT 1 FROM audit_logs WHERE account_id = $1 AND action = 'voice.capture.updated'", [a.accountId])).toHaveLength(1);
+      // Saving the actions of the same agent does not get in the way.
+      await q("UPDATE voice_agent_profiles SET allowed_actions = '{create_task}' WHERE agent_id = $1", [a.agentId]);
+      const next = await save({ fields: ['city'], auto_write: true, version: won.body.version });
+      expect(next.status).toBe(200);
+      // The switch counts too, and a deleted custom field that no screen shows.
+      await q('UPDATE voice_agent_profiles SET capture_auto_write = false WHERE agent_id = $1', [a.agentId]);
+      expect((await save({ version: next.body.version })).status).toBe(409);
+      await q('UPDATE voice_agent_profiles SET capture_auto_write = true, capture_fields = capture_fields || $2::text WHERE agent_id = $1', [a.agentId, `custom:${randomUUID()}`]);
+      const hidden = (await http(settingsRead, a, a.agentId)).body;
+      expect(hidden.capture).toEqual(next.body.capture);
+      expect([(await save({ version: next.body.version })).status, (await save({ version: hidden.version })).status]).toEqual([409, 200]);
+    } finally {
+      await q('DELETE FROM voice_agent_profiles WHERE agent_id = $1', [a.agentId]);
+      await q('INSERT INTO voice_agent_profiles SELECT * FROM jsonb_populate_record(NULL::voice_agent_profiles, $1::jsonb)', [JSON.stringify(profile)]);
+    }
   });
 
   it('erasure and retention remove summary and fields, of that call only', async () => {

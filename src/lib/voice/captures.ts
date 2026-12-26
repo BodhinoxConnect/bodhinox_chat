@@ -27,6 +27,7 @@ import type { VoiceOutcome, VoiceSentiment } from './capture-rules';
 import { auditVoiceReview } from './review';
 import { voiceSensitive } from './safety/sensitive';
 import type { SettingsMember } from './settings';
+import { requireVersion, settingsVersion } from './settings-version';
 
 export type CaptureErrorCode = 'not_found' | 'already_decided' | 'no_contact' | 'value_changed' | 'field_gone' | 'not_undoable' | 'invalid_field';
 
@@ -149,16 +150,29 @@ export async function readCallCapture(ctx: CaptureMember, callId: string): Promi
   return found;
 }
 
-/** The proposals that wait, newest first, of the calls this member may see. 403 without View on contacts. */
-export async function listWaitingCaptures(ctx: CaptureMember, page: number): Promise<WaitingCaptures> {
+/** What waits, of all contacts or of one. */
+const waiting = (contactId?: string) => (contactId ? Prisma.sql`${WAITING} AND c.contact_id = ${contactId}::uuid` : WAITING);
+
+async function waitingTotal(tx: TenantTransaction, ctx: CaptureMember, contactId?: string): Promise<number> {
+  const [{ n }] = await tx.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT count(*)::int AS n ${FROM}
+    WHERE f.account_id = ${ctx.accountId}::uuid AND ${VISIBLE} AND ${waiting(contactId)}`);
+  return n;
+}
+
+/** How many of them wait, and nothing else: no value leaves, so there is no audit row. 403 without View on contacts. */
+export async function countWaitingCaptures(ctx: CaptureMember, contactId?: string): Promise<{ total: number }> {
+  requireAreaRole(ctx, 'contacts', 'viewer');
+  return { total: await withTenant(ctx, (tx) => waitingTotal(tx, ctx, contactId)) };
+}
+
+/** The proposals that wait, newest first, of the calls this member may see; with `contactId` those of one contact. 403 without View on contacts. */
+export async function listWaitingCaptures(ctx: CaptureMember, page: number, contactId?: string): Promise<WaitingCaptures> {
   requireAreaRole(ctx, 'contacts', 'viewer');
   const { items, total } = await withTenant(ctx, async (tx) => {
-    const found = await fieldRows(tx, ctx, WAITING, Prisma.sql`ORDER BY f.created_at DESC, f.id DESC LIMIT ${CAPTURE_PAGE_SIZE} OFFSET ${page * CAPTURE_PAGE_SIZE}`);
+    const found = await fieldRows(tx, ctx, waiting(contactId), Prisma.sql`ORDER BY f.created_at DESC, f.id DESC LIMIT ${CAPTURE_PAGE_SIZE} OFFSET ${page * CAPTURE_PAGE_SIZE}`);
     if (found.items.length || page === 0) return found;
     // A page past the end has no row to carry the total.
-    const [{ n }] = await tx.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT count(*)::int AS n ${FROM}
-      WHERE f.account_id = ${ctx.accountId}::uuid AND ${VISIBLE} AND ${WAITING}`);
-    return { items: [], total: n };
+    return { items: [], total: await waitingTotal(tx, ctx, contactId) };
   });
   if (items.length) await auditVoiceReview(ctx, 'waiting', 'voice.capture.viewed');
   return { items, total, page, page_size: CAPTURE_PAGE_SIZE };
@@ -236,6 +250,8 @@ export interface CaptureSettingsPage {
   can_edit: boolean;
   /** Everything that may be chosen. `label` is null for a built-in field. */
   options: { field: string; label: string | null; type: CustomFieldType }[];
+  /** Of both stored values. A save sends it back. */
+  version: string;
 }
 
 async function capturePage(tx: TenantTransaction, ctx: SettingsMember, agentId: string): Promise<CaptureSettingsPage> {
@@ -249,7 +265,10 @@ async function capturePage(tx: TenantTransaction, ctx: SettingsMember, agentId: 
   ];
   // A custom field deleted since is left out.
   const fields = (row?.fields ?? []).filter((field) => options.some((option) => option.field === field));
-  return { capture: { fields, auto_write: row?.auto_write ?? false }, can_edit: await can(tx, ctx, 'voice.settings'), options };
+  return {
+    capture: { fields, auto_write: row?.auto_write ?? false }, can_edit: await can(tx, ctx, 'voice.settings'), options,
+    version: settingsVersion([row?.fields ?? [], row?.auto_write ?? false]),
+  };
 }
 
 /** `not_found` for an agent of another workspace, as for one that does not exist. */
@@ -259,14 +278,18 @@ export const getCaptureSettings = (ctx: SettingsMember, agentId: string): Promis
   return capturePage(tx, ctx, agentId);
 });
 
-/** Needs the plan feature, as the voice profile does. An agent without a profile gets one that is off. */
-export const saveCaptureSettings = (ctx: CaptureMember, agentId: string, input: CaptureSettings): Promise<CaptureSettingsPage> => withTenant(ctx, async (tx) => {
+/**
+ * Needs the plan feature, as the voice profile does. An agent without a profile gets one that is off. Two saves wait for each other at
+ * the agent's row, also the first two, and the one with an older `version` gets 409 changed_elsewhere.
+ */
+export const saveCaptureSettings = (ctx: CaptureMember, agentId: string, input: CaptureSettings, version: string): Promise<CaptureSettingsPage> => withTenant(ctx, async (tx) => {
   const { accountId, userId } = ctx;
   const [agent] = await tx.$queryRaw<unknown[]>`SELECT 1 FROM ai_agents
     WHERE account_id = ${accountId}::uuid AND id = ${agentId}::uuid FOR NO KEY UPDATE`;
   if (!agent) throw new VoiceCaptureError('not_found');
   await requireFeature(tx, accountId, 'voice_agent');
-  const { options, capture: before } = await capturePage(tx, ctx, agentId);
+  const { options, capture: before, version: current } = await capturePage(tx, ctx, agentId);
+  requireVersion(current, version);
   if (input.fields.some((field) => !options.some((option) => option.field === field))) throw new VoiceCaptureError('invalid_field');
   if (input.auto_write && !before.auto_write) requireAreaRole(ctx, 'contacts', 'agent');
   await tx.$executeRaw`INSERT INTO voice_agent_profiles(account_id, agent_id, capture_fields, capture_auto_write, updated_by)
