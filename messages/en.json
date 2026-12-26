@@ -2246,7 +2246,11 @@
         "not_received": "did not receive it",
         "read_not_replied": "read it but did not reply",
         "delivered_not_read": "had it delivered but did not read it",
-        "clicked": "clicked its link"
+        "clicked": "clicked its link",
+        "paid": "paid after it",
+        "payment_pending": "did not finish paying after it",
+        "payment_failed": "had a payment fail after it",
+        "did_not_buy": "received it but did not buy"
       },
       "olderCampaign": "(an older campaign)",
       "adIdsLabel": "Ad IDs",
@@ -2634,6 +2638,8 @@
         "deleteFailed": "Could not delete the segment",
         "exportFailed": "Could not export the segment",
         "broken": "A tag, list, field or campaign this segment uses was deleted. Edit the segment to use it again.",
+        "notCounted": "Could not be counted right now. Try again later.",
+        "agentsOnly": "Only agents and above can see this segment.",
         "deletedItem": "a deleted item",
         "subscribed": "subscribed",
         "unsubscribed": "unsubscribed",
@@ -2785,6 +2791,8 @@
         "order_returned": "Return received",
         "payment_received": "Payment received",
         "payment_received_amount": "Paid {amount}",
+        "payment_failed": "Payment failed",
+        "refund_completed": "Refund completed",
         "form_submitted": "Filled in a form",
         "deal_stage_changed": "Lead moved",
         "deal_stage_changed_named": "Lead moved to {stage}",
@@ -3163,6 +3171,25 @@
           "total": "Total"
         }
       },
+      "payments": {
+        "title": "Payments after this campaign",
+        "hint": "Payments made outside Bodhinox are only seen when your store's orders are connected.",
+        "note": "Each person is in one group at most. People who paid for something ordered more than 7 days later, paid without an order or bought after a later campaign are in no group. The same goes for people with a cash on delivery order that is not shipped yet, and for anyone who did not get the message. So the numbers can add up to less than the total.",
+        "groups": {
+          "paid": "Paid",
+          "payment_pending": "Payment pending",
+          "payment_failed": "Payment failed",
+          "did_not_buy": "Did not buy"
+        },
+        "about": {
+          "paid": "Ordered within 7 days of this campaign and paid.",
+          "payment_pending": "Have an online order or payment link from the 7 days after this campaign that is not paid yet or has expired.",
+          "payment_failed": "Tried to pay an order or payment link from this campaign, but the payment failed.",
+          "did_not_buy": "Got this campaign, but did not pay, start an online payment or order with cash on delivery."
+        },
+        "showList": "{group}: {count}, show the list",
+        "empty": "Nobody is in this group right now."
+      },
       "pauseReason": {
         "spam_limit": "Paused by Meta's spam rate limit (131048): too many recent messages from this number were not engaged with. Wait for its quality to recover before resuming, and send to fewer people per day.",
         "payment_issue": "Paused because of a payment problem on your WhatsApp Business Account (131042). Meta bills you directly: fix the payment method in WhatsApp Manager, then resume.",
@@ -3296,6 +3323,11 @@
         "noFields": "No custom fields yet. Create one on the Contacts page."
       },
       "personalize": {
+        "oneTimeCode": "One-time code per person",
+        "couponSame": "Same code for everyone",
+        "oneTimeHint": "Each person gets their own code, made when their message is sent. The hours count from then. The code works once, for whoever enters it first.",
+        "oneTimeLimits": "Set a discount from {percentMin} to {percentMax}% and a time from {hoursMin} to {hoursMax} hours",
+        "oneTimeDuplicates": "One code per person does not work with duplicate numbers allowed. Go back to the audience and turn that off.",
         "title": "Personalize variables",
         "subtitle": "Fill each variable from a contact field, or with the same text for everyone.",
         "headerImage": "Header image",
@@ -3668,6 +3700,14 @@
         },
         "payment_received": {
           "label": "Payment received"
+        },
+        "payment_failed": {
+          "label": "Payment failed",
+          "hint": "A payment on a payment link failed and the link is still unpaid 10 minutes later"
+        },
+        "refund_completed": {
+          "label": "Refund completed",
+          "hint": "A refund to a customer is completed, also a partial one"
         },
         "form_submitted": {
           "label": "Form submitted",
@@ -4097,6 +4137,8 @@
         "order_delivered": "Order delivered",
         "order_returned": "Order returned",
         "payment_received": "Payment received",
+        "payment_failed": "Payment failed",
+        "refund_completed": "Refund completed",
         "form_submitted": "Form submitted",
         "deal_stage_changed": "Lead stage changed",
         "cart_abandoned": "Cart abandoned",
@@ -4881,6 +4923,10 @@
       "triggerOrderDeliveredTitle": "Order delivered",
       "triggerOrderReturnedTitle": "Order returned",
       "triggerPaymentReceivedTitle": "Payment received",
+      "triggerPaymentFailedTitle": "Payment failed",
+      "triggerPaymentFailedHint": "This flow does not start while another flow is still running in the same chat, for example the one that sent the payment link and waits for the payment. Use a rule if the message must go out then too.",
+      "triggerInstagramOrderHint": "Starts in the Instagram chat the order or payment belongs to. Instagram only allows messages within 24 hours of the customer's last message, and that time is often over when an order is shipped or delivered. If it is, or if there is no Instagram chat, the WhatsApp flow is used instead, when there is one.",
+      "triggerRefundCompletedTitle": "Refund completed",
       "triggerFormSubmittedTitle": "Form submitted",
       "triggerDealStageChangedTitle": "Lead stage changed",
       "triggerCartAbandonedTitle": "Cart abandoned",
@@ -5575,6 +5621,14 @@
         "badFact": "Choose an Instagram profile detail to check."
       },
       "actions": {
+        "discountCodeVar": "Save the code as",
+        "discountCodeHelp": "Use {variable} in a later message. The code works once, for whoever enters it first. At most {max}%.",
+        "discountCodeOff": "Discount codes in flows are not turned on",
+        "discountCodeLimits": "Set a discount from {percentMin} to {percentMax}% and a time from {hoursMin} to {hoursMax} hours",
+        "discountCodeNeedsName": "Name the code with letters, numbers and _, starting with a letter",
+        "discountCodeNeedsShop": "Turn on your shop checkout in Commerce first, so customers can use the code",
+        "discountCodeMayEnd": "This code works for {hours} hours, but the flow can wait longer before the step that uses it ({key}). Give the code more hours, or wait less.",
+        "discountCodeMayBeEmpty": "The code can be empty when step {key} runs, for example when the customer already used theirs. Before that step, add a condition that checks {name} is present.",
         "title": "Perform these actions",
         "add": "Action",
         "empty": "Add at least one action.",
@@ -5590,6 +5644,7 @@
           "ads": "Ads"
         },
         "types": {
+          "create_discount_code": "Create discount code",
           "add_tag": "Add tag",
           "remove_tag": "Remove tag",
           "set_field": "Set contact field",
@@ -5954,6 +6009,8 @@
         "order_delivered": "Order delivered",
         "order_returned": "Order returned",
         "payment_received": "Payment received",
+        "payment_failed": "Payment failed",
+        "refund_completed": "Refund completed",
         "form_submitted": "Form submitted",
         "deal_stage_changed": "Lead stage changed",
         "cart_abandoned": "Cart abandoned",
@@ -7677,12 +7734,16 @@
       "retry": "Try again",
       "notConfigured": "The Shopify app is not configured on this server yet. Ask your administrator to set it up.",
       "statusConnected": "Connected",
+      "reconnect": "Connect again",
+      "reconnectAlertTitle": "Connect your Shopify store again",
+      "reconnectHelp": "Shopify no longer accepts our access to this store. Connect the store again so that product imports and refunds keep working.",
       "statusUninstalled": "Uninstalled",
       "statusNotConnected": "Not connected",
       "connectedOn": "Connected on {date}",
       "disconnect": "Disconnect",
       "disconnectConfirm": "Disconnect this store? The Bodhinox app is uninstalled from Shopify and every Shopify message stops.",
       "disconnected": "Store disconnected.",
+      "appLeft": "Shopify did not confirm that the Bodhinox app was removed from the disconnected store. If it is still listed in that store's Shopify admin, remove it there.",
       "domainLabel": "Store address",
       "connect": "Connect store",
       "optInOnly": "Marketing only to subscribed customers",
@@ -10560,6 +10621,8 @@
       "footerTooLong": "Interactive footerText exceeds {max} chars."
     },
     "templateSend": {
+      "oneTimeCodeLimits": "Set a discount from {percentMin} to {percentMax}% and a time from {hoursMin} to {hoursMax} hours",
+      "oneTimeCodeOrFixed": "Choose one code for everyone or one code per person, not both",
       "uncertain": "We could not confirm whether the template was sent. Check with the customer, or ask an admin to look under Needs review, before sending again.",
       "authOnlyInbox": "Authentication templates can only be sent from the inbox or the API, where a one-time code is entered for one person. Campaigns, automations and flows cannot send them.",
       "namedPlaceholders": "This template uses named placeholders such as {example}. Campaigns, automations and flows can only fill numbered placeholders like {numbered}.",
@@ -11069,6 +11132,7 @@
       "tagIdRequired": "tag_id required"
     },
     "flows": {
+      "discountCodeNeedsAdmin": "Only an admin can add or change a step that creates discount codes.",
       "statusInvalid": "status must be one of 'draft' | 'active' | 'archived'",
       "cannotActivate": "Cannot activate flow. Fix the issues below first.",
       "nameEmpty": "name cannot be empty",
@@ -12780,6 +12844,7 @@
         "number_unavailable": "The WhatsApp number for this message is not connected.",
         "bot_paused": "Automated messages are paused in this chat.",
         "checkout_completed": "The customer completed the order, so no reminder was sent.",
+        "link_missing": "The store did not send a checkout link, so the message was not sent.",
         "contact_missing": "The contact was deleted.",
         "provider_rejected": "WhatsApp rejected the message.",
         "outcome_unknown": "We could not confirm whether the message was sent. Check the chat before sending again.",
@@ -14814,7 +14879,9 @@
             "gap2": "Second reminder, counted from the first (hours, empty = none)",
             "template": "Template when the chat window is closed (utility)",
             "variables": "Template variables: {name} customer name, {about} what the payment is for, {amount} amount, {link} payment link.",
-            "stops": "Stops when the link is paid, cancelled or expired. Links sent before you turn this on get no reminder."
+            "stops": "Stops when the link is paid, cancelled or expired. Links sent before you turn this on get no reminder.",
+            "instagram": "Also on Instagram",
+            "instagramHelp": "A reminder can go out only within 23 hours of the customer's last message, so the second one will often be skipped. None goes out while automated replies are paused in the chat, for example after your team wrote there; it still goes if you turn them on again within that time. Only for links sent after you turn this on."
           },
           "save": "Save",
           "saved": "Payment settings saved",
@@ -24550,6 +24617,7 @@
     "abandonedCartCoupon": "Use code {code} for {percent}% off. Valid for {hours} hours.",
     "codPrepaidOffer": "Your order {ref} is set for cash on delivery. Pay now and save {save}: {amount} instead of {total}. Pay here: {url}\nTo pay on delivery you do not need to do anything.",
     "paymentReminder": "A friendly reminder: your payment of {amount} is still open. You can pay here: {url}",
+    "paymentReminderCard": "A friendly reminder: your payment of {amount} is still open. You can pay with the button below.",
     "codReminderBody": "Reminder: please confirm your cash on delivery order {ref}. Tap Yes to confirm it, or Cancel if you do not want it.",
     "codReminderBodyCancel": "Reminder: please confirm your cash on delivery order {ref}. Tap Yes to confirm it, or Cancel if you do not want it. Without an answer the order will be cancelled.",
     "codLateAnswer": "Thank you for your answer. The time to confirm order {ref} had already passed. Our team will check it and contact you."
@@ -31570,6 +31638,10 @@
       "campaign_media_link": {
         "title": "Skipped: their picture or file could not be used",
         "advice": "The link for this person was missing, not public, or not a file WhatsApp accepts. Fix the link in your CSV and send these people a new campaign."
+      },
+      "campaign_already_paid": {
+        "title": "Already paid or ordered",
+        "advice": "This person paid, or ordered with cash on delivery, before their turn, so the reminder was not sent. Nothing to do."
       }
     },
     "retry": {

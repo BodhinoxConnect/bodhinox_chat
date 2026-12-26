@@ -61,6 +61,9 @@ describe('runShopifyRefundSync', () => {
     expect(await run(fixtureFetch([fx('admin-unauthorized')]))).toBe('denied');
     expect(log.mock.calls).toEqual([['[shopify] refund fetch denied']]);
     log.mockRestore();
+    // Refused only because the token was replaced meanwhile: tried again with the new one.
+    h.loadShopifyToken.mockResolvedValueOnce({ shop, accessToken: 'old' }).mockResolvedValueOnce({ shop, accessToken: 'new' });
+    await expect(run(fixtureFetch([fx('admin-unauthorized')]))).rejects.toThrow('must be retried');
     h.orders = [{ currency: 'USD' }];
     expect(await run(fixtureFetch([fx('admin-graphql-order-refund-partial')]))).toBe('currency_mismatch');
     expect(h.apply).not.toHaveBeenCalled();

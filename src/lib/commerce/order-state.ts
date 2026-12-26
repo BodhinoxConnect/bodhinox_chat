@@ -307,3 +307,9 @@ export function updateTextKey(status: OrderStatus): 'confirmed' | 'paid' | 'disp
   if (status === 'confirmed' || status === 'paid' || status === 'dispatched' || status === 'fulfilled' || status === 'cancelled') return status;
   return 'other';
 }
+
+/**
+ * The detail of a manual order's `manual_created` event when a member made it in the chat it names. Without it the order's
+ * chat is only the customer's latest one, so it never picks the channel of a flow (flows/event-start.ts).
+ */
+export const MADE_IN_CHAT = 'made_in_chat';

@@ -70,3 +70,11 @@ it('leaves messages that are not hidden, and other tables, unchanged', () => {
     table: 'contacts', eventType: 'UPDATE', new: other, old: other,
   });
 });
+it('never sends a campaign recipient\'s own discount code (backlog 341)', () => {
+  const row = { id: 'r', status: 'sent', coupon_code: 'ABCDEFGH23' };
+  for (const [now, before] of [[row, null], [row, { ...row, coupon_code: null }], [null, row]]) {
+    const out = projectRealtimePayload({ table: 'broadcast_recipients', eventType: 'UPDATE', new: now, old: before });
+    expect(JSON.stringify(out)).not.toContain('coupon_code');
+    expect(JSON.stringify(out)).toContain('sent');
+  }
+});

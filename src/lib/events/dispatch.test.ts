@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
-  row: null as unknown, order: null as unknown, webhook: vi.fn(), rules: vi.fn(async () => 1), flows: vi.fn(async () => 0), exit: vi.fn(), once: [] as string[],
+  row: null as unknown, order: null as unknown, link: null as unknown, webhook: vi.fn(), rules: vi.fn(async () => 1), flows: vi.fn(async () => 0), exit: vi.fn(), once: [] as string[],
 }));
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
 vi.mock('@/lib/db/tenant', () => ({
@@ -11,6 +11,7 @@ vi.mock('@/lib/db/tenant', () => ({
     $queryRaw: async (sql: TemplateStringsArray) => {
       const text = sql.join('');
       if (text.includes('domain_events')) return h.row ? [h.row] : [];
+      if (text.includes('FROM payment_links')) return h.link ? [h.link] : [];
       return /FROM orders\b/.test(text) && h.order ? [h.order] : [];
     },
   }),
@@ -88,6 +89,36 @@ describe('handleEventDispatchJob', () => {
     expect(h.flows).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(h.flows.mock.calls)).not.toContain('#1001');
     h.order = null;
+  });
+
+  it('payment.failed and refund.completed do nothing while their switch is off, and reach every target while it is on (backlog 348)', async () => {
+    h.link = { status: 'created', short_url: 'https://rzp.io/i/x', expires_at: null, subject_closed: false };
+    for (const [type, subject_kind] of [['payment.failed', 'payment_link'], ['refund.completed', 'refund']]) {
+      h.row = { ...row(type, { amount_minor: 500 }), subject_kind };
+      for (const flag of ['', 'false', 'true']) {
+        vi.stubEnv('PAYMENT_EVENT_TRIGGERS_ENABLED', flag);
+        h.once = [];
+        await handleEventDispatchJob(A, { eventId: E });
+        expect(h.once, `${type} ${flag}`).toEqual(flag === 'true' ? ['rules', 'flows', 'webhook'].map((to) => `domain-event:${E}:${to}`) : []);
+      }
+    }
+  });
+
+  it('payment.failed starts nothing once its link is closed or its order paid, also between the rules and the flows', async () => {
+    vi.stubEnv('PAYMENT_EVENT_TRIGGERS_ENABLED', 'true');
+    h.row = { ...row('payment.failed', { amount_minor: 500 }), subject_kind: 'payment_link' };
+    const open = { status: 'created', short_url: 'https://rzp.io/i/x', expires_at: null, subject_closed: false };
+    for (const link of [{ ...open, status: 'paid' }, { ...open, subject_closed: true }, null]) {
+      h.link = link;
+      h.once = [];
+      await handleEventDispatchJob(A, { eventId: E });
+      expect(h.once).toEqual([`domain-event:${E}:webhook`]);
+    }
+    h.link = open;
+    h.once = [];
+    h.rules.mockImplementationOnce(async () => { h.link = { ...open, status: 'paid' }; return 1; });
+    await handleEventDispatchJob(A, { eventId: E });
+    expect(h.once).toEqual(['rules', 'webhook'].map((to) => `domain-event:${E}:${to}`));
   });
 
   it('still sends any other event to rules, flows and webhooks, with calling on or off', async () => {
