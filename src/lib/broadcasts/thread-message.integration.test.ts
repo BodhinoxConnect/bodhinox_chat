@@ -319,7 +319,20 @@ describe.skipIf(!ownerUrl || !workerUrl)('broadcast sends in the Inbox thread on
     await resend(stopped);
     await owner.query("UPDATE broadcast_recipients SET status='failed', whatsapp_message_id=NULL WHERE broadcast_id=$1", [stopped]);
     expect(await counts()).toEqual({ sent: 2, failed: 1 });
+    // Staff mark it as sent: the recipient now stands for the retry's message in the chat.
+    await unclear(stopped);
+    await staff(stopped, 'sent');
+    expect(await counts()).toEqual({ sent: 2, failed: 1 });
     await remove(stopped);
+    // The same on the first try, before the recipient had a sending time.
+    const early = await campaign([nextPhone()]);
+    await owner.query("UPDATE broadcast_recipients SET status='pending', sent_at=NULL, whatsapp_message_id=NULL WHERE broadcast_id=$1", [early]);
+    expect(await counts()).toEqual({ sent: 1, failed: 0 });
+    await unclear(early);
+    expect(await counts()).toEqual({ sent: 1, failed: 0 });
+    await staff(early, 'sent');
+    expect(await counts()).toEqual({ sent: 1, failed: 0 });
+    await remove(early);
 
     // The first send unclear, marked as sent hours later: no message in the chat, one count.
     const late = await campaign([nextPhone()]);
@@ -341,6 +354,18 @@ describe.skipIf(!ownerUrl || !workerUrl)('broadcast sends in the Inbox thread on
     await processWebhook(statusUpdate(phoneNumberIdA, older, 'failed'));
     await clear(both);
     expect(await counts()).toEqual({ sent: 2, failed: 1 });
+    // One row delivered, the other marked as sent without a Meta id: each stands for its own message.
+    const setRow = (messageId: string | null, set: string) => owner.query(`UPDATE broadcast_recipients SET ${set}
+      WHERE broadcast_id=$1 AND whatsapp_message_id IS NOT DISTINCT FROM $2`, [both, messageId]);
+    const linked = (await recipientsOf(both)).find((r) => r.whatsapp_message_id)!.whatsapp_message_id as string;
+    await owner.query("UPDATE messages SET status='sent' WHERE interactive_payload->>'broadcast_id'=$1", [both]);
+    await setRow(null, "status='sent'");
+    await setRow(linked, "status='delivered', delivered_at=now()");
+    expect(await counts()).toEqual({ sent: 2, failed: 0 });
+    // The other row's pass stopped before saving it: its message still counts, from the chat.
+    await setRow(linked, "status='pending', sent_at=NULL, delivered_at=NULL, whatsapp_message_id=NULL");
+    expect(await counts()).toEqual({ sent: 2, failed: 0 });
+    await owner.query("UPDATE broadcast_recipients SET whatsapp_message_id=$2, sent_at=now() WHERE broadcast_id=$1 AND sent_at IS NULL", [both, linked]);
     // The other row's message failed too and still has its recipient.
     await owner.query("UPDATE messages SET status='failed' WHERE interactive_payload->>'broadcast_id'=$1", [both]);
     await owner.query("UPDATE broadcast_recipients SET status='failed' WHERE broadcast_id=$1", [both]);

@@ -517,10 +517,11 @@ export interface TemplateDailyRow {
  *
  * A campaign also writes its message into the chat (broadcasts/thread-message.ts).
  * That row is left out while a counted recipient stands for it: the one with its
- * Meta id. "Retry failed" clears that id, so each failed recipient without one
- * stands for one failed message of its contact in the campaign, the newest that no
- * other recipient has (a CSV may name a person twice). Earlier failed tries count
- * from the chat, and so does everything once the campaign is deleted.
+ * Meta id. A recipient without one ("Retry failed" clears it, or staff marked an
+ * unclear send as sent) stands for one message of its contact in the campaign, the
+ * newest that no other recipient has (a CSV may name a person twice): a failed
+ * recipient for a failed message, any other for one that did not fail. Earlier
+ * failed tries count from the chat, and so does everything once the campaign is deleted.
  */
 export async function templateDaily(tx: TenantTransaction, accountId: string, range: AnalyticsRange,
   templateName?: string | null): Promise<TemplateDailyRow[]> {
@@ -551,16 +552,18 @@ export async function templateDaily(tx: TenantTransaction, accountId: string, ra
       WHERE m.account_id=${accountId}::uuid AND m.created_at >= ${from(range)} AND m.created_at < ${to(range)}
         AND m.content_type='template' AND m.sender_type IN ('agent','bot') AND m.template_name IS NOT NULL
         ${templateName ? Prisma.sql`AND m.template_name=${templateName}` : Prisma.empty}
-        AND NOT EXISTS (SELECT 1 FROM broadcast_recipients r WHERE r.account_id=${accountId}::uuid
-          AND r.whatsapp_message_id=m.message_id AND r.sent_at IS NOT NULL)
-        AND NOT (m.status='failed' AND
-          (SELECT count(*) FROM conversations c JOIN broadcast_recipients r ON r.account_id=c.account_id AND r.contact_id=c.contact_id
-            WHERE c.account_id=${accountId}::uuid AND c.id=m.conversation_id AND r.broadcast_id::text=m.interactive_payload->>'broadcast_id'
-              AND r.status='failed' AND r.whatsapp_message_id IS NULL AND r.sent_at IS NOT NULL)
-          > (SELECT count(*) FROM messages n WHERE n.account_id=${accountId}::uuid AND n.conversation_id=m.conversation_id
-              AND (n.created_at, n.id) > (m.created_at, m.id) AND n.status='failed'
-              AND n.interactive_payload->>'broadcast_id'=m.interactive_payload->>'broadcast_id'
-              AND NOT EXISTS (SELECT 1 FROM broadcast_recipients o WHERE o.account_id=${accountId}::uuid AND o.whatsapp_message_id=n.message_id)))
+        AND NOT CASE
+          WHEN EXISTS (SELECT 1 FROM broadcast_recipients r WHERE r.account_id=${accountId}::uuid
+            AND r.whatsapp_message_id=m.message_id AND r.sent_at IS NOT NULL) THEN true
+          WHEN m.interactive_payload->>'broadcast_id' IS NULL THEN false
+          ELSE (SELECT count(*) FROM conversations c JOIN broadcast_recipients r ON r.account_id=c.account_id AND r.contact_id=c.contact_id
+              WHERE c.account_id=${accountId}::uuid AND c.id=m.conversation_id AND r.broadcast_id::text=m.interactive_payload->>'broadcast_id'
+                AND (r.status='failed')=(m.status='failed') AND r.whatsapp_message_id IS NULL AND r.sent_at IS NOT NULL)
+            > (SELECT count(*) FROM messages n WHERE n.account_id=${accountId}::uuid AND n.conversation_id=m.conversation_id
+                AND (n.created_at, n.id) > (m.created_at, m.id) AND (n.status='failed')=(m.status='failed')
+                AND n.interactive_payload->>'broadcast_id'=m.interactive_payload->>'broadcast_id'
+                AND NOT EXISTS (SELECT 1 FROM broadcast_recipients o WHERE o.account_id=${accountId}::uuid AND o.whatsapp_message_id=n.message_id))
+          END
     )
     SELECT to_char(date_trunc(${bucket}, at AT TIME ZONE ${range.timezone}), 'YYYY-MM-DD') AS day,
       template_name AS "templateName", count(*)::int AS sent,
