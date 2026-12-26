@@ -99,7 +99,9 @@ describe('handleEventDispatchJob', () => {
     const cases: [string, string, string, Record<string, unknown>, unknown, string[]][] = [
       ['new', 'order.created', 'paid', { created_at: ago(23) }, null, all],
       ['placed long ago', 'order.created', 'awaiting_payment', { created_at: ago(25) }, null, none],
-      ...['cancelled', 'partially_shipped', 'dispatched', 'fulfilled'].map((status) =>
+      ['digital goods, completed at once', 'order.created', 'fulfilled', { created_at: ago(0) }, null, all],
+      ['digital goods, paid', 'order.paid', 'fulfilled', { paid_at: ago(0) }, { occurred_at: new Date(at), busy: false }, all],
+      ...['cancelled', 'partially_shipped', 'dispatched'].map((status) =>
         [status, 'order.created', status, { created_at: ago(1) }, null, none] as [string, string, string, Record<string, unknown>, unknown, string[]]),
       ['paid now', 'order.paid', 'paid', { created_at: ago(99), paid_at: ago(1) }, { occurred_at: ago(99), busy: false }, all],
       ['paid long ago', 'order.paid', 'paid', { paid_at: ago(25) }, { occurred_at: at, busy: false }, none],

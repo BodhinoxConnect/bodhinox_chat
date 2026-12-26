@@ -128,7 +128,8 @@ async function dispatchCallEvent(accountId: string, event: CallEventRow): Promis
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const DAY_MS = 24 * 60 * 60_000;
-const SEEN_TOO_LATE = ['cancelled', 'partially_shipped', 'dispatched', 'fulfilled'];
+// Not 'fulfilled': WooCommerce completes a paid order of digital goods at once, so a new order can arrive like that.
+const SEEN_TOO_LATE = ['cancelled', 'partially_shipped', 'dispatched'];
 
 /**
  * Whether a connected store's order event starts rules and flows. Every order is new to us once, also one placed long ago:

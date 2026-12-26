@@ -281,4 +281,39 @@ describe.skipIf(!db)('Shopify order starters on PostgreSQL', { timeout: 120_000 
     expect(await q('SELECT status, reason FROM commerce_events WHERE id=$1', [event.id])).toEqual([{ status: 'skipped', reason: 'bot_paused' }]);
     expect(sent).toEqual([]);
   });
+
+  it('a rule, and a flow that a rule or another flow starts, send no marketing template to a buyer who said no either', async () => {
+    await q("UPDATE flows SET status='archived' WHERE account_id=$1", [A]);
+    await q("INSERT INTO message_templates(account_id,user_id,name,language,category,status,body_text) VALUES($1,$2,'promo','en_US','Marketing','APPROVED','New soaps are in.')", [A, user]);
+    const live = async (trigger: string, config: object, nodes: object[]) => {
+      const id = (await q("INSERT INTO flows(account_id,user_id,name,trigger_type,trigger_config,channel_scope,entry_node_id) VALUES($1,$2,'Offer',$3,$4,'whatsapp','start') RETURNING id", [A, user, trigger, JSON.stringify(config)]))[0].id as string;
+      const [version] = await q(`INSERT INTO flow_versions(account_id,flow_id,version,trigger_type,trigger_config,entry_node_id,fallback_policy,channel_scope,nodes,published_by)
+        VALUES($1,$2,1,$3,$4,'start','{}'::jsonb,'whatsapp',$5,$6) RETURNING id`, [A, id, trigger, JSON.stringify(config), JSON.stringify([...nodes, { node_key: 'done', node_type: 'end', config: {} }]), user]);
+      await q("UPDATE flows SET published_version_id=$1, status='active' WHERE id=$2", [version.id, id]);
+      return id;
+    };
+    const rule = async (step: string, config: object) => {
+      const [{ id }] = await q("INSERT INTO automations(account_id,user_id,name,trigger_type,trigger_config,is_active,channel) VALUES($1,$2,'Offer','order_created','{\"source\":\"shopify\"}',true,'whatsapp') RETURNING id", [A, user]);
+      await q('INSERT INTO automation_steps(account_id,automation_id,step_type,step_config,position) VALUES($1,$2,$3,$4,0)', [A, id, step, JSON.stringify(config)]);
+      return id as string;
+    };
+    const offer = await live('manual', {}, [{ node_key: 'start', node_type: 'start', config: { next_node_key: 'promo' } },
+      { node_key: 'promo', node_type: 'send_template', config: { template_name: 'promo', language: 'en_US', next_node_key: 'done' } }]);
+    await live('order_created', { source: 'shopify' }, [{ node_key: 'start', node_type: 'start', config: { next_node_key: 'next' } },
+      { node_key: 'next', node_type: 'actions', config: { actions: [{ type: 'start_flow', flow_id: offer }], next_node_key: 'done' } }]);
+    // A language that is not synced here is still a marketing template.
+    const sends = await rule('send_template', { template_name: 'promo', language: 'hi' });
+    await rule('start_flow', { flow_id: offer });
+    const says = (state: string) => ({ id: 1, sms_marketing_consent: { state, consent_updated_at: ago(1) } });
+    const [no, yes] = [await customer(), await customer()];
+    for (const [c, state, messages] of [[no, 'unsubscribed', 0], [yes, 'subscribed', 3]] as const) {
+      sent = [];
+      await webhook('orders/create', c.id, { customer: says(state) });
+      await dispatch(c.contact);
+      expect(sent.length, state).toBe(messages);
+      expect((await runs(c.contact)).filter((r) => r.flow_id === offer), state).toHaveLength(2);
+    }
+    const logs = await q('SELECT contact_id, steps_executed::text AS steps FROM automation_logs WHERE automation_id=$1', [sends]);
+    expect(logs.find((l) => l.contact_id === no.contact)!.steps).toContain('template skipped: no_marketing_consent');
+  });
 });

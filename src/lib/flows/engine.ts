@@ -35,7 +35,8 @@ import { type AssignAgentNodeConfig, type SendTemplateNodeConfig, type SendFormN
 import { type ActiveRunClosure, SKIP_REPLY_ID, cardWaits, closureForActiveRun, isAskNode, matchReplyId, messageText, nodeDelaySeconds, templateWaits } from "./engine/helpers";
 import { type AdminClient, isDuplicateInbound, loadActiveRunForConversation, loadAllNodes, loadRunGraph, logEvent, storedInstagramUsername } from "./engine/run";
 import { findEntryFlow } from "./engine/entry";
-import { commentEventOf, flowTemplateGuard, releaseUntriedTemplate, runPrivateReplyStep, sendButtonsAndSuspend, sendCards, sendListAndSuspend, sendTemplateNode, storeOrderMarketingRefused, templateSuppression } from "./engine/send";
+import { commentEventOf, flowTemplateGuard, releaseUntriedTemplate, runPrivateReplyStep, sendButtonsAndSuspend, sendCards, sendListAndSuspend, sendTemplateNode, templateSuppression } from "./engine/send";
+import { storeOrderMarketingRefused } from "@/lib/commerce/store-order-marketing";
 import { evaluateConditionNode, executeApiRequest, executeAssignAgent, executeConnectFlow, executeHandoff, formAnswerVars, sendAskPrompt, sendFormForNode } from "./engine/crm";
 import { catchUpPaymentStep, errorDetail, handleAppointmentReply, paymentEnd, resumeInterruptedBooking, sendPaymentLinkText, setRunVars, startAppointmentStep, startPaymentLinkNode } from "./engine/commerce";
 import { aiReplyTurn, channelFailurePort, continueAiReplyNode, endRun, goalTurn, handOffUnavailable, interpolateVars, planSmartDelayFor, runActionsNode, runConversionEvent, scheduleDelay, scheduleReplyTimeout, textValues } from "./engine/control";
@@ -515,7 +516,7 @@ export async function advanceFromNodeKey(
       const cfg = node.config as unknown as SendTemplateNodeConfig;
       // Templates are business-initiated: an opted-out or blocked contact is skipped (lib/contacts/consent).
       const optedOut = await templateSuppression(db, run);
-      const suppressed = optedOut ?? (await storeOrderMarketingRefused(db, run, node) ? "no_marketing_consent" : null);
+      const suppressed = optedOut ?? (await storeOrderMarketingRefused(run.account_id, run.contact_id, run.vars, cfg) ? "no_marketing_consent" : null);
       if (suppressed) {
         await logEvent(db, run.id, "error", node.node_key, {
           reason: "template_suppressed",
