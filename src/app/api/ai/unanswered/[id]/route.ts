@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getT } from '@/lib/i18n/translate'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
+import { requireAreaRole } from '@/lib/auth/custom-roles'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import {
   answerUnanswered,
@@ -28,7 +29,9 @@ const notFound = () => NextResponse.json({ error: t('common.notFound') }, { stat
  */
 export async function POST(request: Request, { params }: Params) {
   try {
-    const { db, accountId, userId, role } = await requireRole('agent')
+    const member = await requireRole('agent')
+    requireAreaRole(member, 'chats', 'viewer') // the answer quotes the customer's question
+    const { db, accountId, userId, role } = member
     const limit = await checkRateLimit(`ai-unanswered:${userId}`, RATE_LIMITS.adminAction)
     if (!limit.success) return rateLimitResponse(limit)
 

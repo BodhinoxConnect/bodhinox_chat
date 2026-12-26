@@ -62,6 +62,7 @@ export const EXPORT_DOMAINS = [
   { file: 'automations', table: 'automations', key: ['id'] },
   { file: 'automation_steps', table: 'automation_steps', key: ['id'] },
   { file: 'templates', table: 'message_templates', key: ['id'] },
+  // The worker reads as nobody, so members' private replies are not in it (policy own_or_shared, A02).
   { file: 'quick_replies', table: 'quick_replies', key: ['id'] },
   { file: 'catalogue_products', table: 'products', key: ['id'] },
   { file: 'shop_products', table: 'shop_products', key: ['id'] },

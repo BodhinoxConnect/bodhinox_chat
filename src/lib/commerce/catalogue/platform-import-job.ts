@@ -13,6 +13,7 @@
  * ends. Requests go through safeFetch (public hosts only, no redirects, size and time caps). Nothing
  * here logs a credential, a response body or product content.
  */
+import { memberAreaRole } from '@/lib/auth/custom-roles';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
@@ -275,10 +276,9 @@ export async function handlePlatformImportJob(accountId: string, payload: Record
   }, w);
   if (!job) return;
   try {
-    const role = await withTenant(worker(accountId), (tx) => tx.$queryRaw<{ role: string }[]>`
-      SELECT role FROM account_memberships WHERE account_id=${accountId}::uuid AND user_id=${job.requested_by}::uuid`, w);
-    if (!['owner', 'admin'].includes(role[0]?.role ?? '')) return void (await finish(accountId, id, 'failed', 'not_allowed'));
-    const ctx = { accountId, userId: job.requested_by, role: role[0].role as 'owner' | 'admin' };
+    const role = await withTenant(worker(accountId), (tx) => memberAreaRole(tx, accountId, job.requested_by, 'shop'), w);
+    if (role !== 'owner' && role !== 'admin') return void (await finish(accountId, id, 'failed', 'not_allowed'));
+    const ctx = { accountId, userId: job.requested_by, role };
     const currency = (await withTenant(worker(accountId), (tx) => tx.$queryRaw<{ currency: string }[]>`
       SELECT currency FROM commerce_settings WHERE account_id=${accountId}::uuid`, w))[0]?.currency ?? null;
 

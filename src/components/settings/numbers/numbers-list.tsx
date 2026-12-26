@@ -10,7 +10,9 @@
 
 import { useRef, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
+import { useAreaAccess } from '@/hooks/use-area';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { atLeast } from '@/lib/auth/member-access';
 import { toast } from 'sonner';
 import { Check, Loader2, Pencil, Star, Trash2, Unplug, X } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
@@ -115,6 +117,8 @@ export function NumbersList({ numbers, selectedId, explainedId, canEdit, onSelec
   const t = useTranslations('whatsappNumbers');
   const { formatWith } = useWorkspaceTime();
   const confirm = useConfirm();
+  const { limited, roleFor } = useAreaAccess();
+  const callsAdmin = !limited || atLeast(roleFor('calls'), 'admin');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
@@ -302,7 +306,7 @@ export function NumbersList({ numbers, selectedId, explainedId, canEdit, onSelec
               </div>
               {open && (
                 <div className="mt-2 divide-y divide-separator border-t border-separator empty:hidden">
-                  <NumberCallingRow number={n} canEdit={canEdit} onChanged={() => void onChanged({})} />
+                  <NumberCallingRow number={n} canEdit={canEdit && callsAdmin} onChanged={() => void onChanged({})} />
                   <NumberMarketingRouteRow number={n} canEdit={canEdit} explain={explain} />
                 </div>
               )}

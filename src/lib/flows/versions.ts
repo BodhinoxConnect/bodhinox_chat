@@ -18,6 +18,7 @@ import { gateWithinLimit } from '@/lib/billing/limits';
 import { loadFlowFormLookup } from '@/lib/whatsapp/forms/flow-lookup';
 import { paidBookingReady } from '@/lib/appointments/booking';
 import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
+import { flowRunVisibleSql } from '@/lib/inbox/inbox-scope';
 import { igAdCommentsEnabled } from '@/lib/instagram/config';
 import { flowSendFailurePathEnabled } from './send-failure-flag';
 import { flowExtraStepsEnabled } from './extra-steps-flag';
@@ -383,13 +384,17 @@ async function clearPlanArchive(tx: TenantTransaction, accountId: string, flowId
     WHERE account_id=${accountId}::uuid AND kind='flows' AND item_id=${flowId}::uuid AND restored_at IS NULL`);
 }
 
-/** Ends the flow's active runs (optionally only those on one version), returning how many. */
+/** The runs a member may act on one by one or by version: those the run lists show them (alias r). */
+const RUN_VISIBLE = Prisma.raw(flowRunVisibleSql('r'));
+
+/** Ends the flow's active runs (optionally only those on one version, or that the member may see), returning how many. */
 async function cancelFlowRuns(tx: TenantTransaction, accountId: string, flowId: string, reason: string,
-  filter: { versionId?: string; runId?: string } = {}): Promise<number> {
-  return tx.$executeRaw(Prisma.sql`UPDATE flow_runs SET status='cancelled', ended_at=now(), end_reason=${reason}, wait_until=NULL
+  filter: { versionId?: string; runId?: string; visibleOnly?: boolean } = {}): Promise<number> {
+  return tx.$executeRaw(Prisma.sql`UPDATE flow_runs r SET status='cancelled', ended_at=now(), end_reason=${reason}, wait_until=NULL
     WHERE account_id=${accountId}::uuid AND flow_id=${flowId}::uuid AND status='active'
     ${filter.versionId ? Prisma.sql`AND flow_version_id=${filter.versionId}::uuid` : Prisma.empty}
-    ${filter.runId ? Prisma.sql`AND id=${filter.runId}::uuid` : Prisma.empty}`);
+    ${filter.runId ? Prisma.sql`AND id=${filter.runId}::uuid` : Prisma.empty}
+    ${filter.visibleOnly ? Prisma.sql`AND ${RUN_VISIBLE}` : Prisma.empty}`);
 }
 
 export async function countActiveRuns(tx: TenantTransaction, accountId: string, flowId: string): Promise<number> {
@@ -535,6 +540,7 @@ export interface MigrateResult {
  * version, inside the caller's tenant transaction. transition_seq is not
  * bumped: pending reply timeouts are keyed by it. The engine's claims
  * compare the run's version too, so one racing this update fails cleanly.
+ * Runs the member may not see are neither moved nor counted.
  */
 export async function migrateRuns(tx: TenantTransaction, args: { accountId: string; flowId: string; userId: string; fromVersionId: string }):
   Promise<MigrateResult> {
@@ -547,7 +553,7 @@ export async function migrateRuns(tx: TenantTransaction, args: { accountId: stri
   const runs = await tx.$queryRaw<{ id: string; current_node_key: string | null; idle: boolean }[]>(Prisma.sql`
     SELECT r.id::text, r.current_node_key, ${runIsIdle} AS idle
     FROM flow_runs r WHERE r.account_id=${accountId}::uuid AND r.flow_id=${flowId}::uuid
-      AND r.flow_version_id=${from.id}::uuid AND r.status='active'`);
+      AND r.flow_version_id=${from.id}::uuid AND r.status='active' AND ${RUN_VISIBLE}`);
   const eligible = runs.filter((r) => r.idle && migratableAt(r.current_node_key, from, to));
   let moved: { id: string }[] = [];
   if (eligible.length) {
@@ -572,7 +578,7 @@ export async function migrateRuns(tx: TenantTransaction, args: { accountId: stri
   return { migrated: movedIds.size, left: [...left].map(([node_key, count]) => ({ node_key, count })), to_version: to.version };
 }
 
-/** Ends active runs of the flow, all of one version or one run, as 'cancelled_by_member'. */
+/** Ends active runs of the flow the member may see, all of one version or one run, as 'cancelled_by_member'. */
 export async function cancelRuns(tx: TenantTransaction, args: { accountId: string; flowId: string; userId: string; versionId?: string; runId?: string }):
   Promise<{ cancelled: number }> {
   await lockFlow(tx, args.accountId, args.flowId);
@@ -580,7 +586,7 @@ export async function cancelRuns(tx: TenantTransaction, args: { accountId: strin
     const version = await readVersion(tx, args.accountId, args.versionId);
     if (!version || version.flow_id !== args.flowId) throw new FlowVersionError('not_found', 404);
   }
-  const cancelled = await cancelFlowRuns(tx, args.accountId, args.flowId, 'cancelled_by_member', { versionId: args.versionId, runId: args.runId });
+  const cancelled = await cancelFlowRuns(tx, args.accountId, args.flowId, 'cancelled_by_member', { versionId: args.versionId, runId: args.runId, visibleOnly: true });
   await audit(tx, args.accountId, args.userId, 'flows.runs_cancelled', args.flowId,
     { cancelled, ...(args.versionId ? { version_id: args.versionId } : {}), ...(args.runId ? { run_id: args.runId } : {}) });
   return { cancelled };

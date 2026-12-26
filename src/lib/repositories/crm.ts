@@ -18,7 +18,7 @@ import { dataError } from '@/lib/data/errors';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { requireContactRoom, requireItemRoom } from '@/lib/billing/limits';
 import { contactOwnerAutoEnabled, ownerFromAssignment } from '@/lib/contacts/owner-auto';
-import { loadPhoneMask, maskMarkers, maskNotificationRow, maskTemplateParams } from '@/lib/inbox/masking-apply';
+import { loadPhoneMask, maskContactCards, maskMarkers, maskTemplateParams } from '@/lib/inbox/masking-apply';
 
 export interface SqlTransaction {
   $queryRawUnsafe<T = unknown>(sql: string, ...values: unknown[]): Promise<T>;
@@ -98,7 +98,7 @@ export async function validateReferences(
             ? null
             : 'account_id';
       // A limited agent or viewer may not attach a record to a conversation they cannot see.
-      const visible = target.table === 'conversations' && visibilityRestricted(context.role)
+      const visible = target.table === 'conversations' && visibilityRestricted(context.roleFor ? context.roleFor('conversations') ?? 'viewer' : context.role)
         ? ` AND ${conversationVisibleSql('ref')}` : '';
       const text = scope
         ? `SELECT 1 FROM "${target.table}" ref WHERE ref."${reference.column}" = $1::uuid AND ref."${scope}" = $2::uuid${visible} LIMIT 1`
@@ -312,11 +312,8 @@ export async function executeInTransaction(
         raw.flatMap((row) => (typeof row.result?.id === 'string' ? [row.result.id] : [])), assignee);
   }
   // Notification titles/bodies and broadcast recipients' template variables
-  // may quote a number; a masked member reads them masked.
-  const maskRow = (row: Row) =>
-    spec.resource === 'notifications'
-      ? maskNotificationRow(maskMarkers(row), true)
-      : maskTemplateParams(maskMarkers(row));
+  // may quote a number, and contact cards hold some; a masked member reads them masked.
+  const maskRow = (row: Row) => maskContactCards(maskTemplateParams(maskMarkers(row)));
   return shapeResult(
     context.maskPhones
       ? raw.map((row) => maskRow(row.result))

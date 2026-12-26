@@ -6,6 +6,7 @@ import {
 } from '@/lib/auth/session';
 import { cookieNames } from '@/lib/auth/cookies';
 import { AuthError } from '@/lib/auth/errors';
+import { setRouteHeader } from '@/lib/auth/route-header';
 import { requestIpKey } from '@/lib/auth/request-ip';
 import { postLoginPath } from '@/lib/auth/callback';
 import { checkLocalRateLimit } from '@/lib/rate-limit';
@@ -76,6 +77,9 @@ function loginNextOf(url: URL): string {
 }
 
 export async function proxy(request: NextRequest) {
+  // The address, for code without the request (v3.2-a custom roles). Set before anything else, so every answer below
+  // forwards ours and never one the caller sent.
+  setRouteHeader(request.headers, request.nextUrl.pathname);
   // A shop's own web address (v1.4-f): only that shop's pages and APIs exist there. Null = the app's own address, as always.
   if (shopCustomDomainEnabled()) {
     const shop = await customShopResponse(request);
@@ -83,9 +87,8 @@ export async function proxy(request: NextRequest) {
   }
   const pathname = request.nextUrl.pathname;
   // Which shop a page belongs to is said only below and in shop-host-proxy.ts, never by the visitor.
-  const claimed = request.headers.has('x-shop-handle');
-  if (claimed) request.headers.delete('x-shop-handle');
-  const response = claimed ? NextResponse.next({ request: { headers: new Headers(request.headers) } }) : NextResponse.next();
+  request.headers.delete('x-shop-handle');
+  const response = NextResponse.next({ request: { headers: new Headers(request.headers) } });
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   // Staging (APP_ENV) is never indexed, including shop pages that set `index: true` themselves.
   if (isStaging()) {

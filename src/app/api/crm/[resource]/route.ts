@@ -1,3 +1,4 @@
+import { tableRole } from '@/lib/auth/custom-roles';
 import { requireSession, assertMutation } from '@/lib/auth/session';
 import { ContractError, resourceBySlug } from '@/lib/data/contracts';
 import { decodeQuery } from '@/lib/data/transport';
@@ -21,7 +22,9 @@ async function handle(
         values = (await readJsonBody(request)) as Row | Row[];
     }
     const spec = decodeQuery(request, resource.table, values);
-    const result = await executeQuery(spec, context, true);
+    // The session already has the level of this table's area; a nested table has its own.
+    const result = await executeQuery(spec, context.customRole
+      ? { ...context, roleFor: (table) => tableRole(context, table) } : context, true);
     const status = result.error
       ? result.error.code === 'FORBIDDEN' ||
         result.error.code === 'TENANT_MISMATCH' ||
@@ -59,7 +62,9 @@ async function handle(
               ? error.code
               : status === 401
                 ? 'UNAUTHENTICATED'
-                : 'REQUEST_ERROR',
+                : status === 403
+                  ? 'FORBIDDEN'
+                  : 'REQUEST_ERROR',
         },
       },
       { status, headers: { 'cache-control': 'no-store' } }

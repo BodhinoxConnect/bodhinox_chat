@@ -222,6 +222,12 @@ export const RATE_LIMITS = {
    *  automation firing on inbound events, while bounding a runaway
    *  script. Shared across every web server (database count). */
   publicApi: { limit: 120, windowMs: 60_000 },
+  /** v3.2-e: POST /api/v1/contacts/bulk, per API key, beside publicApi: each call can change 500 contacts. */
+  publicApiBulk: { limit: 10, windowMs: 60_000 },
+  /** v3.2-e: POST /api/v1/media, GET /api/v1/messages/{id}/media (a file of up to 16 MB is held in memory) and DELETE /api/v1/media/{id}, each per API key, beside publicApi. */
+  publicApiMedia: { limit: 30, windowMs: 60_000 },
+  /** v3.2-e: GET /api/v1/segments/{id} and /{id}/contacts together, per API key, beside publicApi: each evaluates a filter over the workspace's contacts. */
+  publicApiSegment: { limit: 60, windowMs: 60_000 },
   /** AI draft-reply generation, per user. 20/min is generous for an
    *  agent clicking "Draft with AI" while working a thread, and bounds
    *  spend on the account's own LLM key against an accidental

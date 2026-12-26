@@ -10,6 +10,9 @@ import { useTranslations } from 'next-intl';
 import { Contact, FileSpreadsheet, Mail, Megaphone, ShoppingBag, ShoppingCart, Store, Truck, Video, Webhook, Workflow } from 'lucide-react';
 
 import { useAuth } from '@/hooks/use-auth';
+import { NoAccess } from '@/components/auth/no-access';
+import { AreaScope, useAreaAccess } from '@/hooks/use-area';
+import type { PageArea } from '@/lib/auth/page-areas';
 import { FeatureLocked } from '@/components/billing/feature-locked';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { MetaAdsCard } from './meta-ads-card';
@@ -106,7 +109,9 @@ export function IntegrationsSection({ focus, onOpenSection, onOpenApp }: {
   const page = (id: IntegrationApp, title: string, body: ReactNode) => (
     <>
       <SettingsPanelHead title={title} />
-      <div id={`integration-${id}`} tabIndex={-1} className="space-y-6 outline-none" data-support-area={id === 'meta-ads' ? 'settings.ads' : undefined}>{body}</div>
+      <div id={`integration-${id}`} tabIndex={-1} className="space-y-6 outline-none" data-support-area={id === 'meta-ads' ? 'settings.ads' : undefined}>
+        <AreaScope area={appArea(id)} fallback={<NoAccess />}>{body}</AreaScope>
+      </div>
     </>
   );
   /** Null for an app that is unknown, switched off or still being asked for: the list shows then. */
@@ -140,10 +145,19 @@ export function IntegrationsSection({ focus, onOpenSection, onOpenApp }: {
   );
 }
 
+/** v3.2-a: the area an app's API belongs to (route-areas.ts). */
+const APP_AREAS: Partial<Record<IntegrationApp, PageArea>> = {
+  shopify: 'shop', woocommerce: 'shop', shiprocket: 'shop', delhivery: 'shop', shipway: 'shop',
+  zoom: 'appointments', 'meta-ads': 'ads', incomingHooks: 'own', automationTools: 'own',
+};
+const appArea = (id: IntegrationApp): PageArea => APP_AREAS[id] ?? 'settings';
+
 function IntegrationList({ crm, automationTools, admin, onOpen }: { crm: boolean; automationTools: boolean; admin: boolean; onOpen: (app: IntegrationApp) => void }) {
   const t = useTranslations('SettingsRedesign.integrations');
   const tHealth = useTranslations('Settings.integrationHealth');
   const health = useIntegrationHealth();
+  const { limited, roleFor } = useAreaAccess();
+  const open = (apps: App[]) => (limited ? apps.filter((app) => roleFor(appArea(app.id)) !== null) : apps);
   const { sheets, mailchimp, indiamart } = useOtherStates(admin);
 
   type App = SettingsApp<IntegrationApp>;
@@ -183,10 +197,10 @@ function IntegrationList({ crm, automationTools, admin, onOpen }: { crm: boolean
     <>
       <SettingsPanelHead title={t('title')} />
       <div className="space-y-8">
-        <AppList header={t('groups.shops')} apps={shops} onOpen={onOpen} />
-        <AppList header={t('groups.delivery')} apps={delivery} onOpen={onOpen} />
-        <AppList header={t('groups.marketing')} apps={marketing} onOpen={onOpen} />
-        <AppList header={t('groups.tools')} apps={tools} onOpen={onOpen} />
+        <AppList header={t('groups.shops')} apps={open(shops)} onOpen={onOpen} />
+        <AppList header={t('groups.delivery')} apps={open(delivery)} onOpen={onOpen} />
+        <AppList header={t('groups.marketing')} apps={open(marketing)} onOpen={onOpen} />
+        <AppList header={t('groups.tools')} apps={open(tools)} onOpen={onOpen} />
         <SettingsAdvanced title={tHealth('title')} hint={t('healthHint')}>
           <IntegrationHealthCard {...health} hrefFor={(row) => {
             const app = appForRow(row);

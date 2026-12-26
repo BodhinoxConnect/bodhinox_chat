@@ -34,6 +34,8 @@ import {
   Reply,
   StickyNote,
   Languages,
+  ContactRound,
+  Sticker,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GatedButton } from "@/components/ui/gated-button";
@@ -57,6 +59,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useCan } from "@/hooks/use-can";
+import { useAreaAccess } from "@/hooks/use-area";
 import { shouldSendOnEnter } from '@/lib/inbox/composer-keyboard';
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -72,7 +75,7 @@ import {
   blankButtonsPayload,
 } from "@/components/interactive/interactive-builder";
 import { validateInteractivePayload } from "@/lib/whatsapp/interactive";
-import type { InteractiveMessagePayload, QuickReply } from "@/types";
+import type { InteractiveMessagePayload, QuickReply, QuickReplyFile } from "@/types";
 import { QuickReplyPicker } from "./quick-reply-picker";
 import { fillQuickReplyVariables, usesCustomVariables } from "@/lib/inbox/quick-reply-variables";
 import { fillPickedQuickReply } from "@/lib/inbox/quick-reply-fill";
@@ -98,7 +101,13 @@ import { PanelIcon } from "./panel-icon";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { EmojiPicker, SlashQuickReplies, matchQuickReplies, slashQuery, useQuickReplyList } from "./composer-extras";
 import { LocationDialog, type SendLocationPayload } from "./location-dialog";
+import { ComposerDrafts, DRAFTS_MAX, dragsFiles, pastedFiles, useNoStrayDrop, type MediaDraft } from "./composer-drafts";
+import { LinkPreviewCard, useLinkPreview } from "./link-preview-card";
+import { ContactCardDialog, type SendContactsPayload } from "./contact-card-dialog";
+import { tellCustomerTyping } from "@/lib/inbox/customer-typing-ping";
+import { isMovingWebp, shrinkPhoto, toSticker } from "@/lib/media/resize-image";
 import { CollisionSendWarning } from "./collision-notice";
+import { useVoicePlayer } from "./voice-player";
 import {
   GATE_OPEN,
   collisionOnSend,
@@ -135,6 +144,9 @@ export interface SendMediaPayload {
   /** Original file name — surfaced to the recipient for documents. */
   filename?: string;
   replyToId?: string;
+  /** A02, WhatsApp extras: send the picture as a sticker, or the recording as a voice message. */
+  sticker?: boolean;
+  voice?: boolean;
 }
 
 interface ReplyDraft {
@@ -190,13 +202,23 @@ const PICKER_ACCEPT: Record<"image" | "video" | "document", string> = {
     "application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain",
 };
 
-interface MediaDraft {
-  kind: ComposerMediaKind;
-  mediaUrl: string;
-  /** Storage path — used to GC the object if the draft is discarded. */
-  path: string;
-  filename: string;
-  caption: string;
+/** For draft ids: only this page ever compares them. */
+let draftCount = 0;
+
+/** One draft as a message. The quoted message goes with the first of several files only. */
+function draftPayload(draft: MediaDraft, replyToId?: string): SendMediaPayload {
+  return {
+    kind: draft.kind,
+    mediaUrl: draft.mediaUrl,
+    path: draft.path,
+    // Audio takes no caption (Meta rejects it). Everything else: the
+    // trimmed caption, or undefined when blank.
+    caption: draft.kind === "audio" || draft.sticker ? undefined : draft.caption.trim() || undefined,
+    filename: draft.kind === "document" ? draft.filename : undefined,
+    replyToId,
+    ...(draft.sticker ? { sticker: true } : {}),
+    ...(draft.voice ? { voice: true } : {}),
+  };
 }
 
 interface MessageComposerProps {
@@ -207,9 +229,18 @@ interface MessageComposerProps {
    */
   collision?: { typing: PresenceOther[]; onTyping: () => void; onStopTyping: () => void };
   sessionExpired: boolean;
-  /** `aiSuggestionId`: the text started as an AI suggested reply (recorded after the send). */
-  onSend: (text: string, replyToId?: string, aiSuggestionId?: string) => void;
-  onSendMedia: (payload: SendMediaPayload) => void;
+  /**
+   * A02 (INBOX_COMPOSER_TOOLS_ENABLED): several files with drop and paste, smaller photos, the link
+   * preview card and the files of saved replies. Absent: the composer is exactly as before.
+   */
+  composerTools?: boolean;
+  /**
+   * `aiSuggestionId`: the text started as an AI suggested reply (recorded after the send).
+   * `linkPreview`: ask WhatsApp to show the link's preview. Resolves true only when the send worked.
+   */
+  onSend: (text: string, replyToId?: string, aiSuggestionId?: string, linkPreview?: boolean) => Promise<boolean>;
+  /** Resolves true only when the send worked: a failed or unclear answer is false. */
+  onSendMedia: (payload: SendMediaPayload) => Promise<boolean>;
   onSendInteractive: (payload: InteractiveMessagePayload, replyToId?: string) => void;
   onOpenTemplates: () => void;
   replyTo?: ReplyDraft | null;
@@ -241,6 +272,10 @@ interface MessageComposerProps {
   onAddNote?: (body: string) => Promise<boolean>;
   /** WhatsApp: share a place (Attach or + > Location). */
   onSendLocation?: (location: SendLocationPayload, replyToId?: string) => void;
+  /** WhatsApp extras (A02, 244 and 226): send contact cards; stickers and voice messages come with it. Absent: none of them. */
+  onSendContacts?: (payload: SendContactsPayload, replyToId?: string) => void;
+  /** A02 (209): tell the customer that a reply is being written. */
+  customerTyping?: boolean;
   /** The thread shows reminders in its own banner; the follow-up bar keeps scheduled replies. */
   remindersInBanner?: boolean;
   /** The AI assistant (Khaga), shown at the end of the toolbar; a function receives the AI helpers it may offer. */
@@ -267,6 +302,7 @@ export function MessageComposer({
   conversationId,
   collision,
   sessionExpired,
+  composerTools = false,
   onSend,
   onSendMedia,
   onSendInteractive,
@@ -281,6 +317,8 @@ export function MessageComposer({
   toolbarExtra,
   onAddNote,
   onSendLocation,
+  onSendContacts,
+  customerTyping = false,
   remindersInBanner = false,
   aiControl,
   contact = null,
@@ -305,6 +343,9 @@ export function MessageComposer({
   const [mode, setMode] = useState<"reply" | "note">("reply");
   const noteMode = mode === "note" && !!onAddNote;
   const [locationOpen, setLocationOpen] = useState(false);
+  const [contactsOpen, setContactsOpen] = useState(false);
+  const tExtras = useTranslations("Inbox.extras");
+  const extrasOn = !!onSendContacts;
   // "/" quick replies: open while the draft is a slash command, until Escape.
   const [slashIndex, setSlashIndex] = useState(0);
   const [slashDismissed, setSlashDismissed] = useState<string | null>(null);
@@ -350,6 +391,9 @@ export function MessageComposer({
   const conversationIdRef = useRef(conversationId);
   useEffect(() => {
     conversationIdRef.current = conversationId;
+    return () => {
+      conversationIdRef.current = "";
+    };
   }, [conversationId]);
 
   // v1.1-f: the one-time "a teammate is typing" warning on Send. Shown once; a second Send (or
@@ -376,20 +420,31 @@ export function MessageComposer({
   const [recordOpen, setRecordOpen] = useState<ComposerRecord | null>(null);
   const attachItems = attachMenuItems(isInstagram, isWebchat);
 
-  // Media attachment state. `draft` holds an uploaded-but-not-yet-sent
-  // attachment; `busy` covers the upload/transcode window.
-  const [draft, setDraft] = useState<MediaDraft | null>(null);
-  const [busy, setBusy] = useState(false);
+  // Media attachment state. `drafts` holds uploaded-but-not-yet-sent
+  // attachments (one at most without composerTools); `busy` covers the
+  // upload/transcode window.
+  // They belong to one chat: the thread gives each chat a new composer (its key).
+  const [drafts, setDrafts] = useState<MediaDraft[]>([]);
+  const draft = composerTools ? null : drafts[0] ?? null;
+  const [uploading, setBusy] = useState(false);
+  // composerTools: files still being made smaller or uploaded.
+  const [adding, setAdding] = useState(0);
+  // The files being added now, one after the other in the order they were given. Cancel starts a new one.
+  const addingRef = useRef({ count: 0, cancelled: false, last: Promise.resolve() });
+  const busy = uploading || adding > 0;
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
   const documentInputRef = useRef<HTMLInputElement>(null);
-  // Mirror of `draft` for the unmount cleanup, which can't read render
-  // state. Kept in sync below so navigating away with a staged-but-unsent
-  // attachment GCs the orphaned object.
-  const draftRef = useRef<MediaDraft | null>(null);
-  useEffect(() => {
-    draftRef.current = draft;
-  }, [draft]);
+  const stickerInputRef = useRef<HTMLInputElement>(null);
+  // The drafts as they are now, for async work and the unmount cleanup,
+  // which can't read render state. Written only by changeDrafts.
+  const draftsRef = useRef<MediaDraft[]>([]);
+  const changeDrafts = useCallback((change: (list: MediaDraft[]) => MediaDraft[]) => {
+    draftsRef.current = change(draftsRef.current);
+    setDrafts(draftsRef.current);
+  }, []);
+  // Drafts of a Send that is still going on: they go to their own chat even when the agent opens another one.
+  const queuedRef = useRef<ReadonlySet<string>>(new Set());
 
   // Best-effort GC of a staged object the user never sent. Fire-and-forget.
   const removeStaged = useCallback((path: string | undefined) => {
@@ -409,12 +464,20 @@ export function MessageComposer({
   // For solo users this is always true — single-owner accounts pass
   // every capability — so the disabled branch is a no-op there.
   const canSend = useCan("send-messages");
+  // v3.2-a: a custom role without the shop or the forms does not get their entries in the + menu.
+  const { isOpen, limited } = useAreaAccess();
+  const canPay = useCan("send-messages", "shop");
   const readOnly = !canSend;
   // Translation (an assistant feature, off until an admin turns it on): on request only.
   const translate = useAiTranslate(conversationId, !readOnly);
   const tTranslate = useTranslations("AiStudio.translate");
   // Media (like free-form text) is only allowed inside the 24h window.
   const inputsDisabled = readOnly || windowClosed;
+  // Dropped and pasted files: only where the attach menu works too.
+  const takesFiles = composerTools && !inputsDisabled && !noteMode && !recording;
+  const [dragging, setDragging] = useState(false);
+  useNoStrayDrop(composerTools);
+  const link = useLinkPreview(text, composerTools && channel === "whatsapp" && !inputsDisabled && !noteMode);
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -424,17 +487,22 @@ export function MessageComposer({
   }, []);
 
   // Tear down any live recording + timer on unmount so a mid-record
-  // navigation doesn't leak the mic, and GC a staged-but-unsent
-  // attachment so it doesn't orphan in the bucket.
+  // navigation doesn't leak the mic, and (below) GC staged-but-unsent
+  // attachments so they don't orphan in the bucket.
   useEffect(() => {
     return () => {
       clearTimer();
       cancelledRef.current = true;
       // stop() releases the mic stream + audio context inside opus-recorder.
       void recorderRef.current?.stop().catch(() => {});
-      removeStaged(draftRef.current?.path);
     };
-  }, [clearTimer, removeStaged]);
+  }, [clearTimer]);
+  useEffect(() => {
+    return () => {
+      for (const d of draftsRef.current) if (!queuedRef.current.has(d.id)) removeStaged(d.path);
+      draftsRef.current = draftsRef.current.filter((d) => queuedRef.current.has(d.id));
+    };
+  }, [conversationId, removeStaged]);
 
   const adjustHeight = useCallback(() => {
     const el = textareaRef.current;
@@ -467,7 +535,11 @@ export function MessageComposer({
       }
       return;
     }
-    if (!trimmed || sending || windowClosed) return;
+    const ids = composerTools ? drafts.map((d) => d.id) : [];
+    if ((!trimmed && !ids.length) || sending || windowClosed) return;
+    // Files still on their way would be left behind.
+    // While recording the text box is hidden: Enter in a caption must not send it unseen.
+    if (composerTools && (busy || readOnly || recording)) return;
     if (isInstagram && utf8Bytes(trimmed) > INSTAGRAM_LIMITS.textBytes) return;
     if (!isInstagram && trimmed.length > textMax) return;
     const gateDecision = collisionOnSend({
@@ -482,21 +554,58 @@ export function MessageComposer({
     }
 
     setSending(true);
+    queuedRef.current = new Set(ids);
+    let stoppedAt: string | null = null;
     try {
-      onSend(trimmed, replyTo?.id, aiSuggestionId ?? undefined);
-      setText("");
-      setAiSuggestionId(null);
-      if (textareaRef.current) {
-        textareaRef.current.style.height = "auto";
+      let ok = true;
+      if (trimmed) {
+        const sent = link.preview
+          ? onSend(trimmed, replyTo?.id, aiSuggestionId ?? undefined, true)
+          : onSend(trimmed, replyTo?.id, aiSuggestionId ?? undefined);
+        setText("");
+        setAiSuggestionId(null);
+        if (textareaRef.current) {
+          textareaRef.current.style.height = "auto";
+        }
+        if (ids.length) ok = await sent;
       }
       if (collision) {
         collision.onStopTyping();
         setCollisionGate(gateDecision.gate);
       }
+      // One request per file, in order, up to the first that failed or is unclear. A file leaves the list
+      // before its request, so nothing is ever sent twice. onSendMedia is the one of this chat throughout.
+      let quote = trimmed ? undefined : replyTo?.id;
+      if (quote && ids.length) onClearReply?.();
+      for (const id of ids) {
+        if (!ok) break;
+        const next = draftsRef.current.find((d) => d.id === id);
+        if (!next) continue; // removed while it waited
+        changeDrafts((list) => list.filter((d) => d.id !== id));
+        ok = await onSendMedia(draftPayload(next, quote));
+        if (!ok) stoppedAt = next.filename;
+        quote = undefined;
+      }
     } finally {
+      const left = draftsRef.current.filter((d) => queuedRef.current.has(d.id));
+      queuedRef.current = new Set();
+      // The file it stopped at failed or is unclear: named, so that it is looked at before it is sent again.
+      const stopped = stoppedAt === null ? undefined : t("filesStoppedAt", { name: stoppedAt });
+      const more = stopped ? { description: stopped } : undefined;
+      if (conversationIdRef.current === conversationId) {
+        if (left.length) toast.warning(t("filesKept", { count: left.length }), more);
+      } else if (left.length) {
+        // The agent has left the chat: no composer to keep them in.
+        for (const d of left) removeStaged(d.path);
+        changeDrafts((list) => list.filter((d) => !left.includes(d)));
+        toast.error(t("filesNotSent", { count: left.length }), more);
+      } else if (stopped) {
+        toast.error(stopped);
+      }
       setSending(false);
     }
-  }, [text, sending, windowClosed, isInstagram, textMax, onSend, replyTo?.id, aiSuggestionId, noteMode, readOnly, onAddNote, collision, collisionGate]);
+  }, [text, sending, windowClosed, isInstagram, textMax, onSend, replyTo?.id, aiSuggestionId, noteMode, readOnly, onAddNote, collision, collisionGate,
+    composerTools, drafts, busy, recording, link.preview, onSendMedia, onClearReply, changeDrafts, removeStaged, conversationId, t]);
 
   const pickSlashRef = useRef<(qr: QuickReply) => void>(() => {});
   const handleKeyDown = useCallback(
@@ -538,8 +647,9 @@ export function MessageComposer({
         if (e.target.value.trim()) collision.onTyping();
         else collision.onStopTyping();
       }
+      if (customerTyping && !noteMode && e.target.value.trim()) tellCustomerTyping(conversationId);
     },
-    [adjustHeight, collision, noteMode]
+    [adjustHeight, collision, noteMode, customerTyping, conversationId]
   );
 
   // Ask the AI assistant for a suggested reply and drop it into the
@@ -634,6 +744,216 @@ export function MessageComposer({
     });
   }, [text.length, adjustHeight]);
 
+  // ---- Attachments ---------------------------------------------------
+
+  const acceptOf = useCallback(
+    (kind: "image" | "video" | "document"): string =>
+      isWebchat
+        ? kind === "image" ? WEBCHAT_IMAGE_TYPES.join(",") : kind === "document" ? WEBCHAT_PDF : ""
+        : (isInstagram ? INSTAGRAM_PICKER_ACCEPT : PICKER_ACCEPT)[kind],
+    [isInstagram, isWebchat],
+  );
+
+  /** What this channel sends the file as, or why it does not take it. Without `picked` (a dropped file) its type decides. */
+  const checkFile = useCallback(
+    (picked: ComposerMediaKind | undefined, type: string, size: number): { kind: ComposerMediaKind } | { error: string } => {
+      let kind = picked ?? (["image", "video", "document"] as const).find((k) => acceptOf(k).split(",").includes(type));
+      // Per-kind ceiling mirrors Meta's caps (image 5 MB, etc.) so we
+      // reject before upload rather than orphaning an object that Meta
+      // would then refuse at send.
+      if (isInstagram && !instagramMediaAllowed(type, size).ok) return { error: tc("notOnChannel") };
+      if (isWebchat) {
+        const allowed = webchatFileAllowed(type, size, "agent");
+        if (!allowed.ok) return { error: tc("webchatFileTypes") };
+        // The file's own type decides photo or PDF, whichever button picked it (the server checks they match).
+        kind = allowed.type;
+      }
+      // A library file may be a photo type this channel refuses (a GIF on WhatsApp).
+      if (!kind || (composerTools && kind === "image" && !acceptOf("image").split(",").includes(type))) return { error: t("fileTypeNotAllowed") };
+      const max = MEDIA_MAX_BYTES_BY_KIND[kind];
+      if (size > max) {
+        return {
+          error: t("fileTooLarge", {
+            size: (size / 1024 / 1024).toFixed(1),
+            kind: t(`mediaKind.${kind}`),
+            max: Math.round(max / 1024 / 1024),
+          }),
+        };
+      }
+      return { kind };
+    },
+    [acceptOf, composerTools, isInstagram, isWebchat, t, tc],
+  );
+
+  const addDraft = useCallback(
+    (added: Omit<MediaDraft, "id" | "caption">) => {
+      // The agent moved on while it was uploaded: never into another customer's chat.
+      if (conversationIdRef.current !== conversationId) {
+        removeStaged(added.path);
+        return;
+      }
+      const next: MediaDraft = { ...added, id: String(++draftCount), caption: "" };
+      if (!composerTools) {
+        // Replacing an existing draft? GC the previous object.
+        for (const d of draftsRef.current) removeStaged(d.path);
+        changeDrafts(() => [next]);
+        return;
+      }
+      changeDrafts((list) => [...list, next]);
+    },
+    [changeDrafts, composerTools, conversationId, removeStaged],
+  );
+
+  /** How many more files fit; says so when there is no room for `wanted`. */
+  const roomFor = useCallback(
+    (wanted: number): number => {
+      if (!composerTools) return 1;
+      const room = Math.max(0, DRAFTS_MAX - draftsRef.current.length - addingRef.current.count);
+      if (wanted > room) toast.error(t("tooManyFiles", { max: DRAFTS_MAX }));
+      return room;
+    },
+    [composerTools, t],
+  );
+
+  /** One message for each reason, with the names of the files left out. */
+  const reportSkipped = useCallback((skipped: { name: string; reason: string }[]) => {
+    for (const reason of new Set(skipped.map((s) => s.reason))) {
+      toast.error(reason, { description: skipped.filter((s) => s.reason === reason).map((s) => s.name).join(", ") });
+    }
+  }, []);
+
+  // Upload a captured file to chat-media and stage it as a draft.
+  const stageUpload = useCallback(
+    async (picked: ComposerMediaKind, file: File) => {
+      const checked = checkFile(picked, file.type, file.size);
+      if ("error" in checked) {
+        toast.error(checked.error);
+        return;
+      }
+      setBusy(true);
+      try {
+        const { publicUrl, path } = await uploadAccountMedia(CHAT_MEDIA_BUCKET, file);
+        addDraft({ kind: checked.kind, mediaUrl: publicUrl, path, filename: file.name });
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : t("uploadFailed"));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [addDraft, checkFile, t],
+  );
+
+  // composerTools (and a sticker without them): picked, dropped, pasted or recorded files, one after the other over all of them: they keep
+  // their order, and only one photo at a time is open in memory.
+  const addFiles = useCallback(
+    (files: File[], picked?: ComposerMediaKind | "sticker") => {
+      const list = files.slice(0, roomFor(files.length));
+      if (!list.length) return;
+      const batch = addingRef.current;
+      const count = (by: number) => {
+        batch.count += by;
+        if (!batch.cancelled) setAdding(batch.count);
+      };
+      const run = async () => {
+        const skipped: { name: string; reason: string }[] = [];
+        for (const original of list) {
+          if (batch.cancelled) return;
+          try {
+            if (picked === "sticker") {
+              const made = await toSticker(original);
+              if (typeof made === "string") {
+                skipped.push({ name: original.name, reason: made === "unreadable" ? t("fileTypeNotAllowed") : tExtras(made === "too_large" ? "refused.sticker_too_large" : "stickerNeedsWebp") });
+              } else if (!batch.cancelled && conversationIdRef.current === conversationId) {
+                const { publicUrl, path } = await uploadAccountMedia(CHAT_MEDIA_BUCKET, made);
+                if (batch.cancelled) removeStaged(path);
+                else addDraft({ kind: "image", mediaUrl: publicUrl, path, filename: made.name, sticker: true });
+              }
+              continue;
+            }
+            // A photo goes by its type and may be made smaller; anything else picked goes as it is.
+            const kept = picked !== undefined && picked !== "image";
+            const moving = !kept && channel === "whatsapp" && (await isMovingWebp(original));
+            const file = kept || moving ? original : await shrinkPhoto(original, MEDIA_MAX_BYTES_BY_KIND.image, acceptOf("image"));
+            const checked = moving ? { error: t("fileTypeNotAllowed") } : checkFile(kept ? picked : undefined, file.type, file.size);
+            if ("error" in checked) skipped.push({ name: original.name, reason: checked.error });
+            else if (!batch.cancelled && conversationIdRef.current === conversationId) {
+              const { publicUrl, path } = await uploadAccountMedia(CHAT_MEDIA_BUCKET, file);
+              if (batch.cancelled) removeStaged(path);
+              // Only the recorder gives audio here.
+              else addDraft({ kind: checked.kind, mediaUrl: publicUrl, path, filename: file.name, ...(picked === "audio" && extrasOn ? { voice: true } : {}) });
+            }
+          } catch (err) {
+            skipped.push({ name: original.name, reason: err instanceof Error ? err.message : t("uploadFailed") });
+          } finally {
+            count(-1);
+          }
+        }
+        if (!batch.cancelled) reportSkipped(skipped);
+      };
+      count(list.length);
+      batch.last = batch.last.then(run);
+    },
+    [acceptOf, addDraft, channel, checkFile, conversationId, extrasOn, removeStaged, reportSkipped, roomFor, t, tExtras],
+  );
+
+  const cancelAdding = useCallback(() => {
+    addingRef.current.cancelled = true;
+    addingRef.current = { count: 0, cancelled: false, last: Promise.resolve() };
+    setAdding(0);
+    textareaRef.current?.focus();
+  }, []);
+
+  const handlePicked = useCallback(
+    (kind: "image" | "video" | "document", files: FileList | null) => {
+      const list = Array.from(files ?? []);
+      if (composerTools) addFiles(list, kind);
+      else if (list[0]) void stageUpload(kind, list[0]);
+    },
+    [addFiles, composerTools, stageUpload],
+  );
+
+  // A saved reply's files: library files, so no staged path (the library owns them).
+  const addReplyFiles = useCallback(
+    (files: QuickReplyFile[]) => {
+      const skipped: { name: string; reason: string }[] = [];
+      let room = roomFor(0);
+      for (const file of files) {
+        const checked = file.available === false ? { error: t("fileNotAvailable") } : checkFile(file.kind, file.content_type, file.byte_size);
+        if ("error" in checked) skipped.push({ name: file.filename, reason: checked.error });
+        else if (room-- <= 0) skipped.push({ name: file.filename, reason: t("tooManyFiles", { max: DRAFTS_MAX }) });
+        else addDraft({ kind: checked.kind, mediaUrl: file.url, path: "", filename: file.filename });
+      }
+      reportSkipped(skipped);
+    },
+    [addDraft, checkFile, reportSkipped, roomFor, t],
+  );
+
+  // Handlers on the composer's own box: windows opened from it are React children too, and keep their drops.
+  const own = (e: React.SyntheticEvent) => e.currentTarget.contains(e.target as Node);
+  const fileDrop: React.HTMLAttributes<HTMLDivElement> = !takesFiles ? {} : {
+    onDragOver: (e) => {
+      if (!own(e) || !dragsFiles(e.dataTransfer)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+      setDragging(true);
+    },
+    onDragLeave: (e) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+    },
+    onDrop: (e) => {
+      setDragging(false);
+      if (!own(e) || !dragsFiles(e.dataTransfer)) return;
+      e.preventDefault();
+      addFiles(Array.from(e.dataTransfer.files));
+    },
+    onPaste: (e) => {
+      const files = own(e) ? pastedFiles(e.clipboardData) : [];
+      if (!files.length) return;
+      e.preventDefault();
+      addFiles(files);
+    },
+  };
+
   // ---- Interactive message + quick replies --------------------------
 
   const openInteractiveBuilder = useCallback(
@@ -704,7 +1024,10 @@ export function MessageComposer({
         openInteractiveBuilder(qr.interactive_payload);
         return;
       }
+      if (composerTools && qr.files?.length) addReplyFiles(qr.files);
       const insert = (body: string) => {
+        // A reply of files only leaves the text as it is.
+        if (!body) return;
         // Separate the snippet from any existing draft with a newline so the
         // words don't run together ("Thanks" + "we'll…" → "Thankswe'll…").
         setText((prev) =>
@@ -739,6 +1062,8 @@ export function MessageComposer({
     },
     [
       openInteractiveBuilder,
+      addReplyFiles,
+      composerTools,
       adjustHeight,
       isInstagram,
       isWebchat,
@@ -761,59 +1086,6 @@ export function MessageComposer({
     };
   });
 
-  // Upload a captured file to chat-media and stage it as a draft.
-  const stageUpload = useCallback(
-    async (picked: ComposerMediaKind, file: File) => {
-      let kind = picked;
-      // Per-kind ceiling mirrors Meta's caps (image 5 MB, etc.) so we
-      // reject before upload rather than orphaning an object that Meta
-      // would then refuse at send.
-      if (isInstagram && !instagramMediaAllowed(file.type, file.size).ok) {
-        toast.error(tc("notOnChannel"));
-        return;
-      }
-      if (isWebchat) {
-        const allowed = webchatFileAllowed(file.type, file.size, "agent");
-        if (!allowed.ok) {
-          toast.error(tc("webchatFileTypes"));
-          return;
-        }
-        // The file's own type decides photo or PDF, whichever button picked it (the server checks they match).
-        kind = allowed.type;
-      }
-      const max = MEDIA_MAX_BYTES_BY_KIND[kind];
-      if (file.size > max) {
-        toast.error(
-          t("fileTooLarge", {
-            size: (file.size / 1024 / 1024).toFixed(1),
-            kind: t(`mediaKind.${kind}`),
-            max: Math.round(max / 1024 / 1024),
-          }),
-        );
-        return;
-      }
-      setBusy(true);
-      try {
-        const { publicUrl, path } = await uploadAccountMedia(CHAT_MEDIA_BUCKET, file);
-        // Replacing an existing draft? GC the previous object first.
-        removeStaged(draftRef.current?.path);
-        setDraft({ kind, mediaUrl: publicUrl, path, filename: file.name, caption: "" });
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : t("uploadFailed"));
-      } finally {
-        setBusy(false);
-      }
-    },
-    [removeStaged, t, isInstagram, isWebchat, tc],
-  );
-
-  const handlePicked = useCallback(
-    (kind: "image" | "video" | "document", file: File | undefined) => {
-      if (file) void stageUpload(kind, file);
-    },
-    [stageUpload],
-  );
-
   // ---- Voice recording (client-side Ogg/Opus, no server transcode) ---
 
   // The encoded Ogg/Opus file from opus-recorder → upload as an audio
@@ -830,28 +1102,34 @@ export function MessageComposer({
         toast.error(t("recordingTooLong"));
         return;
       }
+      if (composerTools) {
+        addFiles([file], "audio");
+        return;
+      }
       setBusy(true);
       try {
         const { publicUrl, path } = await uploadAccountMedia(CHAT_MEDIA_BUCKET, file);
-        removeStaged(draftRef.current?.path);
-        setDraft({ kind: "audio", mediaUrl: publicUrl, path, filename: file.name, caption: "" });
+        addDraft({ kind: "audio", mediaUrl: publicUrl, path, filename: file.name, ...(extrasOn ? { voice: true } : {}) });
       } catch (err) {
         toast.error(err instanceof Error ? err.message : t("uploadFailed"));
       } finally {
         setBusy(false);
       }
     },
-    [removeStaged, t],
+    [addDraft, addFiles, composerTools, extrasOn, t],
   );
 
+  const voicePlayer = useVoicePlayer();
   const startRecording = useCallback(async () => {
     // Instagram refuses the recorder's Ogg/Opus output; the menu hides the
     // entry, and this keeps any other caller from starting a doomed take.
-    if (isInstagram || inputsDisabled || busy || recording) return;
+    if (isInstagram || inputsDisabled || busy || recording || roomFor(1) < 1) return;
     if (!navigator.mediaDevices?.getUserMedia || typeof AudioContext === "undefined") {
       toast.error(t("recordingUnsupported"));
       return;
     }
+    // The microphone must not record a voice note that is playing (A02).
+    voicePlayer?.pause();
     try {
       // Lazy-load the encoder (≈400 KB worker) only when the user records,
       // keeping it out of the main bundle.
@@ -878,7 +1156,7 @@ export function MessageComposer({
       recorderRef.current = null;
       toast.error(t("microphoneDenied"));
     }
-  }, [isInstagram, inputsDisabled, busy, recording, finalizeRecording, t]);
+  }, [isInstagram, inputsDisabled, busy, recording, finalizeRecording, roomFor, t, voicePlayer]);
 
   const stopRecording = useCallback(() => {
     clearTimer();
@@ -905,47 +1183,38 @@ export function MessageComposer({
   // owns the object, so discarding or a failed send must not delete it.
   const handlePickLibraryMedia = useCallback(
     (media: PickedMedia) => {
-      removeStaged(draftRef.current?.path);
-      setDraft({
-        kind: media.kind,
-        mediaUrl: media.url,
-        path: "",
-        filename: media.filename,
-        caption: "",
-      });
+      if (roomFor(1) < 1) return;
+      // The library has checked its size (0 here); its type may still be one WhatsApp refuses.
+      const checked = composerTools ? checkFile(media.kind, media.content_type, 0) : null;
+      if (checked && "error" in checked) {
+        reportSkipped([{ name: media.filename, reason: checked.error }]);
+        return;
+      }
+      addDraft({ kind: media.kind, mediaUrl: media.url, path: "", filename: media.filename });
     },
-    [removeStaged],
+    [addDraft, checkFile, composerTools, reportSkipped, roomFor],
   );
 
   // ---- Draft send / discard -----------------------------------------
 
+  // Without composerTools: the one draft has its own Send.
   const sendDraft = useCallback(() => {
     if (!draft || busy) return;
-    onSendMedia({
-      kind: draft.kind,
-      mediaUrl: draft.mediaUrl,
-      path: draft.path,
-      // Audio takes no caption (Meta rejects it). Everything else: the
-      // trimmed caption, or undefined when blank.
-      caption:
-        draft.kind === "audio" ? undefined : draft.caption.trim() || undefined,
-      filename: draft.kind === "document" ? draft.filename : undefined,
-      replyToId: replyTo?.id,
-    });
+    void onSendMedia(draftPayload(draft, replyTo?.id));
     // The object is now owned by the sent message — clear without GC.
-    setDraft(null);
+    changeDrafts(() => []);
     onClearReply?.();
-  }, [draft, busy, onSendMedia, replyTo?.id, onClearReply]);
+  }, [draft, busy, onSendMedia, replyTo?.id, onClearReply, changeDrafts]);
 
   // Discard GCs the staged object — it was uploaded but never sent.
-  const discardDraft = useCallback(() => {
-    removeStaged(draft?.path);
-    setDraft(null);
-  }, [draft?.path, removeStaged]);
+  const discardDraft = useCallback((id: string) => {
+    removeStaged(draftsRef.current.find((d) => d.id === id)?.path);
+    changeDrafts((list) => list.filter((d) => d.id !== id));
+  }, [changeDrafts, removeStaged]);
 
-  const setCaption = useCallback((caption: string) => {
-    setDraft((d) => (d ? { ...d, caption } : d));
-  }, []);
+  const setCaption = useCallback((id: string, caption: string) => {
+    changeDrafts((list) => list.map((d) => (d.id === id ? { ...d, caption } : d)));
+  }, [changeDrafts]);
 
   // Reminders and scheduled replies: Schedule send sits in the tool row, the queue above the text box.
   const followUps = useFollowUps({
@@ -967,7 +1236,7 @@ export function MessageComposer({
   // ---- Render --------------------------------------------------------
 
   return (
-    <div className="studio-composer group/composer bg-card px-2 pt-0.5 pb-2 @md:px-4" data-support-area="inbox.composer">
+    <div className="studio-composer group/composer bg-card px-2 pt-0.5 pb-2 @md:px-4" data-support-area="inbox.composer" {...fileDrop}>
       {replyTo && !noteMode && (
         <div className="mb-2">
           <ReplyQuote
@@ -986,7 +1255,7 @@ export function MessageComposer({
           {tc("windowClosed")}
         </div>
       )}
-      {!draft && !recording && !noteMode && followUps.list}
+      {!drafts.length && !recording && !noteMode && followUps.list}
       {followUps.dialogs}
       {collision && collisionWarn && !noteMode && (
         <CollisionSendWarning
@@ -1012,10 +1281,11 @@ export function MessageComposer({
       <input
         ref={imageInputRef}
         type="file"
-        accept={isWebchat ? WEBCHAT_IMAGE_TYPES.join(",") : (isInstagram ? INSTAGRAM_PICKER_ACCEPT : PICKER_ACCEPT).image}
+        accept={acceptOf("image")}
+        multiple={composerTools}
         className="hidden"
         onChange={(e) => {
-          handlePicked("image", e.target.files?.[0]);
+          handlePicked("image", e.target.files);
           e.target.value = "";
         }}
       />
@@ -1023,31 +1293,75 @@ export function MessageComposer({
         ref={videoInputRef}
         type="file"
         accept={(isInstagram ? INSTAGRAM_PICKER_ACCEPT : PICKER_ACCEPT).video}
+        multiple={composerTools}
         className="hidden"
         onChange={(e) => {
-          handlePicked("video", e.target.files?.[0]);
+          handlePicked("video", e.target.files);
           e.target.value = "";
         }}
       />
       <input
         ref={documentInputRef}
         type="file"
-        accept={isWebchat ? WEBCHAT_PDF : (isInstagram ? INSTAGRAM_PICKER_ACCEPT : PICKER_ACCEPT).document}
+        accept={acceptOf("document")}
+        multiple={composerTools}
         className="hidden"
         onChange={(e) => {
-          handlePicked("document", e.target.files?.[0]);
+          handlePicked("document", e.target.files);
           e.target.value = "";
         }}
       />
+
+      {extrasOn && (
+        <input
+          ref={stickerInputRef}
+          type="file"
+          accept={PICKER_ACCEPT.image}
+          className="hidden"
+          data-sticker-input
+          onChange={(e) => {
+            addFiles(Array.from(e.target.files ?? []), "sticker");
+            e.target.value = "";
+          }}
+        />
+      )}
+
+      {composerTools && !noteMode && (
+        <ComposerDrafts
+          drafts={drafts}
+          adding={adding}
+          allowCaption={!isInstagram}
+          onCaptionChange={setCaption}
+          onRemove={(id, byKeyboard) => {
+            discardDraft(id);
+            if (byKeyboard) textareaRef.current?.focus();
+          }}
+          onSend={() => void handleSend()}
+          onCancelAdding={cancelAdding}
+        />
+      )}
+      {composerTools && !recording && (
+        <div aria-live="polite">
+          {link.preview && (
+            <LinkPreviewCard
+              preview={link.preview}
+              onRemove={() => {
+                link.remove();
+                textareaRef.current?.focus();
+              }}
+            />
+          )}
+        </div>
+      )}
 
       {draft ? (
         <MediaDraftPreview
           draft={draft}
           busy={busy}
           readOnly={readOnly}
-          onCaptionChange={setCaption}
+          onCaptionChange={(caption) => setCaption(draft.id, caption)}
           allowCaption={!isInstagram}
-          onDiscard={discardDraft}
+          onDiscard={() => discardDraft(draft.id)}
           onSend={sendDraft}
           t={t}
         />
@@ -1083,6 +1397,11 @@ export function MessageComposer({
             noteMode ? "studio-note" : "bg-card",
           )}
         >
+          {dragging && takesFiles && (
+            <div className="border-primary bg-background/90 text-foreground pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-[18px] border-2 border-dashed text-sm font-medium" data-composer-drop>
+              {t("dropFiles")}
+            </div>
+          )}
           {slash !== null && (
             <SlashQuickReplies
               id={`slash-${conversationId}`}
@@ -1091,6 +1410,7 @@ export function MessageComposer({
               activeIndex={Math.min(slashIndex, Math.max(0, slashMatches.length - 1))}
               onPick={(qr) => pickSlashRef.current(qr)}
               onHover={setSlashIndex}
+              composerTools={composerTools}
             />
           )}
           <textarea
@@ -1199,6 +1519,18 @@ export function MessageComposer({
                   {t("location")}
                 </DropdownMenuItem>
               )}
+              {extrasOn && (
+                <DropdownMenuItem onClick={() => setContactsOpen(true)}>
+                  <PanelIcon icon={ContactRound} tone="blue" className="size-7 rounded-lg [&>svg]:size-4" />
+                  {tExtras("contactCard")}
+                </DropdownMenuItem>
+              )}
+              {extrasOn && (
+                <DropdownMenuItem onClick={() => stickerInputRef.current?.click()}>
+                  <PanelIcon icon={Sticker} tone="pink" className="size-7 rounded-lg [&>svg]:size-4" />
+                  {tExtras("sticker")}
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
 
@@ -1233,25 +1565,25 @@ export function MessageComposer({
                 <PanelIcon icon={Zap} tone="amber" className="size-6 rounded-md" />
                 {t("quickReplies")}
               </DropdownMenuItem>
-              {!isInstagram && !isWebchat && (
+              {!isInstagram && !isWebchat && isOpen("/forms") && (
                 <DropdownMenuItem disabled={windowClosed} onClick={() => setSendFormOpen(true)}>
                   <PanelIcon icon={ClipboardList} tone="violet" className="size-6 rounded-md" />
                   {t("sendForm")}
                 </DropdownMenuItem>
               )}
-              {!wc && (
+              {!wc && (!limited || canPay) && (
               <DropdownMenuItem disabled={windowClosed} onClick={() => setPaymentLinkOpen(true)}>
                 <PanelIcon icon={CreditCard} tone="green" className="size-6 rounded-md" />
                 {t("sendPaymentLink")}
               </DropdownMenuItem>
               )}
-              {!isInstagram && !isWebchat && (
+              {!isInstagram && !isWebchat && isOpen("/commerce/products") && (
                 <DropdownMenuItem disabled={windowClosed} onClick={() => setSendProductOpen(true)}>
                   <PanelIcon icon={ShoppingBag} tone="pink" className="size-6 rounded-md" />
                   {t("sendProducts")}
                 </DropdownMenuItem>
               )}
-              {canSend && !wc && (
+              {canSend && !wc && isOpen("/commerce/store") && (
                 <DropdownMenuItem disabled={windowClosed} onClick={() => setStorefrontLinkOpen(true)}>
                   <PanelIcon icon={Store} tone="orange" className="size-6 rounded-md" />
                   {t("sendStorefrontLink")}
@@ -1387,7 +1719,7 @@ export function MessageComposer({
               size="sm"
               canAct={!readOnly}
               gateReason={tGate("reasons.sendMessages")}
-              disabled={!text.trim() || sending || (noteMode ? false : windowClosed || overInstagramLimit || overWhatsAppLimit)}
+              disabled={(!text.trim() && (noteMode || !composerTools || !drafts.length)) || sending || (noteMode ? false : windowClosed || overInstagramLimit || overWhatsAppLimit || (composerTools && busy))}
               onClick={handleSend}
               aria-label={noteMode ? t("addNote") : t("send")}
               title={noteMode ? t("addNote") : t("send")}
@@ -1451,6 +1783,16 @@ export function MessageComposer({
           }}
         />
       )}
+      {onSendContacts && (
+        <ContactCardDialog
+          open={contactsOpen}
+          onOpenChange={setContactsOpen}
+          onSend={(payload) => {
+            onSendContacts(payload, replyTo?.id);
+            onClearReply?.();
+          }}
+        />
+      )}
       <SendFormDialog open={sendFormOpen} onOpenChange={setSendFormOpen} conversationId={conversationId} />
       <SendPaymentLinkDialog open={paymentLinkOpen} onOpenChange={setPaymentLinkOpen} conversationId={conversationId} />
       <SendStorefrontLinkDialog open={storefrontLinkOpen} onOpenChange={setStorefrontLinkOpen} conversationId={conversationId} />
@@ -1468,6 +1810,7 @@ export function MessageComposer({
         open={quickReplyOpen}
         onOpenChange={setQuickReplyOpen}
         onPick={handlePickQuickReply}
+        composerTools={composerTools}
       />
     </div>
   );
@@ -1536,7 +1879,7 @@ function MediaDraftPreview({
       </div>
 
       <div className="mt-2 flex items-end gap-2">
-        {allowCaption && draft.kind !== "audio" && (
+        {allowCaption && draft.kind !== "audio" && !draft.sticker && (
           <input
             value={draft.caption}
             maxLength={MEDIA_CAPTION_MAX}
@@ -1559,7 +1902,7 @@ function MediaDraftPreview({
           onClick={onSend}
           className={cn(
             "h-9 w-9 shrink-0 bg-primary p-0 hover:bg-primary/90 disabled:opacity-40",
-            (draft.kind === "audio" || !allowCaption) && "ms-auto",
+            (draft.kind === "audio" || draft.sticker || !allowCaption) && "ms-auto",
           )}
         >
           <Send className="h-4 w-4 rtl:-scale-x-100" />

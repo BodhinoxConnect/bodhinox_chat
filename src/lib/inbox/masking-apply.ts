@@ -1,6 +1,8 @@
 import { Prisma } from '@prisma/client';
 import type { AccountRole } from '@/lib/auth/roles';
+import { isMaskedCustomMember } from '@/lib/auth/session-cache';
 import { withTenant } from '@/lib/db/tenant';
+import { isContactCards } from '@/lib/whatsapp/contact-cards';
 import { MASK_CHAR, maskHandle, maskPhone, maskPhonesInText, shouldMask } from './masking';
 
 /**
@@ -25,6 +27,13 @@ export function isMaskedContactField(field: string): field is MaskedContactField
   return MASKED.has(field);
 }
 
+/** Columns whose text can quote a number, masked when read: a masked member cannot filter or sort on them. */
+const QUOTING_COLUMNS = new Set(['messages.interactive_payload', 'broadcast_recipients.template_params', 'notifications.title', 'notifications.body']);
+
+export function mayQuoteNumbers(table: string, field: string): boolean {
+  return QUOTING_COLUMNS.has(`${table}.${field}`);
+}
+
 /** Most digits a masked member may search a number by (its last four). */
 export const MAX_MASKED_SEARCH_DIGITS = 4;
 
@@ -35,6 +44,8 @@ export const MAX_MASKED_SEARCH_DIGITS = 4;
  * replaces only single-key objects carrying it.
  */
 export const PHONE_MASK_MARKER = '$bodhinox_masked_phone';
+/** The same for free text that may quote a number (notification titles and bodies), also inside another resource. */
+export const TEXT_MASK_MARKER = '$bodhinox_masked_text';
 
 export const PHONE_LIKE = /^\+?[\d\s().-]+$/;
 
@@ -79,15 +90,21 @@ export function maskIdentityRow<T>(row: T, mask: boolean): T {
   return out as T;
 }
 
-/** maskContactRow for an object's nested `contact` (as fixed routes embed it). */
+/** Addresses stored on a row; checkout keeps the phone typed for the delivery in them. */
+const EMBEDDED_ADDRESS_FIELDS = ['shipping_address', 'billing_address', 'address'] as const;
+
+/**
+ * maskContactRow for an object's nested `contact` (as fixed routes embed it) and for the phone in its stored addresses,
+ * also when the contact is gone.
+ */
 export function maskEmbeddedContact<T>(row: T, mask: boolean): T {
   if (!mask || !row || typeof row !== 'object' || Array.isArray(row)) return row;
-  const record = row as Record<string, unknown>;
-  if (!record.contact || typeof record.contact !== 'object') return row;
-  return { ...record, contact: maskContactRow(record.contact, true) } as T;
+  const out: Record<string, unknown> = { ...(row as Record<string, unknown>) };
+  for (const field of ['contact', ...EMBEDDED_ADDRESS_FIELDS]) if (out[field]) out[field] = maskContactRow(out[field], true);
+  return out as T;
 }
 
-/** Replaces every PHONE_MASK_MARKER object in a JSON value with the masked value. */
+/** Replaces every PHONE_MASK_MARKER and TEXT_MASK_MARKER object in a JSON value with the masked value. */
 export function maskMarkers<T>(value: T): T {
   if (Array.isArray(value)) return value.map((item) => maskMarkers(item)) as T;
   if (!value || typeof value !== 'object' || value instanceof Date) return value;
@@ -97,6 +114,7 @@ export function maskMarkers<T>(value: T): T {
     const raw = record[PHONE_MASK_MARKER];
     return (raw == null ? null : maskContactIdentifier(raw)) as T;
   }
+  if (keys.length === 1 && keys[0] === TEXT_MASK_MARKER) return maskPhonesInText(record[TEXT_MASK_MARKER] as string | null) as T;
   return Object.fromEntries(keys.map((key) => [key, maskMarkers(record[key])])) as T;
 }
 
@@ -141,10 +159,28 @@ export function maskTemplateParams<T>(value: T): T {
 }
 
 /**
+ * Contact cards in a message (A02: interactive_payload.contacts) hold phone numbers, also of the workspace's own saved
+ * contacts when a teammate shared one. Masked in every `interactive_payload` at any depth of a result.
+ */
+export function maskContactCards<T>(value: T): T {
+  if (Array.isArray(value)) return value.map((item) => maskContactCards(item)) as T;
+  if (!value || typeof value !== 'object' || value instanceof Date) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key,
+    key === 'interactive_payload' && isContactCards(item) ? { ...item, contacts: item.contacts.map(maskCard) } : maskContactCards(item)])) as T;
+}
+function maskCard(card: unknown): unknown {
+  const phones = (card as { phones?: unknown } | null)?.phones;
+  if (!Array.isArray(phones)) return card;
+  // Without wa_id: it is the number itself.
+  // The name too: a contact without one is sent under its number.
+  return { ...(maskTextDeep(card) as object), phones: phones.map((entry) => ({ phone: maskContactIdentifier((entry as { phone?: unknown } | null)?.phone) })) };
+}
+
+/**
  * Realtime outbox payloads carry whole rows in `new`/`old`. Mask any number
  * field in them (only contacts rows have these columns), numbers quoted in
  * notification titles and bodies, and numbers in broadcast recipients'
- * template variables.
+ * template variables, and numbers on contact cards.
  */
 export function maskRealtimePayload(payload: unknown, mask: boolean): unknown {
   if (!mask || !payload || typeof payload !== 'object' || Array.isArray(payload)) return payload;
@@ -154,7 +190,7 @@ export function maskRealtimePayload(payload: unknown, mask: boolean): unknown {
       ? maskNotificationRow(row, true)
       : event.table === 'broadcast_recipients'
         ? maskTemplateParams(row)
-        : maskContactRow(row, true);
+        : maskContactCards(maskContactRow(row, true));
   return { ...event, new: maskRow(event.new), old: maskRow(event.old) };
 }
 
@@ -210,6 +246,13 @@ export interface PhoneMaskContext {
 }
 
 /**
+ * v3.2-a: a masked member whose custom role is admin in this request's area still gets masked numbers, and so does every
+ * member whose custom role has no access to contacts (customPhoneMask).
+ */
+const maskedCustomAdmin = ({ accountId, userId, role }: PhoneMaskContext) =>
+  role === 'admin' && !!userId && isMaskedCustomMember(accountId, userId);
+
+/**
  * Whether this member's numbers must be masked, from the live membership row
  * inside the caller's tenant transaction. Owners/admins are never masked; a
  * context with no user (worker, internal server calls) is never masked; a
@@ -217,9 +260,11 @@ export interface PhoneMaskContext {
  */
 export async function loadPhoneMask(tx: PhoneMaskTransaction, context: PhoneMaskContext): Promise<boolean> {
   if (!context.userId) return false;
-  if (context.role === 'owner' || context.role === 'admin') return false;
+  if (context.role === 'owner' || context.role === 'admin') return maskedCustomAdmin(context);
   const rows = await tx.$queryRawUnsafe<{ role: AccountRole; mask_phone_numbers: boolean }[]>(
-    'SELECT role::text AS role, mask_phone_numbers FROM account_memberships WHERE account_id=$1::uuid AND user_id=$2::uuid LIMIT 1',
+    `SELECT m.role::text AS role, m.mask_phone_numbers OR EXISTS (SELECT 1 FROM account_roles r
+      WHERE r.account_id=m.account_id AND r.id=m.custom_role_id AND r.access->>'contacts'='none') AS mask_phone_numbers
+    FROM account_memberships m WHERE m.account_id=$1::uuid AND m.user_id=$2::uuid LIMIT 1`,
     context.accountId,
     context.userId,
   );
@@ -229,7 +274,7 @@ export async function loadPhoneMask(tx: PhoneMaskTransaction, context: PhoneMask
 
 /** loadPhoneMask in its own tenant transaction, for routes that read through other helpers. */
 export function resolvePhoneMask(context: PhoneMaskContext): Promise<boolean> {
-  if (!context.userId || context.role === 'owner' || context.role === 'admin') return Promise.resolve(false);
+  if (!context.userId || context.role === 'owner' || context.role === 'admin') return Promise.resolve(maskedCustomAdmin(context));
   return withTenant({ accountId: context.accountId, userId: context.userId, role: context.role ?? undefined }, (tx) =>
     loadPhoneMask(tx, context));
 }

@@ -21,6 +21,7 @@ import { databaseAdmin } from '@/lib/flows/admin-client';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { handleJob } from '@/lib/jobs/handlers';
 import { mergeContacts } from '@/lib/contacts/merge';
+import { requestChatDelete } from '@/lib/inbox/chat-delete-job';
 import { claimJob, finishJob, type Job } from '@/lib/jobs/queue';
 import { withJobScope } from '@/lib/jobs/scope';
 import { rateLimitStorageKey } from '@/lib/rate-limit';
@@ -100,9 +101,9 @@ describe.skipIf(!fixtureDatabaseUrls())('Start from the chat (PostgreSQL)', { ti
     await q('UPDATE conversations SET bot_paused=true,updated_at=now() WHERE id=$1', [conversation]);
   };
 
-  /** What requestChatDelete writes with its job (pull request 301). */
-  const clear = (conversation: string, action = 'clear') =>
-    q("INSERT INTO audit_logs(account_id,user_id,action,resource_id) VALUES($1,$2,$3,$4)", [a, author, `inbox.chat_${action}_requested`, conversation]);
+  /** An owner asks for Clear messages or Delete chat. Its own job is not worked here. */
+  const clear = async (conversation: string, action: 'clear' | 'delete' = 'clear') =>
+    expect(await requestChatDelete({ accountId: a, userId: author, role: 'owner' }, conversation, action)).toBe(true);
   /** Makes the starts of this chat older than the minute in which the same one is refused. */
   const minutePassed = (conversation: string) =>
     q("UPDATE audit_logs SET created_at=created_at - interval '61 seconds' WHERE account_id=$1 AND action='conversation.automation_started' AND metadata->>'conversation_id'=$2", [a, conversation]);
@@ -225,7 +226,7 @@ describe.skipIf(!fixtureDatabaseUrls())('Start from the chat (PostgreSQL)', { ti
     const targets = { flow: await flow(say('from the flow')), rule: await rule([{ type: 'send_message', config: { text: 'from the rule' } }]), sequence: await sequence() };
     const begun = async (kind: string, contact: string) => (await q(kind === 'flow' ? 'SELECT id FROM flow_runs WHERE contact_id=$1'
       : kind === 'rule' ? 'SELECT id FROM automation_logs WHERE contact_id=$1' : 'SELECT id FROM sequence_subscriptions WHERE contact_id=$1', [contact])).length;
-    for (const [kind, target] of Object.entries(targets)) for (const action of ['clear', 'delete']) {
+    for (const [kind, target] of Object.entries(targets)) for (const action of ['clear', 'delete'] as const) {
       const { conversation, contact } = await chat();
       await press(conversation, kind, target);
       await clear(conversation, action);

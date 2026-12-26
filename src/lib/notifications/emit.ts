@@ -11,13 +11,12 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { PHONE_LIKE } from '@/lib/inbox/masking-apply';
-import { createNotification, MAX_NOTIFICATION_RECIPIENTS, type CreateNotificationResult, type NotificationEvent } from '@/lib/inbox/notify';
+import { CHAT_ALERT_EVENTS, createNotification, MAX_NOTIFICATION_RECIPIENTS, type CreateNotificationResult } from '@/lib/inbox/notify';
 import { notifyAllChatsEnabled } from './all-chats';
 
 /** One "a customer wrote" alert (any of CHAT_ALERT_EVENTS) per member and conversation in this window. */
 export const ASSIGNED_MESSAGE_DEBOUNCE_MINUTES = 5;
-/** The alerts that say a customer wrote; notifications.type and the queues' event are the same words. */
-export const CHAT_ALERT_EVENTS = ['assigned_message', 'new_message_any', 'new_lead'] as const satisfies readonly NotificationEvent[];
+export { CHAT_ALERT_EVENTS };
 /** At most this many new_message_any and new_lead alerts together per member in an hour. */
 export const INBOUND_ALERT_HOURLY_CAP = 30;
 export const NEW_MESSAGE_ANY_TITLE = 'New message in a chat';

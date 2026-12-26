@@ -122,7 +122,9 @@ export function channelStatusBanners(
 // send route's lookup), message search, the event stream, labels and
 // favourites. The predicate reads the role and member from the tenant
 // transaction's own settings (withTenant sets app.account_role and
-// app.user_id from the live session), so it takes no parameters.
+// app.user_id from the live session), so it takes no parameters. A member with
+// a custom role is judged at their chats level (SESSION_ROLE_SQL), whatever
+// part of the app asks.
 
 /** Roles the visibility setting can restrict; owners and admins always see everything. */
 export const VISIBILITY_RESTRICTED_ROLES = ['agent', 'viewer'] as const;
@@ -132,9 +134,23 @@ export function visibilityRestricted(role: string | null | undefined): boolean {
   return (VISIBILITY_RESTRICTED_ROLES as readonly string[]).includes(role ?? '');
 }
 
-/** SQL: the member and role of the current tenant transaction (no role, as on the worker, is an owner). */
+/** SQL: the member of the current tenant transaction. */
 export const SESSION_USER_SQL = 'app_user_id()';
-export const SESSION_ROLE_SQL = `COALESCE(NULLIF(current_setting('app.account_role', true), ''), 'owner')`;
+/**
+ * SQL: the role that decides which chats the member of the current tenant transaction sees (no role, as on the worker,
+ * is an owner). With a custom role (v3.2-a) app.account_role is the level of the request's own area, so Manage in
+ * reports would show every chat: the chats level counts instead (admin, or the stored role, which is made from it).
+ * The subquery names no outer row, so PostgreSQL runs it at most once per use in a query, never per row.
+ */
+export const SESSION_ROLE_SQL = `(CASE WHEN COALESCE(current_setting('app.account_role', true), '') = '' THEN 'owner'
+  ELSE COALESCE((SELECT CASE WHEN srl.base_role = 'admin' AND srl.access->>'chats' = 'admin' THEN 'admin' ELSE srm.role END
+    FROM account_memberships srm LEFT JOIN account_roles srl ON srl.account_id = srm.account_id AND srl.id = srm.custom_role_id
+    WHERE srm.account_id = app_account_id() AND srm.user_id = app_user_id() AND srm.custom_role_id IS NOT NULL),
+    current_setting('app.account_role', true)) END)`;
+
+/** SQL boolean: the member of the current tenant transaction has a custom role (v3.2-a). Names no outer row. */
+export const CUSTOM_MEMBER_SQL = `EXISTS (SELECT 1 FROM account_memberships cmm
+  WHERE cmm.account_id = app_account_id() AND cmm.user_id = app_user_id() AND cmm.custom_role_id IS NOT NULL)`;
 
 /**
  * v2.4-j SQL boolean: the message row aliased `alias` is not hidden from the member of the current tenant transaction.
@@ -172,18 +188,21 @@ const SQL_EXPR = /^[a-z_][a-z0-9_.()]*$/i;
 
 /**
  * SQL boolean: the member `userSql` (role `roleSql`) may work on the channel of
- * the conversation row aliased `alias`. Pure text over trusted identifiers.
+ * the conversation row aliased `alias`. Pure text over trusted identifiers. A
+ * member whose custom role has no access to chats (v3.2-a) has no channel at all.
  */
 export function memberChannelAllowsSql(alias: string, userSql: string, roleSql: string): string {
   if (!/^[a-z_][a-z0-9_]*$/i.test(alias) || !SQL_EXPR.test(userSql)) throw new Error('Invalid SQL alias');
-  return `(${roleSql} NOT IN ('agent','viewer')
+  return `(NOT EXISTS (SELECT 1 FROM account_memberships mcr JOIN account_roles mcl ON mcl.account_id = mcr.account_id AND mcl.id = mcr.custom_role_id
+      WHERE mcr.account_id = app_account_id() AND mcr.user_id = ${userSql} AND mcl.access->>'chats' = 'none')
+    AND (${roleSql} NOT IN ('agent','viewer')
     OR NOT EXISTS (SELECT 1 FROM member_channel_scopes mcs WHERE mcs.account_id = ${alias}.account_id AND mcs.user_id = ${userSql})
     OR CASE WHEN ${alias}.channel = 'webchat'
       THEN EXISTS (SELECT 1 FROM member_channel_scopes mcw WHERE mcw.account_id = ${alias}.account_id AND mcw.user_id = ${userSql} AND mcw.webchat)
       ELSE EXISTS (SELECT 1 FROM member_channel_grants mcg WHERE mcg.account_id = ${alias}.account_id AND mcg.user_id = ${userSql}
         AND CASE WHEN ${alias}.channel = 'instagram' THEN mcg.instagram_account_id = ${alias}.instagram_account_id
                  ELSE mcg.whatsapp_config_id = ${alias}.whatsapp_config_id END)
-    END)`;
+    END))`;
 }
 
 /** SQL boolean: the member of the current tenant transaction may work on the channel of row `alias`. */
@@ -211,6 +230,16 @@ function agentVisibilitySql(alias: string, userSql: string, roleSql: string): st
 export function conversationIdVisibleSql(idSql: string, userSql = SESSION_USER_SQL, roleSql = SESSION_ROLE_SQL): string {
   return `EXISTS (SELECT 1 FROM conversations vis_c WHERE vis_c.account_id = app_account_id() AND vis_c.id = ${idSql}
     AND ${conversationVisibleSql('vis_c', userSql, roleSql)})`;
+}
+
+/**
+ * v3.2-a SQL boolean: the flow run row aliased `alias` may be read or changed by the member of the current tenant
+ * transaction. A run quotes its chat, so a member with a custom role gets only the runs of the chats they may see, as
+ * /api/crm does. Everyone else gets every run, as before.
+ */
+export function flowRunVisibleSql(alias: string): string {
+  if (!/^[a-z_][a-z0-9_]*$/i.test(alias)) throw new Error('Invalid SQL alias');
+  return `(NOT ${CUSTOM_MEMBER_SQL} OR ${alias}.conversation_id IS NULL OR ${conversationIdVisibleSql(`${alias}.conversation_id`)})`;
 }
 
 /** Next's page searchParams as URLSearchParams (repeated keys kept in order). */

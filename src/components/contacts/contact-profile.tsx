@@ -29,6 +29,7 @@ import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { TemplatePicker, type TemplateSendValues } from '@/components/inbox/template-picker';
+import { reportTemplateUsed } from '@/components/inbox/template-state';
 import { ConversationAccountBadge } from '@/components/instagram/conversation-account';
 import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
 import { ConversationNumberBadge } from '@/components/settings/numbers/conversation-number';
@@ -51,6 +52,7 @@ import { Bdi } from '@/components/ui/bdi';
 import { safeName } from '@/lib/ui/bidi';
 import { useAuth } from '@/hooks/use-auth';
 import { useCan } from '@/hooks/use-can';
+import { AreaScope, useAreaAccess } from '@/hooks/use-area';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import type { ContactOverview, TimelineEvent } from '@/lib/contacts/profile';
 import type { Channel, Contact, ContactNote, Deal, MessageTemplate, Tag } from '@/types';
@@ -100,6 +102,9 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
   const { accountId, defaultCurrency } = useAuth();
   const canEdit = useCan('send-messages');
   const canEditSettings = useCan('edit-settings');
+  // v3.2-a: parts of this page that belong to other areas.
+  const { isOpen } = useAreaAccess();
+  const canShop = useCan('send-messages', 'shop');
   const plan = usePlan();
   const canExport = canEditSettings && planAllows(plan, 'contact_export');
   const members = useContactMembers();
@@ -405,6 +410,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
         return;
       }
       toast.success(td('toastTemplateSent', { name: template.name }));
+      if (channels?.composerTools) void reportTemplateUsed(template.id);
       // Jump to the chat the send opened (the reload also shows the send on the timeline).
       const fresh = await loadOverview();
       // The most recent WhatsApp chat: the one the send just wrote to.
@@ -787,7 +793,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
           </ProfileSection>
 
           <ProfileSection id="ct-orders" title={t('profile.orders')} area="contacts.profile.orders">
-            {shopStats && canEdit && <div className="border-b border-separator px-4 pt-3 pb-1 empty:hidden"><ContactShopStats contactId={contactId} /></div>}
+            {shopStats && canShop && <div className="border-b border-separator px-4 pt-3 pb-1 empty:hidden"><ContactShopStats contactId={contactId} /></div>}
             {overview && overview.orders.length > 0 ? overview.orders.map((o) => (
               <GroupedListRow key={o.id} href={`/commerce/orders/${o.id}`} title={t('profile.orderName', { ref: orderRef(o) })}
                 subtitle={`${formatDay(o.created_at, locale, timeZone)}${isOrderStatus(o.status) ? ` · ${tOrder(o.status)}` : ''}`}
@@ -796,20 +802,20 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
           </ProfileSection>
 
           {/* Payments (agents and above, like orders) */}
-          {canEdit && <ContactPayments contactId={contactId} />}
+          {canShop && <ContactPayments contactId={contactId} />}
 
-          <ContactAppointmentsCard contactId={contact.id} contactName={contact.name} />
+          <AreaScope area="appointments"><ContactAppointmentsCard contactId={contact.id} contactName={contact.name} /></AreaScope>
 
           {/* v2.1-h: the linked CRM record; renders nothing unless a CRM is switched on and connected. */}
           <CrmSection key={contact.id} contactId={contact.id} variant="card" titleClassName="text-headline px-4 text-foreground" cardClassName={cn(GROUP_SURFACE, 'p-4')} />
 
-          <ProfileSection id="ct-deals" title={t('profile.deals')} area="contacts.profile.deals">
+          {isOpen('/pipelines') && <ProfileSection id="ct-deals" title={t('profile.deals')} area="contacts.profile.deals">
             {deals.length > 0 ? deals.map((deal) => (
               <GroupedListRow key={deal.id} href={`/pipelines?deal=${encodeURIComponent(deal.id)}`} title={deal.title}
                 subtitle={[deal.stage?.name, deal.status && deal.status !== 'open' ? deal.status : null].filter(Boolean).join(' · ')}
                 trailing={<span className="tabular-nums text-foreground">{formatCurrency(deal.value ?? 0, deal.currency || defaultCurrency)}</span>} />
             )) : <EmptyLine>{td('dealsTab.noDeals')}</EmptyLine>}
-          </ProfileSection>
+          </ProfileSection>}
         </aside>
       </div>
 

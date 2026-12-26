@@ -31,7 +31,7 @@ import { addDays, bucketKeys, localDay, type AnalyticsRange } from '@/lib/analyt
 import { csvCell } from '@/lib/audience/csv-cell';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { channelAccessSql } from '@/lib/inbox/inbox-scope';
+import { channelAccessSql, SESSION_ROLE_SQL } from '@/lib/inbox/inbox-scope';
 import { WEBCHAT_ORPHAN_DAYS, webchatEnabled } from './config';
 
 /** Rows in the country, source and page lists. */
@@ -93,7 +93,7 @@ export function sourceKind(key: string): SourceKind {
  * admins and the worker always may. Names no row, so it is evaluated once per query.
  */
 export function webchatAccessSql(accountId: string): Prisma.Sql {
-  return Prisma.sql`(COALESCE(NULLIF(current_setting('app.account_role', true), ''), 'owner') NOT IN ('agent','viewer')
+  return Prisma.sql`(${Prisma.raw(SESSION_ROLE_SQL)} NOT IN ('agent','viewer')
     OR NOT EXISTS (SELECT 1 FROM member_channel_scopes mcs WHERE mcs.account_id=${accountId}::uuid AND mcs.user_id=app_user_id())
     OR EXISTS (SELECT 1 FROM member_channel_scopes mcw WHERE mcw.account_id=${accountId}::uuid AND mcw.user_id=app_user_id() AND mcw.webchat))`;
 }

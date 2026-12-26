@@ -209,6 +209,10 @@ describe.skipIf(!ownerUrl || !appUrl)('Contact duplicates and merge on PostgreSQ
         [accountA, keep, merged]);
       // ie-g: an IndiaMART enquiry of the merged contact.
       await q("INSERT INTO indiamart_leads(account_id,connection_id,unique_query_id,contact_id) VALUES($1,gen_random_uuid(),'merge-1',$2)", [accountA, merged]);
+      // v2.3-a: an SMS to the merged contact.
+      await q(`WITH s AS (INSERT INTO sms_senders(account_id,header,"use") VALUES($1,'MERGED','service') RETURNING id),
+        t AS (INSERT INTO sms_templates(account_id,name,body,dlt_template_id,category,sender_id) SELECT $1,'m','Hi','1107160000000012345','service_implicit',id FROM s RETURNING id)
+        INSERT INTO sms_messages(account_id,contact_id,template_id,source,intent_key) SELECT $1,$2,id,'campaign','sms:merge' FROM t`, [accountA, merged]);
       const [low, high] = [merged, third].sort();
       await q('INSERT INTO contact_duplicate_dismissals(account_id,contact_low_id,contact_high_id) VALUES($1,$2,$3)', [accountA, low, high]);
     });
@@ -285,7 +289,7 @@ describe.skipIf(!ownerUrl || !appUrl)('Contact duplicates and merge on PostgreSQ
         .map((r) => r.list_id)).toEqual([list1, list2].sort());
       expect(await one('SELECT value FROM contact_custom_values WHERE contact_id = $1 AND custom_field_id = $2', [keep, field]))
         .toEqual({ value: 'Gold' });
-      for (const table of ['contact_notes', 'orders', 'deals', 'appointments', 'whatsapp_form_responses', 'contact_activity', 'tasks', 'indiamart_leads']) {
+      for (const table of ['contact_notes', 'orders', 'deals', 'appointments', 'whatsapp_form_responses', 'contact_activity', 'tasks', 'indiamart_leads', 'sms_messages']) {
         expect({ table, n: (await one<{ n: number }>(`SELECT count(*)::int AS n FROM ${table} WHERE contact_id = $1`, [keep])).n })
           .toEqual({ table, n: 1 });
       }
@@ -412,6 +416,7 @@ describe.skipIf(!ownerUrl || !appUrl)('Contact duplicates and merge on PostgreSQ
           const chat = await id(`INSERT INTO conversations(account_id,user_id,contact_id,channel,whatsapp_config_id) VALUES($1,$2,$3,'whatsapp',$4) RETURNING id`, [accountA, ownerA, c, config]);
           await q('INSERT INTO conversation_pins(account_id,user_id,conversation_id) VALUES($1,$2,$3)', [accountA, adminA, chat]);
           await q('INSERT INTO conversation_presence(account_id,user_id,conversation_id) VALUES($1,$2,$3)', [accountA, adminA, chat]);
+          await q('INSERT INTO conversation_member_state(account_id,user_id,conversation_id,muted_at) VALUES($1,$2,$3,now())', [accountA, adminA, chat]);
         }
         await mergeContacts(asAdmin, p.kept, p.other);
         for (const [table, n] of [['shop_product_views', 2], ['contact_nudges', 2], ['contact_purchase_stats', 1], ['conversations', 1]] as const)
