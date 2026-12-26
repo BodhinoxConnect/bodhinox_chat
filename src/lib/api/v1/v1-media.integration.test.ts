@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { DeleteObjectsCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DELETE as removeFile } from '@/app/api/v1/media/[id]/route';
 import { POST as upload } from '@/app/api/v1/media/route';
 import { GET as download } from '@/app/api/v1/messages/[id]/media/route';
 import { POST as sendMessage } from '@/app/api/v1/messages/route';
@@ -10,6 +11,7 @@ import { generateApiKey } from '@/lib/api-keys/keys';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { mediaObjectUrl } from '@/lib/storage/client';
+import { API_MEDIA, sweepUnfinishedUploads } from './media';
 import { apiKeyRequest, cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture } from '@/test/tenancy/fixtures';
 
 const databases = fixtureDatabaseUrls();
@@ -23,7 +25,9 @@ const newPhone = () => `91981${String(serial++).slice(-8).padStart(8, '0')}`.sli
 
 const objects = new Map<string, Uint8Array>();
 /** Runs around the next store of an object. */
-let put: (save: () => void) => unknown = (save) => save();
+let put: (save: () => void, signal?: AbortSignal) => unknown = (save) => save();
+/** Storage that refuses to delete. */
+let undeletable = false;
 const calls: { url: string; body: string }[] = [];
 /** What Meta answers for a media id and for the file behind it. */
 let meta: (url: string) => Response = () => new Response(null, { status: 500 });
@@ -51,11 +55,12 @@ describe.skipIf(!databases)('[TEN-01] files through the public API (v3.2-e)', { 
     return (await response.json()).data as { id: string; content_type: string; size: number };
   };
   const get = (key: string, id: string) => download(apiKeyRequest(key, 'GET', `/api/v1/messages/${id}/media`), params(id));
+  const remove = (key: string, id: string) => removeFile(apiKeyRequest(key, 'DELETE', `/api/v1/media/${id}`), params(id));
   const send = (key: string, body: Record<string, unknown>) => sendMessage(apiKeyRequest(key, 'POST', '/api/v1/messages', body));
   const apiRows = (t = a) => q<{ id: string; object_key: string; byte_size: string }>("SELECT id::text AS id, object_key, byte_size FROM media_objects WHERE account_id=$1 AND object_key LIKE '%/api/%'", [t.accountId]);
-  const object = async (t: TenantFixture, path: string, more: Record<string, unknown> = {}) => (await q<{ id: string }>(`INSERT INTO media_objects(account_id,object_key,bucket,content_type,byte_size,in_library,original_name,deleted_at,created_at)
-    VALUES($1,$2,$3,'application/pdf',9,$4,$5,$6,COALESCE($7,now())) RETURNING id::text AS id`,
-  [t.accountId, `account-${t.accountId}/${path}`, more.bucket ?? 'chat-media', more.library ?? false, more.name ?? null, more.deleted ?? null, more.at ?? null]))[0].id;
+  const object = async (t: TenantFixture, path: string, more: Record<string, unknown> = {}) => (await q<{ id: string }>(`INSERT INTO media_objects(account_id,object_key,bucket,content_type,byte_size,in_library,original_name,deleted_at,created_at,uploaded_by)
+    VALUES($1,$2,$3,$8,9,$4,$5,$6,COALESCE($7,now()),$9) RETURNING id::text AS id`,
+  [t.accountId, `account-${t.accountId}/${path}`, more.bucket ?? 'chat-media', more.library ?? false, more.name ?? null, more.deleted ?? null, more.at ?? null, more.type ?? 'application/pdf', more.by ?? null]))[0].id;
   /** A contact with an open window and one message. */
   const chat = async (t: TenantFixture, message: Record<string, unknown> = {}) => {
     const phone = newPhone();
@@ -78,16 +83,18 @@ describe.skipIf(!databases)('[TEN-01] files through the public API (v3.2-e)', { 
     objects.clear();
     calls.length = logged.length = 0;
     put = (save) => save();
-    vi.spyOn(S3Client.prototype, 'send').mockImplementation((async (command: unknown) => {
+    undeletable = false;
+    vi.spyOn(S3Client.prototype, 'send').mockImplementation((async (command: unknown, options?: { abortSignal?: AbortSignal }) => {
       if (command instanceof PutObjectCommand) {
         const { Key, Body, IfNoneMatch } = command.input;
         if (IfNoneMatch && objects.has(Key!)) throw Object.assign(new Error(`taken at ${STORE}`), { name: 'PreconditionFailed' });
-        await put(() => { objects.set(Key!, Body as Uint8Array); });
+        await put(() => { objects.set(Key!, Body as Uint8Array); }, options?.abortSignal);
       } else if (command instanceof GetObjectCommand) {
         const bytes = objects.get(command.input.Key!);
         if (!bytes) throw Object.assign(new Error('missing'), { name: 'NoSuchKey' });
         return { Body: { transformToWebStream: () => new Blob([bytes as Uint8Array<ArrayBuffer>]).stream() }, ContentLength: bytes.byteLength };
-      } else if (command instanceof DeleteObjectsCommand) command.input.Delete!.Objects!.forEach((o) => objects.delete(o.Key!));
+      } else if (command instanceof DeleteObjectsCommand && undeletable) throw Object.assign(new Error(`connect ECONNREFUSED ${STORE}`), { name: 'NetworkingError' });
+      else if (command instanceof DeleteObjectsCommand) command.input.Delete!.Objects!.forEach((o) => objects.delete(o.Key!));
       else throw new Error('unexpected storage call');
       return {};
     }) as never);
@@ -154,6 +161,12 @@ describe.skipIf(!databases)('[TEN-01] files through the public API (v3.2-e)', { 
     for (const media_id of refused) expect(await answer(await send(key, { to, type: 'document', media_id })), media_id).toBe('404 not_found');
     for (const wrong of [{ media_id: 7 }, { media_id: mine, media_url: 'https://example.com/a.pdf' }, { media_id: mine, type: 'image' }, { media_id: mine, type: 'text', text: 'hi' }])
       expect(await answer(await send(key, { to, type: 'document', ...wrong }))).toBe('400 bad_request');
+    // Stored, but WhatsApp takes these only as a document.
+    for (const [type, mime] of [['image', 'image/webp'], ['video', 'video/webm'], ['audio', 'audio/wav']]) {
+      const refusal = await send(key, { to, type, media_id: await object(a, `library/${randomUUID()}`, { library: true, name: 'x', type: mime }) });
+      expect(refusal.status, mime).toBe(400);
+      expect((await refusal.json()).error.message).toContain('Send it as a document');
+    }
     expect(await q('SELECT 1 FROM contacts WHERE account_id=$1 AND phone LIKE $2', [a.accountId, `%${to.slice(1)}`])).toEqual([]);
     expect(calls).toEqual([]);
     const library = await object(a, 'library/price-list.pdf', { library: true, name: 'Prices.pdf' });
@@ -176,6 +189,8 @@ describe.skipIf(!databases)('[TEN-01] files through the public API (v3.2-e)', { 
     const first = await stored(key, PDF(), again);
     expect(await stored(key, PDF(), again)).toEqual(first);
     expect(await answer(await post(key, PDF('longer'), again))).toBe('409 idempotency_mismatch');
+    // As long and of the same type, but another file.
+    expect(await answer(await post(key, PDF('y'), again))).toBe('409 idempotency_mismatch');
     expect(await answer(await post(key, new Uint8Array([...PNG, 0]), again, 'a.png'))).toBe('409 idempotency_mismatch');
     expect(await answer(await post(key, PDF(), { 'idempotency-key': 'a b' }))).toBe('400 bad_request');
     // Another key with the same header is another upload.
@@ -238,6 +253,87 @@ describe.skipIf(!databases)('[TEN-01] files through the public API (v3.2-e)', { 
     expect(await apiRows()).toMatchObject([{ byte_size: '12' }]);
   });
 
+  it('ends a store that hangs, long before a repeat may take its place', async () => {
+    const key = await newKey(a), again = { 'idempotency-key': 'hangs' }, late = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => (ms === API_MEDIA.storeMs ? late.signal : new AbortController().signal));
+    put = (_save, signal) => new Promise((_, reject) => { signal!.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))); });
+    const hanging = post(key, PDF(), again);
+    await vi.waitFor(async () => expect(await apiRows()).toHaveLength(1));
+    await vi.waitFor(() => expect(timeout).toHaveBeenCalledWith(API_MEDIA.storeMs));
+    expect(API_MEDIA.storeMs).toBeLessThanOrEqual(5 * 60_000);
+    expect(await answer(await post(key, PDF(), again))).toBe('409 upload_in_progress');
+    late.abort();
+    expect(await answer(await hanging)).toBe('503 unavailable');
+    expect([await apiRows(), objects.size]).toEqual([[], 0]);
+    timeout.mockRestore();
+    put = (save) => save();
+    const { id } = await stored(key, PDF(), again);
+    expect(await apiRows()).toMatchObject([{ id }]);
+  });
+
+  it('deletes an uploaded file that nothing uses, and no other file', async () => {
+    const key = await newKey(a), { phone } = await chat(a), again = { 'idempotency-key': 'bill' };
+    const file = await stored(key, PDF(), again), used = await stored(key, PDF('used'));
+    expect((await remove(generateApiKey().plaintext, file.id)).status).toBe(401);
+    expect((await remove(await newKey(a, ['media:read', 'messages:send']), file.id)).status).toBe(403);
+    const others = [(await received(a)).id, await object(a, 'library/x.pdf', { library: true, name: 'x.pdf' }), await object(a, `webchat/${randomUUID()}/x.pdf`, { name: 'x.pdf' }),
+      await object(a, `api/${randomUUID()}`), (await stored(await newKey(b))).id, randomUUID(), 'x'];
+    const before = await q('SELECT * FROM media_objects WHERE account_id = ANY($1::uuid[]) ORDER BY id', [[a.accountId, b.accountId]]), kept = objects.size;
+    for (const id of others) expect(await answer(await remove(key, id)), id).toBe('404 not_found');
+    vi.stubEnv('API_V1_EXTRAS_ENABLED', 'false');
+    expect((await remove(key, file.id)).status).toBe(404);
+    vi.stubEnv('API_V1_EXTRAS_ENABLED', 'true');
+    const sent = await (await send(key, { to: `+${phone}`, type: 'document', media_id: used.id })).json();
+    expect(await answer(await remove(key, used.id))).toBe('409 media_in_use');
+    expect(await q('SELECT * FROM media_objects WHERE account_id = ANY($1::uuid[]) ORDER BY id', [[a.accountId, b.accountId]])).toEqual(before);
+    expect(objects.size).toBe(kept);
+
+    // Another key of the workspace may.
+    expect(await (await remove(await newKey(a), file.id)).json()).toEqual({ data: { id: file.id, deleted: true } });
+    expect(objects.size).toBe(kept - 1);
+    expect(await answer(await remove(key, file.id))).toBe('404 not_found');
+    expect(await answer(await send(key, { to: `+${phone}`, type: 'document', media_id: file.id }))).toBe('404 not_found');
+    expect((await stored(key, PDF(), again)).id).not.toBe(file.id);
+    await q("UPDATE messages SET created_at=now() - interval '31 days' WHERE id=$1", [sent.data.message_id]);
+    expect((await remove(key, used.id)).status).toBe(200);
+  });
+
+  it('a deleted file whose object storage kept is gone for callers and goes later, or with the next upload of its key', async () => {
+    const key = await newKey(a), again = { 'idempotency-key': 'k' }, first = await stored(key, PDF(), again), second = await stored(key);
+    undeletable = true;
+    for (const { id } of [first, second]) expect((await remove(key, id)).status).toBe(200);
+    expect(await answer(await remove(key, first.id))).toBe('404 not_found');
+    await expect(sweepUnfinishedUploads(a.accountId)).rejects.toThrow();
+    expect([(await apiRows()).length, objects.size]).toEqual([2, 2]);
+    undeletable = false;
+    const next = await stored(key, PDF(), again);
+    expect(next.id).not.toBe(first.id);
+    expect(await sweepUnfinishedUploads(a.accountId)).toBe(1);
+    expect([(await apiRows()).map((row) => row.id), objects.size]).toEqual([[next.id], 1]);
+  });
+
+  it('the sweep removes uploads that did not finish within a day, and nothing else', async () => {
+    const hours = (n: number) => new Date(Date.now() - n * 3_600_000), hex = randomUUID().replace(/-/g, '').repeat(3).slice(0, 80);
+    const place = async (t: TenantFixture, path: string, more: Record<string, unknown> = {}) => {
+      objects.set(`${t.accountId}/${more.bucket ?? 'chat-media'}/account-${t.accountId}/${path}`, PDF());
+      return object(t, path, more);
+    };
+    const at = hours(25), stopped = [await place(a, `api/${randomUUID()}`, { at }), await place(a, `api/${hex}`, { at })];
+    await place(a, `api/${randomUUID()}`, { at: hours(23) });
+    await place(a, `api/${randomUUID()}`, { at, name: 'finished.pdf' });
+    await place(a, `api/${randomUUID()}`, { at, library: true });
+    await place(a, `api/${randomUUID()}`, { at, by: a.users.owner.userId });
+    await place(a, `api/${randomUUID()}`, { at, bucket: 'flow-media' });
+    for (const path of ['api/notes.pdf', `api/x/${randomUUID()}`, `apix/${randomUUID()}`, `inbound/${randomUUID()}`, `uploads/${randomUUID()}`, `library/${randomUUID()}`, `uploads/api/${randomUUID()}`]) await place(a, path, { at });
+    await place(b, `api/${randomUUID()}`, { at });
+    const rows = async () => (await q<{ id: string }>('SELECT id::text AS id FROM media_objects WHERE account_id = ANY($1::uuid[]) ORDER BY id', [[a.accountId, b.accountId]])).map((row) => row.id);
+    const before = await rows(), kept = objects.size;
+    expect(await sweepUnfinishedUploads(a.accountId)).toBe(2);
+    expect(await rows()).toEqual(before.filter((id) => !stopped.includes(id)));
+    expect(objects.size).toBe(kept - 2);
+    expect(await sweepUnfinishedUploads(a.accountId)).toBe(0);
+  });
+
   it("gives no file for a deleted message, one without a file, a removed file or an erased contact's", async () => {
     const key = await newKey(a), file = await received(a), at = new Date();
     const messages = [await chat(a, { url: file.url, deleted: at }), await chat(a, { url: file.url, revoked: at }), await chat(a, { type: 'text', text: 'hi' }),
@@ -269,10 +365,12 @@ describe.skipIf(!databases)('[TEN-01] files through the public API (v3.2-e)', { 
       [() => Response.json({ url: 'https://169.254.169.254/latest' }), '404 not_found'],
     ];
     for (const [reply, expected] of cases) { meta = reply; expect(await answer(await get(key, messageId))).toBe(expected); }
+    // Only the outage is logged, by its code.
+    expect(logged.filter((line) => line.includes('file not read'))).toEqual(['"[api/v1/media] file not read" {"code":"unavailable"}']);
     expect(calls.some((call) => call.url.includes('169.254'))).toBe(false);
   });
 
-  it('refuses the thirty-first upload and download in a minute, each counted apart', async () => {
+  it('refuses the thirty-first upload, download and delete in a minute, each counted apart', async () => {
     const key = await newKey(a);
     for (let n = 0; n < 30; n++) expect((await post(key, new Uint8Array(0))).status).toBe(400);
     const limited = await post(key, PDF());
@@ -280,6 +378,8 @@ describe.skipIf(!databases)('[TEN-01] files through the public API (v3.2-e)', { 
     expect(Number(limited.headers.get('retry-after'))).toBeGreaterThan(0);
     for (let n = 0; n < 30; n++) expect((await get(key, 'x')).status).toBe(404);
     expect((await get(key, 'x')).status).toBe(429);
+    for (let n = 0; n < 30; n++) expect((await remove(key, 'x')).status).toBe(404);
+    expect((await remove(key, 'x')).status).toBe(429);
   });
 
   it('moves three files at once per key and takes the next one when a caller hangs up', async () => {

@@ -1,6 +1,6 @@
 // v3.2-e: what an upload may be, the places a key has for moving files, and a message's file as an answer.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { API_MEDIA, checkUpload, fileResponse, parseUpload, takeTransfer } from './media';
+import { API_MEDIA, canSendAs, checkUpload, fileResponse, parseUpload, takeTransfer } from './media';
 
 const MB = 1024 * 1024;
 const b = (text: string, size = 0) => { const out = new Uint8Array(Math.max(size, text.length)); out.set([...text].map((c) => c.charCodeAt(0))); return out; };
@@ -47,6 +47,18 @@ describe('checkUpload', () => {
   });
 });
 
+describe('canSendAs', () => {
+  it('sends a file only as a type WhatsApp takes it for, and any file as a document', () => {
+    const types = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm', 'audio/aac', 'audio/mp4', 'audio/mpeg', 'audio/amr', 'audio/ogg; codecs=opus', 'audio/wav', 'audio/webm', 'application/pdf'];
+    const as = (type: string) => types.filter((t) => canSendAs(type, t));
+    expect(as('image')).toEqual(['image/jpeg', 'image/png']);
+    expect(as('video')).toEqual(['video/mp4']);
+    expect(as('audio')).toEqual(['audio/aac', 'audio/mp4', 'audio/mpeg', 'audio/amr', 'audio/ogg; codecs=opus']);
+    expect(as('document')).toEqual(types);
+    for (const type of ['text', 'template', 'interactive']) expect(as(type)).toEqual([]);
+  });
+});
+
 describe('parseUpload', () => {
   const parse = async (form: FormData | string, type?: string) => {
     const request = new Request('http://x', { method: 'POST', body: form });
@@ -70,11 +82,23 @@ describe('takeTransfer and fileResponse', () => {
   const get = (signal?: AbortSignal, method = 'GET') => new Request('http://x', { signal, method });
 
   it('gives a key three places and takes each back once', () => {
-    const [first] = [takeTransfer('k'), takeTransfer('k'), takeTransfer('k')];
+    const [first, ...rest] = [takeTransfer('k'), takeTransfer('k'), takeTransfer('k')];
     expect(code(() => takeTransfer('k'))).toBe('429 too_many_transfers');
     expect(free('other')).toBe(API_MEDIA.transfers);
     first(); first();
     expect(free('k')).toBe(1);
+    rest.forEach((release) => release());
+  });
+
+  it('takes ten at once for all keys together', () => {
+    const taken = [0, 1, 2].flatMap((key) => [1, 2, 3].map(() => takeTransfer(`all-${key}`)));
+    expect(free('all-3')).toBe(1);
+    taken.push(takeTransfer('all-3'));
+    expect(code(() => takeTransfer('all-4'))).toBe('429 too_many_transfers');
+    taken.pop()!();
+    expect(free('all-4')).toBe(1);
+    taken.forEach((release) => release());
+    expect(free('all-0')).toBe(API_MEDIA.transfers);
   });
 
   it('holds its place until the last byte is read', async () => {

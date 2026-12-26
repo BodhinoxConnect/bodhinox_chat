@@ -18,6 +18,8 @@
 //     were last seen more than 30 days ago; a visitor's sessions cascade with it;
 //   - bulk contact updates of the public API (v3.2-e), per workspace: one still open after 24 hours fails and loses its
 //     contact data; every row goes after 7 days;
+//   - files uploaded through the public API (v3.2-e), per workspace: uploads that did not finish within a day, and deleted
+//     files whose object is still stored (src/lib/api/v1/media.ts); a finished file never goes by itself;
 //   - website pop-up codes (v2.2-f), per workspace: never claimed and expired more than 30 days ago;
 //   - call recordings (v2.0-e), per workspace: past the workspace's own retention or without their call (objects
 //     deleted first, then rows); unfinished ones are finished from what was uploaded (src/lib/calls/recordings.ts);
@@ -155,7 +157,7 @@ export interface RetentionResult {
   incomingHookReceipts: number; instagramCommentActions: number; instagramCommentCatchupRuns: number;
   apiRequestLogs: number; webhookFailedPayloads: number; auditIps: number; chatLinkClicks: number;
   productViews: number; contactNudges: number; sendGuardLedger: number; automationHealthRuns: number; webFormDrafts: number; linkPageClicks: number;
-  instagramInsights: number; emailToolPushes: number; apiContactJobs: number;
+  instagramInsights: number; emailToolPushes: number; apiContactJobs: number; apiUploads: number;
 }
 
 /** A clean-up step that failed: its name and the PostgreSQL error code only (never row content). */
@@ -219,6 +221,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   let instagramInsights = 0;
   let emailToolPushes = 0;
   let apiContactJobs = 0;
+  let apiUploads = 0;
   // Only the auth role reads identities. Older deletions need no look-up: every address from then is past its 180 days.
   let deletedUsers: string[] = [];
   await step('deleted_users', failed, async () => {
@@ -332,6 +335,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
         SELECT id FROM api_contact_jobs WHERE account_id=${accountId}::uuid
           AND created_at < now() - make_interval(days => ${DATA_RETENTION.apiContactJobDays}::int) LIMIT ${batchSize})`;
     }, db)));
+    apiUploads += await step('api_uploads', failed, async () => (await import('@/lib/api/v1/media')).sweepUnfinishedUploads(accountId));
   }
   const supportReceipts = await step('support_receipts', failed, () => inBatches(() => db.$executeRaw`DELETE FROM support_link_receipts
     WHERE event_id IN (SELECT event_id FROM support_link_receipts
@@ -357,7 +361,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     SELECT id FROM auth_mfa_challenges WHERE expires_at < now() - interval '1 day' LIMIT ${batchSize})`));
   const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
     supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, webPopupCodes, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions, instagramCommentCatchupRuns,
-    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, sendGuardLedger, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, emailToolPushes, apiContactJobs, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
+    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, sendGuardLedger, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, emailToolPushes, apiContactJobs, apiUploads, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
   console.info('[data-retention] sweep', JSON.stringify(result));
   if (failed.length) throw new RetentionStepsFailedError([...new Set(failed)]);
   return result;

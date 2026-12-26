@@ -3,7 +3,7 @@
 //
 // The answer is the file itself, always as a download. 404 for an unknown or deleted message and one without a file, 410
 // media_expired when WhatsApp or Instagram no longer has it, 413 too_large over 16 MB, 503 unavailable when it cannot be
-// read right now. 30 downloads a minute per key, and 3 uploads and downloads at once (429).
+// read right now. 30 downloads a minute per key, and 3 uploads and downloads at once, 10 of all keys together (429).
 // Off (API_V1_EXTRAS_ENABLED): 404.
 // ============================================================
 

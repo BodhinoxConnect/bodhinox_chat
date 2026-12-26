@@ -55,7 +55,7 @@ export const SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
   'lists:read': 'Read lists and segments',
   'lists:write': 'Add and remove list members',
   'media:read': 'Download the files of messages',
-  'media:write': 'Upload files to send',
+  'media:write': 'Upload files to send, and delete them',
 };
 
 /** Type-narrow an unknown value into a valid `ApiScope`. */

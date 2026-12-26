@@ -37,7 +37,7 @@
 
 import { withApiLog } from '@/lib/api/request-log';
 import { apiV1ExtrasEnabled } from '@/lib/api/v1/extras-flag';
-import { findSendableMedia } from '@/lib/api/v1/media';
+import { canSendAs, findSendableMedia } from '@/lib/api/v1/media';
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import { resolveConversationByPhone } from '@/lib/whatsapp/resolve-conversation';
@@ -53,7 +53,6 @@ import {
  * composer sends (its coordinates are not part of the v1 contract). The contract stays closed.
  */
 const V1_MESSAGE_TYPES: readonly string[] = VALID_MESSAGE_TYPES.filter((t) => t !== 'location');
-import { mediaKindOf } from '@/lib/inbox/media-library';
 import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive';
 import { NoNumberError } from '@/lib/whatsapp/numbers';
 import { loadSenderConfigByPhoneNumberId, numberErrorText } from '@/lib/whatsapp/sender-config';
@@ -90,9 +89,8 @@ export const POST = withApiLog('/api/v1/messages', async function POST(request: 
         return fail('bad_request', "Send either 'media_id' or 'media_url', not both", 400);
       const media = await findSendableMedia(ctx.accountId, body.media_id);
       if (!media) return fail('not_found', 'Media not found', 404);
-      // Any file can go as a document; the other types only as what they are.
-      if (type !== 'document' && type !== mediaKindOf(media.type))
-        return fail('bad_request', `This file is ${media.type.slice(0, 80)} and cannot be sent as type "${type}"`, 400);
+      if (!canSendAs(type, media.type))
+        return fail('bad_request', `This file is ${media.type.slice(0, 80)}, which WhatsApp does not take as type "${type}". Send it as a document.`, 400);
       mediaUrl = media.url;
       filename ??= media.name;
     }

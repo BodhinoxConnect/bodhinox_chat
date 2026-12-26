@@ -4,9 +4,9 @@
 // Body: multipart/form-data with one `file`, at most 5 MB for a picture and 16 MB for anything else. JPEG, PNG, WebP, GIF,
 // PDF, DOCX, XLSX, MP4, WebM, MP3, M4A, AAC, OGG and WAV; the type is read from the file itself. A web address is not taken.
 //
-// Optional header Idempotency-Key: a repeat answers the same id and stores nothing; a file of another size or type is 409
+// Optional header Idempotency-Key: a repeat answers the same id and stores nothing; another file is 409
 // idempotency_mismatch, and 409 upload_in_progress while the first upload still runs.
-// 30 uploads a minute per key, and 3 uploads and downloads at once (429). It counts in the plan's storage (402 plan_limit).
+// 30 uploads a minute per key, and 3 uploads and downloads at once, 10 of all keys together in one process (429). It counts in the plan's storage (402 plan_limit).
 //
 // Response (201): { "data": { "id", "content_type", "size" } }. Send it with media_id in POST /api/v1/messages.
 // Off (API_V1_EXTRAS_ENABLED): 404.
