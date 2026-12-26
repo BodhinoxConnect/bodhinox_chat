@@ -11,7 +11,7 @@ vi.mock('@/components/analytics/shared', async (original) => ({
 }));
 
 import en from '../../../../messages/en.json';
-import { CampaignsTab } from './campaigns-tab';
+import { CampaignsTab, replyBase } from './campaigns-tab';
 import { AnalyticsFiltersProvider } from './context';
 import { MessageCostsCard } from './message-costs-card';
 
@@ -39,6 +39,14 @@ describe('campaign results', () => {
       expect(agent, text).toContain(`>${text}<`);
     }
     expect(viewer).not.toContain(words.salesNone);
+  });
+});
+
+describe('reply rate', () => {
+  it('is a share of the campaigns whose answers are counted: Instagram is left out', () => {
+    const broadcasts = [{ id: 'wa', ...counts }, { id: 'ig', ...counts, sent: 4, delivered: 3 }];
+    expect(replyBase({ ...counts, sent: 14, delivered: 12 }, broadcasts, new Set(['ig']))).toEqual({ sent: 10, delivered: 9 });
+    expect(replyBase(counts, broadcasts, new Set())).toEqual({ sent: 10, delivered: 9 });
   });
 });
 

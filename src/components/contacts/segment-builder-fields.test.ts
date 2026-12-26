@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { offersAudienceTools, offersRfm, segmentFields, spendToMinor, withSaved } from './segment-builder-dialog';
+import { campaignOutcomes, offersAudienceTools, offersRfm, segmentFields, spendToMinor, withSaved } from './segment-builder-dialog';
 
 describe('segment builder fields', () => {
+  it('offer for an SMS campaign only the results an SMS can have', () => {
+    const campaigns = [{ id: 'a', channel: 'sms' }, { id: 'b', channel: 'instagram' }];
+    expect(campaignOutcomes(campaigns, 'a')).toEqual(['received', 'delivered', 'failed', 'not_received']);
+    expect(campaignOutcomes(campaigns, 'b')).toContain('read');
+    expect(campaignOutcomes(undefined, 'a')).toContain('read');
+  });
   it('offer "Consent on record" only while the v1.1-i switch is on, and change nothing else', () => {
     expect(segmentFields(false)).not.toContain('consent');
     expect(segmentFields(true)).toContain('consent');

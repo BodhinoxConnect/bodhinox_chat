@@ -66,7 +66,7 @@ export function SegmentsTab() {
   const [prefill, setPrefill] = useState<AudienceCondition[] | undefined>();
   const [tags, setTags] = useState<Tag[]>([]);
   const [lists, setLists] = useState<ListSummary[]>([]);
-  const [campaigns, setCampaigns] = useState<{ id: string; name: string }[]>([]);
+  const [campaigns, setCampaigns] = useState<{ id: string; name: string; channel?: string }[]>([]);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [editing, setEditing] = useState<SegmentSummary | null>(null);
   const [deleting, setDeleting] = useState<SegmentCard | null>(null);
@@ -91,7 +91,7 @@ export function SegmentsTab() {
       const [tagRes, listRes, sentRes] = await Promise.all([
         db.from('tags').select('*').order('name'),
         fetchLists().catch(() => [] as ListSummary[]),
-        db.from('broadcasts').select('id,name').in('status', ['sending', 'sent', 'failed']).order('created_at', { ascending: false }).limit(200),
+        db.from('broadcasts').select('id,name,channel').in('status', ['sending', 'sent', 'failed']).order('created_at', { ascending: false }).limit(200),
       ]);
       if (!live) return;
       setTags((tagRes.data ?? []) as Tag[]);

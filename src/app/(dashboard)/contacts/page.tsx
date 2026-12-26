@@ -256,7 +256,7 @@ function ContactsPeople() {
   });
   const [newListOpen, setNewListOpen] = useState(false);
   const [listBusy, setListBusy] = useState(false);
-  const [campaigns, setCampaigns] = useState<{ id: string; name: string }[]>([]);
+  const [campaigns, setCampaigns] = useState<{ id: string; name: string; channel?: string }[]>([]);
   const [exporting, setExporting] = useState(false);
   // Contacts redesign: owner and consent filters, and the table's sort.
   const [ownerFilter, setOwnerFilter] = useState<OwnerFilter>('');
@@ -519,7 +519,7 @@ function ContactsPeople() {
 
   async function openSegmentBuilder(segment: SegmentSummary | null, prefill: AudienceCondition[] | null = null) {
     // Recent campaigns that actually went out, for retargeting conditions.
-    const { data: sent } = await db.from('broadcasts').select('id,name')
+    const { data: sent } = await db.from('broadcasts').select('id,name,channel')
       .in('status', ['sending', 'sent', 'failed']).order('created_at', { ascending: false }).limit(200);
     setCampaigns(sent ?? []);
     setEditingSegment(segment);

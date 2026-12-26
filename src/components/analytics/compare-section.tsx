@@ -58,12 +58,15 @@ export function uniqueLabels(names: readonly string[]): string[] {
 export function CompareSection({
   query,
   campaigns,
+  noReplies,
   showProducts,
 }: {
   /** The page's range query string (reportQuery(rangeParams(range))). */
   query: string;
   /** The period's campaigns, from the campaign funnel report, to pick from. */
   campaigns: Campaign[];
+  /** Ids of the campaigns whose answers are not counted (Instagram): a dash, not 0%. */
+  noReplies?: ReadonlySet<string>;
   showProducts: boolean;
 }) {
   const t = useTranslations('Analytics.compare');
@@ -77,7 +80,7 @@ export function CompareSection({
           {showProducts && <TabsTrigger value="products">{t('tabs.products')}</TabsTrigger>}
         </TabsList>
         <TabsContent value="campaigns" className="pt-4">
-          {tab === 'campaigns' && <CampaignCompare campaigns={campaigns} />}
+          {tab === 'campaigns' && <CampaignCompare campaigns={campaigns} noReplies={noReplies} />}
         </TabsContent>
         <TabsContent value="services" className="pt-4">
           {tab === 'services' && <ServiceCompare query={query} />}
@@ -92,7 +95,7 @@ export function CompareSection({
   );
 }
 
-function CampaignCompare({ campaigns }: { campaigns: Campaign[] }) {
+function CampaignCompare({ campaigns, noReplies }: { campaigns: Campaign[]; noReplies?: ReadonlySet<string> }) {
   const t = useTranslations('Analytics.compare');
   const stageT = useTranslations('Analytics.campaigns.stage');
   const format = useFormatter();
@@ -108,6 +111,7 @@ function CampaignCompare({ campaigns }: { campaigns: Campaign[] }) {
       return visible.includes(id) ? visible.filter((x) => x !== id) : visible.length < MAX_CAMPAIGNS ? [...visible, id] : visible;
     });
   const percent = (value: number | null) => (value === null ? '–' : t('percent', { value: format.number(value) }));
+  const share = (row: Campaign, stage: (typeof FUNNEL_STAGES)[number]) => (stage === 'replied' && noReplies?.has(row.id) ? null : shareOfSent(row, stage));
 
   if (campaigns.length < 2) return <p className="text-sm text-muted-foreground">{t('campaigns.needTwo')}</p>;
   return (
@@ -145,7 +149,7 @@ function CampaignCompare({ campaigns }: { campaigns: Campaign[] }) {
                 className="h-72"
                 data={FUNNEL_STAGES.map((stage) => ({
                   stage: stageT(stage),
-                  ...Object.fromEntries(rows.map((row, i) => [labels[i], shareOfSent(row, stage) ?? 0])),
+                  ...Object.fromEntries(rows.map((row, i) => [labels[i], share(row, stage) ?? 0])),
                 }))}
                 index="stage"
                 categories={labels}
@@ -159,7 +163,7 @@ function CampaignCompare({ campaigns }: { campaigns: Campaign[] }) {
               labels[i],
               row.recipients,
               format.number(row.sent),
-              ...FUNNEL_STAGES.slice(1).map((stage) => percent(shareOfSent(row, stage))),
+              ...FUNNEL_STAGES.slice(1).map((stage) => percent(share(row, stage))),
             ])}
           />
           <p className="text-xs text-muted-foreground">{t('campaigns.hint')}</p>

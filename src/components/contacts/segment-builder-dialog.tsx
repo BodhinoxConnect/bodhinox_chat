@@ -32,7 +32,7 @@ import { cn } from '@/lib/utils';
 import { chatSourceTrackingUiEnabled } from '@/lib/chat-links/config';
 import { fetchRetargetOptions, pickableLists, previewSegment, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import type { AudienceCondition, AudienceFilter, AudienceMatch } from '@/lib/audience/filter';
-import { CAMPAIGN_OUTCOMES } from '@/lib/audience/outcomes';
+import { CAMPAIGN_OUTCOMES, SMS_CAMPAIGN_OUTCOMES, type CampaignOutcome } from '@/lib/audience/outcomes';
 import type { ChoiceForm } from '@/lib/audience/retarget-options';
 import { RFM_GROUPS } from '@/lib/commerce/rfm-groups';
 import { useStoreCurrency } from './use-store-currency';
@@ -232,6 +232,10 @@ export const offersRfm = (rfmOn: boolean, segment: Pick<SegmentSummary, 'filter'
 export const offersAudienceTools = (toolsOn: boolean, segment: Pick<SegmentSummary, 'filter'> | null): boolean =>
   toolsOn || Boolean(segment?.filter.conditions.some((c) => c.field === 'campaign_button' || c.field === 'form_answer'));
 
+/** The results a campaign can tell: an SMS campaign has fewer, and the server refuses the others. */
+export const campaignOutcomes = (campaigns: { id: string; channel?: string }[] | undefined, id: string): readonly CampaignOutcome[] =>
+  campaigns?.find((b) => b.id === id)?.channel === 'sms' ? SMS_CAMPAIGN_OUTCOMES : CAMPAIGN_OUTCOMES;
+
 /** The choices of a select, with a saved value the server no longer lists kept as one more choice. */
 export function withSaved(options: { value: string; label: string }[], saved: string, label: string): { value: string; label: string }[] {
   return saved && !options.some((o) => o.value === saved) ? [...options, { value: saved, label }] : options;
@@ -259,7 +263,7 @@ export function SegmentBuilderDialog({
   tags?: Tag[];
   lists?: ListSummary[];
   /** Earlier campaigns for retargeting conditions. */
-  campaigns?: { id: string; name: string }[];
+  campaigns?: { id: string; name: string; channel?: string }[];
   customFields?: CustomField[];
   onSaved: (segment: SegmentSummary) => void;
   /** Prefill a new segment with these conditions (the Ads page's Retarget action); ignored when editing. */
@@ -457,7 +461,7 @@ export function SegmentBuilderDialog({
                 {c.field === 'campaign' && (
                   <>
                     <OptionSelect aria-label={t('campaignLabel')} className={OPTION_SELECT} value={c.broadcastId}
-                      onValueChange={(v) => update(index, { ...c, broadcastId: v })}
+                      onValueChange={(v) => update(index, { ...c, broadcastId: v, op: campaignOutcomes(campaigns, v).includes(c.op) ? c.op : 'received' })}
                       options={[
                         { value: '', label: t('chooseCampaign') },
                         ...(campaigns ?? []).map((b) => ({ value: b.id, label: b.name })),
@@ -466,7 +470,7 @@ export function SegmentBuilderDialog({
                       ]} />
                     <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
                       onValueChange={(v) => update(index, { ...c, op: v as typeof c.op })}
-                      options={CAMPAIGN_OUTCOMES.map((op) => ({ value: op, label: t(`campaignOps.${op}`) }))} />
+                      options={campaignOutcomes(campaigns, c.broadcastId).map((op) => ({ value: op, label: t(`campaignOps.${op}`) }))} />
                   </>
                 )}
 
@@ -474,7 +478,7 @@ export function SegmentBuilderDialog({
                   <>
                     <OptionSelect aria-label={t('campaignLabel')} className={OPTION_SELECT} value={c.broadcastId}
                       onValueChange={(v) => update(index, { ...c, broadcastId: v, button: '' })}
-                      options={withSaved([{ value: '', label: t('chooseCampaign') }, ...(campaigns ?? []).map((b) => ({ value: b.id, label: b.name }))],
+                      options={withSaved([{ value: '', label: t('chooseCampaign') }, ...(campaigns ?? []).filter((b) => b.channel !== 'sms').map((b) => ({ value: b.id, label: b.name }))],
                         c.broadcastId, t('olderCampaign'))} />
                     <span className="text-xs text-muted-foreground">{t('ops.tapped')}</span>
                     {c.broadcastId && buttons[c.broadcastId]?.length === 0 && !c.button ? (
