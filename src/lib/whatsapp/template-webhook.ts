@@ -48,11 +48,13 @@
  * that changes nothing relative to the latest one is not recorded.
  *
  * ─── Statuses the app does not know (backlog 70 a) ───────────────
- * FLAGGED, LOCKED, UNARCHIVED, DELETED, LIMIT_EXCEEDED or a new one
+ * FLAGGED, LOCKED, UNARCHIVED, LIMIT_EXCEEDED or a new one
  * changes nothing on the template: the history gets a line with Meta's
  * word and one template sync is queued (at most one an hour per
  * workspace), which reads the real status. REINSTATED is stored as
- * APPROVED, ARCHIVED as DISABLED with the reason ARCHIVED.
+ * APPROVED, ARCHIVED and DELETED as DISABLED with that word as the
+ * reason. DELETED for a template with no row here adds none: it may
+ * be one that was just deleted in this app.
  *
  * ─── Meta's recommendation (backlog 70 a) ─────────────────────────
  * With TEMPLATE_HELP_ENABLED on, `rejection_info` is kept in the
@@ -66,7 +68,7 @@
  */
 
 import type { DataClient } from '@/lib/data/types'
-import { normalizeMetaCategory, statusFromMeta } from './template-status-normalize'
+import { isDeletedAtMeta, normalizeMetaCategory, statusFromMeta } from './template-status-normalize'
 import { normalizeRejectionReason, recordTemplateEvents } from './template-events'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
 import { notifyTemplateCategory, notifyTemplateRejected } from '@/lib/notifications/emit'
@@ -398,6 +400,7 @@ async function handleStatusUpdate(
     return
   }
   if (!data || data.length === 0) {
+    if (isDeletedAtMeta(value.event)) return
     await createStubForUnknownTemplate({
       kind: 'status update',
       metaTemplateId,

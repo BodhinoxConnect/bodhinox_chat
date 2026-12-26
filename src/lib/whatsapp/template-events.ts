@@ -65,15 +65,16 @@ export const TEMPLATE_EVENTS_CHUNK = 50
  * the same Meta state always stores the same value and a later sync
  * does not look like a change. A generic label for a reason-less
  * rejection is a display concern, not stored data. A template Meta
- * archived is stored as DISABLED with ARCHIVED as its reason
- * (`metaStatus` is the status as Meta sent it).
+ * archived or deleted is stored as DISABLED with ARCHIVED or DELETED
+ * as its reason (`metaStatus` is the status as Meta sent it).
  */
 export function normalizeRejectionReason(
   status: string,
   raw: unknown,
   metaStatus?: string,
 ): string | null {
-  if (status === 'DISABLED' && metaStatus?.trim().toUpperCase() === 'ARCHIVED') return 'ARCHIVED'
+  const sent = metaStatus?.trim().toUpperCase()
+  if (status === 'DISABLED' && (sent === 'ARCHIVED' || sent === 'DELETED')) return sent
   if (status !== 'REJECTED' || typeof raw !== 'string') return null
   const reason = raw.trim()
   return reason && reason.toUpperCase() !== 'NONE' ? reason : null

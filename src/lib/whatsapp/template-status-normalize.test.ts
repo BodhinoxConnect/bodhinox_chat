@@ -20,8 +20,8 @@ describe('normalizeStatus', () => {
 });
 
 describe('statusFromMeta', () => {
-  it.each([['REINSTATED', 'APPROVED'], ['archived', 'DISABLED'], ['PENDING_REVIEW', 'PENDING'], ['PENDING_DELETION', 'PENDING_DELETION']])(
+  it.each([['REINSTATED', 'APPROVED'], ['archived', 'DISABLED'], ['DELETED', 'DISABLED'], ['PENDING_REVIEW', 'PENDING'], ['PENDING_DELETION', 'PENDING_DELETION']])(
     'reads %s as %s', (raw, stored) => expect(statusFromMeta(raw)).toBe(stored));
-  it.each(['FLAGGED', 'LOCKED', 'UNARCHIVED', 'DELETED', 'LIMIT_EXCEEDED', 'constructor', '', null, 5])(
+  it.each(['FLAGGED', 'LOCKED', 'UNARCHIVED', 'ACTIVE', 'LIMIT_EXCEEDED', 'constructor', '', null, 5])(
     'says it does not know %j', (raw) => expect(statusFromMeta(raw)).toBeNull());
 });

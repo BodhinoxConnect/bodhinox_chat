@@ -20,8 +20,13 @@ const ALLOWED: ReadonlyArray<MessageTemplateStatus> = [
   'PENDING_DELETION',
 ]
 
-/** Statuses Meta added later, as the app stores them: "reinstated" can be sent again, "archived" cannot be sent at all. */
-const LATER: Record<string, MessageTemplateStatus> = { PENDING_REVIEW: 'PENDING', REINSTATED: 'APPROVED', ARCHIVED: 'DISABLED' }
+/** Meta's other statuses, as the app stores them: "reinstated" can be sent again, "archived" and "deleted" cannot be sent at all. */
+const LATER: Record<string, MessageTemplateStatus> = {
+  PENDING_REVIEW: 'PENDING', REINSTATED: 'APPROVED', ARCHIVED: 'DISABLED', DELETED: 'DISABLED',
+}
+
+/** Meta says the template is gone: one the app has is stored as disabled, one it does not have is never added. */
+export const isDeletedAtMeta = (raw: unknown): boolean => typeof raw === 'string' && raw.trim().toUpperCase() === 'DELETED'
 
 /**
  * The stored status for one Meta reports, or null for one the app does not know (FLAGGED, LOCKED, UNARCHIVED, ...). A report

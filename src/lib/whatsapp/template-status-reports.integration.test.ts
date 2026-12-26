@@ -2,9 +2,19 @@
 // Template reports with statuses Meta added later (backlog 70 a) on a real PostgreSQL: reinstated and archived ones, ones the
 // app does not know, Meta's recommendation in the history, and the one extra sync an hour. Meta is a stub.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const queue = vi.hoisted(() => ({ down: false }));
+vi.mock('./template-sync-job', async (original) => {
+  const real = await original<typeof import('./template-sync-job')>();
+  return { ...real, queueTemplateSync: (...args: Parameters<typeof real.queueTemplateSync>) =>
+    (queue.down ? Promise.reject(new Error('queue down')) : real.queueTemplateSync(...args)) };
+});
+
+import { createCampaign } from '@/lib/broadcasts/create-campaign';
 import { createAdminClient } from '@/lib/data/admin';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantPair } from '@/test/tenancy/fixtures';
+import { processWebhook } from './process-webhook';
 import { queueTemplateSync, runScheduledTemplateSync } from './template-sync-job';
 import { handleTemplateWebhookChange } from './template-webhook';
 
@@ -36,8 +46,10 @@ describe.skipIf(!fixtureDatabaseUrls())('template status reports (real database)
     await q('UPDATE whatsapp_config SET waba_id=$2 WHERE account_id=$1', [pair.b.accountId, WABA_B]);
   }, 120_000);
   beforeEach(async () => {
+    queue.down = false;
     vi.stubEnv('TEMPLATE_HELP_ENABLED', '');
     await q("DELETE FROM jobs WHERE tenant_id=ANY($1::uuid[])", [ids()]);
+    await q('DELETE FROM notifications WHERE account_id=$1', [pair.a.accountId]);
     await q('DELETE FROM broadcasts WHERE account_id=$1 AND template_name=$2', [pair.a.accountId, NAME]);
     await q('DELETE FROM message_templates WHERE account_id=ANY($1::uuid[]) AND name=$2', [ids(), NAME]);
     templateId = await add(pair.a.accountId, pair.a.users.owner.userId, WABA_A, 'APPROVED');
@@ -50,7 +62,7 @@ describe.skipIf(!fixtureDatabaseUrls())('template status reports (real database)
     await disconnectDatabases();
   }, 60_000);
 
-  it.each(['FLAGGED', 'LOCKED', 'UNARCHIVED', 'DELETED', 'LIMIT_EXCEEDED', 'SOMETHING_NEW'])(
+  it.each(['FLAGGED', 'LOCKED', 'UNARCHIVED', 'LIMIT_EXCEEDED', 'SOMETHING_NEW'])(
     'keeps the stored status for %s, notes it once and queues one sync, for its own workspace only', async (event) => {
       const id = await campaign();
       for (let i = 0; i < 2; i++) await report({ event, reason: 'NONE', message_template_category: 'UTILITY' });
@@ -93,6 +105,50 @@ describe.skipIf(!fixtureDatabaseUrls())('template status reports (real database)
     expect(await campaignState(id)).toEqual({ status: 'paused', pause_reason: 'template_unavailable' });
   });
 
+  it('stores a deleted template as disabled with its reason, pauses its campaign and refuses a new one', async () => {
+    const id = await campaign();
+    for (let i = 0; i < 2; i++) await report({ event: 'DELETED', reason: 'NONE' });
+    expect(await stored()).toMatchObject({ status: 'DISABLED', rejection_reason: 'DELETED' });
+    expect(await history()).toEqual([{ status: 'DISABLED', reason: 'DELETED', source: 'webhook' }]);
+    expect(await campaignState(id)).toEqual({ status: 'paused', pause_reason: 'template_unavailable' });
+    await expect(createCampaign({ ...pair.a.users.owner.context }, { name: 'After the deletion', templateId, variables: {},
+      audience: { type: 'csv', csvContacts: [{ phone: `1415${seed.slice(-7)}`, name: 'P' }], consentConfirmed: true } } as never)).rejects.toThrow(/template/i);
+  });
+
+  it('adds no template for a deletion of one it does not have, by report or by sync', async () => {
+    await report({ event: 'DELETED', message_template_name: `${NAME}_gone` }, `${META_ID}8`);
+    await q('DELETE FROM message_templates WHERE id=$1', [templateId]);
+    vi.stubGlobal('fetch', meta('DELETED'));
+    await runScheduledTemplateSync(pair.a.accountId);
+    expect(await q('SELECT 1 FROM message_templates WHERE account_id=$1 AND meta_template_id=ANY($2)', [pair.a.accountId, [META_ID, `${META_ID}8`]])).toEqual([]);
+  });
+
+  it('leaves a newer template alone when the sync lists a deleted one with the same name', async () => {
+    await q('UPDATE message_templates SET meta_template_id=$2 WHERE id=$1', [templateId, `${META_ID}7`]);
+    vi.stubGlobal('fetch', meta('DELETED'));
+    await runScheduledTemplateSync(pair.a.accountId);
+    expect(await q('SELECT status, meta_template_id FROM message_templates WHERE id=$1', [templateId])).toEqual([{ status: 'APPROVED', meta_template_id: `${META_ID}7` }]);
+  });
+
+  it('tries the delivery again when no sync could be queued, after its other changes, and repeats nothing', async () => {
+    const second = (await q(`INSERT INTO message_templates(account_id,user_id,name,language,category,body_text,status,meta_template_id,waba_id)
+      VALUES($1,$2,$3,'de','Marketing','Hi','APPROVED',$4,$5) RETURNING id::text`, [pair.a.accountId, pair.a.users.owner.userId, NAME, `${META_ID}6`, WABA_A]))[0].id as string;
+    const change = (event: string, id: string, message_template_language: string) => ({ field: 'message_template_status_update',
+      value: { event, message_template_id: id, message_template_name: NAME, message_template_language, reason: event === 'REJECTED' ? 'SCAM' : 'NONE' } });
+    const delivery = { entry: [{ id: WABA_A, changes: [change('FLAGGED', META_ID, 'en_US'), change('REJECTED', `${META_ID}6`, 'de')] }] } as never;
+    queue.down = true;
+    for (let i = 0; i < 2; i++) await expect(processWebhook(delivery)).rejects.toThrow('queue down');
+    expect(await stored(second)).toMatchObject({ status: 'REJECTED' });
+    expect(await syncs()).toEqual([]);
+    queue.down = false;
+    for (let i = 0; i < 2; i++) await processWebhook(delivery);
+    expect(await history()).toEqual([{ status: 'APPROVED', reason: 'FLAGGED', source: 'webhook' }]);
+    expect(await history(second)).toEqual([{ status: 'REJECTED', reason: 'SCAM', source: 'webhook' }]);
+    expect(await q('SELECT count(*)::int AS n, count(DISTINCT user_id)::int AS people FROM notifications WHERE account_id=$1 AND dedupe_key LIKE $2',
+      [pair.a.accountId, `template-rejected:${second}:%`])).toEqual([{ n: 2, people: 2 }]);
+    expect(await syncs()).toHaveLength(1);
+  });
+
   it("keeps Meta's recommendation in the history while the help is on, once, and only the code otherwise", async () => {
     const rejected = { event: 'REJECTED', reason: 'INVALID_FORMAT', rejection_info: { reason: 'Two variables\nin a row.', recommendation: '<b>Add</b> text between them.' } };
     await report(rejected);
@@ -128,6 +184,29 @@ describe.skipIf(!fixtureDatabaseUrls())('template status reports (real database)
     vi.stubGlobal('fetch', meta('REINSTATED'));
     await runScheduledTemplateSync(pair.a.accountId);
     expect(await stored()).toMatchObject({ status: 'APPROVED', rejection_reason: null });
+  });
+
+  it('stores a template the sync lists as deleted as disabled with its reason', async () => {
+    vi.stubGlobal('fetch', meta('DELETED'));
+    await runScheduledTemplateSync(pair.a.accountId);
+    expect(await stored()).toMatchObject({ status: 'DISABLED', rejection_reason: 'DELETED' });
+  });
+
+  it('starts a waiting campaign from the sync only when Meta itself says approved', async () => {
+    vi.stubEnv('TEMPLATE_APPROVAL_AUTOSEND_ENABLED', 'true');
+    // A review that ended today: the approval alert would go out as well.
+    await q("INSERT INTO template_status_events(account_id,template_id,status,source,created_at) VALUES($1,$2,'PENDING','submit',now()-interval '2 hours'),($1,$2,'APPROVED','sync',now()-interval '1 hour')", [pair.a.accountId, templateId]);
+    const id = (await q(`INSERT INTO broadcasts(account_id,user_id,name,template_name,template_language,status,total_recipients,paused_at,pause_reason,awaiting_template_category)
+      VALUES($1,$2,'Waiting',$3,'en_US','paused',1,now(),'awaiting_template','Marketing') RETURNING id::text`, [pair.a.accountId, pair.a.users.owner.userId, NAME]))[0].id as string;
+    const alerts = () => q("SELECT 1 FROM notifications WHERE account_id=$1 AND dedupe_key LIKE $2", [pair.a.accountId, `template-approved:${templateId}:%`]);
+    vi.stubGlobal('fetch', meta('FLAGGED'));
+    await runScheduledTemplateSync(pair.a.accountId);
+    expect(await campaignState(id)).toEqual({ status: 'paused', pause_reason: 'awaiting_template' });
+    expect(await alerts()).toEqual([]);
+    vi.stubGlobal('fetch', meta('APPROVED'));
+    await runScheduledTemplateSync(pair.a.accountId);
+    expect(await campaignState(id)).toMatchObject({ status: 'sending' });
+    expect(await alerts()).not.toEqual([]);
   });
 
   it('gives no approval alert for a flagged report between two syncs', async () => {

@@ -24,7 +24,7 @@ import { templateTtlEnabled, ttlFromMeta } from '@/lib/whatsapp/template-ttl'
 import { templateOneTapEnabled } from '@/lib/whatsapp/template-organise-flag'
 import { productTemplatesEnabled } from '@/lib/whatsapp/product-templates'
 import { isAuthSupportedApp } from '@/lib/whatsapp/template-validators'
-import { statusFromMeta } from '@/lib/whatsapp/template-status-normalize'
+import { isDeletedAtMeta, statusFromMeta } from '@/lib/whatsapp/template-status-normalize'
 import { metaEnum } from '@/lib/whatsapp/waba-webhooks'
 import {
   normalizeRejectionReason,
@@ -386,6 +386,8 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
   let updated = 0
   const errors: { name: string; language: string; message: string }[] = []
   const events: TemplateStatusEventInput[] = []
+  /** Templates Meta itself calls approved; one that only kept its stored status is not among them. */
+  const approved: string[] = []
 
   for (const t of metaTemplates) {
     const body = (t.components ?? []).find((c) => c.type === 'BODY')
@@ -443,7 +445,7 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
 
     const { data: existing, error: lookupErr } = await db
       .from('message_templates')
-      .select('id,template_kind,cards,waba_id,category,auth_options,body_text,status')
+      .select('id,template_kind,cards,waba_id,category,auth_options,body_text,status,meta_template_id')
       .eq('account_id', accountId)
       .eq('name', t.name)
       .eq('language', t.language)
@@ -457,6 +459,9 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
       })
       continue
     }
+
+    // A template deleted at Meta is not added, and says nothing about a newer one with the same name.
+    if (isDeletedAtMeta(t.status) && existing?.meta_template_id !== t.id) continue
 
     // (name, language) is unique per workspace: a same-named template in
     // another WABA is reported, never written over the stored one.
@@ -501,6 +506,7 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
         })
       } else {
         updated++
+        if (known === 'APPROVED') approved.push(existing.id)
         events.push({
           templateId: existing.id,
           status: kept ?? status,
@@ -525,6 +531,7 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
       } else {
         inserted++
         if (created?.id) {
+          if (known === 'APPROVED') approved.push(created.id)
           events.push({
             templateId: created.id,
             status,
@@ -541,7 +548,7 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
   // against their latest recorded event.
   await recordTemplateEvents(args.events.context, events, args.events.worker ? { worker: true } : undefined)
   // Backstop for a missed approval webhook: starts waiting campaigns and alerts (off with its switch; never throws).
-  await handleTemplatesApproved(accountId, events.filter((e) => e.status === 'APPROVED').map((e) => e.templateId), { recentOnly: true })
+  await handleTemplatesApproved(accountId, approved, { recentOnly: true })
 
   return { total: metaTemplates.length, inserted, updated, errors, truncated }
 }
