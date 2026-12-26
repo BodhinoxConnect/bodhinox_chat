@@ -13,7 +13,7 @@ const turn = new AsyncLocalStorage<true>();
 /** The bots' turn inside the job of a quiet message: that job alerts the team itself once the chat is open. */
 export const inQuietTurn = <T>(work: () => Promise<T>): Promise<T> => turn.run(true, work);
 
-const failed = (what: string, error: unknown) => console.error(`[inbox] ${what}`, { category: error instanceof Error ? error.name : 'Error' });
+const failed = (what: string, accountId: string, error: unknown) => console.error(`[inbox] ${what}`, { accountId, category: error instanceof Error ? error.name : 'Error', code: (error as { code?: string } | null)?.code });
 
 /**
  * Opens a chat that a quiet message kept closed, once a flow, rule or the AI hands it over or assigns somebody. Any other
@@ -30,7 +30,7 @@ export async function openQuietChat(accountId: string, scope: { conversationId: 
           FROM messages m WHERE m.account_id=c.account_id AND m.conversation_id=c.id AND m.sender_type='customer'
           ORDER BY m.created_at DESC,m.arrival_sequence DESC LIMIT 1)` > 0, getWorkerPrisma());
   } catch (error) {
-    failed('quiet_chat_not_opened', error);
+    failed('quiet_chat_not_opened', accountId, error);
     return false;
   }
 }
@@ -50,7 +50,7 @@ export async function openForHandOff(accountId: string, conversationId: string):
         if (chat) await notifyHandoffUnassigned(tx, { accountId, conversationId, contactId: chat.contact_id, handoffAt, reminder: false });
       }, getWorkerPrisma());
     } catch (error) {
-      failed('quiet_chat_alert_failed', error);
+      failed('quiet_chat_alert_failed', accountId, error);
     }
   };
 }

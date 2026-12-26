@@ -91,24 +91,22 @@ async function alwaysOpens(tx: TenantTransaction, input: IngestInboundInput, cha
 
 /**
  * Whether the business waits for this sender's answer, so a rule must not swallow it: a flow or a rule is under way or waits for a
- * reply, the team wrote after the chat was closed and nothing automatic did since, or the text answers a review request.
+ * reply, the team wrote after the chat was closed (also when a campaign or notice went out since), or the text answers a review request.
  */
 async function businessWaits(tx: TenantTransaction, input: IngestInboundInput, channel: string): Promise<boolean> {
   const { accountId, conversationId, contactId } = input;
   const [row] = await tx.$queryRaw<{ waits: boolean }[]>`SELECT EXISTS(SELECT 1 FROM flow_runs r WHERE r.account_id=c.account_id AND r.conversation_id=c.id AND r.status='active')
       OR EXISTS(SELECT 1 FROM automation_pending_executions p WHERE p.account_id=c.account_id AND p.contact_id=c.contact_id AND p.status='awaiting_reply' AND p.run_at>now())
-      OR COALESCE((SELECT m.sender_type='agent' AND m.created_at>c.resolved_at FROM messages m WHERE m.account_id=c.account_id AND m.conversation_id=c.id
-        AND m.sender_type<>'customer' ORDER BY m.created_at DESC,m.arrival_sequence DESC LIMIT 1),false) AS waits
+      OR EXISTS(SELECT 1 FROM messages m WHERE m.account_id=c.account_id AND m.conversation_id=c.id AND m.sender_type='agent' AND m.created_at>c.resolved_at) AS waits
     FROM conversations c WHERE c.account_id=${accountId}::uuid AND c.id=${conversationId}::uuid`;
   if (row?.waits) return true;
   return channel === 'whatsapp' && input.contentType === 'text' && !!input.contentText && awaitsReviewText(tx, { accountId, contactId, text: input.contentText });
 }
 
-/** Whether the newest message to the customer is the team's own, from the last 24 hours: a post or emoji may then be the answer. */
+/** Whether the team wrote in the last 24 hours: a post or emoji may then be the answer. */
 async function staffAsked(tx: TenantTransaction, input: IngestInboundInput): Promise<boolean> {
-  const [last] = await tx.$queryRaw<{ asked: boolean }[]>`SELECT m.sender_type='agent' AND m.created_at>${input.createdAt}::timestamptz-interval '24 hours' AS asked
-    FROM messages m WHERE m.account_id=${input.accountId}::uuid AND m.conversation_id=${input.conversationId}::uuid AND m.sender_type<>'customer'
-    ORDER BY m.created_at DESC,m.arrival_sequence DESC LIMIT 1`;
+  const [last] = await tx.$queryRaw<{ asked: boolean }[]>`SELECT EXISTS(SELECT 1 FROM messages m WHERE m.account_id=${input.accountId}::uuid
+    AND m.conversation_id=${input.conversationId}::uuid AND m.sender_type='agent' AND m.created_at>${input.createdAt}::timestamptz-interval '24 hours') AS asked`;
   return last?.asked === true;
 }
 

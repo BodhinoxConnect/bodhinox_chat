@@ -295,7 +295,7 @@ async function labelByRules(input:MessageInput,text:string): Promise<void> {
     await applyLabelRules({accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
       messageId:input.messageId,text,opened:input.opened===true||input.quiet===true});
   } catch(error) {
-    console.error("[inbound-actions] label_rules_failed",{category:error instanceof Error ? error.name : "Error"});
+    console.error("[inbound-actions] label_rules_failed",{accountId:input.accountId,category:error instanceof Error ? error.name : "Error",code:(error as {code?:string}|null)?.code});
   }
 }
 

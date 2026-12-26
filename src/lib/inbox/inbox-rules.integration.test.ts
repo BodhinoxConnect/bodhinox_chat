@@ -482,13 +482,13 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] topic labels, inbox rules and quie
       const says = (c: Chat, sender: string, at = 'now()') => q(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,created_at) VALUES($1,$2,$3,'text','x',${at})`, [a.accountId, c.id, sender]);
       const opens = async (c: Chat, text = 'yes') => { const payload = await receive(c, text); return [payload.ignored === true, (await row(c)).status]; };
       const [ignored, open] = [[true, 'closed'], [false, 'open']];
-      // The team wrote after the chat was closed; before it, or with a bot's message since, nobody waits.
+      // The team wrote after the chat was closed, also with a campaign or notice since; before it, nobody waits.
       const asked = await closed(), before = await closed(), bot = await closed();
       await says(asked, 'agent');
       await says(before, 'agent', "now()-interval '1 day'");
       await says(bot, 'agent');
       await says(bot, 'bot', "now()+interval '1 second'");
-      expect([await opens(asked), await opens(before), await opens(bot)]).toEqual([open, ignored, ignored]);
+      expect([await opens(asked), await opens(before), await opens(bot)]).toEqual([open, ignored, open]);
       // A flow under way, and one that ended.
       const [{ id: flow }] = await q("INSERT INTO flows(account_id,user_id,name,trigger_type) VALUES($1,$2,'Waits','manual') RETURNING id::text", [a.accountId, owner.userId]);
       for (const [status, result] of [['active', open], ['completed', ignored]] as const) {
@@ -622,7 +622,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] topic labels, inbox rules and quie
       await says(bot, 'agent', '2 hours');
       await says(bot, 'bot', '1 hour');
       const after = async (c: Chat) => { const payload = await receive(c, null, post); return [payload.quiet === true, (await row(c)).status]; };
-      expect([await after(asked), await after(late), await after(bot)]).toEqual([[false, 'open'], [true, 'closed'], [true, 'closed']]);
+      expect([await after(asked), await after(late), await after(bot)]).toEqual([[false, 'open'], [true, 'closed'], [false, 'open']]);
     });
 
     it('a late assignment opens it, also with the switch off by then, but not after the team reopened and closed it', async () => {

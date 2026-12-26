@@ -207,7 +207,7 @@ async function silence(tx: TenantTransaction, input: IngestInboundInput,
     return silenced;
   } catch (error) {
     await tx.$executeRaw`ROLLBACK TO SAVEPOINT inbox_rules`;
-    console.error("[inbox] rule_check_failed", { category: error instanceof Error ? error.name : "Error" });
+    console.error("[inbox] rule_check_failed", { accountId: input.accountId, category: error instanceof Error ? error.name : "Error", code: (error as { code?: string } | null)?.code });
     return null;
   }
 }
