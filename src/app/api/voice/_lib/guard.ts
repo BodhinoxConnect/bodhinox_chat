@@ -24,8 +24,8 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}
 /** A line break, or a character nobody sees (zero width, reading direction). Indian scripts need the two joiners U+200C and U+200D. */
 const HIDDEN = /(?![\u200C\u200D])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
-/** ca3-b: a name staff read in the console: one line of 1 to `max` characters, with a letter or a digit, and nothing hidden in it. */
-export const nameText = (max: number) => z.string().trim().refine((text) => /[\p{L}\p{N}]/u.test(text) && [...text].length <= max && !HIDDEN.test(text));
+/** ca3-b: a name staff read in the console: one line of 1 to `max` characters, with a letter or a digit one can see, and nothing hidden in it. */
+export const nameText = (max: number) => z.string().trim().refine((text) => /(?!\p{DI})[\p{L}\p{N}]/u.test(text) && [...text].length <= max && !HIDDEN.test(text));
 
 export const notFound = () => json({ error: 'not_found', code: 'not_found' }, 404);
 

@@ -262,7 +262,7 @@ describe('bodies', () => {
   });
 
   it('names staff read take no hidden characters, and need a letter or a digit; the joiners of Indian scripts stay (ca3-b)', async () => {
-    const bad = ['\u200B', '\u2060', '\uFEFF', '\u202A', '\u202E', '\u2066', '\u2069', '\u200F', '\u2028', '\u2029', '\n'].map((hidden) => `As${hidden}ha`).concat('\u200D', '--');
+    const bad = ['\u200B', '\u2060', '\uFEFF', '\u202A', '\u202E', '\u2066', '\u2069', '\u200F', '\u2028', '\u2029', '\n'].map((hidden) => `As${hidden}ha`).concat('\u200D', '\u3164', '--');
     // As before while the switch is off.
     for (const label of bad) expect((await saveLine({ label })).status).toBe(200);
     h.lib.updateVoiceLine.mockClear();
