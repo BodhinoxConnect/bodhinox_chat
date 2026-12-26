@@ -215,6 +215,7 @@ describe("Rules into Flows trigger forms", () => {
 describe("Days before the date (backlog 73)", () => {
   const day: Config = { field_id: FIELD, yearly: true, hour: 9 };
   const on = { enabled: true, hasRules: true, loading: false };
+  const daysInput = (html: string) => html.match(/<input[^>]*id="trigger-days-before"[^>]*>/)?.[0];
 
   it("switch off: the form is as before; on: it offers the choice", () => {
     h.rif = on;
@@ -232,13 +233,12 @@ describe("Days before the date (backlog 73)", () => {
     expect(html).toContain('value="7"');
     expect(html).toContain("Starts the chosen number of days before");
     expect(html).toContain("1 to 365");
-    expect(html).not.toMatch(/<input[^>]*id="trigger-days-before"[^>]*disabled/);
+    expect(daysInput(html)).not.toContain('disabled=""');
     expect(render("contact_date", { ...day, days_before: 0 })).toMatch(/<input[^>]*id="trigger-days-before"[^>]*value=""/);
     h.rif = on;
     const off = render("contact_date", { ...day, days_before: 7 });
     expect(off).toContain("so this flow does not start");
-    expect(off).toMatch(/<input[^>]*id="trigger-days-before"/);
-    expect(off.match(/<input[^>]*id="trigger-days-before"[^>]*>/)![0]).toContain("disabled");
+    expect(daysInput(off)).toContain('disabled=""');
   });
 
   it("the lists show the days as a chip", () => {
