@@ -981,17 +981,22 @@ export function ConversationList({
   const starting = findTools && !started;
   // The All view of a workspace with one channel moves on to that channel's inbox, which opens on it instead.
   const movingOn = scope === 'all' && !webchatInUse && workspaceChannels?.enabled.length === 1;
+  const touched = LINK_PARAMS.some((name) => searchParams.has(name)) || search !== '' || sessionFilter !== 'all' || selectedTagIds.length > 0
+    || channelFilter !== null || agentFilter.agent !== null;
+  const startKnown = starting && !movingOn && (touched || (inboxLayout.ready && savedStore.loaded));
+  const openStartRef = useRef(() => {});
   useEffect(() => {
-    if (!starting || movingOn) return;
-    const touched = LINK_PARAMS.some((name) => searchParams.has(name)) || search !== '' || sessionFilter !== 'all' || selectedTagIds.length > 0;
-    if (!touched && (!inboxLayout.ready || !savedStore.loaded)) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the start is known only once the layout and the views are read
-    setStarted(true);
-    if (touched) return;
-    const start = inboxStart(inboxLayout.layout, viewsForScope(savedStore.allViews, scope));
-    if (start.kind === 'mine') selectFilter('mine');
-    else if (start.kind === 'view') applySavedFilters(filtersInScope(start.view.filters, scope));
+    openStartRef.current = () => {
+      const start = inboxStart(inboxLayout.layout, viewsForScope(savedStore.allViews, scope));
+      if (start.kind === 'mine') selectFilter('mine');
+      else if (start.kind === 'view') applySavedFilters(filtersInScope(start.view.filters, scope));
+    };
   });
+  useEffect(() => {
+    if (!startKnown) return;
+    setStarted(true);
+    if (!touched) openStartRef.current();
+  }, [startKnown, touched]);
   // Without an answer the inbox does not wait: all chats.
   useEffect(() => {
     if (!starting) return;
@@ -1672,7 +1677,7 @@ export function ConversationList({
     <>
       <Tooltip>
         <TooltipTrigger delay={300} render={<span className="inline-flex shrink-0" />}>
-          <SavedFiltersMenu current={currentFilters} onApply={applySavedFilters} scope={scope} store={savedStore} iconOnly onEditView={(view) => setViewWindow({ view })} />
+          <SavedFiltersMenu current={currentFilters} onApply={applySavedFilters} scope={scope} store={savedStore} iconOnly onEditView={findTools ? (view) => setViewWindow({ view }) : undefined} />
         </TooltipTrigger>
         <TooltipContent side="bottom">{activeView ? `${tSaved('views')}: ${activeView.name}` : tSaved('views')}</TooltipContent>
       </Tooltip>
@@ -1891,7 +1896,7 @@ export function ConversationList({
     onPick: () => pickFolder(value),
   });
   const swatch = (color: string) => <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden />;
-  const railSections = ([
+  const allSections: RailSection[] = [
     {
       key: 'folders',
       items: [
@@ -1975,7 +1980,7 @@ export function ConversationList({
         // Nothing picked, or already saved: say what to do instead of opening an empty window.
         onAdd: () => {
           if (!canSaveInboxView(savedStore.allViews, currentFilters, scope)) toast.info(tSaved('pickFirst'));
-          else if (savedStore.team) setViewWindow({ view: null });
+          else if (findTools) setViewWindow({ view: null });
           else setCreating('view');
         },
       },
@@ -2012,7 +2017,8 @@ export function ConversationList({
             ]
           : [],
     },
-  ] satisfies RailSection[] as RailSection[]).filter((section) => !(inboxLayout.hidden as ReadonlySet<string>).has(section.key));
+  ];
+  const railSections = allSections.filter((section) => !(inboxLayout.hidden as ReadonlySet<string>).has(section.key));
   const rail = (
     <InboxFolderRail
       sections={railSections}

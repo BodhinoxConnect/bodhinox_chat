@@ -53,7 +53,7 @@ interface SavedFiltersMenuProps {
   store?: SavedFiltersStore;
   /** A square icon button (the list header); the name stays its accessible label. */
   iconOnly?: boolean;
-  /** A03, while the store has team views: opens the window of one view, or of a new one for null. */
+  /** A03, only while the find tools are on: opens the window of one view, or of a new one for null. */
   onEditView?: (view: SavedFilter | null) => void;
 }
 
@@ -93,7 +93,7 @@ export function ViewMark({ view, className }: { view: SavedFilter; className?: s
  * tools (A03) are on; they are then grouped, and `onEditView` opens the window
  * that names, shares, moves, copies and deletes one.
  */
-export function SavedFiltersMenu({ current, onApply, scope = 'all', store, iconOnly = false, onEditView }: SavedFiltersMenuProps) {
+export function SavedFiltersMenu({ current, onApply, scope = 'all', store, iconOnly = false, onEditView: edit }: SavedFiltersMenuProps) {
   const t = useTranslations('Inbox.savedFilters');
   const tFind = useTranslations('FindTools.views');
   const ownStore = useSavedFilters(!store);
@@ -106,7 +106,6 @@ export function SavedFiltersMenu({ current, onApply, scope = 'all', store, iconO
   const canSave = canSaveInboxView(allViews, current, scope);
   const trimmed = name.trim();
 
-  const edit = team ? onEditView : undefined;
   const openDialog = () => {
     setName('');
     setDialogOpen(true);
@@ -331,7 +330,8 @@ export function useSavedFilters(enabled = true): SavedFiltersStore {
     } catch {
       // The menu still offers saving; the list simply stays as it is.
     } finally {
-      setLoaded(true);
+      // Not after a read that a newer one overtook: the list is not there yet.
+      if (mine === reads.current) setLoaded(true);
     }
   }, []);
   useEffect(() => {
