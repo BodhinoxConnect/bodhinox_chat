@@ -5,8 +5,12 @@ import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const meta = vi.hoisted(() => ({ sendText: vi.fn() }));
-/** What happens at one exact moment: before the tag is written, before the booking is made, or between the two checks of a send. */
-const moment = vi.hoisted(() => ({ tag: null as null | (() => unknown), booking: null as null | (() => unknown), send: null as null | (() => unknown) }));
+/** What happens at one exact moment: before the tag is written, before the booking is made, between the two checks of a send, or before staff are alerted. */
+const moment = vi.hoisted(() => ({ tag: null as null | (() => unknown), booking: null as null | (() => unknown), send: null as null | (() => unknown), alert: null as null | (() => unknown) }));
+vi.mock('@/lib/notifications/emit', async (original) => {
+  const real = await original<typeof import('@/lib/notifications/emit')>();
+  return { ...real, notifyHandoffUnassigned: async (...args: Parameters<typeof real.notifyHandoffUnassigned>) => { await moment.alert?.(); return real.notifyHandoffUnassigned(...args); } };
+});
 vi.mock('@/lib/contacts/tag-write', async (original) => {
   const real = await original<typeof import('@/lib/contacts/tag-write')>();
   return { ...real, addContactTagIfAbsent: async (...args: Parameters<typeof real.addContactTagIfAbsent>) => { await moment.tag?.(); return real.addContactTagIfAbsent(...args); } };
@@ -67,7 +71,7 @@ describe.skipIf(!fixtureDatabaseUrls())('in-call actions on PostgreSQL (ca2-b)',
   }, 60_000);
   afterAll(async () => { await cleanupTenants([a.accountId, b.accountId]); await closeFixture(); await disconnectDatabases(); });
   beforeEach(async () => {
-    moment.tag = moment.booking = moment.send = null;
+    moment.tag = moment.booking = moment.send = moment.alert = null;
     for (const name of ['VOICE_AGENT_ENABLED', 'VOICE_ACTIONS_ENABLED', 'AI_ENABLED', 'TASKS_ON_LEADS_ENABLED']) vi.stubEnv(name, 'true');
     vi.stubEnv('VOICE_INTERNAL_SECRET', VOICE_TEST_SECRET); vi.stubEnv('VOICE_INTERNAL_SECRET_NEXT', '');
     vi.stubEnv('VOICE_MAX_LIVE_CALLS', '500'); vi.stubEnv('VOICE_MAX_LIVE_CALLS_PER_WORKSPACE', '500');
@@ -423,9 +427,43 @@ describe.skipIf(!fixtureDatabaseUrls())('in-call actions on PostgreSQL (ca2-b)',
       expect(chat.ai_handoff_summary).not.toContain('Complaint');
       expect((await act(call, 'send_whatsapp', { text: 'Hello' })).body).toMatchObject({ state: 'refused', code: 'staff_handling' });
     });
-    it('hand-off without tasks: done only when it paused the chat, which alerts staff', async () => {
+    const noTasks = async () => {
       vi.stubEnv('TASKS_ON_LEADS_ENABLED', '');
       await q("UPDATE account_entitlement_overrides SET features = '{\"voice_agent\":true,\"appointments\":false}' WHERE account_id = $1", [a.accountId]);
+    };
+    it('hand-off without tasks: a pause whose alert failed or reached nobody told no staff', async () => {
+      await noTasks();
+      const chat = async () => (await q('SELECT bot_paused, ai_handoff_summary FROM conversations WHERE id = $1', [a.conversationId]))[0];
+      const wake = () => q('UPDATE conversations SET bot_paused = false, ai_autoreply_disabled = false WHERE id = $1', [a.conversationId]);
+      const call = await live(a), ask = async (on = call) => (await act(on, 'hand_off', { reason: 'Complaint' })).body;
+      moment.alert = () => { throw new Error('alert failed'); };
+      expect(await ask()).toMatchObject({ state: 'refused', code: 'staff_not_told' });
+      expect((await chat()).bot_paused).toBe(true);
+      moment.alert = null;
+      await wake();
+      await q(`INSERT INTO notification_preferences(account_id, user_id, event, in_app, email, push)
+        SELECT account_id, user_id, 'handoff_unassigned', false, false, false FROM account_memberships WHERE account_id = $1`, [a.accountId]);
+      expect(await ask()).toMatchObject({ state: 'refused', code: 'staff_not_told' });
+      // By email alone they are told.
+      await q("UPDATE notification_preferences SET email = true WHERE account_id = $1 AND event = 'handoff_unassigned'", [a.accountId]);
+      await wake();
+      expect(await ask()).toMatchObject({ state: 'done', code: 'handed_off' });
+      await q("DELETE FROM notification_preferences WHERE account_id = $1 AND event = 'handoff_unassigned'", [a.accountId]);
+    });
+    it('hand-off without tasks: the note names no task, and clearing the messages does not untell staff', async () => {
+      await noTasks();
+      const call = await live(a), ask = async (on = call) => (await act(on, 'hand_off', { reason: 'Complaint' })).body;
+      expect(await ask()).toMatchObject({ state: 'done', code: 'handed_off' });
+      const [{ ai_handoff_summary: note }] = await q<{ ai_handoff_summary: string }>('SELECT ai_handoff_summary FROM conversations WHERE id = $1', [a.conversationId]);
+      expect(note).toContain('See the call');
+      expect(note).not.toMatch(/task/i);
+      // As Clear messages leaves the chat (resetPreview in chat-delete-job.ts).
+      await q('UPDATE conversations SET ai_handoff_summary = NULL WHERE id = $1', [a.conversationId]);
+      expect(await ask()).toMatchObject({ state: 'done', code: 'handed_off' });
+      expect(await ask(await live(a))).toMatchObject({ state: 'refused', code: 'staff_not_told' });
+    });
+    it('hand-off without tasks: done only when it paused the chat, which alerts staff', async () => {
+      await noTasks();
       const chat = (change: string) => q(`UPDATE conversations SET ${change} WHERE id = $1`, [a.conversationId]);
       const call = await live(a), ask = async () => (await act(call, 'hand_off', { reason: 'Complaint' })).body;
       await chat(`assigned_agent_id = '${a.users.agent.userId}'`);
