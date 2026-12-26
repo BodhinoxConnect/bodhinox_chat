@@ -438,6 +438,44 @@ describe.skipIf(!fixtureDatabaseUrls())('browser hand-off on PostgreSQL', { time
     expect(meta.tokens).toEqual([]);
   });
 
+  it.each([['meta_ads', 'ads', 'channels'], ['whatsapp_signup', 'channels', 'ads']])('judges a custom role for %s by its level in %s, at every step, as the website does', async (purpose, area, other) => {
+    const { accountId, users: { agent } } = pair.a;
+    const { clearSessionCacheForTests } = await import('@/lib/auth/session-cache');
+    const [{ id }] = await query("INSERT INTO account_roles(account_id,name,base_role) VALUES($1,'Hand-off test','admin') RETURNING id", [accountId]);
+    const access = async (levels: Record<string, string>) => {
+      await query('UPDATE account_roles SET access=$2 WHERE id=$1', [id, levels]);
+      clearSessionCacheForTests();
+    };
+    // The member's own row holds the standing role, here a viewer: the level of the area decides, not that one.
+    await query("UPDATE account_memberships SET custom_role_id=$3, role='viewer' WHERE account_id=$1 AND user_id=$2", [accountId, agent.userId, id]);
+    try {
+      for (const levels of [{}, { [area]: 'none' }, { [area]: 'agent', [other]: 'admin', settings: 'admin' }] as Record<string, string>[]) {
+        await access(levels);
+        expect((await app(agent, { purpose })).status, JSON.stringify(levels)).toBe(403);
+      }
+      await access({ [area]: 'admin', chats: 'none' });
+      const code = await newCode(agent, purpose);
+      for (const level of ['agent', 'none']) {
+        await access({ [area]: level });
+        expect((await complete({ step: 'start', purpose, code })).status, level).toBe(403);
+      }
+      await access({ [area]: 'admin', chats: 'none' });
+      const held = await press(code, '', purpose);
+      const last = () => (purpose === 'meta_ads' ? finish(held) : finishSignup(held));
+      await access({ [area]: 'viewer' });
+      expect((await last()).status).toBe(403);
+      expect([meta.tokens, wa.codes]).toEqual([[], []]);
+      await access({ [area]: 'admin', chats: 'none' });
+      expect((await last()).status).toBe(200);
+      if (purpose === 'meta_ads') expect(await connections(accountId)).toEqual([{ status: 'pending', connected_by: agent.userId }]);
+      else expect(await numbers(accountId)).toEqual([{ phone_number_id: phoneA, status: 'connected' }]);
+    } finally {
+      await query("UPDATE account_memberships SET custom_role_id=NULL, role='agent' WHERE account_id=$1 AND user_id=$2", [accountId, agent.userId]);
+      await query('DELETE FROM account_roles WHERE id=$1', [id]);
+      clearSessionCacheForTests();
+    }
+  });
+
   it('repeats the checks of the website\'s connect route: plan, practice workspace, allowed addresses', async () => {
     const { accountId, users } = pair.a;
     const code = await newCode(users.owner);

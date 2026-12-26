@@ -14,6 +14,7 @@
 
 import { getWorkerPrisma } from '@/lib/db/prisma'
 import { withTenant, type TenantContext } from '@/lib/db/tenant'
+import { loadPhoneMask, maskContactRow } from '@/lib/inbox/masking-apply'
 import { logAiEvent } from './log'
 import { DAILY_SKIP_REASONS, REASON_CODE, isReplyEventOutcome, type DailySkipReason, type ReplyEventOutcome } from './reply-event-codes'
 
@@ -307,8 +308,8 @@ type ListRow = {
   preview: string | null; has_reply: boolean; model: string | null; total_tokens: number; latency_ms: number | null
 }
 
-const contactOf = (row: { contact_id: string | null; contact_name: string | null; contact_phone: string | null }): ActivityContact | null =>
-  row.contact_id ? { id: row.contact_id, name: row.contact_name, phone: row.contact_phone } : null
+const contactOf = (row: { contact_id: string | null; contact_name: string | null; contact_phone: string | null }, mask: boolean): ActivityContact | null =>
+  row.contact_id ? maskContactRow({ id: row.contact_id, name: row.contact_name, phone: row.contact_phone }, mask) : null
 
 /** One page of the workspace's activity, newest first (keyset on created_at, id). RLS limits it to admins. */
 export async function listReplyEvents(
@@ -316,6 +317,7 @@ export async function listReplyEvents(
   query: ActivityQuery,
 ): Promise<{ events: ActivityListItem[]; next_cursor: string | null }> {
   return withTenant(tenant, async (tx) => {
+    const mask = await loadPhoneMask(tx, tenant)
     const rows = await tx.$queryRaw<ListRow[]>`SELECT e.id::text AS id, e.created_at::text AS at_key, e.created_at,
         e.conversation_id::text AS conversation_id, e.contact_id::text AS contact_id, c.name AS contact_name, c.phone AS contact_phone,
         e.outcome, e.reason, left(e.customer_text, ${PREVIEW_CHARS}::int) AS preview, (e.reply_text IS NOT NULL) AS has_reply,
@@ -338,7 +340,7 @@ export async function listReplyEvents(
         id: row.id,
         created_at: row.created_at.toISOString(),
         conversation_id: row.conversation_id,
-        contact: contactOf(row),
+        contact: contactOf(row, mask),
         outcome: row.outcome,
         reason: row.reason,
         preview: row.preview,
@@ -369,11 +371,12 @@ export async function getReplyEvent(tenant: TenantContext, id: string): Promise<
       LEFT JOIN contacts c ON c.account_id = e.account_id AND c.id = e.contact_id
       WHERE e.account_id=${tenant.accountId}::uuid AND e.id=${id.toLowerCase()}::uuid`
     if (!row) return null
+    const mask = await loadPhoneMask(tx, tenant)
     return {
       id: row.id,
       created_at: row.created_at.toISOString(),
       conversation_id: row.conversation_id,
-      contact: contactOf(row),
+      contact: contactOf(row, mask),
       inbound_message_id: row.inbound_message_id,
       outcome: row.outcome,
       reason: row.reason,

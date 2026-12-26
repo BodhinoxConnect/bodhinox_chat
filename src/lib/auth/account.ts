@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/data/server';
 import type { DataClient } from '@/lib/data/types';
+import type { CustomRole } from './custom-roles';
 import { hasMinRole, type AccountRole } from './roles';
 import { requireSession } from './session';
 import { AuthError, ForbiddenError } from './errors';
@@ -10,6 +11,8 @@ export interface AccountContext {
   userId: string;
   accountId: string;
   role: AccountRole;
+  /** Only for a member with a custom role (v3.2-a); areaRole() gives their role in another area than this route's. */
+  customRole?: CustomRole;
   account: { id: string; name: string };
 }
 export function toErrorResponse(error: unknown): NextResponse {
@@ -39,6 +42,7 @@ export async function getCurrentAccount(): Promise<AccountContext> {
     userId: session.userId,
     accountId: session.accountId,
     role: session.role,
+    ...(session.customRole && { customRole: session.customRole }),
     account: { id: result.data.id, name: result.data.name },
   };
 }

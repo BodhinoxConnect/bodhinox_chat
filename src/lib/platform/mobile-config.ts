@@ -15,8 +15,10 @@ import { readAiSettings } from '@/lib/ai/settings';
 import { voiceTranscriptsEnabled } from '@/lib/ai/transcribe/flag';
 import type { AiKeyMode, AiProvider } from '@/lib/ai/types';
 import { ipAllowlistEnabled } from '@/lib/auth/ip-allowlist-config';
+import { areaRole, customPermission, type CustomRole } from '@/lib/auth/custom-roles';
 import { effectivePermission, listRestrictions, restrictionKeys, type FeaturePermission } from '@/lib/auth/permissions';
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
+import type { Area } from '@/lib/auth/route-areas';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import type { Feature } from '@/lib/billing/entitlements-catalogue';
 import { chatSourceTrackingEnabled } from '@/lib/chat-links/config';
@@ -45,6 +47,8 @@ interface Facts { accountId: string; ai: AiFacts; demo: boolean }
 interface Rule {
   /** The lowest role that may open it. */
   role: AccountRole;
+  /** The part of the workspace it belongs to: a custom role (v3.2-a) is judged by its level there. */
+  area: Area | 'own';
   /** Only for a feature that does nothing at all without it; not for one that can still be read. */
   plan?: Feature;
   permission?: FeaturePermission;
@@ -52,62 +56,62 @@ interface Rule {
   on?: (facts: Facts) => boolean;
 }
 
-const always = (role: AccountRole): Rule => ({ role });
+const always = (role: AccountRole, area: Rule['area']): Rule => ({ role, area });
 /** The server cannot do this yet. The change that adds it replaces the rule with the real checks. */
-const notYet: Rule = { role: 'viewer', on: () => false };
+const notYet: Rule = { role: 'viewer', area: 'own', on: () => false };
 
-const support: Rule = { role: 'viewer', on: ({ accountId }) => khagaSupportEnabled(accountId) };
-const ads: Rule = { role: 'viewer', on: () => metaAdsStatus().enabled };
+const support: Rule = { role: 'viewer', area: 'own', on: ({ accountId }) => khagaSupportEnabled(accountId) };
+const ads: Rule = { role: 'viewer', area: 'ads', on: () => metaAdsStatus().enabled };
 
 const RULES = {
   // Contacts, inbox tools and the member's own pages.
-  whatsapp_number: always('viewer'),
-  notifications: always('viewer'),
-  saved_replies: always('viewer'),
-  labels: always('viewer'),
-  segments: always('viewer'),
-  lists: always('viewer'),
-  import_contacts: always('agent'),
-  profile: always('viewer'),
-  devices: always('viewer'),
-  two_step: always('viewer'),
-  needs_review: always('admin'),
+  whatsapp_number: always('viewer', 'channels'),
+  notifications: always('viewer', 'own'),
+  saved_replies: always('viewer', 'chats'),
+  labels: always('viewer', 'chats'),
+  segments: always('viewer', 'contacts'),
+  lists: always('viewer', 'contacts'),
+  import_contacts: always('agent', 'contacts'),
+  profile: always('viewer', 'own'),
+  devices: always('viewer', 'own'),
+  two_step: always('viewer', 'own'),
+  needs_review: always('admin', 'chats'),
   // Campaigns, analytics and workspace settings.
-  campaigns: always('viewer'),
-  templates: always('viewer'),
-  analytics: always('viewer'),
-  team: always('viewer'),
-  tags: always('viewer'),
-  attributes: always('viewer'),
-  chat_settings: always('viewer'),
-  campaign_settings: always('admin'),
-  opt_ins: { role: 'viewer', on: () => whatsappConsentSettingsEnabled() },
-  chat_links: { role: 'agent', on: () => chatSourceTrackingEnabled() },
-  plan_usage: always('viewer'),
-  billing_details: { role: 'admin', permission: 'settings.billing' },
-  allowed_addresses: { role: 'owner', on: () => ipAllowlistEnabled() },
+  campaigns: always('viewer', 'campaigns'),
+  templates: always('viewer', 'templates'),
+  analytics: always('viewer', 'reports'),
+  team: always('viewer', 'own'),
+  tags: always('viewer', 'contacts'),
+  attributes: always('viewer', 'contacts'),
+  chat_settings: always('viewer', 'chats'),
+  campaign_settings: always('admin', 'campaigns'),
+  opt_ins: { role: 'viewer', area: 'contacts', on: () => whatsappConsentSettingsEnabled() },
+  chat_links: { role: 'agent', area: 'chats', on: () => chatSourceTrackingEnabled() },
+  plan_usage: always('viewer', 'own'),
+  billing_details: { role: 'admin', area: 'billing', permission: 'settings.billing' },
+  allowed_addresses: { role: 'owner', area: 'own', on: () => ipAllowlistEnabled() },
   // Automation, AI, ads, payments and help.
-  automations: always('viewer'),
-  ai_agent: { role: 'viewer', on: () => aiDeploymentEnabled() },
+  automations: always('viewer', 'automation'),
+  ai_agent: { role: 'viewer', area: 'ai', on: () => aiDeploymentEnabled() },
   assistant: support,
   support,
   feedback: support,
-  create_image: { role: 'agent', plan: 'ai_assistant', permission: 'ai.assist',
+  create_image: { role: 'agent', area: 'chats', plan: 'ai_assistant', permission: 'ai.assist',
     on: ({ ai }) => process.env.AI_MEMBER_IMAGES_ENABLED === 'true' && ai.images },
-  payments: always('agent'),
+  payments: always('agent', 'shop'),
   ads,
   ad_leads: ads,
-  integrations: always('viewer'),
-  connect_number: always('admin'),
-  language: always('viewer'),
+  integrations: always('viewer', 'settings'),
+  connect_number: always('admin', 'channels'),
+  language: always('viewer', 'own'),
   // Parts of the inbox.
-  spam: { role: 'viewer', on: () => spamProtectionEnabled() },
-  whatsapp_block: { role: 'agent', on: () => whatsappBlockEnabled() },
-  hide_message: { role: 'agent', on: () => hideMessagesEnabled() },
-  transcripts: { role: 'viewer', on: () => voiceTranscriptsEnabled() },
-  collision: { role: 'viewer', on: () => inboxCollisionEnabled() },
-  ai_rewrite: { role: 'agent', plan: 'ai_assistant', permission: 'ai.assist', on: ({ ai }) => aiRewriteEnabled() && ai.rewrite },
-  ai_assist: { role: 'agent', plan: 'ai_assistant', permission: 'ai.assist', on: ({ ai }) => ai.assist },
+  spam: { role: 'viewer', area: 'chats', on: () => spamProtectionEnabled() },
+  whatsapp_block: { role: 'agent', area: 'chats', on: () => whatsappBlockEnabled() },
+  hide_message: { role: 'agent', area: 'chats', on: () => hideMessagesEnabled() },
+  transcripts: { role: 'viewer', area: 'chats', on: () => voiceTranscriptsEnabled() },
+  collision: { role: 'viewer', area: 'chats', on: () => inboxCollisionEnabled() },
+  ai_rewrite: { role: 'agent', area: 'chats', plan: 'ai_assistant', permission: 'ai.assist', on: ({ ai }) => aiRewriteEnabled() && ai.rewrite },
+  ai_assist: { role: 'agent', area: 'chats', plan: 'ai_assistant', permission: 'ai.assist', on: ({ ai }) => ai.assist },
   push: notYet,
   keyed_sends: notYet,
   keyed_schedule: notYet,
@@ -119,9 +123,9 @@ const RULES = {
   usage_by_day: notYet,
   badge_apply: notYet,
   // The checks of POST /api/meta-ads/connect, which the hand-off page repeats.
-  handoff_meta_ads: { role: 'admin', plan: 'meta_ads', on: ({ demo }) => handoffLive('meta_ads') && !demo },
+  handoff_meta_ads: { role: 'admin', area: 'ads', plan: 'meta_ads', on: ({ demo }) => handoffLive('meta_ads') && !demo },
   // The checks of POST /api/whatsapp/embedded-signup; the plan's number limit is only known once a number is picked.
-  handoff_whatsapp_signup: { role: 'admin', on: ({ demo }) => handoffLive('whatsapp_signup') && !demo },
+  handoff_whatsapp_signup: { role: 'admin', area: 'channels', on: ({ demo }) => handoffLive('whatsapp_signup') && !demo },
   handoff_integration: notYet,
   ad_request_key: notYet,
   support_actions: notYet,
@@ -159,16 +163,20 @@ async function aiFacts(tx: TenantTransaction, accountId: string): Promise<AiFact
 }
 
 /** The member comes from the live session, never from the request. */
-export async function mobileConfig(member: { accountId: string; userId: string; role: AccountRole }): Promise<MobileConfig> {
-  const { accountId, role } = member;
+export async function mobileConfig(member: { accountId: string; userId: string; role: AccountRole; customRole?: CustomRole }): Promise<MobileConfig> {
+  const { accountId, customRole } = member;
   return withTenant(member, async (tx) => {
     const plan = (await getEntitlements(tx, accountId)).features;
     const restricted = restrictionKeys(await listRestrictions(tx, accountId));
     const facts: Facts = { accountId, ai: await aiFacts(tx, accountId), demo: await isDemoWorkspaceIn(tx, accountId) };
-    const allowed = (rule: Rule) => hasMinRole(role, rule.role)
-      && (!rule.plan || plan[rule.plan])
-      && (!rule.permission || effectivePermission(role, rule.permission, restricted))
-      && (!rule.on || rule.on(facts));
+    const allowed = (rule: Rule) => {
+      const role = areaRole(member, rule.area);
+      return !!role && hasMinRole(role, rule.role)
+        && (!rule.plan || plan[rule.plan])
+        && (!rule.permission || (customRole ? customPermission(customRole, rule.permission, restricted)
+          : effectivePermission(role, rule.permission, restricted)))
+        && (!rule.on || rule.on(facts));
+    };
     return {
       min_version: mobileMinVersion(),
       features: Object.fromEntries(MOBILE_FEATURES.map((name) => [name, allowed(RULES[name])])) as MobileConfig['features'],

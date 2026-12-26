@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from 'react';
 import { createClient } from '@/lib/data/client';
-import type { User } from '@/lib/auth/client';
+import { authFetch, type Session, type User } from '@/lib/auth/client';
 import { DEFAULT_CURRENCY } from '@/lib/currency';
 import {
   canEditSettings as canEditSettingsFor,
@@ -20,6 +20,8 @@ import {
   isAccountRole,
   type AccountRole,
 } from '@/lib/auth/roles';
+import { parseAccess, roleIn, unknownAccess, type MemberAccess } from '@/lib/auth/member-access';
+import { AreaContext } from '@/hooks/area-context';
 import { forgetPlaces } from '@/components/inbox/saved-places';
 
 interface Profile {
@@ -65,7 +67,7 @@ export type AccountStatus =
   /** The profile lookup itself failed after retrying. */
   | 'error';
 
-interface AuthContextValue {
+export interface AuthContextValue {
   user: User | null;
   profile: Profile | null;
   /**
@@ -109,8 +111,13 @@ interface AuthContextValue {
   accountStatusDetail: string | null;
   /** Account id the current user belongs to. Null while loading. */
   accountId: string | null;
-  /** Role within that account. Null while loading. */
+  /**
+   * Role within that account. Null while loading. With a custom role (v3.2-a): the level of the screen's area
+   * (AreaScope), null for no access; the booleans below follow it.
+   */
   accountRole: AccountRole | null;
+  /** Only for a member with a custom role: its name and levels. Read it through useAreaAccess (use-area.tsx). */
+  access: MemberAccess | null;
   /** Lightweight account meta — id + name + default_currency. Null while loading. */
   account: AccountSummary | null;
   /** Account default deal currency. Falls back to DEFAULT_CURRENCY
@@ -133,7 +140,39 @@ interface AuthContextValue {
   canSendMessages: boolean;
 }
 
-const AuthContext = createContext<AuthContextValue | null>(null);
+/** How often an open tab reads a custom role again, besides when the member returns to the tab. */
+const ACCESS_REFRESH_MS = 60_000;
+
+/** The member's custom role, or null when it could not be read (tried twice). */
+export async function fetchAccess(): Promise<MemberAccess | null> {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const response = await authFetch('/api/account/my-access', { cache: 'no-store', signal: AbortSignal.timeout(10_000) });
+      const access = response.ok ? parseAccess(await response.json()) : null;
+      if (access) return access;
+    } catch {
+      // Tried again, then the caller's fallback.
+    }
+  }
+  return null;
+}
+
+/** The role and what follows from it, for the whole app or for one area. */
+function roleFlags(role: AccountRole | null) {
+  return {
+    accountRole: role,
+    isOwner: role === 'owner',
+    isAdmin: role === 'admin',
+    isAgent: role === 'agent',
+    isViewer: role === 'viewer',
+    canManageMembers: role ? canManageMembersFor(role) : false,
+    canEditSettings: role ? canEditSettingsFor(role) : false,
+    canSendMessages: role ? canSendMessagesFor(role) : false,
+  };
+}
+
+/** Exported for tests; the app reads it through useAuth. */
+export const AuthContext = createContext<AuthContextValue | null>(null);
 
 /** Attempts at the profile lookup, including the first. */
 const PROFILE_FETCH_ATTEMPTS = 2;
@@ -164,6 +203,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [account, setAccount] = useState<AccountSummary | null>(null);
+  const [access, setAccess] = useState<MemberAccess | null>(null);
   const [loading, setLoading] = useState(true);
   // Why the account/role couldn't be established, when it couldn't.
   // Null on the happy path.
@@ -179,6 +219,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // profileLoading back to true on window focus events/token refresh.
   const lastFetchedUserIdRef = useRef<string | null>(null);
   const lastFetchedAccountIdRef = useRef<string | null>(null);
+
+  // v3.2-a: the user and workspace whose custom role is loaded, null without one.
+  const accessForRef = useRef<string | null>(null);
+  const accessLoadRef = useRef<Promise<void> | null>(null);
+  /**
+   * A member with a custom role waits for its levels before the app shows, so no closed page flashes in the menu.
+   * Returns null at once for everyone else (and when the levels are already here): nothing changes for them.
+   */
+  const syncAccess = useCallback((session: Session | null): Promise<void> | null => {
+    const key = session?.customRole ? `${session.user.id}:${session.accountId}` : null;
+    if (key === accessForRef.current) return accessLoadRef.current;
+    accessForRef.current = key;
+    accessLoadRef.current = null;
+    setAccess(null);
+    if (!session || !key) return null;
+    return (accessLoadRef.current = fetchAccess().then((next) => {
+      if (accessForRef.current !== key) return;
+      accessLoadRef.current = null;
+      setAccess(next ?? unknownAccess(session.role));
+    }));
+  }, []);
+
+  // An owner's edit of the role reaches an open tab: every minute while it is seen, and on return to it. (Giving or
+  // ending a custom role signs the member out, as every role change does.)
+  const limited = access !== null;
+  useEffect(() => {
+    if (!limited) return;
+    const reload = async () => {
+      const key = accessForRef.current;
+      if (document.visibilityState !== 'visible') return;
+      const next = await fetchAccess();
+      if (next && key && accessForRef.current === key)
+        setAccess((shown) => (JSON.stringify(shown) === JSON.stringify(next) ? shown : next));
+    };
+    const timer = setInterval(() => void reload(), ACCESS_REFRESH_MS);
+    const onVisible = () => void reload();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [limited]);
 
   // Shared across init, auth-state-change listener, and the exposed
   // refreshProfile() callback. Reads the current session's user id and
@@ -346,6 +428,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // profile enriches async. Callers that need to branch on
           // profile data gate on `profileLoading` instead.
           fetchProfile(currentUser.id);
+          const levels = syncAccess(session);
+          if (levels) await levels;
         } else {
           // No user → no profile to load. Flip profileLoading off so
           // pages that gate on it don't wait forever on the logged-out
@@ -383,14 +467,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setProfileLoading(false);
       }
 
-      setLoading(false);
+      const levels = syncAccess(session);
+      setLoading(!!levels);
+      if (levels) void levels.then(() => { if (mounted) setLoading(false); });
     });
 
     return () => {
       mounted = false;
       subscription.unsubscribe();
     };
-  }, [fetchProfile]);
+  }, [fetchProfile, syncAccess]);
 
   const signOut = useCallback(async () => {
     const db = createClient();
@@ -415,17 +501,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // dependencies downstream.
   const derived = useMemo(() => {
     const role = profile?.account_role ?? null;
-    return {
-      accountRole: role,
-      accountId: profile?.account_id ?? null,
-      isOwner: role === 'owner',
-      isAdmin: role === 'admin',
-      isAgent: role === 'agent',
-      isViewer: role === 'viewer',
-      canManageMembers: role ? canManageMembersFor(role) : false,
-      canEditSettings: role ? canEditSettingsFor(role) : false,
-      canSendMessages: role ? canSendMessagesFor(role) : false,
-    };
+    return { ...roleFlags(role), accountId: profile?.account_id ?? null };
   }, [profile?.account_role, profile?.account_id]);
 
   // Signed out is not a broken account — the shell redirects to /login
@@ -453,6 +529,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         defaultCurrency: account?.default_currency ?? DEFAULT_CURRENCY,
         accountStatus,
         accountStatusDetail: statusDetail,
+        access,
         ...derived,
       }}
     >
@@ -467,6 +544,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
  */
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
+  const area = useContext(AreaContext);
   if (!ctx) {
     // Fallback for components rendered outside the provider (shouldn't
     // happen in normal flow, but don't crash the page). Account state
@@ -490,6 +568,7 @@ export function useAuth(): AuthContextValue {
       accountStatusDetail: null,
       accountId: null,
       accountRole: null,
+      access: null,
       isOwner: false,
       isAdmin: false,
       isAgent: false,
@@ -499,5 +578,6 @@ export function useAuth(): AuthContextValue {
       canSendMessages: false,
     };
   }
-  return ctx;
+  // Until the profile is here there is no role, custom or not.
+  return ctx.access && ctx.accountRole ? { ...ctx, ...roleFlags(roleIn(ctx, area)) } : ctx;
 }

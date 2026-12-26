@@ -2502,7 +2502,7 @@ One additive migration, applied by the normal CI `migrate` job before the code d
 
 The phone app cannot sign in to Facebook itself. An admin's app asks for a one-time address, opens it in the phone's browser and reads the result from the server afterwards. The page connects Meta ads or a WhatsApp number; other connections come later.
 
-- **Migration (additive, one):** `20270401101600_mobile_handoffs` adds one table. If it fails on its lock timeout: `prisma migrate resolve --rolled-back 20270401101600_mobile_handoffs`, then deploy again.
+- **Migration (additive, one):** `20270411140000_mobile_handoffs` adds one table. If it fails on its lock timeout: `prisma migrate resolve --rolled-back 20270411140000_mobile_handoffs`, then deploy again.
 - **One new variable:** `MOBILE_HANDOFF_ENABLED=true` (exactly) on Bodhinox-Web. Read at run time: a restart is enough. It needs the Meta ads settings (`META_ADS_ENABLED`, `META_APP_ID`, `META_ADS_LOGIN_CONFIG_ID` and the app secret) and `APP_URL`, which the address starts with. The worker only deletes old rows (`data.retention_sweep`, a day after they expire) and needs no variable.
 - **WhatsApp numbers:** no migration and no variable of its own. The same switch offers it as soon as the website's **Connect with Facebook** is set up: the build variables `NEXT_PUBLIC_META_APP_ID` and `NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID`, and the app secret. Without them only Meta ads is offered, and the other way round. In the Meta app the web address must already be allowed for the JavaScript SDK, as for the website.
 - **Check the WhatsApp page too:** on both phones connect a test number without a two-step PIN (the page shows the new PIN once), then one that has a PIN (the page asks for it). The person has 15 minutes from the button to the finished connection; after that the page says the link has ended, and a new one is needed.
@@ -2661,3 +2661,11 @@ Store builder release (V1 redesign, part 8):
 - **Worker:** the job `shop.theme_plan` publishes planned designs. Deploy web and worker together. With the worker down a plan waits; one whose end has passed by then is marked failed and never goes live. One without an end is marked failed when it is more than 24 hours late, or when a later plan has gone live already; a way back still runs late. A step whose job used up its attempts is put back in the queue once an hour, until 14 days after its time.
 - **Check:** open a shop, an article, a collection with a filter and a preview link; place a test order; schedule a design a few minutes ahead and see it go live and come back.
 - **Rollback:** redeploy the previous image. Old code ignores the new tables and columns; planned designs stop until the new code is back. Cancel open plans first if the rollback is to last. No migration rollback. **While the old version runs, do not open and save the store editor:** the old code cannot read a draft with new section types and opens the published design in its place, without what it does not know, and a save writes that over the draft. A live shop also leaves out sections the old code does not know until the new version is back.
+
+### Custom roles (v3.2-a), off by default
+
+- **Migrations (additive, five):** `20270410100000_account_roles` to `20270410100400_custom_role_functions`: table `account_roles` with forced RLS, the nullable column `account_memberships.custom_role_id` (checks added `NOT VALID`, validated in the next file), one index built CONCURRENTLY and the functions.
+- **One new switch:** `CUSTOM_ROLES_ENABLED` (off; exactly `true`). Set it on Bodhinox-Worker first, then on Bodhinox-Web.
+- **Turning it off** (unset it on web, then on the worker): the role routes answer 404 and roles cannot be created, edited or assigned. It never gives access back: members who have a custom role stay limited. Giving them a plain role still works.
+- **Rolling back the code:** a custom member keeps the standing role (agent or viewer), so never more than that, but areas the custom role had closed can open again. Leave the migrations in place.
+- **A member locked out:** `docs/runbooks/custom-role-lockout.md`.

@@ -15,12 +15,37 @@ vi.mock('@/lib/auth/session', () => ({
 vi.mock('@/lib/webchat/public-config', async (orig) => ({ ...(await orig<object>()), widgetGate: (...a: unknown[]) => mocks.gate(...a) }));
 import { proxy } from './proxy';
 import { ForbiddenError } from '@/lib/auth/errors';
+import { readRouteHeader, ROUTE_HEADER } from '@/lib/auth/route-header';
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.resolve.mockResolvedValue(null);
   mocks.enrollment.mockResolvedValue(null);
   mocks.mutation.mockResolvedValue(undefined);
   mocks.gate.mockResolvedValue(null);
+});
+describe('the address for code without the request (v3.2-a)', () => {
+  const forged = `${'a'.repeat(64)}./api/billing/subscription`;
+  beforeEach(() => vi.stubEnv('AUTH_JWT_PRIVATE_KEY', 'test-key'));
+  afterEach(() => vi.unstubAllEnvs());
+  it('is always ours on the forwarded request, also when the caller sent one', async () => {
+    mocks.resolve.mockResolvedValue({ userId: 'user' });
+    for (const path of ['/api/contacts', '/inbox', '/s/my-shop', '/api/public/booking/clinic', '/api/auth/session', '/pricing'])
+      for (const headers of [{}, { [ROUTE_HEADER]: forged }, { [ROUTE_HEADER.toUpperCase()]: forged }] as Record<string, string>[]) {
+        const response = await proxy(new NextRequest(`https://crm.test${path}?x=1`, { headers: { cookie: 'bnx_access=jwt', ...headers } }));
+        const sent = new Headers({ [ROUTE_HEADER]: response.headers.get(`x-middleware-request-${ROUTE_HEADER}`) ?? '' });
+        expect(readRouteHeader(sent), path).toBe(path);
+        expect(response.headers.get(ROUTE_HEADER)).toBeNull();
+      }
+  });
+  it('is dropped when it cannot be signed', async () => {
+    vi.stubEnv('AUTH_JWT_PRIVATE_KEY', '');
+    const response = await proxy(new NextRequest('https://crm.test/pricing', { headers: { [ROUTE_HEADER]: forged } }));
+    expect(response.headers.get('x-middleware-override-headers')).not.toContain(ROUTE_HEADER);
+  });
+  it('answers 403 on an API address the member\'s role has no access to', async () => {
+    mocks.resolve.mockRejectedValue(new ForbiddenError());
+    expect((await proxy(new NextRequest('https://crm.test/api/contacts', { headers: { cookie: 'bnx_access=jwt' } }))).status).toBe(403);
+  });
 });
 describe('proxy cookie protections', () => {
   it('redirects unauthenticated dashboard routes', async () => {

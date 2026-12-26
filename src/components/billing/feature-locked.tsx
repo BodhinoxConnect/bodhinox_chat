@@ -12,16 +12,14 @@ import { useTranslations } from 'next-intl';
 
 import { buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { useAuth } from '@/hooks/use-auth';
-import { hasMinRole } from '@/lib/auth/roles';
+import { useCan } from '@/hooks/use-can';
 import { useLowestPlanWith } from '@/lib/billing/client';
 import type { Feature } from '@/lib/billing/entitlements-catalogue';
 
 export function FeatureLocked({ feature, notice = false }: { feature: Feature; notice?: boolean }) {
-  const { accountRole } = useAuth();
   const planId = useLowestPlanWith(feature);
   // Only owners and admins change the plan (Billing.plans.adminsOnly).
-  const canUpgrade = !!accountRole && hasMinRole(accountRole, 'admin');
+  const canUpgrade = useCan('edit-settings', 'billing');
   return <FeatureLockedView feature={feature} notice={notice} planId={planId} canUpgrade={canUpgrade} />;
 }
 

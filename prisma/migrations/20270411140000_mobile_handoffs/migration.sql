@@ -4,7 +4,7 @@
 -- Tenancy: forced row-level security. A member reads and adds only their own rows in the current workspace, as an admin.
 -- The browser that opens the address has no sign-in, so the identity role finds the row by its digest (as for auth_sessions).
 -- Additive: one new table.
--- If this fails (lock timeout), nothing is applied: prisma migrate resolve --rolled-back 20270401101600_mobile_handoffs, then deploy again.
+-- If this fails (lock timeout), nothing is applied: prisma migrate resolve --rolled-back 20270411140000_mobile_handoffs, then deploy again.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 

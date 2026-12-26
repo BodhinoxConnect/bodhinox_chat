@@ -8,8 +8,10 @@ import { createHmac } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import type { NextResponse } from 'next/server';
 import { appOrigin, hashToken, randomToken } from '@/lib/auth/csrf';
+import { areaRole, customRoleOf, type CustomRoleRow, type RoleHolder } from '@/lib/auth/custom-roles';
 import { setAuditIp } from '@/lib/auth/request-ip';
 import { isAccountRole, type AccountRole } from '@/lib/auth/roles';
+import type { Area } from '@/lib/auth/route-areas';
 import type { AuthContext } from '@/lib/auth/session';
 import { getAuthPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
@@ -34,10 +36,20 @@ export function handoffLive(purpose: HandoffPurpose): boolean {
   return purpose === 'whatsapp_signup' && embeddedSignupConfigured();
 }
 
+/** The area of the website's own route for the same connection. A purpose without one is refused. */
+const PURPOSE_AREAS: Partial<Record<HandoffPurpose, Area>> = { meta_ads: 'ads', whatsapp_signup: 'channels' };
+
+/** The member's role for this connection, as the website's route sees it with a custom role; null = no access. */
+export function handoffRole(member: RoleHolder, purpose: HandoffPurpose): AccountRole | null {
+  const area = PURPOSE_AREAS[purpose];
+  return area ? areaRole(member, area) : null;
+}
+
 export interface HandoffActor {
   handoffId: string;
   accountId: string;
   userId: string;
+  /** For this purpose (handoffRole); 'viewer' without access, which every check of a connection refuses. */
   role: AccountRole;
   /** The workspace's name, shown on the page so nobody connects to a workspace they do not know. */
   workspace: string;
@@ -52,7 +64,7 @@ export function maskEmail(email: string): string {
   return at < 1 ? '***' : `${[...email][0]}***${email.slice(at)}`;
 }
 
-/** A new address for this member, workspace and purpose. The code is returned once and only its digest is stored. */
+/** A new address for this member, workspace and purpose; `role` is the member's handoffRole. The code is returned once and only its digest is stored. */
 export async function createHandoff(session: Pick<AuthContext, 'accountId' | 'userId' | 'role' | 'sessionId'>,
   purpose: HandoffPurpose): Promise<{ url: string; expires_in: number }> {
   const { accountId, userId, role, sessionId } = session;
@@ -73,16 +85,19 @@ const OPEN = Prisma.sql`h.finished_at IS NULL AND h.used_at > now() - ${HANDOFF_
 
 /** The hand-off's member as they are now: still in the workspace, still signed in to the app, account not disabled. */
 async function actorWhere(where: Prisma.Sql): Promise<HandoffActor | null> {
-  const [row] = await getAuthPrisma().$queryRaw<{ id: string; account_id: string; user_id: string; purpose: HandoffPurpose; role: string; workspace: string; email: string }[]>`
-    SELECT h.id, h.account_id, h.user_id, h.purpose, m.role, a.name AS workspace, u.email
+  const [row] = await getAuthPrisma().$queryRaw<(CustomRoleRow & { id: string; account_id: string; user_id: string; purpose: HandoffPurpose; role: string; workspace: string; email: string })[]>`
+    SELECT h.id, h.account_id, h.user_id, h.purpose, m.role, a.name AS workspace, u.email, m.custom_role_id, r.name AS custom_role_name,
+      r.base_role AS custom_base_role, r.access AS custom_access, r.restricted_permissions AS custom_restricted
     FROM mobile_handoffs h
     JOIN accounts a ON a.id=h.account_id
     JOIN account_memberships m ON m.account_id=h.account_id AND m.user_id=h.user_id
+    LEFT JOIN account_roles r ON r.account_id=m.account_id AND r.id=m.custom_role_id
     JOIN auth_users u ON u.id=h.user_id AND u.disabled_at IS NULL AND u.email_verified_at IS NOT NULL
     JOIN auth_sessions s ON s.id=h.session_id AND s.user_id=h.user_id AND s.revoked_at IS NULL AND s.expires_at > now()
     WHERE ${where}`;
   if (!row || !isAccountRole(row.role)) return null;
-  return { handoffId: row.id, accountId: row.account_id, userId: row.user_id, role: row.role, workspace: row.workspace,
+  const role = handoffRole({ role: row.role, customRole: customRoleOf(row) }, row.purpose) ?? 'viewer';
+  return { handoffId: row.id, accountId: row.account_id, userId: row.user_id, role, workspace: row.workspace,
     requestedBy: maskEmail(row.email), purpose: row.purpose };
 }
 
