@@ -26,11 +26,15 @@ export const DOMAIN_EVENT_TYPES = [
   'appointment.rescheduled',
   'appointment.completed',
   'appointment.no_show',
+  // Backlog 348, only while PAYMENT_EVENT_TRIGGERS_ENABLED is on (payment-events-flag.ts).
+  'payment.failed',
+  'refund.completed',
 ] as const;
 export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number];
 
 export const DOMAIN_SUBJECT_KINDS = [
   'order', 'order_return', 'payment', 'form_response', 'deal', 'cart', 'appointment', 'commerce_event',
+  'payment_link', 'refund',
 ] as const;
 export type DomainSubjectKind = (typeof DOMAIN_SUBJECT_KINDS)[number];
 
@@ -80,6 +84,7 @@ export const EVENT_TRIGGER_TYPES = [
   'order_created', 'order_paid', 'order_shipped', 'order_delivered', 'order_returned',
   'payment_received', 'form_submitted', 'deal_stage_changed', 'cart_abandoned',
   'appointment_booked', 'appointment_cancelled', 'appointment_rescheduled', 'appointment_completed', 'appointment_no_show',
+  'payment_failed', 'refund_completed',
 ] as const;
 export type EventTriggerType = (typeof EVENT_TRIGGER_TYPES)[number];
 

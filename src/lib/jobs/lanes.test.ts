@@ -12,12 +12,12 @@ describe('worker lanes', () => {
       'payments.razorpay_event', 'payments.whatsapp_pay_event', 'payments.whatsapp_pay_order_status',
       'payments.whatsapp_pay_cancel', 'whatsapp.call_recording_notice', 'a.type_added_later']) expect(jobLane(type)).toBe('inbound');
     for (const type of ['flow.timer', 'flow.sweep', 'automation.schedule', 'automation.resume', 'inbox.sla_check', 'data.retention_sweep',
-      'ai.retention_sweep', 'ai.price_refresh', 'appointments.reminder', 'commerce.browse_reminder', 'sequences.due', 'payments.reconcile_sweep', 'payments.link_reminder', 'commerce.cod_prepaid_offer', 'commerce.cod_followup', 'inbox.handoff_reminder', 'broadcast.ab_decide'])
+      'ai.retention_sweep', 'ai.price_refresh', 'appointments.reminder', 'commerce.browse_reminder', 'sequences.due', 'payments.reconcile_sweep', 'payments.link_reminder', 'payments.failed_check', 'commerce.cod_prepaid_offer', 'commerce.cod_followup', 'inbox.handoff_reminder', 'broadcast.ab_decide'])
       expect(jobLane(type)).toBe('timers');
     for (const type of ['broadcast.dispatch', 'workspace.export', 'instagram.profile_fetch', 'instagram.token_sweep',
       'instagram.resubscribe', 'meta.insights_sync', 'commerce.meta_catalogue_sync', 'whatsapp.call_recording_finalize', 'whatsapp.call_transcribe',
       'hooks.incoming', 'whatsapp.mark_read', 'commerce.store_cod_answer', 'commerce.store_cod_cancel', 'automations.health_scan', 'instagram.caption_code_poll',
-      'shopify.refund_sync', 'shopify.resubscribe', 'whatsapp.template_delete']) expect(jobLane(type)).toBe('bulk');
+      'shopify.refund_sync', 'shopify.resubscribe', 'shopify.token_upkeep', 'shopify.cancel_check', 'whatsapp.template_delete']) expect(jobLane(type)).toBe('bulk');
   });
 
   it('reads per-lane slot counts (1 to 8) and keeps the defaults inside a pool of 10', () => {
@@ -72,6 +72,7 @@ describe('worker lanes', () => {
 
   it('writes to Google Calendar on the bulk lane (v2.2-g)', () => {
     expect(jobLane('appointments.calendar_sync')).toBe('bulk');
+    expect(jobLane('appointments.service_links')).toBe('bulk');
   });
 
   it('runs the closing-date tasks on the timers lane (v1.3-i)', () => {

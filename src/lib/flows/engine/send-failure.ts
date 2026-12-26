@@ -60,6 +60,7 @@ export function sendFailureCode(err: unknown): string | null {
         if (!Number.isInteger(code)) return 'meta_error';
         return UNCLEAR_META_CODES.has(code as number) ? null : `meta_${code as number}`;
       case 'NoNumberError': return 'no_number';
+      case 'TemplateSendRefusedError': return 'template_refused';
       case 'ChannelUnavailableError': return 'channel_not_supported';
       case 'InstagramGraphInputError': return 'instagram_input';
       case 'InstagramError': return typeof code === 'string' && Object.hasOwn(INSTAGRAM_CODES, code) ? INSTAGRAM_CODES[code] : null;

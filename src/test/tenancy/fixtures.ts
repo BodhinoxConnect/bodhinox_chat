@@ -308,6 +308,17 @@ export async function signedRequest(user: FixtureUser, method: string, url: stri
   });
 }
 
+/** Gives this member a custom role (v3.2-a) straight in the database, or takes it away (null). */
+export async function setCustomRole(user: FixtureUser, custom: { base: "admin" | "agent" | "viewer"; access: Record<string, string> } | null): Promise<void> {
+  const [{ standingRole }, { clearSessionCacheForTests }] = await Promise.all([import("@/lib/auth/custom-roles"), import("@/lib/auth/session-cache")]);
+  const { accountId } = user.context;
+  const id = custom && (await fixtureOwnerPool().query("INSERT INTO account_roles(account_id,name,base_role,access) VALUES($1,$2,$3,$4) RETURNING id",
+    [accountId, `Role ${randomUUID()}`, custom.base, JSON.stringify(custom.access)])).rows[0].id;
+  await fixtureOwnerPool().query("UPDATE account_memberships SET custom_role_id=$3,role=$4 WHERE account_id=$1 AND user_id=$2",
+    [accountId, user.userId, id, custom ? standingRole({ baseRole: custom.base, access: custom.access }) : user.role]);
+  clearSessionCacheForTests();
+}
+
 /** A Request for /api/v1/* carrying the plain API key. A relative url resolves against APP_URL. */
 export function apiKeyRequest(key: string, method: string, url: string, body?: unknown,
   headers: Record<string, string> = {}): Request {

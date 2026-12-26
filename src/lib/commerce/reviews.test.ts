@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { agentHoldRefusal } from './order-followup';
 import {
   cleanReviewBody, isShopCommand, isSkipText, parseRatingText, parseReviewReplyId, queueReviewRequestTx, ratingSummary,
-  REVIEW_REQUEST_DELAY_MS, reviewerInitial, reviewReplyId,
+  reviewerInitial, reviewReplyId,
 } from './reviews';
 
 const ORDER = '3f2b8c1e-5d4a-4e6f-8a9b-0c1d2e3f4a5b';
@@ -49,6 +49,8 @@ describe('review text rules', () => {
     expect(reviewerInitial('Ravi Kumar')).toBe('R.');
     expect(reviewerInitial('  éva')).toBe('É.');
     expect(reviewerInitial('प्रिया')).toBe('प.');
+    // No capital of one letter: the letter itself, as the database holds exactly one.
+    expect(['ßeta', 'և', 'ﬁona', 'ŉ'].map(reviewerInitial)).toEqual(['ß.', 'և.', 'ﬁ.', 'ŉ.']);
     for (const none of ['+919800000000', '👍 Sam', '', '   ', null, undefined]) expect(reviewerInitial(none)).toBeNull();
   });
 });
@@ -69,10 +71,10 @@ describe('review request rules', () => {
     expect(agentHoldRefusal('review_request', false)).toBeNull();
     expect(agentHoldRefusal('delivered', true)).toBeNull();
   });
-  it('queues one job three days later, only when the store setting is on', async () => {
+  it('queues one job three days later, or after the chosen days with REVIEW_TOOLS_ENABLED, only when the store setting is on', async () => {
     const calls: unknown[][] = [];
     const tx = (enabled: boolean | null) => ({
-      $queryRaw: async () => (enabled === null ? [] : [{ enabled }]),
+      $queryRaw: async () => (enabled === null ? [] : [{ enabled, days: 14 }]),
       $executeRaw: async (...args: unknown[]) => { calls.push(args); return 1; },
     });
     const now = new Date('2026-11-20T10:00:00Z');
@@ -83,7 +85,12 @@ describe('review request rules', () => {
     expect(calls).toHaveLength(1);
     const values = calls[0].slice(1);
     expect(values).toContain(`review:${ORDER}`);
-    expect(values).toContainEqual(new Date(now.getTime() + REVIEW_REQUEST_DELAY_MS));
-    expect(REVIEW_REQUEST_DELAY_MS).toBe(3 * 86_400_000);
+    expect(values).toContainEqual(new Date('2026-11-23T10:00:00Z'));
+    for (const [value, due] of [['true', '2026-12-04T10:00:00Z'], ['TRUE', '2026-11-23T10:00:00Z']]) {
+      vi.stubEnv('REVIEW_TOOLS_ENABLED', value);
+      await queueReviewRequestTx(tx(true) as never, 'a', ORDER, now);
+      expect(calls.at(-1)).toContainEqual(new Date(due));
+    }
+    vi.unstubAllEnvs();
   });
 });

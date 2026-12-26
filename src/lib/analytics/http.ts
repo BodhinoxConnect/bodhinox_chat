@@ -10,13 +10,16 @@
 import { NextResponse } from 'next/server';
 
 import { ForbiddenError, toErrorResponse } from '@/lib/auth/account';
+import { areaRole, requireAreaRole } from '@/lib/auth/custom-roles';
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
+import type { Area } from '@/lib/auth/route-areas';
 import { requireSession } from '@/lib/auth/session';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { requireFeature } from '@/lib/billing/entitlements';
 import type { Feature } from '@/lib/billing/entitlements-catalogue';
 import { getT } from '@/lib/i18n/translate';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
+import { ReportBusyError, withHeavyReport } from './heavy';
 import { AnalyticsInputError, runAnalytics } from './queries';
 import {
   addDays,
@@ -91,25 +94,35 @@ export async function analyticsReport<T extends object>(
   report: (context: ReportContext) => Promise<T>,
   /** A plan feature the report needs (402 plan_limit without it). */
   feature?: Feature,
+  /** A second area the report's figures come from: a custom role needs `minimum` there too, and `role` is the lower of the two. */
+  alsoArea?: Area,
+  /** Reads many messages: waits for its turn before it takes a database connection (heavy.ts); 503 `busy` when that takes too long. */
+  heavy = false,
 ): Promise<NextResponse> {
   try {
     const session = await requireSession(request);
     if (!hasMinRole(session.role, minimum)) throw new ForbiddenError('Insufficient workspace role');
+    if (alsoArea) requireAreaRole(session, alsoArea, minimum);
+    const other = alsoArea ? areaRole(session, alsoArea) : null;
+    const role = other && !hasMinRole(other, session.role) ? other : session.role;
     const limit = await checkRateLimit(`analytics:${session.userId}`, ANALYTICS_RATE_LIMIT);
     if (!limit.success) return rateLimitResponse(limit);
     const params = new URL(request.url).searchParams;
-    const body = await runAnalytics(
+    const read = () => runAnalytics(
       { accountId: session.accountId, userId: session.userId, role: session.role },
       async (tx, timezone) => {
         if (feature) await requireFeature(tx, session.accountId, feature);
         const range = parseRange(rangeInputFromSearchParams(params), timezone);
-        return { range: rangeSummary(range), ...(await report({ tx, accountId: session.accountId, range, params, role: session.role, userId: session.userId })) };
+        return { range: rangeSummary(range), ...(await report({ tx, accountId: session.accountId, range, params, role, userId: session.userId })) };
       },
     );
+    const body = await (heavy ? withHeavyReport(read, request.signal) : read());
     return NextResponse.json(body, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     if (error instanceof AnalyticsRangeError)
-      return NextResponse.json({ error: t('invalidRange'), ...(error.code && { code: error.code }) }, { status: 400 });
+      return NextResponse.json({ error: t('invalidRange'), ...(error.code && { ...error.details, code: error.code }) }, { status: 400 });
+    if (error instanceof ReportBusyError)
+      return NextResponse.json({ error: t('busy'), code: 'busy' }, { status: 503, headers: { 'Retry-After': '5' } });
     if (error instanceof AnalyticsInputError)
       return NextResponse.json({ error: t('invalidFilter') }, { status: 400 });
     return toErrorResponse(error);

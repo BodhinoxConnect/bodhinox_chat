@@ -2,11 +2,16 @@
 // Instagram broadcasts (estimate, create) and pause / resume / send now.
 // Every route checks the session, role and campaigns.send on the server.
 import { authFetch } from '@/lib/auth/client';
+import type { PaymentGroup } from '@/lib/audience/outcomes';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
 import type { AbHoldoutChoice, LinkTags } from '@/lib/broadcast-create';
 import type { OrderListItem } from '@/lib/commerce/orders';
 import type { CampaignCostStatus, WorkspaceCost } from './cost-cap-flag';
+import type { NumberDailyLimit } from './daily-limit-flag';
+import type { SendTime, SendTimePreview } from './local-time-flag';
 import type { MissingValueMode } from './personalise-flag';
+import type { ReplyRouting } from './reply-routing-flag';
+import type { CampaignProductChoice } from './campaign-products';
 
 export interface InstagramAudienceCount {
   onInstagram: number;
@@ -88,10 +93,12 @@ export function cancelRemaining(id: string): Promise<{ cancelled: number; heldFo
 
 /**
  * Who a WhatsApp campaign reaches now, by the rules creation applies; the workspace time zone; and the
- * sending number's (the default when none is chosen) daily limit with what it used in the last 24 hours.
+ * sending number's (the default when none is chosen) daily limit with what it used in the last 24 hours. `ownLimit`: the
+ * number's own daily limit (backlog 79), when it has one. `times`: with `when.sendTime`, how the people's own times fall (backlog 92).
  */
-export function campaignReach(audience: AudienceConfig, whatsappConfigId?: string | null): Promise<{
+export function campaignReach(audience: AudienceConfig, whatsappConfigId?: string | null, when?: { sendTime: SendTime; scheduledAt?: string } | null): Promise<{
   count: number; timeZone: string; dailyLimit?: { perDay: number; sentLast24h: number } | null;
+  ownLimit?: { perDay: number; usedToday: number }; times?: SendTimePreview;
 }> {
   const { csvText: _text, csvFileName: _file, csvCountryCode: _code, ...rest } = audience;
   void _text; void _file; void _code;
@@ -103,7 +110,7 @@ export function campaignReach(audience: AudienceConfig, whatsappConfigId?: strin
     consentConfirmed: undefined,
   };
   return call('/api/broadcasts/reach', {
-    method: 'POST', body: JSON.stringify({ audience: body, ...(whatsappConfigId ? { whatsappConfigId } : {}) }),
+    method: 'POST', body: JSON.stringify({ audience: body, ...(whatsappConfigId ? { whatsappConfigId } : {}), ...(when ?? {}) }),
   }, 'Could not count the audience');
 }
 
@@ -135,9 +142,17 @@ export interface CampaignPersonalise {
   fallbackValues: boolean;
   /** A picture or file per person, from a CSV column. */
   mediaPerPerson: boolean;
+  /** One discount code per person (backlog 341); admins only. */
+  oneTimeCodes: boolean;
+  /** Campaigns with product templates (backlog 75). */
+  productTemplates: boolean;
+  /** Who gets the replies to a campaign (backlog 71). */
+  replyRouting: boolean;
+  /** A time where each person is (backlog 92). */
+  localTime: boolean;
 }
 
-/** null when both are off (404) or it could not be read: the wizard then shows nothing new. */
+/** null when all are off (404) or it could not be read: the wizard then shows nothing new. */
 export async function fetchCampaignPersonalise(): Promise<CampaignPersonalise | null> {
   const read = () => authFetch('/api/broadcasts/personalise', { cache: 'no-store' });
   try {
@@ -145,11 +160,20 @@ export async function fetchCampaignPersonalise(): Promise<CampaignPersonalise | 
     // Once more after a network or server error; 404 means switched off.
     if (!response || response.status >= 500) response = await read();
     if (!response.ok) return null;
-    const body = await response.json() as { fallback_values?: boolean; media_per_person?: boolean };
-    return { fallbackValues: body.fallback_values === true, mediaPerPerson: body.media_per_person === true };
+    const body = await response.json() as { fallback_values?: boolean; media_per_person?: boolean; one_time_codes?: boolean; product_templates?: boolean; reply_routing?: boolean; local_time?: boolean };
+    return { fallbackValues: body.fallback_values === true, mediaPerPerson: body.media_per_person === true, oneTimeCodes: body.one_time_codes === true,
+      productTemplates: body.product_templates === true, replyRouting: body.reply_routing === true, localTime: body.local_time === true };
   } catch {
     return null;
   }
+}
+
+/** The products a campaign from this number can show (backlog 75); none given is the default number. */
+export async function fetchCampaignProducts({ q, whatsappConfigId }: { q: string; whatsappConfigId?: string }): Promise<{ products: CampaignProductChoice[] }> {
+  const params = new URLSearchParams({ q, ...(whatsappConfigId ? { whatsapp_config_id: whatsappConfigId } : {}) });
+  const res = await authFetch(`/api/broadcasts/products?${params}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`products ${res.status}`);
+  return await res.json() as { products: CampaignProductChoice[] };
 }
 
 /** Save pasted numbers as contacts and one list. */
@@ -178,6 +202,17 @@ export function saveMonthlyCap(monthlyCapMinor: number | null): Promise<Workspac
   return call('/api/broadcasts/cost-cap', { method: 'PUT', body: JSON.stringify({ monthlyCapMinor }) }, 'Could not save the limit');
 }
 
+/** Each number's own daily limit of campaign messages (backlog 79); null while there is nothing to show (404) or it could not be read. */
+export async function fetchDailyLimits(): Promise<NumberDailyLimit[] | null> {
+  return (await readOrNull<{ numbers: NumberDailyLimit[] }>('/api/broadcasts/daily-limit'))?.numbers ?? null;
+}
+
+/** Set or remove (null) a number's daily limit; admins only. Returns the numbers as they are now. */
+export async function saveDailyLimit(whatsappConfigId: string, perDay: number | null): Promise<NumberDailyLimit[]> {
+  return (await call<{ numbers: NumberDailyLimit[] }>('/api/broadcasts/daily-limit', { method: 'PUT', body: JSON.stringify({ whatsappConfigId, perDay }) },
+    'Could not save the limit')).numbers;
+}
+
 /** One campaign's estimated spend and cap (ie-e); null when cost caps are off or it could not be read. */
 export function fetchCampaignCost(id: string): Promise<CampaignCostStatus | null> {
   return readOrNull(`/api/broadcasts/${encodeURIComponent(id)}/cost-cap`);
@@ -202,10 +237,15 @@ export interface CampaignDraftPayload {
   scheduledAt?: string;
   whatsappConfigId?: string | null;
   sendWindow?: { start: number; end: number } | null;
+  /** A time where each person is, instead of a send window (backlog 92). */
+  sendTime?: SendTime | null;
   /** Tag contacts whose message fails (v1.3-p). */
   failedTag?: { tagId: string; onlyNotOnWhatsapp?: boolean } | null;
   /** The cost cap in paise (ie-e). */
   costCap?: { capMinor: number } | null;
+  /** Who gets the replies, and whether chats stay down until then (backlog 71). */
+  replies?: ReplyRouting | null;
+  quietUntilReply?: boolean;
   /** Version B of an A/B test (v1.4-l), as far as it is filled in. */
   abTest?: {
     templateId: string | null; variables: Record<string, { type: string; value: string; fallback?: string }>;
@@ -249,6 +289,23 @@ export async function createResultSegment(id: string, result: string): Promise<{
   return (await call<{ segment: { id: string; name: string } }>(`/api/broadcasts/${encodeURIComponent(id)}/segment`, {
     method: 'POST', body: JSON.stringify({ result }),
   }, 'Could not create the segment')).segment;
+}
+
+/** How many people of a campaign are in each payment group (backlog 347). */
+export type PaymentGroupCounts = Record<PaymentGroup, number>;
+export interface PaymentGroupContact { id: string; name: string | null; phone: string | null }
+
+/** null when the groups are off (404), not for this member, or unknown because there was no answer; throws when the server failed. */
+export async function fetchPaymentGroups(id: string): Promise<PaymentGroupCounts | null> {
+  const response = await authFetch(`/api/broadcasts/${encodeURIComponent(id)}/payment-groups`, { cache: 'no-store' }).catch(() => null);
+  if (response && response.status >= 500) throw new Error('Could not load the payment groups');
+  return response?.ok ? ((await response.json()) as { groups: PaymentGroupCounts }).groups : null;
+}
+
+/** 50 people of one payment group, from `offset`. */
+export function fetchPaymentGroupContacts(id: string, group: PaymentGroup, offset: number): Promise<{ contacts: PaymentGroupContact[]; total: number }> {
+  return call(`/api/broadcasts/${encodeURIComponent(id)}/payment-groups?group=${group}&offset=${offset}`,
+    { method: 'GET', cache: 'no-store' }, 'Could not load the list');
 }
 
 /** Put a finished campaign or a draft in the archive of the Broadcasts list, or take it out (v3.1-c). */

@@ -82,7 +82,9 @@ const WEBCHAT_ON = { WEBCHAT_ENABLED: 'true' };
 // A/B test results (v1.4-l): the route answers 404 while the switch is off.
 const AB_TEST_ON = { CAMPAIGN_AB_TEST_ENABLED: 'true' };
 const COST_CAP_ON = { CAMPAIGN_COST_CAP_ENABLED: 'true' };
+const DAILY_LIMIT_ON = { CAMPAIGN_DAILY_LIMIT_ENABLED: 'true' };
 const ORGANISE_ON = { CAMPAIGN_ORGANISE_ENABLED: 'true' };
+const PAYMENT_GROUPS_ON = { CAMPAIGN_PAYMENT_RESULTS_ENABLED: 'true' };
 const AUDIENCE_TOOLS_ON = { AUDIENCE_TOOLS_ENABLED: 'true' };
 // Answering calls (v2.0-b): every /api/calls route answers 404 while the switch is off, before any lookup.
 const CALLING_ON = { WHATSAPP_CALLING_ENABLED: 'true' };
@@ -106,6 +108,7 @@ const CRM_ON = { CRM_HUBSPOT_ENABLED: 'true', CRM_HUBSPOT_CLIENT_ID: 'test-clien
 const RICH_REPLIES_ON = { AI_RICH_REPLIES_ENABLED: 'true' };
 const INCOMING_HOOKS_ON = { INCOMING_HOOKS_ENABLED: 'true' };
 const CUSTOM_ROLES_ON = { CUSTOM_ROLES_ENABLED: 'true' };
+const SHOPIFY_CANCEL_ON = { EXTERNAL_ORDERS_ENABLED: 'true', DUPLICATE_ORDERS_ENABLED: 'true', SHOPIFY_ORDER_CANCEL_ENABLED: 'true' };
 const EXTERNAL_BOOKINGS_ON = { EXTERNAL_BOOKINGS_ENABLED: 'true' };
 const CHAT_LINKS_ON = { CHAT_SOURCE_TRACKING_ENABLED: 'true' };
 // Tasks on leads (v1.3-h): /api/tasks answers 404 while the switch is off, before any lookup.
@@ -241,6 +244,7 @@ export const CASES: Case[] = [
   { route: 'commerce/orders/[id]/dispatch', method: 'POST', params: id('orderId'), body: () => ({}) },
   { route: 'commerce/orders/[id]/deliver', method: 'POST', params: id('orderId'), body: () => ({}) },
   { route: 'commerce/orders/[id]/cancel-refund', method: 'POST', params: id('orderId'), body: () => ({ reason: 'p15' }) },
+  { route: 'commerce/orders/[id]/cancel-in-shopify', method: 'POST', params: id('orderId'), body: () => ({}), env: SHOPIFY_CANCEL_ON },
   { route: 'commerce/orders/[id]/offline-payment', method: 'POST', params: id('orderId'), body: () => ({ amount: '10.00', method: 'cash', client_request_id: randomUUID() }) },
   { route: 'commerce/orders/[id]/returns', method: 'GET', params: id('orderId') },
   // GST tax invoice: another workspace's order cannot be read, edited or invoiced.
@@ -339,6 +343,8 @@ export const CASES: Case[] = [
   // Broadcasts
   { route: 'broadcasts/[id]/schedule', method: 'PATCH', params: id('broadcastId'), body: () => ({ scheduledAt: new Date(Date.now() + 86400000).toISOString() }) },
   { route: 'broadcasts/[id]/schedule', method: 'DELETE', params: id('broadcastId') },
+  // Backlog 79: the limit of another workspace's number cannot be set.
+  { route: 'broadcasts/daily-limit', method: 'PUT', params: () => ({}), body: (_a, b) => ({ whatsappConfigId: b.whatsappConfigId, perDay: 5 }), env: DAILY_LIMIT_ON },
   { route: 'broadcasts/[id]/pause', method: 'POST', params: id('broadcastId'), body: () => ({}) },
   // Batch 7: another workspace's campaign cannot be cancelled or segmented, and its draft cannot be read, replaced or removed.
   { route: 'broadcasts/[id]/cancel-remaining', method: 'POST', params: id('broadcastId'), body: () => ({}) },
@@ -353,6 +359,7 @@ export const CASES: Case[] = [
   { route: 'broadcasts/[id]/archive', method: 'DELETE', params: id('broadcastId'), env: ORGANISE_ON },
   { route: 'broadcasts/[id]/labels', method: 'PUT', params: id('broadcastId'), body: () => ({ labels: ['p15'] }), env: ORGANISE_ON },
   { route: 'broadcasts/[id]/orders', method: 'GET', params: id('broadcastId'), env: ORGANISE_ON },
+  { route: 'broadcasts/[id]/payment-groups', method: 'GET', params: id('broadcastId'), env: PAYMENT_GROUPS_ON },
   { route: 'broadcasts/drafts/[id]', method: 'GET', params: id('broadcastId') },
   { route: 'broadcasts/drafts/[id]', method: 'PUT', params: id('broadcastId'),
     body: () => ({ name: 'p15 taken over', channel: 'whatsapp', audience: { type: 'all' } }) },
@@ -428,6 +435,7 @@ export const CASES: Case[] = [
   { route: 'whatsapp/templates/[id]', method: 'DELETE', params: rid('message_templates') },
   { route: 'whatsapp/templates/[id]/duplicate', method: 'POST', params: rid('message_templates'), body: () => ({}) },
   { route: 'whatsapp/templates/[id]/events', method: 'GET', params: rid('message_templates') },
+  { route: 'whatsapp/templates/[id]/unpause', method: 'POST', params: rid('message_templates'), env: { TEMPLATE_UNPAUSE_ENABLED: 'true' } },
   { route: 'ai/knowledge/[id]', method: 'GET', params: rid('ai_knowledge_documents') },
   { route: 'ai/knowledge/[id]', method: 'PATCH', params: rid('ai_knowledge_documents'), body: () => ({ title: 'p15 tamper' }) },
   { route: 'ai/knowledge/[id]', method: 'DELETE', params: rid('ai_knowledge_documents') },
@@ -556,6 +564,10 @@ export const OWN_ROW_REFUSALS: Record<string, { status: number; reason: string }
     status: 404,
     reason: 'the fixture order has no edit, so an unknown edit id is not found for its own workspace too; the owner path (and another workspace refused) is in order-edits.integration.test.ts',
   },
+  'POST commerce/orders/[id]/cancel-in-shopify': {
+    status: 404,
+    reason: 'the fixture order is not from a connected store; the owner path (and another workspace refused) is in order-cancel.integration.test.ts',
+  },
   'POST commerce/orders/[id]/shipment/pickup': {
     status: 404,
     reason: 'the fixture order has no shipment, so there is no pickup to request for its own workspace either; the owner path (and another workspace refused) is in shipments.integration.test.ts',
@@ -587,6 +599,7 @@ export const EXEMPT: Record<string, string> = {
   'integrations/couriers/[provider]': 'fixed courier name (delhivery or shipway), not an id; the workspace comes from the session: couriers.integration.test.ts',
   'integrations/couriers/[provider]/test': 'fixed courier name (delhivery or shipway), not an id; the workspace comes from the session: couriers.integration.test.ts',
   'whatsapp/forms/endpoint/[accountId]': 'Meta-encrypted data exchange endpoint, key per account',
+  'commerce/reviews/import/[id]/publish': 'needs REVIEW_TOOLS_ENABLED; another workspace\'s file is not_found: src/lib/commerce/review-tools.integration.test.ts',
   'reports/shared/[shareId]': 'public share link (token-authorized)',
   'reports/shared/[shareId]/info': 'public share link (token-authorized)',
   'instagram/flows/[id]/comment-catchup/[runId]/start': 'needs a preview run, which needs Meta; another workspace\'s flow or run is not_found: src/lib/instagram/comment-catchup.integration.test.ts (keeps workspaces apart)',
@@ -768,7 +781,7 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'email_tool_connections', 'email_tool_pushes', 'indiamart_connections', 'indiamart_leads', 'tickets', 'ticket_events', 'ticket_counters',
   'ticket_fields', 'ticket_field_values', 'ticket_views', 'ticket_settings', 'ticket_customer_notices',
   'calendar_connections', 'appointment_calendar_events',
-  'external_booking_connections', 'account_roles'];
+  'external_booking_connections', 'account_roles', 'campaign_number_limits'];
 
 async function existingTables(): Promise<string[]> {
   const rows = await fixtureOwnerPool().query<{ t: string }>(
@@ -1103,6 +1116,13 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
       ['support/attachments', 'GET'], ['account/preferences/inbox-strip', 'GET'],
       // v2.4-e2 and v2.4-h: the link page grid and click counts, and Instagram account insights (switches set below).
       ['commerce/link-page/grid', 'GET'], ['commerce/link-page/stats', 'GET', 'days=30'], ['analytics/instagram-account', 'GET', 'preset=30d'],
+      // Backlog 319: the sales report with its pipelines, stages and people (SALES_REPORTS_ENABLED set below).
+      ['analytics/sales', 'GET', 'preset=30d'],
+      // Backlog 318: the inbox reports with number labels, and the chats closed without an answer (INBOX_REPORTS_ENABLED set below).
+      ['analytics/inbox-reports', 'GET', 'preset=30d'],
+      ['analytics/inbox-reports/unanswered', 'GET', 'preset=30d'],
+      // Backlog 321: WhatsApp spend with its numbers (WHATSAPP_SPEND_REPORT_ENABLED set below).
+      ['analytics/spend', 'GET', 'preset=30d'], ['analytics/spend', 'GET', 'preset=30d&detail=numbers'],
       // v2.4-g: the Mailchimp connection and its push log (EMAIL_TOOLS_ENABLED set below).
       ['integrations/email-tools', 'GET'], ['integrations/email-tools/pushes', 'GET'],
       // ie-g: the IndiaMART connection and its newest enquiries (INDIAMART_ENABLED set below).
@@ -1113,7 +1133,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     const checked: string[] = [];
     const wrong: string[] = [];
     const bodies: string[] = [];
-    const listEnv: Record<string, string> = { ...CHAT_TOOLS_ON, ...CUSTOM_ROLES_ON, KHAGA_SUPPORT_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true', IG_INSIGHTS_ENABLED: 'true', EMAIL_TOOLS_ENABLED: 'true', INDIAMART_ENABLED: 'true', ...INSTAGRAM_ON };
+    const listEnv: Record<string, string> = { ...CHAT_TOOLS_ON, ...CUSTOM_ROLES_ON, KHAGA_SUPPORT_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true', IG_INSIGHTS_ENABLED: 'true', EMAIL_TOOLS_ENABLED: 'true', INDIAMART_ENABLED: 'true', SALES_REPORTS_ENABLED: 'true', INBOX_REPORTS_ENABLED: 'true', WHATSAPP_SPEND_REPORT_ENABLED: 'true', ...INSTAGRAM_ON };
     const savedEnv = Object.fromEntries(Object.keys(listEnv).map((key) => [key, process.env[key]]));
     Object.assign(process.env, listEnv);
     try {
@@ -1207,9 +1227,11 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'automations/[id]/copy-to-flow', method: 'POST', as: 'viewer', params: rid('automations'), body: () => ({ request_id: randomUUID() }), env: RULES_INTO_FLOWS_ON, target: rid('automations') },
     { route: 'flows/[id]/activate', method: 'POST', as: 'viewer', permission: 'flows.publish', params: rid('flows'), body: () => ({ status: 'active' }), target: rid('flows') },
     { route: 'whatsapp/templates/[id]', method: 'DELETE', as: 'agent', permission: 'templates.submit', params: rid('message_templates'), target: rid('message_templates') },
+    { route: 'whatsapp/templates/[id]/unpause', method: 'POST', as: 'agent', permission: 'templates.submit', params: rid('message_templates'), env: { TEMPLATE_UNPAUSE_ENABLED: 'true' }, target: rid('message_templates') },
     { route: 'ai/knowledge/[id]', method: 'DELETE', as: 'agent', permission: 'ai.knowledge', params: rid('ai_knowledge_documents'), target: rid('ai_knowledge_documents') },
     { route: 'whatsapp/broadcast/[id]/resume', method: 'POST', as: 'viewer', permission: 'campaigns.send', params: id('broadcastId'), body: () => ({}), target: id('broadcastId') },
     { route: 'broadcasts/[id]/schedule', method: 'DELETE', as: 'viewer', permission: 'campaigns.send', params: id('broadcastId'), target: id('broadcastId') },
+    { route: 'broadcasts/daily-limit', method: 'PUT', as: 'agent', params: () => ({}), body: (a) => ({ whatsappConfigId: a.whatsappConfigId, perDay: 5 }), env: DAILY_LIMIT_ON, target: () => ({}) },
     { route: 'broadcasts/[id]/pause', method: 'POST', as: 'viewer', permission: 'campaigns.send', params: id('broadcastId'), body: () => ({}), target: id('broadcastId') },
     { route: 'commerce/orders/[id]/offline-payment', method: 'POST', as: 'agent', permission: 'commerce.record_payments', params: id('orderId'), body: () => ({ amount: '10.00', method: 'cash', client_request_id: randomUUID() }), target: id('orderId') },
     { route: 'appointments/[id]', method: 'PATCH', as: 'viewer', permission: 'appointments.manage', params: id('appointmentId'), body: () => ({ action: 'cancel', reason: 'staff', expected_version: 1 }), target: id('appointmentId') },

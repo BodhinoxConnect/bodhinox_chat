@@ -14,8 +14,10 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { OptionSelect } from "@/components/ui/option-select";
 import { authFetch } from "@/lib/auth/client";
+import { useRulesIntoFlows } from "@/hooks/use-rules-into-flows";
 import { createClient } from "@/lib/data/client";
 import { isEventRunTrigger, type FlowTriggerType } from "@/lib/flows/types";
+import { DATE_DAYS_BEFORE_MAX } from "@/lib/flows/date-days-before";
 import { useAssignableMembers, useCustomFields, useSegments, useUserTags } from "../forms/use-pickers";
 import {
   CHANGE_FIELDS,
@@ -30,6 +32,7 @@ import {
   setDateField,
   setDateHour,
   setDateYearly,
+  setDaysBefore,
   setOncePerContact,
   setSchedule,
   setScheduleTimezone,
@@ -154,14 +157,17 @@ export function ContactDateTriggerFields({ config, onChange }: Props) {
   const t = useTranslations("Flows.triggers.rulesIntoFlows.contactDate");
   const fields = useDateFields();
   const zone = useWorkspaceTimeZone();
+  const { dateDaysBefore = false, loading } = useRulesIntoFlows();
   const value = str(config.field_id);
+  // Backlog 73: a flow that already has days before keeps showing them while the switch is off, and can only go back to "On the day".
+  const before = config.days_before !== undefined;
   const options = [
     ...(fields ?? []).map((f) => ({ value: f.id, label: f.field_name })),
     ...(value && fields && !fields.some((f) => f.id === value) ? [{ value, label: t("missing") }] : []),
   ];
   return (
     <div className="space-y-3 md:col-span-2">
-      <p className={help}>{t("help")}</p>
+      <p className={help}>{t(before ? "helpBefore" : "help")}</p>
       <div className="max-w-xs">
         <label htmlFor="trigger-date-field" className={label}>{t("field")}</label>
         <OptionSelect id="trigger-date-field" value={value} options={options}
@@ -172,6 +178,28 @@ export function ContactDateTriggerFields({ config, onChange }: Props) {
         <Checkbox className="mt-0.5" checked={config.yearly === true} onCheckedChange={(on) => onChange(setDateYearly(config, on === true))} />
         <span>{t("yearly")}<span className="block text-[11px]">{t("yearlyHint")}</span></span>
       </label>
+      {(dateDaysBefore || before) && (
+        <div className="space-y-1">
+          <div className="flex max-w-xs flex-wrap items-end gap-3">
+            <div className="min-w-40 flex-1">
+              <label htmlFor="trigger-date-when" className={label}>{t("when")}</label>
+              <OptionSelect id="trigger-date-when" value={before ? "before" : "day"}
+                options={[{ value: "day", label: t("onTheDay") }, { value: "before", label: t("daysBefore"), disabled: !dateDaysBefore }]}
+                onValueChange={(next) => { if ((next === "before") !== before) onChange(setDaysBefore(config, next === "before" ? 7 : null)); }} />
+            </div>
+            {before && (
+              <div className="w-28">
+                <label htmlFor="trigger-days-before" className={label}>{t("days")}</label>
+                <Input id="trigger-days-before" type="number" inputMode="numeric" min={1} max={DATE_DAYS_BEFORE_MAX} disabled={!dateDaysBefore}
+                  aria-describedby="trigger-days-before-hint" className="bg-muted"
+                  value={typeof config.days_before === "number" && config.days_before > 0 ? String(config.days_before) : ""}
+                  onChange={(e) => onChange(setDaysBefore(config, Number(e.target.value)))} />
+              </div>
+            )}
+          </div>
+          {before && <p id="trigger-days-before-hint" className={note}>{t(dateDaysBefore || loading ? "daysHint" : "daysOff", { max: DATE_DAYS_BEFORE_MAX })}</p>}
+        </div>
+      )}
       <div className="max-w-[10rem]">
         <label htmlFor="trigger-date-hour" className={label}>{t("hour")}</label>
         <OptionSelect id="trigger-date-hour" value={String(dateHourOf(config))}

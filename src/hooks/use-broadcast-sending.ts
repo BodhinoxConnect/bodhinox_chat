@@ -3,7 +3,9 @@
 import { useState } from 'react';
 import { requestBroadcastCreation, type BroadcastVersionB, type LinkTags, type VariableMapping } from '@/lib/broadcast-create';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
+import type { SendTime } from '@/lib/broadcasts/local-time-flag';
 import type { MissingValueMode } from '@/lib/broadcasts/personalise-flag';
+import type { ReplyRouting } from '@/lib/broadcasts/reply-routing-flag';
 import type { MessageTemplate } from '@/types';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 export type { AudienceConfig, CustomFieldFilter, CustomFieldOperator } from '@/lib/broadcast-audience';
@@ -29,10 +31,15 @@ interface BroadcastPayload {
   clientRequestId?: string;
   /** Quiet hours (workspace time zone); null or omitted sends any time. */
   sendWindow?: { start: number; end: number } | null;
+  /** A time where each person is, instead of a send window (backlog 92). */
+  sendTime?: SendTime | null;
   /** Tag contacts whose message fails (v1.3-p). */
   failedTag?: { tagId: string; onlyNotOnWhatsapp?: boolean } | null;
   /** The cost cap in paise (ie-e). */
   costCap?: { capMinor: number } | null;
+  /** Who gets the replies, and whether chats stay down until then (backlog 71). */
+  replies?: ReplyRouting | null;
+  quietUntilReply?: boolean;
   /** Version B of an A/B test (v1.4-l). */
   abTest?: BroadcastVersionB;
   /** People with a missing value: skipped or sent empty (v3.1-a). */
@@ -59,8 +66,11 @@ export function useBroadcastSending() {
         ...(payload.whatsappConfigId ? { whatsappConfigId: payload.whatsappConfigId } : {}),
         ...(payload.clientRequestId ? { clientRequestId: payload.clientRequestId } : {}),
         ...(payload.sendWindow ? { sendWindow: payload.sendWindow } : {}),
+        ...(payload.sendTime ? { sendTime: payload.sendTime } : {}),
         ...(payload.failedTag ? { failedTag: payload.failedTag } : {}),
         ...(payload.costCap ? { costCap: payload.costCap } : {}),
+        ...(payload.replies ? { replies: payload.replies } : {}),
+        ...(payload.quietUntilReply ? { quietUntilReply: true } : {}),
         ...(payload.abTest ? { abTest: payload.abTest } : {}),
         ...(payload.missingValues ? { missingValues: payload.missingValues } : {}),
         ...(payload.headerMediaColumn ? { headerMediaColumn: payload.headerMediaColumn } : {}),

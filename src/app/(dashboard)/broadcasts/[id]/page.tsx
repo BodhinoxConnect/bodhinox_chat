@@ -48,9 +48,12 @@ import { BROADCAST_STATUS_TONE as STATUS_TONE, SearchField, StatusPill } from '@
 import { BroadcastActionsMenu, primaryAction, useBroadcastActions } from '@/components/broadcasts/broadcast-actions';
 import { fetchSentTemplates } from '@/lib/whatsapp/sent-templates-client';
 import { CampaignLabelChips, useCampaignLabels } from '@/components/broadcasts/campaign-organise';
+import { CampaignPaymentsCard } from '@/components/broadcasts/campaign-payments';
 import { CampaignOrdersDialog } from '@/components/broadcasts/campaign-orders-dialog';
 import { BroadcastMessageCard } from '@/components/broadcasts/broadcast-message-card';
 import { ChannelDot, FailedTagNote, broadcastStarted, campaignFunnel, pauseReasonKey } from '@/components/broadcasts/broadcast-display';
+import { formatClock } from '@/lib/notifications/quiet-hours';
+import { canGoOnNow, waitsForNextDay, waitText } from '@/components/broadcasts/daily-limit-ui';
 import { AbResultsCard, useAbResults } from '@/components/broadcasts/ab-results-card';
 import { revenueText, useCampaignSales } from '@/components/broadcasts/campaign-sales';
 import { campaignFailureTagPublicEnabled } from '@/lib/broadcasts/failure-tag-flag';
@@ -58,6 +61,7 @@ import { cn } from '@/lib/utils';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { FINAL_RECIPIENT_CODES } from '@/lib/whatsapp/send-refusal-codes';
 import { recipientFailure } from '@/lib/broadcasts/recipient-failure';
+import { csvText } from '@/lib/audience/csv-cell';
 import { RescheduleRow } from '@/components/broadcasts/reschedule-row';
 
 // Chip order follows the prototype: furthest along first.
@@ -74,15 +78,6 @@ const RECIPIENT_STATUSES: readonly RecipientStatus[] = [
   'cancelled',
 ];
 const RECIPIENT_PAGE = 12;
-
-/**
- * CSV export helper — RFC 4180 quoting. Quote every field so
- * commas/newlines/quotes round-trip cleanly.
- */
-function toCsv(rows: string[][]): string {
-  const escape = (v: string) => `"${v.replace(/"/g, '""')}"`;
-  return rows.map((r) => r.map(escape).join(',')).join('\n');
-}
 
 /** A recipient Meta did not confirm (GET /api/whatsapp/broadcast/[id]/reconcile). */
 interface UncertainRecipient {
@@ -112,7 +107,9 @@ export default function BroadcastDetailPage() {
   const tStatus = useTranslations('Broadcasts.status');
   const tn = useTranslations('whatsappNumbers');
   const tReason = useTranslations('FailureReasons.reasons');
-  const { formatDate } = useWorkspaceTime();
+  const tl = useTranslations('Campaigns.dailyLimit');
+  const tst = useTranslations('Campaigns.sendTime');
+  const { formatDate, timeZone } = useWorkspaceTime();
   // A failure with a Meta code (or an unclear outcome) reads from the failure catalogue; our own skip reasons keep their stored text.
   // `full` adds Meta's own text, for the CSV and the cell's tooltip.
   const recipientReason = (r: BroadcastRecipient, full = false): string | null => {
@@ -294,7 +291,7 @@ export default function BroadcastDetailPage() {
       recipientReason(r, true) ?? '',
       ...(ab ? [versionLabel(r)] : []),
     ]);
-    const csv = toCsv([header, ...rows]);
+    const csv = csvText([header, ...rows]);
     const safeName = broadcast.name.replace(/[^a-z0-9-_]+/gi, '-').toLowerCase();
     downloadBlob(`broadcast-${safeName}-${broadcastId.slice(0, 8)}.csv`, csv);
   }
@@ -424,7 +421,9 @@ export default function BroadcastDetailPage() {
   // A campaign whose tab went away sits in 'sending' with recipients
   // still pending and nothing left to move them. Name that state rather
   // than leaving a permanently pulsing "sending" badge.
-  const isStalled = broadcast.status === 'sending' && pendingCount > 0;
+  // One that waits for the next day (backlog 79) is not stalled: it goes on by itself.
+  const waitsUntil = waitsForNextDay(broadcast) ? broadcast.waiting_until : null;
+  const isStalled = broadcast.status === 'sending' && pendingCount > 0 && !waitsUntil;
   // People wait by their own number's time zone, so the hint names no time and also follows the stalled text by day.
   const mayWaitForQuietHours = isStalled && marketing && sendGuard?.settings.quiet_hours_enabled === true;
   const waitsForQuietHours = isStalled && marketing && sendGuard?.quiet_now === true;
@@ -537,10 +536,15 @@ export default function BroadcastDetailPage() {
       {broadcast.status === 'scheduled' && broadcast.scheduled_at && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-primary/10 p-4">
           <p className="text-sm font-medium text-foreground">
-            {t('scheduledFor', { when: formatDate(broadcast.scheduled_at) })}
+            {t('scheduledFor', { when: broadcast.send_time_mode ? formatDate(broadcast.scheduled_at, 'date') : formatDate(broadcast.scheduled_at) })}
+            {broadcast.send_time_mode && (
+              <span className="mt-0.5 block text-muted-foreground">
+                {tst(`confirm.${broadcast.send_time_mode}`, { time: formatClock(broadcast.local_start ?? 0), latest: formatClock(broadcast.local_latest ?? 0) })}
+              </span>
+            )}
           </p>
           {canSend && <div className="flex flex-wrap items-center gap-2">
-            <RescheduleRow value={newTime} onChange={setNewTime} busy={scheduleBusy} onReschedule={(at) => void changeSchedule('PATCH', at)} />
+            <RescheduleRow value={newTime} onChange={setNewTime} busy={scheduleBusy} dayOnly={!!broadcast.send_time_mode} onReschedule={(at) => void changeSchedule('PATCH', at)} />
             <Button variant="outline" size="sm" disabled={scheduleBusy} onClick={() => changeSchedule('DELETE')}
               className="border-red-500/30 text-red-600 hover:bg-red-500/10 dark:text-red-400">
               {t('cancelSchedule')}
@@ -564,15 +568,30 @@ export default function BroadcastDetailPage() {
             {broadcast.pause_reason && (
               <p className="font-medium text-foreground">{t(`pauseReason.${pauseReasonKey(broadcast)}`)}</p>
             )}
-            {/* "Resume to keep sending" is wrong while its template is in review, or once Meta changed it. */}
-            {broadcast.pause_reason !== 'awaiting_template' && broadcast.pause_reason !== 'template_changed' && (
+            {/* "Resume to keep sending" is wrong while its template is in review, once Meta changed it, once its offer ended, or when it has no products. */}
+            {broadcast.pause_reason !== 'awaiting_template' && broadcast.pause_reason !== 'template_changed' && broadcast.pause_reason !== 'offer_ended' && pauseReasonKey(broadcast) !== 'products_missing' && (
               <p className="text-foreground">{tc('pausedHint', { count: unsentCount })}</p>
             )}
           </div>
         </div>
       )}
 
-      {canSend && !notStarted && !isPaused && !heldForPlan && (pendingCount > 0 || retryableCount > 0) && (
+      {waitsUntil && !heldForPlan && (
+        <div role="status" data-testid="campaign-waits" className="flex flex-wrap items-center justify-between gap-3 rounded-group border border-separator bg-grouped-surface p-4">
+          <div className="min-w-0 flex-1 basis-56 text-sm">
+            <p className="font-medium text-foreground">{waitText(broadcast, waitsUntil, tl, tst, timeZone, formatDate)}</p>
+            <p className="mt-0.5 text-muted-foreground">{broadcast.waiting_reason === 'retry' ? tst('retryHint') : canGoOnNow(broadcast) ? tl('waitsHint') : tst('waitsHint')}</p>
+          </div>
+          {canSend && canGoOnNow(broadcast) && (
+            <Button size="sm" onClick={() => actions.run('goOnNow', broadcast)} disabled={actions.busy !== null}>
+              {actions.busy === broadcast.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PlayCircle className="h-3.5 w-3.5" />}
+              {tl('goOnNow')}
+            </Button>
+          )}
+        </div>
+      )}
+
+      {canSend && !notStarted && !isPaused && !heldForPlan && ((pendingCount > 0 && !waitsUntil) || retryableCount > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-group border border-separator bg-grouped-surface p-4">
           <div className="text-sm">
             <p className="font-medium text-foreground">
@@ -588,7 +607,7 @@ export default function BroadcastDetailPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {pendingCount > 0 && (
+            {pendingCount > 0 && !waitsUntil && (
               <Button
                 size="sm"
                 onClick={() => handleResume('pending')}
@@ -604,7 +623,7 @@ export default function BroadcastDetailPage() {
             )}
             {retryableCount > 0 && (
               <Button
-                variant={pendingCount > 0 ? 'outline' : 'default'}
+                variant={pendingCount > 0 && !waitsUntil ? 'outline' : 'default'}
                 size="sm"
                 onClick={() => handleResume('failed')}
                 disabled={resumingScope !== null}
@@ -735,6 +754,10 @@ export default function BroadcastDetailPage() {
           </div>
           <p className="text-xs text-muted-foreground">{t('sales.hint')}</p>
         </div>
+      )}
+
+      {canSend && showFigures && broadcast.channel !== 'instagram' && (
+        <CampaignPaymentsCard campaign={broadcast} refreshKey={`${broadcast.status}:${broadcast.sent_count}`} />
       )}
 
       {broadcast.tracked_url && (

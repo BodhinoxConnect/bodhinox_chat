@@ -24,7 +24,7 @@
 // channels sees figures only when their scope includes website chat (webchatAccessSql).
 import { Prisma } from '@prisma/client';
 
-import { withoutJit } from '@/lib/analytics/calls';
+import { withoutJit } from '@/lib/analytics/queries';
 import { firstRepliesSql, medianSecondsSql } from '@/lib/analytics/first-reply';
 import { AnalyticsInputError } from '@/lib/analytics/queries';
 import { addDays, bucketKeys, localDay, type AnalyticsRange } from '@/lib/analytics/range';
