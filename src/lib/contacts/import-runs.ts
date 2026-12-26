@@ -10,13 +10,15 @@
 import { z } from 'zod';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { loadPhoneMask } from '@/lib/inbox/masking-apply';
-import { maskPhonesInText } from '@/lib/inbox/masking';
+import { maskPhone } from '@/lib/inbox/masking';
 import { cleanFilename } from '@/lib/inbox/media-library';
 
 export const IMPORT_SOURCES = ['csv', 'phone', 'website'] as const;
 /** Without a new batch for this long, an unfinished run is no longer "running". */
 export const IMPORT_QUIET_MINUTES = 10;
 export const IMPORT_RUNS_MAX_LIMIT = 50;
+/** Stricter than maskPhonesInText, which leaves digits that touch a letter or _, as in contacts_919876543210.csv. */
+const NUMBER_IN_FILE_NAME = /\+?\d(?:[\s()._-]{0,2}\d){7,}/g;
 
 /** What a batch says about its run (POST /api/contacts/import); all of it is optional. */
 export const importRunFields = {
@@ -96,7 +98,7 @@ export async function listImportRuns(ctx: TenantContext, { offset, limit }: { of
         const status = missing <= 0 ? 'finished' : quiet ? 'incomplete' : 'running';
         return {
           ...row,
-          file_name: mask ? maskPhonesInText(row.file_name) ?? null : row.file_name,
+          file_name: mask ? row.file_name?.replace(NUMBER_IN_FILE_NAME, maskPhone) ?? null : row.file_name,
           created_at: row.created_at.toISOString(),
           finished_at: status === 'finished' ? last_batch_at.toISOString() : null,
           created_by: { id: created_by, name },

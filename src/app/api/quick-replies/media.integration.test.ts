@@ -27,6 +27,7 @@ import { withTenant } from '@/lib/db/tenant';
 import { prepareLibraryDelete } from '@/lib/inbox/media-library';
 import { assertReplyMediaSendable } from '@/lib/inbox/quick-reply-media';
 import { mediaObjectUrl } from '@/lib/storage/client';
+import { executeQuery } from '@/lib/repositories/crm';
 import { DELETE, PATCH } from './[id]/route';
 import { GET, POST } from './route';
 
@@ -144,6 +145,40 @@ describe.skipIf(!ownerUrl || !appUrl)('saved replies with a file on PostgreSQL',
     // Another file makes it whole again.
     expect(await patch(String(rows[1].id), media((await file(A)).id))).toBe(200);
     expect((await list()).quick_replies[1].media).toMatchObject({ type: 'image' });
+  });
+
+  it('keeps the caption limit when the edit does not name the kind, on both routes, and leaves long text replies alone', async () => {
+    const id = (await create(media((await file(A)).id, { content_text: 'Short' }))).body.quick_reply.id;
+    const text = (await create({ title: 'Long', kind: 'text', content_text: 'Hello' })).body.quick_reply.id;
+    const crm = (row: string, content_text: string) => executeQuery({ resource: 'quick_replies', operation: 'update', values: { content_text },
+      filters: [{ field: 'id', op: 'eq', value: row }] }, agent(), true);
+    // 1,026 as WhatsApp's limit is counted here, 513 for the database.
+    for (const long of ['x'.repeat(1025), '\u{1F600}'.repeat(513)]) {
+      expect(await patch(id, { content_text: long })).toBe(400);
+      expect((await crm(id, long)).error).toMatchObject({ code: 'caption_too_long' });
+    }
+    expect((await q('SELECT content_text FROM quick_replies WHERE id=$1', [id]))[0].content_text).toBe('Short');
+    expect(await patch(id, { content_text: 'x'.repeat(1024) })).toBe(200);
+    expect((await crm(id, 'y'.repeat(1024))).error).toBeNull();
+    expect(await patch(text, { content_text: 'x'.repeat(2000) })).toBe(200);
+    expect((await crm(text, 'y'.repeat(2000))).error).toBeNull();
+  });
+
+  it('forgets the file of a reply that became text while the switch was off', async () => {
+    const png = await file(A);
+    const id = (await create(media(png.id))).body.quick_reply.id;
+    vi.stubEnv('QUICK_REPLY_MEDIA_ENABLED', '');
+    expect(await patch(id, { kind: 'text', content_text: 'Text now' })).toBe(200);
+    vi.stubEnv('QUICK_REPLY_MEDIA_ENABLED', 'true');
+    // The old link is still there, but no media reply uses the file.
+    expect(await q('SELECT 1 FROM quick_reply_media WHERE quick_reply_id=$1', [id])).toHaveLength(1);
+    await q('UPDATE media_objects SET in_library=false WHERE id=$1', [png.id]);
+    expect(await sendable(png.url)).toBe(true);
+    // Another reply that does use it is still refused.
+    await q('UPDATE media_objects SET in_library=true WHERE id=$1', [png.id]);
+    await create(media(png.id));
+    await q('UPDATE media_objects SET in_library=false WHERE id=$1', [png.id]);
+    expect(await sendable(png.url)).toBe(409);
   });
 
   it("refuses another workspace's library file on send, and leaves every other address to its own checks", async () => {

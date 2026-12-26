@@ -622,7 +622,7 @@ export function validateWrite(
     // v3.1-d: a template is archived and marked for deletion only through POST /api/whatsapp/templates/organise (audited) and its job.
     if (browser && name === 'message_templates' && ['archived_at', 'archived_by', 'delete_requested_at', 'delete_error'].includes(field))
       throw new ContractError(`Field ${field} is server-managed`);
-    // S9: who wrote a template is set only by POST /api/whatsapp/templates/draft.
+    // S9: who wrote a template is set only by POST /api/whatsapp/templates/draft and /submit.
     if (browser && name === 'message_templates' && field === 'created_via')
       throw new ContractError(`Field ${field} is server-managed`);
     // S12: a media reply is made only by /api/quick-replies, which checks its file.

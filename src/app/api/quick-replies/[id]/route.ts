@@ -110,7 +110,7 @@ export async function PATCH(
     .eq('account_id', ctx.accountId)
     .select('id');
   if (error)
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: error.message }, { status: error.code === 'caption_too_long' ? 400 : 500 });
   if (!data?.length)
     return NextResponse.json({ error: t('common.notFound') }, { status: 404 });
   if (update.kind && quickReplyMediaEnabled()) await dropReplyMedia(tenantOf(ctx), id);

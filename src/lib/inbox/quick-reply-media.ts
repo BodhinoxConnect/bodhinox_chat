@@ -13,10 +13,9 @@ import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { mediaObjectUrl } from '@/lib/storage/client';
 import { isMediaId, MEDIA_LIBRARY_BUCKET, MEDIA_LIBRARY_SUBFOLDER, mediaKindOf, MediaLibraryError, type MediaKind } from './media-library';
+import { CAPTION_TOO_LONG, REPLY_CAPTION_MAX } from './quick-reply-media-flag';
 
 const t = getT('Api.quickReplies');
-/** WhatsApp's caption limit, which the send route checks too. */
-const CAPTION_MAX = 1024;
 
 const unavailable = (status: number) => new MediaLibraryError(t('mediaUnavailable'), 'media_unavailable', status);
 
@@ -54,7 +53,7 @@ export async function withReplyMedia(ctx: TenantContext, rows: Row[]): Promise<R
 export async function saveMediaReply(ctx: TenantContext, title: string | undefined, body: Row, id?: string): Promise<Row | null> {
   const { media_id: mediaId, media_type: type } = body;
   const caption = typeof body.content_text === 'string' && type !== 'audio' ? body.content_text.trim() || null : null;
-  if (caption && caption.length > CAPTION_MAX) throw new MediaLibraryError(`Caption exceeds the ${CAPTION_MAX}-character limit`, 'caption_too_long');
+  if (caption && caption.length > REPLY_CAPTION_MAX) throw new MediaLibraryError(CAPTION_TOO_LONG, 'caption_too_long');
   if (!isMediaId(mediaId)) throw unavailable(400);
   if (id !== undefined && !isMediaId(id)) return null;
   const row = await withTenant(ctx, async (tx) => {
@@ -96,7 +95,8 @@ export async function assertReplyMediaSendable(ctx: TenantContext, mediaUrl: unk
   const key = searchParams.get('key') ?? '';
   if (pathname !== '/api/media/object' || searchParams.get('bucket') !== MEDIA_LIBRARY_BUCKET || key.split('/')[1] !== MEDIA_LIBRARY_SUBFOLDER) return;
   const [file] = await withTenant(ctx, (tx) => tx.$queryRaw<{ gone: boolean }[]>`
-    SELECT NOT m.in_library AND EXISTS (SELECT 1 FROM quick_reply_media q WHERE q.account_id=m.account_id AND q.media_id=m.id) AS gone
+    SELECT NOT m.in_library AND EXISTS (SELECT 1 FROM quick_reply_media q JOIN quick_replies r ON r.account_id=q.account_id AND r.id=q.quick_reply_id
+      WHERE q.account_id=m.account_id AND q.media_id=m.id AND r.kind='media') AS gone
     FROM media_objects m WHERE m.account_id=${ctx.accountId}::uuid AND m.bucket=${MEDIA_LIBRARY_BUCKET} AND m.object_key=${key} AND m.deleted_at IS NULL`);
   if (!file || file.gone) throw unavailable(409);
 }

@@ -307,6 +307,7 @@ export function TemplateEditorDialog({
           ...payload,
           ...(!isEdit && draftId ? { id: draftId } : {}),
           ...(!isEdit && whatsappConfigId ? { whatsapp_config_id: whatsappConfigId } : {}),
+          ...(!isEdit && fromAi ? { from_ai: true } : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));

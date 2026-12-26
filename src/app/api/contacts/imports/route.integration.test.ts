@@ -104,6 +104,17 @@ describe.skipIf(!ownerUrl || !appUrl)('import history on PostgreSQL', { timeout:
     expect(run.imported + run.skipped).toBe(20);
   });
 
+  it('imports a batch that arrives after a later one, and leaves its rows out of the counts', async () => {
+    const importId = randomUUID(), early = fresh(3);
+    await send({ rows: fresh(2), importId, batch: 2, totalRows: 5 });
+    expect((await send({ rows: early, importId, batch: 1, totalRows: 5 })).body).toMatchObject({ imported: 3 });
+    expect((await q('SELECT count(*)::int AS n FROM contacts WHERE account_id=$1 AND phone_normalized = ANY($2)', [A, early.map((r) => r.phone)]))[0].n).toBe(3);
+    expect((await list()).imports).toEqual([expect.objectContaining({ total: 5, imported: 2, status: 'running' })]);
+    // The next one counts again.
+    await send({ rows: fresh(1), importId, batch: 3, totalRows: 5 });
+    expect((await list()).imports[0]).toMatchObject({ imported: 3, skipped: 0 });
+  });
+
   it('counts nothing when the batch is refused, and says incomplete once the run went quiet', async () => {
     const importId = randomUUID();
     // The list does not exist here, so the whole batch is undone.
@@ -141,12 +152,15 @@ describe.skipIf(!ownerUrl || !appUrl)('import history on PostgreSQL', { timeout:
   });
 
   it('shows a masked member counts, and no number in the name of a file', async () => {
-    await send({ rows: fresh(1), importId: randomUUID(), batch: 1, fileName: '919876543210.csv', totalRows: 1 });
-    expect((await list()).imports[0].file_name).toBe('919876543210.csv');
+    const names = ['919876543210.csv', 'contacts_919876543210.csv', '919876543210_march.csv', 'leads98765432100.csv', '+91 98765-43210.csv', 'march 2026.csv'];
+    for (const fileName of names) await send({ rows: fresh(1), importId: randomUUID(), batch: 1, fileName, totalRows: 1 });
+    expect((await list()).imports.map((run) => run.file_name).reverse()).toEqual(names);
     as(masked);
-    const [run] = (await list()).imports;
-    expect(run.imported).toBe(1);
-    expect(run.file_name).not.toContain('919876543210');
+    const runs = (await list()).imports.reverse();
+    expect(runs.map((run) => run.imported)).toEqual(names.map(() => 1));
+    for (const run of runs.slice(0, 5)) expect(run.file_name).not.toMatch(/\d(?:\D{0,2}\d){5}/);
+    expect(runs[1].file_name).toMatch(/^contacts_.*\.csv$/);
+    expect(runs[5].file_name).toBe('march 2026.csv');
     // They still cannot import.
     expect((await send({ rows: fresh(1), importId: randomUUID(), batch: 1 })).status).toBe(403);
   });

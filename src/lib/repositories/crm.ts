@@ -18,6 +18,7 @@ import { dataError } from '@/lib/data/errors';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { requireContactRoom, requireItemRoom } from '@/lib/billing/limits';
 import { contactOwnerAutoEnabled, ownerFromAssignment } from '@/lib/contacts/owner-auto';
+import { CAPTION_TOO_LONG, REPLY_CAPTION_MAX } from '@/lib/inbox/quick-reply-media-flag';
 import { loadPhoneMask, maskMarkers, maskNotificationRow, maskTemplateParams } from '@/lib/inbox/masking-apply';
 
 export interface SqlTransaction {
@@ -303,6 +304,14 @@ export async function executeInTransaction(
     ...query.values
   );
   if (spec.count && spec.operation !== 'select') count = raw.length;
+  // S12: a media reply's text is its caption, also when the edit does not say which kind of reply it is.
+  if (spec.resource === 'quick_replies' && (spec.operation === 'update' || spec.operation === 'upsert')
+    && [spec.values ?? []].flat().some((row) => typeof row.content_text === 'string' && row.content_text.length > REPLY_CAPTION_MAX)) {
+    const long = await tx.$queryRawUnsafe<{ content_text: string }[]>(
+      "SELECT content_text FROM quick_replies WHERE account_id=$1::uuid AND kind='media' AND octet_length(content_text) > $2::int",
+      context.accountId, REPLY_CAPTION_MAX);
+    if (long.some((row) => row.content_text.length > REPLY_CAPTION_MAX)) throw new ContractError(CAPTION_TOO_LONG, 'caption_too_long');
+  }
   // v3.0-d: a chat assigned by hand (the inbox picker, "assign to me", taking over from the AI) may give its contact an
   // owner. Not for the worker role: flows, automations and the AI hand-off assign with it.
   if (!worker && spec.resource === 'conversations' && spec.operation === 'update' && contactOwnerAutoEnabled()) {
