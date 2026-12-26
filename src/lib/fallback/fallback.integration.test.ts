@@ -1,6 +1,7 @@
 // v2.3-d on a real PostgreSQL: a backup SMS goes only when WhatsApp certainly could not deliver, and never twice. Delivery reports in every order,
 // two workers, a worker that stops, every reason not to send, tenancy, erasure and retention. Exotel is a stand-in; nothing leaves this process.
 import { randomUUID } from 'node:crypto';
+import type { PoolClient } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ safeFetch: vi.fn() }));
@@ -92,7 +93,7 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { 
     return withLeaseScope(() => {}, () => handleFallbackRunJob(a.accountId, job.payload, turn), job.id);
   };
   /** Runs `work` while another connection holds the contact, as a merge or an erasure does. */
-  const whileHeld = async (contactId: string, work: (other: Awaited<ReturnType<ReturnType<typeof fixtureOwnerPool>['connect']>>) => Promise<void>) => {
+  const whileHeld = async (contactId: string, work: (other: PoolClient) => Promise<void>) => {
     const other = await fixtureOwnerPool().connect();
     try {
       await other.query('BEGIN');
