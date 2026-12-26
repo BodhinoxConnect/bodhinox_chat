@@ -1,9 +1,27 @@
 // ca2-b on PostgreSQL, through the signed route and the real roles; only Meta is replaced. Once per step, the call's own contact
 // and workspace, the agent's list, the limits, WhatsApp's rules, and that the rows go with the call.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const meta = vi.hoisted(() => ({ sendText: vi.fn() }));
+/** What happens at one exact moment: before the tag is written, before the booking is made, or between the two checks of a send. */
+const moment = vi.hoisted(() => ({ tag: null as null | (() => unknown), booking: null as null | (() => unknown), send: null as null | (() => unknown) }));
+vi.mock('@/lib/contacts/tag-write', async (original) => {
+  const real = await original<typeof import('@/lib/contacts/tag-write')>();
+  return { ...real, addContactTagIfAbsent: async (...args: Parameters<typeof real.addContactTagIfAbsent>) => { await moment.tag?.(); return real.addContactTagIfAbsent(...args); } };
+});
+vi.mock('@/lib/appointments/booking', async (original) => {
+  const real = await original<typeof import('@/lib/appointments/booking')>();
+  return { ...real, bookAppointment: async (...args: Parameters<typeof real.bookAppointment>) => { await moment.booking?.(); return real.bookAppointment(...args); } };
+});
+vi.mock('@/lib/whatsapp/bot-pause', async (original) => {
+  const real = await original<typeof import('@/lib/whatsapp/bot-pause')>();
+  return { ...real, automatedSendStopReason: async (...args: Parameters<typeof real.automatedSendStopReason>) => {
+    const reason = await real.automatedSendStopReason(...args);
+    await moment.send?.();
+    return reason;
+  } };
+});
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
 vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
   ...await original<typeof import('@/lib/whatsapp/meta-api')>(), sendTextMessage: (...args: unknown[]) => meta.sendText(...args),
@@ -23,6 +41,7 @@ import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { cleanupTenants, closeFixture, createTenantPair, ensureFixtureAuthEnv, fixtureDatabaseUrls, FIXTURE_ORIGIN, signedRequest, type FixtureRole } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
 import { answered, claimedCall, finish, grantCall, postVoice, privateIn, q, resetVoice, sendVoice, setUpVoice, turn, VOICE_TEST_SECRET, type VoiceTenant } from '@/test/tenancy/voice';
+import { listLeadTasks, listTasks } from '@/lib/tasks/core';
 import { sweepVoiceData } from '../retention';
 import { VOICE_ACTION_NAMES } from './registry';
 import { MAX_WRITES_PER_CALL } from './run';
@@ -47,6 +66,7 @@ describe.skipIf(!fixtureDatabaseUrls())('in-call actions on PostgreSQL (ca2-b)',
   }, 60_000);
   afterAll(async () => { await cleanupTenants([a.accountId, b.accountId]); await closeFixture(); await disconnectDatabases(); });
   beforeEach(async () => {
+    moment.tag = moment.booking = moment.send = null;
     for (const name of ['VOICE_AGENT_ENABLED', 'VOICE_ACTIONS_ENABLED', 'AI_ENABLED', 'TASKS_ON_LEADS_ENABLED']) vi.stubEnv(name, 'true');
     vi.stubEnv('VOICE_INTERNAL_SECRET', VOICE_TEST_SECRET); vi.stubEnv('VOICE_INTERNAL_SECRET_NEXT', '');
     vi.stubEnv('VOICE_MAX_LIVE_CALLS', '500'); vi.stubEnv('VOICE_MAX_LIVE_CALLS_PER_WORKSPACE', '500');
@@ -60,7 +80,7 @@ describe.skipIf(!fixtureDatabaseUrls())('in-call actions on PostgreSQL (ca2-b)',
     for (const table of ['tasks', 'outbound_intents']) await q(`DELETE FROM ${table} WHERE account_id = ANY($1::uuid[])`, ids);
     await q("DELETE FROM audit_logs WHERE account_id = ANY($1::uuid[]) AND action LIKE 'voice.%'", ids);
     await q('UPDATE contacts SET opted_out_at = NULL, blocked_at = NULL WHERE id = ANY($1::uuid[])', [[a.contactId, b.contactId]]);
-    await q('UPDATE conversations SET bot_paused = false, bot_paused_until = NULL, ai_autoreply_disabled = false, spam_at = NULL WHERE account_id = ANY($1::uuid[])', ids);
+    await q('UPDATE conversations SET bot_paused = false, bot_paused_until = NULL, ai_autoreply_disabled = false, spam_at = NULL, assigned_agent_id = NULL WHERE account_id = ANY($1::uuid[])', ids);
     await q("UPDATE messages SET created_at = now() WHERE account_id = ANY($1::uuid[]) AND sender_type = 'customer'", ids);
     await q("UPDATE account_entitlement_overrides SET features = '{\"voice_agent\":true,\"appointments\":true}' WHERE account_id = ANY($1::uuid[])", ids);
     await allow(a, [...VOICE_ACTION_NAMES]); await allow(b, [...VOICE_ACTION_NAMES]);
@@ -94,6 +114,13 @@ describe.skipIf(!fixtureDatabaseUrls())('in-call actions on PostgreSQL (ca2-b)',
     "SELECT id::text, status, contact_id::text, start_at, source_ref FROM appointments WHERE account_id = $1 AND source = 'voice'", [t.accountId]);
   const runs = (call: Live) => q<{ step: string; action: string; state: string; code: string; ref_id: string | null }>(
     'SELECT step, action, state, code, ref_id::text FROM voice_action_runs WHERE call_id = $1 ORDER BY created_at, id', [call.callId]);
+  /** The row a dead process leaves behind: not kept busy any more, unless told so. */
+  const crashed = (call: Live, step: string, action: string, input: object, busy = false) => q(
+    `INSERT INTO voice_action_runs(account_id, call_id, step, action, state, code, input_hash, busy_until)
+      VALUES($1, $2, $3, $4, 'started', 'x', $5, CASE WHEN $6 THEN now() + interval '5 seconds' ELSE now() END)`,
+    [a.accountId, call.callId, step, action, createHash('sha256').update(JSON.stringify([a.accountId, call.callId, step, input])).digest('hex'), busy]);
+  const setPayment = (on: boolean) => q('UPDATE appointment_services SET payment_required = $2, price_minor = CASE WHEN $2 THEN 50000 END, currency = CASE WHEN $2 THEN \'INR\' END WHERE id = $1',
+    [a.ids.appointment_services, on]);
   const audits = (t: VoiceTenant) => q<{ user_id: string | null; metadata: Record<string, unknown> }>(
     "SELECT user_id::text, metadata FROM audit_logs WHERE account_id = $1 AND action = 'voice.action' ORDER BY created_at", [t.accountId]);
 
@@ -126,17 +153,67 @@ describe.skipIf(!fixtureDatabaseUrls())('in-call actions on PostgreSQL (ca2-b)',
       await act(call, 'create_task', { title: 'Call Mr Kumar back' }, 'x');
       expect(await act(call, 'hand_off', { reason: 'wants a person' }, 'x')).toMatchObject({ status: 409, body: { error: 'step_used' } });
     });
-    it('a step whose process died is finished later and not done twice; one still at work answers busy', async () => {
+    it('moves a booking and opens a deal once for the same step', async () => {
+      const call = await live(a, { contact: await newContact(a) }), free = await slots(a, call);
+      const { body: made } = await act(call, 'book_appointment', { ...offer(a), start_at: free[4] });
+      const moves = [await act(call, 'reschedule_appointment', { appointment_id: made.id, start_at: free[8] }, 'm'), await act(call, 'reschedule_appointment', { appointment_id: made.id, start_at: free[8] }, 'm')];
+      expect(moves.map((r) => [r.body.state, r.body.code, r.body.replayed])).toEqual([['done', 'rescheduled', false], ['done', 'rescheduled', true]]);
+      expect(await q("SELECT 1 FROM appointment_events WHERE appointment_id = $1 AND kind = 'rescheduled'", [made.id])).toHaveLength(1);
+      const deals = await Promise.all([1, 2].map(() => act(call, 'create_deal', { stage_id: a.ids.pipeline_stages, title: 'Wedding order' }, 'd')));
+      expect(deals.map((r) => [r.body.code, r.body.id, r.body.replayed]).sort()).toEqual([['created', deals[0].body.id, false], ['created', deals[0].body.id, true]]);
+      expect(await q('SELECT 1 FROM deals WHERE title = $1 AND account_id = $2 AND id = $3', ['Wedding order', a.accountId, deals[0].body.id])).toHaveLength(1);
+      expect((await audits(a)).filter((row) => row.metadata.action !== 'book_appointment')).toHaveLength(2);
+    });
+    it('a step whose process died is finished later, with its own input only; one still at work answers busy', async () => {
       const call = await live(a);
       await q('DELETE FROM contact_tags WHERE contact_id = $1', [a.contactId]);
-      await q("INSERT INTO voice_action_runs(account_id, call_id, step, action, state, code) VALUES($1, $2, 't', 'add_tag', 'started', 'tag_added')", [a.accountId, call.callId]);
+      await crashed(call, 't', 'add_tag', { tag_id: a.ids.tags }, true);
       expect(await act(call, 'add_tag', { tag_id: a.ids.tags }, 't')).toMatchObject({ status: 503, body: { error: 'busy' } });
-      await q('ALTER TABLE voice_action_runs DISABLE TRIGGER set_updated_at');
-      await q("UPDATE voice_action_runs SET updated_at = now() - interval '1 minute' WHERE call_id = $1", [call.callId]);
-      await q('ALTER TABLE voice_action_runs ENABLE TRIGGER set_updated_at');
+      await q('UPDATE voice_action_runs SET busy_until = now() WHERE call_id = $1', [call.callId]);
+      expect(await act(call, 'add_tag', { tag_id: b.ids.tags }, 't')).toMatchObject({ status: 409, body: { error: 'step_used' } });
       expect((await act(call, 'add_tag', { tag_id: a.ids.tags }, 't')).body).toMatchObject({ state: 'done', code: 'tag_added' });
       expect(await q('SELECT 1 FROM contact_tags WHERE contact_id = $1', [a.contactId])).toHaveLength(1);
       expect((await act(call, 'add_tag', { tag_id: a.ids.tags }, 't2')).body).toMatchObject({ state: 'done', code: 'already_there' });
+      expect(await q('SELECT 1 FROM voice_action_runs WHERE call_id = $1 AND (input_hash IS NOT NULL OR busy_until IS NOT NULL)', [call.callId])).toEqual([]);
+    });
+    it('a failure in a live process lets the next try through at once', async () => {
+      const call = await live(a), input = { tag_id: a.ids.tags };
+      moment.tag = () => { throw new Error('database gone'); };
+      expect((await act(call, 'add_tag', input, 't')).status).toBe(500);
+      moment.tag = null;
+      expect((await act(call, 'add_tag', input, 't')).body.state).toBe('done');
+    });
+    it('a slow request keeps its step: a second one never works beside it', async () => {
+      const call = await live(a), input = { tag_id: a.ids.tags };
+      let release = () => {};
+      let entered = 0;
+      moment.tag = () => { entered += 1; return new Promise<void>((resolve) => { release = resolve; }); };
+      const slow = act(call, 'add_tag', input, 't');
+      await vi.waitFor(() => expect(entered).toBe(1), { timeout: 10_000 });
+      // As if it had worked for longer than BUSY_SECONDS: its next sign of life takes the step again.
+      await q('UPDATE voice_action_runs SET busy_until = now() WHERE call_id = $1', [call.callId]);
+      await vi.waitFor(async () => expect(await q('SELECT 1 FROM voice_action_runs WHERE call_id = $1 AND busy_until > now()', [call.callId])).toHaveLength(1), { timeout: 10_000, interval: 200 });
+      expect((await act(call, 'add_tag', input, 't')).status).toBe(503);
+      release();
+      expect((await slow).body.state).toBe('done');
+      expect(entered).toBe(1);
+    });
+    it('a step nobody finished waits in Needs review, with its call for who may open it', async () => {
+      const call = await live(a, { contact: null });
+      await crashed(call, 'h', 'hand_off', { reason: 'x' });
+      const list = (member: FixtureRole) => listNeedsReview(a.users[member].context);
+      expect((await list('admin')).items).toEqual([]);
+      await q('ALTER TABLE voice_action_runs DISABLE TRIGGER set_updated_at');
+      await q("UPDATE voice_action_runs SET updated_at = now() - interval '11 minutes' WHERE call_id = $1", [call.callId]);
+      await q('ALTER TABLE voice_action_runs ENABLE TRIGGER set_updated_at');
+      const [item] = (await list('admin')).items;
+      expect(item).toMatchObject({ kind: 'voice_action', reason: 'unfinished', contact: null, call_id: call.callId, voice_action: 'hand_off', can_send_again: false });
+      expect((await list('agent')).items[0]).not.toHaveProperty('call_id');
+      expect((await listNeedsReview(b.users.admin.context)).items).toEqual([]);
+      await expect(resolveNeedsReview({ accountId: b.accountId, userId: b.users.admin.userId, role: 'admin' }, item.id, 'was_sent')).rejects.toMatchObject({ status: 404 });
+      await resolveNeedsReview({ accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' }, item.id, 'was_sent');
+      expect((await list('admin')).items).toEqual([]);
+      expect(await runs(call)).toMatchObject([{ state: 'done', code: 'marked_done' }]);
     });
   });
 
@@ -196,6 +273,13 @@ describe.skipIf(!fixtureDatabaseUrls())('in-call actions on PostgreSQL (ca2-b)',
       expect((await q<{ status: string }>('SELECT status FROM appointments WHERE id = $1', [a.appointmentId]))[0].status).toBe('confirmed');
       await q('UPDATE voice_settings SET enabled = false WHERE account_id = $1', [a.accountId]);
       expect(await act(call, 'create_task', task)).toMatchObject({ status: 409, body: { error: 'line_off' } });
+      await q('UPDATE voice_settings SET enabled = true WHERE account_id = $1', [a.accountId]);
+      vi.stubEnv('AI_ENABLED', 'false');
+      expect(await act(call, 'create_task', task)).toMatchObject({ status: 409, body: { error: 'voice_off' } });
+      vi.stubEnv('AI_ENABLED', 'true');
+      await q("INSERT INTO account_lifecycle(account_id, status, suspended_at, suspend_reason) VALUES($1, 'admin_suspended', now(), 'test')", [a.accountId]);
+      expect(await act(call, 'create_task', task)).toMatchObject({ status: 409, body: { error: 'workspace_suspended' } });
+      expect(await q('SELECT 1 FROM tasks WHERE account_id = $1', [a.accountId])).toEqual([]);
     });
     it('at most so many changes per call, and three messages', async () => {
       const call = await live(a);
@@ -224,6 +308,21 @@ describe.skipIf(!fixtureDatabaseUrls())('in-call actions on PostgreSQL (ca2-b)',
         expect((await act(call, name, input)).body).toMatchObject({ state: 'refused', code: 'no_contact' });
       expect((await act(call, 'hand_off', { reason: 'Asked for a person' })).body).toMatchObject({ state: 'done', code: 'handed_off' });
       expect(await q('SELECT title, contact_id FROM tasks WHERE account_id = $1', [a.accountId])).toEqual([{ title: 'Asked for a person', contact_id: null }]);
+    });
+    it('staff reach an unknown caller through the call, and nobody is promised a call back without a number', async () => {
+      const hidden = await live(a, { contact: null });
+      expect((await act(hidden, 'create_task', task)).body.data).toEqual({ staff_can_reply: false });
+      const call = await live(a, { contact: null });
+      await q("UPDATE voice_calls SET remote_phone = '919811100022' WHERE id = $1", [call.callId]);
+      const { body } = await act(call, 'hand_off', { reason: 'Asked for a person' }, 'h');
+      expect(body).toMatchObject({ state: 'done', data: { staff_can_reply: true } });
+      expect((await act(call, 'hand_off', { reason: 'Asked for a person' }, 'h')).body).toMatchObject({ replayed: true, data: { staff_can_reply: true } });
+      const seen = (member: FixtureRole) => withTenant(a.users[member].context, async (tx) => [
+        (await listLeadTasks(tx, a.accountId, { id: body.id }))[0].voice_call_id, (await listTasks(tx, a.accountId, {})).find((row) => row.id === body.id)?.voice_call_id]);
+      // Without a chat only owners and admins may open the call.
+      expect(await seen('admin')).toEqual([call.callId, call.callId]);
+      expect(await seen('agent')).toEqual([null, null]);
+      expect(JSON.stringify(await q('SELECT title, note FROM tasks WHERE id = $1', [body.id]))).not.toContain('9811100022');
     });
   });
 
@@ -278,11 +377,20 @@ describe.skipIf(!fixtureDatabaseUrls())('in-call actions on PostgreSQL (ca2-b)',
     });
     it('does not take a paid service, which the caller could not pay for in the call', async () => {
       const call = await live(a), [start_at] = await slots(a, call);
-      await q('UPDATE appointment_services SET payment_required = true, price_minor = 50000, currency = $2 WHERE id = $1', [a.ids.appointment_services, 'INR']);
+      await setPayment(true);
       try {
         expect((await act(call, 'book_appointment', { ...offer(a), start_at })).body).toMatchObject({ state: 'refused', code: 'payment_required' });
+        // Turned on between the check and the booking, in a workspace that can take the money: it becomes a hold, and that goes.
+        await setPayment(false);
+        await q("UPDATE account_entitlement_overrides SET features = features || '{\"storefront\":true}' WHERE account_id = $1", [a.accountId]);
+        await q("INSERT INTO payment_providers(account_id, provider, mode, key_id, key_secret_enc) VALUES($1, 'razorpay', 'test', 'rzp_test_VOICE', 'enc') ON CONFLICT DO NOTHING", [a.accountId]);
+        moment.booking = () => setPayment(true);
+        expect((await act(call, 'book_appointment', { ...offer(a), start_at })).body).toMatchObject({ state: 'refused', code: 'payment_required', id: null });
+        expect(await booked(a)).toEqual([]);
+        expect(await q("SELECT 1 FROM jobs WHERE tenant_id = $1 AND type = 'appointments.payment_link'", [a.accountId])).toEqual([]);
       } finally {
-        await q('UPDATE appointment_services SET payment_required = false, price_minor = NULL, currency = NULL WHERE id = $1', [a.ids.appointment_services]);
+        await q("DELETE FROM payment_providers WHERE account_id = $1 AND key_id = 'rzp_test_VOICE'", [a.accountId]);
+        await setPayment(false);
       }
     });
     it('deals: keeps one open deal per pipeline and moves the caller\'s own', async () => {
@@ -314,6 +422,23 @@ describe.skipIf(!fixtureDatabaseUrls())('in-call actions on PostgreSQL (ca2-b)',
       expect(chat.ai_handoff_summary).not.toContain('Complaint');
       expect((await act(call, 'send_whatsapp', { text: 'Hello' })).body).toMatchObject({ state: 'refused', code: 'staff_handling' });
     });
+    it('hand-off without tasks: done only when staff have the chat', async () => {
+      vi.stubEnv('TASKS_ON_LEADS_ENABLED', '');
+      await q("UPDATE account_entitlement_overrides SET features = '{\"voice_agent\":true,\"appointments\":false}' WHERE account_id = $1", [a.accountId]);
+      const chat = (change: string) => q(`UPDATE conversations SET ${change} WHERE id = $1`, [a.conversationId]);
+      const call = await live(a), ask = async () => (await act(call, 'hand_off', { reason: 'Complaint' })).body;
+      await chat(`assigned_agent_id = '${a.users.agent.userId}'`);
+      expect(await ask()).toMatchObject({ state: 'done', code: 'handed_off', id: null, data: { staff_can_reply: true } });
+      expect((await q('SELECT bot_paused FROM conversations WHERE id = $1', [a.conversationId]))[0].bot_paused).toBe(false);
+      // A timed pause that is over is no pause.
+      await chat("assigned_agent_id = NULL, bot_paused = true, bot_paused_until = now() - interval '1 hour'");
+      expect(await ask()).toMatchObject({ state: 'done', code: 'handed_off' });
+      expect((await q('SELECT bot_paused, bot_paused_until FROM conversations WHERE id = $1', [a.conversationId]))[0]).toEqual({ bot_paused: true, bot_paused_until: null });
+      await chat('bot_paused = false, ai_autoreply_disabled = false, spam_at = now()');
+      expect(await ask()).toMatchObject({ state: 'refused', code: 'staff_not_told' });
+      expect((await act(await live(a, { contact: null }), 'hand_off', { reason: 'x' })).body).toMatchObject({ state: 'refused', code: 'staff_not_told' });
+      expect(await q('SELECT 1 FROM tasks WHERE account_id = $1', [a.accountId])).toEqual([]);
+    });
   });
 
   describe('WhatsApp', () => {
@@ -332,12 +457,49 @@ describe.skipIf(!fixtureDatabaseUrls())('in-call actions on PostgreSQL (ca2-b)',
       ['blocked', () => q('UPDATE contacts SET blocked_at = now() WHERE id = $1', [a.contactId])],
       ['window_closed', () => q("UPDATE messages SET created_at = now() - interval '25 hours' WHERE account_id = $1 AND sender_type = 'customer'", [a.accountId])],
       ['staff_handling', () => q('UPDATE conversations SET bot_paused = true WHERE id = $1', [a.conversationId])],
+      ['staff_handling', () => q('UPDATE conversations SET assigned_agent_id = $2 WHERE id = $1', [a.conversationId, a.users.agent.userId])],
+      ['staff_handling', () => q('UPDATE conversations SET ai_autoreply_disabled = true WHERE id = $1', [a.conversationId])],
     ])('refuses: %s', async (code, given) => {
       const call = await live(a);
       await given();
       expect((await say(call, undefined, 'w')).body).toMatchObject({ state: 'refused', code });
       expect((await say(call, undefined, 'w')).body).toMatchObject({ state: 'refused', code, replayed: true });
       expect(meta.sendText).not.toHaveBeenCalled();
+    });
+    it.each([
+      ['a takeover', () => q('UPDATE conversations SET assigned_agent_id = $2 WHERE id = $1', [a.conversationId, a.users.agent.userId]), 'staff_handling'],
+      ['a STOP', () => q('UPDATE contacts SET opted_out_at = now() WHERE id = $1', [a.contactId]), 'opted_out'],
+    ])('%s between the check and the send stops it', async (_, given, code) => {
+      const call = await live(a);
+      moment.send = given;
+      expect((await say(call, undefined, 'w')).body).toMatchObject({ state: 'refused' });
+      expect(meta.sendText).not.toHaveBeenCalled();
+      expect((await say(call)).body.code).toBe(code);
+    });
+    it('the same step twice at once sends once', async () => {
+      const call = await live(a);
+      meta.sendText.mockImplementation(async () => { await new Promise((resolve) => setTimeout(resolve, 500)); return { messageId: `wamid.${randomUUID()}` }; });
+      const both = await Promise.all([say(call, undefined, 'w'), say(call, undefined, 'w')]);
+      expect(both.map((r) => r.body.code ?? r.body.error).sort()).toEqual(['busy', 'sent']);
+      expect((await say(call, undefined, 'w')).body).toMatchObject({ state: 'done', code: 'sent', replayed: true });
+      expect(meta.sendText).toHaveBeenCalledTimes(1);
+    });
+    it('a process that died before the send is claimed sends later, once; one that died after it never sends again', async () => {
+      const call = await live(a), text = 'Our shop is at MG Road.';
+      await crashed(call, 'before', 'send_whatsapp', { text });
+      // While that is open, a new step could send the same words twice.
+      expect((await say(call, text, 'new')).body).toMatchObject({ state: 'refused', code: 'earlier_unclear' });
+      expect((await say(call, text, 'before')).body).toMatchObject({ state: 'done', code: 'sent' });
+      expect((await say(call, text, 'before')).body).toMatchObject({ state: 'done', replayed: true });
+      expect(meta.sendText).toHaveBeenCalledTimes(1);
+
+      const second = await live(a);
+      await crashed(second, 'after', 'send_whatsapp', { text });
+      await q("INSERT INTO outbound_intents(account_id, idempotency_key, status, updated_at) VALUES($1::uuid, $1 || ':voice-action:' || $2 || ':after', 'dispatching', now() - interval '11 minutes')", [a.accountId, second.callId]);
+      expect((await say(second, text, 'after')).body).toMatchObject({ state: 'uncertain', code: 'outcome_unknown' });
+      expect((await say(second, text)).body).toMatchObject({ state: 'refused', code: 'earlier_unclear' });
+      expect(meta.sendText).toHaveBeenCalledTimes(1);
+      expect((await listNeedsReview(a.users.admin.context)).items).toMatchObject([{ kind: 'other', reason: 'stuck_sending', contact: { id: a.contactId } }]);
     });
     it('a contact without a chat, and a claim the AI may never make', async () => {
       expect((await say(await live(a, { contact: await newContact(a) }))).body).toMatchObject({ state: 'refused', code: 'no_chat' });
@@ -370,6 +532,11 @@ describe.skipIf(!fixtureDatabaseUrls())('in-call actions on PostgreSQL (ca2-b)',
     const text = JSON.stringify(actions);
     for (const id of [b.ids.tags, b.ids.pipeline_stages, b.ids.appointment_services, b.appointmentId]) expect(text).not.toContain(id);
     expect(text).toContain(a.ids.tags);
+    // The date, in the workspace's zone, only where the model must work out a day itself.
+    const dated = actions.filter((x: { description: string }) => x.description.includes('Today is '));
+    expect(dated.map((x: { name: string }) => x.name)).toEqual(['list_slots', 'create_task']);
+    const zone = 'Asia/Kolkata', at = (o: object) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, ...o }).format(new Date());
+    expect(dated[1].description).toContain(`Today is ${at({ weekday: 'long' })}, ${at({})}, in the time zone ${zone} (GMT+05:30).`);
   });
 
   async function settings(t: VoiceTenant, method: 'GET' | 'PUT', body?: unknown, role: FixtureRole = 'admin', agentId = t.agentId) {

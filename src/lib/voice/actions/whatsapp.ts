@@ -24,7 +24,7 @@ import { ActionRefused, type ActionContext, type ActionEnd } from './types';
 /** Needs review reads the call's id from this key. */
 export const voiceActionIntentKey = (callId: string, step: string): string => `voice-action:${callId}:${step}`;
 
-/** The text as it will go: no links, and none of the claims the AI may never make to a customer. Refused otherwise. */
+/** The text as it will go: no web address with a scheme, 'www.' or a path (a bare 'example.com' stays), and none of the claims the AI may never make to a customer. Refused otherwise. */
 export async function checkedText(tx: TenantTransaction, ctx: ActionContext, text: string): Promise<string> {
   const healthWorkspace = await isHealthWorkspace(tx, ctx.accountId, await loadAgentProfileTx(tx, ctx.accountId));
   const guarded = guardCustomerText(text, { allow: { urls: [], origins: [] }, healthWorkspace });
@@ -35,16 +35,19 @@ export async function checkedText(tx: TenantTransaction, ctx: ActionContext, tex
 /** Where the text may go now, or a refusal. */
 async function planText(tx: TenantTransaction, ctx: ActionContext): Promise<{ userId: string; conversationId: string; contactId: string }> {
   const [row] = await tx.$queryRaw<{
-    contact_id: string; phone: string | null; wa_user_id: string | null; opted_out: boolean; blocked: boolean; config_id: string | null; spam: boolean;
+    contact_id: string; phone: string | null; wa_user_id: string | null; opted_out: boolean; blocked: boolean; config_id: string | null; spam: boolean; staff: boolean;
     last_customer_at: Date | null; read_at: Date;
   }[]>`SELECT ct.id::text AS contact_id, ct.phone, ct.wa_user_id, ct.opted_out_at IS NOT NULL AS opted_out, ct.blocked_at IS NOT NULL AS blocked,
       v.whatsapp_config_id::text AS config_id, v.spam_at IS NOT NULL AS spam, now() AS read_at,
+      -- The ownership test of the auto-reply (aiOwnedConversation).
+      v.assigned_agent_id IS NOT NULL OR v.ai_autoreply_disabled OR (v.bot_paused AND (v.bot_paused_until IS NULL OR v.bot_paused_until > now())) AS staff,
       (SELECT max(m.created_at) FROM messages m WHERE m.account_id=v.account_id AND m.conversation_id=v.id AND m.sender_type='customer') AS last_customer_at
     FROM conversations v JOIN contacts ct ON ct.account_id=v.account_id AND ct.id=v.contact_id
     WHERE v.account_id=${ctx.accountId}::uuid AND v.id=${ctx.conversationId}::uuid AND v.contact_id=${ctx.contactId}::uuid AND v.channel='whatsapp'`;
   if (!row || !resolveContactSendTarget(row)) throw new ActionRefused('no_chat');
   if (row.blocked || row.spam) throw new ActionRefused('blocked');
   if (row.opted_out) throw new ActionRefused('opted_out');
+  if (row.staff) throw new ActionRefused('staff_handling');
   if (!getSessionWindow(row.last_customer_at?.toISOString(), row.read_at.getTime()).active) throw new ActionRefused('window_closed');
   const number = await getNumberConfig(tx, ctx.accountId, row.config_id).catch((error) => {
     throw error instanceof NoNumberError ? new ActionRefused('number_unavailable') : error;

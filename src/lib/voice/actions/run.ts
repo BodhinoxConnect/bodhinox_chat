@@ -6,12 +6,15 @@
  * voice_action_runs is saved with what the action did, in one transaction: a repeat finds the first result.
  *
  * What cannot be in that transaction (a WhatsApp send, a tag, a pause) runs after it. The row then says 'started' until the end
- * is known. A process that dies in between leaves it so; the next request with that step finishes it, and a send whose outcome
- * nobody knows stays 'uncertain' and waits in Needs review. Nothing is sent again.
+ * is known. A process that dies in between leaves it so: the next request with that step and the same input finishes it, and
+ * without one it waits in Needs review, as does a send whose outcome nobody knows ('uncertain'). Nothing is sent again.
  *
  * The rows, the audit rows and the logs hold names, ids and codes, never what a caller said.
  */
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { workspaceTimezone } from '@/lib/analytics/range';
+import { localParts } from '@/lib/appointments/time';
 import { AppointmentError } from '@/lib/appointments/types';
 import { getEntitlements, PlanLimitError } from '@/lib/billing/entitlements';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -29,8 +32,13 @@ import { ActionRefused, type ActionContext, type ActionEnd, type ActionState } f
 /** Assumed, owner to confirm. A call that goes past these is stuck in a loop or being misused. */
 export const MAX_RUNS_PER_CALL = 40;
 export const MAX_WRITES_PER_CALL = 10;
-/** A 'started' row younger than this belongs to a request that may still be working. */
-export const STARTED_SECONDS = 30;
+/**
+ * How long a 'started' row stays taken after the last sign of life of the request that works on it, which gives one every
+ * BEAT_SECONDS. So no two live requests work on one step, and the step of a dead one is free before the service's last try, 22 s
+ * after it lost the answer.
+ */
+export const BUSY_SECONDS = 12;
+const BEAT_SECONDS = 4;
 
 const STEP = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -50,7 +58,7 @@ export interface ActionReply {
 
 export interface SessionAction { name: VoiceActionName; description: string; input_schema: object; choices: object[] | null }
 
-interface RunRow { id: string; action: string; state: ActionState; code: string; ref_id: string | null; young: boolean }
+interface RunRow { id: string; action: string; state: ActionState; code: string; ref_id: string | null; busy: boolean; input_hash: string | null }
 
 const WRITES = VOICE_ACTION_NAMES.filter((name) => voiceAction(name).write);
 
@@ -76,6 +84,14 @@ const allowedActions = async (tx: TenantTransaction, accountId: string, agentId:
 };
 const featuresOf = async (tx: TenantTransaction, accountId: string): Promise<Features> => (await getEntitlements(tx, accountId)).features;
 
+/** The model knows no date of its own, and "tomorrow" is the workspace's. */
+async function todaySentence(tx: TenantTransaction, accountId: string): Promise<string> {
+  const timeZone = await workspaceTimezone(tx, accountId), now = new Date();
+  const part = (type: 'weekday' | 'timeZoneName') => new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'long', timeZoneName: 'longOffset' })
+    .formatToParts(now).find((p) => p.type === type)?.value;
+  return `Today is ${part('weekday')}, ${localParts(now, timeZone).date}, in the time zone ${timeZone} (${part('timeZoneName')}).`;
+}
+
 /** The tools of the model, for `session`. A browser test gets all allowed ones: its writes are only played through. */
 export async function sessionActions(tx: TenantTransaction, call: LockedCall, agentId: string): Promise<SessionAction[]> {
   if (!await usableCall(tx, call)) return [];
@@ -83,13 +99,14 @@ export async function sessionActions(tx: TenantTransaction, call: LockedCall, ag
   if (!allowed.length) return [];
   const features = await featuresOf(tx, call.account_id);
   if (!features.voice_agent) return [];
+  const today = await todaySentence(tx, call.account_id);
   const out: SessionAction[] = [];
   // In the order of the registry, so the model always sees the same list.
   for (const name of VOICE_ACTION_NAMES) {
     const def = voiceAction(name);
     if (!allowed.includes(name) || !def.available(features) || (def.contact && call.contact_id === null && call.channel !== 'web_test')) continue;
     out.push({
-      name, description: def.description, input_schema: z.toJSONSchema(def.input, { io: 'input' }),
+      name, description: def.dated ? `${def.description} ${today}` : def.description, input_schema: z.toJSONSchema(def.input, { io: 'input' }),
       choices: def.choices ? await def.choices(tx, call.account_id, call.contact_id) : null,
     });
   }
@@ -116,7 +133,7 @@ async function admit(tx: TenantTransaction, ref: TokenRef, name: VoiceActionName
   if (!(await allowedActions(tx, accountId, token.agent_id)).includes(name)) throw new VoiceRefusal(403, 'action_not_allowed');
 
   const [existing] = await tx.$queryRaw<RunRow[]>`SELECT id::text, action, state, code, ref_id::text,
-      updated_at > clock_timestamp() - make_interval(secs => ${STARTED_SECONDS}::int) AS young
+      busy_until IS NOT NULL AND busy_until > clock_timestamp() AS busy, input_hash
     FROM voice_action_runs WHERE account_id=${accountId}::uuid AND call_id=${call.id}::uuid AND step=${step}`;
   if (existing && existing.action !== name) throw new VoiceRefusal(409, 'step_used');
   const def = voiceAction(name);
@@ -146,10 +163,30 @@ function refusalCode(error: unknown): string | null {
   return error instanceof PlanLimitError ? 'feature_off' : null;
 }
 
+/** Kept only while a step is unfinished, and never logged. The ids in it make the same words in two calls differ. */
+const hashOf = (ctx: ActionContext, input: unknown): string =>
+  createHash('sha256').update(JSON.stringify([ctx.accountId, ctx.callId, ctx.step, input])).digest('hex');
+
 /** Audit rows name the call, the contact and the record. Only for what changes something. */
 const audit = (tx: TenantTransaction, ctx: ActionContext, action: string, end: { state: string; code: string }, id: string | null) =>
   tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata) VALUES(${ctx.accountId}::uuid, NULL, 'voice.action', ${ctx.callId},
     ${JSON.stringify({ call_id: ctx.callId, contact_id: ctx.contactId, action, state: end.state, code: end.code, id })}::jsonb)`;
+
+/** Runs `work` while the run stays taken. A missed sign of life is made up by the next one. */
+async function keepTaken<T>(ref: TokenRef, runId: string, work: () => Promise<T>): Promise<T> {
+  let last: Promise<unknown> = Promise.resolve();
+  const timer = setInterval(() => {
+    last = last.then(() => inWorkspace(ref, (tx) => tx.$executeRaw`UPDATE voice_action_runs
+      SET busy_until=clock_timestamp() + make_interval(secs => ${BUSY_SECONDS}::int)
+      WHERE account_id=${ref.accountId}::uuid AND id=${runId}::uuid AND state='started'`)).catch(() => undefined);
+  }, BEAT_SECONDS * 1_000);
+  try {
+    return await work();
+  } finally {
+    clearInterval(timer);
+    await last;
+  }
+}
 
 export async function runVoiceAction(ref: TokenRef, name: VoiceActionName, { step, input }: ActionBody): Promise<ActionReply> {
   const def = voiceAction(name);
@@ -162,10 +199,17 @@ export async function runVoiceAction(ref: TokenRef, name: VoiceActionName, { ste
 
   const first = await inWorkspace(ref, async (tx): Promise<{ ctx: ActionContext; runId: string; reply: ActionReply | null; refId: string | null }> => {
     const { ctx, test, features, existing } = await admit(tx, ref, name, step);
-    const data = (state: string, id: string | null) => (state === 'done' && id && def.describe ? def.describe(tx, ctx.accountId, id) : null);
+    const data = (state: string, id: string | null) => (state === 'done' && def.describe ? def.describe(tx, ctx, id) : null);
+    const hash = def.after ? hashOf(ctx, input) : null;
     if (existing && def.write) {
-      if (existing.state === 'started' && existing.young) throw new VoiceRefusal(503, 'busy');
       const { state, code, ref_id } = existing;
+      if (state === 'started' || state === 'uncertain') {
+        // Finishing it with another input would do what was never checked.
+        if (existing.input_hash !== hash) throw new VoiceRefusal(409, 'step_used');
+        if (state === 'started' && existing.busy) throw new VoiceRefusal(503, 'busy');
+        await tx.$executeRaw`UPDATE voice_action_runs SET busy_until=clock_timestamp() + make_interval(secs => ${BUSY_SECONDS}::int)
+          WHERE account_id=${ctx.accountId}::uuid AND id=${existing.id}::uuid`;
+      }
       return {
         ctx, runId: existing.id, refId: ref_id,
         reply: state === 'started' || state === 'uncertain' ? null : { state, code, id: ref_id, replayed: true, data: await data(state, ref_id) },
@@ -195,20 +239,31 @@ export async function runVoiceAction(ref: TokenRef, name: VoiceActionName, { ste
     // A read is answered afresh each time, and counts once per step.
     let runId = existing?.id;
     if (!runId) {
-      [{ id: runId }] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO voice_action_runs(account_id, call_id, step, action, state, code, ref_id)
-        VALUES(${ctx.accountId}::uuid, ${ctx.callId}::uuid, ${step}, ${name}, ${end.state}, ${end.code}, ${id}::uuid) RETURNING id::text`;
+      [{ id: runId }] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO voice_action_runs(account_id, call_id, step, action, state, code, ref_id, input_hash, busy_until)
+        VALUES(${ctx.accountId}::uuid, ${ctx.callId}::uuid, ${step}, ${name}, ${end.state}, ${end.code}, ${id}::uuid, ${end.state === 'started' ? hash : null},
+          CASE WHEN ${end.state} = 'started' THEN clock_timestamp() + make_interval(secs => ${BUSY_SECONDS}::int) END) RETURNING id::text`;
       if (def.write && end.state !== 'started') await audit(tx, ctx, name, end, id);
     }
     return { ctx, runId, refId: id, reply: end.state === 'started' ? null : { state: end.state, code: end.code, id, replayed: false, data: found } };
   });
   if (first.reply) return first.reply;
 
-  const end: ActionEnd = await def.after!(first.ctx, input);
-  await inWorkspace(ref, async (tx) => {
+  let end: ActionEnd;
+  try {
+    end = await keepTaken(ref, first.runId, () => def.after!(first.ctx, input));
+  } catch (error) {
+    // Nobody works on it any more: the service's next try goes on at once.
+    await inWorkspace(ref, (tx) => tx.$executeRaw`UPDATE voice_action_runs SET busy_until=NULL
+      WHERE account_id=${ref.accountId}::uuid AND id=${first.runId}::uuid AND state='started'`).catch(() => undefined);
+    throw error;
+  }
+  const data = await inWorkspace(ref, async (tx) => {
     // Only forwards: of two requests that finish the same step, a known end is never replaced by an unknown one.
-    const changed = await tx.$executeRaw`UPDATE voice_action_runs SET state=${end.state}, code=${end.code}
+    const changed = await tx.$executeRaw`UPDATE voice_action_runs SET state=${end.state}, code=${end.code}, busy_until=NULL,
+        input_hash=CASE WHEN ${end.state} = 'uncertain' THEN input_hash END
       WHERE account_id=${ref.accountId}::uuid AND id=${first.runId}::uuid AND state IN ('started','uncertain') AND state <> ${end.state}`;
     if (changed) await audit(tx, first.ctx, name, end, first.refId);
+    return end.state === 'done' && def.describe ? def.describe(tx, first.ctx, first.refId) : null;
   });
-  return { ...end, id: first.refId, replayed: false, data: null };
+  return { ...end, id: first.refId, replayed: false, data };
 }

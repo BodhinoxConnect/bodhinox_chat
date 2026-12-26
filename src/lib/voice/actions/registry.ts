@@ -24,10 +24,12 @@ import type { Area } from '@/lib/auth/route-areas';
 import type { Feature } from '@/lib/billing/entitlements';
 import { addContactTagIfAbsent, ContactTagWriteError } from '@/lib/contacts/tag-write';
 import { createAdminClient } from '@/lib/data/admin';
-import type { TenantTransaction } from '@/lib/db/tenant';
+import { getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { refreshCalendarBusy } from '@/lib/integrations/google-calendar/busy';
 import { createTask } from '@/lib/tasks/core';
 import { tasksOnLeadsEnabled } from '@/lib/tasks/flag';
+import { botRepliesPaused } from '@/lib/whatsapp/bot-pause';
 import { checkedText, sendCallText } from './whatsapp';
 import { ActionRefused, type ActionContext, type ActionEnd } from './types';
 
@@ -39,6 +41,8 @@ interface Acted { code: string; id?: string | null; data?: object | null }
 export interface VoiceActionDef<Input, Prepared = undefined> {
   /** Told to the model. */
   description: string;
+  /** The model works out a day itself: `session` adds today's date to the description. */
+  dated?: true;
   input: z.ZodType<Input>;
   /** The area whose level a member needs to switch it on: Use for a write, View for a read. */
   area: Area;
@@ -59,8 +63,8 @@ export interface VoiceActionDef<Input, Prepared = undefined> {
    * never stored: it must be harmless twice, or go through dispatchOnce.
    */
   after?: (ctx: ActionContext, input: Input) => Promise<ActionEnd>;
-  /** What the agent may say about the result, also for a repeated step. */
-  describe?: (tx: TenantTransaction, accountId: string, id: string) => Promise<object | null>;
+  /** What the agent may say about a result that is 'done', also for a repeated step. */
+  describe?: (tx: TenantTransaction, ctx: ActionContext, id: string | null) => Promise<object | null>;
 }
 
 const uuid = z.uuid();
@@ -83,10 +87,27 @@ const localTime = (at: Date | string, timezone: string) => {
   const { date, hhmm } = localParts(new Date(at), timezone);
   return { local_date: date, local_time: hhmm, timezone };
 };
-const describeBooking = async (tx: TenantTransaction, accountId: string, id: string): Promise<object | null> => {
-  const row = await getAppointment(tx, accountId, id);
+const describeBooking = async (tx: TenantTransaction, { accountId }: ActionContext, id: string | null): Promise<object | null> => {
+  const row = id === null ? null : await getAppointment(tx, accountId, id);
   return row && { service: row.service_name, start_at: new Date(row.start_at).toISOString(), ...localTime(row.start_at, row.timezone), status: row.status };
 };
+/**
+ * Whether staff can reach this caller: a chat, or a number on the contact or the call. An unknown caller's number stays on the
+ * call, which their task opens. Without any of them (a hidden number) nobody may be promised a call back.
+ */
+const describeReach = async (tx: TenantTransaction, ctx: ActionContext): Promise<object> => {
+  const [row] = await tx.$queryRaw<{ ok: boolean }[]>`SELECT NULLIF(c.remote_phone, '') IS NOT NULL OR NULLIF(ct.phone, '') IS NOT NULL AS ok
+    FROM voice_calls c LEFT JOIN contacts ct ON ct.account_id=c.account_id AND ct.id=c.contact_id
+    WHERE c.account_id=${ctx.accountId}::uuid AND c.id=${ctx.callId}::uuid`;
+  return { staff_can_reply: ctx.conversationId !== null || row?.ok === true };
+};
+/** Tied to the call: for an unknown caller that is staff's way to the number, and how an erasure finds the task. */
+const callTask = async (tx: TenantTransaction, ctx: ActionContext, title: string, dueAt: string | null = null): Promise<string> =>
+  (await createTask(tx, ctx.accountId, null, { title, due_at: dueAt, contact_id: ctx.contactId }, ctx.callId)).id;
+/** The same ownership test as aiOwnedConversation (auto-reply.ts). A chat in Spam is nobody's. */
+const chatWithStaff = async (tx: TenantTransaction, ctx: ActionContext): Promise<boolean> => (await tx.$queryRaw<unknown[]>`SELECT 1 FROM conversations
+  WHERE account_id=${ctx.accountId}::uuid AND id=${ctx.conversationId}::uuid AND spam_at IS NULL
+    AND (assigned_agent_id IS NOT NULL OR ai_autoreply_disabled OR (bot_paused AND (bot_paused_until IS NULL OR bot_paused_until > now())))`).length > 0;
 const upcoming = async (tx: TenantTransaction, accountId: string, contactId: string | null): Promise<object[]> => (contactId === null ? []
   : (await contactBookings(tx, accountId, contactId, { kind: 'upcoming', limit: 10 })).items.filter((item) => item.status === 'confirmed')
     .map((item) => ({ appointment_id: item.id, service: item.service_name, start_at: item.start_at, ...localTime(item.start_at, item.timezone) })));
@@ -135,6 +156,7 @@ export const VOICE_CALL_ACTIONS = {
   }),
   list_slots: define({
     description: 'List free times. Give service_id and location_id for a new booking, or appointment_id to move that booking.',
+    dated: true,
     input: z.strictObject({
       service_id: uuid.optional(), location_id: uuid.optional(), appointment_id: uuid.optional(),
       from_day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), days: z.int().min(1).max(7).default(3),
@@ -168,6 +190,8 @@ export const VOICE_CALL_ACTIONS = {
         accountId: ctx.accountId, source: 'voice', serviceId: input.service_id, locationId: input.location_id, startAt: new Date(input.start_at),
         contactId: ctx.contactId, conversationId: ctx.conversationId, sourceRef: sourceRefs.voice(ctx.callId, ctx.step), calendarUnchecked: calendar.unchecked,
       });
+      // Payment was turned on since the check above: this is a hold to pay for, and the refusal takes it back.
+      if (appointment.status !== 'confirmed') throw new ActionRefused('payment_required');
       return { code: 'booked', id: appointment.id };
     },
     describe: describeBooking,
@@ -198,13 +222,13 @@ export const VOICE_CALL_ACTIONS = {
     describe: describeBooking,
   }),
   create_task: define({
-    description: 'Leave a task for staff, for example a call back or a question you cannot answer.',
+    description: 'Leave a task for staff, for example a call back or a question you cannot answer. Promise a call back only when the result has staff_can_reply true.',
+    dated: true,
     input: z.strictObject({ title: line(200), due_at: when.optional() })
       .refine(({ due_at }) => due_at === undefined || (Date.parse(due_at) > Date.now() - 60_000 && Date.parse(due_at) < Date.now() + 366 * 86_400_000)),
     area: 'tasks', write: true, contact: false, available: tasksAvailable,
-    act: async (tx, ctx, input) => ({
-      code: 'created', id: (await createTask(tx, ctx.accountId, null, { title: input.title, due_at: input.due_at ?? null, contact_id: ctx.contactId })).id,
-    }),
+    act: async (tx, ctx, input) => ({ code: 'created', id: await callTask(tx, ctx, input.title, input.due_at ?? null) }),
+    describe: describeReach,
   }),
   add_tag: define({
     description: 'Put one of the business\'s tags on the caller. Never read a tag\'s name to the caller.',
@@ -255,32 +279,43 @@ export const VOICE_CALL_ACTIONS = {
     },
   }),
   send_whatsapp: define({
-    description: 'Send the caller a short WhatsApp text they asked for. Links are removed. Never promise that it arrived unless the result is "sent".',
+    description: 'Send the caller a short WhatsApp text they asked for. Web addresses with http, www or a slash are removed: do not send any. Never promise that it arrived unless the result is "sent".',
     input: z.strictObject({ text: z.string().trim().min(1).max(1_000).refine((value) => noControl(value.replace(/\n/g, ''))) }),
     area: 'chats', write: true, contact: true, perCall: 3, available: always,
     act: async (tx, ctx, input) => {
+      // It may have arrived. The caller would get it twice under a new step.
+      const open = await tx.$queryRaw<unknown[]>`SELECT 1 FROM voice_action_runs WHERE account_id=${ctx.accountId}::uuid AND call_id=${ctx.callId}::uuid
+        AND action='send_whatsapp' AND state IN ('started','uncertain') LIMIT 1`;
+      if (open.length) throw new ActionRefused('earlier_unclear');
       await checkedText(tx, ctx, input.text);
       return { code: 'sending' };
     },
     after: (ctx, input) => sendCallText(ctx, input.text),
   }),
   hand_off: define({
-    description: 'Hand the caller to staff: a person will call or write back. It does not transfer the call.',
+    description: 'Hand the caller to staff. Say that a person will call or write back only when the result has staff_can_reply true. It does not transfer the call.',
     input: z.strictObject({ reason: line(200) }),
     area: 'chats', write: true, contact: false, available: always,
     act: async (tx, ctx, input) => {
       // Without tasks the chat alone tells staff; without a chat too, nobody would know.
-      if (ctx.tasks) return { code: 'handed_off', id: (await createTask(tx, ctx.accountId, null, { title: input.reason, contact_id: ctx.contactId })).id };
-      if (ctx.conversationId === null) throw new ActionRefused('feature_off');
+      if (ctx.tasks) return { code: 'handed_off', id: await callTask(tx, ctx, input.reason) };
+      if (ctx.conversationId === null) throw new ActionRefused('staff_not_told');
       return { code: 'handed_off' };
     },
     after: async (ctx) => {
       if (ctx.conversationId !== null && ctx.contactId !== null) {
+        // Clears a timed pause that is over: the pause below leaves a paused chat alone.
+        await botRepliesPaused(ctx.accountId, ctx.conversationId);
         await pauseConversationForStaff(createAdminClient({ accountId: ctx.accountId, role: 'owner' }),
           { accountId: ctx.accountId, conversationId: ctx.conversationId, contactId: ctx.contactId, summary: HANDOFF_SUMMARY });
       }
+      // The pause above reports nothing, and with no task it is all that staff get.
+      if (!ctx.tasks && !await withTenant({ accountId: ctx.accountId, role: 'owner' }, (tx) => chatWithStaff(tx, ctx), getWorkerPrisma())) {
+        return { state: 'refused', code: 'staff_not_told' };
+      }
       return { state: 'done', code: 'handed_off' };
     },
+    describe: describeReach,
   }),
 } satisfies Record<string, AnyAction>;
 
