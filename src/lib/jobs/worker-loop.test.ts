@@ -239,6 +239,15 @@ describe('[v1.1-b] error reports from the worker loop', () => {
     expect(queue.finished.at(-1)).toEqual({ id: 'j1', error: true });
   });
 
+  it('a job held for later is no failure: nothing is logged or reported, and it goes back in the queue', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await runOnce(failing(named('JobHeldError'), 5), named('JobHeldError'));
+    expect(errors).not.toHaveBeenCalled();
+    expect(reportError).not.toHaveBeenCalled();
+    expect(queue.finished.at(-1)).toEqual({ id: 'j1', error: true });
+    errors.mockRestore();
+  });
+
   it('a scheduling failure is reported with job type schedule', async () => {
     const controller = new AbortController();
     const scheduleWork = vi.fn(async () => { controller.abort(); throw new Error('scheduling down'); });

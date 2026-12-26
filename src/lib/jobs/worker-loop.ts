@@ -93,10 +93,11 @@ async function runJob(job: Job, handleJob: JobHandler): Promise<void> {
     await withLaneLock(runLockKey(job), () => withLeaseScope(assertLease, () => handleJob(job, assertLease), job.id));
     await finishJob(job);
   } catch (error) {
-    console.error('[worker] job failed', { id: job.id, type: job.type, category: error instanceof Error ? error.name : 'Error' });
     // One error report per job that ends failed (retries are not reported). No-op when reporting is off.
     // By name, as finishJob tells an uncertain send: a LaneBusyError or JobHeldError ran nothing and is requeued.
     const errorName = error instanceof Error ? error.name : '';
+    // A held job (an SMS outside its hours) waits as planned: no failure, and there can be hundreds a night.
+    if (errorName !== 'JobHeldError') console.error('[worker] job failed', { id: job.id, type: job.type, category: errorName || 'Error' });
     if (errorName !== 'LaneBusyError' && errorName !== 'JobHeldError') {
       const uncertain = errorName === 'UncertainDispatchError';
       const final = retryDecision({ attempts: job.attempts, maxAttempts: job.max_attempts, uncertain }).status === 'failed';
