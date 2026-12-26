@@ -7,7 +7,7 @@
 export const APPOINTMENT_STATUSES = ['held', 'confirmed', 'cancelled', 'completed', 'no_show', 'expired'] as const;
 export type AppointmentStatus = (typeof APPOINTMENT_STATUSES)[number];
 
-export const APPOINTMENT_SOURCES = ['staff', 'public', 'flow', 'calendly', 'zoho_bookings'] as const;
+export const APPOINTMENT_SOURCES = ['staff', 'public', 'flow', 'calendly', 'zoho_bookings', 'voice'] as const;
 export type AppointmentSource = (typeof APPOINTMENT_SOURCES)[number];
 
 /** v2.2-h: bookings made in another app. Read-only here: only that app moves or cancels them. */

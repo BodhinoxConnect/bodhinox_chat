@@ -39,6 +39,8 @@ export const reminderKeyPrefix = (id: string) => `appt-rem:${id}:`;
 export const sourceRefs = {
   flow: (runId: string, nodeKey: string, transitionSeq: number) => `flow:${runId}:${nodeKey}:${transitionSeq}`,
   public: (pageId: string, requestId: string) => `public:${pageId}:${requestId}`,
+  /** ca2-b: a booking an AI agent made during a call. */
+  voice: (callId: string, step: string) => `voice:${callId}:${step}`,
   /** v2.2-h: a booking made in another app, by that app's own id (hashed: it can be a long address). */
   external: (connectionId: string, externalId: string) =>
     `ext:${connectionId}:${createHash('sha256').update(externalId).digest('hex').slice(0, 40)}`,

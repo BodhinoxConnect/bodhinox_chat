@@ -20474,6 +20474,7 @@
           "staff": "ਟੀਮ",
           "public": "ਬੁਕਿੰਗ ਪੇਜ",
           "flow": "ਫਲੋ",
+          "voice": "AI ਫ਼ੋਨ ਕਾਲਾਂ",
           "none": "ਪਤਾ ਨਹੀਂ"
         },
         "utmSource": {
@@ -21981,7 +21982,8 @@
       "public": "ਬੁਕਿੰਗ ਪੇਜ",
       "flow": "WhatsApp ਫਲੋ",
       "calendly": "Calendly",
-      "zoho_bookings": "Zoho Bookings"
+      "zoho_bookings": "Zoho Bookings",
+      "voice": "AI ਫ਼ੋਨ ਕਾਲਾਂ"
     },
     "schedule": {
       "day": "ਦਿਨ",

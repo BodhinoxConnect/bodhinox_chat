@@ -22062,6 +22062,7 @@
           "staff": "Team",
           "public": "Booking page",
           "flow": "Flow",
+          "voice": "AI phone call",
           "none": "Not known"
         },
         "utmSource": {
@@ -23569,7 +23570,8 @@
       "public": "Booking page",
       "flow": "WhatsApp flow",
       "calendly": "Calendly",
-      "zoho_bookings": "Zoho Bookings"
+      "zoho_bookings": "Zoho Bookings",
+      "voice": "AI phone call"
     },
     "schedule": {
       "day": "Day",

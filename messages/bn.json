@@ -20474,6 +20474,7 @@
           "staff": "টিম",
           "public": "বুকিং পেজ",
           "flow": "ফ্লো",
+          "voice": "AI ফোন কল",
           "none": "জানা নেই"
         },
         "utmSource": {
@@ -21981,7 +21982,8 @@
       "public": "বুকিং পেজ",
       "flow": "WhatsApp ফ্লো",
       "calendly": "Calendly",
-      "zoho_bookings": "Zoho Bookings"
+      "zoho_bookings": "Zoho Bookings",
+      "voice": "AI ফোন কল"
     },
     "schedule": {
       "day": "দিন",

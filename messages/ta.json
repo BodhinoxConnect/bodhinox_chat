@@ -20474,6 +20474,7 @@
           "staff": "குழு",
           "public": "புக்கிங் பக்கம்",
           "flow": "ஃப்ளோ",
+          "voice": "AI ஃபோன் கால்கள்",
           "none": "தெரியவில்லை"
         },
         "utmSource": {
@@ -21981,7 +21982,8 @@
       "public": "புக்கிங் பக்கம்",
       "flow": "WhatsApp ஃப்ளோ",
       "calendly": "Calendly",
-      "zoho_bookings": "Zoho Bookings"
+      "zoho_bookings": "Zoho Bookings",
+      "voice": "AI ஃபோன் கால்கள்"
     },
     "schedule": {
       "day": "நாள்",

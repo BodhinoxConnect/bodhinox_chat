@@ -22062,6 +22062,7 @@
           "staff": "Equipo",
           "public": "Página de reservas",
           "flow": "Flujo",
+          "voice": "Llamadas telefónicas con IA",
           "none": "Se desconoce"
         },
         "utmSource": {
@@ -23569,7 +23570,8 @@
       "public": "Página de reserva",
       "flow": "Flujo de WhatsApp",
       "calendly": "Calendly",
-      "zoho_bookings": "Zoho Bookings"
+      "zoho_bookings": "Zoho Bookings",
+      "voice": "Llamadas telefónicas con IA"
     },
     "schedule": {
       "day": "Día",

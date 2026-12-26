@@ -20474,6 +20474,7 @@
           "staff": "టీమ్",
           "public": "బుకింగ్ పేజీ",
           "flow": "ఫ్లో",
+          "voice": "AI ఫోన్ కాల్‌లు",
           "none": "తెలియదు"
         },
         "utmSource": {
@@ -21981,7 +21982,8 @@
       "public": "బుకింగ్ పేజీ",
       "flow": "WhatsApp ఫ్లో",
       "calendly": "Calendly",
-      "zoho_bookings": "Zoho Bookings"
+      "zoho_bookings": "Zoho Bookings",
+      "voice": "AI ఫోన్ కాల్‌లు"
     },
     "schedule": {
       "day": "రోజు",

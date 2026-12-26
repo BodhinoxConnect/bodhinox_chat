@@ -22062,6 +22062,7 @@
           "staff": "팀",
           "public": "예약 페이지",
           "flow": "플로",
+          "voice": "AI 전화 통화",
           "none": "알 수 없음"
         },
         "utmSource": {
@@ -23569,7 +23570,8 @@
       "public": "예약 페이지",
       "flow": "WhatsApp 플로우",
       "calendly": "Calendly",
-      "zoho_bookings": "Zoho Bookings"
+      "zoho_bookings": "Zoho Bookings",
+      "voice": "AI 전화 통화"
     },
     "schedule": {
       "day": "일",

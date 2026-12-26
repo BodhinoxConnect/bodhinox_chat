@@ -108,8 +108,10 @@ const UUID_SQL = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
 const isAiSend = (key: string) => key.startsWith('ai-handoff:') || key.startsWith('ai-reply:');
 /** The message after a missed call (left-a), `missed-call:<call id>`: sent only within 30 minutes of the call, so a later run would send nothing. */
 const isMissedCallSend = (key: string) => key.startsWith('missed-call:');
+/** A WhatsApp text an AI agent sent during a call (ca2-b), `voice-action:<call id>:<step>`: it ran outside a job, and the call is over. */
+const isCallActionSend = (key: string) => key.startsWith('voice-action:');
 /** Its key stays taken and nothing is queued: staff write from the chat. */
-const answeredFromChat = (key: string) => isAiSend(key) || isMissedCallSend(key);
+const answeredFromChat = (key: string) => isAiSend(key) || isMissedCallSend(key) || isCallActionSend(key);
 const STUCK_INTERVAL = Prisma.raw(`interval '${STUCK_DISPATCHING_MINUTES} minutes'`);
 
 export interface ParsedReviewKey {
@@ -189,7 +191,7 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null, voiceFields
     )
     SELECT r.id::text AS id, r.kind, r.status, r.created_at, r.k, r.job_id,
       c.id::text AS contact_id, c.name AS contact_name,
-      COALESCE(o.conversation_id, a.conversation_id, f.conversation_id, s.conversation_id, h.conversation_id, wc.conversation_id, wv.id, cc.id, ic.id, pl.conversation_id, tv.id)::text AS conversation_id
+      COALESCE(o.conversation_id, a.conversation_id, f.conversation_id, s.conversation_id, h.conversation_id, wc.conversation_id, wv.id, cc.id, ic.id, pl.conversation_id, tv.id, av.id)::text AS conversation_id
     FROM r
     LEFT JOIN orders o ON r.kind = 'order' AND o.account_id = ${accountId}::uuid AND o.id = r.ref1
     LEFT JOIN appointments a ON r.kind = 'appointment' AND a.account_id = ${accountId}::uuid AND a.id = r.ref1
@@ -221,8 +223,12 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null, voiceFields
     LEFT JOIN ticket_customer_notices tn ON r.head = 'ticket-solved' AND tn.account_id = ${accountId}::uuid AND tn.ticket_id = r.ref1 AND tn.event_id = r.ref2
     LEFT JOIN conversations tv ON tv.account_id = tn.account_id AND tv.id = tn.conversation_id
     LEFT JOIN tickets tk ON tk.account_id = tn.account_id AND tk.id = tn.ticket_id
+    -- ca2-b: a text sent during an AI call. The chat is the call's own, else the contact's latest on WhatsApp, as voice/actions/run.ts chooses it.
+    LEFT JOIN voice_calls ac ON r.head = 'voice-action' AND ac.account_id = ${accountId}::uuid AND ac.id = r.ref1
+    LEFT JOIN LATERAL (SELECT v.id FROM conversations v WHERE v.account_id = ${accountId}::uuid AND v.contact_id = ac.contact_id AND v.channel = 'whatsapp'
+      ORDER BY (v.id = ac.conversation_id) DESC NULLS LAST, v.last_message_at DESC NULLS LAST, v.id LIMIT 1) av ON true
     LEFT JOIN contacts c ON c.account_id = ${accountId}::uuid AND c.id = COALESCE(o.contact_id, a.contact_id, e.contact_id,
-      f.contact_id, br.contact_id, h.contact_id, wc.contact_id, cc.contact_id, ic.contact_id, ml.contact_id, il.contact_id, pl.contact_id, tv.contact_id, tk.contact_id, CASE WHEN r.head IN ('contact-event','crm') THEN r.ref2 END)
+      f.contact_id, br.contact_id, h.contact_id, wc.contact_id, cc.contact_id, ic.contact_id, ml.contact_id, il.contact_id, pl.contact_id, tv.contact_id, tk.contact_id, ac.contact_id, CASE WHEN r.head IN ('contact-event','crm') THEN r.ref2 END)
     WHERE (${kind}::text IS NULL OR r.kind = ${kind}::text)
       AND NOT (r.kind = 'store_event' AND e.resolved_at IS NOT NULL)
       AND NOT (r.kind = 'order' AND EXISTS (SELECT 1 FROM order_messages m WHERE m.account_id = ${accountId}::uuid

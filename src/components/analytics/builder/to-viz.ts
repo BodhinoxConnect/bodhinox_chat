@@ -26,7 +26,7 @@ export const FIXED_VALUES: Partial<Record<GroupId, readonly string[]>> = {
   callDirection: ['inbound', 'outbound'],
   callStatus: ['answered', 'ringing', 'dialing', 'missed', 'rejected', 'failed', 'unknown'],
   bookingStatus: ['confirmed', 'completed', 'held', 'no_show', 'cancelled', 'expired'],
-  bookingSource: ['staff', 'public', 'flow'],
+  bookingSource: ['staff', 'public', 'flow', 'voice'],
   runStatus: ['active', 'completed', 'handed_off', 'paused_by_agent', 'timed_out', 'failed', 'cancelled'],
   aiOutcome: ['replied', 'handed_off', 'skipped', 'error'],
 };
