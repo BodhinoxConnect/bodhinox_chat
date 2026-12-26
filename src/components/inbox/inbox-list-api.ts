@@ -61,6 +61,9 @@ export type BulkAction =
   | { type: 'label'; labelId: string }
   | { type: 'read' }
   | { type: 'unread' }
+  /** A01: for the member only; refused while INBOX_CHAT_TOOLS_ENABLED is off. */
+  | { type: 'mute' }
+  | { type: 'unmute' }
   /** v3.0-a: resolved chats only; refused while INBOX_ARCHIVE_ENABLED is off (features.archive). */
   | { type: 'archive' }
   | { type: 'unarchive' };

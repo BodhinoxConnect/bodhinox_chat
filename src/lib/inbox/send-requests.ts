@@ -49,10 +49,11 @@ export function sendRequestHash(body: Record<string, unknown>): string {
 
 type Member = { accountId: string; userId: string };
 
-/** The request's id and body hash; null without a client_request_id or for a form; an answer when the id is no UUID. */
+/** The request's id and body hash (a forward's names its message); null without a client_request_id or for a form; an answer when the id is no UUID. */
 function requestOf(body: Record<string, unknown> | null): { requestId: string; hash: string } | { answer: NextResponse } | null {
   const raw = body?.client_request_id;
-  if (!body || raw === undefined || raw === null || body.message_type === 'form') return null;
+  // A forward drops message_type, so it is never a form.
+  if (!body || raw === undefined || raw === null || (body.message_type === 'form' && body.forward_message_id === undefined)) return null;
   // Refused, not ignored: the caller counts on the id.
   if (typeof raw !== 'string' || !UUID.test(raw))
     return { answer: NextResponse.json({ error: t('requestIdInvalid'), code: 'bad_request' }, { status: 400 }) };

@@ -38,6 +38,7 @@ describe.skipIf(!databases)('POST /api/whatsapp/send with client_request_id, on 
   let pair: TenantPair;
   let POST: (request: Request) => Promise<Response>;
   let igChat: string, webChat: string, igTemplate: string;
+  let original: string, photo: string;
   const q = (sql: string, values: unknown[] = []) => fixtureOwnerPool().query(sql, values);
   const send = async (user: FixtureUser, body: unknown) => {
     const request = await signedRequest(user, 'POST', '/api/whatsapp/send', body);
@@ -47,6 +48,9 @@ describe.skipIf(!databases)('POST /api/whatsapp/send with client_request_id, on 
   };
   const text = (over: Record<string, unknown> = {}) => ({ conversation_id: pair.a.conversationId, message_type: 'text',
     content_text: 'Hello', client_request_id: randomUUID(), ...over });
+  /** A forward of a stored message: what is sent is read from it. */
+  const forward = (id: string, over: Record<string, unknown> = {}) => ({ conversation_id: pair.a.conversationId, forward_message_id: id,
+    client_request_id: randomUUID(), ...over }) as unknown as ReturnType<typeof text>;
   const stored = async (requestId: string) => (await q('SELECT * FROM send_requests WHERE client_request_id=$1', [requestId])).rows;
   const messages = async (conversationId: string) =>
     (await q("SELECT count(*)::int AS n FROM messages WHERE conversation_id=$1 AND sender_type='agent'", [conversationId])).rows[0].n as number;
@@ -75,13 +79,19 @@ describe.skipIf(!databases)('POST /api/whatsapp/send with client_request_id, on 
       [a.accountId, 'button', JSON.stringify({ text: 'Pick', buttons: [{ type: 'web_url', title: 'Shop', url: 'https://shop.example.com' }] })])).rows[0].id;
     await inbound(igChat);
     await inbound(webChat);
+    const key = `account-${a.accountId}/resend.png`;
+    await q(`INSERT INTO media_objects(account_id,bucket,object_key,content_type,byte_size) VALUES($1,'chat-media',$2,'image/png',1)`, [a.accountId, key]);
+    const source = async (type: string, content: string, url: string | null) => (await q(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,media_url,status)
+      VALUES($1,$2,'customer',$3,$4,$5,'delivered') RETURNING id`, [a.accountId, a.conversationId, type, content, url])).rows[0].id as string;
+    original = await source('text', 'Please pass this on', null);
+    photo = await source('image', 'The shelf', `/api/media/object?bucket=chat-media&key=${encodeURIComponent(key)}`);
     POST = (await import('./route')).POST;
   });
 
   beforeEach(async () => {
     storage.failures = storage.passes = 0;
     for (const [key, value] of Object.entries({ INSTAGRAM_ENABLED: 'true', INSTAGRAM_APP_ID: '123', INSTAGRAM_APP_SECRET: 's',
-      INSTAGRAM_WEBHOOK_VERIFY_TOKEN: 'v', APP_URL: 'https://crm.tenancy.test', WEBCHAT_ENABLED: 'true' })) vi.stubEnv(key, value);
+      INSTAGRAM_WEBHOOK_VERIFY_TOKEN: 'v', INBOX_FORWARD_ENABLED: 'true', APP_URL: 'https://crm.tenancy.test', WEBCHAT_ENABLED: 'true' })) vi.stubEnv(key, value);
     vi.stubGlobal('fetch', fetchMock);
     for (const level of ['warn', 'error', 'log'] as const) vi.spyOn(console, level).mockImplementation(() => {});
     fetchMock.mockReset().mockImplementation(accepted);
@@ -106,6 +116,8 @@ describe.skipIf(!databases)('POST /api/whatsapp/send with client_request_id, on 
     ['a place', () => text({ message_type: 'location', content_text: undefined, location: { latitude: 12.9, longitude: 77.6 } })],
     ['a template by contact', () => text({ conversation_id: undefined, contact_id: pair.a.contactId, message_type: 'template',
       content_text: undefined, template_name: 'resend_unknown', template_language: 'en_US' })],
+    ['a forwarded text', () => forward(original)],
+    ['a forwarded photo', () => forward(photo)],
     ['an Instagram text', () => text({ conversation_id: igChat })],
     ['an Instagram image', () => text({ conversation_id: igChat, message_type: 'image', content_text: undefined, media_url: 'https://cdn.example.invalid/a.jpg' })],
     ['a saved Instagram template', () => text({ conversation_id: igChat, message_type: 'ig_template', content_text: undefined, template_id: igTemplate })],
@@ -214,6 +226,8 @@ describe.skipIf(!databases)('POST /api/whatsapp/send with client_request_id, on 
     ['a text', () => text({ content_text: 'Only at the customer' }), { content_type: 'text', content_text: 'Only at the customer' }],
     ['a template by contact', () => text({ conversation_id: undefined, contact_id: pair.a.contactId, message_type: 'template',
       content_text: 'Rendered', template_name: 'resend_unknown', template_language: 'en_US' }), { content_type: 'template', content_text: 'Rendered' }],
+    ['a forwarded text', () => forward(original), { content_type: 'text', content_text: 'Please pass this on' }],
+    ['a forwarded photo', () => forward(photo), { content_type: 'image', content_text: 'The shelf' }],
   ])('delivered but not saved (%s): the repeat says sent and puts the message in the chat, without sending', async (_name, build, row) => {
     const body = build() as ReturnType<typeof text>;
     const first = await crashed(body, 'accepted');
@@ -400,6 +414,41 @@ describe.skipIf(!databases)('POST /api/whatsapp/send with client_request_id, on 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     // The row keeps a hash, never the text.
     expect(JSON.stringify(await stored(body.client_request_id))).not.toContain('Hello');
+  });
+
+  it('a forward: its id covers the message and the chat, is claimed once and holds a refusal; without an id every forward is sent', async () => {
+    const { agent } = pair.a.users, chat = pair.a.conversationId;
+    fetchMock.mockImplementation(async () => { await new Promise((done) => setTimeout(done, 300)); return accepted(); });
+    // A forward drops every other field, so this is no form and keeps its id.
+    const body = forward(original, { message_type: 'form' });
+    const all = await Promise.all(Array.from({ length: 3 }, () => send(agent, body)));
+    expect(all.filter((r) => r.status === 200 && !r.json.repeated)).toHaveLength(1);
+    fetchMock.mockImplementation(accepted);
+    const { client_request_id } = body;
+    for (const other of [forward(photo, { client_request_id, message_type: 'form' }), forward(original, { client_request_id, message_type: 'form', conversation_id: igChat }),
+      text({ client_request_id, content_text: 'Please pass this on' })])
+      expect(await send(agent, other)).toMatchObject({ status: 409, json: { code: 'request_id_reused' } });
+    // The message may be hidden from the team since: the repeat only tells what happened.
+    await q('UPDATE messages SET hidden_at=now(), hidden_by=$2 WHERE id=$1', [original, pair.a.users.admin.userId]);
+    try {
+      expect(await send(agent, body)).toMatchObject({ status: 200, json: { success: true, repeated: true } });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const refusal = forward(original);
+      const first = await send(agent, refusal);
+      expect([404, 409]).toContain(first.status);
+      expect(await send(agent, refusal)).toMatchObject({ status: first.status, json: { code: first.json.code } });
+    } finally {
+      await q('UPDATE messages SET hidden_at=NULL, hidden_by=NULL WHERE id=$1', [original]);
+    }
+    const wrongChat = forward(original, { conversation_id: igChat });
+    for (let i = 0; i < 2; i++) expect(await send(agent, wrongChat)).toMatchObject({ status: 409, json: { code: 'forward_target_unsupported' } });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const before = await messages(chat);
+    const plain = forward(original, { client_request_id: undefined });
+    for (let i = 0; i < 2; i++) expect(Object.keys((await send(agent, plain)).json)).toEqual(['success', 'message_id', 'whatsapp_message_id']);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(await messages(chat)).toBe(before + 2);
   });
 
   it('[TEN-01] the same id from another member or another workspace is its own request', async () => {

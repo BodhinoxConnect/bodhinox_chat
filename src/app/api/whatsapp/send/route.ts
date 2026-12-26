@@ -23,6 +23,8 @@ import { NoNumberError } from '@/lib/whatsapp/numbers'
 import { loadPickableNumbers, loadSenderConfig, numberErrorText, pickDefaultNumber } from '@/lib/whatsapp/sender-config'
 import { allowsConversation, allowsNumber, channelAccessFor } from '@/lib/inbox/channel-access'
 import { claimOnAgentReply } from '@/lib/inbox/lifecycle'
+import { forwardEnabled } from '@/lib/inbox/chat-tools-flag'
+import { ForwardError, loadForwardContent } from '@/lib/inbox/forward-source'
 import {
   claimSendRequest, findSendRequest, noteSendConversation, recordedSendAnswer, settleSendRequest,
   type SendRequestClaim, type StoredAnswer,
@@ -80,9 +82,9 @@ async function handleSend(request: Request, keyed: { claim: SendRequestClaim | n
 
     // Before the limit and the support block, which would read as "not sent": a repeated
     // client_request_id is answered from its first try. It sends nothing, so it uses no send budget.
-    const body = await request.json()
+    let body = await request.json()
     const known = await findSendRequest({ accountId, userId }, body)
-    if (known) return known.unstored ? await storeUnsavedMessage(db, { accountId, userId }, body, known) : known.answer
+    if (known) return known.unstored ? await storeUnsavedMessage(db, { accountId, userId, role }, body, known) : known.answer
 
     // Per-user rate limit. Bucket key is scoped to this route so
     // `/broadcast` has an independent budget.
@@ -109,6 +111,20 @@ async function handleSend(request: Request, keyed: { claim: SendRequestClaim | n
     const requestKey = keyed.claim ? `${userId}:${keyed.claim.requestId}` : undefined
     // The demo workspace never sends: a text reply is only stored and shown, anything else is refused.
     if (block === 'demo') return await demoReply({ accountId, userId, role }, body)
+    // A01: { conversation_id, forward_message_id } sends a stored message to another WhatsApp chat. What is sent is read
+    // from that message, as this member may see it; every other field the browser gave is dropped.
+    const forwarding = body?.forward_message_id !== undefined
+    if (forwarding) {
+      if (!forwardEnabled()) return NextResponse.json({ error: 'not_found', code: 'not_found' }, { status: 404 })
+      if (typeof body.conversation_id !== 'string' || !UUID.test(body.conversation_id))
+        return NextResponse.json({ error: t('send.idsRequired') }, { status: 400 })
+      try {
+        body = { conversation_id: body.conversation_id, ...(await loadForwardContent({ accountId, userId, role }, body.forward_message_id)) }
+      } catch (err) {
+        if (err instanceof ForwardError) return NextResponse.json({ error: err.code, code: err.code }, { status: err.status })
+        throw err
+      }
+    }
     const {
       // `conversation_id` targets an existing thread (inbox). `contact_id`
       // lets a caller initiate from a contact that may have no conversation
@@ -213,6 +229,8 @@ async function handleSend(request: Request, keyed: { claim: SendRequestClaim | n
           { status: 404 }
         )
       }
+      if (forwarding && (data as { channel?: string | null }).channel !== 'whatsapp')
+        return NextResponse.json({ error: 'forward_target_unsupported', code: 'forward_target_unsupported' }, { status: 409 })
       // The channel comes from the conversation row, never from the client.
       if ((data as { channel?: string | null }).channel === 'instagram') {
         return await sendInstagramMessage({ accountId, userId, role, conversationId: data.id, body, aiSuggestionId, requestKey })
@@ -353,11 +371,13 @@ function whatsappParams(body: Record<string, unknown>): Omit<SendMessageParams, 
  * The first try reached the customer but its message was never saved: saves it from the repeated body (the same one, by
  * its hash), so the team sees it in the chat. Sends nothing. If that fails, the answer is still "sent", without our message id.
  */
-async function storeUnsavedMessage(db: SendDb, member: { accountId: string; userId: string }, body: Record<string, unknown>, known: StoredAnswer) {
+async function storeUnsavedMessage(db: SendDb, member: Parameters<typeof demoReply>[0], body: Record<string, unknown>, known: StoredAnswer) {
   const { claim, conversationId, requestKey } = known.unstored!
   try {
+    // A forwarded message: what was sent is in the message it was read from.
+    const content = body.forward_message_id === undefined ? body : { ...(await loadForwardContent(member, body.forward_message_id)) }
     const { messageId, whatsappMessageId } = await sendMessageToConversation(db, member.accountId,
-      { ...whatsappParams(body), conversationId, senderId: member.userId, requestKey, recordOnly: true })
+      { ...whatsappParams(content), conversationId, senderId: member.userId, requestKey, recordOnly: true })
     return await recordedSendAnswer(claim, messageId, whatsappMessageId)
   } catch (error) {
     console.error('[send] sent message not saved:', error instanceof Error ? error.name : 'unknown')

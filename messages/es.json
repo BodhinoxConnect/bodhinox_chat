@@ -33542,5 +33542,93 @@
     "time": "Hora",
     "done": "Listo",
     "anyDate": "Cualquier fecha"
+  },
+  "ChatTools": {
+    "messageOptions": "Opciones del mensaje",
+    "star": "Destacar",
+    "unstar": "Quitar destacado",
+    "starredMark": "Destacado",
+    "starred": "Mensajes destacados",
+    "starredEmpty": "No hay mensajes destacados en este chat",
+    "starredHint": "Solo tú ves tus destacados.",
+    "starFailed": "No se pudo actualizar el destacado. Inténtalo de nuevo.",
+    "copyLink": "Copiar enlace",
+    "linkCopied": "Enlace copiado",
+    "linkCopyFailed": "No se pudo copiar el enlace",
+    "chatUnavailable": "Este chat no está disponible. Puede que se haya eliminado o que no tengas acceso.",
+    "messageUnavailable": "Este mensaje no está disponible. Puede que se haya eliminado u ocultado.",
+    "finding": "Buscando el mensaje…",
+    "stop": "Detener",
+    "search": {
+      "open": "Buscar en este chat",
+      "count": "{index} de {total}",
+      "countCapped": "{index} de {total}+",
+      "none": "Sin resultados. Escribe palabras completas.",
+      "next": "Resultado anterior en el tiempo",
+      "previous": "Resultado más reciente",
+      "close": "Cerrar búsqueda"
+    },
+    "files": {
+      "title": "Archivos",
+      "kinds": "Tipo de archivo",
+      "image": "Fotos",
+      "video": "Vídeos",
+      "document": "Documentos",
+      "audio": "Notas de voz",
+      "search": "Buscar por nombre de archivo",
+      "empty": "Aún no hay nada aquí",
+      "noMatch": "Ningún archivo tiene ese nombre",
+      "showInChat": "Mostrar en el chat"
+    },
+    "forward": {
+      "action": "Reenviar",
+      "title": "Reenviar mensajes",
+      "hint": "Solo aparecen los chats de WhatsApp con la ventana de respuesta abierta.",
+      "effect": "Reenviar cuenta como responder: pausa el bot y te asigna los chats sin responsable.",
+      "search": "Buscar chats",
+      "noChats": "No se encontró ningún chat",
+      "chosen": "{count} de {max} chats",
+      "selected": "{count} de {max} seleccionados",
+      "select": "Seleccionar: {text}",
+      "remove": "Quitar a {name}",
+      "send": "Enviar",
+      "progress": "{sent} de {total} enviados",
+      "done": "Listo",
+      "unclearAdvice": "Puede que algunos mensajes se hayan enviado. Revisa esos chats antes de reenviar otra vez.",
+      "gone": "El mensaje o el chat ya no está disponible",
+      "targetUnsupported": "Este chat no puede recibir mensajes reenviados",
+      "state": {
+        "waiting": "En espera",
+        "sending": "Enviando…",
+        "sent": "Enviado",
+        "failed": "No enviado",
+        "unclear": "Puede que se haya enviado",
+        "not_sent": "Sin intentar"
+      },
+      "refusal": {
+        "hidden": "Los mensajes ocultos no se pueden reenviar",
+        "deleted": "Los mensajes eliminados no se pueden reenviar",
+        "unsupported": "Este tipo de mensaje no se puede reenviar",
+        "file_not_stored": "El archivo ya no está guardado y no se puede reenviar",
+        "sending": "Aún se está enviando"
+      }
+    },
+    "list": {
+      "sort": "Ordenar",
+      "sortedBy": "Orden: {order}",
+      "newest": "Más recientes primero",
+      "oldest": "Más antiguas primero",
+      "waiting": "Más tiempo esperando respuesta",
+      "open": "Más tiempo abiertas",
+      "sortFailed": "No se pudo guardar el orden. Inténtalo de nuevo.",
+      "mute": "Silenciar",
+      "unmute": "Activar sonido",
+      "muted": "Silenciada",
+      "mutedDone": "Silenciada para ti. Las menciones, asignaciones y llamadas te seguirán avisando.",
+      "unmutedDone": "Sonido activado",
+      "unreadForMe": "Marcar como no leída para mí",
+      "unreadMark": "Marcada como no leída para ti",
+      "starredEmpty": "Aún no hay mensajes destacados"
+    }
   }
 }
